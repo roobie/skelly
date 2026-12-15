@@ -87,6 +87,7 @@ describe('site map stock', () => {
     expect(kinds).not.toContain('error');
     const { points } = (model.stock as Extract<typeof model.stock, { kind: 'available' }>).of(stockedBuilding(model));
     expect(points.some(({ stocked, error }) => stocked.length === 0 && error === undefined)).toBe(true);
+    expect(points.some(({ stocked }) => stocked.some(({ rolled }) => rolled.holder !== undefined))).toBe(true);
   });
 
   it('says why a site is unavailable, apart from a destination that holds nothing', () => {

@@ -136,6 +136,13 @@ describe('stock projection', () => {
     expect(at('container', CORPSE_BARE_SPEC.pos).stocked.map(({ rolled }) => rolled.type)).toEqual([GARMENT]);
   });
 
+  it('still names a container-less corpse that already has a surface point', () => {
+    const surfaceOnly = [point('surface', CORPSE_BARE_SPEC.pos, { kind: 'fixed', items: [{ item: FIXED, count: 1 }] })];
+    const named = withCorpseStock(registry, 'stock_fixture', bareCorpsePlacement, surfaceOnly);
+    const shown = project(registry, sourceOf(registry, [CORPSE_BARE_SPEC], surfaceOnly), named);
+    expect(at('container', CORPSE_BARE_SPEC.pos, shown).stocked.map(({ rolled }) => rolled.type)).toContain(GARMENT);
+  });
+
   it('agrees with the inventory the arrival leaves at every point the projection lists', () => {
     const inventory = arrived(registry, source, valid);
     expect(manifest.map(({ source: s }) => s)).toEqual(valid);

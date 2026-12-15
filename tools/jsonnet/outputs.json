@@ -969,6 +969,10 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.map-stock-look/pack/manifest.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.map-stock-look/packaging.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.map-stock-look/packaging.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.map-stock-look/starts.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.map-stock-look/starts.json"
     },

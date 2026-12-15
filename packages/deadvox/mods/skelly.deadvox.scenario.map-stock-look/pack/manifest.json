@@ -32,6 +32,10 @@
     },
     {
       "kind": "content",
+      "path": "packaging.json"
+    },
+    {
+      "kind": "content",
       "path": "starts.json"
     },
     {

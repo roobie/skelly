@@ -6,7 +6,7 @@ export default packManifest({
   id: 'skelly.deadvox.scenario.map-stock-look',
   tier: 'scenario',
   optIn: true,
-  content: ['bodies', 'layouts', 'loot', 'outfits', 'starts', 'templates'],
+  content: ['bodies', 'layouts', 'loot', 'outfits', 'packaging', 'starts', 'templates'],
   dependencies: dependencies([
     'skelly.deadvox',
     'skelly.deadvox.actors',

@@ -144,7 +144,9 @@ export const withCorpseStock = (
   ...points,
   ...placedPieces(placement).flatMap((piece, index): LootPointSource[] => {
     const def = registry.furniture.get(piece.furniture);
-    const standsAlready = points.some(({ destination }) => posKey(destination) === posKey(piece.pos));
+    const standsAlready = points.some(
+      ({ channel, destination }) => channel === 'container' && posKey(destination) === posKey(piece.pos),
+    );
     if (def?.corpse === undefined || def.container !== undefined || standsAlready) {
       return [];
     }

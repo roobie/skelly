@@ -122,7 +122,7 @@ it. The selection stays out of the URL, as every pick does. See
 `src/siteMapStock.ts`, `projectedStock`.
 
 The stock look opens a small house that shows fixed and rolled stock, rolls that exceed a pocket, a
-surface item, a ground pile, packaged stock, an empty container, an authored corpse and an actor marker with an
+surface item, a ground pile, a packaged item in its holder, an empty container, an authored corpse and an actor marker with an
 outfit mix and a death drop. Only automated checks cover an invalid furnishing, an unpublished
 column, a refused site and a city's plan index, since the game does not run on content that
 fails to furnish. Open the

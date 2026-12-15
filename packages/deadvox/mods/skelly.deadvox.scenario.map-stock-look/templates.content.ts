@@ -7,6 +7,9 @@ export const PILE_TABLE = 'map_stock_look_pile';
 export const POCKETS_TABLE = 'map_stock_look_pockets';
 export const WALKER = 'map_stock_look_walker';
 export const OUTFIT_MIX = 'map_stock_look_mix';
+export const TABLET = 'map_stock_look_tablet';
+export const TABLET_FORM = 'map_stock_look_tablet_form';
+export const BOTTLE = 'map_stock_look_bottle';
 export const CORPSE = 'map_stock_look_corpse';
 const lootContext = { usage: ['Residential'], tier: 'Tier1' };
 const bare = '.........';
@@ -29,7 +32,7 @@ export default {
             { item: 'lighter', count: 1, placement: 'surface' },
           ],
         },
-        C: { furniture: 'crate', items: [{ item: 'painkillers', count: 1 }] },
+        C: { furniture: 'crate', items: [{ item: TABLET, count: 1 }] },
         W: { spawn: WALKER, outfitMix: OUTFIT_MIX },
         E: { furniture: 'crate' },
         B: { furniture: CORPSE, facing: 's', items: [{ item: 'bandage', count: 1 }] },
