@@ -10,7 +10,7 @@ import { checkActorOutfits } from './actorOutfits.ts';
 import { aftermathIssues } from './aftermathOdds.ts';
 import { authoredLayoutIssues } from './authoredLayout.ts';
 import { boardingFits } from './blockEntities.ts';
-import { type BriefIssue, buildingBriefIssues } from './buildingBriefs.ts';
+import { buildingBriefIssues } from './buildingBriefs.ts';
 import type { BundleAdmission } from './bundleAdmission.ts';
 import { capabilityIssues, claimed } from './capabilities.ts';
 import { cityBenchmarkIssues, excludedPoolChoiceIssues, scenarioFitIssues, scenarioPlanIssues } from './cityPlan.ts';
@@ -86,6 +86,7 @@ import {
   LEG_SEGMENTS,
   type LootEntry,
   type ModelDef,
+  PATTERN_SETTINGS,
   type RecipeCategoryDef,
   type RecipeDef,
   type RecoveryWork,
@@ -102,6 +103,7 @@ import {
   templateGroundLootIssues,
   templateSpatialIssues,
   templateSpawnClearanceIssues,
+  templateSpillIssues,
 } from './templateSpatial.ts';
 import { cellsOf, compileTemplate, findPieces, pieceSize, templateLockIds, templateResolves } from './templates.ts';
 import { vehicleContentIssues } from './vehicleBlueprint.ts';
@@ -160,6 +162,7 @@ import { FIGURE_VARIANTS, figureVariantOf } from './actorModels.ts';
 import { bodySkeleton } from './bones.ts';
 import { remnantCuts, severableParts } from './boneTree.ts';
 import { castRuleIssues } from './castRules.ts';
+import { BLEND_CLASS_LIMIT, blendClasses } from './softEdge.ts';
 
 const SECTIONS = CONTENT_SECTION_KEYS;
 const RECIPE_COMBINATION_CAP = 1024n;
@@ -1199,17 +1202,20 @@ const itemGridNames = (item: ItemDef): Set<string> => {
   return new Set([visibleGridName(item.name, width, height), visibleGridName(item.name, height, width)]);
 };
 
+/** Grid names can only collide between items of one category and footprint, so only those share a bucket. */
 const checkInventoryNameCollisions = (items: readonly ItemDef[], report: Report): void => {
-  for (let firstIndex = 0; firstIndex < items.length; firstIndex += 1) {
-    const first = items[firstIndex]!;
-    const firstFootprint = [...first.size].sort((a, b) => a - b).join('x');
-    const firstNames = itemGridNames(first);
-    for (const second of items.slice(firstIndex + 1)) {
-      if (second.category !== first.category || [...second.size].sort((a, b) => a - b).join('x') !== firstFootprint) {
-        continue;
-      }
-      const secondNames = itemGridNames(second);
-      if ([...secondNames].some((name) => firstNames.has(name))) {
+  const buckets = new Map<string, { item: ItemDef; names: Set<string> }[]>();
+  for (const item of items) {
+    const key = `${item.category}:${[...item.size].sort((a, b) => a - b).join('x')}`;
+    const bucket = buckets.get(key) ?? [];
+    bucket.push({ item, names: itemGridNames(item) });
+    buckets.set(key, bucket);
+  }
+  for (const first of items) {
+    const bucket = buckets.get(`${first.category}:${[...first.size].sort((a, b) => a - b).join('x')}`)!;
+    const at = bucket.findIndex(({ item }) => item === first);
+    for (const { item: second, names: secondNames } of bucket.slice(at + 1)) {
+      if ([...secondNames].some((name) => bucket[at]!.names.has(name))) {
         report('items', second.id, '.name', `visible grid name collides with "${first.id}"`);
       }
     }
@@ -2055,6 +2061,7 @@ const templateFitIssues = (registry: Registry): { section: 'templates'; id: stri
         ...templateDoorIssues(registry, compiled),
         ...templateGroundLootIssues(registry, compiled),
         ...templateSpawnClearanceIssues(registry, compiled),
+        ...templateSpillIssues(registry, compiled),
         ...templateSpatialIssues(registry, compiled),
       );
       // A declared way attaches at a front-edge opening, so one with none draws nothing and hides a mistake.
@@ -2149,6 +2156,82 @@ const checkSiteGeneration = (registry: Registry, report: Report) => {
     const water = registry.blockIds.get(terrain.water);
     if (water !== undefined && !registry.blocks[water]?.liquid) {
       report('siteGeneration', entry.id, '.palette.terrain.water', `block "${terrain.water}" is not liquid`);
+    }
+    checkCoverProfiles(registry, entry, report);
+  }
+};
+
+type SiteGenerationEntry = Registry['siteGeneration'] extends ReadonlyMap<string, infer Entry> ? Entry : never;
+
+type MixBlock = Pick<BlockDef, 'id' | 'solid' | 'liquid' | 'strut' | 'rampLength' | 'slopesFrom'>;
+
+/**
+ * Why a mix block would change the ground's walking, or undefined where it does not. A slope reads solidity, shape and
+ * ramp length from each block; ground that takes only its own block's slopes reads the block's identity too, which a
+ * different block cannot keep.
+ */
+const mixWalkingProblem = (block: MixBlock, ground: MixBlock): string | undefined => {
+  const shape = ({ solid, liquid, strut }: MixBlock) => JSON.stringify([solid, liquid ?? false, strut ?? null]);
+  if (block.solid !== true) {
+    return 'must be solid, as walkable ground is';
+  }
+  if (shape(block) !== shape(ground)) {
+    return `must be shaped as the class surface "${ground.id}" is`;
+  }
+  // An omitted ramp length is a hard block's, the same as a stated zero (`checkRampLength`).
+  if ((block.rampLength ?? 0) !== (ground.rampLength ?? 0) || block.slopesFrom !== ground.slopesFrom) {
+    return `must ease rises as the class surface "${ground.id}" does`;
+  }
+  if (ground.slopesFrom === 'own' && block.id !== ground.id) {
+    return `cannot stand in for "${ground.id}", whose slopes come only from its own block`;
+  }
+  return undefined;
+};
+
+/** A mix's surfaces exist and keep the class surface's walking, so the mix never changes walkable ground. */
+const checkMixSurfaces = (
+  registry: Registry,
+  entry: SiteGenerationEntry,
+  [id, profile]: [string, SiteGenerationEntry['vegetation']['regionProfiles'][string]],
+  report: Report,
+) => {
+  const { mix } = profile;
+  const path = `.vegetation.regionProfiles.${id}`;
+  const ground = registry.blocks[registry.blockIds.get(profile.surface ?? '') ?? -1];
+  if (mix && !ground) {
+    report('siteGeneration', entry.id, `${path}.surface`, 'a mix lies on the class surface; name one');
+  }
+  const surfaces = mix
+    ? [
+        ...mix.layers.map(({ surface }, index) => [`.layers[${index}].surface`, surface] as const),
+        ['.fallback', mix.fallback] as const,
+      ]
+    : [];
+  for (const [field, surface] of surfaces) {
+    const block = registry.blocks[registry.blockIds.get(surface) ?? -1];
+    if (!block) {
+      report('siteGeneration', entry.id, `${path}.mix${field}`, `no block "${surface}"`);
+    } else if (ground) {
+      const problem = mixWalkingProblem(block, ground);
+      if (problem) {
+        report('siteGeneration', entry.id, `${path}.mix${field}`, `"${surface}" ${problem}`);
+      }
+    }
+  }
+};
+
+const checkCoverProfiles = (registry: Registry, entry: SiteGenerationEntry, report: Report) => {
+  const { regionProfiles, knobs } = entry.vegetation;
+  for (const [id, profile] of Object.entries(regionProfiles)) {
+    const path = `.vegetation.regionProfiles.${id}`;
+    checkMixSurfaces(registry, entry, [id, profile], report);
+    if (profile.knobs && !profile.mix) {
+      report('siteGeneration', entry.id, `${path}.knobs`, 'knobs thin with the depth a mix measures; add a mix');
+    }
+    for (const shape of profile.knobs?.shapes ?? []) {
+      if (!knobs?.shapes[shape]) {
+        report('siteGeneration', entry.id, `${path}.knobs.shapes`, `no knob shape "${shape}"`);
+      }
     }
   }
 };
@@ -2894,6 +2977,59 @@ const checkCamoBlocks = (registry: Registry, report: Report): void => {
   }
 };
 
+/**
+ * The shader reads a block's corner shading back by dividing by its colour, which black alone makes impossible: it would
+ * lose the shading, the pattern's palette, and a neighbour's colour at a border.
+ */
+const checkShadedColour = (block: BlockDef, report: Report): void => {
+  if (block.color.toLowerCase() === '#000000') {
+    report('blocks', block.id, '.color', 'is black, which the shader cannot read corner shading back from; lighten it');
+  }
+};
+
+const checkSoftEdges = (registry: Registry, report: Report): void => {
+  const { of } = blendClasses(registry);
+  registry.blocks.forEach((block, id) => {
+    if (of[id]! > BLEND_CLASS_LIMIT) {
+      report('blocks', block.id, '.softEdge', `at most ${BLEND_CLASS_LIMIT} looks may fray, and this is one more`);
+    }
+    if (block.softEdge) {
+      checkShadedColour(block, report);
+    }
+  });
+};
+
+// A self-colouring pattern reads exactly its named colours and amounts, and one set serves every block of the pattern.
+const checkPatternSettings = (registry: Registry, report: Report): void => {
+  for (const [pattern, names] of Object.entries(PATTERN_SETTINGS)) {
+    const blocks = registry.blocks.filter((block) => block.pattern === pattern);
+    // Compared by declared name, so key order is not a difference; the block colour is part of the set because the
+    // shader reads corner shading back against it.
+    const settingsOf = ({ color, patternColors, patternValues }: (typeof blocks)[number]) =>
+      JSON.stringify([
+        color,
+        names.colors.map((name) => patternColors?.[name]),
+        names.values.map((name) => patternValues?.[name]),
+      ]);
+    const fields = [
+      ['patternColors', names.colors],
+      ['patternValues', names.values],
+    ] as const;
+    for (const block of blocks) {
+      checkShadedColour(block, report);
+      for (const [field, wanted] of fields) {
+        const given = Object.keys(block[field] ?? {});
+        if (given.length !== wanted.length || wanted.some((name) => !given.includes(name))) {
+          report('blocks', block.id, `.${field}`, `"${pattern}" blocks need exactly: ${wanted.join(', ') || 'none'}`);
+        }
+      }
+    }
+    for (const block of blocks.filter((other) => settingsOf(other) !== settingsOf(blocks[0]!))) {
+      report('blocks', block.id, '.color', `"${pattern}" colour and settings must match "${blocks[0]!.id}"`);
+    }
+  }
+};
+
 // The saved firing record is keyed by rule id, so a duplicate id would let one rule's firing silence another.
 const checkEventRules = (registry: Registry, scenario: ScenarioDef, report: Report): void => {
   const ids = new Set<string>();
@@ -3523,7 +3659,7 @@ const checkStarts = (registry: Registry, report: Report): void => {
   }
 };
 
-const referenceIssues = (registry: Registry, origins: Map<string, Origin>): ContentIssue[] => {
+const referenceIssues = (registry: Registry, origins: Map<string, Origin>, reuse?: AuthoringReuse): ContentIssue[] => {
   const issues: ContentIssue[] = [];
   const report: Report = (section, id, path, message) => {
     const [key, rest] =
@@ -3531,10 +3667,27 @@ const referenceIssues = (registry: Registry, origins: Map<string, Origin>): Cont
     const origin = origins.get(key)!;
     issues.push({ source: origin.source, path: `${origin.path}${rest}`, message });
   };
+  // The dearest checks are reused across selections that read alike; see `AuthoringReuse`.
+  const reused = (id: string, check: (reading: Registry, note: Report) => void): void => {
+    if (!reuse) {
+      check(registry, report);
+      return;
+    }
+    const reports = reuse.run(registry, id, (reading) => {
+      const noted: Parameters<Report>[] = [];
+      check(reading, (...args) => noted.push(args));
+      return noted;
+    });
+    for (const args of reports) {
+      report(...args);
+    }
+  };
   for (const issue of itemPresentationIssues(registry)) {
     report(issue.section, issue.id, '.itemPresentation', issue.message);
   }
   checkCamoBlocks(registry, report);
+  checkPatternSettings(registry, report);
+  checkSoftEdges(registry, report);
   checkBlockFootsteps(registry, report);
   checkFootstepSounds(registry, report);
   checkFootstepCoverage(registry, report);
@@ -3552,7 +3705,7 @@ const referenceIssues = (registry: Registry, origins: Map<string, Origin>): Cont
   }
   checkWearSlots(registry, report);
   checkActorOutfits(registry, report);
-  checkItems(registry, report);
+  reused('checkItems', checkItems);
   checkModelPartItems(registry, report);
   checkModelPieces(registry, report);
   checkFigures(registry, report);
@@ -3565,7 +3718,7 @@ const referenceIssues = (registry: Registry, origins: Map<string, Origin>): Cont
   checkTemplates(registry, report);
   checkSpawnWindows(registry, report);
   checkSiteGeneration(registry, report);
-  for (const issue of [...aftermathIssues(registry), ...mapKitIssues(registry)]) {
+  for (const issue of [...aftermathIssues(registry), ...mapKitIssues(registry, reuse)]) {
     report(issue.section, issue.id, issue.path, issue.message);
   }
   checkKeys(registry, report);
@@ -3579,14 +3732,16 @@ const referenceIssues = (registry: Registry, origins: Map<string, Origin>): Cont
   checkActionSounds(registry, report);
   checkHumSounds(registry, report);
   checkCatalogueRows(registry, report);
-  for (const layout of registry.layouts.values()) {
-    checkLayoutReferences(layout, registry, report);
-  }
-  checkScenarios(registry, report);
+  reused('checkLayoutReferences', (reading, note) => {
+    for (const layout of reading.layouts.values()) {
+      checkLayoutReferences(layout, reading, note);
+    }
+  });
+  reused('checkScenarios', checkScenarios);
   checkCoverSurfaces(registry, report);
   checkCoverProfileReferences(registry, report);
   checkAbilities(registry, report);
-  checkStarts(registry, report);
+  reused('checkStarts', checkStarts);
   checkAttributeNames(registry, report);
   for (const { section, id, path, message } of cityBenchmarkIssues(registry)) {
     report(section, id, path, message);
@@ -3711,35 +3866,40 @@ export const requiredContentIssues = (registry: Registry): ContentIssue[] => {
   return issues;
 };
 
-/** Building fits computed over one registry, reused over another wherever they read alike; see `authoringIssues`. */
-export type BuildingFits = RegistryReadMemo<BriefIssue[]>;
-export const buildingFits = (): BuildingFits => new RegistryReadMemo();
+/** Authoring checks computed over one registry, reused over another wherever they read alike; see `authoringIssues`. */
+export type AuthoringReuse = RegistryReadMemo;
+export const authoringReuse = (): AuthoringReuse => new RegistryReadMemo();
 
 /**
  * Checks only an author needs: nothing the game reads depends on them, so the registry build, which every load, test
  * and bundle stamp pays for, skips them and `validate` runs them. A run that checks several selections passes one
- * `fits` to each, so a building's fit, the dearest check, is walked again only where a selection changed what it reads.
+ * `reuse` to each, so a check is walked again only where a selection changed what it reads.
  */
-export const authoringIssues = (registry: Registry, { fits }: { fits?: BuildingFits } = {}): ContentIssue[] =>
-  [
-    ...templateFitIssues(registry),
-    ...mapKitFitIssues(registry),
-    ...[...registry.scenarios.values()].flatMap((scenario) =>
-      scenario.kind === 'assembledCity'
-        ? scenarioFitIssues(registry, scenario).map(([path, message]) => ({
-            section: 'scenarios' as const,
-            id: scenario.id,
-            path,
-            message,
-          }))
-        : [],
+export const authoringIssues = (registry: Registry, { reuse }: { reuse?: AuthoringReuse } = {}): ContentIssue[] => {
+  const reused = <T>(id: string, check: (reading: Registry) => T): T =>
+    reuse ? reuse.run(registry, id, check) : check(registry);
+  return [
+    ...reused('templateFit', templateFitIssues),
+    ...mapKitFitIssues(registry, reuse),
+    ...reused('scenarioFit', (reading) =>
+      [...reading.scenarios.values()].flatMap((scenario) =>
+        scenario.kind === 'assembledCity'
+          ? scenarioFitIssues(reading, scenario).map(([path, message]) => ({
+              section: 'scenarios' as const,
+              id: scenario.id,
+              path,
+              message,
+            }))
+          : [],
+      ),
     ),
-    ...excludedPoolChoiceIssues(registry),
-    ...buildingBriefIssues(registry, fits),
+    ...reused('excludedPoolChoice', excludedPoolChoiceIssues),
+    ...buildingBriefIssues(registry, reuse),
   ].map(({ section, id, path, message }) => {
     const origin = registry.contentOrigins.get(`${section}:${id}`)!;
     return { source: origin.source, path: `${origin.path}${path}`, message };
   });
+};
 
 /**
  * Merges content files in order into a registry. A file with a shape issue is
@@ -3749,7 +3909,11 @@ export const authoringIssues = (registry: Registry, { fits }: { fits?: BuildingF
  */
 export const buildRegistry = (
   sources: readonly ContentSource[],
-  { bundle, modsSelected = false }: { bundle?: BundleAdmission | undefined; modsSelected?: boolean } = {},
+  {
+    bundle,
+    modsSelected = false,
+    reuse,
+  }: { bundle?: BundleAdmission | undefined; modsSelected?: boolean; reuse?: AuthoringReuse } = {},
 ): {
   registry: Registry;
   issues: ContentIssue[];
@@ -3776,7 +3940,7 @@ export const buildRegistry = (
       ...patchIssues,
       ...castRuleIssues(registry),
       ...abilityIssues(registry),
-      ...(trusted ? [] : referenceIssues(registry, origins)),
+      ...(trusted ? [] : referenceIssues(registry, origins, reuse)),
     ];
     if (broken.length === 0) {
       return { registry, issues, origins };

@@ -44,6 +44,7 @@ export const buildRequestedMesh = (init: MesherInit, { key, neighbourhood, slope
     patterns: init.patterns,
     wide: wideFrom(neighbourhood, init.occluders),
     weatherable: init.weatherable,
+    ...(init.blend ? { blend: init.blend } : {}),
     wireMeshes: init.wireMeshes,
     struts: init.struts ?? [],
     liquids: init.liquids,

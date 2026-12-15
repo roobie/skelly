@@ -17,7 +17,7 @@ read_if:
   - you author template starting condition or its window pane threshold
   - you author standing water, basins or lots over water
   - you're authoring or changing exterior door openings, lab-yard perimeters and dressing, or townhouse aftermath scenes (`packages/deadvox/docs/aftermath.md`)
-  - you're authoring or changing furniture mounting, appearance, abandoned furniture placement, surface materials or procedural pattern tuning, assigning action noise, or need the isolated look probe
+  - you're authoring or changing furniture mounting, appearance, abandoned furniture placement, surface materials, their soft borders or procedural pattern tuning, assigning action noise, or need the isolated look probe
   - you author vehicle furniture looks, street wreck variants or their collision and model-loading contracts
   - you model a thing or place one fallen, on its side or in another special pose
   - you author decals or scenario outbreak age
@@ -164,15 +164,17 @@ clearance, runs in validate alone, which every content change still passes befor
 A check that does both splits: the part the game reads stays in the build. See
 `packages/engine/src/core/content.ts`, `referenceIssues` and `authoringIssues`.
 
-A validate process walks each building's fit in each placed style once, and reuses it for every
-opt-in selection it checks; the stack's opt-ins are split across shard processes, and each walks
-the defaults' fits for itself. Every opt-in loads the defaults, so without reuse the dearest check
-is paid again for each one, and the run grows with the opt-ins times the defaults' buildings. A fit
-in a style is walked again only where the opt-in changed a registry entry the walk read, or added or
-removed one it looked for: the reads are recorded as the walk makes them, so no list of its inputs
-can fall behind the code. See
+Every opt-in selection loads the defaults, so without reuse validate would pay the dearest checks
+again for each one, and the run would grow with the opt-ins times the defaults' content, which is
+what bounds the bundle build's validation step. A check is therefore reused against the most
+recent result computed for it, and run again only where the selection changed a registry entry
+that result read, or added or removed one it looked for. A selection that changed what a check
+read replaces the kept result, so returning to the defaults afterwards runs it again. The stack's opt-ins are split across
+shard processes, and each warms its own reuse. The reads are recorded as the check makes them, so
+no list of its inputs can fall behind the code. A map kit compiles the pieces it places itself,
+because a cache shared between kits would hide the reads of the kit that filled it. See
 `packages/engine/src/core/registryReads.ts`, `RegistryReadMemo`, and
-`packages/engine/src/core/buildingBriefs.ts`, `assemblyFitIssues`.
+`packages/engine/src/core/mapKit.ts`, `kitIssues`.
 
 ## Graphics policy
 
@@ -327,6 +329,10 @@ Every site kind shares one block palette so a block choice has a single content 
 A site's standing water is authored as layout water rows, its hollows as `basin` terrain primitives, and a lot meant to stand in water says `overWater`; see `packages/engine/src/core/schema/layouts.ts`, `SiteLayoutSchema` and `TerrainPrimitive`, and the rules and reasons in `DESIGN.md`, "Water". A row's level is the water's top face, not a block's lower face like `ground`, because the author sets the plane a swimmer floats at. Its polygon only bounds where water may stand, as a woodland polygon bounds trees: the terrain decides the shoreline, so draw the polygon loosely around the basin and shape the shore with the basin's falloff. Generation fills with the palette's water block, which must be a `liquid` block; see `packages/engine/src/core/content.ts`, `checkSiteGeneration`. The debug scene with a lake is `mods/skelly.deadvox.scenario.water/layouts-water.jsonnet`, `lake_demo`.
 
 World-anchored surface patterns avoid texture assets and repeated seams; palette and washout remain content-owned so shared looks stay tunable. See `packages/engine/src/core/schema/blocks.ts`, `BLOCK_PATTERNS`, and `packages/presentation/src/render/surfacePatterns.ts`, `camoShaderConfig` and `SURFACE_PATTERN_GLSL`.
+
+Most patterns only brighten or darken a block's colour; the self-colouring ones paint the block from named colours and amounts in its `patternColors` and `patternValues`, because their look is a mix of hues that no brightness factor makes. The names each needs are in `packages/engine/src/core/schema/blocks.ts`, `PATTERN_SETTINGS`, checked by `packages/engine/src/core/content.ts`, `checkPatternSettings`. The shader takes one set per pattern, so every block of a pattern must carry the same set, block colour included, and validation compares them by name. The shader reads a vertex's corner shading back as a ratio to the block colour, so a black block colour, which that ratio cannot divide by, is refused; see `packages/engine/src/core/content.ts`, `checkShadedColour`. See `packages/presentation/src/render/colourPatterns.ts`, `colourPatternConfigs` and `COLOUR_PATTERN_GLSL`.
+
+A block sets `softEdge` to fray its border with another `softEdge` block at the same level; blocks of one pattern and colour share a surface, so twins that differ only in how they walk have no border between them. A word names a bounded number of surface classes, and validation refuses more looks than it can; see `packages/engine/src/core/softEdge.ts`, `blendClasses` and `BLEND_CLASS_LIMIT`.
 
 Windowed template spawns use named game-clock boundaries. Keep their rule and reason in `DESIGN.md`, "Spawning"; see `packages/engine/src/core/schema/templates.ts`, `PaletteThingSchema`, and `packages/engine/src/core/clock.ts`, `resolveSpawnTime`, which gives the names their times from the day cycle content.
 
