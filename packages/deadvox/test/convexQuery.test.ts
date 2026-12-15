@@ -55,7 +55,7 @@ const UNIT = convexPiece(cubeSource([0, 0, 0], [1, 1, 1]));
 const box = (centre: Vec3, half: Vec3 = [0.5, 0.5, 0.5], yaw = 0): TurnedBox => ({ centre, half, yaw });
 const nearly = (expected: readonly number[]) => expected.map((value) => expect.closeTo(value, 9));
 const normalOf = (outcome: SweepOutcome) => (outcome as { normal: Vec3 }).normal;
-const timeOf = (outcome: SweepOutcome) => (outcome as { time: number }).time;
+const fractionOf = (outcome: SweepOutcome) => (outcome as { fraction: number }).fraction;
 const OPEN_EDGE = /open edge/;
 const INWARD = /winds inward/;
 const CONCAVE = /not convex/;
@@ -203,23 +203,26 @@ describe('preparing a convex piece', () => {
 });
 
 describe('sweeping a box against a convex piece', () => {
-  it.each<{ from: string; centre: Vec3; move: Vec3; time: number; normal: Vec3; plane: number }>([
-    { from: 'the -x side', centre: [-1.5, 0.5, 0.5], move: [2, 0, 0], time: 0.5, normal: [-1, 0, 0], plane: 2 },
-    { from: 'the +x side', centre: [2.5, 0.5, 0.5], move: [-2, 0, 0], time: 0.5, normal: [1, 0, 0], plane: 3 },
-    { from: 'above', centre: [0.5, 2.5, 0.5], move: [0, -3, 0], time: 1 / 3, normal: [0, 1, 0], plane: 5 },
-    { from: 'below', centre: [0.5, -1.5, 0.5], move: [0, 4, 0], time: 0.25, normal: [0, -1, 0], plane: 4 },
-  ])('first touches a face from $from at the gap divided by the travel', ({ centre, move, time, normal, plane }) => {
-    const outcome = sweepBox(box(centre), move, UNIT);
-    expect(outcome).toMatchObject({ kind: 'hit', feature: { kind: 'face', plane } });
-    expect(normalOf(outcome)).toEqual(nearly(normal));
-    expect(timeOf(outcome)).toBeCloseTo(time, 12);
-  });
+  it.each<{ from: string; centre: Vec3; move: Vec3; fraction: number; normal: Vec3; plane: number }>([
+    { from: 'the -x side', centre: [-1.5, 0.5, 0.5], move: [2, 0, 0], fraction: 0.5, normal: [-1, 0, 0], plane: 2 },
+    { from: 'the +x side', centre: [2.5, 0.5, 0.5], move: [-2, 0, 0], fraction: 0.5, normal: [1, 0, 0], plane: 3 },
+    { from: 'above', centre: [0.5, 2.5, 0.5], move: [0, -3, 0], fraction: 1 / 3, normal: [0, 1, 0], plane: 5 },
+    { from: 'below', centre: [0.5, -1.5, 0.5], move: [0, 4, 0], fraction: 0.25, normal: [0, -1, 0], plane: 4 },
+  ])(
+    'first touches a face from $from at the gap divided by the travel',
+    ({ centre, move, fraction, normal, plane }) => {
+      const outcome = sweepBox(box(centre), move, UNIT);
+      expect(outcome).toMatchObject({ kind: 'hit', feature: { kind: 'face', plane } });
+      expect(normalOf(outcome)).toEqual(nearly(normal));
+      expect(fractionOf(outcome)).toBeCloseTo(fraction, 12);
+    },
+  );
 
   it('meets a box turned half a right angle with its leading corner, not its bounds', () => {
     // The diamond's tip reaches sqrt(1/2) from its centre, so a gap of 1.5 - sqrt(1/2) closes at half of 2.
     const outcome = sweepBox(box([-1.5, 0.5, 0.5], [0.5, 0.5, 0.5], Math.PI / 4), [2, 0, 0], UNIT);
     expect(outcome).toMatchObject({ kind: 'hit', feature: { kind: 'face', plane: 2 } });
-    expect(timeOf(outcome)).toBeCloseTo((1.5 - Math.SQRT1_2) / 2, 9);
+    expect(fractionOf(outcome)).toBeCloseTo((1.5 - Math.SQRT1_2) / 2, 9);
   });
 
   it('names the box face and the outward normal when the piece has no face pointing at the box', () => {
@@ -227,7 +230,7 @@ describe('sweeping a box against a convex piece', () => {
     const outcome = sweepBox(box([2, 0, 0]), [-2, 0, 0], convexPiece(CORNER));
     expect(outcome).toMatchObject({ kind: 'hit', feature: { kind: 'box', axis: 0 } });
     expect(normalOf(outcome)).toEqual(nearly([1, 0, 0]));
-    expect(timeOf(outcome)).toBeCloseTo(0.25, 12);
+    expect(fractionOf(outcome)).toBeCloseTo(0.25, 12);
   });
 
   it('decides an edge against an edge by the axis of their cross product', () => {
@@ -235,13 +238,13 @@ describe('sweeping a box against a convex piece', () => {
     const outcome = sweepBox(box([2, 2, 0]), [-2, -2, 0], convexPiece(CORNER));
     expect(outcome).toMatchObject({ kind: 'hit', feature: { kind: 'edge' } });
     expect(normalOf(outcome)).toEqual(nearly([Math.SQRT1_2, Math.SQRT1_2, 0]));
-    expect(timeOf(outcome)).toBeCloseTo(0.5, 12);
+    expect(fractionOf(outcome)).toBeCloseTo(0.5, 12);
   });
 
-  it('stops a box that touches and moves inward at time 0, and only grazes when it slides or leaves', () => {
+  it('stops a box that touches and moves inward at fraction 0, and only grazes when it slides or leaves', () => {
     const resting = box([0.5, 1.5, 0.5]);
     const inward = sweepBox(resting, [0, -1, 0], UNIT);
-    expect(inward).toMatchObject({ kind: 'hit', time: 0 });
+    expect(inward).toMatchObject({ kind: 'hit', fraction: 0 });
     expect(normalOf(inward)).toEqual(nearly([0, 1, 0]));
     expect(sweepBox(resting, [3, 0, 0], UNIT)).toEqual({ kind: 'tangent' });
     expect(sweepBox(resting, [0, 1, 0], UNIT)).toEqual({ kind: 'tangent' });
@@ -259,12 +262,12 @@ describe('sweeping a box against a convex piece', () => {
     const sheet = convexPiece(cubeSource([0, 0, 0], [0.01, 1, 1]));
     const outcome = sweepBox(box([-1.5, 0.5, 0.5]), [4, 0, 0], sheet);
     expect(outcome).toMatchObject({ kind: 'hit', feature: { kind: 'face', plane: 2 } });
-    expect(timeOf(outcome)).toBeCloseTo(0.25, 12);
+    expect(fractionOf(outcome)).toBeCloseTo(0.25, 12);
   });
 
   it('reports a corner met by two faces at once as the lowest face', () => {
     const outcome = sweepBox(box([-1.5, -1.5, 0.5]), [2, 2, 0], UNIT);
-    expect(outcome).toMatchObject({ kind: 'hit', time: 0.5, feature: { kind: 'face', plane: 2 } });
+    expect(outcome).toMatchObject({ kind: 'hit', fraction: 0.5, feature: { kind: 'face', plane: 2 } });
     expect(normalOf(outcome)).toEqual(nearly([-1, 0, 0]));
   });
 
@@ -274,7 +277,7 @@ describe('sweeping a box against a convex piece', () => {
     const resting = box([0.4, 0.4, 0.5], [0.1, 0.1, 0.1]);
     expect(sweepBox(resting, [0.1, -0.1, 0], slope)).toEqual({ kind: 'tangent' });
     const inward = sweepBox(resting, [0.1, -0.1, -0.05], slope);
-    expect(inward).toMatchObject({ kind: 'hit', time: 0, feature: { kind: 'face', plane: 3 } });
+    expect(inward).toMatchObject({ kind: 'hit', fraction: 0, feature: { kind: 'face', plane: 3 } });
     expect(normalOf(inward)).toEqual(nearly([1, 1, 1].map((value) => value / Math.sqrt(3))));
   });
 });
@@ -322,13 +325,13 @@ describe('clipping a ray against a convex piece', () => {
   const ray = (origin: Vec3, direction: Vec3, reach?: number) => rayConvex(origin, direction, UNIT, reach);
 
   it('enters through the near face and leaves through the far one', () => {
-    expect(ray([-1, 0.5, 0.5], [1, 0, 0])).toEqual({ time: 1, exit: 2, normal: [-1, 0, 0], plane: 2 });
-    expect(ray([2, 0.5, 0.5], [-2, 0, 0])).toEqual({ time: 0.5, exit: 1, normal: [1, 0, 0], plane: 3 });
+    expect(ray([-1, 0.5, 0.5], [1, 0, 0])).toEqual({ distance: 1, exit: 2, normal: [-1, 0, 0], plane: 2 });
+    expect(ray([2, 0.5, 0.5], [-2, 0, 0])).toEqual({ distance: 0.5, exit: 1, normal: [1, 0, 0], plane: 3 });
   });
 
   it('starts inside with no entry face, and on the boundary moving in or out', () => {
-    expect(ray([0.5, 0.5, 0.5], [1, 0, 0])).toEqual({ time: 0, exit: 0.5, normal: undefined, plane: undefined });
-    expect(ray([0, 0.5, 0.5], [1, 0, 0])).toMatchObject({ time: 0, exit: 1, normal: [-1, 0, 0] });
+    expect(ray([0.5, 0.5, 0.5], [1, 0, 0])).toEqual({ distance: 0, exit: 0.5, normal: undefined, plane: undefined });
+    expect(ray([0, 0.5, 0.5], [1, 0, 0])).toMatchObject({ distance: 0, exit: 1, normal: [-1, 0, 0] });
     expect(ray([0, 0.5, 0.5], [-1, 0, 0])).toBeUndefined();
   });
 
@@ -336,10 +339,10 @@ describe('clipping a ray against a convex piece', () => {
     expect(ray([-1, 0, 0.5], [1, 0, 0])).toBeUndefined();
     expect(ray([-1, 0, 0.5], [1, 1, 0])).toBeUndefined();
     expect(ray([-3, 0.5, 0.5], [1, 0, 0], 2)).toBeUndefined();
-    expect(ray([-3, 0.5, 0.5], [1, 0, 0], 4)).toMatchObject({ time: 3 });
+    expect(ray([-3, 0.5, 0.5], [1, 0, 0], 4)).toMatchObject({ distance: 3 });
   });
 
   it('enters an edge head on through the lowest of the faces that meet there', () => {
-    expect(ray([-1, -1, 0.5], [1, 1, 0])).toMatchObject({ time: 1, exit: 2, normal: [-1, 0, 0], plane: 2 });
+    expect(ray([-1, -1, 0.5], [1, 1, 0])).toMatchObject({ distance: 1, exit: 2, normal: [-1, 0, 0], plane: 2 });
   });
 });

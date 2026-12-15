@@ -4,7 +4,7 @@ import { cross, dot, scale, sub } from './spatial.ts';
 
 // Exact queries between a box that turns about the vertical and convex polyhedra, by the separating axis theorem: two
 // convex shapes are apart exactly when some face normal of either, or the cross product of an edge of each, separates
-// them. Moving one shape intersects the time each axis leaves them overlapping, so the first contact is exact and
+// them. Moving one shape intersects the share of the move for which each axis leaves them overlapping, so the first contact is exact and
 // needs no stepping. Contact is judged on the open interiors: touching, grazing and sliding never block.
 
 /** Metres within which a gap or an overlap counts as touching, which absorbs rounding in transformed vertices. */
@@ -263,7 +263,7 @@ export const boxRelation = (box: TurnedBox, piece: ConvexPiece): Relation => {
 /** The first contact of a moving box with a piece. */
 export interface Contact {
   /** Share of the displacement travelled before contact, 0 for a box touching and moving inward. */
-  readonly time: number;
+  readonly fraction: number;
   /** Unit, out of the piece, so the displacement runs against it. */
   readonly normal: Vec3;
   readonly feature: ContactFeature;
@@ -272,7 +272,7 @@ export interface Contact {
 /**
  * What moving a box by a displacement does against a piece. `clear` never reaches it; `tangent` only touches or grazes it,
  * which blocks nothing; `penetrating` starts strictly inside it, so no first contact exists; `hit` is the first contact,
- * at time 0 when the box touches it and moves inward.
+ * at fraction 0 when the box touches it and moves inward.
  */
 export type SweepOutcome =
   | { readonly kind: 'clear' | 'tangent' | 'penetrating' }
@@ -353,7 +353,7 @@ export const sweepBox = (box: TurnedBox, displacement: Readonly<Vec3>, piece: Co
   const normal = scale(axis.direction, speed > 0 ? -1 : 1);
   return {
     kind: 'hit',
-    time: Math.min(Math.max(enter, 0), 1),
+    fraction: Math.min(Math.max(enter, 0), 1),
     normal,
     feature: featureAt(axis.feature, normal, box, piece),
   };
@@ -383,7 +383,7 @@ const featureAt = (
 /** Where a ray runs through a piece. */
 export interface RayHit {
   /** Distance along the ray, in units of its direction, to where it enters; 0 when it starts inside. */
-  readonly time: number;
+  readonly distance: number;
   /** Where it leaves. */
   readonly exit: number;
   /** Unit, out of the face it enters through; absent when it starts strictly inside. */
@@ -442,12 +442,12 @@ export const rayConvex = (
     return undefined;
   }
   const { enter, exit, entering } = window;
-  const [time, slack] = [Math.max(enter, 0), CONTACT_EPSILON / speed];
-  if (exit - time <= slack || time > reach) {
+  const [distance, slack] = [Math.max(enter, 0), CONTACT_EPSILON / speed];
+  if (exit - distance <= slack || distance > reach) {
     return undefined;
   }
   if (enter < -slack || entering === undefined) {
-    return { time, exit, normal: undefined, plane: undefined };
+    return { distance, exit, normal: undefined, plane: undefined };
   }
-  return { time, exit, normal: piece.planes[entering]!.normal, plane: entering };
+  return { distance, exit, normal: piece.planes[entering]!.normal, plane: entering };
 };

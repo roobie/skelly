@@ -226,8 +226,8 @@ export class VehicleOccupancy {
       const outcome = sweepBox(box, displacement, piece);
       if (outcome.kind === 'penetrating') {
         penetrating.push(id);
-      } else if (outcome.kind === 'hit' && (hit === undefined || outcome.time < hit.time)) {
-        hit = { id, time: outcome.time, normal: outcome.normal, feature: outcome.feature };
+      } else if (outcome.kind === 'hit' && (hit === undefined || outcome.fraction < hit.fraction)) {
+        hit = { id, fraction: outcome.fraction, normal: outcome.normal, feature: outcome.feature };
       }
     }
     return { hit, penetrating };
@@ -255,7 +255,7 @@ export class VehicleOccupancy {
     let nearest: HullRayHit | undefined;
     for (const { id, piece } of this.standingHulls(min, max)) {
       const hit = rayConvex(origin, direction, piece, reach);
-      if (hit && (nearest === undefined || hit.time < nearest.time)) {
+      if (hit && (nearest === undefined || hit.distance < nearest.distance)) {
         nearest = { ...hit, id };
       }
     }

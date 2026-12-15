@@ -147,24 +147,24 @@ const centre = ({ piece }: PlacedHull): Vec3 =>
 /** What the occupancy's queries must answer, from every piece of every standing build with no index. */
 const exhaustive = (hulls: readonly PlacedHull[]) => ({
   sweep: (box: TurnedBox, move: Vec3) => {
-    let hit: { id: HullId; time: number } | undefined;
+    let hit: { id: HullId; fraction: number } | undefined;
     const penetrating: HullId[] = [];
     for (const { id, piece } of hulls) {
       const outcome = sweepBox(box, move, piece);
       if (outcome.kind === 'penetrating') {
         penetrating.push(id);
-      } else if (outcome.kind === 'hit' && (hit === undefined || outcome.time < hit.time)) {
-        hit = { id, time: outcome.time };
+      } else if (outcome.kind === 'hit' && (hit === undefined || outcome.fraction < hit.fraction)) {
+        hit = { id, fraction: outcome.fraction };
       }
     }
-    return { hit: hit && { id: hit.id, time: hit.time }, penetrating };
+    return { hit: hit && { id: hit.id, fraction: hit.fraction }, penetrating };
   },
   ray: (origin: Readonly<Vec3>, direction: Readonly<Vec3>, reach: number) => {
-    let nearest: { id: HullId; time: number } | undefined;
+    let nearest: { id: HullId; distance: number } | undefined;
     for (const { id, piece } of hulls) {
       const hit = rayConvex(origin, direction, piece, reach);
-      if (hit && (nearest === undefined || hit.time < nearest.time)) {
-        nearest = { id, time: hit.time };
+      if (hit && (nearest === undefined || hit.distance < nearest.distance)) {
+        nearest = { id, distance: hit.distance };
       }
     }
     return nearest;
@@ -219,10 +219,10 @@ describe('querying the pieces of standing builds', () => {
       const { box, move, direction } = asked[at]!;
       const expected = reference.sweep(box, move);
       expect(swept.penetrating).toEqual(expected.penetrating);
-      expect(swept.hit && { id: swept.hit.id, time: swept.hit.time }).toEqual(expected.hit);
+      expect(swept.hit && { id: swept.hit.id, fraction: swept.hit.fraction }).toEqual(expected.hit);
       expect(occupancy.overlappingHulls(box)).toEqual(reference.sweep(box, [0, 0, 0]).penetrating);
       const ray = occupancy.castRayAtHulls(box.centre, direction, 3);
-      expect(ray && { id: ray.id, time: ray.time }).toEqual(reference.ray(box.centre, direction, 3));
+      expect(ray && { id: ray.id, distance: ray.distance }).toEqual(reference.ray(box.centre, direction, 3));
     });
     // Queries that never hit, or never miss, would let the index drop every candidate and still agree.
     expect(answers.some(({ hit }) => hit)).toBe(true);
@@ -253,7 +253,7 @@ describe('querying the pieces of standing builds', () => {
       [2, 0, 0],
     );
     expect(swept.hit?.id).toMatchObject({ fittingId: target.id.fittingId, slot: undefined, piece: 0 });
-    // Without the twin the same piece is hit at the same time, so the tie was real.
+    // Without the twin the same piece is hit at the same fraction, so the tie was real.
     expect(doubled.filter(({ id: hull }) => hull.fittingId === target.id.fittingId)).toHaveLength(2);
   });
 
