@@ -257,6 +257,7 @@ import type {
 } from './debugInterface.ts';
 import { debugTargetRay } from './debugTargetRay.ts';
 import { drawnFirearm } from './drawnFirearm.ts';
+import { drivingContextFor, isDriverCommandFor } from './driverConsumer.ts';
 import type { Engine } from './engine.ts';
 import { GuidedSteps } from './guidedSteps.ts';
 import { Input, isOwnInputUnlock } from './input.ts';
@@ -410,6 +411,12 @@ const dispatchDebugCommand = (
     readonly syncMenuState: () => void;
   },
 ): boolean => {
+  if (isDriverCommandFor(options.debugTools, action)) {
+    const handled = options.debugTools?.handleAction(action) === true;
+    // The command may hand the avatar back, as getting out does, which changes the input context.
+    options.syncMenuState();
+    return handled;
+  }
   if (!(action.startsWith('debug.') || action.startsWith('spawn.'))) {
     return false;
   }
@@ -1186,7 +1193,7 @@ const startPlayWith = (
       beginSearch: (entity) => playtestObserver?.beginSearch(entity, nameOf(entity)),
       weaponInspected: (item) => guide?.weapons.inspected(item, registry),
       throwVisual: (launch, owner) => itemThrows.spawn(launch, owner),
-      spectatorAllows: (action) => spectator.allowsCommand(action),
+      spectatorAllows: (action) => spectator.allowsCommand(action) || isDriverCommandFor(debugTools, action),
       screenInputCommand: (command) => screen.onInputCommand(command),
       locomotionPressed: (action) => resetOrbitOnLocomotion(action, thirdPersonOrbit),
       modal: {
@@ -2435,8 +2442,9 @@ const startPlayWith = (
     if (compression.interruption !== undefined) {
       return 'interrupted';
     }
-    if (debugTools?.detachedView) {
-      return 'debug-driving';
+    const driver = drivingContextFor(debugTools);
+    if (driver) {
+      return driver;
     }
     if (debugTools?.buildOn) {
       return 'build';
@@ -4243,6 +4251,8 @@ const startPlayWith = (
     observePlaytestFrame(elapsedReal, now);
     debugTools?.advanceRagdollSweep(dt);
     debugTools?.afterSimulationStep();
+    // The tools may have taken the avatar's seat or let go of it, which changes the input context.
+    keyboardInput.sync();
     const { sky } = view.syncWorld({
       calendar: sim.calendar,
       time: sim.time,

@@ -8,7 +8,7 @@ export const INPUT_CONTEXTS = {
   'review-map': true,
   build: true,
   noclip: true,
-  'debug-driving': true,
+  driving: false,
   play: false,
   carrying: false,
   picking: false,
@@ -43,6 +43,7 @@ export const bindingIsDebugOnly = (binding: Binding): boolean =>
 export const contextsForRun = (binding: Binding, debugRun: boolean): readonly InputContext[] =>
   debugRun ? binding.contexts : binding.contexts.filter((context) => !DEBUG_ONLY_CONTEXTS.has(context));
 const world: readonly InputContext[] = ['play', 'carrying', 'picking', 'noclip'];
+const driving: readonly InputContext[] = ['driving'];
 const moving: readonly InputContext[] = [...world, 'build'];
 const movingWhileReading: readonly InputContext[] = [...moving, 'reading'];
 const entered: readonly InputContext[] = [
@@ -52,9 +53,14 @@ const entered: readonly InputContext[] = [
   'spawn',
   'debug-panel',
   ...moving,
-  'debug-driving',
+  'driving',
   'interrupted',
 ];
+/**
+ * Where the debug tools that act on the avatar's own body and aim work: not in a car, whose keys the bench's ungated
+ * debug rows take, so the registry keeps the same two chords from meaning two things there.
+ */
+const enteredOnFoot: readonly InputContext[] = entered.filter((context) => context !== 'driving');
 const all: readonly InputContext[] = ['title', ...entered];
 /** The ways into the inventory, which stay live over a waiting interruption prompt; see `PROMPT_ADMITTED_COMMANDS`. */
 const intoInventory: readonly InputContext[] = [...moving, 'inventory', 'interrupted'];
@@ -140,40 +146,33 @@ export const INPUT_ACTIONS: readonly Action[] = [
   row('carry.turn', 'Turn the carried piece', ['carrying', 'picking']),
   row('noclip.ascend', 'Ascend while flying', ['noclip'], 'held-state'),
   row('noclip.descend', 'Descend while flying', ['noclip'], 'held-state'),
-  // Driving is debug-only by its context, so its keys need no gate.
   row(
-    'debug.drive-throttle',
+    'drive.throttle',
     'Drive: hold to open the throttle to its setting; double-press and hold for full throttle',
-    ['debug-driving'],
+    driving,
     'held-state',
     {
       commands: [
-        { id: 'debug.drive-throttle', kind: 'held-state' },
-        { id: 'debug.drive-throttle-full', kind: 'double-press' },
+        { id: 'drive.throttle', kind: 'held-state' },
+        { id: 'drive.throttle-full', kind: 'double-press' },
       ],
     },
   ),
-  row('debug.drive-throttle-up', 'Drive: raise the throttle setting', ['debug-driving'], 'held-state'),
-  row('debug.drive-throttle-down', 'Drive: lower the throttle setting', ['debug-driving']),
-  row('debug.drive-brake', 'Drive: brake', ['debug-driving'], 'held-state'),
-  row('debug.drive-steer-left', 'Drive: steer left', ['debug-driving'], 'held-state'),
-  row('debug.drive-steer-right', 'Drive: steer right', ['debug-driving'], 'held-state'),
-  row('debug.drive-handbrake', 'Drive: handbrake', ['debug-driving'], 'held-state'),
-  ...Array.from({ length: DRIVE_GEAR_KEYS }, (_, i) =>
-    row(`debug.drive-gear.${i + 1}`, `Drive: gear ${i + 1}`, ['debug-driving']),
-  ),
-  row('debug.drive-gear-reverse', 'Drive: reverse gear', ['debug-driving']),
-  row('debug.drive-gear-neutral', 'Drive: neutral', ['debug-driving']),
-  row('debug.drive-range', 'Drive: change between high and low range', ['debug-driving']),
-  row('debug.drive-starter', 'Drive: hold to start a stalled engine', ['debug-driving'], 'held-state'),
-  row('debug.drive-reset', 'Drive: set the car upright where it is', ['debug-driving']),
-  row('debug.drive-camera', 'Drive: cycle the camera view', ['debug-driving']),
-  row(
-    'debug.drive-leave',
-    'Drive: tap to open or shut the door by the seat; hold to get out',
-    ['debug-driving'],
-    'tap-or-hold',
-  ),
+  row('drive.throttle-up', 'Drive: raise the throttle setting', driving, 'held-state'),
+  row('drive.throttle-down', 'Drive: lower the throttle setting', driving),
+  row('drive.brake', 'Drive: brake', driving, 'held-state'),
+  row('drive.steer-left', 'Drive: steer left', driving, 'held-state'),
+  row('drive.steer-right', 'Drive: steer right', driving, 'held-state'),
+  row('drive.handbrake', 'Drive: handbrake', driving, 'held-state'),
+  ...Array.from({ length: DRIVE_GEAR_KEYS }, (_, i) => row(`drive.gear.${i + 1}`, `Drive: gear ${i + 1}`, driving)),
+  row('drive.gear-reverse', 'Drive: reverse gear', driving),
+  row('drive.gear-neutral', 'Drive: neutral', driving),
+  row('drive.range', 'Drive: change between high and low range', driving),
+  row('drive.starter', 'Drive: hold to start a stalled engine', driving, 'held-state'),
+  row('drive.leave', 'Drive: tap to open or shut the door by the seat; hold to get out', driving, 'tap-or-hold'),
+  // Only the drive bench rights a car or cycles its camera, so a player run neither lists nor binds them.
+  debugRow('debug.drive-reset', 'Drive: set the car upright where it is', driving),
+  debugRow('debug.drive-camera', 'Drive: cycle the camera view', driving),
   row('hand.use-off', 'Use off hand', world, 'tap-or-hold'),
   row('light.worn-toggle', 'Hold to switch worn lights on or off', world, 'hold'),
   row(
@@ -255,7 +254,7 @@ export const INPUT_ACTIONS: readonly Action[] = [
   debugRow('debug.take-apart-target', 'Take apart target piece'),
   debugRow('debug.repair-cell', 'Repair target damaged block', ['build']),
   debugRow('debug.take-apart-cell', 'Take apart target rubble', ['build']),
-  debugRow('debug.impact-laser', 'Impact laser'),
+  debugRow('debug.impact-laser', 'Impact laser', enteredOnFoot),
   debugRow('debug.spawn-menu-toggle', 'Spawn item menu'),
   debugRow('debug.god-toggle', 'God mode'),
   debugRow('debug.noclip-toggle', 'Noclip'),
@@ -280,7 +279,7 @@ export const INPUT_ACTIONS: readonly Action[] = [
   debugRow('debug.drive-spike-look-ahead', 'Mesh terrain in a circle led ahead of the drive spike car'),
   debugRow('debug.perception-labels-toggle', 'Perception labels'),
   debugRow('debug.test-noise', 'Test noise'),
-  debugRow('debug.compression-test', 'Compression test'),
+  debugRow('debug.compression-test', 'Compression test', enteredOnFoot),
   debugRow('debug.interruption-test', 'Emit interruption'),
   debugRow('debug.hurt', 'Take damage'),
   debugRow('debug.spawn-actors', 'Spawn actors'),

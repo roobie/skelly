@@ -1,5 +1,8 @@
-import { approach } from '@skelly/engine/sim';
-import { STEP_SECONDS } from './spikeWorld.ts';
+import { approach } from '../core/actorMotion.ts';
+import { PHYSICS_RATE } from './session.ts';
+
+/** One physics step, which the pedal's and the wheel's ramps are counted in so they do not depend on frame rate. */
+export const STEP_SECONDS = 1 / PHYSICS_RATE;
 
 /**
  * The throttle setting is whole percent, so its steps land on round numbers the readout shows exactly.

@@ -1,10 +1,18 @@
-import { actionText } from '@skelly/engine/input';
+import {
+  actionText,
+  createExitKey,
+  DRIVE_KEYS,
+  DriveControls,
+  type DriveKeys,
+  EXIT_ACTION,
+} from '@skelly/engine/input';
 import { getBuildRevision } from '@skelly/engine/packs';
 import { playerTuning } from '@skelly/engine/sim';
 import { type VehicleVoices, vehicleVoiceParams } from '@skelly/engine/sound';
 import { countText, decimalText, hundredthsText, percentText } from '@skelly/engine/text';
 import {
   type CarriedVehicle,
+  type DriveInput,
   type DriveReading,
   driverSeatOf,
   NEUTRAL_GEAR,
@@ -23,11 +31,9 @@ import { type CarModel, carModelOf, type ParkedPlacement, parkedPlacementOf } fr
 import { CarRest } from './carRest.ts';
 import { CONTACT_MODEL_NAMES, CONTACT_MODELS, type ContactModelName } from './contactModels.ts';
 import { DRIVE_CAMERA_MODES, DriveCamera, driverEyeOf } from './driveCamera.ts';
-import { DRIVE_KEYS, DriveControls, type DriveKeys } from './driveControls.ts';
-import { type DriveInput, PARKED_INPUT } from './driveInput.ts';
+import { PARKED_INPUT } from './driveInput.ts';
 import { driverSeatAt } from './driverSeat.ts';
 import { atan2Of } from './exactTrig.ts';
-import { createExitKey, EXIT_ACTION } from './exitKey.ts';
 import { finishOf, LAP_LIFT_METRES, type Lap, lapJson, parseLap, storedLap, storeLap } from './lap.ts';
 import { LookAheadCircles } from './lookAhead.ts';
 import { PerfRecorder, perfReportJson, rampLengthsOf } from './perfRecorder.ts';
@@ -126,9 +132,11 @@ export interface DriveSpike {
   toggleWireframe: () => void;
   /** Meshes the full disc led ahead of the car along its velocity while the player drives, or around the view again. */
   toggleLookAhead: () => void;
-  /** Handles a key of the debug-driving context; false for any other action. */
+  /** Whether the player drives the taken car right now, which is when the driving context and its keys belong to the spike. */
+  readonly driving: boolean;
+  /** Handles a key of the driving context; false for any other action. */
   handleAction: (action: string) => boolean;
-  /** Handles the release of a debug-driving key that acts on its release; false for any other action. */
+  /** Handles the release of a driving key that acts on its release; false for any other action. */
   handleRelease: (action: string) => boolean;
   /** Turns the driver's free look by pointer movement in pixels while the player drives. */
   look: (movementX: number, movementY: number) => void;
@@ -443,6 +451,8 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
   /** Hands the view back to the avatar and leaves the car held where it stopped. */
   const letGo = (): void => {
     interrupt();
+    // The next drive of this car, or of another, starts with the wheel centred and the pedal shut, not where this one left them.
+    controls.reset();
     view = undefined;
     seat = undefined;
     // The exit key's release reaches the game on foot, not the spike, so its press is dropped here.
@@ -486,6 +496,10 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       return;
     }
     await rapier.awaitRapier();
+    // The wait can outlast the seat or the build, which a load or a death replaces.
+    if (hooks.seat.occupied?.vehicleId !== id || hooks.inventory.vehicles.get(id) !== vehicle) {
+      return;
+    }
     world ??= openWorld();
     interrupt();
     const car = take({ id, vehicle });
@@ -676,7 +690,8 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       }
       restartAt(car, lap.start);
       recorder = { kind: 'replaying', lap, at: 0 };
-      controls.replay();
+      // The keys are held and pressed before the lap takes the car, which they must not act on afterwards.
+      controls.reset();
       hooks.showNotice(`Replaying a lap on ${contact} over ${surface}`);
     },
     saveLap() {
@@ -707,6 +722,9 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
         reset();
       } else if (action === 'debug.drive-camera') {
         cycleCamera();
+      } else if (recorder.kind === 'replaying') {
+        // A replayed lap drives the car, so the driving keys are taken and change nothing.
+        return controls.owns(action);
       } else {
         return controls.press(action);
       }
@@ -808,6 +826,9 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
     },
     get car() {
       return taken?.name;
+    },
+    get driving() {
+      return driving();
     },
     get view() {
       return view;
