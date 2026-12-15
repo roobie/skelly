@@ -99,12 +99,11 @@ export function sourceFileNames(sources) {
   }
   for (const { url, base } of named) {
     const digest = createHash('sha256').update(url).digest('hex');
-    let length = HASH_CHARS;
-    while (!files.has(url)) {
-      const file = `${digest.slice(0, length)}-${base}`;
-      if (taken.has(file)) {
-        length += 1;
-      } else {
+    // Longer prefixes of the digest, then the whole digest with a counter, which cannot run out.
+    for (let attempt = 0; !files.has(url); attempt += 1) {
+      const spare = attempt - (digest.length - HASH_CHARS);
+      const file = spare <= 0 ? `${digest.slice(0, HASH_CHARS + attempt)}-${base}` : `${digest}-${spare}-${base}`;
+      if (!taken.has(file)) {
         files.set(url, file);
         taken.add(file);
       }

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { gzipSync } from 'node:zlib';
@@ -16,6 +17,7 @@ const SEVERAL = /several/;
 const NO_SAMPLES = /no CPU samples/;
 const SPACES = /\s+/;
 const UNRESOLVED = /several threads/;
+const NO_MAIN_FRAMES = /main thread drew no frames/;
 
 /**
  * @param {string} name
@@ -106,6 +108,10 @@ test('a call, a comment or a longer identifier is not a declaration of a method'
     'this.drawMaps = function (light) {};',
     'drawMaps = (light: Light): void => {};',
     'X.prototype.drawMaps=function(e){}',
+    // What follows a regular expression after a keyword, and a template nested in a template, is still code.
+    'function f(){return /["]/.test(a)}\ndrawMaps(light) {}',
+    `const k = typeof /'/; const m = \`a \${\`b \${c}\`} d "\`;\ndrawMaps(light) {}`,
+    'switch (a) { case /`/.test(b): break }\ndrawMaps(light) {}',
   ]) {
     assert.ok(declares(declaration, 'drawMaps'), declaration);
   }
@@ -264,8 +270,26 @@ test('threads that cannot be told apart are refused, and a known frame id picks 
     callback,
     drawn(FRAME_US),
     ...profile([['idle'], ['idle']], [0, FRAME_US]),
+    // The subframe's thread is profiled too, so only its frame id keeps it from being the page.
+    ...profile([['drawMaps'], ['drawMaps']], [0, FRAME_US], undefined, { id: 'sub', tid: 2 }),
   ]);
   assert.equal(report.frames, 2);
+  assert.equal(rowOf(report, 'drawMaps'), 0);
+});
+
+test('a page whose main thread drew nothing is refused rather than reported as its worker', () => {
+  const named = event('thread_name', 0, { ph: 'M', args: { name: 'CrRendererMain' } });
+  const worker = (/** @type {number} */ ts) => event('FireAnimationFrame', ts, { tid: 2, dur: 10_000 });
+  assert.throws(
+    () =>
+      reportTrace([
+        named,
+        worker(0),
+        worker(FRAME_US),
+        ...profile([['drawMaps'], ['drawMaps']], [0, FRAME_US], undefined, { id: 'worker', tid: 2 }),
+      ]),
+    NO_MAIN_FRAMES,
+  );
 });
 
 /** @param {readonly TraceEvent[]} events the primary page's, put among those of other threads and processes */
@@ -388,5 +412,19 @@ test('no script takes the manifest name or the name another script was given', (
   assert.ok(![...names.values()].includes(SOURCES_MANIFEST));
   for (const name of hashed) {
     assert.equal(names.get(`https://d.example/${name}`), name);
+  }
+});
+
+test('naming terminates when every hash prefix of a script is already a file name', () => {
+  const twins = ['https://a.example/index.js', 'https://b.example/index.js'];
+  const prefixes = twins.flatMap((url) => {
+    const digest = createHash('sha256').update(url).digest('hex');
+    return Array.from({ length: digest.length - 7 }, (_, extra) => `${digest.slice(0, 8 + extra)}-index.js`);
+  });
+  const urls = [...twins, ...prefixes.map((name) => `https://c.example/${name}`)];
+  const names = sourceFileNames(new Map(urls.map((url) => [url, ''])));
+  assert.equal(new Set(names.values()).size, urls.length);
+  for (const name of prefixes) {
+    assert.equal(names.get(`https://c.example/${name}`), name);
   }
 });

@@ -141,11 +141,15 @@ function primaryThread(events) {
   );
   const profiled = new Set(events.filter(({ name }) => name === 'Profile').map(keyOf));
   const threads = [...new Map(callbacks.map((callback) => [keyOf(callback), callback])).values()];
-  // Each hint narrows the candidates only while it leaves some, since a trace may lack the metadata it reads.
-  const candidates = [named, profiled].reduce((left, known) => {
-    const narrowed = left.filter((thread) => known.has(keyOf(thread)));
-    return narrowed.length > 0 ? narrowed : left;
-  }, threads);
+  // A process whose main thread is named has no other thread that can be the page, even when it drew nothing.
+  const namedPids = new Set([...named].map((key) => key.slice(0, key.indexOf(':'))));
+  const mains = threads.filter((thread) => !namedPids.has(String(thread.pid)) || named.has(keyOf(thread)));
+  if (threads.length > 0 && mains.length === 0) {
+    throw new Error("The page's main thread drew no frames in this trace, only other threads did");
+  }
+  // The profile narrows the candidates only while it leaves some, since a trace may lack the metadata it reads.
+  const profiledMains = mains.filter((thread) => profiled.has(keyOf(thread)));
+  const candidates = profiledMains.length > 0 ? profiledMains : mains;
   const [only] = candidates;
   if (only === undefined) {
     throw new Error('The trace has no drawn frames');
@@ -545,6 +549,24 @@ function afterParenthesis(text, open) {
 const REGEX_SPECIALS = /[$()*+.?[\\\]^{|}]/g;
 /** A slash after one of these starts a regular expression; after anything else it divides. */
 const BEFORE_REGEX = '(,=:[!&|?{};';
+const REGEX_KEYWORDS = new Set([
+  'return',
+  'typeof',
+  'case',
+  'in',
+  'of',
+  'delete',
+  'void',
+  'throw',
+  'new',
+  'else',
+  'do',
+]);
+const IDENTIFIER_CHAR = /[\w$]/;
+
+/** @param {string} previous the last token of code before a slash */
+const startsExpression = (previous) =>
+  previous === '' || (previous.length === 1 && BEFORE_REGEX.includes(previous)) || REGEX_KEYWORDS.has(previous);
 /** What follows a method's parameter list: a return type, then the body. */
 const BODY = /^\s*(?::[^;={}]+)?\{/;
 
@@ -577,14 +599,67 @@ function endOfLiteral(source, from, close, classes) {
 
 /**
  * @param {string} source
+ * @param {number} from the index of a backtick
+ * @returns {number} the index just past the template, whose `${}` expressions are skipped whole
+ */
+function endOfTemplate(source, from) {
+  let at = from + 1;
+  while (at < source.length) {
+    const ch = source[at];
+    if (ch === '`') {
+      return at + 1;
+    }
+    if (ch === '\\') {
+      at += 2;
+    } else if (ch === '$' && source[at + 1] === '{') {
+      at = endOfBraces(source, at + 2);
+    } else {
+      at += 1;
+    }
+  }
+  return source.length;
+}
+
+/**
+ * @param {string} source
+ * @param {number} from just past an opening brace
+ * @returns {number} the index just past its closing brace
+ */
+function endOfBraces(source, from) {
+  let depth = 1;
+  let at = from;
+  while (at < source.length) {
+    const skipped = endOfNoise(source, at, ')');
+    if (skipped > at) {
+      at = skipped;
+      continue;
+    }
+    if (source[at] === '{') {
+      depth += 1;
+    } else if (source[at] === '}') {
+      depth -= 1;
+    }
+    at += 1;
+    if (depth === 0) {
+      return at;
+    }
+  }
+  return source.length;
+}
+
+/**
+ * @param {string} source
  * @param {number} at
- * @param {string} previous the last character of code before `at`
+ * @param {string} previous the last token of code before `at`
  * @returns {number} the index past the comment, string or regular expression starting at `at`, else `at`
  */
 function endOfNoise(source, at, previous) {
   const ch = source[at];
   const next = source[at + 1];
-  if (ch === '"' || ch === "'" || ch === '`') {
+  if (ch === '`') {
+    return endOfTemplate(source, at);
+  }
+  if (ch === '"' || ch === "'") {
     return endOfLiteral(source, at, ch, false);
   }
   if (ch === '/' && next === '/') {
@@ -595,18 +670,19 @@ function endOfNoise(source, at, previous) {
     const end = source.indexOf('*/', at + 2);
     return end < 0 ? source.length : end + 2;
   }
-  return ch === '/' && BEFORE_REGEX.includes(previous) ? endOfLiteral(source, at, '/', true) : at;
+  return ch === '/' && startsExpression(previous) ? endOfLiteral(source, at, '/', true) : at;
 }
 
 /**
- * The source with comments, strings and regular expressions blanked, so that only code is left to read. A scan
- * rather than a parser: the traced scripts are minified, and the repository has no parser of JavaScript as a
- * direct dependency.
+ * The source with comments, strings, templates and regular expressions blanked, so that only code is left to
+ * read. A scan rather than a parser: the traced scripts are minified, and the repository has no parser of
+ * JavaScript as a direct dependency.
  * @param {string} source
  */
 function codeOf(source) {
   let code = '';
   let previous = '';
+  let inWord = false;
   let at = 0;
   while (at < source.length) {
     const ch = source[at] ?? '';
@@ -614,10 +690,15 @@ function codeOf(source) {
     if (end > at) {
       code += ' ';
       previous = '0';
+      inWord = false;
       at = end;
     } else {
       code += ch;
-      previous = ch.trim() === '' ? previous : ch;
+      const word = IDENTIFIER_CHAR.test(ch);
+      if (ch.trim() !== '') {
+        previous = word && inWord ? previous + ch : ch;
+      }
+      inWord = word;
       at += 1;
     }
   }
