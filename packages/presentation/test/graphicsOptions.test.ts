@@ -60,6 +60,16 @@ describe('scale slider', () => {
     expect(chosen).toEqual([0.26, 0.99, 0.99]);
   });
 
+  it.each([
+    { bounds: { min: 0.250_000_001, max: 1 }, ends: ['0.26', '1'] },
+    { bounds: { min: 0.25, max: 0.989_999_999 }, ends: ['0.25', '0.98'] },
+    { bounds: { min: 0.249_999_999, max: 0.760_000_001 }, ends: ['0.25', '0.76'] },
+    { bounds: { min: 0.29, max: 0.76 }, ends: ['0.29', '0.76'] },
+  ])('keeps the grid inside the bounds $bounds', ({ bounds, ends }) => {
+    const { slider } = mountSlider(bounds);
+    expect([slider.getAttribute('min'), slider.getAttribute('max')]).toEqual(ends);
+  });
+
   it('snaps an input to the nearest hundredth', () => {
     const { slider, chosen } = mountSlider({ min: 0.25, max: 1 });
     input(slider, '0.7075');

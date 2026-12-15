@@ -40,8 +40,15 @@ const GRID_TOLERANCE = 1e-6;
  * A range holding no hundredth offers its minimum alone, which is then not adjustable.
  */
 const scaleGrid = (option: GraphicsOptions['bloomScale']): { lowest: number; highest: number } => {
-  const lowest = Math.ceil(option.min * STEPS_PER_UNIT - GRID_TOLERANCE);
-  const highest = Math.floor(option.max * STEPS_PER_UNIT + GRID_TOLERANCE);
+  let lowest = Math.ceil(option.min * STEPS_PER_UNIT - GRID_TOLERANCE);
+  let highest = Math.floor(option.max * STEPS_PER_UNIT + GRID_TOLERANCE);
+  // The tolerance may admit a hundredth a hair outside the bounds, which the graphics setter rejects.
+  if (lowest / STEPS_PER_UNIT < option.min) {
+    lowest += 1;
+  }
+  if (highest / STEPS_PER_UNIT > option.max) {
+    highest -= 1;
+  }
   return lowest > highest
     ? { lowest: option.min, highest: option.min }
     : { lowest: lowest / STEPS_PER_UNIT, highest: highest / STEPS_PER_UNIT };
