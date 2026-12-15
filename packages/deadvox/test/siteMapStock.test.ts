@@ -1,7 +1,7 @@
 import type { Registry } from '@skelly/engine/content';
 import { AuthoredSite, type PlacedActorSpawn, type PointStock, type Vec3 } from '@skelly/engine/world';
 import { describe, expect, it, vi } from 'vitest';
-import { BOTTLE, TABLET } from '../mods/skelly.deadvox.scenario.map-stock-look/templates.content.ts';
+import { BOTTLE, TABLET } from '../mods/skelly.deadvox.scenario.map-stock-look/ids.ts';
 import { productModIntake } from '../src/product/mods.ts';
 import { siteMapContent, siteMapModel } from '../src/siteMapModel.ts';
 import { manifestSections, projectedStock, unavailableSections, unavailableStock } from '../src/siteMapStock.ts';

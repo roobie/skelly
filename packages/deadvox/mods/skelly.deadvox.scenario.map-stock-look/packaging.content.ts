@@ -1,4 +1,4 @@
-import { BOTTLE, TABLET, TABLET_FORM } from './templates.content.ts';
+import { BOTTLE, TABLET, TABLET_FORM } from './ids.ts';
 
 // Packaged stock of the look's own, so the look does not depend on what the production content packages: a tablet
 // that comes in a bottle, as loot spawns it.

@@ -1,5 +1,5 @@
 import enemies from '../skelly.deadvox.actors/enemies.json' with { type: 'json' };
-import { OUTFIT_MIX, POCKETS_TABLE, WALKER } from './templates.content.ts';
+import { OUTFIT_MIX, POCKETS_TABLE, WALKER } from './ids.ts';
 
 // A stand-in for a shambler that is passive and wears only a torso, so the outfit's cap is an equipment its type
 // cannot wear and the map must leave out. Its figure is the shambler's own.

@@ -1,4 +1,4 @@
-import { DESK_TABLE, PILE_TABLE, POCKETS_TABLE } from './templates.content.ts';
+import { DESK_TABLE, PILE_TABLE, POCKETS_TABLE } from './ids.ts';
 
 // The desk's table deliberately rolls more than its pocket holds, so the look shows rejected rolls. The pile's table
 // stays small because a ground pile that cannot take an item stops the game, not only the map.

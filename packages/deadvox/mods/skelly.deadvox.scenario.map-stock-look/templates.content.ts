@@ -1,16 +1,9 @@
+import { CORPSE, DESK_TABLE, OUTFIT_MIX, PILE_TABLE, TABLET, WALKER } from './ids.ts';
+
 // The one destination the stock look stands: a desk with fixed stock, a surface item and a table that rolls more than
 // its pocket holds, a crate of packaged stock, an empty crate, an authored corpse, an actor marker and a ground pile.
 // Layer 0 is the ground's surface; each layer above is half a metre, and a piece fills its whole footprint with its
 // palette letter.
-export const DESK_TABLE = 'map_stock_look_desk';
-export const PILE_TABLE = 'map_stock_look_pile';
-export const POCKETS_TABLE = 'map_stock_look_pockets';
-export const WALKER = 'map_stock_look_walker';
-export const OUTFIT_MIX = 'map_stock_look_mix';
-export const TABLET = 'map_stock_look_tablet';
-export const TABLET_FORM = 'map_stock_look_tablet_form';
-export const BOTTLE = 'map_stock_look_bottle';
-export const CORPSE = 'map_stock_look_corpse';
 const lootContext = { usage: ['Residential'], tier: 'Tier1' };
 const bare = '.........';
 
