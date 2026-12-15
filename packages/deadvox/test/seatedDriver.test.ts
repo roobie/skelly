@@ -24,11 +24,10 @@ import {
 import { contentLookup } from '@skelly/presentation/ui';
 import { describe, expect, it } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
-import { baseRegistry } from './baseRegistry.ts';
 import { createPlayerBody, physicsFor, type StanceToggle } from './playerFixture.ts';
+import { registry, SEAT_BUILDS, shippedBlueprints } from './seatBuildFixtures.ts';
 import { encodeFixture, formatVersion } from './snapshotTestSupport.ts';
 
-const registry = baseRegistry();
 const scale = { ...makeScale(0.5), minCy: 0, maxCy: 1 };
 const { blockSize } = scale;
 const SOLID = registry.blocks.findIndex((block) => block.solid);
@@ -55,8 +54,8 @@ const SECONDS_TO_SET = 10;
 /** An inventory to read a build from; its world has a seed, since a load-out's vessels draw their fill from it. */
 const probeInventory = (): Inventory => new Inventory(registry, undefined, new BlockEntities(registry, 1));
 
-/** Every blueprint with a seat a driver takes, so the fixture follows the content rather than naming a build. */
-const seatedBlueprints = [...registry.vehicleBlueprints.keys()].filter((id) => {
+/** Every shipped blueprint with a seat a driver takes, so the fixture follows the content rather than naming a build. */
+const seatedBlueprints = shippedBlueprints.filter((id) => {
   const probe = probeInventory();
   const vehicleId = probe.registerVehicle({ blueprint: id, placementKey: 'seated.probe', origin: ORIGIN, facing: 'n' });
   return driverSeatOf(registry, probe.vehicles.get(vehicleId)!) !== undefined;
@@ -575,6 +574,34 @@ describe('a driver who takes the wheel and drives off', () => {
     expect(frames, 'the swing took time').toBeGreaterThan(0);
   });
 
+  it('admits a driver seat on the same frame after a save is loaded mid-swing as an uninterrupted session does', async () => {
+    const { f, blueprint, out, seat, door } = outsideDoor();
+    expect(f.session.operateVehiclePart(f.id, door)).toBeUndefined();
+    for (let frame = 0; !standsOpen(f, door) && frame < SECONDS_TO_SWING * 60; frame++) {
+      f.run(1);
+    }
+    expect(causeOf(f, seat), 'swinging when saved').toBe('doorMoving');
+    const decoded = await decodeSave(await encodeFixture(f.snapshot()), {
+      version: formatVersion,
+      contentLookup: (...query) => contentLookup(registry, ...query),
+    });
+    const loaded = fixture({ snapshot: decoded.snapshot, id: f.id }, blueprint, besideDoor(blueprint, out));
+
+    const framesToAdmit = (g: ReturnType<typeof fixture>): number => {
+      let frames = 0;
+      while (causeOf(g, seat) === 'doorMoving' && frames < SECONDS_TO_SWING * 60) {
+        g.run(1);
+        frames += 1;
+      }
+      return frames;
+    };
+    const [uninterrupted, restored] = [framesToAdmit(f), framesToAdmit(loaded)];
+
+    expect(uninterrupted, 'the swing takes time').toBeGreaterThan(0);
+    expect(restored).toBe(uninterrupted);
+    expect(causeOf(loaded, seat)).toBe('admitted');
+  });
+
   it('refuses a driver seat while something solid stands in the opening of its door, and admits it once clear', () => {
     const { f, blueprint, seat, door } = outsideDoor();
     setDoor(f, door, true);
@@ -662,37 +689,6 @@ describe('a driver who takes the wheel and drives off', () => {
     expect(f.session.seat.occupied).toBeUndefined();
   });
 
-  /**
-   * Takes `fittingId` out of the build as a completed removal leaves it (`completeVehicleRemoval`): the fitting goes,
-   * its site stays, and so does every part that does not rest on it; those come off first, as the removal requires.
-   * Doors carry no part service, so no player job removes them; the build is replaced as that removal replaces it.
-   */
-  const removeFitting = (f: ReturnType<typeof fixture>, fittingId: string): void => {
-    const { vehicles } = f.session.inventory;
-    const vehicle = vehicles.get(f.id)!;
-    const gone = new Set([fittingId]);
-    for (let grew = true; grew; ) {
-      const before = gone.size;
-      for (const { id, supportedBy } of vehicle.fittings) {
-        if (supportedBy.some((support) => gone.has(support))) {
-          gone.add(id);
-        }
-      }
-      grew = gone.size > before;
-    }
-    vehicles.replace(registry, f.id, {
-      ...vehicle,
-      fittings: vehicle.fittings.filter(({ id }) => !gone.has(id)),
-    });
-  };
-  /** The first build with a door by its driver seat, the player beside the door, with the seat and door as built. */
-  const doorBuild = (blueprint = seatedBlueprints.find(hasSeatDoor)!) => {
-    const f = fixture(undefined, blueprint, besideDoor(blueprint, 3));
-    const vehicle = f.session.inventory.vehicles.get(f.id)!;
-    const seat = driverSeatOf(registry, vehicle)!.fittingId;
-    return { f, seat, door: seatDoorOf(registry, vehicle, seat)! };
-  };
-
   /** The build's ways in that open: the parts a seat's door is picked from. */
   const waysIn = (f: ReturnType<typeof fixture>): string[] =>
     f.session.inventory.vehicles
@@ -702,27 +698,22 @@ describe('a driver who takes the wheel and drives off', () => {
         return role?.opening !== undefined && role.capabilities.includes('entry');
       })
       .map(({ id }) => id);
-  /** The builds whose driver door is removed with another way in left, none of them by the seat. */
-  const withoutOwnDoor = () =>
-    seatedBlueprints.filter(hasSeatDoor).flatMap((blueprint) => {
-      const built = doorBuild(blueprint);
-      removeFitting(built.f, built.door);
-      return causeOf(built.f, built.seat) === 'noDoor' ? [built] : [];
-    });
+  /** A test-owned build, a player standing where `spawn` says, and the driver's seat. */
+  const authoredBuild = (blueprint: string, spawn?: Vec3) => {
+    const f = fixture(undefined, blueprint, spawn);
+    return { f, seat: driverSeatOf(registry, f.session.inventory.vehicles.get(f.id)!)!.fittingId };
+  };
 
-  it('refuses a driver seat once its own door is removed, whatever other way in the build keeps', () => {
-    const [built] = withoutOwnDoor();
-    expect(built, 'a build with a way in left').toBeDefined();
-    const { f, seat } = built!;
+  it('refuses a driver seat whose own door the build lacks, whatever other way in the build keeps', () => {
+    const { f, seat } = authoredBuild(SEAT_BUILDS.missingDoor);
 
     expect(waysIn(f).length, 'another way in stands').toBeGreaterThan(0);
     expect(f.session.seat.enter(f.id, seat)).toBe(actionText(registry).vehicleParts.noDoor);
     expect(f.session.seat.occupied).toBeUndefined();
   });
 
-  it('keeps a seated driver in when their own door is removed, and says there is none', () => {
-    const [built] = withoutOwnDoor();
-    const { f, seat } = built!;
+  it('keeps a seated driver in a build that lacks their door, and says there is none', () => {
+    const { f, seat } = authoredBuild(SEAT_BUILDS.missingDoor);
     f.session.seat.sit(f.id);
     f.run();
 
@@ -732,19 +723,20 @@ describe('a driver who takes the wheel and drives off', () => {
     expect(f.session.seat.occupied, 'still seated').toEqual({ vehicleId: f.id, fittingId: seat });
   });
 
-  it('keeps getting in beside the seat of a build with no way in at all, an open cab', () => {
-    const open = seatedBlueprints.filter(hasSeatDoor).flatMap((blueprint) => {
-      const built = doorBuild(blueprint);
-      for (const way of waysIn(built.f)) {
-        removeFitting(built.f, way);
-      }
-      return [built];
-    });
-    const { f, seat } = open[0]!;
+  it('keeps getting in beside the seat of a build with no way in whose side stands open', () => {
+    const { f, seat } = authoredBuild(SEAT_BUILDS.openCab, besideDoor(SEAT_BUILDS.openCab, 1));
 
     expect(waysIn(f)).toEqual([]);
     expect(causeOf(f, seat)).toBe('admitted');
     expect(f.session.seat.enter(f.id, seat)).toBeUndefined();
+  });
+
+  it('refuses a driver seat in a build with no way in whose walls stand shut, as one with no door', () => {
+    const { f, seat } = authoredBuild(SEAT_BUILDS.sealedCab);
+
+    expect(waysIn(f)).toEqual([]);
+    expect(causeOf(f, seat)).toBe('noDoor');
+    expect(f.session.seat.enter(f.id, seat)).toBe(actionText(registry).vehicleParts.noDoor);
   });
 
   it('sits a crouched player upright, and keeps them so while seated', () => {

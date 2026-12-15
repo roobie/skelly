@@ -154,6 +154,32 @@ export const seatDoorOf = (registry: Registry, vehicle: VehicleInstance, seatFit
   )?.id;
 };
 
+/**
+ * The column beside a seat that a body leaves a build with no opening by, in the vehicle frame: from the seat's outer
+ * face to the build's outer limit on the side the seat lies on, over the seat's own length and from its hips up to the
+ * build's top. What stands there decides whether the side is open at all. Undefined for a seat the build lacks.
+ */
+export const openSideOf = (
+  registry: Registry,
+  vehicle: VehicleInstance,
+  seatFittingId: string,
+): { readonly column: ModelBox; readonly side: 1 | -1 } | undefined => {
+  const placed = placedFittings(registry, vehicle);
+  const seat = seatsIn(placed).find(({ id }) => id === seatFittingId);
+  if (!seat) {
+    return undefined;
+  }
+  const hips = seat.datums.hips ?? seat.centreOfMass;
+  const footprint = boundsOf(seat.collision.flatMap(boxCorners));
+  const hull = boundsOf([...shutPartBoxes(registry, vehicle).values()].flat().flatMap(boxCorners));
+  const side = hips[0] < 0 ? -1 : 1;
+  const [from, to] = side > 0 ? [footprint.max[0]!, hull.max[0]!] : [hull.min[0]!, footprint.min[0]!];
+  return {
+    side,
+    column: { min: [from, hips[1], footprint.min[2]!], max: [to, hull.max[1]!, footprint.max[2]!] },
+  };
+};
+
 /** The seat fitted as `fittingId`, or undefined when the build has no seat there. */
 export const seatPlaceOf = (registry: Registry, vehicle: VehicleInstance, fittingId: string): SeatPlace | undefined => {
   const { placed, placeOf } = seatingOf(registry, vehicle);
