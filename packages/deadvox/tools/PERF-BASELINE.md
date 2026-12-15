@@ -9,6 +9,7 @@ read_if:
   - you're reducing main-thread inventory or collision work without changing simulation rules
   - you change cell-query addressing, lookup reuse or its invalidation ownership
   - you're considering a broad phase for actor separation
+  - you're recording or reading a performance recording of a real play session, or changing what it samples
 ---
 
 # Real-GPU baseline
@@ -97,6 +98,22 @@ scene scale. Sampling configs are not proposed game defaults.
 Raw warm frames accompany each summary, enabling different aggregation without repeating
 the expensive hardware run. Compare repeat spreads as well as pooled results; no automatic
 pass/fail claim substitutes for the operator's fidelity approval.
+
+## Recording a play session
+
+The harness above reproduces one fixed workload; it cannot show what a player's own session
+costs, which varies with where they are, what they look at and what the scale or settings were.
+The debug panel's play recorder (see `packages/deadvox/src/debug/playPerf/index.ts`,
+`createPlayPerf`) keeps one row per drawn frame of real play and offers it as JSON, so a
+report of a slow session can be read without reproducing it.
+
+A frame's interval to the next frame's start belongs to the draw before it, so a change of
+scale or pause is charged to the frame that preceded it. An interval that spans a hidden tab
+or a lost focus is marked interrupted and counts in no summary. Summaries are per segment,
+because runs under different scales, pause states or resolutions are not comparable. The
+phase times nest rather than add, and the GPU time resolves frames late and may be missing.
+The frame cap is graphics content (`packages/mods/skelly.graphics/graphics.jsonnet`,
+`perfRecording`), and the recorder only measures: no clock it reads reaches the simulation.
 
 ## Texture upload attribution
 

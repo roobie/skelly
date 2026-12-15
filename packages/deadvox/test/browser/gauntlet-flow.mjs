@@ -2,12 +2,53 @@
 // biome-ignore-all lint/suspicious/noMisplacedAssertion: standalone browser contract.
 // biome-ignore-all lint/performance/noAwaitInLoops: route segments and save boundaries run in order.
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import process from 'node:process';
 import { readHash, writeHash } from '../../src/hashState.ts';
 import { holdAction, pressAction, tapAction } from './input-actions.mjs';
 import { reopenDeath } from './save-controller-fixture.mjs';
 import { installSaveStatusTrace, saveLockSnapshot } from './save-lock-diagnostics.mjs';
 import { installWorldMeshControl } from './world-mesh-fixture.mjs';
+
+/**
+ * Records play frames through the debug panel, stops, and checks the JSON the panel offers for download.
+ * @param {Page} page
+ */
+const recordPlayFrames = async (page) => {
+  await page.evaluate(() => globalThis.skellyPlayTest.debugTools?.handleAction('debug.play-perf-record'));
+  await page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        let frames = 0;
+        const count = () => {
+          frames += 1;
+          if (frames < 20) {
+            requestAnimationFrame(count);
+          } else {
+            resolve(undefined);
+          }
+        };
+        requestAnimationFrame(count);
+      }),
+  );
+  const downloading = page.waitForEvent('download');
+  await page.evaluate(() => globalThis.skellyPlayTest.debugTools?.handleAction('debug.play-perf-record'));
+  const download = await downloading;
+  const downloadedPath = await download.path();
+  assert.ok(downloadedPath);
+  const text = await readFile(downloadedPath, 'utf8');
+  const recording = JSON.parse(text);
+  assert.ok(recording.frames > 0, 'The play recording kept no frames');
+  assert.ok(recording.header.buildRevision.length > 0);
+  assert.ok(recording.columns.intervalRealMs.every((/** @type {number} */ value) => value > 0));
+  // The flow runs without a renderer, so the draw columns are present but unmeasured.
+  assert.equal(recording.columns.drawCalls.length, recording.frames);
+  assert.ok(recording.columns.backgroundActorTicks.some((/** @type {number} */ value) => value > 0));
+  assert.ok(recording.segments.length > 0);
+  process.stdout.write(
+    `play recording sample: ${JSON.stringify({ header: recording.header, segment: recording.segments[0] })}\n`,
+  );
+};
 
 /**
  * @import { Browser, Page } from 'playwright'
@@ -270,6 +311,7 @@ export const gauntletFlow = async (browser, baseUrl) => {
       button.click();
     });
     await releaseDebugGate();
+    await recordPlayFrames(page);
     await page.evaluate(async () => {
       const { dispatchMenuPointerMove } = await import('/test/browser/menu-pointer.mjs');
       const w = globalThis.skellyPlayTest;

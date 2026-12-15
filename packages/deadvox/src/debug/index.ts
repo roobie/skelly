@@ -57,6 +57,7 @@ import { describeLookedAt } from './lookedAt.ts';
 import { type LookUrlState, parseLookParams, writeLookParams } from './lookUrl.ts';
 import { attachMouseDiag, formatMouseDiag } from './mouseDiag.ts';
 import { stepNoclip } from './noclip.ts';
+import { createPlayPerf, type PlayPerf } from './playPerf/index.ts';
 import { stageRagdollSweep } from './ragdollSweep.ts';
 import { debugRow, updateDebugDetail } from './rows.ts';
 import { attachShadowRedraws, type ShadowRedrawRecorder, shadowRedrawsTemplate } from './shadowRedraws.ts';
@@ -785,6 +786,7 @@ interface ActionContext {
   chooseInputReplay: () => void;
   measureFixtureShadows: () => void;
   look: LookControls;
+  playPerf: Pick<PlayPerf, 'toggle' | 'state'>;
   driveSpike: Pick<
     DriveSpike,
     | 'takeNearestCar'
@@ -870,6 +872,7 @@ export const createDebugActions = ({
   restartInputReplay,
   chooseInputReplay,
   look,
+  playPerf,
   driveSpike,
 }: ActionContext): Action[] =>
   (
@@ -980,6 +983,14 @@ export const createDebugActions = ({
         description: 'Prepare the recent input recording for download.',
         group: 'capture',
         run: exportInputReplay,
+      },
+      {
+        id: 'debug.play-perf-record',
+        label: 'Record play frames',
+        description: "Start or stop recording each play frame's timings. Stopping downloads the recording as JSON.",
+        group: 'capture',
+        detail: () => playPerf.state,
+        run: playPerf.toggle,
       },
       {
         id: 'debug.input-replay-restart',
@@ -1463,6 +1474,11 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
     groundAt: (x, z) => hooks.engine.groundAt(x * s, z * s) / s,
   });
   const driveSpike = createDriveSpike(hooks, { offer: downloadJson, choose: chooseJson });
+  const playPerf = createPlayPerf(
+    hooks,
+    { offer: downloadJson },
+    graphicsTuningOf(hooks.engine.registry).perfRecording.frameCap,
+  );
   // A look that judges a driven car opens at its wheel: the hash names the view to start driving in.
   let startingDriveView = pageUrl().hash.drive;
   const afterSimulationStep = (): void => {
@@ -1769,6 +1785,7 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
     restartInputReplay,
     chooseInputReplay,
     look,
+    playPerf,
     driveSpike,
     build,
     spawnMenu,
@@ -2619,6 +2636,11 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
       transientDraw.point(marker, frame);
     },
     updateTransientDraw: (nowMs) => transientDraw.update(nowMs),
+    get observesFrames() {
+      return playPerf.recording;
+    },
+    observeFrame: playPerf.observeFrame,
+    observeGpuResult: playPerf.observeGpuResult,
     frameDrawn: (now) => {
       updateDebugDetail(host);
       shadowRedraws?.frameDrawn(now);
