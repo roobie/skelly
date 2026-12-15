@@ -110,8 +110,12 @@ export const convexPiece = ({ vertices, faces, steep }: ConvexSource): ConvexPie
   if (vertices.length < 4 || faces.length < 4) {
     throw new Error('Convex piece needs at least four vertices and four faces');
   }
+  if (vertices.some((vertex) => vertex.length !== 3 || !vertex.every(Number.isFinite))) {
+    throw new Error('Convex piece has a vertex that is not three finite coordinates');
+  }
   for (const face of faces) {
-    if (face.length < 3 || new Set(face).size !== face.length || face.some((index) => !vertices[index])) {
+    const named = face.every((index) => Number.isInteger(index) && index >= 0 && index < vertices.length);
+    if (!named || face.length < 3 || new Set(face).size !== face.length) {
       throw new Error('Convex piece has a face without three distinct vertices of its own');
     }
   }
@@ -189,10 +193,14 @@ export const turnedBoxBounds = (box: TurnedBox): ModelBox => {
   return { min: [cx - x, cy - y, cz - z], max: [cx + x, cy + y, cz + z] };
 };
 
-/** What a contact lies on: a face of the piece, a face of the box, or an edge of each. */
+/**
+ * What a contact lies on: a face of the piece, a face of the box, an edge of each, or a vertex or edge of the piece
+ * against a corner of the box when neither has a face square to the contact.
+ */
 export type ContactFeature =
   | { readonly kind: 'face'; readonly plane: number }
   | { readonly kind: 'box'; readonly axis: 0 | 1 | 2 }
+  | { readonly kind: 'vertex' }
   | { readonly kind: 'edge'; readonly edge: number; readonly axis: 0 | 1 | 2 };
 
 interface Axis {
@@ -347,17 +355,29 @@ export const sweepBox = (box: TurnedBox, displacement: Readonly<Vec3>, piece: Co
     kind: 'hit',
     time: Math.min(Math.max(enter, 0), 1),
     normal,
-    feature: featureAt(axis.feature, normal, piece),
+    feature: featureAt(axis.feature, normal, box, piece),
   };
 };
 
-/** A face axis names the face the contact lies on, which is the one facing the box, not the one that gave the axis. */
-const featureAt = (feature: ContactFeature, normal: Readonly<Vec3>, piece: ConvexPiece): ContactFeature => {
+/**
+ * A face axis may come from the face behind the contact, so the feature is looked up by the contact normal: the piece's
+ * face that points that way, else the box's face square to it, else the piece's vertex or edge meeting a box corner.
+ */
+const featureAt = (
+  feature: ContactFeature,
+  normal: Readonly<Vec3>,
+  box: TurnedBox,
+  piece: ConvexPiece,
+): ContactFeature => {
   if (feature.kind !== 'face') {
     return feature;
   }
   const facing = piece.planes.findIndex((plane) => parallel(plane.normal, normal) && dot(plane.normal, normal) > 0);
-  return facing < 0 ? feature : { kind: 'face', plane: facing };
+  if (facing >= 0) {
+    return { kind: 'face', plane: facing };
+  }
+  const square = boxAxes(box).findIndex((direction) => parallel(direction, normal));
+  return square >= 0 ? { kind: 'box', axis: square as 0 | 1 | 2 } : { kind: 'vertex' };
 };
 
 /** Where a ray runs through a piece. */

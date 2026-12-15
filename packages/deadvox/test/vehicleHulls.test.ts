@@ -11,6 +11,7 @@ import {
 import { Inventory } from '@skelly/engine/inventory';
 import { seatedPose, VehicleParts } from '@skelly/engine/vehicles';
 import type { Vec3 } from '@skelly/engine/world';
+import type { MotionStage } from '@skelly/motion/motion';
 import { describe, expect, it } from 'vitest';
 import { kitModel, registry as kitRegistry, kitType, near, slot } from './stowedKitSupport.ts';
 import { hullRegistry, parkHulls } from './vehicleHullSupport.ts';
@@ -25,8 +26,8 @@ const worldOf = (origin: Readonly<Vec3>, facing: Facing, [x, y, z]: Readonly<Vec
   return [origin[0] * BLOCK + turnedX, origin[1] * BLOCK + y, origin[2] * BLOCK + turnedZ];
 };
 
-const fixture = (facing: Facing = 'e', origin: Vec3 = [3, 7, -2]) => {
-  const registry = hullRegistry();
+const fixture = (facing: Facing = 'e', origin: Vec3 = [3, 7, -2], swing?: readonly MotionStage[]) => {
+  const registry = hullRegistry(1, swing);
   const inventory = new Inventory(registry);
   const id = parkHulls(inventory, `hulls.${facing}`, origin, facing);
   const build = () => inventory.vehicles.get(id)!;
@@ -256,6 +257,12 @@ describe('querying the pieces of standing builds', () => {
     expect(doubled.filter(({ id: hull }) => hull.fittingId === target.id.fittingId)).toHaveLength(2);
   });
 
+  it('refuses an unbounded ray, whose zero components would make the index box NaN', () => {
+    const f = fixture();
+    const occupancy = VehicleOccupancy.of(f.registry, f.vehicles, BLOCK);
+    expect(() => occupancy.castRayAtHulls([0, 0, 0], [1, 0, 0], Number.POSITIVE_INFINITY)).toThrow(RangeError);
+  });
+
   it('refuses a channel, which pieces are not part of', () => {
     const f = fixture();
     const sight = VehicleOccupancy.of(f.registry, f.vehicles, BLOCK, 'sight');
@@ -268,15 +275,22 @@ describe('keeping the pieces as the builds change', () => {
   const onTop = (hull: PlacedHull): TurnedBox => ({ centre: centre(hull), half: [0.02, 0.02, 0.02], yaw: 0 });
 
   it('sees a door that opens within the cells it already filled, after the build was queried', () => {
-    const f = fixture('n');
+    const f = fixture('n', [3, 7, -2], [{ kind: 'slide', direction: [0, 1, 0], travel: 0.1, share: 1 }]);
     const occupancy = VehicleOccupancy.of(f.registry, f.vehicles, BLOCK);
     const doorHull = (): PlacedHull =>
       everyHull(f).find(({ id }) => id.fittingId === near.id && id.slot === undefined)!;
     const shut = doorHull();
+    const cells = () =>
+      occupancy
+        .cellsOf(f.id)
+        .map((cell) => cell.join(','))
+        .sort();
+    const cellsShut = cells();
     // Warm the build's projection and its index before the door moves.
     expect(occupancy.overlappingHulls(onTop(shut))).toEqual([shut.id]);
 
     f.vehicles.setOpen(f.registry, f.id, near.id, true);
+    expect(cells(), 'the door opens within the cells it filled').toEqual(cellsShut);
     const open = doorHull();
     expect(centre(open), 'the open door has moved').not.toEqual(centre(shut));
     expect(occupancy.overlappingHulls(onTop(open))).toEqual([open.id]);
@@ -323,16 +337,17 @@ describe('keeping the pieces as the builds change', () => {
     const hull = everyHull(f)[0]!;
     const here = onTop(hull);
     const move: Vec3 = [0, 0, 40];
+    const there = { ...here, centre: here.centre.map((value, axis) => value + move[axis]!) as Vec3 };
     f.vehicles.carry(f.id, { pose: { ...IDENTITY_POSE, translation: move }, moving: true });
-    expect(occupancy.overlappingHulls(here), 'a moving build blocks nothing').toEqual([]);
+    expect(occupancy.overlappingHulls(there), 'a moving build blocks nothing where it is carried').toEqual([]);
+    expect(occupancy.overlappingHulls(here)).toEqual([]);
 
     f.vehicles.carry(f.id, { pose: { ...IDENTITY_POSE, translation: move }, moving: false });
-    expect(occupancy.overlappingHulls(here), 'a stopped build waits to stand').toEqual([]);
+    expect(occupancy.overlappingHulls(there), 'a stopped build waits to stand').toEqual([]);
 
     f.vehicles.settle(() => true);
-    expect(occupancy.overlappingHulls(here)).toEqual([]);
-    const there = { ...here, centre: here.centre.map((value, axis) => value + move[axis]!) as Vec3 };
     expect(occupancy.overlappingHulls(there)).toContainEqual(hull.id);
+    expect(occupancy.overlappingHulls(here)).toEqual([]);
   });
 
   it('never saves what it derives', () => {

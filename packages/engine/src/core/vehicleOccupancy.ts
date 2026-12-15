@@ -243,9 +243,13 @@ export class VehicleOccupancy {
 
   /**
    * The nearest convex piece of a standing build that a ray enters within `reach` of its direction's length, in
-   * metres. A ray that starts inside a piece hits it at once with no normal.
+   * metres. A ray that starts inside a piece hits it at once with no normal. The reach must be finite: the index is
+   * asked for the cells the ray crosses, and an unbounded ray has no such box.
    */
   castRayAtHulls(origin: Readonly<Vec3>, direction: Readonly<Vec3>, reach: number): HullRayHit | undefined {
+    if (!Number.isFinite(reach)) {
+      throw new RangeError('A ray at convex pieces needs a finite reach');
+    }
     const end = origin.map((value, axis) => value + direction[axis]! * reach) as Vec3;
     const { min, max } = growBounds({ min: origin, max: origin }, { min: end, max: end });
     let nearest: HullRayHit | undefined;

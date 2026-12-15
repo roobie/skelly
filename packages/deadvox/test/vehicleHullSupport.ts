@@ -3,6 +3,7 @@ import type { ConvexSource } from '@skelly/engine/internal/core/convexQuery.ts';
 import { modelBodyParts } from '@skelly/engine/internal/core/modelMass.ts';
 import type { Inventory } from '@skelly/engine/inventory';
 import type { Vec3 } from '@skelly/engine/world';
+import type { MotionStage } from '@skelly/motion/motion';
 import type { ModelBox } from '@skelly/thing-core/schema';
 import { kitModel, registry as kitRegistry } from './stowedKitSupport.ts';
 
@@ -37,8 +38,13 @@ const withWedges = (registry: Registry, modelId: string, size: number, copies = 
  * A registry of one door pair, `near` and its mirrored twin `far`, whose rack carries kit, with pieces baked into the
  * rack's and the kit's models. The shipped parts bake none yet, so no case here leans on shipped geometry.
  */
-export const hullRegistry = (copies = 1): Registry => {
+export const hullRegistry = (copies = 1, swing?: readonly MotionStage[]): Registry => {
   const registry = structuredClone(kitRegistry);
+  const rack = registry.models.get('fixture_rack_model')!;
+  if (swing && rack.motion) {
+    // A swing short enough to stay within the cells the shut door fills, so only a re-projection can see it.
+    rack.motion = { ...rack.motion, stages: [...swing] as typeof rack.motion.stages };
+  }
   withWedges(registry, 'fixture_rack_model', 0.2, copies);
   withWedges(registry, kitModel, 0.1);
   return registry;

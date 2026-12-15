@@ -17,7 +17,7 @@ The simulation computes in doubles and must agree across browsers under [ADR 000
 
 ## Decision
 
-Use the project-owned deterministic Rapier f64 WASM build for driving and ragdolls. There is one Rapier build in the game, not a separate engine or precision for each consumer. Parked collision does not use Rapier: it uses the engine's own convex queries, so a standing vehicle needs no physics world and its answers stay exact on the same doubles as the rest of the simulation. The pinned f64 build remains the choice for every consumer that does use Rapier.
+Use the project-owned deterministic Rapier f64 WASM build for driving and ragdolls. There is one Rapier build in the game, not a separate engine or precision for each consumer. Parked collision does not use Rapier: it uses the engine's own convex queries, so a standing vehicle needs no physics world and its queries run on the same doubles as the rest of the simulation. The pinned f64 build remains the choice for every consumer that does use Rapier.
 
 Migrate ragdolls to that build and remove npm Rapier when they move. This is a migration obligation, not a claim that the existing ragdoll consumer has already moved. Sharing the build does not turn presentation-only corpse motion into authoritative simulation or require parked vehicles to pay continuous driving cost.
 

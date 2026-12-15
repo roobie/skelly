@@ -60,6 +60,8 @@ const OPEN_EDGE = /open edge/;
 const INWARD = /winds inward/;
 const CONCAVE = /not convex/;
 const FLAT = /no volume/;
+const NOT_FINITE = /three finite coordinates/;
+const BAD_FACE = /face without three distinct vertices/;
 
 describe('preparing a convex piece', () => {
   it('derives outward planes, unique edge directions and bounds', () => {
@@ -117,6 +119,84 @@ describe('preparing a convex piece', () => {
       },
       message: FLAT,
     },
+    {
+      flaw: 'a coordinate is not a number',
+      source: {
+        ...CORNER,
+        vertices: [
+          [0, 0, 0],
+          [1, 0, 0],
+          [0, Number.NaN, 0],
+          [0, 0, 1],
+        ],
+      },
+      message: NOT_FINITE,
+    },
+    {
+      flaw: 'a coordinate is infinite',
+      source: {
+        ...CORNER,
+        vertices: [
+          [0, 0, 0],
+          [1, 0, 0],
+          [0, 1, 0],
+          [0, 0, Number.POSITIVE_INFINITY],
+        ],
+      },
+      message: NOT_FINITE,
+    },
+    {
+      flaw: 'a vertex has two components',
+      source: {
+        ...CORNER,
+        vertices: [
+          [0, 0, 0],
+          [1, 0, 0],
+          [0, 1, 0],
+          [0, 0],
+        ] as unknown as Vec3[],
+      },
+      message: NOT_FINITE,
+    },
+    {
+      flaw: 'a face names a vertex that does not exist',
+      source: {
+        ...CORNER,
+        faces: [
+          [0, 2, 1],
+          [0, 1, 3],
+          [0, 3, 2],
+          [1, 2, 4],
+        ],
+      },
+      message: BAD_FACE,
+    },
+    {
+      flaw: 'a face names a fractional vertex',
+      source: {
+        ...CORNER,
+        faces: [
+          [0, 2, 1],
+          [0, 1, 3],
+          [0, 3, 2],
+          [1, 2, 2.5],
+        ],
+      },
+      message: BAD_FACE,
+    },
+    {
+      flaw: 'a face names a negative vertex',
+      source: {
+        ...CORNER,
+        faces: [
+          [0, 2, 1],
+          [0, 1, 3],
+          [0, 3, 2],
+          [1, 2, -1],
+        ],
+      },
+      message: BAD_FACE,
+    },
   ])('refuses a piece where $flaw', ({ source, message }) => {
     expect(() => convexPiece(source)).toThrow(message);
   });
@@ -142,8 +222,16 @@ describe('sweeping a box against a convex piece', () => {
     expect(timeOf(outcome)).toBeCloseTo((1.5 - Math.SQRT1_2) / 2, 9);
   });
 
+  it('names the box face and the outward normal when the piece has no face pointing at the box', () => {
+    // The tetrahedron's +x end is a vertex; only its -x face, behind the contact, gives an axis along x.
+    const outcome = sweepBox(box([2, 0, 0]), [-2, 0, 0], convexPiece(CORNER));
+    expect(outcome).toMatchObject({ kind: 'hit', feature: { kind: 'box', axis: 0 } });
+    expect(normalOf(outcome)).toEqual(nearly([1, 0, 0]));
+    expect(timeOf(outcome)).toBeCloseTo(0.25, 12);
+  });
+
   it('decides an edge against an edge by the axis of their cross product', () => {
-    // The box's vertical edge closes on the tetrahedron's hypotenuse at its middle, (0.5, 0.5, 0), after half the move.
+    // The box's z-directed edge closes on the tetrahedron's hypotenuse at its middle, (0.5, 0.5, 0), after half the move.
     const outcome = sweepBox(box([2, 2, 0]), [-2, -2, 0], convexPiece(CORNER));
     expect(outcome).toMatchObject({ kind: 'hit', feature: { kind: 'edge' } });
     expect(normalOf(outcome)).toEqual(nearly([Math.SQRT1_2, Math.SQRT1_2, 0]));
