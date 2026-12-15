@@ -17,6 +17,36 @@ export {
   peakRevsOf,
   REVERSE_GEAR,
 } from './core/vehicleDriveline.ts';
+export { CLOSING_REST_SPEED, IMPACT_BOUNDS, NOISE_IMPULSE, STOPPED_SPEED } from './core/vehicleImpactBounds.ts';
+export { MovementClock } from './core/vehicleImpactClock.ts';
+export {
+  type Advance,
+  type LegalityContext,
+  legalAdvance,
+  type OrientedBox,
+  orientedPiece,
+} from './core/vehicleImpactLegality.ts';
+export {
+  type AppliedPressure,
+  anchorReaction,
+  type ContactPush,
+  compressionAxis,
+  NO_REACTIONS,
+  ParticipantPressure,
+  type PendingCompression,
+  type PressureOutcome,
+  type PressureStep,
+  type PressureTuning,
+  type Reactions,
+  reactionsOf,
+} from './core/vehicleImpactPressure.ts';
+export {
+  type EpisodeStep,
+  type EpisodesState,
+  ImpactEpisodes,
+  type PairObservation,
+  type StrikeCommit,
+} from './core/vehicleImpactStrikes.ts';
 export {
   buildDrive,
   type CarriedVehicle,
