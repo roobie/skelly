@@ -10,7 +10,7 @@
       },
       "buildings": [
         {
-          "position": [-2, 20.5, 22],
+          "position": [0.5, 20.5, 11],
           "rotation": 0,
           "template": "seated_entry_obstructed_look_block"
         }

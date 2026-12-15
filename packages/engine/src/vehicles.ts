@@ -20,6 +20,8 @@ export {
   buildDrive,
   type CarriedVehicle,
   copyVehicleWorkPlacement,
+  type PartSwing,
+  swingClock,
   type VehicleInstance,
   VehicleInstances,
   type VehicleWorkPlacement,

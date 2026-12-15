@@ -431,7 +431,7 @@ describe('production vehicle projection', () => {
     const start = 10;
     drawnAt(start);
     for (const fittingId of doors) {
-      inventory.vehicles.setOpen(registry, id, fittingId, true);
+      inventory.vehicles.swingOpen(registry, id, { fittingId, open: true }, start);
     }
     expectDrawn(start, [0, 0]);
     const shut = drawnAt(start);
@@ -440,7 +440,7 @@ describe('production vehicle projection', () => {
     expect(halfway.get('front_door_band_near')).toEqual(halfway.get('front_door_near'));
     expect(halfway.get('front_door_near')).not.toEqual(shut.get('front_door_near'));
 
-    inventory.vehicles.setOpen(registry, id, 'front_door_near', false);
+    inventory.vehicles.swingOpen(registry, id, { fittingId: 'front_door_near', open: false }, start + seconds / 2);
     expectDrawn(start + seconds / 2, [0.5, 0.5]);
     expectDrawn(start + (seconds * 3) / 4, [0.25, 0.75]);
     expectDrawn(start + seconds);

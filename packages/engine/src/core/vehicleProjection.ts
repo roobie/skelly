@@ -262,6 +262,27 @@ export const shutPartBoxes = (
   );
 };
 
+/** A fitting's own collision, and the kit stowed in it, in the vehicle frame. */
+export interface PartBoxes {
+  readonly boxes: readonly ModelBox[];
+  readonly kit: readonly ModelBox[];
+}
+
+/** Each fitting's collision and its kit's in the vehicle frame as the build stands saved, by id: what is where. */
+export const livePartBoxes = (registry: Registry, vehicle: VehicleInstance): ReadonlyMap<string, PartBoxes> => {
+  const rig = rigVehicle(registry, vehicle, 1);
+  const poses = posesOf(rig);
+  return new Map(
+    rig.placed.map(({ id, collision }, index) => {
+      const at = (box: ModelBox): ModelBox => poseBox(poses.get(id)!, box);
+      return [
+        id,
+        { boxes: collision.map(at), kit: rig.stowed[index]!.flatMap((stowed) => stowed.collision.map(at)) },
+      ] as const;
+    }),
+  );
+};
+
 /** Each fitting's pose in the vehicle frame, every part standing as it is saved but those `held` partway, by id. */
 const posesOf = (
   { vehicle, placed }: VehicleRig,

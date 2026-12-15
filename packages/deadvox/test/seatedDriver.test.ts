@@ -8,7 +8,6 @@ import {
   type SeatRoute,
   seatDoorOf,
   seatRoute,
-  type VehicleInstance,
   VehicleParts,
 } from '@skelly/engine/vehicles';
 import {
@@ -558,6 +557,24 @@ describe('a driver who takes the wheel and drives off', () => {
     expect(f.session.seat.occupied).toEqual({ vehicleId: f.id, fittingId: seat });
   });
 
+  it('keeps refusing a driver seat after its door is saved open, until the door has swung clear', () => {
+    const { f, seat, door } = outsideDoor();
+    expect(f.session.operateVehiclePart(f.id, door)).toBeUndefined();
+    for (let frame = 0; !standsOpen(f, door) && frame < SECONDS_TO_SWING * 60; frame++) {
+      f.run(1);
+    }
+    expect(standsOpen(f, door), 'the handling finished').toBe(true);
+    expect(causeOf(f, seat), 'as the handling finishes').toBe('doorMoving');
+
+    let frames = 0;
+    while (causeOf(f, seat) === 'doorMoving' && frames < SECONDS_TO_SWING * 60) {
+      f.run(1);
+      frames += 1;
+    }
+    expect(causeOf(f, seat), 'once the door has swung').toBe('admitted');
+    expect(frames, 'the swing took time').toBeGreaterThan(0);
+  });
+
   it('refuses a driver seat while something solid stands in the opening of its door, and admits it once clear', () => {
     const { f, blueprint, seat, door } = outsideDoor();
     setDoor(f, door, true);
@@ -645,49 +662,28 @@ describe('a driver who takes the wheel and drives off', () => {
     expect(f.session.seat.occupied).toBeUndefined();
   });
 
-  /** The fittings that go with `ids`: those, and every fitting resting on one of them. */
-  const withDependents = (vehicle: VehicleInstance, ids: Iterable<string>): Set<string> => {
-    const gone = new Set(ids);
+  /**
+   * Takes `fittingId` out of the build as a completed removal leaves it (`completeVehicleRemoval`): the fitting goes,
+   * its site stays, and so does every part that does not rest on it; those come off first, as the removal requires.
+   * Doors carry no part service, so no player job removes them; the build is replaced as that removal replaces it.
+   */
+  const removeFitting = (f: ReturnType<typeof fixture>, fittingId: string): void => {
+    const { vehicles } = f.session.inventory;
+    const vehicle = vehicles.get(f.id)!;
+    const gone = new Set([fittingId]);
     for (let grew = true; grew; ) {
-      grew = false;
+      const before = gone.size;
       for (const { id, supportedBy } of vehicle.fittings) {
-        if (!gone.has(id) && supportedBy.some((support) => gone.has(support))) {
+        if (supportedBy.some((support) => gone.has(support))) {
           gone.add(id);
-          grew = true;
         }
       }
+      grew = gone.size > before;
     }
-    return gone;
-  };
-  /** The fittings with a box over the seat's middle, which cover it. */
-  const coveringSeat = (f: ReturnType<typeof fixture>, seat: string): string[] => {
-    const parts = f.parts.partsOf(f.id);
-    const [box] = parts.find(({ fittingId }) => fittingId === seat)!.boxes;
-    const at = [0, 1, 2].map((axis) => (box!.min[axis]! + box!.max[axis]!) / 2);
-    return parts
-      .filter(
-        ({ fittingId, boxes }) =>
-          fittingId !== seat &&
-          boxes.some(
-            ({ min, max }) =>
-              min[1]! > at[1]! && min[0]! < at[0]! && at[0]! < max[0]! && min[2]! < at[2]! && at[2]! < max[2]!,
-          ),
-      )
-      .map(({ fittingId }) => fittingId);
-  };
-  /** The build without `ids` and what rests on them. */
-  const without = (vehicle: VehicleInstance, ids: Iterable<string>): VehicleInstance => {
-    const gone = withDependents(vehicle, ids);
-    return {
+    vehicles.replace(registry, f.id, {
       ...vehicle,
-      sites: vehicle.sites.filter(({ id }) => !gone.has(id)),
       fittings: vehicle.fittings.filter(({ id }) => !gone.has(id)),
-    };
-  };
-  /** The build with every door of the seat gone, so no fitting is its own. */
-  const withoutSeatDoors = (vehicle: VehicleInstance, seat: string): VehicleInstance => {
-    const door = seatDoorOf(registry, vehicle, seat);
-    return door === undefined ? vehicle : withoutSeatDoors(without(vehicle, [door]), seat);
+    });
   };
   /** The first build with a door by its driver seat, the player beside the door, with the seat and door as built. */
   const doorBuild = (blueprint = seatedBlueprints.find(hasSeatDoor)!) => {
@@ -697,31 +693,56 @@ describe('a driver who takes the wheel and drives off', () => {
     return { f, seat, door: seatDoorOf(registry, vehicle, seat)! };
   };
 
-  it('refuses a driver seat once no door of the build is its own, whatever else the build opens', () => {
-    const { f, seat } = doorBuild();
-    f.session.inventory.vehicles.replace(
-      registry,
-      f.id,
-      withoutSeatDoors(f.session.inventory.vehicles.get(f.id)!, seat),
-    );
+  /** The build's ways in that open: the parts a seat's door is picked from. */
+  const waysIn = (f: ReturnType<typeof fixture>): string[] =>
+    f.session.inventory.vehicles
+      .get(f.id)!
+      .fittings.filter(({ item }) => {
+        const role = registry.items.get(item.type)?.vehicle;
+        return role?.opening !== undefined && role.capabilities.includes('entry');
+      })
+      .map(({ id }) => id);
+  /** The builds whose driver door is removed with another way in left, none of them by the seat. */
+  const withoutOwnDoor = () =>
+    seatedBlueprints.filter(hasSeatDoor).flatMap((blueprint) => {
+      const built = doorBuild(blueprint);
+      removeFitting(built.f, built.door);
+      return causeOf(built.f, built.seat) === 'noDoor' ? [built] : [];
+    });
 
-    expect(causeOf(f, seat)).toBe('noDoor');
+  it('refuses a driver seat once its own door is removed, whatever other way in the build keeps', () => {
+    const [built] = withoutOwnDoor();
+    expect(built, 'a build with a way in left').toBeDefined();
+    const { f, seat } = built!;
+
+    expect(waysIn(f).length, 'another way in stands').toBeGreaterThan(0);
     expect(f.session.seat.enter(f.id, seat)).toBe(actionText(registry).vehicleParts.noDoor);
     expect(f.session.seat.occupied).toBeUndefined();
   });
 
-  it('keeps getting in beside the seat of an open cab, which has no door to pass', () => {
-    // A build whose seat can be left with nothing over it and no door, whatever else it keeps.
+  it('keeps a seated driver in when their own door is removed, and says there is none', () => {
+    const [built] = withoutOwnDoor();
+    const { f, seat } = built!;
+    f.session.seat.sit(f.id);
+    f.run();
+
+    expect(f.session.seat.occupied, 'seated').toEqual({ vehicleId: f.id, fittingId: seat });
+    expect(f.session.seat.door()).toBe('noDoor');
+    expect(f.session.seat.leave()).toBe('noDoor');
+    expect(f.session.seat.occupied, 'still seated').toEqual({ vehicleId: f.id, fittingId: seat });
+  });
+
+  it('keeps getting in beside the seat of a build with no way in at all, an open cab', () => {
     const open = seatedBlueprints.filter(hasSeatDoor).flatMap((blueprint) => {
       const built = doorBuild(blueprint);
-      const vehicle = built.f.session.inventory.vehicles.get(built.f.id)!;
-      const uncovered = withoutSeatDoors(without(vehicle, coveringSeat(built.f, built.seat)), built.seat);
-      return uncovered.fittings.some(({ id }) => id === built.seat) ? [{ ...built, uncovered }] : [];
+      for (const way of waysIn(built.f)) {
+        removeFitting(built.f, way);
+      }
+      return [built];
     });
-    expect(open.length, 'builds whose seat can be uncovered').toBeGreaterThan(0);
-    const { f, seat, uncovered } = open[0]!;
-    f.session.inventory.vehicles.replace(registry, f.id, uncovered);
+    const { f, seat } = open[0]!;
 
+    expect(waysIn(f)).toEqual([]);
     expect(causeOf(f, seat)).toBe('admitted');
     expect(f.session.seat.enter(f.id, seat)).toBeUndefined();
   });

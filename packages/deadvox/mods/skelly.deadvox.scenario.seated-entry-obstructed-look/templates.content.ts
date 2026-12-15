@@ -1,4 +1,4 @@
-// A low block in the driver door's opening: open, but something solid stands in the way through it. Layer 0 is the ground's surface block; each layer above is half a metre.
+// A low block at one end of the driver door's opening, off the line from the player to the seat: open and in reach, but something solid stands in the way through it. Layer 0 is the ground's surface block; each layer above is half a metre.
 export default {
   templates: [
     {

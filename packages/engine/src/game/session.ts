@@ -1220,7 +1220,8 @@ export const createSession = (options: SessionOptions) => {
       hipHeightMetres: claimed(registry.figures, 'player')!.hipHeightMetres,
       solid: physicalSolid,
       solidExceptVehicle: reachPlayer.obstacles.isSolidExceptVehicle,
-      operating: (vehicleId, fittingId) => partOperating(queue, vehicleId, fittingId),
+      operating: (vehicleId, fittingId) =>
+        partOperating({ queue, vehicles: inventory.vehicles }, vehicleId, fittingId, sim.time),
       stepMetres: reachTuning(registry).reachMetres,
     },
     restoredPlayer?.seat,

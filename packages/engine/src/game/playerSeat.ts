@@ -3,7 +3,7 @@ import type { Vec3 } from '../core/coords.ts';
 import { type Body, bodyOverlapsTerrain } from '../core/physics.ts';
 import { raycast, type SolidAt } from '../core/raycast.ts';
 import type { VehicleInstances } from '../core/vehicleInstances.ts';
-import { applyPose } from '../core/vehiclePose.ts';
+import { applyPose, boxCorners } from '../core/vehiclePose.ts';
 import { blockingBoxes, buildFramePose, projectBuild } from '../core/vehicleProjection.ts';
 import { passageBlocked, type SeatRoute, seatRoute } from '../core/vehicleRoute.ts';
 import { driverSeatOf, type SeatPlace, seatPlaceOf, type VehicleSeat } from '../core/vehicleSeat.ts';
@@ -52,31 +52,26 @@ const besideBox = (body: Body, x: number, z: number, box: Box): boolean => {
 };
 
 /**
- * Each point, stepping out from `from` along the unit `direction`, where a body's footprint clears every box, in blocks,
- * until a step has gone `reach` blocks past the first such point or has passed every box's far corner by the body's
- * width. The cells a standing build blocks round its boxes out to whole blocks, so the first clear point can still be
- * inside them and later ones are tried too.
+ * Each point, stepping out from `from` along the unit `direction` up to `limit` blocks, where a body's footprint clears
+ * every box, in blocks. The walk is one run: once a point is clear, the first point that is not ends it, so a body never
+ * steps over a box to the ground behind it. The cells a standing build blocks round its boxes out to whole blocks, so
+ * the first clear point can still be inside them and later ones are tried too.
  */
-function* clearOf(
+export function* clearOf(
   body: Body,
   { from, direction: [dx, , dz] }: { readonly from: Readonly<Vec3>; readonly direction: Readonly<Vec3> },
   boxes: readonly Box[],
-  reach: number,
+  limit: number,
 ): Generator<readonly [number, number]> {
-  const farthest =
-    Math.max(
-      ...boxes.flatMap(({ min, max }) =>
-        [min[0], max[0]].flatMap((x) => [min[2], max[2]].map((z) => Math.hypot(x - from[0], z - from[2]))),
-      ),
-    ) +
-    2 * Math.max(body.halfWidth, body.halfDepth ?? body.halfWidth);
-  let first: number | undefined;
-  for (let out = STEP_OUT_BLOCKS; out <= Math.min(farthest, (first ?? out) + reach); out += STEP_OUT_BLOCKS) {
+  let clear = false;
+  for (let out = STEP_OUT_BLOCKS; out <= limit; out += STEP_OUT_BLOCKS) {
     const x = from[0] + dx * out;
     const z = from[2] + dz * out;
     if (boxes.every((box) => besideBox(body, x, z, box))) {
-      first ??= out;
+      clear = true;
       yield [x, z];
+    } else if (clear) {
+      return;
     }
   }
 }
@@ -135,7 +130,7 @@ export class PlayerSeat {
    * acts on.
    */
   entryRefusal(vehicleId: number, fittingId: string, body: Body): EntryRefusal | 'noSeat' | undefined {
-    const route = this.routeTo({ vehicleId, fittingId });
+    const route = this.routeTo({ vehicleId, fittingId }, body);
     if (typeof route === 'string') {
       return route;
     }
@@ -157,7 +152,7 @@ export class PlayerSeat {
       this.end();
       return 'left';
     }
-    const route = this.routeTo(seat);
+    const route = this.routeTo(seat, body);
     if (typeof route === 'string') {
       return route === 'noSeat' ? 'noDoor' : route;
     }
@@ -222,7 +217,7 @@ export class PlayerSeat {
    * opening, the opening is being opened or shut or is shut, or the passage through it is blocked. One answer serves
    * the way in and the way out, so they cannot disagree.
    */
-  private routeTo({ vehicleId, fittingId }: VehicleSeat): SeatRoute | RouteRefusal | 'noSeat' {
+  private routeTo({ vehicleId, fittingId }: VehicleSeat, body: Body): SeatRoute | RouteRefusal | 'noSeat' {
     const { registry, vehicles, blockSize, solidExceptVehicle, operating } = this.options;
     const route = seatRoute(registry, vehicles, blockSize, { vehicleId, fittingId });
     if (typeof route === 'string') {
@@ -237,7 +232,8 @@ export class PlayerSeat {
         return 'doorShut';
       }
     }
-    return passageBlocked(registry, vehicles, blockSize, { route, solidExceptVehicle }) ? 'blocked' : route;
+    const bodyMetres = 2 * body.halfWidth * blockSize;
+    return passageBlocked(registry, vehicles, blockSize, { route, bodyMetres, solidExceptVehicle }) ? 'blocked' : route;
   }
 
   private placeOf(seat: VehicleSeat): SeatPlace | undefined {
@@ -291,13 +287,18 @@ export class PlayerSeat {
       return undefined;
     };
     const centre = route.centre.map((value) => value / s) as Vec3;
-    const reach = stepMetres / s;
+    // A body emerges within a step of the opening's outer face, counted from the opening itself and not from where the
+    // build ends, so a fitting that projects far past the opening is not stepped around.
+    const outwardOf = ([x, , z]: Readonly<Vec3>): number =>
+      (x - route.centre[0]) * route.outward[0] + (z - route.centre[2]) * route.outward[2];
+    const depth = Math.max(0, ...route.passage.flatMap(boxCorners).map(outwardOf)) / s;
+    const limit = depth + 2 * Math.max(body.halfWidth, body.halfDepth ?? body.halfWidth) + stepMetres / s;
     const halfSpan = route.halfSpan / s;
     // The middle of the opening first, then each way along it a step at a time, as far as the opening goes.
     for (let along = 0; along <= halfSpan; along += STEP_OUT_BLOCKS) {
       for (const offset of along === 0 ? [0] : [along, -along]) {
         const from: Vec3 = [centre[0] + route.span[0] * offset, 0, centre[2] + route.span[2] * offset];
-        for (const step of clearOf(body, { from, direction: route.outward }, boxes, reach)) {
+        for (const step of clearOf(body, { from, direction: route.outward }, boxes, limit)) {
           const spot = footing(step);
           if (spot) {
             return spot;
