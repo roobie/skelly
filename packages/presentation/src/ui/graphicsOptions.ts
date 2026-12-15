@@ -30,33 +30,39 @@ const choiceControl = (
     choose: (value) => state.change(Number(value)),
   })}`;
 
-/** A scale is chosen in exact hundredths, so values compare and display without float residue. */
-const STEPS_PER_UNIT = 100;
 // Absorbs the float residue of a bound such as 0.29 * 100 before it is rounded up or down to the grid.
 const GRID_TOLERANCE = 1e-6;
 
+interface ScaleGrid {
+  lowest: number;
+  highest: number;
+  /** Whole steps in 1; the schema guarantees the option's step divides 1 evenly. */
+  stepsPerUnit: number;
+}
+
 /**
- * The hundredths inside a range: the one grid the native step, the keyboard and the pointer all use.
- * A range holding no hundredth offers its minimum alone, which is then not adjustable.
+ * The option's steps inside its range: the one grid the native step, the keyboard and the pointer all use.
+ * A range holding no step offers its minimum alone, which is then not adjustable.
  */
-const scaleGrid = (option: GraphicsOptions['bloomScale']): { lowest: number; highest: number } => {
-  let lowest = Math.ceil(option.min * STEPS_PER_UNIT - GRID_TOLERANCE);
-  let highest = Math.floor(option.max * STEPS_PER_UNIT + GRID_TOLERANCE);
-  // The tolerance may admit a hundredth a hair outside the bounds, which the graphics setter rejects.
-  if (lowest / STEPS_PER_UNIT < option.min) {
+const scaleGrid = (option: GraphicsOptions['bloomScale']): ScaleGrid => {
+  const stepsPerUnit = Math.round(1 / option.step);
+  let lowest = Math.ceil(option.min * stepsPerUnit - GRID_TOLERANCE);
+  let highest = Math.floor(option.max * stepsPerUnit + GRID_TOLERANCE);
+  // The tolerance may admit a step a hair outside the bounds, which the graphics setter rejects.
+  if (lowest / stepsPerUnit < option.min) {
     lowest += 1;
   }
-  if (highest / STEPS_PER_UNIT > option.max) {
+  if (highest / stepsPerUnit > option.max) {
     highest -= 1;
   }
   return lowest > highest
-    ? { lowest: option.min, highest: option.min }
-    : { lowest: lowest / STEPS_PER_UNIT, highest: highest / STEPS_PER_UNIT };
+    ? { lowest: option.min, highest: option.min, stepsPerUnit }
+    : { lowest: lowest / stepsPerUnit, highest: highest / stepsPerUnit, stepsPerUnit };
 };
 
-// Dividing the integer step count, not multiplying by the step, yields the double nearest the hundredth.
-const snapToGrid = (grid: ReturnType<typeof scaleGrid>, raw: number): number =>
-  Math.max(grid.lowest, Math.min(grid.highest, Math.round(raw * STEPS_PER_UNIT) / STEPS_PER_UNIT));
+// Dividing the integer step count, not multiplying by the step, yields the double nearest the value.
+const snapToGrid = (grid: ScaleGrid, raw: number): number =>
+  Math.max(grid.lowest, Math.min(grid.highest, Math.round(raw * grid.stepsPerUnit) / grid.stepsPerUnit));
 
 const scaleControl = (
   key: GraphicsKey,
@@ -77,7 +83,7 @@ const scaleControl = (
     type="range"
     min=${grid.lowest}
     max=${grid.highest}
-    step=${1 / STEPS_PER_UNIT}
+    step=${option.step}
     .value=${String(state.value)}
     ?disabled=${grid.lowest === grid.highest}
     @input=${(event: Event) => state.change(snapToGrid(grid, Number((event.currentTarget as HTMLInputElement).value)))}

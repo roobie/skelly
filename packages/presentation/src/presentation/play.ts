@@ -1595,6 +1595,7 @@ const startPlayWith = (
     instrumentRead: (entity) => session.power?.instruments(entity),
     lampReach: session.lampReach,
     physicalSolid: session.physicalSolid,
+    pointSolids: session.pointSolids,
     slopes: session.slopes,
     pileGround: { floor: session.pileFloor, version: session.restingGroundVersion },
     restingGround: {
