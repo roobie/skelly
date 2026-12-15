@@ -51,17 +51,18 @@ const rig = () => {
 };
 
 describe('the driving context follows the spike taking the player as driver', () => {
-  it('shows no driving key while a restored seat is pending, and takes keys once the car is the seated one', () => {
+  it('shows no driving key while a restored seat awaits its car, and takes keys once the car is taken', () => {
     const { keyboard, session, emitted, code } = rig();
     const throttle = code('drive.throttle');
 
-    session.seatedIn = undefined;
+    session.seatedIn = CAR;
+    session.taken = undefined;
     keyboard.press(key(throttle));
     expect(keyboard.held('drive.throttle')).toBe(false);
     keyboard.release(key(throttle));
     expect(emitted.filter((command) => command.startsWith('drive.'))).toEqual([]);
 
-    session.seatedIn = CAR;
+    session.taken = CAR;
     keyboard.press(key(throttle));
     expect(keyboard.held('drive.throttle')).toBe(true);
     expect(emitted.filter((command) => command.startsWith('drive.'))).toEqual(['drive.throttle down']);
