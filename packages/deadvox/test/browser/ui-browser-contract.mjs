@@ -3013,19 +3013,17 @@ try {
   /** @param {string} outcome */
   const visibleRows = (outcome) =>
     pointRows.filter({ has: reportTab.locator(`td[data-field="outcome"]:text-is("${outcome}")`) });
-  /** @type {Record<string, { item: string | null; count: number }>} */
-  const tableLines = {};
-  for (const outcome of ['stocked', 'rejected']) {
+  /** @param {string} outcome */
+  const firstLine = async (outcome) => {
     const visible = visibleRows(outcome).first();
-    tableLines[outcome] = {
+    const line = {
       item: await visible.locator('[data-field="item"]').textContent(),
       count: Number(await visible.locator('[data-field="count"]').textContent()),
     };
-    assert.ok(
-      tableLines[outcome].item && tableLines[outcome].count > 0,
-      `the report lists a ${outcome} item with its count`,
-    );
-  }
+    assert.ok(line.item && line.count > 0, `the report lists a ${outcome} item with its count`);
+    return line;
+  };
+  const tableLines = { stocked: await firstLine('stocked'), rejected: await firstLine('rejected') };
   const emptyShown = await visibleRows('empty').count();
   const reportTitle = await reportTab.title();
   const reportHeading = await reportTab.locator('h1').textContent();
