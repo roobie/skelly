@@ -201,7 +201,7 @@ const intentionallyUnofferedDeadvoxParams = {
     'A bounded hardware diagnostic owns its complete launch preset; it is not an independent launcher tuning option.',
   'save-backend': 'A storage-backend override used by save-storage browser contracts.',
   save: 'A debug-run opt-in to saving, meaningful only with debug; not a launcher gameplay option.',
-  post: 'A debug-panel look switch that also selects the full-post bench workload, not a launcher option.',
+  post: 'A debug-panel look switch that also selects the full-post bench workload; the launcher writes it only with render scales, not as an option of its own.',
   'save-test': 'A browser-contract-only gate for deterministic autosave testing.',
   'play-test': 'A browser-contract-only gate that exposes the started play to browser stages.',
   wobbleNoiseScale: 'A debug-only multiplier for content-authored Brownian aim drift.',
@@ -394,7 +394,7 @@ describe('site launchers track the games’ URL parameters', () => {
       debugPlay,
       { site: 'city' },
       { site: 'forest' },
-      { bench: '1', seed: '7', plan: '1:64,0.5:96', worldIndex: '1', quick: true },
+      { bench: '1', seed: '7', plan: '1:64,0.5:96', worldIndex: '1', quick: true, renderScales: '1,0.5' },
       { bench: 'shamblers', seed: '7', n: '10,25', shamblerIndex: '1' },
     ]) {
       const url = urlOf(choice);
@@ -429,9 +429,10 @@ describe('site launchers track the games’ URL parameters', () => {
     /** @type {Record<string, [Partial<LinkState>, string[]]>} */
     const links = {
       world: [
-        { bench: '1', seed: '7', plan: '1:64,0.5:96', worldIndex: '1', quick: true },
-        ['seed', 'plan', 'i', 'quick', 'shamblers'],
+        { bench: '1', seed: '7', plan: '1:64,0.5:96', worldIndex: '1', quick: true, renderScales: '1,0.5' },
+        ['seed', 'post', 'plan', 'i', 'quick', 'shamblers', 'renderScale'],
       ],
+      worldPlain: [{ bench: '1', seed: '7' }, ['seed', 'shamblers']],
       shambler: [{ bench: 'shamblers', seed: '7', n: '10,25', shamblerIndex: '1' }, ['seed', 'i', 'shamblers']],
     };
     for (const [name, [bench, fields]] of Object.entries(links)) {

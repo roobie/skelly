@@ -35,6 +35,7 @@ export const linkDefaults = () => ({
   weatheringSplit: '',
   plan: '0.5:64,0.5:96,0.5:128',
   worldIndex: '0',
+  renderScales: '',
   shamblers: '60',
   quick: false,
   n: '10,25,50,100',
@@ -138,6 +139,7 @@ const FIELD_RULES = {
   weatheringSplit: (d) => d.bench === '' && d.debug,
   plan: (d) => d.bench === '1',
   worldIndex: (d) => d.bench === '1',
+  renderScales: (d) => d.bench === '1',
   shamblers: (d) => d.bench === '1',
   quick: (d) => d.bench === '1',
   n: (d) => d.bench === 'shamblers',
@@ -183,6 +185,22 @@ const parsePlan = (v) => {
     )
     ? rows
     : undefined;
+};
+const RENDER_SCALES_PATTERN = /^(0?\.\d+|1)(,(0?\.\d+|1))*$/;
+/**
+ * The scene render scales of a comma-separated list (none for an empty one), or undefined for text the game would refuse as malformed.
+ * The range the content allows is the game's to check.
+ * @param {string} v
+ */
+const parseScales = (v) => {
+  if (v === '') {
+    return [];
+  }
+  if (!RENDER_SCALES_PATTERN.test(v)) {
+    return;
+  }
+  const a = v.split(',').map(Number);
+  return new Set(a).size === a.length ? a : undefined;
 };
 const SHAMBLER_COUNTS_PATTERN = /^\d+(,\d+)*$/;
 /** @param {string} v */
@@ -319,22 +337,38 @@ const playHash = (d) => {
   }
   return hash;
 };
+// The world benchmark's settings, in the order the game writes its hash.
+/**
+ * @param {DeveloperHash} hash
+ * @param {LinkState} d
+ */
+const addWorldBenchParams = (hash, d) => {
+  // The scene render scale exists only in the post-processing chain, so a link that sets it asks for the chain.
+  const scales = d.renderScales === '' ? [] : d.renderScales.split(',').map(Number);
+  if (scales.length > 0) {
+    hash.post = true;
+  }
+  if (d.plan !== '0.5:64,0.5:96,0.5:128') {
+    hash.plan = d.plan.replaceAll(':', ',').split(',').map(Number);
+  }
+  if (d.worldIndex !== '0') {
+    hash.i = Number(d.worldIndex);
+  }
+  if (d.quick) {
+    hash.quick = true;
+  }
+  hash.shamblers = [Number(d.shamblers)];
+  if (scales.length > 0) {
+    hash.renderScale = scales;
+  }
+};
 // A bench run's settings, in the hash like the game's developer state.
 /** @param {LinkState} d */
 const benchHash = (d) => {
   /** @type {DeveloperHash} */
   const hash = d.seed === '1' ? {} : { seed: Number(d.seed) };
   if (d.bench === '1') {
-    if (d.plan !== '0.5:64,0.5:96,0.5:128') {
-      hash.plan = d.plan.replaceAll(':', ',').split(',').map(Number);
-    }
-    if (d.worldIndex !== '0') {
-      hash.i = Number(d.worldIndex);
-    }
-    if (d.quick) {
-      hash.quick = true;
-    }
-    hash.shamblers = [Number(d.shamblers)];
+    addWorldBenchParams(hash, d);
   }
   if (d.bench === 'shamblers') {
     if (d.shamblerIndex !== '0') {
@@ -389,10 +423,22 @@ const validAt = (text) => {
 };
 export const SEED_MIN = -2_147_483_648;
 export const SEED_MAX = 2_147_483_647;
+/** Whether the world benchmark's settings, when its state carries them, hold values the game reads. */
+/** @param {LinkState} d */
+const validWorldBench = (d) => {
+  const plan = parsePlan(d.plan);
+  /** @param {keyof LinkState} key */
+  const on = (key) => fieldEnabled(key, d);
+  return (
+    (!on('plan') || Boolean(plan)) &&
+    (!on('worldIndex') || inRange(d.worldIndex, 0, (plan?.length ?? 1) - 1)) &&
+    (!on('renderScales') || Boolean(parseScales(d.renderScales))) &&
+    (!on('shamblers') || inRange(d.shamblers, 0, 500))
+  );
+};
 /** Whether every setting the state's mode carries holds a value the game reads. */
 /** @param {LinkState} d */
 export const validLink = (d) => {
-  const plan = parsePlan(d.plan);
   const counts = parseCounts(d.n);
   /** @param {keyof LinkState} key */
   const on = (key) => fieldEnabled(key, d);
@@ -404,9 +450,7 @@ export const validLink = (d) => {
     (!on('weathering') || validOptionalRange(d.weathering, 0, WEATHERING_STRENGTH_MAX)) &&
     (!on('weatheringVariation') || validOptionalRange(d.weatheringVariation, 0, 1)) &&
     (!on('weatheringSplit') || validOptionalRange(d.weatheringSplit, -256, 256)) &&
-    (!on('plan') || Boolean(plan)) &&
-    (!on('worldIndex') || inRange(d.worldIndex, 0, (plan?.length ?? 1) - 1)) &&
-    (!on('shamblers') || inRange(d.shamblers, 0, 500)) &&
+    validWorldBench(d) &&
     (!on('n') || Boolean(counts)) &&
     (!on('shamblerIndex') || inRange(d.shamblerIndex, 0, (counts?.length ?? 1) - 1))
   );
