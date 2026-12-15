@@ -55,6 +55,7 @@ import { type ClockSettings, continueClock, hourOfDay } from '../core/clock.ts';
 import { collapseBlockingCells, reachableCollapseExit, refreshBurial } from '../core/collapse.ts';
 import {
   type LightBlocking,
+  lineSolid,
   terrainSolid,
   withLightVehicles,
   worldMeleeBlocker,
@@ -1106,7 +1107,6 @@ export const createSession = (options: SessionOptions) => {
       blockRayQuery(registry, (x, y, z) => world.getBlock(x, y, z), occupied),
       ground,
     );
-  const rayCells = groundRays(physicalSolid);
   const meleeRays = new Map<Parameters<typeof meleeBlocker>[0]['motion'], RayAt>();
   const meleeRayCells = (motion: Parameters<typeof meleeBlocker>[0]['motion']) => {
     let query = meleeRays.get(motion);
@@ -1120,15 +1120,14 @@ export const createSession = (options: SessionOptions) => {
   const apertureTerrain = terrainSolid(world, registry);
   inventory.faceEnvironment = { blockSize: s, isTerrain: apertureTerrain };
   const apertureRay = groundRays(apertureTerrain);
-  physics.terrainShapeOf = apertureShapes(
-    inventory.entities,
-    (x, y, z) =>
-      (!inventory.entities.isSolid(x, y, z) && isSolid(x, y, z)) ||
-      apertureTerrain(x, y, z) ||
-      inventory.entities.nonWindowSolid(x, y, z) ||
-      vehicleOccupancy.isSolid(x, y, z),
-    s,
-  );
+  const solidWithoutWindows: SolidAt = (x, y, z) =>
+    (!inventory.entities.isSolid(x, y, z) && isSolid(x, y, z)) ||
+    apertureTerrain(x, y, z) ||
+    inventory.entities.nonWindowSolid(x, y, z) ||
+    vehicleOccupancy.isSolid(x, y, z);
+  physics.terrainShapeOf = apertureShapes(inventory.entities, solidWithoutWindows, s);
+  const lineBlocked = lineSolid(physicalSolid, inventory.entities, solidWithoutWindows);
+  const rayCells = groundRays(lineBlocked);
   const isOpaque = (x: number, y: number, z: number) => options.isOpaque(x, y, z) || vehicleSight.isSolid(x, y, z);
   const { isLightBlocking: furnitureLight = options.isOpaque } = options;
   const isLightBlocking = withLightVehicles(furnitureLight, vehicleLight);
@@ -1461,7 +1460,7 @@ export const createSession = (options: SessionOptions) => {
   const makeFirearms = (): FirearmMechanics =>
     new FirearmMechanics(inventory, queue, {
       blockSize: s,
-      isSolid: physicalSolid,
+      isSolid: lineBlocked,
       clearMuzzle: (muzzle) => clearPlayerPoint(muzzle, 'held'),
       pose: (uid) => firearmPose(uid),
       shotInput: (uid, atSimSeconds) => firearmShotInput(uid, atSimSeconds),
@@ -1666,7 +1665,7 @@ export const createSession = (options: SessionOptions) => {
           body,
           point,
           marginBlocks: claimed(registry.figures, 'player')!.clearanceMetres[role] / s,
-          isSolid: physicalSolid,
+          isSolid: lineBlocked,
           slopes: ground.slopeAt,
         });
   /**
@@ -3244,7 +3243,7 @@ export const createSession = (options: SessionOptions) => {
           progress: (uid) => firearms.readyProgress(uid),
           loweredPitchRadians,
         }),
-      isSolid: physicalSolid,
+      isSolid: lineBlocked,
       marginBlocks: Player.lean.wallMarginMetres / s,
     });
   };

@@ -43,6 +43,16 @@ export const worldSolid = (
   return (x, y, z) => terrain(x, y, z) || entities.isSolid(x, y, z) || occupancy?.isSolid(x, y, z) === true;
 };
 
+/**
+ * Physical blockers for what has no width to be stopped by a window's rails: shots, and the muzzle and eye kept from
+ * walls. A window whose aperture is not shut is free through its whole opening; `withoutWindows` answers what else
+ * occupies a cell of one, since terrain or a vehicle may share it.
+ */
+export const lineSolid =
+  (physical: SolidAt, entities: BlockEntities, withoutWindows: SolidAt): SolidAt =>
+  (x, y, z) =>
+    entities.windowOpenAt(x, y, z) ? withoutWindows(x, y, z) : physical(x, y, z);
+
 /** Sight blockers. Foliage can hide actors without stopping their bodies or sounds. */
 export const worldOpaque = (
   world: TerrainRead,

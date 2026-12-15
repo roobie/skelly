@@ -1447,13 +1447,23 @@ export class BlockEntities {
     const width = entity.size[alongX ? 0 : 2];
     const rim = spec.frameWidthBlocks + (state.open ? 0 : spec.sashWidthBlocks);
     return (
-      this.boardedUp(entity) ||
-      across < rim ||
-      across + 1 > width - rim ||
-      up < rim ||
-      up + 1 > entity.size[1] - rim ||
-      (!state.open && state.pane === 'intact')
+      this.windowShut(entity) || across < rim || across + 1 > width - rim || up < rim || up + 1 > entity.size[1] - rim
     );
+  }
+
+  /** Whether nothing passes a window's aperture: boards cover it, or its sash is closed over an unbroken pane. */
+  private windowShut(entity: BlockEntity): boolean {
+    return this.boardedUp(entity) || (entity.window?.open === false && entity.window.pane === 'intact');
+  }
+
+  /**
+   * Whether a cell lies in a window whose aperture is not shut. `isSolid` still counts the frame's whole cells for
+   * bodies, which `apertureShapes` measure against the real frame; a line or a point has no width to be stopped by a
+   * rail thinner than its cell, so it takes the aperture as free.
+   */
+  windowOpenAt(x: number, y: number, z: number): boolean {
+    const entity = this.doorways.get(key(x, y, z));
+    return entity?.window !== undefined && !this.windowShut(entity);
   }
 
   private nonWindowBlocks(entity: BlockEntity | undefined): boolean {
