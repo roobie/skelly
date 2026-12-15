@@ -59,7 +59,7 @@ local toggle(label, default=false) = { label: label, default: default, options: 
       dropletSpawnsPerFrame: 48,
       dripSourceCap: 6,
     },
-    renderScale: scale('Scene render scale', 0.5) + {
+    renderScale: scale('Scene render scale', 0.25) + {
       adaptive: {
         enabled: true,
         targetRealMs: 15,

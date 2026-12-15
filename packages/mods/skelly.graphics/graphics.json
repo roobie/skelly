@@ -113,7 +113,7 @@
         "default": 1,
         "label": "Scene render scale",
         "max": 1,
-        "min": 0.5
+        "min": 0.25
       },
       "siteMark": {
         "color": "#d8d0b8",
