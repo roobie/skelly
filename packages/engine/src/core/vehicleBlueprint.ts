@@ -9,6 +9,7 @@ import type { ModelBox, ModelParts } from '@skelly/thing-core/schema';
 import { claimed } from './capabilities.ts';
 import { type CargoCells, cargoGrid, fitIssue, placementRegion } from './cargoSpace.ts';
 import type { Registry } from './content.ts';
+import { type ConvexSource, piecesOf, transformSource } from './convexQuery.ts';
 import { holdsFactoryLiquid } from './fill.ts';
 import { admitsType } from './holders.ts';
 import type { Item } from './items.ts';
@@ -536,6 +537,8 @@ export interface PlacedFitting {
   readonly massKg: number;
   readonly centreOfMass: Vec3;
   readonly collision: readonly ModelBox[];
+  /** The convex pieces its export bakes inside `collision`, none for a part exported without them. */
+  readonly pieces: readonly ConvexSource[];
   readonly datums: Readonly<Record<string, Vec3>>;
   /** How it moves from rest to its stop, in the vehicle frame; absent for a fitting that stays put. */
   readonly motion?: Motion;
@@ -613,8 +616,12 @@ const sharedGrain = (parts: readonly { readonly voxelGrain?: number | undefined 
   return rest.every((grain) => grain === first) ? first : undefined;
 };
 
-type Body = Pick<PlacedFitting, 'centreOfMass' | 'collision' | 'lattice'>;
+type Body = Pick<PlacedFitting, 'centreOfMass' | 'collision' | 'pieces' | 'lattice'>;
 type ModelPart = ModelParts[string];
+
+/** A piece placed on a fitting: moved to where it is built, and wound the other way where mirroring reflects it. */
+const placePiece = (fitting: VehicleFittingDef, source: ConvexSource): ConvexSource =>
+  transformSource(source, (vertex) => place(fitting, vertex), fitting.mirror === true);
 
 /** A part's exported body, placed: its parts' collision, mass centre and the lattice they are drawn on. */
 const partBody = (fitting: VehicleFittingDef, parts: readonly ModelPart[]): Body => {
@@ -625,6 +632,7 @@ const partBody = (fitting: VehicleFittingDef, parts: readonly ModelPart[]): Body
         ? massCentre(parts.map((part) => ({ ...part, centreOfMass: place(fitting, part.centreOfMass) })))
         : place(fitting, [0, 0, 0]),
     collision: parts.flatMap((part) => (part.collision ?? []).map((box) => placeBox(fitting, box))),
+    pieces: parts.flatMap((part) => piecesOf(part).map((piece) => placePiece(fitting, piece))),
     ...(grain === undefined ? {} : { lattice: { grain, origin: fitting.at } }),
   };
 };
@@ -646,6 +654,7 @@ const cargoBody = (registry: Registry, fitting: VehicleFittingDef, [x, y, z]: Ca
         max: [(x * cell) / 2, y * cell, (z * cell) / 2],
       }),
     ],
+    pieces: [],
   };
 };
 
