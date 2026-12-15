@@ -26,8 +26,7 @@ import { createStageServer, listeningPort } from './stageServer.mjs';
  * @import { Item } from '@skelly/engine/inventory'
  * @import { SiteLayoutDef } from '@skelly/engine/internal/core/schema/files.ts'
  * @import { StartKitEntry } from '@skelly/engine/internal/core/schema/starts.ts'
- * @import { InlineStartContent, InlineStartMod } from './gameUrl.mjs'
- * @import { GraphicsOptions } from '@skelly/engine/internal/core/graphics.ts'
+ * @import { InlineStartMod } from './gameUrl.mjs'
  * @import { OpticLensFrame } from '@skelly/engine/pose'
  * @import { OpticPassReadout } from '@skelly/presentation/internal/render/mood.ts'
  * @import { HashState } from '../../src/hashState.ts'
@@ -39,7 +38,6 @@ import { createStageServer, listeningPort } from './stageServer.mjs';
 
 /** @typedef {'held' | 'saved-bodies' | 'downed-actor' | 'optic-zoom' | 'optic-sights' | 'lake'} PixelGroup */
 /** @typedef {(chromium: Browser, port: number) => Promise<void>} PixelCheck */
-/** @typedef {Record<string, unknown> & Pick<GraphicsOptions, 'renderScale'>} GraphicsRow */
 
 const projectRoot = resolve(process.env.PRIMARY_ACTION_ROOT ?? fileURLToPath(new URL('../..', import.meta.url)));
 /** @type {StartKitEntry[]} */
@@ -70,59 +68,29 @@ const sharedRecipes = [
  * The pixel fixture needs a dark sky; 23:30 is deep night on the authored cycle.
  * @param {string} name
  * @param {StartKitEntry[]} kit
- * @param {InlineStartContent} [content]
  */
-const houseNightMod = (name, kit, content) =>
-  inlineStartMod(
-    `fixture.primary-action-pixel.${name}`,
-    {
-      density: null,
-      id: `primary_action_pixel_${name}_start`,
-      kit: [...sharedKit, ...kit],
-      recipes: sharedRecipes,
-      seed: 1,
-      site: 'testHouse',
-      skills: {},
-      startTimeGameTimeOfDay: '23:30',
-      storeys: 1,
-      wounds: [],
-    },
-    content,
-  );
+const houseNightMod = (name, kit) =>
+  inlineStartMod(`fixture.primary-action-pixel.${name}`, {
+    density: null,
+    id: `primary_action_pixel_${name}_start`,
+    kit: [...sharedKit, ...kit],
+    recipes: sharedRecipes,
+    seed: 1,
+    site: 'testHouse',
+    skills: {},
+    startTimeGameTimeOfDay: '23:30',
+    storeys: 1,
+    wounds: [],
+  });
 // The player drops the off-hand stick unlit, then lights and drops the other, so the floor is read either way.
 const heldItemsMod = houseNightMod('held_items', [
   { destination: { kind: 'hand', role: 'off' }, id: 'unlit_glowstick', item: 'glowstick' },
   { destination: { kind: 'hand', role: 'dominant' }, id: 'lit_glowstick', item: 'glowstick' },
   { destination: { kind: 'pocket', parent: 'jeans', pocket: 0 }, id: 'compass', item: 'compass' },
 ]);
-/**
- * The optic rifle start, with a graphics policy whose scene render scale reaches every scale the reticle is read at
- * and holds still, so the menu's setter can choose each one and adaptive scaling cannot move it between reads.
- * @param {readonly number[]} renderScales
- * @returns {Promise<InlineStartMod>}
- */
-const opticRifleMod = async (renderScales) => {
-  const { graphics } = /** @type {{ graphics: [GraphicsRow] }} */ (
-    JSON.parse(await readFile(resolve(projectRoot, 'mods/skelly.deadvox.actors/graphics-actors.json'), 'utf8'))
-  );
-  const [policy] = graphics;
-  const { renderScale } = policy;
-  const min = Math.min(renderScale.min, ...renderScales);
-  return houseNightMod(
-    'optic_rifle',
-    [{ destination: { kind: 'hand', role: 'dominant' }, id: 'rifle', item: 'rifle_assault' }],
-    {
-      dependencies: ['skelly.deadvox.actors'],
-      overrides: [
-        { pack: 'skelly.graphics', entry: 'graphics:core' },
-        { pack: 'skelly.deadvox.actors', entry: 'graphics:core' },
-      ],
-      graphics: [
-        { ...policy, renderScale: { ...renderScale, min, adaptive: { ...renderScale.adaptive, enabled: false } } },
-      ],
-    },
-  );
-};
+const opticRifleMod = houseNightMod('optic_rifle', [
+  { destination: { kind: 'hand', role: 'dominant' }, id: 'rifle', item: 'rifle_assault' },
+]);
 const lakeNoonMod = inlineStartMod('fixture.primary-action-pixel.lake', {
   density: null,
   id: 'primary_action_pixel_lake_start',
@@ -1240,7 +1208,7 @@ const adsAcquisitionMotionRecord = async () => {
 const opticZoomCheck = async (chromium, port) => {
   // One session also exercises clearing masks when switching between optic presentations.
   // The short-relief prism also protects the world camera's near-plane boundary.
-  const { page } = await enterTestHouse(chromium, port, await opticRifleMod(RETICLE_RENDER_SCALES));
+  const { page } = await enterTestHouse(chromium, port, opticRifleMod);
   await installScopedGun(page);
   // The optic's sight picture must arrive with the acquisition motion, not on the toggle's frame.
   await timePhase('ads-acquisition-motion', async () => {
