@@ -65,7 +65,7 @@ const options = { registry, fixtureFigures: { [type.id]: 'shambler' } };
 // A supplied save is the fixture's initial state, not a production equipment/spawn API.
 const fixture = (looseType = stock.id) => {
   const runtime = createRuntime(undefined, false, undefined, { ...options, spawn: [100, 3, 101] });
-  const id = runtime.zombies.add(type, [100, 3, 100]);
+  const id = runtime.actors.add(type, [100, 3, 100]);
   runtime.inventory.furnish({ type: corpse.id, pos: [105, 3, 100], size: corpse.size, facing: 'n' });
   const coat = runtime.inventory.create(garment.id);
   coat.condition = 0.63;
@@ -100,32 +100,32 @@ const restore = (snapshot: ReturnType<typeof fixture>['snapshot']) =>
 describe('live actor equipment ownership', () => {
   it('keeps naked factory spawns out of the equipped-owner traversal', () => {
     const runtime = createRuntime(undefined, false, undefined, options);
-    const id = runtime.zombies.add(type, [100, 3, 100]);
-    expect(runtime.zombies.store.get(id)!.worn).toEqual({});
-    expect([...runtime.zombies.itemOwners()]).toEqual([]);
+    const id = runtime.actors.add(type, [100, 3, 100]);
+    expect(runtime.actors.store.get(id)!.worn).toEqual({});
+    expect([...runtime.actors.itemOwners()]).toEqual([]);
   });
   it('skips repeated forest validation for empty worn maps without losing ownership or slot refusals', () => {
     const source = createRuntime(undefined, false, undefined, options);
-    const id = source.zombies.add(type, [100, 3, 100]);
+    const id = source.actors.add(type, [100, 3, 100]);
     const saved = capture(source);
     const empty = structuredClone(saved);
     empty.world.actors.actors = [];
     const target = restore(empty);
     const validation = vi.spyOn(target.inventory, 'validateActorItems');
     try {
-      target.zombies.restoreState(saved.world.actors, (kind) => registry.actors.get(kind));
+      target.actors.restoreState(saved.world.actors, (kind) => registry.actors.get(kind));
       expect(validation).not.toHaveBeenCalled();
     } finally {
       validation.mockRestore();
     }
     const missing = structuredClone(saved.world.actors);
     Reflect.deleteProperty(missing.actors.find((entry) => entry.id === id)!.actor, 'worn');
-    expect(() => restore(empty).zombies.restoreState(missing, (kind) => registry.actors.get(kind))).toThrow(
+    expect(() => restore(empty).actors.restoreState(missing, (kind) => registry.actors.get(kind))).toThrow(
       wornRefusals.ownership,
     );
     const badSlot = structuredClone(saved.world.actors);
     badSlot.actors.find((entry) => entry.id === id)!.actor.worn.fixture_missing_slot = undefined;
-    expect(() => restore(empty).zombies.restoreState(badSlot, (kind) => registry.actors.get(kind))).toThrow(
+    expect(() => restore(empty).actors.restoreState(badSlot, (kind) => registry.actors.get(kind))).toThrow(
       wornRefusals.slot,
     );
   });
@@ -156,7 +156,7 @@ describe('live actor equipment ownership', () => {
       contentLookup: (...query) => contentLookup(registry, ...query),
     });
     const runtime = restore(decoded.snapshot);
-    const actor = runtime.zombies.store.get(id)!;
+    const actor = runtime.actors.store.get(id)!;
     expect(snapshotItem(actor.worn[slot]!)).toEqual(coat);
     expect(runtime.inventory.itemByUid(tool.uid)).toEqual(tool);
     expect(runtime.inventory.locate(actor.worn[slot]!)).toEqual({ kind: 'actorWorn', actorId: id, slot });
@@ -175,7 +175,7 @@ describe('live actor equipment ownership', () => {
       version: formatVersion,
       contentLookup: (...query) => contentLookup(registry, ...query),
     });
-    const aged = runtime.zombies.store
+    const aged = runtime.actors.store
       .get(id)!
       .worn[slot]!.pockets![0]!.find(({ item }) => item.type === food.id)!.item;
     const reloaded = restore(later.snapshot);
@@ -260,7 +260,7 @@ describe('live actor equipment ownership', () => {
     const { snapshot, id, tool } = fixture();
     const runtime = restore(snapshot);
     const { inventory } = runtime;
-    const coat = runtime.zombies.store.get(id)!.worn[slot]!;
+    const coat = runtime.actors.store.get(id)!.worn[slot]!;
     const carried = inventory.carriedTools();
     expect(carried.some((item) => item.uid === coat.uid || item.uid === tool.uid)).toBe(false);
     const snapshotReach = reach({
@@ -282,14 +282,14 @@ describe('live actor equipment ownership', () => {
   const searchDowned = (looseType?: string) => {
     const { snapshot, id, tool } = fixture(looseType);
     const runtime = restore(snapshot);
-    const actor = runtime.zombies.store.get(id)!;
+    const actor = runtime.actors.store.get(id)!;
     const coat = actor.worn[slot]!;
     const actorFigureFiles = withFixtureFigures(stackActorFigureFiles(base), options.fixtureFigures);
     const { center } = posedHumanoidRegionBoxes(actorPoseInputFor(actor, id, { blockSize: 0.5, actorFigureFiles }))
       .torso[0]!;
-    runtime.zombies.swing([center[0], center[1], center[2] + 1], [0, 0, -1], { ...FISTS_MELEE, reach: 4 });
+    runtime.actors.swing([center[0], center[1], center[2] + 1], [0, 0, -1], { ...FISTS_MELEE, reach: 4 });
     const inReach = (uid: number) => runtime.session.reach().entries.some(({ item }) => item.uid === uid);
-    const downed = actor.incapacitated === true && runtime.zombies.store.get(id) === actor;
+    const downed = actor.incapacitated === true && runtime.actors.store.get(id) === actor;
     const reachedBefore = inReach(coat.uid);
     const refusal = runtime.session.searchDownedActor(id);
     const { failed } = runtime.handling.tick(runtime.handling.remaining);
@@ -311,13 +311,13 @@ describe('live actor equipment ownership', () => {
       contentLookup: (...query) => contentLookup(registry, ...query),
     });
     const reloaded = restore(decoded.snapshot);
-    const kept = reloaded.zombies.store.get(id)!;
+    const kept = reloaded.actors.store.get(id)!;
     expect(kept.searched).toBe(true);
     const taken = reloaded.inventory.move(kept.worn[slot]!, { kind: 'hand', side: 'right' });
     expect(taken.ok, taken.ok ? undefined : taken.reason).toBe(true);
     expect(kept.worn[slot]).toBeUndefined();
     expect([...reloaded.inventory.items()].filter(({ item }) => item.uid === coat.uid)).toHaveLength(1);
-    expect(reloaded.zombies.finishDowned(id, false)).toBeUndefined();
+    expect(reloaded.actors.finishDowned(id, false)).toBeUndefined();
     const record = [...reloaded.inventory.deadBodies.values()].find((candidate) => candidate.sourceActorId === id)!;
     expect(record.searched).toBe(true);
   });
@@ -339,27 +339,27 @@ describe('live actor equipment ownership', () => {
     async (way) => {
       const { snapshot, id, coat } = fixture();
       const runtime = restore(snapshot);
-      const actor = runtime.zombies.store.get(id)!;
+      const actor = runtime.actors.store.get(id)!;
       const ownedGarment = actor.worn[slot]!;
       const loose = actor.carry[0]!;
       if (way === 'finish') {
         const actorFigureFiles = withFixtureFigures(stackActorFigureFiles(base), options.fixtureFigures);
         const { center } = posedHumanoidRegionBoxes(actorPoseInputFor(actor, id, { blockSize: 0.5, actorFigureFiles }))
           .torso[0]!;
-        runtime.zombies.swing([center[0], center[1], center[2] + 1], [0, 0, -1], { ...FISTS_MELEE, reach: 4 });
+        runtime.actors.swing([center[0], center[1], center[2] + 1], [0, 0, -1], { ...FISTS_MELEE, reach: 4 });
         expect(actor.incapacitated).toBe(true);
-        expect(restore(capture(runtime)).zombies.store.get(id)!.worn).toEqual(actor.worn);
+        expect(restore(capture(runtime)).actors.store.get(id)!.worn).toEqual(actor.worn);
       }
       const position = [...actor.body.pos];
       const allocator = runtime.inventory.factory.next;
       if (way === 'finish') {
-        expect(runtime.zombies.finishDowned(id, false)).toBeUndefined();
+        expect(runtime.actors.finishDowned(id, false)).toBeUndefined();
       } else {
-        runtime.zombies.injureVitals(id, Number.MAX_SAFE_INTEGER);
+        runtime.actors.injureVitals(id, Number.MAX_SAFE_INTEGER);
       }
       const record = [...runtime.inventory.deadBodies.values()].find((candidate) => candidate.sourceActorId === id)!;
       expect(record).toBeDefined();
-      expect(runtime.zombies.store.get(id)).toBeUndefined();
+      expect(runtime.actors.store.get(id)).toBeUndefined();
       expect(actor.worn).toEqual({});
       expect(actor.carry).toEqual([]);
       expect(record.body.pos).toEqual(position);

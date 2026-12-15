@@ -17,7 +17,7 @@ import { dayStateAtHour } from './dayPhaseFixture.ts';
 import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { createPlayerBody, physicsFor } from './playerFixture.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
-import { ActorSystem } from './zombieSystemFixture.ts';
+import { ActorSystem } from './actorSystemFixture.ts';
 
 const registry = baseRegistry();
 const SCALE = makeScale(0.5);
@@ -109,7 +109,7 @@ describe('debug shambler spawning', () => {
     }
   });
 
-  it('debug-spawned largest-envelope zombies pursue from beyond their scaled attack reach', () => {
+  it('debug-spawned largest-envelope actors pursue from beyond their scaled attack reach', () => {
     const body = player();
     const solid = (_x: number, y: number) => y === 0;
     const engine = testEngine(solid, 73);

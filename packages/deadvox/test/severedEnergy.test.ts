@@ -14,7 +14,7 @@ import { LOOK_FIXTURE } from './lookFixture.ts';
 import { MobActorMeshes } from './mobActorsFixture.ts';
 import { physicsFor } from './playerFixture.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
-import { ActorSystem } from './zombieSystemFixture.ts';
+import { ActorSystem } from './actorSystemFixture.ts';
 
 const BLOCK = 0.5;
 const registry = baseRegistry();

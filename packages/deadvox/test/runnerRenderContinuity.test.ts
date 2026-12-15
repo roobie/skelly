@@ -11,7 +11,7 @@ import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { MobActorMeshes } from './mobActorsFixture.ts';
 import { createPlayerBody, physicsFor, steer } from './playerFixture.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
-import { ActorSystem } from './zombieSystemFixture.ts';
+import { ActorSystem } from './actorSystemFixture.ts';
 
 const registry = baseRegistry();
 const FIGURES = stackActorFigureFiles(registry);

@@ -12,7 +12,7 @@ const PLAYER_VIEW_FOV_DEGREES = graphicsTuningOf(BUNDLED_CONTENT.registry).playe
 import { firearmBoreRay, firearmBoreTarget } from '@skelly/engine/sim';
 import { playCrosshairFrame, projectCrosshairScreenPosition } from '@skelly/presentation/internal/ui/playHud.ts';
 import { FISTS_MELEE } from './fixtures/unarmed.ts';
-import { FIXTURE_RANGE_BLOCKS, farWallTarget, zombieAimFixture } from './zombieAimFixture.ts';
+import { FIXTURE_RANGE_BLOCKS, farWallTarget, actorAimFixture } from './actorAimFixture.ts';
 
 const boreModel = {
   id: 'fixture_bore',
@@ -23,11 +23,11 @@ const boreModel = {
   gun: { muzzleDirection: [1, 0, 0] },
 } as unknown as ModelDef;
 
-it('chooses a bore-line zombie in front of a far wall', () => {
+it('chooses a bore-line actor in front of a far wall', () => {
   const blockSize = 0.5;
   const eye: Vec3 = [0, 4, 0];
   const direction: Vec3 = [0, 0, -1];
-  const { system, target: actor } = zombieAimFixture(BUNDLED_CONTENT.registry, eye, direction, blockSize);
+  const { system, target: actor } = actorAimFixture(BUNDLED_CONTENT.registry, eye, direction, blockSize);
   const surface = farWallTarget(eye, direction, blockSize);
 
   expect(surface.distanceMetres).toBeGreaterThan(actor.distanceMetres);

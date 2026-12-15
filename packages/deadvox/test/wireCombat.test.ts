@@ -17,7 +17,7 @@ import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { FISTS_MELEE } from './fixtures/unarmed.ts';
 import { physicsFor } from './playerFixture.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
-import { ActorSystem } from './zombieSystemFixture.ts';
+import { ActorSystem } from './actorSystemFixture.ts';
 
 const THRUST_STRIKE = bodyStrikeClass('fixture_thrust_strike', { damage: 1 });
 const WRESTLE_STRIKE = bodyStrikeClass('fixture_wrestle_strike', { damage: 5 });
@@ -127,7 +127,7 @@ it('keeps shots and their aim display blocked by wire even when thrusting melee 
   expect(system.firePellets(shot).hits).toBe(1);
 });
 
-it('requires enough content-defined zombie reach to start and land a thrust through wire', () => {
+it('requires enough content-defined actor reach to start and land a thrust through wire', () => {
   for (const reach of [1.9, 2.1]) {
     const { system, actor, hits } = fixture(reach);
     system.tick(1 / 60);
@@ -139,7 +139,7 @@ it('requires enough content-defined zombie reach to start and land a thrust thro
   }
 });
 
-it('chooses only motion-clear moves at contact when a zombie also has a blocked high-weight move', () => {
+it('chooses only motion-clear moves at contact when an actor also has a blocked high-weight move', () => {
   const template = baseRegistry().actors.get('shambler')!.attack!.moves[0]!;
   const thrust = { ...template, id: 'fixture_thrust', motion: 'thrust' as const, strike: THRUST_STRIKE.id, weight: 1 };
   const wrestle = {
@@ -159,7 +159,7 @@ it('chooses only motion-clear moves at contact when a zombie also has a blocked 
   expect(hits.every((damage) => damage === THRUST_STRIKE.body!.damage)).toBe(true);
 });
 
-it('rechecks the blocker at zombie contact when a solid wall replaces the wire during windup', () => {
+it('rechecks the blocker at actor contact when a solid wall replaces the wire during windup', () => {
   const { system, actor, hits, wire, registry } = fixture();
   system.tick(1 / 60);
   expect(actor.attackWindup).toBeGreaterThan(0);

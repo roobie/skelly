@@ -11,7 +11,7 @@ import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { physicsFor } from './playerFixture.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
 import { capture, createRuntime, encodeFixture, formatVersion } from './snapshotTestSupport.ts';
-import { ActorSystem } from './zombieSystemFixture.ts';
+import { ActorSystem } from './actorSystemFixture.ts';
 
 const MINIMUM = 5;
 const BLOW = { strength: MINIMUM, kind: 'blunt' } as const;

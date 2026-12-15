@@ -11,7 +11,7 @@ import { bashStrikeFixture } from './fixtures/bodyStrike.ts';
 import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { physicsFor } from './playerFixture.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
-import { ActorSystem } from './zombieSystemFixture.ts';
+import { ActorSystem } from './actorSystemFixture.ts';
 
 // #1957: a held-up actor's way-past probe walks a body ahead per heading, so a crowd held up at one piece must not
 // run it every tick. These cases count probes, never wall-clock time, and fail when either gate is taken out.

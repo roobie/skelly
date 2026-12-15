@@ -32,7 +32,7 @@ import { FISTS_MELEE } from './fixtures/unarmed.ts';
 import { physicsFor } from './playerFixture.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
 import { BODY_TUNING_FIXTURE, EXERTION_POOL_FIXTURE, resourceBody } from './simulationFixture.ts';
-import { ActorSystem } from './zombieSystemFixture.ts';
+import { ActorSystem } from './actorSystemFixture.ts';
 
 const registry = baseRegistry();
 const FIGURES = stackActorFigureFiles(registry);

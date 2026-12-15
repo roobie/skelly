@@ -8,7 +8,7 @@ import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { FISTS_MELEE } from './fixtures/unarmed.ts';
 import { physicsFor } from './playerFixture.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
-import { ActorSystem } from './zombieSystemFixture.ts';
+import { ActorSystem } from './actorSystemFixture.ts';
 
 /** Reaches past the far wall, so the fixture never depends on the shipped shot range. */
 export const FIXTURE_RANGE_BLOCKS = 120;
@@ -37,7 +37,7 @@ export const farWallTarget = (origin: Vec3, direction: Vec3, blockSize: number):
   return target;
 };
 
-export const zombieAimFixture = (registry: Registry, origin: Vec3, direction: Vec3, blockSize: number) => {
+export const actorAimFixture = (registry: Registry, origin: Vec3, direction: Vec3, blockSize: number) => {
   const scale = makeScale(blockSize);
   const system = new ActorSystem({
     isSolid: () => false,

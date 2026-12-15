@@ -34,7 +34,7 @@ import { FISTS_MELEE } from './fixtures/unarmed.ts';
 import { PLAYER, physicsFor } from './playerFixture.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
 import { capture, contentLookup, createRuntime, encodeFixture, formatVersion } from './snapshotTestSupport.ts';
-import { ActorSystem } from './zombieSystemFixture.ts';
+import { ActorSystem } from './actorSystemFixture.ts';
 
 const registry = baseRegistry();
 const FIGURES = stackActorFigureFiles(registry);
@@ -890,8 +890,8 @@ describe('fused-mass body and combat seam', () => {
 
   it('round-trips a fused-mass seed, dynamic regions and rectangular envelope through the save codec', async () => {
     const runtime = createRuntime();
-    const id = runtime.zombies.add(registry.actors.get('amalgam')!, [0, 1, 0]);
-    const original = runtime.zombies.store.get(id)!;
+    const id = runtime.actors.add(registry.actors.get('amalgam')!, [0, 1, 0]);
+    const original = runtime.actors.store.get(id)!;
     const decoded = await decodeSave(await encodeFixture(capture(runtime)), {
       contentLookup,
       version: formatVersion,
@@ -1098,7 +1098,7 @@ describe('fused-mass flesh carving', () => {
 
   it('keeps its holes through the save codec and a restore', async () => {
     const runtime = createRuntime();
-    const target = coreTarget(runtime.zombies);
+    const target = coreTarget(runtime.actors);
     target.pellets(buck.pellets, buck.damage);
     expect(target.actor.carved.length).toBeGreaterThan(0);
     const decoded = await decodeSave(await encodeFixture(capture(runtime)), { contentLookup, version: formatVersion });
@@ -1106,7 +1106,7 @@ describe('fused-mass flesh carving', () => {
       target.actor.carved,
     );
     const restored = system();
-    restored.restoreState(runtime.zombies.snapshotState(), (typeId) => registry.actors.get(typeId));
+    restored.restoreState(runtime.actors.snapshotState(), (typeId) => registry.actors.get(typeId));
     expect(restored.store.get(target.id)!.carved).toEqual(target.actor.carved);
   });
 

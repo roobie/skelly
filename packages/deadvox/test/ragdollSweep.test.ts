@@ -9,7 +9,7 @@ import { baseRegistry } from './baseRegistry.ts';
 import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { physicsFor } from './playerFixture.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
-import { ActorSystem } from './zombieSystemFixture.ts';
+import { ActorSystem } from './actorSystemFixture.ts';
 
 it('stages ragdoll mechanisms using actor figure variants, not anatomy keys', () => {
   const scale = makeScale(0.5);

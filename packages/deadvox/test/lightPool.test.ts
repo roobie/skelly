@@ -29,7 +29,7 @@ import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { SUN_SHADOW_FIXTURE } from './lookFixture.ts';
 import { physicsFor } from './playerFixture.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
-import { ActorSystem } from './zombieSystemFixture.ts';
+import { ActorSystem } from './actorSystemFixture.ts';
 
 const registry = baseRegistry();
 const LIGHT_GUN = firearmCertifying(registry, 'flashlight-mount');
@@ -280,7 +280,7 @@ describe('made-light point pool', () => {
     held.dispose();
   });
 
-  it('keeps a dropped lit glowstick in both the renderer set and zombie sense', () => {
+  it('keeps a dropped lit glowstick in both the renderer set and actor sense', () => {
     const scene = new Scene();
     const pool = new LightPool(scene, POOL_TUNING);
     const inventory = new Inventory(registry);

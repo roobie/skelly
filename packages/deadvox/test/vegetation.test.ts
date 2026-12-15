@@ -33,7 +33,7 @@ import { baseRegistry } from './baseRegistry.ts';
 import { dayStateAtHour } from './dayPhaseFixture.ts';
 import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { physicsFor } from './playerFixture.ts';
-import { ActorSystem } from './zombieSystemFixture.ts';
+import { ActorSystem } from './actorSystemFixture.ts';
 
 const registry = baseRegistry();
 const scale = makeScale(0.5);
@@ -180,7 +180,7 @@ describe('passable but opaque vegetation', () => {
     }
   });
 
-  it('hides targets from actual zombie sight and aim while player melee still contacts through foliage', () => {
+  it('hides targets from actual actor sight and aim while player melee still contacts through foliage', () => {
     const world = new World();
     const entities = new BlockEntities(registry);
     for (let x = -3; x < 4; x++) {

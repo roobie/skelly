@@ -2381,6 +2381,10 @@
       "output": "packages/deadvox/src/feasibility/vehicleFeasibility.json"
     },
     {
+      "source": "packages/deadvox/test/fixtures/content/actor-with-model.jsonnet",
+      "output": "packages/deadvox/test/fixtures/content/actor-with-model.json"
+    },
+    {
       "source": "packages/deadvox/test/fixtures/content/beams.jsonnet",
       "output": "packages/deadvox/test/fixtures/content/beams.json"
     },
@@ -2395,10 +2399,6 @@
     {
       "source": "packages/deadvox/test/fixtures/content/recipe-too-many-combinations.jsonnet",
       "output": "packages/deadvox/test/fixtures/content/recipe-too-many-combinations.json"
-    },
-    {
-      "source": "packages/deadvox/test/fixtures/content/zombie-with-model.jsonnet",
-      "output": "packages/deadvox/test/fixtures/content/zombie-with-model.json"
     },
     {
       "source": "packages/deadvox/test/fixtures/mods/browser-mod.jsonnet",

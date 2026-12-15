@@ -75,7 +75,7 @@ import { FISTS_MELEE } from './fixtures/unarmed.ts';
 import { MobActorMeshes } from './mobActorsFixture.ts';
 import { createPlayerBody, PLAYER, physicsFor, steer } from './playerFixture.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
-import { ActorSystem } from './zombieSystemFixture.ts';
+import { ActorSystem } from './actorSystemFixture.ts';
 
 const SHAMBLER_CPU_BUDGET_MS = 1;
 const registry = baseRegistry();
@@ -2062,7 +2062,7 @@ describe('shambler scenarios', () => {
     expect(attackers.some((id) => system.store.get(id)?.type.name === CRAWLER.name)).toBe(true);
   });
 
-  it('runner and crawler identity, body and movement state survive zombie restore', () => {
+  it('runner and crawler identity, body and movement state survive actor restore', () => {
     const source = new ActorSystem({ ...senses(() => player([20, 1, 0])), seed: 0x4_92 });
     source.add(RUNNER, [0, 1, 0], [1, 0, 0]);
     source.add(CRAWLER, [0, 1, 2], [1, 0, 0]);
@@ -2096,7 +2096,7 @@ describe('shambler scenarios', () => {
     }
   });
 
-  it('preserves every zombie figure seed in a snapshot/restore round trip', () => {
+  it('preserves every actor figure seed in a snapshot/restore round trip', () => {
     const system = new ActorSystem({ ...senses(() => player([100, 2, 0])), seed: 0x7_13 });
     for (let i = 0; i < 8; i++) {
       system.add(SHAMBLER, [i * 2, 1, 0], [0, 0, -1]);
@@ -4179,7 +4179,7 @@ describe('attack windup', () => {
     expect(restored.store.get(id)!.hitFlinchTime).toBeUndefined();
   });
 
-  it('does not replay a live far vocal pulse after a searching zombie is restored', () => {
+  it('does not replay a live far vocal pulse after a searching actor is restored', () => {
     const { hearing, hearingModel } = SHAMBLER.agent!;
     const { farMultiplier, investigationDistanceMetres } = hearingModel;
     const hearingRadius = (4 * investigationDistanceMetres) / (farMultiplier - 1);
@@ -4307,7 +4307,7 @@ describe('stagger', () => {
     expect(unstaggered.actor.attackWindup).toBeGreaterThan(0);
   });
 
-  it('never moves the zombie: it holds its exact position while staggered', () => {
+  it('never moves the actor: it holds its exact position while staggered', () => {
     const chasing = () => {
       const system = new ActorSystem(senses(() => player([12, 1, 0], [-1, 0, 0]), FLOOR));
       const id = system.add(staggering, [0, 1, 0], [1, 0, 0]);
@@ -4642,7 +4642,7 @@ describe('dismemberment', () => {
     expect(SHAMBLER_MOVE_DAMAGES).toContain(damage);
   });
 
-  it('only severs the head on a killing blow, never on a hit the zombie survives', () => {
+  it('only severs the head on a killing blow, never on a hit the actor survives', () => {
     const type = { ...stationary, regions: survives, dismember: { chance: 0, headOnKillChance: 1 } };
     const system = new ActorSystem(senses(() => player([100, 2, 0])));
     const id = system.add(type, [0.5, 1, 0]);

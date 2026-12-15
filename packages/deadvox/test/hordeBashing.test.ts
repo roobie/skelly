@@ -10,7 +10,7 @@ import { bodyStrikeClass, withMeleeClasses } from './fixtures/bodyStrike.ts';
 import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { physicsFor } from './playerFixture.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
-import { ActorSystem } from './zombieSystemFixture.ts';
+import { ActorSystem } from './actorSystemFixture.ts';
 
 // A member bashing a door at the sound still has something to attack there, so its horde keeps the commitment.
 const { registry, issues } = buildRegistry([
