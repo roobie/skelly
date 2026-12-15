@@ -17,6 +17,7 @@ const pair = (over: Partial<PairObservation> = {}): PairObservation => ({
   fittingId: 'hull',
   partId: 'bumper',
   closingSpeed: 5,
+  approachSpeed: 5,
   buildSpeedChange: -1,
   buildSpeedAlong: 4,
   ...over,

@@ -25,6 +25,8 @@ export interface PairObservation {
   readonly partId: string;
   /** How fast the pair still approaches along the normal after the solve, before the shove's reset, in metres a second. */
   readonly closingSpeed: number;
+  /** How fast the pair approached along the normal as the step began, in metres a second. */
+  readonly approachSpeed: number;
   /** How much the build's velocity along the normal changed on this step, in metres a second; negative when it slowed. */
   readonly buildSpeedChange: number;
   /** The build's speed towards the participant after the step, in metres a second. */
@@ -209,7 +211,7 @@ export class ImpactEpisodes {
         partId: observation.partId,
         point: [...observation.point],
         normal: [...observation.normal],
-        closingSpeed: observation.closingSpeed,
+        closingSpeed: observation.approachSpeed,
         openedStep: step,
       },
     };

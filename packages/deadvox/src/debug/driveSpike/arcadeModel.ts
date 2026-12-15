@@ -1,5 +1,6 @@
 import { type DriveInput, type DriveReading, restingLoadShares, standingAtRest } from '@skelly/engine/vehicles';
 import { MathUtils, Quaternion, Vector3 } from 'three';
+import { SUSPENSION_QUERY_GROUPS } from '../../vehicleImpact/groups.ts';
 import { type ContactContext, type ContactModel, MAX_STEER_RADIANS } from './contactModel.ts';
 import { STRAIGHT_AHEAD, type WheelPose } from './driveInput.ts';
 import { drivelineOf } from './driveline.ts';
@@ -164,7 +165,7 @@ export const createArcadeModel = ({
       length,
       true,
       undefined,
-      undefined,
+      SUSPENSION_QUERY_GROUPS,
       undefined,
       body,
     );

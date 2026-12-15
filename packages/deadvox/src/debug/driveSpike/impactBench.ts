@@ -1,0 +1,168 @@
+import type { PhysicsParams } from '@skelly/engine/world';
+import type { Body } from '@skelly/engine/world';
+import type { RapierApi } from '../../core/rapier.ts';
+import { type ImpactApi, type ImpactBody, type ImpactWorld } from '../../vehicleImpact/groups.ts';
+import { type Build, type LocalBox } from '../../vehicleImpact/impactBuilds.ts';
+import { ImpactLayer, type ImpactOptions } from '../../vehicleImpact/impactLayer.ts';
+import { GRAVITY } from './vehicleFrame.ts';
+
+type Vec3 = readonly [number, number, number];
+
+export const BENCH_BLOCK = 0.5;
+export const BENCH_STEP = 1 / 60;
+export type BenchApi = Pick<
+  RapierApi,
+  'World' | 'RigidBodyDesc' | 'ColliderDesc' | 'JointData' | 'RigidBodyType' | 'ActiveCollisionTypes'
+>;
+
+/** The engine's physics for a person standing and walking, in blocks. */
+export const WALKING: PhysicsParams = { gravity: GRAVITY / BENCH_BLOCK, stepHeight: 1 };
+
+/** A person as the engine's body: a box 0.6 m wide and 1.75 m tall standing at `pos` in blocks. */
+export const personAt = (pos: Vec3, vel: Vec3 = [0, 0, 0]): Body => ({
+  pos: [...pos],
+  vel: [...vel],
+  halfWidth: 0.6,
+  height: 3.5,
+  onGround: true,
+});
+
+/** Where the engine says the world is solid, apart from the ground: walls given as blocks, and whether Rapier has them. */
+export interface Wall {
+  /** The wall's cells in blocks, from `min` up to but not including `max`. */
+  readonly min: Vec3;
+  readonly max: Vec3;
+  /** Whether the vehicle world's solver has the wall as terrain; false is a wall only the engine knows. */
+  readonly inSolver: boolean;
+}
+
+/** A moving build as the bench makes it: boxes of one rigid body, in metres, in the build's own frame. */
+export interface BuildSpec {
+  readonly massKg: number;
+  readonly boxes: readonly { readonly min: Vec3; readonly max: Vec3 }[];
+  readonly position: Vec3;
+  readonly velocity: Vec3;
+  readonly yaw?: number;
+}
+
+export interface BenchOptions {
+  readonly api: BenchApi;
+  readonly walls?: readonly Wall[];
+  readonly tuning?: ImpactOptions['tuning'];
+  readonly observationOrder?: ImpactOptions['observationOrder'];
+  readonly onRelease?: ImpactOptions['onRelease'];
+  readonly impactApi?: ImpactApi;
+}
+
+/** Strike tuning the bench uses where content has none yet: a stagger-sized exchange releases a trap. */
+export const BENCH_TUNING = { toleranceNewtons: 60_000, exchangeThreshold: 3 };
+
+const insideWall = (walls: readonly Wall[], x: number, y: number, z: number): boolean =>
+  walls.some(
+    ({ min, max }) => x >= min[0] && x < max[0] && y >= min[1] && y < max[1] && z >= min[2] && z < max[2],
+  );
+
+/**
+ * A bare vehicle world for the impact layer: flat ground, optional walls, rigid builds and participants, stepped as the
+ * game steps: the layer before the solve, the solve, the layer after it. No contact model, so a build is a rigid body
+ * of its own boxes; the contact models' bench is `SpikeWorld`, which the layer hooks the same way.
+ */
+export class ImpactBench {
+  readonly world: ImpactWorld;
+  readonly layer: ImpactLayer;
+  readonly walls: readonly Wall[];
+  readonly options: BenchOptions;
+  tick = 0;
+
+  constructor(options: BenchOptions) {
+    const { api } = options;
+    this.options = options;
+    this.walls = options.walls ?? [];
+    this.world = new api.World({ x: 0, y: -GRAVITY, z: 0 });
+    this.world.timestep = BENCH_STEP;
+    this.world.createCollider(api.ColliderDesc.cuboid(500, 5, 500).setTranslation(0, -5, 0));
+    for (const { min, max, inSolver } of this.walls) {
+      if (inSolver) {
+        const half = [0, 1, 2].map((axis) => ((max[axis]! - min[axis]!) * BENCH_BLOCK) / 2);
+        this.world.createCollider(
+          api.ColliderDesc.cuboid(half[0]!, half[1]!, half[2]!).setTranslation(
+            ((min[0] + max[0]) * BENCH_BLOCK) / 2,
+            ((min[1] + max[1]) * BENCH_BLOCK) / 2,
+            ((min[2] + max[2]) * BENCH_BLOCK) / 2,
+          ),
+        );
+      }
+    }
+    this.layer = new ImpactLayer({
+      api,
+      world: this.world,
+      isSolid: (x, y, z) => y < 0 || insideWall(this.walls, x, y, z),
+      params: WALKING,
+      blockSize: BENCH_BLOCK,
+      stepSeconds: BENCH_STEP,
+      tuning: options.tuning ?? BENCH_TUNING,
+      releaseMetres: 0.05,
+      ...(options.onRelease ? { onRelease: options.onRelease } : {}),
+      ...(options.observationOrder ? { observationOrder: options.observationOrder } : {}),
+    });
+  }
+
+  /** A rigid build: one dynamic body whose boxes are all hull, moving at `velocity` in metres a second. */
+  addBuild(id: number, spec: BuildSpec): Build {
+    const { api } = this.options;
+    const { massKg, boxes, position, velocity, yaw = 0 } = spec;
+    const turn = { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) };
+    const body: ImpactBody = this.world.createRigidBody(
+      api.RigidBodyDesc.dynamic()
+        .setTranslation(position[0], position[1], position[2])
+        .setRotation(turn)
+        .setLinvel(velocity[0], velocity[1], velocity[2])
+        .setCcdEnabled(true)
+        .setAdditionalMassProperties(
+          massKg,
+          { x: 0, y: 0, z: 0 },
+          { x: massKg, y: massKg, z: massKg },
+          { x: 0, y: 0, z: 0, w: 1 },
+        ),
+    );
+    const build = this.layer.builds.add(id, body);
+    for (const [index, { min, max }] of boxes.entries()) {
+      const half: Vec3 = [(max[0] - min[0]) / 2, (max[1] - min[1]) / 2, (max[2] - min[2]) / 2];
+      const centre: Vec3 = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2];
+      const collider = this.world.createCollider(
+        api.ColliderDesc.cuboid(half[0], half[1], half[2])
+          .setTranslation(centre[0], centre[1], centre[2])
+          .setDensity(0),
+        body,
+      );
+      const box: LocalBox = { half, centre };
+      this.layer.builds.attach(
+        build,
+        collider,
+        { buildId: id, fittingId: 'hull', partId: `hull-${String(index).padStart(3, '0')}`, role: 'hull' },
+        box,
+      );
+    }
+    return build;
+  }
+
+  addPerson(id: string, pos: Vec3, vel: Vec3 = [0, 0, 0], massKg = 80): Body {
+    const body = personAt(pos, vel);
+    this.layer.addParticipant(id, body, massKg, this.tick);
+    return body;
+  }
+
+  /** One game step: the layer, the solve, the layer. */
+  step(): void {
+    this.layer.beforeSolve(this.tick);
+    this.world.step();
+    this.layer.afterSolve(this.tick);
+    this.tick += 1;
+  }
+
+  run(steps: number): void {
+    for (let index = 0; index < steps; index += 1) {
+      this.step();
+    }
+  }
+}
