@@ -12,6 +12,19 @@ import { type DoorActionOptions, heardSwing } from './doorAction.ts';
 
 export const VEHICLE_PART_ACTION = 'vehicle.part';
 
+/**
+ * Whether the part is being opened or shut: its handling is queued or under way, and its saved state changes only when
+ * that finishes, so until then it is neither settled open nor settled shut.
+ */
+export const partOperating = (queue: Pick<HandlingQueue, 'jobs'>, vehicleId: number, fittingId: string): boolean =>
+  queue.jobs.some(
+    (job) =>
+      job.kind === 'action' &&
+      job.jobType === VEHICLE_PART_ACTION &&
+      job.params.vehicleId === vehicleId &&
+      job.params.fittingId === fittingId,
+  );
+
 export interface VehiclePartActionOptions extends Pick<DoorActionOptions, 'player' | 'others' | 'playWorldSound'> {
   readonly queue: HandlingQueue;
   readonly inventory: Inventory;

@@ -250,6 +250,18 @@ interface PartClock {
 /** Where a fitting stands as saved: shut or at its stop. */
 export const savedClock = ({ open }: Pick<VehicleInstance['fittings'][number], 'open'>): number => (open ? 1 : 0);
 
+/** Each fitting's own collision in the vehicle frame with every part shut, by id: where the build closes over. */
+export const shutPartBoxes = (
+  registry: Registry,
+  vehicle: VehicleInstance,
+): ReadonlyMap<string, readonly ModelBox[]> => {
+  const rig = rigVehicle(registry, vehicle, 1);
+  const poses = fittingPoses(rig.placed.map(({ id, supportedBy, motion }) => ({ id, supportedBy, motion, clock: 0 })));
+  return new Map(
+    rig.placed.map(({ id, collision }) => [id, collision.map((box) => poseBox(poses.get(id)!, box))] as const),
+  );
+};
+
 /** Each fitting's pose in the vehicle frame, every part standing as it is saved but those `held` partway, by id. */
 const posesOf = (
   { vehicle, placed }: VehicleRig,
