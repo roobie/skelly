@@ -80,7 +80,8 @@ export class ImpactBench {
     this.walls = options.walls ?? [];
     this.world = new api.World({ x: 0, y: -GRAVITY, z: 0 });
     this.world.timestep = BENCH_STEP;
-    this.world.createCollider(api.ColliderDesc.cuboid(500, 5, 500).setTranslation(0, -5, 0));
+    // A rigid build has no wheels, so it slides: friction would stop it where a rolling build keeps its speed.
+    this.world.createCollider(api.ColliderDesc.cuboid(500, 5, 500).setTranslation(0, -5, 0).setFriction(0));
     for (const { min, max, inSolver } of this.walls) {
       if (inSolver) {
         const half = [0, 1, 2].map((axis) => ((max[axis]! - min[axis]!) * BENCH_BLOCK) / 2);
@@ -132,7 +133,8 @@ export class ImpactBench {
       const collider = this.world.createCollider(
         api.ColliderDesc.cuboid(half[0], half[1], half[2])
           .setTranslation(centre[0], centre[1], centre[2])
-          .setDensity(0),
+          .setDensity(0)
+          .setFriction(0),
         body,
       );
       const box: LocalBox = { half, centre };

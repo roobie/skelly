@@ -17,7 +17,13 @@ export {
   peakRevsOf,
   REVERSE_GEAR,
 } from './core/vehicleDriveline.ts';
-export { CLOSING_REST_SPEED, IMPACT_BOUNDS, NOISE_IMPULSE, STOPPED_SPEED } from './core/vehicleImpactBounds.ts';
+export {
+  CLOSING_REST_SPEED,
+  IMPACT_BOUNDS,
+  NOISE_IMPULSE,
+  SOLVER_PENETRATION_BLOCKS,
+  STOPPED_SPEED,
+} from './core/vehicleImpactBounds.ts';
 export { MovementClock } from './core/vehicleImpactClock.ts';
 export {
   type Advance,

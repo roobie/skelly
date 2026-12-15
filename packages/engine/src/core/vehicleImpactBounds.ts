@@ -30,3 +30,9 @@ export const STOPPED_SPEED = 0.1;
 
 /** Impulse below this, in newton seconds, is solver noise rather than contact. */
 export const NOISE_IMPULSE = 1e-6;
+
+/**
+ * The farthest, in blocks, a solve may sink a body into what holds it before the engine treats its pose as out of
+ * place: under a crush the solver's contacts give by more than the engine's hard ground ever does.
+ */
+export const SOLVER_PENETRATION_BLOCKS = 0.1;

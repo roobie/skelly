@@ -53,15 +53,13 @@ export interface LegalityContext {
   readonly frozen: readonly ConvexPiece[];
 }
 
-/** Where an advance ended up, and whether it ended where it was asked to. */
+/** Where an advance ended up, and how far short of where it was asked to. */
 export interface Advance {
   /** The body's base centre in blocks. */
   readonly place: Vec3;
-  readonly legal: boolean;
+  /** The largest distance on any axis, in blocks, between the place and the asked-for one. */
+  readonly miss: number;
 }
-
-/** Closer than this, in blocks, an accepted place and the asked-for one are the same place. */
-const SAME_PLACE = 1e-6;
 
 const boxOf = (body: Body, blockSize: number) => ({
   centre: [body.pos[0] * blockSize, (body.pos[1] + body.height / 2) * blockSize, body.pos[2] * blockSize] as Vec3,
@@ -75,9 +73,9 @@ const boxOf = (body: Body, blockSize: number) => ({
 
 /**
  * Walks a copy of `body` through `displacement`, in blocks, under the engine's own sweep: step-ups, slopes and standing
- * builds, and the exact geometry of frozen builds. The body itself is not moved. `legal` is whether the engine allowed
- * the whole displacement, which is how a solved path is checked: the solver may push a body where the engine will not
- * let it stand.
+ * builds, and the exact geometry of frozen builds. The body itself is not moved. `miss` is how far the engine held it
+ * short of the whole displacement, which is how a solved path is checked: the solver may push a body where the engine
+ * will not let it stand.
  */
 export const legalAdvance = (
   body: Body,
@@ -104,5 +102,5 @@ export const legalAdvance = (
   const place: Vec3 = [...walker.pos];
   const asked = [body.pos[0] + displacement[0], body.pos[1] + displacement[1], body.pos[2] + displacement[2]];
   const miss = Math.max(...place.map((value, axis) => Math.abs(value - asked[axis]!)));
-  return { place, legal: miss <= SAME_PLACE };
+  return { place, miss };
 };

@@ -13,6 +13,7 @@ import {
   type PendingCompression,
   type PressureTuning,
   reactionsOf,
+  SOLVER_PENETRATION_BLOCKS,
   STOPPED_SPEED,
 } from '@skelly/engine/vehicles';
 import { type Body, type PhysicsParams, type SolidAt, stepBody } from '@skelly/engine/world';
@@ -411,7 +412,7 @@ export class ImpactLayer {
         { isSolid, params, blockSize, frozen: [] },
       );
       accepted.set(participant.id, { ...participant.intent, pos: advance.place });
-      if (!advance.legal) {
+      if (advance.miss > SOLVER_PENETRATION_BLOCKS) {
         illegal.push(participant);
       }
     }
