@@ -18,12 +18,15 @@ import type { CapsuleShadows } from '../render/capsuleShadows.ts';
 import type { DrawSubmission } from '../render/drawCounters.ts';
 import type { FrameSummary } from '../render/frameTimes.ts';
 import type { ActorRenderer } from '../render/mobActors.ts';
+import type { GpuTimeResult } from '../render/mood.ts';
 import type { FigureSeat } from '../render/playerFigure.ts';
 import type { DetachedView } from '../render/playView.ts';
+import type { ShadowFrameTimes } from '../render/shadowFrameTimes.ts';
 import type { VehicleMeshes } from '../render/vehicles.ts';
 import type { VehicleVoiceFeed } from './audio.ts';
 import type { DebugGunPoseMode } from './debugGunPose.ts';
 import type { Engine } from './engine.ts';
+import type { FramePhaseTimes } from './framePhases.ts';
 import type { KeyboardInput } from './inputBindings.ts';
 
 export type SkyRouteAttachment = (hooks: {
@@ -165,6 +168,45 @@ export interface DebugReadout {
   readonly effects: readonly EffectReadout[];
 }
 
+/** What the world held around the player, which changes slowly enough to read about once a second. */
+export interface WorldCounts {
+  readonly position: Vec3;
+  readonly pending: number;
+  readonly holes: number;
+  readonly entities: number;
+  readonly actors: number;
+}
+
+/**
+ * One drawn frame of play as it ran, handed over once its work is measured. A frame's interval to the next is not known
+ * here; the observer takes it from the next frame's `startRealMs`. All times are real time, for measuring only.
+ * `simulationRealMs`, `meshingQueueRealMs` and `renderRealMs` lie within `workRealMs`, and each phase lies within the
+ * one that runs it: the actor ticks within the simulation, the sync and pose phases within the work, the shadow maps
+ * within the render, and the item shadows within the shadow maps.
+ */
+export interface FrameObservation {
+  /** `Mood.drawCount` after this frame's draw, so a GPU timing that resolves later can be matched to it; null when no draw began. */
+  readonly drawId: number | null;
+  /** The renderer was there but began no draw this frame, as while its context is lost; false for play without a renderer. */
+  readonly drawSkipped: boolean;
+  /** The frame callback's own timestamp, on the clock the page's events are read from. */
+  readonly startRealMs: number;
+  /** Whether the simulation stood still this frame, for any reason: the menu, a debug freeze or a replay that ended. */
+  readonly paused: boolean;
+  readonly renderScale: number;
+  /** Whether the adaptive scale, not a fixed choice, was steering the render scale. */
+  readonly adaptiveScale: boolean;
+  /** What the draw submitted; null without a renderer. */
+  readonly draws: DrawSubmission | null;
+  readonly workRealMs: number;
+  readonly simulationRealMs: number;
+  readonly renderRealMs: number | null;
+  readonly meshingQueueRealMs: number;
+  readonly phases: FramePhaseTimes & ShadowFrameTimes;
+  /** Present on the frames where the world was read, about once a second. */
+  readonly world: WorldCounts | undefined;
+}
+
 /** One attribute or effect as it last resolved, so a tester sees why a number is what it is. */
 export interface EffectReadout {
   readonly name: string;
@@ -191,6 +233,12 @@ export interface DebugRuntime {
   updateTransientDraw: (nowMs: number) => void;
   /** Call once per drawn frame, loading frames included, after its shadow maps are drawn. */
   frameDrawn: (now: RealTimestamp) => void;
+  /** Whether `observeFrame` is wanted, so a frame builds its observation only for an observer that reads it. */
+  readonly observesFrames: boolean;
+  /** Call once per frame of play, after the world is drawn and the frame's work is measured; loading frames are not observed. */
+  observeFrame: (frame: FrameObservation) => void;
+  /** Call as each GPU timing resolves, which is frames after the draw it measured. */
+  observeGpuResult: (result: GpuTimeResult) => void;
   advanceRagdollSweep: (realDt: number) => void;
   /** Call once per frame, right after the simulation stepped, for debug tools that follow the simulation clock. */
   afterSimulationStep: () => void;

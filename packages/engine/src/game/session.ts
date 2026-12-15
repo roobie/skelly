@@ -581,6 +581,9 @@ export interface ResolvedFirearmTrajectory extends FirearmTrajectory {
   readonly traces: readonly ShotTrace[];
 }
 
+/** The two actor ticks the session schedules: the near actors every step, and a slice of the far ones. */
+export type ActorTickPhase = 'active' | 'background';
+
 export interface SessionOptions {
   startState?: {
     def: StartDef;
@@ -656,6 +659,14 @@ export interface SessionOptions {
   onTerrainEdited?: (chunks: Vec3[], source: TerrainEditSource) => void;
   /** Presentation-only: an explosive went off here, with this blast radius, both in metres. */
   onDetonation?: (at: Vec3, radiusMetres: number) => void;
+  /**
+   * Output only: called just before and after each actor tick, for its caller to time. The simulation reads no clock
+   * and allocates nothing for it, so it runs the tick the same way whether or not anyone times it.
+   */
+  aroundActorTick?: {
+    readonly begin: (phase: ActorTickPhase) => void;
+    readonly end: (phase: ActorTickPhase) => void;
+  };
   /** Presentation-only: a released explosive's fuse lit, so it sheds its lever (`packages/deadvox/DESIGN.md`, "Hand grenade"). */
   onFuseLit?: (item: Item) => void;
   /** Presentation-only: a melee block absorbed damage. */
@@ -2711,7 +2722,9 @@ export const createSession = (options: SessionOptions) => {
           });
         }
         inventory.rotDeadBodies(time, (cell) => actorReady(cell[0], cell[2]), placeActorDrop);
+        options.aroundActorTick?.begin('active');
         actorSystem.tickActive(dt, time, heldItemUids());
+        options.aroundActorTick?.end('active');
       } finally {
         actorTickPlayerSense = undefined;
       }
@@ -2733,7 +2746,9 @@ export const createSession = (options: SessionOptions) => {
     tick: (_dt, time) => {
       const sliceIndex = backgroundSliceIndex;
       backgroundSliceIndex = (backgroundSliceIndex + 1) % BACKGROUND_ACTOR_SLICE_COUNT;
+      options.aroundActorTick?.begin('background');
       actorSystem.tickBackground(1 / BACKGROUND_ACTOR_RATE, time, sliceIndex, BACKGROUND_ACTOR_SLICE_COUNT);
+      options.aroundActorTick?.end('background');
       if (sliceIndex === 0) {
         lastBackgroundStep = time;
       }

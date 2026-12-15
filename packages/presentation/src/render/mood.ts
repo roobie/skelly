@@ -82,6 +82,16 @@ export interface OpticPassReadout {
   readonly reticleMarks: number;
 }
 
+/** One GPU timing, which resolves frames after the draw `drawId` it measured and at the render scale that draw used. */
+export interface GpuTimeResult {
+  readonly drawId: number;
+  readonly gpuRealMs: number;
+  readonly scale: number;
+}
+
+/** What a GPU query remembers of its draw: the render scale alone, or with the draw's id when a listener wants it. */
+type GpuQueryOrigin = number | Omit<GpuTimeResult, 'gpuRealMs'>;
+
 /** What the output pass draws film grain with. */
 export interface FilmGrainReadout {
   readonly strength: number;
@@ -97,8 +107,11 @@ export class Mood {
   private height = 1;
   private renderScaleValue: number;
   private readonly adaptiveScale: AdaptiveScale;
-  private gpuProbe: GpuFrameTime | undefined;
+  private gpuProbe: GpuFrameTime<GpuQueryOrigin> | undefined;
+  private drawsStarted = 0;
   gpuProbeEnabled = false;
+  /** Hears each GPU timing as it resolves; a draw whose timing never resolves is never reported. */
+  onGpuResult: ((result: GpuTimeResult) => void) | undefined;
   gpuFrameRealMs: number | undefined;
   externalGpuTiming = false;
   private contextLost = false;
@@ -321,15 +334,39 @@ export class Mood {
     return this.renderScaleValue;
   }
 
+  /** Whether the adaptive scale is steering the render scale, rather than a player's fixed choice. */
+  get adaptiveActive(): boolean {
+    return this.adaptiveScale.active;
+  }
+
+  /** Draws begun so far, so an observer can name a draw whose GPU timing resolves later. */
+  get drawCount(): number {
+    return this.drawsStarted;
+  }
+
   setRenderScale(value: number, explicit = true): void {
     assertGraphicsValue(this.graphicsTuning, 'renderScale', value);
     this.adaptiveScale.setChoice(value, explicit);
     this.applyRenderScale(this.adaptiveScale.scale);
   }
 
-  recordGpuTime(ms: number, measuredScale: number): void {
-    this.gpuFrameRealMs = ms;
-    this.applyRenderScale(this.adaptiveScale.sample(ms, measuredScale));
+  /** A plain scale unless someone listens, so unrecorded rendering builds no origin or result. */
+  private readonly scaleOrigin = (): GpuQueryOrigin => this.renderScale;
+
+  private readonly drawOrigin = (): GpuQueryOrigin => ({ drawId: this.drawsStarted, scale: this.renderScale });
+
+  private readonly consumeGpuResult = (gpuRealMs: number, origin: GpuQueryOrigin): void => {
+    if (typeof origin === 'number') {
+      this.recordGpuTime(gpuRealMs, origin);
+      return;
+    }
+    this.recordGpuTime(gpuRealMs, origin.scale);
+    this.onGpuResult?.({ drawId: origin.drawId, gpuRealMs, scale: origin.scale });
+  };
+
+  recordGpuTime(gpuRealMs: number, measuredScale: number): void {
+    this.gpuFrameRealMs = gpuRealMs;
+    this.applyRenderScale(this.adaptiveScale.sample(gpuRealMs, measuredScale));
   }
 
   private applyRenderScale(value: number): void {
@@ -369,6 +406,7 @@ export class Mood {
       this.crackColor.multiplyScalar(this.chainColorScale());
       this.scene.background = this.crackColor;
     }
+    this.drawsStarted += 1;
     let endQuery: (() => void) | undefined;
     if (
       (this.adaptiveScale.active || this.gpuProbeEnabled) &&
@@ -377,10 +415,7 @@ export class Mood {
       document.visibilityState === 'visible'
     ) {
       this.gpuProbe ??= new GpuFrameTime(this.renderer.getContext() as WebGL2RenderingContext);
-      endQuery = this.gpuProbe.begin(
-        () => this.renderScale,
-        (ms, scale) => this.recordGpuTime(ms, scale),
-      );
+      endQuery = this.gpuProbe.begin(this.onGpuResult ? this.drawOrigin : this.scaleOrigin, this.consumeGpuResult);
     }
     try {
       this.draw(drawHands, opticFrame);

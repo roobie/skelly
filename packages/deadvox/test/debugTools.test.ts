@@ -86,6 +86,7 @@ describe('debug control rows', () => {
       interactionRay: toggle,
       shadowRedraws: toggle,
       actorTypes: [{ id: 'fixture_actor', name: 'Fixture actor' }],
+      playPerf: { toggle: () => undefined, state: 'off' },
       driveSpike,
     } as unknown as Parameters<typeof createDebugActions>[0]);
     expect(actions.length).toBeGreaterThan(0);
