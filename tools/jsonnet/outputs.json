@@ -897,6 +897,30 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.rock-look-mud/starts.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.rock-look-seeded-bare/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.rock-look-seeded-bare/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.rock-look-seeded-bare/rock-look-seeded-bare.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.rock-look-seeded-bare/rock-look-seeded-bare.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.rock-look-seeded-ridge-bare/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.rock-look-seeded-ridge-bare/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.rock-look-seeded-ridge-bare/rock-look-seeded-ridge-bare.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.rock-look-seeded-ridge-bare/rock-look-seeded-ridge-bare.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.rock-look-seeded-ridge/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.rock-look-seeded-ridge/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.rock-look-seeded-ridge/rock-look-seeded-ridge.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.rock-look-seeded-ridge/rock-look-seeded-ridge.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.rock-look-seeded/pack/manifest.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.rock-look-seeded/pack/manifest.json"
     },

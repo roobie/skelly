@@ -16,14 +16,21 @@ travels: open the pack and look. Append `#{debug:true}` to a link to open it wit
 | The same foot without knobs | `skelly.deadvox.scenario.holdout.rock-look-bare` | what knobs add |
 | Crest | `skelly.deadvox.scenario.holdout.rock-look-crest` | the mixed crest with knobs |
 | The same crest without knobs | `skelly.deadvox.scenario.holdout.rock-look-crest-bare` | the mosaic alone |
-| Flank | `skelly.deadvox.scenario.holdout.rock-look-flank` | exposed rock close up |
-| Heather boundary, three metres off | `skelly.deadvox.scenario.holdout.rock-look-heather-edge` | the soft border and the heather |
+| Flank, on the sunlit side | `skelly.deadvox.scenario.holdout.rock-look-flank` | exposed rock faces lit and close up |
+| Heather boundary, four metres off | `skelly.deadvox.scenario.holdout.rock-look-heather-edge` | the soft border and the heather |
 | Track across the crest | `skelly.deadvox.scenario.holdout.rock-look-track` | the track's own surface and clearance |
 | Mud in the hollow | `skelly.deadvox.scenario.holdout.rock-look-mud` | mud in the open, not behind trees |
 
-A link is `/?start-mod=<pack>`. The seeded Holdout land with knobs, standing at its overlook, is
-`skelly.deadvox.scenario.holdout.rock-look-seeded` with `#{debug:true,seed:3}`; the same land without knobs is
-`skelly.deadvox.scenario.holdout.overlook-look` with the same seed. Change `seed` for another land.
+A link is `/?start-mod=<pack>`. The Holdout's own land at seed 3 has two stops, each a pair that differs in the knobs
+alone, opened with `#{debug:true}`:
+
+| Stop | With knobs | Without |
+| --- | --- | --- |
+| Hilltop nearest water | `skelly.deadvox.scenario.holdout.rock-look-seeded` | `skelly.deadvox.scenario.holdout.rock-look-seeded-bare` |
+| Ridge line nearest water | `skelly.deadvox.scenario.holdout.rock-look-seeded-ridge` | `skelly.deadvox.scenario.holdout.rock-look-seeded-ridge-bare` |
+
+Add `seed` to the fragment for another land. The ridge pair looks across rock studded with knobs; the hilltop pair
+looks across heather, so judge the knobs on the ridge pair.
 
 Judge whether the rock reads as masses split by joints with fine detail only along them, whether loose stone, heather
 and grass patch the rock as a mosaic rather than speckle, whether borders between surfaces fray rather than cut,

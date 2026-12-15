@@ -17,7 +17,7 @@ read_if:
   - you author template starting condition or its window pane threshold
   - you author standing water, basins or lots over water
   - you're authoring or changing exterior door openings, lab-yard perimeters and dressing, or townhouse aftermath scenes (`packages/deadvox/docs/aftermath.md`)
-  - you're authoring or changing furniture mounting, appearance, abandoned furniture placement, surface materials or procedural pattern tuning, assigning action noise, or need the isolated look probe
+  - you're authoring or changing furniture mounting, appearance, abandoned furniture placement, surface materials, their soft borders or procedural pattern tuning, assigning action noise, or need the isolated look probe
   - you author vehicle furniture looks, street wreck variants or their collision and model-loading contracts
   - you model a thing or place one fallen, on its side or in another special pose
   - you author decals or scenario outbreak age
@@ -328,9 +328,9 @@ A site's standing water is authored as layout water rows, its hollows as `basin`
 
 World-anchored surface patterns avoid texture assets and repeated seams; palette and washout remain content-owned so shared looks stay tunable. See `packages/engine/src/core/schema/blocks.ts`, `BLOCK_PATTERNS`, and `packages/presentation/src/render/surfacePatterns.ts`, `camoShaderConfig` and `SURFACE_PATTERN_GLSL`.
 
-Most patterns only brighten or darken a block's colour; the self-colouring ones (rock, scree, heather) paint the block from named colours and amounts in its `patternColors` and `patternValues`, because their look is a mix of hues that no brightness factor makes. The names each needs are `PATTERN_SETTINGS`, checked by `packages/engine/src/core/content.ts`, `checkPatternSettings`. The shader takes one set per pattern, so every block of a pattern must carry the same set, block colour included, and validation compares them by name. See `packages/presentation/src/render/colourPatterns.ts`, `colourPatternConfigs` and `COLOUR_PATTERN_GLSL`.
+Most patterns only brighten or darken a block's colour; the self-colouring ones paint the block from named colours and amounts in its `patternColors` and `patternValues`, because their look is a mix of hues that no brightness factor makes. The names each needs are in `packages/engine/src/core/schema/blocks.ts`, `PATTERN_SETTINGS`, checked by `packages/engine/src/core/content.ts`, `checkPatternSettings`. The shader takes one set per pattern, so every block of a pattern must carry the same set, block colour included, and validation compares them by name. The shader reads a vertex's corner shading back as a ratio to the block colour, so a block colour too dark for that ratio is refused; see `packages/engine/src/core/content.ts`, `checkShadedColour`. See `packages/presentation/src/render/colourPatterns.ts`, `colourPatternConfigs` and `COLOUR_PATTERN_GLSL`.
 
-A block sets `softEdge` to fray its border with another `softEdge` block at the same level; blocks of one pattern and colour share a surface, so twins that differ only in how they walk have no border between them. A word of surface classes is three bits each, so validation allows seven. See `packages/engine/src/core/softEdge.ts`, `blendClasses`.
+A block sets `softEdge` to fray its border with another `softEdge` block at the same level; blocks of one pattern and colour share a surface, so twins that differ only in how they walk have no border between them. A word names a bounded number of surface classes, and validation refuses more looks than it can; see `packages/engine/src/core/softEdge.ts`, `blendClasses` and `BLEND_CLASS_LIMIT`.
 
 Windowed template spawns use named game-clock boundaries. Keep their rule and reason in `DESIGN.md`, "Spawning"; see `packages/engine/src/core/schema/templates.ts`, `PaletteThingSchema`, and `packages/engine/src/core/clock.ts`, `resolveSpawnTime`, which gives the names their times from the day cycle content.
 

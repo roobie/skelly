@@ -1581,7 +1581,7 @@
       "settlementKind": "rural",
       "start": {
         "ask": "shelter",
-        "stand": "overlook"
+        "stand": "hill"
       }
     }
   ],
