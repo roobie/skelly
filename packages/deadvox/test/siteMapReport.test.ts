@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { productModIntake } from '../src/product/mods.ts';
 import { type Destination, destinations } from '../src/siteMapInspect.ts';
 import { siteMapContent, siteMapModel } from '../src/siteMapModel.ts';
-import { buildReport, pointRows, type ReportLine, type ReportPoint } from '../src/siteMapReport.ts';
+import { buildReport, pointRows, type ReportPoint } from '../src/siteMapReport.ts';
 import { actorPossibilities, projectedStock, unavailableStock } from '../src/siteMapStock.ts';
 import { readSiteMapUrl } from '../src/siteMapUrl.ts';
 import { withReusedBuilds } from './bundledContentReuse.ts';
@@ -154,7 +154,12 @@ describe('site map report', () => {
   });
 
   it('names every row of an unpublished point a diagnostic, and a published point plainly', () => {
-    const line = (item: string): ReportLine => ({ item, count: 2, provenance: 'fixed', holder: null });
+    const line = (item: string): ReportPoint['stocked'][number] => ({
+      item,
+      count: 2,
+      provenance: 'fixed',
+      holder: null,
+    });
     const reported = (published: boolean, over: Partial<ReportPoint>): ReportPoint => ({
       channel: 'container',
       piece: 'crate',

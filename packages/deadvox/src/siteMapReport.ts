@@ -7,7 +7,7 @@ import type { SiteMapModel } from './siteMapModel.ts';
 import { type ActorPossibility, actorPossibilities } from './siteMapStock.ts';
 
 /** Absent values are `null` so a report survives JSON with nothing dropped. */
-export interface ReportLine {
+interface ReportLine {
   item: string;
   count: number;
   provenance: 'fixed' | 'rolled';
