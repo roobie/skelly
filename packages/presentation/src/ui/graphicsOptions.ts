@@ -30,6 +30,14 @@ const choiceControl = (
     choose: (value) => state.change(Number(value)),
   })}`;
 
+/** A scale is chosen in exact hundredths, so values compare and display without float residue. */
+const SCALE_STEP = 0.01;
+const STEPS_PER_UNIT = 100;
+
+// Dividing the integer step count, not multiplying by SCALE_STEP, yields the double nearest the hundredth.
+const snapScale = (option: GraphicsOptions['bloomScale'], raw: number): number =>
+  Math.max(option.min, Math.min(option.max, Math.round(raw * STEPS_PER_UNIT) / STEPS_PER_UNIT));
+
 const scaleControl = (
   key: GraphicsKey,
   option: GraphicsOptions['bloomScale'],
@@ -41,18 +49,17 @@ const scaleControl = (
     }
     const bounds = (event.currentTarget as HTMLInputElement).getBoundingClientRect();
     const ratio = Math.max(0, Math.min(1, (event.clientX - bounds.left) / bounds.width));
-    const value = option.min + (Math.round(ratio * 100) / 100) * (option.max - option.min);
-    state.change(Math.max(option.min, Math.min(option.max, value)));
+    state.change(snapScale(option, option.min + ratio * (option.max - option.min)));
   };
   return html`<input
     id="graphics-${key}"
     type="range"
     min=${option.min}
     max=${option.max}
-    step=${option.max === option.min ? 1 : (option.max - option.min) / 100}
+    step=${SCALE_STEP}
     .value=${String(state.value)}
     ?disabled=${option.min === option.max}
-    @input=${(event: Event) => state.change(Number((event.currentTarget as HTMLInputElement).value))}
+    @input=${(event: Event) => state.change(snapScale(option, Number((event.currentTarget as HTMLInputElement).value)))}
     @pointerdown=${setFromPointer}
     @click=${setFromPointer}
   />`;
