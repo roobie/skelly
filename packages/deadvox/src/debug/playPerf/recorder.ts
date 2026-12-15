@@ -39,8 +39,11 @@ export interface PerfEvent {
   readonly detail: Readonly<Record<string, string | number | boolean>>;
 }
 
-/** What the page did that can stop the frames or the player's play from being the ordinary run it is judged as. */
-type Interruption = Extract<PerfEventKind, 'visibility-change' | 'focus-loss' | 'focus-return'>;
+/** Whether the page can be seen and has the player's focus, either of which being lost makes its frames unordinary. */
+export interface PageState {
+  readonly visible: boolean;
+  readonly focused: boolean;
+}
 
 export interface PlayPerfReport {
   readonly header: PlayPerfHeader;
@@ -60,6 +63,10 @@ export interface PlayPerfReport {
 interface PendingFrame {
   readonly observation: FrameObservation;
   readonly index: number;
+  /** The page was already hidden or unfocused when this frame began. */
+  readonly suspendedAtStart: boolean;
+  /** The page's visibility or focus changed after this frame began. */
+  changedSinceStart: boolean;
   gpuRealMs: number;
 }
 
@@ -77,18 +84,16 @@ export class PlayPerfRecorder {
   private readonly world: ({ readonly frame: number } & WorldCounts)[] = [];
   private pending: PendingFrame | undefined;
   private previous: FrameObservation | undefined;
-  private graphics: GraphicsValues;
-  /** When the page was interrupted, until the interval they fall in is closed. */
-  private interruptions: number[] = [];
+  private page: PageState;
   private observed = 0;
   private interruptedFrames = 0;
   private droppedEvents = 0;
 
-  constructor(header: PlayPerfHeader, originRealMs: number) {
+  constructor(header: PlayPerfHeader, originRealMs: number, page: PageState) {
     this.header = header;
     this.originRealMs = originRealMs;
     this.store = new FrameStore(header.frameCap);
-    this.graphics = header.graphics;
+    this.page = page;
   }
 
   /** The frames kept so far. */
@@ -113,7 +118,13 @@ export class PlayPerfRecorder {
       return;
     }
     this.noteChanges(frame);
-    this.pending = { observation: frame, index: this.observed, gpuRealMs: Number.NaN };
+    this.pending = {
+      observation: frame,
+      index: this.observed,
+      suspendedAtStart: this.suspended,
+      changedSinceStart: false,
+      gpuRealMs: Number.NaN,
+    };
     this.previous = frame;
     this.observed += 1;
   }
@@ -133,21 +144,19 @@ export class PlayPerfRecorder {
     }
   }
 
-  /** The page was hidden or shown, or lost or regained focus, at `atRealMs`. */
-  interrupt(kind: Interruption, atRealMs: number, detail: PerfEvent['detail'] = {}): void {
-    this.addEvent(kind, atRealMs, detail);
-    this.interruptions.push(atRealMs);
+  /** The page was hidden or shown at `atRealMs`. */
+  setVisible(visible: boolean, atRealMs: number): void {
+    this.changePage({ ...this.page, visible }, 'visibility-change', atRealMs, { visible });
   }
 
-  /** The graphics settings as they stand at `atRealMs`; each one that differs from the last reading is an event. */
-  observeGraphics(atRealMs: number, values: GraphicsValues): void {
-    for (const [key, to] of Object.entries(values)) {
-      const from = this.graphics[key];
-      if (from !== to) {
-        this.addEvent('setting-change', atRealMs, { key, from: String(from), to: String(to) });
-      }
-    }
-    this.graphics = values;
+  /** The page lost or regained the player's focus at `atRealMs`. */
+  setFocused(focused: boolean, atRealMs: number): void {
+    this.changePage({ ...this.page, focused }, focused ? 'focus-return' : 'focus-loss', atRealMs, {});
+  }
+
+  /** A graphics setting changed at `atRealMs`; the first draw begun after it is the first to show it. */
+  noteSetting(key: string, from: number | boolean, to: number | boolean, atRealMs: number): void {
+    this.addEvent('setting-change', atRealMs, { key, from: String(from), to: String(to) });
   }
 
   report(): PlayPerfReport {
@@ -161,6 +170,22 @@ export class PlayPerfRecorder {
       world: this.world,
       columns: this.store.toJson(),
     };
+  }
+
+  private get suspended(): boolean {
+    return !(this.page.visible && this.page.focused);
+  }
+
+  /**
+   * Hiding or unfocusing the page suspends it until both are restored, so every interval in between is interrupted
+   * without keeping a timestamp per change.
+   */
+  private changePage(page: PageState, kind: PerfEventKind, atRealMs: number, detail: PerfEvent['detail']): void {
+    this.addEvent(kind, atRealMs, detail);
+    this.page = page;
+    if (this.pending) {
+      this.pending.changedSinceStart = true;
+    }
   }
 
   private addEvent(kind: PerfEventKind, atRealMs: number, detail: PerfEvent['detail']): void {
@@ -204,8 +229,7 @@ export class PlayPerfRecorder {
   /** Stores `pending` with its interval to the frame that began at `nextStartRealMs`. */
   private close(pending: PendingFrame, nextStartRealMs: number): void {
     const { observation } = pending;
-    const interrupted = this.interruptions.some((at) => at >= observation.startRealMs && at < nextStartRealMs);
-    this.interruptions = this.interruptions.filter((at) => at >= nextStartRealMs);
+    const interrupted = pending.suspendedAtStart || pending.changedSinceStart;
     if (interrupted) {
       this.interruptedFrames += 1;
     }
@@ -234,7 +258,8 @@ export class PlayPerfRecorder {
       drawCalls: draws?.calls ?? Number.NaN,
       triangles: draws?.triangles ?? Number.NaN,
       gpuRealMs,
-      drawId: observation.drawId,
+      drawId: observation.drawId ?? Number.NaN,
+      drawSkipped: observation.drawSkipped ? 1 : 0,
     };
     return row;
   }

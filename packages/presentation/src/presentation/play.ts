@@ -4247,11 +4247,13 @@ const startPlayWith = (
     phases: framePhases,
     drawSubmission: () => view.drawSubmission,
     worldCounts,
+    measures: () => ({ simulationRealMs: simulationMs, renderRealMs: renderMs, meshingQueueRealMs: meshingQueueMs }),
+    simulationPaused: () => sim.paused,
     debug: () => debugTools,
   });
   const updateFrame = (now: RealTimestamp) => {
     const workStart = realNow();
-    framePhases.take();
+    frameObserver.begin();
     const elapsedReal = Math.max(0, (now - last) / 1000);
     const dt = realDuration(Math.min(0.1, elapsedReal));
     frameInterval.record(now, now - last);
@@ -4284,31 +4286,30 @@ const startPlayWith = (
     debugTools?.afterSimulationStep();
     // The tools may have taken the avatar's seat or let go of it, which changes the input context.
     keyboardInput.sync();
-    const { sky } = framePhases.time('syncWorld', () =>
-      view.syncWorld({
-        calendar: sim.calendar,
-        time: sim.time,
-        playerEye: eye().map((coordinate) => coordinate * s) as Vec3,
-        playerChest: [body.pos[0] * s, body.pos[1] * s + PLAYER_CHEST_METRES, body.pos[2] * s],
-        lastActorStep: session.lastActorStep,
-        acidGlobs: actorSystem.acidGlobs,
-        acidPuddles: actorSystem.acidDisks,
-        castProjectiles: actorSystem.castProjectiles,
-        lastBackgroundStep: session.lastBackgroundStep,
-        dt,
-        entities,
-        actors: actorStore,
-        frozen: debugTools !== undefined && (actorSystem.isFrozen || gameFrozen),
-        perceptionLabels: perceptionLabelsEnabled,
-      }),
-    );
-    const { held, readiness } = framePhases.time('pose', () => {
-      const drawn = drawnFirearm(session);
-      advanceVisualFeedback(dt);
-      const ready = firearmReadiness();
-      view.poseFrame(cameraFrame(dt, drawn), $('damage'), heldFrame(dt, ready));
-      return { held: drawn, readiness: ready };
+    const syncStart = framePhases.begin();
+    const { sky } = view.syncWorld({
+      calendar: sim.calendar,
+      time: sim.time,
+      playerEye: eye().map((coordinate) => coordinate * s) as Vec3,
+      playerChest: [body.pos[0] * s, body.pos[1] * s + PLAYER_CHEST_METRES, body.pos[2] * s],
+      lastActorStep: session.lastActorStep,
+      acidGlobs: actorSystem.acidGlobs,
+      acidPuddles: actorSystem.acidDisks,
+      castProjectiles: actorSystem.castProjectiles,
+      lastBackgroundStep: session.lastBackgroundStep,
+      dt,
+      entities,
+      actors: actorStore,
+      frozen: debugTools !== undefined && (actorSystem.isFrozen || gameFrozen),
+      perceptionLabels: perceptionLabelsEnabled,
     });
+    framePhases.end('syncWorld', syncStart);
+    const poseStart = framePhases.begin();
+    const held = drawnFirearm(session);
+    advanceVisualFeedback(dt);
+    const readiness = firearmReadiness();
+    view.poseFrame(cameraFrame(dt, held), $('damage'), heldFrame(dt, readiness));
+    framePhases.end('pose', poseStart);
     const bore = heldFirearmBore(readiness, held);
     updateDebugTargets(bore, now);
     debugTools?.updateTransientDraw(now);
@@ -4382,13 +4383,7 @@ const startPlayWith = (
     const continuing = finishDraw(sky, now);
     const workRealMs = realNow() - workStart;
     frameWork.record(now, workRealMs);
-    frameObserver.observe(now, {
-      workRealMs,
-      paused: menuState.paused,
-      simulationRealMs: simulationMs,
-      renderRealMs: renderMs,
-      meshingQueueRealMs: meshingQueueMs,
-    });
+    frameObserver.end(now, workRealMs);
     return continuing;
   };
   const skyRoute = options.skyRoute?.({

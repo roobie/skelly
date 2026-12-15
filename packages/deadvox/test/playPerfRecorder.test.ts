@@ -14,8 +14,11 @@ const header = (frameCap: number): PlayPerfHeader => ({
   frameCap,
 });
 
-const frame = (drawId: number, startRealMs: number, over: Partial<FrameObservation> = {}): FrameObservation => ({
+const ACTIVE_PAGE = { visible: true, focused: true };
+
+const frame = (drawId: number | null, startRealMs: number, over: Partial<FrameObservation> = {}): FrameObservation => ({
   drawId,
+  drawSkipped: false,
   startRealMs,
   paused: false,
   renderScale: 1,
@@ -41,7 +44,7 @@ const frame = (drawId: number, startRealMs: number, over: Partial<FrameObservati
 });
 
 const recordAt = (starts: readonly number[], cap = 100): PlayPerfRecorder => {
-  const recorder = new PlayPerfRecorder(header(cap), 0);
+  const recorder = new PlayPerfRecorder(header(cap), 0, ACTIVE_PAGE);
   for (const [index, start] of starts.entries()) {
     recorder.observeFrame(frame(index + 1, start));
   }
@@ -66,7 +69,7 @@ describe('play performance recorder', () => {
   });
 
   it('attaches a late GPU time to the draw that was timed, whether or not its frame is still pending', () => {
-    const recorder = new PlayPerfRecorder(header(10), 0);
+    const recorder = new PlayPerfRecorder(header(10), 0, ACTIVE_PAGE);
     recorder.observeFrame(frame(1, 0));
     recorder.observeFrame(frame(2, 10));
     recorder.observeFrame(frame(4, 20));
@@ -84,23 +87,81 @@ describe('play performance recorder', () => {
   });
 
   it('keeps an interrupted frame out of every segment and splits the segment around it', () => {
-    const recorder = new PlayPerfRecorder(header(10), 0);
+    const recorder = new PlayPerfRecorder(header(10), 0, ACTIVE_PAGE);
     for (const [index, start] of [0, 10, 20].entries()) {
       recorder.observeFrame(frame(index + 1, start));
     }
-    recorder.interrupt('visibility-change', 100);
+    recorder.setVisible(false, 100);
     for (const [index, start] of [500, 510, 520].entries()) {
       recorder.observeFrame(frame(index + 4, start));
     }
     const report = recorder.report();
     expect(report.frames).toBe(5);
-    expect(report.interruptedFrames).toBe(1);
-    expect(report.segments.map((segment) => segment.frames)).toEqual([2, 2]);
-    expect(report.segments.every((segment) => (segment.intervalRealMs?.max ?? 0) < 100)).toBe(true);
+    expect(report.interruptedFrames).toBe(3);
+    expect(report.segments.map((segment) => segment.frames)).toEqual([2]);
+  });
+
+  it('keeps every interval interrupted while frames continue unfocused, until focus and visibility both return', () => {
+    const recorder = new PlayPerfRecorder(header(20), 0, ACTIVE_PAGE);
+    recorder.observeFrame(frame(1, 0));
+    recorder.setFocused(false, 5);
+    recorder.setVisible(false, 6);
+    for (const [index, start] of [10, 20, 30].entries()) {
+      recorder.observeFrame(frame(index + 2, start));
+    }
+    recorder.setVisible(true, 31);
+    recorder.observeFrame(frame(5, 40));
+    recorder.observeFrame(frame(6, 50));
+    recorder.setFocused(true, 55);
+    recorder.observeFrame(frame(7, 60));
+    recorder.observeFrame(frame(8, 70));
+    recorder.observeFrame(frame(9, 80));
+    const { columns, segments } = recorder.report();
+    expect(columns.interrupted).toEqual([1, 1, 1, 1, 1, 1, 0, 0]);
+    expect(segments.map((segment) => segment.frames)).toEqual([2]);
+  });
+
+  it('keeps an unbounded run of suspended frames in memory bounded by the cap', () => {
+    const recorder = new PlayPerfRecorder(header(5), 0, { visible: false, focused: false });
+    for (let index = 0; index < 50; index += 1) {
+      recorder.setFocused(index % 2 === 0, index);
+      recorder.observeFrame(frame(index + 1, index));
+    }
+    expect(recorder.report().events.length).toBeLessThanOrEqual(5);
+  });
+
+  it('notes each graphics change at the first draw after it, even one reversed at once or made just before stop', () => {
+    const recorder = new PlayPerfRecorder(header(10), 0, ACTIVE_PAGE);
+    recorder.observeFrame(frame(1, 0));
+    recorder.noteSetting('fastCamo', false, true, 5);
+    recorder.noteSetting('fastCamo', true, false, 6);
+    recorder.observeFrame(frame(2, 10));
+    recorder.observeFrame(frame(3, 20));
+    recorder.noteSetting('renderScale', 1, 0.5, 25);
+    const { events } = recorder.report();
+    expect(events.map(({ kind, frame: at, detail }) => [kind, at, detail.key, detail.to])).toEqual([
+      ['setting-change', 1, 'fastCamo', 'true'],
+      ['setting-change', 1, 'fastCamo', 'false'],
+      ['setting-change', 3, 'renderScale', '0.5'],
+    ]);
+  });
+
+  it('never gives a skipped draw the previous frame draw id, and counts it', () => {
+    const recorder = new PlayPerfRecorder(header(10), 0, ACTIVE_PAGE);
+    recorder.observeFrame(frame(1, 0));
+    recorder.observeFrame(frame(null, 10, { drawSkipped: true }));
+    recorder.observeFrame(frame(2, 20));
+    recorder.observeFrame(frame(3, 30));
+    recorder.observeGpuResult({ drawId: 2, gpuRealMs: 4, scale: 1 });
+    const { columns, segments } = recorder.report();
+    expect(columns.drawId).toEqual([1, null, 2]);
+    expect(columns.gpuRealMs).toEqual([null, null, 4]);
+    expect(columns.drawSkipped).toEqual([0, 1, 0]);
+    expect(segments[0]?.means.drawSkipped).toBeCloseTo(1 / 3);
   });
 
   it('splits segments where the scale, pause state or resolution changes, and notes each change', () => {
-    const recorder = new PlayPerfRecorder(header(10), 0);
+    const recorder = new PlayPerfRecorder(header(10), 0, ACTIVE_PAGE);
     recorder.observeFrame(frame(1, 0));
     recorder.observeFrame(frame(2, 10));
     recorder.observeFrame(frame(3, 20, { renderScale: 0.5 }));
@@ -126,7 +187,7 @@ describe('play performance recorder', () => {
   });
 
   it('summarises known intervals and phase values', () => {
-    const recorder = new PlayPerfRecorder(header(10), 0);
+    const recorder = new PlayPerfRecorder(header(10), 0, ACTIVE_PAGE);
     recorder.observeFrame(frame(1, 0, { workRealMs: 4 }));
     recorder.observeFrame(frame(2, 10, { workRealMs: 6 }));
     recorder.observeFrame(frame(3, 30, { workRealMs: 8, renderRealMs: null }));
@@ -136,6 +197,7 @@ describe('play performance recorder', () => {
     expect(segment?.intervalRealMs?.p50).toBe(10);
     expect(segment?.intervalRealMs?.max).toBe(20);
     expect(segment?.intervalRealMs?.mean).toBeCloseTo(40 / 3);
+    expect(segment?.fps).toBeCloseTo(1000 / (40 / 3));
     expect(segment?.means.workRealMs).toBe(6);
     expect(segment?.means.renderRealMs).toBe(1);
     expect(segment?.means.gpuRealMs).toBeNull();

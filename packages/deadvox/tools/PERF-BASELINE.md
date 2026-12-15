@@ -103,17 +103,14 @@ pass/fail claim substitutes for the operator's fidelity approval.
 
 The harness above reproduces one fixed workload; it cannot show what a player's own session
 costs, which varies with where they are, what they look at and what the scale or settings were.
-The debug panel's play recorder (see `packages/deadvox/src/debug/playPerf/index.ts`,
-`createPlayPerf`) keeps one row per drawn frame of real play and offers it as JSON, so a
-report of a slow session can be read without reproducing it.
-
-A frame's interval to the next frame's start belongs to the draw before it, so a change of
-scale or pause is charged to the frame that preceded it. An interval that spans a hidden tab
-or a lost focus is marked interrupted and counts in no summary. Summaries are per segment,
-because runs under different scales, pause states or resolutions are not comparable. The
-phase times nest rather than add, and the GPU time resolves frames late and may be missing.
-The frame cap is graphics content (`packages/mods/skelly.graphics/graphics.jsonnet`,
-`perfRecording`), and the recorder only measures: no clock it reads reaches the simulation.
+The debug panel's play recorder keeps one row per drawn frame of real play and offers it as
+JSON, so a report of a slow session can be read without reproducing it. See
+`packages/deadvox/src/debug/playPerf/recorder.ts`, `PlayPerfRecorder`, for what a row means
+and `packages/deadvox/src/debug/playPerf/summary.ts`, `segmentsOf`, for why summaries are
+per segment: runs under different scales, pause states or resolutions are not comparable.
+Its length is content, not code; see `packages/mods/skelly.graphics/graphics.jsonnet`,
+`perfRecording`. It only measures, and ordinary play pays nothing for it, so no clock it
+reads can reach the simulation.
 
 ## Texture upload attribution
 

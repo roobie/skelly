@@ -27,6 +27,10 @@ export class GraphicsControls {
   private settings: GraphicsSettings;
   private readonly source: 'player' | 'mod';
   readonly tuning: GraphicsOptions;
+  /** Hears each setting whose resolved value a `set` or `clear` changed, once the change is applied. */
+  onChange:
+    | ((key: GraphicsKey, from: GraphicsValues[GraphicsKey], to: GraphicsValues[GraphicsKey]) => void)
+    | undefined;
   private readonly targets: GraphicsTargets;
   private readonly storage: Pick<Storage, 'getItem' | 'setItem'> | undefined;
 
@@ -56,20 +60,28 @@ export class GraphicsControls {
   }
 
   set<K extends GraphicsKey>(key: K, value: GraphicsValues[K]): void {
+    const before = this.values;
     this.settings = setGraphicsSetting(this.tuning, this.settings, key, value);
-    this.changed();
+    this.changed(before);
   }
 
   clear(key: GraphicsKey): void {
+    const before = this.values;
     const next = { ...this.settings };
     delete next[key];
     this.settings = next;
-    this.changed();
+    this.changed(before);
   }
 
-  private changed(): void {
+  private changed(before: GraphicsValues): void {
     writeGraphicsSettings(this.tuning, this.settings, this.storage);
     this.apply();
+    const after = this.values;
+    for (const key of Object.keys(after) as GraphicsKey[]) {
+      if (before[key] !== after[key]) {
+        this.onChange?.(key, before[key], after[key]);
+      }
+    }
   }
 
   private apply(): void {

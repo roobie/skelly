@@ -1,26 +1,25 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { FramePhases } from '../src/presentation/framePhases.ts';
 import { ShadowFrameAccumulator } from '../src/render/shadowFrameTimes.ts';
 
-it('sums a phase over every call of a frame and starts afresh once taken', () => {
+it('sums a phase over every bracket of a frame and starts afresh when reset', () => {
   let clock = 0;
   const phases = new FramePhases(() => clock);
-  phases.time('pose', () => {
-    clock += 3;
-  });
-  phases.time('pose', () => {
-    clock += 4;
-  });
-  phases.actorTick('active', () => {
-    clock += 5;
-  });
-  phases.actorTick('active', () => {
-    clock += 1;
-  });
-  phases.actorTick('background', () => {
-    clock += 2;
-  });
-  expect(phases.take()).toEqual({
+  phases.measuring = true;
+  for (const spent of [3, 4]) {
+    const started = phases.begin();
+    clock += spent;
+    phases.end('pose', started);
+  }
+  for (const spent of [5, 1]) {
+    phases.actorTick.begin('active');
+    clock += spent;
+    phases.actorTick.end('active');
+  }
+  phases.actorTick.begin('background');
+  clock += 2;
+  phases.actorTick.end('background');
+  expect(phases.read()).toEqual({
     syncWorldRealMs: 0,
     poseRealMs: 7,
     activeActorTickRealMs: 6,
@@ -28,20 +27,19 @@ it('sums a phase over every call of a frame and starts afresh once taken', () =>
     backgroundActorTickRealMs: 2,
     backgroundActorTicks: 1,
   });
-  expect(phases.take().poseRealMs).toBe(0);
+  phases.reset();
+  expect(phases.read().poseRealMs).toBe(0);
 });
 
-it('still counts a phase whose work throws, and passes the result through', () => {
-  let clock = 0;
-  const phases = new FramePhases(() => clock);
-  expect(phases.time('syncWorld', () => 'drawn')).toBe('drawn');
-  expect(() =>
-    phases.time('syncWorld', () => {
-      clock += 2;
-      throw new Error('boom');
-    }),
-  ).toThrow('boom');
-  expect(phases.take().syncWorldRealMs).toBe(2);
+it('reads no clock and sums nothing while no recording is measuring', () => {
+  const clock = vi.fn(() => 1);
+  const phases = new FramePhases(clock);
+  const started = phases.begin();
+  phases.end('syncWorld', started);
+  phases.actorTick.begin('active');
+  phases.actorTick.end('active');
+  expect(clock).not.toHaveBeenCalled();
+  expect(phases.read().activeActorTicks).toBe(0);
 });
 
 it('sums the shadow passes of every draw in a frame until reset', () => {

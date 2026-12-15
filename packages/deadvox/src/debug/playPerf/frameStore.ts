@@ -31,7 +31,10 @@ const COLUMNS = [
   'triangles',
   /** The GPU's time for this frame's draw, which resolves frames later and only for draws the one query covered. */
   'gpuRealMs',
+  /** The draw's id; unmeasured for a frame that began no draw. */
   'drawId',
+  /** The renderer was there but began no draw this frame, as while its context is lost. */
+  'drawSkipped',
 ] as const;
 
 export type Column = (typeof COLUMNS)[number];
@@ -82,21 +85,20 @@ export class FrameStore {
     return this.columns[name].subarray(from, to);
   }
 
-  /** The index of the frame drawn as draw `drawId`, or -1; draw ids rise with the frames, so it bisects. */
+  /**
+   * The index of the frame drawn as draw `drawId`, or -1. Draw ids rise with the frames, except that a frame with no
+   * draw has none (NaN), so the search walks back from the newest frame, where a late result is, and stops once the ids
+   * are older than the one wanted.
+   */
   indexOfDraw(drawId: number): number {
     const ids = this.values('drawId');
-    let low = 0;
-    let high = ids.length - 1;
-    while (low <= high) {
-      const middle = (low + high) >> 1;
-      const found = ids[middle]!;
+    for (let index = ids.length - 1; index >= 0; index -= 1) {
+      const found = ids[index]!;
       if (found === drawId) {
-        return middle;
+        return index;
       }
       if (found < drawId) {
-        low = middle + 1;
-      } else {
-        high = middle - 1;
+        break;
       }
     }
     return -1;

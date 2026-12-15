@@ -15,7 +15,9 @@ export interface FramePhaseTimes {
   readonly backgroundActorTicks: number;
 }
 
-const emptyTimes = (): { -readonly [Key in keyof FramePhaseTimes]: number } => ({
+type Sums = { -readonly [Key in keyof FramePhaseTimes]: number };
+
+const emptySums = (): Sums => ({
   syncWorldRealMs: 0,
   poseRealMs: 0,
   activeActorTickRealMs: 0,
@@ -25,44 +27,57 @@ const emptyTimes = (): { -readonly [Key in keyof FramePhaseTimes]: number } => (
 });
 
 /**
- * The real time one frame spends in each phase, summed over every call it makes. The clock is the caller's and only
- * measures: nothing here reaches the simulation. The sync and pose phases run inside the frame's work, and the actor
- * ticks run inside the simulation step.
+ * The real time one frame spends in each phase, summed over every call it makes. Nothing is read or allocated unless
+ * `measuring` is on, so ordinary play pays one flag test per bracket. The clock is the caller's and only measures:
+ * nothing here reaches the simulation. The sync and pose phases run inside the frame's work, and the actor ticks run
+ * inside the simulation step.
  */
 export class FramePhases {
-  private sums = emptyTimes();
+  /** Whether the brackets read the clock; the play loop sets it once a frame from whether anyone is recording. */
+  measuring = false;
 
+  private readonly sums = emptySums();
+  private readonly tickStarts: Record<ActorTickPhase, number> = { active: 0, background: 0 };
   private readonly now: () => number;
 
   constructor(now: () => number) {
     this.now = now;
   }
 
-  time<T>(phase: FramePhase, run: () => T): T {
-    const started = this.now();
-    try {
-      return run();
-    } finally {
-      this.sums[`${phase}RealMs`] += this.now() - started;
+  /** Opens a phase's bracket; pass the result to `end`. */
+  begin(): number {
+    return this.measuring ? this.now() : 0;
+  }
+
+  end(phase: FramePhase, startedRealMs: number): void {
+    if (this.measuring) {
+      this.sums[`${phase}RealMs`] += this.now() - startedRealMs;
     }
   }
 
-  /** The `SessionOptions.aroundActorTick` wrapper. */
-  actorTick = (phase: ActorTickPhase, tick: () => void): void => {
-    const started = this.now();
-    try {
-      tick();
-    } finally {
-      const key = phase === 'active' ? 'activeActorTick' : 'backgroundActorTick';
-      this.sums[`${key}RealMs`] += this.now() - started;
-      this.sums[`${key}s`] += 1;
-    }
+  /** The `SessionOptions.aroundActorTick` brackets. */
+  readonly actorTick = {
+    begin: (phase: ActorTickPhase): void => {
+      if (this.measuring) {
+        this.tickStarts[phase] = this.now();
+      }
+    },
+    end: (phase: ActorTickPhase): void => {
+      if (this.measuring) {
+        const key = phase === 'active' ? 'activeActorTick' : 'backgroundActorTick';
+        this.sums[`${key}RealMs`] += this.now() - this.tickStarts[phase];
+        this.sums[`${key}s`] += 1;
+      }
+    },
   };
 
-  /** The sums since the last call, which start afresh. */
-  take(): FramePhaseTimes {
-    const { sums } = this;
-    this.sums = emptyTimes();
-    return sums;
+  /** Starts a frame's sums afresh. */
+  reset(): void {
+    Object.assign(this.sums, emptySums());
+  }
+
+  /** The sums since the last `reset`. */
+  read(): FramePhaseTimes {
+    return { ...this.sums };
   }
 }

@@ -185,10 +185,13 @@ export interface WorldCounts {
  * within the render, and the item shadows within the shadow maps.
  */
 export interface FrameObservation {
-  /** `Mood.drawCount` after this frame's draw, so a GPU timing that resolves later can be matched to it. */
-  readonly drawId: number;
+  /** `Mood.drawCount` after this frame's draw, so a GPU timing that resolves later can be matched to it; null when no draw began. */
+  readonly drawId: number | null;
+  /** The renderer was there but began no draw this frame, as while its context is lost; false for play without a renderer. */
+  readonly drawSkipped: boolean;
   /** The frame callback's own timestamp, on the clock the page's events are read from. */
   readonly startRealMs: number;
+  /** Whether the simulation stood still this frame, for any reason: the menu, a debug freeze or a replay that ended. */
   readonly paused: boolean;
   readonly renderScale: number;
   /** Whether the adaptive scale, not a fixed choice, was steering the render scale. */

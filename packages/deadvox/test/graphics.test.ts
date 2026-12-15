@@ -250,6 +250,29 @@ it('applies all resolved knobs on startup and player changes', () => {
   expect(readGraphicsSettings(tuning, storage)).toEqual({ fastCamo: false });
 });
 
+it('tells a listener each setting whose resolved value a change flipped, and none for a change that resolves the same', () => {
+  const targets = {
+    mood: { setRenderScale: vi.fn(), setBloomScale: vi.fn(), setDrugVignetteScale: vi.fn() },
+    shadows: { setSmallSunMap: vi.fn() },
+    meshes: { setFastCamo: vi.fn(), setCoarseWeathering: vi.fn(), setCachedSurfaceNoise: vi.fn() },
+    vehicleFinishes: { setEnabled: vi.fn() },
+  };
+  const controls = new GraphicsControls(tuning, targets, {
+    storage: { getItem: () => null, setItem: () => undefined },
+  });
+  const heard: unknown[][] = [];
+  controls.onChange = (...change) => heard.push(change);
+  const original = tuning.fastCamo.default;
+  controls.set('fastCamo', !original);
+  controls.set('fastCamo', original);
+  controls.set('fastCamo', original);
+  controls.clear('fastCamo');
+  expect(heard).toEqual([
+    ['fastCamo', original, !original],
+    ['fastCamo', !original, original],
+  ]);
+});
+
 it('mood scale setters enforce content bounds without the former URL trial floors', () => {
   const mood = new Mood(
     { domElement: new EventTarget() } as unknown as WebGLRenderer,

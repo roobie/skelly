@@ -40,6 +40,7 @@ const recordPlayFrames = async (page) => {
   const recording = JSON.parse(text);
   assert.ok(recording.frames > 0, 'The play recording kept no frames');
   assert.ok(recording.header.buildRevision.length > 0);
+  assert.equal(recording.columns.intervalRealMs.length, recording.frames);
   assert.ok(recording.columns.intervalRealMs.every((/** @type {number} */ value) => value > 0));
   // The flow runs without a renderer, so the draw columns are present but unmeasured.
   assert.equal(recording.columns.drawCalls.length, recording.frames);

@@ -20,6 +20,7 @@ const MEAN_COLUMNS = [
   'drawCalls',
   'triangles',
   'gpuRealMs',
+  'drawSkipped',
 ] as const satisfies readonly Column[];
 
 type MeanColumn = (typeof MEAN_COLUMNS)[number];

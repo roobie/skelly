@@ -52,16 +52,25 @@ export const createPlayPerf = (hooks: DebugHooks, files: Files, frameCap: number
     };
   };
 
-  /** Listens to the page's own interruptions, which stop frames or take the player away from the game. */
-  const listenToInterruptions = (recorder: PlayPerfRecorder): (() => void) => {
-    const hiddenOrShown = () =>
-      recorder.interrupt('visibility-change', performance.now(), { state: document.visibilityState });
-    const lost = () => recorder.interrupt('focus-loss', performance.now());
-    const regained = () => recorder.interrupt('focus-return', performance.now());
+  /**
+   * Listens to what the recording must hear between frames: the page's own interruptions, which stop frames or take
+   * the player away from the game, and each graphics setting as it changes.
+   */
+  const listen = (recorder: PlayPerfRecorder): (() => void) => {
+    const { graphics } = hooks.engine;
+    const hiddenOrShown = () => recorder.setVisible(document.visibilityState === 'visible', performance.now());
+    const lost = () => recorder.setFocused(false, performance.now());
+    const regained = () => recorder.setFocused(true, performance.now());
+    const earlierOnChange = graphics.onChange;
+    graphics.onChange = (key, from, to) => {
+      recorder.noteSetting(key, from, to, performance.now());
+      earlierOnChange?.(key, from, to);
+    };
     document.addEventListener('visibilitychange', hiddenOrShown);
     globalThis.addEventListener('blur', lost);
     globalThis.addEventListener('focus', regained);
     return () => {
+      graphics.onChange = earlierOnChange;
       document.removeEventListener('visibilitychange', hiddenOrShown);
       globalThis.removeEventListener('blur', lost);
       globalThis.removeEventListener('focus', regained);
@@ -85,9 +94,12 @@ export const createPlayPerf = (hooks: DebugHooks, files: Files, frameCap: number
   };
 
   const start = (): void => {
-    const recorder = new PlayPerfRecorder(headerNow(), performance.now());
+    const recorder = new PlayPerfRecorder(headerNow(), performance.now(), {
+      visible: document.visibilityState === 'visible',
+      focused: document.hasFocus(),
+    });
     setShadowMeasuring(true);
-    run = { recorder, unlisten: listenToInterruptions(recorder) };
+    run = { recorder, unlisten: listen(recorder) };
     hooks.showNotice('Recording play frames');
   };
 
@@ -105,9 +117,6 @@ export const createPlayPerf = (hooks: DebugHooks, files: Files, frameCap: number
       }
       const { recorder } = run;
       recorder.observeFrame(frame);
-      if (frame.world) {
-        recorder.observeGraphics(frame.startRealMs, hooks.engine.graphics.values);
-      }
       if (recorder.full) {
         hooks.showNotice('Play recording reached its frame cap');
         stop();

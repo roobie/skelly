@@ -633,7 +633,7 @@ export class Shadows {
       }
     }
     this.drawItems(draw);
-    if (this.items.length > 0) {
+    if (this.measurePassCosts && this.items.length > 0) {
       this.frameSums.addItems(this.itemStats);
     }
   }
