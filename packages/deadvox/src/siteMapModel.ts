@@ -29,6 +29,7 @@ import {
   TEMPLATE_BLOCK_SIZE,
   type TerrainEvaluator,
   terrainShapeOf,
+  withCorpseStock,
 } from '@skelly/engine/world';
 import { projectedStock, type SiteMapStock, unavailableStock } from './siteMapStock.ts';
 import type { SiteMapState } from './siteMapUrl.ts';
@@ -233,7 +234,9 @@ export const drawnSite = (
       composition: undefined,
       inspection: undefined,
       refusal: undefined,
-      stock: projectedStock(built, (index) => built.buildingLoot(shown[index]!)),
+      stock: projectedStock(built, (index) =>
+        withCorpseStock(registry, 'city', built.placements[shown[index]!]!, built.buildingLoot(shown[index]!)),
+      ),
     };
   }
   if (built instanceof AuthoredSite) {
@@ -256,7 +259,9 @@ export const drawnSite = (
         eventRules: built.eventRules,
       },
       refusal: undefined,
-      stock: projectedStock(built, (index) => built.buildingLoot(index)),
+      stock: projectedStock(built, (index) =>
+        withCorpseStock(registry, built.layout.id, built.placements[index]!, built.buildingLoot(index)),
+      ),
     };
   }
   return {

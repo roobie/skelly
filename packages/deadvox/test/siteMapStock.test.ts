@@ -3,9 +3,10 @@ import { AuthoredSite, type PlacedActorSpawn, type PointStock, type Vec3 } from 
 import { describe, expect, it, vi } from 'vitest';
 import { productModIntake } from '../src/product/mods.ts';
 import { siteMapContent, siteMapModel } from '../src/siteMapModel.ts';
-import { manifestSections, unavailableSections, unavailableStock } from '../src/siteMapStock.ts';
+import { manifestSections, projectedStock, unavailableSections, unavailableStock } from '../src/siteMapStock.ts';
 import { readSiteMapUrl } from '../src/siteMapUrl.ts';
 import { withReusedBuilds } from './bundledContentReuse.ts';
+import { BIG, FIXED, point, registryFixture, SEED, shelfAt, sourceOf } from './stockFixtures.ts';
 
 /** The stock look's one-house site, so the case pays for a small content build and not for a whole production site. */
 const page = 'https://example.test/skelly/map.html?start-mod=skelly.deadvox.scenario.map-stock-look';
@@ -84,6 +85,8 @@ describe('site map stock', () => {
     expect(kinds).not.toContain('failed');
     expect(kinds).not.toContain('diagnostic');
     expect(kinds).not.toContain('error');
+    const { points } = (model.stock as Extract<typeof model.stock, { kind: 'available' }>).of(stockedBuilding(model));
+    expect(points.some(({ stocked, error }) => stocked.length === 0 && error === undefined)).toBe(true);
   });
 
   it('says why a site is unavailable, apart from a destination that holds nothing', () => {
@@ -109,20 +112,36 @@ describe('site map stock', () => {
     const stock = availableStock([
       { ...pointStock('surface', origin), source: { ...pointStock('surface', origin).source, position: surface } },
     ]);
-    const [point] = manifestSections({ ...smallModel(), stock }, { index: 0 }).filter(({ kind }) => kind === 'point');
-    expect(point!.heading).toContain(surface.join(', '));
-    expect(point!.heading).not.toContain(origin.join(', '));
+    const [surfacePoint] = manifestSections({ ...smallModel(), stock }, { index: 0 }).filter(
+      ({ kind }) => kind === 'point',
+    );
+    expect(surfacePoint!.heading).toContain(surface.join(', '));
+    expect(surfacePoint!.heading).not.toContain(origin.join(', '));
   });
 
-  it('marks a column the game would not publish as diagnostic, outside the totals', () => {
-    const lines = [{ rolled: { type: 'x', count: 1, condition: 1 }, provenance: 'fixed' as const }];
-    const stock = availableStock([
-      { ...pointStock('container', [1, 2, 3]), published: false, stocked: lines, error: 'boom' },
-    ]);
-    const sections = manifestSections({ ...smallModel(), stock }, { index: 0 }).filter(({ kind }) => kind !== 'actors');
-    expect(sections.map(({ kind }) => kind)).toEqual(['stock', 'diagnostic', 'point']);
-    expect(sections[0]!.lines).toHaveLength(2);
-    expect(sections.find(({ kind }) => kind === 'stock')!.lines).not.toContain('x 1 · fixed 1 · rolled 0');
+  it('leaves the stock of a column the game would not publish out of the totals and marks it diagnostic', () => {
+    const registry = registryFixture();
+    const fits = shelfAt(2);
+    const tooSmall = shelfAt(5);
+    const points = [
+      point('container', fits.pos, { kind: 'fixed', items: [{ item: FIXED, count: 1 }] }),
+      point('container', tooSmall.pos, { kind: 'fixed', items: [{ item: BIG, count: 1 }] }),
+    ];
+    const stock = projectedStock(
+      { ...sourceOf(registry, [fits, tooSmall], points), seed: SEED, registry },
+      () => points,
+    );
+    if (stock.kind !== 'available') {
+      throw new Error('the fixture stock is available');
+    }
+    const building = stock.of(0);
+    expect(building.points.map(({ published }) => published)).toEqual([false, false]);
+    expect(building.points.flatMap(({ stocked }) => stocked)).not.toEqual([]);
+    expect(building.totals.stocked).toEqual([]);
+    expect(building.totals.failed.map(({ type }) => type)).toEqual([BIG]);
+    const kinds = manifestSections({ ...smallModel(), stock }, { index: 0 }).map(({ kind }) => kind);
+    expect(kinds).toContain('diagnostic');
+    expect(kinds).toContain('failed');
   });
 
   it('lists only the equipment an actor type can wear, and groups identical spawns', () => {

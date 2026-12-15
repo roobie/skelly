@@ -105,7 +105,9 @@ Actors are not promised as stock, since what a marker spawns is drawn when it ar
 The panel lists what a building makes possible: the outfit mixes of its markers, what
 each outfit wears, limited to the slots the actor type can wear, and carries, and the death-drop
 table of the actor types. An authored corpse is furniture, so what it wears counts as fixed stock
-through furnishing, beside what it was handed.
+through furnishing, beside what it was handed. A corpse with clothing but no container has no loot point
+in the game, so the map names it by a point that rolls nothing; see
+`packages/engine/src/core/stockProjection.ts`, `withCorpseStock`.
 
 A site the game refuses, and a kind of site with no placements to furnish, show as
 unavailable with the reason, never as an empty destination, and the reason shows whether or not a
@@ -120,7 +122,7 @@ it. The selection stays out of the URL, as every pick does. See
 `src/siteMapStock.ts`, `projectedStock`.
 
 The stock look opens a small house that shows fixed and rolled stock, rolls that exceed a pocket, a
-surface item, a ground pile, packaged stock, an authored corpse and an actor marker with an
+surface item, a ground pile, packaged stock, an empty container, an authored corpse and an actor marker with an
 outfit mix and a death drop. Only automated checks cover an invalid furnishing, an unpublished
 column, a refused site and a city's plan index, since the game does not run on content that
 fails to furnish. Open the

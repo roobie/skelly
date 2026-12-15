@@ -105,6 +105,7 @@ export {
   type StockProvenance,
   type StockTotal,
   unitsByType,
+  withCorpseStock,
 } from './core/stockProjection.ts';
 export { type BlockBox, type MetreBox, rasterize, stampChunk } from './core/structure.ts';
 export { ownershipCell } from './core/templateOwnership.ts';

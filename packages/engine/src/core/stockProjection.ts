@@ -4,7 +4,8 @@ import type { Registry } from './content.ts';
 import { toChunk } from './coords.ts';
 import { type FurnishOutcome, Inventory } from './inventory.ts';
 import { type LootPointSource, lootSpawnPoint, type Rolled } from './loot.ts';
-import type { ColumnSource, FurnitureSpawn } from './site.ts';
+import { type ColumnSource, type FurnitureSpawn, placementLootContext } from './site.ts';
+import { type Placement, placedPieces } from './templates.ts';
 
 /** Whether an item is stock the point must deliver or one its table rolled. */
 export type StockProvenance = 'fixed' | 'rolled';
@@ -128,6 +129,40 @@ const pointStock = (source: LootPointSource, furnished: Furnished | undefined): 
         : (furnished.error ?? (failed.length > 0 ? 'required stock was not placed' : undefined)),
   };
 };
+
+/**
+ * A building's loot points with a point for each authored corpse that has none. The game's loot points follow
+ * containers, and a corpse need not have one, yet furnishing dresses it all the same, so the map names the piece by a
+ * point that rolls nothing. Only the map reads it: the game's own points are untouched.
+ */
+export const withCorpseStock = (
+  registry: Registry,
+  site: string,
+  placement: Placement,
+  points: readonly LootPointSource[],
+): LootPointSource[] => [
+  ...points,
+  ...placedPieces(placement).flatMap((piece, index): LootPointSource[] => {
+    const def = registry.furniture.get(piece.furniture);
+    const standsAlready = points.some(({ destination }) => posKey(destination) === posKey(piece.pos));
+    if (def?.corpse === undefined || def.container !== undefined || standsAlready) {
+      return [];
+    }
+    return [
+      {
+        site,
+        building: JSON.stringify([placement.origin, placement.turn]),
+        anchor: placement.template.pieces[index]!.pos,
+        channel: 'container',
+        position: piece.pos,
+        destination: piece.pos,
+        context: placementLootContext(placement),
+        supply: { kind: 'empty' },
+        required: false,
+      },
+    ];
+  }),
+];
 
 const columnOf = ([x, , z]: readonly number[]): Column => [toChunk(x!), toChunk(z!)];
 const keyOf = (column: Column) => column.join(',');
