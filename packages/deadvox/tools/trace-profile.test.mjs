@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { gzipSync } from 'node:zlib';
-import { reportLines, sourceFileNames, warnings } from './trace-output.mjs';
+import { reportLines, SOURCES_MANIFEST, sourceFileNames, warnings } from './trace-output.mjs';
 import { declares, embeddedSources, parseTrace, ROWS, reportTrace } from './trace-profile.mjs';
 
 /**
@@ -15,6 +15,7 @@ const PROFILER_TID = 99;
 const SEVERAL = /several/;
 const NO_SAMPLES = /no CPU samples/;
 const SPACES = /\s+/;
+const UNRESOLVED = /several threads/;
 
 /**
  * @param {string} name
@@ -31,9 +32,9 @@ const drawn = (ts) => event('FireAnimationFrame', ts, { dur: 10_000 });
  * @param {readonly (readonly string[])[]} stacks from root to leaf
  * @param {readonly number[]} times
  * @param {readonly number[]} [order] the order the samples are recorded in
- * @param {{ id?: string; tid?: number }} [owner] the profile's id and the thread that started it
+ * @param {{ id?: string; tid?: number; pid?: number }} [owner] the profile's id and the thread that started it
  */
-function profile(stacks, times, order = times.map((_, index) => index), { id = 'p', tid = 1 } = {}) {
+function profile(stacks, times, order = times.map((_, index) => index), { id = 'p', tid = 1, pid = PID } = {}) {
   /** @type {{ id: number; parent?: number; callFrame: { functionName: string; url: string } }[]} */
   const nodes = [{ id: 1, callFrame: { functionName: '(root)', url: '' } }];
   const leaves = stacks.map((stack) => {
@@ -52,11 +53,12 @@ function profile(stacks, times, order = times.map((_, index) => index), { id = '
     return delta;
   });
   return [
-    event('Profile', 0, { ph: 'P', id, tid, args: { data: { startTime: 0 } } }),
+    event('Profile', 0, { ph: 'P', id, pid, tid, args: { data: { startTime: 0 } } }),
     // The profiler writes chunks from a thread of its own.
     event('ProfileChunk', 1, {
       ph: 'P',
       id,
+      pid,
       tid: PROFILER_TID,
       args: { data: { cpuProfile: { nodes, samples: order.map((index) => leaves[index] ?? 1) }, timeDeltas } },
     }),
@@ -91,6 +93,10 @@ test('a call, a comment or a longer identifier is not a declaration of a method'
     'redrawMaps(light) {}',
     'drawMapsNow(light) {}',
     'const shown = ok ? drawMaps(light) : other;',
+    'const x = 1; // drawMaps(light) {',
+    'const y = "drawMaps(light) {"; const z = `a drawMaps = function () {}`;',
+    "const w = 'it\\'s drawMaps(light) {';",
+    'const v = /["]/; const u = a / 2; /* x */ drawMaps(light);',
   ].join('\n');
   assert.equal(declares(misleading, 'drawMaps'), false);
   for (const declaration of [
@@ -126,7 +132,7 @@ test('frames spent starting the profiler are left out of the report', () => {
     drawn(0),
     drawn(FRAME_US),
     drawn(2 * FRAME_US),
-    ...profile([['idle'], ['idle']], [0, FRAME_US]),
+    ...profile([['idle'], ['idle'], ['idle']], [0, FRAME_US, 2 * FRAME_US]),
   ]);
   assert.equal(report.frames, 2);
   assert.equal(report.framesPerSecond, 50);
@@ -223,7 +229,43 @@ test('sample time outside the frame callbacks is not attributed to them', () => 
     ...profile([['idle'], ['idle'], ['idle'], ['idle']], [0, 8000, FRAME_US, FRAME_US + 8000]),
   ]);
   const idle = report.rows.find(({ label }) => label === 'in no row')?.ms ?? 0;
+  // Frame one holds the sample's 8 ms and 2 ms, frame two holds 8 ms.
+  assert.equal(idle, 9);
   assert.ok(idle <= report.callbackMs.mean, `${idle} ms attributed in a ${report.callbackMs.mean} ms callback`);
+});
+
+test('a profile counts only with positive time inside a callback, not at its edge or between callbacks', () => {
+  const frames = [drawn(0), drawn(FRAME_US)];
+  const touching = profile([['idle'], ['idle']], [-FRAME_US, 0], undefined, { id: 'touching' });
+  const sampling = profile([['drawMaps'], ['drawMaps']], [0, FRAME_US], undefined, { id: 'sampling' });
+  assert.equal(rowOf(reportTrace([...frames, ...touching, ...sampling]), 'drawMaps'), 5);
+  const between = profile([['idle'], ['idle'], ['idle']], [11_000, 15_000, 19_000]);
+  assert.throws(() => reportTrace([...frames, ...between]), NO_SAMPLES);
+});
+
+test('threads that cannot be told apart are refused, and a known frame id picks the page without thread names', () => {
+  const second = (/** @type {number} */ pid, /** @type {number} */ tid) => [
+    event('FireAnimationFrame', 0, { pid, tid, dur: 10_000 }),
+    ...profile([['idle'], ['idle']], [0, FRAME_US], undefined, { id: `p${pid}-${tid}`, tid, pid }),
+  ];
+  const own = [drawn(0), drawn(FRAME_US), ...profile([['idle'], ['idle']], [0, FRAME_US])];
+  assert.throws(() => reportTrace([...own, ...second(8, 1)]), UNRESOLVED);
+  assert.throws(() => reportTrace([...own, ...second(PID, 2)]), UNRESOLVED);
+  const primary = event('TracingStartedInBrowser', 0, {
+    args: {
+      data: { frames: [{ url: 'https://game.example/', frame: 'main', processId: PID, isInPrimaryMainFrame: true }] },
+    },
+  });
+  const subframe = event('FireAnimationFrame', 0, { tid: 2, dur: 10_000, args: { data: { frame: 'sub' } } });
+  const callback = event('FireAnimationFrame', 0, { dur: 10_000, args: { data: { frame: 'main' } } });
+  const report = reportTrace([
+    primary,
+    subframe,
+    callback,
+    drawn(FRAME_US),
+    ...profile([['idle'], ['idle']], [0, FRAME_US]),
+  ]);
+  assert.equal(report.frames, 2);
 });
 
 /** @param {readonly TraceEvent[]} events the primary page's, put among those of other threads and processes */
@@ -327,4 +369,24 @@ test('an ancestor named by a row must be above its method, not merely on the sam
     ms((row) => row.notUnder === 'drawMaps'),
     4,
   );
+});
+
+test('a baseline recorded without scripts is flagged even when the traced build was checked', () => {
+  const base = reportTrace([drawn(0), drawn(FRAME_US), ...profile([['idle'], ['idle']], [0, FRAME_US])]);
+  const checked = { ...base, rowsChecked: true };
+  const unchecked = { ...base, rowsChecked: false };
+  assert.ok(warnings(checked, unchecked).some((line) => line.includes('baseline trace carries no scripts')));
+  assert.equal(warnings(checked, checked).length, 0);
+});
+
+test('no script takes the manifest name or the name another script was given', () => {
+  const twins = ['https://a.example/index.js', 'https://b.example/index.js'];
+  const hashed = [...sourceFileNames(new Map(twins.map((url) => [url, '']))).values()];
+  const urls = [...twins, 'https://c.example/urls.json', ...hashed.map((name) => `https://d.example/${name}`)];
+  const names = sourceFileNames(new Map(urls.map((url) => [url, ''])));
+  assert.equal(new Set(names.values()).size, urls.length);
+  assert.ok(![...names.values()].includes(SOURCES_MANIFEST));
+  for (const name of hashed) {
+    assert.equal(names.get(`https://d.example/${name}`), name);
+  }
 });

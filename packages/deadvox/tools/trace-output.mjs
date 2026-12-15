@@ -4,6 +4,10 @@ import { basename } from 'node:path';
 /** @typedef {ReturnType<typeof import('./trace-profile.mjs').reportTrace>} Report */
 /** @typedef {{ label: string; ms: number | null }} Cost */
 
+/** The file that maps each written script's name back to its URL, so no script may take the name. */
+export const SOURCES_MANIFEST = 'urls.json';
+const HASH_CHARS = 8;
+
 /** @param {number | null | undefined} value */
 const fixed = (value) => (typeof value === 'number' ? value.toFixed(1) : '-').padStart(7);
 
@@ -64,29 +68,47 @@ export function reportLines(now, before) {
  * @param {Report | undefined} before
  */
 export function warnings(now, before) {
-  const unknown = (/** @type {Report} */ report, /** @type {string} */ whose) =>
-    report.unknownRows?.length > 0
+  const reports = [{ report: now, whose: 'traced' }, ...(before ? [{ report: before, whose: 'baseline' }] : [])];
+  return reports.flatMap(({ report, whose }) => [
+    ...(report.unknownRows?.length > 0
       ? [`The ${whose} build has no method for: ${report.unknownRows.join(', ')}. Their times are unknown, not zero.`]
-      : [];
-  return [
-    ...unknown(now, 'traced'),
-    ...(before ? unknown(before, 'baseline') : []),
-    ...(now.rowsChecked ? [] : ['The trace carries no scripts, so its rows are not checked against the build.']),
-  ];
+      : []),
+    ...(report.rowsChecked
+      ? []
+      : [`The ${whose} trace carries no scripts, so its rows are not checked against the build.`]),
+  ]);
 }
 
 /**
  * A file per script, named for the last segment of its URL, since the name comes from the trace and only that
- * segment may reach the file system. Scripts sharing a segment get a name made unique by a hash of their URL.
+ * segment may reach the file system. Scripts sharing a segment, and one named like the manifest, get a name made
+ * unique by a hash of their URL, lengthened until no assigned name has it.
  * @param {ReadonlyMap<string, string>} sources by URL
  * @returns {Map<string, string>} file name by URL
  */
 export function sourceFileNames(sources) {
   const named = [...sources.keys()].sort().map((url) => ({ url, base: basename(url) || 'script' }));
-  return new Map(
-    named.map(({ url, base }) => {
-      const shared = named.filter((other) => other.base === base).length > 1;
-      return [url, shared ? `${createHash('sha256').update(url).digest('hex').slice(0, 8)}-${base}` : base];
-    }),
-  );
+  const taken = new Set([SOURCES_MANIFEST]);
+  /** @type {Map<string, string>} */
+  const files = new Map();
+  for (const { url, base } of named) {
+    if (!taken.has(base) && named.filter((other) => other.base === base).length === 1) {
+      files.set(url, base);
+      taken.add(base);
+    }
+  }
+  for (const { url, base } of named) {
+    const digest = createHash('sha256').update(url).digest('hex');
+    let length = HASH_CHARS;
+    while (!files.has(url)) {
+      const file = `${digest.slice(0, length)}-${base}`;
+      if (taken.has(file)) {
+        length += 1;
+      } else {
+        files.set(url, file);
+        taken.add(file);
+      }
+    }
+  }
+  return new Map(named.map(({ url }) => [url, files.get(url) ?? '']));
 }

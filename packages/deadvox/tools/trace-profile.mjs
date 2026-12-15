@@ -127,19 +127,33 @@ function primaryThread(events) {
   const primary = events
     .find(({ name }) => name === 'TracingStartedInBrowser')
     ?.args?.data?.frames?.find(({ isInPrimaryMainFrame }) => isInPrimaryMainFrame);
-  const first = drawnFrames(events).find(
-    ({ pid: owner }) => primary?.processId === undefined || owner === primary.processId,
+  const frame = primary?.frame;
+  const callbacks = drawnFrames(events).filter(
+    ({ pid, args }) =>
+      (primary?.processId === undefined || pid === primary.processId) &&
+      (frame === undefined || args?.data?.frame === undefined || args.data.frame === frame),
   );
-  const pid = primary?.processId ?? first?.pid;
-  const tid =
-    events.find(
-      ({ ph, name, pid: owner, args }) =>
-        ph === 'M' && name === 'thread_name' && owner === pid && args?.name === 'CrRendererMain',
-    )?.tid ?? first?.tid;
-  if (pid === undefined || tid === undefined) {
+  const keyOf = (/** @type {{ pid: number; tid: number }} */ { pid, tid }) => `${pid}:${tid}`;
+  const named = new Set(
+    events
+      .filter(({ ph, name, args }) => ph === 'M' && name === 'thread_name' && args?.name === 'CrRendererMain')
+      .map(keyOf),
+  );
+  const profiled = new Set(events.filter(({ name }) => name === 'Profile').map(keyOf));
+  const threads = [...new Map(callbacks.map((callback) => [keyOf(callback), callback])).values()];
+  // Each hint narrows the candidates only while it leaves some, since a trace may lack the metadata it reads.
+  const candidates = [named, profiled].reduce((left, known) => {
+    const narrowed = left.filter((thread) => known.has(keyOf(thread)));
+    return narrowed.length > 0 ? narrowed : left;
+  }, threads);
+  const [only] = candidates;
+  if (only === undefined) {
     throw new Error('The trace has no drawn frames');
   }
-  return { pid, tid, frame: primary?.frame };
+  if (candidates.length > 1) {
+    throw new Error('The trace has several threads drawing frames and no way to tell which is the page');
+  }
+  return { pid: only.pid, tid: only.tid, frame };
 }
 
 /**
@@ -213,17 +227,14 @@ function mainProfiles(events, { pid, tid }) {
 }
 
 /**
- * The one profile that sampled the chosen frames. Reporting another would show costs of work that was not theirs.
+ * The one profile with samples inside the chosen frames. Reporting another would show costs of work that was not
+ * theirs, and one that lies between the callbacks would report nothing.
  * @param {readonly Profile[]} profiles
- * @param {Span} window
+ * @param {readonly Span[]} frames
  * @returns {Profile}
  */
-function profileOf(profiles, window) {
-  const sampling = profiles.filter(({ samples }) => {
-    const first = samples[0]?.time ?? Number.POSITIVE_INFINITY;
-    const last = samples.at(-1)?.time ?? Number.NEGATIVE_INFINITY;
-    return samples.length >= 2 && first < window.end && last >= window.start;
-  });
+function profileOf(profiles, frames) {
+  const sampling = profiles.filter((profile) => samplesInFrames(profile, frames).some(({ weight }) => weight > 0));
   const [only] = sampling;
   if (only === undefined || sampling.length > 1) {
     throw new Error(
@@ -532,8 +543,8 @@ function afterParenthesis(text, open) {
 }
 
 const REGEX_SPECIALS = /[$()*+.?[\\\]^{|}]/g;
-const BLOCK_COMMENT = /\/\*[\s\S]*?\*\//g;
-const LINE_COMMENT = /^\s*\/\/.*$/gm;
+/** A slash after one of these starts a regular expression; after anything else it divides. */
+const BEFORE_REGEX = '(,=:[!&|?{};';
 /** What follows a method's parameter list: a return type, then the body. */
 const BODY = /^\s*(?::[^;={}]+)?\{/;
 
@@ -541,13 +552,87 @@ const BODY = /^\s*(?::[^;={}]+)?\{/;
 const escaped = (text) => text.replace(REGEX_SPECIALS, '\\$&');
 
 /**
- * Whether a source declares a method or a function-valued property of this name: a call, a comment or a longer
- * identifier containing it does not. A minified build keeps method names, so the same test serves its scripts.
+ * @param {string} source
+ * @param {number} from the index of the opening delimiter
+ * @param {string} close
+ * @param {boolean} classes whether `[...]` shields the delimiter, as in a regular expression
+ * @returns {number} the index just past the closing delimiter
+ */
+function endOfLiteral(source, from, close, classes) {
+  let inClass = false;
+  for (let at = from + 1; at < source.length; at += 1) {
+    const ch = source[at];
+    if (ch === '\\') {
+      at += 1;
+    } else if (classes && ch === '[') {
+      inClass = true;
+    } else if (classes && ch === ']') {
+      inClass = false;
+    } else if (ch === close && !inClass) {
+      return at + 1;
+    }
+  }
+  return source.length;
+}
+
+/**
+ * @param {string} source
+ * @param {number} at
+ * @param {string} previous the last character of code before `at`
+ * @returns {number} the index past the comment, string or regular expression starting at `at`, else `at`
+ */
+function endOfNoise(source, at, previous) {
+  const ch = source[at];
+  const next = source[at + 1];
+  if (ch === '"' || ch === "'" || ch === '`') {
+    return endOfLiteral(source, at, ch, false);
+  }
+  if (ch === '/' && next === '/') {
+    const end = source.indexOf('\n', at);
+    return end < 0 ? source.length : end;
+  }
+  if (ch === '/' && next === '*') {
+    const end = source.indexOf('*/', at + 2);
+    return end < 0 ? source.length : end + 2;
+  }
+  return ch === '/' && BEFORE_REGEX.includes(previous) ? endOfLiteral(source, at, '/', true) : at;
+}
+
+/**
+ * The source with comments, strings and regular expressions blanked, so that only code is left to read. A scan
+ * rather than a parser: the traced scripts are minified, and the repository has no parser of JavaScript as a
+ * direct dependency.
+ * @param {string} source
+ */
+function codeOf(source) {
+  let code = '';
+  let previous = '';
+  let at = 0;
+  while (at < source.length) {
+    const ch = source[at] ?? '';
+    const end = endOfNoise(source, at, previous);
+    if (end > at) {
+      code += ' ';
+      previous = '0';
+      at = end;
+    } else {
+      code += ch;
+      previous = ch.trim() === '' ? previous : ch;
+      at += 1;
+    }
+  }
+  return code;
+}
+
+/**
+ * Whether a source declares a method or a function-valued property of this name: a call, a comment, a string or a
+ * longer identifier containing it does not. A minified build keeps method names, so the same test serves its
+ * scripts.
  * @param {string} source
  * @param {string} name
  */
 export function declares(source, name) {
-  const code = source.replace(BLOCK_COMMENT, ' ').replace(LINE_COMMENT, '');
+  const code = codeOf(source);
   const word = escaped(name);
   const assigned = new RegExp(
     `(?<![\\w$])${word}\\s*[=:]\\s*(?:async\\s+)?(?:function\\b|\\([^)]*\\)\\s*(?::[^=]+)?=>|[\\w$]+\\s*=>)`,
@@ -597,7 +682,7 @@ export function reportTrace(events, { fromMs = 0, untilMs = Number.POSITIVE_INFI
   const sources = embeddedSources(events);
   const unknown = sources.size === 0 ? [] : unknownRows(sources);
   const intervals = frames.slice(1).map(({ start }, index) => (start - (frames[index]?.start ?? start)) / 1000);
-  const attributed = attribute(profileOf(mainProfiles(events, thread), window), frames, sources);
+  const attributed = attribute(profileOf(mainProfiles(events, thread), frames), frames, sources);
   return {
     ...setup(events),
     sources: sources.size,

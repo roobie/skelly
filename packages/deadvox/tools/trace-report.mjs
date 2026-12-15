@@ -2,7 +2,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import process from 'node:process';
 import { parseArgs } from 'node:util';
-import { reportLines, sourceFileNames, warnings } from './trace-output.mjs';
+import { reportLines, SOURCES_MANIFEST, sourceFileNames, warnings } from './trace-output.mjs';
 import { embeddedSources, parseTrace, reportTrace } from './trace-profile.mjs';
 
 /** @typedef {ReturnType<typeof reportTrace>} Report */
@@ -42,7 +42,7 @@ async function writeSources(directory, sources) {
   const files = sourceFileNames(sources);
   await Promise.all([...sources].map(([url, text]) => writeFile(join(directory, files.get(url) ?? ''), text)));
   const urls = Object.fromEntries([...files].map(([url, file]) => [file, url]));
-  await writeFile(join(directory, 'urls.json'), `${JSON.stringify(urls, null, 2)}\n`);
+  await writeFile(join(directory, SOURCES_MANIFEST), `${JSON.stringify(urls, null, 2)}\n`);
 }
 
 const [tracePath] = positionals;
