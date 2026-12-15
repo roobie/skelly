@@ -41,6 +41,24 @@ export type RayShape = (
 ) => (Pick<RayHit, 'distance' | 'normal'> & { readonly owner?: Readonly<Vec3> }) | undefined;
 export type RayAt = (x: number, y: number, z: number) => boolean | RayShape;
 
+/**
+ * What a cell holds when two things fill it: a whole cell stops a ray on entry, and two shapes stop it where the
+ * nearer one does, with that hit's own owner, so neither hides the other.
+ */
+export const nearerOf = (first: boolean | RayShape, second: boolean | RayShape): boolean | RayShape => {
+  if (first === true || second === true) {
+    return true;
+  }
+  if (!(first && second)) {
+    return first || second;
+  }
+  return (origin, direction, maximum) => {
+    const a = first(origin, direction, maximum);
+    const b = second(origin, direction, maximum);
+    return a && b && b.distance < a.distance ? b : (a ?? b);
+  };
+};
+
 const hitCell = (
   query: boolean | RayShape,
   cell: Vec3,

@@ -1105,7 +1105,8 @@ export const createSession = (options: SessionOptions) => {
   physics.slopes = ground.slopeAt;
   const groundRays = (occupied: SolidAt, partial?: BoxesIn): RayAt => {
     const cells = blockRayQuery(registry, (x, y, z) => world.getBlock(x, y, z), occupied);
-    return slopeRays(partial ? withWindowBoxes(cells, partial) : cells, ground);
+    const surfaced = slopeRays(cells, ground);
+    return partial ? withWindowBoxes(surfaced, partial) : surfaced;
   };
   const meleeRays = new Map<Parameters<typeof meleeBlocker>[0]['motion'], RayAt>();
   const meleeRayCells = (motion: Parameters<typeof meleeBlocker>[0]['motion']) => {

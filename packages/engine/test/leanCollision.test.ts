@@ -47,22 +47,24 @@ it('admits identical partial lean with a warm cache and a cold standalone replay
   }
 });
 
-it('stops lean at a box that fills only part of a cell, and lets it through the open rest of that cell', () => {
+it('stops lean at a box that fills only part of a cell, and not at another in the same cell that it clears', () => {
   const boxesAt = (fraction: number) => [
-    { min: [fraction * 4, 2, 0] as Vec3, max: [fraction * 4, 2, 0] as Vec3, radius: 0 },
+    { min: [fraction * 4, 2, 0] as Vec3, max: [fraction * 4 + 0.2, 2.2, 0.2] as Vec3, radius: 0 },
   ];
-  const lean = (rail: { min: Vec3; max: Vec3 }) =>
+  // Both rails stand in the voxel the lean enters at x = 1; only the first is level with the leaning body.
+  const inWay = { min: [1, 2, 0] as Vec3, max: [1.1, 2.2, 0.2] as Vec3 };
+  const above = { min: [1, 2.6, 0] as Vec3, max: [1.1, 2.9, 0.2] as Vec3 };
+  const lean = (rails: readonly { min: Vec3; max: Vec3 }[]) =>
     guardLean({
       amount: 1,
       rollRadians: 0,
       boxesAt,
       isSolid: () => false,
       partial: (low, high) =>
-        rail.min.every((value, axis) => value < high[axis]! && rail.max[axis]! > low[axis]!) ? [rail] : [],
+        rails.filter(({ min, max }) => min.every((value, axis) => value < high[axis]! && max[axis]! > low[axis]!)),
       marginBlocks: 0,
     });
-  // Both sit inside the cell the lean enters at x = 1; only the rail is in the way.
-  expect(lean({ min: [1, 0, -1], max: [1.2, 4, 1] })).toBeGreaterThan(0);
-  expect(lean({ min: [1, 0, -1], max: [1.2, 4, 1] })).toBeLessThan(1);
-  expect(lean({ min: [1, 0, 5], max: [1.2, 4, 6] })).toBe(1);
+  expect(lean([above])).toBe(1);
+  expect(lean([inWay, above])).toBeGreaterThan(0);
+  expect(lean([inWay, above])).toBeLessThan(1);
 });
