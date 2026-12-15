@@ -266,6 +266,8 @@ export const shutPartBoxes = (
 export interface PartBoxes {
   readonly boxes: readonly ModelBox[];
   readonly kit: readonly ModelBox[];
+  /** The corners of each of `boxes` and then each of `kit` as posed, which a turned box has apart from its bounds. */
+  readonly corners: readonly (readonly Readonly<Vec3>[])[];
 }
 
 /** Each fitting's collision and its kit's in the vehicle frame as the build stands saved, by id: what is where. */
@@ -275,9 +277,16 @@ export const livePartBoxes = (registry: Registry, vehicle: VehicleInstance): Rea
   return new Map(
     rig.placed.map(({ id, collision }, index) => {
       const at = (box: ModelBox): ModelBox => poseBox(poses.get(id)!, box);
+      const kit = rig.stowed[index]!.flatMap((stowed) => stowed.collision);
       return [
         id,
-        { boxes: collision.map(at), kit: rig.stowed[index]!.flatMap((stowed) => stowed.collision.map(at)) },
+        {
+          boxes: collision.map(at),
+          kit: kit.map(at),
+          corners: [...collision, ...kit].map((box) =>
+            boxCorners(box).map((corner) => applyPose(poses.get(id)!, corner)),
+          ),
+        },
       ] as const;
     }),
   );

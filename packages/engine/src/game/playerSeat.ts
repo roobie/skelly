@@ -232,8 +232,13 @@ export class PlayerSeat {
         return 'doorShut';
       }
     }
-    const bodyMetres = 2 * body.halfWidth * blockSize;
-    return passageBlocked(registry, vehicles, blockSize, { route, bodyMetres, solidExceptVehicle }) ? 'blocked' : route;
+    // A body enters a seat bent at the hips, so it needs the room from its hips down to its feet, not its standing height.
+    const passing = { widthMetres: 2 * body.halfWidth * blockSize, heightMetres: this.options.hipHeightMetres };
+    if (!passageBlocked(registry, vehicles, blockSize, { route, body: passing, solidExceptVehicle })) {
+      return route;
+    }
+    // A build with no opening at all has no door to be blocked: its walls leave the body no way, as a missing door does.
+    return opening === undefined ? 'noDoor' : 'blocked';
   }
 
   private placeOf(seat: VehicleSeat): SeatPlace | undefined {

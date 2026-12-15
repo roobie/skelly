@@ -1,4 +1,6 @@
 import { actionText } from '@skelly/engine/input';
+import { claimed } from '@skelly/engine/internal/core/capabilities.ts';
+import { passageBlocked } from '@skelly/engine/internal/core/vehicleRoute.ts';
 import { Inventory } from '@skelly/engine/inventory';
 import { decodeSave, type SaveSnapshot } from '@skelly/engine/save';
 import { createSession, IDLE, type LeaveOutcome } from '@skelly/engine/session';
@@ -108,6 +110,28 @@ const driverRoute = (vehicles: Inventory['vehicles'], id: number): SeatRoute => 
   }
   return route;
 };
+
+/**
+ * Builds whose driver the player's body can pass through the seat's opening when it stands open, by the verdict the game
+ * gives. A roof hatch whose lid and hinge leave less than the body's width is a content question, not a route to try.
+ */
+const roomyBlueprints = seatedBlueprints.filter((blueprint) => {
+  if (!hasSeatDoor(blueprint)) {
+    return true;
+  }
+  const probe = probeInventory();
+  const id = probe.registerVehicle({ blueprint, placementKey: 'seated.probe', origin: ORIGIN, facing: 'n' });
+  const route = driverRoute(probe.vehicles, id);
+  probe.vehicles.setOpen(registry, id, route.opening!, true);
+  return !passageBlocked(registry, probe.vehicles, blockSize, {
+    route,
+    body: {
+      widthMetres: 2 * createPlayerBody(scale, 0, 1, 0).halfWidth * blockSize,
+      heightMetres: claimed(registry.figures, 'player')!.hipHeightMetres,
+    },
+    solidExceptVehicle: () => false,
+  });
+});
 
 /**
  * Where a body stands on the outer side of the build's driver door, in blocks: `out` blocks out from the opening, and
@@ -328,9 +352,9 @@ describe('a driver who takes the wheel and drives off', () => {
     it.each([0.4, 2.2])(
       'on open floor, stopped between blocks and turned by %s, out by the door, from every build',
       (turn) => {
-        expect(seatedBlueprints, 'builds with a driver seat to try').not.toEqual([]);
+        expect(roomyBlueprints, 'builds with a driver seat to try').not.toEqual([]);
         const by: Vec3 = [0.13, 0.04, -9.37];
-        const refused = seatedBlueprints.flatMap((blueprint) => {
+        const refused = roomyBlueprints.flatMap((blueprint) => {
           const f = fixture(undefined, blueprint);
           const { outcome, stood, inSolid, outsideDoor } = stopAndLeave(f, stoppedAt(f, turned(turn), by));
           const onFloor = stood[1] === 1 && !inSolid && f.session.seat.occupied === undefined;
@@ -375,7 +399,7 @@ describe('a driver who takes the wheel and drives off', () => {
     });
 
     it('across a slope, tilted with it, or held in by a door the slope keeps shut, from every build', () => {
-      const tried = seatedBlueprints.map((blueprint) => {
+      const tried = roomyBlueprints.map((blueprint) => {
         const f = fixture(undefined, blueprint);
         const { axis } = acrossOf(f);
         const middle = Math.round((f.parked.min[axis] + f.parked.max[axis]) / 2);
@@ -556,30 +580,13 @@ describe('a driver who takes the wheel and drives off', () => {
     expect(f.session.seat.occupied).toEqual({ vehicleId: f.id, fittingId: seat });
   });
 
-  it('keeps refusing a driver seat after its door is saved open, until the door has swung clear', () => {
-    const { f, seat, door } = outsideDoor();
-    expect(f.session.operateVehiclePart(f.id, door)).toBeUndefined();
-    for (let frame = 0; !standsOpen(f, door) && frame < SECONDS_TO_SWING * 60; frame++) {
-      f.run(1);
-    }
-    expect(standsOpen(f, door), 'the handling finished').toBe(true);
-    expect(causeOf(f, seat), 'as the handling finishes').toBe('doorMoving');
-
-    let frames = 0;
-    while (causeOf(f, seat) === 'doorMoving' && frames < SECONDS_TO_SWING * 60) {
-      f.run(1);
-      frames += 1;
-    }
-    expect(causeOf(f, seat), 'once the door has swung').toBe('admitted');
-    expect(frames, 'the swing took time').toBeGreaterThan(0);
-  });
-
-  it('admits a driver seat on the same frame after a save is loaded mid-swing as an uninterrupted session does', async () => {
+  it('keeps refusing a driver seat after its door is saved open until it has swung clear, as a save loaded mid-swing does', async () => {
     const { f, blueprint, out, seat, door } = outsideDoor();
     expect(f.session.operateVehiclePart(f.id, door)).toBeUndefined();
     for (let frame = 0; !standsOpen(f, door) && frame < SECONDS_TO_SWING * 60; frame++) {
       f.run(1);
     }
+    expect(standsOpen(f, door), 'the handling finished').toBe(true);
     expect(causeOf(f, seat), 'swinging when saved').toBe('doorMoving');
     const decoded = await decodeSave(await encodeFixture(f.snapshot()), {
       version: formatVersion,
@@ -598,6 +605,7 @@ describe('a driver who takes the wheel and drives off', () => {
     const [uninterrupted, restored] = [framesToAdmit(f), framesToAdmit(loaded)];
 
     expect(uninterrupted, 'the swing takes time').toBeGreaterThan(0);
+    expect(causeOf(f, seat), 'once the door has swung').toBe('admitted');
     expect(restored).toBe(uninterrupted);
     expect(causeOf(loaded, seat)).toBe('admitted');
   });

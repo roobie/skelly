@@ -314,7 +314,8 @@ sim time over the part's own handling time, so a paused game holds it and a part
 slowly, and it starts from where the part is, so one turned back midway returns from there
 (`packages/engine/src/core/vehicleInstances.ts`, `swingClock`). A save keeps the swings still running, and a load
 replaces whatever swings the owner held, so a seat is admitted on the same simulation frame whether or not the game was
-saved and loaded while the door moved (`snapshotState` and `restoreState`). The engine poses each drawn
+saved and loaded while the door moved (`snapshotState` and `restoreState`). A swing is kept only while it runs or until
+the next one begins, and goes with a part that is no longer fitted, so no save names a swing that cannot load. The engine poses each drawn
 moment as it poses the saved one, riders and mirrored twins included, so the picture cannot part from the rig
 (`packages/engine/src/core/vehicleProjection.ts`, `vehiclePartPoses`). A swinging part samples the sky from where it
 comes to rest, as the build is anchored once and not each frame.
@@ -361,12 +362,18 @@ the build, or a long build would seat a player standing at its far end. It needs
 closing, because a door's state flips when its handling finishes while the panel still swings, so a half-swung door
 would be passed while still in the way. It needs the opening's closed footprint clear of whatever of the build has
 moved into it, such as a swung panel or stowed kit, and of the world outside, or a seat behind a stowed load or against
-a wall would take a body through solid. A panel reaching into the footprint only part of its depth still stops a body
-that must pass it, so only what barely grazes the rim does not: a part that stands as it does shut is the frame the
-opening is cut in, and a hinge or latch leaves a gap a body passes. It needs the player on the side the
-opening faces, or a body at the far window would be seated through the car. A seat whose build has no way in at all is
-reached from its side, but only where the build's side beside the seat stands open: a sealed cab has no more way in
-than a seat whose door was removed, and is refused with the same reason. A seat in a build that has a way in, but none
+a wall would take a body through solid. What is left of the opening is measured, not guessed from how far a part
+reaches into it: every box that stands in the footprint at any depth, as the turned box it really is rather than the
+axis-aligned bounds that hold it, is seen along the opening's depth, and the body must fit in what it leaves free. The
+body is the player's own width and the height from hips to feet, since a body enters a seat bent at the hips and a
+standing height would refuse every car door. A door swung open beside the opening takes only the width it really
+covers, and a thin panel at a fraction of the depth blocks as a thick one does. A part that stands as it does shut is
+the frame the opening is cut in and is not measured, since its hinges and latches belong to the opening. It needs the
+player on the side the opening faces, or a body at the far window would be seated through the car. A seat whose build
+has no way in at all is reached from its side by the same measure, over the column beside the seat: a sealed cab, and a
+cab with no more than a slit open, have no more way in than a seat whose door was removed, and are refused with the
+same reason. A roof hatch that its lid and hinge leave narrower than the body is refused likewise, which is a question
+for the content, not a looser rule. A seat in a build that has a way in, but none
 of its own, is refused with that reason, and so is leaving it, since no other door is a way out of that seat. The
 same door is the one operated from the seat.
 

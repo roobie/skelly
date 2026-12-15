@@ -1,6 +1,7 @@
 import type { ModelBox } from '@skelly/thing-core/schema';
 import type { Registry } from './content.ts';
 import type { Vec3 } from './coords.ts';
+import { coverOf, hasRoomFor, type Point2 } from './passageClearance.ts';
 import type { VehicleInstance, VehicleInstances } from './vehicleInstances.ts';
 import { applyPose, poseBox, type RigidPose } from './vehiclePose.ts';
 import { buildFramePose, cellsOfBox, livePartBoxes, shutPartBoxes } from './vehicleProjection.ts';
@@ -10,13 +11,18 @@ import { hasOpeningWayIn, openingShapeOf, openSideOf, seatDoorOf, seatPlaceOf } 
 export interface SeatRoute {
   /** The build the route belongs to. */
   readonly vehicleId: number;
-  /** The fitting whose opening is passed; undefined for a seat in an open cab, which has none. */
+  /** The fitting whose opening is passed; undefined for a seat in a build with no opening, which has none. */
   readonly opening: string | undefined;
-  /** The opening's closed footprint in the vehicle frame, a point for a seat in the open: what the host must leave clear. */
+  /**
+   * The opening's closed footprint in the vehicle frame, or for a seat in a build with no opening the column beside the
+   * seat: what the host must leave a body room to pass through.
+   */
   readonly footprint: ModelBox;
+  /** The vehicle-frame axis a body crosses the footprint by: its thinnest. */
+  readonly depth: 0 | 1 | 2;
   /** The vehicle-frame horizontal axis along the opening. */
   readonly along: 0 | 2;
-  /** The footprint in world metres, or none for a seat in the open: what the world must leave clear. */
+  /** The footprint in world metres: what the world must leave clear. */
   readonly passage: readonly ModelBox[];
   /** The middle of the opening, horizontal part first. */
   readonly centre: Readonly<Vec3>;
@@ -34,23 +40,18 @@ export type NoRoute = 'noSeat' | 'noDoor';
 /** Slack that keeps boxes touching along a face, or a footprint on a cell's edge, from counting as overlapping. */
 const TOUCH_METRES = 1e-3;
 
-/** How far into the opening's depth a box must reach to be in the way: less is the rim a swung panel hangs from. */
-const INTRUSION_SHARE = 1 / 2;
+/** How big a body is where it passes an aperture: wide to either side, and as tall as it must stand clear. */
+export interface PassingBody {
+  readonly widthMetres: number;
+  readonly heightMetres: number;
+}
 
-/**
- * Whether `box` reaches into the passage `opening` by at least `share` of its depth, so a panel across only half of it
- * still stops a body that must pass, while a swung panel that merely grazes the rim, or a hinge, does not. Whether what
- * reaches in leaves a way past is `leavesNoGap`'s question.
- */
-const reachesInto = (opening: ModelBox, box: ModelBox, share: number): boolean => {
-  const overlap = (axis: number): number =>
-    Math.min(opening.max[axis]!, box.max[axis]!) - Math.max(opening.min[axis]!, box.min[axis]!);
-  const length = (axis: number): number => opening.max[axis]! - opening.min[axis]!;
-  const depth = [1, 2].reduce((best, axis) => (length(axis) < length(best) ? axis : best), 0);
-  return (
-    [0, 1, 2].every((axis) => overlap(axis) > TOUCH_METRES) && overlap(depth) >= length(depth) * share - TOUCH_METRES
+/** Whether `box`'s bounds reach into `footprint` on every axis, so the box may stand in the passage at all. */
+const reachesInto = (footprint: ModelBox, box: ModelBox): boolean =>
+  [0, 1, 2].every(
+    (axis) =>
+      Math.min(footprint.max[axis]!, box.max[axis]!) - Math.max(footprint.min[axis]!, box.min[axis]!) > TOUCH_METRES,
   );
-};
 
 /** A direction of the vehicle frame turned into the world and flattened to the horizontal plane. */
 const horizontal = ({ rotation: r }: RigidPose, [x, y, z]: Readonly<Vec3>): Vec3 => {
@@ -60,21 +61,21 @@ const horizontal = ({ rotation: r }: RigidPose, [x, y, z]: Readonly<Vec3>): Vec3
 };
 
 /**
- * The route of a seat in a build with no opening at all: the column beside the seat is the passage, and it is a way only
- * where nothing of the build stands across it. A sealed cab with no door has no way, so it is `noDoor` as a seat with a
- * door removed is.
+ * The route of a seat in a build with no opening at all: the column beside the seat is the passage. Whether it is a way
+ * is `passageBlocked`'s question, as for a door, so a sealed cab and a nearly sealed one are refused alike.
  */
 const openSideRoute = (
   registry: Registry,
   vehicle: VehicleInstance,
   { vehicleId, fittingId }: { readonly vehicleId: number; readonly fittingId: string },
   frame: RigidPose,
-): SeatRoute | NoRoute => {
+): SeatRoute => {
   const { column, side } = openSideOf(registry, vehicle, fittingId)!;
-  const route: SeatRoute = {
+  return {
     vehicleId,
     opening: undefined,
     footprint: column,
+    depth: 0,
     along: 2,
     passage: [poseBox(frame, column)],
     centre: applyPose(frame, [0, 1, 2].map((axis) => (column.min[axis]! + column.max[axis]!) / 2) as unknown as Vec3),
@@ -82,7 +83,6 @@ const openSideRoute = (
     span: horizontal(frame, [0, 0, 1]),
     halfSpan: (column.max[2]! - column.min[2]!) / 2,
   };
-  return leavesNoGap(route, hostObstructions(registry, vehicle, route), Number.POSITIVE_INFINITY) ? 'noDoor' : route;
 };
 
 /**
@@ -111,7 +111,7 @@ export const seatRoute = (
       ? 'noDoor'
       : openSideRoute(registry, vehicle, { vehicleId, fittingId }, frame);
   }
-  const { bounds, middle, through } = openingShapeOf(shutPartBoxes(registry, vehicle).get(opening) ?? [])!;
+  const { bounds, middle, through, thin } = openingShapeOf(shutPartBoxes(registry, vehicle).get(opening) ?? [])!;
   // A panel is passed through its thin way along the build's length or width; a hatch in the roof is left by the side
   // of the seat.
   const side = Math.sign(middle[through]! - hips[through]!) || Math.sign(hips[through]!) || 1;
@@ -119,6 +119,7 @@ export const seatRoute = (
     vehicleId,
     opening,
     footprint: bounds,
+    depth: thin,
     along: through === 0 ? 2 : 0,
     passage: [poseBox(frame, bounds)],
     centre: applyPose(frame, middle),
@@ -131,8 +132,8 @@ export const seatRoute = (
 /** What the passage of a route is checked against besides the build: the world's solids, outside the build itself. */
 interface PassageWorld {
   readonly route: SeatRoute;
-  /** How wide the body is that passes, in metres. */
-  readonly bodyMetres: number;
+  /** The body that passes. */
+  readonly body: PassingBody;
   readonly solidExceptVehicle: (vehicleId: number, x: number, y: number, z: number) => boolean;
 }
 
@@ -146,68 +147,64 @@ const standsShut = (box: ModelBox, shut: readonly ModelBox[]): boolean =>
     ),
   );
 
-/** How much of the opening's length a free strip must span to count as a way past where the body is wider than that. */
-const PASSABLE_SHARE = 1 / 3;
-
-/** The longest stretch of `[from, to]` that none of `spans` covers. */
-const longestFree = (from: number, to: number, spans: readonly (readonly [number, number])[]): number => {
-  let free = from;
-  let longest = 0;
-  for (const [start, end] of [...spans].sort((a, b) => a[0] - b[0])) {
-    longest = Math.max(longest, start - free);
-    free = Math.max(free, end);
-  }
-  return Math.max(longest, to - free);
-};
-
 /**
- * Whether `boxes`, which reach into the footprint at any depth, leave no way past: a strip as wide as the body, or half
- * a third of the opening where that is narrower, that is free for half the opening's height. A hinge or latch at the rim narrows
- * the opening and is not what shuts it.
+ * The plane a body crosses a route's footprint in, seen along the footprint's depth: the opening's length and its
+ * height, or for a hatch in the roof, which a body leaves by its side, the horizontal plane. And the room a body needs
+ * there.
  */
-const leavesNoGap = (
-  { footprint, along }: Pick<SeatRoute, 'footprint' | 'along'>,
-  boxes: readonly ModelBox[],
-  bodyMetres: number,
+const crossingOf = (
+  { depth, along }: Pick<SeatRoute, 'depth' | 'along'>,
+  { widthMetres, heightMetres }: PassingBody,
+): { across: readonly [number, number]; size: Point2 } =>
+  depth === 1
+    ? { across: [0, 2], size: [widthMetres, widthMetres] }
+    : { across: [along, 1], size: [widthMetres, heightMetres] };
+
+/**
+ * Whether a body has no room to pass `route` for what of the build stands in its footprint: the real shapes of the
+ * boxes, however far into the depth they reach and however they are turned, are seen along the depth, and a body's
+ * rectangle must fit in what they leave free.
+ */
+const leavesNoRoom = (
+  route: SeatRoute,
+  obstructions: readonly (readonly Readonly<Vec3>[])[],
+  body: PassingBody,
 ): boolean => {
-  const [lo, hi] = [footprint.min[along]!, footprint.max[along]!];
-  const wide = Math.min(bodyMetres, (hi - lo) * PASSABLE_SHARE);
-  const tall = (footprint.max[1]! - footprint.min[1]!) / 2;
-  const edges = [...new Set([lo, hi, ...boxes.flatMap((box) => [box.min[along]!, box.max[along]!])])]
-    .filter((edge) => lo <= edge && edge <= hi)
-    .sort((a, b) => a - b);
-  const passable = edges.some((from, i) =>
-    edges.slice(i + 1).some((to) => {
-      if (to - from < wide - TOUCH_METRES) {
-        return false;
-      }
-      const covering = boxes
-        .filter((box) => box.min[along]! < to - TOUCH_METRES && box.max[along]! > from + TOUCH_METRES)
-        .map((box): [number, number] => [box.min[1]!, box.max[1]!]);
-      return longestFree(footprint.min[1]!, footprint.max[1]!, covering) >= tall - TOUCH_METRES;
-    }),
+  const { footprint, depth } = route;
+  const { across, size } = crossingOf(route, body);
+  const covers = obstructions.map((corners) =>
+    coverOf(corners, { depth, slab: [footprint.min[depth]!, footprint.max[depth]!], across }),
   );
-  return boxes.length > 0 && !passable;
+  return !hasRoomFor(
+    {
+      min: [footprint.min[across[0]]!, footprint.min[across[1]]!],
+      max: [footprint.max[across[0]]!, footprint.max[across[1]]!],
+    },
+    size,
+    covers.filter((cover) => cover.length > 0),
+  );
 };
 
 /**
- * The boxes of the build that stand in the route's footprint. Past an opening, a box that stands where it does shut is
- * the frame the opening is cut in, and its own hinges and latches, which touch the passage and never block it; the
- * opening's moved panel is judged as any other box. A seat's open side has no frame: whatever of the build stands in it
- * is in the way.
+ * The corners of the boxes of the build that stand in the route's footprint. Past an opening, a box that stands where it
+ * does shut is the frame the opening is cut in, and its own hinges and latches, which touch the passage and never block
+ * it; the opening's moved panel is judged as any other box. A seat's open side has no frame: whatever of the build
+ * stands in it is in the way.
  */
 const hostObstructions = (
   registry: Registry,
   vehicle: VehicleInstance,
   { opening, footprint }: Pick<SeatRoute, 'opening' | 'footprint'>,
-): ModelBox[] => {
+): (readonly Readonly<Vec3>[])[] => {
   const shut = shutPartBoxes(registry, vehicle);
-  return [...livePartBoxes(registry, vehicle)]
-    .flatMap(([id, { boxes, kit }]) => [
-      ...boxes.filter((box) => opening === undefined || !standsShut(box, shut.get(id) ?? [])),
-      ...kit,
-    ])
-    .filter((box) => reachesInto(footprint, box, opening === undefined ? 0 : INTRUSION_SHARE));
+  return [...livePartBoxes(registry, vehicle)].flatMap(([id, { boxes, kit, corners }]) =>
+    [...boxes, ...kit].flatMap((box, index) =>
+      reachesInto(footprint, box) &&
+      !(index < boxes.length && opening !== undefined && standsShut(box, shut.get(id) ?? []))
+        ? [corners[index]!]
+        : [],
+    ),
+  );
 };
 
 /**
@@ -220,7 +217,7 @@ export const passageBlocked = (
   registry: Registry,
   vehicles: VehicleInstances,
   blockSize: number,
-  { route, solidExceptVehicle, bodyMetres }: PassageWorld,
+  { route, solidExceptVehicle, body }: PassageWorld,
 ): boolean => {
   const { vehicleId, passage } = route;
   const vehicle = vehicles.get(vehicleId);
@@ -228,7 +225,7 @@ export const passageBlocked = (
     return true;
   }
   return (
-    leavesNoGap(route, hostObstructions(registry, vehicle, route), bodyMetres) ||
+    leavesNoRoom(route, hostObstructions(registry, vehicle, route), body) ||
     passage.some((opening) => {
       const inset = (values: Readonly<Vec3>, sign: 1 | -1): Vec3 =>
         values.map((value) => value + sign * TOUCH_METRES) as Vec3;

@@ -35,13 +35,16 @@ why getting in, the door and the exit share a key is in
 `packages/deadvox/CONTROLS.md`, "Drive spike seat".
 
 Starts that stand you outside the driver's door with one thing set up, for getting in and out. The first
-three are the 4x4, whose driver's seat slides; the last is a hatchback, whose driver's seat is fixed:
+three are the 4x4, whose driver's seat slides; the last two are a hatchback, whose driver's seat is fixed:
 [door open, lane clear](/?start-mod=skelly.deadvox.scenario.seated-entry-open-look#{debug:true}),
 [door shut](/?start-mod=skelly.deadvox.scenario.seated-entry-shut-look#{debug:true}),
-[no room beside the door to get out onto](/?start-mod=skelly.deadvox.scenario.seated-exit-blocked-look#{debug:true}) and
-[door open on a fixed seat](/?start-mod=skelly.deadvox.scenario.seated-entry-fixed-seat-look#{debug:true}).
+[no room beside the door to get out onto](/?start-mod=skelly.deadvox.scenario.seated-exit-blocked-look#{debug:true}),
+[door open on a fixed seat](/?start-mod=skelly.deadvox.scenario.seated-entry-fixed-seat-look#{debug:true}) and
+[a crowbar stowed across the open doorway](/?start-mod=skelly.deadvox.scenario.seated-entry-blocked-look#{debug:true}).
 Each is its own pack because a start mod supplies exactly one start row.
 
-Something in the doorway that stops you getting in has no start. The doorway lies inside the build's
-own collision cells, which `validate` keeps free of world blocks, and no build's layout stows kit across
-it, so a look cannot set it up; `packages/deadvox/test/vehicleRoute.test.ts` holds that refusal.
+In the last one, hold the key at the seat: the crowbar across the doorway stops you getting in. Take it off its
+hook, and the same hold seats you. The world cannot be built into a doorway, which `validate` keeps free of
+blocks, so what blocks it is stowed kit on a fitting of its own beside the door; see
+`vehicles.jsonnet` in that pack. All five are opened through their start links and their outcomes held; see
+`packages/deadvox/test/seatedLooks.test.ts`, `openLook`.

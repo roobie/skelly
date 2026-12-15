@@ -468,6 +468,34 @@ describe('production vehicle projection', () => {
     expect(vehicles.swingOf(id, fittingId!), 'a saved swing returns').toEqual(swinging.swings[0]!.swing);
   });
 
+  it('keeps no swing that has come to rest or whose part is no longer fitted, so every save loads', () => {
+    const { inventory } = createRuntime();
+    const id = inventory.registerVehicle(spec('projection.retired'));
+    const { vehicles } = inventory;
+    const [first, second] = vehicles
+      .get(id)!
+      .fittings.filter(({ item }) => registry.items.get(item.type)?.vehicle?.opening !== undefined)
+      .map((fitting) => fitting.id);
+    const seconds = registry.items.get(vehicles.get(id)!.fittings.find((fitting) => fitting.id === first)!.item.type)!
+      .vehicle!.opening!.handlingSimSeconds;
+
+    vehicles.swingOpen(registry, id, { fittingId: first!, open: true }, 5);
+    vehicles.swingOpen(registry, id, { fittingId: second!, open: true }, 5 + seconds * 2);
+    expect(
+      vehicles.snapshotState().swings.map((entry) => entry.fittingId),
+      'the first came to rest before the second began',
+    ).toEqual([second]);
+
+    const vehicle = vehicles.get(id)!;
+    vehicles.replace(registry, id, {
+      ...vehicle,
+      fittings: vehicle.fittings.filter((fitting) => fitting.id !== second),
+    });
+    const saved = vehicles.snapshotState();
+    expect(saved.swings, 'the part that swung is gone').toEqual([]);
+    expect(() => vehicles.restoreState(registry, saved)).not.toThrow();
+  });
+
   it("anchors a vehicle's sky samples against its own cells, which alone key its render", () => {
     const anchorsOf = (neighbour: boolean) => {
       const { inventory } = createRuntime();

@@ -400,7 +400,7 @@ export const swingClock = ({ from, to, startSimSeconds, durationSimSeconds }: Pa
 
 export class VehicleInstances {
   private readonly store = new MapEntityStore<VehicleInstance>();
-  /** The swings begun by `setOpen`, by build and fitting; one is kept until the part is turned again. */
+  /** The swings begun by `swingOpen`, by build and fitting; one is kept until the next swing begins after it came to rest. */
   private readonly swings = new Map<number, Map<string, PartSwing>>();
   private ended = new Set<string>();
   private readonly carries = new Map<number, CarriedVehicle>();
@@ -566,7 +566,28 @@ export class VehicleInstances {
     if (!this.store.replace(id, vehicle)) {
       throw new Error(`Unknown vehicle ${id}`);
     }
+    // A part that is no longer fitted has nothing left to swing, and a save of its swing would name a part not there.
+    const swings = this.swings.get(id);
+    for (const fittingId of swings?.keys() ?? []) {
+      if (!vehicle.fittings.some((fitting) => fitting.id === fittingId)) {
+        swings!.delete(fittingId);
+      }
+    }
     this.changed(id);
+  }
+
+  /** Forgets the swings that had come to rest by sim second `time`: a part at rest is where its saved state puts it. */
+  private retireSwings(time: number): void {
+    for (const [id, byFitting] of this.swings) {
+      for (const fittingId of byFitting.keys()) {
+        if (!this.swingingAt(id, fittingId, time)) {
+          byFitting.delete(fittingId);
+        }
+      }
+      if (byFitting.size === 0) {
+        this.swings.delete(id);
+      }
+    }
   }
 
   /** The swing part `fittingId` of build `id` was last set off on, if it was timed. */
@@ -613,6 +634,7 @@ export class VehicleInstances {
     atSimSeconds: number,
   ): void {
     const was = this.store.get(id)?.fittings.find((fitting) => fitting.id === fittingId);
+    this.retireSwings(atSimSeconds);
     const under = this.swingOf(id, fittingId);
     this.setOpen(registry, id, fittingId, open);
     const seconds = registry.items.get(was!.item.type)?.vehicle?.opening?.handlingSimSeconds;
