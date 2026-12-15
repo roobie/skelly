@@ -4,6 +4,7 @@ import { dayPhaseAt, type PlayerSense } from '@skelly/engine/sim';
 import { coreMessage } from '@skelly/engine/text';
 import { BlockEntities, type BlockEntity, makeScale, type SolidAt, type Vec3 } from '@skelly/engine/world';
 import { expect, it } from 'vitest';
+import { ActorSystem } from './actorSystemFixture.ts';
 import { baseContentSources, stackActorFigureFiles } from './baseContentFiles.ts';
 import { buildFixtureRegistry, FIXTURE_BLOW_SOUND, fixtureMaterials, fixtureSounds } from './economyFixtures.ts';
 import { bashStrikeFixture } from './fixtures/bodyStrike.ts';
@@ -11,7 +12,6 @@ import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { physicsFor } from './playerFixture.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
 import { capture, createRuntime, encodeFixture, formatVersion } from './snapshotTestSupport.ts';
-import { ActorSystem } from './actorSystemFixture.ts';
 
 const MINIMUM = 5;
 const BLOW = { strength: MINIMUM, kind: 'blunt' } as const;

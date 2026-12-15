@@ -11,8 +11,8 @@ const PLAYER_VIEW_FOV_DEGREES = graphicsTuningOf(BUNDLED_CONTENT.registry).playe
 
 import { firearmBoreRay, firearmBoreTarget } from '@skelly/engine/sim';
 import { playCrosshairFrame, projectCrosshairScreenPosition } from '@skelly/presentation/internal/ui/playHud.ts';
+import { actorAimFixture, FIXTURE_RANGE_BLOCKS, farWallTarget } from './actorAimFixture.ts';
 import { FISTS_MELEE } from './fixtures/unarmed.ts';
-import { FIXTURE_RANGE_BLOCKS, farWallTarget, actorAimFixture } from './actorAimFixture.ts';
 
 const boreModel = {
   id: 'fixture_bore',

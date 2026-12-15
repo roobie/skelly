@@ -10,6 +10,7 @@ import {
 import type { Actor, PlayerSense } from '@skelly/engine/sim';
 import { makeScale, type SolidAt, type Vec3 } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
+import { ActorSystem } from './actorSystemFixture.ts';
 import { stackActorFigureFiles, withFixtureFigures } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
 import { dayStateAtHour } from './dayPhaseFixture.ts';
@@ -17,7 +18,6 @@ import { buildFixtureRegistry as buildRegistry, FIXTURE_BLOW_SOUND, fixtureSound
 import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { physicsFor } from './playerFixture.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
-import { ActorSystem } from './actorSystemFixture.ts';
 
 const FIXTURE_FAMILY = 'fixture_steps';
 const registry = baseRegistry();

@@ -175,9 +175,7 @@ describe('live actor equipment ownership', () => {
       version: formatVersion,
       contentLookup: (...query) => contentLookup(registry, ...query),
     });
-    const aged = runtime.actors.store
-      .get(id)!
-      .worn[slot]!.pockets![0]!.find(({ item }) => item.type === food.id)!.item;
+    const aged = runtime.actors.store.get(id)!.worn[slot]!.pockets![0]!.find(({ item }) => item.type === food.id)!.item;
     const reloaded = restore(later.snapshot);
     expect(reloaded.inventory.currentFood(reloaded.inventory.itemByUid(aged.uid)!)).toEqual(
       runtime.inventory.currentFood(aged),

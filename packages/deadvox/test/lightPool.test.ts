@@ -21,6 +21,7 @@ import {
   type WebGLRenderer,
 } from 'three';
 import { describe, expect, it } from 'vitest';
+import { ActorSystem } from './actorSystemFixture.ts';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
 import { BASE_DAY_CYCLE, dayStateAtHour } from './dayPhaseFixture.ts';
@@ -29,7 +30,6 @@ import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { SUN_SHADOW_FIXTURE } from './lookFixture.ts';
 import { physicsFor } from './playerFixture.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
-import { ActorSystem } from './actorSystemFixture.ts';
 
 const registry = baseRegistry();
 const LIGHT_GUN = firearmCertifying(registry, 'flashlight-mount');

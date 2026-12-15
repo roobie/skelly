@@ -4,13 +4,13 @@ import { ActorMeshes } from '@skelly/presentation/render';
 import { type InstancedMesh, Matrix4 } from 'three';
 import { expect, it } from 'vitest';
 import { syncClock } from '../src/bench/renderClock.ts';
+import { ActorSystem } from './actorSystemFixture.ts';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
 import { dayStateAtHour } from './dayPhaseFixture.ts';
 import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { createPlayerBody, physicsFor } from './playerFixture.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
-import { ActorSystem } from './actorSystemFixture.ts';
 
 const registry = baseRegistry();
 const SCALE = makeScale(0.5);

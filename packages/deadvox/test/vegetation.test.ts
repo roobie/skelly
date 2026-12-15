@@ -28,12 +28,12 @@ import {
   worldSolid,
 } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
+import { ActorSystem } from './actorSystemFixture.ts';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
 import { dayStateAtHour } from './dayPhaseFixture.ts';
 import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { physicsFor } from './playerFixture.ts';
-import { ActorSystem } from './actorSystemFixture.ts';
 
 const registry = baseRegistry();
 const scale = makeScale(0.5);

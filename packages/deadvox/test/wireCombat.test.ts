@@ -9,6 +9,7 @@ import { actorPoseInputFor } from '@skelly/engine/pose';
 import { actorAttackReachMetres, PLAYER_CHEST_METRES } from '@skelly/engine/sim';
 import { BlockEntities, makeScale, type Vec3, World, worldOpaque, worldSolid } from '@skelly/engine/world';
 import { expect, it } from 'vitest';
+import { ActorSystem } from './actorSystemFixture.ts';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
 import { dayStateAtHour } from './dayPhaseFixture.ts';
@@ -17,7 +18,6 @@ import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { FISTS_MELEE } from './fixtures/unarmed.ts';
 import { physicsFor } from './playerFixture.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
-import { ActorSystem } from './actorSystemFixture.ts';
 
 const THRUST_STRIKE = bodyStrikeClass('fixture_thrust_strike', { damage: 1 });
 const WRESTLE_STRIKE = bodyStrikeClass('fixture_wrestle_strike', { damage: 5 });

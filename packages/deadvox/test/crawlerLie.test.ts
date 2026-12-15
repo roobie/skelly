@@ -17,6 +17,7 @@ import { makeScale, type SolidAt, type Vec3 } from '@skelly/engine/world';
 import { MobActorMeshes as RenderMobActorMeshes } from '@skelly/presentation/render';
 import { describe, expect, it } from 'vitest';
 import { ragdollConfig } from '../src/product/ragdoll.ts';
+import { ActorSystem } from './actorSystemFixture.ts';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
 import { dayStateAtHour } from './dayPhaseFixture.ts';
@@ -25,7 +26,6 @@ import { LOOK_FIXTURE } from './lookFixture.ts';
 import { MobActorMeshes } from './mobActorsFixture.ts';
 import { physicsFor, WORLD_GRAVITY } from './playerFixture.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
-import { ActorSystem } from './actorSystemFixture.ts';
 
 const registry = baseRegistry();
 const FIGURES = stackActorFigureFiles(registry);

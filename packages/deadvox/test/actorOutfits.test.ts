@@ -364,9 +364,7 @@ describe('one actor outfit draw', () => {
       [103, 3, 100],
       [106, 3, 100],
     ] as [number, number, number][]) {
-      expect(support.has(world.actors.store.get(world.actors.add(type, position, undefined, mix))!.outfit!)).toBe(
-        true,
-      );
+      expect(support.has(world.actors.store.get(world.actors.add(type, position, undefined, mix))!.outfit!)).toBe(true);
     }
     const onlyEmpty = runtime({
       ...registry,

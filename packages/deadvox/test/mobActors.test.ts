@@ -94,8 +94,8 @@ import { TEST_SENSE_TUNING } from './senseFixture.ts';
 const hearingGazeTarget = (target: Vec3, id: number, time: number): Vec3 =>
   renderHearingGazeTarget(target, id, time, LOOK_FIXTURE.mobActors.hearingGazeJitter);
 
-import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { ActorSystem } from './actorSystemFixture.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 
 interface TestDebris {
   elapsed: number;

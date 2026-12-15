@@ -4,6 +4,7 @@ import type { Actor, PlayerSense } from '@skelly/engine/sim';
 import { makeScale, stepBody, type Vec3 } from '@skelly/engine/world';
 import { PerspectiveCamera } from 'three';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { ActorSystem } from './actorSystemFixture.ts';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
 import { dayStateAtHour } from './dayPhaseFixture.ts';
@@ -11,7 +12,6 @@ import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { MobActorMeshes } from './mobActorsFixture.ts';
 import { createPlayerBody, physicsFor, steer } from './playerFixture.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
-import { ActorSystem } from './actorSystemFixture.ts';
 
 const registry = baseRegistry();
 const FIGURES = stackActorFigureFiles(registry);
