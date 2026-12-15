@@ -139,6 +139,7 @@ describe('production vehicle ownership', () => {
           instances: snapshot.world.vehicles.instances.filter((entry) => entry.id === vehicleId),
           ended: [],
           unsettled: [],
+          swings: [],
         }),
       ]
         .filter(({ path }) => path.startsWith('world.vehicles'))

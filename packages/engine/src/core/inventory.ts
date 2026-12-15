@@ -754,7 +754,7 @@ export class Inventory {
     entities?: BlockEntities,
     {
       character = DEFAULT_HANDED_CHARACTER,
-      vehicles: vehiclesState = { nextId: 1, instances: [], ended: [], unsettled: [] },
+      vehicles: vehiclesState = { nextId: 1, instances: [], ended: [], unsettled: [], swings: [] },
       actors = [],
     }: {
       character?: HandedCharacter;

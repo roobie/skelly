@@ -129,6 +129,11 @@ export interface VehicleInstancesState {
    * is not saved, so a load finds each at its placement, where a body may have walked in since, and it waits there.
    */
   unsettled: number[];
+  /**
+   * The parts still swinging to rest, by build and fitting, so a load admits a seat on the same simulation second an
+   * uninterrupted session would. A part that has come to rest keeps none.
+   */
+  swings: { id: number; fittingId: string; swing: PartSwing }[];
 }
 export type VehicleInstance = VehicleBuild<Item>;
 
@@ -214,6 +219,25 @@ const assertPlacements = (values: readonly VehiclePlacement[]): void => {
   }
 };
 
+const assertSwings = (
+  swings: VehicleInstancesState['swings'],
+  fitted: (id: number, fittingId: string) => boolean | undefined,
+): void => {
+  const seen = new Set<string>();
+  for (const { id, fittingId, swing } of swings) {
+    const key = `${id}:${fittingId}`;
+    if (
+      seen.has(key) ||
+      !fitted(id, fittingId) ||
+      ![swing.from, swing.to, swing.startSimSeconds, swing.durationSimSeconds].every(Number.isFinite) ||
+      swing.durationSimSeconds <= 0
+    ) {
+      throw new Error('Invalid part swing');
+    }
+    seen.add(key);
+  }
+};
+
 export const assertVehicleState = (state: VehicleInstancesState): void => {
   const store = new MapEntityStore<VehicleBuild<ItemState>>();
   store.restore(
@@ -230,6 +254,7 @@ export const assertVehicleState = (state: VehicleInstancesState): void => {
   ) {
     throw new Error('Invalid unsettled vehicle ids');
   }
+  assertSwings(state.swings, (id, fittingId) => store.get(id)?.fittings.some((fitting) => fitting.id === fittingId));
   const keys = new Set<string>();
   for (const { vehicle } of state.instances) {
     if (ended.has(vehicle.placementKey)) {
@@ -521,7 +546,7 @@ export class VehicleInstances {
       throw new Error('Duplicate vehicle placement key');
     }
     validateBuild(registry, vehicle);
-    assertVehicleState({ nextId: 2, instances: [{ id: 1, vehicle }], ended: [], unsettled: [] });
+    assertVehicleState({ nextId: 2, instances: [{ id: 1, vehicle }], ended: [], unsettled: [], swings: [] });
     const id = this.store.add(vehicle);
     this.changed(id);
     return id;
@@ -537,7 +562,7 @@ export class VehicleInstances {
       throw new Error('Duplicate vehicle placement key');
     }
     validateBuild(registry, vehicle);
-    assertVehicleState({ nextId: 2, instances: [{ id: 1, vehicle }], ended: [], unsettled: [] });
+    assertVehicleState({ nextId: 2, instances: [{ id: 1, vehicle }], ended: [], unsettled: [], swings: [] });
     if (!this.store.replace(id, vehicle)) {
       throw new Error(`Unknown vehicle ${id}`);
     }
@@ -646,6 +671,9 @@ export class VehicleInstances {
       })),
       ended: [...this.ended],
       unsettled: [...this.records].flatMap(([id]) => (this.carries.has(id) || this.waiting.has(id) ? [id] : [])),
+      swings: [...this.swings].flatMap(([id, byFitting]) =>
+        [...byFitting].map(([fittingId, swing]) => ({ id, fittingId, swing: { ...swing } })),
+      ),
     });
   }
 
@@ -667,6 +695,12 @@ export class VehicleInstances {
     this.waiting.clear();
     for (const id of state.unsettled) {
       this.waiting.add(id);
+    }
+    this.swings.clear();
+    for (const { id, fittingId, swing } of state.swings) {
+      const byFitting = this.swings.get(id) ?? new Map<string, PartSwing>();
+      byFitting.set(fittingId, { ...swing });
+      this.swings.set(id, byFitting);
     }
     this.journal.restart();
   }

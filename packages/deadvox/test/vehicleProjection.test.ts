@@ -447,6 +447,27 @@ describe('production vehicle projection', () => {
     expectDrawn(start + seconds * 2);
   });
 
+  it('replaces the swings an owner held with the saved ones when its state is restored', () => {
+    const { inventory } = createRuntime();
+    const id = inventory.registerVehicle(spec('projection.swings'));
+    const { vehicles } = inventory;
+    const [fittingId] = vehicles
+      .get(id)!
+      .fittings.filter(({ item }) => registry.items.get(item.type)?.vehicle?.opening !== undefined)
+      .map((fitting) => fitting.id);
+    const saved = vehicles.snapshotState();
+    expect(saved.swings, 'nothing swings before').toEqual([]);
+
+    vehicles.swingOpen(registry, id, { fittingId: fittingId!, open: true }, 5);
+    const swinging = vehicles.snapshotState();
+    expect(swinging.swings.map((entry) => entry.fittingId)).toEqual([fittingId]);
+
+    vehicles.restoreState(registry, saved);
+    expect(vehicles.swingOf(id, fittingId!), 'a stale swing is dropped').toBeUndefined();
+    vehicles.restoreState(registry, swinging);
+    expect(vehicles.swingOf(id, fittingId!), 'a saved swing returns').toEqual(swinging.swings[0]!.swing);
+  });
+
   it("anchors a vehicle's sky samples against its own cells, which alone key its render", () => {
     const anchorsOf = (neighbour: boolean) => {
       const { inventory } = createRuntime();
