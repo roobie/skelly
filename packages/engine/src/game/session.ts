@@ -276,13 +276,13 @@ import { type DoorOutcome, type LeaveOutcome, PlayerSeat, type SitOutcome } from
 import { selectPrimaryAction } from './primaryAction.ts';
 import { Quickbar } from './quickbar.ts';
 import { RestController } from './rest.ts';
+import { type SeatAdmission, type SeatRefusal, seatRefusalText } from './seatAdmission.ts';
 import { Sharpening } from './sharpening.ts';
 import { ACTIVE_ACTOR_RATE } from './simulationRates.ts';
 import { StanceController } from './stance.ts';
 import { Survival } from './survival.ts';
 import { ThrowCharge } from './throwCharge.ts';
 import { UNPACK_ACTION, Unpacking } from './unpacking.ts';
-import { type SeatAdmission, type SeatRefusal, seatRefusalText } from './seatAdmission.ts';
 import { partOperating, registerVehiclePartAction, VEHICLE_PART_ACTION } from './vehiclePartAction.ts';
 import { vehicleStanding } from './vehicleStanding.ts';
 import { registerWindowAction } from './windowAction.ts';
@@ -1053,16 +1053,21 @@ export const createSession = (options: SessionOptions) => {
    * offer, the held choices and the command read, so they cannot disagree. Only the build's driver's seat is a target;
    * it is admitted when the player is on foot, within reach of the seat itself, and the way in is open and clear.
    */
+  const seatRefusal = (vehicleId: number, fittingId: string): SeatRefusal | undefined => {
+    if (playerSeat.occupied) {
+      return 'alreadySeated';
+    }
+    if (!seatInReach(vehicleId, fittingId)) {
+      return 'tooFar';
+    }
+    return playerSeat.entryRefusal(vehicleId, fittingId, body);
+  };
   const seatAdmission = (vehicleId: number, fittingId: string): SeatAdmission => {
     const vehicle = inventory.vehicles.get(vehicleId);
     if (!vehicle || driverSeatOf(registry, vehicle)?.fittingId !== fittingId) {
       return { kind: 'notDriverSeat' };
     }
-    const cause: SeatRefusal | undefined = playerSeat.occupied
-      ? 'alreadySeated'
-      : !seatInReach(vehicleId, fittingId)
-        ? 'tooFar'
-        : playerSeat.entryRefusal(vehicleId, fittingId, body);
+    const cause = seatRefusal(vehicleId, fittingId);
     return cause === undefined
       ? { kind: 'admitted' }
       : { kind: 'refused', cause, reason: seatRefusalText(registry, cause) };

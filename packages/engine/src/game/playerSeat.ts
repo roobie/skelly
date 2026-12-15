@@ -59,8 +59,7 @@ const besideBox = (body: Body, x: number, z: number, box: Box): boolean => {
  */
 function* clearOf(
   body: Body,
-  from: Readonly<Vec3>,
-  [dx, , dz]: Readonly<Vec3>,
+  { from, direction: [dx, , dz] }: { readonly from: Readonly<Vec3>; readonly direction: Readonly<Vec3> },
   boxes: readonly Box[],
   reach: number,
 ): Generator<readonly [number, number]> {
@@ -225,7 +224,7 @@ export class PlayerSeat {
    */
   private routeTo({ vehicleId, fittingId }: VehicleSeat): SeatRoute | RouteRefusal | 'noSeat' {
     const { registry, vehicles, blockSize, solidExceptVehicle, operating } = this.options;
-    const route = seatRoute(registry, vehicles, blockSize, vehicleId, fittingId);
+    const route = seatRoute(registry, vehicles, blockSize, { vehicleId, fittingId });
     if (typeof route === 'string') {
       return route;
     }
@@ -238,7 +237,7 @@ export class PlayerSeat {
         return 'doorShut';
       }
     }
-    return passageBlocked(registry, vehicles, blockSize, vehicleId, route, solidExceptVehicle) ? 'blocked' : route;
+    return passageBlocked(registry, vehicles, blockSize, { route, solidExceptVehicle }) ? 'blocked' : route;
   }
 
   private placeOf(seat: VehicleSeat): SeatPlace | undefined {
@@ -298,7 +297,7 @@ export class PlayerSeat {
     for (let along = 0; along <= halfSpan; along += STEP_OUT_BLOCKS) {
       for (const offset of along === 0 ? [0] : [along, -along]) {
         const from: Vec3 = [centre[0] + route.span[0] * offset, 0, centre[2] + route.span[2] * offset];
-        for (const step of clearOf(body, from, route.outward, boxes, reach)) {
+        for (const step of clearOf(body, { from, direction: route.outward }, boxes, reach)) {
           const spot = footing(step);
           if (spot) {
             return spot;

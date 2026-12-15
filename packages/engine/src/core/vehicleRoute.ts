@@ -8,6 +8,8 @@ import { type SeatPlace, seatDoorOf, seatPlaceOf } from './vehicleSeat.ts';
 
 /** How a body passes between a seat and the outside, in world metres and the build's frame where it stands now. */
 export interface SeatRoute {
+  /** The build the route belongs to. */
+  readonly vehicleId: number;
   /** The fitting whose opening is passed; undefined for a seat in an open cab, which has none. */
   readonly opening: string | undefined;
   /** The opening's closed footprint: the passage, which the host and the world must leave clear. */
@@ -63,8 +65,7 @@ export const seatRoute = (
   registry: Registry,
   vehicles: VehicleInstances,
   blockSize: number,
-  vehicleId: number,
-  fittingId: string,
+  { vehicleId, fittingId }: { readonly vehicleId: number; readonly fittingId: string },
 ): SeatRoute | NoRoute => {
   const vehicle = vehicles.get(vehicleId);
   const seat = vehicle && seatPlaceOf(registry, vehicle, fittingId);
@@ -88,6 +89,7 @@ export const seatRoute = (
   const through = thinnest === 2 ? 2 : 0;
   const side = Math.sign(middle[through]! - hips[through]!) || Math.sign(hips[through]!) || 1;
   return {
+    vehicleId,
     opening,
     passage: closed.map((box) => poseBox(frame, box)),
     centre: applyPose(frame, middle),
@@ -96,6 +98,12 @@ export const seatRoute = (
     halfSpan: length(through === 0 ? 2 : 0) / 2,
   };
 };
+
+/** What the passage of a route is checked against besides the build: the world's solids, outside the build itself. */
+interface PassageWorld {
+  readonly route: SeatRoute;
+  readonly solidExceptVehicle: (vehicleId: number, x: number, y: number, z: number) => boolean;
+}
 
 /**
  * Whether the passage is blocked: a part that has moved into it, a swung panel, or kit stowed in it still overlaps it,
@@ -106,9 +114,7 @@ export const passageBlocked = (
   registry: Registry,
   vehicles: VehicleInstances,
   blockSize: number,
-  vehicleId: number,
-  { passage }: SeatRoute,
-  solidExceptVehicle: (vehicleId: number, x: number, y: number, z: number) => boolean,
+  { route: { vehicleId, passage }, solidExceptVehicle }: PassageWorld,
 ): boolean => {
   const vehicle = vehicles.get(vehicleId);
   if (!vehicle) {

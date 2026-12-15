@@ -6,14 +6,7 @@ export default {
       lootContext: { usage: [], tier: 'Tier1' },
       size: [5, 6, 1],
       palette: { d: 'dirt' },
-      layers: [
-        ['ddddd'],
-        ['ddddd'],
-        ['ddddd'],
-        ['ddddd'],
-        ['ddddd'],
-        ['ddddd'],
-      ],
+      layers: [['ddddd'], ['ddddd'], ['ddddd'], ['ddddd'], ['ddddd'], ['ddddd']],
     },
   ],
 };

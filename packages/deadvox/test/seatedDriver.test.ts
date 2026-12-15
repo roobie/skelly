@@ -5,6 +5,7 @@ import { createSession, IDLE, type LeaveOutcome } from '@skelly/engine/session';
 import {
   type CarriedVehicle,
   driverSeatOf,
+  type SeatRoute,
   seatDoorOf,
   seatRoute,
   type VehicleInstance,
@@ -98,6 +99,18 @@ const placedExtent = (blueprint: string) => {
   return extentOf(VehicleParts.of(registry, probe.vehicles, blockSize).boxesOf(id));
 };
 
+/** The route through the door of build `id`'s driver seat. */
+const driverRoute = (vehicles: Inventory['vehicles'], id: number): SeatRoute => {
+  const route = seatRoute(registry, vehicles, blockSize, {
+    vehicleId: id,
+    fittingId: driverSeatOf(registry, vehicles.get(id)!)!.fittingId,
+  });
+  if (typeof route === 'string') {
+    throw new Error(`The build has no route to its driver's seat: ${route}`);
+  }
+  return route;
+};
+
 /**
  * Where a body stands on the outer side of the build's driver door, in blocks: `out` blocks out from the opening, and
  * `along` blocks from its middle along it. Read before any session exists, so the player can start there.
@@ -105,16 +118,7 @@ const placedExtent = (blueprint: string) => {
 const besideDoor = (blueprint: string, out = 1, along = 0): Vec3 => {
   const probe = probeInventory();
   const id = probe.registerVehicle({ blueprint, placementKey: 'seated.probe', origin: ORIGIN, facing: 'n' });
-  const route = seatRoute(
-    registry,
-    probe.vehicles,
-    blockSize,
-    id,
-    driverSeatOf(registry, probe.vehicles.get(id)!)!.fittingId,
-  );
-  if (typeof route === 'string') {
-    throw new Error(`The ${blueprint} build has no route to its driver's seat`);
-  }
+  const route = driverRoute(probe.vehicles, id);
   return [0, 1, 2].map((axis) =>
     axis === 1 ? 1 : route.centre[axis]! / blockSize + route.outward[axis]! * out + route.span[axis]! * along,
   ) as Vec3;
@@ -281,13 +285,10 @@ describe('a driver who takes the wheel and drives off', () => {
       f.carry(true, pose);
       f.carry(false, pose);
       const door = openSeatDoor(f);
-      const route = seatRoute(
-        registry,
-        f.session.inventory.vehicles,
-        blockSize,
-        f.id,
-        f.session.seat.occupied!.fittingId,
-      );
+      const route = seatRoute(registry, f.session.inventory.vehicles, blockSize, {
+        vehicleId: f.id,
+        fittingId: f.session.seat.occupied!.fittingId,
+      });
       const outcome = f.session.seat.leave();
       const [x, y, z] = f.session.body.pos;
       f.run();
@@ -349,16 +350,7 @@ describe('a driver who takes the wheel and drives off', () => {
      * for a body to stand between; the wall's place across the build, in blocks.
      */
     const wallBeside = (f: ReturnType<typeof fixture>) => {
-      const route = seatRoute(
-        registry,
-        f.session.inventory.vehicles,
-        blockSize,
-        f.id,
-        driverSeatOf(registry, f.session.inventory.vehicles.get(f.id)!)!.fittingId,
-      );
-      if (typeof route === 'string') {
-        throw new Error('The build has no route to its seat');
-      }
+      const route = driverRoute(f.session.inventory.vehicles, f.id);
       const axis = Math.abs(route.outward[0]) > 0.5 ? 0 : 2;
       const side = Math.sign(route.outward[axis]!);
       const edge = side > 0 ? f.parked.max[axis] : f.parked.min[axis];
@@ -569,7 +561,7 @@ describe('a driver who takes the wheel and drives off', () => {
   it('refuses a driver seat while something solid stands in the opening of its door, and admits it once clear', () => {
     const { f, blueprint, seat, door } = outsideDoor();
     setDoor(f, door, true);
-    const route = seatRoute(registry, f.session.inventory.vehicles, blockSize, f.id, seat);
+    const route = seatRoute(registry, f.session.inventory.vehicles, blockSize, { vehicleId: f.id, fittingId: seat });
     if (typeof route === 'string') {
       throw new Error(`The ${blueprint} build has no route to its seat`);
     }
@@ -605,7 +597,10 @@ describe('a driver who takes the wheel and drives off', () => {
     const vehicle = probe.session.inventory.vehicles.get(probe.id)!;
     const seat = driverSeatOf(registry, vehicle)!.fittingId;
     const door = seatDoorOf(registry, vehicle, seat)!;
-    const route = seatRoute(registry, probe.session.inventory.vehicles, blockSize, probe.id, seat);
+    const route = seatRoute(registry, probe.session.inventory.vehicles, blockSize, {
+      vehicleId: probe.id,
+      fittingId: seat,
+    });
     if (typeof route === 'string') {
       throw new Error(`The ${blueprint} build has no route to its seat`);
     }
@@ -797,13 +792,10 @@ describe('a driver who takes the wheel and drives off', () => {
     const f = fixture(undefined, seatedBlueprints.find(hasSeatDoor));
     f.session.seat.sit(f.id);
     openSeatDoor(f);
-    const route = seatRoute(
-      registry,
-      f.session.inventory.vehicles,
-      blockSize,
-      f.id,
-      f.session.seat.occupied!.fittingId,
-    );
+    const route = seatRoute(registry, f.session.inventory.vehicles, blockSize, {
+      vehicleId: f.id,
+      fittingId: f.session.seat.occupied!.fittingId,
+    });
     if (typeof route === 'string') {
       throw new Error('The build has no route to its seat');
     }
