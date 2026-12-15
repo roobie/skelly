@@ -168,8 +168,8 @@ Every opt-in selection loads the defaults, so without reuse validate would pay t
 again for each one, and the run would grow with the opt-ins times the defaults' content, which is
 what bounds the bundle build's validation step. A check is therefore reused against the most
 recent result computed for it, and run again only where the selection changed a registry entry
-that result read, or added or removed one it looked for. It also runs again when an unrelated
-selection came between, as only the latest result is kept. The stack's opt-ins are split across
+that result read, or added or removed one it looked for. A selection that changed what a check
+read replaces the kept result, so returning to the defaults afterwards runs it again. The stack's opt-ins are split across
 shard processes, and each warms its own reuse. The reads are recorded as the check makes them, so
 no list of its inputs can fall behind the code. A map kit compiles the pieces it places itself,
 because a cache shared between kits would hide the reads of the kit that filled it. See
