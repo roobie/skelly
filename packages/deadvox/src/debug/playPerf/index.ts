@@ -29,10 +29,10 @@ interface Run {
 /** The recorder of play frames the debug panel starts and stops; stopping offers the recording as a JSON file. */
 export const createPlayPerf = (hooks: DebugHooks, files: Files, frameCap: number): PlayPerf => {
   let run: Run | undefined;
-  const setShadowTiming = (on: boolean): void => {
+  const setShadowMeasuring = (on: boolean): void => {
     const { shadows } = hooks.engine;
     if (shadows) {
-      shadows.timeFrames = on;
+      shadows.measurePassCosts = on;
     }
   };
 
@@ -75,7 +75,7 @@ export const createPlayPerf = (hooks: DebugHooks, files: Files, frameCap: number
     const { recorder, unlisten } = run;
     run = undefined;
     unlisten();
-    setShadowTiming(false);
+    setShadowMeasuring(false);
     if (recorder.frames === 0) {
       hooks.showNotice('Play recording kept no frames');
       return;
@@ -86,7 +86,7 @@ export const createPlayPerf = (hooks: DebugHooks, files: Files, frameCap: number
 
   const start = (): void => {
     const recorder = new PlayPerfRecorder(headerNow(), performance.now());
-    setShadowTiming(true);
+    setShadowMeasuring(true);
     run = { recorder, unlisten: listenToInterruptions(recorder) };
     hooks.showNotice('Recording play frames');
   };

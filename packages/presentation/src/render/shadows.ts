@@ -245,7 +245,7 @@ export class Shadows {
   readonly itemStats = { cpuRealMs: 0, faces: 0, active: 0, culled: 0, rebuilt: false, redraws: [] as number[] };
   private readonly frameSums = new ShadowFrameAccumulator();
   /** Whether each draw's shadow passes are timed, which costs two clock reads a frame; the play recorder turns it on. */
-  timeFrames = false;
+  measurePassCosts = false;
   /** What the flashlight's pass looks through: layer 0 plus the shadow crowd, so the player's figure
    * (layer 1) is left out while the selected crowd figures still cast. */
   private readonly torchView = new PerspectiveCamera();
@@ -545,7 +545,7 @@ export class Shadows {
     if (scene !== this.scene) {
       return;
     }
-    if (!this.timeFrames) {
+    if (!this.measurePassCosts) {
       this.drawSceneMaps(draw, scene, camera, observer);
       return;
     }
