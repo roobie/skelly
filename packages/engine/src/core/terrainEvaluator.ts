@@ -78,6 +78,8 @@ const mod = (n: number, m: number) => ((n % m) + m) % m;
 export function createTerrainEvaluator(plan: TerrainPlan) {
   const { site } = plan;
   let evaluated: { surface?: Surface; stamp?: (chunk: Chunk) => void };
+  // One ground serves the terrain and its cover, so the site's tracks are indexed once.
+  let ground: ReturnType<typeof createAuthoredGround> | undefined;
   switch (site.kind) {
     case 'natural':
       evaluated = {};
@@ -102,9 +104,10 @@ export function createTerrainEvaluator(plan: TerrainPlan) {
       break;
     }
     case 'authored':
+      ground = createAuthoredGround(site.ground);
       evaluated = createAuthoredTerrain({
         ...site.data,
-        ground: createAuthoredGround(site.ground),
+        ground,
         placements: site.placements,
       });
       break;
@@ -137,7 +140,7 @@ export function createTerrainEvaluator(plan: TerrainPlan) {
   const terrain = { ...plan, ...evaluated, stamp };
   const { surface } = evaluated;
   const cover =
-    site.kind === 'authored' && site.cover ? createBaselineCover({ ...site.cover, ground: site.ground }) : undefined;
+    site.kind === 'authored' && site.cover && ground ? createBaselineCover({ ...site.cover, ground }) : undefined;
   return {
     densityAt: (x: number, z: number) => cover?.densityAt(x, z) ?? 0,
     plan,

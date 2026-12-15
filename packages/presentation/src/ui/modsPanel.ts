@@ -86,8 +86,9 @@ export const chooseMods = async (
   root: HTMLElement,
   text: ModsText,
   intake: ModIntake,
-  storage: ModStore = new ModStorage(),
+  options: { debug: boolean; debugPackText: (name: string) => string; storage?: ModStore },
 ): Promise<ModEvaluation> => {
+  const storage = options.storage ?? new ModStorage();
   let initial: BrowserMod[] = [];
   let storageFailed = false;
   let invalidSelection = false;
@@ -177,8 +178,9 @@ export const chooseMods = async (
       busy = false;
       await update();
     };
+    const debugPackMessage = (name: string | undefined) => (name === undefined ? '' : options.debugPackText(name));
     const draw = () => {
-      const result = evaluateMods(intake, mods);
+      const result = evaluateMods(intake, mods, options.debug);
       const storageIssue = invalidSelection ? text.invalidSelection : text.storageFailed;
       render(
         html`
@@ -195,6 +197,7 @@ export const chooseMods = async (
         <button type="button" id="mods-add" ?disabled=${busy || storageFailed} @click=${paste}>${text.add}</button>
         <label>${text.upload}<input type="file" accept=".json,application/json" multiple ?disabled=${busy || storageFailed} @change=${upload}></label>
         <pre role="alert">${uploadError}</pre>
+        <pre role="alert">${debugPackMessage(result.debugOnlyPack)}</pre>
         <pre role="alert">${[...result.issues]
           .filter(([source]) => !mods.some((mod) => mod.source === source))
           .flatMap(([source, issues]) => issues.map((issue) => `${source} ${issue.path}: ${issue.message}`))
@@ -217,7 +220,7 @@ export const chooseMods = async (
         )}
         </ol>
         <button type="button" id="mods-start" ?disabled=${busy || !result.canStart} @click=${() => {
-          const selected = evaluateMods(intake, mods);
+          const selected = evaluateMods(intake, mods, options.debug);
           if (!busy && selected.canStart) {
             root.hidden = true;
             resolve(selected);

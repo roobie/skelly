@@ -1,6 +1,7 @@
 import type { LampReach, LampReachCache, LampReachTuning, PoweredLight } from '@skelly/engine/world';
-import { Data3DTexture, NearestFilter, RedFormat, ShaderChunk, UnsignedByteType, Vector4 } from 'three';
+import { Data3DTexture, NearestFilter, RedFormat, UnsignedByteType } from 'three';
 import { type MaterialPatches, materialPatch, replaceHook } from './materialPatches.ts';
+import { hasPointLights, POINT_SLOT, withPointSlotTerm } from './pointLightLoop.ts';
 import { SKY_RECEIVER_STEP } from './skyAnchor.ts';
 
 /** A play view's reach, patched into the materials; none where the session has no reach cache. */
@@ -22,9 +23,6 @@ export function installFixtureReach(
   return reach;
 }
 
-const LIGHTS_FRAGMENT_BEGIN = '#include <lights_fragment_begin>';
-const POINT_LIGHT_INFO_CALL = /getPointLightInfo\([^;]+\);/;
-
 /**
  * Drops each point light where the rules' wall check says a wall stops it
  * (`packages/engine/src/core/lampReach.ts`, `LampReachCache`), so the picture and the rules share one truth for light
@@ -39,7 +37,7 @@ export class FixtureReach {
   private readonly texture: Data3DTexture;
   private readonly data: Uint8Array;
   /** Per point-light slot: the grid's lowest corner in metres, and its layer in the texture. */
-  private readonly boxes: { value: Vector4[] };
+  private readonly boxes: { value: Float32Array };
   /** Per point-light slot: cells along each axis of the grid, 0 where it has none. */
   private readonly sizes: { value: Float32Array };
   private readonly grid: { value: Data3DTexture };
@@ -72,7 +70,7 @@ export class FixtureReach {
     this.texture.unpackAlignment = 1;
     this.texture.needsUpdate = true;
     this.grid = { value: this.texture };
-    this.boxes = { value: Array.from({ length: slots }, () => new Vector4()) };
+    this.boxes = { value: new Float32Array(slots * 4) };
     this.sizes = { value: new Float32Array(slots) };
     this.layers = Array.from({ length: slots }, () => ({ lamp: '', reach: undefined }));
   }
@@ -127,10 +125,10 @@ export class FixtureReach {
       state.reach = reach;
       this.sizes.value[slot] = reach?.size ?? 0;
       if (reach) {
-        this.boxes.value[slot]!.set(
-          ...(reach.origin.map((cell) => cell * this.cellMetres) as [number, number, number]),
-          layer,
-        );
+        for (let axis = 0; axis < 3; axis++) {
+          this.boxes.value[slot * 4 + axis] = reach.origin[axis]! * this.cellMetres;
+        }
+        this.boxes.value[slot * 4 + 3] = layer;
       }
     });
   }
@@ -140,20 +138,13 @@ export class FixtureReach {
   }
 
   private compile(shader: { uniforms: Record<string, unknown>; fragmentShader: string }): void {
-    if (!(shader.fragmentShader.includes(LIGHTS_FRAGMENT_BEGIN) || POINT_LIGHT_INFO_CALL.test(shader.fragmentShader))) {
+    if (!hasPointLights(shader.fragmentShader)) {
       return;
     }
     shader.uniforms.uReachGrid = this.grid;
     shader.uniforms.uReachBox = this.boxes;
     shader.uniforms.uReachSize = this.sizes;
     const offset = `float(${this.blockSize * SKY_RECEIVER_STEP})`;
-    const dropped = (chunk: string) =>
-      replaceHook(
-        chunk,
-        POINT_LIGHT_INFO_CALL,
-        `$&
-        directLight.color *= fixtureReach(UNROLLED_LOOP_INDEX, transpose(mat3(viewMatrix)) * (geometryPosition + geometryNormal * ${offset}) + cameraPosition);`,
-      );
     shader.fragmentShader = replaceHook(
       shader.fragmentShader,
       '#include <common>',
@@ -170,8 +161,9 @@ float fixtureReach(int slot, vec3 point) {
   return texelFetch(uReachGrid, ivec3(int(cell.x), int(cell.z), int(box.w) * ${this.edge} + int(cell.y)), 0).r;
 }`,
     );
-    shader.fragmentShader = shader.fragmentShader.includes(LIGHTS_FRAGMENT_BEGIN)
-      ? replaceHook(shader.fragmentShader, LIGHTS_FRAGMENT_BEGIN, dropped(ShaderChunk.lights_fragment_begin))
-      : dropped(shader.fragmentShader);
+    shader.fragmentShader = withPointSlotTerm(
+      shader.fragmentShader,
+      `directLight.color *= fixtureReach(${POINT_SLOT}, transpose(mat3(viewMatrix)) * (geometryPosition + geometryNormal * ${offset}) + cameraPosition);`,
+    );
   }
 }

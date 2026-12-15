@@ -21,8 +21,11 @@ export interface PileLayout {
   models: PiledModel[];
   /** Items without a model, or whose model isn't loaded. */
   bundle: Placed[];
+  /** The height the bundle rests at, in metres. */
+  bundleBase: number;
 }
 
+/** The bundle's width, as a fraction of its cell. */
 export const PILE_BUNDLE_WIDTH = 0.7;
 const PILE_BUNDLE_BASE_HEIGHT_METRES = 0.06;
 const PILE_BUNDLE_MAX_HEIGHT_METRES = 0.18;
@@ -37,17 +40,44 @@ export const pileBundleHeight = (registry: Registry, bundle: readonly Placed[]):
 };
 
 /**
- * Lays out a pile on its block of floor. The grid's x runs along the world's x and
- * its y along the world's z. `hasModel` says whether a model can be drawn yet.
+ * The height, in blocks, that what lies in a pile's cell rests at over the part of the cell from `low` to `high`, as
+ * fractions of the cell along x and z: the cell's floor, raised by any slope filling the cell.
+ */
+export type PileFloor = (
+  pos: Readonly<Vec3>,
+  low: readonly [number, number],
+  high: readonly [number, number],
+) => number;
+
+/** A floor that is the bottom of the pile's cell everywhere. */
+export const FLAT_FLOOR: PileFloor = ([, y]) => y;
+
+/** The height, in blocks, the bundle in the middle of a pile's cell rests at. */
+export const pileBundleBase = (pos: Readonly<Vec3>, floor: PileFloor = FLAT_FLOOR): number =>
+  floor(
+    pos,
+    [0.5 - PILE_BUNDLE_WIDTH / 2, 0.5 - PILE_BUNDLE_WIDTH / 2],
+    [0.5 + PILE_BUNDLE_WIDTH / 2, 0.5 + PILE_BUNDLE_WIDTH / 2],
+  );
+
+export interface PileLayoutOptions {
+  /** Whether a model can be drawn yet. */
+  readonly hasModel?: ((id: string) => boolean) | undefined;
+  readonly floor?: PileFloor | undefined;
+}
+
+/**
+ * Lays out a pile on its block of floor. The grid's x runs along the world's x and its y along the world's z. Each
+ * model, and the bundle, rests at the highest of the floor under it, so on a slope none sinks into it.
  */
 export const pileLayout = (
   registry: Registry,
   pile: Pile,
   blockSize: number,
-  hasModel: (id: string) => boolean = () => true,
+  { hasModel = () => true, floor = FLAT_FLOOR }: PileLayoutOptions = {},
 ): PileLayout => {
-  const layout: PileLayout = { models: [], bundle: [] };
-  const [bx, by, bz] = pile.pos;
+  const layout: PileLayout = { models: [], bundle: [], bundleBase: pileBundleBase(pile.pos, floor) * blockSize };
+  const [bx, , bz] = pile.pos;
   for (const placed of pile.items) {
     const def = defOf(registry, placed.item.type);
     if (def.model === undefined || !hasModel(def.model)) {
@@ -57,13 +87,15 @@ export const pileLayout = (
     const [w, h] = footprint(def, placed.rotated!);
     // A model's ground form lies with its long side on x; the item's long side is its size's longer one.
     const alongX = def.size[0] >= def.size[1] !== placed.rotated;
+    const low = [placed.x! / PILE_GRID.w, placed.y! / PILE_GRID.h] as const;
+    const high = [(placed.x! + w) / PILE_GRID.w, (placed.y! + h) / PILE_GRID.h] as const;
     layout.models.push({
       placed,
       model: def.model,
       at: [
-        (bx + (placed.x! + w / 2) / PILE_GRID.w) * blockSize,
-        by * blockSize,
-        (bz + (placed.y! + h / 2) / PILE_GRID.h) * blockSize,
+        (bx + (low[0] + high[0]) / 2) * blockSize,
+        floor(pile.pos, low, high) * blockSize,
+        (bz + (low[1] + high[1]) / 2) * blockSize,
       ],
       yaw: alongX ? 0 : Math.PI / 2,
     });
@@ -75,16 +107,21 @@ export const pileItemPosition = (
   registry: Registry,
   pile: Pile,
   itemUid: number,
-  { blockSize, hasModel = () => true }: { blockSize: number; hasModel?: (id: string) => boolean },
+  { blockSize, ...options }: PileLayoutOptions & { blockSize: number },
 ): Vec3 | undefined => {
-  const layout = pileLayout(registry, pile, blockSize, hasModel);
+  const layout = pileLayout(registry, pile, blockSize, options);
   const model = layout.models.find(({ placed }) => placed.item.uid === itemUid);
   if (model) {
     return model.at;
   }
-  if (!layout.bundle.some(({ item }) => item.uid === itemUid)) {
-    return undefined;
-  }
-  const height = pileBundleHeight(registry, layout.bundle);
-  return [(pile.pos[0] + 0.5) * blockSize, pile.pos[1] * blockSize + height / 2, (pile.pos[2] + 0.5) * blockSize];
+  return layout.bundle.some(({ item }) => item.uid === itemUid)
+    ? pileBundlePosition(registry, pile, layout, blockSize)
+    : undefined;
 };
+
+/** Where the bundle's middle lies, in metres. */
+export const pileBundlePosition = (registry: Registry, pile: Pile, layout: PileLayout, blockSize: number): Vec3 => [
+  (pile.pos[0] + 0.5) * blockSize,
+  layout.bundleBase + pileBundleHeight(registry, layout.bundle) / 2,
+  (pile.pos[2] + 0.5) * blockSize,
+];

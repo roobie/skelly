@@ -1,9 +1,45 @@
 {
   "models": [
     {
+      "anchors": {
+        "support": [0, 0, 0]
+      },
+      "drawnBounds": {
+        "max": [0.09200000017881393, 0.08399999886751175, 0.0560000017285347],
+        "min": [-0.09000000357627869, 0, -0.0560000017285347]
+      },
+      "file": "assets/models/breach_charge.glb",
+      "grip": {
+        "at": [0, 0.024999999999999998, 0],
+        "turn": [90, -90, 0]
+      },
+      "hold": "upright",
+      "id": "breach_charge",
+      "itemPresentation": {
+        "materials": ["polymer", "metal", "metal", "metal", "metal", "cloth"],
+        "supply": {
+          "kind": "none"
+        },
+        "wear": "core"
+      },
+      "paintable": ["body"],
+      "parts": {
+        "breach_charge": {
+          "centreOfMass": [0.0008808054179355483, 0.02343458024635244, 0.0003944093450297712],
+          "massKg": 1,
+          "node": "breach_charge:compound"
+        }
+      },
+      "roll": 0
+    },
+    {
+      "drawnBounds": {
+        "max": [0.035999998450279236, 0.09200000017881393, 0.03999999910593033],
+        "min": [-0.03200000151991844, 0, -0.03200000151991844]
+      },
       "file": "assets/models/frag_grenade.glb",
       "grip": {
-        "at": [0, 0.033000000000000002, 0],
+        "at": [0, 0.033, 0],
         "turn": [90, -90, 0]
       },
       "hold": "upright",
@@ -23,8 +59,8 @@
       },
       "parts": {
         "grenade": {
-          "centreOfMass": [0.00048476986643605286, 0.036976458153166157, 0.00010512155280099939],
-          "massKg": 0.40000000000000002,
+          "centreOfMass": [0.00048476986643605286, 0.03697645815316616, 0.00010512155280099939],
+          "massKg": 0.4,
           "node": "grenade:grenade"
         }
       },

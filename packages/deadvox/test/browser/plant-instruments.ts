@@ -50,7 +50,7 @@ export function plantInstrumentsProof() {
     return brightness;
   };
   const band = bands.find((entry) => look.dial.bands[entry.word] !== undefined)!;
-  const reading = { enabled: true, producing: true, band, failures: [] };
+  const reading = { enabled: true, producing: true, band, failures: [], load: 0 };
   try {
     instrument.update(reading, 0);
     const runningDark = sample();
@@ -73,6 +73,7 @@ export function plantInstrumentsProof() {
       producing: false,
       band: undefined,
       failures: [{ slot: look.flags[0]!.slot, cause: 'insufficient' as const }],
+      load: 0,
     };
     instrument.update(stopped, 0);
     const stoppedAngle = instrument.pin.rotation.z;

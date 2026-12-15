@@ -19,6 +19,7 @@ import { posedHumanoidRegionBoxes } from '@skelly/engine/internal/core/actorRegi
 import type { AgentMode } from '@skelly/engine/internal/core/actorState.ts';
 import type { ActorSystemOptions } from '@skelly/engine/internal/core/actorSystem.ts';
 import { validateContent } from '@skelly/engine/internal/core/content.ts';
+import { deadActor } from '@skelly/engine/internal/core/deadBody.ts';
 import { MapEntityStore } from '@skelly/engine/internal/core/entities.ts';
 import { initialActorFootstepClock } from '@skelly/engine/internal/core/footsteps.ts';
 import { Rng } from '@skelly/engine/math';
@@ -93,6 +94,7 @@ import { TEST_SENSE_TUNING } from './senseFixture.ts';
 const hearingGazeTarget = (target: Vec3, id: number, time: number): Vec3 =>
   renderHearingGazeTarget(target, id, time, LOOK_FIXTURE.mobActors.hearingGazeJitter);
 
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { ActorSystem } from './zombieSystemFixture.ts';
 
 interface TestDebris {
@@ -458,6 +460,7 @@ const makeActor = (
   const type = options.type ?? SHAMBLER;
   return {
     worn: {},
+    carry: [],
     agent: {
       home: [...position],
       mode: 'idle' as AgentMode,
@@ -545,6 +548,7 @@ const incapacitate = (
       lit: false,
       lightSeenFrom: 0,
       eyeHeightMetres: 1.3,
+      chestHeightMetres: FIXTURE_CHEST_METRES,
     }),
     dayPhase: () => dayStateAtHour(12),
     hurtPlayer: () => undefined,
@@ -592,6 +596,29 @@ const renderedHead = (renderer: MobActorMeshes, id: number): { readonly forward:
     center: turned(applyPoint(head, [0, 0, 0])),
   };
 };
+
+describe('saved body variants', () => {
+  it('skips an undrawn saved variant without interrupting other saved bodies', () => {
+    const [drawn, omitted] = SHAMBLER.figureSeeds!;
+    expect(drawn).toBeDefined();
+    expect(omitted).toBeDefined();
+    const skipped = deadActor(1, 1, makeActor([0, 0, 0], [0, 0, -1], [], { figureSeed: omitted! }), 1);
+    const shown = deadActor(2, 2, makeActor([2, 0, 0], [0, 0, -1], [], { figureSeed: drawn! }), 1);
+    const savedBodies = new Map([
+      [skipped.id, skipped],
+      [shown.id, shown],
+    ]);
+    const renderer = new MobActorMeshes(0.5, 4, { actors: registry.actors, poolSize: 1, savedBodies });
+    try {
+      expect(() => renderer.sync(new MapEntityStore<Actor>(), 0, 1)).not.toThrow();
+      expect(renderer.isTracked(skipped.sourceActorId!)).toBe(false);
+      expect(renderer.isTracked(shown.sourceActorId!)).toBe(true);
+      expect(savedBodies.get(skipped.id)).toBe(skipped);
+    } finally {
+      renderer.dispose();
+    }
+  });
+});
 
 describe('facing convention', () => {
   it('renders a +X-facing zombie with its local forward along +X in world', () => {
@@ -1039,7 +1066,8 @@ describe('MobActorMeshes', () => {
 
   it('drips from the acid mouth and bursts the sac at death without changing the zombie', () => {
     const acid = registry.actors.get('acid_zombie')!;
-    const effects = new AcidEffects(0.5, WORLD_GRAVITY, 1);
+    const terrain = new ChunkMeshes(0.5, registry);
+    const effects = new AcidEffects(0.5, WORLD_GRAVITY, 1, terrain);
     const bursts: Vec3[] = [];
     const renderer = new MobActorMeshes(0.5, 2, {
       actors: registry.actors,
@@ -1090,6 +1118,7 @@ describe('MobActorMeshes', () => {
     } finally {
       renderer.dispose();
       effects.dispose();
+      terrain.dispose();
     }
   });
 

@@ -272,13 +272,14 @@ describe('waking with an alarm', () => {
     if (!onset) {
       throw new Error('Sleep did not enter its onset phase');
     }
-    const wakeAt = rest.action?.wakeAt;
+    const wakeAt = rest.action?.wakeAtGameTimestamp;
     if (wakeAt === undefined) {
       throw new Error('Sleep fixture has no selected wake time');
     }
-    expect(onset.durationGameSeconds / sim.clock.ratio).toBeGreaterThan(wakeAt - sim.time);
+    const gameSecondsLeft = wakeAt - sim.calendar;
+    expect(onset.durationGameSeconds).toBeGreaterThan(gameSecondsLeft);
 
-    const deadlineTick = wakeAt + simSeconds(1);
+    const deadlineTick = sim.time + gameSecondsLeft / sim.clock.ratio + simSeconds(1);
     for (let frame = 0; frame < 10 && sim.time < deadlineTick; frame++) {
       expect(sim.frame(simSeconds(30), deadlineTick)).toBeGreaterThan(0);
     }

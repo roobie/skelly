@@ -4,7 +4,7 @@ import { Inventory, itemFlightPoint } from '@skelly/engine/inventory';
 import { reachTuning } from '@skelly/engine/sim';
 import { ItemThrows } from '@skelly/presentation/internal/render/itemThrows.ts';
 import { PileMeshes } from '@skelly/presentation/render';
-import { BoxGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, Vector3 } from 'three';
+import { Box3, BoxGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, Vector3 } from 'three';
 import { expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
 import { presentationFlight } from './itemFlightFixture.ts';
@@ -43,6 +43,94 @@ it('moves a pile fall clone in world space without moving its frozen landed mode
   expect(landed.getWorldPosition(new Vector3()).y).toBeCloseTo(start.y);
   piles.sync(inventory, new Set([item.uid]));
   expect(piles.drawnModel(item.uid)).toBeUndefined();
+  piles.dispose();
+  geometry.dispose();
+  material.dispose();
+});
+
+it('updates mounted drawing on host motion without querying unrelated pile layout', () => {
+  const charge = [...base.items.values()].find((item) => item.explosive?.blast.materialTargets === 'face-neighbours')!;
+  const registry = {
+    ...fixtureRegistry(),
+    furniture: new Map(base.furniture),
+    // The fixture box's bottom face is its support, so it sits flush only if the anchor, not its centre, meets the face.
+    models: new Map(base.models).set('display_fixture', {
+      ...base.models.get(charge.model!)!,
+      id: 'display_fixture',
+      anchors: { support: [0, -0.5, 0] },
+    }),
+  };
+  const explosive = [...base.items.values()].find((item) => item.explosive)!;
+  expect(explosive.explosive).toBeDefined();
+  registry.items.set('mounted_fixture', {
+    ...explosive,
+    id: 'mounted_fixture',
+    model: 'display_fixture',
+    explosive: {
+      ...explosive.explosive!,
+      blast: { ...explosive.explosive!.blast, materialTargets: 'face-neighbours' },
+    },
+  });
+  registry.items.set('piled_fixture', { ...base.items.get('rag')!, id: 'piled_fixture', model: 'display_fixture' });
+  registry.furniture.set('mount_host', {
+    id: 'mount_host',
+    name: 'Host',
+    material: 'wood',
+    breach: { minimumStrength: 1, durability: 1 },
+    color: '#888888',
+    size: [1, 1, 1],
+    massKg: 1,
+  });
+  const source = new Group();
+  const geometry = new BoxGeometry();
+  const material = new MeshBasicMaterial();
+  source.add(new Mesh(geometry, material));
+  let layoutQueries = 0;
+  const models = {
+    version: 1,
+    has: () => {
+      layoutQueries += 1;
+      return true;
+    },
+    groundLook: () => source.clone(),
+    partLook: () => source.clone(),
+  } as unknown as import('@skelly/presentation/internal/render/models.ts').ModelLibrary;
+  const inventory = new Inventory(registry);
+  inventory.faceEnvironment = { blockSize: 0.5, isTerrain: () => false };
+  const host = inventory.furnish({ type: 'mount_host', pos: [4, 0, 4], size: [1, 1, 1], facing: 'n' })!;
+  expect(host).toBeDefined();
+  const mounted = inventory.create('mounted_fixture');
+  const piled = inventory.create('piled_fixture');
+  expect(inventory.add(mounted, { kind: 'hand', side: 'right' })).toBe(true);
+  expect(
+    inventory.move(mounted, {
+      kind: 'face',
+      anchor: { kind: 'piece', uid: host.uid, part: 'body', box: 0, point: [0.5, 0.5, 0], normal: [0, 0, -1] },
+    }).ok,
+  ).toBe(true);
+  expect(inventory.add(piled, pile)).toBe(true);
+  const piles = new PileMeshes(0.5, models);
+  piles.sync(inventory);
+  expect(layoutQueries).toBeGreaterThan(0);
+  const before = piles.boundsFor(mounted.uid)!;
+  expect(before).toBeDefined();
+  const face = inventory.resolveFace(inventory.mounted[0]!.anchor)!;
+  const drawn = new Box3().setFromObject(piles.drawnModel(mounted.uid)!);
+  expect(drawn.max.z).toBeCloseTo(face.point[2] * 0.5);
+  expect(drawn.min.z).toBeCloseTo(face.point[2] * 0.5 - 1);
+  const unrelated = piles.drawnModel(piled.uid);
+  expect(unrelated).toBeDefined();
+  layoutQueries = 0;
+  inventory.entities.slide(host, [5, 0, 4]);
+  piles.sync(inventory);
+  expect(layoutQueries).toBe(0);
+  expect(piles.drawnModel(piled.uid)).toBe(unrelated);
+  expect(piles.boundsFor(mounted.uid)!.position[0]).toBeCloseTo(before.position[0] + 0.5);
+  expect(inventory.move(mounted, { kind: 'hand', side: 'right' }).ok).toBe(true);
+  expect(inventory.move(mounted, { kind: 'pile', pos: [4, 0, 4] }).ok).toBe(true);
+  piles.sync(inventory);
+  expect(piles.drawnModel(mounted.uid)).toBeDefined();
+  expect(piles.boundsFor(mounted.uid)).toBeDefined();
   piles.dispose();
   geometry.dispose();
   material.dispose();

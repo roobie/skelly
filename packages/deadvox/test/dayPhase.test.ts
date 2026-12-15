@@ -10,6 +10,7 @@ import { makeScale, type Vec3 } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { physicsFor } from './playerFixture.ts';
 import { ActorSystem } from './zombieSystemFixture.ts';
 
@@ -25,6 +26,7 @@ const player = {
   lit: false,
   lightSeenFrom: 0,
   eyeHeightMetres: 1.3,
+  chestHeightMetres: FIXTURE_CHEST_METRES,
 };
 const hours = (seconds: number): number => seconds / 3600;
 const phaseSamples = () => {

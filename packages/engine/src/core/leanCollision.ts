@@ -116,7 +116,7 @@ export const playerLeanBoxes = ({
       lookPitchRadians: pitch,
       loweredPitchRadians,
       stockSeat: pose.stockSeats[side],
-      seatFrame: playerHeldSeatFrame(pose, pitch),
+      seatFrame: playerHeldSeatFrame(pose),
       adsEyes: pose.eyes,
       leanRollRadians: pose.lateralLean?.frame.rollRadians,
     });

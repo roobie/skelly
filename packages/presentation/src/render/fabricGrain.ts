@@ -75,16 +75,17 @@ vec2 fabricCrossing(vec2 cell, vec2 f, bool warpUp, float weftLighter) {
   return vec2(across * (0.65 + 0.35 * along), fabricHash(vec2(thread, 7.0)) * 2.0 - 1.0 + (warpUp ? 0.0 : weftLighter));
 }
 
-vec2 fabricPattern(vec2 p) {
-#if defined(FABRIC_WOVEN)
+vec2 fabricWoven(vec2 p) {
   vec2 cell = floor(p);
   return fabricCrossing(cell, fract(p), mod(cell.x + cell.y, 2.0) < 1.0, 0.0);
-#elif defined(FABRIC_TWILL)
+}
+vec2 fabricTwill(vec2 p) {
   // A warp-faced two-over-one twill: the warp rides over two weft threads and steps one along per thread, so ribs run
   // diagonally and the paler weft shows between them, as on denim.
   vec2 cell = floor(p);
   return fabricCrossing(cell, fract(p), mod(cell.x - cell.y, 3.0) < 2.0, 1.5);
-#elif defined(FABRIC_KNIT)
+}
+vec2 fabricKnit(vec2 p) {
   // Stockinette: columns of loops, each a pair of legs leaning in to a V.
   vec2 q = vec2(p.x, p.y * 1.4);
   vec2 cell = floor(q), f = fract(q);
@@ -92,11 +93,13 @@ vec2 fabricPattern(vec2 p) {
   float leg = fract(f.y + abs(f.x - 0.5) * 1.2);
   float across = sin(FABRIC_PI * fract(f.x * 2.0));
   return vec2(across * (0.55 + 0.45 * sin(FABRIC_PI * leg)), fabricHash(vec2(cell.x * 2.0 + side, cell.y)) * 2.0 - 1.0);
-#elif defined(FABRIC_FELT)
+}
+vec2 fabricFelt(vec2 p) {
   // Matted fibres: no structure, only noise over two scales.
   float h = 0.65 * fabricNoise(p) + 0.35 * fabricNoise(p * 2.7 + 13.0);
   return vec2(h, fabricNoise(p * 4.1 + 5.0) * 2.0 - 1.0);
-#elif defined(FABRIC_LEATHER)
+}
+vec2 fabricLeather(vec2 p) {
   // Pebbled grain: raised cells parted by creased valleys, the valleys darker.
   vec2 cell = floor(p), f = fract(p);
   float nearest = 8.0, second = 8.0;
@@ -108,16 +111,17 @@ vec2 fabricPattern(vec2 p) {
   }
   float valley = smoothstep(0.0, 0.5, sqrt(second) - sqrt(nearest));
   return vec2(valley, valley - 1.0 + 0.4 * fabricNoise(p * 3.0));
-#else
+}
+vec2 fabricRubber(vec2 p) {
   // Rubber: a fine stipple.
   float h = fabricNoise(p * 1.7);
   return vec2(h, (h - 0.5) * 0.6);
-#endif
 }
 `;
 
 const FRAGMENT_HEAD = /* glsl */ `
 ${VARYINGS}
+uniform int fabricKind;
 uniform float fabricGrain;
 uniform float fabricRelief;
 uniform float fabricNoiseShare;
@@ -156,7 +160,13 @@ vec2 fabricAt = vec2(dot(vFabricPosition, fabricPlaneU), dot(vFabricPosition, fa
 float fabricFootprint = length(fwidth(fabricAt));
 float fabricFine = 1.0 - smoothstep(${FADE[0]}, ${FADE[1]}, fabricFootprint);
 float fabricMottleFade = 1.0 - smoothstep(${MOTTLE_FADE[0]}, ${MOTTLE_FADE[1]}, fabricNarrowSide(vFabricPosition) / fabricGrain);
-vec2 fabricHere = fabricPattern(fabricAt);
+vec2 fabricHere;
+if (fabricKind == 0) fabricHere = fabricWoven(fabricAt);
+else if (fabricKind == 1) fabricHere = fabricTwill(fabricAt);
+else if (fabricKind == 2) fabricHere = fabricKnit(fabricAt);
+else if (fabricKind == 3) fabricHere = fabricFelt(fabricAt);
+else if (fabricKind == 4) fabricHere = fabricLeather(fabricAt);
+else fabricHere = fabricRubber(fabricAt);
 float fabricMottle = fabricNoise3(vFabricPosition / (fabricGrain * ${MOTTLE}.0) + 17.0) * 2.0 - 1.0;
 float fabricFolded = smoothstep(0.3, 0.8, 1.0 - fabricNoise3(vFabricPosition * vec3(1.0, ${1 / DRAPE}, 1.0) / fabricFold));
 float fabricShade = 1.0 + fabricNoiseShare * (fabricHere.y * fabricFine + fabricMottle * fabricMottleFade) - fabricCrease * fabricFolded;
@@ -164,14 +174,23 @@ diffuseColor.rgb *= max(fabricShade, 0.0);
 `;
 
 // After the normal is set up: the grain's slope tilts it, read from the pattern a step either way along the plane.
-const NORMAL = /* glsl */ `
+const normalFrom = (height: string, component = ''): string => /* glsl */ `
 {
   const float fabricStep = 0.05;
-  float hu = fabricPattern(fabricAt + vec2(fabricStep, 0.0)).x - fabricPattern(fabricAt - vec2(fabricStep, 0.0)).x;
-  float hv = fabricPattern(fabricAt + vec2(0.0, fabricStep)).x - fabricPattern(fabricAt - vec2(0.0, fabricStep)).x;
+  float hu = ${height}(fabricAt + vec2(fabricStep, 0.0))${component} - ${height}(fabricAt - vec2(fabricStep, 0.0))${component};
+  float hv = ${height}(fabricAt + vec2(0.0, fabricStep))${component} - ${height}(fabricAt - vec2(0.0, fabricStep))${component};
   vec2 slope = vec2(hu, hv) / (2.0 * fabricStep) * (${MAX_SLOPE} / FABRIC_PI) * fabricRelief * fabricFine;
   normal = normalize(normal - faceDirection * (slope.x * vFabricU + slope.y * vFabricV));
 }
+`;
+
+const NORMAL = /* glsl */ `
+if (fabricKind == 0) ${normalFrom('fabricWoven', '.x')}
+else if (fabricKind == 1) ${normalFrom('fabricTwill', '.x')}
+else if (fabricKind == 2) ${normalFrom('fabricKnit', '.x')}
+else if (fabricKind == 3) ${normalFrom('fabricFelt', '.x')}
+else if (fabricKind == 4) ${normalFrom('fabricLeather', '.x')}
+else ${normalFrom('fabricRubber', '.x')}
 `;
 
 const CHUNKS = {
@@ -206,21 +225,29 @@ export const checkFabric = (material: Material): void => {
   }
 };
 
-const defineOf = (kind: FabricKind): string => `FABRIC_${kind.toUpperCase()}`;
+const KIND_INDEX = {
+  woven: 0,
+  twill: 1,
+  knit: 2,
+  felt: 3,
+  leather: 4,
+  rubber: 5,
+} satisfies Record<FabricKind, number>;
 
 /**
- * Draws a fabric finish's grain over the material's flat colour. Every material of one kind shares a program, which
- * `modelMaterialWarmUp` compiles ahead of first draw; each material keeps its own numbers as uniforms.
+ * Draws a fabric finish's grain over the material's flat colour. Fabric kinds share a program to avoid compiling
+ * each pattern separately during world loading (#2158); the selector is uniform across a draw.
  */
 export const fabricGrain = materialPatch({
   applies: (material) => fabricOf(material) !== undefined,
-  key: (material) => `fabric-${fabricOf(material)?.kind ?? 'none'}`,
+  key: () => 'fabric',
   compile: (shader, _renderer, material) => {
     const fabric = fabricOf(material);
     if (fabric === undefined) {
       return;
     }
     Object.assign(shader.uniforms, {
+      fabricKind: { value: KIND_INDEX[fabric.kind] },
       fabricGrain: { value: fabric.grain },
       fabricRelief: { value: fabric.relief },
       fabricNoiseShare: { value: fabric.noise },
@@ -229,7 +256,7 @@ export const fabricGrain = materialPatch({
     });
     shader.vertexShader = injected(`${VARYINGS}${PLANE}${shader.vertexShader}`, CHUNKS.vertex, VERTEX);
     shader.fragmentShader = injected(
-      injected(`#define ${defineOf(fabric.kind)}\n${FRAGMENT_HEAD}${shader.fragmentShader}`, CHUNKS.colour, COLOUR),
+      injected(`${FRAGMENT_HEAD}${shader.fragmentShader}`, CHUNKS.colour, COLOUR),
       CHUNKS.normal,
       NORMAL,
     );

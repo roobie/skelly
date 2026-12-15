@@ -2,16 +2,23 @@
   "models": [
     {
       "anchors": {
-        "brow": [2.0475168932230421e-16, 0.84600000000000009, -0.0059999999999999915],
-        "eye_left": [0.036000000000000199, 0.81600000000000006, 0.096000000000000002],
-        "eye_right": [-0.035999999999999803, 0.81600000000000006, 0.096000000000000002],
-        "head": [8.5970205300144202e-17, 0.70200000000000007, 0],
-        "hip_left": [0.083999999999999991, 0.02015999999999999, 0],
-        "hip_right": [-0.084000000000000005, 0.020160000000000011, 0],
-        "neck": [7.4948384107818011e-17, 0.61199999999999999, 0],
-        "shoulder_left": [0.23100000000000001, 0.54000000000000004, 0],
-        "shoulder_right": [-0.23100000000000001, 0.54000000000000004, 0],
-        "spine": [0, 0.19870588235294118, 0]
+        "brow": [2.1740229075749634e-16, 0.9119999999999999, -0.0030000000000000027],
+        "clavicle_left": [0.0188, 0.6179, 0.0714],
+        "clavicle_right": [-0.0188, 0.6179, 0.0714],
+        "eye_left": [0.03600000000000021, 0.87, 0.10200000000000001],
+        "eye_right": [-0.03599999999999978, 0.87, 0.10200000000000001],
+        "head": [8.924001225386763e-17, 0.7287, 0.0051],
+        "head_frame": [1.151535385238256e-16, 0.8345, 0],
+        "hip_left": [0.08900000000000001, 0.09210000000000006, 0.0014],
+        "hip_right": [-0.08899999999999998, 0.09210000000000008, 0.0014],
+        "neck": [7.93081267127826e-17, 0.6476000000000001, -0.0105],
+        "shoulder_left": [0.1919, 0.6008000000000001, -0.0654],
+        "shoulder_right": [-0.1919, 0.6008000000000001, -0.0654],
+        "spine": [0, 0.21050000000000002, -0.0156]
+      },
+      "drawnBounds": {
+        "max": [0.1679999977350235, 0.9899999975681305, 0.1379999965429306],
+        "min": [-0.1679999977350235, 0, -0.1379999965429306]
       },
       "file": "assets/models/player_bust.glb",
       "id": "player_bust",
@@ -22,25 +29,26 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin", "underwear", "hair"],
       "parts": {
         "head": {
-          "centreOfMass": [7.2830617658404951e-5, 0.82083433118605531, -0.0074325881015536331],
+          "centreOfMass": [0.00009001891153625131, 0.8745414162639211, -0.008262450094557687],
           "massKg": 5,
           "node": "head:head"
         },
         "neck": {
-          "centreOfMass": [8.0459294703981112e-17, 0.65700000000000003, 0],
+          "centreOfMass": [8.413323510142318e-17, 0.687, 0],
           "massKg": 1,
           "node": "neck:neck"
         },
         "pelvis": {
-          "centreOfMass": [1.0287033112837767e-17, 0.084000000000000005, 3.8119440914867744e-6],
+          "centreOfMass": [1.2858791391047208e-17, 0.105, 0.0000038119440914867744],
           "massKg": 7,
           "node": "pelvis:pelvis"
         },
         "torso": {
-          "centreOfMass": [1.511555734053448e-6, 0.42282159261017205, 0.0016719339880974114],
-          "massKg": 25,
+          "centreOfMass": [0, 0.4349490262428455, 0.0019624896504553805],
+          "massKg": 23,
           "node": "torso:torso"
         }
       },
@@ -48,12 +56,42 @@
     },
     {
       "anchors": {
-        "elbow": [0, -0.29999999999999999, 0],
-        "grip": [-1.4694604652876579e-16, -0.60000000000000009, 0],
-        "knuckles": [-1.601722319595572e-16, -0.65400000000000003, 0],
+        "clavicle": [0, 0, 0]
+      },
+      "drawnBounds": {
+        "max": [-0.041999999433755875, 0.041999999433755875, 0.06599999964237213],
+        "min": [-0.23999999463558197, -0.07199999690055847, -0.20399999618530273]
+      },
+      "file": "assets/models/player_clavicle.glb",
+      "id": "player_clavicle",
+      "itemPresentation": {
+        "materials": ["organic"],
+        "supply": {
+          "kind": "none"
+        },
+        "wear": "core"
+      },
+      "paintable": ["skin"],
+      "parts": {
+        "clavicle": {
+          "centreOfMass": [-0.11877985569135621, -0.01681077897216905, -0.09323766750110443],
+          "massKg": 1,
+          "node": "clavicle:bust"
+        }
+      }
+    },
+    {
+      "anchors": {
+        "elbow": [0, -0.2744, -0.004699999999999996],
+        "grip": [-1.4771387750186201e-16, -0.603, 0],
+        "knuckles": [-1.6314442717111868e-16, -0.666, 0],
         "shoulder": [0, 0, 0],
-        "thumb_root": [0.0059999999999997842, -0.58200000000000007, 0.036000000000000004],
-        "wrist": [-6.9025015810003063e-17, -0.55200000000000005, 0]
+        "thumb_root": [0.022800000000000112, -0.5743, 0.0336],
+        "wrist": [-3.338387174475686e-17, -0.547, 0]
+      },
+      "drawnBounds": {
+        "max": [0.05999999865889549, 0, 0.05999999865889549],
+        "min": [-0.05999999865889549, -0.7799999998092652, -0.06599999964237213]
       },
       "file": "assets/models/player_arm.glb",
       "id": "player_arm",
@@ -64,104 +102,131 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "fore": {
-          "centreOfMass": [-4.9725131304133162e-17, -0.40856957547169814, 0],
-          "massKg": 1.1000000000000001,
+          "centreOfMass": [-4.553757164779605e-17, -0.3700231941683234, -0.0021491053677932413],
+          "massKg": 1.1,
           "node": "fore:fore"
         },
-        "index": {
-          "centreOfMass": [0.0059999999999997564, -0.66300000000000003, 0.027],
+        "index_01": {
+          "centreOfMass": [0.0029999999999997485, -0.684, 0.030000000000000006],
           "massKg": 0.012499999999999999,
-          "node": "index:index"
+          "node": "index_01:index_01"
         },
-        "index2": {
-          "centreOfMass": [0.005999999999999661, -0.69300000000000006, 0.027],
+        "index_02": {
+          "centreOfMass": [0.002999999999999646, -0.7230000000000001, 0.030000000000000006],
           "massKg": 0.012499999999999999,
-          "node": "index2:index2"
+          "node": "index_02:index_02"
         },
-        "index3": {
-          "centreOfMass": [0.005999999999999563, -0.71400000000000008, 0.029999999999999999],
+        "index_03": {
+          "centreOfMass": [0.0029999999999995373, -0.756, 0.033],
           "massKg": 0.012499999999999999,
-          "node": "index3:index3"
+          "node": "index_03:index_03"
         },
-        "little": {
-          "centreOfMass": [0.0059999999999997616, -0.64800000000000002, -0.033000000000000002],
+        "middle_01": {
+          "centreOfMass": [-2.5348646792711094e-16, -0.6900000000000001, 0.006],
           "massKg": 0.012499999999999999,
-          "node": "little:little"
+          "node": "middle_01:middle_01"
         },
-        "little2": {
-          "centreOfMass": [0.0059999999999996705, -0.67200000000000004, -0.033000000000000002],
+        "middle_02": {
+          "centreOfMass": [-3.5561831257524545e-16, -0.726, 0.006],
           "massKg": 0.012499999999999999,
-          "node": "little2:little2"
+          "node": "middle_02:middle_02"
         },
-        "little3": {
-          "centreOfMass": [0.0059999999999995777, -0.69000000000000006, -0.033000000000000002],
+        "middle_03": {
+          "centreOfMass": [-4.647432612359115e-16, -0.759, 0.003],
           "massKg": 0.012499999999999999,
-          "node": "little3:little3"
-        },
-        "middle": {
-          "centreOfMass": [0.0059999999999997573, -0.66300000000000003, 0.0090000000000000011],
-          "massKg": 0.012499999999999999,
-          "node": "middle:middle"
-        },
-        "middle2": {
-          "centreOfMass": [0.005999999999999661, -0.69300000000000006, 0.0090000000000000011],
-          "massKg": 0.012499999999999999,
-          "node": "middle2:middle2"
-        },
-        "middle3": {
-          "centreOfMass": [0.005999999999999563, -0.71399999999999997, 0.0090000000000000011],
-          "massKg": 0.012499999999999999,
-          "node": "middle3:middle3"
+          "node": "middle_03:middle_03"
         },
         "palm": {
-          "centreOfMass": [-0.00025751072961387997, -0.59674248927038631, 0.0010429184549356218],
-          "massKg": 0.29999999999999999,
+          "centreOfMass": [-0.00033600000000014776, -0.60318, 0.0005880000000000001],
+          "massKg": 0.3,
           "node": "palm:palm"
         },
-        "ring": {
-          "centreOfMass": [0.0059999999999997581, -0.65700000000000003, -0.014999999999999999],
+        "pinky_01": {
+          "centreOfMass": [0.0029999999999997533, -0.672, -0.042],
           "massKg": 0.012499999999999999,
-          "node": "ring:ring"
+          "node": "pinky_01:pinky_01"
         },
-        "ring2": {
-          "centreOfMass": [0.0059999999999996636, -0.68700000000000006, -0.014999999999999999],
+        "pinky_02": {
+          "centreOfMass": [0.0029999999999996553, -0.7050000000000001, -0.042],
           "massKg": 0.012499999999999999,
-          "node": "ring2:ring2"
+          "node": "pinky_02:pinky_02"
         },
-        "ring3": {
-          "centreOfMass": [0.0059999999999995664, -0.70800000000000007, -0.012],
+        "pinky_03": {
+          "centreOfMass": [0.0029999999999995508, -0.735, -0.03900000000000001],
           "massKg": 0.012499999999999999,
-          "node": "ring3:ring3"
+          "node": "pinky_03:pinky_03"
         },
-        "thumb": {
-          "centreOfMass": [0.0059999999999997807, -0.59700000000000009, 0.045000000000000005],
-          "massKg": 0.016666666666666666,
-          "node": "thumb:thumb"
+        "ring_01": {
+          "centreOfMass": [-2.5130451105498386e-16, -0.684, -0.018],
+          "massKg": 0.012499999999999999,
+          "node": "ring_01:ring_01"
         },
-        "thumb2": {
-          "centreOfMass": [0.0089999999999996957, -0.624, 0.048000000000000001],
-          "massKg": 0.016666666666666666,
-          "node": "thumb2:thumb2"
+        "ring_02": {
+          "centreOfMass": [-3.5270451923669066e-16, -0.7200000000000001, -0.018000000000000002],
+          "massKg": 0.012499999999999999,
+          "node": "ring_02:ring_02"
         },
-        "thumb3": {
-          "centreOfMass": [0.0089999999999996003, -0.65100000000000002, 0.048000000000000001],
-          "massKg": 0.016666666666666666,
-          "node": "thumb3:thumb3"
+        "ring_03": {
+          "centreOfMass": [-4.592409352105475e-16, -0.75, -0.015],
+          "massKg": 0.012499999999999999,
+          "node": "ring_03:ring_03"
         },
         "upper": {
-          "centreOfMass": [4.8076923076923011e-6, -0.14877010489510484, 4.8076923076923256e-6],
-          "massKg": 1.8999999999999999,
+          "centreOfMass": [0.000005189530685920641, -0.13808822202166068, -0.0025469314079422387],
+          "massKg": 1.9,
           "node": "upper:upper"
         }
       }
     },
     {
       "anchors": {
-        "ankle": [-8.6305786350490807e-17, -0.72811764705882354, 0],
+        "thumb_root": [0, 0, 0]
+      },
+      "drawnBounds": {
+        "max": [0.012000000494142923, 0, 0.017999999225139618],
+        "min": [-0.01200000036976441, -0.13199999971858772, -0.017999999225139618]
+      },
+      "file": "assets/models/player_thumb.glb",
+      "id": "player_thumb",
+      "itemPresentation": {
+        "materials": ["organic"],
+        "supply": {
+          "kind": "none"
+        },
+        "wear": "core"
+      },
+      "paintable": ["skin"],
+      "parts": {
+        "thumb_01": {
+          "centreOfMass": [0, -0.021, 0],
+          "massKg": 0.016666666666666666,
+          "node": "thumb_01:thumb_01"
+        },
+        "thumb_02": {
+          "centreOfMass": [-7.715199600065795e-18, -0.063, 0],
+          "massKg": 0.016666666666666666,
+          "node": "thumb_02:thumb_02"
+        },
+        "thumb_03": {
+          "centreOfMass": [-2.6454533008646308e-17, -0.108, 0],
+          "massKg": 0.016666666666666666,
+          "node": "thumb_03:thumb_03"
+        }
+      }
+    },
+    {
+      "anchors": {
+        "ankle": [-5.2427129471498194e-17, -0.8284, -0.0372],
+        "ball": [-7.410337781640635e-17, -0.9169, 0.1118],
         "hip": [0, 0, 0],
-        "knee": [0, -0.41999999999999998, 0]
+        "knee": [0, -0.4003, -0.0028]
+      },
+      "drawnBounds": {
+        "max": [0.07800000160932541, 0, 0.1920000015974045],
+        "min": [-0.07800000160932541, -0.9299999991670251, -0.09600000083446503]
       },
       "file": "assets/models/player_leg.glb",
       "id": "player_leg",
@@ -172,19 +237,25 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
+        "ball": {
+          "centreOfMass": [0.003211267605633469, -0.9115955734406439, 0.14185714285714288],
+          "massKg": 0.2,
+          "node": "ball:ball"
+        },
         "foot": {
-          "centreOfMass": [0.00027078384798080875, -0.7728445877163217, 0.030606718696979972],
-          "massKg": 1,
+          "centreOfMass": [-2.1404899035248581e-16, -0.8756310882494777, -0.00915335155119756],
+          "massKg": 0.8,
           "node": "foot:foot"
         },
         "shin": {
-          "centreOfMass": [-6.6419464532370479e-17, -0.54448586810228805, -0.0020853297442799457],
+          "centreOfMass": [-7.063172579171689e-17, -0.5733466836734694, -0.022194260204081634],
           "massKg": 3,
           "node": "shin:shin"
         },
         "thigh": {
-          "centreOfMass": [8.5923856095005955e-6, -0.2066875305623472, 1.2574222843171619e-6],
+          "centreOfMass": [0, -0.2168475460122699, -0.001652070552147239],
           "massKg": 7,
           "node": "thigh:thigh"
         }
@@ -192,6 +263,10 @@
       "pieces": ["ankle", "sole"]
     },
     {
+      "drawnBounds": {
+        "max": [0.01600000075995922, 0.024000000208616257, 0.019999999552965164],
+        "min": [-0.019999999552965164, 0, -0.019999999552965164]
+      },
       "file": "assets/models/flesh_chunk_small.glb",
       "grip": {
         "at": [0, 0.01, 0.0020000000000000018],
@@ -206,16 +281,21 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "lump": {
-          "centreOfMass": [-0.00016974169741697419, 0.010059040590405905, 8.1180811808118225e-5],
-          "massKg": 0.029999999999999999,
+          "centreOfMass": [-0.0001697416974169742, 0.010059040590405905, 0.00008118081180811822],
+          "massKg": 0.03,
           "node": "lump:compound"
         }
       },
       "roll": 0
     },
     {
+      "drawnBounds": {
+        "max": [0.02800000086426735, 0.03200000151991844, 0.03200000151991844],
+        "min": [-0.03200000151991844, 0, -0.03200000151991844]
+      },
       "file": "assets/models/flesh_chunk_medium.glb",
       "grip": {
         "at": [0, 0.014, 0.0019999999999999983],
@@ -230,16 +310,21 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "lump": {
           "centreOfMass": [-0.00014285714285714281, 0.012657142857142853, 0.00010952380952380949],
-          "massKg": 0.10000000000000001,
+          "massKg": 0.1,
           "node": "lump:compound"
         }
       },
       "roll": 0
     },
     {
+      "drawnBounds": {
+        "max": [0.03999999910593033, 0.04399999976158142, 0.052000001072883606],
+        "min": [-0.04800000041723251, 0, -0.04800000041723251]
+      },
       "file": "assets/models/flesh_chunk_large.glb",
       "grip": {
         "at": [0, 0.018000000000000002, 0.0020000000000000018],
@@ -254,16 +339,21 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "lump": {
-          "centreOfMass": [-2.337662337662336e-5, 0.016772727272727272, 4.1558441558441643e-5],
-          "massKg": 0.29999999999999999,
+          "centreOfMass": [-0.00002337662337662336, 0.016772727272727272, 0.00004155844155844164],
+          "massKg": 0.3,
           "node": "lump:compound"
         }
       },
       "roll": 0
     },
     {
+      "drawnBounds": {
+        "max": [0.019999999552965164, 0.02800000086426735, 0.0560000017285347],
+        "min": [-0.0560000017285347, 0, -0.052000001072883606]
+      },
       "file": "assets/models/flesh_chunk_strip.glb",
       "grip": {
         "at": [0, 0.01, 0.0020000000000000018],
@@ -278,16 +368,21 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "lump": {
-          "centreOfMass": [-0.0010171428571428571, 0.010251428571428571, 0.00020571428571428542],
-          "massKg": 0.10000000000000001,
+          "centreOfMass": [-0.001017142857142857, 0.010251428571428571, 0.00020571428571428542],
+          "massKg": 0.1,
           "node": "lump:compound"
         }
       },
       "roll": 0
     },
     {
+      "drawnBounds": {
+        "max": [0.11585097759962082, 0.32594794034957886, 0.38921958208084106],
+        "min": [-0.13414902985095978, -0.25738537311553955, -0.2774471044540405]
+      },
       "file": "assets/models/acid_zombie_arm_l.glb",
       "id": "acid_zombie_arm_l",
       "itemPresentation": {
@@ -300,11 +395,15 @@
       "parts": {
         "arm.L": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 5.5650588895120592
+          "massKg": 5.565058889512059
         }
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.1180555671453476, 0.23484843969345093, 0.23579546809196472],
+        "min": [-0.1319444477558136, -0.3068181872367859, -0.18087121844291687]
+      },
       "file": "assets/models/acid_zombie_arm_l_without_hand_l.glb",
       "id": "acid_zombie_arm_l_without_hand_l",
       "itemPresentation": {
@@ -317,11 +416,15 @@
       "parts": {
         "arm.L": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 3.8867077958496918
+          "massKg": 3.886707795849692
         }
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.1250000149011612, 0.14476491510868073, 0.0822649672627449],
+        "min": [-0.125, -0.1469017118215561, -0.1260683834552765]
+      },
       "file": "assets/models/acid_zombie_arm_l_without_fore_l.glb",
       "id": "acid_zombie_arm_l_without_fore_l",
       "itemPresentation": {
@@ -334,11 +437,15 @@
       "parts": {
         "arm.L": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 2.2966909702748182
+          "massKg": 2.296690970274818
         }
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.11029411852359772, 0.29877448081970215, 0.39828431606292725],
+        "min": [-0.13970588147640228, -0.28455883264541626, -0.26838237047195435]
+      },
       "file": "assets/models/acid_zombie_arm_r.glb",
       "id": "acid_zombie_arm_r",
       "itemPresentation": {
@@ -351,11 +458,15 @@
       "parts": {
         "arm.R": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 5.0056085249579363
+          "massKg": 5.005608524957936
         }
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.10965762287378311, 0.2243216633796692, 0.22238372266292572],
+        "min": [-0.09867572039365768, -0.27567827701568604, -0.19428294897079468]
+      },
       "file": "assets/models/acid_zombie_arm_r_without_hand_r.glb",
       "id": "acid_zombie_arm_r_without_hand_r",
       "itemPresentation": {
@@ -368,11 +479,15 @@
       "parts": {
         "arm.R": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 3.7983735277621991
+          "massKg": 3.798373527762199
         }
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.1063888892531395, 0.1269444078207016, 0.11416667699813843],
+        "min": [-0.1019444540143013, -0.16472221910953522, -0.13583333790302277]
+      },
       "file": "assets/models/acid_zombie_arm_r_without_fore_r.glb",
       "id": "acid_zombie_arm_r_without_fore_r",
       "itemPresentation": {
@@ -385,11 +500,15 @@
       "parts": {
         "arm.R": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 2.2083567021873249
+          "massKg": 2.208356702187325
         }
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.12588652968406677, 0.07003545761108398, 0.16267730295658112],
+        "min": [-0.12411347776651382, -0.05496453866362572, -0.1289893537759781]
+      },
       "file": "assets/models/acid_zombie_foot_l.glb",
       "id": "acid_zombie_foot_l",
       "itemPresentation": {
@@ -402,11 +521,15 @@
       "parts": {
         "foot.L": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 2.7678070667414469
+          "massKg": 2.767807066741447
         }
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.12525101006031036, 0.12073292583227158, 0.1719377487897873],
+        "min": [-0.12474900484085083, -0.08760040253400803, -0.11972891539335251]
+      },
       "file": "assets/models/acid_zombie_foot_r.glb",
       "id": "acid_zombie_foot_r",
       "itemPresentation": {
@@ -424,6 +547,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.10942193120718002, 0.2032657265663147, 0.2828453779220581],
+        "min": [-0.14057807624340057, -0.1300675868988037, -0.2588213086128235]
+      },
       "file": "assets/models/acid_zombie_fore_l.glb",
       "id": "acid_zombie_fore_l",
       "itemPresentation": {
@@ -441,6 +568,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.1080247014760971, 0.11496909707784653, 0.1566358208656311],
+        "min": [-0.10030864179134369, -0.1766975373029709, -0.1350308656692505]
+      },
       "file": "assets/models/acid_zombie_fore_l_without_hand_l.glb",
       "id": "acid_zombie_fore_l_without_hand_l",
       "itemPresentation": {
@@ -453,11 +584,15 @@
       "parts": {
         "fore.L": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 1.5900168255748739
+          "massKg": 1.590016825574874
         }
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.11337719112634659, 0.1844298392534256, 0.2936403453350067],
+        "min": [-0.13662280142307281, -0.14890353381633759, -0.2480263113975525]
+      },
       "file": "assets/models/acid_zombie_fore_r.glb",
       "id": "acid_zombie_fore_r",
       "itemPresentation": {
@@ -475,6 +610,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.11419752985239029, 0.10956791788339615, 0.14120370149612427],
+        "min": [-0.0941358134150505, -0.14043207466602325, -0.15046295523643494]
+      },
       "file": "assets/models/acid_zombie_fore_r_without_hand_r.glb",
       "id": "acid_zombie_fore_r_without_hand_r",
       "itemPresentation": {
@@ -487,11 +626,15 @@
       "parts": {
         "fore.R": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 1.5900168255748739
+          "massKg": 1.590016825574874
         }
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.1107456237077713, 0.07858185470104218, 0.1655701994895935],
+        "min": [-0.1392543911933899, -0.04641814902424812, -0.16776317358016968]
+      },
       "file": "assets/models/acid_zombie_hand_l.glb",
       "id": "acid_zombie_hand_l",
       "itemPresentation": {
@@ -504,11 +647,15 @@
       "parts": {
         "hand.L": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 1.6783510936623669
+          "massKg": 1.678351093662367
         }
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.11229674518108368, 0.07469510287046432, 0.16514228284358978],
+        "min": [-0.13770325481891632, -0.050304897129535675, -0.1265244036912918]
+      },
       "file": "assets/models/acid_zombie_hand_r.glb",
       "id": "acid_zombie_hand_r",
       "itemPresentation": {
@@ -526,6 +673,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.1800595223903656, 0.35386908054351807, 0.10297621041536331],
+        "min": [-0.153273805975914, -0.3961309790611267, -0.18869048357009888]
+      },
       "file": "assets/models/acid_zombie_maw.glb",
       "id": "acid_zombie_maw",
       "itemPresentation": {
@@ -538,11 +689,15 @@
       "parts": {
         "maw": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 4.1222658440830067
+          "massKg": 4.122265844083007
         }
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.1232379898428917, 0.2710406184196472, 0.20408374071121216],
+        "min": [-0.1267620176076889, -0.145626038312912, -0.17091625928878784]
+      },
       "file": "assets/models/acid_zombie_shin_l.glb",
       "id": "acid_zombie_shin_l",
       "itemPresentation": {
@@ -555,11 +710,15 @@
       "parts": {
         "shin.L": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 5.9183959618620303
+          "massKg": 5.91839596186203
         }
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.07924455404281616, 0.19139407575130463, 0.11545950174331665],
+        "min": [-0.08742211759090424, -0.18360592424869537, -0.13454049825668335]
+      },
       "file": "assets/models/acid_zombie_shin_l_without_foot_l.glb",
       "id": "acid_zombie_shin_l_without_foot_l",
       "itemPresentation": {
@@ -577,6 +736,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.12726448476314545, 0.2606431245803833, 0.18410326540470123],
+        "min": [-0.12273551523685455, -0.1976902186870575, -0.14923007786273956]
+      },
       "file": "assets/models/acid_zombie_shin_r.glb",
       "id": "acid_zombie_shin_r",
       "itemPresentation": {
@@ -589,11 +752,15 @@
       "parts": {
         "shin.R": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 5.4178351093662371
+          "massKg": 5.417835109366237
         }
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.08725247532129288, 0.1701732724905014, 0.15243400633335114],
+        "min": [-0.07941419631242752, -0.1631600707769394, -0.13923268020153046]
+      },
       "file": "assets/models/acid_zombie_shin_r_without_foot_r.glb",
       "id": "acid_zombie_shin_r_without_foot_r",
       "itemPresentation": {
@@ -606,11 +773,15 @@
       "parts": {
         "shin.R": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 2.9739203589455978
+          "massKg": 2.973920358945598
         }
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.1831485480070114, 0.2766154110431671, 0.16991537809371948],
+        "min": [-0.1918514519929886, -0.7650513052940369, -0.2050846368074417]
+      },
       "file": "assets/models/acid_zombie_skull.glb",
       "id": "acid_zombie_skull",
       "itemPresentation": {
@@ -623,11 +794,15 @@
       "parts": {
         "skull": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 20.581884464385869
+          "massKg": 20.58188446438587
         }
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.1839221715927124, 0.1842203289270401, 0.18668010830879211],
+        "min": [-0.1910778284072876, -0.23244629800319672, -0.18831990659236908]
+      },
       "file": "assets/models/acid_zombie_skull_without_maw.glb",
       "id": "acid_zombie_skull_without_maw",
       "itemPresentation": {
@@ -645,6 +820,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.11799491196870804, 0.44041118025779724, 0.23835517466068268],
+        "min": [-0.13200509548187256, -0.39292213320732117, -0.21997815370559692]
+      },
       "file": "assets/models/acid_zombie_thigh_l.glb",
       "id": "acid_zombie_thigh_l",
       "itemPresentation": {
@@ -662,6 +841,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.11595696955919266, 0.35313642024993896, 0.17456501722335815],
+        "min": [-0.13404303789138794, -0.43853020668029785, -0.20043498277664185]
+      },
       "file": "assets/models/acid_zombie_thigh_l_without_foot_l.glb",
       "id": "acid_zombie_thigh_l_without_foot_l",
       "itemPresentation": {
@@ -679,6 +862,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.11389430612325668, 0.24700063467025757, 0.18182556331157684],
+        "min": [-0.1361057013273239, -0.25299933552742004, -0.19317443668842316]
+      },
       "file": "assets/models/acid_zombie_thigh_l_without_shin_l.glb",
       "id": "acid_zombie_thigh_l_without_shin_l",
       "itemPresentation": {
@@ -691,11 +878,15 @@
       "parts": {
         "thigh.L": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 7.5673022994952328
+          "massKg": 7.567302299495233
         }
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.1736111044883728, 0.39759257435798645, 0.212777778506279],
+        "min": [-0.1180555671453476, -0.43574073910713196, -0.2455555498600006]
+      },
       "file": "assets/models/acid_zombie_thigh_r.glb",
       "id": "acid_zombie_thigh_r",
       "itemPresentation": {
@@ -708,11 +899,15 @@
       "parts": {
         "thigh.R": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 13.250140213123951
+          "massKg": 13.25014021312395
         }
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.1751248836517334, 0.3188578486442566, 0.22201408445835114],
+        "min": [-0.116541787981987, -0.3894754648208618, -0.23631924390792847]
+      },
       "file": "assets/models/acid_zombie_thigh_r_without_foot_r.glb",
       "id": "acid_zombie_thigh_r_without_foot_r",
       "itemPresentation": {
@@ -730,6 +925,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.176848366856575, 0.23292604088783264, 0.23261278867721558],
+        "min": [-0.11481830477714539, -0.22540727257728577, -0.22572053968906403]
+      },
       "file": "assets/models/acid_zombie_thigh_r_without_shin_r.glb",
       "id": "acid_zombie_thigh_r_without_shin_r",
       "itemPresentation": {
@@ -742,11 +941,15 @@
       "parts": {
         "thigh.R": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 7.8323051037577134
+          "massKg": 7.832305103757713
         }
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.16195650398731232, 0.2195652723312378, 0.07500000298023224],
+        "min": [-0.13804347813129425, -0.3804347515106201, -0.07500000298023224]
+      },
       "file": "assets/models/brute_shambler_forearm_l.glb",
       "id": "brute_shambler_forearm_l",
       "itemPresentation": {
@@ -756,6 +959,7 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "forearm.L": {
           "centreOfMass": [0, 0, 0],
@@ -764,6 +968,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.10357142239809036, 0.11964290589094162, 0.07500000298023224],
+        "min": [-0.09642856568098068, -0.1803571730852127, -0.07500000298023224]
+      },
       "file": "assets/models/brute_shambler_forearm_l_without_hand_l.glb",
       "id": "brute_shambler_forearm_l_without_hand_l",
       "itemPresentation": {
@@ -773,14 +981,19 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "forearm.L": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 2.2400000000000002
+          "massKg": 2.24
         }
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.13804347813129425, 0.2195652723312378, 0.07500000298023224],
+        "min": [-0.16195650398731232, -0.3804347515106201, -0.07500000298023224]
+      },
       "file": "assets/models/brute_shambler_forearm_r.glb",
       "id": "brute_shambler_forearm_r",
       "itemPresentation": {
@@ -790,6 +1003,7 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "forearm.R": {
           "centreOfMass": [0, 0, 0],
@@ -798,6 +1012,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.09642856568098068, 0.11964290589094162, 0.07500000298023224],
+        "min": [-0.10357142239809036, -0.1803571730852127, -0.07500000298023224]
+      },
       "file": "assets/models/brute_shambler_forearm_r_without_hand_r.glb",
       "id": "brute_shambler_forearm_r_without_hand_r",
       "itemPresentation": {
@@ -807,14 +1025,19 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "forearm.R": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 2.2400000000000002
+          "massKg": 2.24
         }
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.0972222089767456, 0.17499999701976776, 0.07500000298023224],
+        "min": [-0.052777767181396484, -0.22499997913837433, -0.07500000298023224]
+      },
       "file": "assets/models/brute_shambler_hand_l.glb",
       "id": "brute_shambler_hand_l",
       "itemPresentation": {
@@ -824,14 +1047,19 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "hand.L": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 0.83999999999999997
+          "massKg": 0.84
         }
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.052777767181396484, 0.17499999701976776, 0.07500000298023224],
+        "min": [-0.0972222089767456, -0.22499997913837433, -0.07500000298023224]
+      },
       "file": "assets/models/brute_shambler_hand_r.glb",
       "id": "brute_shambler_hand_r",
       "itemPresentation": {
@@ -841,14 +1069,19 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "hand.R": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 0.83999999999999997
+          "massKg": 0.84
         }
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.125, 0.16622811555862427, 0.16403508186340332],
+        "min": [-0.125, -0.18377190828323364, -0.13596491515636444]
+      },
       "file": "assets/models/brute_shambler_head.glb",
       "id": "brute_shambler_head",
       "itemPresentation": {
@@ -858,6 +1091,7 @@
         },
         "wear": "core"
       },
+      "paintable": ["hair", "skin"],
       "parts": {
         "head": {
           "centreOfMass": [0, 0, 0],
@@ -866,15 +1100,20 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.22753730416297913, 0.6876866221427917, 0.3151492476463318],
+        "min": [-0.1224626898765564, -0.5123134255409241, -0.1848507523536682]
+      },
       "file": "assets/models/brute_shambler_thigh_l.glb",
       "id": "brute_shambler_thigh_l",
       "itemPresentation": {
-        "materials": ["organic", "organic", "cloth", "polymer"],
+        "materials": ["organic", "organic", "organic", "cloth", "polymer"],
         "supply": {
           "kind": "none"
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "thigh.L": {
           "centreOfMass": [0, 0, 0],
@@ -883,6 +1122,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.13383333384990692, 0.6361666917800903, 0.3233333230018616],
+        "min": [-0.2161666601896286, -0.5638333559036255, -0.17666666209697723]
+      },
       "file": "assets/models/brute_shambler_thigh_r.glb",
       "id": "brute_shambler_thigh_r",
       "itemPresentation": {
@@ -892,6 +1135,7 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "thigh.R": {
           "centreOfMass": [0, 0, 0],
@@ -900,6 +1144,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.23417429625988007, 0.37224772572517395, 0.07500000298023224],
+        "min": [-0.3158257007598877, -0.6277522444725037, -0.07500000298023224]
+      },
       "file": "assets/models/brute_shambler_upper_arm_l.glb",
       "id": "brute_shambler_upper_arm_l",
       "itemPresentation": {
@@ -909,6 +1157,7 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "upperArm.L": {
           "centreOfMass": [0, 0, 0],
@@ -917,6 +1166,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.16126373410224915, 0.2925824522972107, 0.07500000298023224],
+        "min": [-0.2887362539768219, -0.4074175953865051, -0.07500000298023224]
+      },
       "file": "assets/models/brute_shambler_upper_arm_l_without_hand_l.glb",
       "id": "brute_shambler_upper_arm_l_without_hand_l",
       "itemPresentation": {
@@ -926,6 +1179,7 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "upperArm.L": {
           "centreOfMass": [0, 0, 0],
@@ -934,6 +1188,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.08690476417541504, 0.19166669249534607, 0.07500000298023224],
+        "min": [-0.2630952298641205, -0.20833328366279602, -0.07500000298023224]
+      },
       "file": "assets/models/brute_shambler_upper_arm_l_without_forearm_l.glb",
       "id": "brute_shambler_upper_arm_l_without_forearm_l",
       "itemPresentation": {
@@ -943,6 +1201,7 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "upperArm.L": {
           "centreOfMass": [0, 0, 0],
@@ -951,6 +1210,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.36353209614753723, 0.37224772572517395, 0.07454128563404083],
+        "min": [-0.2364678829908371, -0.6277522444725037, -0.07545872032642365]
+      },
       "file": "assets/models/brute_shambler_upper_arm_r.glb",
       "id": "brute_shambler_upper_arm_r",
       "itemPresentation": {
@@ -960,6 +1223,7 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "upperArm.R": {
           "centreOfMass": [0, 0, 0],
@@ -968,6 +1232,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.33598899841308594, 0.2925824522972107, 0.0744505524635315],
+        "min": [-0.16401098668575287, -0.4074175953865051, -0.07554945349693298]
+      },
       "file": "assets/models/brute_shambler_upper_arm_r_without_hand_r.glb",
       "id": "brute_shambler_upper_arm_r_without_hand_r",
       "itemPresentation": {
@@ -977,6 +1245,7 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "upperArm.R": {
           "centreOfMass": [0, 0, 0],
@@ -985,6 +1254,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.30912697315216064, 0.19166669249534607, 0.07420635223388672],
+        "min": [-0.09087301790714264, -0.20833328366279602, -0.07579365372657776]
+      },
       "file": "assets/models/brute_shambler_upper_arm_r_without_forearm_r.glb",
       "id": "brute_shambler_upper_arm_r_without_forearm_r",
       "itemPresentation": {
@@ -994,6 +1267,7 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "upperArm.R": {
           "centreOfMass": [0, 0, 0],
@@ -1002,6 +1276,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.10235506296157837, 0.2092391550540924, 0.0625],
+        "min": [-0.10597826540470123, -0.24909420311450958, -0.0625]
+      },
       "file": "assets/models/crawler_forearm_l.glb",
       "id": "crawler_forearm_l",
       "itemPresentation": {
@@ -1011,6 +1289,7 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "forearm.L": {
           "centreOfMass": [0, 0, 0],
@@ -1019,6 +1298,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.0982142835855484, 0.12202382832765579, 0.0625],
+        "min": [-0.068452388048172, -0.1696428507566452, -0.0625]
+      },
       "file": "assets/models/crawler_forearm_l_without_hand_l.glb",
       "id": "crawler_forearm_l_without_hand_l",
       "itemPresentation": {
@@ -1028,6 +1311,7 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "forearm.L": {
           "centreOfMass": [0, 0, 0],
@@ -1036,6 +1320,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.10597826540470123, 0.2092391550540924, 0.0625],
+        "min": [-0.10235506296157837, -0.24909420311450958, -0.0625]
+      },
       "file": "assets/models/crawler_forearm_r.glb",
       "id": "crawler_forearm_r",
       "itemPresentation": {
@@ -1045,6 +1333,7 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "forearm.R": {
           "centreOfMass": [0, 0, 0],
@@ -1053,6 +1342,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.068452388048172, 0.12202382832765579, 0.0625],
+        "min": [-0.0982142835855484, -0.1696428507566452, -0.0625]
+      },
       "file": "assets/models/crawler_forearm_r_without_hand_r.glb",
       "id": "crawler_forearm_r_without_hand_r",
       "itemPresentation": {
@@ -1062,6 +1355,7 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "forearm.R": {
           "centreOfMass": [0, 0, 0],
@@ -1070,6 +1364,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.04398147016763687, 0.09490739554166794, 0.02083333395421505],
+        "min": [-0.03935184329748154, -0.11342592537403107, -0.02083333395421505]
+      },
       "file": "assets/models/crawler_hand_l.glb",
       "id": "crawler_hand_l",
       "itemPresentation": {
@@ -1079,14 +1377,19 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "hand.L": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 0.33000000000000002
+          "massKg": 0.33
         }
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.03935184329748154, 0.09490739554166794, 0.02083333395421505],
+        "min": [-0.04398147016763687, -0.11342592537403107, -0.02083333395421505]
+      },
       "file": "assets/models/crawler_hand_r.glb",
       "id": "crawler_hand_r",
       "itemPresentation": {
@@ -1096,14 +1399,19 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "hand.R": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 0.33000000000000002
+          "massKg": 0.33
         }
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.1041666641831398, 0.08988091349601746, 0.1369047462940216],
+        "min": [-0.1041666641831398, -0.11845239996910095, -0.1130952388048172]
+      },
       "file": "assets/models/crawler_head.glb",
       "id": "crawler_head",
       "itemPresentation": {
@@ -1113,14 +1421,19 @@
         },
         "wear": "core"
       },
+      "paintable": ["hair", "skin"],
       "parts": {
         "head": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 4.4550000000000001
+          "massKg": 4.455
         }
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.06997863203287125, 0.11271367222070694, 0.08066239207983017],
+        "min": [-0.09668803215026855, -0.13728632032871246, -0.08600427210330963]
+      },
       "file": "assets/models/crawler_thigh_l.glb",
       "id": "crawler_thigh_l",
       "itemPresentation": {
@@ -1130,31 +1443,41 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "thigh.L": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 4.5348837209302326
+          "massKg": 4.534883720930233
         }
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.1354166716337204, 0.11041666567325592, 0.08124999701976776],
+        "min": [-0.0729166641831398, -0.13958333432674408, -0.08541666716337204]
+      },
       "file": "assets/models/crawler_thigh_r.glb",
       "id": "crawler_thigh_r",
       "itemPresentation": {
-        "materials": ["organic", "organic"],
+        "materials": ["organic", "organic", "organic"],
         "supply": {
           "kind": "none"
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "thigh.R": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 4.6511627906976756
+          "massKg": 4.651162790697676
         }
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.16560733318328857, 0.2701270878314972, 0.06108757108449936],
+        "min": [-0.16772599518299103, -0.4798728823661804, -0.06391242891550064]
+      },
       "file": "assets/models/crawler_upper_arm_l.glb",
       "id": "crawler_upper_arm_l",
       "itemPresentation": {
@@ -1164,6 +1487,7 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "upperArm.L": {
           "centreOfMass": [0, 0, 0],
@@ -1172,6 +1496,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.1458333283662796, 0.20416665077209473, 0.06083333492279053],
+        "min": [-0.1458333283662796, -0.3791666626930237, -0.06416666507720947]
+      },
       "file": "assets/models/crawler_upper_arm_l_without_hand_l.glb",
       "id": "crawler_upper_arm_l_without_hand_l",
       "itemPresentation": {
@@ -1181,6 +1509,7 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "upperArm.L": {
           "centreOfMass": [0, 0, 0],
@@ -1189,6 +1518,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.08101852238178253, 0.12268516421318054, 0.06018518656492233],
+        "min": [-0.12731482088565826, -0.16898146271705627, -0.06481481343507767]
+      },
       "file": "assets/models/crawler_upper_arm_l_without_forearm_l.glb",
       "id": "crawler_upper_arm_l_without_forearm_l",
       "itemPresentation": {
@@ -1206,6 +1539,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.16882184147834778, 0.2715516984462738, 0.061063218861818314],
+        "min": [-0.16451148688793182, -0.4784482717514038, -0.06393678486347198]
+      },
       "file": "assets/models/crawler_upper_arm_r.glb",
       "id": "crawler_upper_arm_r",
       "itemPresentation": {
@@ -1215,6 +1552,7 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "upperArm.R": {
           "centreOfMass": [0, 0, 0],
@@ -1223,6 +1561,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.1466836780309677, 0.2045067846775055, 0.06079931929707527],
+        "min": [-0.14498299360275269, -0.3788265287876129, -0.06420067697763443]
+      },
       "file": "assets/models/crawler_upper_arm_r_without_hand_r.glb",
       "id": "crawler_upper_arm_r_without_hand_r",
       "itemPresentation": {
@@ -1232,6 +1574,7 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "upperArm.R": {
           "centreOfMass": [0, 0, 0],
@@ -1240,6 +1583,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.127976194024086, 0.12083331495523453, 0.06011904776096344],
+        "min": [-0.0803571492433548, -0.17083331942558289, -0.06488095223903656]
+      },
       "file": "assets/models/crawler_upper_arm_r_without_forearm_r.glb",
       "id": "crawler_upper_arm_r_without_forearm_r",
       "itemPresentation": {
@@ -1257,15 +1604,20 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.12179487943649292, 0.21474362909793854, 0.0625],
+        "min": [-0.12820513546466827, -0.28525641560554504, -0.0625]
+      },
       "file": "assets/models/farmer_shambler_forearm_l.glb",
       "id": "farmer_shambler_forearm_l",
       "itemPresentation": {
-        "materials": ["organic", "organic"],
+        "materials": ["organic", "organic", "organic"],
         "supply": {
           "kind": "none"
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "forearm.L": {
           "centreOfMass": [0, 0, 0],
@@ -1274,6 +1626,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.08194444328546524, 0.11250004172325134, 0.0625],
+        "min": [-0.08472222834825516, -0.13750001788139343, -0.0625]
+      },
       "file": "assets/models/farmer_shambler_forearm_l_without_hand_l.glb",
       "id": "farmer_shambler_forearm_l_without_hand_l",
       "itemPresentation": {
@@ -1283,14 +1639,19 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "forearm.L": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 1.1200000000000001
+          "massKg": 1.12
         }
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.12820513546466827, 0.21474362909793854, 0.0625],
+        "min": [-0.12179487943649292, -0.28525641560554504, -0.0625]
+      },
       "file": "assets/models/farmer_shambler_forearm_r.glb",
       "id": "farmer_shambler_forearm_r",
       "itemPresentation": {
@@ -1300,6 +1661,7 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "forearm.R": {
           "centreOfMass": [0, 0, 0],
@@ -1308,6 +1670,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.08472222834825516, 0.11250004172325134, 0.0625],
+        "min": [-0.08194444328546524, -0.13750001788139343, -0.0625]
+      },
       "file": "assets/models/farmer_shambler_forearm_r_without_hand_r.glb",
       "id": "farmer_shambler_forearm_r_without_hand_r",
       "itemPresentation": {
@@ -1317,31 +1683,41 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "forearm.R": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 1.1200000000000001
+          "massKg": 1.12
         }
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.0625000074505806, 0.1458333283662796, 0.02083333395421505],
+        "min": [-0.062499988824129105, -0.145833358168602, -0.02083333395421505]
+      },
       "file": "assets/models/farmer_shambler_hand_l.glb",
       "id": "farmer_shambler_hand_l",
       "itemPresentation": {
-        "materials": ["organic", "organic"],
+        "materials": ["organic", "organic", "organic"],
         "supply": {
           "kind": "none"
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "hand.L": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 0.41999999999999998
+          "massKg": 0.42
         }
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.062499988824129105, 0.1458333283662796, 0.02083333395421505],
+        "min": [-0.0625000074505806, -0.145833358168602, -0.02083333395421505]
+      },
       "file": "assets/models/farmer_shambler_hand_r.glb",
       "id": "farmer_shambler_hand_r",
       "itemPresentation": {
@@ -1351,14 +1727,19 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "hand.R": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 0.41999999999999998
+          "massKg": 0.42
         }
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.1041666641831398, 0.10922896862030029, 0.1629672795534134],
+        "min": [-0.1041666641831398, -0.1407710313796997, -0.1286993771791458]
+      },
       "file": "assets/models/farmer_shambler_head.glb",
       "id": "farmer_shambler_head",
       "itemPresentation": {
@@ -1368,14 +1749,19 @@
         },
         "wear": "core"
       },
+      "paintable": ["hair", "skin"],
       "parts": {
         "head": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 5.6699999999999999
+          "massKg": 5.67
         }
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.1581101268529892, 0.5922619104385376, 0.2148437649011612],
+        "min": [-0.0918898805975914, -0.3660714328289032, -0.16015625]
+      },
       "file": "assets/models/farmer_shambler_thigh_l.glb",
       "id": "farmer_shambler_thigh_l",
       "itemPresentation": {
@@ -1385,6 +1771,7 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "thigh.L": {
           "centreOfMass": [0, 0, 0],
@@ -1393,15 +1780,20 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.10549645125865936, 0.535017728805542, 0.22007979452610016],
+        "min": [-0.14450354874134064, -0.4233156144618988, -0.15492020547389984]
+      },
       "file": "assets/models/farmer_shambler_thigh_r.glb",
       "id": "farmer_shambler_thigh_r",
       "itemPresentation": {
-        "materials": ["organic", "organic", "cloth", "polymer"],
+        "materials": ["organic", "organic", "organic", "cloth", "polymer"],
         "supply": {
           "kind": "none"
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "thigh.R": {
           "centreOfMass": [0, 0, 0],
@@ -1410,15 +1802,20 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.18439055979251862, 0.2932213842868805, 0.06125621870160103],
+        "min": [-0.19060945510864258, -0.4984453022480011, -0.06374377757310867]
+      },
       "file": "assets/models/farmer_shambler_upper_arm_l.glb",
       "id": "farmer_shambler_upper_arm_l",
       "itemPresentation": {
-        "materials": ["organic", "organic", "cloth"],
+        "materials": ["organic", "organic", "organic", "cloth"],
         "supply": {
           "kind": "none"
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "upperArm.L": {
           "centreOfMass": [0, 0, 0],
@@ -1427,6 +1824,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.125, 0.2239583283662796, 0.061011902987957],
+        "min": [-0.1666666716337204, -0.3177083432674408, -0.063988097012043]
+      },
       "file": "assets/models/farmer_shambler_upper_arm_l_without_hand_l.glb",
       "id": "farmer_shambler_upper_arm_l_without_hand_l",
       "itemPresentation": {
@@ -1436,6 +1837,7 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "upperArm.L": {
           "centreOfMass": [0, 0, 0],
@@ -1444,6 +1846,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.05741870403289795, 0.15802845358848572, 0.06046747788786888],
+        "min": [-0.15091463923454285, -0.17530491948127747, -0.06453251838684082]
+      },
       "file": "assets/models/farmer_shambler_upper_arm_l_without_forearm_l.glb",
       "id": "farmer_shambler_upper_arm_l_without_forearm_l",
       "itemPresentation": {
@@ -1453,6 +1859,7 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "upperArm.L": {
           "centreOfMass": [0, 0, 0],
@@ -1461,6 +1868,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.19060945510864258, 0.2932213842868805, 0.06125621870160103],
+        "min": [-0.18439055979251862, -0.4984453022480011, -0.06374377757310867]
+      },
       "file": "assets/models/farmer_shambler_upper_arm_r.glb",
       "id": "farmer_shambler_upper_arm_r",
       "itemPresentation": {
@@ -1470,6 +1881,7 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "upperArm.R": {
           "centreOfMass": [0, 0, 0],
@@ -1478,6 +1890,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.1666666716337204, 0.2239583283662796, 0.061011902987957],
+        "min": [-0.125, -0.3177083432674408, -0.063988097012043]
+      },
       "file": "assets/models/farmer_shambler_upper_arm_r_without_hand_r.glb",
       "id": "farmer_shambler_upper_arm_r_without_hand_r",
       "itemPresentation": {
@@ -1487,6 +1903,7 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "upperArm.R": {
           "centreOfMass": [0, 0, 0],
@@ -1495,6 +1912,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.15091463923454285, 0.15802845358848572, 0.06046747788786888],
+        "min": [-0.05741870403289795, -0.17530491948127747, -0.06453251838684082]
+      },
       "file": "assets/models/farmer_shambler_upper_arm_r_without_forearm_r.glb",
       "id": "farmer_shambler_upper_arm_r_without_forearm_r",
       "itemPresentation": {
@@ -1504,6 +1925,7 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "upperArm.R": {
           "centreOfMass": [0, 0, 0],
@@ -1512,15 +1934,20 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.12179487943649292, 0.21474362909793854, 0.0625],
+        "min": [-0.12820513546466827, -0.28525641560554504, -0.0625]
+      },
       "file": "assets/models/medic_shambler_forearm_l.glb",
       "id": "medic_shambler_forearm_l",
       "itemPresentation": {
-        "materials": ["organic", "organic"],
+        "materials": ["organic", "organic", "organic"],
         "supply": {
           "kind": "none"
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "forearm.L": {
           "centreOfMass": [0, 0, 0],
@@ -1529,6 +1956,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.08194444328546524, 0.11250004172325134, 0.0625],
+        "min": [-0.08472222834825516, -0.13750001788139343, -0.0625]
+      },
       "file": "assets/models/medic_shambler_forearm_l_without_hand_l.glb",
       "id": "medic_shambler_forearm_l_without_hand_l",
       "itemPresentation": {
@@ -1538,14 +1969,19 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "forearm.L": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 1.1200000000000001
+          "massKg": 1.12
         }
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.12820513546466827, 0.21474362909793854, 0.0625],
+        "min": [-0.12179487943649292, -0.28525641560554504, -0.0625]
+      },
       "file": "assets/models/medic_shambler_forearm_r.glb",
       "id": "medic_shambler_forearm_r",
       "itemPresentation": {
@@ -1555,6 +1991,7 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "forearm.R": {
           "centreOfMass": [0, 0, 0],
@@ -1563,6 +2000,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.08472222834825516, 0.11250004172325134, 0.0625],
+        "min": [-0.08194444328546524, -0.13750001788139343, -0.0625]
+      },
       "file": "assets/models/medic_shambler_forearm_r_without_hand_r.glb",
       "id": "medic_shambler_forearm_r_without_hand_r",
       "itemPresentation": {
@@ -1572,31 +2013,41 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "forearm.R": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 1.1200000000000001
+          "massKg": 1.12
         }
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.0625000074505806, 0.1458333283662796, 0.02083333395421505],
+        "min": [-0.062499988824129105, -0.145833358168602, -0.02083333395421505]
+      },
       "file": "assets/models/medic_shambler_hand_l.glb",
       "id": "medic_shambler_hand_l",
       "itemPresentation": {
-        "materials": ["organic", "organic"],
+        "materials": ["organic", "organic", "organic"],
         "supply": {
           "kind": "none"
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "hand.L": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 0.41999999999999998
+          "massKg": 0.42
         }
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.062499988824129105, 0.1458333283662796, 0.02083333395421505],
+        "min": [-0.0625000074505806, -0.145833358168602, -0.02083333395421505]
+      },
       "file": "assets/models/medic_shambler_hand_r.glb",
       "id": "medic_shambler_hand_r",
       "itemPresentation": {
@@ -1606,14 +2057,19 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "hand.R": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 0.41999999999999998
+          "massKg": 0.42
         }
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.1041666641831398, 0.10922896862030029, 0.1629672795534134],
+        "min": [-0.1041666641831398, -0.1407710313796997, -0.1286993771791458]
+      },
       "file": "assets/models/medic_shambler_head.glb",
       "id": "medic_shambler_head",
       "itemPresentation": {
@@ -1623,14 +2079,19 @@
         },
         "wear": "core"
       },
+      "paintable": ["hair", "skin"],
       "parts": {
         "head": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 5.6699999999999999
+          "massKg": 5.67
         }
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.1581101268529892, 0.5922619104385376, 0.2148437649011612],
+        "min": [-0.0918898805975914, -0.3660714328289032, -0.16015625]
+      },
       "file": "assets/models/medic_shambler_thigh_l.glb",
       "id": "medic_shambler_thigh_l",
       "itemPresentation": {
@@ -1640,6 +2101,7 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "thigh.L": {
           "centreOfMass": [0, 0, 0],
@@ -1648,15 +2110,20 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.10549645125865936, 0.535017728805542, 0.22007979452610016],
+        "min": [-0.14450354874134064, -0.4233156144618988, -0.15492020547389984]
+      },
       "file": "assets/models/medic_shambler_thigh_r.glb",
       "id": "medic_shambler_thigh_r",
       "itemPresentation": {
-        "materials": ["organic", "organic", "cloth", "polymer"],
+        "materials": ["organic", "organic", "organic", "cloth", "polymer"],
         "supply": {
           "kind": "none"
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "thigh.R": {
           "centreOfMass": [0, 0, 0],
@@ -1665,15 +2132,20 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.18439055979251862, 0.2932213842868805, 0.06125621870160103],
+        "min": [-0.19060945510864258, -0.4984453022480011, -0.06374377757310867]
+      },
       "file": "assets/models/medic_shambler_upper_arm_l.glb",
       "id": "medic_shambler_upper_arm_l",
       "itemPresentation": {
-        "materials": ["organic", "organic", "cloth"],
+        "materials": ["organic", "organic", "organic", "cloth"],
         "supply": {
           "kind": "none"
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "upperArm.L": {
           "centreOfMass": [0, 0, 0],
@@ -1682,6 +2154,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.125, 0.2239583283662796, 0.061011902987957],
+        "min": [-0.1666666716337204, -0.3177083432674408, -0.063988097012043]
+      },
       "file": "assets/models/medic_shambler_upper_arm_l_without_hand_l.glb",
       "id": "medic_shambler_upper_arm_l_without_hand_l",
       "itemPresentation": {
@@ -1691,6 +2167,7 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "upperArm.L": {
           "centreOfMass": [0, 0, 0],
@@ -1699,6 +2176,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.05741870403289795, 0.15802845358848572, 0.06046747788786888],
+        "min": [-0.15091463923454285, -0.17530491948127747, -0.06453251838684082]
+      },
       "file": "assets/models/medic_shambler_upper_arm_l_without_forearm_l.glb",
       "id": "medic_shambler_upper_arm_l_without_forearm_l",
       "itemPresentation": {
@@ -1708,6 +2189,7 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "upperArm.L": {
           "centreOfMass": [0, 0, 0],
@@ -1716,6 +2198,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.19060945510864258, 0.2932213842868805, 0.06125621870160103],
+        "min": [-0.18439055979251862, -0.4984453022480011, -0.06374377757310867]
+      },
       "file": "assets/models/medic_shambler_upper_arm_r.glb",
       "id": "medic_shambler_upper_arm_r",
       "itemPresentation": {
@@ -1725,6 +2211,7 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "upperArm.R": {
           "centreOfMass": [0, 0, 0],
@@ -1733,6 +2220,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.1666666716337204, 0.2239583283662796, 0.061011902987957],
+        "min": [-0.125, -0.3177083432674408, -0.063988097012043]
+      },
       "file": "assets/models/medic_shambler_upper_arm_r_without_hand_r.glb",
       "id": "medic_shambler_upper_arm_r_without_hand_r",
       "itemPresentation": {
@@ -1742,6 +2233,7 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "upperArm.R": {
           "centreOfMass": [0, 0, 0],
@@ -1750,6 +2242,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.15091463923454285, 0.15802845358848572, 0.06046747788786888],
+        "min": [-0.05741870403289795, -0.17530491948127747, -0.06453251838684082]
+      },
       "file": "assets/models/medic_shambler_upper_arm_r_without_forearm_r.glb",
       "id": "medic_shambler_upper_arm_r_without_forearm_r",
       "itemPresentation": {
@@ -1759,6 +2255,7 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "upperArm.R": {
           "centreOfMass": [0, 0, 0],
@@ -1767,15 +2264,20 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.12179487943649292, 0.21474362909793854, 0.0625],
+        "min": [-0.12820513546466827, -0.28525641560554504, -0.0625]
+      },
       "file": "assets/models/military_shambler_forearm_l.glb",
       "id": "military_shambler_forearm_l",
       "itemPresentation": {
-        "materials": ["organic", "organic"],
+        "materials": ["organic", "organic", "organic"],
         "supply": {
           "kind": "none"
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "forearm.L": {
           "centreOfMass": [0, 0, 0],
@@ -1784,6 +2286,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.08194444328546524, 0.11250004172325134, 0.0625],
+        "min": [-0.08472222834825516, -0.13750001788139343, -0.0625]
+      },
       "file": "assets/models/military_shambler_forearm_l_without_hand_l.glb",
       "id": "military_shambler_forearm_l_without_hand_l",
       "itemPresentation": {
@@ -1793,14 +2299,19 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "forearm.L": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 1.1200000000000001
+          "massKg": 1.12
         }
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.12820513546466827, 0.21474362909793854, 0.0625],
+        "min": [-0.12179487943649292, -0.28525641560554504, -0.0625]
+      },
       "file": "assets/models/military_shambler_forearm_r.glb",
       "id": "military_shambler_forearm_r",
       "itemPresentation": {
@@ -1810,6 +2321,7 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "forearm.R": {
           "centreOfMass": [0, 0, 0],
@@ -1818,6 +2330,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.08472222834825516, 0.11250004172325134, 0.0625],
+        "min": [-0.08194444328546524, -0.13750001788139343, -0.0625]
+      },
       "file": "assets/models/military_shambler_forearm_r_without_hand_r.glb",
       "id": "military_shambler_forearm_r_without_hand_r",
       "itemPresentation": {
@@ -1827,31 +2343,41 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "forearm.R": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 1.1200000000000001
+          "massKg": 1.12
         }
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.0625000074505806, 0.1458333283662796, 0.02083333395421505],
+        "min": [-0.062499988824129105, -0.145833358168602, -0.02083333395421505]
+      },
       "file": "assets/models/military_shambler_hand_l.glb",
       "id": "military_shambler_hand_l",
       "itemPresentation": {
-        "materials": ["organic", "organic"],
+        "materials": ["organic", "organic", "organic"],
         "supply": {
           "kind": "none"
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "hand.L": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 0.41999999999999998
+          "massKg": 0.42
         }
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.062499988824129105, 0.1458333283662796, 0.02083333395421505],
+        "min": [-0.0625000074505806, -0.145833358168602, -0.02083333395421505]
+      },
       "file": "assets/models/military_shambler_hand_r.glb",
       "id": "military_shambler_hand_r",
       "itemPresentation": {
@@ -1861,14 +2387,19 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "hand.R": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 0.41999999999999998
+          "massKg": 0.42
         }
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.1041666641831398, 0.10922896862030029, 0.1629672795534134],
+        "min": [-0.1041666641831398, -0.1407710313796997, -0.1286993771791458]
+      },
       "file": "assets/models/military_shambler_head.glb",
       "id": "military_shambler_head",
       "itemPresentation": {
@@ -1878,14 +2409,19 @@
         },
         "wear": "core"
       },
+      "paintable": ["hair", "skin"],
       "parts": {
         "head": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 5.6699999999999999
+          "massKg": 5.67
         }
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.1581101268529892, 0.5922619104385376, 0.2148437649011612],
+        "min": [-0.0918898805975914, -0.3660714328289032, -0.16015625]
+      },
       "file": "assets/models/military_shambler_thigh_l.glb",
       "id": "military_shambler_thigh_l",
       "itemPresentation": {
@@ -1895,6 +2431,7 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "thigh.L": {
           "centreOfMass": [0, 0, 0],
@@ -1903,15 +2440,20 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.10549645125865936, 0.535017728805542, 0.22007979452610016],
+        "min": [-0.14450354874134064, -0.4233156144618988, -0.15492020547389984]
+      },
       "file": "assets/models/military_shambler_thigh_r.glb",
       "id": "military_shambler_thigh_r",
       "itemPresentation": {
-        "materials": ["organic", "organic", "cloth", "polymer"],
+        "materials": ["organic", "organic", "organic", "cloth", "polymer"],
         "supply": {
           "kind": "none"
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "thigh.R": {
           "centreOfMass": [0, 0, 0],
@@ -1920,15 +2462,20 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.18439055979251862, 0.2932213842868805, 0.06125621870160103],
+        "min": [-0.19060945510864258, -0.4984453022480011, -0.06374377757310867]
+      },
       "file": "assets/models/military_shambler_upper_arm_l.glb",
       "id": "military_shambler_upper_arm_l",
       "itemPresentation": {
-        "materials": ["organic", "organic", "cloth"],
+        "materials": ["organic", "organic", "organic", "cloth"],
         "supply": {
           "kind": "none"
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "upperArm.L": {
           "centreOfMass": [0, 0, 0],
@@ -1937,6 +2484,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.125, 0.2239583283662796, 0.061011902987957],
+        "min": [-0.1666666716337204, -0.3177083432674408, -0.063988097012043]
+      },
       "file": "assets/models/military_shambler_upper_arm_l_without_hand_l.glb",
       "id": "military_shambler_upper_arm_l_without_hand_l",
       "itemPresentation": {
@@ -1946,6 +2497,7 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "upperArm.L": {
           "centreOfMass": [0, 0, 0],
@@ -1954,6 +2506,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.05741870403289795, 0.15802845358848572, 0.06046747788786888],
+        "min": [-0.15091463923454285, -0.17530491948127747, -0.06453251838684082]
+      },
       "file": "assets/models/military_shambler_upper_arm_l_without_forearm_l.glb",
       "id": "military_shambler_upper_arm_l_without_forearm_l",
       "itemPresentation": {
@@ -1963,6 +2519,7 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "upperArm.L": {
           "centreOfMass": [0, 0, 0],
@@ -1971,6 +2528,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.19060945510864258, 0.2932213842868805, 0.06125621870160103],
+        "min": [-0.18439055979251862, -0.4984453022480011, -0.06374377757310867]
+      },
       "file": "assets/models/military_shambler_upper_arm_r.glb",
       "id": "military_shambler_upper_arm_r",
       "itemPresentation": {
@@ -1980,6 +2541,7 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "upperArm.R": {
           "centreOfMass": [0, 0, 0],
@@ -1988,6 +2550,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.1666666716337204, 0.2239583283662796, 0.061011902987957],
+        "min": [-0.125, -0.3177083432674408, -0.063988097012043]
+      },
       "file": "assets/models/military_shambler_upper_arm_r_without_hand_r.glb",
       "id": "military_shambler_upper_arm_r_without_hand_r",
       "itemPresentation": {
@@ -1997,6 +2563,7 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "upperArm.R": {
           "centreOfMass": [0, 0, 0],
@@ -2005,6 +2572,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.15091463923454285, 0.15802845358848572, 0.06046747788786888],
+        "min": [-0.05741870403289795, -0.17530491948127747, -0.06453251838684082]
+      },
       "file": "assets/models/military_shambler_upper_arm_r_without_forearm_r.glb",
       "id": "military_shambler_upper_arm_r_without_forearm_r",
       "itemPresentation": {
@@ -2014,6 +2585,7 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "upperArm.R": {
           "centreOfMass": [0, 0, 0],
@@ -2022,15 +2594,20 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.104166679084301, 0.22198271751403809, 0.0625],
+        "min": [-0.1041666641831398, -0.27801722288131714, -0.0625]
+      },
       "file": "assets/models/runner_forearm_l.glb",
       "id": "runner_forearm_l",
       "itemPresentation": {
-        "materials": ["organic", "organic"],
+        "materials": ["organic", "organic", "organic"],
         "supply": {
           "kind": "none"
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "forearm.L": {
           "centreOfMass": [0, 0, 0],
@@ -2039,6 +2616,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.10661763697862625, 0.113970547914505, 0.0625],
+        "min": [-0.06004901975393295, -0.1776960790157318, -0.0625]
+      },
       "file": "assets/models/runner_forearm_l_without_hand_l.glb",
       "id": "runner_forearm_l_without_hand_l",
       "itemPresentation": {
@@ -2048,14 +2629,19 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "forearm.L": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 0.95999999999999996
+          "massKg": 0.96
         }
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.1041666641831398, 0.22198271751403809, 0.0625],
+        "min": [-0.104166679084301, -0.27801722288131714, -0.0625]
+      },
       "file": "assets/models/runner_forearm_r.glb",
       "id": "runner_forearm_r",
       "itemPresentation": {
@@ -2065,6 +2651,7 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "forearm.R": {
           "centreOfMass": [0, 0, 0],
@@ -2073,6 +2660,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.06004901975393295, 0.113970547914505, 0.0625],
+        "min": [-0.10661763697862625, -0.1776960790157318, -0.0625]
+      },
       "file": "assets/models/runner_forearm_r_without_hand_r.glb",
       "id": "runner_forearm_r_without_hand_r",
       "itemPresentation": {
@@ -2082,31 +2673,41 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "forearm.R": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 0.95999999999999996
+          "massKg": 0.96
         }
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.041666675359010696, 0.12499996274709702, 0.02083333395421505],
+        "min": [-0.0416666679084301, -0.12499997764825821, -0.02083333395421505]
+      },
       "file": "assets/models/runner_hand_l.glb",
       "id": "runner_hand_l",
       "itemPresentation": {
-        "materials": ["organic", "organic"],
+        "materials": ["organic", "organic", "organic"],
         "supply": {
           "kind": "none"
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "hand.L": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 0.35999999999999999
+          "massKg": 0.36
         }
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.0416666679084301, 0.12499996274709702, 0.02083333395421505],
+        "min": [-0.041666675359010696, -0.12499997764825821, -0.02083333395421505]
+      },
       "file": "assets/models/runner_hand_r.glb",
       "id": "runner_hand_r",
       "itemPresentation": {
@@ -2116,40 +2717,51 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "hand.R": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 0.35999999999999999
+          "massKg": 0.36
         }
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.1041666641831398, 0.13815008103847504, 0.15706266462802887],
+        "min": [-0.1041666641831398, -0.15351654589176178, -0.13460402190685272]
+      },
       "file": "assets/models/runner_head.glb",
       "id": "runner_head",
       "itemPresentation": {
-        "materials": ["organic", "organic", "organic", "organic", "organic", "cloth"],
+        "materials": ["organic", "organic", "organic", "organic", "organic", "organic", "cloth"],
         "supply": {
           "kind": "none"
         },
         "wear": "core"
       },
+      "paintable": ["hair", "skin"],
       "parts": {
         "head": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 4.8600000000000003
+          "massKg": 4.86
         }
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.1500576138496399, 0.6441051959991455, 0.2608487010002136],
+        "min": [-0.0999423936009407, -0.3975614309310913, -0.15581797063350677]
+      },
       "file": "assets/models/runner_thigh_l.glb",
       "id": "runner_thigh_l",
       "itemPresentation": {
-        "materials": ["organic", "organic", "cloth", "polymer"],
+        "materials": ["organic", "organic", "organic", "cloth", "polymer"],
         "supply": {
           "kind": "none"
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "thigh.L": {
           "centreOfMass": [0, 0, 0],
@@ -2158,15 +2770,20 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.09579694271087646, 0.6629366278648376, 0.25081878900527954],
+        "min": [-0.15420305728912354, -0.37872999906539917, -0.16584788262844086]
+      },
       "file": "assets/models/runner_thigh_r.glb",
       "id": "runner_thigh_r",
       "itemPresentation": {
-        "materials": ["organic", "organic", "cloth", "polymer"],
+        "materials": ["organic", "organic", "organic", "cloth", "polymer"],
         "supply": {
           "kind": "none"
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "thigh.R": {
           "centreOfMass": [0, 0, 0],
@@ -2175,15 +2792,20 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.16757246851921082, 0.29136475920677185, 0.0625],
+        "min": [-0.20742753148078918, -0.5003018975257874, -0.0625]
+      },
       "file": "assets/models/runner_upper_arm_l.glb",
       "id": "runner_upper_arm_l",
       "itemPresentation": {
-        "materials": ["organic", "organic", "cloth"],
+        "materials": ["organic", "organic", "organic", "cloth"],
         "supply": {
           "kind": "none"
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "upperArm.L": {
           "centreOfMass": [0, 0, 0],
@@ -2192,6 +2814,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.1524122655391693, 0.21235384047031403, 0.0625],
+        "min": [-0.1809210479259491, -0.37097951769828796, -0.0625]
+      },
       "file": "assets/models/runner_upper_arm_l_without_hand_l.glb",
       "id": "runner_upper_arm_l_without_hand_l",
       "itemPresentation": {
@@ -2201,14 +2827,19 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "upperArm.L": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 2.6400000000000001
+          "massKg": 2.64
         }
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.088541679084301, 0.13020837306976318, 0.0625],
+        "min": [-0.1614583283662796, -0.16145837306976318, -0.0625]
+      },
       "file": "assets/models/runner_upper_arm_l_without_forearm_l.glb",
       "id": "runner_upper_arm_l_without_forearm_l",
       "itemPresentation": {
@@ -2226,6 +2857,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.24583333730697632, 0.2892857491970062, 0.0625],
+        "min": [-0.17083334922790527, -0.502380907535553, -0.0625]
+      },
       "file": "assets/models/runner_upper_arm_r.glb",
       "id": "runner_upper_arm_r",
       "itemPresentation": {
@@ -2235,6 +2870,7 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "upperArm.R": {
           "centreOfMass": [0, 0, 0],
@@ -2243,6 +2879,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.2191091924905777, 0.21120694279670715, 0.0625],
+        "min": [-0.1558907926082611, -0.37212643027305603, -0.0625]
+      },
       "file": "assets/models/runner_upper_arm_r_without_hand_r.glb",
       "id": "runner_upper_arm_r_without_hand_r",
       "itemPresentation": {
@@ -2252,14 +2892,19 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "upperArm.R": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 2.6400000000000001
+          "massKg": 2.64
         }
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.1986788660287857, 0.13058947026729584, 0.0625],
+        "min": [-0.09298781305551529, -0.16107727587223053, -0.0625]
+      },
       "file": "assets/models/runner_upper_arm_r_without_forearm_r.glb",
       "id": "runner_upper_arm_r_without_forearm_r",
       "itemPresentation": {
@@ -2277,15 +2922,20 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.12179487943649292, 0.21474362909793854, 0.0625],
+        "min": [-0.12820513546466827, -0.28525641560554504, -0.0625]
+      },
       "file": "assets/models/shambler_forearm_l.glb",
       "id": "shambler_forearm_l",
       "itemPresentation": {
-        "materials": ["organic", "organic"],
+        "materials": ["organic", "organic", "organic"],
         "supply": {
           "kind": "none"
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "forearm.L": {
           "centreOfMass": [0, 0, 0],
@@ -2294,6 +2944,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.08194444328546524, 0.11250004172325134, 0.0625],
+        "min": [-0.08472222834825516, -0.13750001788139343, -0.0625]
+      },
       "file": "assets/models/shambler_forearm_l_without_hand_l.glb",
       "id": "shambler_forearm_l_without_hand_l",
       "itemPresentation": {
@@ -2303,14 +2957,19 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "forearm.L": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 1.1200000000000001
+          "massKg": 1.12
         }
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.12820513546466827, 0.21474362909793854, 0.0625],
+        "min": [-0.12179487943649292, -0.28525641560554504, -0.0625]
+      },
       "file": "assets/models/shambler_forearm_r.glb",
       "id": "shambler_forearm_r",
       "itemPresentation": {
@@ -2320,6 +2979,7 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "forearm.R": {
           "centreOfMass": [0, 0, 0],
@@ -2328,6 +2988,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.08472222834825516, 0.11250004172325134, 0.0625],
+        "min": [-0.08194444328546524, -0.13750001788139343, -0.0625]
+      },
       "file": "assets/models/shambler_forearm_r_without_hand_r.glb",
       "id": "shambler_forearm_r_without_hand_r",
       "itemPresentation": {
@@ -2337,31 +3001,41 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "forearm.R": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 1.1200000000000001
+          "massKg": 1.12
         }
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.0625000074505806, 0.1458333283662796, 0.02083333395421505],
+        "min": [-0.062499988824129105, -0.145833358168602, -0.02083333395421505]
+      },
       "file": "assets/models/shambler_hand_l.glb",
       "id": "shambler_hand_l",
       "itemPresentation": {
-        "materials": ["organic", "organic"],
+        "materials": ["organic", "organic", "organic"],
         "supply": {
           "kind": "none"
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "hand.L": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 0.41999999999999998
+          "massKg": 0.42
         }
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.062499988824129105, 0.1458333283662796, 0.02083333395421505],
+        "min": [-0.0625000074505806, -0.145833358168602, -0.02083333395421505]
+      },
       "file": "assets/models/shambler_hand_r.glb",
       "id": "shambler_hand_r",
       "itemPresentation": {
@@ -2371,14 +3045,19 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "hand.R": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 0.41999999999999998
+          "massKg": 0.42
         }
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.1041666641831398, 0.10922896862030029, 0.1629672795534134],
+        "min": [-0.1041666641831398, -0.1407710313796997, -0.1286993771791458]
+      },
       "file": "assets/models/shambler_head.glb",
       "id": "shambler_head",
       "itemPresentation": {
@@ -2388,14 +3067,19 @@
         },
         "wear": "core"
       },
+      "paintable": ["hair", "skin"],
       "parts": {
         "head": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 5.6699999999999999
+          "massKg": 5.67
         }
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.1581101268529892, 0.5922619104385376, 0.2148437649011612],
+        "min": [-0.0918898805975914, -0.3660714328289032, -0.16015625]
+      },
       "file": "assets/models/shambler_thigh_l.glb",
       "id": "shambler_thigh_l",
       "itemPresentation": {
@@ -2405,6 +3089,7 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "thigh.L": {
           "centreOfMass": [0, 0, 0],
@@ -2413,15 +3098,20 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.10549645125865936, 0.535017728805542, 0.22007979452610016],
+        "min": [-0.14450354874134064, -0.4233156144618988, -0.15492020547389984]
+      },
       "file": "assets/models/shambler_thigh_r.glb",
       "id": "shambler_thigh_r",
       "itemPresentation": {
-        "materials": ["organic", "organic", "cloth", "polymer"],
+        "materials": ["organic", "organic", "organic", "cloth", "polymer"],
         "supply": {
           "kind": "none"
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "thigh.R": {
           "centreOfMass": [0, 0, 0],
@@ -2430,15 +3120,20 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.18439055979251862, 0.2932213842868805, 0.06125621870160103],
+        "min": [-0.19060945510864258, -0.4984453022480011, -0.06374377757310867]
+      },
       "file": "assets/models/shambler_upper_arm_l.glb",
       "id": "shambler_upper_arm_l",
       "itemPresentation": {
-        "materials": ["organic", "organic", "cloth"],
+        "materials": ["organic", "organic", "organic", "cloth"],
         "supply": {
           "kind": "none"
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "upperArm.L": {
           "centreOfMass": [0, 0, 0],
@@ -2447,6 +3142,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.125, 0.2239583283662796, 0.061011902987957],
+        "min": [-0.1666666716337204, -0.3177083432674408, -0.063988097012043]
+      },
       "file": "assets/models/shambler_upper_arm_l_without_hand_l.glb",
       "id": "shambler_upper_arm_l_without_hand_l",
       "itemPresentation": {
@@ -2456,6 +3155,7 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "upperArm.L": {
           "centreOfMass": [0, 0, 0],
@@ -2464,6 +3164,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.05741870403289795, 0.15802845358848572, 0.06046747788786888],
+        "min": [-0.15091463923454285, -0.17530491948127747, -0.06453251838684082]
+      },
       "file": "assets/models/shambler_upper_arm_l_without_forearm_l.glb",
       "id": "shambler_upper_arm_l_without_forearm_l",
       "itemPresentation": {
@@ -2473,6 +3177,7 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "upperArm.L": {
           "centreOfMass": [0, 0, 0],
@@ -2481,6 +3186,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.19060945510864258, 0.2932213842868805, 0.06125621870160103],
+        "min": [-0.18439055979251862, -0.4984453022480011, -0.06374377757310867]
+      },
       "file": "assets/models/shambler_upper_arm_r.glb",
       "id": "shambler_upper_arm_r",
       "itemPresentation": {
@@ -2490,6 +3199,7 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "upperArm.R": {
           "centreOfMass": [0, 0, 0],
@@ -2498,6 +3208,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.1666666716337204, 0.2239583283662796, 0.061011902987957],
+        "min": [-0.125, -0.3177083432674408, -0.063988097012043]
+      },
       "file": "assets/models/shambler_upper_arm_r_without_hand_r.glb",
       "id": "shambler_upper_arm_r_without_hand_r",
       "itemPresentation": {
@@ -2507,6 +3221,7 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "upperArm.R": {
           "centreOfMass": [0, 0, 0],
@@ -2515,6 +3230,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.15091463923454285, 0.15802845358848572, 0.06046747788786888],
+        "min": [-0.05741870403289795, -0.17530491948127747, -0.06453251838684082]
+      },
       "file": "assets/models/shambler_upper_arm_r_without_forearm_r.glb",
       "id": "shambler_upper_arm_r_without_forearm_r",
       "itemPresentation": {
@@ -2524,6 +3243,7 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "upperArm.R": {
           "centreOfMass": [0, 0, 0],
@@ -2532,15 +3252,20 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.12179487943649292, 0.21474362909793854, 0.0625],
+        "min": [-0.12820513546466827, -0.28525641560554504, -0.0625]
+      },
       "file": "assets/models/worker_shambler_forearm_l.glb",
       "id": "worker_shambler_forearm_l",
       "itemPresentation": {
-        "materials": ["organic", "organic"],
+        "materials": ["organic", "organic", "organic"],
         "supply": {
           "kind": "none"
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "forearm.L": {
           "centreOfMass": [0, 0, 0],
@@ -2549,6 +3274,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.08194444328546524, 0.11250004172325134, 0.0625],
+        "min": [-0.08472222834825516, -0.13750001788139343, -0.0625]
+      },
       "file": "assets/models/worker_shambler_forearm_l_without_hand_l.glb",
       "id": "worker_shambler_forearm_l_without_hand_l",
       "itemPresentation": {
@@ -2558,14 +3287,19 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "forearm.L": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 1.1200000000000001
+          "massKg": 1.12
         }
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.12820513546466827, 0.21474362909793854, 0.0625],
+        "min": [-0.12179487943649292, -0.28525641560554504, -0.0625]
+      },
       "file": "assets/models/worker_shambler_forearm_r.glb",
       "id": "worker_shambler_forearm_r",
       "itemPresentation": {
@@ -2575,6 +3309,7 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "forearm.R": {
           "centreOfMass": [0, 0, 0],
@@ -2583,6 +3318,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.08472222834825516, 0.11250004172325134, 0.0625],
+        "min": [-0.08194444328546524, -0.13750001788139343, -0.0625]
+      },
       "file": "assets/models/worker_shambler_forearm_r_without_hand_r.glb",
       "id": "worker_shambler_forearm_r_without_hand_r",
       "itemPresentation": {
@@ -2592,31 +3331,41 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "forearm.R": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 1.1200000000000001
+          "massKg": 1.12
         }
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.0625000074505806, 0.1458333283662796, 0.02083333395421505],
+        "min": [-0.062499988824129105, -0.145833358168602, -0.02083333395421505]
+      },
       "file": "assets/models/worker_shambler_hand_l.glb",
       "id": "worker_shambler_hand_l",
       "itemPresentation": {
-        "materials": ["organic", "organic"],
+        "materials": ["organic", "organic", "organic"],
         "supply": {
           "kind": "none"
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "hand.L": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 0.41999999999999998
+          "massKg": 0.42
         }
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.062499988824129105, 0.1458333283662796, 0.02083333395421505],
+        "min": [-0.0625000074505806, -0.145833358168602, -0.02083333395421505]
+      },
       "file": "assets/models/worker_shambler_hand_r.glb",
       "id": "worker_shambler_hand_r",
       "itemPresentation": {
@@ -2626,14 +3375,19 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "hand.R": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 0.41999999999999998
+          "massKg": 0.42
         }
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.1041666641831398, 0.10922896862030029, 0.1629672795534134],
+        "min": [-0.1041666641831398, -0.1407710313796997, -0.1286993771791458]
+      },
       "file": "assets/models/worker_shambler_head.glb",
       "id": "worker_shambler_head",
       "itemPresentation": {
@@ -2643,14 +3397,19 @@
         },
         "wear": "core"
       },
+      "paintable": ["hair", "skin"],
       "parts": {
         "head": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 5.6699999999999999
+          "massKg": 5.67
         }
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.1581101268529892, 0.5922619104385376, 0.2148437649011612],
+        "min": [-0.0918898805975914, -0.3660714328289032, -0.16015625]
+      },
       "file": "assets/models/worker_shambler_thigh_l.glb",
       "id": "worker_shambler_thigh_l",
       "itemPresentation": {
@@ -2660,6 +3419,7 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "thigh.L": {
           "centreOfMass": [0, 0, 0],
@@ -2668,15 +3428,20 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.10549645125865936, 0.535017728805542, 0.22007979452610016],
+        "min": [-0.14450354874134064, -0.4233156144618988, -0.15492020547389984]
+      },
       "file": "assets/models/worker_shambler_thigh_r.glb",
       "id": "worker_shambler_thigh_r",
       "itemPresentation": {
-        "materials": ["organic", "organic", "cloth", "polymer"],
+        "materials": ["organic", "organic", "organic", "cloth", "polymer"],
         "supply": {
           "kind": "none"
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "thigh.R": {
           "centreOfMass": [0, 0, 0],
@@ -2685,15 +3450,20 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.18439055979251862, 0.2932213842868805, 0.06125621870160103],
+        "min": [-0.19060945510864258, -0.4984453022480011, -0.06374377757310867]
+      },
       "file": "assets/models/worker_shambler_upper_arm_l.glb",
       "id": "worker_shambler_upper_arm_l",
       "itemPresentation": {
-        "materials": ["organic", "organic", "cloth"],
+        "materials": ["organic", "organic", "organic", "cloth"],
         "supply": {
           "kind": "none"
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "upperArm.L": {
           "centreOfMass": [0, 0, 0],
@@ -2702,6 +3472,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.125, 0.2239583283662796, 0.061011902987957],
+        "min": [-0.1666666716337204, -0.3177083432674408, -0.063988097012043]
+      },
       "file": "assets/models/worker_shambler_upper_arm_l_without_hand_l.glb",
       "id": "worker_shambler_upper_arm_l_without_hand_l",
       "itemPresentation": {
@@ -2711,6 +3485,7 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "upperArm.L": {
           "centreOfMass": [0, 0, 0],
@@ -2719,6 +3494,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.05741870403289795, 0.15802845358848572, 0.06046747788786888],
+        "min": [-0.15091463923454285, -0.17530491948127747, -0.06453251838684082]
+      },
       "file": "assets/models/worker_shambler_upper_arm_l_without_forearm_l.glb",
       "id": "worker_shambler_upper_arm_l_without_forearm_l",
       "itemPresentation": {
@@ -2728,6 +3507,7 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "upperArm.L": {
           "centreOfMass": [0, 0, 0],
@@ -2736,6 +3516,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.19060945510864258, 0.2932213842868805, 0.06125621870160103],
+        "min": [-0.18439055979251862, -0.4984453022480011, -0.06374377757310867]
+      },
       "file": "assets/models/worker_shambler_upper_arm_r.glb",
       "id": "worker_shambler_upper_arm_r",
       "itemPresentation": {
@@ -2745,6 +3529,7 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "upperArm.R": {
           "centreOfMass": [0, 0, 0],
@@ -2753,6 +3538,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.1666666716337204, 0.2239583283662796, 0.061011902987957],
+        "min": [-0.125, -0.3177083432674408, -0.063988097012043]
+      },
       "file": "assets/models/worker_shambler_upper_arm_r_without_hand_r.glb",
       "id": "worker_shambler_upper_arm_r_without_hand_r",
       "itemPresentation": {
@@ -2762,6 +3551,7 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "upperArm.R": {
           "centreOfMass": [0, 0, 0],
@@ -2770,6 +3560,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.15091463923454285, 0.15802845358848572, 0.06046747788786888],
+        "min": [-0.05741870403289795, -0.17530491948127747, -0.06453251838684082]
+      },
       "file": "assets/models/worker_shambler_upper_arm_r_without_forearm_r.glb",
       "id": "worker_shambler_upper_arm_r_without_forearm_r",
       "itemPresentation": {
@@ -2779,6 +3573,7 @@
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "upperArm.R": {
           "centreOfMass": [0, 0, 0],

@@ -9,6 +9,7 @@ import { baseRegistry } from './baseRegistry.ts';
 import { BASE_CLOCK } from './dayPhaseFixture.ts';
 import { buildFixtureRegistry } from './economyFixtures.ts';
 import { guidanceFixture } from './fixtures/guidance.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { Simulation } from './simulationFixture.ts';
 
 const fixture = (side: HandSide = 'right', quality = 2) => {
@@ -55,7 +56,13 @@ const fixture = (side: HandSide = 'right', quality = 2) => {
   const unpacking = new Unpacking(inventory, queue, () => [0, 0, 0], { opened });
   const sim = new Simulation({ seed: 1 });
   const survival = new Survival(sim, inventory, queue, {
-    reach: bindReach({ inventory, position: [0, 0, 0], blockSize: 1, clock: BASE_CLOCK }),
+    reach: bindReach({
+      chestHeightMetres: FIXTURE_CHEST_METRES,
+      inventory,
+      position: [0, 0, 0],
+      blockSize: 1,
+      clock: BASE_CLOCK,
+    }),
     feet: () => ({ kind: 'pile', pos: [0, 0, 0] }),
     notice: vi.fn(),
     readingLight: () => undefined,

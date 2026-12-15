@@ -92,6 +92,8 @@ export interface AgentState {
 }
 
 export interface Actor {
+  outfit?: string;
+  readonly carry: Item[];
   readonly worn: WornItems<Item>;
   agent?: AgentState;
   type: ActorDef;
@@ -130,6 +132,8 @@ export interface Actor {
   figureSeed: number;
   /** A destroyed torso leaves an inert, gravity-bound entity that may be revived by a later system. */
   incapacitated: boolean;
+  /** An incapacitated actor the player has searched: its worn and carried things are then in reach like a body's. */
+  searched?: boolean;
   attackWait: number;
   /** Seconds left in the current attack's telegraph windup; 0 = not winding up. Set to
    * type.attack.windup when an attack starts (alongside attackWait), counts down to exactly 0, then the
@@ -165,7 +169,10 @@ export interface Actor {
    * stored pre-expanded here (a cut part already implies everything below it). */
   severed: string[];
   /** Voxel-grid cells of a fused mass's realized figure that hits have knocked out, ascending; empty for every
-   * other type. Holes are flesh only: they never change regions, damage, severing or hit tests. */
+   * other type. Holes never change region health, damage or severing, but they change contact: a ray strikes
+   * the flesh behind a hole or passes through it, and the body's collision shape, which terrain and other bodies
+   * meet, loses them. See `src/core/fusedMassCarving.ts`, `fleshHit`; `src/core/fusedMassShape.ts`,
+   * `FusedMassShape.keep`; and `src/core/physics.ts`, `overlapsBox`. */
   carved: number[];
 }
 
@@ -204,8 +211,16 @@ export type SavedAgentState = Omit<AgentState, 'behaviorRng' | 'soundRng' | 'las
 };
 export type ActorState = Omit<
   Actor,
-  'agent' | 'type' | 'tier' | 'dismemberRng' | 'spitRng' | 'renderPrevious' | 'modifiers' | 'worn'
-> & { agent?: SavedAgentState; type: string; dismemberRng: RngState; spitRng: RngState; worn: WornItems<ItemState> };
+  'agent' | 'type' | 'tier' | 'dismemberRng' | 'spitRng' | 'renderPrevious' | 'modifiers' | 'worn' | 'carry'
+> & {
+  attributeMembers: string[];
+  agent?: SavedAgentState;
+  type: string;
+  dismemberRng: RngState;
+  spitRng: RngState;
+  worn: WornItems<ItemState>;
+  carry: ItemState[];
+};
 
 export const validRngState = (state: unknown): state is RngState =>
   Array.isArray(state) && state.length === 4 && state.every((word) => Number.isSafeInteger(word));
@@ -246,6 +261,8 @@ export const validVec3State = (value: unknown): boolean =>
 export const copy = (v: Vec3): Vec3 => [v[0], v[1], v[2]];
 
 const actorSnapshotFields = [
+  'outfit',
+  'carry',
   'worn',
   'type',
   'body',
@@ -271,6 +288,7 @@ const actorSnapshotFields = [
   'regions',
   'figureSeed',
   'incapacitated',
+  'searched',
   'attackWait',
   'attackWindup',
   'spitWindup',
@@ -288,6 +306,7 @@ const actorSnapshotFields = [
   'carved',
   'agent',
   'chaseStance',
+  'attributeMembers',
   'attributes',
 ] as const satisfies readonly (keyof ActorState)[];
 type ActorSnapshotField = (typeof actorSnapshotFields)[number];
@@ -310,6 +329,7 @@ export const projectSnapshot = <Source extends object>(
   );
 
 const actorSnapshotProjectors = {
+  outfit: (actor) => actor.outfit,
   type: (actor) => actor.type.id,
   body: (actor) => ({
     ...actor.body,
@@ -339,6 +359,7 @@ const actorSnapshotProjectors = {
   regions: (actor) => ({ ...actor.regions }),
   figureSeed: (actor) => actor.figureSeed,
   incapacitated: (actor) => actor.incapacitated,
+  searched: (actor) => actor.searched,
   attackWait: (actor) => actor.attackWait,
   attackWindup: (actor) => actor.attackWindup,
   spitWindup: (actor) => actor.spitWindup,
@@ -355,8 +376,9 @@ const actorSnapshotProjectors = {
   severed: (actor) => [...actor.severed],
   carved: (actor) => [...actor.carved],
   chaseStance: (actor) => actor.chaseStance,
+  attributeMembers: (actor) => Object.keys(actor.attributes).sort(),
   attributes: (actor) => ({ ...actor.attributes }),
-} satisfies Omit<ActorSnapshotProjectors, 'agent' | 'worn'>;
+} satisfies Omit<ActorSnapshotProjectors, 'agent' | 'worn' | 'carry'>;
 
 export const snapshotActor = (
   id: number,
@@ -367,6 +389,7 @@ export const snapshotActor = (
   id,
   actor: projectSnapshot(actor, {
     agent: () => agent,
+    carry: () => actor.carry.map((item) => snapshotItem(item, foodAt)),
     worn: () =>
       Object.fromEntries(
         Object.entries(actor.worn)

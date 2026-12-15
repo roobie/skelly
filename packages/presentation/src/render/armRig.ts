@@ -38,6 +38,10 @@ export interface ArmRig {
   readonly hand: Object3D;
   readonly upperLength: number;
   readonly foreLength: number;
+  /** The model's upper arm, shoulder to elbow. */
+  readonly upperSegment: Vector3;
+  /** The model's forearm, elbow to wrist. */
+  readonly foreSegment: Vector3;
   /** From the wrist to the grip point, in the hand frame. */
   readonly gripFromWrist: Vector3;
 }
@@ -63,12 +67,53 @@ const partNode = (scene: Object3D, part: string): Object3D => {
   return found;
 };
 
-const anchorOf = (model: ModelDef, anchor: string): Vector3 => {
+type ArmModelDef = Pick<ModelDef, 'anchors'> & { id?: string };
+
+const anchorOf = (model: ArmModelDef, anchor: string): Vector3 => {
   const at = model.anchors?.[anchor];
   if (!at) {
-    throw new Error(`Arm model "${model.id}" has no anchor "${anchor}"`);
+    throw new Error(`Arm model "${model.id ?? 'unknown'}" has no anchor "${anchor}"`);
   }
   return new Vector3(...at);
+};
+
+export interface ArmRigSegmentModel {
+  readonly definition: ArmModelDef;
+  readonly scene: Object3D;
+}
+
+type ArmMountDef = NonNullable<ArmRigDef[ArmSegment]['mount']>;
+
+/** Mirrors across the arm model's x, from one side of the palm to the other. */
+const MIRROR_X = new Matrix4().makeScale(-1, 1, 1);
+
+/**
+ * Where a mounted model sits in the arm model. One arm model, alike on both sides of its palm, draws either arm; a
+ * mounted model is set on the right arm's palm side, so on the left it mirrors across the palm, as a left thumb does.
+ */
+const mountOnArm = (arm: ArmModelDef, mount: ArmMountDef, side: HandSide): Matrix4 => {
+  const placed = new Matrix4().compose(
+    anchorOf(arm, mount.anchor),
+    new Quaternion().fromArray(mount.turn),
+    new Vector3(1, 1, 1),
+  );
+  return side === 'left' ? placed.premultiply(MIRROR_X) : placed;
+};
+
+/** Adds separately modelled arm segments at their authored mounts. */
+export const mountArmSegments = (
+  { definition: arm, scene }: ArmRigSegmentModel,
+  rig: ArmRigDef,
+  segments: ReadonlyMap<ArmSegment, ArmRigSegmentModel>,
+  side: HandSide,
+): void => {
+  for (const [segment, attached] of segments) {
+    const { mount } = rig[segment];
+    if (mount) {
+      mountOnArm(arm, mount, side).decompose(attached.scene.position, attached.scene.quaternion, attached.scene.scale);
+      scene.add(attached.scene);
+    }
+  }
 };
 
 /**
@@ -76,11 +121,16 @@ const anchorOf = (model: ModelDef, anchor: string): Vector3 => {
  * exported placement, so with every pivot at rest the rig draws exactly the model.
  */
 export const buildArmRig = (
-  { definition: model, scene }: { definition: ModelDef; scene: Object3D },
+  {
+    definition: model,
+    scene,
+    segments = new Map(),
+  }: ArmRigSegmentModel & { segments?: ReadonlyMap<ArmSegment, ArmRigSegmentModel> },
   rig: ArmRigDef,
   side: HandSide,
   pose: HandPoseDef,
 ) => {
+  mountArmSegments({ definition: model, scene }, rig, segments, side);
   scene.updateMatrixWorld(true);
   const nodes = Object.fromEntries(
     ARM_SEGMENTS.map((segment) => [
@@ -92,7 +142,14 @@ export const buildArmRig = (
     ]),
   ) as Record<ArmSegment, { node: Object3D; placed: Matrix4 }[]>;
   const pivots = Object.fromEntries(
-    ARM_SEGMENTS.map((segment) => [segment, anchorOf(model, rig[segment].pivot)]),
+    ARM_SEGMENTS.map((segment) => {
+      const { mount, pivot } = rig[segment];
+      const mounted = segments.get(segment);
+      if (!(mount && mounted)) {
+        return [segment, anchorOf(model, pivot)];
+      }
+      return [segment, anchorOf(mounted.definition, pivot).applyMatrix4(mountOnArm(model, mount, side))];
+    }),
   ) as Record<ArmSegment, Vector3>;
   const palmBounds = new Box3();
   for (const { node } of nodes.hand) {
@@ -139,6 +196,8 @@ export const buildArmRig = (
   const modelOrigin = new Object3D();
   modelOrigin.position.copy(pivots.upper).negate();
   shoulder.add(modelOrigin);
+  const upperSegment = pivots.fore.clone().sub(pivots.upper);
+  const foreSegment = pivots.hand.clone().sub(pivots.fore);
   const built = {
     attachmentParents: new Map<string | undefined, Object3D>([
       [undefined, modelOrigin],
@@ -152,8 +211,10 @@ export const buildArmRig = (
     shoulder,
     elbow,
     hand,
-    upperLength: pivots.fore.distanceTo(pivots.upper),
-    foreLength: pivots.hand.distanceTo(pivots.fore),
+    upperLength: upperSegment.length(),
+    foreLength: foreSegment.length(),
+    upperSegment,
+    foreSegment,
     gripFromWrist,
   };
   return built;
@@ -191,6 +252,18 @@ export interface ArmTarget {
   readonly minimumBendDegrees?: number;
 }
 
+const DOWN = new Vector3(0, -1, 0);
+
+/**
+ * How a segment's pivot stretches along y, and the turn that then lays the stretched segment onto -y, so it spans
+ * `length` along the line the solver lays it on. An arm model's joint need not stand straight below the one above it.
+ */
+const laySegment = (segment: Vector3, length: number): { scale: number; along: Quaternion } => {
+  const scale = Math.sqrt(Math.max(0, 1 + (length ** 2 - segment.lengthSq()) / segment.y ** 2));
+  const stretched = new Vector3(segment.x, segment.y * scale, segment.z).normalize();
+  return { scale, along: new Quaternion().setFromUnitVectors(stretched, DOWN) };
+};
+
 /** Shoulder and grip contacts win over length constraints: sliding the root leaves a floating sleeve. */
 export const solveArmRig = (
   rig: ArmRig,
@@ -220,13 +293,15 @@ export const solveArmRig = (
     const hinge = axis.clone().cross(bend).normalize();
     const upperDown = elbow.clone().sub(shoulder).normalize().negate();
     const foreDown = wrist.clone().sub(elbow).normalize().negate();
+    const upperLaid = laySegment(rig.upperSegment, upperLength);
+    const foreLaid = laySegment(rig.foreSegment, foreLength);
     return {
       shoulder: shoulder.clone(),
-      upperScale: upperLength / rig.upperLength,
-      foreScale: foreLength / rig.foreLength,
+      upperScale: upperLaid.scale,
+      foreScale: foreLaid.scale,
       elbow,
-      upper: basis(hinge, upperDown, hinge.clone().cross(upperDown)),
-      fore: basis(hinge, foreDown, hinge.clone().cross(foreDown)),
+      upper: basis(hinge, upperDown, hinge.clone().cross(upperDown)).multiply(upperLaid.along),
+      fore: basis(hinge, foreDown, hinge.clone().cross(foreDown)).multiply(foreLaid.along),
       hand,
       forearm: foreDown.clone().negate(),
     };

@@ -30,30 +30,18 @@ function valueBytes(value: Fields[string]): Uint8Array {
   return bytes;
 }
 
-export function trace(observation: Observation): Trace {
-  if (!Number.isSafeInteger(observation.tick) || observation.tick < 0) {
-    throw new Error('Invalid tick');
-  }
-  if (!Number.isFinite(observation.minimumGroundClearance) || observation.minimumGroundClearance < 0) {
-    throw new Error('Ground invariant failed');
-  }
-  const fields: [string, string][] = [];
-  const append = (prefix: string, values: Fields) => {
-    for (const key of Object.keys(values).sort()) {
+const sectionFields = (prefix: string, values: Fields): [string, string][] =>
+  Object.keys(values)
+    .sort()
+    .map((key) => {
       const value = values[key];
       if (value === undefined) {
         throw new Error('Missing authoritative field');
       }
-      fields.push([`${prefix}.${key}`, hex(valueBytes(value))]);
-    }
-  };
-  append('clock', { tick: observation.tick, minimumGroundClearance: observation.minimumGroundClearance });
-  append('state', observation.state);
-  append('events', { length: observation.events.length });
-  observation.events.forEach((event, index) => {
-    append(`events[${index}]`, event);
-  });
-  fields.push(['continuation', hex(observation.continuation)]);
+      return [`${prefix}.${key}`, hex(valueBytes(value))];
+    });
+
+const hashed = (tick: number, fields: [string, string][]): Trace => {
   // Length-framed names and values prevent field/string concatenation ambiguity.
   let hash = 2_166_136_261;
   for (const [key, value] of fields) {
@@ -61,7 +49,35 @@ export function trace(observation: Observation): Trace {
       hash = Math.imul(hash ^ byte, 16_777_619) >>> 0;
     }
   }
-  return { tick: observation.tick, hash: hash.toString(16).padStart(8, '0'), fields };
+  return { tick, hash: hash.toString(16).padStart(8, '0'), fields };
+};
+
+/** A trace of named sections of exact values, for probes whose state is not an `Observation`. */
+export function fieldTrace(tick: number, sections: readonly (readonly [string, Fields])[]): Trace {
+  if (!Number.isSafeInteger(tick) || tick < 0) {
+    throw new Error('Invalid tick');
+  }
+  return hashed(
+    tick,
+    sections.flatMap(([prefix, values]) => sectionFields(prefix, values)),
+  );
+}
+
+export function trace(observation: Observation): Trace {
+  if (!Number.isSafeInteger(observation.tick) || observation.tick < 0) {
+    throw new Error('Invalid tick');
+  }
+  if (!Number.isFinite(observation.minimumGroundClearance) || observation.minimumGroundClearance < 0) {
+    throw new Error('Ground invariant failed');
+  }
+  const fields: [string, string][] = [
+    ...sectionFields('clock', { tick: observation.tick, minimumGroundClearance: observation.minimumGroundClearance }),
+    ...sectionFields('state', observation.state),
+    ...sectionFields('events', { length: observation.events.length }),
+    ...observation.events.flatMap((event, index) => sectionFields(`events[${index}]`, event)),
+    ['continuation', hex(observation.continuation)],
+  ];
+  return hashed(observation.tick, fields);
 }
 
 export interface Divergence {

@@ -61,8 +61,8 @@ void main() {
   });
   fused.uniforms.uSaturation!.value = 0.4;
   fused.uniforms.uContrast!.value = 0.3;
-  fused.uniforms.uShadowTint!.value = [-0.03, 0.01, 0.07];
-  fused.uniforms.uHighlightTint!.value = [0.06, 0.02, -0.01];
+  fused.uniforms.uShadowTint!.value.set([-0.03, 0.01, 0.07]);
+  fused.uniforms.uHighlightTint!.value.set([0.06, 0.02, -0.01]);
   const expected = new Uint8Array(8 * 4 * 4);
   const actual = new Uint8Array(expected.length);
   try {

@@ -1,6 +1,7 @@
 ---
 read_if:
   - you change how practice is entered or left, its objectives, practice content or save isolation
+  - you change how Continue or replay handles a practice start
 ---
 
 # Disposable practice
@@ -52,10 +53,11 @@ graduation requirement, and lost supplies must not trap the learner. See
 `mods/skelly.deadvox.scenario.tutorial/tutorial.jsonnet`, `tutorial_range`.
 
 Practice must never touch the player's save: disposable learning must not share a
-normal world's persistence identity. The game knows a practice run from its start row, so
-every link that starts the tutorial gets the same isolation. See
+normal world's persistence identity. The practice marker belongs to the selected start's
+layout, independent of guidance. Continue must check the saved start because it can differ
+from the link's choice. A replay can restore practice because it binds no save. See
 `packages/engine/src/game/startSelection.ts`, `isPracticeStart`, and
-`packages/presentation/src/presentation/play.ts`, `startPlay`.
+`packages/engine/src/game/config.ts`, `restoreConfig`.
 
 Practice is a page, not a mode inside a run. Its own link names the practice pack and
 never carries `start-mod`, and the player leaves it with the browser, by Back or by
@@ -72,7 +74,7 @@ must not end practice while optional modules are still available. See
 The launcher offers practice only as a play destination, so a benchmark cannot carry
 an unsaved teaching place. Its URL contract stays independent of simulation and
 workspace packages because launcher checks run without a game installation. See
-`site/launcher.js`, `siteOffered`.
+`site/deadvoxLink.js`, `siteOffered`.
 
 Five minutes is a nominal teaching target, not a timer or test assertion. Slower
 reading is allowed. Teachability, threat intensity and readability require a newcomer

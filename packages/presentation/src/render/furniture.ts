@@ -1,4 +1,4 @@
-import type { FurnitureDef } from '@skelly/engine/content';
+import { type FurnitureDef, signFace } from '@skelly/engine/content';
 import type { ColumnReveal } from '@skelly/engine/mesh';
 import {
   type BlockEntities,
@@ -38,10 +38,11 @@ import { furnitureDetail } from './furnitureDetail.ts';
 import { withHeightFog } from './heightFog.ts';
 import { setShadowCasterClass, shadowCasterClass } from './shadowCasterClasses.ts';
 import { castsAndReceives } from './shadowFlags.ts';
+import type { SignLettering } from './signLettering.ts';
 import { addSkyAnchors } from './skyAnchor.ts';
 import { freezeMatrices } from './staticMatrices.ts';
 import { stockShapeStep } from './stockShape.ts';
-import { type ContentVehicleView, vehicleModel, workshopLift } from './workshopVehicle.ts';
+import { type ContentVehicleView, vehicleLookModels, vehicleModel, workshopLift } from './workshopVehicle.ts';
 
 /** Boxes are a touch smaller than their cells so their faces don't fight with walls. */
 const INSET = 0.02;
@@ -120,12 +121,15 @@ export class FurnitureMeshes {
   private entities: BlockEntities | undefined;
   private markedUid: string | undefined;
   private markedOpen: boolean | undefined;
+  /** The piece `mark` outlined and the definition it used, so a sync that changes the piece can redraw its outline. */
+  private marked: { readonly entity: BlockEntity; readonly definition: FurnitureDef | undefined } | undefined;
   private drawn = -1;
   private glowing = new Set<BlockEntity>();
   private drawnReveal = -1;
   private readonly reveal: ColumnReveal | undefined;
   private readonly sectorBlocks: number | undefined;
   private readonly content: ContentVehicleView | undefined;
+  private readonly lettering: SignLettering | undefined;
   /** The model library version whose parts the content vehicle looks were staged against. */
   private drawnModels = -1;
   private readonly pieces = new Map<BlockEntity, Piece>();
@@ -136,17 +140,23 @@ export class FurnitureMeshes {
 
   /**
    * `sectorChunks` is the side of the square area one batch of standing pieces covers; without it one batch covers
-   * the world. `content` draws vehicle looks from the content registry's fitted part models.
+   * the world. `content` draws vehicle looks from the content registry's fitted part models. `lettering` letters sign
+   * faces, and this owner disposes it; without it signs stay plain.
    */
   constructor(
     blockSize: number,
     reveal?: ColumnReveal,
-    { sectorChunks, content }: { sectorChunks?: number; content?: ContentVehicleView } = {},
+    {
+      sectorChunks,
+      content,
+      lettering,
+    }: { sectorChunks?: number; content?: ContentVehicleView; lettering?: SignLettering | undefined } = {},
   ) {
     this.blockSize = blockSize;
     this.reveal = reveal;
     this.sectorBlocks = sectorChunks === undefined ? undefined : sectorChunks * CHUNK;
     this.content = content;
+    this.lettering = lettering;
     this.marker.visible = false;
     this.marker.receiveShadow = true;
     this.group.add(this.marker);
@@ -163,6 +173,7 @@ export class FurnitureMeshes {
     }
     this.markedUid = entity ? `furniture:${entity.uid}` : undefined;
     this.markedOpen = entity?.open;
+    this.marked = entity ? { entity, definition } : undefined;
     if (!entity) {
       this.marker.visible = false;
       return;
@@ -195,6 +206,7 @@ export class FurnitureMeshes {
   ): void {
     this.markedUid = uid;
     this.markedOpen = undefined;
+    this.marked = undefined;
     if (!uid || (this.reveal && !this.reveal.isRevealed(position[0] / this.blockSize, position[2] / this.blockSize))) {
       this.marker.visible = false;
       return;
@@ -258,8 +270,26 @@ export class FurnitureMeshes {
     for (const key of redraw) {
       this.redrawBatch(key, entities);
     }
+    this.remarkChanged(changed, entities);
     if (this.group.children.at(-1) !== this.marker) {
       this.group.add(this.marker);
+    }
+  }
+
+  /**
+   * `mark` keeps its outline while the same piece stays targeted, so whatever moves, turns or reshapes the outlined
+   * piece must redraw it here, the one place every standing change reaches. The target owner decides on its next
+   * `mark` whether a piece that left the world stays targeted.
+   */
+  private remarkChanged(changed: ReadonlySet<BlockEntity>, entities: BlockEntities): void {
+    const { marked } = this;
+    if (!(marked && changed.has(marked.entity))) {
+      return;
+    }
+    const { entity, definition } = marked;
+    this.markedUid = undefined;
+    if (entities.byUid(entity.uid) === entity) {
+      this.mark(entity, definition);
     }
   }
 
@@ -413,6 +443,10 @@ export class FurnitureMeshes {
   private piece(entity: BlockEntity, def: FurnitureDef, pose: string): Omit<Piece, 'models'> {
     const column = this.columnOf(entity);
     const mesh = castsAndReceives(this.meshFor(entity, def));
+    mesh.traverse((part) => {
+      // Paint casts no shadow of its own; the board under it does.
+      part.castShadow &&= part.userData.paint !== true;
+    });
     if (def.vehicle) {
       setShadowCasterClass(mesh, 'vehicles');
     } else if (def.door || def.window) {
@@ -493,11 +527,17 @@ export class FurnitureMeshes {
     this.doorGeometries.clear();
     this.materials.clear();
     this.anchoredMaterials.clear();
+    this.lettering?.dispose();
   }
 
   /** A piece built as it would stand, for drawing it away from the world; it shares this owner's geometry and materials. */
   pieceMesh(entity: BlockEntity, def: FurnitureDef): Group | Mesh {
     return this.meshFor(entity, def);
+  }
+
+  /** Every model a piece of `def` is drawn with. */
+  modelsOf(def: FurnitureDef): string[] {
+    return def.vehicle && this.content ? vehicleLookModels(def.vehicle, this.content.registry) : [];
   }
 
   private meshFor(entity: BlockEntity, def: FurnitureDef): Group | Mesh {
@@ -592,15 +632,45 @@ export class FurnitureMeshes {
     return group;
   }
 
-  /** The single mesh of a plain piece that `standsStill`; doors and windows contribute their own mesh parts. */
-  private standingMesh(entity: BlockEntity, def: FurnitureDef): Mesh<BufferGeometry, MeshLambertMaterial> {
+  /** The mesh of a plain piece that `standsStill`, with its lettering; doors and windows contribute their own parts. */
+  private standingMesh(entity: BlockEntity, def: FurnitureDef): Group | Mesh {
     const vertexColors = Boolean(def.stockAppearance || def.appearance || tintedShape(drawnShape(def, 0)));
     const base = this.damageLook(entity, this.material(vertexColors ? '#ffffff' : def.color, vertexColors), def);
     const material = this.bodyGlow(entity, def, base);
-    if (def.stockAppearance || def.appearance || def.shape) {
-      return this.shaped(entity, def, material);
+    if (!(def.stockAppearance || def.appearance || def.shape)) {
+      return this.box(entity, material);
     }
-    return this.box(entity, material);
+    const shaped = this.shaped(entity, def, material);
+    const face = this.lettering && signFace(def);
+    if (!(this.lettering && face)) {
+      return shaped;
+    }
+    const lettering = new Mesh(
+      this.lettering.geometry(def.id, face, def.size),
+      this.inkMaterial(this.lettering.inkFor(def.shape?.[0]?.color ?? def.color)),
+    );
+    lettering.position.copy(shaped.position);
+    lettering.quaternion.copy(shaped.quaternion);
+    lettering.scale.copy(shaped.scale);
+    lettering.userData.paint = true;
+    const group = new Group();
+    group.add(shaped, lettering);
+    return group;
+  }
+
+  /** The atlas-mapped material lettering in `ink` is drawn with, one per ink, so signs share materials and shader programs. */
+  private inkMaterial(ink: string): MeshLambertMaterial {
+    const key = `ink:${ink}`;
+    let material = this.materials.get(key);
+    if (!material) {
+      material = withHeightFog(
+        new MeshLambertMaterial({ color: ink, map: this.lettering!.texture, alphaTest: 0.5 }),
+        'furniture',
+      );
+      material.defines = { SKY_ANCHOR: '' };
+      this.materials.set(key, material);
+    }
+    return material;
   }
 
   private bodyGlowMesh(entity: BlockEntity, def: FurnitureDef, mesh: Group | Mesh): Group | Mesh {

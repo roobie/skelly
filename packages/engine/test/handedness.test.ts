@@ -18,6 +18,6 @@ it('a new character defaults right', () => {
 });
 
 it.each([undefined, 'ambidextrous'])('saved handedness %s is refused rather than defaulted', (handedness) => {
-  const state = { skills: {}, knownRecipes: [], handedness } as unknown as CharacterState;
+  const state = { skills: {}, learnedRecipes: [], handedness } as unknown as CharacterState;
   expect(() => Character.restoreState(registry, state)).toThrow();
 });

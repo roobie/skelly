@@ -6,14 +6,19 @@ import {
   defOf,
   type EffectivePileDisplay,
   effectivePileDisplays,
+  FLAT_FLOOR,
   type Inventory,
   type Item,
+  mountedAxes,
   PILE_BUNDLE_WIDTH,
+  type PileFloor,
   type PileScatterPlacement,
   type Placed,
+  pileBundleBase,
   SPENT_CASE_SCATTER_CAP,
 } from '@skelly/engine/inventory';
 import type { ColumnReveal } from '@skelly/engine/mesh';
+import type { Vec3 } from '@skelly/engine/world';
 import {
   Box3,
   BoxGeometry,
@@ -88,6 +93,15 @@ const pileSignature = (display: EffectivePileDisplay, looks: readonly (ItemLook 
     display.layout.bundle.map(({ item }) => item.uid),
   ]);
 
+/** The floor piles rest on, and a version that moves whenever that floor may have changed. */
+export interface PileGround {
+  readonly floor: PileFloor;
+  readonly version: () => number;
+}
+
+/** Ground with no slopes, where piles rest on their cells' floors. */
+export const FLAT_GROUND: PileGround = { floor: FLAT_FLOOR, version: () => 0 };
+
 export class PileMeshes {
   readonly group = new Group();
   private readonly geometry = new BoxGeometry(1, 1, 1);
@@ -100,6 +114,8 @@ export class PileMeshes {
   private readonly seed: number;
   private readonly reveal: ColumnReveal | undefined;
   private drawn = '';
+  private drawnEntitiesVersion = 0;
+  private mountedKeys = new Set<string>();
   private recordsModelsVersion = 0;
   private readonly records = new Map<string, PileRecord>();
   private readonly itemBounds = new Map<number, Box3>();
@@ -165,15 +181,23 @@ export class PileMeshes {
     freezeMatrices(this.glowsticks);
   }
 
-  /** Redraws the piles whose look changed when inventory, models, or transient throw visibility changed; keeps the rest. */
-  sync(inventory: Inventory, hiddenItemUids: ReadonlySet<number> = new Set()): void {
+  /**
+   * Redraws the piles whose look changed when inventory, models, transient throw visibility or the ground they rest on
+   * changed; keeps the rest.
+   */
+  sync(inventory: Inventory, hiddenItemUids: ReadonlySet<number> = new Set(), ground: PileGround = FLAT_GROUND): void {
     const hidden = [...hiddenItemUids].sort((a, b) => a - b).join(',');
     const modelsVersion = this.models?.version ?? 0;
-    const version = `${inventory.version}:${modelsVersion}:${hidden}:${this.reveal?.revealVersion ?? 0}`;
+    const version = `${inventory.version}:${modelsVersion}:${hidden}:${this.reveal?.revealVersion ?? 0}:${ground.version()}`;
     if (version === this.drawn) {
+      if (this.drawnEntitiesVersion !== inventory.entities.version) {
+        this.syncMounted(inventory, hiddenItemUids);
+        this.drawnEntitiesVersion = inventory.entities.version;
+      }
       return;
     }
     this.drawn = version;
+    this.drawnEntitiesVersion = inventory.entities.version;
     if (modelsVersion !== this.recordsModelsVersion) {
       this.recordsModelsVersion = modelsVersion;
       this.releaseRecords(() => true);
@@ -187,9 +211,10 @@ export class PileMeshes {
       blockSize: this.blockSize,
       worldSeed: this.seed,
       hasModel: (id) => this.models?.has(id) ?? false,
+      floor: ground.floor,
       hiddenItemUids,
     });
-    const present = new Set<string>();
+    const present = new Set(this.syncMounted(inventory, hiddenItemUids));
     for (const [key, display] of displays) {
       if (this.reveal && !this.reveal.isRevealed(display.visiblePile.pos[0], display.visiblePile.pos[2])) {
         continue;
@@ -202,14 +227,18 @@ export class PileMeshes {
     for (const plan of casePlans.values()) {
       this.drawCasePlan(plan, visibleCaseVisuals);
     }
-    this.drawEmissiveLights(inventory, hiddenItemUids);
+    this.drawEmissiveLights(inventory, hiddenItemUids, ground.floor);
     if (this.glowsticks.count > 0) {
       this.group.add(this.glowsticks);
     } else {
       this.group.remove(this.glowsticks);
     }
+    this.releaseHiddenCaseVisuals(visibleCaseVisuals);
+  }
+
+  private releaseHiddenCaseVisuals(visible: ReadonlySet<string>): void {
     for (const [key, visual] of this.caseVisuals) {
-      if (visibleCaseVisuals.has(key)) {
+      if (visible.has(key)) {
         continue;
       }
       this.releaseCaseVisual(visual);
@@ -238,6 +267,8 @@ export class PileMeshes {
     this.glowstickGeometry.dispose();
     this.glowstickMaterial.dispose();
     this.drawn = '';
+    this.drawnEntitiesVersion = 0;
+    this.mountedKeys.clear();
   }
 
   /** Keeps the pile's drawn objects while its look is unchanged; otherwise draws them anew. */
@@ -279,6 +310,93 @@ export class PileMeshes {
       }
     }
     this.planSpentCases(inventory, key, display.scatter, casePlans);
+  }
+
+  private syncMounted(inventory: Inventory, hidden: ReadonlySet<number>): Set<string> {
+    for (const key of this.mountedKeys) {
+      for (const { uid } of this.records.get(key)?.models ?? []) {
+        this.itemModels.delete(uid);
+        this.itemBounds.delete(uid);
+      }
+    }
+    const present = new Set<string>();
+    this.drawMounted(inventory, hidden, present);
+    for (const key of this.mountedKeys) {
+      if (!present.has(key)) {
+        const record = this.records.get(key);
+        if (record) {
+          this.releaseRecord(record);
+          this.records.delete(key);
+        }
+      }
+    }
+    this.mountedKeys = present;
+    return present;
+  }
+
+  private drawMounted(inventory: Inventory, hidden: ReadonlySet<number>, present: Set<string>): void {
+    for (const { item, anchor } of inventory.mounted) {
+      const support = inventory.resolveFace(anchor);
+      if (
+        !support ||
+        hidden.has(item.uid) ||
+        (this.reveal && !this.reveal.isRevealed(support.cell[0], support.cell[2]))
+      ) {
+        continue;
+      }
+      const key = `mounted:${item.uid}`;
+      const look = itemLook(inventory.registry, item);
+      if (!look) {
+        continue;
+      }
+      present.add(key);
+      const signature = JSON.stringify([look, support.point, support.normal]);
+      let record = this.records.get(key);
+      if (record?.signature !== signature) {
+        if (record) {
+          this.releaseRecord(record);
+          this.records.delete(key);
+        }
+        const model = this.mountedModel(inventory, look, support);
+        if (!model) {
+          continue;
+        }
+        const bounds = new Box3().setFromObject(model);
+        record = {
+          signature,
+          objects: [model],
+          models: [{ uid: item.uid, model, bounds, lenses: [], flame: undefined }],
+          bundle: undefined,
+        };
+        this.records.set(key, record);
+        this.group.add(model);
+      }
+      const drawn = record.models[0]!;
+      this.itemModels.set(item.uid, drawn.model);
+      this.itemBounds.set(item.uid, drawn.bounds.clone());
+    }
+  }
+
+  /** The look in its model's own frame, its `support` anchor on the face point, so its backing sits flush. */
+  private mountedModel(
+    inventory: Inventory,
+    look: ItemLook,
+    face: { readonly point: Vec3; readonly normal: Vec3 },
+  ): Object3D | undefined {
+    const backing = inventory.registry.models.get(look.model)?.anchors?.support;
+    const part = backing && this.models?.partLook(look);
+    if (!part) {
+      return undefined;
+    }
+    applyItemStateLook(part, look, inventory.registry);
+    part.position.set(-backing[0], -backing[1], -backing[2]);
+    const model = new Group().add(part);
+    model.position.set(...(face.point.map((value) => value * this.blockSize) as Vec3));
+    const [level, out, across] = mountedAxes(face.normal).map((axis) => new Vector3(...axis));
+    model.quaternion.setFromRotationMatrix(new Matrix4().makeBasis(level!, out!, across!));
+    castsAndReceives(model);
+    freezeMatrices(model);
+    return model;
   }
 
   private releaseRecords(which: (key: string) => boolean): void {
@@ -459,7 +577,7 @@ export class PileMeshes {
     }
   }
 
-  private drawEmissiveLights(inventory: Inventory, hiddenItemUids: ReadonlySet<number>): void {
+  private drawEmissiveLights(inventory: Inventory, hiddenItemUids: ReadonlySet<number>, floor: PileFloor): void {
     const sources = [...inventory.piles.values()].flatMap((pile) =>
       pile.items.flatMap(({ item }) => {
         if (hiddenItemUids.has(item.uid) || (this.reveal && !this.reveal.isRevealed(pile.pos[0], pile.pos[2]))) {
@@ -484,7 +602,7 @@ export class PileMeshes {
     for (const [index, { pile, light, uid }] of sources.entries()) {
       transform.position.set(
         (pile.pos[0] + 0.5) * this.blockSize,
-        (pile.pos[1] + 0.15) * this.blockSize,
+        (pileBundleBase(pile.pos, floor) + 0.15) * this.blockSize,
         (pile.pos[2] + 0.5) * this.blockSize,
       );
       transform.rotation.set(0, (index * Math.PI) / 4, 0);

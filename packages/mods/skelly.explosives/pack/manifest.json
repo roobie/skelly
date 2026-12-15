@@ -23,6 +23,10 @@
     },
     {
       "kind": "json",
+      "path": "things/breach_charge.model.json"
+    },
+    {
+      "kind": "json",
       "path": "things/frag_grenade.model.json"
     },
     {
@@ -32,6 +36,10 @@
     {
       "kind": "asset",
       "path": "assets/audio/grenade-blast-02.ogg"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/breach_charge.glb"
     },
     {
       "kind": "asset",

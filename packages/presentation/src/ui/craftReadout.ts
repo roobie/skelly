@@ -17,7 +17,13 @@ import {
   requirementStatus,
 } from '@skelly/engine/inventory';
 import { compareCodeUnits } from '@skelly/engine/packs';
-import type { CraftCharacter, LongJob, ReachSnapshot } from '@skelly/engine/sim';
+import {
+  type ClockSettings,
+  type CraftCharacter,
+  gameSecondsOver,
+  type LongJob,
+  type ReachSnapshot,
+} from '@skelly/engine/sim';
 import { type ActionRefusal, decimalText, fillText, volumeText } from '@skelly/engine/text';
 import type { BlockEntity, WorldDestination } from '@skelly/engine/world';
 import { recipeForDestination } from '@skelly/engine/world';
@@ -52,11 +58,11 @@ export const runningCraftPresentation = (
   job: Readonly<LongJob> | undefined,
   {
     simSeconds,
-    clockRatio,
+    clock,
     compressionActive,
   }: {
     readonly simSeconds: number;
-    readonly clockRatio: number;
+    readonly clock: ClockSettings;
     readonly compressionActive: boolean;
   },
 ): TimedActionPresentation | undefined => {
@@ -85,7 +91,8 @@ export const runningCraftPresentation = (
     durationGameSeconds: item.work.duration,
     elapsedGameSeconds: Math.min(
       item.work.duration,
-      item.work.elapsed + (compressionActive ? Math.max(0, simSeconds - job.last) * clockRatio : 0),
+      item.work.elapsed +
+        (compressionActive ? gameSecondsOver(clock, Math.max(0, simSeconds - job.last), simSeconds) : 0),
     ),
     kind: 'craft',
     label: [workName(inventory.registry, item), ...draws].join(' · '),

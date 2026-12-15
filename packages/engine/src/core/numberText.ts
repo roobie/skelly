@@ -19,5 +19,9 @@ export const volumeText = (value: number): string => String(Math.round(value * 1
 /** Authored stat values, whole or fractional: one decimal at most, trailing zeros dropped. */
 export const statText = (value: number): string => String(Math.round(value * 10) / 10);
 
+/** Local wall-clock parts supplied by presentation, to the minute. */
+export const savedTimeText = (localRealHours: number, localRealMinutes: number): string =>
+  `${countText(localRealHours).padStart(2, '0')}:${countText(localRealMinutes).padStart(2, '0')}`;
+
 /** A share already scaled to percent, with its sign. */
 export const percentText = (value: number): string => `${Math.round(value)}%`;

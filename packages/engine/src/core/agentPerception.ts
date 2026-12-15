@@ -17,7 +17,7 @@ import type { Vec3 } from './coords.ts';
 import type { DayPhase } from './dayPhase.ts';
 import { reaches } from './illumination.ts';
 import { type LightSpot, lightSpotOf } from './lightMemory.ts';
-import { lightSenseRangeScale } from './lights.ts';
+import { lightSenseRangeScale, lightSkyPoint } from './lights.ts';
 import type { PlayerStance } from './playerStance.ts';
 import type { Rng } from './random.ts';
 import { raycast, type SolidAt } from './raycast.ts';
@@ -57,8 +57,14 @@ export const hearingTier = ({
   isSolid,
   tuning,
 }: Omit<HearingInput, 'rng'>): HearingTier | undefined => {
-  const range =
-    hearingRange(actor, player.movement) * (loweredStanceTuning(tuning, player.stance)?.hearingRangeScale ?? 1);
+  const factors = player.hearingRangeFactors;
+  const range = factors
+    ? actor.agent!.hearing *
+      (actor.agent!.hearingRange.walk * factors.walk +
+        actor.agent!.hearingRange.jog * factors.jog +
+        actor.agent!.hearingRange.sprint * factors.sprint)
+    : hearingRange(actor, player.movement) *
+      (loweredStanceTuning(tuning, player.stance) ?? tuning.standing).hearingRangeScale;
   if (range <= 0) {
     return undefined;
   }
@@ -236,7 +242,8 @@ export const seesPlayer = ({
   if (player.lit && clear && playerLightScale > 0) {
     sightRange = Math.max(sightRange, player.lightSeenFrom * playerLightScale * lightSpotScale);
   } else {
-    sightRange *= loweredStanceTuning(tuning, player.stance)?.sightRangeScale ?? 1;
+    sightRange *= (player.stanceScales ?? loweredStanceTuning(tuning, player.stance) ?? tuning.standing)
+      .sightRangeScale;
   }
   return clear && metres <= sightRange;
 };
@@ -255,11 +262,16 @@ interface LightView {
 const canSeeLight = (
   { def: actor, from, facing, dayPhase, blockSize, isOpaque, isSunExposedAt, tuning }: LightView,
   source: SensedLightSource,
+  nearerThan = Number.POSITIVE_INFINITY,
 ): number | undefined => {
   const delta = sub(source.pos, from);
   const distance = Math.hypot(delta[0], delta[2]) * blockSize;
+  // Equal distances keep the earlier source; only a visible source tightens this bound.
+  if (distance >= nearerThan) {
+    return undefined;
+  }
   const target: Vec3 = [source.pos[0], source.pos[1] + source.heightMetres / blockSize, source.pos[2]];
-  const sunlit = source.sunlit ?? isSunExposedAt?.(target) ?? dayPhase === 'day';
+  const sunlit = source.sunlit ?? isSunExposedAt?.(lightSkyPoint(source, blockSize)) ?? dayPhase === 'day';
   const exposure = source.carried ? 'carried' : 'world';
   if (
     distance <= 0 ||
@@ -297,7 +309,7 @@ export const visibleLightTarget = (
     if (skips(source.pos)) {
       continue;
     }
-    const distance = canSeeLight(view, source);
+    const distance = canSeeLight(view, source, nearestDistance);
     if (distance !== undefined && distance < nearestDistance) {
       nearest = source;
       nearestDistance = distance;
@@ -306,8 +318,8 @@ export const visibleLightTarget = (
   return nearest && lightSpotOf(nearest);
 };
 
-/** Returns true for sight or either audible tier, using metres for distances and angles. */
-export const perceivePlayer = (input: PerceptionInput): boolean =>
+/** Returns true for sight or either audible tier, using metres for distances and angles; one block test stops both. */
+export const perceivePlayer = (input: PerceptionInput & { isSolid: SolidAt }): boolean =>
   seesPlayer(input) || hearingTier(input) !== undefined;
 export const sameInvestigationFloor = (
   a: Vec3,

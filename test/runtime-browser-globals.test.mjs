@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import process from 'node:process';
@@ -22,8 +22,7 @@ const restrictedGlobalLines = (files) => {
   const dir = mkdtempSync(join(tmpdir(), 'runtime-browser-globals-'));
   try {
     copyFileSync(join(ROOT, 'biome.jsonc'), join(dir, 'biome.jsonc'));
-    mkdirSync(join(dir, 'tools/lint'), { recursive: true });
-    copyFileSync(join(ROOT, 'tools/lint/no-locale-order.grit'), join(dir, 'tools/lint/no-locale-order.grit'));
+    cpSync(join(ROOT, 'tools/lint'), join(dir, 'tools/lint'), { recursive: true });
     for (const [path, source] of Object.entries(files)) {
       mkdirSync(dirname(join(dir, path)), { recursive: true });
       writeFileSync(join(dir, path), source);

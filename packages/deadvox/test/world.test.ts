@@ -81,6 +81,40 @@ describe('coords', () => {
 });
 
 describe('World', () => {
+  it('keeps warmed chunk reads equal to storage across misses, replacement, edits and removal', () => {
+    const world = new World();
+    const at: Vec3 = [-1, -2, -3];
+    const other: Vec3 = [-1, -2, 131_069];
+    const read = (cell: Vec3) => {
+      const expected = world.chunks.get(cell.join(','));
+      expect(world.getChunk(...cell)).toBe(expected);
+      expect(world.getChunk(...cell)).toBe(expected);
+    };
+    read(at);
+    const first = new Chunk(...at, 1);
+    world.addChunk(first);
+    read(at);
+    world.addChunk(new Chunk(...other, 2));
+    read(other);
+    read(at);
+    world.addChunk(new Chunk(...at, 3));
+    read(at);
+    const block: Vec3 = at.map((coordinate) => coordinate * CHUNK + 1) as Vec3;
+    world.setBlock(...block, 4);
+    expect(world.getBlock(...block)).toBe(4);
+    read(at);
+    world.removeChunk(...at);
+    read(at);
+    world.addChunk(first);
+    read(at);
+    const saved = world.snapshotColumns(String);
+    const restored = new World();
+    read(other);
+    expect(restored.getChunk(...at)).toBeUndefined();
+    restored.restoreColumns(saved, Number);
+    expect(restored.getChunk(...at)?.get(1, 1, 1)).toBe(first.get(1, 1, 1));
+  });
+
   it('revises the world token when queried blocks change', () => {
     const world = new World();
     let previous = world.version;

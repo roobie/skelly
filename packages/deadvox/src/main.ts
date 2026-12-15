@@ -12,10 +12,9 @@ import {
 } from '@skelly/engine/packs';
 import type { SaveBackendPreference } from '@skelly/engine/save';
 import {
-  applyWeatheringConfig,
   defaultViewRadiusM,
   isPracticeStart,
-  makeConfig,
+  restoreConfig,
   type StartRefusal,
   savingEnabledFromUrl,
   startConfigFromUrl,
@@ -28,6 +27,7 @@ import {
   fetchActorFigureFiles,
   renderFreeFromUrl,
   requestInputLock,
+  requestInputUnlock,
   startPlay,
   WorldLoading,
 } from '@skelly/presentation/play';
@@ -45,13 +45,22 @@ import {
   mountFullscreenOptions,
   mountInputOptions,
   mountWorldLoading,
+  openPage,
   PLAYTEST_FEEDBACK_FIELD_IDS,
+  reloadForHashChange,
   SaveController,
   setError,
 } from '@skelly/presentation/ui';
 import { loadRecord } from './bench/plan.ts';
 import { showReport } from './bench/report.ts';
-import { benchGameConfig, benchHref, benchRunFromUrl, benchStartConfig, startBench } from './bench/run.ts';
+import {
+  benchGameConfig,
+  benchHref,
+  benchRunFromUrl,
+  benchStartConfig,
+  rampCostHref,
+  startBench,
+} from './bench/run.ts';
 import { shamblerRunFromUrl, startShamblerBench } from './bench/shamblers.ts';
 import { bundledCredits } from './bundledCredits.ts';
 import { writeHash } from './hashState.ts';
@@ -73,7 +82,7 @@ logPracticeWarnings(location.href, () => sessionStorage);
 const { query: params, hash, refused } = pageUrl();
 // A link or an edit that changes only the hash does not load the page again, and the game reads its hash once at
 // startup, so it reloads. The debug write-back replaces the address, which fires no `hashchange`.
-addEventListener('hashchange', () => location.reload());
+addEventListener('hashchange', reloadForHashChange);
 const view = document.getElementById('view')!;
 const startupScreen = document.getElementById('startup-screen')!;
 installErrorReportHandler();
@@ -90,7 +99,7 @@ const registryBuildStart = markLoad('registry build start');
 const startMod = startModFromUrl(params);
 const bundled = selectBundledMods(productModIntake, showMods ? [] : bundledModIdsFromUrl(params), [], {
   ...(startMod === undefined ? {} : { startMod }),
-  debugStartKit: hash.debug === true,
+  debug: hash.debug === true,
 });
 measureLoad('registry build', registryBuildStart, markLoad('registry build end'));
 const saveStatus = document.getElementById('save-status')!;
@@ -118,6 +127,7 @@ const stopStartup = async (message: string): Promise<never> => {
 type StartupRefusal =
   | { kind: 'link-setting'; name: string }
   | { kind: 'start-mod-rows'; count: number }
+  | { kind: 'debug-pack'; name: string }
   | { kind: 'start'; refusal: StartRefusal; name: string };
 if (bundled.issues.length > 0) {
   // Refused mods must not start a game with other content; stop the module here.
@@ -135,6 +145,8 @@ const startupRefusalText = (startupText: StartupText, refusal: StartupRefusal): 
       return fillText(startupText.linkRefused, { name: refusal.name });
     case 'start-mod-rows':
       return fillText(startupText.startModRows, { count: countText(refusal.count) });
+    case 'debug-pack':
+      return fillText(startupText.debugPack, { name: refusal.name });
     case 'start':
       switch (refusal.refusal.kind) {
         case 'missing-entry-default':
@@ -153,6 +165,8 @@ const startupRefusalText = (startupText: StartupText, refusal: StartupRefusal): 
 let linkStartupRefusal: StartupRefusal | undefined;
 if (refused !== undefined) {
   linkStartupRefusal = { kind: 'link-setting', name: refused };
+} else if (bundled.debugOnlyPack !== undefined) {
+  linkStartupRefusal = { kind: 'debug-pack', name: bundled.debugOnlyPack };
 } else if (bundled.startModRows !== undefined) {
   linkStartupRefusal = { kind: 'start-mod-rows', count: bundled.startModRows };
 }
@@ -161,7 +175,12 @@ if (linkStartupRefusal) {
   await stopStartup(startupRefusalText(bundledStartupText, linkStartupRefusal));
 }
 // The mods screen is drawn before any mod is chosen, so it reads the bundled packs' text.
-const browserSelection = showMods ? await chooseMods(modsScreen, bundledScreenText.mods, productModIntake) : undefined;
+const browserSelection = showMods
+  ? await chooseMods(modsScreen, bundledScreenText.mods, productModIntake, {
+      debug: hash.debug === true,
+      debugPackText: (name) => startupRefusalText(bundledStartupText, { kind: 'debug-pack', name }),
+    })
+  : undefined;
 const content = browserSelection?.content ?? bundled.content;
 startupScreen.hidden = false;
 applyUiTokens(content.registry, document.documentElement, { report: appendError, files: assets.cursors });
@@ -227,6 +246,7 @@ if (bench === 'report') {
   document.body.classList.add('bench');
   showReport(document.querySelector<HTMLElement>('#overlay .card')!, loadRecord(), {
     world: benchHref(content, 'world'),
+    rampCost: rampCostHref(content),
     shamblers: benchHref(content, 'shamblers'),
   });
 } else if (bench === null) {
@@ -238,7 +258,7 @@ if (bench === 'report') {
     }
     return startupRefusalText(screenText.startup, { kind: 'start', refusal, name });
   };
-  let config = startRefusal(startup) ? await stopStartup(startRefusalMessage(startup)) : startup;
+  const config = startRefusal(startup) ? await stopStartup(startRefusalMessage(startup)) : startup;
   keyboardInput.install();
   void inputBindings.loadLayout();
   keyboardInput.context = () => ({ context: 'title', debug: config.debug });
@@ -278,25 +298,18 @@ if (bench === 'report') {
   const skyRoute = params.get('skyRoute') === '1' ? await debugModule?.loadSkyRoute() : undefined;
   const practiceMod = practiceModId(productModIntake, content.registry);
   const page = playPage();
-  const engineOptions = { render: !renderFree };
+  const buildEngine = (run: typeof config) => {
+    const engineBuildStart = loadTiming.mark('engine setup start');
+    const engine = createEngine(run, view, undefined, { render: !renderFree });
+    loadTiming.measure('engine setup', engineBuildStart, loadTiming.mark('engine setup end'));
+    return engine;
+  };
   if (pendingReplay) {
     try {
-      const preliminary = await decodeInputReplay(pendingReplay, { contentLookup: () => true });
-      const identity = preliminary.worldOptions;
-      const replayConfig = makeConfig(identity.seed, config.radiusM, content, identity.blockSize);
-      replayConfig.start = identity.clock.start;
-      replayConfig.debug = true;
-      replayConfig.actors = config.actors;
-      replayConfig.site = identity.site;
-      replayConfig.storeys = identity.storeys;
-      replayConfig.density = identity.density;
-      applyWeatheringConfig(replayConfig, hash);
-      const engineBuildStart = loadTiming.mark('engine setup start');
-      const engine = createEngine(replayConfig, view, undefined, engineOptions);
-      loadTiming.measure('engine setup', engineBuildStart, loadTiming.mark('engine setup end'));
       const decoded = await decodeInputReplay(pendingReplay, {
-        contentLookup: (...query) => contentLookup(engine.registry, ...query),
+        contentLookup: (...query) => contentLookup(content.registry, ...query),
       });
+      const engine = buildEngine(restoreConfig(decoded.worldOptions, config, hash, 'replay'));
       clearPendingInputReplay(replayStash);
       loadTiming.mark('world load start');
       publishPlayTest(
@@ -321,9 +334,7 @@ if (bench === 'report') {
       showStartupFailure(`Replay rejected: ${error instanceof Error ? error.message : String(error)}`);
     }
   } else if (isPracticeStart(content.registry, config.startId)) {
-    const engineBuildStart = loadTiming.mark('engine setup start');
-    const engine = createEngine(config, view, undefined, engineOptions);
-    loadTiming.measure('engine setup', engineBuildStart, loadTiming.mark('engine setup end'));
+    const engine = buildEngine(config);
     try {
       loadTiming.mark('world load start');
       publishPlayTest(
@@ -350,7 +361,7 @@ if (bench === 'report') {
     if (!practiceStart.hidden) {
       practiceStart.addEventListener('click', (event) => {
         event.stopPropagation();
-        location.assign(
+        openPage(
           stagePracticeLink(
             tutorialUrl(
               location.href,
@@ -383,31 +394,28 @@ if (bench === 'report') {
     const saveDiscoveryStart = loadTiming.mark('save discovery start');
     const savedWorld = await saveController.prepare();
     loadTiming.measure('save discovery', saveDiscoveryStart, loadTiming.mark('save discovery end'));
-    if (savedWorld) {
-      const resumed = makeConfig(savedWorld.seed, config.radiusM, content, savedWorld.blockSize);
-      resumed.start = savedWorld.clock.start;
-      resumed.debug = config.debug;
-      resumed.actors = config.actors;
-      resumed.site = savedWorld.site;
-      resumed.storeys = savedWorld.storeys;
-      resumed.density = savedWorld.density;
-      applyWeatheringConfig(resumed, hash);
-      config = resumed;
-    }
+    const saveValidationStart = loadTiming.mark('save validation start');
+    const restored = await saveController.validateContent(content.registry);
+    loadTiming.measure('save validation', saveValidationStart, loadTiming.mark('save validation end'));
+    const resume = saveController.isRestored ? savedWorld : undefined;
     const feedback = document.getElementById('playtest-feedback') as HTMLAnchorElement;
     feedback.href = feedbackUrl(feedback.href, {
-      [PLAYTEST_FEEDBACK_FIELD_IDS.seed]: String(config.seed),
+      [PLAYTEST_FEEDBACK_FIELD_IDS.seed]: String(resume?.seed ?? config.seed),
       [PLAYTEST_FEEDBACK_FIELD_IDS.browser]: navigator.userAgent,
       [PLAYTEST_FEEDBACK_FIELD_IDS.build]: getBuildRevision(),
     });
-    const engineBuildStart = loadTiming.mark('engine setup start');
-    const engine = createEngine(config, view, undefined, engineOptions);
-    loadTiming.measure('engine setup', engineBuildStart, loadTiming.mark('engine setup end'));
-    const saveValidationStart = loadTiming.mark('save validation start');
-    const restored = await saveController.validateContent(engine.registry);
-    loadTiming.measure('save validation', saveValidationStart, loadTiming.mark('save validation end'));
-    if (saveController.isRestored && restored) {
-      try {
+    if (resume && restored) {
+      const continueWorld = async () => {
+        let resumed: typeof config;
+        try {
+          resumed = restoreConfig(resume, config, hash, 'continue');
+        } catch (error) {
+          if (!saveController.refuseRestore(error)) {
+            throw error;
+          }
+          return;
+        }
+        const engine = buildEngine(resumed);
         loadTiming.mark('world load start');
         publishPlayTest(
           await startPlay(engine, debugModule, {
@@ -422,10 +430,14 @@ if (bench === 'report') {
           }),
         );
         hideStartupScreen();
+      };
+      try {
+        await continueWorld();
       } catch (error) {
         showStartupFailure(`Saved world failed to load: ${error instanceof Error ? error.message : String(error)}`);
       }
     } else {
+      const engine = buildEngine(config);
       saveController.setNewWorldLauncher(async (creation) => {
         // Capture transient activation before setup, then return the gesture handler before doing expensive work.
         const target = engine.renderer?.domElement ?? view;
@@ -457,7 +469,7 @@ if (bench === 'report') {
           owner.fail(error);
           draw();
           if (document.pointerLockElement === target) {
-            document.exitPointerLock();
+            requestInputUnlock();
           }
           throw error;
         }
@@ -484,7 +496,7 @@ if (bench === 'report') {
       'Invalid shambler benchmark parameters. Use the hash shamblers as unique positive integers up to 500 and the hash seed as a signed 32-bit integer.';
   }
 } else {
-  const run = benchRunFromUrl(hash);
+  const run = benchRunFromUrl(hash, defaultViewRadiusM(content));
   const stats: StreamerStats = { genMs: [], meshMs: [], triangles: [] };
   const config = benchGameConfig(run, content);
   const engine = createEngine(config, view, stats, { graphicsSource: 'mod' });

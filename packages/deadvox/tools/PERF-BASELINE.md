@@ -1,13 +1,15 @@
 ---
 read_if:
   - you're collecting or comparing a real-GPU Deadvox performance baseline
-  - you're changing the performance harness or interpreting its evidence
+  - you're changing the performance harness, its workload starts or its sampling policy, or interpreting its evidence
   - you're tracing browser presentation gaps or comparing query-free frame cadence
   - you're diagnosing browser backend fallback or attributing texture uploads
   - you're changing the moving-sky observer or interpreting its collection overhead
   - you're reading a Chrome trace that a player or tester recorded
   - you're deciding whether a rejected measurement can support a performance claim
   - you're reducing main-thread inventory or collision work without changing simulation rules
+  - you change cell-query addressing, lookup reuse or its invalidation ownership
+  - you're considering a broad phase for actor separation
 ---
 
 # Real-GPU baseline
@@ -19,7 +21,7 @@ not a portable performance promise.
 
 See `packages/deadvox/tools/perf-baseline.mjs`, `run`, for collection and the same file's usage
 message for invocation. Workloads and sampling policy belong in
-`packages/deadvox/src/config/perf-baseline.jsonnet`, so comparisons can share an explicit fixture.
+`packages/deadvox/src/config/perf-baseline.content.ts` so comparisons can share an explicit fixture.
 Each run gets a fresh browser context so an operator's saved preferences cannot change the
 comparison workload. The measurement build is unminified to retain useful profiler symbols.
 Do not publish diagnostic bundles as ordinary game builds.
@@ -56,7 +58,7 @@ for an undrawn workload. The measurement adapter reuses the enclosing GPU probe 
 adaptation because elapsed queries cannot nest. Record the effective scene scale with each frame so delayed
 results from an older size cannot steer the resized target. Warm-up must allow resolution to
 settle before comparing sustained-load costs; see `packages/deadvox/tools/perf-baseline-browser.mjs`,
-`install`, and `packages/deadvox/src/config/perf-baseline.jsonnet`.
+`install`, and `packages/deadvox/src/config/perf-baseline.content.ts`, `warmFrames`.
 
 ## Browser interval attribution
 
@@ -83,7 +85,7 @@ Require matching look evidence and a trace without the suspected fallback before
 Accelerated compositing is not a zero-copy presentation guarantee: an alternative output device
 can still copy the composed image to the window even when WebGL no longer reads its canvas back.
 Trace categories belong to the workload config so repeated captures request the same evidence.
-See `packages/deadvox/src/config/perf-baseline.jsonnet`, `traceCategories`.
+See `packages/deadvox/src/config/perf-baseline.content.ts`, `traceCategories`.
 
 Query-free collection must not silently start a CPU profiler: either diagnostic can perturb
 cadence. The `off` sampling mode preserves callback and scene evidence without elapsed GPU
@@ -140,12 +142,25 @@ preserve all consumers' pose data.
 Prefer excluding impossible work to retaining mutable simulation projections. Inventory ownership,
 light power and terrain edits must be visible immediately, without a second invalidation protocol.
 See `packages/engine/src/core/lights.ts`, `inventoryLightSources`, and `packages/engine/src/core/physics.ts`,
-`moveTerrainAxis`. Revolver cancellation needs only the continuations already owned by handling,
-not every idle item in the world; see `packages/engine/src/game/revolverHandling.ts`, `cancelUnheld`.
-Eligibility still reads live ownership, so moving a gun between steps cannot leave its handling running.
-Equivalence fixtures compare pruned exposure and cancellation to full item-tree scans, and terrain-only
-movement to the generic obstacle path; see `packages/deadvox/test/lightPool.test.ts`,
-`packages/deadvox/test/revolver.test.ts` and `packages/deadvox/test/physics.test.ts`.
+`moveTerrainAxis`. Handling cancellation must follow live ownership so moving a gun between steps
+cannot leave its handling running; see `packages/engine/src/game/revolverHandling.ts`, `cancelUnheld`.
+
+Lookup reuse belongs inside the authoritative owner, where replacement, removal and publication can
+invalidate it before observers run. It must not retain an obstruction answer across live furniture or
+vehicle changes. See `packages/engine/src/core/world.ts`, `World.getChunk`;
+`packages/engine/src/core/simulationTerrain.ts`, `SimulationTerrain.getBlock`;
+`packages/engine/src/core/blockEntities.ts`, `BlockEntities.isSolid`; and
+`packages/engine/src/core/vehicleOccupancy.ts`, `VehicleOccupancy`. Keep independent world-coordinate
+axes rather than packing an unbounded position into an inexact integer: a cheaper key must never
+turn distant cells into the same obstruction. Blocker traversal order follows from the occupied
+cells alone, never from the lookup index or the order builds changed in, so neither a new index
+nor an incremental update can change downstream accumulation order.
+
+A broad-phase grid is not justified for actor separation: retaining the pair scan keeps the work
+quadratic, while non-touching pairs are already cheap to reject with a box overlap test. The costly
+work is pushing touching bodies and checking terrain, so reducing pair calls alone does not establish
+a saving. See `packages/engine/src/core/physics.ts`, `separateBodies` and `separatePair`.
+
 Performance evidence belongs outside the repository, not in timing assertions that depend on the
 execution host. Frame callback counts are not simulation rates: distinguish selected actor counts
 from scheduler ticks and elapsed-time catch-up before proposing cadence changes.

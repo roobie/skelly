@@ -16,6 +16,7 @@ export {
   type ActorPoseScene,
   acidSpitWindupProgress,
   actorCrawls,
+  actorLiesAlongGround,
   actorLocomotionTrace,
   actorPoseInputFor,
   posedActor,
@@ -70,6 +71,14 @@ export {
   fusedMassCollisionEnvelope,
   fusedMassTypeOf,
 } from './core/fusedMassFigure.ts';
+export {
+  type GroundLie,
+  groundLie,
+  LEVEL_LIE,
+  type LieGround,
+  laidAlongGround,
+  lieRotation,
+} from './core/groundLie.ts';
 export {
   blendHeldFirearmTransforms,
   type HeldFirearmTransformInput,
@@ -139,6 +148,7 @@ export {
   type Pose,
 } from './core/pose.ts';
 export { type PressCheckSample, pressCheckSeconds, samplePressCheck } from './core/pressCheck.ts';
+export { canonicalPronePose, proneSearchBody, proneTorsoIndices } from './core/proneBody.ts';
 export { revolverChamberPoint } from './core/revolverPose.ts';
 export { type StepOffsetState, updateStepOffset } from './core/stepOffset.ts';
 export { type FigureModelEntry, wornFigureEntries, wornFigureFit, wornSoleLiftMetres } from './core/wornFigure.ts';

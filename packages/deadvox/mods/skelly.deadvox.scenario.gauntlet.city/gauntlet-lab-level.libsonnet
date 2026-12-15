@@ -1,3 +1,4 @@
+local storeyLoot = import 'tools/jsonnet/lib/storey-loot.libsonnet';
 local threat = import 'gauntlet-lab-threat.libsonnet';
 // One scale for every rebuilt level, so rooms keep their proportions from level to level.
 local scale = 2;
@@ -38,7 +39,6 @@ local empty = ['....', '....', '....', '....'];
 local platform = ['pppp', 'pppp', 'pppp', 'pppp'];
 local soffit = ['====', '====', '====', '===='];
 local slot = function(id, kind, ref, at, extent) { id: id, at: at, size: extent, turn: 0, choices: [{ ref: { kind: kind, id: ref }, weight: 1 }] };
-local inBox = function(boxes, fx, fz) std.any([fx >= b.at[0] && fx < b.at[0] + b.size[0] && fz >= b.at[1] && fz < b.at[1] + b.size[1] for b in boxes]);
 // The stair rises one block per step along x; the run's foot is open so the landing below keeps its body space.
 local stairRun = [[std.join('', [if x < 2 + y then '.' else 'p' for x in std.range(0, 11)]) for _ in std.range(0, 1)] for y in std.range(0, height - 1)];
 local stair = {
@@ -56,6 +56,8 @@ local stair = {
   // the whole column, unclaimed on every layer. All are in blocks, as are `markers`.
   build:: function(level)
     local plan = level.plan;
+    // The level's loot: its own tier range, which never falls with depth (`tools/jsonnet/lib/storey-loot.libsonnet`).
+    local loot = storeyLoot.context(level.context, level.tier);
     local rooms = level.rooms;
     local prefix = 'gauntlet_lab_' + level.id;
     local roomList = [rooms[id] for id in std.objectFields(rooms)];
@@ -95,15 +97,33 @@ local stair = {
       }
       for x in std.range(0, std.length(plan[z]) - 1)
     ] for z in std.range(0, std.length(plan) - 1)];
+    // Boxes and markers are looked up by column rather than scanned at each of the level's thousands of columns.
+    local columnKey = function(fx, fz) '' + (fx + size[0] * fz);
+    local boxColumns = function(boxes) {
+      [columnKey(fx, fz)]: true
+      for b in boxes
+      for fx in std.range(std.max(b.at[0], 0), std.min(b.at[0] + b.size[0], size[0]) - 1)
+      for fz in std.range(std.max(b.at[1], 0), std.min(b.at[1] + b.size[1], size[2]) - 1)
+    };
+    local voided = boxColumns(std.get(level, 'voids', []));
+    local passed = boxColumns(level.through);
+    local holes = boxColumns(level.holes);
+    // A key outside the level would alias a column inside it.
+    local placed = [m for m in level.markers if m[0] >= 0 && m[0] < size[0] && m[2] >= 0 && m[2] < size[2]];
+    local markers = {
+      [key]: [m[1] for m in placed if columnKey(m[0], m[2]) == key]
+      for key in std.set([columnKey(m[0], m[2]) for m in placed])
+    };
     local columns = [[
       local x = std.floor(fx / scale);
       local z = std.floor(fz / scale);
       local p = planCells[z][x];
+      local key = columnKey(fx, fz);
       p + {
-        voided: inBox(std.get(level, 'voids', []), fx, fz),
-        through: inBox(level.through, fx, fz),
-        hole: inBox(level.holes, fx, fz),
-        markers: [m[1] for m in level.markers if m[0] == fx && m[2] == fz],
+        voided: std.objectHas(voided, key),
+        through: std.objectHas(passed, key),
+        hole: std.objectHas(holes, key),
+        markers: std.get(markers, key, []),
         opening: if p.room == null then null else opening(p.room, p.token, fx % scale, fz % scale, x, z),
         cardOrigin: p.card && fx % scale == 0 && fz % scale == 0,
       }
@@ -145,8 +165,10 @@ local stair = {
       + { [room.floor]: { role: 'interior_floor', material: room.finish.floor } for room in roomList }
       + { [room.wall]: { role: 'shell', material: room.finish.wall } for room in roomList }
       + { [room.band]: { role: 'shell', material: room.finish.base } for room in roomList };
+    // The shell and its bays only ever stand in their level, whose range their stock rolls in, so validation judges
+    // them in that range.
     local shell = {
-      id: prefix + '_shell', size: size, style: 'concrete_lab', lootContext: level.context, palette: palette,
+      id: prefix + '_shell', size: size, style: 'concrete_lab', lootContext: loot, palette: palette,
       layers: [[std.join('', row) for row in layer] for layer in glyphs],
       ownership: { layers: [claims(y) for y in std.range(0, height - 1)] }, anchors: {}, ports: [],
     };
@@ -161,7 +183,7 @@ local stair = {
         for y in std.range(0, height - 2)
       ];
       {
-        id: prefix + '_bay_' + d.id, size: [4, height - 1, 4], style: 'concrete_lab', lootContext: level.context,
+        id: prefix + '_bay_' + d.id, size: [4, height - 1, 4], style: 'concrete_lab', lootContext: loot,
         palette: { '.': { role: 'opening', material: 'air' }, p: { role: 'interior_floor', material: d.room.finish.floor }, '=': { role: 'shell', material: d.room.finish.wall },
           L: { furniture: if d.fixture == 'broken' then 'gauntlet_lab_fixture_broken' else 'lab_fixture' },
         } + { [glyph]: { furniture: if std.type(kit.furniture[glyph]) == 'object' then kit.furniture[glyph].id else kit.furniture[glyph],
@@ -182,6 +204,7 @@ local stair = {
     assert std.all([std.length(row) == std.length(plan[0]) for row in plan]) : level.id + ' plan rows must have equal width: ' + std.toString([[z, std.length(plan[z])] for z in std.range(0, std.length(plan) - 1) if std.length(plan[z]) != std.length(plan[0])]);
     {
       size: size,
+      lootContext: loot,
       expand: expand,
       through: through,
       // Where the card is and where a player stands to take it, in the lab's blocks for a level based at `base`; a held card
@@ -192,7 +215,7 @@ local stair = {
       stock: [{ at: container(d), items: d.stock } for d in dressing if std.objectHas(d, 'stock')],
       mapPieces: [shell] + [bay(d) for d in dressing],
       mapAssembly: {
-        id: 'gauntlet_lab_level_' + level.id, size: size, lootContext: level.context + level.range,
+        id: 'gauntlet_lab_level_' + level.id, size: size, lootContext: loot,
         slots: [slot('shell', 'piece', shell.id, [0, 0, 0], size)]
           + [slot(d.id, 'piece', prefix + '_bay_' + d.id, [d.at[0] * scale, 1, d.at[1] * scale], [4, height - 1, 4]) for d in dressing]
           + threat.markerSlots(level.id, level.id, level.markers),

@@ -10,7 +10,7 @@
           "ownBodyHide": ["spine", "neck"],
           "proneTorsoRollDegrees": -12,
           "stockShoulderLimitMetres": 0.10000000000000001,
-          "stockShoulderOffset": [-0.059999999999999998, 0.029999999999999999, 0.01],
+          "stockShoulderOffset": [-0.021000000000000001, 0.050000000000000003, -0.014999999999999999],
           "torsoRollDegrees": 25,
           "viewBlend": {
             "blendBackRealSeconds": 0.20000000000000001,
@@ -37,18 +37,18 @@
         },
         "fingers": {
           "parts": [
-            "index",
-            "index2",
-            "index3",
-            "middle",
-            "middle2",
-            "middle3",
-            "ring",
-            "ring2",
-            "ring3",
-            "little",
-            "little2",
-            "little3"
+            "index_01",
+            "index_02",
+            "index_03",
+            "middle_01",
+            "middle_02",
+            "middle_03",
+            "ring_01",
+            "ring_02",
+            "ring_03",
+            "pinky_01",
+            "pinky_02",
+            "pinky_03"
           ],
           "pivot": "knuckles"
         },
@@ -64,43 +64,43 @@
         "handPoses": {
           "fist": {
             "fingersDegrees": 95,
-            "thumbAcrossDegrees": 60,
-            "thumbInDegrees": 45
+            "thumbAcrossDegrees": 96,
+            "thumbInDegrees": 22
           },
           "forend": {
             "fingersDegrees": 90,
-            "thumbAcrossDegrees": 55,
-            "thumbInDegrees": 30
+            "thumbAcrossDegrees": 83,
+            "thumbInDegrees": 4
           },
           "holding": {
             "fingersDegrees": 80,
-            "thumbAcrossDegrees": 50,
-            "thumbInDegrees": 30
+            "thumbAcrossDegrees": 78,
+            "thumbInDegrees": 4
           },
           "open": {
             "fingersDegrees": 10,
-            "thumbAcrossDegrees": 10,
+            "thumbAcrossDegrees": 0,
             "thumbInDegrees": 0
           },
           "pistolCup": {
             "fingersDegrees": 95,
-            "thumbAcrossDegrees": 20,
-            "thumbInDegrees": 10
+            "thumbAcrossDegrees": 45,
+            "thumbInDegrees": -18
           },
           "pistolGrip": {
             "fingersDegrees": 85,
-            "thumbAcrossDegrees": 70,
-            "thumbInDegrees": 35
+            "thumbAcrossDegrees": 100,
+            "thumbInDegrees": 10
           },
           "pistolWrap": {
             "fingersDegrees": 95,
-            "thumbAcrossDegrees": 45,
-            "thumbInDegrees": 20
+            "thumbAcrossDegrees": 71,
+            "thumbInDegrees": -7
           },
           "stockWrist": {
             "fingersDegrees": 90,
-            "thumbAcrossDegrees": 65,
-            "thumbInDegrees": 35
+            "thumbAcrossDegrees": 95,
+            "thumbInDegrees": 10
           }
         },
         "minimumBendDegrees": {
@@ -113,7 +113,12 @@
         },
         "shoulderFromEye": [0.29999999999999999, -0.55000000000000004, 0.050000000000000003],
         "thumb": {
-          "parts": ["thumb", "thumb2", "thumb3"],
+          "mount": {
+            "anchor": "thumb_root",
+            "model": "player_thumb",
+            "turn": [-0.32017685688408459, 0.70708609169363801, -0.0054091527447624049, 0.63046552666726219]
+          },
+          "parts": ["thumb_01", "thumb_02", "thumb_03"],
           "pivot": "thumb_root"
         },
         "upper": {
@@ -123,14 +128,14 @@
       },
       "attachmentFrames": {
         "clothing_body": {
-          "at": [0, -0.19870588235294118, 0],
+          "at": [0, -0.21050000000000002, 0.015599999999999999],
           "insideView": false,
           "part": "body",
           "pivot": "spine",
           "turn": [0, 0, 0]
         },
         "head": {
-          "at": [0, 0.080399999999999999, 0],
+          "at": [0, 0.10580000000000001, -0.0051000000000000004],
           "insideView": true,
           "part": "body",
           "pivot": "head",
@@ -141,6 +146,14 @@
           "insideView": false,
           "part": "leftLeg",
           "pivot": "ankle",
+          "turn": [0, 0, 0]
+        },
+        "left_clavicle": {
+          "at": [0.018800000000000001, 0.40739999999999998, 0.087000000000000008],
+          "insideView": false,
+          "mirror": true,
+          "part": "body",
+          "pivot": "spine",
           "turn": [0, 0, 0]
         },
         "left_cuff": {
@@ -170,6 +183,13 @@
           "part": "leftArm",
           "turn": [0, 0, 0]
         },
+        "left_toes": {
+          "at": [0, 0, 0],
+          "insideView": false,
+          "part": "leftLeg",
+          "pivot": "ball",
+          "turn": [0, 0, 0]
+        },
         "left_trouser": {
           "at": [0, 0, 0],
           "insideView": false,
@@ -181,6 +201,13 @@
           "insideView": false,
           "part": "rightLeg",
           "pivot": "ankle",
+          "turn": [0, 0, 0]
+        },
+        "right_clavicle": {
+          "at": [-0.018800000000000001, 0.40739999999999998, 0.087000000000000008],
+          "insideView": false,
+          "part": "body",
+          "pivot": "spine",
           "turn": [0, 0, 0]
         },
         "right_cuff": {
@@ -210,6 +237,13 @@
           "part": "rightArm",
           "turn": [0, 0, 0]
         },
+        "right_toes": {
+          "at": [0, 0, 0],
+          "insideView": false,
+          "part": "rightLeg",
+          "pivot": "ball",
+          "turn": [0, 0, 0]
+        },
         "right_trouser": {
           "at": [0, 0, 0],
           "insideView": false,
@@ -217,7 +251,7 @@
           "turn": [0, 0, 0]
         },
         "torso": {
-          "at": [0, -0.19870588235294118, 0],
+          "at": [0, -0.21050000000000002, 0.015599999999999999],
           "insideView": false,
           "part": "body",
           "pivot": "spine",
@@ -225,6 +259,18 @@
         }
       },
       "body": {
+        "clavicle": {
+          "joints": {
+            "left": {
+              "anchor": "clavicle_left",
+              "mirror": true
+            },
+            "right": {
+              "anchor": "clavicle_right"
+            }
+          },
+          "model": "player_clavicle"
+        },
         "eyes": ["eye_left", "eye_right"],
         "head": {
           "part": "head",
@@ -265,7 +311,7 @@
         "armSwingDegrees": 10,
         "legSwingDegrees": 12.6
       },
-      "hipHeightMetres": 0.81999999999999995,
+      "hipHeightMetres": 0.92999999916702503,
       "holds": {
         "aimActiveOffHand": {
           "offset": [0, 0.25, 0.02],
@@ -303,12 +349,17 @@
         "shin": {
           "part": "shin",
           "pivot": "knee"
+        },
+        "toes": {
+          "part": "ball",
+          "pivot": "ball"
         }
       },
       "limbs": {
         "leftArm": {
           "joint": "shoulder",
-          "model": "player_arm"
+          "model": "player_arm",
+          "turn": [0, 0, 0.075007468828706861, 0.99718297198654093]
         },
         "leftLeg": {
           "joint": "hip",
@@ -316,7 +367,8 @@
         },
         "rightArm": {
           "joint": "shoulder",
-          "model": "player_arm"
+          "model": "player_arm",
+          "turn": [0, 0, -0.075007468828706861, 0.99718297198654093]
         },
         "rightLeg": {
           "joint": "hip",
@@ -336,10 +388,19 @@
         "armsForwardDegrees": 0,
         "elbowBendDegrees": 0,
         "headUpDegrees": 0,
-        "hipDropMetres": 0.62,
+        "hipDropMetres": 0.72999999916702496,
         "kneeBendDegrees": 0,
         "legsForwardDegrees": -90,
-        "torsoForwardDegrees": 58
+        "torsoForwardDegrees": 70
+      },
+      "seatedPose": {
+        "ankleDegrees": -10,
+        "armsForwardDegrees": 60,
+        "elbowBendDegrees": 30,
+        "headUpDegrees": -15,
+        "kneeBendDegrees": 50,
+        "legsForwardDegrees": 80,
+        "torsoForwardDegrees": -15
       },
       "stancePoses": {
         "blendRealSeconds": 0.20000000000000001,
@@ -348,7 +409,7 @@
           "armsForwardDegrees": 70,
           "elbowBendDegrees": 115,
           "headUpDegrees": 45,
-          "hipDropMetres": 0.374,
+          "hipDropMetres": 0.43931900594315387,
           "kneeBendDegrees": 120,
           "legsForwardDegrees": 65,
           "torsoForwardDegrees": 50
@@ -356,9 +417,9 @@
         "prone": {
           "ankleDegrees": 0,
           "armsForwardDegrees": 150,
-          "elbowBendDegrees": 60,
+          "elbowBendDegrees": 20,
           "headUpDegrees": 0,
-          "hipDropMetres": 0.62,
+          "hipDropMetres": 0.72999999916702496,
           "kneeBendDegrees": 0,
           "legsForwardDegrees": -90,
           "torsoForwardDegrees": 90

@@ -1,16 +1,18 @@
 const MAX_STOREYS = 20;
 
 /**
- * The storeys and density the review map draws, from the map page's own query. Play passes the world it shows; the
- * game reads storeys and density only from its start. An absent or out-of-range value falls back to one storey and the
- * site's own density.
+ * The storeys and density the review map's own query sets for the world it draws; undefined leaves the start's, as the
+ * game reads them only from its start. An out-of-range value is ignored the same way.
  */
-export const mapWorldShape = (params: URLSearchParams): { storeys: number; density: number | null } => {
-  const storeys = Number(params.get('storeys') ?? 1);
+export const mapWorldShape = (
+  params: URLSearchParams,
+): { storeys: number | undefined; density: number | undefined } => {
+  const storeysText = params.get('storeys');
+  const storeys = storeysText === null ? Number.NaN : Number(storeysText);
   const densityText = params.get('density');
-  const density = densityText === null || densityText.trim() === '' ? null : Number(densityText);
+  const density = densityText === null || densityText.trim() === '' ? Number.NaN : Number(densityText);
   return {
-    storeys: Number.isInteger(storeys) && storeys >= 1 && storeys <= MAX_STOREYS ? storeys : 1,
-    density: density !== null && Number.isFinite(density) && density >= 0 && density <= 1 ? density : null,
+    storeys: Number.isInteger(storeys) && storeys >= 1 && storeys <= MAX_STOREYS ? storeys : undefined,
+    density: Number.isFinite(density) && density >= 0 && density <= 1 ? density : undefined,
   };
 };

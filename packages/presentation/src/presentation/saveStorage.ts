@@ -83,6 +83,7 @@ export class SaveStorage implements SaveStore {
     }
   >();
   private initialized: Promise<SaveStorageStatus> | undefined;
+  private readonly uncommittedCorrupt = new Map<string, RawSaveSlots>();
 
   constructor(options: SaveStorageOptions = {}) {
     this.preference = options.backend ?? 'auto';
@@ -328,6 +329,18 @@ export class SaveStorage implements SaveStore {
     return this.request<string[]>({ operation: 'list' });
   }
 
+  async listPreserved(): Promise<readonly string[]> {
+    await this.status();
+    return this.request<string[]>({ operation: 'old-list' });
+  }
+
+  async readPreserved(address: string): Promise<RawSaveSlots> {
+    await this.status();
+    const read = () => this.request<SaveSlotPair>({ operation: 'old-read', namespace: address });
+    const slots = typeof navigator.locks?.request === 'function' ? await this.withLock('shared', read) : await read();
+    return { a: slots.a ? new Uint8Array(slots.a) : null, b: slots.b ? new Uint8Array(slots.b) : null };
+  }
+
   async encodeSnapshot(
     snapshot: Readonly<SaveSnapshot>,
     generation: number,
@@ -368,6 +381,8 @@ export class SaveStorage implements SaveStore {
     const [newest] = valid;
     if (newest) {
       return {
+        ordinal: newest.record.ordinal,
+        ...(newest.record.retirement ? { retirement: newest.record.retirement } : {}),
         generation: newest.record.generation,
         slot: newest.slot,
         payload: newest.record.payload,
@@ -405,14 +420,41 @@ export class SaveStorage implements SaveStore {
           generation: request.generation,
           payload: request.payload.slice().buffer,
           expected: request.expected,
+          ...(request.retirement ? { retirement: request.retirement } : {}),
           ...(this.crashAt === undefined ? {} : { crashAt: this.crashAt }),
         });
       },
     };
-    const write = async () => ({
-      ...(await commitSavePayload(driver, namespace, encodePayload, options)),
-      backend: status.backend,
-    });
+    // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: retry may replace only this client's observed, failed first-write debris.
+    const write = async () => {
+      let encoded = false;
+      try {
+        const failed = this.uncommittedCorrupt.get(namespace);
+        const result = await commitSavePayload(
+          driver,
+          namespace,
+          (generation) => {
+            encoded = true;
+            return encodePayload(generation);
+          },
+          { ...options, ...(failed ? { replaceCorrupt: true, expectedCorrupt: failed } : {}) },
+        );
+        this.uncommittedCorrupt.delete(namespace);
+        return { ...result, backend: status.backend };
+      } catch (error) {
+        if (encoded && options.expectedGeneration === null && !(error instanceof SaveStorageError)) {
+          const slots = await driver.readSlots(namespace);
+          const inspected = await inspectSaveSlots(namespace, slots);
+          if (inspected.valid.length === 0 && inspected.corrupt.length > 0) {
+            this.uncommittedCorrupt.set(namespace, {
+              a: slots.a ? new Uint8Array(slots.a) : null,
+              b: slots.b ? new Uint8Array(slots.b) : null,
+            });
+          }
+        }
+        throw error;
+      }
+    };
 
     if (typeof navigator.locks?.request === 'function') {
       return this.withLock('exclusive', write);
@@ -421,6 +463,21 @@ export class SaveStorage implements SaveStore {
       throw new Error('OPFS writes require Web Locks; select IndexedDB fallback');
     }
     return write();
+  }
+
+  async retire(owner: string): Promise<'none' | 'deleted' | 'conflict'> {
+    const status = await this.status();
+    if (status.backend !== this.collectionBackend) {
+      throw new SaveStorageError('backend-changed', 'Save storage backend changed; reload required');
+    }
+    const remove = () => this.request<'none' | 'deleted' | 'conflict'>({ operation: 'retire', namespace: owner });
+    if (typeof navigator.locks?.request === 'function') {
+      return this.withLock('exclusive', remove);
+    }
+    if (status.backend === 'opfs') {
+      throw new Error('OPFS writes require Web Locks; select IndexedDB fallback');
+    }
+    return remove();
   }
 
   close(): void {

@@ -130,9 +130,9 @@ local markerCells = [
 local base = 32;
 local hatch = { at: [21 * scale, 19 * scale + 1], size: [3, 2] };
 local built = level.build({
-  id: 'entry', base: base, plan: plan, rooms: rooms, context: { usage: ['Industrial'], tier: 'Tier1' },
+  id: 'entry', base: base, plan: plan, rooms: rooms, context: { usage: ['Industrial'] },
   // Level one rolls the first tier alone.
-  range: { lowerTiers: true },
+  tier: 'Tier1',
   lock: 'gauntlet_lab_entry_seal', cardItem: 'gauntlet_lab_entry_card',
   card: { at: [24, 19] },
   through: [hatch],

@@ -1,5 +1,66 @@
 {
-  "assets/models/delay_fuze.glb": { "materials": ["steel-grey", "polymer-od-green"] },
-  "assets/models/frag_grenade.glb": { "materials": ["polymer-od-green", "steel-grey"], "pieces": ["lever", "pin"] },
-  "assets/models/impact_fuze.glb": { "materials": ["brass", "plastic-black", "steel-grey"] }
+  "assets/models/breach_charge.glb": {
+    "bounds": {
+      "min": [-0.09000000357627869, 0, -0.0560000017285347],
+      "max": [0.09200000017881393, 0.08399999886751175, 0.0560000017285347]
+    },
+    "materials": ["rubber-black", "paint-sand", "paint-signal-yellow", "steel-bright", "paint-charcoal", "cord-olive"]
+  },
+  "assets/models/delay_fuze.glb": {
+    "bounds": {
+      "min": [-0.024000000208616257, 0, -0.00800000037997961],
+      "max": [0.014000000432133675, 0.01600000075995922, 0.026000000536441803]
+    },
+    "materials": ["steel-grey", "polymer-od-green"]
+  },
+  "assets/models/directional_mine.glb": {
+    "bounds": {
+      "min": [-0.1080000028014183, 0, -0.035999998450279236],
+      "max": [0.1080000028014183, 0.15800000727176666, 0.03400000184774399]
+    },
+    "materials": ["polymer-od-green", "plastic-matte-black", "steel-parkerized"]
+  },
+  "assets/models/frag_grenade.glb": {
+    "bounds": {
+      "min": [-0.03200000151991844, 0, -0.03200000151991844],
+      "max": [0.035999998450279236, 0.09200000017881393, 0.03999999910593033]
+    },
+    "materials": ["polymer-od-green", "steel-grey"],
+    "pieces": ["lever", "pin"]
+  },
+  "assets/models/impact_fuze.glb": {
+    "bounds": {
+      "min": [-0.006000000052154064, 0, -0.006000000052154064],
+      "max": [0.006000000052154064, 0.02199999988079071, 0.006000000052154064]
+    },
+    "materials": ["brass", "plastic-black", "steel-grey"]
+  },
+  "assets/models/rocket_launcher.glb": {
+    "bounds": {
+      "min": [-0.039999999105930405, 0, -0.335999995470047],
+      "max": [0.039999999105930405, 0.12600000202655792, 0.335999995470047]
+    },
+    "materials": [
+      "paint-olive",
+      "polymer-black",
+      "paint-signal-yellow",
+      "plastic-matte-black",
+      "rubber-black",
+      "steel-parkerized"
+    ]
+  },
+  "assets/models/smoke_grenade.glb": {
+    "bounds": {
+      "min": [-0.03400000184774399, 0, -0.03400000184774399],
+      "max": [0.035999998450279236, 0.14399999380111694, 0.03999999910593033]
+    },
+    "materials": ["paint-olive", "plastic-matte-black", "paint-red", "steel-grey", "steel-bright"]
+  },
+  "assets/models/stun_grenade.glb": {
+    "bounds": {
+      "min": [-0.02199999988079071, 0, -0.02199999988079071],
+      "max": [0.024000000208616257, 0.12399999797344208, 0.03799999877810478]
+    },
+    "materials": ["paint-graphite", "alu-bare", "steel-grey", "steel-bright"]
+  }
 }

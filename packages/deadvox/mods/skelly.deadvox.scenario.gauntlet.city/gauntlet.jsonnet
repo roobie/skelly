@@ -21,6 +21,13 @@ local note = function(id, title, text) {
   readable: { title: title, text: text },
 };
 local emptyLoot = { usage: [], tier: 'Tier1' };
+// The city's places roll their loot at a share of full abundance: each top-level roll is kept with this chance, so the
+// cut sits on the place, not on the tables it shares with other places. Scope is this list alone.
+local cityPlaces = [
+  'gauntlet_city_1', 'gauntlet_city_1_cellar', 'gauntlet_city_2', 'gauntlet_city_2_cellar', 'gauntlet_city_3',
+  'gauntlet_city_3_cellar', 'gauntlet_city_villa', 'gauntlet_city_cellar_secret',
+];
+local abundant = function(assembly) if std.member(cityPlaces, assembly.id) then assembly + { lootContext+: { abundance: 0.75 } } else assembly;
 local paper = function(id, title, model, text) {
   id: id, name: title, category: 'note', weight: 5, size: [1, 1],
   model: model,
@@ -124,7 +131,7 @@ local utilities = [
     brick: { role: 'shell', block: 'brick' }, galvanized: { role: 'shell', block: 'galvanized' },
   } }] + types.mapStyles + authored.mapStyles + sewer.mapStyles + villa.mapStyles,
   mapPieces: kits.mapPieces + rooms.mapPieces + descents.mapPieces + lab.mapPieces + service.mapPieces + types.mapPieces + authored.mapPieces + sewer.mapPieces + villa.mapPieces,
-  mapAssemblies: kits.mapAssemblies + lab.mapAssemblies + service.mapAssemblies + types.mapAssemblies + authored.mapAssemblies + sewer.mapAssemblies + villa.mapAssemblies,
+  mapAssemblies: std.map(abundant, kits.mapAssemblies + lab.mapAssemblies + service.mapAssemblies + types.mapAssemblies + authored.mapAssemblies + sewer.mapAssemblies + villa.mapAssemblies),
   furniture: city.furniture + kits.furniture + types.furniture + authored.furniture + service.furniture + [
     { [k]: button[k] for k in std.objectFields(button) if k != 'readable' } + {
       id: 'gauntlet_button', name: 'Nuclear objective button', scenarioGoal: true,

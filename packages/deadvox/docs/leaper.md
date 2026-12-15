@@ -30,6 +30,8 @@ The body stays on the ground through the jump's arc; only the drawn root rises. 
 
 **The clip's hit time lands it.** Damage lands only in the tick the clip reaches its hit time, and only if the player is then within the melee reach rule, so a dodge during the jump works. See `packages/engine/src/core/actorMotion.ts`, `pounceLands`.
 
+**Its blow is a strike.** A pounce is the body's blow, as the rake is, so it names a strike entry and the leaper's strength scales it; see `packages/deadvox/DESIGN.md`, "One strike path".
+
 **A guard does not answer it.** A raised weapon guard neither stops nor softens a landed pounce. The pounce is a threat to avoid, not to block: distance, a dodge and shots answer it. A guard is made to turn a melee motion, and a pounce is the whole body coming down. See `packages/engine/src/game/session.ts`, `blockedDamage`.
 
 **The clip's charge drives the glow.** The pounce frames carry a charge, and the charged materials follow it, so the build-up reads on the body before the jump. See `packages/engine/src/core/actorPose.ts`, `pounceCharge`.

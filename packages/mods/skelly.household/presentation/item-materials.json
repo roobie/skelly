@@ -1,7 +1,23 @@
 {
-  "assets/models/acetylene_cooker.glb": { "materials": ["steel-grey", "brass", "brass-dull", "plastic-black"] },
-  "assets/models/american_flag.glb": { "materials": ["cloth-navy", "cloth-red", "cloth-white"] },
+  "assets/models/acetylene_cooker.glb": {
+    "bounds": {
+      "min": [-0.07599999755620956, 0, -0.07599999755620956],
+      "max": [0.14800000190734863, 0.09200000017881393, 0.07599999755620956]
+    },
+    "materials": ["steel-grey", "brass", "brass-dull", "plastic-black"]
+  },
+  "assets/models/american_flag.glb": {
+    "bounds": {
+      "min": [-0.2800000011920929, 0, -0.164000004529953],
+      "max": [0.2800000011920929, 0.04399999976158142, 0.14000000059604645]
+    },
+    "materials": ["cloth-navy", "cloth-red", "cloth-white"]
+  },
   "assets/models/bathroom_scale.glb": {
+    "bounds": {
+      "min": [-0.15199999511241913, 0, -0.15199999511241913],
+      "max": [0.15199999511241913, 0.052000001072883606, 0.15199999511241913]
+    },
     "materials": [
       "enamel-white",
       "rubber-black",
@@ -12,34 +28,144 @@
       "glass-clear"
     ]
   },
-  "assets/models/bellows_plunger.glb": { "materials": ["plastic-black", "plastic-red"] },
-  "assets/models/black_chitin_cauldron.glb": { "materials": ["void-black", "chitin-black"] },
-  "assets/models/body_pillow.glb": { "materials": ["cloth-cotton", "plastic-pink", "cloth-navy", "steel-stainless"] },
+  "assets/models/bellows_plunger.glb": {
+    "bounds": {
+      "min": [-0.07999999821186057, 0, -0.019999999552965178],
+      "max": [0.07999999821186078, 0.1599999964237213, 0.6000000238418579]
+    },
+    "materials": ["plastic-black", "plastic-red"]
+  },
+  "assets/models/black_chitin_cauldron.glb": {
+    "bounds": {
+      "min": [-0.20800000429153442, 0, -0.18400000035762787],
+      "max": [0.20800000429153442, 0.36399999260902405, 0.18400000035762787]
+    },
+    "materials": ["void-black", "chitin-black"]
+  },
+  "assets/models/body_pillow.glb": {
+    "bounds": {
+      "min": [-0.3100000023841858, 0, -0.1599999964237213],
+      "max": [0.3100000023841858, 0.33000001311302185, 0.1599999964237213]
+    },
+    "materials": ["cloth-cotton", "plastic-pink", "cloth-navy", "steel-stainless"]
+  },
   "assets/models/box_mod_vaporiser.glb": {
+    "bounds": {
+      "min": [-0.012000000104308128, 0, -0.019999999552965164],
+      "max": [0.012000000104308128, 0.13600000739097595, 0.02199999988079071]
+    },
     "materials": ["alu-anodized-black", "screen-black", "steel-stainless", "plastic-clear", "plastic-black"]
   },
-  "assets/models/brazier.glb": { "materials": ["iron-dull", "steel-parkerized", "steel-grey"] },
+  "assets/models/brazier.glb": {
+    "bounds": {
+      "min": [-0.33000001311302185, 0, -0.2800000011920929],
+      "max": [0.33000001311302185, 0.46000000834465027, 0.2800000011920929]
+    },
+    "materials": ["iron-dull", "steel-parkerized", "steel-grey"]
+  },
   "assets/models/broom.glb": {
+    "bounds": {
+      "min": [-0.15000000596046426, -0.029999999329447746, -0.009999999776482584],
+      "max": [0.15000000596046478, 0.029999999329447746, 1.399999976158142]
+    },
     "materials": ["wood-pine", "plastic-red", "straw-pale", "steel-galvanised", "cloth-red"]
   },
-  "assets/models/brush.glb": { "materials": ["plastic-blue", "plastic-white"] },
-  "assets/models/butter_knife.glb": { "materials": ["steel-stainless"] },
-  "assets/models/camp_toilet.glb": { "materials": ["plastic-grey", "plastic-white", "plastic-black"] },
-  "assets/models/can_opener.glb": { "materials": ["steel-grey", "plastic-red", "steel-parkerized", "paint-charcoal"] },
-  "assets/models/canning_pot.glb": { "materials": ["paint-drum-blue", "plastic-black", "steel-galvanised"] },
-  "assets/models/casserole.glb": { "materials": ["paint-oxblood", "ceramic-white"] },
-  "assets/models/ceramic_bowl.glb": { "materials": ["ceramic-white", "paint-police-blue"] },
-  "assets/models/ceramic_cup.glb": { "materials": ["ceramic-white"] },
-  "assets/models/ceramic_mug.glb": { "materials": ["paint-oxblood", "ceramic-white"] },
-  "assets/models/ceramic_plate.glb": { "materials": ["ceramic-white"] },
-  "assets/models/chalice.glb": { "materials": ["metal-gold"] },
+  "assets/models/brush.glb": {
+    "bounds": {
+      "min": [-0.02999999932944776, 0, -0.07000000029802322],
+      "max": [0.02999999932944776, 0.04600000008940697, 0.07000000029802322]
+    },
+    "materials": ["plastic-blue", "plastic-white"]
+  },
+  "assets/models/butter_knife.glb": {
+    "bounds": {
+      "min": [-0.012000000104308128, 0, -2.664535282261433e-18],
+      "max": [0.012000000104308175, 0.006000000052154064, 0.20999999344348907]
+    },
+    "materials": ["steel-stainless"]
+  },
+  "assets/models/camp_toilet.glb": {
+    "bounds": {
+      "min": [-0.164000004529953, 0, -0.164000004529953],
+      "max": [0.164000004529953, 0.5799999833106995, 0.164000004529953]
+    },
+    "materials": ["plastic-grey", "plastic-white", "plastic-black"]
+  },
+  "assets/models/can_opener.glb": {
+    "bounds": {
+      "min": [-0.029999999329447774, -0.009999999776482582, -0.12999999523162842],
+      "max": [0.02999999932944774, 0.03999999910593033, 0.05000000074505806]
+    },
+    "materials": ["steel-grey", "plastic-red", "steel-parkerized", "paint-charcoal"]
+  },
+  "assets/models/canning_pot.glb": {
+    "bounds": {
+      "min": [-0.2199999988079071, 0, -0.18400000035762787],
+      "max": [0.2199999988079071, 0.3240000009536743, 0.18400000035762787]
+    },
+    "materials": ["paint-drum-blue", "plastic-black", "steel-galvanised"]
+  },
+  "assets/models/casserole.glb": {
+    "bounds": {
+      "min": [-0.1120000034570694, 0, -0.10000000149011612],
+      "max": [0.1120000034570694, 0.14000000059604645, 0.10000000149011612]
+    },
+    "materials": ["paint-oxblood", "ceramic-white"]
+  },
+  "assets/models/ceramic_bowl.glb": {
+    "bounds": {
+      "min": [-0.06599999964237213, 0, -0.06599999964237213],
+      "max": [0.06599999964237213, 0.05999999865889549, 0.06599999964237213]
+    },
+    "materials": ["ceramic-white", "paint-police-blue"]
+  },
+  "assets/models/ceramic_cup.glb": {
+    "bounds": {
+      "min": [-0.04600000008940697, 0, -0.04600000008940697],
+      "max": [0.07400000095367432, 0.05999999865889549, 0.04600000008940697]
+    },
+    "materials": ["ceramic-white"]
+  },
+  "assets/models/ceramic_mug.glb": {
+    "bounds": {
+      "min": [-0.041999999433755875, 0, -0.041999999433755875],
+      "max": [0.07999999821186066, 0.09600000083446503, 0.041999999433755875]
+    },
+    "materials": ["paint-oxblood", "ceramic-white"]
+  },
+  "assets/models/ceramic_plate.glb": {
+    "bounds": {
+      "min": [-0.13199999928474426, 0, -0.13199999928474426],
+      "max": [0.13199999928474426, 0.024000000208616257, 0.13199999928474426]
+    },
+    "materials": ["ceramic-white"]
+  },
+  "assets/models/chalice.glb": {
+    "bounds": {
+      "min": [-0.03999999910593033, 0, -0.03999999910593033],
+      "max": [0.03999999910593033, 0.11999999731779099, 0.03999999910593033]
+    },
+    "materials": ["metal-gold"]
+  },
   "assets/models/charcoal_cooker.glb": {
+    "bounds": {
+      "min": [-0.06400000303983688, 0, -0.12399999797344208],
+      "max": [0.06400000303983688, 0.30000001192092896, 0.08799999952316284]
+    },
     "materials": ["iron-dull", "steel-grey", "iron-cast", "brass", "steel-galvanised"]
   },
   "assets/models/charcoal_smoker.glb": {
+    "bounds": {
+      "min": [-0.18000000715255737, 0, -0.1599999964237213],
+      "max": [0.18000000715255737, 0.6200000047683716, 0.17000000178813934]
+    },
     "materials": ["paint-charcoal", "steel-grey", "plastic-black", "paint-white"]
   },
   "assets/models/charcoal_water_filter.glb": {
+    "bounds": {
+      "min": [-0.06800000369548798, 0, -0.06800000369548798],
+      "max": [0.06800000369548798, 0.30000001192092896, 0.08399999886751175]
+    },
     "materials": [
       "plastic-white",
       "stone-grey",
@@ -50,34 +176,172 @@
       "plastic-blue"
     ]
   },
-  "assets/models/childs_plastic_bowl.glb": { "materials": ["plastic-orange", "plastic-white"] },
-  "assets/models/chopsticks.glb": { "materials": ["lacquer-red", "wood-birch"] },
-  "assets/models/churn.glb": { "materials": ["wood-oak", "iron-dull", "wood-pine"] },
-  "assets/models/clay_cup.glb": { "materials": ["clay-terracotta"] },
-  "assets/models/clay_flower_pot.glb": { "materials": ["clay-terracotta"] },
-  "assets/models/clay_pot.glb": { "materials": ["clay-terracotta"] },
-  "assets/models/clay_teapot.glb": { "materials": ["clay-terracotta"] },
-  "assets/models/clay_urn.glb": { "materials": ["clay-terracotta", "paint-oxblood"] },
-  "assets/models/clock.glb": { "materials": ["paint-red", "steel-stainless", "paper-white", "plastic-black"] },
-  "assets/models/clothes_hanger.glb": { "materials": ["plastic-black", "steel-bright"] },
-  "assets/models/coffeepot.glb": { "materials": ["glass-clear", "plastic-black"] },
-  "assets/models/collapsible_mop.glb": { "materials": ["plastic-blue", "alu-bare", "plastic-grey", "cloth-cream"] },
-  "assets/models/copper_pot.glb": { "materials": ["copper", "steel-grey", "brass"] },
-  "assets/models/cow_bell.glb": { "materials": ["steel-grey", "steel-bright", "coal-black", "rubber-black"] },
-  "assets/models/crackpipe.glb": { "materials": ["glass-clear", "coal-black", "plastic-scorched"] },
-  "assets/models/crystal_urn.glb": { "materials": ["glass-clear", "plastic-frosted"] },
-  "assets/models/cutting_board.glb": { "materials": ["wood-birch"] },
+  "assets/models/childs_plastic_bowl.glb": {
+    "bounds": {
+      "min": [-0.05999999865889549, 0, -0.05999999865889549],
+      "max": [0.05999999865889549, 0.04800000041723251, 0.05999999865889549]
+    },
+    "materials": ["plastic-orange", "plastic-white"]
+  },
+  "assets/models/chopsticks.glb": {
+    "bounds": {
+      "min": [0, 0, -0.009999999776482582],
+      "max": [0.23000000417232513, 0.00800000037997961, 0.009999999776482582]
+    },
+    "materials": ["lacquer-red", "wood-birch"]
+  },
+  "assets/models/churn.glb": {
+    "bounds": {
+      "min": [-0.23999999463558197, 0, -0.17000000178813934],
+      "max": [0.3799999952316284, 0.44999998807907104, 0.23999999463558197]
+    },
+    "materials": ["wood-oak", "iron-dull", "wood-pine"]
+  },
+  "assets/models/clay_cup.glb": {
+    "bounds": {
+      "min": [-0.04800000041723251, 0, -0.04800000041723251],
+      "max": [0.04800000041723251, 0.11999999731779099, 0.04800000041723251]
+    },
+    "materials": ["clay-terracotta"]
+  },
+  "assets/models/clay_flower_pot.glb": {
+    "bounds": {
+      "min": [-0.08799999952316284, 0, -0.08799999952316284],
+      "max": [0.08799999952316284, 0.15600000321865082, 0.08799999952316284]
+    },
+    "materials": ["clay-terracotta"]
+  },
+  "assets/models/clay_pot.glb": {
+    "bounds": {
+      "min": [-0.1080000028014183, 0, -0.09600000083446503],
+      "max": [0.1080000028014183, 0.15199999511241913, 0.09600000083446503]
+    },
+    "materials": ["clay-terracotta"]
+  },
+  "assets/models/clay_teapot.glb": {
+    "bounds": {
+      "min": [-0.1120000034570694, 0, -0.06800000369548798],
+      "max": [0.11999999731779099, 0.13199999928474426, 0.06800000369548798]
+    },
+    "materials": ["clay-terracotta"]
+  },
+  "assets/models/clay_urn.glb": {
+    "bounds": {
+      "min": [-0.1120000034570694, 0, -0.1120000034570694],
+      "max": [0.1120000034570694, 0.3319999873638153, 0.1120000034570694]
+    },
+    "materials": ["clay-terracotta", "paint-oxblood"]
+  },
+  "assets/models/clock.glb": {
+    "bounds": {
+      "min": [-0.05999999865889549, 0, -0.03400000184774399],
+      "max": [0.05999999865889549, 0.15000000596046448, 0.029999999329447746]
+    },
+    "materials": ["paint-red", "steel-stainless", "paper-white", "plastic-black"]
+  },
+  "assets/models/clothes_hanger.glb": {
+    "bounds": {
+      "min": [-0.21199999749660492, 0, -0.006000000052154064],
+      "max": [0.21199999749660492, 0.21400000154972076, 0.006000000052154064]
+    },
+    "materials": ["plastic-black", "steel-bright"]
+  },
+  "assets/models/coffeepot.glb": {
+    "bounds": {
+      "min": [-0.07599999755620956, 0, -0.07599999755620956],
+      "max": [0.10400000214576721, 0.18400000035762787, 0.07599999755620956]
+    },
+    "materials": ["glass-clear", "plastic-black"]
+  },
+  "assets/models/collapsible_mop.glb": {
+    "bounds": {
+      "min": [-0.18000000715255735, 0, -0.30000001192092896],
+      "max": [0.18000000715255743, 0.07599999755620956, 0.3039999902248383]
+    },
+    "materials": ["plastic-blue", "alu-bare", "plastic-grey", "cloth-cream"]
+  },
+  "assets/models/copper_pot.glb": {
+    "bounds": {
+      "min": [-0.11599999666213989, 0, -0.09600000083446503],
+      "max": [0.11599999666213989, 0.18000000715255737, 0.09600000083446503]
+    },
+    "materials": ["copper", "steel-grey", "brass"]
+  },
+  "assets/models/cow_bell.glb": {
+    "bounds": {
+      "min": [-0.057999998331069946, 0, -0.03799999877810478],
+      "max": [0.057999998331069946, 0.07599999755620956, 0.14800000190734863]
+    },
+    "materials": ["steel-grey", "steel-bright", "coal-black", "rubber-black"]
+  },
+  "assets/models/crackpipe.glb": {
+    "bounds": {
+      "min": [-0.01400000043213369, -0.012000000104308128, -0.07000000029802322],
+      "max": [0.014000000432133688, 0.014000000432133675, 0.06400000303983688]
+    },
+    "materials": ["glass-clear", "coal-black", "plastic-scorched"]
+  },
+  "assets/models/crystal_urn.glb": {
+    "bounds": {
+      "min": [-0.1080000028014183, 0, -0.1080000028014183],
+      "max": [0.1080000028014183, 0.30399999022483826, 0.1080000028014183]
+    },
+    "materials": ["glass-clear", "plastic-frosted"]
+  },
+  "assets/models/cutting_board.glb": {
+    "bounds": {
+      "min": [-0.20399999618530273, 0, -0.12399999797344208],
+      "max": [0.20399999618530273, 0.019999999552965164, 0.12399999797344208]
+    },
+    "materials": ["wood-birch"]
+  },
   "assets/models/dental_floss.glb": {
+    "bounds": {
+      "min": [-0.02199999988079071, 0, -0.026000000536441803],
+      "max": [0.02199999988079071, 0.01600000075995922, 0.035999998450279236]
+    },
     "materials": ["plastic-gloss-white", "plastic-clear-blue", "steel-stainless", "cord-cotton"]
   },
-  "assets/models/dish_towel.glb": { "materials": ["cloth-cream", "cloth-red"] },
-  "assets/models/down_pillow.glb": { "materials": ["cloth-white", "cloth-cotton", "cloth-navy", "plastic-black"] },
-  "assets/models/dutch_oven.glb": { "materials": ["iron-cast", "steel-grey"] },
+  "assets/models/dish_towel.glb": {
+    "bounds": {
+      "min": [-0.1120000034570694, 0, -0.06599999964237213],
+      "max": [0.10199999809265137, 0.017999999225139618, 0.06599999964237213]
+    },
+    "materials": ["cloth-cream", "cloth-red"]
+  },
+  "assets/models/down_pillow.glb": {
+    "bounds": {
+      "min": [-0.20399999618530273, -0.004000000189989805, -0.09600000083446503],
+      "max": [0.20399999618530273, 0.18799999356269836, 0.09600000083446503]
+    },
+    "materials": ["cloth-white", "cloth-cotton", "cloth-navy", "plastic-black"]
+  },
+  "assets/models/dutch_oven.glb": {
+    "bounds": {
+      "min": [-0.14399999380111694, 0, -0.13600000739097595],
+      "max": [0.14399999380111694, 0.23999999463558197, 0.13600000739097595]
+    },
+    "materials": ["iron-cast", "steel-grey"]
+  },
   "assets/models/electric_toothbrush.glb": {
+    "bounds": {
+      "min": [-0.014000000432133675, 0, -3.1086245649033894e-18],
+      "max": [0.014000000432133725, 0.029999999329447746, 0.22599999606609344]
+    },
     "materials": ["plastic-gloss-white", "plastic-blue", "plastic-clear-blue"]
   },
-  "assets/models/fiber_mat.glb": { "materials": ["straw-pale", "plant-dried", "jute", "straw-wicker"] },
+  "assets/models/fiber_mat.glb": {
+    "bounds": {
+      "min": [-0.4519999921321869, -0.004000000189989805, -0.052000001072883606],
+      "max": [0.4519999921321869, 0.10400000214576721, 0.052000001072883606]
+    },
+    "materials": ["straw-pale", "plant-dried", "jute", "straw-wicker"]
+  },
   "assets/models/firefly_terrarium.glb": {
+    "bounds": {
+      "min": [-0.25200000405311584, 0, -0.15199999511241913],
+      "max": [0.25200000405311584, 0.3720000088214874, 0.15199999511241913]
+    },
     "materials": [
       "plastic-black",
       "glass-clear",
@@ -94,36 +358,164 @@
     ]
   },
   "assets/models/fish_bowl.glb": {
+    "bounds": {
+      "min": [-0.13199999928474426, 0, -0.13199999928474426],
+      "max": [0.13199999928474426, 0.2240000069141388, 0.13199999928474426]
+    },
     "materials": ["glass-clear", "plastic-clear-blue", "stone-grey", "plastic-orange", "plastic-black"]
   },
-  "assets/models/foil_cup.glb": { "materials": ["alu-bare"] },
-  "assets/models/folded_camp_toilet.glb": { "materials": ["plastic-grey", "plastic-white"] },
-  "assets/models/fork.glb": { "materials": ["steel-stainless"] },
-  "assets/models/funnel.glb": { "materials": ["plastic-orange"] },
-  "assets/models/gasoline_cooker.glb": { "materials": ["brass", "brass-dull", "steel-grey"] },
-  "assets/models/glass.glb": { "materials": ["glass-clear"] },
-  "assets/models/glass_bowl.glb": { "materials": ["glass-clear"] },
-  "assets/models/glass_pipe.glb": { "materials": ["glass-clear", "glass-lens-green", "coal-black"] },
-  "assets/models/hair_curler.glb": { "materials": ["foam-orange", "plastic-pink"] },
-  "assets/models/hair_dye.glb": { "materials": ["plastic-white", "plastic-black", "plastic-charcoal", "cloth-brown"] },
+  "assets/models/foil_cup.glb": {
+    "bounds": {
+      "min": [-0.03999999910593033, 0, -0.03999999910593033],
+      "max": [0.041999999433755875, 0.0560000017285347, 0.03999999910593033]
+    },
+    "materials": ["alu-bare"]
+  },
+  "assets/models/folded_camp_toilet.glb": {
+    "bounds": {
+      "min": [-0.14000000059604645, 0.004000000189989805, -0.14000000059604645],
+      "max": [0.14000000059604645, 0.03999999910593033, 0.164000004529953]
+    },
+    "materials": ["plastic-grey", "plastic-white"]
+  },
+  "assets/models/fork.glb": {
+    "bounds": {
+      "min": [0, 0, -0.012000000104308128],
+      "max": [0.20999999344348907, 0.004000000189989805, 0.012000000104308128]
+    },
+    "materials": ["steel-stainless"]
+  },
+  "assets/models/funnel.glb": {
+    "bounds": {
+      "min": [-0.07599999755620956, 0, -0.07599999755620956],
+      "max": [0.10400000214576721, 0.1420000046491623, 0.07599999755620956]
+    },
+    "materials": ["plastic-orange"]
+  },
+  "assets/models/gasoline_cooker.glb": {
+    "bounds": {
+      "min": [-0.07599999755620956, 0, -0.07199999690055847],
+      "max": [0.10000000149011612, 0.21199999749660492, 0.07599999755620956]
+    },
+    "materials": ["brass", "brass-dull", "steel-grey"]
+  },
+  "assets/models/glass.glb": {
+    "bounds": {
+      "min": [-0.03999999910593033, 0, -0.03999999910593033],
+      "max": [0.03999999910593033, 0.1599999964237213, 0.03999999910593033]
+    },
+    "materials": ["glass-clear"]
+  },
+  "assets/models/glass_bowl.glb": {
+    "bounds": {
+      "min": [-0.06599999964237213, 0, -0.06599999964237213],
+      "max": [0.06599999964237213, 0.06599999964237213, 0.06599999964237213]
+    },
+    "materials": ["glass-clear"]
+  },
+  "assets/models/glass_pipe.glb": {
+    "bounds": {
+      "min": [-0.0560000017285347, -0.01600000075995922, -0.01600000075995922],
+      "max": [0.0560000017285347, 0.017999999225139618, 0.01600000075995922]
+    },
+    "materials": ["glass-clear", "glass-lens-green", "coal-black"]
+  },
+  "assets/models/hair_curler.glb": {
+    "bounds": {
+      "min": [-0.03799999877810478, 0, -0.014000000432133675],
+      "max": [0.03400000184774399, 0.02800000086426735, 0.014000000432133675]
+    },
+    "materials": ["foam-orange", "plastic-pink"]
+  },
+  "assets/models/hair_dye.glb": {
+    "bounds": {
+      "min": [-0.02800000086426735, 0, -0.02800000086426735],
+      "max": [0.02800000086426735, 0.164000004529953, 0.02800000086426735]
+    },
+    "materials": ["plastic-white", "plastic-black", "plastic-charcoal", "cloth-brown"]
+  },
   "assets/models/hair_dye_kit.glb": {
+    "bounds": {
+      "min": [-0.07599999755620956, 0, -0.035999998450279236],
+      "max": [0.07599999755620956, 0.21199999749660492, 0.03999999910593033]
+    },
     "materials": ["paper-white", "plastic-pink", "leather-chestnut", "body-skin-player"]
   },
   "assets/models/hairbrush.glb": {
+    "bounds": {
+      "min": [-0.03799999877810481, 0, -0.119999997317791],
+      "max": [0.03799999877810481, 0.03799999877810478, 0.119999997317791]
+    },
     "materials": ["plastic-charcoal", "rubber-black", "plastic-white", "plastic-black"]
   },
-  "assets/models/heavy_wire_rack.glb": { "materials": ["steel-stainless"] },
-  "assets/models/hexamine_stove.glb": { "materials": ["alu-bare", "chalk-white", "plastic-charcoal"] },
+  "assets/models/heavy_wire_rack.glb": {
+    "bounds": {
+      "min": [-0.30000001192092896, 0, -0.20000000298023224],
+      "max": [0.30000001192092896, 0.009999999776482582, 0.20000000298023224]
+    },
+    "materials": ["steel-stainless"]
+  },
+  "assets/models/hexamine_stove.glb": {
+    "bounds": {
+      "min": [-0.05000000074505806, 0, -0.03999999910593033],
+      "max": [0.05000000074505806, 0.06199999898672104, 0.03999999910593033]
+    },
+    "materials": ["alu-bare", "chalk-white", "plastic-charcoal"]
+  },
   "assets/models/improvised_oven.glb": {
+    "bounds": {
+      "min": [-0.12399999797344208, 0, -0.20399999618530273],
+      "max": [0.13600000739097595, 0.17599999904632568, 0.1120000034570694]
+    },
     "materials": ["steel-grey", "coal-black", "steel-bright", "plastic-black", "stone-grey"]
   },
-  "assets/models/iron_pot.glb": { "materials": ["iron-cast", "paint-cream"] },
-  "assets/models/kettle.glb": { "materials": ["steel-stainless", "plastic-black"] },
-  "assets/models/kitchen_knife.glb": { "materials": ["plastic-black", "steel-stainless"] },
-  "assets/models/leaflet_stand.glb": { "materials": ["plastic-clear", "paint-cream"] },
-  "assets/models/lice_comb.glb": { "materials": ["steel-stainless"] },
-  "assets/models/makeshift_copper_pot.glb": { "materials": ["copper", "verdigris", "steel-grey"] },
+  "assets/models/iron_pot.glb": {
+    "bounds": {
+      "min": [-0.12399999797344208, 0, -0.10400000214576721],
+      "max": [0.12399999797344208, 0.11999999731779099, 0.10400000214576721]
+    },
+    "materials": ["iron-cast", "paint-cream"]
+  },
+  "assets/models/kettle.glb": {
+    "bounds": {
+      "min": [-0.10400000214576721, 0, -0.08399999886751175],
+      "max": [0.08399999886751175, 0.21199999749660492, 0.08399999886751175]
+    },
+    "materials": ["steel-stainless", "plastic-black"]
+  },
+  "assets/models/kitchen_knife.glb": {
+    "bounds": {
+      "min": [-0.012000000104308154, -0.02800000086426735, -0.11599999666213989],
+      "max": [0.012000000104308132, 0.01600000075995922, 0.24799999594688416]
+    },
+    "materials": ["plastic-black", "steel-stainless"]
+  },
+  "assets/models/leaflet_stand.glb": {
+    "bounds": {
+      "min": [-0.1120000034570694, 0, -0.10000000149011612],
+      "max": [0.1120000034570694, 0.30000001192092896, 0.07199999690055847]
+    },
+    "materials": ["plastic-clear", "paint-cream"]
+  },
+  "assets/models/lice_comb.glb": {
+    "bounds": {
+      "min": [-0.012000000104308139, 0, -0.05000000074505807],
+      "max": [0.026000000536441813, 0.004000000189989805, 0.05000000074505806]
+    },
+    "materials": ["steel-stainless"]
+  },
+  "assets/models/makeshift_copper_pot.glb": {
+    "bounds": {
+      "min": [-0.10400000214576721, 0, -0.10000000149011612],
+      "max": [0.10400000214576721, 0.15600000321865082, 0.10000000149011612]
+    },
+    "materials": ["copper", "verdigris", "steel-grey"]
+  },
   "assets/models/makeshift_haircut_kit.glb": {
+    "bounds": {
+      "min": [-0.0379999987781048, -0.004000000189989805, -0.10000000149011613],
+      "max": [0.03999999910593033, 0.07599999755620956, 0.10000000149011612]
+    },
     "materials": [
       "leather-brown",
       "leather-tan",
@@ -135,6 +527,10 @@
     ]
   },
   "assets/models/makeshift_mess_kit.glb": {
+    "bounds": {
+      "min": [-0.12399999797344208, 0, -0.09399999678134918],
+      "max": [0.11999999731779099, 0.164000004529953, 0.09600000083446503]
+    },
     "materials": [
       "steel-stainless",
       "plastic-black",
@@ -147,9 +543,25 @@
       "cork"
     ]
   },
-  "assets/models/makeshift_pillow.glb": { "materials": ["cloth-cotton", "plant-dried", "cord-olive"] },
-  "assets/models/makeshift_pot.glb": { "materials": ["steel-grey", "iron-dull"] },
+  "assets/models/makeshift_pillow.glb": {
+    "bounds": {
+      "min": [-0.18000000715255737, -0.004000000189989805, -0.10400000214576721],
+      "max": [0.18000000715255737, 0.20399999618530273, 0.10400000214576721]
+    },
+    "materials": ["cloth-cotton", "plant-dried", "cord-olive"]
+  },
+  "assets/models/makeshift_pot.glb": {
+    "bounds": {
+      "min": [-0.10400000214576721, 0, -0.10000000149011612],
+      "max": [0.10400000214576721, 0.15600000321865082, 0.10000000149011612]
+    },
+    "materials": ["steel-grey", "iron-dull"]
+  },
   "assets/models/makeshift_shaving_kit.glb": {
+    "bounds": {
+      "min": [-0.07599999755620956, 0, -0.05999999865889549],
+      "max": [0.07599999755620956, 0.029999999329447746, 0.05999999865889549]
+    },
     "materials": [
       "leather-brown",
       "leather-tan",
@@ -160,13 +572,28 @@
       "wax-cream"
     ]
   },
-  "assets/models/makeshift_wire_sieve.glb": { "materials": ["steel-bright", "steel-grey", "steel-stainless"] },
+  "assets/models/makeshift_wire_sieve.glb": {
+    "bounds": {
+      "min": [-0.068000003695488, 0, -0.1280000060796738],
+      "max": [0.068000003695488, 0.004000000189989805, 0.1500000059604645]
+    },
+    "materials": ["steel-bright", "steel-grey", "steel-stainless"]
+  },
   "assets/models/mannequin.glb": {
+    "bounds": {
+      "min": [-0.38080197331688703, 0, -0.2199999988079071],
+      "max": [0.4353270118110864, 1.8399999935150146, 0.2199999988079071]
+    },
     "materials": ["plastic-gloss-white", "steel-grey"],
     "pieces": ["ankle", "shoulders", "sole", "trunk"]
   },
   "assets/models/mannequin_decoy.glb": {
+    "bounds": {
+      "min": [-0.32332708146200256, 0, -0.2199999988079071],
+      "max": [0.3233270814620026, 1.8399999935150146, 0.4022895490534131]
+    },
     "materials": [
+      "plastic-gloss-white",
       "leather-patent",
       "latex-pale",
       "cloth-red",
@@ -176,27 +603,78 @@
       "leather-chestnut",
       "gem-blue",
       "paint-red",
-      "plastic-gloss-white",
       "steel-grey"
     ],
     "pieces": ["ankle", "shoulders", "sole", "trunk"]
   },
-  "assets/models/mess_kit.glb": { "materials": ["alu-bare", "steel-grey", "paint-charcoal", "rubber-black"] },
+  "assets/models/mess_kit.glb": {
+    "bounds": {
+      "min": [-0.07400000095367432, -0.006000000052154064, -0.07400000095367432],
+      "max": [0.0820000022649765, 0.1379999965429306, 0.07400000095367432]
+    },
+    "materials": ["alu-bare", "steel-grey", "paint-charcoal", "rubber-black"]
+  },
   "assets/models/metal_butcher_rack.glb": {
+    "bounds": {
+      "min": [-0.3059999942779541, -0.004000000189989805, -0.03799999877810478],
+      "max": [0.3059999942779541, 0.07800000160932541, 0.07599999755620956]
+    },
     "materials": ["steel-galvanised", "steel-grey", "webbing-black", "steel-bright", "rubber-black"]
   },
-  "assets/models/metal_smoking_rack.glb": { "materials": ["steel-grey", "steel-bright", "webbing-black"] },
-  "assets/models/mirror.glb": { "materials": ["wood-walnut", "mirror-silver"] },
-  "assets/models/mop.glb": { "materials": ["wood-pine", "plastic-charcoal", "steel-galvanised", "cord-cotton"] },
-  "assets/models/mortar_pestle.glb": { "materials": ["stone-grey", "stone-whet"] },
+  "assets/models/metal_smoking_rack.glb": {
+    "bounds": {
+      "min": [-0.44999998807907104, 0, -0.20000000298023224],
+      "max": [0.44999998807907104, 0.07000000029802322, 0.20000000298023224]
+    },
+    "materials": ["steel-grey", "steel-bright", "webbing-black"]
+  },
+  "assets/models/mirror.glb": {
+    "bounds": {
+      "min": [-0.07199999690055849, 0, -0.07199999690055849],
+      "max": [0.07199999690055853, 0.01600000075995922, 0.21999999880790713]
+    },
+    "materials": ["wood-walnut", "mirror-silver"]
+  },
+  "assets/models/mop.glb": {
+    "bounds": {
+      "min": [-0.11599999666213981, -0.004000000189989805, -0.6520000100135803],
+      "max": [0.11599999666214003, 0.03999999910593033, 0.6399999856948853]
+    },
+    "materials": ["wood-pine", "plastic-charcoal", "steel-galvanised", "cord-cotton"]
+  },
+  "assets/models/mortar_pestle.glb": {
+    "bounds": {
+      "min": [-0.05999999865889549, 0, -0.05999999865889549],
+      "max": [0.07000000029802322, 0.10000000149011612, 0.05999999865889549]
+    },
+    "materials": ["stone-grey", "stone-whet"]
+  },
   "assets/models/national_flag.glb": {
+    "bounds": {
+      "min": [-0.19200000166893005, 0, -0.1120000034570694],
+      "max": [0.15199999511241913, 0.0560000017285347, 0.15199999511241913]
+    },
     "materials": ["cloth-red", "cloth-white", "cloth-navy", "cloth-canvas", "brass-polished", "cord-cotton", "wood-oak"]
   },
   "assets/models/oil_cooker.glb": {
+    "bounds": {
+      "min": [-0.07999999821186066, 0, -0.07999999821186066],
+      "max": [0.07999999821186066, 0.1720000058412552, 0.09200000017881393]
+    },
     "materials": ["steel-grey", "brass", "steel-stainless", "plastic-black", "iron-cast", "steel-parkerized"]
   },
-  "assets/models/orichalcum_cauldron.glb": { "materials": ["orichalcum", "crystal-glow-blue", "bronze"] },
+  "assets/models/orichalcum_cauldron.glb": {
+    "bounds": {
+      "min": [-0.18400000035762787, 0, -0.15600000321865082],
+      "max": [0.18400000035762787, 0.35199999809265137, 0.15600000321865082]
+    },
+    "materials": ["orichalcum", "crystal-glow-blue", "bronze"]
+  },
   "assets/models/orrery.glb": {
+    "bounds": {
+      "min": [-0.3199999928474426, 0, -0.43999999761581426],
+      "max": [0.2639999985694885, 0.5479999780654907, 0.2599999904632569]
+    },
     "materials": [
       "wood-walnut",
       "brass-polished",
@@ -210,31 +688,143 @@
     ]
   },
   "assets/models/oven_broiler_pan.glb": {
+    "bounds": {
+      "min": [-0.33000001311302185, -0.012000000104308128, -0.22200000286102295],
+      "max": [0.33000001311302185, 0.1080000028014183, 0.23399999737739563]
+    },
     "materials": ["iron-dull", "steel-grey", "paint-charcoal", "steel-stainless"]
   },
-  "assets/models/pan.glb": { "materials": ["iron-cast", "coal-black"] },
+  "assets/models/pan.glb": {
+    "bounds": {
+      "min": [-0.13600000739097598, 0, -0.15999999642372134],
+      "max": [0.136000007390976, 0.052000001072883606, 0.27200001478195196]
+    },
+    "materials": ["iron-cast", "coal-black"]
+  },
   "assets/models/pasta_extruder.glb": {
+    "bounds": {
+      "min": [-0.052000001072883606, -0.02800000086426735, -0.07199999690055847],
+      "max": [0.052000001072883606, 0.25999999046325684, 0.035999998450279236]
+    },
     "materials": ["iron-cast", "steel-grey", "paint-charcoal", "steel-stainless", "wood-walnut"]
   },
-  "assets/models/pen.glb": { "materials": ["steel-stainless", "metal-gold", "rubber-black", "steel-grey"] },
-  "assets/models/permanent_marker.glb": { "materials": ["plastic-black", "plastic-grey", "paper-white"] },
-  "assets/models/pet_tag.glb": { "materials": ["plastic-red", "paint-white", "metal-silver"] },
-  "assets/models/pewter_bowl.glb": { "materials": ["alu-bare", "steel-grey"] },
-  "assets/models/pillow.glb": { "materials": ["cloth-cream", "cloth-white", "cloth-rag-shadow", "cord-cotton"] },
-  "assets/models/pizza_cutter.glb": { "materials": ["plastic-red", "steel-stainless"] },
-  "assets/models/plastic_cup.glb": { "materials": ["plastic-white"] },
-  "assets/models/plastic_flower_pot.glb": { "materials": ["paint-terracotta"] },
-  "assets/models/plastic_plate.glb": { "materials": ["plastic-blue"] },
-  "assets/models/plastic_straw.glb": { "materials": ["plastic-red"] },
-  "assets/models/plastic_tumbler.glb": { "materials": ["plastic-clear"] },
-  "assets/models/pocket_comb.glb": { "materials": ["plastic-black"] },
-  "assets/models/pocket_watch.glb": { "materials": ["metal-gold", "enamel-white", "plastic-matte-black"] },
-  "assets/models/porcelain_urn.glb": { "materials": ["ceramic-white", "metal-gold"] },
+  "assets/models/pen.glb": {
+    "bounds": {
+      "min": [-0.006000000052154065, -0.006000000052154064, -0.06599999964237213],
+      "max": [0.006000000052154064, 0.00800000037997961, 0.06599999964237213]
+    },
+    "materials": ["steel-stainless", "metal-gold", "rubber-black", "steel-grey"]
+  },
+  "assets/models/permanent_marker.glb": {
+    "bounds": {
+      "min": [-0.012000000104308144, -0.012000000104308128, -0.07000000029802322],
+      "max": [0.012000000104308144, 0.01600000075995922, 0.07000000029802322]
+    },
+    "materials": ["plastic-black", "plastic-grey", "paper-white"]
+  },
+  "assets/models/pet_tag.glb": {
+    "bounds": {
+      "min": [-0.03400000184774399, 0, -0.012000000104308128],
+      "max": [0.019999999552965164, 0.0020000000949949026, 0.012000000104308128]
+    },
+    "materials": ["plastic-red", "paint-white", "metal-silver"]
+  },
+  "assets/models/pewter_bowl.glb": {
+    "bounds": {
+      "min": [-0.0560000017285347, 0, -0.0560000017285347],
+      "max": [0.0560000017285347, 0.04600000008940697, 0.0560000017285347]
+    },
+    "materials": ["alu-bare", "steel-grey"]
+  },
+  "assets/models/pillow.glb": {
+    "bounds": {
+      "min": [-0.18000000715255737, -0.004000000189989805, -0.09600000083446503],
+      "max": [0.18000000715255737, 0.18400000035762787, 0.09600000083446503]
+    },
+    "materials": ["cloth-cream", "cloth-white", "cloth-rag-shadow", "cord-cotton"]
+  },
+  "assets/models/pizza_cutter.glb": {
+    "bounds": {
+      "min": [-0.05000000074505803, 0, -2.664535282261433e-18],
+      "max": [0.05000000074505811, 0.026000000536441803, 0.23000000417232513]
+    },
+    "materials": ["plastic-red", "steel-stainless"]
+  },
+  "assets/models/plastic_cup.glb": {
+    "bounds": {
+      "min": [-0.041999999433755875, 0, -0.041999999433755875],
+      "max": [0.041999999433755875, 0.09600000083446503, 0.041999999433755875]
+    },
+    "materials": ["plastic-white"]
+  },
+  "assets/models/plastic_flower_pot.glb": {
+    "bounds": {
+      "min": [-0.09200000017881393, 0, -0.09200000017881393],
+      "max": [0.09200000017881393, 0.15199999511241913, 0.09200000017881393]
+    },
+    "materials": ["paint-terracotta"]
+  },
+  "assets/models/plastic_plate.glb": {
+    "bounds": {
+      "min": [-0.13199999928474426, 0, -0.13199999928474426],
+      "max": [0.13199999928474426, 0.024000000208616257, 0.13199999928474426]
+    },
+    "materials": ["plastic-blue"]
+  },
+  "assets/models/plastic_straw.glb": {
+    "bounds": {
+      "min": [-0.15000000596046448, 0, -0.004000000189989805],
+      "max": [0.041999999433755875, 0.04399999976158142, 0.004000000189989805]
+    },
+    "materials": ["plastic-red"]
+  },
+  "assets/models/plastic_tumbler.glb": {
+    "bounds": {
+      "min": [-0.03999999910593033, 0, -0.03999999910593033],
+      "max": [0.03999999910593033, 0.10999999940395355, 0.03999999910593033]
+    },
+    "materials": ["plastic-clear"]
+  },
+  "assets/models/pocket_comb.glb": {
+    "bounds": {
+      "min": [-0.01600000075995924, 0, -0.09000000357627869],
+      "max": [0.01600000075995924, 0.004000000189989805, 0.09000000357627869]
+    },
+    "materials": ["plastic-black"]
+  },
+  "assets/models/pocket_watch.glb": {
+    "bounds": {
+      "min": [-0.026000000536441803, 0, -0.026000000536441803],
+      "max": [0.026000000536441803, 0.014000000432133675, 0.04800000041723251]
+    },
+    "materials": ["metal-gold", "enamel-white", "plastic-matte-black"]
+  },
+  "assets/models/porcelain_urn.glb": {
+    "bounds": {
+      "min": [-0.10000000149011612, 0, -0.10000000149011612],
+      "max": [0.10000000149011612, 0.30799999833106995, 0.10000000149011612]
+    },
+    "materials": ["ceramic-white", "metal-gold"]
+  },
   "assets/models/portable_stove.glb": {
+    "bounds": {
+      "min": [-0.1599999964237213, 0, -0.13600000739097595],
+      "max": [0.164000004529953, 0.07599999755620956, 0.1120000034570694]
+    },
     "materials": ["steel-stainless", "steel-grey", "coal-black", "steel-parkerized", "steel-galvanised"]
   },
-  "assets/models/pot.glb": { "materials": ["steel-stainless", "plastic-black"] },
+  "assets/models/pot.glb": {
+    "bounds": {
+      "min": [-0.11599999666213989, 0, -0.10000000149011612],
+      "max": [0.11599999666213989, 0.1720000058412552, 0.10000000149011612]
+    },
+    "materials": ["steel-stainless", "plastic-black"]
+  },
   "assets/models/pride_flag.glb": {
+    "bounds": {
+      "min": [-0.1720000058412552, 0, -0.12399999797344208],
+      "max": [0.1720000058412552, 0.0560000017285347, 0.12399999797344208]
+    },
     "materials": [
       "cloth-white",
       "cloth-cream",
@@ -248,6 +838,10 @@
     ]
   },
   "assets/models/propane_cooker.glb": {
+    "bounds": {
+      "min": [-0.08799999952316284, 0, -0.08799999952316284],
+      "max": [0.10000000149011612, 0.10000000149011612, 0.08799999952316284]
+    },
     "materials": [
       "paint-green",
       "steel-stainless",
@@ -258,55 +852,235 @@
       "steel-parkerized"
     ]
   },
-  "assets/models/razor_blade.glb": { "materials": ["steel-stainless", "plastic-charcoal", "steel-mirror"] },
+  "assets/models/razor_blade.glb": {
+    "bounds": {
+      "min": [-0.019999999552965164, 0, -0.012000000104308128],
+      "max": [0.019999999552965164, 0.0020000000949949026, 0.012000000104308128]
+    },
+    "materials": ["steel-stainless", "plastic-charcoal", "steel-mirror"]
+  },
   "assets/models/rock_quern.glb": {
+    "bounds": {
+      "min": [-0.15000000596046448, 0, -0.15000000596046448],
+      "max": [0.15000000596046448, 0.23399999737739563, 0.1679999977350235]
+    },
     "materials": ["stone-grey", "chalk-white", "stone-whet", "paint-charcoal", "wood-oak"]
   },
-  "assets/models/rolling_pin.glb": { "materials": ["wood-birch"] },
+  "assets/models/rolling_pin.glb": {
+    "bounds": {
+      "min": [-0.03200000151991849, 0, -0.23199999332427979],
+      "max": [0.03200000151991849, 0.06400000303983688, 0.23199999332427979]
+    },
+    "materials": ["wood-birch"]
+  },
   "assets/models/sand_water_filter.glb": {
+    "bounds": {
+      "min": [-0.164000004529953, 0, -0.1720000058412552],
+      "max": [0.164000004529953, 0.3720000088214874, 0.1679999977350235]
+    },
     "materials": ["plastic-white", "brick-buff", "stone-grey", "steel-bright", "plastic-blue"]
   },
   "assets/models/shaving_kit.glb": {
+    "bounds": {
+      "min": [-0.06400000303983687, 0, -0.12399999797344208],
+      "max": [0.05200000107288363, 0.03999999910593033, 0.10800000280141832]
+    },
     "materials": ["nylon-black", "plastic-charcoal", "steel-grey", "webbing-black", "cloth-charcoal"]
   },
   "assets/models/shaving_razor.glb": {
+    "bounds": {
+      "min": [-0.019999999552965154, 0, -0.07599999755620956],
+      "max": [0.019999999552965178, 0.017999999225139618, 0.06599999964237213]
+    },
     "materials": ["steel-stainless", "rubber-black", "plastic-charcoal", "steel-bright", "jelly-teal"]
   },
-  "assets/models/shot_glass.glb": { "materials": ["glass-clear"] },
-  "assets/models/sippy_cup.glb": { "materials": ["plastic-blue", "plastic-white"] },
-  "assets/models/soap_holder.glb": { "materials": ["plastic-clear-blue"] },
+  "assets/models/shot_glass.glb": {
+    "bounds": {
+      "min": [-0.024000000208616257, 0, -0.024000000208616257],
+      "max": [0.024000000208616257, 0.057999998331069946, 0.024000000208616257]
+    },
+    "materials": ["glass-clear"]
+  },
+  "assets/models/sippy_cup.glb": {
+    "bounds": {
+      "min": [-0.05000000074505806, 0, -0.03799999877810478],
+      "max": [0.05000000074505806, 0.11400000005960464, 0.03799999877810478]
+    },
+    "materials": ["plastic-blue", "plastic-white"]
+  },
+  "assets/models/soap_holder.glb": {
+    "bounds": {
+      "min": [-0.06599999964237213, 0, -0.04600000008940697],
+      "max": [0.06599999964237213, 0.02199999988079071, 0.04600000008940697]
+    },
+    "materials": ["plastic-clear-blue"]
+  },
   "assets/models/soda_can_stove.glb": {
+    "bounds": {
+      "min": [-0.0820000022649765, 0, -0.035999998450279236],
+      "max": [0.06199999898672104, 0.20600000023841858, 0.052000001072883606]
+    },
     "materials": ["alu-bare", "paint-charcoal", "plastic-clear", "paper-white", "plastic-blue"]
   },
-  "assets/models/splatter_guard.glb": { "materials": ["steel-stainless", "plastic-black"] },
-  "assets/models/sponge.glb": { "materials": ["cloth-yellow", "cloth-green", "paint-crane-yellow"] },
-  "assets/models/spoon.glb": { "materials": ["steel-stainless", "steel-mirror"] },
+  "assets/models/splatter_guard.glb": {
+    "bounds": {
+      "min": [-0.1500000059604645, -0.004000000189989805, -0.1500000059604645],
+      "max": [0.15000000596046453, 0.019999999552965164, 0.30000001192092896]
+    },
+    "materials": ["steel-stainless", "plastic-black"]
+  },
+  "assets/models/sponge.glb": {
+    "bounds": {
+      "min": [-0.04800000041723251, 0, -0.03200000151991844],
+      "max": [0.04800000041723251, 0.026000000536441803, 0.03400000184774399]
+    },
+    "materials": ["cloth-yellow", "cloth-green", "paint-crane-yellow"]
+  },
+  "assets/models/spoon.glb": {
+    "bounds": {
+      "min": [-0.01600000075995922, 0, -3.552713847545346e-18],
+      "max": [0.016000000759959263, 0.006000000052154064, 0.1899999976158142]
+    },
+    "materials": ["steel-stainless", "steel-mirror"]
+  },
   "assets/models/state_flag.glb": {
+    "bounds": {
+      "min": [-0.1720000058412552, 0, -0.12399999797344208],
+      "max": [0.1720000058412552, 0.0560000017285347, 0.12399999797344208]
+    },
     "materials": ["cloth-cream", "cloth-khaki", "brass-polished", "cloth-blue", "cloth-yellow"]
   },
-  "assets/models/steel_colander.glb": { "materials": ["mesh-black", "steel-stainless"] },
-  "assets/models/steel_sieve.glb": { "materials": ["steel-stainless", "steel-grey", "steel-bright", "brass"] },
-  "assets/models/still.glb": { "materials": ["copper", "brass", "paint-white", "steel-galvanised", "water"] },
-  "assets/models/stock_pot.glb": { "materials": ["steel-stainless", "alu-bare", "steel-grey"] },
-  "assets/models/tarp.glb": { "materials": ["plastic-blue", "cloth-navy", "steel-galvanised"] },
-  "assets/models/teapot.glb": { "materials": ["steel-stainless", "plastic-black"] },
-  "assets/models/tobacco_pipe.glb": { "materials": ["wood-walnut", "coal-black", "brass-polished", "lacquer-black"] },
-  "assets/models/toilet_brush.glb": { "materials": ["plastic-gloss-white", "steel-stainless", "plastic-grey"] },
-  "assets/models/toilet_paper.glb": { "materials": ["paper-white", "paperboard-tan", "cloth-cream"] },
-  "assets/models/toilet_plunger.glb": { "materials": ["wood-oak", "plastic-red"] },
-  "assets/models/tongs.glb": { "materials": ["steel-stainless", "rubber-black"] },
+  "assets/models/steel_colander.glb": {
+    "bounds": {
+      "min": [-0.14000000059604645, 0, -0.1120000034570694],
+      "max": [0.14000000059604645, 0.1080000028014183, 0.1120000034570694]
+    },
+    "materials": ["mesh-black", "steel-stainless"]
+  },
+  "assets/models/steel_sieve.glb": {
+    "bounds": {
+      "min": [-0.10199999809265137, 0, -0.10199999809265137],
+      "max": [0.10199999809265137, 0.05000000074505806, 0.10199999809265137]
+    },
+    "materials": ["steel-stainless", "steel-grey", "steel-bright", "brass"]
+  },
+  "assets/models/still.glb": {
+    "bounds": {
+      "min": [-0.3160000145435333, 0, -0.15600000321865082],
+      "max": [0.3160000145435333, 0.5799999833106995, 0.18000000715255737]
+    },
+    "materials": ["copper", "brass", "paint-white", "steel-galvanised", "water"]
+  },
+  "assets/models/stock_pot.glb": {
+    "bounds": {
+      "min": [-0.15199999511241913, 0, -0.13199999928474426],
+      "max": [0.15199999511241913, 0.24400000274181366, 0.13199999928474426]
+    },
+    "materials": ["steel-stainless", "alu-bare", "steel-grey"]
+  },
+  "assets/models/tarp.glb": {
+    "bounds": {
+      "min": [-0.20000000298023224, 0, -0.15199999511241913],
+      "max": [0.20000000298023224, 0.06800000369548798, 0.15199999511241913]
+    },
+    "materials": ["plastic-blue", "cloth-navy", "steel-galvanised"]
+  },
+  "assets/models/teapot.glb": {
+    "bounds": {
+      "min": [-0.07599999755620956, 0, -0.05999999865889549],
+      "max": [0.11599999666213989, 0.12399999797344208, 0.05999999865889549]
+    },
+    "materials": ["steel-stainless", "plastic-black"]
+  },
+  "assets/models/tobacco_pipe.glb": {
+    "bounds": {
+      "min": [-0.017999999225139625, 0, -0.09799999743700027],
+      "max": [0.01799999922513963, 0.04600000008940697, 0.05200000107288361]
+    },
+    "materials": ["wood-walnut", "coal-black", "brass-polished", "lacquer-black"]
+  },
+  "assets/models/toilet_brush.glb": {
+    "bounds": {
+      "min": [-0.03999999910593026, 0, -0.008000000379979614],
+      "max": [0.03999999910593041, 0.07999999821186066, 0.3840000033378601]
+    },
+    "materials": ["plastic-gloss-white", "steel-stainless", "plastic-grey"]
+  },
+  "assets/models/toilet_paper.glb": {
+    "bounds": {
+      "min": [-0.0560000017285347, 0, -0.0560000017285347],
+      "max": [0.0560000017285347, 0.10000000149011612, 0.057999998331069946]
+    },
+    "materials": ["paper-white", "paperboard-tan", "cloth-cream"]
+  },
+  "assets/models/toilet_plunger.glb": {
+    "bounds": {
+      "min": [-0.07599999755620947, 0, -0.004000000189989808],
+      "max": [0.07599999755620968, 0.15199999511241913, 0.5199999809265137]
+    },
+    "materials": ["wood-oak", "plastic-red"]
+  },
+  "assets/models/tongs.glb": {
+    "bounds": {
+      "min": [-0.03200000151991845, 0, -0.029999999329447753],
+      "max": [0.03200000151991851, 0.02800000086426735, 0.30000001192092896]
+    },
+    "materials": ["steel-stainless", "rubber-black"]
+  },
   "assets/models/toothbrush.glb": {
+    "bounds": {
+      "min": [-0.006000000052154065, 0, -0.004000000189989807],
+      "max": [0.006000000052154104, 0.019999999552965164, 0.18000000715255737]
+    },
     "materials": ["plastic-blue", "rubber-white", "plastic-gloss-white", "plastic-clear-blue"]
   },
-  "assets/models/umbrella.glb": { "materials": ["wood-walnut", "alu-bare", "nylon-black", "cloth-charcoal"] },
+  "assets/models/umbrella.glb": {
+    "bounds": {
+      "min": [-0.08799999952316295, 0, -0.47999998927116394],
+      "max": [0.03599999845027933, 0.07199999690055847, 0.5440000295639038]
+    },
+    "materials": ["wood-walnut", "alu-bare", "nylon-black", "cloth-charcoal"]
+  },
   "assets/models/vibrator.glb": {
+    "bounds": {
+      "min": [-0.024000000208616222, 0, -3.996802716596996e-18],
+      "max": [0.024000000208616302, 0.04600000008940697, 0.1979999989271164]
+    },
     "materials": ["plastic-gloss-white", "alu-bare", "plastic-pink", "plastic-charcoal"]
   },
-  "assets/models/waffle_iron.glb": { "materials": ["alu-bare", "paint-charcoal", "steel-grey", "wood-walnut"] },
+  "assets/models/waffle_iron.glb": {
+    "bounds": {
+      "min": [-0.15199999511241913, 0, -0.07999999821186066],
+      "max": [0.15000000596046448, 0.04600000008940697, 0.07999999821186066]
+    },
+    "materials": ["alu-bare", "paint-charcoal", "steel-grey", "wood-walnut"]
+  },
   "assets/models/wash_kit.glb": {
+    "bounds": {
+      "min": [-0.11999999731779099, 0, -0.01600000075995922],
+      "max": [0.11999999731779099, 0.4000000059604645, 0.052000001072883606]
+    },
     "materials": ["wood-oak", "wood-pine", "wood-birch", "plastic-blue", "plastic-white", "cord-cotton"]
   },
-  "assets/models/washboard.glb": { "materials": ["wood-oak", "wood-pine", "wood-birch"] },
-  "assets/models/wine_glass.glb": { "materials": ["glass-clear"] },
-  "assets/models/woven_sieve.glb": { "materials": ["straw-wicker", "plant-dried", "bark"] }
+  "assets/models/washboard.glb": {
+    "bounds": {
+      "min": [-0.13199999928474426, 0, -0.01600000075995922],
+      "max": [0.13199999928474426, 0.4000000059604645, 0.03200000151991844]
+    },
+    "materials": ["wood-oak", "wood-pine", "wood-birch"]
+  },
+  "assets/models/wine_glass.glb": {
+    "bounds": {
+      "min": [-0.04399999976158142, 0, -0.04399999976158142],
+      "max": [0.04399999976158142, 0.20000000298023224, 0.04399999976158142]
+    },
+    "materials": ["glass-clear"]
+  },
+  "assets/models/woven_sieve.glb": {
+    "bounds": {
+      "min": [-0.12399999797344208, 0, -0.12399999797344208],
+      "max": [0.12399999797344208, 0.04600000008940697, 0.12399999797344208]
+    },
+    "materials": ["straw-wicker", "plant-dried", "bark"]
+  }
 }

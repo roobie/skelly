@@ -14,12 +14,28 @@ import {
   publishPlaytest,
 } from '../packages/deadvox/tools/publish-playtest.mjs';
 import { bundledModCatalogueIssues } from '../packages/engine/src/modCatalogue.ts';
+import {
+  defaultTime,
+  fieldEnabled,
+  hashText,
+  linkDefaults,
+  loadBundledMods,
+  makeDeadvox,
+  packGroup,
+  SCENARIO_PACKS,
+  siteOffered,
+  tickMod,
+  updateLink,
+  WEATHERING_STRENGTH_MAX,
+} from '../site/deadvoxLink.js';
 import { loadPlaytestText } from '../site/playtestCatalog.js';
 import { applyPlaytestLanguage } from '../site/playtestLanguage.js';
 
 /** @typedef {{ id: string }} IdRow */
+/** @typedef {import('../site/deadvoxLink.js').LinkState} LinkState */
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
+const BASE = 'https://example.test/site/';
 // This check runs without an install, so it cannot load the engine's entries; this mirrors
 // `packages/engine/src/core/codeUnitOrder.ts`, `compareCodeUnits`.
 /**
@@ -39,21 +55,23 @@ const read = (path) => readFileSync(join(ROOT, path), 'utf8');
  * @param {string} search
  */
 const selectLanguage = (languages, search) => applyPlaytestLanguage(languages, search);
+// The three launcher pages: the player launcher, the debug launcher and the benchmarks page.
+const PAGES = ['site/launcher.js', 'site/debugLauncher.js', 'site/benchmarks.js'];
 const page = read('site/launcher.js');
 const round1Page = read('packages/deadvox/playtests/round1/round1.js');
 const round2Page = read('packages/deadvox/playtests/round2/round2.js');
 const GAME_WEATHERING_MAX_PATTERN = /export const WEATHERING_STRENGTH_MAX = (\d+);/;
-const LAUNCHER_WEATHERING_MAX_PATTERN = /const WEATHERING_STRENGTH_MAX = (\d+);/;
 const PLAY_LINK_PATTERN = /<a[^>]*class="playtest-action"[^>]*>/;
 const TUTORIAL_LINK_PATTERN = /<a[^>]*class="tutorial-action"[^>]*>/;
 const BEGINNER_LINK_PATTERN = /<a[^>]*class="beginner-action"[^>]*>/;
 const ROUND1_STATIC_URL = playtestRound(1).url;
 const ROUND1_LANGUAGE_PATTERN = /lang=\$\{language\}/;
 const UMBRELLA_PLAYTEST_MARKUP_PATTERN = /playtestBrief|playtest-title|\bid=["']deadvox-playtest["']/;
-const LINKS_CARD_PATTERN = /<section class="card" aria-labelledby="links-title">([\s\S]*?)<\/section>/;
 const ENGLISH_DOCUMENT_LANGUAGE_PATTERN = /<html lang="en">/;
-const DEADVOX_FORM_PATTERN = /<form\b[^>]*id="deadvox-form"[^>]*>([\s\S]*?)<\/form>/;
 const HREF_PATTERN = /\bhref="([^"]+)"/;
+const HREF_ALL_PATTERN = /\bhref="([^"]+)"/g;
+const URL_PARAM_PATTERN = /data-url-param="([^"]+)"/g;
+const FOLDER_MODS_PATTERN = /folderMods/;
 const LAYOUT_FILE_PATTERN = /^layouts.*\.json$/;
 const DEADVOX_MODS = 'packages/deadvox/mods';
 const RESOURCE_URL_PATTERNS = [
@@ -97,28 +115,27 @@ const authoredLayoutIds = () =>
         JSON.parse(read(`${DEADVOX_MODS}/${mod}/${name}`)).layouts.map((/** @type {IdRow} */ layout) => layout.id),
       ),
   );
-/** @param {string} name */
-const modJson = (name) =>
+// Every JSON content file of every deadvox mod.
+const modContent = () =>
   readdirSync(join(ROOT, DEADVOX_MODS)).flatMap((mod) =>
-    existsSync(join(ROOT, DEADVOX_MODS, mod, name)) ? [JSON.parse(read(`${DEADVOX_MODS}/${mod}/${name}`))] : [],
+    readdirSync(join(ROOT, DEADVOX_MODS, mod))
+      .filter((name) => name.endsWith('.json'))
+      .map((name) => JSON.parse(read(`${DEADVOX_MODS}/${mod}/${name}`))),
   );
 // The game plays a practice run from a start whose site carries practice; see
 // `packages/engine/src/game/startSelection.ts`, `isPracticeStart`.
 const practiceSites = () =>
-  readdirSync(join(ROOT, DEADVOX_MODS)).flatMap((mod) =>
-    readdirSync(join(ROOT, DEADVOX_MODS, mod))
-      .filter((name) => name.endsWith('.json'))
-      .flatMap((name) => JSON.parse(read(`${DEADVOX_MODS}/${mod}/${name}`)).layouts ?? [])
-      .filter((layout) => layout.practice)
-      .map((layout) => layout.id),
-  );
+  modContent()
+    .flatMap((content) => content.layouts ?? [])
+    .filter((layout) => layout.practice)
+    .map((layout) => layout.id);
 // A committed scenario the game picks through `mods` is an opt-in pack whose default start is an authored start row;
 // its site, or undefined when the pack is not one.
 /** @param {string} id */
 const scenarioSite = (id) => {
   const { optIn, defaultStart } = JSON.parse(read(`${DEADVOX_MODS}/${id}/pack/manifest.json`));
-  const row = modJson('starts.json')
-    .flatMap(({ starts }) => starts)
+  const row = modContent()
+    .flatMap((content) => content.starts ?? [])
     .find((start) => start.id === defaultStart);
   return optIn === true ? row?.site : undefined;
 };
@@ -147,10 +164,39 @@ const gauntletScenarioIds = () =>
   JSON.parse(read('packages/deadvox/mods/skelly.deadvox.scenario.gauntlet.city/scenarios.json')).scenarios.map(
     (/** @type {IdRow} */ scenario) => scenario.id,
   );
+/** The opt-in packs the game build lists as `folderMods`; see `packages/engine/src/core/bundledModCatalogue.ts`. */
+const optInPackIds = () =>
+  readdirSync(join(ROOT, DEADVOX_MODS)).filter((id) => {
+    const manifest = join(ROOT, DEADVOX_MODS, id, 'pack/manifest.json');
+    return existsSync(manifest) && JSON.parse(readFileSync(manifest, 'utf8')).optIn === true;
+  });
+/**
+ * The start rows a pack's own content files declare.
+ * @param {string} id
+ */
+const ownStartRows = (id) =>
+  JSON.parse(read(`${DEADVOX_MODS}/${id}/pack/manifest.json`))
+    .files.filter((/** @type {{ kind: string }} */ { kind }) => kind === 'content')
+    .reduce(
+      (/** @type {number} */ count, /** @type {{ path: string }} */ { path }) =>
+        count + (JSON.parse(read(`${DEADVOX_MODS}/${id}/${path}`)).starts?.length ?? 0),
+      0,
+    );
+/**
+ * A link state from the defaults with `choice` applied.
+ * @param {Partial<LinkState>} choice
+ * @returns {LinkState}
+ */
+const linkOf = (choice) => ({ ...linkDefaults(), ...choice });
+/** @param {Partial<LinkState>} choice */
+const urlOf = (choice) => makeDeadvox(linkOf(choice), BASE);
 
 const intentionallyUnofferedDeadvoxParams = {
   ragdollSweep: 'A seeded debug-only corpse sample, not a launcher gameplay option.',
   decals: 'A presentation comparison switch for authored-decal review, not a launcher gameplay option.',
+  ramps: 'A comparison switch that turns slopes on or off to read their triangle cost, not a launcher gameplay option.',
+  rampCost:
+    'A one-off measurement for the slopes default-on decision, opened from its own link on the world benchmark workload, not a launcher gameplay option.',
   skyRoute:
     'A bounded hardware diagnostic owns its complete launch preset; it is not an independent launcher tuning option.',
   'save-backend': 'A storage-backend override used by save-storage browser contracts.',
@@ -239,14 +285,9 @@ const DEADVOX_READERS = [
   'packages/deadvox/src/bench/shamblers.ts',
 ];
 
-/** @param {string} formId */
-const paramsOfferedBy = (formId) => {
-  const form = page.match(new RegExp(`<form\\b[^>]*id="${formId}"[^>]*>([\\s\\S]*?)<\\/form>`))?.[1];
-  if (!form) {
-    throw new Error(`launcher form ${formId} is missing`);
-  }
-  return [...new Set(firstGroups(form, /data-url-param="([^"]+)"/g))].sort();
-};
+// The URL parameters the launcher pages' controls set, together.
+const paramsOffered = () =>
+  [...new Set(PAGES.flatMap((source) => firstGroups(read(source), URL_PARAM_PATTERN)))].sort();
 
 /**
  * @param {string} description
@@ -266,91 +307,6 @@ const coverageFailures = (description, supportedValues, offeredValues, intention
       .map((value) => `${description} does not offer supported value ${value}`),
   ];
 };
-
-// Evaluates the launcher's pure URL builders from the page source, so the tests observe the composed
-// links rather than re-describing them.
-/** @param {string} name */
-const extractDeclaration = (name) => {
-  const marker = `const ${name} = `;
-  const start = page.indexOf(marker);
-  if (start < 0) {
-    throw new Error(`${name} is declared in the launcher`);
-  }
-  const statementEnd = page.indexOf(';', start);
-  if (statementEnd < page.indexOf('{', start)) {
-    return page.slice(start, statementEnd + 1);
-  }
-  let depth = 0;
-  for (let i = page.indexOf('{', start); i < page.length; i += 1) {
-    if (page[i] === '{') {
-      depth += 1;
-    } else if (page[i] === '}') {
-      depth -= 1;
-      if (depth === 0) {
-        return page.slice(start, page.indexOf(';', i) + 1);
-      }
-    }
-  }
-  throw new Error(`could not extract ${name}`);
-};
-
-const makeDeadvoxForTest = () => {
-  const source = [
-    'visibility',
-    'visible',
-    'deadvoxControlVisibility',
-    'enabled',
-    'siteOffered',
-    'DEFAULT_SITE',
-    'TUTORIAL_MOD',
-    'GAUNTLET_MOD',
-    'START_KIT',
-    'SITE_STARTS',
-    'launcherStartMod',
-    'parsePlan',
-    'startSite',
-    'defaultTime',
-    'setStart',
-    'setDefault',
-    'BARE_HASH_TEXT',
-    'hashScalar',
-    'hashText',
-    'setHashNumber',
-    'atNumbers',
-    'playHash',
-    'benchHash',
-    'addDebugParams',
-    'makeDeadvox',
-  ]
-    .map(extractDeclaration)
-    .join('\n');
-  return new Function('location', `${source}\nreturn makeDeadvox;`)({ href: 'https://example.test/site/' });
-};
-
-const defaultTimeForTest = () =>
-  new Function(
-    `${['siteOffered', 'DEFAULT_SITE', 'SITE_STARTS', 'parsePlan', 'startSite', 'defaultTime'].map(extractDeclaration).join('\n')}\nreturn defaultTime;`,
-  )();
-
-// Evaluates the launcher's site predicate and input handler, so the tests observe the same
-// clearing rule the page runs rather than re-describing it.
-const siteOfferedForTest = () => new Function(`${extractDeclaration('siteOffered')}\nreturn siteOffered;`)();
-/** @param {unknown} model */
-const onInputForTest = (model) => {
-  const source = ['siteOffered', 'onInput'].map(extractDeclaration).join('\n');
-  return new Function('model', 'refresh', `${source}\nreturn onInput;`)(model, () => {
-    // The page's refresh renders and recomputes the URL; this test reads the model only.
-  });
-};
-/** @param {string} bench */
-const benchChange = (bench) => ({
-  currentTarget: { id: 'deadvox-form' },
-  target: { dataset: { stateKey: 'bench' }, type: 'select-one', value: bench },
-});
-
-// Reads the launcher's own defaults and presets, so the tests cannot drift from a second copy.
-const launcherModelForTest = () => new Function(`${extractDeclaration('model')}\nreturn model;`)();
-const launcherPresetsForTest = () => new Function(`${extractDeclaration('presets')}\nreturn presets;`)();
 
 describe('playtest language and catalog', () => {
   it('chooses Swedish when a Swedish browser tag comes before English', () => {
@@ -406,19 +362,17 @@ describe('playtest language and catalog', () => {
 });
 
 describe('site launchers track the games’ URL parameters', () => {
-  it('offers every supported deadvox URL parameter except documented omissions', () => {
+  it('offers every supported deadvox URL parameter on one of the launcher pages, except documented omissions', () => {
     const reads = paramsReadBy(DEADVOX_READERS);
     const supported = [...new Set([...reads.query, ...reads.hash])].sort(compareCodeUnits);
     const omitted = new Set(Object.keys(intentionallyUnofferedDeadvoxParams));
     for (const name of omitted) {
       assert.ok(supported.includes(name), `${name} has a documented omission reason`);
     }
-    assert.deepEqual(coverageFailures('deadvox parameter', supported, paramsOfferedBy('deadvox-form'), omitted), []);
+    assert.deepEqual(coverageFailures('deadvox parameter', supported, paramsOffered(), omitted), []);
   });
 
   it('composes each play and bench parameter in the home the game reads it from, in the game hash form', () => {
-    const makeDeadvox = makeDeadvoxForTest();
-    const defaults = launcherModelForTest().deadvox;
     const reads = paramsReadBy(DEADVOX_READERS);
     const start = { site: 'testHouse', time: '08:00' };
     const debugFields = {
@@ -434,18 +388,16 @@ describe('site launchers track the games’ URL parameters', () => {
       weatheringVariation: '0.25',
       weatheringSplit: '-3',
     };
-    const debugPlay = { ...defaults, ...debugFields, ...start };
-    const worldBench = { ...defaults, bench: '1', seed: '7', plan: '1:64,0.5:96', worldIndex: '1', quick: true };
-    const shamblerBench = { ...defaults, bench: 'shamblers', seed: '7', n: '10,25', shamblerIndex: '1' };
+    const debugPlay = { ...debugFields, ...start };
     const homes = { query: new Set(), hash: new Set() };
-    for (const play of [
+    for (const choice of [
       debugPlay,
-      { ...defaults, site: 'city' },
-      { ...defaults, site: 'forest' },
-      worldBench,
-      shamblerBench,
+      { site: 'city' },
+      { site: 'forest' },
+      { bench: '1', seed: '7', plan: '1:64,0.5:96', worldIndex: '1', quick: true },
+      { bench: 'shamblers', seed: '7', n: '10,25', shamblerIndex: '1' },
     ]) {
-      const url = makeDeadvox(play);
+      const url = urlOf(choice);
       assert.equal(readPageUrl(url.search, url.hash).refused, undefined, `the game reads every parameter of ${url}`);
       const parsed = readHash(url.hash);
       assert.ok('hash' in parsed, `the game reads the composed hash ${url.hash}`);
@@ -470,24 +422,20 @@ describe('site launchers track the games’ URL parameters', () => {
     for (const field of Object.keys(debugFields)) {
       assert.ok(homes.query.has(field) || homes.hash.has(field), `the debug play link carries ${field}`);
     }
-    assert.deepEqual(linkStart(makeDeadvox(debugPlay)), start, 'the debug play link starts at its site and time');
+    assert.deepEqual(linkStart(urlOf(debugPlay)), start, 'the debug play link starts at its site and time');
   });
 
   it('carries every bench run setting it is given in the link hash', () => {
-    const makeDeadvox = makeDeadvoxForTest();
-    const defaults = launcherModelForTest().deadvox;
+    /** @type {Record<string, [Partial<LinkState>, string[]]>} */
     const links = {
       world: [
-        { ...defaults, bench: '1', seed: '7', plan: '1:64,0.5:96', worldIndex: '1', quick: true },
+        { bench: '1', seed: '7', plan: '1:64,0.5:96', worldIndex: '1', quick: true },
         ['seed', 'plan', 'i', 'quick', 'shamblers'],
       ],
-      shambler: [
-        { ...defaults, bench: 'shamblers', seed: '7', n: '10,25', shamblerIndex: '1' },
-        ['seed', 'i', 'shamblers'],
-      ],
+      shambler: [{ bench: 'shamblers', seed: '7', n: '10,25', shamblerIndex: '1' }, ['seed', 'i', 'shamblers']],
     };
     for (const [name, [bench, fields]] of Object.entries(links)) {
-      const parsed = readHash(makeDeadvox(bench).hash);
+      const parsed = readHash(urlOf(bench).hash);
       assert.ok('hash' in parsed, `the game reads the ${name} bench hash`);
       assert.deepEqual(
         Object.keys(parsed.hash).sort(),
@@ -498,9 +446,6 @@ describe('site launchers track the games’ URL parameters', () => {
   });
 
   it('writes a hash string as the game writes it, so it reads back through the address bar', () => {
-    const hashText = new Function(
-      `${['BARE_HASH_TEXT', 'hashScalar', 'hashText'].map(extractDeclaration).join('\n')}\nreturn hashText;`,
-    )();
     for (const focus of ['a b,c', 'a"b', 'a\\b', 'a\nb', '100%', '%41']) {
       const written = hashText({ focus });
       assert.equal(written, writeHash({ focus }), `the launcher writes ${JSON.stringify(focus)} as the game does`);
@@ -510,67 +455,57 @@ describe('site launchers track the games’ URL parameters', () => {
     }
   });
 
-  it('offers weathering overrides only in debug play and matches the game strength ceiling', () => {
-    for (const [id, parameter] of [
-      ['deadvox-weathering-field', 'weathering'],
-      ['deadvox-weathering-variation-field', 'weatheringVariation'],
-      ['deadvox-weathering-split-field', 'weatheringSplit'],
-    ]) {
-      assert.match(page, new RegExp(`'${id}': \\(d\\) => d\\.bench === '' && d\\.debug`));
-      assert.match(page, new RegExp(`name="${parameter}" data-url-param="${parameter}"`));
+  it('carries weathering overrides only in debug play and matches the game strength ceiling', () => {
+    for (const key of /** @type {const} */ (['weathering', 'weatheringVariation', 'weatheringSplit'])) {
+      assert.equal(fieldEnabled(key, linkOf({ debug: true })), true, `debug play carries ${key}`);
+      assert.equal(fieldEnabled(key, linkOf({})), false, `plain play leaves ${key} out`);
+      assert.equal(fieldEnabled(key, linkOf({ bench: '1', debug: true })), false, `a bench leaves ${key} out`);
     }
-
     const gameMax = read('packages/engine/src/core/weather.ts').match(GAME_WEATHERING_MAX_PATTERN);
-    const launcherMax = page.match(LAUNCHER_WEATHERING_MAX_PATTERN);
     assert.ok(gameMax, 'game weathering ceiling is declared');
-    assert.ok(launcherMax, 'static launcher weathering ceiling is declared');
-    assert.equal(launcherMax[1], gameMax[1]);
+    assert.equal(WEATHERING_STRENGTH_MAX, Number(gameMax[1]));
   });
 
-  it('drops a site the chosen bench mode does not offer', () => {
-    const offered = siteOfferedForTest();
-    const model = launcherModelForTest();
-    const onInput = onInputForTest(model);
-    const gauntlet = { ...model.deadvox, ...launcherPresetsForTest().gauntlet, debug: true };
-
-    assert.equal(offered(gauntlet, 'gauntlet'), true, 'play offers the gauntlet');
-    assert.equal(offered(gauntlet, 'testHouse'), true, 'debug play offers the debug sites');
-    assert.equal(offered({ ...gauntlet, debug: false }, 'testHouse'), false, 'plain play hides the debug sites');
+  it('drops a site the new mode does not offer', () => {
+    const d = linkOf({ debug: true, site: 'testHouse' });
+    assert.equal(siteOffered(d, 'testHouse'), true, 'debug play offers the debug sites');
+    updateLink(d, 'debug', false);
+    assert.equal(d.site, '', 'turning development tools off clears a debug site');
 
     for (const bench of ['1', 'shamblers', 'report']) {
-      model.deadvox = { ...gauntlet, bench, site: 'gauntlet' };
-      onInput(benchChange(bench));
-      assert.equal(model.deadvox.site, '', `bench ${bench} clears a gauntlet site it does not offer`);
-      assert.ok(offered(model.deadvox, model.deadvox.site), `bench ${bench} leaves an offered site`);
+      const scenario = linkOf({ site: 'tutorial' });
+      updateLink(scenario, 'bench', bench);
+      assert.equal(scenario.site, '', `bench ${bench} clears a scenario start it does not offer`);
     }
+    const city = linkOf({ bench: '1', site: 'city' });
+    updateLink(city, 'bench', '1');
+    assert.equal(city.site, 'city', 'a bench that offers the city keeps it');
+  });
 
-    model.deadvox.bench = '';
-    model.deadvox.site = 'testHouse';
-    onInput(benchChange('1'));
-    assert.equal(model.deadvox.site, '', 'a bench change clears a debug site');
-
-    model.deadvox = { ...gauntlet, bench: '1', site: 'city' };
-    onInput(benchChange('1'));
-    assert.equal(model.deadvox.site, 'city', 'a bench that offers the city keeps it');
+  it('moves an untouched start time to the new site default and keeps a picked one', () => {
+    const untouched = linkOf({ debug: true });
+    updateLink(untouched, 'site', 'weatheringTest');
+    assert.equal(untouched.time, defaultTime(untouched), 'an untouched time follows the site');
+    const picked = linkOf({ debug: true, time: '03:00' });
+    updateLink(picked, 'site', 'weatheringTest');
+    assert.equal(picked.time, '03:00', 'a picked time stays');
   });
 
   it('starts each link at the chosen site and time through one launcher start row', () => {
-    const makeDeadvox = makeDeadvoxForTest();
-    const defaults = launcherModelForTest().deadvox;
+    /** @type {Partial<LinkState>[]} */
     const choices = [
-      { bench: '', site: '', time: '01:00' },
-      { bench: '', site: 'city', time: '19:30' },
-      { bench: '', site: 'forest', time: '08:00' },
-      { bench: '', site: 'gauntlet', time: '19:30' },
-      { bench: '', site: 'testHouse', time: '05:30', debug: true },
-      { bench: '', site: 'weatheringTest', time: '12:00', debug: true },
+      { site: '', time: '01:00' },
+      { site: 'city', time: '19:30' },
+      { site: 'forest', time: '08:00' },
+      { site: 'testHouse', time: '05:30', debug: true },
+      { site: 'weatheringTest', time: '12:00', debug: true },
       { bench: '1', site: '', time: '12:00' },
       { bench: '1', site: 'city', time: '23:30' },
       { bench: '1', site: 'forest', time: '06:15' },
       { bench: 'shamblers', site: '', time: '21:15' },
     ];
     for (const choice of choices) {
-      const url = makeDeadvox({ ...defaults, ...choice });
+      const url = urlOf(choice);
       assert.equal(readPageUrl(url.search, url.hash).refused, undefined, `the game reads every parameter of ${url}`);
       const start = linkStart(url);
       assert.ok(start, `${url} carries a start mod`);
@@ -579,75 +514,110 @@ describe('site launchers track the games’ URL parameters', () => {
         assert.equal(start.site, choice.site, `${url} starts at the chosen site`);
       }
     }
-    const shambler = linkStart(makeDeadvox({ ...defaults, bench: 'shamblers', site: 'city', time: '21:15' }));
+    const shambler = linkStart(urlOf({ bench: 'shamblers', site: 'city', time: '21:15' }));
     assert.ok(shambler, 'the shambler benchmark link carries a start mod');
     assert.equal(shambler.site, 'forest', 'the shambler benchmark runs in the forest whatever site was chosen');
   });
 
   it('runs each benchmark on its own workload when no site or time is chosen', () => {
-    const makeDeadvox = makeDeadvoxForTest();
-    const defaultTime = defaultTimeForTest();
-    const defaults = launcherModelForTest().deadvox;
-    /** @type {[Record<string, string>, string, string][]} */
+    /** @type {[Partial<LinkState>, string, string][]} */
     const workloads = [
       [{ bench: '1' }, 'testHouse', '12:00'],
       [{ bench: '1', plan: '1:64,0.5:96' }, 'forest', '12:00'],
       [{ bench: 'shamblers' }, 'forest', '23:30'],
     ];
     for (const [choice, site, time] of workloads) {
-      const d = { ...defaults, ...choice };
-      const url = makeDeadvox({ ...d, time: defaultTime(d) });
+      const d = linkOf(choice);
+      const url = makeDeadvox({ ...d, time: defaultTime(d) }, BASE);
       assert.equal(readPageUrl(url.search, url.hash).refused, undefined, `the game reads every parameter of ${url}`);
       assert.deepEqual(linkStart(url), { site, time }, `${url} keeps its workload`);
     }
   });
 
-  it('plays the gauntlet scenario at its own time through mods, and the default site through no start at all', () => {
-    const makeDeadvox = makeDeadvoxForTest();
-    const defaults = launcherModelForTest().deadvox;
-    const preset = launcherPresetsForTest().gauntlet;
-    const gauntlet = makeDeadvox({ ...defaults, ...preset });
-    assert.equal(linkStart(gauntlet), undefined, 'the gauntlet preset carries no start mod');
-    assert.ok(gauntletScenarioIds().includes(modsScenarioSite(gauntlet)), 'the gauntlet preset picks a gauntlet site');
-    const plain = makeDeadvox({ ...defaults, time: preset.time });
-    assert.equal(plain.search, '', 'the default site at its own time leaves the start to the game');
+  it('leaves the product default start at its own time to the game', () => {
+    const d = linkOf({});
+    assert.equal(makeDeadvox({ ...d, time: defaultTime(d) }, BASE).search, '', 'the player launcher default is bare');
+  });
+
+  it('plays Practice and Holdout through their scenario packs at their own time', () => {
+    const practice = practiceSites();
+    for (const site of ['tutorial', 'holdout']) {
+      const d = linkOf({ site, time: '01:00' });
+      assert.equal(fieldEnabled('time', d), false, `${site} offers no start time`);
+      const url = makeDeadvox(d, BASE);
+      assert.equal(readPageUrl(url.search, url.hash).refused, undefined, `the game reads the ${site} link`);
+      assert.equal(linkStart(url), undefined, `${site} keeps its own start`);
+      assert.ok(modsScenarioSite(url), `${site} picks an opt-in pack naming an authored start`);
+      assert.equal(practice.includes(modsScenarioSite(url)), site === 'tutorial', `only ${site} plays as practice`);
+    }
+    for (const bench of ['1', 'shamblers', 'report']) {
+      for (const site of Object.keys(SCENARIO_PACKS)) {
+        const url = urlOf({ site, bench });
+        assert.equal(siteOffered(linkOf({ bench }), site), false, `bench ${bench} hides ${site}`);
+        assert.equal(
+          practice.includes(linkStart(url)?.site ?? modsScenarioSite(url)),
+          false,
+          `bench ${bench} does not compose a practice URL`,
+        );
+      }
+    }
+  });
+
+  it('opens a start pack as the start mod, with the ticked mods, instead of the chosen site and time', () => {
+    const fixture = optInPackIds().find((id) => ownStartRows(id) === 1);
+    assert.ok(fixture, 'the repository has an opt-in pack with one start row');
+    const d = linkOf({ site: 'city', time: '01:00', mods: ['skelly.deadvox.beginner', fixture], fixture });
+    assert.equal(fieldEnabled('site', d), false, 'a start pack turns the site off');
+    assert.equal(fieldEnabled('time', d), false, 'a start pack turns the start time off');
+    const url = makeDeadvox(d, BASE);
+    assert.equal(readPageUrl(url.search, url.hash).refused, undefined, `the game reads every parameter of ${url}`);
+    assert.equal(url.searchParams.get('start-mod'), fixture, 'the start pack is the start mod');
+    assert.equal(url.searchParams.get('mods'), 'skelly.deadvox.beginner', 'the other ticked mods join it, once each');
+  });
+
+  it('carries a showroom focus at the test house site or a start pack, whose own site the game resolves', () => {
+    const fixture = optInPackIds().find((id) => ownStartRows(id) === 1 && packGroup(id) !== 'Test house');
+    assert.ok(fixture, 'the repository has a start pack outside the test-house group');
+    const focus = { debug: true, focus: 'grinding_wheel' };
+    const carried = (/** @type {Partial<LinkState>} */ choice) =>
+      'focus' in /** @type {{ hash: object }} */ (readHash(urlOf({ ...focus, ...choice }).hash)).hash;
+    assert.equal(carried({ site: 'testHouse' }), true, 'the test house site carries the focus');
+    assert.equal(carried({ site: 'city' }), false, 'another site leaves it out');
+    assert.equal(carried({ site: 'city', fixture }), true, 'a start pack carries it whatever its id says');
+  });
+
+  it('writes the chosen view radius, the default included, whatever the content fallback is', () => {
+    for (const radius of [linkDefaults().radius, '32', '256']) {
+      const { hash } = /** @type {{ hash: { radius?: number } }} */ (readHash(urlOf({ radius }).hash));
+      assert.equal(hash.radius, Number(radius), `${radius} m reaches the game`);
+    }
   });
 
   it('links exactly the ticked bundled mods and omits mods when none is ticked', () => {
-    const makeDeadvox = makeDeadvoxForTest();
-    const model = launcherModelForTest();
-    const onInput = onInputForTest(model);
+    const d = linkOf({});
     /** @type {string[]} */
     const ids = JSON.parse(read('packages/deadvox/src/config/bundled-mods.json')).mods.map(
       (/** @type {IdRow} */ mod) => mod.id,
     );
-    /**
-     * @param {string} id
-     * @param {boolean} checked
-     */
-    const toggle = (id, checked) =>
-      onInput({ currentTarget: { id: 'deadvox-form' }, target: { dataset: { modId: id }, type: 'checkbox', checked } });
-
-    assert.equal(makeDeadvox(model.deadvox).searchParams.has('mods'), false, 'no ticked mod, no mods parameter');
+    assert.equal(makeDeadvox(d, BASE).searchParams.has('mods'), false, 'no ticked mod, no mods parameter');
     for (const id of ids) {
-      toggle(id, true);
+      tickMod(d, id, true);
     }
-    assert.equal(makeDeadvox(model.deadvox).searchParams.get('mods'), ids.join(','), 'every ticked id is linked');
+    assert.equal(makeDeadvox(d, BASE).searchParams.get('mods'), ids.join(','), 'every ticked id is linked');
     const [first] = ids;
     assert.ok(first, 'the bundled catalogue lists a mod');
-    toggle(first, false);
+    tickMod(d, first, false);
     assert.equal(
-      makeDeadvox(model.deadvox).searchParams.get('mods') ?? '',
+      makeDeadvox(d, BASE).searchParams.get('mods') ?? '',
       ids.slice(1).join(','),
       'unticking removes only that id',
     );
   });
 
-  it('admits a bundled mod catalogue only when the game schema does, and hides the control otherwise', async () => {
-    const loadBundledMods = new Function(`${extractDeclaration('loadBundledMods')}\nreturn loadBundledMods;`)();
+  it('admits a bundled mod catalogue only when the game schema does, and hides the controls otherwise', async () => {
     /** @param {string} id */
     const row = (id) => ({ id, label: `Label ${id}`, detail: `Detail ${id}` });
-    /** @type {Record<string, { mods: unknown; folderMods?: unknown }>} */
+    /** @type {Record<string, { mods: unknown; folderMods?: unknown; startMods?: unknown }>} */
     const catalogues = {
       valid: { mods: [row('a'), row('b')] },
       empty: { mods: [] },
@@ -660,67 +630,48 @@ describe('site launchers track the games’ URL parameters', () => {
       folderIdClash: { mods: [row('a')], folderMods: ['a'] },
       folderIdNotText: { mods: [row('a')], folderMods: [7] },
       folderIdsNotAList: { mods: [row('a')], folderMods: 'b' },
+      startIds: { mods: [row('a')], folderMods: ['b', 'c'], startMods: ['c'] },
+      startIdNotFolder: { mods: [row('a')], folderMods: ['b'], startMods: ['a'] },
+      startIdsNotAList: { mods: [row('a')], folderMods: ['b'], startMods: 'b' },
     };
+    const none = { mods: [], folderMods: [], startMods: [] };
     await Promise.all(
       Object.entries(catalogues).map(async ([name, catalogue]) => {
         const gameAdmits = bundledModCatalogueIssues(catalogue).length === 0;
-        const shown = await loadBundledMods(async () => ({ ok: true, json: async () => catalogue }), 'x');
-        const admittedRows = () => {
-          const { mods, folderMods = [] } = catalogue;
-          assert.ok(Array.isArray(mods) && Array.isArray(folderMods), `${name}: the game admits only lists`);
-          return [...mods, ...folderMods.map((id) => ({ id, label: id, detail: id }))];
-        };
-        assert.deepEqual(shown, gameAdmits ? admittedRows() : [], `${name}: launcher agrees with the game schema`);
+        const shown = await loadBundledMods(async () => ({ ok: true, json: async () => catalogue }), new URL(BASE));
+        const { mods, folderMods = [], startMods = [] } = catalogue;
+        assert.deepEqual(
+          shown,
+          gameAdmits ? { mods, folderMods, startMods } : none,
+          `${name}: launcher agrees with the game`,
+        );
       }),
     );
     assert.equal(bundledModCatalogueIssues(catalogues.valid).length, 0, 'the valid fixture passes the schema');
     assert.notEqual(bundledModCatalogueIssues(catalogues.duplicateIds).length, 0, 'duplicate ids fail the schema');
-    const failed = await loadBundledMods(async () => ({ ok: false, json: async () => catalogues.valid }), 'x');
-    assert.deepEqual(failed, [], 'a failed fetch hides the control');
-  });
-
-  // The site job runs without an install, so the build side (an opt-in pack reaching `folderMods`) is tested in
-  // `packages/deadvox/test/readBundledPacks.test.ts`, where packages resolve.
-  it('offers a catalogue folder mod by id and links it when picked', async () => {
-    const catalogue = {
-      ...JSON.parse(read('packages/deadvox/src/config/bundled-mods.json')),
-      folderMods: ['fixture.debug'],
-    };
-    const loadBundledMods = new Function(`${extractDeclaration('loadBundledMods')}\nreturn loadBundledMods;`)();
-    const shown = await loadBundledMods(async () => ({ ok: true, json: async () => catalogue }), 'x');
-    assert.ok(
-      shown.some((/** @type {IdRow} */ { id }) => id === 'fixture.debug'),
-      'the folder mod is offered by its id',
+    const failed = await loadBundledMods(
+      async () => ({ ok: false, json: async () => catalogues.valid }),
+      new URL(BASE),
     );
+    assert.deepEqual(failed, none, 'a failed fetch hides the controls');
+  });
+});
 
-    const makeDeadvox = makeDeadvoxForTest();
-    const model = launcherModelForTest();
-    onInputForTest(model)({
-      currentTarget: { id: 'deadvox-form' },
-      target: { dataset: { modId: 'fixture.debug' }, type: 'checkbox', checked: true },
-    });
-    assert.equal(makeDeadvox(model.deadvox).searchParams.get('mods'), 'fixture.debug', 'picking it requests its id');
+describe('site launcher pages', () => {
+  it('links the debug launcher and the benchmarks page from the player launcher', () => {
+    const hrefs = firstGroups(page, HREF_ALL_PATTERN);
+    for (const target of ['debug.html', 'benchmarks.html']) {
+      assert.ok(hrefs.includes(target), `the launcher links ${target}`);
+      assert.ok(existsSync(join(ROOT, 'site', target)), `${target} exists`);
+    }
   });
 
-  it('composes a practice tutorial URL the game accepts from the launcher', () => {
-    const makeDeadvox = makeDeadvoxForTest();
-    const offered = siteOfferedForTest();
-    const defaults = launcherModelForTest().deadvox;
-    const practice = practiceSites();
-    const tutorial = makeDeadvox({ ...defaults, site: 'tutorial' });
-    assert.equal(readPageUrl(tutorial.search, tutorial.hash).refused, undefined, 'the game reads the tutorial link');
-    assert.equal(linkStart(tutorial), undefined, 'the tutorial keeps its own start');
-    assert.ok(practice.includes(modsScenarioSite(tutorial)), 'play composes a URL the game plays as practice');
-    assert.equal(offered(defaults, 'tutorial'), true, 'play offers the practice tutorial');
-    for (const bench of ['1', 'shamblers', 'report']) {
-      assert.equal(offered({ ...defaults, bench }, 'tutorial'), false, `bench ${bench} hides the practice tutorial`);
-      const url = makeDeadvox({ ...defaults, site: 'tutorial', bench });
-      assert.equal(
-        practice.includes(linkStart(url)?.site ?? modsScenarioSite(url)),
-        false,
-        `bench ${bench} does not compose a practice URL`,
-      );
+  it('keeps the player launcher to play choices: no development tools, benches, zombie models or folder packs', () => {
+    const offered = firstGroups(page, URL_PARAM_PATTERN);
+    for (const param of ['debug', 'bench', 'actors', 'at', 'focus']) {
+      assert.equal(offered.includes(param), false, `the player launcher does not set ${param}`);
     }
+    assert.doesNotMatch(page, FOLDER_MODS_PATTERN, 'the player launcher lists only the curated player mods');
   });
 });
 
@@ -736,14 +687,10 @@ describe('site launcher playtest entry', () => {
     );
   });
 
-  it('keeps the Round 1 and Round 2 links in a separate links card', () => {
+  it('links the Round 1 and Round 2 playtests from the launcher without their briefs', () => {
     assert.doesNotMatch(page, UMBRELLA_PLAYTEST_MARKUP_PATTERN);
-    const linksCard = page.match(LINKS_CARD_PATTERN)?.[1];
-    assert.ok(linksCard, 'the umbrella launcher has a link-list card');
-    assert.ok(linksCard.includes('<ul>'), 'the link card presents a list');
-    assert.ok(linksCard.includes('href="deadvox/playtest/round1/"'));
-    assert.ok(linksCard.includes(`href="${playtestRound(2).url}"`));
-    assert.match(page, DEADVOX_FORM_PATTERN);
+    assert.ok(page.includes('href="deadvox/playtest/round1/"'));
+    assert.ok(page.includes(`href="${playtestRound(2).url}"`));
   });
 
   it('renders consent terms before play and withholds the play link on catalog failure', () => {

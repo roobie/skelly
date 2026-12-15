@@ -140,6 +140,29 @@ it('does not stop a hold on a destination reached before its key goes down', asy
   expect(log.filter((line) => line.startsWith('page up'))).toHaveLength(2);
 });
 
+it('spends none of a hold budget on simulated time that passes before its key goes down', async () => {
+  const page = fakePage([]);
+  const { down } = page.keyboard;
+  page.keyboard.down = (code) => {
+    if (code === 'ShiftLeft') {
+      page.sim.time += 100;
+    }
+    return down(code);
+  };
+  const reachedAfterKeyDown = () => {
+    const { fakeSim } = globalThis as unknown as { fakeSim: FakeSim };
+    return { time: fakeSim.time, paused: false, reached: fakeSim.poll >= 4 };
+  };
+  const { seconds } = await waitForSimulation(page, reachedAfterKeyDown, undefined, {
+    seconds: 1,
+    label: 'walk',
+    record,
+    hold: 'fixture.hold',
+  });
+  expect(seconds).toBeGreaterThan(0);
+  expect(seconds).toBeLessThan(1);
+});
+
 it('refuses a stop that would release a held key only from Node', async () => {
   const page = fakePage([]);
   const release = await holdAction(page, 'fixture.hold');

@@ -26,6 +26,7 @@ import { BlockEntities, createTerrainEvaluator, type TerrainPlan, type Vec3, Wor
 import { describe, expect, it } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { BASE_CLOCK } from './dayPhaseFixture.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { fixtureTier, Simulation } from './simulationFixture.ts';
 import {
   blockId,
@@ -310,7 +311,8 @@ const cutLayouts = {
 };
 type CutLayout = keyof typeof cutLayouts;
 
-const cutFixture = (layout: CutLayout, restored?: Readonly<SaveSnapshot>) => {
+const cutFixture = (layout: CutLayout, restored?: Readonly<SaveSnapshot>, pace = 1) => {
+  const dayCycle = { ...registry.dayCycle!, clockRatio: registry.dayCycle!.clockRatio * pace };
   const scale = { blockSize: 0.5, minCy: 0, maxCy: 0 };
   const world = new World();
   const ground = blockId('concrete');
@@ -348,7 +350,7 @@ const cutFixture = (layout: CutLayout, restored?: Readonly<SaveSnapshot>) => {
   };
   const notices: string[] = [];
   const session = createSession({
-    registry,
+    registry: { ...registry, dayCycle },
     actorFigureFiles: stackActorFigureFiles(registry),
     world,
     scale,
@@ -410,9 +412,9 @@ const cutFixture = (layout: CutLayout, restored?: Readonly<SaveSnapshot>) => {
 };
 type CutFixture = ReturnType<typeof cutFixture>;
 
-const reloadCut = async (f: CutFixture, layout: CutLayout) => {
+const reloadCut = async (f: CutFixture, layout: CutLayout, pace = 1) => {
   const decoded = await decodeSave(await encodeFixture(f.snapshot()), { version: formatVersion, contentLookup });
-  return cutFixture(layout, decoded.snapshot);
+  return cutFixture(layout, decoded.snapshot, pace);
 };
 
 describe('torch cutting a steel cell', () => {
@@ -582,6 +584,62 @@ describe('torch cutting a steel cell', () => {
     expect(restored.damageAt(joist)).toBe(f.damageAt(joist));
   });
 
+  it.each([
+    ['running', false],
+    ['paused and resumed', true],
+  ])('spends a strike the save interrupted over the spans it worked, at their own pace: %s', async (_label, pause) => {
+    const pace = 3;
+    const half = torchCut.strikeIntervalSimSeconds / 2;
+    const f = cutFixture('open');
+    f.holdFuelled(strikeFuel * 2.1);
+    expect(f.session.cutCell(joist)).toBeUndefined();
+    f.sim.scheduler.advance(half);
+    if (pause) {
+      f.sim.actions.stop();
+      f.sim.scheduler.advance(torchCut.strikeIntervalSimSeconds);
+    }
+
+    const restored = await reloadCut(f, 'open', pace);
+    if (pause) {
+      restored.sim.scheduler.advance(torchCut.strikeIntervalSimSeconds);
+      // A whole strike at the new pace costs more than the torch holds, but this one is half worked.
+      expect(restored.session.cutCell(joist)).toBeUndefined();
+    }
+    restored.sim.scheduler.advance(half);
+
+    expect(restored.damageAt(joist)).toBeGreaterThan(0);
+    const spent = strikeFuel * 2.1 - slotCharge(registry, restored.inventory.hands.left!);
+    expect(spent).toBeCloseTo(strikeFuel * (0.5 + 0.5 * pace), 9);
+  });
+
+  it('admits a strike the save caught between ticks at the pace its worked part ran at', async () => {
+    const pace = 3;
+    const f = cutFixture('open');
+    f.holdFuelled(canisterCapacity);
+    expect(f.session.cutCell(joist)).toBeUndefined();
+    const step = f.sim.scheduler.stepOf('long-action', f.sim.compression.c);
+    f.sim.scheduler.advance(Math.min(torchCut.strikeIntervalSimSeconds, step) / 2);
+    const job = f.sim.actions.job!;
+    expect(job.last).toBeLessThan(f.sim.time);
+    const worked = f.sim.time - job.last;
+
+    const restored = await reloadCut(f, 'open', pace);
+    const share = worked / torchCut.strikeIntervalSimSeconds;
+    const trueCost = strikeFuel * (share + pace * (1 - share));
+    const fill = (trueCost + strikeFuel * pace) / 2;
+    const torch = restored.inventory.hands.left!;
+    const cartridge = restored.inventory.create('gas_canister');
+    cartridge.charges = fill;
+    expect(restored.inventory.add(cartridge, { kind: 'pile', pos: [5, 1, CUT_Z] })).toBe(true);
+    expect(swapConsumable(restored.inventory, torch, cartridge, () => ({ kind: 'pile', pos: [5, 1, CUT_Z] }))).toBe(
+      undefined,
+    );
+    restored.sim.scheduler.advance(torchCut.strikeIntervalSimSeconds);
+
+    expect(restored.damageAt(joist)).toBeGreaterThan(0);
+    expect(fill - slotCharge(registry, torch)).toBeCloseTo(trueCost, 9);
+  });
+
   it('cuts under the long-action time compression a take-apart runs at', () => {
     const f = cutFixture('open');
     f.holdFuelled(canisterCapacity);
@@ -621,7 +679,13 @@ const craftFixture = (recipeId: string, content: Registry = registry) => {
   const inventory = new Inventory(content, undefined, undefined, character);
   const sim = new Simulation({ seed: 1 });
   const position: Vec3 = [0, 0, 0];
-  const reach = bindReach({ inventory, position, blockSize: 0.5, clock: BASE_CLOCK });
+  const reach = bindReach({
+    chestHeightMetres: FIXTURE_CHEST_METRES,
+    inventory,
+    position,
+    blockSize: 0.5,
+    clock: BASE_CLOCK,
+  });
   sim.actions.craft = craftActionHooks(inventory, character, reach, {
     feet: () => position,
     calendar: () => sim.calendar,

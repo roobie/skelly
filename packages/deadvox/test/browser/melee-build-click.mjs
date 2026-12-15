@@ -9,12 +9,13 @@ import { fileURLToPath } from 'node:url';
 import { launchChromium } from './chromium.mjs';
 import { gameUrl, minimumViewRadiusM } from './gameUrl.mjs';
 import { pressAction, tapAction } from './input-actions.mjs';
+import { dispatchMenuPointerClick, dispatchMenuPointerMove } from './menu-pointer.mjs';
 import { waitForSimulation } from './simulation-wait.mjs';
 import { browserStageUrl } from './stage-mode.mjs';
 import { createStageServer, listeningPort } from './stageServer.mjs';
 
 const projectRoot = fileURLToPath(new URL('../..', import.meta.url));
-const groups = ['window', 'native-inputs', 'build-strike'];
+const groups = ['window', 'native-inputs', 'debug-overlays', 'build-strike'];
 const [, , group] = process.argv;
 assert(group !== undefined && groups.includes(group), `usage: melee-build-click.mjs <${groups.join('|')}>`);
 const vite = await createStageServer({
@@ -25,7 +26,8 @@ const vite = await createStageServer({
 });
 // The step's bound covers every phase; the log's timestamps on these lines show which one spends it.
 /** @param {string} name */
-const phase = (name) => process.stdout.write(`MELEE_BUILD_CLICK_PHASE ${name}\n`);
+const phase = (name) =>
+  process.stdout.write(`MELEE_BUILD_CLICK_PHASE ${name} elapsedMs=${Math.round(performance.now())}\n`);
 let browser;
 try {
   phase('server');
@@ -45,7 +47,12 @@ try {
       gameUrl(`http://127.0.0.1:${port}`, {
         startMod: 'skelly.deadvox.scenario.test-house.window-look',
         harness: { 'play-test': 1 },
-        hash: { debug: true, seed: 73, radius: minimumViewRadiusM, actorposetrace: group === 'native-inputs' },
+        hash: {
+          debug: true,
+          seed: 73,
+          radius: minimumViewRadiusM,
+          actorposetrace: group === 'native-inputs' || group === 'debug-overlays',
+        },
       }),
     ),
     {
@@ -88,7 +95,7 @@ try {
     if (group === 'native-inputs') {
       await page.evaluate(() => {
         globalThis.d7Observed.starts = [];
-        globalThis.d7Observed.buildStaminaBefore = globalThis.skellyPlayTest.session.sim.needs.stamina;
+        globalThis.d7Observed.buildStaminaBefore = globalThis.skellyPlayTest.session.sim.body.exertion.amount;
       });
       await pressAction(page, 'debug.build-toggle');
       assert.equal(await page.evaluate(() => globalThis.skellyPlayTest.debugTools?.buildOn), true);
@@ -101,7 +108,7 @@ try {
         build: globalThis.skellyPlayTest.debugTools?.buildOn,
         starts: globalThis.d7Observed.starts,
         staminaBefore: globalThis.d7Observed.buildStaminaBefore,
-        staminaAfter: globalThis.skellyPlayTest.session.sim.needs.stamina,
+        staminaAfter: globalThis.skellyPlayTest.session.sim.body.exertion.amount,
       }));
       await test('A native build-mode click is editor-only: no melee action and no stamina cost', () => {
         assert.equal(build.locked, true);
@@ -220,13 +227,53 @@ try {
       assert.deepEqual(tool.starts, []);
     });
   };
+  const assignFirstInventoryItemToQuickbarSlot = async () => {
+    if (group === 'debug-overlays') {
+      // Geometry needs the UI actions, not the native-pointer routing proved by the native-inputs group.
+      await page.evaluate(() => {
+        const { router } = globalThis.skellyPlayTest;
+        for (const action of ['ui.inventory-toggle', 'inventory.next', 'quickbar.assign.1', 'ui.inventory-toggle']) {
+          router.modalCommand(action);
+        }
+      });
+      await page.waitForFunction(
+        () =>
+          globalThis.skellyPlayTest.session.quickbar.slots[0] !== null &&
+          Boolean(document.querySelector('#quickbar .qb-slot:not(.qb-empty)')),
+      );
+      return;
+    }
+    await pressAction(page, 'ui.inventory-toggle');
+    const item = page.locator('#inventory .inv-item').first();
+    await item.scrollIntoViewIfNeeded();
+    const bounds = await item.boundingBox();
+    assert.ok(bounds, 'inventory has an item to assign');
+    const cursor = await page.evaluate(() => {
+      const { input } = globalThis.skellyPlayTest;
+      return { x: input.cursorX, y: input.cursorY };
+    });
+    await page.evaluate(dispatchMenuPointerMove, {
+      canvasSelector: '#view',
+      movementX: bounds.x + bounds.width / 2 - cursor.x,
+      movementY: bounds.y + bounds.height / 2 - cursor.y,
+    });
+    await page.evaluate(dispatchMenuPointerClick, { canvasSelector: '#view' });
+    await page.waitForFunction(() => globalThis.skellyPlayTest.screen.selected !== undefined);
+    await pressAction(page, 'quickbar.assign.1');
+    await page.waitForFunction(() => globalThis.skellyPlayTest.session.quickbar.slots[0] !== null);
+    await pressAction(page, 'ui.inventory-toggle');
+    await page.locator('#inventory').waitFor({ state: 'hidden' });
+    const assignedFrame = await page.evaluate(() => globalThis.skellyPlayTest.session.sim.time);
+    await page.waitForFunction((before) => globalThis.skellyPlayTest.session.sim.time > before, assignedFrame);
+    await page.waitForFunction(() => Boolean(document.querySelector('#quickbar .qb-slot:not(.qb-empty)')));
+  };
   const checkCombatInputs = async () => {
     phase('combat-click');
     await pressAction(page, 'debug.build-toggle');
     assert.equal(await page.evaluate(() => globalThis.skellyPlayTest.debugTools?.buildOn), false);
     await page.evaluate(() => {
       globalThis.d7Observed.starts = [];
-      globalThis.d7Observed.combatStaminaBefore = globalThis.skellyPlayTest.session.sim.needs.stamina;
+      globalThis.d7Observed.combatStaminaBefore = globalThis.skellyPlayTest.session.sim.body.exertion.amount;
     });
     await page.mouse.down({ button: 'right' });
     await page.waitForFunction(() => globalThis.skellyPlayTest.input.controls.rightMouseActionHeld);
@@ -236,7 +283,7 @@ try {
     const combat = await page.evaluate(() => ({
       starts: globalThis.d7Observed.starts,
       staminaBefore: globalThis.d7Observed.combatStaminaBefore,
-      staminaAfter: globalThis.skellyPlayTest.session.sim.needs.stamina,
+      staminaAfter: globalThis.skellyPlayTest.session.sim.body.exertion.amount,
     }));
     await test('A native combat click with a melee weapon starts one attack and spends stamina (positive control)', () => {
       assert.equal(combat.starts.length, 1);
@@ -282,6 +329,8 @@ try {
       assert.equal(menu.menu, false);
       assert.deepEqual(menu.starts, []);
     });
+
+    await assignFirstInventoryItemToQuickbarSlot();
   };
   if (group === 'window') {
     // Window actions run in their own CI step, so their world load has a separate budget.
@@ -459,6 +508,315 @@ try {
         ),
       );
     });
+  }
+  if (group === 'debug-overlays') {
+    phase('overlay-quickbar-setup');
+    await assignFirstInventoryItemToQuickbarSlot();
+    phase('debug-overlays');
+    await page.evaluate(() => {
+      // These actors supply overlay content, not combat: otherwise they can kill the player during layout checks.
+      globalThis.skellyPlayTest.debugTools?.handleAction('debug.freeze-actors');
+      globalThis.skellyPlayTest.debugTools?.handleAction('debug.spawn-actors');
+    });
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await page.mouse.click(640, 360);
+    /** @param {boolean} checked */
+    const toggleQuickbarHudOption = async (checked) => {
+      await page.evaluate((expected) => {
+        const { router } = globalThis.skellyPlayTest;
+        router.modalCommand('ui.main-menu-toggle');
+        const option = document.querySelector('#hud-options [data-hud-option="quickbar"] input');
+        if (!(option instanceof HTMLInputElement)) {
+          throw new TypeError('quickbar HUD option is not an input');
+        }
+        if (option.checked !== expected) {
+          option.click();
+        }
+        if (option.checked !== expected) {
+          throw new Error(`Quickbar HUD option did not read ${expected}`);
+        }
+        router.modalCommand('ui.main-menu-toggle');
+      }, checked);
+    };
+    for (const viewport of [
+      { width: 1280, height: 720 },
+      { width: 1920, height: 1080 },
+    ]) {
+      phase(`overlay-panel-${viewport.width}`);
+      await page.setViewportSize(viewport);
+      await page.evaluate(() => {
+        globalThis.skellyPlayTest.debugTools?.handleAction('debug.panel-toggle');
+      });
+      await page.locator('.debug-panel').waitFor();
+      const openLayout = await page.evaluate(() => {
+        /** @param {string} selector */
+        const box = (selector) => {
+          const element = document.querySelector(selector);
+          if (!element) {
+            throw new Error(`Missing ${selector}`);
+          }
+          const { left, right, top, bottom, width, height } = element.getBoundingClientRect();
+          return { left, right, top, bottom, width, height };
+        };
+        const panel = box('.debug-panel');
+        const quickbar = box('#quickbar');
+        const filledSlot = document.querySelector('#quickbar .qb-slot:not(.qb-empty)');
+        if (!filledSlot) {
+          throw new Error('No filled quickbar slot');
+        }
+        const filledText = [...filledSlot.querySelectorAll('.qb-name, .qb-where')];
+        if (filledText.length !== 2) {
+          throw new Error('Filled quickbar slot lacks name or location');
+        }
+        const overlays = ['#debug-axis-gizmo', '#debug-mouse-readout', '.debug-actor-pose-trace'].map(box);
+        const button = document.querySelector('.debug-actor-pose-trace-button');
+        if (!button) {
+          throw new Error('Missing pose trace button');
+        }
+        const buttonBox = button.getBoundingClientRect();
+        const atButton = document.elementFromPoint(
+          buttonBox.left + buttonBox.width / 2,
+          buttonBox.top + buttonBox.height / 2,
+        );
+        return {
+          panel,
+          quickbar,
+          quickbarContentFits:
+            quickbar.height >= filledSlot.scrollHeight &&
+            filledText.every((element) => element.scrollHeight <= element.clientHeight),
+          overlays,
+          buttonHit: atButton === button || button.contains(atButton),
+        };
+      });
+      await test(`Debug overlays clear the panel at ${viewport.width}×${viewport.height}`, () => {
+        assert.equal(openLayout.quickbarContentFits, true, 'filled quickbar content fits its box');
+        for (const overlay of openLayout.overlays) {
+          assert.ok(overlay.width > 0 && overlay.height > 0, 'overlay has a box');
+          assert.ok(
+            overlay.left >= 0 &&
+              overlay.right <= viewport.width &&
+              overlay.top >= 0 &&
+              overlay.bottom <= viewport.height,
+            'overlay is on screen',
+          );
+          assert.ok(
+            overlay.right <= openLayout.panel.left ||
+              overlay.left >= openLayout.panel.right ||
+              overlay.bottom <= openLayout.panel.top ||
+              overlay.top >= openLayout.panel.bottom,
+            'overlay does not meet the panel',
+          );
+          assert.ok(
+            overlay.right <= openLayout.quickbar.left ||
+              overlay.left >= openLayout.quickbar.right ||
+              overlay.bottom <= openLayout.quickbar.top ||
+              overlay.top >= openLayout.quickbar.bottom,
+            'overlay does not meet the quickbar',
+          );
+        }
+        for (const [index, overlay] of openLayout.overlays.entries()) {
+          for (const other of openLayout.overlays.slice(index + 1)) {
+            assert.ok(
+              overlay.right <= other.left ||
+                overlay.left >= other.right ||
+                overlay.bottom <= other.top ||
+                overlay.top >= other.bottom,
+              'overlays do not meet each other',
+            );
+          }
+        }
+        assert.equal(openLayout.buttonHit, true, 'pose trace button receives pointer hits');
+      });
+      phase(`overlay-closed-${viewport.width}`);
+      await page.evaluate(() => {
+        globalThis.skellyPlayTest.debugTools?.handleAction('debug.panel-toggle');
+      });
+      await page.locator('.debug-panel').waitFor({ state: 'hidden' });
+      const closedLayout = await page.evaluate(() => {
+        /** @param {string} selector */
+        const box = (selector) => {
+          const element = document.querySelector(selector);
+          if (!element) {
+            throw new Error(`Missing ${selector}`);
+          }
+          const { left, right, top, bottom, width, height } = element.getBoundingClientRect();
+          return { left, right, top, bottom, width, height };
+        };
+        const filledSlot = document.querySelector('#quickbar .qb-slot:not(.qb-empty)');
+        if (!filledSlot) {
+          throw new Error('No filled quickbar slot');
+        }
+        const filledText = [...filledSlot.querySelectorAll('.qb-name, .qb-where')];
+        if (filledText.length !== 2) {
+          throw new Error('Filled quickbar slot lacks name or location');
+        }
+        const overlays = ['#debug-axis-gizmo', '#debug-mouse-readout', '.debug-actor-pose-trace'].map(box);
+        const button = document.querySelector('.debug-actor-pose-trace-button');
+        if (!button) {
+          throw new Error('Missing pose trace button');
+        }
+        const buttonBox = button.getBoundingClientRect();
+        const atButton = document.elementFromPoint(
+          buttonBox.left + buttonBox.width / 2,
+          buttonBox.top + buttonBox.height / 2,
+        );
+        const marker = box('.debug-marker');
+        const markerCentre = document.elementFromPoint(marker.left + marker.width / 2, marker.top + marker.height / 2);
+        return {
+          overlays,
+          quickbar: box('#quickbar'),
+          quickbarContentFits:
+            box('#quickbar').height >= filledSlot.scrollHeight &&
+            filledText.every((element) => element.scrollHeight <= element.clientHeight),
+          marker,
+          buttonHit: atButton === button || button.contains(atButton),
+          markerHit: markerCentre?.matches('.debug-marker') ?? false,
+        };
+      });
+      await test(`Debug overlays stack clear of the quickbar with the panel closed at ${viewport.width}×${viewport.height}`, () => {
+        assert.equal(closedLayout.quickbarContentFits, true, 'filled quickbar content fits its box');
+        for (const [index, overlay] of closedLayout.overlays.entries()) {
+          assert.ok(overlay.width > 0 && overlay.height > 0, 'overlay has a box');
+          assert.ok(
+            overlay.right <= closedLayout.quickbar.left ||
+              overlay.left >= closedLayout.quickbar.right ||
+              overlay.bottom <= closedLayout.quickbar.top ||
+              overlay.top >= closedLayout.quickbar.bottom,
+            'overlay does not meet the quickbar',
+          );
+          assert.ok(
+            overlay.right <= closedLayout.marker.left ||
+              overlay.left >= closedLayout.marker.right ||
+              overlay.bottom <= closedLayout.marker.top ||
+              overlay.top >= closedLayout.marker.bottom,
+            'overlay does not meet the debug marker',
+          );
+          for (const other of closedLayout.overlays.slice(index + 1)) {
+            assert.ok(
+              overlay.right <= other.left ||
+                overlay.left >= other.right ||
+                overlay.bottom <= other.top ||
+                overlay.top >= other.bottom,
+              'overlays do not meet each other',
+            );
+          }
+        }
+        assert.equal(closedLayout.buttonHit, true, 'pose trace button receives pointer hits');
+        assert.equal(closedLayout.markerHit, true, 'debug marker receives pointer hits');
+      });
+    }
+    phase('overlay-hide-quickbar');
+    await toggleQuickbarHudOption(false);
+    await page.waitForFunction(() => {
+      const quickbar = document.querySelector('#quickbar');
+      return quickbar instanceof HTMLElement && quickbar.hidden;
+    });
+    phase('overlay-inventory-redraw');
+    const inventoryVersion = await page.evaluate(() => {
+      const { router, screen, session } = globalThis.skellyPlayTest;
+      router.modalCommand('ui.inventory-toggle');
+      router.modalCommand('inventory.next');
+      if (!screen.selected || screen.selected.uid === session.quickbar.slots[0]) {
+        throw new Error('inventory has no unbound item to drop');
+      }
+      const before = session.inventory.version;
+      router.modalCommand('inventory.drop');
+      return before;
+    });
+    await page.waitForFunction(
+      (before) => globalThis.skellyPlayTest.session.inventory.version > before,
+      inventoryVersion,
+    );
+    const inventoryClosedAt = await page.evaluate(() => {
+      const { router, session } = globalThis.skellyPlayTest;
+      router.modalCommand('ui.inventory-toggle');
+      return session.sim.time;
+    });
+    await page.waitForFunction((before) => {
+      const inventory = document.querySelector('#inventory');
+      return (
+        inventory instanceof HTMLElement && inventory.hidden && globalThis.skellyPlayTest.session.sim.time > before
+      );
+    }, inventoryClosedAt);
+    const hiddenQuickbarLayout = await page.evaluate(() => {
+      const overlays = ['#debug-axis-gizmo', '#debug-mouse-readout', '.debug-actor-pose-trace'].map((selector) => {
+        const element = document.querySelector(selector);
+        if (!element) {
+          throw new Error(`Missing ${selector}`);
+        }
+        return element.getBoundingClientRect();
+      });
+      return { width: window.innerWidth, height: window.innerHeight, overlays };
+    });
+    await test('Debug overlays stay on screen while a changed inventory redraws a hidden quickbar', () => {
+      for (const overlay of hiddenQuickbarLayout.overlays) {
+        assert.ok(
+          overlay.width > 0 &&
+            overlay.height > 0 &&
+            overlay.left >= 0 &&
+            overlay.right <= hiddenQuickbarLayout.width &&
+            overlay.top >= 0 &&
+            overlay.bottom <= hiddenQuickbarLayout.height,
+          'overlay is on screen',
+        );
+      }
+    });
+    phase('overlay-show-quickbar');
+    await toggleQuickbarHudOption(true);
+    await page.waitForFunction(() => {
+      const quickbar = document.querySelector('#quickbar');
+      return quickbar instanceof HTMLElement && !quickbar.hidden;
+    });
+    const shownQuickbarLayout = await page.evaluate(() => {
+      const quickbar = document.querySelector('#quickbar');
+      if (!quickbar) {
+        throw new Error('Missing quickbar');
+      }
+      const quickbarBox = quickbar.getBoundingClientRect();
+      const overlays = ['#debug-axis-gizmo', '#debug-mouse-readout', '.debug-actor-pose-trace'].map((selector) => {
+        const element = document.querySelector(selector);
+        if (!element) {
+          throw new Error(`Missing ${selector}`);
+        }
+        return element.getBoundingClientRect();
+      });
+      return { width: window.innerWidth, height: window.innerHeight, quickbar: quickbarBox, overlays };
+    });
+    await test('Debug overlays clear a shown quickbar without another inventory change', () => {
+      for (const overlay of shownQuickbarLayout.overlays) {
+        assert.ok(
+          overlay.width > 0 &&
+            overlay.height > 0 &&
+            overlay.left >= 0 &&
+            overlay.right <= shownQuickbarLayout.width &&
+            overlay.top >= 0 &&
+            overlay.bottom <= shownQuickbarLayout.height,
+          'overlay is on screen',
+        );
+        assert.ok(
+          overlay.right <= shownQuickbarLayout.quickbar.left ||
+            overlay.left >= shownQuickbarLayout.quickbar.right ||
+            overlay.bottom <= shownQuickbarLayout.quickbar.top ||
+            overlay.top >= shownQuickbarLayout.quickbar.bottom,
+          'overlay does not meet the quickbar',
+        );
+      }
+    });
+    phase('overlay-pause-hit');
+    await page.evaluate(() => globalThis.skellyPlayTest.router.modalCommand('ui.main-menu-toggle'));
+    await page.locator('#overlay').waitFor();
+    const pausedButtonHit = await page.evaluate(() => {
+      const button = document.querySelector('.debug-actor-pose-trace-button');
+      if (!button) {
+        throw new Error('Missing pose trace button');
+      }
+      const box = button.getBoundingClientRect();
+      const atButton = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+      return atButton === button || button.contains(atButton);
+    });
+    await test('Pose trace buttons receive pointer hits over the pause menu', () => {
+      assert.equal(pausedButtonHit, true);
+    });
   } else if (group === 'build-strike') {
     await pressAction(page, 'debug.build-toggle');
     assert.equal(await page.evaluate(() => globalThis.skellyPlayTest.debugTools?.buildOn), true);
@@ -475,4 +833,5 @@ try {
 } finally {
   await browser?.close();
   await vite.close();
+  phase('closed');
 }

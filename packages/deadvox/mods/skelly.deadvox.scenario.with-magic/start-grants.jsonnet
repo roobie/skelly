@@ -4,7 +4,7 @@ local magic = import 'magic-grants.libsonnet';
 {
   patches: [{
     section: 'starts',
-    id: (import '../skelly.deadvox/pack/manifest.jsonnet').defaultStart,
+    id: import 'tools/content/lib/deadvox-default-start.json',
     add: magic.grants(magic.missileLevels.novice),
   }],
 }

@@ -21,8 +21,18 @@
       },
       vegetation: {
         regionProfiles: {
-          woodland: { density: 0.95, edgeWavelengthMetres: 20, edgeVariationMetres: 6, treeMix: ['broadleaf', 'broadleaf', 'conifer', 'young'] },
-          meadow: { density: 0, edgeWavelengthMetres: 20, edgeVariationMetres: 0, treeMix: ['young'] },
+          // Open fixtures must stay clear even if meadow starts growing trees.
+          treeless: { density: 0, treeMix: ['young'] },
+          woodland: { density: 0.95, edge: { wavelengthMetres: 20, variationMetres: 6 }, treeMix: ['broadleaf', 'broadleaf', 'conifer', 'young'] },
+          meadow: { density: 0, treeMix: ['young'] },
+          forest: { density: 1, treeMix: ['conifer', 'conifer', 'conifer', 'broadleaf'] },
+          mixed_woodland: { density: 0.7, treeMix: ['broadleaf', 'broadleaf', 'broadleaf', 'conifer', 'young'] },
+          scrub: { density: 0.3, treeMix: ['young', 'young', 'broadleaf'] },
+          heath: { density: 0.08, treeMix: ['young', 'conifer'] },
+          wetland: { density: 0.12, treeMix: ['young', 'broadleaf'] },
+          rock: { density: 0.05, treeMix: ['conifer', 'young'] },
+          pasture: { density: 0, treeMix: ['young'] },
+          fallow: { density: 0.06, treeMix: ['young'] },
         },
         crownMarginMetres: 6,
         openDensity: 0.035,

@@ -68,7 +68,7 @@ export const meleeBlock = (
   if (!Number.isFinite(roll) || roll < 0 || roll >= 1) {
     throw new Error('Invalid block roll');
   }
-  if (damage <= 0 || stamina < windedBelow) {
+  if (damage <= 0 || stamina <= 0 || stamina < windedBelow) {
     return NO_BLOCK;
   }
   const effects = meleeCombatEffects(skills, tuning);

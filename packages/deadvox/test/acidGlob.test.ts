@@ -3,14 +3,21 @@ import type { AcidGroundImpact } from '@skelly/engine/internal/core/actorSystem.
 // biome-ignore lint/performance/noNamespaceImport: The spy must observe the actual melee block boundary.
 import * as meleeCombat from '@skelly/engine/internal/core/meleeCombat.ts';
 import { SAVE_SCHEMA_VERSION } from '@skelly/engine/internal/core/saveFormat.ts';
+import { SimulationTerrain } from '@skelly/engine/internal/core/simulationTerrain.ts';
+import { type SiteSpill, spillAt } from '@skelly/engine/internal/core/siteSpill.ts';
 import { simRate, simSeconds } from '@skelly/engine/internal/core/time.ts';
 import { decodeSave, encodeSave, type SaveSnapshot } from '@skelly/engine/save';
 import { createSession, IDLE } from '@skelly/engine/session';
 import { BODY_REGIONS, type BodyRegion } from '@skelly/engine/sim';
-import { makeScale, type Vec3, World } from '@skelly/engine/world';
+import { CHUNK, makeScale, type Vec3, World } from '@skelly/engine/world';
+import { AcidEffects } from '@skelly/presentation/internal/render/acidEffects.ts';
+import { ChunkMeshes } from '@skelly/presentation/render';
+import { Mesh, RingGeometry } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { stackActorFigureFiles, withFixtureFigures } from './baseContentFiles.ts';
 import { startupContent } from './baseRegistry.ts';
+import { fixtureTerrain } from './fixtures/terrain.ts';
+import { WORLD_GRAVITY } from './playerFixture.ts';
 
 const base = startupContent().registry;
 const template = base.actors.get('acid_zombie')!;
@@ -72,14 +79,54 @@ const content = {
 const scale = makeScale(0.5);
 const ORIGIN: Vec3 = [12, 1, 0];
 
+const poolAt = (x: number, z: number) =>
+  spillAt(
+    { furniture: 'fixture_station', facing: 'e', pos: [x, 1, z], size: [1, 2, 2] },
+    {
+      chance: 1,
+      wear: 0.8,
+      damageKind: 'acid',
+      damagePerSimSecond: 2,
+      radiusMetres: 0.8,
+      color: '#80ff10',
+      rimColor: '#112233',
+      cause: 'fixture spill',
+    },
+    scale.blockSize,
+    () => base.blockIds.get('brick'),
+  );
+
+const diskSave = async (snapshot: SaveSnapshot) => {
+  const version = {
+    simulationHash: 'a'.repeat(64),
+    schemaVersion: SAVE_SCHEMA_VERSION,
+    generators: {},
+    contentPacks: [{ id: 'fixture.pack', version: '1', canonicalHash: '0'.repeat(64) }],
+  };
+  const bytes = await encodeSave(snapshot, {
+    generation: 1,
+    version,
+    worldOptions: { blockSize: scale.blockSize, startId: 'forest', site: 'forest', storeys: 1, density: null },
+    buildRevision: 'fixture',
+  });
+  return decodeSave(bytes, { version, contentLookup: () => true });
+};
+
 const runtime = (
   restore?: Readonly<SaveSnapshot>,
   seed = 71,
   blocking = false,
   {
     woundFixture = false,
+    spill,
+    publication,
     gravityMetresPerSimSecondSquared,
-  }: { woundFixture?: boolean; gravityMetresPerSimSecondSquared?: number } = {},
+  }: {
+    publication?: SimulationTerrain;
+    spill?: SiteSpill;
+    woundFixture?: boolean;
+    gravityMetresPerSimSecondSquared?: number;
+  } = {},
 ) => {
   let wall = false;
   let moving = false;
@@ -116,6 +163,12 @@ const runtime = (
           ),
         }),
   };
+  const world = publication ?? new World();
+  if (spill && !restore && !publication) {
+    for (const { cell, original } of spill.floor) {
+      world.setBlock(...cell, original!);
+    }
+  }
   const session = createSession({
     registry,
     actorFigureFiles: withFixtureFigures(stackActorFigureFiles(registry), {
@@ -124,7 +177,9 @@ const runtime = (
       [shambler.id]: 'shambler',
       [resistant.id]: 'shambler',
     }),
-    world: new World(),
+    world,
+    actorReady: publication?.ready.bind(publication),
+    siteSpills: spill ? [spill] : [],
     scale,
     seed,
     start: 43_200,
@@ -176,6 +231,7 @@ const runtime = (
     }
   };
   return {
+    world,
     session,
     hits,
     burns,
@@ -310,19 +366,7 @@ describe('acid glob', () => {
     original.frames(4);
     const snapshot = original.session.snapshot({ worldId: 'fixture_world', characterId: 'fixture_character' });
     expect(snapshot.world.actors.acidGlobs).toHaveLength(1);
-    const version = {
-      simulationHash: 'a'.repeat(64),
-      schemaVersion: SAVE_SCHEMA_VERSION,
-      generators: {},
-      contentPacks: [{ id: 'fixture.pack', version: '1', canonicalHash: '0'.repeat(64) }],
-    };
-    const bytes = await encodeSave(snapshot, {
-      generation: 1,
-      version,
-      worldOptions: { blockSize: scale.blockSize, site: 'forest', storeys: 1, density: null },
-      buildRevision: 'fixture',
-    });
-    const decoded = await decodeSave(bytes, { version, contentLookup: () => true });
+    const decoded = await diskSave(snapshot);
     const restored = runtime(decoded.snapshot);
     expect(restored.session.actors.acidGlobs).toEqual(original.session.actors.acidGlobs);
     // The acid-bodied spitter itself comes back whole, not only its glob.
@@ -346,6 +390,156 @@ const missedSpit = (woundFixture = false) => {
   }
   return h;
 };
+
+describe('site spill', () => {
+  const start = (restore?: SaveSnapshot) => runtime(restore, 71, false, { spill: poolAt(2, 3) });
+  const save = async (h: ReturnType<typeof start>) =>
+    (await diskSave(h.session.snapshot({ worldId: 'fixture_world', characterId: 'fixture_character' }))).snapshot;
+  const contacts = (h: ReturnType<typeof start>) =>
+    h.session.sim.exposures.snapshotState().exposures.flatMap((row) => row.sources);
+
+  it('continues sneaker damage and active leg contacts across a disk save, then only lingers off the pool', async () => {
+    const h = start();
+    const shoes = h.session.inventory.create('sneakers');
+    expect(h.session.inventory.add(shoes, { kind: 'worn' })).toBe(true);
+    const { condition } = shoes;
+    h.walkTo(h.session.actors.acidDisks[0]!.pos);
+    h.frames(6);
+    expect(shoes.condition).toBeLessThan(condition);
+    expect(h.session.sim.actions.startWait()).toBeDefined();
+    const restored = start(await save(h));
+    h.burns.mockClear();
+    for (const run of [h, restored]) {
+      run.frames(12);
+      expect(run.session.actors.acidPuddles).toHaveLength(0);
+      expect(run.session.actors.acidDisks).toHaveLength(1);
+      expect(contacts(run)).toHaveLength(2);
+      expect(contacts(run).every((source) => source.remaining === undefined && source.cause === 'fixture spill')).toBe(
+        true,
+      );
+      expect(run.session.sim.actions.startWait()).toBeDefined();
+      run.walkTo([0, 1, 0]);
+      expect(contacts(run)).toHaveLength(2);
+      expect(contacts(run).every((source) => source.remaining !== undefined)).toBe(true);
+    }
+    expect(h.burns.mock.calls.length).toBeGreaterThan(0);
+    expect(restored.burns.mock.calls).toEqual(h.burns.mock.calls);
+    expect(contacts(restored)).toEqual(contacts(h));
+  });
+
+  it('stops contact and drawing when one edge cell is lost, even after rebuilding and reloading', async () => {
+    const h = start();
+    h.walkTo(h.session.actors.acidDisks[0]!.pos);
+    expect(contacts(h)).toHaveLength(2);
+    const { cell: edge, original } = poolAt(2, 3).floor[0]!;
+    const block = original!;
+    h.world.setBlock(...edge, 0);
+    h.frames(1);
+    expect(h.session.actors.acidDisks).toHaveLength(0);
+    expect(contacts(h)).toHaveLength(2);
+    expect(contacts(h).every((source) => source.remaining !== undefined)).toBe(true);
+    h.world.setBlock(...edge, block);
+    h.world.support.markPlaced(edge);
+    const restored = start(await save(h));
+    expect(restored.world.getBlock(...edge)).toBe(block);
+    expect(restored.world.support.isPlaced(edge)).toBe(true);
+    restored.frames(Math.ceil(restored.session.sim.body.tuning.linger.acid!.simSeconds * 60) + 1);
+    expect(restored.session.actors.acidDisks).toHaveLength(0);
+    expect(contacts(restored)).toHaveLength(0);
+  });
+
+  it('draws a published pool only while its full footprint is revealed', () => {
+    const spill = poolAt(CHUNK - 3, 3);
+    const h = runtime(undefined, 71, false, { spill });
+    const terrain = new ChunkMeshes(scale.blockSize, base);
+    const effects = new AcidEffects(scale.blockSize, WORLD_GRAVITY, 1, terrain);
+    try {
+      for (const complete of [false, true, false]) {
+        terrain.setRevealedColumns(new Set(complete ? ['0,0', '1,0'] : ['0,0']));
+        expect(terrain.isRevealed(spill.pos[0], spill.pos[2])).toBe(true);
+        const disks = h.session.actors.acidDisks;
+        expect(disks).toHaveLength(1);
+        effects.sync([], disks, base.actors, 0);
+        let drawn = false;
+        effects.group.traverseVisible((object) => {
+          if (object instanceof Mesh) {
+            drawn = true;
+          }
+        });
+        expect(drawn).toBe(complete);
+      }
+    } finally {
+      effects.dispose();
+      terrain.dispose();
+    }
+  });
+
+  it('draws each spill with its own authored warning rim', () => {
+    const terrain = new ChunkMeshes(scale.blockSize, base);
+    const effects = new AcidEffects(scale.blockSize, WORLD_GRAVITY, 1, terrain);
+    const first = poolAt(2, 3);
+    const second = { ...poolAt(10, 3), rimColor: '#f0be22' };
+    try {
+      const disks = runtime(undefined, 71, false, { spill: first }).session.actors.acidDisks;
+      effects.sync([], [...disks, second], base.actors, 0);
+      const colors: string[] = [];
+      effects.group.traverseVisible((object) => {
+        if (object instanceof Mesh && object.geometry instanceof RingGeometry) {
+          colors.push(`#${object.material.color.getHexString()}`);
+        }
+      });
+      expect(colors).toEqual([first.rimColor, second.rimColor]);
+    } finally {
+      effects.dispose();
+      terrain.dispose();
+    }
+  });
+
+  it('suspends permanent burns when an adjacent column unloads and resumes on return', () => {
+    const spill = poolAt(2, 3);
+    const brick = base.blockIds.get('brick')!;
+    const publication = new SimulationTerrain(
+      fixtureTerrain({
+        scale,
+        floor: 0,
+        blocks: { grass: brick, dirt: brick, rock: brick, sand: brick, water: brick },
+      }),
+    );
+    for (let x = -1; x <= 1; x++) {
+      for (let z = -1; z <= 1; z++) {
+        publication.arrive(x, z);
+      }
+    }
+    const h = runtime(undefined, 71, false, { spill, publication });
+    const actor = h.session.actorStore.get(h.session.actors.add(shambler, [...spill.pos]))!;
+    h.frames(6);
+    expect(actor.body.onGround).toBe(true);
+    publication.unload(1, 1);
+    const before = actor.regions.leftLeg!;
+    h.frames(30);
+    expect(actor.tier).toBe('unloaded');
+    expect(h.session.actors.acidDisks).toHaveLength(1);
+    expect(actor.regions.leftLeg).toBe(before);
+    publication.arrive(1, 1);
+    h.frames(6);
+    expect(actor.regions.leftLeg).toBeLessThan(before);
+  });
+
+  it('keeps the environmental contact when an overlapping spit expires', () => {
+    const [x, , z] = missedSpit().session.actors.acidPuddles[0]!.pos;
+    const [dx, , dz] = poolAt(0, 0).pos;
+    const h = runtime(undefined, 71, false, { spill: poolAt(Math.round(x - dx), Math.round(z - dz)) });
+    h.release();
+    h.sidestep();
+    h.land();
+    h.walkTo(h.session.actors.acidPuddles[0]!.pos);
+    const active = () => contacts(h).filter((source) => source.remaining === undefined);
+    expect(active()).toHaveLength(4);
+    h.frames(Math.ceil((spitter.acidSpit!.puddle.lifetimeSimSeconds + 1) * 60));
+    expect(h.session.actors.acidPuddles).toHaveLength(0);
+    expect(active().map((source) => source.cause)).toEqual(['fixture spill', 'fixture spill']);
+  });
+});
 
 describe('acid puddle', () => {
   it('wear, wound and severing outcomes depend on simulated exposure rather than frame size', () => {
@@ -425,8 +619,8 @@ describe('acid puddle', () => {
     expect(h.session.sim.body.pain.felt).toBeGreaterThan(0);
   });
 
-  it('lets a player in acid-impervious boots stand in it unharmed and unrefused', () => {
-    const h = missedSpit();
+  it.each(['site', 'spit'])('lets a player in boots stand unharmed and unrefused: %s', (source) => {
+    const h = source === 'site' ? runtime(undefined, 71, false, { spill: poolAt(2, 3) }) : missedSpit();
     const worn = ['jeans', 'rubber_boots'].map((type) => {
       const item = h.session.inventory.create(type);
       expect(h.session.inventory.add(item, { kind: 'worn' })).toBe(true);
@@ -435,9 +629,9 @@ describe('acid puddle', () => {
     const { health } = h.session.sim.body;
     const contacts = vi.spyOn(h.session.sim, 'expose');
     h.burns.mockClear();
-    h.walkTo(h.session.actors.acidPuddles[0]!.pos);
+    h.walkTo(h.session.actors.acidDisks[0]!.pos);
     h.frames(30);
-    expect(h.session.actors.acidPuddles).toHaveLength(1);
+    expect(h.session.actors.acidDisks).toHaveLength(1);
     expect(contacts).toHaveBeenCalled();
     expect(h.burns).not.toHaveBeenCalled();
     expect(h.session.sim.body.health).toBeGreaterThanOrEqual(health);
@@ -447,9 +641,9 @@ describe('acid puddle', () => {
     expect(h.session.sim.actions.startWait()).toBeUndefined();
   });
 
-  it('burns a shambler standing in it but not an acid-immune zombie', () => {
-    const h = missedSpit();
-    const { pos } = h.session.actors.acidPuddles[0]!;
+  it.each(['site', 'spit'])('burns a shambler but not an acid-immune zombie: %s', (source) => {
+    const h = source === 'site' ? runtime(undefined, 71, false, { spill: poolAt(2, 3) }) : missedSpit();
+    const { pos } = h.session.actors.acidDisks[0]!;
     const ordinary = h.session.actorStore.get(h.session.actors.add(shambler, [...pos]))!;
     const immune = h.session.actorStore.get(h.session.actors.add(resistant, [...pos]))!;
     const before = { ...ordinary.regions };
@@ -467,19 +661,7 @@ describe('acid puddle', () => {
     original.frames(4);
     const snapshot = original.session.snapshot({ worldId: 'fixture_world', characterId: 'fixture_character' });
     expect(snapshot.world.actors.acidPuddles).toHaveLength(1);
-    const version = {
-      simulationHash: 'a'.repeat(64),
-      schemaVersion: SAVE_SCHEMA_VERSION,
-      generators: {},
-      contentPacks: [{ id: 'fixture.pack', version: '1', canonicalHash: '0'.repeat(64) }],
-    };
-    const bytes = await encodeSave(snapshot, {
-      generation: 1,
-      version,
-      worldOptions: { blockSize: scale.blockSize, site: 'forest', storeys: 1, density: null },
-      buildRevision: 'fixture',
-    });
-    const decoded = await decodeSave(bytes, { version, contentLookup: () => true });
+    const decoded = await diskSave(snapshot);
     const restored = runtime(decoded.snapshot);
     original.burns.mockClear();
     expect(restored.session.actors.acidPuddles).toEqual(original.session.actors.acidPuddles);

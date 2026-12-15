@@ -1,16 +1,26 @@
 // Static spatial acceptance, not recipe closure and not runtime navigation. Doors may be opened.
 import { BlockEntities, boardableDoor, isBodyDoor } from './blockEntities.ts';
+import { claimed } from './capabilities.ts';
 import { type ClimbLink, climbCertificate } from './climbCertificate.ts';
 import type { Registry } from './content.ts';
 import type { Vec3 } from './coords.ts';
 import { Inventory } from './inventory.ts';
-import { pileInReach, reachTuning } from './reach.ts';
+import { pileInReach, reachTuning, standingChestMetres } from './reach.ts';
 import type { StairDef } from './schema.ts';
 import { TEMPLATE_BLOCK_SIZE } from './settlementSpawns.ts';
+import { spillAt } from './siteSpill.ts';
 import { actorBodyDimensions, spawnOverlappingSolidBlock } from './spawnClearance.ts';
 import { type FlightPlan, planFlight, STAIR_BODY_HALF_WIDTH, STAIR_BODY_HEIGHT } from './stairFlight.ts';
 import { ownershipCell } from './templateOwnership.ts';
-import { type CompiledTemplate, cellsOf, type Facing, type Placement, placedPieces, placedPoint } from './templates.ts';
+import {
+  type CompiledTemplate,
+  cellsOf,
+  type Facing,
+  type Placement,
+  placedBlockAt,
+  placedPieces,
+  placedPoint,
+} from './templates.ts';
 
 const BODY_HEIGHT = STAIR_BODY_HEIGHT;
 const BODY_HALF_WIDTH = STAIR_BODY_HALF_WIDTH;
@@ -373,6 +383,42 @@ export const templateDoorIssues = (registry: Registry, template: CompiledTemplat
   });
 };
 
+export const templateSpillIssues = (registry: Registry, template: CompiledTemplate): SpatialIssue[] => {
+  if (!template.pieces.some((piece) => piece.spill)) {
+    return [];
+  }
+  const space = new TemplateSpace(registry, template);
+  const [sx, , sz] = template.size;
+  const issues: SpatialIssue[] = [];
+  for (const piece of template.pieces) {
+    if (!piece.spill) {
+      continue;
+    }
+    const path = `.pieces[${piece.pos.join(',')}].spill`;
+    const { damageKind, radiusMetres } = piece.spill;
+    if (!registry.damageKinds.has(damageKind)) {
+      issues.push([path, `unknown damage kind "${damageKind}"`]);
+    }
+    if (2 * radiusMetres > Math.min(sx, sz) * TEMPLATE_BLOCK_SIZE) {
+      issues.push([path, 'spill exceeds template']);
+      continue;
+    }
+    const { pos, floor } = spillAt(piece, piece.spill, TEMPLATE_BLOCK_SIZE, (cell) =>
+      placedBlockAt({ template, origin: [0, 0, 0], turn: 0 }, cell),
+    );
+    if (
+      !space.standing(pos) ||
+      floor.some(
+        ({ cell: [x, y, z], original }) =>
+          original === undefined || !space.solids.has(original) || space.occupied(x, y + 1, z, false),
+      )
+    ) {
+      issues.push([path, 'spill needs clear space on a solid floor']);
+    }
+  }
+  return issues;
+};
+
 export const templateSpawnClearanceIssues = (registry: Registry, template: CompiledTemplate): SpatialIssue[] => {
   const space = new TemplateSpace(registry, template);
   const [sx, sy, sz] = template.size;
@@ -441,6 +487,9 @@ export const templateClimbCertificate = (
     }
   }
   for (const piece of placedPieces(placement)) {
+    if (registry.furniture.get(piece.furniture)?.corpse) {
+      continue;
+    }
     entities.add({
       type: piece.furniture,
       pos: piece.pos,
@@ -576,6 +625,17 @@ export const templateWalkingRoutes = (
 export const templateWalkingRoute = (registry: Registry, template: CompiledTemplate, from: Vec3, to: Vec3): boolean =>
   templateWalkingRoutes(registry, template, from, [to])[0]!;
 
+type TemplateObstacleQuery = Pick<TemplateSpace, 'occupied'>;
+
+export const templateReachObstacles = (
+  registry: Registry,
+  template: CompiledTemplate,
+  space: TemplateObstacleQuery = new TemplateSpace(registry, template),
+) => ({
+  blockSize: TEMPLATE_BLOCK_SIZE,
+  obstacles: { isSolid: (x: number, y: number, z: number) => space.occupied(x, y, z, true), version: 0 },
+});
+
 export const templateReachableStandingPositions = (
   registry: Registry,
   template: CompiledTemplate,
@@ -603,8 +663,8 @@ export const templateGroundLootIssues = (registry: Registry, template: CompiledT
   }
   const space = new TemplateSpace(registry, template);
   const inventory = new Inventory(registry);
-  if (!reachTuning(registry)) {
-    return [['.groundLoot', 'ground loot needs player inventory reach tuning']];
+  if (!(reachTuning(registry) && claimed(registry.player, 'player'))) {
+    return [['.groundLoot', 'ground loot needs player inventory reach tuning and the player body']];
   }
   const issues: SpatialIssue[] = [];
   const poses = Object.values(template.anchors ?? {})
@@ -635,11 +695,8 @@ export const templateGroundLootIssues = (registry: Registry, template: CompiledT
         {
           inventory,
           position: feet,
-          blockSize: TEMPLATE_BLOCK_SIZE,
-          obstacles: {
-            isSolid: (bx, by, bz) => space.occupied(bx, by, bz, true),
-            version: 0,
-          },
+          chestHeightMetres: standingChestMetres(registry),
+          ...templateReachObstacles(registry, template, space),
         },
         point.pos,
       )

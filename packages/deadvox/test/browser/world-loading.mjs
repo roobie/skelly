@@ -1,5 +1,5 @@
-// Loading owns its work-scaled deadline; the enclosing browser stage bounds a missing verdict.
-// An animation-frame poll or another readiness deadline would fail on renderer speed instead of loading work.
+// Only ready and failed are verdicts; slow keeps waiting within the enclosing browser stage's sole bound.
+// An animation-frame poll or a separate readiness deadline would reject healthy work on a slow renderer.
 /** @typedef {{ evaluate: (observe: () => Promise<void>) => Promise<void> }} LoadingPage */
 /**
  * @param {LoadingPage} page

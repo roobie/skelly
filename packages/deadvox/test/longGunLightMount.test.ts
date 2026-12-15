@@ -12,6 +12,7 @@ import { Group, Object3D, PerspectiveCamera, Scene, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
 import { BASE_CLOCK } from './dayPhaseFixture.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { CALIBRATED_NEAR_FIELD_M } from './flashlightFixture.ts';
 import { createPlayerBody } from './playerFixture.ts';
 import { Simulation } from './simulationFixture.ts';
@@ -52,7 +53,13 @@ const setup = () => {
   const handling = new FirearmAttachmentHandling(inventory, queue, () => [0, 0, 0]);
   const sim = new Simulation({ seed: 1 });
   const survival = new Survival(sim, inventory, queue, {
-    reach: bindReach({ inventory, position: [0, 0, 0], blockSize: 1, clock: BASE_CLOCK }),
+    reach: bindReach({
+      chestHeightMetres: FIXTURE_CHEST_METRES,
+      inventory,
+      position: [0, 0, 0],
+      blockSize: 1,
+      clock: BASE_CLOCK,
+    }),
     feet: () => ({ kind: 'pile', pos: [0, 0, 0] }),
     notice: () => undefined,
     readingLight: () => undefined,
@@ -83,7 +90,13 @@ describe('a light mount on a long gun', () => {
     const queue = new HandlingQueue(inventory);
     const sim = new Simulation({ seed: 1 });
     const position: [number, number, number] = [0, 0, 0];
-    const reach = bindReach({ inventory, position, blockSize: 1, clock: BASE_CLOCK });
+    const reach = bindReach({
+      chestHeightMetres: FIXTURE_CHEST_METRES,
+      inventory,
+      position,
+      blockSize: 1,
+      clock: BASE_CLOCK,
+    });
     sim.actions.craft = craftActionHooks(inventory, character, reach, {
       feet: () => position,
       calendar: () => sim.calendar,

@@ -6,7 +6,7 @@ import { coreRefusal, type Refusal } from './coreText.ts';
 import { resolveDestructibleHit } from './destructibleHit.ts';
 import { damageAtCondition } from './items.ts';
 import type { BlockMaterialDef } from './schema.ts';
-import { freezeSnapshot } from './snapshotData.ts';
+import { freezeSnapshot, warnRestoreIssue } from './snapshotData.ts';
 import { NOT_LOADED, type TerrainRead } from './terrainRead.ts';
 import type { World } from './world.ts';
 
@@ -142,11 +142,6 @@ export interface SavedBlockDamage {
   nextEpoch: number;
   entries: { cell: Vec3; damage: number; epoch: number }[];
 }
-
-const warnRestoreIssue = (issue: string): void => {
-  // biome-ignore lint/suspicious/noConsole: discarded corrupt save data must remain visible in diagnostics without a UI subscriber.
-  console.warn(issue);
-};
 
 const keyOf = (cell: Readonly<Vec3>): string => cell.join(',');
 const validCell = (cell: Readonly<Vec3>): boolean => cell.length === 3 && cell.every(Number.isSafeInteger);

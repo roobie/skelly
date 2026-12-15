@@ -1,4 +1,4 @@
-import { type FigureDef, HELD_DISPLAY_KIND, type ModelDef } from '@skelly/engine/content';
+import { type FigureDef, figurePartModels, HELD_DISPLAY_KIND, type ModelDef } from '@skelly/engine/content';
 import {
   actionClock,
   defOf,
@@ -42,13 +42,14 @@ import {
   magazineMotion,
   partMatrixAt,
   partPointAt,
-  poseActionParts,
   posePartShares,
+  poseParts,
   poseRevolverParts,
-  pressCheckAt,
+  pressCheckWithCover,
   rackGrip,
   revolverOpenAmount,
   sampleActionPose,
+  shutCoverClock,
   slideTravel,
 } from './firearmModel.ts';
 import { grabPose } from './grabPose.ts';
@@ -90,7 +91,7 @@ const THUMB_PRESS_WRIST: Vec3 = [-0.05, 0.012, 0.01];
 
 export interface HeldFirearmPose {
   readonly uid: number;
-  readonly mode: FirearmMode | 'load' | 'magazine' | 'press-check' | 'revolver';
+  readonly mode: FirearmMode | 'load' | 'magazine' | 'press-check' | 'shut-cover' | 'revolver';
   readonly revolver?: import('@skelly/engine/inventory').RevolverFrame;
   readonly elapsed: number;
   readonly duration?: number;
@@ -831,13 +832,15 @@ export class ActorAnimator {
     if (!action) {
       return;
     }
-    const clip = definition?.gun?.pressCheck;
-    if (clip && frame?.mode === 'press-check') {
-      this.posePressCheck(uid, parts, pressCheckAt(clip, frame));
+    // The port cover stands as the gun's shared state says, never as one view of it does.
+    const coverNode = definition?.gun?.portCover?.node;
+    const cover = coverNode ? { node: coverNode, open: item?.firearm?.portCoverOpen === true } : undefined;
+    if (this.poseCoverJob(uid, parts, frame, { clip: definition?.gun?.pressCheck, cover })) {
       return;
     }
     const pose = sampleActionPose(action, frame);
-    poseActionParts(parts, pose);
+    const coverClock = cover?.open ? 1 : 0;
+    poseParts(parts, (part) => (part.id === cover?.node ? coverClock : pose.clockOf(part)));
     this.updatePump(uid, frame, pose);
     const held = this.shown.get(uid);
     if (held && !this.pumpModels.has(uid)) {
@@ -893,6 +896,43 @@ export class ActorAnimator {
     this.reachOffHand(uid, held, reach > 0 ? { point: point.divideScalar(reach), reach } : undefined);
   }
 
+  /** Poses a press check or a shut-cover job, the jobs whose hand works the port; false when neither is playing. */
+  private poseCoverJob(
+    uid: number,
+    parts: readonly HeldActionPart[],
+    frame: HeldFirearmPose | undefined,
+    {
+      clip,
+      cover,
+    }: {
+      readonly clip: NonNullable<ModelDef['gun']>['pressCheck'];
+      readonly cover: { readonly node: string; readonly open: boolean } | undefined;
+    },
+  ): boolean {
+    if (clip && frame?.mode === 'press-check') {
+      this.posePressCheck(uid, parts, pressCheckWithCover(clip, frame, cover));
+      return true;
+    }
+    if (cover && frame?.mode === 'shut-cover') {
+      this.poseShutCover(uid, parts, cover.node, frame);
+      return true;
+    }
+    return false;
+  }
+
+  /** The shut-cover job: the cover eases shut while the off hand rests at the port that shuts it. */
+  private poseShutCover(uid: number, parts: readonly HeldActionPart[], node: string, frame: HeldFirearmPose): void {
+    const clock = shutCoverClock(frame);
+    poseParts(parts, (part) => (part.id === node ? clock : 0));
+    const held = this.shown.get(uid);
+    if (!held) {
+      return;
+    }
+    held.updateMatrixWorld(true);
+    const port = this.portPoint(uid);
+    this.reachOffHand(uid, held, port ? { point: port, reach: 1 } : undefined);
+  }
+
   /** The held gun's ejection port in world space, from its model's anchor. */
   private portPoint(uid: number): Vector3 | undefined {
     const item = this.itemByUid(uid);
@@ -911,7 +951,8 @@ export class ActorAnimator {
   ): OffHandGrip | undefined {
     // A handle of its own moves only by hand; otherwise the hand works the carrier, as on an AK.
     const handle =
-      parts.find((part) => !part.modes.includes('fire')) ?? parts.find((part) => part.modes.includes('hand'));
+      parts.find((part) => part.modes.includes('hand') && !part.modes.includes('fire')) ??
+      parts.find((part) => part.modes.includes('hand'));
     const { reach, simSeconds } = rackGrip(action, frame.elapsed, frame.duration);
     const parent = handle?.node.parent;
     if (!(handle?.motion && parent && reach > 0)) {
@@ -1243,9 +1284,12 @@ export class ActorAnimator {
   /** Rebuilds what's held when the hands changed or a model loaded. */
   private sync(activeEmpty: boolean): void {
     const { right, left } = this.inventory.hands;
-    // Charge drain and unrelated model loads must not discard the materials' compiled programs.
+    // Charge drain and unrelated model loads must not discard the materials' compiled programs. An arm is rigged only
+    // once every model it is made of has loaded, the ones mounted on it too.
     const version = JSON.stringify([
-      ...(['rightArm', 'leftArm'] as const).map((part) => this.models?.has(this.figure.limbs[part].model)),
+      ...(['rightArm', 'leftArm'] as const).map((part) =>
+        figurePartModels(this.figure, part).map((id) => this.models?.has(id)),
+      ),
       ...[right, left].map((item) => {
         if (!item) {
           return null;

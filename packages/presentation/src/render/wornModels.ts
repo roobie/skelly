@@ -57,6 +57,18 @@ const wornEntries = (registry: Registry, item: Item, fit: string | undefined): W
     return { owner, entry, look };
   });
 
+/** The models a worn entry draws. */
+const drawnModels = ({ entry, look }: WornEntry): string[] =>
+  look ? [look.model, ...look.slots.flatMap((fitted) => fitted.model ?? [])] : [entry.model];
+
+/** Every model the items in `worn` draw on a figure, so a drawing of them can wait for exactly those. */
+export const wornModelIds = (registry: Registry, worn: WornPresentation['worn']): string[] => {
+  const fit = wornFigureFit(registry, worn);
+  return Object.values(worn).flatMap((item) =>
+    item ? wornEntries(registry, item, fit).flatMap((entry) => drawnModels(entry)) : [],
+  );
+};
+
 export class WornModels {
   private readonly figure: FigureDef;
   private readonly models: ModelLibrary;
@@ -85,14 +97,12 @@ export class WornModels {
       const entries = item ? wornEntries(source!.registry, item, fit) : [];
       const available = entries.filter(({ entry }) => this.frames.has(entry.frame));
       const key = JSON.stringify(
-        available.map(({ owner, entry, look }) => [
-          owner.uid,
-          owner.type,
-          entry,
-          look?.key,
-          (look ? [look.model, ...look.slots.flatMap((fitted) => fitted.model ?? [])] : [entry.model]).map((id) =>
-            this.models.has(id),
-          ),
+        available.map((drawn) => [
+          drawn.owner.uid,
+          drawn.owner.type,
+          drawn.entry,
+          drawn.look?.key,
+          drawnModels(drawn).map((id) => this.models.has(id)),
         ]),
       );
       const previous = this.attachments.get(slot);

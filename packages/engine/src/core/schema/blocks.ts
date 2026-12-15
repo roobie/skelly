@@ -195,6 +195,17 @@ export const BlockSchema = strictObject({
   soundBlocking: optional(vBoolean()),
   /** A medium the body can be in, such as water; never derived from `solid`, since air is not solid either. */
   liquid: optional(vBoolean()),
+  /**
+   * Cells of ground a one-block rise of this block eases over, 0 when omitted: a hard edge. See
+   * `packages/deadvox/docs/decisions/0013-ramps-over-voxel-steps.md`, "Decision".
+   */
+  rampLength: optional(Count),
+  /**
+   * Whose slopes may lie on this block, stated exactly when it has a ramp length: any raised block that eases, or only
+   * its own block, so a verge above tidy paving keeps a square edge while the paving still eases its own rises. See
+   * `packages/deadvox/docs/decisions/0013-ramps-over-voxel-steps.md`, "Decision".
+   */
+  slopesFrom: optional(picklist(['any', 'own'], 'slopesFrom must be any or own')),
   meleePass: optional(
     strictObject({
       motions: array(picklist(MELEE_MOTIONS)),

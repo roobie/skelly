@@ -6,6 +6,8 @@ import { type BashOutcome, BlockEntities, makeScale, type SolidAt, type Vec3, Wo
 import { expect, it } from 'vitest';
 import { baseContentSources, stackActorFigureFiles } from './baseContentFiles.ts';
 import { fixtureMaterials, fixtureSounds } from './economyFixtures.ts';
+import { bodyStrikeClass, withMeleeClasses } from './fixtures/bodyStrike.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { physicsFor } from './playerFixture.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
 import { ActorSystem } from './zombieSystemFixture.ts';
@@ -57,9 +59,9 @@ const bashAtDoor = (outcome: BashOutcome, { restoreAfterFirstBlow = false, secon
     FLOOR(x, y, z) || (z === 0 && y >= 1 && y <= 4 && (x < 4 || x > 5)) || entities.isSolid(x, y, z);
   const home: Vec3 = [5, 1, 6];
   const hum = { key: 'fixture-plant', pos: [5, 1, -14] as Vec3, radiusMetres: 20 / SHAMBLER.agent!.hearing };
-  // The arrival radius reaches from home to the hum, so the horde held at the door is always inside it.
-  const hordeArrivalRadiusMetres = (home[2] - hum.pos[2]) * SCALE.blockSize;
-  const type = { ...SHAMBLER, strength: 5, agent: { ...SHAMBLER.agent!, hordeArrivalRadiusMetres } };
+  // Exercise harmful blows outside the radius and the resisted cap inside it.
+  const hordeArrivalRadiusMetres = outcome === 'damaged' ? 2 : (home[2] - hum.pos[2]) * SCALE.blockSize;
+  const type = { ...SHAMBLER, agent: { ...SHAMBLER.agent!, hordeArrivalRadiusMetres } };
   const sense = (): PlayerSense => ({
     pos: [1000, 1, 1000],
     facing: [0, 0, 1],
@@ -67,6 +69,7 @@ const bashAtDoor = (outcome: BashOutcome, { restoreAfterFirstBlow = false, secon
     lit: false,
     lightSeenFrom: 40,
     eyeHeightMetres: 1.3,
+    chestHeightMetres: FIXTURE_CHEST_METRES,
     stance: 'standing',
     soundSources: [hum],
   });
@@ -90,7 +93,7 @@ const bashAtDoor = (outcome: BashOutcome, { restoreAfterFirstBlow = false, secon
       bashObstacle: () => {
         blows += 1;
         blowTimes.push(elapsed);
-        return outcome;
+        return { outcome, shoved: false };
       },
       bashableAhead: (ahead) => entities.pieceTouching(ahead) !== undefined,
     });
@@ -127,9 +130,8 @@ const bashAtDoor = (outcome: BashOutcome, { restoreAfterFirstBlow = false, secon
 it('keeps a horde committed to a hum while a member damages the door that holds it from the source', () => {
   const { member, metres, hordeArrivalRadiusMetres, blows, leftSoundAt, horde } = bashAtDoor('damaged');
 
-  // Held at the door inside the arrival radius past the resisted hold and several stall times: only harm keeps it.
   expect(member.body.pos[2]).toBeGreaterThan(0);
-  expect(metres).toBeLessThanOrEqual(hordeArrivalRadiusMetres);
+  expect(metres).toBeGreaterThan(hordeArrivalRadiusMetres);
   expect(blows).toBeGreaterThan(TOTAL_SIM_SECONDS / hordeArrivalStallSimSeconds);
   expect(leftSoundAt).toBeUndefined();
   expect(horde).toMatchObject({ mode: 'noise', habituated: [] });
@@ -154,13 +156,16 @@ it('lets a horde give up a hum once blows that do the door no harm have held it 
   expect(leftSoundAt).toBeGreaterThanOrEqual(hordeResistedBashHoldSimSeconds);
 });
 
-const actorBashSounds = (strength: number) => {
+const BASH_STRIKE = 'horde_bash_strike';
+
+/** Sounds played while one shambler bashes the door with a strike of `impulse`. */
+const actorBashSounds = (impulse: number) => {
   const played: SoundEmission[] = [];
   let session: ReturnType<typeof createSession>;
   const solid: SolidAt = (x, y, z) =>
     FLOOR(x, y, z) || (z === 0 && y >= 1 && y <= 4 && (x < 4 || x > 5)) || session.inventory.entities.isSolid(x, y, z);
   session = createSession({
-    registry,
+    registry: withMeleeClasses(registry, bodyStrikeClass(BASH_STRIKE, { impulse })),
     actorFigureFiles: stackActorFigureFiles(registry),
     world: new World(),
     isSolid: solid,
@@ -184,7 +189,7 @@ const actorBashSounds = (strength: number) => {
     onRead: () => undefined,
   });
   session.inventory.entities.add({ type: 'bash_door', pos: [4, 1, 0], size: [2, 4, 1], facing: 'n' });
-  session.actors.add({ ...SHAMBLER, strength }, [5, 1, 6], [0, 0, -1]);
+  session.actors.add({ ...SHAMBLER, bashStrike: BASH_STRIKE }, [5, 1, 6], [0, 0, -1]);
   for (let frame = 0; frame < 60 * 20; frame++) {
     session.actors.tick(1 / 60, frame / 60);
   }

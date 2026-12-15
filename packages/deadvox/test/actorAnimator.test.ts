@@ -43,6 +43,7 @@ import {
 import { expect, it, vi } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
 import { loadFigureModels } from './figureModels.ts';
+import { firearmCertifyingItem, isCertifiedAnywhere } from './firearmAttachmentFixture.ts';
 import { fitFixtureOptic, fixtureStart } from './fixtures/debugStarts.ts';
 import { heldState } from './heldState.ts';
 import { createPlayerBody } from './playerFixture.ts';
@@ -50,9 +51,9 @@ import { createPlayerBody } from './playerFixture.ts';
 vi.mock('@skelly/presentation/internal/render/magazineLoadPose.ts', { spy: true });
 vi.mock('@skelly/presentation/internal/render/armRig.ts', { spy: true });
 
-// The scoped default is a rifle whose rail takes the 1-6x scope once its iron sights come off.
-const SCOPED_RIFLE = 'rifle_assault';
+// The scoped default is whichever gun certifies the 1-6x scope, fitted once its iron sights come off.
 const SCOPE = 'optic_lpvo_1_6x';
+const SCOPED_RIFLE = firearmCertifyingItem(baseRegistry(), SCOPE);
 
 const fixture = async (
   firearm = true,
@@ -61,7 +62,9 @@ const fixture = async (
 ) => {
   const base = baseRegistry();
   const optic = requestedOptic ?? (firearm && !firearmType ? SCOPE : undefined);
-  const gun = base.items.get(firearmType ?? SCOPED_RIFLE);
+  const gun = base.items.get(
+    firearmType ?? (requestedOptic ? firearmCertifyingItem(base, requestedOptic) : SCOPED_RIFLE),
+  );
   if (!gun) {
     throw new Error('Need a firearm source');
   }
@@ -327,7 +330,7 @@ it.each(['rifle_hunting', 'pump_shotgun', 'rifle_assault', 'rifle_ak', 'pistol_s
         for (const [phase, aimFrame] of envelope.entries()) {
           const ads = { model, side: 'right' as const, aimFrame, aim: 1 };
           const body = playerLookPose({ figure, models: f.registry.models, pitch: 0, stance, ads });
-          const cameraPose = adsCameraEye({ figure, pose: body, ads, pitch: 0 });
+          const cameraPose = adsCameraEye({ figure, pose: body, ads });
           f.world.sync({
             ...f.actor,
             yaw: 0,
@@ -609,7 +612,7 @@ const unityOpticTypes = (): string[] => {
   const types = [...registry.items.values()]
     .filter((item) => {
       const attachment = item.model ? registry.models.get(item.model)?.gun?.attachment : undefined;
-      if (attachment?.kind !== 'optic') {
+      if (attachment?.kind !== 'optic' || !isCertifiedAnywhere(registry, item.id)) {
         return false;
       }
       const range = attachment.properties.magnification;

@@ -6,15 +6,29 @@ import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { launchChromium } from './chromium.mjs';
 import { createStageServer, listeningPort } from './stageServer.mjs';
+import { CONTACT_GROUP_PREFIX, defaultGroups } from './vehicle-feasibility-groups.mjs';
 
 /**
  * @import { Browser } from 'playwright'
+ * @import * as ContactModels from '../../src/debug/driveSpike/contactModels.ts'
  * @import * as Runner from '../../src/feasibility/runner.ts'
  * @import * as Trace from '../../src/feasibility/trace.ts'
  * @import * as Fingerprint from '../../tools/simulationFingerprint.ts'
  */
 
 const { firefox, webkit } = await import('playwright');
+
+/** A group's name is the first word of its step; the rest are the engines the step is limited to. */
+const groupNames = [...new Set(defaultGroups.map((step) => step.slice(0, `${step} `.indexOf(' '))))];
+const groups = [...groupNames, 'local-rapier'];
+const args = process.argv.slice(2);
+const group = args[0] !== undefined && groups.includes(args[0]) ? args.shift() : undefined;
+assert(
+  args.every((engine) => engine === 'node' || ['chromium', 'firefox', 'webkit'].includes(engine)),
+  `usage: vehicle-feasibility.mjs [${groups.join('|')}] [node|chromium|firefox|webkit ...]`,
+);
+const selected = args;
+const selectedGroups = group === undefined ? groupNames : [group];
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const vite = await createStageServer({
@@ -50,25 +64,32 @@ const engines = {
 try {
   await vite.listen();
   await mkdir(artifactDirectory, { recursive: true });
-  if (process.argv.includes('--driving')) {
-    const { runDrivingProbes } = await import('./vehicle-driving.mjs');
-    await runDrivingProbes(
-      vite,
-      engines,
-      process.argv.slice(2).filter((argument) => argument !== '--driving'),
+  const contactGroups = selectedGroups.filter((name) => name.startsWith(CONTACT_GROUP_PREFIX));
+  if (selectedGroups.includes('driving') || contactGroups.length > 0) {
+    const { runContactReplays, runDrivingProbes } = await import('./vehicle-driving.mjs');
+    const { CONTACT_MODEL_NAMES } = /** @type {typeof ContactModels} */ (
+      await vite.ssrLoadModule('/src/debug/driveSpike/contactModels.ts')
     );
-  } else if (process.argv.includes('--local-rapier')) {
-    const { runLocal } = await import('../../tools/rapier-f64/local.mjs');
-    await runLocal(
-      vite,
-      engines,
-      process.argv.slice(2).filter((argument) => argument !== '--local-rapier'),
+    // A contact model without a group would never be compared across engines.
+    assert.deepEqual(
+      new Set(groupNames.filter((name) => name.startsWith(CONTACT_GROUP_PREFIX))),
+      new Set(CONTACT_MODEL_NAMES.map((model) => `${CONTACT_GROUP_PREFIX}${model}`)),
+      'a contact group for each contact model',
     );
-  } else {
-    const { runDrivingProbes } = await import('./vehicle-driving.mjs');
-    await runDrivingProbes(vite, engines, process.argv.slice(2));
+    if (selectedGroups.includes('driving')) {
+      await runDrivingProbes(vite, engines, selected);
+    }
+    for (const name of contactGroups) {
+      const model = /** @type {ContactModels.ContactModelName} */ (name.slice(CONTACT_GROUP_PREFIX.length));
+      // biome-ignore lint/performance/noAwaitInLoops: models run serially to avoid competing workloads
+      await runContactReplays(vite, engines, selected, model);
+    }
+  }
+  if (selectedGroups.includes('f64') || selectedGroups.includes('local-rapier')) {
     const { runLocal } = await import('../../tools/rapier-f64/local.mjs');
-    await runLocal(vite, engines, process.argv.slice(2), false);
+    await runLocal(vite, engines, selected, group === 'local-rapier');
+  }
+  if (selectedGroups.includes('moving-body')) {
     const { runSuite } = /** @type {typeof Runner} */ (await vite.ssrLoadModule('/src/feasibility/runner.ts'));
     const { firstDivergence } = /** @type {typeof Trace} */ (await vite.ssrLoadModule('/src/feasibility/trace.ts'));
     const fingerprint = /** @type {typeof Fingerprint} */ (await vite.ssrLoadModule('/tools/simulationFingerprint.ts'));
@@ -97,7 +118,6 @@ try {
     );
     assert.deepEqual(baseline.differences, [null, null, null], 'Node schedule/restore agreement');
     const port = listeningPort(vite);
-    const selected = process.argv.slice(2);
     for (const engine of (selected.length > 0 ? selected : Object.keys(engines)).filter((name) => name !== 'node')) {
       const launch = Object.hasOwn(engines, engine) ? engines[engine] : undefined;
       assert(launch, `Unknown engine: ${engine}`);
@@ -106,10 +126,14 @@ try {
       try {
         const page = await browser.newPage();
         await page.goto(`http://127.0.0.1:${port}/test/browser/vehicle-feasibility.html`);
-        const suite = await page.evaluate(async (identity) => {
-          const { runSuite: browserSuite } = await import('/src/feasibility/runner.ts');
-          return browserSuite(identity);
-        }, build);
+        /** @type {ReturnType<typeof Runner.runSuite>} */
+        const suite = JSON.parse(
+          await page.evaluate(async (identity) => {
+            const { runSuite: browserSuite } = await import('/src/feasibility/runner.ts');
+            // Transport the exact traces as JSON instead of Playwright's recursive object protocol.
+            return JSON.stringify(browserSuite(identity));
+          }, build),
+        );
         const difference = firstDivergence(baseline.regular.traces, suite.regular.traces) ?? null;
         await writeFile(
           new URL(`${engine}.json`, artifactDirectory),

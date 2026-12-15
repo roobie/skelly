@@ -8,7 +8,9 @@ import { buildRegistry } from '@skelly/engine/content';
 import { launcherModCatalogue } from '@skelly/engine/modCatalogue';
 import { admitPacks, compareCodeUnits, packContentHash } from '@skelly/engine/packs';
 import { expect, it } from 'vitest';
-import { compileJsonnetFile } from '../../../tools/jsonnet/index.mjs';
+import { consumed } from '../../../tools/content/lib/built-pack.ts';
+import { packManifest } from '../../../tools/content/lib/pack-manifest.ts';
+import { usedModels } from '../../../tools/content/lib/used-models.ts';
 import { validate } from '../src/cli/validate.ts';
 import { bundledPacks } from '../src/product/packs.ts';
 import { declaredAssetGlobsPlugin } from '../tools/declaredAssetGlobsPlugin.ts';
@@ -165,6 +167,18 @@ it('lists a newly shipped opt-in pack in the launcher catalogue by its id, and n
     expect(folderMods).toContain('fixture.opt-in');
     expect(folderMods).not.toContain('fixture.default');
   });
+});
+
+it('marks as start mods exactly the opt-in packs whose own files hold one start row', () => {
+  const bundled = JSON.parse(readFileSync(resolve(import.meta.dirname, '../src/config/bundled-mods.json'), 'utf8'));
+  const rows = (count: number) => [{ data: { starts: Array.from({ length: count }, (_, i) => ({ id: `s${i}` })) } }];
+  const { startMods } = launcherModCatalogue(bundled, [
+    { manifest: { id: 'fixture.start', optIn: true }, files: [{ data: { layouts: [] } }, ...rows(1)] },
+    { manifest: { id: 'fixture.joiner', optIn: true }, files: rows(0) },
+    { manifest: { id: 'fixture.two-starts', optIn: true }, files: rows(2) },
+    { manifest: { id: 'fixture.default' }, files: rows(1) },
+  ]);
+  expect(startMods).toEqual(['fixture.start']);
 });
 
 const withMultiRootFixture = async (check: (root: string) => void | Promise<void>): Promise<void> => {
@@ -371,31 +385,29 @@ it('leaves an unconsumed released model or take installed without declaring or h
       mkdirSync(join(root, 'built/fixture.built', path, '..'), { recursive: true });
       writeFileSync(join(root, 'built/fixture.built', path), path.endsWith('.json') ? '{}' : 'unused');
     }
-    const jsonnetSource = join(root, 'manifest.jsonnet');
-    writeFileSync(
-      jsonnetSource,
-      `local select = import 'tools/jsonnet/lib/used-models.libsonnet';
-       local built = import 'tools/jsonnet/lib/built-pack.libsonnet';
-       local manifest = import 'tools/jsonnet/lib/pack-manifest.libsonnet';
-       local index = [{id: 'built', file: '${MODEL}', extra: '${auxiliary}'}, {id: 'unused', file: '${unusedModel}'}];
-       local admitted = {models: select(index, [{items: [{model: 'built'}]}]),
-         actorFigures: [{id: 'fixture', body: '${body}', clips: '${clips}', mesh: '${MODEL}'}],
-         sounds: [{id: 'fixture_clink', variants: ['${take}']}]};
-       local selected = built.consumed('fixture.built', [admitted], ${JSON.stringify(release)});
-       {admitted: admitted, pack: manifest(id='fixture.built', tier='theme', content=['rows'],
-         assets={releasedFiles:: selected.files, sources: selected.sources})}`,
-    );
-    const { pack: manifest, admitted } = JSON.parse(compileJsonnetFile(jsonnetSource));
-    expect(manifest.files.map(({ path }: { path: string }) => path).sort()).toEqual(
-      ['rows.json', MODEL, sidecar, auxiliary, body, clips, take].sort(),
-    );
-    expect(manifest.files.map(({ path }: { path: string }) => path)).not.toContain(unusedTake);
+    const index = [
+      { id: 'built', file: MODEL, extra: auxiliary },
+      { id: 'unused', file: unusedModel },
+    ];
+    const admitted = {
+      models: usedModels(index, [{ items: [{ model: 'built' }] }]),
+      actorFigures: [{ id: 'fixture', body, clips, mesh: MODEL }],
+      sounds: [{ id: 'fixture_clink', variants: [take] }],
+    };
+    const selected = consumed('fixture.built', [admitted], release);
+    const manifest = packManifest({
+      id: 'fixture.built',
+      tier: 'theme',
+      content: ['rows'],
+      assets: { releasedFiles: selected.files, sources: selected.sources },
+    });
+    const declared = manifest.files.map(({ path }) => path).sort(compareCodeUnits);
+    expect(declared).toEqual(['rows.json', MODEL, sidecar, auxiliary, body, clips, take].sort(compareCodeUnits));
+    expect(declared).not.toContain(unusedTake);
     writeFileSync(join(root, 'mods/fixture.built/pack/manifest.json'), JSON.stringify(manifest));
     writeFileSync(join(root, 'mods/fixture.built/rows.json'), JSON.stringify(admitted));
     const [pack] = readAvailablePacks(root, EXTERNAL);
-    expect(pack!.files.map(({ source }) => source).sort()).toEqual(
-      manifest.files.map(({ path }: { path: string }) => path).sort(),
-    );
+    expect(pack!.files.map(({ source }) => source).sort(compareCodeUnits)).toEqual(declared);
     expect(existsSync(join(root, 'built/fixture.built', unusedModel))).toBe(true);
     const plugin = declaredAssetGlobsPlugin(root, [pack!], EXTERNAL);
     const transformed = plugin.transform.call(

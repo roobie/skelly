@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import process from 'node:process';
@@ -9,7 +9,6 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const BIOME = join(ROOT, 'node_modules/@biomejs/biome/bin/biome');
-const PLUGIN = 'tools/lint/no-locale-order.grit';
 
 // Lines 1 to 4 each order strings by the runtime's collation; line 5 is the locale-free order; line 6 only
 // mentions the name in a string, which is not a call.
@@ -26,8 +25,7 @@ test('lint fails each call that orders strings by locale, and nothing else', () 
   const dir = mkdtempSync(join(tmpdir(), 'locale-order-lint-'));
   try {
     copyFileSync(join(ROOT, 'biome.jsonc'), join(dir, 'biome.jsonc'));
-    mkdirSync(join(dir, 'tools/lint'), { recursive: true });
-    copyFileSync(join(ROOT, PLUGIN), join(dir, PLUGIN));
+    cpSync(join(ROOT, 'tools/lint'), join(dir, 'tools/lint'), { recursive: true });
     writeFileSync(join(dir, 'seeded.ts'), SEEDED);
     const result = spawnSync(
       process.execPath,

@@ -1,5 +1,5 @@
 import { add, cross, dot, type Quaternion, rotateVector as rotate, scale, sub } from '@skelly/engine/math';
-import type { Vec3 } from '@skelly/engine/world';
+import type { SlopeAt, Vec3 } from '@skelly/engine/world';
 
 export type Tensor3 = readonly [Vec3, Vec3, Vec3];
 export interface RigidBody {
@@ -15,6 +15,8 @@ export interface RigidBody {
 export interface RigidWorld {
   isSolid: (x: number, y: number, z: number) => boolean;
   blockSize: number;
+  /** The world's slopes, where it has any, so a rigid body rests on the ground every other query meets. */
+  slopeAt?: SlopeAt;
 }
 
 const inverseRotate = (q: Quaternion, v: Vec3): Vec3 => rotate([-q[0], -q[1], -q[2], q[3]], v);

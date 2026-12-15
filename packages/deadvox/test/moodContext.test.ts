@@ -142,7 +142,7 @@ it("shows only the goggles' view in a chain run for them while the look's post i
 });
 
 it.each([false, true])(
-  'warms each scene for both the direct screen path and the post chain with post %s',
+  'warms world materials only for the linear target and output only for the screen with post %s',
   async (post) => {
     let target: unknown = null;
     const compiled: [Object3D, unknown][] = [];
@@ -166,8 +166,7 @@ it.each([false, true])(
 
     const chain = owner.composers.at(-1)!.readBuffer;
     const targets = compiled.filter(([root]) => root === scene).map(([, into]) => into);
-    expect(targets).toContain(null);
-    expect(targets).toContain(chain);
+    expect(targets).toEqual([chain]);
     const output = owner.composers
       .at(-1)!
       .passes.find((pass) => (pass as OutputPass).uniforms?.uGradeEnabled !== undefined) as OutputPass;

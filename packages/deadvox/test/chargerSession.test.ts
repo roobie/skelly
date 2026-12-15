@@ -47,7 +47,7 @@ describe('placed charger session', () => {
     const before = network.snapshot();
     const first = saving.snapshot();
     expect(network.snapshot()).toEqual(before);
-    expect(first.world.power).toEqual(before);
+    expect(first.world.power).toEqual(saving.session.power!.snapshot());
     expect(saving.snapshot()).toEqual(first);
     const restored = createChargerSession(base, figures, first);
     for (const runtime of [uninterrupted, saving, restored]) {

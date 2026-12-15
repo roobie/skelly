@@ -1,15 +1,14 @@
 local day = (import 'packages/mods/skelly.day-cycle/dayCycle.json').dayCycle;
-// Importing this kit gives a start mod no runtime dependency, so its manifest declares these owners itself; listing
-// them beside the kit keeps every start's dependencies in step with what the kit hands over.
-local owners = [
-  'skelly.basic-recipes', 'skelly.hand-tools', 'skelly.light-sources', 'skelly.medicine', 'skelly.melee',
-  'skelly.packaged-foods', 'skelly.wearables',
-];
+// Importing this kit gives a start mod no runtime dependency, so its manifest declares these owners itself. One list
+// serves this kit and `tools/content/lib/start-kit.ts`, `dependencies`, so every start's dependencies stay in step
+// with what the kit hands over.
+local owners = import '../../content/lib/start-kit-owners.json';
 local common = {
   seed: 1,
   storeys: 1,
   density: null,
   startTimeGameTimeOfDay: day.defaultStartGameTimeOfDay,
+  reentry: import 'reentry.libsonnet',
   kit: [
     { id: 'jeans', item: 'jeans', count: 1, condition: 0.7, destination: { kind: 'worn' } },
     { id: 'sneakers', item: 'sneakers', count: 1, condition: 0.8, destination: { kind: 'worn' } },
@@ -32,12 +31,21 @@ local common = {
   ],
   defaultForSite: true,
 };
-// Debug-only with every skill at the top level; see `docs/PROCESS.md`, "Reviews by eye and by play".
-local look = { debugOnly: true, allSkills: 10 };
+// Debug-only with every skill at the top level and without inherited beans, for the first character and every new
+// one; see `docs/PROCESS.md`, "Reviews by eye and by play". A start's own skills override `allSkills`, so the look
+// drops those of the row it turns into a fixture.
+local withoutInheritedBeans = { kit: [entry for entry in super.kit if entry.id != 'beans'] };
+local look = withoutInheritedBeans + {
+  debugOnly: true,
+  allSkills: 10,
+  skills: {},
+  reentry: (import 'reentry.libsonnet') + withoutInheritedBeans + { id: 'debug_reentry', allSkills: 10 },
+};
 {
   day: day,
   common: common,
-  // Every debug, review and test fixture start builds on this.
+  withoutInheritedBeans: withoutInheritedBeans,
+  // Every debug, review and test fixture start inherits this look.
   fixture: common + look,
   // Turns a scenario's own start row into a fixture, so the look keeps its placement.
   look: look,
@@ -51,4 +59,5 @@ local look = { debugOnly: true, allSkills: 10 };
   } + (if std.objectHas(layout, 'startTimeGameTimeOfDay') then {
     startTimeGameTimeOfDay: layout.startTimeGameTimeOfDay,
   } else {}) for layout in layouts],
+  testStartsFromLayouts(layouts):: [start + self.withoutInheritedBeans for start in self.fromLayouts(layouts)],
 }

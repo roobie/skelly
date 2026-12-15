@@ -9,7 +9,8 @@ read_if:
   - you're adding or evaluating GPU quality options, including cached surface noise and its comparison against the arithmetic shader
   - you're interpreting or changing debug draw submission counters
   - you're changing crowd pose texture transfers
-  - you're changing shader warm-up or first-frame GPU readiness
+  - you're changing shader warm-up, first-frame GPU readiness or the point-light shader loop
+  - you're changing fabric shader sharing or rubber bump shading
   - you're changing held or worn model invalidation or material lifetime
   - you're changing how vehicle bodies reflect the sky, their clear coats or the option that switches them
 ---
@@ -54,7 +55,9 @@ Every budgeted item lamp keeps its own cube shadow, so doors and walls block eac
 
 Switching a light on or off, or dimming it, changes only uniforms, never which lights exist or cast shadows. three.js keys every lit program on the light and shadow-caster counts, so a changed count rebuilds the program of every visible lit material that warm-up did not compile for it, including those created after warm-up such as held items and mobs, and stalls the frame for up to seconds. Carried point lights are a fixed pool with zero intensity when unused, and every beam casts while beam shadows are on. While it is off or faint its depth pass is skipped and its shadow strength is zero, so a map it no longer refreshes cannot leave stale shadows and a faint beam looks the same whatever it did before. See `packages/presentation/src/render/lightPool.ts`, `LightPool`, `packages/presentation/src/render/flashlight.ts`, `Flashlight.shadowsAllowed`, and `packages/presentation/src/render/shadows.ts`, `beamMapDue`.
 
-Keep shader work behind the loading mask, not play frames: smooth play is worth a longer loading screen. Warm the prepared scene because its lighting and geometry select the programs the first draw needs. Direct and post paths both matter because goggles and optics can switch paths during play. Material patches must precede compilation because a patch joins the program key; stand-ins cover models that arrive later because colour and finish uniforms share a program. See `packages/presentation/PROJECT.md`, "GPU readiness", `packages/presentation/src/render/mood.ts`, `Mood.warmUp`, and `packages/presentation/src/render/modelMaterials.ts`, `modelMaterialWarmUp`.
+Keep shader work behind the loading mask, not play frames: smooth play is worth a longer loading screen. Warm the prepared scene because its lighting and geometry select the programs the first draw needs. Material patches must precede compilation because a patch joins the program key; stand-ins cover models that arrive later because colour and finish uniforms share a program. See `packages/presentation/PROJECT.md`, "GPU readiness", `packages/presentation/src/render/mood.ts`, `Mood.warmUp`, and `packages/presentation/src/render/modelMaterials.ts`, `modelMaterialWarmUp`.
+
+Point lights are lit in one runtime loop, not three's copy of the light body per pool slot, because compiling those copies in every lit program dominated first-world load. The loop must keep each slot's lighting rules, so slot-aligned data such as reach, capsule shadows and the daylight fade keeps its meaning; it does not promise pixel-identical output to the unrolled body. If the loop costs too many frames on the reference laptop, the reserve is to move capsule evaluation out of the light body (#2158). See `packages/presentation/src/render/pointLightLoop.ts`, `withPointSlotTerm`.
 
 Retune beam intensity and decay against three targets. A mid-grey surface at 10 m stays readable. Close surfaces stay under the bloom clip and the ACES shoulder, where a bright warm colour skews towards orange. Brightness varies by under 2x between 0.5 m and 2 m, where plain inverse-distance falloff varies 4x. The near-field offset makes the last two hold while keeping the reach, so a lower offset needs a lower intensity and a higher one allows more. See `packages/mods/skelly.senses/senses.jsonnet`, `nearFieldMetres`, and `test/lightFalloff.test.ts`, which checks the close-up variation.
 
@@ -64,9 +67,9 @@ Post-processing and shadows support the intended mood. Compare the same workload
 
 Tone mapping, display transfer and colour grading share a fullscreen draw because storing and sampling an intermediate display-space image adds GPU work without adding an effect. Grade remains after tone mapping and transfer so its controls keep their display-referred meaning; bloom stays before them in linear light. See `packages/presentation/src/render/moodOutput.ts`, `createMoodOutputPass`, and `packages/presentation/src/render/mood.ts`, `Mood`.
 
-A performance change may alter the default look only slightly, and each such change needs the operator's by-eye approval of a before/after comparison (`docs/PROCESS.md`, "Reviews by eye and by play"): a person's eye, not a metric, judges whether a change is small, so a measured cost reduction alone never authorizes it. Reduce scene resolution rather than canvas resolution so DOM/HUD readability and display-space film stay independent of scene sharpness. Resolution policy must not depend on enabling post effects. See `packages/presentation/src/render/mood.ts`, `Mood.setRenderScale` and `Mood.setBloomScale`, and `packages/presentation/src/render/screenScale.ts`, `ScreenScale`.
+A performance change may alter the default look only slightly, and each such change needs the operator's by-eye approval of a before/after comparison (`docs/PROCESS.md`, "Reviews by eye and by play"): a person's eye, not a metric, judges whether a change is small, so a measured cost reduction alone never authorizes it. Reduce scene resolution rather than canvas resolution so DOM/HUD readability and display-space film stay independent of scene sharpness. Resolution policy must not depend on enabling post effects. Always draw the world and hands through the post target, even with effects off: the post pass costs little on the reference integrated GPU, while one output path avoids duplicate material programs and a separate scaling path dependent on three's internals. Render scale belongs to that target. See `packages/presentation/src/render/mood.ts`, `Mood.setRenderScale`, `Mood.setBloomScale` and `Mood.warmUp`.
 
-Edge smoothing is a player setting because it costs a measurable slice of GPU time on every frame, the single largest share of the post chain's own cost, and a weak GPU should be able to trade it for frame time. It ships at the smoothest choice so nobody's image changes unasked; a content change can move the default later. Content lists the choices, so a mod can offer others. A choice is read when the renderer is built, because the screen's context and the post chain's target both fix their sample count at creation, so a change takes effect on the next load. Only off and the post target's sample count are offered: the default framebuffer's antialiasing is on or off only, so a middle count would mean drawing through the render target even with post off, which changes the image and adds a pipeline. See `packages/engine/src/core/graphics.ts`, `GRAPHICS_KNOBS`, and `packages/presentation/src/presentation/engine.ts`, `createEngine`.
+Edge smoothing is a player setting because it costs a measurable slice of GPU time on every frame, the single largest share of the post chain's own cost, and a weak GPU should be able to trade it for frame time. It ships at the smoothest choice so nobody's image changes unasked; a content change can move the default later. Content lists the choices, so a mod can offer others. A choice takes effect on the next load because the post target's sample count is fixed at creation. See `packages/engine/src/core/graphics.ts`, `GRAPHICS_KNOBS`, and `packages/presentation/src/presentation/engine.ts`, `createEngine`.
 
 Coarser surface detail can retain weathering and camouflage while changing their appearance, so it is a visual choice rather than equivalent-image waste removal. World anchoring still matters for continuity across faces and chunks; changing detail does not justify changing geometry or shadow-caster visibility. See `packages/presentation/src/render/chunks.ts`, `ChunkMeshes.setCoarseWeathering` and `ChunkMeshes.setFastCamo`, and `packages/presentation/src/render/surfacePatterns.ts`, `camoColor`. Smaller sun maps keep biases and grid snapping tied to their actual texel size to avoid trading raster cost for acne or unstable edges; see `packages/presentation/src/render/shadows.ts`, `Shadows.setSmallSunMap`.
 
@@ -75,6 +78,16 @@ Cached surface noise exchanges repeated arithmetic hashes for a filtered, repeat
 Sun shadows must block buried rooms even when a thick solid's sun-facing surface lies outside the bounded shadow map. Retain its interior-facing surface as an occluder too, without dropping the entry faces that prevent PCF leaks at joined interior corners. See `packages/presentation/src/render/shadows.ts`, `Shadows.drawMaps`, and `test/browser/underground-sun.ts`, `undergroundSunProof`.
 
 Wide ambient occlusion darkens indirect light according to enclosure, while direct sun and flashlight lighting remain separate. The mesher's corner AO remains unchanged. Weathering changes rendering only; building-geometry changes are tracked separately by #396. See `packages/engine/src/core/occlusion.ts` and `packages/presentation/src/render/chunks.ts`, `chunkMaterial`.
+
+## Fabric grain
+
+All fabric kinds share a shader program for otherwise equivalent materials so fewer programs
+compile before the world is ready. Under uniform kind selection the GPU compiler may evaluate
+rubber's noise-to-normal differences differently from a per-kind program, so its bump shading
+can differ slightly. That difference is accepted because it changes looks only, not simulation,
+content values, saves or interaction geometry. Do not retain a separate rubber program merely
+to preserve its pixels. See `packages/presentation/src/render/fabricGrain.ts`, `fabricGrain`,
+and `packages/presentation/src/render/modelMaterials.ts`, `modelMaterialWarmUp`.
 
 ## Material lifetime
 
@@ -110,9 +123,8 @@ the next size instead of immediately undoing a reduction. Unsupported GPU timing
 content default intact. An explicit player scene-scale choice suspends adaptation;
 clearing a player choice returns ownership to content. See `packages/presentation/src/render/adaptiveScale.ts`,
 `AdaptiveScale`, `packages/presentation/src/render/gpuFrameTime.ts`, `GpuFrameTime`, and
-`packages/presentation/src/render/mood.ts`, `Mood.recordGpuTime`. Plain presentation copies already display-encoded
-pixels so scaling cannot apply tone mapping or display transfer twice; see
-`packages/presentation/src/render/screenScale.ts`, `ScreenScale`. Abandon scene and post targets when a WebGL context is
+`packages/presentation/src/render/mood.ts`, `Mood.recordGpuTime`. Tone mapping and display transfer belong only
+in the output pass, so scaling cannot apply either twice. Abandon post targets when a WebGL context is
 lost: the context has already freed their GPU storage, while disposal would try to delete dead
 handles. Rebuilding after restoration also prevents stale disposal listeners from deleting old
 handles on the first resolution change. See

@@ -6,11 +6,13 @@ import {
   bindingsFromControls,
   chordIssue,
   controlRowIssue,
+  DriveControls,
   debugSpawnActorRow,
   defaultKeySetIssues,
   REFUSED_MODIFIERS,
 } from '@skelly/engine/input';
 import { bindingConflict } from '@skelly/engine/internal/game/bindingRegistry.ts';
+import { SETTING_MAX_PERCENT } from '@skelly/engine/internal/game/throttlePedal.ts';
 import { compareCodeUnits } from '@skelly/engine/packs';
 import {
   capturedChord,
@@ -20,6 +22,7 @@ import {
 import { describe, expect, it } from 'vitest';
 import { KeyTrace } from '../src/debug/keyTrace.ts';
 import { INPUT_BINDINGS } from '../src/product/controls.ts';
+import { LONG_HOLD_STEPS, NO_KEYS } from './driveSpikeKeys.ts';
 
 const fixture: readonly Binding[] = [
   {
@@ -353,9 +356,13 @@ describe('keyboard registry', () => {
   });
   it('declares conflict-free defaults with valid physical keys and unique semantic commands', () => {
     expect(INPUT_BINDINGS.length).toBeGreaterThan(0);
-    expect(bindingConflict(INPUT_BINDINGS, new Map())).toBeUndefined();
+    for (const debugRun of [false, true]) {
+      expect(bindingConflict(INPUT_BINDINGS, new Map(), debugRun)).toBeUndefined();
+    }
+    // The drive bench rows stay ungated: pressing the gate would cancel the keys a driver is holding.
+    const ungatedDebug = ['debug.gate', 'spawn.confirm', 'debug.drive-reset', 'debug.drive-camera'];
     expect(
-      INPUT_BINDINGS.filter((binding) => binding.debug && !['debug.gate', 'spawn.confirm'].includes(binding.id)).every(
+      INPUT_BINDINGS.filter((binding) => binding.debug && !ungatedDebug.includes(binding.id)).every(
         (binding) => binding.gate === 'debug.gate',
       ),
     ).toBe(true);
@@ -783,6 +790,52 @@ describe('keyboard registry', () => {
     expect(defaultKeySetIssues(defaults)).toEqual([]);
     expect(defaultKeySetIssues(defaults.set(id, taken))).not.toEqual([]);
   });
+  it('keeps modifier admission consistent across capture, captured press, live press, storage and content', () => {
+    const binding: Binding = { ...fixture[1]!, defaults: [{ code: 'KeyJ' }] };
+    const callers: readonly { name: string; accepts: (chord: Chord) => boolean }[] = [
+      { name: 'capture', accepts: (chord) => typeof capturedChord(event(chord.code, chord)) !== 'string' },
+      {
+        name: 'captured press',
+        accepts: (chord) => {
+          const keyboard = new KeyboardInput(new BindingRegistry([binding], storage()));
+          keyboard.capture = () => undefined;
+          return keyboard.press(event(chord.code, chord));
+        },
+      },
+      {
+        name: 'live press',
+        accepts: (chord) => {
+          const keyboard = new KeyboardInput(new BindingRegistry([{ ...binding, defaults: [chord] }], storage()));
+          keyboard.context = () => ({ context: 'play', debug: false });
+          return keyboard.press(event(chord.code, chord));
+        },
+      },
+      {
+        name: 'storage',
+        accepts: (chord) => {
+          const preferences = storage();
+          preferences.setItem('skelly.input-bindings', JSON.stringify({ [binding.id]: [chord] }));
+          return new BindingRegistry([binding], preferences).diagnostics.length === 0;
+        },
+      },
+      { name: 'content', accepts: (chord) => controlRowIssue('view.free-look', [chord], new Map()) === undefined },
+    ];
+    const cases: readonly { chord: Chord; allowed: boolean }[] = [
+      { chord: { code: 'KeyJ' }, allowed: true },
+      { chord: { code: 'KeyJ', modifier: 'shift' }, allowed: true },
+      { chord: { code: 'AltLeft' }, allowed: true },
+      { chord: { code: 'KeyJ', modifier: 'alt' }, allowed: false },
+      { chord: { code: 'KeyJ', modifier: 'ctrl' }, allowed: false },
+      { chord: { code: 'KeyJ', modifier: 'meta' }, allowed: false },
+      { chord: { code: 'ControlLeft' }, allowed: false },
+      { chord: { code: 'MetaLeft' }, allowed: false },
+    ];
+    for (const { name, accepts } of callers) {
+      for (const { chord, allowed } of cases) {
+        expect(accepts(chord), `${name}: ${JSON.stringify(chord)}`).toBe(allowed);
+      }
+    }
+  });
   it('rejects browser-owned modifiers for every game binding', () => {
     const bindings = new BindingRegistry(INPUT_BINDINGS, storage());
     for (const binding of INPUT_BINDINGS) {
@@ -846,20 +899,6 @@ describe('keyboard registry', () => {
     expect(new BindingRegistry(fixture, prefs).label('fixture.inventory')).toBe('F');
     validated.setLayout(new Map([['KeyF', 'φ']]));
     expect(validated.label('fixture.inventory')).toBe('φ');
-  });
-  it('refuses browser modifiers for bindings and rebinding capture', () => {
-    for (const extra of [{ ctrlKey: true }, { metaKey: true }, { altKey: true }]) {
-      expect(typeof capturedChord(event('KeyJ', extra))).toBe('string');
-    }
-    expect(capturedChord(event('ControlLeft', { ctrlKey: true }))).toEqual(expect.any(String));
-    expect(capturedChord(event('AltLeft', { altKey: true }))).toEqual({ code: 'AltLeft' });
-    const keyboard = new KeyboardInput(new BindingRegistry(fixture, storage()));
-    keyboard.context = () => ({ context: 'play', debug: true });
-    const commands: InputCommand[] = [];
-    keyboard.command = (command) => commands.push(command);
-    expect(keyboard.press(event('KeyF', { ctrlKey: true }), true)).toBe(false);
-    expect(keyboard.press(event('KeyF', { altKey: true }), true)).toBe(false);
-    expect(commands).toEqual([]);
   });
   it('cancels Chrome DevTools shortcuts except in editable targets or while reporting binding refusal', () => {
     const keyboard = new KeyboardInput(new BindingRegistry(INPUT_BINDINGS, storage()));
@@ -1085,5 +1124,93 @@ describe('keyboard registry', () => {
     keyboard.context = () => ({ context: 'inventory', debug: false });
     expect(keyboard.press(event('F2'))).toBe(false);
     expect(commands).toEqual([]);
+  });
+});
+
+describe('drive spike throttle keys', () => {
+  /** The shipped keys in the driving context, each press and release routed to the drive controls as play routes them. */
+  const driving = () => {
+    const bindings = new BindingRegistry(INPUT_BINDINGS, storage());
+    const keyboard = new KeyboardInput(bindings);
+    keyboard.context = () => ({ context: 'driving', debug: true });
+    const controls = new DriveControls();
+    const commands: InputCommand[] = [];
+    keyboard.command = (command) => {
+      commands.push(command);
+      if (command.phase === 'down') {
+        controls.press(command.action);
+      } else {
+        controls.release(command.action);
+      }
+    };
+    return { bindings, keyboard, controls, commands };
+  };
+  const tap = (keyboard: KeyboardInput, chord: Chord): void => {
+    keyboard.press(event(chord.code, chord));
+    keyboard.release(event(chord.code, chord));
+  };
+
+  it('steps the setting up on a lone raise-key release, never on a gated Shift chord, and steers under Shift', () => {
+    const { bindings, keyboard, controls, commands } = driving();
+    const [lower] = bindings.chords('drive.throttle-down');
+    // The raise key is a Shift key by design, whichever the shipped default is.
+    const [raise] = bindings.chords('drive.throttle-up');
+    const shiftDown = event(raise!.code, { shiftKey: true });
+    tap(keyboard, lower!);
+    tap(keyboard, lower!);
+    const lowered = controls.throttleSettingPercent;
+    keyboard.press(shiftDown);
+    keyboard.release(event(raise!.code));
+    const raised = controls.throttleSettingPercent;
+
+    const gated = bindings.bindings.find(
+      ({ id, gate, contexts }) =>
+        gate !== undefined &&
+        contexts.includes('driving') &&
+        bindings.chords(id).some(({ modifier }) => modifier === 'shift'),
+    );
+    expect(gated).toBeDefined();
+    const [gateChord] = bindings.chords('debug.gate');
+    const chord = bindings.chords(gated!.id).find(({ modifier }) => modifier === 'shift')!;
+    const gatedChordOrders = [
+      [shiftDown, event(gateChord!.code, { shiftKey: true })],
+      [event(gateChord!.code), shiftDown],
+    ];
+    for (const [first, second] of gatedChordOrders) {
+      commands.length = 0;
+      keyboard.press(first!);
+      keyboard.press(second!);
+      keyboard.press(event(chord.code, chord));
+      keyboard.release(event(chord.code, chord));
+      keyboard.release(event(gateChord!.code));
+      keyboard.release(event(raise!.code));
+      expect(commands).toContainEqual({ action: gated!.id, phase: 'down', at: 0 });
+      expect(controls.throttleSettingPercent).toBe(raised);
+    }
+    keyboard.press(shiftDown);
+    keyboard.press(event(bindings.chords('drive.steer-left')[0]!.code, { shiftKey: true }));
+
+    // Raised below the top, so a gated chord that also raised the setting would show.
+    expect(raised).toBeGreaterThan(lowered);
+    expect(raised).toBeLessThan(SETTING_MAX_PERCENT);
+    expect(keyboard.held('drive.steer-left')).toBe(true);
+  });
+
+  // General repeat suppression is tested on fixture bindings; this catches the shipped throttle binding admitting
+  // repeats, which would read a held key as a double press.
+  it('never opens the pedal fully from the throttle key held through its repeats', () => {
+    const { bindings, keyboard, controls } = driving();
+    tap(keyboard, bindings.chords('drive.throttle-down')[0]!);
+    const [throttle] = bindings.chords('drive.throttle');
+    const step = () => controls.step({ ...NO_KEYS, throttle: keyboard.held('drive.throttle') });
+    keyboard.press(event(throttle!.code));
+    step();
+    for (let i = 0; i < 4; i++) {
+      keyboard.press(event(throttle!.code, { repeat: true }));
+      step();
+    }
+    const settled = Array.from({ length: LONG_HOLD_STEPS }, step);
+
+    expect(settled.at(-1)?.throttle).toBe(controls.throttleSettingPercent / 100);
   });
 });

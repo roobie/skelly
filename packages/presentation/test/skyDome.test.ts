@@ -162,6 +162,24 @@ describe('the dome driven by a sky', () => {
     expect(deck.equals(tops)).toBe(true);
   });
 
+  it('packs cloud layers as scale, angle and drift XY for the drawn and reflection domes', () => {
+    const layers: Clouds['layered']['layers'] = [
+      { scale: 2, angle: 0.3, drift: [-0.2, 0.1], opacity: 0.6, shade: 0.4 },
+      { scale: 5, angle: -0.7, drift: [0.8, -0.9], opacity: 0.2, shade: 0.3 },
+    ];
+    const dome = createSkyDome({ ...clouds, layered: { ...clouds.layered, layers } }, shape);
+    for (const mesh of [dome.mesh, dome.openSky]) {
+      const { uniforms } = mesh.material as ShaderMaterial;
+      expect(uniforms.uLayer!.value).toBeInstanceOf(Float32Array);
+      expect(Array.from(uniforms.uLayer!.value)).toEqual(
+        layers.flatMap((layer) => [layer.scale, layer.angle, ...layer.drift]).map(Math.fround),
+      );
+      expect(Array.from(uniforms.uLayerOpacity!.value)).toEqual(layers.map((layer) => Math.fround(layer.opacity)));
+      expect(Array.from(uniforms.uLayerShade!.value)).toEqual(layers.map((layer) => Math.fround(layer.shade)));
+    }
+    dome.dispose();
+  });
+
   it("hands the weather's share of the scatter kind to the shader", () => {
     const dome = createSkyDome(clouds, shape);
     const sky = skyWithSunAt(1);

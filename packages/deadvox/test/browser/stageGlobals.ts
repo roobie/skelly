@@ -22,9 +22,6 @@ import type { inputBindings } from '../../src/product/input.ts';
 import type { saveTestHandle } from '../../src/saveTestHandle.ts';
 import type { mountChargerFlow } from './charger-flow.ts';
 import type { BrowserFailureFrame, BrowserFailureFrames } from './failure-diagnostics.mjs';
-import type { GateEvent, StartGesture } from './firefox-first-click.mjs';
-import type { FirefoxUiStartupSample } from './firefox-ui.mjs';
-import type * as FirefoxUiActors from './firefox-ui-actors.ts';
 import type { FullAutoProbe } from './full-auto.mjs';
 import type { statePixelFixture } from './item-state-pixels.ts';
 import type { mountRecoveryProbe } from './liquid-recovery-ui.ts';
@@ -49,6 +46,8 @@ interface TutorialExitFixture {
 
 /** What `reading.mjs` adds to play's handle; see `reading.mjs`, `observeReading`. */
 interface ReadingWitness {
+  readonly frames: number;
+  readonly inFrame: boolean;
   readonly readCalls: number;
   /** Makes play's next real frame throw outside play's own frame. */
   readonly triggerGameLoopError: () => void;
@@ -229,7 +228,6 @@ interface PrimaryActionStageMembers extends ScopedGunHooks {
     inert: string;
     gun: string;
     optic: string;
-    opticStation: string;
   };
   lightUid: Item['uid'];
   caseType: string;
@@ -364,14 +362,6 @@ declare global {
   var __casePoolResult: CasePoolResult;
   var recordModelLoadAudit: (record: ModelLoadAuditRecord) => void;
 
-  var firefoxUiActors: typeof FirefoxUiActors;
-  var firefoxUiFrames: number;
-  var firefoxUiStartupSample: FirefoxUiStartupSample | undefined;
-  var firefoxGateEvents: GateEvent[];
-  var firefoxF10Prevented: boolean;
-  var firefoxNativeInitialTime: number;
-  var firefoxNativeGateEvents: GateEvent[];
-  var __startGesture: StartGesture;
   var fullAutoProbe: FullAutoProbe;
   /** The page half of `simulation-wait.mjs`, `waitForSimulation`, keyed by wait id. */
   var simulationWaits:
@@ -389,6 +379,7 @@ declare global {
   };
 
   var primaryActionTest: PrimaryActionTest;
+  var savedBodies: Awaited<ReturnType<typeof import('./saved-body-proof.ts').savedBodyProof>>;
   var freeLookAltEdges: { type: string; prevented: boolean; trusted: boolean }[];
   var acceptedCreation: { trusted: boolean; actorExists: boolean }[];
   var renderFreeWitness: { webglRequests: string[] };

@@ -1,4 +1,5 @@
 export { type IlluminationScene, illuminationAt, readingLightRefusal } from './core/illumination.ts';
+export type { VehicleOccluders } from './core/occluderBounds.ts';
 export {
   type Clouds,
   type DomeShape,
@@ -13,7 +14,6 @@ export {
   type SkyField,
   type SkyFieldOwner,
   SkyFields,
-  type SkyOccluders,
   type SkySubmit,
   skyRoofAt,
 } from './core/skyField.ts';

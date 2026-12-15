@@ -1,0 +1,35 @@
+{
+  "dependencies": [
+    "skelly.basic-recipes",
+    "skelly.body",
+    "skelly.deadvox.scenario.test-house",
+    "skelly.firearms",
+    "skelly.hand-tools",
+    "skelly.light-sources",
+    "skelly.medicine",
+    "skelly.melee",
+    "skelly.packaged-foods",
+    "skelly.wearables"
+  ],
+  "files": [
+    {
+      "kind": "content",
+      "path": "content.json"
+    }
+  ],
+  "id": "skelly.deadvox.scenario.test-house.exertion-look",
+  "optIn": true,
+  "overrides": [
+    {
+      "entry": "body:player",
+      "pack": "skelly.body"
+    },
+    {
+      "entry": "pools:stamina",
+      "pack": "skelly.body"
+    }
+  ],
+  "product": false,
+  "tier": "scenario",
+  "version": "1"
+}

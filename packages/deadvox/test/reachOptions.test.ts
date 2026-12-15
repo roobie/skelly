@@ -18,6 +18,7 @@ import { BASE_CLOCK } from './dayPhaseFixture.ts';
 import { buildFixtureRegistry as buildRegistry, FIXTURE_MATERIAL, fixtureBreach } from './economyFixtures.ts';
 import { fixtureIds } from './fixtures/capabilityIds.ts';
 import { playerInventorySource } from './fixtures/playerInventory.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 
 const registry = baseRegistry();
 const WORK_IN_PROGRESS = workInProgressItem(registry).id;
@@ -25,7 +26,13 @@ const WORK_IN_PROGRESS = workInProgressItem(registry).id;
 const setup = (handedness?: 'right' | 'left', contentRegistry = registry) => {
   const character = new Character(contentRegistry, handedness ? { handedness } : {});
   const inventory = new Inventory(contentRegistry, undefined, undefined, character);
-  const player: ReachPlayer = { inventory, position: [0.5, 0, 0.5], blockSize: 1, clock: BASE_CLOCK };
+  const player: ReachPlayer = {
+    chestHeightMetres: FIXTURE_CHEST_METRES,
+    inventory,
+    position: [0.5, 0, 0.5],
+    blockSize: 1,
+    clock: BASE_CLOCK,
+  };
   const view = bindReach(player);
   const queue = new HandlingQueue(inventory);
   const add = (type: string, target: Parameters<Inventory['add']>[1], count = 1) => {
@@ -68,7 +75,13 @@ const setupStackReuse = () => {
     throw new Error(`Invalid quick-move fixture: ${issues.map((issue) => issue.message).join('; ')}`);
   }
   const inventory = new Inventory(fixtureRegistry);
-  const view = bindReach({ inventory, position: [0.5, 0, 0.5], blockSize: 1, clock: BASE_CLOCK });
+  const view = bindReach({
+    chestHeightMetres: FIXTURE_CHEST_METRES,
+    inventory,
+    position: [0.5, 0, 0.5],
+    blockSize: 1,
+    clock: BASE_CLOCK,
+  });
   const queue = new HandlingQueue(inventory);
   const add = (type: string, target: Parameters<Inventory['add']>[1], count = 1) => {
     const item = inventory.create(type, count);
@@ -98,6 +111,7 @@ it.each(['plain', 'nested'] as const)('%s ground items cross the absolute 2m bou
     inventory: t.inventory,
     position: [0.5 - 1.999 / blockSize, 0, 0.5] as [number, number, number],
     blockSize,
+    chestHeightMetres: FIXTURE_CHEST_METRES,
     clock: BASE_CLOCK,
   };
   const view = bindReach(player);
@@ -225,7 +239,14 @@ it.each(['container', 'pile', 'body'] as const)(
       version: 0,
     };
     const reached = reachTargets[target](inventory, [2, 0, 0]);
-    const player: ReachPlayer = { inventory, position: [0.5, 0, 0.5], blockSize: 0.5, clock: BASE_CLOCK, obstacles };
+    const player: ReachPlayer = {
+      chestHeightMetres: FIXTURE_CHEST_METRES,
+      inventory,
+      position: [0.5, 0, 0.5],
+      blockSize: 0.5,
+      clock: BASE_CLOCK,
+      obstacles,
+    };
     const view = bindReach(player);
     expect(reached(player, view)).not.toContain(true);
     wall = false;
@@ -269,7 +290,14 @@ it.each([
     const inventory = new Inventory(registry);
     const reached = reachTargets[target](inventory, [...pos]);
     const obstacles = { isSolid, version: 0 };
-    const player: ReachPlayer = { inventory, position: [...position], blockSize: 0.5, clock: BASE_CLOCK, obstacles };
+    const player: ReachPlayer = {
+      chestHeightMetres: FIXTURE_CHEST_METRES,
+      inventory,
+      position: [...position],
+      blockSize: 0.5,
+      clock: BASE_CLOCK,
+      obstacles,
+    };
     expect(reached(player, bindReach(player))).not.toContain(false);
   },
 );
@@ -287,7 +315,13 @@ it('lists workstation components only when their furniture box is within two met
   });
   const fixtureRegistry = { ...registry, furniture: fixtureFurniture };
   const inventory = new Inventory(fixtureRegistry);
-  const player: ReachPlayer = { inventory, position: [0, 0, 0], blockSize: 0.5, clock: BASE_CLOCK };
+  const player: ReachPlayer = {
+    chestHeightMetres: FIXTURE_CHEST_METRES,
+    inventory,
+    position: [0, 0, 0],
+    blockSize: 0.5,
+    clock: BASE_CLOCK,
+  };
   const view = bindReach(player);
   const near = inventory.entities.add({
     type: 'fixture_reach_station',

@@ -7,7 +7,8 @@
 // that directory). The two halves need different skelly-assets,
 // as the guns' and the vehicles' old shapes were never exported together. From packages/deadvox:
 //  - guns: with skelly-assets at 897c2e04, build every gun row with an action (the assets' build tool, given
-//    `--out DIR` and the rows rifle_assault, rifle_ak, shotgun_pump, rifle_hunting and pistol_service), then
+//    `--out DIR` and the rows rifle_ak, shotgun_pump, rifle_hunting and pistol_service; the assault rifle is left out, as
+//    a later assets release rebuilt that row as another gun, whose parts a recording of the old one cannot match), then
 //    GOLDEN_PART=guns GOLDEN_BUILT=DIR/skelly.firearms GOLDEN_OUT=FILE vitest run --config test/record-motion-golden.config.mjs
 //  - vehicles: with skelly-assets at v0.13.0 (85b57cca), generate its sources with the assets' sources tool, then
 //    GOLDEN_PART=vehicles GOLDEN_OUT=FILE vitest run --config test/record-motion-golden.config.mjs

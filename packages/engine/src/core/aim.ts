@@ -112,7 +112,7 @@ export const advanceBreathHold = (
       ? { state: { held: true, recoveryRemainingSimSeconds } }
       : { state: { held: false, recoveryRemainingSimSeconds }, cue: 'exhale' };
   }
-  if (step?.wanted && recoveryRemainingSimSeconds <= 0 && step.stamina >= step.windedBelow) {
+  if (step?.wanted && recoveryRemainingSimSeconds <= 0 && step.stamina > 0 && step.stamina >= step.windedBelow) {
     return { state: { held: true, recoveryRemainingSimSeconds }, cue: 'inhale' };
   }
   return { state: { held: false, recoveryRemainingSimSeconds } };

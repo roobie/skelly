@@ -1,4 +1,4 @@
-import type { Registry } from '@skelly/engine/content';
+import { buildRegistry, type Registry } from '@skelly/engine/content';
 import {
   clearPendingInputReplay,
   createReplayPlayStateBinding,
@@ -47,7 +47,13 @@ import {
 } from '@skelly/engine/internal/game/replayCommands.ts';
 import { type Item, SLING_SLOT } from '@skelly/engine/inventory';
 import { encodeSave, type SaveSnapshot } from '@skelly/engine/save';
-import { createSimulationStepper, type InputRecording, PHYSICS_RATE } from '@skelly/engine/session';
+import {
+  configFromUrl,
+  createSimulationStepper,
+  type InputRecording,
+  PHYSICS_RATE,
+  restoreConfig,
+} from '@skelly/engine/session';
 import {
   BACKGROUND_ACTOR_SLICE_COUNT,
   dominantSide,
@@ -59,9 +65,13 @@ import { CHUNK, toChunk, type Vec3 } from '@skelly/engine/world';
 import { inputReplayStatus, restartInputRecording } from '@skelly/presentation/internal/presentation/play.ts';
 import { contentLookup as lookupSaveContent } from '@skelly/presentation/ui';
 import { describe, expect, it, type MockInstance, vi } from 'vitest';
+import { baseSources } from '../src/product/content.ts';
 import { INPUT_BINDINGS } from '../src/product/controls.ts';
-import { baseRegistryWith } from './baseRegistry.ts';
+import { ragdollSweepViewer } from '../src/product/ragdoll.ts';
+import { baseRegistryWith, startupContent } from './baseRegistry.ts';
 import { BASE_CLOCK } from './dayPhaseFixture.ts';
+import { makeAttemptLayout } from './fixtures/attemptPolicy.ts';
+import { fixtureStart } from './fixtures/debugStarts.ts';
 import { levelSite } from './fixtures/levelSite.ts';
 import { FIXTURE_ABILITY, FIXTURE_WAND, fixtureMagicGrants, fixtureMagicSource } from './fixtures/magic.ts';
 import { rifleAmmunition } from './rifleFixture.ts';
@@ -149,6 +159,7 @@ const applyCommand = (
     quickbar: runtime.quickbar,
     vehicleWork: runtime.session.beginVehicleWork,
     operateVehiclePart: runtime.session.operateVehiclePart,
+    enterSeat: runtime.session.seat.enter,
     craftTakeApartCell: () => undefined,
     cutCell: (cell) => runtime.session.cutCell(cell),
     search: (uid) => {
@@ -746,12 +757,19 @@ describe('input replay', () => {
   it('records and decodes every screen command dispatched from the inventory, world work included', async () => {
     // Keyed by every payload kind, so a new kind without a row fails typecheck here.
     const commands: { [K in ReplayActionPayload['kind']]: Extract<ReplayActionPayload, { kind: K }> } = {
+      'body.search': { kind: 'body.search', bodyId: 1 },
       'liquid.pour': { kind: 'liquid.pour', sourceUid: 1, receiverUid: 2 },
       'inventory.move': { kind: 'inventory.move', itemUid: 1, target: { kind: 'hand', side: 'right' }, count: 1 },
       'inventory.to-hands': { kind: 'inventory.to-hands', itemUid: 1, feet: [0, 0, 0] },
       'inventory.inspect': { kind: 'inventory.inspect', itemUid: 1 },
       'inventory.activate': { kind: 'inventory.activate', itemUid: 1 },
       'hand.action': { kind: 'hand.action', itemUid: 1, actionId: 'fixture' },
+      'item.place': {
+        kind: 'item.place',
+        itemUid: 1,
+        anchor: { kind: 'cell', cell: [0, 0, 0], point: [0.5, 0.5, 0], normal: [0, 0, -1] },
+      },
+      'item.pin': { kind: 'item.pin', itemUid: 1 },
       'inventory.wield-or-pocket': { kind: 'inventory.wield-or-pocket', itemUid: 1, feet: [0, 0, 0] },
       'item.pickup': { kind: 'item.pickup', itemUid: 1, mode: 'pocket', feet: [0, 0, 0] },
       'furniture.interact': { kind: 'furniture.interact', entityUid: 1, alternatives: true },
@@ -763,9 +781,13 @@ describe('input replay', () => {
       'power.set': { kind: 'power.set', entityUid: 1, enabled: true },
       'charger.start': { kind: 'charger.start', entityUid: 1 },
       'charger.stop': { kind: 'charger.stop', entityUid: 1 },
+      'cable.pay-out': { kind: 'cable.pay-out', entityUid: 1, itemUid: 2 },
+      'cable.connect': { kind: 'cable.connect', entityUid: 1 },
+      'cable.take-up': { kind: 'cable.take-up', entityUid: 1, itemUid: 2 },
       'furniture.turn': { kind: 'furniture.turn' },
       'furniture.tip': { kind: 'furniture.tip' },
       'actor.downed': { kind: 'actor.downed', actorId: 1, way: 'finish-off' },
+      'actor.search': { kind: 'actor.search', actorId: 1 },
       'inventory.search': { kind: 'inventory.search', entityUid: 1 },
       'inventory.work': { kind: 'inventory.work', itemUid: 1, operation: 'apart' },
       'inventory.assign': { kind: 'inventory.assign', slot: 0, itemUid: 1 },
@@ -782,6 +804,7 @@ describe('input replay', () => {
         supportedBy: [],
       },
       'vehicle.part': { kind: 'vehicle.part', vehicleId: 1, fittingId: 'fixture' },
+      'vehicle.seat': { kind: 'vehicle.seat', vehicleId: 1, fittingId: 'fixture' },
       'consumable.load': { kind: 'consumable.load', deviceUid: 1, consumableUid: 2 },
       'consumable.unload': { kind: 'consumable.unload', deviceUid: 1, target: { kind: 'hand', side: 'left' } },
       'craft.start': { kind: 'craft.start', recipeId: 'fixture' },
@@ -840,6 +863,37 @@ describe('input replay', () => {
     expect(decoded.inputs.actions.map(({ action, context, payload }) => ({ action, context, payload }))).toEqual(
       sent.map((payload) => ({ action: payload.kind, context: 'inventory', payload })),
     );
+  });
+
+  it('admits an unguided practice start for replay but refuses it for Continue', async () => {
+    const exitMark = 'fixture_exit';
+    const layout = makeAttemptLayout({
+      player: { position: [0, 0.5, 0], bearing: 0 },
+      practice: { exitMark },
+      beats: [{ id: exitMark, area: { x0: 0, z0: 0, x1: 1, z1: 1 } }],
+    });
+    const start = fixtureStart([], layout.id);
+    const built = buildRegistry([
+      ...baseSources,
+      { source: 'practice.json', data: { layouts: [layout], starts: [start] } },
+    ]);
+    expect(built.issues).toEqual([]);
+    const current = configFromUrl(
+      new URLSearchParams(),
+      { debug: true },
+      { ...startupContent(), registry: built.registry },
+      ragdollSweepViewer,
+    );
+    const snapshot = capture(createRuntime());
+    const recorder = new InputReplayRecorder(snapshot);
+    recorder.recordTick(replaySample);
+    const options = { ...formatWorldOptions, site: layout.id, startId: start.id };
+    const bytes = await encodeInputReplay(snapshot, recorder.copyInputs(), options, snapshot);
+    const { worldOptions } = await decodeInputReplay(bytes, {
+      contentLookup: (...query) => lookupSaveContent(built.registry, ...query),
+    });
+    expect(restoreConfig(worldOptions, current, {}, 'replay').startId).toBe(start.id);
+    expect(() => restoreConfig(worldOptions, current, {}, 'continue')).toThrow('Practice cannot bind a save');
   });
 
   it('validates the starting save worn occupant through the replay lookup adapter', async () => {

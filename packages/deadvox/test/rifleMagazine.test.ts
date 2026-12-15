@@ -217,15 +217,19 @@ describe('magazine-fed rifles', () => {
     expect(binding.remove).not.toHaveBeenCalled();
   });
 
-  it('press-checks a held rifle as a handling job that changes nothing', () => {
+  it('press-checks a held rifle as a handling job that changes nothing but shutting the cover its rack sprang', () => {
     const { inventory, queue, mechanics } = rig();
     const { rifle } = chargedRifle(inventory, queue, mechanics);
+    expect(rifle.firearm?.portCoverOpen).toBe(true);
     const before = inventory.snapshotState();
     expect(mechanics.pressCheckableUid()).toBe(rifle.uid);
     expect(mechanics.pressCheck(rifle.uid)).toBeUndefined();
     expect(queue.busy).toBe(true);
     settle(queue);
-    expect(inventory.snapshotState()).toEqual(before);
+    const shut = structuredClone(before);
+    shut.hands.right!.firearm!.portCoverOpen = undefined;
+    // toEqual reads an undefined field as absent, so this is the snapshot with the cover shut.
+    expect(inventory.snapshotState()).toEqual(shut);
   });
 
   it('offers no press check on a gun without a magazine, even one whose model carries the clip', () => {

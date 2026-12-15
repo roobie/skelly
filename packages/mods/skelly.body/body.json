@@ -126,6 +126,10 @@
         "rightLeg": ["legs", "feet"],
         "torso": ["vest", "torso"]
       },
+      "exertion": {
+        "sprintPerSimSecond": 5,
+        "windedBelow": 10
+      },
       "exposureRefusal": "You're burning",
       "fatigueRisePerGameHour": 4,
       "fragmentRegionHeights": {
@@ -225,14 +229,7 @@
         "spawn": {
           "calories": 40,
           "fatigue": 70,
-          "hydration": 35,
-          "stamina": 100
-        },
-        "stamina": {
-          "recoverPerSimSecond": 4,
-          "sprintPerSimSecond": 5,
-          "windedBelow": 10,
-          "wornRecoveryFactor": 0.5
+          "hydration": 35
         }
       },
       "outerWearMultiplier": {
@@ -319,7 +316,9 @@
           }
         ]
       },
-      "proneEyeHeightMetres": 0.29999999999999999,
+      "resources": {
+        "exertion": "stamina"
+      },
       "restFatigueRecoveryPerGameHour": 3.75,
       "roughSleepShare": 0.59999999999999998,
       "shockPerDamage": {
@@ -363,7 +362,6 @@
         "landing": "player_landing_hard",
         "strain": "player_strain"
       },
-      "staminaRegenDelaySimSeconds": 5,
       "swingSlowdownPerDamage": 0.01,
       "touchFirst": {
         "ground": "feet",
@@ -375,6 +373,35 @@
         "min": 0.5
       },
       "wakeShock": 10
+    }
+  ],
+  "pools": [
+    {
+      "conditions": {
+        "recovery": [
+          {
+            "curve": [
+              {
+                "at": 0,
+                "factor": 1
+              },
+              {
+                "at": 1,
+                "factor": 0.5
+              }
+            ],
+            "input": "anyCriticalNeed"
+          }
+        ]
+      },
+      "depletionDelaySimSeconds": 5,
+      "id": "stamina",
+      "maximum": 100,
+      "name": "Stamina",
+      "recovery": {
+        "clock": "sim",
+        "perSimSecond": 4
+      }
     }
   ]
 }

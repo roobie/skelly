@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import { BindingRegistry } from '@skelly/engine/input';
-import { simSecondsPerHour } from '@skelly/engine/internal/core/clock.ts';
+import { SECONDS_PER_HOUR } from '@skelly/engine/internal/core/clock.ts';
 import { advanceLiveFrame } from '@skelly/engine/internal/game/frameDriver.ts';
 import { formatClock, type RestAction, realSeconds } from '@skelly/engine/sim';
 import { DEFAULT_HUD_OPTIONS, hudVisibility } from '@skelly/presentation/internal/ui/hudOptions.ts';
@@ -39,8 +39,8 @@ describe('restViewModel', () => {
   it('tracks an alarm sleep toward its wake time, not toward rested', () => {
     const sim = new Simulation({ seed: 1 });
     sim.needs.fatigue = 0;
-    const wakeAt = sim.time + simSecondsPerHour(sim.clock) * 8;
-    expect(sim.actions.startRest('sleep', -10, 1, { wakeAt })).toBeUndefined();
+    const wakeAtGameTimestamp = sim.calendar + SECONDS_PER_HOUR * 8;
+    expect(sim.actions.startRest('sleep', -10, 1, { wakeAtGameTimestamp })).toBeUndefined();
     expect(restViewModel(sim.actions.rest, false, sim, hiddenMessages)).toMatchObject({
       visible: true,
       percent: 0,
@@ -53,6 +53,7 @@ describe('restViewModel', () => {
     expect(visible).toBe(true);
     expect(percent).toBeGreaterThan(0);
     expect(percent).toBeLessThan(100);
+    expect(percent).toBeCloseTo((slept() / (slept() + wakeAtGameTimestamp - sim.calendar)) * 100, 9);
   });
 
   it('offers Stop during sleep onset but not after sleep begins', () => {

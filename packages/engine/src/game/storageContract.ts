@@ -10,6 +10,8 @@ export type SaveBackendPreference = 'auto' | SaveBackend;
 type SlotName = 'a' | 'b';
 
 export interface SaveLoadResult {
+  readonly ordinal: number;
+  readonly retirement?: { readonly worldId: string; readonly generation: number };
   readonly generation: number;
   readonly slot: SlotName;
   readonly payload: Uint8Array;
@@ -48,6 +50,9 @@ export interface SaveStore {
   status: () => Promise<SaveStorageStatus>;
   requestPersistence: () => Promise<boolean | null>;
   listNamespaces: () => Promise<readonly string[]>;
+  retire: (owner: string) => Promise<'none' | 'deleted' | 'conflict'>;
+  listPreserved: () => Promise<readonly string[]>;
+  readPreserved: (address: string) => Promise<RawSaveSlots>;
   encodeSnapshot: (
     snapshot: Readonly<SaveSnapshot>,
     generation: number,

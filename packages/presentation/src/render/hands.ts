@@ -21,6 +21,7 @@ import {
 import {
   DirectionalLight,
   DoubleSide,
+  Fog,
   Group,
   HemisphereLight,
   MathUtils,
@@ -31,11 +32,13 @@ import {
   PerspectiveCamera,
   Quaternion,
   Scene,
+  SpotLight,
   Vector3,
   type Vector3Tuple,
   type WebGLRenderer,
 } from 'three';
 import { ActorAnimator, type ActorItemPose, type HandGripReach, type HeldHandlingFrame } from './actorAnimator.ts';
+import { heightFogUniforms } from './heightFog.ts';
 import { HeldPresentation } from './heldPresentation.ts';
 import type { MaterialPatches } from './materialPatches.ts';
 import { modelMaterialWarmUp } from './modelMaterials.ts';
@@ -47,6 +50,22 @@ import type { SkyTargets } from './sky.ts';
 export type { HeldFirearmPose, HeldHandlingFrame } from './actorAnimator.ts';
 
 const HELD_ROOT_PATH = /^inventory\.hands\.(left|right)\./;
+
+// three keys every lit program by its scene's fog and light counts, casting lights counted apart. Held pieces share
+// the world's materials, so a hand scene laid out as the world is draws them with the world's programs instead of
+// compiling a set of its own. Its fog and beam stand-ins fill that layout without changing how the hands look; its
+// item lamps stand in through `src/render/lightPool.ts`, `LightPool`.
+
+/** Metres; beyond anything the hand scene draws, so its fog fogs nothing. */
+const UNREACHED_FOG_METRES = 1e6;
+
+/** A beam's slot in the hand scene: casting whenever the beam casts, sampling its map, and giving no light. */
+const beamStandIn = (beam: SpotLight): SpotLight => {
+  const standIn = new SpotLight(undefined, 0);
+  standIn.shadow = beam.shadow;
+  Object.defineProperty(standIn, 'castShadow', { get: () => beam.castShadow });
+  return standIn;
+};
 
 /** Transitional view adapter: physical animation belongs to ActorAnimator, optical effects stay here. */
 export class HeldItems {
@@ -79,11 +98,14 @@ export class HeldItems {
       nearPlaneMetres,
       playerViewFovDegrees,
       sunSource,
+      beams = [],
       patches,
     }: {
       nearPlaneMetres: number;
       playerViewFovDegrees: number;
       sunSource?: DirectionalLight;
+      /** The world's flashlight beams, which the hand scene holds dark stand-ins for. */
+      beams?: readonly SpotLight[];
       /**
        * The play scene's patches. Held pieces share the world's materials, so the hand scene must compile them the
        * same way and leave sky exposure to them, as the play scene does.
@@ -114,7 +136,9 @@ export class HeldItems {
     }
     this.physical.add(this.torso);
     this.view.add(this.carried);
+    this.scene.fog = new Fog(0, UNREACHED_FOG_METRES, 2 * UNREACHED_FOG_METRES);
     this.scene.add(
+      ...beams.map(beamStandIn),
       this.view,
       this.physical,
       this.light,
@@ -341,6 +365,10 @@ export class HeldItems {
     const { autoClear } = renderer;
     const cameraVisible = this.camera.visible;
     const carriedVisible = this.carried.visible;
+    // The fog that shares the world's programs brings the world's mist with it, which the hands draw without.
+    const mist = heightFogUniforms.uHeightFog.value;
+    const density = mist.x;
+    mist.x = 0;
     renderer.autoClear = false;
     try {
       if (carriedVisible && this.carried.children.some((child) => child.visible)) {
@@ -354,6 +382,7 @@ export class HeldItems {
       this.camera.visible = cameraVisible;
       this.carried.visible = carriedVisible;
       renderer.autoClear = autoClear;
+      mist.x = density;
     }
   }
 

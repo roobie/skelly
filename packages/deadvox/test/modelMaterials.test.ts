@@ -111,7 +111,7 @@ const programKey = (mesh: Mesh, material: Material): string => {
     Object.keys(geometry.morphAttributes).sort(),
     Object.keys(material.defines ?? {}).sort(),
     material.customProgramCacheKey(),
-    fabricOf(material)?.kind,
+    fabricOf(material) !== undefined,
   ]);
 };
 

@@ -68,6 +68,21 @@ const flagMountIssues = (furniture: FurnitureDef): Issue[] =>
     return [{ path: `.slotAnchors[${index}].flagMount`, message }];
   });
 
+const gaugeIssues = ({ gauge }: NonNullable<NonNullable<FurnitureDef['power']>['instruments']>): Issue[] =>
+  gauge &&
+  !(
+    gauge.emptyDegrees < gauge.fullDegrees &&
+    gauge.fullDegrees < gauge.overloadDegrees &&
+    gauge.overloadDegrees - gauge.emptyDegrees < 360
+  )
+    ? [
+        {
+          path: '.power.instruments.gauge',
+          message: 'the needle must rise from no load through full load to overload, within one turn',
+        },
+      ]
+    : [];
+
 export const plantInstrumentIssues = (registry: Registry, furniture: FurnitureDef): Issue[] => {
   const issues = flagMountIssues(furniture);
   const look = furniture.power?.instruments;
@@ -131,5 +146,6 @@ export const plantInstrumentIssues = (registry: Registry, furniture: FurnitureDe
   ) {
     issue('dial.symbols', 'symbols must reference valid dial steps');
   }
+  issues.push(...gaugeIssues(look));
   return issues;
 };

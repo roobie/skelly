@@ -43,7 +43,7 @@ export class ChunkBatch extends BatchedMesh {
     this.scale.setScalar(blockSize);
     this.frustumCulled = false; // chunks.ts `cull` culls each chunk by its tight box
     this.perObjectFrustumCulled = false;
-    // `sortObjects` stays on: front-to-back order, as three gave the separate chunk meshes, keeps the
+    // Main-pass `sortObjects` stays on: front-to-back order, as three gave the separate chunk meshes, keeps the
     // early depth test rejecting hidden fragments of the heavy chunk shader.
     this.castShadow = true;
     this.receiveShadow = true;
@@ -76,6 +76,8 @@ export class ChunkBatch extends BatchedMesh {
   }
 
   override onBeforeRender(...hook: Parameters<BatchedMesh['onBeforeRender']>): void {
+    this.perObjectFrustumCulled = false;
+    this.sortObjects = true;
     this.showPass('main');
     super.onBeforeRender(...hook);
   }
@@ -85,6 +87,9 @@ export class ChunkBatch extends BatchedMesh {
   override onBeforeShadow(
     ...[renderer, scene, , shadowCamera, geometry, depthMaterial, group]: Parameters<BatchedMesh['onBeforeShadow']>
   ): void {
+    // Each face needs its own draw list, but not the heavy main shader's front-to-back sort.
+    this.perObjectFrustumCulled = true;
+    this.sortObjects = false;
     this.showPass('shadow');
     super.onBeforeRender(renderer, scene, shadowCamera, geometry, depthMaterial, group);
   }

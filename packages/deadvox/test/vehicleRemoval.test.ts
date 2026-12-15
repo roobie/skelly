@@ -3,6 +3,8 @@ import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
 import { dropSpots } from '@skelly/engine/internal/core/inventory.ts';
 import type { ColumnSource } from '@skelly/engine/internal/core/site.ts';
 import { simSeconds } from '@skelly/engine/internal/core/time.ts';
+import { VehicleOccupancy } from '@skelly/engine/internal/core/vehicleOccupancy.ts';
+import { cellsOfBox, projectBuild, seatedKitCells } from '@skelly/engine/internal/core/vehicleProjection.ts';
 import { HandlingQueue, type Item, PILE_GRID } from '@skelly/engine/inventory';
 import { createSession, IDLE } from '@skelly/engine/session';
 import { handlingMoveCompleteCue } from '@skelly/engine/sound';
@@ -11,6 +13,7 @@ import { expect, it } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
 import { fixtureTerrain } from './fixtures/terrain.ts';
+import { kitType, slot, registry as stowedKitRegistry } from './stowedKitSupport.ts';
 
 const ids = { part: 'removal_part', load: 'removal_load', hand: 'removal_hand', host: 'removal_host' };
 const fixture = ({
@@ -19,14 +22,17 @@ const fixture = ({
   height = 2,
   playerX = 3.5,
   obstacle,
+  kit = false,
 }: {
   floor?: boolean;
   platform?: boolean;
   height?: number;
   playerX?: number;
   obstacle?: 'non-solid' | 'shape-hole';
+  /** The part holds the stowed kit fixture's kit in a slot. */
+  kit?: boolean;
 } = {}) => {
-  const base = baseRegistry();
+  const base = kit ? stowedKitRegistry : baseRegistry();
   const scale = { ...makeScale(0.5), minCy: 0, maxCy: 5 };
   const donor = [...base.items.values()].find((item) => item.vehicle && item.model && !item.vehicle.addon)!;
   const model = base.models.get(donor.model!)!;
@@ -37,6 +43,11 @@ const fixture = ({
     model: ids.part,
     size: [1, 1],
     vehicle: { ...donor.vehicle!, mount: 'removal_mount' },
+    ...(kit && {
+      container: {
+        pockets: [{ name: 'Removal hook', layout: 'pile', slot: slot.id, handlingSimSeconds: simSeconds(1) }],
+      },
+    }),
   });
   for (const id of [ids.load, ids.hand]) {
     items.set(id, {
@@ -55,6 +66,7 @@ const fixture = ({
     models: new Map(base.models).set(ids.part, {
       ...model,
       id: ids.part,
+      ...(kit && { stowage: { slots: [slot] } }),
       parts: {
         body: {
           massKg: 1,
@@ -74,6 +86,7 @@ const fixture = ({
           at: [0, 0, 0],
           supportedBy: [],
           service: { mount: 'removal_mount', durationSimSeconds: simSeconds(1), qualities: {} },
+          ...(kit && { stowed: { [slot.id]: kitType } }),
         },
       ],
     }),
@@ -230,6 +243,36 @@ it("settles a removed part's load on canonical floor deeper than the live furnit
   expect(landed[1]).toBeLessThan(f.top[1]);
   expect(f.canonical.getBlock(landed[0], landed[1] - 1, landed[2])).not.toBe(0);
   expect(f.posOf(f.fitting.item)).toEqual(f.session.feet());
+});
+
+it('settles a load resting only on the kit stowed in a removed part', () => {
+  const f = fixture({ kit: true });
+  const { inventory, vehicleId, fitting } = f;
+  const blockSize = 0.5;
+  const kitCells = seatedKitCells(inventory.registry, inventory.vehicles, blockSize, {
+    vehicleId,
+    fittingId: fitting.id,
+    slot: slot.id,
+    type: kitType,
+  });
+  const solidAt = (cell: Readonly<Vec3>) =>
+    inventory.registry.blocks[f.world.getBlock(...cell)]!.solid ||
+    VehicleOccupancy.of(inventory.registry, inventory.vehicles, blockSize).isSolid(...cell);
+  const part = new Set(
+    projectBuild(inventory.registry, inventory.vehicles, blockSize, vehicleId)[0]!.boxes.flatMap((box) =>
+      [...cellsOfBox(box, blockSize)].map((cell) => cell.join(',')),
+    ),
+  );
+  // A cell of the kit's alone, open above, so a load set there rests on nothing but the kit.
+  const rest = kitCells.find(([x, y, z]) => !(part.has([x, y, z].join(',')) || solidAt([x, y + 1, z])));
+  expect(rest, 'a kit cell of its own, open above').toBeDefined();
+  const above: Vec3 = [rest![0], rest![1] + 1, rest![2]];
+  const load = inventory.create(ids.load);
+  expect(inventory.add(load, { kind: 'pile', pos: above })).toBe(true);
+  expect(f.remove()).toBeUndefined();
+  const landed = f.posOf(load);
+  expect(landed[1]).toBeLessThan(above[1]);
+  expect(solidAt([landed[0], landed[1] - 1, landed[2]])).toBe(true);
 });
 
 it('gives a load with no floor below to the player feet pile with the removed part', () => {

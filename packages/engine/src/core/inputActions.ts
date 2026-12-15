@@ -8,6 +8,7 @@ export const INPUT_CONTEXTS = {
   'review-map': true,
   build: true,
   noclip: true,
+  driving: false,
   play: false,
   carrying: false,
   picking: false,
@@ -42,6 +43,7 @@ export const bindingIsDebugOnly = (binding: Binding): boolean =>
 export const contextsForRun = (binding: Binding, debugRun: boolean): readonly InputContext[] =>
   debugRun ? binding.contexts : binding.contexts.filter((context) => !DEBUG_ONLY_CONTEXTS.has(context));
 const world: readonly InputContext[] = ['play', 'carrying', 'picking', 'noclip'];
+const driving: readonly InputContext[] = ['driving'];
 const moving: readonly InputContext[] = [...world, 'build'];
 const movingWhileReading: readonly InputContext[] = [...moving, 'reading'];
 const entered: readonly InputContext[] = [
@@ -51,8 +53,14 @@ const entered: readonly InputContext[] = [
   'spawn',
   'debug-panel',
   ...moving,
+  'driving',
   'interrupted',
 ];
+/**
+ * Where the gated debug tools that act on the avatar's own body and aim work: not in a car, where the bench's ungated
+ * debug rows hold the same two chords, which the registry keeps from meaning two things.
+ */
+const enteredOnFoot: readonly InputContext[] = entered.filter((context) => context !== 'driving');
 const all: readonly InputContext[] = ['title', ...entered];
 /** The ways into the inventory, which stay live over a waiting interruption prompt; see `PROMPT_ADMITTED_COMMANDS`. */
 const intoInventory: readonly InputContext[] = [...moving, 'inventory', 'interrupted'];
@@ -83,9 +91,14 @@ export const debugSpawnActorType = (id: string): string | undefined =>
 /** The debug row spawning one actor type. Actor types are content, so these rows are never in `INPUT_ACTIONS`. */
 export const debugSpawnActorRow = (typeId: string, name: string): Action =>
   debugRow(`${DEBUG_SPAWN_ACTOR_PREFIX}${typeId}`, `Spawn ${name}`);
-/** Modal navigation of the review-map page, like the spawn menu's: no debug gate held, never reaches the game. */
-const mapRow = (id: string, description: string): Action =>
-  row(id, description, ['review-map'], 'press', { repeat: true });
+/**
+ * Modal navigation of the review-map page, like the spawn menu's: no debug gate held, never reaches the game. A held
+ * key repeats unless `repeat` is false, as for a seed step, where each press builds a new world and history entry.
+ */
+const mapRow = (id: string, description: string, repeat = true): Action =>
+  row(id, description, ['review-map'], 'press', repeat ? { repeat } : {});
+/** How many forward gears the driving keys reach; a box with fewer leaves the rest unused. */
+export const DRIVE_GEAR_KEYS = 6;
 export const INVENTORY_TAB_BINDINGS = [
   { action: 'ui.inventory-tab-items', description: 'Open / select Items tab', tab: 'items' },
   { action: 'ui.inventory-tab-skills', description: 'Open / select Skills tab', tab: 'skills' },
@@ -133,6 +146,34 @@ export const INPUT_ACTIONS: readonly Action[] = [
   row('carry.turn', 'Turn the carried piece', ['carrying', 'picking']),
   row('noclip.ascend', 'Ascend while flying', ['noclip'], 'held-state'),
   row('noclip.descend', 'Descend while flying', ['noclip'], 'held-state'),
+  row(
+    'drive.throttle',
+    'Drive: hold to open the throttle to its setting; double-press and hold for full throttle',
+    driving,
+    'held-state',
+    {
+      commands: [
+        { id: 'drive.throttle', kind: 'held-state' },
+        { id: 'drive.throttle-full', kind: 'double-press' },
+      ],
+    },
+  ),
+  row('drive.throttle-up', 'Drive: raise the throttle setting', driving, 'held-state'),
+  row('drive.throttle-down', 'Drive: lower the throttle setting', driving),
+  row('drive.brake', 'Drive: brake', driving, 'held-state'),
+  row('drive.steer-left', 'Drive: steer left', driving, 'held-state'),
+  row('drive.steer-right', 'Drive: steer right', driving, 'held-state'),
+  row('drive.handbrake', 'Drive: handbrake', driving, 'held-state'),
+  ...Array.from({ length: DRIVE_GEAR_KEYS }, (_, i) => row(`drive.gear.${i + 1}`, `Drive: gear ${i + 1}`, driving)),
+  row('drive.gear-reverse', 'Drive: reverse gear', driving),
+  row('drive.gear-neutral', 'Drive: neutral', driving),
+  row('drive.range', 'Drive: change between high and low range', driving),
+  row('drive.starter', 'Drive: hold to start a stalled engine', driving, 'held-state'),
+  row('drive.leave', 'Drive: tap to open or shut the door by the seat; hold to get out', driving, 'tap-or-hold'),
+  // Only the drive bench rights a car or cycles its camera, so a player run neither lists nor binds them. They take no
+  // gate: pressing the gate cancels the held pedal and steering keys, which a driver must keep while switching view.
+  row('debug.drive-reset', 'Drive: set the car upright where it is', driving, 'press', { debug: true }),
+  row('debug.drive-camera', 'Drive: cycle the camera view', driving, 'press', { debug: true }),
   row('hand.use-off', 'Use off hand', world, 'tap-or-hold'),
   row('light.worn-toggle', 'Hold to switch worn lights on or off', world, 'hold'),
   row(
@@ -214,7 +255,7 @@ export const INPUT_ACTIONS: readonly Action[] = [
   debugRow('debug.take-apart-target', 'Take apart target piece'),
   debugRow('debug.repair-cell', 'Repair target damaged block', ['build']),
   debugRow('debug.take-apart-cell', 'Take apart target rubble', ['build']),
-  debugRow('debug.impact-laser', 'Impact laser'),
+  debugRow('debug.impact-laser', 'Impact laser', enteredOnFoot),
   debugRow('debug.spawn-menu-toggle', 'Spawn item menu'),
   debugRow('debug.god-toggle', 'God mode'),
   debugRow('debug.noclip-toggle', 'Noclip'),
@@ -227,9 +268,19 @@ export const INPUT_ACTIONS: readonly Action[] = [
   debugRow('debug.mannequin-previous', 'Mannequin pose −'),
   debugRow('debug.mannequin-next', 'Mannequin pose +'),
   debugRow('debug.mannequin-place', 'Place mannequin here'),
+  debugRow('debug.drive-spike-take', 'Take nearest vehicle into the drive spike'),
+  debugRow('debug.drive-spike-surface', 'Cycle the drive spike terrain'),
+  debugRow('debug.drive-spike-model', 'Cycle the drive spike contact model'),
+  debugRow('debug.drive-spike-record', 'Start or stop recording a drive spike lap'),
+  debugRow('debug.drive-spike-perf', 'Start or stop recording drive spike performance'),
+  debugRow('debug.drive-spike-replay', 'Replay the drive spike lap'),
+  debugRow('debug.drive-spike-save', 'Save the drive spike lap'),
+  debugRow('debug.drive-spike-load', 'Load a drive spike lap'),
+  debugRow('debug.drive-spike-wireframe', 'Show or hide the drive spike collision wireframe'),
+  debugRow('debug.drive-spike-look-ahead', 'Mesh terrain in a circle led ahead of the drive spike car'),
   debugRow('debug.perception-labels-toggle', 'Perception labels'),
   debugRow('debug.test-noise', 'Test noise'),
-  debugRow('debug.compression-test', 'Compression test'),
+  debugRow('debug.compression-test', 'Compression test', enteredOnFoot),
   debugRow('debug.interruption-test', 'Emit interruption'),
   debugRow('debug.hurt', 'Take damage'),
   debugRow('debug.spawn-actors', 'Spawn actors'),
@@ -239,12 +290,15 @@ export const INPUT_ACTIONS: readonly Action[] = [
   mapRow('debug.map-slice-down', 'Review map: cut lower'),
   mapRow('debug.map-slice-up', 'Review map: cut higher'),
   mapRow('debug.map-slice-surface', 'Review map: back to the surface'),
+  mapRow('debug.map-seed-previous', 'Review map: previous seed', false),
+  mapRow('debug.map-seed-next', 'Review map: next seed', false),
   debugRow('debug.freeze-game', 'Freeze game'),
   debugRow('debug.tone-cycle', 'Tone mapping'),
   debugRow('debug.exposure-decrease', 'Exposure −'),
   debugRow('debug.exposure-increase', 'Exposure +'),
   debugRow('debug.linear-colours-toggle', 'sRGB block colours'),
   debugRow('debug.patterns-toggle', 'Surface patterns'),
+  debugRow('debug.ramps-toggle', 'Ramp slopes'),
   debugRow('debug.ambient-occlusion-toggle', 'Wide ambient occlusion'),
   debugRow('debug.post-toggle', 'Mood post-processing'),
   debugRow('debug.bloom-toggle', 'Bloom'),

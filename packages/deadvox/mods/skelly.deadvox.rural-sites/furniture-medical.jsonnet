@@ -12,8 +12,8 @@ breach.breaking(shape.colliding({
       solid: false,
       shape: [{ position: [0, 0, 0.875], size: [1, 1, 0.125] }],
       readable: {
-        title: 'Sampling station notice',
-        text: 'COMMUNITY HEALTH SITE — VIRAL SAMPLING\n\nThis hall was requisitioned for observation and collection of viral samples. Intake records are kept in the lab. Supplies arrive from the military camp; keep the pharmacy stocked for staff.',
+        title: 'VIRAL SAMPLING',
+        text: 'Community health site. This hall was requisitioned for observation and collection of viral samples. Intake records are kept in the lab. Supplies arrive from the military camp; keep the pharmacy stocked for staff.',
       },
     },
     {

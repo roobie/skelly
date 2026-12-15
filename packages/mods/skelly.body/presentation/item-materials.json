@@ -1,292 +1,1140 @@
 {
-  "assets/models/acid_zombie_arm_l.glb": { "materials": ["body-bone", "body-gore", "body-skin-sickly"] },
-  "assets/models/acid_zombie_arm_l_without_fore_l.glb": { "materials": ["body-gore", "body-skin-sickly"] },
-  "assets/models/acid_zombie_arm_l_without_hand_l.glb": { "materials": ["body-gore", "body-skin-sickly"] },
-  "assets/models/acid_zombie_arm_r.glb": { "materials": ["body-bone", "body-gore", "body-skin-sickly"] },
-  "assets/models/acid_zombie_arm_r_without_fore_r.glb": { "materials": ["body-gore", "body-skin-sickly"] },
-  "assets/models/acid_zombie_arm_r_without_hand_r.glb": { "materials": ["body-gore", "body-skin-sickly"] },
-  "assets/models/acid_zombie_foot_l.glb": { "materials": ["body-gore", "body-skin-sickly", "cloth-pants-grey"] },
-  "assets/models/acid_zombie_foot_r.glb": { "materials": ["body-gore", "body-skin-sickly", "cloth-pants-grey"] },
-  "assets/models/acid_zombie_fore_l.glb": { "materials": ["body-bone", "body-gore", "body-skin-sickly"] },
-  "assets/models/acid_zombie_fore_l_without_hand_l.glb": { "materials": ["body-gore", "body-skin-sickly"] },
-  "assets/models/acid_zombie_fore_r.glb": { "materials": ["body-bone", "body-gore", "body-skin-sickly"] },
-  "assets/models/acid_zombie_fore_r_without_hand_r.glb": { "materials": ["body-gore", "body-skin-sickly"] },
-  "assets/models/acid_zombie_hand_l.glb": { "materials": ["body-bone", "body-gore", "body-skin-sickly"] },
-  "assets/models/acid_zombie_hand_r.glb": { "materials": ["body-bone", "body-gore", "body-skin-sickly"] },
-  "assets/models/acid_zombie_maw.glb": { "materials": ["body-gore", "body-mouth", "body-skin-sickly"] },
-  "assets/models/acid_zombie_shin_l.glb": { "materials": ["body-gore", "body-skin-sickly", "cloth-pants-grey"] },
+  "assets/models/acid_zombie_arm_l.glb": {
+    "bounds": {
+      "min": [-0.13414902985095978, -0.25738537311553955, -0.2774471044540405],
+      "max": [0.11585097759962082, 0.32594794034957886, 0.38921958208084106]
+    },
+    "materials": ["body-bone", "body-gore", "body-skin-sickly"]
+  },
+  "assets/models/acid_zombie_arm_l_without_fore_l.glb": {
+    "bounds": {
+      "min": [-0.125, -0.1469017118215561, -0.1260683834552765],
+      "max": [0.1250000149011612, 0.14476491510868073, 0.0822649672627449]
+    },
+    "materials": ["body-gore", "body-skin-sickly"]
+  },
+  "assets/models/acid_zombie_arm_l_without_hand_l.glb": {
+    "bounds": {
+      "min": [-0.1319444477558136, -0.3068181872367859, -0.18087121844291687],
+      "max": [0.1180555671453476, 0.23484843969345093, 0.23579546809196472]
+    },
+    "materials": ["body-gore", "body-skin-sickly"]
+  },
+  "assets/models/acid_zombie_arm_r.glb": {
+    "bounds": {
+      "min": [-0.13970588147640228, -0.28455883264541626, -0.26838237047195435],
+      "max": [0.11029411852359772, 0.29877448081970215, 0.39828431606292725]
+    },
+    "materials": ["body-bone", "body-gore", "body-skin-sickly"]
+  },
+  "assets/models/acid_zombie_arm_r_without_fore_r.glb": {
+    "bounds": {
+      "min": [-0.1019444540143013, -0.16472221910953522, -0.13583333790302277],
+      "max": [0.1063888892531395, 0.1269444078207016, 0.11416667699813843]
+    },
+    "materials": ["body-gore", "body-skin-sickly"]
+  },
+  "assets/models/acid_zombie_arm_r_without_hand_r.glb": {
+    "bounds": {
+      "min": [-0.09867572039365768, -0.27567827701568604, -0.19428294897079468],
+      "max": [0.10965762287378311, 0.2243216633796692, 0.22238372266292572]
+    },
+    "materials": ["body-gore", "body-skin-sickly"]
+  },
+  "assets/models/acid_zombie_foot_l.glb": {
+    "bounds": {
+      "min": [-0.12411347776651382, -0.05496453866362572, -0.1289893537759781],
+      "max": [0.12588652968406677, 0.07003545761108398, 0.16267730295658112]
+    },
+    "materials": ["body-gore", "body-skin-sickly", "cloth-pants-grey"]
+  },
+  "assets/models/acid_zombie_foot_r.glb": {
+    "bounds": {
+      "min": [-0.12474900484085083, -0.08760040253400803, -0.11972891539335251],
+      "max": [0.12525101006031036, 0.12073292583227158, 0.1719377487897873]
+    },
+    "materials": ["body-gore", "body-skin-sickly", "cloth-pants-grey"]
+  },
+  "assets/models/acid_zombie_fore_l.glb": {
+    "bounds": {
+      "min": [-0.14057807624340057, -0.1300675868988037, -0.2588213086128235],
+      "max": [0.10942193120718002, 0.2032657265663147, 0.2828453779220581]
+    },
+    "materials": ["body-bone", "body-gore", "body-skin-sickly"]
+  },
+  "assets/models/acid_zombie_fore_l_without_hand_l.glb": {
+    "bounds": {
+      "min": [-0.10030864179134369, -0.1766975373029709, -0.1350308656692505],
+      "max": [0.1080247014760971, 0.11496909707784653, 0.1566358208656311]
+    },
+    "materials": ["body-gore", "body-skin-sickly"]
+  },
+  "assets/models/acid_zombie_fore_r.glb": {
+    "bounds": {
+      "min": [-0.13662280142307281, -0.14890353381633759, -0.2480263113975525],
+      "max": [0.11337719112634659, 0.1844298392534256, 0.2936403453350067]
+    },
+    "materials": ["body-bone", "body-gore", "body-skin-sickly"]
+  },
+  "assets/models/acid_zombie_fore_r_without_hand_r.glb": {
+    "bounds": {
+      "min": [-0.0941358134150505, -0.14043207466602325, -0.15046295523643494],
+      "max": [0.11419752985239029, 0.10956791788339615, 0.14120370149612427]
+    },
+    "materials": ["body-gore", "body-skin-sickly"]
+  },
+  "assets/models/acid_zombie_hand_l.glb": {
+    "bounds": {
+      "min": [-0.1392543911933899, -0.04641814902424812, -0.16776317358016968],
+      "max": [0.1107456237077713, 0.07858185470104218, 0.1655701994895935]
+    },
+    "materials": ["body-bone", "body-gore", "body-skin-sickly"]
+  },
+  "assets/models/acid_zombie_hand_r.glb": {
+    "bounds": {
+      "min": [-0.13770325481891632, -0.050304897129535675, -0.1265244036912918],
+      "max": [0.11229674518108368, 0.07469510287046432, 0.16514228284358978]
+    },
+    "materials": ["body-bone", "body-gore", "body-skin-sickly"]
+  },
+  "assets/models/acid_zombie_maw.glb": {
+    "bounds": {
+      "min": [-0.153273805975914, -0.3961309790611267, -0.18869048357009888],
+      "max": [0.1800595223903656, 0.35386908054351807, 0.10297621041536331]
+    },
+    "materials": ["body-gore", "body-mouth", "body-skin-sickly"]
+  },
+  "assets/models/acid_zombie_shin_l.glb": {
+    "bounds": {
+      "min": [-0.1267620176076889, -0.145626038312912, -0.17091625928878784],
+      "max": [0.1232379898428917, 0.2710406184196472, 0.20408374071121216]
+    },
+    "materials": ["body-gore", "body-skin-sickly", "cloth-pants-grey"]
+  },
   "assets/models/acid_zombie_shin_l_without_foot_l.glb": {
+    "bounds": {
+      "min": [-0.08742211759090424, -0.18360592424869537, -0.13454049825668335],
+      "max": [0.07924455404281616, 0.19139407575130463, 0.11545950174331665]
+    },
     "materials": ["body-gore", "body-skin-sickly", "cloth-pants-grey"]
   },
-  "assets/models/acid_zombie_shin_r.glb": { "materials": ["body-gore", "body-skin-sickly", "cloth-pants-grey"] },
+  "assets/models/acid_zombie_shin_r.glb": {
+    "bounds": {
+      "min": [-0.12273551523685455, -0.1976902186870575, -0.14923007786273956],
+      "max": [0.12726448476314545, 0.2606431245803833, 0.18410326540470123]
+    },
+    "materials": ["body-gore", "body-skin-sickly", "cloth-pants-grey"]
+  },
   "assets/models/acid_zombie_shin_r_without_foot_r.glb": {
+    "bounds": {
+      "min": [-0.07941419631242752, -0.1631600707769394, -0.13923268020153046],
+      "max": [0.08725247532129288, 0.1701732724905014, 0.15243400633335114]
+    },
     "materials": ["body-gore", "body-skin-sickly", "cloth-pants-grey"]
   },
-  "assets/models/acid_zombie_skull.glb": { "materials": ["body-gore", "body-mouth", "body-skin-sickly"] },
-  "assets/models/acid_zombie_skull_without_maw.glb": { "materials": ["body-gore", "body-mouth", "body-skin-sickly"] },
-  "assets/models/acid_zombie_thigh_l.glb": { "materials": ["body-gore", "body-skin-sickly", "cloth-pants-grey"] },
+  "assets/models/acid_zombie_skull.glb": {
+    "bounds": {
+      "min": [-0.1918514519929886, -0.7650513052940369, -0.2050846368074417],
+      "max": [0.1831485480070114, 0.2766154110431671, 0.16991537809371948]
+    },
+    "materials": ["body-gore", "body-mouth", "body-skin-sickly"]
+  },
+  "assets/models/acid_zombie_skull_without_maw.glb": {
+    "bounds": {
+      "min": [-0.1910778284072876, -0.23244629800319672, -0.18831990659236908],
+      "max": [0.1839221715927124, 0.1842203289270401, 0.18668010830879211]
+    },
+    "materials": ["body-gore", "body-mouth", "body-skin-sickly"]
+  },
+  "assets/models/acid_zombie_thigh_l.glb": {
+    "bounds": {
+      "min": [-0.13200509548187256, -0.39292213320732117, -0.21997815370559692],
+      "max": [0.11799491196870804, 0.44041118025779724, 0.23835517466068268]
+    },
+    "materials": ["body-gore", "body-skin-sickly", "cloth-pants-grey"]
+  },
   "assets/models/acid_zombie_thigh_l_without_foot_l.glb": {
+    "bounds": {
+      "min": [-0.13404303789138794, -0.43853020668029785, -0.20043498277664185],
+      "max": [0.11595696955919266, 0.35313642024993896, 0.17456501722335815]
+    },
     "materials": ["body-gore", "body-skin-sickly", "cloth-pants-grey"]
   },
   "assets/models/acid_zombie_thigh_l_without_shin_l.glb": {
+    "bounds": {
+      "min": [-0.1361057013273239, -0.25299933552742004, -0.19317443668842316],
+      "max": [0.11389430612325668, 0.24700063467025757, 0.18182556331157684]
+    },
     "materials": ["body-gore", "body-skin-sickly", "cloth-pants-grey"]
   },
-  "assets/models/acid_zombie_thigh_r.glb": { "materials": ["body-gore", "body-skin-sickly", "cloth-pants-grey"] },
+  "assets/models/acid_zombie_thigh_r.glb": {
+    "bounds": {
+      "min": [-0.1180555671453476, -0.43574073910713196, -0.2455555498600006],
+      "max": [0.1736111044883728, 0.39759257435798645, 0.212777778506279]
+    },
+    "materials": ["body-gore", "body-skin-sickly", "cloth-pants-grey"]
+  },
   "assets/models/acid_zombie_thigh_r_without_foot_r.glb": {
+    "bounds": {
+      "min": [-0.116541787981987, -0.3894754648208618, -0.23631924390792847],
+      "max": [0.1751248836517334, 0.3188578486442566, 0.22201408445835114]
+    },
     "materials": ["body-gore", "body-skin-sickly", "cloth-pants-grey"]
   },
   "assets/models/acid_zombie_thigh_r_without_shin_r.glb": {
+    "bounds": {
+      "min": [-0.11481830477714539, -0.22540727257728577, -0.22572053968906403],
+      "max": [0.176848366856575, 0.23292604088783264, 0.23261278867721558]
+    },
     "materials": ["body-gore", "body-skin-sickly", "cloth-pants-grey"]
   },
-  "assets/models/brute_shambler_forearm_l.glb": { "materials": ["body-gore", "body-skin-sickly"] },
-  "assets/models/brute_shambler_forearm_l_without_hand_l.glb": { "materials": ["body-gore", "body-skin-sickly"] },
-  "assets/models/brute_shambler_forearm_r.glb": { "materials": ["body-gore", "body-skin-sickly"] },
-  "assets/models/brute_shambler_forearm_r_without_hand_r.glb": { "materials": ["body-gore", "body-skin-sickly"] },
-  "assets/models/brute_shambler_hand_l.glb": { "materials": ["body-gore", "body-skin-sickly"] },
-  "assets/models/brute_shambler_hand_r.glb": { "materials": ["body-gore", "body-skin-sickly"] },
+  "assets/models/brute_shambler_forearm_l.glb": {
+    "bounds": {
+      "min": [-0.13804347813129425, -0.3804347515106201, -0.07500000298023224],
+      "max": [0.16195650398731232, 0.2195652723312378, 0.07500000298023224]
+    },
+    "materials": ["body-skin-sickly", "body-gore"]
+  },
+  "assets/models/brute_shambler_forearm_l_without_hand_l.glb": {
+    "bounds": {
+      "min": [-0.09642856568098068, -0.1803571730852127, -0.07500000298023224],
+      "max": [0.10357142239809036, 0.11964290589094162, 0.07500000298023224]
+    },
+    "materials": ["body-skin-sickly", "body-gore"]
+  },
+  "assets/models/brute_shambler_forearm_r.glb": {
+    "bounds": {
+      "min": [-0.16195650398731232, -0.3804347515106201, -0.07500000298023224],
+      "max": [0.13804347813129425, 0.2195652723312378, 0.07500000298023224]
+    },
+    "materials": ["body-skin-sickly", "body-gore"]
+  },
+  "assets/models/brute_shambler_forearm_r_without_hand_r.glb": {
+    "bounds": {
+      "min": [-0.10357142239809036, -0.1803571730852127, -0.07500000298023224],
+      "max": [0.09642856568098068, 0.11964290589094162, 0.07500000298023224]
+    },
+    "materials": ["body-skin-sickly", "body-gore"]
+  },
+  "assets/models/brute_shambler_hand_l.glb": {
+    "bounds": {
+      "min": [-0.052777767181396484, -0.22499997913837433, -0.07500000298023224],
+      "max": [0.0972222089767456, 0.17499999701976776, 0.07500000298023224]
+    },
+    "materials": ["body-skin-sickly", "body-gore"]
+  },
+  "assets/models/brute_shambler_hand_r.glb": {
+    "bounds": {
+      "min": [-0.0972222089767456, -0.22499997913837433, -0.07500000298023224],
+      "max": [0.052777767181396484, 0.17499999701976776, 0.07500000298023224]
+    },
+    "materials": ["body-skin-sickly", "body-gore"]
+  },
   "assets/models/brute_shambler_head.glb": {
-    "materials": ["body-eye", "body-gore", "body-hair", "body-mouth", "body-skin-sickly", "cloth-shirt-faded"]
+    "bounds": {
+      "min": [-0.125, -0.18377190828323364, -0.13596491515636444],
+      "max": [0.125, 0.16622811555862427, 0.16403508186340332]
+    },
+    "materials": ["body-hair", "body-skin-sickly", "body-eye", "body-gore", "body-mouth", "cloth-shirt-faded"]
   },
   "assets/models/brute_shambler_thigh_l.glb": {
-    "materials": ["body-gore", "body-skin-sickly", "cloth-pants-grey", "rubber-black"]
+    "bounds": {
+      "min": [-0.1224626898765564, -0.5123134255409241, -0.1848507523536682],
+      "max": [0.22753730416297913, 0.6876866221427917, 0.3151492476463318]
+    },
+    "materials": ["body-skin-sickly", "body-skin-sickly", "body-gore", "cloth-pants-grey", "rubber-black"]
   },
   "assets/models/brute_shambler_thigh_r.glb": {
-    "materials": ["body-gore", "body-skin-sickly", "cloth-pants-grey", "rubber-black"]
+    "bounds": {
+      "min": [-0.2161666601896286, -0.5638333559036255, -0.17666666209697723],
+      "max": [0.13383333384990692, 0.6361666917800903, 0.3233333230018616]
+    },
+    "materials": ["body-skin-sickly", "body-gore", "cloth-pants-grey", "rubber-black"]
   },
   "assets/models/brute_shambler_upper_arm_l.glb": {
-    "materials": ["body-gore", "body-skin-sickly", "cloth-shirt-faded"]
+    "bounds": {
+      "min": [-0.3158257007598877, -0.6277522444725037, -0.07500000298023224],
+      "max": [0.23417429625988007, 0.37224772572517395, 0.07500000298023224]
+    },
+    "materials": ["body-skin-sickly", "body-gore", "cloth-shirt-faded"]
   },
   "assets/models/brute_shambler_upper_arm_l_without_forearm_l.glb": {
-    "materials": ["body-gore", "body-skin-sickly", "cloth-shirt-faded"]
+    "bounds": {
+      "min": [-0.2630952298641205, -0.20833328366279602, -0.07500000298023224],
+      "max": [0.08690476417541504, 0.19166669249534607, 0.07500000298023224]
+    },
+    "materials": ["body-skin-sickly", "body-gore", "cloth-shirt-faded"]
   },
   "assets/models/brute_shambler_upper_arm_l_without_hand_l.glb": {
-    "materials": ["body-gore", "body-skin-sickly", "cloth-shirt-faded"]
+    "bounds": {
+      "min": [-0.2887362539768219, -0.4074175953865051, -0.07500000298023224],
+      "max": [0.16126373410224915, 0.2925824522972107, 0.07500000298023224]
+    },
+    "materials": ["body-skin-sickly", "body-gore", "cloth-shirt-faded"]
   },
   "assets/models/brute_shambler_upper_arm_r.glb": {
-    "materials": ["body-gore", "body-skin-sickly", "cloth-shirt-faded"]
+    "bounds": {
+      "min": [-0.2364678829908371, -0.6277522444725037, -0.07545872032642365],
+      "max": [0.36353209614753723, 0.37224772572517395, 0.07454128563404083]
+    },
+    "materials": ["body-skin-sickly", "body-gore", "cloth-shirt-faded"]
   },
   "assets/models/brute_shambler_upper_arm_r_without_forearm_r.glb": {
-    "materials": ["body-gore", "body-skin-sickly", "cloth-shirt-faded"]
+    "bounds": {
+      "min": [-0.09087301790714264, -0.20833328366279602, -0.07579365372657776],
+      "max": [0.30912697315216064, 0.19166669249534607, 0.07420635223388672]
+    },
+    "materials": ["body-skin-sickly", "body-gore", "cloth-shirt-faded"]
   },
   "assets/models/brute_shambler_upper_arm_r_without_hand_r.glb": {
-    "materials": ["body-gore", "body-skin-sickly", "cloth-shirt-faded"]
+    "bounds": {
+      "min": [-0.16401098668575287, -0.4074175953865051, -0.07554945349693298],
+      "max": [0.33598899841308594, 0.2925824522972107, 0.0744505524635315]
+    },
+    "materials": ["body-skin-sickly", "body-gore", "cloth-shirt-faded"]
   },
-  "assets/models/crawler_forearm_l.glb": { "materials": ["body-gore", "body-skin-sickly"] },
-  "assets/models/crawler_forearm_l_without_hand_l.glb": { "materials": ["body-gore", "body-skin-sickly"] },
-  "assets/models/crawler_forearm_r.glb": { "materials": ["body-gore", "body-skin-sickly"] },
-  "assets/models/crawler_forearm_r_without_hand_r.glb": { "materials": ["body-gore", "body-skin-sickly"] },
-  "assets/models/crawler_hand_l.glb": { "materials": ["body-gore", "body-skin-sickly"] },
-  "assets/models/crawler_hand_r.glb": { "materials": ["body-gore", "body-skin-sickly"] },
+  "assets/models/crawler_forearm_l.glb": {
+    "bounds": {
+      "min": [-0.10597826540470123, -0.24909420311450958, -0.0625],
+      "max": [0.10235506296157837, 0.2092391550540924, 0.0625]
+    },
+    "materials": ["body-skin-sickly", "body-gore"]
+  },
+  "assets/models/crawler_forearm_l_without_hand_l.glb": {
+    "bounds": {
+      "min": [-0.068452388048172, -0.1696428507566452, -0.0625],
+      "max": [0.0982142835855484, 0.12202382832765579, 0.0625]
+    },
+    "materials": ["body-skin-sickly", "body-gore"]
+  },
+  "assets/models/crawler_forearm_r.glb": {
+    "bounds": {
+      "min": [-0.10235506296157837, -0.24909420311450958, -0.0625],
+      "max": [0.10597826540470123, 0.2092391550540924, 0.0625]
+    },
+    "materials": ["body-skin-sickly", "body-gore"]
+  },
+  "assets/models/crawler_forearm_r_without_hand_r.glb": {
+    "bounds": {
+      "min": [-0.0982142835855484, -0.1696428507566452, -0.0625],
+      "max": [0.068452388048172, 0.12202382832765579, 0.0625]
+    },
+    "materials": ["body-skin-sickly", "body-gore"]
+  },
+  "assets/models/crawler_hand_l.glb": {
+    "bounds": {
+      "min": [-0.03935184329748154, -0.11342592537403107, -0.02083333395421505],
+      "max": [0.04398147016763687, 0.09490739554166794, 0.02083333395421505]
+    },
+    "materials": ["body-skin-sickly", "body-gore"]
+  },
+  "assets/models/crawler_hand_r.glb": {
+    "bounds": {
+      "min": [-0.04398147016763687, -0.11342592537403107, -0.02083333395421505],
+      "max": [0.03935184329748154, 0.09490739554166794, 0.02083333395421505]
+    },
+    "materials": ["body-skin-sickly", "body-gore"]
+  },
   "assets/models/crawler_head.glb": {
-    "materials": ["body-eye", "body-gore", "body-hair", "body-mouth", "body-skin-sickly", "cloth-shirt-faded"]
+    "bounds": {
+      "min": [-0.1041666641831398, -0.11845239996910095, -0.1130952388048172],
+      "max": [0.1041666641831398, 0.08988091349601746, 0.1369047462940216]
+    },
+    "materials": ["body-hair", "body-skin-sickly", "body-eye", "body-gore", "body-mouth", "cloth-shirt-faded"]
   },
-  "assets/models/crawler_thigh_l.glb": { "materials": ["body-gore", "body-skin-sickly"] },
-  "assets/models/crawler_thigh_r.glb": { "materials": ["body-gore", "body-skin-sickly"] },
-  "assets/models/crawler_upper_arm_l.glb": { "materials": ["body-gore", "body-skin-sickly", "cloth-shirt-faded"] },
-  "assets/models/crawler_upper_arm_l_without_forearm_l.glb": { "materials": ["body-gore", "cloth-shirt-faded"] },
+  "assets/models/crawler_thigh_l.glb": {
+    "bounds": {
+      "min": [-0.09668803215026855, -0.13728632032871246, -0.08600427210330963],
+      "max": [0.06997863203287125, 0.11271367222070694, 0.08066239207983017]
+    },
+    "materials": ["body-skin-sickly", "body-gore"]
+  },
+  "assets/models/crawler_thigh_r.glb": {
+    "bounds": {
+      "min": [-0.0729166641831398, -0.13958333432674408, -0.08541666716337204],
+      "max": [0.1354166716337204, 0.11041666567325592, 0.08124999701976776]
+    },
+    "materials": ["body-skin-sickly", "body-skin-sickly", "body-gore"]
+  },
+  "assets/models/crawler_upper_arm_l.glb": {
+    "bounds": {
+      "min": [-0.16772599518299103, -0.4798728823661804, -0.06391242891550064],
+      "max": [0.16560733318328857, 0.2701270878314972, 0.06108757108449936]
+    },
+    "materials": ["body-skin-sickly", "body-gore", "cloth-shirt-faded"]
+  },
+  "assets/models/crawler_upper_arm_l_without_forearm_l.glb": {
+    "bounds": {
+      "min": [-0.12731482088565826, -0.16898146271705627, -0.06481481343507767],
+      "max": [0.08101852238178253, 0.12268516421318054, 0.06018518656492233]
+    },
+    "materials": ["body-gore", "cloth-shirt-faded"]
+  },
   "assets/models/crawler_upper_arm_l_without_hand_l.glb": {
-    "materials": ["body-gore", "body-skin-sickly", "cloth-shirt-faded"]
+    "bounds": {
+      "min": [-0.1458333283662796, -0.3791666626930237, -0.06416666507720947],
+      "max": [0.1458333283662796, 0.20416665077209473, 0.06083333492279053]
+    },
+    "materials": ["body-skin-sickly", "body-gore", "cloth-shirt-faded"]
   },
-  "assets/models/crawler_upper_arm_r.glb": { "materials": ["body-gore", "body-skin-sickly", "cloth-shirt-faded"] },
-  "assets/models/crawler_upper_arm_r_without_forearm_r.glb": { "materials": ["body-gore", "cloth-shirt-faded"] },
+  "assets/models/crawler_upper_arm_r.glb": {
+    "bounds": {
+      "min": [-0.16451148688793182, -0.4784482717514038, -0.06393678486347198],
+      "max": [0.16882184147834778, 0.2715516984462738, 0.061063218861818314]
+    },
+    "materials": ["body-skin-sickly", "body-gore", "cloth-shirt-faded"]
+  },
+  "assets/models/crawler_upper_arm_r_without_forearm_r.glb": {
+    "bounds": {
+      "min": [-0.0803571492433548, -0.17083331942558289, -0.06488095223903656],
+      "max": [0.127976194024086, 0.12083331495523453, 0.06011904776096344]
+    },
+    "materials": ["body-gore", "cloth-shirt-faded"]
+  },
   "assets/models/crawler_upper_arm_r_without_hand_r.glb": {
-    "materials": ["body-gore", "body-skin-sickly", "cloth-shirt-faded"]
+    "bounds": {
+      "min": [-0.14498299360275269, -0.3788265287876129, -0.06420067697763443],
+      "max": [0.1466836780309677, 0.2045067846775055, 0.06079931929707527]
+    },
+    "materials": ["body-skin-sickly", "body-gore", "cloth-shirt-faded"]
   },
-  "assets/models/farmer_shambler_forearm_l.glb": { "materials": ["body-gore", "body-skin-sickly"] },
-  "assets/models/farmer_shambler_forearm_l_without_hand_l.glb": { "materials": ["body-gore", "body-skin-sickly"] },
-  "assets/models/farmer_shambler_forearm_r.glb": { "materials": ["body-gore", "body-skin-sickly"] },
-  "assets/models/farmer_shambler_forearm_r_without_hand_r.glb": { "materials": ["body-gore", "body-skin-sickly"] },
-  "assets/models/farmer_shambler_hand_l.glb": { "materials": ["body-gore", "body-skin-sickly"] },
-  "assets/models/farmer_shambler_hand_r.glb": { "materials": ["body-gore", "body-skin-sickly"] },
+  "assets/models/farmer_shambler_forearm_l.glb": {
+    "bounds": {
+      "min": [-0.12820513546466827, -0.28525641560554504, -0.0625],
+      "max": [0.12179487943649292, 0.21474362909793854, 0.0625]
+    },
+    "materials": ["body-skin-sickly", "body-skin-sickly", "body-gore"]
+  },
+  "assets/models/farmer_shambler_forearm_l_without_hand_l.glb": {
+    "bounds": {
+      "min": [-0.08472222834825516, -0.13750001788139343, -0.0625],
+      "max": [0.08194444328546524, 0.11250004172325134, 0.0625]
+    },
+    "materials": ["body-skin-sickly", "body-gore"]
+  },
+  "assets/models/farmer_shambler_forearm_r.glb": {
+    "bounds": {
+      "min": [-0.12179487943649292, -0.28525641560554504, -0.0625],
+      "max": [0.12820513546466827, 0.21474362909793854, 0.0625]
+    },
+    "materials": ["body-skin-sickly", "body-gore"]
+  },
+  "assets/models/farmer_shambler_forearm_r_without_hand_r.glb": {
+    "bounds": {
+      "min": [-0.08194444328546524, -0.13750001788139343, -0.0625],
+      "max": [0.08472222834825516, 0.11250004172325134, 0.0625]
+    },
+    "materials": ["body-skin-sickly", "body-gore"]
+  },
+  "assets/models/farmer_shambler_hand_l.glb": {
+    "bounds": {
+      "min": [-0.062499988824129105, -0.145833358168602, -0.02083333395421505],
+      "max": [0.0625000074505806, 0.1458333283662796, 0.02083333395421505]
+    },
+    "materials": ["body-skin-sickly", "body-skin-sickly", "body-gore"]
+  },
+  "assets/models/farmer_shambler_hand_r.glb": {
+    "bounds": {
+      "min": [-0.0625000074505806, -0.145833358168602, -0.02083333395421505],
+      "max": [0.062499988824129105, 0.1458333283662796, 0.02083333395421505]
+    },
+    "materials": ["body-skin-sickly", "body-gore"]
+  },
   "assets/models/farmer_shambler_head.glb": {
-    "materials": ["body-eye", "body-gore", "body-hair", "body-mouth", "body-skin-sickly", "cloth-shirt-faded"]
+    "bounds": {
+      "min": [-0.1041666641831398, -0.1407710313796997, -0.1286993771791458],
+      "max": [0.1041666641831398, 0.10922896862030029, 0.1629672795534134]
+    },
+    "materials": ["body-hair", "body-skin-sickly", "body-eye", "body-gore", "body-mouth", "cloth-shirt-faded"]
   },
   "assets/models/farmer_shambler_thigh_l.glb": {
-    "materials": ["body-gore", "body-skin-sickly", "cloth-pants-grey", "rubber-black"]
+    "bounds": {
+      "min": [-0.0918898805975914, -0.3660714328289032, -0.16015625],
+      "max": [0.1581101268529892, 0.5922619104385376, 0.2148437649011612]
+    },
+    "materials": ["body-skin-sickly", "body-gore", "cloth-pants-grey", "rubber-black"]
   },
   "assets/models/farmer_shambler_thigh_r.glb": {
-    "materials": ["body-gore", "body-skin-sickly", "cloth-pants-grey", "rubber-black"]
+    "bounds": {
+      "min": [-0.14450354874134064, -0.4233156144618988, -0.15492020547389984],
+      "max": [0.10549645125865936, 0.535017728805542, 0.22007979452610016]
+    },
+    "materials": ["body-skin-sickly", "body-skin-sickly", "body-gore", "cloth-pants-grey", "rubber-black"]
   },
   "assets/models/farmer_shambler_upper_arm_l.glb": {
-    "materials": ["body-gore", "body-skin-sickly", "cloth-shirt-faded"]
+    "bounds": {
+      "min": [-0.19060945510864258, -0.4984453022480011, -0.06374377757310867],
+      "max": [0.18439055979251862, 0.2932213842868805, 0.06125621870160103]
+    },
+    "materials": ["body-skin-sickly", "body-skin-sickly", "body-gore", "cloth-shirt-faded"]
   },
   "assets/models/farmer_shambler_upper_arm_l_without_forearm_l.glb": {
-    "materials": ["body-gore", "body-skin-sickly", "cloth-shirt-faded"]
+    "bounds": {
+      "min": [-0.15091463923454285, -0.17530491948127747, -0.06453251838684082],
+      "max": [0.05741870403289795, 0.15802845358848572, 0.06046747788786888]
+    },
+    "materials": ["body-skin-sickly", "body-gore", "cloth-shirt-faded"]
   },
   "assets/models/farmer_shambler_upper_arm_l_without_hand_l.glb": {
-    "materials": ["body-gore", "body-skin-sickly", "cloth-shirt-faded"]
+    "bounds": {
+      "min": [-0.1666666716337204, -0.3177083432674408, -0.063988097012043],
+      "max": [0.125, 0.2239583283662796, 0.061011902987957]
+    },
+    "materials": ["body-skin-sickly", "body-gore", "cloth-shirt-faded"]
   },
   "assets/models/farmer_shambler_upper_arm_r.glb": {
-    "materials": ["body-gore", "body-skin-sickly", "cloth-shirt-faded"]
+    "bounds": {
+      "min": [-0.18439055979251862, -0.4984453022480011, -0.06374377757310867],
+      "max": [0.19060945510864258, 0.2932213842868805, 0.06125621870160103]
+    },
+    "materials": ["body-skin-sickly", "body-gore", "cloth-shirt-faded"]
   },
   "assets/models/farmer_shambler_upper_arm_r_without_forearm_r.glb": {
-    "materials": ["body-gore", "body-skin-sickly", "cloth-shirt-faded"]
+    "bounds": {
+      "min": [-0.05741870403289795, -0.17530491948127747, -0.06453251838684082],
+      "max": [0.15091463923454285, 0.15802845358848572, 0.06046747788786888]
+    },
+    "materials": ["body-skin-sickly", "body-gore", "cloth-shirt-faded"]
   },
   "assets/models/farmer_shambler_upper_arm_r_without_hand_r.glb": {
-    "materials": ["body-gore", "body-skin-sickly", "cloth-shirt-faded"]
+    "bounds": {
+      "min": [-0.125, -0.3177083432674408, -0.063988097012043],
+      "max": [0.1666666716337204, 0.2239583283662796, 0.061011902987957]
+    },
+    "materials": ["body-skin-sickly", "body-gore", "cloth-shirt-faded"]
   },
-  "assets/models/flesh_chunk_large.glb": { "materials": ["body-skin-sickly", "body-gore"] },
-  "assets/models/flesh_chunk_medium.glb": { "materials": ["body-skin-sickly", "body-gore"] },
-  "assets/models/flesh_chunk_small.glb": { "materials": ["body-skin-sickly", "body-gore"] },
-  "assets/models/flesh_chunk_strip.glb": { "materials": ["body-skin-sickly", "body-gore"] },
-  "assets/models/float_bladders.glb": { "materials": ["jelly-pale", "body-gore"] },
-  "assets/models/medic_shambler_forearm_l.glb": { "materials": ["body-gore", "body-skin-sickly"] },
-  "assets/models/medic_shambler_forearm_l_without_hand_l.glb": { "materials": ["body-gore", "body-skin-sickly"] },
-  "assets/models/medic_shambler_forearm_r.glb": { "materials": ["body-gore", "body-skin-sickly"] },
-  "assets/models/medic_shambler_forearm_r_without_hand_r.glb": { "materials": ["body-gore", "body-skin-sickly"] },
-  "assets/models/medic_shambler_hand_l.glb": { "materials": ["body-gore", "body-skin-sickly"] },
-  "assets/models/medic_shambler_hand_r.glb": { "materials": ["body-gore", "body-skin-sickly"] },
+  "assets/models/flesh_chunk_large.glb": {
+    "bounds": {
+      "min": [-0.04800000041723251, 0, -0.04800000041723251],
+      "max": [0.03999999910593033, 0.04399999976158142, 0.052000001072883606]
+    },
+    "materials": ["body-skin-sickly", "body-gore"]
+  },
+  "assets/models/flesh_chunk_medium.glb": {
+    "bounds": {
+      "min": [-0.03200000151991844, 0, -0.03200000151991844],
+      "max": [0.02800000086426735, 0.03200000151991844, 0.03200000151991844]
+    },
+    "materials": ["body-skin-sickly", "body-gore"]
+  },
+  "assets/models/flesh_chunk_small.glb": {
+    "bounds": {
+      "min": [-0.019999999552965164, 0, -0.019999999552965164],
+      "max": [0.01600000075995922, 0.024000000208616257, 0.019999999552965164]
+    },
+    "materials": ["body-skin-sickly", "body-gore"]
+  },
+  "assets/models/flesh_chunk_strip.glb": {
+    "bounds": {
+      "min": [-0.0560000017285347, 0, -0.052000001072883606],
+      "max": [0.019999999552965164, 0.02800000086426735, 0.0560000017285347]
+    },
+    "materials": ["body-skin-sickly", "body-gore"]
+  },
+  "assets/models/float_bladders.glb": {
+    "bounds": {
+      "min": [-0.07000000029802322, 0, -0.05999999865889549],
+      "max": [0.04800000041723251, 0.0860000029206276, 0.05400000140070915]
+    },
+    "materials": ["jelly-pale", "body-gore"]
+  },
+  "assets/models/medic_shambler_forearm_l.glb": {
+    "bounds": {
+      "min": [-0.12820513546466827, -0.28525641560554504, -0.0625],
+      "max": [0.12179487943649292, 0.21474362909793854, 0.0625]
+    },
+    "materials": ["body-skin-sickly", "body-skin-sickly", "body-gore"]
+  },
+  "assets/models/medic_shambler_forearm_l_without_hand_l.glb": {
+    "bounds": {
+      "min": [-0.08472222834825516, -0.13750001788139343, -0.0625],
+      "max": [0.08194444328546524, 0.11250004172325134, 0.0625]
+    },
+    "materials": ["body-skin-sickly", "body-gore"]
+  },
+  "assets/models/medic_shambler_forearm_r.glb": {
+    "bounds": {
+      "min": [-0.12179487943649292, -0.28525641560554504, -0.0625],
+      "max": [0.12820513546466827, 0.21474362909793854, 0.0625]
+    },
+    "materials": ["body-skin-sickly", "body-gore"]
+  },
+  "assets/models/medic_shambler_forearm_r_without_hand_r.glb": {
+    "bounds": {
+      "min": [-0.08194444328546524, -0.13750001788139343, -0.0625],
+      "max": [0.08472222834825516, 0.11250004172325134, 0.0625]
+    },
+    "materials": ["body-skin-sickly", "body-gore"]
+  },
+  "assets/models/medic_shambler_hand_l.glb": {
+    "bounds": {
+      "min": [-0.062499988824129105, -0.145833358168602, -0.02083333395421505],
+      "max": [0.0625000074505806, 0.1458333283662796, 0.02083333395421505]
+    },
+    "materials": ["body-skin-sickly", "body-skin-sickly", "body-gore"]
+  },
+  "assets/models/medic_shambler_hand_r.glb": {
+    "bounds": {
+      "min": [-0.0625000074505806, -0.145833358168602, -0.02083333395421505],
+      "max": [0.062499988824129105, 0.1458333283662796, 0.02083333395421505]
+    },
+    "materials": ["body-skin-sickly", "body-gore"]
+  },
   "assets/models/medic_shambler_head.glb": {
-    "materials": ["body-eye", "body-gore", "body-hair", "body-mouth", "body-skin-sickly", "cloth-shirt-faded"]
+    "bounds": {
+      "min": [-0.1041666641831398, -0.1407710313796997, -0.1286993771791458],
+      "max": [0.1041666641831398, 0.10922896862030029, 0.1629672795534134]
+    },
+    "materials": ["body-hair", "body-skin-sickly", "body-eye", "body-gore", "body-mouth", "cloth-shirt-faded"]
   },
   "assets/models/medic_shambler_thigh_l.glb": {
-    "materials": ["body-gore", "body-skin-sickly", "cloth-pants-grey", "rubber-black"]
+    "bounds": {
+      "min": [-0.0918898805975914, -0.3660714328289032, -0.16015625],
+      "max": [0.1581101268529892, 0.5922619104385376, 0.2148437649011612]
+    },
+    "materials": ["body-skin-sickly", "body-gore", "cloth-pants-grey", "rubber-black"]
   },
   "assets/models/medic_shambler_thigh_r.glb": {
-    "materials": ["body-gore", "body-skin-sickly", "cloth-pants-grey", "rubber-black"]
+    "bounds": {
+      "min": [-0.14450354874134064, -0.4233156144618988, -0.15492020547389984],
+      "max": [0.10549645125865936, 0.535017728805542, 0.22007979452610016]
+    },
+    "materials": ["body-skin-sickly", "body-skin-sickly", "body-gore", "cloth-pants-grey", "rubber-black"]
   },
   "assets/models/medic_shambler_upper_arm_l.glb": {
-    "materials": ["body-gore", "body-skin-sickly", "cloth-shirt-faded"]
+    "bounds": {
+      "min": [-0.19060945510864258, -0.4984453022480011, -0.06374377757310867],
+      "max": [0.18439055979251862, 0.2932213842868805, 0.06125621870160103]
+    },
+    "materials": ["body-skin-sickly", "body-skin-sickly", "body-gore", "cloth-shirt-faded"]
   },
   "assets/models/medic_shambler_upper_arm_l_without_forearm_l.glb": {
-    "materials": ["body-gore", "body-skin-sickly", "cloth-shirt-faded"]
+    "bounds": {
+      "min": [-0.15091463923454285, -0.17530491948127747, -0.06453251838684082],
+      "max": [0.05741870403289795, 0.15802845358848572, 0.06046747788786888]
+    },
+    "materials": ["body-skin-sickly", "body-gore", "cloth-shirt-faded"]
   },
   "assets/models/medic_shambler_upper_arm_l_without_hand_l.glb": {
-    "materials": ["body-gore", "body-skin-sickly", "cloth-shirt-faded"]
+    "bounds": {
+      "min": [-0.1666666716337204, -0.3177083432674408, -0.063988097012043],
+      "max": [0.125, 0.2239583283662796, 0.061011902987957]
+    },
+    "materials": ["body-skin-sickly", "body-gore", "cloth-shirt-faded"]
   },
   "assets/models/medic_shambler_upper_arm_r.glb": {
-    "materials": ["body-gore", "body-skin-sickly", "cloth-shirt-faded"]
+    "bounds": {
+      "min": [-0.18439055979251862, -0.4984453022480011, -0.06374377757310867],
+      "max": [0.19060945510864258, 0.2932213842868805, 0.06125621870160103]
+    },
+    "materials": ["body-skin-sickly", "body-gore", "cloth-shirt-faded"]
   },
   "assets/models/medic_shambler_upper_arm_r_without_forearm_r.glb": {
-    "materials": ["body-gore", "body-skin-sickly", "cloth-shirt-faded"]
+    "bounds": {
+      "min": [-0.05741870403289795, -0.17530491948127747, -0.06453251838684082],
+      "max": [0.15091463923454285, 0.15802845358848572, 0.06046747788786888]
+    },
+    "materials": ["body-skin-sickly", "body-gore", "cloth-shirt-faded"]
   },
   "assets/models/medic_shambler_upper_arm_r_without_hand_r.glb": {
-    "materials": ["body-gore", "body-skin-sickly", "cloth-shirt-faded"]
+    "bounds": {
+      "min": [-0.125, -0.3177083432674408, -0.063988097012043],
+      "max": [0.1666666716337204, 0.2239583283662796, 0.061011902987957]
+    },
+    "materials": ["body-skin-sickly", "body-gore", "cloth-shirt-faded"]
   },
-  "assets/models/military_shambler_forearm_l.glb": { "materials": ["body-gore", "body-skin-sickly"] },
-  "assets/models/military_shambler_forearm_l_without_hand_l.glb": { "materials": ["body-gore", "body-skin-sickly"] },
-  "assets/models/military_shambler_forearm_r.glb": { "materials": ["body-gore", "body-skin-sickly"] },
-  "assets/models/military_shambler_forearm_r_without_hand_r.glb": { "materials": ["body-gore", "body-skin-sickly"] },
-  "assets/models/military_shambler_hand_l.glb": { "materials": ["body-gore", "body-skin-sickly"] },
-  "assets/models/military_shambler_hand_r.glb": { "materials": ["body-gore", "body-skin-sickly"] },
+  "assets/models/military_shambler_forearm_l.glb": {
+    "bounds": {
+      "min": [-0.12820513546466827, -0.28525641560554504, -0.0625],
+      "max": [0.12179487943649292, 0.21474362909793854, 0.0625]
+    },
+    "materials": ["body-skin-sickly", "body-skin-sickly", "body-gore"]
+  },
+  "assets/models/military_shambler_forearm_l_without_hand_l.glb": {
+    "bounds": {
+      "min": [-0.08472222834825516, -0.13750001788139343, -0.0625],
+      "max": [0.08194444328546524, 0.11250004172325134, 0.0625]
+    },
+    "materials": ["body-skin-sickly", "body-gore"]
+  },
+  "assets/models/military_shambler_forearm_r.glb": {
+    "bounds": {
+      "min": [-0.12179487943649292, -0.28525641560554504, -0.0625],
+      "max": [0.12820513546466827, 0.21474362909793854, 0.0625]
+    },
+    "materials": ["body-skin-sickly", "body-gore"]
+  },
+  "assets/models/military_shambler_forearm_r_without_hand_r.glb": {
+    "bounds": {
+      "min": [-0.08194444328546524, -0.13750001788139343, -0.0625],
+      "max": [0.08472222834825516, 0.11250004172325134, 0.0625]
+    },
+    "materials": ["body-skin-sickly", "body-gore"]
+  },
+  "assets/models/military_shambler_hand_l.glb": {
+    "bounds": {
+      "min": [-0.062499988824129105, -0.145833358168602, -0.02083333395421505],
+      "max": [0.0625000074505806, 0.1458333283662796, 0.02083333395421505]
+    },
+    "materials": ["body-skin-sickly", "body-skin-sickly", "body-gore"]
+  },
+  "assets/models/military_shambler_hand_r.glb": {
+    "bounds": {
+      "min": [-0.0625000074505806, -0.145833358168602, -0.02083333395421505],
+      "max": [0.062499988824129105, 0.1458333283662796, 0.02083333395421505]
+    },
+    "materials": ["body-skin-sickly", "body-gore"]
+  },
   "assets/models/military_shambler_head.glb": {
-    "materials": ["body-eye", "body-gore", "body-hair", "body-mouth", "body-skin-sickly", "cloth-shirt-faded"]
+    "bounds": {
+      "min": [-0.1041666641831398, -0.1407710313796997, -0.1286993771791458],
+      "max": [0.1041666641831398, 0.10922896862030029, 0.1629672795534134]
+    },
+    "materials": ["body-hair", "body-skin-sickly", "body-eye", "body-gore", "body-mouth", "cloth-shirt-faded"]
   },
   "assets/models/military_shambler_thigh_l.glb": {
-    "materials": ["body-gore", "body-skin-sickly", "cloth-pants-grey", "rubber-black"]
+    "bounds": {
+      "min": [-0.0918898805975914, -0.3660714328289032, -0.16015625],
+      "max": [0.1581101268529892, 0.5922619104385376, 0.2148437649011612]
+    },
+    "materials": ["body-skin-sickly", "body-gore", "cloth-pants-grey", "rubber-black"]
   },
   "assets/models/military_shambler_thigh_r.glb": {
-    "materials": ["body-gore", "body-skin-sickly", "cloth-pants-grey", "rubber-black"]
+    "bounds": {
+      "min": [-0.14450354874134064, -0.4233156144618988, -0.15492020547389984],
+      "max": [0.10549645125865936, 0.535017728805542, 0.22007979452610016]
+    },
+    "materials": ["body-skin-sickly", "body-skin-sickly", "body-gore", "cloth-pants-grey", "rubber-black"]
   },
   "assets/models/military_shambler_upper_arm_l.glb": {
-    "materials": ["body-gore", "body-skin-sickly", "cloth-shirt-faded"]
+    "bounds": {
+      "min": [-0.19060945510864258, -0.4984453022480011, -0.06374377757310867],
+      "max": [0.18439055979251862, 0.2932213842868805, 0.06125621870160103]
+    },
+    "materials": ["body-skin-sickly", "body-skin-sickly", "body-gore", "cloth-shirt-faded"]
   },
   "assets/models/military_shambler_upper_arm_l_without_forearm_l.glb": {
-    "materials": ["body-gore", "body-skin-sickly", "cloth-shirt-faded"]
+    "bounds": {
+      "min": [-0.15091463923454285, -0.17530491948127747, -0.06453251838684082],
+      "max": [0.05741870403289795, 0.15802845358848572, 0.06046747788786888]
+    },
+    "materials": ["body-skin-sickly", "body-gore", "cloth-shirt-faded"]
   },
   "assets/models/military_shambler_upper_arm_l_without_hand_l.glb": {
-    "materials": ["body-gore", "body-skin-sickly", "cloth-shirt-faded"]
+    "bounds": {
+      "min": [-0.1666666716337204, -0.3177083432674408, -0.063988097012043],
+      "max": [0.125, 0.2239583283662796, 0.061011902987957]
+    },
+    "materials": ["body-skin-sickly", "body-gore", "cloth-shirt-faded"]
   },
   "assets/models/military_shambler_upper_arm_r.glb": {
-    "materials": ["body-gore", "body-skin-sickly", "cloth-shirt-faded"]
+    "bounds": {
+      "min": [-0.18439055979251862, -0.4984453022480011, -0.06374377757310867],
+      "max": [0.19060945510864258, 0.2932213842868805, 0.06125621870160103]
+    },
+    "materials": ["body-skin-sickly", "body-gore", "cloth-shirt-faded"]
   },
   "assets/models/military_shambler_upper_arm_r_without_forearm_r.glb": {
-    "materials": ["body-gore", "body-skin-sickly", "cloth-shirt-faded"]
+    "bounds": {
+      "min": [-0.05741870403289795, -0.17530491948127747, -0.06453251838684082],
+      "max": [0.15091463923454285, 0.15802845358848572, 0.06046747788786888]
+    },
+    "materials": ["body-skin-sickly", "body-gore", "cloth-shirt-faded"]
   },
   "assets/models/military_shambler_upper_arm_r_without_hand_r.glb": {
-    "materials": ["body-gore", "body-skin-sickly", "cloth-shirt-faded"]
+    "bounds": {
+      "min": [-0.125, -0.3177083432674408, -0.063988097012043],
+      "max": [0.1666666716337204, 0.2239583283662796, 0.061011902987957]
+    },
+    "materials": ["body-skin-sickly", "body-gore", "cloth-shirt-faded"]
   },
-  "assets/models/player_arm.glb": { "materials": ["body-skin-player"] },
+  "assets/models/player_arm.glb": {
+    "bounds": {
+      "min": [-0.05999999865889549, -0.7799999998092652, -0.06599999964237213],
+      "max": [0.05999999865889549, 0, 0.05999999865889549]
+    },
+    "materials": ["body-skin-player"]
+  },
   "assets/models/player_bust.glb": {
+    "bounds": {
+      "min": [-0.1679999977350235, 0, -0.1379999965429306],
+      "max": [0.1679999977350235, 0.9899999975681305, 0.1379999965429306]
+    },
     "materials": ["body-skin-player", "body-hair", "body-eye-white", "body-eye", "body-mouth", "cloth-pants-player"],
     "pieces": ["shoulders", "trunk"]
   },
-  "assets/models/player_leg.glb": { "materials": ["body-skin-player"], "pieces": ["ankle", "sole"] },
-  "assets/models/runner_forearm_l.glb": { "materials": ["body-gore", "body-skin-sickly"] },
-  "assets/models/runner_forearm_l_without_hand_l.glb": { "materials": ["body-gore", "body-skin-sickly"] },
-  "assets/models/runner_forearm_r.glb": { "materials": ["body-gore", "body-skin-sickly"] },
-  "assets/models/runner_forearm_r_without_hand_r.glb": { "materials": ["body-gore", "body-skin-sickly"] },
-  "assets/models/runner_hand_l.glb": { "materials": ["body-gore", "body-skin-sickly"] },
-  "assets/models/runner_hand_r.glb": { "materials": ["body-gore", "body-skin-sickly"] },
+  "assets/models/player_clavicle.glb": {
+    "bounds": {
+      "min": [-0.23999999463558197, -0.07199999690055847, -0.20399999618530273],
+      "max": [-0.041999999433755875, 0.041999999433755875, 0.06599999964237213]
+    },
+    "materials": ["body-skin-player"]
+  },
+  "assets/models/player_leg.glb": {
+    "bounds": {
+      "min": [-0.07800000160932541, -0.9299999991670251, -0.09600000083446503],
+      "max": [0.07800000160932541, 0, 0.1920000015974045]
+    },
+    "materials": ["body-skin-player"],
+    "pieces": ["ankle", "sole"]
+  },
+  "assets/models/player_thumb.glb": {
+    "bounds": {
+      "min": [-0.01200000036976441, -0.13199999971858772, -0.017999999225139618],
+      "max": [0.012000000494142923, 0, 0.017999999225139618]
+    },
+    "materials": ["body-skin-player"]
+  },
+  "assets/models/runner_forearm_l.glb": {
+    "bounds": {
+      "min": [-0.1041666641831398, -0.27801722288131714, -0.0625],
+      "max": [0.104166679084301, 0.22198271751403809, 0.0625]
+    },
+    "materials": ["body-skin-sickly", "body-skin-sickly", "body-gore"]
+  },
+  "assets/models/runner_forearm_l_without_hand_l.glb": {
+    "bounds": {
+      "min": [-0.06004901975393295, -0.1776960790157318, -0.0625],
+      "max": [0.10661763697862625, 0.113970547914505, 0.0625]
+    },
+    "materials": ["body-skin-sickly", "body-gore"]
+  },
+  "assets/models/runner_forearm_r.glb": {
+    "bounds": {
+      "min": [-0.104166679084301, -0.27801722288131714, -0.0625],
+      "max": [0.1041666641831398, 0.22198271751403809, 0.0625]
+    },
+    "materials": ["body-skin-sickly", "body-gore"]
+  },
+  "assets/models/runner_forearm_r_without_hand_r.glb": {
+    "bounds": {
+      "min": [-0.10661763697862625, -0.1776960790157318, -0.0625],
+      "max": [0.06004901975393295, 0.113970547914505, 0.0625]
+    },
+    "materials": ["body-skin-sickly", "body-gore"]
+  },
+  "assets/models/runner_hand_l.glb": {
+    "bounds": {
+      "min": [-0.0416666679084301, -0.12499997764825821, -0.02083333395421505],
+      "max": [0.041666675359010696, 0.12499996274709702, 0.02083333395421505]
+    },
+    "materials": ["body-skin-sickly", "body-skin-sickly", "body-gore"]
+  },
+  "assets/models/runner_hand_r.glb": {
+    "bounds": {
+      "min": [-0.041666675359010696, -0.12499997764825821, -0.02083333395421505],
+      "max": [0.0416666679084301, 0.12499996274709702, 0.02083333395421505]
+    },
+    "materials": ["body-skin-sickly", "body-gore"]
+  },
   "assets/models/runner_head.glb": {
-    "materials": ["body-eye", "body-gore", "body-hair", "body-mouth", "body-skin-sickly", "cloth-shirt-faded"]
+    "bounds": {
+      "min": [-0.1041666641831398, -0.15351654589176178, -0.13460402190685272],
+      "max": [0.1041666641831398, 0.13815008103847504, 0.15706266462802887]
+    },
+    "materials": [
+      "body-hair",
+      "body-skin-sickly",
+      "body-skin-sickly",
+      "body-eye",
+      "body-gore",
+      "body-mouth",
+      "cloth-shirt-faded"
+    ]
   },
   "assets/models/runner_thigh_l.glb": {
-    "materials": ["body-gore", "body-skin-sickly", "cloth-pants-grey", "rubber-black"]
+    "bounds": {
+      "min": [-0.0999423936009407, -0.3975614309310913, -0.15581797063350677],
+      "max": [0.1500576138496399, 0.6441051959991455, 0.2608487010002136]
+    },
+    "materials": ["body-skin-sickly", "body-skin-sickly", "body-gore", "cloth-pants-grey", "rubber-black"]
   },
   "assets/models/runner_thigh_r.glb": {
-    "materials": ["body-gore", "body-skin-sickly", "cloth-pants-grey", "rubber-black"]
+    "bounds": {
+      "min": [-0.15420305728912354, -0.37872999906539917, -0.16584788262844086],
+      "max": [0.09579694271087646, 0.6629366278648376, 0.25081878900527954]
+    },
+    "materials": ["body-skin-sickly", "body-skin-sickly", "body-gore", "cloth-pants-grey", "rubber-black"]
   },
-  "assets/models/runner_upper_arm_l.glb": { "materials": ["body-gore", "body-skin-sickly", "cloth-shirt-faded"] },
-  "assets/models/runner_upper_arm_l_without_forearm_l.glb": { "materials": ["body-gore", "cloth-shirt-faded"] },
+  "assets/models/runner_upper_arm_l.glb": {
+    "bounds": {
+      "min": [-0.20742753148078918, -0.5003018975257874, -0.0625],
+      "max": [0.16757246851921082, 0.29136475920677185, 0.0625]
+    },
+    "materials": ["body-skin-sickly", "body-skin-sickly", "body-gore", "cloth-shirt-faded"]
+  },
+  "assets/models/runner_upper_arm_l_without_forearm_l.glb": {
+    "bounds": {
+      "min": [-0.1614583283662796, -0.16145837306976318, -0.0625],
+      "max": [0.088541679084301, 0.13020837306976318, 0.0625]
+    },
+    "materials": ["body-gore", "cloth-shirt-faded"]
+  },
   "assets/models/runner_upper_arm_l_without_hand_l.glb": {
-    "materials": ["body-gore", "body-skin-sickly", "cloth-shirt-faded"]
+    "bounds": {
+      "min": [-0.1809210479259491, -0.37097951769828796, -0.0625],
+      "max": [0.1524122655391693, 0.21235384047031403, 0.0625]
+    },
+    "materials": ["body-skin-sickly", "body-gore", "cloth-shirt-faded"]
   },
-  "assets/models/runner_upper_arm_r.glb": { "materials": ["body-gore", "body-skin-sickly", "cloth-shirt-faded"] },
-  "assets/models/runner_upper_arm_r_without_forearm_r.glb": { "materials": ["body-gore", "cloth-shirt-faded"] },
+  "assets/models/runner_upper_arm_r.glb": {
+    "bounds": {
+      "min": [-0.17083334922790527, -0.502380907535553, -0.0625],
+      "max": [0.24583333730697632, 0.2892857491970062, 0.0625]
+    },
+    "materials": ["body-skin-sickly", "body-gore", "cloth-shirt-faded"]
+  },
+  "assets/models/runner_upper_arm_r_without_forearm_r.glb": {
+    "bounds": {
+      "min": [-0.09298781305551529, -0.16107727587223053, -0.0625],
+      "max": [0.1986788660287857, 0.13058947026729584, 0.0625]
+    },
+    "materials": ["body-gore", "cloth-shirt-faded"]
+  },
   "assets/models/runner_upper_arm_r_without_hand_r.glb": {
-    "materials": ["body-gore", "body-skin-sickly", "cloth-shirt-faded"]
+    "bounds": {
+      "min": [-0.1558907926082611, -0.37212643027305603, -0.0625],
+      "max": [0.2191091924905777, 0.21120694279670715, 0.0625]
+    },
+    "materials": ["body-skin-sickly", "body-gore", "cloth-shirt-faded"]
   },
-  "assets/models/shambler_forearm_l.glb": { "materials": ["body-gore", "body-skin-sickly"] },
-  "assets/models/shambler_forearm_l_without_hand_l.glb": { "materials": ["body-gore", "body-skin-sickly"] },
-  "assets/models/shambler_forearm_r.glb": { "materials": ["body-gore", "body-skin-sickly"] },
-  "assets/models/shambler_forearm_r_without_hand_r.glb": { "materials": ["body-gore", "body-skin-sickly"] },
-  "assets/models/shambler_hand_l.glb": { "materials": ["body-gore", "body-skin-sickly"] },
-  "assets/models/shambler_hand_r.glb": { "materials": ["body-gore", "body-skin-sickly"] },
+  "assets/models/shambler_forearm_l.glb": {
+    "bounds": {
+      "min": [-0.12820513546466827, -0.28525641560554504, -0.0625],
+      "max": [0.12179487943649292, 0.21474362909793854, 0.0625]
+    },
+    "materials": ["body-skin-sickly", "body-skin-sickly", "body-gore"]
+  },
+  "assets/models/shambler_forearm_l_without_hand_l.glb": {
+    "bounds": {
+      "min": [-0.08472222834825516, -0.13750001788139343, -0.0625],
+      "max": [0.08194444328546524, 0.11250004172325134, 0.0625]
+    },
+    "materials": ["body-skin-sickly", "body-gore"]
+  },
+  "assets/models/shambler_forearm_r.glb": {
+    "bounds": {
+      "min": [-0.12179487943649292, -0.28525641560554504, -0.0625],
+      "max": [0.12820513546466827, 0.21474362909793854, 0.0625]
+    },
+    "materials": ["body-skin-sickly", "body-gore"]
+  },
+  "assets/models/shambler_forearm_r_without_hand_r.glb": {
+    "bounds": {
+      "min": [-0.08194444328546524, -0.13750001788139343, -0.0625],
+      "max": [0.08472222834825516, 0.11250004172325134, 0.0625]
+    },
+    "materials": ["body-skin-sickly", "body-gore"]
+  },
+  "assets/models/shambler_hand_l.glb": {
+    "bounds": {
+      "min": [-0.062499988824129105, -0.145833358168602, -0.02083333395421505],
+      "max": [0.0625000074505806, 0.1458333283662796, 0.02083333395421505]
+    },
+    "materials": ["body-skin-sickly", "body-skin-sickly", "body-gore"]
+  },
+  "assets/models/shambler_hand_r.glb": {
+    "bounds": {
+      "min": [-0.0625000074505806, -0.145833358168602, -0.02083333395421505],
+      "max": [0.062499988824129105, 0.1458333283662796, 0.02083333395421505]
+    },
+    "materials": ["body-skin-sickly", "body-gore"]
+  },
   "assets/models/shambler_head.glb": {
-    "materials": ["body-eye", "body-gore", "body-hair", "body-mouth", "body-skin-sickly", "cloth-shirt-faded"]
+    "bounds": {
+      "min": [-0.1041666641831398, -0.1407710313796997, -0.1286993771791458],
+      "max": [0.1041666641831398, 0.10922896862030029, 0.1629672795534134]
+    },
+    "materials": ["body-hair", "body-skin-sickly", "body-eye", "body-gore", "body-mouth", "cloth-shirt-faded"]
   },
   "assets/models/shambler_thigh_l.glb": {
-    "materials": ["body-gore", "body-skin-sickly", "cloth-pants-grey", "rubber-black"]
+    "bounds": {
+      "min": [-0.0918898805975914, -0.3660714328289032, -0.16015625],
+      "max": [0.1581101268529892, 0.5922619104385376, 0.2148437649011612]
+    },
+    "materials": ["body-skin-sickly", "body-gore", "cloth-pants-grey", "rubber-black"]
   },
   "assets/models/shambler_thigh_r.glb": {
-    "materials": ["body-gore", "body-skin-sickly", "cloth-pants-grey", "rubber-black"]
+    "bounds": {
+      "min": [-0.14450354874134064, -0.4233156144618988, -0.15492020547389984],
+      "max": [0.10549645125865936, 0.535017728805542, 0.22007979452610016]
+    },
+    "materials": ["body-skin-sickly", "body-skin-sickly", "body-gore", "cloth-pants-grey", "rubber-black"]
   },
-  "assets/models/shambler_upper_arm_l.glb": { "materials": ["body-gore", "body-skin-sickly", "cloth-shirt-faded"] },
+  "assets/models/shambler_upper_arm_l.glb": {
+    "bounds": {
+      "min": [-0.19060945510864258, -0.4984453022480011, -0.06374377757310867],
+      "max": [0.18439055979251862, 0.2932213842868805, 0.06125621870160103]
+    },
+    "materials": ["body-skin-sickly", "body-skin-sickly", "body-gore", "cloth-shirt-faded"]
+  },
   "assets/models/shambler_upper_arm_l_without_forearm_l.glb": {
-    "materials": ["body-gore", "body-skin-sickly", "cloth-shirt-faded"]
+    "bounds": {
+      "min": [-0.15091463923454285, -0.17530491948127747, -0.06453251838684082],
+      "max": [0.05741870403289795, 0.15802845358848572, 0.06046747788786888]
+    },
+    "materials": ["body-skin-sickly", "body-gore", "cloth-shirt-faded"]
   },
   "assets/models/shambler_upper_arm_l_without_hand_l.glb": {
-    "materials": ["body-gore", "body-skin-sickly", "cloth-shirt-faded"]
+    "bounds": {
+      "min": [-0.1666666716337204, -0.3177083432674408, -0.063988097012043],
+      "max": [0.125, 0.2239583283662796, 0.061011902987957]
+    },
+    "materials": ["body-skin-sickly", "body-gore", "cloth-shirt-faded"]
   },
-  "assets/models/shambler_upper_arm_r.glb": { "materials": ["body-gore", "body-skin-sickly", "cloth-shirt-faded"] },
+  "assets/models/shambler_upper_arm_r.glb": {
+    "bounds": {
+      "min": [-0.18439055979251862, -0.4984453022480011, -0.06374377757310867],
+      "max": [0.19060945510864258, 0.2932213842868805, 0.06125621870160103]
+    },
+    "materials": ["body-skin-sickly", "body-gore", "cloth-shirt-faded"]
+  },
   "assets/models/shambler_upper_arm_r_without_forearm_r.glb": {
-    "materials": ["body-gore", "body-skin-sickly", "cloth-shirt-faded"]
+    "bounds": {
+      "min": [-0.05741870403289795, -0.17530491948127747, -0.06453251838684082],
+      "max": [0.15091463923454285, 0.15802845358848572, 0.06046747788786888]
+    },
+    "materials": ["body-skin-sickly", "body-gore", "cloth-shirt-faded"]
   },
   "assets/models/shambler_upper_arm_r_without_hand_r.glb": {
-    "materials": ["body-gore", "body-skin-sickly", "cloth-shirt-faded"]
+    "bounds": {
+      "min": [-0.125, -0.3177083432674408, -0.063988097012043],
+      "max": [0.1666666716337204, 0.2239583283662796, 0.061011902987957]
+    },
+    "materials": ["body-skin-sickly", "body-gore", "cloth-shirt-faded"]
   },
-  "assets/models/worker_shambler_forearm_l.glb": { "materials": ["body-gore", "body-skin-sickly"] },
-  "assets/models/worker_shambler_forearm_l_without_hand_l.glb": { "materials": ["body-gore", "body-skin-sickly"] },
-  "assets/models/worker_shambler_forearm_r.glb": { "materials": ["body-gore", "body-skin-sickly"] },
-  "assets/models/worker_shambler_forearm_r_without_hand_r.glb": { "materials": ["body-gore", "body-skin-sickly"] },
-  "assets/models/worker_shambler_hand_l.glb": { "materials": ["body-gore", "body-skin-sickly"] },
-  "assets/models/worker_shambler_hand_r.glb": { "materials": ["body-gore", "body-skin-sickly"] },
+  "assets/models/ual_arm.glb": {
+    "bounds": {
+      "min": [-0.05999999865889549, -0.7799999998092652, -0.06599999964237213],
+      "max": [0.05999999865889549, 0, 0.05999999865889549]
+    },
+    "materials": ["body-skin-player"]
+  },
+  "assets/models/ual_bust.glb": {
+    "bounds": {
+      "min": [-0.2579999959945678, -1.9550323582251394e-9, -0.13799998977184294],
+      "max": [0.25799999599456797, 0.9899999975681305, 0.13800000331401827]
+    },
+    "materials": ["body-skin-player", "body-hair", "body-eye-white", "body-eye", "body-mouth", "cloth-pants-player"]
+  },
+  "assets/models/ual_leg.glb": {
+    "bounds": {
+      "min": [-0.07800000160932541, -0.9299999991670251, -0.09600000083446503],
+      "max": [0.07800000160932541, 0, 0.1920000015974045]
+    },
+    "materials": ["body-skin-player"],
+    "pieces": ["ankle", "sole"]
+  },
+  "assets/models/ual_thumb.glb": {
+    "bounds": {
+      "min": [-0.01200000036976441, -0.13199999971858772, -0.017999999225139618],
+      "max": [0.012000000494142923, 0, 0.017999999225139618]
+    },
+    "materials": ["body-skin-player"]
+  },
+  "assets/models/worker_shambler_forearm_l.glb": {
+    "bounds": {
+      "min": [-0.12820513546466827, -0.28525641560554504, -0.0625],
+      "max": [0.12179487943649292, 0.21474362909793854, 0.0625]
+    },
+    "materials": ["body-skin-sickly", "body-skin-sickly", "body-gore"]
+  },
+  "assets/models/worker_shambler_forearm_l_without_hand_l.glb": {
+    "bounds": {
+      "min": [-0.08472222834825516, -0.13750001788139343, -0.0625],
+      "max": [0.08194444328546524, 0.11250004172325134, 0.0625]
+    },
+    "materials": ["body-skin-sickly", "body-gore"]
+  },
+  "assets/models/worker_shambler_forearm_r.glb": {
+    "bounds": {
+      "min": [-0.12179487943649292, -0.28525641560554504, -0.0625],
+      "max": [0.12820513546466827, 0.21474362909793854, 0.0625]
+    },
+    "materials": ["body-skin-sickly", "body-gore"]
+  },
+  "assets/models/worker_shambler_forearm_r_without_hand_r.glb": {
+    "bounds": {
+      "min": [-0.08194444328546524, -0.13750001788139343, -0.0625],
+      "max": [0.08472222834825516, 0.11250004172325134, 0.0625]
+    },
+    "materials": ["body-skin-sickly", "body-gore"]
+  },
+  "assets/models/worker_shambler_hand_l.glb": {
+    "bounds": {
+      "min": [-0.062499988824129105, -0.145833358168602, -0.02083333395421505],
+      "max": [0.0625000074505806, 0.1458333283662796, 0.02083333395421505]
+    },
+    "materials": ["body-skin-sickly", "body-skin-sickly", "body-gore"]
+  },
+  "assets/models/worker_shambler_hand_r.glb": {
+    "bounds": {
+      "min": [-0.0625000074505806, -0.145833358168602, -0.02083333395421505],
+      "max": [0.062499988824129105, 0.1458333283662796, 0.02083333395421505]
+    },
+    "materials": ["body-skin-sickly", "body-gore"]
+  },
   "assets/models/worker_shambler_head.glb": {
-    "materials": ["body-eye", "body-gore", "body-hair", "body-mouth", "body-skin-sickly", "cloth-shirt-faded"]
+    "bounds": {
+      "min": [-0.1041666641831398, -0.1407710313796997, -0.1286993771791458],
+      "max": [0.1041666641831398, 0.10922896862030029, 0.1629672795534134]
+    },
+    "materials": ["body-hair", "body-skin-sickly", "body-eye", "body-gore", "body-mouth", "cloth-shirt-faded"]
   },
   "assets/models/worker_shambler_thigh_l.glb": {
-    "materials": ["body-gore", "body-skin-sickly", "cloth-pants-grey", "rubber-black"]
+    "bounds": {
+      "min": [-0.0918898805975914, -0.3660714328289032, -0.16015625],
+      "max": [0.1581101268529892, 0.5922619104385376, 0.2148437649011612]
+    },
+    "materials": ["body-skin-sickly", "body-gore", "cloth-pants-grey", "rubber-black"]
   },
   "assets/models/worker_shambler_thigh_r.glb": {
-    "materials": ["body-gore", "body-skin-sickly", "cloth-pants-grey", "rubber-black"]
+    "bounds": {
+      "min": [-0.14450354874134064, -0.4233156144618988, -0.15492020547389984],
+      "max": [0.10549645125865936, 0.535017728805542, 0.22007979452610016]
+    },
+    "materials": ["body-skin-sickly", "body-skin-sickly", "body-gore", "cloth-pants-grey", "rubber-black"]
   },
   "assets/models/worker_shambler_upper_arm_l.glb": {
-    "materials": ["body-gore", "body-skin-sickly", "cloth-shirt-faded"]
+    "bounds": {
+      "min": [-0.19060945510864258, -0.4984453022480011, -0.06374377757310867],
+      "max": [0.18439055979251862, 0.2932213842868805, 0.06125621870160103]
+    },
+    "materials": ["body-skin-sickly", "body-skin-sickly", "body-gore", "cloth-shirt-faded"]
   },
   "assets/models/worker_shambler_upper_arm_l_without_forearm_l.glb": {
-    "materials": ["body-gore", "body-skin-sickly", "cloth-shirt-faded"]
+    "bounds": {
+      "min": [-0.15091463923454285, -0.17530491948127747, -0.06453251838684082],
+      "max": [0.05741870403289795, 0.15802845358848572, 0.06046747788786888]
+    },
+    "materials": ["body-skin-sickly", "body-gore", "cloth-shirt-faded"]
   },
   "assets/models/worker_shambler_upper_arm_l_without_hand_l.glb": {
-    "materials": ["body-gore", "body-skin-sickly", "cloth-shirt-faded"]
+    "bounds": {
+      "min": [-0.1666666716337204, -0.3177083432674408, -0.063988097012043],
+      "max": [0.125, 0.2239583283662796, 0.061011902987957]
+    },
+    "materials": ["body-skin-sickly", "body-gore", "cloth-shirt-faded"]
   },
   "assets/models/worker_shambler_upper_arm_r.glb": {
-    "materials": ["body-gore", "body-skin-sickly", "cloth-shirt-faded"]
+    "bounds": {
+      "min": [-0.18439055979251862, -0.4984453022480011, -0.06374377757310867],
+      "max": [0.19060945510864258, 0.2932213842868805, 0.06125621870160103]
+    },
+    "materials": ["body-skin-sickly", "body-gore", "cloth-shirt-faded"]
   },
   "assets/models/worker_shambler_upper_arm_r_without_forearm_r.glb": {
-    "materials": ["body-gore", "body-skin-sickly", "cloth-shirt-faded"]
+    "bounds": {
+      "min": [-0.05741870403289795, -0.17530491948127747, -0.06453251838684082],
+      "max": [0.15091463923454285, 0.15802845358848572, 0.06046747788786888]
+    },
+    "materials": ["body-skin-sickly", "body-gore", "cloth-shirt-faded"]
   },
   "assets/models/worker_shambler_upper_arm_r_without_hand_r.glb": {
-    "materials": ["body-gore", "body-skin-sickly", "cloth-shirt-faded"]
+    "bounds": {
+      "min": [-0.125, -0.3177083432674408, -0.063988097012043],
+      "max": [0.1666666716337204, 0.2239583283662796, 0.061011902987957]
+    },
+    "materials": ["body-skin-sickly", "body-gore", "cloth-shirt-faded"]
   }
 }

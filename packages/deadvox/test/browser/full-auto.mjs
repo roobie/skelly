@@ -984,7 +984,7 @@ try {
     return job?.kind === 'action' && job.jobType === 'firearm.press-check';
   });
   await page.locator('.debug-marker:not(.debug-frozen)').click();
-  const toolsHeader = page.locator('[data-group="tools"] .debug-group-header');
+  const toolsHeader = page.locator('#debug-group-player');
   if ((await toolsHeader.getAttribute('aria-expanded')) === 'false') {
     await toolsHeader.click();
   }

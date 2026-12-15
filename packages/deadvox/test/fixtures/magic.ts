@@ -42,7 +42,7 @@ export const fixtureMagicSource = (): ContentSource => ({
         casting: { ability: FIXTURE_ABILITY },
       },
     ],
-    pools: [{ id: FIXTURE_POOL, name: 'Fixture pool', maximum: 10, recoveryPerGameHour: 2 }],
+    pools: [{ id: FIXTURE_POOL, name: 'Fixture pool', maximum: 10, recovery: { clock: 'game', perGameHour: 2 } }],
     abilities: [
       {
         id: FIXTURE_ABILITY,

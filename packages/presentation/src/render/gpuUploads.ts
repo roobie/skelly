@@ -1,3 +1,4 @@
+import type { RealSeconds } from '@skelly/engine/sim';
 import {
   type BufferAttribute,
   BufferGeometry,
@@ -11,11 +12,13 @@ import {
   Sphere,
   type WebGLRenderer,
 } from 'three';
+import { frameAllowance, type RealClock } from './frameBudget.ts';
 
 type Attribute = BufferAttribute | InterleavedBufferAttribute;
 
 /** Paces atomic buffer uploads without drawing, so shadow work cannot back-pressure the next upload. */
 export class GpuUploads {
+  completed = 0;
   private readonly uploaded = new WeakMap<object, number>();
   private readonly geometry = new BufferGeometry();
   private readonly material = new MeshBasicMaterial();
@@ -23,11 +26,13 @@ export class GpuUploads {
   private readonly camera = new PerspectiveCamera();
 
   private readonly renderer: WebGLRenderer;
-  private readonly uploadsPerFrame: number;
+  private readonly budget: RealSeconds;
+  private readonly now: RealClock;
 
-  constructor(renderer: WebGLRenderer, uploadsPerFrame: number) {
+  constructor(renderer: WebGLRenderer, budget: RealSeconds, now: RealClock = () => performance.now()) {
     this.renderer = renderer;
-    this.uploadsPerFrame = uploadsPerFrame;
+    this.budget = budget;
+    this.now = now;
     this.geometry.boundingSphere = new Sphere();
     // Zero reaches WebGLBindingStates.setup (which uploads indices); a negative count skips it.
     this.geometry.setDrawRange(0, 0);
@@ -73,12 +78,12 @@ export class GpuUploads {
         }
       });
     }
-    let remaining = this.uploadsPerFrame;
+    const fits = frameAllowance(this.budget, this.now);
     const { autoClear } = this.renderer;
     this.renderer.autoClear = false;
     try {
       for (const [buffer, { attribute, index, version }] of pending) {
-        if (remaining === 0) {
+        if (!fits()) {
           return false;
         }
         if (index) {
@@ -92,7 +97,7 @@ export class GpuUploads {
         this.geometry.deleteAttribute('upload');
         this.geometry.setIndex(null);
         this.uploaded.set(buffer, version);
-        remaining -= 1;
+        this.completed += 1;
       }
       return true;
     } finally {

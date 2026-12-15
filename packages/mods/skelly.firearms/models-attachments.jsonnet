@@ -1,6 +1,8 @@
 (import 'item-presentation.libsonnet').pack({
   models: [
     import 'packages/skelly-assets/built/skelly.firearms/gungen/ak_slant_compensator.model.json',
+    import 'packages/skelly-assets/built/skelly.firearms/gungen/ar15_rail_front_sight.model.json',
+    import 'packages/skelly-assets/built/skelly.firearms/gungen/ar15_rear_sight.model.json',
     import 'packages/skelly-assets/built/skelly.firearms/gungen/foregrip.model.json',
     import 'packages/skelly-assets/built/skelly.firearms/gungen/improvised_suppressor.model.json',
     import 'packages/skelly-assets/built/skelly.firearms/gungen/optic_digital_thermal.model.json',
@@ -12,6 +14,7 @@
     import 'packages/skelly-assets/built/skelly.firearms/gungen/optic_tube_dot.model.json',
     import 'packages/skelly-assets/built/skelly.firearms/gungen/rail_front_sight.model.json',
     import 'packages/skelly-assets/built/skelly.firearms/gungen/rail_rear_sight.model.json',
+    import 'packages/skelly-assets/built/skelly.firearms/gungen/rail_peep_rear_sight.model.json',
     import 'packages/skelly-assets/built/skelly.firearms/gungen/real_suppressor.model.json',
     import 'packages/skelly-assets/built/skelly.firearms/gungen/tactical_flashlight_mount.model.json',
   ],

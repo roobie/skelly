@@ -22,7 +22,7 @@ breach.breaking(shape.colliding({
       id: 'police_duty_notice', name: 'Duty notice', size: [1, 1, 1], color: '#d7d0b4',
       mount: 'wall', solid: false,
       shape: [box([0, 0, 0.9], [1, 1, 0.1])],
-      readable: { title: 'Duty notice', text: 'EVIDENCE\n\nLog every transfer. Sign out keys at the duty desk.' },
+      readable: { title: 'EVIDENCE', text: 'Log every transfer. Sign out keys at the duty desk.' },
     },
     {
       id: 'police_file_cabinet', name: 'File cabinet', size: [2, 4, 1], color: '#79857c',

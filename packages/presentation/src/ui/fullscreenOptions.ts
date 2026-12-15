@@ -19,7 +19,7 @@ export const syncKeyboardLock = (
     return;
   }
   if (doc.fullscreenElement) {
-    keyboard.lock(BROWSER_CHORD_LOCK_CODES).catch(() => undefined);
+    keyboard.lock([...BROWSER_CHORD_LOCK_CODES, 'Escape']).catch(() => undefined);
   } else {
     keyboard.unlock?.();
   }

@@ -4,6 +4,7 @@ read_if:
   - you wonder why skelly never rebases or force-pushes a published branch
   - you bump the shared asset release pin and submodule
   - a pin bump changed a mob's body, and you need to know whether it was re-rolled
+  - you need a pin bump's validate or content:check results or simulation digests at its base and head
   - you add or change a GitHub workflow, or actionlint fails one
 ---
 
@@ -62,10 +63,15 @@ content changes the release needs: source and released bytes must come from the
 same revision. See `tools/skelly-assets/setup.mjs`, `pinRelease` and
 `assertGitlinkMatchesRelease`.
 
-Run Deadvox's `validate`, root `content:check` and Deadvox's `digest:simulation` at the
-base and proposed head, and report both digest values. Selected assets and pack
-declarations must agree without an unexplained simulation change; report any digest
-difference to the maintainer before merging.
+Selected assets and pack declarations must agree without an unexplained simulation
+change. So every pin bump PR's checks run Deadvox's `validate`, root `content:check` and
+Deadvox's `digest:simulation` at the base and at the proposed head, each tree set up whole
+from its own checkout. The base is the tip of main the bump would merge into, so results
+at the base tell what the bump changes from what main already had, and a `validate` or
+`content:check` failure there is main's, not the bump's. The results are in the job's
+step summary; the full outputs are in the run's artifact named
+`pin-evidence-<run id>-<attempt>`. Report any digest difference to the maintainer before
+merging. See `.github/workflows/asset-pin.yml`, "pin-evidence".
 
 A seed does not fix a mob's look: a change to skelly-assets' draw order or to a
 builder such as its voxelizer changes the body under the same seed, and the owner's
@@ -84,15 +90,15 @@ orphan check. Skelly-assets always carries models skelly does not use, so declar
 hashing and shipping the entire release would make config, build and deploy work
 grow with the library instead of the game's content. Content imports its consumer
 documents rather than maintaining a second list of model IDs. See
-`tools/jsonnet/lib/used-models.libsonnet`, `references`,
-`tools/jsonnet/lib/built-pack.libsonnet`, `consumed`, and
+`tools/content/lib/used-models.ts`, `references`,
+`tools/content/lib/built-pack.ts`, `consumed`, and
 `packages/deadvox/tools/readBundledPacks.ts`, `readAvailablePacks`.
 
 Consumed rows must still match the pinned exports; see `test/model-export-sync.mjs`,
 `readCutOver` and `assertCutOver`. The asset owns its emissive material selection,
 so the glow tag and material names change together in one released model row,
 not in a consumer mapping. See
-`packages/mods/skelly.light-sources/models-light-sources.jsonnet`.
+`packages/mods/skelly.light-sources/models-light-sources.content.ts`.
 
 ## Merge and clean up
 

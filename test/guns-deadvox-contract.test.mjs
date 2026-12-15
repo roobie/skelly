@@ -146,6 +146,7 @@ describe('gun tool exports satisfy the Deadvox contract', () => {
         const declared = [
           ...Object.values(modelEntry.parts ?? {}).map((part) => part.node),
           ...Object.values(modelEntry.gun?.action?.parts ?? {}).map((part) => part.node),
+          ...(modelEntry.gun?.moving ?? []).map((part) => part.node),
           modelEntry.gun?.slots?.magazine?.node,
         ].filter((node) => node !== undefined);
         for (const node of declared) {

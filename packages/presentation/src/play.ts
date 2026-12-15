@@ -1,6 +1,6 @@
 export { bundledAssetFiles, type PresentationAssets } from './presentation/bundledAssets.ts';
 export { createEngine, type Engine, type RenderedEngine } from './presentation/engine.ts';
-export { requestInputLock } from './presentation/input.ts';
+export { requestInputLock, requestInputUnlock } from './presentation/input.ts';
 export { fetchActorFigureFiles, type PlayPage, startPlay } from './presentation/play.ts';
 export { renderFreeFromUrl } from './presentation/renderMode.ts';
 export { WorldLoading } from './presentation/worldLoading.ts';

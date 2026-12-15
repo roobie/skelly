@@ -60,16 +60,22 @@ const reachableSource = (inventory: Inventory, location: Location): boolean => {
     case 'pile':
       return inventory.canReach(location.pile.pos);
     case 'furniture':
-    case 'corpseWorn':
       return inventory.canReachEntity(location.entity);
     case 'vehicle':
       return inventory.canReachVehicle(location.vehicleId);
+    case 'bodyWorn':
+    case 'bodyCarry':
     case 'actorWorn':
+    case 'actorCarry':
+      return inventory.kitInReach(location);
+    case 'face':
     case 'buried':
+    case 'pendingPile':
     case 'slot':
     case 'work':
     case 'pieceWork':
     case 'housing':
+    case 'cable':
       return false;
     default: {
       const unhandled: never = location;

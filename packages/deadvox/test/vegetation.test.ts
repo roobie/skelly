@@ -31,6 +31,7 @@ import { describe, expect, it } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
 import { dayStateAtHour } from './dayPhaseFixture.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { physicsFor } from './playerFixture.ts';
 import { ActorSystem } from './zombieSystemFixture.ts';
 
@@ -39,8 +40,8 @@ const scale = makeScale(0.5);
 const soundTuning = { hearingRangeScale: 0.5, gain: 0.5, cutoffHz: 1200, clearGain: 1, clearCutoffHz: 18_000 };
 const senseTuning = {
   id: 'fixture_player',
-  chestEyeFraction: 0.62,
   crouchProneHoldRealSeconds: 0.5,
+  standing: { hearingRangeScale: 1, sightRangeScale: 1 },
   crouch: {
     hearingRangeScale: 0.5,
     sightRangeScale: 0.5,
@@ -147,6 +148,7 @@ describe('passable but opaque vegetation', () => {
           lit: false,
           lightSeenFrom: 40,
           eyeHeightMetres: 1.3,
+          chestHeightMetres: FIXTURE_CHEST_METRES,
         },
         dayPhase: dayStateAtHour(12).phase,
         sightBlend: dayStateAtHour(12).sightBlend,
@@ -195,6 +197,7 @@ describe('passable but opaque vegetation', () => {
       lit: false,
       lightSeenFrom: 40,
       eyeHeightMetres: 1.3,
+      chestHeightMetres: FIXTURE_CHEST_METRES,
     };
     const hits: number[] = [];
     const figures = stackActorFigureFiles(registry);

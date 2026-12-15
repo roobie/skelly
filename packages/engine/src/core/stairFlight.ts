@@ -1,10 +1,12 @@
 // Straight flights are ordinary solid blocks. Endpoints are centred landing FEET positions.
 import type { Vec3 } from './coords.ts';
 import type { StairDef } from './schema.ts';
+// Data, not code, so authoring kits in Jsonnet that refuse a plan before validate read the same body.
+import standingBody from './standing-body.json' with { type: 'json' };
 
 /** The player body in the authored half-metre grid; also encloses a shorter actor. */
-export const STAIR_BODY_HEIGHT = 3.6;
-export const STAIR_BODY_HALF_WIDTH = 0.6;
+export const STAIR_BODY_HEIGHT: number = standingBody.height;
+export const STAIR_BODY_HALF_WIDTH: number = standingBody.halfWidth;
 export interface FlightPlan {
   rise: number;
   direction: Vec3;

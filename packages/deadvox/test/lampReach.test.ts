@@ -4,6 +4,8 @@ import { raycast, type SolidAt } from '@skelly/engine/internal/core/raycast.ts';
 import type { PoweredLight } from '@skelly/engine/internal/core/sitePower.ts';
 import { NOT_LOADED, type TerrainRead } from '@skelly/engine/internal/core/terrainRead.ts';
 import { simSeconds } from '@skelly/engine/internal/core/time.ts';
+import { IDENTITY_POSE } from '@skelly/engine/internal/core/vehiclePose.ts';
+import { Inventory } from '@skelly/engine/inventory';
 import { VehicleOccupancy } from '@skelly/engine/vehicles';
 import { BlockEntities, CHUNK, Chunk, sitePalette, type Vec3, World } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
@@ -46,6 +48,42 @@ const buildWallAt = (world: World, x: number): void => {
       world.setBlock(x, y, z, wall);
     }
   }
+};
+
+/** Every cell within `radius` of `centre` along each axis. */
+const cube = (centre: Readonly<Vec3>, radius: number): Vec3[] =>
+  Array.from({ length: (2 * radius + 1) ** 3 }, (_, index) => {
+    const side = 2 * radius + 1;
+    return [index % side, Math.floor(index / side) % side, Math.floor(index / side ** 2)].map(
+      (offset, axis) => centre[axis]! + offset - radius,
+    ) as Vec3;
+  });
+
+/** Loads the chunks that cover the block box from `min` to `max`, inclusive. */
+const loadBlocks = (world: World, min: Readonly<Vec3>, max: Readonly<Vec3>): void => {
+  const [low, high] = [min, max].map((corner) => corner.map((value) => Math.floor(value / CHUNK)));
+  for (let cx = low![0]!; cx <= high![0]!; cx++) {
+    for (let cy = low![1]!; cy <= high![1]!; cy++) {
+      for (let cz = low![2]!; cz <= high![2]!; cz++) {
+        world.addChunk(new Chunk(cx, cy, cz));
+      }
+    }
+  }
+};
+
+/** A parked hatchback and the lowest and highest corners of everything it occupies, in blocks. */
+const parkedHatchback = () => {
+  const { inventory } = createRuntime();
+  const id = inventory.registerVehicle({
+    placementKey: 'reach_vehicle',
+    blueprint: 'hatchback',
+    origin: [4, 1, 4],
+    facing: 'w',
+  });
+  const boxes = VehicleOccupancy.of(registry, inventory.vehicles, scale.blockSize).boxes();
+  const low = [0, 1, 2].map((axis) => Math.min(...boxes.map(({ min }) => min[axis]!))) as Vec3;
+  const high = [0, 1, 2].map((axis) => Math.max(...boxes.map(({ max }) => max[axis]!))) as Vec3;
+  return { vehicles: inventory.vehicles, id, low, high };
 };
 
 const referenceReaches = (light: PoweredLight, to: Vec3, solid: SolidAt): boolean => {
@@ -98,7 +136,8 @@ describe('lamp reach', () => {
     const entities = new BlockEntities(fixtureRegistry);
     const door = entities.add({ type: 'memo_door', pos: [-1, 1, 2], size: [1, 3, 2], facing: 'n' })!;
     const window = entities.add({ type: 'memo_window', pos: [2, 1, 0], size: [...windowDef.size], facing: 'n' })!;
-    const { inventory } = createRuntime();
+    // A collection is projected with one registry, so the vehicles stand in this test's registry, not a session's.
+    const inventory = new Inventory(fixtureRegistry);
     const id = inventory.registerVehicle({
       placementKey: 'memo_vehicle',
       blueprint: 'hatchback',
@@ -115,7 +154,7 @@ describe('lamp reach', () => {
     const furnitureOnly = worldLightBlocking(source, fixtureRegistry, entities);
     const light = withLightVehicles(
       furnitureOnly,
-      new VehicleOccupancy(registry, inventory.vehicles, scale.blockSize, 'light'),
+      VehicleOccupancy.of(fixtureRegistry, inventory.vehicles, scale.blockSize, 'light'),
     );
     const makeMemo = (): LightMemo => ({ min: [-2, -2, -2], size: CHUNK + 4, cells: new Uint8Array((CHUNK + 4) ** 3) });
     const check = () => {
@@ -146,7 +185,7 @@ describe('lamp reach', () => {
     ];
     expect(entities.operateWindow(window, 'unlatch', from, [])).toBeUndefined();
     expect(entities.operateWindow(window, 'open', from, [])).toBeUndefined();
-    inventory.vehicles.setOpen(registry, id, opening.id, true);
+    inventory.vehicles.setOpen(fixtureRegistry, id, opening.id, true);
     check();
   });
 
@@ -292,6 +331,101 @@ describe('lamp reach', () => {
     expect(cache.isCurrent(lamp)).toBe(false);
     expect(cache.reachOf(lamp)!.at(behind)).toBe(0);
     expect(cache.isCurrent(lamp)).toBe(true);
+  });
+
+  it('rebuilds a cached reach once its vehicle owner opens a part that blocked the lamp', () => {
+    const { vehicles, id, low, high } = parkedHatchback();
+    const blocks = (type: string) => Number(registry.items.get(type)?.vehicle?.obstruction.light ?? 0) > 0;
+    const lid = vehicles
+      .get(id)!
+      .fittings.find(({ item }) => registry.items.get(item.type)?.vehicle?.opening && blocks(item.type))!;
+    const occluders = VehicleOccupancy.of(registry, vehicles, scale.blockSize, 'light');
+    const world = new World();
+    // The lamp hangs at the vehicle, so its whole reach lies within this box.
+    const reach = Math.ceil(TUNING.rangeMetres / scale.blockSize) + 2;
+    loadBlocks(world, low.map((value) => value - reach) as Vec3, high.map((value) => value + reach) as Vec3);
+    const blocking = withLightVehicles((x, y, z) => world.getBlock(x, y, z) !== 0, occluders);
+    const cacheOf = () =>
+      new LampReachCache(
+        { world, entities: new BlockEntities(registry), occluders },
+        blocking,
+        scale.blockSize,
+        TUNING,
+      );
+    // The lamp hangs beside the shut part: the free cell nearest the middle of the boxes opening it gives up.
+    const key = ({ min, max }: { min: Vec3; max: Vec3 }) => `${min},${max}`;
+    const shutBoxes = occluders.boxes();
+    vehicles.setOpen(registry, id, lid.id, true);
+    const opened = new Set(occluders.boxes().map(key));
+    vehicles.setOpen(registry, id, lid.id, false);
+    const left = shutBoxes.filter((box) => !opened.has(key(box)));
+    const middle = [0, 1, 2].map(
+      (axis) => left.reduce((sum, { min, max }) => sum + min[axis]! + max[axis]!, 0) / (2 * left.length),
+    ) as Vec3;
+    const distance = (cell: Vec3) => Math.hypot(...cell.map((value, axis) => value + 0.5 - middle[axis]!));
+    const [lampCell] = cube(middle.map(Math.floor) as Vec3, 3)
+      .filter(([x, y, z]) => !blocking(x, y, z))
+      .sort((a, b) => distance(a) - distance(b));
+    const partLamp = lampAt(lampCell!.map((value) => value + 0.5) as Vec3);
+    const cache = cacheOf();
+    try {
+      const shut = cache.reachOf(partLamp)!.cells.slice();
+      vehicles.setOpen(registry, id, lid.id, true);
+      expect(cache.isCurrent(partLamp)).toBe(false);
+      const fresh = cacheOf();
+      const open = fresh.reachOf(partLamp)!.cells;
+      fresh.dispose();
+      expect(open).not.toEqual(shut);
+      expect(cache.reachOf(partLamp)!.cells).toEqual(open);
+    } finally {
+      cache.dispose();
+    }
+  });
+
+  it('restarts a lamp’s sight rays when its vehicle owner clears the line of sight outside the lamp’s cube', () => {
+    const { vehicles, id, low } = parkedHatchback();
+    const sight = VehicleOccupancy.of(registry, vehicles, scale.blockSize, 'sight');
+    const occluders = VehicleOccupancy.of(registry, vehicles, scale.blockSize, 'light');
+    // The sight run farthest along x: the rest of the vehicle lies between it and the camera, never by the lamp.
+    const far = sight.boxes().reduce((best, run) => (run.max[0] > best.max[0] ? run : best));
+    const [, rowY, rowZ] = far.min;
+    const camera: Vec3 = [low[0] - 2 + 0.5, rowY + 0.5, rowZ + 0.5];
+    // A lit receiver beside a wall block, so far past the run that the lamp's cube stops short of the vehicle.
+    const receiver: Vec3 = [far.max[0] + 6, rowY, rowZ];
+    const sightLamp = { ...lampAt([receiver[0] + 0.5, rowY + 1.5, rowZ + 0.5]), radius: 1.5 };
+    const world = new World();
+    loadBlocks(world, [camera[0] - 1, rowY - 6, rowZ - 6], [receiver[0] + 6, rowY + 6, rowZ + 6]);
+    world.setBlock(receiver[0] + 1, rowY, rowZ, wall);
+    const terrain: SolidAt = (x, y, z) => world.getBlock(x, y, z) !== 0;
+    const cache = new LampReachCache(
+      {
+        world,
+        entities: new BlockEntities(registry),
+        occluders,
+        isSightBlocking: (x, y, z) => terrain(x, y, z) || sight.isSolid(x, y, z),
+      },
+      withLightVehicles(terrain, occluders),
+      scale.blockSize,
+      TUNING,
+    );
+    const centre = receiver.map((value) => value + 0.5);
+    const inView = (point: Vec3) => point.every((value, axis) => value === centre[axis]);
+    const look = () => {
+      cache.beginViewFrame(TUNING.viewRaysPerFrame);
+      return cache.meetsView(sightLamp, camera, inView);
+    };
+    try {
+      for (let frame = 0; frame < 100 && !cache.isCurrent(sightLamp, sightLamp.radius, 1, true); frame++) {
+        look();
+      }
+      expect(cache.isCurrent(sightLamp, sightLamp.radius, 1, true)).toBe(true);
+      expect(look()).toBe(false);
+      vehicles.carry(id, { pose: IDENTITY_POSE, moving: true });
+      expect(cache.isCurrent(sightLamp, sightLamp.radius, 1, true)).toBe(true);
+      expect(look()).toBe(true);
+    } finally {
+      cache.dispose();
+    }
   });
 
   it('rebuilds only the lamps within range of the changed block', () => {

@@ -92,7 +92,7 @@ export function setNightFlareUniforms(
   const u = output.uniforms;
   u.uNightFlare!.value = view ? flare.washout : 0;
   u.uNightHaloRadius!.value = view?.flare.haloRadius ?? 1;
-  const halos = u.uNightHalos!.value as number[];
+  const halos = u.uNightHalos!.value as Float32Array;
   for (let i = 0; i < NIGHT_VISION_HALOS; i++) {
     const halo = view ? flare.halos[i] : undefined;
     halos[i * 3] = halo?.x ?? 0;
@@ -109,18 +109,18 @@ export function createMoodOutputPass(): OutputPass {
     uGradeEnabled: { value: 0 },
     uSaturation: { value: 1 },
     uContrast: { value: 0 },
-    uShadowTint: { value: [0, 0, 0] },
-    uHighlightTint: { value: [0, 0, 0] },
+    uShadowTint: { value: new Float32Array(3) },
+    uHighlightTint: { value: new Float32Array(3) },
     uVignette: { value: 0 },
     uGrain: { value: 0 },
     uSeed: { value: 0 },
     uNightVision: { value: 0 },
     uNightGain: { value: 1 },
-    uNightTint: { value: [0, 0, 0] },
+    uNightTint: { value: new Float32Array(3) },
     uNightGrain: { value: 0 },
-    uNightEdge: { value: [0, 0, 1] },
+    uNightEdge: { value: new Float32Array([0, 0, 1]) },
     uNightFlare: { value: 0 },
-    uNightHalos: { value: new Array<number>(NIGHT_VISION_HALOS * 3).fill(0) },
+    uNightHalos: { value: new Float32Array(NIGHT_VISION_HALOS * 3) },
     uNightHaloRadius: { value: 1 },
   });
   const shader = output.material.fragmentShader;

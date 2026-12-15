@@ -1,4 +1,5 @@
 {
+  "debugOnly": true,
   "dependencies": ["skelly.deadvox.scenario.playtest"],
   "files": [
     {

@@ -1,0 +1,30 @@
+{
+  "debugOnly": true,
+  "dependencies": [
+    "skelly.basic-recipes",
+    "skelly.deadvox.scenario.holdout",
+    "skelly.hand-tools",
+    "skelly.light-sources",
+    "skelly.medicine",
+    "skelly.melee",
+    "skelly.packaged-foods",
+    "skelly.wearables"
+  ],
+  "files": [
+    {
+      "kind": "content",
+      "path": "overlook-look.json"
+    }
+  ],
+  "id": "skelly.deadvox.scenario.holdout.overlook-look",
+  "optIn": true,
+  "overrides": [
+    {
+      "entry": "scenarios:holdout",
+      "pack": "skelly.deadvox.scenario.holdout"
+    }
+  ],
+  "product": false,
+  "tier": "scenario",
+  "version": "1"
+}

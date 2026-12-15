@@ -1,10 +1,12 @@
 import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
 import { pickInteractionTarget } from '@skelly/engine/internal/core/interactionPick.ts';
 import { vehicleInReach } from '@skelly/engine/internal/core/reach.ts';
+import { shutAway } from '@skelly/engine/internal/core/vehicleInstances.ts';
 import { reachTuning } from '@skelly/engine/sim';
-import type { Vec3 } from '@skelly/engine/world';
+import { CHUNK, type Vec3 } from '@skelly/engine/world';
 import type { ModelBox } from '@skelly/thing-core/schema';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { blockId, createRuntime, registry, scale } from './snapshotTestSupport.ts';
 
 const s = scale.blockSize;
@@ -36,7 +38,7 @@ it('keeps every exterior vehicle pick within the reach its surface and service s
     facing: 'n',
   });
   const vehicle = runtime.inventory.vehicles.get(vehicleId)!;
-  const parts = runtime.session.vehicleParts.all();
+  const parts = runtime.session.vehicleParts.partsOf(vehicleId);
   const boxes = runtime.session.vehicleParts.boxesOf(vehicleId);
   const inside = (point: Vec3) =>
     boxes.some(({ min, max }) => point.every((value, axis) => value * s >= min[axis]! && value * s <= max[axis]!));
@@ -138,11 +140,13 @@ it('refuses vehicle service through another parked vehicle but not through its o
 
 it('needs the near part, not just any part, to be both in range and in view', () => {
   const runtime = createRuntime();
-  const { reachMetres: limit, chestHeightMetres: chest } = reachTuning(registry);
+  const { reachMetres: limit } = reachTuning(registry);
+  const chest = FIXTURE_CHEST_METRES;
   const player = {
     inventory: runtime.inventory,
     position: [0, 0, 0] as Vec3,
     blockSize: limit / 10,
+    chestHeightMetres: chest,
     obstacles: { version: 0, isSolid: (x: number) => x === 3 },
   };
   const near = { min: [limit * 0.6, chest - 0.1, 0], max: [limit * 0.7, chest + 0.1, 0.1] } as ModelBox;
@@ -150,4 +154,39 @@ it('needs the near part, not just any part, to be both in range and in view', ()
   expect(vehicleInReach(player, 1, [near]), 'near part behind the wall').toBe(false);
   expect(vehicleInReach(player, 1, [far]), 'far part in view').toBe(false);
   expect(vehicleInReach(player, 1, [near, far]), 'neither part satisfies both').toBe(false);
+});
+
+it('never asks a far build for its boxes while reach rebuilds as the player walks beside a near one', () => {
+  const runtime = createRuntime();
+  const origin = [...runtime.player.body.pos] as Vec3;
+  const blueprint = [...registry.vehicleBlueprints.values()].find((candidate) =>
+    candidate.fittings.some(({ part, behind }) => !behind && registry.items.get(part)?.container),
+  )!;
+  const register = (placementKey: string, at: Vec3) =>
+    runtime.inventory.registerVehicle({ placementKey, blueprint: blueprint.id, origin: at, facing: 'n' });
+  const near = register('walk-near', origin);
+  const far = register('walk-far', [origin[0] + CHUNK * 8, origin[1], origin[2]]);
+  const parts = runtime.session.vehicleParts;
+  const container = runtime.inventory.vehicles
+    .get(near)!
+    .fittings.find(({ id, item }) => item.pockets && !shutAway(runtime.inventory.vehicles.get(near)!, id))!;
+  const [box] = parts.partsOf(near).find(({ fittingId }) => fittingId === container.id)!.boxes;
+  const boxesOf = vi.spyOn(parts, 'boxesOf');
+
+  const reached = [0, 1, 2, 3].map((step) => {
+    runtime.player.body.pos = [
+      (box!.max[0] + reachTuning(registry).reachMetres / 2) / s,
+      origin[1],
+      (box!.min[2] + box!.max[2]) / 2 / s + step / 4,
+    ];
+    return runtime.session.reach().vehicleContainers.map(({ vehicleId }) => vehicleId);
+  });
+
+  expect(
+    reached.every((ids) => ids.includes(near)),
+    'the near build is in reach at every step',
+  ).toBe(true);
+  const asked = boxesOf.mock.calls.map(([id]) => id);
+  expect(asked, 'reach measures the near build through the shared projection').toContain(near);
+  expect(asked, 'reach never measures the far build').not.toContain(far);
 });

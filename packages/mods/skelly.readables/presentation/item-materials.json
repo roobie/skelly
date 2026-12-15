@@ -1,15 +1,73 @@
 {
-  "assets/models/access_code_printout.glb": { "materials": ["paper-white", "plastic-matte-black"] },
+  "assets/models/access_code_printout.glb": {
+    "bounds": {
+      "min": [-0.1080000028014183, 0, -0.04600000008940697],
+      "max": [0.1080000028014183, 0.006000000052154064, 0.04800000041723251]
+    },
+    "materials": ["paper-white", "plastic-matte-black"]
+  },
   "assets/models/accounting_records.glb": {
+    "bounds": {
+      "min": [-0.1120000034570694, -0.0020000000949949026, -0.16200000047683716],
+      "max": [0.1120000034570694, 0.009999999776482582, 0.14399999380111694]
+    },
     "materials": ["paper-white", "paint-cream", "plastic-grey", "paint-oxblood", "plastic-black", "steel-stainless"]
   },
-  "assets/models/envelope.glb": { "materials": ["paper-white"] },
-  "assets/models/folded_note.glb": { "materials": ["paper", "fold"] },
-  "assets/models/gift_card.glb": { "materials": ["plastic-red", "plastic-white", "foil-gold"] },
-  "assets/models/greeting_card.glb": { "materials": ["paper-white", "cloth-blue", "plastic-red"] },
-  "assets/models/letter.glb": { "materials": ["paper-white", "plastic-charcoal"] },
-  "assets/models/notebook.glb": { "materials": ["paper-pages-cream", "paper-cover-sage"] },
-  "assets/models/paper_sheet.glb": { "materials": ["paper", "fold"] },
-  "assets/models/postcard.glb": { "materials": ["paper-white", "plastic-blue", "leaf-green", "plastic-yellow"] },
-  "assets/models/tailoring_pattern_set.glb": { "materials": ["paper-butcher", "paper-white", "plastic-black"] }
+  "assets/models/envelope.glb": {
+    "bounds": {
+      "min": [-0.11999999731779099, 0, -0.052000001072883606],
+      "max": [0.11999999731779099, 0.004000000189989805, 0.05400000140070915]
+    },
+    "materials": ["paper-white"]
+  },
+  "assets/models/folded_note.glb": {
+    "bounds": { "min": [-0.105, 0, -0.074], "max": [0.105, 0.00385, 0.074] },
+    "materials": ["paper", "fold"]
+  },
+  "assets/models/gift_card.glb": {
+    "bounds": {
+      "min": [-0.04399999976158142, 0, -0.02800000086426735],
+      "max": [0.04399999976158142, 0.0020000000949949026, 0.02800000086426735]
+    },
+    "materials": ["plastic-red", "plastic-white", "foil-gold"]
+  },
+  "assets/models/greeting_card.glb": {
+    "bounds": {
+      "min": [-0.08799999952316284, 0, -0.05000000074505806],
+      "max": [0.08799999952316284, 0.11999999731779099, 0.05000000074505806]
+    },
+    "materials": ["paper-white", "cloth-blue", "plastic-red"]
+  },
+  "assets/models/letter.glb": {
+    "bounds": {
+      "min": [-0.10599999874830246, 0, -0.14800000190734863],
+      "max": [0.10599999874830246, 0.0020000000949949026, 0.14800000190734863]
+    },
+    "materials": ["paper-white", "plastic-charcoal"]
+  },
+  "assets/models/notebook.glb": {
+    "bounds": {
+      "min": [-0.10599999874830246, 0, -0.07599999755620956],
+      "max": [0.10599999874830246, 0.02199999988079071, 0.07599999755620956]
+    },
+    "materials": ["paper-pages-cream", "paper-cover-sage"]
+  },
+  "assets/models/paper_sheet.glb": {
+    "bounds": { "min": [-0.1485, 0, -0.105], "max": [0.1485, 0.0022, 0.105] },
+    "materials": ["paper", "fold"]
+  },
+  "assets/models/postcard.glb": {
+    "bounds": {
+      "min": [-0.07599999755620956, 0, -0.052000001072883606],
+      "max": [0.07599999755620956, 0.004000000189989805, 0.052000001072883606]
+    },
+    "materials": ["paper-white", "plastic-blue", "leaf-green", "plastic-yellow"]
+  },
+  "assets/models/tailoring_pattern_set.glb": {
+    "bounds": {
+      "min": [-0.15600000321865082, 0, -0.11599999666213989],
+      "max": [0.23999999463558197, 0.014000000432133675, 0.11599999666213989]
+    },
+    "materials": ["paper-butcher", "paper-white", "plastic-black"]
+  }
 }

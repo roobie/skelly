@@ -260,8 +260,6 @@ describe('snapshot diagnostic oracle', () => {
           calories: 40,
           hydration: 35,
           fatigue: 70,
-          stamina: 100,
-          staminaRegenDelayRemainingSimSeconds: 0,
         },
         body: { health: 100 },
         actions: { snapshotState: () => ({ job: null }) },

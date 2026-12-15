@@ -1,4 +1,5 @@
 {
+  "debugOnly": true,
   "debugStartKit": true,
   "dependencies": [
     "skelly.deadvox.buildings",

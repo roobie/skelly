@@ -42,7 +42,7 @@ export const advanceLiveFrame = (
   until?: number,
   advance?: AdvanceStep,
 ): number => {
-  if (sim.paused || sim.dead) {
+  if (sim.paused) {
     return 0;
   }
   sim.beginFrame();

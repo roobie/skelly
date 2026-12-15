@@ -15,6 +15,7 @@ import {
 import { expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
 import { dayStateAtHour } from './dayPhaseFixture.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
 
 it('keeps a wire fence solid to bodies and physical rays but open to zombie sight', () => {
@@ -36,6 +37,7 @@ it('keeps a wire fence solid to bodies and physical rays but open to zombie sigh
         lit: false,
         lightSeenFrom: 40,
         eyeHeightMetres: 1.3,
+        chestHeightMetres: FIXTURE_CHEST_METRES,
       },
       dayPhase: dayStateAtHour(12).phase,
       sightBlend: dayStateAtHour(12).sightBlend,

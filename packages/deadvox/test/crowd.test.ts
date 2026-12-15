@@ -2,7 +2,7 @@
 // (src/render/mobActors.ts) uploads, over the fixture actor body's skeleton.
 
 import { readFileSync } from 'node:fs';
-import { compose, rotation, translation } from '@skelly/engine/internal/core/boneMath.ts';
+import { compose, rotation, rotZ, translation } from '@skelly/engine/internal/core/boneMath.ts';
 import {
   allocateBoneTransforms,
   applyPoint,
@@ -10,7 +10,9 @@ import {
   bodySkeleton,
   boneTransformsInto,
   indexBonesByParent,
+  mulMM,
   type Pose,
+  rotX,
   rotY,
   type Transform,
   type Vec3,
@@ -49,57 +51,65 @@ const somePose = (): Pose => ({
 });
 
 describe('packCrowdBoneMatrix (the pure part of crowd mode)', () => {
-  it('unpacked matrix per bone, applied to a point, equals placement ∘ boneTransformsInto applied to the same point', () => {
-    const parentIndex = indexBonesByParent(bones);
-    const scratch = allocateBoneTransforms(bones.length);
-    const pose = somePose();
-    boneTransformsInto(bones, pose, parentIndex, scratch);
+  it.each([
+    ['upright', undefined],
+    // A lie turns about another axis than the yaw, so a lie packed before the yaw, or not at all, lands elsewhere.
+    ['lying along the ground', mulMM(rotX(12), rotZ(-7))],
+  ] as const)(
+    'unpacked matrix per bone, applied to a point, equals placement ∘ boneTransformsInto applied to the same point, %s',
+    (_label, lie) => {
+      const parentIndex = indexBonesByParent(bones);
+      const scratch = allocateBoneTransforms(bones.length);
+      const pose = somePose();
+      boneTransformsInto(bones, pose, parentIndex, scratch);
 
-    // y != 0 too: deadvox places zombies on uneven terrain, unlike mobgen's own flat-plane stress page.
-    const placement = { x: 2, y: 1.5, z: 3, yawRad: 0.7 };
-    const crowdTransform = compose(
-      translation([placement.x, placement.y, placement.z]),
-      rotation(rotY((placement.yawRad * 180) / Math.PI)),
-    );
+      // y != 0 too: deadvox places zombies on uneven terrain, unlike mobgen's own flat-plane stress page.
+      const placement = { x: 2, y: 1.5, z: 3, yawRad: 0.7, lie };
+      const yaw = rotY((placement.yawRad * 180) / Math.PI);
+      const crowdTransform = compose(
+        translation([placement.x, placement.y, placement.z]),
+        rotation(lie ? mulMM(lie, yaw) : yaw),
+      );
 
-    const layout = crowdTextureLayout(bones.length, 1);
-    const data = new Float32Array(layout.width * layout.height * 4);
+      const layout = crowdTextureLayout(bones.length, 1);
+      const data = new Float32Array(layout.width * layout.height * 4);
 
-    for (const [bone, boneData] of bones.entries()) {
-      packCrowdBoneMatrix(data, { layout, slot: 0, bone }, scratch[bone]!, placement);
-      const expected: Transform = compose(crowdTransform, { r: scratch[bone]!.r, t: scratch[bone]!.t });
+      for (const [bone, boneData] of bones.entries()) {
+        packCrowdBoneMatrix(data, { layout, slot: 0, bone }, scratch[bone]!, placement);
+        const expected: Transform = compose(crowdTransform, { r: scratch[bone]!.r, t: scratch[bone]!.t });
 
-      const i = crowdTexelIndex(layout, 0, bone);
-      const packed: Transform = {
-        r: [
-          data[i]!,
-          data[i + 1]!,
-          data[i + 2]!,
-          data[i + 4]!,
-          data[i + 5]!,
-          data[i + 6]!,
-          data[i + 8]!,
-          data[i + 9]!,
-          data[i + 10]!,
-        ],
-        t: [data[i + 3]!, data[i + 7]!, data[i + 11]!],
-      };
+        const i = crowdTexelIndex(layout, 0, bone);
+        const packed: Transform = {
+          r: [
+            data[i]!,
+            data[i + 1]!,
+            data[i + 2]!,
+            data[i + 4]!,
+            data[i + 5]!,
+            data[i + 6]!,
+            data[i + 8]!,
+            data[i + 9]!,
+            data[i + 10]!,
+          ],
+          t: [data[i + 3]!, data[i + 7]!, data[i + 11]!],
+        };
 
-      // Several points, not just bone.head (often near an axis, which can hide a transposed-matrix bug):
-      // head, tail, and an arbitrary offset point.
-      const [hx, hy, hz] = boneData.head;
-      const testPoints: readonly Vec3[] = [boneData.head, boneData.tail, [hx + 0.1, hy + 0.2, hz - 0.15]];
-      for (const p of testPoints) {
-        const expectedWorld = applyPoint(expected, p);
-        const actualWorld = applyPoint(packed, p);
-        // `data` is a Float32Array (the texture's own storage) — 5 decimal places (~1e-5), not 9: the
-        // reference side (`expected`) is full float64, so this bounds Float32 rounding, not a logic bug.
-        expect(actualWorld[0]).toBeCloseTo(expectedWorld[0], 5);
-        expect(actualWorld[1]).toBeCloseTo(expectedWorld[1], 5);
-        expect(actualWorld[2]).toBeCloseTo(expectedWorld[2], 5);
+        // Several points, not just bone.head (often near an axis, which can hide a transposed-matrix bug):
+        // head, tail, and an arbitrary offset point.
+        const [hx, hy, hz] = boneData.head;
+        const testPoints: readonly Vec3[] = [boneData.head, boneData.tail, [hx + 0.1, hy + 0.2, hz - 0.15]];
+        for (const p of testPoints) {
+          const expectedWorld = applyPoint(expected, p);
+          const actualWorld = applyPoint(packed, p);
+          // `data` is a Float32Array (the texture's own storage) — 5 decimal places (~1e-5), not 9: the
+          // reference side (`expected`) is full float64, so this bounds Float32 rounding, not a logic bug.
+          expect(actualWorld[0]).toBeCloseTo(expectedWorld[0], 5);
+          expect(actualWorld[1]).toBeCloseTo(expectedWorld[1], 5);
+          expect(actualWorld[2]).toBeCloseTo(expectedWorld[2], 5);
+        }
       }
-    }
-  });
+    },
+  );
 
   it("crowdTextureLayout keeps one actor's whole bone set (plus its severed-mask texel) on one texture row", () => {
     const layout = crowdTextureLayout(18, 5);

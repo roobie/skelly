@@ -26,6 +26,7 @@ export const LICENCES = {
     url: 'https://creativecommons.org/licenses/by-nc-sa/4.0/',
     credit: true,
   },
+  'OFL-1.1': { name: 'SIL OFL 1.1', url: 'https://openfontlicense.org', credit: true },
   NONE: { name: 'No licence required', url: null, credit: false },
 } as const;
 
@@ -124,6 +125,9 @@ export const mergeManifests = (
   };
 };
 
+// Jsonnet and TypeScript authoring files are build inputs, not runtime assets requiring a separate asset credit.
+const AUTHORING_FILE = /\.(?:jsonnet|libsonnet|ts)$/;
+
 /**
  * Checks a pack's files against its manifest: every file in the assets directory comes from a
  * listed source, and every file a source lists exists. `files` are the pack's files
@@ -141,8 +145,7 @@ export const assetFileIssues = (source: string, manifest: Manifest, files: reado
     });
   });
   for (const file of [...present].sort()) {
-    // Jsonnet authoring files are build inputs, not runtime assets requiring a separate asset credit.
-    if (file !== MANIFEST_PATH && !file.endsWith('.jsonnet') && !file.endsWith('.libsonnet') && !listed.has(file)) {
+    if (file !== MANIFEST_PATH && !AUTHORING_FILE.test(file) && !listed.has(file)) {
       issues.push({ source, path: 'sources', message: `"${file}" is in the pack but no source lists it` });
     }
   }
@@ -172,6 +175,17 @@ export const cursorFileIssues = (
     return exists(origin.source, cursor.image)
       ? []
       : [{ source: origin.source, path: `${origin.path}.image`, message: `"${cursor.image}" is not in the pack` }];
+  });
+
+export const fontFileIssues = (
+  registry: Registry,
+  exists: (contentFile: string, file: string) => boolean,
+): ContentIssue[] =>
+  [...registry.fonts.values()].flatMap((font) => {
+    const origin = registry.contentOrigins.get(`fonts:${font.id}`)!;
+    return exists(origin.source, font.file)
+      ? []
+      : [{ source: origin.source, path: `${origin.path}.file`, message: `"${font.file}" is not in the pack` }];
   });
 
 export const modelFileIssues = (

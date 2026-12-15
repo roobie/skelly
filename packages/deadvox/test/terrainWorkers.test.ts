@@ -148,8 +148,8 @@ const harness = (
     counts.arrivals += 1;
     trace.push(`${step}:${cx},${cz}`);
   };
-  const update = ([cx, cz]: readonly [number, number]) => {
-    streamer.update(cx * CHUNK + 0.5, cz * CHUNK + 0.5);
+  const update = ([cx, cz]: readonly [number, number], view?: readonly [number, number]) => {
+    streamer.update(cx * CHUNK + 0.5, cz * CHUNK + 0.5, view && [view[0] * CHUNK + 0.5, view[1] * CHUNK + 0.5]);
     step += 1;
   };
   return { world, simulationWorld, evaluator, streamer, ports, trace, counts, update };
@@ -230,6 +230,19 @@ describe('asynchronous terrain admission', () => {
     expect(live.streamer.hasGeneratedColumn(running.cx, running.cz)).toBe(true);
     expect(live.streamer.hasGeneratedColumn(staged.cx, staged.cz)).toBe(true);
     expect(requestsAt(staged.cx, staged.cz)).toHaveLength(1);
+    expect(live.counts.main).toBe(0);
+  });
+
+  it('generates the avatar ring through workers while the view is detached far from it', () => {
+    const live = harness({ count: 2, lookaheadColumns: 6, maxOutstandingColumns: 8 });
+    for (let frame = 0; frame < 40; frame++) {
+      for (const port of live.ports) {
+        port.deliver(POLICIES.forward);
+      }
+      live.update([20, 0], [0, 0]);
+    }
+    expect(live.streamer.hasGeneratedColumn(20, 0)).toBe(true);
+    expect(live.streamer.hasGeneratedColumn(0, 0)).toBe(true);
     expect(live.counts.main).toBe(0);
   });
 

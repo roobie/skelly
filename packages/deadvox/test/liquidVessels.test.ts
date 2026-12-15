@@ -134,12 +134,14 @@ describe('liquid vessel foundation', () => {
 
   it.each([
     { stack: 2 },
+    { stockpileStack: 2 },
     { consumable: { capacity: 5 } },
     { igniter: { capacity: 5, perIgnition: 1 } },
     { unpack: { item: 'fixture_invalid', count: 1, simSeconds: 1 } },
   ])('rejects unsupported vessel mechanism combinations %o', (patch) => {
     const { issues } = build([{ ...vessel('fixture_invalid', { kind: 'empty' }), ...patch }]);
-    expect(issues.some((issue) => issue.message.includes('liquid vessels'))).toBe(true);
+    const field = ['stack', 'stockpileStack'].find((key) => key in patch) ?? 'vessel';
+    expect(issues).toContainEqual(expect.objectContaining({ path: `items[0].${field}` }));
   });
 
   it.each([0, -1, Number.POSITIVE_INFINITY])('rejects invalid density %s', (density) => {

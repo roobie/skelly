@@ -8,8 +8,8 @@ const base = startupContent().registry;
 
 const senseTuning = {
   id: 'fixture_player',
-  chestEyeFraction: 0.62,
   crouchProneHoldRealSeconds: 0.5,
+  standing: { hearingRangeScale: 1, sightRangeScale: 1 },
   crouch: {
     hearingRangeScale: 0.5,
     sightRangeScale: 0.5,
@@ -46,7 +46,10 @@ const senseTuning = {
   },
 } as const;
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 describe('GameAudio Web Audio compatibility', () => {
   it('updates Firefox-style listeners through their legacy transform methods', () => {
@@ -90,5 +93,81 @@ describe('GameAudio Web Audio compatibility', () => {
       [3, 4, 5],
       [1, 0, 0, 0, 1, 0],
     ]);
+  });
+});
+
+/** A node that accepts every call a voice makes on it. */
+const anyNode = (): unknown =>
+  new Proxy(() => undefined, {
+    get: (_target, name) => (name === 'connect' ? (to: unknown) => to : anyNode()),
+    apply: () => anyNode(),
+    set: () => true,
+  });
+
+/** A running context that counts the panners and worklet modules asked of it. */
+const countingContext = () => {
+  const counts = { panners: 0, modules: 0 };
+  const own: Record<string, unknown> = {
+    state: 'running',
+    sampleRate: 48_000,
+    currentTime: 0,
+    destination: {},
+    listener: { setPosition: () => undefined, setOrientation: () => undefined },
+    audioWorklet: {
+      addModule: () => {
+        counts.modules += 1;
+        return Promise.resolve();
+      },
+    },
+    resume: () => Promise.resolve(),
+    createBuffer: () => ({ getChannelData: () => [] }),
+    createPanner: () => {
+      counts.panners += 1;
+      return anyNode();
+    },
+  };
+  const context = new Proxy(own, {
+    get: (target, name) => {
+      const key = String(name);
+      return key in target || !key.startsWith('create') ? target[key] : anyNode;
+    },
+  });
+  return { context, counts };
+};
+
+describe('GameAudio vehicle voices', () => {
+  const audioOn = (context: unknown): GameAudio => {
+    vi.stubGlobal('AudioContext', function AudioContextStub() {
+      return context;
+    });
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const audio = new GameAudio({
+      registry: { sounds: new Map(), soundOrigins: new Map(), ui: base.ui, body: base.body } as never,
+      blockSize: 1,
+      isSolid: () => false,
+      tuning: senseTuning,
+      report: () => undefined,
+      files: { packs: [], urls: {} },
+    });
+    audio.unlock();
+    return audio;
+  };
+  const feed = (occupied: boolean): Parameters<GameAudio['updateVehicleVoices']>[0] => [
+    { key: 'car', positionMetres: [3, 0, 0], occupied, params: {} },
+  ];
+
+  it('loads the engine processor when the context is made, before any voice asks for it', () => {
+    const { context, counts } = countingContext();
+    audioOn(context);
+    expect(counts.modules).toBe(1);
+  });
+
+  it('plays the engine of the car the listener sits in head-locked, where one outside is placed in the world', () => {
+    const { context, counts } = countingContext();
+    const audio = audioOn(context);
+    audio.updateVehicleVoices(feed(true));
+    expect(counts.panners).toBe(0);
+    audio.updateVehicleVoices(feed(false));
+    expect(counts.panners).toBe(1);
   });
 });

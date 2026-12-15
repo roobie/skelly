@@ -59,7 +59,7 @@ const makeSession = (restore?: Parameters<typeof createSession>[0]['restore'], h
             twoHanded: false,
             hands: { right: null, left: null },
           },
-          session.sim.body.staminaRules,
+          session.sim.body,
         );
       },
       yaw: () => 0,
@@ -141,6 +141,27 @@ describe('player melee restore at the contact tolerance edge', () => {
   });
 });
 
+describe('player melee restore of a modified swing', () => {
+  it('restores a saved swing whose damage a modifier resolved to zero', () => {
+    const hands = { right: null, left: null };
+    const owner = new PlayerCombat({ playPlayerMeleeSwing: () => undefined, resolvePlayerMelee: () => false });
+    expect(
+      owner.beginMeleeSwing({
+        origin: [0, 2, 0],
+        direction: [0, 0, -1],
+        weapon: { ...FISTS_MELEE, damage: 0 },
+        profile: 'fists',
+        twoHanded: false,
+        hands,
+      }),
+    ).toBe(true);
+    const saved = owner.snapshotState();
+    const restored = new PlayerCombat({ playPlayerMeleeSwing: () => undefined, resolvePlayerMelee: () => false });
+    expect(() => restored.restoreState(structuredClone(saved), registry)).not.toThrow();
+    expect(restored.activeMeleeAction?.weapon.damage).toBe(0);
+  });
+});
+
 describe('tick-consumed dominant melee input across save and restore', () => {
   it('retains contact ordering and physical fist alternation rather than reseeding dominance on restore', async () => {
     const source = makeSession(undefined, 'left');
@@ -163,7 +184,7 @@ describe('tick-consumed dominant melee input across save and restore', () => {
     const bytes = await encodeSave(snapshot, {
       generation: 1,
       version: saveVersion,
-      worldOptions: { blockSize: 0.5, site: 'gauntlet', storeys: 1, density: 0.5 },
+      worldOptions: { blockSize: 0.5, startId: 'gauntlet', site: 'gauntlet', storeys: 1, density: 0.5 },
     });
     const decoded = await decodeSave(bytes, { version: saveVersion, contentLookup });
     expect(snapshot.character.playerCombat.nextFistHand).toBe(offSide(source.session.character));

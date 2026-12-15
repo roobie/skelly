@@ -14,7 +14,6 @@ export const showWin = (
     checkpointMessages,
     text,
     newWorld,
-    freshAttempt,
     exportRun,
   }: {
     seed: number;
@@ -23,7 +22,6 @@ export const showWin = (
     checkpointMessages: Readonly<Record<WinCheckpoint, string>>;
     text: ScreenText['win'];
     newWorld: () => void;
-    freshAttempt: () => void;
     exportRun: () => void;
   },
 ): void => {
@@ -36,7 +34,6 @@ export const showWin = (
     <p>${checkpointMessages[checkpoint]}</p>
     <button type="button" @click=${exportRun}>${text.export}</button>
     <button type="button" @click=${newWorld}>${text.newWorld}</button>
-    <button type="button" @click=${freshAttempt}>${text.freshAttempt}</button>
   </div>`,
     root,
   );

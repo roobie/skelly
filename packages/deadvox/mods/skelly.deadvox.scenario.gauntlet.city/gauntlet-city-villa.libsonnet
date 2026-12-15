@@ -245,7 +245,7 @@ local kitchenFittings = chimney + {
   A: { furniture: 'counter', facing: 'w', fixed: true },
   s: { furniture: 'kitchen_sink', facing: 'w', fixed: true },
   o: { furniture: 'cooker', facing: 'w', fixed: true },
-  f: { furniture: 'fridge' },
+  f: { furniture: 'fridge', loot: 'fridge' },
   J: { furniture: 'solid_fuel_boiler', fixed: true },
   T: { furniture: 'kitchen_table' },
 };

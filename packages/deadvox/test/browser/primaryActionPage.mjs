@@ -135,9 +135,9 @@ const isEntered = (parts) =>
 const isSettled = (parts) => parts.worldLoading === 'ready' || parts.worldLoading === 'failed';
 
 /**
- * Logs `parts` and, until they show the world entered, waits for their next change. Loading owns its deadline (see
- * `world-loading.mjs`, `waitForWorldLoaded`); once it has settled, the rest of the entry waits within the page's
- * default timeout.
+ * Logs `parts` and, until they show the world entered, waits for their next change. Only ready and failed settle
+ * loading; slow keeps waiting within the enclosing stage's sole bound (see `world-loading.mjs`, `waitForWorldLoaded`).
+ * Once loading has settled, the rest of the entry waits within the page's default timeout.
  * @param {Page} page
  * @param {WorldReadiness | false} parts
  * @returns {Promise<void>}

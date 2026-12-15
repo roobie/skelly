@@ -35,7 +35,13 @@ export {
   type SaveSlotPair,
   type SaveWriteOptions,
 } from './game/saveStorageProtocol.ts';
-export { SAVE_RECORD_HEADER_BYTES, SAVE_RECORD_MAX_BYTES, sealSaveSlot } from './game/saveStorageRecord.ts';
+export {
+  openSaveSlot,
+  SAVE_RECORD_HEADER_BYTES,
+  SAVE_RECORD_MAX_BYTES,
+  SAVE_WORLD_ID,
+  sealSaveSlot,
+} from './game/saveStorageRecord.ts';
 export type {
   ModStore,
   SaveBackend,

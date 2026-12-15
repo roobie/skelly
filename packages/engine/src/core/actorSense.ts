@@ -3,7 +3,7 @@ import type { DayPhase } from './dayPhase.ts';
 import type { Body } from './physics.ts';
 import type { PlayerStance } from './playerStance.ts';
 import type { Rng } from './random.ts';
-import type { SolidAt } from './raycast.ts';
+import type { RayAt, SolidAt } from './raycast.ts';
 import type { ActorDef, SenseDef } from './schema.ts';
 
 export type PlayerMovement = 'walking' | 'jogging' | 'sprinting' | 'still';
@@ -32,16 +32,22 @@ export interface ContinuousSound extends SoundSource {
 }
 export interface PlayerSense {
   pos: Vec3;
-  /** When present, the solid player box used for hard movement collisions. */
+  /** When present, the player's box: what actor attacks meet, and, unless `seated`, a solid box bodies move against. */
   body?: Body | undefined;
+  /** The body rides a vehicle seat: it stands among no bodies and on no ground, so it obstructs nothing. */
+  seated?: boolean | undefined;
   /** Direction the player faces, in the x/z plane. */
   facing: Vec3;
   movement: PlayerMovement;
   stance?: PlayerStance | undefined;
+  stanceScales?: { sightRangeScale: number };
+  hearingRangeFactors?: { walk: number; jog: number; sprint: number };
   lit: boolean;
   lightSeenFrom: number;
   /** Also the height of the light the player carries. */
   eyeHeightMetres: number;
+  /** The chest the player's stance holds above the feet (`stanceChests`); look never moves it, so aim at it stays put. */
+  chestHeightMetres: number;
   /** Direct sunlight at the player's position; omitted by isolated perception fixtures. */
   sunlit?: boolean | undefined;
   lightSources?: readonly SensedLightSource[] | undefined;
@@ -74,7 +80,8 @@ export interface PerceptionInput {
   dayPhase: DayPhase;
   sightBlend: number;
   blockSize: number;
-  isSolid: SolidAt;
+  /** What stops sight, slopes included. */
+  isSolid: RayAt;
   isSunExposedAt?: ((position: Vec3) => boolean) | undefined;
   tuning: SenseDef;
 }

@@ -25,9 +25,9 @@ describe('benchmark weathering', () => {
 
 describe('benchmark post-processing option', () => {
   it('is off unless the hash turns post on, so the default benchmark renders as it always did', () => {
-    expect(benchRunFromUrl({}).post).toBe(false);
-    expect(benchRunFromUrl({ post: false }).post).toBe(false);
-    expect(benchRunFromUrl({ post: true }).post).toBe(true);
+    expect(benchRunFromUrl({}, 64).post).toBe(false);
+    expect(benchRunFromUrl({ post: false }, 64).post).toBe(false);
+    expect(benchRunFromUrl({ post: true }, 64).post).toBe(true);
   });
 
   it('is read by both benchmark modes', () => {

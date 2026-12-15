@@ -7,16 +7,65 @@ import {
 } from '@skelly/engine/internal/core/cityPlan.ts';
 import type { ContentFile } from '@skelly/engine/internal/core/schema.ts';
 import { STAIR_BODY_HEIGHT } from '@skelly/engine/internal/core/stairFlight.ts';
+import { templateBodySpace, templateReachableStandingPositions } from '@skelly/engine/internal/core/templateSpatial.ts';
 import { type CompiledTemplate, compileAssembly, type PlacedPiece } from '@skelly/engine/internal/core/templates.ts';
 import { ownershipCell, placedPoint } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
 import { compileJsonnetFile } from '../../../tools/jsonnet/index.mjs';
 import { startupContent } from './baseRegistry.ts';
-import { buildingLootEvidence, buildingVariants, cityBuildingDraws } from './fixtures/cityBuildings.ts';
+import {
+  buildingLootEvidence,
+  buildingVariants,
+  cityBuildingDraws,
+  templateFurnitureReachable,
+} from './fixtures/cityBuildings.ts';
 import { fixturePool, fixtureScenario, fixtureScenarioSources, fixtureService } from './fixtures/scenario.ts';
 import { sweepGroup } from './sweeps.ts';
 
 const BUNDLED_CONTENT = startupContent();
+
+it('uses template terrain and flood positions for container reach', () => {
+  const { registry } = BUNDLED_CONTENT;
+  const air = registry.blockIds.get('air')!;
+  const floor = registry.blockIds.get('plank_floor')!;
+  const wall = registry.blockIds.get('brick')!;
+  const size: [number, number, number] = [7, 5, 5];
+  const index = (x: number, y: number, z: number) => x + size[0] * (z + size[2] * y);
+  const blocks = Array.from({ length: size[0] * size[1] * size[2] }, () => air);
+  for (let z = 0; z < size[2]; z += 1) {
+    for (let x = 0; x < size[0]; x += 1) {
+      blocks[index(x, 0, z)] = floor;
+    }
+  }
+  const target = { furniture: 'crate', pos: [5, 2, 2], size: [1, 1, 1], facing: 'n' } as unknown as PlacedPiece;
+  const template = {
+    id: 'fixture_reach',
+    size,
+    blocks,
+    ownership: Array.from({ length: blocks.length }, () => 1),
+    pieces: [target],
+    lootContext: { tier: 'Tier1', usage: ['Residential'] },
+    access: { entrance: [1, 1, 2], storeys: [{ id: 'main', floor: 1 }], stairs: [] },
+  } as unknown as CompiledTemplate;
+  const elevatedVisible: [number, number, number] = [3, 1, 2];
+  expect(templateFurnitureReachable(registry, template, [elevatedVisible], target)).toBe(true);
+  const walled = { ...template, blocks: [...blocks] } as unknown as CompiledTemplate;
+  for (let y = 1; y < 5; y += 1) {
+    walled.blocks[index(4, y, 2)] = wall;
+  }
+  expect(templateFurnitureReachable(registry, walled, [elevatedVisible], target)).toBe(false);
+  const sealed = { ...template, blocks: [...blocks] } as unknown as CompiledTemplate;
+  for (let y = 1; y < 5; y += 1) {
+    for (let z = 0; z < 5; z += 1) {
+      sealed.blocks[index(3, y, z)] = wall;
+    }
+  }
+  const secluded: [number, number, number] = [5, 1, 1];
+  expect(templateBodySpace(registry, sealed).standing(secluded)).toBe(true);
+  expect(templateFurnitureReachable(registry, sealed, [secluded], target)).toBe(true);
+  expect(templateReachableStandingPositions(registry, sealed)).not.toContainEqual(secluded);
+  expect(buildingLootEvidence(registry, sealed).sources[0]!.accessible).toBe(false);
+});
 
 it('resolves one repeatable variant per slot and varies city assemblies across buildings and seeds', () => {
   const data = JSON.parse(compileJsonnetFile('packages/deadvox/test/fixtures/jsonnet/map-kits.jsonnet')) as ContentFile;
@@ -485,9 +534,9 @@ describe('content-owned city building types', () => {
       const expectReachableRolledLoot = (template: CompiledTemplate): void => {
         const evidence = buildingLootEvidence(registry, template);
         expect(evidence.standing).toBeGreaterThan(0);
-        // Fixed stock is an incidental bonus that validation checks. The building promises the rolled loot on the
-        // storeys it declares; rolled loot below them (a bonus room) must still admit a real table, but need not be reached.
-        const rolled = evidence.sources.filter(({ stocked }) => !stocked);
+        // A source with no table rolls nothing, so the roll check has nothing to assert; validation checks fixed stock.
+        // A table below a declared storey still must admit an item, but need not be reached.
+        const rolled = evidence.sources.filter(({ table }) => table);
         expect(rolled.filter(({ onStorey }) => onStorey).length, template.id).toBeGreaterThan(0);
         for (const source of rolled) {
           if (source.onStorey) {

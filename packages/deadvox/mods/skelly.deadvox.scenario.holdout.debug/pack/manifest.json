@@ -1,4 +1,5 @@
 {
+  "debugOnly": true,
   "dependencies": [
     "skelly.basic-recipes",
     "skelly.deadvox.scenario.holdout",

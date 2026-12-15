@@ -1,14 +1,17 @@
 import { AuthoredSite } from '@skelly/engine/internal/core/authoredSite.ts';
 import type { ScenarioCitySite } from '@skelly/engine/internal/core/scenarioCity.ts';
-import { configFromUrl as readConfig } from '@skelly/engine/session';
-import { createWorldSetup, makeScale, playerStartFromWorld, siteForReviewMap } from '@skelly/engine/world';
+import { decodeSave, encodeSave } from '@skelly/engine/save';
+import { configFromUrl as readConfig, restoreConfig } from '@skelly/engine/session';
+import { buildRunSite, createWorldSetup, makeScale, playerStartFromWorld } from '@skelly/engine/world';
 import { ChunkMeshes } from '@skelly/presentation/render';
+import { contentLookup } from '@skelly/presentation/ui';
 import { describe, expect, it } from 'vitest';
 import { ragdollSweepViewer } from '../src/product/ragdoll.ts';
 import { makeAttemptLayout } from './fixtures/attemptPolicy.ts';
 import { quietMesherSource } from './fixtures/quietMesherSource.ts';
 import { composedFixture, fixtureStart, fixtureStartRow } from './fixtures/scenario.ts';
 import { configFromUrl, startedOn } from './fixtures/startupContent.ts';
+import { capture, createRuntime, formatVersion, formatWorldOptions } from './snapshotTestSupport.ts';
 
 it('selects the active authored layout policy and supplies none for a rowless diagnostic site', () => {
   const original = configFromUrl(new URLSearchParams());
@@ -41,7 +44,7 @@ it('builds authored rows unchanged by a debug profile, including a fixture named
   const layout = { ...makeAttemptLayout(), id: 'testHouse' };
   const registry = { ...original.content.registry, layouts: new Map([[layout.id, layout]]) };
   for (const debug of [false, true]) {
-    const site = siteForReviewMap({ ...original, site: layout.id, debug }, registry);
+    const site = buildRunSite({ ...original, site: layout.id, debug }, registry);
     expect(site).toBeInstanceOf(AuthoredSite);
     expect(site!.spawn).toEqual({ pos: layout.player.position, yaw: 0 });
   }
@@ -55,7 +58,7 @@ describe('selected start on a composed scenario', () => {
   );
   const { profile, registry } = composedFixture([near, far]);
   const original = configFromUrl(new URLSearchParams());
-  const build = (startId: string) => siteForReviewMap({ ...original, site: profile.id, startId }, registry);
+  const build = (startId: string) => buildRunSite({ ...original, site: profile.id, startId }, registry);
 
   it('places each selected start by its own row, not by the site default', () => {
     const [nearPlan, farPlan] = [near, far].map(({ id }) => (build(id) as ScenarioCitySite).plan);
@@ -67,13 +70,48 @@ describe('selected start on a composed scenario', () => {
     expect(nearPlan!.spawn).not.toEqual(farPlan!.spawn);
   });
 
+  const debug = { ...far, id: 'fixture_debug_start', debugOnly: true as const };
+  const content = {
+    ...original.content,
+    defaultStart: near.id,
+    registry: { ...original.content.registry, starts: new Map([...registry.starts, [debug.id, debug]]) },
+  };
+  const current = { ...original, content, site: profile.id, startId: near.id };
+  const saved = async () => {
+    const bytes = await encodeSave(capture(createRuntime()), {
+      generation: 1,
+      version: formatVersion,
+      worldOptions: { ...formatWorldOptions, site: profile.id, startId: far.id },
+    });
+    const decoded = await decodeSave(bytes, {
+      version: formatVersion,
+      contentLookup: (...query) => contentLookup(content.registry, ...query),
+    });
+    return decoded.worldOptions;
+  };
+
+  it('restores the saved placement even when the current start selects the same site', async () => {
+    const identity = await saved();
+    const resumed = restoreConfig(identity, current, {}, 'continue');
+    const { plan } = buildRunSite(resumed, registry) as ScenarioCitySite;
+    const { plan: expected } = buildRunSite({ ...resumed, startId: far.id }, registry) as ScenarioCitySite;
+    expect(plan.spawn).toEqual(expected.spawn);
+    expect(plan.candidates).not.toContainEqual(far.placement!.cell);
+  });
+
+  it.each([
+    { startId: far.id, site: 'testHouse', reason: 'does not start on site' },
+    { startId: debug.id, site: profile.id, reason: 'No admitted playable start' },
+  ])('refuses an ineligible saved start before building $site', async ({ startId, site, reason }) => {
+    const identity = await saved();
+    expect(() => restoreConfig({ ...identity, startId, site }, current, {}, 'continue')).toThrow(reason);
+  });
+
   it('refuses an absent start and a start that names another site', () => {
     const elsewhere = fixtureStartRow(null, { id: 'fixture_elsewhere_start', site: 'testHouse' });
     const mixed = { ...registry, starts: new Map([...registry.starts, [elsewhere.id, elsewhere]]) };
     for (const startId of ['fixture_absent_start', elsewhere.id]) {
-      expect(() => siteForReviewMap({ ...original, site: profile.id, startId }, mixed)).toThrow(
-        'does not start on site',
-      );
+      expect(() => buildRunSite({ ...original, site: profile.id, startId }, mixed)).toThrow('does not start on site');
     }
   });
 });

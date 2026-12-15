@@ -29,7 +29,9 @@ export {
   requirementStatus,
 } from './core/crafting.ts';
 export { craftActionHooks } from './core/craftWork.ts';
+export type { DeadBody, DeadBodyState } from './core/deadBody.ts';
 export { pieceRecoveryWork } from './core/disassembly.ts';
+export { mountedAxes } from './core/faceAnchor.ts';
 export {
   actionClock,
   actionCycleSeconds,
@@ -116,7 +118,15 @@ export {
   toggleLight,
   wornNightVision,
 } from './core/lights.ts';
-export { corpseLootPoint, rollLoot } from './core/loot.ts';
+export {
+  corpseLootPoint,
+  LOOT_TIERS,
+  type LootSpawnPoint,
+  lootPointStream,
+  lootSpawnPoint,
+  type Rolled,
+  rollLoot,
+} from './core/loot.ts';
 export { magazineFits, magazineSpec, magazineWellCalibre, slotsReason } from './core/magazine.ts';
 export {
   bestPocket,
@@ -154,7 +164,7 @@ export {
   effectivePileDisplays,
   effectivePileItemPosition,
 } from './core/pileDisplay.ts';
-export { PILE_BUNDLE_WIDTH } from './core/pileLayout.ts';
+export { FLAT_FLOOR, PILE_BUNDLE_WIDTH, type PileFloor, pileBundleBase } from './core/pileLayout.ts';
 export type { Readable, ReadRequest } from './core/readable.ts';
 export { recipeSkillLevel, recipeSkillRequirements } from './core/recipeSkills.ts';
 export { type PileScatterPlacement, pileScatterPlacements, SPENT_CASE_SCATTER_CAP } from './core/scatterPile.ts';

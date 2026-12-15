@@ -12,7 +12,7 @@ import {
  * The rig the engine poses wields on. A new revision may move, rename or add bones, so the pin bump that brings one
  * reviews what reads them before the clips load.
  */
-export const WIELD_RIG = { id: 'doll', revision: 8 } as const;
+export const WIELD_RIG = { id: 'doll', revision: 15 } as const;
 
 interface WieldMotionIssue {
   readonly path: string;

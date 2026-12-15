@@ -50,6 +50,8 @@
   vehicleParts: {
     operate: '{action} the {part}',
     inTheWay: { player: "I'm in the way", other: "Something's in the way" },
+    doorShut: "The door's shut",
+    seated: "I'm already sitting",
   },
   hints: {
     cancel: 'Cancel ({key})',
@@ -57,8 +59,7 @@
     setDown: '{key}: set down {name}',
     buildHere: '{key}: build {name} here',
     groundItem: '{key}: pocket {item} · {key} (hold): wield',
-    downedBody: '{key}: {finish} · {key} (hold): dismember',
-    downedBodyRefused: '{key}: {finish} · {key} (hold): dismember — {reason}',
+    groundItemActions: '{key}: pocket {item} · {key} (hold): actions',
   },
   attachments: {
     gone: "The attachment isn't there any more",
@@ -97,6 +98,8 @@
     takesNoMagazine: 'It takes no magazine',
     noMagazineFitted: "There's no magazine in it",
     noPressCheck: "It has no port to look into",
+    unworked: "I can't work this gun",
+    coverShut: 'The port cover is shut',
     magazineGone: "I'm not carrying that magazine any more",
     noRoomForMagazine: 'I have no room for the magazine',
     changeMagazine: 'Change magazine',
@@ -105,6 +108,7 @@
     rack: 'Rack {gun}',
     charge: 'Charge {gun}',
     pressCheck: 'Press-check {gun}',
+    shutCover: 'Shut {gun} port cover',
     cylinderDetail: 'Cylinder: {loaded}/{chambers} loaded',
     openCylinderDetail: 'Cylinder: {loaded}/{chambers} loaded · open',
     chamberDetail: 'Chamber: {contents}',
@@ -174,6 +178,7 @@
     igniterDetail: 'Fuel for lighting a light held in the other hand',
   },
   itemActions: {
+    place: 'Place',
     stripRound: 'Strip a round',
     swing: 'Swing',
     use: 'Use',

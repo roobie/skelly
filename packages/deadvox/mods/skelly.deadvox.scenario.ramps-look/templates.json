@@ -1,0 +1,277 @@
+{
+  "templates": [
+    {
+      "id": "ramps_look_terrace",
+      "layers": [
+        [
+          "gggggggggggggggggggggggg",
+          "gggggggggggggggggggggggg",
+          "gggggggggggggggggggggggg",
+          "gggggggggggggggggggggggg",
+          "gggggggggggggggggggggggg",
+          "gggggggggggggggggggggggg",
+          "gggggggggggggggggggggggg",
+          "gggggggggggggggggggggggg"
+        ],
+        [
+          "gggggggggggggggggggggggg",
+          "gggggggggggggggggggggggg",
+          "gggggggggggggggggggggggg",
+          "gggggggggggggggggggggggg",
+          "gggggggggggggggggggggggg",
+          "gggggggggggggggggggggggg",
+          "gggggggggggggggggggggggg",
+          "gggggggggggggggggggggggg"
+        ],
+        [
+          "......gggggggggggggggggg",
+          "......gggggggggggggggggg",
+          "......gggggggggggggggggg",
+          "......gggggggggggggggggg",
+          "......gggggggggggggggggg",
+          "......gggggggggggggggggg",
+          "......gggggggggggggggggg",
+          "......gggggggggggggggggg"
+        ],
+        [
+          "............gggggggggggg",
+          "............gggggggggggg",
+          "............gggggggggggg",
+          "............gggggggggggg",
+          "............gggggggggggg",
+          "............gggggggggggg",
+          "............gggggggggggg",
+          "............gggggggggggg"
+        ],
+        [
+          "..................gggggg",
+          "..................gggggg",
+          "..................gggggg",
+          "..................gggggg",
+          "..................gggggg",
+          "..................gggggg",
+          "..................gggggg",
+          "..................gggggg"
+        ]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "palette": {
+        ".": "air",
+        "a": "asphalt",
+        "d": "dirt",
+        "g": "grass",
+        "k": "concrete",
+        "s": "sand"
+      },
+      "size": [24, 5, 8]
+    },
+    {
+      "id": "ramps_look_dune",
+      "layers": [
+        [
+          "sssssssssssss",
+          "sssssssssssss",
+          "sssssssssssss",
+          "sssssssssssss",
+          "sssssssssssss",
+          "sssssssssssss",
+          "sssssssssssss",
+          "sssssssssssss",
+          "sssssssssssss",
+          "sssssssssssss",
+          "sssssssssssss",
+          "sssssssssssss",
+          "sssssssssssss"
+        ],
+        [
+          ".............",
+          ".............",
+          ".............",
+          ".............",
+          ".............",
+          ".....sss.....",
+          ".....sss.....",
+          ".....sss.....",
+          ".............",
+          ".............",
+          ".............",
+          ".............",
+          "............."
+        ],
+        [
+          ".............",
+          ".............",
+          ".............",
+          ".............",
+          ".............",
+          ".............",
+          "......s......",
+          ".............",
+          ".............",
+          ".............",
+          ".............",
+          ".............",
+          "............."
+        ]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "palette": {
+        ".": "air",
+        "a": "asphalt",
+        "d": "dirt",
+        "g": "grass",
+        "k": "concrete",
+        "s": "sand"
+      },
+      "size": [13, 3, 13]
+    },
+    {
+      "id": "ramps_look_verge",
+      "layers": [
+        [
+          "aaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaa",
+          "gggggggggggggggg",
+          "gggggggggggggggg",
+          "gggggggggggggggg",
+          "gggggggggggggggg",
+          "gggggggggggggggg",
+          "gggggggggggggggg",
+          "gggggggggggggggg",
+          "gggggggggggggggg"
+        ],
+        [
+          "................",
+          "................",
+          "................",
+          "................",
+          "................",
+          "................",
+          "................",
+          "................",
+          "gggggggggggggggg",
+          "gggggggggggggggg",
+          "gggggggggggggggg",
+          "gggggggggggggggg",
+          "gggggggggggggggg",
+          "gggggggggggggggg",
+          "gggggggggggggggg",
+          "gggggggggggggggg"
+        ]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "palette": {
+        ".": "air",
+        "a": "asphalt",
+        "d": "dirt",
+        "g": "grass",
+        "k": "concrete",
+        "s": "sand"
+      },
+      "size": [16, 2, 16]
+    },
+    {
+      "id": "ramps_look_plinth",
+      "layers": [["kkkk", "kkkk", "kkkk", "kkkk"], ["kkkk", "kkkk", "kkkk", "kkkk"]],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "palette": {
+        ".": "air",
+        "a": "asphalt",
+        "d": "dirt",
+        "g": "grass",
+        "k": "concrete",
+        "s": "sand"
+      },
+      "size": [4, 2, 4]
+    },
+    {
+      "id": "ramps_look_bank",
+      "layers": [
+        ["gggggggggggggggg", "gggggggggggggggg", "gggggggggggggggg", "gggggggggggggggg"],
+        ["ssssssssgggggggg", "ssssssssgggggggg", "ssssssssgggggggg", "ssssssssgggggggg"]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "palette": {
+        ".": "air",
+        "a": "asphalt",
+        "d": "dirt",
+        "g": "grass",
+        "k": "concrete",
+        "s": "sand"
+      },
+      "size": [16, 2, 4]
+    },
+    {
+      "id": "ramps_look_hollows",
+      "layers": [
+        [
+          "dddddddddddddddddddddd",
+          "dddddddddddddddddddddd",
+          "dddddddddddddddddddddd",
+          "dddddddddddddddddddddd",
+          "dddddddddddddddddddddd",
+          "dddddddddddddddddddddd",
+          "dddddddddddddddddddddd",
+          "dddddddddddddddddddddd",
+          "dddddddddddddddddddddd"
+        ],
+        [
+          "dddddddddddddddddddddd",
+          "dddddddddddddddddddddd",
+          "dddddddddddddddddddddd",
+          "dddddddddddddd...ddddd",
+          "dddddddddddddd...ddddd",
+          "dddddddddddddd...ddddd",
+          "dddddddddddddddddddddd",
+          "dddddddddddddddddddddd",
+          "dddddddddddddddddddddd"
+        ],
+        [
+          "gggggggggggggggggggggg",
+          "gggggggggggg.......ggg",
+          "gggggggggggg.......ggg",
+          "gg...ggggggg.......ggg",
+          "gg...ggggggg.......ggg",
+          "gg...ggggggg.......ggg",
+          "gggggggggggg.......ggg",
+          "gggggggggggg.......ggg",
+          "gggggggggggggggggggggg"
+        ]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "palette": {
+        ".": "air",
+        "a": "asphalt",
+        "d": "dirt",
+        "g": "grass",
+        "k": "concrete",
+        "s": "sand"
+      },
+      "size": [22, 3, 9]
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "templates": [
+    {
+      "id": "new_character_low_roof",
+      "layers": [
+        ["dddddddd", "dddddddd", "dddddddd", "dddddddd", "dddddddd", "dddddddd", "dddddddd", "dddddddd"],
+        ["s......s", "........", "........", "........", "........", "........", "........", "s......s"],
+        ["s......s", "........", "........", "........", "........", "........", "........", "s......s"],
+        ["pppppppp", "pppppppp", "pppppppp", "pppppppp", "pppppppp", "pppppppp", "pppppppp", "pppppppp"]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "ownership": {
+        "layers": [
+          ["SSSSSSSS", "SSSSSSSS", "SSSSSSSS", "SSSSSSSS", "SSSSSSSS", "SSSSSSSS", "SSSSSSSS", "SSSSSSSS"],
+          ["SRRRRRRS", "RRRRRRRR", "RRRRRRRR", "RRRRRRRR", "RRRRRRRR", "RRRRRRRR", "RRRRRRRR", "SRRRRRRS"],
+          ["SRRRRRRS", "RRRRRRRR", "RRRRRRRR", "RRRRRRRR", "RRRRRRRR", "RRRRRRRR", "RRRRRRRR", "SRRRRRRS"],
+          ["SSSSSSSS", "SSSSSSSS", "SSSSSSSS", "SSSSSSSS", "SSSSSSSS", "SSSSSSSS", "SSSSSSSS", "SSSSSSSS"]
+        ]
+      },
+      "palette": {
+        ".": "air",
+        "d": "dressed_stone",
+        "p": "planks",
+        "s": "stone"
+      },
+      "size": [8, 4, 8]
+    }
+  ]
+}

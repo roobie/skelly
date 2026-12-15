@@ -1,10 +1,19 @@
 import type { ActorDef } from '@skelly/engine/content';
 import { Rng } from '@skelly/engine/math';
-import type { AcidGlobState, AcidPuddleState, Actor } from '@skelly/engine/sim';
+import type { ColumnReveal } from '@skelly/engine/mesh';
+import type { AcidDisk, AcidGlobState, Actor } from '@skelly/engine/sim';
 import type { Vec3 } from '@skelly/engine/world';
-import { CircleGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, SphereGeometry } from 'three';
+import { CircleGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, RingGeometry, SphereGeometry } from 'three';
 import type { DrawnAnchors } from './mobActors.ts';
 import { ShotGlobs } from './shotGlobs.ts';
+import {
+  createSpillTextures,
+  SPILL_RIM_INNER,
+  SPILL_RIM_OUTER,
+  SPILL_RIM_SEGMENTS,
+  type SpillTextures,
+  spillRotation,
+} from './spillDecal.ts';
 
 type Appearance = NonNullable<ActorDef['acidSpit']>['presentation'];
 
@@ -23,14 +32,19 @@ interface DropletSpec {
   readonly floor: number;
 }
 
+type PuddleMesh = Mesh<CircleGeometry, MeshBasicMaterial> & { rim?: Mesh<RingGeometry, MeshBasicMaterial> };
+
 export class AcidEffects {
   readonly group = new Group();
   private readonly geometry = new SphereGeometry(1, 8, 6);
   private readonly globs: ShotGlobs;
   private readonly splashes: { mesh: Mesh<SphereGeometry, MeshBasicMaterial>; age: number; look: Appearance }[] = [];
 
+  private readonly rimGeometry = new RingGeometry(SPILL_RIM_INNER, SPILL_RIM_OUTER, SPILL_RIM_SEGMENTS);
+  private readonly reveal: ColumnReveal;
   private readonly puddleGeometry = new CircleGeometry(1, 24);
-  private readonly puddles: Mesh<CircleGeometry, MeshBasicMaterial>[] = [];
+  private readonly spillTextures: SpillTextures = createSpillTextures();
+  private readonly puddles: PuddleMesh[] = [];
 
   private readonly droplets: Droplet[] = [];
   private readonly dropletMaterials = new Map<string, MeshBasicMaterial>();
@@ -40,7 +54,8 @@ export class AcidEffects {
   private readonly blockSize: number;
   private readonly gravityMetresPerSimSecondSquared: number;
 
-  constructor(blockSize: number, gravityMetresPerSimSecondSquared: number, seed = 1) {
+  constructor(blockSize: number, gravityMetresPerSimSecondSquared: number, seed: number, reveal: ColumnReveal) {
+    this.reveal = reveal;
     this.blockSize = blockSize;
     this.gravityMetresPerSimSecondSquared = gravityMetresPerSimSecondSquared;
     this.rng = Rng.stream(seed, 'acid-effects');
@@ -142,15 +157,52 @@ export class AcidEffects {
     this.fall(dt);
   }
 
+  private syncRim(mesh: PuddleMesh, state: Readonly<AcidDisk>): void {
+    // Publication admits contact before every column beneath a disk has a drawable mesh.
+    mesh.visible = !state.persistent || state.floor.every(({ cell }) => this.reveal.isRevealed(cell[0], cell[2]));
+    const map = state.persistent ? this.spillTextures.body : null;
+    if (mesh.material.map !== map) {
+      mesh.material.map = map;
+      mesh.material.transparent = state.persistent;
+      mesh.material.depthWrite = !state.persistent;
+      mesh.material.needsUpdate = true;
+    }
+    mesh.rotation.z = state.persistent ? spillRotation(state.pos) : 0;
+    if (!state.persistent) {
+      if (mesh.rim) {
+        mesh.rim.visible = false;
+      }
+      return;
+    }
+    if (!mesh.rim) {
+      mesh.rim = new Mesh(
+        this.rimGeometry,
+        new MeshBasicMaterial({
+          map: this.spillTextures.rim,
+          transparent: true,
+          depthWrite: false,
+          side: DoubleSide,
+          polygonOffset: true,
+          polygonOffsetFactor: -2,
+          polygonOffsetUnits: -2,
+        }),
+      );
+      mesh.add(mesh.rim);
+    }
+    mesh.rim.visible = true;
+    mesh.rim.material.color.set(state.rimColor);
+  }
+
   sync(
     states: readonly Readonly<AcidGlobState>[],
-    puddles: readonly Readonly<AcidPuddleState>[],
+    puddles: readonly Readonly<AcidDisk>[],
     types: ReadonlyMap<string, ActorDef>,
     dt: number,
   ): void {
     while (this.puddles.length > puddles.length) {
       const mesh = this.puddles.pop()!;
       mesh.removeFromParent();
+      mesh.rim?.material.dispose();
       mesh.material.dispose();
     }
     for (const [index, state] of puddles.entries()) {
@@ -169,9 +221,9 @@ export class AcidEffects {
         this.group.add(mesh);
         this.puddles.push(mesh);
       }
-      const spit = types.get(state.type)!.acidSpit!;
-      mesh.material.color.set(spit.presentation.color);
-      mesh.scale.setScalar(spit.puddle.radiusMetres);
+      this.syncRim(mesh, state);
+      mesh.material.color.set(state.color);
+      mesh.scale.setScalar(state.radiusMetres);
       mesh.position.set(state.pos[0] * this.blockSize, state.pos[1] * this.blockSize, state.pos[2] * this.blockSize);
     }
     this.globs.sync(states, (state) => types.get(state.type)!.acidSpit!.presentation);
@@ -194,7 +246,11 @@ export class AcidEffects {
   dispose(): void {
     this.geometry.dispose();
     this.puddleGeometry.dispose();
+    this.rimGeometry.dispose();
+    this.spillTextures.body.dispose();
+    this.spillTextures.rim.dispose();
     for (const mesh of this.puddles) {
+      mesh.rim?.material.dispose();
       mesh.material.dispose();
     }
     this.puddles.length = 0;

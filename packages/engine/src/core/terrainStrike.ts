@@ -155,10 +155,17 @@ const preStrikeRefusal = (
   return undefined;
 };
 
+/**
+ * Who a strike is: the player's own work, whose break of standing ground leaves the cell dug, or a force such as a
+ * blast or a bashing actor, whose break leaves ground that eases like natural ground.
+ */
+export type StrikeOrigin = 'work' | 'force';
+
 export const strikeTerrain = (
   context: TerrainEventContext,
   cell: Vec3,
   blow: Blow,
+  origin: StrikeOrigin,
 ): TerrainStrikeResult | undefined => {
   const { terrain, mover } = context;
   const { world } = terrain;
@@ -185,15 +192,21 @@ export const strikeTerrain = (
     });
     return { outcome: 'damaged', recordedDamage: true, destroyed: [], edited: [] };
   }
-  return breakCell({ ...context, supply }, cell, blockBreakYields(registry, block), bash.damage);
+  return breakCell({ ...context, supply }, cell, {
+    origin,
+    yields: blockBreakYields(registry, block),
+    damage: bash.damage,
+  });
 };
 
-const breakCell = (
-  context: TerrainStrike,
-  cell: Vec3,
-  yields?: BlockMaterialDef['rubble'],
-  damage?: number,
-): TerrainStrikeResult => {
+/** How a break comes about: who breaks the cell, what it yields, and the damage it leaves if it is refused. */
+interface BreakCause {
+  readonly origin: StrikeOrigin;
+  readonly yields?: BlockMaterialDef['rubble'];
+  readonly damage?: number;
+}
+
+const breakCell = (context: TerrainStrike, cell: Vec3, { origin, yields, damage }: BreakCause): TerrainStrikeResult => {
   const { terrain, supply, mover } = context;
   const { world } = terrain;
   const { registry } = mover.inventory;
@@ -207,7 +220,10 @@ const breakCell = (
       const above: Vec3 = [cell[0], cell[1] + 1, cell[2]];
       const roots = [...floorLossRoots(projected, above), ...hostLossRoots(projected, [cell[0], cell[1] - 1, cell[2]])];
       const pile = projected.inventory.pileAt(above);
-      const plan = planRuin(projected, roots, pile ? [pile] : [], [{ pos: cell, yields: loose }]);
+      const plan = planRuin(projected, roots, pile ? [pile] : [], {
+        drops: [{ pos: cell, yields: loose }],
+        supportLosses: [{ kind: 'cell', cell }],
+      });
       if (!plan) {
         if (damage !== undefined) {
           world.blockDamage.record(terrain, registry, cell, damage);
@@ -219,7 +235,9 @@ const breakCell = (
       supply.publish(revision, ensure, (live) => {
         terrain.ensureCell(...cell);
         destroyed = commitRuin({ ...mover, inventory: live }, plan);
-        edited = world.setBlock(...cell, 0);
+        // A placed block stood in a cell that was open before it, so breaking it digs no ground.
+        const digs = origin === 'work' && !world.support.isPlaced(cell);
+        edited = digs ? world.dig(...cell) : world.setBlock(...cell, 0);
       });
       world.support.lost(registry, cell, terrain.terrain.scale.blockSize);
       return { outcome: 'broken', recordedDamage: true, destroyed, edited };
@@ -255,7 +273,10 @@ const landingCell = (context: TerrainEventContext, cell: Vec3): TerrainLanding =
       if (!registry.blockMaterials.get(block.material)!.crumblesUnderLoad) {
         break;
       }
-      const broken = breakCell({ ...context, supply: context.project() }, under, blockBreakYields(registry, block));
+      const broken = breakCell({ ...context, supply: context.project() }, under, {
+        origin: 'force',
+        yields: blockBreakYields(registry, block),
+      });
       if (broken.outcome !== 'broken') {
         landing.blocked = true;
         break;
@@ -287,7 +308,7 @@ const fallCell = (
   if ('block' in result) {
     return fallBlock(context, cell, result.block);
   }
-  const broken = breakCell({ ...context, supply: context.project() }, cell, result.yields);
+  const broken = breakCell({ ...context, supply: context.project() }, cell, { origin: 'force', yields: result.yields });
   return { destroyed: broken.destroyed, edited: broken.edited, fell: broken.outcome === 'broken' };
 };
 
@@ -329,8 +350,9 @@ const fallBlock = (
         },
         cell,
       );
-      const plan = roots.length > 0 ? planRuin(landed, roots, [], []) : undefined;
-      if (roots.length > 0 && !plan) {
+      const needsRuin = roots.length > 0 || clearing.inventory.mountsOn({ kind: 'cell', cell }).length > 0;
+      const plan = needsRuin ? planRuin(landed, roots, [], { supportLosses: [{ kind: 'cell', cell }] }) : undefined;
+      if (needsRuin && !plan) {
         return stopped;
       }
       let destroyed: BlockEntity[] = [];

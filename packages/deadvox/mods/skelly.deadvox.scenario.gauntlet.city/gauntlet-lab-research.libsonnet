@@ -187,8 +187,8 @@ local base = 16;
 local stairAt = [31, base - 7, 10];
 local shaftLid = { at: [34, 48], size: [3, 2] };
 local built = level.build({
-  id: 'research', base: base, plan: plan, rooms: rooms, context: { usage: ['Industrial', 'Medical'], tier: 'Tier1' },
-  range: { tier: 'Tier3', lowerTiers: true },
+  id: 'research', base: base, plan: plan, rooms: rooms, context: { usage: ['Industrial', 'Medical'] },
+  tier: 'Tier3',
   lock: 'gauntlet_lab_research_seal', cardItem: 'gauntlet_lab_research_card',
   card: { container: 'breached_researcher' },
   // Level two's stair and kept shaft hang into this level.

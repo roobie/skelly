@@ -55,6 +55,10 @@
     },
     {
       "kind": "json",
+      "path": "things/hoodie_worn_clavicle.model.json"
+    },
+    {
+      "kind": "json",
       "path": "things/hoodie_worn_fore.model.json"
     },
     {
@@ -68,6 +72,10 @@
     {
       "kind": "json",
       "path": "things/jacket_worn_body.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/jacket_worn_clavicle.model.json"
     },
     {
       "kind": "json",
@@ -111,6 +119,10 @@
     },
     {
       "kind": "json",
+      "path": "things/rubber_boots_worn_toe.model.json"
+    },
+    {
+      "kind": "json",
       "path": "things/school_backpack_worn.model.json"
     },
     {
@@ -128,6 +140,10 @@
     {
       "kind": "json",
       "path": "things/sneakers_worn_shaft.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/sneakers_worn_toe.model.json"
     },
     {
       "kind": "json",
@@ -195,6 +211,10 @@
     },
     {
       "kind": "asset",
+      "path": "assets/models/hoodie_worn_clavicle.glb"
+    },
+    {
+      "kind": "asset",
       "path": "assets/models/hoodie_worn_fore.glb"
     },
     {
@@ -208,6 +228,10 @@
     {
       "kind": "asset",
       "path": "assets/models/jacket_worn_body.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/jacket_worn_clavicle.glb"
     },
     {
       "kind": "asset",
@@ -255,6 +279,10 @@
     },
     {
       "kind": "asset",
+      "path": "assets/models/rubber_boots_worn_toe.glb"
+    },
+    {
+      "kind": "asset",
       "path": "assets/models/school_backpack_worn.glb"
     },
     {
@@ -272,6 +300,10 @@
     {
       "kind": "asset",
       "path": "assets/models/sneakers_worn_shaft.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/sneakers_worn_toe.glb"
     },
     {
       "kind": "asset",

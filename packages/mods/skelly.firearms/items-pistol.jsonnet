@@ -39,7 +39,7 @@ local pistol = import 'packages/skelly-assets/built/skelly.firearms/gungen/pisto
     pistol + {
       hold: 'forward',
       hands: {
-        seat: [0, -0.32, -0.3],
+        seat: [0, -0.32, -0.23],
         loweredPitchRadians: 0,
         torsoForwardDegrees: 20,
         elbowBendSide: [0.4, -1, 1],
@@ -56,8 +56,8 @@ local pistol = import 'packages/skelly-assets/built/skelly.firearms/gungen/pisto
         ads: { cameraOffsetLimitMetres: 0.3, torsoRollDegrees: 0, headRollDegrees: 0 },
         adsViewEyeReliefMetres: 0.2,
         // Model frame: bore along +z, the gun's right at -x.
-        firing: { at: [-0.016, pistol.grip.at[1] - 0.04, pistol.grip.at[2] - 0.03], palm: [1, 0, 0], fingers: [0, 0.5, 0.8660254037844386], pose: 'pistolWrap' },
-        support: { at: [0.04, pistol.grip.at[1] - 0.051, pistol.grip.at[2] - 0.026], palm: [-1, 0, 0], fingers: [0, 0.5, 0.8660254037844386], pose: 'pistolCup' },
+        firing: { at: [-0.016, pistol.grip.at[1] - 0.08, pistol.grip.at[2] - 0.005], palm: [1, 0, 0], fingers: [0, 0.5, 0.8660254037844386], pose: 'pistolWrap' },
+        support: { at: [0.04, pistol.grip.at[1] - 0.091, pistol.grip.at[2] - 0.001], palm: [-1, 0, 0], fingers: [0, 0.5, 0.8660254037844386], pose: 'pistolCup' },
       },
     },
     import 'packages/skelly-assets/built/skelly.firearms/gungen/magazine_pistol_9.model.json',

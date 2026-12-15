@@ -69,7 +69,7 @@ described in [DESIGN.md](DESIGN.md), and the risks in [CHALLENGES.md](CHALLENGES
   portable integrated-graphics reference-laptop class described in
   [DESIGN.md](DESIGN.md#performance-and-scale).
 - A new world loads in under 10 s. A 10-hour save is under 50 MB.
-- Plays in current Chrome, Firefox and Safari.
+- Chromium is the target browser. Firefox and Safari should still load as best-effort browsers.
 - A new player learns the controls and the inventory without reading this
   repo, through an onboarding card and ordinary play.
 - It's frightening: in the Slice 8 playtest, most players say they were afraid,

@@ -2,6 +2,7 @@ import { array, check, type InferOutput, optional, pipe, strictObject } from 'va
 import { ItemScarcitySchema } from '../loot.ts';
 import { PowerDeviceSchema, PowerTuningSchema } from '../powerContent.ts';
 import { AbilitySchema } from './abilities.ts';
+import { ActorOutfitSchema, OutfitMixSchema } from './actorOutfits.ts';
 import {
   ActorFigureSchema,
   ActorSchema,
@@ -27,6 +28,7 @@ import { CursorSchema } from './cursors.ts';
 import { DamageKindSchema } from './damageKinds.ts';
 import { DayCycleSchema } from './dayCycle.ts';
 import { FigureSchema } from './figures.ts';
+import { FontSchema } from './fonts.ts';
 import { BoardingSchema, FurnitureMaterialSchema, FurnitureSchema, PartBlueprintSchema } from './furniture.ts';
 import { GraphicsTuningSchema } from './graphics.ts';
 import { InventoryTuningSchema } from './inventory.ts';
@@ -153,6 +155,8 @@ const SECTION_DESCRIPTOR = {
     label: 'actor types',
     order: 6,
   },
+  actorOutfits: { schema: optional(array(ActorOutfitSchema)), label: 'actor outfits', order: 6.3 },
+  outfitMixes: { schema: optional(array(OutfitMixSchema)), label: 'outfit mixes', order: 6.4 },
   actorFigures: { schema: optional(array(ActorFigureSchema)), label: 'actor figures', order: 6.1 },
   wieldMotions: { schema: optional(array(WieldMotionSchema)), label: 'wield motions', order: 6.2 },
   figures: { schema: optional(array(FigureSchema)), label: 'figures', order: 3 },
@@ -185,6 +189,7 @@ const SECTION_DESCRIPTOR = {
   compression: { schema: optional(array(CompressionTuningSchema)), label: 'compression tuning', order: 19 },
   ui: { schema: optional(array(UiTuningSchema)), label: 'UI tuning', order: 20 },
   cursors: { schema: optional(array(CursorSchema)), label: 'cursors', order: 20.1 },
+  fonts: { schema: optional(array(FontSchema)), label: 'fonts', order: 20.2 },
   scenarios: { schema: optional(array(ScenarioSchema)), label: 'scenarios', order: 21 },
   starts: { schema: optional(array(StartSchema)), label: 'starts', order: 21.1 },
   cityBenchmarks: { schema: optional(array(CityBenchmarkSchema)), label: 'city benchmarks', order: 30 },
@@ -266,6 +271,9 @@ export type FixedLootItemDef = InferOutput<typeof FixedLootItem>;
 
 export type SiteLayoutDef = InferOutput<typeof SiteLayoutSchema>;
 
+/** A vehicle a site parks at its start, in metres: an authored layout's own or one a composed site's ask brought. */
+export type LayoutVehicle = NonNullable<SiteLayoutDef['vehicles']>[number];
+
 export type ScenarioDef = InferOutput<typeof ScenarioSchema>;
 export type CityScenarioDef = Extract<ScenarioDef, { kind: 'assembledCity' }>;
 
@@ -294,6 +302,8 @@ export type RecipeDef = InferOutput<typeof RecipeSchema>;
 export type RecipeCategoryDef = InferOutput<typeof RecipeCategorySchema>;
 
 export type MeleeClassDef = InferOutput<typeof MeleeClassSchema>;
+
+export type DamageKindDef = InferOutput<typeof DamageKindSchema>;
 
 export type BodyTuningDef = InferOutput<typeof BodyTuningSchema>;
 

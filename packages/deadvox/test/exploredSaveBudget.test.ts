@@ -24,7 +24,7 @@ const EXPLORED_SAVE_BUDGET_BYTES = DEFAULT_MAX_PAYLOAD_BYTES / 2;
 // The pause is the hitch at each autosave; the encode runs in the worker.
 const SNAPSHOT_PAUSE_BUDGET_MS = 100;
 const ENCODE_BUDGET_MS = 2000;
-// The default suite samples small squares; the bench samples the target area.
+// The sweep run samples small squares; the bench samples the target area.
 const SAMPLED_SIDES = [5, 9] as const;
 const TARGET_SIDE = Math.ceil(Math.sqrt(TARGET_EXPLORED_COLUMNS));
 
@@ -50,6 +50,8 @@ const session = (source: WorldSetup, restore?: Readonly<SaveSnapshot>) =>
     registry,
     actorFigureFiles: stackActorFigureFiles(registry),
     world: source.simulationWorld,
+    powerDevices: source.powerDevices,
+    powerRegions: source.powerRegions,
     entities: source.entities,
     isSolid: source.isSolid,
     isOpaque: source.isOpaque,
@@ -88,7 +90,13 @@ const exploreSquare = (side: number) => {
 const encodeOptions = (source: WorldSetup) => ({
   generation: 1,
   version,
-  worldOptions: { blockSize: source.config.scale.blockSize, site: source.config.site, storeys: 1, density: null },
+  worldOptions: {
+    blockSize: source.config.scale.blockSize,
+    startId: source.config.startId,
+    site: source.config.site,
+    storeys: 1,
+    density: null,
+  },
 });
 
 // CPU time, not wall time: a loaded runner stretches the wall clock but not the work done.

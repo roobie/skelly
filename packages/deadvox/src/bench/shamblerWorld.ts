@@ -29,9 +29,14 @@ export interface HeadlessShamblerWorld extends ShamblerPlacementWorld {
 /**
  * Generates the actual seeded forest columns needed by the placement ring, plus
  * one full chunk of margin. It uses the same core terrain, stamping, furniture,
- * ground-height and solidity seams as the browser engine.
+ * ground-height and solidity seams as the browser engine. The forest's floor is flat, so `hills` asks for the natural
+ * relief instead: only ground with rises has slopes whose cost a bench can show.
  */
-export const createHeadlessShamblerWorld = (seed: number, registry: Registry): HeadlessShamblerWorld => {
+export const createHeadlessShamblerWorld = (
+  seed: number,
+  registry: Registry,
+  { hills = false }: { hills?: boolean } = {},
+): HeadlessShamblerWorld => {
   const scale = makeScale(TEMPLATE_BLOCK_SIZE);
   const site = new Forest(seed, registry, scale);
   const world = new World();
@@ -49,7 +54,7 @@ export const createHeadlessShamblerWorld = (seed: number, registry: Registry): H
     blocks,
     shape: terrainShapeOf(registry),
     scale,
-    site: site.terrain,
+    site: hills ? { kind: 'natural' } : site.terrain,
     structures: [],
   });
   const engineWorld: HeadlessShamblerWorld = {
@@ -57,7 +62,7 @@ export const createHeadlessShamblerWorld = (seed: number, registry: Registry): H
     config: { scale },
     spawn: site.spawn,
     groundAt: terrain.groundAt,
-    ...layoutVehicleQueries({ world, registry, entities, site: 'forest', blockSize: scale.blockSize }),
+    ...layoutVehicleQueries({ world, registry, entities, vehicles: [], blockSize: scale.blockSize }),
     world,
     entities,
     loadedColumns: 0,

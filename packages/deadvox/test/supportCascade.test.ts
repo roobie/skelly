@@ -1,6 +1,7 @@
 import { CanonicalTerrain } from '@skelly/engine/internal/core/canonicalTerrain.ts';
 import { snapshotItem } from '@skelly/engine/internal/core/items.ts';
 import type { ColumnSource } from '@skelly/engine/internal/core/site.ts';
+import { type SiteSpill, spillAt } from '@skelly/engine/internal/core/siteSpill.ts';
 import type { BlockBox } from '@skelly/engine/internal/core/structure.ts';
 import { createSupport, terrainSupportView } from '@skelly/engine/internal/core/structureSupport.ts';
 import { simSeconds } from '@skelly/engine/internal/core/time.ts';
@@ -36,6 +37,7 @@ const fixtureRegistry = (cascadeCellsPerTick?: number, breathes = false) => {
   registry.items.set(STOCK, {
     id: STOCK,
     name: 'Fixture stock',
+    stack: 2,
     category: 'material',
     size: [1, 1],
     weight: 1,
@@ -153,7 +155,12 @@ const fixture = (
   cascadeCellsPerTick?: number,
   restored?: Readonly<SaveSnapshot>,
   neighbour = false,
-  options: { layout?: typeof structures; spawn?: Vec3; breathes?: boolean } = {},
+  options: {
+    layout?: typeof structures;
+    spawn?: Vec3;
+    breathes?: boolean;
+    spill?: (registry: ReturnType<typeof fixtureRegistry>) => SiteSpill;
+  } = {},
 ) => {
   const { layout = structures, spawn = [20, 1, 20] } = options;
   const registry = fixtureRegistry(cascadeCellsPerTick, options.breathes);
@@ -200,6 +207,7 @@ const fixture = (
     start: 43_200,
     spawn,
     terrainDestruction: { terrain: canonical, source },
+    siteSpills: options.spill ? [options.spill(registry)] : [],
     isSolid: (x, y, z) => registry.blocks[world.getBlock(x, y, z)]!.solid,
     isOpaque: (x, y, z) => registry.blocks[world.getBlock(x, y, z)]!.solid,
     ready: () => false,
@@ -219,7 +227,8 @@ const fixture = (
   });
   const block = (cell: Vec3) => registry.blocks[canonical.getBlock(...cell)]!.id;
   const tick = (ticks = 1) => session.sim.scheduler.advance(ticks * session.sim.scheduler.stepOf('support', 1));
-  const strike = (cell: Vec3) => session.strikeTerrainCell(cell, { strength: 100, kind: 'blunt' }) !== undefined;
+  const strike = (cell: Vec3) =>
+    session.strikeTerrainCell(cell, { strength: 100, kind: 'blunt' }, 'work') !== undefined;
   /** Every standing structure cell in the fixture's row, rubble aside, with whether support holds it. */
   const standing = () => {
     const support = createSupport(registry, terrainSupportView(canonical));
@@ -278,6 +287,44 @@ const knee: typeof structures = (registry) => [
 ];
 
 describe('support cascade', () => {
+  it('falling rubble cannot restore a spill in the destroyed floor cell, even after reload', async () => {
+    const floor: Vec3 = [3, 1, Z];
+    const layout: typeof structures = (registry) => [
+      column(2, 7, registry.blockIds.get(POST)!),
+      column(3, 1, registry.blockIds.get(POST)!),
+      row(3, 3, 7, registry.blockIds.get(BEAM)!),
+    ];
+    const spill = (registry: ReturnType<typeof fixtureRegistry>) =>
+      spillAt(
+        { furniture: PIECE, pos: [3, 2, Z - 1], size: [1, 1, 1], facing: 's' },
+        {
+          chance: 1,
+          wear: 1,
+          damageKind: 'acid',
+          damagePerSimSecond: 2,
+          radiusMetres: scale.blockSize / 2,
+          color: '#80ff10',
+          rimColor: '#112233',
+          cause: 'fixture spill',
+        },
+        scale.blockSize,
+        () => registry.blockIds.get(POST),
+      );
+    const f = fixture(undefined, undefined, false, { layout, spill });
+    f.canonical.ensureCell(...floor);
+    expect(f.session.actors.acidDisks).toHaveLength(1);
+    expect(f.strike(floor)).toBe(true);
+    expect(f.session.actors.acidDisks).toHaveLength(0);
+    expect(f.strike([2, 1, Z])).toBe(true);
+    settle(f);
+    const restored = await reload(f);
+    for (const run of [f, restored]) {
+      expect(run.block(floor)).toBe(RUBBLE);
+      expect(run.world.support.isPlaced(floor)).toBe(false);
+      expect(run.session.actors.acidDisks).toHaveLength(0);
+    }
+  });
+
   it('cutting a two-ended beam drops the remaining one-ended run and its deck', () => {
     const layout: typeof structures = (registry) => {
       const beam = registry.blockIds.get(BEAM)!;

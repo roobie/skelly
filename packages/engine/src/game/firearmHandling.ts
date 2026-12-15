@@ -54,6 +54,9 @@ const LOAD_ACTION = 'firearm.load';
 const MAGAZINE_ACTION = 'firearm.magazine';
 const STRIP_ACTION = 'firearm.strip';
 const PRESS_CHECK_ACTION = 'firearm.press-check';
+const SHUT_COVER_ACTION = 'firearm.shut-cover';
+/** The jobs a hand does at the gun's port, which only a gun in the hands can take. */
+const PORT_ACTIONS: ReadonlySet<string> = new Set([PRESS_CHECK_ACTION, SHUT_COVER_ACTION]);
 const TRAINING_ACTIONS: ReadonlySet<string> = new Set([
   COCK_ACTION,
   LOAD_ACTION,
@@ -146,23 +149,42 @@ const firearmModelFor = (item: Item, registry: Registry): ModelDef | undefined =
 export const ammoMatchesCalibre = (type: string, calibre: string, registry: Registry): boolean =>
   registry.items.get(type)?.ammo?.calibre === calibre;
 
-const exportedActionReason = (item: Item, registry: Registry, mode: 'fire' | 'hand'): string | undefined => {
+type ExportedActionProblem = 'missingAction' | 'missingAutomaticAction';
+
+const exportedActionReason = (
+  item: Item,
+  registry: Registry,
+  mode: 'fire' | 'hand',
+): ExportedActionProblem | undefined => {
   const model = firearmModelFor(item, registry);
   if (model?.gun?.revolver && model.gun.calibre && model.grip && model.anchors?.muzzle) {
     return undefined;
   }
   if (!(model?.gun?.calibre && model.gun.action?.hand && model.grip && model.anchors?.ejection)) {
-    return 'No exported action data for this gun';
+    return 'missingAction';
   }
   return mode === 'fire' && !(model.gun.action.fire && model.gun.action.roundsPerSimMinute)
-    ? 'No exported automatic action data for this gun'
+    ? 'missingAutomaticAction'
     : undefined;
 };
 
+const exportedActionError = (problem: ExportedActionProblem): string =>
+  problem === 'missingAction'
+    ? 'No exported action data for this gun'
+    : 'No exported automatic action data for this gun';
+
+/**
+ * Whether the gun's export carries a fire action for the trigger to drive. Asking never throws, so a gun the export
+ * gives no action at all reaches its fire reason's refusal instead of `firearmHandlingFor`'s error.
+ */
+export const hasExportedFireAction = (item: Item, registry: Registry): boolean =>
+  exportedActionReason(item, registry, 'hand') === undefined &&
+  firearmModelFor(item, registry)?.gun?.action?.fire !== undefined;
+
 export const firearmHandlingFor = (item: Item, registry: Registry): FirearmHandlingData => {
-  const reason = exportedActionReason(item, registry, 'hand');
-  if (reason) {
-    throw new Error(reason);
+  const problem = exportedActionReason(item, registry, 'hand');
+  if (problem) {
+    throw new Error(exportedActionError(problem));
   }
   const model = firearmModelFor(item, registry)!;
   const action = model.gun!.action!;
@@ -255,7 +277,7 @@ interface ShotCommit {
 }
 export interface FirearmCycleFrame {
   readonly uid: number;
-  readonly mode: 'fire' | 'hand' | 'load' | 'magazine' | 'press-check' | 'revolver';
+  readonly mode: 'fire' | 'hand' | 'load' | 'magazine' | 'press-check' | 'shut-cover' | 'revolver';
   readonly revolver?: RevolverFrame;
   readonly elapsed: number;
   readonly duration?: number;
@@ -440,10 +462,20 @@ export class FirearmMechanics {
       return undefined;
     });
     queue.registerAction(MAGAZINE_ACTION, (params) => this.completeMagazineChange(params.uid, params.magazineUid));
-    // A press check shows the chamber and lets the carrier return, so it changes nothing.
-    queue.registerAction(PRESS_CHECK_ACTION, (params) =>
-      typeof params.uid === 'number' && this.held(params.uid) ? undefined : this.text.common.notHeld,
-    );
+    // A press check shows the chamber and lets the carrier return, changing nothing of the round; its hand shuts the
+    // port cover the carrier sprang, as the shut-cover job does on its own.
+    const shutCoverOnCompletion = (params: Record<string, unknown>): string | undefined => {
+      const gun = typeof params.uid === 'number' ? inventory.itemByUid(params.uid) : undefined;
+      if (!(gun && this.held(gun.uid))) {
+        return this.text.common.notHeld;
+      }
+      if (gun.firearm) {
+        gun.firearm.portCoverOpen = undefined;
+      }
+      return undefined;
+    };
+    queue.registerAction(PRESS_CHECK_ACTION, shutCoverOnCompletion);
+    queue.registerAction(SHUT_COVER_ACTION, shutCoverOnCompletion);
     queue.registerAction(STRIP_ACTION, (params): string | undefined => {
       const gun = typeof params.uid === 'number' ? inventory.itemByUid(params.uid) : undefined;
       const type = gun?.firearm?.retainedRoundType ?? gun?.firearm?.tube?.[0];
@@ -492,12 +524,11 @@ export class FirearmMechanics {
       return item.firearm.cylinder.open ? firearm.cylinderOpen : undefined;
     }
     const pump = this.isIntegral(item);
-    const reason = exportedActionReason(item, this.inventory.registry, pump ? 'hand' : 'fire');
-    if (reason) {
-      return reason;
+    if (exportedActionReason(item, this.inventory.registry, pump ? 'hand' : 'fire')) {
+      return firearm.unworked;
     }
     if (pump && !firearmHandlingFor(item, this.inventory.registry).model.gun?.internalMagazine) {
-      return 'No exported internal magazine data for this gun';
+      return firearm.unworked;
     }
     // Automatic motion will feed before the next cadence deadline. fire() rejects overlapping cycles;
     // only an idle empty chamber is a persistent refusal that should stop that cadence.
@@ -709,7 +740,7 @@ export class FirearmMechanics {
     if (!item) {
       return 'singleShot';
     }
-    const { roundsPerSimSecond } = firearmHandlingFor(item, this.inventory.registry);
+    const roundsPerSimSecond = firearmModelFor(item, this.inventory.registry)?.gun?.action?.roundsPerSimMinute;
     const previous = item.firearm?.lastShotAtSimSeconds;
     return roundsPerSimSecond !== undefined &&
       previous !== undefined &&
@@ -935,6 +966,7 @@ export class FirearmMechanics {
       // Firing keeps the ADS acquisition: only release, lost readiness or letting go cancels it.
       ...(item.firearm?.adsAcquiring === undefined ? {} : { adsAcquiring: item.firearm.adsAcquiring }),
       ...(item.firearm?.landings === undefined ? {} : { landings: item.firearm.landings }),
+      ...this.springPortCover(item),
       lastShotAtSimSeconds: input.simTime,
       pendingCase: { ...emission, seed },
       cycle: {
@@ -967,9 +999,8 @@ export class FirearmMechanics {
     if (this.queue.busy || item.firearm?.cycle) {
       return this.text.common.busy;
     }
-    const reason = exportedActionReason(item, this.inventory.registry, 'hand');
-    if (reason) {
-      return reason;
+    if (exportedActionReason(item, this.inventory.registry, 'hand')) {
+      return this.text.firearm.unworked;
     }
     const state = item.firearm;
     if (state?.cylinder) {
@@ -1062,9 +1093,8 @@ export class FirearmMechanics {
     if (gun?.uid !== uid) {
       return this.text.common.notHeld;
     }
-    const reason = exportedActionReason(gun, this.inventory.registry, 'hand');
-    if (reason) {
-      return reason;
+    if (exportedActionReason(gun, this.inventory.registry, 'hand')) {
+      return this.text.firearm.unworked;
     }
     const { calibre } = firearmHandlingFor(gun, this.inventory.registry);
     const [shell] = [...this.inventory.items()]
@@ -1127,13 +1157,12 @@ export class FirearmMechanics {
     if ((!completing && this.queue.busy) || gun.firearm?.cycle) {
       return common.busy;
     }
-    const reason = exportedActionReason(gun, this.inventory.registry, 'hand');
-    if (reason) {
-      return reason;
+    if (exportedActionReason(gun, this.inventory.registry, 'hand')) {
+      return this.text.firearm.unworked;
     }
     const data = firearmHandlingFor(gun, this.inventory.registry);
     if (!(data.model.gun?.internalMagazine && data.model.anchors?.loading_port)) {
-      return 'No exported loading port or internal magazine';
+      return this.text.firearm.unworked;
     }
     if (!ammoMatchesCalibre(ammo.type, data.calibre, this.inventory.registry)) {
       return loading.wrongRounds;
@@ -1406,24 +1435,73 @@ export class FirearmMechanics {
 
   /** Plays the held gun's press check as a handling job, chosen from the emote menu (`packages/deadvox/CONTROLS.md`, "Emotes"). */
   pressCheck(uid: number): string | undefined {
+    return this.enqueuePortJob(uid, {
+      jobType: PRESS_CHECK_ACTION,
+      label: this.text.firearm.pressCheck,
+      unoffered: this.text.firearm.noPressCheck,
+      simSeconds: (item) => {
+        const clip = this.pressCheckableUid() === uid ? this.pressCheckClip(item) : undefined;
+        return clip && pressCheckSeconds(clip);
+      },
+    });
+  }
+
+  /**
+   * Queues a hand job at the held gun's port, refusing in one order for every such job: a gun out of the hands, then
+   * one the job is not offered for, then busy hands or a cycling action.
+   */
+  private enqueuePortJob(
+    uid: number,
+    job: {
+      jobType: string;
+      label: ActionText['firearm']['pressCheck'];
+      unoffered: string;
+      /** How long the job takes before handling skill, or undefined when the gun is not offered it. */
+      simSeconds: (item: Item) => number | undefined;
+    },
+  ): string | undefined {
     const item = this.inventory.itemByUid(uid);
     if (!(item && this.held(uid))) {
       return this.text.common.notHeld;
     }
-    const clip = this.pressCheckableUid() === uid ? this.pressCheckClip(item) : undefined;
-    if (!clip) {
-      return this.text.firearm.noPressCheck;
+    const simSeconds = job.simSeconds(item);
+    if (simSeconds === undefined) {
+      return job.unoffered;
     }
     if (this.queue.busy || item.firearm?.cycle) {
       return this.text.common.busy;
     }
     this.queue.enqueueAction(
-      PRESS_CHECK_ACTION,
-      fillText(this.text.firearm.pressCheck, { gun: defOf(this.inventory.registry, item.type).name }),
-      pressCheckSeconds(clip) * this.handlingFactor('rackFactor'),
+      job.jobType,
+      fillText(job.label, { gun: defOf(this.inventory.registry, item.type).name }),
+      simSeconds * this.handlingFactor('rackFactor'),
       { uid },
     );
     return undefined;
+  }
+
+  private portCover(gun: Item) {
+    return firearmModelFor(gun, this.inventory.registry)?.gun?.portCover;
+  }
+
+  /** The carrier's first movement, in a shot or a rack, springs a gun's port cover open; it stays open until shut. */
+  private springPortCover(gun: Item): Pick<FirearmState, 'portCoverOpen'> {
+    return this.portCover(gun) ? { portCoverOpen: true } : {};
+  }
+
+  /** The held gun whose port cover stands open for the shut-cover job. */
+  shutCoverUid(): number | undefined {
+    return heldFirearms(this.inventory).find((item) => item.firearm?.portCoverOpen && this.portCover(item))?.uid;
+  }
+
+  /** Shuts the held gun's open port cover as a handling job, chosen from the gun ring (`packages/deadvox/CONTROLS.md`, "Emotes"). */
+  shutCover(uid: number): string | undefined {
+    return this.enqueuePortJob(uid, {
+      jobType: SHUT_COVER_ACTION,
+      label: this.text.firearm.shutCover,
+      unoffered: this.text.firearm.coverShut,
+      simSeconds: (item) => (this.shutCoverUid() === uid ? this.portCover(item)?.shutSimSeconds : undefined),
+    });
   }
 
   private startHandCycle(item: Item, time: number, phase?: 'open' | 'close', preserveRound = false): void {
@@ -1431,6 +1509,7 @@ export class FirearmMechanics {
     const data = firearmHandlingFor(item, this.inventory.registry);
     const pump = this.isPump(item);
     const state: FirearmState = item.firearm ?? { chamber: 'empty' };
+    Object.assign(state, this.springPortCover(item));
     state.hammerDown = undefined;
     const baseDuration = actionPhaseSeconds(data.action, 'hand', phase);
     const duration = baseDuration * this.handlingFactor('rackFactor');
@@ -1472,16 +1551,24 @@ export class FirearmMechanics {
     this.observedAtSimSeconds = time;
     this.revolvers.advance();
     this.revolvers.cancelUnheld();
-    this.cancelUnheldPressCheck();
+    this.cancelUnheldPortJobs();
     for (const uid of this.active) {
       this.advanceItem(uid, time);
     }
   }
 
-  /** Ends a press check whose gun has left the hands, so nothing raises, draws or shows a check of a gun not held. */
-  private cancelUnheldPressCheck(): void {
-    const job = this.queue.jobs.find(isPressCheck);
-    if (job && !(typeof job.params.uid === 'number' && this.held(job.params.uid))) {
+  /**
+   * Ends a press check or a cover shut whose gun has left the hands, so nothing raises, draws or works a gun not held,
+   * and no hand off the gun shuts its cover.
+   */
+  private cancelUnheldPortJobs(): void {
+    const unheld = this.queue.jobs.filter(
+      (job) =>
+        job.kind === 'action' &&
+        PORT_ACTIONS.has(job.jobType) &&
+        !(typeof job.params.uid === 'number' && this.held(job.params.uid)),
+    );
+    for (const job of unheld) {
       this.queue.cancelJob(job);
     }
   }
@@ -1612,6 +1699,9 @@ export class FirearmMechanics {
     }
     if (job.jobType === PRESS_CHECK_ACTION) {
       return [{ ...clock, mode: 'press-check' }];
+    }
+    if (job.jobType === SHUT_COVER_ACTION) {
+      return [{ ...clock, mode: 'shut-cover' }];
     }
     if (job.jobType === MAGAZINE_ACTION) {
       return [{ ...clock, mode: 'magazine', magazine: this.magazineMotion(gun, job.params.magazineUid) }];

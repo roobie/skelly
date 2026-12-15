@@ -60,6 +60,8 @@ export interface FirearmState {
   /** Top-up must not spend magazine capacity on the chamber's extracted round. */
   retainedRoundType?: string | undefined;
   actionOpen?: boolean;
+  /** The carrier sprang the port cover open; it stays open until a hand shuts it. */
+  portCoverOpen?: true | undefined;
   /** An empty pull dropped the hammer; it stays silent until the action is worked again. */
   hammerDown?: boolean | undefined;
   /** Ejected items awaiting their simulation-clock landings. */
@@ -81,6 +83,7 @@ export const snapshotFirearm = (state: FirearmState): FirearmState => {
     retainedRoundType,
     tube,
     actionOpen,
+    portCoverOpen,
     hammerDown,
     landings,
     pendingCase,
@@ -96,6 +99,7 @@ export const snapshotFirearm = (state: FirearmState): FirearmState => {
     ...(tube === undefined ? {} : { tube: [...tube] }),
     ...(retainedRoundType === undefined ? {} : { retainedRoundType }),
     ...(actionOpen === undefined ? {} : { actionOpen }),
+    ...(portCoverOpen === undefined ? {} : { portCoverOpen }),
     ...(hammerDown === undefined ? {} : { hammerDown }),
     ...(landings === undefined ? {} : { landings: structuredClone(landings) }),
     ...(pendingCase === undefined ? {} : { pendingCase: structuredClone(pendingCase) }),
@@ -210,6 +214,9 @@ const assertOpenActionState = (state: FirearmState): void => {
   }
   if (state.hammerDown !== undefined && typeof state.hammerDown !== 'boolean') {
     throw new Error('Invalid firearm hammer state');
+  }
+  if (state.portCoverOpen !== undefined && state.portCoverOpen !== true) {
+    throw new Error('Invalid firearm port cover state');
   }
   if (state.actionOpen && state.chamber !== 'empty') {
     throw new Error('An open action needs an empty chamber');

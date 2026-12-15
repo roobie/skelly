@@ -9,7 +9,19 @@ import type { FrameStats, SampleStats } from './stats.ts';
 export interface BenchConfig {
   blockSize: number;
   radiusM: number;
+  /** The run's ground slopes, forced off or on; absent leaves the game's default. */
+  ramps?: boolean;
 }
+
+/**
+ * Each config twice, slopes off and then on, back to back: the pair shares its world, route and phases, so the
+ * difference between its two runs is what slopes cost. The hash `rampCost` asks for it.
+ */
+export const rampCostPlan = (plan: readonly BenchConfig[]): BenchConfig[] =>
+  plan.flatMap((config) => [
+    { ...config, ramps: false },
+    { ...config, ramps: true },
+  ]);
 
 /** The game's 0.5 m blocks at each view distance on offer. Compare sizes with `#{plan:[1,96,0.5,96]}`. */
 export const DEFAULT_PLAN: readonly BenchConfig[] = [64, 96, 128].map((radiusM) => ({ blockSize: 0.5, radiusM }));
@@ -67,7 +79,11 @@ export interface RunResult {
   blockSize: number;
   radiusM: number;
   radiusChunks: number;
+  /** Whether the ground had its eased slopes. */
+  ramps: boolean;
   load: { realSeconds: number; timedOut: boolean };
+  /** Triangles in all the terrain held once the view radius had loaded, in and out of view. */
+  terrainTriangles: number;
   memory: StorageStats;
   gen: SampleStats;
   meshMs: SampleStats;
@@ -179,7 +195,7 @@ const isRecord = (value: unknown): value is BenchRecord =>
   typeof value.site === 'string' &&
   typeof value.time === 'string' &&
   Array.isArray(value.runs) &&
-  value.runs.every((run) => isObject(run) && isObject(run.render)) &&
+  value.runs.every((run) => isObject(run) && isObject(run.render) && typeof run.ramps === 'boolean') &&
   (value.shamblers === undefined ||
     (Array.isArray(value.shamblers) &&
       value.shamblers.every(

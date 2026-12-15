@@ -1,0 +1,30 @@
+---
+read_if:
+  - you review by eye or by play the classic 4×4 or the military cargo truck
+  - you check a vehicle seat that slides or tips, or the door a seat is entered by
+  - you review the military supply depot's yard or the vehicle shed with the cargo truck's wreck
+---
+
+# Vehicle yard look
+
+Open the [start](/?start-mod=skelly.deadvox.scenario.vehicle-yard-look#{debug:true}), or open it
+[at the wheel of the 4×4](/?start-mod=skelly.deadvox.scenario.vehicle-yard-look#{debug:true,drive:chase}). The hash
+takes the nearest build in the named view; see `packages/deadvox/src/debug/index.ts`, `startingDriveView`.
+
+At noon on a hardstand, facing three builds parked side by side: the classic 4×4, a second 4×4 standing with its
+doors, tailgate halves, a front seat, a seat back and the rear squab open, and the military cargo truck. The military
+supply depot and the vehicle shed stand behind them, with the cargo truck's wreck in the depot's yard and the shed's
+bays. See `layouts.content.ts`.
+
+Judge these by eye and by play:
+
+- whether the rebuilt 4×4 reads right, outside and through its open doors;
+- whether a tap on a front seat slides it and a tap on a seat back or the rear squab tips it, and whether getting in
+  still goes by the door, never by a tipped seat;
+- whether a driver seated in a slid seat sits where the seat now is;
+- whether the 4×4 and the truck drive as they should;
+- whether the truck's headlamps sit in the wings and its spare wheel on its cradle reads right;
+- whether the trucks' wrecks fit the depot's yard and the shed's bays, the yard's road still leading in past them.
+
+The Holdout motor pool's parked trucks are in the military complex look; see
+`packages/deadvox/mods/skelly.deadvox.scenario.holdout.military-complex-look/README.md`.

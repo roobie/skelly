@@ -59,6 +59,17 @@ export const doorTrailLookSources = (): ContentSource[] => {
   return admitted.sources;
 };
 
+/** The base stack plus the drive spike's pack, as that start mod is admitted in the product. */
+export const driveSpikeSources = (): ContentSource[] => {
+  const admitted = admitPacks(
+    selectFolderClosure([DEFAULT_STACK, 'skelly.deadvox.scenario.drive-spike'], readAvailablePacks(process.cwd()), []),
+  );
+  if (admitted.issues.length > 0) {
+    throw new Error(`Drive spike pack admission failed: ${JSON.stringify(admitted.issues)}`);
+  }
+  return admitted.sources;
+};
+
 const loadedFigures = new Map<string, ActorFigureFiles>();
 
 /**

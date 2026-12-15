@@ -12,6 +12,46 @@ export const nextMenuCursor = (
   y: Math.max(0, Math.min(viewport.height - 1, position.y + movement.y)),
 });
 const pendingLocks = new WeakMap<HTMLElement, Promise<void>>();
+const unlockRequests = new WeakMap<Document, { pending: boolean }>();
+const ownUnlockEvents = new WeakSet<Event>();
+
+export function isOwnInputUnlock(event: Event): boolean {
+  return ownUnlockEvents.has(event);
+}
+
+export function requestInputUnlock(): void {
+  if (!document.pointerLockElement) {
+    return;
+  }
+  let request = unlockRequests.get(document);
+  if (!request) {
+    const owner = document;
+    request = { pending: false };
+    unlockRequests.set(owner, request);
+    const state = request;
+    // Capture classifies the event before any menu listener, independent of registration order.
+    owner.addEventListener(
+      'pointerlockchange',
+      (event) => {
+        if (state.pending && !owner.pointerLockElement) {
+          ownUnlockEvents.add(event);
+        }
+        state.pending = false;
+      },
+      true,
+    );
+    owner.addEventListener('pointerlockerror', () => {
+      state.pending = false;
+    });
+  }
+  request.pending = true;
+  try {
+    document.exitPointerLock();
+  } catch (error) {
+    request.pending = false;
+    throw error;
+  }
+}
 
 export function requestInputLock(target: HTMLElement): Promise<void> {
   const pending = pendingLocks.get(target);
@@ -20,6 +60,10 @@ export function requestInputLock(target: HTMLElement): Promise<void> {
   }
   if (document.pointerLockElement === target) {
     return Promise.resolve();
+  }
+  const unlock = unlockRequests.get(document);
+  if (unlock) {
+    unlock.pending = false;
   }
   const request = Promise.resolve(target.requestPointerLock())
     .catch((error: unknown) => {
@@ -161,7 +205,7 @@ export class Input {
   }
   unlock(): void {
     if (this.locked) {
-      document.exitPointerLock();
+      requestInputUnlock();
     }
   }
 }

@@ -805,7 +805,7 @@ describe('rifle firearm handling', () => {
     const before = inventory.snapshotState();
     const reason = mechanics.fireReason(gun.uid);
     expect(reason).toBeTruthy();
-    expect(() => firearmHandlingFor(gun, fixture.registry)).toThrow(reason);
+    expect(() => firearmHandlingFor(gun, fixture.registry)).toThrow('No exported action data for this gun');
     expect(mechanics.fire({ ...shotInput(gun, 0), seed: 1 })).toBe(false);
     expect(mechanics.cock(gun.uid, 0)).toBe(reason);
     expect(queue.jobs).toEqual([]);

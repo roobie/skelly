@@ -2,6 +2,7 @@
 
 import type { StartDef } from '@skelly/engine/content';
 import type { PlayPage } from '@skelly/presentation/play';
+import { openPage } from '@skelly/presentation/ui';
 import { type HashState, writeHash } from '../hashState.ts';
 import { pageUrl } from '../pageUrl.ts';
 
@@ -67,8 +68,8 @@ export const playPage = (): PlayPage => {
   return {
     debugError: query.get('debug-error') === '1',
     // The hash is read again at each link, so it carries what the debug tools wrote back since startup.
-    newWorld: (seed) => location.assign(newWorldHref(location.href, pageUrl().hash, seed)),
-    reloadForReplay: () => location.assign(replayHref(location.href, pageUrl().hash)),
+    newWorld: (seed) => openPage(newWorldHref(location.href, pageUrl().hash, seed)),
+    reloadForReplay: () => openPage(replayHref(location.href, pageUrl().hash)),
     reviewMapHref: reviewMap.href,
     probes: {
       torchspill: hash.torchspill,

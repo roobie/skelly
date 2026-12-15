@@ -18,6 +18,42 @@ import { expect, it, vi } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
 import { workerPlanScale as scale, workerPlan } from './fixtures/terrainWorkerPlan.ts';
 
+it('invalidates warmed publication answers before observers read an arrived or unloaded negative column', () => {
+  const evaluator = createTerrainEvaluator(workerPlan());
+  const world = new SimulationTerrain({
+    ...evaluator,
+    generateColumn: (columnX, columnZ) =>
+      Array.from(
+        { length: scale.maxCy - scale.minCy + 1 },
+        (_, at) => new Chunk(columnX, scale.minCy + at, columnZ, 1),
+      ),
+  });
+  const x = -1;
+  const z = -CHUNK - 1;
+  const cx = -1;
+  const cz = -2;
+  const read = () => world.getBlock(x, 0, z);
+  expect(read()).toBe(NOT_LOADED);
+  expect(read()).toBe(NOT_LOADED);
+  const observed: unknown[] = [];
+  world.watchChunks(() => observed.push(read()));
+  world.arrive(cx, cz);
+  expect(observed.length).toBeGreaterThan(0);
+  expect(observed.every((value) => value === 1)).toBe(true);
+  expect(read()).toBe(1);
+  expect(world.getBlock(0, 0, z)).toBe(NOT_LOADED);
+  expect(read()).toBe(1);
+  world.setBlock(x, 0, z, 2);
+  expect(read()).toBe(2);
+  observed.length = 0;
+  world.unload(cx, cz);
+  expect(observed.length).toBeGreaterThan(0);
+  expect(observed.every((value) => value === NOT_LOADED)).toBe(true);
+  expect(read()).toBe(NOT_LOADED);
+  world.arrive(cx, cz);
+  expect(read()).toBe(2);
+});
+
 it('unknown publication blocks movement, sight, light, combat and sound without inventing footsteps', () => {
   const registry = baseRegistry();
   const floor = registry.blocks.length;

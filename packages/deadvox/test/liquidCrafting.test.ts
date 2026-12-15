@@ -21,6 +21,7 @@ import { describe, expect, it } from 'vitest';
 import { baseRegistryWith } from './baseRegistry.ts';
 import { BASE_CLOCK } from './dayPhaseFixture.ts';
 import { buildFixtureRegistry, fixtureSources } from './economyFixtures.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import {
   BURN_RESULT,
   FULL,
@@ -67,7 +68,13 @@ const setup = (
   if (!saved) {
     staged(inventory.add(inventory.create(STOCK, 4), { kind: 'pile', pos: origin }));
   }
-  const reach = bindReach({ inventory, position: origin, blockSize: 0.5, clock: BASE_CLOCK });
+  const reach = bindReach({
+    chestHeightMetres: FIXTURE_CHEST_METRES,
+    inventory,
+    position: origin,
+    blockSize: 0.5,
+    clock: BASE_CLOCK,
+  });
   const sim = new Simulation({ seed: 1 });
   sim.actions.craft = craftActionHooks(inventory, character, reach, {
     feet: () => origin,

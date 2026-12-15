@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { BASE_CLOCK } from './dayPhaseFixture.ts';
 import { buildFixtureRegistry as buildRegistry } from './economyFixtures.ts';
 import { playerInventorySource } from './fixtures/playerInventory.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { Simulation } from './simulationFixture.ts';
 
 // A painkiller is one by its component, whatever its category.
@@ -182,7 +183,13 @@ const hold = (right?: string, left?: string, handedness?: 'right' | 'left') => {
 const survivalFor = (inventory: Inventory) => {
   const sim = new Simulation({ seed: 1 });
   const queue = new HandlingQueue(inventory);
-  const player = { inventory, position: [0, 0, 0] as [number, number, number], blockSize: 1, clock: BASE_CLOCK };
+  const player = {
+    inventory,
+    position: [0, 0, 0] as [number, number, number],
+    blockSize: 1,
+    chestHeightMetres: FIXTURE_CHEST_METRES,
+    clock: BASE_CLOCK,
+  };
   return new Survival(sim, inventory, queue, {
     reach: bindReach(player),
     feet: () => ({ kind: 'pile', pos: [0, 0, 0] }),
@@ -275,7 +282,13 @@ describe('held-item hand action', () => {
     }
     const simulation = new Simulation({ seed: 1 });
     const queue = new HandlingQueue(inventory);
-    const player = { inventory, position: [0, 0, 0] as [number, number, number], blockSize: 1, clock: BASE_CLOCK };
+    const player = {
+      inventory,
+      position: [0, 0, 0] as [number, number, number],
+      blockSize: 1,
+      chestHeightMetres: FIXTURE_CHEST_METRES,
+      clock: BASE_CLOCK,
+    };
     const survival = new Survival(simulation, inventory, queue, {
       reach: bindReach(player),
       feet: () => ({ kind: 'pile', pos: [0, 0, 0] }),
@@ -323,7 +336,13 @@ describe('held-item hand action', () => {
       throw new Error(`Expected held ${id} to select read, got ${action.kind}`);
     }
     const reads: unknown[] = [];
-    const player = { inventory, position: [0, 0, 0] as [number, number, number], blockSize: 1, clock: BASE_CLOCK };
+    const player = {
+      inventory,
+      position: [0, 0, 0] as [number, number, number],
+      blockSize: 1,
+      chestHeightMetres: FIXTURE_CHEST_METRES,
+      clock: BASE_CLOCK,
+    };
     const survival = new Survival(new Simulation({ seed: 1 }), inventory, new HandlingQueue(inventory), {
       reach: bindReach(player),
       feet: () => ({ kind: 'pile', pos: [0, 0, 0] }),

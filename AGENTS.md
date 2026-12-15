@@ -134,8 +134,6 @@ Node looks an import up from the importing file towards the root, so a second in
 tools would shadow the root's copies for thing-core and put a second instance in the game; see
 `test/single-install.test.mjs`.
 
-Firefox and xvfb for deadvox's `test:browser:firefox`: see `.github/workflows/deadvox.yml`.
-
 ## Tests
 
 Pre-pre-alpha, tests exist so we can change the game quickly and safely, not to freeze it.

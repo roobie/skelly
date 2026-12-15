@@ -327,7 +327,7 @@ export class ModelLibrary {
               this.version += 1;
               return;
             }
-            const actionParts = actionPartPaths(gltf.scene, def.gun?.action, gltf.parser, def.gun?.revolver);
+            const actionParts = actionPartPaths(gltf.scene, def.gun?.action, gltf.parser, def.gun);
             hideSlotNodes(def, gltf.scene, gltf.parser);
             this.ready.set(def.id, { ...prepareModel(def, gltf.scene), actionParts });
             this.version += 1;

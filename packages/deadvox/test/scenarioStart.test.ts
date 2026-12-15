@@ -10,6 +10,7 @@ import { CitySite, makeScale, type SiteTerrainPlan, type Vec3 } from '@skelly/en
 import { parse } from 'valibot';
 import { expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
+import { fixtureStart } from './fixtures/debugStarts.ts';
 import { defaultStartOf } from './fixtures/scenario.ts';
 import { withTerrainBoxes } from './fixtures/terrain.ts';
 
@@ -213,13 +214,9 @@ it('keeps a choice when one way down is blocked but rejects a single remaining e
   const parsed = parse(ContentFileSchema, {
     starts: [
       {
+        ...fixtureStart([], profile.id),
         id: 'fixture_default_minimum',
-        site: profile.id,
         placement: { ...placement, minimumOpenDescents: undefined },
-        kit: [],
-        wounds: [],
-        skills: {},
-        recipes: [],
       },
     ],
   });

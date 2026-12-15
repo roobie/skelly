@@ -1,11 +1,21 @@
-import { buildRegistry, type Registry } from '@skelly/engine/content';
-import type { Item } from '@skelly/engine/internal/core/items.ts';
+import { buildRegistry } from '@skelly/engine/content';
+import { Fuses } from '@skelly/engine/internal/core/explosive.ts';
+import { type Item, itemStackLimit } from '@skelly/engine/internal/core/items.ts';
 import { chargeShare } from '@skelly/engine/internal/core/lights.ts';
 import { magazineSpec } from '@skelly/engine/internal/core/magazine.ts';
 import { type StartDef, StartSchema } from '@skelly/engine/internal/core/schema/starts.ts';
 import { SKILL_LEVEL_MAX } from '@skelly/engine/internal/core/skillLevels.ts';
 import { startIssues } from '@skelly/engine/internal/core/startIssues.ts';
-import { CONSUMABLE_SLOT, claimed, Inventory, isLongGun, SLING_SLOT, wantedConsumable } from '@skelly/engine/inventory';
+import { applyStartKit } from '@skelly/engine/internal/core/startState.ts';
+import {
+  CONSUMABLE_SLOT,
+  claimed,
+  Inventory,
+  isLongGun,
+  PILE_GRID,
+  SLING_SLOT,
+  wantedConsumable,
+} from '@skelly/engine/inventory';
 import { selectFolderClosure } from '@skelly/engine/packs';
 import { applyStartState, Body, Character } from '@skelly/engine/sim';
 import { parse } from 'valibot';
@@ -14,14 +24,18 @@ import { readAvailablePacks } from '../tools/readBundledPacks.ts';
 import { baseRegistry, baseRegistryWith } from './baseRegistry.ts';
 import { fixtureSources } from './economyFixtures.ts';
 import { makeAttemptLayout } from './fixtures/attemptPolicy.ts';
+import { fixtureReentry } from './fixtures/debugStarts.ts';
 import { FIXTURE_ABILITY, FIXTURE_POOL, fixtureMagicGrants, fixtureMagicSource } from './fixtures/magic.ts';
+import { sweepGroup } from './sweeps.ts';
 
 const layout = makeAttemptLayout({ player: { position: [0, 0.5, 0], bearing: 0 } });
 const FIXTURE_SKILL = 'fixture_start_skill';
 const MISSING_SKILL = 'fixture_missing_skill';
 const PLACEMENT_REFUSAL = /fixture-start.json.*kit entry "stock".*refused/;
+const KIT_PLACEMENT_REFUSAL = /kit entry "stock".*ordinary inventory placement refused/;
 const makeStart = (overrides: Partial<StartDef> = {}): StartDef => ({
   id: 'fixture_start',
+  reentry: fixtureReentry(),
   site: layout.id,
   kit: [
     { id: 'bag', item: 'fixture_start_bag', condition: 0.7, destination: { kind: 'worn' } },
@@ -99,6 +113,193 @@ const sources = (start = makeStart()) =>
     },
     fixtureMagicSource(),
   ]);
+
+describe('start kit quantities', () => {
+  it.each([
+    { kind: 'pile', stockpile: false, quantity: 17, parent: 'bag' },
+    { kind: 'pocket', stockpile: false, quantity: 12, parent: 'bag' },
+    { kind: 'stockpile', stockpile: true, quantity: 17, parent: 'bag' },
+    { kind: 'automatic-debug-pocket', stockpile: true, quantity: 17, parent: 'debug_start_kit' },
+  ])('lands bounded batches in deterministic order in a $kind destination', ({ kind, stockpile, quantity, parent }) => {
+    const start = makeStart({
+      kit: [
+        ...(kind === 'pile' || kind === 'automatic-debug-pocket'
+          ? []
+          : [
+              {
+                id: parent,
+                item: stockpile ? 'fixture_debug_bag' : 'fixture_start_bag',
+                destination: { kind: 'worn' as const },
+              },
+            ]),
+        {
+          id: 'stock',
+          item: 'fixture_start_stock',
+          count: quantity,
+          condition: 0.7,
+          destination: kind === 'pile' ? { kind: 'pile', pos: [0, 0, 0] } : { kind: 'pocket', parent, pocket: 0 },
+        },
+      ],
+    });
+    const result = buildRegistry(sources(start));
+    expect(result.issues).toEqual([]);
+    const inventory = new Inventory(result.registry);
+    if (kind === 'automatic-debug-pocket') {
+      const bag = inventory.create('fixture_debug_bag');
+      expect(inventory.add(bag, { kind: 'worn' })).toBe(true);
+      applyStartKit(inventory, start, 0, new Map([[parent, bag]]));
+    } else {
+      applyStartKit(inventory, start);
+    }
+    const items = (
+      kind === 'pile' ? inventory.piles.get('0,0,0')!.items : inventory.worn.fixture_start_carry!.pockets![0]!
+    ).map(({ item }) => item);
+    const def = result.registry.items.get('fixture_start_stock')!;
+    const limit = itemStackLimit(def, stockpile);
+    expect(items.map(({ count }) => count)).toEqual([
+      ...Array.from({ length: Math.floor(quantity / limit) }, () => limit),
+      ...(quantity % limit ? [quantity % limit] : []),
+    ]);
+    expect(items.reduce((sum, item) => sum + item.count, 0)).toBe(quantity);
+    expect(items.every(({ condition }) => condition === 0.7)).toBe(true);
+    expect(items.map(({ uid }) => uid)).toEqual([...items.map(({ uid }) => uid)].sort((a, b) => a - b));
+    expect(new Set(items.map(({ uid }) => uid)).size).toBe(items.length);
+  });
+
+  it('creates distinct singleton items for a quantity of non-stackable stock', () => {
+    const start = makeStart({
+      kit: [{ id: 'stock', item: 'fixture_start_large', count: 3, destination: { kind: 'pile', pos: [0, 0, 0] } }],
+    });
+    const result = buildRegistry(sources(start));
+    expect(result.issues).toEqual([]);
+    const inventory = new Inventory(result.registry);
+    applyStartKit(inventory, start);
+    const items = inventory.piles.get('0,0,0')!.items.map(({ item }) => item);
+    expect(items).toHaveLength(3);
+    expect(items.every(({ count }) => count === 1)).toBe(true);
+    expect(new Set(items.map(({ uid }) => uid)).size).toBe(items.length);
+  });
+
+  const ambiguous: [string, Partial<StartDef['kit'][number]>, StartDef['kit'], string][] = [
+    ['hand', { destination: { kind: 'hand', role: 'dominant' } }, [], 'hand'],
+    ['worn', { item: 'fixture_start_bag', count: 2, destination: { kind: 'worn' } }, [], 'worn'],
+    [
+      'slot',
+      { destination: { kind: 'slot', parent: 'bag', slot: 'fixture_slot' } },
+      [{ id: 'bag', item: 'fixture_start_bag', destination: { kind: 'worn' } }],
+      'slot',
+    ],
+    [
+      'parent',
+      {},
+      [{ id: 'child', item: 'fixture_start_stock', destination: { kind: 'pocket', parent: 'stock', pocket: 0 } }],
+      'parent',
+    ],
+    ['cartridges', { cartridges: [] }, [], 'per-instance state'],
+    ['cylinder', { cylinder: { chambers: [], aligned: 0, open: false, cocked: false } }, [], 'per-instance state'],
+    ['fill', { fill: 0.5 }, [], 'per-instance state'],
+    ['lit', { lit: true }, [], 'per-instance state'],
+  ];
+  it.each(ambiguous)('attributes an ambiguous %s batch to the authored count', (_kind, fields, extra, reason) => {
+    const entry: StartDef['kit'][number] = {
+      id: 'stock',
+      item: 'fixture_start_stock',
+      count: 6,
+      destination: { kind: 'pile', pos: [0, 0, 0] },
+      ...fields,
+    };
+    const start = makeStart({ kit: [entry, ...extra] });
+    const result = buildRegistry(sources(start));
+    const issue = expect.objectContaining({
+      path: 'starts[0].kit[0].count',
+      message: expect.stringContaining(reason),
+    });
+    expect(result.issues).toEqual(fields.destination?.kind === 'worn' ? [issue] : expect.arrayContaining([issue]));
+    const admitted = buildRegistry(sources());
+    expect(admitted.issues).toEqual([]);
+    expect(() => applyStartKit(new Inventory(admitted.registry), start)).toThrow(reason);
+  });
+
+  it('creates distinct vessels with independent default contents for a quantity row', () => {
+    const quantity = 3;
+    const vessel = {
+      id: 'fixture_start_vessel',
+      name: 'Fixture vessel',
+      category: 'misc',
+      size: [1, 1],
+      weight: 1,
+      workInProgress: false,
+      vessel: {
+        capacityMicrolitres: 20,
+        accepts: 'any',
+        initialContents: { kind: 'filled', liquid: 'fixture_start_liquid', volumeMicrolitres: 10 },
+      },
+    };
+    const start = makeStart({
+      kit: [{ id: 'stock', item: vessel.id, count: quantity, destination: { kind: 'pile', pos: [0, 0, 0] } }],
+    });
+    const result = buildRegistry([
+      ...sources(start),
+      {
+        source: 'fixture-start-vessel.json',
+        data: {
+          items: [vessel],
+          liquids: [{ id: 'fixture_start_liquid', name: 'Fixture liquid', densityGramsPerMillilitre: 1 }],
+        },
+      },
+    ]);
+    expect(result.issues).toEqual([]);
+    const inventory = new Inventory(result.registry);
+    applyStartKit(inventory, start);
+    const items = inventory.piles.get('0,0,0')!.items.map(({ item }) => item);
+    const { initialContents } = result.registry.items.get(vessel.id)!.vessel!;
+    expect(items).toHaveLength(quantity);
+    expect(new Set(items.map(({ uid }) => uid)).size).toBe(quantity);
+    expect(new Set(items.map(({ liquidContents }) => liquidContents)).size).toBe(quantity);
+    for (const item of items) {
+      expect(item.count).toBe(1);
+      expect(item.liquidContents).toEqual(initialContents);
+      expect(item.liquidContents).not.toBe(initialContents);
+    }
+  });
+
+  it.each(['pile', 'pocket'] as const)('reports the authored row when ordinary %s placement refuses', (kind) => {
+    const admitted = buildRegistry(sources());
+    expect(admitted.issues).toEqual([]);
+    const stock = admitted.registry.items.get('fixture_start_stock')!;
+    const destination: StartDef['kit'][number]['destination'] =
+      kind === 'pile' ? { kind, pos: [0, 0, 0] } : { kind, parent: 'bag', pocket: 0 };
+    const start = makeStart({
+      kit: [
+        kind === 'pile'
+          ? {
+              id: 'full',
+              item: stock.id,
+              count: PILE_GRID.w * PILE_GRID.h * itemStackLimit(stock),
+              destination,
+            }
+          : makeStart().kit[0]!,
+        { id: 'stock', item: stock.id, count: kind === 'pile' ? 1 : 25, destination },
+      ],
+    });
+    expect(buildRegistry(sources(start)).issues).toEqual([
+      expect.objectContaining({
+        source: 'fixture-start.json',
+        path: 'starts[0].kit[1].destination',
+        message: expect.stringMatching(KIT_PLACEMENT_REFUSAL),
+      }),
+    ]);
+    expect(() => applyStartKit(new Inventory(admitted.registry), start)).toThrow(PLACEMENT_REFUSAL);
+  });
+
+  it('validates kit landing without executing world-owned start work', () => {
+    const start = makeStart({
+      supportLoss: [[0, 0, 0]],
+      fires: [{ cell: [1, 0, 0], strength: 1 }],
+    });
+    expect(buildRegistry(sources(start)).issues).toEqual([]);
+  });
+});
 
 it('rejects every item when more than one claims the debug start kit', () => {
   const extra = {
@@ -248,56 +449,110 @@ it('bounds authored skill levels and rejects side-named hands', () => {
 });
 
 describe('debug and fixture starts', () => {
+  type Pack = ReturnType<typeof readAvailablePacks>[number];
+  const contentOf = (pack: Pack) =>
+    pack.manifest.files
+      .filter(({ kind }) => kind === 'content')
+      .map(({ path }) => pack.files.find(({ source }) => source === path)!);
+  const debugStartsOf = (pack: Pack) =>
+    contentOf(pack)
+      .flatMap(({ data }) => (data as { starts?: StartDef[] }).starts ?? [])
+      .filter((start) => start.debugOnly)
+      .map((start) => parse(StartSchema, start));
+
+  // A start's skill levels come from `startSkills` over whatever skills its stack defines, so the authored rows decide
+  // this alone and no pack stack is built. The new-game application cases cover how the levels reach the character.
   it('start the player with every content skill at its top level unless the start opts out', () => {
-    // Every fixture start is walked against its own pack's stack, as `src/cli/validate.ts` scopes each start: the
-    // base registry already holds the default packs, so only the stack's opt-in files are laid over it.
-    const available = readAvailablePacks('.');
-    const contentOf = (pack: (typeof available)[number]) =>
-      pack.manifest.files
-        .filter(({ kind }) => kind === 'content')
-        .map(({ path }) => pack.files.find(({ source }) => source === path)!);
-    const defaults = available.filter(({ manifest }) => !manifest.optIn);
-    const stacks = new Map<string, Registry>();
-    const stackOf = (pack: (typeof available)[number]): Registry => {
-      if (!pack.manifest.optIn) {
-        return baseRegistry();
-      }
-      let stack = stacks.get(pack.manifest.id);
-      if (!stack) {
-        stack = baseRegistryWith(selectFolderClosure([pack.manifest.id], available, defaults).flatMap(contentOf));
-        stacks.set(pack.manifest.id, stack);
-      }
-      return stack;
-    };
-    const fixtures = available.flatMap((pack) =>
-      contentOf(pack)
-        .flatMap(({ data }) => (data as { starts?: StartDef[] }).starts ?? [])
-        .filter((start) => start.debugOnly && start.allSkills !== null)
-        .map((start) => ({ start: parse(StartSchema, start), registry: stackOf(pack) })),
-    );
-    expect(fixtures.length).toBeGreaterThan(0);
-    for (const { start, registry } of fixtures) {
-      expect(registry.skills.size).toBeGreaterThan(0);
-      const character = new Character(registry, { handedness: 'right' });
-      const inventory = new Inventory(registry, undefined, undefined, character);
-      const body = new Body(claimed(registry.body, 'player')!);
-      applyStartState(
-        inventory,
-        { ...start, kit: [], wounds: [], blockDamage: [], fires: [], supportLoss: [] },
-        {
-          fresh: true,
-          character,
-          body,
-          damageCell: () => {
-            throw new Error('Unexpected start cell damage');
-          },
-        },
-      );
-      for (const skill of registry.skills.keys()) {
-        expect([start.id, skill, character.skills[skill]]).toEqual([start.id, skill, SKILL_LEVEL_MAX]);
-      }
+    const starts = readAvailablePacks('.')
+      .flatMap(debugStartsOf)
+      .filter(({ allSkills }) => allSkills !== null);
+    expect(starts).not.toEqual([]);
+    for (const { id, allSkills, skills } of starts) {
+      expect([id, allSkills, Object.entries(skills).filter(([, level]) => level !== SKILL_LEVEL_MAX)]).toEqual([
+        id,
+        SKILL_LEVEL_MAX,
+        [],
+      ]);
     }
   });
+
+  // Each start needs its own pack's stack, so this walk grows with every look and runs only in the sweep. Every PR
+  // still assembles each start's own kit rows through `startIssues` in validate over every selection, with the debug
+  // kit only standing in as a parent a row may name; nothing there creates or places the debug kit itself. Placing it
+  // at application is covered by the new-game application debug-kit cases on a fixture, not on shipped starts.
+  sweepGroup('every debug start against its own pack stack', () => {
+    it('places every fixture start kit', () => {
+      // Each start is walked against its own pack's stack, as `src/cli/validate.ts` scopes each start: the base
+      // registry already holds the default packs, so only the stack's opt-in files are laid over it.
+      const available = readAvailablePacks('.');
+      const defaults = available.filter(({ manifest }) => !manifest.optIn);
+      const fixtures = available.flatMap((pack) => {
+        const starts = debugStartsOf(pack);
+        if (starts.length === 0) {
+          return [];
+        }
+        const registry = pack.manifest.optIn
+          ? baseRegistryWith(selectFolderClosure([pack.manifest.id], available, defaults).flatMap(contentOf))
+          : baseRegistry();
+        return starts.map((start) => ({ start, registry }));
+      });
+      expect(fixtures).not.toEqual([]);
+      for (const { start, registry } of fixtures) {
+        const character = new Character(registry, { handedness: 'right' });
+        const inventory = new Inventory(registry, undefined, undefined, character);
+        const body = new Body(claimed(registry.body, 'player')!);
+        expect(() =>
+          applyStartState(inventory, start, {
+            fresh: true,
+            debugStartKit: true,
+            character,
+            body,
+            damageCell: () => undefined,
+            igniteCell: () => true,
+            loseSupport: () => undefined,
+            switchOn: () => undefined,
+          }),
+        ).not.toThrow();
+      }
+    });
+  });
+});
+
+it('keeps the breach look release-check pile full through ordinary placement admission', () => {
+  const { inventory, registry } = fixtureLookKit(
+    'skelly.deadvox.scenario.test-house.breach-charge-look',
+    'breachchargelook',
+  );
+  const pile = [...inventory.piles.values()].find(({ items }) =>
+    items.some(({ item }) => registry.items.get(item.type)?.explosive),
+  )!;
+  expect(pile).toBeDefined();
+  const charge = inventory.create(pile.items[0]!.item.type);
+  expect(inventory.planAdd(charge, { kind: 'pile', pos: pile.pos }).ok).toBe(false);
+});
+
+it('can project a charge taken from the breach look kit after pulling its pin', () => {
+  const { inventory, registry } = fixtureLookKit(
+    'skelly.deadvox.scenario.test-house.breach-charge-look',
+    'breachchargelook',
+  );
+  const bag = Object.values(inventory.worn).find((item) =>
+    item?.pockets?.some((pocket) => pocket.some(({ item: child }) => registry.items.get(child.type)?.explosive)),
+  )!;
+  expect(bag).toBeDefined();
+  const charge = bag.pockets!.flat().find(({ item }) => registry.items.get(item.type)?.explosive)!.item;
+  expect(inventory.move(charge, { kind: 'hand', side: 'left' }).ok).toBe(true);
+  const fuses = new Fuses(
+    registry,
+    {
+      items: () => [...inventory.items()].map(({ item }) => item),
+      resolve: (uid) => inventory.itemByUid(uid),
+    },
+    () => undefined,
+  );
+  expect(fuses.togglePin(charge)).toBe('pulled');
+  expect(() => inventory.project()).not.toThrow();
+  expect(inventory.project().itemByUid(charge.uid)?.pinPulled).toBe(true);
 });
 
 describe('new-game application', () => {
@@ -334,6 +589,19 @@ describe('new-game application', () => {
     expect(context.character.practice.fixture_start_skill).toBe(0);
   });
 
+  it("grants every content skill at the start's level, its own skills over it", () => {
+    const start = makeStart({ kit: [], allSkills: SKILL_LEVEL_MAX, skills: { [FIXTURE_SKILL]: 3 } });
+    const context = setup(start);
+    applyStartState(context.inventory, start, context);
+    expect(context.registry.skills.size).toBeGreaterThan(1);
+    for (const skill of context.registry.skills.keys()) {
+      expect([skill, context.character.skills[skill]]).toEqual([
+        skill,
+        skill === FIXTURE_SKILL ? start.skills[FIXTURE_SKILL] : SKILL_LEVEL_MAX,
+      ]);
+    }
+  });
+
   const debugStart = () => {
     const start = makeStart({ kit: [] });
     const context = setup(start);
@@ -365,16 +633,22 @@ describe('new-game application', () => {
     expect(bag.pockets![0]![0]!.item.count).toBeGreaterThan(stack);
   });
 
-  it('takes debug-kit material as a carried stack', () => {
-    const { bag, context } = debugStart();
+  it('takes authored debug-kit material as a carried stack', () => {
+    const start = makeStart({
+      kit: [
+        {
+          id: 'stock',
+          item: 'fixture_start_stock',
+          count: 10,
+          destination: { kind: 'pocket', parent: 'debug_start_kit', pocket: 0 },
+        },
+      ],
+    });
+    const context = setup(start);
+    expect(startIssues(context.registry)).toEqual([]);
+    applyStartState(context.inventory, start, { ...context, debugStartKit: true });
+    const bag = context.inventory.worn.fixture_start_carry!;
     const stack = context.registry.items.get('fixture_start_stock')!.stack!;
-    expect(
-      context.inventory.add(context.inventory.create('fixture_start_stock', stack * 2), {
-        kind: 'pocket',
-        owner: bag,
-        pocket: 0,
-      }),
-    ).toBe(true);
     const stocked = bag.pockets![0]![0]!.item;
     expect(context.inventory.move(stocked, { kind: 'hand', side: 'right' }).ok).toBe(true);
     expect(context.inventory.hands.right!.count).toBeLessThanOrEqual(stack);
@@ -552,6 +826,28 @@ describe('new-game application', () => {
     },
   );
 
+  it('loads an integral magazine from authored rounds and attributes a tube past its capacity', () => {
+    const start = makeStart({ kit: [] });
+    const context = setup(start);
+    const gun = [...context.registry.items.values()].find(({ firearm }) => firearm?.pump)!;
+    const model = context.registry.models.get(gun.model!)!;
+    const round = [...context.registry.items.values()].find(({ ammo }) => ammo?.calibre === model.gun!.calibre)!;
+    const tube = Array.from({ length: model.gun!.internalMagazine!.capacity }, () => round.id);
+    start.kit = [{ id: 'gun', item: gun.id, tube, destination: { kind: 'hand', role: 'dominant' } }];
+    context.registry.starts.set(start.id, start);
+    expect(startIssues(context.registry).filter(({ id }) => id === start.id)).toEqual([]);
+    applyStartState(context.inventory, start, context);
+    expect(context.inventory.hands.right!.firearm!.tube).toEqual(tube);
+    expect(context.inventory.hands.right!.firearm!.tube).not.toBe(tube);
+
+    tube.push(round.id);
+    expect(startIssues(context.registry)).toContainEqual(
+      expect.objectContaining({ id: start.id, path: { list: 'kit', element: 'gun', path: '.tube' } }),
+    );
+    const refused = setup(start);
+    expect(() => applyStartState(refused.inventory, start, refused)).toThrow('kit entry "gun"');
+  });
+
   const slingFixture = () => {
     const start = makeStart({ kit: [] });
     const context = setup(start);
@@ -668,6 +964,41 @@ describe('new-game application', () => {
     },
   );
 
+  it('takes the default fitting off each slot a kit row empties, and keeps the rest', () => {
+    const { start, context } = slingFixture();
+    const probe = new Inventory(context.registry);
+    const fittedSlots = (item: Item) =>
+      Object.keys(item.slots ?? {}).filter((slot) => item.slots?.[slot] !== undefined);
+    const gun = [...context.registry.items.values()].find(
+      (item) => isLongGun(item) && fittedSlots(probe.create(item.id)).length > 0,
+    );
+    if (!gun) {
+      throw new Error('No base long gun ships with a default fitting to empty');
+    }
+    context.registry.items.set('fixture_start_gun', { ...gun, id: 'fixture_start_gun' });
+    const defaults = probe.create('fixture_start_gun');
+    const [emptied, ...kept] = fittedSlots(defaults);
+    start.kit[0] = { ...start.kit[0]!, emptySlots: [emptied!] };
+    expect(startIssues(context.registry).filter(({ id }) => id === start.id)).toEqual([]);
+    applyStartState(context.inventory, start, context);
+    const worn = context.inventory.worn.fixture_start_slung;
+    expect(worn?.slots?.[emptied!]).toBeUndefined();
+    for (const slot of kept) {
+      expect(worn?.slots?.[slot]?.type).toBe(defaults.slots?.[slot]?.type);
+    }
+    expect(worn?.slots?.[SLING_SLOT]?.type).toBe('fixture_start_sling');
+  });
+
+  it('rejects a kit row that empties a slot its item does not certify, at admission and application', () => {
+    const { start, context } = slingFixture();
+    start.kit[0] = { ...start.kit[0]!, emptySlots: ['fixture_missing_slot'] };
+    expect(startIssues(context.registry)).toContainEqual(
+      expect.objectContaining({ id: start.id, path: { list: 'kit', element: 'gun', path: '.emptySlots' } }),
+    );
+    expect(() => applyStartState(context.inventory, start, context)).toThrow('kit entry');
+    expect(context.inventory.worn.fixture_start_slung).toBeUndefined();
+  });
+
   it.each(['missing-sling', 'missing-provider', 'duplicate-fitting'] as const)(
     'rejects an invalid completed slung kit at admission and application: %s',
     (kind) => {
@@ -728,13 +1059,6 @@ describe('new-game application', () => {
     expect(() => applyStartState(refused.inventory, start, refused)).toThrow('kit entry "battery"');
   });
 
-  it('stops startup with source and entry attribution when ordinary pocket placement refuses', () => {
-    const start = makeStart();
-    start.kit[1]!.item = 'fixture_start_large';
-    const context = setup(start);
-    expect(() => applyStartState(context.inventory, start, context)).toThrow(PLACEMENT_REFUSAL);
-  });
-
   it('ignores authored state during restoration, including the item allocator', () => {
     const start = makeStart();
     const context = setup(start);
@@ -766,3 +1090,34 @@ describe('new-game application', () => {
     expect(loaded.snapshotState()).toEqual(saved);
   });
 });
+
+function fixtureLookKit(startMod: string, startId: string) {
+  const available = readAvailablePacks('.');
+  const packs = selectFolderClosure(
+    [startMod],
+    available,
+    available.filter(({ manifest }) => !manifest.optIn),
+  );
+  const registry = baseRegistryWith(
+    packs.flatMap((pack) =>
+      pack.manifest.files
+        .filter(({ kind }) => kind === 'content')
+        .map(({ path }) => pack.files.find(({ source }) => source === path)!),
+    ),
+  );
+  const start = registry.starts.get(startId);
+  if (!start) {
+    throw new Error(`Missing authored look start "${startId}"`);
+  }
+  const character = new Character(registry);
+  const inventory = new Inventory(registry, undefined, undefined, character);
+  applyStartState(inventory, start, {
+    fresh: true,
+    character,
+    body: new Body(claimed(registry.body, 'player')!),
+    damageCell: () => {
+      throw new Error('Unexpected start cell damage');
+    },
+  });
+  return { inventory, registry };
+}

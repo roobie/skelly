@@ -1,18 +1,33 @@
+import { buildingSource, placementOf } from './authoredPlacement.ts';
 import { claimed } from './capabilities.ts';
 import { startReservationIssues } from './cityPlan.ts';
 import type { ElementPath, Registry } from './content.ts';
 import { setInitialFill } from './fill.ts';
 import { GENERATED_SITES } from './generatedSites.ts';
 import { Inventory } from './inventory.ts';
-import { type Item, ItemFactory, setInitialCylinder } from './items.ts';
+import { type Item, ItemFactory, setInitialCylinder, setInitialTube } from './items.ts';
 import { toggleLight } from './lights.ts';
 import { knownItemSlot, magazineContentsReason } from './magazine.ts';
 import { assertPaperMapItem } from './paperMap.ts';
 import { startFixedLootIssues } from './scenarioComposition.ts';
 import { scenarioStartIssues } from './scenarioStart.ts';
-import type { StartDef, StartKitEntry, StartRowList } from './schema/starts.ts';
+import {
+  type PersonalStartDef,
+  type StartDef,
+  type StartKitEntry,
+  type StartRowList,
+  startRowKey,
+} from './schema/starts.ts';
 import type { ScenarioDef } from './schema.ts';
-import { assembleStartKit, DEBUG_START_KIT_ID, debugStartKitFor, startKitOrder } from './startState.ts';
+import { hasSwitch, placedPowerDevices } from './sitePower.ts';
+import {
+  assembleStartKit,
+  assertStartKitQuantity,
+  DEBUG_START_KIT_ID,
+  debugStartKitFor,
+  placeEntry,
+  startKitOrder,
+} from './startState.ts';
 import { wornOccupancyIssue, wornSlotOf } from './wornState.ts';
 
 interface StartIssue {
@@ -58,6 +73,14 @@ const destinationIssues = (
   }
 };
 
+const emptySlotIssues = (registry: Registry, entry: StartKitEntry, fail: (path: string, message: string) => void) => {
+  for (const slot of entry.emptySlots ?? []) {
+    if (!knownItemSlot(registry, entry.item, slot)) {
+      fail('.emptySlots', `"${entry.item}" has no certified slot "${slot}"`);
+    }
+  }
+};
+
 const litIssue = (registry: Registry, entry: StartKitEntry, item: Item, fail: (message: string) => void): void => {
   if (!entry.lit) {
     return;
@@ -75,22 +98,43 @@ const litIssue = (registry: Registry, entry: StartKitEntry, item: Item, fail: (m
 type RowFail = (path: string, message: string) => void;
 
 /** Checks one kit row on its own, before any of the kit is assembled. */
+const validKitCount = (
+  registry: Registry,
+  entry: StartKitEntry,
+  kit: { parents: ReadonlyMap<string, StartKitEntry>; parentIds: ReadonlySet<string> },
+  fail: RowFail,
+): boolean => {
+  const { parents, parentIds } = kit;
+  const parent = entry.destination.kind === 'pocket' ? parents.get(entry.destination.parent) : undefined;
+  const stockpile = parent !== undefined && registry.items.get(parent.item)?.container?.stockpile === true;
+  try {
+    assertStartKitQuantity(registry, entry, parentIds.has(entry.id), stockpile);
+    return true;
+  } catch (error) {
+    fail('.count', String(error));
+    return false;
+  }
+};
+
 const kitRowIssues = (
   registry: Registry,
   entry: StartKitEntry,
-  kit: { parents: ReadonlyMap<string, StartKitEntry>; hands: Set<string> },
+  kit: { parents: ReadonlyMap<string, StartKitEntry>; hands: Set<string>; parentIds: ReadonlySet<string> },
   fail: RowFail,
 ): void => {
-  if (!registry.items.has(entry.item)) {
-    fail('.item', `no item "${entry.item}"`);
-  }
   const def = registry.items.get(entry.item);
-  if (def) {
-    try {
-      assertPaperMapItem(def, entry.count ?? 1, entry.paperMap);
-    } catch (error) {
-      fail('.paperMap', String(error));
-    }
+  if (!def) {
+    fail('.item', `no item "${entry.item}"`);
+    return;
+  }
+  try {
+    assertPaperMapItem(def, entry.count ?? 1, entry.paperMap);
+  } catch (error) {
+    fail('.paperMap', String(error));
+    return;
+  }
+  if (!validKitCount(registry, entry, kit, fail)) {
+    return;
   }
   if (entry.cartridges !== undefined) {
     const reason = magazineContentsReason(registry, entry.item, entry.cartridges);
@@ -98,34 +142,41 @@ const kitRowIssues = (
       fail('.cartridges', reason);
     }
   }
-  if (entry.cylinder !== undefined) {
-    try {
-      const item = new ItemFactory().create(registry, entry.item, entry.count);
-      setInitialCylinder(registry, item, entry.cylinder);
-    } catch (error) {
-      fail('.cylinder', String(error));
-    }
-  }
-  if (entry.fill !== undefined && def) {
-    try {
-      setInitialFill(registry, new ItemFactory().create(registry, entry.item, entry.count), entry.fill);
-    } catch (error) {
-      fail('.fill', String(error));
-    }
-  }
+  initialStateIssues(registry, entry, fail);
   destinationIssues(registry, entry, kit, fail);
+  emptySlotIssues(registry, entry, fail);
+};
+
+/** Each authored starting state is applied to a fresh item through the owner that applies it at the start. */
+const initialStateIssues = (registry: Registry, entry: StartKitEntry, fail: RowFail): void => {
+  const { tube, cylinder, fill } = entry;
+  const appliers: [string, ((item: Item) => void) | undefined][] = [
+    ['.tube', tube && ((item) => setInitialTube(registry, item, tube))],
+    ['.cylinder', cylinder && ((item) => setInitialCylinder(registry, item, cylinder))],
+    ['.fill', fill === undefined ? undefined : (item) => setInitialFill(registry, item, fill)],
+  ];
+  for (const [path, apply] of appliers) {
+    if (!apply) {
+      continue;
+    }
+    try {
+      apply(new ItemFactory().create(registry, entry.item, entry.count));
+    } catch (error) {
+      fail(path, String(error));
+    }
+  }
 };
 
 /** Lighting and worn slots can only be judged on the assembled items, fittings included. */
 const assembledKitIssues = (
   registry: Registry,
   ordered: readonly StartKitEntry[],
-  items: ReadonlyMap<string, Item>,
+  items: ReadonlyMap<string, Item[]>,
   failRow: (entry: StartKitEntry) => RowFail,
 ): void => {
   const worn = new Set<string>();
   for (const entry of ordered) {
-    const item = items.get(entry.id)!;
+    const item = items.get(entry.id)![0]!;
     const fail = failRow(entry);
     litIssue(registry, entry, item, (message) => fail('.lit', message));
     if (entry.destination.kind !== 'worn') {
@@ -144,7 +195,7 @@ const assembledKitIssues = (
   }
 };
 
-const kitIssues = (registry: Registry, start: StartDef, fail: Fail): void => {
+const kitIssues = (registry: Registry, start: PersonalStartDef, fail: Fail): void => {
   const failRow = (entry: StartKitEntry) => rowFail(fail, 'kit', entry.id);
   const externalParents = new Map<string, StartKitEntry>();
   const debugKit = debugStartKitFor(registry, start);
@@ -172,6 +223,11 @@ const kitIssues = (registry: Registry, start: StartDef, fail: Fail): void => {
       ...externalParents,
     ]),
     hands: new Set<string>(),
+    parentIds: new Set(
+      start.kit.flatMap(({ destination }) =>
+        destination.kind === 'pocket' || destination.kind === 'slot' ? [destination.parent] : [],
+      ),
+    ),
   };
   let valid = true;
   for (const entry of start.kit) {
@@ -183,16 +239,38 @@ const kitIssues = (registry: Registry, start: StartDef, fail: Fail): void => {
   if (!valid) {
     return;
   }
-  const items = assembleStartKit(new Inventory(registry), ordered, (entry, reason) =>
-    failRow(entry)('.destination', String(reason)),
+  const inventory = new Inventory(registry);
+  const externalItems = new Map([...externalParents].map(([id, entry]) => [id, inventory.create(entry.item)]));
+  const items = assembleStartKit(
+    inventory,
+    ordered,
+    (entry, reason) => failRow(entry)('.destination', String(reason)),
+    externalItems,
   );
-  if (items) {
-    assembledKitIssues(registry, ordered, items, failRow);
+  if (!items) {
+    return;
+  }
+  assembledKitIssues(registry, ordered, items, (entry) => (path, message) => {
+    valid = false;
+    failRow(entry)(path, message);
+  });
+  if (!valid) {
+    return;
+  }
+  for (const entry of [...externalParents.values(), ...ordered]) {
+    try {
+      for (const item of items.get(entry.id)!) {
+        placeEntry(inventory, entry, item, items);
+      }
+    } catch (error) {
+      failRow(entry)('.destination', `kit entry "${entry.id}": ${String(error)}`);
+      return;
+    }
   }
 };
 
 /** Granted abilities and pools must exist, and a level must be one the ability reaches. */
-const magicIssues = (registry: Registry, start: StartDef, fail: Fail): void => {
+const magicIssues = (registry: Registry, start: PersonalStartDef, fail: Fail): void => {
   for (const { ability, level } of start.abilities) {
     const def = registry.abilities.get(ability);
     const failRow = rowFail(fail, 'abilities', ability);
@@ -239,10 +317,42 @@ const placementIssues = (
   }
 };
 
+/**
+ * Each piece a start switches on must have a switch and stand at its origin in one of its layout's literal templates.
+ * An assembly's pieces depend on the run's seed, so only a literal template names a piece every run places.
+ */
+const switchedOnIssues = (registry: Registry, start: StartDef, fail: (path: string, message: string) => void): void => {
+  const rows = start.switchedOn ?? [];
+  if (rows.length === 0) {
+    return;
+  }
+  const layout = registry.layouts.get(start.site);
+  if (!layout) {
+    fail('.switchedOn', `site "${start.site}" is not a layout, so the start can name no placed piece`);
+    return;
+  }
+  const placed = placedPowerDevices(
+    registry,
+    layout.buildings
+      .filter((building) => buildingSource(registry, building)?.kind === 'template')
+      .map((building) => placementOf(registry, building, layout.lootContext)),
+  );
+  rows.forEach(({ furniture, at }, index) => {
+    if (!hasSwitch(registry, furniture)) {
+      fail(`.switchedOn[${index}].furniture`, `"${furniture}" is no powered piece with a switch`);
+    } else if (!placed.some(({ type, pos }) => type === furniture && pos.every((value, axis) => value === at[axis]))) {
+      fail(
+        `.switchedOn[${index}].at`,
+        `no "${furniture}" stands placed at ${at.join(',')} in a template of "${layout.id}"`,
+      );
+    }
+  });
+};
+
 /** Reports each skill or attribute a start sets that the content does not define. */
 const unknownIds = (
   registry: Registry,
-  start: StartDef,
+  start: PersonalStartDef,
   section: 'skills' | 'attributes',
   fail: (path: string, message: string) => void,
 ): void => {
@@ -264,6 +374,7 @@ export const startIssues = (registry: Registry): StartIssue[] => {
       fail('.site', `no scenario or layout "${start.site}"`);
     }
     placementIssues(registry, start, scenario, fail);
+    switchedOnIssues(registry, start, fail);
     if (
       start.defaultForSite &&
       [...registry.starts.values()].some(
@@ -272,21 +383,47 @@ export const startIssues = (registry: Registry): StartIssue[] => {
     ) {
       fail('.defaultForSite', `site "${start.site}" has more than one default start`);
     }
-    kitIssues(registry, start, fail);
-    magicIssues(registry, start, fail);
-    unknownIds(registry, start, 'skills', fail);
-    unknownIds(registry, start, 'attributes', fail);
-    start.recipes.forEach((id, index) => {
-      if (!registry.recipes.has(id)) {
-        fail(`.recipes[${index}]`, `no recipe "${id}"`);
-      }
-    });
     const body = scenario ? registry.body.get(scenario.body) : claimed(registry.body, 'player');
-    start.wounds.forEach((wound, index) => {
-      if (!body?.bleeding.tiers.some(({ id }) => id === wound.bleeding)) {
-        fail(`.wounds[${index}].bleeding`, `no bleeding tier "${wound.bleeding}" for this start's body`);
+    const reentryFail: Fail = (path, message) => {
+      if (typeof path === 'string') {
+        fail(`.reentry${path}`, message);
+      } else {
+        const list = path.list as StartRowList;
+        const index = start.reentry[list].findIndex((row) => startRowKey(list, row) === path.element);
+        fail(`.reentry.${list}[${index}]${path.path}`, message);
+      }
+    };
+    start.reentry.kit.forEach((entry, index) => {
+      if (entry.destination.kind === 'pile') {
+        reentryFail(`.kit[${index}].destination`, 'reentry cannot grant world piles');
       }
     });
+    for (const [personal, personalFail] of [
+      [start, fail],
+      [start.reentry, reentryFail],
+    ] as const) {
+      kitIssues(registry, personal, personalFail);
+      magicIssues(registry, personal, personalFail);
+      unknownIds(registry, personal, 'skills', personalFail);
+      unknownIds(registry, personal, 'attributes', personalFail);
+      personal.recipes.forEach((id, index) => {
+        if (!registry.recipes.has(id)) {
+          personalFail(`.recipes[${index}]`, `no recipe "${id}"`);
+        }
+      });
+      if (body && personal.pools.some(({ pool }) => pool === body.resources.exertion)) {
+        rowFail(
+          personalFail,
+          'pools',
+          body.resources.exertion,
+        )('.pool', 'body resource is already granted by the body');
+      }
+      personal.wounds.forEach((wound, index) => {
+        if (!body?.bleeding.tiers.some(({ id }) => id === wound.bleeding)) {
+          personalFail(`.wounds[${index}].bleeding`, `no bleeding tier "${wound.bleeding}" for this start's body`);
+        }
+      });
+    }
   }
   return issues;
 };

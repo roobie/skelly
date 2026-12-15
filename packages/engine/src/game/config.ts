@@ -2,6 +2,7 @@ import { claimed, claimedId } from '../core/capabilities.ts';
 import { type Registry, requireDayCycle } from '../core/content.ts';
 import { CHUNK } from '../core/coords.ts';
 import { GENERATED_SITES } from '../core/generatedSites.ts';
+import type { SaveWorldIdentity } from '../core/saveFormat.ts';
 import { BLOCK_SIZE, chunksFor, makeScale, type Scale } from '../core/scale.ts';
 import { VIEW_RADIUS_BOUNDS_M } from '../core/schema/graphics.ts';
 import type { StartDef } from '../core/schema/starts.ts';
@@ -10,7 +11,14 @@ import { resolveWeatheringUrl, type WeatheringTuning } from '../core/weatheringU
 import type { VoicePitchOverrides } from './actorAudio.ts';
 import type { StartupContent } from './bundledContent.ts';
 import { sweepFromUrl } from './ragdollConfig.ts';
-import { requireStart, runStartId, type StartRefusal, selectStart, startRefusal } from './startSelection.ts';
+import {
+  isPracticeStart,
+  requireStart,
+  runStartId,
+  type StartRefusal,
+  selectStart,
+  startRefusal,
+} from './startSelection.ts';
 
 export interface GameConfig {
   content: StartupContent;
@@ -52,6 +60,12 @@ export interface GameConfig {
    */
   site: SiteName;
   authoredDecals: boolean;
+  /**
+   * The ground has its eased slopes, drawn and walked, in every start; hash `ramps` can turn them off, so the debug
+   * overlay's triangle count read with and without slopes shows what they cost. It sets the simulation world's
+   * `ramps` switch, which the debug action flips; see `packages/deadvox/docs/decisions/0013-ramps-over-voxel-steps.md`.
+   */
+  ramps: boolean;
   /** The city's tallest buildings, in storeys, from the start. */
   storeys: number;
   /** Fixed occupancy from the start; null selects the frozen seeded field. */
@@ -79,6 +93,7 @@ export type DeveloperState = WeatheringTuning & {
   readonly radius?: number;
   readonly actors?: string;
   readonly decals?: boolean;
+  readonly ramps?: boolean;
   readonly at?: readonly number[];
   readonly focus?: string;
   readonly weatheringSplit?: number;
@@ -99,8 +114,18 @@ const requireGraphics = (content: StartupContent) => {
   return graphics;
 };
 
-/** The content's view radius, which a run takes unless a debug hash names another. */
+/** The content's view radius, which a run takes unless its start row or a debug hash names another. */
 export const defaultViewRadiusM = (content: StartupContent): number => requireGraphics(content).viewRadiusM;
+
+const radiusFields = (
+  scale: Scale,
+  content: StartupContent,
+  radiusM: number,
+): Pick<GameConfig, 'radiusM' | 'radiusChunks' | 'readyRadiusChunks'> => ({
+  radiusM,
+  radiusChunks: chunksFor(scale, radiusM),
+  readyRadiusChunks: chunksFor(scale, Math.min(radiusM, requireGraphics(content).readyRadiusM)),
+});
 
 const defaultStart = (content: StartupContent): number => requireDayCycle(content.registry).defaultStartGameTimeOfDay;
 
@@ -126,9 +151,7 @@ const configForStart = ({
     startId: selectedStart.id,
     seed,
     scale,
-    radiusM,
-    radiusChunks: chunksFor(scale, radiusM),
-    readyRadiusChunks: chunksFor(scale, Math.min(radiusM, graphics.readyRadiusM)),
+    ...radiusFields(scale, content, radiusM),
     streamHysteresisChunks: graphics.streamHysteresisM / (CHUNK * scale.blockSize),
     fogFarPlaneScale: graphics.fogFarPlaneScale,
     fogCurveExponent: graphics.fogCurveExponent,
@@ -136,6 +159,7 @@ const configForStart = ({
     debug: false,
     site: selectedStart.site,
     authoredDecals: true,
+    ramps: true,
     storeys: selectedStart.storeys ?? 1,
     density: selectedStart.density ?? null,
     weatheringProfileId: profileId,
@@ -202,24 +226,20 @@ const debugStartOf = ({ debug, at }: DeveloperState): DebugStart | undefined => 
 export const savingEnabledFromUrl = (hash: DeveloperState): boolean => hash.debug !== true || hash.save === true;
 
 /**
- * The site map page's `site` parameter, which the game page does not read. Authored scene names require admitted
- * rows; only generated-site selectors bypass that lookup.
+ * Whether the review map may show `site`: an admitted layout or scenario, or a generated site, the weathering test
+ * only in a debug run. Authored names need admitted rows, so a refused pack's site is unknown.
  */
-export const siteFromUrl = (
-  params: URLSearchParams,
-  fallback: SiteName,
+export const isReviewSite = (
+  site: SiteName,
   registry: Pick<Registry, 'layouts' | 'scenarios'>,
   debug = false,
-): Pick<GameConfig, 'site'> => {
-  const requested = params.get('site');
-  return {
-    site:
-      (requested !== null && GENERATED_SITES.has(requested) && (debug || requested !== 'weatheringTest')) ||
-      (requested !== null && (registry.layouts.has(requested) || registry.scenarios.has(requested)))
-        ? requested
-        : fallback,
-  };
-};
+): boolean =>
+  (GENERATED_SITES.has(site) && (debug || site !== 'weatheringTest')) ||
+  registry.layouts.has(site) ||
+  registry.scenarios.has(site);
+
+/** A fresh run's seed when neither the link nor the start names one. */
+export const randomSeed = (): number => crypto.getRandomValues(new Int32Array(1))[0]!;
 
 /** The site's authored weathering profile, or the default, with the debug tuning the hash carries. */
 export const applyWeatheringConfig = (
@@ -233,6 +253,33 @@ export const applyWeatheringConfig = (
   config.weatheringProfileId = weathering?.profileId ?? siteProfileId;
   config.weathering = weathering?.settings;
 };
+
+export const restoreConfig = (
+  identity: SaveWorldIdentity,
+  { content, radiusM, debug, actors }: GameConfig,
+  hash: DeveloperState,
+  intent: 'continue' | 'replay',
+): GameConfig => {
+  const selectedStart = requireStart(content, identity.startId, debug);
+  if (selectedStart.site !== identity.site) {
+    throw new Error(`Start "${identity.startId}" does not start on site "${identity.site}"`);
+  }
+  if (intent === 'continue' && isPracticeStart(content.registry, selectedStart.id)) {
+    throw new Error('Practice cannot bind a save or restore a world');
+  }
+  const { seed, blockSize, storeys, density, clock } = identity;
+  const config = configForStart({ seed, blockSize, radiusM, content, selectedStart });
+  config.start = clock.start;
+  config.storeys = storeys;
+  config.density = density;
+  config.debug = debug;
+  config.actors = actors;
+  applyWeatheringConfig(config, hash);
+  return config;
+};
+
+const validHashRadius = ({ radius }: DeveloperState): number | undefined =>
+  radius !== undefined && radius >= VIEW_RADIUS_BOUNDS_M.min && radius <= VIEW_RADIUS_BOUNDS_M.max ? radius : undefined;
 
 /**
  * Starts the run from its start row (site, time of day and seed), then reads the developer state the product read
@@ -256,19 +303,15 @@ export const startConfigFromUrl = (
   if (startRefusal(selectedStart)) {
     return selectedStart;
   }
-  const { radius } = hash;
   const config = configForStart({
-    seed:
-      hash.seed === undefined ? (selectedStart.seed ?? crypto.getRandomValues(new Int32Array(1))[0]!) : hash.seed | 0,
-    radiusM:
-      radius !== undefined && radius >= VIEW_RADIUS_BOUNDS_M.min && radius <= VIEW_RADIUS_BOUNDS_M.max
-        ? radius
-        : defaultViewRadiusM(content),
+    seed: hash.seed === undefined ? (selectedStart.seed ?? randomSeed()) : hash.seed | 0,
+    radiusM: validHashRadius(hash) ?? selectedStart.viewRadiusM ?? defaultViewRadiusM(content),
     content,
     selectedStart,
   });
   config.debug = debug;
   config.authoredDecals = hash.decals !== false;
+  config.ramps = hash.ramps ?? config.ramps;
   Object.assign(config, sweepFromUrl(query, hash.ragdollSweep, config, ragdollSweepViewer));
   applyWeatheringConfig(config, hash);
   const weatheringSplit = debugWeatheringSplit(hash, config.site);

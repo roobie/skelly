@@ -12,6 +12,7 @@ export interface SaveCommitRequest {
   readonly generation: number;
   readonly payload: Uint8Array;
   readonly expected: SaveSlotPair;
+  readonly retirement?: { readonly worldId: string; readonly generation: number };
 }
 export interface SaveCommitDriver {
   readonly readSlots: (namespace: string) => Promise<SaveSlotPair>;
@@ -19,6 +20,7 @@ export interface SaveCommitDriver {
 }
 export interface SaveWriteOptions {
   readonly expectedGeneration: number | null;
+  readonly retirement?: { readonly worldId: string; readonly generation: number };
   readonly replaceCorrupt?: boolean;
   readonly expectedCorrupt?: RawSaveSlots;
 }
@@ -104,7 +106,16 @@ const nextCommit = async (
   if (payload.byteLength > SAVE_RECORD_MAX_BYTES) {
     throw new Error(`Save payload exceeds ${SAVE_RECORD_MAX_BYTES} bytes`);
   }
-  return { request: { namespace, slot, generation, payload, expected: slots } };
+  return {
+    request: {
+      namespace,
+      slot,
+      generation,
+      payload,
+      expected: slots,
+      ...(options.retirement ? { retirement: options.retirement } : {}),
+    },
+  };
 };
 
 const samePayload = (left: Uint8Array | null, right: Uint8Array | null): boolean =>

@@ -7,6 +7,7 @@ function fixture(workUnits = 2) {
   let holes = 1;
   let viewHoles = 1;
   let lightReady = false;
+  let completedFields = 0;
   const engine = {
     config: { radiusChunks: 3, readyRadiusChunks: 1, scale: { minCy: 0, maxCy: 1 } },
     streamer: {
@@ -19,7 +20,7 @@ function fixture(workUnits = 2) {
       unmeshedRecordedColumns: vi.fn(() => holes),
     },
     meshes: { version: 0 },
-    skylight: { loadingReadiness: () => ({ ready: lightReady, workUnits: 1 }) },
+    skylight: { loadingReadiness: () => ({ ready: lightReady, completedFields, workUnits: 1 }) },
   };
   const loading = new WorldLoading(engine as unknown as Engine, 0.5);
   return {
@@ -30,6 +31,9 @@ function fixture(workUnits = 2) {
     },
     viewComplete: () => {
       viewHoles = 0;
+    },
+    lightProgress: () => {
+      completedFields += 1;
     },
     lightComplete: () => {
       lightReady = true;
@@ -52,6 +56,31 @@ it('opens Go when the ready ring and lighting complete despite pending far colum
   f.engine.streamer.failure = 'A later streaming failure';
   f.check();
   expect(f.loading.ready).toBe(true);
+});
+
+it('disarms the loading shader-error hook before the first playable draw', () => {
+  const f = fixture();
+  const hook = vi.fn(() => {
+    throw new Error('Shader fixture failed');
+  });
+  const renderer = { debug: { onShaderError: hook as (() => void) | null } };
+  const loading = new WorldLoading({ ...f.engine, renderer } as unknown as Engine, 0.5);
+  const shaderError = () => renderer.debug.onShaderError?.();
+  loading.check([0, 0, 0], realTimestamp(0));
+  expect(shaderError).toThrow('Shader fixture failed');
+  f.meshComplete();
+  f.lightComplete();
+  const draw = vi.fn(() => {
+    expect(shaderError).not.toThrow();
+  });
+  finishLoadingFrame(loading, () => loading.check([0, 0, 0], realTimestamp(0)), {
+    worldFeedsSkylight: false,
+    skylight: () => undefined,
+    world: draw,
+  });
+  expect(loading.ready).toBe(true);
+  expect(draw).toHaveBeenCalledOnce();
+  expect(hook).toHaveBeenCalledOnce();
 });
 
 it('does not certify completed meshes while lighting is still pending', () => {
@@ -145,7 +174,7 @@ it('marks each loading phase once, with the frame it was first reached on', () =
   expect(frameOf('world ready')).toBe(3);
 });
 
-it('keeps the original workload deadline through stalled GPU preparation, including an already meshed scene', () => {
+it('keeps slow GPU preparation non-terminal and loads when compilation finishes', () => {
   for (const initiallyMeshed of [false, true]) {
     const f = fixture();
     if (!initiallyMeshed) {
@@ -158,9 +187,11 @@ it('keeps the original workload deadline through stalled GPU preparation, includ
     expect(prepareDraw).toHaveBeenCalledOnce();
     f.loading.check([0, 0, 0], realTimestamp(1499), { prepareDraw });
     expect(f.loading.state).toBe('loading');
-    f.loading.check([0, 0, 0], realTimestamp(1500), { prepareDraw });
-    expect(f.loading.state).toBe('failed');
+    f.loading.check([0, 0, 0], realTimestamp(2500), { prepareDraw });
+    expect(f.loading.state).toBe('slow');
     expect(f.loading.ready).toBe(false);
+    f.loading.check([0, 0, 0], realTimestamp(1e9), { prepareDraw: () => true });
+    expect(f.loading.state).toBe('ready');
   }
 });
 
@@ -173,22 +204,64 @@ it('fails immediately on an owner error and keeps the mask', () => {
   expect(f.loading.ready).toBe(false);
 });
 
-it('bounds stalled loading in proportion to the owner workload', () => {
-  const small = fixture(1);
-  const large = fixture(100);
-  small.check();
-  large.check();
-  let nowRealMs = 1;
-  while (small.loading.state === 'loading' && nowRealMs < 1e9) {
-    small.check(nowRealMs);
-    nowRealMs *= 2;
-  }
-  expect(small.loading.state).toBe('failed');
-  large.check(nowRealMs);
-  expect(large.loading.state).toBe('loading');
-  large.check(1e9);
-  expect(large.loading.state).toBe('failed');
-  expect(large.loading.ready).toBe(false);
+it('a passed mesh and lighting deadline shows a notice, then completion still loads', () => {
+  const f = fixture(1);
+  f.check();
+  f.check(1e9);
+  expect(f.loading.state).toBe('slow');
+  expect(f.loading.error).toBe('');
+  f.meshComplete();
+  f.check(1e9);
+  expect(f.loading.state).toBe('loading');
+  f.check(2e9);
+  expect(f.loading.state).toBe('slow');
+  f.lightComplete();
+  f.check(2e9);
+  expect(f.loading.state).toBe('ready');
+});
+
+it('mesh, lighting and GPU completions restart the idle notice clock without requiring a whole phase to finish', () => {
+  const f = fixture();
+  let completedDrawWork = 0;
+  const check = (now: number) =>
+    f.loading.check([0, 0, 0], realTimestamp(now), {
+      prepareDraw: () => false,
+      drawProgress: () => completedDrawWork,
+    });
+  check(0);
+  f.engine.meshes.version += 1;
+  check(1400);
+  check(1500);
+  expect(f.loading.state).toBe('loading');
+  f.lightProgress();
+  check(2800);
+  check(2900);
+  expect(f.loading.state).toBe('loading');
+  f.meshComplete();
+  f.lightComplete();
+  check(3000);
+  check(4500);
+  expect(f.loading.state).toBe('slow');
+  completedDrawWork += 1;
+  check(4600);
+  expect(f.loading.state).toBe('loading');
+  check(6000);
+  expect(f.loading.state).toBe('loading');
+  check(6100);
+  expect(f.loading.state).toBe('slow');
+});
+
+it('a real error during the slow notice remains terminal even after work completes', () => {
+  const f = fixture();
+  f.check();
+  f.check(1e9);
+  expect(f.loading.state).toBe('slow');
+  f.loading.fail(new Error('Shader failed'));
+  f.meshComplete();
+  f.lightComplete();
+  f.check(2e9);
+  expect(f.loading.state).toBe('failed');
+  expect(f.loading.error).toBe('Shader failed');
 });
 
 it('skips world draws behind the loading mask but draws the frame that turns ready', () => {

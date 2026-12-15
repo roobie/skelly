@@ -6,6 +6,7 @@ read_if:
   - you change how a baked death clip starts, plays or settles
   - you update the asset release pin or submodule, or admit its outputs into a product
   - you change how admission learns an actor body's dimensions before figure files load
+  - you let an actor type draw another type's built figures
   - you change shared model licensing, turned-piece defaults or copied-model provenance
   - you change declared asset URL imports or Vite dependency scanning
 ---
@@ -130,7 +131,7 @@ Declare and ship only released files needed by admitted content rows. The rest o
 the pinned release may remain installed without declarations; files outside that
 release still fail the orphan check. Library growth must not impose hashing, config,
 build or deploy work on content that does not consume it. See
-`tools/jsonnet/lib/built-pack.libsonnet`, `consumed`,
+`tools/content/lib/built-pack.ts`, `consumed`,
 `packages/deadvox/tools/readBundledPacks.ts`, `readAvailablePacks`, and
 `docs/git-workflow.md`, "Shared asset pin bumps".
 
@@ -147,7 +148,7 @@ is never admitted without its files or shipped without a claim.
 
 Actor figures are admitted by declared pack file path. A figure row holds its key
 and the paths of the body and clips files its pack declares from the pinned build
-manifest; see `tools/jsonnet/lib/built-pack.libsonnet`, `figures`. The bytes then
+manifest; see `tools/content/lib/built-pack.ts`, `figures`. The bytes then
 have one copy, declared once and changed only by pin bumps, with no tracked compiled
 copy and no eager startup bundle, so a changed model reaches the game fast. The
 browser registry checks only that every drawn seed has a row; the body, clips and
@@ -155,6 +156,16 @@ actor type checks run in Node, in `validate` and the stack actor contract test; 
 `packages/engine/src/core/content.ts`, `actorFigureFileIssues`. The cost
 accepted: the browser checks no figure bytes at admission, and URL mods cannot add
 figures, because they carry content only and cannot declare files.
+
+An actor type can borrow another's figures with `figureOf`, because an actor can
+differ from another in behaviour while sharing its baked body: a passive stand-in for a
+look, for instance, keeps the figure without the original's agent, instead of
+rewriting the shared type every stack loads. The lender must draw its own figures: a
+chain would end at the same rows as borrowing from its end directly, so one level loses
+nothing and keeps every lookup a single step. Each borrowing type is checked against
+the lender's body as the lender is; see
+`packages/engine/src/core/schema/actors.ts`, `actorFigureOwner`, and
+`packages/engine/src/core/content.ts`, `actorFigureIssues` and `actorFigureFileIssues`.
 
 Figure files load per session start. Before a session is created, the game fetches
 and decodes the body and clips of every figure row the selected stack's registry

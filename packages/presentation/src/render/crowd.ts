@@ -9,7 +9,7 @@
 // actor's row: a row-major 3x4 affine matrix, r0 r1 r2 tx | r3 r4 r5 ty | r6 r7 r8 tz (no perspective row —
 // every transform here is rigid).
 
-import type { MutableTransform } from '@skelly/engine/pose';
+import { type Mat3, type MutableTransform, mulMM, rotY } from '@skelly/engine/pose';
 
 export interface CrowdTextureLayout {
   readonly bonesPerSlot: number;
@@ -167,7 +167,18 @@ export interface CrowdPlacement {
   readonly y: number;
   readonly z: number;
   readonly yawRad: number;
+  /**
+   * The turn that lays the yawed body along the ground it lies on, about the placement point; omitted, the body is
+   * upright. See `packages/engine/src/core/actorPose.ts`, `PosedActor`.
+   */
+  readonly lie?: Mat3 | undefined;
 }
+
+/** The whole turn a placement gives every bone: its yaw, then its lie. */
+export const placementTurn = (placement: CrowdPlacement): Mat3 => {
+  const yaw = rotY((placement.yawRad * 180) / Math.PI);
+  return placement.lie ? mulMM(placement.lie, yaw) : yaw;
+};
 
 /** Where one bone's matrix lives in the shared texture — grouped since `layout`/`slot`/`bone` always
  * travel together and individually would put packCrowdBoneMatrix over useMaxParams. */
@@ -187,7 +198,8 @@ export interface CrowdTexel {
  * frame (the same allocation-avoidance reason as boneTransformsInto itself). Verified equal
  * to compose(translation([x,0,z]), rotation(rotY(deg))) composed onto boneWorld by hand in this
  * module's own derivation and cross-checked in `packages/deadvox/test/crowd.test.ts` against
- * boneTransformsInto + core/boneMath.ts's compose, applied to real points.
+ * boneTransformsInto + core/boneMath.ts's compose, applied to real points. A lying placement turns the yawed bone by
+ * its lie before the translation, about the placement point.
  */
 export const packCrowdBoneMatrix = (
   data: Float32Array,
@@ -205,21 +217,37 @@ export const packCrowdBoneMatrix = (
   const r6 = cos * r[6] - sin * r[0];
   const r7 = cos * r[7] - sin * r[1];
   const r8 = cos * r[8] - sin * r[2];
-  const tx = cos * t[0] + sin * t[2] + placement.x;
-  const tz = cos * t[2] - sin * t[0] + placement.z;
+  const tx = cos * t[0] + sin * t[2];
+  const tz = cos * t[2] - sin * t[0];
   const i = crowdTexelIndex(texel.layout, texel.slot, texel.bone);
-  data[i] = r0;
-  data[i + 1] = r1;
-  data[i + 2] = r2;
-  data[i + 3] = tx;
-  data[i + 4] = r[3];
-  data[i + 5] = r[4];
-  data[i + 6] = r[5];
-  data[i + 7] = t[1] + placement.y;
-  data[i + 8] = r6;
-  data[i + 9] = r7;
-  data[i + 10] = r8;
-  data[i + 11] = tz;
+  const { lie } = placement;
+  if (!lie) {
+    data[i] = r0;
+    data[i + 1] = r1;
+    data[i + 2] = r2;
+    data[i + 3] = tx + placement.x;
+    data[i + 4] = r[3];
+    data[i + 5] = r[4];
+    data[i + 6] = r[5];
+    data[i + 7] = t[1] + placement.y;
+    data[i + 8] = r6;
+    data[i + 9] = r7;
+    data[i + 10] = r8;
+    data[i + 11] = tz + placement.z;
+    return;
+  }
+  // The yawed rows, then the lie's rows over them.
+  const rows = [r0, r1, r2, tx, r[3], r[4], r[5], t[1], r6, r7, r8, tz] as const;
+  const offsets = [placement.x, placement.y, placement.z];
+  for (let row = 0; row < 3; row++) {
+    for (let column = 0; column < 4; column++) {
+      data[i + row * 4 + column] =
+        lie[row * 3]! * rows[column]! +
+        lie[row * 3 + 1]! * rows[4 + column]! +
+        lie[row * 3 + 2]! * rows[8 + column]! +
+        (column === 3 ? offsets[row]! : 0);
+    }
+  }
 };
 
 // ---- GLSL: patched into a material's vertex shader via onBeforeCompile (see mobActors.ts for the

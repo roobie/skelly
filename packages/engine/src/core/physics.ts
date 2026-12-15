@@ -1,7 +1,10 @@
 // Axis-aligned box movement against the voxel grid and other moving bodies. A body may carry an exact
-// shape (`BodyShape`), which terrain and other bodies meet instead of its box.
+// shape (`BodyShape`), which terrain and other bodies meet instead of its box. Slopes over the ground meet a
+// body's box, shaped or not.
 
 import type { Vec3 } from './coords.ts';
+import type { SlopeAt } from './rampGround.ts';
+import { highestRiseOver } from './rampSurface.ts';
 import type { SolidAt } from './raycast.ts';
 
 export interface Body {
@@ -35,6 +38,8 @@ export interface PhysicsParams {
    * change; a fresh one per step, never kept in shared params. Omitted, the step keeps its own.
    */
   clear?: ClearCells | undefined;
+  /** The slopes over the ground; omitted, the ground is its blocks alone. */
+  slopes?: SlopeAt | undefined;
 }
 
 /**
@@ -135,6 +140,38 @@ const overlapsTerrain = (body: Body, isSolid: SolidAt, clear?: ClearCells, known
   return false;
 };
 
+/**
+ * The highest slope surface over a box's footprint in the row its base is in, or -Infinity where none lies there. A
+ * slope fills an open cell over solid ground, so in any higher row the box meets that ground block first.
+ */
+const slopeTop = (body: Body, slopes: SlopeAt, enough = Number.POSITIVE_INFINITY): number => {
+  const [x, y, z] = body.pos;
+  const halfX = body.halfWidth;
+  const halfZ = body.halfDepth ?? halfX;
+  const row = Math.floor(y);
+  let top = Number.NEGATIVE_INFINITY;
+  for (let cz = Math.floor(z - halfZ); cz < Math.ceil(z + halfZ) && top <= enough; cz++) {
+    for (let cx = Math.floor(x - halfX); cx < Math.ceil(x + halfX) && top <= enough; cx++) {
+      const cell = slopes(cx, row, cz);
+      if (cell) {
+        const rise = highestRiseOver(
+          cell,
+          Math.max(0, x - halfX - cx),
+          Math.max(0, z - halfZ - cz),
+          Math.min(1, x + halfX - cx),
+          Math.min(1, z + halfZ - cz),
+        );
+        top = Math.max(top, row + rise);
+      }
+    }
+  }
+  return top;
+};
+
+/** Whether a body's base lies under a slope; it stops at the first cell that shows it. */
+const meetsSlope = (body: Body, slopes: SlopeAt | undefined): boolean =>
+  slopes !== undefined && body.pos[1] < slopeTop(body, slopes, body.pos[1]);
+
 /** Learns whether a body's box is clear where it stands before a move, so the move tests only what it enters. */
 const primeClearCells = (body: Body, isSolid: SolidAt, clear: ClearCells | undefined): void => {
   if (clear && !clear.has(body)) {
@@ -172,9 +209,9 @@ const bodiesOverlap = (body: Body, other: Body, shapeOf: ShapeOf | undefined): b
   return theirs ? theirs.overlapsBox(other.pos, boxMin(body), boxMax(body)) : overlapsBody(body, other);
 };
 
-const terrainHits = (body: Body, { isSolid, shapeOf, terrainShapeOf, clear }: CollisionContext): boolean => {
+const terrainHits = (body: Body, { isSolid, shapeOf, terrainShapeOf, clear, slopes }: CollisionContext): boolean => {
   const shape = shapeOf?.(body) ?? terrainShapeOf?.(body);
-  return shape ? shape.overlapsTerrain(body.pos) : overlapsTerrain(body, isSolid, clear);
+  return (shape ? shape.overlapsTerrain(body.pos) : overlapsTerrain(body, isSolid, clear)) || meetsSlope(body, slopes);
 };
 
 const overlapsSolid = (body: Body, collision: CollisionContext): boolean => {
@@ -182,11 +219,11 @@ const overlapsSolid = (body: Body, collision: CollisionContext): boolean => {
   return terrainHits(body, collision) || bodies.some((other) => bodiesOverlap(body, other, shapeOf));
 };
 
-/** Whether a shaped body rests on terrain: its shape a skin's depth lower would meet it. */
-const shapeSupported = (body: Body, shape: BodyShape): boolean => {
+/** Whether a shaped body rests on terrain: its shape, or a slope under its box, a skin's depth lower would meet it. */
+const shapeSupported = (body: Body, shape: BodyShape, slopes: SlopeAt | undefined): boolean => {
   const [, y] = body.pos;
   body.pos[1] = y - 2 * CONTACT_SKIN;
-  const supported = shape.overlapsTerrain(body.pos);
+  const supported = shape.overlapsTerrain(body.pos) || meetsSlope(body, slopes);
   body.pos[1] = y;
   return supported;
 };
@@ -197,6 +234,7 @@ interface CollisionContext {
   shapeOf?: ShapeOf | undefined;
   terrainShapeOf?: ShapeOf | undefined;
   clear?: ClearCells | undefined;
+  slopes?: SlopeAt | undefined;
 }
 
 const bodyContact = (body: Body, other: Body, axis: Axis, delta: number): number => {
@@ -287,11 +325,49 @@ const moveTerrainAxis = (body: Body, move: AxisMove, collision: CollisionContext
   return true;
 };
 
+/**
+ * Where a box that moved from `start`, and stopped where it is against blocks and bodies, stops against slopes, or
+ * undefined where no slope stops it. A falling box rests on the highest slope under it, which may lie a row up from
+ * the blocks it fell to; a slope fills only below its surface, so it never stops a rise. One already in a slope where
+ * it started moves sideways as the blocks let it, so a vertical move lifts it out rather than holding it in place.
+ */
+const slopeStop = (body: Body, { axis, start, delta }: AxisMove, slopes: SlopeAt | undefined): number | undefined => {
+  if (!slopes || (axis === 1 && delta > 0) || !meetsSlope(body, slopes)) {
+    return undefined;
+  }
+  if (axis === 1) {
+    for (let top = slopeTop(body, slopes); body.pos[1] < top; top = slopeTop(body, slopes)) {
+      body.pos[1] = top + CONTACT_SKIN;
+    }
+    return body.pos[1];
+  }
+  const reached = body.pos[axis]!;
+  body.pos[axis] = start;
+  const within = meetsSlope(body, slopes);
+  body.pos[axis] = reached;
+  return within
+    ? undefined
+    : searchContact(body, { axis, start, delta: reached - start }, () => meetsSlope(body, slopes));
+};
+
 /** Moves along one axis; on contact, stops at the nearest obstacle. Returns true on contact. */
 const moveAxis = (body: Body, axis: Axis, delta: number, collision: CollisionContext): boolean => {
   if (delta === 0) {
     return false;
   }
+  const start = body.pos[axis]!;
+  const met = moveAgainstSolids(body, axis, delta, collision);
+  const stop = slopeStop(body, { axis, start, delta }, collision.slopes);
+  if (stop === undefined) {
+    return met;
+  }
+  body.pos[axis] = stop;
+  body.vel[axis] = 0;
+  return true;
+};
+
+/** `moveAxis` against blocks, shapes and bodies. */
+const moveAgainstSolids = (body: Body, axis: Axis, delta: number, collision: CollisionContext): boolean => {
   const { isSolid, bodies = [], shapeOf, terrainShapeOf } = collision;
   const actorShape = shapeOf?.(body);
   const shape = actorShape ?? terrainShapeOf?.(body);
@@ -322,22 +398,22 @@ const moveAxis = (body: Body, axis: Axis, delta: number, collision: CollisionCon
 };
 
 /** What a horizontal move needs besides the axis and distance. */
-interface MoveContext {
+interface MoveContext extends CollisionContext {
   body: Body;
-  isSolid: SolidAt;
   stepHeight: number;
   grounded: boolean;
   bodies: readonly Body[];
-  shapeOf: ShapeOf | undefined;
-  terrainShapeOf: ShapeOf | undefined;
-  clear?: ClearCells | undefined;
 }
 
-/** Whether a shape rests on terrain only by its part higher than `height` above its base: hung, not standing. */
-const hangs = (body: Body, shape: BodyShape, height: number): boolean => {
+/**
+ * Whether a shape rests on terrain only by its part higher than `height` above its base: hung, not standing. A slope
+ * under its box holds its base.
+ */
+const hangs = (body: Body, shape: BodyShape, height: number, slopes: SlopeAt | undefined): boolean => {
   const [, y] = body.pos;
   body.pos[1] = y - 2 * CONTACT_SKIN;
-  const hung = shape.overlapsTerrain(body.pos) && !shape.overlapsTerrainBelow(body.pos, height);
+  const hung =
+    shape.overlapsTerrain(body.pos) && !shape.overlapsTerrainBelow(body.pos, height) && !meetsSlope(body, slopes);
   body.pos[1] = y;
   return hung;
 };
@@ -345,51 +421,50 @@ const hangs = (body: Body, shape: BodyShape, height: number): boolean => {
 /**
  * Tries to move along a horizontal axis from a raised position, then settles back down. A shape that would
  * settle hung by higher parts, such as flesh overhanging a fence rail, stays down: a step is a ledge under its
- * base, and higher parts taking it would let it climb what it can't step onto, step by step.
+ * base, and higher parts taking it would let it climb what it can't step onto, step by step. A failed try puts
+ * the body back exactly where it was: undoing the moves by subtraction would leave it a rounding error away.
  */
-const tryStepUp = (
-  { body, isSolid, stepHeight, bodies, shapeOf, terrainShapeOf, clear }: MoveContext,
-  axis: Axis,
-  delta: number,
-): boolean => {
+const tryStepUp = (ctx: MoveContext, axis: Axis, delta: number): boolean => {
+  const { body, stepHeight, bodies, ...terrain } = ctx;
+  const start = body.pos[axis]!;
   const [, startY] = body.pos;
   const [, startFall] = body.vel;
-  body.pos[1] += stepHeight;
-  if (terrainHits(body, { isSolid, shapeOf, terrainShapeOf, clear })) {
-    body.pos[1] -= stepHeight;
-    return false;
-  }
-  body.pos[axis] += delta;
-  if (overlapsSolid(body, { isSolid, bodies, shapeOf, terrainShapeOf, clear })) {
-    body.pos[axis] -= delta;
-    body.pos[1] -= stepHeight;
-    return false;
-  }
-  moveAxis(body, 1, -stepHeight, { isSolid, shapeOf, terrainShapeOf, clear }); // lands on terrain, never a body
-  const shape = shapeOf?.(body) ?? terrainShapeOf?.(body);
-  if (shape && hangs(body, shape, stepHeight)) {
-    body.pos[axis] -= delta;
+  const fail = (): false => {
+    body.pos[axis] = start;
     body.pos[1] = startY;
     body.vel[1] = startFall;
     return false;
+  };
+  body.pos[1] += stepHeight;
+  if (terrainHits(body, terrain)) {
+    return fail();
   }
-  return true;
+  body.pos[axis] += delta;
+  if (overlapsSolid(body, { ...terrain, bodies })) {
+    return fail();
+  }
+  moveAxis(body, 1, -stepHeight, terrain); // lands on terrain, never a body
+  const shape = terrain.shapeOf?.(body) ?? terrain.terrainShapeOf?.(body);
+  return shape && hangs(body, shape, stepHeight, terrain.slopes) ? fail() : true;
 };
 
 /** Horizontal move that climbs terrain ledges up to stepHeight when grounded, never bodies. */
 const moveHorizontal = (ctx: MoveContext, axis: Axis, delta: number): void => {
-  const { body, isSolid, stepHeight, grounded, bodies, shapeOf, terrainShapeOf, clear } = ctx;
-  const collision: CollisionContext = { isSolid, bodies, shapeOf, terrainShapeOf, clear };
+  const { body, stepHeight, grounded } = ctx;
   const start = body.pos[axis]!;
   const speed = body.vel[axis]!;
-  if (!(moveAxis(body, axis, delta, collision) && grounded) || stepHeight <= 0) {
+  if (!(moveAxis(body, axis, delta, ctx) && grounded) || stepHeight <= 0) {
     return;
   }
-  // Blocked: retry the whole move from a raised position.
+  // Blocked: retry the whole move from a raised position. A failed try leaves the body as it was before the
+  // blocked move, so that move's outcome stands.
+  const blocked = body.pos[axis]!;
+  const stopped = body.vel[axis]!;
   body.pos[axis] = start;
   body.vel[axis] = speed;
   if (!tryStepUp(ctx, axis, delta)) {
-    moveAxis(body, axis, delta, collision);
+    body.pos[axis] = blocked;
+    body.vel[axis] = stopped;
   }
 };
 
@@ -397,8 +472,59 @@ const moveHorizontal = (ctx: MoveContext, axis: Axis, delta: number): void => {
  * Whether a body stays on the ground at the end of a step. A box drops by two skins to find out; a shape
  * that rests on terrain is only tested there, since a contact search to within a skin costs several tests.
  */
-const groundProbe = (body: Body, shape: BodyShape | undefined, { isSolid, clear }: CollisionContext): boolean =>
-  shape ? shapeSupported(body, shape) : moveAxis(body, 1, -2 * CONTACT_SKIN, { isSolid, clear });
+const groundProbe = (
+  body: Body,
+  shape: BodyShape | undefined,
+  { isSolid, clear, slopes }: CollisionContext,
+): boolean =>
+  shape ? shapeSupported(body, shape, slopes) : moveAxis(body, 1, -2 * CONTACT_SKIN, { isSolid, clear, slopes });
+
+/** Whether a slope holds the body up where it stands, within the skins a contact leaves. */
+const restsOnSlope = (body: Body, slopes: SlopeAt): boolean => {
+  const [, y] = body.pos;
+  body.pos[1] = y - 2 * CONTACT_SKIN;
+  const held = meetsSlope(body, slopes);
+  body.pos[1] = y;
+  return held;
+};
+
+/**
+ * Whether a grounded body that walked from `x`, `z`, and so left the ground, follows a slope down to it: it drops as far
+ * as the steepest slope falls over that walk, so it stays on a slope it walks down and steps off its foot. Only a slope
+ * under it before or after the walk carries it down, so it still walks off a ledge, a strut or a sill and falls.
+ */
+const followsSlopeDown = (
+  body: Body,
+  [x, z]: readonly [number, number],
+  { isSolid, shapeOf, terrainShapeOf, clear, slopes }: CollisionContext,
+): boolean => {
+  const walked = Math.abs(body.pos[0] - x) + Math.abs(body.pos[2] - z);
+  if (!slopes || walked <= 0) {
+    return false;
+  }
+  const [, y] = body.pos;
+  const [, fall] = body.vel;
+  if (
+    moveAxis(body, 1, -walked, { isSolid, shapeOf, terrainShapeOf, clear, slopes }) &&
+    (restsOnSlope(body, slopes) || restsOnSlope({ ...body, pos: [x, y, z] }, slopes))
+  ) {
+    return true;
+  }
+  body.pos[1] = y;
+  body.vel[1] = fall;
+  return false;
+};
+
+/** Moves a substep along both horizontal axes; a grounded body stays grounded only where ground still holds it. */
+const walkSubstep = (ctx: MoveContext, shape: BodyShape | undefined, dx: number, dz: number): void => {
+  const { body } = ctx;
+  const from = [body.pos[0], body.pos[2]] as const;
+  moveHorizontal(ctx, 0, dx);
+  moveHorizontal(ctx, 2, dz);
+  if (body.onGround) {
+    body.onGround = groundProbe(body, shape, ctx) || followsSlopeDown(body, from, ctx);
+  }
+};
 
 /** Applies gravity and velocity, returning downward terrain impact speed in blocks per second (zero without impact). */
 export const stepBody = (body: Body, dt: number, isSolid: SolidAt, params: PhysicsParams): number => {
@@ -407,7 +533,7 @@ export const stepBody = (body: Body, dt: number, isSolid: SolidAt, params: Physi
     return 0;
   }
   const obstacles = params.obstacles ?? [];
-  const { shapeOf, terrainShapeOf } = params;
+  const { shapeOf, terrainShapeOf, slopes } = params;
   const shape = shapeOf?.(body) ?? terrainShapeOf?.(body);
   const wasGrounded = body.onGround;
   body.vel[1] -= params.gravity * dt;
@@ -421,11 +547,11 @@ export const stepBody = (body: Body, dt: number, isSolid: SolidAt, params: Physi
   for (let i = 0; i < substeps; i++) {
     const downwardSpeed = -body.vel[1];
     const falling = downwardSpeed > 0;
-    if (shape && falling && (wasGrounded || body.onGround) && shapeSupported(body, shape)) {
+    if (shape && falling && (wasGrounded || body.onGround) && shapeSupported(body, shape, slopes)) {
       // Resting on terrain: gravity's pull would only start a contact search back to here.
       body.vel[1] = 0;
       body.onGround = true;
-    } else if (moveAxis(body, 1, body.vel[1] * h, { isSolid, shapeOf, terrainShapeOf, clear }) && falling) {
+    } else if (moveAxis(body, 1, body.vel[1] * h, { isSolid, shapeOf, terrainShapeOf, clear, slopes }) && falling) {
       landingSpeed = Math.max(landingSpeed, downwardSpeed);
       body.onGround = true;
     }
@@ -438,12 +564,9 @@ export const stepBody = (body: Body, dt: number, isSolid: SolidAt, params: Physi
       shapeOf,
       terrainShapeOf,
       clear,
+      slopes,
     };
-    moveHorizontal(ctx, 0, body.vel[0] * h);
-    moveHorizontal(ctx, 2, body.vel[2] * h);
-    if (body.onGround) {
-      body.onGround = groundProbe(body, shape, { isSolid, clear });
-    }
+    walkSubstep(ctx, shape, body.vel[0] * h, body.vel[2] * h);
   }
   return landingSpeed;
 };
@@ -458,7 +581,7 @@ export const stepBodyHorizontal = (
     return;
   }
   const { dx, dz, isSolid, params } = movement;
-  const { shapeOf, terrainShapeOf } = params;
+  const { shapeOf, terrainShapeOf, slopes } = params;
   const shape = shapeOf?.(body) ?? terrainShapeOf?.(body);
   const largest = Math.max(Math.abs(dx), Math.abs(dz));
   const substeps = Math.max(1, Math.ceil(largest / MAX_STEP));
@@ -471,12 +594,9 @@ export const stepBodyHorizontal = (
       bodies: params.obstacles ?? [],
       shapeOf,
       terrainShapeOf,
+      slopes,
     };
-    moveHorizontal(ctx, 0, dx / substeps);
-    moveHorizontal(ctx, 2, dz / substeps);
-    if (body.onGround) {
-      body.onGround = groundProbe(body, shape, { isSolid });
-    }
+    walkSubstep(ctx, shape, dx / substeps, dz / substeps);
   }
 };
 
@@ -593,7 +713,8 @@ interface Separation {
 /**
  * Pairwise horizontal separation, capped per push and clipped against terrain and supplied blockers. A pair
  * with a shaped body overlaps only where the shape meets the other's box, so the player can stand against a
- * fused-mass body's flesh.
+ * fused-mass body's flesh. Slopes clip no push, since a push cannot step up one: a body pushed into a slope rises
+ * onto it at its next step instead.
  */
 export const separateBodyPair = ({
   first,
@@ -625,18 +746,19 @@ export const separateBodies = ({
   terrainShapeOf,
 }: Separation & { bodies: readonly Body[] }): void => {
   const clear: ClearCells = new Map();
+  const collision: PairContext = {
+    isSolid,
+    bodies: obstacles,
+    shapeOf,
+    terrainShapeOf,
+    meetShapes: false,
+    clear,
+  };
   for (let i = 0; i < bodies.length; i++) {
     const first = bodies[i]!;
     for (let j = i + 1; j < bodies.length; j++) {
       const second = bodies[j]!;
-      separatePair(first, second, dt / blockSize, {
-        isSolid,
-        bodies: obstacles,
-        shapeOf,
-        terrainShapeOf,
-        meetShapes: false,
-        clear,
-      });
+      separatePair(first, second, dt / blockSize, collision);
     }
   }
 };

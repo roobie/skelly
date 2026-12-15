@@ -23,6 +23,7 @@ import { INPUT_BINDINGS } from '../src/product/controls.ts';
 import { baseRegistry, baseRegistryWith, baseScreenText } from './baseRegistry.ts';
 import { BASE_CLOCK } from './dayPhaseFixture.ts';
 import { fixtureSources } from './economyFixtures.ts';
+import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { Simulation } from './simulationFixture.ts';
 
 const registry = baseRegistry();
@@ -88,7 +89,13 @@ const repairFixture = (withItem = true) => {
   if (withItem && !inventory.add(inventory.create(RESULT, 1, 0.5), { kind: 'pile', pos: [0, 0, 0] })) {
     throw new Error('Fixture repair item did not fit');
   }
-  const reach = bindReach({ inventory, position: [0, 0, 0], blockSize: 0.5, clock: BASE_CLOCK });
+  const reach = bindReach({
+    chestHeightMetres: FIXTURE_CHEST_METRES,
+    inventory,
+    position: [0, 0, 0],
+    blockSize: 0.5,
+    clock: BASE_CLOCK,
+  });
   const crafting = new CraftCommands({
     inventory,
     character,
@@ -239,15 +246,20 @@ describe('crafting read-only presentation', () => {
   });
   it('shows raw material counts, best usable quality and skill gap without granting unknown recipes', () => {
     const character = new Character(registry);
-    character.initializeProgression({}, ['torch', 'candle']);
+    character.initializeProgression({}, ['torch']);
     const inventory = new Inventory(registry);
-    character.knownRecipes.delete('candle');
     const broken = inventory.create('kitchen_knife');
     broken.condition = 0;
     inventory.add(broken, { kind: 'pile', pos: [0, 0, 0] });
     inventory.add(inventory.create('hammer'), { kind: 'pile', pos: [0, 0, 0] });
     inventory.add(inventory.create('rag', 3), { kind: 'pile', pos: [0, 0, 0] });
-    const reachSnapshot = bindReach({ inventory, position: [0, 0, 0], blockSize: 0.5, clock: BASE_CLOCK })();
+    const reachSnapshot = bindReach({
+      chestHeightMetres: FIXTURE_CHEST_METRES,
+      inventory,
+      position: [0, 0, 0],
+      blockSize: 0.5,
+      clock: BASE_CLOCK,
+    })();
     const before = inventory.snapshotState();
     const rows = craftRows({ registry, character, reach: reachSnapshot, preferences: {}, startReason: undefined });
     expect(rows.every((row) => character.knownRecipes.has(row.id))).toBe(true);
@@ -322,7 +334,7 @@ describe('crafting read-only presentation', () => {
         { ...job, stopped: false },
         {
           simSeconds: job.last,
-          clockRatio: BASE_CLOCK.ratio,
+          clock: BASE_CLOCK,
           compressionActive: true,
         },
       );
@@ -345,7 +357,7 @@ describe('crafting read-only presentation', () => {
             { ...job, stopped: true },
             {
               simSeconds: job.last,
-              clockRatio: BASE_CLOCK.ratio,
+              clock: BASE_CLOCK,
               compressionActive: false,
             },
           ),

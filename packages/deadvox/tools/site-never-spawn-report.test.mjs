@@ -22,6 +22,17 @@ const startRow = (id, item) => ({
   recipes: [],
   abilities: [],
   pools: [],
+  reentry: {
+    id: 'fixture_reentry',
+    kit: [],
+    wounds: [],
+    skills: {},
+    recipes: [],
+    abilities: [],
+    pools: [],
+    blockedSpawnRadiusMetres: 5,
+    spawnAttemptsPerFrame: 3,
+  },
 });
 
 /** @param {StartDef} start */

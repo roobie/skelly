@@ -13,12 +13,12 @@ export const THIRD_PERSON_CAMERA = {
 const MIN_ORBIT_PITCH = -THIRD_PERSON_CAMERA.elevationLimit - THIRD_PERSON_CAMERA.followElevation;
 const MAX_ORBIT_PITCH = THIRD_PERSON_CAMERA.elevationLimit - THIRD_PERSON_CAMERA.followElevation;
 
-export const isPlayerThirdPersonView = (thirdPerson: boolean, spectatorCamera: boolean): boolean =>
-  thirdPerson && !spectatorCamera;
+export const isPlayerThirdPersonView = (thirdPerson: boolean, cameraDetached: boolean): boolean =>
+  thirdPerson && !cameraDetached;
 
 /** The avatar is drawn whole, head included, whenever the camera is not its own eyes. */
-export const isPlayerFigureWhole = (thirdPerson: boolean, spectatorCamera: boolean): boolean =>
-  thirdPerson || spectatorCamera;
+export const isPlayerFigureWhole = (thirdPerson: boolean, cameraDetached: boolean): boolean =>
+  thirdPerson || cameraDetached;
 
 export const isOrbitResetMovementAction = (action: string): boolean =>
   action === 'movement.forward' ||

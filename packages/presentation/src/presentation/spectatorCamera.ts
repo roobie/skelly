@@ -69,24 +69,27 @@ export class SpectatorCamera {
 
   /** The session's controls with every avatar-bound input silenced while detached; its look stays where it was. */
   guard(controls: SessionControls): SessionControls {
-    const detached = () => this.flight !== undefined;
     return {
-      ...controls,
-      intent: () => (detached() ? IDLE : controls.intent()),
-      consumeStanceToggle: () => {
-        const toggled = controls.consumeStanceToggle?.();
-        return detached() ? undefined : toggled;
-      },
-      useDominant: () => (detached() ? undefined : controls.useDominant?.()),
-      useOff: () => (detached() ? undefined : controls.useOff?.()),
-      heldDominantUse: (time, pressed, held) =>
-        controls.heldDominantUse?.(time, pressed && !detached(), held && !detached()),
-      readyHeld: () => !detached() && (controls.readyHeld?.() ?? false),
-      blocking: () => !detached() && (controls.blocking?.() ?? false),
-      automaticFireHeld: () => !detached() && (controls.automaticFireHeld?.() ?? false),
+      ...silenceAvatar(controls, () => this.flight !== undefined),
       yaw: () => this.avatarYaw(controls.yaw()),
       pitch: () => this.avatarPitch(controls.pitch()),
-      descending: () => !detached() && controls.descending(),
     };
   }
 }
+
+/** `controls` with every input that moves or acts for the avatar silenced while `silent` holds. */
+export const silenceAvatar = (controls: SessionControls, silent: () => boolean): SessionControls => ({
+  ...controls,
+  intent: () => (silent() ? IDLE : controls.intent()),
+  consumeStanceToggle: () => {
+    const toggled = controls.consumeStanceToggle?.();
+    return silent() ? undefined : toggled;
+  },
+  useDominant: () => (silent() ? undefined : controls.useDominant?.()),
+  useOff: () => (silent() ? undefined : controls.useOff?.()),
+  heldDominantUse: (time, pressed, held) => controls.heldDominantUse?.(time, pressed && !silent(), held && !silent()),
+  readyHeld: () => !silent() && (controls.readyHeld?.() ?? false),
+  blocking: () => !silent() && (controls.blocking?.() ?? false),
+  automaticFireHeld: () => !silent() && (controls.automaticFireHeld?.() ?? false),
+  descending: () => !silent() && controls.descending(),
+});

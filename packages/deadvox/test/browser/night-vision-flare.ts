@@ -48,9 +48,9 @@ export function nightVisionFlareProof(): {
   const u = output.uniforms;
   u.uNightVision!.value = 1;
   u.uNightGain!.value = VIEW.gain;
-  u.uNightTint!.value = [0.25, 1, 0.38];
+  u.uNightTint!.value.set([0.25, 1, 0.38]);
   u.uNightGrain!.value = VIEW.grain;
-  u.uNightEdge!.value = [VIEW.edge.darkening, VIEW.edge.inner, VIEW.edge.outer];
+  u.uNightEdge!.value.set([VIEW.edge.darkening, VIEW.edge.inner, VIEW.edge.outer]);
   const pixels = new Uint8Array(SIZE * SIZE * 4);
   const read = (x: number, y: number) => pixels.subarray((y * SIZE + x) * 4, (y * SIZE + x) * 4 + 3);
   const cropOf = (): Crop => {

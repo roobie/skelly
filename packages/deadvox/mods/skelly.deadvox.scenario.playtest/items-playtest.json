@@ -13,27 +13,6 @@
       "workInProgress": false
     },
     {
-      "category": "clothing",
-      "figureModels": [
-        {
-          "at": [0, 0.10000000000000001, 0],
-          "frame": "head",
-          "model": "baseball_cap",
-          "pivot": [0, 0, 0],
-          "turn": [0, 0, 0]
-        }
-      ],
-      "id": "baseball_cap",
-      "model": "baseball_cap",
-      "name": "Baseball cap",
-      "size": [2, 1],
-      "wearable": {
-        "encumbrance": 0,
-        "slot": "head"
-      },
-      "workInProgress": false
-    },
-    {
       "category": "note",
       "description": "A folded note from the kitchen; readable in hand.",
       "id": "evacuation_note",

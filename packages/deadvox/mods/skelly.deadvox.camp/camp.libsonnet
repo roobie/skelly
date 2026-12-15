@@ -348,7 +348,7 @@ local campWallRunCrouchHole = campWallRun + {
         },
       }
     }
-  ],
+  ] + import 'army-tent.libsonnet',
   "templates": [
     {
       "id": "camp_armoury",

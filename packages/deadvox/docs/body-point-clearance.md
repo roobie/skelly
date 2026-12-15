@@ -4,6 +4,7 @@ read_if:
   - you add a point that rides the body ahead of its collision box, or a pose that moves one
   - you add something that starts in the world from the body, such as a shot, a throw or a cast
   - you change the ADS camera wall check, the lean wall check or their margins
+  - you change timed stance poses, body-point clearance looks or the collision body's relationship to its anatomical points
   - you're choosing a free-space query for the voxel world, or wondering why the engine has no shape cast
 ---
 
@@ -22,41 +23,18 @@ meaning would make every search ambiguous.
 
 ## Why the points escape
 
-Only the collision box is kept out of solid cells, and it follows the stance's height,
-not the pose; see `packages/engine/src/core/physics.ts`, `stepBody`, and
-`packages/engine/src/game/session.ts`, `settleStance`. Everything a player sees and acts
-from is a posed offset from that box:
+A collider following a timed stance still cannot enclose every anatomical or held
+point: leaning carries the eye forward, and a muzzle extends beyond the body. A
+clear body therefore does not prove a clear eye, camera, light or shot origin.
+Sharing the moving pose prevents a timing disagreement, but does not replace
+point clearance. See `packages/engine/src/game/stance.ts`, `StanceController`;
+`packages/engine/src/core/playerLookPose.ts`, `playerLookPose`; and
+`packages/engine/src/game/session.ts`, `clearPlayerPoint`.
 
-- **The eye** is the figure's anatomical eye carried through the stance, look and lean
-  pose, so a forward-leaning torso carries it ahead of the box. See
-  `packages/engine/src/core/playerLookPose.ts`, `playerLookPose` and `playerEyePosition`,
-  and `packages/mods/skelly.body/figures-player.jsonnet`, `stancePoses`, whose comment
-  records that collision deliberately does not follow the pose. Lying prone carries the
-  eye furthest, so the crouch in the issue is the mild case.
-- **Everything the simulation does from the eye** inherits it: the interaction pick,
-  the melee origin, the throw origin, the reading light and the eye a firearm is
-  seated from. They share one owner, `packages/engine/src/game/session.ts`, `playerEye`.
-- **The muzzle** is the eye plus the held firearm's transform, and it is the shot's
-  origin; see `packages/engine/src/game/firearmAim.ts`, `firearmBoreRay`, and
-  `packages/engine/src/game/firearmHandling.ts`, `FirearmMechanics`. A long barrel
-  pressed to a thin wall therefore starts its shot on the far side. The issue does not
-  list this, and it is the one case here that changes an outcome rather than a picture.
-- **The camera** is the view's own evaluation of the same eye, plus a step-smoothing
-  offset and the ADS camera offset. See `packages/presentation/src/presentation/play.ts`,
-  `heldBodyPose`, and `packages/presentation/src/render/playView.ts`, `updateCamera`.
-- **The held item, its arms and its light** hang from a frame placed at the eye, and a
-  lamp shines from its drawn model. See `packages/presentation/src/render/playerFigure.ts`,
-  `PlayerMeshes.lightPositionOf`, and `packages/presentation/src/render/lightPool.ts`,
-  `LightPool.update`. A lamp inside a wall is then hidden by the picture's own wall
-  check, working as designed from the wrong side (`DESIGN.md`, "Light").
-
-A fix per point is the pattern the maintainer's rule ends. Lateral lean is the one limit
-of its own that stays, `packages/engine/src/core/lean.ts`, `guardLean`, for the reason
-under "Where it lives".
-
-What the simulation senses of the player is already safe, because it is measured on the
-box's centre line: see `packages/engine/src/game/session.ts`, `playerSense`. So the held
-lamp's bug is in the picture alone, and the crouched eye's is in both.
+A fix per pose or per point would duplicate the same geometric rule and let a new
+consumer escape it. Lateral lean retains its own limit because it must protect the
+whole leaned body, not only an attached point; see `packages/engine/src/core/lean.ts`,
+`guardLean`, and `docs/body-point-clearance.md`, "Where it lives".
 
 ## The mechanism
 
@@ -68,7 +46,7 @@ history: the answer is a pure function of the body, the posed point and the worl
 is what lets the simulation use it (`docs/decisions/0008-deterministic-world.md`, "Decision").
 See `packages/engine/src/core/bodyPointClearance.ts`, `clearBodyPoint`.
 
-Five rules give it its shape.
+Six rules give it its shape.
 
 - **Sweep a volume, not a ray.** `packages/engine/src/core/raycast.ts`, `raycast`, is the
   only free-space cast the voxel world has, and it has no thickness. A margin taken back
@@ -91,6 +69,12 @@ Five rules give it its shape.
   point on the centre line, where the worst case is a dull view rather than an open wall.
   Debug noclip switches the clamp off with the rest of the body's rules. See
   `packages/engine/src/game/session.ts`, `clearPlayerPoint`.
+- **Slopes stop it too.** The simulation's shots, throws and picks meet the ramp surface
+  (`docs/decisions/0013-ramps-over-voxel-steps.md`, "Decision"), and a ray passes through
+  the slope it starts under. A prone player facing uphill would otherwise shoot and throw
+  from under the slope and through it. A slope has no axis-aligned face to meet exactly,
+  so the sweep's reach is searched along its line. The own camera keeps above slopes
+  too, so the eye and the camera agree and the view never dips under ground it draws.
 - **One pull-back per rigid group.** Points that are drawn or reasoned about as one rigid
   thing move together: the view (eye, then camera), and each held item with its fitted
   parts, muzzle and light. Clamping each point alone would detach a lamp's glow from the
@@ -236,15 +220,14 @@ back room is dark only because a one-cell partition walls off the daylit front r
 `mods/skelly.deadvox.scenario.test-house.carried-lamp/templates.jsonnet`,
 `test_house_carried_lamp_room`. A thin wall between dark and daylight makes either fault
 unmistakable: a clipped eye shows the bright room, and a swallowed lamp turns the dark
-room black. Each is a start mod built on `tools/jsonnet/lib/start-kit.libsonnet`,
+room black. Each is a start mod built on `tools/content/lib/start-kit.ts`,
 `fixture`, with its own site row that stands the tester an arm's length from the
 partition, facing it, by the pattern in
 `mods/skelly.deadvox.scenario.test-house.carried-lamp/layouts.jsonnet`, `site`
 (`docs/PROCESS.md`, "Reviews by eye and by play").
 
-- **Crouch look,** `mods/skelly.deadvox.scenario.test-house.crouch-wall-look/starts.jsonnet`,
-  `crouchwalllook`. A long gun in hand with its ammunition pocketed, since a start cannot
-  hand over a loaded weapon until #1570. The tester crouches and walks into the
+- **Crouch look,** `mods/skelly.deadvox.scenario.test-house.crouch-wall-look/starts.content.ts`,
+  `crouchwalllook`. The tester crouches and walks into the
   partition, looks up and down, turns against it and backs into the corner, then does the
   same prone, then aims down sights at the partition head-on and along it in each stance.
   The wall must stay shut at every angle, and the view must not show the inside of the
@@ -252,10 +235,9 @@ partition, facing it, by the pattern in
   barrel must stop short of the partition rather than sink into it, and firing with the
   muzzle pressed to the partition must mark the near face. A start row has no stance field
   and one is not worth adding for a single key press.
-- **Lamp look,** `mods/skelly.deadvox.scenario.test-house.wall-lamp-look/starts.jsonnet`,
-  `walllamplook`. A lit oil lamp in hand and the same lamp lit on the floor for comparison,
-  from `mods/skelly.deadvox.scenario.test-house.carried-lamp/carried-lamp.libsonnet`,
-  `start`, at the crouch look's spot. The tester walks the lamp into the partition and
+- **Lamp look,** `mods/skelly.deadvox.scenario.test-house.wall-lamp-look/starts.content.ts`,
+  `walllamplook`. At the crouch look's spot, compare the hand lamp with the floor lamp
+  from `tools/content/lib/test-house.ts`, `carriedLampStart`. Walk into the partition and
   along it. The room must stay lit, the lamp must stay visible in the hand, and the arm
   must fold without breaking.
 

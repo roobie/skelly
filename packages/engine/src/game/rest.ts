@@ -1,6 +1,6 @@
 // Rest controls/rate selection only. Core LongActions owns saved state and stepping.
 import type { ActionText } from '../core/actionText.ts';
-import { nextSimTimeAt, SECONDS_PER_HOUR } from '../core/clock.ts';
+import { nextTimeOfDay, SECONDS_PER_HOUR } from '../core/clock.ts';
 import type { ActionRefusal } from '../core/coreText.ts';
 import type { RestAction, RestKind } from '../core/longAction.ts';
 import type { Simulation } from '../core/sim.ts';
@@ -67,9 +67,9 @@ export class RestController {
     if (!this.hooks.withinReach(furnitureUid)) {
       return text.common.tooFar;
     }
-    const wakeAt =
+    const wakeAtGameTimestamp =
       kind === 'sleep' && this.wakeGameHour !== undefined && this.canSetWakeTime
-        ? nextSimTimeAt(this.sim.clock, this.sim.time, this.wakeGameHour * SECONDS_PER_HOUR)
+        ? nextTimeOfDay(this.sim.calendar, this.wakeGameHour * SECONDS_PER_HOUR)
         : undefined;
     const rate = this.sim.body.fatigueRecoveryRate(kind, furniture.quality);
     const onsetTuning = kind === 'sleep' ? this.sim.body.tuning.sleepOnset : undefined;
@@ -79,7 +79,7 @@ export class RestController {
           Math.min(1, this.sim.needs.fatigue / onsetTuning.fatigueAtMinimum)
       : undefined;
     return this.sim.actions.startRest(kind, rate, furnitureUid, {
-      ...(wakeAt === undefined ? {} : { wakeAt }),
+      ...(wakeAtGameTimestamp === undefined ? {} : { wakeAtGameTimestamp }),
       ...(onset === undefined ? {} : { sleepOnsetGameSeconds: onset }),
     });
   }

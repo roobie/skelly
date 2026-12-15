@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 
 import { BindingRegistry } from '@skelly/engine/input';
+import { Character } from '@skelly/engine/internal/core/character.ts';
 import { ATTRIBUTE_AVERAGE, resolve } from '@skelly/engine/internal/core/modifiers.ts';
 import { conditionBand } from '@skelly/engine/inventory';
 import { bodyRegionLabel } from '@skelly/engine/sim';
@@ -8,6 +9,7 @@ import { fillText, statText } from '@skelly/engine/text';
 import { BlockEntities } from '@skelly/engine/world';
 import { DEFAULT_HUD_OPTIONS, hudVisibility } from '@skelly/presentation/internal/ui/hudOptions.ts';
 import {
+  heldPoolsStatus,
   playCarryText,
   playCrosshairFrame,
   playInteractionText,
@@ -125,7 +127,8 @@ it('shows every pain component on two adjacent lines after needs', () => {
     calendar: 0,
     speed: 1,
     paused: false,
-    needs: { calories: 611, hydration: 782, fatigue: 93, stamina: 100, staminaRegenDelayRemainingSimSeconds: 0 },
+    needs: { calories: 611, hydration: 782, fatigue: 93 },
+    exertion: { amount: 200, maximum: 200, share: 1 },
     pain: {
       felt: 137.2,
       acute: 241.3,
@@ -180,7 +183,8 @@ it("projects blood level and affected regions, with their tier's label, only whi
     calendar: 0,
     speed: 1,
     paused: false,
-    needs: { calories: 100, hydration: 100, fatigue: 0, stamina: 100, staminaRegenDelayRemainingSimSeconds: 0 },
+    needs: { calories: 100, hydration: 100, fatigue: 0 },
+    exertion: { amount: 200, maximum: 200, share: 1 },
     pain: {
       felt: 0,
       acute: 0,
@@ -210,12 +214,28 @@ it("projects blood level and affected regions, with their tier's label, only whi
   expect(treatedLines.every((line) => bleedingLines.includes(line))).toBe(true);
 });
 
-it('reads a held pool by its content name beside the vitals, and nothing for a character without pools', () => {
+it('reads named pools and the exertion share without repeating the body resource', () => {
+  const registry = baseRegistry();
+  const template = registry.pools.values().next().value!;
+  const exertion = { ...template, id: 'fixture_readout_exertion', maximum: 200 };
+  const mana = { ...template, id: 'fixture_readout_mana', name: 'Fixture pool', maximum: 9 };
+  const content = {
+    ...registry,
+    pools: new Map([
+      [exertion.id, exertion],
+      [mana.id, mana],
+    ]),
+  };
+  const character = new Character(content);
+  character.initializeMagic({ abilities: [], pools: [{ pool: exertion.id }, { pool: mana.id }] });
+  character.spend(exertion.id, 100);
+  character.spend(mana.id, 2);
   const status = {
     calendar: 0,
     speed: 1,
     paused: false,
-    needs: { calories: 100, hydration: 100, fatigue: 0, stamina: 100, staminaRegenDelayRemainingSimSeconds: 0 },
+    needs: { calories: 100, hydration: 100, fatigue: 0 },
+    exertion: { amount: 200, maximum: 200, share: 1 },
     pain: {
       felt: 0,
       acute: 0,
@@ -232,9 +252,18 @@ it('reads a held pool by its content name beside the vitals, and nothing for a c
     lightCharge: undefined,
     pools: [],
   };
-  const name = 'Fixture pool';
-  const pooled = playNeedsText({ ...status, pools: [{ name, amount: 7, maximum: 9 }] }, text.stats).split('\n');
-  const without = playNeedsText(status, text.stats).split('\n');
+  const { name } = mana;
+  const pools = heldPoolsStatus(character, content, exertion.id);
+  expect(pools.map((pool) => pool.name)).toEqual([name]);
+  const pooled = playNeedsText(
+    { ...status, exertion: { amount: 100, maximum: 200, share: 0.5 }, pools },
+    text.stats,
+  ).split('\n');
+  expect(pooled[0]).toContain(fillText(text.stats.stamina, { value: statText(50) }));
+  const without = playNeedsText(
+    { ...status, pools: heldPoolsStatus(new Character(content), content, exertion.id) },
+    text.stats,
+  ).split('\n');
   expect(pooled[0]).toContain(
     fillText(text.stats.pool, { name: name.toLowerCase(), value: statText(7), maximum: statText(9) }),
   );
@@ -248,7 +277,8 @@ it('gives only a tier content marks to warn the warning sign, while naming every
     calendar: 0,
     speed: 1,
     paused: false,
-    needs: { calories: 100, hydration: 100, fatigue: 0, stamina: 100, staminaRegenDelayRemainingSimSeconds: 0 },
+    needs: { calories: 100, hydration: 100, fatigue: 0 },
+    exertion: { amount: 200, maximum: 200, share: 1 },
     pain: {
       felt: 0,
       acute: 0,

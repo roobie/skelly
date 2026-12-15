@@ -379,7 +379,7 @@ const SkyKeysSchema = pipe(
 
 export const DayCycleSchema = pipe(
   strictObject({
-    /** Calendar seconds per simulation second: how long a game day lasts in play. A new session takes it; a save keeps its own. */
+    /** Calendar seconds per simulation second: how long a game day lasts in play, in a restored world from its load on. */
     clockRatio: Positive,
     latitudeDegrees: pipe(Degrees, minValue(-90), maxValue(90)),
     date: CalendarDateSchema,

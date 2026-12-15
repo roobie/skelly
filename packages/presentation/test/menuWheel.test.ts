@@ -4,9 +4,10 @@ import { mountMenuPointer } from '../src/ui/menuPointer.ts';
 import { wheelPixels } from '../src/ui/wheel.ts';
 
 const dom = new Window();
-for (const key of ['document', 'HTMLElement', 'Element', 'WheelEvent'] as const) {
+for (const key of ['document', 'HTMLElement', 'Element', 'WheelEvent', 'MutationObserver'] as const) {
   Object.defineProperty(globalThis, key, { configurable: true, value: dom[key] });
 }
+Object.defineProperty(globalThis, 'window', { configurable: true, value: dom });
 Object.defineProperty(globalThis, 'getComputedStyle', { configurable: true, value: dom.getComputedStyle.bind(dom) });
 document.body.innerHTML =
   '<canvas></canvas><div id="game-cursor"></div><div id="overlay" hidden></div><div id="outer"><div id="pane"><span id="item">Item</span></div></div>';

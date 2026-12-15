@@ -8,6 +8,18 @@
     {
       "kind": "content",
       "path": "look.json"
+    },
+    {
+      "kind": "content",
+      "path": "fonts.json"
+    },
+    {
+      "kind": "json",
+      "path": "assets/manifest.json"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/fonts/jersey10-regular.ttf"
     }
   ],
   "id": "skelly.graphics",

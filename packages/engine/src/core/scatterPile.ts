@@ -5,6 +5,7 @@ import type { Registry } from './content.ts';
 import type { Vec3 } from './coords.ts';
 import type { Pile } from './inventory.ts';
 import type { Item } from './items.ts';
+import { FLAT_FLOOR, type PileFloor } from './pileLayout.ts';
 import { Rng } from './random.ts';
 import { PILE_DISPLAY_KIND } from './schema.ts';
 
@@ -58,14 +59,19 @@ export interface PileScatterPlacement extends SpentCaseInstance {
   readonly item: Item;
 }
 
-/** Returns the visible scatter instances, with the same placement used by the renderer. */
+/** Returns the visible scatter instances, with the same placement used by the renderer, each on the floor under it. */
 export const pileScatterPlacements = (options: {
   readonly registry: Registry;
   readonly pile: Pile;
   readonly worldSeed: number;
   readonly blockSize: number;
+  readonly floor?: PileFloor | undefined;
 }): PileScatterPlacement[] => {
-  const { registry, pile, worldSeed, blockSize } = options;
+  const { registry, pile, worldSeed, blockSize, floor = FLAT_FLOOR } = options;
+  const lifted = ({ position: [x, y, z], rotation }: SpentCaseInstance): SpentCaseInstance => {
+    const at = [x / blockSize - pile.pos[0], z / blockSize - pile.pos[2]] as const;
+    return { position: [x, y + (floor(pile.pos, at, at) - pile.pos[1]) * blockSize, z], rotation };
+  };
   const byType = new Map<string, Item[]>();
   for (const { item } of pile.items) {
     if (registry.items.get(item.type)?.pileDisplay !== PILE_DISPLAY_KIND.scatter) {
@@ -96,7 +102,7 @@ export const pileScatterPlacements = (options: {
     for (const item of items) {
       const itemCount = Math.min(item.count, visibleCount - instanceIndex);
       for (let index = 0; index < itemCount; index++) {
-        placements.push({ item, ...instances[instanceIndex]! });
+        placements.push({ item, ...lifted(instances[instanceIndex]!) });
         instanceIndex += 1;
       }
       if (instanceIndex === visibleCount) {

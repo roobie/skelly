@@ -1,6 +1,6 @@
 import { safeParse } from 'valibot';
 import { type ContentIssue, validateContent } from '../core/content.ts';
-import { admitPacks, type PackInput, PackManifestSchema } from '../core/packAdmission.ts';
+import { admitPacks, type PackInput, PackManifestSchema, selectFolderClosure } from '../core/packAdmission.ts';
 import type { BundledContent, StartupContent } from './bundledContent.ts';
 import type { BundledMod } from './bundledMods.ts';
 
@@ -28,6 +28,7 @@ export interface ModEvaluation {
   content: StartupContent;
   issues: ReadonlyMap<string, readonly ContentIssue[]>;
   canStart: boolean;
+  debugOnlyPack: string | undefined;
   /** The selected single-file mods that admission kept, in admission order. */
   admitted: AdmittedFile[];
   /** Every selected mod that admission kept, in admission order: a folder pack whole, a single-file mod as admitted. */
@@ -47,10 +48,8 @@ const readMod = (mod: BrowserMod, maxModBytes: number): IdentifiedSource | Conte
     if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
       return { source: mod.source, path: '', message: 'Expected a mod object' };
     }
-    const { id, version, tier, product, defaultStart, dependencies, overrides, ...data } = parsed as Record<
-      string,
-      unknown
-    >;
+    const { id, version, tier, product, defaultStart, debugOnly, debugStartKit, dependencies, overrides, ...data } =
+      parsed as Record<string, unknown>;
     if (typeof id !== 'string' || !id.trim()) {
       return { source: mod.source, path: 'id', message: 'Mod id required: non-empty string' };
     }
@@ -63,6 +62,8 @@ const readMod = (mod: BrowserMod, maxModBytes: number): IdentifiedSource | Conte
       tier,
       product,
       ...(defaultStart === undefined ? {} : { defaultStart }),
+      ...(debugOnly === undefined ? {} : { debugOnly }),
+      ...(debugStartKit === undefined ? {} : { debugStartKit }),
       dependencies,
       overrides,
       files: [{ path: 'content.json', kind: 'content' }],
@@ -96,14 +97,37 @@ const admittedFile = ({ id, version, manifest, data, source }: IdentifiedSource)
   source,
 });
 
+const debugKitPacks = (
+  intake: ModIntake,
+  entries: readonly (BrowserMod | PackInput)[],
+  debug: boolean,
+): PackInput[] => {
+  const { availablePackInputs, bundledPackInputs } = intake.content;
+  return debug
+    ? selectFolderClosure(
+        availablePackInputs.filter(({ manifest }) => manifest.debugStartKit).map(({ manifest }) => manifest.id),
+        availablePackInputs,
+        [...bundledPackInputs, ...entries.filter(isFolderPack)],
+      )
+    : [];
+};
+
+const debugPackRequirement = (packs: readonly PackInput[], debug: boolean): string | undefined =>
+  debug ? undefined : packs.find(({ manifest }) => manifest.debugOnly)?.manifest.id;
+
 /**
  * Folder packs go through pack admission whole; only single-file mods are read as mod text. Both load in the order
  * given, so a later default start wins whatever format either mod has.
  */
-export const evaluateMods = (intake: ModIntake, entries: readonly (BrowserMod | PackInput)[]): ModEvaluation => {
+export const evaluateMods = (
+  intake: ModIntake,
+  entries: readonly (BrowserMod | PackInput)[],
+  debug = false,
+): ModEvaluation => {
   const { buildBundledContent, bundledPackInputs } = intake.content;
+  const kits = debugKitPacks(intake, entries, debug);
   const mods = entries.filter((entry): entry is BrowserMod => !isFolderPack(entry));
-  const folderPacks = entries.filter(isFolderPack);
+  const folderPacks = [...kits, ...entries.filter(isFolderPack)];
   const issues = new Map<string, ContentIssue[]>();
   const selected: IdentifiedSource[] = [];
   const selectedFrom = new Map<BrowserMod, IdentifiedSource>();
@@ -133,7 +157,7 @@ export const evaluateMods = (intake: ModIntake, entries: readonly (BrowserMod | 
       selectedFrom.set(mod, parsed);
     }
   }
-  const ordered = entries.flatMap((entry): PackInput[] => {
+  const ordered = [...kits, ...entries].flatMap((entry): PackInput[] => {
     const pack = isFolderPack(entry) ? entry : selectedFrom.get(entry);
     return pack ? [pack] : [];
   });
@@ -170,12 +194,17 @@ export const evaluateMods = (intake: ModIntake, entries: readonly (BrowserMod | 
     }
     return selected.includes(pack as IdentifiedSource) ? [admittedFile(pack as IdentifiedSource)] : [];
   });
+  const debugOnlyPack = debugPackRequirement(admission.packs, debug);
   return {
+    debugOnlyPack,
     content,
     admitted: admittedInOrder.filter((entry): entry is AdmittedFile => !isFolderPack(entry)),
     admittedInOrder,
     admittedPacks: admission.packs,
     issues,
-    canStart: content.issues.length === 0 && mods.every((mod) => !(mod.enabled && issues.get(mod.source)?.length)),
+    canStart:
+      debugOnlyPack === undefined &&
+      content.issues.length === 0 &&
+      mods.every((mod) => !(mod.enabled && issues.get(mod.source)?.length)),
   };
 };

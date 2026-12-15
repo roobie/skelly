@@ -346,6 +346,7 @@ local pills(weight, least, parts, of) =
       rolls: [1, 1],
       entries: [
         item('copper_wire', 2),
+        item('power_cable', 1),
         item('duct_tape', 3),
         item('aa_battery', 2, count=[1, 2]),
         item('steel_pipe', 1),

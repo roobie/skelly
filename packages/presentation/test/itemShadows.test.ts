@@ -115,7 +115,7 @@ describe('item shadow maps', () => {
     setShadowCasterClass(figure, 'figures');
     setShadowCasterClass(held, 'heldModels');
     const reported: SunShadowDraw[] = [];
-    f.shadows.observer = { decided: vi.fn(), drew: (draw) => reported.push(draw) };
+    f.shadows.observer = { measureScratch: true, decided: vi.fn(), drew: (draw) => reported.push(draw) };
     f.refreshSun();
     f.frame();
     const real = f.drawn.find(({ light }) => light === f.sun)!;

@@ -16,7 +16,7 @@ import { testHouseSite } from './testHouseSite.ts';
 
 // The showroom host shows rows only from loaded mods, so the product debug mod brings rows to show.
 const debugMods = ['skelly.deadvox.scenario.test-house.debug', 'skelly.deadvox.scenario.debug'];
-const config = siteRun('testHouse', {}, { mods: debugMods });
+const config = siteRun('testHouse', { debug: true }, { mods: debugMods });
 const { registry } = config.content;
 const area = (authored: AuthoredSite) => {
   const { bounds } = registry.layouts.get('testHouse')!;
@@ -93,7 +93,7 @@ describe('test house showroom', () => {
         overrides: [{ pack: 'fixture.rows-a', entry: 'catalogueRows:fixture_row_a' }],
       }),
     ];
-    const rowsConfig = siteRun('testHouse', {}, { mods: debugMods, additional: mods });
+    const rowsConfig = siteRun('testHouse', { debug: true }, { mods: debugMods, additional: mods });
     const rowsRegistry = rowsConfig.content.registry;
     const authored = new AuthoredSite(7, rowsRegistry, rowsConfig.scale, rowsRegistry.layouts.get('testHouse')!);
     const shown = authored.catalogue!.props.map(({ furniture: type }) => type);
@@ -168,7 +168,8 @@ describe('test house showroom', () => {
     expect(furniture.some(({ surfaceLoot }) => (surfaceLoot?.length ?? 0) > 0)).toBe(true);
     for (const spawn of furniture) {
       expect(
-        inventory.furnish(spawn.spec, spawn.loot, spawn.surfaceLoot, spawn.fixedCount),
+        inventory.furnish(spawn.spec, spawn.loot, spawn.surfaceLoot, spawn.fixedCount) ??
+          inventory.authoredBodyAt(spawn.spec.pos),
         `${spawn.spec.type} is furnished`,
       ).toBeDefined();
     }

@@ -6,11 +6,13 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/**'
+      - '.github/actions/**'
       - 'tools/actionlint/**'
       - 'tools/pinned-download.mjs'
   pull_request:
     paths:
       - '.github/workflows/**'
+      - '.github/actions/**'
       - 'tools/actionlint/**'
       - 'tools/pinned-download.mjs'
 
@@ -23,11 +25,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Cache pinned workflow linters
-        uses: actions/cache@v4
+      - uses: ./.github/actions/pinned-downloads
         with:
-          path: tools/actionlint/bin
-          key: actionlint-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/actionlint/runtime.json') }}
+          workflow-linters: 'true'
       - uses: actions/setup-node@v4
         with:
           node-version: 22

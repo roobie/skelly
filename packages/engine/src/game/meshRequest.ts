@@ -3,7 +3,8 @@
 
 import { CHUNK, chunkKey, type Vec3 } from '../core/coords.ts';
 import { buildMesh, type MeshData } from '../core/mesher.ts';
-import { neighbourCoords, paddedFrom, wideFrom } from '../core/meshInput.ts';
+import { neighbourCoords, paddedFrom, RAMP_BOX, rampReadFrom, wideFrom } from '../core/meshInput.ts';
+import { rampField } from '../core/rampSurface.ts';
 import type { MesherInit, MeshRequest, ReceivedMeshRequest } from './mesherProtocol.ts';
 
 /** A mesher's side of `packages/engine/src/game/sentChunks.ts`, `SentChunks`: the blocks its requests have carried, by chunk key. */
@@ -12,7 +13,7 @@ export class HeldChunks {
 
   /** `request` with every neighbour's blocks in hand. Call it in the order the requests were sent. */
   receive(request: MeshRequest): ReceivedMeshRequest {
-    const { dropped, chunks: sent, onFloor } = request.neighbourhood;
+    const { dropped, chunks: sent, onFloor, playerWork } = request.neighbourhood;
     for (const key of dropped) {
       this.blocks.delete(key);
     }
@@ -33,12 +34,12 @@ export class HeldChunks {
       }
       return blocks;
     });
-    return { ...request, neighbourhood: { chunks, onFloor } };
+    return { ...request, neighbourhood: { chunks, onFloor, playerWork } };
   }
 }
 
 /** The mesh of the requested chunk, built from its neighbourhood. */
-export const buildRequestedMesh = (init: MesherInit, { key, neighbourhood }: ReceivedMeshRequest): MeshData =>
+export const buildRequestedMesh = (init: MesherInit, { key, neighbourhood, slopes }: ReceivedMeshRequest): MeshData =>
   buildMesh(paddedFrom(neighbourhood), init.colors, {
     patterns: init.patterns,
     wide: wideFrom(neighbourhood, init.occluders),
@@ -48,4 +49,5 @@ export const buildRequestedMesh = (init: MesherInit, { key, neighbourhood }: Rec
     liquids: init.liquids,
     fencePosts: init.fencePosts,
     origin: key.split(',').map((coordinate) => Number(coordinate) * CHUNK) as Vec3,
+    ...(slopes && init.rampBlocks ? { ramps: rampField(rampReadFrom(neighbourhood, init.rampBlocks), RAMP_BOX) } : {}),
   });

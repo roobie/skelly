@@ -1,6 +1,10 @@
 {
   "models": [
     {
+      "drawnBounds": {
+        "max": [0.1485, 0.0022, 0.105],
+        "min": [-0.1485, 0, -0.105]
+      },
       "file": "assets/models/paper_sheet.glb",
       "id": "paper_sheet",
       "itemPresentation": {
@@ -12,6 +16,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.105, 0.00385, 0.074],
+        "min": [-0.105, 0, -0.074]
+      },
       "file": "assets/models/folded_note.glb",
       "id": "folded_note",
       "itemPresentation": {
@@ -23,6 +31,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.10599999874830246, 0.02199999988079071, 0.07599999755620956],
+        "min": [-0.10599999874830246, 0, -0.07599999755620956]
+      },
       "file": "assets/models/notebook.glb",
       "id": "notebook",
       "itemPresentation": {

@@ -8,7 +8,7 @@ import {
 } from '@skelly/engine/internal/core/aim.ts';
 import type { PlayerStance } from '@skelly/engine/pose';
 import type { SaveSnapshot } from '@skelly/engine/save';
-import { createSession, IDLE } from '@skelly/engine/session';
+import { createSession, IDLE, PHYSICS_RATE } from '@skelly/engine/session';
 import { firearmsCombatTuning } from '@skelly/engine/sim';
 import type { SoundEmission } from '@skelly/engine/sound';
 import { makeScale, type Vec3, World } from '@skelly/engine/world';
@@ -20,8 +20,11 @@ import { AIM, type MoveIntent, type StanceToggle } from './playerFixture.ts';
 const registry = baseRegistry();
 const firearmsTuning = firearmsCombatTuning(registry);
 const { breathHold } = firearmsTuning;
-const { windedBelow } = registry.body.get('player')!.needs.stamina;
-const DT = 1 / 60;
+const windedBelow =
+  (registry.pools.get(registry.body.get('player')!.resources.exertion)!.maximum *
+    registry.body.get('player')!.exertion.windedBelow) /
+  100;
+const DT = 1 / PHYSICS_RATE;
 
 const aimWith = (sigmaRadiansPerSqrtSecond: number) => {
   const wobbleNoise: AimWobbleNoiseTuning = {
@@ -220,7 +223,8 @@ describe('holding breath in play', () => {
       if (stance !== 'standing') {
         runtime.setStance(stance);
       }
-      runtime.advance(1);
+      const duration = Math.max(...Object.values(registry.player.get('player')!.stanceChange.standing));
+      runtime.advance(Math.ceil(duration / DT) + 2);
       expect(runtime.session.stance).toBe(stance);
       return runtime;
     });
@@ -241,9 +245,9 @@ describe('holding breath in play', () => {
     runtime.setIntent({ sprint: true });
     runtime.advance(1);
     expect(session.aim.breathHeld).toBe(true);
-    const before = session.sim.needs.stamina;
+    const before = session.sim.body.exertion.amount;
     runtime.advance(30);
-    expect(session.sim.needs.stamina).toBeLessThan(before);
+    expect(session.sim.body.exertion.amount).toBeLessThan(before);
     expect(session.sprinting).toBe(false);
 
     runtime.setIntent({ sprint: true, forward: 1 });
@@ -265,9 +269,9 @@ describe('holding breath in play', () => {
     runtime.setIntent({ sprint: true });
     let ticks = 0;
     runtime.advance(1);
-    let staminaAtGiveOut = session.sim.needs.stamina;
-    while (session.aim.breathHeld && ticks < 60 * 60) {
-      staminaAtGiveOut = session.sim.needs.stamina;
+    let staminaAtGiveOut = session.sim.body.exertion.amount;
+    while (session.aim.breathHeld && ticks < 60 * PHYSICS_RATE) {
+      staminaAtGiveOut = session.sim.body.exertion.amount;
       runtime.advance(1);
       ticks += 1;
     }
@@ -283,6 +287,7 @@ describe('holding breath in play', () => {
   it('keeps a held breath and a recovery across save and restore', () => {
     const holding = readiedRuntime();
     holding.setStance('prone');
+    holding.advance(Math.ceil(registry.player.get('player')!.stanceChange.standing.prone / DT) + 2);
     holding.setIntent({ sprint: true });
     holding.advance(10);
     expect(holding.session.aim.breathHeld).toBe(true);

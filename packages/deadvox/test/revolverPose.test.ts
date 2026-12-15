@@ -28,7 +28,7 @@ it('flat revolver nodes ride the crane without accumulating motion, then return 
   const model = [...content.registry.models.values()].find((definition) => definition.gun?.revolver)!;
   const data = model.gun!.revolver!;
   const gltf = await loadModel(model);
-  const paths = actionPartPaths(gltf.scene, undefined, gltf.parser, data);
+  const paths = actionPartPaths(gltf.scene, undefined, gltf.parser, { revolver: data });
   const held = cloneHeldModel(prepareModel(model, gltf.scene).held, paths);
   const state: CylinderState = {
     chambers: Array.from({ length: data.chambers }, () => ({ state: 'empty' })),
@@ -75,7 +75,7 @@ it('seats every loaded round inside its exported cylinder chamber', async () => 
   const gunFile = await loadModel(model);
   const roundFile = await loadModel(registry.models.get(ammoDef.model!)!);
   const prepared = prepareModel(model, gunFile.scene);
-  const paths = actionPartPaths(gunFile.scene, undefined, gunFile.parser, data);
+  const paths = actionPartPaths(gunFile.scene, undefined, gunFile.parser, { revolver: data });
   const figureModels = await loadFigureModels(registry);
   const gunHeld = cloneHeldModel(prepared.held, paths);
   const models = {
@@ -169,7 +169,7 @@ it('keeps the loading cartridge at the palm grip through the real revolver trans
   const roundFile = await loadModel(ammoModel);
   const gunPrepared = prepareModel(model, gunFile.scene);
   const roundPrepared = prepareModel(ammoModel, roundFile.scene);
-  const paths = actionPartPaths(gunFile.scene, undefined, gunFile.parser, model.gun?.revolver);
+  const paths = actionPartPaths(gunFile.scene, undefined, gunFile.parser, model.gun);
   const models = {
     version: 0,
     ...(await loadFigureModels(registry)),

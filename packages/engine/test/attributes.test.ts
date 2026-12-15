@@ -175,3 +175,28 @@ describe('attribute names in content', () => {
     expect(misspelled([])).toEqual([]);
   });
 });
+
+describe('attribute shapes in content', () => {
+  it('refuses a contest on an effect whose mechanism names no difficulty, for damage and impulse alike', () => {
+    const contest = {
+      strength: {
+        contest: [
+          { ratio: 0.5, factor: 0.5 },
+          { ratio: 2, factor: 2 },
+        ],
+      },
+    };
+    const { issues } = buildRegistry([
+      {
+        source: 'fixture.json',
+        data: {
+          damageKinds: [{ id: 'fixture_kind', class: 'melee', attributes: { damage: contest, impulse: contest } }],
+        },
+      },
+    ]);
+    expect(issues.map(({ path }) => path)).toEqual([
+      'damageKinds[0].attributes.damage.strength',
+      'damageKinds[0].attributes.impulse.strength',
+    ]);
+  });
+});

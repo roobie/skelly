@@ -14,6 +14,7 @@ import { CHUNK, type Vec3 } from './coords.ts';
 import { type LootContext, type LootDepth, lootDepthOf } from './loot.ts';
 import type { Tip } from './orientation.ts';
 import { pickWeighted, Rng } from './random.ts';
+import type { SpillDef } from './schema/templates.ts';
 import type {
   DecalDef,
   DoorLockDef,
@@ -158,6 +159,7 @@ interface Piece {
   boarding?: PieceBoarding;
   fixed?: true;
   items?: readonly FixedLootItemDef[];
+  spill?: SpillDef;
   /** An authored worn share that replaces the furniture's seeded wear roll. */
   wear?: number;
   furniture: string;
@@ -177,6 +179,7 @@ export interface GroundLootMarker {
 }
 
 export interface SpawnMarker extends SpawnTimeWindowField {
+  outfitMix?: string;
   actor: string;
   chance: number;
   pos: Vec3;
@@ -254,6 +257,7 @@ const compileMarkers = (registry: Registry, template: TemplateDef) => {
         if (charAt(template, ...pos) === char) {
           spawns.push({
             actor: entry.spawn,
+            ...(entry.outfitMix === undefined ? {} : { outfitMix: entry.outfitMix }),
             chance: entry.chance ?? 1,
             pos,
             ...(entry.window ? { window: entry.window } : {}),
@@ -281,6 +285,7 @@ const compileMarkers = (registry: Registry, template: TemplateDef) => {
         ...(entry.lock ? { lock: entry.lock } : {}),
         ...(entry.boarding ? { boarding: { ...entry.boarding } } : {}),
         ...(entry.fixed ? { fixed: true as const } : {}),
+        ...(entry.spill ? { spill: entry.spill } : {}),
         ...(entry.wear === undefined ? {} : { wear: entry.wear }),
         ...(entry.items ? { items: entry.items } : {}),
       });
@@ -357,6 +362,8 @@ export interface Placement {
   readonly template: CompiledTemplate;
   readonly origin: Vec3;
   readonly turn: Turn;
+  /** The power grid the placement's powered pieces join with other placements of the same key; unkeyed, its own. */
+  readonly grid?: string;
 }
 
 /** Width along x and depth along z once turned; reads any template or definition shape that carries a size. */
@@ -368,6 +375,16 @@ export const footprint = ({
   readonly origin?: Vec3;
   readonly turn: Turn;
 }): [number, number] => (turn % 2 === 0 ? [template.size[0], template.size[2]] : [template.size[2], template.size[0]]);
+
+/** The world box a placement fills: its lowest corner and the corner past its highest, in blocks. */
+export const placementBounds = (placement: Placement): { min: Vec3; max: Vec3 } => {
+  const [width, depth] = footprint(placement);
+  const { origin } = placement;
+  return {
+    min: [...origin] as Vec3,
+    max: [origin[0] + width, origin[1] + placement.template.size[1], origin[2] + depth],
+  };
+};
 
 /** Where a template cell's (x, z) lands, relative to the origin. */
 export const turned = (size: Vec3, turn: Turn, x: number, z: number): [number, number] => {
@@ -1012,6 +1029,7 @@ export interface PlacedPiece {
   fixed?: true;
   items?: readonly FixedLootItemDef[];
   wear?: number;
+  spill?: SpillDef;
   furniture: string;
   loot?: string | undefined;
   facing: Facing;
@@ -1046,6 +1064,7 @@ export const placedPieces = ({
       ...doorFittings(piece),
       ...(piece.fixed ? { fixed: true as const } : {}),
       ...(piece.items ? { items: piece.items } : {}),
+      ...(piece.spill ? { spill: piece.spill } : {}),
       ...(piece.wear === undefined ? {} : { wear: piece.wear }),
       loot: piece.loot,
       ...(piece.lootUsage === undefined ? {} : { lootUsage: piece.lootUsage }),

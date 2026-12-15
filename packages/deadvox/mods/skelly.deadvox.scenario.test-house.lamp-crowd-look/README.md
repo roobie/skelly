@@ -1,6 +1,6 @@
 ---
 read_if:
-  - you inspect item-lamp crowd shadows or capsule artefacts
+  - you stage or inspect item-lamp crowd shadows or capsule artefacts
   - you collect ceiling-lamp capsule costs for the pending fixture adoption decision
 ---
 
@@ -49,5 +49,5 @@ thermal variation: judge the empty-room control before attributing a difference 
 
 See `packages/deadvox/src/debug/fixtureShadowMeasurement.ts`, `fixtureShadowMeasurement`, and
 `packages/deadvox/src/debug/shadowRedraws.ts`, `ShadowRedrawRecorder`. Authored poses and sampling live
-in `starts.jsonnet`, `fixtureShadowMeasurement`; lamps and crowd live in `templates.jsonnet`,
+in `starts.content.ts`, `fixtureShadowMeasurement`; lamps and crowd live in `templates.jsonnet`,
 `ceilingRooms`, and `layouts.jsonnet`, `layouts`.

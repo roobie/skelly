@@ -8,7 +8,7 @@ import { coreRefusal, type Refusal } from './coreText.ts';
 import type { DisassemblyOutput } from './disassembly.ts';
 import type { PlacedState } from './items.ts';
 import type { BlockDef, BlockMaterialDef } from './schema.ts';
-import { freezeSnapshot } from './snapshotData.ts';
+import { freezeSnapshot, warnRestoreIssue } from './snapshotData.ts';
 import { NOT_LOADED, type TerrainRead } from './terrainRead.ts';
 import type { World } from './world.ts';
 
@@ -76,11 +76,6 @@ export interface SavedRubble {
   /** Cell-change stamps also retain ended episodes, so a read-only review detects replacement before a job pins. */
   entries: { cell: Vec3; epoch: number; buried?: PlacedState[] | undefined }[];
 }
-
-const warnRestoreIssue = (issue: string): void => {
-  // biome-ignore lint/suspicious/noConsole: discarded corrupt save data must remain visible in diagnostics without a UI subscriber.
-  console.warn(issue);
-};
 
 const keyOf = (cell: Readonly<Vec3>): string => cell.join(',');
 const validCell = (cell: Readonly<Vec3>): boolean => cell.length === 3 && cell.every(Number.isSafeInteger);

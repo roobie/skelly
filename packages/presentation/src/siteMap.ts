@@ -8,3 +8,4 @@ export {
   siteMapWorldToRaster,
   topSolidAtOrBelow,
 } from './render/siteMap.ts';
+export { browserTerrainWorkerSource } from './worker/terrainPort.ts';

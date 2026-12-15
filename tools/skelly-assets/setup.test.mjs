@@ -56,9 +56,9 @@ function withScratch(run) {
  * @returns {Fetcher}
  */
 function trackingFetch(fetchImpl, fetched) {
-  return (url) => {
+  return (url, init) => {
     fetched.push(assetName(url));
-    return fetchImpl(url);
+    return fetchImpl(url, init);
   };
 }
 

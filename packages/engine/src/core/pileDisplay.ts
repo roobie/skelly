@@ -2,7 +2,7 @@ import type { Registry } from './content.ts';
 import type { Vec3 } from './coords.ts';
 import type { Inventory, Pile } from './inventory.ts';
 import type { Item } from './items.ts';
-import { type PileLayout, pileBundleHeight, pileLayout } from './pileLayout.ts';
+import { type PileFloor, type PileLayout, pileBundleHeight, pileBundlePosition, pileLayout } from './pileLayout.ts';
 import { type PileScatterPlacement, pileScatterPlacements } from './scatterPile.ts';
 import { PILE_DISPLAY_KIND } from './schema.ts';
 
@@ -20,6 +20,7 @@ export interface EffectivePileDisplayOptions {
   readonly blockSize: number;
   readonly worldSeed: number;
   readonly hasModel?: (id: string) => boolean;
+  readonly floor?: PileFloor;
   readonly hiddenItemUids?: ReadonlySet<number>;
 }
 
@@ -29,7 +30,8 @@ export const effectivePileDisplay = ({
   pile,
   blockSize,
   worldSeed,
-  hasModel = () => true,
+  hasModel,
+  floor,
   hiddenItemUids = new Set(),
 }: EffectivePileDisplayOptions): EffectivePileDisplay => {
   const visiblePile = {
@@ -42,17 +44,10 @@ export const effectivePileDisplay = ({
       ({ item }) => registry.items.get(item.type)?.pileDisplay !== PILE_DISPLAY_KIND.scatter,
     ),
   };
-  const layout = pileLayout(registry, regularPile, blockSize, hasModel);
-  const scatter = pileScatterPlacements({ registry, pile: visiblePile, worldSeed, blockSize });
+  const layout = pileLayout(registry, regularPile, blockSize, { hasModel, floor });
+  const scatter = pileScatterPlacements({ registry, pile: visiblePile, worldSeed, blockSize, floor });
   const bundleHeight = layout.bundle.length === 0 ? undefined : pileBundleHeight(registry, layout.bundle);
-  const bundlePosition =
-    bundleHeight === undefined
-      ? undefined
-      : ([
-          (pile.pos[0] + 0.5) * blockSize,
-          pile.pos[1] * blockSize + bundleHeight / 2,
-          (pile.pos[2] + 0.5) * blockSize,
-        ] as Vec3);
+  const bundlePosition = bundleHeight === undefined ? undefined : pileBundlePosition(registry, pile, layout, blockSize);
   return { visiblePile, layout, scatter, bundlePosition, bundleHeight };
 };
 

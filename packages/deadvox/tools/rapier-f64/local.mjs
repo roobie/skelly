@@ -103,16 +103,18 @@ export async function runLocal(vite, engines, selected, compare = true) {
       await page.goto(`http://127.0.0.1:${port}/test/browser/vehicle-feasibility.html`);
       for (const [precision, baseline] of results) {
         /** @type {Suite} */
-        const suite = await page.evaluate(
-          async ({ url, identity, precision: numericPrecision, served }) => {
-            const browserRaw = await import(`${url}rapier_wasm3d.js`);
-            await browserRaw.default();
-            const browserApi = await import(`${url}rapier.js`);
-            const { rapierCandidate: browserCandidate } = await import(served.candidate);
-            const { runSuite: browserSuite } = await import(served.runner);
-            return browserSuite(identity, browserCandidate(browserApi, numericPrecision));
-          },
-          { url: baseline.url, identity: baseline.identity, precision, served: modules },
+        const suite = JSON.parse(
+          await page.evaluate(
+            async ({ url, identity, precision: numericPrecision, served }) => {
+              const browserRaw = await import(`${url}rapier_wasm3d.js`);
+              await browserRaw.default();
+              const browserApi = await import(`${url}rapier.js`);
+              const { rapierCandidate: browserCandidate } = await import(served.candidate);
+              const { runSuite: browserSuite } = await import(served.runner);
+              return JSON.stringify(browserSuite(identity, browserCandidate(browserApi, numericPrecision)));
+            },
+            { url: baseline.url, identity: baseline.identity, precision, served: modules },
+          ),
         );
         const difference = firstDivergence(baseline.suite.regular.traces, suite.regular.traces) ?? null;
         await writeFile(

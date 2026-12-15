@@ -12,6 +12,7 @@ import { BindingRegistry } from '@skelly/engine/input';
 import { resolveSpawnTime } from '@skelly/engine/internal/core/clock.ts';
 import { validateContent } from '@skelly/engine/internal/core/content.ts';
 import { corpseLootPoint, lootTypeIssue, militaryLootItems } from '@skelly/engine/internal/core/loot.ts';
+import { resolveBodyStrike } from '@skelly/engine/internal/core/meleeStrike.ts';
 import { blockPatterns, blockWeatherability } from '@skelly/engine/internal/core/meshInput.ts';
 import { checkReachability } from '@skelly/engine/internal/core/reachability.ts';
 import {
@@ -22,7 +23,7 @@ import {
   type TemplateDef,
 } from '@skelly/engine/internal/core/schema.ts';
 import { ordinarySpawnWeights } from '@skelly/engine/internal/core/settlementSpawns.ts';
-import { furnitureOf, lootPointsOf } from '@skelly/engine/internal/core/site.ts';
+import { furnitureSpawns, lootPointsOf, placedFurniture } from '@skelly/engine/internal/core/site.ts';
 import { SKILL_LEVEL_MAX, SKILL_LEVEL_MIN } from '@skelly/engine/internal/core/skillLevels.ts';
 import { templateSpawnClearanceIssues } from '@skelly/engine/internal/core/templateSpatial.ts';
 import { compileTemplate } from '@skelly/engine/internal/core/templates.ts';
@@ -50,6 +51,7 @@ import {
 } from './economyFixtures.ts';
 import { fixtureActorFigures } from './fixtures/actorFigures.ts';
 import { defaultWeatheringId, fixtureIds } from './fixtures/capabilityIds.ts';
+import { EXERTION_POOL_FIXTURE } from './simulationFixture.ts';
 
 const CONTEXTUAL_KEY_LABEL = /^(?:[A-Za-z]+|[0-9]|[^\p{L}\p{N}\s]+)$/u;
 const INPUT_GESTURE =
@@ -62,6 +64,89 @@ const baseBuild = buildRegistry(base);
 const baseRegistry = baseBuild.registry;
 
 describe('content-owned item and world policies', () => {
+  it.each(['stack', 'stockpileStack'] as const)('refuses %s on an explosive with per-instance pin state', (field) => {
+    const { issues } = buildRegistry([
+      ...base,
+      {
+        source: 'fixture-stacked-explosive.json',
+        data: {
+          items: [
+            {
+              ...baseRegistry.items.get('frag_grenade')!,
+              id: 'fixture_stacked_explosive',
+              name: 'Fixture stacked explosive',
+              [field]: 2,
+            },
+          ],
+        },
+      },
+    ]);
+    expect(issues).toEqual([
+      expect.objectContaining({ source: 'fixture-stacked-explosive.json', path: `items[0].${field}` }),
+    ]);
+  });
+
+  it('allows an explosive without a fragmentation casing', () => {
+    const grenade = baseRegistry.items.get('frag_grenade')!;
+    expect(
+      validateContent({
+        source: 'fixture.json',
+        data: {
+          items: [
+            {
+              ...grenade,
+              id: 'fixture_breach_charge',
+              name: 'Fixture breach charge',
+              explosive: { ...grenade.explosive!, fragments: { ...grenade.explosive!.fragments, count: 0 } },
+            },
+          ],
+        },
+      }),
+    ).toEqual([]);
+  });
+
+  it('requires an implemented blast selector and an explicit material kind', () => {
+    const grenade = baseRegistry.items.get('frag_grenade')!;
+    const explosive = grenade.explosive!;
+    const { materialTargets: _targets, materialKind: _kind, ...bodyBlast } = explosive.blast;
+    for (const blast of [
+      { ...bodyBlast, materialKind: 'blast' },
+      { ...bodyBlast, materialTargets: 'radial' },
+      { ...explosive.blast, materialTargets: 'unimplemented' },
+    ]) {
+      expect(
+        validateContent({
+          source: 'fixture.json',
+          data: { items: [{ ...grenade, explosive: { ...explosive, blast } }] },
+        }).length,
+      ).toBeGreaterThan(0);
+    }
+  });
+
+  it('validates material blow kinds independently of body damage kinds', () => {
+    const grenade = baseRegistry.items.get('frag_grenade')!;
+    const explosive = grenade.explosive!;
+    const { issues } = buildRegistry([
+      ...base,
+      {
+        source: 'fixture-blast.json',
+        data: {
+          items: [
+            {
+              ...grenade,
+              id: 'fixture_blast',
+              name: 'Fixture blast',
+              explosive: { ...explosive, blast: { ...explosive.blast, materialKind: 'unknown_material_kind' } },
+            },
+          ],
+        },
+      },
+    ]);
+    expect(issues).toEqual([
+      expect.objectContaining({ source: 'fixture-blast.json', path: 'items[0].explosive.blast.materialKind' }),
+    ]);
+  });
+
   it.each([
     { corpse: { figure: 'fixture_figure', worn: [] }, solid: false },
     { vehicle: { blueprint: 'fixture_vehicle', removed: [], solidFill: 0.5 } },
@@ -110,6 +195,14 @@ describe('content-owned item and world policies', () => {
     expect(safeParse(ContentFileSchema, { siteGeneration: [world] }).success).toBe(true);
     world.activeActorRadiusMetres = undefined;
     expect(safeParse(ContentFileSchema, { siteGeneration: [world] }).success).toBe(false);
+  });
+
+  it('requires an explicit set of actor wear slots, even for a body with none', () => {
+    const { wearSlots: _slots, ...actor } = [...baseRegistry.actors.values()][0]!;
+    expect(safeParse(ContentFileSchema, { actors: [{ ...actor, wearSlots: [] }] }).success).toBe(true);
+    expect(safeParse(ContentFileSchema, { actors: [actor] }).success).toBe(false);
+    const repeated = { ...actor, wearSlots: ['fixture_slot', 'fixture_slot'] };
+    expect(safeParse(ContentFileSchema, { actors: [repeated] }).success).toBe(false);
   });
 
   it('requires a positive finite takeoff speed on each zombie type', () => {
@@ -605,14 +698,18 @@ describe('content', () => {
   it('keeps runner attack damage within the shambler damage ceilings', () => {
     const shambler = baseRegistry.actors.get('shambler')!;
     const runner = baseRegistry.actors.get('runner')!;
-    const highestShamblerDamage = Math.max(...shambler.attack!.moves.map(({ damage }) => damage));
-    const weightedDamage = (moves: NonNullable<typeof shambler.attack>['moves']) =>
-      moves.reduce((total, { damage, weight }) => total + damage * weight, 0) /
-      moves.reduce((total, { weight }) => total + weight, 0);
+    type Actor = typeof shambler;
+    type Move = NonNullable<Actor['attack']>['moves'][number];
+    // Innate strength scales each strike, so the ceilings compare what each type actually deals.
+    const damageOf = (actor: Actor) => (move: Move) => resolveBodyStrike(baseRegistry, move.strike, actor).damage;
+    const highestShamblerDamage = Math.max(...shambler.attack!.moves.map(damageOf(shambler)));
+    const weightedDamage = (actor: Actor) =>
+      actor.attack!.moves.reduce((total, move) => total + damageOf(actor)(move) * move.weight, 0) /
+      actor.attack!.moves.reduce((total, { weight }) => total + weight, 0);
 
     expect(runner.attack!.moves.length).toBeGreaterThan(0);
-    expect(Math.max(...runner.attack!.moves.map(({ damage }) => damage))).toBeLessThanOrEqual(highestShamblerDamage);
-    expect(weightedDamage(runner.attack!.moves)).toBeLessThanOrEqual(weightedDamage(shambler.attack!.moves));
+    expect(Math.max(...runner.attack!.moves.map(damageOf(runner)))).toBeLessThanOrEqual(highestShamblerDamage);
+    expect(weightedDamage(runner)).toBeLessThanOrEqual(weightedDamage(shambler));
   });
 
   it('rejects negative and unknown bleeding region factors', () => {
@@ -646,6 +743,7 @@ describe('content', () => {
       {
         source: 'heartbeat-fixture.json',
         data: {
+          pools: [{ ...EXERTION_POOL_FIXTURE, id: body.resources.exertion }],
           sounds: [single, pair],
           wearSlots: [...baseRegistry.wearSlots.values()],
           body: events.map((event, index) => ({
@@ -1398,10 +1496,9 @@ describe('content', () => {
       origin: [0, 0, 0],
       turn: 0,
     };
-    const spawned = furnitureOf(
+    const spawned = furnitureSpawns(
       { seed: 1, registry },
-      placement,
-      [0, 0],
+      placedFurniture(placement),
       lootPointsOf(registry, 'fixture', placement, [0, 0]),
     ).find((piece) => piece.spec.type === 'review_pedestal')!;
     expect(spawned.loot.map((item) => item.type)).toEqual(['review_only_item']);
@@ -1641,8 +1738,7 @@ describe('content', () => {
                 {
                   id: 'swipe',
                   weight: 1,
-                  damage: 5,
-                  damageKind: 'blunt',
+                  strike: baseRegistry.actors.get('shambler')!.bashStrike!,
                   hitRegions: [{ region: 'torso', weight: 1 }],
                 },
               ],
@@ -1675,8 +1771,7 @@ describe('content', () => {
                 {
                   id: 'swipe',
                   weight: 1,
-                  damage: 5,
-                  damageKind: 'blunt',
+                  strike: baseRegistry.actors.get('shambler')!.bashStrike!,
                   hitRegions: [{ region: 'torso', weight: 1 }],
                 },
               ],
@@ -1978,9 +2073,12 @@ describe('content references', () => {
 
   it('refuses placement loot whose table rolls a long gun that fits none of its pockets', () => {
     const gun = { id: 'fixture_long_gun', name: 'Long gun', category: 'weapon', weight: 1, size: [2, 9] };
+    const lootContext = { usage: ['Residential'], tier: 'Tier1' };
     const locker = (grid: [number, number]) => ({
       inventory: (base.find((file) => file.source === 'inventory.json')!.data as ContentFile).inventory,
       items: [gun],
+      // The locker's context admits the gun, which isolates the pocket-fit contract.
+      itemEconomy: [{ id: gun.id, usage: lootContext.usage, tiers: [lootContext.tier], notLoot: false }],
       loot: [
         {
           id: 'fixture_guns',
@@ -2001,6 +2099,7 @@ describe('content references', () => {
       templates: [
         {
           id: 'fixture_locker_template',
+          lootContext,
           size: [2, 4, 1],
           palette: { L: { furniture: 'fixture_locker', loot: 'fixture_guns' } },
           layers: [['LL'], ['LL'], ['LL'], ['LL']],
@@ -2335,6 +2434,25 @@ describe('content references', () => {
         message: expect.stringContaining('craft-and-take-apart cycle returns more material than it consumes:'),
       }),
     ]);
+  });
+
+  it('refuses a recipe that builds a powered type which starts with fuel, so building never makes fuel', () => {
+    const fuelled = [...baseRegistry.furniture.values()].find(({ power }) => (power?.fuelLitres ?? 0) > 0)!.id;
+    const floodlight = base
+      .flatMap(({ data }) => (data as { recipes?: { id: string }[] }).recipes ?? [])
+      .find(({ id }) => id === 'build_floodlight')!;
+    const recipe = { ...floodlight, id: 'fixture_build_fuelled', result: { entity: fuelled, count: 1 } };
+    // The fixture lives in its own file, so its issues are told apart from the rest of the content's.
+    const fixtureSource = 'fuelled-build-fixture.json';
+    const baseline = buildRegistry(base).issues;
+    const { issues } = buildRegistry([...base, { source: fixtureSource, data: { recipes: [recipe] } }]);
+    expect(issues.filter((issue) => issue.source === fixtureSource)).toEqual([
+      expect.objectContaining({
+        path: 'recipes[0].result.entity',
+        message: `builds "${fuelled}", whose type starts with fuel`,
+      }),
+    ]);
+    expect(issues.filter((issue) => issue.source !== fixtureSource)).toEqual(baseline);
   });
 
   it('checks result, tool-quality and declared workstation references, not ordinary furniture IDs', () => {
@@ -2802,14 +2920,17 @@ describe('content references', () => {
       takeApart: undefined,
     };
     const [width, height, depth] = furniture.size;
+    const lootContext = { usage: ['Residential'], tier: 'Tier1' };
     const template = {
       id: 'fixture_nonmilitary_site',
+      lootContext,
       size: [width, height, depth],
       palette: { C: { furniture: furniture.id, loot: lootId } },
       layers: Array.from({ length: height }, () => Array.from({ length: depth }, () => 'C'.repeat(width))),
     };
     const actor = structuredClone(baseRegistry.actors.get('shambler')!);
     actor.id = 'fixture_military_looter';
+    actor.wearSlots = [];
     actor.footstepSound = undefined;
     actor.capability = undefined;
     actor.severedItems = {};
@@ -2830,6 +2951,7 @@ describe('content references', () => {
               weight: 1,
               size: [1, 1],
             },
+            { id: 'fixture_civil_item', name: 'Civil item', category: 'material', weight: 1, size: [1, 1] },
             {
               id: 'fixture_blade',
               name: 'Fixture blade',
@@ -2839,18 +2961,28 @@ describe('content references', () => {
               tool: { qualities: { [quality]: level } },
             },
           ],
-          itemEconomy: [{ id: 'fixture_military_item', usage: ['Military'], tiers: ['Tier2'], notLoot: false }],
+          itemEconomy: [
+            { id: 'fixture_military_item', usage: ['Military'], tiers: ['Tier2'], notLoot: false },
+            { id: 'fixture_civil_item', usage: lootContext.usage, tiers: [lootContext.tier], notLoot: false },
+          ],
+          // The table must still name one item the site admits, so the military candidate rides beside a civil one.
           loot: [
             {
               id: lootId,
               rolls: [1, 1],
-              entries: [{ id: 'fixture_military_item', item: 'fixture_military_item', weight: 1 }],
+              entries: [
+                { id: 'fixture_military_item', item: 'fixture_military_item', weight: 1 },
+                { id: 'fixture_civil_item', item: 'fixture_civil_item', weight: 1 },
+              ],
             },
           ],
           furniture: [furniture],
           templates: [template],
           actors: [actor],
           actorFigures: fixtureActorFigures(actor),
+          meleeClasses: [...new Set([actor.bashStrike!, ...actor.attack!.moves.map(({ strike }) => strike)])].map(
+            (id) => baseRegistry.meleeClasses.get(id)!,
+          ),
           sounds,
         },
       },
@@ -2904,11 +3036,11 @@ describe('content references', () => {
             name: 'Clerk',
             cause: 'a clerk',
             model: 'humanoid',
+            wearSlots: ['fixture_missing_slot'],
             figureSeeds: [1],
             spawnWeight: 1,
             canJumpObstacles: true,
             jumpMetresPerSimSecond: 3,
-            strength: 1,
             sounds: actorSounds,
             severedItems: {},
             severedImpulseScale: 1,
@@ -2944,8 +3076,7 @@ describe('content references', () => {
                   id: 'swipe',
                   motion: 'swing',
                   weight: 1,
-                  damage: 5,
-                  damageKind: 'blunt',
+                  strike: baseRegistry.actors.get('shambler')!.bashStrike!,
                   hitRegions: [{ region: 'torso', weight: 1 }],
                 },
               ],
@@ -3020,6 +3151,7 @@ describe('content references', () => {
             },
           },
         ],
+        meleeClasses: [baseRegistry.meleeClasses.get(baseRegistry.actors.get('shambler')!.bashStrike!)!],
         items: [
           {
             id: 'torch_lamp',
@@ -3036,6 +3168,7 @@ describe('content references', () => {
     expect(paths(buildRegistry([referenceDependencies, mod]).issues).sort(compareCodeUnits)).toEqual([
       'actors[0].downed.dismember.quality',
       'actors[0].loot',
+      'actors[0].wearSlots[0]',
       'furniture[1].door.methods.pry.strikeSound',
       'furniture[1].material',
       'items[0].consumableSlot.accepts[0]',
@@ -3053,6 +3186,7 @@ const templateShambler = {
       ),
     ).filter(([key]) => !['loot', 'severedItems', 'footstepSound', 'capability'].includes(key)),
   ),
+  wearSlots: [],
 };
 const templateShamblerSoundIds = new Set(
   Object.values((templateShambler as { sounds?: Record<string, string> }).sounds ?? {}),
@@ -3063,6 +3197,10 @@ const templateSoundDefinitions = (
   }
 ).sounds.filter(({ id }) => templateShamblerSoundIds.has(id));
 const templateDismember = baseRegistry.actors.get('shambler')!.downed!.dismember;
+const shamblerType = baseRegistry.actors.get('shambler')!;
+const templateStrikes = [
+  ...new Set([shamblerType.bashStrike!, ...shamblerType.attack!.moves.map(({ strike }) => strike)]),
+].map((id) => baseRegistry.meleeClasses.get(id)!);
 const templateBase = [
   {
     source: 'template-blocks.json',
@@ -3081,6 +3219,7 @@ const templateBase = [
         { id: 'fixture_door', name: 'Door', size: [1, 1, 1], color: '#7a5534' },
         { id: 'crate', name: 'Crate', size: [2, 2, 2], color: '#7a5534' },
       ],
+      meleeClasses: templateStrikes,
       items: [
         {
           id: 'blade',
@@ -3378,6 +3517,38 @@ describe('templates', () => {
     ).toContainEqual(expect.objectContaining({ path: 'furniture[0].mount' }));
   });
 
+  it('requires a solid host behind every cell of a wide wall mount, not only its anchor', () => {
+    const boards = {
+      source: 'wide-wall-mount-fixture.json',
+      data: {
+        furniture: [
+          {
+            id: 'fixture_board',
+            name: 'Fixture board',
+            size: [3, 1, 1],
+            color: '#2f3d33',
+            mount: 'wall',
+            solid: false,
+            shape: [{ position: [0, 0, 0.875], size: [3, 1, 0.125] }],
+          },
+        ],
+      },
+    };
+    const backed = (wall: string) =>
+      template(
+        [['BBB', wall]],
+        { '.': 'air', '#': 'brick', B: { furniture: 'fixture_board', facing: 'n' } },
+        [3, 1, 2],
+      );
+    expect(buildRegistry([...templateBase, boards, backed('###')]).issues).toEqual([]);
+    const gap = backed('##.');
+    expect(buildRegistry([...templateBase, boards, gap]).issues).toContainEqual({
+      source: gap.source,
+      path: 'templates[0].palette["B"].furniture',
+      message: 'wall mount at [2, 0, 0] needs a solid block behind its back face',
+    });
+  });
+
   it('requires a solid host above every ceiling mount', () => {
     const lamps = {
       source: 'ceiling-mount-fixture.json',
@@ -3500,13 +3671,19 @@ describe('content', () => {
       fragmentShader: ShaderLib.lambert.fragmentShader,
     } as WebGLProgramParametersWithUniforms;
     meshes.material.onBeforeCompile(shader, {} as WebGLRenderer);
-    const paletteInput = shader.uniforms.uCamoPalette!.value as Vector3[];
-    expect(paletteInput.map((color) => color.toArray())).toEqual([
-      [18 / 255, 52 / 255, 86 / 255],
-      [35 / 255, 69 / 255, 103 / 255],
-      [52 / 255, 86 / 255, 120 / 255],
-      [69 / 255, 103 / 255, 137 / 255],
-    ]);
+    const paletteInput = shader.uniforms.uCamoPalette!.value as Float32Array;
+    const colors: number[][] = [];
+    for (let offset = 0; offset < paletteInput.length; offset += 3) {
+      colors.push(Array.from(paletteInput.subarray(offset, offset + 3)));
+    }
+    expect(colors).toEqual(
+      [
+        [18 / 255, 52 / 255, 86 / 255],
+        [35 / 255, 69 / 255, 103 / 255],
+        [52 / 255, 86 / 255, 120 / 255],
+        [69 / 255, 103 / 255, 137 / 255],
+      ].map((color) => color.map(Math.fround)),
+    );
     expect(shader.uniforms.uCamoWashout!.value).toBe(0.37);
     expect((shader.uniforms.uCamoBaseColor!.value as Vector3).toArray()).toEqual([86 / 255, 120 / 255, 154 / 255]);
   });
@@ -3557,6 +3734,7 @@ describe('content', () => {
       model: string;
       joint: string;
       joints: Record<string, string>;
+      clavicle: { model: string };
     }
     interface Rig {
       fore: { parts: string[]; pivot: string };
@@ -3587,7 +3765,15 @@ describe('content', () => {
       capability: undefined,
     }));
     // Only the models the figure row names: the full base pack would cost a whole admission the check does not read.
-    const figureModelIds = new Set([body.model, ...Object.values(limbs).map(({ model }) => model)]);
+    const mountedModels = Object.values(player.armRig as Record<string, { mount?: { model: string } }>).flatMap(
+      (segment) => segment.mount?.model ?? [],
+    );
+    const figureModelIds = new Set([
+      body.model,
+      body.clavicle.model,
+      ...Object.values(limbs).map(({ model }) => model),
+      ...mountedModels,
+    ]);
     const models = base.flatMap(
       ({ data }) => (data as { models?: { id: string }[] }).models?.filter(({ id }) => figureModelIds.has(id)) ?? [],
     );
@@ -3632,31 +3818,38 @@ describe('content', () => {
 
   it('reports an arm-model part that turns with no arm rig segment, or with more than one', () => {
     const figuresFile = base.find(({ source }) => source === 'figures-player.json')!;
-    type Rig = Record<string, { parts: string[] }>;
+    type Rig = Record<string, { parts: string[]; mount?: { model: string } }>;
     interface Model {
       id: string;
       parts: Record<string, unknown>;
     }
     const player = (figuresFile.data as { figures: Record<string, unknown>[] }).figures[0]!;
-    const { body, limbs } = player as { body: { model: string }; limbs: Record<string, { model: string }> };
+    const { body, limbs } = player as {
+      body: { model: string; clavicle: { model: string } };
+      limbs: Record<string, { model: string }>;
+    };
     const baseModels = base.flatMap(({ data }) => (data as { models?: Model[] }).models ?? []);
     const modelOf = (id: string) => baseModels.find((model) => model.id === id)!;
     // The fixture arms keep the player arm's anchors, which the rest of the row names, and own every part name.
     const playerArm = modelOf(limbs.rightArm!.model);
     const [partShape] = Object.values(playerArm.parts);
-    const segmentParts = Object.fromEntries(ARM_SEGMENTS.map((segment) => [segment, `fixture_${segment}`]));
+    const playerRig = player.armRig as Rig;
+    // A segment drawn from its own model keeps that model's parts; the rule checks each model's parts on their own.
+    const armSegments = ARM_SEGMENTS.filter((segment) => playerRig[segment]!.mount === undefined);
+    const segmentModels = ARM_SEGMENTS.flatMap((segment) => playerRig[segment]!.mount?.model ?? []);
+    const segmentParts = Object.fromEntries(armSegments.map((segment) => [segment, `fixture_${segment}`]));
     const fixtureArm = (id: string, parts: string[]) => ({
       ...playerArm,
       id,
       parts: Object.fromEntries(parts.map((part) => [part, partShape])),
     });
-    const playerRig = player.armRig as Rig;
     const rig = {
       ...playerRig,
       ...Object.fromEntries(
-        ARM_SEGMENTS.map((segment) => [segment, { ...playerRig[segment], parts: [segmentParts[segment]] }]),
+        armSegments.map((segment) => [segment, { ...playerRig[segment], parts: [segmentParts[segment]] }]),
       ),
     };
+    const [firstSegment, lastSegment] = [armSegments[0]!, armSegments.at(-1)!];
     const armed = (model: string) => ({
       ...limbs,
       leftArm: { ...limbs.leftArm, model },
@@ -3667,10 +3860,19 @@ describe('content', () => {
       { limbs: armed('fixture_arm_strapped'), armRig: rig },
       {
         limbs: armed('fixture_arm'),
-        armRig: { ...rig, thumb: { ...rig.thumb, parts: ['fixture_thumb', 'fixture_hand'] } },
+        armRig: {
+          ...rig,
+          [lastSegment]: { ...rig[lastSegment], parts: [segmentParts[lastSegment], segmentParts[firstSegment]] },
+        },
       },
     ].map((change, index) => ({ ...player, ...change, id: `fixture_figure_${index}`, capability: undefined }));
-    const otherModelIds = new Set([body.model, limbs.leftLeg!.model, limbs.rightLeg!.model]);
+    const otherModelIds = new Set([
+      body.model,
+      body.clavicle.model,
+      limbs.leftLeg!.model,
+      limbs.rightLeg!.model,
+      ...segmentModels,
+    ]);
     const models = [
       ...[...otherModelIds].map(modelOf),
       fixtureArm('fixture_arm', Object.values(segmentParts)),
@@ -3684,7 +3886,7 @@ describe('content', () => {
     expect(paths).toEqual([
       'figures[1].limbs.leftArm.model',
       'figures[1].limbs.rightArm.model',
-      'figures[2].armRig.thumb.parts[1]',
+      `figures[2].armRig.${lastSegment}.parts[1]`,
     ]);
   });
 

@@ -4,6 +4,10 @@
       "actionMenu": {
         "deadZonePixels": 30,
         "directions": {
+          "body": {
+            "dismember": 270,
+            "finish-off": 90
+          },
           "cell": {
             "cut": 45,
             "repair": 90,
@@ -23,7 +27,8 @@
             "take_apart": 270
           },
           "gun": {
-            "press-check": 0
+            "press-check": 0,
+            "shut-cover": 90
           },
           "held": {
             "consumable:unload": 180,
@@ -31,8 +36,13 @@
             "magazine:strip": 135,
             "open-can": 90,
             "own": 0,
+            "place": 315,
             "sharpen": 45,
             "treat": 270
+          },
+          "item": {
+            "pull-pin": 180,
+            "wield": 0
           },
           "treat": {
             "head": 0,
@@ -41,6 +51,9 @@
             "rightArm": 60,
             "rightLeg": 135,
             "torso": 180
+          },
+          "vehicle": {
+            "get_in": 0
           }
         },
         "entryCap": 8,
@@ -119,6 +132,7 @@
           "chamberSpent": "There's a spent case in the chamber",
           "changeMagazine": "Change magazine",
           "charge": "Charge {gun}",
+          "coverShut": "The port cover is shut",
           "cylinderClosed": "The cylinder is closed",
           "cylinderDetail": "Cylinder: {loaded}/{chambers} loaded",
           "cylinderOpen": "The cylinder is open",
@@ -137,17 +151,18 @@
           "rack": "Rack {gun}",
           "removeMagazine": "Remove magazine",
           "retainedRoundDetail": "Retained round: {round}",
+          "shutCover": "Shut {gun} port cover",
           "spentCase": "spent case",
           "takesNoMagazine": "It takes no magazine",
-          "tubeDetail": "Tube: {count}/{capacity} shells"
+          "tubeDetail": "Tube: {count}/{capacity} shells",
+          "unworked": "I can't work this gun"
         },
         "hints": {
           "activate": "{key}: activate {name}",
           "buildHere": "{key}: build {name} here",
           "cancel": "Cancel ({key})",
-          "downedBody": "{key}: {finish} · {key} (hold): dismember",
-          "downedBodyRefused": "{key}: {finish} · {key} (hold): dismember — {reason}",
           "groundItem": "{key}: pocket {item} · {key} (hold): wield",
+          "groundItemActions": "{key}: pocket {item} · {key} (hold): actions",
           "setDown": "{key}: set down {name}"
         },
         "infection": {
@@ -158,6 +173,7 @@
         },
         "itemActions": {
           "openCan": "Open can",
+          "place": "Place",
           "stripRound": "Strip a round",
           "swing": "Swing",
           "use": "Use"
@@ -265,11 +281,13 @@
           "unpack": "Unpack {item}"
         },
         "vehicleParts": {
+          "doorShut": "The door's shut",
           "inTheWay": {
             "other": "Something's in the way",
             "player": "I'm in the way"
           },
-          "operate": "{action} the {part}"
+          "operate": "{action} the {part}",
+          "seated": "I'm already sitting"
         }
       },
       "audioVolumes": {
@@ -358,6 +376,7 @@
         "alreadyUnlocked": "It's already unlocked",
         "alreadyWearing": "I'm already wearing it",
         "alreadyWorking": "I'm already working on it",
+        "attachOne": "I'm holding several items together",
         "barDoorOpen": "I can't bar an open door",
         "barredOtherSide": "It's barred from the other side",
         "beamSpanDetail": "Gap at least {length} m. This beam spans {span} m.",
@@ -374,6 +393,11 @@
         "busyForcing": "I'm forcing the door",
         "busyReading": "I'm reading",
         "busyTreating": "I'm tending a wound",
+        "cablePaidOut": "I'm already paying out a cable",
+        "cablePluggedIn": "It's plugged in",
+        "cableStartsHere": "The cable starts here",
+        "cableTooShort": "The cable won't reach",
+        "cannotAttach": "There's nothing to fasten the {item} with",
         "cantBar": "I can't bar this door",
         "cantBoard": "That doesn't fit here",
         "cantDouse": "It can't be doused",
@@ -424,6 +448,8 @@
         "materialsChanged": "My materials have changed",
         "needsBothHands": "It needs both hands",
         "needsSling": "It needs a sling to go on my shoulder",
+        "noActivation": "There's nothing to activate on the {item}",
+        "noCablePaidOut": "I'm not paying out a cable",
         "noConsumable": "There's no {item} in it",
         "noCurtain": "There's no curtain",
         "noFittingPart": "I have nothing that fits there",
@@ -441,8 +467,10 @@
         "notDoor": "It isn't a door",
         "notInHands": "I'm not holding the {item}",
         "notLight": "It isn't a light",
+        "notPowered": "It takes no power",
         "notSearched": "I haven't searched it",
         "notTired": "I'm not tired",
+        "notWearable": "It isn't made to be worn",
         "notWindow": "It isn't a window",
         "nothingToCut": "I have nothing that will cut it",
         "nothingToFit": "I'm not holding anything it fits",
@@ -522,7 +550,9 @@
       "furnitureMoveMessages": {
         "barricaded": "Something's in the doorway",
         "blocksLadder": "It would block the ladder",
+        "cabled": "A cable's plugged into it",
         "carryInstead": "I can carry it instead",
+        "charged": "There's a charge on it",
         "coversHatch": "It would cover the hatch",
         "emptyHands": "I'm not carrying anything",
         "fallsOnOther": "What's on top would fall on someone",
@@ -558,11 +588,13 @@
       "screenText": {
         "actionMenu": {
           "back": "Back",
-          "treat": "Treat"
+          "pullPin": "Pull pin",
+          "treat": "Treat",
+          "wield": "Wield"
         },
         "attachmentSlot": {
           "light-mount": "Light mount",
-          "muzzle": "Muzzle",
+          "muzzle": "Muzzle {number}",
           "rail-bottom": "Bottom rail {number}",
           "rail-side": "Side rail {number}",
           "rail-top": "Top rail {number}",
@@ -574,6 +606,15 @@
           "ui": "UI",
           "world": "World"
         },
+        "cable": {
+          "connect": "Connect cable",
+          "loose": "Cable: loose end",
+          "paidOut": "Cable: paid out",
+          "payOut": "Pay out {item}",
+          "short": "Cable: {piece}, won't reach",
+          "takeUp": "Take up cable",
+          "to": "Cable: {piece}"
+        },
         "charger": {
           "collect": "Collect",
           "idle": "Idle",
@@ -584,6 +625,14 @@
           "running": "Charging",
           "start": "Start",
           "stop": "Stop"
+        },
+        "consumerSupply": {
+          "idle": "Idle",
+          "noSupply": "No power",
+          "off": "Off",
+          "overloaded": "Overloaded",
+          "powered": "Powered",
+          "unwired": "Not wired in"
         },
         "crafting": {
           "all": "All",
@@ -669,7 +718,7 @@
           "feedback": "Send feedback",
           "heading": "You died",
           "lootCount": "{count} × {item}",
-          "newWorld": "New world",
+          "newCharacter": "New character",
           "noLoot": "none",
           "seed": "World seed: {seed}",
           "spanLong": "{hrs} h {mins} min",
@@ -678,7 +727,8 @@
         },
         "emote": {
           "gun": "Gun",
-          "press-check": "Press-check"
+          "press-check": "Press-check",
+          "shut-cover": "Shut cover"
         },
         "handling": {
           "castPreparing": "Preparing {spell}",
@@ -933,7 +983,6 @@
           "checkingSaves": "Checking saved worlds…",
           "checkingStorage": "Checking browser save storage…",
           "chooseHand": "Choose a valid dominant hand before starting a new character.",
-          "clockRatioMismatch": "the save was made under a different clock ratio",
           "continueUnavailable": "Continue was requested, but no compatible saved world is available.",
           "continued": "Saved world continued.",
           "corrupt": "{error}; raw records are available for export.",
@@ -970,9 +1019,12 @@
           "refusedHint": "{hint} — see choices on the right.",
           "reloadSession": "Reload saved world",
           "replaceSaved": "New character — replace saved world",
+          "replaceWorld": "Replace {world}?",
+          "retirementConflict": "Old world changed in another session; kept.",
           "saveFailed": "Save failed",
           "saveFailedFor": "Save failed ({reason}): {error}",
           "saved": "Saved generation {generation} · {reason}",
+          "savedWorld": "Saved world",
           "scanning": "Scanning saved-world versions…",
           "snapshotExportFailed": "Could not export current snapshot: {error}",
           "snapshotExported": "Current world snapshot exported.",
@@ -990,9 +1042,12 @@
           "unreadable": "Saved world unreadable and left untouched: {error}",
           "unreadableVersion": "unreadable version metadata",
           "validCorruptSlots": "A valid generation is available; corrupt inactive slot(s) {slots} are retained.",
-          "version": "{build} · {digest}"
+          "version": "{build} · {digest}",
+          "worldFacts": "Day {day}, saved {savedRealTimeOfDay}",
+          "worldName": "World name (optional)"
         },
         "startup": {
+          "debugPack": "Pack needs debug: {name}",
           "debugStart": "Start needs debug: {name}",
           "linkRefused": "Unknown link setting: {name}",
           "missingEntryDefault": "No entry start is available",
@@ -1028,6 +1083,7 @@
         "vehicle": {
           "assembly": "Vehicle",
           "empty": "{site}: empty",
+          "getIn": "Get in",
           "heading": "{vehicle} · {distance} m",
           "inspect": "{key}: inspect the {part} ({vehicle})",
           "install": "Fit {part}",
@@ -1035,11 +1091,11 @@
           "noPart": "No part in reach fits",
           "operate": "{key}: {action} the {part} ({vehicle}) · {key} (hold): inspect",
           "remove": "Remove",
-          "removing": "Removing {part}"
+          "removing": "Removing {part}",
+          "seat": "{key}: inspect the {part} ({vehicle}) · {key} (hold): get in"
         },
         "win": {
           "export": "Export attempt",
-          "freshAttempt": "Fresh attempt on this seed",
           "heading": "You won",
           "newWorld": "New world",
           "played": "Elapsed game hours: {hrs}",
@@ -1054,7 +1110,8 @@
         "worldLoading": {
           "failed": "Unable to load the world: {error}",
           "loading": "Loading world…",
-          "reload": "Reload game"
+          "reload": "Reload game",
+          "slow": "Still preparing graphics"
         },
         "worldService": {
           "boardUp": "Board up",
@@ -1066,7 +1123,8 @@
           "takeApart": "Work on"
         }
       },
-      "spacing": 1
+      "spacing": 1,
+      "worldNameMaxLength": 80
     }
   ]
 }

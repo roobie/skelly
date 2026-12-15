@@ -5,19 +5,11 @@ import { contentVehicleBlocks } from '@skelly/engine/internal/core/vehicleShapeS
 import { BLOCK_SIZE } from '@skelly/engine/world';
 import { expect, it } from 'vitest';
 import { baseSources } from '../src/product/content.ts';
+import { vehicleContent } from './fixtures/vehicleContent.ts';
 
 // Only the vehicle content the fixture's part needs, so this case loads no furniture of its own: a removal defect
 // shows here as this case's failure rather than as a base content load error.
-const VEHICLE_SOURCES = [
-  'vehicles.json',
-  'ground-vehicles-sounds.json',
-  'models-items.json',
-  'inventory.json',
-  'item-wear.json',
-  'natural-sounds.json',
-  'sounds-impact.json',
-];
-const sources = baseSources.filter(({ source }) => VEHICLE_SOURCES.some((file) => source.endsWith(`/${file}`)));
+const sources = vehicleContent(baseSources);
 
 it('clears a removed fitting’s cells, leaving what a build without it blocks', () => {
   // Any content part, and a copy stacked clear above it: the copy shares the part's columns, so taking it off moves

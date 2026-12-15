@@ -1,11 +1,22 @@
 import type { FurnitureDef } from '@skelly/engine/content';
 import type { SkyVolume } from '@skelly/engine/internal/core/skylight.ts';
+import type { SkyBounds } from '@skelly/engine/sky';
 import { sampleSky } from '@skelly/engine/sky';
 import { BLOCK_SIZE, type BlockEntity, type Vec3 } from '@skelly/engine/world';
-import { BoxGeometry, Matrix3, Matrix4, type Mesh, type MeshLambertMaterial, Quaternion, Vector3 } from 'three';
+import {
+  BoxGeometry,
+  BufferAttribute,
+  BufferGeometry,
+  Matrix3,
+  Matrix4,
+  type Mesh,
+  type MeshLambertMaterial,
+  Quaternion,
+  Vector3,
+} from 'three';
 import { expect, it } from 'vitest';
 import { FurnitureMeshes } from '../src/render/furniture.ts';
-import { addSkyCellAnchors, SKY_ANCHOR_ATTRIBUTE } from '../src/render/skyAnchor.ts';
+import { addSkyCellAnchors, OwnGeometry, SKY_ANCHOR_ATTRIBUTE } from '../src/render/skyAnchor.ts';
 
 // A slim shaft and a crossarm standing in a wide envelope: the shaft's faces are set back from the envelope's
 // edge by more than the half block the receiver steps out along its normal.
@@ -90,7 +101,7 @@ const blockedSamples = (
   blocked: (x: number, y: number, z: number) => boolean,
   blockSize: number,
 ): string[] => {
-  addSkyCellAnchors(geometry, { toWorld, blocked, own: [], blockSize });
+  addSkyCellAnchors(geometry, { toWorld, blocked, own: new OwnGeometry([]), blockSize });
   const anchor = geometry.getAttribute(SKY_ANCHOR_ATTRIBUTE)!;
   const normal = geometry.getAttribute('normal');
   const normalToWorld = new Matrix3().getNormalMatrix(toWorld);
@@ -128,6 +139,50 @@ it('steps a surface in an open cell past blocked cells its normal meets within t
   expect(blockedSamples(new BoxGeometry(1, 0.1, 1), toWorld, blocked, 0.5)).toEqual([]);
 });
 
+/** Own geometry as testing every box on the ray reads it: the nearest entry ahead of the origin. */
+const everyBox = (boxes: readonly SkyBounds[]): Pick<OwnGeometry, 'firstEntry'> => ({
+  firstEntry: (from, direction) =>
+    Math.min(
+      Number.POSITIVE_INFINITY,
+      ...boxes.map(({ min, max }) => {
+        const [near, far] = [0, 1, 2].reduce(
+          ([enter, leave], axis) => {
+            const [start, step] = [from.getComponent(axis), direction.getComponent(axis)];
+            if (step === 0) {
+              return start < min[axis]! || start > max[axis]! ? [1, 0] : [enter, leave];
+            }
+            const [a, b] = [(min[axis]! - start) / step, (max[axis]! - start) / step];
+            return [Math.max(enter, Math.min(a, b)), Math.min(leave, Math.max(a, b))];
+          },
+          [Number.NEGATIVE_INFINITY, Number.POSITIVE_INFINITY],
+        );
+        return near > 1e-4 && near <= far ? near : Number.POSITIVE_INFINITY;
+      }),
+    ),
+});
+
+it('stops a search at own geometry met just past its reach exactly as testing every box does', () => {
+  // A surface searching along +x through blocked cells finds cell 3 open at its last steps, while its own box,
+  // entered just past the search's reach, still cuts the sample short.
+  const blocked = (x: number) => x < 3;
+  const box = { min: [3.15, -1, -1] as Vec3, max: [4, 1, 1] as Vec3 };
+  const surface = () => {
+    const geometry = new BufferGeometry();
+    geometry.setAttribute('position', new BufferAttribute(new Float32Array([0.6, 0, 0]), 3));
+    geometry.setAttribute('normal', new BufferAttribute(new Float32Array([1, 0, 0]), 3));
+    return geometry;
+  };
+  const anchorWith = (own: Pick<OwnGeometry, 'firstEntry'>) => {
+    const geometry = surface();
+    addSkyCellAnchors(geometry, { toWorld: new Matrix4(), blocked, own, blockSize: 1 });
+    return [...geometry.getAttribute(SKY_ANCHOR_ATTRIBUTE).array];
+  };
+  const exact = anchorWith(everyBox([box]));
+
+  expect(exact, 'own geometry stops this search').not.toEqual(anchorWith(everyBox([])));
+  expect(anchorWith(new OwnGeometry([box]))).toEqual(exact);
+});
+
 it("never carries a surface's sky sample past its own body's geometry", () => {
   // A cabin of blocked cells three layers high under a thin roof panel, and a seat whose top lies in the top layer:
   // the open cell above the roof is within reach, but the seat sees the roof, not that sky.
@@ -135,7 +190,7 @@ it("never carries a surface's sky sample past its own body's geometry", () => {
   const roof = { min: [0, 2.75, 0] as Vec3, max: [4, 2.875, 4] as Vec3 };
   const seat = new BoxGeometry(1, 0.2, 1);
   const toWorld = new Matrix4().makeTranslation(1, 1, 1);
-  addSkyCellAnchors(seat, { toWorld, blocked, own: [roof], blockSize: 0.5 });
+  addSkyCellAnchors(seat, { toWorld, blocked, own: new OwnGeometry([roof]), blockSize: 0.5 });
   const anchor = seat.getAttribute(SKY_ANCHOR_ATTRIBUTE)!;
   const normal = seat.getAttribute('normal');
   const samples: number[] = [];

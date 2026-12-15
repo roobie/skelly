@@ -28,8 +28,6 @@ const modes = Object.freeze({
   'stairs-lighting-atlas': 'pixel',
   'main-first-mesh': 'pixel',
   reading: 'render-free',
-  'firefox-ui': 'render-free',
-  'firefox-first-click': 'render-free',
   'render-probe': 'pixel',
   'building-sheet': 'pixel',
   'vehicle-feasibility': 'render-free',

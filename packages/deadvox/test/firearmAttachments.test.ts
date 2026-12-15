@@ -9,7 +9,7 @@ import { FirearmMechanics } from '@skelly/engine/internal/game/firearmHandling.t
 import { defOf, HandlingQueue, Inventory, weightOf } from '@skelly/engine/inventory';
 import { describe, expect, it } from 'vitest';
 import { baseRegistry as loadBaseRegistry } from './baseRegistry.ts';
-import { withDefaultAttachment } from './firearmAttachmentFixture.ts';
+import { firearmCertifyingItem, firearmWithDefaults, withDefaultAttachment } from './firearmAttachmentFixture.ts';
 
 const baseRegistry = loadBaseRegistry();
 const freshRegistry = () => ({
@@ -18,8 +18,10 @@ const freshRegistry = () => ({
   models: new Map(baseRegistry.models),
 });
 
+const DEFAULTED_RIFLE = firearmWithDefaults(baseRegistry).id;
+
 const exportedDefault = (registry: Registry) => {
-  const firearmModel = registry.models.get(defOf(registry, 'rifle_assault').model!)!;
+  const firearmModel = registry.models.get(defOf(registry, DEFAULTED_RIFLE).model!)!;
   const [attachment] = firearmModel.gun?.attachments ?? [];
   if (!attachment) {
     throw new Error('Fixture firearm has no exported default attachment');
@@ -40,13 +42,17 @@ const fixture = (massKg = 0.4) => {
   const item = { ...exported.item, weight: massKg * 1000 };
   registry.items.set(item.id, item);
   const inventory = new Inventory(registry);
-  return { registry, inventory, rifle: inventory.create('rifle_assault'), ...exported, item };
+  return { registry, inventory, rifle: inventory.create(DEFAULTED_RIFLE), ...exported, item };
 };
 
-const attachmentFixture = (itemType: string) => {
-  const fitted = withDefaultAttachment(baseRegistry, 'rifle_assault', itemType);
+/** The attachment fitted as a default, by default on a gun that certifies it and ships with none of its own. */
+const attachmentFixture = (
+  itemType: string,
+  firearmType = firearmCertifyingItem(baseRegistry, itemType, { defaults: false }),
+) => {
+  const fitted = withDefaultAttachment(baseRegistry, firearmType, itemType);
   const inventory = new Inventory(fitted.registry);
-  const rifle = inventory.create('rifle_assault');
+  const rifle = inventory.create(firearmType);
   if (slotsReason(fitted.registry, rifle.type, rifle.slots)) {
     throw new Error('Factory-created fitted attachment is not accepted by slotsReason');
   }
@@ -147,7 +153,7 @@ describe('muzzle load', () => {
   });
 
   it('maps the foregrip to improved aim and stance response', () => {
-    const fitted = attachmentFixture('foregrip');
+    const fitted = attachmentFixture('foregrip', firearmCertifyingItem(baseRegistry, 'foregrip'));
 
     const response = firearmAttachmentResponse(fitted.registry, fitted.rifle);
 

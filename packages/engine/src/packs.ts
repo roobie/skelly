@@ -32,6 +32,7 @@ export {
   bundledModIdsFromUrl,
   bundledModsFrom,
   practiceModId,
+  type StartModRequest,
   selectBundledMods,
   startModFromUrl,
 } from './game/bundledMods.ts';

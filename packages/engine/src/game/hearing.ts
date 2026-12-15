@@ -80,7 +80,7 @@ export class Hearing {
     return [...this.recentSounds];
   }
 
-  audibility(sound: SoundDef, positionMetres: Vec3, listenerRelative: boolean): Audibility {
+  audibility(sound: Pick<SoundDef, 'category' | 'wall'>, positionMetres: Vec3, listenerRelative: boolean): Audibility {
     const headLocked = listenerRelative || sound.category === 'ui';
     if (headLocked) {
       return {

@@ -1,8 +1,10 @@
 import { contentVehicleFrame, type FurnitureDef, type Registry, type VehicleFittingDef } from '@skelly/engine/content';
+import { seatedPose } from '@skelly/engine/vehicles';
 import { BLOCK_SIZE, type BlockEntity, rotationOf } from '@skelly/engine/world';
 import { BoxGeometry, Group, Matrix4, Mesh, MeshLambertMaterial, type Object3D, Vector3 } from 'three';
 import { applyItemStateLook } from './itemStateLook.ts';
 import type { ModelLibrary } from './models.ts';
+import { kitSite } from './vehicles.ts';
 
 /** A furniture def's vehicle: its content blueprint and the fittings the wreck is without. */
 export type VehicleLook = NonNullable<FurnitureDef['vehicle']>;
@@ -64,7 +66,24 @@ const contentPart = (fitting: VehicleFittingDef, content: ContentVehicleView): G
 };
 
 /**
- * A blueprint's fitted part models, cached per blueprint and `removed` set, in the piece's pose. The parts' own
+ * One kept fitting's factory load-out, each item's model seated at its slot as a parked build draws it (`vehicles.ts`,
+ * `kitSite`). An item draws once its model loads; `contentDisplay` asks only once the fitting's part has drawn.
+ */
+const contentKit = (fitting: VehicleFittingDef, content: ContentVehicleView): Group | undefined =>
+  kitSite(
+    { position: fitting.at, yaw: 0 },
+    Object.entries(fitting.stowed ?? {}).flatMap(([slot, type]) => {
+      const itemModel = content.registry.items.get(type)?.model;
+      const model = itemModel === undefined ? undefined : content.models.part(itemModel);
+      const mirror = fitting.mirror === true;
+      return model
+        ? [{ pose: seatedPose(content.registry, { owner: fitting.part, slot, item: type, mirror }), model }]
+        : [];
+    }),
+  );
+
+/**
+ * A blueprint's fitted part models and their load-outs, cached per blueprint and `removed` set, in the piece's pose. The parts' own
  * models are authored in the model frame — z forward, y up, the near side at −x, metres, origin at the vehicle's
  * ground centre — and the piece's front is local −z, so each part turns 180° about y when it is placed. The kept
  * parts stand in the piece by `packages/engine/src/core/vehicleShapeSolid.ts`, `contentVehicleFrame`, the frame its
@@ -84,12 +103,18 @@ const contentDisplay = (look: VehicleLook, content: ContentVehicleView): Group =
     const { cx, cy, cz } = contentVehicleFrame(content.registry, look);
     const centre = new Group();
     centre.position.set(cx, -cy, cz);
-    for (const fitting of content.registry.vehicleBlueprints.get(look.blueprint)?.fittings ?? []) {
-      if (!look.removed.includes(fitting.id)) {
-        const holder = contentPart(fitting, content);
-        if (holder) {
-          centre.add(holder);
-        }
+    const kept = (content.registry.vehicleBlueprints.get(look.blueprint)?.fittings ?? []).filter(
+      ({ id }) => !look.removed.includes(id),
+    );
+    for (const fitting of kept) {
+      // Kit waits for its part, as a parked build's does, so it never hangs on a part not yet drawn.
+      const part = contentPart(fitting, content);
+      const kit = part && contentKit(fitting, content);
+      if (part) {
+        centre.add(part);
+      }
+      if (kit) {
+        centre.add(kit);
       }
     }
     centre.rotation.y = Math.PI;
@@ -98,6 +123,13 @@ const contentDisplay = (look: VehicleLook, content: ContentVehicleView): Group =
   }
   return group.clone();
 };
+
+/** The part and load-out models a vehicle look is drawn with. */
+export const vehicleLookModels = (look: VehicleLook, registry: Registry): string[] =>
+  (registry.vehicleBlueprints.get(look.blueprint)?.fittings ?? [])
+    .filter(({ id }) => !look.removed.includes(id))
+    .flatMap(({ part, stowed }) => [part, ...Object.values(stowed ?? {})])
+    .flatMap((type) => registry.items.get(type)?.model ?? []);
 
 /**
  * Renders a furniture def's vehicle look in the piece's pose, standing on the piece's own floor. Collision turns the
