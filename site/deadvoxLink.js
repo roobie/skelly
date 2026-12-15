@@ -352,7 +352,8 @@ const addWorldBenchParams = (hash, d) => {
     hash.plan = d.plan.replaceAll(':', ',').split(',').map(Number);
   }
   if (d.worldIndex !== '0') {
-    hash.i = Number(d.worldIndex);
+    // The game runs each plan entry once per scale before it reads the run index, so an entry starts at its first scale.
+    hash.i = Number(d.worldIndex) * Math.max(1, scales.length);
   }
   if (d.quick) {
     hash.quick = true;

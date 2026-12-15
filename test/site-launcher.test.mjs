@@ -425,6 +425,15 @@ describe('site launchers track the games’ URL parameters', () => {
     assert.deepEqual(linkStart(urlOf(debugPlay)), start, 'the debug play link starts at its site and time');
   });
 
+  it('starts a world bench plan entry at its first render scale in the run index', () => {
+    const hash = readHash(urlOf({ bench: '1', plan: '1:64,0.5:96', worldIndex: '1', renderScales: '1,0.75,0.5' }).hash);
+    assert.ok('hash' in hash);
+    assert.equal(hash.hash.i, 3);
+    const unscaled = readHash(urlOf({ bench: '1', plan: '1:64,0.5:96', worldIndex: '1' }).hash);
+    assert.ok('hash' in unscaled);
+    assert.equal(unscaled.hash.i, 1);
+  });
+
   it('carries every bench run setting it is given in the link hash', () => {
     /** @type {Record<string, [Partial<LinkState>, string[]]>} */
     const links = {
