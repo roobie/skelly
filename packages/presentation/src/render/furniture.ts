@@ -262,9 +262,7 @@ export class FurnitureMeshes {
       changed.add(entity);
     }
     if (modelsArrived) {
-      for (const entity of this.piecesWithArrivedModels()) {
-        changed.add(entity);
-      }
+      this.addPiecesAwaitingModels(changed);
     }
     for (const entity of changed) {
       this.restage(entity, entities, redraw);
@@ -352,8 +350,13 @@ export class FurnitureMeshes {
     }
   }
 
-  private piecesWithArrivedModels(): BlockEntity[] {
-    return [...this.pieces].filter(([, piece]) => this.awaitedModelLoaded(piece)).map(([entity]) => entity);
+  /** Adds each piece staged without a model, which `restage` keeps unless one of them has loaded. */
+  private addPiecesAwaitingModels(changed: Set<BlockEntity>): void {
+    for (const [entity, piece] of this.pieces) {
+      if (piece.loading?.length) {
+        changed.add(entity);
+      }
+    }
   }
 
   /** Whether a model the piece was staged without has loaded since, so only the wrecks that use it are drawn again. */

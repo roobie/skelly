@@ -15,6 +15,7 @@ import {
   type Object3D,
 } from 'three';
 import { describe, expect, it } from 'vitest';
+import { baseContentSources } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
 import { buildFixtureRegistry, FIXTURE_MATERIAL, fixtureBreach } from './economyFixtures.ts';
 
@@ -313,21 +314,75 @@ describe('furniture batches', () => {
     furniture.dispose();
   });
 
+  /**
+   * Two test-owned vehicle looks: each draws a part model of its own and both draw one shared part model. They copy a
+   * shipped vehicle's furniture, fitting and part, which content is only found by what it does.
+   */
+  const twoLooks = () => {
+    const base = baseRegistry();
+    const shippedDef = [...base.furniture.values()].find((candidate) => candidate.vehicle)!;
+    const shippedBlueprint = base.vehicleBlueprints.get(shippedDef.vehicle!.blueprint)!;
+    const shippedFitting = shippedBlueprint.fittings.find(({ part }) => base.items.get(part)?.model !== undefined)!;
+    const shippedItem = base.items.get(shippedFitting.part)!;
+    const shippedModel = base.models.get(shippedItem.model!)!;
+    const kinds = ['own_first', 'own_second', 'shared'] as const;
+    const modelId = (kind: string) => `fixture_wreck_${kind}_model`;
+    const partId = (kind: string) => `fixture_wreck_${kind}_part`;
+    const blueprint = (id: string, kind: (typeof kinds)[number]) => ({
+      ...shippedBlueprint,
+      id,
+      fittings: [kind, 'shared'].map((each) => ({
+        ...shippedFitting,
+        id: `fixture_${each}`,
+        part: partId(each),
+        stowed: undefined,
+        supportedBy: [],
+      })),
+    });
+    const def = (id: string, blueprintId: string) => ({
+      ...shippedDef,
+      id,
+      vehicle: { ...shippedDef.vehicle!, blueprint: blueprintId, removed: [] },
+    });
+    const { registry, issues } = buildFixtureRegistry([
+      ...baseContentSources(),
+      {
+        source: 'wreck-looks-fixture.json',
+        data: {
+          models: kinds.map((kind) => ({ ...shippedModel, id: modelId(kind) })),
+          items: kinds.map((kind) => ({
+            ...shippedItem,
+            id: partId(kind),
+            name: `Fixture wreck ${kind}`,
+            model: modelId(kind),
+          })),
+          vehicleBlueprints: [
+            blueprint('fixture_wreck_first', 'own_first'),
+            blueprint('fixture_wreck_second', 'own_second'),
+          ],
+          furniture: [
+            def('fixture_wreck_first', 'fixture_wreck_first'),
+            def('fixture_wreck_second', 'fixture_wreck_second'),
+          ],
+        },
+      },
+    ]);
+    if (issues.some(({ source }) => source === 'wreck-looks-fixture.json')) {
+      throw new Error(JSON.stringify(issues));
+    }
+    return {
+      registry,
+      first: registry.furniture.get('fixture_wreck_first')!,
+      second: registry.furniture.get('fixture_wreck_second')!,
+      own: [modelId('own_first'), modelId('own_second')] as const,
+      shared: modelId('shared'),
+    };
+  };
+
   /** Two wrecks of different looks, drawn from a library whose models load one at a time, as they stream in during play. */
   const wrecksStreaming = async () => {
     const { ModelLibrary } = await import('@skelly/presentation/internal/render/models.ts');
-    const { vehicleLookModels } = await import('@skelly/presentation/internal/render/workshopVehicle.ts');
-    const registry = baseRegistry();
-    const [first, second] = [
-      ...new Map(
-        [...registry.furniture.values()]
-          .filter((candidate) => candidate.vehicle)
-          .map((candidate) => [candidate.vehicle!.blueprint, candidate]),
-      ).values(),
-    ] as [FurnitureDef, FurnitureDef];
-    const modelsOf = (def: FurnitureDef) => vehicleLookModels(def.vehicle!, registry);
-    const ownTo = (def: FurnitureDef, other: FurnitureDef) =>
-      modelsOf(def).filter((model) => !modelsOf(other).includes(model));
+    const { registry, first, second, own, shared } = twoLooks();
     const entities = new BlockEntities(registry);
     const [firstWreck, secondWreck] = [first, second].map(
       (def, index) => entities.add({ type: def.id, size: def.size, pos: [1 + index * 8, 1, 1], facing: 'n' })!,
@@ -359,9 +414,9 @@ describe('furniture batches', () => {
       furniture,
       firstWreck,
       secondWreck,
-      firstOwn: ownTo(first, second)[0]!,
-      secondOwn: ownTo(second, first)[0]!,
-      shared: modelsOf(first).find((model) => modelsOf(second).includes(model))!,
+      firstOwn: own[0],
+      secondOwn: own[1],
+      shared,
       arrive,
       drawsModel,
       meshOf: (wreck: BlockEntity) => pieces.get(wreck)!.mesh,
