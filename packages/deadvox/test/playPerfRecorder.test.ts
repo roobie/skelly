@@ -121,13 +121,24 @@ describe('play performance recorder', () => {
     expect(segments.map((segment) => segment.frames)).toEqual([2]);
   });
 
-  it('keeps an unbounded run of suspended frames in memory bounded by the cap', () => {
-    const recorder = new PlayPerfRecorder(header(5), 0, { visible: false, focused: false });
-    for (let index = 0; index < 50; index += 1) {
-      recorder.setFocused(index % 2 === 0, index);
-      recorder.observeFrame(frame(index + 1, index));
+  it('keeps as many page events as the frame cap and counts the rest, while the page state keeps tracking', () => {
+    const cap = 5;
+    const recorder = new PlayPerfRecorder(header(cap), 0, ACTIVE_PAGE);
+    recorder.observeFrame(frame(1, 0));
+    const changes = 3 * cap;
+    for (let index = 0; index < changes; index += 1) {
+      recorder.setFocused(index % 2 === 1, index);
     }
-    expect(recorder.report().events.length).toBeLessThanOrEqual(5);
+    const report = () => recorder.report();
+    expect(report().events).toHaveLength(cap);
+    expect(report().droppedEvents).toBe(changes - cap);
+    recorder.observeFrame(frame(2, 100));
+    recorder.observeFrame(frame(3, 110));
+    recorder.setFocused(true, 115);
+    recorder.observeFrame(frame(4, 120));
+    recorder.observeFrame(frame(5, 130));
+    expect(report().columns.interrupted).toEqual([1, 1, 1, 0]);
+    expect(report().droppedEvents).toBe(changes - cap + 1);
   });
 
   it('notes each graphics change at the first draw after it, even one reversed at once or made just before stop', () => {
@@ -153,9 +164,10 @@ describe('play performance recorder', () => {
     recorder.observeFrame(frame(2, 20));
     recorder.observeFrame(frame(3, 30));
     recorder.observeGpuResult({ drawId: 2, gpuRealMs: 4, scale: 1 });
+    recorder.observeGpuResult({ drawId: 1, gpuRealMs: 6, scale: 1 });
     const { columns, segments } = recorder.report();
     expect(columns.drawId).toEqual([1, null, 2]);
-    expect(columns.gpuRealMs).toEqual([null, null, 4]);
+    expect(columns.gpuRealMs).toEqual([6, null, 4]);
     expect(columns.drawSkipped).toEqual([0, 1, 0]);
     expect(segments[0]?.means.drawSkipped).toBeCloseTo(1 / 3);
   });

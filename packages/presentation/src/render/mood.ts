@@ -79,6 +79,9 @@ export interface GpuTimeResult {
   readonly scale: number;
 }
 
+/** What a GPU query remembers of its draw: the render scale alone, or with the draw's id when a listener wants it. */
+type GpuQueryOrigin = number | Omit<GpuTimeResult, 'gpuRealMs'>;
+
 /** What the output pass draws film grain with. */
 export interface FilmGrainReadout {
   readonly strength: number;
@@ -94,7 +97,7 @@ export class Mood {
   private height = 1;
   private renderScaleValue: number;
   private readonly adaptiveScale: AdaptiveScale;
-  private gpuProbe: GpuFrameTime<Omit<GpuTimeResult, 'gpuRealMs'>> | undefined;
+  private gpuProbe: GpuFrameTime<GpuQueryOrigin> | undefined;
   private drawsStarted = 0;
   gpuProbeEnabled = false;
   /** Hears each GPU timing as it resolves; a draw whose timing never resolves is never reported. */
@@ -331,6 +334,20 @@ export class Mood {
     this.applyRenderScale(this.adaptiveScale.scale);
   }
 
+  /** A plain scale unless someone listens, so unrecorded rendering builds no origin or result. */
+  private readonly scaleOrigin = (): GpuQueryOrigin => this.renderScale;
+
+  private readonly drawOrigin = (): GpuQueryOrigin => ({ drawId: this.drawsStarted, scale: this.renderScale });
+
+  private readonly consumeGpuResult = (gpuRealMs: number, origin: GpuQueryOrigin): void => {
+    if (typeof origin === 'number') {
+      this.recordGpuTime(gpuRealMs, origin);
+      return;
+    }
+    this.recordGpuTime(gpuRealMs, origin.scale);
+    this.onGpuResult?.({ drawId: origin.drawId, gpuRealMs, scale: origin.scale });
+  };
+
   recordGpuTime(gpuRealMs: number, measuredScale: number): void {
     this.gpuFrameRealMs = gpuRealMs;
     this.applyRenderScale(this.adaptiveScale.sample(gpuRealMs, measuredScale));
@@ -382,13 +399,7 @@ export class Mood {
       document.visibilityState === 'visible'
     ) {
       this.gpuProbe ??= new GpuFrameTime(this.renderer.getContext() as WebGL2RenderingContext);
-      endQuery = this.gpuProbe.begin(
-        () => ({ drawId: this.drawsStarted, scale: this.renderScale }),
-        (gpuRealMs, { drawId, scale }) => {
-          this.recordGpuTime(gpuRealMs, scale);
-          this.onGpuResult?.({ drawId, gpuRealMs, scale });
-        },
-      );
+      endQuery = this.gpuProbe.begin(this.onGpuResult ? this.drawOrigin : this.scaleOrigin, this.consumeGpuResult);
     }
     try {
       this.draw(drawHands, opticFrame);

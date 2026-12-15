@@ -267,7 +267,11 @@ it('tells a listener each setting whose resolved value a change flipped, and non
   controls.set('fastCamo', original);
   controls.set('fastCamo', original);
   controls.clear('fastCamo');
+  controls.set('fastCamo', !original);
+  controls.clear('fastCamo');
   expect(heard).toEqual([
+    ['fastCamo', original, !original],
+    ['fastCamo', !original, original],
     ['fastCamo', original, !original],
     ['fastCamo', !original, original],
   ]);

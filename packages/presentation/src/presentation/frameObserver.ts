@@ -1,6 +1,6 @@
 import type { RealTimestamp } from '@skelly/engine/sim';
 import type { DrawSubmission } from '../render/drawCounters.ts';
-import type { Mood } from '../render/mood.ts';
+import type { GpuTimeResult, Mood } from '../render/mood.ts';
 import { NO_SHADOW_FRAME_TIMES, type ShadowFrameTimes } from '../render/shadowFrameTimes.ts';
 import type { DebugRuntime, WorldCounts } from './debugInterface.ts';
 import type { FramePhases } from './framePhases.ts';
@@ -32,27 +32,33 @@ interface FrameMeasures {
 /** Hands the debug tools one observation of each frame of play, and each GPU timing as it resolves. */
 export class FrameObserver {
   private worldCountsAt = Number.NEGATIVE_INFINITY;
-  private drawsSeen = 0;
+  private drawsAtBegin = 0;
   private observing = false;
 
   private readonly sources: FrameSources;
 
+  private readonly publishGpuResult = (result: GpuTimeResult): void => {
+    this.sources.debug()?.observeGpuResult(result);
+  };
+
   constructor(sources: FrameSources) {
     this.sources = sources;
-    if (sources.mood) {
-      sources.mood.onGpuResult = (result) => sources.debug()?.observeGpuResult(result);
-    }
   }
 
   /**
    * Call first in every frame. Whether the frame is observed is fixed here, so a frame that nobody records reads no
-   * clock and builds nothing.
+   * clock, builds nothing and leaves GPU timings on the renderer's own scalar path.
    */
   begin(): void {
-    this.observing = this.sources.debug()?.observesFrames === true;
-    this.sources.phases.measuring = this.observing;
+    const { mood, phases, debug } = this.sources;
+    this.observing = debug()?.observesFrames === true;
+    phases.measuring = this.observing;
+    this.drawsAtBegin = mood?.drawCount ?? 0;
+    if (mood) {
+      mood.onGpuResult = this.observing ? this.publishGpuResult : undefined;
+    }
     if (this.observing) {
-      this.sources.phases.reset();
+      phases.reset();
     }
   }
 
@@ -63,8 +69,7 @@ export class FrameObserver {
     }
     const { mood, shadows, phases, drawSubmission, simulationPaused, debug, measures } = this.sources;
     const drawCount = mood?.drawCount ?? 0;
-    const drew = drawCount > this.drawsSeen;
-    this.drawsSeen = drawCount;
+    const drew = drawCount > this.drawsAtBegin;
     debug()?.observeFrame({
       ...measures(),
       workRealMs,

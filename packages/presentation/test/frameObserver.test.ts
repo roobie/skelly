@@ -3,12 +3,23 @@ import { describe, expect, it, vi } from 'vitest';
 import type { DebugRuntime, FrameObservation, WorldCounts } from '../src/presentation/debugInterface.ts';
 import { FrameObserver } from '../src/presentation/frameObserver.ts';
 import { FramePhases } from '../src/presentation/framePhases.ts';
+import type { GpuTimeResult } from '../src/render/mood.ts';
 import { NO_SHADOW_FRAME_TIMES } from '../src/render/shadowFrameTimes.ts';
 
 const setup = (options: { renderer?: boolean; observing?: boolean } = {}) => {
   const { renderer = true, observing = true } = options;
   const seen: FrameObservation[] = [];
-  const mood = { drawCount: 0, renderScale: 1, adaptiveActive: false, onGpuResult: undefined };
+  const mood: {
+    drawCount: number;
+    renderScale: number;
+    adaptiveActive: boolean;
+    onGpuResult: ((result: GpuTimeResult) => void) | undefined;
+  } = {
+    drawCount: 0,
+    renderScale: 1,
+    adaptiveActive: false,
+    onGpuResult: undefined,
+  };
   const state = { paused: false, position: [0, 0, 0] as [number, number, number] };
   const clock = vi.fn(() => 0);
   const phases = new FramePhases(clock);
@@ -30,11 +41,12 @@ const setup = (options: { renderer?: boolean; observing?: boolean } = {}) => {
     simulationPaused: () => state.paused,
     debug: () => debug as unknown as DebugRuntime,
   });
-  const frame = (at: number): void => {
+  const frame = (at: number, draws = 0): void => {
     observer.begin();
+    mood.drawCount += draws;
     observer.end(realTimestamp(at), 1);
   };
-  return { frame, seen, mood, state, clock, phases, worldCounts };
+  return { frame, seen, mood, state, clock, phases, worldCounts, debug };
 };
 
 describe('frame observer', () => {
@@ -53,12 +65,10 @@ describe('frame observer', () => {
   });
 
   it('names a draw only when one began, and tells a skipped draw from play without a renderer', () => {
-    const { frame, seen, mood } = setup();
-    mood.drawCount = 1;
-    frame(0);
+    const { frame, seen } = setup();
+    frame(0, 1);
     frame(16);
-    mood.drawCount = 2;
-    frame(32);
+    frame(32, 1);
     expect(seen.map(({ drawId, drawSkipped }) => ({ drawId, drawSkipped }))).toEqual([
       { drawId: 1, drawSkipped: false },
       { drawId: null, drawSkipped: true },
@@ -85,5 +95,25 @@ describe('frame observer', () => {
     expect(seen).toEqual([]);
     expect(clock).not.toHaveBeenCalled();
     expect(worldCounts).not.toHaveBeenCalled();
+  });
+
+  it('listens for GPU results only while a recording observes frames', () => {
+    const { frame, mood, debug } = setup({ observing: false });
+    frame(0);
+    expect(mood.onGpuResult).toBeUndefined();
+    debug.observesFrames = true;
+    frame(16);
+    expect(mood.onGpuResult).toBeTypeOf('function');
+    debug.observesFrames = false;
+    frame(32);
+    expect(mood.onGpuResult).toBeUndefined();
+  });
+
+  it('does not claim a draw made before the recording began when its first frame draws nothing', () => {
+    const { frame, seen, debug } = setup({ observing: false });
+    frame(0, 5);
+    debug.observesFrames = true;
+    frame(16);
+    expect(seen[0]).toMatchObject({ drawId: null, drawSkipped: true });
   });
 });
