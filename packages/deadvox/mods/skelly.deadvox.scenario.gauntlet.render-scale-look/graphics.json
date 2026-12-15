@@ -5,7 +5,8 @@
         "default": 1,
         "label": "Bloom render scale",
         "max": 1,
-        "min": 0.25
+        "min": 0.25,
+        "step": 0.05
       },
       "cachedSurfaceNoise": {
         "default": true,
@@ -29,7 +30,8 @@
         "default": 1,
         "label": "Painkiller vignette",
         "max": 1,
-        "min": 0
+        "min": 0,
+        "step": 0.05
       },
       "fastCamo": {
         "default": false,
@@ -138,7 +140,8 @@
         "default": 0.25,
         "label": "Scene render scale",
         "max": 0.25,
-        "min": 0.25
+        "min": 0.25,
+        "step": 0.05
       },
       "siteMark": {
         "color": "#d8d0b8",
