@@ -1,0 +1,453 @@
+import type { ModelBox, ModelParts } from '@skelly/thing-core/schema';
+import type { Vec3 } from './coords.ts';
+import { cross, dot, scale, sub } from './spatial.ts';
+
+// Exact queries between a box that turns about the vertical and convex polyhedra, by the separating axis theorem: two
+// convex shapes are apart exactly when some face normal of either, or the cross product of an edge of each, separates
+// them. Moving one shape intersects the share of the move for which each axis leaves them overlapping, so the first contact is exact and
+// needs no stepping. Contact is judged on the open interiors: touching, grazing and sliding never block.
+
+/** Metres within which a gap or an overlap counts as touching, which absorbs rounding in transformed vertices. */
+export const CONTACT_EPSILON = 1e-9;
+/** Below this a displacement or a direction component is no motion along an axis. */
+const STILL = 1e-12;
+
+/** A convex piece as content gives it, in one frame: vertices and faces whose indices wind counter-clockwise seen from outside. */
+export interface ConvexSource {
+  readonly vertices: readonly Readonly<Vec3>[];
+  readonly faces: readonly (readonly number[])[];
+  /** The piece's faces are too steep to stand on, whatever their slope reads after fitting. */
+  readonly steep?: true;
+}
+
+/** The half-space `dot(normal, point) <= offset`, its normal pointing out of the piece. */
+interface Plane {
+  readonly normal: Vec3;
+  readonly offset: number;
+}
+
+/** A convex piece prepared for queries, in world metres. Derived, never saved. */
+export interface ConvexPiece {
+  readonly vertices: readonly Vec3[];
+  /** One per face, in face order. */
+  readonly planes: readonly Plane[];
+  /** Each distinct edge direction once, as a unit vector. */
+  readonly edges: readonly Vec3[];
+  readonly bounds: ModelBox;
+  readonly steep: boolean;
+}
+
+/**
+ * The convex pieces a model part's export carries, in the part's model frame; none for a part exported without them,
+ * which keeps only its boxes.
+ */
+export const piecesOf = (part: ModelParts[string] & { readonly collisionPieces?: readonly ConvexSource[] }) =>
+  part.collisionPieces ?? [];
+
+/** `source` with each vertex carried by `move`; a move that reflects reverses every face's winding to stay outward. */
+export const transformSource = (
+  { vertices, faces, steep }: ConvexSource,
+  move: (vertex: Readonly<Vec3>) => Readonly<Vec3>,
+  reflects = false,
+): ConvexSource => ({
+  vertices: vertices.map(move),
+  faces: reflects ? faces.map((face) => [...face].reverse()) : faces,
+  ...(steep ? { steep } : {}),
+});
+
+/** The sum over a face's edges that points along its normal, its length twice the face's area. */
+const faceVector = (points: readonly Readonly<Vec3>[]): Vec3 => {
+  const sum: Vec3 = [0, 0, 0];
+  points.forEach((a, index) => {
+    const b = points[(index + 1) % points.length]!;
+    sum[0] += (a[1] - b[1]) * (a[2] + b[2]);
+    sum[1] += (a[2] - b[2]) * (a[0] + b[0]);
+    sum[2] += (a[0] - b[0]) * (a[1] + b[1]);
+  });
+  return sum;
+};
+
+const boundsOfVertices = (vertices: readonly Readonly<Vec3>[]): ModelBox => ({
+  min: [0, 1, 2].map((axis) => Math.min(...vertices.map((vertex) => vertex[axis]!))) as unknown as Vec3,
+  max: [0, 1, 2].map((axis) => Math.max(...vertices.map((vertex) => vertex[axis]!))) as unknown as Vec3,
+});
+
+/** An edge direction with its sign fixed, so one line is one vector. */
+const canonicalDirection = (direction: Vec3): Vec3 => {
+  const lead = direction.find((component) => Math.abs(component) > STILL) ?? 0;
+  return lead < 0 ? scale(direction, -1) : direction;
+};
+
+const PARALLEL = 1e-9;
+
+const parallel = (a: Readonly<Vec3>, b: Readonly<Vec3>): boolean => Math.hypot(...cross(a, b)) < PARALLEL;
+
+/** Every directed edge of the faces once, with its twin the other way: a closed surface. */
+const requireClosed = (faces: readonly (readonly number[])[]): void => {
+  const directed = new Set<string>();
+  for (const face of faces) {
+    face.forEach((from, at) => {
+      const key = `${from},${face[(at + 1) % face.length]}`;
+      if (directed.has(key)) {
+        throw new Error(`Convex piece uses the edge ${key} twice in one direction`);
+      }
+      directed.add(key);
+    });
+  }
+  for (const key of directed) {
+    const [from, to] = key.split(',');
+    if (!directed.has(`${to},${from}`)) {
+      throw new Error(`Convex piece has the open edge ${key}`);
+    }
+  }
+};
+
+/**
+ * Prepares a convex piece: outward planes, unique edge directions and bounds. Throws for anything that is not a closed,
+ * convex solid with volume and outward winding, so a piece that exists is one the queries are exact for.
+ */
+export const convexPiece = ({ vertices, faces, steep }: ConvexSource): ConvexPiece => {
+  if (vertices.length < 4 || faces.length < 4) {
+    throw new Error('Convex piece needs at least four vertices and four faces');
+  }
+  if (vertices.some((vertex) => vertex.length !== 3 || !vertex.every(Number.isFinite))) {
+    throw new Error('Convex piece has a vertex that is not three finite coordinates');
+  }
+  for (const face of faces) {
+    const named = face.every((index) => Number.isInteger(index) && index >= 0 && index < vertices.length);
+    if (!named || face.length < 3 || new Set(face).size !== face.length) {
+      throw new Error('Convex piece has a face without three distinct vertices of its own');
+    }
+  }
+  requireClosed(faces);
+  const bounds = boundsOfVertices(vertices);
+  const tolerance = CONTACT_EPSILON * Math.max(1, ...bounds.max.map((high, axis) => high - bounds.min[axis]!));
+  const centre = scale(
+    vertices.reduce<Vec3>((sum, [x, y, z]) => [sum[0] + x, sum[1] + y, sum[2] + z], [0, 0, 0]),
+    1 / vertices.length,
+  );
+  const planes = faces.map((face): Plane => {
+    const corners = face.map((index) => vertices[index]!);
+    const vector = faceVector(corners);
+    const length = Math.hypot(...vector);
+    if (length <= tolerance) {
+      throw new Error('Convex piece has a face with no area');
+    }
+    const normal = scale(vector, 1 / length);
+    const offset = corners.reduce((sum, corner) => sum + dot(normal, corner), 0) / corners.length;
+    if (corners.some((corner) => Math.abs(dot(normal, corner) - offset) > tolerance)) {
+      throw new Error('Convex piece has a face that is not flat');
+    }
+    return { normal, offset };
+  });
+  for (const { normal, offset } of planes) {
+    if (vertices.some((vertex) => dot(normal, vertex) > offset + tolerance)) {
+      throw new Error('Convex piece is not convex, or a face winds inward');
+    }
+    if (offset - dot(normal, centre) <= tolerance) {
+      throw new Error('Convex piece has no volume');
+    }
+  }
+  const edges: Vec3[] = [];
+  for (const face of faces) {
+    face.forEach((from, at) => {
+      const to = face[(at + 1) % face.length]!;
+      const along = sub(vertices[to]!, vertices[from]!);
+      const length = Math.hypot(...along);
+      if (length <= tolerance) {
+        throw new Error('Convex piece has an edge with no length');
+      }
+      const direction = canonicalDirection(scale(along, 1 / length));
+      if (!edges.some((known) => parallel(known, direction))) {
+        edges.push(direction);
+      }
+    });
+  }
+  return { vertices: vertices.map((vertex) => [...vertex]), planes, edges, bounds, steep: steep === true };
+};
+
+/** A box that stands upright or is turned about the vertical: `yaw` 0 lies along the axes, and turns x towards -z. */
+export interface TurnedBox {
+  readonly centre: Readonly<Vec3>;
+  /** Half the extent along each of the box's own axes. */
+  readonly half: Readonly<Vec3>;
+  readonly yaw: number;
+}
+
+/** The box's own axes in the world: x, up and z, each a unit vector. */
+const boxAxes = ({ yaw }: TurnedBox): readonly [Vec3, Vec3, Vec3] => {
+  const [cos, sin] = [Math.cos(yaw), Math.sin(yaw)];
+  return [
+    [cos, 0, -sin],
+    [0, 1, 0],
+    [sin, 0, cos],
+  ];
+};
+
+/** The smallest axis-aligned box holding a turned box. */
+export const turnedBoxBounds = (box: TurnedBox): ModelBox => {
+  const axes = boxAxes(box);
+  const reach = (axis: number) => box.half.reduce((sum, half, own) => sum + half * Math.abs(axes[own]![axis]!), 0);
+  const [x, y, z] = [reach(0), reach(1), reach(2)];
+  const [cx, cy, cz] = box.centre;
+  return { min: [cx - x, cy - y, cz - z], max: [cx + x, cy + y, cz + z] };
+};
+
+/**
+ * What a contact lies on: a face of the piece, a face of the box, an edge of each, or a vertex or edge of the piece
+ * against a corner of the box when neither has a face square to the contact.
+ */
+export type ContactFeature =
+  | { readonly kind: 'face'; readonly plane: number }
+  | { readonly kind: 'box'; readonly axis: 0 | 1 | 2 }
+  | { readonly kind: 'vertex' }
+  | { readonly kind: 'edge'; readonly edge: number; readonly axis: 0 | 1 | 2 };
+
+interface Axis {
+  readonly direction: Vec3;
+  readonly feature: ContactFeature;
+}
+
+/** The axes that decide two shapes: faces of the piece, then of the box, then each edge pair that is not parallel. */
+const axesBetween = (box: TurnedBox, piece: ConvexPiece): Axis[] => {
+  const own = boxAxes(box);
+  return [
+    ...piece.planes.map((plane, index): Axis => ({ direction: plane.normal, feature: { kind: 'face', plane: index } })),
+    ...own.map((direction, axis): Axis => ({ direction, feature: { kind: 'box', axis: axis as 0 | 1 | 2 } })),
+    ...piece.edges.flatMap((edge, index) =>
+      own.flatMap((side, axis): Axis[] => {
+        const turned = cross(edge, side);
+        const length = Math.hypot(...turned);
+        return length < PARALLEL
+          ? []
+          : [{ direction: scale(turned, 1 / length), feature: { kind: 'edge', edge: index, axis: axis as 0 | 1 | 2 } }];
+      }),
+    ),
+  ];
+};
+
+type Interval = readonly [low: number, high: number];
+
+const boxInterval = (box: TurnedBox, direction: Readonly<Vec3>): Interval => {
+  const axes = boxAxes(box);
+  const centre = dot(box.centre, direction);
+  const radius = box.half.reduce((sum, half, own) => sum + half * Math.abs(dot(axes[own]!, direction)), 0);
+  return [centre - radius, centre + radius];
+};
+
+const pieceInterval = ({ vertices }: ConvexPiece, direction: Readonly<Vec3>): Interval => {
+  const along = vertices.map((vertex) => dot(vertex, direction));
+  return [Math.min(...along), Math.max(...along)];
+};
+
+const snapped = (gap: number): number => (Math.abs(gap) <= CONTACT_EPSILON ? 0 : gap);
+
+/** How a box and a piece stand to each other, with nothing moving. */
+export type Relation = 'separate' | 'tangent' | 'penetrating';
+
+/** Whether a box lies apart from a piece, only touches it, or strictly overlaps it. */
+export const boxRelation = (box: TurnedBox, piece: ConvexPiece): Relation => {
+  let touching = false;
+  for (const { direction } of axesBetween(box, piece)) {
+    const [boxLow, boxHigh] = boxInterval(box, direction);
+    const [pieceLow, pieceHigh] = pieceInterval(piece, direction);
+    const overlap = Math.min(boxHigh, pieceHigh) - Math.max(boxLow, pieceLow);
+    if (overlap < -CONTACT_EPSILON) {
+      return 'separate';
+    }
+    touching ||= overlap <= CONTACT_EPSILON;
+  }
+  return touching ? 'tangent' : 'penetrating';
+};
+
+/** The first contact of a moving box with a piece. */
+export interface Contact {
+  /** Share of the displacement travelled before contact, 0 for a box touching and moving inward. */
+  readonly fraction: number;
+  /** Unit, out of the piece, so the displacement runs against it. */
+  readonly normal: Vec3;
+  readonly feature: ContactFeature;
+}
+
+/**
+ * What moving a box by a displacement does against a piece. `clear` never reaches it; `tangent` only touches or grazes it,
+ * which blocks nothing; `penetrating` starts strictly inside it, so no first contact exists; `hit` is the first contact,
+ * at fraction 0 when the box touches it and moves inward.
+ */
+export type SweepOutcome =
+  | { readonly kind: 'clear' | 'tangent' | 'penetrating' }
+  | ({ readonly kind: 'hit' } & Contact);
+
+const OUTCOME_OF_RELATION: Readonly<Record<Relation, SweepOutcome>> = {
+  separate: { kind: 'clear' },
+  tangent: { kind: 'tangent' },
+  penetrating: { kind: 'penetrating' },
+};
+
+/** When, as a share of the displacement, a moving box overlaps a piece along every axis: from `enter` until `exit`. */
+interface OverlapWindow {
+  readonly enter: number;
+  readonly exit: number;
+  /** Some axis the move is square to leaves the two touching all the way, so they never strictly overlap. */
+  readonly touching: boolean;
+  /** The axis that opened the window last, and how fast the move runs along it. */
+  readonly entering: { readonly axis: Axis; readonly speed: number } | undefined;
+}
+
+/** The window the displacement leaves, or none when an axis square to the move keeps the shapes apart throughout. */
+const overlapWindow = (
+  box: TurnedBox,
+  displacement: Readonly<Vec3>,
+  piece: ConvexPiece,
+  slack: number,
+): OverlapWindow | undefined => {
+  let [enter, exit, touching] = [Number.NEGATIVE_INFINITY, Number.POSITIVE_INFINITY, false];
+  let entering: OverlapWindow['entering'];
+  for (const axis of axesBetween(box, piece)) {
+    const [boxLow, boxHigh] = boxInterval(box, axis.direction);
+    const [pieceLow, pieceHigh] = pieceInterval(piece, axis.direction);
+    const speed = dot(displacement, axis.direction);
+    if (Math.abs(speed) <= STILL) {
+      const overlap = Math.min(boxHigh, pieceHigh) - Math.max(boxLow, pieceLow);
+      if (overlap < -CONTACT_EPSILON) {
+        return undefined;
+      }
+      touching ||= overlap <= CONTACT_EPSILON;
+      continue;
+    }
+    const [before, after] =
+      speed > 0 ? [pieceLow - boxHigh, pieceHigh - boxLow] : [pieceHigh - boxLow, pieceLow - boxHigh];
+    const start = snapped(before) / speed;
+    if (start > enter + slack) {
+      enter = start;
+      entering = { axis, speed };
+    }
+    exit = Math.min(exit, snapped(after) / speed);
+  }
+  return { enter, exit, touching, entering };
+};
+
+/**
+ * Sweeps a box through `displacement` against a piece. Where several axes first separate at the same instant, a face of
+ * the piece decides before a face of the box, and that before an edge pair, then the lower index, so ties never depend
+ * on the order shapes were given in.
+ */
+export const sweepBox = (box: TurnedBox, displacement: Readonly<Vec3>, piece: ConvexPiece): SweepOutcome => {
+  const distance = Math.hypot(...displacement);
+  if (distance <= CONTACT_EPSILON) {
+    return OUTCOME_OF_RELATION[boxRelation(box, piece)];
+  }
+  const slack = CONTACT_EPSILON / distance;
+  const window = overlapWindow(box, displacement, piece, slack);
+  if (!window || window.enter > window.exit + slack || window.exit < -slack || window.enter > 1 + slack) {
+    return OUTCOME_OF_RELATION.separate;
+  }
+  const { enter, exit, touching, entering } = window;
+  if (touching || enter >= exit - slack || exit <= slack) {
+    return OUTCOME_OF_RELATION.tangent;
+  }
+  if (enter < -slack) {
+    return OUTCOME_OF_RELATION.penetrating;
+  }
+  const { axis, speed } = entering!;
+  const normal = scale(axis.direction, speed > 0 ? -1 : 1);
+  return {
+    kind: 'hit',
+    fraction: Math.min(Math.max(enter, 0), 1),
+    normal,
+    feature: featureAt(axis.feature, normal, box, piece),
+  };
+};
+
+/**
+ * A face axis may come from the face behind the contact, so the feature is looked up by the contact normal: the piece's
+ * face that points that way, else the box's face square to it, else the piece's vertex or edge meeting a box corner.
+ */
+const featureAt = (
+  feature: ContactFeature,
+  normal: Readonly<Vec3>,
+  box: TurnedBox,
+  piece: ConvexPiece,
+): ContactFeature => {
+  if (feature.kind !== 'face') {
+    return feature;
+  }
+  const facing = piece.planes.findIndex((plane) => parallel(plane.normal, normal) && dot(plane.normal, normal) > 0);
+  if (facing >= 0) {
+    return { kind: 'face', plane: facing };
+  }
+  const square = boxAxes(box).findIndex((direction) => parallel(direction, normal));
+  return square >= 0 ? { kind: 'box', axis: square as 0 | 1 | 2 } : { kind: 'vertex' };
+};
+
+/** Where a ray runs through a piece. */
+export interface RayHit {
+  /** Distance along the ray, in units of its direction, to where it enters; 0 when it starts inside. */
+  readonly distance: number;
+  /** Where it leaves. */
+  readonly exit: number;
+  /** Unit, out of the face it enters through; absent when it starts strictly inside. */
+  readonly normal: Vec3 | undefined;
+  /** The face it enters through, absent when it starts strictly inside. */
+  readonly plane: number | undefined;
+}
+
+/** The stretch of a ray inside every half-space, and the face it entered through. */
+interface RayWindow {
+  readonly enter: number;
+  readonly exit: number;
+  readonly entering: number | undefined;
+}
+
+/** The stretch of the ray within `reach` that lies inside every half-space, or none when it runs along or beyond a face. */
+const rayWindow = (
+  origin: Readonly<Vec3>,
+  direction: Readonly<Vec3>,
+  piece: ConvexPiece,
+  reach: number,
+): RayWindow | undefined => {
+  const speed = Math.hypot(...direction);
+  const slack = CONTACT_EPSILON / speed;
+  let [enter, exit] = [Number.NEGATIVE_INFINITY, reach];
+  let entering: number | undefined;
+  for (const [index, { normal, offset }] of piece.planes.entries()) {
+    const slope = dot(normal, direction);
+    const room = snapped(offset - dot(normal, origin));
+    if (Math.abs(slope) <= STILL * speed) {
+      if (room <= 0) {
+        return undefined;
+      }
+    } else if (slope > 0) {
+      exit = Math.min(exit, room / slope);
+    } else if (room / slope > enter + slack) {
+      [enter, entering] = [room / slope, index];
+    }
+  }
+  return { enter, exit, entering };
+};
+
+/**
+ * Clips a ray against each face's half-space. A ray that only touches the surface, along a face or through an edge or a
+ * vertex, crosses no interior and misses. `reach` bounds the ray in units of its direction.
+ */
+export const rayConvex = (
+  origin: Readonly<Vec3>,
+  direction: Readonly<Vec3>,
+  piece: ConvexPiece,
+  reach = Number.POSITIVE_INFINITY,
+): RayHit | undefined => {
+  const speed = Math.hypot(...direction);
+  const window = speed > STILL ? rayWindow(origin, direction, piece, reach) : undefined;
+  if (!window) {
+    return undefined;
+  }
+  const { enter, exit, entering } = window;
+  const [distance, slack] = [Math.max(enter, 0), CONTACT_EPSILON / speed];
+  if (exit - distance <= slack || distance > reach) {
+    return undefined;
+  }
+  if (enter < -slack || entering === undefined) {
+    return { distance, exit, normal: undefined, plane: undefined };
+  }
+  return { distance, exit, normal: piece.planes[entering]!.normal, plane: entering };
+};

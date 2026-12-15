@@ -2,6 +2,7 @@
 
 import type { ModelBox } from '@skelly/thing-core/schema';
 import type { Registry } from './content.ts';
+import { type ConvexSource, piecesOf, transformSource } from './convexQuery.ts';
 import type { Vec3 } from './coords.ts';
 import { type Item, weightOf } from './items.ts';
 import { massCentre, modelBodyParts } from './modelMass.ts';
@@ -98,6 +99,8 @@ export const stowedKit = (registry: Registry, owner: Item): { readonly slot: str
 
 /** One item seated in a slot of a fitting, as a body in the vehicle frame. */
 export interface StowedBody extends MassBody {
+  /** The convex pieces inside `collision`, seated with it. */
+  readonly pieces: readonly ConvexSource[];
   readonly slot: string;
   readonly item: Item;
 }
@@ -121,7 +124,14 @@ const seatedModel = (registry: Registry, { at, mirror, item: owner }: SeatOwner,
   const seated = seatedPose(registry, { owner: owner.type, slot, item: type, mirror: mirror === true });
   const pose = { ...seated, translation: seated.translation.map((value, axis) => value + at[axis]!) as Vec3 };
   const body = Object.values(modelBodyParts(model));
-  return { pose, body, collision: body.flatMap(({ collision }) => (collision ?? []).map((box) => poseBox(pose, box))) };
+  return {
+    pose,
+    body,
+    collision: body.flatMap(({ collision }) => (collision ?? []).map((box) => poseBox(pose, box))),
+    pieces: body.flatMap((part) =>
+      piecesOf(part).map((piece) => transformSource(piece, (vertex) => applyPose(pose, vertex))),
+    ),
+  };
 };
 
 /**
@@ -142,13 +152,14 @@ export const seatedBoxes = (
  */
 export const stowedBodies = (registry: Registry, fitting: SeatingFitting): StowedBody[] =>
   stowedKit(registry, fitting.item).map(({ slot, item }) => {
-    const { pose, body, collision } = seatedModel(registry, fitting, slot, item.type);
+    const { pose, body, collision, pieces } = seatedModel(registry, fitting, slot, item.type);
     return {
       slot,
       item,
       massKg: weightOf(registry, item) / 1000,
       centreOfMass: applyPose(pose, massCentre(body)),
       collision,
+      pieces,
     };
   });
 
