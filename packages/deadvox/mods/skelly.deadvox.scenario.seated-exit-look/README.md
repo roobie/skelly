@@ -15,7 +15,7 @@ Everything below is the world-interaction key
   step into the doorway, aim at the seat and hold: you sit at the wheel. The seat's prompt names
   getting in for the hold only while the seat is within reach and the door is settled open. From
   where you start the seat is not in reach, so the prompt offers no getting in and a hold there
-  inspects the 4x4. Each refusal of getting in has its own start, listed below.
+  inspects the 4x4. The starts listed below stand you at the door for the refusals a look can set up.
 - **Getting out.** Tap to shut the door and hold: a notice says the door is shut, and you stay in. Tap to open
   it again and hold: you get out on the driver's side.
 - **Against the wall.** The 4x4 to the north stands with its driver's side against the wall. Its
@@ -34,8 +34,14 @@ build's boxes is in
 why getting in, the door and the exit share a key is in
 `packages/deadvox/CONTROLS.md`, "Drive spike seat".
 
-Starts that stand you outside the driver's door of a 4x4 with one thing set up, for getting in and out:
+Starts that stand you outside the driver's door with one thing set up, for getting in and out. The first
+three are the 4x4, whose driver's seat slides; the last is a hatchback, whose driver's seat is fixed:
 [door open, lane clear](/?start-mod=skelly.deadvox.scenario.seated-entry-open-look#{debug:true}),
-[door shut](/?start-mod=skelly.deadvox.scenario.seated-entry-shut-look#{debug:true}) and
-[no room beside the door to get out onto](/?start-mod=skelly.deadvox.scenario.seated-exit-blocked-look#{debug:true}).
+[door shut](/?start-mod=skelly.deadvox.scenario.seated-entry-shut-look#{debug:true}),
+[no room beside the door to get out onto](/?start-mod=skelly.deadvox.scenario.seated-exit-blocked-look#{debug:true}) and
+[door open on a fixed seat](/?start-mod=skelly.deadvox.scenario.seated-entry-fixed-seat-look#{debug:true}).
 Each is its own pack because a start mod supplies exactly one start row.
+
+Something in the doorway that stops you getting in has no start. The doorway lies inside the build's
+own collision cells, which `validate` keeps free of world blocks, and no build's layout stows kit across
+it, so a look cannot set it up; `packages/deadvox/test/vehicleRoute.test.ts` holds that refusal.

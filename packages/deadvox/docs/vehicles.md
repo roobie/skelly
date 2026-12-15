@@ -312,7 +312,9 @@ between is a clock the engine owns, started when the part's handling finishes (`
 `swingOpen`), so what draws a door and what asks whether it has settled read one clock and cannot disagree. It runs on
 sim time over the part's own handling time, so a paused game holds it and a part that feels slow to work also swings
 slowly, and it starts from where the part is, so one turned back midway returns from there
-(`packages/engine/src/core/vehicleInstances.ts`, `swingClock`). The engine poses each drawn
+(`packages/engine/src/core/vehicleInstances.ts`, `swingClock`). A save keeps the swings still running, and a load
+replaces whatever swings the owner held, so a seat is admitted on the same simulation frame whether or not the game was
+saved and loaded while the door moved (`snapshotState` and `restoreState`). The engine poses each drawn
 moment as it poses the saved one, riders and mirrored twins included, so the picture cannot part from the rig
 (`packages/engine/src/core/vehicleProjection.ts`, `vehiclePartPoses`). A swinging part samples the sky from where it
 comes to rest, as the build is anchored once and not each frame.
@@ -345,7 +347,8 @@ is the obstacle where it sits: actors pass through it, and a build, a door or a 
 a build that stopped with its driver aboard would never stand. Nor are its feet on the ground, so a trap under
 the build does not catch it, and it sits upright whatever stance it got in from, so its hit box and reach are the
 seated figure's. A body gets in and out through one route, the opening of the door by its seat: the `entry` part that
-opens on the seat's own side and shares its length, so that entry and exit cannot disagree about where the way is
+opens on the seat's own side and shares its length, or for a hatch in the roof lies within a seat's length of the seat,
+so that entry and exit cannot disagree about where the way is
 (`packages/engine/src/core/vehicleRoute.ts`, `seatRoute`). A door across the build or at its other end is not that
 way, because a body would be taken through the car to reach it. A seat that tips or slides opens too, but it is never
 taken for the door beside it, and one slid forward carries whoever sits on it
@@ -358,12 +361,14 @@ the build, or a long build would seat a player standing at its far end. It needs
 closing, because a door's state flips when its handling finishes while the panel still swings, so a half-swung door
 would be passed while still in the way. It needs the opening's closed footprint clear of whatever of the build has
 moved into it, such as a swung panel or stowed kit, and of the world outside, or a seat behind a stowed load or against
-a wall would take a body through solid; a part that stands as it does shut is the frame the opening is cut in, and
-what only touches the passage at a hinge or latch leaves a gap a body passes. It needs the player on the side the
+a wall would take a body through solid. A panel reaching into the footprint only part of its depth still stops a body
+that must pass it, so only what barely grazes the rim does not: a part that stands as it does shut is the frame the
+opening is cut in, and a hinge or latch leaves a gap a body passes. It needs the player on the side the
 opening faces, or a body at the far window would be seated through the car. A seat whose build has no way in at all is
-in the open and is reached from its side; a seat in a build that has a way in, but none of its own, is refused with
-the reason, and so is leaving it, since no other door is a way out of that seat. The same door is the one operated from
-the seat.
+reached from its side, but only where the build's side beside the seat stands open: a sealed cab has no more way in
+than a seat whose door was removed, and is refused with the same reason. A seat in a build that has a way in, but none
+of its own, is refused with that reason, and so is leaving it, since no other door is a way out of that seat. The
+same door is the one operated from the seat.
 
 Getting out stands the body on free floor outside that same opening, searching along its span, and is refused with one
 reason when none can be seen from the seat, so a body never gets out into a wall or by the far side, front or rear of

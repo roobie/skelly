@@ -1101,6 +1101,18 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.rural-substation/starts.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.seated-entry-fixed-seat-look/layouts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.seated-entry-fixed-seat-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.seated-entry-fixed-seat-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.seated-entry-fixed-seat-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.seated-entry-fixed-seat-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.seated-entry-fixed-seat-look/starts.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.seated-entry-open-look/layouts.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.seated-entry-open-look/layouts.json"
     },
