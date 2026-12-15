@@ -677,6 +677,26 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.gauntlet.play/pack/manifest.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.gauntlet.render-scale-look/graphics.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.gauntlet.render-scale-look/graphics.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.gauntlet.render-scale-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.gauntlet.render-scale-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.gauntlet.render-scale-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.gauntlet.render-scale-look/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.gauntlet.reticle-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.gauntlet.reticle-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.gauntlet.reticle-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.gauntlet.reticle-look/starts.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.gauntlet.start/gauntlet-start.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.gauntlet.start/gauntlet-start.json"
     },

@@ -5,11 +5,11 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:pat
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import {
+  type AuthoringReuse,
   actorFigureFileIssues,
   assetFileIssues,
   authoringIssues,
-  type BuildingFits,
-  buildingFits,
+  authoringReuse,
   buildRegistry,
   CONTENT_SECTION_KEYS,
   CONTENT_SECTIONS,
@@ -182,14 +182,14 @@ interface SelectionCheck {
   readonly write: (line: string) => void;
   /** Starts whose reports an earlier check wrote. */
   readonly described: ReadonlySet<string>;
-  /** Building fits the run's other selections computed, reused where this one reads alike. */
-  readonly fits: BuildingFits;
+  /** Checks the run's other selections computed, reused where this one reads alike. */
+  readonly reuse: AuthoringReuse;
 }
 
 /** Every CLI rule over one pack selection and the named fragments. */
 const checkSelection = (
   root: string,
-  { packs, fragments, write, described, fits }: SelectionCheck,
+  { packs, fragments, write, described, reuse }: SelectionCheck,
 ): SelectionReport => {
   const admitted = admitPacks(packs.map((pack) => ({ ...pack, source: join('src/product', pack.source) })));
   const base = admitted.sources.map(({ source }) => source);
@@ -250,12 +250,12 @@ const checkSelection = (
       sources.push({ source, data });
     }
   }
-  const { registry, issues, origins } = buildRegistry(sources);
+  const { registry, issues, origins } = buildRegistry(sources, { reuse });
   issues.unshift(...admitted.issues, ...packStartIssues(admitted.packs, registry));
   issues.push(...playableStartIssues(registry, admitted.packs, write, described));
   issues.push(
     ...requiredContentIssues(registry),
-    ...authoringIssues(registry, { fits }),
+    ...authoringIssues(registry, { reuse }),
     ...controlIssues(registry, origins, new Set(base)),
   );
   const catalogue = read(CATALOGUE);
@@ -340,18 +340,18 @@ export const validate = (
     return 1;
   }
   const listDefaults = named.length === 0 || named.some(isDefault);
-  // Every opt-in loads the defaults, so their building fits are walked once and reused wherever an opt-in reads alike.
-  const fits = buildingFits();
+  // Every opt-in loads the defaults, so their kit and building checks run once and are reused wherever an opt-in reads alike.
+  const reuse = authoringReuse();
   const base = checkSelection(root, {
     packs: defaults!.packs,
     fragments,
     write: listDefaults ? write : () => undefined,
     described: new Set(),
-    fits,
+    reuse,
   });
   const status = reportDefaults(base, listDefaults, write);
   const chosen = optIns.filter(({ optIn }) => named.includes(optIn!));
-  return checkOptIns(root, chosen, base, { fragments, write, fits }) > 0 ? 1 : status;
+  return checkOptIns(root, chosen, base, { fragments, write, reuse }) > 0 ? 1 : status;
 };
 
 /** Lists the defaults' issues, or only notes their count when just opt-ins were named; returns the defaults' status. */
@@ -376,12 +376,12 @@ const checkOptIns = (
   root: string,
   optIns: readonly PackSelection[],
   defaults: SelectionReport,
-  { fragments, write, fits }: Pick<SelectionCheck, 'fragments' | 'write' | 'fits'>,
+  { fragments, write, reuse }: Pick<SelectionCheck, 'fragments' | 'write' | 'reuse'>,
 ): number => {
   const known = new Set(defaults.failures);
   let added = 0;
   for (const { optIn, packs } of optIns) {
-    const report = checkSelection(root, { packs, fragments, write, described: defaults.starts, fits });
+    const report = checkSelection(root, { packs, fragments, write, described: defaults.starts, reuse });
     const own = report.failures.filter((line) => !known.has(line));
     for (const line of own) {
       write(line);
@@ -427,12 +427,12 @@ const validateEverySelection = async (args: readonly string[]): Promise<number> 
   }
   const count = Math.min(availableParallelism(), MAX_OPT_IN_SHARDS, ids.length);
   const size = Math.ceil(ids.length / count);
-  const shards = await Promise.all(
-    Array.from({ length: count }, (_, shard) =>
-      runShard([...args, ...ids.slice(shard * size, (shard + 1) * size).flatMap((id) => ['--pack', id])]),
-    ),
+  const running = Array.from({ length: count }, (_, shard) =>
+    runShard([...args, ...ids.slice(shard * size, (shard + 1) * size).flatMap((id) => ['--pack', id])]),
   );
+  // The defaults' own check runs here while the shards run, so it adds no wait after them.
   const status = validate(args);
+  const shards = await Promise.all(running);
   for (const { output } of shards) {
     process.stdout.write(output);
   }
