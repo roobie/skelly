@@ -250,46 +250,35 @@ because a direction a player can never travel is what a review is looking for, n
 many buildings stand there. The tool reports coverage and flags seeds; how much coverage
 a site needs is a design ruling for the scenario, not the tool's.
 
-A seed is flagged where the key failed (refused, crowded or short), where it errored, where
-its nearest destination of the key lies outside Tukey's fences of the sweep's nearest
-distances, or where it lacks a key in a sector at least half the seeds fill. The nearest
-destination is the trip a player takes. The fences are robust to the skew distances have,
-and an outlier cannot widen its own fence as it widens a standard deviation. Quartiles of
-fewer than four seeds that have the key mean nothing, so no seed is flagged near or far
-below that; nor does a share of fewer than four built seeds say what most seeds have, so no
-seed is flagged for a gap below that. A short seed has a row that missed buildings for want
-of a cell or a draw, and its flag names how many of each; a crowded building is flagged
-apart, since it had both and found no room. Both sides count, because a valuable class leans away
-from home and so a prize near the start is the outlier. The half rule scales by itself: a
-rare prize seldom fills half the seeds in any sector, so it flags no gaps, while an
-ordinary class flags every seed with a hole. The row of every destination also flags a
-seed whose relief left out a form or body of water, naming the rows short, because a left
-out form is no failure of any ask but changes the land a review is judging. A seed whose
-roads left a named ask, or the through road, unjoined is counted disconnected beside the
-refused and errored seeds, naming the road, the target and why: the site promises the home
-and every large site a road, so one left off the network is a failure, though the site
-still stands. A fill cell a track did not reach is only flagged, since tracks reach some
-small destinations, not every one. Each flagged seed links to its map, keeping the sweep,
-so Back returns to the summary.
+Seeds are flagged for what a review is looking for: a failed or errored key, a nearest
+trip far from the rest, a sector gap most seeds fill, left-out relief, and roads that left
+a promised destination unjoined. The nearest destination is the trip a player takes. Distance
+outliers use quartile fences because distances are skewed and an outlier cannot widen its
+own fence as it widens a standard deviation. Both sides count, because a valuable class
+leans away from home, so a prize near the start is the outlier. Gaps are judged against
+what most seeds have, so a rare prize flags no gaps while an ordinary class flags every
+hole. Too few seeds say nothing about either, so small sweeps flag neither. Left-out relief
+is flagged though it fails no ask, because it changes the land a review is judging. An
+unjoined road is a failure because the site promises the home and every large site a road;
+a track that misses a fill cell is only flagged, since tracks reach some small destinations,
+not every one. Each flagged seed links to its map, keeping the sweep, so Back returns to the
+summary. See `src/siteMapSweep.ts`, `sweepSummary`, `distanceOutliers`, `gapOutliers` and
+`roadOutliers`.
 
-The heading gives the median and slowest build of the seeds a worker built, composition
-included, so a change that slows composing a site shows in the sweep that reviews it. The
-shown seed is read from the map's own build and carries no time, and only when it falls
-inside the range; a range that excludes it is built entirely by workers.
+The heading reports build times of the seeds workers built, composition included, so a
+change that slows composing a site shows in the sweep that reviews it. The shown seed is
+read from the map's own build and carries no time.
 
-A place ask's Placed column shows a dash: a place ask that misses refuses its seed, so it
-is placed on every built seed and only its Refused count varies. The row of every
-destination shows a dash for crowded, short and refused, which belong to one ask's rows.
+Columns that cannot vary for a row show no number, so a blank never reads as a count of
+zero. See `src/siteMapSweepPanel.ts`, `sweepPanel`.
 
-Sweep workers fetch their module graph one at a time because simultaneous imports can
-exhaust the browser's pending requests on the dev server; a worker's successor starts when
-its imports are in, so choosing content, the longer part, overlaps. They build seeds in
-parallel without a terrain raster. The seed the map already shows is read from that built
-site instead of being built again, so the first summary row needs no worker. Stopping
-terminates the workers because a message cannot interrupt synchronous composition. The
-drawer scrolls as one box with its heading pinned, since a flex `details` does not shrink its
-content slot. See `src/siteMapSweepRun.ts`, `runSweep`, `src/siteMapSweep.ts`, `siteRecord`,
-and `src/siteMapModel.ts`, `siteMapSite`.
+Workers stagger their imports because simultaneous imports can exhaust the browser's
+pending requests on the dev server, while the longer content choice still overlaps. The
+seed the map already shows is reused rather than rebuilt, so the first row needs no worker.
+Stopping terminates the workers because a message cannot interrupt synchronous composition.
+The drawer scrolls as one box with its heading pinned, since a flex `details` does not
+shrink its content slot. See `src/siteMapSweepRun.ts`, `runSweep`, `src/siteMapSweep.ts`,
+`siteRecord`, and `src/siteMapModel.ts`, `siteMapSite`.
 
 A range in the link reproduces the summary and refreshes it on content recompile. The
 range limit guards against expensive typos. A copied seed link must also keep the chosen
