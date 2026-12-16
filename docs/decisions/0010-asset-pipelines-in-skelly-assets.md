@@ -131,7 +131,7 @@ Declare and ship only released files needed by admitted content rows. The rest o
 the pinned release may remain installed without declarations; files outside that
 release still fail the orphan check. Library growth must not impose hashing, config,
 build or deploy work on content that does not consume it. See
-`tools/jsonnet/lib/built-pack.libsonnet`, `consumed`,
+`tools/content/lib/built-pack.ts`, `consumed`,
 `packages/deadvox/tools/readBundledPacks.ts`, `readAvailablePacks`, and
 `docs/git-workflow.md`, "Shared asset pin bumps".
 
@@ -148,7 +148,7 @@ is never admitted without its files or shipped without a claim.
 
 Actor figures are admitted by declared pack file path. A figure row holds its key
 and the paths of the body and clips files its pack declares from the pinned build
-manifest; see `tools/jsonnet/lib/built-pack.libsonnet`, `figures`. The bytes then
+manifest; see `tools/content/lib/built-pack.ts`, `figures`. The bytes then
 have one copy, declared once and changed only by pin bumps, with no tracked compiled
 copy and no eager startup bundle, so a changed model reaches the game fast. The
 browser registry checks only that every drawn seed has a row; the body, clips and

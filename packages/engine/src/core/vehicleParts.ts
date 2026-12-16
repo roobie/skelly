@@ -3,21 +3,33 @@ import { boxColumns, ColumnIndex } from './columnIndex.ts';
 import type { Registry } from './content.ts';
 import { CHUNK, type Vec3 } from './coords.ts';
 import type { VehicleInstances } from './vehicleInstances.ts';
-import { blockingBoxes, projectBuild, type VehiclePartProjection } from './vehicleProjection.ts';
+import {
+  blockingBoxes,
+  blockingHulls,
+  type PlacedHull,
+  projectBuild,
+  type VehiclePartProjection,
+} from './vehicleProjection.ts';
 
 /**
  * One build's occupied parts where it is, the boxes they and their kit block with, and the bounds holding every box, in
- * world metres.
+ * world metres; likewise the convex pieces they are solid with.
  */
 interface ProjectedBuild {
   readonly parts: readonly VehiclePartProjection[];
   readonly boxes: readonly ModelBox[];
   /** Absent for a build whose parts have no box, which nothing can touch. */
   readonly bounds: ModelBox | undefined;
+  readonly hulls: readonly PlacedHull[];
+  /** Absent for a build without pieces, which only its boxes make solid. */
+  readonly hullBounds: ModelBox | undefined;
 }
 
 const NO_PARTS: readonly VehiclePartProjection[] = [];
 const NO_BOXES: readonly ModelBox[] = [];
+
+/** Metres every bound is grown by when a query prunes, so a piece touching the query is never pruned by rounding. */
+const PRUNE_MARGIN = 1e-6;
 
 const boundsOf = (boxes: readonly ModelBox[]): ModelBox | undefined =>
   boxes.length === 0
@@ -42,6 +54,11 @@ export class VehicleParts {
   /** Each build with bounds, filed by them in blocks, as a query asks. */
   private readonly index = new ColumnIndex<number>([], (vehicleId) => {
     const { min, max } = this.builds.get(vehicleId)!.bounds!;
+    return boxColumns(this.toBlocks(min), this.toBlocks(max), CHUNK);
+  });
+  /** Each build with convex pieces, filed by the bounds holding them, which may reach past its boxes. */
+  private readonly hullIndex = new ColumnIndex<number>([], (vehicleId) => {
+    const { min, max } = this.builds.get(vehicleId)!.hullBounds!;
     return boxColumns(this.toBlocks(min), this.toBlocks(max), CHUNK);
   });
   private seen = -1;
@@ -96,6 +113,25 @@ export class VehicleParts {
       .sort((a, b) => a - b);
   }
 
+  /**
+   * The convex pieces whose bounds meet a box in world metres, by ascending build id and, within a build, in its
+   * projection's order: each part's own pieces, then its kit's. A build is pruned by the bounds of all its pieces
+   * before any piece is looked at, and each build is asked once however many columns it is filed under.
+   */
+  hullsNear(low: Readonly<Vec3>, high: Readonly<Vec3>): PlacedHull[] {
+    this.refresh();
+    const [from, to] = [
+      low.map((value) => value - PRUNE_MARGIN) as Vec3,
+      high.map((value) => value + PRUNE_MARGIN) as Vec3,
+    ];
+    return [...new Set(this.hullIndex.across(boxColumns(this.toBlocks(from), this.toBlocks(to), CHUNK)))]
+      .sort((a, b) => a - b)
+      .flatMap((vehicleId) => {
+        const { hulls, hullBounds } = this.builds.get(vehicleId)!;
+        return meets(hullBounds!, from, to) ? hulls.filter(({ piece }) => meets(piece.bounds, from, to)) : [];
+      });
+  }
+
   private refresh(): void {
     const { revision } = this.vehicles;
     if (this.seen === revision) {
@@ -105,6 +141,7 @@ export class VehicleParts {
     if (!changed) {
       this.builds.clear();
       this.index.clear();
+      this.hullIndex.clear();
     }
     for (const vehicleId of new Set(changed ?? [...this.vehicles.records].map(([id]) => id))) {
       this.project(vehicleId);
@@ -115,15 +152,21 @@ export class VehicleParts {
   private project(vehicleId: number): void {
     this.builds.delete(vehicleId);
     this.index.remove(vehicleId);
+    this.hullIndex.remove(vehicleId);
     if (!this.vehicles.get(vehicleId)) {
       return;
     }
     const parts = projectBuild(this.registry, this.vehicles, this.blockSize, vehicleId);
     const boxes = parts.flatMap(blockingBoxes);
+    const hulls = parts.flatMap(blockingHulls);
     const bounds = boundsOf(boxes);
-    this.builds.set(vehicleId, { parts, boxes, bounds });
+    const hullBounds = boundsOf(hulls.map(({ piece }) => piece.bounds));
+    this.builds.set(vehicleId, { parts, boxes, bounds, hulls, hullBounds });
     if (bounds) {
       this.index.put(vehicleId);
+    }
+    if (hullBounds) {
+      this.hullIndex.put(vehicleId);
     }
   }
 

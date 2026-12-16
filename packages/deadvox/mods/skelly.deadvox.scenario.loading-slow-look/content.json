@@ -5,7 +5,8 @@
         "default": 1,
         "label": "Bloom render scale",
         "max": 1,
-        "min": 0.25
+        "min": 0.25,
+        "step": 0.050000000000000003
       },
       "cachedSurfaceNoise": {
         "default": true,
@@ -29,7 +30,8 @@
         "default": 1,
         "label": "Painkiller vignette",
         "max": 1,
-        "min": 0
+        "min": 0,
+        "step": 0.050000000000000003
       },
       "fastCamo": {
         "default": false,
@@ -115,6 +117,9 @@
         "reticleAntiAliasWidth": 0.5,
         "rimSoftness": 0.040000000000000001
       },
+      "perfRecording": {
+        "frameCap": 36000
+      },
       "placementGhost": {
         "opacity": 0.45000000000000001,
         "refusedTint": "#e2837c",
@@ -135,7 +140,8 @@
         "default": 1,
         "label": "Scene render scale",
         "max": 1,
-        "min": 0.5
+        "min": 0.25,
+        "step": 0.050000000000000003
       },
       "siteMark": {
         "color": "#d8d0b8",

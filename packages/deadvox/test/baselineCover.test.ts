@@ -128,6 +128,35 @@ it('measures water from the outline, and as none inside it', () => {
   ]);
 });
 
+it('agrees with testing each shore separately even when projecting along a long edge near the band limit', () => {
+  const first = 0.1 - Number.EPSILON;
+  const layout = land(
+    rules({ id: 'shore', when: { waterMetres: { below: first } }, classes: ['wetland'] }, rest('pasture')),
+  );
+  const pond = layout.water![0]!;
+  const water: SiteLayoutDef['water'] = [
+    {
+      ...pond,
+      polygon: [
+        [first, 40],
+        [first, 50],
+        [1, 40],
+      ],
+    },
+    {
+      ...pond,
+      polygon: [
+        [150, 50],
+        [0.1, 50],
+        [150, 60],
+      ],
+    },
+  ];
+  const classify = (bodies: typeof water) => coverOf({ ...layout, water: bodies }).classAt(0, 50);
+  const exhaustive = water.map((body) => classify([body]));
+  expect(classify(water)).toBe(exhaustive.includes('wetland') ? 'wetland' : 'pasture');
+});
+
 it("splits a pair by a field of its own that differs per seed, within the footprint its rule's bands give", () => {
   const layout = land(
     rules({ id: 'high', when: { heightMetres: { atLeast: 4 } }, classes: ['forest'] }, rest('pasture', 'fallow')),

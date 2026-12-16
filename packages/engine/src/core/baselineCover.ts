@@ -55,6 +55,25 @@ const reliefClasses = (cover: CoverRules, ground: BaselineCoverData['ground']) =
   const heightSalt = salt('height');
   const slopeSalt = salt('slope');
   const waterSalt = salt('water');
+  let extent = 1;
+  const bounds = (layout.water ?? []).map(({ polygon }) => {
+    const [x0, z0] = polygon[0]!;
+    const box = { x0, z0, x1: x0, z1: z0 };
+    let [, previous] = polygon.at(-1)!;
+    for (const [x, z] of polygon) {
+      // A tiny divisor can magnify underflow in the polygon crossing test. Fall back to the exact walk.
+      if (z !== previous && Math.abs(z - previous) < Number.EPSILON) {
+        extent = Number.POSITIVE_INFINITY;
+      }
+      previous = z;
+      box.x0 = Math.min(box.x0, x);
+      box.x1 = Math.max(box.x1, x);
+      box.z0 = Math.min(box.z0, z);
+      box.z1 = Math.max(box.z1, z);
+    }
+    extent = Math.max(extent, -box.x0, box.x1, -box.z0, box.z1);
+    return box;
+  });
   const bodies = (layout.water ?? []).map(({ polygon }) => ({ polygon, ring: [...polygon, polygon[0]!] }));
   const rules = cover.rules.map(({ id, classes, when, splitWavelengthMetres: wavelength }) => {
     const key = wavelength === undefined ? undefined : salt(`split:${id}`);
@@ -64,8 +83,18 @@ const reliefClasses = (cover: CoverRules, ground: BaselineCoverData['ground']) =
   });
   const waterDistance = (x: number, z: number): number => {
     let nearest = Number.POSITIVE_INFINITY;
-    for (const { polygon, ring } of bodies) {
+    // Segment projection can cancel large coordinates. Admit close calls at the operand scale, not the gap's.
+    const scale = Math.max(extent, Math.abs(x), Math.abs(z));
+    const canPrune = scale <= Number.MAX_SAFE_INTEGER;
+    for (let i = 0; i < bodies.length; i++) {
+      if (canPrune && i > 0 && rectDistance(bounds[i]!, x, z, 0) > nearest + 32 * Number.EPSILON * scale) {
+        continue;
+      }
+      const { polygon, ring } = bodies[i]!;
       nearest = Math.min(nearest, inPolygon([x, z], polygon) ? 0 : polylineDistanceAt(x, z, ring));
+      if (canPrune && nearest === 0) {
+        break;
+      }
     }
     return nearest;
   };

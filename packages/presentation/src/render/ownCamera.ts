@@ -1,4 +1,4 @@
-import { type Body, clearBodyPoint, type SlopeAt, type SolidAt, type Vec3 } from '@skelly/engine/world';
+import { type Body, type BoxesIn, clearBodyPoint, type SlopeAt, type SolidAt, type Vec3 } from '@skelly/engine/world';
 import type { PerspectiveCamera } from 'three';
 
 /** How far a perspective camera's near plane reaches from it: the distance to its corners. */
@@ -18,6 +18,7 @@ export const clearOwnCamera = ({
   padMetres,
   blockSize,
   isSolid,
+  partial,
   slopes,
 }: {
   body: Pick<Body, 'pos' | 'height'>;
@@ -26,6 +27,7 @@ export const clearOwnCamera = ({
   padMetres: number;
   blockSize: number;
   isSolid: SolidAt;
+  partial?: BoxesIn | undefined;
   slopes?: SlopeAt | undefined;
 }): Vec3 =>
   clearBodyPoint({
@@ -33,5 +35,6 @@ export const clearOwnCamera = ({
     point: posed,
     marginBlocks: (nearPlaneReach(camera) + padMetres) / blockSize,
     isSolid,
+    partial,
     slopes,
   });

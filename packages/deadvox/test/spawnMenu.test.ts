@@ -152,6 +152,7 @@ describe('spawnMenuViewModel', () => {
       build: { on: false, toggle: () => undefined },
       spawnMenu: menu,
       toggleSpawn: () => menu.open(),
+      playPerf: { toggle: () => undefined, state: 'off' },
       driveSpike: {
         takeNearestCar: async () => undefined,
         cycleSurface: () => undefined,

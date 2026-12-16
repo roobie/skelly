@@ -144,7 +144,7 @@ const savedInventory = async (f: ReturnType<typeof fixture>) => {
   const bytes = await encodeSave(snapshot, {
     generation: 1,
     version,
-    worldOptions: { blockSize: 0.5, site: 'testHouse', storeys: 1, density: 0.75 },
+    worldOptions: { blockSize: 0.5, startId: 'testhouse', site: 'testHouse', storeys: 1, density: 0.75 },
   });
   return (await decodeSave(bytes, { version, contentLookup: () => true })).snapshot.character.inventory;
 };

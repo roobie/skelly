@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { parse, stringify } from 'yaml';
+import { saveControllerGroups } from '../packages/deadvox/test/browser/save-controller-groups.mjs';
 import { reserveDistinctPorts } from '../packages/deadvox/tools/browser-ports.mjs';
 import {
   browserManifest,
@@ -45,6 +46,9 @@ const uncovered = (stages) => stages.map(describeStage).filter((stage) => !cover
 const missingCase = /enabled package-script cases/;
 const duplicateCase = /exactly once/;
 const unsupportedRoute = /unsupported browser route/;
+const saveControllerSchedule = /schedule each save-controller group exactly once/;
+const cyclicScriptAlias = /cyclic browser script alias/;
+const saveControllerCommand = 'node test/browser/save-controller-regressions.mjs';
 const playwrightInstallCommand = /\bnpx playwright install(?:\s|$)/;
 const withDepsFlag = /--with-deps\b/;
 const viteBuildCommand = /\bvite build\b/;
@@ -79,9 +83,39 @@ const partitionFixture = () => ({
   },
   scripts: { 'test:browser': 'node test/browser/a.mjs && node test/browser/b.mjs' },
 });
-/** @param {ReturnType<typeof partitionFixture>} fixture */
+/** @param {{ caller: unknown, reusable: unknown, scripts: Record<string, string> }} fixture */
 const manifestOf = (fixture) =>
   browserManifest({ ...fixture, caller: stringify(fixture.caller), reusable: stringify(fixture.reusable) });
+
+const saveControllerFixture = () => ({
+  caller: {
+    jobs: {
+      browser: {
+        uses: './.github/workflows/deadvox-browser.yml',
+        strategy: { 'fail-fast': false, matrix: { shard: ['save-other'] } },
+        with: { shard: expression('matrix.shard') },
+      },
+    },
+  },
+  reusable: {
+    jobs: {
+      run: {
+        steps: saveControllerGroups.map((group) => ({
+          name: `Save-controller ${group} browser regressions`,
+          if: expression("inputs.shard == 'save-other'"),
+          'timeout-minutes': 2,
+          run: `${saveControllerCommand} ${group}`,
+        })),
+      },
+    },
+  },
+  /** @type {Record<string, string>} */
+  scripts: {
+    'test:ui-browser': saveControllerGroups
+      .map((group) => `timeout 120 ${saveControllerCommand} ${group}`)
+      .join(' && '),
+  },
+});
 
 describe('browser port reservation', () => {
   it('keeps the Vite port reserved while selecting a distinct Chrome port', async () => {
@@ -249,6 +283,117 @@ describe('deadvox browser CI coverage', () => {
     const duplicate = partitionFixture();
     duplicate.caller.jobs.browser.strategy.matrix.shard.push('alpha');
     assert.throws(() => manifestOf(duplicate), duplicateCase);
+  });
+
+  it('runs each save-controller group in its own bounded save-other step and once in test:ui-browser', () => {
+    /** @type {{ steps: (import('./browser-ci-manifest.mjs').WorkflowStep & { 'timeout-minutes'?: number })[] }} */
+    const { steps } = parse(readFileSync(join(ROOT, '.github/workflows/deadvox-browser.yml'), 'utf8')).jobs.run;
+    assert.ok(saveControllerGroups.length > 1, 'save-controller regressions split into multiple bounded groups');
+    /** @type {string[]} */
+    const stepNames = [];
+    for (const group of saveControllerGroups) {
+      const command = `${saveControllerCommand} ${group}`;
+      const matching = steps.filter(({ run }) => run === command);
+      assert.equal(matching.length, 1, `${command} has a step of its own`);
+      const [step] = matching;
+      assert.ok(step);
+      assert.equal(step.if, expression("inputs.shard == 'save-other'"));
+      assert.ok((step['timeout-minutes'] ?? 0) > 0, 'each group has a finite bound');
+      assert.ok(step.name, 'each group step has a name for step-time accounting');
+      stepNames.push(step.name);
+    }
+    assert.equal(
+      new Set(stepNames).size,
+      saveControllerGroups.length,
+      'each save-controller step has a distinct name for stepLimits',
+    );
+    const localCommands = (browserStages['test:ui-browser'] ?? [])
+      .map(describeStage)
+      .filter((stage) => stage === saveControllerCommand || stage.startsWith(`${saveControllerCommand} `));
+    assert.deepEqual(
+      localCommands,
+      saveControllerGroups.map((group) => `${saveControllerCommand} ${group}`),
+      'test:ui-browser schedules each save-controller group once in shared order',
+    );
+  });
+
+  it('expands npm script aliases in browser stage discovery and rejects cycles', () => {
+    assert.deepEqual(
+      browserStagesOfScripts({
+        leaf: 'INNER=1 timeout 120 node test/browser/a.mjs',
+        forward: 'timeout 120 node test/browser/b.mjs',
+        middle: 'OUTER=1 npm run leaf && npm run forward -- group-one',
+        entry: 'npm run --silent middle && npm run unmapped',
+      }).entry,
+      [
+        { env: { OUTER: '1', INNER: '1' }, command: 'node test/browser/a.mjs' },
+        { env: {}, command: 'node test/browser/b.mjs group-one' },
+      ],
+    );
+    assert.throws(
+      () =>
+        browserStagesOfScripts({
+          alpha: 'npm run beta',
+          beta: 'npm run alpha',
+        }),
+      cyclicScriptAlias,
+    );
+  });
+
+  it('rejects missing, duplicate, or ungrouped save-controller scheduling in test:ui-browser and workflow', () => {
+    const valid = saveControllerFixture();
+    const plan = manifestOf(valid);
+    assert.deepEqual(Object.values(plan.partition).flat().sort(), plan.full.slice().sort());
+
+    const aliased = saveControllerFixture();
+    aliased.scripts = {
+      ...Object.fromEntries(
+        saveControllerGroups.map((group) => [`save:${group}`, `timeout 120 ${saveControllerCommand} ${group}`]),
+      ),
+      'save-all': saveControllerGroups.map((group) => `npm run save:${group}`).join(' && '),
+      'test:ui-browser': 'npm run save-all',
+    };
+    assert.deepEqual(manifestOf(aliased), plan);
+
+    const [firstGroup, ...remainingGroups] = saveControllerGroups;
+    assert.ok(firstGroup);
+
+    const missingLocal = saveControllerFixture();
+    missingLocal.scripts = {
+      'test:ui-browser': remainingGroups.map((group) => `timeout 120 ${saveControllerCommand} ${group}`).join(' && '),
+      'test:browser:other': `timeout 120 ${saveControllerCommand} ${firstGroup}`,
+    };
+    assert.throws(() => manifestOf(missingLocal), saveControllerSchedule);
+
+    const duplicateLocal = saveControllerFixture();
+    duplicateLocal.scripts['test:ui-browser'] =
+      `${duplicateLocal.scripts['test:ui-browser']} && timeout 120 ${saveControllerCommand} ${firstGroup}`;
+    assert.throws(() => manifestOf(duplicateLocal), saveControllerSchedule);
+
+    const duplicateAlias = saveControllerFixture();
+    duplicateAlias.scripts = {
+      'save-all': saveControllerGroups.map((group) => `timeout 120 ${saveControllerCommand} ${group}`).join(' && '),
+      'test:ui-browser': `npm run save-all && timeout 120 ${saveControllerCommand} ${firstGroup}`,
+    };
+    assert.throws(() => manifestOf(duplicateAlias), saveControllerSchedule);
+
+    const ungroupedLocal = saveControllerFixture();
+    ungroupedLocal.scripts['test:ui-browser'] = `timeout 300 ${saveControllerCommand}`;
+    assert.throws(() => manifestOf(ungroupedLocal), saveControllerSchedule);
+
+    const missingWorkflow = saveControllerFixture();
+    missingWorkflow.reusable.jobs.run.steps.pop();
+    assert.throws(() => manifestOf(missingWorkflow), saveControllerSchedule);
+
+    const duplicateWorkflow = saveControllerFixture();
+    const [firstStep] = duplicateWorkflow.reusable.jobs.run.steps;
+    assert.ok(firstStep);
+    duplicateWorkflow.reusable.jobs.run.steps.push({ ...firstStep });
+    assert.throws(() => manifestOf(duplicateWorkflow), saveControllerSchedule);
+
+    const duplicateShard = saveControllerFixture();
+    duplicateShard.caller.jobs.browser.strategy.matrix.shard.push('save-other');
+    assert.throws(() => manifestOf(duplicateShard), duplicateCase);
   });
 
   it('quarantines only scripts that exist and have no executed cases', () => {

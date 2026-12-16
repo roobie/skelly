@@ -1,0 +1,360 @@
+import { type ConvexSource, rayConvex, sweepBox, type TurnedBox } from '@skelly/engine/internal/core/convexQuery.ts';
+import { modelBodyParts } from '@skelly/engine/internal/core/modelMass.ts';
+import { VehicleOccupancy } from '@skelly/engine/internal/core/vehicleOccupancy.ts';
+import { applyPose, IDENTITY_POSE } from '@skelly/engine/internal/core/vehiclePose.ts';
+import {
+  blockingHulls,
+  type HullId,
+  type PlacedHull,
+  projectBuild,
+} from '@skelly/engine/internal/core/vehicleProjection.ts';
+import { Inventory } from '@skelly/engine/inventory';
+import { seatedPose, VehicleParts } from '@skelly/engine/vehicles';
+import type { Vec3 } from '@skelly/engine/world';
+import type { MotionStage } from '@skelly/motion/motion';
+import { describe, expect, it } from 'vitest';
+import { kitModel, registry as kitRegistry, kitType, near, slot } from './stowedKitSupport.ts';
+import { hullRegistry, parkHulls } from './vehicleHullSupport.ts';
+
+const BLOCK = 0.5;
+type Facing = 'n' | 'e' | 's' | 'w';
+const FACINGS: readonly Facing[] = ['n', 'e', 's', 'w'];
+
+/** A point of a vehicle frame in the world of a build at `origin` facing `facing`, worked out by hand: a quarter turn each way. */
+const worldOf = (origin: Readonly<Vec3>, facing: Facing, [x, y, z]: Readonly<Vec3>): Vec3 => {
+  const [turnedX, turnedZ] = { n: [z, -x], e: [-x, -z], s: [-z, x], w: [x, z] }[facing] as [number, number];
+  return [origin[0] * BLOCK + turnedX, origin[1] * BLOCK + y, origin[2] * BLOCK + turnedZ];
+};
+
+const fixture = (facing: Facing = 'e', origin: Vec3 = [3, 7, -2], swing?: readonly MotionStage[]) => {
+  const registry = hullRegistry(1, swing);
+  const inventory = new Inventory(registry);
+  const id = parkHulls(inventory, `hulls.${facing}`, origin, facing);
+  const build = () => inventory.vehicles.get(id)!;
+  const parts = () => projectBuild(registry, inventory.vehicles, BLOCK, id);
+  return { registry, inventory, vehicles: inventory.vehicles, id, build, parts, origin, facing };
+};
+
+const piecesOfModel = (registry: ReturnType<typeof hullRegistry>, model: string): ConvexSource[] =>
+  Object.values(modelBodyParts(registry.models.get(model)!)).flatMap(
+    (part) => (part as { collisionPieces?: ConvexSource[] }).collisionPieces ?? [],
+  );
+
+/** Where the fixture's fitting `fittingId` and the kit in its slot stand at rest, vertex by vertex, in world metres. */
+const restingVertices = ({ registry, build, origin, facing }: ReturnType<typeof fixture>, fittingId: string) => {
+  const fitting = build().fittings.find(({ id }) => id === fittingId)!;
+  const { at, mirror } = fitting;
+  const vehicleFrame = (point: Readonly<Vec3>): Vec3 => [at[0] + point[0], at[1] + point[1], at[2] + point[2]];
+  const own = piecesOfModel(registry, registry.items.get(fitting.item.type)!.model!).map(({ vertices }) =>
+    vertices.map((vertex) =>
+      worldOf(
+        origin,
+        facing,
+        mirror ? [at[0] - vertex[0], at[1] + vertex[1], at[2] + vertex[2]] : vehicleFrame(vertex),
+      ),
+    ),
+  );
+  const seat = seatedPose(registry, {
+    owner: fitting.item.type,
+    slot: slot.id,
+    item: kitType,
+    mirror: mirror === true,
+  });
+  const kit = piecesOfModel(registry, kitModel).map(({ vertices }) =>
+    vertices.map((vertex) =>
+      worldOf(origin, facing, vehicleFrame(applyPose({ ...seat, translation: seat.translation }, vertex))),
+    ),
+  );
+  return { own, kit };
+};
+
+type Pieces = readonly (readonly Readonly<Vec3>[])[];
+const plain = (pieces: Pieces) => pieces.map((piece) => piece.map((vertex) => [...vertex]));
+const nearly = (pieces: Pieces) =>
+  pieces.map((piece) => piece.map((vertex) => vertex.map((value) => expect.closeTo(value, 9))));
+
+describe('projecting convex pieces', () => {
+  it.each(FACINGS)(
+    'puts each part and its kit where the boxes are, reflected for a mirrored part, facing %s',
+    (facing) => {
+      const f = fixture(facing);
+      const rack = f
+        .parts()
+        .filter(({ hulls, stowed }) => hulls.length > 0 || stowed.some((kit) => kit.hulls.length > 0));
+      const mirrored = rack.map(
+        ({ fittingId }) => f.build().fittings.find(({ id }) => id === fittingId)!.mirror === true,
+      );
+      // A pair that is not both a part and its reflection would not show a reflection.
+      expect(mirrored).toContain(true);
+      expect(mirrored).toContain(false);
+      for (const part of rack) {
+        const expected = restingVertices(f, part.fittingId);
+        expect(plain(part.hulls.map(({ vertices }) => vertices))).toEqual(nearly(expected.own));
+        expect(plain(part.stowed.flatMap(({ hulls }) => hulls.map(({ vertices }) => vertices)))).toEqual(
+          nearly(expected.kit),
+        );
+      }
+    },
+  );
+
+  it('projects parts whose models bake no pieces to none, as it did before pieces existed', () => {
+    const unbaked = new Inventory(kitRegistry);
+    const id = parkHulls(unbaked, 'hulls.unbaked', [3, 7, -2]);
+    const parts = projectBuild(kitRegistry, unbaked.vehicles, BLOCK, id);
+    expect(parts.length).toBeGreaterThan(0);
+    expect(parts.flatMap(blockingHulls)).toEqual([]);
+  });
+
+  it.each([
+    { open: false, carried: false },
+    { open: true, carried: false },
+    { open: false, carried: true },
+    { open: true, carried: true },
+  ])('poses pieces as the part stands: open $open, carried $carried', ({ open, carried }) => {
+    const f = fixture('n');
+    const shut = restingVertices(f, near.id);
+    if (open) {
+      f.vehicles.setOpen(f.registry, f.id, near.id, true);
+    }
+    if (carried) {
+      f.vehicles.carry(f.id, { pose: { ...IDENTITY_POSE, translation: [0, 0, 40] }, moving: false });
+    }
+    const part = f.parts().find(({ fittingId }) => fittingId === near.id)!;
+    // The pose is where the part stands moved from where it is built, so the shut pieces carried by it are the open ones.
+    const move = (vertices: readonly Vec3[]) => vertices.map((vertex) => applyPose(part.pose, vertex));
+    expect(plain(part.hulls.map(({ vertices }) => vertices))).toEqual(nearly(shut.own.map(move)));
+    expect(plain(part.stowed.flatMap(({ hulls }) => hulls.map(({ vertices }) => vertices)))).toEqual(
+      nearly(shut.kit.map(move)),
+    );
+    if (open) {
+      const moved = part.hulls[0]!.vertices[0]!.map((value, axis) => value - shut.own[0]![0]![axis]!);
+      expect(Math.hypot(...moved), 'an open door moves its pieces').toBeGreaterThan(0.1);
+    }
+  });
+});
+
+/** Every standing build's pieces, enumerated by projecting each build, in the order the index answers. */
+const everyHull = (f: ReturnType<typeof fixture>): PlacedHull[] =>
+  [...f.vehicles.records]
+    .filter(([id]) => f.vehicles.stands(id))
+    .flatMap(([id]) => projectBuild(f.registry, f.vehicles, BLOCK, id).flatMap(blockingHulls));
+
+const centre = ({ piece }: PlacedHull): Vec3 =>
+  [0, 1, 2].map(
+    (axis) => piece.vertices.reduce((sum, vertex) => sum + vertex[axis]!, 0) / piece.vertices.length,
+  ) as Vec3;
+
+/** What the occupancy's queries must answer, from every piece of every standing build with no index. */
+const exhaustive = (hulls: readonly PlacedHull[]) => ({
+  sweep: (box: TurnedBox, move: Vec3) => {
+    let hit: { id: HullId; fraction: number } | undefined;
+    const penetrating: HullId[] = [];
+    for (const { id, piece } of hulls) {
+      const outcome = sweepBox(box, move, piece);
+      if (outcome.kind === 'penetrating') {
+        penetrating.push(id);
+      } else if (outcome.kind === 'hit' && (hit === undefined || outcome.fraction < hit.fraction)) {
+        hit = { id, fraction: outcome.fraction };
+      }
+    }
+    return { hit: hit && { id: hit.id, fraction: hit.fraction }, penetrating };
+  },
+  ray: (origin: Readonly<Vec3>, direction: Readonly<Vec3>, reach: number) => {
+    let nearest: { id: HullId; distance: number } | undefined;
+    for (const { id, piece } of hulls) {
+      const hit = rayConvex(origin, direction, piece, reach);
+      if (hit && (nearest === undefined || hit.distance < nearest.distance)) {
+        nearest = { id, distance: hit.distance };
+      }
+    }
+    return nearest;
+  },
+});
+
+/** A few builds side by side that turn each way, and one far off that no query comes near. */
+const crowd = () => {
+  const f = fixture('e');
+  for (const [at, facing] of FACINGS.entries()) {
+    parkHulls(f.inventory, `crowd.${facing}`, [12 * (at + 1), 7, -2], facing);
+  }
+  parkHulls(f.inventory, 'crowd.far', [4000, 7, 4000], 'w');
+  return f;
+};
+
+const AXES = [
+  [1, 0],
+  [-1, 0],
+  [0, 1],
+  [0, -1],
+] as const;
+
+/** Boxes a step off the middle of each piece, upright and turned, each sent through it and away, and the ray from each. */
+const probes = (hulls: readonly PlacedHull[]) =>
+  hulls.flatMap((hull) => {
+    const target = centre(hull);
+    const inside = { box: { centre: target, half: [0.02, 0.02, 0.02], yaw: 0 } as TurnedBox, move: [0, 0, 0] as Vec3 };
+    return [
+      { ...inside, direction: [1, 0, 0] as Vec3 },
+      ...[0, Math.PI / 6].flatMap((yaw) =>
+        AXES.flatMap(([dx, dz]) =>
+          [-2, 2].map((reach) => ({
+            box: { centre: [target[0] + dx, target[1], target[2] + dz], half: [0.1, 0.1, 0.1], yaw } as TurnedBox,
+            move: [reach * dx, 0, reach * dz] as Vec3,
+            direction: [-dx, 0, -dz] as Vec3,
+          })),
+        ),
+      ),
+    ];
+  });
+
+describe('querying the pieces of standing builds', () => {
+  it('answers sweeps, overlaps and rays as the exhaustive enumeration of every piece does', () => {
+    const f = crowd();
+    const occupancy = VehicleOccupancy.of(f.registry, f.vehicles, BLOCK);
+    const hulls = everyHull(f);
+    const reference = exhaustive(hulls);
+    const asked = probes(hulls);
+    const answers = asked.map(({ box, move }) => occupancy.sweepHulls(box, move));
+    answers.forEach((swept, at) => {
+      const { box, move, direction } = asked[at]!;
+      const expected = reference.sweep(box, move);
+      expect(swept.penetrating).toEqual(expected.penetrating);
+      expect(swept.hit && { id: swept.hit.id, fraction: swept.hit.fraction }).toEqual(expected.hit);
+      expect(occupancy.overlappingHulls(box)).toEqual(reference.sweep(box, [0, 0, 0]).penetrating);
+      const ray = occupancy.castRayAtHulls(box.centre, direction, 3);
+      expect(ray && { id: ray.id, distance: ray.distance }).toEqual(reference.ray(box.centre, direction, 3));
+    });
+    // Queries that never hit, or never miss, would let the index drop every candidate and still agree.
+    expect(answers.some(({ hit }) => hit)).toBe(true);
+    expect(answers.some(({ hit }) => !hit)).toBe(true);
+    expect(answers.some(({ penetrating }) => penetrating.length > 0)).toBe(true);
+  });
+
+  it('files each build once however many columns its pieces reach across', () => {
+    const f = crowd();
+    const parts = VehicleParts.of(f.registry, f.vehicles, BLOCK);
+    const wide = parts.hullsNear([-1e5, -1e5, -1e5], [1e5, 1e5, 1e5]);
+    expect(wide.map(({ id }) => JSON.stringify(id))).toEqual(everyHull(f).map(({ id }) => JSON.stringify(id)));
+    expect(new Set(wide.map(({ id }) => JSON.stringify(id))).size).toBe(wide.length);
+  });
+
+  it('keeps the first piece of equal contacts, so a tie never depends on the order the index was walked', () => {
+    const registry = hullRegistry(2);
+    const inventory = new Inventory(registry);
+    const id = parkHulls(inventory, 'hulls.ties', [3, 7, -2]);
+    const occupancy = VehicleOccupancy.of(registry, inventory.vehicles, BLOCK);
+    const doubled = projectBuild(registry, inventory.vehicles, BLOCK, id)
+      .filter(({ hulls }) => hulls.length === 2)
+      .flatMap((part) => blockingHulls(part).filter(({ id: hull }) => hull.slot === undefined));
+    const target = doubled[0]!;
+    const aim = centre(target);
+    const swept = occupancy.sweepHulls(
+      { centre: [aim[0] - 1, aim[1], aim[2]], half: [0.05, 0.05, 0.05], yaw: 0 },
+      [2, 0, 0],
+    );
+    expect(swept.hit?.id).toMatchObject({ fittingId: target.id.fittingId, slot: undefined, piece: 0 });
+    // Without the twin the same piece is hit at the same fraction, so the tie was real.
+    expect(doubled.filter(({ id: hull }) => hull.fittingId === target.id.fittingId)).toHaveLength(2);
+  });
+
+  it('refuses an unbounded ray, whose zero components would make the index box NaN', () => {
+    const f = fixture();
+    const occupancy = VehicleOccupancy.of(f.registry, f.vehicles, BLOCK);
+    expect(() => occupancy.castRayAtHulls([0, 0, 0], [1, 0, 0], Number.POSITIVE_INFINITY)).toThrow(RangeError);
+  });
+
+  it('refuses a channel, which pieces are not part of', () => {
+    const f = fixture();
+    const sight = VehicleOccupancy.of(f.registry, f.vehicles, BLOCK, 'sight');
+    expect(() => sight.overlappingHulls({ centre: [0, 0, 0], half: [1, 1, 1], yaw: 0 })).toThrow('physical');
+  });
+});
+
+describe('keeping the pieces as the builds change', () => {
+  /** A box on the hull's centre, which a sweep of nothing finds overlapping that piece and no other. */
+  const onTop = (hull: PlacedHull): TurnedBox => ({ centre: centre(hull), half: [0.02, 0.02, 0.02], yaw: 0 });
+
+  it('sees a door that opens within the cells it already filled, after the build was queried', () => {
+    const f = fixture('n', [3, 7, -2], [{ kind: 'slide', direction: [0, 1, 0], travel: 0.1, share: 1 }]);
+    const occupancy = VehicleOccupancy.of(f.registry, f.vehicles, BLOCK);
+    const doorHull = (): PlacedHull =>
+      everyHull(f).find(({ id }) => id.fittingId === near.id && id.slot === undefined)!;
+    const shut = doorHull();
+    const cells = () =>
+      occupancy
+        .cellsOf(f.id)
+        .map((cell) => cell.join(','))
+        .sort();
+    const cellsShut = cells();
+    // Warm the build's projection and its index before the door moves.
+    expect(occupancy.overlappingHulls(onTop(shut))).toEqual([shut.id]);
+
+    f.vehicles.setOpen(f.registry, f.id, near.id, true);
+    expect(cells(), 'the door opens within the cells it filled').toEqual(cellsShut);
+    const open = doorHull();
+    expect(centre(open), 'the open door has moved').not.toEqual(centre(shut));
+    expect(occupancy.overlappingHulls(onTop(open))).toEqual([open.id]);
+    expect(occupancy.overlappingHulls(onTop(shut)), 'nothing is left where the door stood').toEqual([]);
+    expect(occupancy.sweepHulls(onTop(shut), [0, 0, 0]).penetrating).toEqual([]);
+
+    f.vehicles.setOpen(f.registry, f.id, near.id, false);
+    expect(occupancy.overlappingHulls(onTop(shut))).toEqual([shut.id]);
+  });
+
+  it('drops a build that ends and brings it back when a saved state returns', () => {
+    const f = fixture();
+    const occupancy = VehicleOccupancy.of(f.registry, f.vehicles, BLOCK);
+    const hull = everyHull(f)[0]!;
+    const saved = f.vehicles.snapshotState();
+    expect(occupancy.overlappingHulls(onTop(hull))).toContainEqual(hull.id);
+
+    f.vehicles.end(f.id);
+    expect(occupancy.overlappingHulls(onTop(hull))).toEqual([]);
+    expect(VehicleParts.of(f.registry, f.vehicles, BLOCK).hullsNear([-1e5, -1e5, -1e5], [1e5, 1e5, 1e5])).toEqual([]);
+
+    f.vehicles.restoreState(f.registry, saved);
+    expect(occupancy.overlappingHulls(onTop(hull))).toContainEqual(hull.id);
+  });
+
+  it('answers for the saved state after a restore that undoes a door, not for the one it was warmed on', () => {
+    const f = fixture('n');
+    const occupancy = VehicleOccupancy.of(f.registry, f.vehicles, BLOCK);
+    const door = () => everyHull(f).find(({ id }) => id.fittingId === near.id && id.slot === undefined)!;
+    const shut = door();
+    const saved = f.vehicles.snapshotState();
+    f.vehicles.setOpen(f.registry, f.id, near.id, true);
+    const open = door();
+    expect(occupancy.overlappingHulls(onTop(open))).toEqual([open.id]);
+
+    f.vehicles.restoreState(f.registry, saved);
+    expect(occupancy.overlappingHulls(onTop(open))).toEqual([]);
+    expect(occupancy.overlappingHulls(onTop(shut))).toEqual([shut.id]);
+  });
+
+  it('is blocked only by builds that stand, and by a carried one where it stands', () => {
+    const f = fixture('n');
+    const occupancy = VehicleOccupancy.of(f.registry, f.vehicles, BLOCK);
+    const hull = everyHull(f)[0]!;
+    const here = onTop(hull);
+    const move: Vec3 = [0, 0, 40];
+    const there = { ...here, centre: here.centre.map((value, axis) => value + move[axis]!) as Vec3 };
+    f.vehicles.carry(f.id, { pose: { ...IDENTITY_POSE, translation: move }, moving: true });
+    expect(occupancy.overlappingHulls(there), 'a moving build blocks nothing where it is carried').toEqual([]);
+    expect(occupancy.overlappingHulls(here)).toEqual([]);
+
+    f.vehicles.carry(f.id, { pose: { ...IDENTITY_POSE, translation: move }, moving: false });
+    expect(occupancy.overlappingHulls(there), 'a stopped build waits to stand').toEqual([]);
+
+    f.vehicles.settle(() => true);
+    expect(occupancy.overlappingHulls(there)).toContainEqual(hull.id);
+    expect(occupancy.overlappingHulls(here)).toEqual([]);
+  });
+
+  it('never saves what it derives', () => {
+    const f = fixture();
+    const before = JSON.stringify(f.vehicles.snapshotState());
+    const occupancy = VehicleOccupancy.of(f.registry, f.vehicles, BLOCK);
+    occupancy.sweepHulls({ centre: [0, 0, 0], half: [1, 1, 1], yaw: 0 }, [1, 0, 0]);
+    expect(JSON.stringify(f.vehicles.snapshotState())).toBe(before);
+  });
+});

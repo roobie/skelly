@@ -65,7 +65,7 @@ import {
   playerHeldSeatFrame,
   playerLookPose,
 } from '@skelly/engine/pose';
-import type { SaveSnapshot } from '@skelly/engine/save';
+import type { SaveSnapshot, SaveWorldOptions } from '@skelly/engine/save';
 import {
   createCommandRouter,
   createSession,
@@ -254,10 +254,14 @@ import type {
   DebugRuntime,
   InputReplayStatusState,
   SkyRouteAttachment,
+  WorldCounts,
 } from './debugInterface.ts';
 import { debugTargetRay } from './debugTargetRay.ts';
 import { drawnFirearm } from './drawnFirearm.ts';
+import { drivingContextFor, isDriverCommandFor } from './driverConsumer.ts';
 import type { Engine } from './engine.ts';
+import { FrameObserver } from './frameObserver.ts';
+import { FramePhases } from './framePhases.ts';
 import { GuidedSteps } from './guidedSteps.ts';
 import { Input, isOwnInputUnlock } from './input.ts';
 import {
@@ -410,6 +414,12 @@ const dispatchDebugCommand = (
     readonly syncMenuState: () => void;
   },
 ): boolean => {
+  if (isDriverCommandFor(options.debugTools, action)) {
+    const handled = options.debugTools?.handleAction(action) === true;
+    // The command may hand the avatar back, as getting out does, which changes the input context.
+    options.syncMenuState();
+    return handled;
+  }
   if (!(action.startsWith('debug.') || action.startsWith('spawn.'))) {
     return false;
   }
@@ -518,7 +528,7 @@ const encodeRecentInputReplay = (
     readonly recorder: InputReplayRecorder | undefined;
     readonly stoppedReason: string | undefined;
   },
-  worldOptions: { blockSize: number; site: string; storeys: number; density: number | null },
+  worldOptions: SaveWorldOptions,
   endSnapshot: Readonly<SaveSnapshot>,
 ): Promise<Uint8Array> => {
   const { previousRecorder, recorder, stoppedReason } = recording;
@@ -995,6 +1005,13 @@ const startPlayWith = (
   configureReplayStreaming(engine, options.replay);
   const { scale } = config;
   const s = scale.blockSize;
+  const worldOptions: SaveWorldOptions = {
+    startId: config.startId,
+    blockSize: s,
+    site: config.site,
+    storeys: config.storeys,
+    density: config.density,
+  };
   const { guide, drawGuidance } = createPlayGuidance(engine, inputBindings);
 
   const playerStart = playerStartFromWorld(engine, scale, config.debugStart, {
@@ -1002,6 +1019,7 @@ const startPlayWith = (
     focus: config.focus,
   });
   let debugTools: DebugRuntime | undefined;
+  const framePhases = new FramePhases(() => realNow());
   const spectator = new SpectatorCamera();
   /**
    * Whether the camera has left the player's eyes: the avatar stands whole where it was left, and every input that
@@ -1179,7 +1197,7 @@ const startPlayWith = (
       beginSearch: (entity) => playtestObserver?.beginSearch(entity, nameOf(entity)),
       weaponInspected: (item) => guide?.weapons.inspected(item, registry),
       throwVisual: (launch, owner) => itemThrows.spawn(launch, owner),
-      spectatorAllows: (action) => spectator.allowsCommand(action),
+      spectatorAllows: (action) => spectator.allowsCommand(action) || isDriverCommandFor(debugTools, action),
       screenInputCommand: (command) => screen.onInputCommand(command),
       locomotionPressed: (action) => resetOrbitOnLocomotion(action, thirdPersonOrbit),
       modal: {
@@ -1202,7 +1220,7 @@ const startPlayWith = (
         screenAction: (command) => screen.onAction(command),
       },
       debugCommand: (action, at) => handleDebugCommand(action, at),
-      debugRelease: (action) => debugTools?.handleRelease(action) ?? false,
+      debugRelease: (action) => handleDebugRelease(action),
       hintCommand: (action, phase, at) => handleHintCommand(action, phase, at),
       pickingCommand: (action) => placementPicking.command(action),
       pickHeldPlacement: (itemUid) => enterHeldPlacementPicking(itemUid),
@@ -1299,6 +1317,7 @@ const startPlayWith = (
   const session = createSession({
     registry,
     actorFigureFiles,
+    aroundActorTick: framePhases.actorTick,
     ...(options.restore
       ? {}
       : {
@@ -1310,6 +1329,8 @@ const startPlayWith = (
         }),
     scenario: engine.scenario,
     powerDevices: engine.powerDevices,
+    powerRegions: engine.powerRegions,
+    siteSpills: engine.siteSpills,
     objective: scenarioObjective(engine.site),
     discovery: scenarioDiscovery(engine.site),
     ...sessionOutfitSource(engine.site),
@@ -1574,6 +1595,7 @@ const startPlayWith = (
     instrumentRead: (entity) => session.power?.instruments(entity),
     lampReach: session.lampReach,
     physicalSolid: session.physicalSolid,
+    pointSolids: session.pointSolids,
     slopes: session.slopes,
     pileGround: { floor: session.pileFloor, version: session.restingGroundVersion },
     restingGround: {
@@ -1912,12 +1934,7 @@ const startPlayWith = (
             recorder: inputRecording.recorder,
             stoppedReason: inputRecording.stoppedReason,
           },
-          {
-            blockSize: s,
-            site: config.site,
-            storeys: config.storeys,
-            density: config.density,
-          },
+          worldOptions,
           captureSnapshot(),
         ),
       );
@@ -2431,8 +2448,9 @@ const startPlayWith = (
     if (compression.interruption !== undefined) {
       return 'interrupted';
     }
-    if (debugTools?.detachedView) {
-      return 'debug-driving';
+    const driver = drivingContextFor(debugTools);
+    if (driver) {
+      return driver;
     }
     if (debugTools?.buildOn) {
       return 'build';
@@ -2493,6 +2511,15 @@ const startPlayWith = (
         input.unlock();
       }
     }
+  };
+  const handleDebugRelease = (action: string): boolean => {
+    if (!isDriverCommandFor(debugTools, action)) {
+      return false;
+    }
+    const handled = debugTools?.handleRelease(action) === true;
+    // A release can end the exit hold, which hands the avatar back and changes the input context.
+    syncMenuState();
+    return handled;
   };
   const handleDebugCommand = (action: string, at: number): boolean =>
     dispatchDebugCommand(action, at, {
@@ -3671,11 +3698,19 @@ const startPlayWith = (
   let probeRateAt = 0;
   let probeRateCount = 0;
   let wayAroundProbesPerSecond = 0;
+  const worldCounts = (): WorldCounts => ({
+    position: body.pos,
+    pending: streamer.pending,
+    holes: streamer.unmeshedColumns(...(viewCentre() ?? [body.pos[0], body.pos[2]]), config.radiusChunks),
+    entities: actorStore.size + [...entities.all].length + inventory.piles.size,
+    actors: actorStore.size,
+  });
   const updateDebugReadout = (now: number): void => {
     if (!debugTools || now - lastDebugUpdate < 250) {
       return;
     }
     lastDebugUpdate = now;
+    const counts = worldCounts();
     const probes = actorSystem.wayAroundProbeCount();
     if (probeRateAt > 0) {
       wayAroundProbesPerSecond = (probes - probeRateCount) / ((now - probeRateAt) / 1000);
@@ -3692,15 +3727,15 @@ const startPlayWith = (
           seed: config.seed,
           radius: config.radiusM,
           chunks: meshes.count,
-          pending: streamer.pending,
-          holes: streamer.unmeshedColumns(...(viewCentre() ?? [body.pos[0], body.pos[2]]), config.radiusChunks),
-          actors: actorStore.size,
+          pending: counts.pending,
+          holes: counts.holes,
+          actors: counts.actors,
           wayAroundProbesPerSecond,
           sounds: audio.heardSounds,
           simulationMs,
           renderMs,
           meshingQueueMs,
-          entities: actorStore.size + [...entities.all].length + inventory.piles.size,
+          entities: counts.entities,
           compression: compression.c,
           snapshotLastMs: snapshotHistory.lastMs ?? 0,
           snapshotP95Ms: snapshotHistory.p95Ms,
@@ -4207,8 +4242,19 @@ const startPlayWith = (
       document.body.style.setProperty('--buried-vignette-color', vignette.color);
     }
   };
+  const frameObserver = new FrameObserver({
+    mood: engine.mood,
+    shadows: engine.shadows,
+    phases: framePhases,
+    drawSubmission: () => view.drawSubmission,
+    worldCounts,
+    measures: () => ({ simulationRealMs: simulationMs, renderRealMs: renderMs, meshingQueueRealMs: meshingQueueMs }),
+    simulationPaused: () => sim.paused,
+    debug: () => debugTools,
+  });
   const updateFrame = (now: RealTimestamp) => {
     const workStart = realNow();
+    frameObserver.begin();
     const elapsedReal = Math.max(0, (now - last) / 1000);
     const dt = realDuration(Math.min(0.1, elapsedReal));
     frameInterval.record(now, now - last);
@@ -4239,6 +4285,9 @@ const startPlayWith = (
     observePlaytestFrame(elapsedReal, now);
     debugTools?.advanceRagdollSweep(dt);
     debugTools?.afterSimulationStep();
+    // The tools may have taken the avatar's seat or let go of it, which changes the input context.
+    keyboardInput.sync();
+    const syncStart = framePhases.begin();
     const { sky } = view.syncWorld({
       calendar: sim.calendar,
       time: sim.time,
@@ -4246,7 +4295,7 @@ const startPlayWith = (
       playerChest: [body.pos[0] * s, body.pos[1] * s + PLAYER_CHEST_METRES, body.pos[2] * s],
       lastActorStep: session.lastActorStep,
       acidGlobs: actorSystem.acidGlobs,
-      acidPuddles: actorSystem.acidPuddles,
+      acidPuddles: actorSystem.acidDisks,
       castProjectiles: actorSystem.castProjectiles,
       lastBackgroundStep: session.lastBackgroundStep,
       dt,
@@ -4255,10 +4304,13 @@ const startPlayWith = (
       frozen: debugTools !== undefined && (actorSystem.isFrozen || gameFrozen),
       perceptionLabels: perceptionLabelsEnabled,
     });
+    framePhases.end('syncWorld', syncStart);
+    const poseStart = framePhases.begin();
     const held = drawnFirearm(session);
     advanceVisualFeedback(dt);
     const readiness = firearmReadiness();
     view.poseFrame(cameraFrame(dt, held), $('damage'), heldFrame(dt, readiness));
+    framePhases.end('pose', poseStart);
     const bore = heldFirearmBore(readiness, held);
     updateDebugTargets(bore, now);
     debugTools?.updateTransientDraw(now);
@@ -4330,7 +4382,9 @@ const startPlayWith = (
       screenText.handling,
     );
     const continuing = finishDraw(sky, now);
-    frameWork.record(now, realNow() - workStart);
+    const workRealMs = realNow() - workStart;
+    frameWork.record(now, workRealMs);
+    frameObserver.end(now, workRealMs);
     return continuing;
   };
   const skyRoute = options.skyRoute?.({
@@ -4517,15 +4571,10 @@ const startPlayWith = (
     showDeath(deathRoot, registry, summary, { act: () => beginReentry(creation), creation: creation.element });
   };
   if (options.saveController) {
-    snapshotIds = options.saveController.bindSession(
-      captureSnapshot,
-      () => sim.time,
-      { blockSize: s, site: config.site, storeys: config.storeys, density: config.density },
-      {
-        checkpointSimSeconds: autosave.checkpointSimSeconds,
-        recordSnapshotDuration: (durationMs) => snapshotHistory.add(durationMs),
-      },
-    );
+    snapshotIds = options.saveController.bindSession(captureSnapshot, () => sim.time, worldOptions, {
+      checkpointSimSeconds: autosave.checkpointSimSeconds,
+      recordSnapshotDuration: (durationMs) => snapshotHistory.add(durationMs),
+    });
   }
   let frameIntercept: PlayFrameIntercept | undefined;
   startRealFrames((now) => (frameIntercept ? frameIntercept(now, frame) : frame(now)));
