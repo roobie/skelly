@@ -135,6 +135,8 @@ interface ParticipantState {
 
 export interface ImpactState {
   readonly episodes: EpisodesState;
+  /** The builds the last step's fallback froze, which block the engine's motion until the next step begins. */
+  readonly frozenBuilds: readonly number[];
   readonly participants: readonly ParticipantState[];
 }
 
@@ -420,12 +422,13 @@ export class ImpactLayer {
   state(): ImpactState {
     return {
       episodes: this.episodes.state(),
-      participants: this.ordered().map(({ id, clock, pressure, carried, proxy }) => ({
+      frozenBuilds: [...this.frozenBuilds].sort((a, b) => a - b),
+      participants: this.ordered().map(({ id, clock, pressure, carried, proxy, restoredHold }) => ({
         id,
         movedUntil: clock.movedUntil,
         pressure: pressure.state(),
         carried: carried ?? null,
-        held: proxy?.hold !== undefined,
+        held: proxy?.hold !== undefined || restoredHold,
       })),
     };
   }
@@ -433,6 +436,10 @@ export class ImpactLayer {
   /** Puts a saved state back on the participants already added, as a fresh harness does: no solver handle survives. */
   restoreState(state: ImpactState): void {
     this.episodes = new ImpactEpisodes(this.options.releaseMetres, state.episodes);
+    this.frozenBuilds.clear();
+    for (const id of state.frozenBuilds) {
+      this.frozenBuilds.add(id);
+    }
     for (const saved of state.participants) {
       const participant = this.participants.get(saved.id);
       if (participant) {

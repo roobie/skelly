@@ -1,8 +1,8 @@
 import { SOLVER_PENETRATION_BLOCKS } from '@skelly/engine/vehicles';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { BENCH_BLOCK, type ImpactBench, type Wall } from '../src/debug/driveSpike/impactBench.ts';
+import { BENCH_BLOCK, ImpactBench, type Wall } from '../src/debug/driveSpike/impactBench.ts';
 import { ALLOWANCE_METRES, CrossingProbe } from './crossingProbe.ts';
-import { benchOf, driveAt, loadRapier, TRUCK } from './impactBenchSupport.ts';
+import { benchApi, benchOf, driveAt, loadRapier, TRUCK } from './impactBenchSupport.ts';
 
 /**
  * The joint fallback on the bench: a build driven at a person the engine's wall will not let move. Whatever the way
@@ -191,19 +191,47 @@ describe('a participant the pin does not concern', () => {
 });
 
 describe('a build the fallback froze', () => {
-  it('blocks a person the engine walks into it before the engine counts the build as standing', () => {
+  const [
+    {
+      max: [HullHalfWidth],
+    },
+  ] = TRUCK.boxes;
+  const frozenTruck = () => {
     const bench = benchOf({ walls: [wallOf(20)] });
     driveAt(bench, TRUCK, 8, 4);
     bench.addPerson('a', [0, 0, 1.2]);
-    while (bench.layer.counts.fallbacks === 0) {
+    for (let tick = 0; tick < STEPS && bench.layer.counts.fallbacks === 0; tick += 1) {
       bench.step();
     }
+    return bench;
+  };
+
+  /** How far into the truck's side, in metres, a person the engine walks at it ends, before the next solve. */
+  const walkedIntoHull = (bench: ImpactBench): { intoHull: number; moved: number } => {
     const { x, z } = bench.layer.builds.get(1)!.body.translation();
-    const [halfWidthMetres, blockMetres] = [1.3, BENCH_BLOCK];
-    const beside = bench.addPerson('c', [(x + halfWidthMetres + 0.4) / blockMetres, 0, z / blockMetres], [-4, 0, 0]);
+    const start = (x + HullHalfWidth + 0.4) / BENCH_BLOCK;
+    const beside = bench.addPerson('c', [start, 0, z / BENCH_BLOCK], [-4, 0, 0]);
     bench.walk('c', 20);
-    const intoHull = x + halfWidthMetres - (beside.pos[0] - beside.halfWidth) * blockMetres;
+    return {
+      intoHull: x + HullHalfWidth - (beside.pos[0] - beside.halfWidth) * BENCH_BLOCK,
+      moved: start - beside.pos[0],
+    };
+  };
+
+  it('blocks a person the engine walks into it before the engine counts the build as standing', () => {
+    const frozen = frozenTruck();
+    expect(frozen.layer.counts.fallbacks, 'the pin takes the joint fallback').toBeGreaterThan(0);
+    const { intoHull, moved } = walkedIntoHull(frozen);
     expect(intoHull, 'the person stops at the frozen hull').toBeLessThanOrEqual(ALLOWANCE_METRES);
-    expect(beside.pos[0], 'and was walking into it').toBeLessThan((x + halfWidthMetres + 0.4) / blockMetres);
+    expect(moved, 'and was walking into it').toBeGreaterThan(0);
+  });
+
+  it('blocks it after a resume in a fresh harness too, since the frozen builds are saved', () => {
+    const frozen = frozenTruck();
+    expect(frozen.layer.counts.fallbacks, 'the pin takes the joint fallback').toBeGreaterThan(0);
+    const resumed = ImpactBench.resume({ api: benchApi, walls: [wallOf(20)] }, frozen.snapshot());
+    const { intoHull, moved } = walkedIntoHull(resumed);
+    expect(intoHull, 'the person stops at the frozen hull').toBeLessThanOrEqual(ALLOWANCE_METRES);
+    expect(moved, 'and was walking into it').toBeGreaterThan(0);
   });
 });
