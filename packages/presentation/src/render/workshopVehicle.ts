@@ -38,7 +38,13 @@ export interface ContentVehicleView {
   readonly models: ModelLibrary;
 }
 
-const contentGroups = new WeakMap<ModelLibrary, { version: number; groups: Map<string, Group> }>();
+/** A look's cached group with the models it was drawn without, which it is drawn again once one of them loads. */
+interface CachedLook {
+  readonly group: Group;
+  readonly loading: readonly string[];
+}
+
+const contentGroups = new WeakMap<ModelLibrary, Map<string, CachedLook>>();
 
 /** One kept fitting as a posed holder: its part model cloned and wearing its authored finish, or nothing yet. */
 const contentPart = (fitting: VehicleFittingDef, content: ContentVehicleView): Group | undefined => {
@@ -88,18 +94,19 @@ const contentKit = (fitting: VehicleFittingDef, content: ContentVehicleView): Gr
  * ground centre — and the piece's front is local −z, so each part turns 180° about y when it is placed. The kept
  * parts stand in the piece by `packages/engine/src/core/vehicleShapeSolid.ts`, `contentVehicleFrame`, the frame its
  * collision is read in, so the piece is drawn where it stops movement. A part whose model is still loading is
- * skipped, and the piece restages when the library's version rises (see `furniture.ts`, `sync`).
+ * skipped, and the piece restages once one of its own models loads (see `furniture.ts`, `sync`). A cached look is
+ * built again only then, so a model of another look leaves it alone.
  */
 const contentDisplay = (look: VehicleLook, content: ContentVehicleView): Group => {
   let cache = contentGroups.get(content.models);
-  if (cache === undefined || cache.version !== content.models.version) {
-    cache = { version: content.models.version, groups: new Map() };
+  if (cache === undefined) {
+    cache = new Map();
     contentGroups.set(content.models, cache);
   }
   const key = JSON.stringify([look.blueprint, look.removed]);
-  let group = cache.groups.get(key);
-  if (group === undefined) {
-    group = new Group();
+  let cached = cache.get(key);
+  if (cached === undefined || cached.loading.some((model) => content.models.has(model))) {
+    const group = new Group();
     const { cx, cy, cz } = contentVehicleFrame(content.registry, look);
     const centre = new Group();
     centre.position.set(cx, -cy, cz);
@@ -119,9 +126,10 @@ const contentDisplay = (look: VehicleLook, content: ContentVehicleView): Group =
     }
     centre.rotation.y = Math.PI;
     group.add(centre);
-    cache.groups.set(key, group);
+    cached = { group, loading: loadingModels(look, content) };
+    cache.set(key, cached);
   }
-  return group.clone();
+  return cached.group.clone();
 };
 
 /** The part and load-out models a vehicle look is drawn with. */
@@ -130,6 +138,10 @@ export const vehicleLookModels = (look: VehicleLook, registry: Registry): string
     .filter(({ id }) => !look.removed.includes(id))
     .flatMap(({ part, stowed }) => [part, ...Object.values(stowed ?? {})])
     .flatMap((type) => registry.items.get(type)?.model ?? []);
+
+/** The models of a vehicle look that have not loaded, so a drawing of it is still missing their parts. */
+export const loadingModels = (look: VehicleLook, content: ContentVehicleView): string[] =>
+  vehicleLookModels(look, content.registry).filter((model) => !content.models.has(model));
 
 /**
  * Renders a furniture def's vehicle look in the piece's pose, standing on the piece's own floor. Collision turns the
