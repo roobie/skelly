@@ -103,9 +103,15 @@ describe('selected start on a composed scenario', () => {
     'keeps the viewer crowd-wear choice through a %s restore',
     async (intent) => {
       const identity = await saved();
-      for (const hideCrowdWear of [true, false]) {
-        const restored = restoreConfig(identity, { ...current, hideCrowdWear }, {}, intent);
-        expect(restored.hideCrowdWear).toBe(hideCrowdWear);
+      for (const debugRun of [true, false]) {
+        const viewer = readConfig(
+          new URLSearchParams(),
+          { debug: debugRun, crowdWear: false },
+          content,
+          ragdollSweepViewer,
+        );
+        const restored = restoreConfig(identity, viewer, {}, intent);
+        expect(restored.hideCrowdWear).toBe(debugRun);
         expect(restored.startId).toBe(far.id);
       }
     },
