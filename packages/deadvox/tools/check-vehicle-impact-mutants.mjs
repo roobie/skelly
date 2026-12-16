@@ -76,7 +76,7 @@ const MUTANTS = [
   {
     name: "the build's solved pose kept after a participant's correction",
     source: layer,
-    from: 'this.setState(this.builds.get(id)!.body, this.captured.get(id)!);',
+    from: 'this.setState(build.body, this.captured.get(id)!);',
     to: '',
     run: bench,
     caught: 'holds the build where it was',

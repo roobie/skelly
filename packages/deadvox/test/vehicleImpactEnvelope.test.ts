@@ -45,10 +45,12 @@ const run = (spec: typeof HATCHBACK | typeof TRUCK, { speed, massKg, size, turn 
   person.halfWidth = size.halfWidth;
   person.height = size.height;
   const probe = new CrossingProbe(bench, 1, ['a']);
+  let fallbacks = 0;
   for (let index = 0; index < STEPS; index += 1) {
     probe.step();
+    fallbacks += bench.layer.counts.fallbacks;
   }
-  return probe;
+  return { endDepth: probe.endDepth, swept: probe.swept, fallbacks };
 };
 
 describe('the build at road speed against the smallest body', () => {
@@ -57,18 +59,20 @@ describe('the build at road speed against the smallest body', () => {
   )!;
 
   it.each(BUILDS)('never lets the build through the body past the solver allowance, mass $massKg kg', (spec) => {
-    const { endDepth, swept } = run(spec, smallest);
+    const { endDepth, swept, fallbacks } = run(spec, smallest);
     expect(endDepth).toBeLessThanOrEqual(ALLOWANCE_METRES);
     expect(swept).toBe(true);
+    expect(fallbacks, 'soft CCD keeps the build out, not the joint fallback behind it').toBe(0);
   });
 });
 
 sweepGroup('the swept penetration envelope', () => {
   describe.each(BUILDS)('a build of $massKg kg', (spec) => {
     it.each(CELLS)('keeps the person out of the hull at $speed m/s, $massKg kg, $size, turning $turn rad/s', (cell) => {
-      const { endDepth, swept } = run(spec, cell);
+      const { endDepth, swept, fallbacks } = run(spec, cell);
       expect(endDepth).toBeLessThanOrEqual(ALLOWANCE_METRES);
       expect(swept).toBe(true);
+      expect(fallbacks).toBe(0);
     });
   });
 });
