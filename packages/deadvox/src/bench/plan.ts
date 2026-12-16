@@ -11,6 +11,8 @@ export interface BenchConfig {
   radiusM: number;
   /** The run's ground slopes, forced off or on; absent leaves the game's default. */
   ramps?: boolean;
+  /** The run's scene render scale, set the way a player's choice is; absent leaves the content's. */
+  renderScale?: number;
 }
 
 /**
@@ -22,6 +24,49 @@ export const rampCostPlan = (plan: readonly BenchConfig[]): BenchConfig[] =>
     { ...config, ramps: false },
     { ...config, ramps: true },
   ]);
+
+/**
+ * Each config at each scale, back to back: the scales of one config share its world, route and phases, so their
+ * difference is what the scale buys. The hash `renderScale` asks for it.
+ */
+export const renderScalePlan = (plan: readonly BenchConfig[], scales: readonly number[]): BenchConfig[] =>
+  plan.flatMap((config) => scales.map((renderScale) => ({ ...config, renderScale })));
+
+/** Unique scales, one per run; undefined if the list is empty or repeats a scale. Bounds are the content's. */
+export const parseRenderScales = (scales: readonly number[]): number[] | undefined =>
+  scales.length > 0 && new Set(scales).size === scales.length ? [...scales] : undefined;
+
+/** Why a link's scales cannot run. */
+export type RenderScaleRefusal =
+  | { readonly reason: 'malformed' }
+  | { readonly reason: 'needs-post' }
+  | { readonly reason: 'out-of-range'; readonly scale: number; readonly min: number; readonly max: number };
+
+/** Why a link's scales cannot run, or undefined when they can. Out-of-range scales are refused, not clamped. */
+export const renderScaleRefusal = (
+  scales: readonly number[] | undefined,
+  post: boolean,
+  bounds: { readonly min: number; readonly max: number },
+): RenderScaleRefusal | undefined => {
+  if (scales === undefined) {
+    return { reason: 'malformed' };
+  }
+  if (scales.length > 0 && !post) {
+    return { reason: 'needs-post' };
+  }
+  const scale = scales.find((value) => !(value >= bounds.min && value <= bounds.max));
+  return scale === undefined ? undefined : { reason: 'out-of-range', scale, ...bounds };
+};
+
+export const renderScaleRefusalText = (refusal: RenderScaleRefusal): string => {
+  if (refusal.reason === 'malformed') {
+    return 'renderScale must list each scale once, as in #{post:true,renderScale:[1,0.5]}.';
+  }
+  if (refusal.reason === 'needs-post') {
+    return 'renderScale needs post: the scene render scale exists only in the post-processing chain, as in #{post:true,renderScale:[1,0.5]}.';
+  }
+  return `renderScale ${refusal.scale} is outside the content's range ${refusal.min} to ${refusal.max}.`;
+};
 
 /** The game's 0.5 m blocks at each view distance on offer. Compare sizes with `#{plan:[1,96,0.5,96]}`. */
 export const DEFAULT_PLAN: readonly BenchConfig[] = [64, 96, 128].map((radiusM) => ({ blockSize: 0.5, radiusM }));
@@ -79,6 +124,9 @@ export interface RunResult {
   blockSize: number;
   radiusM: number;
   radiusChunks: number;
+  /** The scene render scale the run drew at; absent on a plain run, which draws without the post chain. */
+  renderScale?: number;
+  resolution: Resolution;
   /** Whether the ground had its eased slopes. */
   ramps: boolean;
   load: { realSeconds: number; timedOut: boolean };
@@ -99,6 +147,19 @@ export interface RunResult {
   sprint: MovingStats;
   /** The tab was hidden during the run, so its frame times are unreliable. */
   interrupted: boolean;
+}
+
+/** What a run drew at, so runs on other screens or window sizes are not read as one comparison. */
+export interface Resolution {
+  /** The canvas's drawing buffer in pixels, as the run ended. */
+  buffer: { width: number; height: number };
+  /** The renderer's pixel ratio, which the game caps below the device's. */
+  rendererRatio: number;
+  devicePixelRatio: number;
+  /** The scene target's pixels, read during the measured render phase; absent on a plain run. */
+  target?: { width: number; height: number };
+  /** The buffer, ratio or target changed between the measured phase and the run's end, so its timing is not comparable. */
+  changed: boolean;
 }
 
 export interface Environment {
@@ -183,7 +244,7 @@ export interface BenchRecord {
   shamblers?: ShamblerRunResult[];
 }
 
-const KEY = 'skelly.bench.v3';
+const KEY = 'skelly.bench.v4';
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 
@@ -195,7 +256,9 @@ const isRecord = (value: unknown): value is BenchRecord =>
   typeof value.site === 'string' &&
   typeof value.time === 'string' &&
   Array.isArray(value.runs) &&
-  value.runs.every((run) => isObject(run) && isObject(run.render) && typeof run.ramps === 'boolean') &&
+  value.runs.every(
+    (run) => isObject(run) && isObject(run.render) && isObject(run.resolution) && typeof run.ramps === 'boolean',
+  ) &&
   (value.shamblers === undefined ||
     (Array.isArray(value.shamblers) &&
       value.shamblers.every(
