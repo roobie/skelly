@@ -75,6 +75,7 @@ const registry: Registry = (() => {
             autoPlacementTallMinFreeAreaGainCells: 0,
             reachMetres: 1,
             useReachMetres: 1,
+            leadAnchorHeightMetres: 1,
             search: { minSimSeconds: 0, maxSimSeconds: 0, cellsForMax: 1 },
             throwFlightSimSeconds: 1,
             throwDrag: { airDensityKgPerCubicMetre: 0, footprintDragCoefficient: 0 },

@@ -1,0 +1,429 @@
+{
+  "furniture": [
+    {
+      "breach": {
+        "durability": 60,
+        "minimumStrength": 3.5
+      },
+      "color": "#81878b",
+      "id": "switch_box",
+      "massKg": 8,
+      "material": "steel",
+      "moveSounds": {
+        "drag": "furniture_drag",
+        "lift": "furniture_scrape"
+      },
+      "name": "Switch box",
+      "power": {
+        "device": "switch_box",
+        "enabled": true,
+        "fuelLitres": 0
+      },
+      "size": [1, 1, 1]
+    }
+  ],
+  "items": [
+    {
+      "category": "misc",
+      "description": "A handheld radio switch. Paired to a switch box, it works the box from afar.",
+      "id": "remote_control",
+      "name": "Remote control",
+      "remote": {
+        "clickSound": "remote_click",
+        "look": {
+          "lamp": {
+            "color": "#ff5a36",
+            "position": [0, 0.02, 0.04],
+            "size": [0.012, 0.006, 0.012]
+          }
+        },
+        "pairSimSeconds": 1,
+        "rangeMetres": 150,
+        "relaySound": "switch_box_relay"
+      },
+      "size": [1, 1],
+      "weight": 200,
+      "workInProgress": false
+    }
+  ],
+  "powerDevices": [
+    {
+      "cableOnly": true,
+      "id": "switch_box",
+      "kind": "switch",
+      "priority": 0
+    }
+  ],
+  "recipes": [
+    {
+      "category": "fixtures",
+      "components": [
+        [
+          {
+            "count": 1,
+            "item": "scrap_metal"
+          }
+        ],
+        [
+          {
+            "count": 1,
+            "item": "copper_wire"
+          }
+        ],
+        [
+          {
+            "count": 1,
+            "item": "fastener_pack"
+          }
+        ]
+      ],
+      "id": "build_switch_box",
+      "placementReviewOrder": "review-first",
+      "qualities": {
+        "screwing": 1
+      },
+      "result": {
+        "count": 1,
+        "entity": "switch_box"
+      },
+      "searchTerms": ["build", "remote"],
+      "skillUnlock": {
+        "level": 1,
+        "skill": "mechanics"
+      },
+      "skills": {
+        "mechanics": 1
+      },
+      "tags": ["electrical", "metal"],
+      "timeGameMinutes": 20
+    },
+    {
+      "category": "tools",
+      "components": [
+        [
+          {
+            "count": 1,
+            "item": "circuit_board"
+          }
+        ],
+        [
+          {
+            "count": 1,
+            "item": "aa_battery"
+          }
+        ],
+        [
+          {
+            "count": 1,
+            "item": "scrap_metal"
+          }
+        ]
+      ],
+      "id": "make_remote_control",
+      "qualities": {
+        "screwing": 1
+      },
+      "result": {
+        "count": 1,
+        "item": "remote_control"
+      },
+      "searchTerms": ["remote", "switch"],
+      "skillUnlock": {
+        "level": 1,
+        "skill": "mechanics"
+      },
+      "skills": {
+        "mechanics": 1
+      },
+      "tags": ["electrical"],
+      "timeGameMinutes": 20
+    }
+  ],
+  "sounds": [
+    {
+      "category": "world",
+      "description": "A power cable plug seats in its socket.",
+      "gain": 0.6,
+      "gainJitter": [0.9, 1.1],
+      "id": "cable_plug",
+      "minIntervalSimSeconds": 0.05,
+      "noise": {
+        "enabled": false,
+        "radiusMetres": 1
+      },
+      "pitchJitter": [0.96, 1.04],
+      "variants": [
+        {
+          "jfxr": {
+            "_locked": [],
+            "_name": "Plug",
+            "_version": 1,
+            "amplification": 50,
+            "attack": 0,
+            "bitCrush": 16,
+            "bitCrushSweep": 0,
+            "compression": 1,
+            "decay": 0.09,
+            "flangerOffset": 0,
+            "flangerOffsetSweep": 0,
+            "frequency": 260,
+            "frequencyDeltaSweep": 0,
+            "frequencyJump1Amount": 0,
+            "frequencyJump1Onset": 33,
+            "frequencyJump2Amount": 0,
+            "frequencyJump2Onset": 66,
+            "frequencySweep": -240,
+            "harmonics": 0,
+            "harmonicsFalloff": 0.5,
+            "highPassCutoff": 0,
+            "highPassCutoffSweep": 0,
+            "interpolateNoise": true,
+            "lowPassCutoff": 3000,
+            "lowPassCutoffSweep": 0,
+            "normalization": true,
+            "repeatFrequency": 0,
+            "sampleRate": 44100,
+            "squareDuty": 50,
+            "squareDutySweep": 0,
+            "sustain": 0.02,
+            "sustainPunch": 0,
+            "tremoloDepth": 0,
+            "tremoloFrequency": 10,
+            "vibratoDepth": 0,
+            "vibratoFrequency": 10,
+            "waveform": "triangle"
+          },
+          "recipe": "one_shot"
+        }
+      ]
+    },
+    {
+      "category": "world",
+      "description": "A power cable plug comes out of its socket.",
+      "gain": 0.55,
+      "gainJitter": [0.9, 1.1],
+      "id": "cable_unplug",
+      "minIntervalSimSeconds": 0.05,
+      "noise": {
+        "enabled": false,
+        "radiusMetres": 1
+      },
+      "pitchJitter": [0.96, 1.04],
+      "variants": [
+        {
+          "jfxr": {
+            "_locked": [],
+            "_name": "Unplug",
+            "_version": 1,
+            "amplification": 50,
+            "attack": 0,
+            "bitCrush": 16,
+            "bitCrushSweep": 0,
+            "compression": 1,
+            "decay": 0.08,
+            "flangerOffset": 0,
+            "flangerOffsetSweep": 0,
+            "frequency": 180,
+            "frequencyDeltaSweep": 0,
+            "frequencyJump1Amount": 0,
+            "frequencyJump1Onset": 33,
+            "frequencyJump2Amount": 0,
+            "frequencyJump2Onset": 66,
+            "frequencySweep": 160,
+            "harmonics": 0,
+            "harmonicsFalloff": 0.5,
+            "highPassCutoff": 0,
+            "highPassCutoffSweep": 0,
+            "interpolateNoise": true,
+            "lowPassCutoff": 2600,
+            "lowPassCutoffSweep": 0,
+            "normalization": true,
+            "repeatFrequency": 0,
+            "sampleRate": 44100,
+            "squareDuty": 50,
+            "squareDutySweep": 0,
+            "sustain": 0.02,
+            "sustainPunch": 0,
+            "tremoloDepth": 0,
+            "tremoloFrequency": 10,
+            "vibratoDepth": 0,
+            "vibratoFrequency": 10,
+            "waveform": "triangle"
+          },
+          "recipe": "one_shot"
+        }
+      ]
+    },
+    {
+      "category": "world",
+      "description": "A power cable plug is pulled out at the limit of its length.",
+      "gain": 0.3,
+      "gainJitter": [0.9, 1.1],
+      "id": "cable_snap",
+      "minIntervalSimSeconds": 0.05,
+      "noise": {
+        "enabled": false,
+        "radiusMetres": 1
+      },
+      "pitchJitter": [0.96, 1.04],
+      "variants": [
+        {
+          "jfxr": {
+            "_locked": [],
+            "_name": "Snap",
+            "_version": 1,
+            "amplification": 40,
+            "attack": 0,
+            "bitCrush": 16,
+            "bitCrushSweep": 0,
+            "compression": 1,
+            "decay": 0.07,
+            "flangerOffset": 0,
+            "flangerOffsetSweep": 0,
+            "frequency": 200,
+            "frequencyDeltaSweep": 0,
+            "frequencyJump1Amount": 0,
+            "frequencyJump1Onset": 33,
+            "frequencyJump2Amount": 0,
+            "frequencyJump2Onset": 66,
+            "frequencySweep": 0,
+            "harmonics": 0,
+            "harmonicsFalloff": 0.5,
+            "highPassCutoff": 0,
+            "highPassCutoffSweep": 0,
+            "interpolateNoise": true,
+            "lowPassCutoff": 900,
+            "lowPassCutoffSweep": 0,
+            "normalization": true,
+            "repeatFrequency": 0,
+            "sampleRate": 44100,
+            "squareDuty": 50,
+            "squareDutySweep": 0,
+            "sustain": 0.01,
+            "sustainPunch": 0,
+            "tremoloDepth": 0,
+            "tremoloFrequency": 10,
+            "vibratoDepth": 0,
+            "vibratoFrequency": 10,
+            "waveform": "brownnoise"
+          },
+          "recipe": "one_shot"
+        }
+      ]
+    },
+    {
+      "category": "world",
+      "description": "A remote control button is pressed.",
+      "gain": 0.35,
+      "gainJitter": [0.9, 1.1],
+      "id": "remote_click",
+      "minIntervalSimSeconds": 0.05,
+      "noise": {
+        "enabled": false,
+        "radiusMetres": 1
+      },
+      "pitchJitter": [0.96, 1.04],
+      "variants": [
+        {
+          "jfxr": {
+            "_locked": [],
+            "_name": "Click",
+            "_version": 1,
+            "amplification": 50,
+            "attack": 0,
+            "bitCrush": 16,
+            "bitCrushSweep": 0,
+            "compression": 1,
+            "decay": 0.025,
+            "flangerOffset": 0,
+            "flangerOffsetSweep": 0,
+            "frequency": 1800,
+            "frequencyDeltaSweep": 0,
+            "frequencyJump1Amount": 0,
+            "frequencyJump1Onset": 33,
+            "frequencyJump2Amount": 0,
+            "frequencyJump2Onset": 66,
+            "frequencySweep": 0,
+            "harmonics": 0,
+            "harmonicsFalloff": 0.5,
+            "highPassCutoff": 0,
+            "highPassCutoffSweep": 0,
+            "interpolateNoise": true,
+            "lowPassCutoff": 5000,
+            "lowPassCutoffSweep": 0,
+            "normalization": true,
+            "repeatFrequency": 0,
+            "sampleRate": 44100,
+            "squareDuty": 50,
+            "squareDutySweep": 0,
+            "sustain": 0.004,
+            "sustainPunch": 0,
+            "tremoloDepth": 0,
+            "tremoloFrequency": 10,
+            "vibratoDepth": 0,
+            "vibratoFrequency": 10,
+            "waveform": "square"
+          },
+          "recipe": "one_shot"
+        }
+      ]
+    },
+    {
+      "category": "world",
+      "description": "A switch box relay clunks over.",
+      "gain": 0.5,
+      "gainJitter": [0.9, 1.1],
+      "id": "switch_box_relay",
+      "minIntervalSimSeconds": 0.05,
+      "noise": {
+        "enabled": false,
+        "radiusMetres": 1
+      },
+      "pitchJitter": [0.96, 1.04],
+      "variants": [
+        {
+          "jfxr": {
+            "_locked": [],
+            "_name": "Relay",
+            "_version": 1,
+            "amplification": 50,
+            "attack": 0,
+            "bitCrush": 16,
+            "bitCrushSweep": 0,
+            "compression": 1,
+            "decay": 0.12,
+            "flangerOffset": 0,
+            "flangerOffsetSweep": 0,
+            "frequency": 110,
+            "frequencyDeltaSweep": 0,
+            "frequencyJump1Amount": 0,
+            "frequencyJump1Onset": 33,
+            "frequencyJump2Amount": 0,
+            "frequencyJump2Onset": 66,
+            "frequencySweep": -60,
+            "harmonics": 0,
+            "harmonicsFalloff": 0.5,
+            "highPassCutoff": 0,
+            "highPassCutoffSweep": 0,
+            "interpolateNoise": true,
+            "lowPassCutoff": 1400,
+            "lowPassCutoffSweep": 0,
+            "normalization": true,
+            "repeatFrequency": 0,
+            "sampleRate": 44100,
+            "squareDuty": 50,
+            "squareDutySweep": 0,
+            "sustain": 0.03,
+            "sustainPunch": 0,
+            "tremoloDepth": 0,
+            "tremoloFrequency": 10,
+            "vibratoDepth": 0,
+            "vibratoFrequency": 10,
+            "waveform": "sawtooth"
+          },
+          "recipe": "one_shot"
+        }
+      ]
+    }
+  ]
+}

@@ -90,7 +90,15 @@ export const PowerDeviceSchema = variant('kind', [
     hum,
     cableControl: optional(literal(true)),
   }),
-  strictObject({ ...common, kind: literal('switch') }),
+  strictObject({
+    ...common,
+    kind: literal('switch'),
+    /**
+     * A switch that joins only the cable line it is plugged into, never a building's wiring, so it cuts nothing but what
+     * lies beyond it on that line (`src/core/sitePower.ts`, `SitePower.wiredPieces`).
+     */
+    cableOnly: optional(literal(true)),
+  }),
 ]);
 
 import { capabilityField } from './schema/capability.ts';

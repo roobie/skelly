@@ -2701,6 +2701,10 @@
       "output": "packages/mods/skelly.electric-power/power.json"
     },
     {
+      "source": "packages/mods/skelly.electric-power/remote-switching.content.ts",
+      "output": "packages/mods/skelly.electric-power/remote-switching.json"
+    },
+    {
       "source": "packages/mods/skelly.electric-power/siren.content.ts",
       "output": "packages/mods/skelly.electric-power/siren.json"
     },

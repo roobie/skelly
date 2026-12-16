@@ -31,6 +31,10 @@
     },
     {
       "kind": "content",
+      "path": "remote-switching.json"
+    },
+    {
+      "kind": "content",
       "path": "thermal-plant.json"
     },
     {

@@ -10,6 +10,7 @@ export default packManifest({
     'electric-power-sounds',
     'power',
     'siren',
+    'remote-switching',
     'thermal-plant',
     'models-electric-power',
   ],

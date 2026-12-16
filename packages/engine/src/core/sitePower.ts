@@ -602,12 +602,16 @@ export class SitePower {
 
   /**
    * Each `intact` member in the grid it stands in, and each placement's own switch that does not stand intact in its
-   * grid.
+   * grid. A cable-only switch is in neither: its cable links alone join it (`indexCables`).
    */
   private wiredPieces(): Wired[] {
     const pieces: Wired[] = [];
     for (const member of this.members.values()) {
-      const { kind } = this.registry.powerDevices.get(this.registry.furniture.get(member.type)!.power!.device)!;
+      const device = this.registry.powerDevices.get(this.registry.furniture.get(member.type)!.power!.device)!;
+      if (device.kind === 'switch' && device.cableOnly) {
+        continue;
+      }
+      const { kind } = device;
       const grid = this.intact(member) ? this.gridOf(member) : undefined;
       if (grid !== undefined) {
         pieces.push({ id: member.id, kind, grid, present: true });

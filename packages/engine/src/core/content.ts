@@ -3684,9 +3684,20 @@ const checkActionSounds = (registry: Registry, report: Report): void => {
       group('meleeClasses', meleeClass.id, '.unarmed', { swingSound, hitSound });
     }
   }
+  const checkCableSounds = ({ id, cable, remote }: ItemDef): void => {
+    if (cable) {
+      const { plugSound, unplugSound, snapSound } = cable;
+      group('items', id, '.cable', { plugSound, unplugSound, snapSound });
+    }
+    if (remote) {
+      const { clickSound, relaySound } = remote;
+      group('items', id, '.remote', { clickSound, relaySound });
+    }
+  };
   const checkItem = (item: ItemDef): void => {
     selected('items', item.id, '.container.takeSound', item.container?.takeSound);
     selected('items', item.id, '.explosive.sound', item.explosive?.sound);
+    checkCableSounds(item);
     if (item.ammo) {
       const { loadSound, stripSound } = item.ammo;
       group('items', item.id, '.ammo', { loadSound, stripSound });

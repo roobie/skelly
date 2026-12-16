@@ -41,7 +41,9 @@ const generatorType = poweredType((id, { fuelLitres }) => kindOf(id) === 'genera
 const lampType = poweredType(
   (id, { light, enabled }) => light !== undefined && enabled && id !== builtType(FLOODLIGHT),
 );
-const breakerType = poweredType((id) => kindOf(id) === 'switch');
+const SWITCH_BOX_BUILD = 'build_switch_box';
+const switchBoxType = builtType(SWITCH_BOX_BUILD);
+const breakerType = poweredType((id) => kindOf(id) === 'switch' && id !== switchBoxType);
 /** The floodlight's recipe building a breaker, so a ruined breaker can be rebuilt where it stood. */
 const BREAKER_BUILD = 'fixture_build_breaker';
 const CABLE = [...base.items.values()].find((def) => def.cable)!.id;
@@ -71,6 +73,8 @@ const devices = [
   device(lampType, [14, 1, 14], 'yard'),
   device(builtType(FLOODLIGHT), [5, 1, 8], 'porch'),
 ];
+/** A switch box a placement authors into the plant, outside the fixture's usual devices. */
+const authoredBox = device(switchBoxType, [4, 1, 6], 'plant');
 const [generator, plantLamp, shedLamp, breaker, farLamp, porchLight] = devices as [
   PlacedPowerDevice,
   PlacedPowerDevice,
@@ -92,7 +96,10 @@ const registry = {
   furniture: new Map(
     [...base.furniture].map(([id, def]) => [id, { ...def, size: [1, 1, 1] as Vec3, shape: undefined }]),
   ),
-  items: new Map([...base.items, [SHORT_CABLE, { ...cableDef, id: SHORT_CABLE, cable: { lengthMetres: blockSize } }]]),
+  items: new Map([
+    ...base.items,
+    [SHORT_CABLE, { ...cableDef, id: SHORT_CABLE, cable: { ...cableDef.cable!, lengthMetres: blockSize } }],
+  ]),
   recipes: new Map([
     ...base.recipes,
     [BREAKER_BUILD, { ...base.recipes.get(FLOODLIGHT)!, id: BREAKER_BUILD, result: { entity: breakerType, count: 1 } }],
@@ -651,5 +658,34 @@ describe('placed consumers and cable', () => {
     expect(panel(shedLamp)?.lines.map(({ label }) => label)).toEqual([
       fillText(cableText.to, { piece: nameOf(generator) }),
     ]);
+  });
+});
+
+describe('a cable-only switch box', () => {
+  /** The plant's lamp keeps its supply while the box is off, where an open breaker would cut it. */
+  const switchOff = (f: ReturnType<typeof fixture>, box: BlockEntity) => {
+    arrange(f.session.powerControl(box.uid, false), 'switch the box off');
+    return f.power.control(box);
+  };
+
+  it('leaves the building supplied while switched off, when the player sets it down inside', () => {
+    const f = fixture(undefined, builderOf([SWITCH_BOX_BUILD], 1));
+    const box = f.build([4, 1, 6], SWITCH_BOX_BUILD);
+    expect(switchOff(f, box)).toMatchObject({ enabled: false });
+    expect(f.supply(plantLamp)).toBe('powered');
+  });
+
+  it('leaves the building supplied while switched off, when a placement authors it in', () => {
+    const f = fixture(undefined, undefined, [...devices, authoredBox]);
+    expect(switchOff(f, f.piece(authoredBox))).toMatchObject({ enabled: false });
+    expect(f.supply(plantLamp)).toBe('powered');
+  });
+
+  it('leaves its authored building supplied while switched off, after it is set down outside that building', () => {
+    const f = fixture(undefined, undefined, [...devices, authoredBox]);
+    const { uid } = f.piece(authoredBox);
+    f.move(authoredBox, [7, 1, 4]);
+    expect(switchOff(f, f.session.entities.byUid(uid)!)).toMatchObject({ enabled: false });
+    expect(f.supply(plantLamp)).toBe('powered');
   });
 });

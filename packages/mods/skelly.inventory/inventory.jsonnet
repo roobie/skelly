@@ -24,6 +24,7 @@
       autoPlacementTallMinFreeAreaGainCells: 4,
       reachMetres: 2,
       useReachMetres: 2,
+      leadAnchorHeightMetres: 1,
       search: { minSimSeconds: 1, maxSimSeconds: 3, cellsForMax: 160 },
       throwFlightSimSeconds: 0.75,
       throwDrag: { airDensityKgPerCubicMetre: 1.2, footprintDragCoefficient: 0.25 },
