@@ -1,4 +1,6 @@
+import { solidFill } from '../../../tools/content/lib/furniture-shape.ts';
 import { itemPack } from '../../../tools/content/lib/item-policy.ts';
+import { mountSocket } from '../../../tools/content/lib/power-socket.ts';
 
 // Plug, unplug, snap, click and relay are one-shots: no tremolo, loop or sustain beyond the strike, so each ends in
 // silence. Each overrides the settings below it; the rest of a preset is jfxr's neutral defaults.
@@ -59,7 +61,6 @@ const steel = '#81878b';
 
 export default itemPack({
   powerDevices: [{ id: 'switch_box', kind: 'switch', priority: 0, cableOnly: true }],
-  // No sockets or shape yet: the box is a plain local switch until its model and sockets are authored.
   furniture: [
     {
       id: 'switch_box',
@@ -70,7 +71,20 @@ export default itemPack({
       massKg: 8,
       breach: { durability: 60, minimumStrength: 3.5 },
       moveSounds: { drag: 'furniture_drag', lift: 'furniture_scrape' },
-      power: { device: 'switch_box', fuelLitres: 0, enabled: true },
+      // A line comes in at one side and leaves at the other, through the toggle on the front.
+      power: {
+        device: 'switch_box',
+        fuelLitres: 0,
+        enabled: true,
+        sockets: [mountSocket([0.2, 0.25, 0.5], '-x'), mountSocket([0.8, 0.25, 0.5], '+x')],
+      },
+      solidFill,
+      shape: [
+        { position: [0.2, 0, 0.25], size: [0.6, 0.5, 0.5] },
+        { position: [0.18, 0.5, 0.23], size: [0.64, 0.05, 0.54], color: '#5f6468' },
+        { position: [0.4, 0.17, 0.22], size: [0.2, 0.22, 0.03], color: '#26282a' },
+        { position: [0.47, 0.22, 0.17], size: [0.06, 0.14, 0.05], color: '#a8432f' },
+      ],
     },
   ],
   items: [

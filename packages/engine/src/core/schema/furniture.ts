@@ -359,7 +359,7 @@ export const FurnitureSchema = pipe(
     ),
     appearance: optional(
       strictObject({
-        kind: picklist(['cabinet', 'drawers', 'fridge', 'door', 'lid', 'rack']),
+        kind: picklist(['cabinet', 'drawers', 'door', 'lid', 'rack']),
         surface: picklist(['wood', 'painted-metal', 'plastic']),
       }),
     ),

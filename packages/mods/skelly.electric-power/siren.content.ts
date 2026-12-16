@@ -1,3 +1,5 @@
+import { mountSocket } from '../../../tools/content/lib/power-socket.ts';
+
 const red = '#bf3621';
 const grille = '#252b33';
 
@@ -12,7 +14,8 @@ export default {
       massKg: 16,
       breach: { durability: 60, minimumStrength: 3.5 },
       moveSounds: { drag: 'furniture_drag', lift: 'furniture_scrape' },
-      power: { device: 'siren', fuelLitres: 0, enabled: false },
+      // The inlet is on the control box's face.
+      power: { device: 'siren', fuelLitres: 0, enabled: false, sockets: [mountSocket([0.5, 1.12, 0.21], '-z')] },
       solidFill: 0.01,
       shape: [
         { position: [0.05, 0, 0.05], size: [0.9, 0.1, 0.9], color: grille },

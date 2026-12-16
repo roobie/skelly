@@ -4,6 +4,7 @@ local shape = import 'tools/jsonnet/lib/furniture-shape.libsonnet';
 local breach = import 'tools/jsonnet/lib/furniture-breach.libsonnet';
 local itemPolicy = import 'tools/jsonnet/lib/item-policy.libsonnet';
 local plant = import 'packages/mods/skelly.electric-power/plant-instruments.libsonnet';
+local powerSocket = import 'tools/jsonnet/lib/power-socket.libsonnet';
 local box(position, size, color=null) = { position: position, size: size } + (if color == null then {} else { color: color });
 local socket = '#ad8e53';
 
@@ -164,6 +165,8 @@ shape.colliding(breach.breaking(itemPolicy.itemPack({
     slotAnchors: [{ slot: slot.id } + slot.anchor for slot in slots],
     power: {
       device: 'turbo_generator', fuelLitres: 0, enabled: true,
+      // The output terminals on the generator's free end, clear of the panel and the turbine.
+      sockets: [powerSocket.mount([0.2, 1.1, z], '-x') for z in [0.75, 1.25]],
       // The panel covers the generator's face; each flag stands on its slot's anchor.
       instruments: plant.gauged(plant.switched(plant.look([0, 0.08, 0.29], [plant.flag(slot.id) for slot in slots]))),
       requires: [
