@@ -430,19 +430,14 @@ export class ImpactLayer {
       for (let i = cx - reach; i <= cx + reach; i += 1) {
         for (let j = cy - reach; j <= cy + reach; j += 1) {
           for (let k = cz - reach; k <= cz + reach; k += 1) {
-            if (!isSolid(i, j, k)) {
+            const centre = { x: (i + 0.5) * blockSize, y: (j + 0.5) * blockSize, z: (k + 0.5) * blockSize };
+            if (!isSolid(i, j, k) || this.fixedAt(centre)) {
               continue;
             }
             if (bodies.length >= IMPACT_BOUNDS.obstructionCells) {
               return false;
             }
-            const cell = world.createRigidBody(
-              api.RigidBodyDesc.fixed().setTranslation(
-                (i + 0.5) * blockSize,
-                (j + 0.5) * blockSize,
-                (k + 0.5) * blockSize,
-              ),
-            );
+            const cell = world.createRigidBody(api.RigidBodyDesc.fixed().setTranslation(centre.x, centre.y, centre.z));
             world.createCollider(api.ColliderDesc.cuboid(blockSize / 2, blockSize / 2, blockSize / 2), cell);
             bodies.push(cell);
           }
@@ -451,6 +446,16 @@ export class ImpactLayer {
     }
     this.counts.obstructions = bodies.length;
     return true;
+  }
+
+  /** Whether the solver already holds something fixed at `point`: terrain it has needs no obstruction. */
+  private fixedAt(point: { x: number; y: number; z: number }): boolean {
+    let held = false;
+    this.options.world.intersectionsWithPoint(point, (collider) => {
+      held = collider.parent()?.isFixed() ?? true;
+      return !held;
+    });
+    return held;
   }
 
   /** Puts builds and proxies back as they were before the solve. */
