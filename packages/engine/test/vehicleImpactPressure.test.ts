@@ -221,6 +221,22 @@ describe('ParticipantPressure', () => {
     }
   });
 
+  it('releases once for overlapping windows from two builds with a save between their closures', () => {
+    for (const order of [
+      [WEAK, STRONG],
+      [STRONG, WEAK],
+    ]) {
+      const pressure = new ParticipantPressure(TUNING, DT);
+      const outcomes = [
+        pressure.step(step(0, { anchored: true, openWindows: [0, 1], compression: ANCHORED })),
+        pressure.step(step(1, { anchored: true, openWindows: [1], commits: [crush(order[0]!, 0)] })),
+      ];
+      const restored = new ParticipantPressure(TUNING, DT, JSON.parse(JSON.stringify(pressure.state())));
+      outcomes.push(restored.step(step(2, { anchored: true, commits: [crush(order[1]!, 1)] })));
+      expect(outcomes.filter(({ release }) => release)).toHaveLength(1);
+    }
+  });
+
   it('applies each row as its own period decided: held rows keep the anchor share, rows after a release do not', () => {
     const pressure = new ParticipantPressure(TUNING, DT);
     const deadline = IMPACT_BOUNDS.anchorPeriodSteps;

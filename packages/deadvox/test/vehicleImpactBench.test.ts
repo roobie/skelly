@@ -74,6 +74,20 @@ describe('strikes', () => {
   });
 });
 
+describe('a gentle contact while a participant falls or lands', () => {
+  it.each([
+    { name: 'falling past the hull', height: 3, gap: 0.3 },
+    { name: 'landing against the hull', height: 0.5, gap: 0.1 },
+  ])('does not injure, stagger or release for a participant $name', ({ height, gap }) => {
+    const bench = benchOf();
+    driveAt(bench, HATCHBACK, 0.5, gap);
+    bench.addPerson('a', [0, height, 0]);
+    bench.run(120);
+    expect(bench.layer.records, 'the build touched the person').not.toEqual([]);
+    expect(bench.layer.records.filter(({ exchangeSpeed }) => exchangeSpeed >= STAGGER)).toEqual([]);
+  });
+});
+
 describe('movement clock', () => {
   it('moves a handed-back participant over the whole interval once, whoever moved it before', () => {
     const walk = (viaVehicleWorld: boolean) => {
