@@ -1,4 +1,10 @@
-import { type ConvexSource, piecesOf, rayConvex, sweepBox, type TurnedBox } from '@skelly/engine/internal/core/convexQuery.ts';
+import {
+  type ConvexSource,
+  piecesOf,
+  rayConvex,
+  sweepBox,
+  type TurnedBox,
+} from '@skelly/engine/internal/core/convexQuery.ts';
 import { modelBodyParts } from '@skelly/engine/internal/core/modelMass.ts';
 import { VehicleOccupancy } from '@skelly/engine/internal/core/vehicleOccupancy.ts';
 import { applyPose, IDENTITY_POSE } from '@skelly/engine/internal/core/vehiclePose.ts';
