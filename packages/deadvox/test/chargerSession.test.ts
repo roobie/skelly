@@ -29,6 +29,27 @@ const load = (runtime: ReturnType<typeof createChargerSession>) => {
 describe('placed charger session', () => {
   const { consumerSupply, charger } = claimed(base.ui, 'interface')!.screenText;
 
+  it('offers only Collect for a detached view of a pocket holding a non-cell, instead of throwing', () => {
+    const { session, entity } = createChargerSession(base, figures);
+    const stray = session.inventory.create('rag');
+    // A detached copy: the live session never holds this state, only a view built from a malformed input does.
+    const malformed = { ...entity!, pockets: [[{ item: stray, x: 0, y: 0, rotated: false }]] };
+    const panel = chargerPanel(malformed, session.power, session.reach())!;
+    expect(panel.actions.map(({ payload }) => payload.kind)).toEqual(['inventory.to-hands']);
+  });
+
+  it('admits only one rechargeable cell to the pocket', () => {
+    const { session, entity, batteryType } = createChargerSession(base, figures);
+    const into = { kind: 'furniture' as const, entity: entity!, pocket: 0 };
+    const rag = session.inventory.create('rag');
+    expect(session.inventory.add(rag, { kind: 'hand', side: 'left' })).toBe(true);
+    expect(session.inventory.move(rag, into).ok).toBe(false);
+    const cells = session.inventory.create(batteryType, 2);
+    expect(session.inventory.add(cells, { kind: 'hand', side: 'right' })).toBe(true);
+    expect(session.inventory.move(cells, into, 2).ok).toBe(false);
+    expect(session.inventory.move(cells, into, 1).ok).toBe(true);
+  });
+
   it('distinguishes a shed job from a blackout without hiding remaining work or Stop', () => {
     const runtime = createChargerSession(base, figures, undefined, 50);
     load(runtime);

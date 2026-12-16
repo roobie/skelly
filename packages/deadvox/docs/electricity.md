@@ -188,6 +188,12 @@ no second arrival path or replacement entity. See `packages/engine/src/core/site
 `SitePower.bindCharger`, `packages/engine/src/core/batteryChargers.ts`, `ChargerEndpoint`,
 and `packages/engine/src/core/inventory.ts`, `Inventory.furnishSpawn`.
 
+A charger's cradle admits one rechargeable cell and nothing else, and its container's `accepts` is the only list of
+what it takes: a second list would let the pocket admit what the charger refuses, or the charger take what the pocket
+turns away. A stack or a non-cell would sit there without ever charging, so content validation requires every accepted
+type to be rechargeable and the container to hold one. See `packages/engine/src/core/consumable.ts`, `chargerCells`,
+and `packages/engine/src/core/content.ts`, `checkFurnitureCharger`.
+
 A source with required housing parts produces only while its switch is on, its housing stands where and as it was
 placed, and its parts allow it. Availability is derived from the parts and the piece's job on every
 balance, never saved, so a save cannot disagree with the parts it holds and an
