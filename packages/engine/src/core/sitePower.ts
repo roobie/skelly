@@ -3,8 +3,9 @@ import { BatteryChargers, type ChargerEndpoint } from './batteryChargers.ts';
 import type { BlockEntity, EntitySpec } from './blockEntities.ts';
 import { claimed } from './capabilities.ts';
 import type { ClockSettings } from './clock.ts';
+import { ColumnIndex, envelopeColumns } from './columnIndex.ts';
 import type { Registry } from './content.ts';
-import type { Vec3 } from './coords.ts';
+import { toChunk, type Vec3 } from './coords.ts';
 import { coreMessage } from './coreText.ts';
 import type { DayCycle } from './dayPhase.ts';
 import type { FurniturePart } from './furniturePick.ts';
@@ -23,13 +24,8 @@ import type { SimTimestamp } from './time.ts';
 export interface PlacedPowerDevice {
   readonly type: string;
   readonly pos: Vec3;
-  /** The grid the device is wired into; devices of different grids never share power. */
+  /** The originating grid, even when another placement encloses the piece. */
   readonly grid: string;
-  /**
-   * The box of the placement whose wiring the device belongs to, in blocks. A powered piece moved into it joins
-   * `grid`; a device without one wires no building beyond itself.
-   */
-  readonly site?: Box;
   readonly entitySpec?: EntitySpec;
 }
 
@@ -103,8 +99,11 @@ interface Placed {
 }
 
 /** A grid's wired area: a placement box, joined by a piece moved into it. */
-interface Region extends Box {
+export interface PowerRegion extends Box {
   readonly grid: string;
+}
+
+interface Region extends PowerRegion {
   readonly volume: number;
 }
 
@@ -152,19 +151,32 @@ const contains = ({ min, max }: Box, cell: Readonly<Vec3>): boolean =>
 /** An unkeyed placement's grid; it cannot match an authored key, which is an id. */
 const placementGrid = (placement: Placement, index: number): string => placement.grid ?? `#${index}`;
 
-/** Each placement is its own grid unless it names a key that other placements share. */
+const devicesIn = (registry: Registry, placement: Placement, grid: string): PlacedPowerDevice[] =>
+  placedPieces(placement)
+    .filter(({ furniture }) => registry.furniture.get(furniture)?.power !== undefined)
+    .map(({ furniture, pos, size, facing, fixed }) => ({
+      type: furniture,
+      pos,
+      grid,
+      entitySpec: { type: furniture, pos, size, facing, ...(fixed ? { fixed } : {}) },
+    }));
+
 export const placedPowerDevices = (registry: Registry, placements: readonly Placement[]): PlacedPowerDevice[] =>
-  placements.flatMap((placement, index) =>
-    placedPieces(placement)
-      .filter(({ furniture }) => registry.furniture.get(furniture)?.power !== undefined)
-      .map(({ furniture, pos, size, facing, fixed }) => ({
-        type: furniture,
-        pos,
-        grid: placementGrid(placement, index),
-        site: placementBounds(placement),
-        entitySpec: { type: furniture, pos, size, facing, ...(fixed ? { fixed } : {}) },
-      })),
-  );
+  placements.flatMap((placement, index) => devicesIn(registry, placement, placementGrid(placement, index)));
+
+/** Generated city furniture arrives by column, but its buildings have wiring even before they are furnished. */
+export const placementPower = (registry: Registry, placements: readonly Placement[], authored = placements) => {
+  const powerDevices: PlacedPowerDevice[] = [];
+  const eager = authored === placements ? undefined : new Set(authored);
+  const powerRegions = placements.map((placement, index) => {
+    const grid = placementGrid(placement, index);
+    if (!eager || eager.has(placement)) {
+      powerDevices.push(...devicesIn(registry, placement, grid));
+    }
+    return { grid, ...placementBounds(placement) };
+  });
+  return { powerRegions, powerDevices };
+};
 
 /** A piece in a grid's wiring; an absent one is a placement's own switch that no longer stands in its grid. */
 interface Wired {
@@ -265,7 +277,7 @@ export class SitePower {
   private readonly members = new Map<string, Member>();
   /** The id of each piece built in play, by its uid. */
   private readonly built = new Map<number, string>();
-  private readonly regions: readonly Region[];
+  private readonly regions: ColumnIndex<Region>;
   private readonly lamps = new Map<string, Lamp[]>();
   private readonly hums = new Map<string, Hum>();
   /** Every lamp where it shines from now, by its emitter's place, lit or not; rebuilt with the links. */
@@ -285,6 +297,7 @@ export class SitePower {
   constructor({
     registry,
     devices,
+    regions = [],
     clock,
     cycle,
     blockSize,
@@ -294,6 +307,7 @@ export class SitePower {
   }: {
     registry: Registry;
     devices: readonly PlacedPowerDevice[];
+    regions?: readonly PowerRegion[];
     clock: ClockSettings;
     cycle: DayCycle;
     /** Metres per block, which measure a cable's span. */
@@ -307,14 +321,15 @@ export class SitePower {
     this.inventory = inventory;
     this.arrived = arrived;
     this.blockSize = blockSize;
-    const regions = new Map<string, Region>();
-    for (const { grid, site } of devices) {
-      if (site) {
-        const volume = site.max.reduce((product, value, axis) => product * (value - site.min[axis]!), 1);
-        regions.set(`${grid}|${site.min.join()}|${site.max.join()}`, { grid, ...site, volume });
-      }
-    }
-    this.regions = [...regions.values()];
+    this.regions = new ColumnIndex<Region>(
+      regions.map(({ grid, min, max }) => ({
+        grid,
+        min,
+        max,
+        volume: max.reduce((product, value, axis) => product * (value - min[axis]!), 1),
+      })),
+      ({ min, max }) => envelopeColumns({ x0: min[0], z0: min[2], x1: max[0], z1: max[2] }),
+    );
     for (const device of devices) {
       this.enrol({ id: identity(device), type: device.type, authored: device });
     }
@@ -521,7 +536,7 @@ export class SitePower {
     const { min, max } = this.boxOf(member.type, placed);
     const cell = [Math.floor((min[0] + max[0]) / 2), min[1], Math.floor((min[2] + max[2]) / 2)] as Vec3;
     let best: Region | undefined;
-    for (const region of this.regions) {
+    for (const region of this.regions.in(toChunk(cell[0]), toChunk(cell[2]))) {
       if (contains(region, cell) && (!best || region.volume < best.volume)) {
         best = region;
       }

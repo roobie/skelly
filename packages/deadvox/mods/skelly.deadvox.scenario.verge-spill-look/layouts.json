@@ -15,6 +15,21 @@
           "template": "verge_spill_look_roads"
         }
       ],
+      "cover": {
+        "breakup": {
+          "heightMetres": 0,
+          "slope": 0,
+          "waterMetres": 0,
+          "wavelengthMetres": 1
+        },
+        "rules": [
+          {
+            "classes": ["treeless"],
+            "id": "all"
+          }
+        ],
+        "slopeStepMetres": 1
+      },
       "demo": true,
       "ground": 20.5,
       "id": "vergeSpillLook",
@@ -28,12 +43,7 @@
       },
       "terrain": [],
       "tracks": [],
-      "woodlands": [
-        {
-          "polygon": [[-40, -60], [40, -60], [40, 20], [-40, 20]],
-          "profile": "meadow"
-        }
-      ]
+      "woodlands": []
     }
   ]
 }

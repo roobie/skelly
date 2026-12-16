@@ -3,6 +3,12 @@ import { DRUG_BLUR, DRUG_DARKEN } from '@skelly/engine/look';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { NIGHT_VISION_HALOS } from './lightPool.ts';
 import type { NightVisionFlare } from './nightVisionFlare.ts';
+import {
+  OPTIC_APERTURE_GLSL,
+  OPTIC_RETICLE_GLSL,
+  type OpticApertureUniforms,
+  type OpticReticleUniforms,
+} from './opticSight.ts';
 
 const SAMPLE = 'gl_FragColor = texture2D( tDiffuse, vUv );';
 
@@ -101,10 +107,13 @@ export function setNightFlareUniforms(
   }
 }
 
-/** Grade in display space, without storing and re-reading a display-space frame. */
-export function createMoodOutputPass(): OutputPass {
+/**
+ * Grade in display space, without storing and re-reading a display-space frame. The optic's reticle is drawn here, at
+ * display resolution, through `aperture`'s and `reticle`'s own uniform objects.
+ */
+export function createMoodOutputPass(aperture: OpticApertureUniforms, reticle: OpticReticleUniforms): OutputPass {
   const output = new OutputPass();
-  Object.assign(output.uniforms, {
+  Object.assign(output.uniforms, aperture, reticle, {
     uDrugVignette: { value: 0 },
     uGradeEnabled: { value: 0 },
     uSaturation: { value: 1 },
@@ -130,12 +139,14 @@ export function createMoodOutputPass(): OutputPass {
   if (main < 0 || end <= main || sample < 0) {
     throw new Error('OutputPass shader no longer has the mood integration point');
   }
+  // The reticle lies in the eyepiece, in front of the scene, so the scene's bloom and the drug's blur do not smear it.
   // Night vision's gain amplifies linear light, so tone mapping still rolls bright sources off.
   const body = `${shader.slice(main, sample)}gl_FragColor = moodDrugSample();
+  gl_FragColor.rgb = opticReticle(gl_FragColor.rgb);
   gl_FragColor.rgb *= uNightGain;${shader.slice(sample + SAMPLE.length, end)}`;
   // OutputPass owns tone mapping and the transfer function; grade must follow both. Night vision and the drug
   // vignette sit outside the grade's gate so they show with film and grade off.
-  output.material.fragmentShader = `${shader.slice(0, main)}${GRADE_DECLARATIONS}${body}
+  output.material.fragmentShader = `${shader.slice(0, main)}${GRADE_DECLARATIONS}${OPTIC_APERTURE_GLSL}${OPTIC_RETICLE_GLSL}${body}
   if (uGradeEnabled > 0.5) {
     gl_FragColor = vec4(moodGrade(gl_FragColor.rgb), 1.0);
   }

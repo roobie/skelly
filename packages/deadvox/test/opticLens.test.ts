@@ -1,10 +1,16 @@
 import { graphicsTuningOf } from '@skelly/engine/look';
 import type { OpticLensFrame } from '@skelly/engine/pose';
+import { createMoodOutputPass } from '@skelly/presentation/internal/render/moodOutput.ts';
 import {
   OpticLensRenderer,
   opticLensPass,
   setOpticLensUniforms,
 } from '@skelly/presentation/internal/render/opticLens.ts';
+import {
+  opticApertureUniforms,
+  opticReticleUniforms,
+  setOpticReticleUniforms,
+} from '@skelly/presentation/internal/render/opticSight.ts';
 import { OPTIC_BODY_LAYER } from '@skelly/presentation/internal/render/shadowFlags.ts';
 import { PLAYER_FIGURE_LAYER } from '@skelly/presentation/render';
 import {
@@ -14,6 +20,7 @@ import {
   MeshBasicMaterial,
   PerspectiveCamera,
   Scene,
+  Vector2,
   type WebGLRenderer,
   WebGLRenderTarget,
 } from 'three';
@@ -22,10 +29,24 @@ import { baseRegistry } from './baseRegistry.ts';
 
 it('takes optic rim and reticle edge tuning from content', () => {
   const tuning = graphicsTuningOf(baseRegistry()).opticLens;
-  const pass = opticLensPass(tuning);
-  expect(pass.uniforms.uRimSoftness!.value).toBe(tuning.rimSoftness);
-  expect(pass.uniforms.uReticleAntiAliasWidth!.value).toBe(tuning.reticleAntiAliasWidth);
-  pass.dispose();
+  expect(opticApertureUniforms(tuning).uRimSoftness.value).toBe(tuning.rimSoftness);
+  expect(opticReticleUniforms(tuning).uReticleAntiAliasWidth.value).toBe(tuning.reticleAntiAliasWidth);
+});
+
+it('clips the lens image and its reticle by one aperture', () => {
+  const tuning = graphicsTuningOf(baseRegistry()).opticLens;
+  const aperture = opticApertureUniforms(tuning);
+  const lens = opticLensPass(aperture);
+  const output = createMoodOutputPass(aperture, opticReticleUniforms(tuning));
+  try {
+    for (const name of Object.keys(aperture) as (keyof typeof aperture)[]) {
+      expect(lens.uniforms[name], name).toBe(aperture[name]);
+      expect(output.uniforms[name], name).toBe(aperture[name]);
+    }
+  } finally {
+    lens.dispose();
+    output.dispose();
+  }
 });
 
 it.each([1, 6])('at %sx draws the window image without the presented optic', (magnification) => {
@@ -86,7 +107,9 @@ it.each([
     radius: [0.2, 0.2],
   };
   const lens = new OpticLensRenderer();
-  const pass = opticLensPass(graphicsTuningOf(baseRegistry()).opticLens);
+  const tuning = graphicsTuningOf(baseRegistry()).opticLens;
+  const pass = opticLensPass(opticApertureUniforms(tuning));
+  const reticle = opticReticleUniforms(tuning);
   const scene = new Scene();
   const mesh = new Mesh(new BoxGeometry(), new MeshBasicMaterial());
   mesh.layers.set(OPTIC_BODY_LAYER);
@@ -112,13 +135,14 @@ it.each([
     const next = { ...frame, ...presentation };
     lens.prepare(renderer, scene, new PerspectiveCamera(), next);
     setOpticLensUniforms(pass, next);
+    setOpticReticleUniforms(reticle, next, new Vector2(32, 32));
     expect(render).toHaveBeenCalledTimes(imageDraws);
     if (imageDraws > 0) {
       expect(render.mock.calls[0]![0]).toBe(scene);
     }
     expect(lens.housingActive).toBe(false);
     expect(pass.uniforms.uZoomActive!.value).toBe(imageDraws);
-    expect(pass.uniforms.uReticleCenter!.value.toArray()).toEqual(frame.reticleCenter);
+    expect(reticle.uReticleCenter.value.toArray()).toEqual(frame.reticleCenter);
   } finally {
     lens.dispose();
     pass.dispose();

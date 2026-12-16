@@ -13,15 +13,16 @@ import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { startupContent } from './baseRegistry.ts';
 import { fixtureActorFigures } from './fixtures/actorFigures.ts';
 import { fixtureScenario, fixtureScenarioSources } from './fixtures/scenario.ts';
-import { formatVersion } from './snapshotTestSupport.ts';
+import { fixtureWorldOptions, formatVersion } from './snapshotTestSupport.ts';
 
-const { registry } = startupContent();
+const content = startupContent();
+const { registry } = content;
 const profile = [...registry.scenarios.values()][0]!;
 const actor = [...registry.actors.values()][0]!;
 /** A fused mass beside a humanoid, so the larger body takes the spread first though it is listed second. */
 const mass = [...registry.actors.values()].find((type) => type.agent && type.model === 'fused-mass')!;
 const humanoid = [...registry.actors.values()].find((type) => type.agent && type.model !== 'fused-mass')!;
-const worldOptions = { blockSize: 0.5, site: profile.id, storeys: 1, density: null };
+const worldOptions = fixtureWorldOptions(content, profile.id);
 const AFTER = gameHours(2);
 /** Inside the one loaded chunk, beside the player. */
 const NEAR: Vec3 = [4, 1, 4];
@@ -88,7 +89,7 @@ const fixture = (rule: EventRuleDef, restore?: Readonly<SaveSnapshot>, hiddenPla
     ...(restore ? { restore } : {}),
   });
   const capture = () => session.snapshot({ worldId: 'fixture-world', characterId: 'fixture-character' });
-  /** Debug time travel, then a frame long enough for one zombie tick to see the new calendar. */
+  /** Debug time travel, then a frame long enough for one actor tick to see the new calendar. */
   const jump = (calendar: number) => {
     session.sim.setDebugCalendarTime(calendar);
     session.frame(1 / ACTIVE_ACTOR_RATE);
@@ -399,7 +400,7 @@ describe('scenario event rules', () => {
     const rule = {
       id: 'fixture_rule',
       trigger: { kind: 'elapsed', afterGameHours: 1 },
-      effects: [{ kind: 'releaseHorde', members: [{ actor: 'missing_fixture_zombie', count: 1 }], at: [0, 1, 0] }],
+      effects: [{ kind: 'releaseHorde', members: [{ actor: 'missing_fixture_actor', count: 1 }], at: [0, 1, 0] }],
     };
     const rules = change === 'duplicate' ? [rule, rule] : [{ ...rule, ...change }];
     const sources = fixtureScenarioSources(scenario);

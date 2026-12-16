@@ -6,6 +6,7 @@ read_if:
   - you author a demo mod or change how a URL selects mods
   - you name a run's start in a link or test with `start-mod`, or add a committed scenario pack
   - you change scenario-owned starts, product defaults or the starting kit, including the automatic debug kit
+  - you change which start Continue, replay or a successor uses
   - you change how a start grants abilities or pools, or how a `starts` patch adds rows to another pack's start
   - you change admission or ordinary inventory placement of authored starts
   - you switch placed pieces on from a start, or change how `switchedOn` is checked or applied
@@ -56,7 +57,7 @@ layout's literal templates, because an assembly's pieces vary with the run's see
 a switch, and a name where no such piece stands. See `packages/engine/src/core/startIssues.ts`,
 `switchedOnIssues`, and `packages/engine/src/game/session.ts`, `throwSwitch`.
 
-Callers must identify a fresh game explicitly. Continue and replay restore the saved world and must not reapply kit, wounds, progression or magic grants, including advancing the item allocator or refilling a pool. See `packages/engine/src/core/startState.ts`, `applyStartState`.
+Continue and replay use the saved start, not the link's choice. Its identity still matters for placement and for a successor's personal baseline, but only a fresh game applies its initial effects. Reapplying them could duplicate kit, refill a spent pool or undo a player's switch change. See `packages/engine/src/game/config.ts`, `restoreConfig`, and `packages/presentation/src/presentation/play.ts`, `startPlayWith` and `beginReentry`.
 
 ## Demo mods and URL loading
 

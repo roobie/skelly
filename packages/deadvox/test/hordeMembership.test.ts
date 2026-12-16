@@ -7,12 +7,12 @@ import { Rng } from '@skelly/engine/math';
 import { dayPhaseAt, type PlayerSense } from '@skelly/engine/sim';
 import { makeScale } from '@skelly/engine/world';
 import { expect, it } from 'vitest';
+import { ActorSystem } from './actorSystemFixture.ts';
 import { baseContentSources, stackActorFigureFiles } from './baseContentFiles.ts';
 import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { FISTS_MELEE } from './fixtures/unarmed.ts';
 import { physicsFor } from './playerFixture.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
-import { ActorSystem } from './zombieSystemFixture.ts';
 
 const { registry } = buildRegistry(baseContentSources());
 const type = registry.actors.get('shambler')!;

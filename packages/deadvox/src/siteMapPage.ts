@@ -21,6 +21,10 @@ import {
 } from './siteMapInspect.ts';
 import { type SiteMapBounds, type SiteMapModel, siteMapContent, siteMapGrid, siteMapModel } from './siteMapModel.ts';
 import {
+  AXIS_LABEL_COLOUR,
+  AXIS_PAD_PX,
+  AXIS_TICK_PX,
+  axisLabelStep,
   destinationLegend,
   drawAnchors,
   drawBuildings,
@@ -32,6 +36,8 @@ import {
   drawRings,
   drawRoaming,
   drawTracks,
+  GRID_MAJOR_METRES,
+  GRID_MINOR_METRES,
   LABEL_PX,
   LAYER_LEGEND,
   labelFont,
@@ -40,9 +46,13 @@ import {
   valueClassColours,
 } from './siteMapOverlay.ts';
 import { type MapRender, mapColumns, renderMap } from './siteMapRender.ts';
+import { buildReport } from './siteMapReport.ts';
+import { renderReport } from './siteMapReportView.ts';
+import { manifestSections, unavailableSections } from './siteMapStock.ts';
 import { sweepPanel } from './siteMapSweepPanel.ts';
 import { MAP_LAYERS, type MapLayer, parseSeed, readSiteMapUrl, type SiteMapState, siteMapHref } from './siteMapUrl.ts';
 
+const stage = document.querySelector<HTMLElement>('#stage')!;
 const canvas = document.querySelector<HTMLCanvasElement>('#map')!;
 const context = canvas.getContext('2d', { alpha: false })!;
 const status = document.querySelector<HTMLElement>('#map-status')!;
@@ -143,6 +153,35 @@ const contentFor = (next: SiteMapState): StartupContent => {
 };
 
 const boundsSize = (bounds: SiteMapBounds) => ({ width: bounds.maxX - bounds.minX, height: bounds.maxZ - bounds.minZ });
+
+const eastingText = (x: number) => `E ${x} m`;
+const northingText = (z: number) => `N ${-z} m`;
+
+/** The widest label an axis can show; the longest numbers stand at the major lines nearest its ends. */
+const widestLabel = (text: (metres: number) => string, min: number, max: number): number => {
+  context.font = labelFont;
+  const ends = [Math.ceil(min / GRID_MAJOR_METRES), Math.floor(max / GRID_MAJOR_METRES)];
+  return Math.max(...ends.map((line) => context.measureText(text(line * GRID_MAJOR_METRES)).width));
+};
+
+/** The canvas area the map is drawn in, in CSS pixels: right of and below the gutters its axis labels stand in. */
+interface Plot {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+const plotArea = (model: SiteMapModel): Plot => {
+  const rect = canvas.getBoundingClientRect();
+  const { minZ, maxZ } = model.bounds;
+  const left = Math.ceil(widestLabel(northingText, minZ, maxZ)) + AXIS_PAD_PX * 2 + AXIS_TICK_PX;
+  const top = Math.ceil(LABEL_PX * 1.2) + AXIS_PAD_PX * 2 + AXIS_TICK_PX;
+  return { left, top, width: Math.max(1, rect.width - left), height: Math.max(1, rect.height - top) };
+};
+
+const inPlot = (plot: Plot, x: number, y: number) =>
+  x >= plot.left && x < plot.left + plot.width && y >= plot.top && y < plot.top + plot.height;
 
 const sliceLabel = (slice: number | undefined): string =>
   slice === undefined ? 'SURFACE' : `SLICE · y ${((slice + 1) * BLOCK_SIZE).toFixed(1)} m`;
@@ -326,14 +365,14 @@ const fitToBounds = () => {
   if (!generation) {
     return;
   }
-  const rect = canvas.getBoundingClientRect();
+  const plot = plotArea(generation.model);
   const { width, height } = boundsSize(generation.model.bounds);
-  const fitScale = Math.min(rect.width / width, rect.height / height);
+  const fitScale = Math.min(plot.width / width, plot.height / height);
   viewport = {
     fitScale,
     scale: fitScale,
-    x: (rect.width - width * fitScale) / 2,
-    y: (rect.height - height * fitScale) / 2,
+    x: plot.left + (plot.width - width * fitScale) / 2,
+    y: plot.top + (plot.height - height * fitScale) / 2,
   };
   draw();
 };
@@ -349,14 +388,14 @@ function zoomTo(footprint: Destination['rect']) {
   if (!(generation && viewport)) {
     return;
   }
-  const rect = canvas.getBoundingClientRect();
-  const { bounds } = generation.model;
+  const { model } = generation;
+  const plot = plotArea(model);
   const width = footprint.x1 - footprint.x0 + ZOOM_MARGIN_METRES * 2;
   const height = footprint.z1 - footprint.z0 + ZOOM_MARGIN_METRES * 2;
-  const scale = clampScale(viewport, Math.min(rect.width / width, rect.height / height));
+  const scale = clampScale(viewport, Math.min(plot.width / width, plot.height / height));
   viewport.scale = scale;
-  viewport.x = rect.width / 2 - ((footprint.x0 + footprint.x1) / 2 - bounds.minX) * scale;
-  viewport.y = rect.height / 2 - ((footprint.z0 + footprint.z1) / 2 - bounds.minZ) * scale;
+  viewport.x = plot.left + plot.width / 2 - ((footprint.x0 + footprint.x1) / 2 - model.bounds.minX) * scale;
+  viewport.y = plot.top + plot.height / 2 - ((footprint.z0 + footprint.z1) / 2 - model.bounds.minZ) * scale;
   rememberViewport();
   draw();
 }
@@ -365,15 +404,16 @@ function zoomTo(footprint: Destination['rect']) {
  * Keeps the view on the same ground when the next model's bounds differ, so stepping seeds of a composed site compares
  * the same place; equal bounds leave the viewport untouched.
  */
-const rebaseViewport = (previous: SiteMapBounds, next: SiteMapBounds) => {
+const rebaseViewport = (previous: SiteMapBounds, next: SiteMapModel) => {
   if (!viewport) {
     return;
   }
-  const rect = canvas.getBoundingClientRect();
-  const { width, height } = boundsSize(next);
-  viewport.x += (next.minX - previous.minX) * viewport.scale;
-  viewport.y += (next.minZ - previous.minZ) * viewport.scale;
-  viewport.fitScale = Math.min(rect.width / width, rect.height / height);
+  const plot = plotArea(next);
+  const { bounds } = next;
+  const { width, height } = boundsSize(bounds);
+  viewport.x += (bounds.minX - previous.minX) * viewport.scale;
+  viewport.y += (bounds.minZ - previous.minZ) * viewport.scale;
+  viewport.fitScale = Math.min(plot.width / width, plot.height / height);
 };
 
 const resize = () => {
@@ -396,24 +436,16 @@ const screenPoint = (model: SiteMapModel, x: number, z: number): [number, number
   ];
 };
 
-const visibleBounds = (model: SiteMapModel, rect: DOMRect): SiteMapBounds => {
+/** The ground the plot shows, within the map's bounds. */
+const visibleBounds = (model: SiteMapModel, plot: Plot): SiteMapBounds => {
   const v = viewport!;
   const { bounds } = model;
   return {
-    minX: Math.max(bounds.minX, bounds.minX - v.x / v.scale),
-    maxX: Math.min(bounds.maxX, bounds.minX + (rect.width - v.x) / v.scale),
-    minZ: Math.max(bounds.minZ, bounds.minZ - v.y / v.scale),
-    maxZ: Math.min(bounds.maxZ, bounds.minZ + (rect.height - v.y) / v.scale),
+    minX: Math.max(bounds.minX, bounds.minX + (plot.left - v.x) / v.scale),
+    maxX: Math.min(bounds.maxX, bounds.minX + (plot.left + plot.width - v.x) / v.scale),
+    minZ: Math.max(bounds.minZ, bounds.minZ + (plot.top - v.y) / v.scale),
+    maxZ: Math.min(bounds.maxZ, bounds.minZ + (plot.top + plot.height - v.y) / v.scale),
   };
-};
-
-const gridLabel = (ctx: CanvasRenderingContext2D, text: string, x: number, y: number) => {
-  ctx.font = labelFont;
-  const textWidth = ctx.measureText(text).width;
-  ctx.fillStyle = '#f4f1e7dc';
-  ctx.fillRect(x - 6, y - LABEL_PX * 1.1, textWidth + 12, LABEL_PX * 1.5);
-  ctx.fillStyle = '#202822';
-  ctx.fillText(text, x, y);
 };
 
 const gridLine = (ctx: CanvasRenderingContext2D, major: boolean, from: [number, number], to: [number, number]) => {
@@ -425,39 +457,61 @@ const gridLine = (ctx: CanvasRenderingContext2D, major: boolean, from: [number, 
   ctx.stroke();
 };
 
-const drawEastings = (ctx: CanvasRenderingContext2D, model: SiteMapModel, rect: DOMRect, area: SiteMapBounds) => {
-  for (let x = Math.ceil(area.minX / 10) * 10; x <= area.maxX; x += 10) {
-    const [sx] = screenPoint(model, x, area.maxZ);
-    const major = x % 50 === 0;
-    gridLine(ctx, major, [sx, screenPoint(model, 0, area.maxZ)[1]], [sx, screenPoint(model, 0, area.minZ)[1]]);
-    if (major && sx >= 0 && sx <= rect.width) {
-      gridLabel(ctx, `E ${x} m`, sx + 10, Math.max(LABEL_PX * 1.4, viewport!.y + LABEL_PX * 1.3));
-    }
+const drawGrid = (ctx: CanvasRenderingContext2D, model: SiteMapModel, area: SiteMapBounds) => {
+  const [left, top] = screenPoint(model, area.minX, area.minZ);
+  const [right, bottom] = screenPoint(model, area.maxX, area.maxZ);
+  for (let x = Math.ceil(area.minX / GRID_MINOR_METRES) * GRID_MINOR_METRES; x <= area.maxX; x += GRID_MINOR_METRES) {
+    const [sx] = screenPoint(model, x, area.minZ);
+    gridLine(ctx, x % GRID_MAJOR_METRES === 0, [sx, top], [sx, bottom]);
   }
-};
-
-const drawNorthings = (ctx: CanvasRenderingContext2D, model: SiteMapModel, rect: DOMRect, area: SiteMapBounds) => {
-  for (let z = Math.ceil(area.minZ / 10) * 10; z <= area.maxZ; z += 10) {
+  for (let z = Math.ceil(area.minZ / GRID_MINOR_METRES) * GRID_MINOR_METRES; z <= area.maxZ; z += GRID_MINOR_METRES) {
     const [, sy] = screenPoint(model, area.minX, z);
-    const major = z % 50 === 0;
-    gridLine(ctx, major, [screenPoint(model, area.minX, z)[0], sy], [screenPoint(model, area.maxX, z)[0], sy]);
-    if (major && sy >= 0 && sy <= rect.height) {
-      gridLabel(ctx, `N ${-z} m`, Math.max(12, viewport!.x + 10), sy + LABEL_PX * 1.3);
-    }
+    gridLine(ctx, z % GRID_MAJOR_METRES === 0, [left, sy], [right, sy]);
   }
 };
 
-const drawGrid = (ctx: CanvasRenderingContext2D, model: SiteMapModel, rect: DOMRect) => {
+/**
+ * Labels grid lines beside the map's left and top edges, or the gutters' edges once the map is panned under them,
+ * spaced so neighbours clear each other. An easting label may overhang into the corner, which no northing label
+ * reaches; a label that would overhang its axis's far end is left out, not shifted off its line.
+ */
+const drawAxes = (ctx: CanvasRenderingContext2D, model: SiteMapModel, plot: Plot, area: SiteMapBounds) => {
   const v = viewport!;
-  const { width, height } = boundsSize(model.bounds);
-  const area = visibleBounds(model, rect);
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(v.x, v.y, width * v.scale, height * v.scale);
-  ctx.clip();
-  drawEastings(ctx, model, rect, area);
-  drawNorthings(ctx, model, rect, area);
-  ctx.restore();
+  const { bounds } = model;
+  const step = axisLabelStep(v.scale, widestLabel(eastingText, bounds.minX, bounds.maxX));
+  const mapLeft = Math.max(plot.left, v.x);
+  const mapTop = Math.max(plot.top, v.y);
+  ctx.font = labelFont;
+  ctx.fillStyle = AXIS_LABEL_COLOUR;
+  ctx.strokeStyle = AXIS_LABEL_COLOUR;
+  ctx.lineWidth = 1;
+  ctx.textBaseline = 'middle';
+  const tick = (from: [number, number], to: [number, number]) => {
+    ctx.beginPath();
+    ctx.moveTo(...from);
+    ctx.lineTo(...to);
+    ctx.stroke();
+  };
+  ctx.textAlign = 'center';
+  const eastingY = mapTop - AXIS_TICK_PX - (plot.top - AXIS_TICK_PX) / 2;
+  for (let x = Math.ceil(area.minX / step) * step; x <= area.maxX; x += step) {
+    const [sx] = screenPoint(model, x, area.minZ);
+    const text = eastingText(x);
+    if (sx + ctx.measureText(text).width / 2 <= plot.left + plot.width) {
+      tick([sx, mapTop - AXIS_TICK_PX], [sx, mapTop]);
+      ctx.fillText(text, sx, eastingY);
+    }
+  }
+  ctx.textAlign = 'right';
+  const northingX = mapLeft - AXIS_TICK_PX - AXIS_PAD_PX;
+  const halfHeight = LABEL_PX * 0.6;
+  for (let z = Math.ceil(area.minZ / step) * step; z <= area.maxZ; z += step) {
+    const [, sy] = screenPoint(model, area.minX, z);
+    if (sy - halfHeight >= mapTop && sy + halfHeight <= plot.top + plot.height) {
+      tick([mapLeft - AXIS_TICK_PX, sy], [mapLeft, sy]);
+      ctx.fillText(northingText(z), northingX, sy);
+    }
+  }
 };
 
 const drawLayout = (ctx: CanvasRenderingContext2D, model: SiteMapModel, anchors: readonly MapAnchor[]) => {
@@ -538,15 +592,24 @@ const draw = () => {
     const { model, shown, anchors } = generation!;
     const v = viewport!;
     const rect = canvas.getBoundingClientRect();
+    const plot = plotArea(model);
+    const area = visibleBounds(model, plot);
     const { width, height } = boundsSize(model.bounds);
     context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
     context.fillStyle = '#c6cec3';
     context.fillRect(0, 0, rect.width, rect.height);
+    context.save();
+    drawAxes(context, model, plot, area);
+    context.restore();
+    context.save();
+    context.beginPath();
+    context.rect(plot.left, plot.top, plot.width, plot.height);
+    context.clip();
     if (shown) {
       context.imageSmoothingEnabled = view === 'topographic';
       context.drawImage(shown.raster[view], v.x, v.y, width * v.scale, height * v.scale);
     }
-    drawGrid(context, model, rect);
+    drawGrid(context, model, area);
     drawLayout(context, model, anchors);
     if (picked) {
       drawPicked(context, picked.rect, { scale: v.scale, point: (x, z) => screenPoint(model, x, z) });
@@ -564,20 +627,72 @@ const draw = () => {
       context.lineTo(x, y + 12);
       context.stroke();
     }
+    context.restore();
   });
 };
 
 const clearSelection = () => {
   selected = undefined;
   picked = undefined;
-  pointPanel.textContent = 'Click a point on the map.';
+  const prompt = Object.assign(document.createElement('div'), { textContent: 'Click a point on the map.' });
+  pointPanel.replaceChildren(prompt, ...(generation ? manifestElements(generation, undefined) : []));
 };
 
-/** Pins a destination's card above what else the panel shows of the clicked ground. */
+/**
+ * Opens the report in a tab of its own: the tab first, while the click still counts as a user's, and only then the
+ * report, whose first read of a whole site's stock can take a while. The tab holds a snapshot, so it outlives the map.
+ */
+const openReport = (current: Generation, covered: readonly Destination[], note: HTMLElement) => {
+  const tab = window.open('', '_blank');
+  if (tab === null) {
+    note.textContent = 'The browser blocked the new tab.';
+    return;
+  }
+  note.textContent = '';
+  const { seed, site } = current.model.config;
+  renderReport(tab.document, buildReport(current.model, covered, { seed, site }));
+};
+
+const reportButton = (current: Generation, destination: Destination | undefined): HTMLElement => {
+  const wrap = document.createElement('div');
+  const button = Object.assign(document.createElement('button'), {
+    type: 'button',
+    id: 'open-report',
+    textContent: destination === undefined ? 'Open site loot report' : 'Open loot report',
+  });
+  const note = document.createElement('div');
+  button.addEventListener('click', () =>
+    openReport(current, destination === undefined ? current.destinations : [destination], note),
+  );
+  wrap.append(button, note);
+  return wrap;
+};
+
+/** A pinned destination's stock and possible actor loot, read when it is pinned and never on hover. */
+const manifestElements = (current: Generation, destination: Destination | undefined): HTMLElement[] => [
+  reportButton(current, destination),
+  ...(destination === undefined
+    ? unavailableSections(current.model.stock)
+    : manifestSections(current.model, destination)
+  ).map(({ heading, lines }) => {
+    const section = document.createElement('section');
+    section.className = 'manifest';
+    const title = document.createElement('h4');
+    title.textContent = heading;
+    section.append(title, ...lines.map((line) => Object.assign(document.createElement('div'), { textContent: line })));
+    return section;
+  }),
+];
+
+/**
+ * Pins a destination's card and manifest above what else the panel shows of the clicked ground. With no destination
+ * the ground leads, and only the reason a site shows no stock follows it.
+ */
 function pin(destination: Destination | undefined, ground: readonly HTMLElement[]) {
   picked = destination;
-  const cardLinesShown = destination && generation ? cardElements(cardLines(generation.model, destination)) : [];
-  pointPanel.replaceChildren(...cardLinesShown, ...ground);
+  const manifest = generation ? manifestElements(generation, destination) : [];
+  const pinnedCard = generation && destination ? cardElements(cardLines(generation.model, destination)) : [];
+  pointPanel.replaceChildren(...(destination ? [...pinnedCard, ...manifest, ...ground] : [...ground, ...manifest]));
   draw();
 }
 
@@ -587,10 +702,10 @@ const focusOf = (model: SiteMapModel): { x: number; z: number } => {
     const { bounds } = model;
     return overlay?.player ?? { x: (bounds.minX + bounds.maxX) / 2, z: (bounds.minZ + bounds.maxZ) / 2 };
   }
-  const rect = canvas.getBoundingClientRect();
+  const plot = plotArea(model);
   return {
-    x: model.bounds.minX + (rect.width / 2 - viewport.x) / viewport.scale,
-    z: model.bounds.minZ + (rect.height / 2 - viewport.y) / viewport.scale,
+    x: model.bounds.minX + (plot.left + plot.width / 2 - viewport.x) / viewport.scale,
+    z: model.bounds.minZ + (plot.top + plot.height / 2 - viewport.y) / viewport.scale,
   };
 };
 
@@ -717,7 +832,7 @@ const rememberViewport = () => {
  */
 type Placement = 'fit' | 'rebase' | SavedViewport;
 
-const place = (placement: Placement, previous: SiteMapBounds | undefined, next: SiteMapBounds) => {
+const place = (placement: Placement, previous: SiteMapBounds | undefined, next: SiteMapModel) => {
   if (placement === 'rebase' && previous && viewport) {
     rebaseViewport(previous, next);
     draw();
@@ -765,7 +880,7 @@ const show = (next: SiteMapState, placement: Placement): boolean => {
   // A card for the last seed's building would describe ground that has changed under the pointer.
   card.hidden = true;
   hoveredCard = undefined;
-  place(placement, previous?.model.bounds, model.bounds);
+  place(placement, previous?.model.bounds, model);
   clearSelection();
   updateWorldControls(model);
   sweep.shown({
@@ -823,13 +938,15 @@ const showView = (next: SiteMapView) => {
   draw();
 };
 
-/** The ground point under a pointer on the canvas. */
+/** The ground point under a pointer on the canvas; none in the axis gutters, where the map is not drawn. */
 const worldAt = (model: SiteMapModel, v: Viewport, clientX: number, clientY: number) => {
   const rect = canvas.getBoundingClientRect();
-  return {
-    x: model.bounds.minX + (clientX - rect.left - v.x) / v.scale,
-    z: model.bounds.minZ + (clientY - rect.top - v.y) / v.scale,
-  };
+  const x = clientX - rect.left;
+  const y = clientY - rect.top;
+  if (!inPlot(plotArea(model), x, y)) {
+    return;
+  }
+  return { x: model.bounds.minX + (x - v.x) / v.scale, z: model.bounds.minZ + (y - v.y) / v.scale };
 };
 
 const selectAt = (clientX: number, clientY: number) => {
@@ -839,7 +956,11 @@ const selectAt = (clientX: number, clientY: number) => {
   }
   const { model } = generation;
   const { bounds, width, height } = model;
-  const { x: worldX, z: worldZ } = worldAt(model, viewport, clientX, clientY);
+  const point = worldAt(model, viewport, clientX, clientY);
+  if (!point) {
+    return;
+  }
+  const { x: worldX, z: worldZ } = point;
   if (worldX < bounds.minX || worldX >= bounds.maxX || worldZ < bounds.minZ || worldZ >= bounds.maxZ) {
     return;
   }
@@ -866,7 +987,7 @@ const selectAt = (clientX: number, clientY: number) => {
 
 /** The shown anchor whose marker is under the pointer, when the anchors layer is on. */
 const anchorAt = (current: Generation, clientX: number, clientY: number): MapAnchor | undefined => {
-  if (!(layers.has('anchors') && viewport)) {
+  if (!(layers.has('anchors') && viewport && worldAt(current.model, viewport, clientX, clientY))) {
     return undefined;
   }
   const rect = canvas.getBoundingClientRect();
@@ -900,10 +1021,10 @@ const hoverAt = (clientX: number, clientY: number) => {
     card.replaceChildren(...cardElements(hovered.lines()));
     hoveredCard = { generation: current, key: hovered.key };
   }
-  const stage = canvas.getBoundingClientRect();
-  const left = clientX - stage.left + 16;
-  card.style.left = `${Math.min(left, stage.width - card.offsetWidth - 8)}px`;
-  card.style.top = `${Math.min(clientY - stage.top + 16, stage.height - card.offsetHeight - 8)}px`;
+  const area = stage.getBoundingClientRect();
+  const left = clientX - area.left + 16;
+  card.style.left = `${Math.min(left, area.width - card.offsetWidth - 8)}px`;
+  card.style.top = `${Math.min(clientY - area.top + 16, area.height - card.offsetHeight - 8)}px`;
 };
 
 type KeyEventLike = Parameters<NonNullable<typeof globalThis.onkeydown>>[0];

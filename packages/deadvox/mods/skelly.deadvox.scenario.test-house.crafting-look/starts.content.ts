@@ -1,6 +1,6 @@
 import { common, day, fixture, notSiteDefault } from '../../../../tools/content/lib/start-kit.ts';
 import house from '../skelly.deadvox.scenario.test-house/layouts-test-house.json' with { type: 'json' };
-import catalogue from './catalogue.json' with { type: 'json' };
+import catalogue, { fibre, wood } from './catalogue.content.ts';
 
 const [base] = house.layouts;
 if (!base) {
@@ -42,7 +42,7 @@ export default {
         // The workbench (the repair stock) stands north of the spawn with the chair and crate either side of the
         // southward walk, so the look reaches every piece from the spawn and one straight walk away from the
         // workbench leaves the stock out of reach while the work targets stay in it. The chair stands worn into a low
-        // condition band, so one repair (`catalogue.jsonnet`, the chair repair) visibly lifts it to the repair ceiling
+        // condition band, so one repair (`catalogue.content.ts`, "craft_look_chair_repair") visibly lifts it to the repair ceiling
         // (`packages/deadvox/DESIGN.md`, "Repair ceiling"), after which its ring offers no Repair. The showroom's charging station has a crate of its own with stock on top, so this crate
         // stands nearer the spawn than that one: the crate the look meets first is the one it can take apart. An intact
         // electric lamp west and a fridge east of the workbench stand in reach, so the crosshair shows a top-band
@@ -81,8 +81,8 @@ export default {
             // Intact, so an unpowered piece shows the top band as well.
             wear: 0,
             items: [
-              { item: 'craft_look_fibre', count: 1, placement: 'surface' },
-              { item: 'craft_look_wood', count: 4, placement: 'surface' },
+              { item: fibre, count: 1, placement: 'surface' },
+              { item: wood, count: 4, placement: 'surface' },
               {
                 item: 'lamp_oil',
                 placement: 'surface',

@@ -29,7 +29,9 @@ import {
   TEMPLATE_BLOCK_SIZE,
   type TerrainEvaluator,
   terrainShapeOf,
+  withCorpseStock,
 } from '@skelly/engine/world';
+import { projectedStock, type SiteMapStock, unavailableStock } from './siteMapStock.ts';
 import type { SiteMapState } from './siteMapUrl.ts';
 
 /** Ground beyond a drawn layout's bounds, so the site's blend into the seeded world shows. */
@@ -90,6 +92,8 @@ export interface SiteMapModel {
   composition: SiteComposition | undefined;
   /** Undefined for a site with no layout, or one the game refuses. */
   inspection: SiteMapInspection | undefined;
+  /** What each building holds, read lazily; unavailable, with why, for a site the map cannot furnish. */
+  stock: SiteMapStock;
   /** Set when the game refuses the composed site; the map then draws what was composed before the refusal. */
   refusal: SiteMapRefusal | undefined;
   /** The start the game link opens; undefined for a site no start stands on. */
@@ -174,9 +178,16 @@ const layoutBuildings = (
   }));
 
 /**
- * A city's footprints are its plan's placements but those below ground, which lie beneath the others and show in the
- * map's height slice; its tracks are the streets it publishes.
+ * The plan indexes of the placements the map draws, in the order it draws them: all but those below ground, which lie
+ * beneath the others and show in the map's height slice. A drawn building's index names its plan placement only through
+ * this list, since the plan's loot accessor counts the placements it filters out.
  */
+const shownPlacements = (city: CitySite): number[] => {
+  const underground = new Set(city.plan.underground.map(({ placement }) => placement));
+  return city.placements.flatMap((placement, index) => (underground.has(placement) ? [] : [index]));
+};
+
+/** A city's footprints are those placements, its tracks the streets it publishes. */
 const cityLayout = (city: CitySite): SiteMapLayout => {
   const metres = ({ x0, z0, x1, z1 }: Rect): Rect => ({
     x0: x0 * TEMPLATE_BLOCK_SIZE,
@@ -184,16 +195,14 @@ const cityLayout = (city: CitySite): SiteMapLayout => {
     x1: x1 * TEMPLATE_BLOCK_SIZE,
     z1: z1 * TEMPLATE_BLOCK_SIZE,
   });
-  const underground = new Set(city.plan.underground.map(({ placement }) => placement));
   return {
     bounds: metres(city.bounds),
-    buildings: city.placements
-      .filter((placement) => !underground.has(placement))
-      .map((placement) => {
-        const [width, depth] = footprint(placement);
-        const [x, , z] = placement.origin;
-        return { template: placement.template.id, rect: metres({ x0: x, z0: z, x1: x + width, z1: z + depth }) };
-      }),
+    buildings: shownPlacements(city).map((index) => {
+      const placement = city.placements[index]!;
+      const [width, depth] = footprint(placement);
+      const [x, , z] = placement.origin;
+      return { template: placement.template.id, rect: metres({ x0: x, z0: z, x1: x + width, z1: z + depth }) };
+    }),
     cartography: city.publicCartography,
     player: { position: city.spawn.pos },
   };
@@ -207,7 +216,7 @@ const cityLayout = (city: CitySite): SiteMapLayout => {
 export const drawnSite = (
   built: ReturnType<typeof buildRunSite> | ComposedSiteRefusal,
   registry: StartupContent['registry'],
-): Pick<SiteMapModel, 'layout' | 'composition' | 'inspection' | 'refusal'> => {
+): Pick<SiteMapModel, 'layout' | 'composition' | 'inspection' | 'refusal' | 'stock'> => {
   if (built instanceof ComposedSiteRefusal) {
     const { bounds, buildings, tracks, composition } = built.partial;
     return {
@@ -215,10 +224,20 @@ export const drawnSite = (
       composition,
       inspection: undefined,
       refusal: { ...built.refused, message: built.message },
+      stock: unavailableStock('The game refuses this site, so it furnishes nothing.'),
     };
   }
   if (built instanceof CitySite) {
-    return { layout: cityLayout(built), composition: undefined, inspection: undefined, refusal: undefined };
+    const shown = shownPlacements(built);
+    return {
+      layout: cityLayout(built),
+      composition: undefined,
+      inspection: undefined,
+      refusal: undefined,
+      stock: projectedStock(built, (index) =>
+        withCorpseStock(registry, 'city', built.placements[shown[index]!]!, built.buildingLoot(shown[index]!)),
+      ),
+    };
   }
   if (built instanceof AuthoredSite) {
     const { bounds, buildings, hordes, player } = built.layout;
@@ -240,9 +259,18 @@ export const drawnSite = (
         eventRules: built.eventRules,
       },
       refusal: undefined,
+      stock: projectedStock(built, (index) =>
+        withCorpseStock(registry, built.layout.id, built.placements[index]!, built.buildingLoot(index)),
+      ),
     };
   }
-  return { layout: undefined, composition: undefined, inspection: undefined, refusal: undefined };
+  return {
+    layout: undefined,
+    composition: undefined,
+    inspection: undefined,
+    refusal: undefined,
+    stock: unavailableStock('This kind of site has no placements to furnish.'),
+  };
 };
 
 /**
@@ -264,7 +292,7 @@ const buildOrRefusal = (config: GameConfig, registry: StartupContent['registry']
 /** What the map reads of the built site, without the ground and raster a drawing needs. */
 export type SiteMapSite = Pick<
   SiteMapModel,
-  'content' | 'config' | 'layout' | 'composition' | 'inspection' | 'refusal' | 'start'
+  'content' | 'config' | 'layout' | 'composition' | 'inspection' | 'refusal' | 'stock' | 'start'
 >;
 
 /** What building one seed's site reads of the map's state. */

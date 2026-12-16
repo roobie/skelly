@@ -1,4 +1,5 @@
 import { createMoodOutputPass } from '@skelly/presentation/internal/render/moodOutput.ts';
+import { opticApertureUniforms, opticReticleUniforms } from '@skelly/presentation/internal/render/opticSight.ts';
 import {
   ACESFilmicToneMapping,
   DataTexture,
@@ -43,7 +44,8 @@ export function moodOutputProof(): void {
 void main() { gl_FragColor = texture2D(tDiffuse, vUv); }`,
   });
   const output = new OutputPass();
-  const fused = createMoodOutputPass();
+  const unsighted = { rimSoftness: 0, reticleAntiAliasWidth: 0 };
+  const fused = createMoodOutputPass(opticApertureUniforms(unsighted), opticReticleUniforms(unsighted));
   const grade = new ShaderPass({
     uniforms: { tDiffuse: { value: null } },
     vertexShader,
