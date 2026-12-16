@@ -1,8 +1,7 @@
-import type { PhysicsParams } from '@skelly/engine/world';
-import type { Body } from '@skelly/engine/world';
+import type { Body, PhysicsParams } from '@skelly/engine/world';
 import type { RapierApi } from '../../core/rapier.ts';
-import { type ImpactApi, type ImpactBody, type ImpactWorld } from '../../vehicleImpact/groups.ts';
-import { type Build, type LocalBox } from '../../vehicleImpact/impactBuilds.ts';
+import type { ImpactApi, ImpactBody, ImpactWorld } from '../../vehicleImpact/groups.ts';
+import type { Build, LocalBox } from '../../vehicleImpact/impactBuilds.ts';
 import { ImpactLayer, type ImpactOptions } from '../../vehicleImpact/impactLayer.ts';
 import { GRAVITY } from './vehicleFrame.ts';
 
@@ -58,9 +57,7 @@ export interface BenchOptions {
 export const BENCH_TUNING = { toleranceNewtons: 60_000, exchangeThreshold: 3 };
 
 const insideWall = (walls: readonly Wall[], x: number, y: number, z: number): boolean =>
-  walls.some(
-    ({ min, max }) => x >= min[0] && x < max[0] && y >= min[1] && y < max[1] && z >= min[2] && z < max[2],
-  );
+  walls.some(({ min, max }) => x >= min[0] && x < max[0] && y >= min[1] && y < max[1] && z >= min[2] && z < max[2]);
 
 /**
  * A bare vehicle world for the impact layer: flat ground, optional walls, rigid builds and participants, stepped as the
@@ -100,7 +97,7 @@ export class ImpactBench {
       isSolid: (x, y, z) => y < 0 || insideWall(this.walls, x, y, z),
       params: WALKING,
       blockSize: BENCH_BLOCK,
-      stepSeconds: BENCH_STEP,
+      stepSimSeconds: BENCH_STEP,
       tuning: options.tuning ?? BENCH_TUNING,
       releaseMetres: 0.05,
       ...(options.onRelease ? { onRelease: options.onRelease } : {}),

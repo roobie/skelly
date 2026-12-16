@@ -8,6 +8,7 @@ export type ImpactApi = Pick<
 export type ImpactWorld = InstanceType<RapierApi['World']>;
 export type ImpactBody = ReturnType<ImpactWorld['createRigidBody']>;
 export type ImpactCollider = ReturnType<ImpactWorld['createCollider']>;
+export type ImpactManifold = Parameters<Parameters<ImpactWorld['contactPair']>[2]>[0];
 
 const interaction = (membership: number, filter: number): number => (membership << 16) | filter;
 

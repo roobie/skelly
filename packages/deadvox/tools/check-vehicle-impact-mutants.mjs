@@ -1,0 +1,101 @@
+// biome-ignore-all lint/correctness/noNodejsModules: standalone mutation runner edits and restores its isolated checkout
+// biome-ignore-all lint/suspicious/noMisplacedAssertion: standalone runner asserts subprocess outcomes
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { readFile, writeFile } from 'node:fs/promises';
+import process from 'node:process';
+import { fileURLToPath } from 'node:url';
+
+const deadvox = fileURLToPath(new URL('../', import.meta.url));
+const engine = fileURLToPath(new URL('../../engine/', import.meta.url));
+const layer = fileURLToPath(new URL('../src/vehicleImpact/impactLayer.ts', import.meta.url));
+const proxies = fileURLToPath(new URL('../src/vehicleImpact/impactProxies.ts', import.meta.url));
+const strikes = fileURLToPath(new URL('../../engine/src/core/vehicleImpactStrikes.ts', import.meta.url));
+
+const bench = { cwd: deadvox, file: 'test/vehicleImpactBench.test.ts' };
+const episodes = { cwd: engine, file: 'test/vehicleImpactStrikes.test.ts' };
+
+/**
+ * One row per rule the vehicle impact design says a mutant must break: the source it edits, the one line it replaces,
+ * and the case that has to fail. Every `from` occurs exactly once so a row cannot silently stop mutating.
+ */
+const MUTANTS = [
+  {
+    name: 'kinematic proxies',
+    source: proxies,
+    from: 'api.RigidBodyDesc.dynamic()',
+    to: 'api.RigidBodyDesc.kinematicVelocityBased()',
+    run: bench,
+    caught: 'lets mass decide',
+  },
+  {
+    name: 'contact impulse summed past the window',
+    source: strikes,
+    from: 'const closes = !closing || window.steps >= IMPACT_BOUNDS.windowSteps;',
+    to: 'const closes = false;',
+    run: bench,
+    caught: 'sums nothing past its window',
+  },
+  {
+    name: 'records in callback order',
+    source: strikes,
+    from: '[...observations].sort(byIdentity)',
+    to: '[...observations]',
+    run: bench,
+    caught: 'whatever order the solver enumerates',
+  },
+  {
+    name: 'full coarse interval moved after demotion',
+    source: layer,
+    from: 'participant.clock.movedUntil = step + 1;',
+    to: '',
+    run: bench,
+    caught: 'moves a handed-back participant',
+  },
+  {
+    name: 'episode identity from the start tick alone',
+    source: strikes,
+    from: 'const id = this.nextEpisode;',
+    to: 'const id = step;',
+    run: episodes,
+    caught: 'on the step it left',
+  },
+  {
+    name: "the build's solved pose kept after a participant's correction",
+    source: layer,
+    from: 'this.setState(this.builds.get(id)!.body, this.captured.get(id)!);',
+    to: '',
+    run: bench,
+    caught: 'never leaves the participant overlapped',
+  },
+];
+
+const test = ({ cwd, file }) => {
+  const result = spawnSync('npx', ['vitest', 'run', file], { cwd, encoding: 'utf8' });
+  assert.equal(result.signal, null, 'the test process must complete, not be killed');
+  return result;
+};
+
+const only = process.argv[2];
+const chosen = MUTANTS.filter(({ name }) => !only || name.includes(only));
+assert.ok(chosen.length > 0, `no mutant matches ${only}`);
+for (const mutant of new Set(chosen.map(({ run }) => run))) {
+  assert.equal(test(mutant).status, 0, `the unmodified ${mutant.file} must pass`);
+}
+for (const { name, source, from, to, run, caught } of chosen) {
+  const original = await readFile(source, 'utf8');
+  assert.equal(original.split(from).length, 2, `${name}: mutate exactly one place`);
+  try {
+    await writeFile(source, original.replace(from, to));
+    const result = test(run);
+    assert.equal(result.status, 1, `${name}: the mutant must fail ${run.file}`);
+    const failed = `${result.stdout}${result.stderr}`.split('\n').filter((line) => /(×|FAIL)/.test(line));
+    assert.ok(
+      failed.some((line) => line.includes(caught)),
+      `${name}: the case "${caught}" must be the one that fails, not ${failed.join(' | ')}`,
+    );
+    process.stdout.write(`VEHICLE_IMPACT_MUTANT caught: ${name} -> ${caught}\n`);
+  } finally {
+    await writeFile(source, original);
+  }
+}

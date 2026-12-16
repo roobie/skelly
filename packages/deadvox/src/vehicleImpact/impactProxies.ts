@@ -26,11 +26,9 @@ export const centreMetres = (body: Body, blockSize: number): Vec3 => [
 
 /** Makes a participant's proxy at its engine place. Locomotion, gravity and sleep are the engine's, never the solver's. */
 export const createProxy = (
-  api: ImpactApi,
-  world: ImpactWorld,
+  { api, world, blockSize }: { api: ImpactApi; world: ImpactWorld; blockSize: number },
   body: Body,
   massKg: number,
-  blockSize: number,
 ): BodyProxy => {
   const [x, y, z] = centreMetres(body, blockSize);
   const rigid = world.createRigidBody(

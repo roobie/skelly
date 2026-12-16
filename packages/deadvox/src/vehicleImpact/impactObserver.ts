@@ -1,5 +1,5 @@
 import type { ContactPush, PairObservation } from '@skelly/engine/vehicles';
-import type { ImpactCollider, ImpactWorld } from './groups.ts';
+import type { ImpactCollider, ImpactManifold, ImpactWorld } from './groups.ts';
 import type { ImpactBuilds } from './impactBuilds.ts';
 
 type Vec3 = readonly [number, number, number];
@@ -36,35 +36,47 @@ const contactsOf = (world: ImpactWorld, proxy: ImpactCollider, order: <T>(items:
     others.push(other);
   });
   const contacts: Contact[] = [];
-  const centre = proxy.translation();
   for (const other of order(others)) {
     world.contactPair(other, proxy, (manifold, flipped) => {
-      const sign = flipped ? -1 : 1;
-      const raw = manifold.normal();
-      const normal: Vec3 = [sign * raw.x, sign * raw.y, sign * raw.z];
-      let impulse = 0;
-      const point = [0, 0, 0];
-      for (let index = 0; index < manifold.numContacts(); index += 1) {
-        const share = manifold.contactImpulse(index);
-        const local = flipped ? manifold.localContactPoint1(index) : manifold.localContactPoint2(index);
-        impulse += share;
-        if (local) {
-          point[0]! += (centre.x + local.x) * share;
-          point[1]! += (centre.y + local.y) * share;
-          point[2]! += (centre.z + local.z) * share;
-        }
-      }
-      if (impulse > 0) {
-        contacts.push({
-          other,
-          normal,
-          impulse,
-          point: [point[0]! / impulse, point[1]! / impulse, point[2]! / impulse],
-        });
+      const contact = contactOf(manifold, flipped, proxy.translation(), other);
+      if (contact) {
+        contacts.push(contact);
       }
     });
   }
   return contacts;
+};
+
+/** One collider's contact with the proxy, its points weighted by impulse; none when the solve gave it no impulse. */
+const contactOf = (
+  manifold: ImpactManifold,
+  flipped: boolean,
+  centre: { x: number; y: number; z: number },
+  other: ImpactCollider,
+): Contact | undefined => {
+  const sign = flipped ? -1 : 1;
+  const raw = manifold.normal();
+  let impulse = 0;
+  const point = [0, 0, 0];
+  for (let index = 0; index < manifold.numContacts(); index += 1) {
+    const share = manifold.contactImpulse(index);
+    const local = flipped ? manifold.localContactPoint1(index) : manifold.localContactPoint2(index);
+    impulse += share;
+    if (local) {
+      point[0]! += (centre.x + local.x) * share;
+      point[1]! += (centre.y + local.y) * share;
+      point[2]! += (centre.z + local.z) * share;
+    }
+  }
+  if (impulse <= 0) {
+    return undefined;
+  }
+  return {
+    other,
+    normal: [sign * raw.x, sign * raw.y, sign * raw.z],
+    impulse,
+    point: [point[0]! / impulse, point[1]! / impulse, point[2]! / impulse],
+  };
 };
 
 /** The pushes terrain, other bodies and builds made on the proxy, in a fixed order whatever the callbacks' order was. */
@@ -83,11 +95,9 @@ const pushesOf = (contacts: readonly Contact[], builds: ImpactBuilds): ContactPu
  */
 const pairOf = (
   builds: ImpactBuilds,
-  buildId: number,
-  participantId: string,
-  contacts: readonly Contact[],
+  { buildId, participantId, contacts }: { buildId: number; participantId: string; contacts: readonly Contact[] },
   before: { readonly build: Motion; readonly proxy: Motion },
-  proxy: { readonly velocity: Vec3 },
+  proxyVelocity: Vec3,
 ): PairObservation => {
   const build = builds.get(buildId)!;
   const sorted = [...contacts].sort((a, b) => (builds.tagOf(a.other)!.partId < builds.tagOf(b.other)!.partId ? -1 : 1));
@@ -121,22 +131,25 @@ const pairOf = (
     point: where,
     fittingId: tag.fittingId,
     partId: tag.partId,
-    closingSpeed: dot(atPoint, unit) - dot(proxy.velocity, unit),
+    closingSpeed: dot(atPoint, unit) - dot(proxyVelocity, unit),
     approachSpeed: dot(before.build.velocity, unit) - dot(before.proxy.velocity, unit),
     buildSpeedChange: dot(now, unit) - dot(before.build.velocity, unit),
     buildSpeedAlong: dot(now, unit),
   };
 };
 
+/** What one read of a participant's proxy needs: the world, the builds, the proxy and the motions before the solve. */
+export interface ProxyRead {
+  readonly world: ImpactWorld;
+  readonly builds: ImpactBuilds;
+  readonly participantId: string;
+  readonly proxy: ImpactCollider;
+  readonly before: { readonly builds: ReadonlyMap<number, Motion>; readonly proxy: Motion };
+  readonly order: <T>(items: T[]) => T[];
+}
+
 /** The pairs and pushes of one participant's proxy on the last step. */
-export const readProxy = (
-  world: ImpactWorld,
-  builds: ImpactBuilds,
-  participantId: string,
-  proxy: ImpactCollider,
-  before: { readonly builds: ReadonlyMap<number, Motion>; readonly proxy: Motion },
-  order: <T>(items: T[]) => T[],
-): Reading => {
+export const readProxy = ({ world, builds, participantId, proxy, before, order }: ProxyRead): Reading => {
   const contacts = contactsOf(world, proxy, order);
   const byBuild = new Map<number, Contact[]>();
   for (const contact of contacts) {
@@ -149,11 +162,9 @@ export const readProxy = (
   const pairs = [...byBuild].map(([buildId, held]) =>
     pairOf(
       builds,
-      buildId,
-      participantId,
-      held,
+      { buildId, participantId, contacts: held },
       { build: before.builds.get(buildId)!, proxy: before.proxy },
-      { velocity },
+      velocity,
     ),
   );
   return { pairs, pushes: pushesOf(contacts, builds) };

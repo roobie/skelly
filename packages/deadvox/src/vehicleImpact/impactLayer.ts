@@ -40,7 +40,7 @@ export interface ImpactOptions {
   readonly params: PhysicsParams;
   /** Metres to a block. */
   readonly blockSize: number;
-  readonly stepSeconds: number;
+  readonly stepSimSeconds: number;
   readonly tuning: PressureTuning;
   /** How far apart a pair must be, in metres, before its episode ends. */
   readonly releaseMetres: number;
@@ -120,7 +120,7 @@ export interface ImpactState {
 const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const vec = ({ x, y, z }: { x: number; y: number; z: number }): Vec3 => [x, y, z];
 const length = ([x, y, z]: Vec3): number => Math.sqrt(x * x + y * y + z * z);
-const byId = (a: Participant, b: Participant): number => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+const byId = (a: Participant, b: Participant): number => Number(a.id > b.id) - Number(a.id < b.id);
 const identity = <T>(items: T[]): T[] => items;
 
 /**
@@ -139,7 +139,7 @@ export class ImpactLayer {
   private readonly participants = new Map<string, Participant>();
   private captured = new Map<number, Captured>();
   private motion = new Map<number, Motion>();
-  private held = new Set<number>();
+  private readonly held = new Set<number>();
   private step = 0;
 
   constructor(options: ImpactOptions) {
@@ -154,7 +154,7 @@ export class ImpactLayer {
       body,
       massKg,
       clock: new MovementClock(movedUntil),
-      pressure: new ParticipantPressure(this.options.tuning, this.options.stepSeconds),
+      pressure: new ParticipantPressure(this.options.tuning, this.options.stepSimSeconds),
       proxy: undefined,
       carried: undefined,
       intent: body,
@@ -213,7 +213,7 @@ export class ImpactLayer {
   /** Moves a body `steps` fixed steps by the engine alone. */
   engineMove = (body: Body, steps: number): void => {
     for (let index = 0; index < steps; index += 1) {
-      stepBody(body, this.options.stepSeconds, this.options.isSolid, this.options.params);
+      stepBody(body, this.options.stepSimSeconds, this.options.isSolid, this.options.params);
     }
   };
 
@@ -226,7 +226,7 @@ export class ImpactLayer {
     const admitted = this.admit();
     for (const participant of this.ordered()) {
       participant.intent = this.intended(participant.body);
-      const proxy = participant.proxy;
+      const { proxy } = participant;
       if (proxy && admitted.has(participant.id)) {
         this.launch(participant, proxy);
       }
@@ -281,7 +281,7 @@ export class ImpactLayer {
 
   private intended(body: Body): Body {
     const copy: Body = { ...body, pos: [...body.pos], vel: [...body.vel] };
-    stepBody(copy, this.options.stepSeconds, this.options.isSolid, this.options.params);
+    stepBody(copy, this.options.stepSimSeconds, this.options.isSolid, this.options.params);
     return copy;
   }
 
@@ -308,13 +308,7 @@ export class ImpactLayer {
     for (const [index, participant] of near.entries()) {
       if (index < IMPACT_BOUNDS.participants) {
         admitted.add(participant.id);
-        participant.proxy ??= createProxy(
-          this.options.api,
-          this.options.world,
-          participant.body,
-          participant.massKg,
-          this.options.blockSize,
-        );
+        participant.proxy ??= createProxy(this.options, participant.body, participant.massKg);
       } else {
         this.holdBuildsNear(participant);
       }
@@ -337,7 +331,7 @@ export class ImpactLayer {
     return this.builds.all().find((build) => {
       const speed = length(vec(build.body.linvel()));
       const reach =
-        this.builds.radiusOf(build) + extent + 2 * speed * this.options.stepSeconds + 2 * this.options.releaseMetres;
+        this.builds.radiusOf(build) + extent + 2 * speed * this.options.stepSimSeconds + 2 * this.options.releaseMetres;
       return length(sub(centre, vec(build.body.translation()))) <= reach;
     });
   }
@@ -353,9 +347,13 @@ export class ImpactLayer {
   }
 
   private launch(participant: Participant, proxy: BodyProxy): void {
-    const { blockSize, stepSeconds } = this.options;
+    const { blockSize, stepSimSeconds } = this.options;
     const away = sub(centreMetres(participant.intent, blockSize), centreMetres(participant.body, blockSize));
-    const velocity: Vec3 = participant.carried ?? [away[0] / stepSeconds, away[1] / stepSeconds, away[2] / stepSeconds];
+    const velocity: Vec3 = participant.carried ?? [
+      away[0] / stepSimSeconds,
+      away[1] / stepSimSeconds,
+      away[2] / stepSimSeconds,
+    ];
     placeProxy(proxy, participant.body, blockSize, velocity);
     participant.launch = { velocity, before: { velocity } };
   }
@@ -375,14 +373,14 @@ export class ImpactLayer {
       if (participant.proxy) {
         readings.set(
           participant.id,
-          readProxy(
-            this.options.world,
-            this.builds,
-            participant.id,
-            participant.proxy.collider,
-            { builds: this.motion, proxy: participant.launch.before },
+          readProxy({
+            world: this.options.world,
+            builds: this.builds,
+            participantId: participant.id,
+            proxy: participant.proxy.collider,
+            before: { builds: this.motion, proxy: participant.launch.before },
             order,
-          ),
+          }),
         );
       }
     }
@@ -400,7 +398,7 @@ export class ImpactLayer {
     const illegal: Participant[] = [];
     for (const participant of this.ordered()) {
       const reading = readings.get(participant.id);
-      const proxy = participant.proxy;
+      const { proxy } = participant;
       if (!(proxy && reading) || (reading.pairs.length === 0 && reading.pushes.length === 0)) {
         accepted.set(participant.id, participant.intent);
         continue;
@@ -421,31 +419,41 @@ export class ImpactLayer {
 
   /** Puts the engine's solid cells around the illegal participants into the solve as fixed bodies. */
   private obstruct(illegal: readonly Participant[], bodies: ImpactBody[]): boolean {
-    const { api, world, isSolid, blockSize } = this.options;
+    const { api, world, blockSize } = this.options;
     for (const participant of illegal) {
-      const proxy = participant.proxy!;
-      const [x, y, z] = vec(proxy.body.translation());
-      const reach = Math.ceil(length(sub([x, y, z], centreMetres(participant.body, blockSize))) / blockSize) + 2;
-      const [cx, cy, cz] = [Math.floor(x / blockSize), Math.floor(y / blockSize), Math.floor(z / blockSize)];
-      for (let i = cx - reach; i <= cx + reach; i += 1) {
-        for (let j = cy - reach; j <= cy + reach; j += 1) {
-          for (let k = cz - reach; k <= cz + reach; k += 1) {
-            const centre = { x: (i + 0.5) * blockSize, y: (j + 0.5) * blockSize, z: (k + 0.5) * blockSize };
-            if (!isSolid(i, j, k) || this.fixedAt(centre)) {
-              continue;
-            }
-            if (bodies.length >= IMPACT_BOUNDS.obstructionCells) {
-              return false;
-            }
-            const cell = world.createRigidBody(api.RigidBodyDesc.fixed().setTranslation(centre.x, centre.y, centre.z));
-            world.createCollider(api.ColliderDesc.cuboid(blockSize / 2, blockSize / 2, blockSize / 2), cell);
-            bodies.push(cell);
-          }
+      for (const centre of this.solidCellsAround(participant)) {
+        if (this.fixedAt(centre)) {
+          continue;
         }
+        if (bodies.length >= IMPACT_BOUNDS.obstructionCells) {
+          return false;
+        }
+        const cell = world.createRigidBody(api.RigidBodyDesc.fixed().setTranslation(centre.x, centre.y, centre.z));
+        world.createCollider(api.ColliderDesc.cuboid(blockSize / 2, blockSize / 2, blockSize / 2), cell);
+        bodies.push(cell);
       }
     }
     this.counts.obstructions = bodies.length;
     return true;
+  }
+
+  /** The centres, in metres, of the engine's solid cells within reach of where the solve put a participant. */
+  private solidCellsAround(participant: Participant): { x: number; y: number; z: number }[] {
+    const { isSolid, blockSize } = this.options;
+    const [x, y, z] = vec(participant.proxy!.body.translation());
+    const reach = Math.ceil(length(sub([x, y, z], centreMetres(participant.body, blockSize))) / blockSize) + 2;
+    const [cx, cy, cz] = [Math.floor(x / blockSize), Math.floor(y / blockSize), Math.floor(z / blockSize)];
+    const cells: { x: number; y: number; z: number }[] = [];
+    for (let i = cx - reach; i <= cx + reach; i += 1) {
+      for (let j = cy - reach; j <= cy + reach; j += 1) {
+        for (let k = cz - reach; k <= cz + reach; k += 1) {
+          if (isSolid(i, j, k)) {
+            cells.push({ x: (i + 0.5) * blockSize, y: (j + 0.5) * blockSize, z: (k + 0.5) * blockSize });
+          }
+        }
+      }
+    }
+    return cells;
   }
 
   /** Whether the solver already holds something fixed at `point`: terrain it has needs no obstruction. */
@@ -519,7 +527,7 @@ export class ImpactLayer {
   }
 
   private removeTowards(buildId: number, normal: Vec3): void {
-    const body = this.builds.get(buildId)!.body;
+    const { body } = this.builds.get(buildId)!;
     const velocity = vec(body.linvel());
     const along = Math.max(0, velocity[0] * normal[0] + velocity[1] * normal[1] + velocity[2] * normal[2]);
     body.setLinvel(
@@ -531,7 +539,7 @@ export class ImpactLayer {
   /** Hands every proxied participant back, then turns the step's pairs into episodes, pressure and records. */
   private finish(step: number, readings: ReadonlyMap<string, Reading>, accepted: ReadonlyMap<string, Body>): void {
     for (const build of this.held) {
-      const body = this.builds.get(build)!.body;
+      const { body } = this.builds.get(build)!;
       body.setBodyType(this.options.api.RigidBodyType.Dynamic, true);
       const was = this.captured.get(build)!;
       body.setLinvel({ x: was.linear[0], y: was.linear[1], z: was.linear[2] }, true);
@@ -617,15 +625,7 @@ export class ImpactLayer {
       if (!observation.touching) {
         continue;
       }
-      const kind: RecordKind = crushed
-        ? 'crush'
-        : commit
-          ? 'strike'
-          : newtons > 0
-            ? 'press'
-            : observation.buildSpeedAlong < STOPPED_SPEED
-              ? 'stop'
-              : 'shove';
+      const kind = kindOf(crushed, commit !== undefined, newtons, observation.buildSpeedAlong);
       this.records.push({
         step,
         kind,
@@ -643,6 +643,20 @@ export class ImpactLayer {
     }
   }
 }
+
+/** What a touching pair did this step: a crush outranks a strike, which outranks a sustained press, stop or shove. */
+const kindOf = (crushed: boolean, struck: boolean, newtons: number, buildSpeedAlong: number): RecordKind => {
+  if (crushed) {
+    return 'crush';
+  }
+  if (struck) {
+    return 'strike';
+  }
+  if (newtons > 0) {
+    return 'press';
+  }
+  return buildSpeedAlong < STOPPED_SPEED ? 'stop' : 'shove';
+};
 
 const idlePair = (buildId: number, participantId: string, gapMetres: number): PairObservation => ({
   buildId,

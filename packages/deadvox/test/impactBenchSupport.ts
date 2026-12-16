@@ -12,7 +12,14 @@ import {
 import { type BenchApi, type BenchOptions, ImpactBench } from '../src/debug/driveSpike/impactBench.ts';
 
 // biome-ignore-start lint/style/useNamingConvention: the seam's bindings are handed over under their own names.
-export const benchApi: BenchApi = { World, RigidBodyDesc, ColliderDesc, JointData, RigidBodyType, ActiveCollisionTypes };
+export const benchApi: BenchApi = {
+  World,
+  RigidBodyDesc,
+  ColliderDesc,
+  JointData,
+  RigidBodyType,
+  ActiveCollisionTypes,
+};
 // biome-ignore-end lint/style/useNamingConvention: see above.
 
 export const loadRapier = async (): Promise<void> => {
@@ -31,7 +38,11 @@ export const ROAD_SPEED = 25;
 
 /** A build `gapMetres` short of the origin, heading +z at `speed`, with a person standing at the origin. */
 export const driveAt = (bench: ImpactBench, spec: typeof HATCHBACK | typeof TRUCK, speed: number, gapMetres = 8) => {
-  const half = spec.boxes[0]!.max[2];
+  const [
+    {
+      max: [, , half],
+    },
+  ] = spec.boxes as [(typeof spec.boxes)[number]];
   return bench.addBuild(1, {
     ...spec,
     position: [0, 0.001 - spec.boxes[0]!.min[1], -(gapMetres + half + 0.3)],

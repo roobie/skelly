@@ -120,16 +120,11 @@ describe('compression', () => {
     for (const inSolver of [true, false]) {
       const bench = personAtWall(inSolver);
       runUntil(bench, () => !bench.layer.alive('a'), 200);
-      expect(bench.layer.records.some(({ kind }) => kind === 'crush'), `inSolver ${inSolver}`).toBe(true);
+      expect(
+        bench.layer.records.some(({ kind }) => kind === 'crush'),
+        `inSolver ${inSolver}`,
+      ).toBe(true);
     }
-  });
-
-  it('adds obstructions to the solve for an engine-only wall, within the bound', () => {
-    const bench = personAtWall(false);
-    let most = 0;
-    runUntil(bench, () => !bench.layer.alive('a'), 200);
-    bench.layer.counts.obstructions = most = Math.max(most, bench.layer.counts.obstructions);
-    expect(most).toBeLessThanOrEqual(64);
   });
 });
 

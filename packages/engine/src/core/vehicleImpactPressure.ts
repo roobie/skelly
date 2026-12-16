@@ -103,7 +103,7 @@ export interface AppliedPressure {
   readonly fromStep: number;
   readonly toStep: number;
   /** Simulation seconds the participant was compressed. */
-  readonly seconds: number;
+  readonly simSeconds: number;
   readonly peakNewtons: number;
   /** Whether the peak passed the tolerance. */
   readonly crushed: boolean;
@@ -147,12 +147,12 @@ const NOTHING: PressureOutcome = { release: false, applied: undefined, newtons: 
  */
 export class ParticipantPressure {
   private readonly tuning: PressureTuning;
-  private readonly stepSeconds: number;
+  private readonly stepSimSeconds: number;
   private waiting: PendingCompression | undefined;
 
-  constructor(tuning: PressureTuning, stepSeconds: number, pending?: PendingCompression) {
+  constructor(tuning: PressureTuning, stepSimSeconds: number, pending?: PendingCompression) {
     this.tuning = tuning;
-    this.stepSeconds = stepSeconds;
+    this.stepSimSeconds = stepSimSeconds;
     this.waiting = pending && { ...pending, steps: [...pending.steps], commits: [...pending.commits] };
   }
 
@@ -186,16 +186,16 @@ export class ParticipantPressure {
 
   /** Compression over `steps`, with the anchor's reaction counted while it still holds. */
   private apply(steps: readonly (Reactions & { readonly step: number })[], anchorHolds: boolean): PressureOutcome {
-    let seconds = 0;
+    let simSeconds = 0;
     let peak = 0;
     for (const { front, blockers, anchor } of steps) {
-      const newtons = Math.min(front, anchorHolds ? blockers : blockers - anchor) / this.stepSeconds;
+      const newtons = Math.min(front, anchorHolds ? blockers : blockers - anchor) / this.stepSimSeconds;
       if (newtons > NOISE_IMPULSE) {
-        seconds += this.stepSeconds;
+        simSeconds += this.stepSimSeconds;
         peak = Math.max(peak, newtons);
       }
     }
-    if (seconds === 0) {
+    if (simSeconds === 0) {
       return NOTHING;
     }
     return {
@@ -204,7 +204,7 @@ export class ParticipantPressure {
       applied: {
         fromStep: steps[0]!.step,
         toStep: steps.at(-1)!.step,
-        seconds,
+        simSeconds,
         peakNewtons: peak,
         crushed: peak > this.tuning.toleranceNewtons,
       },
