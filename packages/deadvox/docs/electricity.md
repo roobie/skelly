@@ -9,7 +9,7 @@ read_if:
   - you're changing consumer switches, what a consumer shows of its supply, or the plant load gauge
   - you're deciding which placements have wiring or share a grid, including unfurnished buildings
   - you're gating a source on its housing parts or service job
-  - you're changing charger endpoint binding or powered furniture arrival
+  - you're changing charger status, endpoint binding or powered furniture arrival
   - you're changing whether a found generator starts running
   - you're changing whether a running generator makes noise, or how far it is heard
 ---
@@ -148,13 +148,14 @@ or furnished by a column, so the noise and fuel a running one spends are always 
 see `docs/url-mods.md`, "Start state in mods", and `packages/mods/skelly.electric-power/electric-power-furniture.jsonnet`,
 `fuel_generator`. A switch is the player's intent: a breaker opening, a shed load, a save or moving the piece leaves
 it as set, so restoring supply does not undo a deliberate choice. Containers keep their ordinary open/search use;
-their switch belongs on the opened inventory surface so power control cannot make their contents inaccessible. A
-switched-on consumer that draws nothing says why, as its hint or on that surface, because a shed or disconnected
-appliance must not look switched off; one that stands where no wiring or live cable reaches it reads not wired in.
-The reason comes from the same request the balance admits by, so an appliance on but asking for nothing, such as a
-charger without a job, reads idle rather than shed. A charger's own panel already owns its status, so its surface
-shows the switch alone and reads one status. See `packages/engine/src/core/sitePower.ts`, `SitePower.control` and
-`ConsumerSupply`, and `packages/presentation/src/ui/powerControlPanel.ts`, `powerControlPanel`.
+their switch belongs on the opened inventory surface so power control cannot make their contents inaccessible.
+
+The switch shows intent, not supply. A consumer needs one status from the grid's own admission decision so a shed
+load cannot look like a blackout. A charger uses that status even without a job: moving it stops the job, but the
+player still needs to know when the new spot lacks wiring. Switching it off instead pauses the job, so remaining
+work and Stop belong to the job rather than to the supply. See `packages/engine/src/core/sitePower.ts`,
+`SitePower.control`, `packages/presentation/src/ui/powerControlPanel.ts`, `powerControlPanel`, and
+`packages/presentation/src/ui/chargerPanel.ts`, `chargerPanel`.
 
 A running fuel generator hums and hordes hear it, so restoring power costs noise as well as fuel: a silent generator
 would give power without the attention the plant's modules draw for theirs. See
@@ -186,6 +187,12 @@ with module housings; a charger's endpoint is whichever piece claims its origin,
 no second arrival path or replacement entity. See `packages/engine/src/core/sitePower.ts`,
 `SitePower.bindCharger`, `packages/engine/src/core/batteryChargers.ts`, `ChargerEndpoint`,
 and `packages/engine/src/core/inventory.ts`, `Inventory.furnishSpawn`.
+
+A charger's cradle admits one rechargeable cell and nothing else, and its container's `accepts` is the only list of
+what it takes: a second list would let the pocket admit what the charger refuses, or the charger take what the pocket
+turns away. A stack or a non-cell would sit there without ever charging, so content validation requires every accepted
+type to be rechargeable and the container to hold one. See `packages/engine/src/core/consumable.ts`, `chargerCells`,
+and `packages/engine/src/core/content.ts`, `checkFurnitureCharger`.
 
 A source with required housing parts produces only while its switch is on, its housing stands where and as it was
 placed, and its parts allow it. Availability is derived from the parts and the piece's job on every

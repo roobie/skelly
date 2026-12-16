@@ -1,5 +1,5 @@
 import type { BlockEntity } from './blockEntities.ts';
-import { batteryCapacityMicrojoules, batteryEnergy } from './consumable.ts';
+import { batteryCapacityMicrojoules, batteryEnergy, chargerCells } from './consumable.ts';
 import { coreMessage } from './coreText.ts';
 import type { Inventory, Plan, Target } from './inventory.ts';
 import type { Item } from './items.ts';
@@ -171,7 +171,7 @@ export class BatteryChargers implements PowerWork {
     if (entity.charging || (entity.pockets?.[spec.pocket]?.length && this.battery(entity) !== battery)) {
       return { ok: false, reason: coreMessage(this.inventory.registry, 'inWork') };
     }
-    if (!spec.batteries.includes(battery.type)) {
+    if (!chargerCells(this.inventory.registry.furniture.get(entity.type)!).includes(battery.type)) {
       return { ok: false, reason: coreMessage(this.inventory.registry, 'wrongBattery') };
     }
     const energy = batteryEnergy(this.inventory.registry, battery);

@@ -16,6 +16,7 @@ import { capabilityIssues, claimed } from './capabilities.ts';
 import { cityBenchmarkIssues, excludedPoolChoiceIssues, scenarioFitIssues, scenarioPlanIssues } from './cityPlan.ts';
 import { resolveSpawnTime, type SpawnTimeWindow } from './clock.ts';
 import { composedSiteIssues } from './composeLayout.ts';
+import { chargerCells } from './consumable.ts';
 import { checkDamageKinds } from './damageContent.ts';
 import { checkDropSounds } from './dropSounds.ts';
 import { hordeMemberIssues } from './eventRules.ts';
@@ -1670,7 +1671,7 @@ const checkChargerBattery = (registry: Registry, furniture: FurnitureDef, type: 
   const grid = furniture.container?.pockets[charger.pocket]?.grid;
   const item = registry.items.get(type);
   if (!item?.consumable?.rechargeable) {
-    report('furniture', furniture.id, '.charger.batteries', `"${type}" is not rechargeable`);
+    report('furniture', furniture.id, '.container.accepts', `"${type}" is not rechargeable`);
   } else if (
     grid &&
     !((item.size[0] <= grid[0] && item.size[1] <= grid[1]) || (item.size[1] <= grid[0] && item.size[0] <= grid[1]))
@@ -1696,7 +1697,19 @@ const checkFurnitureCharger = (registry: Registry, furniture: FurnitureDef, repo
     if (!grid) {
       report('furniture', furniture.id, '.charger.pocket', 'needs a container pocket');
     }
-    for (const type of charger.batteries) {
+    const cells = chargerCells(furniture);
+    if (cells.length === 0) {
+      report('furniture', furniture.id, '.container.accepts', 'a charger needs the rechargeable cells it takes');
+    }
+    if (furniture.container?.maxCount !== 1) {
+      report(
+        'furniture',
+        furniture.id,
+        '.container.maxCount',
+        'a charger charges one cell, so its container holds one',
+      );
+    }
+    for (const type of cells) {
       checkChargerBattery(registry, furniture, type, report);
     }
   }

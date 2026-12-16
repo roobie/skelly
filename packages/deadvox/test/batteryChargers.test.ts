@@ -41,9 +41,9 @@ const content = () => ({
       name: 'Charger',
       size: [1, 1, 1],
       color: '#333333',
-      container: { pockets: [{ grid: [1, 1], handlingSimSeconds: 1 }] },
+      container: { pockets: [{ grid: [1, 1], handlingSimSeconds: 1 }], accepts: ['cell'], maxCount: 1 },
       power: { device: 'load', enabled: true, fuelLitres: 0 },
-      charger: { batteries: ['cell'], pocket: 0, efficiency: 0.75 },
+      charger: { pocket: 0, efficiency: 0.75 },
     },
   ],
   powerDevices: [
@@ -291,7 +291,13 @@ it('round-trips charger references and bounded battery energy through the save w
 it('validates rechargeability, exact energy bounds, compatibility and a fitting positive charger load', () => {
   const mutations = [
     (data: ReturnType<typeof content>) => {
-      data.furniture[0]!.charger.batteries = ['primary'];
+      data.furniture[0]!.container.accepts = ['primary'];
+    },
+    (data: ReturnType<typeof content>) => {
+      (data.furniture[0]!.container as { accepts?: string[] | undefined }).accepts = undefined;
+    },
+    (data: ReturnType<typeof content>) => {
+      data.furniture[0]!.container.maxCount = 2;
     },
     (data: ReturnType<typeof content>) => {
       data.furniture[0]!.charger.pocket = 1;
