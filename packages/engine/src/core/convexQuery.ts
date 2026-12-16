@@ -17,7 +17,7 @@ export interface ConvexSource {
   readonly vertices: readonly Readonly<Vec3>[];
   readonly faces: readonly (readonly number[])[];
   /** The piece's faces are too steep to stand on, whatever their slope reads after fitting. */
-  readonly steep?: true;
+  readonly steep?: true | undefined;
 }
 
 /** The half-space `dot(normal, point) <= offset`, its normal pointing out of the piece. */
@@ -41,8 +41,7 @@ export interface ConvexPiece {
  * The convex pieces a model part's export carries, in the part's model frame; none for a part exported without them,
  * which keeps only its boxes.
  */
-export const piecesOf = (part: ModelParts[string] & { readonly collisionPieces?: readonly ConvexSource[] }) =>
-  part.collisionPieces ?? [];
+export const piecesOf = (part: ModelParts[string]) => part.collisionPieces ?? [];
 
 /** `source` with each vertex carried by `move`; a move that reflects reverses every face's winding to stay outward. */
 export const transformSource = (

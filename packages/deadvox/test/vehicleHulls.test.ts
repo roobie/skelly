@@ -1,4 +1,4 @@
-import { type ConvexSource, rayConvex, sweepBox, type TurnedBox } from '@skelly/engine/internal/core/convexQuery.ts';
+import { type ConvexSource, piecesOf, rayConvex, sweepBox, type TurnedBox } from '@skelly/engine/internal/core/convexQuery.ts';
 import { modelBodyParts } from '@skelly/engine/internal/core/modelMass.ts';
 import { VehicleOccupancy } from '@skelly/engine/internal/core/vehicleOccupancy.ts';
 import { applyPose, IDENTITY_POSE } from '@skelly/engine/internal/core/vehiclePose.ts';
@@ -36,9 +36,7 @@ const fixture = (facing: Facing = 'e', origin: Vec3 = [3, 7, -2], swing?: readon
 };
 
 const piecesOfModel = (registry: ReturnType<typeof hullRegistry>, model: string): ConvexSource[] =>
-  Object.values(modelBodyParts(registry.models.get(model)!)).flatMap(
-    (part) => (part as { collisionPieces?: ConvexSource[] }).collisionPieces ?? [],
-  );
+  Object.values(modelBodyParts(registry.models.get(model)!)).flatMap((part) => [...piecesOf(part)]);
 
 /** Where the fixture's fitting `fittingId` and the kit in its slot stand at rest, vertex by vertex, in world metres. */
 const restingVertices = ({ registry, build, origin, facing }: ReturnType<typeof fixture>, fittingId: string) => {
