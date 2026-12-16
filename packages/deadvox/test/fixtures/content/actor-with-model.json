@@ -1,7 +1,7 @@
 {
   "actors": [
     {
-      "id": "modelled_zombie",
+      "id": "modelled_actor",
       "model": "humanoid"
     }
   ]

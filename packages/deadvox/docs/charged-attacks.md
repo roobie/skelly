@@ -22,7 +22,7 @@ Slice 5 admits charged attacks so committing to a strike has a place in defence 
 
 **Holding is not recovery.** The wait before the next swing is frozen while the charge is held. Otherwise a long hold would pay off the cooldown and the release would be followed at once by a free swing.
 
-**The strike lands where the player looks at release.** Holding is how the player waits for a zombie to step into reach, so the aim follows the view until release.
+**The strike lands where the player looks at release.** Holding is how the player waits for an actor to step into reach, so the aim follows the view until release.
 
 **Only the dominant hand's weapon charges.** The hold control is the dominant hand's use; off-hand and fist alternation keep their ordinary swings, and a weapon without `charge` content never charges.
 
@@ -39,11 +39,11 @@ These stay open for BR under #276. Each says how it is built until then; the opt
 - **Hold pose.** Built as: the pulled-back pose. Options: the pulled-back pose; just before contact. Holding before contact shortens the release-to-hit time and makes a charge harder to read.
 - **Fists.** Built as: fists carry no `charge` content. Options: no fist charge; a fist charge on the dominant fist. A fist charge would let an unarmed player stagger.
 - **Off-hand weapons.** Built as: only the dominant hand charges. Options: dominant only; either hand, each with its own hold. Off-hand charging needs its own hold control.
-- **Which hits drop a charge.** Built as: zombie melee and acid hits. Options: zombie hits only; any damage, including falls and blasts. Wider dropping punishes charging near hazards.
+- **Which hits drop a charge.** Built as: actor melee and acid hits. Options: actor hits only; any damage, including falls and blasts. Wider dropping punishes charging near hazards.
 - **When stamina is paid.** Built as: on release. Options: on release; drained over the hold. A drain makes a long hold cost even when dropped.
 - **A raised block.** Built as: a block leaves the charge held. Options: a block keeps it; a block drops it. Keeping it lets a player hold a strike behind a guard.
 - **Holding past full.** Built as: the charge holds indefinitely at the cap. Options: hold indefinitely; tire and decay after the cap; release automatically at the cap. An indefinite hold lets a player camp a doorway at full charge.
 - **Recovery after a drop.** Built as: the frozen wait resumes. Options: resume the frozen wait; clear it; add the full cooldown. Clearing it makes a hit taken mid-charge a free reset.
 - **Losing control.** Built as: losing control drops the charge. Options: drop; release. A release on, say, opening a menu would strike unseen.
-- **Ranged hits.** Built as: only melee staggers. Options: melee only; thrown items over the threshold; projectiles and blasts too. Ranged stagger would let a firearm hold a zombie at a distance, which melee commitment pays for up close.
+- **Ranged hits.** Built as: only melee staggers. Options: melee only; thrown items over the threshold; projectiles and blasts too. Ranged stagger would let a firearm hold an actor at a distance, which melee commitment pays for up close.
 - **Stagger or knockdown.** Built as: stagger only, with knockdown left out. Options: stagger only; a knockdown above a second threshold. Knockdown adds a body state on the ground that saves and the horizon must carry.

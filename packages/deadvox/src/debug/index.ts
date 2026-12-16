@@ -615,7 +615,7 @@ const panelTemplate = ({
         })}
       </div>
       <p id="shambler-spawn-status" aria-live="polite" ?hidden=${spawnStatus === ''}>${spawnStatus}</p>
-      ${button({ id: 'reveal-actors', label: 'Reveal zombies', description: 'List zombie positions in Diagnostics → Live readouts, including those behind walls.' }, toggleReveal, revealActors ? 'ON' : 'OFF')}
+      ${button({ id: 'reveal-actors', label: 'Reveal actors', description: 'List actor positions in Diagnostics → Live readouts, including those behind walls.' }, toggleReveal, revealActors ? 'ON' : 'OFF')}
     `,
     time: html`
       ${debugRow({
@@ -1082,7 +1082,7 @@ export const createDebugActions = ({
       {
         id: 'debug.perception-labels-toggle',
         label: 'Perception labels',
-        description: 'Show zombie perception state above each actor.',
+        description: 'Show actor perception state above each actor.',
         group: 'spawn-ai',
         state: hooks.perceptionLabels.enabled,
         run: hooks.perceptionLabels.toggle,
@@ -1125,7 +1125,7 @@ export const createDebugActions = ({
       {
         id: 'debug.test-noise',
         label: 'Test hurt noise',
-        description: 'Emit a light hurt sound as world noise for nearby zombies to hear.',
+        description: 'Emit a light hurt sound as world noise for nearby actors to hear.',
         group: 'spawn-ai',
         run: () => {
           hooks.emitTestNoise();
@@ -1144,15 +1144,15 @@ export const createDebugActions = ({
       {
         id: 'debug.melee-aim-toggle',
         label: 'Melee aim boxes',
-        description: 'Draw melee region boxes on the aimed zombie only.',
+        description: 'Draw melee region boxes on the aimed actor only.',
         group: 'spawn-ai',
         state: isAimEnabled,
         run: toggleAim,
       },
       {
         id: 'debug.freeze-actors',
-        label: 'Freeze zombies',
-        description: 'Pause living zombie AI; incapacitated zombies continue to advance.',
+        label: 'Freeze actors',
+        description: 'Pause living actor AI; incapacitated actors continue to advance.',
         group: 'spawn-ai',
         state: isFrozen,
         run: toggleFrozen,

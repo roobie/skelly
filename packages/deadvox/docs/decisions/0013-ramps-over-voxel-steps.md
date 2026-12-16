@@ -57,7 +57,7 @@ rock and built edges stand square; which blocks ease is content, see
   stays a wall, so a car cannot climb a cliff.
 - **The cap on N is the mesher's border,** so an edit dirties no more chunks than a
   cube edit does. See `packages/engine/src/core/world.ts`, `MESH_REACH`.
-- **One surface.** Everything that touches the ground meets the slope: feet, zombies,
+- **One surface.** Everything that touches the ground meets the slope: feet, actors,
   items, shots, sight, picking, falling corpses and cars. They read one surface, built by
   `packages/engine/src/core/rampSurface.ts`, `rampField`: the game's queries through
   `packages/engine/src/core/rampGround.ts`, `RampGround`, and the drive spike's
@@ -71,7 +71,7 @@ rock and built edges stand square; which blocks ease is content, see
   `packages/deadvox/src/debug/driveSpike/terrainSurfaces.ts`, `rampPatch`. Grid
   systems stay on blocks:
   support, liquids, light, sound, placement and saves, so a slope lies only under open
-  air. A zombie's sense of a light stays with light, on blocks. Placement aims through
+  air. An actor's sense of a light stays with light, on blocks. Placement aims through
   the slope but fills whole cells, so it places in the cell the slope faces most.
 - **Player work stays crisp; blasts and collapse ease.** A placed block raises no
   slope and a dug pit keeps its edges; ground changed by explosions or collapse eases

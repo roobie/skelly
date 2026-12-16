@@ -1,6 +1,6 @@
 ---
 read_if:
-  - you build or change how a zombie holds the player, or a move's `grapple` content
+  - you build or change how an actor holds the player, or a move's `grapple` content
   - you add a hit response, a fall, a ladder or a knockback that should end a hold or throw the player
   - you tune how a held player moves, turns or breaks free
   - you change stance rule ownership or admission while held
@@ -9,7 +9,7 @@ read_if:
 
 # Grapple
 
-The crawler's whole promise is to grab your legs, and armed humanoids read as things that clutch (`DESIGN.md`, "Types are data"). A landed melee move only deals damage, so nothing a zombie does lasts past the hit. A grapple is a lasting record of who holds whom by which body region, started by a landed melee move and ended by a short, learnable list of exits. Every effect of being held is applied on the player's side by region, never by grabber type, so a new grabbing type is content and a new region is one more effect. See `packages/engine/src/core/actorSystem.ts`, `ActorSystem`, and `packages/engine/src/core/schema/actors.ts`, `MeleeMovesSchema`.
+The crawler's whole promise is to grab your legs, and armed humanoids read as things that clutch (`DESIGN.md`, "Types are data"). A landed melee move only deals damage, so nothing an actor does lasts past the hit. A grapple is a lasting record of who holds whom by which body region, started by a landed melee move and ended by a short, learnable list of exits. Every effect of being held is applied on the player's side by region, never by grabber type, so a new grabbing type is content and a new region is one more effect. See `packages/engine/src/core/actorSystem.ts`, `ActorSystem`, and `packages/engine/src/core/schema/actors.ts`, `MeleeMovesSchema`.
 
 The code word is grapple. "Grab" already means the ladder grab, the pickup animation and the reach band (`packages/engine/src/core/actorState.ts`, `requiredGrabBand`), and "hold" already means tap-versus-hold on the use key, so either word in code would mislead. Player-facing text may still say "grabbed", because that is the word the character would use (`INTERFACE.md`, "Class 3: the character's voice").
 
@@ -23,11 +23,11 @@ The code word is grapple. "Grab" already means the ladder grab, the pickup anima
 
 **Strength is two numbers in content.** The block holds the slow fraction, the damage that breaks the grapple and its longest duration. The grapple reads no strength attribute, and the brute's grapple is "stronger" only because its numbers are higher. A brute-only branch in code would break the moment a third grabber arrived.
 
-**The session keeps a list of records.** Each record names the grabber, the target and the region. The list shape costs a little against a single field on the player, and buys multiple grabbers and non-player targets later without a reshape. The first slice only ever produces zombie-holds-player records.
+**The session keeps a list of records.** Each record names the grabber, the target and the region. The list shape costs a little against a single field on the player, and buys multiple grabbers and non-player targets later without a reshape. The first slice only ever produces actor-holds-player records.
 
 **A grapple must not outlive its cause.** The planned hold must re-check that the grabber is alive, its gripping arm works by the attack rule (`packages/engine/src/core/actorMotion.ts`, `armDisabled`), reach and line remain clear, and duration has not expired. Damage over the break threshold, stagger (`docs/stagger.md`, "The rules") or sufficient impulse must also release it. One release function must own every exit, so death or a severed arm needs no separate release path. Brute knockback must meet that same impulse rule (`EPIC.md`, "5. Holding ground").
 
-**Knockback on a held player throws.** When a knockback lands on a player a brute holds, the impulse rule releases the grapple and a throw impulse is added at release, so a held player flies farther than a free one. The throw is the first effect a zombie's grapple has beyond the slow, and it is allowed because it lands at release, not while held: nothing a held player does changes, and the only grapple-side cost is that knockback reads the record list. Throw strength is a number on the brute's content, not a brute branch in code, so a second throwing type is content (`PILLARS.md`, "Content forward compatibility"). The throw belongs to the knockback work, which has no code yet, and not to the first grapple slice.
+**Knockback on a held player throws.** When a knockback lands on a player a brute holds, the impulse rule releases the grapple and a throw impulse is added at release, so a held player flies farther than a free one. The throw is the first effect an actor's grapple has beyond the slow, and it is allowed because it lands at release, not while held: nothing a held player does changes, and the only grapple-side cost is that knockback reads the record list. Throw strength is a number on the brute's content, not a brute branch in code, so a second throwing type is content (`PILLARS.md`, "Content forward compatibility"). The throw belongs to the knockback work, which has no code yet, and not to the first grapple slice.
 
 **Effects are slow only, keyed by region.** Region effects are slows. Legs give a strong movement slow; the chest gives a weaker slow and slower turning. Both land where load and handling already scale pace (`packages/engine/src/game/player.ts`, `movementPace`) and where mouse look is scaled (`packages/presentation/src/presentation/input.ts`, `lookSensitivity`). The player is never pinned: hands, movement and most actions stay free, and the few refusals a grapple adds are listed under "While held" so no other code need ask whether the player is held. The brute's throw is the one effect outside the slow, and it lands at release, above. This gives up the "buried under a horde" fantasy and, for the first slice, richer torso effects such as aim sway, slower swings, a locked arm or a drag toward the bite.
 
@@ -67,7 +67,7 @@ Tests cover release on the grabber's death, release on a severed arm, the save r
 
 - Whether the existing exits are real counterplay. Measure time-to-free with a melee weapon, a gun and empty hands; if the times are close, add a shove input in slice 2.
 - Torso effects beyond slower turning, such as a drag toward the grabber or a locked arm, from slice 2 on.
-- Non-player targets: zombies grappling other characters, or the player grappling or shoving a zombie. The record allows it; nothing produces it yet.
+- Non-player targets: actors grappling other characters, or the player grappling or shoving an actor. The record allows it; nothing produces it yet.
 - A balance pass on crawler encounters and the gated slow scenarios once crawlers hinder movement.
 - Whether the reach line reaches a climber above the grabber. The chest line is built for two standing bodies (`packages/engine/src/core/actorMotion.ts`, `withinAttackReach`), so the implementing slice must check that a grabber at the ladder foot can start and keep a grapple on a climber, and what height ends it.
 - Whether carried items survive a grapple, if an enemy that grabs the wielded item is added. Until then they stay in hand.

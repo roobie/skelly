@@ -116,7 +116,7 @@ export interface ShamblerRunResult {
   active?: number;
   background?: number;
   seed: number;
-  /** Which renderer drew the zombies. */
+  /** Which renderer drew the actors. */
   actors: ActorRenderMode;
   frame: FrameStats;
   actorTick: SampleStats;

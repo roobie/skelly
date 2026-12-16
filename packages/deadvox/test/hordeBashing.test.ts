@@ -4,13 +4,13 @@ import { type Actor, dayPhaseAt, type PlayerSense } from '@skelly/engine/sim';
 import type { SoundEmission } from '@skelly/engine/sound';
 import { type BashOutcome, BlockEntities, makeScale, type SolidAt, type Vec3, World } from '@skelly/engine/world';
 import { expect, it } from 'vitest';
+import { ActorSystem } from './actorSystemFixture.ts';
 import { baseContentSources, stackActorFigureFiles } from './baseContentFiles.ts';
 import { fixtureMaterials, fixtureSounds } from './economyFixtures.ts';
 import { bodyStrikeClass, withMeleeClasses } from './fixtures/bodyStrike.ts';
 import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { physicsFor } from './playerFixture.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
-import { ActorSystem } from './zombieSystemFixture.ts';
 
 // A member bashing a door at the sound still has something to attack there, so its horde keeps the commitment.
 const { registry, issues } = buildRegistry([
