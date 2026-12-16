@@ -61,6 +61,7 @@ export {
   type ReachBody,
   type ReachComponent,
   reachComponents,
+  reachMetres,
   SOFT_CCD_PREDICTION_METRES,
   TRAVEL_CEILING,
 } from './core/vehicleImpactReach.ts';

@@ -3,7 +3,7 @@ import type { Body, PhysicsParams } from '@skelly/engine/world';
 import type { RapierApi } from '../../core/rapier.ts';
 import type { ImpactApi, ImpactBody, ImpactWorld } from '../../vehicleImpact/groups.ts';
 import type { Build, LocalBox } from '../../vehicleImpact/impactBuilds.ts';
-import { ImpactLayer, type ImpactOptions } from '../../vehicleImpact/impactLayer.ts';
+import { ImpactLayer, type ImpactOptions, type ImpactState } from '../../vehicleImpact/impactLayer.ts';
 import { GRAVITY } from './vehicleFrame.ts';
 
 type Vec3 = readonly [number, number, number];
@@ -65,6 +65,21 @@ export interface BenchOptions {
   readonly impactApi?: ImpactApi;
 }
 
+/** All a bench keeps between steps, as a fresh harness is restored from it: no solver handle, no retained object. */
+export interface BenchSnapshot {
+  readonly tick: number;
+  readonly builds: readonly {
+    readonly id: number;
+    /** As added, but where the build stood: a driven build's `velocity` stays its throttle. */
+    readonly spec: BuildSpec;
+    readonly linear: Vec3;
+    readonly rotation: readonly [number, number, number, number];
+    readonly angular: Vec3;
+  }[];
+  readonly people: readonly { readonly id: string; readonly body: Body; readonly massKg: number }[];
+  readonly layer: ImpactState;
+}
+
 /** Strike tuning the bench uses where content has none yet: a stagger-sized exchange releases a trap. */
 export const BENCH_TUNING = { toleranceNewtons: 60_000, exchangeThreshold: 3 };
 
@@ -86,6 +101,8 @@ export class ImpactBench {
   readonly options: BenchOptions;
   tick = 0;
   private readonly throttles = new Map<number, Vec3>();
+  private readonly specs = new Map<number, BuildSpec>();
+  private readonly masses = new Map<string, number>();
 
   constructor(options: BenchOptions) {
     const { api } = options;
@@ -141,6 +158,7 @@ export class ImpactBench {
         ),
     );
     const build = this.layer.builds.add(id, body);
+    this.specs.set(id, spec);
     if (driven) {
       this.throttles.set(id, velocity);
     }
@@ -168,7 +186,53 @@ export class ImpactBench {
   addPerson(id: string, pos: Vec3, vel: Vec3 = [0, 0, 0], massKg = 80): Body {
     const body = personAt(pos, vel);
     this.layer.addParticipant(id, body, massKg, this.tick);
+    this.masses.set(id, massKg);
     return body;
+  }
+
+  /** What a fresh harness needs to carry on from here. */
+  snapshot(): BenchSnapshot {
+    const layerState = this.layer.state();
+    return {
+      tick: this.tick,
+      builds: this.layer.builds.all().map(({ id, body }) => {
+        const { x, y, z } = body.translation();
+        const { x: qx, y: qy, z: qz, w: qw } = body.rotation();
+        const { x: lx, y: ly, z: lz } = body.linvel();
+        const { x: ax, y: ay, z: az } = body.angvel();
+        return {
+          id,
+          spec: { ...this.specs.get(id)!, position: [x, y, z] },
+          linear: [lx, ly, lz],
+          rotation: [qx, qy, qz, qw],
+          angular: [ax, ay, az],
+        };
+      }),
+      people: layerState.participants.map(({ id }) => ({
+        id,
+        body: structuredClone(this.layer.bodyOf(id)!),
+        massKg: this.masses.get(id)!,
+      })),
+      layer: structuredClone(layerState),
+    };
+  }
+
+  /** A new bench continuing from a snapshot of another, sharing nothing with it. */
+  static resume(options: BenchOptions, snapshot: BenchSnapshot): ImpactBench {
+    const bench = new ImpactBench(options);
+    bench.tick = snapshot.tick;
+    for (const { id, spec, linear, rotation, angular } of snapshot.builds) {
+      const { body } = bench.addBuild(id, spec);
+      body.setLinvel({ x: linear[0], y: linear[1], z: linear[2] }, true);
+      body.setRotation({ x: rotation[0], y: rotation[1], z: rotation[2], w: rotation[3] }, true);
+      body.setAngvel({ x: angular[0], y: angular[1], z: angular[2] }, true);
+    }
+    for (const { id, body, massKg } of snapshot.people) {
+      bench.layer.addParticipant(id, structuredClone(body), massKg, snapshot.tick);
+      bench.masses.set(id, massKg);
+    }
+    bench.layer.restoreState(structuredClone(snapshot.layer));
+    return bench;
   }
 
   /** One game step: the layer, the solve, the layer. */
