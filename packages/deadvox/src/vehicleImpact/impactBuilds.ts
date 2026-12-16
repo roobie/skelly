@@ -167,9 +167,11 @@ export class ImpactBuilds {
 
   /** Every collider's box as the step began, with the build at `start`, and as it stands now. */
   travelsOf(build: Build, start: BodyPose): BoxTravel[] {
-    return build.colliders.map((entry) => ({
-      start: this.boxOf(build, entry, entry.previousCentre, start),
-      end: this.boxOf(build, entry, entry.centre),
+    const end = poseOf(build);
+    return build.colliders.map(({ half, previousCentre, centre }) => ({
+      half,
+      start: { ...start, centre: previousCentre },
+      end: { ...end, centre },
     }));
   }
 

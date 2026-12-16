@@ -37,6 +37,7 @@ export {
   legalAdvance,
   type OrientedBox,
   orientedPiece,
+  type Placement,
   sinksInto,
 } from './core/vehicleImpactLegality.ts';
 export {

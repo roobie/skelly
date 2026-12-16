@@ -17,13 +17,22 @@ const body = (pos: [number, number, number]): Body => ({
 describe('sinksInto', () => {
   const Allowance = 0.05;
   const standing = body([0, 0, 0]);
-  // The body's box spans -0.2..0.2 across and along; a slab 0.1 thick faces it along z.
-  const slabAt = (z: number) => ({
-    centre: [0, 1, z] as [number, number, number],
-    half: [1, 2, 0.05] as [number, number, number],
-    rotation: [0, 0, 0, 1] as const,
+  const upright = [0, 0, 0, 1] as const;
+  type Vec = [number, number, number];
+  const place = (
+    translation: Vec,
+    rotation: readonly [number, number, number, number] = upright,
+    centre: Vec = [0, 0, 0],
+  ) => ({
+    translation,
+    rotation,
+    centre,
   });
-  const travel = (from: number, to: number) => ({ start: slabAt(from), end: slabAt(to) });
+  // The body's box spans -0.2..0.2 across and along; a slab 0.1 thick faces it along z.
+  const slab: Vec = [1, 2, 0.05];
+  const slabAt = (z: number, x = 0) => place([x, 1, z]);
+  const travel = (from: number, to: number) => ({ half: slab, start: slabAt(from), end: slabAt(to) });
+  const turnedAbout = (angle: number) => [0, Math.sin(angle / 2), 0, Math.cos(angle / 2)] as const;
 
   it('lets a box rest against a body or sink into it by exactly the allowance', () => {
     expect(sinksInto(standing, BLOCK, travel(-0.25, -0.25), Allowance)).toBe(false);
@@ -39,8 +48,30 @@ describe('sinksInto', () => {
   });
 
   it('lets a box pass beside the body', () => {
-    const aside = (z: number) => ({ ...slabAt(z), centre: [3, 1, z] as [number, number, number] });
-    expect(sinksInto(standing, BLOCK, { start: aside(-0.5), end: aside(0.5) }, Allowance)).toBe(false);
+    expect(sinksInto(standing, BLOCK, { half: slab, start: slabAt(-0.5, 3), end: slabAt(0.5, 3) }, Allowance)).toBe(
+      false,
+    );
+  });
+
+  it('measures depth along the way out, so a broad face turned 45 degrees is held to the allowance', () => {
+    // A face turned a quarter turn about y: sunk 0.06 m along its own normal, which is 0.06 m of depth however it is turned.
+    const turned = turnedAbout(Math.PI / 4);
+    const sunk = (depth: number) => {
+      const reach = 0.2 * Math.SQRT2 + 0.05;
+      const along = (depth - reach) * Math.SQRT1_2;
+      const at = place([along, 1, along], turned);
+      return sinksInto(standing, BLOCK, { half: [1, 2, 0.05], start: at, end: at }, Allowance);
+    };
+    expect(sunk(0.04)).toBe(false);
+    expect(sunk(0.06)).toBe(true);
+  });
+
+  it('catches a turning box whose corner passes through the body between two clear poses', () => {
+    // A long bar swung half a turn about its middle, which sits beside the body: it ends where it began, clear of it.
+    const bar: Vec = [1.5, 0.1, 0.1];
+    const beside = place([0, 1, -0.6], upright);
+    const swung = place([0, 1, -0.6], turnedAbout(Math.PI));
+    expect(sinksInto(standing, BLOCK, { half: bar, start: beside, end: swung }, Allowance)).toBe(true);
   });
 });
 

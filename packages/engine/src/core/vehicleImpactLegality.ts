@@ -1,4 +1,4 @@
-import { boxRelation, CONTACT_EPSILON, type ConvexPiece, convexPiece, sweepBox } from './convexQuery.ts';
+import { type ConvexPiece, convexPiece, sweepBox } from './convexQuery.ts';
 import type { Vec3 } from './coords.ts';
 import { type Body, type PhysicsParams, stepBody } from './physics.ts';
 import type { SolidAt } from './raycast.ts';
@@ -71,41 +71,120 @@ const boxOf = (body: Body, blockSize: number) => ({
   yaw: 0,
 });
 
-/** A box of a build over one step: where it stood as the step began and where the step left it. */
-export interface BoxTravel {
-  readonly start: OrientedBox;
-  readonly end: OrientedBox;
+/** Where a build's body stands, in metres and as a unit quaternion, with a box's centre in the build's frame. */
+export interface Placement {
+  readonly translation: Readonly<Vec3>;
+  readonly rotation: OrientedBox['rotation'];
+  readonly centre: Readonly<Vec3>;
 }
 
+/** A box of a build over one step: its size, and where it stood, in body pose and place on the body, at each end. */
+export interface BoxTravel {
+  readonly half: Readonly<Vec3>;
+  readonly start: Placement;
+  readonly end: Placement;
+}
+
+/** The spacing of the samples along a path, as a share of the allowance, for the build's fastest point. */
+const SAMPLE_SHARE = 0.1;
+/** The most samples a path is given, which only a build past every ceiling the layer enforces would need. */
+const MOST_SAMPLES = 1024;
+
+const lerp = (a: Readonly<Vec3>, b: Readonly<Vec3>, share: number): Vec3 => [
+  a[0] + (b[0] - a[0]) * share,
+  a[1] + (b[1] - a[1]) * share,
+  a[2] + (b[2] - a[2]) * share,
+];
+
+const distance = (a: Readonly<Vec3>, b: Readonly<Vec3>): number =>
+  Math.sqrt((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2);
+
+const ORIGIN: Readonly<Vec3> = [0, 0, 0];
+
+const quaternionDot = (a: OrientedBox['rotation'], b: OrientedBox['rotation']): number =>
+  a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];
+
+/** The turn `share` of the way between two unit quaternions on the shorter arc, normalised. */
+const blend = (a: OrientedBox['rotation'], b: OrientedBox['rotation'], share: number): OrientedBox['rotation'] => {
+  const sign = quaternionDot(a, b) < 0 ? -1 : 1;
+  const mixed = a.map((value, axis) => value + (sign * b[axis]! - value) * share);
+  const norm = Math.sqrt(mixed.reduce((sum, value) => sum + value * value, 0));
+  return mixed.map((value) => value / norm) as unknown as OrientedBox['rotation'];
+};
+
+const cross = (a: Readonly<Vec3>, b: Readonly<Vec3>): Vec3 => [
+  a[1] * b[2] - a[2] * b[1],
+  a[2] * b[0] - a[0] * b[2],
+  a[0] * b[1] - a[1] * b[0],
+];
+
+const dot = (a: Readonly<Vec3>, b: Readonly<Vec3>): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+const UNITS: readonly Readonly<Vec3>[] = [
+  [1, 0, 0],
+  [0, 1, 0],
+  [0, 0, 1],
+];
+
 /**
- * Whether a build's box sank into a body by more than `allowanceMetres`, at the step's end or on the way there. The body
- * is shrunk by the allowance on every side, so only a real overlap of the shrunk body counts; the box's path is its
- * start pose carried to its end centre, so a thin box driven through the body is caught though it ends clear of it.
- * Overlap measured along an oblique axis is worth up to the square root of three times the allowance before it counts.
+ * How deep two boxes overlap, in metres: the least distance either could be moved to part them, which for boxes is the
+ * smallest overlap over the face axes of both and the cross products of their edges. Zero when they are apart.
  */
-export const sinksInto = (
-  body: Body,
-  blockSize: number,
-  { start, end }: BoxTravel,
-  allowanceMetres: number,
-): boolean => {
+export const overlapDepth = (a: OrientedBox, b: OrientedBox): number => {
+  const axesA = UNITS.map((unit) => turn(a.rotation, unit));
+  const axesB = UNITS.map((unit) => turn(b.rotation, unit));
+  const between: Vec3 = [b.centre[0] - a.centre[0], b.centre[1] - a.centre[1], b.centre[2] - a.centre[2]];
+  const reach = (box: OrientedBox, own: readonly Vec3[], axis: Vec3, size: number): number =>
+    own.reduce((sum, edge, index) => sum + box.half[index]! * Math.abs(dot(edge, axis)), 0) / size;
+  let least = Number.POSITIVE_INFINITY;
+  for (const axis of [...axesA, ...axesB, ...axesA.flatMap((one) => axesB.map((other) => cross(one, other)))]) {
+    const size = distance(axis, ORIGIN);
+    if (size < 1e-9) {
+      continue;
+    }
+    const overlap = reach(a, axesA, axis, size) + reach(b, axesB, axis, size) - Math.abs(dot(between, axis)) / size;
+    if (overlap <= 0) {
+      return 0;
+    }
+    least = Math.min(least, overlap);
+  }
+  return least;
+};
+
+const boxAt = ({ half, start, end }: BoxTravel, share: number): OrientedBox => {
+  const rotation = blend(start.rotation, end.rotation, share);
+  const translation = lerp(start.translation, end.translation, share);
+  const [x, y, z] = turn(rotation, lerp(start.centre, end.centre, share));
+  return { centre: [translation[0] + x, translation[1] + y, translation[2] + z], half, rotation };
+};
+
+/**
+ * Whether a build's box sank into a body by more than `allowanceMetres` at any instant of the step, depth being the
+ * least distance that parts them. The box's pose is followed from start to end, turning as well as moving, sampled at
+ * spacings of a tenth of the allowance along its fastest point. Every sample is held to the allowance and an instant
+ * between two to a twentieth more, so a thin or turning box that passes through a body and ends clear of it is caught.
+ */
+export const sinksInto = (body: Body, blockSize: number, travel: BoxTravel, allowanceMetres: number): boolean => {
   const whole = boxOf(body, blockSize);
-  const shrunk = {
-    ...whole,
-    half: whole.half.map((half) => Math.max(0, half - allowanceMetres)) as unknown as Vec3,
-  };
-  const path: Vec3 = [
-    start.centre[0] - end.centre[0],
-    start.centre[1] - end.centre[1],
-    start.centre[2] - end.centre[2],
-  ];
-  const along = sweepBox(shrunk, path, orientedPiece(start));
-  // A first contact exactly at the end of the path is the box resting at the allowance, which is allowed.
-  return (
-    along.kind === 'penetrating' ||
-    (along.kind === 'hit' && along.fraction < 1 - CONTACT_EPSILON) ||
-    boxRelation(shrunk, orientedPiece(end)) === 'penetrating'
-  );
+  const subject: OrientedBox = { centre: whole.centre, half: whole.half, rotation: [0, 0, 0, 1] };
+  const { start, end, half } = travel;
+  const fastest =
+    distance(start.translation, end.translation) +
+    distance(start.centre, end.centre) +
+    2 *
+      Math.acos(Math.min(1, Math.abs(quaternionDot(start.rotation, end.rotation)))) *
+      (Math.max(distance(start.centre, ORIGIN), distance(end.centre, ORIGIN)) + distance(half, ORIGIN));
+  const reach = fastest + distance(half, ORIGIN) + distance(whole.half, ORIGIN) + allowanceMetres;
+  if (distance(boxAt(travel, 0).centre, whole.centre) > reach) {
+    return false;
+  }
+  const samples = Math.min(MOST_SAMPLES, Math.max(1, Math.ceil(fastest / (allowanceMetres * SAMPLE_SHARE))));
+  for (let index = 0; index <= samples; index += 1) {
+    if (overlapDepth(boxAt(travel, index / samples), subject) > allowanceMetres) {
+      return true;
+    }
+  }
+  return false;
 };
 
 /**
