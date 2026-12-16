@@ -1,6 +1,6 @@
 import { SOLVER_PENETRATION_BLOCKS } from '@skelly/engine/vehicles';
 import { beforeAll, describe, expect, it } from 'vitest';
-import type { ImpactBench, Wall } from '../src/debug/driveSpike/impactBench.ts';
+import { BENCH_BLOCK, type ImpactBench, type Wall } from '../src/debug/driveSpike/impactBench.ts';
 import { ALLOWANCE_METRES, CrossingProbe } from './crossingProbe.ts';
 import { benchOf, driveAt, loadRapier, TRUCK } from './impactBenchSupport.ts';
 
@@ -187,5 +187,23 @@ describe('a participant the pin does not concern', () => {
     expect(bench.layer.records.filter(({ participantId }) => participantId === 'b')).toEqual([]);
     const [x, , z] = bench.layer.bodyOf('b')!.pos;
     expect([x, z], 'the person far from the build has not moved').toEqual([24, 1.2]);
+  });
+});
+
+describe('a build the fallback froze', () => {
+  it('blocks a person the engine walks into it before the engine counts the build as standing', () => {
+    const bench = benchOf({ walls: [wallOf(20)] });
+    driveAt(bench, TRUCK, 8, 4);
+    bench.addPerson('a', [0, 0, 1.2]);
+    while (bench.layer.counts.fallbacks === 0) {
+      bench.step();
+    }
+    const { x, z } = bench.layer.builds.get(1)!.body.translation();
+    const [halfWidthMetres, blockMetres] = [1.3, BENCH_BLOCK];
+    const beside = bench.addPerson('c', [(x + halfWidthMetres + 0.4) / blockMetres, 0, z / blockMetres], [-4, 0, 0]);
+    bench.walk('c', 20);
+    const intoHull = x + halfWidthMetres - (beside.pos[0] - beside.halfWidth) * blockMetres;
+    expect(intoHull, 'the person stops at the frozen hull').toBeLessThanOrEqual(ALLOWANCE_METRES);
+    expect(beside.pos[0], 'and was walking into it').toBeLessThan((x + halfWidthMetres + 0.4) / blockMetres);
   });
 });

@@ -11,10 +11,10 @@ import {
 import { MESH_REACH, type SolidAt } from '@skelly/engine/world';
 import { fieldTrace, type Trace } from '../../feasibility/trace.ts';
 import type { ImpactApi } from '../../vehicleImpact/groups.ts';
-import type { CarModel, WheelFitting } from './carModel.ts';
+import { type CarModel, laidTrack, type WheelFitting } from './carModel.ts';
 import type { SpikeApi } from './contactModel.ts';
 import { CONTACT_MODELS, type ContactModelName } from './contactModels.ts';
-import { BENCH_GROUND_DECELERATION, BENCH_TUNING, personAt, WALKING } from './impactBench.ts';
+import { BENCH_GROUND_DECELERATION, BENCH_TUNING, CRAWLING_HEIGHT, personAt, WALKING } from './impactBench.ts';
 import { LAP_LIFT_METRES } from './lap.ts';
 import { SpikeWorld } from './spikeWorld.ts';
 import { SURFACE_KINDS, type SurfaceKind, type TerrainSource } from './terrainSurfaces.ts';
@@ -162,6 +162,48 @@ const carOn = (
   };
 };
 
+/**
+ * A build on a track each side, run round the wheels at `axleZs`: every wheel is driven with its side, the build steers
+ * by driving the sides apart, and a belt of stations lies between each two wheels of a track.
+ */
+const trackedOn = (
+  axleZs: readonly number[],
+  halfLength: number,
+  inertiaDiagonal: CarModel['inertiaDiagonal'],
+): CarModel => {
+  const sides = [1, -1] as const;
+  const wheels = sides.flatMap((side) =>
+    laidTrack(
+      axleZs.map((z, index) => ({
+        ...wheel(`track-${side}-wheel-${index}`, 0.75 * side, z, 1),
+        trackSide: side,
+        sprung: false,
+      })),
+      200,
+    ),
+  );
+  const hull = [{ min: [-0.85, 0.35, -halfLength], max: [0.85, 1.4, halfLength] }] as const;
+  return {
+    massKg: 1200,
+    centreOfMass: [0, 0.6, 0],
+    inertiaDiagonal,
+    hullBoxes: hull,
+    boxes: [
+      ...hull,
+      ...wheels.map(
+        ({ axle: [x, y, z], rollingRadiusMetres: r }) =>
+          ({ min: [x - 0.1, y - r, z - r], max: [x + 0.1, y + r, z + r] }) as const,
+      ),
+    ],
+    wheels,
+    drive: drivePlanFor(2),
+    beams: [],
+    steeringWheels: [],
+    bars: [],
+    brakes: wheels.map(() => REAR_BRAKE),
+  };
+};
+
 const SOLID_AXLE = { suspension: { kind: 'solid', articulationMetres: 0.4, springTrackMetres: 1 } } as const;
 const ANTI_ROLL_AXLE = {
   antiRoll: { stiffnessNewtonsPerMetre: 20_000, dampingNewtonSimSecondsPerMetre: 1500 },
@@ -288,6 +330,9 @@ export const HAND_SHIFTED_CAR: CarModel = { ...hatchback, drive: { ...hatchback.
 const threeAxle = carOn([2.2, 0, -2.2], 3, [2900, 3100, 650]);
 const twoRange: CarModel = { ...threeAxle, drive: { ...threeAxle.drive!, lowRange: 2.5 } };
 
+/** Across the car's path, in blocks, where its wheels run: the wheels stand 0.75 m either side of its middle. */
+const WHEEL_PATH_BLOCKS = 1.5;
+
 const TOWARDS_KERBS = Math.PI / 2;
 const ON_THE_FLAT = -Math.PI / 2;
 
@@ -300,6 +345,8 @@ interface LaunchWindow {
 interface Scenario {
   /** A person standing on the ground in the car's way, in blocks; the car is then replayed through the impact layer. */
   readonly person?: Vec3;
+  /** Whether that person crawls, low enough to pass under the hull: only the running gear can meet it. */
+  readonly crawling?: boolean;
   /** The car's turn about up at its start: towards the step and the kerbs, or along the flat. */
   readonly yaw: number;
   readonly car: CarModel;
@@ -331,6 +378,22 @@ const SCENARIOS: Readonly<Record<string, Scenario>> = {
     drive: throttleAndWeave,
     steps: 360,
     person: [-8, GROUND_BLOCK + 1, 0],
+  },
+  'four-wheel throttle into a crawler in a wheel path': {
+    yaw: ON_THE_FLAT,
+    car: hatchback,
+    drive: throttleAndWeave,
+    steps: 360,
+    person: [-8, GROUND_BLOCK + 1, WHEEL_PATH_BLOCKS],
+    crawling: true,
+  },
+  'tracked throttle into a crawler in a track path': {
+    yaw: ON_THE_FLAT,
+    car: trackedOn([1.3, -1.3], 2.1, [1874, 2053, 399]),
+    drive: throttleAndWeave,
+    steps: 360,
+    person: [-8, GROUND_BLOCK + 1, WHEEL_PATH_BLOCKS],
+    crawling: true,
   },
   'three-axle throttle': { yaw: TOWARDS_KERBS, car: threeAxle, drive: throttleAndWeave, steps: 360 },
   'three-axle range change': { yaw: TOWARDS_KERBS, car: twoRange, drive: lowThenHigh, steps: 480 },
@@ -376,6 +439,8 @@ export interface ContactReplay {
   readonly launch: Launch | undefined;
   /** How many strikes the impact layer measured; 0 for a replay with no person. */
   readonly strikes: number;
+  /** The fittings the strikes landed on, each once; empty for a replay with no person. */
+  readonly struckFittings: readonly string[];
 }
 
 /** Whether the car stands still with every driven wheel on the ground and pressed onto it, as the contact model left it. */
@@ -410,7 +475,7 @@ export interface Cell extends ReplayOptions {
 /** The world a scenario runs in, with its car down and its person, if any, standing. */
 const worldOf = (
   { api, contact, surface, impactLayer }: Cell,
-  { yaw, car, person }: Scenario,
+  { yaw, car, person, crawling }: Scenario,
 ): { spike: SpikeWorld; start: { position: Vec3; yaw: number } } => {
   const impact =
     impactLayer || person
@@ -427,7 +492,12 @@ const worldOf = (
   const start = { position: [1, (GROUND_BLOCK + 1) * BLOCK_METRES, 0], yaw } as const;
   spike.addCar(car, start, LAP_LIFT_METRES, CONTACT_MODELS[contact]);
   if (person) {
-    spike.impact!.addParticipant('person', personAt([...person]), PERSON_KG, 0);
+    spike.impact!.addParticipant(
+      'person',
+      personAt([...person], [0, 0, 0], crawling ? CRAWLING_HEIGHT : undefined),
+      PERSON_KG,
+      0,
+    );
   }
   return { spike, start };
 };
@@ -480,6 +550,7 @@ const replayOf = (cell: Cell, scenario: Scenario): ContactReplay => {
     trace.push(sampled(tick, spike, reading, person !== undefined));
   }
   rangesWhenAsked.push(spike.driveReading()?.range);
+  const strikes = spike.impact?.records.filter(({ kind }) => kind === 'strike') ?? [];
   spike.dispose();
   return {
     trace,
@@ -488,7 +559,8 @@ const replayOf = (cell: Cell, scenario: Scenario): ContactReplay => {
     rangesWhenAsked,
     stalledAt,
     launch: launched,
-    strikes: spike.impact?.records.filter(({ kind }) => kind === 'strike').length ?? 0,
+    strikes: strikes.length,
+    struckFittings: [...new Set(strikes.map(({ fittingId }) => fittingId))],
   };
 };
 

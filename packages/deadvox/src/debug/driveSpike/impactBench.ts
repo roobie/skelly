@@ -24,14 +24,17 @@ export type BenchApi = Pick<
 /** The engine's physics for a person standing and walking, in blocks. */
 export const WALKING: PhysicsParams = { gravity: GRAVITY / BENCH_BLOCK, stepHeight: 1 };
 
-/** A person as the engine's body: a box 0.6 m wide and 1.75 m tall standing at `pos` in blocks. */
-export const personAt = (pos: Vec3, vel: Vec3 = [0, 0, 0]): Body => ({
+/** A person as the engine's body: a box 0.6 m wide and `height` blocks tall (standing by default) at `pos` in blocks. */
+export const personAt = (pos: Vec3, vel: Vec3 = [0, 0, 0], height = 3.5): Body => ({
   pos: [...pos],
   vel: [...vel],
   halfWidth: 0.6,
-  height: 3.5,
+  height,
   onGround: true,
 });
+
+/** The height of a body that crawls, in blocks: under a car's hull, so only its running gear can meet it. */
+export const CRAWLING_HEIGHT = 0.6;
 
 /** Where the engine says the world is solid, apart from the ground: walls given as blocks, and whether Rapier has them. */
 export interface Wall {
@@ -244,6 +247,14 @@ export class ImpactBench {
     this.world.step();
     this.layer.afterSolve(this.tick);
     this.tick += 1;
+  }
+
+  /**
+   * The engine alone walks a person `steps` steps ahead, as the game's tick does for a person the solve has not got:
+   * no solve runs and the bench's tick stays. A build the last step's fallback froze blocks the walk.
+   */
+  walk(id: string, steps: number): void {
+    this.layer.handBack(id, this.tick + steps);
   }
 
   run(steps: number): void {

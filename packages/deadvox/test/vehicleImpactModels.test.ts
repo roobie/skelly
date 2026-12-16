@@ -30,3 +30,17 @@ describe.each(MODELS)('%s model', (contact) => {
     expect(firstDivergence(first.trace, replayCell(cell, 'four-wheel throttle into a person').trace)).toBeUndefined();
   });
 });
+
+describe.each(MODELS)('%s model running gear', (contact) => {
+  const cell = { api: replayApi, contact, surface: SURFACE } as const;
+
+  it.each([
+    ['a wheel', 'four-wheel throttle into a crawler in a wheel path'],
+    ['a track', 'tracked throttle into a crawler in a track path'],
+  ])('strikes a crawler under the hull with %s alone and repeats its replay exactly', (_gear, scenario) => {
+    const first = replayCell(cell, scenario);
+    expect(first.strikes).toBeGreaterThan(0);
+    expect(first.struckFittings).not.toContain('hull');
+    expect(firstDivergence(first.trace, replayCell(cell, scenario).trace)).toBeUndefined();
+  });
+});

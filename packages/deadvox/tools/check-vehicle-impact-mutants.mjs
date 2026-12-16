@@ -19,6 +19,9 @@ const reachBench = { cwd: deadvox, file: 'test/vehicleImpactReachBench.test.ts' 
 const carryBench = { cwd: deadvox, file: 'test/vehicleImpactCarryBench.test.ts' };
 const envelope = { cwd: deadvox, file: 'test/vehicleImpactEnvelope.test.ts' };
 const refusal = { cwd: deadvox, file: 'test/vehicleImpactRefusal.test.ts' };
+const fallback = { cwd: deadvox, file: 'test/vehicleImpactFallback.test.ts' };
+const models = { cwd: deadvox, file: 'test/vehicleImpactModels.test.ts' };
+const carImpact = fileURLToPath(new URL('../src/debug/driveSpike/carImpact.ts', import.meta.url));
 const swept = { cwd: deadvox, file: 'test/sweptPenetration.test.ts' };
 const sweptSource = fileURLToPath(new URL('../test/sweptPenetration.ts', import.meta.url));
 const episodes = { cwd: engine, file: 'test/vehicleImpactStrikes.test.ts' };
@@ -294,6 +297,54 @@ const MUTANTS = [
     to: 'if (!(toward < 0 && lengths > 0)) {\n    return 0;\n  }\n  const net = { x: a.x - b.x, z: a.z - b.z };\n  return Math.min(Math.abs(a.x * net.x + a.z * net.z), Math.abs(b.x * net.x + b.z * net.z)) / length(net);',
     run: pressing,
     caught: 'scales the smaller push by the cosine of the angle between the pushes',
+  },
+  {
+    name: 'no sink check on the accepted places',
+    source: layer,
+    from: '      ...sunk.keys(),\n',
+    to: '',
+    run: fallback,
+    caught: 'keeps every part of the build out of the person, whole path included',
+  },
+  {
+    name: 'fittings left where the rejected solve put them',
+    source: layer,
+    from: '      this.builds.holdFittings(build);\n',
+    to: '',
+    run: fallback,
+    caught: 'keeps every part of the build out of the person, whole path included',
+  },
+  {
+    name: 'a moved fitting does not seed the reach decision',
+    source: layer,
+    from: ' ||\n            this.builds.hasMovedFittings(build),',
+    to: ',',
+    run: fallback,
+    caught: 'keeps every part of the build out of the person, whole path included',
+  },
+  {
+    name: 'a frozen build does not block the engine',
+    source: layer,
+    from: 'const frozen = [...this.frozenBuilds].flatMap((id) => this.builds.piecesOf(this.builds.get(id)!));',
+    to: 'const frozen: never[] = [];',
+    run: fallback,
+    caught: 'blocks a person the engine walks into it',
+  },
+  {
+    name: 'a body compressed past its tolerance counted as sunk',
+    source: layer,
+    from: '          !crushing(participant.id) &&\n',
+    to: '',
+    run: bench,
+    caught: 'presses and crushes against a wall only the engine knows',
+  },
+  {
+    name: 'running gear never in the solve',
+    source: carImpact,
+    from: 'if (!gearInSolve) {',
+    to: 'if (true) {',
+    run: models,
+    caught: 'strikes a crawler under the hull',
   },
   {
     name: 'groups formed by contact alone',
