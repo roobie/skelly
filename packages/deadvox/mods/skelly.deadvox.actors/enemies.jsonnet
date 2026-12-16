@@ -3,7 +3,7 @@ local figureSeeds = std.range(1, 8);
 // refuses a seed without one rather than substituting another. Crawler and acid figures are built only
 // for the seeds their producer accepts, so their content authors separate seed lists.
 local crawlerFigureSeeds = [1, 2, 3, 5, 6, 7, 11];
-local acidFigureSeeds = [1, 2, 3, 4, 6, 8];
+local acidFigureSeeds = [1, 3, 4, 5, 7, 8];
 local severed = import 'tools/jsonnet/lib/severed-parts.libsonnet';
 local capsules = import 'shadow-capsules.libsonnet';
 local resistanceFor(amount) = { [region]: amount for region in ['head', 'torso', 'leftArm', 'rightArm', 'leftLeg', 'rightLeg'] };
