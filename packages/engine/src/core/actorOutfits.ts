@@ -44,6 +44,12 @@ export const checkActorOutfits = (registry: Registry, report: Report): void => {
   checkOutfitSources(registry, report);
 };
 
+/** The recipes of an outfit this kind of actor can put on: those for a slot its body wears. */
+export const wearableRecipes = (
+  outfit: { readonly worn?: Readonly<Record<string, FixedLootItemDef>> | undefined },
+  wearSlots: readonly string[],
+): [string, FixedLootItemDef][] => Object.entries(outfit.worn ?? {}).filter(([slot]) => wearSlots.includes(slot));
+
 export const drawActorOutfit = (
   inventory: Inventory,
   type: Actor['type'],
@@ -71,7 +77,7 @@ export const drawActorOutfit = (
   };
   const bag = type.outfitBag;
   const copies = bag ? rng.int(bag.min, bag.max) : 1;
-  const garments = Object.entries(outfit.worn ?? {}).filter(([slot]) => bag || type.wearSlots.includes(slot));
+  const garments = bag ? Object.entries(outfit.worn ?? {}) : wearableRecipes(outfit, type.wearSlots);
   const worn: Actor['worn'] = {};
   const carry: Actor['carry'] = [];
   for (let copy = 0; copy < copies; copy++) {

@@ -593,7 +593,7 @@ const assemblyFitIssues = (
   registry: Registry,
   assembly: MapAssemblyDef,
   brief: BuildingBriefDef,
-  fits: RegistryReadMemo<BriefIssue[]> | undefined,
+  fits: RegistryReadMemo | undefined,
 ): BriefIssue[] => {
   const issues: BriefIssue[] = [];
   declaredFitIssues(registry, assembly, brief, fitReport(assembly, brief, issues));
@@ -614,7 +614,7 @@ const assemblyFitIssues = (
  * assembly's placed rules in a style are reused from an earlier registry that read alike; see `registryReads.ts`,
  * `RegistryReadMemo`.
  */
-export const buildingBriefIssues = (registry: Registry, fits?: RegistryReadMemo<BriefIssue[]>): BriefIssue[] => {
+export const buildingBriefIssues = (registry: Registry, fits?: RegistryReadMemo): BriefIssue[] => {
   const issues: BriefIssue[] = [];
   const served = new Set([...registry.furniture.values()].flatMap(({ serves }) => serves ?? []));
   const unserved = (

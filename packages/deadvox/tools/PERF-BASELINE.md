@@ -1,14 +1,16 @@
 ---
 read_if:
   - you're collecting or comparing a real-GPU Deadvox performance baseline
-  - you're changing the performance harness or interpreting its evidence
+  - you're changing the performance harness, its workload starts or its sampling policy, or interpreting its evidence
   - you're tracing browser presentation gaps or comparing query-free frame cadence
   - you're diagnosing browser backend fallback or attributing texture uploads
   - you're changing the moving-sky observer or interpreting its collection overhead
+  - you're reading a Chrome trace that a player or tester recorded
   - you're deciding whether a rejected measurement can support a performance claim
   - you're reducing main-thread inventory or collision work without changing simulation rules
   - you change cell-query addressing, lookup reuse or its invalidation ownership
   - you're considering a broad phase for actor separation
+  - you're recording or reading a performance recording of a real play session, or changing what it samples
 ---
 
 # Real-GPU baseline
@@ -20,7 +22,7 @@ not a portable performance promise.
 
 See `packages/deadvox/tools/perf-baseline.mjs`, `run`, for collection and the same file's usage
 message for invocation. Workloads and sampling policy belong in
-`packages/deadvox/src/config/perf-baseline.jsonnet`, so comparisons can share an explicit fixture.
+`packages/deadvox/src/config/perf-baseline.content.ts` so comparisons can share an explicit fixture.
 Each run gets a fresh browser context so an operator's saved preferences cannot change the
 comparison workload. The measurement build is unminified to retain useful profiler symbols.
 Do not publish diagnostic bundles as ordinary game builds.
@@ -57,7 +59,7 @@ for an undrawn workload. The measurement adapter reuses the enclosing GPU probe 
 adaptation because elapsed queries cannot nest. Record the effective scene scale with each frame so delayed
 results from an older size cannot steer the resized target. Warm-up must allow resolution to
 settle before comparing sustained-load costs; see `packages/deadvox/tools/perf-baseline-browser.mjs`,
-`install`, and `packages/deadvox/src/config/perf-baseline.jsonnet`.
+`install`, and `packages/deadvox/src/config/perf-baseline.content.ts`, `warmFrames`.
 
 ## Browser interval attribution
 
@@ -84,7 +86,7 @@ Require matching look evidence and a trace without the suspected fallback before
 Accelerated compositing is not a zero-copy presentation guarantee: an alternative output device
 can still copy the composed image to the window even when WebGL no longer reads its canvas back.
 Trace categories belong to the workload config so repeated captures request the same evidence.
-See `packages/deadvox/src/config/perf-baseline.jsonnet`, `traceCategories`.
+See `packages/deadvox/src/config/perf-baseline.content.ts`, `traceCategories`.
 
 Query-free collection must not silently start a CPU profiler: either diagnostic can perturb
 cadence. The `off` sampling mode preserves callback and scene evidence without elapsed GPU
@@ -97,6 +99,38 @@ scene scale. Sampling configs are not proposed game defaults.
 Raw warm frames accompany each summary, enabling different aggregation without repeating
 the expensive hardware run. Compare repeat spreads as well as pooled results; no automatic
 pass/fail claim substitutes for the operator's fidelity approval.
+
+## Recording a play session
+
+The harness above reproduces one fixed workload; it cannot show what a player's own session
+costs, which varies with where they are, what they look at and what the scale or settings were.
+The debug panel's play recorder keeps one row per drawn frame of real play and offers it as
+JSON, so a report of a slow session can be read without reproducing it. See
+`packages/deadvox/src/debug/playPerf/recorder.ts`, `PlayPerfRecorder`, for what a row means
+and `packages/deadvox/src/debug/playPerf/summary.ts`, `segmentsOf`, for why summaries are
+per segment: runs under different scales, pause states or resolutions are not comparable.
+Its length is content, not code; see `packages/mods/skelly.graphics/graphics.jsonnet`,
+`perfRecording`. It only measures, and ordinary play pays nothing for it, so no clock it
+reads can reach the simulation.
+
+## Recorded play traces
+
+A trace recorded in play comes from a minified build, where a function's name and position change
+with every build. Methods keep their names, so rows match methods by call ancestry and traces of
+different builds stay comparable. See `packages/deadvox/tools/trace-report.mjs` for the tool and
+`packages/deadvox/tools/trace-profile.mjs`, `ROWS`, for what it matches. A renamed method would
+read as free, so the tool's test refuses a row whose owner file does not declare its method. A
+trace that carries its scripts is checked the same way, and a row the build does not declare shows
+as unknown rather than zero; a trace without scripts cannot be checked, and the tool says so.
+
+Rows overlap because they're inclusive: a draw inside a shadow map counts in both. They explain
+where time goes but don't add up to a frame. A play trace has no controlled workload, so compare
+shares rather than totals unless the scene and camera match. Debug play adds work that ordinary
+play doesn't do, and starting the profiler stalls the page; neither is the game's cost. GPU
+process activity is the CPU side of the GPU, so it can't tell how long shaders take.
+
+The tool can only attribute what the trace sampled. Draw counts and material switches aren't in
+a trace; measure them in the game before acting on a guess about them.
 
 ## Texture upload attribution
 

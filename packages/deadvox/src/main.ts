@@ -14,7 +14,7 @@ import type { SaveBackendPreference } from '@skelly/engine/save';
 import {
   defaultViewRadiusM,
   isPracticeStart,
-  restoredWorldConfig,
+  restoreConfig,
   type StartRefusal,
   savingEnabledFromUrl,
   startConfigFromUrl,
@@ -61,7 +61,7 @@ import {
   rampCostHref,
   startBench,
 } from './bench/run.ts';
-import { shamblerRunFromUrl, startShamblerBench } from './bench/shamblers.ts';
+import { shamblerRefusalText, shamblerRunFromUrl, startShamblerBench } from './bench/shamblers.ts';
 import { bundledCredits } from './bundledCredits.ts';
 import { writeHash } from './hashState.ts';
 import { LoadTiming, markLoad, measureLoad } from './loadTiming.ts';
@@ -258,7 +258,7 @@ if (bench === 'report') {
     }
     return startupRefusalText(screenText.startup, { kind: 'start', refusal, name });
   };
-  let config = startRefusal(startup) ? await stopStartup(startRefusalMessage(startup)) : startup;
+  const config = startRefusal(startup) ? await stopStartup(startRefusalMessage(startup)) : startup;
   keyboardInput.install();
   void inputBindings.loadLayout();
   keyboardInput.context = () => ({ context: 'title', debug: config.debug });
@@ -298,17 +298,18 @@ if (bench === 'report') {
   const skyRoute = params.get('skyRoute') === '1' ? await debugModule?.loadSkyRoute() : undefined;
   const practiceMod = practiceModId(productModIntake, content.registry);
   const page = playPage();
-  const engineOptions = { render: !renderFree };
+  const buildEngine = (run: typeof config) => {
+    const engineBuildStart = loadTiming.mark('engine setup start');
+    const engine = createEngine(run, view, undefined, { render: !renderFree });
+    loadTiming.measure('engine setup', engineBuildStart, loadTiming.mark('engine setup end'));
+    return engine;
+  };
   if (pendingReplay) {
     try {
-      const preliminary = await decodeInputReplay(pendingReplay, { contentLookup: () => true });
-      const replayConfig = restoredWorldConfig(config, preliminary.worldOptions, hash);
-      const engineBuildStart = loadTiming.mark('engine setup start');
-      const engine = createEngine(replayConfig, view, undefined, engineOptions);
-      loadTiming.measure('engine setup', engineBuildStart, loadTiming.mark('engine setup end'));
       const decoded = await decodeInputReplay(pendingReplay, {
-        contentLookup: (...query) => contentLookup(engine.registry, ...query),
+        contentLookup: (...query) => contentLookup(content.registry, ...query),
       });
+      const engine = buildEngine(restoreConfig(decoded.worldOptions, config, hash, 'replay'));
       clearPendingInputReplay(replayStash);
       loadTiming.mark('world load start');
       publishPlayTest(
@@ -333,9 +334,7 @@ if (bench === 'report') {
       showStartupFailure(`Replay rejected: ${error instanceof Error ? error.message : String(error)}`);
     }
   } else if (isPracticeStart(content.registry, config.startId)) {
-    const engineBuildStart = loadTiming.mark('engine setup start');
-    const engine = createEngine(config, view, undefined, engineOptions);
-    loadTiming.measure('engine setup', engineBuildStart, loadTiming.mark('engine setup end'));
+    const engine = buildEngine(config);
     try {
       loadTiming.mark('world load start');
       publishPlayTest(
@@ -395,23 +394,28 @@ if (bench === 'report') {
     const saveDiscoveryStart = loadTiming.mark('save discovery start');
     const savedWorld = await saveController.prepare();
     loadTiming.measure('save discovery', saveDiscoveryStart, loadTiming.mark('save discovery end'));
-    if (savedWorld) {
-      config = restoredWorldConfig(config, savedWorld, hash);
-    }
+    const saveValidationStart = loadTiming.mark('save validation start');
+    const restored = await saveController.validateContent(content.registry);
+    loadTiming.measure('save validation', saveValidationStart, loadTiming.mark('save validation end'));
+    const resume = saveController.isRestored ? savedWorld : undefined;
     const feedback = document.getElementById('playtest-feedback') as HTMLAnchorElement;
     feedback.href = feedbackUrl(feedback.href, {
-      [PLAYTEST_FEEDBACK_FIELD_IDS.seed]: String(config.seed),
+      [PLAYTEST_FEEDBACK_FIELD_IDS.seed]: String(resume?.seed ?? config.seed),
       [PLAYTEST_FEEDBACK_FIELD_IDS.browser]: navigator.userAgent,
       [PLAYTEST_FEEDBACK_FIELD_IDS.build]: getBuildRevision(),
     });
-    const engineBuildStart = loadTiming.mark('engine setup start');
-    const engine = createEngine(config, view, undefined, engineOptions);
-    loadTiming.measure('engine setup', engineBuildStart, loadTiming.mark('engine setup end'));
-    const saveValidationStart = loadTiming.mark('save validation start');
-    const restored = await saveController.validateContent(engine.registry);
-    loadTiming.measure('save validation', saveValidationStart, loadTiming.mark('save validation end'));
-    if (saveController.isRestored && restored) {
-      try {
+    if (resume && restored) {
+      const continueWorld = async () => {
+        let resumed: typeof config;
+        try {
+          resumed = restoreConfig(resume, config, hash, 'continue');
+        } catch (error) {
+          if (!saveController.refuseRestore(error)) {
+            throw error;
+          }
+          return;
+        }
+        const engine = buildEngine(resumed);
         loadTiming.mark('world load start');
         publishPlayTest(
           await startPlay(engine, debugModule, {
@@ -426,10 +430,14 @@ if (bench === 'report') {
           }),
         );
         hideStartupScreen();
+      };
+      try {
+        await continueWorld();
       } catch (error) {
         showStartupFailure(`Saved world failed to load: ${error instanceof Error ? error.message : String(error)}`);
       }
     } else {
+      const engine = buildEngine(config);
       saveController.setNewWorldLauncher(async (creation) => {
         // Capture transient activation before setup, then return the gesture handler before doing expensive work.
         const target = engine.renderer?.domElement ?? view;
@@ -484,8 +492,7 @@ if (bench === 'report') {
     const engine = createEngine(config, view, undefined, { graphicsSource: 'mod' });
     startShamblerBench(engine, run, await fetchActorFigureFiles(engine.registry, assets.figures));
   } else {
-    document.getElementById('hud')!.textContent =
-      'Invalid shambler benchmark parameters. Use the hash shamblers as unique positive integers up to 500 and the hash seed as a signed 32-bit integer.';
+    document.getElementById('hud')!.textContent = shamblerRefusalText(hash);
   }
 } else {
   const run = benchRunFromUrl(hash, defaultViewRadiusM(content));

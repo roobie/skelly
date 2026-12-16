@@ -62,7 +62,7 @@ Cosmetic presentation must stay outside simulation identity. Keep draw, HUD proj
 
 ## Sound admission
 
-Admit and commit seeded sound choice, cooldown and hearing stimulus in the simulation before calling playback. Audio output may be unavailable or a file missing; that must not undo zombie hearing. Keep output allocation separate from simulation admission. Footsteps with continuous movement hearing are a separate perception input, not duplicate discrete noise.
+Admit and commit seeded sound choice, cooldown and hearing stimulus in the simulation before calling playback. Audio output may be unavailable or a file missing; that must not undo actor hearing. Keep output allocation separate from simulation admission. Footsteps with continuous movement hearing are a separate perception input, not duplicate discrete noise.
 
 ## Item ownership
 

@@ -79,8 +79,18 @@ const NON_RUNTIME_SOURCE_RULES: Record<string, string> = {
   'engine/core/massProperties.ts':
     'Voxel mass and bounds of built bodies for ragdolls and severed parts; no simulation module imports it.',
   'engine/core/actorClips.ts': 'Baked clip composer that no runtime module imports; its tests read it over a fixture.',
+  'engine/core/stockProjection.ts':
+    'Review-map stock projection that no runtime module imports; the map and its tests read it.',
   'engine/core/vehicleWheel.ts': 'Wheel spin step read only by the drive spike; no simulation module imports it.',
   'engine/core/vehicleTyres.ts': 'Tyre force law read only by the drive spike; no simulation module imports it.',
+  'engine/core/vehicleDriveInput.ts':
+    'Type-only contract of a step of driver input; the interface erases from runtime code.',
+  'engine/game/driverControls.ts':
+    'Live-input turning of held keys into a step of driver input, read only by the drive spike; no simulation module imports it.',
+  'engine/game/throttlePedal.ts':
+    'Live-input pedal easing and throttle setting, read only by the driver controls; no simulation module imports it.',
+  'engine/game/driverExitKey.ts':
+    'Live-input tap-or-hold of the exit key; the spike applies the door or exit it triggers, not the press.',
   'engine/core/vehicleBrakes.ts': 'Part brakes read only by the drive spike; no simulation module imports it.',
   'engine/core/vehicleSteering.ts': 'Steering geometry read only by the drive spike; no simulation module imports it.',
   'engine/core/vehicleWeight.ts': 'Wheel load shares read only by the drive spike; no simulation module imports it.',
@@ -457,7 +467,7 @@ describe('simulation source fingerprint', () => {
     // package-escaping specifiers and owns package escapes, not the seam rule this probe feeds — sees no
     // escaping import in this file, while the fingerprint parser still receives the bypass spelled exactly
     // as a real module would write it. A real import here stays flagged; see
-    // `test/importBoundary.test.ts`, "imports no sibling source, allowing only shared root tooling (the Jsonnet compiler and the Lit check)".
+    // `test/importBoundary.test.ts`, "imports no sibling source, allowing only shared root tooling".
     const bypassSpecifier = '../../vendor/rapier-f64/rapier.js';
     const bypass: FixtureSources = new Map<string, string | Uint8Array>([
       [`${root}/src/core/bypass.ts`, `export * from '${bypassSpecifier}';\n`],

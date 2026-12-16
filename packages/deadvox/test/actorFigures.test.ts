@@ -124,9 +124,12 @@ describe('actor figure file checks', () => {
   it('reports an actor type that crawls after leg loss whose figure has no crawling set', () => {
     const { registry, key, body, clips } = shamblerRow();
     const { crawling: _, ...standingOnly } = clips;
-    expect(actorFigureFileIssues(registry, key, body, standingOnly)).toEqual([
-      expect.objectContaining({ id: key, path: '.clips.crawling' }),
-    ]);
+    // Every type that borrows the shambler's figures reports the same row, so the count is not the test's to pin.
+    const issues = actorFigureFileIssues(registry, key, body, standingOnly);
+    expect(issues).toContainEqual(
+      expect.objectContaining({ id: key, path: '.clips.crawling', message: expect.stringContaining('"shambler"') }),
+    );
+    expect(issues.every((issue) => issue.path === '.clips.crawling')).toBe(true);
   });
 
   it('reports a type that falls by its baked death fall while its figure bakes no death pair', () => {

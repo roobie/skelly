@@ -2,7 +2,7 @@ import type { BlockEntities } from './blockEntities.ts';
 import type { Registry } from './content.ts';
 import { CHUNK, type Vec3 } from './coords.ts';
 import type { MeleeMotion } from './meleeMotion.ts';
-import type { SolidAt } from './raycast.ts';
+import { type BoxesIn, nearerOf, type RayAt, rayBox, type SolidAt } from './raycast.ts';
 import { type ChunkRead, NOT_LOADED, type TerrainRead } from './terrainRead.ts';
 import type { VehicleInstances } from './vehicleInstances.ts';
 import { type VehicleObstructionChannel, VehicleOccupancy } from './vehicleOccupancy.ts';
@@ -42,6 +42,43 @@ export const worldSolid = (
   const occupancy = vehicles ? VehicleOccupancy.of(registry, vehicles, blockSize) : undefined;
   return (x, y, z) => terrain(x, y, z) || entities.isSolid(x, y, z) || occupancy?.isSolid(x, y, z) === true;
 };
+
+/**
+ * The whole cells that stop a shot, or a point or a box kept from walls. A window not shut leaves its cells to what
+ * else occupies them, `withoutWindows`, since terrain or a vehicle may share one; the window's own frame, sash and
+ * swung pane are `windowBoxesIn`, which every such query adds (`withWindowBoxes` for a ray). Bodies take
+ * `apertureShapes` instead, which ignores a swung sash and pane.
+ */
+export const lineSolid =
+  (physical: SolidAt, entities: BlockEntities, withoutWindows: SolidAt): SolidAt =>
+  (x, y, z) =>
+    entities.windowOpenAt(x, y, z) ? withoutWindows(x, y, z) : physical(x, y, z);
+
+/** A ray's cells with the boxes that fill only part of a cell, so a rail stops it where the rail is and nowhere else. */
+export const withWindowBoxes =
+  (cells: RayAt, boxesIn: BoxesIn): RayAt =>
+  (x, y, z) => {
+    const solid = cells(x, y, z);
+    if (solid === true) {
+      return true;
+    }
+    const cell: Vec3 = [x, y, z];
+    const boxes = boxesIn(cell, [x + 1, y + 1, z + 1]);
+    if (boxes.length === 0) {
+      return solid;
+    }
+    const local = (point: Vec3): Vec3 => point.map((value, axis) => value - cell[axis]!) as Vec3;
+    return nearerOf(solid, (origin, direction, maximum) => {
+      let nearest: ReturnType<typeof rayBox>;
+      for (const { min, max } of boxes) {
+        const hit = rayBox({ min: local(min), max: local(max) }, origin, direction, maximum);
+        if (hit && (!nearest || hit.distance < nearest.distance)) {
+          nearest = hit;
+        }
+      }
+      return nearest;
+    });
+  };
 
 /** Sight blockers. Foliage can hide actors without stopping their bodies or sounds. */
 export const worldOpaque = (

@@ -56,14 +56,6 @@
     },
     {
       "kind": "json",
-      "path": "actors/acid_zombie.2.body.json"
-    },
-    {
-      "kind": "json",
-      "path": "actors/acid_zombie.2.clips.json"
-    },
-    {
-      "kind": "json",
       "path": "actors/acid_zombie.3.body.json"
     },
     {
@@ -80,11 +72,19 @@
     },
     {
       "kind": "json",
-      "path": "actors/acid_zombie.6.body.json"
+      "path": "actors/acid_zombie.5.body.json"
     },
     {
       "kind": "json",
-      "path": "actors/acid_zombie.6.clips.json"
+      "path": "actors/acid_zombie.5.clips.json"
+    },
+    {
+      "kind": "json",
+      "path": "actors/acid_zombie.7.body.json"
+    },
+    {
+      "kind": "json",
+      "path": "actors/acid_zombie.7.clips.json"
     },
     {
       "kind": "json",
@@ -752,10 +752,6 @@
     },
     {
       "kind": "asset",
-      "path": "assets/models/actors/acid_zombie.2.glb"
-    },
-    {
-      "kind": "asset",
       "path": "assets/models/actors/acid_zombie.3.glb"
     },
     {
@@ -764,7 +760,11 @@
     },
     {
       "kind": "asset",
-      "path": "assets/models/actors/acid_zombie.6.glb"
+      "path": "assets/models/actors/acid_zombie.5.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/actors/acid_zombie.7.glb"
     },
     {
       "kind": "asset",

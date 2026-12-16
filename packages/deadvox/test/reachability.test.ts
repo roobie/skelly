@@ -500,7 +500,7 @@ describe('static reachability', () => {
     });
   });
 
-  it('seeds only actual placed overrides, positive nested counts and spawnable zombie loot', () => {
+  it('seeds only actual placed overrides, positive nested counts and spawnable actor loot', () => {
     const registry = fresh();
     registry.templates.clear();
     registry.recipes.clear();

@@ -111,11 +111,11 @@ describe('item lamp reach meets the view', () => {
       actorOutfits: new Map([[outfit.id, outfit]]),
       outfitMixes: new Map([[mix.id, mix]]),
     };
-    const { zombies, inventory } = createRuntime(undefined, false, undefined, { registry: content });
+    const { actors, inventory } = createRuntime(undefined, false, undefined, { registry: content });
     const type = content.actors.get('shambler')!;
-    const id = zombies.add(type, [0, 0, 0], undefined, mix.id);
-    const { figureSeed } = zombies.store.get(id)!;
-    zombies.injureVitals(id, Number.MAX_SAFE_INTEGER);
+    const id = actors.add(type, [0, 0, 0], undefined, mix.id);
+    const { figureSeed } = actors.store.get(id)!;
+    actors.injureVitals(id, Number.MAX_SAFE_INTEGER);
     const late = new Set(content.items.get('jacket')!.figureModels!.map((part) => part.model));
     const models = {
       version: 1,
@@ -132,7 +132,7 @@ describe('item lamp reach meets the view', () => {
     pass.scene.add(crowd.group);
     pass.shadows.attachCrowd(crowd);
     const frame = () => {
-      crowd.sync(zombies.store, 0, 1);
+      crowd.sync(actors.store, 0, 1);
       pass.frame();
     };
     try {

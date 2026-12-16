@@ -693,9 +693,10 @@ rather than gaining a dividing wall, and circulation and furnishing keep their h
 `mods/skelly.deadvox.buildings/village-shop.jsonnet`, `shop`, `living` and `kitchen`.
 
 **The shopfront is the shared hinged window.** A shop reads from the road by its broad
-display window and the fascia board over it, so the street face says shop without a sign
-model; the shared pack's hinged window is shopfront sized, and the fascia is trim in the
-shell.
+display window and the fascia board over it, and a lettered sign over the shop door names it,
+so a player can tell the shop's door from the flat's; the shared pack's hinged window is
+shopfront sized, the fascia is trim in the shell, and the sign is shared readable furniture
+lettered as `docs/readables.md`, "Sign faces", describes.
 
 **A shop is still a home to loot.** The engine's loot usage has no retail kind
 (`packages/engine/src/core/loot.ts`, `UsageTagSchema`), so the shop is looted as a
@@ -707,11 +708,9 @@ waits on a usage the engine does not have.
 uses the kitchen counter, which reads close enough on the sheet; a shop counter belongs in
 the shared pack when a model is drawn for it ([Shared pieces](#shared-pieces)).
 
-**Seen through its look fixtures.** No settlement pool names `village_shop`, so its look
-fixtures are the only places it appears: `skelly.deadvox.scenario.buildings.village-shop-look`
-and `skelly.deadvox.scenario.buildings.misc-support-look`. The dedicated fixture compares it
-with the hand-drawn baseline; see
-`mods/skelly.deadvox.scenario.buildings.village-shop-look/layouts.jsonnet`.
+**Seen through its look fixtures.** No settlement pool names `village_shop`; it appears
+in look fixtures and in Holdout's destination pools. Its dedicated fixture compares it with
+the hand-drawn baseline; see `mods/skelly.deadvox.scenario.buildings.village-shop-look/layouts.jsonnet`.
 
 ## Worked example: work sites
 
@@ -827,6 +826,12 @@ wider than blockwork spans, a roller door, closes under a steel lintel
 usage (`packages/engine/src/core/loot.ts`, `UsageTagSchema`), so construction sites are
 looted as Industrial and laboratories as Medical. What makes each worth the trip is its own
 stock tables; see `mods/skelly.deadvox.work-sites/site-loot.jsonnet`.
+
+**A low tier is a thin table, not a filter.** Almost every item is open to every tier,
+and a tier keeps out only a few; see `packages/engine/src/core/loot.ts`, `economyEligible`,
+fed by `tools/jsonnet/lib/economy.libsonnet` and `tools/content/lib/economy-groups.json`. A low-tier site is low by the table it draws and how much it holds, so the
+laboratory survey office draws its own table of maps and office electronics, though it is
+looted as Medical, which would otherwise let the field station's medicine in.
 
 **A site keeps its tier wherever it stands.** A placement's tier replaces the tier of the
 template it places, unless the assembly hands its own tier range down to its pieces. So every

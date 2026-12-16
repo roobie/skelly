@@ -32,7 +32,7 @@ read_if:
   - you change held sharpening, blade repair entry points or prepared hand pairs
   - you change single-option action menus or consumable-only loading refusals
   - you change the consumable slot lights and tools share, its card slot or its drain rate
-  - you change zombie hesitation, refusal, interest chaining, attention phase ordering, body queries or decision-code ownership
+  - you change actor hesitation, refusal, interest chaining, attention phase ordering, body queries or decision-code ownership
   - you change the player figure's look, authored parts, clothes, own-camera mask, anatomical eye, bounded ADS camera, iron eye ranges, stock limits or common placement
   - you change free look, its gun direction or its action refusals
   - you add a dead human, choose its wardrobe, change corpse equipment ownership or the corpse pose
@@ -56,14 +56,14 @@ read_if:
   - you change furniture repair admission or the boundary between repair and replacement
   - you change world-target repair selection or target identity ownership
   - 'you change the shared crafting and world-work review or its target identity'
-  - you're changing the rules for time, survival, light or zombies
-  - you change zombie ability admission or distinguish planned abilities from runtime mechanisms
+  - you're changing the rules for time, survival, light or actors
+  - you change actor ability admission or distinguish planned abilities from runtime mechanisms
   - you're implementing electricity networks, portable charging, energy balance or appliance power history
   - you're implementing the authored gauntlet arrangement, scenario admission, composed route certificates, shared city planning, portal proofs, underground lab depth, the sewer route or its visual approval gate
   - you author lab equipment bays, curated storeys or supported descent lids
   - you change sleep onset, its tuning or cancellation
-  - you're changing the rendering of zombie actor models
-  - you're considering a coarser mesh or level of detail for distant zombie bodies
+  - you're changing the rendering of actor models
+  - you're considering a coarser mesh or level of detail for distant actor bodies
   - you're integrating the amalgam's built body, its collision envelope or member hit ownership (#308)
   - you change or rename fused-mass geometry used by the amalgam for terrain, player or shot contact
   - you're measuring or reducing amalgam collision cost against its per-tick budget
@@ -72,19 +72,19 @@ read_if:
   - you're changing the crawler's established silhouette
   - you're changing crawler gait, hit response or anatomy naming
   - you're changing clock boundaries, temporal field names or time conversion arithmetic
-  - you're changing the derived day phases that drive the sky, zombie sight, hordes or spawn words
-  - you change shambler attention, individual horde wandering, bash policy, obstacle response or floor-transition behavior
+  - you're changing the derived day phases that drive the sky, actor sight, hordes or spawn words
+  - you change shambler attention, horde commitments, individual horde wandering, bash policy, obstacle response or floor-transition behavior
   - you capture rendered actor poses to investigate animation flicker
   - you're changing loaded-distance simulation or the horde representation
   - you're authoring scenario event rules or changing when they fire or what they release
-  - you're restructuring the per-tick zombie simulation
+  - you're restructuring the per-tick actor simulation
   - you're authoring decals or scenario outbreak age
   - you're changing worn layers, worn soles, empty-slot body appearance, armour protection or item wear
   - you're changing bleeding cues
   - you change landing injuries or their content tuning
-  - you change shared world gravity, player jump height, zombie hops or acid flight balance
+  - you change shared world gravity, player jump height, actor hops or acid flight balance
   - you're changing bleeding tiers, blood loss, wound closure, treatment strength, or when bleeding refuses time compression
-  - you're changing zombie attack moves or the damage kinds they deal
+  - you're changing actor attack moves or the damage kinds they deal
   - you change anatomical body-plan selection, figure-variant properties or figure-file admission
   - you change the game's design, especially inventory layout, held-item feedback, body damage or treatment, or hand ownership
   - you change quickbar assignment feedback
@@ -121,7 +121,7 @@ read_if:
   - you're changing the quiet-key and noisy-forcing alternatives for locked doors
   - you author the police armoury's roof key or its view from the start
   - you change what vehicles are for, how their parts fit, come off and behave, or what a parked vehicle blocks
-  - you change item landing, debug spawns, zombie item emissions or loss feedback, readiness-bounded floor searches, removal refusals, landing reach checks or no-ground outcomes
+  - you change item landing, debug spawns, actor item emissions or loss feedback, readiness-bounded floor searches, removal refusals, landing reach checks or no-ground outcomes
   - you're changing held-item throwing, its dragged path and duration, range tuning or replay strength
   - you're changing thrown explosives (fuse, blast, fragments, their noise) or where the playtest horde stands
   - you're choosing or changing the building-weathering look and its dilapidation direction
@@ -161,7 +161,7 @@ place the authorities gave up on.
    see yet, and knowing that death is permanent. The systems make the
    frightening moments; nothing is scripted to startle you. The world shows how
    badly things went, and who made them worse (see [Tone](#tone)).
-3. **Depth through data.** Items, recipes, zombies, buildings and loot are data
+3. **Depth through data.** Items, recipes, actors, buildings and loot are data
    that combine through a small number of general systems. No one-off scripted
    items.
 4. **Grounded weird.** The world is mundane first: houses, canned beans, dead
@@ -326,7 +326,7 @@ southern breach, with its floor level to the approach; it must not expose any
 part of the finale from near-ground viewpoints, leaving the southern breach as
 the only near-ground exception.
 `test/campGate.test.ts`, "hides the finale from approach tracks and near ground except through the southern breach", checks from the amalgam's feet to its top.
-Zombies use the passage only if their ordinary collision body fits; they do not
+Actors use the passage only if their ordinary collision body fits; they do not
 crouch or gain a type-specific exception.
 
 A restored switch must reconstruct its collider from admitted content and saved
@@ -363,9 +363,9 @@ hides targets in foliage. See `packages/engine/src/core/actorSystem.ts`, `ActorS
 
 Wire passes only thrusting melee: a directed strike can reach through an opening,
 while a swing or wrestle needs space the fence denies. This gives fence defence a
-fight of its own without mistaking piercing damage for a thrust. Zombie thrusts
+fight of its own without mistaking piercing damage for a thrust. Actor thrusts
 also need enough effective reach; both conditions must hold at windup start and
-contact. Blocks select permitted motions and the minimum zombie reach in content,
+contact. Blocks select permitted motions and the minimum actor reach in content,
 so the rule is symmetric rather than a creature or weapon identity exception.
 See `packages/engine/src/core/collision.ts`, `worldMeleeBlocker`; `packages/engine/src/core/actorMotion.ts`,
 `reachableActorMoves`; and `packages/engine/src/core/actorSystem.ts`, `ActorSystem.resolvePlayerMelee`.
@@ -451,7 +451,7 @@ A standing humanoid may have no crawl set. Built data holds only what the
 game uses, and a row the game never crawls, such as the player, whose prone
 stance is a fixed pose, would leave a crawl stride with no owner. See
 `packages/engine/src/core/schema/actors.ts`, `planSets`. An actor type that can lose a leg
-must have a crawl set: every humanoid zombie crawls after leg loss, so a
+must have a crawl set: every humanoid actor crawls after leg loss, so a
 missing set is a content error that validate reports, not a throw mid-game.
 See `packages/engine/src/core/content.ts`, `actorFigureFileIssues`.
 
@@ -536,7 +536,7 @@ the coarse model is canonical. See
 [ADR 0008](docs/decisions/0008-deterministic-world.md). Food owns its exposure history so
 storage changes cannot rewrite its past; ambient absence can be projected without
 periodic decay work. See `packages/engine/src/core/food.ts`, `projectFoodExposure`, and
-[food ownership](docs/food.md). Unloaded zombies are represented by regional hordes, which
+[food ownership](docs/food.md). Unloaded actors are represented by regional hordes, which
 become individual actors when the area returns. See [Zombies](#zombies).
 
 ## Simulation architecture
@@ -883,7 +883,7 @@ because rearranging a room should not require destroying its contents. See `pack
   and gives each landing its drop-sound receiver. The removed part cannot support
   its own output, so landing is judged without it. With no supported candidate
   or no room for the part or its loads, removal is refused and they stay together.
-  Removal is a player action with a retained owner, unlike an ownerless zombie
+  Removal is a player action with a retained owner, unlike an ownerless actor
   drop, so refusal preserves the part rather than losing it. Landing is checked
   only at completion because ground can change during the job. Refused work is
   kept, so refusal costs only time spent on the attempt. Physical settling
@@ -1142,7 +1142,7 @@ The route/save browser flow proves connectivity and persistence, not balance or
 combat. Its test-only admission omits settlement crowds and the lab's authored
 markers before world construction, including on reload, so neither can turn that
 proof into an encounter trial: a scripted walker would only stall on a chasing
-zombie. The body and rules stay ordinary: damage, collision and the dead-survivor
+actor. The body and rules stay ordinary: damage, collision and the dead-survivor
 barrier apply, and default play keeps both populations; lab encounters are judged
 in play. See `packages/engine/src/core/scenarioCity.ts`,
 `ScenarioCitySite`; `test/browser/save-controller-fixture.mjs`, `observation`; and
@@ -1817,7 +1817,7 @@ Can vessels are inventory atoms because opening and eating retain one vessel,
 not a disassemblable set of parts. Sharing filled-package geometry must not impose
 its mass on an empty vessel; shell and food tuning must remain independent.
 Game content owns these atoms' inventory mass so geometry-helper refactors cannot
-remove carried-weight tuning. See `packages/mods/skelly.basic-foods/models-basic-foods.jsonnet`, `partless`,
+remove carried-weight tuning. See `packages/mods/skelly.basic-foods/models-basic-foods.content.ts`, `partless`,
 `packages/mods/skelly.packaged-foods/packaged-foods-items.jsonnet`, `canShellGrams`,
 `packages/engine/src/core/items.ts`, `typeWeightGrams` and `weightOf`.
 
@@ -2437,7 +2437,7 @@ ladder reduces the impact, and a stair landing counts even if the player leaves
 that step again within the same tick. Landing injuries reuse localized hits,
 so pain, shock, movement impairment, bleeding and saves have one owner rather
 than a separate fall-health system. The body has legs but no separate feet or
-fracture state; landing content chooses the affected regions. Zombies share
+fracture state; landing content chooses the affected regions. Actors share
 collision physics but not the player's body-hit path, so they do not take
 landing injuries. See `packages/engine/src/core/physics.ts`, `stepBody`, `packages/engine/src/core/sim.ts`,
 `Simulation.land`, and `packages/engine/src/game/session.ts`, `advancePlayerBody`.
@@ -2662,7 +2662,7 @@ its bodily cues should remain diegetic. See `Body.pain` in `packages/engine/src/
 
 ## Combat and noise
 
-- **Melee.** Every player and zombie melee move declares a motion: thrust, swing
+- **Melee.** Every player and actor melee move declares a motion: thrust, swing
   or wrestle. Motion describes how an attack reaches its target; damage kind
   describes the injury, so a bite can wrestle and still pierce. Keeping them
   separate prevents an injury label from granting passage through wire. Content
@@ -2684,7 +2684,7 @@ its bodily cues should remain diegetic. See `Body.pain` in `packages/engine/src/
   therefore is the swing's cost, and the swing bench's bound budgets that work:
   a bound priced for a bare ray test fails on every host and stops measuring.
   The bound leaves room for a loaded host and still fails when each candidate's
-  whole voxel body is walked per swing. See `packages/deadvox/tools/bench-zombie-swings.mjs`,
+  whole voxel body is walked per swing. See `packages/deadvox/tools/bench-actor-swings.mjs`,
   `SWING_MEDIAN_BOUND_MS`; and `packages/engine/src/core/actorSystem.ts`, `rayMayHitActor`.
 
   A block always takes part of a melee blow, so holding the guard is a choice
@@ -2898,7 +2898,7 @@ its bodily cues should remain diegetic. See `Body.pain` in `packages/engine/src/
   `packages/mods/skelly.firearms/ranged-tuning.jsonnet`, `caseEjection`.
 - **Noise** is an event with loudness and position. Sprinting makes footsteps
   louder; melee, gunshots, doors, breaking glass and engines also make noise.
-  Walls reduce how far it travels. Zombies hear, investigate and pass noise on
+  Walls reduce how far it travels. Actors with agents hear, investigate and pass noise on
   (see the screamer below), so stealth means managing noise and staying out of
   sight. Suppressor effects apply across firearms through attachment metadata;
   the shot event selects the sample, not another radius. Near hearing ends at the
@@ -2917,7 +2917,7 @@ its bodily cues should remain diegetic. See `Body.pain` in `packages/engine/src/
 - **Player-owned sound playback:** Character- and held-item sounds have the
   player as their source; listener-relative playback makes them move with the
   player, who is the listener. Simulation sound/noise events keep their source
-  positions for zombie hearing, while independent world sources remain
+  positions for actor hearing, while independent world sources remain
   positional. See `playPlayerSound` and `playWorldSound` in `packages/engine/src/game/session.ts`.
 
 ### Weapon sounds
@@ -3044,8 +3044,8 @@ application rather than weapon-class special cases. See `packages/engine/src/cor
   `fallCell` and `cascadeSupport`, `packages/engine/src/core/collapse.ts`,
   `refreshBurial`, and `packages/engine/src/game/session.ts`, `crushBodies`.
 - **Shamblers have body regions and die only when the head is destroyed.**
-  Every humanoid zombie crawls after losing even one leg: whatever its type, a
-  zombie that loses a leg must not keep walking or stand upright on none. Only rig
+  Every humanoid actor crawls after losing even one leg: whatever its type, an
+  actor that loses a leg must not keep walking or stand upright on none. Only rig
   and movement change, preserving its type, identity and accumulated wounds.
   Crawling attacks still need an arm because the body must grab or claw. See `packages/engine/src/core/actorMotion.ts`,
   `canStillAttack`; `packages/engine/src/core/actorSystem.ts`, `ActorSystem.applyMeleeEffects`; `packages/engine/src/core/actorPose.ts`,
@@ -3061,7 +3061,7 @@ application rather than weapon-class special cases. See `packages/engine/src/cor
   items; it is where butchering will start. Either way it ends as a kill does,
   and the saved body retains its place and kit. The action re-checks reach and the tool when it ends, so
   walking away or cancelling leaves the body lying. Like all handling, an action
-  in progress is not saved. The times and the quality are content on the zombie
+  in progress is not saved. The times and the quality are content on the actor
   type. See `packages/engine/src/core/schema/actors.ts`, `ActorSchema` (`downed`); `packages/engine/src/game/downedBody.ts`,
   `downedBodyPlan`; `packages/engine/src/core/actorSystem.ts`, `ActorSystem.finishDowned`; and
   `packages/engine/src/game/session.ts`, `standingActorBodies`.
@@ -3339,8 +3339,8 @@ alone does not show that a weak GPU holds its frame rate; #680 owns that. Lighti
 Interior-source propagation remains separate work.
 
 Keep a carried item's glow attached to the item in hand, on the ground, and in
-flight. Rendering and zombie sensing are separate: visual beam shape affects
-what the player sees, while zombies sense a carried source by its visibility
+flight. Rendering and actor sensing are separate: visual beam shape affects
+what the player sees, while actors sense a carried source by its visibility
 and distance. Source colour, intensity, range, beam, and burn rules belong to
 content. The flashlight needs a broad, soft-edged beam; a narrow cone showed too
 little of a room and path to play by. Time-of-day lighting belongs in sky and
@@ -3413,10 +3413,10 @@ does. See `packages/engine/src/core/consumableSlot.ts`, `unloadConsumable` and
 `keptConsumable`; `packages/engine/src/game/itemActions.ts`, `itemActionsFor`; and
 `packages/engine/src/core/options.ts`, `stowTarget` and `consumableSlotUnloadRefusal`.
 
-Zombies see light farther than they see a player in darkness, and see a player
+Actors see light farther than they see a player in darkness, and see a player
 lit by any source. Aimed-down or covered flashlights shorten that reach. Light
 through doors and windows can make a building a beacon; covering or boarding
-windows hides it. Thrown flares, glowsticks, and fire lure zombies like noise,
+windows hides it. Thrown flares, glowsticks, and fire lure actors like noise,
 while the lantern zombie uses the same principle against the player. Most
 portable lights occupy a hand; a headlamp frees both at the cost of a weaker
 beam. Fuel, batteries, and powered fixed lights keep illumination consequential.
@@ -3473,7 +3473,7 @@ not let furniture fall into those reserved cells. See `packages/engine/src/core/
 `Shadow`, and `packages/engine/src/core/blockEntities.ts`, `BlockEntities.blockingBoxes` and
 `BlockEntities.filling`.
 
-Zombie loot and severed parts start with the same landings. When those are full,
+Actor loot and severed parts start with the same landings. When those are full,
 a wider search is allowed only where simulation publication guarantees known,
 connected floor. An unready body keeps the narrow search. This rare restriction
 matters for a far kill at the loaded edge with full supported spots, where loss
@@ -3482,14 +3482,14 @@ completion or render residency, so late drawing cannot decide whether an item
 lands or is lost. Replay uses its recorded publications for the same decision.
 
 With no supported landing or no room found by the permitted search, including an
-unready column that cannot search farther, discard the item. The zombie has been
+unready column that cannot search farther, discard the item. The actor has been
 removed or the limb cut, so no owner can retain it. Discarding avoids a pending-drop
 queue in saves; pre-pre-alpha accepts loot lost at the loaded edge. A rotted body's
 kit is the exception: it can hold a route item, so it waits for its area to load; see
 `DESIGN.md`, "Dead humans".
-Loss adds neither a notice nor a sound. Zombie loot can yield nothing, and a
+Loss adds neither a notice nor a sound. Actor loot can yield nothing, and a
 line about an unseen body would narrate what the character cannot know; see
-`INTERFACE.md`, "Text". Zombie drops search wider because they have no retained
+`INTERFACE.md`, "Text". Actor drops search wider because they have no retained
 owner; player routes keep their ordinary candidates and refuse because they do
 have one. See `packages/engine/src/game/session.ts`, `placeActorDrop`;
 `packages/engine/src/core/furnitureMove.ts`, `spreadActorDrop` and `spreadFrom`; and
@@ -3529,16 +3529,16 @@ coefficient stands in for shape and tumbling. See
 A grenade thrown into the horde is meant to be the playtest's climax: the one moment the player can answer a whole crowd at once, with the gore to show it. The FOB armoury holds the grenades, and the horde outside the FOB's west wall stands within earshot of prying the armoury lock through the compound's walls, so forcing the armoury brings the crowd the grenades are for, while the key leaves the horde where it stands. It stands on the west side so the crouch passage through the east wall stays a quiet way in, away from the crowd. See `packages/mods/skelly.explosives/explosives-items.jsonnet`, `frag_grenade`; `mods/skelly.deadvox.scenario.playtest/layouts-playtest.json`, `fob_west`; and `packages/engine/src/core/agentPerception.ts`, `hearVocalNoise`, for how far a horde hears.
 
 - **Pulling the pin is an action.** The held grenade's primary action pulls the pin, or puts it back, and says which; the item's details show the pin, or a burning fuse. Arming takes a deliberate act, so a grenade is never live by accident. See `packages/engine/src/core/explosive.ts`, `Fuses.togglePin`, and `packages/engine/src/game/handUse.ts`, `togglePin`.
-- **The fuse lights when the hand lets go.** Nothing holds the lever once the grip opens; there is no cooking and a lit fuse cannot be stopped. Burial cannot pause or reset that internal burn. Fuse tracking resolves the item's current owner by UID because collapse and clearing transfer its representation: retaining the old object would burn a detached copy and resurrect the charge on clearing. Rubble remains the burial owner, not a second timer. An internal burn changes no terrain geometry, so it must not invalidate terrain caches. The fuse shares the zombies system's step because the scheduler's set of systems is part of the save. See `packages/engine/src/core/explosive.ts`, `Fuses.advance`; `packages/engine/src/core/itemTree.ts`, `itemRoots`; and `packages/engine/src/game/session.ts`, `detonate`.
-- **The lever flying off is the only sign of a lit fuse.** When the fuse lights, the grenade is drawn without its lever and a short-lived copy of the lever springs away, because the lever flying off is how a real live grenade shows itself. There is no smoke, spark or glow: a real fragmentation fuse burns inside the body, and a visible one would look wrong and would also set the look of every fused throwable. Any fused throwable whose model names a lever part takes the same path, and its launch and lifetime are content. See `packages/engine/src/core/schema/models.ts`, `LeverModelSchema`; `packages/mods/skelly.explosives/models-explosives.jsonnet`, `lever`; and `packages/presentation/src/render/leverProps.ts`, `LeverProps`.
+- **The fuse lights when the hand lets go.** Nothing holds the lever once the grip opens; there is no cooking and a lit fuse cannot be stopped. Burial cannot pause or reset that internal burn. Fuse tracking resolves the item's current owner by UID because collapse and clearing transfer its representation: retaining the old object would burn a detached copy and resurrect the charge on clearing. Rubble remains the burial owner, not a second timer. An internal burn changes no terrain geometry, so it must not invalidate terrain caches. The fuse shares the actors system's step because the scheduler's set of systems is part of the save. See `packages/engine/src/core/explosive.ts`, `Fuses.advance`; `packages/engine/src/core/itemTree.ts`, `itemRoots`; and `packages/engine/src/game/session.ts`, `detonate`.
+- **The lever flying off is the only sign of a lit fuse.** When the fuse lights, the grenade is drawn without its lever and a short-lived copy of the lever springs away, because the lever flying off is how a real live grenade shows itself. There is no smoke, spark or glow: a real fragmentation fuse burns inside the body, and a visible one would look wrong and would also set the look of every fused throwable. Any fused throwable whose model names a lever part takes the same path, and its launch and lifetime are content. See `packages/engine/src/core/schema/models.ts`, `LeverModelSchema`; `packages/mods/skelly.explosives/models-explosives.content.ts`, `lever`; and `packages/presentation/src/render/leverProps.ts`, `LeverProps`.
 - **The pin shows on the model until it is pulled; the lever stays on until release.** A pulled pin leaves the model and comes back when it is put back in, because our rules let the player re-pin a held grenade, so the model has to show which state it is in. The lever stays on after the pin is out, because on a real grenade the hand keeps the lever down; the lever flies and the fuse starts when the grip opens. See `packages/engine/src/core/schema/models.ts`, `PinModelSchema`, and `packages/presentation/src/render/itemLook.ts`, `itemLook`.
 - **It goes off where it is:** at its simulation position, whether the grenade is in a pile or with whoever picked it up. A render-only throw arc never moves its fuse or detonation point. See `detonationPoint` and `detonate` in `packages/engine/src/game/session.ts`.
 - **The blast kills most of the way to its radius.** It reaches every body whose centre it sees, falling to nothing at its radius; a wall between stops it. It kills a shambler over most of its radius and severs limbs nearly to its edge, and it strikes the limbs before the region that kills, so a close blast tears limbs off before it drops the body: the giblets are the point. Which region kills is one rule shared with individual hits, so a blast and a hit never disagree on it. Its own push falls off with its damage and throws the severed parts outward. A full-strength level throw clears the blast, while fragments extend beyond it as a separate hazard; a short throw can still put the thrower in the blast. See `packages/engine/src/core/explosive.ts`, `blastShare`, and `packages/engine/src/core/actorSystem.ts`, `lethalRegion` and `ActorSystem.detonate`.
 - **Material targeting is independent of body harm.** A charge must be able to breach its support without giving its radial body blast the same penetration. Supported contacts bypass ordinary shielding because otherwise the support would shield the neighbours the charge is meant to breach. Neighbouring pieces qualify by surviving solid parts, not broad bounds; an open leaf still holds its charge, so that explicit contact can break it even while ordinary cell bashing treats an open doorway as a gap. Contacts merge by owner so occupying more cells cannot multiply damage. Content selects the mechanism and material kind rather than item identity selecting another damage pipeline. See `packages/engine/src/core/explosive.ts`, `blastMaterialTargets`; `packages/engine/src/core/faceAnchor.ts`, `solidPiecesInCell`; and `packages/engine/src/core/blockEntities.ts`, `BlockEntities.bash`.
 - **The breach cannot retroactively expose a target.** Material contacts are captured before consumption or destruction, and actor and player effects read the unbroken world. Replanning after each hole would turn one explosion into successive penetrating waves; destroying the shield before body effects would grant the material mechanism's penetration to bodies. The attached face fixes the inward support cell while the detonation point stays just outside it, avoiding a sight ray that begins inside its own shield. See `packages/engine/src/game/session.ts`, `detonate` and `strikeExplosiveTerrain`.
 - **Fragments are seeded shots.** They are rays through the same hit test as shotgun pellets, so walls and bodies stop them and fewer reach a farther body. One fragment severs a shambler's limb, and they reach past the blast, so a crowd around the landing point comes apart. A full-strength throw carries the player beyond fragment reach; shorter throws can still expose the player to fragments. Each ray is traced against every body in range, so the count sets the cost of the moment; the schema caps it. See `packages/engine/src/core/explosive.ts`, `fragmentDirections`; `ActorSystem.firePellets`; and `packages/engine/src/core/schema/items.ts`, `ExplosiveSchema`.
-- **The player takes the same falloff, line of sight and fragments** in a simpler model: one blast hit to the torso, and fragments traced against a body box, which zombie bodies do not shield. A short throw hurts the thrower. See `packages/engine/src/core/explosive.ts`, `fragmentHitsOnBody`.
-- **The blast is the player's noise, heard from where it went off.** It carries further than any other sound, so it draws zombies from far around to the blast rather than to the thrower.
+- **The player takes the same falloff, line of sight and fragments** in a simpler model: one blast hit to the torso, and fragments traced against a body box, which actor bodies do not shield. A short throw hurts the thrower. See `packages/engine/src/core/explosive.ts`, `fragmentHitsOnBody`.
+- **The blast is the player's noise, heard from where it went off.** It carries further than any other sound, so it draws actors from far around to the blast rather than to the thrower.
 - **The blast sounds like an explosion; the flash is a placeholder.** The sound is a recorded explosion, because a pitched-down gunshot read as a gun rather than the climax the grenade is for. See `packages/mods/skelly.explosives/explosives-sounds.jsonnet`, `grenade_blast`, and `packages/presentation/src/render/blastFlashes.ts`, `BlastFlashes`.
 
 Grenade previews use the spawn menu or a mod-owned start row; a restored inventory remains save-owned. See `docs/url-mods.md`, "Start state in mods".
@@ -3557,7 +3557,7 @@ A review start isolates material shielding, recovery, support release and moving
 
 ### Types are data
 
-Zombie types should compose shared mechanisms rather than require type-specific
+Actor types should compose shared mechanisms rather than require type-specific
 code. The planned ability components are `leap`, `scream`, `explode`,
 `acidSpit`, `heatAura`, `lightEmitter`, `armoured`, `regenerate` and `burrow`;
 this is design intent, not an inventory of implemented systems. The picklist in
@@ -3583,11 +3583,11 @@ The roster below is design intent too; the actor content defines which types exi
 | 3 | Incandescent hulk | A brute running a fever of a thousand degrees: glows, sets fires, warps glass. Seen from far away at night |
 | 3 | Lantern | Bioluminescent lure that draws you in, and others |
 
-Zombie types are content definitions used by shared systems; choose behaviour through
+Actor types are content definitions used by shared systems; choose behaviour through
 content properties rather than type-id cases. See `packages/engine/src/core/schema/actors.ts`,
-`ActorSchema`. Each zombie type with a mob in the asset release is named as the release
+`ActorSchema`. Each actor type with a mob in the asset release is named as the release
 titles that mob, because the release titles each part cut from a mob after it, so a
-severed arm names the zombie the player met.
+severed arm names the actor the player met.
 
 Populations are authored. An authored-only kind appears only where a scenario, site or
 spawn source places it, because a type that marks a place's threat must not leak into
@@ -3605,7 +3605,7 @@ suppress or change that roll is open in #2579. See `packages/engine/src/core/inv
 Production populations gain outfit mixes under #487. Ordinary kit does not bypass
 the loot economy: military-only loot stays restricted to site containers
 (`DESIGN.md`, "Loot"). A base kit item inadmissible in its corpse loot context is dead content;
-`packages/deadvox/test/content.test.ts`, "gives every zombie kind only kit items its corpse can drop",
+`packages/deadvox/test/content.test.ts`, "gives every actor kind only kit items its corpse can drop",
 rejects it. Validate does not enforce that rule because a loot table supplies weights,
 not a second geography authority.
 
@@ -3673,7 +3673,7 @@ projection avoids scanning naked crowds on item ticks. See `packages/engine/src/
 
 ### Obstacle hops
 
-Zombie takeoff speed belongs to each type, independently of the player's jump,
+Actor takeoff speed belongs to each type, independently of the player's jump,
 so tuning player movement does not also choose enemy obstacle reach. Keep a
 modest hop apex under shared world gravity rather than letting enemies clear
 containment walls. Longer airtime is accepted; a separate enemy gravity would
@@ -3713,7 +3713,7 @@ triggers wait on BR's gate in `SLICE-5.md`, "Remaining event gate — issue #313
 so the schema admits none. A day-phase condition holds a due rule until its phase
 comes round, letting an author aim a beat at night without fixing a clock hour.
 
-A rule fires once. The first zombie tick at or after its time where every
+A rule fires once. The first actor tick at or after its time where every
 condition holds records the firing in the saved scenario run and applies the
 effects in the same tick, so no save can fall between them: loading can neither
 repeat nor skip a firing. Only the calendar and that record decide firing, never
@@ -3757,7 +3757,7 @@ The amalgam shares ordinary enemy decisions rather than a second lifecycle. Cont
 
 Debug spawn placement must leave room to observe an approach without embedding the body in solid geometry or changing its combat reach. See `src/debug/shamblerSpawning.ts`, `spawnActorType`; `src/bench/shamblerPlacement.ts`, `placeShamblerRing`; and `packages/engine/src/core/actorState.ts`, `actorAttackReachForDef` and `actorBodyDimensions`.
 
-A surviving amalgam attacks with a tentacle that strikes in a straight line from its core to the player's chest, at any height, within its usual reach; anything solid across the line blocks it. A creature with a long tentacle should be able to reach a player standing above it, on a roof for example, and not only one level with it. The reach stays the same, so height costs distance rather than adding range. Humanoid zombies keep their grab: horizontal reach within a band matching a standing player.
+A surviving amalgam attacks with a tentacle that strikes in a straight line from its core to the player's chest, at any height, within its usual reach; anything solid across the line blocks it. A creature with a long tentacle should be able to reach a player standing above it, on a roof for example, and not only one level with it. The reach stays the same, so height costs distance rather than adding range. Humanoid actors keep their grab: horizontal reach within a band matching a standing player.
 
 The rendered tentacle and simulation strike must share an origin and the same reach cap so the visible attack explains contact. A fixed interior point keeps a change in the player's bearing from moving the root between the core's lobes; presentation must not add simulation state. See `packages/engine/src/core/actorMotion.ts`, `withinAttackReach`; `packages/engine/src/core/fusedMassFigure.ts`, `fusedMassStrikeOrigin`; `packages/presentation/src/render/fusedMassTentaclePose.ts`, `fusedMassTentaclePose`; and `packages/presentation/src/render/mobActors.ts`, `MobActorMeshes.updateTentacle`.
 
@@ -3874,11 +3874,11 @@ crouch rules. See `packages/engine/src/core/agentPerception.ts`, `hearingTier`, 
 - **Idle voices:** Each nearby enemy lengthens an idle cue's interval, so a crowd does not become a steady stream of idle audio that gets to be too much. Radius and the density curve are authored per type. See `packages/engine/src/core/agent.ts`, `AgentController.updateIdleSound`; `packages/engine/src/core/schema/actors.ts`, `ActorSchema`; and `mods/skelly.deadvox.actors/enemies.jsonnet`, `shambler`.
 - **Shared interest:** Searching and returning bodies already act on their own memory, so recruiting them would re-arm echoes. Sharing the target and its uncertainty keeps listeners interested in the stimulus rather than the caller. The cry cooldown limits cries rather than interest, preventing ping-pong without hop damping. Persisting the last cry prevents loading from restarting the echo. Draining calls before movement prevents entity order from delaying listeners, and pending calls must not enter saves. See `packages/engine/src/core/agent.ts`, `AgentController.cryAlert`, `AgentController.announcePursuit` and `AgentController.processChainStimuli`; tuning belongs to `mods/skelly.deadvox.actors/enemies.jsonnet`, `hearingModel`.
 - **Attention and attacks:** Sight and hearing remain the authorities for choosing targets, so interest chaining must not replace visible prey. Far-hearing direction stays uncertain: a grounded listener projects it onto known terrain rather than learning the source's height. See `packages/engine/src/core/agentPerception.ts`, `seesPlayer` and `farBearingTarget`; and `packages/engine/src/core/actorMotion.ts`, `withinAttackReach`.
-- **Background steps:** Background zombies beeline in big, cheap steps. Each type's content caps how far one step moves it, because that cap, not the chase speed, sets how fast a fast type closes in while unseen. The background tick rate stays in code: it is the scheduler's cadence, saved with its phase, so it is engine timing rather than tuning. See `packages/engine/src/core/schema/actors.ts`, `ActorSchema`, and `packages/engine/src/core/actorSystem.ts`, `ActorSystem.tickBackground`.
-- **Distant attention and noise persistence:** Solar preference must not replace an active noise target. Distance alone must not make an unseen zombie pursue the player. See `packages/engine/src/core/agentHorde.ts`, `AgentHorde.updateHordes`; and `packages/engine/src/core/actorSystem.ts`, `ActorSystem.tickBackground`.
+- **Background steps:** Background actors with agents beeline in big, cheap steps. Each type's content caps how far one step moves it, because that cap, not the chase speed, sets how fast a fast type closes in while unseen. The background tick rate stays in code: it is the scheduler's cadence, saved with its phase, so it is engine timing rather than tuning. See `packages/engine/src/core/schema/actors.ts`, `ActorSchema`, and `packages/engine/src/core/actorSystem.ts`, `ActorSystem.tickBackground`.
+- **Distant attention and noise persistence:** Solar preference must not replace an active noise target. Distance alone must not make an unseen actor pursue the player. See `packages/engine/src/core/agentHorde.ts`, `AgentHorde.updateHordes`; and `packages/engine/src/core/actorSystem.ts`, `ActorSystem.tickBackground`.
 - **Horde membership:** A horde query walks only its own members, because scanning the whole store for each member makes calm hordes quadratic, and waves and crowds multiply both factors. Only a member that can still act takes part in its horde's decisions: a downed body keeps its horde and kit, but it no longer chases, senses light or pulls the group's centre, because nothing it could do would end a chase it held. Membership changes only where actors enter or leave the store or go down, so the actor lifecycle owner keeps it, and no rebuild has to rediscover what that owner already knows; a restore applies the same rule to saved bodies. A chase is recorded the moment it starts: a summary refreshed once per update would let calm members wander off a sighting their group made that update. Members keep store order, so sums and the first member's tuning, and with them saves and replays, match a full scan. See `packages/engine/src/core/agentHorde.ts`, `AgentHorde.join`; `packages/engine/src/core/actorSystem.ts`, `ActorSystem.die` and `ActorSystem.incapacitate`; and `packages/engine/src/core/agent.ts`, `AgentController.setMode`.
-- **Stimulus memory:** An individual's unreachable stimuli must not hold attention forever, and loading must not restart the wait. The choice between real time and game time remains open for BR's decision. A horde keeps a heard target until it reaches it instead (`docs/holdout.md`, "Waves and attention"). See `packages/engine/src/core/schema/actors.ts`, `ActorSchema`; and `packages/engine/src/core/agent.ts`, `AgentController.forgetIndividualStimulus`.
-- **Background cadence persistence:** Save/load resumes the background scheduler's actor phase so a mid-cycle save does not reorder attention and movement updates. See `zombie-background` in `packages/engine/src/game/session.ts`.
+- **Stimulus memory:** An individual's unreachable stimuli must not hold attention forever, and loading must not restart the wait. The choice between real time and game time remains open for BR's decision. A horde gives up a sound or light after a sustained lack of progress, not after a fixed journey time (`docs/holdout.md`, "Waves and attention"). See `packages/engine/src/core/schema/actors.ts`, `ActorSchema`; and `packages/engine/src/core/agent.ts`, `AgentController.forgetIndividualStimulus`.
+- **Background cadence persistence:** Save/load resumes the background scheduler's actor phase so a mid-cycle save does not reorder attention and movement updates. See `actor-background` in `packages/engine/src/game/session.ts`.
 
 - **Level of detail:**
 
@@ -3897,7 +3897,7 @@ crouch rules. See `packages/engine/src/core/agentPerception.ts`, `hearingTier`, 
   keeps the terrain collision authority live and avoids persisting a navigation
   field. See `packages/engine/src/core/actorSystem.ts`, `ActorSystem.tickActive`,
   `ActorSystem.tickBackground` and `ActorSystem.addHorde`; and
-  `packages/engine/src/game/session.ts`, the `zombies` and `zombie-background` scheduler systems.
+  `packages/engine/src/game/session.ts`, the `actors` and `actor-background` scheduler systems.
   Abstract hordes are a separate future system; loaded terrain remains the
   collision authority, so the current design does not persist navigation fields.
 
@@ -3953,7 +3953,7 @@ needs no authoring gate because it only copies evidence, not world state. See
 `packages/presentation/src/render/mobActors.ts`, `MobActorMeshes.poseTrace`.
 
 Calm wandering must not wreck the surroundings merely to reach a formation slot.
-Bashing follows what the zombie attends to. Prey means it bashes on every attack
+Bashing follows what the actor attends to. Prey means it bashes on every attack
 cooldown; a place it heard or was sent to means it bashes intermittently, because
 interest without visible prey is less urgent; nothing means it never bashes.
 Members gathering on another member's chase, horde release, a group drawn by a light
@@ -3979,7 +3979,7 @@ restart the hunt. See `packages/engine/src/core/agentHorde.ts`,
 `validHordeSnapshotState`; and `mods/skelly.deadvox.actors/enemies.jsonnet`, `agent`.
 
 The piece decides what a blow does (`DESIGN.md`, "Base building and electricity").
-Bashing comes from a bash strike, not movement or silhouette. A zombie must leave
+Bashing comes from a bash strike, not movement or silhouette. An actor must leave
 passable clutter alone rather than wrecking it: only an obstruction with no local
 way past warrants a blow. A landed blow commits it to the piece instead of sliding
 away. The bash interval must survive loading so a save cannot restart noise blows.
@@ -4064,9 +4064,9 @@ cannot be authored, blended or added to without a code change per animation.
   bypass support through destruction cascades. See `packages/engine/src/core/furnitureMove.ts`,
   `removalRefusal`.
 - **Doors and locks.** A matching key is the quiet route. The noisy fallback needs the door's forcing tool, not always a crowbar, so finding that tool is part of the trade. How a door yields follows from its material and its own resistance; flimsy and burglary-safe leaves need not yield alike. Forced entry destroys the lock so the breach is one-way. A leaf shows its state, because the player has to see which doors no longer hold, and how close the rest are to giving way, before trusting one: damage repaints it in steps as it grows toward breaking, and a broken leaf has its own look. The leaf's material in the shared furniture material table authors both, so a mod retunes them; the steps and redraws work as for any piece (`DESIGN.md`, "Block entities").
-- **Breach by strength.** A door leaf yields to blows by its piece's breach, so flimsy and burglary-safe leaves yield differently. A blow below the minimum strength does nothing, so a weak attacker cannot grind through by waiting; stronger blows add up until they reach the durability. A zombie's bash is its bash strike's impulse, on the same scale as a melee weapon's, so a zombie's bash and a player's strike meet the same gate; a swing that meets no zombie strikes the standing piece, leaf or furniture, in its reach, and the material selects its no-damage sound when the blow records no damage or its damage sound when it does. Every blow makes a noise zombies hear. A broken leaf stands open with its lock gone and cannot be shut, so the breach is one-way, as forcing is, and movement, sight and sound treat it as an open doorway. Damage short of breaking leaves a boarded leaf's opening sides as they were. A container's front is its body, so a blow on it damages the whole piece; on a piece that is no door leaf, the breach sets the durability its condition is measured against, and reaching it ruins the piece (`DESIGN.md`, "Damage, destruction and dismemberment"). See `packages/engine/src/core/blockEntities.ts`, `BlockEntities.bash`, `packages/engine/src/game/session.ts`, `bashPiece` and `strikePiece`, and `packages/engine/src/core/schema/furniture.ts`, `FurnitureSchema`.
+- **Breach by strength.** A door leaf yields to blows by its piece's breach, so flimsy and burglary-safe leaves yield differently. A blow below the minimum strength does nothing, so a weak attacker cannot grind through by waiting; stronger blows add up until they reach the durability. An actor's bash is its bash strike's impulse, on the same scale as a melee weapon's, so an actor's bash and a player's strike meet the same gate; a swing that meets no actor strikes the standing piece, leaf or furniture, in its reach, and the material selects its no-damage sound when the blow records no damage or its damage sound when it does. Every blow makes a noise actors hear. A broken leaf stands open with its lock gone and cannot be shut, so the breach is one-way, as forcing is, and movement, sight and sound treat it as an open doorway. Damage short of breaking leaves a boarded leaf's opening sides as they were. A container's front is its body, so a blow on it damages the whole piece; on a piece that is no door leaf, the breach sets the durability its condition is measured against, and reaching it ruins the piece (`DESIGN.md`, "Damage, destruction and dismemberment"). See `packages/engine/src/core/blockEntities.ts`, `BlockEntities.bash`, `packages/engine/src/game/session.ts`, `bashPiece` and `strikePiece`, and `packages/engine/src/core/schema/furniture.ts`, `FurnitureSchema`.
 - **Door bar.** Barring holds a door shut at the player's choice, so where to bar is a decision about which side to be on. A bar set on a shut door lies on the setter's side: that side must lift it before opening, and the far side is refused. Setting and lifting take time and both hands. The barred side is door state beside the lock, not item state, so a bar on a door survives a save and a bar item is just the thing that sets it; setting spends the item and lifting gives one back. A broken leaf loses its bar with its lock, and boarded doors take no bar. See `packages/engine/src/core/blockEntities.ts`, `BlockEntities.setBar` and `BlockEntities.liftBar`, `packages/engine/src/core/options.ts`, `heldDoorBar`, and `packages/engine/src/core/schema/items.ts`, `ItemSchema`.
-- **Forcing routes trade time against noise.** A door offers more than one forcing method so the player chooses how to pay: the crowbar's prying is slow and the quieter route, the sledgehammer's hammering is fast and the louder one, and it is heavy and two-handed to carry. Each method names its own strike sound and times, so the choice is content, and the noise reaches zombies through the same hearing as any sound. Forcing by method and destroying a leaf by damage stay separate, so boarded doors and bashing leave this choice alone. See `packages/engine/src/core/prying.ts`, `pryPlan`, and `packages/engine/src/core/agentPerception.ts`, `hearPlayer`.
+- **Forcing routes trade time against noise.** A door offers more than one forcing method so the player chooses how to pay: the crowbar's prying is slow and the quieter route, the sledgehammer's hammering is fast and the louder one, and it is heavy and two-handed to carry. Each method names its own strike sound and times, so the choice is content, and the noise reaches actors through the same hearing as any sound. Forcing by method and destroying a leaf by damage stay separate, so boarded doors and bashing leave this choice alone. See `packages/engine/src/core/prying.ts`, `pryPlan`, and `packages/engine/src/core/agentPerception.ts`, `hearPlayer`.
 - **Cutting.** A torch strike is an ordinary blow everywhere: a cutting tool strikes with its own strength and damage kind, and the target's resistance to that kind, reduced in the one step terrain and pieces share (`DESIGN.md`, "Damage, destruction and dismemberment"), decides what it cuts. So a cut has no authored time; it follows from the blows against the target's durability. Other cutters are values, not rules: each tool strikes with its own kind and strength, and metal's cut resistance and minimum strength already keep a hacksaw off steel cells. Every metal block cuts, with no opt-out, because a block that should not is honestly a different material, which is content and changes no code. Steel shrugs off the hand-struck kinds so that only heat really gets in, and a brute's bash holds against a steel door or roof hatch, since one that bashed through would make that false. An actor strong enough to rip a steel door off gets through by its own blow strength, never by lowering steel's resistance (#2056). Plastic takes heat whole, so a torch melts through it fastest, as players expect. Timber resists heat fully, and wood offers a door no cut method, only because a torch does not yet set timber burning through the cell-fire owner (#2046).
 - **Cutting cells.** A cut is a run of blows on the chosen cell. The torch draws its gas over the Sim seconds it works, at its rate per Game hour (`DESIGN.md`, "Light"), spent a strike at a time, because per-strike use falls out of strikes being blows; a cut won't start without gas for one strike and stops when the cartridge runs dry. The menu offers Cut wherever the torch can cut the target, gas or not, because an empty cartridge is a state, as an empty magazine is, and the start check already gives the reason; one check stays one check. Crafting with a fuelled tool spends by the same rate, over the craft's time, when the craft finishes. A part-done cut is the cell's retained damage, which is already saved per cell, so the cut resumes for free: it shows its cracks, survives a save, any torch carries it on, and repair undoes it. What the cell held falls with no warning, as a sledgehammer on a joist gives none. A cut is a long task, so it speeds time up as taking a piece apart does. A cell whose rubble has no room stands with its damage. See `packages/engine/src/core/cellCutting.ts`, `cellCutPlan`, `packages/engine/src/core/longAction.ts`, `LongActions.beginCutting`, and `packages/engine/src/core/crafting.ts`, `craftFuel`.
 - **Cutting steel pieces.** Steel pieces take torch blows like cells in the next round under #2046, and a steel door cut through is broken open one-way, as a bash break is. Until then a steel door's cut is a forcing method, a flame-cutting quality apart from a knife's `cutting`, whose finished cut spends the method's own gas from the torch's swappable cartridge, so one torch does not settle every cut door. The amount stays on the method, because it prices the door's cut rather than the torch's work time. Refilling a cartridge is direction only, with no source yet. See `packages/engine/src/core/prying.ts`, `pryPlan`, `packages/engine/src/core/longAction.ts`, `LongActions.beginForcing`, and `packages/engine/src/core/schema/furniture.ts`, `DoorForcingSchema`.
@@ -4388,7 +4388,7 @@ play, not only decorate it.
   a cue to the current season. What it does in play:
   - **Cover:** passable opaque foliage conceals without trapping you; solid
     trunks and branches also obstruct movement. Content properties govern
-    movement and visibility for player, zombies and physical bodies alike.
+    movement and visibility for player, actors and physical bodies alike.
     Passive cover remains world geometry while
     crouch is player state, so the stance does not change foliage opacity; this
     keeps visibility rules attached to the obstacle rather than making scenery
@@ -4486,7 +4486,7 @@ The current state of the look, and its open items, are in [GRAPHICS.md](GRAPHICS
   through it can leave disconnected slivers above an otherwise complete composited disc. Both camera owners use
   authored near-plane policy supplied by the engine, rather than protecting only the optical adapter. See `packages/engine/src/core/schema/graphics.ts`,
   `GraphicsTuningSchema`; `packages/presentation/src/presentation/engine.ts`, `createEngine`; and `packages/presentation/src/render/hands.ts`, `HeldItems`.
-- **Optic presentation tuning is content:** the player view and lens-edge controls remain content-owned so look nudges do not require a code round. See `packages/mods/skelly.graphics/graphics.jsonnet`, `graphics`; `packages/engine/src/core/schema/graphics.ts`, `GraphicsTuningSchema`; and `packages/presentation/src/render/opticLens.ts`, `OPTIC_LENS_SHADER`.
+- **Optic presentation tuning is content:** the player view and lens-edge controls remain content-owned so look nudges do not require a code round. See `packages/mods/skelly.graphics/graphics.jsonnet`, `graphics`; `packages/engine/src/core/schema/graphics.ts`, `GraphicsTuningSchema`; and `packages/presentation/src/render/opticSight.ts`, `opticApertureUniforms` and `opticReticleUniforms`.
 - **Optic eye relief is authored per optic so imperfect alignment reads at 1x:** the dot marks the shot direction and drifts against the housing by the eye's lateral offset over the relief, so a long relief hides the sway that skill is meant to fade. See `packages/skelly-assets/models/guns/tables/opticPresentation.jsonnet`; and `packages/presentation/src/render/hands.ts`, `HeldItems.poseOptic`.
 - **The optic window has no drawn border:** the optic's own housing already frames the view, and a second frame
   hides more of the scene. At unity a replacement image keeps nearby gun features, as a real 1× sight does, but
@@ -4516,6 +4516,11 @@ The current state of the look, and its open items, are in [GRAPHICS.md](GRAPHICS
   difference, including at unity power. Do not recenter the reticle to hide it. See `packages/engine/src/core/adsView.ts`,
   `adsCameraEye`; `packages/engine/src/core/firearmsSkill.ts`, `firearmsSkillEffects`; `packages/engine/src/core/aim.ts`, `AimController`; and
   `packages/engine/src/core/opticView.ts`, `projectOpticReticle`.
+- **The reticle is drawn at display resolution:** a hairline mark is thinner than a scene texel at a low render scale,
+  so drawn into the scaled scene it fades or breaks up. The marks take no bloom or drug blur: they sit in the
+  eyepiece, in front of the scene.
+  See `packages/presentation/src/render/opticSight.ts`, `OPTIC_RETICLE_GLSL`; and
+  `packages/presentation/src/render/moodOutput.ts`, `createMoodOutputPass`.
 - **Day and night** follow one sun model derived from the base pack's latitude,
   fixed date and nautical twilight. The sky and fog follow the resulting phases;
   light and night looks blend through dusk and dawn, and a flashlight matters
@@ -4537,13 +4542,13 @@ The current state of the look, and its open items, are in [GRAPHICS.md](GRAPHICS
 - **Far terrain:** chunks beyond the near radius switch to low-detail meshes.
   The targets are 128 m near detail and 512 m or more of far terrain; to be
   measured.
-- **Zombie bodies:** an actor moving off-screen must not come back with stale
+- **Actor bodies:** an actor moving off-screen must not come back with stale
   bones or snap by the distance it moved while culled, and an actor taking over
   a reused slot after a despawn or streamed unload must not draw with the
   previous actor's pose. See `packages/presentation/src/render/mobActors.ts`,
   `MobActorMeshes.syncActor`, `test/runnerRenderContinuity.test.ts`,
   `runEngagement`, and `test/mobActors.test.ts`, `MobActorMeshes`.
-- **Far zombie bodies draw at full detail:** a coarser mesh for distant bodies
+- **Far actor bodies draw at full detail:** a coarser mesh for distant bodies
   cut submitted geometry but showed no repeatable whole-frame GPU saving, measured
   at two crowd sizes under fixed and adaptive render scale. Any later coarse path
   keeps the full skeleton, parts and joint contacts, so severing and stump gore
@@ -4619,7 +4624,7 @@ decoration.
   many there are, and what they're doing. Sounds come from their source; walls
   muffle sound travelling through the world, so the player can hear danger
   before seeing it. A player's own source moves with them. Noise events (see
-  [Combat and noise](#combat-and-noise)) keep that source position for zombie
+  [Combat and noise](#combat-and-noise)) keep that source position for actor
   hearing and the shared occlusion model.
 - **A shambler's presence should be audible even when it stands still.** It
   should sometimes moan or groan so the player can hear that one is there.

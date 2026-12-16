@@ -1,5 +1,5 @@
 import { consumed } from '../../../../tools/content/lib/built-pack.ts';
-import modelsReadables from '../models-readables.json' with { type: 'json' };
+import modelsReadables from '../models-readables.content.ts';
 
 const release = consumed('skelly.readables', [modelsReadables]);
 

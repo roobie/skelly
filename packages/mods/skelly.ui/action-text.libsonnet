@@ -13,7 +13,7 @@
     foodPoisoning: 'food poisoning',
     grenade: 'a grenade',
     bearTrap: 'a bear trap',
-    actor: 'a zombie',
+    actor: 'an attacker',
   },
   play: {
     restRefused: "Can't rest: {reason}",
