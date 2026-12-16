@@ -262,8 +262,8 @@ const boxDistanceMetres = (player: ReachGeometry, { min, max }: ModelBox): numbe
 
 /**
  * Some one part box is both within the limit and along a clear line, as furniture is, so a wall can't be worked
- * through and a near part behind it can't borrow a far visible one. The line ignores this vehicle's own cells (its
- * rasterized body would hide every part it is reached at) but not another vehicle's.
+ * through and a near part behind it can't borrow a far visible one. The line ignores this vehicle's own pieces (they
+ * would hide every part it is reached at) but not another vehicle's.
  */
 export const vehicleInReach = (player: ReachGeometry, vehicleId: number, boxes: readonly ModelBox[]): boolean => {
   const { obstacles } = player;

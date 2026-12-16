@@ -1,4 +1,4 @@
-import type { TurnedBox } from './convexQuery.ts';
+import type { ConvexPiece, TurnedBox } from './convexQuery.ts';
 import type { Vec3 } from './coords.ts';
 import type { RayAt, RayShape } from './raycast.ts';
 import type { VehicleOccupancy } from './vehicleOccupancy.ts';
@@ -33,6 +33,8 @@ export interface VehicleSolids {
   ) => VehicleContact | undefined;
   /** Whether the box strictly overlaps a piece, but of the build `except` names; touching does not. */
   readonly overlaps: (min: Readonly<Vec3>, max: Readonly<Vec3>, except?: number) => boolean;
+  /** The pieces the box strictly overlaps, themselves, so a caller can tell the ones it started in from the rest. */
+  readonly overlapping: (min: Readonly<Vec3>, max: Readonly<Vec3>) => readonly ConvexPiece[];
 }
 
 /** Rounding in a normal that sits exactly on the limit, so an inclusive limit holds for a face built to it. */
@@ -67,6 +69,7 @@ export const vehicleSolids = (
     return hit && { fraction: hit.fraction, normal: hit.normal, steep: hit.steep, away: hit.away };
   },
   overlaps: (min, max, except) => occupancy.overlappingHulls(boxInMetres(min, max, blockSize), except).length > 0,
+  overlapping: (min, max) => occupancy.overlappingPieces(boxInMetres(min, max, blockSize)),
 });
 
 /**

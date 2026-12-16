@@ -259,10 +259,17 @@ export class VehicleOccupancy {
    * A build named in `except` is not asked, as a seat's own build is not what stands between it and the ground.
    */
   overlappingHulls(box: TurnedBox, except?: number): HullId[] {
+    return this.overlapping(box, except).map(({ id }) => id);
+  }
+
+  /** The pieces `overlappingHulls` names, themselves: the same objects while the builds stand as they are. */
+  overlappingPieces(box: TurnedBox, except?: number): ConvexPiece[] {
+    return this.overlapping(box, except).map(({ piece }) => piece);
+  }
+
+  private overlapping(box: TurnedBox, except?: number): PlacedHull[] {
     const { min, max } = turnedBoxBounds(box);
-    return this.standingHulls(min, max, except)
-      .filter(({ piece }) => boxRelation(box, piece) === 'penetrating')
-      .map(({ id }) => id);
+    return this.standingHulls(min, max, except).filter(({ piece }) => boxRelation(box, piece) === 'penetrating');
   }
 
   /**

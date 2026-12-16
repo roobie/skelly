@@ -48,6 +48,7 @@ const solidsOver = (pieces: readonly ConvexPiece[], degrees = 45): VehicleSolids
     return first;
   },
   overlaps: (min, max) => pieces.some((piece) => boxRelation(boxOf(min, max), piece) === 'penetrating'),
+  overlapping: (min, max) => pieces.filter((piece) => boxRelation(boxOf(min, max), piece) === 'penetrating'),
 });
 
 /** The corners of a box, turned about the vertical by `yaw`, as a convex piece. */
@@ -107,17 +108,19 @@ const walk = (
     ticks,
     each = () => undefined,
     terrain = FLOOR,
+    stepHeight = 0.5,
   }: {
     velocity: readonly [number, number];
     ticks: number;
     each?: () => void;
     terrain?: (x: number, y: number, z: number) => boolean;
+    stepHeight?: number;
   },
 ): void => {
   for (let tick = 0; tick < ticks; tick++) {
     body.vel[0] = vx;
     body.vel[2] = vz;
-    stepBody(body, DT, terrain, { gravity: 9.81, stepHeight: 0.5, vehicles });
+    stepBody(body, DT, terrain, { gravity: 9.81, stepHeight, vehicles });
     each();
   }
 };
@@ -236,23 +239,56 @@ describe('a body walking into a vehicle piece', () => {
     expect(body.pos[1]).toBeCloseTo(0, 3);
   });
 
-  it('does not climb a terrain ledge up into a piece hanging over it', () => {
+  describe('climbing a terrain ledge of one step', () => {
+    // A ledge one block high, which a step of a block climbs; the awning is above the standing body but within the lifted one.
+    const ledge = (x: number, y: number): boolean => y < 0 || (x >= 0 && y < 1);
     const awning = block([-1, 1.85, -1], [3, 1.9, 1]);
-    const terrain = (x: number, y: number): boolean => y < 0 || (x >= 0 && y < 0.3);
-    const body = standing([-1, 0, 0], true);
-    walk(body, solidsOver([awning]), { velocity: [3, 0], ticks: 60, terrain });
-    expect(body.pos[0] + body.halfWidth).toBeLessThanOrEqual(0 + CONTACT_SKIN);
-    expect(body.pos[1]).toBeCloseTo(0, 3);
+    const climb = (pieces: readonly ConvexPiece[]): Body => {
+      const body = standing([-0.32, 0, 0], true);
+      walk(body, solidsOver(pieces), { velocity: [3, 0], ticks: 1, terrain: ledge, stepHeight: 1 });
+      return body;
+    };
+
+    it('climbs it where nothing hangs over it', () => {
+      expect(climb([]).pos[1]).toBeCloseTo(1, 3);
+    });
+
+    it('is stopped by the ledge, not lifted into a piece hanging over it', () => {
+      const body = climb([awning]);
+      expect(body.pos[1]).toBeCloseTo(0, 3);
+      expect(body.pos[0] + body.halfWidth).toBeLessThanOrEqual(0 + CONTACT_SKIN);
+      // A refused step leaves the terrain's own stop, as a ledge too high does; a step made and undone after the fact would keep the speed.
+      expect(body.vel[0]).toBe(0);
+    });
   });
 
-  it('never ends inside a piece that only the move terrain left to it runs into', () => {
+  describe('a move the terrain cuts short beside a post', () => {
     // The diagonal move passes below the post, but a wall in z leaves the x move, which does not.
     const post = block([0.5, 0, 0.4], [0.7, 2, 0.45]);
     const terrain = (_x: number, y: number, z: number): boolean => y < 0 || (z >= 1 && y < 3);
-    const body = standing([0, 0, 0.6], true);
-    walk(body, solidsOver([post]), { velocity: [27, 27], ticks: 1, terrain });
-    expect(boxRelation(boxOfBody(body), post)).not.toBe('penetrating');
-    expect(body.pos[0]).toBeGreaterThan(0);
+    const run = (pieces: readonly ConvexPiece[]): Body => {
+      const body = standing([0, 0, 0.6], true);
+      walk(body, solidsOver(pieces), { velocity: [27, 27], ticks: 1, terrain });
+      return body;
+    };
+
+    it('never ends inside a piece that only the move terrain left to it runs into', () => {
+      const body = run([post]);
+      expect(boxRelation(boxOfBody(body), post)).not.toBe('penetrating');
+      expect(body.pos[0]).toBeGreaterThan(0);
+    });
+
+    it('is held by that piece even while it escapes another it starts inside', () => {
+      const base = block([-0.5, 0, 0.2], [0.2, 2, 0.8]);
+      expect(boxRelation(boxOfBody(standing([0, 0, 0.6])), base)).toBe('penetrating');
+      const body = run([base, post]);
+      expect(boxRelation(boxOfBody(body), post)).not.toBe('penetrating');
+      expect(body.pos[0]).toBeGreaterThan(0);
+    });
+
+    it('loses its way into the piece it is stopped by, as the first contact does', () => {
+      expect(run([post]).vel[0]).toBeLessThanOrEqual(0);
+    });
   });
 
   it('moves exactly as it does without vehicles where no piece comes near', () => {

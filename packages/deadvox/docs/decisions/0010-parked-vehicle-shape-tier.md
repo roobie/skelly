@@ -33,7 +33,8 @@ concave and close their hollows.
 ## Movement meets the hulls, cells stay conservative
 
 Whatever decides whether a body fits, sees or reaches past a parked vehicle meets its hulls, and terrain stays on
-cells. Cell snapping is what made parked vehicles collide larger than they look, so one clearance channel left on cells
+cells. That covers a seat's exit, which no bounding box vetoes, and a door or hatch, which a body or block holds only
+where the part's own pieces overlap it, shut or in the swing. Cell snapping is what made parked vehicles collide larger than they look, so one clearance channel left on cells
 would keep the defect, and a body could pass a gap one channel admits and another refuses, which traps it. The cell
 channel stays for readers that need a conservative cover, such as placement and landing. A body with an exact shape of
 its own still meets the cells a vehicle fills.

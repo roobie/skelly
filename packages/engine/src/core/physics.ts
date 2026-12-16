@@ -578,40 +578,50 @@ const slideAlong = ([x, z]: readonly [number, number], walls: readonly Readonly<
  * Moves a body horizontally over blocks, whose ledges it may step up, where a sweep has found the way clear of vehicle
  * pieces. Terrain may stop one axis of the move, and what is left of it can run into a piece the whole move passed, and
  * a step up lifts the body where the sweep did not look: so the way actually taken is swept again, and a body that
- * would end in a piece goes as far as the piece lets it. False when a piece stopped it.
+ * would end in a piece goes as far as the piece lets it. The answer is the piece that stopped the move, the first
+ * sweep's or the corrected way's, with what is left of the move; none when the move was whole or a piece held it back.
  */
-const walkOverBlocks = (ctx: MoveContext, vehicles: VehicleSolids, [dx, dz]: readonly [number, number]): boolean => {
+interface Stopped {
+  readonly contact: VehicleContact;
+  readonly rest: [number, number];
+}
+
+const walkOverBlocks = (
+  ctx: MoveContext,
+  vehicles: VehicleSolids,
+  rest: readonly [number, number],
+  first: VehicleContact | undefined,
+): Stopped | undefined => {
   const { body } = ctx;
+  const share = first ? stopShare(first, [rest[0], 0, rest[1]]) : 1;
+  const [dx, dz] = [rest[0] * share, rest[1] * share];
   const from: Vec3 = [...body.pos];
   const velocity: Vec3 = [...body.vel];
-  const restore = (): false => {
+  const restore = (): undefined => {
     [body.pos[0], body.pos[1], body.pos[2]] = from;
     [body.vel[0], body.vel[1], body.vel[2]] = velocity;
-    return false;
   };
-  if (bodyOverlapsVehicles(body, vehicles)) {
-    moveHorizontal(ctx, 0, dx);
-    moveHorizontal(ctx, 2, dz);
-    return true; // escaping a piece the body starts in is never held by it
-  }
+  // Escaping a piece the body starts in is never held by it; every other piece still is.
+  const startedIn = new Set(vehicles.overlapping(boxMin(body), boxMax(body)));
+  const inAnother = () => vehicles.overlapping(boxMin(body), boxMax(body)).some((piece) => !startedIn.has(piece));
   moveHorizontal(ctx, 0, dx);
   moveHorizontal(ctx, 2, dz);
   const lifted = body.pos[1] !== from[1];
   const taken: Vec3 = [body.pos[0] - from[0], 0, body.pos[2] - from[2]];
   const contact = lifted ? undefined : sweepFrom(body, from, vehicles, taken);
-  if (!(contact || bodyOverlapsVehicles(body, vehicles))) {
-    return true;
+  if (!(contact || inAnother())) {
+    return first && { contact: first, rest: [rest[0] * (1 - share), rest[1] * (1 - share)] };
   }
   restore();
-  if (contact) {
-    const share = stopShare(contact, taken);
-    moveHorizontal(ctx, 0, taken[0] * share);
-    moveHorizontal(ctx, 2, taken[2] * share);
-    if (bodyOverlapsVehicles(body, vehicles)) {
-      restore();
-    }
+  if (!contact) {
+    return undefined;
   }
-  return false;
+  const toContact = stopShare(contact, taken);
+  moveHorizontal(ctx, 0, taken[0] * toContact);
+  moveHorizontal(ctx, 2, taken[2] * toContact);
+  return inAnother()
+    ? restore()
+    : { contact, rest: [rest[0] - (body.pos[0] - from[0]), rest[1] - (body.pos[2] - from[2])] };
 };
 
 /** The first piece the body meets moving by `displacement` from `at`, where the body is left standing. */
@@ -638,12 +648,12 @@ const walkAmongVehicles = (ctx: MoveContext, vehicles: VehicleSolids, dx: number
   const walls: Vec3[] = [];
   for (let pass = 0; pass < MAX_SLIDES && Math.hypot(...rest) > NO_MOVE; pass++) {
     const move: Vec3 = [rest[0], 0, rest[1]];
-    const contact = vehicles.sweep(boxMin(body), boxMax(body), move);
-    const share = contact ? stopShare(contact, move) : 1;
-    if (!(walkOverBlocks(blocks, vehicles, [rest[0] * share, rest[1] * share]) && contact)) {
+    const stopped = walkOverBlocks(blocks, vehicles, rest, vehicles.sweep(boxMin(body), boxMax(body), move));
+    if (!stopped) {
       return;
     }
-    rest = [rest[0] * (1 - share), rest[1] * (1 - share)];
+    const { contact } = stopped;
+    ({ rest } = stopped);
     if (ctx.grounded && ctx.stepHeight > 0 && tryStepUp(ctx, rest)) {
       return;
     }
