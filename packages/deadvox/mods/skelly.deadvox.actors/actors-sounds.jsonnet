@@ -21,7 +21,7 @@ local shamblerStep(id, surface, variants) =
     variants, 0.34, [0.68, 0.82], [0.9, 1.1], 0.12,
   ) + { debugHint: spawnShamblers };
 
-// Every actor type voices the shambler recordings, pitched and levelled per type.
+// The enemies in this pack share the shambler recordings, pitched and levelled per type.
 local voiceVariants = {
   idle: numbered('shambler-idle', [1, 2, 3]),
   alert: numbered('shambler-alert', [4, 5, 6]),

@@ -1,7 +1,7 @@
 {
   "mods": [
     {
-      "detail": "Actors deal less damage, move slower, sense less and fall sooner.",
+      "detail": "Enemies deal less melee damage, move slower, sense less and fall sooner.",
       "id": "skelly.deadvox.beginner",
       "label": "Beginner"
     }

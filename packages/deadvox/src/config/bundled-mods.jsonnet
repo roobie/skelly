@@ -3,7 +3,7 @@
     {
       id: 'skelly.deadvox.beginner',
       label: 'Beginner',
-      detail: 'Actors deal less damage, move slower, sense less and fall sooner.',
+      detail: 'Enemies deal less melee damage, move slower, sense less and fall sooner.',
     },
   ],
 }
