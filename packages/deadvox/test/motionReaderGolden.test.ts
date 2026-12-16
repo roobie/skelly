@@ -2,8 +2,7 @@
 // previous reader (per-part axis, stroke and turn, and a rearward/dwell/forward cycle) over the guns with an action
 // and the vehicles with a moving fitting it was recorded against, so a drift in either shows as a pose or a time that
 // moved. The assault rifle and the classic 4×4 are absent: their models were rebuilt after the previous reader was gone,
-// so nothing can record what that reader made of them. A fitting redrawn the same way keeps its recording in the
-// fixture, unread, until the fixture is recorded again.
+// so nothing can record what that reader made of them; the hatches a later release redrew are absent for the same reason.
 import { buildRegistry, loadVehicleBlueprint, ModelSchema } from '@skelly/engine/content';
 import { actionStrokeTimes, type FirearmMode } from '@skelly/engine/internal/core/firearmAction.ts';
 import { actionCycleSeconds, actionOpenSeconds, actionPhaseSeconds, ejectSeconds } from '@skelly/engine/inventory';
@@ -33,16 +32,6 @@ import { modFileBytes } from './modFile.ts';
 const METRES = 1e-6;
 const SECONDS = 1e-9;
 const SAMPLES = 20;
-/** Fittings, as `vehicle.fitting`, whose hinges a later assets release redrew, so the recording no longer describes them. */
-const REDRAWN_FITTINGS = new Set([
-  'hatchback.tailgate',
-  'hatchback.bonnet',
-  'cv9040.driver_hatch',
-  'apc.driver_hatch',
-  'apc.turret_hatch',
-  'apc.squad_hatch_near',
-  'apc.squad_hatch_far',
-]);
 
 type Matrices = Record<string, number[]>;
 interface GunGolden {
@@ -220,16 +209,15 @@ describe('vehicle fittings match the previous reader', () => {
       string,
       Record<string, { points: Vec3[]; samples: { clock: number; points: number[][] }[] }>
     >;
-    expect(Object.keys(vehicles).length).toBeGreaterThan(0);
+    let compared = 0;
     for (const [vehicle, fittings] of Object.entries(vehicles)) {
       const placed = loadVehicleBlueprint(registry, vehicle).fittings;
-      for (const [fitting, { points, samples }] of Object.entries(fittings).filter(
-        ([id]) => !REDRAWN_FITTINGS.has(`${vehicle}.${id}`),
-      )) {
+      for (const [fitting, { points, samples }] of Object.entries(fittings)) {
         const motion = placed.find(({ id }) => id === fitting)?.motion;
         expect(motion, `${vehicle} ${fitting} moves`).toBeDefined();
         for (const { clock, points: expected } of samples) {
           points.forEach((point, i) => {
+            compared += 1;
             expect(
               deviation(posePoint(motion!, point, clock), expected[i]!),
               `${vehicle} ${fitting} ${i}@${clock}`,
@@ -238,5 +226,6 @@ describe('vehicle fittings match the previous reader', () => {
         }
       }
     }
+    expect(compared).toBeGreaterThan(0);
   });
 });
