@@ -100,12 +100,8 @@ describe('continuation from a fresh harness', () => {
         const bench = benchOf(options);
         driveAt(bench, HATCHBACK, 14, 4);
         bench.addPerson('a', [0, 0, 1.2]);
+        trapAtStart(bench, 'a');
         return bench;
-      },
-      script: (bench) => {
-        if (bench.tick === 0 || (bench.layer.inSolve('a') && !bench.layer.isHeld('a') && bench.tick < 20)) {
-          bench.layer.hold('a');
-        }
       },
     };
     const released: number[] = [];
@@ -168,27 +164,33 @@ const HIGH: readonly [number, number] = [1.15, 1.7];
 const WEAK = 0.1;
 const STRONG = 14;
 
-/** Holds the person in a trap until it first releases, as the game's trap does while the person is in the solve. */
-const trapped =
-  (id: string) =>
-  (bench: ImpactBench): void => {
-    if (bench.tick === 0 || (bench.layer.inSolve(id) && !bench.layer.isHeld(id) && bench.tick < 20)) {
-      bench.layer.hold(id);
-    }
-  };
+/**
+ * Puts the person in a trap from the start: its first proxy is held, exactly as a restored hold is, and nothing holds it
+ * again once it releases.
+ */
+const trapAtStart = (bench: ImpactBench, id: string): void => {
+  const saved = bench.layer.state();
+  bench.layer.restoreState({
+    ...saved,
+    participants: saved.participants.map((one) => (one.id === id ? { ...one, held: true } : one)),
+  });
+};
 
 /**
  * The decisions of a run saved after tick `at` (or never when `at` is none) and carried on in a fresh harness: the
  * steps a trap released on, and each strike by build and episode in order. Pressure rows beside them and the step a weak
  * contact first strikes on are not compared: a fresh solver has lost the contact impulse a slow press warm-started from,
- * so a contact near the noise floor may begin a step either side.
+ * so a contact near the noise floor may begin a step either side. `struckBeforeSave` is how many of the decisive
+ * strikes the first harness had logged when it was saved, which says where the save fell among them.
  */
 const decisionsAcrossSave = (scene: Scene, at: number | undefined) => {
   const released: number[] = [];
   const options = { onRelease: (_id: string, step: number) => released.push(step) };
   let bench = scene.make(options);
   const struck = (from: ImpactBench) =>
-    from.layer.records.filter(({ kind }) => kind === 'strike').map(({ buildId, episode }) => ({ buildId, episode }));
+    from.layer.records
+      .filter(({ kind }) => kind === 'strike')
+      .map(({ buildId, episode, step }) => ({ buildId, episode, step }));
   const before: ReturnType<typeof struck> = [];
   if (at !== undefined) {
     run(bench, scene, at);
@@ -196,7 +198,15 @@ const decisionsAcrossSave = (scene: Scene, at: number | undefined) => {
     bench = ImpactBench.resume({ api: benchApi, ...options }, bench.snapshot());
   }
   run(bench, scene, TOTAL);
-  return { released, strikes: [...before, ...struck(bench)] };
+  // A freed person is touched again by builds still creeping at it, which a fresh solver may or may not log at the noise
+  // floor: only the strikes up to the release are decisions.
+  const decisive = ({ step }: { step: number }) => step <= (released[0] ?? Number.POSITIVE_INFINITY);
+  const strikes = [...before, ...struck(bench)].filter(decisive);
+  return {
+    released,
+    strikes: strikes.map(({ buildId, episode }) => ({ buildId, episode })),
+    struckBeforeSave: before.filter(decisive).length,
+  };
 };
 
 describe('builds striking one trapped person in turn', () => {
@@ -208,32 +218,45 @@ describe('builds striking one trapped person in turn', () => {
       inBand(bench, 3 - upperId, LOW, { speed: WEAK, gap: 0.01 });
       inBand(bench, upperId, HIGH, { speed: upperSpeed, gap: upperGap });
       bench.addPerson('a', [0, 0, 0]);
+      trapAtStart(bench, 'a');
       return bench;
     },
-    script: trapped('a'),
   });
+
+  const decisions = (scene: Scene, at: number | undefined) => {
+    const { released, strikes, struckBeforeSave } = decisionsAcrossSave(scene, at);
+    return { decided: { released, strikes }, struckBeforeSave };
+  };
 
   it.each([1, 2])(
     'releases the trap once and only for the damaging contribution, whichever build id struck it (%i)',
     (strongId) => {
-      const struck = pair(strongId, STRONG, 3);
-      const bothWeak = pair(strongId, WEAK, 0.4);
-      expect(decisionsAcrossSave(bothWeak, undefined).released, 'two weak hits release nothing').toEqual([]);
-      const { released, strikes } = decisionsAcrossSave(struck, undefined);
+      const bothWeak = decisions(pair(strongId, WEAK, 0.02), undefined).decided;
+      expect(new Set(bothWeak.strikes.map(({ buildId }) => buildId)), 'both weak builds struck it').toEqual(
+        new Set([1, 2]),
+      );
+      expect(bothWeak.released, 'two weak hits release nothing').toEqual([]);
+      const { released, strikes } = decisions(pair(strongId, STRONG, 3), undefined).decided;
       expect(released, 'the strong hit releases it, once').toHaveLength(1);
       expect(new Set(strikes.map(({ buildId }) => buildId)), 'both builds struck it').toEqual(new Set([1, 2]));
     },
   );
 
   it.each([1, 2])(
-    'releases at the same steps whenever it is saved between the builds windows closing, build %i the strong one',
+    'releases at the same steps whenever it is saved, before, between and after the builds strikes, build %i the strong one',
     (strongId) => {
       const scene = pair(strongId, STRONG, 3);
-      const whole = decisionsAcrossSave(scene, undefined);
-      expect(whole.released).toHaveLength(1);
+      const whole = decisions(scene, undefined);
+      expect(whole.decided.released).toHaveLength(1);
+      const saves = new Set<number>();
       for (let at = 2; at <= 24; at += 1) {
-        expect(decisionsAcrossSave(scene, at), `saved after tick ${at}`).toEqual(whole);
+        const across = decisions(scene, at);
+        expect(across.decided, `saved after tick ${at}`).toEqual(whole.decided);
+        saves.add(across.struckBeforeSave);
       }
+      expect([...saves].sort(), 'saves fall before the first strike, between the two and after both').toEqual([
+        0, 1, 2,
+      ]);
     },
   );
 
@@ -246,15 +269,19 @@ describe('builds striking one trapped person in turn', () => {
         inBand(bench, 2, MIDDLE, { speed: WEAK, gap: 0.015 });
         inBand(bench, 3, HIGH, { speed: STRONG, gap: 3 });
         bench.addPerson('a', [0, 0, 0]);
+        trapAtStart(bench, 'a');
         return bench;
       },
-      script: trapped('a'),
     };
-    const whole = decisionsAcrossSave(rolling, undefined);
-    expect(whole.released).toHaveLength(1);
-    expect(whole.strikes).toHaveLength(3);
+    const whole = decisions(rolling, undefined);
+    expect(whole.decided.released).toHaveLength(1);
+    expect(whole.decided.strikes).toHaveLength(3);
+    const saves = new Set<number>();
     for (let at = 2; at <= 36; at += 1) {
-      expect(decisionsAcrossSave(rolling, at), `saved after tick ${at}`).toEqual(whole);
+      const across = decisions(rolling, at);
+      expect(across.decided, `saved after tick ${at}`).toEqual(whole.decided);
+      saves.add(across.struckBeforeSave);
     }
+    expect([...saves].sort(), 'saves fall between every pair of strikes').toEqual([0, 1, 2, 3]);
   });
 });
