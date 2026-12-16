@@ -39,6 +39,10 @@ describe('compression', () => {
     expect(compression(push('build:1', 0, 1, 100), push('build:1', 0, 1, 100), push('build:1', 0, 1, 50))).toBe(0);
   });
 
+  it('sums the points of one source before it opposes another', () => {
+    expect(compression(push('build:1', 0, 1, 100), push('build:1', 0, 1, 100), push('terrain', 0, -1, 150))).toBe(150);
+  });
+
   it('is nothing for pushes at right angles or at an acute angle, and for another participant pushing', () => {
     expect(compression(push('build:1', 0, 1, 100), push('build:2', 1, 0, 100))).toBe(0);
     expect(compression(push('build:1', 0, 1, 100), push('build:2', 0.6, 0.8, 100))).toBe(0);
@@ -143,6 +147,7 @@ describe('ParticipantPressure', () => {
     const outcome = pressure.step(step(0, { anchored: true, compression: ANCHORED }));
     expect(outcome.release).toBe(false);
     expect(outcome.applied).toHaveLength(1);
+    expect(outcome.newtons).toBeGreaterThan(0);
     expect(pressure.waiting).toBe(false);
   });
 
@@ -172,6 +177,7 @@ describe('ParticipantPressure', () => {
     );
     expect(early.some(({ release }) => release)).toBe(false);
     expect(appliedBy(early)).toHaveLength(1);
+    expect(pressure.waiting).toBe(true);
     const late = pressure.step(step(deadline + 3, { anchored: true, commits: [crush(STRONG)] }));
     expect(late.release).toBe(true);
   });
@@ -189,6 +195,7 @@ describe('ParticipantPressure', () => {
       ),
     );
     expect(outcomes.filter(({ release }) => release)).toHaveLength(1);
+    expect(pressure.waiting).toBe(false);
     const later = pressure.step(step(deadline + 1, { anchored: false, commits: [crush(STRONG, 1)] }));
     expect(later.release).toBe(false);
   });

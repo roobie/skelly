@@ -41,22 +41,57 @@ a person is never inside a wall.
 
 Any extra collider on a car's body reorders the solver's contacts, and that changed how a car met a step on the replay
 surfaces. A car with nobody near must drive exactly as it does without the layer, so `src/debug/driveSpike/carImpact.ts`,
-`CarImpact`, adds the wheels' boxes only while `ImpactLayer.hasNeighbour` says a person is within reach, and the reach
-counts the gear's boxes whether or not they are in the solve. Terrain and hulls have collision groups of their own
-(`src/vehicleImpact/groups.ts`) because Rapier enables a pair when either collider's active types allow it.
+`CarImpact`, adds the wheels' boxes only while `ImpactLayer.isActive` says the reach decision put the car in a component
+with a person. Terrain and hulls have collision groups of their own (`src/vehicleImpact/groups.ts`) because Rapier
+enables a pair when either collider's active types allow it.
+
+## Why reach is a pure decision and the ceiling is checked at acceptance
+
+Which bodies are in the solve is a function of the bodies as the step begins (`packages/engine/src/core/vehicleImpactReach.ts`,
+`reachComponents`), with no memory: near, far and near again then give the same answer, a save changes nothing, and a
+re-solve reuses the step's decision. Only a component with a person gets soft CCD, so a lone car drives bit-identically.
+Speed is not predicted but enforced: a step that leaves a body or its path past the travel ceiling is rejected before it
+is accepted and takes the joint fallback, so the reach radius, which assumes the ceiling, can never be outrun.
+
+Soft CCD rather than hard CCD, because the solver predicts contact from a body's own velocity at the start of the
+step. A body launched at rest beside a wall has no contact with it, however hard a build pushes it in that same solve;
+the layer relaunches such a body with the velocity the solve gave it, so the second solve sees the wall coming.
+
+## Why a struck body slides to rest on a carried velocity
+
+The engine owns ground friction, so a proxy has friction 0 with the minimum combine rule: solver friction on a carried
+proxy halved its displacement on a substep. The velocity a solve gave a person, less their own locomotion, is carried
+into the next step's intent and decays by a content ground deceleration no weaker than `MIN_GROUND_DECELERATION`
+(`packages/engine/src/core/vehicleImpactCarry.ts`). A sliding body is itself a seed of the reach decision, so it stays in
+the solve until it rests, through bystanders, walls and a save.
+
+## Why compression reads one person and refuses groups
+
+Opposition is the pairwise measure over outside sources, never participants, and never along a net axis, so a bumper's
+several contact points count as one push and a squeeze at an angle reads smoothly smaller
+(`packages/engine/src/core/vehicleImpactPressure.ts`). Compressing more than one person at once is not modelled: a
+touching group that a build pushes, and in which either the members' own reading or the group's summed reading finds
+compression, is refused before acceptance and takes the joint fallback, which also closes the strike windows open on it.
+Both readings are needed because summing across people can cancel a real squeeze and a member's own reading misses a
+squeeze passed through another person.
+
+## Why the envelope sweep probes the end pose and the swept path
+
+A person's centre staying outside the hull is not enough: an accepted pose whose body overlaps a build by more than the
+solver's allowance, or a path that carried a thin body through a hull between two clear poses, is a missed contact. The
+sweep in `test/vehicleImpactEnvelope.test.ts` checks both (`test/sweptPenetration.ts`). Its yaw rates stop at the edge
+of what the layer keeps clear: a hatchback spun faster than that sinks a grown person past the allowance.
 
 ## What the bench shows
 
 - Mass decides the exchange: a build slows more against a heavy participant, which takes the smaller exchange.
 - An unpowered heavy build keeps most of its speed through a crush; a light one loses nearly all of it.
-- A car at road speed shoves a person every step at the cost of the person's mass, so it slows hard against a standing
-  person; that cost belongs to the proxy being put back each step.
+- A car at road speed ploughs through a person, who then slides to rest.
 
 ## Known gaps
 
-- A child-sized participant struck at road speed is deflected sideways through the hull's footprint: its centre is
-  inside the hull for steps before it clears. The swept penetration sweep in `test/vehicleImpactEnvelope.test.ts` marks
-  those cells as expected failures, so a fix shows as an unexpected pass.
+- Pressure is read for one person; groups are refused rather than compressed.
+- A build that is over the speed bound near people is not held, only the ceiling rejects it.
 - The jointed contact model has no impact layer.
 - The contact models' internal state is not part of a layer state, so a continuation from a fresh harness is only as good
   as the rigid bench.

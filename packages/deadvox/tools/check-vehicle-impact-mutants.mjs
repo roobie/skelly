@@ -11,9 +11,13 @@ const engine = fileURLToPath(new URL('../../engine/', import.meta.url));
 const layer = fileURLToPath(new URL('../src/vehicleImpact/impactLayer.ts', import.meta.url));
 const proxies = fileURLToPath(new URL('../src/vehicleImpact/impactProxies.ts', import.meta.url));
 const strikes = fileURLToPath(new URL('../../engine/src/core/vehicleImpactStrikes.ts', import.meta.url));
+const reach = fileURLToPath(new URL('../../engine/src/core/vehicleImpactReach.ts', import.meta.url));
+const pressure = fileURLToPath(new URL('../../engine/src/core/vehicleImpactPressure.ts', import.meta.url));
 
 const bench = { cwd: deadvox, file: 'test/vehicleImpactBench.test.ts' };
 const episodes = { cwd: engine, file: 'test/vehicleImpactStrikes.test.ts' };
+const reaching = { cwd: engine, file: 'test/vehicleImpactReach.test.ts' };
+const pressing = { cwd: engine, file: 'test/vehicleImpactPressure.test.ts' };
 
 /**
  * One row per rule the vehicle impact design says a mutant must break: the source it edits, the one line it replaces,
@@ -67,6 +71,110 @@ const MUTANTS = [
     to: '',
     run: bench,
     caught: 'holds the build where it was',
+  },
+  {
+    name: 'reach from linear speed alone',
+    source: reach,
+    from: 'Math.sqrt(angular[0] * angular[0] + angular[1] * angular[1] + angular[2] * angular[2]) * radius;',
+    to: '0;',
+    run: reaching,
+    caught: 'counts rotation as speed at the build radius',
+  },
+  {
+    name: 'reach without the in-step half of the ceiling',
+    source: reach,
+    from: '2 * TRAVEL_CEILING * stepSimSeconds + releaseMetres',
+    to: 'TRAVEL_CEILING * stepSimSeconds + releaseMetres',
+    run: reaching,
+    caught: 'reaches two steps of the ceiling beyond the release distance',
+  },
+  {
+    name: 'acceptance without the ceiling check',
+    source: reach,
+    from: 'speed > TRAVEL_CEILING || pathMetres > TRAVEL_CEILING * stepSimSeconds;',
+    to: 'false;',
+    run: reaching,
+    caught: 'rejects a body past the ceiling',
+  },
+  {
+    name: 'components without a participant activated',
+    source: reach,
+    from: "if (keysOf('participant').length > 0) {",
+    to: 'if (true) {',
+    run: reaching,
+    caught: 'activates nothing for a component of builds alone',
+  },
+  {
+    name: "participants' reactions counted as sources",
+    source: pressure,
+    from: 'if (source === PARTICIPANT_SOURCE) {',
+    to: 'if (false) {',
+    run: pressing,
+    caught: 'for another participant pushing',
+  },
+  {
+    name: 'reactions not summed per source',
+    source: pressure,
+    from: 'const sum = sums.get(source) ?? { x: 0, z: 0 };',
+    to: 'const sum = { x: 0, z: 0 };',
+    run: pressing,
+    caught: 'sums the points of one source before it opposes another',
+  },
+  {
+    name: 'compression as half the summed lengths less the length of the sum',
+    source: pressure,
+    from: 'Math.min(length(a), length(b)) * (-toward / lengths)',
+    to: '(length(a) + length(b) - length({ x: a.x + b.x, z: a.z + b.z })) / 2',
+    run: pressing,
+    caught: 'changes smoothly as two pushes turn from opposed',
+  },
+  {
+    name: 'groups refused on the summed reading alone',
+    source: pressure,
+    from: 'group.some(({ reactions }) => compressionOf(reactions) > 0) || compressionOf(summed) > 0',
+    to: 'compressionOf(summed) > 0',
+    run: pressing,
+    caught: 'refuses where only a member reads compression',
+  },
+  {
+    name: 'groups refused on the members reading alone',
+    source: pressure,
+    from: 'group.some(({ reactions }) => compressionOf(reactions) > 0) || compressionOf(summed) > 0',
+    to: 'group.some(({ reactions }) => compressionOf(reactions) > 0)',
+    run: pressing,
+    caught: 'refuses where only the group summed reads compression',
+  },
+  {
+    name: 'groups read per member instead of refused',
+    source: pressure,
+    from: 'refused.push(...group.map(({ id }) => id));',
+    to: 'refused.push(...group.filter(({ reactions }) => compressionOf(reactions) > 0).map(({ id }) => id));',
+    run: pressing,
+    caught: 'refuses a free person touching a trapped one',
+  },
+  {
+    name: 'a period with no window left waiting',
+    source: pressure,
+    from: 'if (windows.length === 0) {',
+    to: 'if (false) {',
+    run: pressing,
+    caught: 'decides a trapped person met with no strike window open at once',
+  },
+  {
+    name: 'no succession at the deadline',
+    source: pressure,
+    from: 'if (!released && stillOpen.length > 0) {',
+    to: 'if (false) {',
+    run: pressing,
+    caught: 'then passes it to a successor that releases once',
+  },
+  {
+    name: 'succession after a release',
+    source: pressure,
+    from: 'if (!released && stillOpen.length > 0) {',
+    to: 'if (stillOpen.length > 0) {',
+    run: pressing,
+    caught: 'opens no successor after a release at the deadline',
   },
 ];
 

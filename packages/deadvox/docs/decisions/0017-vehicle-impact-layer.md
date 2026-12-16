@@ -30,8 +30,9 @@ the build's exact pieces.
 - A person pinned by engine geometry is crushed under a build that presses, with or without the solver having the wall.
 - Running gear and any other extra collider on a car's body changes how the solver orders its contacts, so the gear is in
   the solve only near a person.
-- A child-sized participant at road speed can be deflected through the footprint of the hull; see
-  `docs/vehicle-impact.md`, "Known gaps".
+- Soft CCD on bodies near a person, a travel ceiling enforced at acceptance and a struck body's slide to rest keep a
+  person out of a hull across the envelope. Compressing several people at once is refused; both are in
+  `packages/deadvox/docs/vehicle-impact.md`, "Known gaps".
 
 ## Alternatives
 

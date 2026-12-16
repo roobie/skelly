@@ -36,6 +36,10 @@ describe('the reach decision', () => {
     expect(keysOf([build('a', 0), person('p', gap + 0.01)])).toEqual([]);
   });
 
+  it('reaches two steps of the ceiling beyond the release distance, for a closing build and a closing body', () => {
+    expect(reachMetres(DT, RELEASE)).toBeGreaterThanOrEqual(2 * TRAVEL_CEILING * DT + RELEASE);
+  });
+
   it('grows components through bodies in reach of a member, one radius for every pair', () => {
     const step = 2 + REACH - 0.01;
     const keys = keysOf([build('a', 0, true, 1), person('p', step), person('q', 2 * step)]);
