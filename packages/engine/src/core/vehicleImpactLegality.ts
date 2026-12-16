@@ -87,7 +87,7 @@ export interface BoxTravel {
 
 /** The spacing of the samples along a path, as a share of the allowance, for the build's fastest point. */
 const SAMPLE_SHARE = 0.1;
-/** The most samples a path is given, which only a build past every ceiling the layer enforces would need. */
+/** The most samples a path is given; a path that needs more is not sampled but counted as a sink. */
 const MOST_SAMPLES = 1024;
 
 const lerp = (a: Readonly<Vec3>, b: Readonly<Vec3>, share: number): Vec3 => [
@@ -104,12 +104,24 @@ const ORIGIN: Readonly<Vec3> = [0, 0, 0];
 const quaternionDot = (a: OrientedBox['rotation'], b: OrientedBox['rotation']): number =>
   a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];
 
-/** The turn `share` of the way between two unit quaternions on the shorter arc, normalised. */
-const blend = (a: OrientedBox['rotation'], b: OrientedBox['rotation'], share: number): OrientedBox['rotation'] => {
+/** Below this angle between two turns, in radians, they are taken as one and the blend is linear. */
+const NEARLY_ONE_TURN = 1e-6;
+
+/**
+ * The turn `share` of the way between two unit quaternions on the shorter arc, at a constant angular rate: the angle
+ * from the first is `share` of the whole, so a bound on the whole angle bounds the rate at every instant.
+ */
+export const slerp = (
+  a: OrientedBox['rotation'],
+  b: OrientedBox['rotation'],
+  share: number,
+): OrientedBox['rotation'] => {
   const sign = quaternionDot(a, b) < 0 ? -1 : 1;
-  const mixed = a.map((value, axis) => value + (sign * b[axis]! - value) * share);
-  const norm = Math.sqrt(mixed.reduce((sum, value) => sum + value * value, 0));
-  return mixed.map((value) => value / norm) as unknown as OrientedBox['rotation'];
+  const angle = Math.acos(Math.min(1, Math.abs(quaternionDot(a, b))));
+  const [from, to] =
+    angle < NEARLY_ONE_TURN ? [1 - share, share] : [Math.sin((1 - share) * angle), Math.sin(share * angle)];
+  const scale = angle < NEARLY_ONE_TURN ? 1 : Math.sin(angle);
+  return a.map((value, axis) => (from * value + to * sign * b[axis]!) / scale) as unknown as OrientedBox['rotation'];
 };
 
 const cross = (a: Readonly<Vec3>, b: Readonly<Vec3>): Vec3 => [
@@ -152,7 +164,7 @@ export const overlapDepth = (a: OrientedBox, b: OrientedBox): number => {
 };
 
 const boxAt = ({ half, start, end }: BoxTravel, share: number): OrientedBox => {
-  const rotation = blend(start.rotation, end.rotation, share);
+  const rotation = slerp(start.rotation, end.rotation, share);
   const translation = lerp(start.translation, end.translation, share);
   const [x, y, z] = turn(rotation, lerp(start.centre, end.centre, share));
   return { centre: [translation[0] + x, translation[1] + y, translation[2] + z], half, rotation };
@@ -161,8 +173,10 @@ const boxAt = ({ half, start, end }: BoxTravel, share: number): OrientedBox => {
 /**
  * Whether a build's box sank into a body by more than `allowanceMetres` at any instant of the step, depth being the
  * least distance that parts them. The box's pose is followed from start to end, turning as well as moving, sampled at
- * spacings of a tenth of the allowance along its fastest point. Every sample is held to the allowance and an instant
- * between two to a twentieth more, so a thin or turning box that passes through a body and ends clear of it is caught.
+ * spacings of a tenth of the allowance along its fastest point, which the constant rates of the interpolation bound, so a
+ * thin or turning box that passes through a body and ends clear of it is caught. A path that would need more samples
+ * than the budget is counted as a sink rather than sampled coarsely: it is a build far past what the layer lets a step
+ * carry, and a fallback is the safe answer to it.
  */
 export const sinksInto = (body: Body, blockSize: number, travel: BoxTravel, allowanceMetres: number): boolean => {
   const whole = boxOf(body, blockSize);
@@ -178,7 +192,10 @@ export const sinksInto = (body: Body, blockSize: number, travel: BoxTravel, allo
   if (distance(boxAt(travel, 0).centre, whole.centre) > reach) {
     return false;
   }
-  const samples = Math.min(MOST_SAMPLES, Math.max(1, Math.ceil(fastest / (allowanceMetres * SAMPLE_SHARE))));
+  const samples = Math.max(1, Math.ceil(fastest / (allowanceMetres * SAMPLE_SHARE)));
+  if (samples > MOST_SAMPLES) {
+    return true;
+  }
   for (let index = 0; index <= samples; index += 1) {
     if (overlapDepth(boxAt(travel, index / samples), subject) > allowanceMetres) {
       return true;

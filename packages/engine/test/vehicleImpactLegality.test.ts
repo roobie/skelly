@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { Body } from '../src/core/physics.ts';
-import { type LegalityContext, legalAdvance, orientedPiece, sinksInto } from '../src/core/vehicleImpactLegality.ts';
+import {
+  type LegalityContext,
+  legalAdvance,
+  orientedPiece,
+  sinksInto,
+  slerp,
+} from '../src/core/vehicleImpactLegality.ts';
 
 const BLOCK = 0.5;
 const PARAMS = { gravity: 0, stepHeight: 0 };
@@ -53,6 +59,15 @@ describe('sinksInto', () => {
     );
   });
 
+  it('counts a path too long to sample as a sink instead of stepping over a body between coarse samples', () => {
+    // A thin box a host places a kilometre away would be sampled about a metre apart, which a body 0.4 m across hides in.
+    const reach = 1000;
+    const between = -reach / 2 + 100.5 * (reach / 1024);
+    const long = { half: slab, start: place([0, 1, -reach / 2]), end: place([0, 1, reach / 2]) };
+    const hidden = body([0, 0, between / BLOCK]);
+    expect(sinksInto(hidden, BLOCK, long, Allowance)).toBe(true);
+  });
+
   it('measures depth along the way out, so a broad face turned 45 degrees is held to the allowance', () => {
     // A face turned a quarter turn about y: sunk 0.06 m along its own normal, which is 0.06 m of depth however it is turned.
     const turned = turnedAbout(Math.PI / 4);
@@ -72,6 +87,23 @@ describe('sinksInto', () => {
     const beside = place([0, 1, -0.6], upright);
     const swung = place([0, 1, -0.6], turnedAbout(Math.PI));
     expect(sinksInto(standing, BLOCK, { half: bar, start: beside, end: swung }, Allowance)).toBe(true);
+  });
+});
+
+describe('slerp', () => {
+  const about = (angle: number) => [0, Math.sin(angle / 2), 0, Math.cos(angle / 2)] as const;
+  const angleBetween = (a: readonly number[], b: readonly number[]) =>
+    2 * Math.acos(Math.abs(a.reduce((sum, value, axis) => sum + value * b[axis]!, 0)));
+
+  it('turns at a constant rate, so a quarter of the way is a quarter of the angle, for a half turn and the long way round', () => {
+    for (const whole of [Math.PI, 0.3, 2 * Math.PI - 0.1]) {
+      const end = about(whole);
+      for (const share of [0.25, 0.5, 0.75]) {
+        const turned = slerp(about(0), end, share);
+        const expected = Math.min(whole, 2 * Math.PI - whole) * share;
+        expect(angleBetween(about(0), turned), `share ${share} of ${whole}`).toBeCloseTo(expected, 9);
+      }
+    }
   });
 });
 
