@@ -289,6 +289,26 @@ export const boxRelation = (box: TurnedBox, piece: ConvexPiece): Relation => {
   return touching ? 'tangent' : 'penetrating';
 };
 
+/** Whether two pieces strictly overlap, by the faces of each and the edge pairs between them; touching does not. */
+export const piecesOverlap = (a: ConvexPiece, b: ConvexPiece): boolean => {
+  const axes = [
+    ...a.planes.map(({ normal }) => normal),
+    ...b.planes.map(({ normal }) => normal),
+    ...a.edges.flatMap((edge) =>
+      b.edges.flatMap((other): Vec3[] => {
+        const turned = cross(edge, other);
+        const length = Math.hypot(...turned);
+        return length < PARALLEL ? [] : [scale(turned, 1 / length)];
+      }),
+    ),
+  ];
+  return axes.every((direction) => {
+    const [aLow, aHigh] = pieceInterval(a, direction);
+    const [bLow, bHigh] = pieceInterval(b, direction);
+    return Math.min(aHigh, bHigh) - Math.max(aLow, bLow) > CONTACT_EPSILON;
+  });
+};
+
 /** The first contact of a moving box with a piece. */
 export interface Contact {
   /** Share of the displacement travelled before contact, 0 for a box touching and moving inward. */

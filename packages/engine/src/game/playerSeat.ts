@@ -36,23 +36,11 @@ interface Box {
   readonly max: Vec3;
 }
 
-/** A body box's horizontal footprint at `x`, `z` clears `box`, in blocks. */
-const besideBox = (body: Body, x: number, z: number, box: Box): boolean => {
-  const halfDepth = body.halfDepth ?? body.halfWidth;
-  return (
-    x + body.halfWidth <= box.min[0] ||
-    x - body.halfWidth >= box.max[0] ||
-    z + halfDepth <= box.min[2] ||
-    z - halfDepth >= box.max[2]
-  );
-};
-
 /**
- * Each point, stepping out from `from` along `direction`, where a body's footprint clears every box, in blocks, until a
- * step has passed every box's far corner by the body's width. The cells a standing build blocks round its boxes out to
- * whole blocks, so the first clear point can still be inside them and later ones are tried too.
+ * Each point, stepping out from `from` along `direction`, in blocks, until a step has passed every box's far corner by
+ * the body's width. Which points a body may stand at is the pieces' to say, not the boxes' bounds.
  */
-function* clearOf(
+function* stepsOut(
   body: Body,
   from: Readonly<Vec3>,
   [dx, , dz]: Readonly<Vec3>,
@@ -67,11 +55,7 @@ function* clearOf(
     ) +
     2 * Math.max(body.halfWidth, body.halfDepth ?? body.halfWidth);
   for (let out = STEP_OUT_BLOCKS; out <= farthest; out += STEP_OUT_BLOCKS) {
-    const x = from[0] + (dx / length) * out;
-    const z = from[2] + (dz / length) * out;
-    if (boxes.every((box) => besideBox(body, x, z, box))) {
-      yield [x, z];
-    }
+    yield [from[0] + (dx / length) * out, from[2] + (dz / length) * out];
   }
 }
 
@@ -222,8 +206,8 @@ export class PlayerSeat {
 
   /**
    * The first spot, stepping out from the seat to the seat's side, then the far side, then ahead and behind, where a
-   * standing body clears the build, overlaps nothing solid, has ground other than the build within a block under its
-   * feet, and is seen from the seat's hips past nothing but the build. Feet in blocks.
+   * standing body overlaps no terrain and no convex piece, has ground other than the build within a block under its
+   * feet, and is seen from the seat's hips past nothing but the build's own pieces. Feet in blocks.
    */
   private exitSpot(body: Body, seat: VehicleSeat, at: SeatPlace): Vec3 | undefined {
     const { registry, vehicles, blockSize: s, hipHeightMetres, solid, vehicleBodies, vehicleRays } = this.options;
@@ -265,7 +249,7 @@ export class PlayerSeat {
       return undefined;
     };
     for (const direction of directions) {
-      for (const step of clearOf(body, hips, direction, boxes)) {
+      for (const step of stepsOut(body, hips, direction, boxes)) {
         const spot = footing(step);
         if (spot) {
           return spot;

@@ -3628,7 +3628,7 @@ export const createSession = (options: SessionOptions) => {
       parts: vehicleParts,
       blockSize: s,
       solid: isSolid,
-      vehicles: vehicleBodies,
+      otherBuildOverlaps: (piece, vehicleId) => vehicleOccupancy.piecesOverlap(piece, vehicleId),
       player: bodyAmongBodies,
       others: standingActorBodies,
       playWorldSound: playNoisyWorldSound,

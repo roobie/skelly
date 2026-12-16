@@ -3,7 +3,9 @@ import type { Registry } from './content.ts';
 import {
   boxRelation,
   type Contact,
+  type ConvexPiece,
   levelAwayFrom,
+  piecesOverlap,
   type RayHit,
   rayConvex,
   sweepBox,
@@ -243,6 +245,13 @@ export class VehicleOccupancy {
       }
     }
     return { hit, penetrating };
+  }
+
+  /** Whether a standing build but `except` has a convex piece strictly overlapping `piece`, as a swinging part's. */
+  piecesOverlap(piece: ConvexPiece, except?: number): boolean {
+    return this.standingHulls(piece.bounds.min, piece.bounds.max, except).some((held) =>
+      piecesOverlap(held.piece, piece),
+    );
   }
 
   /**
