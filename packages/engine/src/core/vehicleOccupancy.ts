@@ -50,6 +50,8 @@ const NO_CLAIMS: readonly Claim[] = [];
 /** The first piece a box moving through a displacement meets. */
 export interface HullHit extends Contact {
   readonly id: HullId;
+  /** The piece's faces are too steep to stand on. */
+  readonly steep: boolean;
 }
 
 /** What moving a box does against the pieces of standing builds. */
@@ -227,7 +229,7 @@ export class VehicleOccupancy {
       if (outcome.kind === 'penetrating') {
         penetrating.push(id);
       } else if (outcome.kind === 'hit' && (hit === undefined || outcome.fraction < hit.fraction)) {
-        hit = { id, fraction: outcome.fraction, normal: outcome.normal, feature: outcome.feature };
+        hit = { id, fraction: outcome.fraction, normal: outcome.normal, feature: outcome.feature, steep: piece.steep };
       }
     }
     return { hit, penetrating };
@@ -260,6 +262,11 @@ export class VehicleOccupancy {
       }
     }
     return nearest;
+  }
+
+  /** Whether any convex piece of a standing build has bounds meeting the box between two corners, in metres. */
+  hasHullsNear(low: Readonly<Vec3>, high: Readonly<Vec3>): boolean {
+    return this.standingHulls(low, high).length > 0;
   }
 
   private standingHulls(low: Readonly<Vec3>, high: Readonly<Vec3>): PlacedHull[] {

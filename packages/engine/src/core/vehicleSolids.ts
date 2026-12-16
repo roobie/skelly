@@ -1,0 +1,91 @@
+import type { TurnedBox } from './convexQuery.ts';
+import type { Vec3 } from './coords.ts';
+import type { RayAt, RayShape } from './raycast.ts';
+import type { VehicleOccupancy } from './vehicleOccupancy.ts';
+
+// What a body that walks meets of parked vehicles: their convex pieces, asked in blocks like the rest of body physics.
+// The pieces are fixed, so a box's first contact is exact and a body is never stopped by a cell it does not touch.
+
+/** The first piece a moving box meets, as a share of the displacement, with the piece's outward normal at the contact. */
+export interface VehicleContact {
+  readonly fraction: number;
+  readonly normal: Readonly<Vec3>;
+  /** The piece's faces are too steep to stand on, whatever their slope reads. */
+  readonly steep: boolean;
+}
+
+/** Convex vehicle geometry as a body's box meets it. Boxes are axis-aligned, `min` to `max`, in blocks. */
+export interface VehicleSolids {
+  /** The least upward component of a surface normal that a body can stand on. */
+  readonly walkableNormalY: number;
+  /** The steepest grade, rise over run, a body can stand on. */
+  readonly maxGrade: number;
+  /**
+   * The earliest contact of the box moving by `displacement`. A piece the box already strictly overlaps has no first
+   * contact, so a body caught inside one is never held by it.
+   */
+  readonly sweep: (
+    min: Readonly<Vec3>,
+    max: Readonly<Vec3>,
+    displacement: Readonly<Vec3>,
+  ) => VehicleContact | undefined;
+  /** Whether the box strictly overlaps a piece; touching does not. */
+  readonly overlaps: (min: Readonly<Vec3>, max: Readonly<Vec3>) => boolean;
+}
+
+/** Rounding in a normal that sits exactly on the limit, so an inclusive limit holds for a face built to it. */
+const LIMIT_SLACK = 1e-9;
+
+/** Whether a contact is a surface to stand on: no steeper than the content's limit, and not a piece marked steep. */
+export const supports = ({ walkableNormalY }: VehicleSolids, { normal, steep }: VehicleContact): boolean =>
+  !steep && normal[1] >= walkableNormalY - LIMIT_SLACK;
+
+const boxInMetres = (min: Readonly<Vec3>, max: Readonly<Vec3>, blockSize: number): TurnedBox => ({
+  centre: min.map((low, axis) => ((low + max[axis]!) / 2) * blockSize) as Vec3,
+  half: min.map((low, axis) => ((max[axis]! - low) / 2) * blockSize) as Vec3,
+  yaw: 0,
+});
+
+/**
+ * The standing builds' pieces as a body's solid. `walkableSlopeDegrees` is the steepest face a body can stand on,
+ * inclusive, which content owns.
+ */
+export const vehicleSolids = (
+  occupancy: VehicleOccupancy,
+  blockSize: number,
+  walkableSlopeDegrees: number,
+): VehicleSolids => ({
+  walkableNormalY: Math.cos((walkableSlopeDegrees * Math.PI) / 180),
+  maxGrade: Math.tan((walkableSlopeDegrees * Math.PI) / 180),
+  sweep: (min, max, displacement) => {
+    const { hit } = occupancy.sweepHulls(
+      boxInMetres(min, max, blockSize),
+      displacement.map((value) => value * blockSize) as Vec3,
+    );
+    return hit && { fraction: hit.fraction, normal: hit.normal, steep: hit.steep };
+  },
+  overlaps: (min, max) => occupancy.overlappingHulls(boxInMetres(min, max, blockSize)).length > 0,
+});
+
+/**
+ * The standing builds' pieces as what a ray meets, cell by cell: a cell answers with a shape that clips the ray against
+ * the pieces whose bounds reach it. Distances stay the ray's own parameter, as `RayShape` asks.
+ */
+export const vehicleRays =
+  (occupancy: VehicleOccupancy, blockSize: number): RayAt =>
+  (x, y, z) => {
+    const low: Vec3 = [x * blockSize, y * blockSize, z * blockSize];
+    const high: Vec3 = [low[0] + blockSize, low[1] + blockSize, low[2] + blockSize];
+    if (!occupancy.hasHullsNear(low, high)) {
+      return false;
+    }
+    const shape: RayShape = (origin, direction, maximum) => {
+      const hit = occupancy.castRayAtHulls(
+        origin.map((value, axis) => (value + [x, y, z][axis]!) * blockSize) as Vec3,
+        direction.map((value) => value * blockSize) as Vec3,
+        maximum,
+      );
+      return hit && { distance: hit.distance, normal: hit.normal ?? [0, 0, 0] };
+    };
+    return shape;
+  };

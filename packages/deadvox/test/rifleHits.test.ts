@@ -14,6 +14,7 @@ import { actorPoseInputFor, type HumanoidHitRegion } from '@skelly/engine/pose';
 import { createSession, IDLE } from '@skelly/engine/session';
 import { projectVehicleParts } from '@skelly/engine/vehicles';
 import { makeScale, type Vec3, World } from '@skelly/engine/world';
+import type { ModelBox } from '@skelly/thing-core/schema';
 import { describe, expect, it } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
@@ -220,11 +221,15 @@ describe('rifle hits', () => {
       origin: [0, 0, -12],
       facing: 'e',
     });
-    // Aim at the middle of the parked body's collision boxes; open ground lies behind it.
-    const centres = projectVehicleParts(registry, id, session.inventory.vehicles.get(id)!, BLOCK).flatMap((part) =>
-      part.boxes.map(({ min, max }) => min.map((value, axis) => (value + max[axis]!) / 2 / BLOCK)),
+    // Aim at the middle of the parked body's biggest convex piece; open ground lies behind it.
+    const volume = ({ bounds }: { bounds: ModelBox }) =>
+      [0, 1, 2].reduce((product, axis) => product * (bounds.max[axis]! - bounds.min[axis]!), 1);
+    const [biggest] = projectVehicleParts(registry, id, session.inventory.vehicles.get(id)!, BLOCK)
+      .flatMap((part) => part.hulls)
+      .sort((a, b) => volume(b) - volume(a));
+    const aim = [0, 1, 2].map(
+      (axis) => biggest!.vertices.reduce((sum, vertex) => sum + vertex[axis]!, 0) / biggest!.vertices.length / BLOCK,
     );
-    const aim = [0, 1, 2].map((axis) => centres.reduce((sum, centre) => sum + centre[axis]!, 0) / centres.length);
     const { eye } = shotInput(session.inventory.create('rifle_assault'));
     const [dx, dy, dz] = aim.map((value, axis) => value - eye[axis]!) as Vec3;
     const yaw = Math.atan2(-dx, -dz);

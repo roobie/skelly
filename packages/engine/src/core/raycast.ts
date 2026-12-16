@@ -59,6 +59,12 @@ export const nearerOf = (first: boolean | RayShape, second: boolean | RayShape):
   };
 };
 
+/** Two ways a cell stops a ray, as `nearerOf` reads them cell by cell. */
+export const nearerRays =
+  (first: RayAt, second: RayAt): RayAt =>
+  (x, y, z) =>
+    nearerOf(first(x, y, z), second(x, y, z));
+
 const hitCell = (
   query: boolean | RayShape,
   cell: Vec3,

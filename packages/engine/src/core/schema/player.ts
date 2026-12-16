@@ -50,6 +50,8 @@ export const PlayerSchema = strictObject({
     stepDurabilityFraction: pipe(Positive, ltValue(1)),
   }),
   stepHeight: Positive,
+  /** The steepest vehicle face, in degrees from level, a body can stand on; a face at exactly the limit still holds. */
+  walkableSlopeDegrees: pipe(Positive, ltValue(90)),
   movement: strictObject({
     sidewaysSpeedScale: Fraction,
     backwardSpeedScale: Fraction,

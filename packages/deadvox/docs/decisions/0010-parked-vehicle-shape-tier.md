@@ -30,6 +30,18 @@ A hull ray can land slightly outside a part's bounds. Building hulls costs more
 than building boxes. At the decomposition depth cap, most shell pieces remain
 concave and close their hollows.
 
+## Movement meets the hulls, cells stay conservative
+
+Bodies, stance and character-fit clearance, and physical shot rays meet the hulls themselves; terrain stays on cells.
+Every other reader of vehicle occupancy keeps the cell channel, which over-covers the model, until it is moved too.
+Cell snapping is what made parked vehicles collide larger than they look, so a movement that still met cells would
+keep the defect.
+
+A body keeps one skin of separation square to the face it meets, however shallow its approach: backing off along the
+travel instead leaves a grazing body touching the face. A face it can walk onto is a ledge it steps up or a slope it
+follows; steeper than the content's walkable slope limit it blocks without holding the body up, and gravity slides the
+body downhill. The limit is content because what counts as steep is a feel decision, not an engine one.
+
 ## Query-spike finding
 
 The Rapier parked-query fixture agreed for boxes, hulls and triangle mesh across

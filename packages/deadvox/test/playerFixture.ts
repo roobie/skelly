@@ -23,6 +23,7 @@ export const PLAYER: PlayerDef = {
   reach: 4,
   debugBlockTool: playerContent.player[0]!.debugBlockTool,
   stepHeight: 0.5,
+  walkableSlopeDegrees: 45,
   movement: { sidewaysSpeedScale: 0.7, backwardSpeedScale: 0.5 },
   lean: {
     offsetMetres: 0.1,

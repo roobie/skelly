@@ -143,6 +143,7 @@ import {
   type Body,
   bodyOverlapsBlock,
   bodyOverlapsTerrain,
+  bodyOverlapsVehicles,
   CONTACT_SKIN,
   type PhysicsParams,
   stepBody,
@@ -163,7 +164,15 @@ import { playerTuning } from '../core/playerTuning.ts';
 import { pryPlan } from '../core/prying.ts';
 import { RampGround, slopeRays } from '../core/rampGround.ts';
 import { Rng } from '../core/random.ts';
-import { type BoxesIn, faceCell, type Obstacles, type RayAt, raycast, type SolidAt } from '../core/raycast.ts';
+import {
+  type BoxesIn,
+  faceCell,
+  nearerRays,
+  type Obstacles,
+  type RayAt,
+  raycast,
+  type SolidAt,
+} from '../core/raycast.ts';
 import {
   bindReach,
   pileDistance as distanceToPile,
@@ -219,6 +228,7 @@ import { VehicleParts } from '../core/vehicleParts.ts';
 import { seatedKitCells } from '../core/vehicleProjection.ts';
 import { completeVehicleRemoval } from '../core/vehicleRemoval.ts';
 import { driverSeatOf, seatDoorOf } from '../core/vehicleSeat.ts';
+import { vehicleRays, vehicleSolids } from '../core/vehicleSolids.ts';
 import { vehicleWorkHooks } from '../core/vehicleWork.ts';
 import { playerWearHooks, wearMeleeWeaponOnHit } from '../core/wear.ts';
 import { blowLandsOnPane, strikeWindowPane } from '../core/windowImpact.ts';
@@ -1023,7 +1033,10 @@ export const createSession = (options: SessionOptions) => {
         clear: (height) => {
           const candidate = { ...body, height };
           const shape = physics.shapeOf?.(candidate) ?? physics.terrainShapeOf?.(candidate);
-          return !(shape?.overlapsTerrain(candidate.pos) ?? bodyOverlapsTerrain(candidate, physicalSolid));
+          return !(
+            (shape?.overlapsTerrain(candidate.pos) ?? bodyOverlapsTerrain(candidate, isSolid)) ||
+            bodyOverlapsVehicles(candidate, physics.vehicles)
+          );
         },
         apply: (height, at) => {
           body.height = height;
@@ -1099,6 +1112,9 @@ export const createSession = (options: SessionOptions) => {
   const vehicleOccupancy = VehicleOccupancy.of(registry, inventory.vehicles, s);
   const vehicleSight = VehicleOccupancy.of(registry, inventory.vehicles, s, 'sight');
   const vehicleLight = VehicleOccupancy.of(registry, inventory.vehicles, s, 'light');
+  // Bodies meet vehicles by their convex pieces, so what they walk against is the terrain alone; `physicalSolid` stays
+  // the conservative cells every other reader of the physical channel uses.
+  physics.vehicles = vehicleSolids(vehicleOccupancy, s, Player.walkableSlopeDegrees);
   physicalSolid = (x, y, z) => isSolid(x, y, z) || vehicleOccupancy.isSolid(x, y, z);
   // Everything that touches the ground meets its slopes; grid systems stay on its blocks.
   const ground = new RampGround(world, registry.blocks);
@@ -1121,15 +1137,20 @@ export const createSession = (options: SessionOptions) => {
   const apertureTerrain = terrainSolid(world, registry);
   inventory.faceEnvironment = { blockSize: s, isTerrain: apertureTerrain };
   const apertureRay = groundRays(apertureTerrain);
-  const solidWithoutWindows: SolidAt = (x, y, z) =>
+  const terrainWithoutWindows: SolidAt = (x, y, z) =>
     (!inventory.entities.isSolid(x, y, z) && isSolid(x, y, z)) ||
     apertureTerrain(x, y, z) ||
-    inventory.entities.nonWindowSolid(x, y, z) ||
-    vehicleOccupancy.isSolid(x, y, z);
-  physics.terrainShapeOf = apertureShapes(inventory.entities, solidWithoutWindows, s);
+    inventory.entities.nonWindowSolid(x, y, z);
+  const solidWithoutWindows: SolidAt = (x, y, z) => terrainWithoutWindows(x, y, z) || vehicleOccupancy.isSolid(x, y, z);
+  physics.terrainShapeOf = apertureShapes(inventory.entities, terrainWithoutWindows, s);
   const lineBlocked = lineSolid(physicalSolid, inventory.entities, solidWithoutWindows);
   const windowBoxes: BoxesIn = (low, high) => inventory.entities.windowBoxesIn(low, high);
-  const rayCells = groundRays(lineBlocked, windowBoxes);
+  // A shot meets a vehicle where its convex pieces are, not in the cells they fill.
+  const vehicleHulls = vehicleRays(vehicleOccupancy, s);
+  const rayCells = nearerRays(
+    groundRays(lineSolid(isSolid, inventory.entities, terrainWithoutWindows), windowBoxes),
+    vehicleHulls,
+  );
   const isOpaque = (x: number, y: number, z: number) => options.isOpaque(x, y, z) || vehicleSight.isSolid(x, y, z);
   const { isLightBlocking: furnitureLight = options.isOpaque } = options;
   const isLightBlocking = withLightVehicles(furnitureLight, vehicleLight);
@@ -2332,6 +2353,7 @@ export const createSession = (options: SessionOptions) => {
     isLoaded: actorReady,
     terrainFloor: options.terrainFloor,
     isSolid: physicalSolid,
+    bodySolid: isSolid,
     solidBricks: solidBricksFor(world, registry, inventory, s),
     isOpaque,
     sightCells: slopeRays(isOpaque, ground),
@@ -3081,7 +3103,7 @@ export const createSession = (options: SessionOptions) => {
         dt,
         strafing: steered.right !== 0,
       });
-    const landingSpeed = stepBody(body, dt, physicalSolid, {
+    const landingSpeed = stepBody(body, dt, isSolid, {
       ...physics,
       // Only a climb up steps up a ledge: one down would step back onto the roof edge it is leaving.
       ...(climbing ? { gravity: 0, braced: body.vel[1] >= 0 } : {}),
@@ -3790,8 +3812,10 @@ export const createSession = (options: SessionOptions) => {
   const retiredCharacters: { body: Body; health: Simulation['body']; character: Character }[] = [];
   const session = {
     /** Whether a new character's standing body fits at `position` without overlapping the world. */
-    characterFitsAt: (position: Readonly<Vec3>): boolean =>
-      !bodyOverlapsTerrain(createPlayerBody(scale, [...position], Player), physicalSolid),
+    characterFitsAt: (position: Readonly<Vec3>): boolean => {
+      const candidate = createPlayerBody(scale, [...position], Player);
+      return !(bodyOverlapsTerrain(candidate, isSolid) || bodyOverlapsVehicles(candidate, physics.vehicles));
+    },
     /** Admits a new character in place of the dead one; the world, its owners and its history carry on. */
     replaceControlledCharacter: ({
       handedness,
