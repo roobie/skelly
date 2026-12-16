@@ -139,6 +139,8 @@ export type NeedResult =
        * left out of its totals. What they do publish counts, so an absence is confirmed only when this is zero.
        */
       incomplete: number;
+      /** The distance bound the search was checked over; absent: the whole site. */
+      within: number | undefined;
     };
 
 const unavailable = (reason: string): NeedResult => ({ kind: 'unavailable', reason });
@@ -189,9 +191,10 @@ const mergedHits = (hits: readonly Hit[]): Hit[] => {
 
 /**
  * Checks a requirement against the stock the map projects for the seed. Quantities add up over every destination
- * within the distance, because a kit is gathered along a trip and not found in one building. A destination whose column
- * the game would not publish is no stock, so it is counted as unreadable instead of as empty; a site that cannot say
- * what its destinations hold, or cannot measure from a start, is unavailable instead of empty.
+ * within the distance, because a kit is gathered along a trip and not found in one building. A destination counts
+ * the stock the game publishes, column by column; one with a failed projection or an unpublished column is also
+ * counted as incomplete, so an absence is confirmed only when none is. A site that cannot say what its destinations
+ * hold is unavailable instead of empty, and a start is needed only to measure a distance from or to credit its kit.
  */
 export const checkNeed = (
   model: Pick<SiteMapModel, 'content' | 'stock' | 'start'>,
@@ -242,6 +245,7 @@ export const checkNeed = (
     firstUnmet: met ? undefined : parts.find((part) => !part.met),
     hits: mergedHits(parts.flatMap((part) => part.hits)),
     incomplete: incomplete.length,
+    within: need.within,
   };
 };
 
@@ -275,12 +279,16 @@ export const resultLines = (result: NeedResult): { met: boolean | undefined; lin
  * What to say when no destination holds the search: a confirmed absence, qualified by the reach it was checked over,
  * or an incomplete one when some destination's stock could not be read in full.
  */
-export const absenceLine = (result: Extract<NeedResult, { kind: 'checked' }>, within: number | undefined): string => {
-  const reach = within === undefined ? '' : ` within ${within} m`;
+export const absenceLine = (result: Extract<NeedResult, { kind: 'checked' }>): string => {
+  const reach = result.within === undefined ? '' : ` within ${result.within} m`;
   return result.incomplete > 0
     ? `No readable destination${reach} holds it; ${result.incomplete} could not be read in full.`
     : `No destination${reach} holds it.`;
 };
+
+/** Whether a search that found nothing proves absence, and over what reach: the facts `absenceLine` words. */
+export const absence = ({ hits, incomplete, within }: Extract<NeedResult, { kind: 'checked' }>) =>
+  hits.length > 0 ? undefined : { confirmed: incomplete === 0, within };
 
 /** One found destination's row: its rank from the start, what stands there and what it holds of the search. */
 export const hitLine = ({ destination, items }: Hit, rank: number): string =>

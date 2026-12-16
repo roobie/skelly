@@ -49,10 +49,7 @@ export const searchPanel = (host: SearchHost) => {
     output.dataset.met = met === undefined ? 'unavailable' : String(met);
     output.append(...lines.map((line, index) => element(index === 0 ? 'strong' : 'div', line)));
     if (result.kind === 'checked') {
-      const within = 'refused' in need ? undefined : need.within;
-      output.append(
-        ...(result.hits.length === 0 ? [element('div', absenceLine(result, within))] : hitRows(result.hits)),
-      );
+      output.append(...(result.hits.length === 0 ? [element('div', absenceLine(result))] : hitRows(result.hits)));
       host.highlight(result.hits.map(({ destination }) => destination));
     }
   };

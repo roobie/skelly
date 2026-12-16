@@ -1,9 +1,10 @@
+import type { StartDef } from '@skelly/engine/content';
 import type { PointStock } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
 import { productModIntake } from '../src/product/mods.ts';
 import { destinations } from '../src/siteMapInspect.ts';
 import { siteMapContent, siteMapModel } from '../src/siteMapModel.ts';
-import { absenceLine, checkNeed, type Need, parseNeed, parseSearch, resultLines } from '../src/siteMapSearch.ts';
+import { absence, checkNeed, type Need, parseNeed, parseSearch, resultLines } from '../src/siteMapSearch.ts';
 import { unavailableStock } from '../src/siteMapStock.ts';
 import { readSiteMapUrl } from '../src/siteMapUrl.ts';
 import { withReusedBuilds } from './bundledContentReuse.ts';
@@ -100,17 +101,13 @@ describe('site map item search', () => {
     expect(checked(checkNeed(model, list, need('Medicine;all;category:medical*1;;'))).met).toBe(true);
   });
 
-  it('shows an unsupported site, an unknown item and an unreadable building as such, never as empty', () => {
+  it('shows an unsupported site and an unknown item as unavailable, never as empty', () => {
     const { model, list } = lookModel();
     const closed = checkNeed({ ...model, stock: unavailableStock('closed') }, list, need('Beans;any;canned_beans'));
     expect(closed).toEqual({ kind: 'unavailable', reason: 'closed' });
-    expect(resultLines(closed).lines[0]).toContain('closed');
+    expect(resultLines(closed).met).toBeUndefined();
 
     expect(checkNeed(model, list, need('Typo;any;canned_beanz')).kind).toBe('unavailable');
-
-    if (model.stock.kind !== 'available') {
-      throw new Error('the look site furnishes');
-    }
   });
 
   it('counts the stock a building with an unpublished column still publishes, and reports the projection incomplete', () => {
@@ -138,19 +135,22 @@ describe('site map item search', () => {
     const unread = checked(checkNeed({ ...model, stock: broken }, list, need('Beans;any;canned_beans')));
     expect(unread.hits).toEqual([]);
     expect(unread.incomplete).toBe(list.length);
-    expect(absenceLine(unread, undefined)).toContain('could not be read');
+    expect(absence(unread)).toEqual({ confirmed: false, within: undefined });
 
-    const confirmed = checked(checkNeed(model, list, need('Rifle;any;pump_shotgun;100')));
-    expect(absenceLine(confirmed, 100)).toBe('No destination within 100 m holds it.');
+    const bounded = checked(checkNeed(model, list, need('Rifle;any;pump_shotgun;100')));
+    expect(absence(bounded)).toEqual({ confirmed: true, within: 100 });
+    expect(absence(checked(checkNeed(model, list, need('Beans;any;canned_beans'))))).toBeUndefined();
   });
 
   it('credits the character own kit rows only, never a ground pile or what it holds', () => {
     const { model, list } = lookModel();
-    const kit = [
-      { id: 'heap', item: 'canned_beans', count: 5, destination: { kind: 'pile', pos: [0, 0, 0] } },
-      { id: 'in_heap', item: 'canned_beans', count: 5, destination: { kind: 'pocket', parent: 'heap', pocket: 0 } },
-      { id: 'own', item: 'canned_beans', count: 1, destination: { kind: 'worn' } },
-    ] as unknown as NonNullable<typeof model.start>['kit'];
+    // A pair of jeans on the ground with beans in its pocket, beside beans in the pocket of the jeans worn.
+    const kit: StartDef['kit'] = [
+      ...model.start!.kit,
+      { id: 'heap', item: 'jeans', destination: { kind: 'pile', pos: [0, 0, 0] } },
+      { id: 'heap_beans', item: 'canned_beans', count: 5, destination: { kind: 'pocket', parent: 'heap', pocket: 0 } },
+      { id: 'own_beans', item: 'canned_beans', count: 1, destination: { kind: 'pocket', parent: 'jeans', pocket: 1 } },
+    ];
     const start = { ...model.start!, kit };
     const result = checked(checkNeed({ ...model, start }, list, need('Beans;any;canned_beans;;kit')));
     expect(result.parts[0]!.fromKit).toBe(1);
