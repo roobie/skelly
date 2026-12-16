@@ -669,14 +669,17 @@ export class ImpactLayer {
    * The builds each proxied participant's accepted place is sunk into by more than the solver's allowance, counting the
    * path each box took over the step: the solve may leave a body at a place the engine accepts that a build has since
    * driven into, and a fitting the host placed past a thin body leaves no overlap at all, only a crossing. A body the
-   * solve compresses past its tolerance is not counted: it dies this step, so its sinking is the crush itself.
+   * solve compresses past its tolerance is not counted when nothing restrains it: its compression applies at once and
+   * retires it this step, so its sinking is the crush itself. A restrained body's compression waits for its strike
+   * windows' decision, so it survives the step and its sinking is held out like any other.
    */
   private sunkInto(
     accepted: ReadonlyMap<string, Body>,
     analysis: ReadonlyMap<string, Analysis>,
   ): Map<string, number[]> {
     const { blockSize, stepSimSeconds, tuning } = this.options;
-    const crushing = (id: string): boolean =>
+    const crushedAtOnce = ({ id, proxy }: Participant): boolean =>
+      proxy?.hold === undefined &&
       (analysis.get(id)?.compression.withoutAnchor ?? 0) / stepSimSeconds > tuning.toleranceNewtons;
     const allowance = SOLVER_PENETRATION_BLOCKS * blockSize;
     const sunk = new Map<string, number[]>();
@@ -687,7 +690,7 @@ export class ImpactLayer {
         if (
           participant.proxy &&
           place &&
-          !crushing(participant.id) &&
+          !crushedAtOnce(participant) &&
           travels.some((travel) => sinksInto(place, blockSize, travel, allowance))
         ) {
           sunk.set(participant.id, [...(sunk.get(participant.id) ?? []), build.id]);

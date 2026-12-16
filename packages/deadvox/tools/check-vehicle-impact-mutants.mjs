@@ -333,7 +333,7 @@ const MUTANTS = [
   {
     name: 'a body compressed past its tolerance counted as sunk',
     source: layer,
-    from: '          !crushing(participant.id) &&\n',
+    from: '          !crushedAtOnce(participant) &&\n',
     to: '',
     run: bench,
     caught: 'presses and crushes against a wall only the engine knows',
