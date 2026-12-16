@@ -2,7 +2,7 @@ import type { FigureDef } from './content.ts';
 import type { Vec3 } from './coords.ts';
 import type { Body } from './physics.ts';
 import { boxUnderSlope, type SlopeAt } from './rampGround.ts';
-import { type BoxesIn, type SolidAt, sweepCube } from './raycast.ts';
+import { type BoxesIn, type BoxSolids, type SolidAt, sweepCube } from './raycast.ts';
 
 /** A kind of point that rides the body, each keeping its own margin from walls. */
 export type BodyPointRole = keyof FigureDef['clearanceMetres'];
@@ -69,6 +69,7 @@ export const clearBodyPoint = ({
   marginBlocks,
   isSolid,
   partial,
+  vehicles,
   slopes,
 }: {
   body: ClearanceBody;
@@ -76,10 +77,11 @@ export const clearBodyPoint = ({
   marginBlocks: number;
   isSolid: SolidAt;
   partial?: BoxesIn | undefined;
+  vehicles?: BoxSolids | undefined;
   slopes?: SlopeAt | undefined;
 }): Vec3 => {
   const anchor = clearanceAnchor(body, point, marginBlocks);
-  const swept = sweepCube(anchor, point, marginBlocks, { isSolid, partial });
+  const swept = sweepCube(anchor, point, marginBlocks, { isSolid, partial, vehicles });
   const travelled =
     slopes && swept !== undefined ? slopeReach(slopes, { anchor, point, margin: marginBlocks, reach: swept }) : swept;
   // A blocked anchor means the ground disagrees with what the box was stepped against; the centre line fails closed.

@@ -18,7 +18,7 @@ import type { Body } from './physics.ts';
 import { settledEyeMetres } from './playerLookPose.ts';
 import { PLAYER_STANCES, type PlayerStance } from './playerStance.ts';
 import { playerTuning } from './playerTuning.ts';
-import { raycast, type SolidAt } from './raycast.ts';
+import { type RayAt, raycast, type SolidAt } from './raycast.ts';
 import type { InventoryTuningDef } from './schema.ts';
 import { shutAway } from './vehicleInstances.ts';
 import { VehicleParts } from './vehicleParts.ts';
@@ -61,8 +61,10 @@ export interface ReachPlayer {
 interface ReachObstacles {
   /** Cells holding furniture defer to it: only a closed door blocks, so a table never hides the shelf behind it. */
   readonly isSolid: SolidAt;
-  /** The same cells without one vehicle's own rasterized body, so a car's parts never hide themselves but another car still blocks; absent, `isSolid`. */
-  readonly isSolidExceptVehicle?: (vehicleId: number, x: number, y: number, z: number) => boolean;
+  /** Where parked vehicles' convex pieces stop an arm, cell by cell; absent, none do. */
+  readonly hulls?: RayAt | undefined;
+  /** The same without one vehicle's own pieces, so a car's parts never hide themselves but another car still blocks; absent, `hulls`. */
+  readonly hullsExcept?: (vehicleId: number) => RayAt;
   /** Changes on every block edit, so a cached snapshot follows broken and built walls. */
   readonly version: number;
 }
@@ -156,12 +158,12 @@ const armReaches = (
 ): boolean => {
   const { entities } = player.inventory;
   const chest = reachOrigin(player);
-  const blocked = (x: number, y: number, z: number): boolean => {
+  const blocked: RayAt = (x, y, z) => {
     const occupant = entities.at(x, y, z);
-    if (!occupant) {
-      return obstacles.isSolid(x, y, z);
-    }
-    return occupant.uid !== target?.uid && Boolean(entities.defOf(occupant).door) && entities.blocks(occupant);
+    const cell = occupant
+      ? occupant.uid !== target?.uid && Boolean(entities.defOf(occupant).door) && entities.blocks(occupant)
+      : obstacles.isSolid(x, y, z);
+    return cell || (obstacles.hulls?.(x, y, z) ?? false);
   };
   const offset = point.map((value, axis) => value - chest[axis]!) as Vec3;
   const length = Math.hypot(...offset);
@@ -268,8 +270,7 @@ export const vehicleInReach = (player: ReachGeometry, vehicleId: number, boxes: 
   const limit = reachTuning(player.inventory.registry).reachMetres;
   const blind = obstacles && {
     ...obstacles,
-    isSolid: (x: number, y: number, z: number) =>
-      obstacles.isSolidExceptVehicle?.(vehicleId, x, y, z) ?? obstacles.isSolid(x, y, z),
+    hulls: obstacles.hullsExcept?.(vehicleId) ?? obstacles.hulls,
   };
   return boxes.some(
     (box) =>

@@ -241,7 +241,11 @@ describe('rifle hits', () => {
     expect(session.firearms.fire({ ...shotInput(rifle), yaw, pitch, aimFrame: { yaw, pitch } })).toBe(true);
     const body = VehicleOccupancy.of(registry, session.inventory.vehicles, BLOCK);
     expect(traces).toHaveLength(1);
-    expect(traces[0]!.hit && body.isSolid(...traces[0]!.hit.block)).toBe(true);
+    // A shot at the cells the pieces fill would stop short of them or past them; it stops on the piece itself.
+    const { origin, direction, endpoint } = traces[0]!;
+    const exact = body.castRayAtHulls(origin.map((value) => value * BLOCK) as Vec3, direction, 100)!;
+    const travelled = Math.hypot(...endpoint.map((value, axis) => (value - origin[axis]!) * BLOCK));
+    expect(travelled).toBeCloseTo(exact.distance, 4);
   });
 
   it('a session shot stopped by a body marks no wall behind it, and a miss marks that wall', () => {

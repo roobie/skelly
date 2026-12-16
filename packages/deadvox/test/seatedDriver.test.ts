@@ -1,4 +1,5 @@
 import { actionText } from '@skelly/engine/input';
+import { bodyOverlapsVehicles } from '@skelly/engine/internal/core/physics.ts';
 import { Inventory } from '@skelly/engine/inventory';
 import { decodeSave, type SaveSnapshot } from '@skelly/engine/save';
 import { createSession, IDLE, type LeaveOutcome } from '@skelly/engine/session';
@@ -259,7 +260,9 @@ describe('a driver who takes the wheel and drives off', () => {
         door,
         outcome,
         stood: [x, y, z] as Vec3,
-        inSolid: bodyOverlapsTerrain(f.session.body, f.session.physicalSolid),
+        inSolid:
+          bodyOverlapsTerrain(f.session.body, f.session.pointSolids.isSolid) ||
+          bodyOverlapsVehicles(f.session.body, f.session.pointSolids.vehicles),
       };
     };
     /** The build's narrower horizontal axis, across it, and the side of it its driver sits on. */

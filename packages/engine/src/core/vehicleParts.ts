@@ -1,6 +1,7 @@
 import type { ModelBox } from '@skelly/thing-core/schema';
 import { boxColumns, ColumnIndex } from './columnIndex.ts';
 import type { Registry } from './content.ts';
+import type { ConvexPiece } from './convexQuery.ts';
 import { CHUNK, type Vec3 } from './coords.ts';
 import type { VehicleInstances } from './vehicleInstances.ts';
 import {
@@ -33,6 +34,7 @@ interface ProjectedBuild {
 
 const NO_PARTS: readonly VehiclePartProjection[] = [];
 const NO_BOXES: readonly ModelBox[] = [];
+const NO_HULLS: readonly ConvexPiece[] = [];
 
 /** Metres every bound is grown by when a query prunes, so a piece touching the query is never pruned by rounding. */
 const PRUNE_MARGIN = 1e-6;
@@ -111,6 +113,17 @@ export class VehicleParts {
   boxesOf(vehicleId: number): readonly ModelBox[] {
     this.refresh();
     return this.builds.get(vehicleId)?.boxes ?? NO_BOXES;
+  }
+
+  /** The convex pieces one build's parts and their kit block with, in world metres; none for an unknown build. */
+  hullsOf(vehicleId: number): readonly ConvexPiece[] {
+    this.refresh();
+    return (
+      this.builds
+        .get(vehicleId)
+        ?.hulled()
+        .hulls.map(({ piece }) => piece) ?? NO_HULLS
+    );
   }
 
   /** The builds whose bounds meet a box in world metres, by ascending id. */

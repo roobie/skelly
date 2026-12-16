@@ -2,10 +2,11 @@
 // shape (`BodyShape`), which terrain and other bodies meet instead of its box. Slopes over the ground meet a
 // body's box, shaped or not.
 
+import { boxRelation, type ConvexPiece, type TurnedBox } from './convexQuery.ts';
 import type { Vec3 } from './coords.ts';
 import type { SlopeAt } from './rampGround.ts';
 import { highestRiseOver } from './rampSurface.ts';
-import type { SolidAt } from './raycast.ts';
+import type { BoxSolids, SolidAt } from './raycast.ts';
 import { dot } from './spatial.ts';
 import { supports, type VehicleContact, type VehicleSolids } from './vehicleSolids.ts';
 
@@ -216,9 +217,20 @@ const bodiesOverlap = (body: Body, other: Body, shapeOf: ShapeOf | undefined): b
   return theirs ? theirs.overlapsBox(other.pos, boxMin(body), boxMax(body)) : overlapsBody(body, other);
 };
 
-/** Whether a body's box strictly overlaps a vehicle's piece; touching is not overlap. */
-export const bodyOverlapsVehicles = (body: Body, vehicles: VehicleSolids | undefined): boolean =>
-  vehicles?.overlaps(boxMin(body), boxMax(body)) === true;
+/** Whether a body's box strictly overlaps any of some convex pieces, which stand in metres where blocks are `blockSize`. */
+export const bodyOverlapsPieces = (body: Body, pieces: readonly ConvexPiece[], blockSize: number): boolean => {
+  const [min, max] = [boxMin(body), boxMax(body)];
+  const box: TurnedBox = {
+    centre: min.map((low, axis) => ((low + max[axis]!) / 2) * blockSize) as Vec3,
+    half: min.map((low, axis) => ((max[axis]! - low) / 2) * blockSize) as Vec3,
+    yaw: 0,
+  };
+  return pieces.some((piece) => boxRelation(box, piece) === 'penetrating');
+};
+
+/** Whether a body's box strictly overlaps a vehicle's piece, but of the build `except` names; touching is not overlap. */
+export const bodyOverlapsVehicles = (body: Body, vehicles: BoxSolids | undefined, except?: number): boolean =>
+  vehicles?.overlaps(boxMin(body), boxMax(body), except) === true;
 
 const terrainHits = (
   body: Body,
@@ -465,6 +477,8 @@ interface MoveContext extends CollisionContext {
   stepHeight: number;
   grounded: boolean;
   bodies: readonly Body[];
+  /** Pieces a step up may not pass through where the move's own axes are not stopped by them, as `walkOverBlocks` moves. */
+  stepVehicles?: VehicleSolids | undefined;
 }
 
 /**
@@ -487,16 +501,19 @@ const hangs = (body: Body, shape: BodyShape, height: number, slopes: SlopeAt | u
  * the body back exactly where it was: undoing the moves by subtraction would leave it a rounding error away.
  */
 const tryStepUp = (ctx: MoveContext, [dx, dz]: readonly [number, number]): boolean => {
-  const { body, stepHeight, bodies, ...terrain } = ctx;
+  const { body, stepHeight, bodies, stepVehicles, ...own } = ctx;
+  const terrain: CollisionContext = { ...own, vehicles: own.vehicles ?? stepVehicles };
   const [startX, startY, startZ] = body.pos;
-  const [, startFall] = body.vel;
+  const [startVx, startVy, startVz] = body.vel;
   const fail = (): false => {
-    body.pos[0] = startX;
-    body.pos[1] = startY;
-    body.pos[2] = startZ;
-    body.vel[1] = startFall;
+    [body.pos[0], body.pos[1], body.pos[2]] = [startX, startY, startZ];
+    [body.vel[0], body.vel[1], body.vel[2]] = [startVx, startVy, startVz];
     return false;
   };
+  // The raised pose is tested where the body stands, so a piece between the two heights is met on the way up.
+  if (terrain.vehicles?.sweep(boxMin(body), boxMax(body), [0, stepHeight, 0]) !== undefined) {
+    return fail();
+  }
   body.pos[1] += stepHeight;
   if (terrainHits(body, terrain) || terrain.vehicles?.sweep(boxMin(body), boxMax(body), [dx, 0, dz]) !== undefined) {
     return fail();
@@ -559,19 +576,51 @@ const slideAlong = ([x, z]: readonly [number, number], walls: readonly Readonly<
 
 /**
  * Moves a body horizontally over blocks, whose ledges it may step up, where a sweep has found the way clear of vehicle
- * pieces. A step up lifts the body, which the sweep did not see, so one that ends in a piece is taken back. False
- * when it was.
+ * pieces. Terrain may stop one axis of the move, and what is left of it can run into a piece the whole move passed, and
+ * a step up lifts the body where the sweep did not look: so the way actually taken is swept again, and a body that
+ * would end in a piece goes as far as the piece lets it. False when a piece stopped it.
  */
 const walkOverBlocks = (ctx: MoveContext, vehicles: VehicleSolids, [dx, dz]: readonly [number, number]): boolean => {
   const { body } = ctx;
   const from: Vec3 = [...body.pos];
+  const velocity: Vec3 = [...body.vel];
+  const restore = (): false => {
+    [body.pos[0], body.pos[1], body.pos[2]] = from;
+    [body.vel[0], body.vel[1], body.vel[2]] = velocity;
+    return false;
+  };
+  if (bodyOverlapsVehicles(body, vehicles)) {
+    moveHorizontal(ctx, 0, dx);
+    moveHorizontal(ctx, 2, dz);
+    return true; // escaping a piece the body starts in is never held by it
+  }
   moveHorizontal(ctx, 0, dx);
   moveHorizontal(ctx, 2, dz);
-  if (body.pos[1] === from[1] || !bodyOverlapsVehicles(body, vehicles)) {
+  const lifted = body.pos[1] !== from[1];
+  const taken: Vec3 = [body.pos[0] - from[0], 0, body.pos[2] - from[2]];
+  const contact = lifted ? undefined : sweepFrom(body, from, vehicles, taken);
+  if (!(contact || bodyOverlapsVehicles(body, vehicles))) {
     return true;
   }
-  [body.pos[0], body.pos[1], body.pos[2]] = from;
+  restore();
+  if (contact) {
+    const share = stopShare(contact, taken);
+    moveHorizontal(ctx, 0, taken[0] * share);
+    moveHorizontal(ctx, 2, taken[2] * share);
+    if (bodyOverlapsVehicles(body, vehicles)) {
+      restore();
+    }
+  }
   return false;
+};
+
+/** The first piece the body meets moving by `displacement` from `at`, where the body is left standing. */
+const sweepFrom = (body: Body, at: Readonly<Vec3>, vehicles: VehicleSolids, displacement: Readonly<Vec3>) => {
+  const where: Vec3 = [...body.pos];
+  [body.pos[0], body.pos[1], body.pos[2]] = at;
+  const contact = vehicles.sweep(boxMin(body), boxMax(body), displacement);
+  [body.pos[0], body.pos[1], body.pos[2]] = where;
+  return contact;
 };
 
 /**
@@ -584,7 +633,7 @@ const walkOverBlocks = (ctx: MoveContext, vehicles: VehicleSolids, [dx, dz]: rea
 const walkAmongVehicles = (ctx: MoveContext, vehicles: VehicleSolids, dx: number, dz: number): void => {
   const { body } = ctx;
   // The sweep below is what the pieces stop; sweeping each axis alone as well would stop a slide along a slanted face.
-  const blocks: MoveContext = { ...ctx, vehicles: undefined };
+  const blocks: MoveContext = { ...ctx, vehicles: undefined, stepVehicles: vehicles };
   let rest: [number, number] = [dx, dz];
   const walls: Vec3[] = [];
   for (let pass = 0; pass < MAX_SLIDES && Math.hypot(...rest) > NO_MOVE; pass++) {
@@ -721,10 +770,14 @@ const vehiclesFor = (
  * Lets a body that came down on a face too steep to stand on carry on along it: what is left of the fall, bent to run
  * down the face, so gravity slides it downhill rather than holding it there.
  */
-const slideDown = (ctx: MoveContext, { normal }: VehicleContact, fall: number): void => {
+const slideDown = (ctx: MoveContext, { normal, away }: VehicleContact, fall: number): void => {
   const { body, vehicles, bodies, stepHeight, grounded, ...terrain } = ctx;
+  // A terrace of a steep surface has a level top, which has no way down of its own: off its middle is downhill.
+  const level = normal[1] >= vehicles!.walkableNormalY;
   const into = fall * normal[1];
-  const along: Vec3 = [-into * normal[0], fall - into * normal[1], -into * normal[2]];
+  const along: Vec3 = level
+    ? [away[0] * -fall, 0, away[2] * -fall]
+    : [-into * normal[0], fall - into * normal[1], -into * normal[2]];
   walkAmongVehicles({ ...ctx, stepHeight: 0, grounded: false }, vehicles!, along[0], along[2]);
   moveAxis(body, 1, along[1], { ...terrain, vehicles });
 };

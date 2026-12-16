@@ -1,7 +1,9 @@
+import { clearBodyPoint } from '@skelly/engine/internal/core/bodyPointClearance.ts';
 import {
   boxRelation,
   type ConvexPiece,
   convexPiece,
+  levelAwayFrom,
   sweepBox,
   type TurnedBox,
 } from '@skelly/engine/internal/core/convexQuery.ts';
@@ -35,7 +37,12 @@ const solidsOver = (pieces: readonly ConvexPiece[], degrees = 45): VehicleSolids
     for (const piece of pieces) {
       const outcome = sweepBox(boxOf(min, max), displacement, piece);
       if (outcome.kind === 'hit' && (first === undefined || outcome.fraction < first.fraction)) {
-        first = { fraction: outcome.fraction, normal: outcome.normal, steep: piece.steep };
+        first = {
+          fraction: outcome.fraction,
+          normal: outcome.normal,
+          steep: piece.steep,
+          away: levelAwayFrom(piece, boxOf(min, max).centre),
+        };
       }
     }
     return first;
@@ -44,7 +51,7 @@ const solidsOver = (pieces: readonly ConvexPiece[], degrees = 45): VehicleSolids
 });
 
 /** The corners of a box, turned about the vertical by `yaw`, as a convex piece. */
-const block = (min: Vec3, max: Vec3, yaw = 0): ConvexPiece => {
+const block = (min: Vec3, max: Vec3, yaw = 0, steep?: true): ConvexPiece => {
   const [cos, sin] = [Math.cos(yaw), Math.sin(yaw)];
   const vertices = Array.from({ length: 8 }, (_, bits): Vec3 => {
     const [x, y, z] = [bits & 1 ? max[0] : min[0], bits & 2 ? max[1] : min[1], bits & 4 ? max[2] : min[2]];
@@ -60,6 +67,7 @@ const block = (min: Vec3, max: Vec3, yaw = 0): ConvexPiece => {
       [0, 2, 3, 1],
       [4, 5, 7, 6],
     ],
+    steep,
   });
 };
 
@@ -98,12 +106,18 @@ const walk = (
     velocity: [vx, vz],
     ticks,
     each = () => undefined,
-  }: { velocity: readonly [number, number]; ticks: number; each?: () => void },
+    terrain = FLOOR,
+  }: {
+    velocity: readonly [number, number];
+    ticks: number;
+    each?: () => void;
+    terrain?: (x: number, y: number, z: number) => boolean;
+  },
 ): void => {
   for (let tick = 0; tick < ticks; tick++) {
     body.vel[0] = vx;
     body.vel[2] = vz;
-    stepBody(body, DT, FLOOR, { gravity: 9.81, stepHeight: 0.5, vehicles });
+    stepBody(body, DT, terrain, { gravity: 9.81, stepHeight: 0.5, vehicles });
     each();
   }
 };
@@ -208,6 +222,39 @@ describe('a body walking into a vehicle piece', () => {
     expect(body.pos[0]).toBeLessThan(0.5 - 0.1);
   });
 
+  it('is slid off a steep terrace whose baked top reads level, never left hanging on it', () => {
+    const terrace = block([0, 0, 0], [3, 2, 3], 0, true);
+    const body = standing([1.6, 4, 1.5]);
+    const hanging: boolean[] = [];
+    walk(body, solidsOver([terrace]), {
+      velocity: [0, 0],
+      ticks: 1200,
+      each: () => hanging.push(body.onGround && body.pos[1] > 0.01),
+    });
+    expect(hanging).not.toContain(true);
+    expect(body.pos[0]).toBeGreaterThan(3);
+    expect(body.pos[1]).toBeCloseTo(0, 3);
+  });
+
+  it('does not climb a terrain ledge up into a piece hanging over it', () => {
+    const awning = block([-1, 1.85, -1], [3, 1.9, 1]);
+    const terrain = (x: number, y: number): boolean => y < 0 || (x >= 0 && y < 0.3);
+    const body = standing([-1, 0, 0], true);
+    walk(body, solidsOver([awning]), { velocity: [3, 0], ticks: 60, terrain });
+    expect(body.pos[0] + body.halfWidth).toBeLessThanOrEqual(0 + CONTACT_SKIN);
+    expect(body.pos[1]).toBeCloseTo(0, 3);
+  });
+
+  it('never ends inside a piece that only the move terrain left to it runs into', () => {
+    // The diagonal move passes below the post, but a wall in z leaves the x move, which does not.
+    const post = block([0.5, 0, 0.4], [0.7, 2, 0.45]);
+    const terrain = (_x: number, y: number, z: number): boolean => y < 0 || (z >= 1 && y < 3);
+    const body = standing([0, 0, 0.6], true);
+    walk(body, solidsOver([post]), { velocity: [27, 27], ticks: 1, terrain });
+    expect(boxRelation(boxOfBody(body), post)).not.toBe('penetrating');
+    expect(body.pos[0]).toBeGreaterThan(0);
+  });
+
   it('moves exactly as it does without vehicles where no piece comes near', () => {
     const far = block([40, 0, 40], [42, 3, 42]);
     const terrain = (x: number, y: number) => y < 0 || (x >= 2 && x < 3 && y < 0.4) || (x >= 5 && x < 6 && y < 2);
@@ -258,5 +305,21 @@ describe('a ray at a parked vehicle', () => {
     expect(shots.some(({ exact }) => exact !== undefined)).toBe(true);
     // The cells the pieces share would have stopped these rays, so the pieces are what lets them by.
     expect(shots.some(({ exact, byCells }) => exact === undefined && byCells)).toBe(true);
+  });
+});
+
+describe('a point riding a body beside a vehicle piece', () => {
+  it('is held off the piece itself, not off the cell edge the piece merely shares', () => {
+    const plate = block([1.4, 0, -1], [1.5, 3, 1]);
+    const body = { pos: [0, 0, 0] as Vec3, height: 1.8 };
+    const reached = clearBodyPoint({
+      body,
+      point: [3, 1, 0],
+      marginBlocks: 0.1,
+      isSolid: () => false,
+      vehicles: solidsOver([plate]),
+    });
+    expect(reached[0]).toBeGreaterThan(1);
+    expect(reached[0]).toBeLessThan(1.4);
   });
 });

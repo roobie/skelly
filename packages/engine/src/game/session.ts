@@ -141,7 +141,7 @@ import { type Modifier, modified, type SkilledActor } from '../core/modifiers.ts
 import { freshDropTarget } from '../core/options.ts';
 import {
   type Body,
-  bodyOverlapsBlock,
+  bodyOverlapsPieces,
   bodyOverlapsTerrain,
   bodyOverlapsVehicles,
   CONTACT_SKIN,
@@ -225,7 +225,7 @@ import type { VehicleWorkTarget } from '../core/vehicleInstances.ts';
 import { VehicleOccupancy } from '../core/vehicleOccupancy.ts';
 import { vehicleOpeningPlan } from '../core/vehicleOpening.ts';
 import { VehicleParts } from '../core/vehicleParts.ts';
-import { seatedKitCells } from '../core/vehicleProjection.ts';
+import { seatedKitHulls } from '../core/vehicleProjection.ts';
 import { completeVehicleRemoval } from '../core/vehicleRemoval.ts';
 import { driverSeatOf, seatDoorOf } from '../core/vehicleSeat.ts';
 import { vehicleRays, vehicleSolids } from '../core/vehicleSolids.ts';
@@ -1114,7 +1114,8 @@ export const createSession = (options: SessionOptions) => {
   const vehicleLight = VehicleOccupancy.of(registry, inventory.vehicles, s, 'light');
   // Bodies meet vehicles by their convex pieces, so what they walk against is the terrain alone; `physicalSolid` stays
   // the conservative cells every other reader of the physical channel uses.
-  physics.vehicles = vehicleSolids(vehicleOccupancy, s, Player.walkableSlopeDegrees);
+  const vehicleBodies = vehicleSolids(vehicleOccupancy, s, Player.walkableSlopeDegrees);
+  physics.vehicles = vehicleBodies;
   physicalSolid = (x, y, z) => isSolid(x, y, z) || vehicleOccupancy.isSolid(x, y, z);
   // Everything that touches the ground meets its slopes; grid systems stay on its blocks.
   const ground = new RampGround(world, registry.blocks);
@@ -1141,9 +1142,9 @@ export const createSession = (options: SessionOptions) => {
     (!inventory.entities.isSolid(x, y, z) && isSolid(x, y, z)) ||
     apertureTerrain(x, y, z) ||
     inventory.entities.nonWindowSolid(x, y, z);
-  const solidWithoutWindows: SolidAt = (x, y, z) => terrainWithoutWindows(x, y, z) || vehicleOccupancy.isSolid(x, y, z);
   physics.terrainShapeOf = apertureShapes(inventory.entities, terrainWithoutWindows, s);
-  const lineBlocked = lineSolid(physicalSolid, inventory.entities, solidWithoutWindows);
+  // What keeps a point, the camera or a lean off a wall: terrain and furniture here, vehicles by their pieces.
+  const lineBlocked = lineSolid(isSolid, inventory.entities, terrainWithoutWindows);
   const windowBoxes: BoxesIn = (low, high) => inventory.entities.windowBoxesIn(low, high);
   // A shot meets a vehicle where its convex pieces are, not in the cells they fill.
   const vehicleHulls = vehicleRays(vehicleOccupancy, s);
@@ -1210,9 +1211,9 @@ export const createSession = (options: SessionOptions) => {
       return playerChestMetres;
     },
     obstacles: {
-      isSolid: (x: number, y: number, z: number) => physicalSolid(x, y, z),
-      isSolidExceptVehicle: (vehicleId: number, x: number, y: number, z: number) =>
-        isSolid(x, y, z) || vehicleOccupancy.isSolidExcept(vehicleId, x, y, z),
+      isSolid: (x: number, y: number, z: number) => isSolid(x, y, z),
+      hulls: vehicleHulls,
+      hullsExcept: (vehicleId: number) => vehicleRays(vehicleOccupancy, s, vehicleId),
       get version() {
         return world.version + vehicleOccupancy.version;
       },
@@ -1226,8 +1227,9 @@ export const createSession = (options: SessionOptions) => {
       vehicles: inventory.vehicles,
       blockSize: s,
       hipHeightMetres: claimed(registry.figures, 'player')!.hipHeightMetres,
-      solid: physicalSolid,
-      solidExceptVehicle: reachPlayer.obstacles.isSolidExceptVehicle,
+      solid: isSolid,
+      vehicleBodies,
+      vehicleRays: (vehicleId) => vehicleRays(vehicleOccupancy, s, vehicleId),
     },
     restoredPlayer?.seat,
   );
@@ -1691,6 +1693,7 @@ export const createSession = (options: SessionOptions) => {
           marginBlocks: claimed(registry.figures, 'player')!.clearanceMetres[role] / s,
           isSolid: lineBlocked,
           partial: windowBoxes,
+          vehicles: physics.vehicles,
           slopes: ground.slopeAt,
         });
   /**
@@ -2789,9 +2792,9 @@ export const createSession = (options: SessionOptions) => {
     if (!inventory.vehicles.stands(vehicleId)) {
       return;
     }
-    const cells = seatedKitCells(registry, inventory.vehicles, s, { vehicleId, ...seating });
+    const pieces = seatedKitHulls(registry, inventory.vehicles, s, { vehicleId, ...seating });
     const blocker = bodyInTheWay(
-      (standing) => cells.some((cell) => bodyOverlapsBlock(standing, cell)),
+      (standing) => bodyOverlapsPieces(standing, pieces, s),
       bodyAmongBodies(),
       standingActorBodies(),
     );
@@ -3271,6 +3274,7 @@ export const createSession = (options: SessionOptions) => {
         }),
       isSolid: lineBlocked,
       partial: windowBoxes,
+      vehicles: physics.vehicles,
       marginBlocks: Player.lean.wallMarginMetres / s,
     });
   };
@@ -3623,7 +3627,8 @@ export const createSession = (options: SessionOptions) => {
       inventory,
       parts: vehicleParts,
       blockSize: s,
-      solidExceptVehicle: reachPlayer.obstacles.isSolidExceptVehicle,
+      solid: isSolid,
+      vehicles: vehicleBodies,
       player: bodyAmongBodies,
       others: standingActorBodies,
       playWorldSound: playNoisyWorldSound,
@@ -3997,7 +4002,7 @@ export const createSession = (options: SessionOptions) => {
     /** Derived vehicle-aware world queries for presentation and input consumers. */
     physicalSolid,
     /** What keeps a point or the camera off a wall, with the boxes that fill only part of a cell. */
-    pointSolids: { isSolid: lineBlocked, partial: windowBoxes } satisfies Obstacles,
+    pointSolids: { isSolid: lineBlocked, partial: windowBoxes, vehicles: physics.vehicles } satisfies Obstacles,
     slopes: ground.slopeAt,
     pileFloor: ground.pileFloor,
     /** The slopes, for a drawing that rests on them and is drawn again when `restingGroundVersion` moves. */

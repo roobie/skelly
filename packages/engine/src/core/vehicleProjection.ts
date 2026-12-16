@@ -4,7 +4,7 @@ import { type ConvexPiece, type ConvexSource, convexPiece, transformSource } fro
 import type { Vec3 } from './coords.ts';
 import type { Item } from './items.ts';
 import type { Rect } from './site.ts';
-import { type StowedBody, seatedBoxes, stowedBodies } from './stowage.ts';
+import { type StowedBody, seatedBoxes, seatedPieces, stowedBodies } from './stowage.ts';
 import {
   type AssembledVehicle,
   assembledVehicle,
@@ -521,6 +521,21 @@ export const seatedKitCells = (
     }
   }
   return [...cells.values()];
+};
+
+/** The convex pieces an item of type `type` would have seated in slot `slot` of a part, as `seatedKitCells` places its cells. */
+export const seatedKitHulls = (
+  registry: Registry,
+  vehicles: VehicleInstances,
+  blockSize: number,
+  { vehicleId, fittingId, slot, type }: BuildPart & { readonly slot: string; readonly type: string },
+): readonly ConvexPiece[] => {
+  const rig = rigBuild(registry, vehicles, blockSize, vehicleId);
+  const fitting = rig.vehicle.fittings.find(({ id }) => id === fittingId);
+  if (!fitting) {
+    throw new Error(`Unknown vehicle fitting ${vehicleId}/${fittingId}`);
+  }
+  return worldHulls(rig, seatedPieces(registry, fitting, { slot, type }), posesOf(rig).get(fittingId)!);
 };
 
 /** The cells of `blockSize` a box in world metres reaches into. */

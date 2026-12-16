@@ -702,6 +702,7 @@ export const createPlayView = (
           blockSize: s,
           isSolid: pointSolids.isSolid,
           partial: pointSolids.partial,
+          vehicles: pointSolids.vehicles,
           slopes,
         });
   };

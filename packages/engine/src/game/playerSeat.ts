@@ -1,7 +1,7 @@
 import type { Registry } from '../core/content.ts';
 import type { Vec3 } from '../core/coords.ts';
-import { type Body, bodyOverlapsTerrain } from '../core/physics.ts';
-import { raycast, type SolidAt } from '../core/raycast.ts';
+import { type Body, bodyOverlapsTerrain, bodyOverlapsVehicles } from '../core/physics.ts';
+import { type BoxSolids, type RayAt, raycast, type SolidAt } from '../core/raycast.ts';
 import type { VehicleInstances } from '../core/vehicleInstances.ts';
 import { applyPose } from '../core/vehiclePose.ts';
 import { buildFramePose, projectBuild } from '../core/vehicleProjection.ts';
@@ -20,10 +20,12 @@ export interface PlayerSeatOptions {
   readonly blockSize: number;
   /** How high a standing body's hips are above its feet, in metres. */
   readonly hipHeightMetres: number;
-  /** What a standing body may not overlap, in blocks: the rule the player's own steps move by. */
+  /** The terrain a standing body may not overlap, in blocks: with `vehicleBodies`, the rule the player's own steps move by. */
   readonly solid: SolidAt;
-  /** What stands between a seat and a spot beside its build, in blocks: anything solid but the build itself. */
-  readonly solidExceptVehicle: (vehicleId: number, x: number, y: number, z: number) => boolean;
+  /** The vehicle pieces a standing body may not overlap, as the player's own steps meet them. */
+  readonly vehicleBodies: BoxSolids;
+  /** How a ray meets the pieces of every build but one, which a seat's own build is. */
+  readonly vehicleRays: (exceptVehicleId: number) => RayAt;
 }
 
 /** How far a step out of a build moves before looking again, in blocks: fine beside a body half a block wide. */
@@ -224,7 +226,7 @@ export class PlayerSeat {
    * feet, and is seen from the seat's hips past nothing but the build. Feet in blocks.
    */
   private exitSpot(body: Body, seat: VehicleSeat, at: SeatPlace): Vec3 | undefined {
-    const { registry, vehicles, blockSize: s, hipHeightMetres, solid, solidExceptVehicle } = this.options;
+    const { registry, vehicles, blockSize: s, hipHeightMetres, solid, vehicleBodies, vehicleRays } = this.options;
     const frame = buildFramePose(vehicles, s, seat.vehicleId);
     const hips = this.hipsInWorld(seat, at).map((value) => value / s) as Vec3;
     const boxes = projectBuild(registry, vehicles, s, seat.vehicleId).flatMap(({ boxes: parts }) =>
@@ -237,17 +239,22 @@ export class PlayerSeat {
     const directions = [across, [-across[0], 0, -across[2]], ahead, [-ahead[0], 0, -ahead[2]]] as Vec3[];
     const lowest = Math.min(hips[1], ...boxes.map(({ min }) => min[1]));
     const hipHeight = hipHeightMetres / s;
-    const notThisBuild = (x: number, y: number, z: number): boolean => solidExceptVehicle(seat.vehicleId, x, y, z);
+    const butThisBuild = vehicleRays(seat.vehicleId);
+    const notThisBuild: RayAt = (x, y, z) => solid(x, y, z) || butThisBuild(x, y, z);
     const seen = (to: Vec3): boolean => {
       const ray: Vec3 = [to[0] - hips[0], to[1] - hips[1], to[2] - hips[2]];
       const length = Math.hypot(...ray);
       return raycast(hips, ray.map((value) => value / length) as Vec3, length, notThisBuild) === undefined;
     };
-    // A body clear of the build may still be over the whole blocks its cells round out to; it gets out onto the ground,
-    // never onto the build.
-    const standing = (x: number, y: number, z: number): boolean =>
-      !bodyOverlapsTerrain({ ...body, pos: [x, y, z] }, solid) &&
-      bodyOverlapsTerrain({ ...body, pos: [x, y - 1, z] }, notThisBuild);
+    // A body gets out onto the ground, never onto the build; where it may stand is where its own steps would take it.
+    const standing = (x: number, y: number, z: number): boolean => {
+      const feet = { ...body, pos: [x, y, z] as Vec3 };
+      const below = { ...body, pos: [x, y - 1, z] as Vec3 };
+      return (
+        !(bodyOverlapsTerrain(feet, solid) || bodyOverlapsVehicles(feet, vehicleBodies)) &&
+        (bodyOverlapsTerrain(below, solid) || bodyOverlapsVehicles(below, vehicleBodies, seat.vehicleId))
+      );
+    };
     /** The highest footing at `x`, `z` from the seat's height down to a block under the build. */
     const footing = ([x, z]: readonly [number, number]): Vec3 | undefined => {
       for (let y = Math.ceil(hips[1]); y >= Math.floor(lowest) - 1; y--) {

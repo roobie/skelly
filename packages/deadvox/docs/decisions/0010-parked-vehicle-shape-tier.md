@@ -32,15 +32,18 @@ concave and close their hollows.
 
 ## Movement meets the hulls, cells stay conservative
 
-Bodies, stance and character-fit clearance, and physical shot rays meet the hulls themselves; terrain stays on cells.
-Every other reader of vehicle occupancy keeps the cell channel, which over-covers the model, until it is moved too.
-Cell snapping is what made parked vehicles collide larger than they look, so a movement that still met cells would
-keep the defect.
+Whatever decides whether a body fits, sees or reaches past a parked vehicle meets its hulls, and terrain stays on
+cells. Cell snapping is what made parked vehicles collide larger than they look, so one clearance channel left on cells
+would keep the defect, and a body could pass a gap one channel admits and another refuses, which traps it. The cell
+channel stays for readers that need a conservative cover, such as placement and landing. A body with an exact shape of
+its own still meets the cells a vehicle fills.
 
 A body keeps one skin of separation square to the face it meets, however shallow its approach: backing off along the
 travel instead leaves a grazing body touching the face. A face it can walk onto is a ledge it steps up or a slope it
 follows; steeper than the content's walkable slope limit it blocks without holding the body up, and gravity slides the
-body downhill. The limit is content because what counts as steep is a feel decision, not an engine one.
+body downhill. A steep surface baked into level terraces still counts as steep, so a body on one is slid off its top
+rather than left standing on it. The limit is content because what counts as steep is a feel decision, not an engine
+one.
 
 ## Query-spike finding
 

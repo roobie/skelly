@@ -12,6 +12,8 @@ export interface VehicleContact {
   readonly normal: Readonly<Vec3>;
   /** The piece's faces are too steep to stand on, whatever their slope reads. */
   readonly steep: boolean;
+  /** The level direction from the piece's middle to the box: the way off a piece whose top lies flat. */
+  readonly away: Readonly<Vec3>;
 }
 
 /** Convex vehicle geometry as a body's box meets it. Boxes are axis-aligned, `min` to `max`, in blocks. */
@@ -29,8 +31,8 @@ export interface VehicleSolids {
     max: Readonly<Vec3>,
     displacement: Readonly<Vec3>,
   ) => VehicleContact | undefined;
-  /** Whether the box strictly overlaps a piece; touching does not. */
-  readonly overlaps: (min: Readonly<Vec3>, max: Readonly<Vec3>) => boolean;
+  /** Whether the box strictly overlaps a piece, but of the build `except` names; touching does not. */
+  readonly overlaps: (min: Readonly<Vec3>, max: Readonly<Vec3>, except?: number) => boolean;
 }
 
 /** Rounding in a normal that sits exactly on the limit, so an inclusive limit holds for a face built to it. */
@@ -62,9 +64,9 @@ export const vehicleSolids = (
       boxInMetres(min, max, blockSize),
       displacement.map((value) => value * blockSize) as Vec3,
     );
-    return hit && { fraction: hit.fraction, normal: hit.normal, steep: hit.steep };
+    return hit && { fraction: hit.fraction, normal: hit.normal, steep: hit.steep, away: hit.away };
   },
-  overlaps: (min, max) => occupancy.overlappingHulls(boxInMetres(min, max, blockSize)).length > 0,
+  overlaps: (min, max, except) => occupancy.overlappingHulls(boxInMetres(min, max, blockSize), except).length > 0,
 });
 
 /**
@@ -72,11 +74,11 @@ export const vehicleSolids = (
  * the pieces whose bounds reach it. Distances stay the ray's own parameter, as `RayShape` asks.
  */
 export const vehicleRays =
-  (occupancy: VehicleOccupancy, blockSize: number): RayAt =>
+  (occupancy: VehicleOccupancy, blockSize: number, except?: number): RayAt =>
   (x, y, z) => {
     const low: Vec3 = [x * blockSize, y * blockSize, z * blockSize];
     const high: Vec3 = [low[0] + blockSize, low[1] + blockSize, low[2] + blockSize];
-    if (!occupancy.hasHullsNear(low, high)) {
+    if (!occupancy.hasHullsNear(low, high, except)) {
       return false;
     }
     const shape: RayShape = (origin, direction, maximum) => {
@@ -84,6 +86,7 @@ export const vehicleRays =
         origin.map((value, axis) => (value + [x, y, z][axis]!) * blockSize) as Vec3,
         direction.map((value) => value * blockSize) as Vec3,
         maximum,
+        except,
       );
       return hit && { distance: hit.distance, normal: hit.normal ?? [0, 0, 0] };
     };

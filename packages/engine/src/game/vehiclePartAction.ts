@@ -5,6 +5,7 @@ import type { Vec3 } from '../core/coords.ts';
 import type { HandlingQueue } from '../core/handling.ts';
 import type { Inventory } from '../core/inventory.ts';
 import { bodyOverlapsBlock } from '../core/physics.ts';
+import type { BoxSolids, SolidAt } from '../core/raycast.ts';
 import { vehicleOpeningPlan } from '../core/vehicleOpening.ts';
 import type { VehicleParts } from '../core/vehicleParts.ts';
 import { vehiclePartCellsAt, vehiclePartSwing } from '../core/vehicleProjection.ts';
@@ -17,8 +18,10 @@ export interface VehiclePartActionOptions extends Pick<DoorActionOptions, 'playe
   readonly inventory: Inventory;
   readonly parts: Pick<VehicleParts, 'partsOf'>;
   readonly blockSize: number;
-  /** What a swing meets: terrain, walls and furniture, and every vehicle but the one whose part swings. */
-  readonly solidExceptVehicle: (vehicleId: number, x: number, y: number, z: number) => boolean;
+  /** What a swing meets: terrain, walls and furniture... */
+  readonly solid: SolidAt;
+  /** ...and the pieces of every vehicle but the one whose part swings. */
+  readonly vehicles: BoxSolids;
 }
 
 /** The middle of a part's boxes in world metres, where it is heard. */
@@ -37,7 +40,8 @@ export const registerVehiclePartAction = ({
   inventory,
   parts,
   blockSize,
-  solidExceptVehicle,
+  solid,
+  vehicles: pieces,
   player,
   others,
   playWorldSound,
@@ -52,7 +56,9 @@ export const registerVehiclePartAction = ({
       player(),
       others(),
     );
-    const struck = opening && cells.some(([x, y, z]) => solidExceptVehicle(vehicleId, x, y, z));
+    const struck =
+      opening &&
+      cells.some(([x, y, z]) => solid(x, y, z) || pieces.overlaps([x, y, z], [x + 1, y + 1, z + 1], vehicleId));
     return body ?? (struck ? 'other' : undefined);
   };
   queue.registerAction(VEHICLE_PART_ACTION, (params) => {

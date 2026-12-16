@@ -20,10 +20,23 @@ const nearestAxis = (tMax: Vec3): 0 | 1 | 2 => {
 
 export type SolidAt = (x: number, y: number, z: number) => boolean;
 
-/** What stops a cube: solid whole cells, and the boxes that fill only part of a cell. */
+/** Convex solids as an axis-aligned box meets them, the box between two corners in blocks. */
+export interface BoxSolids {
+  /** The earliest contact of the box moving by `displacement`, as a share of it; none for a box that starts inside. */
+  readonly sweep: (
+    min: Readonly<Vec3>,
+    max: Readonly<Vec3>,
+    displacement: Readonly<Vec3>,
+  ) => { readonly fraction: number } | undefined;
+  /** Whether the box strictly overlaps one, but for the build `except` names. */
+  readonly overlaps: (min: Readonly<Vec3>, max: Readonly<Vec3>, except?: number) => boolean;
+}
+
+/** What stops a cube: solid whole cells, the boxes that fill only part of a cell, and convex solids. */
 export interface Obstacles {
   readonly isSolid: SolidAt;
   readonly partial?: BoxesIn | undefined;
+  readonly vehicles?: BoxSolids | undefined;
 }
 
 /** The boxes, in blocks, that fill only part of a cell and touch the box between two corners. */
@@ -244,12 +257,16 @@ export const sweepCube = (
   from: Readonly<Vec3>,
   to: Readonly<Vec3>,
   halfExtent: number,
-  { isSolid, partial }: Obstacles,
+  { isSolid, partial, vehicles }: Obstacles,
 ): number | undefined => {
   const delta: Vec3 = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
   const low = from.map((value, axis) => Math.min(value, to[axis]!) - halfExtent) as Vec3;
   const high = from.map((value, axis) => Math.max(value, to[axis]!) + halfExtent) as Vec3;
-  let travelled = 1;
+  const cube = [from.map((value) => value - halfExtent), from.map((value) => value + halfExtent)] as [Vec3, Vec3];
+  if (vehicles?.overlaps(...cube)) {
+    return undefined;
+  }
+  let travelled = Math.min(1, vehicles?.sweep(...cube, delta)?.fraction ?? 1);
   const touch = (box: WorldBox): boolean => {
     const contact = boxContact(from, delta, box, halfExtent);
     travelled = Math.min(travelled, contact ?? 1);
