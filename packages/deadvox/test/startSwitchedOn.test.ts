@@ -29,7 +29,15 @@ const generator = device('fuel_generator', [40, 1, 40]);
 const lamp = device('electric_lamp', [44, 1, 40]);
 
 /** A generator and a lamp on one grid at midnight; `switched` names the start's pieces, `restore` continues a save. */
-const session = ({ switched = [], restore }: { switched?: PlacedPowerDevice[]; restore?: SaveSnapshot } = {}) => {
+const session = ({
+  switched = [],
+  restore,
+  devices = [generator, lamp],
+}: {
+  switched?: PlacedPowerDevice[];
+  restore?: SaveSnapshot;
+  devices?: PlacedPowerDevice[];
+} = {}) => {
   const world = new World();
   world.addChunk(new Chunk(0, 0, 0));
   const run = createSession({
@@ -43,7 +51,7 @@ const session = ({ switched = [], restore }: { switched?: PlacedPowerDevice[]; r
     ready: () => true,
     isSolid: (_x, y) => y === 0,
     isOpaque: () => false,
-    powerDevices: [generator, lamp],
+    powerDevices: devices,
     startState: { def: switchingStart(switched) },
     ...(restore ? { restore } : {}),
     controls: {
@@ -80,6 +88,24 @@ describe("a start's switched-on pieces", () => {
     const decoded = await decodeSave(await encodeFixture(saved), { version: formatVersion, contentLookup });
     const restored = session({ switched: [generator], restore: decoded.snapshot });
     expect(restored.switchedOn()).toBe(false);
+  });
+});
+
+describe('found stored energy and wiring', () => {
+  const battery = (stored?: number): PlacedPowerDevice => ({
+    ...device('storage_battery', [42, 1, 40]),
+    ...(stored === undefined ? {} : { stored }),
+  });
+
+  it('carries a lamp from a storage battery authored holding energy, and leaves one authored empty dark', () => {
+    expect(session({ devices: [battery(0.5), lamp] }).lit()).toBe(true);
+    expect(session({ devices: [battery(), lamp] }).lit()).toBe(false);
+  });
+
+  it('keeps an unwired piece dark while it stands as placed, though its grid has a running source', () => {
+    const unwired = { ...lamp, unwired: true as const };
+    expect(session({ switched: [generator], devices: [generator, unwired] }).run.power!.isPowered(unwired)).toBe(false);
+    expect(session({ switched: [generator], devices: [generator, lamp] }).lit()).toBe(true);
   });
 });
 

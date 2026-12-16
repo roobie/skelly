@@ -1,3 +1,4 @@
+import { CHARGER_START_PART, POWER_SWITCH_PART } from '@skelly/engine/internal/core/powerInstruments.ts';
 import { simTimestamp } from '@skelly/engine/internal/core/time.ts';
 import { batteryEnergy, claimed } from '@skelly/engine/inventory';
 import { chargerPanel } from '@skelly/presentation/internal/ui/chargerPanel.ts';
@@ -141,6 +142,19 @@ describe('placed charger session', () => {
       expect(lit(runtime)).toBe(false);
       expect(advances(runtime, cell)).toBe(false);
     });
+  });
+
+  it('works the charger from its rocker and START only, so any other part keeps the ordinary use that opens it', () => {
+    const runtime = createChargerSession(base, figures);
+    const { power } = runtime.session;
+    const { entity } = runtime;
+    expect(power!.controlAt(entity!, POWER_SWITCH_PART)).toMatchObject({ enabled: true });
+    expect(power!.controlAt(entity!, undefined)).toBeUndefined();
+    expect(power!.controlAt(entity!, CHARGER_START_PART)).toBeUndefined();
+    expect(power!.startAt(entity!, undefined)).toBeUndefined();
+    expect(power!.startAt(entity!, CHARGER_START_PART)).toBe('start');
+    load(runtime);
+    expect(power!.startAt(entity!, CHARGER_START_PART)).toBe('stop');
   });
 
   it('saves power and the active cell at the same boundary between scheduled power ticks', () => {

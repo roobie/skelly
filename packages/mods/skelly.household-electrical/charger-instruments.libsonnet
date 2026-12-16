@@ -50,7 +50,7 @@ local cell = [
       label('START', [0, -0.145, -0.001], [0.075, 0.018]),
       label('CHARGE', [0.13, -0.145, -0.001], [0.095, 0.018]),
     ],
-    lamp: { position: [0.13, row, -0.009], size: [0.02, 0.02, 0.01], color: ledRed, emissive: 3, intensity: 0.35, radius: 1.5 },
+    lamp: { position: [0.13, row, -0.009], size: [0.02, 0.02, 0.01], color: ledRed, emissive: 3, intensity: 1, radius: 2 },
     // A rocker, I on the viewer's left half and O on the right: the pressed half sits low.
     switch: {
       on: [

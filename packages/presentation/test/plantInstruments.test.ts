@@ -1,7 +1,7 @@
 import { simSeconds } from '@skelly/engine/sim';
-import { OrthographicCamera, Vector3 } from 'three';
+import { type Mesh, type MeshLambertMaterial, OrthographicCamera, type SphereGeometry, Vector3 } from 'three';
 import { expect, it } from 'vitest';
-import { createPlantInstrument } from '../src/render/powerInstruments.ts';
+import { createChargerInstrument, createPlantInstrument } from '../src/render/powerInstruments.ts';
 
 type Look = Parameters<typeof createPlantInstrument>[0];
 type Anchors = NonNullable<Parameters<typeof createPlantInstrument>[2]>;
@@ -123,6 +123,53 @@ it('reads dial angles clockwise from vertical when viewed from the panel front',
     instrument.update({ kind: 'plant', enabled: true, producing: true, band, failures: [], load: 0 }, 0);
     expect(pinX()).toBeGreaterThan(0);
     expect(tickX(1)).toBeCloseTo(pinX());
+  } finally {
+    instrument.dispose();
+  }
+});
+
+it('poses each charger part by its own reading, so the lead follows wiring while the lamp follows charging', () => {
+  const box = [{ position: [0, 0, 0], size: [0.1, 0.1, 0.1], color: '#ffffff' }] satisfies Look['panel'];
+  const instrument = createChargerInstrument({
+    kind: 'charger',
+    offset: [0, 0, 0],
+    panel: box,
+    labels: [],
+    lamp: { position: [0, 0, 0], size: [0.1, 0.1, 0.1], color: '#ffffff', emissive: 2, intensity: 1, radius: 1 },
+    switch: { on: box, off: box },
+    dial: { plate: box, pivot: [0, 0, 0], emptyDegrees: -50, fullDegrees: 50, markRadius: 0.2, marks: [], pin: box },
+    lead: { plugged: box, loose: box },
+    latch: { set: box, clear: box },
+  });
+  const shown = (...names: string[]) => names.map((name) => instrument.group.getObjectByName(name)?.visible);
+  const lamp = () => (instrument.group.getObjectByName('lamp') as Mesh<SphereGeometry, MeshLambertMaterial>).material;
+  const needle = () => (instrument.group.getObjectByName('dial-needle')!.rotation.z * 180) / Math.PI;
+  const reading = {
+    kind: 'charger',
+    enabled: true,
+    charging: false,
+    wired: true,
+    cell: undefined,
+    job: false,
+  } as const;
+  try {
+    instrument.update({ ...reading, enabled: false, job: true, cell: 0.5 }, 0);
+    expect(shown('switch:on', 'switch:off', 'latch:set', 'latch:clear', 'lead:plugged', 'lead:loose')).toEqual([
+      false,
+      true,
+      true,
+      false,
+      true,
+      false,
+    ]);
+    expect(lamp().emissiveIntensity).toBe(0);
+    expect(needle()).toBeCloseTo(0);
+    instrument.update({ ...reading, charging: true, wired: false, job: true, cell: 1 }, 0);
+    expect(shown('lead:plugged', 'lead:loose')).toEqual([false, true]);
+    expect(lamp().emissiveIntensity).toBeGreaterThan(0);
+    expect(needle()).toBeCloseTo(50);
+    instrument.update(reading, 0);
+    expect(needle()).toBeCloseTo(-50);
   } finally {
     instrument.dispose();
   }
