@@ -98,28 +98,47 @@ const drawnSocketCorners = (socket: PowerSocketDef): [Vec3, Vec3] => {
 };
 
 /**
- * A socket must be seen and reached: a casing box that fills any of the socket's drawn outward face, or stands beyond
- * it, hides the socket and wins every pick against it (`src/core/furniturePick.ts`, `pickFurnitureHit`). The drawn
- * socket, not its pick box, decides, because the pick box reaches past what is drawn: casing can bury the drawn socket
- * short of the pick box's face, and a box beside the drawn socket can graze only the pick box's margin. The piece is
- * checked unturned, where its own axes are the world's.
+ * A socket must be seen and reached, and the two can fail apart, because content does not tie the drawn socket to its
+ * pick box. Seen: a casing box that fills any of the drawn socket's outward face, or stands beyond it, hides it; the
+ * drawn socket decides, so casing that buries it short of the pick box's face is refused while a box grazing only the
+ * pick box's margin is not. Reached: a casing box over the centre of the pick box's outward face, at or beyond it,
+ * wins the straight pick at the socket's point (`src/core/furniturePick.ts`, `pickFurnitureHit`). The piece is checked
+ * unturned, where its own axes are the world's.
  */
 const socketExposureIssues = (furniture: FurnitureDef): Issue[] => {
   const unturned = { facing: 'n', pos: [0, 0, 0] } satisfies Piece;
   const casing = casingBoxes(unturned, furniture);
   return (furniture.power?.sockets ?? []).flatMap((socket, index) => {
     const { axis, sign } = socketOutward(socket);
-    const [low, high] = drawnSocketCorners(socket);
-    const plane = sign > 0 ? high[axis]! : low[axis]!;
     const lateral = [0, 1, 2].filter((other) => other !== axis);
+    const outward = (low: Vec3, high: Vec3) => (sign > 0 ? high[axis]! : low[axis]!);
+    const atOrBeyond = ({ min, max }: WorldBox, plane: number) =>
+      sign > 0 ? max[axis]! >= plane : min[axis]! <= plane;
+    const [drawnLow, drawnHigh] = drawnSocketCorners(socket);
     const hidden = casing.some(
-      ({ min, max }) =>
-        (sign > 0 ? max[axis]! >= plane : min[axis]! <= plane) &&
-        lateral.every((other) => Math.min(max[other]!, high[other]!) > Math.max(min[other]!, low[other]!)),
+      (box) =>
+        atOrBeyond(box, outward(drawnLow, drawnHigh)) &&
+        lateral.every(
+          (other) => Math.min(box.max[other]!, drawnHigh[other]!) > Math.max(box.min[other]!, drawnLow[other]!),
+        ),
     );
-    return hidden
-      ? [{ path: `.power.sockets[${index}]`, message: "the socket's outward face is covered by the piece's casing" }]
-      : [];
+    const [pickLow, pickHigh] = socketCorners(socket);
+    const blocked = casing.some(
+      (box) =>
+        atOrBeyond(box, outward(pickLow, pickHigh)) &&
+        lateral.every((other) => {
+          const centre = (pickLow[other]! + pickHigh[other]!) / 2;
+          return box.min[other]! < centre && centre < box.max[other]!;
+        }),
+    );
+    const path = `.power.sockets[${index}]`;
+    if (hidden) {
+      return [{ path, message: "the socket's drawn outward face is covered by the piece's casing" }];
+    }
+    if (blocked) {
+      return [{ path, message: "the piece's casing stands over the socket's pick box, so a cable cannot reach it" }];
+    }
+    return [];
   });
 };
 

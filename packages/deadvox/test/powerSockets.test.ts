@@ -85,6 +85,13 @@ describe('power socket content admission', () => {
     expect(issues().map((issue) => issue.path)).toEqual(['furniture[0].power.sockets[0]']);
   });
 
+  it('refuses a socket whose drawn plate shows but whose pick box lies inside the casing', () => {
+    const { definition, issues } = fixture();
+    drawn(definition);
+    (definition.power.sockets as { position: number[] }[])[0]!.position = [0.5, 1.5, 0.3];
+    expect(issues().map((issue) => issue.path)).toEqual(['furniture[0].power.sockets[0]']);
+  });
+
   it('admits a drawn socket beside casing that grazes only its pick box margin', () => {
     const { definition, issues } = fixture();
     drawn(definition);
