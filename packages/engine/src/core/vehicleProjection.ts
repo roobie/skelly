@@ -331,6 +331,18 @@ const worldHulls = ({ frame, carried }: VehicleRig, pieces: readonly ConvexSourc
     ),
   );
 
+/**
+ * `worldHulls`, made on the first read: a shipped vehicle bakes thousands of pieces, and a carried one is projected
+ * every step, while the cell projections read only its boxes.
+ */
+const lazyHulls = (rig: VehicleRig, pieces: readonly ConvexSource[], pose: RigidPose): (() => ConvexPiece[]) => {
+  let made: ConvexPiece[] | undefined;
+  return () => {
+    made ??= worldHulls(rig, pieces, pose);
+    return made;
+  };
+};
+
 /** A fitting's own collision and its kit's, in the vehicle frame with the part at rest: what moves with the part. */
 const heldBy = ({ placed, stowed }: VehicleRig, index: number): readonly ModelBox[] => [
   ...placed[index]!.collision,
@@ -354,6 +366,7 @@ const partsOfRig = (registry: Registry, vehicleId: number, rig: VehicleRig): rea
   return vehicle.fittings.map((fitting, index) => {
     const pose = poses.get(fitting.id)!;
     const moved = inWorld(toWorld, pose);
+    const hulls = lazyHulls(rig, rig.placed[index]!.pieces, pose);
     return {
       vehicleId,
       fittingId: fitting.id,
@@ -362,13 +375,20 @@ const partsOfRig = (registry: Registry, vehicleId: number, rig: VehicleRig): rea
       transform: vehicleFittingTransform(vehicle, fitting, blockSize),
       pose: carried ? composePoses(carried, moved) : moved,
       boxes: worldBoxes(rig, rig.placed[index]!.collision, pose),
-      hulls: worldHulls(rig, rig.placed[index]!.pieces, pose),
-      stowed: rig.stowed[index]!.map(({ slot, item, collision, pieces }) => ({
-        slot,
-        item,
-        boxes: worldBoxes(rig, collision, pose),
-        hulls: worldHulls(rig, pieces, pose),
-      })),
+      get hulls() {
+        return hulls();
+      },
+      stowed: rig.stowed[index]!.map(({ slot, item, collision, pieces }) => {
+        const kitHulls = lazyHulls(rig, pieces, pose);
+        return {
+          slot,
+          item,
+          boxes: worldBoxes(rig, collision, pose),
+          get hulls() {
+            return kitHulls();
+          },
+        };
+      }),
     };
   });
 };
