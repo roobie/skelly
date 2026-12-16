@@ -7,7 +7,7 @@ import { type Destination, whereFromStart } from './siteMapInspect.ts';
 import type { SiteMapModel } from './siteMapModel.ts';
 
 /** One thing a requirement asks for: any of its alternatives, at least `min` units in all. */
-export interface NeedPart {
+interface NeedPart {
   /** The part as written, which names it in a report. */
   text: string;
   /** Item ids, or `category:` and a content item category; the part counts the units of every one. */
@@ -114,7 +114,7 @@ export interface Hit {
 }
 
 /** One part's outcome: what the seed lays out within reach, the kit's credit and the destinations holding it. */
-export interface PartResult {
+interface PartResult {
   part: NeedPart;
   have: number;
   /** The units of `have` the start's kit supplies. */
@@ -278,6 +278,8 @@ export const resultLines = (result: NeedResult): { met: boolean | undefined; lin
 /**
  * Whether a search that found nothing proves absence, over what reach, and how many destinations could not be read in
  * full; undefined when it found something. `absenceLine` words exactly these facts.
+ *
+ * @internal Exported for tests.
  */
 export const absence = ({ hits, incomplete, within }: Extract<NeedResult, { kind: 'checked' }>) =>
   hits.length > 0 ? undefined : { confirmed: incomplete === 0, within, incomplete };
