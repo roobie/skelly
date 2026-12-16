@@ -72,7 +72,7 @@ export interface SpikeWorldOptions {
 }
 
 /** What the impact layer needs of the game around the world: the engine's rules for a body on foot, and the tuning. */
-export interface SpikeImpact {
+interface SpikeImpact {
   /** The Rapier seam with what participants and running gear need beyond the world's own: body types and pair filters. */
   readonly api: SpikeApi & ImpactApi;
   readonly isSolid: SolidAt;

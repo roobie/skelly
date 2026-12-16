@@ -77,6 +77,9 @@
         "!src/feasibility/**!",
         // The Rapier f64 seam has no product importer until physics integration lands; see `packages/deadvox/docs/vehicle-feasibility.md`, "Numeric eligibility and supply".
         "!src/core/rapier.ts!",
+        // The impact bench and the layer have no product importer until the integration slice; see `packages/deadvox/docs/vehicle-impact.md`.
+        "!src/debug/driveSpike/impactBench.ts!",
+        "!src/vehicleImpact/**!",
         "playtests/**/*.js!",
         "test/**/*.{js,mjs,ts,tsx}",
         "tools/**/*.{js,mjs,ts,tsx}",

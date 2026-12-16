@@ -70,6 +70,7 @@ const MUTANTS = [
   },
 ];
 
+/** @param {{ cwd: string, file: string }} run */
 const test = ({ cwd, file }) => {
   const result = spawnSync('npx', ['vitest', 'run', file], { cwd, encoding: 'utf8' });
   assert.equal(result.signal, null, 'the test process must complete, not be killed');
@@ -82,14 +83,17 @@ assert.ok(chosen.length > 0, `no mutant matches ${only}`);
 for (const mutant of new Set(chosen.map(({ run }) => run))) {
   assert.equal(test(mutant).status, 0, `the unmodified ${mutant.file} must pass`);
 }
+const FAILED_LINE = /(×|FAIL)/;
 for (const { name, source, from, to, run, caught } of chosen) {
+  // Mutants share the source tree, so each is applied, run and undone before the next.
+  // biome-ignore lint/performance/noAwaitInLoops: one mutated file at a time.
   const original = await readFile(source, 'utf8');
   assert.equal(original.split(from).length, 2, `${name}: mutate exactly one place`);
   try {
     await writeFile(source, original.replace(from, to));
     const result = test(run);
     assert.equal(result.status, 1, `${name}: the mutant must fail ${run.file}`);
-    const failed = `${result.stdout}${result.stderr}`.split('\n').filter((line) => /(×|FAIL)/.test(line));
+    const failed = `${result.stdout}${result.stderr}`.split('\n').filter((line) => FAILED_LINE.test(line));
     assert.ok(
       failed.some((line) => line.includes(caught)),
       `${name}: the case "${caught}" must be the one that fails, not ${failed.join(' | ')}`,

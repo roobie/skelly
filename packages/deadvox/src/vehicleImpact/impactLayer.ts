@@ -50,7 +50,7 @@ export interface ImpactOptions {
   readonly observationOrder?: <T>(items: T[]) => T[];
 }
 
-export type RecordKind = 'strike' | 'shove' | 'press' | 'stop' | 'crush';
+type RecordKind = 'strike' | 'shove' | 'press' | 'stop' | 'crush';
 
 /** What the engine records of one pair on one classified step; the identities are gameplay's, never the solver's. */
 export interface ImpactRecord {
@@ -104,7 +104,7 @@ export interface StepCounts {
 }
 
 /** A participant's saved state: gameplay identity and the pending records, never a solver handle. */
-export interface ParticipantState {
+interface ParticipantState {
   readonly id: string;
   readonly movedUntil: number;
   readonly pending: PendingCompression | null;

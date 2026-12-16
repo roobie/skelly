@@ -14,6 +14,7 @@
     "typecheck": "tsc",
     "publish:playtest": "node tools/publish-playtest.mjs",
     "lint:time": "node tools/time-lint.mjs",
+    "check:vehicle-impact-mutants": "node tools/check-vehicle-impact-mutants.mjs",
     "pretest": "npm --prefix ../.. run content:compile",
     "test": "vitest run",
     "test:optic-parallax-mutant": "node tools/check-optic-parallax-mutant.mjs",

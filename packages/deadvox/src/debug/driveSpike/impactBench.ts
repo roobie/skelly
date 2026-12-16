@@ -8,7 +8,7 @@ import { GRAVITY } from './vehicleFrame.ts';
 type Vec3 = readonly [number, number, number];
 
 export const BENCH_BLOCK = 0.5;
-export const BENCH_STEP = 1 / 60;
+const BENCH_STEP = 1 / 60;
 export type BenchApi = Pick<
   RapierApi,
   'World' | 'RigidBodyDesc' | 'ColliderDesc' | 'JointData' | 'RigidBodyType' | 'ActiveCollisionTypes'
