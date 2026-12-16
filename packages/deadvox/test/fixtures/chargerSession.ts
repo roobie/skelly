@@ -1,4 +1,5 @@
 import type { ActorFigureFiles, Registry } from '@skelly/engine/content';
+import { chargerCells } from '@skelly/engine/inventory';
 import type { SaveSnapshot } from '@skelly/engine/save';
 import { createSession, IDLE } from '@skelly/engine/session';
 import { CHUNK, Chunk, makeScale, World } from '@skelly/engine/world';
@@ -11,7 +12,7 @@ export const createChargerSession = (
   outputWatts = 100,
 ) => {
   const charger = [...base.furniture.values()].find((entry) => entry.charger)!;
-  const batteryType = charger.charger!.batteries[0]!;
+  const batteryType = chargerCells(charger)[0]!;
   const battery = base.items.get(batteryType)!;
   const registry: Registry = {
     ...base,

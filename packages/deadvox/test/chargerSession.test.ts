@@ -1,3 +1,4 @@
+import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
 import { simTimestamp } from '@skelly/engine/internal/core/time.ts';
 import { batteryEnergy, claimed } from '@skelly/engine/inventory';
 import { chargerPanel } from '@skelly/presentation/internal/ui/chargerPanel.ts';
@@ -28,6 +29,29 @@ const load = (runtime: ReturnType<typeof createChargerSession>) => {
 
 describe('placed charger session', () => {
   const { consumerSupply, charger } = claimed(base.ui, 'interface')!.screenText;
+
+  it('lets an item that is not a rechargeable cell stand in the pocket without breaking the panel or charging', () => {
+    const runtime = createChargerSession(base, figures);
+    const { session, entity } = runtime;
+    const stray = session.inventory.create('rag');
+    // A save or state that bypassed admission: the pocket holds a thing that is no cell.
+    entity!.pockets = [[{ item: stray, x: 0, y: 0, rotated: false }]];
+    const panel = chargerPanel(entity!, session.power, session.reach())!;
+    expect(panel.actions.map(({ payload }) => payload.kind)).toEqual(['inventory.to-hands']);
+    expect(session.chargerControl(entity!.uid, 'start')).toBe(coreMessage(runtime.registry, 'wrongBattery'));
+  });
+
+  it('admits only one rechargeable cell to the pocket', () => {
+    const { session, entity, batteryType } = createChargerSession(base, figures);
+    const into = { kind: 'furniture' as const, entity: entity!, pocket: 0 };
+    const rag = session.inventory.create('rag');
+    expect(session.inventory.add(rag, { kind: 'hand', side: 'left' })).toBe(true);
+    expect(session.inventory.move(rag, into).ok).toBe(false);
+    const cells = session.inventory.create(batteryType, 2);
+    expect(session.inventory.add(cells, { kind: 'hand', side: 'right' })).toBe(true);
+    expect(session.inventory.move(cells, into, 2).ok).toBe(false);
+    expect(session.inventory.move(cells, into, 1).ok).toBe(true);
+  });
 
   it('distinguishes a shed job from a blackout without hiding remaining work or Stop', () => {
     const runtime = createChargerSession(base, figures, undefined, 50);

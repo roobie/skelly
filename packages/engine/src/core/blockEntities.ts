@@ -8,6 +8,7 @@ import { type Blow, strengthPast } from './blow.ts';
 import { claimed } from './capabilities.ts';
 import { ChangeJournal } from './changeJournal.ts';
 import { boxColumns, ColumnIndex, envelopeColumns } from './columnIndex.ts';
+import { chargerCells } from './consumable.ts';
 import type { FurnitureDef, Registry } from './content.ts';
 import { CHUNK, type Vec3 } from './coords.ts';
 import { coreMessage, coreRefusal, type Refusal } from './coreText.ts';
@@ -986,7 +987,7 @@ export class BlockEntities {
       grid.length !== 1 ||
       grid[0]!.item.uid !== charging.batteryUid ||
       grid[0]!.item.count !== 1 ||
-      !spec.batteries.includes(grid[0]!.item.type) ||
+      !chargerCells(this.registry.furniture.get(entity.type)!).includes(grid[0]!.item.type) ||
       !Number.isSafeInteger(charging.atGameMilliseconds) ||
       charging.atGameMilliseconds < 0 ||
       entity.carried
