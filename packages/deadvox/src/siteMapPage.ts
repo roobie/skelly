@@ -31,6 +31,7 @@ import {
   drawCellGrid,
   drawCompounds,
   drawFailures,
+  drawFound,
   drawOccupants,
   drawPicked,
   drawRings,
@@ -46,6 +47,10 @@ import {
   valueClassColours,
 } from './siteMapOverlay.ts';
 import { type MapRender, mapColumns, renderMap } from './siteMapRender.ts';
+import { buildReport } from './siteMapReport.ts';
+import { renderReport } from './siteMapReportView.ts';
+import { searchPanel } from './siteMapSearchPanel.ts';
+import { manifestSections, unavailableSections } from './siteMapStock.ts';
 import { sweepPanel } from './siteMapSweepPanel.ts';
 import { MAP_LAYERS, type MapLayer, parseSeed, readSiteMapUrl, type SiteMapState, siteMapHref } from './siteMapUrl.ts';
 
@@ -109,6 +114,8 @@ let hoveredCard: { generation: Generation; key: string } | undefined;
 let layers = new Set<MapLayer>(state.layers);
 /** The destination whose card is pinned in the selected-ground panel. */
 let picked: Destination | undefined;
+/** The destinations the last search found, nearest to the start first; the shown map's only. */
+let found: readonly Destination[] = [];
 let drag:
   | { pointerId: number; startX: number; startY: number; viewX: number; viewY: number; moved: boolean }
   | undefined;
@@ -608,6 +615,13 @@ const draw = () => {
     }
     drawGrid(context, model, area);
     drawLayout(context, model, anchors);
+    if (found.length > 0) {
+      drawFound(
+        context,
+        found.map((hit) => hit.rect),
+        { scale: v.scale, point: (x, z) => screenPoint(model, x, z) },
+      );
+    }
     if (picked) {
       drawPicked(context, picked.rect, { scale: v.scale, point: (x, z) => screenPoint(model, x, z) });
     }
@@ -631,14 +645,65 @@ const draw = () => {
 const clearSelection = () => {
   selected = undefined;
   picked = undefined;
-  pointPanel.textContent = 'Click a point on the map.';
+  const prompt = Object.assign(document.createElement('div'), { textContent: 'Click a point on the map.' });
+  pointPanel.replaceChildren(prompt, ...(generation ? manifestElements(generation, undefined) : []));
 };
 
-/** Pins a destination's card above what else the panel shows of the clicked ground. */
+/**
+ * Opens the report in a tab of its own: the tab first, while the click still counts as a user's, and only then the
+ * report, whose first read of a whole site's stock can take a while. The tab holds a snapshot, so it outlives the map.
+ */
+const openReport = (current: Generation, covered: readonly Destination[], note: HTMLElement) => {
+  const tab = window.open('', '_blank');
+  if (tab === null) {
+    note.textContent = 'The browser blocked the new tab.';
+    return;
+  }
+  note.textContent = '';
+  const { seed, site } = current.model.config;
+  renderReport(tab.document, buildReport(current.model, covered, { seed, site }));
+};
+
+const reportButton = (current: Generation, destination: Destination | undefined): HTMLElement => {
+  const wrap = document.createElement('div');
+  const button = Object.assign(document.createElement('button'), {
+    type: 'button',
+    id: 'open-report',
+    textContent: destination === undefined ? 'Open site loot report' : 'Open loot report',
+  });
+  const note = document.createElement('div');
+  button.addEventListener('click', () =>
+    openReport(current, destination === undefined ? current.destinations : [destination], note),
+  );
+  wrap.append(button, note);
+  return wrap;
+};
+
+/** A pinned destination's stock and possible actor loot, read when it is pinned and never on hover. */
+const manifestElements = (current: Generation, destination: Destination | undefined): HTMLElement[] => [
+  reportButton(current, destination),
+  ...(destination === undefined
+    ? unavailableSections(current.model.stock)
+    : manifestSections(current.model, destination)
+  ).map(({ heading, lines }) => {
+    const section = document.createElement('section');
+    section.className = 'manifest';
+    const title = document.createElement('h4');
+    title.textContent = heading;
+    section.append(title, ...lines.map((line) => Object.assign(document.createElement('div'), { textContent: line })));
+    return section;
+  }),
+];
+
+/**
+ * Pins a destination's card and manifest above what else the panel shows of the clicked ground. With no destination
+ * the ground leads, and only the reason a site shows no stock follows it.
+ */
 function pin(destination: Destination | undefined, ground: readonly HTMLElement[]) {
   picked = destination;
-  const cardLinesShown = destination && generation ? cardElements(cardLines(generation.model, destination)) : [];
-  pointPanel.replaceChildren(...cardLinesShown, ...ground);
+  const manifest = generation ? manifestElements(generation, destination) : [];
+  const pinnedCard = generation && destination ? cardElements(cardLines(generation.model, destination)) : [];
+  pointPanel.replaceChildren(...(destination ? [...pinnedCard, ...manifest, ...ground] : [...ground, ...manifest]));
   draw();
 }
 
@@ -835,6 +900,7 @@ const show = (next: SiteMapState, placement: Placement): boolean => {
     colours: valueClassColours(model.composition),
   });
   showLegend(model, generation.destinations, generation.notPlaced);
+  search.shown(next.needs);
   updateLabel();
   void renderSurface(generation);
   return true;
@@ -853,6 +919,19 @@ const navigate = (change: { seed?: number; site?: string }) => {
 };
 
 const stepSeed = (delta: number) => navigate({ seed: (state.seed + delta) | 0 });
+
+const search = searchPanel({
+  current: () => generation,
+  highlight: (list) => {
+    found = list;
+    draw();
+  },
+  open: (destination) => {
+    selected = undefined;
+    zoomTo(destination.rect);
+    pin(destination, []);
+  },
+});
 
 const sweep = sweepPanel({
   openSeed: (seed) => navigate({ seed }),

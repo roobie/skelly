@@ -1,3 +1,4 @@
+export { wearableRecipes } from './core/actorOutfits.ts';
 export { buildingFootprint, buildingSource, placementOf } from './core/authoredPlacement.ts';
 export { AuthoredSite, type PlacedActorSpawn } from './core/authoredSite.ts';
 export { cellCondition } from './core/blockDamage.ts';
@@ -105,6 +106,15 @@ export {
   SitePower,
 } from './core/sitePower.ts';
 export { type SolidBricks, worldBricks } from './core/solidBricks.ts';
+export {
+  type PointStock,
+  projectStock,
+  type StockLine,
+  type StockProvenance,
+  type StockTotal,
+  unitsByType,
+  withCorpseStock,
+} from './core/stockProjection.ts';
 export { type BlockBox, type MetreBox, rasterize, stampChunk } from './core/structure.ts';
 export { ownershipCell } from './core/templateOwnership.ts';
 export {

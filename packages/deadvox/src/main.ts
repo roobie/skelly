@@ -61,7 +61,7 @@ import {
   rampCostHref,
   startBench,
 } from './bench/run.ts';
-import { shamblerRunFromUrl, startShamblerBench } from './bench/shamblers.ts';
+import { shamblerRefusalText, shamblerRunFromUrl, startShamblerBench } from './bench/shamblers.ts';
 import { bundledCredits } from './bundledCredits.ts';
 import { writeHash } from './hashState.ts';
 import { LoadTiming, markLoad, measureLoad } from './loadTiming.ts';
@@ -492,8 +492,7 @@ if (bench === 'report') {
     const engine = createEngine(config, view, undefined, { graphicsSource: 'mod' });
     startShamblerBench(engine, run, await fetchActorFigureFiles(engine.registry, assets.figures));
   } else {
-    document.getElementById('hud')!.textContent =
-      'Invalid shambler benchmark parameters. Use the hash shamblers as unique positive integers up to 500 and the hash seed as a signed 32-bit integer.';
+    document.getElementById('hud')!.textContent = shamblerRefusalText(hash);
   }
 } else {
   const run = benchRunFromUrl(hash, defaultViewRadiusM(content));

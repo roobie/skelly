@@ -8,6 +8,9 @@ read_if:
   - you change how the map labels or colours a composed site's destinations
   - you change how the map draws a compound's outline, perimeter or gates
   - you change the map's destination list, hover card or what the card says about loot and occupants
+  - you change what a pinned destination says it holds, or the stock the map projects
+  - you change the loot report the map opens in a tab, or its JSON download
+  - you change the map's item search, its requirements or the look that shows them
   - you change the map's switchable layers (fill cells, distance rings, anchors and releases, roaming groups or occupants)
   - you change how the map draws or lists crowded cells, short fill rows or a refused composed site
   - you change the seed sweep, its summary, its outlier rules or how it runs off the main thread
@@ -67,13 +70,109 @@ see where its fence lets the player in, and a list of fence panels would bury it
 
 The card's loot context and points come from the built site through the accessors its
 own constructor stocks the game with, and its marker spawns from the actors the site
-starts with, so the card cannot drift from what a run holds. A city's plan keeps
-no per-building loot accessor or marker spawns, only its composition's loot sources, so a
-city's card names no loot or markers. Its labels by what placed each building, a list
-that leaves out the perimeter, gates and street props it now shows as buildings, and its
-occupant and roaming layers wait on #2341. See
+starts with, so the card cannot drift from what a run holds. A city's card names no
+loot or markers: `CitySite.buildingLoot` exists, but the map's `drawnSite` gives a city
+no inspection, so the card has nothing to read from, and its plan keeps no marker
+spawns. A city's occupant and roaming layers wait on #2341. See
 `packages/engine/src/core/authoredSite.ts`, `buildingLoot` and `actorSpawns`, and
 `src/siteMapInspect.ts`, `cardLines`.
+
+## Stock
+
+A pinned destination lists every loot point it has, empty ones included, with what the
+game puts there on this seed. The map does not rebuild that: the engine projects it by
+arriving the points' columns through the game's own column arrival into a scratch
+inventory, so pieces and piles compete for space as they do in play and the panel
+reads what that arrival produced. See `packages/engine/src/core/stockProjection.ts`,
+`projectStock`, and `src/siteMapStock.ts`, `manifestSections`.
+
+It is the generation stock, not what a run has disturbed: a world's loot changes as
+it is played, and the map exists to judge what a seed lays out. Provenance follows
+how the roll was made, a fixed count then rolled rows, whatever supply kind placed it. See
+`packages/engine/src/core/loot.ts`, `rollLootParts`.
+
+Three outcomes stay apart because they mean different things to a reviewer. Stock is what
+furnishing placed. A rejected roll is an optional item that fit nowhere, which the game
+drops silently, so it is shown but never counted as stock. A furnishing error is
+required stock that fits nowhere, or a pile that throws, which stops the game. Arrival is
+all or nothing per column, and a column spans buildings, so one building's error leaves
+every point of the column unpublished: the panel then marks those points as diagnostics,
+shows how far furnishing got, and leaves their stock and rejected rolls out of the totals.
+Their furnishing errors still count, since they are why the column did not arrive. A surface point is named by the block
+position of its pile, not by its furniture's origin. Totals sum
+units by item type across stacks with fixed and rolled subtotals. A holder's contents
+count under their own types and the holder is not counted apart, so a total does not
+count one thing twice.
+
+Actors are not promised as stock, since what a marker spawns is drawn when it arrives.
+The panel lists what a building makes possible: the outfit mixes of its markers, what
+each outfit wears, limited to the slots the actor type can wear, and carries, and the death-drop
+table of the actor types. An authored corpse is furniture, so what it wears counts as fixed stock
+through furnishing, beside what it was handed. A corpse with clothing but no container has no loot point
+in the game, so the map names it by a point that rolls nothing; see
+`packages/engine/src/core/stockProjection.ts`, `withCorpseStock`.
+
+A site the game refuses, and a kind of site with no placements to furnish, show as
+unavailable with the reason, never as an empty destination, and the reason shows whether or not a
+destination is pinned, since a refused site may have none to pin. A city is read through its plan
+index: its drawn buildings leave out the underground placements, so a drawn index is not
+a plan index, and `src/siteMapModel.ts`, `shownPlacements` maps one to the other.
+
+Computing it furnishes a column, which a large site cannot afford for every footprint,
+so it runs on demand, when a destination is pinned or a report is opened, and never on
+hover, redraw or sweep. The result is kept for the
+model's life, and a seed, configuration or content change builds a new model and drops
+it. The selection stays out of the URL, as every pick does. See
+`src/siteMapStock.ts`, `projectedStock`.
+
+Reading loot in the narrow pinned panel is clumsy, so a pinned destination, or the whole
+site when none is pinned, opens as tables in a tab of its own, with a JSON download. One
+report object, built from the cached stock, feeds both, so the tables and the file cannot
+disagree. The tab is a snapshot the map writes, so it survives the map navigating away and
+a reload blanks it: a link to it would have to carry the selection. It opens before the
+report is built, because a whole site's first read can outlast the click's user
+activation. Every row names its outcome in words, and an unpublished column's lines are
+named diagnostics, as in the panel. See
+`src/siteMapReport.ts`, `buildReport`, and `src/siteMapReportView.ts`, `renderReport`.
+
+The stock look opens a small house that shows fixed and rolled stock, rolls that exceed a pocket, a
+surface item, a ground pile, a packaged item in its holder, an empty container, an authored corpse and an actor marker with an
+outfit mix and a death drop. Only automated checks cover an invalid furnishing, an unpublished
+column, a refused site and a city's plan index, since the game does not run on content that
+fails to furnish. Open the
+map with `start-mod=skelly.deadvox.scenario.map-stock-look`, pin the house and open its loot report. See
+`mods/skelly.deadvox.scenario.map-stock-look/templates.content.ts`.
+
+## Finding items
+
+Which destinations hold an item, and whether a seed lays out a whole kit, are questions about stock, so they read
+the stock the map already projects and never roll or count a second time. The loot census lists separate hits that
+prove no complete kit, and it counts rolls before furnishing, so it cannot answer them; see
+`docs/loot-census.md`, "Focusing on items". See `src/siteMapSearch.ts`, `checkNeed`.
+
+A search names an item, any of several (`a|b`) or a content category (`category:food`), and rings and ranks every
+destination holding it, nearest to the start first by the straight-line distance the list shows. A requirement is the
+same query with parts: all of them or any one, each with a minimum, optionally within a distance of the start and
+crediting the start's kit. Minimums add up over every destination within the distance, because a kit is gathered on
+a trip rather than found in one building. The report names the first unmet part, in the order written, and what the
+seed has of it. Authors write requirements in the map's link, one `need` value each, read by `src/siteMapSearch.ts`,
+`parseNeed`, so a link reproduces them and no game content changes. They run on click, never on load, hover or
+sweep, since the first run furnishes every destination in reach.
+
+The game publishes stock by column, so a destination spanning published and unpublished columns counts what it
+publishes and is reported as incomplete; a search that finds nothing says so as confirmed only when no destination
+in reach is incomplete, and names the distance it was bounded by. A part counts every unit of every item it names,
+so in an all-of requirement one unit satisfies both an item part and a category part that includes it. Actor loot is
+only possible stock and is never counted. Kit credit takes the character's own start rows and leaves out the world
+rows the game sets down on the ground; see `packages/engine/src/core/startState.ts`, `startKitByOwner`.
+
+A site that cannot say what its destinations hold shows the search as unavailable with the reason. A start is needed
+only for a distance bound, which measures from it, and for kit credit, which reads its kit.
+
+The search look is a three-shed site with fixed stock only, so its results read the same on every seed. Its link
+carries both requirements, one met by the start's kit and one unmet within a distance, each one click away:
+`/map.html?start-mod=skelly.deadvox.scenario.map-search-look&need=Met%20by%20the%20kit%3Ball%3Bcanned_beans*4%2Cbandage*3%3B%3Bkit&need=Unmet%20within%20100%20m%3Ball%3Bcanned_beans*4%2Cbandage*3%3B100%3Bkit`.
+See `mods/skelly.deadvox.scenario.map-search-look/layouts.content.ts`.
 
 ## Layers
 

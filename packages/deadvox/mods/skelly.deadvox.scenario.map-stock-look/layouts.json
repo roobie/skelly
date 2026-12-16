@@ -1,0 +1,33 @@
+{
+  "layouts": [
+    {
+      "actors": [],
+      "bounds": {
+        "x0": -30,
+        "x1": 30,
+        "z0": -30,
+        "z1": 30
+      },
+      "buildings": [
+        {
+          "position": [0, 20.5, 0],
+          "rotation": 0,
+          "template": "map_stock_look_house"
+        }
+      ],
+      "ground": 20.5,
+      "id": "mapStockLook",
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "player": {
+        "bearing": 0,
+        "position": [2, 21, 6]
+      },
+      "terrain": [],
+      "tracks": [],
+      "woodlands": []
+    }
+  ]
+}

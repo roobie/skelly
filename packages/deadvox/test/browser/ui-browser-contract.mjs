@@ -2989,6 +2989,115 @@ try {
   );
   await notPlacedShown('crowdedlook', 'crowded');
   assert.equal(await mapPage.locator('#error').isVisible(), false, 'a crowded site is built, so no error shows');
+  // The loot report opens in a tab of its own and holds a snapshot: its JSON download still works once the map that
+  // opened it has navigated away, and agrees with what its tables show.
+  const reportOpener = await page.context().newPage();
+  const stockLookUrl = new URL('/map.html', stageOrigin);
+  stockLookUrl.searchParams.set('start-mod', 'skelly.deadvox.scenario.map-stock-look');
+  await reportOpener.goto(stockLookUrl.href, { waitUntil: 'domcontentloaded' });
+  await waitFor(
+    () =>
+      reportOpener.evaluate(
+        () =>
+          Number(document.documentElement.dataset.destinations ?? 0) > 0 &&
+          document.documentElement.dataset.ready === 'true',
+      ),
+    'the stock look lists its destinations',
+  );
+  await reportOpener.locator('#destinations .destination').first().click();
+  const reportOpened = reportOpener.waitForEvent('popup');
+  await reportOpener.click('#open-report');
+  const reportTab = await reportOpened;
+  const pointRows = reportTab.locator('table[data-table="points"] tbody tr');
+  await pointRows.first().waitFor();
+  /** @param {string} outcome */
+  const visibleRows = (outcome) =>
+    pointRows.filter({ has: reportTab.locator(`td[data-field="outcome"]:text-is("${outcome}")`) });
+  /** @param {string} outcome */
+  const firstLine = async (outcome) => {
+    const visible = visibleRows(outcome).first();
+    const line = {
+      item: await visible.locator('[data-field="item"]').textContent(),
+      count: Number(await visible.locator('[data-field="count"]').textContent()),
+    };
+    assert.ok(line.item && line.count > 0, `the report lists a ${outcome} item with its count`);
+    return line;
+  };
+  const tableLines = { stocked: await firstLine('stocked'), rejected: await firstLine('rejected') };
+  const emptyShown = await visibleRows('empty').count();
+  const reportTitle = await reportTab.title();
+  const reportHeading = await reportTab.locator('h1').textContent();
+  await reportOpener.goto('about:blank');
+  const downloading = reportTab.waitForEvent('download');
+  await reportTab.click('a.download');
+  const downloaded = JSON.parse(readFileSync(/** @type {string} */ (await (await downloading).path()), 'utf8'));
+  /** @typedef {{ item: string; count: number }} ReportedLine */
+  /** @typedef {{ stocked: ReportedLine[]; rejected: ReportedLine[]; failed: ReportedLine[]; error: string | null }} ReportedPoint */
+  /** @type {ReportedPoint[]} */
+  const points = downloaded.buildings.flatMap(
+    (/** @type {{ stock: { points: ReportedPoint[] } }} */ building) => building.stock.points,
+  );
+  for (const outcome of /** @type {const} */ (['stocked', 'rejected'])) {
+    const { item, count } = tableLines[outcome];
+    assert.ok(
+      points.some((point) => point[outcome].some((line) => line.item === item && line.count === count)),
+      `the downloaded JSON holds the ${outcome} line the report's table shows, ${item} x${count}`,
+    );
+  }
+  assert.equal(
+    emptyShown,
+    points.filter(
+      ({ stocked, rejected, failed, error }) =>
+        stocked.length + rejected.length + failed.length === 0 && error === null,
+    ).length,
+    'the report shows an empty row for each empty point of the JSON',
+  );
+  assert.ok(emptyShown > 0, 'the stock look has an empty point to show');
+  assert.ok(
+    reportTitle.includes(downloaded.site) &&
+      reportTitle.includes(String(downloaded.seed)) &&
+      reportHeading === reportTitle,
+    `the report's title and heading name its site and seed: ${reportTitle} / ${reportHeading}`,
+  );
+  await reportTab.close();
+  await reportOpener.close();
+  // A requirement is one click: the search look's link carries one the start's kit completes and one a distance
+  // leaves unmet, and each names its verdict and rings the destinations holding what it asks for.
+  const searchPage = await page.context().newPage();
+  const searchUrl = new URL('/map.html', stageOrigin);
+  searchUrl.searchParams.set('start-mod', 'skelly.deadvox.scenario.map-search-look');
+  const dressings = 'all;canned_beans*4,bandage*3';
+  searchUrl.searchParams.append('need', `Met by the kit;${dressings};;kit`);
+  searchUrl.searchParams.append('need', `Unmet within 100 m;${dressings};100;kit`);
+  await searchPage.goto(searchUrl.href, { waitUntil: 'domcontentloaded' });
+  await waitFor(
+    () =>
+      searchPage.evaluate(
+        () =>
+          Number(document.documentElement.dataset.destinations ?? 0) > 0 &&
+          document.documentElement.dataset.ready === 'true',
+      ),
+    'the search look lists its destinations',
+  );
+  await searchPage.locator('#needs button', { hasText: 'Met by the kit' }).click();
+  assert.equal(
+    await searchPage.locator('#found').getAttribute('data-met'),
+    'true',
+    'the kit completes the requirement',
+  );
+  assert.equal(
+    await searchPage.locator('#found .destination').count(),
+    3,
+    'every destination holding a part is listed',
+  );
+  await searchPage.locator('#needs button', { hasText: 'Unmet within 100 m' }).click();
+  assert.equal(await searchPage.locator('#found').getAttribute('data-met'), 'false', 'a distance leaves it unmet');
+  assert.ok(
+    (await searchPage.locator('#found strong').textContent())?.includes('canned_beans*4'),
+    'the verdict names the first unmet part',
+  );
+  assert.equal(await searchPage.locator('#found .destination').count(), 2, 'only destinations within reach are listed');
+  await searchPage.close();
   // A seed sweep composes each seed in a worker and lists the seeds that missed; the crowded look crowds on every
   // seed, so the sweep lists a crowded seed, and following it opens that seed's map with the summary kept.
   await mapPage.fill('#sweep-from', '1');
@@ -3029,7 +3138,7 @@ try {
   await mapPage.close();
 
   process.stdout.write(
-    'UI browser contract passed: container drag/drop, pointer-locked menus, cursor clicks/focus, combo box choice without blur, spawn count, V status, audio volume persistence, unlock, menu/browser keys, inventory stats, review map seed and site steps, review map destination pin and layer switch, review map refused and crowded asks, review map seed sweep and outlier link.\n',
+    'UI browser contract passed: container drag/drop, pointer-locked menus, cursor clicks/focus, combo box choice without blur, spawn count, V status, audio volume persistence, unlock, menu/browser keys, inventory stats, review map seed and site steps, review map destination pin and layer switch, review map refused and crowded asks, review map seed sweep and outlier link, review map loot report tab and JSON download, review map item search requirements.\n',
   );
 } catch (error) {
   if (viteDiagnostics.state !== 'listening') {
