@@ -1,16 +1,11 @@
 // One look for every power cable socket, so a player learns it once: a dark plate standing proud of the casing, a
-// blue insert and two pin holes. Its pick box reaches `pick.outside` past the casing face, so the casing is set back
-// at least that far from the piece's edge there; content validation refuses a casing that covers the socket
-// (`packages/engine/src/core/plantInstruments.ts`, `socketExposureIssues`). Mirrors `tools/content/lib/power-socket.ts`.
+// blue insert and two pin holes. Its pick box reaches `pick.outside` past the casing face and must stay within the
+// piece, so the casing is set back at least that far from the piece's edge there; content validation refuses a casing
+// that covers the drawn socket (`packages/engine/src/core/plantInstruments.ts`, `socketExposureIssues`). The look and
+// face table are shared with `tools/content/lib/power-socket.ts`, whose output must match this one's
+// (`test/content-library-pairs.test.mjs`).
 local look = import '../../content/lib/power-socket.json';
-local faces = {
-  '+x': { axis: 0, sign: 1, lateral: [2, 1], turn: [0, 90, 0] },
-  '-x': { axis: 0, sign: -1, lateral: [2, 1], turn: [0, -90, 0] },
-  '+y': { axis: 1, sign: 1, lateral: [0, 2], turn: [-90, 0, 0] },
-  '-y': { axis: 1, sign: -1, lateral: [0, 2], turn: [90, 0, 0] },
-  '+z': { axis: 2, sign: 1, lateral: [0, 1], turn: null },
-  '-z': { axis: 2, sign: -1, lateral: [0, 1], turn: [0, 180, 0] },
-};
+local faces = look.faces;
 {
   // A socket centred at `at`, a point on the casing face in the piece's cell coordinates, its plug leaving along
   // `face`. `scale` shrinks the whole socket for a piece too small for the standard one.
@@ -47,5 +42,5 @@ local faces = {
         slab(look.pin.width, look.pin.height, insertTop, insertTop + look.pin.depth, look.pin.color, side * look.pin.spacing / 2)
         for side in [-1, 1]
       ],
-    } + (if f.turn == null then {} else { orientationDegrees: f.turn }),
+    } + (if std.objectHas(f, 'turn') then { orientationDegrees: f.turn } else {}),
 }

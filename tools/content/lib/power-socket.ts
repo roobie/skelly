@@ -2,18 +2,11 @@ import type { Vec3 } from './map-types.ts';
 import look from './power-socket.json' with { type: 'json' };
 
 // One look for every power cable socket, so a player learns it once; see `tools/jsonnet/lib/power-socket.libsonnet`,
-// which this mirrors, for why the casing is set back from it.
+// whose output this must match, for why the casing is set back from it.
 
-type Face = '+x' | '-x' | '+y' | '-y' | '+z' | '-z';
+type Face = keyof typeof look.faces;
 
-const FACES: Record<Face, { axis: 0 | 1 | 2; sign: 1 | -1; lateral: [number, number]; turn?: Vec3 }> = {
-  '+x': { axis: 0, sign: 1, lateral: [2, 1], turn: [0, 90, 0] },
-  '-x': { axis: 0, sign: -1, lateral: [2, 1], turn: [0, -90, 0] },
-  '+y': { axis: 1, sign: 1, lateral: [0, 2], turn: [-90, 0, 0] },
-  '-y': { axis: 1, sign: -1, lateral: [0, 2], turn: [90, 0, 0] },
-  '+z': { axis: 2, sign: 1, lateral: [0, 1] },
-  '-z': { axis: 2, sign: -1, lateral: [0, 1], turn: [0, 180, 0] },
-};
+const FACES: Record<Face, { axis: number; sign: number; lateral: number[]; turn?: number[] }> = look.faces;
 
 /**
  * A socket centred at `at`, a point on the casing face in the piece's cell coordinates, its plug leaving along `face`.
@@ -40,7 +33,7 @@ export const mountSocket = (at: Vec3, face: Face, scale = 1) => {
   const pick = slab(look.pick.width, look.pick.width, { near: -look.pick.inside, far: look.pick.outside });
   return {
     position: pick.position.map((value, axis) => value + pick.size[axis]! / 2 - 0.5) as Vec3,
-    ...(turn ? { orientationDegrees: turn } : {}),
+    ...(turn ? { orientationDegrees: turn as Vec3 } : {}),
     pickSize: pick.size,
     shape: [
       { ...slab(look.plate.width, look.plate.width, { near: 0, far: plateTop }), color: look.plate.color },
