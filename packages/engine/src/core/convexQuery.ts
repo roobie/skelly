@@ -54,6 +54,36 @@ export const transformSource = (
   ...(steep ? { steep } : {}),
 });
 
+/**
+ * The level direction from a piece's middle to a point: which way is off a piece whose top is flat. A point over the
+ * middle has none, so east stands in for it.
+ */
+export const levelAwayFrom = ({ vertices }: Pick<ConvexPiece, 'vertices'>, point: Readonly<Vec3>): Vec3 => {
+  const sum = vertices.reduce<[number, number]>(
+    (total, vertex) => [total[0] + vertex[0], total[1] + vertex[2]],
+    [0, 0],
+  );
+  const [x, z] = [point[0] - sum[0] / vertices.length, point[2] - sum[1] / vertices.length];
+  const length = Math.hypot(x, z);
+  return length < CONTACT_EPSILON ? [1, 0, 0] : [x / length, 0, z / length];
+};
+
+/** An axis-aligned box as a convex source: a corner's vertex index is its x + 2y + 4z bits, high bits at `max`. */
+export const boxSource = ({ min, max }: ModelBox): ConvexSource => ({
+  vertices: Array.from(
+    { length: 8 },
+    (_, bits): Vec3 => [bits & 1 ? max[0] : min[0], bits & 2 ? max[1] : min[1], bits & 4 ? max[2] : min[2]],
+  ),
+  faces: [
+    [0, 4, 6, 2],
+    [1, 3, 7, 5],
+    [0, 1, 5, 4],
+    [2, 6, 7, 3],
+    [0, 2, 3, 1],
+    [4, 5, 7, 6],
+  ],
+});
+
 /** The sum over a face's edges that points along its normal, its length twice the face's area. */
 const faceVector = (points: readonly Readonly<Vec3>[]): Vec3 => {
   const sum: Vec3 = [0, 0, 0];
@@ -257,6 +287,26 @@ export const boxRelation = (box: TurnedBox, piece: ConvexPiece): Relation => {
     touching ||= overlap <= CONTACT_EPSILON;
   }
   return touching ? 'tangent' : 'penetrating';
+};
+
+/** Whether two pieces strictly overlap, by the faces of each and the edge pairs between them; touching does not. */
+export const piecesOverlap = (a: ConvexPiece, b: ConvexPiece): boolean => {
+  const axes = [
+    ...a.planes.map(({ normal }) => normal),
+    ...b.planes.map(({ normal }) => normal),
+    ...a.edges.flatMap((edge) =>
+      b.edges.flatMap((other): Vec3[] => {
+        const turned = cross(edge, other);
+        const length = Math.hypot(...turned);
+        return length < PARALLEL ? [] : [scale(turned, 1 / length)];
+      }),
+    ),
+  ];
+  return axes.every((direction) => {
+    const [aLow, aHigh] = pieceInterval(a, direction);
+    const [bLow, bHigh] = pieceInterval(b, direction);
+    return Math.min(aHigh, bHigh) - Math.max(aLow, bLow) > CONTACT_EPSILON;
+  });
 };
 
 /** The first contact of a moving box with a piece. */

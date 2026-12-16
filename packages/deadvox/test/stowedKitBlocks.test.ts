@@ -1,6 +1,6 @@
 import { actionText } from '@skelly/engine/internal/core/actionText.ts';
 import { pickInteractionTarget } from '@skelly/engine/internal/core/interactionPick.ts';
-import { bodyOverlapsBlock } from '@skelly/engine/internal/core/physics.ts';
+import { bodyOverlapsPieces } from '@skelly/engine/internal/core/physics.ts';
 import { traceShot } from '@skelly/engine/internal/core/shotTrace.ts';
 import { type VehicleObstructionChannel, VehicleOccupancy } from '@skelly/engine/internal/core/vehicleOccupancy.ts';
 import {
@@ -8,6 +8,7 @@ import {
   parkedBoxes,
   projectBuild,
   seatedKitCells,
+  seatedKitHulls,
 } from '@skelly/engine/internal/core/vehicleProjection.ts';
 import { blockingBoxes, VehicleParts } from '@skelly/engine/vehicles';
 import { BlockEntities, bodyOverlapsTerrain, CHUNK, type Vec3, World, worldSolid } from '@skelly/engine/world';
@@ -15,6 +16,7 @@ import type { ModelBox } from '@skelly/thing-core/schema';
 import { describe, expect, it } from 'vitest';
 import { createRuntime, fixtureActorColumn, scale } from './snapshotTestSupport.ts';
 import { near, parkedFixture, registry, slot } from './stowedKitSupport.ts';
+import { hullRegistry } from './vehicleHullSupport.ts';
 
 const BLOCK = 0.5;
 const CHANNELS: readonly (VehicleObstructionChannel | undefined)[] = [undefined, 'sight', 'light', 'sound', 'combat'];
@@ -128,7 +130,8 @@ describe('stowed kit blocks and is picked', () => {
       (scale.maxCy - 1) * CHUNK + 1.0001,
       fixtureActorColumn[1] * CHUNK + 8.5,
     ];
-    const runtime = createRuntime(undefined, false, undefined, { registry, spawn });
+    const hulled = hullRegistry();
+    const runtime = createRuntime(undefined, false, undefined, { registry: hulled, spawn });
     const { inventory, player } = runtime;
     const vehicleId = inventory.registerVehicle({
       placementKey: 'fixture.kit',
@@ -139,7 +142,13 @@ describe('stowed kit blocks and is picked', () => {
     const holder = inventory.vehicles.get(vehicleId)!.fittings.find(({ id }) => id === near.id)!.item;
     const kit = holder.pockets![0]![0]!.item;
     const back = { kind: 'pocket', owner: holder, pocket: 0 } as const;
-    const kitCells = seatedKitCells(registry, inventory.vehicles, scale.blockSize, {
+    const kitCells = seatedKitCells(hulled, inventory.vehicles, scale.blockSize, {
+      vehicleId,
+      fittingId: near.id,
+      slot: slot.id,
+      type: kit.type,
+    });
+    const kitHulls = seatedKitHulls(hulled, inventory.vehicles, scale.blockSize, {
       vehicleId,
       fittingId: near.id,
       slot: slot.id,
@@ -148,11 +157,11 @@ describe('stowed kit blocks and is picked', () => {
     const standIn = (cell: Readonly<Vec3>) => {
       player.body.pos = [cell[0] + 0.5, cell[1], cell[2] + 0.5];
     };
-    const stowedIn = VehicleOccupancy.of(registry, inventory.vehicles, scale.blockSize);
+    const stowedIn = VehicleOccupancy.of(hulled, inventory.vehicles, scale.blockSize);
     const clearOf = (cell: Readonly<Vec3>): boolean => {
       standIn(cell);
       return !(
-        kitCells.some((each) => bodyOverlapsBlock(player.body, each)) ||
+        bodyOverlapsPieces(player.body, kitHulls, scale.blockSize) ||
         bodyOverlapsTerrain(
           player.body,
           (x, y, z) => stowedIn.isSolid(x, y, z) || runtime.world.getBlock(x, y, z) !== 0,
@@ -176,12 +185,20 @@ describe('stowed kit blocks and is picked', () => {
       expect(inventory.move(held, { kind: 'pile', pos: player.body.pos.map(Math.floor) as Vec3 }).ok).toBe(true);
     }
     expect(inventory.move(kit, hand).ok).toBe(true);
-    const occupancy = VehicleOccupancy.of(registry, inventory.vehicles, scale.blockSize);
-    const kitCell = kitCells.find((cell) => !occupancy.isSolid(...cell));
-    expect(kitCell, 'a cell the kit would block that nothing else of the build does').toBeDefined();
+    const buildHulls = VehicleParts.of(hulled, inventory.vehicles, scale.blockSize).hullsOf(vehicleId);
+    // Only the kit's pieces are what stops the player here: the build's own pieces would refuse the move anyway.
+    const blocking = kitHulls.find(({ bounds: { min, max } }) => {
+      player.body.pos = [(min[0] + max[0]) / 2, min[1], (min[2] + max[2]) / 2].map(
+        (metres) => metres / scale.blockSize,
+      ) as Vec3;
+      return (
+        bodyOverlapsPieces(player.body, kitHulls, scale.blockSize) &&
+        !bodyOverlapsPieces(player.body, buildHulls, scale.blockSize)
+      );
+    });
+    expect(blocking, 'a piece of the kit that nothing else of the build overlaps').toBeDefined();
 
-    standIn(kitCell!);
-    expect(inventory.move(kit, back)).toEqual({ ok: false, reason: actionText(registry).vehicleParts.inTheWay.player });
+    expect(inventory.move(kit, back)).toEqual({ ok: false, reason: actionText(hulled).vehicleParts.inTheWay.player });
     expect(inventory.hands.right).toBe(kit);
 
     standIn(clear!);

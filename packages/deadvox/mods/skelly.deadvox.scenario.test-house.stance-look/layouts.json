@@ -317,7 +317,8 @@
         }
       },
       "stepHeight": 0.5,
-      "walk": 1.8
+      "walk": 1.8,
+      "walkableSlopeDegrees": 45
     }
   ],
   "templates": [

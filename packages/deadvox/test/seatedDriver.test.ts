@@ -1,4 +1,6 @@
 import { actionText } from '@skelly/engine/input';
+import { modelBodyParts } from '@skelly/engine/internal/core/modelMass.ts';
+import { bodyOverlapsVehicles } from '@skelly/engine/internal/core/physics.ts';
 import { Inventory } from '@skelly/engine/inventory';
 import { decodeSave, type SaveSnapshot } from '@skelly/engine/save';
 import { createSession, IDLE, type LeaveOutcome } from '@skelly/engine/session';
@@ -42,6 +44,8 @@ const [FIRST_CZ, LAST_CZ] = [-4, 2];
 const SETTLE_FRAMES = 30;
 /** Simulated seconds enough for a door's handling to finish, opening or shutting. */
 const SECONDS_TO_SWING = 3;
+/** How far a fixture stretches a part's boxes sideways, in metres. */
+const SPREAD = 8;
 /** Simulated seconds enough for setting a trap to finish. */
 const SECONDS_TO_SET = 10;
 
@@ -259,7 +263,9 @@ describe('a driver who takes the wheel and drives off', () => {
         door,
         outcome,
         stood: [x, y, z] as Vec3,
-        inSolid: bodyOverlapsTerrain(f.session.body, f.session.physicalSolid),
+        inSolid:
+          bodyOverlapsTerrain(f.session.body, f.session.pointSolids.isSolid) ||
+          bodyOverlapsVehicles(f.session.body, f.session.pointSolids.vehicles),
       };
     };
     /** The build's narrower horizontal axis, across it, and the side of it its driver sits on. */
@@ -277,6 +283,24 @@ describe('a driver who takes the wheel and drives off', () => {
       for (let x = Math.floor(min[0]) - reach; x < Math.ceil(max[0]) + reach; x++) {
         for (let z = Math.floor(min[2] + DRIVEN[2] / blockSize) - reach; z < Math.ceil(max[2]) + reach; z++) {
           for (let y = 1; y < top(x, z); y++) {
+            f.world.setBlock(x, y, z, SOLID);
+          }
+        }
+      }
+    };
+
+    /** Walls every cell around the box `gap` blocks out from it, `thickness` blocks deep, as high as the build and more. */
+    const wallRing = (
+      f: ReturnType<typeof fixture>,
+      { min, max }: { min: Readonly<Vec3>; max: Readonly<Vec3> },
+      { gap, thickness }: { gap: number; thickness: number },
+    ): void => {
+      const [x0, x1] = [Math.floor(min[0]) - gap, Math.ceil(max[0]) + gap];
+      const [z0, z1] = [Math.floor(min[2]) - gap, Math.ceil(max[2]) + gap];
+      for (let x = x0 - thickness; x < x1 + thickness; x++) {
+        for (let z = z0 - thickness; z < z1 + thickness; z++) {
+          const open = x >= x0 && x < x1 && z >= z0 && z < z1;
+          for (let y = 1; !open && y < Math.ceil(max[1]) + 3; y++) {
             f.world.setBlock(x, y, z, SOLID);
           }
         }
@@ -334,6 +358,57 @@ describe('a driver who takes the wheel and drives off', () => {
         tried.filter(({ well }) => !well),
         'builds the driver got out of into the wall, or was refused for want of room',
       ).toEqual([]);
+    });
+
+    it('out through a gap among the build, walled in beyond its bounding boxes, where no convex piece stands', () => {
+      const blueprint = seatedBlueprints.find((candidate) => !hasSeatDoor(candidate)) ?? firstSeated!;
+      const models = registry.vehicleBlueprints
+        .get(blueprint)!
+        .fittings.map(({ part }) => registry.models.get(registry.items.get(part)?.model ?? ''))
+        .filter((model) => model !== undefined);
+      const parts = models.flatMap((model) => Object.values(modelBodyParts(model)));
+      const baked = parts.map(({ collisionPieces, collision }) => ({ collisionPieces, collision }));
+      const probe = probeInventory();
+      const vehicle = probe.vehicles.get(
+        probe.registerVehicle({ blueprint, placementKey: 'seated.probe', origin: ORIGIN, facing: 'n' }),
+      )!;
+      const seatModel = registry.models.get(
+        registry.items.get(
+          vehicle.fittings.find(({ id }) => id === driverSeatOf(registry, vehicle)!.fittingId)!.item.type,
+        )?.model ?? '',
+      )!;
+      try {
+        // Every piece gone, and the seat's own boxes stretched far past where anything stands: the bounds cover the
+        // whole cabin, which a driver is never fenced in by when the pieces do not.
+        for (const part of parts) {
+          Object.assign(part, { collisionPieces: [] });
+        }
+        for (const part of Object.values(modelBodyParts(seatModel))) {
+          Object.assign(part, {
+            collision: (part.collision ?? []).map((box) => ({
+              min: [box.min[0] - SPREAD, box.min[1], box.min[2] - SPREAD],
+              max: [box.max[0] + SPREAD, box.max[1], box.max[2] + SPREAD],
+            })),
+          });
+        }
+        const f = fixture(undefined, blueprint);
+        f.session.seat.sit(f.id);
+        f.carry(true);
+        f.carry(false);
+        const { min, max } = extentOf(f.parts.boxesOf(f.id));
+        // The door stands open before the walls go up, since its swing reaches past the bounds.
+        openSeatDoor(f);
+        wallRing(f, { min, max }, { gap: 0, thickness: 5 });
+        const outcome = f.session.seat.leave();
+        expect(outcome).toBe('left');
+        expect(bodyOverlapsTerrain(f.session.body, f.session.pointSolids.isSolid)).toBe(false);
+        expect(bodyOverlapsVehicles(f.session.body, f.session.pointSolids.vehicles)).toBe(false);
+        expect(f.session.seat.occupied).toBeUndefined();
+      } finally {
+        parts.forEach((part, index) => {
+          Object.assign(part, baked[index]);
+        });
+      }
     });
 
     it('across a slope, tilted with it, or held in by a door the slope keeps shut, from every build', () => {

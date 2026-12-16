@@ -20,6 +20,7 @@ local doll = import 'doll.libsonnet';
     reach: 4,
     debugBlockTool: { damageKind: 'blunt', ignitionStrength: 100, reachMetres: 8, stepDurabilityFraction: 0.25 },
     stepHeight: 0.5,
+    walkableSlopeDegrees: 45,
     movement: { sidewaysSpeedScale: 0.7, backwardSpeedScale: 0.5 },
     lean: {
       offsetMetres: 0.1,

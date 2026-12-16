@@ -1,19 +1,27 @@
 import type { Registry } from '@skelly/engine/content';
 import type { ReplayActionPayload } from '@skelly/engine/input';
 import { actionText } from '@skelly/engine/internal/core/actionText.ts';
+import { boxRelation, type TurnedBox } from '@skelly/engine/internal/core/convexQuery.ts';
+import type { Vec3 } from '@skelly/engine/internal/core/coords.ts';
 import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
 import { savedItemTree } from '@skelly/engine/internal/core/itemTree.ts';
-import { bodyOverlapsBlock } from '@skelly/engine/internal/core/physics.ts';
+import { bodyOverlapsBlock, bodyOverlapsPieces } from '@skelly/engine/internal/core/physics.ts';
 import { simSeconds } from '@skelly/engine/internal/core/time.ts';
 import { legalAddonPlacements } from '@skelly/engine/internal/core/vehicleBlueprint.ts';
 import { IDENTITY_POSE } from '@skelly/engine/internal/core/vehiclePose.ts';
-import { vehiclePartCellsAt } from '@skelly/engine/internal/core/vehicleProjection.ts';
+import {
+  vehiclePartCellsAt,
+  vehiclePartHullsAt,
+  vehiclePartSwing,
+  vehiclePartSwingHulls,
+} from '@skelly/engine/internal/core/vehicleProjection.ts';
 import { applyReplayActionPayload, isReplayActionPayload } from '@skelly/engine/internal/game/replayCommands.ts';
 import type { Item } from '@skelly/engine/inventory';
 import { decodeSave } from '@skelly/engine/save';
 import {
   copyVehicleWorkPlacement,
   VehicleOccupancy,
+  VehicleParts,
   type VehicleWorkPlacement,
   type VehicleWorkTarget,
 } from '@skelly/engine/vehicles';
@@ -516,6 +524,12 @@ describe('placement-carrying vehicle commands', () => {
   });
 });
 
+/** Feet positions on a tenth-block grid within a block of `centre`, level with it. */
+const spotsAround = ([x, y, z]: Vec3): Vec3[] =>
+  Array.from({ length: 21 }, (_, dx) =>
+    Array.from({ length: 21 }, (__, dz): Vec3 => [x + (dx - 10) / 10, y, z + (dz - 10) / 10]),
+  ).flat();
+
 describe('vehicle part opening command', () => {
   it('opens a shut part and shuts it again once its handling is done, and refuses a part out of reach', () => {
     const registry = baseRegistry();
@@ -607,6 +621,55 @@ describe('vehicle part opening command', () => {
     runtime.player.body.pos = [x + 0.5, y, z + 0.5];
 
     expect(operate()).toEqual({ refused: undefined, failed: [inTheWay.player] });
+    expect(isOpen()).toBe(true);
+  });
+
+  it('shuts a part on a player who stands in its cells but clear of its pieces', () => {
+    const { registry, runtime, vehicleId, fittingId, cellsAt, isOpen, operate } = door();
+    const { vehicles } = runtime.inventory;
+    vehicles.setOpen(registry, vehicleId, fittingId, true);
+    const shut = vehiclePartHullsAt(registry, vehicles, scale.blockSize, { vehicleId, fittingId, clock: 0 });
+    const build = VehicleParts.of(registry, vehicles, scale.blockSize).hullsOf(vehicleId);
+    const cells = cellsAt(0);
+    const { body } = runtime.player;
+    const beside = cells
+      .flatMap(([x, y, z]) => spotsAround([x + 0.5, y, z + 0.5]))
+      .find((pos) => {
+        body.pos = pos;
+        return (
+          !(bodyOverlapsPieces(body, shut, scale.blockSize) || bodyOverlapsPieces(body, build, scale.blockSize)) &&
+          cells.some((cell) => bodyOverlapsBlock(body, cell))
+        );
+      });
+    expect(beside, "a spot in the shut part's cells that its pieces leave clear").toBeDefined();
+    body.pos = beside!;
+
+    expect(operate()).toEqual({ refused: undefined, failed: [] });
+    expect(isOpen()).toBe(false);
+  });
+
+  it('opens a part whose swept cells hold a block its pieces never reach', () => {
+    const { registry, runtime, vehicleId, fittingId, isOpen, operate } = door();
+    const { vehicles } = runtime.inventory;
+    const swept = vehiclePartSwingHulls(registry, vehicles, scale.blockSize, { vehicleId, fittingId });
+    const build = VehicleParts.of(registry, vehicles, scale.blockSize).hullsOf(vehicleId);
+    const cube = ([x, y, z]: Vec3): TurnedBox => {
+      const half = scale.blockSize / 2;
+      return {
+        centre: [(x + 0.5) * scale.blockSize, (y + 0.5) * scale.blockSize, (z + 0.5) * scale.blockSize],
+        half: [half, half, half],
+        yaw: 0,
+      };
+    };
+    const touched = (cell: Vec3) => [...swept, ...build].some((piece) => boxRelation(cube(cell), piece) !== 'separate');
+    const spared = vehiclePartSwing(registry, vehicles, scale.blockSize, { vehicleId, fittingId }).find(
+      (cell) =>
+        !(touched(cell) || bodyOverlapsBlock(runtime.player.body, cell)) && runtime.world.getBlock(...cell) === 0,
+    );
+    expect(spared, 'a swept cell no piece of the swing or the build reaches').toBeDefined();
+
+    runtime.world.setBlock(...spared!, blockId('planks'));
+    expect(operate()).toEqual({ refused: undefined, failed: [] });
     expect(isOpen()).toBe(true);
   });
 });

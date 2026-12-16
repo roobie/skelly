@@ -1,13 +1,15 @@
 import type { ModelBox } from '@skelly/thing-core/schema';
 import { actionText } from '../core/actionText.ts';
 import { bodyInTheWay } from '../core/blockEntities.ts';
+import { boxRelation, type ConvexPiece, type TurnedBox } from '../core/convexQuery.ts';
 import type { Vec3 } from '../core/coords.ts';
 import type { HandlingQueue } from '../core/handling.ts';
 import type { Inventory } from '../core/inventory.ts';
-import { bodyOverlapsBlock } from '../core/physics.ts';
+import { bodyOverlapsPieces } from '../core/physics.ts';
+import type { SolidAt } from '../core/raycast.ts';
 import { vehicleOpeningPlan } from '../core/vehicleOpening.ts';
 import type { VehicleParts } from '../core/vehicleParts.ts';
-import { vehiclePartCellsAt, vehiclePartSwing } from '../core/vehicleProjection.ts';
+import { vehiclePartHullsAt, vehiclePartSwingHulls } from '../core/vehicleProjection.ts';
 import { type DoorActionOptions, heardSwing } from './doorAction.ts';
 
 export const VEHICLE_PART_ACTION = 'vehicle.part';
@@ -17,9 +19,31 @@ export interface VehiclePartActionOptions extends Pick<DoorActionOptions, 'playe
   readonly inventory: Inventory;
   readonly parts: Pick<VehicleParts, 'partsOf'>;
   readonly blockSize: number;
-  /** What a swing meets: terrain, walls and furniture, and every vehicle but the one whose part swings. */
-  readonly solidExceptVehicle: (vehicleId: number, x: number, y: number, z: number) => boolean;
+  /** What a swing meets: terrain, walls and furniture, whole cells in blocks... */
+  readonly solid: SolidAt;
+  /** ...and whether a piece in metres overlaps a piece of any vehicle but the one whose part swings. */
+  readonly otherBuildOverlaps: (piece: ConvexPiece, exceptVehicleId: number) => boolean;
 }
+
+/** Whether a piece in metres strictly overlaps a solid cell, in blocks of `blockSize`. */
+const touchesSolid = (piece: ConvexPiece, solid: SolidAt, blockSize: number): boolean => {
+  const [low, high] = [piece.bounds.min, piece.bounds.max].map((corner) => corner.map((value) => value / blockSize));
+  for (let x = Math.floor(low![0]!); x < Math.ceil(high![0]!); x++) {
+    for (let y = Math.floor(low![1]!); y < Math.ceil(high![1]!); y++) {
+      for (let z = Math.floor(low![2]!); z < Math.ceil(high![2]!); z++) {
+        const cell: TurnedBox = {
+          centre: [x + 0.5, y + 0.5, z + 0.5].map((value) => value * blockSize) as Vec3,
+          half: [blockSize / 2, blockSize / 2, blockSize / 2],
+          yaw: 0,
+        };
+        if (solid(x, y, z) && boxRelation(cell, piece) === 'penetrating') {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
+};
 
 /** The middle of a part's boxes in world metres, where it is heard. */
 const centreOf = (boxes: readonly ModelBox[]): Vec3 =>
@@ -37,22 +61,22 @@ export const registerVehiclePartAction = ({
   inventory,
   parts,
   blockSize,
-  solidExceptVehicle,
+  solid,
+  otherBuildOverlaps,
   player,
   others,
   playWorldSound,
 }: VehiclePartActionOptions): void => {
   const inTheWay = (vehicleId: number, fittingId: string, opening: boolean): 'player' | 'other' | undefined => {
     const { registry, vehicles } = inventory;
-    const cells = opening
-      ? vehiclePartSwing(registry, vehicles, blockSize, { vehicleId, fittingId })
-      : vehiclePartCellsAt(registry, vehicles, blockSize, { vehicleId, fittingId, clock: 0 });
-    const body = bodyInTheWay(
-      (standing) => cells.some((cell) => bodyOverlapsBlock(standing, cell)),
-      player(),
-      others(),
-    );
-    const struck = opening && cells.some(([x, y, z]) => solidExceptVehicle(vehicleId, x, y, z));
+    // What a part is solid with is its pieces, the swing's as the shut part's, as for every body that meets them.
+    const part = { vehicleId, fittingId };
+    const hulls = opening
+      ? vehiclePartSwingHulls(registry, vehicles, blockSize, part)
+      : vehiclePartHullsAt(registry, vehicles, blockSize, { ...part, clock: 0 });
+    const body = bodyInTheWay((standing) => bodyOverlapsPieces(standing, hulls, blockSize), player(), others());
+    const struck =
+      opening && hulls.some((piece) => touchesSolid(piece, solid, blockSize) || otherBuildOverlaps(piece, vehicleId));
     return body ?? (struck ? 'other' : undefined);
   };
   queue.registerAction(VEHICLE_PART_ACTION, (params) => {

@@ -359,6 +359,11 @@ export interface ActorSystemOptions {
   seed?: number;
   /** Whole-cell body blockers. */
   isSolid: SolidAt;
+  /**
+   * The terrain a body walks against, where `isSolid` also fills the cells parked vehicles stand in, which bodies meet
+   * by their convex pieces (`physics.vehicles`) instead. Absent, `isSolid`.
+   */
+  bodySolid?: SolidAt;
   /** Shot and aim blockers; isolated full-cube harnesses can use their body query. */
   rayCells?: RayAt;
   isSoundBlocking?: SolidAt;
@@ -791,6 +796,10 @@ export class ActorSystem {
       // What already stands when the system is built is no change, so a loaded save's waits survive the first sync.
       this.vehicleBoxes.record();
     }
+  }
+
+  private get bodySolid(): SolidAt {
+    return this.options.bodySolid ?? this.options.isSolid;
   }
 
   readonly shapeOf: ShapeOf = (body) =>
@@ -1549,7 +1558,7 @@ export class ActorSystem {
       scratch.pos = actor.body.pos;
       scratch.type = actor.type;
       if (!actor.agent) {
-        stepBody(actor.body, dt, isSolid, physics);
+        stepBody(actor.body, dt, this.bodySolid, physics);
         continue;
       }
       this.agent.prepareDecisionRng();
@@ -1569,11 +1578,11 @@ export class ActorSystem {
         stepBodyHorizontal(actor.body, {
           dx: actor.body.vel[0] * dt,
           dz: actor.body.vel[2] * dt,
-          isSolid,
+          isSolid: this.bodySolid,
           params: physics,
         });
       } else {
-        stepBody(actor.body, dt, isSolid, physics);
+        stepBody(actor.body, dt, this.bodySolid, physics);
       }
       const travelled = horizontalDistance(before, actor.body.pos) * blockSize;
       actor.gaitPhase += this.gaitPhaseGain(actor, travelled);
@@ -1589,7 +1598,7 @@ export class ActorSystem {
     actor.pounceSimSeconds = undefined;
     actor.body.vel[0] = 0;
     actor.body.vel[2] = 0;
-    stepBody(actor.body, dt, this.options.isSolid, { ...this.options.physics, obstacles: [], shapeOf: this.shapeOf });
+    stepBody(actor.body, dt, this.bodySolid, { ...this.options.physics, obstacles: [], shapeOf: this.shapeOf });
   }
 
   private updateActorTimers(): void {
@@ -1777,7 +1786,7 @@ export class ActorSystem {
     const clear: ClearCells = new Map();
     if (!this.restsStill(actor)) {
       const obstacles = playerObstacles(player);
-      stepBody(actor.body, dt, isSolid, {
+      stepBody(actor.body, dt, this.bodySolid, {
         ...this.options.physics,
         stepHeight: this.options.physics.stepHeight + CONTACT_SKIN * 2,
         obstacles,
@@ -2030,8 +2039,9 @@ export class ActorSystem {
   }
 
   private separateActorBodies(entries: readonly (readonly [EntityId, Actor])[], dt: number, player: PlayerSense): void {
-    const { blockSize, isSolid } = this.tickScratch;
-    const { shapeOf } = this;
+    const { blockSize } = this.tickScratch;
+    const { shapeOf, bodySolid: isSolid } = this;
+    const { terrainShapeOf, vehicles } = this.options.physics;
     separateBodies({
       bodies: entries.filter(([, actor]) => !actor.incapacitated).map(([, actor]) => actor.body),
       dt,
@@ -2039,7 +2049,8 @@ export class ActorSystem {
       blockSize,
       obstacles: playerObstacles(player),
       shapeOf,
-      terrainShapeOf: this.options.physics.terrainShapeOf,
+      terrainShapeOf,
+      vehicles,
     });
     const [playerBody] = playerObstacles(player);
     if (!playerBody) {
@@ -2054,7 +2065,8 @@ export class ActorSystem {
           isSolid,
           blockSize,
           shapeOf,
-          terrainShapeOf: this.options.physics.terrainShapeOf,
+          terrainShapeOf,
+          vehicles,
         });
       }
     }
@@ -2174,7 +2186,7 @@ export class ActorSystem {
       scratch.pos = actor.body.pos;
       scratch.type = actor.type;
       if (!actor.agent) {
-        stepBody(actor.body, dt, isSolid, {
+        stepBody(actor.body, dt, this.bodySolid, {
           ...this.options.physics,
           obstacles: playerObstacles(player),
           shapeOf: this.shapeOf,
@@ -2525,7 +2537,7 @@ export class ActorSystem {
         const [, before] = record.body.pos;
         record.body.vel[0] = 0;
         record.body.vel[2] = 0;
-        stepBody(record.body, dt, this.options.isSolid, {
+        stepBody(record.body, dt, this.bodySolid, {
           ...this.options.physics,
           obstacles: [],
           shapeOf: this.shapeOf,

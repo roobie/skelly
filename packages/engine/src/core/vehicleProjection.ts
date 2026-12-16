@@ -4,7 +4,7 @@ import { type ConvexPiece, type ConvexSource, convexPiece, transformSource } fro
 import type { Vec3 } from './coords.ts';
 import type { Item } from './items.ts';
 import type { Rect } from './site.ts';
-import { type StowedBody, seatedBoxes, stowedBodies } from './stowage.ts';
+import { type StowedBody, seatedBoxes, seatedPieces, stowedBodies } from './stowage.ts';
 import {
   type AssembledVehicle,
   assembledVehicle,
@@ -451,11 +451,52 @@ const swungCells = (rig: VehicleRig, fittingId: string, clocks: readonly number[
   return [...cells.values()];
 };
 
+/** A fitting's own pieces and its kit's, in the vehicle frame with the part at rest, as `heldBy` gives boxes. */
+const heldPiecesOf = ({ placed, stowed }: VehicleRig, index: number): readonly ConvexSource[] => [
+  ...placed[index]!.pieces,
+  ...stowed[index]!.flatMap(({ pieces }) => pieces),
+];
+
+/** The pieces the part in `fittingId` and what it carries have at each of `clocks`, in world metres. */
+const swungHulls = (rig: VehicleRig, fittingId: string, clocks: readonly number[]): ConvexPiece[] => {
+  const swung = carriedWith(rig.placed, fittingId);
+  const indices = rig.placed.flatMap(({ id }, index) => (swung.has(id) ? [index] : []));
+  return clocks.flatMap((clock) => {
+    const poses = posesOf(rig, heldAt({ fittingId, clock }));
+    return indices.flatMap((index) => worldHulls(rig, heldPiecesOf(rig, index), poses.get(rig.placed[index]!.id)!));
+  });
+};
+
 /** One part of a stored build. */
 interface BuildPart {
   readonly vehicleId: number;
   readonly fittingId: string;
 }
+
+/**
+ * The convex pieces a part and what it carries have partway along its motion, the rest of the vehicle as saved and the
+ * build where it is. Only the pieces are what the part is solid with, as `vehiclePartCellsAt` gives its cells.
+ */
+export const vehiclePartHullsAt = (
+  registry: Registry,
+  vehicles: VehicleInstances,
+  blockSize: number,
+  { vehicleId, fittingId, clock }: BuildPart & PartClock,
+): readonly ConvexPiece[] => swungHulls(rigBuild(registry, vehicles, blockSize, vehicleId), fittingId, [clock]);
+
+/**
+ * The pieces a part and what it carries have as it opens from rest to its stop, looked at as often as
+ * `vehiclePartSwing` looks at its cells, so no point of a piece moves more than a grain between two looks.
+ */
+export const vehiclePartSwingHulls = (
+  registry: Registry,
+  vehicles: VehicleInstances,
+  blockSize: number,
+  part: BuildPart,
+): readonly ConvexPiece[] => {
+  const rig = rigBuild(registry, vehicles, blockSize, part.vehicleId);
+  return swungHulls(rig, part.fittingId, swingClocks(rig, part.fittingId));
+};
 
 /**
  * The cells a part and what it carries take up partway along its motion, the rest of the vehicle as saved and the
@@ -480,6 +521,11 @@ export const vehiclePartSwing = (
   { vehicleId, fittingId }: BuildPart,
 ): readonly Vec3[] => {
   const rig = rigBuild(registry, vehicles, blockSize, vehicleId);
+  return swungCells(rig, fittingId, swingClocks(rig, fittingId));
+};
+
+/** The clocks a part's opening is looked at, so no point of it moves more than a grain between two. */
+const swingClocks = (rig: VehicleRig, fittingId: string): readonly number[] => {
   const motion = rig.placed.find(({ id }) => id === fittingId)?.motion;
   if (!motion) {
     throw new Error(`Vehicle fitting ${fittingId} does not move`);
@@ -495,7 +541,7 @@ export const vehiclePartSwing = (
         )
       : [],
   );
-  return swungCells(rig, fittingId, sweepClocks(motion, points, blockSize));
+  return sweepClocks(motion, points, rig.blockSize);
 };
 
 /**
@@ -521,6 +567,21 @@ export const seatedKitCells = (
     }
   }
   return [...cells.values()];
+};
+
+/** The convex pieces an item of type `type` would have seated in slot `slot` of a part, as `seatedKitCells` places its cells. */
+export const seatedKitHulls = (
+  registry: Registry,
+  vehicles: VehicleInstances,
+  blockSize: number,
+  { vehicleId, fittingId, slot, type }: BuildPart & { readonly slot: string; readonly type: string },
+): readonly ConvexPiece[] => {
+  const rig = rigBuild(registry, vehicles, blockSize, vehicleId);
+  const fitting = rig.vehicle.fittings.find(({ id }) => id === fittingId);
+  if (!fitting) {
+    throw new Error(`Unknown vehicle fitting ${vehicleId}/${fittingId}`);
+  }
+  return worldHulls(rig, seatedPieces(registry, fitting, { slot, type }), posesOf(rig).get(fittingId)!);
 };
 
 /** The cells of `blockSize` a box in world metres reaches into. */
