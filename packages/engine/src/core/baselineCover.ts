@@ -75,8 +75,6 @@ const planOf = (rules: readonly ReliefRule[]): RulePlan => ({
 /** The side of the ground tiles `classAmong` checks at once: wide enough to share a check, narrow enough to be decisive. */
 const TILE_METRES = 4;
 const TILE_RADIUS_METRES = (TILE_METRES * Math.SQRT2) / 2;
-/** Tile indices stay far below this, so a tile's key is unique. */
-const TILE_KEY_STRIDE = 2 ** 21;
 /** Float noise in a bound must never rule a class out, so every range is wider than its bound by this many units. */
 const BOUND_SLACK = 1e-6;
 
@@ -208,12 +206,21 @@ const reliefClasses = (cover: CoverRules, ground: BaselineCoverData['ground']) =
     // The slope inputs read the profile a step past the point, so its features count from there.
     const profileSlope = profileSlopeBound(layout.terrain, x, z, radius + step);
     const gradientSlope = (Math.SQRT2 * profileSlope) / step;
+    // Each profile height carries rounding error at the scale of the heights, which a small step magnifies in the
+    // quotient: the gradient is only as exact as that, so its bounds must be at least that loose.
+    const roundingOnGradient = () =>
+      (16 * Number.EPSILON * (Math.abs(profile(x, z)) + profileSlope * (radius + step) + Math.abs(layout.ground))) /
+      step;
     const inputs = {
       heightMetres: once(() => range(profile(x, z) - layout.ground, profileSlope, breakup.heightMetres)),
       // A gradient never exceeds the profile's own steepness, which caps how far it can climb from its value here.
       slope: once(() => {
+        const rounding = roundingOnGradient();
         const { low, high } = range(gradientAt(x, z), gradientSlope, breakup.slope);
-        return { low, high: Math.min(high, Math.SQRT2 * profileSlope + noise(breakup.slope)) };
+        return {
+          low: low - rounding,
+          high: Math.min(high, Math.SQRT2 * profileSlope + noise(breakup.slope)) + rounding,
+        };
       }),
       waterMetres: once(() => range(waterDistance(x, z), 1, breakup.waterMetres)),
     };
@@ -287,7 +294,7 @@ export function createBaselineCover(data: BaselineCoverData) {
     }
     const relief = reliefAt;
     // A tile no wanted class can occur in has no plan.
-    const planned = new Map<number, RulePlan | undefined>();
+    const planned = new Map<number, Map<number, RulePlan | undefined>>();
     const regional = regions.some(({ profile }) => wanted.has(profile));
     const wantsAny = ({ rules: decided }: RulePlan): boolean =>
       decided.some(({ classes, split }) => wanted.has(classes[0]!) || (split !== undefined && wanted.has(classes[1]!)));
@@ -298,11 +305,15 @@ export function createBaselineCover(data: BaselineCoverData) {
     return (x: number, z: number): string | undefined => {
       const tx = Math.floor(x / TILE_METRES);
       const tz = Math.floor(z / TILE_METRES);
-      const key = tx * TILE_KEY_STRIDE + tz;
-      if (!planned.has(key)) {
-        planned.set(key, planTile(tx, tz));
+      let column = planned.get(tx);
+      if (!column) {
+        column = new Map();
+        planned.set(tx, column);
       }
-      const plan = planned.get(key);
+      if (!column.has(tz)) {
+        column.set(tz, planTile(tx, tz));
+      }
+      const plan = column.get(tz);
       return plan && only(regionAt(x, z) ?? relief.at(x, z, undefined, plan));
     };
   };

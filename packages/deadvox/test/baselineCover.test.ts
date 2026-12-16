@@ -335,6 +335,27 @@ it('answers a class sampler as classAt does for the classes it wants, and for no
   }
 });
 
+it('keeps a rule the slope step makes win by rounding, since a profile height is only as exact as its scale', () => {
+  const layout = land({
+    ...rules({ id: 'steep', when: { slope: { atLeast: 0.8 } }, classes: ['rock'] }, rest('pasture')),
+    slopeStepMetres: 2 ** -49,
+  });
+  layout.terrain = [{ kind: 'hill', centre: [6.25, 6.25], radii: [4, 4], rise: 1 + 2 ** -48 }];
+  const point = [8.25, 6.25] as const;
+  expect(coverOf(layout).classAt(...point)).toBe('rock');
+  expect(coverOf(layout).classAmong(new Set(['rock']))(...point)).toBe('rock');
+});
+
+it('plans each tile of ground apart, however far its index runs', () => {
+  const layout = land(
+    rules({ id: 'high', when: { heightMetres: { atLeast: 4 } }, classes: ['rock'] }, rest('pasture')),
+  );
+  layout.terrain = [{ kind: 'hill', centre: [6, 2], radii: [4, 4], rise: 10 }];
+  const sampler = coverOf(layout).classAmong(new Set(['rock']));
+  // Flat ground a long way off, planned first, then the hill's tile.
+  expect([sampler(2, 4 * 2 ** 21 + 2), sampler(6, 2)]).toEqual([undefined, 'rock']);
+});
+
 it('bounds how fast the relief climbs, so ground can be ruled out in tiles', () => {
   const terrain: SiteLayoutDef['terrain'] = [
     {
@@ -356,30 +377,32 @@ it('bounds how fast the relief climbs, so ground can be ruled out in tiles', () 
       depth: 6,
       width: 18,
     },
-    { kind: 'hill', centre: [70, 30], radii: [30, 20], rise: -4 },
+    { kind: 'hill', centre: [70, 30], radii: [30, 20], rise: 4 },
     { kind: 'basin', centre: [30, 60], radii: [15, 25], depth: 9 },
   ];
-  const profile = { ground: 20, terrain };
-  const height = (x: number, z: number) => profileHeight(profile, x, z);
   const reach = 6;
   const centres = Array.from({ length: 18 }, (_, i) => -10 + i * 7.3).flatMap((x) =>
     Array.from({ length: 18 }, (_, j) => [x, -10 + j * 7.3] as const),
   );
-  const pairs = centres.flatMap(([x, z]) =>
-    Array.from({ length: 9 }, (_, k) => {
-      const angle = k * 0.7;
-      return {
-        bound: profileSlopeBound(terrain, x, z, reach),
-        from: [x + reach * Math.cos(angle), z + reach * Math.sin(angle)] as const,
-        to: [x + 0.5 * reach * Math.cos(angle + 2), z + 0.5 * reach * Math.sin(angle + 2)] as const,
-      };
-    }),
-  );
-  const slopes = pairs.map(
-    ({ from, to }) => Math.abs(height(...from) - height(...to)) / Math.hypot(from[0] - to[0], from[1] - to[1]),
-  );
-  expect(Math.max(...slopes)).toBeGreaterThan(0);
-  expect(pairs.filter(({ bound }, i) => slopes[i]! > bound)).toEqual([]);
+  // Each feature alone as well as all together, so a bound broken for one kind cannot hide behind another's slope.
+  for (const features of [terrain, ...terrain.map((feature) => [feature])]) {
+    const height = (x: number, z: number) => profileHeight({ ground: 20, terrain: features }, x, z);
+    const pairs = centres.flatMap(([x, z]) =>
+      Array.from({ length: 9 }, (_, k) => {
+        const angle = k * 0.7;
+        return {
+          bound: profileSlopeBound(features, x, z, reach),
+          from: [x + reach * Math.cos(angle), z + reach * Math.sin(angle)] as const,
+          to: [x + 0.5 * reach * Math.cos(angle + 2), z + 0.5 * reach * Math.sin(angle + 2)] as const,
+        };
+      }),
+    );
+    const slopes = pairs.map(
+      ({ from, to }) => Math.abs(height(...from) - height(...to)) / Math.hypot(from[0] - to[0], from[1] - to[1]),
+    );
+    expect(Math.max(...slopes)).toBeGreaterThan(0);
+    expect(pairs.filter(({ bound }, i) => slopes[i]! > bound)).toEqual([]);
+  }
 });
 
 it('bounds simplex noise, so the cover can tell how far a seeded field strays', () => {
