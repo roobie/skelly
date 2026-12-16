@@ -2,6 +2,7 @@
 // map already projects, never from a second derivation; see `docs/review-map.md`, "Finding items".
 
 import type { Registry } from '@skelly/engine/content';
+import { startKitByOwner } from '@skelly/engine/sim';
 import { type Destination, whereFromStart } from './siteMapInspect.ts';
 import type { SiteMapModel } from './siteMapModel.ts';
 
@@ -133,17 +134,23 @@ export type NeedResult =
       firstUnmet: PartResult | undefined;
       /** Every destination holding any part, nearest first. */
       hits: readonly Hit[];
-      /** Destinations in reach whose stock the game would not publish whole, so they are left out of every count. */
-      unreadable: number;
+      /**
+       * Destinations in reach whose projection is incomplete: it failed, or a column the game would not publish is
+       * left out of its totals. What they do publish counts, so an absence is confirmed only when this is zero.
+       */
+      incomplete: number;
     };
 
 const unavailable = (reason: string): NeedResult => ({ kind: 'unavailable', reason });
 
-/** Units of each item type the start's kit puts in the character's hands, pockets and slots, loaded rounds included. */
+/**
+ * Units of each item type the character's own kit rows put in the hands, pockets and slots, loaded rounds included.
+ * Rows that stand in the world, ground piles and what they hold, are no one's kit.
+ */
 const kitUnits = (start: NonNullable<SiteMapModel['start']>): Map<string, number> => {
   const units = new Map<string, number>();
   const add = (type: string, count: number) => units.set(type, (units.get(type) ?? 0) + count);
-  for (const entry of start.kit) {
+  for (const entry of startKitByOwner(start.kit).personal) {
     add(entry.item, entry.count ?? 1);
     for (const round of [...(entry.cartridges ?? []), ...(entry.tube ?? [])]) {
       add(round, 1);
@@ -208,13 +215,13 @@ export const checkNeed = (
   }
   const reach = list.filter(({ fromStart }) => need.within === undefined || fromStart!.distance <= need.within);
   const held = reach.map((destination) => ({ destination, building: stock.of(destination.index) }));
-  const readable = held.filter(
-    ({ building }) => building.error === undefined && building.points.every(({ published }) => published),
+  const incomplete = held.filter(
+    ({ building }) => building.error !== undefined || building.points.some(({ published }) => !published),
   );
   const kit = need.creditKit && model.start ? kitUnits(model.start) : new Map<string, number>();
   const parts = need.parts.map((part, index): PartResult => {
     const types = resolved[index] as ReadonlySet<string>;
-    const hits = readable
+    const hits = held
       .map(({ destination, building }): Hit => {
         const items = building.totals.stocked
           .filter(({ type }) => types.has(type))
@@ -234,7 +241,7 @@ export const checkNeed = (
     parts,
     firstUnmet: met ? undefined : parts.find((part) => !part.met),
     hits: mergedHits(parts.flatMap((part) => part.hits)),
-    unreadable: held.length - readable.length,
+    incomplete: incomplete.length,
   };
 };
 
@@ -243,7 +250,7 @@ export const resultLines = (result: NeedResult): { met: boolean | undefined; lin
   if (result.kind === 'unavailable') {
     return { met: undefined, lines: [`Unavailable: ${result.reason}`] };
   }
-  const { firstUnmet, unreadable } = result;
+  const { firstUnmet, incomplete } = result;
   const verdict = firstUnmet
     ? `Not met · first unmet part ${firstUnmet.part.text}: ${firstUnmet.have} of ${firstUnmet.part.min}`
     : 'Met';
@@ -255,11 +262,24 @@ export const resultLines = (result: NeedResult): { met: boolean | undefined; lin
         ({ part, have, fromKit }) =>
           `${part.text} · ${have} of ${part.min}${fromKit > 0 ? ` · ${fromKit} from the start's kit` : ''}`,
       ),
-      ...(unreadable > 0
-        ? [`${unreadable} destination${unreadable === 1 ? '' : 's'} could not be read in full and count for nothing.`]
+      ...(incomplete > 0
+        ? [
+            `${incomplete} destination${incomplete === 1 ? '' : 's'} could not be projected in full; only the stock the game would publish is counted.`,
+          ]
         : []),
     ],
   };
+};
+
+/**
+ * What to say when no destination holds the search: a confirmed absence, qualified by the reach it was checked over,
+ * or an incomplete one when some destination's stock could not be read in full.
+ */
+export const absenceLine = (result: Extract<NeedResult, { kind: 'checked' }>, within: number | undefined): string => {
+  const reach = within === undefined ? '' : ` within ${within} m`;
+  return result.incomplete > 0
+    ? `No readable destination${reach} holds it; ${result.incomplete} could not be read in full.`
+    : `No destination${reach} holds it.`;
 };
 
 /** One found destination's row: its rank from the start, what stands there and what it holds of the search. */

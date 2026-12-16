@@ -1,8 +1,9 @@
+import type { PointStock } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
 import { productModIntake } from '../src/product/mods.ts';
 import { destinations } from '../src/siteMapInspect.ts';
 import { siteMapContent, siteMapModel } from '../src/siteMapModel.ts';
-import { checkNeed, type Need, parseNeed, parseSearch, resultLines } from '../src/siteMapSearch.ts';
+import { absenceLine, checkNeed, type Need, parseNeed, parseSearch, resultLines } from '../src/siteMapSearch.ts';
 import { unavailableStock } from '../src/siteMapStock.ts';
 import { readSiteMapUrl } from '../src/siteMapUrl.ts';
 import { withReusedBuilds } from './bundledContentReuse.ts';
@@ -62,11 +63,13 @@ describe('site map item search', () => {
 
   it('finds every destination holding an item, nearest to the start first, and calls an absent item unmet', () => {
     const { model, list } = lookModel();
-    const found = checked(checkNeed(model, list, need('Beans;any;canned_beans')));
+    // The list is handed over farthest first, so the order the search returns is its own.
+    const farthestFirst = [...list].sort((a, b) => b.fromStart!.distance - a.fromStart!.distance);
+    const found = checked(checkNeed(model, farthestFirst, need('Beans;any;canned_beans')));
     expect(found.met).toBe(true);
     const distances = found.hits.map(({ destination }) => destination.fromStart!.distance);
     expect(found.hits).toHaveLength(2);
-    expect(distances).toEqual([...distances].sort((a, b) => a - b));
+    expect(distances[0]).toBeLessThan(distances[1]!);
 
     const missing = checked(checkNeed(model, list, need('Rifle;any;pump_shotgun')));
     expect(missing.met).toBe(false);
@@ -108,16 +111,48 @@ describe('site map item search', () => {
     if (model.stock.kind !== 'available') {
       throw new Error('the look site furnishes');
     }
-    const { stock } = model;
-    const failing = {
+  });
+
+  it('counts the stock a building with an unpublished column still publishes, and reports the projection incomplete', () => {
+    const { model, list } = lookModel();
+    const nearest = list[0]!;
+    const mixed = {
       kind: 'available' as const,
-      of: (index: number) =>
-        index === list[0]!.index
-          ? { points: [], totals: { stocked: [], rejected: [], failed: [] }, error: 'broken' }
-          : stock.of(index),
+      of: () => ({
+        points: [{ published: true }, { published: false }] as unknown as PointStock[],
+        totals: { stocked: [{ type: 'canned_beans', fixed: 2, rolled: 0 }], rejected: [], failed: [] },
+        error: undefined,
+      }),
     };
-    const result = checked(checkNeed({ ...model, stock: failing }, list, need('Beans;any;canned_beans')));
-    expect(result.unreadable).toBe(1);
-    expect(result.hits.map(({ destination }) => destination.index)).not.toContain(list[0]!.index);
+    const result = checked(checkNeed({ ...model, stock: mixed }, [nearest], need('Beans;any;canned_beans')));
+    expect(result.hits.map(({ units }) => units)).toEqual([2]);
+    expect(result.incomplete).toBe(1);
+  });
+
+  it('says an absence is unconfirmed when no stock could be read, and names the reach of a bounded one', () => {
+    const { model, list } = lookModel();
+    const broken = {
+      kind: 'available' as const,
+      of: () => ({ points: [], totals: { stocked: [], rejected: [], failed: [] }, error: 'broken' }),
+    };
+    const unread = checked(checkNeed({ ...model, stock: broken }, list, need('Beans;any;canned_beans')));
+    expect(unread.hits).toEqual([]);
+    expect(unread.incomplete).toBe(list.length);
+    expect(absenceLine(unread, undefined)).toContain('could not be read');
+
+    const confirmed = checked(checkNeed(model, list, need('Rifle;any;pump_shotgun;100')));
+    expect(absenceLine(confirmed, 100)).toBe('No destination within 100 m holds it.');
+  });
+
+  it('credits the character own kit rows only, never a ground pile or what it holds', () => {
+    const { model, list } = lookModel();
+    const kit = [
+      { id: 'heap', item: 'canned_beans', count: 5, destination: { kind: 'pile', pos: [0, 0, 0] } },
+      { id: 'in_heap', item: 'canned_beans', count: 5, destination: { kind: 'pocket', parent: 'heap', pocket: 0 } },
+      { id: 'own', item: 'canned_beans', count: 1, destination: { kind: 'worn' } },
+    ] as unknown as NonNullable<typeof model.start>['kit'];
+    const start = { ...model.start!, kit };
+    const result = checked(checkNeed({ ...model, start }, list, need('Beans;any;canned_beans;;kit')));
+    expect(result.parts[0]!.fromKit).toBe(1);
   });
 });

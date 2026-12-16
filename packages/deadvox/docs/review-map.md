@@ -159,13 +159,20 @@ seed has of it. Authors write requirements in the map's link, one `need` value e
 `parseNeed`, so a link reproduces them and no game content changes. They run on click, never on load, hover or
 sweep, since the first run furnishes every destination in reach.
 
-A destination whose column the game would not publish is no stock, so a requirement counts it as unreadable and
-says so instead of counting it empty. A site that cannot say what its destinations hold, or cannot measure from a
-start, shows the search as unavailable with the reason. Actor loot is only possible stock and is never counted.
+The game publishes stock by column, so a destination spanning published and unpublished columns counts what it
+publishes and is reported as incomplete; a search that finds nothing says so as confirmed only when no destination
+in reach is incomplete, and names the distance it was bounded by. A part counts every unit of every item it names,
+so in an all-of requirement one unit satisfies both an item part and a category part that includes it. Actor loot is
+only possible stock and is never counted. Kit credit takes the character's own start rows and leaves out the world
+rows the game sets down on the ground; see `packages/engine/src/core/startState.ts`, `startKitByOwner`.
 
-The search look is a three-shed site with fixed stock only, so its results read the same on every seed: open the map
-with `start-mod=skelly.deadvox.scenario.map-search-look` and its two requirements, one met by the start's kit and
-one unmet within a distance. See `mods/skelly.deadvox.scenario.map-search-look/layouts.content.ts`.
+A site that cannot say what its destinations hold shows the search as unavailable with the reason. A start is needed
+only for a distance bound, which measures from it, and for kit credit, which reads its kit.
+
+The search look is a three-shed site with fixed stock only, so its results read the same on every seed. Its link
+carries both requirements, one met by the start's kit and one unmet within a distance, each one click away:
+`/map.html?start-mod=skelly.deadvox.scenario.map-search-look&need=Met%20by%20the%20kit%3Ball%3Bcanned_beans*4%2Cbandage*3%3B%3Bkit&need=Unmet%20within%20100%20m%3Ball%3Bcanned_beans*4%2Cbandage*3%3B100%3Bkit`.
+See `mods/skelly.deadvox.scenario.map-search-look/layouts.content.ts`.
 
 ## Layers
 

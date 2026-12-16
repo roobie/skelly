@@ -2,7 +2,7 @@
 
 import type { Destination } from './siteMapInspect.ts';
 import type { SiteMapModel } from './siteMapModel.ts';
-import { checkNeed, hitLine, type Need, parseSearch, resultLines } from './siteMapSearch.ts';
+import { absenceLine, checkNeed, type Hit, hitLine, type Need, parseSearch, resultLines } from './siteMapSearch.ts';
 
 /** What the panel asks of the page. */
 export interface SearchHost {
@@ -49,17 +49,22 @@ export const searchPanel = (host: SearchHost) => {
     output.dataset.met = met === undefined ? 'unavailable' : String(met);
     output.append(...lines.map((line, index) => element(index === 0 ? 'strong' : 'div', line)));
     if (result.kind === 'checked') {
-      const rows = result.hits.map((hit, rank) => {
-        const row = element('button', hitLine(hit, rank));
-        row.type = 'button';
-        row.className = 'destination';
-        row.addEventListener('click', () => host.open(hit.destination));
-        return row;
-      });
-      output.append(...(rows.length === 0 ? [element('div', 'No destination holds it.')] : rows));
+      const within = 'refused' in need ? undefined : need.within;
+      output.append(
+        ...(result.hits.length === 0 ? [element('div', absenceLine(result, within))] : hitRows(result.hits)),
+      );
       host.highlight(result.hits.map(({ destination }) => destination));
     }
   };
+
+  const hitRows = (hits: readonly Hit[]) =>
+    hits.map((hit, rank) => {
+      const row = element('button', hitLine(hit, rank));
+      row.type = 'button';
+      row.className = 'destination';
+      row.addEventListener('click', () => host.open(hit.destination));
+      return row;
+    });
 
   form.addEventListener('submit', (event) => {
     event.preventDefault();
