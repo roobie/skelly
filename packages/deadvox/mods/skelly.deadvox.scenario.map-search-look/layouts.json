@@ -1,0 +1,43 @@
+{
+  "layouts": [
+    {
+      "actors": [],
+      "bounds": {
+        "x0": -30,
+        "x1": 180,
+        "z0": -30,
+        "z1": 30
+      },
+      "buildings": [
+        {
+          "position": [10, 20.5, 0],
+          "rotation": 0,
+          "template": "map_search_look_larder"
+        },
+        {
+          "position": [60, 20.5, 0],
+          "rotation": 0,
+          "template": "map_search_look_clinic"
+        },
+        {
+          "position": [150, 20.5, 0],
+          "rotation": 0,
+          "template": "map_search_look_larder"
+        }
+      ],
+      "ground": 20.5,
+      "id": "mapSearchLook",
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "player": {
+        "bearing": 0,
+        "position": [0, 21, 0]
+      },
+      "terrain": [],
+      "tracks": [],
+      "woodlands": []
+    }
+  ]
+}

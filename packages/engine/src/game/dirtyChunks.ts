@@ -6,6 +6,13 @@ export class DirtyChunks {
   /** Dirty chunk count per column, by cx then cz; a column with none has no entry. */
   private readonly columns = new Map<number, Map<number, number>>();
 
+  private changes = 0;
+
+  /** Moves whenever a chunk joins or leaves. */
+  get version(): number {
+    return this.changes;
+  }
+
   get size(): number {
     return this.chunks.size;
   }
@@ -18,12 +25,14 @@ export class DirtyChunks {
     const key = chunkKey(cx, cy, cz);
     if (!this.chunks.has(key)) {
       this.chunks.add(key);
+      this.changes += 1;
       this.count(cx, cz, 1);
     }
   }
 
   delete(cx: number, cy: number, cz: number): void {
     if (this.chunks.delete(chunkKey(cx, cy, cz))) {
+      this.changes += 1;
       this.count(cx, cz, -1);
     }
   }

@@ -3061,6 +3061,43 @@ try {
   );
   await reportTab.close();
   await reportOpener.close();
+  // A requirement is one click: the search look's link carries one the start's kit completes and one a distance
+  // leaves unmet, and each names its verdict and rings the destinations holding what it asks for.
+  const searchPage = await page.context().newPage();
+  const searchUrl = new URL('/map.html', stageOrigin);
+  searchUrl.searchParams.set('start-mod', 'skelly.deadvox.scenario.map-search-look');
+  const dressings = 'all;canned_beans*4,bandage*3';
+  searchUrl.searchParams.append('need', `Met by the kit;${dressings};;kit`);
+  searchUrl.searchParams.append('need', `Unmet within 100 m;${dressings};100;kit`);
+  await searchPage.goto(searchUrl.href, { waitUntil: 'domcontentloaded' });
+  await waitFor(
+    () =>
+      searchPage.evaluate(
+        () =>
+          Number(document.documentElement.dataset.destinations ?? 0) > 0 &&
+          document.documentElement.dataset.ready === 'true',
+      ),
+    'the search look lists its destinations',
+  );
+  await searchPage.locator('#needs button', { hasText: 'Met by the kit' }).click();
+  assert.equal(
+    await searchPage.locator('#found').getAttribute('data-met'),
+    'true',
+    'the kit completes the requirement',
+  );
+  assert.equal(
+    await searchPage.locator('#found .destination').count(),
+    3,
+    'every destination holding a part is listed',
+  );
+  await searchPage.locator('#needs button', { hasText: 'Unmet within 100 m' }).click();
+  assert.equal(await searchPage.locator('#found').getAttribute('data-met'), 'false', 'a distance leaves it unmet');
+  assert.ok(
+    (await searchPage.locator('#found strong').textContent())?.includes('canned_beans*4'),
+    'the verdict names the first unmet part',
+  );
+  assert.equal(await searchPage.locator('#found .destination').count(), 2, 'only destinations within reach are listed');
+  await searchPage.close();
   // A seed sweep composes each seed in a worker and lists the seeds that missed; the crowded look crowds on every
   // seed, so the sweep lists a crowded seed, and following it opens that seed's map with the summary kept.
   await mapPage.fill('#sweep-from', '1');
@@ -3101,7 +3138,7 @@ try {
   await mapPage.close();
 
   process.stdout.write(
-    'UI browser contract passed: container drag/drop, pointer-locked menus, cursor clicks/focus, combo box choice without blur, spawn count, V status, audio volume persistence, unlock, menu/browser keys, inventory stats, review map seed and site steps, review map destination pin and layer switch, review map refused and crowded asks, review map seed sweep and outlier link, review map loot report tab and JSON download.\n',
+    'UI browser contract passed: container drag/drop, pointer-locked menus, cursor clicks/focus, combo box choice without blur, spawn count, V status, audio volume persistence, unlock, menu/browser keys, inventory stats, review map seed and site steps, review map destination pin and layer switch, review map refused and crowded asks, review map seed sweep and outlier link, review map loot report tab and JSON download, review map item search requirements.\n',
   );
 } catch (error) {
   if (viteDiagnostics.state !== 'listening') {

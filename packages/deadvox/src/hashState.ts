@@ -69,6 +69,7 @@ const HASH_KEYS = {
   quick: 'boolean',
   shamblers: 'numbers',
   rampCost: 'boolean',
+  renderScale: 'numbers',
 } as const satisfies Record<string, HashKind>;
 
 type HashKeys = typeof HASH_KEYS;

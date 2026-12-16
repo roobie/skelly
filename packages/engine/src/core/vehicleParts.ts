@@ -11,18 +11,24 @@ import {
   type VehiclePartProjection,
 } from './vehicleProjection.ts';
 
+/** One build's convex pieces, and the bounds holding them, in world metres. */
+interface HulledBuild {
+  readonly hulls: readonly PlacedHull[];
+  /** Absent for a build without pieces, which only its boxes make solid. */
+  readonly hullBounds: ModelBox | undefined;
+}
+
 /**
  * One build's occupied parts where it is, the boxes they and their kit block with, and the bounds holding every box, in
- * world metres; likewise the convex pieces they are solid with.
+ * world metres; likewise, made on the first query of pieces, the convex pieces they are solid with. A shipped vehicle
+ * bakes thousands, and a carried one is projected every step, while the cell projections read only its boxes.
  */
 interface ProjectedBuild {
   readonly parts: readonly VehiclePartProjection[];
   readonly boxes: readonly ModelBox[];
   /** Absent for a build whose parts have no box, which nothing can touch. */
   readonly bounds: ModelBox | undefined;
-  readonly hulls: readonly PlacedHull[];
-  /** Absent for a build without pieces, which only its boxes make solid. */
-  readonly hullBounds: ModelBox | undefined;
+  readonly hulled: () => HulledBuild;
 }
 
 const NO_PARTS: readonly VehiclePartProjection[] = [];
@@ -58,9 +64,11 @@ export class VehicleParts {
   });
   /** Each build with convex pieces, filed by the bounds holding them, which may reach past its boxes. */
   private readonly hullIndex = new ColumnIndex<number>([], (vehicleId) => {
-    const { min, max } = this.builds.get(vehicleId)!.hullBounds!;
+    const { min, max } = this.builds.get(vehicleId)!.hulled().hullBounds!;
     return boxColumns(this.toBlocks(min), this.toBlocks(max), CHUNK);
   });
+  /** The builds projected since the pieces were last asked after, which `hullIndex` does not file yet. */
+  private readonly unfiled = new Set<number>();
   private seen = -1;
 
   private readonly registry: Registry;
@@ -120,6 +128,7 @@ export class VehicleParts {
    */
   hullsNear(low: Readonly<Vec3>, high: Readonly<Vec3>): PlacedHull[] {
     this.refresh();
+    this.fileHulls();
     const [from, to] = [
       low.map((value) => value - PRUNE_MARGIN) as Vec3,
       high.map((value) => value + PRUNE_MARGIN) as Vec3,
@@ -127,9 +136,18 @@ export class VehicleParts {
     return [...new Set(this.hullIndex.across(boxColumns(this.toBlocks(from), this.toBlocks(to), CHUNK)))]
       .sort((a, b) => a - b)
       .flatMap((vehicleId) => {
-        const { hulls, hullBounds } = this.builds.get(vehicleId)!;
+        const { hulls, hullBounds } = this.builds.get(vehicleId)!.hulled();
         return meets(hullBounds!, from, to) ? hulls.filter(({ piece }) => meets(piece.bounds, from, to)) : [];
       });
+  }
+
+  private fileHulls(): void {
+    for (const vehicleId of this.unfiled) {
+      if (this.builds.get(vehicleId)?.hulled().hullBounds) {
+        this.hullIndex.put(vehicleId);
+      }
+    }
+    this.unfiled.clear();
   }
 
   private refresh(): void {
@@ -142,6 +160,7 @@ export class VehicleParts {
       this.builds.clear();
       this.index.clear();
       this.hullIndex.clear();
+      this.unfiled.clear();
     }
     for (const vehicleId of new Set(changed ?? [...this.vehicles.records].map(([id]) => id))) {
       this.project(vehicleId);
@@ -153,21 +172,30 @@ export class VehicleParts {
     this.builds.delete(vehicleId);
     this.index.remove(vehicleId);
     this.hullIndex.remove(vehicleId);
+    this.unfiled.delete(vehicleId);
     if (!this.vehicles.get(vehicleId)) {
       return;
     }
     const parts = projectBuild(this.registry, this.vehicles, this.blockSize, vehicleId);
     const boxes = parts.flatMap(blockingBoxes);
-    const hulls = parts.flatMap(blockingHulls);
     const bounds = boundsOf(boxes);
-    const hullBounds = boundsOf(hulls.map(({ piece }) => piece.bounds));
-    this.builds.set(vehicleId, { parts, boxes, bounds, hulls, hullBounds });
+    let hulled: HulledBuild | undefined;
+    this.builds.set(vehicleId, {
+      parts,
+      boxes,
+      bounds,
+      hulled: () => {
+        if (!hulled) {
+          const hulls = parts.flatMap(blockingHulls);
+          hulled = { hulls, hullBounds: boundsOf(hulls.map(({ piece }) => piece.bounds)) };
+        }
+        return hulled;
+      },
+    });
     if (bounds) {
       this.index.put(vehicleId);
     }
-    if (hullBounds) {
-      this.hullIndex.put(vehicleId);
-    }
+    this.unfiled.add(vehicleId);
   }
 
   private toBlocks(point: Readonly<Vec3>): Vec3 {

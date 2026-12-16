@@ -36,7 +36,7 @@ const withWedges = (registry: Registry, modelId: string, size: number, copies = 
 
 /**
  * A registry of one door pair, `near` and its mirrored twin `far`, whose rack carries kit, with pieces baked into the
- * rack's and the kit's models. The shipped parts bake none yet, so no case here leans on shipped geometry.
+ * rack's and the kit's models. The fixture strips what shipped parts bake, so no case here leans on shipped geometry.
  */
 export const hullRegistry = (copies = 1, swing?: readonly MotionStage[]): Registry => {
   const registry = structuredClone(kitRegistry);
