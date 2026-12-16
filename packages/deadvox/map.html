@@ -50,10 +50,10 @@
       #error { position: fixed; z-index: 3; left: 12px; bottom: 12px; max-width: 80%; color: #8b1720; background: #fff5ee; padding: 8px 10px; font-weight: 700; }
       #close { display: none; }
       #sweep-form input { width: 6em; border: 1px solid #87948b; border-radius: 3px; padding: 6px 7px; font: inherit; font-size: 12px; }
-      #sweep-drawer { position: absolute; z-index: 2; left: 0; right: 0; bottom: 0; max-height: 45%; display: flex; flex-direction: column; background: #f4f1e7f2; border-top: 1px solid #87948b; font-size: 12px; }
+      #sweep-drawer { position: absolute; z-index: 2; left: 0; right: 0; bottom: 0; max-height: 45%; overflow: auto; background: #f4f1e7f2; border-top: 1px solid #87948b; font-size: 12px; }
       #sweep-drawer[hidden] { display: none; }
-      #sweep-drawer summary { padding: 6px 10px; font-weight: 700; cursor: pointer; }
-      #sweep-drawer .sweep-scroll { overflow: auto; padding: 0 10px 8px; }
+      #sweep-drawer summary { position: sticky; top: 0; left: 0; padding: 6px 10px; background: #f4f1e7; font-weight: 700; cursor: pointer; }
+      #sweep-drawer .sweep-scroll { padding: 0 10px 8px; }
       .sweep-scroll table { border-collapse: collapse; white-space: nowrap; }
       .sweep-scroll th, .sweep-scroll td { padding: 2px 7px; text-align: right; border-bottom: 1px solid #d4d8ce; }
       .sweep-scroll tr > th:first-child { text-align: left; }
