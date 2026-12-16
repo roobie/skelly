@@ -115,12 +115,15 @@ of what the layer keeps clear: a hatchback spun faster than that sinks a grown p
 
 - Pressure is read for one person; groups are refused rather than compressed.
 - The jointed contact model has no impact layer.
-- The contact models' internal state is not part of a layer state, so a continuation from a fresh harness is only as good
-  as the rigid bench. Even there a fresh solver has lost the contact impulses it warm-started from, so the bench
-  compares decisions and identities exactly and numbers only to the solver's noise.
-- A save taken while strike windows are open is carried on exactly in its saved state, but the fresh solver has lost the
-  warm start of the contact that window was measuring, so a heavy squeeze against a wall may release or crush a step
-  off. Decisions are exact only for a save taken between windows.
+- A layer state does not carry the solver. The bench continues exactly, decisions and numbers, because it also saves the
+  whole Rapier world (`ImpactBench.snapshot`, `resume`) and binds the layer's builds, proxies and holds back to the
+  restored bodies by handle. A harness that restores only a layer state starts a solver without the contacts the
+  last step left, and on a squeeze against a wall that changes the outcome: a trap releases on another step and a
+  crush can fail to happen at all. The bench shows exact continuation on the squeeze, rolling-window and weak-and-strong
+  fixtures in `test/vehicleImpactContinuation.test.ts`; no other contact is shown to continue exactly this way.
+- The game's save has no solver world, so a save taken with a person in contact with a build cannot continue exactly
+  there; it needs the world saved with the layer state, through `packages/engine/src/core/saveState.ts` and
+  `saveFormat.ts`, with the binary identity, validation and size bounds a save needs.
 - When a person is pressed into another against a wall, the fallback takes only the people the refusal names, so a
   build touching only the first is not held: the refusal reads compression, and a person nothing compresses is not a
   reason to reject the solve.
