@@ -1,4 +1,4 @@
-import { type OrientedBox, orientedPiece } from '@skelly/engine/vehicles';
+import { type BoxTravel, type OrientedBox, orientedPiece } from '@skelly/engine/vehicles';
 import { GEAR_GROUPS, type ImpactApi, type ImpactBody, type ImpactCollider, type ImpactWorld } from './groups.ts';
 
 type Vec3 = readonly [number, number, number];
@@ -26,7 +26,7 @@ export interface BuildCollider {
   readonly half: Vec3;
   /** Where its box sits in the build's frame. */
   centre: Vec3;
-  /** Where it sat on the last step, so a moving fitting's swept volume is known. */
+  /** Where it stood as the step began, so a moving fitting's path is known; the layer settles it at the end of each step. */
   previousCentre: Vec3;
 }
 
@@ -37,6 +37,18 @@ export interface Build {
   /** Where the running gear can be, whether or not it is in the solve, so a participant is near it before it is. */
   readonly gearReach: readonly LocalBox[];
 }
+
+/** Where a build's body stands, in metres and as a unit quaternion x, y, z, w. */
+export interface BodyPose {
+  readonly translation: Vec3;
+  readonly rotation: readonly [number, number, number, number];
+}
+
+const poseOf = ({ body }: Build): BodyPose => {
+  const { x, y, z } = body.translation();
+  const { x: qx, y: qy, z: qz, w: qw } = body.rotation();
+  return { translation: [x, y, z], rotation: [qx, qy, qz, qw] };
+};
 
 const turn = ([qx, qy, qz, qw]: readonly [number, number, number, number], [x, y, z]: Vec3): Vec3 => {
   const tx = 2 * (qy * z - qz * y);
@@ -101,9 +113,31 @@ export class ImpactBuilds {
 
   /** Places a collider of the build in its frame; a fitting that moves, or a wheel as its suspension moves it. */
   place(entry: BuildCollider, centre: Vec3): void {
-    entry.previousCentre = entry.centre;
     entry.centre = centre;
     entry.collider.setTranslationWrtParent({ x: centre[0], y: centre[1], z: centre[2] });
+  }
+
+  /** Marks where every collider stands as the place the next step begins from. */
+  settle(): void {
+    for (const { colliders } of this.builds.values()) {
+      for (const entry of colliders) {
+        entry.previousCentre = entry.centre;
+      }
+    }
+  }
+
+  /** Whether any collider of the build was placed away from where the step began. */
+  hasMovedFittings(build: Build): boolean {
+    return build.colliders.some(({ centre, previousCentre }) =>
+      centre.some((value, axis) => value !== previousCentre[axis]),
+    );
+  }
+
+  /** Puts every collider of the build back where the step began, so a fitting the host moved is held with the build. */
+  holdFittings(build: Build): void {
+    for (const entry of build.colliders) {
+      this.place(entry, entry.previousCentre);
+    }
   }
 
   /** Takes a collider of the build out of the solve; the build's other colliders and its motion are as they were. */
@@ -125,12 +159,18 @@ export class ImpactBuilds {
   }
 
   /** A collider's box in the world as the build stands now, with its centre `centre` in the build's frame. */
-  boxOf(build: Build, { half }: BuildCollider, centre: Vec3): OrientedBox {
-    const { x, y, z } = build.body.translation();
-    const { x: qx, y: qy, z: qz, w: qw } = build.body.rotation();
-    const rotation = [qx, qy, qz, qw] as const;
-    const [cx, cy, cz] = turn(rotation, centre);
-    return { centre: [x + cx, y + cy, z + cz], half, rotation };
+  boxOf(build: Build, { half }: BuildCollider, centre: Vec3, pose: BodyPose = poseOf(build)): OrientedBox {
+    const [x, y, z] = pose.translation;
+    const [cx, cy, cz] = turn(pose.rotation, centre);
+    return { centre: [x + cx, y + cy, z + cz], half, rotation: pose.rotation };
+  }
+
+  /** Every collider's box as the step began, with the build at `start`, and as it stands now. */
+  travelsOf(build: Build, start: BodyPose): BoxTravel[] {
+    return build.colliders.map((entry) => ({
+      start: this.boxOf(build, entry, entry.previousCentre, start),
+      end: this.boxOf(build, entry, entry.centre),
+    }));
   }
 
   /** The exact geometry of a build as it stands, for engine motion that must not enter it. */

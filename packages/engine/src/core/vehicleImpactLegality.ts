@@ -1,4 +1,4 @@
-import { type ConvexPiece, convexPiece, sweepBox } from './convexQuery.ts';
+import { boxRelation, CONTACT_EPSILON, type ConvexPiece, convexPiece, sweepBox } from './convexQuery.ts';
 import type { Vec3 } from './coords.ts';
 import { type Body, type PhysicsParams, stepBody } from './physics.ts';
 import type { SolidAt } from './raycast.ts';
@@ -70,6 +70,43 @@ const boxOf = (body: Body, blockSize: number) => ({
   ] as Vec3,
   yaw: 0,
 });
+
+/** A box of a build over one step: where it stood as the step began and where the step left it. */
+export interface BoxTravel {
+  readonly start: OrientedBox;
+  readonly end: OrientedBox;
+}
+
+/**
+ * Whether a build's box sank into a body by more than `allowanceMetres`, at the step's end or on the way there. The body
+ * is shrunk by the allowance on every side, so only a real overlap of the shrunk body counts; the box's path is its
+ * start pose carried to its end centre, so a thin box driven through the body is caught though it ends clear of it.
+ * Overlap measured along an oblique axis is worth up to the square root of three times the allowance before it counts.
+ */
+export const sinksInto = (
+  body: Body,
+  blockSize: number,
+  { start, end }: BoxTravel,
+  allowanceMetres: number,
+): boolean => {
+  const whole = boxOf(body, blockSize);
+  const shrunk = {
+    ...whole,
+    half: whole.half.map((half) => Math.max(0, half - allowanceMetres)) as unknown as Vec3,
+  };
+  const path: Vec3 = [
+    start.centre[0] - end.centre[0],
+    start.centre[1] - end.centre[1],
+    start.centre[2] - end.centre[2],
+  ];
+  const along = sweepBox(shrunk, path, orientedPiece(start));
+  // A first contact exactly at the end of the path is the box resting at the allowance, which is allowed.
+  return (
+    along.kind === 'penetrating' ||
+    (along.kind === 'hit' && along.fraction < 1 - CONTACT_EPSILON) ||
+    boxRelation(shrunk, orientedPiece(end)) === 'penetrating'
+  );
+};
 
 /**
  * Walks a copy of `body` through `displacement`, in blocks, under the engine's own sweep: step-ups, slopes and standing

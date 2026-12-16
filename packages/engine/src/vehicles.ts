@@ -32,10 +32,12 @@ export {
 export { MovementClock } from './core/vehicleImpactClock.ts';
 export {
   type Advance,
+  type BoxTravel,
   type LegalityContext,
   legalAdvance,
   type OrientedBox,
   orientedPiece,
+  sinksInto,
 } from './core/vehicleImpactLegality.ts';
 export {
   type AppliedPressure,

@@ -28,6 +28,7 @@ import {
   SOFT_CCD_PREDICTION_METRES,
   SOLVER_PENETRATION_BLOCKS,
   STOPPED_SPEED,
+  sinksInto,
   TRAVEL_CEILING,
 } from '@skelly/engine/vehicles';
 import { type Body, type PhysicsParams, type SolidAt, stepBody } from '@skelly/engine/world';
@@ -182,6 +183,8 @@ export class ImpactLayer {
   private motion = new Map<number, Motion>();
   private readonly softBuilds = new Set<number>();
   private readonly obstructed = new Set<number>();
+  /** The builds the last step's fallback held, which block the engine's own motion of a body until the next step. */
+  private readonly frozenBuilds = new Set<number>();
   private decision: Decision | undefined;
   private step = 0;
 
@@ -268,10 +271,22 @@ export class ImpactLayer {
     participant.clock.advanceTo(toStep, (from, to) => this.engineMove(participant.body, to - from));
   }
 
-  /** Moves a body `steps` fixed steps by the engine alone. */
+  /**
+   * Moves a body `steps` fixed steps by the engine alone. A build the joint fallback froze blocks it by its exact
+   * geometry, whether or not the engine has admitted the build as standing yet.
+   */
   engineMove = (body: Body, steps: number): void => {
+    const { blockSize, stepSimSeconds, isSolid, params } = this.options;
+    const frozen = [...this.frozenBuilds].flatMap((id) => this.builds.piecesOf(this.builds.get(id)!));
     for (let index = 0; index < steps; index += 1) {
-      stepBody(body, this.options.stepSimSeconds, this.options.isSolid, this.options.params);
+      if (frozen.length === 0) {
+        stepBody(body, stepSimSeconds, isSolid, params);
+        continue;
+      }
+      const walked = this.stepped(body, body.vel);
+      const asked = sub(walked.pos, body.pos);
+      const advance = legalAdvance(body, asked, { isSolid, params, blockSize, frozen });
+      Object.assign(body, walked, { pos: advance.place });
     }
   };
 
@@ -292,7 +307,9 @@ export class ImpactLayer {
           kind: 'build',
           centre: vec(build.body.translation()),
           radius,
-          seed: fastestPoint(vec(build.body.linvel()), vec(build.body.angvel()), radius) > STOPPED_SPEED,
+          seed:
+            fastestPoint(vec(build.body.linvel()), vec(build.body.angvel()), radius) > STOPPED_SPEED ||
+            this.builds.hasMovedFittings(build),
         };
       }),
       ...this.ordered().map(
@@ -338,6 +355,7 @@ export class ImpactLayer {
   /** Runs before the host's solve on `step`. */
   beforeSolve(step: number): void {
     this.step = step;
+    this.frozenBuilds.clear();
     this.decide(step);
     this.holdSpeed();
     this.captureBuilds();
@@ -358,26 +376,30 @@ export class ImpactLayer {
     this.counts.solves = 1;
     this.counts.obstructions = 0;
     const obstructions: ImpactBody[] = [];
-    let readings = this.readAll();
-    let places = this.accepted(readings);
-    for (let attempt = 1; places.illegal.length > 0 && attempt < IMPACT_BOUNDS.chainSolves; attempt += 1) {
-      if (!this.obstruct(places.illegal, obstructions)) {
+    let [readings, analysis, places, sunk] = this.provisional();
+    for (let attempt = 1; attempt < IMPACT_BOUNDS.chainSolves; attempt += 1) {
+      const blocked = this.ordered().filter(({ id }) => sunk.has(id) || places.illegal.some((one) => one.id === id));
+      if (blocked.length === 0 || !this.obstruct(blocked, obstructions)) {
         break;
       }
-      this.restore(places.illegal);
+      this.restore(blocked);
       this.options.world.step();
       this.counts.solves += 1;
-      readings = this.readAll();
-      places = this.accepted(readings);
+      [readings, analysis, places, sunk] = this.provisional();
     }
-    const analysis = this.analyse(readings);
     const refused = this.refused(analysis);
-    const affected = new Set([...places.illegal.map(({ id }) => id), ...this.beyondCeiling(readings), ...refused]);
+    const affected = new Set([
+      ...places.illegal.map(({ id }) => id),
+      ...this.beyondCeiling(readings),
+      ...refused,
+      ...sunk.keys(),
+    ]);
     if (affected.size > 0) {
       this.fallback(
         this.ordered().filter(({ id }) => affected.has(id)),
         places.accepted,
         readings,
+        sunk,
       );
     }
     for (const body of obstructions) {
@@ -385,6 +407,14 @@ export class ImpactLayer {
       this.obstructed.delete(body.handle);
     }
     this.finish({ step, readings, accepted: places.accepted, analysis, affected, refused: new Set(refused) });
+  }
+
+  /** What the solve just run left: its readings, what they say of each participant, where each is accepted and what is sunk. */
+  private provisional() {
+    const readings = this.readAll();
+    const analysis = this.analyse(readings);
+    const places = this.accepted(readings);
+    return [readings, analysis, places, this.sunkInto(places.accepted, analysis)] as const;
   }
 
   state(): ImpactState {
@@ -635,6 +665,38 @@ export class ImpactLayer {
     return [...over];
   }
 
+  /**
+   * The builds each proxied participant's accepted place is sunk into by more than the solver's allowance, counting the
+   * path each box took over the step: the solve may leave a body at a place the engine accepts that a build has since
+   * driven into, and a fitting the host placed past a thin body leaves no overlap at all, only a crossing. A body the
+   * solve compresses past its tolerance is not counted: it dies this step, so its sinking is the crush itself.
+   */
+  private sunkInto(
+    accepted: ReadonlyMap<string, Body>,
+    analysis: ReadonlyMap<string, Analysis>,
+  ): Map<string, number[]> {
+    const { blockSize, stepSimSeconds, tuning } = this.options;
+    const crushing = (id: string): boolean =>
+      (analysis.get(id)?.compression.withoutAnchor ?? 0) / stepSimSeconds > tuning.toleranceNewtons;
+    const allowance = SOLVER_PENETRATION_BLOCKS * blockSize;
+    const sunk = new Map<string, number[]>();
+    for (const build of this.builds.all().filter(({ id }) => this.isActive(id))) {
+      const travels = this.builds.travelsOf(build, this.captured.get(build.id)!);
+      for (const participant of this.ordered()) {
+        const place = accepted.get(participant.id);
+        if (
+          participant.proxy &&
+          place &&
+          !crushing(participant.id) &&
+          travels.some((travel) => sinksInto(place, blockSize, travel, allowance))
+        ) {
+          sunk.set(participant.id, [...(sunk.get(participant.id) ?? []), build.id]);
+        }
+      }
+    }
+    return sunk;
+  }
+
   private travelledPastCeiling({ proxy, body }: Participant): boolean {
     if (!proxy) {
       return false;
@@ -786,16 +848,15 @@ export class ImpactLayer {
     affected: readonly Participant[],
     accepted: Map<string, Body>,
     readings: ReadonlyMap<string, Reading>,
+    sunk: ReadonlyMap<string, readonly number[]>,
   ): void {
     const { blockSize, isSolid, params } = this.options;
-    const frozen = new Map<number, Vec3[]>();
-    for (const participant of affected) {
-      for (const pair of readings.get(participant.id)?.pairs ?? []) {
-        frozen.set(pair.buildId, [...(frozen.get(pair.buildId) ?? []), pair.normal as Vec3]);
-      }
-    }
+    const frozen = this.culprits(affected, readings, sunk);
     for (const [id, normals] of frozen) {
-      this.setState(this.builds.get(id)!.body, this.captured.get(id)!);
+      const build = this.builds.get(id)!;
+      this.setState(build.body, this.captured.get(id)!);
+      this.builds.holdFittings(build);
+      this.frozenBuilds.add(id);
       for (const normal of normals) {
         this.removeTowards(id, normal);
       }
@@ -813,6 +874,36 @@ export class ImpactLayer {
       readings.get(participant.id)?.pushes.splice(0);
     }
     this.counts.fallbacks += affected.length;
+  }
+
+  /** The builds the fallback freezes, each with the directions toward the people it pressed or sank into. */
+  private culprits(
+    affected: readonly Participant[],
+    readings: ReadonlyMap<string, Reading>,
+    sunk: ReadonlyMap<string, readonly number[]>,
+  ): Map<number, Vec3[]> {
+    const frozen = new Map<number, Vec3[]>();
+    for (const participant of affected) {
+      for (const pair of readings.get(participant.id)?.pairs ?? []) {
+        frozen.set(pair.buildId, [...(frozen.get(pair.buildId) ?? []), pair.normal as Vec3]);
+      }
+    }
+    for (const participant of affected) {
+      for (const id of sunk.get(participant.id) ?? []) {
+        if (!frozen.has(id)) {
+          frozen.set(id, [this.towards(id, participant)]);
+        }
+      }
+    }
+    return frozen;
+  }
+
+  /** The unit direction from a build's body to a participant, for a build that sank into one it has no contact pair with. */
+  private towards(buildId: number, participant: Participant): Vec3 {
+    const { x, y, z } = this.builds.get(buildId)!.body.translation();
+    const away = sub(centreMetres(participant.body, this.options.blockSize), [x, y, z]);
+    const size = length(away);
+    return size > 0 ? [away[0] / size, away[1] / size, away[2] / size] : [0, 0, 0];
   }
 
   private removeTowards(buildId: number, normal: Vec3): void {
@@ -846,6 +937,7 @@ export class ImpactLayer {
       const solved = participant.proxy && !affected.has(participant.id);
       participant.carried = this.carryAfter(participant, solved ? participant.proxy!.body.linvel() : undefined);
     }
+    this.builds.settle();
   }
 
   private settle(participant: Participant, { step, accepted }: StepResult): void {
