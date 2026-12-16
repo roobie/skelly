@@ -45,7 +45,7 @@ export const createChargerSession = (
           ...charger,
           breach: { minimumStrength: 0, durability: 1 },
           ruin: { debris: [] },
-          power: { device: 'test_charger_load', fuelLitres: 0, enabled: true },
+          power: { ...charger.power!, device: 'test_charger_load' },
         },
       ],
     ]),

@@ -1,0 +1,424 @@
+{
+  "layouts": [
+    {
+      "actors": [],
+      "attemptPolicy": {
+        "compressionThreshold": 1,
+        "countHidden": false,
+        "countPaused": false,
+        "exportFormat": "metrics",
+        "limits": {
+          "history": 512,
+          "marks": 128,
+          "pockets": 128
+        },
+        "persist": true,
+        "persistIntervalRealMs": 5000,
+        "persistOnInterruption": true,
+        "resumeStored": true
+      },
+      "bounds": {
+        "x0": -16,
+        "x1": 48,
+        "z0": -16,
+        "z1": 24
+      },
+      "buildings": [
+        {
+          "position": [0, 21, 0],
+          "rotation": 0,
+          "template": "charger_look_pad"
+        },
+        {
+          "position": [20, 21, 0],
+          "rotation": 0,
+          "template": "charger_look_yard",
+          "wired": false
+        },
+        {
+          "position": [32, 21, 0],
+          "rotation": 0,
+          "template": "charger_look_storage"
+        }
+      ],
+      "ground": 21,
+      "hordes": [],
+      "id": "charger_instruments_look",
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "player": {
+        "bearing": 180,
+        "position": [2.5, 21.5, -1]
+      },
+      "terrain": [],
+      "tracks": [],
+      "woodlands": []
+    }
+  ],
+  "starts": [
+    {
+      "allSkills": 10,
+      "debugOnly": true,
+      "density": null,
+      "id": "charger_instruments_look",
+      "kit": [
+        {
+          "condition": 0.7,
+          "count": 1,
+          "destination": {
+            "kind": "worn"
+          },
+          "id": "jeans",
+          "item": "jeans"
+        },
+        {
+          "condition": 0.8,
+          "count": 1,
+          "destination": {
+            "kind": "worn"
+          },
+          "id": "sneakers",
+          "item": "sneakers"
+        },
+        {
+          "condition": 0.8,
+          "count": 1,
+          "destination": {
+            "kind": "worn"
+          },
+          "id": "hoodie",
+          "item": "hoodie"
+        },
+        {
+          "destination": {
+            "kind": "pocket",
+            "parent": "hoodie",
+            "pocket": 0
+          },
+          "id": "matches",
+          "item": "matches"
+        },
+        {
+          "count": 2,
+          "destination": {
+            "kind": "pocket",
+            "parent": "jeans",
+            "pocket": 2
+          },
+          "id": "bandages",
+          "item": "bandage"
+        }
+      ],
+      "recipes": [
+        "torch",
+        "candle",
+        "repair_kit",
+        "repair_crowbar",
+        "repair_brick",
+        "repair_planks",
+        "sawn_plank",
+        "door_bar",
+        "make_rope",
+        "assemble_fastener_pack",
+        "rag_to_cloth_strip",
+        "build_plank_wall",
+        "build_plank_floor",
+        "build_timber_beam",
+        "build_wood_door",
+        "build_wood_shelf",
+        "board_up_door",
+        "board_up_window",
+        "panel_window",
+        "hang_window_curtain",
+        "repair_plank_wall",
+        "repair_plank_floor",
+        "repair_improvised_wood_door",
+        "repair_wood_shelf",
+        "cut_sheet_metal_torch",
+        "cut_sheet_metal_saw",
+        "cut_small_sheet_torch",
+        "cut_small_sheet_saw",
+        "grind_kitchen_knife",
+        "hone_kitchen_knife",
+        "grind_kabar",
+        "hone_kabar",
+        "grind_machete",
+        "hone_machete"
+      ],
+      "reentry": {
+        "abilities": [],
+        "allSkills": 10,
+        "attributes": {},
+        "blockedSpawnRadiusMetres": 100,
+        "id": "debug_reentry",
+        "kit": [
+          {
+            "condition": 0.7,
+            "count": 1,
+            "destination": {
+              "kind": "worn"
+            },
+            "id": "jeans",
+            "item": "jeans"
+          },
+          {
+            "condition": 0.8,
+            "count": 1,
+            "destination": {
+              "kind": "worn"
+            },
+            "id": "sneakers",
+            "item": "sneakers"
+          },
+          {
+            "condition": 0.8,
+            "count": 1,
+            "destination": {
+              "kind": "worn"
+            },
+            "id": "hoodie",
+            "item": "hoodie"
+          },
+          {
+            "destination": {
+              "kind": "pocket",
+              "parent": "hoodie",
+              "pocket": 0
+            },
+            "id": "matches",
+            "item": "matches"
+          },
+          {
+            "count": 2,
+            "destination": {
+              "kind": "pocket",
+              "parent": "jeans",
+              "pocket": 2
+            },
+            "id": "bandages",
+            "item": "bandage"
+          }
+        ],
+        "pools": [],
+        "recipes": [
+          "torch",
+          "candle",
+          "repair_kit",
+          "repair_crowbar",
+          "repair_brick",
+          "repair_planks",
+          "sawn_plank",
+          "door_bar",
+          "make_rope",
+          "assemble_fastener_pack",
+          "rag_to_cloth_strip",
+          "build_plank_wall",
+          "build_plank_floor",
+          "build_timber_beam",
+          "build_wood_door",
+          "build_wood_shelf",
+          "board_up_door",
+          "board_up_window",
+          "panel_window",
+          "hang_window_curtain",
+          "repair_plank_wall",
+          "repair_plank_floor",
+          "repair_improvised_wood_door",
+          "repair_wood_shelf",
+          "cut_sheet_metal_torch",
+          "cut_sheet_metal_saw",
+          "cut_small_sheet_torch",
+          "cut_small_sheet_saw",
+          "grind_kitchen_knife",
+          "hone_kitchen_knife",
+          "grind_kabar",
+          "hone_kabar",
+          "grind_machete",
+          "hone_machete"
+        ],
+        "skills": {},
+        "spawnAttemptsPerFrame": 16,
+        "wounds": []
+      },
+      "seed": 1,
+      "site": "charger_instruments_look",
+      "skills": {},
+      "startTimeGameTimeOfDay": "12:00",
+      "storeys": 1,
+      "switches": [
+        {
+          "at": [8, 43, 0],
+          "enabled": false,
+          "furniture": "battery_charger"
+        }
+      ],
+      "wounds": []
+    }
+  ],
+  "templates": [
+    {
+      "id": "charger_look_pad",
+      "layers": [
+        [
+          "================",
+          "================",
+          "================",
+          "================",
+          "================",
+          "================"
+        ],
+        [
+          "..A.I.E.S.......",
+          ".TTTT...........",
+          ".TTTT...........",
+          "................",
+          "...B............",
+          "................"
+        ],
+        [
+          "................",
+          ".TTTT...........",
+          ".TTTT...........",
+          "................",
+          "...B............",
+          "................"
+        ],
+        [
+          "................",
+          ".TTTT...........",
+          ".TTTT...........",
+          "................",
+          "................",
+          "................"
+        ],
+        [
+          "................",
+          "................",
+          "................",
+          "................",
+          "................",
+          "................"
+        ]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "palette": {
+        ".": "air",
+        "=": "concrete",
+        "A": {
+          "furniture": "battery_charger",
+          "items": [
+            {
+              "charge": 0.4,
+              "charging": true,
+              "item": "rechargeable_aa_battery",
+              "placement": "container"
+            }
+          ]
+        },
+        "B": {
+          "fixed": true,
+          "furniture": "main_breaker"
+        },
+        "E": {
+          "furniture": "battery_charger"
+        },
+        "I": {
+          "furniture": "battery_charger",
+          "items": [
+            {
+              "charge": 0.5,
+              "item": "rechargeable_aa_battery",
+              "placement": "container"
+            }
+          ]
+        },
+        "S": {
+          "furniture": "battery_charger",
+          "items": [
+            {
+              "charge": 0.7,
+              "charging": true,
+              "item": "rechargeable_aa_battery",
+              "placement": "container"
+            }
+          ]
+        },
+        "T": {
+          "fixed": true,
+          "furniture": "turbo_generator"
+        }
+      },
+      "size": [16, 5, 6]
+    },
+    {
+      "id": "charger_look_yard",
+      "layers": [
+        ["========", "========", "========", "========", "========", "========"],
+        ["..Y.....", "........", "........", "........", "........", "........"],
+        ["........", "........", "........", "........", "........", "........"],
+        ["........", "........", "........", "........", "........", "........"],
+        ["........", "........", "........", "........", "........", "........"]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "palette": {
+        ".": "air",
+        "=": "concrete",
+        "Y": {
+          "furniture": "battery_charger",
+          "items": [
+            {
+              "charge": 0.4,
+              "charging": true,
+              "item": "rechargeable_aa_battery",
+              "placement": "container"
+            }
+          ]
+        }
+      },
+      "size": [8, 5, 6]
+    },
+    {
+      "id": "charger_look_storage",
+      "layers": [
+        ["========", "========", "========", "========", "========", "========"],
+        [".C.Q....", "........", "........", "........", "........", "........"],
+        ["...Q....", "........", "........", "........", "........", "........"],
+        ["........", "........", "........", "........", "........", "........"],
+        ["........", "........", "........", "........", "........", "........"]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "palette": {
+        ".": "air",
+        "=": "concrete",
+        "C": {
+          "furniture": "battery_charger",
+          "items": [
+            {
+              "charge": 0.3,
+              "charging": true,
+              "item": "rechargeable_aa_battery",
+              "placement": "container"
+            }
+          ]
+        },
+        "Q": {
+          "fixed": true,
+          "furniture": "storage_battery",
+          "stored": 0.6
+        }
+      },
+      "size": [8, 5, 6]
+    }
+  ]
+}

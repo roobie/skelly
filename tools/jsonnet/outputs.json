@@ -581,6 +581,26 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.cabins/templates-cabins.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.charger-instruments-dark-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.charger-instruments-dark-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.charger-instruments-dark-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.charger-instruments-dark-look/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.charger-instruments-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.charger-instruments-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.charger-instruments-look/running-plant.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.charger-instruments-look/running-plant.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.charger-instruments-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.charger-instruments-look/starts.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.city/pack/manifest.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.city/pack/manifest.json"
     },

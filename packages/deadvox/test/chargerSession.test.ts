@@ -86,6 +86,63 @@ describe('placed charger session', () => {
     expect(panel().actions[0]!.payload.kind).toBe('charger.stop');
   });
 
+  describe('CHARGE lamp', () => {
+    const lit = ({ session, entity }: ReturnType<typeof createChargerSession>) => {
+      const reading = session.power!.instruments(entity!);
+      if (reading?.kind !== 'charger') {
+        throw new Error('The charger has no charger reading');
+      }
+      return reading.charging;
+    };
+    const advances = (runtime: ReturnType<typeof createChargerSession>, cell: ReturnType<typeof load>) => {
+      const before = batteryEnergy(runtime.registry, cell);
+      runtime.advance(0.5);
+      return batteryEnergy(runtime.registry, cell) > before;
+    };
+    const interruptions: readonly [string, (runtime: ReturnType<typeof createChargerSession>) => void][] = [
+      ['a blackout', (runtime) => runtime.blackout(true)],
+      ['the charger switched off', ({ session, entity }) => session.powerControl(entity!.uid, false)],
+      [
+        'the charger lifted off its wiring',
+        ({ session, entity }) => {
+          session.liftFurniture(entity!.uid);
+          session.placeFurniture([1, 1, -1]);
+        },
+      ],
+      ['the job stopped', ({ session, entity }) => session.chargerControl(entity!.uid, 'stop')],
+    ];
+
+    it('is lit exactly while the cell charges, over a run to completion', () => {
+      const runtime = createChargerSession(base, figures);
+      const cell = load(runtime);
+      runtime.advance(0.5);
+      expect(lit(runtime)).toBe(true);
+      expect(advances(runtime, cell)).toBe(true);
+      runtime.advance(20);
+      expect(runtime.entity!.charging).toBeUndefined();
+      expect(lit(runtime)).toBe(false);
+      expect(advances(runtime, cell)).toBe(false);
+    });
+
+    it('is dark while the plant sheds the charger, as the cell does not charge', () => {
+      const runtime = createChargerSession(base, figures, undefined, 50);
+      const cell = load(runtime);
+      runtime.advance(0.5);
+      expect(runtime.entity!.charging).toBeDefined();
+      expect(lit(runtime)).toBe(false);
+      expect(advances(runtime, cell)).toBe(false);
+    });
+
+    it.each(interruptions)('is dark with %s, as the cell does not charge', (_name, interrupt) => {
+      const runtime = createChargerSession(base, figures);
+      const cell = load(runtime);
+      runtime.advance(0.5);
+      interrupt(runtime);
+      expect(lit(runtime)).toBe(false);
+      expect(advances(runtime, cell)).toBe(false);
+    });
+  });
+
   it('saves power and the active cell at the same boundary between scheduled power ticks', () => {
     const runtime = createChargerSession(base, figures);
     const cell = load(runtime);

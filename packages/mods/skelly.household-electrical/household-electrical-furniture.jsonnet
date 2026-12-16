@@ -1,5 +1,6 @@
 local shape = import 'tools/jsonnet/lib/furniture-shape.libsonnet';
 local breach = import 'tools/jsonnet/lib/furniture-breach.libsonnet';
+local charger = import 'packages/mods/skelly.household-electrical/charger-instruments.libsonnet';
 local recovered = [0.5, 0.6, 0.7, 0.8, 0.9, 1];
 breach.breaking(shape.colliding({
   furniture: [
@@ -43,29 +44,18 @@ breach.breaking(shape.colliding({
       size: [1, 1, 1],
       color: '#3a3c3f',
       material: 'steel',
-      // Drawn at its real size, a hand's width of plastic on the floor, so it fills too little of its block to stop
-      // anyone and stays walkable like a rug.
+      // Drawn at about a hand's span of plastic on the floor, so it fills too little of its block to stop anyone and
+      // stays walkable like a rug. Its flex is the instruments' lead, drawn plugged in or lying slack.
       solid: false,
-      shape: [
-        { position: [0.36, 0, 0.41], size: [0.28, 0.045, 0.18] },
-        { position: [0.4, 0.045, 0.46], size: [0.14, 0.005, 0.06], color: '#141516' },
-        { position: [0.4, 0.05, 0.475], size: [0.008, 0.02, 0.03], color: '#c8b273' },
-        { position: [0.532, 0.05, 0.475], size: [0.008, 0.02, 0.03], color: '#c8b273' },
-        { position: [0.36, 0.045, 0.41], size: [0.28, 0.03, 0.05] },
-        { position: [0.36, 0.045, 0.52], size: [0.28, 0.03, 0.07] },
-        { position: [0.36, 0.045, 0.46], size: [0.04, 0.03, 0.06] },
-        { position: [0.54, 0.045, 0.46], size: [0.1, 0.03, 0.06] },
-        { position: [0.565, 0.075, 0.475], size: [0.05, 0.002, 0.03], color: '#c9c6bc' },
-        { position: [0.6, 0.075, 0.545], size: [0.02, 0.006, 0.02], color: '#6a2a22' },
-        { position: [0.49, 0, 0], size: [0.02, 0.015, 0.41], color: '#1b1b1b' },
-      ],
+      shape: charger.body,
+      stockAppearance: charger.stockAppearance,
       // The pocket admits one cell, and the charger takes exactly what the pocket admits.
       container: {
         pockets: [{ grid: [1, 1], handlingSimSeconds: 1 }],
         accepts: ['rechargeable_aa_battery'],
         maxCount: 1,
       },
-      power: { device: 'portable_battery_charger', fuelLitres: 0, enabled: true },
+      power: { device: 'portable_battery_charger', fuelLitres: 0, enabled: true, instruments: charger.look },
       charger: { pocket: 0, efficiency: 0.75 },
     },
   ],

@@ -215,6 +215,60 @@ describe('authored supply projection', () => {
     expect([...consumed]).toEqual(['0,0']);
   });
 
+  describe('found jobs', () => {
+    // Only the second shelf holds a cell that was authored charging.
+    const withFoundJob = (source: ColumnSource): ColumnSource => ({
+      ...source,
+      furnitureIn: (cx, cz) =>
+        source
+          .furnitureIn(cx, cz)
+          .map((spawn) => (spawn.spec === second ? { ...spawn, loot: [{ ...loot, charging: true }] } : spawn)),
+    });
+
+    it('starts the job once for the piece whose stock asked for it, however many times its column is visited', () => {
+      const { inventory, owner, source } = fixture();
+      const starter = vi.fn();
+      owner.bindFoundJobs(starter);
+      const found = withFoundJob(source);
+      owner.arrive(0, 0, found);
+      owner.arrive(1, 0, found);
+      owner.arrive(1, 0, found);
+      expect(starter.mock.calls).toEqual([[inventory.entities.at(...second.pos)]]);
+    });
+
+    it('refuses an unbound live supply before it changes anything', () => {
+      const { inventory, consumed, owner, source } = fixture();
+      const before = owners(inventory);
+      expect(() => owner.arrive(1, 0, withFoundJob(source))).toThrow('no owner');
+      expect(owners(inventory)).toEqual(before);
+      expect([...consumed]).toEqual([]);
+    });
+
+    it('refuses a published batch whose later column holds the only found job before the first column installs', () => {
+      const { inventory, consumed, owner, source } = fixture();
+      const projection = owner.project(withFoundJob(source));
+      projection.include(0, 0);
+      projection.include(1, 0);
+      const before = owners(inventory);
+      const ensure = vi.fn();
+      expect(() => projection.publish(projection.revision, ensure)).toThrow('no owner');
+      expect(ensure).not.toHaveBeenCalled();
+      expect(owners(inventory)).toEqual(before);
+      expect([...consumed]).toEqual([]);
+    });
+
+    it('starts no job for a supply that only fills an inventory', () => {
+      const registry = registryFixture();
+      const inventory = new Inventory(registry);
+      const owner = createColumnSupply({ inventory, consumed: new Set(), seed: 7, blockSize: 0.5, kind: 'inventory' });
+      const starter = vi.fn();
+      owner.bindFoundJobs(starter);
+      owner.arrive(1, 0, withFoundJob(fixture().source));
+      expect(inventory.entities.at(...second.pos)).toBeDefined();
+      expect(starter).not.toHaveBeenCalled();
+    });
+  });
+
   it('rebuilds closure in source order and resolves stable entity and item handles to eventual owners', () => {
     const { inventory, owner, source } = fixture();
     const existing = inventory.furnish({ ...shelf, pos: [-4, 2, 3] }, [loot])!;
