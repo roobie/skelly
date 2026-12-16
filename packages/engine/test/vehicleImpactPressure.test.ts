@@ -49,6 +49,12 @@ describe('compression', () => {
     expect(compression(push('build:1', 0, 1, 100), push(PARTICIPANT_SOURCE, 0, -1, 100))).toBe(0);
   });
 
+  it('scales the smaller push by the cosine of the angle between the pushes, not along their net axis', () => {
+    const turn = Math.PI / 3;
+    const squeezed = compression(push('build:1', 0, 1, 100), push('build:2', Math.sin(turn), -Math.cos(turn), 100));
+    expect(squeezed).toBeCloseTo(100 * Math.cos(turn), 10);
+  });
+
   it('changes smoothly as two pushes turn from opposed, whichever source is which', () => {
     const squeezed = (turn: number, swap: boolean) => {
       const a = push('build:1', 0, 1, 100);

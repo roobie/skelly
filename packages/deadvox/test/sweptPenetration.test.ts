@@ -35,6 +35,20 @@ describe('the swept penetration check', () => {
     expect(sweptPenetration(spinner, post, ALLOWANCE).ok).toBe(false);
   });
 
+  it('flags a clip shorter than any fixed spacing would sample', () => {
+    // A corner swings 0.07 into a post, over more than the allowance for a tenth of the half-turn, twice, at times that
+    // lie between samples spaced an eighth apart; a half-turn leaves the square where it began, clear of the post.
+    const post = still([Math.SQRT2 - 0.07 + 1, 0, 0]);
+    const turn = (angle: number): Mover['from']['rotation'] => [0, 0, Math.sin(angle / 2), Math.cos(angle / 2)];
+    const spinner: Mover = {
+      boxes: box(1),
+      from: { position: [0, 0, 0], rotation: turn(-0.2) },
+      to: { position: [0, 0, 0], rotation: turn(Math.PI - 0.2) },
+    };
+    expect(endPoseDepth(spinner, post)).toBe(0);
+    expect(sweptPenetration(spinner, post, ALLOWANCE).ok).toBe(false);
+  });
+
   it('passes a contact held exactly at the allowance', () => {
     const wall = still([0, 0, 0]);
     const resting: Mover = still([0, 0, 2 - ALLOWANCE]);

@@ -16,6 +16,11 @@ const pressure = fileURLToPath(new URL('../../engine/src/core/vehicleImpactPress
 
 const bench = { cwd: deadvox, file: 'test/vehicleImpactBench.test.ts' };
 const reachBench = { cwd: deadvox, file: 'test/vehicleImpactReachBench.test.ts' };
+const carryBench = { cwd: deadvox, file: 'test/vehicleImpactCarryBench.test.ts' };
+const envelope = { cwd: deadvox, file: 'test/vehicleImpactEnvelope.test.ts' };
+const refusal = { cwd: deadvox, file: 'test/vehicleImpactRefusal.test.ts' };
+const swept = { cwd: deadvox, file: 'test/sweptPenetration.test.ts' };
+const sweptSource = fileURLToPath(new URL('../test/sweptPenetration.ts', import.meta.url));
 const episodes = { cwd: engine, file: 'test/vehicleImpactStrikes.test.ts' };
 const reaching = { cwd: engine, file: 'test/vehicleImpactReach.test.ts' };
 const pressing = { cwd: engine, file: 'test/vehicleImpactPressure.test.ts' };
@@ -185,6 +190,119 @@ const MUTANTS = [
     run: pressing,
     caught: 'opens no successor after a release at the deadline',
   },
+  {
+    name: 'no soft CCD on the build',
+    source: layer,
+    from: 'build.body.setSoftCcdPrediction(soft ? SOFT_CCD_PREDICTION_METRES : 0);',
+    to: 'build.body.setSoftCcdPrediction(0);',
+    run: envelope,
+    caught: 'never lets the build through the body past the solver allowance',
+  },
+  {
+    name: 'no soft CCD on the proxy',
+    source: proxies,
+    from: '.setSoftCcdPrediction(SOFT_CCD_PREDICTION_METRES)',
+    to: '.setSoftCcdPrediction(0)',
+    run: carryBench,
+    caught: 'meets a standing bystander without overlapping it',
+  },
+  {
+    name: 'participant speed cap dropped',
+    source: reach,
+    from: 'speed > TRAVEL_CEILING || pathMetres > TRAVEL_CEILING * stepSimSeconds;',
+    to: 'pathMetres > TRAVEL_CEILING * stepSimSeconds;',
+    run: reaching,
+    caught: 'rejects a body past the ceiling by its speed or by its path',
+  },
+  {
+    name: 'sliding participants do not seed',
+    source: layer,
+    from: 'seed: participant.carried !== undefined,',
+    to: 'seed: false,',
+    run: reachBench,
+    caught: 'stays in the solve until rest and meets a bystander',
+  },
+  {
+    name: 'swept check at fixed spacing',
+    source: sweptSource,
+    from: 'if (value - (bound * (to - from)) / 2 >= -limit) {',
+    to: 'if (to - from <= 0.25) {',
+    run: swept,
+    caught: 'flags a clip shorter than any fixed spacing would sample',
+  },
+  {
+    name: 'reach recomputed on re-solve',
+    source: layer,
+    from: 'if (this.decision?.step === step) {',
+    to: 'if (false) {',
+    run: reachBench,
+    caught: 'admits a person the build is about to reach',
+  },
+  {
+    name: 'contact velocity reset each step',
+    source: layer,
+    from: '    if (!carried) {\n      participant.intent = walked;',
+    to: '    if (true) {\n      participant.intent = walked;',
+    run: carryBench,
+    caught: 'slows a build by the momentum it gives a person',
+  },
+  {
+    name: 'contact velocity taken from the step displacement',
+    source: layer,
+    from: 'solved ? participant.proxy!.body.linvel() : undefined',
+    to: 'solved ? { x: participant.launch.velocity[0] + (participant.proxy!.body.translation().x - centreMetres(participant.intent, this.options.blockSize)[0]) / this.options.stepSimSeconds, y: 0, z: participant.launch.velocity[2] + (participant.proxy!.body.translation().z - centreMetres(participant.intent, this.options.blockSize)[2]) / this.options.stepSimSeconds } : undefined',
+    run: carryBench,
+    caught: 'slows a build by the momentum it gives a person',
+  },
+  {
+    name: 'contact velocity in the launch but not the intent',
+    edits: [
+      {
+        source: layer,
+        from: '    if (!carried) {\n      participant.intent = walked;',
+        to: '    if (true) {\n      participant.intent = walked;',
+      },
+      {
+        source: layer,
+        from: 'const velocity: Vec3 = [away[0] / stepSimSeconds, away[1] / stepSimSeconds, away[2] / stepSimSeconds];',
+        to: 'const velocity: Vec3 = [\n      away[0] / stepSimSeconds + (participant.carried?.[0] ?? 0),\n      away[1] / stepSimSeconds,\n      away[2] / stepSimSeconds + (participant.carried?.[2] ?? 0),\n    ];',
+      },
+    ],
+    run: carryBench,
+    caught: 'carries a small crowd at road speed',
+  },
+  {
+    name: 'contact velocity dropped at release',
+    source: layer,
+    from: 'participant.carried = this.carryAfter(participant, solved ? participant.proxy!.body.linvel() : undefined);',
+    to: 'participant.carried = this.episodes.state().episodes.some(({ participantId }) => participantId === participant.id)\n        ? this.carryAfter(participant, solved ? participant.proxy!.body.linvel() : undefined)\n        : undefined;',
+    run: reachBench,
+    caught: 'stays in the solve until rest and meets a bystander',
+  },
+  {
+    name: 'contact velocity kept only while a build touches',
+    source: layer,
+    from: 'participant.carried = this.carryAfter(participant, solved ? participant.proxy!.body.linvel() : undefined);',
+    to: 'participant.carried = readings.get(participant.id)?.pairs.length\n        ? this.carryAfter(participant, solved ? participant.proxy!.body.linvel() : undefined)\n        : undefined;',
+    run: carryBench,
+    caught: 'carries a small crowd at road speed',
+  },
+  {
+    name: 'compression along the net axis',
+    source: pressure,
+    from: 'return toward < 0 && lengths > 0 ? Math.min(length(a), length(b)) * (-toward / lengths) : 0;',
+    to: 'if (!(toward < 0 && lengths > 0)) {\n    return 0;\n  }\n  const net = { x: a.x - b.x, z: a.z - b.z };\n  return Math.min(Math.abs(a.x * net.x + a.z * net.z), Math.abs(b.x * net.x + b.z * net.z)) / length(net);',
+    run: pressing,
+    caught: 'scales the smaller push by the cosine of the angle between the pushes',
+  },
+  {
+    name: 'groups formed by contact alone',
+    source: layer,
+    from: 'contact.distance <= this.options.releaseMetres : false;',
+    to: 'contact.distance <= 0 : false;',
+    run: refusal,
+    caught: 'refuses a person pressed against a wall as a group',
+  },
 ];
 
 /** @param {{ cwd: string, file: string }} run */
@@ -201,13 +319,22 @@ for (const mutant of new Set(chosen.map(({ run }) => run))) {
   assert.equal(test(mutant).status, 0, `the unmodified ${mutant.file} must pass`);
 }
 const FAILED_LINE = /(×|FAIL)/;
-for (const { name, source, from, to, run, caught } of chosen) {
+for (const { name, edits, source, from, to, run, caught } of chosen) {
   // Mutants share the source tree, so each is applied, run and undone before the next.
+  const changes = edits ?? [{ source, from, to }];
   // biome-ignore lint/performance/noAwaitInLoops: one mutated file at a time.
-  const original = await readFile(source, 'utf8');
-  assert.equal(original.split(from).length, 2, `${name}: mutate exactly one place`);
+  const originals = await Promise.all(changes.map((change) => readFile(change.source, 'utf8')));
+  const mutated = new Map(changes.map((change, index) => [change.source, originals[index]]));
+  for (const change of changes) {
+    const text = mutated.get(change.source);
+    assert.equal(text.split(change.from).length, 2, `${name}: mutate exactly one place`);
+    mutated.set(
+      change.source,
+      text.replace(change.from, () => change.to),
+    );
+  }
   try {
-    await writeFile(source, original.replace(from, to));
+    await Promise.all([...mutated].map(([path, text]) => writeFile(path, text)));
     const result = test(run);
     assert.equal(result.status, 1, `${name}: the mutant must fail ${run.file}`);
     const failed = `${result.stdout}${result.stderr}`.split('\n').filter((line) => FAILED_LINE.test(line));
@@ -217,6 +344,6 @@ for (const { name, source, from, to, run, caught } of chosen) {
     );
     process.stdout.write(`VEHICLE_IMPACT_MUTANT caught: ${name} -> ${caught}\n`);
   } finally {
-    await writeFile(source, original);
+    await Promise.all(changes.map((change, index) => writeFile(change.source, originals[index])));
   }
 }
