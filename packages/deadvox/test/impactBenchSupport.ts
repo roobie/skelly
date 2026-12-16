@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import {
   ActiveCollisionTypes,
   awaitRapier,
+  CoefficientCombineRule,
   ColliderDesc,
   Cylinder,
   JointData,
@@ -22,6 +23,7 @@ export const benchApi: BenchApi = {
   JointData,
   RigidBodyType,
   ActiveCollisionTypes,
+  CoefficientCombineRule,
 };
 export const replayApi: ReplayApi = { ...benchApi, Ray, Cylinder };
 // biome-ignore-end lint/style/useNamingConvention: see above.
@@ -41,7 +43,12 @@ export const benchOf = (options: Omit<BenchOptions, 'api'> = {}): ImpactBench =>
 export const ROAD_SPEED = 25;
 
 /** A build `gapMetres` short of the origin, heading +z at `speed`, with a person standing at the origin. */
-export const driveAt = (bench: ImpactBench, spec: typeof HATCHBACK | typeof TRUCK, speed: number, gapMetres = 8) => {
+export const driveAt = (
+  bench: ImpactBench,
+  spec: (typeof HATCHBACK | typeof TRUCK) & { readonly driven?: boolean },
+  speed: number,
+  gapMetres = 8,
+) => {
   const [
     {
       max: [, , half],

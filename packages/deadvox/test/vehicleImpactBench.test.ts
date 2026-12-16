@@ -101,7 +101,7 @@ const wallAt = (z: number, thickness: number, inSolver: boolean, high = 6): Wall
 describe('compression', () => {
   const personAtWall = (inSolver: boolean, wallThickness = 1) => {
     const bench = benchOf({ walls: [wallAt(2, wallThickness, inSolver)] });
-    driveAt(bench, TRUCK, 8, 4);
+    driveAt(bench, { ...TRUCK, driven: true }, 8, 4);
     bench.addPerson('a', [0, 0, 1.2]);
     return bench;
   };

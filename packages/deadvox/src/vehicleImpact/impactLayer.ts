@@ -1,24 +1,37 @@
 import {
   anchorReaction,
-  compressionAxis,
+  type Compression,
+  compressionOf,
+  contactVelocity,
+  decayedContact,
   type EpisodeStep,
   type EpisodesState,
+  fastestPoint,
+  type GroupMember,
   IMPACT_BOUNDS,
   ImpactEpisodes,
   legalAdvance,
+  MIN_GROUND_DECELERATION,
   MovementClock,
-  NO_REACTIONS,
+  overCeiling,
+  PARTICIPANT_SOURCE,
   type PairObservation,
   ParticipantPressure,
-  type PendingCompression,
+  type PressureState,
   type PressureTuning,
+  type ReachBody,
+  type Reaction,
+  reachComponents,
   reactionsOf,
+  refusedMembers,
+  SOFT_CCD_PREDICTION_METRES,
   SOLVER_PENETRATION_BLOCKS,
   STOPPED_SPEED,
+  TRAVEL_CEILING,
 } from '@skelly/engine/vehicles';
 import { type Body, type PhysicsParams, type SolidAt, stepBody } from '@skelly/engine/world';
-import type { ImpactApi, ImpactBody, ImpactWorld } from './groups.ts';
-import { type Build, ImpactBuilds } from './impactBuilds.ts';
+import type { ImpactApi, ImpactBody, ImpactCollider, ImpactWorld } from './groups.ts';
+import { ImpactBuilds } from './impactBuilds.ts';
 import { gapBetween, type Motion, type Reading, readProxy } from './impactObserver.ts';
 import {
   type BodyProxy,
@@ -44,6 +57,8 @@ export interface ImpactOptions {
   readonly tuning: PressureTuning;
   /** How far apart a pair must be, in metres, before its episode ends. */
   readonly releaseMetres: number;
+  /** How fast a shoved body slows on the ground, in metres a second squared; content validation refuses less than the floor. */
+  readonly groundDeceleration: number;
   /** Told when a restraint is released by the pressure rules; the restraint's owner lets go. */
   readonly onRelease?: (participantId: string, step: number) => void;
   /** Bench only: the order the solver's manifolds are enumerated in, to show the records do not depend on it. */
@@ -76,13 +91,17 @@ interface Participant {
   body: Body;
   readonly massKg: number;
   readonly clock: MovementClock;
-  readonly pressure: ParticipantPressure;
+  pressure: ParticipantPressure;
   proxy: BodyProxy | undefined;
-  /** The solver's velocity, kept while a strike window is open on the pair, in metres a second. */
+  /** The contact velocity: what the solve left the body beyond its own walking, decaying to rest, in metres a second. */
   carried: Vec3 | undefined;
-  /** Where the engine alone would have the body this step. */
+  /** Where the engine alone would have the body this step, carried velocity included. */
   intent: Body;
+  /** The body's own horizontal velocity for this step, in metres a second. */
+  locomotion: Vec3;
   launch: { readonly velocity: Vec3; readonly before: Motion };
+  /** A restored hold, applied when the participant next gets its proxy. */
+  restoredHold: boolean;
   retired: boolean;
 }
 
@@ -103,11 +122,11 @@ export interface StepCounts {
   fallbacks: number;
 }
 
-/** A participant's saved state: gameplay identity and the pending records, never a solver handle. */
+/** A participant's saved state: gameplay identity, the pending decisions and the contact velocity, never a solver handle. */
 interface ParticipantState {
   readonly id: string;
   readonly movedUntil: number;
-  readonly pending: PendingCompression | null;
+  readonly pressure: PressureState;
   readonly carried: Vec3 | null;
   readonly held: boolean;
 }
@@ -117,32 +136,58 @@ export interface ImpactState {
   readonly participants: readonly ParticipantState[];
 }
 
+/** The step's reach decision: who is in the solve, decided from the state the step began with. */
+interface Decision {
+  readonly step: number;
+  readonly participants: ReadonlySet<string>;
+  readonly builds: ReadonlySet<number>;
+  /** Builds a participant beyond the bound stands against: they hold still for the step. */
+  readonly held: ReadonlySet<number>;
+}
+
+/** What one participant's contacts read this step: its reactions and the compression with and without its anchor. */
+interface Analysis {
+  readonly reactions: readonly Reaction[];
+  readonly compression: Compression;
+  readonly pushedByBuild: boolean;
+}
+
+const NOTHING: Compression = { withAnchor: 0, withoutAnchor: 0 };
+
 const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const vec = ({ x, y, z }: { x: number; y: number; z: number }): Vec3 => [x, y, z];
 const length = ([x, y, z]: Vec3): number => Math.sqrt(x * x + y * y + z * z);
 const byId = (a: Participant, b: Participant): number => Number(a.id > b.id) - Number(a.id < b.id);
 const identity = <T>(items: T[]): T[] => items;
+const buildKey = (id: number): string => `build:${id}`;
+const participantKey = (id: string): string => `participant:${id}`;
 
 /**
- * The vehicle world's contact between builds and the people near them. Each participant near a build gets a dynamic
- * proxy with its content mass, placed where the engine put it and given the motion the engine intended; the host's
- * solve moves proxy and build together; the layer reads the result and hands the participant back to the engine at a
- * place the engine accepts. The engine keeps locomotion, step-ups and where a body may stand; the solve gives each side
- * of a contact its impulse.
+ * The vehicle world's contact between builds and the people near them. One reach decision per step says which bodies
+ * are in the solve: each participant in it gets a dynamic proxy with its content mass, placed where the engine put it and
+ * given the motion the engine intended, soft-CCD prediction on proxy and build; the host's solve moves them together; the
+ * layer reads the result and hands each participant back at a place the engine accepts, with the contact velocity the
+ * solve left it. The engine keeps locomotion, step-ups and where a body may stand; the solve gives each side of a
+ * contact its impulse.
  */
 export class ImpactLayer {
   readonly builds: ImpactBuilds;
   readonly records: ImpactRecord[] = [];
   readonly counts: StepCounts = { solves: 0, proxies: 0, obstructions: 0, contactPairs: 0, episodes: 0, fallbacks: 0 };
   private readonly options: ImpactOptions;
-  private readonly episodes: ImpactEpisodes;
+  private episodes: ImpactEpisodes;
   private readonly participants = new Map<string, Participant>();
   private captured = new Map<number, Captured>();
   private motion = new Map<number, Motion>();
-  private readonly held = new Set<number>();
+  private readonly softBuilds = new Set<number>();
+  private readonly obstructed = new Set<number>();
+  private decision: Decision | undefined;
   private step = 0;
 
   constructor(options: ImpactOptions) {
+    if (options.groundDeceleration < MIN_GROUND_DECELERATION) {
+      throw new Error('a shoved body decelerates at no less than the supported ground deceleration');
+    }
     this.options = options;
     this.builds = new ImpactBuilds(options.api, options.world);
     this.episodes = new ImpactEpisodes(options.releaseMetres);
@@ -158,7 +203,9 @@ export class ImpactLayer {
       proxy: undefined,
       carried: undefined,
       intent: body,
+      locomotion: [0, 0, 0],
       launch: { velocity: [0, 0, 0], before: { velocity: [0, 0, 0] } },
+      restoredHold: false,
       retired: false,
     });
   }
@@ -169,6 +216,16 @@ export class ImpactLayer {
 
   clockOf(id: string): MovementClock | undefined {
     return this.participants.get(id)?.clock;
+  }
+
+  /** The participant's contact velocity, in metres a second, while it slides; none once it is at rest. */
+  carryOf(id: string): Vec3 | undefined {
+    return this.participants.get(id)?.carried;
+  }
+
+  /** Whether the participant is in the vehicle world's solve now. */
+  inSolve(id: string): boolean {
+    return this.participants.get(id)?.proxy !== undefined;
   }
 
   /** A trap holds the participant: the proxy is fixed in the solve until it is released. */
@@ -217,17 +274,77 @@ export class ImpactLayer {
     }
   };
 
+  /**
+   * The step's reach decision, from the state the step began with and nothing else, so it is the same near, far and near
+   * again, with or without a save between. A re-solve or the fallback within the step reuses it.
+   */
+  decide(step: number): void {
+    if (this.decision?.step === step) {
+      return;
+    }
+    const { blockSize } = this.options;
+    const bodies: ReachBody[] = [
+      ...this.builds.all().map((build): ReachBody => {
+        const radius = this.builds.radiusOf(build);
+        return {
+          key: buildKey(build.id),
+          kind: 'build',
+          centre: vec(build.body.translation()),
+          radius,
+          seed: fastestPoint(vec(build.body.linvel()), vec(build.body.angvel()), radius) > STOPPED_SPEED,
+        };
+      }),
+      ...this.ordered().map(
+        (participant): ReachBody => ({
+          key: participantKey(participant.id),
+          kind: 'participant',
+          centre: centreMetres(participant.body, blockSize),
+          radius: length([
+            participant.body.halfWidth * blockSize,
+            (participant.body.height / 2) * blockSize,
+            (participant.body.halfDepth ?? participant.body.halfWidth) * blockSize,
+          ]),
+          seed: participant.carried !== undefined,
+        }),
+      ),
+    ];
+    const components = reachComponents(bodies, this.options.stepSimSeconds, this.options.releaseMetres);
+    const idsOf = (keys: readonly string[]): string[] => keys.map((key) => key.slice(key.indexOf(':') + 1));
+    const admitted = new Set(
+      idsOf(components.flatMap(({ participants }) => participants))
+        .sort((a, b) => Number(a > b) - Number(a < b))
+        .slice(0, IMPACT_BOUNDS.participants),
+    );
+    const builds = new Set<number>();
+    const held = new Set<number>();
+    for (const component of components) {
+      const overflow = idsOf(component.participants).some((id) => !admitted.has(id));
+      for (const id of idsOf(component.builds).map(Number)) {
+        builds.add(id);
+        if (overflow) {
+          held.add(id);
+        }
+      }
+    }
+    this.decision = { step, participants: admitted, builds, held };
+  }
+
+  /** Whether the step's reach decision has the build in the solve, so its running gear and soft CCD are on. */
+  isActive(buildId: number): boolean {
+    return this.decision?.builds.has(buildId) === true;
+  }
+
   /** Runs before the host's solve on `step`. */
   beforeSolve(step: number): void {
     this.step = step;
+    this.decide(step);
     this.captureBuilds();
-    this.held.clear();
     this.counts.fallbacks = 0;
-    const admitted = this.admit();
+    this.applyDecision();
     for (const participant of this.ordered()) {
-      participant.intent = this.intended(participant.body);
+      this.plan(participant);
       const { proxy } = participant;
-      if (proxy && admitted.has(participant.id)) {
+      if (proxy) {
         this.launch(participant, proxy);
       }
     }
@@ -241,21 +358,31 @@ export class ImpactLayer {
     const obstructions: ImpactBody[] = [];
     let readings = this.readAll();
     let places = this.accepted(readings);
-    for (let attempt = 1; places.illegal.length > 0; attempt += 1) {
-      if (attempt >= IMPACT_BOUNDS.chainSolves || !this.obstruct(places.illegal, obstructions)) {
-        this.fallback(places, readings);
+    for (let attempt = 1; places.illegal.length > 0 && attempt < IMPACT_BOUNDS.chainSolves; attempt += 1) {
+      if (!this.obstruct(places.illegal, obstructions)) {
         break;
       }
-      this.restore();
+      this.restore(places.illegal);
       this.options.world.step();
       this.counts.solves += 1;
       readings = this.readAll();
       places = this.accepted(readings);
     }
+    const analysis = this.analyse(readings);
+    const refused = this.refused(analysis);
+    const affected = new Set([...places.illegal.map(({ id }) => id), ...this.beyondCeiling(readings), ...refused]);
+    if (affected.size > 0) {
+      this.fallback(
+        this.ordered().filter(({ id }) => affected.has(id)),
+        places.accepted,
+        readings,
+      );
+    }
     for (const body of obstructions) {
       this.options.world.removeRigidBody(body);
+      this.obstructed.delete(body.handle);
     }
-    this.finish(step, readings, places.accepted);
+    this.finish({ step, readings, accepted: places.accepted, analysis, affected, refused: new Set(refused) });
   }
 
   state(): ImpactState {
@@ -264,11 +391,29 @@ export class ImpactLayer {
       participants: this.ordered().map(({ id, clock, pressure, carried, proxy }) => ({
         id,
         movedUntil: clock.movedUntil,
-        pending: pressure.pending ?? null,
+        pressure: pressure.state(),
         carried: carried ?? null,
         held: proxy?.hold !== undefined,
       })),
     };
+  }
+
+  /** Puts a saved state back on the participants already added, as a fresh harness does: no solver handle survives. */
+  restoreState(state: ImpactState): void {
+    this.episodes = new ImpactEpisodes(this.options.releaseMetres, state.episodes);
+    for (const saved of state.participants) {
+      const participant = this.participants.get(saved.id);
+      if (participant) {
+        participant.clock.movedUntil = saved.movedUntil;
+        participant.pressure = new ParticipantPressure(
+          this.options.tuning,
+          this.options.stepSimSeconds,
+          saved.pressure,
+        );
+        participant.carried = saved.carried ?? undefined;
+        participant.restoredHold = saved.held;
+      }
+    }
   }
 
   private massOf(id: string): number {
@@ -277,12 +422,6 @@ export class ImpactLayer {
 
   private ordered(): Participant[] {
     return [...this.participants.values()].filter(({ retired }) => !retired).sort(byId);
-  }
-
-  private intended(body: Body): Body {
-    const copy: Body = { ...body, pos: [...body.pos], vel: [...body.vel] };
-    stepBody(copy, this.options.stepSimSeconds, this.options.isSolid, this.options.params);
-    return copy;
   }
 
   private captureBuilds(): void {
@@ -301,67 +440,74 @@ export class ImpactLayer {
     }
   }
 
-  /** The participants near enough a build to meet it this step, in order, within the bound; the rest are held back. */
-  private admit(): Set<string> {
-    const near = this.ordered().filter((participant) => this.nearBuild(participant) !== undefined);
-    const admitted = new Set<string>();
-    for (const [index, participant] of near.entries()) {
-      if (index < IMPACT_BOUNDS.participants) {
-        admitted.add(participant.id);
-        participant.proxy ??= createProxy(this.options, participant.body, participant.massKg);
-      } else {
-        this.holdBuildsNear(participant);
+  /** Soft-CCD prediction on the builds the decision selects, proxies for its participants, and the held builds fixed. */
+  private applyDecision(): void {
+    const decision = this.decision!;
+    for (const build of this.builds.all()) {
+      const soft = decision.builds.has(build.id);
+      if (soft !== this.softBuilds.has(build.id)) {
+        build.body.setSoftCcdPrediction(soft ? SOFT_CCD_PREDICTION_METRES : 0);
+        this.softBuilds[soft ? 'add' : 'delete'](build.id);
+      }
+      if (decision.held.has(build.id)) {
+        build.body.setBodyType(this.options.api.RigidBodyType.Fixed, true);
       }
     }
     for (const participant of this.ordered()) {
-      if (!admitted.has(participant.id)) {
+      if (decision.participants.has(participant.id)) {
+        participant.proxy ??= this.newProxy(participant);
+      } else {
         this.dropProxy(participant);
       }
     }
-    return admitted;
+    this.counts.fallbacks += decision.held.size;
   }
 
-  private nearBuild(participant: Participant): Build | undefined {
-    return this.builds.all().find((build) => this.isNear(participant, build));
-  }
-
-  private isNear(participant: Participant, build: Build): boolean {
-    const centre = centreMetres(participant.body, this.options.blockSize);
-    const extent = length([
-      participant.body.halfWidth * this.options.blockSize,
-      (participant.body.height / 2) * this.options.blockSize,
-      (participant.body.halfDepth ?? participant.body.halfWidth) * this.options.blockSize,
-    ]);
-    const speed = length(vec(build.body.linvel()));
-    const reach =
-      this.builds.radiusOf(build) + extent + 2 * speed * this.options.stepSimSeconds + 2 * this.options.releaseMetres;
-    return length(sub(centre, vec(build.body.translation()))) <= reach;
-  }
-
-  /** Whether a participant is near the build, so its running gear has to be in the solve for this step. */
-  hasNeighbour(buildId: number): boolean {
-    const build = this.builds.get(buildId);
-    return build !== undefined && this.ordered().some((participant) => this.isNear(participant, build));
-  }
-
-  /** Participants beyond the bound meet their builds as frozen geometry: those builds do not move this step. */
-  private holdBuildsNear(participant: Participant): void {
-    const build = this.nearBuild(participant);
-    if (build && !this.held.has(build.id)) {
-      this.held.add(build.id);
-      build.body.setBodyType(this.options.api.RigidBodyType.Fixed, true);
+  private newProxy(participant: Participant): BodyProxy {
+    const proxy = createProxy(this.options, participant.body, participant.massKg);
+    if (participant.restoredHold) {
+      holdProxy(this.options.api, this.options.world, proxy);
+      participant.restoredHold = false;
     }
-    this.counts.fallbacks += 1;
+    return proxy;
+  }
+
+  /**
+   * The participant's motion for this step: the engine's own walking, with the contact velocity added to its horizontal
+   * velocity so walls, ledges and step-ups hold it as they hold walking. The body's own velocity is left as it was.
+   */
+  private plan(participant: Participant): void {
+    const { blockSize, stepSimSeconds } = this.options;
+    const walked = this.stepped(participant.body, participant.body.vel);
+    const { carried } = participant;
+    participant.locomotion = [
+      ((walked.pos[0] - participant.body.pos[0]) * blockSize) / stepSimSeconds,
+      0,
+      ((walked.pos[2] - participant.body.pos[2]) * blockSize) / stepSimSeconds,
+    ];
+    if (!carried) {
+      participant.intent = walked;
+      return;
+    }
+    const { vel } = participant.body;
+    const pushed = this.stepped(participant.body, [
+      vel[0] + carried[0] / blockSize,
+      vel[1],
+      vel[2] + carried[2] / blockSize,
+    ]);
+    participant.intent = { ...pushed, vel: [...walked.vel] };
+  }
+
+  private stepped(body: Body, vel: readonly [number, number, number]): Body {
+    const copy: Body = { ...body, pos: [...body.pos], vel: [...vel] };
+    stepBody(copy, this.options.stepSimSeconds, this.options.isSolid, this.options.params);
+    return copy;
   }
 
   private launch(participant: Participant, proxy: BodyProxy): void {
     const { blockSize, stepSimSeconds } = this.options;
     const away = sub(centreMetres(participant.intent, blockSize), centreMetres(participant.body, blockSize));
-    const velocity: Vec3 = participant.carried ?? [
-      away[0] / stepSimSeconds,
-      away[1] / stepSimSeconds,
-      away[2] / stepSimSeconds,
-    ];
+    const velocity: Vec3 = [away[0] / stepSimSeconds, away[1] / stepSimSeconds, away[2] / stepSimSeconds];
     placeProxy(proxy, participant.body, blockSize, velocity);
     participant.launch = { velocity, before: { velocity } };
   }
@@ -370,9 +516,26 @@ export class ImpactLayer {
     if (participant.proxy) {
       removeProxy(this.options.world, participant.proxy);
       participant.proxy = undefined;
-      participant.carried = undefined;
     }
   }
+
+  /** Which kind of thing applied a contact to a proxy, as the outside source it counts as. */
+  private readonly sourceOf = (collider: ImpactCollider): string => {
+    const tag = this.builds.tagOf(collider);
+    if (tag) {
+      return `build:${tag.buildId}`;
+    }
+    const handle = collider.parent()?.handle;
+    if (handle !== undefined && this.obstructed.has(handle)) {
+      return `obstruction:${handle}`;
+    }
+    for (const { proxy } of this.participants.values()) {
+      if (proxy && proxy.body.handle === handle) {
+        return PARTICIPANT_SOURCE;
+      }
+    }
+    return 'terrain';
+  };
 
   private readAll(): Map<string, Reading> {
     const readings = new Map<string, Reading>();
@@ -388,6 +551,7 @@ export class ImpactLayer {
             proxy: participant.proxy.collider,
             before: { builds: this.motion, proxy: participant.launch.before },
             order,
+            sourceOf: this.sourceOf,
           }),
         );
       }
@@ -425,6 +589,86 @@ export class ImpactLayer {
     return { accepted, illegal };
   }
 
+  /**
+   * The participants whose solve left them past the travel ceiling, by speed or path, and those a build past it
+   * touched. The step is rejected for them before anything is accepted.
+   */
+  private beyondCeiling(readings: ReadonlyMap<string, Reading>): string[] {
+    const over = new Set(
+      this.ordered()
+        .filter((participant) => this.travelledPastCeiling(participant))
+        .map(({ id }) => id),
+    );
+    for (const build of this.builds.all()) {
+      const speed = fastestPoint(vec(build.body.linvel()), vec(build.body.angvel()), this.builds.radiusOf(build));
+      if (this.isActive(build.id) && speed > TRAVEL_CEILING) {
+        for (const [id, { pairs }] of readings) {
+          if (pairs.some(({ buildId }) => buildId === build.id)) {
+            over.add(id);
+          }
+        }
+      }
+    }
+    return [...over];
+  }
+
+  private travelledPastCeiling({ proxy, body }: Participant): boolean {
+    if (!proxy) {
+      return false;
+    }
+    const { stepSimSeconds, blockSize } = this.options;
+    const path = length(sub(vec(proxy.body.translation()), centreMetres(body, blockSize)));
+    return overCeiling(length(vec(proxy.body.linvel())), path, stepSimSeconds);
+  }
+
+  /** Each proxied participant's reactions by source and its compression with and without its anchor. */
+  private analyse(readings: ReadonlyMap<string, Reading>): Map<string, Analysis> {
+    const analysis = new Map<string, Analysis>();
+    for (const participant of this.ordered()) {
+      const reading = readings.get(participant.id);
+      if (!(participant.proxy && reading)) {
+        continue;
+      }
+      const reactions: Reaction[] = reactionsOf(reading.pushes);
+      const held = participant.proxy.hold !== undefined;
+      const withAnchor = held
+        ? [...reactions, anchorReaction(`anchor:${participant.id}`, this.momentumGained(participant), reading.pushes)]
+        : reactions;
+      analysis.set(participant.id, {
+        reactions: withAnchor,
+        compression: { withAnchor: compressionOf(withAnchor), withoutAnchor: compressionOf(reactions) },
+        pushedByBuild: reading.pushes.some(({ source }) => source.startsWith('build:')),
+      });
+    }
+    return analysis;
+  }
+
+  /** The participants whose step is refused: touching groups a build pushes that read compression on either reading. */
+  private refused(analysis: ReadonlyMap<string, Analysis>): string[] {
+    const members: GroupMember[] = [...analysis].map(([id, { reactions, pushedByBuild }]) => ({
+      id,
+      reactions,
+      pushedByBuild,
+    }));
+    const touching: [string, string][] = [];
+    for (const [index, a] of members.entries()) {
+      for (const b of members.slice(index + 1)) {
+        if (this.touch(a.id, b.id)) {
+          touching.push([a.id, b.id]);
+        }
+      }
+    }
+    return refusedMembers(members, touching);
+  }
+
+  /** Whether two proxies are within the release distance of each other, whether or not any impulse passes between them. */
+  private touch(a: string, b: string): boolean {
+    const first = this.participants.get(a)?.proxy?.collider;
+    const second = this.participants.get(b)?.proxy;
+    const contact = first && second && first.contactCollider(second.collider, this.options.releaseMetres);
+    return contact ? contact.distance <= this.options.releaseMetres : false;
+  }
+
   /** Puts the engine's solid cells around the illegal participants into the solve as fixed bodies. */
   private obstruct(illegal: readonly Participant[], bodies: ImpactBody[]): boolean {
     const { api, world, blockSize } = this.options;
@@ -439,6 +683,7 @@ export class ImpactLayer {
         const cell = world.createRigidBody(api.RigidBodyDesc.fixed().setTranslation(centre.x, centre.y, centre.z));
         world.createCollider(api.ColliderDesc.cuboid(blockSize / 2, blockSize / 2, blockSize / 2), cell);
         bodies.push(cell);
+        this.obstructed.add(cell.handle);
       }
     }
     this.counts.obstructions = bodies.length;
@@ -474,8 +719,14 @@ export class ImpactLayer {
     return held;
   }
 
-  /** Puts builds and proxies back as they were before the solve. */
-  private restore(): void {
+  /**
+   * Puts builds and proxies back as they were before the solve. A participant the solve pushed somewhere illegal is
+   * relaunched at the velocity the solve gave it: the solver predicts a contact only from a body's velocity at the
+   * start of the step, so a body about to be driven into a wall it stands against has no contact with the wall until
+   * the second solve sees it coming.
+   */
+  private restore(pushed: readonly Participant[]): void {
+    const relaunched = new Map(pushed.map(({ id, proxy }) => [id, vec(proxy!.body.linvel())]));
     for (const build of this.builds.all()) {
       const was = this.captured.get(build.id);
       if (was) {
@@ -484,7 +735,12 @@ export class ImpactLayer {
     }
     for (const participant of this.ordered()) {
       if (participant.proxy) {
-        this.launch(participant, participant.proxy);
+        placeProxy(
+          participant.proxy,
+          participant.body,
+          this.options.blockSize,
+          relaunched.get(participant.id) ?? participant.launch.velocity,
+        );
       }
     }
   }
@@ -499,16 +755,18 @@ export class ImpactLayer {
   }
 
   /**
-   * The joint fallback: the builds touching the illegal participants stay where they were and lose their velocity
-   * toward them, and the participants return to the engine, which moves them with those builds as frozen geometry.
+   * The joint fallback: the builds touching the affected participants stay where they were and lose their velocity
+   * toward them, and the participants return to the engine, which moves them with those builds as frozen geometry. Nothing
+   * of the rejected solve is kept: no pair, push or impulse reaches the episodes or the pressure.
    */
   private fallback(
-    { illegal, accepted }: { illegal: readonly Participant[]; accepted: Map<string, Body> },
+    affected: readonly Participant[],
+    accepted: Map<string, Body>,
     readings: ReadonlyMap<string, Reading>,
   ): void {
     const { blockSize, isSolid, params } = this.options;
     const frozen = new Map<number, Vec3[]>();
-    for (const participant of illegal) {
+    for (const participant of affected) {
       for (const pair of readings.get(participant.id)?.pairs ?? []) {
         frozen.set(pair.buildId, [...(frozen.get(pair.buildId) ?? []), pair.normal as Vec3]);
       }
@@ -520,7 +778,7 @@ export class ImpactLayer {
       }
     }
     const pieces = [...frozen.keys()].flatMap((id) => this.builds.piecesOf(this.builds.get(id)!));
-    for (const participant of illegal) {
+    for (const participant of affected) {
       const asked = sub(centreMetres(participant.intent, blockSize), centreMetres(participant.body, blockSize));
       const advance = legalAdvance(
         participant.body,
@@ -531,7 +789,7 @@ export class ImpactLayer {
       readings.get(participant.id)?.pairs.splice(0);
       readings.get(participant.id)?.pushes.splice(0);
     }
-    this.counts.fallbacks += illegal.length;
+    this.counts.fallbacks += affected.length;
   }
 
   private removeTowards(buildId: number, normal: Vec3): void {
@@ -545,28 +803,41 @@ export class ImpactLayer {
   }
 
   /** Hands every proxied participant back, then turns the step's pairs into episodes, pressure and records. */
-  private finish(step: number, readings: ReadonlyMap<string, Reading>, accepted: ReadonlyMap<string, Body>): void {
-    for (const build of this.held) {
-      const { body } = this.builds.get(build)!;
+  private finish(step: StepResult): void {
+    const { readings, affected } = step;
+    for (const id of this.decision!.held) {
+      const { body } = this.builds.get(id)!;
       body.setBodyType(this.options.api.RigidBodyType.Dynamic, true);
-      const was = this.captured.get(build)!;
+      const was = this.captured.get(id)!;
       body.setLinvel({ x: was.linear[0], y: was.linear[1], z: was.linear[2] }, true);
     }
     for (const participant of this.ordered()) {
-      participant.body = accepted.get(participant.id) ?? participant.intent;
-      participant.clock.movedUntil = step + 1;
+      this.settle(participant, step);
     }
     const observed = this.observations(readings);
     this.counts.contactPairs = observed.length;
-    const steps = this.episodes.observe(step, observed, (id) => this.massOf(id));
+    const steps = this.episodes.observe(step.step, observed, (id) => this.massOf(id));
     this.counts.episodes = this.episodes.count;
-    this.pressure(step, readings, steps);
+    this.pressure(step, steps);
     for (const participant of this.ordered()) {
-      participant.carried =
-        this.episodes.openWindows(participant.id) > 0 && participant.proxy
-          ? vec(participant.proxy.body.linvel())
-          : undefined;
+      const solved = participant.proxy && !affected.has(participant.id);
+      participant.carried = this.carryAfter(participant, solved ? participant.proxy!.body.linvel() : undefined);
     }
+  }
+
+  private settle(participant: Participant, { step, accepted }: StepResult): void {
+    participant.body = accepted.get(participant.id) ?? participant.intent;
+    participant.clock.movedUntil = step + 1;
+  }
+
+  /** The contact velocity the participant carries into the next step: what the solve left it, or last step's, decayed. */
+  private carryAfter(
+    participant: Participant,
+    solved: { x: number; y: number; z: number } | undefined,
+  ): Vec3 | undefined {
+    const { groundDeceleration, stepSimSeconds } = this.options;
+    const velocity = solved ? contactVelocity(vec(solved), participant.locomotion) : participant.carried;
+    return velocity && decayedContact(velocity, groundDeceleration, stepSimSeconds, participant.body.onGround);
   }
 
   /** Touching pairs from the readings, and the gap of every open episode whose pair did not touch. */
@@ -579,40 +850,38 @@ export class ImpactLayer {
         touching.add(`${pair.buildId}/${id}`);
       }
     }
-    for (const { episodes } of [this.episodes.state()]) {
-      for (const { buildId, participantId } of episodes) {
-        const proxy = this.participants.get(participantId)?.proxy;
-        if (!touching.has(`${buildId}/${participantId}`) && proxy) {
-          const gapMetres = gapBetween(this.builds, buildId, proxy.collider, this.options.releaseMetres * 2);
-          observed.push(idlePair(buildId, participantId, gapMetres));
-        }
+    for (const { buildId, participantId } of this.episodes.state().episodes) {
+      const proxy = this.participants.get(participantId)?.proxy;
+      if (!touching.has(`${buildId}/${participantId}`) && proxy) {
+        const gapMetres = gapBetween(this.builds, buildId, proxy.collider, this.options.releaseMetres * 2);
+        observed.push(idlePair(buildId, participantId, gapMetres));
       }
     }
     return observed.slice(0, IMPACT_BOUNDS.contactPairs);
   }
 
-  private pressure(step: number, readings: ReadonlyMap<string, Reading>, steps: readonly EpisodeStep[]): void {
+  private pressure(step: StepResult, steps: readonly EpisodeStep[]): void {
     for (const participant of this.ordered()) {
-      const reading = readings.get(participant.id);
       const mine = steps.filter(({ observation }) => observation.participantId === participant.id);
       const commits = mine.flatMap(({ commit }) => (commit ? [commit] : []));
-      const pushes = reading?.pushes ?? [];
-      const axis = compressionAxis(pushes);
-      const held = participant.proxy?.hold !== undefined;
-      const anchor = held && axis ? anchorReaction(this.momentumGained(participant), pushes, axis) : 0;
+      if (step.refused.has(participant.id)) {
+        commits.push(...this.episodes.closeWindows(step.step, participant.id, (id) => this.massOf(id)));
+      }
+      const read = step.affected.has(participant.id) ? undefined : step.analysis.get(participant.id);
       const outcome = participant.pressure.step({
-        step,
-        reactions: axis ? reactionsOf(pushes, axis, anchor) : NO_REACTIONS,
-        anchored: held,
+        step: step.step,
+        compression: read?.compression ?? NOTHING,
+        anchored: participant.proxy?.hold !== undefined,
         openWindows: this.episodes.openWindows(participant.id),
         commits,
       });
       if (outcome.release && participant.proxy) {
         release(this.options.world, participant.proxy);
-        this.options.onRelease?.(participant.id, step);
+        this.options.onRelease?.(participant.id, step.step);
       }
-      this.record(step, mine, outcome.newtons, outcome.applied?.crushed ?? false);
-      if (outcome.applied?.crushed) {
+      const crushed = outcome.applied.some((applied) => applied.crushed);
+      this.record(step.step, mine, outcome.newtons, crushed);
+      if (crushed) {
         this.retire(participant.id);
       }
     }
@@ -650,6 +919,18 @@ export class ImpactLayer {
       });
     }
   }
+}
+
+/** What the step's solve decided before anything was kept. */
+interface StepResult {
+  readonly step: number;
+  readonly readings: ReadonlyMap<string, Reading>;
+  readonly accepted: ReadonlyMap<string, Body>;
+  readonly analysis: ReadonlyMap<string, Analysis>;
+  /** The participants the joint fallback took: nothing of their solve is kept. */
+  readonly affected: ReadonlySet<string>;
+  /** The affected participants whose touching group was refused for compression: their strike windows close. */
+  readonly refused: ReadonlySet<string>;
 }
 
 /** What a touching pair did this step: a crush outranks a strike, which outranks a sustained press, stop or shove. */

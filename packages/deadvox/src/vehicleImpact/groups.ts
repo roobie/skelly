@@ -3,7 +3,7 @@ import type { RapierApi } from '../core/rapier.ts';
 /** What the vehicle world needs of the Rapier seam: bodies and shapes, the hold of a restraint, and which pairs meet. */
 export type ImpactApi = Pick<
   RapierApi,
-  'RigidBodyDesc' | 'ColliderDesc' | 'JointData' | 'RigidBodyType' | 'ActiveCollisionTypes'
+  'RigidBodyDesc' | 'ColliderDesc' | 'JointData' | 'RigidBodyType' | 'ActiveCollisionTypes' | 'CoefficientCombineRule'
 >;
 export type ImpactWorld = InstanceType<RapierApi['World']>;
 export type ImpactBody = ReturnType<ImpactWorld['createRigidBody']>;

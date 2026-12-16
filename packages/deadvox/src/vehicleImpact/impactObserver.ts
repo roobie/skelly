@@ -80,9 +80,9 @@ const contactOf = (
 };
 
 /** The pushes terrain, other bodies and builds made on the proxy, in a fixed order whatever the callbacks' order was. */
-const pushesOf = (contacts: readonly Contact[], builds: ImpactBuilds): ContactPush[] =>
+const pushesOf = (contacts: readonly Contact[], sourceOf: (collider: ImpactCollider) => string): ContactPush[] =>
   contacts
-    .map(({ other, normal, impulse }) => ({ normal, impulse, build: builds.tagOf(other) !== undefined }))
+    .map(({ other, normal, impulse }) => ({ normal, impulse, source: sourceOf(other) }))
     .sort(
       (a, b) =>
         a.normal[0] - b.normal[0] || a.normal[1] - b.normal[1] || a.normal[2] - b.normal[2] || a.impulse - b.impulse,
@@ -146,10 +146,12 @@ export interface ProxyRead {
   readonly proxy: ImpactCollider;
   readonly before: { readonly builds: ReadonlyMap<number, Motion>; readonly proxy: Motion };
   readonly order: <T>(items: T[]) => T[];
+  /** Which outside source a collider that touched the proxy counts as, for compression. */
+  readonly sourceOf: (collider: ImpactCollider) => string;
 }
 
 /** The pairs and pushes of one participant's proxy on the last step. */
-export const readProxy = ({ world, builds, participantId, proxy, before, order }: ProxyRead): Reading => {
+export const readProxy = ({ world, builds, participantId, proxy, before, order, sourceOf }: ProxyRead): Reading => {
   const contacts = contactsOf(world, proxy, order);
   const byBuild = new Map<number, Contact[]>();
   for (const contact of contacts) {
@@ -167,7 +169,7 @@ export const readProxy = ({ world, builds, participantId, proxy, before, order }
       velocity,
     ),
   );
-  return { pairs, pushes: pushesOf(contacts, builds) };
+  return { pairs, pushes: pushesOf(contacts, sourceOf) };
 };
 
 /** The smallest gap between a build's colliders and the proxy, within `reachMetres`; infinite beyond. */

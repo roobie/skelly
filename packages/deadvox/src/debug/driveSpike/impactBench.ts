@@ -1,3 +1,4 @@
+import { MIN_GROUND_DECELERATION } from '@skelly/engine/vehicles';
 import type { Body, PhysicsParams } from '@skelly/engine/world';
 import type { RapierApi } from '../../core/rapier.ts';
 import type { ImpactApi, ImpactBody, ImpactWorld } from '../../vehicleImpact/groups.ts';
@@ -11,7 +12,13 @@ export const BENCH_BLOCK = 0.5;
 const BENCH_STEP = 1 / 60;
 export type BenchApi = Pick<
   RapierApi,
-  'World' | 'RigidBodyDesc' | 'ColliderDesc' | 'JointData' | 'RigidBodyType' | 'ActiveCollisionTypes'
+  | 'World'
+  | 'RigidBodyDesc'
+  | 'ColliderDesc'
+  | 'JointData'
+  | 'RigidBodyType'
+  | 'ActiveCollisionTypes'
+  | 'CoefficientCombineRule'
 >;
 
 /** The engine's physics for a person standing and walking, in blocks. */
@@ -42,6 +49,8 @@ export interface BuildSpec {
   readonly position: Vec3;
   readonly velocity: Vec3;
   readonly yaw?: number;
+  /** A driver with power to spare: the build's velocity is put back to `velocity` before every step, as a throttle does. */
+  readonly driven?: boolean;
   /** Whether the build's body sweeps its motion; the layer's own proxies always do. */
   readonly ccd?: boolean;
 }
@@ -50,6 +59,7 @@ export interface BenchOptions {
   readonly api: BenchApi;
   readonly walls?: readonly Wall[];
   readonly tuning?: ImpactOptions['tuning'];
+  readonly groundDeceleration?: number;
   readonly observationOrder?: ImpactOptions['observationOrder'];
   readonly onRelease?: ImpactOptions['onRelease'];
   readonly impactApi?: ImpactApi;
@@ -57,6 +67,9 @@ export interface BenchOptions {
 
 /** Strike tuning the bench uses where content has none yet: a stagger-sized exchange releases a trap. */
 export const BENCH_TUNING = { toleranceNewtons: 60_000, exchangeThreshold: 3 };
+
+/** The ground deceleration of a shoved body the bench uses where content has none yet: the supported minimum. */
+export const BENCH_GROUND_DECELERATION = MIN_GROUND_DECELERATION;
 
 const insideWall = (walls: readonly Wall[], x: number, y: number, z: number): boolean =>
   walls.some(({ min, max }) => x >= min[0] && x < max[0] && y >= min[1] && y < max[1] && z >= min[2] && z < max[2]);
@@ -72,6 +85,7 @@ export class ImpactBench {
   readonly walls: readonly Wall[];
   readonly options: BenchOptions;
   tick = 0;
+  private readonly throttles = new Map<number, Vec3>();
 
   constructor(options: BenchOptions) {
     const { api } = options;
@@ -102,6 +116,7 @@ export class ImpactBench {
       stepSimSeconds: BENCH_STEP,
       tuning: options.tuning ?? BENCH_TUNING,
       releaseMetres: 0.05,
+      groundDeceleration: options.groundDeceleration ?? BENCH_GROUND_DECELERATION,
       ...(options.onRelease ? { onRelease: options.onRelease } : {}),
       ...(options.observationOrder ? { observationOrder: options.observationOrder } : {}),
     });
@@ -110,7 +125,7 @@ export class ImpactBench {
   /** A rigid build: one dynamic body whose boxes are all hull, moving at `velocity` in metres a second. */
   addBuild(id: number, spec: BuildSpec): Build {
     const { api } = this.options;
-    const { massKg, boxes, position, velocity, yaw = 0, ccd = true } = spec;
+    const { massKg, boxes, position, velocity, yaw = 0, ccd = true, driven = false } = spec;
     const turn = { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) };
     const body: ImpactBody = this.world.createRigidBody(
       api.RigidBodyDesc.dynamic()
@@ -126,6 +141,9 @@ export class ImpactBench {
         ),
     );
     const build = this.layer.builds.add(id, body);
+    if (driven) {
+      this.throttles.set(id, velocity);
+    }
     for (const [index, { min, max }] of boxes.entries()) {
       const half: Vec3 = [(max[0] - min[0]) / 2, (max[1] - min[1]) / 2, (max[2] - min[2]) / 2];
       const centre: Vec3 = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2];
@@ -155,6 +173,9 @@ export class ImpactBench {
 
   /** One game step: the layer, the solve, the layer. */
   step(): void {
+    for (const [id, [x, y, z]] of this.throttles) {
+      this.layer.builds.get(id)?.body.setLinvel({ x, y, z }, true);
+    }
     this.layer.beforeSolve(this.tick);
     this.world.step();
     this.layer.afterSolve(this.tick);

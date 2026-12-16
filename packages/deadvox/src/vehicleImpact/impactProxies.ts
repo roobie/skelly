@@ -1,3 +1,4 @@
+import { SOFT_CCD_PREDICTION_METRES } from '@skelly/engine/vehicles';
 import type { Body } from '@skelly/engine/world';
 import {
   type ImpactApi,
@@ -37,7 +38,8 @@ export const createProxy = (
       .lockRotations()
       .setGravityScale(0)
       .setCanSleep(false)
-      .setCcdEnabled(true)
+      .setCcdEnabled(false)
+      .setSoftCcdPrediction(SOFT_CCD_PREDICTION_METRES)
       .setAdditionalMass(massKg),
   );
   const collider = world.createCollider(
@@ -48,6 +50,10 @@ export const createProxy = (
     )
       .setDensity(0)
       .setRestitution(0)
+      // The engine owns a body's friction with the ground, as the deceleration of its contact velocity; a solver
+      // friction on top would slow a pushed body twice, by an amount that depends on the substep it lands in.
+      .setFriction(0)
+      .setFrictionCombineRule(api.CoefficientCombineRule.Min)
       .setCollisionGroups(PARTICIPANT_GROUPS),
     rigid,
   );

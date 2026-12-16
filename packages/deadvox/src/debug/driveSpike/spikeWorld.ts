@@ -80,6 +80,8 @@ interface SpikeImpact {
   readonly tuning: PressureTuning;
   /** How far apart a car and a person must be, in metres, before one strike is over and the next is new. */
   readonly releaseMetres: number;
+  /** How fast a shoved person slows on the ground, in metres a second squared. */
+  readonly groundDeceleration: number;
   readonly onRelease?: (participantId: string, step: number) => void;
 }
 
@@ -331,7 +333,8 @@ export class SpikeWorld {
       this.contact.step(input);
       this.contactSteer = input.steer;
     }
-    this.carImpact?.follow(this.wheelPoses(), this.impactLayer?.hasNeighbour(CAR_BUILD) === true);
+    this.impactLayer?.decide(this.stepNumber);
+    this.carImpact?.follow(this.wheelPoses(), this.impactLayer?.isActive(CAR_BUILD) === true);
     this.impactLayer?.beforeSolve(this.stepNumber);
     const solverStarted = performance.now();
     this.world.step();

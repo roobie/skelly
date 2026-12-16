@@ -14,7 +14,7 @@ import type { ImpactApi } from '../../vehicleImpact/groups.ts';
 import type { CarModel, WheelFitting } from './carModel.ts';
 import type { SpikeApi } from './contactModel.ts';
 import { CONTACT_MODELS, type ContactModelName } from './contactModels.ts';
-import { BENCH_TUNING, personAt, WALKING } from './impactBench.ts';
+import { BENCH_GROUND_DECELERATION, BENCH_TUNING, personAt, WALKING } from './impactBench.ts';
 import { LAP_LIFT_METRES } from './lap.ts';
 import { SpikeWorld } from './spikeWorld.ts';
 import { SURFACE_KINDS, type SurfaceKind, type TerrainSource } from './terrainSurfaces.ts';
@@ -414,7 +414,14 @@ const worldOf = (
 ): { spike: SpikeWorld; start: { position: Vec3; yaw: number } } => {
   const impact =
     impactLayer || person
-      ? { api, isSolid: solidAt, params: WALKING, tuning: BENCH_TUNING, releaseMetres: RELEASE_METRES }
+      ? {
+          api,
+          isSolid: solidAt,
+          params: WALKING,
+          tuning: BENCH_TUNING,
+          releaseMetres: RELEASE_METRES,
+          groundDeceleration: BENCH_GROUND_DECELERATION,
+        }
       : undefined;
   const spike = new SpikeWorld({ api, source: ground, surface, handShifted: true, impact });
   const start = { position: [1, (GROUND_BLOCK + 1) * BLOCK_METRES, 0], yaw } as const;
