@@ -2969,8 +2969,6 @@ try {
   await mapShows(7, mapSites.second.site, 'picking the cover site again');
   await mapPage.click('#seed-next');
   await mapShows(8, mapSites.second.site, 'the next seed on the cover site');
-  await coverSwitch.check();
-  await mapPage.locator('#map[data-cover-preview="8"], #map[data-cover-seed="8"]').waitFor();
   await mapPage.evaluate(() => {
     const probe = { builds: 0 };
     Reflect.set(globalThis, '__coverProbe', probe);
@@ -2983,6 +2981,15 @@ try {
         return Reflect.apply(create, this, args);
       }
     );
+  });
+  await coverSwitch.check();
+  await mapPage.locator('#map[data-cover-preview="8"], #map[data-cover-seed="8"]').waitFor();
+  assert.ok(
+    await mapPage.evaluate(() => Reflect.get(globalThis, '__coverProbe').builds > 0),
+    'the probe sees the cover build the check turns on',
+  );
+  await mapPage.evaluate(() => {
+    Reflect.get(globalThis, '__coverProbe').builds = 0;
   });
   await mapPage.goBack();
   await mapShows(7, mapSites.second.site, 'going back to the map without cover');
