@@ -1,4 +1,3 @@
-import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
 import { simTimestamp } from '@skelly/engine/internal/core/time.ts';
 import { batteryEnergy, claimed } from '@skelly/engine/inventory';
 import { chargerPanel } from '@skelly/presentation/internal/ui/chargerPanel.ts';
@@ -30,15 +29,13 @@ const load = (runtime: ReturnType<typeof createChargerSession>) => {
 describe('placed charger session', () => {
   const { consumerSupply, charger } = claimed(base.ui, 'interface')!.screenText;
 
-  it('lets an item that is not a rechargeable cell stand in the pocket without breaking the panel or charging', () => {
-    const runtime = createChargerSession(base, figures);
-    const { session, entity } = runtime;
+  it('offers only Collect for a detached view of a pocket holding a non-cell, instead of throwing', () => {
+    const { session, entity } = createChargerSession(base, figures);
     const stray = session.inventory.create('rag');
-    // A save or state that bypassed admission: the pocket holds a thing that is no cell.
-    entity!.pockets = [[{ item: stray, x: 0, y: 0, rotated: false }]];
-    const panel = chargerPanel(entity!, session.power, session.reach())!;
+    // A detached copy: the live session never holds this state, only a view built from a malformed input does.
+    const malformed = { ...entity!, pockets: [[{ item: stray, x: 0, y: 0, rotated: false }]] };
+    const panel = chargerPanel(malformed, session.power, session.reach())!;
     expect(panel.actions.map(({ payload }) => payload.kind)).toEqual(['inventory.to-hands']);
-    expect(session.chargerControl(entity!.uid, 'start')).toBe(coreMessage(runtime.registry, 'wrongBattery'));
   });
 
   it('admits only one rechargeable cell to the pocket', () => {

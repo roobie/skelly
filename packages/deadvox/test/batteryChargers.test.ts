@@ -294,7 +294,7 @@ it('validates rechargeability, exact energy bounds, compatibility and a fitting 
       data.furniture[0]!.container.accepts = ['primary'];
     },
     (data: ReturnType<typeof content>) => {
-      data.furniture[0]!.container.accepts = [];
+      (data.furniture[0]!.container as { accepts?: string[] | undefined }).accepts = undefined;
     },
     (data: ReturnType<typeof content>) => {
       data.furniture[0]!.container.maxCount = 2;
