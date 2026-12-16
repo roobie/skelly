@@ -40,13 +40,18 @@ a person is never inside a wall.
 The fallback also owns the rule that no part of a build ends a step inside a person by more than the solver's
 allowance. An accepted place can pass the engine's legality and still sit in a build: a slow build pressing a person
 against a wall only the engine knows advances a little every step, each miss under the allowance, while the proxy is put
-back every step, so the overlap would grow unseen. Every accepted place is therefore swept against the whole path of
-each build's boxes over the step (`packages/engine/src/core/vehicleImpactLegality.ts`, `sinksInto`), and a sink takes the
-fallback. Fittings a host moves within a build are put back where they began the step, because the host moves them
-outside the solve and a held build with a fitting that kept going would still reach the person. A body the solve
-compresses past its tolerance is not counted as sunk: it dies that step, so its sinking is the crush, and refusing it
-would make a person against a wall unkillable. While a build is frozen it blocks the engine's own move of a person, since
-the engine does not yet count a build that moved this step as standing.
+back every step, so the overlap would grow unseen. Every accepted place is therefore checked against each build's boxes
+as they moved over the step (`packages/engine/src/core/vehicleImpactLegality.ts`, `sinksInto`), which measures the true
+depth of overlap and follows the box's turn as well as its travel, and a sink takes the fallback. Fittings a host moves
+within a build are put back where they began the step, because the host moves them outside the solve and a held build
+with a fitting that kept going would still reach the person.
+
+A body no restraint holds that the solve compresses past its tolerance is not counted as sunk: its compression applies
+at once and retires it that step, so its sinking is the crush, and refusing it would make a person against a wall
+unkillable. A restrained body's compression waits for its strike windows' decision, so it survives the step and its
+sinking is held out like any other. While a build is frozen it blocks the engine's own move of a person, since the
+engine does not yet count a build that moved this step as standing; which builds are frozen is part of the saved state,
+so a continuation walks a person into them as the run it came from.
 
 ## Why running gear is in the solve only near a person
 
@@ -110,10 +115,13 @@ of what the layer keeps clear: a hatchback spun faster than that sinks a grown p
 - The contact models' internal state is not part of a layer state, so a continuation from a fresh harness is only as good
   as the rigid bench. Even there a fresh solver has lost the contact impulses it warm-started from, so the bench
   compares decisions and identities exactly and numbers only to the solver's noise.
-- The sink check measures an oblique overlap with a box shrunk by the allowance on each half-extent, so a corner
-  contact can sink up to the square root of three times the allowance before it counts.
+- The sink check samples each box's path at a fraction of the allowance along its fastest point, so an instant between
+  two samples can sink a twentieth of the allowance deeper than the check allows; a smaller spacing costs more overlap
+  tests per box and person for no gameplay difference.
 - When a person is pressed into another against a wall, the fallback takes only the people the refusal names, so a
-  build touching only the first is not held. Accepted for slice 1; slice 2 may revisit it.
-- The live game does not yet add participants to the layer; the bench's `walk` stands in for the engine's tick.
-- The cross-engine agreement of the person scenario is carried by the existing replay stage in
-  `test/browser/vehicle-driving.mjs`, `runContactReplays`; it was not run for this change.
+  build touching only the first is not held: the refusal reads compression, and a person nothing compresses is not a
+  reason to reject the solve.
+- Participants are added to the layer by the bench alone; its `walk` stands in for the engine's move of a person each
+  tick.
+- The cross-engine agreement of the person scenario is carried by the replay stage in
+  `test/browser/vehicle-driving.mjs`, `runContactReplays`.

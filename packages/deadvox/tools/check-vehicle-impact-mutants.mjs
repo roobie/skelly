@@ -178,6 +178,14 @@ const MUTANTS = [
     caught: 'decides a trapped person met with no strike window open at once',
   },
   {
+    name: 'a save that forgets the pressure rows still waiting',
+    source: pressure,
+    from: '      records: this.records.map((record) => ({ ...record, rows: [...record.rows] })),\n    };',
+    to: '      records: [],\n    };',
+    run: pressing,
+    caught: 'a weak second window holds the trap and applies the anchor share, whichever step it is saved after',
+  },
+  {
     name: 'no succession at the deadline',
     source: pressure,
     from: 'if (!released && stillOpen.length > 0) {',
@@ -329,6 +337,14 @@ const MUTANTS = [
     to: 'const frozen: never[] = [];',
     run: fallback,
     caught: 'blocks a person the engine walks into it',
+  },
+  {
+    name: 'a save that forgets the frozen builds',
+    source: layer,
+    from: 'frozenBuilds: [...this.frozenBuilds].sort((a, b) => a - b),',
+    to: 'frozenBuilds: [],',
+    run: fallback,
+    caught: 'blocks it after a resume in a fresh harness too',
   },
   {
     name: 'a body compressed past its tolerance counted as sunk',
