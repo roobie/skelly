@@ -747,10 +747,11 @@ than that tread, or a head stepping past the foot would meet the floor over it. 
 over the flight below, so an `s` over a flight is always its well. The well and the landing
 are a stair head, roofed and walled in where they meet the open: a roof over them alone would
 hang over a deck with nothing under its edges, so a storey left open, a building site's
-unfinished top, reaches its deck through a stair hut. The kit refuses any landing room that
-opens to the sky, not only one under a roof that would hang: a stair that comes up into an
-open-fronted bay is refused too, so no landing has to be judged case by case. The well's sides
-are guarded as a double-height room's are, but where the drop to the last tread is one step.
+unfinished top, reaches its deck through a stair hut. A gap sharing an edge with a deck needs
+standing headroom measured from the raised deck, not the landing: a body steps up while still
+under the lintel. An open-fronted landing is ruled out too, so no landing has to be judged
+case by case. The well's sides need the same guards as a double-height room, except where
+the last tread is only a step down.
 
 **A point a body stands on is a corner.** A body is wider than a cell, so a room's anchor and
 the entrance name a cell's north-west corner, and the kit refuses one whose body spans a cell
