@@ -66,7 +66,7 @@ const MUTANTS = [
     from: 'this.setState(this.builds.get(id)!.body, this.captured.get(id)!);',
     to: '',
     run: bench,
-    caught: 'never leaves the participant overlapped',
+    caught: 'holds the build where it was',
   },
 ];
 
@@ -76,7 +76,7 @@ const test = ({ cwd, file }) => {
   return result;
 };
 
-const only = process.argv[2];
+const [, , only] = process.argv;
 const chosen = MUTANTS.filter(({ name }) => !only || name.includes(only));
 assert.ok(chosen.length > 0, `no mutant matches ${only}`);
 for (const mutant of new Set(chosen.map(({ run }) => run))) {

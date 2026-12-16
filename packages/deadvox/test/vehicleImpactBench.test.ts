@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { BENCH_BLOCK, BENCH_TUNING, type Wall } from '../src/debug/driveSpike/impactBench.ts';
+import { BENCH_TUNING, type Wall } from '../src/debug/driveSpike/impactBench.ts';
 import { benchOf, driveAt, HATCHBACK, loadRapier, speedOf, TRUCK } from './impactBenchSupport.ts';
 
 /**
@@ -130,23 +130,29 @@ describe('compression', () => {
 
 describe('the joint fallback', () => {
   /** A wall too thick for the solve to be given as obstructions, which only the engine knows. */
-  const thickWall = [wallAt(2, 20, false, 12)];
+  const wallFront = 2;
+  const thickWall = [wallAt(wallFront, 20, false, 12)];
 
-  it('holds the build and never leaves the participant overlapped with it or the wall', () => {
+  it('holds the build where it was while the participant is blocked, and keeps the participant out of the wall', () => {
     const bench = benchOf({ walls: thickWall });
     driveAt(bench, TRUCK, 8, 4);
     bench.addPerson('a', [0, 0, 1.2]);
-    let fellBack = false;
-    for (let index = 0; index < 120; index += 1) {
-      bench.step();
-      fellBack ||= bench.layer.counts.fallbacks > 0;
-      const person = stood(bench, 'a');
-      expect(person.pos[2] + person.halfWidth).toBeLessThanOrEqual(2 + 1e-6 + 0.011);
+    const frontOf = () => {
       const build = bench.layer.builds.get(1)!;
-      const front = build.body.translation().z + build.colliders[0]!.half[2];
-      expect(front).toBeLessThanOrEqual((person.pos[2] + person.halfWidth) * BENCH_BLOCK + 0.02);
+      return build.body.translation().z + build.colliders[0]!.half[2];
+    };
+    let held = 0;
+    for (let index = 0; index < 120; index += 1) {
+      const before = frontOf();
+      bench.step();
+      const person = stood(bench, 'a');
+      expect(person.pos[2] + person.halfWidth).toBeLessThanOrEqual(wallFront + 1e-6 + 0.011);
+      if (bench.layer.counts.fallbacks > 0) {
+        held += 1;
+        expect(frontOf()).toBeCloseTo(before, 6);
+      }
     }
-    expect(fellBack).toBe(true);
+    expect(held).toBeGreaterThan(0);
   });
 });
 
