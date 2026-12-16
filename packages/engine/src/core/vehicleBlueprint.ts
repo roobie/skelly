@@ -300,6 +300,14 @@ const fittingIssues = (registry: Registry, fittings: readonly VehicleFittingDef[
     }
     return [[`.fittings[${i}].behind`, `no other fitting "${behind}" that opens`]];
   }),
+  ...fittings.flatMap(({ id, openings = {} }, i) =>
+    Object.entries(openings).flatMap(([port, closureId]): PathIssue[] => {
+      const closure = fittings.find((other) => other.id === closureId);
+      return closureId === null || (closure && closure.id !== id && registry.items.get(closure.part)?.vehicle?.opening)
+        ? []
+        : [[`.fittings[${i}].openings.${port}`, `no other fitting "${closureId}" that opens`]];
+    }),
+  ),
 ];
 
 /** A load-out names slot pockets of the part's container, each with an item that slot seats and the container admits. */
