@@ -985,6 +985,22 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.look-world-saves/starts.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.map-search-look/layouts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.map-search-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.map-search-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.map-search-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.map-search-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.map-search-look/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.map-search-look/templates.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.map-search-look/templates.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.map-stock-look/bodies.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.map-stock-look/bodies.json"
     },
@@ -1979,6 +1995,18 @@
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.probe-crowd-look/starts.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.probe-crowd-look/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.resting-corpses-look/layouts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.resting-corpses-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.resting-corpses-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.resting-corpses-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.resting-corpses-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.resting-corpses-look/starts.json"
     },
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.riled-arrival-look/layouts.jsonnet",

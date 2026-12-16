@@ -19,6 +19,13 @@ describe('site map URL', () => {
     expect(read(siteMapHref(layered, { layers: [] }))).toEqual(read(page));
   });
 
+  it('keeps every requirement the link names through a seed change, each as written or refused', () => {
+    const page = 'https://example.test/skelly/map.html?seed=4&need=A;all;x&need=broken';
+    const { needs } = read(siteMapHref(page, { seed: 5 }));
+
+    expect(needs).toEqual([expect.objectContaining({ name: 'A', mode: 'all' }), { refused: expect.any(String) }]);
+  });
+
   it('keeps a sweep range through a link, and refuses one reversed or longer than the cap', () => {
     const page = 'https://example.test/skelly/map.html?site=holdout&seed=4';
     const swept = siteMapHref(page, { sweep: { from: -2, to: 5 } });
