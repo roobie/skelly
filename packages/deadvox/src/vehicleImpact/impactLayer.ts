@@ -1,5 +1,6 @@
 import {
   anchorReaction,
+  BUILD_BOUND,
   type Compression,
   compressionOf,
   contactVelocity,
@@ -338,6 +339,7 @@ export class ImpactLayer {
   beforeSolve(step: number): void {
     this.step = step;
     this.decide(step);
+    this.holdSpeed();
     this.captureBuilds();
     this.counts.fallbacks = 0;
     this.applyDecision();
@@ -422,6 +424,27 @@ export class ImpactLayer {
 
   private ordered(): Participant[] {
     return [...this.participants.values()].filter(({ retired }) => !retired).sort(byId);
+  }
+
+  /**
+   * Holds each build the decision selects to the build bound: its linear and angular velocity are scaled together until
+   * its fastest point, rotation counted, is at the bound. The envelope the soft CCD covers ends there, so a build above
+   * it near a person is slowed rather than let through; a step that still breaks the ceiling takes the joint fallback.
+   */
+  private holdSpeed(): void {
+    for (const build of this.builds.all()) {
+      if (!this.isActive(build.id)) {
+        continue;
+      }
+      const linear = vec(build.body.linvel());
+      const angular = vec(build.body.angvel());
+      const speed = fastestPoint(linear, angular, this.builds.radiusOf(build));
+      if (speed > BUILD_BOUND) {
+        const scale = BUILD_BOUND / speed;
+        build.body.setLinvel({ x: linear[0] * scale, y: linear[1] * scale, z: linear[2] * scale }, true);
+        build.body.setAngvel({ x: angular[0] * scale, y: angular[1] * scale, z: angular[2] * scale }, true);
+      }
+    }
   }
 
   private captureBuilds(): void {

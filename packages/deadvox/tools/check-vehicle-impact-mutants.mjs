@@ -15,6 +15,7 @@ const reach = fileURLToPath(new URL('../../engine/src/core/vehicleImpactReach.ts
 const pressure = fileURLToPath(new URL('../../engine/src/core/vehicleImpactPressure.ts', import.meta.url));
 
 const bench = { cwd: deadvox, file: 'test/vehicleImpactBench.test.ts' };
+const reachBench = { cwd: deadvox, file: 'test/vehicleImpactReachBench.test.ts' };
 const episodes = { cwd: engine, file: 'test/vehicleImpactStrikes.test.ts' };
 const reaching = { cwd: engine, file: 'test/vehicleImpactReach.test.ts' };
 const pressing = { cwd: engine, file: 'test/vehicleImpactPressure.test.ts' };
@@ -71,6 +72,14 @@ const MUTANTS = [
     to: '',
     run: bench,
     caught: 'holds the build where it was',
+  },
+  {
+    name: 'no speed hold',
+    source: layer,
+    from: '    this.holdSpeed();\n',
+    to: '',
+    run: reachBench,
+    caught: 'holds a build near a person to the build bound',
   },
   {
     name: 'reach from linear speed alone',
