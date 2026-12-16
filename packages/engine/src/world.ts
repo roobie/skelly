@@ -76,6 +76,7 @@ export {
   faceAxes,
   POWER_SWITCH_PART,
   powerSwitchBoxes,
+  type WorldBox,
 } from './core/powerInstruments.ts';
 export { type PublicCartographicFeature, publicTracks } from './core/publicCartography.ts';
 export { RampGround, type SlopeAt, slopeRays } from './core/rampGround.ts';

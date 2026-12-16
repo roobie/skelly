@@ -2827,8 +2827,12 @@ const startPlayWith = (
       return { kind: 'furniture.interact', entityUid: entity.uid, alternatives: true };
     }
     const control = session.power?.controlAt(entity, part);
-    return control
-      ? { kind: 'power.set', entityUid: entity.uid, enabled: !control.enabled }
+    if (control) {
+      return { kind: 'power.set', entityUid: entity.uid, enabled: !control.enabled };
+    }
+    const press = session.power?.startAt(entity, part);
+    return press
+      ? { kind: `charger.${press}`, entityUid: entity.uid }
       : { kind: 'furniture.interact', entityUid: entity.uid };
   };
 
@@ -3495,7 +3499,10 @@ const startPlayWith = (
   }: Extract<InteractionTarget, { kind: 'furniture' }>): HintText | undefined => {
     const control = session.power?.controlAt(entity, part);
     if (!control) {
-      return undefined;
+      const press = session.power?.startAt(entity, part);
+      return (
+        press && html`${keyCap(inputBindings, 'world.interact')}: ${screenText.charger[press]} ${pieceName(entity)}`
+      );
     }
     const use = html`${keyCap(inputBindings, 'world.interact')}: ${screenText.powerControl[control.enabled ? 'off' : 'on']} ${pieceName(entity)}`;
     // A switched-on consumer that draws nothing says why, so it cannot look switched off.
