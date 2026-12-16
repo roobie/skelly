@@ -10,6 +10,7 @@ read_if:
   - you change the map's destination list, hover card or what the card says about loot and occupants
   - you change what a pinned destination says it holds, or the stock the map projects
   - you change the loot report the map opens in a tab, or its JSON download
+  - you change the map's item search, its requirements or the look that shows them
   - you change the map's switchable layers (fill cells, distance rings, anchors and releases, roaming groups or occupants)
   - you change how the map draws or lists crowded cells, short fill rows or a refused composed site
   - you change the seed sweep, its summary, its outlier rules or how it runs off the main thread
@@ -141,6 +142,30 @@ column, a refused site and a city's plan index, since the game does not run on c
 fails to furnish. Open the
 map with `start-mod=skelly.deadvox.scenario.map-stock-look`, pin the house and open its loot report. See
 `mods/skelly.deadvox.scenario.map-stock-look/templates.content.ts`.
+
+## Finding items
+
+Which destinations hold an item, and whether a seed lays out a whole kit, are questions about stock, so they read
+the stock the map already projects and never roll or count a second time. The loot census lists separate hits that
+prove no complete kit, and it counts rolls before furnishing, so it cannot answer them; see
+`docs/loot-census.md`, "Focusing on items". See `src/siteMapSearch.ts`, `checkNeed`.
+
+A search names an item, any of several (`a|b`) or a content category (`category:food`), and rings and ranks every
+destination holding it, nearest to the start first by the straight-line distance the list shows. A requirement is the
+same query with parts: all of them or any one, each with a minimum, optionally within a distance of the start and
+crediting the start's kit. Minimums add up over every destination within the distance, because a kit is gathered on
+a trip rather than found in one building. The report names the first unmet part, in the order written, and what the
+seed has of it. Authors write requirements in the map's link, one `need` value each, read by `src/siteMapSearch.ts`,
+`parseNeed`, so a link reproduces them and no game content changes. They run on click, never on load, hover or
+sweep, since the first run furnishes every destination in reach.
+
+A destination whose column the game would not publish is no stock, so a requirement counts it as unreadable and
+says so instead of counting it empty. A site that cannot say what its destinations hold, or cannot measure from a
+start, shows the search as unavailable with the reason. Actor loot is only possible stock and is never counted.
+
+The search look is a three-shed site with fixed stock only, so its results read the same on every seed: open the map
+with `start-mod=skelly.deadvox.scenario.map-search-look` and its two requirements, one met by the start's kit and
+one unmet within a distance. See `mods/skelly.deadvox.scenario.map-search-look/layouts.content.ts`.
 
 ## Layers
 

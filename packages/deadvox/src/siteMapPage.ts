@@ -31,6 +31,7 @@ import {
   drawCellGrid,
   drawCompounds,
   drawFailures,
+  drawFound,
   drawOccupants,
   drawPicked,
   drawRings,
@@ -48,6 +49,7 @@ import {
 import { type MapRender, mapColumns, renderMap } from './siteMapRender.ts';
 import { buildReport } from './siteMapReport.ts';
 import { renderReport } from './siteMapReportView.ts';
+import { searchPanel } from './siteMapSearchPanel.ts';
 import { manifestSections, unavailableSections } from './siteMapStock.ts';
 import { sweepPanel } from './siteMapSweepPanel.ts';
 import { MAP_LAYERS, type MapLayer, parseSeed, readSiteMapUrl, type SiteMapState, siteMapHref } from './siteMapUrl.ts';
@@ -112,6 +114,8 @@ let hoveredCard: { generation: Generation; key: string } | undefined;
 let layers = new Set<MapLayer>(state.layers);
 /** The destination whose card is pinned in the selected-ground panel. */
 let picked: Destination | undefined;
+/** The destinations the last search found, nearest to the start first; the shown map's only. */
+let found: readonly Destination[] = [];
 let drag:
   | { pointerId: number; startX: number; startY: number; viewX: number; viewY: number; moved: boolean }
   | undefined;
@@ -611,6 +615,13 @@ const draw = () => {
     }
     drawGrid(context, model, area);
     drawLayout(context, model, anchors);
+    if (found.length > 0) {
+      drawFound(
+        context,
+        found.map((hit) => hit.rect),
+        { scale: v.scale, point: (x, z) => screenPoint(model, x, z) },
+      );
+    }
     if (picked) {
       drawPicked(context, picked.rect, { scale: v.scale, point: (x, z) => screenPoint(model, x, z) });
     }
@@ -889,6 +900,7 @@ const show = (next: SiteMapState, placement: Placement): boolean => {
     colours: valueClassColours(model.composition),
   });
   showLegend(model, generation.destinations, generation.notPlaced);
+  search.shown(next.needs);
   updateLabel();
   void renderSurface(generation);
   return true;
@@ -907,6 +919,19 @@ const navigate = (change: { seed?: number; site?: string }) => {
 };
 
 const stepSeed = (delta: number) => navigate({ seed: (state.seed + delta) | 0 });
+
+const search = searchPanel({
+  current: () => generation,
+  highlight: (list) => {
+    found = list;
+    draw();
+  },
+  open: (destination) => {
+    selected = undefined;
+    zoomTo(destination.rect);
+    pin(destination, []);
+  },
+});
 
 const sweep = sweepPanel({
   openSeed: (seed) => navigate({ seed }),
