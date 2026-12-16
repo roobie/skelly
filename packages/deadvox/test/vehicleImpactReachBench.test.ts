@@ -169,11 +169,18 @@ describe('a participant that slides', () => {
     return bench;
   };
   const ids = (ahead: 'bystander' | 'wall') => (ahead === 'bystander' ? ['a', 'b'] : ['a']);
-  /** Stops the build the step after it first strikes, so the person slides on alone. */
-  const brakeAway = (bench: ImpactBench): void => {
-    if (bench.layer.records.some(({ kind }) => kind === 'strike')) {
-      stopBuild(bench);
-    }
+  /**
+   * Stops the build the step after it first strikes, so the person slides on alone. Whether it has struck is the host's
+   * own memory, which a bench restored from a save does not carry: the host keeps it across the save.
+   */
+  const brakeAway = () => {
+    let struck = false;
+    return (bench: ImpactBench): void => {
+      struck ||= bench.layer.records.some(({ kind }) => kind === 'strike');
+      if (struck) {
+        stopBuild(bench);
+      }
+    };
   };
 
   it.each(['bystander', 'wall'] as const)(
@@ -181,8 +188,9 @@ describe('a participant that slides', () => {
     (ahead) => {
       const bench = slide(ahead);
       const slid: boolean[] = [];
+      const brake = brakeAway();
       const whole = trace(bench, 300, ids(ahead), (b) => {
-        brakeAway(b);
+        brake(b);
         const carried = b.layer.carryOf('a') !== undefined;
         slid.push(carried);
         if (carried) {
@@ -202,9 +210,10 @@ describe('a participant that slides', () => {
       }
       const at = slid.indexOf(true) + 10;
       const original = slide(ahead);
-      trace(original, at, ids(ahead), (b) => brakeAway(b));
+      const hostBrake = brakeAway();
+      trace(original, at, ids(ahead), hostBrake);
       const resumed = ImpactBench.resume({ api: benchApi, walls: original.walls }, original.snapshot());
-      const after = trace(resumed, 300 - at, ids(ahead), (b) => brakeAway(b));
+      const after = trace(resumed, 300 - at, ids(ahead), hostBrake);
       expect(
         differences(
           after.map(({ state }) => state),

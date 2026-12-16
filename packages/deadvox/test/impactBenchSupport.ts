@@ -104,20 +104,10 @@ export const recordsFrom = (bench: ImpactBench, step: number) =>
       partId,
     }));
 
-/**
- * How far a fresh harness may stray from the run it continues, relative to the quantity. A fresh solver world has lost the
- * contact impulses the old one warm-started from, so bodies in contact leave it with a different share of the impulse;
- * the margin is wide enough for that and narrow enough to catch a lost carry or a lost velocity. Decisions and
- * identities, which are not numbers, must match exactly.
- */
-const SOLVER_NOISE = 0.15;
-
-/** Where two plain values differ: numbers beyond the solver's noise, anything else at all. Empty when they continue as one. */
+/** Where two plain values differ, numbers included: a continuation carries on as the run it came from, bit for bit. Empty when it does. */
 export const differences = (actual: unknown, expected: unknown, path = ''): string[] => {
   if (typeof actual === 'number' && typeof expected === 'number') {
-    return Math.abs(actual - expected) <= SOLVER_NOISE * Math.max(1, Math.abs(actual), Math.abs(expected))
-      ? []
-      : [`${path}: ${actual} against ${expected}`];
+    return actual === expected ? [] : [`${path}: ${actual} against ${expected}`];
   }
   if (Array.isArray(actual) && Array.isArray(expected)) {
     return actual.length === expected.length

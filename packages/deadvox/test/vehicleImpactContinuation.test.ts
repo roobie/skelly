@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { type BenchOptions, ImpactBench } from '../src/debug/driveSpike/impactBench.ts';
+import { BENCH_BLOCK, type BenchOptions, ImpactBench } from '../src/debug/driveSpike/impactBench.ts';
+import type { ImpactState } from '../src/vehicleImpact/impactLayer.ts';
 import {
   benchApi,
   benchOf,
@@ -12,15 +13,16 @@ import {
 } from './impactBenchSupport.ts';
 
 /**
- * Continuation: a bench restored into a fresh harness from what the layer saves, with no solver handle and no retained
- * mutable object, goes on as the run it was taken from. Decisions and identities match exactly; numbers match to the
- * solver's noise, because a fresh solver world has lost the contact impulses it warm-started from.
+ * Continuation: a bench restored into a fresh harness from what the layer saves and the solver world it stood in, with no
+ * retained mutable object, goes on as the run it was taken from: decisions, identities and numbers match exactly.
  */
 
 beforeAll(loadRapier);
 
+type Pressure = ImpactState['participants'][number]['pressure'];
+
 const TOTAL = 140;
-/** Ticks compared after the restore: a fresh solver's small differences grow through contact, so a long tail only measures chaos. */
+/** Ticks compared after the restore. */
 const HORIZON = 25;
 
 interface Scene {
@@ -55,7 +57,7 @@ const restoredAt = (scene: Scene, at: number) => {
   const { bench: whole, states } = wholeRun(scene, wholeOptions);
   const first = scene.make(wholeOptions);
   run(first, scene, at);
-  const resumed = ImpactBench.resume({ api: benchApi, ...wholeOptions }, first.snapshot());
+  const resumed = ImpactBench.resume({ api: benchApi, ...wholeOptions, walls: first.walls }, first.snapshot());
   const after: unknown[] = [];
   while (resumed.tick < Math.min(TOTAL, at + HORIZON)) {
     scene.script?.(resumed);
@@ -146,13 +148,26 @@ const inBand = (
   bench: ImpactBench,
   id: number,
   [from, to]: readonly [number, number],
-  { speed, gap, massKg = 1100 }: { readonly speed: number; readonly gap: number; readonly massKg?: number },
+  {
+    speed,
+    gap,
+    massKg = 1100,
+    driven = false,
+    personZ = 0,
+  }: {
+    readonly speed: number;
+    readonly personZ?: number;
+    readonly gap: number;
+    readonly massKg?: number;
+    readonly driven?: boolean;
+  },
 ) =>
   bench.addBuild(id, {
     massKg,
     boxes: [{ min: [-0.85, 0, -2.1], max: [0.85, to - from, 2.1] }],
-    position: [0, from + 0.001, -(0.3 + gap + 2.1)],
+    position: [0, from + 0.001, personZ - (0.3 + gap + 2.1)],
     velocity: [0, 0, speed],
+    driven,
   });
 
 /** The bands a person's body is struck in, low to high; each is clear of the next by more than a build falls before it arrives. */
@@ -178,34 +193,37 @@ const trapAtStart = (bench: ImpactBench, id: string): void => {
 
 /**
  * The decisions of a run saved after tick `at` (or never when `at` is none) and carried on in a fresh harness: the
- * steps a trap released on, and each strike by build and episode in order. Pressure rows beside them and the step a weak
- * contact first strikes on are not compared: a fresh solver has lost the contact impulse a slow press warm-started from,
- * so a contact near the noise floor may begin a step either side. `struckBeforeSave` is how many of the decisive
- * strikes the first harness had logged when it was saved, which says where the save fell among them.
+ * steps a trap released on, each strike by build and episode in order, and the steps a squeeze was pressed and crushed on.
+ * `struckBeforeSave` is how many of the decisive strikes the first harness had logged when
+ * it was saved, which says where the save fell among them.
  */
 const decisionsAcrossSave = (scene: Scene, at: number | undefined) => {
   const released: number[] = [];
   const options = { onRelease: (_id: string, step: number) => released.push(step) };
   let bench = scene.make(options);
-  const struck = (from: ImpactBench) =>
+  const logged = (from: ImpactBench) =>
     from.layer.records
-      .filter(({ kind }) => kind === 'strike')
-      .map(({ buildId, episode, step }) => ({ buildId, episode, step }));
-  const before: ReturnType<typeof struck> = [];
+      .filter(({ kind }) => kind === 'strike' || kind === 'press' || kind === 'crush')
+      .map(({ kind, buildId, episode, step }) => ({ kind, buildId, episode, step }));
+  const before: ReturnType<typeof logged> = [];
   if (at !== undefined) {
     run(bench, scene, at);
-    before.push(...struck(bench));
-    bench = ImpactBench.resume({ api: benchApi, ...options }, bench.snapshot());
+    before.push(...logged(bench));
+    bench = ImpactBench.resume({ api: benchApi, ...options, walls: bench.walls }, bench.snapshot());
   }
   run(bench, scene, TOTAL);
-  // A freed person is touched again by builds still creeping at it, which a fresh solver may or may not log at the noise
-  // floor: only the strikes up to the release are decisions.
+  const records = [...before, ...logged(bench)];
+  // A freed person is touched again by builds still creeping at it: only the strikes up to the release are decisions.
   const decisive = ({ step }: { step: number }) => step <= (released[0] ?? Number.POSITIVE_INFINITY);
-  const strikes = [...before, ...struck(bench)].filter(decisive);
+  const strikes = records.filter(({ kind }) => kind === 'strike').filter(decisive);
+  const applied = (kind: 'press' | 'crush') =>
+    records.filter((record) => record.kind === kind).map(({ buildId, episode, step }) => ({ buildId, episode, step }));
   return {
     released,
     strikes: strikes.map(({ buildId, episode }) => ({ buildId, episode })),
-    struckBeforeSave: before.filter(decisive).length,
+    pressed: applied('press'),
+    crushes: applied('crush'),
+    struckBeforeSave: before.filter(({ kind }) => kind === 'strike').filter(decisive).length,
   };
 };
 
@@ -285,53 +303,154 @@ describe('builds striking one trapped person in turn', () => {
     expect([...saves].sort(), 'saves fall between every pair of strikes').toEqual([0, 1, 2, 3]);
   });
 
-  describe('two heavy builds squeezing a trapped person against a wall', () => {
-    // Both builds close on the person at a pace the wall will not let them keep, so each strike window stays open past
-    // the step it began and the period they share waits, with the compression the squeeze reads, on both of them.
-    const squeezed: Scene = {
+  describe('builds squeezing a trapped person against a wall', () => {
+    // The person stands against the face of the wall's first cell, clear of it. Each build keeps closing at a pace the
+    // wall will not let it keep, so its strike window stays open past the step it began and the period it joins waits,
+    // with the compression the squeeze reads, on every window that joins it.
+    const WallFaceMetres = 0.5;
+    const PersonHalfDepthMetres = 0.3;
+    const ClearanceMetres = 0.0001;
+    const personZ = WallFaceMetres - PersonHalfDepthMetres - ClearanceMetres;
+
+    interface Squeezer {
+      readonly band: readonly [number, number];
+      readonly massKg: number;
+      /** How far the build starts from the person, which sets the tick its window opens on. */
+      readonly gap: number;
+    }
+    const Heavy = 8600;
+    const Light = 1100;
+
+    const squeeze = (squeezers: readonly Squeezer[]): Scene => ({
       ids: ['a'],
       make: (options) => {
         const bench = benchOf({
           ...options,
-          walls: [{ min: [-40, 0, 0.45], max: [40, 12, 20], inSolver: true }],
+          walls: [{ min: [-40, 0, WallFaceMetres / BENCH_BLOCK], max: [40, 12, 20], inSolver: true }],
         });
-        inBand(bench, 1, LOW, { speed: 0.3, gap: 0.01, massKg: 8600 });
-        inBand(bench, 2, HIGH, { speed: 0.3, gap: 0.01, massKg: 8600 });
-        bench.addPerson('a', [0, 0, 0]);
+        for (const [index, { band, massKg, gap }] of squeezers.entries()) {
+          inBand(bench, index + 1, band, { speed: 0.5, gap, massKg, driven: true, personZ });
+        }
+        bench.addPerson('a', [0, 0, personZ / BENCH_BLOCK]);
         trapAtStart(bench, 'a');
         return bench;
       },
-    };
-    const Saves = [1, 2, 3];
+    });
+    const two = squeeze([
+      { band: LOW, massKg: Heavy, gap: 0.01 },
+      { band: HIGH, massKg: Heavy, gap: 0.01 },
+    ]);
+    const weakAndStrong = squeeze([
+      { band: LOW, massKg: Light, gap: 0.01 },
+      { band: HIGH, massKg: Heavy, gap: 0.01 },
+    ]);
+    const rolling = squeeze([
+      { band: LOW, massKg: Heavy, gap: 0.01 },
+      { band: MIDDLE, massKg: Heavy, gap: 0.02 },
+      { band: HIGH, massKg: Heavy, gap: 0.03 },
+    ]);
 
-    /** The layer's saved state as the first harness is saved at tick `at`. */
-    const savedAt = (at: number) => {
-      const bench = squeezed.make({});
-      run(bench, squeezed, at);
-      const state = bench.layer.state();
-      return {
-        windowsOpen: state.episodes.episodes.filter(({ window }) => window).length,
-        period: state.participants[0]!.pressure.period,
-        waiting: state.participants[0]!.pressure.records,
-      };
+    /** The layer's saved state after every tick of the whole run while the person lives. */
+    const ticksOf = (scene: Scene) => {
+      const bench = scene.make({});
+      const saved: {
+        tick: number;
+        open: number[];
+        period: Pressure['period'];
+        waiting: Pressure['records'];
+      }[] = [];
+      while (bench.tick < TOTAL && bench.layer.state().participants.length > 0) {
+        scene.script?.(bench);
+        bench.step();
+        const state = bench.layer.state();
+        saved.push({
+          tick: bench.tick,
+          open: state.episodes.episodes.filter(({ window }) => window).map(({ buildId }) => buildId),
+          period: state.participants[0]?.pressure.period ?? null,
+          waiting: state.participants[0]?.pressure.records ?? [],
+        });
+      }
+      return saved;
+    };
+    /** The ticks the period waits, from the first to the last. */
+    const squeezeTicks = (scene: Scene) => ticksOf(scene).filter(({ period }) => period !== null);
+
+    /** The decisions of the whole run, and of the run saved after each tick of the squeeze, which must be the same. */
+    const decidedAcrossSaves = (scene: Scene, ticks: readonly number[]) => {
+      const { struckBeforeSave: _unused, ...whole } = decisionsAcrossSave(scene, undefined);
+      const saved = ticks.map((at) => {
+        const { struckBeforeSave: _, ...across } = decisionsAcrossSave(scene, at);
+        return { at, across };
+      });
+      return { whole, saved };
     };
 
-    it.each(Saves)(
-      'is saved with both strike windows open and the pressure rows waiting on them after tick %i',
-      (at) => {
-        const { windowsOpen, period, waiting } = savedAt(at);
-        expect(windowsOpen, 'both builds have a window open').toBe(2);
+    const rowsOf = (waiting: readonly { readonly rows: readonly unknown[] }[]) =>
+      waiting.map(({ rows }) => rows.length);
+
+    it('holds both strike windows open under one period whose pressure rows wait and grow with the squeeze', () => {
+      const ticks = squeezeTicks(two);
+      expect(
+        ticks.filter(({ open }) => open.length === 2).length,
+        'both windows are open for more than one tick',
+      ).toBeGreaterThan(1);
+      for (const { period } of ticks) {
         expect(period?.windows, 'one period names both windows').toHaveLength(2);
-        expect(waiting, 'one record is waiting').toHaveLength(1);
-        expect(waiting[0]!.rows, 'a row for each step of the squeeze').toHaveLength(at);
-      },
-    );
+      }
+      const rows = ticks.flatMap(({ waiting }) => rowsOf(waiting));
+      expect(rows.length, 'rows wait on the period').toBeGreaterThan(1);
+      expect(rows, 'a row is added each tick').toEqual(rows.map((_, index) => rows[0]! + index));
+    });
 
-    it.each(Saves)('restores those windows and waiting rows unchanged into a fresh harness after tick %i', (at) => {
-      const bench = squeezed.make({});
-      run(bench, squeezed, at);
-      const resumed = ImpactBench.resume({ api: benchApi, walls: bench.walls }, bench.snapshot());
-      expect(resumed.layer.state()).toEqual(bench.layer.state());
+    it('rolls its windows from three builds into one waiting record, each joining the period the last left', () => {
+      const ticks = squeezeTicks(rolling);
+      const joined = (build: number) => ticks.findIndex(({ open }) => open.includes(build));
+      expect(joined(1), 'the first build opens a window before the second').toBeLessThan(joined(2));
+      expect(joined(2), 'the second opens before the third').toBeLessThan(joined(3));
+      const first = ticks[joined(3)]!;
+      expect(first.period?.windows, 'the third window joins a period of three').toHaveLength(3);
+      expect(first.open, 'the first build has closed by then').not.toContain(1);
+      expect(first.waiting, 'it joins the record already waiting').toHaveLength(1);
+      expect(first.waiting[0]!.rows.length, 'with the rows of the ticks before it').toBeGreaterThan(
+        ticks[joined(2)]!.waiting[0]!.rows.length,
+      );
+      const rows = ticks.flatMap(({ waiting }) => rowsOf(waiting));
+      expect(rows, 'a row is added each tick').toEqual(rows.map((_, index) => rows[0]! + index));
+    });
+
+    it('has the weak window closed and the strong one still open and waiting, between their closures', () => {
+      const ticks = squeezeTicks(weakAndStrong);
+      const both = ticks.findIndex(({ open }) => open.length === 2);
+      const strongOnly = ticks.findIndex(({ open }) => open.length === 1 && open[0] === 2);
+      expect(both, 'both windows are open first').toBeGreaterThanOrEqual(0);
+      expect(strongOnly, 'the weak one closes while the strong one stays open').toBeGreaterThan(both);
+      expect(ticks[strongOnly]!.waiting, 'a record waits on both').toHaveLength(1);
+      expect(ticks[strongOnly]!.period?.windows).toHaveLength(2);
+    });
+
+    it.each([
+      ['two heavy builds', two],
+      ['three rolling builds', rolling],
+      ['a weak and a strong build', weakAndStrong],
+    ])('carries %s through as one whether or not it is saved while their windows wait', (_name, scene) => {
+      const ticks = squeezeTicks(scene);
+      for (let at = ticks[0]!.tick - 1; at <= ticks.at(-1)!.tick; at += 1) {
+        expect(restoredAt(scene, at), `restored after tick ${at}`).toEqual([]);
+      }
+    });
+
+    it.each([
+      ['two heavy builds', two],
+      ['three rolling builds', rolling],
+      ['a weak and a strong build', weakAndStrong],
+    ])('releases, presses and crushes as one for %s whether or not it is saved during the squeeze', (_name, scene) => {
+      const ticks = squeezeTicks(scene);
+      const saves = ticks.map(({ tick }) => tick);
+      const { whole, saved } = decidedAcrossSaves(scene, [saves[0]! - 1, ...saves]);
+      expect(whole.crushes, 'the squeeze crushes it').not.toEqual([]);
+      for (const { at, across } of saved) {
+        expect(across, `saved after tick ${at}`).toEqual(whole);
+      }
     });
   });
 });

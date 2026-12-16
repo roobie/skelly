@@ -60,6 +60,26 @@ export const createProxy = (
   return { body: rigid, collider, hold: undefined };
 };
 
+/** A proxy as a saved vehicle world knows it, by solver handle. */
+export interface ProxyBinding {
+  readonly body: number;
+  readonly collider: number;
+  readonly hold: { readonly fixed: number; readonly joint: number } | undefined;
+}
+
+export const bindingOf = ({ body, collider, hold }: BodyProxy): ProxyBinding => ({
+  body: body.handle,
+  collider: collider.handle,
+  hold: hold && { fixed: hold.fixed.handle, joint: hold.joint.handle },
+});
+
+/** The proxy a restored world already holds, with its hold: nothing is created. */
+export const proxyFrom = (world: ImpactWorld, { body, collider, hold }: ProxyBinding): BodyProxy => ({
+  body: world.getRigidBody(body),
+  collider: world.getCollider(collider),
+  hold: hold && { fixed: world.getRigidBody(hold.fixed), joint: world.getImpulseJoint(hold.joint) },
+});
+
 export const removeProxy = (world: ImpactWorld, proxy: BodyProxy): void => {
   release(world, proxy);
   world.removeRigidBody(proxy.body);

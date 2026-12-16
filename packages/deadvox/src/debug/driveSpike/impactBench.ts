@@ -2,8 +2,13 @@ import { MIN_GROUND_DECELERATION } from '@skelly/engine/vehicles';
 import type { Body, PhysicsParams } from '@skelly/engine/world';
 import type { RapierApi } from '../../core/rapier.ts';
 import type { ImpactApi, ImpactBody, ImpactWorld } from '../../vehicleImpact/groups.ts';
-import type { Build, ColliderTag, LocalBox } from '../../vehicleImpact/impactBuilds.ts';
-import { ImpactLayer, type ImpactOptions, type ImpactState } from '../../vehicleImpact/impactLayer.ts';
+import type { Build, LocalBox } from '../../vehicleImpact/impactBuilds.ts';
+import {
+  type ImpactBindings,
+  ImpactLayer,
+  type ImpactOptions,
+  type ImpactState,
+} from '../../vehicleImpact/impactLayer.ts';
 import { GRAVITY } from './vehicleFrame.ts';
 
 type Vec3 = readonly [number, number, number];
@@ -71,21 +76,12 @@ export interface BenchOptions {
 /** All a bench keeps between steps, as a fresh harness is restored from it: no solver handle, no retained object. */
 export interface BenchSnapshot {
   readonly tick: number;
-  readonly builds: readonly {
-    readonly id: number;
-    /** As added, but where the build stood: a driven build's `velocity` stays its throttle. */
-    readonly spec: BuildSpec;
-    readonly linear: Vec3;
-    readonly rotation: readonly [number, number, number, number];
-    readonly angular: Vec3;
-    /** The fittings the host attached to the build, which `spec` does not name, with where each stood and began the step. */
-    readonly fittings: readonly {
-      readonly tag: ColliderTag;
-      readonly half: Vec3;
-      readonly centre: Vec3;
-      readonly previousCentre: Vec3;
-    }[];
-  }[];
+  /** The whole solver world, warm start included: a continuation is exact only if the solver is. */
+  readonly world: Uint8Array;
+  /** Which bodies of the saved world are the layer's builds and proxies. */
+  readonly bindings: ImpactBindings;
+  /** What the host owns beside the world: each build's spec, where a driven build's `velocity` stays its throttle. */
+  readonly specs: readonly { readonly id: number; readonly spec: BuildSpec }[];
   readonly people: readonly { readonly id: string; readonly body: Body; readonly massKg: number }[];
   readonly layer: ImpactState;
 }
@@ -114,25 +110,15 @@ export class ImpactBench {
   private readonly specs = new Map<number, BuildSpec>();
   private readonly masses = new Map<string, number>();
 
-  constructor(options: BenchOptions) {
+  /** A bench on a world of its own, or on `restored`, a world that already holds the terrain, builds and proxies. */
+  constructor(options: BenchOptions, restored?: ImpactWorld) {
     const { api } = options;
     this.options = options;
     this.walls = options.walls ?? [];
-    this.world = new api.World({ x: 0, y: -GRAVITY, z: 0 });
-    this.world.timestep = BENCH_STEP;
-    // A rigid build has no wheels, so it slides: friction would stop it where a rolling build keeps its speed.
-    this.world.createCollider(api.ColliderDesc.cuboid(500, 5, 500).setTranslation(0, -5, 0).setFriction(0));
-    for (const { min, max, inSolver } of this.walls) {
-      if (inSolver) {
-        const half = [0, 1, 2].map((axis) => ((max[axis]! - min[axis]!) * BENCH_BLOCK) / 2);
-        this.world.createCollider(
-          api.ColliderDesc.cuboid(half[0]!, half[1]!, half[2]!).setTranslation(
-            ((min[0] + max[0]) * BENCH_BLOCK) / 2,
-            ((min[1] + max[1]) * BENCH_BLOCK) / 2,
-            ((min[2] + max[2]) * BENCH_BLOCK) / 2,
-          ),
-        );
-      }
+    this.world = restored ?? new api.World({ x: 0, y: -GRAVITY, z: 0 });
+    if (!restored) {
+      this.world.timestep = BENCH_STEP;
+      this.addTerrain();
     }
     this.layer = new ImpactLayer({
       api,
@@ -147,6 +133,30 @@ export class ImpactBench {
       ...(options.onRelease ? { onRelease: options.onRelease } : {}),
       ...(options.observationOrder ? { observationOrder: options.observationOrder } : {}),
     });
+  }
+
+  /**
+   * The ground and the solver's walls, on one fixed body: the pinned wrapper gives a collider with no body the world's
+   * first body as its parent when a world is restored, which reads as a body that can move.
+   */
+  private addTerrain(): void {
+    const { api } = this.options;
+    const terrain = this.world.createRigidBody(api.RigidBodyDesc.fixed());
+    // A rigid build has no wheels, so it slides: friction would stop it where a rolling build keeps its speed.
+    this.world.createCollider(api.ColliderDesc.cuboid(500, 5, 500).setTranslation(0, -5, 0).setFriction(0), terrain);
+    for (const { min, max, inSolver } of this.walls) {
+      if (inSolver) {
+        const half = [0, 1, 2].map((axis) => ((max[axis]! - min[axis]!) * BENCH_BLOCK) / 2);
+        this.world.createCollider(
+          api.ColliderDesc.cuboid(half[0]!, half[1]!, half[2]!).setTranslation(
+            ((min[0] + max[0]) * BENCH_BLOCK) / 2,
+            ((min[1] + max[1]) * BENCH_BLOCK) / 2,
+            ((min[2] + max[2]) * BENCH_BLOCK) / 2,
+          ),
+          terrain,
+        );
+      }
+    }
   }
 
   /** A rigid build: one dynamic body whose boxes are all hull, moving at `velocity` in metres a second. */
@@ -205,22 +215,9 @@ export class ImpactBench {
     const layerState = this.layer.state();
     return {
       tick: this.tick,
-      builds: this.layer.builds.all().map(({ id, body, colliders }) => {
-        const { x, y, z } = body.translation();
-        const { x: qx, y: qy, z: qz, w: qw } = body.rotation();
-        const { x: lx, y: ly, z: lz } = body.linvel();
-        const { x: ax, y: ay, z: az } = body.angvel();
-        return {
-          id,
-          spec: { ...this.specs.get(id)!, position: [x, y, z] },
-          linear: [lx, ly, lz],
-          rotation: [qx, qy, qz, qw],
-          angular: [ax, ay, az],
-          fittings: colliders
-            .filter(({ tag }) => tag.role === 'fitting')
-            .map(({ tag, half, centre, previousCentre }) => ({ tag, half, centre, previousCentre })),
-        };
-      }),
+      world: this.world.takeSnapshot(),
+      bindings: structuredClone(this.layer.bindings()),
+      specs: [...this.specs].map(([id, spec]) => ({ id, spec })),
       people: layerState.participants.map(({ id }) => ({
         id,
         body: structuredClone(this.layer.bodyOf(id)!),
@@ -232,23 +229,19 @@ export class ImpactBench {
 
   /** A new bench continuing from a snapshot of another, sharing nothing with it. */
   static resume(options: BenchOptions, snapshot: BenchSnapshot): ImpactBench {
-    const bench = new ImpactBench(options);
+    const bench = new ImpactBench(options, options.api.World.restoreSnapshot(snapshot.world));
     bench.tick = snapshot.tick;
-    for (const { id, spec, linear, rotation, angular, fittings } of snapshot.builds) {
-      const build = bench.addBuild(id, spec);
-      const { body } = build;
-      for (const { tag, half, centre, previousCentre } of structuredClone(fittings)) {
-        const entry = bench.layer.builds.attachGear(build, tag, { half, centre: previousCentre });
-        bench.layer.builds.place(entry, centre);
+    for (const { id, spec } of snapshot.specs) {
+      bench.specs.set(id, spec);
+      if (spec.driven) {
+        bench.throttles.set(id, spec.velocity);
       }
-      body.setLinvel({ x: linear[0], y: linear[1], z: linear[2] }, true);
-      body.setRotation({ x: rotation[0], y: rotation[1], z: rotation[2], w: rotation[3] }, true);
-      body.setAngvel({ x: angular[0], y: angular[1], z: angular[2] }, true);
     }
     for (const { id, body, massKg } of snapshot.people) {
       bench.layer.addParticipant(id, structuredClone(body), massKg, snapshot.tick);
       bench.masses.set(id, massKg);
     }
+    bench.layer.rebind(structuredClone(snapshot.bindings));
     bench.layer.restoreState(structuredClone(snapshot.layer));
     return bench;
   }

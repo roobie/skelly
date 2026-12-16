@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 const deadvox = fileURLToPath(new URL('../', import.meta.url));
 const engine = fileURLToPath(new URL('../../engine/', import.meta.url));
 const layer = fileURLToPath(new URL('../src/vehicleImpact/impactLayer.ts', import.meta.url));
+const impactBench = fileURLToPath(new URL('../src/debug/driveSpike/impactBench.ts', import.meta.url));
 const proxies = fileURLToPath(new URL('../src/vehicleImpact/impactProxies.ts', import.meta.url));
 const strikes = fileURLToPath(new URL('../../engine/src/core/vehicleImpactStrikes.ts', import.meta.url));
 const reach = fileURLToPath(new URL('../../engine/src/core/vehicleImpactReach.ts', import.meta.url));
@@ -192,7 +193,7 @@ const MUTANTS = [
     from: 'const closes = !closing || window.steps >= IMPACT_BOUNDS.windowSteps;',
     to: 'const closes = true;',
     run: continuation,
-    caught: 'is saved with both strike windows open and the pressure rows waiting on them after tick 1',
+    caught: 'holds both strike windows open under one period whose pressure rows wait and grow with the squeeze',
   },
   {
     name: 'no succession at the deadline',
@@ -354,6 +355,22 @@ const MUTANTS = [
     to: 'frozenBuilds: [],',
     run: fallback,
     caught: 'blocks it after a resume in a fresh harness too',
+  },
+  {
+    name: 'a restored world whose terrain has no body of its own',
+    source: impactBench,
+    from: 'const terrain = this.world.createRigidBody(api.RigidBodyDesc.fixed());',
+    to: 'const terrain = undefined;',
+    run: continuation,
+    caught: 'carries three rolling builds through as one',
+  },
+  {
+    name: 'a restored layer that makes its proxies again beside the ones the world holds',
+    source: layer,
+    from: 'this.participants.get(id)!.proxy = proxyFrom(this.options.world, binding);',
+    to: 'void binding;',
+    run: continuation,
+    caught: 'carries two heavy builds through as one',
   },
   {
     name: 'a body compressed past its tolerance counted as sunk',

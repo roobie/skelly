@@ -33,14 +33,17 @@ import {
 } from '@skelly/engine/vehicles';
 import { type Body, type PhysicsParams, type SolidAt, stepBody } from '@skelly/engine/world';
 import type { ImpactApi, ImpactBody, ImpactCollider, ImpactWorld } from './groups.ts';
-import { ImpactBuilds } from './impactBuilds.ts';
+import { type BuildBinding, ImpactBuilds } from './impactBuilds.ts';
 import { gapBetween, type Motion, type Reading, readProxy } from './impactObserver.ts';
 import {
   type BodyProxy,
+  bindingOf,
   centreMetres,
   createProxy,
   holdProxy,
+  type ProxyBinding,
   placeProxy,
+  proxyFrom,
   release,
   removeProxy,
 } from './impactProxies.ts';
@@ -138,6 +141,12 @@ export interface ImpactState {
   /** The builds the last step's fallback froze, which block the engine's motion until the next step begins. */
   readonly frozenBuilds: readonly number[];
   readonly participants: readonly ParticipantState[];
+}
+
+/** Where the layer's bodies stand in a vehicle world, by solver handle: only meaningful beside a save of that world. */
+export interface ImpactBindings {
+  readonly builds: readonly BuildBinding[];
+  readonly proxies: readonly (ProxyBinding & { readonly id: string })[];
 }
 
 /** The step's reach decision: who is in the solve, decided from the state the step began with. */
@@ -419,6 +428,30 @@ export class ImpactLayer {
     return [readings, analysis, places, this.sunkInto(places.accepted, analysis)] as const;
   }
 
+  /** Where the layer's bodies stand in the world, by solver handle, for a harness that saves the whole world. */
+  bindings(): ImpactBindings {
+    return {
+      builds: this.builds.bindings(),
+      proxies: this.ordered().flatMap(({ id, proxy }) => (proxy ? [{ id, ...bindingOf(proxy) }] : [])),
+    };
+  }
+
+  /**
+   * Binds the layer to a restoration of the world it saved the bindings from, on participants already added and before
+   * `restoreState`: the world holds the bodies, colliders and holds, so none is made and none is doubled.
+   */
+  rebind({ builds, proxies }: ImpactBindings): void {
+    this.builds.rebind(builds);
+    for (const { id, ...binding } of proxies) {
+      this.participants.get(id)!.proxy = proxyFrom(this.options.world, binding);
+    }
+    for (const { id, body } of this.builds.all()) {
+      if (body.softCcdPrediction() > 0) {
+        this.softBuilds.add(id);
+      }
+    }
+  }
+
   state(): ImpactState {
     return {
       episodes: this.episodes.state(),
@@ -450,7 +483,7 @@ export class ImpactLayer {
           saved.pressure,
         );
         participant.carried = saved.carried ?? undefined;
-        participant.restoredHold = saved.held;
+        participant.restoredHold = saved.held && participant.proxy === undefined;
       }
     }
   }
@@ -678,7 +711,7 @@ export class ImpactLayer {
    * driven into, and a fitting the host placed past a thin body leaves no overlap at all, only a crossing. A body the
    * solve compresses past its tolerance is not counted when nothing restrains it: its compression applies at once and
    * retires it this step, so its sinking is the crush itself. A restrained body's compression waits for its strike
-   * windows' decision, so it survives the step and its sinking is held out like any other.
+   * windows' decision, so the step cannot rely on it retiring the body, and its sinking is held out like any other.
    */
   private sunkInto(
     accepted: ReadonlyMap<string, Body>,

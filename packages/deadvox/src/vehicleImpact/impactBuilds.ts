@@ -38,6 +38,20 @@ export interface Build {
   readonly gearReach: readonly LocalBox[];
 }
 
+/** A build as a saved vehicle world knows it: solver handles for the world's own objects, gameplay identity for the rest. */
+export interface BuildBinding {
+  readonly id: number;
+  readonly body: number;
+  readonly gearReach: readonly LocalBox[];
+  readonly colliders: readonly {
+    readonly handle: number;
+    readonly tag: ColliderTag;
+    readonly half: Vec3;
+    readonly centre: Vec3;
+    readonly previousCentre: Vec3;
+  }[];
+}
+
 /** Where a build's body stands, in metres and as a unit quaternion x, y, z, w. */
 export interface BodyPose {
   readonly translation: Vec3;
@@ -86,6 +100,32 @@ export class ImpactBuilds {
     const build: Build = { id, body, colliders: [], gearReach };
     this.builds.set(id, build);
     return build;
+  }
+
+  /** Every build as the world holds it, to be bound again to a restoration of that world. */
+  bindings(): BuildBinding[] {
+    return this.all().map(({ id, body, colliders, gearReach }) => ({
+      id,
+      body: body.handle,
+      gearReach,
+      colliders: colliders.map(({ collider, tag, half, centre, previousCentre }) => ({
+        handle: collider.handle,
+        tag,
+        half,
+        centre,
+        previousCentre,
+      })),
+    }));
+  }
+
+  /** Binds builds to the bodies and colliders a restored world already holds, making none. */
+  rebind(bindings: readonly BuildBinding[]): void {
+    for (const { id, body, gearReach, colliders } of bindings) {
+      const build = this.add(id, this.world.getRigidBody(body), gearReach);
+      for (const { handle, tag, half, centre, previousCentre } of colliders) {
+        this.attach(build, this.world.getCollider(handle), tag, { half, centre }).previousCentre = previousCentre;
+      }
+    }
   }
 
   /** Registers a collider the host made on a build's body, or makes one for a box of the build's running gear. */
