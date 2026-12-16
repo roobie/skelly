@@ -922,7 +922,9 @@ export class ImpactLayer {
 
   private record(step: number, steps: readonly EpisodeStep[], newtons: number, crushed: boolean): void {
     for (const { observation, episode, commit } of steps) {
-      if (!observation.touching) {
+      // A person shoved away faster than the build follows is apart on the step its window commits: the strike is
+      // still the record.
+      if (!(observation.touching || commit)) {
         continue;
       }
       const kind = kindOf(crushed, commit !== undefined, newtons, observation.buildSpeedAlong);
@@ -932,8 +934,8 @@ export class ImpactLayer {
         buildId: observation.buildId,
         participantId: observation.participantId,
         episode,
-        fittingId: observation.fittingId,
-        partId: observation.partId,
+        fittingId: commit?.fittingId ?? observation.fittingId,
+        partId: commit?.partId ?? observation.partId,
         contactImpulse: commit?.contactImpulse ?? observation.contactImpulse,
         exchangeSpeed: commit?.exchangeSpeed ?? 0,
         closingSpeed: observation.closingSpeed,
