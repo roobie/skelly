@@ -96,7 +96,8 @@ drops silently, so it is shown but never counted as stock. A furnishing error is
 required stock that fits nowhere, or a pile that throws, which stops the game. Arrival is
 all or nothing per column, and a column spans buildings, so one building's error leaves
 every point of the column unpublished: the panel then marks those points as diagnostics,
-shows how far furnishing got, and leaves them out of the totals. A surface point is named by the block
+shows how far furnishing got, and leaves their stock and rejected rolls out of the totals.
+Their furnishing errors still count, since they are why the column did not arrive. A surface point is named by the block
 position of its pile, not by its furniture's origin. Totals sum
 units by item type across stacks with fixed and rolled subtotals. A holder's contents
 count under their own types and the holder is not counted apart, so a total does not
