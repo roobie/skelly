@@ -44,7 +44,7 @@
         ]
       },
       "id": "gauntlet_lab_fridge",
-      "massKg": 32,
+      "massKg": 80,
       "material": "steel",
       "moveSounds": {
         "drag": "furniture_drag",

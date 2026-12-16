@@ -15,6 +15,8 @@ breach.breaking(shape.colliding({
       size: [2, 4, 2],
       color: '#d8dcd8',
       material: 'steel',
+      // Its shape, unlike the plain painted-metal box it replaced, gives the estimate no hint that it is metal.
+      massKg: 80,
       // Painted metal doors on a darker body, the handles by their free edge and a kick grille low on the lower door.
       // The inlet sits under the lower handle, on the front, so it stays in reach with the fridge against a wall.
       local panel = '#d6dad6', local dark = '#a5a8a5', local metal = '#91979a',
@@ -58,10 +60,11 @@ breach.breaking(shape.colliding({
         // From the shade, the piece's top cell.
         light: { color: '#ffdea5', intensity: 15.9, radius: 8, seenFrom: 80, emissive: 0.7, offset: [0, 2, 0] },
         // An inlet clipped to the stem at hand height.
-        sockets: [socket.mount([0.5, 0.9, 0.46], '-z')] },
+        sockets: [socket.mount([0.5, 0.9, 0.44], '-z')] },
+      // The stem is thick enough to fill `solidFill` of its middle cell, so the lamp blocks its whole height.
       shape: [
         { position: [0.25, 0, 0.25], size: [0.5, 0.08, 0.5], color: '#3a3c3f' },
-        { position: [0.46, 0.08, 0.46], size: [0.08, 2.2, 0.08], color: '#8a8f94' },
+        { position: [0.44, 0.08, 0.44], size: [0.12, 2.2, 0.12], color: '#8a8f94' },
         { position: [0.2, 2.2, 0.2], size: [0.6, 0.6, 0.6] },
         { position: [0.44, 2.8, 0.44], size: [0.12, 0.05, 0.12], color: '#8a8f94' },
       ],
