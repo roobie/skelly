@@ -41,7 +41,15 @@ const generatorType = poweredType((id, { fuelLitres }) => kindOf(id) === 'genera
 const lampType = poweredType(
   (id, { light, enabled }) => light !== undefined && enabled && id !== builtType(FLOODLIGHT),
 );
-const SWITCH_BOX_BUILD = 'build_switch_box';
+/** Whether a furniture type's power device is a switch the player works only by its cables. */
+const cableOnlySwitch = (type: string) => {
+  const device = base.powerDevices.get(base.furniture.get(type)?.power?.device ?? '');
+  return device?.kind === 'switch' && device.cableOnly === true;
+};
+/** The placement recipe that builds a cable-only switch box. */
+const SWITCH_BOX_BUILD = [...base.recipes.values()].find(
+  ({ result }) => 'entity' in result && cableOnlySwitch(result.entity),
+)!.id;
 const switchBoxType = builtType(SWITCH_BOX_BUILD);
 const breakerType = poweredType((id) => kindOf(id) === 'switch' && id !== switchBoxType);
 /** The floodlight's recipe building a breaker, so a ruined breaker can be rebuilt where it stood. */
