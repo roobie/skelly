@@ -7,7 +7,7 @@ export default {
       site: 'testHouseLampCrowdLook',
       startTimeGameTimeOfDay: day.midnightGameTimeOfDay,
       // The ceiling rooms' own generator, so their strip lights are lit for the measurement.
-      switchedOn: [{ furniture: 'fuel_generator', at: [-74, 42, -78] }],
+      switches: [{ furniture: 'fuel_generator', at: [-74, 42, -78], enabled: true }],
       fixtureShadowMeasurement: {
         warmupFrames: 30,
         sampleFrames: 120,

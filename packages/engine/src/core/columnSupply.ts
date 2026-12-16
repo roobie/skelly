@@ -20,11 +20,21 @@ export interface Supply {
   furniture: FurnitureSpawn[];
   ground: GroundSupply[];
 }
+/**
+ * What a supply furnishes for: a `live` one belongs to a running game, whose power owner starts the jobs the stock was
+ * authored with; an `inventory` one only fills an inventory, as a stock report does, and starts nothing.
+ */
+export type SupplyKind = 'live' | 'inventory';
+/** Starts the job a furnished charger was authored with. */
+export type FoundJobStarter = (entity: BlockEntity) => void;
 export interface SupplyOwner {
   inventory: Inventory;
   consumed: Set<string>;
   seed: number;
   blockSize: number;
+  kind: SupplyKind;
+  /** Bound by the game's power owner, which is created after its supply. */
+  foundJobs?: FoundJobStarter;
 }
 const keyOf = ([cx, cz]: Column) => `${cx},${cz}`;
 export const ordered = (columns: Iterable<Column>): Column[] =>
@@ -90,6 +100,31 @@ export const authoredSupply = (owner: SupplyOwner, source: ColumnSource, column:
   };
 };
 
+const asksForJob = ({ loot }: FurnitureSpawn): boolean => loot.some(({ charging }) => charging);
+
+/**
+ * A live supply that holds a found job needs its owner before it changes anything: a column furnished without one
+ * would stand with a cell sitting idle in its cradle, and could not be furnished again.
+ */
+const assertJobsOwned = ({ kind, foundJobs }: SupplyOwner, supplies: readonly Supply[]): void => {
+  if (kind === 'live' && !foundJobs && supplies.some(({ furniture }) => furniture.some(asksForJob))) {
+    throw new Error('A found charger job has no owner bound to start it');
+  }
+};
+
+/** Furnishes the live inventory, then lets the job owner start the jobs its pieces were authored with. */
+const furnishLive = (owner: SupplyOwner, supply: Supply): void => {
+  const pieces = furnish(owner.inventory, supply);
+  if (owner.kind !== 'live') {
+    return;
+  }
+  for (const [index, entity] of pieces.entries()) {
+    if (entity && asksForJob(supply.furniture[index]!)) {
+      owner.foundJobs!(entity);
+    }
+  }
+};
+
 /** Every block where furnishing a supply can meet an existing owner: its pieces' origins and its piles. */
 const touchedBlocks = ({ furniture, ground }: Supply): Vec3[] => [
   ...furniture.flatMap(({ spec }) => [spec.pos, furnitureSurfacePosition(spec)]),
@@ -119,11 +154,16 @@ const ownerState = (inventory: Inventory): string =>
   ]);
 
 /** Arrival and event planning share the same complete furnishing program. */
-export const createColumnSupply = (inventory: Inventory, consumed: Set<string>, seed: number, blockSize: number) => {
-  const owner: SupplyOwner = { inventory, consumed, seed, blockSize };
+export const createColumnSupply = (stock: Omit<SupplyOwner, 'foundJobs'>) => {
+  const owner: SupplyOwner = { ...stock };
+  const { consumed, inventory } = owner;
   // Arrival is never undone, so a block once furnished stays furnished.
   const furnished = new Set<string>();
   return {
+    /** Gives a live supply the owner that starts the jobs its stock was authored with. */
+    bindFoundJobs(starter: FoundJobStarter): void {
+      owner.foundJobs = starter;
+    },
     /** Whether every column that supplies anything to the block's vertical line has been furnished. */
     furnishedAt(x: number, z: number, source: ColumnSource): boolean {
       const column: Column = [Math.floor(x), Math.floor(z)];
@@ -155,7 +195,8 @@ export const createColumnSupply = (inventory: Inventory, consumed: Set<string>, 
       }
       const supply = authoredSupply(owner, source, column);
       furnish(inventory.projectAt(touchedBlocks(supply)), supply, observer);
-      furnish(inventory, supply);
+      assertJobsOwned(owner, [supply]);
+      furnishLive(owner, supply);
       consumed.add(keyOf(column));
     },
   };
@@ -294,11 +335,12 @@ class SupplyProjection {
         }
       }
     }
+    assertJobsOwned(this.owner, this.supplies);
     for (const [cx, cz] of ordered(install.values())) {
       ensureColumn(cx, cz);
     }
     for (const supply of this.supplies) {
-      furnish(this.owner.inventory, supply);
+      furnishLive(this.owner, supply);
     }
     apply(this.owner.inventory);
     for (const column of this.columns.values()) {

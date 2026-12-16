@@ -28,6 +28,10 @@ export interface PlacedPowerDevice {
   /** The originating grid, even when another placement encloses the piece. */
   readonly grid: string;
   readonly entitySpec?: EntitySpec;
+  /** A battery's stored energy when a new game starts, as a share of its capacity. */
+  readonly stored?: number;
+  /** Its placement is not wired, so no grid reaches it while it stands as placed. */
+  readonly unwired?: true;
 }
 
 interface Box {
@@ -176,11 +180,13 @@ const placementGrid = (placement: Placement, index: number): string => placement
 const devicesIn = (registry: Registry, placement: Placement, grid: string): PlacedPowerDevice[] =>
   placedPieces(placement)
     .filter(({ furniture }) => registry.furniture.get(furniture)?.power !== undefined)
-    .map(({ furniture, pos, size, facing, fixed }) => ({
+    .map(({ furniture, pos, size, facing, fixed, stored }) => ({
       type: furniture,
       pos,
       grid,
       entitySpec: { type: furniture, pos, size, facing, ...(fixed ? { fixed } : {}) },
+      ...(stored === undefined ? {} : { stored }),
+      ...(placement.wired === false ? { unwired: true as const } : {}),
     }));
 
 export const placedPowerDevices = (registry: Registry, placements: readonly Placement[]): PlacedPowerDevice[] =>
@@ -195,9 +201,9 @@ export const placementPower = (registry: Registry, placements: readonly Placemen
     if (!eager || eager.has(placement)) {
       powerDevices.push(...devicesIn(registry, placement, grid));
     }
-    return { grid, ...placementBounds(placement) };
+    return placement.wired === false ? undefined : { grid, ...placementBounds(placement) };
   });
-  return { powerRegions, powerDevices };
+  return { powerRegions: powerRegions.filter((region) => region !== undefined), powerDevices };
 };
 
 /** A piece in a grid's wiring; an absent one is a placement's own switch that no longer stands in its grid. */
@@ -452,14 +458,19 @@ export class SitePower {
   }
 
   /** Every piece starts with its type's content fuel, found or built (`src/core/schema/furniture.ts`, `fuelLitres`). */
-  private initialState({ id, type }: Member): PowerDeviceState {
+  private initialState({ id, type, authored }: Member): PowerDeviceState {
     const spec = this.registry.furniture.get(type)!.power!;
+    const device = this.registry.powerDevices.get(spec.device)!;
+    const stored =
+      device.kind === 'battery' && authored?.stored !== undefined
+        ? Math.floor(authored.stored * exactUnits(device.capacityWh, POWER_UNITS.amount))
+        : 0;
     return {
       id,
       type: spec.device,
       enabled: spec.enabled,
       fuelUnits: exactUnits(spec.fuelLitres, POWER_UNITS.amount),
-      storedMicrojoules: 0,
+      storedMicrojoules: stored,
       powered: false,
       restartBlocked: false,
     };
@@ -559,7 +570,7 @@ export class SitePower {
     const { authored } = member;
     const entity = this.entityOf(member);
     if (authored && (!entity || this.standsAsPlaced(authored, entity))) {
-      return authored.grid;
+      return authored.unwired ? undefined : authored.grid;
     }
     const { min, max } = this.boxOf(member.type, placed);
     const cell = [Math.floor((min[0] + max[0]) / 2), min[1], Math.floor((min[2] + max[2]) / 2)] as Vec3;
@@ -895,6 +906,18 @@ export class SitePower {
     const id = this.idOf(entity);
     const endpoint = id === undefined ? undefined : this.chargerEndpoints.get(id);
     return endpoint?.entityUid === entity.uid ? endpoint.consumerId : undefined;
+  }
+
+  /**
+   * Starts the job a furnished charger was authored with. Content validation admits only a cell the job accepts, so a
+   * refusal is a broken invariant and not a game state.
+   */
+  startFoundJob(at: SimTimestamp, entity: BlockEntity): void {
+    const id = this.chargerId(entity);
+    const result = id === undefined ? { ok: false as const, reason: 'not a charger' } : this.chargers!.preload(at, id);
+    if (!result.ok) {
+      throw new Error(`Found charger job refused: ${result.reason}`);
+    }
   }
 
   /**

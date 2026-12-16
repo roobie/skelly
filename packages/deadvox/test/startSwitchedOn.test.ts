@@ -89,27 +89,35 @@ describe("a start's switched-on admission", () => {
   const pieces = layoutPieces(registry, 0, layout);
   const placed = placedPowerDevices(registry, pieces.buildings);
   const at = (type: string): Vec3 => [...placed.find((entry) => entry.type === type)!.pos];
-  const issues = (switchedOn: NonNullable<typeof start.switchedOn>) =>
-    startIssues({ ...registry, starts: new Map([[start.id, { ...start, switchedOn }]]) }).filter(({ path }) =>
-      String(path).startsWith('.switchedOn'),
+  const issues = (switches: NonNullable<typeof start.switches>) =>
+    startIssues({ ...registry, starts: new Map([[start.id, { ...start, switches }]]) }).filter(({ path }) =>
+      String(path).startsWith('.switches'),
     );
 
   it('admits a placed generator named at its origin', () => {
-    expect(issues([{ furniture: 'fuel_generator', at: at('fuel_generator') }])).toEqual([]);
+    expect(issues([{ furniture: 'fuel_generator', at: at('fuel_generator'), enabled: true }])).toEqual([]);
   });
 
-  it.each<[string, () => { furniture: string; at: Vec3 }, string]>([
-    ['an unknown furniture', () => ({ furniture: 'fixture_missing_piece', at: at('fuel_generator') }), '.furniture'],
-    ['a piece without a switch', () => ({ furniture: 'storage_battery', at: at('storage_battery') }), '.furniture'],
+  it.each<[string, () => { furniture: string; at: Vec3; enabled: boolean }, string]>([
+    [
+      'an unknown furniture',
+      () => ({ furniture: 'fixture_missing_piece', at: at('fuel_generator'), enabled: true }),
+      '.furniture',
+    ],
+    [
+      'a piece without a switch',
+      () => ({ furniture: 'storage_battery', at: at('storage_battery'), enabled: true }),
+      '.furniture',
+    ],
     [
       'a cell where no such piece stands',
       () => {
         const [x, y, z] = at('fuel_generator');
-        return { furniture: 'fuel_generator', at: [x + 1, y, z] };
+        return { furniture: 'fuel_generator', at: [x + 1, y, z], enabled: true };
       },
       '.at',
     ],
   ])('refuses %s', (_, row, field) => {
-    expect(issues([row()])).toEqual([expect.objectContaining({ path: `.switchedOn[0]${field}` })]);
+    expect(issues([row()])).toEqual([expect.objectContaining({ path: `.switches[0]${field}` })]);
   });
 });

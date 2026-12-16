@@ -1,3 +1,4 @@
+import { chargerCells } from './consumable.ts';
 import type { ItemDef, Registry } from './content.ts';
 import { spawnHolder } from './holders.ts';
 import { assertCraftedLiquids, assertSavedLiquidContents, couldFit, ItemFactory, snapshotItem } from './items.ts';
@@ -211,6 +212,43 @@ const pieceTableIssues = (
     ? [[path, refusesItsItems(piece.loot)]]
     : [];
 
+/** A cell starts charging only in its charger's own pocket, alone, and only while there is charge left to add. */
+const chargingIssue = (registry: Registry, furniture: string, fixed: FixedLootItemDef): string | undefined => {
+  if (!fixed.charging) {
+    return undefined;
+  }
+  const def = registry.furniture.get(furniture);
+  if (!def?.charger) {
+    return `furniture "${furniture}" is no charger, so no cell charges in it`;
+  }
+  if (fixed.placement === 'surface' || (fixed.count ?? 1) !== 1) {
+    return 'a charging cell sits alone in the cradle';
+  }
+  if (!chargerCells(def).includes(fixed.item)) {
+    return `charger "${furniture}" does not take "${fixed.item}"`;
+  }
+  return fixed.charge !== undefined && fixed.charge < 1 ? undefined : 'a charging cell needs charge left to add';
+};
+
+/** Stored energy is a battery piece's to start with; any other piece has nothing it could hold. */
+const storedIssues = (
+  registry: Registry,
+  { furniture, stored }: CompiledTemplate['pieces'][number],
+  path: string,
+): [string, string][] => {
+  const device = registry.furniture.get(furniture)?.power?.device;
+  return stored === undefined || (device !== undefined && registry.powerDevices.get(device)?.kind === 'battery')
+    ? []
+    : [[path, `furniture "${furniture}" is no battery, so it starts with no stored energy`]];
+};
+
+const pieceItemIssue = (
+  registry: Registry,
+  furniture: string,
+  fixed: FixedLootItemDef,
+  context: LootContext,
+): string | undefined => chargingIssue(registry, furniture, fixed) ?? fixedItemIssue(registry, fixed, context);
+
 /** A palette piece's own stock: container items need a container, and every item passes admission. */
 export const pieceItemIssues = (
   registry: Registry,
@@ -227,6 +265,7 @@ export const pieceItemIssues = (
       issues.push([path, `furniture "${piece.furniture}" at ${piece.pos.join(',')} has no container`]);
     }
     issues.push(...stockCountIssues(registry, piece.furniture, items, path));
+    issues.push(...storedIssues(registry, piece, `.pieces[${index}].items`));
     const pieceContext = withLootDepth(
       { ...context, usage: override?.lootUsage ?? piece.lootUsage ?? context.usage },
       piece.lootDepth,
@@ -239,7 +278,7 @@ export const pieceItemIssues = (
       if (fixed.placement !== 'surface' && accepts && !accepts.includes(type)) {
         issues.push([`${path}[${itemIndex}].item`, `container rejects "${type}"`]);
       }
-      const issue = fixedItemIssue(registry, fixed, pieceContext);
+      const issue = pieceItemIssue(registry, piece.furniture, fixed, pieceContext);
       if (issue !== undefined) {
         issues.push([`${path}[${itemIndex}].item`, issue]);
       }

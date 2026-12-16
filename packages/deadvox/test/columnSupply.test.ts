@@ -60,7 +60,7 @@ const fixture = () => {
   const registry = registryFixture();
   const inventory = new Inventory(registry);
   const consumed = new Set<string>();
-  const owner = createColumnSupply(inventory, consumed, 7, 0.5);
+  const owner = createColumnSupply({ inventory, consumed, seed: 7, blockSize: 0.5, kind: 'live' });
   const spawns: FurnitureSpawn[] = [
     { spec: shelf, loot: [loot], fixedCount: 1, surfaceLoot: [{ ...loot, condition: 0.8 }], wear: 0.25 },
     { spec: second, loot: [loot], fixedCount: 1, wear: 0.5 },

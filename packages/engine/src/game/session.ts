@@ -912,7 +912,7 @@ const createSessionPower = (
   options: SessionOptions,
   sim: Simulation,
   inventory: Inventory,
-  arrived: (origin: Readonly<Vec3>) => boolean,
+  columnSupply: ReturnType<typeof createColumnSupply>,
 ): SitePower | undefined => {
   const saved = options.restore?.world.power;
   // A site without authored power still has it where its content has powered pieces, since the player can build one.
@@ -928,7 +928,7 @@ const createSessionPower = (
   const power = new SitePower({
     registry: options.registry,
     inventory,
-    arrived,
+    arrived: columnSupply.arrived,
     devices: options.powerDevices ?? [],
     regions: options.powerRegions ?? [],
     clock: sim.clock,
@@ -942,6 +942,7 @@ const createSessionPower = (
     tick: (_dt, time) => power.advance(simTimestamp(time)),
   });
   inventory.entities.aroundPartsChange = (entity, change) => power.aroundChange(simTimestamp(sim.time), entity, change);
+  columnSupply.bindFoundJobs((entity) => power.startFoundJob(simTimestamp(sim.time), entity));
   return power;
 };
 
@@ -1133,7 +1134,13 @@ export const createSession = (options: SessionOptions) => {
   const isOpaque = (x: number, y: number, z: number) => options.isOpaque(x, y, z) || vehicleSight.isSolid(x, y, z);
   const { isLightBlocking: furnitureLight = options.isOpaque } = options;
   const isLightBlocking = withLightVehicles(furnitureLight, vehicleLight);
-  const columnSupply = createColumnSupply(inventory, rolledColumns, seed, scale.blockSize);
+  const columnSupply = createColumnSupply({
+    inventory,
+    consumed: rolledColumns,
+    seed,
+    blockSize: scale.blockSize,
+    kind: 'live',
+  });
   inventory.burial = world.rubble;
   const fuses = new Fuses(
     registry,
@@ -3701,8 +3708,8 @@ export const createSession = (options: SessionOptions) => {
     sim.actions.cutting = cutting;
   };
   bindCutting();
-  const power = createSessionPower(options, sim, inventory, columnSupply.arrived);
-  /** Throws a piece's switch now; the player's control and a start's `switchedOn` both switch through it. */
+  const power = createSessionPower(options, sim, inventory, columnSupply);
+  /** Throws a piece's switch now; the player's control and a start's `switches` both switch through it. */
   const throwSwitch = (site: SitePower, control: PowerControl, enabled: boolean): void => {
     site.network.setEnabled(simTimestamp(sim.time), control.id, enabled);
   };
@@ -4453,10 +4460,10 @@ export const createSession = (options: SessionOptions) => {
       body: sim.body,
       damageCell: (cell, damage) => session.damageTerrainCell(cell, damage),
       igniteCell: (cell, strength) => session.igniteTerrainCell(cell, strength),
-      switchOn: (furniture, at) => {
+      setSwitch: (furniture, at, enabled) => {
         const control = power?.placedControl({ type: furniture, pos: at });
         if (power && control) {
-          throwSwitch(power, control, true);
+          throwSwitch(power, control, enabled);
           return;
         }
         return `no piece with a switch stands placed as "${furniture}" at ${at.join(',')}`;

@@ -160,6 +160,42 @@ export class BatteryChargers implements PowerWork {
     }
   }
 
+  /** Why `battery` cannot begin a job on `entity`, whoever asks: a job running, a cell of the wrong kind or charge. */
+  private jobRefusal(entity: BlockEntity, battery: Item): StartResult | undefined {
+    const spec = this.inventory.registry.furniture.get(entity.type)!.charger!;
+    if (entity.charging || (entity.pockets?.[spec.pocket]?.length && this.battery(entity) !== battery)) {
+      return { ok: false, reason: coreMessage(this.inventory.registry, 'inWork') };
+    }
+    const wrongBattery: StartResult = { ok: false, reason: coreMessage(this.inventory.registry, 'wrongBattery') };
+    if (!chargerCells(this.inventory.registry.furniture.get(entity.type)!).includes(battery.type)) {
+      return wrongBattery;
+    }
+    const energy = batteryEnergy(this.inventory.registry, battery);
+    const capacity = batteryCapacityMicrojoules(this.inventory.registry, battery.type)!;
+    return Number.isSafeInteger(energy) && energy >= 0 && energy < capacity ? undefined : wrongBattery;
+  }
+
+  /**
+   * Starts the job a furnished charger was authored with: its one cell, already in the cradle, is charging from the
+   * moment the piece stands. Reach does not apply, since no player does this.
+   */
+  preload(at: SimTimestamp, consumerId: string): StartResult {
+    this.network.advance(at);
+    const entity = this.entity(consumerId);
+    const battery = entity && this.battery(entity);
+    if (!(entity && battery)) {
+      return { ok: false, reason: coreMessage(this.inventory.registry, 'wrongBattery') };
+    }
+    const refusal = this.jobRefusal(entity, battery);
+    if (refusal) {
+      return refusal;
+    }
+    entity.charging = { batteryUid: battery.uid, atGameMilliseconds: this.atGameMilliseconds };
+    this.inventory.version += 1;
+    this.network.advance(at);
+    return { ok: true };
+  }
+
   /** Loading uses the ordinary move admission, including reach and stack splitting. */
   start(at: SimTimestamp, consumerId: string, battery: Item): StartResult {
     this.network.advance(at);
@@ -168,17 +204,11 @@ export class BatteryChargers implements PowerWork {
       return { ok: false, reason: coreMessage(this.inventory.registry, 'tooFar') };
     }
     const spec = this.inventory.registry.furniture.get(entity.type)!.charger!;
-    if (entity.charging || (entity.pockets?.[spec.pocket]?.length && this.battery(entity) !== battery)) {
-      return { ok: false, reason: coreMessage(this.inventory.registry, 'inWork') };
-    }
-    if (!chargerCells(this.inventory.registry.furniture.get(entity.type)!).includes(battery.type)) {
-      return { ok: false, reason: coreMessage(this.inventory.registry, 'wrongBattery') };
+    const refusal = this.jobRefusal(entity, battery);
+    if (refusal) {
+      return refusal;
     }
     const energy = batteryEnergy(this.inventory.registry, battery);
-    const capacity = batteryCapacityMicrojoules(this.inventory.registry, battery.type)!;
-    if (!Number.isSafeInteger(energy) || energy < 0 || energy >= capacity) {
-      return { ok: false, reason: coreMessage(this.inventory.registry, 'wrongBattery') };
-    }
     const plan: StartResult =
       this.battery(entity) === battery
         ? { ok: true }

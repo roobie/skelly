@@ -40,7 +40,13 @@ const unitsOf = (lines: PointStock['stocked']) =>
 /** The game's arrival of every column the points touch, into a fresh inventory. */
 const arrived = (registry: Registry, source: ColumnSource, sources: readonly LootPointSource[]) => {
   const inventory = new Inventory(registry, undefined, new BlockEntities(registry, SEED));
-  const supply = createColumnSupply(inventory, new Set(), SEED, BLOCK_SIZE);
+  const supply = createColumnSupply({
+    inventory,
+    consumed: new Set(),
+    seed: SEED,
+    blockSize: BLOCK_SIZE,
+    kind: 'inventory',
+  });
   for (const column of columnsOf(sources)) {
     const [cx, cz] = column.split(',').map(Number) as [number, number];
     supply.arrive(cx, cz, source);
