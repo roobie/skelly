@@ -320,6 +320,7 @@ export const SiteLayoutSchema = strictObject({
       strictObject({
         id: Id,
         position: MetrePosition,
+        type: optional(Id),
         releaseTarget: optional(MetrePosition),
         /** Fewest and most members; a horde without it takes the settlement horde's size. */
         members: optional(tuple([pipe(Count, minValue(1)), pipe(Count, minValue(1))])),

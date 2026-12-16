@@ -36,7 +36,7 @@ read_if:
   - you change the player figure's look, authored parts, clothes, own-camera mask, anatomical eye, bounded ADS camera, iron eye ranges, stock limits or common placement
   - you change free look, its gun direction or its action refusals
   - you add a dead human, choose its wardrobe, change corpse equipment ownership or the corpse pose
-  - you change actor wear slots, outfit sources, saved item roots or conserved death ownership
+  - you change actor wear slots, outfit bags, crowd garment fitting, outfit sources, saved item roots, death ownership or death loot
   - you change shared held-item presentation, firearm off-hand readiness, arm attachment or the mannequin's item-hold catalogue
   - you change equipped gear fit, torso under-layer selection, shared human attachment frames or inside-headgear presentation
   - you add a wear slot or change what night-vision goggles do to the view
@@ -2514,6 +2514,13 @@ or skin deformation; that choice needs a visual comparison before multiplying
 clothing assets. See `packages/engine/src/core/schema/items.ts`, `ItemSchema` and `FigureSchema`;
 `packages/presentation/src/render/playerFigure.ts`, `WornPresentation` and `PlayerMeshes`.
 
+The crowd shares the player's garment set, not a wardrobe per body seed. The rest fit
+belongs to the attachment, not the pose, so the same packed bone moves the body and its
+clothing even during a fall. Lift from fitted soles must not depend on a model loading:
+otherwise drawing and hit regions can disagree. See `packages/mods/skelly.body/wear-slots.jsonnet`,
+`bounds`, `packages/engine/src/core/actorWearFit.ts`, `actorWearFrame` and `fittedSoleLift`,
+and `packages/presentation/src/render/crowdWorn.ts`, `CrowdWorn`.
+
 Carry and armour follow the torso's under-layer so changes to the body or clothing
 do not bury the gear or leave it floating. Layered gear must keep clear of the torso
 and of each other, standing or crouched; swinging limbs are excluded because they
@@ -3589,19 +3596,18 @@ kind appears is content, not design. See `packages/engine/src/core/settlementSpa
 `ordinarySpawnWeights`; `mods/skelly.deadvox.work-sites/military.ts`, `soldier`;
 and `mods/skelly.deadvox.scenario.holdout/holdout-destinations.libsonnet`, `occupants`.
 
-A spawn that no source gives an outfit keeps its content-selected death loot; production
-populations gain outfit mixes under #487. Explicit outfits transfer their existing trees instead:
-rerolling would duplicate or replace kit. Content owns selection so a kit change needs
-no branch on a kind id.
-See `packages/engine/src/game/session.ts`, `onDeath`. Ordinary kit does not
-bypass the loot economy: military-only loot stays restricted to site containers
+At death, the outfit items an actor still owns pass intact to its body. Rerolling
+those items would duplicate or replace kit. The actor type's death loot rolls
+independently of the outfit and drops on the ground. Whether an outfit should
+suppress or change that roll is open in #2579. See `packages/engine/src/core/inventory.ts`,
+`Inventory.retireActor`, and `packages/engine/src/game/session.ts`, `onDeath`.
+
+Production populations gain outfit mixes under #487. Ordinary kit does not bypass
+the loot economy: military-only loot stays restricted to site containers
 (`DESIGN.md`, "Loot"). A base kit item inadmissible in its corpse loot context is dead content;
 `packages/deadvox/test/content.test.ts`, "gives every actor kind only kit items its corpse can drop",
 rejects it. Validate does not enforce that rule because a loot table supplies weights,
 not a second geography authority.
-
-Production worn items wait for crowd garment drawing: invisible protection would
-contradict the baked clothes the player sees.
 
 The brute shambler uses a distinct figure so it reads as a different threat in the dark.
 Authored placements introduce that silhouette before the evolution line introduces brutes,
@@ -3616,7 +3622,13 @@ not multiply body kinds. A place need not know which bodies will appear there. E
 type limits what it can wear, so one missing slot costs only that item, not the rest of
 its outfit. The limit applies at creation, not restore: changing a body or recipe must
 not take away items already owned. See `packages/engine/src/core/schema/actors.ts`,
-`ActorSchema`, `packages/engine/src/core/wearSlotContent.ts`, `checkWearSlots`, and
+`ActorSchema`, and `packages/engine/src/core/wearSlotContent.ts`, `checkWearSlots`.
+
+The amalgam represents several people but has no single body to dress. Its outfit bag
+keeps complete copies of the place's chosen outfit as loose stock. Nothing is worn,
+drawn or protective, and searching the body finds each item once. This is an explicit
+choice for a type without wear slots, not a fallback for garments that don't fit. See
+`mods/skelly.deadvox.actors/enemies.jsonnet`, `outfitBag`, and
 `packages/engine/src/core/actorOutfits.ts`, `drawActorOutfit`.
 
 A more specific outfit source takes priority over its surroundings. Areas must not
@@ -3651,10 +3663,11 @@ by the potential of the sleep effect: fatigue and the mechanism supplying the sl
 set it, and a tranquilliser's is high. A deep, induced sleep is what makes a sleeper
 safe to search. What natural sleep does is open in #2289.
 
-Live garment drawing, protection and movement do not read explicit equipment;
-production worn items wait for matching crowd presentation. A standing enemy's stock
-is neither searchable nor player tool supply. The equipped-owner projection avoids
-scanning naked crowds on item ticks. See `packages/engine/src/core/actorSystem.ts`,
+The crowd draws owned items rather than the outfit recipe so removing gear cannot leave
+a phantom copy. The fit review in #2568 keeps the baked clothes underneath and leaves
+protection off until the body art and equipment effects can land together.
+A standing enemy's stock is neither searchable nor player tool supply. The equipped-owner
+projection avoids scanning naked crowds on item ticks. See `packages/engine/src/core/actorSystem.ts`,
 `ActorSystem.itemOwners`, and `packages/engine/src/core/inventory.ts`,
 `Inventory.placeOf` and `Inventory.carriedTools`.
 

@@ -543,16 +543,23 @@ export const authoredLayoutIssues = (layout: SiteLayoutDef, registry: Registry):
   supported(layout.player.position, '.player.position');
   checkSpawn([layout.player.position[0], layout.player.position[2]], '.player.position');
   const authoredHordes = layout.hordes ?? [];
-  const hordeType = claimed(registry.actors, 'settlementHorde');
-  if (authoredHordes.length > 0) {
+  const defaultHorde = claimed(registry.actors, 'settlementHorde');
+  const checkHordeType = (type: string | undefined, index: number) => {
+    const hordeType = type === undefined ? defaultHorde : registry.actors.get(type);
+    const path = type === undefined ? '.hordes' : `.hordes[${index}].type`;
     if (!hordeType) {
-      issues.push(['.hordes', 'missing required capability "settlementHorde"']);
+      issues.push([
+        path,
+        type === undefined ? 'missing required capability "settlementHorde"' : `no actor type "${type}"`,
+      ]);
     } else if (!hordeType.agent) {
-      issues.push(['.hordes', `horde actor type "${hordeType.id}" needs an agent`]);
+      issues.push([path, `horde actor type "${hordeType.id}" needs an agent`]);
     }
-  }
+    return hordeType;
+  };
   const hordeIds = new Set<string>();
-  authoredHordes.forEach(({ id, position }, i) => {
+  authoredHordes.forEach(({ id, type, position }, i) => {
+    const hordeType = checkHordeType(type, i);
     const path = `.hordes[${i}].position`;
     if (hordeIds.has(id)) {
       issues.push([`.hordes[${i}].id`, `horde id "${id}" is used more than once in this site`]);

@@ -74,6 +74,16 @@ describe('actor outfit admission', () => {
       }),
     ).not.toEqual([]);
   });
+  it('admits only ordered whole outfit bag counts from one to five on slotless types', () => {
+    const issues = (min: number, max: number, wearSlots: string[] = []) =>
+      validateContent({ source: 'fixture', data: { actors: [{ ...type, wearSlots, outfitBag: { min, max } }] } });
+    expect(issues(1, 5)).toEqual([]);
+    expect(issues(0, 1)).not.toEqual([]);
+    expect(issues(1, 6)).not.toEqual([]);
+    expect(issues(2, 1)).not.toEqual([]);
+    expect(issues(1, 2.5)).not.toEqual([]);
+    expect(issues(1, 5, [slot])).not.toEqual([]);
+  });
   it('refuses empty mixes and repeated outfit entries but admits an empty outfit', () => {
     expect(validateContent({ source: 'fixture', data: { actorOutfits: [{ id: empty }] } })).toEqual([]);
     for (const entries of [
@@ -336,15 +346,37 @@ describe('one actor outfit draw', () => {
     expect(actor.worn[trouserSlot]?.type).toBe('jeans');
     expect(world.inventory.locate(actor.worn[slot]!)).toEqual({ kind: 'actorWorn', actorId: id, slot });
   });
-  it('allocates no item for a missing slot and keeps the rest of the kit', () => {
+  it('gives an amalgam complete copies of the local outfit as distinct loose items and wears none', () => {
+    const world = runtime();
+    const copies = 2;
+    const amalgam = { ...registry.actors.get('amalgam')!, wearSlots: [], outfitBag: { min: copies, max: copies } };
+    const id = world.actors.add(amalgam, [100, 3, 100], undefined, mix);
+    const actor = world.actors.store.get(id)!;
+    expect(actor.outfit).toBe(outfit);
+    expect(actor.worn).toEqual({});
+    expect(actor.carry.map((item) => item.type).sort()).toEqual(
+      Array.from({ length: copies }, () => ['jacket', 'jeans', 'bandage'])
+        .flat()
+        .sort(),
+    );
+    const stock = actor.carry.map((item) => item.uid);
+    expect(new Set(stock).size).toBe(stock.length);
+    world.actors.injureVitals(id, Number.MAX_SAFE_INTEGER);
+    const body = [...world.inventory.deadBodies.values()].find((record) => record.sourceActorId === id)!;
+    expect(body.carry.map((item) => item.uid)).toEqual(stock);
+    expect(actor.carry).toEqual([]);
+  });
+  it.each(['crawler', 'leaper'])('allocates no item for a missing %s slot and keeps the rest of the kit', (kind) => {
     const world = runtime();
     const { next } = world.inventory.factory;
-    const id = world.actors.add({ ...nonHumanoid, wearSlots: [slot] }, [100, 3, 100], undefined, mix);
+    const wearSlots = [slot];
+    const figure = { ...registry.actors.get(kind)!, wearSlots, outfitBag: undefined };
+    const id = world.actors.add(figure, [100, 3, 100], undefined, mix);
     const actor = world.actors.store.get(id)!;
-    expect(actor.worn[trouserSlot]).toBeUndefined();
+    expect(Object.keys(actor.worn)).toEqual(wearSlots);
     expect(actor.worn[slot]?.type).toBe('jacket');
     expect(actor.carry.map((item) => item.type)).toEqual(['bandage']);
-    expect(world.inventory.factory.next - next).toBe(Object.keys(actor.worn).length + actor.carry.length);
+    expect(world.inventory.factory.next - next).toBe(wearSlots.length + actor.carry.length);
   });
   it('a draw stays in the mix support, including a deliberately empty outfit', () => {
     const content = {

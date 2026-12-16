@@ -1,7 +1,10 @@
 import { buildRegistry, type FigureDef, type ItemDef } from '@skelly/engine/content';
+import { fittedSoleLift } from '@skelly/engine/internal/core/actorWearFit.ts';
 import { Inventory, toggleLight } from '@skelly/engine/inventory';
-import { readyMeleePose } from '@skelly/engine/pose';
+import { type CrowdFit, readyMeleePose } from '@skelly/engine/pose';
 import { makeScale, type Vec3 } from '@skelly/engine/world';
+import { cachedWearFit, type FitBody } from '@skelly/presentation/internal/render/crowdWearFit.ts';
+import { CrowdWorn } from '@skelly/presentation/internal/render/crowdWorn.ts';
 import { Flashlight } from '@skelly/presentation/internal/render/flashlight.ts';
 import { HeldPresentation } from '@skelly/presentation/internal/render/heldPresentation.ts';
 import type { ItemLook } from '@skelly/presentation/internal/render/itemLook.ts';
@@ -9,8 +12,11 @@ import { FIGURE_PIVOT, type PlayerFigurePose } from '@skelly/presentation/intern
 import { PLAYER_SELF_MASK_LAYER } from '@skelly/presentation/internal/render/shadowFlags.ts';
 import { HeldItems, type ModelLibrary, PlayerMeshes } from '@skelly/presentation/render';
 import {
+  Box3,
   BoxGeometry,
+  DataTexture,
   Group,
+  InstancedBufferGeometry,
   Mesh,
   MeshBasicMaterial,
   type Object3D,
@@ -120,6 +126,122 @@ const library = () => {
   };
   return { available, models: models as unknown as ModelLibrary };
 };
+
+describe('crowd wear', () => {
+  const fit: CrowdFit = { bones: ['limb'], axis: 'up', centre: [0, 0, 0], size: [1, 1, 1] };
+  const figureBody = (seed: number, voxelSize: number): FitBody & { seed: number } => ({
+    bodyPlan: 'fixture',
+    seed,
+    scale: 1,
+    voxelSize,
+    bones: [
+      {
+        id: 'limb',
+        parent: null,
+        head: [0, 0, 0],
+        tail: [0, 1, 1],
+        voxels: [
+          [0, 0, 0],
+          [0, 1, 1],
+        ],
+        hull: [[0, 0, 0]],
+      },
+    ],
+  });
+
+  it('fits a frame-less tilted limb tightly around projected cubes, not its world bounds', () => {
+    const body = figureBody(1, 0.25);
+    const { matrix } = cachedWearFit(body, fit, { ...segment, at: fit.centre, pivot: fit.centre, turn: fit.centre })!;
+    const inverse = matrix.clone().invert();
+    const box = new Box3();
+    for (const centre of body.bones[0]!.voxels!) {
+      for (let corner = 0; corner < 8; corner++) {
+        const point = new Vector3(...centre);
+        for (let axis = 0; axis < 3; axis++) {
+          point.setComponent(axis, point.getComponent(axis) + ((corner & (1 << axis) ? 1 : -1) * body.voxelSize) / 2);
+        }
+        box.expandByPoint(point.applyMatrix4(inverse));
+      }
+    }
+    expect(box.getCenter(new Vector3()).length()).toBeCloseTo(0);
+    expect(box.getSize(new Vector3()).distanceTo(new Vector3(...fit.size))).toBeCloseTo(0);
+    expect(matrix.determinant()).toBeGreaterThan(0);
+    expect(new Vector3(1, 0, 0).transformDirection(matrix).x).toBeCloseTo(1);
+  });
+
+  it('lifts the pose by the sole extension of the fitted boot, including body scale', () => {
+    const body = { ...figureBody(1, 0.25), scale: 1.5 };
+    const sole: CrowdFit = { ...fit, axis: 'sole', size: [1, 2, 1] };
+    const entry = { ...segment, at: fit.centre, pivot: fit.centre, turn: fit.centre };
+    const slot = 'fixture_boot';
+    const item = { ...fixtureItem, wearable: { slot, encumbrance: 0 }, figureModels: [entry] };
+    const model = { ...base.models.get(figure.body.model)!, id: entry.model, soleLift: 0.1 };
+    const inventory = new Inventory({
+      ...registry,
+      items: new Map(registry.items).set(item.id, item),
+      models: new Map(registry.models).set(model.id, model),
+      wearSlots: new Map(registry.wearSlots).set(slot, {
+        ...registry.wearSlots.get('feet')!,
+        id: slot,
+        attachmentFrames: [entry.frame],
+        crowdFit: { [entry.frame]: sole },
+      }),
+    });
+    const { matrix } = cachedWearFit(body, sole, entry)!;
+    const bottom = new Vector3(0, -sole.size[1] / 2 - model.soleLift, 0).applyMatrix4(matrix).y;
+    const lift = fittedSoleLift(body, inventory.registry, { [slot]: inventory.create(item.id) });
+    expect(lift).toBeGreaterThan(0);
+    expect(bottom * body.scale + lift).toBeCloseTo((-body.voxelSize * body.scale) / 2);
+  });
+
+  const setup = () => {
+    const item = { ...fixtureItem, figureModels: [segment] };
+    const inventory = new Inventory({
+      ...registry,
+      items: new Map(registry.items).set(item.id, item),
+      wearSlots: new Map(registry.wearSlots).set('torso', {
+        ...registry.wearSlots.get('torso')!,
+        attachmentFrames: [segment.frame],
+        crowdFit: { [segment.frame]: fit },
+      }),
+    });
+    const crowd = new CrowdWorn({ inventory, models: library().models }, new DataTexture());
+    const equip = (row: number, body: FitBody) => crowd.sync(row, body, { torso: inventory.create(item.id) });
+    const draws = () => {
+      crowd.flush();
+      return crowd.group.children.flatMap((child) =>
+        child.visible && child instanceof Mesh && child.geometry instanceof InstancedBufferGeometry
+          ? [child.geometry.instanceCount]
+          : [],
+      );
+    };
+    return { crowd, equip, draws };
+  };
+
+  it('draws one shared look for distinct owners on different seed bodies', () => {
+    const { equip, draws } = setup();
+    const bodies = [figureBody(1, 0.2), figureBody(2, 0.4)];
+    bodies.forEach((body, index) => {
+      equip(index, body);
+    });
+    expect(draws()).toEqual([bodies.length]);
+  });
+
+  it('releases a row’s clothing before its next occupant and resets reveal on reuse', () => {
+    const { crowd, equip, draws } = setup();
+    const body = figureBody(1, 0.2);
+    equip(0, body);
+    expect(draws()).not.toHaveLength(0);
+    crowd.free(0);
+    expect(draws()).toEqual([]);
+    equip(0, body);
+    crowd.reveal(0, false);
+    expect(draws()).toEqual([]);
+    crowd.free(0);
+    equip(0, body);
+    expect(draws()).toEqual([1]);
+  });
+});
 
 describe('shared worn presentation', () => {
   it('applies every slot self-view policy after frame masking without changing the world view', () => {

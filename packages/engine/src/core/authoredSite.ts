@@ -245,12 +245,12 @@ export class AuthoredSite implements Site {
       ({ pos }) => ownerColumn(pos),
     );
     this.hordes = new ColumnIndex<HordeSpawn>(
-      (layout.hordes ?? []).map(({ id, position, releaseTarget, members }) => {
+      (layout.hordes ?? []).map(({ id, type, position, releaseTarget, members }) => {
         const pos = blocks(position);
         const outfitMix = this.outfitMixAt(pos);
         return {
           id: `${layout.id}_${id}`,
-          type: claimedId(registry.actors, 'settlementHorde'),
+          type: type ?? claimedId(registry.actors, 'settlementHorde'),
           pos,
           ...(outfitMix === undefined ? {} : { outfitMix }),
           releaseTarget: releaseTarget && blocks(releaseTarget),
