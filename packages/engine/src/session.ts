@@ -20,7 +20,14 @@ export {
 export type { DebugNoclipStep } from './game/debugNoclipStep.ts';
 export { observeRealFrame, type RealFrameObserver } from './game/frameDriver.ts';
 export type { DoorOutcome, LeaveOutcome, SitOutcome } from './game/playerSeat.ts';
-export { createSession, IDLE, PHYSICS_RATE, type Session, type SessionControls } from './game/session.ts';
+export {
+  type ActorTickPhase,
+  createSession,
+  IDLE,
+  PHYSICS_RATE,
+  type Session,
+  type SessionControls,
+} from './game/session.ts';
 export {
   createSimulationStepper,
   type InputRecording,

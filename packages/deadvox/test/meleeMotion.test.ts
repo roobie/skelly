@@ -3,7 +3,7 @@ import { safeParse } from 'valibot';
 import { expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
 
-it('requires motion on weapon attacks, the unarmed attack and zombie melee moves', () => {
+it('requires motion on weapon attacks, the unarmed attack and actor melee moves', () => {
   const registry = baseRegistry();
   const item = structuredClone(registry.items.get('kitchen_knife')!);
   const unarmed = structuredClone(registry.meleeClasses.get('fists')!);

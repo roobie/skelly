@@ -11,7 +11,7 @@ const BENCHES = [
     name: 'World benchmark',
     detail: 'Loads and streams the world at each plan entry and records frame times.',
   },
-  { bench: 'shamblers', name: 'Shambler benchmark', detail: 'Runs each count of zombies in the forest at night.' },
+  { bench: 'shamblers', name: 'Shambler benchmark', detail: 'Runs each count of shamblers in the forest at night.' },
   { bench: 'report', name: 'Benchmark report', detail: 'The results this browser has kept.' },
 ];
 // The sites a benchmark can run in; without one each benchmark keeps its own workload.

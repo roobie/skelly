@@ -676,7 +676,7 @@ describe('site launcher pages', () => {
     }
   });
 
-  it('keeps the player launcher to play choices: no development tools, benches, zombie models or folder packs', () => {
+  it('keeps the player launcher to play choices: no development tools, benches, actor models or folder packs', () => {
     const offered = firstGroups(page, URL_PARAM_PATTERN);
     for (const param of ['debug', 'bench', 'actors', 'at', 'focus']) {
       assert.equal(offered.includes(param), false, `the player launcher does not set ${param}`);

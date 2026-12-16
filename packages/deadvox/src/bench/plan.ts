@@ -4,7 +4,7 @@
 import type { ItemDef } from '@skelly/engine/content';
 import type { ActorRenderMode } from '@skelly/engine/session';
 import type { StorageStats } from '@skelly/engine/sim';
-import type { FrameStats, SampleStats } from './stats.ts';
+import type { FrameStats, SampleStats } from '../timingStats.ts';
 
 export interface BenchConfig {
   blockSize: number;
@@ -177,7 +177,7 @@ export interface ShamblerRunResult {
   active?: number;
   background?: number;
   seed: number;
-  /** Which renderer drew the zombies. */
+  /** Which renderer drew the actors. */
   actors: ActorRenderMode;
   frame: FrameStats;
   actorTick: SampleStats;

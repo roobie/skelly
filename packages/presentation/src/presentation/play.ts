@@ -254,11 +254,14 @@ import type {
   DebugRuntime,
   InputReplayStatusState,
   SkyRouteAttachment,
+  WorldCounts,
 } from './debugInterface.ts';
 import { debugTargetRay } from './debugTargetRay.ts';
 import { drawnFirearm } from './drawnFirearm.ts';
 import { drivingContextFor, isDriverCommandFor } from './driverConsumer.ts';
 import type { Engine } from './engine.ts';
+import { FrameObserver } from './frameObserver.ts';
+import { FramePhases } from './framePhases.ts';
 import { GuidedSteps } from './guidedSteps.ts';
 import { Input, isOwnInputUnlock } from './input.ts';
 import {
@@ -1016,6 +1019,7 @@ const startPlayWith = (
     focus: config.focus,
   });
   let debugTools: DebugRuntime | undefined;
+  const framePhases = new FramePhases(() => realNow());
   const spectator = new SpectatorCamera();
   /**
    * Whether the camera has left the player's eyes: the avatar stands whole where it was left, and every input that
@@ -1313,6 +1317,7 @@ const startPlayWith = (
   const session = createSession({
     registry,
     actorFigureFiles,
+    aroundActorTick: framePhases.actorTick,
     ...(options.restore
       ? {}
       : {
@@ -1590,6 +1595,7 @@ const startPlayWith = (
     instrumentRead: (entity) => session.power?.instruments(entity),
     lampReach: session.lampReach,
     physicalSolid: session.physicalSolid,
+    pointSolids: session.pointSolids,
     slopes: session.slopes,
     pileGround: { floor: session.pileFloor, version: session.restingGroundVersion },
     restingGround: {
@@ -3692,11 +3698,19 @@ const startPlayWith = (
   let probeRateAt = 0;
   let probeRateCount = 0;
   let wayAroundProbesPerSecond = 0;
+  const worldCounts = (): WorldCounts => ({
+    position: body.pos,
+    pending: streamer.pending,
+    holes: streamer.unmeshedColumns(...(viewCentre() ?? [body.pos[0], body.pos[2]]), config.radiusChunks),
+    entities: actorStore.size + [...entities.all].length + inventory.piles.size,
+    actors: actorStore.size,
+  });
   const updateDebugReadout = (now: number): void => {
     if (!debugTools || now - lastDebugUpdate < 250) {
       return;
     }
     lastDebugUpdate = now;
+    const counts = worldCounts();
     const probes = actorSystem.wayAroundProbeCount();
     if (probeRateAt > 0) {
       wayAroundProbesPerSecond = (probes - probeRateCount) / ((now - probeRateAt) / 1000);
@@ -3713,15 +3727,15 @@ const startPlayWith = (
           seed: config.seed,
           radius: config.radiusM,
           chunks: meshes.count,
-          pending: streamer.pending,
-          holes: streamer.unmeshedColumns(...(viewCentre() ?? [body.pos[0], body.pos[2]]), config.radiusChunks),
-          actors: actorStore.size,
+          pending: counts.pending,
+          holes: counts.holes,
+          actors: counts.actors,
           wayAroundProbesPerSecond,
           sounds: audio.heardSounds,
           simulationMs,
           renderMs,
           meshingQueueMs,
-          entities: actorStore.size + [...entities.all].length + inventory.piles.size,
+          entities: counts.entities,
           compression: compression.c,
           snapshotLastMs: snapshotHistory.lastMs ?? 0,
           snapshotP95Ms: snapshotHistory.p95Ms,
@@ -4228,8 +4242,19 @@ const startPlayWith = (
       document.body.style.setProperty('--buried-vignette-color', vignette.color);
     }
   };
+  const frameObserver = new FrameObserver({
+    mood: engine.mood,
+    shadows: engine.shadows,
+    phases: framePhases,
+    drawSubmission: () => view.drawSubmission,
+    worldCounts,
+    measures: () => ({ simulationRealMs: simulationMs, renderRealMs: renderMs, meshingQueueRealMs: meshingQueueMs }),
+    simulationPaused: () => sim.paused,
+    debug: () => debugTools,
+  });
   const updateFrame = (now: RealTimestamp) => {
     const workStart = realNow();
+    frameObserver.begin();
     const elapsedReal = Math.max(0, (now - last) / 1000);
     const dt = realDuration(Math.min(0.1, elapsedReal));
     frameInterval.record(now, now - last);
@@ -4262,6 +4287,7 @@ const startPlayWith = (
     debugTools?.afterSimulationStep();
     // The tools may have taken the avatar's seat or let go of it, which changes the input context.
     keyboardInput.sync();
+    const syncStart = framePhases.begin();
     const { sky } = view.syncWorld({
       calendar: sim.calendar,
       time: sim.time,
@@ -4278,10 +4304,13 @@ const startPlayWith = (
       frozen: debugTools !== undefined && (actorSystem.isFrozen || gameFrozen),
       perceptionLabels: perceptionLabelsEnabled,
     });
+    framePhases.end('syncWorld', syncStart);
+    const poseStart = framePhases.begin();
     const held = drawnFirearm(session);
     advanceVisualFeedback(dt);
     const readiness = firearmReadiness();
     view.poseFrame(cameraFrame(dt, held), $('damage'), heldFrame(dt, readiness));
+    framePhases.end('pose', poseStart);
     const bore = heldFirearmBore(readiness, held);
     updateDebugTargets(bore, now);
     debugTools?.updateTransientDraw(now);
@@ -4353,7 +4382,9 @@ const startPlayWith = (
       screenText.handling,
     );
     const continuing = finishDraw(sky, now);
-    frameWork.record(now, realNow() - workStart);
+    const workRealMs = realNow() - workStart;
+    frameWork.record(now, workRealMs);
+    frameObserver.end(now, workRealMs);
     return continuing;
   };
   const skyRoute = options.skyRoute?.({

@@ -28,8 +28,8 @@ import {
 } from '../src/bench/report.ts';
 import { benchRefusal, benchRunFromUrl, loadNextRun } from '../src/bench/run.ts';
 import { shamblerRefusalText, shamblerRunFromUrl } from '../src/bench/shamblers.ts';
-import { frameStats } from '../src/bench/stats.ts';
 import { readPageUrl } from '../src/pageUrl.ts';
+import { frameStats } from '../src/timingStats.ts';
 
 /** A bench run read the way the bench page reads it, from its query and hash. */
 const benchPage = (address: string) => {

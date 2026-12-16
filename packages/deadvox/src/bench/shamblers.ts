@@ -26,6 +26,7 @@ import type { RenderedEngine } from '@skelly/presentation/play';
 import { ActorMeshes, type ActorRenderer, applySky, MobActorMeshes } from '@skelly/presentation/render';
 import type { HashState } from '../hashState.ts';
 import { ragdollConfig } from '../product/ragdoll.ts';
+import { frameStats, sampleStats } from '../timingStats.ts';
 import { withLayoutVehicles } from './placementWorld.ts';
 import {
   ACTIVE_SHAMBLER_TARGET,
@@ -42,7 +43,6 @@ import { syncClock } from './renderClock.ts';
 import { benchSiteLabel, environment, loadNextRun, timeOfDayText } from './run.ts';
 import { findShamblerBenchPlayer } from './shamblerPlacement.ts';
 import { spawnShamblerRing } from './shamblerSpawn.ts';
-import { frameStats, sampleStats } from './stats.ts';
 
 const ACTIVE_FRAMES_PER_TICK = PHYSICS_RATE / ACTIVE_ACTOR_RATE;
 const BACKGROUND_FRAMES_PER_SLICE = PHYSICS_RATE / BACKGROUND_ACTOR_SLICE_RATE;
@@ -378,7 +378,7 @@ export const startShamblerBench = (
       phase === 'load'
         ? `loading world (${streamer.unmeshedColumns(engine.spawn.pos[0] / s, engine.spawn.pos[2] / s, config.radiusChunks)} holes)`
         : `${phase} ${Math.min(elapsed, phase === 'warmup' ? duration.warmup : duration.measure).toFixed(1)} s`,
-      `zombies ${actors?.store.size ?? 0}, player god mode on, ${interrupted ? 'tab hidden: unreliable' : 'keep tab visible'}`,
+      `actors ${actors?.store.size ?? 0}, player god mode on, ${interrupted ? 'tab hidden: unreliable' : 'keep tab visible'}`,
       `chunks ${engine.meshes.count} meshed, ${streamer.pending} pending`,
     ].join('\n');
   };

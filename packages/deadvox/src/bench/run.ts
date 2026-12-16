@@ -35,6 +35,7 @@ import { type HashState, writeHash } from '../hashState.ts';
 import { pageUrl, replacePageUrl } from '../pageUrl.ts';
 import { linkStartMod } from '../product/page.ts';
 import { ragdollConfig } from '../product/ragdoll.ts';
+import { frameStats, mean, sampleStats } from '../timingStats.ts';
 import { createBenchLightFixture } from './lightFixture.ts';
 import { withLayoutVehicles } from './placementWorld.ts';
 import {
@@ -60,7 +61,6 @@ import { applyBenchWeathering, benchDraw } from './post.ts';
 import { syncClock } from './renderClock.ts';
 import { findShamblerBenchPlayer } from './shamblerPlacement.ts';
 import { spawnShamblerRing } from './shamblerSpawn.ts';
-import { frameStats, mean, sampleStats } from './stats.ts';
 
 export interface BenchRun {
   plan: BenchConfig[];

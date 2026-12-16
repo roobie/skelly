@@ -80,7 +80,15 @@ export {
   rampTriangles,
   solidAt,
 } from './core/rampSurface.ts';
-export { faceCell, type RayAt, raycast, type SolidAt, sweepCube } from './core/raycast.ts';
+export {
+  type BoxesIn,
+  faceCell,
+  type Obstacles,
+  type RayAt,
+  raycast,
+  type SolidAt,
+  sweepCube,
+} from './core/raycast.ts';
 export { BLOCK_SIZE, chunksFor, makeScale, type Scale, standingPosition, WORLD_BOTTOM_M } from './core/scale.ts';
 export { HORDE_MEMBERS, TEMPLATE_BLOCK_SIZE } from './core/settlementSpawns.ts';
 export { placementLootContext } from './core/site.ts';

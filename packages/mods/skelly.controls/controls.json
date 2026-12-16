@@ -732,6 +732,15 @@
       ]
     },
     {
+      "id": "debug.play-perf-record",
+      "keys": [
+        {
+          "code": "KeyF",
+          "modifier": "shift"
+        }
+      ]
+    },
+    {
       "id": "debug.input-replay-import",
       "keys": [
         {
