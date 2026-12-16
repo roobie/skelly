@@ -267,4 +267,74 @@ describe('ParticipantPressure', () => {
     const restored = new ParticipantPressure(TUNING, DT, JSON.parse(JSON.stringify(before.state())));
     expect([restored.step(script[1]!), restored.step(script[2]!)]).toEqual(first.slice(1));
   });
+
+  describe('overlapping windows deciding one period while its rows wait', () => {
+    // Window 0 opens on step 3, which opens the period; window 1 opens on 5 and joins it. Window 0 commits weakly on 7
+    // and window 1 on 9 with `second`, so the period is decided on 9 and nothing before it applies.
+    const Rows = 7;
+    const Pressed: Compression = { withAnchor: 100, withoutAnchor: 20 };
+    const scriptFor = (second: number) =>
+      [
+        { open: [0], commits: [] },
+        { open: [0], commits: [] },
+        { open: [0, 1], commits: [] },
+        { open: [0, 1], commits: [] },
+        { open: [1], commits: [crush(WEAK, 0)] },
+        { open: [1], commits: [] },
+        { open: [], commits: [crush(second, 1)] },
+      ].map(({ open, commits }, index) =>
+        step(index + 3, { anchored: true, openWindows: open, commits, compression: Pressed }),
+      );
+
+    const run = (script: readonly PressureStep[], saveAfter?: number) => {
+      let pressure = new ParticipantPressure(TUNING, DT);
+      const trace: ReturnType<ParticipantPressure['state']>[] = [];
+      const outcomes = script.map((entry, index) => {
+        const outcome = pressure.step(entry);
+        trace.push(pressure.state());
+        if (index === saveAfter) {
+          pressure = new ParticipantPressure(TUNING, DT, JSON.parse(JSON.stringify(pressure.state())));
+        }
+        return outcome;
+      });
+      return { outcomes, trace };
+    };
+
+    it('holds one open period naming both windows over a pending record until the later one commits', () => {
+      const { trace, outcomes } = run(scriptFor(WEAK));
+      const between = trace.slice(2, 6);
+      expect(
+        between.some(({ period }) => period?.windows.length === 2),
+        'both windows are in the one period',
+      ).toBe(true);
+      expect(
+        between.every(({ records }) => records.length === 1),
+        'the rows wait in one record',
+      ).toBe(true);
+      expect(
+        between.every((_, index) => appliedBy(outcomes.slice(0, index + 3)).length === 0),
+        'nothing applies yet',
+      ).toBe(true);
+      expect(trace.at(-1)!.records).toEqual([]);
+    });
+
+    it.each([
+      ['a weak second window holds the trap and applies the anchor share', WEAK, 0, 100],
+      ['a strong second window releases it once and applies the share without the anchor', STRONG, 1, 20],
+    ])('%s, whichever step it is saved after', (_name, second, releases, newtons) => {
+      const script = scriptFor(second);
+      const sum = (outcomes: readonly { release: boolean; applied: readonly unknown[] }[]) => ({
+        releases: outcomes.filter(({ release }) => release).length,
+        applied: appliedBy(outcomes) as { simSeconds: number; peakNewtons: number }[],
+      });
+      const whole = sum(run(script).outcomes);
+      expect(whole.releases).toBe(releases);
+      expect(whole.applied, 'the record applies once').toHaveLength(1);
+      expect(whole.applied[0]!.simSeconds).toBeCloseTo(Rows * DT, 12);
+      expect(whole.applied[0]!.peakNewtons).toBeCloseTo(newtons / DT, 6);
+      for (let at = 0; at < script.length; at += 1) {
+        expect(sum(run(script, at).outcomes), `saved after step ${at + 3}`).toEqual(whole);
+      }
+    });
+  });
 });
