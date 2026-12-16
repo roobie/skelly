@@ -3,13 +3,13 @@ import { canonicalJsonBytes } from '@skelly/engine/internal/core/canonicalJson.t
 import type { PlayerSense } from '@skelly/engine/sim';
 import { makeScale, type SolidAt, type Vec3 } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
+import { ActorSystem } from './actorSystemFixture.ts';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
 import { dayStateAtHour } from './dayPhaseFixture.ts';
 import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { physicsFor } from './playerFixture.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
-import { ActorSystem } from './zombieSystemFixture.ts';
 
 const registry = baseRegistry();
 const SHAMBLER = registry.actors.get('shambler')!;
@@ -62,7 +62,7 @@ describe('stimulus memory', () => {
     expect(actor.body.pos[0]).toBeGreaterThan(10);
     const { stimulusAt } = actor.agent!;
     if (stimulusAt === undefined) {
-      throw new Error('Active zombie did not record the heard sound time');
+      throw new Error('Active actor did not record the heard sound time');
     }
     const deadline = stimulusAt + type.agent.stimulusMemorySimSeconds;
     const ticksBeforeExpiry = Math.ceil((deadline - time) / dt) - 1;
@@ -78,7 +78,7 @@ describe('stimulus memory', () => {
     expect(actor.agent!.lastPerceived).toBeUndefined();
   });
 
-  it('round-trips a forgotten zombie and a following horde with a fresh zombie', () => {
+  it('round-trips a forgotten actor and a following horde with a fresh actor', () => {
     const noise = noiseAtPlayer(1, 1);
     const target = () => ({ ...player([0, 1, 0]), vocalNoise: noise });
     const type = { ...SHAMBLER, agent: { ...SHAMBLER.agent!, sight: 0.01, nightSight: 0.01 } };

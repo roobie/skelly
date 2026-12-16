@@ -1,5 +1,5 @@
 import { consumed } from '../../../../tools/content/lib/built-pack.ts';
-import modelsWearables from '../models-wearables.json' with { type: 'json' };
+import modelsWearables from '../models-wearables.content.ts';
 
 const release = consumed('skelly.wearables', [modelsWearables]);
 

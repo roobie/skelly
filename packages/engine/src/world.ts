@@ -1,3 +1,4 @@
+export { wearableRecipes } from './core/actorOutfits.ts';
 export { buildingFootprint, buildingSource, placementOf } from './core/authoredPlacement.ts';
 export { AuthoredSite, type PlacedActorSpawn } from './core/authoredSite.ts';
 export { cellCondition } from './core/blockDamage.ts';
@@ -80,7 +81,15 @@ export {
   rampTriangles,
   solidAt,
 } from './core/rampSurface.ts';
-export { faceCell, type RayAt, raycast, type SolidAt, sweepCube } from './core/raycast.ts';
+export {
+  type BoxesIn,
+  faceCell,
+  type Obstacles,
+  type RayAt,
+  raycast,
+  type SolidAt,
+  sweepCube,
+} from './core/raycast.ts';
 export { BLOCK_SIZE, chunksFor, makeScale, type Scale, standingPosition, WORLD_BOTTOM_M } from './core/scale.ts';
 export { HORDE_MEMBERS, TEMPLATE_BLOCK_SIZE } from './core/settlementSpawns.ts';
 export { placementLootContext } from './core/site.ts';
@@ -97,6 +106,15 @@ export {
   SitePower,
 } from './core/sitePower.ts';
 export { type SolidBricks, worldBricks } from './core/solidBricks.ts';
+export {
+  type PointStock,
+  projectStock,
+  type StockLine,
+  type StockProvenance,
+  type StockTotal,
+  unitsByType,
+  withCorpseStock,
+} from './core/stockProjection.ts';
 export { type BlockBox, type MetreBox, rasterize, stampChunk } from './core/structure.ts';
 export { ownershipCell } from './core/templateOwnership.ts';
 export {

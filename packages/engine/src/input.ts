@@ -35,6 +35,8 @@ export {
   REFUSED_MODIFIERS,
 } from './game/bindingRegistry.ts';
 export { CrouchProneInput } from './game/crouchProneInput.ts';
+export { DRIVE_KEYS, DriveControls, type DriveKeys } from './game/driverControls.ts';
+export { createExitKey, EXIT_ACTION, type ExitKey } from './game/driverExitKey.ts';
 export {
   clearPendingInputReplay,
   decodeInputReplay,

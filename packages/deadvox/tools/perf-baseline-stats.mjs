@@ -4,7 +4,7 @@
 
 /**
  * A frame record as it comes back from the page.
- * @typedef {Pick<FrameRecord, 'now' | 'cpuMs' | 'disjoint' | 'actorDraws' | 'zombieDraws'> & {
+ * @typedef {Pick<FrameRecord, 'now' | 'cpuMs' | 'disjoint' | 'actorDraws' | 'mobDraws'> & {
  *   segments: readonly Pick<GpuSegment, 'label' | 'ms'>[];
  * }} FrameSample
  */
@@ -73,7 +73,7 @@ export function summarize(records, mode) {
       : distribution(gpu.map((frame) => Object.values(frame).reduce((a, b) => a + b, 0))),
     passes: Object.fromEntries(passNames.map((name) => [name, distribution(gpu.map((frame) => frame[name] ?? 0))])),
     actorDrawFrames: records.filter((record) => record.actorDraws > 0).length,
-    zombieDrawFrames: records.filter((record) => record.zombieDraws > 0).length,
+    mobDrawFrames: records.filter((record) => record.mobDraws > 0).length,
   };
 }
 

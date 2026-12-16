@@ -2,7 +2,9 @@ import type { FurnitureDef } from '@skelly/engine/content';
 import { CanonicalTerrain } from '@skelly/engine/internal/core/canonicalTerrain.ts';
 import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
 import { exactUnits, POWER_UNITS } from '@skelly/engine/internal/core/powerContent.ts';
-import type { PlacedPowerDevice } from '@skelly/engine/internal/core/sitePower.ts';
+import { slotPlacement } from '@skelly/engine/internal/core/showroom.ts';
+import { type PlacedPowerDevice, placementPower } from '@skelly/engine/internal/core/sitePower.ts';
+import { placedPieces } from '@skelly/engine/internal/core/templates.ts';
 import { claimed } from '@skelly/engine/inventory';
 import { decodeSave, type SaveSnapshot } from '@skelly/engine/save';
 import { createSession, IDLE } from '@skelly/engine/session';
@@ -49,18 +51,21 @@ const FUELLED = [...base.furniture.values()].find(({ power }) => (power?.fuelLit
 // cell, so a box gap counts whole cells; the short cable spans one cell's gap and no more.
 const plant = { min: [2, 1, 3] as Vec3, max: [5, 4, 8] as Vec3 };
 const shed = { min: [6, 1, 3] as Vec3, max: [9, 4, 8] as Vec3 };
-const device = (type: string, pos: Vec3, grid: string, site?: typeof plant): PlacedPowerDevice => ({
+const regions = [
+  { grid: 'plant', ...plant },
+  { grid: 'shed', ...shed },
+];
+const device = (type: string, pos: Vec3, grid: string): PlacedPowerDevice => ({
   type,
   pos,
   grid,
-  ...(site ? { site } : {}),
   entitySpec: { type, pos, size: [1, 1, 1], facing: 'n' },
 });
 const devices = [
-  device(generatorType, [3, 1, 4], 'plant', plant),
-  device(lampType, [3, 1, 6], 'plant', plant),
-  device(lampType, [7, 1, 6], 'shed', shed),
-  device(breakerType, [3, 1, 7], 'plant', plant),
+  device(generatorType, [3, 1, 4], 'plant'),
+  device(lampType, [3, 1, 6], 'plant'),
+  device(lampType, [7, 1, 6], 'shed'),
+  device(breakerType, [3, 1, 7], 'plant'),
   device(lampType, [14, 1, 14], 'yard'),
   device(builtType(FLOODLIGHT), [5, 1, 8], 'porch'),
 ];
@@ -74,7 +79,7 @@ const [generator, plantLamp, shedLamp, breaker, farLamp, porchLight] = devices a
 ];
 const batteryType = poweredType((id) => kindOf(id) === 'battery');
 /** The shed's own store, for cases whose shed holds energy. */
-const shedBattery = device(batteryType, [8, 1, 6], 'shed', shed);
+const shedBattery = device(batteryType, [8, 1, 6], 'shed');
 const cableText = claimed(base.ui, 'interface')!.screenText.cable;
 const nameOf = (placed: PlacedPowerDevice) => base.furniture.get(placed.type)!.name;
 const blockSize = 0.5;
@@ -137,6 +142,7 @@ const fixture = (
   restore?: SaveSnapshot,
   start?: ReturnType<typeof builderOf>,
   placements: readonly PlacedPowerDevice[] = devices,
+  { powerRegions, furniture } = { powerRegions: regions, furniture: placements.map(({ entitySpec }) => entitySpec!) },
 ) => {
   const world = new World();
   const chunk = new Chunk(0, 0, 0);
@@ -152,7 +158,7 @@ const fixture = (
   const source = {
     furnitureIn: (cx: number, cz: number) => {
       if (cx === 0 && cz === 0) {
-        return placements.map(({ entitySpec }) => ({ spec: entitySpec!, loot: [] }));
+        return furniture.map((spec) => ({ spec, loot: [] }));
       }
       return cx === 1 && cz === 0
         ? [
@@ -182,6 +188,7 @@ const fixture = (
     isSolid: (_x, y) => y === 0,
     isOpaque: () => false,
     powerDevices: placements,
+    powerRegions,
     controls: {
       active: () => true,
       intent: () => IDLE,
@@ -199,7 +206,7 @@ const fixture = (
   }
   session.sim.paused = false;
   const { power } = session;
-  const piece = (placed: PlacedPowerDevice): BlockEntity => session.entities.atOrigin(placed.pos)!;
+  const piece = (placed: Pick<PlacedPowerDevice, 'pos'>): BlockEntity => session.entities.atOrigin(placed.pos)!;
   const supply = (placed: PlacedPowerDevice) => power!.control(piece(placed))?.supply;
   const move = (placed: PlacedPowerDevice, to: Vec3) => {
     arrange(session.liftFurniture(piece(placed).uid), 'lift the piece');
@@ -218,7 +225,7 @@ const fixture = (
     }
     return cable;
   };
-  const lay = (from: PlacedPowerDevice, to: PlacedPowerDevice, type = CABLE) => {
+  const lay = (from: PlacedPowerDevice, to: Pick<PlacedPowerDevice, 'pos'>, type = CABLE) => {
     const cable = holdCable(type);
     arrange(session.cableControl({ operation: 'payOut', entityUid: piece(from).uid, itemUid: cable.uid }), 'pay out');
     return { cable, refusal: session.cableControl({ operation: 'connect', entityUid: piece(to).uid }) };
@@ -254,6 +261,65 @@ const fixture = (
 };
 
 describe('placed consumers and cable', () => {
+  it('wires two builds together inside an unequipped placement, apart from the live enclosing grid', () => {
+    const prop = [...registry.furniture.values()].find(({ power }) => !power)!.id;
+    const slots = (id: string, furniture: string, positions: Vec3[], grid?: string) =>
+      slotPlacement(registry, {
+        ...registry.layouts.values().next().value!,
+        id,
+        showroom: {
+          row: [0, 0, 0],
+          facing: 'n',
+          spacing: 1,
+          capacity: positions.length,
+          focusDistance: 1,
+          ...(grid ? { grid } : {}),
+          slots: positions.map((pos) => ({
+            furniture,
+            placement: { position: pos.map((cell) => cell * blockSize) as Vec3, facing: 'n' },
+          })),
+        },
+      })!;
+    const buildings = [
+      slots('pad', generatorType, [generator.pos], 'plant'),
+      slots(
+        'outer',
+        prop,
+        [
+          [5, 1, 2],
+          [9, 1, 7],
+        ],
+        'plant',
+      ),
+      slots('inner', prop, [
+        [6, 1, 3],
+        [8, 1, 6],
+      ]),
+    ];
+    const { powerDevices, powerRegions } = placementPower(registry, buildings);
+    expect(powerDevices.map(({ type }) => type)).toEqual([generatorType]);
+    const f = fixture(undefined, builderOf([FLOODLIGHT], 2), powerDevices, {
+      powerRegions,
+      furniture: buildings
+        .flatMap(placedPieces)
+        .map(({ furniture: type, pos, size, facing }) => ({ type, pos, size, facing })),
+    });
+    const first = f.build([7, 1, 4]);
+    const second = f.build([7, 1, 5]);
+    expect(first.uid).not.toBe(second.uid);
+    const check = (supply: string) => {
+      for (const light of [first, second]) {
+        expect(f.power.control(light)).toMatchObject({ enabled: true, supply });
+      }
+    };
+    check('noSupply');
+    const { cable, refusal } = f.lay(generator, first);
+    arrange(refusal, 'connect');
+    check('powered');
+    arrange(f.session.cableControl({ operation: 'takeUp', entityUid: first.uid, itemUid: cable.uid }), 'take up');
+    check('noSupply');
+  });
+
   it('wires a lamp into the grid of the building it is set down in', () => {
     const f = fixture();
     expect(f.supply(shedLamp)).toBe('noSupply');

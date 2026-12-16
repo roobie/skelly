@@ -10,6 +10,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { actionButton, copyTextOrSelect, createDebugActions, formatMeleeResult } from '../src/debug/index.ts';
 import { stepNoclip } from '../src/debug/noclip.ts';
 import { INPUT_BINDINGS } from '../src/product/controls.ts';
+import { ActorSystem } from './actorSystemFixture.ts';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { startupContent } from './baseRegistry.ts';
 import { dayStateAtHour } from './dayPhaseFixture.ts';
@@ -18,7 +19,6 @@ import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { FISTS_MELEE } from './fixtures/unarmed.ts';
 import { createPlayerBody, PLAYER, physicsFor } from './playerFixture.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
-import { ActorSystem } from './zombieSystemFixture.ts';
 
 const content = startupContent();
 const { registry } = content;
@@ -86,6 +86,7 @@ describe('debug control rows', () => {
       interactionRay: toggle,
       shadowRedraws: toggle,
       actorTypes: [{ id: 'fixture_actor', name: 'Fixture actor' }],
+      playPerf: { toggle: () => undefined, state: 'off' },
       driveSpike,
     } as unknown as Parameters<typeof createDebugActions>[0]);
     expect(actions.length).toBeGreaterThan(0);

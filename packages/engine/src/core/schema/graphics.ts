@@ -124,6 +124,8 @@ export const GraphicsTuningSchema = strictObject({
     positionWriteThresholdMetres: Positive,
     rotationWriteThresholdDegrees: pipe(number(), finite(), minValue(0.1), maxValue(180)),
   }),
+  /** The debug play recorder: frames it holds before it stops, which bounds the memory it preallocates. */
+  perfRecording: strictObject({ frameCap: pipe(number(), integer(), minValue(1)) }),
   sunShadow: pipe(
     strictObject({
       defaultReachMetres: pipe(

@@ -26,6 +26,7 @@ import type { RenderedEngine } from '@skelly/presentation/play';
 import { ActorMeshes, type ActorRenderer, applySky, MobActorMeshes } from '@skelly/presentation/render';
 import type { HashState } from '../hashState.ts';
 import { ragdollConfig } from '../product/ragdoll.ts';
+import { frameStats, sampleStats } from '../timingStats.ts';
 import { withLayoutVehicles } from './placementWorld.ts';
 import {
   ACTIVE_SHAMBLER_TARGET,
@@ -42,7 +43,6 @@ import { syncClock } from './renderClock.ts';
 import { benchSiteLabel, environment, loadNextRun, timeOfDayText } from './run.ts';
 import { findShamblerBenchPlayer } from './shamblerPlacement.ts';
 import { spawnShamblerRing } from './shamblerSpawn.ts';
-import { frameStats, sampleStats } from './stats.ts';
 
 const ACTIVE_FRAMES_PER_TICK = PHYSICS_RATE / ACTIVE_ACTOR_RATE;
 const BACKGROUND_FRAMES_PER_SLICE = PHYSICS_RATE / BACKGROUND_ACTOR_SLICE_RATE;
@@ -56,11 +56,20 @@ export interface ShamblerBenchRun {
   post: boolean;
 }
 
+/** Why the shambler bench refuses a link it cannot read; the render scale is a world bench setting only. */
+export const shamblerRefusalText = (hash: HashState): string =>
+  hash.renderScale === undefined
+    ? 'Invalid shambler benchmark parameters. Use the hash shamblers as unique positive integers up to 500 and the hash seed as a signed 32-bit integer.'
+    : 'The shambler benchmark does not take renderScale; use the world benchmark to compare render scales.';
+
 /**
  * The shambler bench's run: its counts, run index and seed from the hash. Its world and time of day are the run's
  * start (`run.ts`, `benchStartConfig`).
  */
 export const shamblerRunFromUrl = (hash: HashState): ShamblerBenchRun | undefined => {
+  if (hash.renderScale !== undefined) {
+    return undefined;
+  }
   const counts = parseShamblerCounts(hash.shamblers ?? DEFAULT_SHAMBLER_COUNTS);
   const index = hash.i ?? 0;
   const seed = parseShamblerSeed(String(hash.seed ?? 1));
@@ -369,7 +378,7 @@ export const startShamblerBench = (
       phase === 'load'
         ? `loading world (${streamer.unmeshedColumns(engine.spawn.pos[0] / s, engine.spawn.pos[2] / s, config.radiusChunks)} holes)`
         : `${phase} ${Math.min(elapsed, phase === 'warmup' ? duration.warmup : duration.measure).toFixed(1)} s`,
-      `zombies ${actors?.store.size ?? 0}, player god mode on, ${interrupted ? 'tab hidden: unreliable' : 'keep tab visible'}`,
+      `actors ${actors?.store.size ?? 0}, player god mode on, ${interrupted ? 'tab hidden: unreliable' : 'keep tab visible'}`,
       `chunks ${engine.meshes.count} meshed, ${streamer.pending} pending`,
     ].join('\n');
   };

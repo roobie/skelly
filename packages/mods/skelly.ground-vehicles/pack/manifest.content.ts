@@ -16,6 +16,7 @@ export default packManifest({
   json: ['assets/manifest.json', 'presentation/item-materials.json'],
   dependencies: [
     'skelly.audio.impact',
+    'skelly.containers',
     'skelly.firearms',
     'skelly.fuel',
     'skelly.hand-tools',

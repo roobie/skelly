@@ -6,11 +6,11 @@ import { actorLocomotionTrace, actorPoseInputFor } from '@skelly/engine/pose';
 import { ACTIVE_ACTOR_RATE, dayPhaseAt, type PlayerSense } from '@skelly/engine/sim';
 import { makeScale, type SolidAt } from '@skelly/engine/world';
 import { expect, it } from 'vitest';
+import { ActorSystem } from './actorSystemFixture.ts';
 import { baseContentSources, stackActorFigureFiles } from './baseContentFiles.ts';
 import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { physicsFor } from './playerFixture.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
-import { ActorSystem } from './zombieSystemFixture.ts';
 
 const { registry } = buildRegistry(baseContentSources());
 const type = registry.actors.get('shambler')!;

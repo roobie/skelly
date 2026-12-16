@@ -11,7 +11,7 @@ const BENCHES = [
     name: 'World benchmark',
     detail: 'Loads and streams the world at each plan entry and records frame times.',
   },
-  { bench: 'shamblers', name: 'Shambler benchmark', detail: 'Runs each count of zombies in the forest at night.' },
+  { bench: 'shamblers', name: 'Shambler benchmark', detail: 'Runs each count of shamblers in the forest at night.' },
   { bench: 'report', name: 'Benchmark report', detail: 'The results this browser has kept.' },
 ];
 // The sites a benchmark can run in; without one each benchmark keeps its own workload.
@@ -67,6 +67,8 @@ const view = (state, page) => {
           <input id="plan" type="text" autocomplete="off" required data-url-param="plan" data-state-key="plan" .value=${d.plan} ?disabled=${page.disabled('plan')} /></div>
         <div class="row"><label for="worldIndex">Start at plan entry</label>
           <input id="worldIndex" type="number" min="0" step="1" required data-url-param="i" data-state-key="worldIndex" .value=${d.worldIndex} ?disabled=${page.disabled('worldIndex')} /></div>
+        <div class="row"><label for="renderScales">Render scales (comma-separated, such as 1,0.75,0.5; each is a run, drawn with post-processing)</label>
+          <input id="renderScales" type="text" autocomplete="off" placeholder="the content's scale" data-url-param="renderScale" data-state-key="renderScales" .value=${d.renderScales} ?disabled=${page.disabled('renderScales')} /></div>
         <div class="row"><label for="shamblers">Detailed shamblers (0 disables them)</label>
           <input id="shamblers" type="number" min="0" max="500" step="1" required data-url-param="shamblers" data-state-key="shamblers" .value=${d.shamblers} ?disabled=${page.disabled('shamblers')} /></div>
         <label class="check"><input type="checkbox" data-url-param="quick" data-state-key="quick" .checked=${d.quick} ?disabled=${page.disabled('quick')} />

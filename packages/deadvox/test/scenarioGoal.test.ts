@@ -11,7 +11,7 @@ import { FIXTURE_MATERIAL, fixtureBreach, fixtureMaterialContent } from './econo
 const BUNDLED_CONTENT = startupContent();
 
 import { createSession, IDLE } from '@skelly/engine/session';
-import { formatVersion } from './snapshotTestSupport.ts';
+import { fixtureWorldOptions, formatVersion } from './snapshotTestSupport.ts';
 
 const own = buildRegistry([
   {
@@ -57,7 +57,7 @@ const registry = {
 };
 const profile = [...registry.scenarios.values()].find((scenario) => scenario.kind === 'assembledCity')!;
 const objective: Vec3 = [8, 1, 6];
-const worldOptions = { blockSize: 0.5, site: profile.id, storeys: 1, density: null };
+const worldOptions = fixtureWorldOptions(BUNDLED_CONTENT, profile.id);
 const fixture = (
   restore?: Readonly<SaveSnapshot>,
   spawn: Vec3 = [8.5, 1, 8.5],

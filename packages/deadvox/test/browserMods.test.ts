@@ -115,7 +115,7 @@ describe('browser mod admission', () => {
     expect(result.issues.get(oversized.source)?.length).toBeGreaterThan(0);
     expect(result.content.origins).toEqual(base.origins);
   });
-  it('passes the added item and winning zombie speed into the startup world', () => {
+  it('passes the added item and winning actor speed into the startup world', () => {
     const data = fixture;
     const result = evaluateMods(productModIntake, [mod(data)]);
     expect(result.canStart).toBe(true);

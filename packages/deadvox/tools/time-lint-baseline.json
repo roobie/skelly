@@ -26,7 +26,7 @@
     "bench/shamblers.ts": {
       "startedAt": 1
     },
-    "bench/stats.ts": {
+    "timingStats.ts": {
       "msMax": 2,
       "msMedian": 2,
       "msP95": 2,

@@ -1,5 +1,5 @@
 import { consumed } from '../../../../tools/content/lib/built-pack.ts';
-import modelsStructures from '../models-structures.json' with { type: 'json' };
+import modelsStructures from '../models-structures.content.ts';
 
 const release = consumed('skelly.structures', [modelsStructures]);
 
