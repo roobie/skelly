@@ -481,7 +481,7 @@ The base-building playtest, the third playtest round, is scoped in #1332.
   stock-gathering trip. Metal repair uses scrap, leaving sheet as crafting stock.
   Drawn shapes must reveal depletion at a glance; an empty stack must not look full. See
   `packages/engine/src/core/schema/furniture.ts`, `FurnitureSchema`, and
-  `packages/presentation/src/render/stockShape.ts`, `stockShapeStep`.
+  `packages/engine/src/core/stockShape.ts`, `stockShapeStep`.
   Sealed nail boxes show their count in the name, like shell boxes, so the package
   identifies its quantity before opening; see
   `packages/mods/skelly.materials/materials-items.jsonnet`, `nail_box`.
