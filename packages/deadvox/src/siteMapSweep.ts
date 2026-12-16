@@ -55,7 +55,11 @@ export const sweepSeed = (seed: number, build: () => SiteMapSite): SweepRecord =
       buildRealMs: performance.now() - started,
     };
   }
-  const buildRealMs = performance.now() - started;
+  return siteRecord(seed, site, performance.now() - started);
+};
+
+/** One seed's record from a site already built, as the map shows the seed it opened on; `buildRealMs` stays absent when the build was not timed. */
+export const siteRecord = (seed: number, site: SiteMapSite, buildRealMs?: number): SweepRecord => {
   const rows = (site.composition?.fills ?? []).flatMap(({ ask, rows: fillRows }) =>
     fillRows.map((row) => ({ ask, pool: row.pool, asked: row.asked, placed: row.placed, ...rowShortfall(row) })),
   );
@@ -73,7 +77,7 @@ export const sweepSeed = (seed: number, build: () => SiteMapSite): SweepRecord =
         outcome === 'unjoined' ? [{ road, kind, target, reason: reason ?? '' }] : [],
       ),
     ),
-    buildRealMs,
+    ...(buildRealMs === undefined ? {} : { buildRealMs }),
   };
 };
 

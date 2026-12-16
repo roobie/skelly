@@ -955,6 +955,7 @@ const show = (next: SiteMapState, placement: Placement, nextLayers: readonly Map
   sweep.shown({
     state: next,
     composed: model.composition !== undefined,
+    site: model,
     colours: valueClassColours(model.composition),
   });
   showLegend(model, generation.destinations, generation.notPlaced);

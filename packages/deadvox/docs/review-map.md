@@ -248,10 +248,15 @@ A place ask's Placed column shows a dash: a place ask that misses refuses its se
 is placed on every built seed and only its Refused count varies. The row of every
 destination shows a dash for crowded, short and refused, which belong to one ask's rows.
 
-Sweep workers load content one at a time because simultaneous module imports can exhaust
-the browser's pending requests on the dev server. Once loaded, they build seeds in parallel
-without a terrain raster. Stopping terminates the workers because a message cannot interrupt
-synchronous composition. See `src/siteMapSweepRun.ts`, `runSweep`, and `src/siteMapModel.ts`, `siteMapSite`.
+Sweep workers fetch their module graph one at a time because simultaneous imports can
+exhaust the browser's pending requests on the dev server; a worker's successor starts when
+its imports are in, so choosing content, the longer part, overlaps. They build seeds in
+parallel without a terrain raster. The seed the map already shows is read from that built
+site instead of being built again, so the first summary row needs no worker. Stopping
+terminates the workers because a message cannot interrupt synchronous composition. The
+drawer scrolls as one box with its heading pinned, since a flex `details` does not shrink its
+content slot. See `src/siteMapSweepRun.ts`, `runSweep`, `src/siteMapSweep.ts`, `siteRecord`,
+and `src/siteMapModel.ts`, `siteMapSite`.
 
 A range in the link reproduces the summary and refreshes it on content recompile. The
 range limit guards against expensive typos. A copied seed link must also keep the chosen

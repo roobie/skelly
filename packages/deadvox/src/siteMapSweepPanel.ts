@@ -4,7 +4,8 @@
 import { coverLabel } from './siteMapCover.ts';
 import { coverPercent } from './siteMapCoverShare.ts';
 import { COMPASS_POINTS } from './siteMapInspect.ts';
-import { type SweepKey, type SweepOutlier, type SweepSummary, sweepSummary } from './siteMapSweep.ts';
+import type { SiteMapSite } from './siteMapModel.ts';
+import { type SweepKey, type SweepOutlier, type SweepSummary, siteRecord, sweepSummary } from './siteMapSweep.ts';
 import type { SweepRequest } from './siteMapSweep.worker.ts';
 import { runSweep, type SweepProgress, type SweepRun } from './siteMapSweepRun.ts';
 import { parseSweep, type SiteMapState, type SweepRange } from './siteMapUrl.ts';
@@ -24,6 +25,8 @@ export interface SweepShown {
   state: SiteMapState;
   /** Whether the shown site is composed, the only kind a sweep summarises. */
   composed: boolean;
+  /** The shown seed's built site, which a sweep over it reads instead of building the seed again. */
+  site: SiteMapSite;
   /** Each value class's footprint colour, for the summary's swatches. */
   colours: ReadonlyMap<string, string>;
 }
@@ -267,7 +270,8 @@ export const sweepPanel = (host: SweepHost) => {
   };
 
   const showProgress = (progress: SweepProgress) => {
-    progressLine.textContent = progress.message ?? `${progress.records.length} of ${progress.total} seeds`;
+    const seeds = `${progress.records.length} of ${progress.total} seeds`;
+    progressLine.textContent = progress.message ?? (progress.state === 'stopped' ? `Stopped at ${seeds}` : seeds);
     stopButton.disabled = progress.state !== 'running';
     if (progress.state === 'running') {
       scheduleRender();
@@ -283,7 +287,7 @@ export const sweepPanel = (host: SweepHost) => {
 
   const stop = () => run?.sweep.stop();
 
-  const start = (state: SiteMapState, range: SweepRange) => {
+  const start = ({ state, site }: SweepShown, range: SweepRange) => {
     stop();
     const request = requestOf(state);
     const key = JSON.stringify(request);
@@ -296,12 +300,18 @@ export const sweepPanel = (host: SweepHost) => {
     run = started;
     fromInput.value = String(range.from);
     toInput.value = String(range.to);
-    started.sweep = runSweep(request, range, (progress) => {
-      if (run === started) {
-        started.progress = progress;
-        showProgress(progress);
-      }
-    });
+    const shownInRange = state.seed >= range.from && state.seed <= range.to;
+    started.sweep = runSweep(
+      request,
+      range,
+      (progress) => {
+        if (run === started) {
+          started.progress = progress;
+          showProgress(progress);
+        }
+      },
+      shownInRange ? [siteRecord(state.seed, site)] : [],
+    );
   };
 
   const clear = () => {
@@ -324,7 +334,7 @@ export const sweepPanel = (host: SweepHost) => {
       return;
     }
     host.rememberRange(range);
-    start(shown.state, range);
+    start(shown, range);
   });
   stopButton.addEventListener('click', stop);
   clearButton.addEventListener('click', () => {
@@ -363,7 +373,7 @@ export const sweepPanel = (host: SweepHost) => {
       const key = JSON.stringify(requestOf(next.state));
       const same = run && sweep && run.key === key && run.range.from === sweep.from && run.range.to === sweep.to;
       if (sweep && !same) {
-        start(next.state, sweep);
+        start(next, sweep);
       } else if (!sweep && run) {
         clear();
       } else {

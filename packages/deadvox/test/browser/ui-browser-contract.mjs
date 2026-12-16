@@ -3184,6 +3184,60 @@ try {
     'the seed the sweep names as crowded lists a crowded row',
   );
   assert.equal(new URL(mapPage.url()).searchParams.get('sweep'), '1..3', 'following an outlier keeps the sweep');
+  // Stop ends a long sweep for good: every worker it started is terminated, so no further seed is built or reported.
+  await mapPage.evaluate(() => {
+    const Original = globalThis.Worker;
+    /** @type {{ started: number; terminated: number }} */
+    const tally = { started: 0, terminated: 0 };
+    Reflect.set(globalThis, '__sweepWorkers', tally);
+    globalThis.Worker = class extends Original {
+      /** @param {ConstructorParameters<typeof Worker>} args */
+      constructor(...args) {
+        super(...args);
+        tally.started += 1;
+      }
+      /** @override */
+      terminate() {
+        tally.terminated += 1;
+        super.terminate();
+      }
+    };
+  });
+  await mapPage.fill('#sweep-from', '1');
+  await mapPage.fill('#sweep-to', '500');
+  await mapPage.click('#sweep-run');
+  await mapPage.locator('html[data-sweep="running"]').waitFor({ state: 'attached' });
+  await mapPage.click('#sweep-stop');
+  await mapPage.locator('html[data-sweep="stopped"]').waitFor({ state: 'attached' });
+  const stopped = await mapPage.evaluate(() => ({
+    workers: Reflect.get(globalThis, '__sweepWorkers'),
+    seeds: Number(document.documentElement.dataset.sweepDone),
+    line: document.querySelector('#sweep-progress')?.textContent,
+    stopDisabled: /** @type {HTMLButtonElement} */ (document.querySelector('#sweep-stop')).disabled,
+  }));
+  assert.ok(stopped.workers.started > 0, 'the long sweep started workers before Stop');
+  assert.equal(stopped.workers.terminated, stopped.workers.started, 'Stop terminates every worker the sweep started');
+  assert.ok(stopped.seeds < 500, `Stop ends the sweep before its range is done: ${stopped.seeds}`);
+  assert.ok(stopped.line?.startsWith('Stopped'), `the sweep says it stopped: ${stopped.line}`);
+  assert.ok(stopped.stopDisabled, 'a stopped sweep leaves nothing to stop');
+  // A summary taller than the drawer scrolls inside it, whatever the window's height.
+  const viewport = /** @type {{ width: number; height: number }} */ (mapPage.viewportSize());
+  await mapPage.setViewportSize({ width: viewport.width, height: 220 });
+  const drawerScroll = await mapPage.evaluate(() => {
+    const drawer = /** @type {HTMLElement} */ (document.querySelector('#sweep-drawer'));
+    drawer.scrollTop = drawer.scrollHeight;
+    const heading = /** @type {HTMLElement} */ (document.querySelector('#sweep-heading')).getBoundingClientRect();
+    const frame = drawer.getBoundingClientRect();
+    return {
+      overflows: drawer.scrollHeight > drawer.clientHeight,
+      scrolled: drawer.scrollTop > 0,
+      headingStays: heading.top >= frame.top && heading.bottom <= frame.bottom,
+    };
+  });
+  await mapPage.setViewportSize(viewport);
+  assert.ok(drawerScroll.overflows, 'the check needs a summary taller than the short drawer');
+  assert.ok(drawerScroll.scrolled, 'the sweep drawer scrolls vertically');
+  assert.ok(drawerScroll.headingStays, 'the drawer heading stays in view while the summary scrolls');
   await mapPage.evaluate(() => new Promise((drawn) => requestAnimationFrame(() => drawn(undefined))));
   const coverUrl = new URL('/map.html', stageOrigin);
   coverUrl.searchParams.set('start-mod', combinedStart);
