@@ -10,9 +10,9 @@ type Read = { readonly print: string } | { readonly present: boolean };
 /** Each read, by field and key: what a reuse must find again. */
 type Reads = Map<string, Map<ReadKey, Read>>;
 
-interface Entry<T> {
+interface Entry {
   readonly reads: Reads;
-  readonly value: T;
+  readonly value: unknown;
 }
 
 /**
@@ -28,15 +28,16 @@ interface Entry<T> {
  * the memo, so results do not depend on the order registries are asked of. Prints are kept by value object, so no
  * registry may change while the memo holds it.
  */
-export class RegistryReadMemo<T> {
-  private readonly entries = new Map<string, Entry<T>>();
+export class RegistryReadMemo {
+  private readonly entries = new Map<string, Entry>();
   private readonly prints = new WeakMap<object, string>();
   private opaque = 0;
 
-  run(registry: Registry, id: string, compute: (registry: Registry) => T): T {
+  /** `id` names one computation, whose result type the caller keeps the same on every call. */
+  run<T>(registry: Registry, id: string, compute: (registry: Registry) => T): T {
     const entry = this.entries.get(id);
     if (entry && this.unchanged(registry, entry.reads)) {
-      return entry.value;
+      return entry.value as T;
     }
     const reads: Reads = new Map();
     const value = compute(this.recording(registry, reads));

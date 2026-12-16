@@ -6,9 +6,9 @@ import { dominantSide } from '@skelly/engine/sim';
 import { CHUNK, type Vec3, worldSolid } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
 import type { MoveIntent } from './playerFixture.ts';
-import { advance, createRuntime, fixtureZombieColumn, type Runtime, registry, scale } from './snapshotTestSupport.ts';
+import { advance, createRuntime, fixtureActorColumn, type Runtime, registry, scale } from './snapshotTestSupport.ts';
 
-const column: [number, number] = [fixtureZombieColumn[0] + 10, fixtureZombieColumn[1] + 10];
+const column: [number, number] = [fixtureActorColumn[0] + 10, fixtureActorColumn[1] + 10];
 
 /** The centre of an empty fixture column and the height of the open block on its ground. */
 const groundSpot = (): Vec3 => {

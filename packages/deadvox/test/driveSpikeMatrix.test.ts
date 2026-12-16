@@ -4,7 +4,7 @@ import process from 'node:process';
 import { bundledModIdsFromUrl, selectBundledMods } from '@skelly/engine/packs';
 import { configFromUrl } from '@skelly/engine/session';
 import { countText, decimalText, hundredthsText, percentText } from '@skelly/engine/text';
-import { staticLoadShares } from '@skelly/engine/vehicles';
+import { type DriveInput, staticLoadShares } from '@skelly/engine/vehicles';
 import { CHUNK, createWorldSetup, solidAt, toChunk } from '@skelly/engine/world';
 import { ChunkMeshes } from '@skelly/presentation/render';
 import { beforeAll, expect, it } from 'vitest';
@@ -12,7 +12,7 @@ import spikeManifest from '../mods/skelly.deadvox.scenario.drive-spike/pack/mani
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
 import type { ParkedPlacement } from '../src/debug/driveSpike/carModel.ts';
 import { CONTACT_MODEL_NAMES, CONTACT_MODELS, type ContactModelName } from '../src/debug/driveSpike/contactModels.ts';
-import { type DriveInput, IDLE_INPUT, PARKED_INPUT } from '../src/debug/driveSpike/driveInput.ts';
+import { IDLE_INPUT, PARKED_INPUT } from '../src/debug/driveSpike/driveInput.ts';
 import { finishOf, LAP_LIFT_METRES, type Lap, parseLap } from '../src/debug/driveSpike/lap.ts';
 import { spreadOf as recordedSpread, type Spread } from '../src/debug/driveSpike/perfRecorder.ts';
 import { type CarPose, DEFAULT_REACH, SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';

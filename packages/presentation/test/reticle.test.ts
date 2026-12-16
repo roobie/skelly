@@ -1,9 +1,16 @@
 import { type Reticle, ReticleSchema, reticleScale } from '@skelly/thing-core/reticle';
+import { Vector2 } from 'three';
 import { safeParse } from 'valibot';
 import { describe, expect, it } from 'vitest';
-import { opticLensPass, setOpticLensUniforms } from '../src/render/opticLens.ts';
+import {
+  opticApertureUniforms,
+  opticReticleUniforms,
+  setOpticApertureUniforms,
+  setOpticReticleUniforms,
+} from '../src/render/opticSight.ts';
 
 const opticLens = { rimSoftness: 0.04, reticleAntiAliasWidth: 0.5 };
+const output = new Vector2(640, 360);
 const reticle: Reticle = {
   focalPlane: 'first',
   referenceMagnification: 8,
@@ -29,7 +36,7 @@ describe('reticle boundary', () => {
   });
 
   it('scales first-plane shader marks with power but keeps second-plane screen size fixed', () => {
-    const pass = opticLensPass(opticLens);
+    const uniforms = opticReticleUniforms(opticLens);
     const frame = {
       center: [0.5, 0.5] as const,
       reticleCenter: [0.5, 0.5] as const,
@@ -42,26 +49,24 @@ describe('reticle boundary', () => {
     const high = 6;
     for (const focalPlane of ['first', 'second'] as const) {
       const scales = [low, high].map((magnification) => {
-        setOpticLensUniforms(pass, { ...frame, magnification, reticle: { ...reticle, focalPlane } });
-        return pass.uniforms.uReticleScale!.value;
+        setOpticReticleUniforms(uniforms, { ...frame, magnification, reticle: { ...reticle, focalPlane } }, output);
+        return uniforms.uReticleScale.value;
       });
-      expect(scales[1] / scales[0]).toBe(focalPlane === 'first' ? high / low : 1);
+      expect(scales[1]! / scales[0]!).toBe(focalPlane === 'first' ? high / low : 1);
     }
-    pass.dispose();
   });
 
-  it('owns reticle buffers per pass despite three sharing typed arrays when cloning uniforms', () => {
-    const first = opticLensPass(opticLens);
-    const second = opticLensPass(opticLens);
-    for (const name of ['uReticleGeometry', 'uReticleStyle', 'uReticleColor']) {
-      expect(first.uniforms[name]!.value).not.toBe(second.uniforms[name]!.value);
+  it('owns reticle buffers per uniform set despite three sharing typed arrays when cloning uniforms', () => {
+    const first = opticReticleUniforms(opticLens);
+    const second = opticReticleUniforms(opticLens);
+    for (const name of ['uReticleGeometry', 'uReticleStyle', 'uReticleColor'] as const) {
+      expect(first[name].value).not.toBe(second[name].value);
     }
-    first.dispose();
-    second.dispose();
   });
 
   it('packs every primitive and clears the previous sight picture when no reticle is active', () => {
-    const pass = opticLensPass(opticLens);
+    const aperture = opticApertureUniforms(opticLens);
+    const uniforms = opticReticleUniforms(opticLens);
     const frame = {
       center: [0.5, 0.5] as const,
       reticleCenter: [0.5, 0.5] as const,
@@ -71,17 +76,19 @@ describe('reticle boundary', () => {
       magnifying: true,
       aperture: { aspectRatio: 1.3, exponent: 6 },
     };
-    setOpticLensUniforms(pass, { ...frame, reticle });
-    expect(pass.uniforms.uLensShape!.value.toArray()).toEqual([frame.aperture.aspectRatio, frame.aperture.exponent]);
-    expect(pass.uniforms.uReticleCount!.value).toBe(reticle.primitives.length);
-    expect(pass.uniforms.uReticleScale!.value).toBe(reticleScale(reticle, frame.magnification));
-    const buffers = ['uReticleGeometry', 'uReticleStyle', 'uReticleColor'].map((name) => pass.uniforms[name]!.value);
+    setOpticApertureUniforms(aperture, { ...frame, reticle }, null);
+    setOpticReticleUniforms(uniforms, { ...frame, reticle }, output);
+    expect(aperture.uLensShape.value.toArray()).toEqual([frame.aperture.aspectRatio, frame.aperture.exponent]);
+    expect(uniforms.uReticleCount.value).toBe(reticle.primitives.length);
+    expect(uniforms.uReticleScale.value).toBe(reticleScale(reticle, frame.magnification));
+    const names = ['uReticleGeometry', 'uReticleStyle', 'uReticleColor'] as const;
+    const buffers = names.map((name) => uniforms[name].value);
     for (const [index, primitive] of reticle.primitives.entries()) {
-      expect(Array.from(pass.uniforms.uReticleColor!.value.slice(index * 3, index * 3 + 3))).toEqual(
+      expect(Array.from(uniforms.uReticleColor.value.slice(index * 3, index * 3 + 3))).toEqual(
         primitive.color.map(Math.fround),
       );
-      const geometry = Array.from(pass.uniforms.uReticleGeometry!.value.slice(index * 4, index * 4 + 4));
-      const style = Array.from(pass.uniforms.uReticleStyle!.value.slice(index * 3, index * 3 + 3));
+      const geometry = Array.from(uniforms.uReticleGeometry.value.slice(index * 4, index * 4 + 4));
+      const style = Array.from(uniforms.uReticleStyle.value.slice(index * 3, index * 3 + 3));
       if (primitive.kind === 'line') {
         expect(geometry).toEqual([...primitive.from, ...primitive.to].map(Math.fround));
         expect(style).toEqual([2, 0, primitive.width].map(Math.fround));
@@ -94,11 +101,13 @@ describe('reticle boundary', () => {
         );
       }
     }
-    setOpticLensUniforms(pass, frame);
-    expect(pass.uniforms.uReticleCount!.value).toBe(0);
-    for (const [index, name] of ['uReticleGeometry', 'uReticleStyle', 'uReticleColor'].entries()) {
-      expect(pass.uniforms[name]!.value).toBe(buffers[index]);
+    setOpticReticleUniforms(uniforms, frame, output);
+    expect(uniforms.uReticleCount.value).toBe(0);
+    for (const [index, name] of names.entries()) {
+      expect(uniforms[name].value).toBe(buffers[index]);
     }
-    pass.dispose();
+    setOpticReticleUniforms(uniforms, { ...frame, reticle }, output);
+    setOpticReticleUniforms(uniforms, undefined, output);
+    expect(uniforms.uReticleCount.value, 'no optic sight picture draws no marks').toBe(0);
   });
 });

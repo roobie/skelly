@@ -657,7 +657,7 @@ describe('real pump ammunition', () => {
     const bytes = await encodeSave(saved, {
       generation: 1,
       version,
-      worldOptions: { blockSize: 0.5, site: 'testHouse', storeys: 1, density: 0.75 },
+      worldOptions: { blockSize: 0.5, startId: 'testhouse', site: 'testHouse', storeys: 1, density: 0.75 },
     });
     const decoded = await decodeSave(bytes, { version, contentLookup: () => true });
     const restored = Inventory.restoreState(f.inventory.registry, decoded.snapshot.character.inventory);

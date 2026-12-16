@@ -266,6 +266,7 @@ describe('cargo space', () => {
       massKg: 1,
       centreOfMass: [0, 0, 0],
       collision: [snapBox(lattice, box)],
+      pieces: [],
       datums: {},
       lattice,
       ...extra,

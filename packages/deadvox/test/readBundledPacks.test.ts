@@ -10,7 +10,7 @@ import { admitPacks, compareCodeUnits, packContentHash } from '@skelly/engine/pa
 import { expect, it } from 'vitest';
 import { consumed } from '../../../tools/content/lib/built-pack.ts';
 import { packManifest } from '../../../tools/content/lib/pack-manifest.ts';
-import { compileJsonnetFile } from '../../../tools/jsonnet/index.mjs';
+import { usedModels } from '../../../tools/content/lib/used-models.ts';
 import { validate } from '../src/cli/validate.ts';
 import { bundledPacks } from '../src/product/packs.ts';
 import { declaredAssetGlobsPlugin } from '../tools/declaredAssetGlobsPlugin.ts';
@@ -385,16 +385,15 @@ it('leaves an unconsumed released model or take installed without declaring or h
       mkdirSync(join(root, 'built/fixture.built', path, '..'), { recursive: true });
       writeFileSync(join(root, 'built/fixture.built', path), path.endsWith('.json') ? '{}' : 'unused');
     }
-    const jsonnetSource = join(root, 'rows.jsonnet');
-    writeFileSync(
-      jsonnetSource,
-      `local select = import 'tools/jsonnet/lib/used-models.libsonnet';
-       local index = [{id: 'built', file: '${MODEL}', extra: '${auxiliary}'}, {id: 'unused', file: '${unusedModel}'}];
-       {models: select(index, [{items: [{model: 'built'}]}]),
-         actorFigures: [{id: 'fixture', body: '${body}', clips: '${clips}', mesh: '${MODEL}'}],
-         sounds: [{id: 'fixture_clink', variants: ['${take}']}]}`,
-    );
-    const admitted = JSON.parse(compileJsonnetFile(jsonnetSource));
+    const index = [
+      { id: 'built', file: MODEL, extra: auxiliary },
+      { id: 'unused', file: unusedModel },
+    ];
+    const admitted = {
+      models: usedModels(index, [{ items: [{ model: 'built' }] }]),
+      actorFigures: [{ id: 'fixture', body, clips, mesh: MODEL }],
+      sounds: [{ id: 'fixture_clink', variants: [take] }],
+    };
     const selected = consumed('fixture.built', [admitted], release);
     const manifest = packManifest({
       id: 'fixture.built',
