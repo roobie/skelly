@@ -2919,15 +2919,42 @@ try {
   await mapShows(7, mapSites.first.site, 'the next-seed key');
   const coverSwitch = mapPage.locator('#layers input[value="cover"]');
   const disclosure = mapPage.locator('#cover-progress');
+  // A preview is replaced by the finished raster at any moment, so the disclosure is read in the observer's microtask,
+  // in the same turn as the draw that set the preview, never in a later browser call.
+  const watchOverviews = () =>
+    mapPage.evaluate(() => {
+      if (Reflect.has(globalThis, '__coverOverviews')) {
+        return;
+      }
+      /** @type {Record<string, boolean>} */
+      const seen = {};
+      Reflect.set(globalThis, '__coverOverviews', seen);
+      const map = /** @type {HTMLElement} */ (document.querySelector('#map'));
+      const label = /** @type {HTMLElement} */ (document.querySelector('#cover-progress'));
+      const observer = new MutationObserver(() => {
+        const seed = map.dataset.coverPreview;
+        if (seed !== undefined && map.dataset.coverSeed === undefined && !(seed in seen)) {
+          seen[seed] = label.getClientRects().length > 0;
+        }
+      });
+      observer.observe(map, { attributes: true, attributeFilter: ['data-cover-preview'] });
+    });
   /** @param {string} seed */
   const overview = async (seed) => {
-    await mapPage.locator(`#map[data-cover-preview="${seed}"]:not([data-cover-seed])`).waitFor();
-    assert.ok(await disclosure.isVisible(), 'sample marks disclose that full cover is still rendering');
+    await waitFor(
+      () => mapPage.evaluate((wanted) => Reflect.get(globalThis, '__coverOverviews')?.[wanted] !== undefined, seed),
+      `the review map shows a cover overview for seed ${seed}`,
+    );
+    assert.ok(
+      await mapPage.evaluate((wanted) => Reflect.get(globalThis, '__coverOverviews')?.[wanted], seed),
+      'sample marks disclose that full cover is still rendering',
+    );
   };
   const noCover = async () => {
     await mapPage.locator('#map:not([data-cover-preview]):not([data-cover-seed])').waitFor();
     assert.ok(await disclosure.isHidden(), 'no sampling label remains without cover');
   };
+  await watchOverviews();
   await coverSwitch.check();
   await mapPage.selectOption('#site', mapSites.second.site);
   await overview('7');
@@ -2935,6 +2962,36 @@ try {
   await mapPage.goBack();
   await mapShows(7, mapSites.first.site, 'going back');
   await noCover();
+  // Going back to a map without cover must not start the cover it leaves behind: its sampling allocates the raster.
+  // The site is one that has cover, since a site without it never samples.
+  await coverSwitch.uncheck();
+  await mapPage.selectOption('#site', mapSites.second.site);
+  await mapShows(7, mapSites.second.site, 'picking the cover site again');
+  await mapPage.click('#seed-next');
+  await mapShows(8, mapSites.second.site, 'the next seed on the cover site');
+  await coverSwitch.check();
+  await mapPage.locator('#map[data-cover-preview="8"], #map[data-cover-seed="8"]').waitFor();
+  await mapPage.evaluate(() => {
+    const probe = { builds: 0 };
+    Reflect.set(globalThis, '__coverProbe', probe);
+    const create = CanvasRenderingContext2D.prototype.createImageData;
+    CanvasRenderingContext2D.prototype.createImageData = /** @type {typeof create} */ (
+      /** @this {CanvasRenderingContext2D} @param {any[]} args */ function (...args) {
+        if (new Error('cover build probe').stack?.includes('renderCover')) {
+          probe.builds += 1;
+        }
+        return Reflect.apply(create, this, args);
+      }
+    );
+  });
+  await mapPage.goBack();
+  await mapShows(7, mapSites.second.site, 'going back to the map without cover');
+  await noCover();
+  assert.equal(
+    await mapPage.evaluate(() => Reflect.get(globalThis, '__coverProbe').builds),
+    0,
+    'going back builds no cover it does not show',
+  );
   // A composed site lists its destinations; a row zooms to its footprint and pins its card. The list is drawn with the
   // layout, before the terrain render, so the step waits on it alone.
   const composedUrl = new URL('/map.html', stageOrigin);
@@ -3157,6 +3214,7 @@ try {
     return false;
   });
   assert.ok(groundCard, 'ground hover gives a swept cover class and its inputs even with the layer off');
+  await watchOverviews();
   await coverSwitch.check();
   await overview('1');
   assert.equal(new URL((await coverLink.getAttribute('href')) ?? '').searchParams.get('layers'), 'cover');
@@ -3165,7 +3223,7 @@ try {
   await coverSwitch.uncheck();
   await noCover();
   await coverSwitch.check();
-  await overview('2');
+  await mapPage.locator('#map[data-cover-preview="2"], #map[data-cover-seed="2"]').waitFor();
   await mapPage.locator('html[data-ready="true"]').waitFor({ state: 'attached' });
   await mapPage.click('#slice-down');
   await mapPage.locator('#slice-surface:enabled').waitFor();

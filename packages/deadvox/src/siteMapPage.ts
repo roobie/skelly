@@ -918,7 +918,8 @@ const place = (placement: Placement, previous: SiteMapBounds | undefined, next: 
  * last good map in place, so a mistyped site or a broken content edit costs nothing already drawn. Returns whether
  * `next` is now shown.
  */
-const show = (next: SiteMapState, placement: Placement): boolean => {
+/** Builds `next`; `nextLayers` are the layers it opens with, so cover it does not ask for is never started. */
+const show = (next: SiteMapState, placement: Placement, nextLayers: readonly MapLayer[] = [...layers]): boolean => {
   let model: SiteMapModel;
   try {
     model = siteMapModel(contentFor(next), next);
@@ -932,6 +933,7 @@ const show = (next: SiteMapState, placement: Placement): boolean => {
   const previous = generation;
   previous?.controller.abort(new DOMException('Replaced by another map', 'AbortError'));
   state = next;
+  layers = new Set(nextLayers);
   generation = {
     model,
     destinations: destinations(model),
@@ -1220,7 +1222,7 @@ if (overlay) {
       layers: [...layers],
       sweep: state.sweep && 'refused' in state.sweep ? undefined : state.sweep,
     });
-    if (show(next, savedViewport(event.state) ?? (next.site === state.site ? 'rebase' : 'fit'))) {
+    if (show(next, savedViewport(event.state) ?? (next.site === state.site ? 'rebase' : 'fit'), next.layers)) {
       showView(next.view);
       showLayers(next.layers);
     } else {
