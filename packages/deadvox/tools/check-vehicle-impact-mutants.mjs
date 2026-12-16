@@ -322,11 +322,13 @@ const FAILED_LINE = /(×|FAIL)/;
 for (const { name, edits, source, from, to, run, caught } of chosen) {
   // Mutants share the source tree, so each is applied, run and undone before the next.
   const changes = edits ?? [{ source, from, to }];
+  const sources = [...new Set(changes.map((change) => change.source))];
   // biome-ignore lint/performance/noAwaitInLoops: one mutated file at a time.
-  const originals = await Promise.all(changes.map((change) => readFile(change.source, 'utf8')));
-  const mutated = new Map(changes.map((change, index) => [change.source, originals[index]]));
+  const texts = await Promise.all(sources.map((path) => readFile(path, 'utf8')));
+  const originals = new Map(sources.map((path, index) => [path, texts[index] ?? '']));
+  const mutated = new Map(originals);
   for (const change of changes) {
-    const text = mutated.get(change.source);
+    const text = mutated.get(change.source) ?? '';
     assert.equal(text.split(change.from).length, 2, `${name}: mutate exactly one place`);
     mutated.set(
       change.source,
@@ -344,6 +346,6 @@ for (const { name, edits, source, from, to, run, caught } of chosen) {
     );
     process.stdout.write(`VEHICLE_IMPACT_MUTANT caught: ${name} -> ${caught}\n`);
   } finally {
-    await Promise.all(changes.map((change, index) => writeFile(change.source, originals[index])));
+    await Promise.all([...originals].map(([path, text]) => writeFile(path, text)));
   }
 }

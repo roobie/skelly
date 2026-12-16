@@ -53,6 +53,10 @@ re-solve reuses the step's decision. Only a component with a person gets soft CC
 Speed is not predicted but enforced: a step that leaves a body or its path past the travel ceiling is rejected before it
 is accepted and takes the joint fallback, so the reach radius, which assumes the ceiling, can never be outrun.
 
+A build the decision selects is also held to the build bound, half the ceiling, its linear and angular velocity scaled
+together: the soft CCD prediction covers a body only up to that bound, so a faster build near a person would be let
+through instead of slowed. A build with nobody near is never held, so a lone car is untouched.
+
 Soft CCD rather than hard CCD, because the solver predicts contact from a body's own velocity at the start of the
 step. A body launched at rest beside a wall has no contact with it, however hard a build pushes it in that same solve;
 the layer relaunches such a body with the velocity the solve gave it, so the second solve sees the wall coming.
@@ -91,9 +95,18 @@ of what the layer keeps clear: a hatchback spun faster than that sinks a grown p
 ## Known gaps
 
 - Pressure is read for one person; groups are refused rather than compressed.
-- A build that is over the speed bound near people is not held, only the ceiling rejects it.
 - The jointed contact model has no impact layer.
 - The contact models' internal state is not part of a layer state, so a continuation from a fresh harness is only as good
-  as the rigid bench.
+  as the rigid bench. Even there a fresh solver has lost the contact impulses it warm-started from, so the bench
+  compares decisions and identities exactly and numbers only to the solver's noise.
+- A person a slow build already presses against a wall the engine alone knows is squeezed past the solver's allowance
+  before the fallback takes over, and a fitting moved into a person by the host can pass through them
+  (`test/vehicleImpactFallback.test.ts`, the cases marked as known failures); a moving fitting on a build that is not
+  itself moving does not put a person in the solve.
+- When a person is pressed into another against a wall, the fallback takes only the people the refusal names, so a
+  build touching only the first is not held.
+- The engine's world has no geometry of a build, so what the engine does with a person's interval after the fallback is
+  not benched.
+- The live game does not yet add participants to the layer, so no look fixture exists for it.
 - The cross-engine agreement of the person scenario is carried by the existing replay stage in
   `test/browser/vehicle-driving.mjs`, `runContactReplays`; it was not run for this change.
