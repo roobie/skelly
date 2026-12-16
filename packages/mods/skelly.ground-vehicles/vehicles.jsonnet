@@ -968,6 +968,7 @@ local cabOverBeam(wheel, arch) = {
     import 'packages/skelly-assets/built/skelly.ground-vehicles/things/turret_hatch.model.json',
     import 'packages/skelly-assets/built/skelly.ground-vehicles/things/smoke_launcher_81mm.model.json',
     import 'packages/skelly-assets/built/skelly.ground-vehicles/things/apc_cupola.model.json',
+    import 'packages/skelly-assets/built/skelly.ground-vehicles/things/apc_driver_hatch.model.json',
     import 'packages/skelly-assets/built/skelly.ground-vehicles/things/apc_hatch.model.json',
     import 'packages/skelly-assets/built/skelly.ground-vehicles/things/apc_engine_deck.model.json',
     import 'packages/skelly-assets/built/skelly.ground-vehicles/things/engine_v8_turbo_diesel.model.json',
@@ -1393,6 +1394,7 @@ local cabOverBeam(wheel, arch) = {
     part('turret_hatch', 'Troop carrier turret hatch', [6, 6], ['protection'], opening=opens.hatch),
     part('smoke_launcher_81mm', '81 mm smoke launcher', [2, 2], []),
     part('apc_cupola', 'Commander cupola', [6, 6], ['glazing', 'protection']),
+    part('apc_driver_hatch', 'Troop carrier driver hatch', [6, 6], ['entry', 'protection'], opening=opens.hatch),
     part('apc_hatch', 'Troop carrier hatch', [6, 6], ['entry', 'protection'], opening=opens.hatch),
     part('apc_engine_deck', 'Troop carrier engine deck', pileSize, ['protection']),
     engine('engine_v8_turbo_diesel', 'V8 turbo diesel engine', pileSize, voices.engines.dieselV8, {

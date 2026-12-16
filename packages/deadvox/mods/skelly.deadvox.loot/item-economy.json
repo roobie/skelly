@@ -3115,6 +3115,12 @@
       "usage": []
     },
     {
+      "id": "apc_driver_hatch",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
       "id": "apc_hatch",
       "notLoot": false,
       "tiers": [],
