@@ -38,7 +38,7 @@ import {
 } from './items.ts';
 import { type Pose, rotatedSize, rotationOf, type Tip } from './orientation.ts';
 import { type Body, bodyOverlapsBlock } from './physics.ts';
-import type { WorldBox } from './plantInstruments.ts';
+import type { WorldBox } from './powerInstruments.ts';
 import { BLOCK_SIZE } from './scale.ts';
 import type { BoardingDef, DoorLockDef, InventoryTuningDef, PartBlueprintDef } from './schema.ts';
 import { shapeBlocks } from './shapeSolid.ts';

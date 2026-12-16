@@ -561,6 +561,7 @@ describe('part-gated module sources', () => {
     const { inventory, power } = plant([first]);
     const entity = housing(inventory, first);
     expect(power.instruments(entity)).toEqual({
+      kind: 'plant',
       enabled: true,
       producing: false,
       band: undefined,
@@ -574,6 +575,7 @@ describe('part-gated module sources', () => {
     const before = inventory.snapshotState();
     const powerBefore = power.network.snapshot();
     expect(power.instruments(entity)).toEqual({
+      kind: 'plant',
       enabled: true,
       producing: true,
       band: conditionBand(plantRegistry, Math.min(...conditions)),
@@ -614,6 +616,7 @@ describe('part-gated module sources', () => {
       conditionBand(instrumentRegistry, required.condition),
     );
     expect(power.instruments(entity)).toEqual({
+      kind: 'plant',
       enabled: true,
       producing: true,
       band: conditionBand(instrumentRegistry, required.condition),
@@ -623,6 +626,7 @@ describe('part-gated module sources', () => {
     const control = power.control(entity)!;
     power.network.setEnabled(simTimestamp(0), control.id, false);
     expect(power.instruments(entity)).toEqual({
+      kind: 'plant',
       enabled: false,
       producing: false,
       band: undefined,
@@ -635,11 +639,12 @@ describe('part-gated module sources', () => {
     const { inventory, power } = plant([first]);
     fitCore(inventory, first, 'core');
     const entity = housing(inventory, first);
-    expect(power.instruments(entity)?.producing).toBe(true);
+    expect(power.instruments(entity)).toMatchObject({ kind: 'plant', producing: true });
     const { durability } = inventory.entities.defOf(entity).breach;
     expect(inventory.entities.bash(entity, { strength: durability, kind: 'blunt' })).toBe('ruined');
     expect(inventory.entities.stands(entity)).toBe(true);
     expect(power.instruments(entity)).toEqual({
+      kind: 'plant',
       enabled: true,
       producing: false,
       band: undefined,

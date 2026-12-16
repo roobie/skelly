@@ -651,7 +651,8 @@ it('redraws the open review when its housing stops producing and reach stands st
   const drawn: (boolean | undefined)[] = [];
   const { update, close } = review(runtime, piece, {
     depiction: (entity) => {
-      drawn.push(runtime.session.power!.instruments(entity)?.producing);
+      const reading = runtime.session.power!.instruments(entity);
+      drawn.push(reading?.kind === 'plant' ? reading.producing : undefined);
       return { model: new Group(), dispose: () => undefined };
     },
   });

@@ -4,6 +4,7 @@ import type { BlockEntity, EntitySpec } from './blockEntities.ts';
 import { claimed } from './capabilities.ts';
 import type { ClockSettings } from './clock.ts';
 import { ColumnIndex, envelopeColumns } from './columnIndex.ts';
+import { batteryCharge } from './consumable.ts';
 import type { Registry } from './content.ts';
 import { toChunk, type Vec3 } from './coords.ts';
 import { coreMessage } from './coreText.ts';
@@ -14,9 +15,9 @@ import type { Inventory, Target } from './inventory.ts';
 import { type ConditionBand, conditionBand, type Item } from './items.ts';
 import { takeBackTarget } from './options.ts';
 import { type Rotation, rotatedPoint, rotatedSize, rotationOf } from './orientation.ts';
-import { POWER_SWITCH_PART } from './plantInstruments.ts';
 import { type PowerDeviceState, type PowerLink, PowerNetwork, type PowerState } from './power.ts';
 import { exactUnits, POWER_UNITS, type PowerDeviceDef } from './powerContent.ts';
+import { CHARGER_START_PART, facePoint, POWER_SWITCH_PART } from './powerInstruments.ts';
 import type { SoundId } from './soundEvents.ts';
 import { type Placement, placedPieces, placementBounds } from './templates.ts';
 import type { SimTimestamp } from './time.ts';
@@ -106,6 +107,34 @@ export interface PowerRegion extends Box {
 interface Region extends PowerRegion {
   readonly volume: number;
 }
+
+/** What a housing's instruments show of a source: the switch intent apart from production, and its parts and grid. */
+export interface PlantReading {
+  readonly kind: 'plant';
+  /** The switch intent, which a switch's pose shows; apart from whether the source produces. */
+  readonly enabled: boolean;
+  readonly producing: boolean;
+  readonly band: ConditionBand | undefined;
+  readonly failures: ReturnType<typeof requirementFailures>;
+  /** The grid's load, as `gridLoad` reads it. */
+  readonly load: number;
+}
+
+/** What a charger's instruments show: its switch intent, its job's progress, its wiring, its cell and its latch. */
+export interface ChargerReading {
+  readonly kind: 'charger';
+  readonly enabled: boolean;
+  /** Whether the job advances now, as `SitePower.working` answers it. */
+  readonly charging: boolean;
+  /** Whether wiring reaches it, whatever its switch says. */
+  readonly wired: boolean;
+  /** The held cell's energy as a share of its capacity; undefined with no chargeable cell. */
+  readonly cell: number | undefined;
+  /** Whether a job is set, which the START button latches in. */
+  readonly job: boolean;
+}
+
+export type PowerReading = PlantReading | ChargerReading;
 
 /** A cable as one of its two pieces sees it (`src/core/blockEntities.ts`, `LaidCable`). */
 export interface CableView {
@@ -387,10 +416,16 @@ export class SitePower {
       this.modules.add(id);
     }
     const lamps: Lamp[] = [];
-    if (spec.instruments) {
-      const { position, color, intensity, radius } = spec.instruments.run;
-      const offset = position.map((value, axis) => value + spec.instruments!.offset[axis]!) as Vec3;
-      lamps.push({ id, member, offset, shine: { color, intensity, radius }, lit: () => this.network.isProducing(id) });
+    const look = spec.instruments;
+    if (look) {
+      const { position, color, intensity, radius } = look.kind === 'plant' ? look.run : look.lamp;
+      lamps.push({
+        id,
+        member,
+        offset: facePoint(look, position),
+        shine: { color, intensity, radius },
+        lit: () => this.working(id),
+      });
     }
     if (spec.light) {
       const { offset, ...shine } = spec.light;
@@ -782,34 +817,51 @@ export class SitePower {
   }
 
   /**
-   * The control a use aimed at `part` of a piece works. A piece whose instruments carry a switch is worked only at the
-   * switch, because the switch is the thing the player operates (`packages/deadvox/docs/holdout.md`, "Plant instruments").
-   * A consumer with pockets is opened by a use, and switched on its opened surface instead.
+   * Whether a device does its work now, from the one answer the simulation advances by: a source produces, and a
+   * consumer is served, which is exactly the set `PowerWork.settle` advances (`src/core/power.ts`, `PowerNetwork.run`).
+   * Every lamp and reading that says "working" reads it, so none rebuilds a predicate from switch, wiring and job.
    */
-  controlAt(entity: BlockEntity, part: FurniturePart | undefined): PowerControl | undefined {
-    const switched = this.registry.furniture.get(entity.type)?.power?.instruments?.switch !== undefined;
-    const control = this.control(entity);
-    if ((control?.supply !== undefined && entity.pockets) || (switched && part !== POWER_SWITCH_PART)) {
-      return undefined;
-    }
-    return control;
+  private working(id: string): boolean {
+    const { type } = this.members.get(id)!;
+    const { kind } = this.registry.powerDevices.get(this.registry.furniture.get(type)!.power!.device)!;
+    return kind === 'consumer' ? this.network.isPowered(id) : this.network.isProducing(id);
   }
 
-  instruments(entity: BlockEntity):
-    | {
-        /** The switch intent, which a switch's pose shows; apart from whether the source produces. */
-        readonly enabled: boolean;
-        readonly producing: boolean;
-        readonly band: ConditionBand | undefined;
-        readonly failures: ReturnType<typeof requirementFailures>;
-        /** The grid's load, as `gridLoad` reads it. */
-        readonly load: number;
-      }
-    | undefined {
+  /**
+   * The control a use aimed at `part` of a piece works. A piece whose instruments carry a switch is worked only at the
+   * switch, because the switch is the thing the player operates (`packages/deadvox/docs/electricity.md`,
+   * "Instruments"); any other part of it, a charger's body included, keeps the ordinary use, which opens what holds
+   * pockets. A switchless consumer with pockets is switched on its opened surface instead.
+   */
+  controlAt(entity: BlockEntity, part: FurniturePart | undefined): PowerControl | undefined {
+    const control = this.control(entity);
+    if (this.registry.furniture.get(entity.type)?.power?.instruments?.switch !== undefined) {
+      return part === POWER_SWITCH_PART ? control : undefined;
+    }
+    return control?.supply !== undefined && entity.pockets ? undefined : control;
+  }
+
+  /**
+   * What a use aimed at a charger's START button does: `start` while no job is set, `stop` while one is, so the
+   * latching button is worked like it sits. Undefined anywhere else.
+   */
+  startAt(entity: BlockEntity, part: FurniturePart | undefined): 'start' | 'stop' | undefined {
+    if (part !== CHARGER_START_PART || this.chargerId(entity) === undefined) {
+      return undefined;
+    }
+    return entity.charging ? 'stop' : 'start';
+  }
+
+  /** Reads what a power piece's instruments draw; the kind of the piece's look picks the reading. */
+  instruments(entity: BlockEntity): PowerReading | undefined {
     const id = this.idOf(entity);
     const enabled = id === undefined ? undefined : this.network.enabled(id);
     if (id === undefined || enabled === undefined) {
       return undefined;
+    }
+    const look = this.registry.furniture.get(entity.type)?.power?.instruments;
+    if (look?.kind === 'charger') {
+      return this.chargerReading(entity, id, enabled);
     }
     const requires = this.registry.furniture.get(entity.type)?.power?.requires ?? [];
     const view = this.inventory?.entities.housingView(entity) ?? [];
@@ -822,7 +874,21 @@ export class SitePower {
             Math.min(...requires.map(({ slot }) => view.find((entry) => entry.slot === slot)!.part!.condition)),
           )
         : undefined;
-    return { enabled, producing, band, failures, load: this.gridLoad(entity)! };
+    return { kind: 'plant', enabled, producing, band, failures, load: this.gridLoad(entity)! };
+  }
+
+  private chargerReading(entity: BlockEntity, id: string, enabled: boolean): ChargerReading {
+    const spec = this.registry.furniture.get(entity.type)!.charger!;
+    const item = entity.pockets?.[spec.pocket]?.[0]?.item;
+    const charge = item && batteryCharge(this.registry, item);
+    return {
+      kind: 'charger',
+      enabled,
+      charging: this.working(id),
+      wired: this.wired.has(id) && this.available(id),
+      cell: charge && charge.energy / charge.capacity,
+      job: entity.charging !== undefined,
+    };
   }
 
   chargerId(entity: BlockEntity): string | undefined {

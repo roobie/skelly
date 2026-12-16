@@ -1,7 +1,7 @@
 import { simSeconds } from '@skelly/engine/sim';
 import { OrthographicCamera, Vector3 } from 'three';
 import { expect, it } from 'vitest';
-import { createPlantInstrument } from '../src/render/plantInstruments.ts';
+import { createPlantInstrument } from '../src/render/powerInstruments.ts';
 
 type Look = Parameters<typeof createPlantInstrument>[0];
 type Anchors = NonNullable<Parameters<typeof createPlantInstrument>[2]>;
@@ -67,9 +67,9 @@ it('poses the switch by the switch intent, not by whether the source produces', 
   const instrument = createPlantInstrument({ ...fixtureLook(), switch: { on: box, off: box } }, [band]);
   const shown = () => ['on', 'off'].map((pose) => instrument.group.getObjectByName(`switch:${pose}`)?.visible);
   try {
-    instrument.update({ enabled: true, producing: false, band: undefined, failures: [], load: 0 }, 0);
+    instrument.update({ kind: 'plant', enabled: true, producing: false, band: undefined, failures: [], load: 0 }, 0);
     expect(shown()).toEqual([true, false]);
-    instrument.update({ enabled: false, producing: false, band: undefined, failures: [], load: 0 }, 0);
+    instrument.update({ kind: 'plant', enabled: false, producing: false, band: undefined, failures: [], load: 0 }, 0);
     expect(shown()).toEqual([false, true]);
   } finally {
     instrument.dispose();
@@ -91,7 +91,7 @@ it('turns the load needle along its scale up to full load and rests it on the ov
   const instrument = createPlantInstrument({ ...fixtureLook(), gauge }, [band]);
   const needle = instrument.group.getObjectByName('gauge-needle')!;
   const degrees = (load: number) => {
-    instrument.update({ enabled: true, producing: true, band, failures: [], load }, 0);
+    instrument.update({ kind: 'plant', enabled: true, producing: true, band, failures: [], load }, 0);
     return (needle.rotation.z * 180) / Math.PI;
   };
   try {
@@ -117,10 +117,10 @@ it('reads dial angles clockwise from vertical when viewed from the panel front',
   const tickX = (index: number) =>
     instrument.group.getObjectByName(`tick:${index}`)!.getWorldPosition(new Vector3()).project(camera).x;
   try {
-    instrument.update({ enabled: true, producing: false, band: undefined, failures: [], load: 0 }, 0);
+    instrument.update({ kind: 'plant', enabled: true, producing: false, band: undefined, failures: [], load: 0 }, 0);
     expect(pinX()).toBeLessThan(0);
     expect(tickX(0)).toBeCloseTo(pinX());
-    instrument.update({ enabled: true, producing: true, band, failures: [], load: 0 }, 0);
+    instrument.update({ kind: 'plant', enabled: true, producing: true, band, failures: [], load: 0 }, 0);
     expect(pinX()).toBeGreaterThan(0);
     expect(tickX(1)).toBeCloseTo(pinX());
   } finally {

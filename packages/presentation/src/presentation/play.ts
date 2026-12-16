@@ -173,7 +173,6 @@ import { handlingLook, handlingRotation, handlingShift } from '../render/handlin
 import { markInteractionTarget } from '../render/interactionMarker.ts';
 import { renderMeleePose } from '../render/meleePose.ts';
 import { placementPieceGhost } from '../render/placementGhost.ts';
-import { housingFrame } from '../render/plantInstruments.ts';
 import {
   createPlayView,
   type DetachedView,
@@ -181,6 +180,7 @@ import {
   type PlayHeldFrame,
   type ViewProbes,
 } from '../render/playView.ts';
+import { housingFrame } from '../render/powerInstruments.ts';
 import type { RagdollConfig } from '../render/ragdoll.ts';
 import { SignLettering } from '../render/signLettering.ts';
 import { mountActionRadial } from '../ui/actionRadial.ts';
