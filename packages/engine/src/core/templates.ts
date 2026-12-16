@@ -468,6 +468,8 @@ export interface AssemblyContext {
    * that draws a chosen one; a nested slot is told only from the alternative its parent slot drew.
    */
   readonly onDraw?: (slotPath: string, drawn: KitRef) => void;
+  /** Admission needs every drawable alternative in root coordinates, not only the seeded draw. */
+  readonly onVariants?: ((size: Vec3, variants: PlacedPiece[][]) => void) | undefined;
 }
 
 export const contentPointer = (registry: Registry, section: string, id: string): string => {
@@ -607,6 +609,22 @@ export const kitSlotChoices = (registry: Registry, slot: TemplateSlot): { ref: K
   });
 };
 
+const nestedVariants = (
+  visit: AssemblyContext['onVariants'],
+  assembly: TemplateAssembly,
+  slot: TemplateSlot,
+  weight: number,
+): AssemblyContext['onVariants'] => {
+  if (!visit || weight <= 0) {
+    return undefined;
+  }
+  return (size, variants) =>
+    visit(
+      assembly.size,
+      variants.map((pieces) => placedPieces({ template: { size, pieces }, origin: slot.at, turn: slot.turn })),
+    );
+};
+
 const resolveSlot = (
   registry: Registry,
   assembly: TemplateAssembly,
@@ -633,6 +651,7 @@ const resolveSlot = (
     if (!(Number.isFinite(choice.weight) && choice.weight > 0)) {
       throw new Error(`${label} variant=${refKey(choice.ref)}: weight must be finite and positive`);
     }
+    const weight = aftermathWeight(registry, choice, context.aftermathOdds);
     let template: CompiledTemplate;
     // Every alternative compiles, so its nested draws wait until the pick says which alternative is shown.
     const nestedDraws: [string, KitRef][] = [];
@@ -641,6 +660,7 @@ const resolveSlot = (
         ...context,
         slotPath: `${context.slotPath ?? assembly.id}/${slot.id}`,
         ...(context.onDraw ? { onDraw: (path: string, ref: KitRef) => nestedDraws.push([path, ref]) } : {}),
+        onVariants: nestedVariants(context.onVariants, assembly, slot, weight),
       });
     } catch (error) {
       throw new Error(
@@ -654,7 +674,7 @@ const resolveSlot = (
       throw new Error(`${label} variant=${template.id}: piece must equal its delegated slot`);
     }
     return {
-      weight: aftermathWeight(registry, choice, context.aftermathOdds),
+      weight,
       ref: choice.ref,
       placement,
       nestedDraws,
@@ -689,6 +709,12 @@ const resolveSlot = (
   );
   if (!drawn) {
     throw new Error(`${label}: aftermath odds leave no alternative`);
+  }
+  if (context.onVariants && candidates.length > 1) {
+    context.onVariants(
+      assembly.size,
+      candidates.filter(({ weight }) => weight > 0).map(({ placement }) => placedPieces(placement)),
+    );
   }
   context.onDraw?.(`${context.slotPath ?? assembly.id}/${slot.id}`, drawn.ref);
   for (const [path, ref] of drawn.nestedDraws) {

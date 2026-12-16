@@ -142,6 +142,7 @@ import {
 } from '@skelly/engine/text';
 import { fittedOpening, projectedPiece, vehicleName } from '@skelly/engine/vehicles';
 import {
+  AuthoredSite,
   type BlockEntity,
   boardingFits,
   CitySite,
@@ -315,6 +316,9 @@ const scenarioDiscovery = (site: Engine['site']) =>
 
 const scenarioObjective = (site: Engine['site']): Readonly<Vec3> | undefined =>
   site instanceof CitySite ? site.plan.composition?.objective : undefined;
+
+const sessionChildSource = (site: Engine['site']) =>
+  site instanceof AuthoredSite ? { compoundChild: site.compoundChild } : {};
 
 const sessionOutfitSource = (site: Engine['site']) =>
   site?.outfitMixAt === undefined ? {} : { outfitMixAt: site.outfitMixAt };
@@ -1323,6 +1327,7 @@ const startPlayWith = (
       : {
           startState: {
             def: requireStart(config.content, config.startId, config.debug),
+            ...sessionChildSource(engine.site),
             debugStartKit: config.debug,
             loseSupport: (cell: Vec3) => engine.simulationWorld.support.lost(registry, cell, s),
           },

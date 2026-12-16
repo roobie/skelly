@@ -1,6 +1,7 @@
 import { buildingSource, placementOf } from './authoredPlacement.ts';
 import { claimed } from './capabilities.ts';
 import { startReservationIssues } from './cityPlan.ts';
+import { compoundTargetIssues } from './composeLayout.ts';
 import type { ElementPath, Registry } from './content.ts';
 import { setInitialFill } from './fill.ts';
 import { GENERATED_SITES } from './generatedSites.ts';
@@ -317,34 +318,40 @@ const placementIssues = (
   }
 };
 
-/**
- * Each piece a start switches on must have a switch and stand at its origin in one of its layout's literal templates.
- * An assembly's pieces depend on the run's seed, so only a literal template names a piece every run places.
- */
 const switchedOnIssues = (registry: Registry, start: StartDef, fail: (path: string, message: string) => void): void => {
   const rows = start.switchedOn ?? [];
   if (rows.length === 0) {
     return;
   }
   const layout = registry.layouts.get(start.site);
-  if (!layout) {
-    fail('.switchedOn', `site "${start.site}" is not a layout, so the start can name no placed piece`);
-    return;
-  }
-  const placed = placedPowerDevices(
-    registry,
-    layout.buildings
-      .filter((building) => buildingSource(registry, building)?.kind === 'template')
-      .map((building) => placementOf(registry, building, layout.lootContext)),
-  );
-  rows.forEach(({ furniture, at }, index) => {
+  const scenario = registry.scenarios.get(start.site);
+  const placed = layout
+    ? placedPowerDevices(
+        registry,
+        layout.buildings
+          .filter((building) => buildingSource(registry, building)?.kind === 'template')
+          .map((building) => placementOf(registry, building, layout.lootContext)),
+      )
+    : undefined;
+  rows.forEach((row, index) => {
+    const path = `.switchedOn[${index}]`;
+    const { furniture } = row;
+    if ('ask' in row) {
+      if (scenario?.kind !== 'composedSite') {
+        fail(`${path}.ask`, `site "${start.site}" is not a composed site`);
+        return;
+      }
+      for (const [field, message] of compoundTargetIssues(registry, scenario, row, path)) {
+        fail(field, message);
+      }
+    }
     if (!hasSwitch(registry, furniture)) {
-      fail(`.switchedOn[${index}].furniture`, `"${furniture}" is no powered piece with a switch`);
-    } else if (!placed.some(({ type, pos }) => type === furniture && pos.every((value, axis) => value === at[axis]))) {
-      fail(
-        `.switchedOn[${index}].at`,
-        `no "${furniture}" stands placed at ${at.join(',')} in a template of "${layout.id}"`,
-      );
+      fail(`${path}.furniture`, `"${furniture}" is no powered piece with a switch`);
+    } else if (
+      'at' in row &&
+      !placed?.some(({ type, pos }) => type === furniture && pos.every((value, axis) => value === row.at[axis]))
+    ) {
+      fail(`${path}.at`, `no "${furniture}" stands placed at ${row.at.join(',')} in a template of "${start.site}"`);
     }
   });
 };
