@@ -3,7 +3,7 @@ import { buildRunSite } from '@skelly/engine/world';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { coverPercent, sampleCover } from '../src/siteMapCoverShare.ts';
 import { drawnSite } from '../src/siteMapModel.ts';
-import { type SweepRecord, sweepSeed, sweepSummary } from '../src/siteMapSweep.ts';
+import { type SweepRecord, siteRecord, sweepSeed, sweepSummary } from '../src/siteMapSweep.ts';
 import { runSweep } from '../src/siteMapSweepRun.ts';
 import { readSiteMapUrl } from '../src/siteMapUrl.ts';
 import { fill, load, nearHuts, scenarioWith } from './fixtures/fillSite.ts';
@@ -279,10 +279,11 @@ describe('the seed sweep summary', () => {
       site: scenario.id,
       startId: startForSite(content, scenario.id, true).id,
     };
-    const swept = sweepSeed(seed, () => {
+    const builtSite = () => {
       const built = buildRunSite(config, content.registry);
       return { content, config, start: undefined, ...drawnSite(built, content.registry) };
-    });
+    };
+    const swept = sweepSeed(seed, builtSite);
     expect(swept.error).toBeUndefined();
     const [mix] = swept.rows;
     expect(mix!.unclaimed).toBeGreaterThan(0);
@@ -290,5 +291,7 @@ describe('the seed sweep summary', () => {
     const land = key([swept], 'land · huts');
     expect(land.shortSeeds).toBe(1);
     expect(land.outliers).toContainEqual(expect.objectContaining({ seed, reason: 'short' }));
+    const { buildRealMs: _built, ...built } = swept;
+    expect(siteRecord(seed, builtSite())).toEqual(built);
   });
 });

@@ -241,8 +241,10 @@ still stands. A fill cell a track did not reach is only flagged, since tracks re
 small destinations, not every one. Each flagged seed links to its map, keeping the sweep,
 so Back returns to the summary.
 
-The heading gives the median and slowest build of the swept seeds, composition included,
-so a change that slows composing a site shows in the sweep that reviews it.
+The heading gives the median and slowest build of the seeds a worker built, composition
+included, so a change that slows composing a site shows in the sweep that reviews it. The
+shown seed is read from the map's own build and carries no time, and only when it falls
+inside the range; a range that excludes it is built entirely by workers.
 
 A place ask's Placed column shows a dash: a place ask that misses refuses its seed, so it
 is placed on every built seed and only its Refused count varies. The row of every

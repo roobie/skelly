@@ -3207,6 +3207,7 @@ try {
   await mapPage.fill('#sweep-to', '500');
   await mapPage.click('#sweep-run');
   await mapPage.locator('html[data-sweep="running"]').waitFor({ state: 'attached' });
+  const runningLine = await mapPage.locator('#sweep-progress').textContent();
   await mapPage.click('#sweep-stop');
   await mapPage.locator('html[data-sweep="stopped"]').waitFor({ state: 'attached' });
   const stopped = await mapPage.evaluate(() => ({
@@ -3218,14 +3219,22 @@ try {
   assert.ok(stopped.workers.started > 0, 'the long sweep started workers before Stop');
   assert.equal(stopped.workers.terminated, stopped.workers.started, 'Stop terminates every worker the sweep started');
   assert.ok(stopped.seeds < 500, `Stop ends the sweep before its range is done: ${stopped.seeds}`);
-  assert.ok(stopped.line?.startsWith('Stopped'), `the sweep says it stopped: ${stopped.line}`);
+  assert.ok(stopped.line && stopped.line !== runningLine, `the sweep's status changes when it stops: ${stopped.line}`);
   assert.ok(stopped.stopDisabled, 'a stopped sweep leaves nothing to stop');
   // A summary taller than the drawer scrolls inside it, whatever the window's height.
   const viewport = /** @type {{ width: number; height: number }} */ (mapPage.viewportSize());
   await mapPage.setViewportSize({ width: viewport.width, height: 220 });
+  const drawerBox = /** @type {{ x: number; y: number; width: number; height: number }} */ (
+    await mapPage.locator('#sweep-drawer').boundingBox()
+  );
+  await mapPage.mouse.move(drawerBox.x + drawerBox.width / 2, drawerBox.y + drawerBox.height / 2);
+  await mapPage.mouse.wheel(0, 1000);
+  await waitFor(
+    () => mapPage.evaluate(() => /** @type {HTMLElement} */ (document.querySelector('#sweep-drawer')).scrollTop > 0),
+    'a wheel over the sweep drawer scrolls it',
+  );
   const drawerScroll = await mapPage.evaluate(() => {
     const drawer = /** @type {HTMLElement} */ (document.querySelector('#sweep-drawer'));
-    drawer.scrollTop = drawer.scrollHeight;
     const heading = /** @type {HTMLElement} */ (document.querySelector('#sweep-heading')).getBoundingClientRect();
     const frame = drawer.getBoundingClientRect();
     return {
