@@ -20,6 +20,7 @@ const carryBench = { cwd: deadvox, file: 'test/vehicleImpactCarryBench.test.ts' 
 const envelope = { cwd: deadvox, file: 'test/vehicleImpactEnvelope.test.ts' };
 const refusal = { cwd: deadvox, file: 'test/vehicleImpactRefusal.test.ts' };
 const fallback = { cwd: deadvox, file: 'test/vehicleImpactFallback.test.ts' };
+const continuation = { cwd: deadvox, file: 'test/vehicleImpactContinuation.test.ts' };
 const models = { cwd: deadvox, file: 'test/vehicleImpactModels.test.ts' };
 const carImpact = fileURLToPath(new URL('../src/debug/driveSpike/carImpact.ts', import.meta.url));
 const swept = { cwd: deadvox, file: 'test/sweptPenetration.test.ts' };
@@ -184,6 +185,14 @@ const MUTANTS = [
     to: '      records: [],\n    };',
     run: pressing,
     caught: 'a weak second window holds the trap and applies the anchor share, whichever step it is saved after',
+  },
+  {
+    name: 'every strike window closed on the step that opens it',
+    source: strikes,
+    from: 'const closes = !closing || window.steps >= IMPACT_BOUNDS.windowSteps;',
+    to: 'const closes = true;',
+    run: continuation,
+    caught: 'is saved with both strike windows open and the pressure rows waiting on them after tick 1',
   },
   {
     name: 'no succession at the deadline',

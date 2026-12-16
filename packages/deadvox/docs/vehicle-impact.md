@@ -42,15 +42,18 @@ allowance. An accepted place can pass the engine's legality and still sit in a b
 against a wall only the engine knows advances a little every step, each miss under the allowance, while the proxy is put
 back every step, so the overlap would grow unseen. Every accepted place is therefore checked against each build's boxes
 as they moved over the step (`packages/engine/src/core/vehicleImpactLegality.ts`, `sinksInto`), which measures the true
-depth of overlap and follows the box's turn as well as its travel, and a sink takes the fallback. Fittings a host moves
-within a build are put back where they began the step, because the host moves them outside the solve and a held build
-with a fitting that kept going would still reach the person.
+depth of overlap and follows the box's turn at a constant rate as well as its travel, and a sink takes the fallback. The
+path is sampled at a small share of the allowance, so an instant between samples is deeper than the nearest sample by
+only a small share of it. A path too long to sample within the budget is counted as a sink, because only a host that
+moved a fitting far past what a step may carry produces one. Fittings a host moves within a build are put back where
+they began the step, because the host moves them outside the solve and a held build with a fitting that kept going
+would still reach the person.
 
 A body no restraint holds that the solve compresses past its tolerance is not counted as sunk: its compression applies
 at once and retires it that step, so its sinking is the crush, and refusing it would make a person against a wall
-unkillable. A restrained body's compression waits for its strike windows' decision, so it survives the step and its
-sinking is held out like any other. While a build is frozen it blocks the engine's own move of a person, since the
-engine does not yet count a build that moved this step as standing; which builds are frozen is part of the saved state,
+unkillable. A restrained body's compression waits for its strike windows' decision, so retiring it that step is not
+guaranteed, and its sinking is held out like any other. While a build is frozen it blocks the engine's own move of a
+person, since the engine does not yet count a build that moved this step as standing; which builds are frozen is part of the saved state,
 so a continuation walks a person into them as the run it came from.
 
 ## Why running gear is in the solve only near a person
@@ -115,9 +118,9 @@ of what the layer keeps clear: a hatchback spun faster than that sinks a grown p
 - The contact models' internal state is not part of a layer state, so a continuation from a fresh harness is only as good
   as the rigid bench. Even there a fresh solver has lost the contact impulses it warm-started from, so the bench
   compares decisions and identities exactly and numbers only to the solver's noise.
-- The sink check samples each box's path at a fraction of the allowance along its fastest point, so an instant between
-  two samples can sink a twentieth of the allowance deeper than the check allows; a smaller spacing costs more overlap
-  tests per box and person for no gameplay difference.
+- A save taken while strike windows are open is carried on exactly in its saved state, but the fresh solver has lost the
+  warm start of the contact that window was measuring, so a heavy squeeze against a wall may release or crush a step
+  off. Decisions are exact only for a save taken between windows.
 - When a person is pressed into another against a wall, the fallback takes only the people the refusal names, so a
   build touching only the first is not held: the refusal reads compression, and a person nothing compresses is not a
   reason to reject the solve.

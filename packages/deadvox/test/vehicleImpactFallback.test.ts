@@ -234,4 +234,29 @@ describe('a build the fallback froze', () => {
     expect(intoHull, 'the person stops at the frozen hull').toBeLessThanOrEqual(ALLOWANCE_METRES);
     expect(moved, 'and was walking into it').toBeGreaterThan(0);
   });
+
+  it('blocks it at a fitting outside the hull after a resume, which the build spec does not name', () => {
+    const walls = [wallOf(20)];
+    const bench = benchOf({ walls });
+    driveAt(bench, TRUCK, 0, 0.6);
+    const drive = armDrivenInto(bench, [0.4, 0.2, 0.01], 4);
+    bench.addPerson('a', [0, 0, 1.2]);
+    for (let tick = 0; tick < STEPS && bench.layer.counts.fallbacks === 0; tick += 1) {
+      drive(tick);
+      bench.step();
+    }
+    expect(bench.layer.counts.fallbacks, 'the pin takes the joint fallback').toBeGreaterThan(0);
+    const resumed = ImpactBench.resume({ api: benchApi, walls }, bench.snapshot());
+    const build = resumed.layer.builds.get(1)!;
+    const arm = build.colliders.find(({ tag }) => tag.role === 'fitting')!;
+    const { x, y, z } = build.body.translation();
+    const [armX, armZ] = [x + arm.centre[0], z + arm.centre[2]];
+    const start = (armX + arm.half[0] + 0.4) / BENCH_BLOCK;
+    const person = resumed.addPerson('c', [start, 0, armZ / BENCH_BLOCK], [-4, 0, 0]);
+    expect(y + arm.centre[1], 'the fitting is at the height of a person').toBeGreaterThan(0);
+    resumed.walk('c', 20);
+    const intoArm = armX + arm.half[0] - (person.pos[0] - person.halfWidth) * BENCH_BLOCK;
+    expect(intoArm, 'the person stops at the fitting').toBeLessThanOrEqual(ALLOWANCE_METRES);
+    expect(start - person.pos[0], 'and was walking into it').toBeGreaterThan(0);
+  });
 });

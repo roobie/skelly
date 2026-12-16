@@ -146,10 +146,10 @@ const inBand = (
   bench: ImpactBench,
   id: number,
   [from, to]: readonly [number, number],
-  { speed, gap }: { readonly speed: number; readonly gap: number },
+  { speed, gap, massKg = 1100 }: { readonly speed: number; readonly gap: number; readonly massKg?: number },
 ) =>
   bench.addBuild(id, {
-    massKg: 1100,
+    massKg,
     boxes: [{ min: [-0.85, 0, -2.1], max: [0.85, to - from, 2.1] }],
     position: [0, from + 0.001, -(0.3 + gap + 2.1)],
     velocity: [0, 0, speed],
@@ -283,5 +283,55 @@ describe('builds striking one trapped person in turn', () => {
       saves.add(across.struckBeforeSave);
     }
     expect([...saves].sort(), 'saves fall between every pair of strikes').toEqual([0, 1, 2, 3]);
+  });
+
+  describe('two heavy builds squeezing a trapped person against a wall', () => {
+    // Both builds close on the person at a pace the wall will not let them keep, so each strike window stays open past
+    // the step it began and the period they share waits, with the compression the squeeze reads, on both of them.
+    const squeezed: Scene = {
+      ids: ['a'],
+      make: (options) => {
+        const bench = benchOf({
+          ...options,
+          walls: [{ min: [-40, 0, 0.45], max: [40, 12, 20], inSolver: true }],
+        });
+        inBand(bench, 1, LOW, { speed: 0.3, gap: 0.01, massKg: 8600 });
+        inBand(bench, 2, HIGH, { speed: 0.3, gap: 0.01, massKg: 8600 });
+        bench.addPerson('a', [0, 0, 0]);
+        trapAtStart(bench, 'a');
+        return bench;
+      },
+    };
+    const Saves = [1, 2, 3];
+
+    /** The layer's saved state as the first harness is saved at tick `at`. */
+    const savedAt = (at: number) => {
+      const bench = squeezed.make({});
+      run(bench, squeezed, at);
+      const state = bench.layer.state();
+      return {
+        windowsOpen: state.episodes.episodes.filter(({ window }) => window).length,
+        period: state.participants[0]!.pressure.period,
+        waiting: state.participants[0]!.pressure.records,
+      };
+    };
+
+    it.each(Saves)(
+      'is saved with both strike windows open and the pressure rows waiting on them after tick %i',
+      (at) => {
+        const { windowsOpen, period, waiting } = savedAt(at);
+        expect(windowsOpen, 'both builds have a window open').toBe(2);
+        expect(period?.windows, 'one period names both windows').toHaveLength(2);
+        expect(waiting, 'one record is waiting').toHaveLength(1);
+        expect(waiting[0]!.rows, 'a row for each step of the squeeze').toHaveLength(at);
+      },
+    );
+
+    it.each(Saves)('restores those windows and waiting rows unchanged into a fresh harness after tick %i', (at) => {
+      const bench = squeezed.make({});
+      run(bench, squeezed, at);
+      const resumed = ImpactBench.resume({ api: benchApi, walls: bench.walls }, bench.snapshot());
+      expect(resumed.layer.state()).toEqual(bench.layer.state());
+    });
   });
 });
