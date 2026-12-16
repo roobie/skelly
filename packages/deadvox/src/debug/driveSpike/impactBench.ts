@@ -2,7 +2,7 @@ import { MIN_GROUND_DECELERATION } from '@skelly/engine/vehicles';
 import type { Body, PhysicsParams } from '@skelly/engine/world';
 import type { RapierApi } from '../../core/rapier.ts';
 import type { ImpactApi, ImpactBody, ImpactWorld } from '../../vehicleImpact/groups.ts';
-import type { Build, LocalBox } from '../../vehicleImpact/impactBuilds.ts';
+import type { Build, ColliderTag, LocalBox } from '../../vehicleImpact/impactBuilds.ts';
 import { ImpactLayer, type ImpactOptions, type ImpactState } from '../../vehicleImpact/impactLayer.ts';
 import { GRAVITY } from './vehicleFrame.ts';
 
@@ -78,6 +78,13 @@ export interface BenchSnapshot {
     readonly linear: Vec3;
     readonly rotation: readonly [number, number, number, number];
     readonly angular: Vec3;
+    /** The fittings the host attached to the build, which `spec` does not name, with where each stood and began the step. */
+    readonly fittings: readonly {
+      readonly tag: ColliderTag;
+      readonly half: Vec3;
+      readonly centre: Vec3;
+      readonly previousCentre: Vec3;
+    }[];
   }[];
   readonly people: readonly { readonly id: string; readonly body: Body; readonly massKg: number }[];
   readonly layer: ImpactState;
@@ -198,7 +205,7 @@ export class ImpactBench {
     const layerState = this.layer.state();
     return {
       tick: this.tick,
-      builds: this.layer.builds.all().map(({ id, body }) => {
+      builds: this.layer.builds.all().map(({ id, body, colliders }) => {
         const { x, y, z } = body.translation();
         const { x: qx, y: qy, z: qz, w: qw } = body.rotation();
         const { x: lx, y: ly, z: lz } = body.linvel();
@@ -209,6 +216,9 @@ export class ImpactBench {
           linear: [lx, ly, lz],
           rotation: [qx, qy, qz, qw],
           angular: [ax, ay, az],
+          fittings: colliders
+            .filter(({ tag }) => tag.role === 'fitting')
+            .map(({ tag, half, centre, previousCentre }) => ({ tag, half, centre, previousCentre })),
         };
       }),
       people: layerState.participants.map(({ id }) => ({
@@ -224,8 +234,13 @@ export class ImpactBench {
   static resume(options: BenchOptions, snapshot: BenchSnapshot): ImpactBench {
     const bench = new ImpactBench(options);
     bench.tick = snapshot.tick;
-    for (const { id, spec, linear, rotation, angular } of snapshot.builds) {
-      const { body } = bench.addBuild(id, spec);
+    for (const { id, spec, linear, rotation, angular, fittings } of snapshot.builds) {
+      const build = bench.addBuild(id, spec);
+      const { body } = build;
+      for (const { tag, half, centre, previousCentre } of structuredClone(fittings)) {
+        const entry = bench.layer.builds.attachGear(build, tag, { half, centre: previousCentre });
+        bench.layer.builds.place(entry, centre);
+      }
       body.setLinvel({ x: linear[0], y: linear[1], z: linear[2] }, true);
       body.setRotation({ x: rotation[0], y: rotation[1], z: rotation[2], w: rotation[3] }, true);
       body.setAngvel({ x: angular[0], y: angular[1], z: angular[2] }, true);
