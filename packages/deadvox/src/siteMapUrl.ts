@@ -9,7 +9,7 @@ const INT32_MAX = 2 ** 31 - 1;
 const WHOLE_NUMBER = /^[-+]?\d+$/;
 
 /** The layers a review can switch on over the footprints, in the order the URL and the panel list them. */
-export const MAP_LAYERS = ['grid', 'rings', 'anchors', 'roaming', 'occupants'] as const;
+export const MAP_LAYERS = ['grid', 'rings', 'anchors', 'roaming', 'occupants', 'cover'] as const;
 export type MapLayer = (typeof MAP_LAYERS)[number];
 
 /** The known layers a `layers` value names, in their own order; unknown names are dropped. */

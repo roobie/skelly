@@ -2876,7 +2876,7 @@ try {
   // and name the site it steps to.
   const mapSites = {
     first: { site: 'downspoutLook', mod: 'skelly.deadvox.scenario.buildings.downspout-look' },
-    second: { site: 'townHouseLook', mod: 'skelly.deadvox.scenario.buildings.town-house-look' },
+    second: { site: 'rampsLook', mod: 'skelly.deadvox.scenario.ramps-look' },
   };
   /** @type {string[]} */
   const mapErrors = [];
@@ -2917,10 +2917,88 @@ try {
   await mapPage.evaluate(() => /** @type {HTMLElement | null} */ (document.activeElement)?.blur());
   await mapPage.keyboard.press('Period');
   await mapShows(7, mapSites.first.site, 'the next-seed key');
+  const coverSwitch = mapPage.locator('#layers input[value="cover"]');
+  const disclosure = mapPage.locator('#cover-progress');
+  // A preview is replaced by the finished raster at any moment, so the disclosure is read in the observer's microtask,
+  // in the same turn as the draw that set the preview, never in a later browser call.
+  const watchOverviews = () =>
+    mapPage.evaluate(() => {
+      if (Reflect.has(globalThis, '__coverOverviews')) {
+        return;
+      }
+      /** @type {Record<string, boolean>} */
+      const seen = {};
+      Reflect.set(globalThis, '__coverOverviews', seen);
+      const map = /** @type {HTMLElement} */ (document.querySelector('#map'));
+      const label = /** @type {HTMLElement} */ (document.querySelector('#cover-progress'));
+      const observer = new MutationObserver(() => {
+        const seed = map.dataset.coverPreview;
+        if (seed !== undefined && map.dataset.coverSeed === undefined && !(seed in seen)) {
+          seen[seed] = label.getClientRects().length > 0;
+        }
+      });
+      observer.observe(map, { attributes: true, attributeFilter: ['data-cover-preview'] });
+    });
+  /** @param {string} seed */
+  const overview = async (seed) => {
+    await waitFor(
+      () => mapPage.evaluate((wanted) => Reflect.get(globalThis, '__coverOverviews')?.[wanted] !== undefined, seed),
+      `the review map shows a cover overview for seed ${seed}`,
+    );
+    assert.ok(
+      await mapPage.evaluate((wanted) => Reflect.get(globalThis, '__coverOverviews')?.[wanted], seed),
+      'sample marks disclose that full cover is still rendering',
+    );
+  };
+  const noCover = async () => {
+    await mapPage.locator('#map:not([data-cover-preview]):not([data-cover-seed])').waitFor();
+    assert.ok(await disclosure.isHidden(), 'no sampling label remains without cover');
+  };
+  await watchOverviews();
+  await coverSwitch.check();
   await mapPage.selectOption('#site', mapSites.second.site);
+  await overview('7');
   await mapShows(7, mapSites.second.site, 'picking a site');
   await mapPage.goBack();
   await mapShows(7, mapSites.first.site, 'going back');
+  await noCover();
+  // Going back to a map without cover must not start the cover it leaves behind: its sampling allocates the raster.
+  // The site is one that has cover, since a site without it never samples.
+  await coverSwitch.uncheck();
+  await mapPage.selectOption('#site', mapSites.second.site);
+  await mapShows(7, mapSites.second.site, 'picking the cover site again');
+  await mapPage.click('#seed-next');
+  await mapShows(8, mapSites.second.site, 'the next seed on the cover site');
+  await mapPage.evaluate(() => {
+    const probe = { builds: 0 };
+    Reflect.set(globalThis, '__coverProbe', probe);
+    const create = CanvasRenderingContext2D.prototype.createImageData;
+    CanvasRenderingContext2D.prototype.createImageData = /** @type {typeof create} */ (
+      /** @this {CanvasRenderingContext2D} @param {any[]} args */ function (...args) {
+        if (new Error('cover build probe').stack?.includes('renderCover')) {
+          probe.builds += 1;
+        }
+        return Reflect.apply(create, this, args);
+      }
+    );
+  });
+  await coverSwitch.check();
+  await mapPage.locator('#map[data-cover-preview="8"], #map[data-cover-seed="8"]').waitFor();
+  assert.ok(
+    await mapPage.evaluate(() => Reflect.get(globalThis, '__coverProbe').builds > 0),
+    'the probe sees the cover build the check turns on',
+  );
+  await mapPage.evaluate(() => {
+    Reflect.get(globalThis, '__coverProbe').builds = 0;
+  });
+  await mapPage.goBack();
+  await mapShows(7, mapSites.second.site, 'going back to the map without cover');
+  await noCover();
+  assert.equal(
+    await mapPage.evaluate(() => Reflect.get(globalThis, '__coverProbe').builds),
+    0,
+    'going back builds no cover it does not show',
+  );
   // A composed site lists its destinations; a row zooms to its footprint and pins its card. The list is drawn with the
   // layout, before the terrain render, so the step waits on it alone.
   const composedUrl = new URL('/map.html', stageOrigin);
@@ -3103,10 +3181,15 @@ try {
   await mapPage.fill('#sweep-from', '1');
   await mapPage.fill('#sweep-to', '3');
   await mapPage.click('#sweep-run');
-  await waitFor(
-    () => mapPage.evaluate(() => document.documentElement.dataset.sweep === 'done'),
-    'the seed sweep finishes',
-  );
+  const sweepFinished = () =>
+    mapPage.evaluate(() => {
+      const { sweep } = document.documentElement.dataset;
+      if (sweep === 'failed') {
+        throw new Error(document.querySelector('#sweep-progress')?.textContent ?? 'Seed sweep failed');
+      }
+      return sweep === 'done';
+    });
+  await waitFor(sweepFinished, 'the seed sweep finishes');
   assert.equal(new URL(mapPage.url()).searchParams.get('sweep'), '1..3', 'running a sweep names its range in the URL');
   const collapsed = mapPage.locator('#sweep-table button[aria-expanded="false"]');
   while ((await collapsed.count()) > 0) {
@@ -3115,6 +3198,11 @@ try {
   const crowdedSeedLink = mapPage.locator('#sweep-table a[data-reason="crowded"]').first();
   const crowdedSeed = Number(await crowdedSeedLink.getAttribute('data-seed'));
   assert.ok(crowdedSeed >= 1 && crowdedSeed <= 3, `the sweep lists a crowded seed of its range: ${crowdedSeed}`);
+  await mapPage.check('#layers input[value="grid"]');
+  await mapPage.click('[data-view="satellite"]');
+  const copiedOutlier = new URL((await crowdedSeedLink.getAttribute('href')) ?? '');
+  assert.equal(copiedOutlier.searchParams.get('layers'), 'grid');
+  assert.equal(copiedOutlier.searchParams.get('view'), 'satellite');
   await crowdedSeedLink.click();
   // The look opened at the default seed, outside the range, so only following the link shows this seed.
   await waitFor(
@@ -3133,7 +3221,127 @@ try {
     'the seed the sweep names as crowded lists a crowded row',
   );
   assert.equal(new URL(mapPage.url()).searchParams.get('sweep'), '1..3', 'following an outlier keeps the sweep');
+  // Stop ends a long sweep for good: every worker it started is terminated, so no further seed is built or reported.
+  await mapPage.evaluate(() => {
+    const Original = globalThis.Worker;
+    /** @type {{ started: number; terminated: number }} */
+    const tally = { started: 0, terminated: 0 };
+    Reflect.set(globalThis, '__sweepWorkers', tally);
+    globalThis.Worker = class extends Original {
+      /** @param {ConstructorParameters<typeof Worker>} args */
+      constructor(...args) {
+        super(...args);
+        tally.started += 1;
+      }
+      /** @override */
+      terminate() {
+        tally.terminated += 1;
+        super.terminate();
+      }
+    };
+  });
+  await mapPage.fill('#sweep-from', '1');
+  await mapPage.fill('#sweep-to', '500');
+  await mapPage.click('#sweep-run');
+  await mapPage.locator('html[data-sweep="running"]').waitFor({ state: 'attached' });
+  const runningLine = await mapPage.locator('#sweep-progress').textContent();
+  await mapPage.click('#sweep-stop');
+  await mapPage.locator('html[data-sweep="stopped"]').waitFor({ state: 'attached' });
+  const stopped = await mapPage.evaluate(() => ({
+    workers: Reflect.get(globalThis, '__sweepWorkers'),
+    seeds: Number(document.documentElement.dataset.sweepDone),
+    line: document.querySelector('#sweep-progress')?.textContent,
+    stopDisabled: /** @type {HTMLButtonElement} */ (document.querySelector('#sweep-stop')).disabled,
+  }));
+  assert.ok(stopped.workers.started > 0, 'the long sweep started workers before Stop');
+  assert.equal(stopped.workers.terminated, stopped.workers.started, 'Stop terminates every worker the sweep started');
+  assert.ok(stopped.seeds < 500, `Stop ends the sweep before its range is done: ${stopped.seeds}`);
+  assert.ok(stopped.line && stopped.line !== runningLine, `the sweep's status changes when it stops: ${stopped.line}`);
+  assert.ok(stopped.stopDisabled, 'a stopped sweep leaves nothing to stop');
+  // A summary taller than the drawer scrolls inside it, whatever the window's height.
+  const viewport = /** @type {{ width: number; height: number }} */ (mapPage.viewportSize());
+  await mapPage.setViewportSize({ width: viewport.width, height: 220 });
+  const drawerBox = /** @type {{ x: number; y: number; width: number; height: number }} */ (
+    await mapPage.locator('#sweep-drawer').boundingBox()
+  );
+  await mapPage.mouse.move(drawerBox.x + drawerBox.width / 2, drawerBox.y + drawerBox.height / 2);
+  await mapPage.mouse.wheel(0, 1000);
+  await waitFor(
+    () => mapPage.evaluate(() => /** @type {HTMLElement} */ (document.querySelector('#sweep-drawer')).scrollTop > 0),
+    'a wheel over the sweep drawer scrolls it',
+  );
+  const drawerScroll = await mapPage.evaluate(() => {
+    const drawer = /** @type {HTMLElement} */ (document.querySelector('#sweep-drawer'));
+    const heading = /** @type {HTMLElement} */ (document.querySelector('#sweep-heading')).getBoundingClientRect();
+    const frame = drawer.getBoundingClientRect();
+    return {
+      overflows: drawer.scrollHeight > drawer.clientHeight,
+      scrolled: drawer.scrollTop > 0,
+      headingStays: heading.top >= frame.top && heading.bottom <= frame.bottom,
+    };
+  });
+  await mapPage.setViewportSize(viewport);
+  assert.ok(drawerScroll.overflows, 'the check needs a summary taller than the short drawer');
+  assert.ok(drawerScroll.scrolled, 'the sweep drawer scrolls vertically');
+  assert.ok(drawerScroll.headingStays, 'the drawer heading stays in view while the summary scrolls');
   await mapPage.evaluate(() => new Promise((drawn) => requestAnimationFrame(() => drawn(undefined))));
+  const coverUrl = new URL('/map.html', stageOrigin);
+  coverUrl.searchParams.set('start-mod', combinedStart);
+  coverUrl.searchParams.set('seed', '1');
+  coverUrl.searchParams.set('sweep', '1..2');
+  await mapPage.goto(coverUrl.href, { waitUntil: 'domcontentloaded' });
+  await waitFor(sweepFinished, 'the cover fixture sweep finishes');
+  const coverLink = mapPage.locator('#sweep-cover a[data-seed="2"]');
+  assert.equal(new URL((await coverLink.getAttribute('href')) ?? '').searchParams.get('seed'), '2');
+  const groundCard = await mapPage.evaluate(() => {
+    const canvas = document.querySelector('#map');
+    const card = document.querySelector('#card');
+    if (!(canvas && card)) {
+      return false;
+    }
+    const rect = canvas.getBoundingClientRect();
+    const profiles = Array.from(
+      document.querySelectorAll('#sweep-cover tr:first-of-type th + th'),
+      (th) => th.textContent,
+    );
+    for (const fraction of [0.35, 0.45, 0.55, 0.65]) {
+      canvas.dispatchEvent(
+        new PointerEvent('pointermove', {
+          clientX: rect.left + rect.width * fraction,
+          clientY: rect.top + rect.height * 0.4,
+        }),
+      );
+      if (
+        !card.hasAttribute('hidden') &&
+        profiles.some((id) => id && card.firstElementChild?.textContent?.endsWith(id))
+      ) {
+        return card.children.length > 1;
+      }
+    }
+    return false;
+  });
+  assert.ok(groundCard, 'ground hover gives a swept cover class and its inputs even with the layer off');
+  await watchOverviews();
+  await coverSwitch.check();
+  await overview('1');
+  assert.equal(new URL((await coverLink.getAttribute('href')) ?? '').searchParams.get('layers'), 'cover');
+  await coverLink.click();
+  await overview('2');
+  await coverSwitch.uncheck();
+  await noCover();
+  await coverSwitch.check();
+  await mapPage.locator('#map[data-cover-preview="2"], #map[data-cover-seed="2"]').waitFor();
+  await mapPage.locator('html[data-ready="true"]').waitFor({ state: 'attached' });
+  await mapPage.click('#slice-down');
+  await mapPage.locator('#slice-surface:enabled').waitFor();
+  await noCover();
+  await mapPage.click('#slice-surface');
+  await waitFor(
+    () => mapPage.evaluate(() => document.querySelector('#map')?.getAttribute('data-cover-seed') === '2'),
+    'the cover layer settles on the linked seed, not the replaced generation',
+  );
+  assert.ok(await disclosure.isHidden(), 'the exact raster no longer carries an overview label');
+  assert.equal(new URL(mapPage.url()).searchParams.get('layers'), 'cover');
   assert.deepEqual(mapErrors, [], 'the review map raises no page errors');
   await mapPage.close();
 

@@ -8,12 +8,13 @@ read_if:
   - you change how the map labels or colours a composed site's destinations
   - you change how the map draws a compound's outline, perimeter or gates
   - you change the map's destination list, hover card or what the card says about loot and occupants
+  - you change the map's layers, sampled cover overview, ground inspection or class share estimates and rounding
   - you change what a pinned destination says it holds, or the stock the map projects
   - you change the loot report the map opens in a tab, or its JSON download
   - you change the map's item search, its requirements or the look that shows them
   - you change the map's switchable layers (fill cells, distance rings, anchors and releases, roaming groups or occupants)
   - you change how the map draws or lists crowded cells, short fill rows or a refused composed site
-  - you change the seed sweep, its summary, its outlier rules or how it runs off the main thread
+  - you change the seed sweep, its summary links, outlier rules or worker startup
 ---
 
 # Review map
@@ -176,10 +177,9 @@ See `mods/skelly.deadvox.scenario.map-search-look/layouts.content.ts`.
 
 ## Layers
 
-Fill cells, distance rings, anchors, roaming groups and occupants are layers a review
-switches on, all off until it does, so the plain map stays readable and a review adds
-only what its question needs. The switched layers live in the URL, and the picked
-destination does not, so a link reproduces what a review looked at without fixing
+Layers start off so the plain map stays readable and a review adds only what its question
+needs. The switched layers live in the URL, and the picked destination does not,
+so a link reproduces what a review looked at without fixing
 where it ended up. See `src/siteMapUrl.ts`, `MAP_LAYERS`.
 
 Each layer draws what the built site already holds: the fill cells' outcomes from the
@@ -191,6 +191,18 @@ a cell because each reserves its ground (see
 anchor. See
 `src/siteMapInspect.ts`, `releasesByAnchor` and `mapAnchors`, and
 `src/siteMapOverlay.ts`, `LAYER_LEGEND`.
+
+Baseline cover explains why a seed has woods or fields, even where a road, lot or water
+hides the ground. It is the site's classification, not the visible surface or the density
+of trees. Hover bare ground for the decision at the block centre, even with the layer off.
+The paper map keeps one woodland tone by density; class symbols wait for #1483. See
+`packages/engine/src/core/baselineCover.ts`, `createBaselineCover`, and `src/siteMapRender.ts`, `renderCover`.
+
+The surface layer starts with separated sample dots because a large site takes time to
+classify. Gaps leave unsampled ground visible instead of implying exact boundaries. A
+narrow class can fall between dots. The map labels the overview until exact block-centre
+colours replace it. Hover and sweep read the classifier directly, never the temporary
+pixels. See `src/siteMapRender.ts`, `sampleMarks`, and `src/siteMapPage.ts`, `drawCover`.
 
 ## Not placed
 
@@ -224,6 +236,13 @@ apart. Each seed is read through the functions the map draws with, so a summary 
 counts a seed differently from the map of that seed. See `src/siteMapSweep.ts`, `sweepSeed`
 and `sweepSummary`.
 
+Cover shares estimate how much of each built layout belongs to each class. Equal-area
+samples include cleared and submerged ground so a change in tree density or road clearance
+does not change the denominator. Zero means no sample hit the class; full coverage means
+every sample hit it. A rare class can still fall between sample points. Sampling stays
+outside the build timer so it does not inflate site construction times. See
+`src/siteMapCoverShare.ts`, `sampleCover` and `coverPercent`.
+
 Directions are the eight compass points the card names, measured from the player's start,
 so a summary column and a card cannot disagree. Four sectors would hide a missing
 diagonal, and sixteen would leave an ordinary class so few destinations per sector that
@@ -254,22 +273,29 @@ still stands. A fill cell a track did not reach is only flagged, since tracks re
 small destinations, not every one. Each flagged seed links to its map, keeping the sweep,
 so Back returns to the summary.
 
-The heading gives the median and slowest build of the swept seeds, composition included,
-so a change that slows composing a site shows in the sweep that reviews it.
+The heading gives the median and slowest build of the seeds a worker built, composition
+included, so a change that slows composing a site shows in the sweep that reviews it. The
+shown seed is read from the map's own build and carries no time, and only when it falls
+inside the range; a range that excludes it is built entirely by workers.
 
 A place ask's Placed column shows a dash: a place ask that misses refuses its seed, so it
 is placed on every built seed and only its Refused count varies. The row of every
 destination shows a dash for crowded, short and refused, which belong to one ask's rows.
 
-The sweep runs on a few workers, so the page stays responsive. Each worker selects the
-content through the page's own selection and builds each seed through the site build the
-map uses, without terrain or a raster, which a summary does not need; see
-`src/siteMapModel.ts`, `siteMapSite`. A seed composes in one synchronous call, so no
-message could interrupt it, and a stop terminates the workers instead. A range names the
-sweep in the link and runs on load, so a link reproduces the summary and a content
-recompile refreshes it; a range longer than `src/siteMapUrl.ts`, `SWEEP_MOST_SEEDS` is
-refused so a typo does not keep the machine busy for an hour. See
-`src/siteMapSweepRun.ts`, `runSweep`.
+Sweep workers fetch their module graph one at a time because simultaneous imports can
+exhaust the browser's pending requests on the dev server; a worker's successor starts when
+its imports are in, so choosing content, the longer part, overlaps. They build seeds in
+parallel without a terrain raster. The seed the map already shows is read from that built
+site instead of being built again, so the first summary row needs no worker. Stopping
+terminates the workers because a message cannot interrupt synchronous composition. The
+drawer scrolls as one box with its heading pinned, since a flex `details` does not shrink its
+content slot. See `src/siteMapSweepRun.ts`, `runSweep`, `src/siteMapSweep.ts`, `siteRecord`,
+and `src/siteMapModel.ts`, `siteMapSite`.
+
+A range in the link reproduces the summary and refreshes it on content recompile. The
+range limit guards against expensive typos. A copied seed link must also keep the chosen
+layers and view even after the last result arrives. See `src/siteMapUrl.ts`, `parseSweep`,
+and `src/siteMapSweepPanel.ts`, `refreshLinks`.
 
 ## Iterating on a site
 
