@@ -278,6 +278,18 @@ describe('bench report', () => {
     expect(marked.length).toBeGreaterThan(unchanged.length);
   });
 
+  it('warns that a slope cost pair is not comparable when stable runs were drawn at different resolutions', () => {
+    const reportWith = (partner: RunResult) =>
+      markdownReport({ startedAt: 'now', quick: false, site: 'testHouse', time: '12:00', runs: [result, partner] });
+    const on: RunResult = { ...result, ramps: true };
+    expect(reportWith(on)).not.toContain('not comparable');
+    const resized: RunResult = {
+      ...on,
+      resolution: { ...on.resolution, buffer: { width: 800, height: 450 }, target: { width: 600, height: 337 } },
+    };
+    expect(reportWith(resized)).toContain('not comparable');
+  });
+
   it('puts the render column note in the pasted report', () => {
     const report = markdownReport({ startedAt: 'now', quick: false, site: 'testHouse', time: '12:00', runs: [result] });
     expect(report).toContain(RENDER_COLUMN_NOTE);

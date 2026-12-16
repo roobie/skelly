@@ -180,8 +180,14 @@ export const rampCostRows = (cost: RampCost): string[][] =>
 /** A run that was hidden or stopped loading early measured other terrain than its pair, so their difference is no cost. */
 const incomparable = (run: RunResult): boolean => run.interrupted || run.load.timedOut || run.resolution.changed;
 
+const sameResolution = (a: RunResult, b: RunResult): boolean => {
+  const { changed: _a, ...left } = a.resolution;
+  const { changed: _b, ...right } = b.resolution;
+  return JSON.stringify(left) === JSON.stringify(right);
+};
+
 const rampCostTitle = ({ off, on }: RampCost): string =>
-  `Slope cost: ${off.blockSize} m blocks, ${off.radiusM} m radius${off.renderScale === undefined ? '' : `, render scale ${off.renderScale}`}${incomparable(off) || incomparable(on) ? ' ⚠ not comparable: a run timed out loading, its tab was hidden or its resolution changed' : ''}`;
+  `Slope cost: ${off.blockSize} m blocks, ${off.radiusM} m radius${off.renderScale === undefined ? '' : `, render scale ${off.renderScale}`}${incomparable(off) || incomparable(on) || !sameResolution(off, on) ? ' ⚠ not comparable: a run timed out loading, its tab was hidden or its resolution changed' : ''}`;
 
 const rampCostMarkdown = (runs: readonly RunResult[]): string[] =>
   rampCosts(runs).flatMap((cost) => [
