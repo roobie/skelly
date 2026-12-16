@@ -322,18 +322,26 @@ export class ImpactLayer {
   }
 
   private nearBuild(participant: Participant): Build | undefined {
+    return this.builds.all().find((build) => this.isNear(participant, build));
+  }
+
+  private isNear(participant: Participant, build: Build): boolean {
     const centre = centreMetres(participant.body, this.options.blockSize);
     const extent = length([
       participant.body.halfWidth * this.options.blockSize,
       (participant.body.height / 2) * this.options.blockSize,
       (participant.body.halfDepth ?? participant.body.halfWidth) * this.options.blockSize,
     ]);
-    return this.builds.all().find((build) => {
-      const speed = length(vec(build.body.linvel()));
-      const reach =
-        this.builds.radiusOf(build) + extent + 2 * speed * this.options.stepSimSeconds + 2 * this.options.releaseMetres;
-      return length(sub(centre, vec(build.body.translation()))) <= reach;
-    });
+    const speed = length(vec(build.body.linvel()));
+    const reach =
+      this.builds.radiusOf(build) + extent + 2 * speed * this.options.stepSimSeconds + 2 * this.options.releaseMetres;
+    return length(sub(centre, vec(build.body.translation()))) <= reach;
+  }
+
+  /** Whether a participant is near the build, so its running gear has to be in the solve for this step. */
+  hasNeighbour(buildId: number): boolean {
+    const build = this.builds.get(buildId);
+    return build !== undefined && this.ordered().some((participant) => this.isNear(participant, build));
   }
 
   /** Participants beyond the bound meet their builds as frozen geometry: those builds do not move this step. */

@@ -34,6 +34,8 @@ export interface Build {
   readonly id: number;
   readonly body: ImpactBody;
   readonly colliders: BuildCollider[];
+  /** Where the running gear can be, whether or not it is in the solve, so a participant is near it before it is. */
+  readonly gearReach: readonly LocalBox[];
 }
 
 const turn = ([qx, qy, qz, qw]: readonly [number, number, number, number], [x, y, z]: Vec3): Vec3 => {
@@ -68,8 +70,8 @@ export class ImpactBuilds {
     return this.tags.get(collider.handle);
   }
 
-  add(id: number, body: ImpactBody): Build {
-    const build: Build = { id, body, colliders: [] };
+  add(id: number, body: ImpactBody, gearReach: readonly LocalBox[] = []): Build {
+    const build: Build = { id, body, colliders: [], gearReach };
     this.builds.set(id, build);
     return build;
   }
@@ -102,6 +104,13 @@ export class ImpactBuilds {
     entry.previousCentre = entry.centre;
     entry.centre = centre;
     entry.collider.setTranslationWrtParent({ x: centre[0], y: centre[1], z: centre[2] });
+  }
+
+  /** Takes a collider of the build out of the solve; the build's other colliders and its motion are as they were. */
+  detach(build: Build, entry: BuildCollider): void {
+    build.colliders.splice(build.colliders.indexOf(entry), 1);
+    this.tags.delete(entry.collider.handle);
+    this.world.removeCollider(entry.collider, false);
   }
 
   remove(id: number): void {
@@ -137,6 +146,7 @@ export class ImpactBuilds {
       ...build.colliders.map(
         ({ half, centre, previousCentre }) => Math.max(length(centre), length(previousCentre)) + length(half),
       ),
+      ...build.gearReach.map(({ half, centre }) => length(centre) + length(half)),
     );
   }
 

@@ -1,5 +1,9 @@
 import { PHYSICS_RATE } from '@skelly/engine/session';
-import { type DriveInput, type DriveReading, Powertrain } from '@skelly/engine/vehicles';
+import { type DriveInput, type DriveReading, Powertrain, type PressureTuning } from '@skelly/engine/vehicles';
+import type { PhysicsParams, SolidAt } from '@skelly/engine/world';
+import { HULL_GROUPS, type ImpactApi } from '../../vehicleImpact/groups.ts';
+import { ImpactLayer } from '../../vehicleImpact/impactLayer.ts';
+import { CAR_BUILD, CarImpact, type HullCollider } from './carImpact.ts';
 import type { CarModel, ParkedPlacement } from './carModel.ts';
 import type { ContactModel, ContactModelFactory, SpikeApi, SpikeBody, SpikeWorldHandle } from './contactModel.ts';
 import { IDLE_INPUT, type WheelPose } from './driveInput.ts';
@@ -63,6 +67,20 @@ export interface SpikeWorldOptions {
    * box would, so a probe that only holds the pedal measures the car and not a driver's shifting.
    */
   readonly handShifted?: boolean;
+  /** Where the car meets people on foot; when absent the world has no impact layer and steps exactly as it did before. */
+  readonly impact?: SpikeImpact | undefined;
+}
+
+/** What the impact layer needs of the game around the world: the engine's rules for a body on foot, and the tuning. */
+export interface SpikeImpact {
+  /** The Rapier seam with what participants and running gear need beyond the world's own: body types and pair filters. */
+  readonly api: SpikeApi & ImpactApi;
+  readonly isSolid: SolidAt;
+  readonly params: PhysicsParams;
+  readonly tuning: PressureTuning;
+  /** How far apart a car and a person must be, in metres, before one strike is over and the next is new. */
+  readonly releaseMetres: number;
+  readonly onRelease?: (participantId: string, step: number) => void;
 }
 
 /** How much harder another gear must pull before the bench shifts a manual box for a probe; see `SpikeWorldOptions`. */
@@ -104,6 +122,9 @@ export class SpikeWorld {
   private body: SpikeBody | undefined;
   private readonly parked: SpikeBody[] = [];
   private contact: ContactModel | undefined;
+  private carImpact: CarImpact | undefined;
+  private readonly impactLayer: ImpactLayer | undefined;
+  private stepNumber = 0;
   private contactSteer = 0;
   private readonly solverRealMs: number[] = [];
   private clock: number | undefined;
@@ -116,6 +137,20 @@ export class SpikeWorld {
     this.world = new options.api.World({ x: 0, y: -GRAVITY, z: 0 });
     this.world.timestep = STEP_SECONDS;
     this.terrain = new TerrainColliders(options.api, this.world, options.source);
+    const { impact } = options;
+    this.impactLayer =
+      impact &&
+      new ImpactLayer({
+        ...impact,
+        world: this.world,
+        blockSize: options.source.blockSize,
+        stepSimSeconds: STEP_SECONDS,
+      });
+  }
+
+  /** The layer people on foot meet the car through; none unless the world was made with `impact`. */
+  get impact(): ImpactLayer | undefined {
+    return this.impactLayer;
   }
 
   /**
@@ -224,13 +259,14 @@ export class SpikeWorld {
     contact: ContactModelFactory | undefined,
   ): void {
     this.removeBody();
-    const body = this.createBody(model, {
+    const { body, colliders } = this.createBody(model, {
       boxes: contact ? model.hullBoxes : model.boxes,
       placement,
       liftMetres,
       ccd: this.options.carCcd ?? true,
     });
     this.body = body;
+    this.carImpact = this.impactLayer && new CarImpact(this.impactLayer.builds, body, model, colliders);
     this.updateTerrain('other');
     this.contact = contact?.({
       api: this.options.api,
@@ -249,7 +285,7 @@ export class SpikeWorld {
    */
   addParked(model: CarModel, placement: ParkedPlacement, liftMetres: number): void {
     // A resting build moves too slowly to tunnel, so it pays for no swept collision.
-    this.parked.push(this.createBody(model, { boxes: model.boxes, placement, liftMetres, ccd: false }));
+    this.parked.push(this.createBody(model, { boxes: model.boxes, placement, liftMetres, ccd: false }).body);
   }
 
   setSurface(kind: SurfaceKind): void {
@@ -295,8 +331,12 @@ export class SpikeWorld {
       this.contact.step(input);
       this.contactSteer = input.steer;
     }
+    this.carImpact?.follow(this.wheelPoses(), this.impactLayer?.hasNeighbour(CAR_BUILD) === true);
+    this.impactLayer?.beforeSolve(this.stepNumber);
     const solverStarted = performance.now();
     this.world.step();
+    this.impactLayer?.afterSolve(this.stepNumber);
+    this.stepNumber += 1;
     this.terrain.stepped();
     const solverRealMs = performance.now() - solverStarted;
     this.solverRealMs.push(solverRealMs);
@@ -333,6 +373,8 @@ export class SpikeWorld {
   private removeBody(): void {
     this.contact?.dispose?.();
     this.contact = undefined;
+    this.carImpact?.dispose();
+    this.carImpact = undefined;
     this.contactSteer = 0;
     if (this.body) {
       this.world.removeRigidBody(this.body);
@@ -348,7 +390,7 @@ export class SpikeWorld {
       liftMetres,
       ccd,
     }: { boxes: CarModel['boxes']; placement: ParkedPlacement; liftMetres: number; ccd: boolean },
-  ): SpikeBody {
+  ): { body: SpikeBody; colliders: HullCollider[] } {
     const { RigidBodyDesc, ColliderDesc } = this.options.api;
     const [x, y, z] = placement.position;
     const turn = sinCosOf(placement.yaw / 2);
@@ -366,16 +408,19 @@ export class SpikeWorld {
           { x: 0, y: 0, z: 0, w: 1 },
         ),
     );
-    for (const { min, max } of boxes) {
+    const colliders = boxes.map(({ min, max }) => ({
       // Mass comes from the body, so the shapes weigh nothing of their own.
-      this.world.createCollider(
+      collider: this.world.createCollider(
         ColliderDesc.cuboid((max[0] - min[0]) / 2, (max[1] - min[1]) / 2, (max[2] - min[2]) / 2)
           .setTranslation((min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2)
-          .setDensity(0),
+          .setDensity(0)
+          .setCollisionGroups(HULL_GROUPS),
         body,
-      );
-    }
-    return body;
+      ),
+      min,
+      max,
+    }));
+    return { body, colliders };
   }
 
   /** Brings the terrain colliders to the window around the car; `cause` names a change made under it. */

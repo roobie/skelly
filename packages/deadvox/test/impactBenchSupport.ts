@@ -3,12 +3,15 @@ import {
   ActiveCollisionTypes,
   awaitRapier,
   ColliderDesc,
+  Cylinder,
   JointData,
+  Ray,
   RigidBodyDesc,
   RigidBodyType,
   rapierWasmUrl,
   World,
 } from '../src/core/rapier.ts';
+import type { ReplayApi } from '../src/debug/driveSpike/contactReplay.ts';
 import { type BenchApi, type BenchOptions, ImpactBench } from '../src/debug/driveSpike/impactBench.ts';
 
 // biome-ignore-start lint/style/useNamingConvention: the seam's bindings are handed over under their own names.
@@ -20,6 +23,7 @@ export const benchApi: BenchApi = {
   RigidBodyType,
   ActiveCollisionTypes,
 };
+export const replayApi: ReplayApi = { ...benchApi, Ray, Cylinder };
 // biome-ignore-end lint/style/useNamingConvention: see above.
 
 export const loadRapier = async (): Promise<void> => {

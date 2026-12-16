@@ -8,6 +8,7 @@ import {
 } from '@skelly/engine/world';
 
 import type { RapierApi } from '../../core/rapier.ts';
+import { TERRAIN_GROUPS } from '../../vehicleImpact/groups.ts';
 
 /** A box of blocks: `min` inclusive, `max` exclusive. */
 export interface BlockWindow {
@@ -349,7 +350,7 @@ export const rampTriangles = (patch: RampPatch, at: number): [Float64Array, Floa
  * `[i * size, (i + 1) * size]`, as blocks are.
  */
 export const voxelColliderDesc = (api: Pick<RapierApi, 'ColliderDesc'>, cells: Int32Array, cellMetres: number) =>
-  api.ColliderDesc.voxels(cells, { x: cellMetres, y: cellMetres, z: cellMetres });
+  api.ColliderDesc.voxels(cells, { x: cellMetres, y: cellMetres, z: cellMetres }).setCollisionGroups(TERRAIN_GROUPS);
 
 /**
  * The static colliders a patch adds besides its voxel cells, which all patches share in one voxel collider: a
@@ -368,7 +369,9 @@ export const pieceColliders = (
         x: width,
         y: 1,
         z: depth,
-      }).setTranslation(patch.originX + width / 2, 0, patch.originZ + depth / 2),
+      })
+        .setTranslation(patch.originX + width / 2, 0, patch.originZ + depth / 2)
+        .setCollisionGroups(TERRAIN_GROUPS),
     ];
   }
   if (patch.kind === 'voxels') {
@@ -378,7 +381,11 @@ export const pieceColliders = (
   for (let at = 0; at < patch.ramps.length; at += RAMP_CELL_FLOATS) {
     const cell = rampCellOf(patch, at);
     for (const points of rampPrisms(cell, patch.cellMetres)) {
-      prisms.push(api.ColliderDesc.convexHull(points)!.setTranslation(...cell.origin));
+      prisms.push(
+        api.ColliderDesc.convexHull(points)!
+          .setTranslation(...cell.origin)
+          .setCollisionGroups(TERRAIN_GROUPS),
+      );
     }
   }
   return prisms;

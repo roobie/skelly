@@ -1,5 +1,5 @@
 import { simSeconds } from '@skelly/engine/sim';
-import type { DriveInput } from '@skelly/engine/vehicles';
+import type { DriveInput, DriveReading } from '@skelly/engine/vehicles';
 import {
   type DrivePlan,
   type DriveRange,
@@ -8,11 +8,13 @@ import {
   suspensionOf,
   type WheelBrake,
 } from '@skelly/engine/vehicles';
-import { MESH_REACH } from '@skelly/engine/world';
+import { MESH_REACH, type SolidAt } from '@skelly/engine/world';
 import { fieldTrace, type Trace } from '../../feasibility/trace.ts';
+import type { ImpactApi } from '../../vehicleImpact/groups.ts';
 import type { CarModel, WheelFitting } from './carModel.ts';
 import type { SpikeApi } from './contactModel.ts';
 import { CONTACT_MODELS, type ContactModelName } from './contactModels.ts';
+import { BENCH_TUNING, personAt, WALKING } from './impactBench.ts';
 import { LAP_LIFT_METRES } from './lap.ts';
 import { SpikeWorld } from './spikeWorld.ts';
 import { SURFACE_KINDS, type SurfaceKind, type TerrainSource } from './terrainSurfaces.ts';
@@ -26,6 +28,12 @@ import { SURFACE_KINDS, type SurfaceKind, type TerrainSource } from './terrainSu
 const BLOCK_METRES = 0.5;
 const GROUND_BLOCK = 10;
 
+type Vec3 = readonly [number, number, number];
+
+/** What the replay stands a person on foot for: the layer's content mass and the standing release distance. */
+const PERSON_KG = 80;
+const RELEASE_METRES = 0.05;
+
 /** Flat ground with a one-block step and then a row of one-block kerbs across the way along +x, and flat the other way. */
 const groundBlock = (x: number): number => {
   if (x >= 16 && x < 28) {
@@ -34,13 +42,16 @@ const groundBlock = (x: number): number => {
   return x >= 40 && x < 72 && x % 8 === 0 ? GROUND_BLOCK + 1 : GROUND_BLOCK;
 };
 
+/** Where the ground is solid, as the engine's own rules for a person on foot read it. */
+const solidAt: SolidAt = (x, y) => y <= groundBlock(x);
+
 /** The replay's ground block, by runtime id: solid ground that raises slopes. */
 const GROUND = 1;
 const ground: TerrainSource = {
   blockSize: BLOCK_METRES,
   minBlockY: 0,
   blocks: [{ solid: false }, { solid: true, rampLength: MESH_REACH, slopesFrom: 'any' }],
-  blockAt: (x, y) => (y <= groundBlock(x) ? GROUND : 0),
+  blockAt: (x, y, z) => (solidAt(x, y, z) ? GROUND : 0),
   watch: () => () => undefined,
 };
 
@@ -287,6 +298,8 @@ interface LaunchWindow {
 }
 
 interface Scenario {
+  /** A person standing on the ground in the car's way, in blocks; the car is then replayed through the impact layer. */
+  readonly person?: Vec3;
   /** The car's turn about up at its start: towards the step and the kerbs, or along the flat. */
   readonly yaw: number;
   readonly car: CarModel;
@@ -311,6 +324,13 @@ const SCENARIOS: Readonly<Record<string, Scenario>> = {
     drive: shiftStallRestart,
     steps: 600,
     launch: { fromTick: TOP_GEAR_ASK_TICK, untilTick: STARTER_TICK },
+  },
+  'four-wheel throttle into a person': {
+    yaw: ON_THE_FLAT,
+    car: hatchback,
+    drive: throttleAndWeave,
+    steps: 360,
+    person: [-8, GROUND_BLOCK + 1, 0],
   },
   'three-axle throttle': { yaw: TOWARDS_KERBS, car: threeAxle, drive: throttleAndWeave, steps: 360 },
   'three-axle range change': { yaw: TOWARDS_KERBS, car: twoRange, drive: lowThenHigh, steps: 480 },
@@ -354,6 +374,8 @@ export interface ContactReplay {
   readonly stalledAt: number | undefined;
   /** For a scenario that asks a stopped car away in too high a gear, how that began. */
   readonly launch: Launch | undefined;
+  /** How many strikes the impact layer measured; 0 for a replay with no person. */
+  readonly strikes: number;
 }
 
 /** Whether the car stands still with every driven wheel on the ground and pressed onto it, as the contact model left it. */
@@ -367,15 +389,62 @@ const standing = (spike: SpikeWorld, car: CarModel): boolean => {
   return grounded && spike.carPose()!.speed < STANDSTILL_METRES_PER_SECOND;
 };
 
-const replayOf = (
-  api: SpikeApi,
-  { yaw, car, drive, steps, launch }: Scenario,
-  contact: ContactModelName,
-  surface: SurfaceKind,
-): ContactReplay => {
-  const spike = new SpikeWorld({ api, source: ground, surface, handShifted: true });
+/** The Rapier seam as the replays need it: a world's own members, and a person's and the running gear's. */
+export type ReplayApi = SpikeApi & ImpactApi;
+
+/** Whether the replay's world has the impact layer; a scenario with a person has it whatever this says. */
+export interface ReplayOptions {
+  readonly impactLayer?: boolean;
+}
+
+/** The scenarios' names, in the order they are replayed. */
+export const SCENARIO_NAMES: readonly string[] = Object.keys(SCENARIOS);
+
+/** Where a replay runs: the Rapier seam, the contact model and the surface under it. */
+export interface Cell extends ReplayOptions {
+  readonly api: ReplayApi;
+  readonly contact: ContactModelName;
+  readonly surface: SurfaceKind;
+}
+
+/** The world a scenario runs in, with its car down and its person, if any, standing. */
+const worldOf = (
+  { api, contact, surface, impactLayer }: Cell,
+  { yaw, car, person }: Scenario,
+): { spike: SpikeWorld; start: { position: Vec3; yaw: number } } => {
+  const impact =
+    impactLayer || person
+      ? { api, isSolid: solidAt, params: WALKING, tuning: BENCH_TUNING, releaseMetres: RELEASE_METRES }
+      : undefined;
+  const spike = new SpikeWorld({ api, source: ground, surface, handShifted: true, impact });
   const start = { position: [1, (GROUND_BLOCK + 1) * BLOCK_METRES, 0], yaw } as const;
   spike.addCar(car, start, LAP_LIFT_METRES, CONTACT_MODELS[contact]);
+  if (person) {
+    spike.impact!.addParticipant('person', personAt([...person]), PERSON_KG, 0);
+  }
+  return { spike, start };
+};
+
+/** A step's trace: the car's pose and drive, and the person's place when there is one. */
+const sampled = (tick: number, spike: SpikeWorld, reading: DriveReading | undefined, standsPerson: boolean): Trace =>
+  fieldTrace(tick, [
+    ['position', { ...spike.carPose()!.position }],
+    ['rotation', { ...spike.carPose()!.rotation }],
+    ...(standsPerson ? ([['person', { ...onFoot(spike) }]] as const) : []),
+    [
+      'drive',
+      {
+        gear: reading?.gear ?? 0,
+        revs: reading?.revs ?? 0,
+        stalled: reading?.stalled ?? false,
+        low: reading?.range === 'low',
+      },
+    ],
+  ]);
+
+const replayOf = (cell: Cell, scenario: Scenario): ContactReplay => {
+  const { car, drive, steps, launch, person } = scenario;
+  const { spike, start } = worldOf(cell, scenario);
   const trace: Trace[] = [];
   const gears = new Set<number>();
   const rangesWhenAsked: (DriveRange | undefined)[] = [];
@@ -391,7 +460,7 @@ const replayOf = (
       rangesWhenAsked.push(spike.driveReading()?.range);
     }
     spike.step();
-    const { position, rotation } = spike.carPose()!;
+    const { position } = spike.carPose()!;
     const reading = spike.driveReading();
     if (reading) {
       gears.add(reading.gear);
@@ -401,21 +470,7 @@ const replayOf = (
     }
     const [dx, dz] = [position.x - start.position[0], position.z - start.position[2]];
     farthestSquared = Math.max(farthestSquared, dx * dx + dz * dz);
-    trace.push(
-      fieldTrace(tick, [
-        ['position', { ...position }],
-        ['rotation', { ...rotation }],
-        [
-          'drive',
-          {
-            gear: reading?.gear ?? 0,
-            revs: reading?.revs ?? 0,
-            stalled: reading?.stalled ?? false,
-            low: reading?.range === 'low',
-          },
-        ],
-      ]),
-    );
+    trace.push(sampled(tick, spike, reading, person !== undefined));
   }
   rangesWhenAsked.push(spike.driveReading()?.range);
   spike.dispose();
@@ -426,18 +481,28 @@ const replayOf = (
     rangesWhenAsked,
     stalledAt,
     launch: launched,
+    strikes: spike.impact?.records.filter(({ kind }) => kind === 'strike').length ?? 0,
   };
 };
+
+/** Where the person stands, in blocks. */
+const onFoot = (spike: SpikeWorld): { x: number; y: number; z: number } => {
+  const [x, y, z] = spike.impact!.bodyOf('person')!.pos;
+  return { x, y, z };
+};
+
+/** One scenario on one model and surface, with or without the impact layer's colliders in the world. */
+export const replayCell = (cell: Cell, scenario: string): ContactReplay => replayOf(cell, SCENARIOS[scenario]!);
 
 /**
  * Every scenario on every surface under one contact model, keyed `"<scenario> <model> <surface>"`. It takes one model
  * so each model's agreement can be its own bounded browser step.
  */
-export function runContactReplay(api: SpikeApi, contact: ContactModelName) {
+export function runContactReplay(api: ReplayApi, contact: ContactModelName) {
   const replays: Record<string, ContactReplay> = {};
   for (const [name, scenario] of Object.entries(SCENARIOS)) {
     for (const surface of SURFACE_KINDS) {
-      replays[`${name} ${contact} ${surface}`] = replayOf(api, scenario, contact, surface);
+      replays[`${name} ${contact} ${surface}`] = replayOf({ api, contact, surface }, scenario);
     }
   }
   return replays;
