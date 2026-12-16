@@ -70,6 +70,30 @@ describe('power socket content admission', () => {
     }
     expect(issues().map((issue) => issue.path)).toEqual([path]);
   });
+
+  // The fixture socket's pick box runs from 1 to 1.2 out of the back face and 0.9 to 1.1 across; its drawn plate is
+  // narrower and shallower than that.
+  const drawn = (definition: ReturnType<typeof fixture>['definition']) => {
+    const [socket] = definition.power.sockets as Record<string, unknown>[];
+    socket!.shape = [{ position: [0.92, 1.92, 1], size: [0.16, 0.16, 0.05] }];
+  };
+
+  it('refuses a drawn socket buried by casing that stops short of its pick box', () => {
+    const { definition, issues } = fixture();
+    drawn(definition);
+    definition.shape = [{ position: [0, 0, 0], size: [2, 4, 1.1] }];
+    expect(issues().map((issue) => issue.path)).toEqual(['furniture[0].power.sockets[0]']);
+  });
+
+  it('admits a drawn socket beside casing that grazes only its pick box margin', () => {
+    const { definition, issues } = fixture();
+    drawn(definition);
+    definition.shape = [
+      { position: [0, 0, 0], size: [2, 4, 1] },
+      { position: [1.09, 0, 1], size: [0.91, 4, 1] },
+    ];
+    expect(issues()).toEqual([]);
+  });
 });
 
 describe('socket world geometry', () => {
@@ -85,16 +109,19 @@ describe('socket world geometry', () => {
     }
   });
 
-  it('turns a socket with its piece, keeping its distance from the piece centre', () => {
-    const origin = [0, 0, 0] as [number, number, number];
-    const distance = (facing: 'n' | 'e' | 's' | 'w') => {
-      const [point] = socketPoints({ facing, pos: origin }, furniture);
-      // The footprint is square, so the piece centre is the same for every facing.
-      return Math.hypot(point![0] - 1, point![2] - 1);
-    };
-    const [north, ...turned] = (['n', 'e', 's', 'w'] as const).map(distance);
-    for (const value of turned) {
-      expect(value).toBeCloseTo(north!);
+  it('turns a socket with its piece by its facing', () => {
+    // The socket's pick centre sits 0.3 left of and 0.1 behind the footprint centre (1, 1) when facing north. Each
+    // quarter turn clockwise seen from above carries the north-facing front to the east, so an offset (x, z) becomes
+    // (-z, x). The footprint is square, so the centre stays put.
+    const expected = { n: [-0.3, 0.1], e: [-0.1, -0.3], s: [0.3, -0.1], w: [0.1, 0.3] } as const;
+    const { definition: offCentre, built: builtOffCentre } = fixture();
+    (offCentre.power.sockets as { position: number[] }[])[0]!.position = [0.2, 1.5, 0.6];
+    const piece = builtOffCentre().registry.furniture.get(offCentre.id as string)!;
+    for (const [facing, [x, z]] of Object.entries(expected) as [keyof typeof expected, readonly number[]][]) {
+      const [point] = socketPoints({ facing, pos: [0, 0, 0] }, piece);
+      expect(point![0]).toBeCloseTo(1 + x!);
+      expect(point![1]).toBeCloseTo(2);
+      expect(point![2]).toBeCloseTo(1 + z!);
     }
   });
 });

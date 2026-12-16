@@ -2,7 +2,7 @@ import { claimed } from './capabilities.ts';
 import type { Registry } from './content.ts';
 import type { Vec3 } from './coords.ts';
 import { type Pose, rotatedPoint, rotationOf } from './orientation.ts';
-import { socketCorners, socketOutward } from './schema/powerSockets.ts';
+import { type PowerSocketDef, socketCorners, socketOutward } from './schema/powerSockets.ts';
 import type { FurnitureDef } from './schema.ts';
 
 /** The part of a piece a use names when it aims at the piece's power switch. */
@@ -81,8 +81,27 @@ const flagMountIssues = (furniture: FurnitureDef): Issue[] =>
   });
 
 /**
- * A socket must be seen and reached: a casing box that fills any of the socket's outward face, or stands beyond it,
- * hides the socket and wins every pick against it (`src/core/furniturePick.ts`, `pickFurnitureHit`). The piece is
+ * The box, lower then upper corner in the piece's cell coordinates, that a socket shows the player: its drawn shape,
+ * or its pick box when it draws nothing of its own.
+ */
+const drawnSocketCorners = (socket: PowerSocketDef): [Vec3, Vec3] => {
+  if (socket.shape === undefined || socket.shape.length === 0) {
+    return socketCorners(socket);
+  }
+  const corners = socket.shape.map(
+    ({ position, size }) => [position, position.map((value, axis) => value + size[axis]!)] as const,
+  );
+  return [
+    [0, 1, 2].map((axis) => Math.min(...corners.map(([low]) => low[axis]!))) as Vec3,
+    [0, 1, 2].map((axis) => Math.max(...corners.map(([, high]) => high[axis]!))) as Vec3,
+  ];
+};
+
+/**
+ * A socket must be seen and reached: a casing box that fills any of the socket's drawn outward face, or stands beyond
+ * it, hides the socket and wins every pick against it (`src/core/furniturePick.ts`, `pickFurnitureHit`). The drawn
+ * socket, not its pick box, decides, because the pick box reaches past what is drawn: casing can bury the drawn socket
+ * short of the pick box's face, and a box beside the drawn socket can graze only the pick box's margin. The piece is
  * checked unturned, where its own axes are the world's.
  */
 const socketExposureIssues = (furniture: FurnitureDef): Issue[] => {
@@ -90,7 +109,7 @@ const socketExposureIssues = (furniture: FurnitureDef): Issue[] => {
   const casing = casingBoxes(unturned, furniture);
   return (furniture.power?.sockets ?? []).flatMap((socket, index) => {
     const { axis, sign } = socketOutward(socket);
-    const [low, high] = socketCorners(socket);
+    const [low, high] = drawnSocketCorners(socket);
     const plane = sign > 0 ? high[axis]! : low[axis]!;
     const lateral = [0, 1, 2].filter((other) => other !== axis);
     const hidden = casing.some(
