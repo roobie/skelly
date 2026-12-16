@@ -70,7 +70,7 @@ export {
   type PhysicsParams,
   stepBody,
 } from './core/physics.ts';
-export { POWER_SWITCH_PART, powerSwitchBoxes } from './core/plantInstruments.ts';
+export { POWER_SWITCH_PART, powerSwitchBoxes, socketBoxes, socketPoints } from './core/plantInstruments.ts';
 export { type PublicCartographicFeature, publicTracks } from './core/publicCartography.ts';
 export { RampGround, type SlopeAt, slopeRays } from './core/rampGround.ts';
 export {
