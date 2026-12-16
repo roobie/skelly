@@ -23,33 +23,35 @@ export const mountSocket = (at: Vec3, face: Face, scale = 1) => {
   const { axis: out, sign, lateral, turn } = FACES[face];
   // A box `width` by `height` across the face, shifted `offset` along its first lateral axis, from `near` to `far` out
   // of the face.
-  const slab = (width: number, height: number, near: number, far: number, offset = 0) => {
+  const slab = (width: number, height: number, depth: { near: number; far: number }, offset = 0) => {
     const across = [width, height];
     const shift = [offset, 0];
     const k = (axis: number) => lateral.indexOf(axis);
+    const lowOut = sign > 0 ? depth.near : -depth.far;
     const along = (axis: number) =>
-      axis === out
-        ? sign > 0
-          ? at[axis]! + near * scale
-          : at[axis]! - far * scale
-        : at[axis]! + (shift[k(axis)]! - across[k(axis)]! / 2) * scale;
+      at[axis]! + (axis === out ? lowOut : shift[k(axis)]! - across[k(axis)]! / 2) * scale;
     return {
       position: [0, 1, 2].map(along) as Vec3,
-      size: [0, 1, 2].map((axis) => (axis === out ? far - near : across[k(axis)]!) * scale) as Vec3,
+      size: [0, 1, 2].map((axis) => (axis === out ? depth.far - depth.near : across[k(axis)]!) * scale) as Vec3,
     };
   };
   const plateTop = look.plate.depth;
   const insertTop = plateTop + look.insert.depth;
-  const pick = slab(look.pick.width, look.pick.width, -look.pick.inside, look.pick.outside);
+  const pick = slab(look.pick.width, look.pick.width, { near: -look.pick.inside, far: look.pick.outside });
   return {
     position: pick.position.map((value, axis) => value + pick.size[axis]! / 2 - 0.5) as Vec3,
     ...(turn ? { orientationDegrees: turn } : {}),
     pickSize: pick.size,
     shape: [
-      { ...slab(look.plate.width, look.plate.width, 0, plateTop), color: look.plate.color },
-      { ...slab(look.insert.width, look.insert.width, plateTop, insertTop), color: look.insert.color },
+      { ...slab(look.plate.width, look.plate.width, { near: 0, far: plateTop }), color: look.plate.color },
+      { ...slab(look.insert.width, look.insert.width, { near: plateTop, far: insertTop }), color: look.insert.color },
       ...[-1, 1].map((side) => ({
-        ...slab(look.pin.width, look.pin.height, insertTop, insertTop + look.pin.depth, (side * look.pin.spacing) / 2),
+        ...slab(
+          look.pin.width,
+          look.pin.height,
+          { near: insertTop, far: insertTop + look.pin.depth },
+          (side * look.pin.spacing) / 2,
+        ),
         color: look.pin.color,
       })),
     ],
