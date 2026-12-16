@@ -276,19 +276,23 @@ export const resultLines = (result: NeedResult): { met: boolean | undefined; lin
 };
 
 /**
- * What to say when no destination holds the search: a confirmed absence, qualified by the reach it was checked over,
- * or an incomplete one when some destination's stock could not be read in full.
+ * Whether a search that found nothing proves absence, over what reach, and how many destinations could not be read in
+ * full; undefined when it found something. `absenceLine` words exactly these facts.
  */
-export const absenceLine = (result: Extract<NeedResult, { kind: 'checked' }>): string => {
-  const reach = result.within === undefined ? '' : ` within ${result.within} m`;
-  return result.incomplete > 0
-    ? `No readable destination${reach} holds it; ${result.incomplete} could not be read in full.`
-    : `No destination${reach} holds it.`;
-};
-
-/** Whether a search that found nothing proves absence, and over what reach: the facts `absenceLine` words. */
 export const absence = ({ hits, incomplete, within }: Extract<NeedResult, { kind: 'checked' }>) =>
-  hits.length > 0 ? undefined : { confirmed: incomplete === 0, within };
+  hits.length > 0 ? undefined : { confirmed: incomplete === 0, within, incomplete };
+
+/** What to say when no destination holds the search: a confirmed absence, or an unconfirmed one. */
+export const absenceLine = (result: Extract<NeedResult, { kind: 'checked' }>): string | undefined => {
+  const facts = absence(result);
+  if (facts === undefined) {
+    return undefined;
+  }
+  const reach = facts.within === undefined ? '' : ` within ${facts.within} m`;
+  return facts.confirmed
+    ? `No destination${reach} holds it.`
+    : `No readable destination${reach} holds it; ${facts.incomplete} could not be read in full.`;
+};
 
 /** One found destination's row: its rank from the start, what stands there and what it holds of the search. */
 export const hitLine = ({ destination, items }: Hit, rank: number): string =>

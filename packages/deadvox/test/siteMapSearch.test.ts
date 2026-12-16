@@ -135,10 +135,10 @@ describe('site map item search', () => {
     const unread = checked(checkNeed({ ...model, stock: broken }, list, need('Beans;any;canned_beans')));
     expect(unread.hits).toEqual([]);
     expect(unread.incomplete).toBe(list.length);
-    expect(absence(unread)).toEqual({ confirmed: false, within: undefined });
+    expect(absence(unread)).toEqual({ confirmed: false, within: undefined, incomplete: list.length });
 
     const bounded = checked(checkNeed(model, list, need('Rifle;any;pump_shotgun;100')));
-    expect(absence(bounded)).toEqual({ confirmed: true, within: 100 });
+    expect(absence(bounded)).toEqual({ confirmed: true, within: 100, incomplete: 0 });
     expect(absence(checked(checkNeed(model, list, need('Beans;any;canned_beans'))))).toBeUndefined();
   });
 

@@ -49,7 +49,8 @@ export const searchPanel = (host: SearchHost) => {
     output.dataset.met = met === undefined ? 'unavailable' : String(met);
     output.append(...lines.map((line, index) => element(index === 0 ? 'strong' : 'div', line)));
     if (result.kind === 'checked') {
-      output.append(...(result.hits.length === 0 ? [element('div', absenceLine(result))] : hitRows(result.hits)));
+      const absent = absenceLine(result);
+      output.append(...(absent === undefined ? hitRows(result.hits) : [element('div', absent)]));
       host.highlight(result.hits.map(({ destination }) => destination));
     }
   };
