@@ -33,7 +33,10 @@ export const valueNoise2 = (seed: number, x: number, z: number): number => {
   return lerp(a, b, tz);
 };
 
-/** Seeded 2D simplex noise, approximately in [-1, 1]. */
+/** A bound on the magnitude of `simplexNoise2`, whose true peak is about 0.7056 whatever the seed. */
+export const SIMPLEX_NOISE2_BOUND = 0.71;
+
+/** Seeded 2D simplex noise, within `SIMPLEX_NOISE2_BOUND` of zero. */
 export const simplexNoise2 = (seed: number, x: number, z: number): number => {
   const skew = (Math.sqrt(3) - 1) / 2;
   const unskew = (3 - Math.sqrt(3)) / 6;

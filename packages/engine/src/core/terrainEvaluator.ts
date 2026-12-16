@@ -148,14 +148,15 @@ export function createTerrainEvaluator(plan: TerrainPlan) {
       layout: { bounds },
     } = ground.data;
     const { onPlot } = ground;
+    const surfaceClassAt = cover.classAmong(new Set(surfaces.keys()));
     surface.biome = (x, z) => {
       const xm = (x + 0.5) * s;
       const zm = (z + 0.5) * s;
-      if (xm < bounds.x0 || xm >= bounds.x1 || zm < bounds.z0 || zm >= bounds.z1 || onPlot(xm, zm)) {
+      if (xm < bounds.x0 || xm >= bounds.x1 || zm < bounds.z0 || zm >= bounds.z1) {
         return;
       }
-      const id = cover.classAt(xm, zm);
-      return id === undefined ? undefined : surfaces.get(id);
+      const id = surfaceClassAt(xm, zm);
+      return id === undefined || onPlot(xm, zm) ? undefined : surfaces.get(id);
     };
   }
   const height = (x: number, z: number) => {

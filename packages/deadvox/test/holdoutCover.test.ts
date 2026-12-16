@@ -160,6 +160,26 @@ sweepGroup('Holdout land cover', () => {
     },
   );
 
+  it.each(SEEDS)(
+    'lets a surface sampler skip ground without changing the surface classes it finds (seed %s)',
+    (seed) => {
+      const { layout, cover } = composed(seed);
+      const wanted = new Set(['wetland', 'heath', 'rock']);
+      const sampler = cover.classAmong(wanted);
+      const astray: string[] = [];
+      // Offset from the grid the other cases walk, so the points fall in other tiles of ground.
+      for (const [x, z] of grid(layout)) {
+        const [px, pz] = [x + 1.3, z - 2.1];
+        const id = cover.classAt(px, pz);
+        const expected = id !== undefined && wanted.has(id) ? id : undefined;
+        if (sampler(px, pz) !== expected) {
+          astray.push(`${px},${pz}: ${sampler(px, pz)} not ${expected}`);
+        }
+      }
+      expect(astray.slice(0, 20)).toEqual([]);
+    },
+  );
+
   it('composes a different land on each seed', () => {
     const maps = SEEDS.map((seed) => {
       const { layout, cover } = composed(seed);

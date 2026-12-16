@@ -88,6 +88,17 @@ export const polylineDistanceAt = (x, z, points) => {
  */
 export const polylineDistance = ([x, z], points) => polylineDistanceAt(x, z, points);
 
+/**
+ * How far a point is from a feature in units of its width or radii: the weight is gone at 1.
+ * @param {TerrainFeature} feature
+ * @param {number} x
+ * @param {number} z
+ */
+const featureDistance = (feature, x, z) =>
+  feature.kind === 'ridge' || feature.kind === 'valley'
+    ? polylineDistance([x, z], feature.points) / feature.width
+    : Math.hypot((x - feature.centre[0]) / feature.radii[0], (z - feature.centre[1]) / feature.radii[1]);
+
 // Overlapping rises take the highest and overlapping cuts of one kind the deepest, so crossing valleys do not dig
 // twice. A basin's cut adds to a valley's, so a pond hollows a valley floor, and both cut into a rise, so a basin on a
 // hill flank cuts a tarn.
@@ -101,10 +112,7 @@ export const profileHeight = (layout, x, z) => {
   let channel = 0;
   let hollow = 0;
   for (const feature of layout.terrain) {
-    const distance =
-      feature.kind === 'ridge' || feature.kind === 'valley'
-        ? polylineDistance([x, z], feature.points) / feature.width
-        : Math.hypot((x - feature.centre[0]) / feature.radii[0], (z - feature.centre[1]) / feature.radii[1]);
+    const distance = featureDistance(feature, x, z);
     const weight = 1 - smoothstep(Math.min(1, distance));
     if (feature.kind === 'basin') {
       hollow = Math.max(hollow, feature.depth * weight);
@@ -115,6 +123,50 @@ export const profileHeight = (layout, x, z) => {
     }
   }
   return layout.ground + rise - channel - hollow;
+};
+
+/**
+ * A bound on how many metres of height `profileHeight` changes per metre travelled, in any direction, anywhere within
+ * `reach` metres of (x, z). A feature's weight falls with a smoothstep of its normalised distance, which changes by at
+ * most one unit per width or smaller radius travelled, and steepest in the middle of that fall; the profile adds the
+ * highest rise to the ground and takes the deepest valley and the deepest basin from it, so the steepest feature of
+ * each kind bounds the sum.
+ * @param {readonly TerrainFeature[]} terrain
+ * @param {number} x
+ * @param {number} z
+ * @param {number} reach
+ */
+export const profileSlopeBound = (terrain, x, z, reach) => {
+  let rise = 0;
+  let channel = 0;
+  let hollow = 0;
+  for (const feature of terrain) {
+    const unit =
+      feature.kind === 'ridge' || feature.kind === 'valley'
+        ? feature.width
+        : Math.min(feature.radii[0], feature.radii[1]);
+    const distance = featureDistance(feature, x, z);
+    const near = Math.max(0, distance - reach / unit);
+    const far = Math.min(1, distance + reach / unit);
+    if (near >= 1) {
+      continue;
+    }
+    const steepest = Math.min(Math.max(0.5, near), far);
+    const slope =
+      (6 *
+        steepest *
+        (1 - steepest) *
+        Math.abs(feature.kind === 'ridge' || feature.kind === 'hill' ? feature.rise : feature.depth)) /
+      unit;
+    if (feature.kind === 'ridge' || feature.kind === 'hill') {
+      rise = Math.max(rise, slope);
+    } else if (feature.kind === 'valley') {
+      channel = Math.max(channel, slope);
+    } else {
+      hollow = Math.max(hollow, slope);
+    }
+  }
+  return rise + channel + hollow;
 };
 
 /**

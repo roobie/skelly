@@ -1,6 +1,7 @@
-import { profileHeight } from '@skelly/engine/internal/core/authoredTerrain.mjs';
+import { profileHeight, profileSlopeBound } from '@skelly/engine/internal/core/authoredTerrain.mjs';
 import { createAuthoredGround } from '@skelly/engine/internal/core/authoredTerrainEvaluator.ts';
 import { createBaselineCover } from '@skelly/engine/internal/core/baselineCover.ts';
+import { SIMPLEX_NOISE2_BOUND, simplexNoise2 } from '@skelly/engine/internal/core/random.ts';
 import { SiteLayoutSchema } from '@skelly/engine/internal/core/schema/layouts.ts';
 import type { SiteLayoutDef } from '@skelly/engine/internal/core/schema.ts';
 import { layoutGround, layoutPieces } from '@skelly/engine/internal/core/siteGround.ts';
@@ -287,4 +288,104 @@ it('admits cover only with one last rule for the rest, ordered bands and a split
   expect(admits(rules({ ...band, when: {} }, rest('pasture')))).toBe(false);
   expect(admits(rules(band, { id: 'rest', classes: ['pasture', 'fallow'] }))).toBe(false);
   expect(admits(rules(band, { ...rest('pasture'), id: 'high' }))).toBe(false);
+});
+
+it('answers a class sampler as classAt does for the classes it wants, and for no other', () => {
+  const cover = {
+    slopeStepMetres: 2,
+    breakup: { wavelengthMetres: 40, heightMetres: 1.5, slope: 0.02, waterMetres: 4 },
+  };
+  const relief = rules(
+    { id: 'shore', when: { waterMetres: { below: 8 } }, classes: ['wetland'] },
+    { id: 'crest', when: { heightMetres: { atLeast: 8 } }, classes: ['rock'] },
+    { id: 'steep', when: { slope: { atLeast: 0.1 } }, classes: ['forest'] },
+    rest('pasture', 'fallow'),
+  );
+  const west: SiteLayoutDef['woodlands'] = [
+    {
+      polygon: [
+        [0, 0],
+        [100, 0],
+        [100, 200],
+        [0, 200],
+      ],
+      profile: 'forest',
+    },
+  ];
+  const cases = [
+    { wanted: ['wetland', 'rock'], woodlands: [] },
+    { wanted: ['fallow'], woodlands: [] },
+    { wanted: ['wetland'], woodlands: west },
+    { wanted: ['forest'], woodlands: west },
+  ];
+  const axis = Array.from({ length: 118 }, (_, i) => 0.3 + i * 1.7);
+  const points = axis.flatMap((x) => axis.map((z) => [x, z] as const));
+  for (const { wanted, woodlands } of cases) {
+    const layout = land({ ...relief, ...cover }, woodlands);
+    const reference = coverOf(layout);
+    const sampler = coverOf(layout).classAmong(new Set(wanted));
+    const expected = points.map(([x, z]) => {
+      const id = reference.classAt(x, z);
+      return id !== undefined && wanted.includes(id) ? id : undefined;
+    });
+    expect(points.map(([x, z]) => sampler(x, z))).toEqual(expected);
+    // Neither none nor all of the land holds a wanted class, so the check had something to tell apart.
+    expect(expected.filter((id) => id !== undefined).length).toBeGreaterThan(0);
+    expect(expected).toContain(undefined);
+  }
+});
+
+it('bounds how fast the relief climbs, so ground can be ruled out in tiles', () => {
+  const terrain: SiteLayoutDef['terrain'] = [
+    {
+      kind: 'ridge',
+      points: [
+        [10, 20],
+        [60, 40],
+        [90, 90],
+      ],
+      rise: 12,
+      width: 25,
+    },
+    {
+      kind: 'valley',
+      points: [
+        [0, 80],
+        [100, 70],
+      ],
+      depth: 6,
+      width: 18,
+    },
+    { kind: 'hill', centre: [70, 30], radii: [30, 20], rise: -4 },
+    { kind: 'basin', centre: [30, 60], radii: [15, 25], depth: 9 },
+  ];
+  const profile = { ground: 20, terrain };
+  const height = (x: number, z: number) => profileHeight(profile, x, z);
+  const reach = 6;
+  const centres = Array.from({ length: 18 }, (_, i) => -10 + i * 7.3).flatMap((x) =>
+    Array.from({ length: 18 }, (_, j) => [x, -10 + j * 7.3] as const),
+  );
+  const pairs = centres.flatMap(([x, z]) =>
+    Array.from({ length: 9 }, (_, k) => {
+      const angle = k * 0.7;
+      return {
+        bound: profileSlopeBound(terrain, x, z, reach),
+        from: [x + reach * Math.cos(angle), z + reach * Math.sin(angle)] as const,
+        to: [x + 0.5 * reach * Math.cos(angle + 2), z + 0.5 * reach * Math.sin(angle + 2)] as const,
+      };
+    }),
+  );
+  const slopes = pairs.map(
+    ({ from, to }) => Math.abs(height(...from) - height(...to)) / Math.hypot(from[0] - to[0], from[1] - to[1]),
+  );
+  expect(Math.max(...slopes)).toBeGreaterThan(0);
+  expect(pairs.filter(({ bound }, i) => slopes[i]! > bound)).toEqual([]);
+});
+
+it('bounds simplex noise, so the cover can tell how far a seeded field strays', () => {
+  const strongest = Array.from({ length: 400_000 }, (_, i) =>
+    Math.abs(simplexNoise2(Math.floor(i / 50_000) * 977, (i * 0.618) % 211.3, (i * 0.414) % 187.9)),
+  ).reduce((most, value) => Math.max(most, value), 0);
+  expect(strongest).toBeGreaterThan(0);
+  expect(strongest).toBeLessThanOrEqual(SIMPLEX_NOISE2_BOUND);
 });

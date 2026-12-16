@@ -291,6 +291,10 @@ Heather, mud and exposed rock follow the same patches as the trees so a thinly w
 trunks. They replace grass, leaving beaches and shores legible, routes unbroken and building plots clear through
 their level apron. Wet ground changes the look and sound underfoot, not movement. Reeds wait for #2349.
 
+Most land holds none of those classes, so generating a column of ground rules whole tiles out from how fast the relief
+and its seeded breakup can change, rather than classing every voxel: it keeps generation near the cost of grass alone
+with the same output. See `packages/engine/src/core/baselineCover.ts`, `classAmong`.
+
 The ground round the home and the edge arrivals is always open land, so the player sees waves coming. No code places
 it: that calm ground lies flat at the site's ground, which the last rule takes as fields, and
 `test/holdoutCover.test.ts` sweeps it as a property with the rest of the rules. The rules are in
