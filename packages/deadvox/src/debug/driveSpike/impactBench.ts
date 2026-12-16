@@ -42,6 +42,8 @@ export interface BuildSpec {
   readonly position: Vec3;
   readonly velocity: Vec3;
   readonly yaw?: number;
+  /** Whether the build's body sweeps its motion; the layer's own proxies always do. */
+  readonly ccd?: boolean;
 }
 
 export interface BenchOptions {
@@ -108,14 +110,14 @@ export class ImpactBench {
   /** A rigid build: one dynamic body whose boxes are all hull, moving at `velocity` in metres a second. */
   addBuild(id: number, spec: BuildSpec): Build {
     const { api } = this.options;
-    const { massKg, boxes, position, velocity, yaw = 0 } = spec;
+    const { massKg, boxes, position, velocity, yaw = 0, ccd = true } = spec;
     const turn = { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) };
     const body: ImpactBody = this.world.createRigidBody(
       api.RigidBodyDesc.dynamic()
         .setTranslation(position[0], position[1], position[2])
         .setRotation(turn)
         .setLinvel(velocity[0], velocity[1], velocity[2])
-        .setCcdEnabled(true)
+        .setCcdEnabled(ccd)
         .setAdditionalMassProperties(
           massKg,
           { x: 0, y: 0, z: 0 },
