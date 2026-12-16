@@ -40,6 +40,7 @@ export type ReplayActionPayload =
   | { kind: 'charger.stop'; entityUid: number }
   | { kind: 'cable.pay-out'; entityUid: number; itemUid: number }
   | { kind: 'cable.connect'; entityUid: number }
+  | { kind: 'cable.set'; entityUid: number; itemUid: number; farUid: number; enabled: boolean }
   | { kind: 'cable.take-up'; entityUid: number; itemUid: number }
   | { kind: 'furniture.turn' }
   | { kind: 'furniture.tip' }
@@ -166,6 +167,7 @@ const PAYLOAD_KINDS = [
   'cast.commit',
   'cable.pay-out',
   'cable.connect',
+  'cable.set',
   'cable.take-up',
 ] as const satisfies readonly ReplayActionPayload['kind'][];
 type MissingPayloadKind = Exclude<ReplayActionPayload['kind'], (typeof PAYLOAD_KINDS)[number]>;
@@ -476,11 +478,21 @@ const isCastCommitPayload = (payload: Record<string, unknown>): boolean =>
 
 const isFacePlacementPayload = (payload: Record<string, unknown>): boolean =>
   isUid(payload.itemUid) && validFaceAnchor(payload.anchor);
-/** A connect names only its piece; paying out and taking up also name the cable. */
-const isCablePayload = (payload: Record<string, unknown>): boolean =>
-  payload.kind === 'cable.connect'
-    ? isUid(payload.entityUid) && Object.keys(payload).length === 2
-    : isUid(payload.entityUid) && isUid(payload.itemUid) && Object.keys(payload).length === 3;
+const isCablePayload = (payload: Record<string, unknown>): boolean => {
+  const fields = Object.keys(payload).length;
+  if (!isUid(payload.entityUid)) {
+    return false;
+  }
+  if (payload.kind === 'cable.connect') {
+    return fields === 2;
+  }
+  if (!isUid(payload.itemUid)) {
+    return false;
+  }
+  return payload.kind === 'cable.set'
+    ? fields === 5 && isUid(payload.farUid) && typeof payload.enabled === 'boolean'
+    : fields === 3;
+};
 
 export const isReplayActionPayload = (value: unknown): value is ReplayActionPayload => {
   if (!(value && typeof value === 'object' && !Array.isArray(value))) {
@@ -515,6 +527,7 @@ export const isReplayActionPayload = (value: unknown): value is ReplayActionPayl
     case 'inventory.search':
     case 'furniture.use':
       return isUid(payload.entityUid);
+    case 'cable.set':
     case 'cable.connect':
     case 'cable.pay-out':
     case 'cable.take-up':
@@ -784,6 +797,14 @@ export const applyReplayActionPayload = (
       return owners.cable?.({ operation: 'payOut', entityUid: payload.entityUid, itemUid: payload.itemUid });
     case 'cable.connect':
       return owners.cable?.({ operation: 'connect', entityUid: payload.entityUid });
+    case 'cable.set':
+      return owners.cable?.({
+        operation: 'set',
+        entityUid: payload.entityUid,
+        itemUid: payload.itemUid,
+        farUid: payload.farUid,
+        enabled: payload.enabled,
+      });
     case 'cable.take-up':
       return owners.cable?.({ operation: 'takeUp', entityUid: payload.entityUid, itemUid: payload.itemUid });
     case 'inventory.search':

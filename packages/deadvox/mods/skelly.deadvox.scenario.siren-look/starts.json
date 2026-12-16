@@ -1,0 +1,743 @@
+{
+  "actors": [
+    {
+      "abilities": [],
+      "agent": {
+        "hearing": 1,
+        "hearingModel": {
+          "alertCooldownSimSeconds": 60,
+          "bearingErrorRadians": 0.61,
+          "chainChance": 0.35,
+          "chainRadiusMetres": 8,
+          "farMultiplier": 2,
+          "hesitationSimSeconds": {
+            "max": 5,
+            "min": 5
+          },
+          "investigationDistanceMetres": 8,
+          "loudNoiseRadiusMetres": 30,
+          "refusalLean": 0.75,
+          "refusalSuspicionSimSeconds": 20,
+          "searchRadiusMetres": 4,
+          "searchSimSeconds": {
+            "max": 50,
+            "min": 40
+          },
+          "searchStrollSimSeconds": {
+            "max": 3,
+            "min": 1
+          }
+        },
+        "hearingRange": {
+          "jog": 0.01,
+          "sprint": 0.01,
+          "walk": 0.01
+        },
+        "hordeArrivalProgressMetres": 0.5,
+        "hordeArrivalRadiusMetres": 30,
+        "hordeArrivalStallSimSeconds": 10,
+        "hordeHabituationCoolOffSimSeconds": 300,
+        "hordeResistedBashHoldSimSeconds": 30,
+        "hordeRiledNearMetres": 20,
+        "hordeRiledSimSeconds": 180,
+        "hordeSpacing": {
+          "innerMetres": 0.35,
+          "stepMetres": 0.38
+        },
+        "hordeStrayRadiusMetres": 6,
+        "hordeWanderLeashMetres": 18,
+        "idleSound": {
+          "density": {
+            "penaltyPerNeighbour": 0.25,
+            "radiusMetres": 8
+          },
+          "intervalSimSeconds": {
+            "max": 180,
+            "min": 60
+          }
+        },
+        "nightSight": 0.01,
+        "obstacleBashIntervalSimSeconds": {
+          "chase": 0,
+          "investigate": 4,
+          "noise": 4,
+          "release": 4
+        },
+        "sight": 0.01,
+        "sightCone": 60,
+        "speed": {
+          "backgroundStepMetres": 1
+        },
+        "spentLightMemorySimSeconds": 3600,
+        "stimulusMemorySimSeconds": 180,
+        "wander": {
+          "bodyLookArcDegrees": 150,
+          "headLookArcDegrees": 100,
+          "idleSimSeconds": {
+            "max": 10,
+            "min": 3
+          },
+          "leashMetres": 12,
+          "lookIntervalSimSeconds": {
+            "max": 1.8,
+            "min": 0.8
+          },
+          "obstacleWanderChance": 0.25,
+          "obstacleWanderDistanceMetres": 10,
+          "strollSimSeconds": {
+            "max": 12,
+            "min": 3
+          },
+          "wayAroundMinGainFraction": 0.25,
+          "wayAroundProbeIntervalSimSeconds": 0.5,
+          "wayAroundReachMetres": 2
+        }
+      },
+      "attack": {
+        "cooldownSimSeconds": 1.5,
+        "grabBandMetres": 1.7,
+        "moves": [
+          {
+            "hitRegions": [
+              {
+                "region": "torso",
+                "weight": 6
+              },
+              {
+                "region": "head",
+                "weight": 2
+              },
+              {
+                "region": "leftArm",
+                "weight": 1
+              },
+              {
+                "region": "rightArm",
+                "weight": 1
+              }
+            ],
+            "id": "clobber",
+            "motion": "swing",
+            "strike": "shambler_clobber",
+            "weight": 3
+          },
+          {
+            "hitRegions": [
+              {
+                "region": "leftArm",
+                "weight": 3
+              },
+              {
+                "region": "rightArm",
+                "weight": 3
+              },
+              {
+                "region": "torso",
+                "weight": 2
+              },
+              {
+                "region": "head",
+                "weight": 1
+              }
+            ],
+            "id": "bite",
+            "motion": "wrestle",
+            "strike": "shambler_bite",
+            "weight": 1
+          }
+        ],
+        "reach": 1.2,
+        "windupSimSeconds": 0.3
+      },
+      "attributes": {
+        "strength": 125
+      },
+      "bashStrike": "shambler_clobber",
+      "breathes": false,
+      "canJumpObstacles": true,
+      "capability": ["settlementHorde", "settlementWanderer"],
+      "cause": "a shambler",
+      "chaseMotion": {
+        "lurchSimSeconds": 1,
+        "speedMultiplier": {
+          "max": 1.2,
+          "min": 0.6
+        },
+        "stumbleChancePerSimSecond": 0.16,
+        "stumbleDecelerationMetresPerSimSecondSquared": 14,
+        "stumbleDurationSimSeconds": {
+          "max": 0.75,
+          "min": 0.55
+        },
+        "stumbleEaseSimSeconds": 0.2,
+        "stumbleSpeedFraction": 0.04,
+        "swayDegrees": 25,
+        "swayIntervalSimSeconds": {
+          "max": 1.1,
+          "min": 0.7
+        }
+      },
+      "damageResistance": {
+        "acid": {
+          "head": 0,
+          "leftArm": 0,
+          "leftLeg": 0,
+          "rightArm": 0,
+          "rightLeg": 0,
+          "torso": 0
+        },
+        "blast": {
+          "head": 0,
+          "leftArm": 0,
+          "leftLeg": 0,
+          "rightArm": 0,
+          "rightLeg": 0,
+          "torso": 0
+        },
+        "blunt": {
+          "head": 0,
+          "leftArm": 0,
+          "leftLeg": 0,
+          "rightArm": 0,
+          "rightLeg": 0,
+          "torso": 0
+        },
+        "breach": {
+          "head": 0,
+          "leftArm": 0,
+          "leftLeg": 0,
+          "rightArm": 0,
+          "rightLeg": 0,
+          "torso": 0
+        },
+        "crush": {
+          "head": 0,
+          "leftArm": 0,
+          "leftLeg": 0,
+          "rightArm": 0,
+          "rightLeg": 0,
+          "torso": 0
+        },
+        "cut": {
+          "head": 0,
+          "leftArm": 0,
+          "leftLeg": 0,
+          "rightArm": 0,
+          "rightLeg": 0,
+          "torso": 0
+        },
+        "fragment": {
+          "head": 0,
+          "leftArm": 0,
+          "leftLeg": 0,
+          "rightArm": 0,
+          "rightLeg": 0,
+          "torso": 0
+        },
+        "heat": {
+          "head": 0,
+          "leftArm": 0,
+          "leftLeg": 0,
+          "rightArm": 0,
+          "rightLeg": 0,
+          "torso": 0
+        },
+        "pierce": {
+          "head": 0,
+          "leftArm": 0,
+          "leftLeg": 0,
+          "rightArm": 0,
+          "rightLeg": 0,
+          "torso": 0
+        }
+      },
+      "deathFall": "ragdoll",
+      "dismember": {
+        "chance": 0.15,
+        "headOnKillChance": 0.25
+      },
+      "downed": {
+        "dismember": {
+          "level": 1,
+          "quality": "cutting",
+          "simSeconds": 15
+        },
+        "finishOff": {
+          "simSeconds": 3
+        }
+      },
+      "earHeightMetres": 1.3,
+      "eyeHeightMetres": 1.3,
+      "figureSeeds": [1, 2, 3, 4, 5, 6, 7, 8],
+      "footstepSound": "shambler",
+      "id": "shambler",
+      "jumpMetresPerSimSecond": 4.6761,
+      "loot": "shambler_pockets",
+      "model": "humanoid",
+      "motion": {
+        "bodyTurnDegreesPerSimSecond": 90,
+        "headTurnDegreesPerSimSecond": 120,
+        "movementAccelerationMetresPerSimSecondSquared": 4
+      },
+      "name": "Shambler",
+      "regions": {
+        "head": 60,
+        "leftArm": 24,
+        "leftLeg": 24,
+        "rightArm": 24,
+        "rightLeg": 24,
+        "torso": 60
+      },
+      "severedImpulseScale": 1.3,
+      "severedItems": {
+        "forearm.L": [
+          {
+            "item": "shambler_forearm_l",
+            "without": []
+          },
+          {
+            "item": "shambler_forearm_l_without_hand_l",
+            "without": ["hand.L"]
+          }
+        ],
+        "forearm.R": [
+          {
+            "item": "shambler_forearm_r",
+            "without": []
+          },
+          {
+            "item": "shambler_forearm_r_without_hand_r",
+            "without": ["hand.R"]
+          }
+        ],
+        "hand.L": [
+          {
+            "item": "shambler_hand_l",
+            "without": []
+          }
+        ],
+        "hand.R": [
+          {
+            "item": "shambler_hand_r",
+            "without": []
+          }
+        ],
+        "head": [
+          {
+            "item": "shambler_head",
+            "without": []
+          }
+        ],
+        "thigh.L": [
+          {
+            "item": "shambler_thigh_l",
+            "without": []
+          }
+        ],
+        "thigh.R": [
+          {
+            "item": "shambler_thigh_r",
+            "without": []
+          }
+        ],
+        "upperArm.L": [
+          {
+            "item": "shambler_upper_arm_l",
+            "without": []
+          },
+          {
+            "item": "shambler_upper_arm_l_without_hand_l",
+            "without": ["hand.L"]
+          },
+          {
+            "item": "shambler_upper_arm_l_without_forearm_l",
+            "without": ["forearm.L"]
+          }
+        ],
+        "upperArm.R": [
+          {
+            "item": "shambler_upper_arm_r",
+            "without": []
+          },
+          {
+            "item": "shambler_upper_arm_r_without_hand_r",
+            "without": ["hand.R"]
+          },
+          {
+            "item": "shambler_upper_arm_r_without_forearm_r",
+            "without": ["forearm.R"]
+          }
+        ]
+      },
+      "severedSpurt": {
+        "droplets": 14,
+        "lifetimeRealSeconds": 4.5,
+        "partVelocityShare": 0.8,
+        "speedMetresPerRealSecond": 5,
+        "spreadFraction": 1.5
+      },
+      "shadowCapsules": [
+        {
+          "bone": "pelvis",
+          "radius": 0.16
+        },
+        {
+          "bone": "spine",
+          "radius": 0.17
+        },
+        {
+          "bone": "head",
+          "radius": 0.13
+        },
+        {
+          "bone": "upperArm.L",
+          "radius": 0.07
+        },
+        {
+          "bone": "forearm.L",
+          "radius": 0.06
+        },
+        {
+          "bone": "thigh.L",
+          "radius": 0.09
+        },
+        {
+          "bone": "shin.L",
+          "radius": 0.07
+        },
+        {
+          "bone": "upperArm.R",
+          "radius": 0.07
+        },
+        {
+          "bone": "forearm.R",
+          "radius": 0.06
+        },
+        {
+          "bone": "thigh.R",
+          "radius": 0.09
+        },
+        {
+          "bone": "shin.R",
+          "radius": 0.07
+        }
+      ],
+      "sounds": {
+        "alert": "shambler_alert",
+        "attack": "shambler_attack",
+        "hurt": "shambler_hurt",
+        "idle": "shambler_idle"
+      },
+      "spawnWeight": 1,
+      "speed": {
+        "chaseMetresPerSimSecond": 2.8,
+        "crawlMetresPerSimSecond": 0.4,
+        "wanderMetresPerSimSecond": 0.8
+      },
+      "stagger": {
+        "durationSimSeconds": 0.8,
+        "impulseThreshold": 12
+      },
+      "stepLength": 0.6,
+      "wearSlots": ["head", "eyes", "shoulder", "torso", "vest", "hands", "legs", "feet", "back", "waist"]
+    }
+  ],
+  "layouts": [
+    {
+      "actors": [],
+      "attemptPolicy": {
+        "compressionThreshold": 1,
+        "countHidden": false,
+        "countPaused": false,
+        "exportFormat": "metrics",
+        "limits": {
+          "history": 512,
+          "marks": 128,
+          "pockets": 128
+        },
+        "persist": true,
+        "persistIntervalRealMs": 5000,
+        "persistOnInterruption": true,
+        "resumeStored": true
+      },
+      "bounds": {
+        "x0": -32,
+        "x1": 48,
+        "z0": -48,
+        "z1": 32
+      },
+      "buildings": [
+        {
+          "position": [0, 21, -14],
+          "rotation": 0,
+          "template": "siren_look_decoy"
+        },
+        {
+          "position": [0, 21, 0],
+          "rotation": 0,
+          "template": "siren_look_home"
+        }
+      ],
+      "ground": 21,
+      "hordes": [
+        {
+          "id": "siren_look_group",
+          "members": [6, 6],
+          "position": [12, 21.5, -14]
+        }
+      ],
+      "id": "siren_look",
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "player": {
+        "bearing": 0,
+        "position": [0.25, 21.5, -12.5]
+      },
+      "terrain": [],
+      "tracks": [],
+      "woodlands": []
+    }
+  ],
+  "starts": [
+    {
+      "allSkills": 10,
+      "debugOnly": true,
+      "density": null,
+      "id": "siren_look",
+      "kit": [
+        {
+          "condition": 0.7,
+          "count": 1,
+          "destination": {
+            "kind": "worn"
+          },
+          "id": "jeans",
+          "item": "jeans"
+        },
+        {
+          "condition": 0.8,
+          "count": 1,
+          "destination": {
+            "kind": "worn"
+          },
+          "id": "sneakers",
+          "item": "sneakers"
+        },
+        {
+          "condition": 0.8,
+          "count": 1,
+          "destination": {
+            "kind": "worn"
+          },
+          "id": "hoodie",
+          "item": "hoodie"
+        },
+        {
+          "destination": {
+            "kind": "pocket",
+            "parent": "hoodie",
+            "pocket": 0
+          },
+          "id": "matches",
+          "item": "matches"
+        },
+        {
+          "count": 2,
+          "destination": {
+            "kind": "pocket",
+            "parent": "jeans",
+            "pocket": 2
+          },
+          "id": "bandages",
+          "item": "bandage"
+        },
+        {
+          "destination": {
+            "kind": "hand",
+            "role": "dominant"
+          },
+          "id": "cable",
+          "item": "power_cable"
+        }
+      ],
+      "recipes": [
+        "torch",
+        "candle",
+        "repair_kit",
+        "repair_crowbar",
+        "repair_brick",
+        "repair_planks",
+        "sawn_plank",
+        "door_bar",
+        "make_rope",
+        "assemble_fastener_pack",
+        "rag_to_cloth_strip",
+        "build_plank_wall",
+        "build_plank_floor",
+        "build_timber_beam",
+        "build_wood_door",
+        "build_wood_shelf",
+        "board_up_door",
+        "board_up_window",
+        "panel_window",
+        "hang_window_curtain",
+        "repair_plank_wall",
+        "repair_plank_floor",
+        "repair_improvised_wood_door",
+        "repair_wood_shelf",
+        "cut_sheet_metal_torch",
+        "cut_sheet_metal_saw",
+        "cut_small_sheet_torch",
+        "cut_small_sheet_saw",
+        "grind_kitchen_knife",
+        "hone_kitchen_knife",
+        "grind_kabar",
+        "hone_kabar",
+        "grind_machete",
+        "hone_machete"
+      ],
+      "reentry": {
+        "abilities": [],
+        "allSkills": 10,
+        "attributes": {},
+        "blockedSpawnRadiusMetres": 100,
+        "id": "debug_reentry",
+        "kit": [
+          {
+            "condition": 0.7,
+            "count": 1,
+            "destination": {
+              "kind": "worn"
+            },
+            "id": "jeans",
+            "item": "jeans"
+          },
+          {
+            "condition": 0.8,
+            "count": 1,
+            "destination": {
+              "kind": "worn"
+            },
+            "id": "sneakers",
+            "item": "sneakers"
+          },
+          {
+            "condition": 0.8,
+            "count": 1,
+            "destination": {
+              "kind": "worn"
+            },
+            "id": "hoodie",
+            "item": "hoodie"
+          },
+          {
+            "destination": {
+              "kind": "pocket",
+              "parent": "hoodie",
+              "pocket": 0
+            },
+            "id": "matches",
+            "item": "matches"
+          },
+          {
+            "count": 2,
+            "destination": {
+              "kind": "pocket",
+              "parent": "jeans",
+              "pocket": 2
+            },
+            "id": "bandages",
+            "item": "bandage"
+          }
+        ],
+        "pools": [],
+        "recipes": [
+          "torch",
+          "candle",
+          "repair_kit",
+          "repair_crowbar",
+          "repair_brick",
+          "repair_planks",
+          "sawn_plank",
+          "door_bar",
+          "make_rope",
+          "assemble_fastener_pack",
+          "rag_to_cloth_strip",
+          "build_plank_wall",
+          "build_plank_floor",
+          "build_timber_beam",
+          "build_wood_door",
+          "build_wood_shelf",
+          "board_up_door",
+          "board_up_window",
+          "panel_window",
+          "hang_window_curtain",
+          "repair_plank_wall",
+          "repair_plank_floor",
+          "repair_improvised_wood_door",
+          "repair_wood_shelf",
+          "cut_sheet_metal_torch",
+          "cut_sheet_metal_saw",
+          "cut_small_sheet_torch",
+          "cut_small_sheet_saw",
+          "grind_kitchen_knife",
+          "hone_kitchen_knife",
+          "grind_kabar",
+          "hone_kabar",
+          "grind_machete",
+          "hone_machete"
+        ],
+        "skills": {},
+        "spawnAttemptsPerFrame": 16,
+        "wounds": []
+      },
+      "seed": 1,
+      "site": "siren_look",
+      "skills": {},
+      "startTimeGameTimeOfDay": "12:00",
+      "storeys": 1,
+      "wounds": []
+    }
+  ],
+  "templates": [
+    {
+      "id": "siren_look_decoy",
+      "layers": [["="], ["S"], ["S"], ["S"]],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "palette": {
+        "=": "concrete",
+        "S": {
+          "fixed": true,
+          "furniture": "siren"
+        }
+      },
+      "size": [1, 4, 1]
+    },
+    {
+      "id": "siren_look_home",
+      "layers": [["======", "======"], ["B.PPPP", "..PPPP"], ["B.....", "......"]],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "palette": {
+        ".": "air",
+        "=": "concrete",
+        "B": {
+          "fixed": true,
+          "furniture": "main_breaker"
+        },
+        "P": {
+          "fixed": true,
+          "furniture": "solar_panel"
+        }
+      },
+      "size": [6, 3, 2]
+    }
+  ]
+}

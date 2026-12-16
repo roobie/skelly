@@ -952,10 +952,11 @@ export class FurnitureMeshes {
 
 type ShapeBox = NonNullable<FurnitureDef['shape']>[number];
 
-/** The boxes a shaped piece is drawn as at stock `step`, with its slot sockets on them. */
+/** The boxes a shaped piece is drawn as at stock `step`, with its slot sockets and cable sockets on them. */
 const drawnShape = (def: FurnitureDef, step: number): readonly ShapeBox[] => [
   ...((def.stockAppearance ? def.stockAppearance.steps[step]!.shape : def.shape) ?? []),
   ...(def.slotAnchors ?? []).flatMap(({ socketShape }) => socketShape ?? []),
+  ...(def.power?.sockets ?? []).flatMap(({ shape }) => shape ?? []),
 ];
 
 const tintedShape = (shape: readonly ShapeBox[]): boolean => shape.some((box) => box.color);

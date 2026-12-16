@@ -894,7 +894,7 @@ const workCable = (
   power: SitePower,
   inventory: Inventory,
   entity: BlockEntity,
-  operation: CableOperation,
+  operation: Exclude<CableOperation, { operation: 'set' }>,
 ): string | undefined => {
   const { registry } = inventory;
   if (operation.operation === 'connect') {
@@ -3888,9 +3888,7 @@ export const createSession = (options: SessionOptions) => {
       return undefined;
     },
     /**
-     * Pays a cable out from a piece, connects the one being paid out at another, or takes one up at either end; each
-     * at a piece the player reaches, so connecting needs both. A cable taken up goes to the first pocket with room,
-     * else a free hand.
+     * Connecting requires visiting both ends; a remote switch only needs reach at the local end.
      */
     cableControl: (operation: CableOperation): string | undefined => {
       const entity = entities.byUid(operation.entityUid);
@@ -3900,6 +3898,18 @@ export const createSession = (options: SessionOptions) => {
       const refusal = entities.useRefusal(entity) ?? sim.body.actionRefusal;
       if (refusal) {
         return refusal;
+      }
+      if (operation.operation === 'set') {
+        const remote = power.remoteControl(entity, operation.itemUid);
+        if (!remote || remote.far.uid !== operation.farUid) {
+          return coreMessage(registry, 'tooFar');
+        }
+        const refused = entities.useRefusal(remote.far);
+        if (refused) {
+          return refused;
+        }
+        throwSwitch(power, remote.control, operation.enabled);
+        return undefined;
       }
       return workCable(power, inventory, entity, operation);
     },

@@ -2,6 +2,7 @@ import { claimed } from './capabilities.ts';
 import type { Registry } from './content.ts';
 import type { Vec3 } from './coords.ts';
 import { type Pose, rotatedPoint, rotationOf } from './orientation.ts';
+import { type PowerSocketDef, socketCorners, socketOutward } from './schema/powerSockets.ts';
 import type { FurnitureDef } from './schema.ts';
 
 /** The part of a piece a use names when it aims at the piece's power switch. */
@@ -44,6 +45,17 @@ export const powerSwitchBoxes = (piece: Piece, furniture: FurnitureDef): WorldBo
   });
 };
 
+/**
+ * The world boxes, in blocks, the piece's sockets pick on, by socket index, in either pose. They come from content and
+ * the pose alone, as `powerSwitchBoxes` does, so what is picked never depends on what is drawn.
+ */
+export const socketBoxes = (piece: Piece, furniture: FurnitureDef): WorldBox[] =>
+  (furniture.power?.sockets ?? []).map((socket) => worldBox(piece, furniture, ...socketCorners(socket)));
+
+/** The world points, in blocks, a cable meets the piece's sockets at, by socket index: the centre of each pick box. */
+export const socketPoints = (piece: Piece, furniture: FurnitureDef): Vec3[] =>
+  socketBoxes(piece, furniture).map(({ min, max }) => min.map((value, axis) => (value + max[axis]!) / 2) as Vec3);
+
 /** The world boxes, in blocks, a piece's drawn body fills: its shape, or its whole box when it has none. */
 export const casingBoxes = (piece: Piece, furniture: FurnitureDef): WorldBox[] =>
   (furniture.shape ?? [{ position: [0, 0, 0], size: furniture.size }]).map(({ position, size }) =>
@@ -68,6 +80,68 @@ const flagMountIssues = (furniture: FurnitureDef): Issue[] =>
     return [{ path: `.slotAnchors[${index}].flagMount`, message }];
   });
 
+/**
+ * The box, lower then upper corner in the piece's cell coordinates, that a socket shows the player: its drawn shape,
+ * or its pick box when it draws nothing of its own.
+ */
+const drawnSocketCorners = (socket: PowerSocketDef): [Vec3, Vec3] => {
+  if (socket.shape === undefined || socket.shape.length === 0) {
+    return socketCorners(socket);
+  }
+  const corners = socket.shape.map(
+    ({ position, size }) => [position, position.map((value, axis) => value + size[axis]!)] as const,
+  );
+  return [
+    [0, 1, 2].map((axis) => Math.min(...corners.map(([low]) => low[axis]!))) as Vec3,
+    [0, 1, 2].map((axis) => Math.max(...corners.map(([, high]) => high[axis]!))) as Vec3,
+  ];
+};
+
+/**
+ * A socket must be seen and reached, and the two can fail apart, because content does not tie the drawn socket to its
+ * pick box. Seen: a casing box that fills any of the drawn socket's outward face, or stands beyond it, hides it; the
+ * drawn socket decides, so casing that buries it short of the pick box's face is refused while a box grazing only the
+ * pick box's margin is not. Reached: a casing box over the centre of the pick box's outward face, at or beyond it,
+ * wins the straight pick at the socket's point (`src/core/furniturePick.ts`, `pickFurnitureHit`). The piece is checked
+ * unturned, where its own axes are the world's.
+ */
+const socketExposureIssues = (furniture: FurnitureDef): Issue[] => {
+  const unturned = { facing: 'n', pos: [0, 0, 0] } satisfies Piece;
+  const casing = casingBoxes(unturned, furniture);
+  return (furniture.power?.sockets ?? []).flatMap((socket, index) => {
+    const { axis, sign } = socketOutward(socket);
+    const lateral = [0, 1, 2].filter((other) => other !== axis);
+    const outward = (low: Vec3, high: Vec3) => (sign > 0 ? high[axis]! : low[axis]!);
+    const atOrBeyond = ({ min, max }: WorldBox, plane: number) =>
+      sign > 0 ? max[axis]! >= plane : min[axis]! <= plane;
+    const [drawnLow, drawnHigh] = drawnSocketCorners(socket);
+    const hidden = casing.some(
+      (box) =>
+        atOrBeyond(box, outward(drawnLow, drawnHigh)) &&
+        lateral.every(
+          (other) => Math.min(box.max[other]!, drawnHigh[other]!) > Math.max(box.min[other]!, drawnLow[other]!),
+        ),
+    );
+    const [pickLow, pickHigh] = socketCorners(socket);
+    const blocked = casing.some(
+      (box) =>
+        atOrBeyond(box, outward(pickLow, pickHigh)) &&
+        lateral.every((other) => {
+          const centre = (pickLow[other]! + pickHigh[other]!) / 2;
+          return box.min[other]! < centre && centre < box.max[other]!;
+        }),
+    );
+    const path = `.power.sockets[${index}]`;
+    if (hidden) {
+      return [{ path, message: "the socket's drawn outward face is covered by the piece's casing" }];
+    }
+    if (blocked) {
+      return [{ path, message: "the piece's casing stands over the socket's pick box, so a cable cannot reach it" }];
+    }
+    return [];
+  });
+};
+
 const gaugeIssues = ({ gauge }: NonNullable<NonNullable<FurnitureDef['power']>['instruments']>): Issue[] =>
   gauge &&
   !(
@@ -84,7 +158,7 @@ const gaugeIssues = ({ gauge }: NonNullable<NonNullable<FurnitureDef['power']>['
     : [];
 
 export const plantInstrumentIssues = (registry: Registry, furniture: FurnitureDef): Issue[] => {
-  const issues = flagMountIssues(furniture);
+  const issues = [...flagMountIssues(furniture), ...socketExposureIssues(furniture)];
   const look = furniture.power?.instruments;
   if (!look) {
     return issues;

@@ -13,6 +13,7 @@ export interface CableAction {
 export interface CableLine {
   readonly label: string;
   readonly takeUp: CableAction;
+  readonly remote: (CableAction & { status: string }) | undefined;
 }
 
 export interface CablePanel {
@@ -34,7 +35,7 @@ export const cablePanels = (
   if (!power) {
     return () => undefined;
   }
-  const text = claimed(registry.ui, 'interface')!.screenText.cable;
+  const { cable: text, powerControl, consumerSupply } = claimed(registry.ui, 'interface')!.screenText;
   const paying = power.payingOut();
   const carriedCable = paying
     ? undefined
@@ -54,8 +55,28 @@ export const cablePanels = (
       }
       return fillText(live ? text.to : text.short, { piece: pieceName(far) });
     };
+    const remoteSwitch = ({ item }: CableView): CableLine['remote'] => {
+      const remote = power.remoteControl(entity, item.uid);
+      if (!remote?.control.supply) {
+        return undefined;
+      }
+      const { control, far } = remote;
+      return {
+        status: consumerSupply[remote.control.supply],
+        label: control.enabled ? powerControl.off : powerControl.on,
+        payload: {
+          kind: 'cable.set',
+          entityUid: entity.uid,
+          itemUid: item.uid,
+          farUid: far.uid,
+          enabled: !control.enabled,
+        },
+        reason: inventory.entities.useRefusal(entity) ?? inventory.entities.useRefusal(far),
+      };
+    };
     const lines = power.cablesAt(entity).map((cable) => ({
       label: label(cable),
+      remote: remoteSwitch(cable),
       takeUp: {
         label: text.takeUp,
         payload: { kind: 'cable.take-up', entityUid: entity.uid, itemUid: cable.item.uid } as const,

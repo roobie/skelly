@@ -53,7 +53,7 @@ export interface PoweredLight {
   readonly body?: { readonly min: Vec3; readonly max: Vec3 };
 }
 
-/** A producing source's hum, standing at its piece's footprint centre: what actors hear and what audio loops. */
+/** A running device's sound, standing at its piece's footprint centre: what actors hear and what audio loops. */
 export interface PoweredSound extends ContinuousSound {
   readonly sound: SoundId;
 }
@@ -124,6 +124,13 @@ export interface CableView {
 export type CableOperation =
   | { readonly operation: 'payOut'; readonly entityUid: number; readonly itemUid: number }
   | { readonly operation: 'connect'; readonly entityUid: number }
+  | {
+      readonly operation: 'set';
+      readonly entityUid: number;
+      readonly itemUid: number;
+      readonly farUid: number;
+      readonly enabled: boolean;
+    }
   | { readonly operation: 'takeUp'; readonly entityUid: number; readonly itemUid: number };
 
 const identity = ({ type, pos }: Pick<PlacedPowerDevice, 'type' | 'pos'>): string => `${type}:${pos.join(',')}`;
@@ -595,12 +602,16 @@ export class SitePower {
 
   /**
    * Each `intact` member in the grid it stands in, and each placement's own switch that does not stand intact in its
-   * grid.
+   * grid. A cable-only switch is in neither: its cable links alone join it (`indexCables`).
    */
   private wiredPieces(): Wired[] {
     const pieces: Wired[] = [];
     for (const member of this.members.values()) {
-      const { kind } = this.registry.powerDevices.get(this.registry.furniture.get(member.type)!.power!.device)!;
+      const device = this.registry.powerDevices.get(this.registry.furniture.get(member.type)!.power!.device)!;
+      if (device.kind === 'switch' && device.cableOnly) {
+        continue;
+      }
+      const { kind } = device;
       const grid = this.intact(member) ? this.gridOf(member) : undefined;
       if (grid !== undefined) {
         pieces.push({ id: member.id, kind, grid, present: true });
@@ -849,6 +860,23 @@ export class SitePower {
     return this.cablesByPiece.get(entity.uid) ?? [];
   }
 
+  /** A direct cable carries switch intent even when the grid has no supply. */
+  remoteControl(entity: BlockEntity, itemUid: number): { far: BlockEntity; control: PowerControl } | undefined {
+    const cable = this.cablesAt(entity).find(({ item }) => item.uid === itemUid);
+    if (!cable?.live) {
+      return undefined;
+    }
+    const far = cable.host === entity ? cable.other! : cable.host;
+    const device = this.registry.powerDevices.get(this.registry.furniture.get(far.type)!.power!.device)!;
+    if (device.kind !== 'consumer' || !device.cableControl) {
+      return undefined;
+    }
+    const control = this.control(far);
+    return control && this.intact(this.memberOf(entity)!) && this.intact(this.memberOf(far)!)
+      ? { far, control }
+      : undefined;
+  }
+
   /** The cable being paid out, whose free end is with the player; one at a time. */
   payingOut(): CableView | undefined {
     return this.cables.find(({ connected }) => !connected);
@@ -986,11 +1014,8 @@ export class SitePower {
     return { kind: 'dark', body: lamps[0]?.light.body };
   }
 
-  /**
-   * One hum per source that produces now, where its piece stands, so a switched-off, dry, carried, ruined, serviced or
-   * failed source is silent at that boundary.
-   */
+  /** Both hearing and audio follow delivered power, not switch intent. */
   sounds(): PoweredSound[] {
-    return this.placedHums.filter(({ key }) => this.network.isProducing(key));
+    return this.placedHums.filter(({ key }) => this.network.isPowered(key) || this.network.isProducing(key));
   }
 }

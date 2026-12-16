@@ -8,7 +8,6 @@ import { buildFixtureRegistry as buildRegistry, FIXTURE_MATERIAL, fixtureBreach 
 const definitions = [
   { kind: 'cabinet', surface: 'wood', size: [3, 4, 1] },
   { kind: 'drawers', surface: 'plastic', size: [2, 2, 1] },
-  { kind: 'fridge', surface: 'painted-metal', size: [2, 4, 2] },
   { kind: 'door', surface: 'painted-metal', size: [1, 1, 1] },
   { kind: 'lid', surface: 'painted-metal', size: [1, 1, 1] },
   { kind: 'rack', surface: 'wood', size: [2, 4, 1] },

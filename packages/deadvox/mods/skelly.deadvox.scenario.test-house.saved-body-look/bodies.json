@@ -487,6 +487,7 @@
       },
       "id": "player",
       "keyHoldRealSeconds": 0.34999999999999998,
+      "leadAnchorHeightMetres": 1,
       "reachMetres": 2,
       "repairCeiling": "worn",
       "search": {
