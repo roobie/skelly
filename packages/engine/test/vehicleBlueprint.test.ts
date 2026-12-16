@@ -131,3 +131,63 @@ describe('the brakes of a build', () => {
     expect(brakeIssues(tracked(HANDBRAKE))).toEqual([]);
   });
 });
+
+const OPENING_PATH = /^vehicleBlueprints\[0\]\.fittings\[\d+\]\.openings/;
+
+const doorway = (id: string) => ({
+  id,
+  frame: { position: [0.1, 0, 0], normal: [1, 0, 0], up: [0, 1, 0] },
+  envelope: { min: [-0.05, -0.1, -0.1], max: [0, 0.1, 0.1] },
+});
+
+describe('the openings of a build', () => {
+  const Shell = { ...MODEL, id: 'fixture_shell', openings: [doorway('front'), doorway('rear')] };
+
+  /** A shell with two doorways and two doors, the shell binding `openings` as given. */
+  const build = (openings: Record<string, string | null>) => ({
+    models: [Shell],
+    items: [
+      { ...part('fixture_shell', ['structure']), model: Shell.id },
+      part('fixture_door', ['structure'], {
+        opening: { handlingSimSeconds: 1, verbs: { open: 'Open', close: 'Close' } },
+      }),
+    ],
+    vehicleBlueprints: [
+      {
+        id: 'fixture_build',
+        name: 'Fixture build',
+        fittings: [
+          { id: 'shell', part: 'fixture_shell', at: [0, 0.5, 0], supportedBy: [], openings },
+          { id: 'door_a', part: 'fixture_door', at: [0, 0.5, 0], supportedBy: ['shell'] },
+          { id: 'door_b', part: 'fixture_door', at: [0, 0.5, 0], supportedBy: ['shell'] },
+        ],
+      },
+    ],
+  });
+  const messages = (openings: Record<string, string | null>) => {
+    const { models, ...data } = build(openings);
+    return buildRegistry([{ source: 'fixture.json', data: { models: [...models, MODEL], ...data } }])
+      .issues.filter(({ path }) => OPENING_PATH.test(path))
+      .map(({ message }) => message);
+  };
+
+  it('takes a binding for every doorway, to a closure or to null for a side open by design', () => {
+    expect(messages({ front: 'door_a', rear: null })).toEqual([]);
+  });
+
+  it('refuses a doorway the shell leaves unbound', () => {
+    expect(messages({ front: 'door_a' })).toEqual([expect.stringContaining('"rear"')]);
+  });
+
+  it('refuses a binding for a doorway the part does not have', () => {
+    expect(messages({ front: 'door_a', rear: null, boot: 'door_b' })).toEqual([expect.stringContaining('"boot"')]);
+  });
+
+  it('refuses one closure shut over two doorways', () => {
+    expect(messages({ front: 'door_a', rear: 'door_a' })).toEqual([expect.stringContaining('already shuts')]);
+  });
+
+  it('lets two doorways stay open by design', () => {
+    expect(messages({ front: null, rear: null })).toEqual([]);
+  });
+});

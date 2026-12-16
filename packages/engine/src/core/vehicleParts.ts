@@ -160,6 +160,7 @@ export class VehicleParts {
       this.builds.clear();
       this.index.clear();
       this.hullIndex.clear();
+      this.unfiled.clear();
     }
     for (const vehicleId of new Set(changed ?? [...this.vehicles.records].map(([id]) => id))) {
       this.project(vehicleId);
