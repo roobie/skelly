@@ -646,7 +646,7 @@ draws a group: a powered fixture, a dropped flare or glowstick. What feeds
 a light is not an attraction rule, because the group sees only that something is lit.
 A carried light already exposes the player to a member's sight, so it does not also draw
 the group. A light draws only when a member sees it, by the same light sense individual
-zombies use, so walls and covered windows stop it and sunlight masks it; the group's
+actors use, so walls and covered windows stop it and sunlight masks it; the group's
 centre is not an eye and may stand inside a wall. See
 `packages/engine/src/core/agentHorde.ts`, `AgentHorde.seenLight`; and
 `packages/engine/src/core/agentPerception.ts`, `visibleLightTarget`.

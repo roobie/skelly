@@ -472,7 +472,7 @@ const verifyCleanLookReplay = async (browserInstance, port, renderOverride) => {
         ([, actor]) => !simulationWorld.ready(actor.body.pos[0], actor.body.pos[2]),
       );
     });
-    assert(actorNearStreamEdge, 'the clean recording includes a zombie outside simulation readiness');
+    assert(actorNearStreamEdge, 'the clean recording includes an actor outside simulation readiness');
     /** @param {string} action */
     const command = (action) => dispatchPlayerCommand(page, action);
     await command('ui.inventory-toggle');

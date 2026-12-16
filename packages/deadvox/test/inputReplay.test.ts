@@ -81,9 +81,9 @@ import {
   capture,
   contentLookup,
   createRuntime,
+  fixtureActorColumn,
   fixtureColumns,
   fixtureSite,
-  fixtureZombieColumn,
   formatVersion,
   formatWorldOptions,
   registry,
@@ -287,7 +287,7 @@ const recordActiveSession = (
       ...(ready ? { ready } : {}),
       ...(columns
         ? {
-            zombieReady: (x, z) => generatedColumnsReady(generatedColumns, x, z),
+            actorReady: (x, z) => generatedColumnsReady(generatedColumns, x, z),
           }
         : {}),
       useDominant: () => useDominant(source),
@@ -405,7 +405,7 @@ const playSession = (
     options.initialColumns?.map(([cx, cz]) => [cx, cz] as [number, number]),
     {
       ...(options.registry ? { registry: options.registry } : {}),
-      zombieReady:
+      actorReady:
         inputs.generatedColumns.length > 0 || inputs.columnChanges.length > 0
           ? (x, z) => player.isReady(x, z)
           : () => true,
@@ -1119,7 +1119,7 @@ describe('input replay', () => {
   });
 
   it('replays a breath held through the sights from a standalone segment start', async () => {
-    const site = levelSite(createRuntime().world, fixtureZombieColumn, 1, 3);
+    const site = levelSite(createRuntime().world, fixtureActorColumn, 1, 3);
     const initial = createRuntime(undefined, false, undefined, { spawn: [site.x + 0.5, site.ground, site.z + 0.5] });
     const backpack = initial.inventory.hands.right;
     const pile = { kind: 'pile' as const, pos: [site.x, site.ground, site.z] as Vec3 };
@@ -1448,7 +1448,7 @@ describe('input replay', () => {
   });
 
   it('replays a windowed marker from an initially generated column when its window opens', async () => {
-    const [cx, cz] = fixtureZombieColumn;
+    const [cx, cz] = fixtureActorColumn;
     const initialColumns: ReplayGeneratedColumn[] = [];
     for (let dz = -1; dz <= 1; dz++) {
       for (let dx = -1; dx <= 1; dx++) {
@@ -1507,9 +1507,9 @@ describe('input replay', () => {
 
   it("replays a recorded column load's spawn and furniture under compression", async () => {
     const runtime = createRuntime();
-    const firstActorEntry = runtime.zombies.store.entries().next().value;
+    const firstActorEntry = runtime.actors.store.entries().next().value;
     if (!firstActorEntry) {
-      throw new Error('Replay fixture has no zombie');
+      throw new Error('Replay fixture has no actor');
     }
     const [actorId, firstActor] = firstActorEntry;
     const restRefusal = runtime.sim.actions.startRest('sleep', -10, 1);
@@ -1545,7 +1545,7 @@ describe('input replay', () => {
       frameDts: [1 / 60],
     });
     expect(
-      [...source.zombies.store.entries()].some(
+      [...source.actors.store.entries()].some(
         ([, actor]) =>
           spawnColumn &&
           toChunk(Math.floor(actor.body.pos[0])) === spawnColumn[0] &&
@@ -2123,7 +2123,7 @@ describe('input replay', () => {
   });
 
   it('replays scaled unpacking and a furniture search in real reach with their completed practice awards', async () => {
-    const [actorCx, actorCz] = fixtureZombieColumn;
+    const [actorCx, actorCz] = fixtureActorColumn;
     const column: [number, number] = [actorCx + 10, actorCz + 10];
     const probe = createRuntime(undefined, false, [column]);
     const cupboardDef = probe.inventory.registry.furniture.get('kitchen_cupboard')!;
@@ -2192,7 +2192,7 @@ describe('input replay', () => {
   });
 
   it('replays a furniture lift and put-down to the same piece, place and fingerprint', async () => {
-    const [actorCx, actorCz] = fixtureZombieColumn;
+    const [actorCx, actorCz] = fixtureActorColumn;
     const column: [number, number] = [actorCx + 10, actorCz + 10];
     const probe = createRuntime(undefined, false, [column]);
     const crate = probe.inventory.registry.furniture.get('crate')!;

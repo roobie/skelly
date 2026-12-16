@@ -22,10 +22,11 @@ const tuning: GraphicsOptions = {
     default: 0.7,
     min: 0.2,
     max: 1,
+    step: 0.01,
     adaptive: { enabled: true, targetRealMs: 10, min: 0.2, max: 1, step: 0.1, hysteresisRealMs: 1, sampleWindow: 4 },
   },
-  bloomScale: { label: 'Fixture bloom', default: 1, min: 0.2, max: 1 },
-  drugVignette: { label: 'Fixture drug vignette', default: 1, min: 0, max: 1 },
+  bloomScale: { label: 'Fixture bloom', default: 1, min: 0.2, max: 1, step: 0.01 },
+  drugVignette: { label: 'Fixture drug vignette', default: 1, min: 0, max: 1, step: 0.01 },
   smallSunMap: toggle,
   fastCamo: toggle,
   coarseWeathering: toggle,
@@ -84,4 +85,57 @@ it('post-off scene and hands share the scaled linear target before display outpu
   mood.gpuProbeEnabled = true;
   draw();
   expect(size).toEqual(new Vector2(280, 160));
+});
+
+const adaptiveMood = () => {
+  vi.stubGlobal('document', { visibilityState: 'visible' });
+  const renderer = {
+    domElement: new EventTarget(),
+    toneMapping: NoToneMapping,
+    toneMappingExposure: 1,
+    outputColorSpace: 'srgb',
+    getContext: () => ({}),
+    getSize: (target: Vector2) => target.set(280, 160),
+    getPixelRatio: () => 1,
+    getRenderTarget: () => null,
+    setRenderTarget: vi.fn(),
+    clear: vi.fn(),
+    render: vi.fn(),
+  };
+  const mood = new Mood(renderer as unknown as WebGLRenderer, new Scene(), new PerspectiveCamera(), {
+    ...tuning,
+    opticLens,
+  });
+  mood.setSize(280, 160);
+  query.begin.mockReset();
+  return mood;
+};
+
+/** The origin and the consumer of the GPU query the last draw started. */
+const startedQuery = () => {
+  const [origin, consume] = query.begin.mock.calls.at(-1) as [
+    () => unknown,
+    (gpuRealMs: number, origin: unknown) => void,
+  ];
+  return { origin: origin(), consume };
+};
+
+it('measures GPU time on the plain scale path, publishing nothing, while no listener hears results', () => {
+  const mood = adaptiveMood();
+  mood.render(vi.fn());
+  const { origin, consume } = startedQuery();
+  expect(origin).toBe(mood.renderScale);
+  consume(7, origin);
+  expect(mood.gpuFrameRealMs).toBe(7);
+});
+
+it('tells a listener which draw and scale each GPU timing measured', () => {
+  const mood = adaptiveMood();
+  const heard = vi.fn();
+  mood.onGpuResult = heard;
+  mood.render(vi.fn());
+  const { origin, consume } = startedQuery();
+  consume(7, origin);
+  expect(heard).toHaveBeenCalledWith({ drawId: mood.drawCount, gpuRealMs: 7, scale: mood.renderScale });
+  expect(mood.gpuFrameRealMs).toBe(7);
 });

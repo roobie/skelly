@@ -1,9 +1,9 @@
-import { REVERSE_GEAR } from '@skelly/engine/vehicles';
+import { type DriveInput, REVERSE_GEAR } from '@skelly/engine/vehicles';
 import { Quaternion, Vector3 } from 'three';
 import type { RevoluteImpulseJoint } from '../../core/rapier.ts';
 import type { WheelFitting } from './carModel.ts';
 import type { ContactContext, ContactModel } from './contactModel.ts';
-import { type DriveInput, STRAIGHT_AHEAD, type WheelPose } from './driveInput.ts';
+import { STRAIGHT_AHEAD, type WheelPose } from './driveInput.ts';
 import { STEP_SECONDS } from './spikeWorld.ts';
 import { LEFT } from './vehicleFrame.ts';
 import { driveEffort } from './wheelDrive.ts';

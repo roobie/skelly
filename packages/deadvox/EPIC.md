@@ -37,11 +37,11 @@ described in [DESIGN.md](DESIGN.md), and the risks in [CHALLENGES.md](CHALLENGES
   repair, skills and books.
 - The body model: wounds, bleeding, infection and fractures. Needs: hunger,
   thirst, fatigue, stamina, temperature.
-- Melee and firearms (from the gun authoring tool), noise, and zombie senses (sight, hearing,
+- Melee and firearms (from the gun authoring tool), noise, and actor senses (sight, hearing,
   smell).
 - Positional sound for every noise event, muffled by walls, plus zombie sounds
   and ambience driven by the simulation. See [Audio](DESIGN.md#audio).
-- Zombie level-of-detail tiers with hordes, and evolution over time.
+- Actor level-of-detail tiers with hordes, and evolution over time.
 - A region map: roads, towns, and points of interest in tiers 0–3, including
   underground labs.
 - Base building: construction, doors and locks, barricades, electricity,
@@ -65,7 +65,7 @@ described in [DESIGN.md](DESIGN.md), and the risks in [CHALLENGES.md](CHALLENGES
 
 **Quality:**
 
-- 60 fps at the chosen near view distance with v1 zombie counts on the
+- 60 fps at the chosen near view distance with v1 actor counts on the
   portable integrated-graphics reference-laptop class described in
   [DESIGN.md](DESIGN.md#performance-and-scale).
 - A new world loads in under 10 s. A 10-hour save is under 50 MB.
@@ -151,7 +151,7 @@ the address separately with the link.
 
 The independently selected authored playtest route runs from the lone house through its hamlet neighborhood, hunting cabins,
 medical site and military camp, with the first and second nights along the way.
-The game does not script zombie behavior. Testers explore the map and make their
+The game does not script actor behavior. Testers explore the map and make their
 own choices; the run is not facilitated or shadowed.
 
 Use the metrics and feedback testers choose to share to assess:
@@ -221,7 +221,7 @@ zombie types, hordes, input replay and authored playtest map are planned there.
 The scope, open decision gates and reviewable build order are in [SLICE-5.md](SLICE-5.md).
 
 - Construction: walls, floors, doors, barricades and furniture, by crafting.
-- Doors and locks, and zombies bashing doors (brutes arrive here, with their
+- Doors and locks, and actors bashing doors (brutes arrive here, with their
   heavy-hit response and player knockback).
 - Electricity: generators, batteries, solar panels, wires, lights and
   appliances, with catch-up while away.

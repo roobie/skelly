@@ -40,7 +40,7 @@ import { type dropTarget, playerPockets, stowTarget } from '../core/options.ts';
 import { coneDirection, type PelletShot, pelletShotFromBasis, projectileShot } from '../core/pellets.ts';
 import { pressCheckSeconds } from '../core/pressCheck.ts';
 import { Rng } from '../core/random.ts';
-import { raycast, type SolidAt } from '../core/raycast.ts';
+import { type RayAt, raycast, type SolidAt } from '../core/raycast.ts';
 import { revolverChamberPoint } from '../core/revolverPose.ts';
 import { makeScale } from '../core/scale.ts';
 import { firearmsCombatTuning } from '../core/skillTraining.ts';
@@ -311,6 +311,7 @@ export class FirearmMechanics {
   private readonly queue: HandlingQueue;
   private readonly blockSize: number;
   private readonly isSolid: SolidAt;
+  private readonly rays: RayAt;
   private readonly clearMuzzle: (muzzle: Vec3) => Vec3;
   private readonly pose: (uid: number) => FirearmPoseInput | undefined;
   private readonly onEjection: (effect: FirearmShotEffect) => void;
@@ -342,6 +343,7 @@ export class FirearmMechanics {
     {
       blockSize,
       isSolid,
+      rays,
       clearMuzzle = (muzzle) => muzzle,
       pose,
       onEjection,
@@ -358,6 +360,8 @@ export class FirearmMechanics {
     }: {
       blockSize: number;
       isSolid?: SolidAt;
+      /** The same blockers for a line, which a cell's own shape can part-fill; `isSolid` when absent. */
+      rays?: RayAt;
       /** Where the shooter's body lets the placed muzzle sit; a harness with no body leaves it where the pose put it. */
       clearMuzzle?: (muzzle: Vec3) => Vec3;
       pose: (uid: number) => FirearmPoseInput | undefined;
@@ -390,6 +394,7 @@ export class FirearmMechanics {
     this.text = actionText(inventory.registry);
     this.blockSize = blockSize;
     this.isSolid = isSolid ?? (() => false);
+    this.rays = rays ?? this.isSolid;
     this.clearMuzzle = clearMuzzle;
     this.pose = pose;
     this.onEjection = onEjection;
@@ -1840,7 +1845,7 @@ export class FirearmMechanics {
       const distance = Math.hypot(...towardPort);
       if (distance > 0 && !this.isSolid(...eyeCell)) {
         const direction = towardPort.map((value) => value / distance) as Vec3;
-        const hit = raycast(eyeBlocks, direction, distance, this.isSolid);
+        const hit = raycast(eyeBlocks, direction, distance, this.rays);
         if (hit) {
           const lastFreeDistance = Math.max(0, hit.distance - 1e-6);
           origin = eyeBlocks.map(
@@ -1944,7 +1949,7 @@ export class FirearmMechanics {
     const { speedMetresPerSimSecond, flightSimSeconds, landingLiftMetres } = this.caseEjection();
     const origin: Vec3 = emission.origin.map((axis) => axis / this.blockSize) as Vec3;
     const distanceBlocks = (speedMetresPerSimSecond * flightSimSeconds) / this.blockSize;
-    const hit = raycast(origin, emission.direction, distanceBlocks, this.isSolid);
+    const hit = raycast(origin, emission.direction, distanceBlocks, this.rays);
     const safeDistance = hit ? Math.max(0, hit.distance - 1e-6) : distanceBlocks;
     const endpoint: Vec3 = origin.map(
       (axis, index) => (axis + emission.direction[index]! * safeDistance) * this.blockSize,

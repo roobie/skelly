@@ -1,8 +1,7 @@
-import { approach } from '@skelly/engine/sim';
-import { NEUTRAL_GEAR, REVERSE_GEAR } from '@skelly/engine/vehicles';
-import type { DriveInput } from './driveInput.ts';
-import { STEP_SECONDS } from './spikeWorld.ts';
-import { ThrottlePedal } from './throttlePedal.ts';
+import { approach } from '../core/actorMotion.ts';
+import type { DriveInput } from '../core/vehicleDriveInput.ts';
+import { NEUTRAL_GEAR, REVERSE_GEAR } from '../core/vehicleDriveline.ts';
+import { STEP_SECONDS, ThrottlePedal } from './throttlePedal.ts';
 
 /** The drive keys held on one physics step. */
 export interface DriveKeys {
@@ -15,25 +14,25 @@ export interface DriveKeys {
 }
 
 export const DRIVE_KEYS = {
-  throttle: 'debug.drive-throttle',
-  brake: 'debug.drive-brake',
-  left: 'debug.drive-steer-left',
-  right: 'debug.drive-steer-right',
-  handbrake: 'debug.drive-handbrake',
-  starter: 'debug.drive-starter',
+  throttle: 'drive.throttle',
+  brake: 'drive.brake',
+  left: 'drive.steer-left',
+  right: 'drive.steer-right',
+  handbrake: 'drive.handbrake',
+  starter: 'drive.starter',
 } as const satisfies Record<keyof DriveKeys, string>;
 
-const THROTTLE_UP_ACTION = 'debug.drive-throttle-up';
-const THROTTLE_DOWN_ACTION = 'debug.drive-throttle-down';
-const RANGE_ACTION = 'debug.drive-range';
-const GEAR_ACTION_PREFIX = 'debug.drive-gear.';
+const THROTTLE_UP_ACTION = 'drive.throttle-up';
+const THROTTLE_DOWN_ACTION = 'drive.throttle-down';
+const RANGE_ACTION = 'drive.range';
+const GEAR_ACTION_PREFIX = 'drive.gear.';
 
 /** The gear a driving key asks the box for, or undefined for any other action. */
 const shiftOf = (action: string): number | undefined => {
-  if (action === 'debug.drive-gear-reverse') {
+  if (action === 'drive.gear-reverse') {
     return REVERSE_GEAR;
   }
-  if (action === 'debug.drive-gear-neutral') {
+  if (action === 'drive.gear-neutral') {
     return NEUTRAL_GEAR;
   }
   return action.startsWith(GEAR_ACTION_PREFIX) ? Number(action.slice(GEAR_ACTION_PREFIX.length)) : undefined;
@@ -54,19 +53,11 @@ export class DriveControls {
   private asked: number | undefined;
   private rangeAsked = false;
   private readonly pedal = new ThrottlePedal();
-  /** A replayed lap drives the car, so the driving keys are taken and change nothing until a reset ends it. */
-  private replaying = false;
   /** The raise key was pressed since the last reset, so its release may step the setting. */
   private raiseArmed = false;
 
   get throttleSettingPercent(): number {
     return this.pedal.settingPercent;
-  }
-
-  /** Hands the car to a replayed lap until the next reset. */
-  replay(): void {
-    this.replaying = true;
-    this.raiseArmed = false;
   }
 
   /** Asks the box for a gear on the next step; a later ask before that step replaces it. */
@@ -92,9 +83,7 @@ export class DriveControls {
 
   /** Takes a driving key's press; false for any other action. */
   press(action: string): boolean {
-    if (!this.replaying) {
-      this.act(action);
-    }
+    this.act(action);
     // The raise key acts on its release, and the other held keys are read on each step.
     return this.owns(action);
   }
@@ -117,7 +106,7 @@ export class DriveControls {
   /**
    * Takes a driving key's release; false for any other action. The raise key steps on its release because its default
    * key, Shift, also starts debug chords: the gate cancels a Shift held into a chord, and a cancelled key sends no
-   * release. It steps only after its own press, so a press the controls ignored, as during a replay, steps nothing.
+   * release. It steps only after its own press, so a press the controls never took steps nothing.
    */
   release(action: string): boolean {
     if (action === THROTTLE_UP_ACTION) {
@@ -149,14 +138,13 @@ export class DriveControls {
   }
 
   /**
-   * Centres the wheel, closes the pedal, forgets a shift or a change of range not yet sent and a raise key pressed, and
-   * takes the driving keys back from a replay, as for a car just put down.
+   * Centres the wheel, closes the pedal and forgets a shift, a change of range or a raise key not yet acted on, as for a
+   * car just put down or a driver who has let go. The throttle setting stays.
    */
   reset(): void {
     this.steer = 0;
     this.asked = undefined;
     this.rangeAsked = false;
-    this.replaying = false;
     this.raiseArmed = false;
     this.pedal.reset();
   }

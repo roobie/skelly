@@ -60,7 +60,7 @@ try {
     eyeHeightMetres: PLAYER.eye,
     chestHeightMetres: standingChestMetres(registry),
   };
-  const zombies = new ActorSystem({
+  const actors = new ActorSystem({
     attributes: registry.attributes,
     activeActorRadiusMetres: siteGenerationOf(registry).activeActorRadiusMetres,
     meleeClasses: registry.meleeClasses,
@@ -78,18 +78,18 @@ try {
   });
   /** @type {Vec3} */
   const center = [10, 1, 10];
-  /** @type {{ zombie: Actor; regions: Actor['regions'] }[]} */
+  /** @type {{ actor: Actor; regions: Actor['regions'] }[]} */
   const baseline = [];
   for (let row = 0; row < 8; row++) {
     for (let column = 0; column < 8; column++) {
       /** @type {Vec3} */
       const position = [center[0] + (column - 3.5) * 0.7, center[1], center[2] + (row - 3.5) * 0.7];
-      const id = zombies.add(type, position, [0, 0, -1]);
-      const zombie = zombies.store.get(id);
-      if (!zombie) {
+      const id = actors.add(type, position, [0, 0, -1]);
+      const actor = actors.store.get(id);
+      if (!actor) {
         throw new Error(`Added shambler ${id} is not in the store`);
       }
-      baseline.push({ zombie, regions: { ...zombie.regions } });
+      baseline.push({ actor, regions: { ...actor.regions } });
     }
   }
   /** @type {MeleeWeapon} */
@@ -99,22 +99,22 @@ try {
   /** @type {Vec3} */
   const direction = [0, 0, 1];
   const restoreHealth = () => {
-    for (const { zombie, regions } of baseline) {
-      Object.assign(zombie.regions, regions);
-      zombie.severed.length = 0;
-      zombie.incapacitated = false;
+    for (const { actor, regions } of baseline) {
+      Object.assign(actor.regions, regions);
+      actor.severed.length = 0;
+      actor.incapacitated = false;
     }
   };
   for (let i = 0; i < 40; i++) {
     restoreHealth();
-    zombies.swing(origin, direction, weapon);
+    actors.swing(origin, direction, weapon);
   }
   /** @type {number[]} */
   const samples = [];
   for (let i = 0; i < 200; i++) {
     restoreHealth();
     const start = performance.now();
-    zombies.swing(origin, direction, weapon);
+    actors.swing(origin, direction, weapon);
     samples.push(performance.now() - start);
   }
   samples.sort((a, b) => a - b);
@@ -122,7 +122,7 @@ try {
   const sampleAt = (index) => samples.at(index) ?? Number.NaN;
   const median = (sampleAt(99) + sampleAt(100)) / 2;
   const p95 = sampleAt(-11);
-  console.log(`64 zombies within 3 m, 200 swings: median ${median.toFixed(3)} ms, p95 ${p95.toFixed(3)} ms`);
+  console.log(`64 actors within 3 m, 200 swings: median ${median.toFixed(3)} ms, p95 ${p95.toFixed(3)} ms`);
   if (!(median < SWING_MEDIAN_BOUND_MS)) {
     throw new Error(`swing median exceeds the ${SWING_MEDIAN_BOUND_MS} ms bound`);
   }
