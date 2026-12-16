@@ -1,93 +1,137 @@
+import { compareCodeUnits } from './codeUnitOrder.ts';
 import type { Vec3 } from './coords.ts';
 import { IMPACT_BOUNDS, NOISE_IMPULSE } from './vehicleImpactBounds.ts';
-import type { StrikeCommit } from './vehicleImpactStrikes.ts';
 
-/** A contact normal this upright is the ground holding a body up, which is support against gravity, not a blocker. */
-const SUPPORT_NORMAL = 0.7;
+/** The source of a contact with another participant: never an outside source of compression. */
+export const PARTICIPANT_SOURCE = 'participant';
 
-/** One contact's push on a participant over a step: its unit normal pointing at the participant, and its impulse. */
+/** Compression below this, in newton seconds a step, is taken as none: voxel steps under a sliding body do not press it. */
+const COMPRESSION_FLOOR = NOISE_IMPULSE;
+
+/**
+ * One contact's push on a participant over a step: its unit normal pointing at the participant, its impulse and the
+ * outside source that applied it, a build, the terrain or an engine obstruction.
+ */
 export interface ContactPush {
   readonly normal: Readonly<Vec3>;
   readonly impulse: number;
-  /** Whether a build's collider applied it, as opposed to terrain, another body or an obstruction the engine added. */
-  readonly build: boolean;
+  readonly source: string;
+}
+
+/** What one outside source did to a participant over a step: the sum of its horizontal normal impulses, in newton seconds. */
+export interface Reaction {
+  readonly source: string;
+  readonly x: number;
+  readonly z: number;
+}
+
+const length = (reaction: { readonly x: number; readonly z: number }): number =>
+  Math.sqrt(reaction.x * reaction.x + reaction.z * reaction.z);
+
+/**
+ * The reactions on a participant, one per outside source in source order. Summing per source keeps one build's bumper,
+ * touching at several points, from squeezing against itself; friction is not a reaction, and nor is another participant.
+ */
+export const reactionsOf = (pushes: readonly ContactPush[]): Reaction[] => {
+  const sums = new Map<string, { x: number; z: number }>();
+  for (const { normal, impulse, source } of pushes) {
+    if (source === PARTICIPANT_SOURCE) {
+      continue;
+    }
+    const sum = sums.get(source) ?? { x: 0, z: 0 };
+    sum.x += normal[0] * impulse;
+    sum.z += normal[2] * impulse;
+    sums.set(source, sum);
+  }
+  return [...sums].sort(([a], [b]) => compareCodeUnits(a, b)).map(([source, { x, z }]) => ({ source, x, z }));
+};
+
+/**
+ * What a holding joint pushed on the participant, by its momentum balance: the horizontal momentum it gained over the
+ * step, less what every contact gave it. It is the anchor's own source.
+ */
+export const anchorReaction = (source: string, momentum: Readonly<Vec3>, pushes: readonly ContactPush[]): Reaction => {
+  let [x, , z] = momentum;
+  for (const { normal, impulse } of pushes) {
+    x -= normal[0] * impulse;
+    z -= normal[2] * impulse;
+  }
+  return { source, x, z };
+};
+
+/**
+ * How much two reactions press against each other: the smaller push, scaled by how directly they face. Reactions that do
+ * not point apart give none, so perpendicular and acute pushes never press a person.
+ */
+const opposition = (a: Reaction, b: Reaction): number => {
+  const toward = a.x * b.x + a.z * b.z;
+  const lengths = length(a) * length(b);
+  return toward < 0 && lengths > 0 ? Math.min(length(a), length(b)) * (-toward / lengths) : 0;
+};
+
+/** The compression of a set of reactions: the largest opposition over pairs of sources, taken as none under the floor. */
+export const compressionOf = (reactions: readonly Reaction[]): number => {
+  let largest = 0;
+  for (const [index, a] of reactions.entries()) {
+    for (const b of reactions.slice(index + 1)) {
+      largest = Math.max(largest, opposition(a, b));
+    }
+  }
+  return largest > COMPRESSION_FLOOR ? largest : 0;
+};
+
+/** One participant as the refusal rule reads it. */
+export interface GroupMember {
+  readonly id: string;
+  /** Its outside sources' reactions, the anchor's included. */
+  readonly reactions: readonly Reaction[];
+  /** Whether a build pushed it this step. */
+  readonly pushedByBuild: boolean;
 }
 
 /**
- * The opposing reactions on a participant along the compression axis over one step, in newton seconds: what pushes it
- * along the axis, what pushes back, and the anchor's share of what pushes back. Solver magnitudes all.
+ * The participants whose step is refused. People touch when their gap is within the release distance, whether or not
+ * any impulse passes between them, and touching people form a group. A group of two or more that a build pushes is
+ * refused when any member read over its own sources is compressed, or the group read over all its members' sources,
+ * each source summed across the group, is. Both readings are needed: summing across people can cancel a real squeeze,
+ * and a member's own reading misses one passed through another person. Slice 1 compresses one person only.
  */
-export interface Reactions {
-  readonly front: number;
-  readonly blockers: number;
-  readonly anchor: number;
-}
-
-export const NO_REACTIONS: Reactions = { front: 0, blockers: 0, anchor: 0 };
-
-const horizontalUnit = (vector: readonly [number, number, number]): Vec3 | undefined => {
-  const length = Math.sqrt(vector[0] * vector[0] + vector[2] * vector[2]);
-  return length > NOISE_IMPULSE ? [vector[0] / length, 0, vector[2] / length] : undefined;
-};
-
-/**
- * The axis a participant is compressed along: the build's contact normal, flattened to the ground, taken from the
- * builds' net push and, where equal builds oppose, from the strongest single contact (the lowest `order` on a tie).
- */
-export const compressionAxis = (pushes: readonly ContactPush[]): Vec3 | undefined => {
-  const net: [number, number, number] = [0, 0, 0];
-  let strongest: ContactPush | undefined;
-  for (const push of pushes) {
-    if (!push.build) {
-      continue;
+export const refusedMembers = (
+  members: readonly GroupMember[],
+  touching: readonly (readonly [string, string])[],
+): string[] => {
+  const parent = new Map(members.map(({ id }) => [id, id]));
+  const rootOf = (id: string): string => {
+    let root = id;
+    while (parent.get(root) !== root) {
+      root = parent.get(root)!;
     }
-    for (const axis of [0, 1, 2] as const) {
-      net[axis] += push.normal[axis]! * push.impulse;
-    }
-    if (!strongest || push.impulse > strongest.impulse) {
-      strongest = push;
+    return root;
+  };
+  for (const [a, b] of touching) {
+    if (parent.has(a) && parent.has(b)) {
+      parent.set(rootOf(a), rootOf(b));
     }
   }
-  return horizontalUnit(net) ?? (strongest && horizontalUnit([...strongest.normal]));
-};
-
-/**
- * Splits a participant's contacts along `axis`: pushes with a component along it are the front, pushes against it the
- * blockers. Support against gravity is neither, and `anchor`, the holding joint's reaction against the axis, joins the
- * blockers as its own share.
- */
-export const reactionsOf = (pushes: readonly ContactPush[], axis: Readonly<Vec3>, anchor: number): Reactions => {
-  let front = 0;
-  let blockers = 0;
-  for (const { normal, impulse, build } of pushes) {
-    if (!build && normal[1] > SUPPORT_NORMAL) {
+  const groups = new Map<string, GroupMember[]>();
+  for (const member of members) {
+    groups.set(rootOf(member.id), [...(groups.get(rootOf(member.id)) ?? []), member]);
+  }
+  const refused: string[] = [];
+  for (const group of groups.values()) {
+    if (group.length < 2 || !group.some(({ pushedByBuild }) => pushedByBuild)) {
       continue;
     }
-    const along = (normal[0] * axis[0] + normal[2] * axis[2]) * impulse;
-    if (along > 0) {
-      front += along;
-    } else {
-      blockers -= along;
+    const summed = reactionsOf(
+      group.flatMap(({ reactions }) =>
+        reactions.map(({ source, x, z }): ContactPush => ({ normal: [x, 0, z], impulse: 1, source })),
+      ),
+    );
+    if (group.some(({ reactions }) => compressionOf(reactions) > 0) || compressionOf(summed) > 0) {
+      refused.push(...group.map(({ id }) => id));
     }
   }
-  return { front, blockers: blockers + anchor, anchor };
-};
-
-/**
- * What a holding joint pushed back along the axis, by the participant's momentum balance: the momentum it gained, less
- * what the contacts gave it. Positive when the joint held it against the axis.
- */
-export const anchorReaction = (
-  momentum: Readonly<Vec3>,
-  pushes: readonly ContactPush[],
-  axis: Readonly<Vec3>,
-): number => {
-  const gained = momentum[0] * axis[0] + momentum[2] * axis[2];
-  const given = pushes.reduce(
-    (sum, { normal, impulse }) => sum + (normal[0] * axis[0] + normal[2] * axis[2]) * impulse,
-    0,
-  );
-  return Math.max(0, given - gained);
+  return refused.sort(compareCodeUnits);
 };
 
 /** What the content says of a participant's compression and the trap that may hold it. */
@@ -109,105 +153,232 @@ export interface AppliedPressure {
   readonly crushed: boolean;
 }
 
-/** The anchored participant's compression recorded while strike windows are open on it, applied when they resolve. */
-export interface PendingCompression {
+/** A step's compression in newton seconds, read with the anchor's reaction and without it. */
+export interface Compression {
+  readonly withAnchor: number;
+  readonly withoutAnchor: number;
+}
+
+/** A step of compression that waits for its period's decision: which share of it applies is that decision's. */
+interface PressureRow extends Compression {
+  readonly step: number;
+  readonly period: number;
+}
+
+/** The rows waiting for their periods; it closes to new rows a fixed number of steps after its first. */
+interface PendingRecord {
   readonly firstStep: number;
-  readonly steps: readonly (Reactions & { readonly step: number })[];
-  readonly commits: readonly { readonly buildId: number; readonly episode: number; readonly exchangeSpeed: number }[];
+  readonly rows: readonly PressureRow[];
+}
+
+/** A decision period still open: the strike windows in it and what they committed. */
+interface OpenPeriod {
+  readonly id: number;
+  readonly openedStep: number;
+  readonly windows: readonly number[];
+  readonly commits: readonly { readonly episode: number; readonly exchangeSpeed: number }[];
+}
+
+/** An anchored participant's periods, decisions and waiting records: plain data for a save. */
+export interface PressureState {
+  readonly nextPeriod: number;
+  readonly period: OpenPeriod | null;
+  /** Decisions a waiting record still names, by period identity. */
+  readonly decided: readonly { readonly id: number; readonly released: boolean }[];
+  readonly records: readonly PendingRecord[];
 }
 
 export interface PressureStep {
   readonly step: number;
-  readonly reactions: Reactions;
+  readonly compression: Compression;
   /** Whether a restraint holds the participant now. */
   readonly anchored: boolean;
-  /** Strike windows open on the participant after this step, across every build. */
-  readonly openWindows: number;
-  /** The windows that committed on this step, in build order. */
-  readonly commits: readonly StrikeCommit[];
+  /** The episodes with a strike window still open on the participant after this step, across every build. */
+  readonly openWindows: readonly number[];
+  /** The windows that committed on this step. */
+  readonly commits: readonly { readonly episode: number; readonly exchangeSpeed: number }[];
 }
 
 export interface PressureOutcome {
   /** The restraint's owner is asked to release on this step. */
   readonly release: boolean;
-  /** Pressure resolved on this step, or none while compression is held pending or nothing compressed. */
-  readonly applied: AppliedPressure | undefined;
-  /** The compression this step read, in newtons, for the record's classification; 0 while it is pending. */
+  /** Pressure resolved on this step, in the order resolved; none while compression waits or nothing compressed. */
+  readonly applied: readonly AppliedPressure[];
+  /** The compression read on this step, in newtons, for the record's classification; 0 while it waits. */
   readonly newtons: number;
 }
 
-const NOTHING: PressureOutcome = { release: false, applied: undefined, newtons: 0 };
+/** What a step did with the participant's period: the one its compression belongs to, and whether it released the anchor. */
+interface PeriodStep {
+  readonly rowPeriod: number | undefined;
+  readonly release: boolean;
+}
+
+const unique = (values: readonly number[]): number[] => [...new Set(values)].sort((a, b) => a - b);
 
 /**
- * One participant's compression. Compression is the smaller of the opposing reactions, so a free hit, support against
- * gravity and several colliders of one build never make it. An anchored participant's compression waits while strike
- * windows are open on it, recorded once per step on the participant, and resolves exactly once when the last window
- * commits or at a deadline a fixed number of steps from the first pending step, whichever comes first. The windows that
- * committed decide the release first; after a release the pending compression is recomputed without the anchor.
+ * One participant's compression and the decisions of the trap that holds it. Without a restraint, compression applies
+ * at once. A restrained participant's release is decided in periods, each with a saved identity: a period opens when a
+ * strike window opens on it or the anchor's reaction appears in its compression, only while none is open. With no
+ * window open it is decided at once, a hold. Otherwise it is decided when the last window open in it commits, or at its
+ * deadline, whichever comes first, and any committed window at the exchange threshold releases. At the deadline of a
+ * period that held, windows still open pass to a successor period; after a release none opens, so a release is asked
+ * once. Compression waits as rows tagged with their periods, in records that close a fixed number of steps after their
+ * first row, and a record applies once, when every period it names is decided, each row by its own period's decision.
  */
 export class ParticipantPressure {
   private readonly tuning: PressureTuning;
   private readonly stepSimSeconds: number;
-  private waiting: PendingCompression | undefined;
+  private nextPeriod: number;
+  private period: OpenPeriod | undefined;
+  private decided: { id: number; released: boolean }[];
+  private records: PendingRecord[];
 
-  constructor(tuning: PressureTuning, stepSimSeconds: number, pending?: PendingCompression) {
+  constructor(tuning: PressureTuning, stepSimSeconds: number, state?: PressureState) {
     this.tuning = tuning;
     this.stepSimSeconds = stepSimSeconds;
-    this.waiting = pending && { ...pending, steps: [...pending.steps], commits: [...pending.commits] };
+    this.nextPeriod = state?.nextPeriod ?? 0;
+    this.period = state?.period ?? undefined;
+    this.decided = state ? state.decided.map((entry) => ({ ...entry })) : [];
+    this.records = state ? state.records.map((record) => ({ ...record, rows: [...record.rows] })) : [];
   }
 
-  get pending(): PendingCompression | undefined {
-    return this.waiting && { ...this.waiting, steps: [...this.waiting.steps], commits: [...this.waiting.commits] };
-  }
-
-  step({ step, reactions, anchored, openWindows, commits }: PressureStep): PressureOutcome {
-    const strikeInProgress = openWindows + commits.length > 0;
-    if (!(this.waiting || (anchored && strikeInProgress))) {
-      return this.apply([{ step, ...reactions }], anchored);
-    }
-    const waiting = this.waiting ?? { firstStep: step, steps: [], commits: [] };
-    this.waiting = {
-      ...waiting,
-      steps: [...waiting.steps, { step, ...reactions }],
-      commits: [
-        ...waiting.commits,
-        ...commits.map(({ buildId, episode, exchangeSpeed }) => ({ buildId, episode, exchangeSpeed })),
-      ],
+  state(): PressureState {
+    return {
+      nextPeriod: this.nextPeriod,
+      period: this.period ?? null,
+      decided: this.decided.map((entry) => ({ ...entry })),
+      records: this.records.map((record) => ({ ...record, rows: [...record.rows] })),
     };
-    const expired = step - this.waiting.firstStep + 1 >= IMPACT_BOUNDS.pressureDeadlineSteps;
-    if (anchored && openWindows > 0 && !expired) {
-      return NOTHING;
-    }
-    const { steps, commits: decided } = this.waiting;
-    this.waiting = undefined;
-    const released = anchored && decided.some(({ exchangeSpeed }) => exchangeSpeed >= this.tuning.exchangeThreshold);
-    return { ...this.apply(steps, anchored && !released), release: released };
   }
 
-  /** Compression over `steps`, with the anchor's reaction counted while it still holds. */
-  private apply(steps: readonly (Reactions & { readonly step: number })[], anchorHolds: boolean): PressureOutcome {
+  /** Whether compression is waiting or a period is open, so a step cannot yet be applied outright. */
+  get waiting(): boolean {
+    return this.period !== undefined || this.records.length > 0;
+  }
+
+  step(input: PressureStep): PressureOutcome {
+    const { step, compression, anchored } = input;
+    const compressed = compression.withAnchor > 0 || compression.withoutAnchor > 0;
+    const { rowPeriod, release } = anchored ? this.decide(input) : this.settle();
+    if (compressed && rowPeriod !== undefined) {
+      this.addRow({ step, period: rowPeriod, ...compression });
+    }
+    const applied = this.resolveRecords();
+    let newtons = 0;
+    if (compressed && rowPeriod === undefined) {
+      const outright = this.apply([{ step, period: -1, ...compression }], () => !anchored);
+      newtons = outright?.peakNewtons ?? 0;
+      applied.push(...(outright ? [outright] : []));
+    }
+    return { release, applied, newtons };
+  }
+
+  /** An anchored step: opens the participant's period when one is called for, and decides it when it is due. */
+  private decide({ step, compression, openWindows, commits }: PressureStep): PeriodStep {
+    const involved = unique([...openWindows, ...commits.map(({ episode }) => episode)]);
+    const anchorShows = compression.withAnchor > compression.withoutAnchor + COMPRESSION_FLOOR;
+    if (!this.period && (involved.length > 0 || anchorShows)) {
+      this.openPeriod(step, involved);
+    } else if (this.period) {
+      this.period = { ...this.period, windows: unique([...this.period.windows, ...involved]) };
+    }
+    if (!this.period) {
+      return { rowPeriod: undefined, release: false };
+    }
+    const rowPeriod = this.period.id;
+    this.period = { ...this.period, commits: [...this.period.commits, ...commits] };
+    return { rowPeriod, release: this.decidePeriod(step, openWindows) };
+  }
+
+  /** The anchor is gone: an open period is decided as released, with no request of its owner. */
+  private settle(): PeriodStep {
+    if (this.period) {
+      this.decided.push({ id: this.period.id, released: true });
+      this.period = undefined;
+    }
+    return { rowPeriod: undefined, release: false };
+  }
+
+  private openPeriod(step: number, windows: readonly number[]): void {
+    const id = this.nextPeriod;
+    this.nextPeriod += 1;
+    if (windows.length === 0) {
+      // Nothing asked for a release, so the period is decided at once as a hold and nothing waits on it.
+      return;
+    }
+    this.period = { id, openedStep: step, windows, commits: [] };
+  }
+
+  /** Decides the open period if its windows have all committed or its deadline came; true when it released the anchor. */
+  private decidePeriod(step: number, openWindows: readonly number[]): boolean {
+    const period = this.period!;
+    const stillOpen = period.windows.filter((episode) => openWindows.includes(episode));
+    const deadline = step - period.openedStep + 1 >= IMPACT_BOUNDS.anchorPeriodSteps;
+    if (stillOpen.length > 0 && !deadline) {
+      return false;
+    }
+    const released = period.commits.some(({ exchangeSpeed }) => exchangeSpeed >= this.tuning.exchangeThreshold);
+    this.decided.push({ id: period.id, released });
+    this.period = undefined;
+    if (!released && stillOpen.length > 0) {
+      const id = this.nextPeriod;
+      this.nextPeriod += 1;
+      this.period = { id, openedStep: step, windows: stillOpen, commits: [] };
+    }
+    return released;
+  }
+
+  private addRow(row: PressureRow): void {
+    const last = this.records.at(-1);
+    if (last && row.step - last.firstStep < IMPACT_BOUNDS.pressureRecordSteps) {
+      this.records[this.records.length - 1] = { ...last, rows: [...last.rows, row] };
+    } else {
+      this.records.push({ firstStep: row.step, rows: [row] });
+    }
+  }
+
+  /** Applies every record whose periods are all decided, once, and forgets the decisions nothing names any more. */
+  private resolveRecords(): AppliedPressure[] {
+    const applied: AppliedPressure[] = [];
+    const known = new Map(this.decided.map(({ id, released }) => [id, released]));
+    const waiting: PendingRecord[] = [];
+    for (const record of this.records) {
+      if (record.rows.every(({ period }) => known.has(period))) {
+        const outcome = this.apply(record.rows, (row) => known.get(row.period) === true);
+        if (outcome) {
+          applied.push(outcome);
+        }
+      } else {
+        waiting.push(record);
+      }
+    }
+    this.records = waiting;
+    const named = new Set(waiting.flatMap(({ rows }) => rows.map(({ period }) => period)));
+    this.decided = this.decided.filter(({ id }) => named.has(id));
+    return applied;
+  }
+
+  /** Compression over `rows`, each row without the anchor's reaction when `released` says so. */
+  private apply(rows: readonly PressureRow[], released: (row: PressureRow) => boolean): AppliedPressure | undefined {
     let simSeconds = 0;
     let peak = 0;
-    for (const { front, blockers, anchor } of steps) {
-      const newtons = Math.min(front, anchorHolds ? blockers : blockers - anchor) / this.stepSimSeconds;
+    for (const row of rows) {
+      const newtons = (released(row) ? row.withoutAnchor : row.withAnchor) / this.stepSimSeconds;
       if (newtons > NOISE_IMPULSE) {
         simSeconds += this.stepSimSeconds;
         peak = Math.max(peak, newtons);
       }
     }
     if (simSeconds === 0) {
-      return NOTHING;
+      return undefined;
     }
     return {
-      release: false,
-      newtons: peak,
-      applied: {
-        fromStep: steps[0]!.step,
-        toStep: steps.at(-1)!.step,
-        simSeconds,
-        peakNewtons: peak,
-        crushed: peak > this.tuning.toleranceNewtons,
-      },
+      fromStep: rows[0]!.step,
+      toStep: rows.at(-1)!.step,
+      simSeconds,
+      peakNewtons: peak,
+      crushed: peak > this.tuning.toleranceNewtons,
     };
   }
 }

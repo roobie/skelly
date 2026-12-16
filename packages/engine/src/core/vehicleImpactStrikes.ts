@@ -138,15 +138,29 @@ export class ImpactEpisodes {
     };
   }
 
-  /** Strike windows open on `participantId`, across every build. */
-  openWindows(participantId: string): number {
-    let count = 0;
-    for (const episode of this.open.values()) {
-      if (episode.participantId === participantId && episode.window) {
-        count += 1;
+  /** The episodes with a strike window open on `participantId`, across every build, in identity order. */
+  openWindows(participantId: string): number[] {
+    return [...this.open.values()]
+      .filter((episode) => episode.participantId === participantId && episode.window)
+      .map(({ id }) => id)
+      .sort((a, b) => a - b);
+  }
+
+  /**
+   * Closes every strike window open on `participantId` because a step was refused, committing what its accepted steps
+   * measured; the episodes stay open until their pairs are released.
+   */
+  closeWindows(step: number, participantId: string, massOf: (participantId: string) => number): StrikeCommit[] {
+    const commits: StrikeCommit[] = [];
+    for (const episode of [...this.open.values()].sort((a, b) => a.buildId - b.buildId)) {
+      if (episode.participantId === participantId) {
+        const commit = this.commit(episode, step, massOf);
+        if (commit) {
+          commits.push(commit);
+        }
       }
     }
-    return count;
+    return commits;
   }
 
   /** The episode id of a pair, if it is in one. */

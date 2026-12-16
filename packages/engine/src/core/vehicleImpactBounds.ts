@@ -18,8 +18,10 @@ export const IMPACT_BOUNDS = {
   chainSolves: 3,
   /** Steps a strike window stays open when the pair never stops closing, which ends it at a fixed length. */
   windowSteps: 6,
-  /** Steps from its first pending step to the participant-level deadline that resolves an anchored participant's compression. */
-  pressureDeadlineSteps: 12,
+  /** Steps from a decision period's opening to its deadline, which decides it whatever windows are still open. */
+  anchorPeriodSteps: 12,
+  /** Steps after its first row that a record of waiting compression still takes new rows. */
+  pressureRecordSteps: 12,
 } as const;
 
 /** A pair closing slower than this, in metres a second, no longer closes: the contact has done its exchange. */

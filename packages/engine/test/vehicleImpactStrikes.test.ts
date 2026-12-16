@@ -107,3 +107,17 @@ describe('ImpactEpisodes', () => {
     expect(episodes.exhausted).toBe(true);
   });
 });
+
+describe('closing windows by refusal', () => {
+  it('commits only what the accepted steps measured, ends the window and keeps the episode', () => {
+    const episodes = new ImpactEpisodes(RELEASE);
+    episodes.observe(0, [pair()], massOf);
+    expect(episodes.openWindows('a')).toHaveLength(1);
+    const [commit, ...rest] = episodes.closeWindows(1, 'a', massOf);
+    expect(rest).toEqual([]);
+    expect(commit!.contactImpulse).toBe(100);
+    expect(episodes.openWindows('a')).toEqual([]);
+    expect(episodes.episodeOf(1, 'a')).toBe(commit!.episode);
+    expect(episodes.closeWindows(2, 'a', massOf)).toEqual([]);
+  });
+});

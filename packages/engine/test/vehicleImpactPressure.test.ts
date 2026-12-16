@@ -1,83 +1,156 @@
 import { describe, expect, it } from 'vitest';
 import { IMPACT_BOUNDS } from '../src/core/vehicleImpactBounds.ts';
 import {
+  anchorReaction,
+  type Compression,
   type ContactPush,
-  compressionAxis,
+  compressionOf,
+  type GroupMember,
+  PARTICIPANT_SOURCE,
   ParticipantPressure,
   type PressureStep,
   reactionsOf,
+  refusedMembers,
 } from '../src/core/vehicleImpactPressure.ts';
-import type { StrikeCommit } from '../src/core/vehicleImpactStrikes.ts';
 
 const DT = 1 / 60;
 const TUNING = { toleranceNewtons: 1000, exchangeThreshold: 3 };
-const FRONT: ContactPush = { normal: [0, 0, 1], impulse: 100, build: true };
-const BACK: ContactPush = { normal: [0, 0, -1], impulse: 100, build: false };
-const GROUND: ContactPush = { normal: [0, 1, 0], impulse: 500, build: false };
+const STRONG = TUNING.exchangeThreshold + 1;
+const WEAK = TUNING.exchangeThreshold - 1;
 
-const compress = (pushes: readonly ContactPush[], anchor = 0) => {
-  const axis = compressionAxis(pushes);
-  return axis ? reactionsOf(pushes, axis, anchor) : undefined;
-};
-const commit = (exchangeSpeed: number): StrikeCommit => ({
-  episode: 0,
-  buildId: 1,
-  participantId: 'a',
-  fittingId: 'hull',
-  partId: 'bumper',
-  point: [0, 0, 0],
-  normal: [0, 0, 1],
-  contactImpulse: 0,
-  exchangeSpeed,
-  closingSpeed: 0,
-  openedStep: 0,
-  committedStep: 0,
+const push = (source: string, x: number, z: number, impulse = 1): ContactPush => ({
+  source,
+  normal: [x, 0, z],
+  impulse,
 });
-const step = (index: number, over: Partial<PressureStep>): PressureStep => ({
-  step: index,
-  reactions: { front: 0, blockers: 0, anchor: 0 },
-  anchored: false,
-  openWindows: 0,
-  commits: [],
-  ...over,
-});
+const compression = (...pushes: ContactPush[]) => compressionOf(reactionsOf(pushes));
 
 describe('compression', () => {
   it('is nothing for a free hit, however hard, and under support against gravity', () => {
-    for (const pushes of [[FRONT], [FRONT, GROUND]]) {
-      const reactions = compress(pushes)!;
-      expect(Math.min(reactions.front, reactions.blockers)).toBe(0);
+    expect(compression(push('build:1', 0, 1, 1e6))).toBe(0);
+    expect(compression(push('build:1', 0, 1, 1e6), { source: 'terrain', normal: [0, 1, 0], impulse: 500 })).toBe(0);
+  });
+
+  it('is the smaller of two exactly opposed pushes', () => {
+    expect(compression(push('build:1', 0, 1, 100), push('terrain', 0, -1, 30))).toBe(30);
+  });
+
+  it('counts one build touching at several points as one push', () => {
+    expect(compression(push('build:1', 0, 1, 100), push('build:1', 0, 1, 100), push('build:1', 0, 1, 50))).toBe(0);
+  });
+
+  it('is nothing for pushes at right angles or at an acute angle, and for another participant pushing', () => {
+    expect(compression(push('build:1', 0, 1, 100), push('build:2', 1, 0, 100))).toBe(0);
+    expect(compression(push('build:1', 0, 1, 100), push('build:2', 0.6, 0.8, 100))).toBe(0);
+    expect(compression(push('build:1', 0, 1, 100), push(PARTICIPANT_SOURCE, 0, -1, 100))).toBe(0);
+  });
+
+  it('changes smoothly as two pushes turn from opposed, whichever source is which', () => {
+    const squeezed = (turn: number, swap: boolean) => {
+      const a = push('build:1', 0, 1, 100);
+      const b = push('build:2', Math.sin(turn), -Math.cos(turn), 100);
+      return compression(...(swap ? [b, a] : [a, b]));
+    };
+    const turns = [0, 0.01, 0.02, 0.05];
+    for (const turn of turns) {
+      expect(squeezed(turn, true)).toBe(squeezed(turn, false));
     }
+    const values = turns.map((turn) => squeezed(turn, false));
+    for (const [index, value] of values.entries()) {
+      expect(value).toBeLessThanOrEqual(values[index - 1] ?? Number.POSITIVE_INFINITY);
+    }
+    expect(values[0]! - values[1]!).toBeLessThan(0.1);
   });
 
-  it('needs a push from each side, and is the smaller of the two', () => {
-    const reactions = compress([FRONT, { ...BACK, impulse: 30 }])!;
-    expect(Math.min(reactions.front, reactions.blockers)).toBe(30);
-  });
-
-  it('counts several colliders of one build on the same side once, as the front', () => {
-    const reactions = compress([FRONT, FRONT, { ...FRONT, impulse: 50 }])!;
-    expect(reactions.blockers).toBe(0);
+  it('reads the anchor as a source of its own, from the momentum the contacts did not give', () => {
+    const pushes = [push('build:1', 0, 1, 100)];
+    const anchor = anchorReaction('anchor:a', [0, 0, 0], pushes);
+    expect(anchor.z).toBe(-100);
+    expect(compressionOf([...reactionsOf(pushes), anchor])).toBe(100);
   });
 });
 
-describe('ParticipantPressure', () => {
-  const press = { front: 5, blockers: 5, anchor: 0 };
+describe('refusal of compressed groups', () => {
+  const member = (id: string, pushes: ContactPush[], pushedByBuild = true): GroupMember => ({
+    id,
+    reactions: reactionsOf(pushes),
+    pushedByBuild,
+  });
+  const Wall = push('terrain', 0, -1, 80);
+  const Build = push('build:1', 0, 1, 80);
 
+  it('refuses a person pushed into a person against a wall, and a lone person never', () => {
+    expect(refusedMembers([member('a', [Wall, Build]), member('b', [Build])], [['a', 'b']])).toEqual(['a', 'b']);
+    expect(refusedMembers([member('a', [Wall, Build])], [])).toEqual([]);
+  });
+
+  it('refuses a free person touching a trapped one that a build pushes', () => {
+    const trapped = member('a', [Build, push('anchor:a', 0, -1, 80)]);
+    expect(refusedMembers([trapped, member('b', [], false)], [['a', 'b']])).toEqual(['a', 'b']);
+  });
+
+  it('does not refuse a carried body driven into a free bystander, the build being the only source', () => {
+    expect(
+      refusedMembers([member('a', [Build, push(PARTICIPANT_SOURCE, 0, -1, 80)]), member('b', [])], [['a', 'b']]),
+    ).toEqual([]);
+  });
+
+  it('refuses where only a member reads compression although the group sums cancel it', () => {
+    // a is pressed against a face, b slides into a face turned the other way: the faces cancel summed.
+    const a = member('a', [Build, push('terrain', 0, -1, 80)]);
+    const b = member('b', [push('terrain', 0, 1, 80)], false);
+    expect(compressionOf(reactionsOf([push('terrain', 0, -1, 80), push('terrain', 0, 1, 80)]))).toBe(0);
+    expect(refusedMembers([a, b], [['a', 'b']])).toEqual(['a', 'b']);
+  });
+
+  it('refuses where only the group summed reads compression: a squeeze passed through a touching person', () => {
+    const a = member('a', [Build]);
+    const b = member('b', [push('terrain', 0, -1, 80)], false);
+    expect(refusedMembers([a, b], [['a', 'b']])).toEqual(['a', 'b']);
+  });
+
+  it('leaves two people apart alone, whatever each reads', () => {
+    expect(refusedMembers([member('a', [Wall, Build]), member('b', [Wall, Build])], [])).toEqual([]);
+  });
+});
+
+const NONE: Compression = { withAnchor: 0, withoutAnchor: 0 };
+const PRESS: Compression = { withAnchor: 5, withoutAnchor: 5 };
+const ANCHORED: Compression = { withAnchor: 100, withoutAnchor: 0 };
+const crush = (exchangeSpeed: number, episode = 0) => ({ episode, exchangeSpeed });
+const step = (index: number, over: Partial<PressureStep>): PressureStep => ({
+  step: index,
+  compression: NONE,
+  anchored: false,
+  openWindows: [],
+  commits: [],
+  ...over,
+});
+const appliedBy = (outcomes: readonly { applied: readonly unknown[] }[]) => outcomes.flatMap(({ applied }) => applied);
+
+describe('ParticipantPressure', () => {
   it('applies pressure at once for an unanchored participant, crushing above the tolerance only', () => {
-    const gentle = new ParticipantPressure(TUNING, DT).step(step(0, { reactions: press }));
+    const gentle = new ParticipantPressure(TUNING, DT).step(step(0, { compression: PRESS }));
     const hard = new ParticipantPressure(TUNING, DT).step(
-      step(0, { reactions: { front: 1e4, blockers: 1e4, anchor: 0 } }),
+      step(0, { compression: { withAnchor: 1e4, withoutAnchor: 1e4 } }),
     );
-    expect(gentle.applied?.crushed).toBe(false);
-    expect(hard.applied?.crushed).toBe(true);
+    expect(gentle.applied[0]?.crushed).toBe(false);
+    expect(hard.applied[0]?.crushed).toBe(true);
+  });
+
+  it('decides a trapped person met with no strike window open at once, as a hold that applies the anchor share', () => {
+    const pressure = new ParticipantPressure(TUNING, DT);
+    const outcome = pressure.step(step(0, { anchored: true, compression: ANCHORED }));
+    expect(outcome.release).toBe(false);
+    expect(outcome.applied).toHaveLength(1);
+    expect(pressure.waiting).toBe(false);
   });
 
   it('releases a restrained participant for a strong strike and not for a weak one', () => {
-    const outcomes = [TUNING.exchangeThreshold + 1, TUNING.exchangeThreshold - 1].map((exchange) => {
+    const outcomes = [STRONG, WEAK].map((exchange) => {
       const pressure = new ParticipantPressure(TUNING, DT);
-      pressure.step(step(0, { anchored: true, openWindows: 1, reactions: { front: 100, blockers: 100, anchor: 100 } }));
-      return pressure.step(step(1, { anchored: true, commits: [commit(exchange)] }));
+      pressure.step(step(0, { anchored: true, openWindows: [0], compression: ANCHORED }));
+      return pressure.step(step(1, { anchored: true, commits: [crush(exchange)] }));
     });
     expect(outcomes[0]!.release).toBe(true);
     expect(outcomes[1]!.release).toBe(false);
@@ -85,36 +158,84 @@ describe('ParticipantPressure', () => {
 
   it('leaves no pressure after a release when only the anchor opposed the hit', () => {
     const pressure = new ParticipantPressure(TUNING, DT);
-    const anchored = { front: 1e5, blockers: 1e5, anchor: 1e5 };
-    pressure.step(step(0, { anchored: true, openWindows: 1, reactions: anchored }));
-    const outcome = pressure.step(
-      step(1, { anchored: true, commits: [commit(TUNING.exchangeThreshold + 1)], reactions: anchored }),
-    );
+    pressure.step(step(0, { anchored: true, openWindows: [0], compression: ANCHORED }));
+    const outcome = pressure.step(step(1, { anchored: true, commits: [crush(STRONG)], compression: ANCHORED }));
     expect(outcome.release).toBe(true);
-    expect(outcome.applied).toBeUndefined();
+    expect(outcome.applied).toEqual([]);
   });
 
-  it('resolves exactly once at the deadline though a window never closes', () => {
+  it('decides at the deadline though a window never closes, then passes it to a successor that releases once', () => {
     const pressure = new ParticipantPressure(TUNING, DT);
-    const resolved = Array.from({ length: IMPACT_BOUNDS.pressureDeadlineSteps * 2 }, (_, index) =>
-      pressure.step(step(index, { anchored: true, openWindows: 1, reactions: { ...press, anchor: 50 } })),
-    ).filter(({ applied }) => applied);
-    expect(resolved.length).toBeGreaterThan(0);
-    expect(resolved[0]!.applied?.fromStep).toBe(0);
-    expect(resolved[0]!.applied?.toStep).toBe(IMPACT_BOUNDS.pressureDeadlineSteps - 1);
+    const deadline = IMPACT_BOUNDS.anchorPeriodSteps;
+    const early = Array.from({ length: deadline }, (_, index) =>
+      pressure.step(step(index, { anchored: true, openWindows: [0], compression: ANCHORED })),
+    );
+    expect(early.some(({ release }) => release)).toBe(false);
+    expect(appliedBy(early)).toHaveLength(1);
+    const late = pressure.step(step(deadline + 3, { anchored: true, commits: [crush(STRONG)] }));
+    expect(late.release).toBe(true);
   });
 
-  it('resolves identically after its pending record is saved and restored in the middle', () => {
+  it('opens no successor after a release at the deadline, so a later strong commit asks no second release', () => {
+    const pressure = new ParticipantPressure(TUNING, DT);
+    const deadline = IMPACT_BOUNDS.anchorPeriodSteps;
+    const outcomes = Array.from({ length: deadline }, (_, index) =>
+      pressure.step(
+        step(index, {
+          anchored: true,
+          openWindows: [0, 1],
+          commits: index === 2 ? [crush(STRONG, 2)] : [],
+        }),
+      ),
+    );
+    expect(outcomes.filter(({ release }) => release)).toHaveLength(1);
+    const later = pressure.step(step(deadline + 1, { anchored: false, commits: [crush(STRONG, 1)] }));
+    expect(later.release).toBe(false);
+  });
+
+  it('releases once for overlapping windows from two builds, whichever closes first', () => {
+    for (const order of [
+      [WEAK, STRONG],
+      [STRONG, WEAK],
+    ]) {
+      const pressure = new ParticipantPressure(TUNING, DT);
+      const outcomes = [
+        pressure.step(step(0, { anchored: true, openWindows: [0, 1], compression: ANCHORED })),
+        pressure.step(step(1, { anchored: true, openWindows: [1], commits: [crush(order[0]!, 0)] })),
+        pressure.step(step(2, { anchored: true, commits: [crush(order[1]!, 1)] })),
+      ];
+      expect(outcomes.filter(({ release }) => release)).toHaveLength(1);
+    }
+  });
+
+  it('applies each row as its own period decided: held rows keep the anchor share, rows after a release do not', () => {
+    const pressure = new ParticipantPressure(TUNING, DT);
+    const deadline = IMPACT_BOUNDS.anchorPeriodSteps;
+    const outcomes = Array.from({ length: deadline }, (_, index) =>
+      pressure.step(step(index, { anchored: true, openWindows: [0], compression: ANCHORED })),
+    );
+    const held = appliedBy(outcomes) as { peakNewtons: number }[];
+    const saved = JSON.parse(JSON.stringify(pressure.state()));
+    const restored = new ParticipantPressure(TUNING, DT, saved);
+    const release = restored.step(
+      step(deadline + 1, { anchored: true, commits: [crush(STRONG)], compression: ANCHORED }),
+    );
+    expect(held[0]!.peakNewtons).toBe(ANCHORED.withAnchor / DT);
+    expect(release.release).toBe(true);
+    expect(release.applied).toEqual([]);
+  });
+
+  it('resolves identically after its state is saved and restored in the middle of a record', () => {
     const script = [
-      step(0, { anchored: true, openWindows: 2, reactions: { ...press, anchor: 50 } }),
-      step(1, { anchored: true, openWindows: 1, reactions: { ...press, anchor: 50 } }),
-      step(2, { anchored: true, commits: [commit(TUNING.exchangeThreshold + 1)], reactions: press }),
+      step(0, { anchored: true, openWindows: [0, 1], compression: ANCHORED }),
+      step(1, { anchored: true, openWindows: [1], commits: [crush(WEAK, 0)], compression: ANCHORED }),
+      step(2, { anchored: true, commits: [crush(STRONG, 1)], compression: PRESS }),
     ];
     const through = new ParticipantPressure(TUNING, DT);
     const first = script.map((entry) => through.step(entry));
     const before = new ParticipantPressure(TUNING, DT);
     before.step(script[0]!);
-    const restored = new ParticipantPressure(TUNING, DT, JSON.parse(JSON.stringify(before.pending)));
+    const restored = new ParticipantPressure(TUNING, DT, JSON.parse(JSON.stringify(before.state())));
     expect([restored.step(script[1]!), restored.step(script[2]!)]).toEqual(first.slice(1));
   });
 });

@@ -24,6 +24,11 @@ export {
   SOLVER_PENETRATION_BLOCKS,
   STOPPED_SPEED,
 } from './core/vehicleImpactBounds.ts';
+export {
+  contactVelocity,
+  decayedContact,
+  MIN_GROUND_DECELERATION,
+} from './core/vehicleImpactCarry.ts';
 export { MovementClock } from './core/vehicleImpactClock.ts';
 export {
   type Advance,
@@ -35,17 +40,30 @@ export {
 export {
   type AppliedPressure,
   anchorReaction,
+  type Compression,
   type ContactPush,
-  compressionAxis,
-  NO_REACTIONS,
+  compressionOf,
+  type GroupMember,
+  PARTICIPANT_SOURCE,
   ParticipantPressure,
-  type PendingCompression,
   type PressureOutcome,
+  type PressureState,
   type PressureStep,
   type PressureTuning,
-  type Reactions,
+  type Reaction,
   reactionsOf,
+  refusedMembers,
 } from './core/vehicleImpactPressure.ts';
+export {
+  BUILD_BOUND,
+  fastestPoint,
+  overCeiling,
+  type ReachBody,
+  type ReachComponent,
+  reachComponents,
+  SOFT_CCD_PREDICTION_METRES,
+  TRAVEL_CEILING,
+} from './core/vehicleImpactReach.ts';
 export {
   type EpisodeStep,
   type EpisodesState,
