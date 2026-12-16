@@ -1,3 +1,4 @@
+import type { LootContext } from '@skelly/engine/internal/core/loot.ts';
 import { templateStockIssues } from '@skelly/engine/internal/core/placementLoot.ts';
 import type { TemplateDef } from '@skelly/engine/internal/core/schema.ts';
 import { compileTemplate } from '@skelly/engine/internal/core/templates.ts';
@@ -8,7 +9,7 @@ import { startupContent } from './baseRegistry.ts';
 const { registry } = startupContent();
 const charger = [...registry.furniture.values()].find((entry) => entry.charger)!;
 const cell = chargerCells(charger)[0]!;
-const lootContext = { usage: ['Residential'], tier: 'Tier1' };
+const lootContext: LootContext = { usage: ['Residential'], tier: 'Tier1' };
 
 /** The stock issues of a one-cell template holding `entry`. */
 const issuesOf = (entry: TemplateDef['palette'][string]): string[] =>
