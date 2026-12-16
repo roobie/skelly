@@ -4,6 +4,7 @@ import type { HumanoidHitRegion } from '@skelly/engine/pose';
 import type { Actor, ActorBlow, MeleeResult } from '@skelly/engine/sim';
 import { makeScale, type Vec3 } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
+import { ActorSystem } from './actorSystemFixture.ts';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
 import { dayStateAtHour } from './dayPhaseFixture.ts';
@@ -11,7 +12,6 @@ import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { FISTS_MELEE } from './fixtures/unarmed.ts';
 import { physicsFor } from './playerFixture.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
-import { ActorSystem } from './zombieSystemFixture.ts';
 
 const registry = baseRegistry();
 const SHAMBLER = registry.actors.get('shambler')!;

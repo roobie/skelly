@@ -13,7 +13,7 @@ and nothing has to be fought. The start is on the first street's road beside the
 shop, facing east along the sites of more than one storey. The second street, behind it, holds
 the one-storey sites. Each street runs small to large and opens with the buildings its sites
 are judged against: the village shop for storeys, a rural garage and the workshop hall for
-bulk. See `layouts.jsonnet`.
+bulk. See `layouts.content.ts`, `streets`.
 
 A site built in more than one wall material draws one each run; reload with another seed,
 such as `#{debug:true,seed:2}`, to see another. Debug noclip reaches a roof or a top storey
@@ -64,6 +64,10 @@ whether each room has room to move and fight in. Then:
 - **Materials store:** whether the roller door and the stacks read as a builder's store and not
   a garage.
 - **Field station:** whether the bench laboratory reads as cleaner and better kept than a store.
+- **Survey office:** whether the drawing board, the card files and the map shelf read as a
+  records office rather than a home. Its stock and its surveyor are judged in
+  `packages/deadvox/mods/skelly.deadvox.scenario.buildings.survey-office-look/README.md`,
+  "Survey office look".
 - **Goods shed:** whether the sack and pallet stacks fill the bays as stock and leave a way
   through.
 - **Sawmill:** whether the saw bench and the log stacks read as a working shop.

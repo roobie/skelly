@@ -10,7 +10,7 @@ import { checkActorOutfits } from './actorOutfits.ts';
 import { aftermathIssues } from './aftermathOdds.ts';
 import { authoredLayoutIssues } from './authoredLayout.ts';
 import { boardingFits } from './blockEntities.ts';
-import { type BriefIssue, buildingBriefIssues } from './buildingBriefs.ts';
+import { buildingBriefIssues } from './buildingBriefs.ts';
 import type { BundleAdmission } from './bundleAdmission.ts';
 import { capabilityIssues, claimed } from './capabilities.ts';
 import { cityBenchmarkIssues, excludedPoolChoiceIssues, scenarioFitIssues, scenarioPlanIssues } from './cityPlan.ts';
@@ -102,6 +102,7 @@ import {
   templateGroundLootIssues,
   templateSpatialIssues,
   templateSpawnClearanceIssues,
+  templateSpillIssues,
 } from './templateSpatial.ts';
 import { cellsOf, compileTemplate, findPieces, pieceSize, templateLockIds, templateResolves } from './templates.ts';
 import { vehicleContentIssues } from './vehicleBlueprint.ts';
@@ -1199,17 +1200,20 @@ const itemGridNames = (item: ItemDef): Set<string> => {
   return new Set([visibleGridName(item.name, width, height), visibleGridName(item.name, height, width)]);
 };
 
+/** Grid names can only collide between items of one category and footprint, so only those share a bucket. */
 const checkInventoryNameCollisions = (items: readonly ItemDef[], report: Report): void => {
-  for (let firstIndex = 0; firstIndex < items.length; firstIndex += 1) {
-    const first = items[firstIndex]!;
-    const firstFootprint = [...first.size].sort((a, b) => a - b).join('x');
-    const firstNames = itemGridNames(first);
-    for (const second of items.slice(firstIndex + 1)) {
-      if (second.category !== first.category || [...second.size].sort((a, b) => a - b).join('x') !== firstFootprint) {
-        continue;
-      }
-      const secondNames = itemGridNames(second);
-      if ([...secondNames].some((name) => firstNames.has(name))) {
+  const buckets = new Map<string, { item: ItemDef; names: Set<string> }[]>();
+  for (const item of items) {
+    const key = `${item.category}:${[...item.size].sort((a, b) => a - b).join('x')}`;
+    const bucket = buckets.get(key) ?? [];
+    bucket.push({ item, names: itemGridNames(item) });
+    buckets.set(key, bucket);
+  }
+  for (const first of items) {
+    const bucket = buckets.get(`${first.category}:${[...first.size].sort((a, b) => a - b).join('x')}`)!;
+    const at = bucket.findIndex(({ item }) => item === first);
+    for (const { item: second, names: secondNames } of bucket.slice(at + 1)) {
+      if ([...secondNames].some((name) => bucket[at]!.names.has(name))) {
         report('items', second.id, '.name', `visible grid name collides with "${first.id}"`);
       }
     }
@@ -2055,6 +2059,7 @@ const templateFitIssues = (registry: Registry): { section: 'templates'; id: stri
         ...templateDoorIssues(registry, compiled),
         ...templateGroundLootIssues(registry, compiled),
         ...templateSpawnClearanceIssues(registry, compiled),
+        ...templateSpillIssues(registry, compiled),
         ...templateSpatialIssues(registry, compiled),
       );
       // A declared way attaches at a front-edge opening, so one with none draws nothing and hides a mistake.
@@ -3523,13 +3528,28 @@ const checkStarts = (registry: Registry, report: Report): void => {
   }
 };
 
-const referenceIssues = (registry: Registry, origins: Map<string, Origin>): ContentIssue[] => {
+const referenceIssues = (registry: Registry, origins: Map<string, Origin>, reuse?: AuthoringReuse): ContentIssue[] => {
   const issues: ContentIssue[] = [];
   const report: Report = (section, id, path, message) => {
     const [key, rest] =
       typeof path === 'string' ? [`${section}:${id}`, path] : [elementOriginKey(section, id, path), path.path];
     const origin = origins.get(key)!;
     issues.push({ source: origin.source, path: `${origin.path}${rest}`, message });
+  };
+  // The dearest checks are reused across selections that read alike; see `AuthoringReuse`.
+  const reused = (id: string, check: (reading: Registry, note: Report) => void): void => {
+    if (!reuse) {
+      check(registry, report);
+      return;
+    }
+    const reports = reuse.run(registry, id, (reading) => {
+      const noted: Parameters<Report>[] = [];
+      check(reading, (...args) => noted.push(args));
+      return noted;
+    });
+    for (const args of reports) {
+      report(...args);
+    }
   };
   for (const issue of itemPresentationIssues(registry)) {
     report(issue.section, issue.id, '.itemPresentation', issue.message);
@@ -3552,7 +3572,7 @@ const referenceIssues = (registry: Registry, origins: Map<string, Origin>): Cont
   }
   checkWearSlots(registry, report);
   checkActorOutfits(registry, report);
-  checkItems(registry, report);
+  reused('checkItems', checkItems);
   checkModelPartItems(registry, report);
   checkModelPieces(registry, report);
   checkFigures(registry, report);
@@ -3565,7 +3585,7 @@ const referenceIssues = (registry: Registry, origins: Map<string, Origin>): Cont
   checkTemplates(registry, report);
   checkSpawnWindows(registry, report);
   checkSiteGeneration(registry, report);
-  for (const issue of [...aftermathIssues(registry), ...mapKitIssues(registry)]) {
+  for (const issue of [...aftermathIssues(registry), ...mapKitIssues(registry, reuse)]) {
     report(issue.section, issue.id, issue.path, issue.message);
   }
   checkKeys(registry, report);
@@ -3579,14 +3599,16 @@ const referenceIssues = (registry: Registry, origins: Map<string, Origin>): Cont
   checkActionSounds(registry, report);
   checkHumSounds(registry, report);
   checkCatalogueRows(registry, report);
-  for (const layout of registry.layouts.values()) {
-    checkLayoutReferences(layout, registry, report);
-  }
-  checkScenarios(registry, report);
+  reused('checkLayoutReferences', (reading, note) => {
+    for (const layout of reading.layouts.values()) {
+      checkLayoutReferences(layout, reading, note);
+    }
+  });
+  reused('checkScenarios', checkScenarios);
   checkCoverSurfaces(registry, report);
   checkCoverProfileReferences(registry, report);
   checkAbilities(registry, report);
-  checkStarts(registry, report);
+  reused('checkStarts', checkStarts);
   checkAttributeNames(registry, report);
   for (const { section, id, path, message } of cityBenchmarkIssues(registry)) {
     report(section, id, path, message);
@@ -3711,35 +3733,40 @@ export const requiredContentIssues = (registry: Registry): ContentIssue[] => {
   return issues;
 };
 
-/** Building fits computed over one registry, reused over another wherever they read alike; see `authoringIssues`. */
-export type BuildingFits = RegistryReadMemo<BriefIssue[]>;
-export const buildingFits = (): BuildingFits => new RegistryReadMemo();
+/** Authoring checks computed over one registry, reused over another wherever they read alike; see `authoringIssues`. */
+export type AuthoringReuse = RegistryReadMemo;
+export const authoringReuse = (): AuthoringReuse => new RegistryReadMemo();
 
 /**
  * Checks only an author needs: nothing the game reads depends on them, so the registry build, which every load, test
  * and bundle stamp pays for, skips them and `validate` runs them. A run that checks several selections passes one
- * `fits` to each, so a building's fit, the dearest check, is walked again only where a selection changed what it reads.
+ * `reuse` to each, so a check is walked again only where a selection changed what it reads.
  */
-export const authoringIssues = (registry: Registry, { fits }: { fits?: BuildingFits } = {}): ContentIssue[] =>
-  [
-    ...templateFitIssues(registry),
-    ...mapKitFitIssues(registry),
-    ...[...registry.scenarios.values()].flatMap((scenario) =>
-      scenario.kind === 'assembledCity'
-        ? scenarioFitIssues(registry, scenario).map(([path, message]) => ({
-            section: 'scenarios' as const,
-            id: scenario.id,
-            path,
-            message,
-          }))
-        : [],
+export const authoringIssues = (registry: Registry, { reuse }: { reuse?: AuthoringReuse } = {}): ContentIssue[] => {
+  const reused = <T>(id: string, check: (reading: Registry) => T): T =>
+    reuse ? reuse.run(registry, id, check) : check(registry);
+  return [
+    ...reused('templateFit', templateFitIssues),
+    ...mapKitFitIssues(registry, reuse),
+    ...reused('scenarioFit', (reading) =>
+      [...reading.scenarios.values()].flatMap((scenario) =>
+        scenario.kind === 'assembledCity'
+          ? scenarioFitIssues(reading, scenario).map(([path, message]) => ({
+              section: 'scenarios' as const,
+              id: scenario.id,
+              path,
+              message,
+            }))
+          : [],
+      ),
     ),
-    ...excludedPoolChoiceIssues(registry),
-    ...buildingBriefIssues(registry, fits),
+    ...reused('excludedPoolChoice', excludedPoolChoiceIssues),
+    ...buildingBriefIssues(registry, reuse),
   ].map(({ section, id, path, message }) => {
     const origin = registry.contentOrigins.get(`${section}:${id}`)!;
     return { source: origin.source, path: `${origin.path}${path}`, message };
   });
+};
 
 /**
  * Merges content files in order into a registry. A file with a shape issue is
@@ -3749,7 +3776,11 @@ export const authoringIssues = (registry: Registry, { fits }: { fits?: BuildingF
  */
 export const buildRegistry = (
   sources: readonly ContentSource[],
-  { bundle, modsSelected = false }: { bundle?: BundleAdmission | undefined; modsSelected?: boolean } = {},
+  {
+    bundle,
+    modsSelected = false,
+    reuse,
+  }: { bundle?: BundleAdmission | undefined; modsSelected?: boolean; reuse?: AuthoringReuse } = {},
 ): {
   registry: Registry;
   issues: ContentIssue[];
@@ -3776,7 +3807,7 @@ export const buildRegistry = (
       ...patchIssues,
       ...castRuleIssues(registry),
       ...abilityIssues(registry),
-      ...(trusted ? [] : referenceIssues(registry, origins)),
+      ...(trusted ? [] : referenceIssues(registry, origins, reuse)),
     ];
     if (broken.length === 0) {
       return { registry, issues, origins };

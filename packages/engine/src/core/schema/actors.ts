@@ -626,6 +626,8 @@ export const ActorBodySchema = pipe(
     anchors: record(string(), strictObject({ bone: BoneName, position: Vec3Schema })),
     regions: optional(record(string(), array(BoneName))),
     paintable: optional(array(string())),
+    /** The regions a garment may hide, in the order whose one-based index the mesh's wear-region attribute holds. */
+    wearRegions: optional(array(string())),
     boxes: optional(record(string(), array(BoneVoxelBoxSchema))),
     severableParts: optional(record(string(), array(BoneName))),
     burstBones: array(BoneName),

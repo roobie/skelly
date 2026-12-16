@@ -1,7 +1,7 @@
 ---
 read_if:
   - you build the acid zombie, the `acidSpit` ability, its glob or its puddle
-  - you add a ranged zombie attack, a zombie projectile or acid damage
+  - you add a ranged actor attack, an actor projectile or acid damage
   - you change content-declared damage kinds or actor resistance
   - you add a later tier of the acid evolution line
   - you change the zombie voice content or scramble another type's voice
@@ -26,7 +26,7 @@ The spitter still has an ordinary `attack` for when the player reaches it. A spi
 
 **A hit during the wind-up cancels the spit.** A cancelled spit costs part of the cooldown, as a fraction in content, because that fraction decides how often a harassing spitter can fire while the player fights back. Cancelling makes fighting back an answer in itself, which suits an enemy meant to harass rather than to kill.
 
-**Sight, not hearing, starts a spit.** A zombie spits only at a player it sees, from inside its range band and sight cone. Heard or remembered stimuli move it, as they move any zombie, but they never aim a spit, so breaking sight always stops the next one. See `packages/engine/src/core/agentPerception.ts`, `seesPlayer`.
+**Sight, not hearing, starts a spit.** An actor spits only at a player it sees, from inside its range band and sight cone. Heard or remembered stimuli move it, as they move any actor, but they never aim a spit, so breaking sight always stops the next one. See `packages/engine/src/core/agentPerception.ts`, `seesPlayer`.
 
 **Line of sight is checked at release.** The path from the mouth to the player's chest is tested against solids when the spit leaves. If something solid is in the way, there is no spit and the cooldown is not spent. Ducking behind a wall during the wind-up is the main counter, and it must work. The amalgam's tentacle and the grenade use the same rule. See `packages/engine/src/core/actorMotion.ts`, `withinAttackReach`, and `packages/engine/src/core/explosive.ts`, `inSight`.
 
@@ -34,7 +34,7 @@ The spitter still has an ordinary `attack` for when the player reaches it. A spi
 
 **Aim is seeded.** A far spit can miss, but saving or replaying must not change its chance to land. Release captures the attack rather than following the player, so moving after release remains a counter. See `DESIGN.md`, "Determinism"; `packages/engine/src/core/actorSystem.ts`, `AcidSpitRelease` and `ActorSystem.resolveAcidSpit`; and `packages/engine/src/core/acidGlob.ts`, `AcidGlobState`.
 
-**A zombie in the way takes the acid.** A crowd shields the player and takes the burn, so "use the crowd" stays a tactic. Acid zombies are immune; shamblers are not. Content owns immunity so later tiers and other types choose it by data. See `packages/engine/src/core/actorSystem.ts`, `ActorSystem.resolveAcidGlobImpact` and `damageToActor`, and `packages/engine/src/core/schema/actors.ts`, `ActorSchema`.
+**An actor in the way takes the acid.** A crowd shields the player and takes the burn, so "use the crowd" stays a tactic. Acid zombies are immune; shamblers are not. Content owns immunity so later tiers and other types choose it by data. See `packages/engine/src/core/actorSystem.ts`, `ActorSystem.resolveAcidGlobImpact` and `damageToActor`, and `packages/engine/src/core/schema/actors.ts`, `ActorSchema`.
 
 **The player is hit through the existing path.** The glob ignores the melee block, which stays a melee answer. Localized hits keep pain, shock, bleeding and worn-item wear with their existing owners rather than creating a second injury system. Hits are light and the cooldown long, so one spit hurts but rarely opens a serious wound. See `DESIGN.md`, "Landing injuries", and `DESIGN.md`, "Bleeding"; `packages/engine/src/game/actorPlayerHit.ts`, `applyActorPlayerHit`; and `packages/engine/src/core/sim.ts`, `Simulation.hit`.
 
@@ -44,7 +44,7 @@ The spitter still has an ordinary `attack` for when the player reaches it. A spi
 
 ## Puddles
 
-A missed spit still denies space, making ground terrain to read. Contact is not a series of blows: stepping the same burn more often must not multiply wounds, clothing loss or dismemberment. Player contact uses the shared exposure owner so injury, wear and action refusal stay consistent with other burns; zombie contact bypasses blow presentation and severing. A puddle meets footwear first, so boots impervious to acid let the player stand in one unharmed (`DESIGN.md`, "Worn coverage"). See `packages/engine/src/core/actorSystem.ts`, `ActorSystem.tickAcidPuddles`, `ActorSystem.burnActorFeet` and `ActorSystem.resolveRegionDamage`; `packages/engine/src/core/damageExposure.ts`, `DamageExposures`; and `packages/engine/src/core/acidPuddle.ts`, `feetInAcidPuddle`. Content owns the footprint and burn tuning; see `packages/engine/src/core/schema/actors.ts`, `AcidSpitSchema`. The release strength and contact identity survive saves so loading cannot change the threat or restart its threshold draws; see `packages/engine/src/core/actorSystem.ts`, `ActorSystemState`.
+A missed spit still denies space, making ground terrain to read. Contact is not a series of blows: stepping the same burn more often must not multiply wounds, clothing loss or dismemberment. Player contact uses the shared exposure owner so injury, wear and action refusal stay consistent with other burns; actor contact bypasses blow presentation and severing. A puddle meets footwear first, so boots impervious to acid let the player stand in one unharmed (`DESIGN.md`, "Worn coverage"). See `packages/engine/src/core/actorSystem.ts`, `ActorSystem.tickAcidPuddles`, `ActorSystem.burnActorFeet` and `ActorSystem.resolveRegionDamage`; `packages/engine/src/core/damageExposure.ts`, `DamageExposures`; and `packages/engine/src/core/acidPuddle.ts`, `feetInAcidPuddle`. Content owns the footprint and burn tuning; see `packages/engine/src/core/schema/actors.ts`, `AcidSpitSchema`. The release strength and contact identity survive saves so loading cannot change the threat or restart its threshold draws; see `packages/engine/src/core/actorSystem.ts`, `ActorSystemState`.
 
 ## Movement
 
@@ -75,7 +75,7 @@ Acid zombies appear wherever content places them. The type is `authoredOnly`, so
 
 The acid zombie must be recognisable by ear, so a player who hears it before seeing it knows to look for a spitter and a line of sight to break. Pitch alone is easy to confuse with the runner or the crawler, so the timbre is scrambled as well.
 
-The scramble is data on the type's own sound rows, and a zombie's voice sounds are content references rather than a code list, so a new or changed voice needs content only and the other types' voices stay untouched. See `PILLARS.md`, "Content forward compatibility"; `mods/skelly.deadvox.actors/actors-sounds.content.ts`, `zombieVoices`; `packages/engine/src/core/schema/models.ts`, `SoundSchema`; `packages/engine/src/core/schema/actors.ts`, `ActorSchema`; and `packages/presentation/src/presentation/audio.ts`, `connectSample`.
+The scramble is data on the type's own sound rows, and an actor's voice sounds are content references rather than a code list, so a new or changed voice needs content only and the other types' voices stay untouched. See `PILLARS.md`, "Content forward compatibility"; `mods/skelly.deadvox.actors/actors-sounds.content.ts`, `actorVoices`; `packages/engine/src/core/schema/models.ts`, `SoundSchema`; `packages/engine/src/core/schema/actors.ts`, `ActorSchema`; and `packages/presentation/src/presentation/audio.ts`, `connectSample`.
 
 Hear it with the debug spawn action for acid zombies, or from the sounds page.
 

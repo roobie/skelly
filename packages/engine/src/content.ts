@@ -24,12 +24,12 @@ export {
 export { CastRuleError, type CastRuleEvent, type ProjectileVolleyRequest, resolveCastRule } from './core/castRules.ts';
 export {
   type ActorDef,
+  type AuthoringReuse,
   actorFigureFileIssues,
   authoringIssues,
-  type BuildingFits,
+  authoringReuse,
   blockColors,
   blockId,
-  buildingFits,
   buildRegistry,
   type ContentIssue,
   type ContentSource,

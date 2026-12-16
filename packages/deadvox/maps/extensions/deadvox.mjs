@@ -357,7 +357,7 @@ function addSpawn(object, info, context) {
   }
   const type = requiredString(object, 'actor');
   if (!pack.actors.some((t) => t.id === type)) {
-    throw new Error(`${name}: unknown zombie type ${type}`);
+    throw new Error(`${name}: unknown actor type ${type}`);
   }
   const chance = finite(scalar(object, 'chance', 1), `${name}.chance`);
   if (chance < 0 || chance > 1) {

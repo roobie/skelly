@@ -74,6 +74,7 @@ export class AuthoredSite implements Site {
   readonly registry: Registry;
   /** The authored or composed layout the site was built from, so a review tool draws what the game built. */
   readonly layout: SiteLayoutDef;
+  readonly baselineCover: Pick<ReturnType<typeof createBaselineCover>, 'classAt' | 'inspectAt'>;
   readonly showroom: ShowroomDef | undefined;
   readonly catalogue: ShowroomCatalogue | undefined;
   /** The showroom's authored props, oldest first. */
@@ -152,6 +153,7 @@ export class AuthoredSite implements Site {
     ];
     const cover = { regions: layout.woodlands, rules: layout.cover, vegetation: tuning.vegetation };
     const baseline = createBaselineCover({ ...cover, ground });
+    this.baselineCover = { classAt: baseline.classAt, inspectAt: baseline.inspectAt };
     const candidates = vegetationPlacements({
       seed,
       registry,

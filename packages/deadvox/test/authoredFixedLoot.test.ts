@@ -912,7 +912,7 @@ describe('authored fixed loot', () => {
       .flatMap((fitting) => placeFitting(registry, fitting).collision.slice(0, 1))
       .flatMap(({ min, max }) => [min, max] as [number, number, number][]);
     expect(corners.length).toBeGreaterThan(0);
-    const models = { version: 0, part: () => undefined } as unknown as ModelLibrary;
+    const models = { version: 0, has: () => false, part: () => undefined } as unknown as ModelLibrary;
     for (const pose of [{ facing: 'n' }, { facing: 'n', tip: 'top' }, { facing: 'e', tip: 'left' }] as Pose[]) {
       const rotation = rotationOf(pose);
       const pos: DoorCell = [3, 2, 7];
@@ -949,7 +949,7 @@ describe('authored fixed loot', () => {
     )!;
     const wheels = blueprint.fittings.filter(({ spin }) => spin).map(({ id }) => id);
     // The test reads only where the frame puts the parts, so a library that has loaded no model yet serves.
-    const models = { version: 0, part: () => undefined } as unknown as ModelLibrary;
+    const models = { version: 0, has: () => false, part: () => undefined } as unknown as ModelLibrary;
     const entity = (uid: number, type: string, pos: DoorCell, size: DoorCell): BlockEntity => ({
       uid,
       type,

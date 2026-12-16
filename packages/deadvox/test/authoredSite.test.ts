@@ -331,7 +331,7 @@ const layoutValidationBase = [
         return actor;
       }),
       actorFigures: fixtureActorFigures(...[...layoutActorIds].map((id) => registry.actors.get(id)!)),
-      // The zombies' blows and bashes name the strikes that own their damage.
+      // The actors' blows and bashes name the strikes that own their damage.
       meleeClasses: [
         ...new Set(
           [...layoutActorIds].flatMap((id) => {
@@ -341,7 +341,7 @@ const layoutValidationBase = [
           }),
         ),
       ].map((id) => structuredClone(registry.meleeClasses.get(id)!)),
-      // The zombies name the tool quality that dismembers them, so one tool has to have it.
+      // The actors name the tool quality that dismembers them, so one tool has to have it.
       items: [
         {
           id: 'layout_blade',

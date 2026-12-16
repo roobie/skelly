@@ -138,7 +138,9 @@ try {
   await vite.listen();
   const port = listeningPort(vite);
   browser = await launchChromium('cell-repair-crack', { headless: true, args: ['--enable-webgl'] });
-  const page = await browser.newPage({ viewport: { width: 640, height: 360 } });
+  // Software rendering costs per pixel, in every frame the stage waits for; this size keeps the crack distinguishable
+  // from the brick's own mortar lines.
+  const page = await browser.newPage({ viewport: { width: 480, height: 270 } });
   // A software-rendered frame scales with machine load; the CI step's timeout bounds a hung wait instead.
   page.setDefaultTimeout(0);
   /** @type {string[]} */

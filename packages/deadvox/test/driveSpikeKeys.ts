@@ -1,4 +1,4 @@
-import type { DriveKeys } from '../src/debug/driveSpike/driveControls.ts';
+import type { DriveKeys } from '@skelly/engine/input';
 import { STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
 
 /** The drive keys with none held. */

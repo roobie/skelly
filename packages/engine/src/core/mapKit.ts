@@ -1,6 +1,7 @@
 import type { Registry } from './content.ts';
 import type { Vec3 } from './coords.ts';
 import { templateStockIssues } from './placementLoot.ts';
+import type { RegistryReadMemo } from './registryReads.ts';
 import { STRUCTURAL_MATERIAL_ROLES } from './schema/templates.ts';
 import type { KitAnchor, KitPort, MapAssemblyDef, MapSiteDef } from './schema.ts';
 import { TEMPLATE_BLOCK_SIZE } from './settlementSpawns.ts';
@@ -14,6 +15,7 @@ import {
   templateGroundLootIssues,
   templateRoutePassable,
   templateSpawnClearanceIssues,
+  templateSpillIssues,
   templateStandingRoute,
   templateStoreyIssues,
 } from './templateSpatial.ts';
@@ -207,6 +209,7 @@ const kitFitIssues = (registry: Registry, template: CompiledTemplate): [string, 
   ...templateDoorIssues(registry, template),
   ...templateGroundLootIssues(registry, template),
   ...templateSpawnClearanceIssues(registry, template),
+  ...templateSpillIssues(registry, template),
 ];
 
 const climbIssues = (
@@ -302,33 +305,64 @@ type CompiledKit =
   | { section: 'mapPieces' | 'mapAssemblies'; id: string; template: CompiledTemplate }
   | { failures: MapKitIssue[] };
 
-/** Every piece and assembly compiled at seed 0, or why it does not compile. */
-function* compiledKits(registry: Registry): Generator<CompiledKit> {
-  const pieceCache = new Map<string, CompiledTemplate>();
-  const compile = (section: 'mapPieces' | 'mapAssemblies', id: string, run: () => CompiledTemplate): CompiledKit => {
+type KitSection = 'mapPieces' | 'mapAssemblies';
+
+/** A piece or assembly compiled at seed 0, or why it does not compile. */
+const compileKit = (
+  registry: Registry,
+  section: KitSection,
+  id: string,
+  pieceCache: Map<string, CompiledTemplate>,
+): CompiledKit => {
+  const compile = (run: () => CompiledTemplate): CompiledKit => {
     try {
       return { section, id, template: run() };
     } catch (error) {
       return { failures: [{ section, id, path: '', message: errorMessage(error) }] };
     }
   };
-  for (const piece of registry.mapPieces.values()) {
-    yield compile('mapPieces', piece.id, () =>
-      compileMapPiece(registry, piece, { seed: 0, siteId: `validation:${piece.id}`, pieceCache }),
+  const context = { seed: 0, siteId: `validation:${id}`, pieceCache };
+  if (section === 'mapPieces') {
+    return compile(() => compileMapPiece(registry, registry.mapPieces.get(id)!, context));
+  }
+  const assembly = registry.mapAssemblies.get(id)!;
+  const failures = slotSourceIssues(registry, assembly);
+  return failures.length > 0 ? { failures } : compile(() => compileAssembly(registry, assembly, context));
+};
+
+const kitsOf = (registry: Registry): { section: KitSection; id: string }[] => [
+  ...[...registry.mapPieces.keys()].map((id) => ({ section: 'mapPieces' as const, id })),
+  ...[...registry.mapAssemblies.keys()].map((id) => ({ section: 'mapAssemblies' as const, id })),
+];
+
+/**
+ * What `issuesOf` finds in each piece and assembly compiled at seed 0. Without `reuse` the kits compile in one pass and
+ * share the pieces they place. With it, each kit is its own computation named by `check`, so a selection that changes
+ * one kit walks that kit alone; a kit then compiles the pieces it places itself, as a shared cache would hide the reads
+ * of the kit that filled it.
+ */
+const kitIssues = (
+  registry: Registry,
+  reuse: RegistryReadMemo | undefined,
+  check: string,
+  issuesOf: (reading: Registry, kit: CompiledKit) => MapKitIssue[],
+): MapKitIssue[] => {
+  const issues: MapKitIssue[] = [];
+  const pieceCache = new Map<string, CompiledTemplate>();
+  for (const { section, id } of kitsOf(registry)) {
+    issues.push(
+      ...(reuse
+        ? reuse.run(registry, `${check}:${section}:${id}`, (reading) =>
+            issuesOf(reading, compileKit(reading, section, id, new Map())),
+          )
+        : issuesOf(registry, compileKit(registry, section, id, pieceCache))),
     );
   }
-  for (const assembly of registry.mapAssemblies.values()) {
-    const failures = slotSourceIssues(registry, assembly);
-    yield failures.length > 0
-      ? { failures }
-      : compile('mapAssemblies', assembly.id, () =>
-          compileAssembly(registry, assembly, { seed: 0, siteId: `validation:${assembly.id}`, pieceCache }),
-        );
-  }
-}
+  return issues;
+};
 
 /** What world generation needs of the kits: style blocks resolve, and pieces and assemblies compile and stock. */
-export const mapKitIssues = (registry: Registry): MapKitIssue[] => {
+export const mapKitIssues = (registry: Registry, reuse?: RegistryReadMemo): MapKitIssue[] => {
   const issues: MapKitIssue[] = [];
   for (const style of registry.mapStyles.values()) {
     for (const [material, binding] of Object.entries(style.bindings)) {
@@ -339,15 +373,18 @@ export const mapKitIssues = (registry: Registry): MapKitIssue[] => {
     }
   }
   issues.push(...roadProfileIssues(registry));
-  for (const kit of compiledKits(registry)) {
-    if ('failures' in kit) {
-      issues.push(...kit.failures);
-      continue;
-    }
-    for (const [path, message] of templateStockIssues(registry, kit.template)) {
-      issues.push({ section: kit.section, id: kit.id, path, message });
-    }
-  }
+  issues.push(
+    ...kitIssues(registry, reuse, 'kitStock', (reading, kit) =>
+      'failures' in kit
+        ? kit.failures
+        : templateStockIssues(reading, kit.template).map(([path, message]) => ({
+            section: kit.section,
+            id: kit.id,
+            path,
+            message,
+          })),
+    ),
+  );
   return issues;
 };
 
@@ -356,18 +393,20 @@ export const mapKitIssues = (registry: Registry): MapKitIssue[] => {
  * body, each compiled kit fits its declarations, and each map site, a validation fixture, compiles and certifies its
  * routes. A kit that does not compile is left to `mapKitIssues`.
  */
-export const mapKitFitIssues = (registry: Registry): MapKitIssue[] => {
-  const issues = structuralStyleIssues(registry);
-  for (const kit of compiledKits(registry)) {
-    if ('failures' in kit) {
-      continue;
-    }
-    for (const [path, message] of kitFitIssues(registry, kit.template)) {
-      issues.push({ section: kit.section, id: kit.id, path, message });
-    }
-  }
-  return [...issues, ...mapSiteIssues(registry)];
-};
+export const mapKitFitIssues = (registry: Registry, reuse?: RegistryReadMemo): MapKitIssue[] => [
+  ...structuralStyleIssues(registry),
+  ...kitIssues(registry, reuse, 'kitFit', (reading, kit) =>
+    'failures' in kit
+      ? []
+      : kitFitIssues(reading, kit.template).map(([path, message]) => ({
+          section: kit.section,
+          id: kit.id,
+          path,
+          message,
+        })),
+  ),
+  ...mapSiteIssues(registry),
+];
 
 const structuralStyleIssues = (registry: Registry): MapKitIssue[] =>
   [...registry.mapStyles.values()].flatMap((style) =>
