@@ -142,15 +142,37 @@ const doorway = (id: string) => ({
 
 describe('the openings of a build', () => {
   const Shell = { ...MODEL, id: 'fixture_shell', openings: [doorway('front'), doorway('rear')] };
+  const Door = {
+    ...MODEL,
+    id: 'fixture_door',
+    motion: {
+      stages: [{ kind: 'hinge', share: 1, angle: -65, axis: { from: [0, 0.1, 0], to: [0, -0.1, 0] } }],
+      stops: [
+        { name: 'rest', clock: 0 },
+        { name: 'open', clock: 1 },
+      ],
+    },
+  };
 
-  /** A shell with two doorways and two doors, the shell binding `openings` as given. */
-  const build = (openings: Record<string, string | null>) => ({
-    models: [Shell],
+  /**
+   * A shell with two doorways and doors that open, the shell binding `openings` as given; `shellModel` is the model the
+   * shell is drawn from, and `closure` the part the fittings bound to it are.
+   */
+  const build = (
+    openings: Record<string, string | null>,
+    shellModel: { readonly id: string } = Shell,
+    closure = 'fixture_door',
+  ) => ({
+    models: [shellModel, Door],
     items: [
-      { ...part('fixture_shell', ['structure']), model: Shell.id },
-      part('fixture_door', ['structure'], {
-        opening: { handlingSimSeconds: 1, verbs: { open: 'Open', close: 'Close' } },
-      }),
+      { ...part('fixture_shell', ['structure']), model: shellModel.id },
+      {
+        ...part('fixture_door', ['structure'], {
+          opening: { handlingSimSeconds: 1, verbs: { open: 'Open', close: 'Close' } },
+        }),
+        model: Door.id,
+      },
+      part('fixture_plate', ['structure']),
     ],
     vehicleBlueprints: [
       {
@@ -158,21 +180,36 @@ describe('the openings of a build', () => {
         name: 'Fixture build',
         fittings: [
           { id: 'shell', part: 'fixture_shell', at: [0, 0.5, 0], supportedBy: [], openings },
-          { id: 'door_a', part: 'fixture_door', at: [0, 0.5, 0], supportedBy: ['shell'] },
-          { id: 'door_b', part: 'fixture_door', at: [0, 0.5, 0], supportedBy: ['shell'] },
+          { id: 'door_a', part: closure, at: [0, 0.5, 0], supportedBy: ['shell'] },
+          { id: 'door_b', part: closure, at: [0, 0.5, 0], supportedBy: ['shell'] },
         ],
       },
     ],
   });
-  const messages = (openings: Record<string, string | null>) => {
-    const { models, ...data } = build(openings);
-    return buildRegistry([{ source: 'fixture.json', data: { models: [...models, MODEL], ...data } }])
-      .issues.filter(({ path }) => OPENING_PATH.test(path))
-      .map(({ message }) => message);
+  /** Every issue of the build, bar the drop sounds the fixture has no sound pack for. */
+  const issues = (...args: Parameters<typeof build>) => {
+    const { models, ...data } = build(...args);
+    return buildRegistry([
+      { source: 'fixture.json', data: { models: [...new Set([...models, MODEL])], ...data } },
+    ]).issues.filter(({ path }) => !path.endsWith('.vehicle.drops.default'));
   };
+  const messages = (...args: Parameters<typeof build>) =>
+    issues(...args)
+      .filter(({ path }) => OPENING_PATH.test(path))
+      .map(({ message }) => message);
 
   it('takes a binding for every doorway, to a closure or to null for a side open by design', () => {
-    expect(messages({ front: 'door_a', rear: null })).toEqual([]);
+    expect(issues({ front: 'door_a', rear: null })).toEqual([]);
+  });
+
+  it('refuses a binding on a part whose model declares no opening', () => {
+    expect(messages({ front: 'door_a' }, MODEL)).toEqual([expect.stringContaining('has no opening "front"')]);
+  });
+
+  it('refuses a binding to a closure that cannot open', () => {
+    expect(messages({ front: 'door_a', rear: null }, Shell, 'fixture_plate')).toEqual([
+      expect.stringContaining('that opens'),
+    ]);
   });
 
   it('refuses a doorway the shell leaves unbound', () => {
@@ -188,6 +225,6 @@ describe('the openings of a build', () => {
   });
 
   it('lets two doorways stay open by design', () => {
-    expect(messages({ front: null, rear: null })).toEqual([]);
+    expect(issues({ front: null, rear: null })).toEqual([]);
   });
 });

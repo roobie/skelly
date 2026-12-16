@@ -310,14 +310,16 @@ const fittingIssues = (registry: Registry, fittings: readonly VehicleFittingDef[
 const openingIssues = (registry: Registry, fittings: readonly VehicleFittingDef[]): PathIssue[] => {
   const bound = new Set<string>();
   return fittings.flatMap(({ id, part, openings = {} }, i): PathIssue[] => {
-    const declared = registry.models.get(registry.items.get(part)?.model ?? '')?.openings?.map((opening) => opening.id);
+    const declared = (registry.models.get(registry.items.get(part)?.model ?? '')?.openings ?? []).map(
+      (opening) => opening.id,
+    );
     const path = `.fittings[${i}].openings`;
     return [
-      ...(declared ?? [])
+      ...declared
         .filter((port) => !(port in openings))
         .map((port): PathIssue => [path, `opening "${port}" of part "${part}" is bound to no closure`]),
       ...Object.entries(openings).flatMap(([port, closureId]): PathIssue[] => {
-        if (declared && !declared.includes(port)) {
+        if (!declared.includes(port)) {
           return [[`${path}.${port}`, `part "${part}" has no opening "${port}"`]];
         }
         if (closureId === null) {
