@@ -61,6 +61,7 @@ const createHoldout = (restore?: Awaited<ReturnType<typeof decodeSave>>['snapsho
     actorFigureFiles: stackActorFigureFiles(content.registry),
     scenario: setup.scenario,
     powerDevices: setup.powerDevices,
+    powerRegions: setup.powerRegions,
     skyFields: setup.skyFields,
     world: setup.simulationWorld,
     terrainDestruction: { terrain: setup.canonicalTerrain, source: setup },
@@ -153,6 +154,7 @@ it('keeps a placed Holdout wall, fired wave rule, and released horde across relo
       version,
       worldOptions: {
         blockSize: config.scale.blockSize,
+        startId: config.startId,
         site: scenario.id,
         storeys: config.storeys,
         density: config.density,

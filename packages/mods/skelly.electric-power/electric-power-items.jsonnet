@@ -44,7 +44,7 @@ local batteryBeam = lights.batteryBeam;
       name: 'Flashlight',
       category: 'light',
       size: [1, 2],
-      description: 'A battery-powered flashlight. Its light is visible to nearby zombies.',
+      description: 'A battery-powered flashlight. Its light is visible to others.',
       model: 'flashlight',
       light: lights.flashlight,
       consumableSlot: lights.flashlightSlot,

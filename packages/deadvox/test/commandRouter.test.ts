@@ -635,7 +635,7 @@ describe('command router', () => {
         // A body that refuses every action, so only the debug tools' turn ahead of that refusal sees the release.
         sim: () => ({ time: 0, body: { actionRefusal: 'too dazed' } }) as unknown as Pick<Simulation, 'time' | 'body'>,
         worldReady: () => true,
-        inputContext: () => 'debug-driving',
+        inputContext: () => 'driving',
         presentation: {
           ...routerPorts({}).presentation,
           spectatorAllows: () => true,
@@ -648,8 +648,8 @@ describe('command router', () => {
         liveGestures: { ...routerPorts({}).liveGestures, cancelHeld: () => cancelled.push('held') },
       }),
     );
-    router.dispatchInputCommand({ action: 'debug.drive-throttle-up', phase: 'up', at: 0 });
-    expect(released).toEqual(['debug.drive-throttle-up']);
+    router.dispatchInputCommand({ action: 'drive.throttle-up', phase: 'up', at: 0 });
+    expect(released).toEqual(['drive.throttle-up']);
     expect(cancelled).toEqual([]);
   });
 

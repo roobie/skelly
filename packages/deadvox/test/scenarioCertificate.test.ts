@@ -697,7 +697,7 @@ describe('lab threat by depth', () => {
     storeys.every((storey) => assembly.slots.some((slot) => slot.id === storey.id)),
   )!;
   const storeySlots = stack.slots.filter((slot) => storeys.some((storey) => storey.id === slot.id));
-  // A threat slot's pieces carry the marker chance; its weighted choices carry the zombie type.
+  // A threat slot's pieces carry the marker chance; its weighted choices carry the actor type.
   const markerChance = new Map(
     lab.mapPieces.map((piece) => [
       piece.id,

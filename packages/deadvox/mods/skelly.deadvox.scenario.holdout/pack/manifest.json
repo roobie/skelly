@@ -27,6 +27,10 @@
     {
       "kind": "content",
       "path": "holdout.json"
+    },
+    {
+      "kind": "content",
+      "path": "wood-lot.json"
     }
   ],
   "id": "skelly.deadvox.scenario.holdout",

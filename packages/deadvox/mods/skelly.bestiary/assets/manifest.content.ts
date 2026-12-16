@@ -1,5 +1,5 @@
 import { consumed } from '../../../../../tools/content/lib/built-pack.ts';
-import figuresBestiary from '../figures-bestiary.json' with { type: 'json' };
+import figuresBestiary from '../figures-bestiary.content.ts';
 
 const release = consumed('skelly.bestiary', [figuresBestiary]);
 

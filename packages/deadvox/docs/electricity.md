@@ -7,7 +7,7 @@ read_if:
   - you're wiring authored building devices into session power or changing player power controls
   - you're changing how a moved or built powered piece joins a grid, or power cable
   - you're changing consumer switches, what a consumer shows of its supply, or the plant load gauge
-  - you're deciding which buildings share a power grid, or giving layout buildings a grid key
+  - you're deciding which placements have wiring or share a grid, including unfurnished buildings
   - you're gating a source on its housing parts or service job
   - you're changing charger status, endpoint binding or powered furniture arrival
   - you're changing whether a found generator starts running
@@ -93,25 +93,17 @@ splitting a span at a tick cannot change the result. See `packages/engine/src/co
 
 ## Wiring
 
-Each placement is its own electrical grid, so a source powers only the facility it
-stands in: a plant cannot feed fridges in shops far across the map, and a breaker
-cuts only its own building. A facility's floors belong to one place, not separate
-power puzzles, so a placement is one grid however many storeys it has. A facility
-built from several placements, such as a house whose sources stand in a shed, joins
-them by giving each layout building, and the showroom's slots, the same grid key. A
-composed site's ask places one building, so a facility it composes is one assembly
-rather than asks sharing a key: an assembly is already the unit that places several
-buildings as one, and a second way to join them would be a second owner of the same
-rule. See `packages/engine/src/core/schema/layouts.ts`, `LayoutBuilding` and `ShowroomSchema`; the home compound is
-one such assembly (`docs/holdout.md`, "Home compound").
+Wiring belongs to each placement, not to its starting appliances. Even an empty building must let a player
+feed several later builds through one cable, without waiting for furniture to arrive in another column.
+A facility's floors are one power puzzle. An assembly such as the home is one placement, but a compound's
+separately placed children do not share wiring just because they share a yard. An explicit grid key lets
+layout buildings and showroom slots share a supply. See `packages/engine/src/core/schema/layouts.ts`,
+`LayoutBuilding` and `ShowroomSchema`, and `docs/holdout.md`, "Home compound".
 
-A powered piece joins the network by the piece that stands, not by its authored placement. A piece standing where
-and as it was placed, or not streamed in yet, keeps its placement's grid, so a remote floor draws power before the
-player visits it. A piece set down elsewhere joins the grid of the placement box it stands in; where boxes nest, the
-smallest holds it, so a lamp set down in a building on a larger site joins the building. A piece outside every box,
-carried or gone is wired into no grid. A building with no source is still wired, so a cable into any of its pieces
-feeds the rest. See `packages/engine/src/core/sitePower.ts`, `placedPowerDevices`, `SitePower.gridOf` and
-`buildingWires`.
+An authored piece keeps its original connection while standing as placed or not yet streamed in, so a remote
+floor draws power before the player visits it. For moved and built pieces the smallest enclosing placement wins:
+a lamp inside a building belongs to it rather than the larger site. See `packages/engine/src/game/worldSetup.ts`,
+`createWorldSetup`, and `packages/engine/src/core/sitePower.ts`, `placementPower`, `SitePower.gridOf` and `buildingWires`.
 
 Site power exists on every site whose content has powered furniture, not only on sites with authored devices,
 because the player can build a powered piece anywhere. A powered piece the player builds joins the network the moment

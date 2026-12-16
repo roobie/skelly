@@ -97,14 +97,14 @@ const roundTrip = async (snapshot: Readonly<SaveSnapshot>): Promise<SaveSnapshot
   const bytes = await encodeSave(snapshot, {
     generation: 1,
     version,
-    worldOptions: { blockSize: scale.blockSize, site: 'forest', storeys: 1, density: null },
+    worldOptions: { blockSize: scale.blockSize, startId: 'forest', site: 'forest', storeys: 1, density: null },
     buildRevision: 'fixture',
   });
   return (await decodeSave(bytes, { version, contentLookup: () => true })).snapshot;
 };
 
 describe('bear trap', () => {
-  it('springs on a zombie that walks into its cell, which does not steer around it', () => {
+  it('springs on an actor that walks into its cell, which does not steer around it', () => {
     const h = runtime();
     const trap = h.lay([3, 1, 0]);
     const id = h.session.actors.add(walker, [6.5, 1, 0.5], [-1, 0, 0]);

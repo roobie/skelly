@@ -37,6 +37,7 @@ import {
 } from './items.ts';
 import { type Pose, rotatedSize, rotationOf, type Tip } from './orientation.ts';
 import { type Body, bodyOverlapsBlock } from './physics.ts';
+import type { WorldBox } from './plantInstruments.ts';
 import { BLOCK_SIZE } from './scale.ts';
 import type { BoardingDef, DoorLockDef, InventoryTuningDef, PartBlueprintDef } from './schema.ts';
 import { shapeBlocks } from './shapeSolid.ts';
@@ -459,6 +460,9 @@ export class BlockEntities {
   private held: BlockEntity | undefined;
   private nextUid = 1;
   private worldSeed: number | undefined;
+  private swing: number | undefined;
+  /** Derived, never saved: a window's boxes as of the `version` that drew them. */
+  private readonly windowSolids = new WeakMap<BlockEntity, { version: number; boxes: readonly WorldBox[] }>();
   private windowLightAt = -1;
   private readonly windowLightCells = new Set<string>();
   /** Derived, never saved: the standing windows under each world column, so `windowNear` need not scan cells. */
@@ -1447,13 +1451,84 @@ export class BlockEntities {
     const width = entity.size[alongX ? 0 : 2];
     const rim = spec.frameWidthBlocks + (state.open ? 0 : spec.sashWidthBlocks);
     return (
-      this.boardedUp(entity) ||
-      across < rim ||
-      across + 1 > width - rim ||
-      up < rim ||
-      up + 1 > entity.size[1] - rim ||
-      (!state.open && state.pane === 'intact')
+      this.windowShut(entity) || across < rim || across + 1 > width - rim || up < rim || up + 1 > entity.size[1] - rim
     );
+  }
+
+  /** Whether nothing passes a window's aperture: boards cover it, or its sash is closed over an unbroken pane. */
+  private windowShut(entity: BlockEntity): boolean {
+    return this.boardedUp(entity) || (entity.window?.open === false && entity.window.pane === 'intact');
+  }
+
+  /**
+   * Whether a cell lies in a window whose aperture is not shut. `isSolid` still counts the frame's whole cells for
+   * bodies, which `apertureShapes` measure against the real frame; a line or a point is stopped by that frame's own
+   * boxes (`windowBoxesIn`), not by the cells around them.
+   */
+  windowOpenAt(x: number, y: number, z: number): boolean {
+    const entity = this.doorways.get(key(x, y, z));
+    return entity?.window !== undefined && !this.windowShut(entity);
+  }
+
+  /**
+   * The boxes, in blocks, that a window not shut fills where it is drawn: its frame, its sash and a swung pane, which
+   * reaches out of the window's own cells. A shut window is solid whole cells instead (`isSolid`), and a curtain stops
+   * sight and light, never a body or a shot. A turned box is bounded by its axis-aligned envelope.
+   */
+  windowBoxesIn(low: Readonly<Vec3>, high: Readonly<Vec3>): readonly WorldBox[] {
+    if (this.windowIndexAt !== this.standing) {
+      this.rebuildWindowColumns();
+    }
+    const found: WorldBox[] = [];
+    const reach = this.windowReach();
+    const grown = (point: Readonly<Vec3>, by: number) => point.map((value) => value + by) as Vec3;
+    for (const entity of this.windowColumns.across(boxColumns(grown(low, -reach), grown(high, reach), CHUNK))) {
+      for (const box of this.windowSolidBoxes(entity)) {
+        if (box.min.every((value, axis) => value < high[axis]! && box.max[axis]! > low[axis]!)) {
+          found.push(box);
+        }
+      }
+    }
+    return found;
+  }
+
+  /** The furthest, in blocks, that any window's swung pane reaches past its own cells. */
+  private windowReach(): number {
+    this.swing ??= Math.max(0, ...[...this.registry.furniture.values()].flatMap((def) => (def.window ? def.size : [])));
+    return this.swing;
+  }
+
+  private windowSolidBoxes(entity: BlockEntity): readonly WorldBox[] {
+    if (this.windowShut(entity)) {
+      return [];
+    }
+    const cached = this.windowSolids.get(entity);
+    if (cached?.version === this.version) {
+      return cached.boxes;
+    }
+    const definition = this.defOf(entity);
+    const boxes = windowParts(entity, definition, 1, this.boardingOf(entity))
+      .filter(({ kind }) => kind !== 'curtain')
+      .map(({ box }): WorldBox => {
+        const c = Math.cos(box.rotationY);
+        const s = Math.sin(box.rotationY);
+        const center: Vec3 = [
+          box.pivot[0] + c * box.center[0] + s * box.center[2],
+          box.pivot[1] + box.center[1],
+          box.pivot[2] - s * box.center[0] + c * box.center[2],
+        ];
+        const half: Vec3 = [
+          (Math.abs(c) * box.size[0] + Math.abs(s) * box.size[2]) / 2,
+          box.size[1] / 2,
+          (Math.abs(s) * box.size[0] + Math.abs(c) * box.size[2]) / 2,
+        ];
+        return {
+          min: center.map((value, axis) => value - half[axis]!) as Vec3,
+          max: center.map((value, axis) => value + half[axis]!) as Vec3,
+        };
+      });
+    this.windowSolids.set(entity, { version: this.version, boxes });
+    return boxes;
   }
 
   private nonWindowBlocks(entity: BlockEntity | undefined): boolean {

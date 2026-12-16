@@ -89,7 +89,7 @@
           "unprepared": "The spell wasn't ready"
         },
         "causes": {
-          "actor": "a zombie",
+          "actor": "an attacker",
           "bearTrap": "a bear trap",
           "foodPoisoning": "food poisoning",
           "grenade": "a grenade"

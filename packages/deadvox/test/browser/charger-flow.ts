@@ -118,7 +118,7 @@ export const mountChargerFlow = async (base: Registry, root: HTMLElement) => {
       const bytes = await encodeSave(runtime.snapshot(), {
         generation: 1,
         version,
-        worldOptions: { blockSize: 0.5, site: 'forest', storeys: 1, density: 0.75 },
+        worldOptions: { blockSize: 0.5, startId: 'forest', site: 'forest', storeys: 1, density: 0.75 },
       });
       const saved = await decodeSave(bytes, {
         version,

@@ -142,11 +142,11 @@ export const assertFixtureMods = async (page, fixture) => {
   const [actor] = fixture.actors;
   assert(item && actor, 'the fixture mod adds an item and an actor');
   const actual = await page.evaluate(
-    ({ itemId, zombieId: actorId }) => {
+    ({ itemId, actorId }) => {
       const { registry } = globalThis.skellyPlayTest.engine;
       return { item: registry.items.get(itemId), speed: registry.actors.get(actorId)?.speed };
     },
-    { itemId: item.id, zombieId: actor.id },
+    { itemId: item.id, actorId: actor.id },
   );
   assert.equal(actual.item?.name, item.name, 'the URL definition reaches the running registry');
   assert.deepEqual(actual.speed, actor.speed, 'the selected mod reaches the running world');

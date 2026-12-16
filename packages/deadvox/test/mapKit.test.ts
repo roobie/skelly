@@ -1,4 +1,4 @@
-import { authoringIssues, buildRegistry } from '@skelly/engine/content';
+import { authoringIssues, authoringReuse, buildRegistry } from '@skelly/engine/content';
 import { compileMapSite } from '@skelly/engine/internal/core/mapKit.ts';
 import type { ContentFile } from '@skelly/engine/internal/core/schema.ts';
 import { compileAssembly } from '@skelly/engine/internal/core/templates.ts';
@@ -342,4 +342,18 @@ it('rejects a walled route whose mouths an alternate passage still joins', () =>
     ),
   ).toBe(true);
   expect(issues.some(({ message }) => message.includes('port needs reserved mouth'))).toBe(false);
+});
+
+it('checks an assembly again in a selection whose opt-in changes a style one of its pieces is placed in', () => {
+  const reuse = authoringReuse();
+  const issuesOf = (extra: ContentFile[]) => {
+    const sources = [fixture(), ...extra].map((data, index) => ({ source: `selection-${index}.json`, data }));
+    const { registry, issues } = buildRegistry(sources, { reuse });
+    return [...issues, ...authoringIssues(registry, { reuse })];
+  };
+  const other = fixture().mapStyles!.find((style) => style.id === 'fixture_other')!;
+  other.bindings.floor!.role = 'interior_floor';
+  expect(issuesOf([])).toEqual([]);
+  const changed = issuesOf([{ mapStyles: [other] }]);
+  expect(changed.some(({ path }) => path.startsWith('mapAssemblies[0]'))).toBe(true);
 });
