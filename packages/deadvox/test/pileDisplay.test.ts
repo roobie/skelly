@@ -16,6 +16,32 @@ const { throwFlightSimSeconds: ITEM_FLIGHT_SECONDS } = reachTuning(base);
 const fixtureRegistry = () => ({ ...base, items: new Map(base.items) });
 const pile = { kind: 'pile' as const, pos: [2, 0, 0] as [number, number, number] };
 
+it('keeps loose shard edges outside a mixed bundle during item flight, following changing support', () => {
+  const registry = fixtureRegistry();
+  registry.items.set('sharp_fixture', { ...base.items.get('rag')!, id: 'sharp_fixture', groundHazard: 'sharp' });
+  const inventory = new Inventory(registry);
+  const shards = inventory.create('sharp_fixture');
+  expect(inventory.add(shards, pile)).toBe(true);
+  expect(inventory.add(inventory.create('rag'), pile)).toBe(true);
+  const meshes = new PileMeshes(1);
+  const hidden = new Set([shards.uid]);
+  const edges = () => meshes.group.children.find((child) => child instanceof InstancedMesh);
+  meshes.sync(inventory, hidden);
+  const scatter = edges()!;
+  expect(scatter.count).toBeGreaterThan(0);
+  const matrix = new Matrix4();
+  scatter.getMatrixAt(0, matrix);
+  const before = new Vector3().setFromMatrixPosition(matrix);
+  expect(Math.abs(before.x - pile.pos[0] - 0.5)).toBeGreaterThan(0.25);
+  meshes.sync(inventory, hidden, { floor: () => 0.5, version: () => 1 });
+  edges()!.getMatrixAt(0, matrix);
+  expect(new Vector3().setFromMatrixPosition(matrix).y - before.y).toBeCloseTo(0.5);
+  expect(inventory.move(shards, { kind: 'hand', side: 'right' }).ok).toBe(true);
+  meshes.sync(inventory);
+  expect(edges()).toBeUndefined();
+  meshes.dispose();
+});
+
 it('moves a pile fall clone in world space without moving its frozen landed model', () => {
   const registry = fixtureRegistry();
   registry.items.set('fall_fixture', { ...base.items.get('rag')!, id: 'fall_fixture', model: 'fall_fixture' });

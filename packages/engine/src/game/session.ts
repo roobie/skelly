@@ -118,6 +118,7 @@ import {
   turnCarried,
 } from '../core/furnitureMove.ts';
 import { type FurniturePart, pickFurniture, pickFurnitureHit } from '../core/furniturePick.ts';
+import type { GlassPulse } from '../core/glassHearing.ts';
 import { type GroundLie, groundLie, LEVEL_LIE } from '../core/groundLie.ts';
 import { HandlingQueue, type Job, type MoveStart, type TickResult } from '../core/handling.ts';
 import { type IlluminationScene, illuminationAt, readingLightRefusal } from '../core/illumination.ts';
@@ -183,6 +184,7 @@ import type { ActorBody } from '../core/schema/actors.ts';
 import type { BlowSounds } from '../core/schema/blowSounds.ts';
 import type { EventRuleDef } from '../core/schema.ts';
 import { severedItem } from '../core/severedItem.ts';
+import { sharpGroundContact, soleLeg } from '../core/sharpGround.ts';
 import { type ShotTrace, traceShot } from '../core/shotTrace.ts';
 import { type SimEvent, Simulation, type Timed } from '../core/sim.ts';
 import type { SimulationWorld } from '../core/simulationTerrain.ts';
@@ -800,7 +802,11 @@ const playerTreatmentHooks = (
 const restoreSessionAudio = (restored: Readonly<SaveSnapshot> | undefined, soundPicker: SoundPicker) => {
   if (!restored) {
     return {
-      playerAudio: { vocalNoiseId: 0, vocalNoise: undefined as VocalNoise | undefined },
+      playerAudio: {
+        glassPulses: [] as GlassPulse[],
+        vocalNoiseId: 0,
+        vocalNoise: undefined as VocalNoise | undefined,
+      },
       footstepClock: initialFootstepClock(),
       rustleClock: initialRustleClock(),
       airbornePeakY: undefined as number | undefined,
@@ -810,6 +816,7 @@ const restoreSessionAudio = (restored: Readonly<SaveSnapshot> | undefined, sound
   soundPicker.restoreState(structuredClone(saved.soundPicker));
   return {
     playerAudio: {
+      glassPulses: structuredClone(saved.glassPulses),
       vocalNoiseId: saved.vocalNoiseId,
       vocalNoise:
         saved.vocalNoise === null ? undefined : { ...saved.vocalNoise, pos: [...saved.vocalNoise.pos] as Vec3 },
@@ -1288,6 +1295,14 @@ export const createSession = (options: SessionOptions) => {
     airbornePeakY: restoredAirbornePeakY,
   } = restoreSessionAudio(restored, soundPicker);
 
+  const makeNoise = (position: Vec3, radiusMetres: number, nowSimSeconds: number): VocalNoise => {
+    playerAudio.vocalNoiseId += 1;
+    const expiresAt = nowSimSeconds + senseTuning.vocalNoiseLifetimeSimSeconds;
+    return { id: playerAudio.vocalNoiseId, pos: [...position], radiusMetres, expiresAt };
+  };
+  const emitNoise = (event: SoundId, time: number, { id, pos, radiusMetres, expiresAt }: VocalNoise): void => {
+    sim.events.emit({ kind: 'noise', event, position: [...pos], time, id, radiusMetres, expiresAt });
+  };
   const admitSound = (
     event: SoundId,
     position: Vec3,
@@ -1301,7 +1316,9 @@ export const createSession = (options: SessionOptions) => {
       noiseRadiusMetres,
       soundPitchMultiplier,
       minimumIntervalSimSeconds,
+      glassPulse,
     }: SoundEmissionMeta & {
+      glassPulse?: GlassPulse;
       player: boolean;
       body?: ActorBody;
       minimumIntervalSimSeconds?: number;
@@ -1323,37 +1340,18 @@ export const createSession = (options: SessionOptions) => {
       position: [...position] as Vec3,
       time,
       pick,
-      emittedAsNoise,
+      emittedAsNoise: emittedAsNoise || glassPulse !== undefined,
       sourceLabel,
       listenerRelative,
     });
     // Commit gameplay before calling the output adapter, regardless of device/assets/volume.
-    let noiseId: number | undefined;
-    if (emittedAsNoise) {
-      playerAudio.vocalNoiseId += 1;
-      noiseId = playerAudio.vocalNoiseId;
-    }
-    const noisePosition = [...position] as Vec3;
-    const expiresAt = time + senseTuning.vocalNoiseLifetimeSimSeconds;
-    if (emittedAsNoise) {
-      playerAudio.vocalNoise = {
-        id: noiseId!,
-        pos: noisePosition,
-        radiusMetres: emittedNoiseRadius,
-        expiresAt,
-      };
+    const noise = emittedAsNoise ? makeNoise(position, emittedNoiseRadius, time) : undefined;
+    if (noise) {
+      playerAudio.vocalNoise = noise;
     }
     sim.events.emit({ kind: 'sound', ...sound });
-    if (emittedAsNoise) {
-      sim.events.emit({
-        kind: 'noise',
-        event,
-        position: noisePosition,
-        time,
-        id: noiseId!,
-        radiusMetres: emittedNoiseRadius,
-        expiresAt,
-      });
+    if (noise) {
+      emitNoise(event, time, noise);
     }
     audio.play(sound);
     return true;
@@ -1870,6 +1868,7 @@ export const createSession = (options: SessionOptions) => {
     };
   };
   const playerSense = () => {
+    playerAudio.glassPulses = playerAudio.glassPulses.filter((pulse) => pulse.expiresAt >= sim.time);
     const { yaw } = sampledInput();
     const eyeHeightMetres = playerEyeHeightMetres();
     const hour = hourOfDay(sim.calendar);
@@ -1911,6 +1910,7 @@ export const createSession = (options: SessionOptions) => {
           (stance) => (loweredStanceTuning(senseTuning, stance) ?? senseTuning.standing).sightRangeScale,
         ),
       },
+      glassPulses: playerAudio.glassPulses.slice(),
       vocalNoise:
         playerAudio.vocalNoise && sim.time <= playerAudio.vocalNoise.expiresAt ? playerAudio.vocalNoise : undefined,
       lit: carriedLight !== undefined,
@@ -2316,6 +2316,43 @@ export const createSession = (options: SessionOptions) => {
     }
     return 'discarded';
   };
+  const enterGround = (cell: Vec3, actor?: EntityId): void => {
+    if (!actorReady(cell[0], cell[2]) || (actor === undefined && sim.dead)) {
+      return;
+    }
+    const { damage, kind, cause, crunch } = bodyTuning.sharpGround;
+    const roll = sharpGroundContact({
+      inventory,
+      tuning: bodyTuning,
+      cell,
+      seed: sim.seed,
+      entry: playerAudio.vocalNoiseId + 1,
+      actor,
+      crunch: (position) => {
+        const pulse: GlassPulse = {
+          ...makeNoise(position, registry.sounds.get(crunch)!.noise.radiusMetres, sim.time),
+          emitter: actor ?? null,
+          group: actor === undefined ? null : (actorSystem.store.get(actor)?.agent?.hordeId ?? null),
+          quietUntilSimSeconds: sim.time + bodyTuning.sharpGround.quietSimSeconds,
+        };
+        playerAudio.glassPulses.push(pulse);
+        emitNoise(crunch, sim.time, pulse);
+        admitSound(crunch, position, sim.time, {
+          player: false,
+          glassPulse: pulse,
+          listenerRelative: actor === undefined,
+        });
+      },
+    });
+    if (roll === undefined) {
+      return;
+    }
+    if (actor === undefined) {
+      sim.hit(damage, cause, soleLeg(roll), { kind, touch: 'sole' });
+    } else {
+      actorSystem.cutFoot(actor, damage, kind, roll);
+    }
+  };
   const actorSystem = new ActorSystem({
     attributes: registry.attributes,
     inventory,
@@ -2419,6 +2456,7 @@ export const createSession = (options: SessionOptions) => {
           : {},
       );
     },
+    onGroundEntry: enterGround,
     onFootstep: (position, id, actor) => {
       const family = actor.type.footstepSound;
       if (family === undefined) {
@@ -3050,6 +3088,11 @@ export const createSession = (options: SessionOptions) => {
     return torn ? undefined : held;
   };
 
+  const resolvePlayerContacts = (contacts: Vec3[]): void => {
+    for (const cell of contacts) {
+      enterGround(cell);
+    }
+  };
   const advancePlayerBody = (dt: number, time: number, pacedIntent: MoveIntent): void => {
     const wasGrounded = body.onGround;
     const previousPosition: Vec3 = [...body.pos];
@@ -3081,14 +3124,17 @@ export const createSession = (options: SessionOptions) => {
         dt,
         strafing: steered.right !== 0,
       });
+    const contacts: Vec3[] = [];
     const landingSpeed = stepBody(body, dt, physicalSolid, {
       ...physics,
+      onGroundEntry: (cell) => contacts.push(cell),
       // Only a climb up steps up a ledge: one down would step back onto the roof edge it is leaving.
       ...(climbing ? { gravity: 0, braced: body.vel[1] >= 0 } : {}),
       obstacles: standingActorBodies(),
       shapeOf: actorSystem.shapeOf,
     });
     sim.land(landingSpeed * s);
+    resolvePlayerContacts(contacts);
     observeScenarioMovement(scenarioRun, {
       before: previousPosition,
       after: body.pos,
@@ -4435,6 +4481,7 @@ export const createSession = (options: SessionOptions) => {
         spawner,
         rolledColumns,
         handling: queue,
+        glassPulses: playerAudio.glassPulses,
         vocalNoiseId: playerAudio.vocalNoiseId,
         vocalNoise: playerAudio.vocalNoise,
         footstepClock,

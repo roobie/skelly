@@ -11,7 +11,7 @@ read_if:
   - you're changing stockpile pockets, capacity or their inventory presentation
   - you're changing where Holdout players find building tools or fasteners
   - you're changing collapse displacement, burial, suffocation, continuous-damage audio or buried-player presentation
-  - you're changing window clearance, condition feedback, panes, latches, glass impacts or floor-glass ownership
+  - you're changing window clearance, condition feedback, panes, latches, glass impacts, loose shard contact, footwear or crowd hearing
   - you're integrating terrain repair or rubble clearing with the shared world-work review
   - you're changing structure support, beam clear-span calibration, bent reach, cascade landing or buried contents
   - you're changing strut geometry, material admission or ray passage
@@ -280,14 +280,25 @@ and sound selections belong to content. See
 `packages/engine/src/core/destructibleHit.ts`, `resolveDestructibleHit`, and
 `packages/engine/src/core/windowImpact.ts`, `strikeWindowPane`.
 
-Frame remnants belong to the frame; fallen glass belongs to its floor location
-from landing onward. Floor glass uses ordinary piled items with an explicit
-content hazard selection: one hazard authority, not a window copy. Destroying the
-frame therefore cannot sweep the floor, and another broken glass object can use
-the same item ownership without a transfer-at-destruction path. Injury, protection
-and sweeping belong at the shared traversal/item boundary, not in a window-only
-injury callback. See `packages/engine/src/core/inventory.ts`, `Inventory.snapshotState`
-and `Inventory.restoreState`, and `packages/engine/src/core/schema/items.ts`, `ItemSchema`.
+Frame remnants belong to the frame. Loose glass belongs to its pile, whether a pane
+broke or someone dropped shards there. Picking up the last loose stack clears the
+hazard; destroying the frame does not. The warning follows the committed pile so a
+mixed bundle or a model in flight cannot hide active glass. See
+`packages/engine/src/core/sharpGround.ts`, `sharpGroundAt`, and
+`packages/presentation/src/render/piles.ts`, `PileMeshes.drawSharpEdges`.
+
+Players and zombies both crunch on loose shards and risk a cut, even if their normal
+footsteps are silent. This makes the same crossing a warning to the player and an
+alarm for nearby zombies. Footwear reduces cut risk without muting the warning;
+trousers are no substitute for soles. Creature resistance applies independently.
+Zombie footwear must protect and wear only when it is visible under #2568. See `packages/engine/src/core/physics.ts`,
+`observeGroundEntries`, and `packages/engine/src/core/wear.ts`, `wornItemMet`.
+
+The #2593 trial lets a crowd recruit fresh listeners without calling the same
+listeners back indefinitely. Each listener and group remembers the crossing, not
+the caller, so nearby steps and relays cannot restart the search until traffic stops.
+Player crossings remain alarms. See `packages/engine/src/core/glassHearing.ts`,
+`heardGlass`, and `packages/deadvox/mods/skelly.deadvox.scenario.holdout.glass-look/layouts.content.ts`, `crowd`.
 
 ### Power and appliance ownership
 

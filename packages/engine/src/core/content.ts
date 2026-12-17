@@ -3661,9 +3661,16 @@ const checkActionSounds = (registry: Registry, report: Report): void => {
       selected(section, id, `${path}.${field}`, sound);
     }
   };
+  const checkCrunch = (id: string, event: string): void => {
+    const crunch = registry.sounds.get(event);
+    if (!crunch?.noise.enabled || crunch.minIntervalSimSeconds !== 0 || crunch.gain <= 0) {
+      report('body', id, '.sharpGround.crunch', 'needs an audible noise event without an admission interval');
+    }
+  };
   for (const body of registry.body.values()) {
     const { hurt, block, breath, strain, landing, continuousDamage } = body.sounds;
     group('body', body.id, '.sounds', { strain, landing });
+    checkCrunch(body.id, body.sharpGround.crunch);
     group('body', body.id, '.sounds.continuousDamage', { event: continuousDamage.event });
     group('body', body.id, '.sounds.hurt', { light: hurt.light, heavy: hurt.heavy });
     group('body', body.id, '.sounds.block', block);
