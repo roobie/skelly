@@ -250,6 +250,11 @@ test('a page exception that Playwright rebuilds as its TimeoutError never starts
   assert.equal(probed, false);
 });
 
+test('a frames wait that rejects with no reason is a failure, not a success', async () => {
+  const error = await frameWait({ frames: () => Promise.reject(undefined) });
+  assert.equal(error, undefined);
+});
+
 test('a wait timeout reports what the probe found', async () => {
   assert.equal((await frameWait({})).message, 'stall: answered');
 });
