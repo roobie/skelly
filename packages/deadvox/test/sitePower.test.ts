@@ -411,8 +411,8 @@ const plantRegistry = baseRegistryWith(
           }),
           piece(CHARGER, SMALL, {
             breach: { minimumStrength: 1, durability: 100 },
-            container: { pockets: [{ grid: [1, 1], handlingSimSeconds: 1 }] },
-            charger: { batteries: [CELL], pocket: 0, efficiency: 1 },
+            container: { pockets: [{ grid: [1, 1], handlingSimSeconds: 1 }], accepts: [CELL], maxCount: 1 },
+            charger: { pocket: 0, efficiency: 1 },
           }),
           piece(STORE, STORE),
           piece(BIG, BIG),

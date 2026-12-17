@@ -6,6 +6,7 @@ read_if:
   - you author a demo mod or change how a URL selects mods
   - you name a run's start in a link or test with `start-mod`, or add a committed scenario pack
   - you change scenario-owned starts, product defaults or the starting kit, including the automatic debug kit
+  - you change which start Continue, replay or a successor uses
   - you change how a start grants abilities or pools, or how a `starts` patch adds rows to another pack's start
   - you change admission or ordinary inventory placement of authored starts
   - you switch placed pieces on from a start, or change how `switchedOn` is checked or applied
@@ -56,7 +57,7 @@ layout's literal templates, because an assembly's pieces vary with the run's see
 a switch, and a name where no such piece stands. See `packages/engine/src/core/startIssues.ts`,
 `switchedOnIssues`, and `packages/engine/src/game/session.ts`, `throwSwitch`.
 
-Callers must identify a fresh game explicitly. Continue and replay restore the saved world and must not reapply kit, wounds, progression or magic grants, including advancing the item allocator or refilling a pool. See `packages/engine/src/core/startState.ts`, `applyStartState`.
+Continue and replay use the saved start, not the link's choice. Its identity still matters for placement and for a successor's personal baseline, but only a fresh game applies its initial effects. Reapplying them could duplicate kit, refill a spent pool or undo a player's switch change. See `packages/engine/src/game/config.ts`, `restoreConfig`, and `packages/presentation/src/presentation/play.ts`, `startPlayWith` and `beginReentry`.
 
 ## Demo mods and URL loading
 
@@ -121,6 +122,7 @@ Settings without a home are not supported. One that is needed comes back as a mo
 
 - Its world, storeys, density and time of day are its start row's, chosen as the game chooses it; see `docs/url-mods.md`, "Start mod", and `src/bench/run.ts`, `benchStartConfig`. The game's and the launcher's benchmark links carry their own start mod, so a rerun measures the scene earlier results measured whatever the product default start becomes; see `src/bench/run.ts`, `BENCH_WORKLOADS`, and `site/deadvoxLink.js`, `startSite`. A bare `?bench=` link takes the shared start order.
 - Its run settings are hash keys: the plan, the run index, quick mode, the shambler counts of either bench and the post-processing switch, with the seed as the hash seed override. A key the game already has keeps its one meaning, so the bench reuses `post`, `debug` and `actors`. Slope cost has its own key, not the game's `ramps`: one setting cannot say off and on, and a cost is the difference between two runs of one world on one machine in one sitting; see `src/bench/plan.ts`, `rampCostPlan`. The game's slope-cost link carries the world benchmark's start mod, since levelled ground has no rise to ease; see `src/bench/run.ts`, `rampCostHref`.
+- The scene render scale is its own key, `renderScale`, because a scale is only worth knowing next to another at the same world and route: a link lists the scales and each is a run, back to back, as slope cost pairs its runs; see `src/bench/plan.ts`, `renderScalePlan`. It needs `post`, since the scale exists only in the post chain the game draws through; without the key the run keeps the content's fixed scale, and the report states the scale each run drew at, the scene target and the drawing buffer, because results from other screens or a resized window are not one comparison. A scale outside the content's range is refused, never clamped, since a clamped run would be reported as a scale it did not draw; the shambler bench refuses the key, and the report's render column is not isolated GPU time. See `src/bench/plan.ts`, `renderScaleRefusal`.
 - A bench steps to its next run by changing only the run index in the hash and reloading, keeping the query, so each run loads the same world. See `src/bench/run.ts`, `loadNextRun`.
 
 **Out of scope:** the site map and vehicle spike pages keep their own parameters, among them the map page's `site`.

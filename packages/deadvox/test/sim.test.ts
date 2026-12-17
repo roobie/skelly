@@ -550,8 +550,8 @@ describe('Simulation', () => {
     const a = new Simulation({ seed: 7 });
     const b = new Simulation({ seed: 7 });
     const draw = (sim: Simulation, id: string) => Array.from({ length: 5 }, () => sim.rng(id).next());
-    expect(draw(a, 'zombies')).toEqual(draw(b, 'zombies'));
-    const actors = a.rng('zombies');
+    expect(draw(a, 'actors')).toEqual(draw(b, 'actors'));
+    const actors = a.rng('actors');
     const loot = a.rng('loot');
     expect(actors.next()).not.toBe(loot.next());
   });

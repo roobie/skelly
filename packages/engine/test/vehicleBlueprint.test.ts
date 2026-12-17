@@ -131,3 +131,100 @@ describe('the brakes of a build', () => {
     expect(brakeIssues(tracked(HANDBRAKE))).toEqual([]);
   });
 });
+
+const OPENING_PATH = /^vehicleBlueprints\[0\]\.fittings\[\d+\]\.openings/;
+
+const doorway = (id: string) => ({
+  id,
+  frame: { position: [0.1, 0, 0], normal: [1, 0, 0], up: [0, 1, 0] },
+  envelope: { min: [-0.05, -0.1, -0.1], max: [0, 0.1, 0.1] },
+});
+
+describe('the openings of a build', () => {
+  const Shell = { ...MODEL, id: 'fixture_shell', openings: [doorway('front'), doorway('rear')] };
+  const Door = {
+    ...MODEL,
+    id: 'fixture_door',
+    motion: {
+      stages: [{ kind: 'hinge', share: 1, angle: -65, axis: { from: [0, 0.1, 0], to: [0, -0.1, 0] } }],
+      stops: [
+        { name: 'rest', clock: 0 },
+        { name: 'open', clock: 1 },
+      ],
+    },
+  };
+
+  /**
+   * A shell with two doorways and doors that open, the shell binding `openings` as given; `shellModel` is the model the
+   * shell is drawn from, and `closure` the part the fittings bound to it are.
+   */
+  const build = (
+    openings: Record<string, string | null>,
+    shellModel: { readonly id: string } = Shell,
+    closure = 'fixture_door',
+  ) => ({
+    models: [shellModel, Door],
+    items: [
+      { ...part('fixture_shell', ['structure']), model: shellModel.id },
+      {
+        ...part('fixture_door', ['structure'], {
+          opening: { handlingSimSeconds: 1, verbs: { open: 'Open', close: 'Close' } },
+        }),
+        model: Door.id,
+      },
+      part('fixture_plate', ['structure']),
+    ],
+    vehicleBlueprints: [
+      {
+        id: 'fixture_build',
+        name: 'Fixture build',
+        fittings: [
+          { id: 'shell', part: 'fixture_shell', at: [0, 0.5, 0], supportedBy: [], openings },
+          { id: 'door_a', part: closure, at: [0, 0.5, 0], supportedBy: ['shell'] },
+          { id: 'door_b', part: closure, at: [0, 0.5, 0], supportedBy: ['shell'] },
+        ],
+      },
+    ],
+  });
+  /** Every issue of the build, bar the drop sounds the fixture has no sound pack for. */
+  const issues = (...args: Parameters<typeof build>) => {
+    const { models, ...data } = build(...args);
+    return buildRegistry([
+      { source: 'fixture.json', data: { models: [...new Set([...models, MODEL])], ...data } },
+    ]).issues.filter(({ path }) => !path.endsWith('.vehicle.drops.default'));
+  };
+  const messages = (...args: Parameters<typeof build>) =>
+    issues(...args)
+      .filter(({ path }) => OPENING_PATH.test(path))
+      .map(({ message }) => message);
+
+  it('takes a binding for every doorway, to a closure or to null for a side open by design', () => {
+    expect(issues({ front: 'door_a', rear: null })).toEqual([]);
+  });
+
+  it('refuses a binding on a part whose model declares no opening', () => {
+    expect(messages({ front: 'door_a' }, MODEL)).toEqual([expect.stringContaining('has no opening "front"')]);
+  });
+
+  it('refuses a binding to a closure that cannot open', () => {
+    expect(messages({ front: 'door_a', rear: null }, Shell, 'fixture_plate')).toEqual([
+      expect.stringContaining('that opens'),
+    ]);
+  });
+
+  it('refuses a doorway the shell leaves unbound', () => {
+    expect(messages({ front: 'door_a' })).toEqual([expect.stringContaining('"rear"')]);
+  });
+
+  it('refuses a binding for a doorway the part does not have', () => {
+    expect(messages({ front: 'door_a', rear: null, boot: 'door_b' })).toEqual([expect.stringContaining('"boot"')]);
+  });
+
+  it('refuses one closure shut over two doorways', () => {
+    expect(messages({ front: 'door_a', rear: 'door_a' })).toEqual([expect.stringContaining('already shuts')]);
+  });
+
+  it('lets two doorways stay open by design', () => {
+    expect(issues({ front: null, rear: null })).toEqual([]);
+  });
+});

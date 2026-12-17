@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
+import { DriveControls } from '@skelly/engine/input';
 import { simSeconds } from '@skelly/engine/sim';
-import { REVERSE_GEAR, staticLoadShares, steeringOf, type WheelBrake } from '@skelly/engine/vehicles';
+import { type DriveInput, REVERSE_GEAR, staticLoadShares, steeringOf, type WheelBrake } from '@skelly/engine/vehicles';
 import { Quaternion, Vector3 } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
@@ -8,8 +9,7 @@ import { ARCADE_TUNING } from '../src/debug/driveSpike/arcadeModel.ts';
 import type { CarModel } from '../src/debug/driveSpike/carModel.ts';
 import { type ContactContext, MAX_STEER_RADIANS } from '../src/debug/driveSpike/contactModel.ts';
 import { CONTACT_MODELS, type ContactModelName } from '../src/debug/driveSpike/contactModels.ts';
-import { DriveControls } from '../src/debug/driveSpike/driveControls.ts';
-import { type DriveInput, IDLE_INPUT, PARKED_INPUT, type WheelPose } from '../src/debug/driveSpike/driveInput.ts';
+import { IDLE_INPUT, PARKED_INPUT, type WheelPose } from '../src/debug/driveSpike/driveInput.ts';
 import { drivelineOf } from '../src/debug/driveSpike/driveline.ts';
 import { sinCosOf } from '../src/debug/driveSpike/exactTrig.ts';
 import { type CarPose, SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
@@ -904,6 +904,30 @@ describe('a raycast tracked build under full throttle', () => {
 });
 
 describe('the raycast model steers about one turn centre', () => {
+  it('holds the applied steering with the tyres through a skipped contact step and centres it on reset', () => {
+    const car = fixtureHatch(1200);
+    const spike = park({ car, contact: 'raycast' });
+    const front = car.model.wheels.findIndex(({ steered }) => steered);
+    const heading = () => spike.wheelPoses()[front]!.steer.sin;
+    spike.driveInput = { ...IDLE_INPUT, steer: 0.5 };
+    spike.step();
+    const turned = heading();
+    expect(turned).not.toBe(0);
+    spike.setSurface('heightfield');
+    spike.beforeStep = () => {
+      spike.driveInput = { ...IDLE_INPUT, steer: -1 };
+    };
+    spike.step();
+    expect(heading()).toBe(turned);
+    expect(spike.appliedSteer).toBe(0.5);
+    spike.step();
+    expect(heading() * turned).toBeLessThan(0);
+    expect(spike.appliedSteer).toBe(-1);
+    spike.moveCar(car.placement, LIFT_METRES, CONTACT_MODELS.raycast);
+    expect(spike.appliedSteer).toBe(0);
+    spike.dispose();
+  });
+
   it("turns each steered wheel to the heading the build's steering gives it, to the right for a right steer", () => {
     const unbraked: WheelBrake = { pedal: 0, handbrake: 0 };
     const car = fixtureCar({
@@ -1093,6 +1117,7 @@ describe('a raycast car tapped off its line at speed on level block ground', () 
       ],
       couplings: [{ outputs: [[0], [1]] }],
     },
+    steeringWheels: [],
     beams: [
       {
         kind: 'solid',

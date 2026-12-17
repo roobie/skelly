@@ -65,6 +65,7 @@ import { ActorMeshes } from '@skelly/presentation/render';
 import { InstancedMesh, Matrix4, MeshLambertMaterial, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { ragdollConfig } from '../src/product/ragdoll.ts';
+import { ActorSystem } from './actorSystemFixture.ts';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
 import { BASE_CLOCK } from './dayPhaseFixture.ts';
@@ -76,7 +77,6 @@ import { FISTS_MELEE } from './fixtures/unarmed.ts';
 import { MobActorMeshes } from './mobActorsFixture.ts';
 import { createPlayerBody, PLAYER, physicsFor, steer } from './playerFixture.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
-import { ActorSystem } from './zombieSystemFixture.ts';
 
 const SHAMBLER_CPU_BUDGET_MS = 1;
 const registry = baseRegistry();
@@ -2063,7 +2063,7 @@ describe('shambler scenarios', () => {
     expect(attackers.some((id) => system.store.get(id)?.type.name === CRAWLER.name)).toBe(true);
   });
 
-  it('runner and crawler identity, body and movement state survive zombie restore', () => {
+  it('runner and crawler identity, body and movement state survive actor restore', () => {
     const source = new ActorSystem({ ...senses(() => player([20, 1, 0])), seed: 0x4_92 });
     source.add(RUNNER, [0, 1, 0], [1, 0, 0]);
     source.add(CRAWLER, [0, 1, 2], [1, 0, 0]);
@@ -2097,7 +2097,7 @@ describe('shambler scenarios', () => {
     }
   });
 
-  it('preserves every zombie figure seed in a snapshot/restore round trip', () => {
+  it('preserves every actor figure seed in a snapshot/restore round trip', () => {
     const system = new ActorSystem({ ...senses(() => player([100, 2, 0])), seed: 0x7_13 });
     for (let i = 0; i < 8; i++) {
       system.add(SHAMBLER, [i * 2, 1, 0], [0, 0, -1]);
@@ -2304,8 +2304,10 @@ describe('shambler scenarios', () => {
     const hearingRadiusMetres = hordeHearingRadiusMetres;
     const home: Vec3 = [0, 1, 0];
     let soundSources: readonly ContinuousSound[] = [];
+    let loaded = true;
     const system = new ActorSystem({
       ...senses(() => ({ ...player([1000, 1, 1000]), soundSources }), isSolid),
+      isLoaded: () => loaded,
       isSoundBlocking: FLOOR,
     });
     system.addHorde('sound-fixture', type, home, 3);
@@ -2319,6 +2321,10 @@ describe('shambler scenarios', () => {
     };
     return {
       system,
+      setLoaded: (value: boolean) => {
+        loaded = value;
+        system.tick(1 / 60, nowSimSeconds, undefined, 'active');
+      },
       nearMetres: hearingRadiusMetres / 2,
       farMetres: (hearingRadiusMetres * (1 + hearingModel.farMultiplier)) / 2,
       soundAt: (key: string, [x, z]: readonly [number, number]): ContinuousSound => ({
@@ -2454,31 +2460,62 @@ describe('shambler scenarios', () => {
 
   it('draws a horde that hears a hum from inside its arrival radius all the way in before it gets used to it', () => {
     // The hum starts inside the arrival radius, so only the can-get-no-closer half of arrival holds the horde to it.
-    const f = hordeSoundFixture({ type: nearArrivalShambler });
+    const hordeArrivalStallSimSeconds = 4;
+    const f = hordeSoundFixture({
+      type: { ...nearArrivalShambler, agent: { ...nearArrivalShambler.agent!, hordeArrivalStallSimSeconds } },
+    });
     const hum = f.soundAt('fixture-plant', [f.nearMetres, 0]);
     f.hear([hum]);
     expect(f.walkUntil(f.nearMetres, () => f.horde().habituated.length > 0)).toBe(true);
+    expect(f.nowSimSeconds()).toBeGreaterThan(hordeArrivalStallSimSeconds);
     expect(metres(f.center(), hum.pos)).toBeLessThanOrEqual(HORDE_ARRIVAL_METRES);
   });
 
-  it('ends the commitment to a hum the horde cannot reach once it gains no ground for the stall time', () => {
-    const { hordeArrivalStallSimSeconds } = nearArrivalShambler.agent!;
+  const blockedHum = () => {
+    const hordeArrivalRadiusMetres = 2;
+    const hordeArrivalStallSimSeconds = 6;
     // A wall halfway to the hum, across every path to it, holds the horde out of reach of the source.
     const wallX = Math.round(hordeHearingRadiusMetres / 4 / BLOCK_SIZE);
     const f = hordeSoundFixture({
       isSolid: (x, y, z) => FLOOR(x, y, z) || (x === wallX && y >= 1 && y <= 4),
-      type: nearArrivalShambler,
+      type: { ...SHAMBLER, agent: { ...SHAMBLER.agent!, hordeArrivalRadiusMetres, hordeArrivalStallSimSeconds } },
     });
     const hum = f.soundAt('fixture-plant', [f.nearMetres, 0]);
+    const start = metres(f.center(), hum.pos);
     f.hear([hum]);
     f.tick();
-    expect(f.horde().mode).toBe('noise');
-    const stallSteps = Math.ceil(hordeArrivalStallSimSeconds / 0.5);
-    for (let step = 0; step < 4 * stallSteps + 200 && f.horde().mode === 'noise'; step++) {
+    const acquired = f.horde();
+    const late = () => (f.horde().approach?.stalledSimSeconds ?? 0) >= hordeArrivalStallSimSeconds - 0.5;
+    const stalled = f.walkUntil(f.nearMetres, late);
+    return { f, hum, start, acquired, stalled, hordeArrivalRadiusMetres, hordeArrivalStallSimSeconds };
+  };
+
+  it('pauses a stall while unloaded, then gives up a continuing hum beyond the arrival radius', () => {
+    const { f, hum, start, acquired, stalled, hordeArrivalRadiusMetres, hordeArrivalStallSimSeconds } = blockedHum();
+    expect(acquired).toMatchObject({ mode: 'noise', followed: { tier: 'near', source: hum.key } });
+    expect(stalled).toBe(true);
+    expect(metres(f.center(), hum.pos)).toBeLessThan(start);
+    const { approach } = f.horde();
+    f.setLoaded(false);
+    for (let step = 0; step <= hordeArrivalStallSimSeconds / 0.5; step++) {
       f.tick();
     }
+    expect(f.horde().approach).toEqual(approach);
+    f.setLoaded(true);
+    f.tick();
     expect(f.horde()).toMatchObject({ mode: 'stray', habituated: [{ source: hum.key }] });
-    expect(metres(f.center(), hum.pos)).toBeGreaterThan(HORDE_ARRIVAL_METRES);
+    expect(metres(f.center(), hum.pos)).toBeGreaterThan(hordeArrivalRadiusMetres);
+    f.tick();
+    expect(f.horde().mode).toBe('stray');
+  });
+
+  it('starts a fresh approach when the same hum moves just before the group would give up', () => {
+    const { f, hum, stalled } = blockedHum();
+    expect(stalled).toBe(true);
+    const moved = f.soundAt(hum.key, [f.nearMetres + 1, 0]);
+    f.hear([moved]);
+    f.tick();
+    expect(f.horde()).toMatchObject({ mode: 'noise', target: moved.pos, habituated: [] });
   });
 
   it('forgets a hum it got used to once the hum has been silent for the cool-off, and is drawn by it again', () => {
@@ -4183,7 +4220,7 @@ describe('attack windup', () => {
     expect(restored.store.get(id)!.hitFlinchTime).toBeUndefined();
   });
 
-  it('does not replay a live far vocal pulse after a searching zombie is restored', () => {
+  it('does not replay a live far vocal pulse after a searching actor is restored', () => {
     const { hearing, hearingModel } = SHAMBLER.agent!;
     const { farMultiplier, investigationDistanceMetres } = hearingModel;
     const hearingRadius = (4 * investigationDistanceMetres) / (farMultiplier - 1);
@@ -4311,7 +4348,7 @@ describe('stagger', () => {
     expect(unstaggered.actor.attackWindup).toBeGreaterThan(0);
   });
 
-  it('never moves the zombie: it holds its exact position while staggered', () => {
+  it('never moves the actor: it holds its exact position while staggered', () => {
     const chasing = () => {
       const system = new ActorSystem(senses(() => player([12, 1, 0], [-1, 0, 0]), FLOOR));
       const id = system.add(staggering, [0, 1, 0], [1, 0, 0]);
@@ -4646,7 +4683,7 @@ describe('dismemberment', () => {
     expect(SHAMBLER_MOVE_DAMAGES).toContain(damage);
   });
 
-  it('only severs the head on a killing blow, never on a hit the zombie survives', () => {
+  it('only severs the head on a killing blow, never on a hit the actor survives', () => {
     const type = { ...stationary, regions: survives, dismember: { chance: 0, headOnKillChance: 1 } };
     const system = new ActorSystem(senses(() => player([100, 2, 0])));
     const id = system.add(type, [0.5, 1, 0]);

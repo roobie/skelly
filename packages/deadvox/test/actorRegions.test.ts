@@ -174,7 +174,7 @@ describe('posed shambler hit regions', () => {
   it('keeps every posed acid-body bone box around its rendered voxel centres', () => {
     const acid = [...registry.actors.values()].find((type) => type.model === 'acid')!;
     expect(acid).toBeDefined();
-    for (const [index, seed] of SHAMBLER_FIGURE_SEEDS.slice(0, 4).entries()) {
+    for (const [index, seed] of acid.figureSeeds!.slice(0, 4).entries()) {
       const testPose = POSES[index % POSES.length]!;
       const figure = posed(seed, testPose, acid);
       const boxes = Object.values(figure.boxes).flat();

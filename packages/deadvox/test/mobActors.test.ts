@@ -94,8 +94,8 @@ import { TEST_SENSE_TUNING } from './senseFixture.ts';
 const hearingGazeTarget = (target: Vec3, id: number, time: number): Vec3 =>
   renderHearingGazeTarget(target, id, time, LOOK_FIXTURE.mobActors.hearingGazeJitter);
 
+import { ActorSystem } from './actorSystemFixture.ts';
 import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
-import { ActorSystem } from './zombieSystemFixture.ts';
 
 interface TestDebris {
   elapsed: number;
@@ -465,8 +465,8 @@ const makeActor = (
       home: [...position],
       mode: 'idle' as AgentMode,
       investigationTier: undefined,
-      behaviorRng: Rng.stream(0, 'test-zombie'),
-      soundRng: Rng.stream(0, 'test-zombie-sound'),
+      behaviorRng: Rng.stream(0, 'test-actor'),
+      soundRng: Rng.stream(0, 'test-actor-sound'),
       idleSoundTimer: 8,
       modeTimer: 0,
       searchAnchor: undefined,
@@ -491,7 +491,7 @@ const makeActor = (
     incapacitated: false,
     body: { pos: [...position], vel: [0, 0, 0], halfWidth: 0.28 / 0.5, height: 1.7 / 0.5, onGround: true },
     facing: [...facing],
-    dismemberRng: Rng.stream(0, 'test-zombie-dismember'),
+    dismemberRng: Rng.stream(0, 'test-actor-dismember'),
     horizontalSpeed: 0,
     obstacleContact: false,
     headYaw: 0,
@@ -517,7 +517,7 @@ const makeActor = (
     staggerSimSeconds: 0,
     spitWait: 0,
     pounceWait: 0,
-    spitRng: Rng.stream(0, 'test-zombie-spit'),
+    spitRng: Rng.stream(0, 'test-actor-spit'),
     gaitPhase: 0,
     footstepClock: initialActorFootstepClock(type.stepLength),
     wanderClock: 0,
@@ -621,7 +621,7 @@ describe('saved body variants', () => {
 });
 
 describe('facing convention', () => {
-  it('renders a +X-facing zombie with its local forward along +X in world', () => {
+  it('renders a +X-facing actor with its local forward along +X in world', () => {
     const renderer = new MobActorMeshes(0.5, 1, { actors: registry.actors, poolSize: 1 });
     try {
       const store = new MapEntityStore<Actor>();
@@ -1016,7 +1016,7 @@ describe('MobActorMeshes', () => {
     }
   });
 
-  it('tracks the player with every live model without mutating zombie simulation state', () => {
+  it('tracks the player with every live model without mutating actor simulation state', () => {
     const renderer = new MobActorMeshes(0.5, 4, { actors: registry.actors, poolSize: 1 });
     try {
       const camera = new PerspectiveCamera(55, 1, 0.01, 50);
@@ -1064,9 +1064,10 @@ describe('MobActorMeshes', () => {
     }
   });
 
-  it('drips from the acid mouth and bursts the sac at death without changing the zombie', () => {
+  it('drips from the acid mouth and bursts the sac at death without changing the actor', () => {
     const acid = registry.actors.get('acid_zombie')!;
-    const effects = new AcidEffects(0.5, WORLD_GRAVITY, 1);
+    const terrain = new ChunkMeshes(0.5, registry);
+    const effects = new AcidEffects(0.5, WORLD_GRAVITY, 1, terrain);
     const bursts: Vec3[] = [];
     const renderer = new MobActorMeshes(0.5, 2, {
       actors: registry.actors,
@@ -1117,10 +1118,11 @@ describe('MobActorMeshes', () => {
     } finally {
       renderer.dispose();
       effects.dispose();
+      terrain.dispose();
     }
   });
 
-  it('eases gaze back to the simulation pose when the zombie loses sight', () => {
+  it('eases gaze back to the simulation pose when the actor loses sight', () => {
     const renderer = new MobActorMeshes(0.5, 2, { actors: registry.actors, poolSize: 1 });
     try {
       const camera = new PerspectiveCamera(55, 1, 0.01, 50);
@@ -1330,7 +1332,7 @@ describe('MobActorMeshes', () => {
     expect(new Set([chase, playerNoise, lure, stale, unaware])).toHaveLength(5);
   });
 
-  it('does not track after the zombie dies', () => {
+  it('does not track after the actor dies', () => {
     const renderer = new MobActorMeshes(0.5, 2, { actors: registry.actors, poolSize: 1 });
     try {
       const camera = new PerspectiveCamera(55, 1, 0.01, 50);
@@ -2086,7 +2088,7 @@ describe('MobActorMeshes', () => {
     }
   });
 
-  it('draws every registry zombie type, visibly, with the built figure of its type and seed', () => {
+  it('draws every registry actor type, visibly, with the built figure of its type and seed', () => {
     const renderer = new MobActorMeshes(0.5, registry.actors.size, { actors: registry.actors, poolSize: 1 });
     try {
       const store = new MapEntityStore<Actor>();
@@ -2130,7 +2132,7 @@ describe('MobActorMeshes', () => {
     }
   });
 
-  it('poses every registry zombie type through its attack wind-up while chasing and flinching', () => {
+  it('poses every registry actor type through its attack wind-up while chasing and flinching', () => {
     const renderer = new MobActorMeshes(0.5, registry.actors.size, { actors: registry.actors, poolSize: 1 });
     try {
       const store = new MapEntityStore<Actor>();
@@ -2617,7 +2619,7 @@ describe('MobActorMeshes reactions', () => {
     }
   });
 
-  it('lets an incapacitated row lie and sink once its zombie dies, as any corpse does', async () => {
+  it('lets an incapacitated row lie and sink once its actor dies, as any corpse does', async () => {
     const renderer = new MobActorMeshes(0.5, 2, { actors: registry.actors, poolSize: 1 });
     try {
       const store = new MapEntityStore<Actor>();
@@ -2704,7 +2706,7 @@ describe('MobActorMeshes dismemberment', () => {
     }
   });
 
-  it('re-derives hidden bones from zombie.severed when it grows (source of truth, e.g. after a save/load)', () => {
+  it('re-derives hidden bones from actor.severed when it grows (source of truth, e.g. after a save/load)', () => {
     const renderer = new MobActorMeshes(0.5, 4, { actors: registry.actors, poolSize: 2 });
     try {
       const store = new MapEntityStore<Actor>();
@@ -2721,7 +2723,7 @@ describe('MobActorMeshes dismemberment', () => {
     }
   });
 
-  it('continues corpse sinking while live zombie animation is frozen', async () => {
+  it('continues corpse sinking while live actor animation is frozen', async () => {
     const renderer = new MobActorMeshes(0.5, 4, { actors: registry.actors, poolSize: 2 });
     try {
       const store = new MapEntityStore<Actor>();
@@ -2988,7 +2990,7 @@ describe('MobActorMeshes dismemberment', () => {
     }
   });
 
-  it('severing a distant zombie uses its current simulation pose', () => {
+  it('severing a distant actor uses its current simulation pose', () => {
     const skipped = new MobActorMeshes(0.5, 4, { actors: registry.actors, poolSize: 1 });
     const reference = new MobActorMeshes(0.5, 4, { actors: registry.actors, poolSize: 1 });
     try {
@@ -3027,7 +3029,7 @@ describe('MobActorMeshes dismemberment', () => {
     }
   });
   it('does nothing for actorSevered on an untracked id (over capacity)', () => {
-    const renderer = new MobActorMeshes(0.5, 1, { actors: registry.actors, poolSize: 1 }); // capacity 1: a 2nd zombie always overflows
+    const renderer = new MobActorMeshes(0.5, 1, { actors: registry.actors, poolSize: 1 }); // capacity 1: a 2nd actor always overflows
     try {
       const store = new MapEntityStore<Actor>();
       store.add(makeActor([0, 0, 0]));
@@ -3072,7 +3074,7 @@ describe('MobActorMeshes dismemberment', () => {
 });
 
 describe('MobActorMeshes stance', () => {
-  it('never produces the bind pose (identity rotations) for a standing (speed 0) zombie — the whole point of this task', () => {
+  it('never produces the bind pose (identity rotations) for a standing (speed 0) actor — the whole point of this task', () => {
     const renderer = new MobActorMeshes(0.5, 4, { actors: registry.actors, poolSize: 1 });
     try {
       const store = new MapEntityStore<Actor>();
@@ -3091,7 +3093,7 @@ describe('MobActorMeshes stance', () => {
     }
   });
 
-  it('never produces the bind pose for a chasing (aggravated) zombie either, before or after its stance fully settles', () => {
+  it('never produces the bind pose for a chasing (aggravated) actor either, before or after its stance fully settles', () => {
     const renderer = new MobActorMeshes(0.5, 4, { actors: registry.actors, poolSize: 1 });
     try {
       const store = new MapEntityStore<Actor>();

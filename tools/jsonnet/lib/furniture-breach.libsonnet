@@ -1,8 +1,8 @@
 // How hard a piece of furniture is to break and what its damage looks like (`packages/deadvox/DESIGN.md`, "Block
 // entities"). Every piece yields to enough strength; these kinds give a piece that sets no breach of its own a value its
-// kind implies. A door leaf authors its own, because flimsy and burglary-safe leaves must not yield alike. Ladders and
-// scenario goals are kept out of reach of every zombie and weapon by strength, not by a flag; a climbable piece with a
-// load limit is not, because its condition is what decides whether it holds a climber. A door authors its
+// kind implies. A door leaf authors its own, because flimsy and burglary-safe leaves must not yield alike.
+// Ladders and scenario goals default to `kept` only when they have no breach profile of their own.
+// A climbable piece with a load limit needs damage because its condition decides whether it holds a climber. A door authors its
 // material, because its forcing methods follow from it; any other piece without one takes the material its surface or
 // kind implies.
 {

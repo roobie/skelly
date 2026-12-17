@@ -1,5 +1,6 @@
 import { OpticHousingMask } from '@skelly/presentation/internal/render/opticHousingMask.ts';
 import { opticLensPass, setOpticLensUniforms } from '@skelly/presentation/internal/render/opticLens.ts';
+import { opticApertureUniforms, setOpticApertureUniforms } from '@skelly/presentation/internal/render/opticSight.ts';
 import { opticApertureDistance } from '@skelly/thing-core/optic-aperture';
 import { Color, Vector2, WebGLRenderTarget } from 'three';
 import { renderedEngine } from './playTestHandle.ts';
@@ -61,7 +62,8 @@ export const scopeDiscPixels = ({ engine, view }) => {
   output.scissor.set(x0, y0, width, height);
   output.scissorTest = true;
   const silhouette = new OpticHousingMask();
-  const pass = opticLensPass(coreGraphics(engine).opticLens);
+  const aperture = opticApertureUniforms(coreGraphics(engine).opticLens);
+  const pass = opticLensPass(aperture);
   const previous = renderer.getRenderTarget();
   const clear = renderer.getClearColor(new Color());
   const alpha = renderer.getClearAlpha();
@@ -78,18 +80,15 @@ export const scopeDiscPixels = ({ engine, view }) => {
       renderer.setClearColor(color, 1);
       renderer.clear();
     }
-    const { reticle: _reticle, ...unmarked } = frame;
-    setOpticLensUniforms(pass, unmarked);
-    const { uLensCenter, uLensRadius, uZoomTexture, uZoomActive, uHousingTexture, uHousingActive } = pass.uniforms;
-    if (!(uLensCenter && uLensRadius && uZoomTexture && uZoomActive && uHousingTexture && uHousingActive)) {
+    setOpticLensUniforms(pass, frame);
+    setOpticApertureUniforms(aperture, frame, silhouette.texture);
+    aperture.uHousingActive.value = Number(readout.housingActive);
+    const { uZoomTexture, uZoomActive } = pass.uniforms;
+    if (!(uZoomTexture && uZoomActive)) {
       throw new Error('The optic lens pass lacks a uniform the disc oracle sets');
     }
-    uLensCenter.value.set(...frame.center);
-    uLensRadius.value.set(...frame.radius);
     uZoomTexture.value = image.texture;
     uZoomActive.value = Number(readout.zoomActive);
-    uHousingTexture.value = silhouette.texture;
-    uHousingActive.value = Number(readout.housingActive);
     pass.material.toneMapped = false;
     pass.render(renderer, output, source, 0, false);
     const pixels = new Uint8Array(mask.length);

@@ -14,7 +14,7 @@ read_if:
   - you validate one pack while iterating on it, or change which selection that checks
   - you add a debug mod, change debug-only permission, automatic debug-kit or opt-in folder mod selection, or add catalogue rows
   - you plan SkellyEngine runtime and content extraction
-  - you place a recipe or its category, a key model, power tuning, a manual or a household electrical device in a mod
+  - you place a recipe or its category, a key or its model, power tuning, a manual or a household electrical device in a mod
   - you change when a stack needs site generation or how shared-pack closures validate
 ---
 
@@ -112,7 +112,7 @@ owner rather than split across mods at each row's users; see
 `mods/skelly.deadvox.buildings/furniture.jsonnet`, `range_table`.
 The folded note model sits beside the other readables, below all its users across camp and
 scenarios, so no scenario must depend on camp to show a note; see
-`packages/mods/skelly.readables/models-readables.jsonnet`, `folded_note`.
+`packages/mods/skelly.readables/models-readables.content.ts`, `folded_note`.
 The shipped-mod dependency test enforces tier direction without granting the loader
 privilege; see `test/shippedMods.test.ts`. Outside mods remain unguarded by this
 repository-only check, an accepted trade-off for a privilege-free loader.
@@ -144,7 +144,7 @@ separately from the mechanisms they modify. See
 `docs/decisions/0006-firearm-handling.md` and "Skill providers".
 
 **Creature framework.** Senses, attention, modes and attacks are reusable mechanisms;
-zombie types are Deadvox content. Body plans name anatomy by shape, not behaviour or
+actor types are Deadvox content. Body plans name anatomy by shape, not behaviour or
 character, so another product can reuse a figure without inheriting Deadvox's setting.
 Product content ids may keep setting names. Speed, gait and size are figure properties,
 not reasons to invent another anatomy. Cut legs do not create a new plan: a legs-cut
@@ -221,7 +221,7 @@ See `packages/mods/skelly.packaged-foods/pack/manifest.content.ts`, `dependencie
 closure cannot supply that lock. Key models live in the product-tier pack `skelly.keys`,
 so each key's pack depends on it; see
 `packages/deadvox/mods/skelly.keys/pack/manifest.content.ts`, `dependencies`;
-`packages/deadvox/mods/skelly.keys/models-keys.jsonnet`; and `packages/engine/src/core/content.ts`, `checkKeys`.
+`packages/deadvox/mods/skelly.keys/models-keys.content.ts`, `usedModels`; and `packages/engine/src/core/content.ts`, `checkKeys`.
 
 **Liquid vessels.** A vessel lists the liquids it takes or takes any liquid the stack loads, so a general container needs no edge to every mod that adds a liquid and no list to maintain. A lamp keeps its list, because what it holds must burn. See `packages/engine/src/core/liquids.ts`, `vesselAccepts`.
 
@@ -394,7 +394,7 @@ These workstreams preserve #637's proof obligations:
 - **Sound selection:** an entry naming an absent sound must be rejected at that entry;
   shared content must validate without product sound rows.
 - **Actors and damage:** prove a new actor id using an existing body plan is admitted
-  without a code edit, and a shared stack needs no zombie type. Generator identity
+  without a code edit, and a shared stack needs no actor type. Generator identity
   follows implemented body plans; see `packages/engine/src/core/saveFormat.ts`, `defaultVersion`.
 - **Ranged content and policy:** shared content validates without firearms. Preserve
   full-product firing and grenade behavior in an existing browser flow while product

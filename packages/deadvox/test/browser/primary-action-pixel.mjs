@@ -31,6 +31,8 @@ import { createStageServer, listeningPort } from './stageServer.mjs';
  * @import { OpticPassReadout } from '@skelly/presentation/internal/render/mood.ts'
  * @import { HashState } from '../../src/hashState.ts'
  * @import * as OpticDiscScene from './optic-disc-scene.mjs'
+ * @import * as OpticReticlePixels from './optic-reticle-pixels.mjs'
+ * @import { ReticleRead } from './optic-reticle-pixels.mjs'
  * @import { centreDepth } from './water-depth.ts'
  */
 
@@ -1352,7 +1354,83 @@ const opticZoomCheck = async (chromium, port) => {
       assert.ok(Object.keys(record.worldLayerDrawnByTopLevel).length > 0, 'the image camera submits world objects');
     });
   }
+  if (group === 'optic-zoom') {
+    await timePhase('optic-reticle-render-scales', () => reticleAtRenderScales(page));
+  }
   await page.close();
+};
+
+/** The scene render scales the reticle is read at; the first is the reference. */
+const RETICLE_RENDER_SCALES = [1, 0.5, 0.25];
+/** Display-pixel shifts of the sight picture: on the pixel grid, and off both the display and scene texel grids. */
+/** @type {readonly (readonly [number, number])[]} */
+const RETICLE_OFFSETS = [
+  [0, 0],
+  [1.37, 2.61],
+];
+/** The least share of its full-scale contrast and ink a mark keeps at a lower scene scale. */
+const RETICLE_KEPT = 0.8;
+/** The least peak departure from the lens image, 0 to 1, that shows a mark is drawn; a hairline covers part of a pixel. */
+const RETICLE_PRESENT = 0.05;
+
+/**
+ * Reads the aimed optic's reticle over a flat lens image at each scene render scale and offset, and checks that every
+ * mark keeps the contrast and coverage it has at full scale, since the reticle is the sight picture at any scale.
+ * @param {Page} page
+ */
+const reticleAtRenderScales = async (page) => {
+  const moduleUrl = '/test/browser/optic-reticle-pixels.mjs';
+  const sight = await page.evaluate(async (url) => {
+    const { heldSightPicture } = /** @type {typeof OpticReticlePixels} */ (await import(url));
+    return heldSightPicture(globalThis.primaryActionTest);
+  }, moduleUrl);
+  for (const offset of RETICLE_OFFSETS) {
+    /** @type {ReticleRead[]} */
+    const reads = [];
+    for (const renderScale of RETICLE_RENDER_SCALES) {
+      reads.push(
+        await page.evaluate(
+          async ({ url, picture, scale, shift }) => {
+            const { reticleMarksOverFlatLens } = /** @type {typeof OpticReticlePixels} */ (await import(url));
+            const test = globalThis.primaryActionTest;
+            const { graphics } = test.engine;
+            graphics.set('renderScale', scale);
+            try {
+              return await reticleMarksOverFlatLens(test, picture, shift);
+            } finally {
+              graphics.clear('renderScale');
+            }
+          },
+          { url: moduleUrl, picture: sight, scale: renderScale, shift: offset },
+        ),
+      );
+    }
+    process.stdout.write(`OPTIC_RETICLE_MARKS ${JSON.stringify({ offset, reads })}\n`);
+    assert.deepEqual(
+      reads.map(({ renderScale }) => renderScale),
+      RETICLE_RENDER_SCALES,
+      'each read draws the scene at its chosen scale',
+    );
+    const [full, ...lower] = reads;
+    assert.ok(full, 'the reticle is read at full scale');
+    assert.ok(
+      full.marks.some(({ inView }) => inView),
+      'some reticle mark lies wholly inside the aperture',
+    );
+    for (const mark of full.marks.filter(({ inView }) => inView)) {
+      assert.ok(mark.peak >= RETICLE_PRESENT, `${mark.label} is drawn at full scale, offset ${offset}`);
+    }
+    const drawn = full.marks.flatMap((mark, index) => (mark.ink > 0 ? [{ mark, index }] : []));
+    for (const read of lower) {
+      const where = `scene scale ${read.renderScale}, offset ${offset}`;
+      for (const { mark, index } of drawn) {
+        const low = read.marks[index];
+        assert.ok(low, `${mark.label} is read at ${where}`);
+        assert.ok(low.peak >= RETICLE_KEPT * mark.peak, `${mark.label} keeps its contrast at ${where}`);
+        assert.ok(low.ink >= RETICLE_KEPT * mark.ink, `${mark.label} keeps its coverage at ${where}`);
+      }
+    }
+  }
 };
 
 /**

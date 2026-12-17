@@ -58,6 +58,31 @@ describe('benchmark post-processing option', () => {
     expect(heightFogUniforms.uHeightFog.value.z).toBe(fog.baseMetres);
   });
 
+  it('sets a requested render scale before the first post draw and otherwise leaves the content scale', () => {
+    const calls: string[] = [];
+    const engineWith = () =>
+      ({
+        registry: startupContent().registry,
+        renderer: {},
+        scene: {},
+        camera: new PerspectiveCamera(),
+        meshes: { setLinearColors: vi.fn(), setPatterns: vi.fn(), setOcclusion: vi.fn() },
+        mood: {
+          restore: vi.fn(),
+          setSky: vi.fn(),
+          setNightVision: vi.fn(),
+          setRenderScale: (scale: number) => calls.push(`scale ${scale}`),
+          render: () => calls.push('render'),
+        },
+        shadows: { restore: vi.fn(), update: vi.fn() },
+      }) as unknown as RenderedEngine;
+    benchDraw(engineWith(), { post: true, renderScale: 0.75, skyAngle: 23 })();
+    expect(calls).toEqual(['scale 0.75', 'render']);
+    calls.length = 0;
+    benchDraw(engineWith(), { post: true, skyAngle: 23 })();
+    expect(calls).toEqual(['render']);
+  });
+
   it('captures scene counters in the mood scene-pass callback before post passes replace them', () => {
     const info = { render: { calls: 0, triangles: 0 } };
     let captured: { calls: number; triangles: number } | undefined;

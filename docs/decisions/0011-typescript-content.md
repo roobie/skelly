@@ -4,7 +4,7 @@ read_if:
   - you're asking why mods from outside the repository stay data while repository content is code
   - you write or review a content module or a shared content library
   - you build or change the TypeScript content compile, its cache or its lint profile
-  - you migrate a Jsonnet source to TypeScript
+  - you migrate a Jsonnet source to TypeScript or compare the two outputs
   - "you're taking up the content-language work in #2536"
 tags: [adr, content, mods, build, performance]
 ---
@@ -83,8 +83,9 @@ identical outputs and a cached output can stand in for a cold compile.
 Sources move one at a time, because the game reads JSON and no consumer depends on which
 language wrote it. A migration picks sources no open change is editing, so it never has to
 be merged into someone else's work in progress, and among those the slowest first. Each
-migration replaces its Jsonnet source in the same change, and the output it writes is
-byte-identical to the old. No source keeps a Jsonnet and a TypeScript copy.
+migration replaces its Jsonnet source in the same change. The TypeScript output must parse
+to the same value as the Jsonnet output. Only number spelling may differ, because Jsonnet
+prints floats with 17 significant digits. No source keeps a Jsonnet and a TypeScript copy.
 
 A shared library is different. Neither language can import the other's code, and shared
 libraries tie most Jsonnet sources into one import graph, so a source cannot move until every

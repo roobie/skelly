@@ -1,5 +1,5 @@
 import { type AcidGlobState, advanceAcidGlob } from './acidGlob.ts';
-import { type AcidPuddleState, feetInAcidPuddle } from './acidPuddle.ts';
+import { type AcidDisk, type AcidPuddleState, feetInAcidPuddle } from './acidPuddle.ts';
 import { type ActorFigureFile, type ActorFigureFiles, actorFigure } from './actorFigureFiles.ts';
 import { figureVariantOf } from './actorModels.ts';
 import {
@@ -124,6 +124,7 @@ import { Rng } from './random.ts';
 import { type RayAt, raycast, type SolidAt } from './raycast.ts';
 import type { ActorBody } from './schema/actors.ts';
 import type { MeleeCharge, SenseDef } from './schema.ts';
+import type { SiteSpill } from './siteSpill.ts';
 import { freezeSnapshot } from './snapshotData.ts';
 import { type SolidBricks, testedBricks } from './solidBricks.ts';
 import type { SoundId } from './soundEvents.ts';
@@ -387,6 +388,8 @@ export interface ActorSystemOptions {
   meleeClasses: ReadonlyMap<string, MeleeClassDef>;
   /** The damage kinds those strikes name, whose rows scale each strike by the actor's attributes. */
   damageKinds: ReadonlyMap<string, DamageKindDef>;
+  siteSpills?: readonly SiteSpill[];
+  spillSupported?: (spill: SiteSpill) => boolean;
   hurtPlayer: (blow: ActorBlow) => void;
   /** The id is what a renderer keys its corpse on; the actor is already out of the store. */
   onDeath?: (id: EntityId, actor: Actor) => void;
@@ -715,6 +718,21 @@ export class ActorSystem {
 
   get acidPuddles(): readonly Readonly<AcidPuddleState>[] {
     return this.puddles.map(({ state }) => state);
+  }
+
+  get acidDisks(): AcidDisk[] {
+    const disks: AcidDisk[] = this.puddles.map(({ state, type }) => ({
+      pos: state.pos,
+      radiusMetres: type.acidSpit!.puddle.radiusMetres,
+      color: type.acidSpit!.presentation.color,
+      persistent: false,
+    }));
+    for (const spill of this.options.siteSpills ?? []) {
+      if (this.options.spillSupported?.(spill)) {
+        disks.push(spill);
+      }
+    }
+    return disks;
   }
 
   get acidGlobs(): readonly Readonly<AcidGlobState>[] {
@@ -2193,25 +2211,22 @@ export class ActorSystem {
   }
 
   private tickAcidPuddles(dt: number, player: PlayerSense): void {
+    for (const spill of this.options.siteSpills ?? []) {
+      this.acidContact(player, spill, this.options.spillSupported?.(spill) ? dt : 0);
+    }
     for (const { state: puddle, type } of this.puddles) {
-      const radius = type.acidSpit!.puddle.radiusMetres / this.options.blockSize;
-      const damage = puddle.damagePerSimSecond * Math.min(dt, puddle.remainingSimSeconds);
-      for (const region of ['leftLeg', 'rightLeg'] as const) {
-        const id = `acid-puddle:${puddle.id}:${region}`;
-        if (player.body && !player.seated && feetInAcidPuddle(player.body, puddle, radius) && damage > 0) {
-          this.options.onPlayerExposure?.({
-            id,
-            rate: puddle.damagePerSimSecond / 2,
-            cause: type.cause,
-            region,
-            kind: type.acidSpit!.puddle.damageKind,
-            touch: 'ground',
-          });
-        } else {
-          this.options.onPlayerLeaveExposure?.(id);
-        }
-      }
-      this.burnActorFeet(puddle, radius, damage, type.acidSpit!.puddle.damageKind);
+      this.acidContact(
+        player,
+        {
+          ...type.acidSpit!.puddle,
+          pos: puddle.pos,
+          id: `acid-puddle:${puddle.id}`,
+          persistent: false,
+          cause: type.cause,
+          damagePerSimSecond: puddle.damagePerSimSecond,
+        },
+        Math.min(dt, puddle.remainingSimSeconds),
+      );
       puddle.remainingSimSeconds = Math.max(0, puddle.remainingSimSeconds - dt);
       if (puddle.remainingSimSeconds === 0) {
         for (const region of ['leftLeg', 'rightLeg'] as const) {
@@ -2222,9 +2237,45 @@ export class ActorSystem {
     this.puddles = this.puddles.filter(({ state }) => state.remainingSimSeconds > 0);
   }
 
-  private burnActorFeet(puddle: Readonly<AcidPuddleState>, radius: number, damage: number, kind: DamageKind): void {
+  private acidContact(
+    player: PlayerSense,
+    puddle: Pick<SiteSpill, 'id' | 'pos' | 'cause' | 'damageKind' | 'radiusMetres' | 'damagePerSimSecond'> & {
+      persistent: boolean;
+    },
+    dt: number,
+  ): void {
+    const radius = puddle.radiusMetres / this.options.blockSize;
+    const damage = puddle.damagePerSimSecond * dt;
+    const kind = puddle.damageKind;
+    for (const region of ['leftLeg', 'rightLeg'] as const) {
+      const id = `${puddle.id}:${region}`;
+      if (damage > 0 && player.body && !player.seated && feetInAcidPuddle(player.body, puddle, radius)) {
+        this.options.onPlayerExposure?.({
+          id,
+          rate: puddle.damagePerSimSecond / 2,
+          cause: puddle.cause,
+          region,
+          kind,
+          touch: 'ground',
+        });
+      } else {
+        this.options.onPlayerLeaveExposure?.(id);
+      }
+    }
+    if (damage > 0) {
+      this.burnActorFeet(puddle, radius, damage, kind);
+    }
+  }
+
+  private burnActorFeet(
+    puddle: Pick<AcidDisk, 'pos' | 'persistent'>,
+    radius: number,
+    damage: number,
+    kind: DamageKind,
+  ): void {
     for (const [id, actor] of this.store.entries()) {
-      if (damage <= 0 || !feetInAcidPuddle(actor.body, puddle, radius)) {
+      // A boundary column can still show the pool while the actor cannot move away.
+      if ((puddle.persistent && actor.tier === 'unloaded') || !feetInAcidPuddle(actor.body, puddle, radius)) {
         continue;
       }
       const legs = (Object.keys(actor.regions) as ActorHitRegion[]).filter((region) =>

@@ -287,9 +287,36 @@ sweepGroup('Holdout relief', () => {
     ).toBe(true);
   });
 
-  it.each(SEEDS)('places every ask on a level, dry lot and reports no layout issue (seed %s)', (seed) => {
+  it.each(SEEDS)('places every required ask once and reports no layout issue (seed %s)', (seed) => {
     const { registry, scenario } = holdout();
-    const { layout } = composeLayout(seed, registry, scenario);
+    const { layout, composition } = composeLayout(seed, registry, scenario);
+    const places = scenario.asks.filter((ask) => ask.kind === 'place');
+    const plans = scenario.asks.filter((ask) => ask.kind === 'compound');
+    expect(places.length).toBeGreaterThan(0);
+    expect(plans.length).toBeGreaterThan(0);
+
+    const { buildings: origins, compounds } = composition;
+    expect(origins).toHaveLength(layout.buildings.length);
+    const placed = origins.flatMap((origin) => (origin.role === 'ask' ? [origin.ask] : []));
+    expect(placed.sort()).toEqual(places.map(({ id }) => id).sort());
+    expect(compounds.map(({ ask }) => ask).sort()).toEqual(plans.map(({ id }) => id).sort());
+
+    const children = origins.flatMap((origin, index) =>
+      origin.role === 'compound' ? [{ ...origin, building: layout.buildings[index]! }] : [],
+    );
+    expect(children).toHaveLength(plans.reduce((total, plan) => total + plan.children.length, 0));
+    for (const plan of plans) {
+      const { rect, turn } = compounds.find(({ ask }) => ask === plan.id)!;
+      const [width, depth] = plan.size;
+      expect([rect.x1 - rect.x0, rect.z1 - rect.z0], plan.id).toEqual(turn % 2 ? [depth, width] : plan.size);
+      const members = children.filter(({ ask }) => ask === plan.id);
+      expect(members.map(({ child }) => child).sort(), plan.id).toEqual(plan.children.map(({ id }) => id).sort());
+      for (const { child, building } of members) {
+        const { x0, z0, x1, z1 } = buildingFootprint(registry, building);
+        const contained = x0 >= rect.x0 && z0 >= rect.z0 && x1 <= rect.x1 && z1 <= rect.z1;
+        expect(contained, `${plan.id}/${child} stands inside the compound`).toBe(true);
+      }
+    }
     expect(authoredLayoutIssues(layout, registry)).toEqual([]);
   });
 

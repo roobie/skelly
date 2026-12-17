@@ -22,6 +22,7 @@ import type { FromMesher, MesherPort, MesherSource, ToMesher } from './mesherPro
 import { type MeshSource, MeshSources, type TerrainEditSource } from './meshSources.ts';
 import { SentChunks } from './sentChunks.ts';
 import { TerrainJobs, type TerrainWorkerOptions } from './terrainJobs.ts';
+import { VersionedSet } from './versionedSet.ts';
 import { discShape, shapeOffsets, type ViewShape, withinRadius } from './viewShape.ts';
 
 /** Column offsets within `radius` of the centre column, nearest first. */
@@ -159,7 +160,7 @@ export interface StreamerStats {
 export class Streamer {
   private readonly opts: StreamerOptions;
   private readonly occluders: Uint8Array;
-  private readonly generated = new Set<string>(); // resident column keys "cx,cz"
+  private readonly generated = new VersionedSet<string>(); // resident column keys "cx,cz"
   private readonly published = new Set<string>();
   private publishedPrefix = 0;
   /** Published columns whose ground `warmColumn` has yet to ready, by column key, oldest first. */
@@ -168,7 +169,10 @@ export class Streamer {
   private readonly completeColumns = new Set<string>();
   private readonly dirty = new DirtyChunks();
   private readonly versions = new Map<string, number>();
-  private readonly inFlight = new Set<string>();
+  private readonly inFlight = new VersionedSet<string>();
+  /** Missing-column counts by question, kept while the sets that answer them hold still. */
+  private readonly missingCounts = new Map<string, number>();
+  private missingCountsAt = -1;
   private readonly workers: MesherPort[] = [];
   private readonly sentChunks = new Map<MesherPort, SentChunks>();
   private readonly maxInFlight: number;
@@ -451,23 +455,38 @@ export class Streamer {
    * not generated, or with a chunk waiting for or being meshed. Zero means no holes.
    */
   unmeshedColumns(x: number, z: number, within: number): number {
-    return this.columnsMissing(x, z, within, (cx, cz) => this.columnMeshed(cx, cz));
+    return this.columnsMissing('meshed', x, z, within);
   }
 
   /** Columns within `within` chunks of (x, z) whose terrain is not generated yet. */
   ungeneratedColumns(x: number, z: number, within: number): number {
-    return this.columnsMissing(x, z, within, (cx, cz) => this.generated.has(`${cx},${cz}`));
+    return this.columnsMissing('generated', x, z, within);
   }
 
-  private columnsMissing(x: number, z: number, within: number, has: (cx: number, cz: number) => boolean): number {
+  /** The count for one question about one centre column and radius, kept until the generated, dirty or in-flight sets change. */
+  private columnsMissing(question: 'meshed' | 'generated', x: number, z: number, within: number): number {
+    const has = (cx: number, cz: number) =>
+      question === 'meshed' ? this.columnMeshed(cx, cz) : this.generated.has(`${cx},${cz}`);
+    const version = this.generated.version + this.dirty.version + this.inFlight.version;
+    if (version !== this.missingCountsAt) {
+      this.missingCounts.clear();
+      this.missingCountsAt = version;
+    }
     const pcx = toChunk(Math.floor(x));
     const pcz = toChunk(Math.floor(z));
+    const asked = `${question} ${pcx},${pcz} ${within}`;
+    const kept = this.missingCounts.get(asked);
+    if (kept !== undefined) {
+      return kept;
+    }
     let disc = this.discs.get(within);
     if (!disc) {
       disc = discOffsets(within);
       this.discs.set(within, disc);
     }
-    return disc.filter(([dx, dz]) => !has(pcx + dx, pcz + dz)).length;
+    const missing = disc.filter(([dx, dz]) => !has(pcx + dx, pcz + dz)).length;
+    this.missingCounts.set(asked, missing);
+    return missing;
   }
 
   private columnMeshed(cx: number, cz: number): boolean {

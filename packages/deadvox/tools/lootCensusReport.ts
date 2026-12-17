@@ -14,6 +14,9 @@ export interface CensusRoll {
 /** One loot point as the game stocks it for one seed, with the tiers that fed it. */
 export interface CensusPoint {
   readonly seed: number;
+  readonly placement: number;
+  /** Horizontal metres from spawn to the placed footprint's centre. */
+  readonly distance: number;
   /** The placed building's template or assembly id. */
   readonly building: string;
   /** What placed the building: a fill's pool, an ask, a compound; on a site with no composition, its kind. */
@@ -204,6 +207,111 @@ const section = (title: string, points: readonly CensusPoint[]): string[] => {
     ...(differing.length === 0 ? ['None.'] : differenceRows(differing)),
     '',
   ];
+};
+
+const BAND_METRES = 100;
+
+interface FocusGroup {
+  readonly point: CensusPoint;
+  readonly band: number;
+  readonly seeds: Set<number>;
+  readonly hits: Set<number>;
+  points: number;
+  hitPoints: number;
+  units: number;
+}
+
+const focusItem = (points: readonly CensusPoint[], item: string) => {
+  const groups = new Map<string, FocusGroup>();
+  const nearest = new Map<number, CensusPoint>();
+  let firstTier = '—';
+  for (const point of points) {
+    const { destinationClass, building, placedTier, distance, seed } = point;
+    const band = Math.floor(distance / BAND_METRES) * BAND_METRES;
+    const key = JSON.stringify([destinationClass, building, placedTier, band]);
+    let group = groups.get(key);
+    if (!group) {
+      group = { point, band, seeds: new Set(), hits: new Set(), points: 0, hitPoints: 0, units: 0 };
+      groups.set(key, group);
+    }
+    group.points += 1;
+    group.seeds.add(seed);
+    const rolls = point.rolls.filter((roll) => roll.item === item);
+    if (rolls.length === 0) {
+      continue;
+    }
+    firstTier = rolls[0]!.tier;
+    group.units += rolls.reduce((sum, roll) => sum + roll.count, 0);
+    group.hitPoints += 1;
+    group.hits.add(seed);
+    const best = nearest.get(seed);
+    if (!best || distance < best.distance || (distance === best.distance && point.placement < best.placement)) {
+      nearest.set(seed, point);
+    }
+  }
+  const sources = [...groups.values()]
+    .filter((group) => group.hitPoints)
+    .sort(
+      (a, b) =>
+        a.band - b.band ||
+        byText(a.point.destinationClass, b.point.destinationClass) ||
+        byText(a.point.building, b.point.building) ||
+        byText(a.point.placedTier, b.point.placedTier),
+    );
+  return { item, firstTier, nearest, sources };
+};
+
+export const renderFocusedCensus = ({ start, site, seeds, points }: CensusRun, items: readonly string[]): string => {
+  const results = items.map((item) => focusItem(points, item));
+  const lines = [
+    `# Loot sources: start ${start}, site ${site}, seeds ${seeds.join(', ')}`,
+    '',
+    'Rolls before furnishing, including authored stock. Hits count points once; all points include empty rolls.',
+    'Seed fractions use all requested seeds. Distances are horizontal from spawn to building centre, not routes.',
+    '',
+    '| item | first tier | units | hit/all points | hit seeds |',
+    '| --- | --- | --- | --- | --- |',
+  ];
+  for (const { item, firstTier, nearest, sources } of results) {
+    const units = sources.reduce((sum, row) => sum + row.units, 0);
+    const hits = sources.reduce((sum, row) => sum + row.hitPoints, 0);
+    lines.push(`| ${item} | ${firstTier} | ${units} | ${hits}/${points.length} | ${nearest.size}/${seeds.length} |`);
+  }
+  lines.push(
+    '',
+    '## Nearest hit by seed',
+    '',
+    '| item | seed | class | building | placement | metres |',
+    '| --- | --- | --- | --- | --- | --- |',
+  );
+  for (const { item, nearest } of results) {
+    for (const seed of seeds) {
+      const p = nearest.get(seed);
+      lines.push(
+        p
+          ? `| ${item} | ${seed} | ${p.destinationClass} | ${p.building} | ${p.placement} | ${p.distance.toFixed(1)} |`
+          : `| ${item} | ${seed} | miss | — | — | — |`,
+      );
+    }
+  }
+  lines.push(
+    '',
+    '## Groups with hits',
+    '',
+    'Bands include the lower bound only. Seeds with points count this group, not building placements.',
+    '',
+    '| item | class | building | placed tier | metres | units | hit/all points | hit seeds | seeds with points |',
+    '| --- | --- | --- | --- | --- | --- | --- | --- | --- |',
+  );
+  for (const { item, sources } of results) {
+    for (const group of sources) {
+      const { point, band, units, hitPoints, hits } = group;
+      lines.push(
+        `| ${item} | ${point.destinationClass} | ${point.building} | ${point.placedTier} | ${band}–${band + BAND_METRES} | ${units} | ${hitPoints}/${group.points} | ${hits.size}/${seeds.length} | ${group.seeds.size}/${seeds.length} |`,
+      );
+    }
+  }
+  return `${lines.join('\n')}\n`;
 };
 
 /** The census as Markdown: one section per seed, then the seeds summed, then every differing point. */
