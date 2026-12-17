@@ -181,10 +181,15 @@ jobs:
         if: ${{ inputs.shard == 'stages' }}
         timeout-minutes: 3
         run: npx playwright install firefox webkit
-      - name: Vehicle driving agreement (Node, Chromium, Firefox, WebKit)
+      # The driving, f64 and moving-body groups once shared one minute across their engines; a third each, kill included, keeps that total.
+      - name: Vehicle driving agreement (Node, Chromium)
         if: ${{ inputs.shard == 'stages' }}
         timeout-minutes: 1
-        run: node test/browser/vehicle-feasibility.mjs driving
+        run: timeout -k 2 18 node test/browser/vehicle-feasibility.mjs driving chromium
+      - name: Vehicle driving agreement (Node, WebKit)
+        if: ${{ inputs.shard == 'stages' }}
+        timeout-minutes: 1
+        run: timeout -k 2 18 node test/browser/vehicle-feasibility.mjs driving webkit
       - name: Vehicle arcade contact agreement (Node, Chromium)
         if: ${{ inputs.shard == 'stages' }}
         timeout-minutes: 1
@@ -221,14 +226,30 @@ jobs:
         if: ${{ inputs.shard == 'stages' }}
         timeout-minutes: 1
         run: node test/browser/vehicle-feasibility.mjs contact-jointed webkit
-      - name: Vehicle f64 schedule and restore agreement (Node, Chromium, Firefox, WebKit)
+      - name: Vehicle f64 schedule and restore agreement (Node, Chromium)
         if: ${{ inputs.shard == 'stages' }}
         timeout-minutes: 1
-        run: node test/browser/vehicle-feasibility.mjs f64
-      - name: Vehicle moving-body agreement (Node, Chromium, Firefox, WebKit)
+        run: timeout -k 2 18 node test/browser/vehicle-feasibility.mjs f64 chromium
+      - name: Vehicle f64 schedule and restore agreement (Node, Firefox)
         if: ${{ inputs.shard == 'stages' }}
         timeout-minutes: 1
-        run: node test/browser/vehicle-feasibility.mjs moving-body
+        run: timeout -k 2 18 node test/browser/vehicle-feasibility.mjs f64 firefox
+      - name: Vehicle f64 schedule and restore agreement (Node, WebKit)
+        if: ${{ inputs.shard == 'stages' }}
+        timeout-minutes: 1
+        run: timeout -k 2 18 node test/browser/vehicle-feasibility.mjs f64 webkit
+      - name: Vehicle moving-body agreement (Node, Chromium)
+        if: ${{ inputs.shard == 'stages' }}
+        timeout-minutes: 1
+        run: timeout -k 2 18 node test/browser/vehicle-feasibility.mjs moving-body chromium
+      - name: Vehicle moving-body agreement (Node, Firefox)
+        if: ${{ inputs.shard == 'stages' }}
+        timeout-minutes: 1
+        run: timeout -k 2 18 node test/browser/vehicle-feasibility.mjs moving-body firefox
+      - name: Vehicle moving-body agreement (Node, WebKit)
+        if: ${{ inputs.shard == 'stages' }}
+        timeout-minutes: 1
+        run: timeout -k 2 18 node test/browser/vehicle-feasibility.mjs moving-body webkit
       - name: Parked vehicle deterministic Rapier agreement (Node, Chromium, Firefox)
         if: ${{ inputs.shard == 'stages' }}
         timeout-minutes: 1
