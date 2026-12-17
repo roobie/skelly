@@ -51,6 +51,21 @@ const relativeNode = /^node \.\//;
 const expression = (body) => `\${{ ${body} }}`;
 
 /**
+ * Removes a leading `timeout`, its options and its duration.
+ * @param {string[]} words
+ */
+function dropTimeout(words) {
+  words.shift();
+  while (words[0]?.startsWith('-')) {
+    // `-k` and `-s` take a value; long options carry theirs after `=`.
+    if (['-k', '-s'].includes(words.shift() ?? '')) {
+      words.shift();
+    }
+  }
+  words.shift();
+}
+
+/**
  * @param {string} text
  * @returns {Stage}
  */
@@ -64,7 +79,7 @@ export function parseCommand(text) {
       const separator = word.indexOf('=');
       env[word.slice(0, separator)] = word.slice(separator + 1);
     } else if (word === 'timeout') {
-      words.splice(0, 2);
+      dropTimeout(words);
     } else if (word === 'xvfb-run') {
       words.splice(0, words[1] === '-a' ? 2 : 1);
     } else {

@@ -6,8 +6,10 @@ import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { launchChromium } from './chromium.mjs';
 import { createStageServer, listeningPort } from './stageServer.mjs';
-import { withEngine } from './vehicle-feasibility-browser.mjs';
+import { exitOnTimeout, withEngine } from './vehicle-feasibility-browser.mjs';
 import { CONTACT_GROUP_PREFIX, defaultGroups, FEASIBILITY_ENGINES } from './vehicle-feasibility-groups.mjs';
+
+exitOnTimeout();
 
 /**
  * @import { Browser } from 'playwright'

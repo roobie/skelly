@@ -66,6 +66,7 @@ describe('browser step time share', () => {
         run: {
           steps: [
             { name: 'wrapped below its minutes', 'timeout-minutes': 1, run: 'timeout 20 node stage.mjs' },
+            { name: 'killed after a grace', 'timeout-minutes': 1, run: 'timeout -k 2 18 node stage.mjs' },
             { name: 'wrapped above its minutes', 'timeout-minutes': 1, run: 'timeout 300 node stage.mjs' },
           ],
         },
@@ -75,6 +76,7 @@ describe('browser step time share', () => {
       [...stepLimits(workflow)],
       [
         ['wrapped below its minutes', 20],
+        ['killed after a grace', 20],
         ['wrapped above its minutes', 60],
       ],
     );

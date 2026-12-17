@@ -2,6 +2,9 @@ import process from 'node:process';
 
 /** @import { Browser } from 'playwright' */
 
+/** The shell's code for a process ended by SIGTERM. */
+const SIGTERM_EXIT_CODE = 143;
+
 /**
  * @template T
  * @param {string} engine
@@ -21,8 +24,19 @@ async function timedPhase(engine, phase, work) {
 }
 
 /**
- * Launches an engine's browser, runs a probe in it and closes it. Each phase is logged as it starts, because a step
- * killed at its bound prints no error: the last phase line names the engine and the phase that stalled.
+ * Ends the stage at once on SIGTERM, the signal a step's `timeout` wrapper sends at its bound. Playwright's own SIGTERM
+ * handler only starts a graceful close, which a wedged browser can hold up; exiting instead runs Playwright's exit
+ * handler, which kills each browser's detached process group.
+ */
+export function exitOnTimeout() {
+  process.once('SIGTERM', () => process.exit(SIGTERM_EXIT_CODE));
+}
+
+/**
+ * Launches an engine's browser, runs a probe in it and closes it. Each phase is logged as it starts and as it ends,
+ * because a step killed at its bound prints no error. A phase that started without ending is evidence of where the time
+ * went; a stall outside the browser phases, as in Node setup or server shutdown, leaves none, so the lines do not
+ * always locate it.
  * @template T
  * @param {string} engine
  * @param {() => Promise<Browser>} launch

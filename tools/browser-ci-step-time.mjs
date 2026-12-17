@@ -12,10 +12,11 @@ import { parse } from 'yaml';
 const WARNING_SHARE = 0.75;
 const JOBS_PAGE_SIZE = 100;
 /** A `timeout` wrapper bounds a step in seconds, below the whole minutes `timeout-minutes` allows. */
-const timeoutWrapper = /^timeout (\d+) /;
+const timeoutWrapper = /^timeout (?:-k (\d+) )?(\d+) /;
 
 /**
- * Each named step's tighter bound in seconds: its `timeout-minutes`, or the `timeout` wrapper on its command.
+ * Each named step's tighter bound in seconds: its `timeout-minutes`, or the `timeout` wrapper on its command, whose
+ * bound runs until its kill after the grace that `-k` gives.
  * @param {Workflow} workflow
  * @returns {Map<string, number>}
  */
@@ -25,7 +26,8 @@ export function stepLimits(workflow) {
   for (const { steps = [] } of Object.values(workflow.jobs)) {
     for (const { name, run = '', 'timeout-minutes': minutes } of steps) {
       if (name !== undefined && typeof minutes === 'number') {
-        const wrapped = Number(run.match(timeoutWrapper)?.[1] ?? Number.POSITIVE_INFINITY);
+        const [, grace = '0', duration] = run.match(timeoutWrapper) ?? [];
+        const wrapped = duration === undefined ? Number.POSITIVE_INFINITY : Number(duration) + Number(grace);
         limits.set(name, Math.min(minutes * 60, wrapped));
       }
     }

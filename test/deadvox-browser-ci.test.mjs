@@ -54,6 +54,8 @@ const playwrightInstallCommand = /\bnpx playwright install(?:\s|$)/;
 const withDepsFlag = /--with-deps\b/;
 const viteBuildCommand = /\bvite build\b/;
 const validateCommand = /\bnpm run validate\b|\bsrc\/cli\/validate\.ts\b/;
+const timeoutSeconds = /^timeout (?:-\S+(?: \d+)? )*(\d+) /;
+const killingTimeout = /^timeout -k \d+ /;
 const handPickedInstallCommand = /\bnpm (?:ci|install)\b|\b(?:jsonnet|assets|workflows):setup\b|\bsubmodule update\b/;
 
 const partitionFixture = () => ({
@@ -231,6 +233,23 @@ describe('deadvox browser CI coverage', () => {
       env: { SAVE_AUTOSAVE_ONLY: '1' },
       command: 'node test/browser/x.mjs',
     });
+    assert.deepEqual(parseCommand('timeout -k 2 18 node test/browser/x.mjs a b'), {
+      env: {},
+      command: 'node test/browser/x.mjs a b',
+    });
+  });
+
+  it('kills a browser step whose timeout wrapper is tighter than its step limit, once a short grace runs out', () => {
+    /** @type {{ steps: (import('./browser-ci-manifest.mjs').WorkflowStep & { 'timeout-minutes'?: number })[] }} */
+    const { steps } = parse(readFileSync(join(ROOT, '.github/workflows/deadvox-browser.yml'), 'utf8')).jobs.run;
+    const tighter = steps.filter(({ run = '', 'timeout-minutes': minutes = 0 }) => {
+      const [, seconds] = run.match(timeoutSeconds) ?? [];
+      return seconds !== undefined && Number(seconds) < minutes * 60;
+    });
+    assert.ok(tighter.length > 0, 'the workflow has steps bounded below their minutes');
+    for (const { name, run = '' } of tighter) {
+      assert.match(run, killingTimeout, `${name} escalates to a kill`);
+    }
   });
 
   it('selects stages from actual browser command content', () => {
