@@ -3,6 +3,8 @@ import { day, fixture, notSiteDefault } from '../../../../tools/content/lib/star
 
 // The look's long-life charger and cell (`long-life-charger.jsonnet`): a charging job outlasts a slow walkthrough.
 const CHARGER = 'charger_look_charger';
+// The idle and switched-off chargers are the ones watched finishing, so their cells are a minute of charging short.
+const NEARLY_FULL = 0.999;
 const cell = (charge: number, charging?: true) => [
   { item: 'charger_look_cell', charge, placement: 'container', ...(charging && { charging }) },
 ];
@@ -54,9 +56,9 @@ export default {
         T: { furniture: 'turbo_generator', fixed: true },
         B: { furniture: 'main_breaker', fixed: true },
         A: { furniture: CHARGER, items: cell(0.4, true) },
-        I: { furniture: CHARGER, items: cell(0.5) },
+        I: { furniture: CHARGER, items: cell(NEARLY_FULL) },
         E: { furniture: CHARGER },
-        S: { furniture: CHARGER, items: cell(0.7, true) },
+        S: { furniture: CHARGER, items: cell(NEARLY_FULL, true) },
         F: { furniture: CHARGER, items: cell(1) },
       },
       layers: [

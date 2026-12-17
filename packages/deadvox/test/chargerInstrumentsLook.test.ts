@@ -1,3 +1,4 @@
+import { simTimestamp } from '@skelly/engine/internal/core/time.ts';
 import { batteryCharge, batteryEnergy } from '@skelly/engine/inventory';
 import { bundledModIdsFromUrl, selectBundledMods, startModFromUrl } from '@skelly/engine/packs';
 import { configFromUrl, createSession, IDLE, requireStart } from '@skelly/engine/session';
@@ -14,6 +15,8 @@ import { withReusedBuilds } from './bundledContentReuse.ts';
 import { quietMesherSource } from './fixtures/quietMesherSource.ts';
 
 const WALKTHROUGH_SECONDS = 30 * 60;
+/** How long the README has the player wait for a charge to finish. */
+const FINISH_WINDOW_SECONDS = 60;
 
 it('opens the charger look with each pad reading the state its template stages', () => {
   const query = new URLSearchParams({ 'start-mod': manifest.id });
@@ -188,4 +191,32 @@ it('opens the charger look with each pad reading the state its template stages',
   const [darkLamp] = within('charger_look_blackout').filter((entity) => entity.type === 'electric_lamp');
   expect(power!.control(darkLamp!)).toMatchObject({ enabled: true, supply: 'noSupply' });
   expect(shines(darkLamp!)).toBe(false);
+
+  // The chargers the README has the player watch finish complete within its window once started or switched on.
+  const finishesAfter = (entity: (typeof pad)[number], act: () => void) => {
+    // The player walks up to it first, as the README has them do.
+    session.body.pos = [entity.pos[0] + 0.5, entity.pos[1], entity.pos[2] + 1.5];
+    expect(session.inventory.canReachEntity(entity), 'the player stands at the charger').toBe(true);
+    act();
+    for (let seconds = 0; seconds < FINISH_WINDOW_SECONDS; seconds += 1) {
+      step(1);
+      if (!read(entity).reading.job) {
+        const { energy, capacity } = batteryCharge(registry, read(entity).cell!)!;
+        return energy >= capacity;
+      }
+    }
+    return false;
+  };
+  expect(
+    finishesAfter(pad[1]!, () =>
+      power!.chargers!.start(simTimestamp(session.sim.time), power!.chargerId(pad[1]!)!, read(pad[1]!).cell!),
+    ),
+    'the idle charger fills its cell within the window after START',
+  ).toBe(true);
+  expect(
+    finishesAfter(pad[3]!, () =>
+      power!.network.setEnabled(simTimestamp(session.sim.time), power!.control(pad[3]!)!.id, true),
+    ),
+    'the switched-off charger fills its cell within the window once switched on',
+  ).toBe(true);
 });

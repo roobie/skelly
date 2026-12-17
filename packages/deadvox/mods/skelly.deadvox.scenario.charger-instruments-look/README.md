@@ -12,7 +12,9 @@ Open the [daylight start](/?start-mod=skelly.deadvox.scenario.charger-instrument
 world and differs only in the hour.
 
 The chargers here are the household charger holding a long-life cell, so a charging job still runs when a slow
-walkthrough reaches it; a real rechargeable cell fills within minutes and would leave its lamp dark.
+walkthrough reaches it; a real rechargeable cell fills within minutes and would leave its lamp dark. The two chargers
+whose job BR starts or resumes, the idle one and the switched-off one, hold a cell a minute short of full, so the
+end of a job can be watched; every other job outlasts the walkthrough.
 
 Use the HUD toggle for an unobstructed view. Look down at each charger: the cell lies in its cradle, the E to F dial
 shows how full it is, the rocker is marked O and I, and START and the CHARGE lamp sit beside it. A charger that
@@ -26,7 +28,8 @@ order below.
    is lit. The dial needle sits where each cell's charge is, and it moves while the first one charges.
 2. Aim at the rocker and use it: the charger switches off and on without opening it. Aim at START and use it: the
    idle loaded charger starts, START sits in, and use again stops the job. The full and the empty charger offer no
-   START, and the aim at it opens the charger instead. START pops out when a charging cell fills.
+   START, and the aim at it opens the charger instead. START pops out when a charging cell fills: within about a
+   minute of starting the idle charger, or of switching on the one that holds a job but is off.
 3. While a charger is wired in, its flex runs from the charger to the edge of its cell, with the plug seated. The
    yard to the side of the plant has no wiring: its charger holds a job, its lamp is dark and its flex lies slack
    with the plug on the floor beside it.

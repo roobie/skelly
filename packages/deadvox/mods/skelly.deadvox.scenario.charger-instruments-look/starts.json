@@ -351,7 +351,7 @@
           "furniture": "charger_look_charger",
           "items": [
             {
-              "charge": 0.5,
+              "charge": 0.999,
               "item": "charger_look_cell",
               "placement": "container"
             }
@@ -361,7 +361,7 @@
           "furniture": "charger_look_charger",
           "items": [
             {
-              "charge": 0.7,
+              "charge": 0.999,
               "charging": true,
               "item": "charger_look_cell",
               "placement": "container"
