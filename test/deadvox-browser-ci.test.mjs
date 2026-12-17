@@ -198,13 +198,13 @@ describe('deadvox browser CI coverage', () => {
     assert.ok(Object.hasOwn(deadvoxWorkflow.jobs.check, 'timeout-minutes'), 'aggregate check has a finite job bound');
   });
 
-  it('runs each feasibility group in its own bounded Chromium-shard step', () => {
+  it('runs each feasibility group and engine in its own bounded stages-shard step', () => {
     /** @type {{ steps: (import('./browser-ci-manifest.mjs').WorkflowStep & { 'timeout-minutes'?: number })[] }} */
     const { steps } = parse(readFileSync(join(ROOT, '.github/workflows/deadvox-browser.yml'), 'utf8')).jobs.run;
     const groups = browserStages['test:browser:feasibility'];
     assert.ok(groups && groups.length > 1, 'the local default expands into separate CI groups');
     for (const { command } of groups) {
-      const matching = steps.filter(({ run }) => run === command);
+      const matching = steps.filter(({ run = '' }) => parseCommand(run).command === command);
       assert.equal(matching.length, 1, `${command} has a step of its own`);
       const [step] = matching;
       assert.ok(step);
@@ -216,13 +216,13 @@ describe('deadvox browser CI coverage', () => {
   it('launches one browser engine per feasibility step, so a stalled engine cannot spend the bound of another', () => {
     /** @type {{ steps: import('./browser-ci-manifest.mjs').WorkflowStep[] }} */
     const { steps } = parse(readFileSync(join(ROOT, '.github/workflows/deadvox-browser.yml'), 'utf8')).jobs.run;
-    const feasibilitySteps = steps.filter(({ run = '' }) =>
-      run.startsWith('node test/browser/vehicle-feasibility.mjs'),
-    );
-    assert.ok(feasibilitySteps.length > 0, 'the workflow runs the feasibility stage');
-    for (const { run = '' } of feasibilitySteps) {
-      const engines = run.split(' ').filter((word) => FEASIBILITY_ENGINES.includes(word));
-      assert.equal(engines.length, 1, `${run} names exactly one browser engine`);
+    const feasibilityCommands = steps
+      .map(({ run = '' }) => parseCommand(run).command)
+      .filter((command) => command.startsWith('node test/browser/vehicle-feasibility.mjs'));
+    assert.ok(feasibilityCommands.length > 0, 'the workflow runs the feasibility stage');
+    for (const command of feasibilityCommands) {
+      const engines = command.split(' ').filter((word) => FEASIBILITY_ENGINES.includes(word));
+      assert.equal(engines.length, 1, `${command} names exactly one browser engine`);
     }
   });
 

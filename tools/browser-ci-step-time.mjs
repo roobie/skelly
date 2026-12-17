@@ -4,14 +4,18 @@ import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 
-/** @typedef {{ jobs: Record<string, { steps?: { name?: string, 'timeout-minutes'?: unknown }[] }> }} Workflow */
+/** @typedef {{ name?: string, run?: string, 'timeout-minutes'?: unknown }} WorkflowStep */
+/** @typedef {{ jobs: Record<string, { steps?: WorkflowStep[] }> }} Workflow */
 /** @typedef {{ name: string, conclusion: string | null, startedAt: string | null, completedAt: string | null }} JobStep */
-/** @typedef {{ name: string, seconds: number, limitMinutes: number, share: number }} StepShare */
+/** @typedef {{ name: string, seconds: number, limitSeconds: number, share: number }} StepShare */
 
 const WARNING_SHARE = 0.75;
 const JOBS_PAGE_SIZE = 100;
+/** A `timeout` wrapper bounds a step in seconds, below the whole minutes `timeout-minutes` allows. */
+const timeoutWrapper = /^timeout (\d+) /;
 
 /**
+ * Each named step's tighter bound in seconds: its `timeout-minutes`, or the `timeout` wrapper on its command.
  * @param {Workflow} workflow
  * @returns {Map<string, number>}
  */
@@ -19,9 +23,10 @@ export function stepLimits(workflow) {
   /** @type {Map<string, number>} */
   const limits = new Map();
   for (const { steps = [] } of Object.values(workflow.jobs)) {
-    for (const { name, 'timeout-minutes': minutes } of steps) {
+    for (const { name, run = '', 'timeout-minutes': minutes } of steps) {
       if (name !== undefined && typeof minutes === 'number') {
-        limits.set(name, minutes);
+        const wrapped = Number(run.match(timeoutWrapper)?.[1] ?? Number.POSITIVE_INFINITY);
+        limits.set(name, Math.min(minutes * 60, wrapped));
       }
     }
   }
@@ -35,12 +40,12 @@ export function stepLimits(workflow) {
  */
 export function stepShares(limits, steps) {
   return steps.flatMap(({ name, conclusion, startedAt, completedAt }) => {
-    const limitMinutes = limits.get(name);
-    if (limitMinutes === undefined || conclusion === 'skipped' || !startedAt || !completedAt) {
+    const limitSeconds = limits.get(name);
+    if (limitSeconds === undefined || conclusion === 'skipped' || !startedAt || !completedAt) {
       return [];
     }
     const seconds = (Date.parse(completedAt) - Date.parse(startedAt)) / 1000;
-    return [{ name, seconds, limitMinutes, share: seconds / (limitMinutes * 60) }];
+    return [{ name, seconds, limitSeconds, share: seconds / limitSeconds }];
   });
 }
 
@@ -48,8 +53,8 @@ export function stepShares(limits, steps) {
 export const isNearLimit = ({ share }) => share > WARNING_SHARE;
 
 /** @param {StepShare} share */
-const formatShare = ({ name, seconds, limitMinutes, share }) =>
-  `${name} used ${Math.round(share * 100)}% of its ${limitMinutes}-minute limit (${seconds} s)`;
+const formatShare = ({ name, seconds, limitSeconds, share }) =>
+  `${name} used ${Math.round(share * 100)}% of its ${limitSeconds} s limit (${seconds} s)`;
 
 /** @param {string} text */
 const escapeCommand = (text) => text.replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A');

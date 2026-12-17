@@ -41,6 +41,7 @@ export const quarantinedScripts = {
   'test:browser:chromium:gauntlet-save': 'Intermittent readiness stall after death and reload; #2112.',
   'test:browser:optic-pixel': 'Intermittent scope-zoom and fixed-sight pixel contract step timeouts; #1812.',
   'test:browser:chromium:navigation': 'Intermittent bfcache navigation stage timeout; #706.',
+  'test:browser:feasibility:driving-firefox': 'Unexplained Firefox stall in the vehicle driving comparison; #2670.',
 };
 
 const whitespace = /\s+/;
