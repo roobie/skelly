@@ -7,7 +7,7 @@ import { build, preview } from 'vite';
 import { readHash, writeHash } from '../src/hashState.ts';
 import { gameUrl, inlineStartMod } from '../test/browser/gameUrl.mjs';
 import { hostGpuArgs } from '../test/browser/stage-mode.mjs';
-import { watchPageErrors } from './perf-baseline-page.mjs';
+import { waitForFrames, watchPageErrors } from './perf-baseline-page.mjs';
 import { rankProfile, summarize } from './perf-baseline-stats.mjs';
 import { traceCapture } from './perf-baseline-trace.mjs';
 
@@ -48,7 +48,7 @@ import { traceCapture } from './perf-baseline-trace.mjs';
 /** @typedef {{ status?: string }} SkyReport */
 /** @typedef {typeof globalThis & { perfBaseline: AttachedPerfBaseline }} AttachedPage */
 
-const { chromium } = await import('playwright');
+const { chromium, errors: playwrightErrors } = await import('playwright');
 const softwareRenderer = /swiftshader|llvmpipe|software|lavapipe/i;
 
 /**
@@ -248,7 +248,7 @@ try {
     channel: 'chromium',
     headless: false,
     ...(options.executable ? { executablePath: options.executable } : {}),
-    // A headful window covered by another one would otherwise stop animation frames, and no frame would be measured.
+    // A headful window covered by another one may stop animation frames, so no frame would be measured.
     args: [
       ...hostGpuArgs,
       '--disable-backgrounding-occluded-windows',
@@ -289,54 +289,50 @@ try {
      * (a hidden or occluded window), play stopped running them, or frames are only slow. Say which.
      * @param {number} count
      */
-    const waitForRecords = async (count) => {
-      try {
-        await waitFor(
-          (wanted) => /** @type {AttachedPage} */ (globalThis).perfBaseline.records.length >= wanted,
-          count,
-          { timeout: config.timeoutMs },
-        );
-      } catch (error) {
-        if (!(error instanceof Error) || error.name !== 'TimeoutError') {
-          throw error;
-        }
-        const stall = await page.evaluate(async () => {
-          const perf = /** @type {AttachedPage} */ (globalThis).perfBaseline;
-          const before = perf.records.length;
-          const animationFrames = await Promise.race([
-            new Promise((done) => {
-              let ticks = 0;
-              let probing = true;
-              const tick = () => {
-                ticks += 1;
-                if (probing) {
-                  requestAnimationFrame(tick);
-                }
-              };
-              requestAnimationFrame(tick);
-              setTimeout(() => {
-                probing = false;
-                done(ticks);
-              }, 2000);
-            }),
-            new Promise((done) => setTimeout(() => done(0), 3000)),
-          ]);
-          return {
-            records: before,
-            recordsInProbe: perf.records.length - before,
-            animationFramesInProbe: animationFrames,
-            visibility: document.visibilityState,
-            focused: document.hasFocus(),
-          };
-        });
-        throw new Error(
-          `Only ${stall.records} of ${count} frames in ${config.timeoutMs} ms: ${JSON.stringify(stall)}`,
-          {
-            cause: error,
-          },
-        );
-      }
-    };
+    const waitForRecords = (count) =>
+      waitForFrames({
+        frames: () =>
+          page.waitForFunction(
+            (wanted) => /** @type {AttachedPage} */ (globalThis).perfBaseline.records.length >= wanted,
+            count,
+            { timeout: config.timeoutMs },
+          ),
+        isWaitTimeout: (error) => error instanceof playwrightErrors.TimeoutError,
+        probe: () =>
+          page.evaluate(async () => {
+            const perf = /** @type {AttachedPage} */ (globalThis).perfBaseline;
+            const before = perf.records.length;
+            let ticks = 0;
+            let probing = true;
+            const tick = () => {
+              ticks += 1;
+              if (probing) {
+                requestAnimationFrame(tick);
+              }
+            };
+            requestAnimationFrame(tick);
+            await new Promise((done) => setTimeout(done, 2000));
+            probing = false;
+            return {
+              records: before,
+              recordsInProbe: perf.records.length - before,
+              animationFramesInProbe: ticks,
+              visibility: document.visibilityState,
+              focused: document.hasFocus(),
+            };
+          }),
+        pageFailed,
+        probeDeadlineMs: 5000,
+        report: (stall, cause) =>
+          new Error(
+            `Fewer than ${count} frames in ${config.timeoutMs} ms: ${
+              stall === 'unanswered'
+                ? 'the page did not answer a probe, so its event loop is stalled'
+                : JSON.stringify(stall)
+            }`,
+            { cause },
+          ),
+      });
     await page.addInitScript((count) => {
       globalThis.addEventListener('mousemove', (event) => event.stopImmediatePropagation(), true);
       if (count) {
