@@ -203,7 +203,9 @@ const frameWait = (parts) =>
     report: (stall) => new Error(`stall: ${stall}`),
     ...parts,
   }).then(
-    () => assert.fail('the wait resolved'),
+    () => {
+      throw new Error('the wait resolved');
+    },
     (error) => /** @type {Error} */ (error),
   );
 
