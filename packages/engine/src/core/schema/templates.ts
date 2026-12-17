@@ -95,6 +95,18 @@ export const GroundLootSupplySchema = union([
 
 export type GroundLootSupply = InferOutput<typeof GroundLootSupplySchema>;
 
+const SpillSchema = strictObject({
+  chance: Fraction,
+  wear: Fraction,
+  radiusMetres: Positive,
+  damagePerSimSecond: Positive,
+  damageKind: Id,
+  color: Color,
+  rimColor: Color,
+  cause: pipe(string(), nonEmpty()),
+});
+export type SpillDef = InferOutput<typeof SpillSchema>;
+
 /** A palette entry that isn't a plain block. */
 const PaletteThingSchema = pipe(
   strictObject({
@@ -116,6 +128,7 @@ const PaletteThingSchema = pipe(
     fixed: optional(literal(true)),
     /** A worn share in place of the piece's seeded wear roll, so a fixture can stand a piece at a known condition. */
     wear: optional(Fraction),
+    spill: optional(SpillSchema),
     /** Stock every copy of this piece always holds, beside its table's roll. */
     items: optional(pipe(array(omit(FixedLootItem, ['key'])), nonEmpty())),
     /** An actor type that may stand here; the cell itself is air. */
@@ -131,6 +144,7 @@ const PaletteThingSchema = pipe(
     (e) => [e.furniture, e.spawn, e.ground, e.groundLoot].filter((part) => part !== undefined).length === 1,
     'needs exactly one of "furniture", "spawn", "ground" or "groundLoot"',
   ),
+  check((e) => !e.spill || (Boolean(e.furniture) && !e.tip), 'a spill needs upright furniture'),
   check((e) => e.spawn !== undefined || e.window === undefined, '"window" only goes with "spawn"'),
   check((e) => e.spawn !== undefined || e.outfitMix === undefined, '"outfitMix" only goes with "spawn"'),
   check(

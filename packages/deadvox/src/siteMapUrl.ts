@@ -1,5 +1,6 @@
 import { bundledModIdsFromUrl, type StartModRequest, startModFromUrl } from '@skelly/engine/packs';
 import type { SiteMapView } from '@skelly/presentation/siteMap';
+import { type Need, parseNeed } from './siteMapSearch.ts';
 import { mapWorldShape } from './siteMapWorld.ts';
 
 const DEFAULT_SEED = 73;
@@ -8,7 +9,7 @@ const INT32_MAX = 2 ** 31 - 1;
 const WHOLE_NUMBER = /^[-+]?\d+$/;
 
 /** The layers a review can switch on over the footprints, in the order the URL and the panel list them. */
-export const MAP_LAYERS = ['grid', 'rings', 'anchors', 'roaming', 'occupants'] as const;
+export const MAP_LAYERS = ['grid', 'rings', 'anchors', 'roaming', 'occupants', 'cover'] as const;
 export type MapLayer = (typeof MAP_LAYERS)[number];
 
 /** The known layers a `layers` value names, in their own order; unknown names are dropped. */
@@ -67,6 +68,8 @@ export interface SiteMapState {
   layers: MapLayer[];
   /** The seed sweep the link runs, or why its range is refused; absent from the URL, none. */
   sweep: SweepRange | { refused: string } | undefined;
+  /** The requirements the link authors, each as its repeated `need` value reads, or why it is refused. */
+  needs: (Need | { refused: string })[];
   mods: string[];
   startMod: StartModRequest | undefined;
   /** Overrides the start's; absent keeps it. */
@@ -96,6 +99,7 @@ export const readSiteMapUrl = (params: URLSearchParams): SiteMapState => {
     view: params.get('view') === 'satellite' ? 'satellite' : 'topographic',
     layers: readLayers(params.get('layers')),
     sweep: params.has('sweep') ? parseSweep(params.get('sweep')!) : undefined,
+    needs: params.getAll('need').map(parseNeed),
     mods: bundledModIdsFromUrl(params),
     startMod: startModFromUrl(params),
     ...mapWorldShape(params),

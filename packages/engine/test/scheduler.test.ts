@@ -164,7 +164,7 @@ describe('Rng', () => {
 
   it('differs between seeds and ids', () => {
     expect(Rng.stream(3, 'loot').next()).not.toBe(Rng.stream(4, 'loot').next());
-    expect(Rng.stream(3, 'loot').next()).not.toBe(Rng.stream(3, 'zombies').next());
+    expect(Rng.stream(3, 'loot').next()).not.toBe(Rng.stream(3, 'actors').next());
   });
 
   it('draws integers across the whole inclusive range', () => {

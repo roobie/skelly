@@ -1,7 +1,7 @@
 import type { Registry } from '@skelly/engine/content';
 import { BindingRegistry, type ReplayActionPayload } from '@skelly/engine/input';
 import { SAVE_SCHEMA_VERSION } from '@skelly/engine/internal/core/saveFormat.ts';
-import { batteryEnergy, toHands } from '@skelly/engine/inventory';
+import { batteryEnergy, claimed, toHands } from '@skelly/engine/inventory';
 import { decodeSave, encodeSave } from '@skelly/engine/save';
 import { chargerPanel } from '@skelly/presentation/internal/ui/chargerPanel.ts';
 import { InventoryScreen } from '@skelly/presentation/internal/ui/inventoryScreen.ts';
@@ -26,6 +26,7 @@ const queueMove = (
 };
 
 export const mountChargerFlow = async (base: Registry, root: HTMLElement) => {
+  const { consumerSupply, charger } = claimed(base.ui, 'interface')!.screenText;
   const figures = await fetchActorFigureFiles(base, productAssets.figures);
   let runtime = createChargerSession(base, figures);
   let screen: InventoryScreen;
@@ -117,7 +118,7 @@ export const mountChargerFlow = async (base: Registry, root: HTMLElement) => {
       const bytes = await encodeSave(runtime.snapshot(), {
         generation: 1,
         version,
-        worldOptions: { blockSize: 0.5, site: 'forest', storeys: 1, density: 0.75 },
+        worldOptions: { blockSize: 0.5, startId: 'forest', site: 'forest', storeys: 1, density: 0.75 },
       });
       const saved = await decodeSave(bytes, {
         version,
@@ -131,6 +132,7 @@ export const mountChargerFlow = async (base: Registry, root: HTMLElement) => {
       const item = runtime.session.inventory.itemByUid(cell.uid)!;
       return {
         energy: batteryEnergy(runtime.registry, item),
+        labels: { off: consumerSupply.off, running: charger.running },
         uid: item.uid,
         active: Boolean(runtime.entity!.charging),
         enabled: runtime.session.power!.control(runtime.entity!)!.enabled,

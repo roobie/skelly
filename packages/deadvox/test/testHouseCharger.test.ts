@@ -24,6 +24,7 @@ it('lets a player charge a nearby rechargeable cell from the test-house spawn', 
     start: config.start,
     spawn: start.position,
     powerDevices: source.powerDevices,
+    powerRegions: source.powerRegions,
     ready: () => true,
     controls: {
       active: () => true,

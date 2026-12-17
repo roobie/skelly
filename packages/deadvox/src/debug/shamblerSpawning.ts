@@ -13,7 +13,7 @@ export interface SpawnContext {
   readonly actors: ActorSystem;
 }
 
-/** Places as many requested zombies as fit, clear of the player, each other, and solid world. */
+/** Places as many requested actors as fit, clear of the player, each other, and solid world. */
 export const spawnActorType = (
   { engine, queries, player, actors }: SpawnContext,
   options: { readonly typeId: string; readonly count: number },

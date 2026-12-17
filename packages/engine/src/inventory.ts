@@ -1,5 +1,11 @@
 export { claimed, claimedId } from './core/capabilities.ts';
-export { batteryCapacityMicrojoules, batteryEnergy, CONSUMABLE_SLOT } from './core/consumable.ts';
+export {
+  batteryCapacityMicrojoules,
+  batteryCharge,
+  batteryEnergy,
+  CONSUMABLE_SLOT,
+  chargerCells,
+} from './core/consumable.ts';
 export {
   canUnloadConsumable,
   deviceInHands,

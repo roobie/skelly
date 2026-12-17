@@ -59,9 +59,14 @@ breach.breaking(shape.colliding({
         { position: [0.6, 0.075, 0.545], size: [0.02, 0.006, 0.02], color: '#6a2a22' },
         { position: [0.49, 0, 0], size: [0.02, 0.015, 0.41], color: '#1b1b1b' },
       ],
-      container: { pockets: [{ grid: [1, 1], handlingSimSeconds: 1 }] },
+      // The pocket admits one cell, and the charger takes exactly what the pocket admits.
+      container: {
+        pockets: [{ grid: [1, 1], handlingSimSeconds: 1 }],
+        accepts: ['rechargeable_aa_battery'],
+        maxCount: 1,
+      },
       power: { device: 'portable_battery_charger', fuelLitres: 0, enabled: true },
-      charger: { batteries: ['rechargeable_aa_battery'], pocket: 0, efficiency: 0.75 },
+      charger: { pocket: 0, efficiency: 0.75 },
     },
   ],
 }))

@@ -3,6 +3,7 @@ import { claimed } from '@skelly/engine/internal/core/capabilities.ts';
 import { RampGround } from '@skelly/engine/internal/core/rampGround.ts';
 import { World } from '@skelly/engine/internal/core/world.ts';
 import { Inventory } from '@skelly/engine/inventory';
+import type { Vec3 } from '@skelly/engine/world';
 import { CorpseFigures, type RestingGround } from '@skelly/presentation/internal/render/corpseFigures.ts';
 import type { ModelLibrary } from '@skelly/presentation/render';
 import { Box3, type BufferGeometry, Mesh, type Object3D, Vector3 } from 'three';
@@ -163,7 +164,7 @@ describe('saved human drawing', () => {
       part: (id: string) => (clothed || !wornModels.includes(id) ? models.part(id) : undefined),
       partLook: (...args: Parameters<ModelLibrary['partLook']>) => (clothed ? models.partLook(...args) : undefined),
     } as unknown as ModelLibrary & { version: number };
-    const { inventory } = furnish();
+    const { inventory, record } = furnish();
     const corpses = new CorpseFigures(BLOCK_SIZE, registry, loading);
     corpses.sync(inventory);
     const [before] = corpses.group.children;
@@ -174,6 +175,7 @@ describe('saved human drawing', () => {
     loading.version += 1;
     corpses.sync(inventory);
     expect(corpses.group.children[0]).not.toBe(before);
+    expect(corpses.group.children[0]!.position.x).toBeCloseTo(record.body.pos[0] * BLOCK_SIZE, 6);
     corpses.dispose();
   });
 
@@ -202,6 +204,80 @@ describe('saved human drawing', () => {
     expect(fall(laid)).toBe(fall(level));
     level.dispose();
     laid.dispose();
+  });
+
+  describe('placement', () => {
+    /** Level ground that counts how often it is asked, with a support version the test moves. */
+    const countedGround = () => {
+      const state = { asked: 0, version: 0 };
+      const ground: RestingGround = {
+        isSolid: () => {
+          state.asked += 1;
+          return false;
+        },
+        slopes: () => undefined,
+        version: () => state.version,
+      };
+      return { state, ground };
+    };
+    /** Syncs and returns how many times the ground was asked meanwhile. */
+    const askedBy = (state: { asked: number }, sync: () => void): number => {
+      const before = state.asked;
+      sync();
+      return state.asked - before;
+    };
+
+    it('samples no ground on a second sync with nothing changed, and again when the support version moves', () => {
+      const { state, ground } = countedGround();
+      const { inventory } = furnish();
+      const corpses = new CorpseFigures(BLOCK_SIZE, registry, models, { ground });
+      expect(askedBy(state, () => corpses.sync(inventory))).toBeGreaterThan(0);
+      expect(askedBy(state, () => corpses.sync(inventory))).toBe(0);
+      state.version += 1;
+      expect(askedBy(state, () => corpses.sync(inventory))).toBeGreaterThan(0);
+      corpses.dispose();
+    });
+
+    it('follows its body record when the position or facing is changed in place', () => {
+      const { state, ground } = countedGround();
+      // The drawing's own copy of a record, so the test moves a body the way a fall does without writing the inventory.
+      const { record: owned } = furnish();
+      const record = {
+        ...owned,
+        body: { ...owned.body, pos: [...owned.body.pos] as Vec3 },
+        facing: [...owned.facing] as Vec3,
+      };
+      const inventory = { deadBodies: new Map([[record.id, record]]) } as unknown as Inventory;
+      const corpses = new CorpseFigures(BLOCK_SIZE, registry, models, { ground });
+      corpses.sync(inventory);
+      const placed = corpses.group.children[0]!;
+      const { x } = placed.position;
+      const { y: yaw } = placed.rotation;
+      record.body.pos[0] += 1;
+      expect(askedBy(state, () => corpses.sync(inventory))).toBeGreaterThan(0);
+      expect(placed.position.x).toBeCloseTo(x + BLOCK_SIZE, 6);
+      record.facing[0] = -record.facing[0];
+      record.facing[2] = -record.facing[2];
+      corpses.sync(inventory);
+      expect(placed.rotation.y).not.toBeCloseTo(yaw, 6);
+      corpses.dispose();
+    });
+
+    it('places a corpse rebuilt for new worn items though no placement input changed', () => {
+      const { state, ground } = countedGround();
+      const { inventory, record } = furnish();
+      const corpses = new CorpseFigures(BLOCK_SIZE, registry, models, { ground });
+      corpses.sync(inventory);
+      const old = corpses.group.children[0]!;
+      inventory.markDeadBodySearched(record.id);
+      const jacket = Object.values(record.worn).find((item) => item?.type === 'jacket')!;
+      expect(inventory.move(jacket, { kind: 'hand', side: 'right' }).ok).toBe(true);
+      expect(askedBy(state, () => corpses.sync(inventory))).toBeGreaterThan(0);
+      const rebuilt = corpses.group.children[0]!;
+      expect(rebuilt).not.toBe(old);
+      expect(rebuilt.position.x).toBeCloseTo(record.body.pos[0] * BLOCK_SIZE, 6);
+      corpses.dispose();
+    });
   });
 
   it('reload draws prone at engine feet, and an emptied owner removes its drawing', () => {

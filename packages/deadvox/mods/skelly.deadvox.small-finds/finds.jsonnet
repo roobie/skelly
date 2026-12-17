@@ -3,7 +3,7 @@ local find(id, size, layers, palette) = {
   eligibility: { settlementKinds: ['rural'] },
   lootContext: { usage: ['Residential'], tier: 'Tier1' },
 };
-// Each small find holds one find in a fixed slot, so a quiet stop always rewards the visit.
+// Fixed stock keeps these quiet stops worth a visit.
 local stock(item, extra={}) = { furniture: 'crate', items: [{ item: item, count: 1 } + extra] };
 local shackLayers = [
   ['pppppppp', 'pppppppp', 'pppppppp', 'pppppppp', 'pppppppp', 'pppppppp', 'pppppppp', 'pppppppp'],
@@ -53,12 +53,6 @@ local tent(piece, facing='n') = { furniture: piece, fixed: true } + (if facing =
       ['............', '.VVVV.......', '.VVVV.......', '.VVVV.......', '.VVVV.......', '.VVVV.......', '.VVVV.......', '.VVVV.......', '.VVVV.......', '.VVVV.......', '............', '............'],
       ['............', '.VVVV.......', '.VVVV.......', '.VVVV.......', '.VVVV.......', '.VVVV.......', '.VVVV.......', '.VVVV.......', '.VVVV.......', '.VVVV.......', '............', '............'],
     ], { V: { furniture: 'workshop_stripped_car', facing: 'n' }, C: stock('hammer') }),
-    find('small_wood_lot', [8, 4, 8], [
-      ['========', '========', '========', '========', '========', '========', '========', '========'],
-      ['........', '.LLL....', '.LLL....', '........', '........', '....CC..', '....CC..', '........'],
-      ['........', '.LLL....', '.LLL....', '........', '........', '....CC..', '....CC..', '........'],
-      ['........', '.LLL....', '.LLL....', '........', '........', '........', '........', '........'],
-    ], { L: { furniture: 'log_pile' }, C: stock('hacksaw') }),
     // A lone army tent of canvas on poles, its pieces from `../skelly.deadvox.camp/army-tent.libsonnet`: a cot either
     // side of the aisle between its two doors, and a footlocker at the foot of one.
     find('small_army_tent', [12, 7, 8], [
