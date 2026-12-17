@@ -13,6 +13,9 @@ import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { withReusedBuilds } from './bundledContentReuse.ts';
 import { quietMesherSource } from './fixtures/quietMesherSource.ts';
 
+const WALKTHROUGH_SECONDS = 30 * 60;
+const FASTEST_CLOCK = 8;
+
 it('opens the charger look with each pad reading the state its template stages', () => {
   const query = new URLSearchParams({ 'start-mod': manifest.id });
   const { content: admitted } = withReusedBuilds(() =>
@@ -152,6 +155,17 @@ it('opens the charger look with each pad reading the state its template stages',
   const [carriedLamp] = within('charger_look_storage').filter((entity) => entity.type === 'electric_lamp');
   expect(power!.control(carriedLamp!)).toMatchObject({ enabled: true, supply: 'powered' });
   expect(shines(carriedLamp!)).toBe(true);
+  // Authored devices draw before the player arrives, so the store must last a half-hour walkthrough at the fastest
+  // clock the game runs, not only the first seconds.
+  const storedMicrojoules = () =>
+    power!.network.snapshot().devices.find(({ id }) => id.startsWith('storage_battery'))!.storedMicrojoules;
+  const heldBefore = storedMicrojoules();
+  step(10);
+  const drainPerSecond = (heldBefore - storedMicrojoules()) / 10;
+  expect(drainPerSecond, 'the carried load draws the store').toBeGreaterThan(0);
+  expect(storedMicrojoules() / drainPerSecond, 'seconds of store left at this draw').toBeGreaterThan(
+    WALKTHROUGH_SECONDS * FASTEST_CLOCK,
+  );
 
   // A generator nobody started: the lamp is switched on and still dark, and the charger has no power.
   const [blackout] = chargersIn('charger_look_blackout').map(read);

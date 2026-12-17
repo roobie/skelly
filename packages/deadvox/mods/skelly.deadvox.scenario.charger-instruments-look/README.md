@@ -31,9 +31,10 @@ order below.
    on and dark, and the charger's job is set with no power. At midnight the whole pad is dark.
 5. The overload pad has a running plant asked for more than it makes and no storage. The needle on the plant's LOAD
    plate rests on the red overload mark, and the charger is shed: its job is set and its lamp is dark.
-6. The storage pad has the same plant and the same asking, but a storage battery that was found holding energy. The
-   needle again rests on overload, yet its charger runs, its lamp is lit and so is the standing lamp. That is the
-   difference from the overload pad: the same overload, carried by storage here and shed there.
+6. The storage pad has the same plant, but two banks use all it makes and a storage battery was found holding energy.
+   Its charger runs, its lamp is lit and so is the standing lamp, because the store carries the little the plant
+   cannot. That is the difference from the overload pad: ask more than the plant makes and storage keeps the charger
+   running where the overload pad sheds it. The store holds for a whole walkthrough.
 7. Open a charger: the panel's switch and Start still work. The cell lies clear of the rocker and START, so both can
    still be aimed at with a cell in the cradle; the rest of the body opens it.
 

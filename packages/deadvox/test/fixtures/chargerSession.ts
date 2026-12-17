@@ -10,8 +10,8 @@ type Session = ReturnType<typeof createSession>;
  * The charger stands furnished and empty; with `foundCell` it arrives with its column instead, holding a cell authored
  * charging, as a generated building's would.
  */
-const furnishCharger = (session: Session, charger: FurnitureDef, foundCell: string | undefined) => {
-  const spec = { type: charger.id, pos: [1, 1, 0] as Vec3, size: charger.size, facing: 'n' as const };
+const furnishCharger = (session: Session, charger: FurnitureDef, at: Vec3, foundCell: string | undefined) => {
+  const spec = { type: charger.id, pos: at, size: charger.size, facing: 'n' as const };
   if (foundCell === undefined) {
     session.inventory.furnishSpawn({ spec, loot: [] });
     return;
@@ -36,6 +36,8 @@ interface ChargerSessionOptions {
   readonly searched?: boolean;
   /** Whether the charger arrives with a column, holding a cell authored charging. */
   readonly found?: boolean;
+  /** Where the charger stands, in blocks; the player starts at the origin, so the default is within reach. */
+  readonly at?: Vec3;
 }
 
 /** A floor of one block's thickness under the four chunks around the origin. */
@@ -59,7 +61,7 @@ const plankFloor = (block: number): World => {
 export const createChargerSession = (
   base: Registry,
   actorFigureFiles: ActorFigureFiles,
-  { restore, outputWatts = 100, searched = true, found = false }: ChargerSessionOptions = {},
+  { restore, outputWatts = 100, searched = true, found = false, at = [1, 1, 0] }: ChargerSessionOptions = {},
 ) => {
   const charger = [...base.furniture.values()].find((entry) => entry.charger)!;
   const batteryType = chargerCells(charger)[0]!;
@@ -119,9 +121,9 @@ export const createChargerSession = (
       { type: 'test_charger_supply', pos: [-2, 1, -1], grid: 'fixture' },
       {
         type: charger.id,
-        pos: [1, 1, 0],
+        pos: at,
         grid: 'fixture',
-        entitySpec: { type: charger.id, pos: [1, 1, 0], size: charger.size, facing: 'n' },
+        entitySpec: { type: charger.id, pos: at, size: charger.size, facing: 'n' },
       },
     ],
     controls: {
@@ -139,7 +141,7 @@ export const createChargerSession = (
   session.sim.paused = false;
   if (!restore) {
     session.entities.add({ type: 'test_charger_supply', pos: [-2, 1, -1], size: [1, 1, 1], facing: 'n' });
-    furnishCharger(session, charger, found ? batteryType : undefined);
+    furnishCharger(session, charger, at, found ? batteryType : undefined);
   }
   const supply = [...session.entities.records].find((entry) => entry.type === 'test_charger_supply')!;
   const entity = [...session.entities.records].find((entry) => entry.type === charger.id);

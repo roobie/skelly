@@ -20,6 +20,8 @@ const second: EntitySpec = { ...shelf, pos: [CHUNK + 4, 2, 3] };
 const loot = { type: 'supply_fixture_stock', count: 1, condition: 0.6 };
 const cell = { type: 'supply_fixture_cell', count: 1, condition: 0.6 };
 const chargerSpec: EntitySpec = { ...second, type: 'supply_fixture_charger', size: [1, 1, 1] };
+const storePiece = 'supply_fixture_store_piece';
+const storeSpec: EntitySpec = { ...second, type: storePiece };
 const ground = {
   ...fixtureLootPoint({ kind: 'fixed', items: [{ item: loot.type, count: 1 }] }),
   id: 'supply_fixture_ground',
@@ -71,6 +73,26 @@ const registryFixture = () => {
       maxCount: 1,
     },
     charger: { pocket: 0, efficiency: 1 },
+    power: { device: 'supply_fixture_load', fuelLitres: 0, enabled: true },
+  });
+  registry.furniture.set(storePiece, {
+    ...registry.furniture.get(shelf.type)!,
+    id: storePiece,
+    power: { device: 'supply_fixture_store', fuelLitres: 0, enabled: true },
+  });
+  registry.powerDevices.set('supply_fixture_load', {
+    id: 'supply_fixture_load',
+    kind: 'consumer',
+    priority: 2,
+    demandWatts: 4,
+  });
+  registry.powerDevices.set('supply_fixture_store', {
+    id: 'supply_fixture_store',
+    kind: 'battery',
+    priority: 0,
+    capacityWh: 10,
+    chargeEfficiency: 0.9,
+    dischargeEfficiency: 0.9,
   });
   return registry;
 };
@@ -234,23 +256,25 @@ describe('authored supply projection', () => {
   });
 
   describe('found state', () => {
-    // The second shelf's place holds a charger whose cell was authored charging.
+    // The second shelf's place holds a charger whose half-charged cell was authored charging.
     const withFoundJob = (source: ColumnSource): ColumnSource => ({
       ...source,
       furnitureIn: (cx, cz) =>
         source
           .furnitureIn(cx, cz)
           .map((spawn) =>
-            spawn.spec === second ? { ...spawn, spec: chargerSpec, loot: [{ ...cell, charging: true }] } : spawn,
+            spawn.spec === second
+              ? { ...spawn, spec: chargerSpec, loot: [{ ...cell, charge: 0.5, charging: true }] }
+              : spawn,
           ),
     });
-    // The second shelf's place holds a battery authored holding half its capacity.
+    // The second shelf's place holds a storage battery authored holding half its capacity.
     const withFoundBattery = (source: ColumnSource): ColumnSource => ({
       ...source,
       furnitureIn: (cx, cz) =>
         source
           .furnitureIn(cx, cz)
-          .map((spawn) => (spawn.spec === second ? { ...spawn, loot: [], stored: 0.5 } : spawn)),
+          .map((spawn) => (spawn.spec === second ? { ...spawn, spec: storeSpec, loot: [], stored: 0.5 } : spawn)),
     });
     const found = () => ({ job: vi.fn(), stored: vi.fn() });
 
@@ -292,7 +316,7 @@ describe('authored supply projection', () => {
       const supply = withFoundBattery(source);
       owner.arrive(1, 0, supply);
       owner.arrive(1, 0, supply);
-      expect(state.stored.mock.calls).toEqual([[second, 0.5]]);
+      expect(state.stored.mock.calls).toEqual([[storeSpec, 0.5]]);
     });
 
     it('refuses an unbound live supply holding a found battery before it changes anything', () => {
@@ -330,8 +354,21 @@ describe('authored supply projection', () => {
       const owner = createColumnSupply({ inventory, consumed: new Set(), seed: 7, blockSize: 0.5, kind: 'inventory' });
       const state = found();
       owner.bindFound(state);
-      owner.arrive(1, 0, withFoundJob(fixture().source));
-      expect(inventory.entities.at(...second.pos)).toBeDefined();
+      const { source } = fixture();
+      // Both kinds of found state are on offer: a charging cell in column 1 and a part-charged battery in column 0.
+      const supply = withFoundJob({
+        ...source,
+        furnitureIn: (cx, cz) =>
+          source
+            .furnitureIn(cx, cz)
+            .map((spawn) =>
+              spawn.spec === shelf ? { ...spawn, spec: { ...shelf, type: storePiece }, loot: [], stored: 0.5 } : spawn,
+            ),
+      });
+      owner.arrive(0, 0, supply);
+      owner.arrive(1, 0, supply);
+      expect(inventory.entities.at(...shelf.pos)?.type).toBe(storePiece);
+      expect(inventory.entities.at(...second.pos)?.type).toBe(chargerSpec.type);
       expect(state.job).not.toHaveBeenCalled();
       expect(state.stored).not.toHaveBeenCalled();
     });

@@ -9,7 +9,7 @@ import {
 } from '@skelly/engine/internal/core/powerInstruments.ts';
 import type { FurnitureDef } from '@skelly/engine/internal/core/schema.ts';
 import { simTimestamp } from '@skelly/engine/internal/core/time.ts';
-import { batteryEnergy, claimed } from '@skelly/engine/inventory';
+import { batteryCharge, batteryEnergy, claimed } from '@skelly/engine/inventory';
 import type { Vec3 } from '@skelly/engine/world';
 import { chargerPanel } from '@skelly/presentation/internal/ui/chargerPanel.ts';
 import { describe, expect, it } from 'vitest';
@@ -131,22 +131,36 @@ describe('placed charger session', () => {
       }
       return { runtime, cell };
     };
-    const interruptions: readonly [string, (runtime: Runtime) => void][] = [
-      ['a blackout', (runtime) => runtime.blackout(true)],
-      ['the charger switched off', ({ session, entity }) => must(session.powerControl(entity!.uid, false))],
-      ['the job stopped', ({ session, entity }) => must(session.chargerControl(entity!.uid, 'stop'))],
+    // What each interruption leaves behind: a blackout and a switch-off keep the job pending, only Stop ends it.
+    const interruptions: readonly [string, (runtime: Runtime) => void, { job: boolean; supply: string }][] = [
+      ['a blackout', (runtime) => runtime.blackout(true), { job: true, supply: 'noSupply' }],
+      [
+        'the charger switched off',
+        ({ session, entity }) => must(session.powerControl(entity!.uid, false)),
+        { job: true, supply: 'off' },
+      ],
+      [
+        'the job stopped',
+        ({ session, entity }) => must(session.chargerControl(entity!.uid, 'stop')),
+        { job: false, supply: 'idle' },
+      ],
     ];
 
-    it('is lit until the cell fills and dark from the moment it does', () => {
+    it('is lit until the cell fills and dark in the very frame it does', () => {
       const { runtime, cell } = charging();
-      const samples: { jobSet: boolean; lit: boolean; lights: number }[] = [];
-      for (let steps = 0; runtime.entity!.charging && steps < 300; steps += 1) {
-        runtime.advance(0.1);
-        samples.push({ jobSet: runtime.entity!.charging !== undefined, ...lamp(runtime) });
+      const full = () => {
+        const { energy, capacity } = batteryCharge(runtime.registry, cell)!;
+        return energy >= capacity;
+      };
+      const frames: { full: boolean; jobSet: boolean; lit: boolean; lights: number }[] = [];
+      for (let frame = 0; runtime.entity!.charging && frame < 6000; frame += 1) {
+        runtime.advance(1 / 60);
+        frames.push({ full: full(), jobSet: runtime.entity!.charging !== undefined, ...lamp(runtime) });
       }
-      expect(samples.at(-1), 'the cell fills within the sampled run').toMatchObject({ jobSet: false });
-      expect(samples.slice(0, -1).every(({ lit, lights }) => lit && lights === 1)).toBe(true);
-      expect(samples.at(-1)).toMatchObject({ lit: false, lights: 0 });
+      const filled = frames.findIndex(({ full: isFull }) => isFull);
+      expect(filled, 'the cell fills within the run').toBeGreaterThan(0);
+      expect(frames.slice(0, filled).every(({ jobSet, lit, lights }) => jobSet && lit && lights === 1)).toBe(true);
+      expect(frames[filled]).toEqual({ full: true, jobSet: false, lit: false, lights: 0 });
       expect(advances(runtime, cell)).toBe(false);
     });
 
@@ -160,10 +174,12 @@ describe('placed charger session', () => {
       expect(advances(runtime, cell)).toBe(false);
     });
 
-    it.each(interruptions)('is dark with %s, as the cell does not charge', (_name, interrupt) => {
+    it.each(interruptions)('is dark with %s, as the cell does not charge', (_name, interrupt, left) => {
       const { runtime, cell } = charging();
       interrupt(runtime);
       runtime.advance(0.1);
+      expect(runtime.entity!.charging !== undefined, 'whether the job is still set').toBe(left.job);
+      expect(runtime.session.power!.control(runtime.entity!)!.supply).toBe(left.supply);
       expect(lamp(runtime)).toEqual({ lit: false, lights: 0 });
       expect(advances(runtime, cell)).toBe(false);
     });
@@ -184,14 +200,18 @@ describe('placed charger session', () => {
   });
 
   describe('a charger found charging', () => {
-    const arrival = (restore?: ReturnType<ReturnType<typeof createChargerSession>['snapshot']>) =>
-      createChargerSession(base, figures, { found: true, ...(restore ? { restore } : {}) });
+    // A column arrives anywhere in view, so the charger stands well beyond the player's reach unless the test walks up.
+    const beyondReach: Vec3 = [12, 1, 0];
+    const besidePlayer: Vec3 = [1, 1, 0];
+    const arrival = (at: Vec3, restore?: ReturnType<ReturnType<typeof createChargerSession>['snapshot']>) =>
+      createChargerSession(base, figures, { found: true, at, ...(restore ? { restore } : {}) });
     const furnished = ({ session }: ReturnType<typeof createChargerSession>) =>
       [...session.entities.records].find((entry) => base.furniture.get(entry.type)?.charger)!;
 
     it('charges from the moment its column arrives, with no player at it', () => {
-      const runtime = arrival();
+      const runtime = arrival(beyondReach);
       const entity = furnished(runtime);
+      expect(runtime.session.inventory.canReachEntity(entity), 'the player cannot reach it').toBe(false);
       expect(entity.charging).toBeDefined();
       expect(runtime.session.power!.instruments(entity)).toMatchObject({ kind: 'charger', job: true, wired: true });
       runtime.advance(0.5);
@@ -199,10 +219,10 @@ describe('placed charger session', () => {
     });
 
     it('stays stopped once the player stopped it, through a save and the same column arriving again', () => {
-      const runtime = arrival();
+      const runtime = arrival(besidePlayer);
       const entity = furnished(runtime);
       expect(runtime.session.chargerControl(entity.uid, 'stop')).toBeUndefined();
-      const restored = arrival(runtime.snapshot());
+      const restored = arrival(besidePlayer, runtime.snapshot());
       const again = furnished(restored);
       restored.session.onColumn(0, 0, {
         furnitureIn: () => {
@@ -262,6 +282,35 @@ describe('placed charger session', () => {
       expect(session.powerControl(entity!.uid, false)).toBeUndefined();
       expect(power!.control(entity!)).toMatchObject({ enabled: false });
       expect(power!.controlAt(entity!, aimedAtStart!.part)).toBeUndefined();
+    });
+
+    it('hides a control from the same ray once a loaded cell stands over it', () => {
+      const runtime = createChargerSession(base, figures);
+      const { session, entity, batteryType } = runtime;
+      const def = session.entities.defOf(entity!) as { stockAppearance: FurnitureDef['stockAppearance'] };
+      expect(pick(runtime, powerSwitchBoxes, 'above')?.part, 'an empty cradle shows the rocker').toBe(
+        POWER_SWITCH_PART,
+      );
+      // A tall cell standing over the rocker: the box the rocker fills, a block higher.
+      const [rocker] = powerSwitchBoxes(entity!, session.entities.defOf(entity!));
+      const over = {
+        position: rocker!.min.map((value, axis) => value - entity!.pos[axis]!),
+        size: rocker!.max.map((value, axis) => value - rocker!.min[axis]! + (axis === 1 ? 1 : 0)),
+      };
+      const look = def.stockAppearance!;
+      def.stockAppearance = {
+        ...look,
+        steps: look.steps.map((step, index) =>
+          index === look.steps.length - 1 ? { ...step, shape: [...step.shape!, over as never] } : step,
+        ),
+      };
+      const cell = session.inventory.create(batteryType);
+      cell.charges = 0;
+      expect(session.inventory.add(cell, { kind: 'hand', side: 'right' })).toBe(true);
+      expect(session.inventory.move(cell, { kind: 'furniture', entity: entity!, pocket: 0 }).ok).toBe(true);
+      const loaded = pick(runtime, powerSwitchBoxes, 'above');
+      expect(loaded?.entity, 'the ray meets the piece').toBe(entity);
+      expect(loaded?.part, 'but not the rocker the cell stands over').toBeUndefined();
     });
 
     it('presses START only while it can do something, and stops a running job, with a loaded cell clear of both controls', () => {

@@ -25,12 +25,15 @@ const plant = {
 
 const BLANK = '................';
 const BANKS = '...B...K.K.K....';
+const TWO_BANKS = '...B...K.K......';
 
-/** The plant pad's layers, with `front` the row the charger stands in and `second` the row behind it. */
-const plantLayers = (front: string, { frontAbove = BLANK, frontTop = BLANK } = {}) => [
+/**
+ * The plant pad's layers, with `front` the row the charger stands in and `banks` the row of breaker and load banks.
+ */
+const plantLayers = (front: string, { frontAbove = BLANK, frontTop = BLANK, banks = BANKS } = {}) => [
   FLOOR,
-  [front, '.TTTT...........', '.TTTT...........', BLANK, BANKS, BLANK],
-  [frontAbove, '.TTTT...........', '.TTTT...........', BLANK, BANKS, BLANK],
+  [front, '.TTTT...........', '.TTTT...........', BLANK, banks, BLANK],
+  [frontAbove, '.TTTT...........', '.TTTT...........', BLANK, banks, BLANK],
   [frontTop, '.TTTT...........', '.TTTT...........', BLANK, BLANK, BLANK],
   [BLANK, BLANK, BLANK, BLANK, BLANK, BLANK],
 ];
@@ -117,7 +120,8 @@ export default {
       layers: plantLayers('..H.............'),
     },
     {
-      // The same asking, but a storage battery holding energy carries the whole of it, so the charger still runs.
+      // Two banks use all the plant produces, so the charger and the lamp ask for more than it has and only the storage
+      // battery carries them. Their draw is small, so the store holds for a whole walkthrough.
       id: 'charger_look_storage',
       size: [16, 5, 6],
       lootContext: { usage: ['Residential'], tier: 'Tier1' },
@@ -127,7 +131,11 @@ export default {
         L: { furniture: 'electric_lamp', fixed: true },
         C: { furniture: 'battery_charger', items: cell(0.3, true) },
       },
-      layers: plantLayers('..C...Q....L....', { frontAbove: '......Q....L....', frontTop: '...........L....' }),
+      layers: plantLayers('..C...Q....L....', {
+        frontAbove: '......Q....L....',
+        frontTop: '...........L....',
+        banks: TWO_BANKS,
+      }),
     },
     {
       // A generator nobody started: the lamp is switched on and the charger holds a job, and neither has any power.
