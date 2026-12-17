@@ -188,14 +188,15 @@ describe('water crossing', () => {
   const float = 'crossing_float';
   // Either load alone, at its class's lift, pulls or holds up half again the most a swimmer can bear.
   const loadGrams = 3 * PLAYER.swim.pullLimitGrams;
-  const load = (id: string, name: string, buoyancy: string) => ({
+  const limit = 'crossing_limit';
+  const load = (id: string, name: string, buoyancy: string, weight = loadGrams) => ({
     id,
     workInProgress: false,
     name,
     size: [1, 1],
     category: 'tool',
     buoyancy,
-    weight: loadGrams,
+    weight,
   });
   const content = baseRegistryWith([
     {
@@ -205,7 +206,12 @@ describe('water crossing', () => {
           { id: 'crossing_dense', liftPerGram: -0.5 },
           { id: 'crossing_buoyant', liftPerGram: 0.5 },
         ],
-        items: [load(ballast, 'Ballast', 'crossing_dense'), load(float, 'Float', 'crossing_buoyant')],
+        items: [
+          load(ballast, 'Ballast', 'crossing_dense'),
+          load(float, 'Float', 'crossing_buoyant'),
+          // At the dense class's lift this pulls exactly the most a swimmer can bear.
+          load(limit, 'Limit', 'crossing_dense', 2 * PLAYER.swim.pullLimitGrams),
+        ],
       },
     },
   ]);
@@ -385,6 +391,18 @@ describe('water crossing', () => {
     expect(buoyant!.grams).toBe(dense!.grams);
     expect(dense).toMatchObject({ eyeClear: false, onBed: true });
     expect(buoyant).toMatchObject({ eyeClear: true, onBed: false });
+  });
+
+  it('swims while gear pulls exactly the bearable limit', () => {
+    const r = crossing();
+    const { inventory } = r.session;
+    expect(inventory.add(inventory.create(limit), { kind: 'hand', side: 'right' })).toBe(true);
+    expect(-inventory.carriedLift()).toBe(PLAYER.swim.pullLimitGrams);
+    r.travel(1, () => r.body.pos[0] > 13);
+    r.setIntent(IDLE);
+    r.advance(5);
+    expect(r.body.pos[1] + r.session.playerEyeHeightMetres / BLOCK_SIZE).toBeGreaterThan(surface);
+    expect(r.body.onGround).toBe(false);
   });
 });
 

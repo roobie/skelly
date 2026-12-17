@@ -3057,7 +3057,7 @@ export const createSession = (options: SessionOptions) => {
   };
 
   const canSwim = (): boolean =>
-    !(sim.body.unconscious || entities.carrying()) && -inventory.carriedLift() < Player.swim.pullLimitGrams;
+    !(sim.body.unconscious || entities.carrying()) && -inventory.carriedLift() <= Player.swim.pullLimitGrams;
 
   const supportMotion = (climbing: boolean, water: ReturnType<typeof waterAtFeet>, dt: number) => {
     if (climbing) {
