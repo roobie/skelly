@@ -33,6 +33,7 @@ export const TEMPORAL_FIELDS = [
   { path: 'look[].mobActors.hearingGazeJitter.cyclesPerSimSecond', clock: 'Sim', unit: 'PerSecond', dimension: 'rate' },
   { path: 'powerTuning[].tickSimSeconds', clock: 'Sim', unit: 'Seconds', dimension: 'duration' },
   { path: 'supportTuning[].suffocationDamagePerSimSecond', clock: 'Sim', unit: 'PerSecond', dimension: 'rate' },
+  { path: 'blocks[].liquid.verticalMetresPerSimSecond', clock: 'Sim', unit: 'PerSecond', dimension: 'rate' },
   {
     path: 'supportTuning[].buriedVignette.pulsePeriodRealSeconds',
     clock: 'Real',
