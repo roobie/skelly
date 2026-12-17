@@ -1,7 +1,7 @@
 // A consumable is what a device's consumable slot draws down: a battery, a gas cartridge. Its fill is in its own
 // units; a rechargeable one also holds electric energy, which chargers move.
 
-import type { Registry } from './content.ts';
+import type { FurnitureDef, Registry } from './content.ts';
 import type { Item, ItemState } from './items.ts';
 
 /** The slot id a device keeps its consumable under. */
@@ -53,6 +53,18 @@ export const batteryEnergy = (registry: Registry, item: Item): number => {
     Math.floor((item.charges ?? consumable.capacity) * consumable.rechargeable.microjoulesPerCharge)
   );
 };
+
+/** Energy and capacity of a rechargeable item; undefined for any other, so a stray item in a charger cannot throw. */
+export const batteryCharge = (
+  registry: Registry,
+  item: Item,
+): { readonly energy: number; readonly capacity: number } | undefined => {
+  const capacity = batteryCapacityMicrojoules(registry, item.type);
+  return capacity === undefined ? undefined : { energy: batteryEnergy(registry, item), capacity };
+};
+
+/** A charger takes what its container admits, so the pocket's admission and the charger's cells cannot disagree. */
+export const chargerCells = (furniture: FurnitureDef): readonly string[] => furniture.container?.accepts ?? [];
 
 export const assertBatteryEnergy = (registry: Registry, item: ItemState): void => {
   if (item.batteryMicrojoules === undefined) {

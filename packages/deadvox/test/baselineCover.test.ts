@@ -128,6 +128,35 @@ it('measures water from the outline, and as none inside it', () => {
   ]);
 });
 
+it('agrees with testing each shore separately even when projecting along a long edge near the band limit', () => {
+  const first = 0.1 - Number.EPSILON;
+  const layout = land(
+    rules({ id: 'shore', when: { waterMetres: { below: first } }, classes: ['wetland'] }, rest('pasture')),
+  );
+  const pond = layout.water![0]!;
+  const water: SiteLayoutDef['water'] = [
+    {
+      ...pond,
+      polygon: [
+        [first, 40],
+        [first, 50],
+        [1, 40],
+      ],
+    },
+    {
+      ...pond,
+      polygon: [
+        [150, 50],
+        [0.1, 50],
+        [150, 60],
+      ],
+    },
+  ];
+  const classify = (bodies: typeof water) => coverOf({ ...layout, water: bodies }).classAt(0, 50);
+  const exhaustive = water.map((body) => classify([body]));
+  expect(classify(water)).toBe(exhaustive.includes('wetland') ? 'wetland' : 'pasture');
+});
+
 it("splits a pair by a field of its own that differs per seed, within the footprint its rule's bands give", () => {
   const layout = land(
     rules({ id: 'high', when: { heightMetres: { atLeast: 4 } }, classes: ['forest'] }, rest('pasture', 'fallow')),
@@ -201,6 +230,42 @@ it("lets a woodland region win over the relief's class", () => {
   ];
   const cover = coverOf(land(rules(rest('pasture')), west));
   expect([cover.classAt(50, 50), cover.classAt(150, 50)]).toEqual(['rock', 'pasture']);
+});
+
+it('explains the same class after breakup, pair selection and overlapping region overrides', () => {
+  const { polygon } = land(rules(rest('rock'))).water![0]!;
+  const layout = land(
+    {
+      ...rules(rest('pasture', 'fallow')),
+      breakup: { ...still, heightMetres: 2, slope: 0.1, waterMetres: 1 },
+    },
+    [
+      { polygon, profile: 'rock' },
+      { polygon, profile: 'forest' },
+    ],
+  );
+  const cover = coverOf(layout);
+  expect(cover.inspectAt(...POND.centre)).toMatchObject({
+    source: 'region',
+    index: 1,
+    profile: 'forest',
+    distance: 20,
+    noise: 0,
+  });
+  const point = cover.inspectAt(...POND.near);
+  if (point.source !== 'relief') {
+    throw new Error('Expected relief');
+  }
+  expect(point.rule).toBe('rest');
+  expect(point.raw.water).toBe(5);
+  expect(point.adjusted).not.toEqual(point.raw);
+  expect(point.split).toBeTypeOf('number');
+  expect(point.profile).toBe(point.split! < 0 ? 'pasture' : 'fallow');
+  expect(point.profile).toBe(cover.classAt(...POND.near));
+  expect(coverOf({ ...layout, water: [] }).inspectAt(...TOP)).toMatchObject({
+    raw: { height: HILL.rise, slope: 0, water: Number.POSITIVE_INFINITY },
+    adjusted: { water: Number.POSITIVE_INFINITY },
+  });
 });
 
 it("grows trees by its class's density and mix", () => {

@@ -170,7 +170,13 @@ it('keeps composed source furnishing inside the saved arrival gate', async () =>
   const bytes = await encodeSave(snapshot, {
     generation: 1,
     version,
-    worldOptions: { blockSize: source.config.scale.blockSize, site: source.config.site, storeys: 1, density: null },
+    worldOptions: {
+      blockSize: source.config.scale.blockSize,
+      startId: source.config.startId,
+      site: source.config.site,
+      storeys: 1,
+      density: null,
+    },
   });
   const decoded = await decodeSave(bytes, {
     version,

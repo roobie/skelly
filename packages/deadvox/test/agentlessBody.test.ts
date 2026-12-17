@@ -28,23 +28,23 @@ it.each(['attack', 'chaseMotion'] as const)('refuses an agent content row withou
 it('an agentless content body ticks, takes a hit and saves without decision state; restore enforces content presence', async () => {
   const source = runtime(undefined, content);
   const { pos } = source.player.body;
-  const id = source.zombies.add(body, [pos[0] + 4, pos[1] + 4, pos[2]], [0, 0, 1]);
-  const actor = source.zombies.store.get(id)!;
+  const id = source.actors.add(body, [pos[0] + 4, pos[1] + 4, pos[2]], [0, 0, 1]);
+  const actor = source.actors.store.get(id)!;
   expect(actor).not.toHaveProperty('agent');
   const [, height] = actor.body.pos;
-  source.zombies.tickActive(1 / 60);
+  source.actors.tickActive(1 / 60);
   expect(actor.body.pos[1]).toBeLessThan(height);
-  const farId = source.zombies.add(body, [
+  const farId = source.actors.add(body, [
     pos[0] + (siteGenerationOf(content).activeActorRadiusMetres + 1) / scale.blockSize,
     pos[1] + 4,
     pos[2],
   ]);
-  const farActor = source.zombies.store.get(farId)!;
+  const farActor = source.actors.store.get(farId)!;
   const [, farHeight] = farActor.body.pos;
-  source.zombies.tickActive(1 / 60);
+  source.actors.tickActive(1 / 60);
   expect(farActor.tier).toBe('background');
   expect(farActor.body.pos[1]).toBe(farHeight);
-  source.zombies.tickBackground(1 / 60, 1 / 60);
+  source.actors.tickBackground(1 / 60, 1 / 60);
   expect(farActor.body.pos[1]).toBeLessThan(farHeight);
   const posed = posedHumanoidRegionBoxes(
     actorPoseInputFor(actor, id, { blockSize: scale.blockSize, actorFigureFiles: figures }),
@@ -52,7 +52,7 @@ it('an agentless content body ticks, takes a hit and saves without decision stat
   const { center } = posed.leftArm[0]!;
   const health = () => Object.values(actor.regions).reduce((sum, value) => sum + value, 0);
   const before = health();
-  expect(source.zombies.swing([center[0] - 1, center[1], center[2]], [1, 0, 0], FISTS_MELEE)).toBe(id);
+  expect(source.actors.swing([center[0] - 1, center[1], center[2]], [1, 0, 0], FISTS_MELEE)).toBe(id);
   expect(health()).toBeLessThan(before);
   const saved = capture(source);
   expect(saved.world.actors.actors.find((entry) => entry.id === id)!.actor).not.toHaveProperty('agent');
@@ -61,8 +61,8 @@ it('an agentless content body ticks, takes a hit and saves without decision stat
     contentLookup: (...query) => registryContentLookup(content, ...query),
   });
   const restored = runtime(decoded.snapshot, content);
-  expect(restored.zombies.snapshotState()).toEqual(source.zombies.snapshotState());
-  expect(restored.zombies.store.get(id)).not.toHaveProperty('agent');
+  expect(restored.actors.snapshotState()).toEqual(source.actors.snapshotState());
+  expect(restored.actors.store.get(id)).not.toHaveProperty('agent');
 
   const withAgent = {
     ...content,
@@ -75,7 +75,7 @@ it('an agentless content body ticks, takes a hit and saves without decision stat
   };
   expect(() => runtime(decoded.snapshot, withAgent)).toThrow('agent presence');
   const drivenSource = runtime(undefined, withAgent);
-  drivenSource.zombies.add(withAgent.actors.get(body.id)!, [pos[0] + 4, pos[1], pos[2]]);
+  drivenSource.actors.add(withAgent.actors.get(body.id)!, [pos[0] + 4, pos[1], pos[2]]);
   expect(() => runtime(capture(drivenSource), content)).toThrow('agent presence');
 
   for (const state of [{ attackWindup: 1 }, { attackWait: 1 }, { chaseStance: true }]) {

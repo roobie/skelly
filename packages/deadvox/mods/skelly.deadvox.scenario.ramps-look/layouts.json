@@ -40,6 +40,21 @@
           "template": "ramps_look_hollows"
         }
       ],
+      "cover": {
+        "breakup": {
+          "heightMetres": 0,
+          "slope": 0,
+          "waterMetres": 0,
+          "wavelengthMetres": 1
+        },
+        "rules": [
+          {
+            "classes": ["treeless"],
+            "id": "all"
+          }
+        ],
+        "slopeStepMetres": 1
+      },
       "demo": true,
       "ground": 20.5,
       "id": "rampsLook",
@@ -53,12 +68,7 @@
       },
       "terrain": [],
       "tracks": [],
-      "woodlands": [
-        {
-          "polygon": [[-50, -70], [50, -70], [50, 30], [-50, 30]],
-          "profile": "meadow"
-        }
-      ]
+      "woodlands": []
     }
   ]
 }

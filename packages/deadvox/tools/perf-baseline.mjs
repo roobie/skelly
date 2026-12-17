@@ -414,7 +414,7 @@ try {
           records: perf.records,
           visibility: document.visibilityState,
           position: perf.engine.camera.position.toArray(),
-          zombieCount: perf.actorStore.size,
+          mobCount: perf.actorStore.size,
           drawingBuffer: [perf.engine.renderer.domElement.width, perf.engine.renderer.domElement.height],
           renderScale: perf.engine.mood.renderScale,
           sky: /** @type {HTMLTextAreaElement | null} */ (document.querySelector('[data-sky-route] textarea'))?.value,
@@ -430,7 +430,7 @@ try {
           ? observation.records.filter((record) => record.phase === 'warm')
           : observation.records.slice(0, config.sampleFrames);
       const summary = summarize(records, mode);
-      if (route.spawnCount && summary.zombieDrawFrames !== summary.frames) {
+      if (route.spawnCount && summary.mobDrawFrames !== summary.frames) {
         const rejected = `${route.id}-${mode}-${repeat}-rejected`;
         await writeFile(
           resolve(out, `${rejected}.json`),

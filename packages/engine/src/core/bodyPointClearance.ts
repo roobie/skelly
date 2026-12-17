@@ -2,7 +2,7 @@ import type { FigureDef } from './content.ts';
 import type { Vec3 } from './coords.ts';
 import type { Body } from './physics.ts';
 import { boxUnderSlope, type SlopeAt } from './rampGround.ts';
-import { type SolidAt, sweepCube } from './raycast.ts';
+import { type BoxesIn, type SolidAt, sweepCube } from './raycast.ts';
 
 /** A kind of point that rides the body, each keeping its own margin from walls. */
 export type BodyPointRole = keyof FigureDef['clearanceMetres'];
@@ -61,23 +61,25 @@ const slopeReach = (
 /**
  * Where a point that rides the body may sit: its posed position, or where a cube of its margin swept there from the
  * body's anchor first touches a solid cell or dips under a slope. See `packages/deadvox/docs/body-point-clearance.md`,
- * "The mechanism".
+ * "The mechanism". `partial` is what fills only part of a cell, such as a window's frame.
  */
 export const clearBodyPoint = ({
   body,
   point,
   marginBlocks,
   isSolid,
+  partial,
   slopes,
 }: {
   body: ClearanceBody;
   point: Readonly<Vec3>;
   marginBlocks: number;
   isSolid: SolidAt;
+  partial?: BoxesIn | undefined;
   slopes?: SlopeAt | undefined;
 }): Vec3 => {
   const anchor = clearanceAnchor(body, point, marginBlocks);
-  const swept = sweepCube(anchor, point, marginBlocks, isSolid);
+  const swept = sweepCube(anchor, point, marginBlocks, { isSolid, partial });
   const travelled =
     slopes && swept !== undefined ? slopeReach(slopes, { anchor, point, margin: marginBlocks, reach: swept }) : swept;
   // A blocked anchor means the ground disagrees with what the box was stepped against; the centre line fails closed.

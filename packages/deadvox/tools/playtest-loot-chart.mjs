@@ -40,7 +40,7 @@ import { readStackContentSources } from './readBundledPacks.ts';
  *   center: readonly [number, number];
  * }} ChartBuilding
  */
-/** @typedef {{ map: Map<number, number>; templates: Map<number, number>; hordes: number }} ZombieSource */
+/** @typedef {{ map: Map<number, number>; templates: Map<number, number>; hordes: number }} ActorSource */
 
 const projectRoot = resolve(import.meta.dirname, '..');
 /**
@@ -242,18 +242,18 @@ const furnitureLootLines = (placement) => {
 };
 
 /** @param {readonly SpawnGroup[]} spawns */
-const templateZombieLines = (spawns) => {
+const templateActorLines = (spawns) => {
   if (spawns.length === 0) {
     return [];
   }
   return [
-    '    Template zombies:',
+    '    Template actors:',
     ...spawns.map((spawn) => {
-      const zombie = registry.actors.get(spawn.actor);
+      const actor = registry.actors.get(spawn.actor);
       const chance = `${(spawn.chance * 100).toFixed(1)}%`;
       const markerWord = spawn.count === 1 ? 'marker' : 'markers';
-      const drop = zombie?.loot === undefined ? 'no drop table' : `drops via \`${zombie.loot}\` (see Zombie drops)`;
-      return `    - ${zombie?.name ?? spawn.actor}: ${spawn.count} ${markerWord}, ${chance} chance each; ${drop}`;
+      const drop = actor?.loot === undefined ? 'no drop table' : `drops via \`${actor.loot}\` (see Actor drops)`;
+      return `    - ${actor?.name ?? spawn.actor}: ${spawn.count} ${markerWord}, ${chance} chance each; ${drop}`;
     }),
   ];
 };
@@ -262,26 +262,26 @@ const templateZombieLines = (spawns) => {
 const buildingLootLines = ({ building, name, placement, spawns }) => {
   const fixed = fixedLootLines(building);
   const furniture = furnitureLootLines(placement);
-  const zombies = templateZombieLines(spawns);
-  if (fixed.length + furniture.length + zombies.length === 0) {
+  const actors = templateActorLines(spawns);
+  if (fixed.length + furniture.length + actors.length === 0) {
     return [];
   }
   return [
     `  - ${name} (${building.template})`,
     ...(fixed.length > 0 ? ['    Fixed loot:', ...fixed] : []),
     ...furniture,
-    ...zombies,
+    ...actors,
   ];
 };
 
-/** @type {Map<string, ZombieSource>} */
-const zombieSources = new Map();
+/** @type {Map<string, ActorSource>} */
+const actorSources = new Map();
 /** @param {string} id */
-const sourceForZombie = (id) => {
-  let source = zombieSources.get(id);
+const sourceForActor = (id) => {
+  let source = actorSources.get(id);
   if (!source) {
     source = { map: new Map(), templates: new Map(), hordes: 0 };
-    zombieSources.set(id, source);
+    actorSources.set(id, source);
   }
   return source;
 };
@@ -292,15 +292,15 @@ const sourceForZombie = (id) => {
 const addSpawnCounts = (counts, chance, count = 1) => counts.set(chance, (counts.get(chance) ?? 0) + count);
 
 for (const spawn of playtest.actors) {
-  addSpawnCounts(sourceForZombie(spawn.type).map, spawn.chance ?? 1);
+  addSpawnCounts(sourceForActor(spawn.type).map, spawn.chance ?? 1);
 }
 for (const { spawns } of buildings) {
   for (const spawn of spawns) {
-    addSpawnCounts(sourceForZombie(spawn.actor).templates, spawn.chance, spawn.count);
+    addSpawnCounts(sourceForActor(spawn.actor).templates, spawn.chance, spawn.count);
   }
 }
 for (const _horde of playtest.hordes ?? []) {
-  const hordeSource = sourceForZombie(claimedId(registry.actors, 'settlementHorde'));
+  const hordeSource = sourceForActor(claimedId(registry.actors, 'settlementHorde'));
   hordeSource.hordes += 1;
 }
 
@@ -313,8 +313,8 @@ const describeChanceCounts = (counts) =>
     .map(([chance, count]) => `${markerCount(count)} at ${(chance * 100).toFixed(1)}% chance`)
     .join(', ');
 
-/** @param {ZombieSource} source */
-const zombieSourceText = (source) =>
+/** @param {ActorSource} source */
+const actorSourceText = (source) =>
   [
     ...(source.map.size > 0 ? [`map: ${describeChanceCounts(source.map)}`] : []),
     ...(source.templates.size > 0 ? [`templates: ${describeChanceCounts(source.templates)}`] : []),
@@ -323,19 +323,19 @@ const zombieSourceText = (source) =>
 
 const outsideLootLines = () => {
   const lines = [
-    '## Zombie drops',
+    '## Actor drops',
     '',
     'Map and template spawns can drop these tables on death; route tracks do not place loot.',
   ];
   const tableUsers = new Map();
-  for (const [typeId, source] of [...zombieSources].sort(([a], [b]) => compareCodeUnits(a, b))) {
-    const zombie = registry.actors.get(typeId);
-    const tableId = zombie?.loot;
+  for (const [typeId, source] of [...actorSources].sort(([a], [b]) => compareCodeUnits(a, b))) {
+    const actor = registry.actors.get(typeId);
+    const tableId = actor?.loot;
     const loot = tableId === undefined ? 'no drop table' : `\`${tableId}\``;
-    lines.push(`- ${zombie?.name ?? typeId} (${zombieSourceText(source)}): ${loot}`);
+    lines.push(`- ${actor?.name ?? typeId} (${actorSourceText(source)}): ${loot}`);
     if (tableId !== undefined) {
       const users = tableUsers.get(tableId) ?? [];
-      users.push(zombie?.name ?? typeId);
+      users.push(actor?.name ?? typeId);
       tableUsers.set(tableId, users);
     }
   }

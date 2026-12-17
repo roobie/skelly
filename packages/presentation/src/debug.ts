@@ -5,8 +5,10 @@ export type {
   DebugReadout,
   DebugRuntime,
   EffectReadout,
+  FrameObservation,
   InputReplayStatusState,
   SkyRouteAttachment,
+  WorldCounts,
 } from './presentation/debugInterface.ts';
 export {
   replayFile,
@@ -14,6 +16,7 @@ export {
   type SnapshotMeasurementOptions,
   type SnapshotTimerQuantum,
 } from './presentation/playtestTools.ts';
+export type { GpuTimeResult } from './render/mood.ts';
 export type { FigureSeat } from './render/playerFigure.ts';
 export type { DetachedView } from './render/playView.ts';
 export type { VehicleCarry } from './render/vehicles.ts';

@@ -359,7 +359,8 @@ export const applyStartState = (
   }
 };
 
-const startKitByOwner = (kit: readonly StartKitEntry[]) => {
+/** The kit rows that stand in the world, ground piles and what they hold, apart from the character's own. */
+export const startKitByOwner = (kit: readonly StartKitEntry[]) => {
   const world = new Set<string>();
   for (const entry of startKitOrder(
     kit,

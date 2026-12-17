@@ -478,7 +478,6 @@ export const FurnitureSchema = pipe(
     ),
     charger: optional(
       strictObject({
-        batteries: pipe(array(Id), nonEmpty('needs a compatible battery')),
         pocket: pipe(number(), safeInteger(), minValue(0)),
         efficiency: pipe(Positive, maxValue(1)),
       }),

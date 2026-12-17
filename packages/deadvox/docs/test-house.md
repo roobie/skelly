@@ -212,7 +212,7 @@ prepared gear and paired actors exist to reveal effect ownership, not to reward
 ordinary play. A fixture-only jump limit makes the reach comparison independent
 of the baseline Athletics tuning. The actor pair uses separate owned attributes
 rather than changing the observer, so faster player gear cannot explain a faster
-zombie. Keep the staged actors separated from the player's runway so they cannot
+actor. Keep the staged actors separated from the player's runway so they cannot
 turn an obstacle check into combat setup. See
 `mods/skelly.deadvox.scenario.test-house.movement-look/layouts.jsonnet`, `layouts`, and
 `mods/skelly.deadvox.scenario.test-house.movement-look/starts.content.ts`, `starts`.

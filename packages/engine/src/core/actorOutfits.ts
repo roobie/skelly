@@ -44,6 +44,12 @@ export const checkActorOutfits = (registry: Registry, report: Report): void => {
   checkOutfitSources(registry, report);
 };
 
+/** The recipes of an outfit this kind of actor can put on: those for a slot its body wears. */
+export const wearableRecipes = (
+  outfit: { readonly worn?: Readonly<Record<string, FixedLootItemDef>> | undefined },
+  wearSlots: readonly string[],
+): [string, FixedLootItemDef][] => Object.entries(outfit.worn ?? {}).filter(([slot]) => wearSlots.includes(slot));
+
 export const drawActorOutfit = (
   inventory: Inventory,
   type: Actor['type'],
@@ -63,15 +69,13 @@ export const drawActorOutfit = (
   const rng = Rng.stream(seed, `actor-kit:${id}`);
   const point = { ...corpseLootPoint('', id, [0, 0, 0]), required: true };
   const worn = Object.fromEntries(
-    Object.entries(outfit.worn ?? {})
-      .filter(([slot]) => type.wearSlots.includes(slot))
-      .map(([slot, recipe]) => {
-        const rolled = rollLoot(registry, { ...point, supply: { kind: 'fixed', items: [recipe] } }, rng);
-        if (rolled.length !== 1) {
-          throw new Error(`Outfit ${outfit.id} must materialize one worn item in ${slot}`);
-        }
-        return [slot, inventory.createRolled(rolled[0]!)];
-      }),
+    wearableRecipes(outfit, type.wearSlots).map(([slot, recipe]) => {
+      const rolled = rollLoot(registry, { ...point, supply: { kind: 'fixed', items: [recipe] } }, rng);
+      if (rolled.length !== 1) {
+        throw new Error(`Outfit ${outfit.id} must materialize one worn item in ${slot}`);
+      }
+      return [slot, inventory.createRolled(rolled[0]!)];
+    }),
   );
   validateWornState(registry, worn);
   const carry = rollLoot(registry, { ...point, supply: outfit.carried ?? { kind: 'empty' } }, rng).map((rolled) =>

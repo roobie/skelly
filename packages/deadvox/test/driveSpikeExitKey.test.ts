@@ -1,9 +1,8 @@
 // @vitest-environment happy-dom
 
-import { BindingRegistry, RELOAD_GESTURE_MS } from '@skelly/engine/input';
+import { BindingRegistry, createExitKey, EXIT_ACTION, RELOAD_GESTURE_MS } from '@skelly/engine/input';
 import { KeyboardInput } from '@skelly/presentation/internal/presentation/inputBindings.ts';
 import { expect, it } from 'vitest';
-import { createExitKey, EXIT_ACTION } from '../src/debug/driveSpike/exitKey.ts';
 
 it('drops an exit press the keyboard cancels, and takes the next press as its own tap or hold', () => {
   const keyboard = new KeyboardInput(
@@ -11,13 +10,13 @@ it('drops an exit press the keyboard cancels, and takes the next press as its ow
       {
         id: EXIT_ACTION,
         description: 'Fixture exit key',
-        contexts: ['debug-driving'],
+        contexts: ['driving'],
         defaults: [{ code: 'KeyF' }],
         commands: [{ id: EXIT_ACTION, kind: 'press' }],
       },
     ]),
   );
-  keyboard.context = () => ({ context: 'debug-driving', debug: true });
+  keyboard.context = () => ({ context: 'driving', debug: true });
   const done: string[] = [];
   let now = 0;
   const exit = createExitKey({

@@ -4,6 +4,7 @@ import process from 'node:process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { parse } from 'yaml';
+import { saveControllerGroups } from '../packages/deadvox/test/browser/save-controller-groups.mjs';
 import { defaultGroups } from '../packages/deadvox/test/browser/vehicle-feasibility-groups.mjs';
 import { compareCodeUnits } from '../packages/engine/src/core/codeUnitOrder.ts';
 
@@ -93,6 +94,59 @@ const stepStages = (step) =>
 const groupedCommands = {
   'node test/browser/vehicle-feasibility.mjs': defaultGroups,
 };
+const saveControllerScript = 'node test/browser/save-controller-regressions.mjs';
+const expectedSaveControllerStages = saveControllerGroups
+  .map((group) => `${saveControllerScript} ${group}`)
+  .sort(compareCodeUnits);
+const npmScriptAlias =
+  /^npm(?:\s+(?:-s|--silent))*\s+(?:run|run-script)(?:\s+(?:-s|--silent))*\s+(\S+)(?:\s+--\s+(.+))?$/;
+
+/** @param {string} command */
+const isSaveControllerCommand = (command) =>
+  command === saveControllerScript || command.startsWith(`${saveControllerScript} `);
+
+/**
+ * @param {string} script
+ * @param {Record<string, string>} scripts
+ * @param {ReadonlySet<string>} seen
+ * @returns {Stage[]}
+ */
+function expandScriptStages(script, scripts, seen) {
+  return stagesOf(script).flatMap((stage) => {
+    const [, target, extraArgs] = stage.command.match(npmScriptAlias) ?? [];
+    if (!(target && Object.hasOwn(scripts, target))) {
+      return [stage];
+    }
+    requireValue(!seen.has(target), `cyclic browser script alias: ${target}`);
+    const targetScript = scripts[target];
+    if (targetScript === undefined) {
+      return [stage];
+    }
+    const nextSeen = new Set(seen);
+    nextSeen.add(target);
+    const expanded = expandScriptStages(
+      extraArgs === undefined ? targetScript : `${targetScript} ${extraArgs}`,
+      scripts,
+      nextSeen,
+    );
+    return expanded.map((child) => ({ ...child, env: { ...stage.env, ...child.env } }));
+  });
+}
+
+/**
+ * @param {string[]} stages
+ * @param {string} label
+ */
+function requireSaveControllerGroupsOnce(stages, label) {
+  const scheduled = stages
+    .filter((stage) => isSaveControllerCommand(parseCommand(stage).command))
+    .sort(compareCodeUnits);
+  requireEqual(
+    scheduled,
+    expectedSaveControllerStages,
+    `${label} must schedule each save-controller group exactly once`,
+  );
+}
 
 /**
  * @param {Record<string, string>} scripts
@@ -102,7 +156,7 @@ export function browserStagesOfScripts(scripts) {
   /** @type {Record<string, Stage[]>} */
   const declared = {};
   for (const [name, script] of Object.entries(scripts)) {
-    const stages = stagesOf(script)
+    const stages = expandScriptStages(script, scripts, new Set([name]))
       .filter(isBrowser)
       .flatMap((stage) => {
         const groups = groupedCommands[stage.command];
@@ -172,6 +226,18 @@ export function browserManifest({ caller, reusable, scripts }) {
   const shards = matrixShards(parse(caller).jobs);
   const { full, partition } = partitionSteps(reusable, shards);
   const declared = browserStagesOfScripts(scripts);
+  const hasLocalUiBrowser = Object.hasOwn(scripts, 'test:ui-browser');
+  const checksSaveController =
+    hasLocalUiBrowser ||
+    full.some((stage) => isSaveControllerCommand(parseCommand(stage).command)) ||
+    Object.values(declared)
+      .flat()
+      .some(({ command }) => isSaveControllerCommand(command));
+  if (checksSaveController) {
+    requireValue(hasLocalUiBrowser, 'test:ui-browser must declare the local browser path');
+    requireSaveControllerGroupsOnce((declared['test:ui-browser'] ?? []).map(describeStage), 'test:ui-browser');
+    requireSaveControllerGroupsOnce(full, 'full workflow');
+  }
   const expected = new Set(
     Object.entries(declared)
       .filter(([name]) => !Object.hasOwn(quarantinedScripts, name))
@@ -196,10 +262,12 @@ export function browserManifest({ caller, reusable, scripts }) {
 export function repositoryManifest(root = dirname(dirname(fileURLToPath(import.meta.url)))) {
   /** @param {string} path */
   const read = (path) => readFileSync(join(root, path), 'utf8');
+  const { scripts } = JSON.parse(read('packages/deadvox/package.json'));
+  requireValue(Object.hasOwn(scripts, 'test:ui-browser'), 'test:ui-browser must declare the local browser path');
   return browserManifest({
     caller: read('.github/workflows/deadvox.yml'),
     reusable: read('.github/workflows/deadvox-browser.yml'),
-    scripts: JSON.parse(read('packages/deadvox/package.json')).scripts,
+    scripts,
   });
 }
 

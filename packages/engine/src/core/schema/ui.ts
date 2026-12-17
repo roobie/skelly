@@ -53,7 +53,6 @@ const UiScreenTextSchema = strictObject({
   charger: slottedTable({
     idle: [],
     running: [],
-    noPower: [],
     ready: [],
     start: [],
     stop: [],

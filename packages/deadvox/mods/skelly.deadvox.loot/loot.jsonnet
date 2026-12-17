@@ -256,6 +256,26 @@ local pills(weight, least, parts, of) =
       ],
     },
     {
+      id: 'surveyor_pockets',
+      rolls: [1, 1],
+      entries: [nothing(3), table('surveyor_kit', 2)],
+    },
+    {
+      id: 'surveyor_kit',
+      rolls: [1, 3],
+      entries: [
+        item('utility_vest', 1, condition=[0.3, 0.9]),
+        item('cargo_pants', 1, condition=[0.3, 0.9]),
+        item('rubber_boots', 1, condition=[0.3, 0.9]),
+        item('baseball_cap', 0.5, condition=[0.3, 0.9]),
+        item('regional_map', 1.5),
+        item('compass', 1.5),
+        item('field_manual', 0.5),
+        item('headlamp', 0.5),
+        item('water_bottle', 1),
+      ],
+    },
+    {
       id: 'medic_pockets',
       rolls: [1, 1],
       entries: [nothing(3), table('medic_kit', 2)],
