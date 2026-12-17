@@ -1,3 +1,4 @@
+import type { BodyRegion } from './body.ts';
 import type { Vec3 } from './coords.ts';
 import type { EntityId } from './entities.ts';
 import type { Inventory } from './inventory.ts';
@@ -33,6 +34,10 @@ export const sharpGroundContact = ({
   const [x, y, z] = cell;
   crunch([x + 0.5, y, z + 0.5]);
   const rng = Rng.stream(seed, `sharp:${entry}:${actor ?? 'player'}:${cell.join(',')}`);
-  const protection = actor === undefined ? sharpGroundProtection(inventory, tuning) : 0;
-  return rng.chance(tuning.sharpGround.chance * (1 - protection)) ? rng.next() : undefined;
+  const roll = rng.next();
+  const protection = actor === undefined ? sharpGroundProtection(inventory, tuning, soleLeg(roll)) : 0;
+  return rng.chance(tuning.sharpGround.chance * (1 - protection)) ? roll : undefined;
 };
+
+/** The player's leg a contact roll treads with: the one whose sole is checked, then cut and worn. */
+export const soleLeg = (roll: number): BodyRegion => (roll < 0.5 ? 'leftLeg' : 'rightLeg');

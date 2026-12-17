@@ -184,7 +184,7 @@ import type { ActorBody } from '../core/schema/actors.ts';
 import type { BlowSounds } from '../core/schema/blowSounds.ts';
 import type { EventRuleDef } from '../core/schema.ts';
 import { severedItem } from '../core/severedItem.ts';
-import { sharpGroundContact } from '../core/sharpGround.ts';
+import { sharpGroundContact, soleLeg } from '../core/sharpGround.ts';
 import { type ShotTrace, traceShot } from '../core/shotTrace.ts';
 import { type SimEvent, Simulation, type Timed } from '../core/sim.ts';
 import type { SimulationWorld } from '../core/simulationTerrain.ts';
@@ -2348,7 +2348,7 @@ export const createSession = (options: SessionOptions) => {
       return;
     }
     if (actor === undefined) {
-      sim.hit(damage, cause, roll < 0.5 ? 'leftLeg' : 'rightLeg', { kind, touch: 'sole' });
+      sim.hit(damage, cause, soleLeg(roll), { kind, touch: 'sole' });
     } else {
       actorSystem.cutFoot(actor, damage, kind, roll);
     }

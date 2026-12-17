@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { sharpGroundContact } from '@skelly/engine/internal/core/sharpGround.ts';
+import { sharpGroundContact, soleLeg } from '@skelly/engine/internal/core/sharpGround.ts';
 import { simSeconds } from '@skelly/engine/internal/core/time.ts';
 import { playerWearHooks, wearMeleeWeaponOnHit, wearOnPlayerHit } from '@skelly/engine/internal/core/wear.ts';
 import { Inventory } from '@skelly/engine/inventory';
@@ -155,6 +155,29 @@ it('sharp contact meets only a serviceable sole, never trouser protection, immun
   inventory.changeCondition(boots.uid, -1);
   expect(cross()).toBeDefined();
   expect(crunches).toBe(3);
+});
+
+it('sharp contact checks the sole of the leg it cuts', () => {
+  const { inventory } = wearing('test_boots');
+  const leftSoleOnly = {
+    ...BODY_TUNING_FIXTURE,
+    coverage: { ...BODY_TUNING_FIXTURE.coverage, rightLeg: ['legs' as const] },
+  };
+  const cell: [number, number, number] = [0, 0, 0];
+  expect(inventory.add(inventory.create('test_shards'), { kind: 'pile', pos: cell })).toBe(true);
+  const cuts = Array.from({ length: 16 }, (_, entry) =>
+    sharpGroundContact({
+      inventory,
+      cell,
+      seed: 1,
+      entry,
+      actor: undefined,
+      tuning: leftSoleOnly,
+      crunch: () => undefined,
+    }),
+  ).flatMap((roll) => (roll === undefined ? [] : [soleLeg(roll)]));
+  expect(cuts.length).toBeGreaterThan(0);
+  expect(cuts).not.toContain('leftLeg');
 });
 
 const puddle = {

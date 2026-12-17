@@ -19,8 +19,8 @@ const wornItemMet = (
   return touched ?? slots.map((slot) => inventory.worn[slot]).find((item) => item !== undefined);
 };
 
-export const sharpGroundProtection = (inventory: Inventory, tuning: BodyTuningDef): number => {
-  const item = wornItemMet(inventory, tuning, 'leftLeg', 'sole');
+export const sharpGroundProtection = (inventory: Inventory, tuning: BodyTuningDef, leg: BodyRegion): number => {
+  const item = wornItemMet(inventory, tuning, leg, 'sole');
   return item ? (defOf(inventory.registry, item.type).wearable?.sharpGroundProtection ?? 0) : 0;
 };
 
