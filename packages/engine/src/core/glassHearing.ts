@@ -34,15 +34,15 @@ export const suppressGlass = (memory: GlassMemory, origin: GlassOrigin, nowSimSe
     return false;
   }
   const [x, y, z] = origin.pos;
-  const place = memory.places.find(
+  const places = memory.places.filter(
     ({ pos, quietUntilSimSeconds }) =>
       quietUntilSimSeconds > nowSimSeconds && pos[1] === y && Math.abs(x - pos[0]) <= 1 && Math.abs(z - pos[2]) <= 1,
   );
-  if (!place) {
-    return false;
+  // Traffic between remembered crossings keeps them all quiet, or the one it stopped refreshing starts a search.
+  for (const place of places) {
+    place.quietUntilSimSeconds = Math.max(place.quietUntilSimSeconds, origin.quietUntilSimSeconds);
   }
-  place.quietUntilSimSeconds = Math.max(place.quietUntilSimSeconds, origin.quietUntilSimSeconds);
-  return true;
+  return places.length > 0;
 };
 
 export const acceptGlass = (memory: GlassMemory, origin: GlassOrigin | undefined): void => {
