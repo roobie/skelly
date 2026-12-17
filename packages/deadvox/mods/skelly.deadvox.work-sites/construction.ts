@@ -159,19 +159,16 @@ export const sites: Site[] = [
     },
     entrance: [11, 3],
   }),
-  buildingSite('construction_building_site', ['work_site_block', 'work_site_brick'], {
-    b: boards,
-    m: sheets,
-    n: { ...t.outdoors(boards), pad: true },
-  }),
-  contractorsDepot(
-    'construction_contractors_depot',
-    ['work_site_block', 'work_site_brick', 'work_site_sheet', 'work_site_render'],
-    { b: boards, m: sheets },
-  ),
+  buildingSite('construction_building_site', ['work_site_block', 'work_site_brick']),
+  contractorsDepot('construction_contractors_depot', [
+    'work_site_block',
+    'work_site_brick',
+    'work_site_sheet',
+    'work_site_render',
+  ]),
 ];
 
-export function buildingSite(id: string, styles: string[], stock: Record<'b' | 'm' | 'n', kit.LegendEntry>): Site {
+export function buildingSite(id: string, styles: string[]): Site {
   return kit.site({
     sign: { title: 'BUILDING SITE', text: 'Hard hats must be worn beyond this point.', width: 4, color: '#d9a632' },
     ...site(id, 'building_site', 'Tier2', styles),
@@ -189,7 +186,9 @@ export function buildingSite(id: string, styles: string[], stock: Record<'b' | '
           M: { ...t.outdoors(t.thing('site_concrete_mixer', 3)), pad: true },
           c: t.outdoors(cement()),
           K: t.outdoors(t.stocked('site_skip', 3, 'site_construction_stock')),
-          ...stock,
+          b: boards,
+          m: sheets,
+          n: { ...t.outdoors(boards), pad: true },
           y: t.outdoors(worker),
           p: cement(),
           S: t.shelf('building_tools', 'w'),
@@ -260,7 +259,7 @@ export function buildingSite(id: string, styles: string[], stock: Record<'b' | '
   });
 }
 
-export function contractorsDepot(id: string, styles: string[], stock: Record<'b' | 'm', kit.LegendEntry>): Site {
+export function contractorsDepot(id: string, styles: string[]): Site {
   return kit.site({
     sign: { title: 'DEPOT', text: 'Plant hire and contractors.', width: 4, color: '#d9a632' },
     ...site(id, 'works_depot', 'Tier3', styles),
@@ -279,7 +278,8 @@ export function contractorsDepot(id: string, styles: string[], stock: Record<'b'
           H: t.outdoors(t.thing('site_hulk_crane_truck', 4, 'e')),
           K: t.outdoors(t.stocked('site_skip', 3, 'site_construction_stock', 'e')),
           q: t.outdoors(t.stocked('site_pallet_stack', 3, 'building_materials')),
-          ...stock,
+          b: boards,
+          m: sheets,
           c: t.crate('site_construction_stock'),
           p: t.stocked('site_pallet_stack', 3, 'building_materials'),
           S: t.shelf('building_tools', 's'),

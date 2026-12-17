@@ -753,12 +753,20 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.condition-look/pack/manifest.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.construction-look/loot.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.construction-look/loot.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.construction-look/pack/manifest.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.construction-look/pack/manifest.json"
     },
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.construction-look/starts.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.construction-look/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.construction-look/templates.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.construction-look/templates.json"
     },
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.debug/holdout-debug.jsonnet",

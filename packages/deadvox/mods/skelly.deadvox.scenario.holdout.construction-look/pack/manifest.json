@@ -9,16 +9,26 @@
     "skelly.deadvox.work-sites",
     "skelly.hand-tools",
     "skelly.light-sources",
+    "skelly.materials",
     "skelly.medicine",
     "skelly.melee",
     "skelly.packaged-foods",
     "skelly.readables",
+    "skelly.structures",
     "skelly.wearables"
   ],
   "files": [
     {
       "kind": "content",
+      "path": "loot.json"
+    },
+    {
+      "kind": "content",
       "path": "starts.json"
+    },
+    {
+      "kind": "content",
+      "path": "templates.json"
     }
   ],
   "id": "skelly.deadvox.scenario.holdout.construction-look",

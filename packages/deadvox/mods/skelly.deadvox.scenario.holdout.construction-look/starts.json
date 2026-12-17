@@ -784,19 +784,19 @@
           ",,,,,,--------____--------,,,,,,",
           ",,,,,,#########--#########,,,,,,",
           ",,,,,,#........__.#kk...S#,,,,,,",
-          ",,,,,,#...ppp..__.#kk...S#,KKKK,",
-          ",MMM,,#...ppp.z__.#......#,KKKK,",
-          ",MMM,,#......C.__.#..__.S#,KKKK,",
-          ",MMM,,#...ppp..__.#..__.S#,KKKK,",
+          ",,,,,,#.bbppp..__.#kk...S#,KKKK,",
+          ",MMM,,#.bbppp.z__.#......#,KKKK,",
+          ",MMM,,#.bb...C.__.#..__.S#,KKKK,",
+          ",MMM,,#.bbppp..__.#..__.S#,KKKK,",
           ",,,,,,#...ppp..__.#TT__..#,KKKK,",
           ",ccc,,#........__.###__###,KKKK,",
           ",ccc,,#_________________.#,KKKK,",
           ",,,,,,#_________________.#,,,,,,",
-          ",,,,,,#__....C.....C.....#,,,,,,",
-          ",,,,,,#__-------.........#,,,,,,",
-          ",,,,,,#__-------.........#,,,,,,",
-          ",,,,,,####################,,,,,,",
-          ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
+          ",,,,,,#__....C.....C..mmm#,,,,,,",
+          ",,,,,,#__-------......mmm#,,nn,,",
+          ",,,,,,#__-------......mmm#,,nn,,",
+          ",,,,,,####################,,nn,,",
+          ",,,,,,,,,,,,,,,,,,,,,,,,,,,,nn,,",
           ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
           ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
           ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
@@ -974,19 +974,19 @@
             "..............RRRR..............",
             "......SSSSSSSSS..SSSSSSSSS......",
             "......SAAAAAAAARRASSSAAASS......",
-            "......SAAASSSAARRASSSAAASS.SSSS.",
-            ".SSS..SAAASSSAARRASAAAAAAS.SSSS.",
-            ".SSS..SAAAAAASARRASAARRASS.SSSS.",
-            ".SSS..SAAASSSAARRASAARRASS.SSSS.",
+            "......SASSSSSAARRASSSAAASS.SSSS.",
+            ".SSS..SASSSSSAARRASAAAAAAS.SSSS.",
+            ".SSS..SASSAAASARRASAARRASS.SSSS.",
+            ".SSS..SASSSSSAARRASAARRASS.SSSS.",
             "......SAAASSSAARRASSSRRAAS.SSSS.",
             ".SSS..SAAAAAAAARRASSSRRSSS.SSSS.",
             ".SSS..SRRRRRRRRRRRRRRRRRAS.SSSS.",
             "......SRRRRRRRRRRRRRRRRRAS......",
-            "......SRRAAAASAAAAASAAAAAS......",
-            "......SRR.......AAAAAAAAAS......",
-            "......SRR.......AAAAAAAAAS......",
-            "......SSSSSSSSSSSSSSSSSSSS......",
-            "................................",
+            "......SRRAAAASAAAAASAASSSS......",
+            "......SRR.......AAAAAASSSS..SS..",
+            "......SRR.......AAAAAASSSS..SS..",
+            "......SSSSSSSSSSSSSSSSSSSS..SS..",
+            "............................SS..",
             "................................",
             "................................",
             "................................",
@@ -1181,6 +1181,16 @@
           "material": "opening",
           "role": "opening"
         },
+        "b": {
+          "facing": "n",
+          "furniture": "board_stack",
+          "items": [
+            {
+              "count": 24,
+              "item": "wooden_plank"
+            }
+          ]
+        },
         "c": {
           "facing": "n",
           "furniture": "site_cement_pallet"
@@ -1188,6 +1198,29 @@
         "k": {
           "furniture": "crate",
           "loot": "building_parts"
+        },
+        "m": {
+          "furniture": "sheet_metal_stack",
+          "items": [
+            {
+              "count": 12,
+              "item": "sheet_metal"
+            },
+            {
+              "count": 6,
+              "item": "sheet_metal_small"
+            }
+          ]
+        },
+        "n": {
+          "facing": "n",
+          "furniture": "board_stack",
+          "items": [
+            {
+              "count": 24,
+              "item": "wooden_plank"
+            }
+          ]
         },
         "p": {
           "facing": "n",
@@ -1360,8 +1393,8 @@
           ",,,,,,,...................,,,,,,",
           ",,,,,,,..................,,,,,,,",
           ",,,,,,############.......,,,,,,,",
-          ",,,,,,#..........#.......,,,,,,,",
-          ",,,,,,#..........#.......,,,,,,,",
+          ",,,,,,#.........._.......,,,,,,,",
+          ",,,,,,#.........._.......,,,,,,,",
           ",,,,,,#..........#.......,,,,,,,",
           ",,,,,,############,,,,,,,,,,,,,,",
           ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
@@ -1524,8 +1557,8 @@
             ".......AAAAAAAAAAAAAAAAAAA......",
             ".......AAAAAAAAAAAAAAAAAA.......",
             "......SSSSSSSSSSSSAAAAAAA.......",
-            "......SAAAAAAAAAASAAAAAAA.......",
-            "......SAAAAAAAAAASAAAAAAA.......",
+            "......SAAAAAAAAAARAAAAAAA.......",
+            "......SAAAAAAAAAARAAAAAAA.......",
             "......SAAAAAAAAAASAAAAAAA.......",
             "......SSSSSSSSSSSS..............",
             "................................",
@@ -2060,10 +2093,10 @@
           "F,,,,,,,,,,,,,,____________,,,,,,F",
           "F,,,,,,,,,,,,,,____________,,,,,,F",
           "################--#######--#######",
-          "#...............__..#....__.www..#",
-          "#...............__..#....__.www..#",
-          "#...............__..#....__......#",
-          "#.......C.....C.__..#....__......#",
+          "#bb.bb.mmm.mmm..__..#....__.www..#",
+          "#bb.bb.mmm.mmm..__..#....__.www..#",
+          "#bb.bb.mmm.mmm..__..#....__......#",
+          "#bb.bb..C.....C.__..#....__......#",
           "#.........y.....__..#....__.www..#",
           "#.._________________#....__.www..#",
           "#.._________________#....__......#",
@@ -2264,10 +2297,10 @@
             "S..............RRRRRRRRRRRR......S",
             "S..............RRRRRRRRRRRR......S",
             "SSSSSSSSSSSSSSSS..SSSSSSS..SSSSSSS",
-            "SAAAAAAAAAAAAAAARRAASAAAARRASSSAAS",
-            "SAAAAAAAAAAAAAAARRAASAAAARRASSSAAS",
-            "SAAAAAAAAAAAAAAARRAASAAAARRAAAAAAS",
-            "SAAAAAAASAAAAASARRAASAAAARRAAAAAAS",
+            "SSSASSASSSASSSAARRAASAAAARRASSSAAS",
+            "SSSASSASSSASSSAARRAASAAAARRASSSAAS",
+            "SSSASSASSSASSSAARRAASAAAARRAAAAAAS",
+            "SSSASSAASAAAAASARRAASAAAARRAAAAAAS",
             "SAAAAAAAAAAAAAAARRAASAAAARRASSSAAS",
             "SAARRRRRRRRRRRRRRRRRSAAAARRASSSAAS",
             "SAARRRRRRRRRRRRRRRRRSAAAARRAAAAAAS",
@@ -2490,9 +2523,32 @@
           "material": "opening",
           "role": "opening"
         },
+        "b": {
+          "facing": "n",
+          "furniture": "board_stack",
+          "items": [
+            {
+              "count": 24,
+              "item": "wooden_plank"
+            }
+          ]
+        },
         "c": {
           "furniture": "crate",
           "loot": "site_construction_stock"
+        },
+        "m": {
+          "furniture": "sheet_metal_stack",
+          "items": [
+            {
+              "count": 12,
+              "item": "sheet_metal"
+            },
+            {
+              "count": 6,
+              "item": "sheet_metal_small"
+            }
+          ]
         },
         "p": {
           "furniture": "site_pallet_stack",
@@ -4644,6 +4700,12 @@
               "template": "construction_site_office_build"
             },
             {
+              "at": [42, 30],
+              "id": "stockyard",
+              "rotation": 0,
+              "template": "construction_laydown"
+            },
+            {
               "at": [62, 28],
               "id": "delivery",
               "part": "gate",
@@ -5005,7 +5067,7 @@
                 "weight": 1
               }
             ],
-            "count": [3, 7]
+            "count": [14, 22]
           },
           "size": [64, 64]
         },
@@ -5116,7 +5178,7 @@
               "pool": "holdout_high_value"
             },
             {
-              "count": 9,
+              "count": 10,
               "occupants": {
                 "actors": [
                   {
