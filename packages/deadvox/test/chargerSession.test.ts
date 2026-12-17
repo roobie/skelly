@@ -285,25 +285,12 @@ describe('placed charger session', () => {
     });
 
     it('hides a control from the same ray once a loaded cell stands over it', () => {
-      const runtime = createChargerSession(base, figures);
+      // The fixture's loaded look is a tall cell standing over the whole deck, inside the housing's one block.
+      const runtime = createChargerSession(base, figures, { tallCell: true });
       const { session, entity, batteryType } = runtime;
-      const def = session.entities.defOf(entity!) as { stockAppearance: FurnitureDef['stockAppearance'] };
       expect(pick(runtime, powerSwitchBoxes, 'above')?.part, 'an empty cradle shows the rocker').toBe(
         POWER_SWITCH_PART,
       );
-      // A tall cell standing over the rocker: the box the rocker fills, a block higher.
-      const [rocker] = powerSwitchBoxes(entity!, session.entities.defOf(entity!));
-      const over = {
-        position: rocker!.min.map((value, axis) => value - entity!.pos[axis]!),
-        size: rocker!.max.map((value, axis) => value - rocker!.min[axis]! + (axis === 1 ? 1 : 0)),
-      };
-      const look = def.stockAppearance!;
-      def.stockAppearance = {
-        ...look,
-        steps: look.steps.map((step, index) =>
-          index === look.steps.length - 1 ? { ...step, shape: [...step.shape!, over as never] } : step,
-        ),
-      };
       const cell = session.inventory.create(batteryType);
       cell.charges = 0;
       expect(session.inventory.add(cell, { kind: 'hand', side: 'right' })).toBe(true);

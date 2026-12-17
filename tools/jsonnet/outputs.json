@@ -593,6 +593,10 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.charger-instruments-look/load-bank.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.charger-instruments-look/long-life-charger.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.charger-instruments-look/long-life-charger.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.charger-instruments-look/pack/manifest.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.charger-instruments-look/pack/manifest.json"
     },

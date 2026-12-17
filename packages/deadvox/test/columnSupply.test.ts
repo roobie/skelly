@@ -5,7 +5,7 @@ import { commitRuin, planRuin, ruinFurniture } from '@skelly/engine/internal/cor
 import { drainBurnLight, toggleLight } from '@skelly/engine/internal/core/lights.ts';
 import { type ColumnSource, type FurnitureSpawn, SupplyFootprints } from '@skelly/engine/internal/core/site.ts';
 import { gameSeconds, simSeconds } from '@skelly/engine/internal/core/time.ts';
-import { Inventory, PILE_GRID } from '@skelly/engine/inventory';
+import { batteryEnergy, Inventory, PILE_GRID } from '@skelly/engine/inventory';
 import { decodeSave } from '@skelly/engine/save';
 import { CHUNK, createTerrainEvaluator, makeScale, toChunk, type Vec3 } from '@skelly/engine/world';
 import { contentLookup } from '@skelly/presentation/ui';
@@ -62,11 +62,13 @@ const registryFixture = () => {
     ...registry.items.get(loot.type)!,
     id: cell.type,
     category: 'battery',
-    consumable: { capacity: 1, rechargeable: { microjoulesPerCharge: 1 } },
+    // Ten microjoules, so half a charge is an exact five.
+    consumable: { capacity: 1, rechargeable: { microjoulesPerCharge: 10 } },
   });
   registry.furniture.set(chargerSpec.type, {
     ...registry.furniture.get(shelf.type)!,
     id: chargerSpec.type,
+    size: chargerSpec.size,
     container: {
       pockets: [{ grid: [1, 1], handlingSimSeconds: simSeconds(0.1) }],
       accepts: [cell.type],
@@ -279,14 +281,16 @@ describe('authored supply projection', () => {
     const found = () => ({ job: vi.fn(), stored: vi.fn() });
 
     it('starts the job once for the piece whose stock asked for it, however many times its column is visited', () => {
-      const { inventory, owner, source } = fixture();
+      const { registry, inventory, owner, source } = fixture();
       const state = found();
       owner.bindFound(state);
       const supply = withFoundJob(source);
       owner.arrive(0, 0, supply);
       owner.arrive(1, 0, supply);
       owner.arrive(1, 0, supply);
-      expect(state.job.mock.calls).toEqual([[inventory.entities.at(...second.pos)]]);
+      const charger = inventory.entities.at(...second.pos)!;
+      expect(state.job.mock.calls).toEqual([[charger]]);
+      expect(batteryEnergy(registry, charger.pockets![0]![0]!.item), 'the authored half charge is exact').toBe(5);
     });
 
     it('starts the job at an early publication, never in the scratch view, and neither drops nor repeats it at the later arrival', () => {

@@ -1,8 +1,10 @@
 import persistent from '../../../../tools/content/lib/persistent-attempt-policy.json' with { type: 'json' };
 import { day, fixture, notSiteDefault } from '../../../../tools/content/lib/start-kit.ts';
 
+// The look's long-life charger and cell (`long-life-charger.jsonnet`): a charging job outlasts a slow walkthrough.
+const CHARGER = 'charger_look_charger';
 const cell = (charge: number, charging?: true) => [
-  { item: 'rechargeable_aa_battery', charge, placement: 'container', ...(charging && { charging }) },
+  { item: 'charger_look_cell', charge, placement: 'container', ...(charging && { charging }) },
 ];
 
 const FLOOR = [
@@ -51,11 +53,11 @@ export default {
         '=': 'concrete',
         T: { furniture: 'turbo_generator', fixed: true },
         B: { furniture: 'main_breaker', fixed: true },
-        A: { furniture: 'battery_charger', items: cell(0.4, true) },
-        I: { furniture: 'battery_charger', items: cell(0.5) },
-        E: { furniture: 'battery_charger' },
-        S: { furniture: 'battery_charger', items: cell(0.7, true) },
-        F: { furniture: 'battery_charger', items: cell(1) },
+        A: { furniture: CHARGER, items: cell(0.4, true) },
+        I: { furniture: CHARGER, items: cell(0.5) },
+        E: { furniture: CHARGER },
+        S: { furniture: CHARGER, items: cell(0.7, true) },
+        F: { furniture: CHARGER, items: cell(1) },
       },
       layers: [
         FLOOR,
@@ -101,7 +103,7 @@ export default {
       palette: {
         '.': 'air',
         '=': 'concrete',
-        Y: { furniture: 'battery_charger', items: cell(0.4, true) },
+        Y: { furniture: CHARGER, items: cell(0.4, true) },
       },
       layers: [
         ['========', '========', '========', '========', '========', '========'],
@@ -116,7 +118,7 @@ export default {
       id: 'charger_look_overload',
       size: [16, 5, 6],
       lootContext: { usage: ['Residential'], tier: 'Tier1' },
-      palette: { ...plant, H: { furniture: 'battery_charger', items: cell(0.4, true) } },
+      palette: { ...plant, H: { furniture: CHARGER, items: cell(0.4, true) } },
       layers: plantLayers('..H.............'),
     },
     {
@@ -129,7 +131,7 @@ export default {
         ...plant,
         Q: { furniture: 'storage_battery', fixed: true, stored: 0.6 },
         L: { furniture: 'electric_lamp', fixed: true },
-        C: { furniture: 'battery_charger', items: cell(0.3, true) },
+        C: { furniture: CHARGER, items: cell(0.3, true) },
       },
       layers: plantLayers('..C...Q....L....', {
         frontAbove: '......Q....L....',
@@ -148,7 +150,7 @@ export default {
         G: { furniture: 'fuel_generator', fixed: true },
         B: { furniture: 'main_breaker', fixed: true },
         L: { furniture: 'electric_lamp', fixed: true },
-        D: { furniture: 'battery_charger', items: cell(0.4, true) },
+        D: { furniture: CHARGER, items: cell(0.4, true) },
       },
       layers: [
         ['========', '========', '========', '========', '========', '========'],
@@ -188,7 +190,7 @@ export default {
         site: 'charger_instruments_look',
         startTimeGameTimeOfDay: day.noonGameTimeOfDay,
         // The fourth charger holds a job and is switched off, so its lamp is dark while its flex is wired in.
-        switches: [{ furniture: 'battery_charger', at: [8, 43, 0], enabled: false }],
+        switches: [{ furniture: CHARGER, at: [8, 43, 0], enabled: false }],
       }),
     ),
   ],

@@ -11,6 +11,9 @@ Open the [daylight start](/?start-mod=skelly.deadvox.scenario.charger-instrument
 [midnight start](/?start-mod=skelly.deadvox.scenario.charger-instruments-dark-look#{debug:true}), which shares its
 world and differs only in the hour.
 
+The chargers here are the household charger holding a long-life cell, so a charging job still runs when a slow
+walkthrough reaches it; a real rechargeable cell fills within minutes and would leave its lamp dark.
+
 Use the HUD toggle for an unobstructed view. Look down at each charger: the cell lies in its cradle, the E to F dial
 shows how full it is, the rocker is marked O and I, and START and the CHARGE lamp sit beside it. A charger that
 already holds a job has no cell to put in or Start to press: the job began with the piece. Judge the following by

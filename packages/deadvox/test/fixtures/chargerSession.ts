@@ -38,7 +38,26 @@ interface ChargerSessionOptions {
   readonly found?: boolean;
   /** Where the charger stands, in blocks; the player starts at the origin, so the default is within reach. */
   readonly at?: Vec3;
+  /** Whether a loaded cell stands over the controls, as a tall cell would: its look fills the housing above the deck. */
+  readonly tallCell?: boolean;
 }
+
+/** The charger's stock look with its loaded step drawn as a block standing over the whole deck, within its housing. */
+const withTallCell = (charger: FurnitureDef): FurnitureDef => {
+  const look = charger.stockAppearance!;
+  const last = look.steps.length - 1;
+  return {
+    ...charger,
+    stockAppearance: {
+      ...look,
+      steps: look.steps.map((step, index) =>
+        index === last
+          ? { ...step, shape: [...step.shape!, { position: [0, 0.1, 0], size: [1, 0.9, 1], color: '#2b5fa8' }] }
+          : step,
+      ),
+    },
+  };
+};
 
 /** A floor of one block's thickness under the four chunks around the origin. */
 const plankFloor = (block: number): World => {
@@ -61,9 +80,17 @@ const plankFloor = (block: number): World => {
 export const createChargerSession = (
   base: Registry,
   actorFigureFiles: ActorFigureFiles,
-  { restore, outputWatts = 100, searched = true, found = false, at = [1, 1, 0] }: ChargerSessionOptions = {},
+  {
+    restore,
+    outputWatts = 100,
+    searched = true,
+    found = false,
+    at = [1, 1, 0],
+    tallCell = false,
+  }: ChargerSessionOptions = {},
 ) => {
-  const charger = [...base.furniture.values()].find((entry) => entry.charger)!;
+  const real = [...base.furniture.values()].find((entry) => entry.charger)!;
+  const charger = tallCell ? withTallCell(real) : real;
   const batteryType = chargerCells(charger)[0]!;
   const battery = base.items.get(batteryType)!;
   const registry: Registry = {

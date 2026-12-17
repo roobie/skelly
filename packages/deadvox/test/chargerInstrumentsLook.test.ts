@@ -1,4 +1,4 @@
-import { batteryEnergy } from '@skelly/engine/inventory';
+import { batteryCharge, batteryEnergy } from '@skelly/engine/inventory';
 import { bundledModIdsFromUrl, selectBundledMods, startModFromUrl } from '@skelly/engine/packs';
 import { configFromUrl, createSession, IDLE, requireStart } from '@skelly/engine/session';
 import { createWorldSetup, playerStartFromWorld, toChunk } from '@skelly/engine/world';
@@ -14,7 +14,6 @@ import { withReusedBuilds } from './bundledContentReuse.ts';
 import { quietMesherSource } from './fixtures/quietMesherSource.ts';
 
 const WALKTHROUGH_SECONDS = 30 * 60;
-const FASTEST_CLOCK = 8;
 
 it('opens the charger look with each pad reading the state its template stages', () => {
   const query = new URLSearchParams({ 'start-mod': manifest.id });
@@ -147,7 +146,8 @@ it('opens the charger look with each pad reading the state its template stages',
   });
   expect(gridOf('charger_look_overload')).toBeGreaterThan(1);
 
-  // The same asking carried by storage that holds energy: the charger runs, and the lamp beside it is lit.
+  // Two banks use all the plant makes, so the charger and lamp are carried by storage that holds energy: the charger
+  // runs, and the lamp beside it is lit, where the overload pad's charger is shed.
   const [carried] = chargersIn('charger_look_storage');
   expect(read(carried!)).toMatchObject({ supply: 'powered', reading: { job: true, wired: true, charging: true } });
   expect(gridOf('charger_look_storage')).toBeGreaterThan(1);
@@ -155,17 +155,29 @@ it('opens the charger look with each pad reading the state its template stages',
   const [carriedLamp] = within('charger_look_storage').filter((entity) => entity.type === 'electric_lamp');
   expect(power!.control(carriedLamp!)).toMatchObject({ enabled: true, supply: 'powered' });
   expect(shines(carriedLamp!)).toBe(true);
-  // Authored devices draw before the player arrives, so the store must last a half-hour walkthrough at the fastest
-  // clock the game runs, not only the first seconds.
+  // Authored devices draw before the player arrives, so the store must last a half-hour walkthrough, not only the first
+  // seconds. A frame already advances power at the game's clock, so seconds stepped here are the player's seconds.
   const storedMicrojoules = () =>
     power!.network.snapshot().devices.find(({ id }) => id.startsWith('storage_battery'))!.storedMicrojoules;
   const heldBefore = storedMicrojoules();
+  const runners = [pad[0]!, carried!];
+  const cellEnergy = (entity: (typeof runners)[number]) => batteryEnergy(registry, read(entity).cell!);
+  const cellsBefore = runners.map(cellEnergy);
   step(10);
   const drainPerSecond = (heldBefore - storedMicrojoules()) / 10;
   expect(drainPerSecond, 'the carried load draws the store').toBeGreaterThan(0);
   expect(storedMicrojoules() / drainPerSecond, 'seconds of store left at this draw').toBeGreaterThan(
-    WALKTHROUGH_SECONDS * FASTEST_CLOCK,
+    WALKTHROUGH_SECONDS,
   );
+  // Every charging job outlasts it too: a cell that fills early leaves the CHARGE lamp dark when the player arrives.
+  for (const [index, entity] of runners.entries()) {
+    const { capacity } = batteryCharge(registry, read(entity).cell!)!;
+    const fillPerSecond = (cellEnergy(entity) - cellsBefore[index]!) / 10;
+    expect(fillPerSecond, 'a running charger fills its cell').toBeGreaterThan(0);
+    expect((capacity - cellEnergy(entity)) / fillPerSecond, 'seconds of charging left').toBeGreaterThan(
+      WALKTHROUGH_SECONDS,
+    );
+  }
 
   // A generator nobody started: the lamp is switched on and still dark, and the charger has no power.
   const [blackout] = chargersIn('charger_look_blackout').map(read);

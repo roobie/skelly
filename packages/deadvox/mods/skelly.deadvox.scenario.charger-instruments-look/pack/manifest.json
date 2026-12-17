@@ -22,6 +22,10 @@
     },
     {
       "kind": "content",
+      "path": "long-life-charger.json"
+    },
+    {
+      "kind": "content",
       "path": "starts.json"
     }
   ],

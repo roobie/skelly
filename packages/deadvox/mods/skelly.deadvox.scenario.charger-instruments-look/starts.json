@@ -261,7 +261,7 @@
         {
           "at": [8, 43, 0],
           "enabled": false,
-          "furniture": "battery_charger"
+          "furniture": "charger_look_charger"
         }
       ],
       "wounds": []
@@ -320,12 +320,12 @@
         ".": "air",
         "=": "concrete",
         "A": {
-          "furniture": "battery_charger",
+          "furniture": "charger_look_charger",
           "items": [
             {
               "charge": 0.4,
               "charging": true,
-              "item": "rechargeable_aa_battery",
+              "item": "charger_look_cell",
               "placement": "container"
             }
           ]
@@ -335,35 +335,35 @@
           "furniture": "main_breaker"
         },
         "E": {
-          "furniture": "battery_charger"
+          "furniture": "charger_look_charger"
         },
         "F": {
-          "furniture": "battery_charger",
+          "furniture": "charger_look_charger",
           "items": [
             {
               "charge": 1,
-              "item": "rechargeable_aa_battery",
+              "item": "charger_look_cell",
               "placement": "container"
             }
           ]
         },
         "I": {
-          "furniture": "battery_charger",
+          "furniture": "charger_look_charger",
           "items": [
             {
               "charge": 0.5,
-              "item": "rechargeable_aa_battery",
+              "item": "charger_look_cell",
               "placement": "container"
             }
           ]
         },
         "S": {
-          "furniture": "battery_charger",
+          "furniture": "charger_look_charger",
           "items": [
             {
               "charge": 0.7,
               "charging": true,
-              "item": "rechargeable_aa_battery",
+              "item": "charger_look_cell",
               "placement": "container"
             }
           ]
@@ -392,12 +392,12 @@
         ".": "air",
         "=": "concrete",
         "Y": {
-          "furniture": "battery_charger",
+          "furniture": "charger_look_charger",
           "items": [
             {
               "charge": 0.4,
               "charging": true,
-              "item": "rechargeable_aa_battery",
+              "item": "charger_look_cell",
               "placement": "container"
             }
           ]
@@ -461,12 +461,12 @@
           "furniture": "main_breaker"
         },
         "H": {
-          "furniture": "battery_charger",
+          "furniture": "charger_look_charger",
           "items": [
             {
               "charge": 0.4,
               "charging": true,
-              "item": "rechargeable_aa_battery",
+              "item": "charger_look_cell",
               "placement": "container"
             }
           ]
@@ -538,12 +538,12 @@
           "furniture": "main_breaker"
         },
         "C": {
-          "furniture": "battery_charger",
+          "furniture": "charger_look_charger",
           "items": [
             {
               "charge": 0.3,
               "charging": true,
-              "item": "rechargeable_aa_battery",
+              "item": "charger_look_cell",
               "placement": "container"
             }
           ]
@@ -589,12 +589,12 @@
           "furniture": "main_breaker"
         },
         "D": {
-          "furniture": "battery_charger",
+          "furniture": "charger_look_charger",
           "items": [
             {
               "charge": 0.4,
               "charging": true,
-              "item": "rechargeable_aa_battery",
+              "item": "charger_look_cell",
               "placement": "container"
             }
           ]
