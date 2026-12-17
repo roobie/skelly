@@ -2784,12 +2784,21 @@ try {
     assert.equal(await page.evaluate(() => globalThis.chargerFlow.inspect().jobs), 0);
     await chargerButton('charger.start').click();
     const applianceSwitch = page.locator('[data-power-control] button');
+    const chargerStatus = page.locator('[data-charger-status]');
+    await page.evaluate(() => globalThis.chargerFlow.advance(0.5));
     await applianceSwitch.click();
     const switchedOff = await page.evaluate(() => globalThis.chargerFlow.inspect());
     assert.equal(switchedOff.enabled, false, 'the opened appliance offers its own switch');
     assert.equal(switchedOff.supply, 'off', 'switching off removes supply');
     assert.equal(switchedOff.active, true, 'switching off preserves the charging job');
+    assert.equal(await chargerStatus.textContent(), switchedOff.labels.off);
+    assert.ok(switchedOff.energy > 0, 'switching off settles partial charge');
+    await page.evaluate(() => globalThis.chargerFlow.advance(1.5));
+    const paused = await page.evaluate(() => globalThis.chargerFlow.inspect());
+    assert.equal(paused.energy, switchedOff.energy);
+    assert.ok(paused.active);
     await applianceSwitch.click();
+    assert.equal(await chargerStatus.textContent(), paused.labels.running);
     assert.equal(
       await page.evaluate(() => globalThis.chargerFlow.inspect().enabled),
       true,
@@ -2801,7 +2810,7 @@ try {
       flow.blackout(true);
       return flow.inspect();
     });
-    assert.ok(started.active && started.energy > 0, 'a started cell has partial powered work');
+    assert.ok(started.active && started.energy > paused.energy, 'restoring supply resumes the paused job');
     const blackout = await page.evaluate(() => {
       const flow = globalThis.chargerFlow;
       flow.move(1);

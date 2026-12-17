@@ -1,7 +1,7 @@
-import type { DriveDemand, DriveReading, Powertrain } from '@skelly/engine/vehicles';
+import type { DriveDemand, DriveInput, DriveReading, Powertrain } from '@skelly/engine/vehicles';
 import { MathUtils } from 'three';
 import type { CarModel, WheelFitting } from './carModel.ts';
-import { type DriveInput, isIdle } from './driveInput.ts';
+import { isIdle } from './driveInput.ts';
 
 const { clamp } = MathUtils;
 

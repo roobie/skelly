@@ -120,7 +120,7 @@ evidence governs classification, not perfect adherence to the table.
 | Magic | Opt-in | ✓ | · | · | Theme; #1528 is a reference consumer |
 | Mounts, armies and factions | · | ~ | ✓ | · | Theme direction, not delivered mechanisms |
 | Ships and space | · | · | · | ✓ | Deferred theme direction |
-| Zombie types, loot tables, site generation, camp and rural sites | ✓ | · | · | · | Product |
+| Actor types, loot tables, site generation, camp and rural sites | ✓ | · | · | · | Product |
 | Gauntlet, tutorial, playtest and test house | ✓ | · | · | · | Scenario |
 
 A reusable definition belongs to a theme topic even if only one product uses it.

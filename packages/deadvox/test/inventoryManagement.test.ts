@@ -13,7 +13,7 @@ import { describe, expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
 import { firearmWithDefaults } from './firearmAttachmentFixture.ts';
 import { levelSite } from './fixtures/levelSite.ts';
-import { advance, createRuntime, fixtureZombieColumn, scale } from './snapshotTestSupport.ts';
+import { advance, createRuntime, fixtureActorColumn, scale } from './snapshotTestSupport.ts';
 
 const registry = baseRegistry();
 const BOX_UNPACK_SECONDS = registry.items.get('shotshell_box')!.unpack!.simSeconds;
@@ -217,7 +217,7 @@ describe('Inventory Management skill', () => {
     const cupboardDef = registry.furniture.get('kitchen_cupboard')!;
     const searchBase = searchTime(cupboardDef, reachTuning(registry));
     const [width, , depth] = cupboardDef.size;
-    const [actorCx, actorCz] = fixtureZombieColumn;
+    const [actorCx, actorCz] = fixtureActorColumn;
     const column: [number, number] = [actorCx + 10, actorCz + 10];
     const site = levelSite(createRuntime(undefined, false, [column]).world, column, width + 1, depth);
     const near: Vec3 = [site.x + 2, site.ground, site.north];

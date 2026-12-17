@@ -55,7 +55,7 @@ supplying machines and risking stored goods.
 ## Scope and boundaries
 
 The slice includes craft-placed walls, floors, doors, barricades and furniture;
-locks and zombie door bashing, including the tier-2 brute's knockback; generators,
+locks and actor door bashing, including the tier-2 brute's knockback; generators,
 solar, batteries, wires, lights and appliances; and material burning, neighbouring spread,
 smoke, light and molotovs. Lanterns, fixed lamps and window covering make lighting
 a base decision. These are the scope in `EPIC.md`, "5. Holding ground", not an
@@ -238,8 +238,8 @@ unbuilt. Unanswered gates block only their dependent work.
   so insufficient actors cannot grind through every material merely by waiting.
   Every door must yield to sufficient strength; partial damage persists. Richer
   material deformation is outside this rule.
-- **Player breach (#800):** repeated strikes share zombie bash resolution, so
-  player and zombie force meet the same material/strength boundary. Charged
+- **Player breach (#800):** repeated strikes share actor bash resolution, so
+  player and actor force meet the same material/strength boundary. Charged
   attacks remain a separate admitted combat mechanism, not a prerequisite for
   ordinary strikes.
 
@@ -341,7 +341,7 @@ implementation selects; this plan retains only the cross-system obligations.
 - **Fire suppression:** include direct extinguishing, so players can act on a
   burning shelter rather than only remove fuel or retreat. Application resources
   and persistence need proof; detailed water/heat transport is not required.
-- **Light stimulus:** sources visible through uncovered openings attract zombies,
+- **Light stimulus:** sources visible through uncovered openings attract actors,
   so covering windows changes exposure through an understandable source-visibility
   rule. Illuminated surfaces and diffuse glow recognition are outside this choice.
 - **Light reach:** affect nearby and background actors only. Regional light
@@ -355,7 +355,7 @@ Mechanism-based triggering remains settled by #107. These rules concern the bear
 trap, not a general trap catalogue. Tunable durations, yields and injury values
 belong to content under `PILLARS.md`, "Content forward compatibility" (repo root).
 
-- **Trap awareness:** zombies do not deliberately recognise or avoid bear traps,
+- **Trap awareness:** actors do not deliberately recognise or avoid bear traps,
   so the first mechanical defence does not require trap-aware navigation.
 - **Disarming time:** disarming is a non-resumable timed action, so making the
   trap safe requires an uninterrupted commitment. Interruption discards progress;
@@ -398,7 +398,7 @@ belong to content under `PILLARS.md`, "Content forward compatibility" (repo root
   is not a pass threshold; see "Playtest questions and exit".
 - **Schedule clock:** waves fall in slots counted from the run's start, not from the
   end of a fight. The seed and the saved scenario run's calendar then fix the whole
-  schedule, and no rule has to decide when a fight with unloaded zombies has ended.
+  schedule, and no rule has to decide when a fight with unloaded actors has ended.
   Waves may overlap; that is accepted pressure, not a defect. See
   `docs/decisions/0010-composed-sites.md`, "Wave director".
 - **Wave target:** Holdout's plant attraction and last-known pursuit contract belongs
@@ -760,7 +760,7 @@ at rate changes so refrigeration or a blackout cannot rewrite earlier time.
   a full building palette multiplies it.
 - **Lit-base crowd readability:** compare the same room with open, covered and
   breached windows at night and in daylight. Observe both rendered exposure and
-  zombie attention; neither can stand in for the other. See `packages/engine/src/core/lights.ts`,
+  actor attention; neither can stand in for the other. See `packages/engine/src/core/lights.ts`,
   `lightSenseSourceFor`, and `packages/presentation/src/render/skylight.ts`, `Skylight`. Existing consumable
   light depletion (`packages/engine/src/core/lights.ts`, `drainBurnLight`) and torch gas spending
   (`packages/engine/src/core/consumableSlot.ts`, `spendConsumable`) are not a world fire or smoke model.

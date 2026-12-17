@@ -4,12 +4,12 @@ import { simSeconds } from '@skelly/engine/internal/core/time.ts';
 import { actorBodyDimensions, dayPhaseAt } from '@skelly/engine/sim';
 import { makeScale, type SolidAt } from '@skelly/engine/world';
 import { expect, it, vi } from 'vitest';
+import { ActorSystem } from './actorSystemFixture.ts';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
 import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { physicsFor } from './playerFixture.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
-import { ActorSystem } from './zombieSystemFixture.ts';
 
 it('draws first-contact reactions before the stuck stroller draws its next idle duration', () => {
   const registry = baseRegistry();

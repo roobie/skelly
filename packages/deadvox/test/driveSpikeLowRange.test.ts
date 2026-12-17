@@ -1,11 +1,11 @@
 import { readFileSync } from 'node:fs';
-import type { DriveRange } from '@skelly/engine/vehicles';
+import type { DriveInput, DriveRange } from '@skelly/engine/vehicles';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
 import type { CarModel } from '../src/debug/driveSpike/carModel.ts';
 import { CONTACT_MODELS } from '../src/debug/driveSpike/contactModels.ts';
 import { HAND_SHIFTED_CAR } from '../src/debug/driveSpike/contactReplay.ts';
-import { type DriveInput, IDLE_INPUT } from '../src/debug/driveSpike/driveInput.ts';
+import { IDLE_INPUT } from '../src/debug/driveSpike/driveInput.ts';
 import { LAP_LIFT_METRES } from '../src/debug/driveSpike/lap.ts';
 import { SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
 import { api, FLAT, GROUND_BLOCK, sourceOf } from './driveSpikeSupport.ts';

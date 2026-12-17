@@ -2,7 +2,7 @@
 // previous reader (per-part axis, stroke and turn, and a rearward/dwell/forward cycle) over the guns with an action
 // and the vehicles with a moving fitting it was recorded against, so a drift in either shows as a pose or a time that
 // moved. The assault rifle and the classic 4×4 are absent: their models were rebuilt after the previous reader was gone,
-// so nothing can record what that reader made of them.
+// so nothing can record what that reader made of them; the hatches a later release redrew are absent for the same reason.
 import { buildRegistry, loadVehicleBlueprint, ModelSchema } from '@skelly/engine/content';
 import { actionStrokeTimes, type FirearmMode } from '@skelly/engine/internal/core/firearmAction.ts';
 import { actionCycleSeconds, actionOpenSeconds, actionPhaseSeconds, ejectSeconds } from '@skelly/engine/inventory';
@@ -209,7 +209,7 @@ describe('vehicle fittings match the previous reader', () => {
       string,
       Record<string, { points: Vec3[]; samples: { clock: number; points: number[][] }[] }>
     >;
-    expect(Object.keys(vehicles).length).toBeGreaterThan(0);
+    let compared = 0;
     for (const [vehicle, fittings] of Object.entries(vehicles)) {
       const placed = loadVehicleBlueprint(registry, vehicle).fittings;
       for (const [fitting, { points, samples }] of Object.entries(fittings)) {
@@ -217,6 +217,7 @@ describe('vehicle fittings match the previous reader', () => {
         expect(motion, `${vehicle} ${fitting} moves`).toBeDefined();
         for (const { clock, points: expected } of samples) {
           points.forEach((point, i) => {
+            compared += 1;
             expect(
               deviation(posePoint(motion!, point, clock), expected[i]!),
               `${vehicle} ${fitting} ${i}@${clock}`,
@@ -225,5 +226,6 @@ describe('vehicle fittings match the previous reader', () => {
         }
       }
     }
+    expect(compared).toBeGreaterThan(0);
   });
 });

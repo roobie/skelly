@@ -25,6 +25,9 @@ export const SHAMBLER_HEADERS = [
 export const HEADERS = [
   'Block',
   'Radius',
+  'Render scale',
+  'Scene target px',
+  'Buffer px / ratio / device ratio',
   'Load s',
   'Chunks',
   'MiB held / if full / palette',
@@ -65,10 +68,15 @@ export const shamblerSummary = (runs: readonly ShamblerRunResult[]): string =>
     )
     .join(' | ');
 
+const size = ({ width, height }: { width: number; height: number }): string => `${width}×${height}`;
+
 /** @internal Exported for tests. */
 export const resultRow = (r: RunResult): string[] => [
   `${r.blockSize} m`,
   `${r.radiusM} m`,
+  r.renderScale === undefined ? '–' : String(r.renderScale),
+  r.resolution.target ? size(r.resolution.target) : '–',
+  `${size(r.resolution.buffer)} / ${r.resolution.rendererRatio} / ${r.resolution.devicePixelRatio}${r.resolution.changed ? ' ⚠ resized' : ''}`,
   `${f(r.load.realSeconds)}${r.load.timedOut ? ' (timed out)' : ''}`,
   String(r.memory.chunks),
   `${mib(r.memory.bytesStored)} / ${mib(r.memory.bytesFull)} / ${mib(r.memory.bytesPalette)}`,
@@ -100,7 +108,7 @@ interface RampCost {
 }
 
 /**
- * Each slopes-off run with the slopes-on run of its block size and radius; a config measured only one way has no
+ * Each slopes-off run with the slopes-on run of its block size, radius and render scale; a config measured only one way has no
  * cost to show.
  * @internal Exported for tests.
  */
@@ -108,7 +116,13 @@ export const rampCosts = (runs: readonly RunResult[]): RampCost[] =>
   runs
     .filter((off) => !off.ramps)
     .flatMap((off) => {
-      const on = runs.find((run) => run.ramps && run.blockSize === off.blockSize && run.radiusM === off.radiusM);
+      const on = runs.find(
+        (run) =>
+          run.ramps &&
+          run.blockSize === off.blockSize &&
+          run.radiusM === off.radiusM &&
+          run.renderScale === off.renderScale,
+      );
       return on ? [{ off, on }] : [];
     });
 
@@ -164,10 +178,16 @@ export const rampCostRows = (cost: RampCost): string[][] =>
   RAMP_COST_MEASURES.map(({ label, cells }) => [label, ...cells(cost)]);
 
 /** A run that was hidden or stopped loading early measured other terrain than its pair, so their difference is no cost. */
-const incomparable = (run: RunResult): boolean => run.interrupted || run.load.timedOut;
+const incomparable = (run: RunResult): boolean => run.interrupted || run.load.timedOut || run.resolution.changed;
+
+const sameResolution = (a: RunResult, b: RunResult): boolean => {
+  const { changed: _a, ...left } = a.resolution;
+  const { changed: _b, ...right } = b.resolution;
+  return JSON.stringify(left) === JSON.stringify(right);
+};
 
 const rampCostTitle = ({ off, on }: RampCost): string =>
-  `Slope cost: ${off.blockSize} m blocks, ${off.radiusM} m radius${incomparable(off) || incomparable(on) ? ' ⚠ not comparable: a run timed out loading or its tab was hidden' : ''}`;
+  `Slope cost: ${off.blockSize} m blocks, ${off.radiusM} m radius${off.renderScale === undefined ? '' : `, render scale ${off.renderScale}`}${incomparable(off) || incomparable(on) || !sameResolution(off, on) ? ' ⚠ not comparable: a run timed out loading, its tab was hidden or its resolution changed' : ''}`;
 
 const rampCostMarkdown = (runs: readonly RunResult[]): string[] =>
   rampCosts(runs).flatMap((cost) => [
@@ -188,7 +208,9 @@ const environmentLines = (record: BenchRecord): string[] => {
     return ['Environment: not recorded', ...workload];
   }
   return [
-    ...(record.post ? ['Rendering: with post-processing and shadows (the default look)'] : []),
+    ...(record.post
+      ? ['Rendering: with post-processing and shadows (the default look), adaptive render scaling off']
+      : []),
     `GPU: ${env.gpu}`,
     `CPU threads: ${env.cores}${env.deviceMemory === undefined ? '' : `, memory ≥ ${env.deviceMemory} GiB`}`,
     `Canvas: ${env.canvas} at pixel ratio ${env.pixelRatio}`,
@@ -198,6 +220,13 @@ const environmentLines = (record: BenchRecord): string[] => {
     `Time: ${record.time}`,
   ];
 };
+
+/**
+ * What the render column times, since it is not the GPU's own time.
+ * @internal Exported for tests.
+ */
+export const RENDER_COLUMN_NOTE =
+  'Render ms times the whole call: CPU submission, with post-processing the full-resolution output pass, and a one-pixel readback that waits for the GPU. It is not isolated GPU time.';
 
 /** @internal Exported for tests. */
 export const markdownReport = (record: BenchRecord): string => {
@@ -220,6 +249,7 @@ export const markdownReport = (record: BenchRecord): string => {
     markdownTable(record),
     ...rampCostMarkdown(record.runs),
     '',
+    `- ${RENDER_COLUMN_NOTE}`,
     ...environmentLines(record).map((l) => `- ${l}`),
   ].join('\n');
 };
@@ -351,7 +381,7 @@ const showWorldReport = (
     element('h1', 'Benchmark results'),
     element(
       'p',
-      'Paste the Markdown back. "Slow" is the share of frames over 18 ms; "holes" is the most nearby columns still unmeshed at once; "work" is CPU time per frame (streaming, simulation, submitting the render), out of the 16.7 ms a 60 fps frame has; "render" is the render call plus waiting for the GPU to draw it; "terrain tris" counts all the terrain held once the view radius had loaded, in and out of view.',
+      `Paste the Markdown back. "Slow" is the share of frames over 18 ms; "holes" is the most nearby columns still unmeshed at once; "work" is CPU time per frame (streaming, simulation, submitting the render), out of the 16.7 ms a 60 fps frame has; "render" is the render call plus waiting for the GPU to draw it and a "render scale" is the share of the display's resolution the scene is drawn at before it is upscaled; "terrain tris" counts all the terrain held once the view radius had loaded, in and out of view. ${RENDER_COLUMN_NOTE}`,
     ),
     table,
     ...costs.flatMap((cost) => [element('h2', rampCostTitle(cost)), tableOf(RAMP_COST_HEADERS, rampCostRows(cost))]),

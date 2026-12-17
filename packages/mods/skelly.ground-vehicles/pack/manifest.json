@@ -83,6 +83,10 @@
     },
     {
       "kind": "json",
+      "path": "things/apc_driver_hatch.model.json"
+    },
+    {
+      "kind": "json",
       "path": "things/apc_driver_panel.model.json"
     },
     {
@@ -1608,6 +1612,10 @@
     {
       "kind": "asset",
       "path": "assets/models/apc_cupola.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/apc_driver_hatch.glb"
     },
     {
       "kind": "asset",

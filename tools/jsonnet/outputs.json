@@ -477,6 +477,22 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.small-finds-look/starts.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.survey-office-look/layouts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.survey-office-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.survey-office-look/outfits.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.survey-office-look/outfits.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.survey-office-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.survey-office-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.survey-office-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.survey-office-look/starts.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.town-house-look/layouts.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.town-house-look/layouts.json"
     },
@@ -677,6 +693,26 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.gauntlet.play/pack/manifest.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.gauntlet.render-scale-look/graphics.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.gauntlet.render-scale-look/graphics.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.gauntlet.render-scale-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.gauntlet.render-scale-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.gauntlet.render-scale-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.gauntlet.render-scale-look/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.gauntlet.reticle-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.gauntlet.reticle-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.gauntlet.reticle-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.gauntlet.reticle-look/starts.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.gauntlet.start/gauntlet-start.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.gauntlet.start/gauntlet-start.json"
     },
@@ -853,6 +889,18 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.roads-look/roads-look.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.spill-look/layouts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.spill-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.spill-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.spill-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.spill-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.spill-look/starts.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.stores-look/layouts.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.stores-look/layouts.json"
     },
@@ -963,6 +1011,54 @@
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.look-world-saves/starts.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.look-world-saves/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.map-search-look/layouts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.map-search-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.map-search-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.map-search-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.map-search-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.map-search-look/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.map-search-look/templates.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.map-search-look/templates.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.map-stock-look/bodies.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.map-stock-look/bodies.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.map-stock-look/layouts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.map-stock-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.map-stock-look/loot.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.map-stock-look/loot.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.map-stock-look/outfits.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.map-stock-look/outfits.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.map-stock-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.map-stock-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.map-stock-look/packaging.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.map-stock-look/packaging.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.map-stock-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.map-stock-look/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.map-stock-look/templates.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.map-stock-look/templates.json"
     },
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.new-character-look/layouts.jsonnet",
@@ -1929,6 +2025,18 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.probe-crowd-look/starts.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.resting-corpses-look/layouts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.resting-corpses-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.resting-corpses-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.resting-corpses-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.resting-corpses-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.resting-corpses-look/starts.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.riled-arrival-look/layouts.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.riled-arrival-look/layouts.json"
     },
@@ -2377,6 +2485,10 @@
       "output": "packages/deadvox/src/feasibility/vehicleFeasibility.json"
     },
     {
+      "source": "packages/deadvox/test/fixtures/content/actor-with-model.jsonnet",
+      "output": "packages/deadvox/test/fixtures/content/actor-with-model.json"
+    },
+    {
       "source": "packages/deadvox/test/fixtures/content/beams.jsonnet",
       "output": "packages/deadvox/test/fixtures/content/beams.json"
     },
@@ -2391,10 +2503,6 @@
     {
       "source": "packages/deadvox/test/fixtures/content/recipe-too-many-combinations.jsonnet",
       "output": "packages/deadvox/test/fixtures/content/recipe-too-many-combinations.json"
-    },
-    {
-      "source": "packages/deadvox/test/fixtures/content/zombie-with-model.jsonnet",
-      "output": "packages/deadvox/test/fixtures/content/zombie-with-model.json"
     },
     {
       "source": "packages/deadvox/test/fixtures/mods/browser-mod.jsonnet",

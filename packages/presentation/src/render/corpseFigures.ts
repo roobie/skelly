@@ -18,6 +18,8 @@ interface Corpse {
   key: string;
   settled: boolean;
   baked?: Group;
+  /** The inputs of the last placement; none until the corpse is first placed. */
+  placedFor?: readonly number[];
 }
 const STILL_BODY: Body = { pos: [0, 0, 0], vel: [0, 0, 0], halfWidth: 0, height: 0, onGround: true };
 const settle = (corpse: Corpse): void => {
@@ -59,7 +61,10 @@ const dispose = (corpse: Corpse): void => {
   corpse.meshes.dispose();
 };
 
-/** The ground dead bodies lie along, and a version that moves whenever the slopes under one may have changed. */
+/**
+ * The ground dead bodies lie along, and a version that moves whenever anything a body's lie reads may have changed:
+ * a solid it rests on or the slopes under it.
+ */
 export interface RestingGround extends LieGround {
   readonly version: () => number;
 }
@@ -117,16 +122,35 @@ export class CorpseFigures {
         this.corpses.set(record.id, corpse);
         this.group.add(corpse.group);
       }
+      const wasSettled = corpse.settled;
       settle(corpse);
-      this.place(corpse, record);
+      const placed = this.placeIfChanged(corpse, record);
       corpse.group.visible =
         corpse.settled && (this.reveal?.isRevealed(record.body.pos[0], record.body.pos[2]) ?? true);
-      if (corpse.settled) {
+      if (corpse.settled && (placed || !wasSettled)) {
         freezeMatrices(corpse.group);
       }
     }
     this.pruneMissingBodies(present);
   }
+
+  /** Places the corpse when an input of its lie differs from the last placement; true when it did. */
+  private placeIfChanged(corpse: Corpse, record: DeadBody): boolean {
+    const inputs = this.placementInputs(record);
+    if (corpse.placedFor?.every((value, index) => value === inputs[index])) {
+      return false;
+    }
+    this.place(corpse, record);
+    corpse.placedFor = inputs;
+    return true;
+  }
+
+  /** What `place` reads, by value: the record's vectors are mutable, so they are copied, not referenced. */
+  private placementInputs({ body, facing, look }: DeadBody): readonly number[] {
+    const span = 'type' in look ? this.registry.furniture.get(look.type)!.size : undefined;
+    return [...body.pos, facing[0], facing[2], this.ground?.version() ?? 0, span?.[0] ?? 0, span?.[2] ?? 0];
+  }
+
   private place(corpse: Corpse, record: DeadBody) {
     corpse.group.rotation.set(0, Math.atan2(-record.facing[2], record.facing[0]), 0);
     corpse.group.position.set(...record.body.pos);

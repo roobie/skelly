@@ -1,8 +1,11 @@
 // The seed sweep's form in the World section and its summary drawer along the bottom of the map; see
 // `docs/review-map.md`, "Summary across seeds".
 
+import { coverLabel } from './siteMapCover.ts';
+import { coverPercent } from './siteMapCoverShare.ts';
 import { COMPASS_POINTS } from './siteMapInspect.ts';
-import { type SweepKey, type SweepOutlier, type SweepSummary, sweepSummary } from './siteMapSweep.ts';
+import type { SiteMapSite } from './siteMapModel.ts';
+import { type SweepKey, type SweepOutlier, type SweepSummary, siteRecord, sweepSummary } from './siteMapSweep.ts';
 import type { SweepRequest } from './siteMapSweep.worker.ts';
 import { runSweep, type SweepProgress, type SweepRun } from './siteMapSweepRun.ts';
 import { parseSweep, type SiteMapState, type SweepRange } from './siteMapUrl.ts';
@@ -22,6 +25,8 @@ export interface SweepShown {
   state: SiteMapState;
   /** Whether the shown site is composed, the only kind a sweep summarises. */
   composed: boolean;
+  /** The shown seed's built site, which a sweep over it reads instead of building the seed again. */
+  site: SiteMapSite;
   /** Each value class's footprint colour, for the summary's swatches. */
   colours: ReadonlyMap<string, string>;
 }
@@ -72,6 +77,7 @@ export const sweepPanel = (host: SweepHost) => {
   const drawer = document.querySelector<HTMLElement>('#sweep-drawer')!;
   const heading = document.querySelector<HTMLElement>('#sweep-heading')!;
   const table = document.querySelector<HTMLTableElement>('#sweep-table')!;
+  const coverTable = document.querySelector<HTMLTableElement>('#sweep-cover')!;
   const root = document.documentElement;
 
   let shown: SweepShown | undefined;
@@ -79,15 +85,11 @@ export const sweepPanel = (host: SweepHost) => {
   const expanded = new Set<string>();
   let frame = 0;
 
-  const outlierLink = (outlier: SweepOutlier) => {
-    const link = element('a', String(outlier.seed));
-    link.href = host.seedHref(outlier.seed);
-    link.dataset.seed = String(outlier.seed);
-    link.dataset.reason = outlier.reason;
-    if (outlier.detail !== undefined) {
-      link.title = outlier.detail;
-    }
-    if (outlier.seed === shown?.state.seed) {
+  const seedLink = (seed: number) => {
+    const link = element('a', String(seed));
+    link.href = host.seedHref(seed);
+    link.dataset.seed = String(seed);
+    if (seed === shown?.state.seed) {
       link.classList.add('shown');
     }
     link.addEventListener('click', (event) => {
@@ -96,8 +98,17 @@ export const sweepPanel = (host: SweepHost) => {
         return;
       }
       event.preventDefault();
-      host.openSeed(outlier.seed);
+      host.openSeed(seed);
     });
+    return link;
+  };
+
+  const outlierLink = (outlier: SweepOutlier) => {
+    const link = seedLink(outlier.seed);
+    link.dataset.reason = outlier.reason;
+    if (outlier.detail !== undefined) {
+      link.title = outlier.detail;
+    }
     return link;
   };
 
@@ -192,6 +203,33 @@ export const sweepPanel = (host: SweepHost) => {
     return row;
   };
 
+  const showCover = (samples: SweepSummary['cover']) => {
+    coverTable.replaceChildren();
+    if (samples.length === 0) {
+      return;
+    }
+    const profiles = new Set(samples.flatMap(({ counts }) => counts.map(({ profile }) => profile)));
+    const header = element('tr');
+    header.append(element('th', 'Seed'), ...Array.from(profiles, (profile) => element('th', coverLabel(profile))));
+    coverTable.append(element('caption', 'Baseline cover · estimated share of layout area'), header);
+    for (const { seed, total, counts } of samples) {
+      const row = element('tr');
+      const label = element('th');
+      label.append(seedLink(seed));
+      row.append(label);
+      const byProfile = new Map(counts.map(({ profile, count }) => [profile, count]));
+      for (const profile of profiles) {
+        const count = byProfile.get(profile);
+        const cell = element('td', count === undefined ? '—' : coverPercent(count, total));
+        if (count !== undefined) {
+          cell.title = `${count} of ${total} samples`;
+        }
+        row.append(cell);
+      }
+      coverTable.append(row);
+    }
+  };
+
   const headingText = (summary: SweepSummary, { state, total, message }: SweepProgress, range: SweepRange) => {
     const span = `Seeds ${range.from}..${range.to}`;
     const { built, refused, errored, disconnected, buildRealMs } = summary;
@@ -213,6 +251,7 @@ export const sweepPanel = (host: SweepHost) => {
     if (!run) {
       drawer.hidden = true;
       table.replaceChildren();
+      coverTable.replaceChildren();
       return;
     }
     const { progress, range } = run;
@@ -220,6 +259,7 @@ export const sweepPanel = (host: SweepHost) => {
     drawer.hidden = false;
     heading.textContent = headingText(summary, progress, range);
     table.replaceChildren(headerRow(), ...summary.keys.flatMap(keyRow));
+    showCover(summary.cover);
   }
 
   /** Re-sums the summary at most once a frame while records arrive. */
@@ -230,7 +270,8 @@ export const sweepPanel = (host: SweepHost) => {
   };
 
   const showProgress = (progress: SweepProgress) => {
-    progressLine.textContent = progress.message ?? `${progress.records.length} of ${progress.total} seeds`;
+    const seeds = `${progress.records.length} of ${progress.total} seeds`;
+    progressLine.textContent = progress.message ?? (progress.state === 'stopped' ? `Stopped at ${seeds}` : seeds);
     stopButton.disabled = progress.state !== 'running';
     if (progress.state === 'running') {
       scheduleRender();
@@ -246,7 +287,7 @@ export const sweepPanel = (host: SweepHost) => {
 
   const stop = () => run?.sweep.stop();
 
-  const start = (state: SiteMapState, range: SweepRange) => {
+  const start = ({ state, site }: SweepShown, range: SweepRange) => {
     stop();
     const request = requestOf(state);
     const key = JSON.stringify(request);
@@ -259,12 +300,18 @@ export const sweepPanel = (host: SweepHost) => {
     run = started;
     fromInput.value = String(range.from);
     toInput.value = String(range.to);
-    started.sweep = runSweep(request, range, (progress) => {
-      if (run === started) {
-        started.progress = progress;
-        showProgress(progress);
-      }
-    });
+    const shownInRange = state.seed >= range.from && state.seed <= range.to;
+    started.sweep = runSweep(
+      request,
+      range,
+      (progress) => {
+        if (run === started) {
+          started.progress = progress;
+          showProgress(progress);
+        }
+      },
+      shownInRange ? [siteRecord(state.seed, site)] : [],
+    );
   };
 
   const clear = () => {
@@ -287,7 +334,7 @@ export const sweepPanel = (host: SweepHost) => {
       return;
     }
     host.rememberRange(range);
-    start(shown.state, range);
+    start(shown, range);
   });
   stopButton.addEventListener('click', stop);
   clearButton.addEventListener('click', () => {
@@ -296,6 +343,12 @@ export const sweepPanel = (host: SweepHost) => {
   });
 
   return {
+    /** Copied and modified-click links need the current view even when no more worker records will arrive. */
+    refreshLinks: () => {
+      for (const link of drawer.querySelectorAll<HTMLAnchorElement>('a[data-seed]')) {
+        link.href = host.seedHref(Number(link.dataset.seed));
+      }
+    },
     /**
      * The page shows a new map. A sweep of another site or content selection stops; a link's range starts one for
      * the shown site unless that sweep already ran, so following an outlier keeps the summary as it is.
@@ -320,7 +373,7 @@ export const sweepPanel = (host: SweepHost) => {
       const key = JSON.stringify(requestOf(next.state));
       const same = run && sweep && run.key === key && run.range.from === sweep.from && run.range.to === sweep.to;
       if (sweep && !same) {
-        start(next.state, sweep);
+        start(next, sweep);
       } else if (!sweep && run) {
         clear();
       } else {

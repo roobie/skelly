@@ -1,7 +1,7 @@
-import { type DriveReading, restingLoadShares, standingAtRest } from '@skelly/engine/vehicles';
+import { type DriveInput, type DriveReading, restingLoadShares, standingAtRest } from '@skelly/engine/vehicles';
 import { MathUtils, Quaternion, Vector3 } from 'three';
 import { type ContactContext, type ContactModel, MAX_STEER_RADIANS } from './contactModel.ts';
-import { type DriveInput, STRAIGHT_AHEAD, type WheelPose } from './driveInput.ts';
+import { STRAIGHT_AHEAD, type WheelPose } from './driveInput.ts';
 import { drivelineOf } from './driveline.ts';
 import { sinCosOf } from './exactTrig.ts';
 import { STEP_SECONDS } from './spikeWorld.ts';

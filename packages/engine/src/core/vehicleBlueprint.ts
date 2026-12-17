@@ -9,6 +9,7 @@ import type { ModelBox, ModelParts } from '@skelly/thing-core/schema';
 import { claimed } from './capabilities.ts';
 import { type CargoCells, cargoGrid, fitIssue, placementRegion } from './cargoSpace.ts';
 import type { Registry } from './content.ts';
+import { type ConvexSource, piecesOf, transformSource } from './convexQuery.ts';
 import { holdsFactoryLiquid } from './fill.ts';
 import { admitsType } from './holders.ts';
 import type { Item } from './items.ts';
@@ -299,7 +300,44 @@ const fittingIssues = (registry: Registry, fittings: readonly VehicleFittingDef[
     }
     return [[`.fittings[${i}].behind`, `no other fitting "${behind}" that opens`]];
   }),
+  ...openingIssues(registry, fittings),
 ];
+
+/**
+ * A fitting binds exactly the openings its part's model declares, each to another fitting that opens or to null for a
+ * side open by design, and no closure shuts two openings; see `packages/skelly-assets/docs/decisions/0028-vehicle-openings.md`.
+ */
+const openingIssues = (registry: Registry, fittings: readonly VehicleFittingDef[]): PathIssue[] => {
+  const bound = new Set<string>();
+  return fittings.flatMap(({ id, part, openings = {} }, i): PathIssue[] => {
+    const declared = (registry.models.get(registry.items.get(part)?.model ?? '')?.openings ?? []).map(
+      (opening) => opening.id,
+    );
+    const path = `.fittings[${i}].openings`;
+    return [
+      ...declared
+        .filter((port) => !(port in openings))
+        .map((port): PathIssue => [path, `opening "${port}" of part "${part}" is bound to no closure`]),
+      ...Object.entries(openings).flatMap(([port, closureId]): PathIssue[] => {
+        if (!declared.includes(port)) {
+          return [[`${path}.${port}`, `part "${part}" has no opening "${port}"`]];
+        }
+        if (closureId === null) {
+          return [];
+        }
+        const closure = fittings.find((other) => other.id === closureId);
+        if (!(closure && closure.id !== id && registry.items.get(closure.part)?.vehicle?.opening)) {
+          return [[`${path}.${port}`, `no other fitting "${closureId}" that opens`]];
+        }
+        if (bound.has(closureId)) {
+          return [[`${path}.${port}`, `closure "${closureId}" already shuts another opening`]];
+        }
+        bound.add(closureId);
+        return [];
+      }),
+    ];
+  });
+};
 
 /** A load-out names slot pockets of the part's container, each with an item that slot seats and the container admits. */
 const stowedIssues = (registry: Registry, { part, stowed }: VehicleFittingDef, path: string): PathIssue[] =>
@@ -536,6 +574,8 @@ export interface PlacedFitting {
   readonly massKg: number;
   readonly centreOfMass: Vec3;
   readonly collision: readonly ModelBox[];
+  /** The convex pieces its export bakes inside `collision`, none for a part exported without them. */
+  readonly pieces: readonly ConvexSource[];
   readonly datums: Readonly<Record<string, Vec3>>;
   /** How it moves from rest to its stop, in the vehicle frame; absent for a fitting that stays put. */
   readonly motion?: Motion;
@@ -613,8 +653,12 @@ const sharedGrain = (parts: readonly { readonly voxelGrain?: number | undefined 
   return rest.every((grain) => grain === first) ? first : undefined;
 };
 
-type Body = Pick<PlacedFitting, 'centreOfMass' | 'collision' | 'lattice'>;
+type Body = Pick<PlacedFitting, 'centreOfMass' | 'collision' | 'pieces' | 'lattice'>;
 type ModelPart = ModelParts[string];
+
+/** A piece placed on a fitting: moved to where it is built, and wound the other way where mirroring reflects it. */
+const placePiece = (fitting: VehicleFittingDef, source: ConvexSource): ConvexSource =>
+  transformSource(source, (vertex) => place(fitting, vertex), fitting.mirror === true);
 
 /** A part's exported body, placed: its parts' collision, mass centre and the lattice they are drawn on. */
 const partBody = (fitting: VehicleFittingDef, parts: readonly ModelPart[]): Body => {
@@ -625,6 +669,7 @@ const partBody = (fitting: VehicleFittingDef, parts: readonly ModelPart[]): Body
         ? massCentre(parts.map((part) => ({ ...part, centreOfMass: place(fitting, part.centreOfMass) })))
         : place(fitting, [0, 0, 0]),
     collision: parts.flatMap((part) => (part.collision ?? []).map((box) => placeBox(fitting, box))),
+    pieces: parts.flatMap((part) => piecesOf(part).map((piece) => placePiece(fitting, piece))),
     ...(grain === undefined ? {} : { lattice: { grain, origin: fitting.at } }),
   };
 };
@@ -646,6 +691,7 @@ const cargoBody = (registry: Registry, fitting: VehicleFittingDef, [x, y, z]: Ca
         max: [(x * cell) / 2, y * cell, (z * cell) / 2],
       }),
     ],
+    pieces: [],
   };
 };
 

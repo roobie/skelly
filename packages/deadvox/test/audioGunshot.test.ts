@@ -536,7 +536,7 @@ describe('game audio playback', () => {
     ).toMatchObject({ position: worldOrigin, listenerRelative: false });
   });
 
-  it('uses the same one-step wall decision for zombie hearing and positional sound', async () => {
+  it('uses the same one-step wall decision for actor hearing and positional sound', async () => {
     const shambler = baseRegistry.actors.get('shambler')!;
     let blocked = false;
     const solidAt: SolidAt = (x, y, z) => blocked && x === 4 && y === 2 && z === 0;

@@ -13,6 +13,7 @@ import {
   minLength,
   minValue,
   nonEmpty,
+  nullable,
   number,
   optional,
   picklist,
@@ -1280,6 +1281,11 @@ const VehicleFittingSchema = strictObject({
   stowedFill: optional(record(Id, range(Fraction))),
   /** The fitting with an opening that closes this part away: its contents are out of reach while that is shut. */
   behind: optional(Id),
+  /**
+   * Each doorway or hatch the part frames, by its opening id, bound to the fitting of the closure that shuts it, or to
+   * null for a side open by design (`packages/skelly-assets/docs/decisions/0028-vehicle-openings.md`).
+   */
+  openings: optional(record(Id, nullable(Id))),
 });
 
 /** A factory build, as a vehicle authoring export: parts by item id, placed and supported. */
