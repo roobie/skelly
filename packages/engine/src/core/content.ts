@@ -1174,17 +1174,24 @@ const checkHolder = (item: ItemDef, registry: Registry, report: Report): void =>
   });
 };
 
-// Two classes claiming one category would leave an item's lift to their load order.
 const checkBuoyancy = (item: ItemDef, registry: Registry, report: Report): void => {
-  if (item.buoyancy !== undefined) {
-    if (!registry.buoyancyClasses.has(item.buoyancy)) {
-      report('items', item.id, '.buoyancy', `no buoyancy class "${item.buoyancy}"`);
-    }
-    return;
+  if (item.buoyancy !== undefined && !registry.buoyancyClasses.has(item.buoyancy)) {
+    report('items', item.id, '.buoyancy', `no buoyancy class "${item.buoyancy}"`);
   }
-  const claims = [...registry.buoyancyClasses.values()].filter((kind) => kind.categories?.includes(item.category));
-  if (claims.length > 1) {
-    report('items', item.id, '.category', `${claims.length} buoyancy classes claim category "${item.category}"`);
+};
+
+// Two classes claiming one category would leave its items' lift to load order, once any item of it arrives.
+const checkBuoyancyClaims = (registry: Registry, report: Report): void => {
+  const claimant = new Map<string, string>();
+  for (const kind of registry.buoyancyClasses.values()) {
+    for (const category of new Set(kind.categories)) {
+      const first = claimant.get(category);
+      if (first === undefined) {
+        claimant.set(category, kind.id);
+      } else {
+        report('buoyancyClasses', kind.id, '.categories', `buoyancy class "${first}" already claims "${category}"`);
+      }
+    }
   }
 };
 
@@ -3601,6 +3608,7 @@ const referenceIssues = (registry: Registry, origins: Map<string, Origin>, reuse
   checkWearSlots(registry, report);
   checkActorOutfits(registry, report);
   reused('checkItems', checkItems);
+  checkBuoyancyClaims(registry, report);
   checkModelPartItems(registry, report);
   checkModelPieces(registry, report);
   checkFigures(registry, report);
