@@ -1,4 +1,4 @@
-local scale(label, minimum) = { label: label, default: 1, min: minimum, max: 1 };
+local scale(label, minimum) = { label: label, default: 1, min: minimum, max: 1, step: 0.05 };
 local toggle(label, default=false) = { label: label, default: default, options: [false, true] };
 
 {
@@ -32,6 +32,7 @@ local toggle(label, default=false) = { label: label, default: default, options: 
       positionWriteThresholdMetres: 5,
       rotationWriteThresholdDegrees: 45,
     },
+    perfRecording: { frameCap: 36000 },
     sunShadow: {
       defaultReachMetres: 36,
       debugReachMetres: [12, 16, 24, 36, 40, 64],
@@ -58,7 +59,7 @@ local toggle(label, default=false) = { label: label, default: default, options: 
       dropletSpawnsPerFrame: 48,
       dripSourceCap: 6,
     },
-    renderScale: scale('Scene render scale', 0.5) + {
+    renderScale: scale('Scene render scale', 0.25) + {
       adaptive: {
         enabled: true,
         targetRealMs: 15,

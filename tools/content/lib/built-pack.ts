@@ -1,6 +1,4 @@
-// The TypeScript copy of `tools/jsonnet/lib/built-pack.libsonnet`, `consumed`, paired with it while Jsonnet figure
-// and motion sources import that library; see `test/content-library-pairs.test.mjs`, `PAIRS`. Why a pack declares only
-// the released files its content consumes: `docs/jsonnet.md`, "Source boundaries".
+// Why a pack declares only the released files its content consumes: `docs/jsonnet.md`, "Source boundaries".
 import built from '../../../packages/skelly-assets/built/manifest.json' with { type: 'json' };
 import { sorted, sortedSet } from './order.ts';
 
@@ -9,14 +7,27 @@ interface Credits {
   readonly licence: string;
 }
 
-/** The part of the asset release a pack's declarations read. */
+/** The part of the asset release a pack's declarations read; each function takes only the fields it reads. */
 export interface Release {
   readonly packs: Readonly<Record<string, { readonly files: readonly string[] } | undefined>>;
-  readonly models: readonly { readonly pack: string; readonly path: string; readonly credits: Credits }[];
+  readonly models: readonly {
+    readonly id: string;
+    readonly pack: string;
+    readonly path: string;
+    readonly credits: Credits;
+    readonly body?: string;
+    readonly clips?: string;
+  }[];
   readonly sounds: readonly {
     readonly pack: string;
     readonly credits: Credits;
     readonly variants: readonly { readonly path: string }[];
+  }[];
+  readonly motions: readonly {
+    readonly id: string;
+    readonly pack: string;
+    readonly rig: string;
+    readonly path: string;
   }[];
 }
 
@@ -57,7 +68,7 @@ const fileName = (path: string): string => path.slice(path.lastIndexOf('/') + 1)
 export function consumed(
   id: string,
   consumers: readonly unknown[],
-  from: Release = release,
+  from: Pick<Release, 'packs' | 'models' | 'sounds'> = release,
 ): { files: string[]; sources: Source[] } {
   const declared = from.packs[id]?.files ?? [];
   const models = consumers.flatMap((consumer) =>
@@ -100,4 +111,42 @@ export function consumed(
       };
     }),
   };
+}
+
+/** An actor figure row: its key and the declared files holding its body, clips and mesh. */
+export interface Figure {
+  readonly id: string;
+  readonly body: string;
+  readonly clips: string;
+  readonly mesh: string;
+}
+
+/**
+ * One actor figure row per built model of pack `id` that declares a body and clips. A model with neither is no actor
+ * figure and is skipped; one with only one of them is an authoring error and throws.
+ */
+export function figures(id: string, from: Pick<Release, 'models'> = release): Figure[] {
+  return from.models.flatMap((row) => {
+    if (row.pack !== id || (row.body === undefined && row.clips === undefined)) {
+      return [];
+    }
+    if (row.body === undefined || row.clips === undefined) {
+      throw new Error(`model ${row.id} of ${id} declares only one of body and clips`);
+    }
+    return [{ id: row.id, body: row.body, clips: row.clips, mesh: row.path }];
+  });
+}
+
+/** A released motions entry: its key and the declared files holding the rig and the clips. */
+export interface Motion {
+  readonly id: string;
+  readonly rig: string;
+  readonly clips: string;
+}
+
+/** The pack's released motions entry `motionsId`. */
+export function motions(id: string, motionsId: string, from: Pick<Release, 'motions'> = release): Motion[] {
+  return from.motions
+    .filter((entry) => entry.pack === id && entry.id === motionsId)
+    .map((entry) => ({ id: entry.id, rig: entry.rig, clips: entry.path }));
 }

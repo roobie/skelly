@@ -30,6 +30,21 @@
           "template": "drive_spike_ledge"
         }
       ],
+      "cover": {
+        "breakup": {
+          "heightMetres": 0,
+          "slope": 0,
+          "waterMetres": 0,
+          "wavelengthMetres": 1
+        },
+        "rules": [
+          {
+            "classes": ["treeless"],
+            "id": "all"
+          }
+        ],
+        "slopeStepMetres": 1
+      },
       "demo": true,
       "ground": 20.5,
       "id": "driveSpike",
@@ -137,14 +152,15 @@
           "facing": "n",
           "placementKey": "driveSpike.lightTacticalVehicle",
           "position": [6, 21, 10.5]
+        },
+        {
+          "blueprint": "cab_over_field_car",
+          "facing": "n",
+          "placementKey": "driveSpike.cabOverFieldCar",
+          "position": [-8, 21, 6.5]
         }
       ],
-      "woodlands": [
-        {
-          "polygon": [[-40, -80], [660, -80], [660, 80], [-40, 80]],
-          "profile": "meadow"
-        }
-      ]
+      "woodlands": []
     }
   ]
 }

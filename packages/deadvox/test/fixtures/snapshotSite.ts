@@ -4,7 +4,7 @@ import type { BlockBox } from '@skelly/engine/internal/core/structure.ts';
 import { CHUNK, type Scale, type SiteTerrainPlan } from '@skelly/engine/world';
 import { withTerrainBoxes } from './terrain.ts';
 
-/** A small authored world with independent furniture, zombie and foliage columns. */
+/** A small authored world with independent furniture, actor and foliage columns. */
 export class SnapshotSite extends AuthoredSite {
   declare readonly terrain: SiteTerrainPlan;
   readonly bounds = { x0: 192, z0: -32, x1: 448, z1: 96 };

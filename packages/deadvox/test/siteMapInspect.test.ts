@@ -1,6 +1,41 @@
 import { gameSeconds, gameSecondsToMinutes } from '@skelly/engine/sim';
 import { describe, expect, it } from 'vitest';
+import { coverSwatches, mapCover, onLayout } from '../src/siteMapCover.ts';
 import { bearingBetween, releasesByAnchor } from '../src/siteMapInspect.ts';
+
+it('draws one swatch per layout profile and excludes the east and south edges from cover', () => {
+  const bounds = { x0: -2, x1: 2, z0: -4, z1: 4 };
+  const baseline = {
+    classAt: () => undefined,
+    inspectAt: () => ({ source: 'open' as const, profile: undefined }),
+  };
+  const cover = mapCover(
+    {
+      bounds,
+      woodlands: [
+        {
+          profile: 'oak',
+          polygon: [
+            [0, 0],
+            [1, 0],
+            [0, 1],
+          ],
+        },
+      ],
+      cover: {
+        slopeStepMetres: 1,
+        breakup: { wavelengthMetres: 1, heightMetres: 0, slope: 0, waterMetres: 0 },
+        rules: [{ id: 'pair', classes: ['oak', 'field'], splitWavelengthMetres: 1 }],
+      },
+    },
+    baseline,
+  )!;
+  const swatches = coverSwatches(cover);
+  expect(swatches.map(({ profile }) => profile)).toEqual(['oak', 'field']);
+  expect(new Set(swatches.map(({ colour }) => colour)).size).toBe(swatches.length);
+  expect([onLayout(cover, -2, -4), onLayout(cover, 2, 0), onLayout(cover, 0, 4)]).toEqual([true, false, false]);
+  expect(mapCover({ bounds, woodlands: [] }, baseline)).toBeUndefined();
+});
 
 describe('the review map destinations', () => {
   it('measures bearings clockwise from north at −z, as the game faces', () => {

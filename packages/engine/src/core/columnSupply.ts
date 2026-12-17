@@ -1,39 +1,76 @@
 import type { BlockEntity } from './blockEntities.ts';
 import { CHUNK, toChunk, type Vec3 } from './coords.ts';
 import { furnitureSurfacePosition } from './furnitureSurface.ts';
-import type { Inventory } from './inventory.ts';
+import type { FurnishOutcome, Inventory } from './inventory.ts';
 import type { Item } from './items.ts';
-import { lootPointStream, type Rolled, rollLoot } from './loot.ts';
+import { lootPointStream, type Rolled, rollLootParts } from './loot.ts';
 import { type ColumnSource, columnArea, type FurnitureSpawn, type Rect } from './site.ts';
 
-type Column = readonly [number, number];
-interface Supply {
+export type Column = readonly [number, number];
+/** A ground pile's stock: the fixed items it must hold lead `loot`, then what its table rolled. */
+export interface GroundSupply {
+  /** The loot point's id, which names the pile across the roll and the report. */
+  id: string;
+  pos: Vec3;
+  loot: Rolled[];
+  fixedCount: number;
+}
+export interface Supply {
   column: Column;
   furniture: FurnitureSpawn[];
-  ground: { pos: Vec3; loot: Rolled[] }[];
+  ground: GroundSupply[];
 }
-interface SupplyOwner {
+export interface SupplyOwner {
   inventory: Inventory;
   consumed: Set<string>;
   seed: number;
   blockSize: number;
 }
 const keyOf = ([cx, cz]: Column) => `${cx},${cz}`;
-const ordered = (columns: Iterable<Column>): Column[] => [...columns].sort(([ax, az], [bx, bz]) => ax - bx || az - bz);
+export const ordered = (columns: Iterable<Column>): Column[] =>
+  [...columns].sort(([ax, az], [bx, bz]) => ax - bx || az - bz);
 
-const furnish = (inventory: Inventory, supply: Supply): (BlockEntity | undefined)[] => {
-  const pieces = supply.furniture.map((spawn) => inventory.furnishSpawn(spawn));
-  for (const { pos, loot } of supply.ground) {
-    for (const rolled of loot) {
-      if (!inventory.add(inventory.createRolled(rolled), { kind: 'pile', pos })) {
-        throw new Error(`ground item "${rolled.type}" does not fit in its pile`);
-      }
+/** A pile takes every item it is handed or throws, so a ground item that fits nowhere is an error, not a drop. */
+export const furnishPile = (inventory: Inventory, { pos, loot }: GroundSupply, outcomes: FurnishOutcome[] = []) => {
+  for (const [index, rolled] of loot.entries()) {
+    const placed = inventory.add(inventory.createRolled(rolled), { kind: 'pile', pos });
+    outcomes.push({ store: 'ground', index, placed });
+    if (!placed) {
+      throw new Error(`ground item "${rolled.type}" does not fit in its pile`);
+    }
+  }
+};
+
+/** Told how each piece and pile met its items, also when furnishing it threw, so a failed column still shows how far it got. */
+export interface FurnishObserver {
+  piece: (spawn: FurnitureSpawn, outcomes: readonly FurnishOutcome[], entity: BlockEntity | undefined) => void;
+  pile: (pile: GroundSupply, outcomes: readonly FurnishOutcome[]) => void;
+}
+
+const furnish = (inventory: Inventory, supply: Supply, observer?: FurnishObserver): (BlockEntity | undefined)[] => {
+  const pieces = supply.furniture.map((spawn) => {
+    const outcomes: FurnishOutcome[] = [];
+    let entity: BlockEntity | undefined;
+    try {
+      entity = inventory.furnishSpawn(spawn, outcomes);
+      return entity;
+    } finally {
+      observer?.piece(spawn, outcomes, entity);
+    }
+  });
+  for (const pile of supply.ground) {
+    const outcomes: FurnishOutcome[] = [];
+    try {
+      furnishPile(inventory, pile, outcomes);
+    } finally {
+      observer?.pile(pile, outcomes);
     }
   }
   return pieces;
 };
 
-const authoredSupply = (owner: SupplyOwner, source: ColumnSource, column: Column): Supply => {
+/** What the game furnishes a column with: its furniture and ground piles, their loot rolled from each point's stream. */
+export const authoredSupply = (owner: SupplyOwner, source: ColumnSource, column: Column): Supply => {
   const [cx, cz] = column;
   return {
     column,
@@ -41,10 +78,15 @@ const authoredSupply = (owner: SupplyOwner, source: ColumnSource, column: Column
     ground: source
       .lootPointsIn(cx, cz)
       .filter((point) => point.channel === 'ground')
-      .map((point) => ({
-        pos: [...point.destination],
-        loot: rollLoot(owner.inventory.registry, point, lootPointStream(owner.seed, point), owner.blockSize),
-      })),
+      .map((point) => {
+        const { fixed, rolled } = rollLootParts(
+          owner.inventory.registry,
+          point,
+          lootPointStream(owner.seed, point),
+          owner.blockSize,
+        );
+        return { id: point.id, pos: [...point.destination], loot: [...fixed, ...rolled], fixedCount: fixed.length };
+      }),
   };
 };
 
@@ -103,15 +145,16 @@ export const createColumnSupply = (inventory: Inventory, consumed: Set<string>, 
     arrived: (origin: Readonly<Vec3>): boolean => consumed.has(keyOf([toChunk(origin[0]), toChunk(origin[2])])),
     /**
      * Validates on the owners this column's supply can meet, then publishes, so a supply that throws publishes
-     * nothing and the cost follows the column, not the world.
+     * nothing and the cost follows the column, not the world. An observer sees the validating pass, so a column that
+     * does not publish still reports how far its furnishing got.
      */
-    arrive(cx: number, cz: number, source: ColumnSource): void {
+    arrive(cx: number, cz: number, source: ColumnSource, observer?: FurnishObserver): void {
       const column: Column = [cx, cz];
       if (consumed.has(keyOf(column))) {
         return;
       }
       const supply = authoredSupply(owner, source, column);
-      furnish(inventory.projectAt(touchedBlocks(supply)), supply);
+      furnish(inventory.projectAt(touchedBlocks(supply)), supply, observer);
       furnish(inventory, supply);
       consumed.add(keyOf(column));
     },

@@ -454,7 +454,7 @@ describe('camp gate templates', () => {
     ).toBe(undefined);
   });
 
-  it('blocks each zombie body unless its existing collision size fits the east opening', () => {
+  it('blocks each actor body unless its existing collision size fits the east opening', () => {
     const { layouts } = JSON.parse(
       readFileSync('mods/skelly.deadvox.scenario.playtest/layouts-playtest.json', 'utf8'),
     ) as {
@@ -505,7 +505,7 @@ describe('camp gate templates', () => {
       expect(crossesOpening({ ...dimensions, halfDepth }), type.id).toBe(fits);
     }
 
-    // This geometry-derived body proves the opening can fit independently of the zombie registry.
+    // This geometry-derived body proves the opening can fit independently of the actor registry.
     const clearance = Math.min(opening.height, laneWidth, opening.width) / 100;
     expect(
       crossesOpening({

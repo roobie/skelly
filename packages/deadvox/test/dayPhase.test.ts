@@ -8,11 +8,11 @@ import { dayPhaseAt } from '@skelly/engine/sim';
 import { skyAt } from '@skelly/engine/sky';
 import { makeScale, type Vec3 } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
+import { ActorSystem } from './actorSystemFixture.ts';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
 import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { physicsFor } from './playerFixture.ts';
-import { ActorSystem } from './zombieSystemFixture.ts';
 
 const registry = baseRegistry();
 const cycle = requireDayCycle(registry);
@@ -60,7 +60,7 @@ const hordeModeAt = (time: number): HordeState['mode'] => {
 };
 
 describe('sun-owned day phases', () => {
-  it('keeps sun exposure, sky, zombie sight, and spawn words on the authored solar phase', () => {
+  it('keeps sun exposure, sky, actor sight, and spawn words on the authored solar phase', () => {
     const actor = { ...shambler, agent: { ...shambler.agent!, hearing: 0 } };
     expect(actor.agent.sight).toBeGreaterThan(actor.agent.nightSight);
     const betweenRanges = (actor.agent.sight + actor.agent.nightSight) / 2;
@@ -136,7 +136,7 @@ describe('sun-owned day phases', () => {
     }
   });
 
-  it('blends zombie sight monotonically through the authored dusk and dawn', () => {
+  it('blends actor sight monotonically through the authored dusk and dawn', () => {
     const state = dayPhaseAt(cycle, 0);
     const samplesBetween = (start: number, end: number): number[] => {
       const times = [start];

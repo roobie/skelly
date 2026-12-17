@@ -59,6 +59,13 @@ const contentModule = (file: string): boolean => {
   );
 };
 
+const READER_FIXTURE_HELPERS = [
+  'tools/content/lib/pack-manifest.ts',
+  'tools/content/lib/built-pack.ts',
+  'tools/content/lib/used-models.ts',
+  'tools/content/lib/item-policy.ts',
+];
+
 /** Whether a relative specifier names shared root tooling available to this file. */
 const sharedRootTool = (file: string, specifier: string): boolean => {
   if (!specifier.startsWith('.')) {
@@ -67,11 +74,8 @@ const sharedRootTool = (file: string, specifier: string): boolean => {
   const fromRepository = relative(REPOSITORY_ROOT, normalize(join(file, '..', specifier)))
     .split(sep)
     .join('/');
-  // Reader fixtures build manifests with the same helpers as authored packs. The game reads only compiled JSON.
-  if (
-    file.startsWith(`test${sep}`) &&
-    (fromRepository === 'tools/content/lib/pack-manifest.ts' || fromRepository === 'tools/content/lib/built-pack.ts')
-  ) {
+  // Reader fixtures build manifests and content with the same helpers as authored packs. The game reads only compiled JSON.
+  if (file.startsWith(`test${sep}`) && READER_FIXTURE_HELPERS.includes(fromRepository)) {
     return true;
   }
   // A content module runs only in the content compile, which writes the JSON the game reads, so it shares the content

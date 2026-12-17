@@ -27,7 +27,7 @@ import {
   contentLookup,
   createRuntime,
   encodeFixture,
-  fixtureZombieColumn,
+  fixtureActorColumn,
   formatVersion,
   scale,
 } from './snapshotTestSupport.ts';
@@ -120,9 +120,9 @@ const command = (runtime: ReturnType<typeof createRuntime>, payload: ReplayActio
 /** A runtime with the player standing on a floor, and where a vehicle beside them is parked. */
 const standing = (registry: Registry) => {
   const spawn: [number, number, number] = [
-    fixtureZombieColumn[0] * CHUNK + 8.5,
+    fixtureActorColumn[0] * CHUNK + 8.5,
     (scale.maxCy - 1) * CHUNK + 1.0001,
-    fixtureZombieColumn[1] * CHUNK + 8.5,
+    fixtureActorColumn[1] * CHUNK + 8.5,
   ];
   const runtime = createRuntime(undefined, false, undefined, { registry, spawn });
   for (let dx = -3; dx <= 3; dx++) {
