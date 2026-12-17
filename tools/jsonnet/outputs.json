@@ -777,6 +777,10 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.farmstead-look/starts.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.farmstead-look/templates.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.farmstead-look/templates.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.holding-pen-look/layouts.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.holding-pen-look/layouts.json"
     },
