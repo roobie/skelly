@@ -112,7 +112,7 @@ const once = <T>(make: () => T): (() => T) => {
 };
 
 /** Whether the relief, its water and its breakup lie inside `NUMERIC_DOMAIN`, so the tile plan's bounds hold. */
-const reliefInDomain = (layout: SiteLayoutDef, cover: CoverRules): boolean => {
+const reliefInDomain = (layout: Pick<SiteLayoutDef, 'ground' | 'terrain' | 'water'>, cover: CoverRules): boolean => {
   const { coordinateMetres, heightMetres } = NUMERIC_DOMAIN;
   const inside = ([x, z]: readonly [number, number]) =>
     withinDomain(x, coordinateMetres) && withinDomain(z, coordinateMetres);
