@@ -191,7 +191,7 @@ test('shader console errors invalidate collection without treating warnings as f
 
 /**
  * @param {Partial<Parameters<typeof waitForFrames>[0]>} parts
- * @returns {Promise<unknown>}
+ * @returns {Promise<Error>} The error the wait rejected with.
  */
 const frameWait = (parts) =>
   waitForFrames({
@@ -203,8 +203,8 @@ const frameWait = (parts) =>
     report: (stall) => new Error(`stall: ${stall}`),
     ...parts,
   }).then(
-    () => 'resolved',
-    (error) => error,
+    () => assert.fail('the wait resolved'),
+    (error) => /** @type {Error} */ (error),
   );
 
 test('a probe the stalled page never answers ends at the Node deadline', async () => {
@@ -214,6 +214,7 @@ test('a probe the stalled page never answers ends at the Node deadline', async (
 
 test('a page failure during the probe wins over the stall report', async () => {
   const failure = new Error('Shader Error');
+  /** @type {PromiseWithResolvers<never>} */
   const { promise: pageFailed, reject } = Promise.withResolvers();
   pageFailed.catch(() => undefined);
   const error = await frameWait({
