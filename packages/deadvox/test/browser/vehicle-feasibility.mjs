@@ -6,7 +6,8 @@ import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { launchChromium } from './chromium.mjs';
 import { createStageServer, listeningPort } from './stageServer.mjs';
-import { CONTACT_GROUP_PREFIX, defaultGroups } from './vehicle-feasibility-groups.mjs';
+import { withEngine } from './vehicle-feasibility-browser.mjs';
+import { CONTACT_GROUP_PREFIX, defaultGroups, FEASIBILITY_ENGINES } from './vehicle-feasibility-groups.mjs';
 
 /**
  * @import { Browser } from 'playwright'
@@ -24,7 +25,7 @@ const groups = [...groupNames, 'local-rapier'];
 const args = process.argv.slice(2);
 const group = args[0] !== undefined && groups.includes(args[0]) ? args.shift() : undefined;
 assert(
-  args.every((engine) => engine === 'node' || ['chromium', 'firefox', 'webkit'].includes(engine)),
+  args.every((engine) => engine === 'node' || FEASIBILITY_ENGINES.includes(engine)),
   `usage: vehicle-feasibility.mjs [${groups.join('|')}] [node|chromium|firefox|webkit ...]`,
 );
 const selected = args;
@@ -122,8 +123,7 @@ try {
       const launch = Object.hasOwn(engines, engine) ? engines[engine] : undefined;
       assert(launch, `Unknown engine: ${engine}`);
       // biome-ignore lint/performance/noAwaitInLoops: serialize engines so timing samples do not compete with each other
-      const browser = await launch();
-      try {
+      await withEngine(engine, launch, async (browser) => {
         const page = await browser.newPage();
         await page.goto(`http://127.0.0.1:${port}/test/browser/vehicle-feasibility.html`);
         /** @type {ReturnType<typeof Runner.runSuite>} */
@@ -152,9 +152,7 @@ try {
         assert.deepEqual(suite.differences, [null, null, null], `${engine} schedule/restore agreement`);
         assert.deepEqual(suite.regular.identity, baseline.regular.identity);
         assert.equal(difference, null, `${engine}: ${JSON.stringify(difference)}`);
-      } finally {
-        await browser.close();
-      }
+      });
     }
   }
 } finally {

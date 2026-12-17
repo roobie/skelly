@@ -5,6 +5,7 @@ import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { parse, stringify } from 'yaml';
 import { saveControllerGroups } from '../packages/deadvox/test/browser/save-controller-groups.mjs';
+import { FEASIBILITY_ENGINES } from '../packages/deadvox/test/browser/vehicle-feasibility-groups.mjs';
 import { reserveDistinctPorts } from '../packages/deadvox/tools/browser-ports.mjs';
 import {
   browserManifest,
@@ -209,6 +210,19 @@ describe('deadvox browser CI coverage', () => {
       assert.ok(step);
       assert.equal(step.if, expression("inputs.shard == 'stages'"));
       assert.ok((step['timeout-minutes'] ?? 0) > 0, 'each group has a finite bound');
+    }
+  });
+
+  it('launches one browser engine per feasibility step, so a stalled engine cannot spend the bound of another', () => {
+    /** @type {{ steps: import('./browser-ci-manifest.mjs').WorkflowStep[] }} */
+    const { steps } = parse(readFileSync(join(ROOT, '.github/workflows/deadvox-browser.yml'), 'utf8')).jobs.run;
+    const feasibilitySteps = steps.filter(({ run = '' }) =>
+      run.startsWith('node test/browser/vehicle-feasibility.mjs'),
+    );
+    assert.ok(feasibilitySteps.length > 0, 'the workflow runs the feasibility stage');
+    for (const { run = '' } of feasibilitySteps) {
+      const engines = run.split(' ').filter((word) => FEASIBILITY_ENGINES.includes(word));
+      assert.equal(engines.length, 1, `${run} names exactly one browser engine`);
     }
   });
 
