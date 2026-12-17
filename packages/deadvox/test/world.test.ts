@@ -180,6 +180,34 @@ describe('World', () => {
       expect(restored.snapshotColumns(contentId)).toEqual(saved);
     });
 
+    it('reports a column touched right after an edit or a touch there, even when it was just reported untouched', () => {
+      const world = new World();
+      generatedColumn(world, 0, 0);
+      generatedColumn(world, 1, 0);
+      expect(world.isTouched(0, 0)).toBe(false);
+      world.setBlock(1, 2, 3, 2);
+      expect(world.isTouched(0, 0)).toBe(true);
+      expect(world.isTouched(1, 0)).toBe(false);
+      world.touchColumn(1, 0);
+      expect(world.isTouched(1, 0)).toBe(true);
+    });
+
+    it('reports every restored column touched, even when it was just reported untouched', () => {
+      const source = new World();
+      generatedColumn(source, 0, 0);
+      generatedColumn(source, 1, 0);
+      source.setBlock(1, 2, 3, 2);
+      source.setBlock(CHUNK + 1, 2, 3, 2);
+      const saved = structuredClone(source.snapshotColumns(contentId));
+      const restored = new World();
+      generatedColumn(restored, 0, 0);
+      generatedColumn(restored, 1, 0);
+      expect(restored.isTouched(1, 0)).toBe(false);
+      restored.restoreColumns(saved, blockId);
+      // The column asked about last is checked first, so a surviving answer for it would show.
+      expect([restored.isTouched(1, 0), restored.isTouched(0, 0)]).toEqual([true, true]);
+    });
+
     it('re-encodes only the columns changed since the last snapshot', () => {
       const world = new World();
       generatedColumn(world, 0, 0);
