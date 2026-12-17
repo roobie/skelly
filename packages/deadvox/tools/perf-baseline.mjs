@@ -248,7 +248,12 @@ try {
     channel: 'chromium',
     headless: false,
     ...(options.executable ? { executablePath: options.executable } : {}),
-    args: [...hostGpuArgs],
+    // A headful window covered by another one would otherwise stop animation frames, and no frame would be measured.
+    args: [
+      ...hostGpuArgs,
+      '--disable-backgrounding-occluded-windows',
+      '--disable-features=CalculateNativeWinOcclusion',
+    ],
   });
   browser = launched;
   result.chromium = launched.version();
@@ -279,6 +284,59 @@ try {
      * @param {{ timeout: number }} wait
      */
     const waitFor = (predicate, arg, wait) => Promise.race([page.waitForFunction(predicate, arg, wait), pageFailed]);
+    /**
+     * A timeout here has three causes that call for different fixes: the browser stopped animation frames
+     * (a hidden or occluded window), play stopped running them, or frames are only slow. Say which.
+     * @param {number} count
+     */
+    const waitForRecords = async (count) => {
+      try {
+        await waitFor(
+          (wanted) => /** @type {AttachedPage} */ (globalThis).perfBaseline.records.length >= wanted,
+          count,
+          { timeout: config.timeoutMs },
+        );
+      } catch (error) {
+        if (!(error instanceof Error) || error.name !== 'TimeoutError') {
+          throw error;
+        }
+        const stall = await page.evaluate(async () => {
+          const perf = /** @type {AttachedPage} */ (globalThis).perfBaseline;
+          const before = perf.records.length;
+          const animationFrames = await Promise.race([
+            new Promise((done) => {
+              let ticks = 0;
+              let probing = true;
+              const tick = () => {
+                ticks += 1;
+                if (probing) {
+                  requestAnimationFrame(tick);
+                }
+              };
+              requestAnimationFrame(tick);
+              setTimeout(() => {
+                probing = false;
+                done(ticks);
+              }, 2000);
+            }),
+            new Promise((done) => setTimeout(() => done(0), 3000)),
+          ]);
+          return {
+            records: before,
+            recordsInProbe: perf.records.length - before,
+            animationFramesInProbe: animationFrames,
+            visibility: document.visibilityState,
+            focused: document.hasFocus(),
+          };
+        });
+        throw new Error(
+          `Only ${stall.records} of ${count} frames in ${config.timeoutMs} ms: ${JSON.stringify(stall)}`,
+          {
+            cause: error,
+          },
+        );
+      }
+    };
     await page.addInitScript((count) => {
       globalThis.addEventListener('mousemove', (event) => event.stopImmediatePropagation(), true);
       if (count) {
@@ -341,18 +399,8 @@ try {
         },
         { route, mode, config },
       );
-      if (route.driver === 'sky') {
-        await waitFor(
-          (count) => /** @type {AttachedPage} */ (globalThis).perfBaseline.records.length >= count,
-          config.warmFrames,
-          { timeout: config.timeoutMs },
-        );
-      } else {
-        await waitFor(
-          (count) => /** @type {AttachedPage} */ (globalThis).perfBaseline.records.length >= count,
-          config.warmFrames,
-          { timeout: config.timeoutMs },
-        );
+      await waitForRecords(config.warmFrames);
+      if (route.driver !== 'sky') {
         await trace.start();
         await page.evaluate(() => {
           performance.mark('perf-baseline-sample-start');
@@ -382,11 +430,7 @@ try {
           },
         );
       } else {
-        await waitFor(
-          (count) => /** @type {AttachedPage} */ (globalThis).perfBaseline.records.length >= count,
-          config.sampleFrames,
-          { timeout: config.timeoutMs },
-        );
+        await waitForRecords(config.sampleFrames);
       }
       if (cdp) {
         const { profile } = await cdp.send('Profiler.stop');

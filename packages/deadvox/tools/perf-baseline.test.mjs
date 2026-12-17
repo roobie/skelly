@@ -16,7 +16,7 @@ import { startTrace } from './perf-baseline-trace.mjs';
  * @import { TraceSession, TracingComplete } from './perf-baseline-trace.mjs'
  */
 
-const collectionWindow = / {6}if \(route.driver === 'sky'\) \{[\s\S]+?(?= {6}if \(cdp\) \{)/;
+const collectionWindow = / {6}await waitForRecords\(config.warmFrames\);[\s\S]+?(?= {6}if \(cdp\) \{)/;
 const engineStartupLiteral = /'[^'\n]*installPerfBaseline\(\{[^'\n]*'/;
 
 /** A renderer, scene and actor group that implement only what a query-free frame reaches. */
@@ -140,13 +140,12 @@ test('CPU collection starts after prewarm and before measurement for both route 
         route: { driver },
         mode: 'cpu',
         config,
-        /**
-         * @param {unknown} _predicate
-         * @param {unknown} count
-         */
-        waitFor: (_predicate, count) => {
-          const measured = count === config.sampleFrames ? 'sample' : 'route';
-          events.push(count === config.warmFrames ? 'warm' : measured);
+        /** @param {number} count */
+        waitForRecords: (count) => {
+          events.push(count === config.warmFrames ? 'warm' : 'sample');
+        },
+        waitFor: () => {
+          events.push('route');
         },
         trace: { start: () => undefined },
         page: {
