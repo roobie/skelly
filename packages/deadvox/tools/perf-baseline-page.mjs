@@ -34,25 +34,33 @@ export function watchPageErrors(page, onError) {
  * @param {(stall: Stall | 'unanswered', cause: unknown) => Error} wait.report
  */
 export async function waitForFrames({ frames, isWaitTimeout, probe, pageFailed, probeDeadlineMs, report }) {
-  try {
-    await Promise.race([frames(), pageFailed]);
-  } catch (error) {
-    if (!isWaitTimeout(error)) {
+  // The class of an error is judged only on the frames wait's own rejection: a page failure can arrive as the same
+  // class, since the driver rebuilds page errors named TimeoutError as its own.
+  const waited = Promise.resolve()
+    .then(frames)
+    .then(
+      () => ({ error: undefined, timedOut: false }),
+      (rejection) => ({ error: rejection, timedOut: isWaitTimeout(rejection) }),
+    );
+  const { error, timedOut } = await Promise.race([waited, pageFailed]);
+  if (!timedOut) {
+    if (error !== undefined) {
       throw error;
     }
-    /** @type {ReturnType<typeof setTimeout> | undefined} */
-    let timer;
-    try {
-      const stall = await Promise.race([
-        probe(),
-        pageFailed,
-        new Promise((done) => {
-          timer = setTimeout(() => done('unanswered'), probeDeadlineMs);
-        }),
-      ]);
-      throw report(/** @type {Stall | 'unanswered'} */ (stall), error);
-    } finally {
-      clearTimeout(timer);
-    }
+    return;
+  }
+  /** @type {ReturnType<typeof setTimeout> | undefined} */
+  let timer;
+  try {
+    const stall = await Promise.race([
+      probe(),
+      pageFailed,
+      new Promise((done) => {
+        timer = setTimeout(() => done('unanswered'), probeDeadlineMs);
+      }),
+    ]);
+    throw report(/** @type {Stall | 'unanswered'} */ (stall), error);
+  } finally {
+    clearTimeout(timer);
   }
 }
