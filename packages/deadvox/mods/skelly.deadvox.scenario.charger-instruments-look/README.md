@@ -1,7 +1,7 @@
 ---
 read_if:
   - you review the battery charger's dial, switch, START button, CHARGE lamp or flex
-  - you stage chargers that already hold a job, an unwired building or a storage battery that already holds energy
+  - you stage chargers that already hold a job, an unwired building, a shed or blacked-out plant or a storage battery that already holds energy
   - you check that a charger's state can be read without opening it
 ---
 
@@ -12,22 +12,30 @@ Open the [daylight start](/?start-mod=skelly.deadvox.scenario.charger-instrument
 world and differs only in the hour.
 
 Use the HUD toggle for an unobstructed view. Look down at each charger: the cell lies in its cradle, the E to F dial
-shows how full it is, the rocker is marked O and I, and START and the CHARGE lamp sit beside it. The row beside the
-plant holds, from the player's left: a charger charging, one loaded but idle, an empty one, and one that holds a job
-but is switched off. A charger already charging has no cell to put in or Start to press: the job began with the
-piece. Judge the following by eye.
+shows how full it is, the rocker is marked O and I, and START and the CHARGE lamp sit beside it. A charger that
+already holds a job has no cell to put in or Start to press: the job began with the piece. Judge the following by
+eye. Each pad is its own building, so its power is its own; walk along the row from the plant pad to reach them in the
+order below.
 
-1. The lit CHARGE lamp is a small red lens with a faint glow, not a floodlight; at midnight it is the only light on
-   the charger that is lit. The idle, empty and switched-off chargers' lamps are dark.
-2. The dial needle sits where the cell's charge is, and it moves while a charge runs.
-3. Aim at the rocker and use it: the charger switches off and on without opening it. Aim at START and use it: an
-   idle loaded charger starts, START sits in, and use again stops the job. START pops out when the cell is full.
-4. The flex runs from the charger to the wall while it is wired in. The yard to the side of the plant has no wiring:
-   its charger holds a job, its lamp is dark and its flex lies slack with the plug on the floor beside it.
-5. The storage pad further along has no generator. Its battery was found holding energy, so its charger runs and its
-   lamp is lit.
-6. Open a charger: the panel's switch and Start still work, and a loaded cell covers the rocker, which then cannot be
-   aimed at.
+1. The row beside the running plant holds, from the player's left: a charger charging, one loaded but idle, an empty
+   one, one that holds a job but is switched off, and one holding a full cell. Only the first has its CHARGE lamp
+   lit: a small red lens with a faint glow, not a floodlight, and at midnight the only light on the charger that
+   is lit. The dial needle sits where each cell's charge is, and it moves while the first one charges.
+2. Aim at the rocker and use it: the charger switches off and on without opening it. Aim at START and use it: the
+   idle loaded charger starts, START sits in, and use again stops the job. The full and the empty charger offer no
+   START, and the aim at it opens the charger instead. START pops out when a charging cell fills.
+3. While a charger is wired in, its flex runs from the charger to the edge of its cell, with the plug seated. The
+   yard to the side of the plant has no wiring: its charger holds a job, its lamp is dark and its flex lies slack
+   with the plug on the floor beside it.
+4. The first plant pad past the yard is a blackout: its generator was never started, so the standing lamp is switched
+   on and dark, and the charger's job is set with no power. At midnight the whole pad is dark.
+5. The overload pad has a running plant asked for more than it makes and no storage. The needle on the plant's LOAD
+   plate rests on the red overload mark, and the charger is shed: its job is set and its lamp is dark.
+6. The storage pad has the same plant and the same asking, but a storage battery that was found holding energy. The
+   needle again rests on overload, yet its charger runs, its lamp is lit and so is the standing lamp. That is the
+   difference from the overload pad: the same overload, carried by storage here and shed there.
+7. Open a charger: the panel's switch and Start still work. The cell lies clear of the rocker and START, so both can
+   still be aimed at with a cell in the cradle; the rest of the body opens it.
 
 Geometry and calibration belong in `packages/mods/skelly.household-electrical/charger-instruments.libsonnet`, so a
 revision of the look needs no renderer change. The plant's own gauges are judged in

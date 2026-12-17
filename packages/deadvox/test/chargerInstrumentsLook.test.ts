@@ -13,7 +13,7 @@ import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { withReusedBuilds } from './bundledContentReuse.ts';
 import { quietMesherSource } from './fixtures/quietMesherSource.ts';
 
-it('opens the charger look with every found job reading as its cell does: lit and charging, or dark and still', () => {
+it('opens the charger look with each pad reading the state its template stages', () => {
   const query = new URLSearchParams({ 'start-mod': manifest.id });
   const { content: admitted } = withReusedBuilds(() =>
     selectBundledMods(productModIntake, bundledModIdsFromUrl(query), [], {
@@ -53,37 +53,113 @@ it('opens the charger look with every found job reading as its cell does: lit an
     notice: () => undefined,
     onRead: () => undefined,
   });
-  const columns = new Set(source.powerDevices.map(({ pos }) => `${toChunk(pos[0])},${toChunk(pos[2])}`));
+  const layout = registry.layouts.get(requireStart(config.content, config.startId, true).site)!;
+  /** The blocks a building of the layout stands on, from its metre position. */
+  const footprint = (template: string) => {
+    const { position } = layout.buildings!.find((building) => building.template === template)!;
+    const [width, , depth] = registry.templates.get(template)!.size;
+    const x = position[0] / config.scale.blockSize;
+    const z = position[2] / config.scale.blockSize;
+    return { x0: x, x1: x + width - 1, z0: z, z1: z + depth - 1 };
+  };
+  // Every column a building stands in arrives, wired or not.
+  const columns = new Set(
+    layout.buildings!.flatMap(({ template }) => {
+      const { x0, x1, z0, z1 } = footprint(template);
+      return [x0, x1].flatMap((x) => [z0, z1].map((z) => `${toChunk(x)},${toChunk(z)}`));
+    }),
+  );
   for (const column of columns) {
     const [cx, cz] = column.split(',').map(Number) as [number, number];
     source.simulationWorld.arrive(cx, cz);
     session.onColumn(cx, cz, source);
   }
   session.sim.paused = false;
-  const chargers = [...session.entities.records].filter((entity) => registry.furniture.get(entity.type)?.charger);
-  const readings = () =>
-    chargers.map((entity) => {
-      const reading = session.power!.instruments(entity);
-      if (reading?.kind !== 'charger') {
-        throw new Error('A charger reads as no charger');
-      }
-      return { entity, reading, cell: entity.pockets?.[0]?.[0]?.item };
-    });
-  for (let frame = 0; frame < 120; frame++) {
-    session.frame(1 / 60);
-  }
-  const before = readings().map(({ cell }) => cell && batteryEnergy(registry, cell));
-  for (let frame = 0; frame < 120; frame++) {
-    session.frame(1 / 60);
-  }
-  const rows = readings();
-  // Each look the fixture stages has a charger: one charging, one with a job that is switched off and one with a job
-  // and no wiring.
-  expect(rows.some(({ reading }) => reading.charging)).toBe(true);
-  expect(rows.some(({ reading }) => reading.job && !reading.enabled)).toBe(true);
-  expect(rows.some(({ reading }) => reading.job && !reading.wired)).toBe(true);
-  for (const [index, { reading, cell }] of rows.entries()) {
-    const advanced = cell !== undefined && batteryEnergy(registry, cell) > before[index]!;
-    expect(reading.charging, 'a lit lamp is a cell that charges').toBe(advanced);
-  }
+  const { power } = session;
+  /** The pieces standing inside a building of the layout, by the template it was built from. */
+  const within = (template: string) => {
+    const { x0, x1, z0, z1 } = footprint(template);
+    return [...session.entities.records].filter(
+      ({ pos }) => pos[0] >= x0 && pos[0] <= x1 && pos[2] >= z0 && pos[2] <= z1,
+    );
+  };
+  /** Whether a lit light stands in the piece's own cell, as its lamp's does. */
+  const shines = ({ pos: [x, , z] }: { pos: readonly number[] & { 0: number; 2: number } }) =>
+    power!
+      .lights()
+      .some((light) => light.pos[0] >= x && light.pos[0] < x + 1 && light.pos[2] >= z && light.pos[2] < z + 1);
+  /** A building's chargers, left to right: the order its template stands them in. */
+  const chargersIn = (template: string) =>
+    within(template)
+      .filter((entity) => registry.furniture.get(entity.type)?.charger)
+      .sort((a, b) => a.pos[0] - b.pos[0]);
+  const read = (entity: ReturnType<typeof chargersIn>[number]) => {
+    const reading = power!.instruments(entity);
+    if (reading?.kind !== 'charger') {
+      throw new Error('A charger reads as no charger');
+    }
+    return { reading, supply: power!.control(entity)!.supply, cell: entity.pockets?.[0]?.[0]?.item };
+  };
+  const step = (seconds: number) => {
+    for (let frame = 0; frame < seconds * 60; frame++) {
+      session.frame(1 / 60);
+    }
+  };
+  step(2);
+  const pad = chargersIn('charger_look_pad');
+  const before = pad.map((entity) => read(entity).cell && batteryEnergy(registry, read(entity).cell!));
+  step(2);
+  const gained = (index: number) => batteryEnergy(registry, read(pad[index]!).cell!) > before[index]!;
+  const gridOf = (template: string) =>
+    power!.gridLoad(within(template).find((entity) => entity.type === 'turbo_generator')!);
+
+  // The plant pad's row, left to right: each state a charger can read.
+  const [charging, idle, empty, paused, full] = pad.map(read);
+  expect(pad).toHaveLength(5);
+  expect(charging).toMatchObject({
+    supply: 'powered',
+    reading: { job: true, enabled: true, wired: true, charging: true },
+  });
+  expect(gained(0), 'the charging charger fills its cell').toBe(true);
+  expect(idle).toMatchObject({ supply: 'idle', reading: { job: false, enabled: true, charging: false } });
+  expect(idle!.reading.cell, 'a loaded idle charger has a part-filled cell').toBeGreaterThan(0);
+  expect(idle!.reading.cell).toBeLessThan(1);
+  expect(empty).toMatchObject({ reading: { job: false, charging: false, cell: undefined } });
+  expect(paused).toMatchObject({ supply: 'off', reading: { job: true, enabled: false, wired: true, charging: false } });
+  expect(gained(3), 'a paused job does not fill its cell').toBe(false);
+  expect(full).toMatchObject({ reading: { job: false, charging: false, cell: 1 } });
+
+  // A yard no wire reaches: the job is set and the lead is loose.
+  const [yard] = chargersIn('charger_look_yard').map(read);
+  expect(yard).toMatchObject({
+    supply: 'unwired',
+    reading: { job: true, enabled: true, wired: false, charging: false },
+  });
+
+  // A plant asked for more than it makes with nothing to carry it: the charger is shed with its job still set.
+  const [shed] = chargersIn('charger_look_overload').map(read);
+  expect(shed).toMatchObject({
+    supply: 'overloaded',
+    reading: { job: true, enabled: true, wired: true, charging: false },
+  });
+  expect(gridOf('charger_look_overload')).toBeGreaterThan(1);
+
+  // The same asking carried by storage that holds energy: the charger runs, and the lamp beside it is lit.
+  const [carried] = chargersIn('charger_look_storage');
+  expect(read(carried!)).toMatchObject({ supply: 'powered', reading: { job: true, wired: true, charging: true } });
+  expect(gridOf('charger_look_storage')).toBeGreaterThan(1);
+  expect(power!.network.load(power!.chargerId(carried!)!).stored, 'storage still holds energy').toBe(true);
+  const [carriedLamp] = within('charger_look_storage').filter((entity) => entity.type === 'electric_lamp');
+  expect(power!.control(carriedLamp!)).toMatchObject({ enabled: true, supply: 'powered' });
+  expect(shines(carriedLamp!)).toBe(true);
+
+  // A generator nobody started: the lamp is switched on and still dark, and the charger has no power.
+  const [blackout] = chargersIn('charger_look_blackout').map(read);
+  expect(blackout).toMatchObject({
+    supply: 'noSupply',
+    reading: { job: true, enabled: true, wired: true, charging: false },
+  });
+  const [darkLamp] = within('charger_look_blackout').filter((entity) => entity.type === 'electric_lamp');
+  expect(power!.control(darkLamp!)).toMatchObject({ enabled: true, supply: 'noSupply' });
+  expect(shines(darkLamp!)).toBe(false);
 });

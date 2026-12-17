@@ -18,6 +18,10 @@
     },
     {
       "kind": "content",
+      "path": "load-bank.json"
+    },
+    {
+      "kind": "content",
       "path": "starts.json"
     }
   ],

@@ -7,7 +7,7 @@ export default packManifest({
   id: 'skelly.deadvox.scenario.charger-instruments-look',
   tier: 'scenario',
   optIn: true,
-  content: ['running-plant', 'starts'],
+  content: ['running-plant', 'load-bank', 'starts'],
   dependencies: dependencies(['skelly.electric-power', 'skelly.household-electrical', 'skelly.building-blocks']),
   overrides: [{ pack: 'skelly.electric-power', entry: 'partBlueprints:turbo_generator' }],
 });
