@@ -337,7 +337,15 @@ it('answers a class sampler as classAt does for the classes it wants, and for no
 
 // Each case is a land where float rounding makes a rule win that exact arithmetic would rule out, so a tile plan
 // that trusted its bounds there would discard the rule. The cover must leave such land to unpruned `classAt`.
-const roundingCases = [
+interface RoundingCase {
+  name: string;
+  cover: Rule['when'];
+  step: number;
+  ground?: number;
+  hill: { centre: [number, number]; radii: [number, number]; rise: number };
+  point: [number, number];
+}
+const roundingCases: RoundingCase[] = [
   {
     name: 'a slope step finer than the profile height can show',
     cover: { slope: { atLeast: 0.8 } },
@@ -367,15 +375,15 @@ const roundingCases = [
     hill: { centre: [48.5, 82.25], radii: [64, 64], rise: 2 ** -12 },
     point: [80.25, 82.25],
   },
-] as const;
+];
 
-it.each(roundingCases)('classes ground as classAt does despite $name', ({ cover, step, hill, point, ...rest_ }) => {
+it.each(roundingCases)('classes ground as classAt does despite $name', ({ cover, step, hill, point, ground }) => {
   const layout = land({
     ...rules({ id: 'wanted', when: cover, classes: ['rock'] }, rest('pasture')),
     slopeStepMetres: step,
   });
   layout.terrain = [{ kind: 'hill', ...hill }];
-  layout.ground = 'ground' in rest_ ? rest_.ground : layout.ground;
+  layout.ground = ground ?? layout.ground;
   const reference = coverOf(layout);
   const sampler = coverOf(layout);
   expect(reference.classAt(...point)).toBe('rock');
