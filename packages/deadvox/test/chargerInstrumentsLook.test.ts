@@ -1,8 +1,9 @@
+import { bodyOverlapsTerrain } from '@skelly/engine/internal/core/physics.ts';
 import { simTimestamp } from '@skelly/engine/internal/core/time.ts';
 import { batteryCharge, batteryEnergy } from '@skelly/engine/inventory';
 import { bundledModIdsFromUrl, selectBundledMods, startModFromUrl } from '@skelly/engine/packs';
 import { configFromUrl, createSession, IDLE, requireStart } from '@skelly/engine/session';
-import { createWorldSetup, playerStartFromWorld, toChunk } from '@skelly/engine/world';
+import { createWorldSetup, playerStartFromWorld, toChunk, type Vec3 } from '@skelly/engine/world';
 import { ChunkMeshes } from '@skelly/presentation/render';
 import { expect, it } from 'vitest';
 import manifest from '../mods/skelly.deadvox.scenario.charger-instruments-look/pack/manifest.json' with {
@@ -67,11 +68,12 @@ it('opens the charger look with each pad reading the state its template stages',
     const z = position[2] / config.scale.blockSize;
     return { x0: x, x1: x + width - 1, z0: z, z1: z + depth - 1 };
   };
-  // Every column a building stands in arrives, wired or not.
+  // Every column a building stands in arrives, wired or not, and so does the one in front of it where the player
+  // spawns and walks up.
   const columns = new Set(
     layout.buildings!.flatMap(({ template }) => {
       const { x0, x1, z0, z1 } = footprint(template);
-      return [x0, x1].flatMap((x) => [z0, z1].map((z) => `${toChunk(x)},${toChunk(z)}`));
+      return [x0, x1].flatMap((x) => [z0 - 1, z0, z1].map((z) => `${toChunk(x)},${toChunk(z)}`));
     }),
   );
   for (const column of columns) {
@@ -194,15 +196,11 @@ it('opens the charger look with each pad reading the state its template stages',
 
   // The chargers the README has the player watch finish complete within its window once started or switched on.
   const finishesAfter = (entity: (typeof pad)[number], act: () => void) => {
-    // The player stands in the open cell beside it in the row, in front of the plant, as the README has them walk
-    // along the row; the cell is air with nothing placed in it.
-    const [column, level, depth] = [entity.pos[0] + 1, entity.pos[1], entity.pos[2]];
-    for (const height of [0, 1]) {
-      expect(source.isSolid(column, level + height, depth), 'the standing cell is air').toBe(false);
-      expect(session.inventory.entities.at(column, level + height, depth), 'nothing stands in it').toBeUndefined();
-    }
-    session.body.pos = [column + 0.5, start.position[1], depth + 0.5];
-    expect(session.inventory.canReachEntity(entity), 'the player stands at the charger').toBe(true);
+    // The player walks up to it from the open side they spawn on, in front of the row and so in front of the plant.
+    const stance = { ...session.body, pos: [entity.pos[0] + 0.5, start.position[1], entity.pos[2] - 1] as Vec3 };
+    expect(bodyOverlapsTerrain(stance, source.isSolid), 'the whole body fits where the player stands').toBe(false);
+    session.body.pos = stance.pos;
+    expect(session.inventory.canReachEntity(entity), 'the player stands within reach of the charger').toBe(true);
     act();
     for (let seconds = 0; seconds < FINISH_WINDOW_SECONDS; seconds += 1) {
       step(1);
