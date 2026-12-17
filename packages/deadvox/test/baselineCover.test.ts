@@ -391,6 +391,27 @@ it.each(roundingCases)('classes ground as classAt does despite $name', ({ cover,
   expect(sampler.classAmong(new Set(['rock']))(...point)).toBe('rock');
 });
 
+it('leaves water whose edge underflows the crossing test to unpruned classing', () => {
+  const layout = land(
+    rules({ id: 'shore', when: { waterMetres: { below: 0.05 } }, classes: ['wetland'] }, rest('pasture')),
+  );
+  layout.water = [
+    {
+      ...layout.water![0]!,
+      polygon: [
+        [7.875, 0],
+        [7.25, Number.MIN_VALUE],
+        [4, 2],
+        [4, 0],
+      ],
+    },
+  ];
+  const cover = coverOf(layout);
+  expect(cover.classAt(8, 0)).toBe('wetland');
+  expect(cover.plansTiles).toBe(false);
+  expect(cover.classAmong(new Set(['wetland']))(8, 0)).toBe('wetland');
+});
+
 it('plans each tile of ground apart', () => {
   const layout = land(
     rules({ id: 'high', when: { heightMetres: { atLeast: 4 } }, classes: ['rock'] }, rest('pasture')),

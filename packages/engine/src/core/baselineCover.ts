@@ -111,6 +111,20 @@ const once = <T>(make: () => T): (() => T) => {
   };
 };
 
+/**
+ * Whether an outline has an edge nearly level with the crossing test's divisor axis: a tiny divisor can magnify
+ * underflow in `inPolygon`, which then moves the crossing, so the distance to the water stops being trustworthy. Such
+ * water is walked exactly and never bounded.
+ */
+const hasTinyDivisor = (polygon: readonly (readonly [number, number])[]): boolean => {
+  let [, previous] = polygon.at(-1)!;
+  return polygon.some(([, z]) => {
+    const tiny = z !== previous && Math.abs(z - previous) < Number.EPSILON;
+    previous = z;
+    return tiny;
+  });
+};
+
 /** Whether the relief, its water and its breakup lie inside `NUMERIC_DOMAIN`, so the tile plan's bounds hold. */
 const reliefInDomain = (layout: Pick<SiteLayoutDef, 'ground' | 'terrain' | 'water'>, cover: CoverRules): boolean => {
   const { coordinateMetres, heightMetres } = NUMERIC_DOMAIN;
@@ -129,7 +143,7 @@ const reliefInDomain = (layout: Pick<SiteLayoutDef, 'ground' | 'terrain' | 'wate
   return (
     withinDomain(layout.ground, heightMetres) &&
     (layout.terrain ?? []).every(featureInside) &&
-    (layout.water ?? []).every(({ polygon }) => polygon.every(inside)) &&
+    (layout.water ?? []).every(({ polygon }) => polygon.every(inside) && !hasTinyDivisor(polygon)) &&
     atLeast(cover.slopeStepMetres, NUMERIC_DOMAIN.smallestStepMetres) &&
     cover.slopeStepMetres <= coordinateMetres &&
     atLeast(cover.breakup.wavelengthMetres, NUMERIC_DOMAIN.smallestWavelengthMetres)
@@ -152,13 +166,10 @@ const reliefClasses = (cover: CoverRules, ground: BaselineCoverData['ground']) =
   const bounds = (layout.water ?? []).map(({ polygon }) => {
     const [x0, z0] = polygon[0]!;
     const box = { x0, z0, x1: x0, z1: z0 };
-    let [, previous] = polygon.at(-1)!;
+    if (hasTinyDivisor(polygon)) {
+      extent = Number.POSITIVE_INFINITY;
+    }
     for (const [x, z] of polygon) {
-      // A tiny divisor can magnify underflow in the polygon crossing test. Fall back to the exact walk.
-      if (z !== previous && Math.abs(z - previous) < Number.EPSILON) {
-        extent = Number.POSITIVE_INFINITY;
-      }
-      previous = z;
       box.x0 = Math.min(box.x0, x);
       box.x1 = Math.max(box.x1, x);
       box.z0 = Math.min(box.z0, z);
