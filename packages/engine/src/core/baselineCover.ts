@@ -77,6 +77,22 @@ const TILE_METRES = 4;
 const TILE_RADIUS_METRES = (TILE_METRES * Math.SQRT2) / 2;
 /** Float noise in a bound must never rule a class out, so every range is wider than its bound by this many units. */
 const BOUND_SLACK = 1e-6;
+/**
+ * The tile plan's bounds are exact arithmetic, and float rounding breaks them only where a coordinate's ulp nears the
+ * slope step or a height's ulp nears the bands. Inside these limits the worst rounding in any bound, a feature
+ * steepest at the largest height over the smallest feature, moved by half an ulp of the largest coordinate and
+ * divided by the smallest step, stays a tenth of `BOUND_SLACK`. Beyond them the cover classes each point whole: the same
+ * answer, only slower. Real worlds sit far inside.
+ */
+const NUMERIC_DOMAIN = {
+  coordinateMetres: 2 ** 15,
+  heightMetres: 2 ** 9,
+  smallestStepMetres: 2 ** -2,
+  smallestFeatureMetres: 1,
+  smallestWavelengthMetres: 1,
+};
+const withinDomain = (value: number, limit: number): boolean => Math.abs(value) <= limit;
+const atLeast = (value: number, limit: number): boolean => value >= limit;
 
 const bandVerdict = (bound: Bound, { low, high }: Range): Verdict => {
   if ((bound.atLeast !== undefined && high < bound.atLeast) || (bound.below !== undefined && low >= bound.below)) {
@@ -93,6 +109,31 @@ const once = <T>(make: () => T): (() => T) => {
     made ??= make();
     return made;
   };
+};
+
+/** Whether the relief, its water and its breakup lie inside `NUMERIC_DOMAIN`, so the tile plan's bounds hold. */
+const reliefInDomain = (layout: SiteLayoutDef, cover: CoverRules): boolean => {
+  const { coordinateMetres, heightMetres } = NUMERIC_DOMAIN;
+  const inside = ([x, z]: readonly [number, number]) =>
+    withinDomain(x, coordinateMetres) && withinDomain(z, coordinateMetres);
+  const featureInside = (feature: NonNullable<SiteLayoutDef['terrain']>[number]): boolean => {
+    const linear = feature.kind === 'ridge' || feature.kind === 'valley';
+    const sizes = linear ? [feature.width] : feature.radii;
+    const size = feature.kind === 'ridge' || feature.kind === 'hill' ? feature.rise : feature.depth;
+    return (
+      (linear ? feature.points : [feature.centre]).every(inside) &&
+      sizes.every((metres) => atLeast(metres, NUMERIC_DOMAIN.smallestFeatureMetres) && metres <= coordinateMetres) &&
+      withinDomain(size, heightMetres)
+    );
+  };
+  return (
+    withinDomain(layout.ground, heightMetres) &&
+    (layout.terrain ?? []).every(featureInside) &&
+    (layout.water ?? []).every(({ polygon }) => polygon.every(inside)) &&
+    atLeast(cover.slopeStepMetres, NUMERIC_DOMAIN.smallestStepMetres) &&
+    cover.slopeStepMetres <= coordinateMetres &&
+    atLeast(cover.breakup.wavelengthMetres, NUMERIC_DOMAIN.smallestWavelengthMetres)
+  );
 };
 
 /**
@@ -154,6 +195,7 @@ const reliefClasses = (cover: CoverRules, ground: BaselineCoverData['ground']) =
   const gradientAt = (x: number, z: number): number =>
     Math.hypot(profile(x + step, z) - profile(x - step, z), profile(x, z + step) - profile(x, z - step)) / (2 * step);
   const everything = planOf(rules);
+  const inDomain = reliefInDomain(layout, cover);
   const ReadAll = { heightMetres: true, slope: true, waterMetres: true };
   /** The inputs at a point, as they are and as the seeded field offsets them, for those `reads` names alone. */
   const inputsAt = (x: number, z: number, reads: RulePlan['reads']) => {
@@ -198,6 +240,12 @@ const reliefClasses = (cover: CoverRules, ground: BaselineCoverData['ground']) =
    * every such point the class `at` gives with every rule.
    */
   const planNear = (x: number, z: number, radius: number): RulePlan => {
+    // Outside the domain a tile keeps every rule, which is `classAt`'s own answer.
+    const reach = radius + step;
+    const reachable = [x, z].every((metres) => withinDomain(metres, NUMERIC_DOMAIN.coordinateMetres - reach));
+    if (!(inDomain && reachable)) {
+      return everything;
+    }
     const noise = (amount: number) => amount * SIMPLEX_NOISE2_BOUND + BOUND_SLACK;
     const range = (value: number, perMetre: number, amount: number): Range => {
       const spread = perMetre * radius + noise(amount);
@@ -206,21 +254,12 @@ const reliefClasses = (cover: CoverRules, ground: BaselineCoverData['ground']) =
     // The slope inputs read the profile a step past the point, so its features count from there.
     const profileSlope = profileSlopeBound(layout.terrain, x, z, radius + step);
     const gradientSlope = (Math.SQRT2 * profileSlope) / step;
-    // Each profile height carries rounding error at the scale of the heights, which a small step magnifies in the
-    // quotient: the gradient is only as exact as that, so its bounds must be at least that loose.
-    const roundingOnGradient = () =>
-      (16 * Number.EPSILON * (Math.abs(profile(x, z)) + profileSlope * (radius + step) + Math.abs(layout.ground))) /
-      step;
     const inputs = {
       heightMetres: once(() => range(profile(x, z) - layout.ground, profileSlope, breakup.heightMetres)),
       // A gradient never exceeds the profile's own steepness, which caps how far it can climb from its value here.
       slope: once(() => {
-        const rounding = roundingOnGradient();
         const { low, high } = range(gradientAt(x, z), gradientSlope, breakup.slope);
-        return {
-          low: low - rounding,
-          high: Math.min(high, Math.SQRT2 * profileSlope + noise(breakup.slope)) + rounding,
-        };
+        return { low, high: Math.min(high, Math.SQRT2 * profileSlope + noise(breakup.slope)) };
       }),
       waterMetres: once(() => range(waterDistance(x, z), 1, breakup.waterMetres)),
     };
@@ -248,7 +287,7 @@ const reliefClasses = (cover: CoverRules, ground: BaselineCoverData['ground']) =
     }
     return planOf(possible);
   };
-  return { at, planNear };
+  return { at, planNear, inDomain };
 };
 
 export function createBaselineCover(data: BaselineCoverData) {
@@ -354,6 +393,8 @@ export function createBaselineCover(data: BaselineCoverData) {
     treeMixAt: (x: number, z: number) => profileAt(x, z)?.treeMix ?? vegetation.openTreeMix,
     classAt,
     classAmong,
+    /** Whether `classAmong` can rule out whole tiles; where the relief leaves the numeric domain it classes each point. */
+    plansTiles: reliefAt?.inDomain ?? false,
     inspectAt,
   };
 }

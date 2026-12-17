@@ -135,6 +135,10 @@ describe.runIf(process.env.SKELLY_BENCH === '1')('Holdout terrain benchmark', ()
   });
 });
 
+it('keeps Holdout land inside the numeric domain, so a surface sampler can rule ground out in tiles', () => {
+  expect(composed(SEEDS[0]!).cover.plansTiles).toBe(true);
+});
+
 sweepGroup('Holdout land cover', () => {
   it.each(SEEDS)(
     'gives each point a class of the first rule that holds there, within the breakup (seed %s)',
@@ -184,6 +188,7 @@ sweepGroup('Holdout land cover', () => {
       }
       expect(astray.slice(0, 20)).toEqual([]);
       // Both kinds of point occur, so a sampler that answers one way throughout cannot pass.
+      expect(cover.plansTiles).toBe(true);
       expect(wanted.size).toBeGreaterThan(0);
       expect(found).toBeGreaterThan(0);
       expect(skipped).toBeGreaterThan(0);

@@ -38,7 +38,9 @@ export const valueNoise2 = (seed: number, x: number, z: number): number => {
  * since gradients have unit length and the dot product is at most r. The point lies in an equilateral triangle of side
  * sqrt(2/3) whose corners are the three it sums, so the noise is at most the greatest sum of f over the three corner
  * distances anywhere in that triangle. Scanning the triangle on a 2000-step barycentric grid puts that sum at 0.7056,
- * where it is flat, so the margin to 0.71 covers the scan.
+ * where it is flat, so the margin to 0.71 covers the scan: a corner's envelope has a slope of at most 4.375, so the sum
+ * is 13.125-Lipschitz, and the grid vertex nearest any point is within sqrt(2/3) / (2000 sqrt(3)) of it, so the sum
+ * climbs by under 0.0031 between vertices.
  */
 export const SIMPLEX_NOISE2_BOUND = 0.71;
 

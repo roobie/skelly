@@ -335,25 +335,62 @@ it('answers a class sampler as classAt does for the classes it wants, and for no
   }
 });
 
-it('keeps a rule the slope step makes win by rounding, since a profile height is only as exact as its scale', () => {
+// Each case is a land where float rounding makes a rule win that exact arithmetic would rule out, so a tile plan
+// that trusted its bounds there would discard the rule. The cover must leave such land to unpruned `classAt`.
+const roundingCases = [
+  {
+    name: 'a slope step finer than the profile height can show',
+    cover: { slope: { atLeast: 0.8 } },
+    step: 2 ** -49,
+    hill: { centre: [6.25, 6.25], radii: [4, 4], rise: 1 + 2 ** -48 },
+    point: [8.25, 6.25],
+  },
+  {
+    name: 'coordinates whose ulp nears the slope step',
+    cover: { slope: { atLeast: 0.6 } },
+    step: 9 * 2 ** -36,
+    hill: { centre: [2 ** 20 + 6.25, 6.25], radii: [4, 4], rise: 1 },
+    point: [2 ** 20 + 8.25, 6.25],
+  },
+  {
+    name: 'coordinates past the exact range of a tile centre',
+    cover: { heightMetres: { atLeast: 4 } },
+    step: 0.125,
+    hill: { centre: [2 ** 54 + 4, 2], radii: [1, 1], rise: 10 },
+    point: [2 ** 54 + 4, 2],
+  },
+  {
+    name: 'a ground so high a small rise rounds away',
+    cover: { heightMetres: { atLeast: 2 ** -13 } },
+    ground: 2 ** 40,
+    step: 2,
+    hill: { centre: [48.5, 82.25], radii: [64, 64], rise: 2 ** -12 },
+    point: [80.25, 82.25],
+  },
+] as const;
+
+it.each(roundingCases)('classes ground as classAt does despite $name', ({ cover, step, hill, point, ...rest_ }) => {
   const layout = land({
-    ...rules({ id: 'steep', when: { slope: { atLeast: 0.8 } }, classes: ['rock'] }, rest('pasture')),
-    slopeStepMetres: 2 ** -49,
+    ...rules({ id: 'wanted', when: cover, classes: ['rock'] }, rest('pasture')),
+    slopeStepMetres: step,
   });
-  layout.terrain = [{ kind: 'hill', centre: [6.25, 6.25], radii: [4, 4], rise: 1 + 2 ** -48 }];
-  const point = [8.25, 6.25] as const;
-  expect(coverOf(layout).classAt(...point)).toBe('rock');
-  expect(coverOf(layout).classAmong(new Set(['rock']))(...point)).toBe('rock');
+  layout.terrain = [{ kind: 'hill', ...hill }];
+  layout.ground = 'ground' in rest_ ? rest_.ground : layout.ground;
+  const reference = coverOf(layout);
+  const sampler = coverOf(layout);
+  expect(reference.classAt(...point)).toBe('rock');
+  expect(sampler.plansTiles).toBe(false);
+  expect(sampler.classAmong(new Set(['rock']))(...point)).toBe('rock');
 });
 
-it('plans each tile of ground apart, however far its index runs', () => {
+it('plans each tile of ground apart', () => {
   const layout = land(
     rules({ id: 'high', when: { heightMetres: { atLeast: 4 } }, classes: ['rock'] }, rest('pasture')),
   );
-  layout.terrain = [{ kind: 'hill', centre: [6, 2], radii: [4, 4], rise: 10 }];
+  layout.terrain = [{ kind: 'hill', centre: [6, 2], radii: [40, 40], rise: 100 }];
   const sampler = coverOf(layout).classAmong(new Set(['rock']));
-  // Flat ground a long way off, planned first, then the hill's tile.
-  expect([sampler(2, 4 * 2 ** 21 + 2), sampler(6, 2)]).toEqual([undefined, 'rock']);
+  // The hill's tile, whose plan holds one rule, then the tile that shares its key if keys are a stride apart.
+  expect([sampler(6, 2), sampler(2, 4 * 2 ** 21 + 2)]).toEqual(['rock', undefined]);
 });
 
 it('bounds how fast the relief climbs, so ground can be ruled out in tiles', () => {
