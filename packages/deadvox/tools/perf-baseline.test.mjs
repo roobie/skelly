@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
 import { install } from './perf-baseline-browser.mjs';
-import { watchPageErrors } from './perf-baseline-page.mjs';
+import { waitForFrames, watchPageErrors } from './perf-baseline-page.mjs';
 import { distribution, rankProfile, summarize } from './perf-baseline-stats.mjs';
 import { startTrace } from './perf-baseline-trace.mjs';
 
@@ -187,6 +187,61 @@ test('shader console errors invalidate collection without treating warnings as f
   const exception = new Error('page exception');
   page.emit('pageerror', exception);
   assert.equal(errors[1], exception);
+});
+
+/**
+ * @param {Partial<Parameters<typeof waitForFrames>[0]>} parts
+ * @returns {Promise<unknown>}
+ */
+const frameWait = (parts) =>
+  waitForFrames({
+    frames: () => Promise.reject(new Error('wait timeout')),
+    isWaitTimeout: (error) => error instanceof Error && error.message === 'wait timeout',
+    probe: () => Promise.resolve('answered'),
+    pageFailed: new Promise(() => undefined),
+    probeDeadlineMs: 1000,
+    report: (stall) => new Error(`stall: ${stall}`),
+    ...parts,
+  }).then(
+    () => 'resolved',
+    (error) => error,
+  );
+
+test('a probe the stalled page never answers ends at the Node deadline', async () => {
+  const error = await frameWait({ probe: () => new Promise(() => undefined), probeDeadlineMs: 10 });
+  assert.equal(error.message, 'stall: unanswered');
+});
+
+test('a page failure during the probe wins over the stall report', async () => {
+  const failure = new Error('Shader Error');
+  const { promise: pageFailed, reject } = Promise.withResolvers();
+  pageFailed.catch(() => undefined);
+  const error = await frameWait({
+    pageFailed,
+    probe: () => {
+      reject(failure);
+      return new Promise(() => undefined);
+    },
+  });
+  assert.equal(error, failure);
+});
+
+test('only the wait timeout enters the probe, not a page exception that shares its name', async () => {
+  const exception = Object.assign(new Error('page exception'), { name: 'TimeoutError' });
+  let probed = false;
+  const error = await frameWait({
+    frames: () => Promise.reject(exception),
+    probe: () => {
+      probed = true;
+      return Promise.resolve('answered');
+    },
+  });
+  assert.equal(error, exception);
+  assert.equal(probed, false);
+});
+
+test('a wait timeout reports what the probe found', async () => {
+  assert.equal((await frameWait({})).message, 'stall: answered');
 });
 
 test('nearest-rank percentiles do not mutate samples', () => {
