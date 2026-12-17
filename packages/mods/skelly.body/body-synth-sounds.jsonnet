@@ -1,5 +1,9 @@
 // Each `jfxr` object is a preset exactly as the jfxr editor saves it, so it can be pasted
 // back into the editor to listen and change it (`packages/deadvox/DESIGN.md`, "Assets and credits").
+local doorKnock = std.filter(
+  function(sound) sound.id == 'door_knock_jfxr',
+  (import 'packages/mods/skelly.structures/structures-sounds.jsonnet').sounds
+)[0];
 local sound(id, description, category, gain, presets) = {
   id: id,
   description: description,
@@ -14,7 +18,7 @@ local sound(id, description, category, gain, presets) = {
 {
   sounds: [
     sound('glass_crunch', 'Loose glass underfoot.', 'world', 0.75, {
-      glass_crunch: (import 'packages/mods/skelly.structures/structures-sounds.jsonnet').sounds[5].variants[0].jfxr + {
+      glass_crunch: doorKnock.variants[0].jfxr + {
         _name: 'Loose glass', attack: 0, sustain: 0.055, decay: 0.11, sustainPunch: 55,
         waveform: 'whitenoise', frequency: 6200, frequencySweep: -1700,
         tremoloDepth: 85, tremoloFrequency: 38, lowPassCutoff: 9000, highPassCutoff: 1900,
