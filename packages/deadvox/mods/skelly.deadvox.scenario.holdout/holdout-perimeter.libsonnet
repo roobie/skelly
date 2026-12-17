@@ -64,7 +64,7 @@ local wall = {
     ],
   },
 };
-// A stock fence: posts every four metres, a rail at a hip's height and open boards below it, three courses up. It
+// A stock fence: posts every two metres, a rail at a hip's height and open boards below it, three courses up. It
 // stops a body, not the eye, and a farmstead keeps its yards in it where a depot keeps chain link.
 local woodPalette = ground { p: 'planks' };
 local woodFence = {

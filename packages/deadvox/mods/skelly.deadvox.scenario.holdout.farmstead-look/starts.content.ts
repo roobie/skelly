@@ -8,6 +8,11 @@ const { waves: _waves, ...land } = holdout.scenarios[0]!;
 const fill = land.asks.find(({ kind }) => kind === 'fill')!;
 const { actors, count } = fill.mix!.find(({ pool }) => pool === 'rural_plots')!.occupants;
 const size: [number, number] = [64, 64];
+// The apron before the barns and the lane along the cross barn's front, each a run of the one curated patch.
+const gravel = [
+  ...[24, 30].flatMap((x) => [39, 45, 51].map((z) => ({ x, z, id: `apron_${x}_${z}` }))),
+  ...[16, 22, 28].map((x) => ({ x, z: 33, id: `lane_${x}` })),
+].map(({ id, x, z }) => ({ id, template: 'farm_gravel_patch', at: [x, z] as [number, number], rotation: 0 }));
 const farm = {
   kind: 'compound',
   id: 'farmstead',
@@ -20,8 +25,7 @@ const farm = {
     { id: 'cart', template: 'rural_garage', at: [41, 50], rotation: 0 },
     { id: 'cross', template: 'cross_barn', at: [14, 18], rotation: 180 },
     { id: 'stock', template: 'stock_barn', at: [48, 15], rotation: 270 },
-    { id: 'apron', template: 'farm_gravel_apron', at: [22, 39], rotation: 0 },
-    { id: 'lane', template: 'farm_gravel_lane', at: [14, 33], rotation: 0 },
+    ...gravel,
     ...woodFenceRing('', [0, 0], size, [
       gateAt('house_gate', 's', 3, 'gate', 'wood_gate'),
       gateAt('drove_gate', 'n', 5, 'gate', 'wood_gate'),

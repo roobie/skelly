@@ -2830,16 +2830,58 @@
               "template": "stock_barn"
             },
             {
-              "at": [22, 39],
-              "id": "apron",
+              "at": [24, 39],
+              "id": "apron_24_39",
               "rotation": 0,
-              "template": "farm_gravel_apron"
+              "template": "farm_gravel_patch"
             },
             {
-              "at": [14, 33],
-              "id": "lane",
+              "at": [24, 45],
+              "id": "apron_24_45",
               "rotation": 0,
-              "template": "farm_gravel_lane"
+              "template": "farm_gravel_patch"
+            },
+            {
+              "at": [24, 51],
+              "id": "apron_24_51",
+              "rotation": 0,
+              "template": "farm_gravel_patch"
+            },
+            {
+              "at": [30, 39],
+              "id": "apron_30_39",
+              "rotation": 0,
+              "template": "farm_gravel_patch"
+            },
+            {
+              "at": [30, 45],
+              "id": "apron_30_45",
+              "rotation": 0,
+              "template": "farm_gravel_patch"
+            },
+            {
+              "at": [30, 51],
+              "id": "apron_30_51",
+              "rotation": 0,
+              "template": "farm_gravel_patch"
+            },
+            {
+              "at": [16, 33],
+              "id": "lane_16",
+              "rotation": 0,
+              "template": "farm_gravel_patch"
+            },
+            {
+              "at": [22, 33],
+              "id": "lane_22",
+              "rotation": 0,
+              "template": "farm_gravel_patch"
+            },
+            {
+              "at": [28, 33],
+              "id": "lane_28",
+              "rotation": 0,
+              "template": "farm_gravel_patch"
             },
             {
               "at": [20, 62],

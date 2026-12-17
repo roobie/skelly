@@ -1,53 +1,21 @@
 {
   "templates": [
     {
-      "id": "farm_gravel_apron",
+      "id": "farm_gravel_patch",
       "layers": [
         [
-          "gggggggggggggggggggggggggggg",
-          "gggggggggggggggggggggggggggg",
-          "gggggggggggggggggggggggggggg",
-          "gggggggggggggggggggggggggggg",
-          "gggggggggggggggggggggggggggg",
-          "gggggggggggggggggggggggggggg",
-          "gggggggggggggggggggggggggggg",
-          "gggggggggggggggggggggggggggg",
-          "gggggggggggggggggggggggggggg",
-          "gggggggggggggggggggggggggggg",
-          "gggggggggggggggggggggggggggg",
-          "gggggggggggggggggggggggggggg",
-          "gggggggggggggggggggggggggggg",
-          "gggggggggggggggggggggggggggg",
-          "gggggggggggggggggggggggggggg",
-          "gggggggggggggggggggggggggggg",
-          "gggggggggggggggggggggggggggg",
-          "gggggggggggggggggggggggggggg",
-          "gggggggggggggggggggggggggggg",
-          "gggggggggggggggggggggggggggg",
-          "gggggggggggggggggggggggggggg",
-          "gggggggggggggggggggggggggggg",
-          "gggggggggggggggggggggggggggg",
-          "gggggggggggggggggggggggggggg",
-          "gggggggggggggggggggggggggggg",
-          "gggggggggggggggggggggggggggg",
-          "gggggggggggggggggggggggggggg",
-          "gggggggggggggggggggggggggggg",
-          "gggggggggggggggggggggggggggg",
-          "gggggggggggggggggggggggggggg",
-          "gggggggggggggggggggggggggggg",
-          "gggggggggggggggggggggggggggg",
-          "gggggggggggggggggggggggggggg",
-          "gggggggggggggggggggggggggggg",
-          "gggggggggggggggggggggggggggg",
-          "gggggggggggggggggggggggggggg",
-          "gggggggggggggggggggggggggggg",
-          "gggggggggggggggggggggggggggg",
-          "gggggggggggggggggggggggggggg",
-          "gggggggggggggggggggggggggggg",
-          "gggggggggggggggggggggggggggg",
-          "gggggggggggggggggggggggggggg",
-          "gggggggggggggggggggggggggggg",
-          "gggggggggggggggggggggggggggg"
+          "gggggggggggg",
+          "gggggggggggg",
+          "gggggggggggg",
+          "gggggggggggg",
+          "gggggggggggg",
+          "gggggggggggg",
+          "gggggggggggg",
+          "gggggggggggg",
+          "gggggggggggg",
+          "gggggggggggg",
+          "gggggggggggg",
+          "gggggggggggg"
         ]
       ],
       "lootContext": {
@@ -57,34 +25,7 @@
       "palette": {
         "g": "gravel"
       },
-      "size": [28, 1, 44]
-    },
-    {
-      "id": "farm_gravel_lane",
-      "layers": [
-        [
-          "gggggggggggggggggggggggggggggggggggggggg",
-          "gggggggggggggggggggggggggggggggggggggggg",
-          "gggggggggggggggggggggggggggggggggggggggg",
-          "gggggggggggggggggggggggggggggggggggggggg",
-          "gggggggggggggggggggggggggggggggggggggggg",
-          "gggggggggggggggggggggggggggggggggggggggg",
-          "gggggggggggggggggggggggggggggggggggggggg",
-          "gggggggggggggggggggggggggggggggggggggggg",
-          "gggggggggggggggggggggggggggggggggggggggg",
-          "gggggggggggggggggggggggggggggggggggggggg",
-          "gggggggggggggggggggggggggggggggggggggggg",
-          "gggggggggggggggggggggggggggggggggggggggg"
-        ]
-      ],
-      "lootContext": {
-        "tier": "Tier1",
-        "usage": []
-      },
-      "palette": {
-        "g": "gravel"
-      },
-      "size": [40, 1, 12]
+      "size": [12, 1, 12]
     }
   ]
 }
