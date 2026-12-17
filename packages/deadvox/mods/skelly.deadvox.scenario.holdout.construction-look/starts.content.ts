@@ -12,6 +12,26 @@ const { actors } = fill.mix!.find(({ pool }) => pool === 'holdout_high_value')!.
 // Clearing the yard is the construction jackpot, so it holds well more of the ordinary garrison than a high-value site.
 const count: [number, number] = [14, 22];
 const size: [number, number] = [64, 64];
+// The laydown, one curated row behind another from the delivery side, each at its depth in metres.
+const rows: [string, number][] = [
+  ['shelves', 30],
+  ['crates', 31.5],
+  ['boards', 33.5],
+  ['boards', 36.5],
+  ['boards', 39.5],
+  ['boards', 42.5],
+  ['boards', 45.5],
+  ['sheets', 48.5],
+  ['sheets', 51],
+  ['cement', 53.5],
+  ['cement', 55.5],
+];
+const stockyard = rows.map(([row, z], order) => ({
+  id: `stock_${order}`,
+  template: `construction_laydown_${row}`,
+  at: [42, z] as [number, number],
+  rotation: 0,
+}));
 const yard = {
   kind: 'compound',
   id: 'construction_yard',
@@ -30,7 +50,7 @@ const yard = {
       rotation: 90,
     },
     { id: 'plans', template: 'construction_site_office_build', style: 'work_site_sheet', at: [30, 44], rotation: 270 },
-    { id: 'stockyard', template: 'construction_laydown', at: [42, 30], rotation: 0 },
+    ...stockyard,
     ...chainLinkRing('', [0, 0], size, [gateAt('delivery', 'e', 4), gateAt('staff', 's', 3)]),
     ...chainLinkRing('works_', [8, 8], [32, 32], [doorwayAt('wicket', 's', 2), gateAt('laydown', 'e', 3, 'perimeter')]),
   ],

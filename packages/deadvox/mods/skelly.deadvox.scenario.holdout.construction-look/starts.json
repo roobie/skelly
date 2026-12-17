@@ -4701,9 +4701,69 @@
             },
             {
               "at": [42, 30],
-              "id": "stockyard",
+              "id": "stock_0",
               "rotation": 0,
-              "template": "construction_laydown"
+              "template": "construction_laydown_shelves"
+            },
+            {
+              "at": [42, 31.5],
+              "id": "stock_1",
+              "rotation": 0,
+              "template": "construction_laydown_crates"
+            },
+            {
+              "at": [42, 33.5],
+              "id": "stock_2",
+              "rotation": 0,
+              "template": "construction_laydown_boards"
+            },
+            {
+              "at": [42, 36.5],
+              "id": "stock_3",
+              "rotation": 0,
+              "template": "construction_laydown_boards"
+            },
+            {
+              "at": [42, 39.5],
+              "id": "stock_4",
+              "rotation": 0,
+              "template": "construction_laydown_boards"
+            },
+            {
+              "at": [42, 42.5],
+              "id": "stock_5",
+              "rotation": 0,
+              "template": "construction_laydown_boards"
+            },
+            {
+              "at": [42, 45.5],
+              "id": "stock_6",
+              "rotation": 0,
+              "template": "construction_laydown_boards"
+            },
+            {
+              "at": [42, 48.5],
+              "id": "stock_7",
+              "rotation": 0,
+              "template": "construction_laydown_sheets"
+            },
+            {
+              "at": [42, 51],
+              "id": "stock_8",
+              "rotation": 0,
+              "template": "construction_laydown_sheets"
+            },
+            {
+              "at": [42, 53.5],
+              "id": "stock_9",
+              "rotation": 0,
+              "template": "construction_laydown_cement"
+            },
+            {
+              "at": [42, 55.5],
+              "id": "stock_10",
+              "rotation": 0,
+              "template": "construction_laydown_cement"
             },
             {
               "at": [62, 28],
