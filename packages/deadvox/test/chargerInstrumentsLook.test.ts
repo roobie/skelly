@@ -194,8 +194,14 @@ it('opens the charger look with each pad reading the state its template stages',
 
   // The chargers the README has the player watch finish complete within its window once started or switched on.
   const finishesAfter = (entity: (typeof pad)[number], act: () => void) => {
-    // The player walks up to it first, as the README has them do.
-    session.body.pos = [entity.pos[0] + 0.5, entity.pos[1], entity.pos[2] + 1.5];
+    // The player stands in the open cell beside it in the row, in front of the plant, as the README has them walk
+    // along the row; the cell is air with nothing placed in it.
+    const [column, level, depth] = [entity.pos[0] + 1, entity.pos[1], entity.pos[2]];
+    for (const height of [0, 1]) {
+      expect(source.isSolid(column, level + height, depth), 'the standing cell is air').toBe(false);
+      expect(session.inventory.entities.at(column, level + height, depth), 'nothing stands in it').toBeUndefined();
+    }
+    session.body.pos = [column + 0.5, start.position[1], depth + 0.5];
     expect(session.inventory.canReachEntity(entity), 'the player stands at the charger').toBe(true);
     act();
     for (let seconds = 0; seconds < FINISH_WINDOW_SECONDS; seconds += 1) {
