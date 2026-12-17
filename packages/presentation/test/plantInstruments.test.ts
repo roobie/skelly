@@ -1,4 +1,5 @@
 import { simSeconds } from '@skelly/engine/sim';
+import { faceAxes } from '@skelly/engine/world';
 import { type Mesh, type MeshLambertMaterial, OrthographicCamera, type SphereGeometry, Vector3 } from 'three';
 import { expect, it } from 'vitest';
 import { createChargerInstrument, createPlantInstrument } from '../src/render/powerInstruments.ts';
@@ -61,6 +62,34 @@ it('stands each slot flag on its anchor mount, so flags of anchored slots do not
     instrument.dispose();
   }
 });
+
+it.each(['-z', '+z', '+x', '-x', '+y', '-y'] as const)(
+  'keeps an anchored flag on its housing mount when the face is %s',
+  (face) => {
+    const box = [{ position: [0, 0, 0], size: [0.1, 0.1, 0.1], color: '#ffffff' }] satisfies Look['panel'];
+    const look = {
+      ...fixtureLook(),
+      face,
+      offset: [0.5, 1, 0.25],
+      flags: [{ slot: 'a', raised: box, dropped: box }],
+    } satisfies Look;
+    const anchors: Anchors = [
+      { slot: 'a', position: [1, 0.5, 2], pickSize: [1, 1, 1], flagMount: { position: [0, 0.5, 0.25] } },
+    ];
+    const instrument = createPlantInstrument(look, [band], anchors);
+    try {
+      // The renderer stands the instrument at its offset, turned to its face.
+      const [x, y, z] = faceAxes(look).map((axis) => new Vector3(...axis)) as [Vector3, Vector3, Vector3];
+      instrument.group.matrixAutoUpdate = false;
+      instrument.group.matrix.makeBasis(x, y, z).setPosition(...look.offset);
+      instrument.group.updateMatrixWorld(true);
+      const stands = instrument.flags[0]!.raised.getWorldPosition(new Vector3());
+      expect(stands.distanceTo(new Vector3(1, 1, 2.25))).toBeCloseTo(0);
+    } finally {
+      instrument.dispose();
+    }
+  },
+);
 
 it('poses the switch by the switch intent, not by whether the source produces', () => {
   const box = [{ position: [0, 0, 0], size: [0.1, 0.1, 0.1], color: '#ffffff' }] satisfies Look['panel'];
@@ -164,9 +193,14 @@ it('poses each charger part by its own reading, so the lead follows wiring while
     ]);
     expect(lamp().emissiveIntensity).toBe(0);
     expect(needle()).toBeCloseTo(0);
-    instrument.update({ ...reading, charging: true, wired: false, job: true, cell: 1 }, 0);
-    expect(shown('lead:plugged', 'lead:loose')).toEqual([false, true]);
+    instrument.update({ ...reading, charging: true, job: true, cell: 0.5 }, 0);
+    expect(shown('lead:plugged', 'lead:loose')).toEqual([true, false]);
     expect(lamp().emissiveIntensity).toBeGreaterThan(0);
+    instrument.update({ ...reading, wired: false, job: true, cell: 0.75 }, 0);
+    expect(shown('lead:plugged', 'lead:loose')).toEqual([false, true]);
+    expect(lamp().emissiveIntensity).toBe(0);
+    expect(needle()).toBeCloseTo(25);
+    instrument.update({ ...reading, cell: 1 }, 0);
     expect(needle()).toBeCloseTo(50);
     instrument.update(reading, 0);
     expect(needle()).toBeCloseTo(-50);

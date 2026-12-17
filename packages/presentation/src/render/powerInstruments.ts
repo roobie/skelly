@@ -39,21 +39,26 @@ const radians = (degrees: number) => (degrees * Math.PI) / 180;
 const needleDegrees = (gauge: Gauge, load: number): number =>
   load > 1 ? gauge.overloadDegrees : gauge.emptyDegrees + (gauge.fullDegrees - gauge.emptyDegrees) * load;
 
-/** Places a slot's flag on its anchor's mount, in the frame of the panel that stands at `offset`. */
-const mountFlag = (frame: Group, { position, orientationDegrees, flagMount }: SlotAnchor, offset: Look['offset']) => {
-  const anchor = anchorTurn(orientationDegrees);
-  frame.quaternion.copy(anchor).multiply(anchorTurn(flagMount!.orientationDegrees));
-  frame.position
-    .set(...flagMount!.position)
-    .applyQuaternion(anchor)
-    .add(new Vector3(...position))
-    .sub(new Vector3(...offset));
-};
-
 /** The turn from an instrument's face frame to the piece's own axes. */
 const faceTurn = (look: Look): Quaternion => {
   const [x, y, z] = faceAxes(look).map((axis) => new Vector3(...axis)) as [Vector3, Vector3, Vector3];
   return new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(x, y, z));
+};
+
+/**
+ * Places a slot's flag on its anchor's mount. The mount is authored in the piece's own axes, so the flag stands in the
+ * frame of the face that undoes the face's turn and offset.
+ */
+const mountFlag = (frame: Group, { position, orientationDegrees, flagMount }: SlotAnchor, look: Look) => {
+  const anchor = anchorTurn(orientationDegrees);
+  const turn = faceTurn(look).invert();
+  frame.quaternion.copy(turn).multiply(anchor).multiply(anchorTurn(flagMount!.orientationDegrees));
+  frame.position
+    .set(...flagMount!.position)
+    .applyQuaternion(anchor)
+    .add(new Vector3(...position))
+    .sub(new Vector3(...look.offset))
+    .applyQuaternion(turn);
 };
 
 /** What every instrument face is built from: its panel and labels, and the parts they share. */
@@ -185,7 +190,7 @@ export function createPlantInstrument(
     const frame = new Group();
     const anchor = anchors?.find(({ slot }) => slot === flag.slot);
     if (anchor) {
-      mountFlag(frame, anchor, look.offset);
+      mountFlag(frame, anchor, look);
     }
     const raised = new Group();
     const dropped = new Group();
