@@ -72,6 +72,13 @@ ring military, medical and industrial prizes alike, and a site's trade shows in 
 markers, so a class-wide worker crowd would put labourers around an armoury. See
 `mods/skelly.deadvox.scenario.holdout/holdout-destinations.libsonnet`, `occupants`.
 
+The laboratory trade's only sure sites are far, in the research campus, so a small post of its own
+stands among the others: a survey office, rarer than they are, because a near-home laboratory
+stop should read as a lucky find. Its stock is records and office electronics to strip, never
+medicine, which belongs to the field station. Its maps are rolled like any other stock, because
+Holdout invents no guarantees, so a run may find none; see
+`packages/deadvox/docs/building-pathway.md`, "Worked example: work sites".
+
 A PoI can be a lone shack in the woods with a rusty knife or a large construction
 site with abundant materials and enemies. Small discoveries matter alongside ambitious
 raids; not every destination needs to be a building complex.
@@ -639,7 +646,7 @@ draws a group: a powered fixture, a dropped flare or glowstick. What feeds
 a light is not an attraction rule, because the group sees only that something is lit.
 A carried light already exposes the player to a member's sight, so it does not also draw
 the group. A light draws only when a member sees it, by the same light sense individual
-zombies use, so walls and covered windows stop it and sunlight masks it; the group's
+actors use, so walls and covered windows stop it and sunlight masks it; the group's
 centre is not an eye and may stand inside a wall. See
 `packages/engine/src/core/agentHorde.ts`, `AgentHorde.seenLight`; and
 `packages/engine/src/core/agentPerception.ts`, `visibleLightTarget`.

@@ -4,6 +4,7 @@ import { dayPhaseAt, type PlayerSense } from '@skelly/engine/sim';
 import type { SoundEmission } from '@skelly/engine/sound';
 import { BlockEntities, makeScale, type SolidAt, type Vec3, World } from '@skelly/engine/world';
 import { expect, it } from 'vitest';
+import { ActorSystem } from './actorSystemFixture.ts';
 import { baseContentSources, stackActorFigureFiles } from './baseContentFiles.ts';
 import { buildFixtureRegistry, FIXTURE_BLOW_SOUND } from './economyFixtures.ts';
 import { bashStrikeFixture } from './fixtures/bodyStrike.ts';
@@ -11,7 +12,6 @@ import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { FISTS_MELEE } from './fixtures/unarmed.ts';
 import { physicsFor } from './playerFixture.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
-import { ActorSystem } from './zombieSystemFixture.ts';
 
 const MINIMUM = 5;
 const DURABILITY = 4 * MINIMUM;

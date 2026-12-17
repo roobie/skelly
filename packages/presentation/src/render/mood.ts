@@ -334,6 +334,15 @@ export class Mood {
     return this.renderScaleValue;
   }
 
+  /**
+   * Pixels of the scene target the chain draws into; undefined until the first post draw builds it. The composer
+   * keeps fractional sizes (size times pixel ratio times scale), and WebGL allocates their whole pixels, at least one.
+   */
+  get sceneTargetSize(): { readonly width: number; readonly height: number } | undefined {
+    const target = this.composer?.readBuffer;
+    return target && { width: Math.max(1, Math.trunc(target.width)), height: Math.max(1, Math.trunc(target.height)) };
+  }
+
   /** Whether the adaptive scale is steering the render scale, rather than a player's fixed choice. */
   get adaptiveActive(): boolean {
     return this.adaptiveScale.active;

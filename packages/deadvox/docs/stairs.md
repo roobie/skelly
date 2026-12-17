@@ -4,7 +4,7 @@ read_if:
   - you're changing floor-opening validation, stair traversal or site lighting
   - you're changing asynchronous lighting pixel comparisons, first-mesh fairness or real-hardware camp attribution
   - you change how the main first-mesh reference sets up, serves or hooks the base revision
-  - you're changing cross-floor zombie behavior or its browser witness
+  - you're changing cross-floor actor behavior or its browser witness
 ---
 
 # Explicit storeys, stairs and root cellars

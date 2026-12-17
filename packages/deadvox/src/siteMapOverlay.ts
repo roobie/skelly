@@ -233,6 +233,21 @@ export const drawPicked = (ctx: CanvasRenderingContext2D, rect: MapBuilding['rec
   ctx.strokeRect(x - 3, y - 3, (rect.x1 - rect.x0) * view.scale + 6, (rect.z1 - rect.z0) * view.scale + 6);
 };
 
+const FOUND_COLOUR = '#e8a317';
+
+/** Rings every destination a search found and numbers it by its rank from the start, nearest first. */
+export const drawFound = (ctx: CanvasRenderingContext2D, rects: readonly MapBuilding['rect'][], view: OverlayView) => {
+  ctx.lineWidth = 3;
+  rects.forEach((rect, rank) => {
+    const [x, y] = view.point(rect.x0, rect.z0);
+    ctx.strokeStyle = FOUND_COLOUR;
+    ctx.strokeRect(x - 2, y - 2, (rect.x1 - rect.x0) * view.scale + 4, (rect.z1 - rect.z0) * view.scale + 4);
+    ctx.font = labelFont;
+    ctx.fillStyle = '#17201d';
+    ctx.fillText(String(rank + 1), x + 4, y + 14);
+  });
+};
+
 type FillOutcome = SiteComposition['fills'][number]['cells'][number]['outcome'];
 
 const OUTCOME_COLOURS: Record<FillOutcome, string> = {
@@ -253,6 +268,7 @@ const RING_METRES = 100;
 
 /** What each layer draws, named once for its switch and its legend swatches. */
 export const LAYER_LEGEND: Record<MapLayer, { label: string; swatches: LegendEntry[] }> = {
+  cover: { label: 'Baseline cover', swatches: [] },
   grid: {
     label: 'Fill cells',
     swatches: [

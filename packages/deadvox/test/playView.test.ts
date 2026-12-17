@@ -356,7 +356,7 @@ function litWorld(geometry: 'doorway' | 'near-wall', poweredLights: () => readon
   };
 }
 
-it('renders a hand beam and a worn beam together while both contribute to zombie sight', () => {
+it('renders a hand beam and a worn beam together while both contribute to actor sight', () => {
   const { inventory, view, engine } = fixture();
   const hand = inventory.create('flashlight');
   const worn = inventory.create('headlamp');

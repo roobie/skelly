@@ -12,6 +12,7 @@ export type SweepRequest = Pick<SiteMapState, 'site' | 'start' | 'mods' | 'start
 
 export type ToSweepWorker = { type: 'init'; request: SweepRequest } | { type: 'seed'; seed: number };
 export type FromSweepWorker =
+  | { type: 'loaded' }
   | { type: 'ready' }
   | { type: 'init-failed'; message: string }
   | { type: 'seed'; record: SweepRecord };
@@ -37,3 +38,6 @@ globalThis.onmessage = ({ data: message }: { data: ToSweepWorker }) => {
   const { seed } = message;
   reply({ type: 'seed', record: sweepSeed(seed, () => siteMapSite(content, { ...request, seed })) });
 };
+
+// The page loads the next worker once this one's imports are in; selecting content happens after, off the page's queue.
+reply({ type: 'loaded' });

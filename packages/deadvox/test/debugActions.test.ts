@@ -140,7 +140,7 @@ describe('debug action dispatch', () => {
     expect(spawnCounts).toEqual([25]);
     expect(dispatchDebugAction(actions, 'fixture.unknown')).toBe(false);
   });
-  it('offers and dispatches every supplied zombie type, including authored-only types', () => {
+  it('offers and dispatches every supplied actor type, including authored-only types', () => {
     const { actions, spawnRequests } = makeActions();
     for (const type of fixtureActorTypes) {
       const id = `debug.spawn-actor.${type.id}`;

@@ -6,6 +6,7 @@ import { makeScale, type Vec3 } from '@skelly/engine/world';
 import { mobFigurePoolSizeThrough } from '@skelly/presentation/internal/render/mobActors.ts';
 import { angularVelocity, type RigidBody } from '@skelly/presentation/internal/render/rigidImpulse.ts';
 import { describe, expect, it } from 'vitest';
+import { ActorSystem } from './actorSystemFixture.ts';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
 import { dayStateAtHour } from './dayPhaseFixture.ts';
@@ -14,7 +15,6 @@ import { LOOK_FIXTURE } from './lookFixture.ts';
 import { MobActorMeshes } from './mobActorsFixture.ts';
 import { physicsFor } from './playerFixture.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
-import { ActorSystem } from './zombieSystemFixture.ts';
 
 const BLOCK = 0.5;
 const registry = baseRegistry();

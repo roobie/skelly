@@ -1,5 +1,5 @@
 import { simTimestamp } from '@skelly/engine/internal/core/time.ts';
-import { batteryEnergy } from '@skelly/engine/inventory';
+import { batteryEnergy, claimed } from '@skelly/engine/inventory';
 import { chargerPanel } from '@skelly/presentation/internal/ui/chargerPanel.ts';
 import { describe, expect, it } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
@@ -27,6 +27,65 @@ const load = (runtime: ReturnType<typeof createChargerSession>) => {
 };
 
 describe('placed charger session', () => {
+  const { consumerSupply, charger } = claimed(base.ui, 'interface')!.screenText;
+
+  it('offers only Collect for a detached view of a pocket holding a non-cell, instead of throwing', () => {
+    const { session, entity } = createChargerSession(base, figures);
+    const stray = session.inventory.create('rag');
+    // A detached copy: the live session never holds this state, only a view built from a malformed input does.
+    const malformed = { ...entity!, pockets: [[{ item: stray, x: 0, y: 0, rotated: false }]] };
+    const panel = chargerPanel(malformed, session.power, session.reach())!;
+    expect(panel.actions.map(({ payload }) => payload.kind)).toEqual(['inventory.to-hands']);
+  });
+
+  it('admits only one rechargeable cell to the pocket', () => {
+    const { session, entity, batteryType } = createChargerSession(base, figures);
+    const into = { kind: 'furniture' as const, entity: entity!, pocket: 0 };
+    const rag = session.inventory.create('rag');
+    expect(session.inventory.add(rag, { kind: 'hand', side: 'left' })).toBe(true);
+    expect(session.inventory.move(rag, into).ok).toBe(false);
+    const cells = session.inventory.create(batteryType, 2);
+    expect(session.inventory.add(cells, { kind: 'hand', side: 'right' })).toBe(true);
+    expect(session.inventory.move(cells, into, 2).ok).toBe(false);
+    expect(session.inventory.move(cells, into, 1).ok).toBe(true);
+  });
+
+  it('distinguishes a shed job from a blackout without hiding remaining work or Stop', () => {
+    const runtime = createChargerSession(base, figures, undefined, 50);
+    load(runtime);
+    const { session, entity } = runtime;
+    expect(session.power!.control(entity!)).toMatchObject({ enabled: true, supply: 'overloaded' });
+    const panel = chargerPanel(entity!, session.power, session.reach())!;
+    expect(panel.actions[0]!.payload.kind).toBe('charger.stop');
+    expect(panel.remaining).toBeTruthy();
+    expect(panel.status).toBe(consumerSupply.overloaded);
+  });
+
+  it('explains missing wiring after moving a charging cell, before and after an explicit restart', () => {
+    const runtime = createChargerSession(base, figures);
+    const { session, entity, registry } = runtime;
+    const cell = load(runtime);
+    runtime.advance(0.5);
+    expect(session.liftFurniture(entity!.uid)).toBeUndefined();
+    const partial = batteryEnergy(registry, cell);
+    expect(partial).toBeGreaterThan(0);
+    expect(session.placeFurniture([1, 1, -1])).toBeUndefined();
+    expect(entity!.charging).toBeUndefined();
+    expect(entity!.pockets!.flat().map(({ item }) => item)).toContain(cell);
+    expect(batteryEnergy(registry, cell)).toBe(partial);
+    expect(session.power!.control(entity!)).toMatchObject({ enabled: true, supply: 'unwired' });
+    const panel = () => chargerPanel(entity!, session.power, session.reach())!;
+    expect(panel().actions[0]!.payload.kind).toBe('charger.start');
+    expect(panel().status).toBe(consumerSupply.unwired);
+    expect(session.chargerControl(entity!.uid, 'start')).toBeUndefined();
+    expect(panel().status).toBe(consumerSupply.unwired);
+    expect(session.powerControl(entity!.uid, false)).toBeUndefined();
+    expect(panel().status).toBe(consumerSupply.off);
+    expect(session.powerControl(entity!.uid, true)).toBeUndefined();
+    expect(panel().status).toBe(consumerSupply.unwired);
+    expect(panel().actions[0]!.payload.kind).toBe('charger.stop');
+  });
+
   it('saves power and the active cell at the same boundary between scheduled power ticks', () => {
     const runtime = createChargerSession(base, figures);
     const cell = load(runtime);
@@ -78,15 +137,16 @@ describe('placed charger session', () => {
     expect(restored.entity!.uid).toBe(entity!.uid);
     const restoredCell = restored.session.inventory.itemByUid(cell.uid)!;
     expect(batteryEnergy(restored.registry, restoredCell)).toBe(partial);
-    expect(
-      chargerPanel(restored.entity!, restored.session.power, restored.session.reach())!.actions[0]!.payload.kind,
-    ).toBe('charger.stop');
+    const panel = () => chargerPanel(restored.entity!, restored.session.power, restored.session.reach())!;
+    expect(panel().actions[0]!.payload.kind).toBe('charger.stop');
+    expect(panel().status).toBe(consumerSupply.noSupply);
     restored.move(-1);
     restored.advance(0.5);
     restored.move(0);
     restored.blackout(false);
     restored.advance(20);
     expect(restored.entity!.charging).toBeUndefined();
+    expect(panel().status).toBe(charger.ready);
     expect(batteryEnergy(restored.registry, restoredCell)).toBe(9_000_000_000);
     const id = restored.session.power!.chargerId(restored.entity!)!;
     const target = { kind: 'hand' as const, side: 'left' as const };

@@ -3,11 +3,11 @@ import { simRate } from '@skelly/engine/internal/core/time.ts';
 import { ACTIVE_ACTOR_RATE, dayPhaseAt, type PlayerSense } from '@skelly/engine/sim';
 import { makeScale, type Vec3 } from '@skelly/engine/world';
 import { expect, it } from 'vitest';
+import { ActorSystem } from './actorSystemFixture.ts';
 import { baseContentSources, stackActorFigureFiles } from './baseContentFiles.ts';
 import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { physicsFor } from './playerFixture.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
-import { ActorSystem } from './zombieSystemFixture.ts';
 
 const { registry } = buildRegistry(baseContentSources());
 const base = registry.actors.get('shambler')!;

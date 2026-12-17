@@ -1,0 +1,57 @@
+{
+  "forms": [
+    {
+      "countLine": "{count} look tablets",
+      "id": "map_stock_look_tablet_form",
+      "name": "Look tablets"
+    }
+  ],
+  "items": [
+    {
+      "analgesic": {
+        "fadeGameMinutes": 1,
+        "maxRelief": 1,
+        "onsetGameMinutes": 1,
+        "peakGameMinutes": 1,
+        "reliefPerDose": 1,
+        "takeSimSeconds": 1
+      },
+      "category": "medical",
+      "form": "map_stock_look_tablet_form",
+      "id": "map_stock_look_tablet",
+      "model": "painkillers",
+      "name": "Look tablet",
+      "packaging": {
+        "count": 20,
+        "holder": "map_stock_look_bottle"
+      },
+      "size": [1, 1],
+      "stack": 20,
+      "volumeCm3": 1,
+      "weight": 1,
+      "workInProgress": false
+    },
+    {
+      "category": "bag",
+      "container": {
+        "holds": {
+          "forms": ["map_stock_look_tablet_form"],
+          "oneKind": true
+        },
+        "maxVolumeCm3": 40,
+        "pockets": [
+          {
+            "handlingSimSeconds": 0,
+            "layout": "pile"
+          }
+        ]
+      },
+      "id": "map_stock_look_bottle",
+      "model": "painkillers",
+      "name": "Look bottle",
+      "size": [1, 1],
+      "weight": 5,
+      "workInProgress": false
+    }
+  ]
+}

@@ -7,12 +7,6 @@
       "mesh": "assets/models/actors/acid_zombie.1.glb"
     },
     {
-      "body": "actors/acid_zombie.2.body.json",
-      "clips": "actors/acid_zombie.2.clips.json",
-      "id": "acid_zombie.2",
-      "mesh": "assets/models/actors/acid_zombie.2.glb"
-    },
-    {
       "body": "actors/acid_zombie.3.body.json",
       "clips": "actors/acid_zombie.3.clips.json",
       "id": "acid_zombie.3",
@@ -25,10 +19,16 @@
       "mesh": "assets/models/actors/acid_zombie.4.glb"
     },
     {
-      "body": "actors/acid_zombie.6.body.json",
-      "clips": "actors/acid_zombie.6.clips.json",
-      "id": "acid_zombie.6",
-      "mesh": "assets/models/actors/acid_zombie.6.glb"
+      "body": "actors/acid_zombie.5.body.json",
+      "clips": "actors/acid_zombie.5.clips.json",
+      "id": "acid_zombie.5",
+      "mesh": "assets/models/actors/acid_zombie.5.glb"
+    },
+    {
+      "body": "actors/acid_zombie.7.body.json",
+      "clips": "actors/acid_zombie.7.clips.json",
+      "id": "acid_zombie.7",
+      "mesh": "assets/models/actors/acid_zombie.7.glb"
     },
     {
       "body": "actors/acid_zombie.8.body.json",

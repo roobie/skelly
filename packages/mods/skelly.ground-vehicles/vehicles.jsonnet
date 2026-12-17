@@ -10,10 +10,13 @@ local tyres = vehicles.tyres;
 local tyred = vehicles.tyred;
 local braked = vehicles.braked;
 local releasedFittings = vehicles.releasedFittings;
-local fitting(id, part, at, supportedBy=[], service=null, site=null) =
+local fitting(id, part, at, supportedBy=[], service=null, site=null, openings=null) =
   { id: id, part: part, at: at, supportedBy: supportedBy } +
   (if service == null then {} else { service: service }) +
-  (if site == null then {} else { site: site });
+  (if site == null then {} else { site: site }) +
+  (if openings == null then {} else { openings: openings });
+// A part's doorways, each shut by the door of the same name.
+local doors(names) = { [name]: name for name in names };
 local service(mount, durationSimSeconds, qualities={}) = {
   mount: mount,
   durationSimSeconds: durationSimSeconds,
@@ -196,7 +199,7 @@ local reflectFar(fittings) = [
 // built release): the panels sit where they are pressed, the shared parts at their own frames. The near and far
 // sides are separate authored sites there, so they stay plain fittings rather than a `pair`.
 local policeCar = [
-  fitting('shell', 'police_car_shell', origin),
+  fitting('shell', 'police_car_shell', origin, openings=doors(['front_door_near', 'front_door_far', 'rear_door_near', 'rear_door_far'])),
   fitting('windscreen', 'saloon_windscreen', origin, ['shell']),
   fitting('bonnet', 'saloon_bonnet', origin, ['shell']) + { finish: 'paint-police-blue' },
   fitting('front_bumper', 'police_car_front_bumper', origin, ['shell']),
@@ -241,7 +244,7 @@ local policeCar = [
   fitting('battery', 'car_battery', [0.44, 0.53, 1.17], ['battery_tray']),
 ];
 local taxi = [
-  fitting('shell', 'saloon_shell', origin) + { finish: 'paint-signal-yellow' },
+  fitting('shell', 'saloon_shell', origin, openings=doors(['front_door_near', 'front_door_far', 'rear_door_near', 'rear_door_far'])) + { finish: 'paint-signal-yellow' },
   fitting('windscreen', 'saloon_windscreen', origin, ['shell']),
   fitting('bonnet', 'saloon_bonnet', origin, ['shell']) + { finish: 'paint-signal-yellow' },
   fitting('front_bumper', 'taxi_front_bumper', origin, ['shell']),
@@ -287,7 +290,7 @@ local taxi = [
   fitting('battery', 'car_battery', [0.44, 0.53, 1.17], ['battery_tray']),
 ];
 local muscleCar = [
-  fitting('shell', 'muscle_car_shell', origin),
+  fitting('shell', 'muscle_car_shell', origin, openings=doors(['front_door_near', 'front_door_far'])),
   fitting('windscreen', 'muscle_car_windscreen', origin, ['shell']),
   fitting('bonnet', 'muscle_car_bonnet', origin, ['shell']),
   fitting('front_bumper', 'muscle_car_front_bumper', origin, ['shell']),
@@ -968,6 +971,7 @@ local cabOverBeam(wheel, arch) = {
     import 'packages/skelly-assets/built/skelly.ground-vehicles/things/turret_hatch.model.json',
     import 'packages/skelly-assets/built/skelly.ground-vehicles/things/smoke_launcher_81mm.model.json',
     import 'packages/skelly-assets/built/skelly.ground-vehicles/things/apc_cupola.model.json',
+    import 'packages/skelly-assets/built/skelly.ground-vehicles/things/apc_driver_hatch.model.json',
     import 'packages/skelly-assets/built/skelly.ground-vehicles/things/apc_hatch.model.json',
     import 'packages/skelly-assets/built/skelly.ground-vehicles/things/apc_engine_deck.model.json',
     import 'packages/skelly-assets/built/skelly.ground-vehicles/things/engine_v8_turbo_diesel.model.json',
@@ -1393,6 +1397,7 @@ local cabOverBeam(wheel, arch) = {
     part('turret_hatch', 'Troop carrier turret hatch', [6, 6], ['protection'], opening=opens.hatch),
     part('smoke_launcher_81mm', '81 mm smoke launcher', [2, 2], []),
     part('apc_cupola', 'Commander cupola', [6, 6], ['glazing', 'protection']),
+    part('apc_driver_hatch', 'Troop carrier driver hatch', [6, 6], ['entry', 'protection'], opening=opens.hatch),
     part('apc_hatch', 'Troop carrier hatch', [6, 6], ['entry', 'protection'], opening=opens.hatch),
     part('apc_engine_deck', 'Troop carrier engine deck', pileSize, ['protection']),
     engine('engine_v8_turbo_diesel', 'V8 turbo diesel engine', pileSize, voices.engines.dieselV8, {
