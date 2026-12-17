@@ -188,9 +188,10 @@ describe('feet on the ramp surface', () => {
     bank.physics.onGroundEntry = (cell) => entries.push(cell);
     walk(body, bank, { speed: WALK, done: () => body.pos[0] > MESH_REACH + 2 });
     const onSlope = entries.filter(([x]) => bank.ground.slopeAt(x!, 1, 0));
-    expect(onSlope.length).toBeGreaterThan(0);
+    const crossed = Array.from({ length: MESH_REACH + 2 }, (_, x) => x).filter((x) => bank.ground.slopeAt(x, 1, 0));
+    expect(crossed.length).toBeGreaterThan(1);
     expect(onSlope.every(([, y]) => y === 1)).toBe(true);
-    expect(new Set(onSlope.map(([x]) => x)).size).toBe(onSlope.length);
+    expect(onSlope.map(([x]) => x)).toEqual(crossed);
   });
 
   it('rests a body walked onto a slope at the drawn height mid-slope', () => {
