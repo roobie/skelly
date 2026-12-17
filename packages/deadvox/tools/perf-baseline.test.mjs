@@ -16,6 +16,7 @@ import { startTrace } from './perf-baseline-trace.mjs';
  * @import { TraceSession, TracingComplete } from './perf-baseline-trace.mjs'
  */
 
+const { errors: playwrightErrors } = await import('playwright');
 const collectionWindow = / {6}await waitForRecords\(config.warmFrames\);[\s\S]+?(?= {6}if \(cdp\) \{)/;
 const engineStartupLiteral = /'[^'\n]*installPerfBaseline\(\{[^'\n]*'/;
 
@@ -229,11 +230,17 @@ test('a page failure during the probe wins over the stall report', async () => {
   assert.equal(error, failure);
 });
 
-test('only the wait timeout enters the probe, not a page exception that shares its name', async () => {
-  const exception = Object.assign(new Error('page exception'), { name: 'TimeoutError' });
+test('a page exception that Playwright rebuilds as its TimeoutError never starts the probe', async () => {
+  const exception = new playwrightErrors.TimeoutError('page exception');
+  /** @type {PromiseWithResolvers<never>} */
+  const { promise: pageFailed, reject } = Promise.withResolvers();
+  pageFailed.catch(() => undefined);
+  reject(exception);
   let probed = false;
   const error = await frameWait({
-    frames: () => Promise.reject(exception),
+    frames: () => new Promise(() => undefined),
+    isWaitTimeout: (candidate) => candidate instanceof playwrightErrors.TimeoutError,
+    pageFailed,
     probe: () => {
       probed = true;
       return Promise.resolve('answered');
