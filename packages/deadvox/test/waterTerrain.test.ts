@@ -2,6 +2,7 @@ import { authoredLayoutIssues, inPolygon } from '@skelly/engine/internal/core/au
 import { AuthoredSite } from '@skelly/engine/internal/core/authoredSite.ts';
 import { profileHeight } from '@skelly/engine/internal/core/authoredTerrain.mjs';
 import type { SiteLayoutDef } from '@skelly/engine/internal/core/schema.ts';
+import { siteGenerationOf } from '@skelly/engine/internal/core/sitePalette.ts';
 import { generateChunk } from '@skelly/engine/internal/core/worldgen.ts';
 import { CHUNK, makeScale, sitePalette, terrainShapeOf, World } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
@@ -103,9 +104,20 @@ describe('water fill rule', () => {
 });
 
 describe('authored water', () => {
-  const layout = lakeLayout();
-  const site = new AuthoredSite(5, registry, scale, layout);
-  const terrain = terrainFor(site, registry, scale, 5);
+  const tuning = structuredClone(siteGenerationOf(registry));
+  tuning.topography.amplitudeMetres = 0;
+  tuning.vegetation.regionProfiles.test = { density: 0, treeMix: ['young'], surface: tuning.palette.terrain.rock };
+  const local = { ...registry, siteGeneration: new Map([[tuning.id, tuning]]) };
+  const layout = lakeLayout({
+    cover: {
+      slopeStepMetres: 2,
+      breakup: { wavelengthMetres: 40, heightMetres: 0, slope: 0, waterMetres: 0 },
+      rules: [{ id: 'rest', classes: ['test'] }],
+    },
+  });
+  tuning.terrain.beachBelowMetres = layout.ground - 1;
+  const site = new AuthoredSite(5, local, scale, layout);
+  const terrain = terrainFor(site, local, scale, 5);
   const s = scale.blockSize;
   const world = new World();
   for (const cx of [0, 1, 2]) {
@@ -128,6 +140,27 @@ describe('authored water', () => {
       const bedTop = terrain.height(x, z);
       expect(y).toBeGreaterThanOrEqual(bedTop + 1);
       expect(y).toBeLessThan(level);
+    }
+  });
+
+  it('keeps shore sand and the dry low beach ahead of cover, with cover beyond both', () => {
+    const highShore = found.find(({ x, z }) => {
+      const y = terrain.height(x - 1, z);
+      return y * s >= tuning.terrain.beachBelowMetres && world.getBlock(x - 1, y + 1, z) !== blocks.water;
+    });
+    expect(highShore).toBeDefined();
+    const { x: wetX, z: wetZ } = highShore!;
+    expect(world.getBlock(wetX - 1, terrain.height(wetX - 1, wetZ), wetZ)).toBe(blocks.sand);
+    for (const [xm, block] of [
+      [26, blocks.sand],
+      [35, blocks.rock],
+    ] as const) {
+      const x = xm / s;
+      const z = 20 / s;
+      const y = terrain.height(x, z);
+      expect(world.getBlock(x, y + 1, z)).not.toBe(blocks.water);
+      expect(world.getBlock(x, y, z)).toBe(block);
+      expect(terrain.top(x, z)).toBe(block);
     }
   });
 

@@ -1,7 +1,7 @@
 import { inPolygon } from './authoredLayout.ts';
-import { polylineDistance, polylineDistanceAt, rectDistance } from './authoredTerrain.mjs';
+import { polylineDistance, polylineDistanceAt, profileSlopeBound, rectDistance } from './authoredTerrain.mjs';
 import type { createAuthoredGround } from './authoredTerrainEvaluator.ts';
-import { Rng, simplexNoise2 } from './random.ts';
+import { Rng, SIMPLEX_NOISE2_BOUND, simplexNoise2 } from './random.ts';
 import type { SiteLayoutDef } from './schema.ts';
 import type { siteGenerationOf } from './sitePalette.ts';
 import { densityFieldAt } from './vegetation.ts';
@@ -43,6 +43,113 @@ const within = (bound: Bound | undefined, value: number): boolean =>
   bound === undefined ||
   ((bound.atLeast === undefined || value >= bound.atLeast) && (bound.below === undefined || value < bound.below));
 
+type Rule = CoverRules['rules'][number];
+type Input = 'heightMetres' | 'slope' | 'waterMetres';
+const INPUTS: readonly Input[] = ['heightMetres', 'slope', 'waterMetres'];
+interface Range {
+  low: number;
+  high: number;
+}
+/** Whether a rule's band holds for every value of an input's range, for none of it, or only some. */
+type Verdict = 'holds' | 'fails' | 'maybe';
+/** The rules, in order, that can decide a point, and so the only inputs worth reading there. */
+interface RulePlan {
+  readonly rules: readonly ReliefRule[];
+  readonly reads: Readonly<Record<Input, boolean>>;
+}
+interface ReliefRule {
+  readonly id: string;
+  readonly classes: Rule['classes'];
+  readonly when: Rule['when'];
+  /** A field whose sign picks between the pair of classes. */
+  readonly split: ((x: number, z: number) => number) | undefined;
+}
+const planOf = (rules: readonly ReliefRule[]): RulePlan => ({
+  rules,
+  reads: {
+    heightMetres: rules.some(({ when }) => when?.heightMetres !== undefined),
+    slope: rules.some(({ when }) => when?.slope !== undefined),
+    waterMetres: rules.some(({ when }) => when?.waterMetres !== undefined),
+  },
+});
+/** The side of the ground tiles `classAmong` checks at once: wide enough to share a check, narrow enough to be decisive. */
+const TILE_METRES = 4;
+const TILE_RADIUS_METRES = (TILE_METRES * Math.SQRT2) / 2;
+/** Float noise in a bound must never rule a class out, so every range is wider than its bound by this many units. */
+const BOUND_SLACK = 1e-6;
+/**
+ * The tile plan's bounds are exact arithmetic, and float rounding breaks them only where a coordinate's ulp nears the
+ * slope step or a height's ulp nears the bands. Inside these limits the worst rounding in any bound, a feature
+ * steepest at the largest height over the smallest feature, moved by half an ulp of the largest coordinate and
+ * divided by the smallest step, stays a tenth of `BOUND_SLACK`. Beyond them the cover classes each point whole: the same
+ * answer, only slower. Real worlds sit far inside.
+ */
+const NUMERIC_DOMAIN = {
+  coordinateMetres: 2 ** 15,
+  heightMetres: 2 ** 9,
+  smallestStepMetres: 2 ** -2,
+  smallestFeatureMetres: 1,
+  smallestWavelengthMetres: 1,
+};
+const withinDomain = (value: number, limit: number): boolean => Math.abs(value) <= limit;
+const atLeast = (value: number, limit: number): boolean => value >= limit;
+
+const bandVerdict = (bound: Bound, { low, high }: Range): Verdict => {
+  if ((bound.atLeast !== undefined && high < bound.atLeast) || (bound.below !== undefined && low >= bound.below)) {
+    return 'fails';
+  }
+  return (bound.atLeast === undefined || low >= bound.atLeast) && (bound.below === undefined || high < bound.below)
+    ? 'holds'
+    : 'maybe';
+};
+
+const once = <T>(make: () => T): (() => T) => {
+  let made: T | undefined;
+  return () => {
+    made ??= make();
+    return made;
+  };
+};
+
+/**
+ * Whether an outline has an edge nearly level with the crossing test's divisor axis: a tiny divisor can magnify
+ * underflow in `inPolygon`, which then moves the crossing, so the distance to the water stops being trustworthy. Such
+ * water is walked exactly and never bounded.
+ */
+const hasTinyDivisor = (polygon: readonly (readonly [number, number])[]): boolean => {
+  let [, previous] = polygon.at(-1)!;
+  return polygon.some(([, z]) => {
+    const tiny = z !== previous && Math.abs(z - previous) < Number.EPSILON;
+    previous = z;
+    return tiny;
+  });
+};
+
+/** Whether the relief, its water and its breakup lie inside `NUMERIC_DOMAIN`, so the tile plan's bounds hold. */
+const reliefInDomain = (layout: Pick<SiteLayoutDef, 'ground' | 'terrain' | 'water'>, cover: CoverRules): boolean => {
+  const { coordinateMetres, heightMetres } = NUMERIC_DOMAIN;
+  const inside = ([x, z]: readonly [number, number]) =>
+    withinDomain(x, coordinateMetres) && withinDomain(z, coordinateMetres);
+  const featureInside = (feature: NonNullable<SiteLayoutDef['terrain']>[number]): boolean => {
+    const linear = feature.kind === 'ridge' || feature.kind === 'valley';
+    const sizes = linear ? [feature.width] : feature.radii;
+    const size = feature.kind === 'ridge' || feature.kind === 'hill' ? feature.rise : feature.depth;
+    return (
+      (linear ? feature.points : [feature.centre]).every(inside) &&
+      sizes.every((metres) => atLeast(metres, NUMERIC_DOMAIN.smallestFeatureMetres) && metres <= coordinateMetres) &&
+      withinDomain(size, heightMetres)
+    );
+  };
+  return (
+    withinDomain(layout.ground, heightMetres) &&
+    (layout.terrain ?? []).every(featureInside) &&
+    (layout.water ?? []).every(({ polygon }) => polygon.every(inside) && !hasTinyDivisor(polygon)) &&
+    atLeast(cover.slopeStepMetres, NUMERIC_DOMAIN.smallestStepMetres) &&
+    cover.slopeStepMetres <= coordinateMetres &&
+    atLeast(cover.breakup.wavelengthMetres, NUMERIC_DOMAIN.smallestWavelengthMetres)
+  );
+};
+
 /**
  * The class the relief gives a point: the first rule whose every band holds, read from the profile's height above the
  * site's ground, its slope and the distance to standing water. A seeded field offsets each input so class edges
@@ -59,13 +166,10 @@ const reliefClasses = (cover: CoverRules, ground: BaselineCoverData['ground']) =
   const bounds = (layout.water ?? []).map(({ polygon }) => {
     const [x0, z0] = polygon[0]!;
     const box = { x0, z0, x1: x0, z1: z0 };
-    let [, previous] = polygon.at(-1)!;
+    if (hasTinyDivisor(polygon)) {
+      extent = Number.POSITIVE_INFINITY;
+    }
     for (const [x, z] of polygon) {
-      // A tiny divisor can magnify underflow in the polygon crossing test. Fall back to the exact walk.
-      if (z !== previous && Math.abs(z - previous) < Number.EPSILON) {
-        extent = Number.POSITIVE_INFINITY;
-      }
-      previous = z;
       box.x0 = Math.min(box.x0, x);
       box.x1 = Math.max(box.x1, x);
       box.z0 = Math.min(box.z0, z);
@@ -99,37 +203,102 @@ const reliefClasses = (cover: CoverRules, ground: BaselineCoverData['ground']) =
     return nearest;
   };
   const { profile } = ground;
-  return (x: number, z: number, explain?: Explain): string => {
+  const gradientAt = (x: number, z: number): number =>
+    Math.hypot(profile(x + step, z) - profile(x - step, z), profile(x, z + step) - profile(x, z - step)) / (2 * step);
+  const everything = planOf(rules);
+  const inDomain = reliefInDomain(layout, cover);
+  const ReadAll = { heightMetres: true, slope: true, waterMetres: true };
+  /** The inputs at a point, as they are and as the seeded field offsets them, for those `reads` names alone. */
+  const inputsAt = (x: number, z: number, reads: RulePlan['reads']) => {
     const offset = (key: number, amount: number): number =>
       amount === 0 ? 0 : amount * simplexNoise2(key, x / breakup.wavelengthMetres, z / breakup.wavelengthMetres);
-    const rise = profile(x, z) - layout.ground;
-    const gradient =
-      Math.hypot(profile(x + step, z) - profile(x - step, z), profile(x, z + step) - profile(x, z - step)) / (2 * step);
-    const distance = waterDistance(x, z);
-    const height = rise + offset(heightSalt, breakup.heightMetres);
-    const slope = gradient + offset(slopeSalt, breakup.slope);
-    const water = distance + offset(waterSalt, breakup.waterMetres);
-    for (const { id, when, classes, split } of rules) {
+    const raw: Inputs = {
+      height: reads.heightMetres ? profile(x, z) - layout.ground : 0,
+      slope: reads.slope ? gradientAt(x, z) : 0,
+      water: reads.waterMetres ? waterDistance(x, z) : Number.POSITIVE_INFINITY,
+    };
+    const adjusted: Inputs = {
+      height: reads.heightMetres ? raw.height + offset(heightSalt, breakup.heightMetres) : 0,
+      slope: reads.slope ? raw.slope + offset(slopeSalt, breakup.slope) : 0,
+      water: reads.waterMetres ? raw.water + offset(waterSalt, breakup.waterMetres) : 0,
+    };
+    return { raw, adjusted };
+  };
+  /** The class at a point, deciding by `plan`'s rules and reading only their inputs; an explanation needs every one. */
+  const at = (x: number, z: number, explain?: Explain, plan = everything): string => {
+    const { rules: ordered, reads } = explain ? { rules, reads: ReadAll } : plan;
+    const { raw, adjusted } = inputsAt(x, z, reads);
+    for (const { id, when, classes, split } of ordered) {
       if (
         when === undefined ||
-        (within(when.heightMetres, height) && within(when.slope, slope) && within(when.waterMetres, water))
+        (within(when.heightMetres, adjusted.height) &&
+          within(when.slope, adjusted.slope) &&
+          within(when.waterMetres, adjusted.water))
       ) {
         const field = split?.(x, z);
         const winner = field === undefined || field < 0 ? classes[0]! : classes[1]!;
-        explain?.({
-          source: 'relief',
-          rule: id,
-          profile: winner,
-          split: field,
-          raw: { height: rise, slope: gradient, water: distance },
-          adjusted: { height, slope, water },
-        });
+        explain?.({ source: 'relief', rule: id, profile: winner, split: field, raw, adjusted });
         return winner;
       }
     }
     // Validation keeps a last rule without bands, which always holds.
     throw new Error('Cover rules left a point without a class');
   };
+  /**
+   * The rules that can decide a point within `radius` metres of (x, z), in order: each input moves by at most its own
+   * bound per metre, and by at most its breakup's amount of noise, so a rule whose bands miss the whole range of an
+   * input cannot win and one whose bands hold over it wins unless an earlier rule does. Deciding by the plan gives
+   * every such point the class `at` gives with every rule.
+   */
+  const planNear = (x: number, z: number, radius: number): RulePlan => {
+    // Outside the domain a tile keeps every rule, which is `classAt`'s own answer.
+    const reach = radius + step;
+    const reachable = [x, z].every((metres) => withinDomain(metres, NUMERIC_DOMAIN.coordinateMetres - reach));
+    if (!(inDomain && reachable)) {
+      return everything;
+    }
+    const noise = (amount: number) => amount * SIMPLEX_NOISE2_BOUND + BOUND_SLACK;
+    const range = (value: number, perMetre: number, amount: number): Range => {
+      const spread = perMetre * radius + noise(amount);
+      return { low: value - spread, high: value + spread };
+    };
+    // The slope inputs read the profile a step past the point, so its features count from there.
+    const profileSlope = profileSlopeBound(layout.terrain, x, z, radius + step);
+    const gradientSlope = (Math.SQRT2 * profileSlope) / step;
+    const inputs = {
+      heightMetres: once(() => range(profile(x, z) - layout.ground, profileSlope, breakup.heightMetres)),
+      // A gradient never exceeds the profile's own steepness, which caps how far it can climb from its value here.
+      slope: once(() => {
+        const { low, high } = range(gradientAt(x, z), gradientSlope, breakup.slope);
+        return { low, high: Math.min(high, Math.SQRT2 * profileSlope + noise(breakup.slope)) };
+      }),
+      waterMetres: once(() => range(waterDistance(x, z), 1, breakup.waterMetres)),
+    };
+    const verdictOf = (when: Rule['when']): Verdict => {
+      let verdict: Verdict = 'holds';
+      for (const input of INPUTS) {
+        const band = when?.[input];
+        const next = band === undefined ? 'holds' : bandVerdict(band, inputs[input]());
+        if (next === 'fails') {
+          return next;
+        }
+        verdict = next === 'maybe' ? next : verdict;
+      }
+      return verdict;
+    };
+    const possible: ReliefRule[] = [];
+    for (const rule of rules) {
+      const verdict = verdictOf(rule.when);
+      if (verdict !== 'fails') {
+        possible.push(rule);
+      }
+      if (verdict === 'holds') {
+        break;
+      }
+    }
+    return planOf(possible);
+  };
+  return { at, planNear, inDomain };
 };
 
 export function createBaselineCover(data: BaselineCoverData) {
@@ -159,8 +328,45 @@ export function createBaselineCover(data: BaselineCoverData) {
   };
   const reliefAt = rules && reliefClasses(rules, ground);
   /** The profile that governs a point: a region that holds, else the relief's class, else none, for open ground. */
-  const classify = (x: number, z: number, explain?: Explain) => regionAt(x, z, explain) ?? reliefAt?.(x, z, explain);
+  const classify = (x: number, z: number, explain?: Explain) => regionAt(x, z, explain) ?? reliefAt?.at(x, z, explain);
   const classAt = (x: number, z: number): string | undefined => classify(x, z);
+  /**
+   * `classAt` for a sampler that cares about the classes in `wanted` alone, answering undefined for the rest. Most land
+   * holds none of them, so each tile of ground is first planned once: which rules could decide it, and so whether any
+   * wanted class could occur in it. A point in a tile that cannot hold one costs nothing, and elsewhere only the
+   * rules that could decide the tile are read. The sampler owns those plans, so one sampler serves one site's whole
+   * run of queries.
+   */
+  const classAmong = (wanted: ReadonlySet<string>) => {
+    const only = (id: string | undefined) => (id !== undefined && wanted.has(id) ? id : undefined);
+    if (!reliefAt) {
+      return (x: number, z: number) => only(regionAt(x, z));
+    }
+    const relief = reliefAt;
+    // A tile no wanted class can occur in has no plan.
+    const planned = new Map<number, Map<number, RulePlan | undefined>>();
+    const regional = regions.some(({ profile }) => wanted.has(profile));
+    const wantsAny = ({ rules: decided }: RulePlan): boolean =>
+      decided.some(({ classes, split }) => wanted.has(classes[0]!) || (split !== undefined && wanted.has(classes[1]!)));
+    const planTile = (tx: number, tz: number): RulePlan | undefined => {
+      const plan = relief.planNear((tx + 0.5) * TILE_METRES, (tz + 0.5) * TILE_METRES, TILE_RADIUS_METRES);
+      return regional || wantsAny(plan) ? plan : undefined;
+    };
+    return (x: number, z: number): string | undefined => {
+      const tx = Math.floor(x / TILE_METRES);
+      const tz = Math.floor(z / TILE_METRES);
+      let column = planned.get(tx);
+      if (!column) {
+        column = new Map();
+        planned.set(tx, column);
+      }
+      if (!column.has(tz)) {
+        column.set(tz, planTile(tx, tz));
+      }
+      const plan = column.get(tz);
+      return plan && only(regionAt(x, z) ?? relief.at(x, z, undefined, plan));
+    };
+  };
   const inspectAt = (x: number, z: number): Decision => {
     let result: Decision = { source: 'open', profile: undefined };
     classify(x, z, (decision) => {
@@ -197,6 +403,9 @@ export function createBaselineCover(data: BaselineCoverData) {
     densityAt,
     treeMixAt: (x: number, z: number) => profileAt(x, z)?.treeMix ?? vegetation.openTreeMix,
     classAt,
+    classAmong,
+    /** Whether `classAmong` can rule out whole tiles; where the relief leaves the numeric domain it classes each point. */
+    plansTiles: reliefAt?.inDomain ?? false,
     inspectAt,
   };
 }

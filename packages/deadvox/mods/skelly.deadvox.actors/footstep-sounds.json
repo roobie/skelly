@@ -7,6 +7,12 @@
       "sound": "shambler_step_grass"
     },
     {
+      "block": "heather",
+      "family": "shambler",
+      "id": "8_shambler_heather",
+      "sound": "shambler_step_heather"
+    },
+    {
       "block": "textile_rubble",
       "family": "shambler",
       "id": "8_shambler_textile_rubble",
@@ -227,6 +233,12 @@
       "family": "shambler",
       "id": "8_shambler_slab_deck",
       "sound": "shambler_step_stone"
+    },
+    {
+      "block": "mud",
+      "family": "shambler",
+      "id": "8_shambler_mud",
+      "sound": "shambler_step_wet_mud"
     },
     {
       "block": "charred_remains",
