@@ -1,0 +1,90 @@
+{
+  "templates": [
+    {
+      "id": "farm_gravel_apron",
+      "layers": [
+        [
+          "gggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggg"
+        ]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "palette": {
+        "g": "gravel"
+      },
+      "size": [28, 1, 44]
+    },
+    {
+      "id": "farm_gravel_lane",
+      "layers": [
+        [
+          "gggggggggggggggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggggggggggggggg"
+        ]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "palette": {
+        "g": "gravel"
+      },
+      "size": [40, 1, 12]
+    }
+  ]
+}

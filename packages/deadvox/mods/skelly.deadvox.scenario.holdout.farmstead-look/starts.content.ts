@@ -1,6 +1,6 @@
 import { day } from '../../../../tools/content/lib/start-kit.ts';
 import holdout from '../skelly.deadvox.scenario.holdout/holdout.json' with { type: 'json' };
-import { chainLinkRing, gateAt } from '../skelly.deadvox.scenario.holdout/holdout-perimeter.ts';
+import { gateAt, woodFenceRing } from '../skelly.deadvox.scenario.holdout/holdout-perimeter.ts';
 import mapLook from '../skelly.deadvox.scenario.holdout.map-look/starts.content.ts';
 import { briefs, sites } from './barns.ts';
 
@@ -20,12 +20,17 @@ const farm = {
     { id: 'cart', template: 'rural_garage', at: [41, 50], rotation: 0 },
     { id: 'cross', template: 'cross_barn', at: [14, 18], rotation: 180 },
     { id: 'stock', template: 'stock_barn', at: [48, 15], rotation: 270 },
-    ...chainLinkRing('', [0, 0], size, [gateAt('house_gate', 's', 3), gateAt('drove_gate', 'n', 5)]),
-    ...chainLinkRing(
+    { id: 'apron', template: 'farm_gravel_apron', at: [22, 39], rotation: 0 },
+    { id: 'lane', template: 'farm_gravel_lane', at: [14, 33], rotation: 0 },
+    ...woodFenceRing('', [0, 0], size, [
+      gateAt('house_gate', 's', 3, 'gate', 'wood_gate'),
+      gateAt('drove_gate', 'n', 5, 'gate', 'wood_gate'),
+    ]),
+    ...woodFenceRing(
       'fold_',
       [36, 8],
       [24, 32],
-      [gateAt('fold_head', 'n', 1, 'perimeter'), gateAt('fold_foot', 's', 2, 'perimeter')],
+      [gateAt('fold_head', 'n', 1, 'perimeter', 'wood_gate'), gateAt('fold_foot', 's', 2, 'perimeter', 'wood_gate')],
     ),
   ],
 };

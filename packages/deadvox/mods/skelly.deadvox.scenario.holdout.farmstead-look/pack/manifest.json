@@ -11,6 +11,7 @@
     "skelly.light-sources",
     "skelly.medicine",
     "skelly.melee",
+    "skelly.natural-world",
     "skelly.packaged-foods",
     "skelly.readables",
     "skelly.wearables"
@@ -19,6 +20,10 @@
     {
       "kind": "content",
       "path": "starts.json"
+    },
+    {
+      "kind": "content",
+      "path": "templates.json"
     }
   ],
   "id": "skelly.deadvox.scenario.holdout.farmstead-look",
