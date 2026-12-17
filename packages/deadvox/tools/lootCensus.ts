@@ -11,8 +11,8 @@ import { LOOT_TIERS, lootPointStream, lootSpawnPoint, rollLoot } from '@skelly/e
 import { admitPacks } from '@skelly/engine/packs';
 import { makeConfig } from '@skelly/engine/session';
 import { ScenarioCitySite } from '@skelly/engine/sim';
-import { AuthoredSite, type BuildingOrigin, buildRunSite } from '@skelly/engine/world';
-import { type CensusPoint, type CensusRoll, renderCensus } from './lootCensusReport.ts';
+import { AuthoredSite, type BuildingOrigin, buildRunSite, footprint } from '@skelly/engine/world';
+import { type CensusPoint, type CensusRoll, renderCensus, renderFocusedCensus } from './lootCensusReport.ts';
 import { readBundledPacks } from './readBundledPacks.ts';
 
 const STACK = 'skelly.deadvox';
@@ -60,6 +60,12 @@ const censusPoints = (content: Content, start: string, seed: number): { site: st
   }
   const composition = site instanceof AuthoredSite ? site.composition : undefined;
   const points = site.placements.flatMap((placement, index) => {
+    const [width, depth] = footprint(placement);
+    const [x, , z] = placement.origin;
+    const distance = Math.hypot(
+      (x + width / 2) * config.scale.blockSize - site.spawn.pos[0],
+      (z + depth / 2) * config.scale.blockSize - site.spawn.pos[2],
+    );
     const declaredTier = placement.template.lootContext.tier;
     const declared = site.buildingLoot(index, placement.template.lootContext);
     const destinationClass = site instanceof AuthoredSite ? originClass(composition?.buildings[index]) : 'city';
@@ -67,6 +73,8 @@ const censusPoints = (content: Content, start: string, seed: number): { site: st
       const point = lootSpawnPoint(source);
       return {
         seed,
+        placement: index,
+        distance,
         building: placement.template.id,
         destinationClass,
         channel: point.channel,
@@ -86,20 +94,28 @@ const censusPoints = (content: Content, start: string, seed: number): { site: st
   return { site: config.site, points };
 };
 
-const USAGE = 'Usage: npm run census:loot -- --start <start-id> --seed <n> [--seed <n>...] [--out <file.md>]';
+const USAGE =
+  'Usage: npm run census:loot -- --start <start-id> --seed <n> [--seed <n>...] [--item <id>...] [--out <file.md>]';
 
 /** The run the arguments ask for; none when they name no start, no seed, a seed twice or a seed that is no integer. */
 export const censusArgs = (
   args: readonly string[],
-): { start: string; seeds: number[]; out: string | undefined } | undefined => {
+): { start: string; seeds: number[]; items: string[]; out: string | undefined } | undefined => {
   const { values } = parseArgs({
     args: [...args],
-    options: { start: { type: 'string' }, seed: { type: 'string', multiple: true }, out: { type: 'string' } },
+    options: {
+      start: { type: 'string' },
+      seed: { type: 'string', multiple: true },
+      item: { type: 'string', multiple: true },
+      out: { type: 'string' },
+    },
   });
   const seeds = (values.seed ?? []).map(Number);
   // A seed given twice would be built twice and counted twice under one section.
   const valid = seeds.length > 0 && new Set(seeds).size === seeds.length && seeds.every(Number.isInteger);
-  return values.start !== undefined && valid ? { start: values.start, seeds, out: values.out } : undefined;
+  return values.start !== undefined && valid
+    ? { start: values.start, seeds, items: [...new Set(values.item)], out: values.out }
+    : undefined;
 };
 
 const main = (args: readonly string[]): number => {
@@ -109,13 +125,20 @@ const main = (args: readonly string[]): number => {
     return 1;
   }
   const content = readContent();
+  for (const item of run.items) {
+    if (!content.registry.items.has(item)) {
+      process.stderr.write(`Unknown item: ${item}\n`);
+      return 1;
+    }
+  }
   const runs = run.seeds.map((seed) => censusPoints(content, run.start, seed));
-  const report = renderCensus({
+  const census = {
     start: run.start,
     site: runs[0]!.site,
     seeds: run.seeds,
     points: runs.flatMap(({ points }) => points),
-  });
+  };
+  const report = run.items.length > 0 ? renderFocusedCensus(census, run.items) : renderCensus(census);
   const { out } = run;
   if (out === undefined) {
     process.stdout.write(report);

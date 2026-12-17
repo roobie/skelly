@@ -7,6 +7,7 @@ const policy: GraphicsOptions['renderScale'] = {
   default: 0.7,
   min: 0.2,
   max: 1,
+  step: 0.01,
   adaptive: { enabled: true, targetRealMs: 12, min: 0.3, max: 0.9, step: 0.04, hysteresisRealMs: 2, sampleWindow: 5 },
 };
 const window = (control: AdaptiveScale, ms: number) => {

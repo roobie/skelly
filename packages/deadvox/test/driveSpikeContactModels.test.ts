@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
+import { DriveControls } from '@skelly/engine/input';
 import { simSeconds } from '@skelly/engine/sim';
-import { REVERSE_GEAR, staticLoadShares, steeringOf, type WheelBrake } from '@skelly/engine/vehicles';
+import { type DriveInput, REVERSE_GEAR, staticLoadShares, steeringOf, type WheelBrake } from '@skelly/engine/vehicles';
 import { Quaternion, Vector3 } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
@@ -8,8 +9,7 @@ import { ARCADE_TUNING } from '../src/debug/driveSpike/arcadeModel.ts';
 import type { CarModel } from '../src/debug/driveSpike/carModel.ts';
 import { type ContactContext, MAX_STEER_RADIANS } from '../src/debug/driveSpike/contactModel.ts';
 import { CONTACT_MODELS, type ContactModelName } from '../src/debug/driveSpike/contactModels.ts';
-import { DriveControls } from '../src/debug/driveSpike/driveControls.ts';
-import { type DriveInput, IDLE_INPUT, PARKED_INPUT, type WheelPose } from '../src/debug/driveSpike/driveInput.ts';
+import { IDLE_INPUT, PARKED_INPUT, type WheelPose } from '../src/debug/driveSpike/driveInput.ts';
 import { drivelineOf } from '../src/debug/driveSpike/driveline.ts';
 import { sinCosOf } from '../src/debug/driveSpike/exactTrig.ts';
 import { type CarPose, SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';

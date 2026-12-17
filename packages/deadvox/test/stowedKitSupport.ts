@@ -85,6 +85,13 @@ const fixtureIssues = built.issues.filter(({ source }) => source === 'stowed-kit
 if (fixtureIssues.length > 0) {
   throw new Error(`The stowed kit fixture does not build: ${JSON.stringify(fixtureIssues)}`);
 }
+// Shipped parts bake convex pieces, which the hull cases would find beside the fixture's own, so the fixture keeps
+// none but those a case gives it (`vehicleHullSupport.ts`, `withWedges`).
+for (const model of built.registry.models.values()) {
+  for (const part of Object.values(model.parts ?? {})) {
+    Reflect.deleteProperty(part, 'collisionPieces');
+  }
+}
 export const { registry } = built;
 
 /** The fixture parked in a fresh inventory, and a way to reach one of its fittings as it stands. */

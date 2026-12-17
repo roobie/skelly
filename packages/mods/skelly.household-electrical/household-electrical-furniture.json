@@ -90,12 +90,13 @@
         "minimumStrength": 3.5
       },
       "charger": {
-        "batteries": ["rechargeable_aa_battery"],
         "efficiency": 0.75,
         "pocket": 0
       },
       "color": "#3a3c3f",
       "container": {
+        "accepts": ["rechargeable_aa_battery"],
+        "maxCount": 1,
         "pockets": [
           {
             "grid": [1, 1],

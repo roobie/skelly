@@ -89,8 +89,11 @@ const placedRect = (placement: Placement) => {
   return { x0: x, z0: z, x1: x + width, z1: z + depth };
 };
 
-/** The fixture city with one more building planned below ground, as the planner adds a city's underground. */
-const fixtureCityWithUnderground = () => {
+/**
+ * The fixture city with one more building planned below ground, as the planner adds a city's underground. Planned first
+ * when asked, ahead of a house with loot, so a drawn building's index is not its plan placement's.
+ */
+const fixtureCityWithUnderground = ({ belowFirst = false } = {}) => {
   const { profile, registry } = composedFixture();
   const floor = 32;
   const plan = buildCityPlan({
@@ -111,9 +114,14 @@ const fixtureCityWithUnderground = () => {
     mouths: [{ ladder: [0, 1, 0], upper: [0, 2, 0], lower: [0, 1, 0] }],
     ports: [{ id: 'service', outside: [0, 1, 0], threshold: [0, 1, 0], inside: [0, 1, 0] }],
   };
+  const house: Placement = {
+    template: compileTemplate(registry, registry.templates.get('fixture_house')!),
+    turn: 0,
+    origin: [200, floor, 200],
+  };
   const site = new CitySite(8, registry, makeScale(TEMPLATE_BLOCK_SIZE), {
     ...plan,
-    placements: [...plan.placements, below],
+    placements: belowFirst ? [below, house, ...plan.placements] : [...plan.placements, below],
     underground: [{ definition, placement: below }],
   });
   return { site, registry, above: plan.placements };
@@ -146,6 +154,17 @@ describe('site map model', () => {
     );
     expect(layout?.bounds).toEqual(metres(site.bounds));
     expect(layout?.cartography).toBe(site.publicCartography);
+  });
+
+  it("reads a city building's stock through its plan index, not the drawn index the underground shifts", () => {
+    const { site, registry } = fixtureCityWithUnderground({ belowFirst: true });
+    const { stock } = drawnSite(site, registry);
+    if (stock.kind !== 'available') {
+      throw new Error('A city furnishes its placements');
+    }
+    // The house with loot is drawn first and planned second, behind the underground placement, which has none.
+    expect(site.buildingLoot(1).length).toBeGreaterThan(0);
+    expect(stock.of(0).points.map(({ source }) => source)).toEqual(site.buildingLoot(1));
   });
 
   it('refuses a site other than the one its start mod starts on', () => {

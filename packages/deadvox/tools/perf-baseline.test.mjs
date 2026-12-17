@@ -22,7 +22,7 @@ const engineStartupLiteral = /'[^'\n]*installPerfBaseline\(\{[^'\n]*'/;
 /** A renderer, scene and actor group that implement only what a query-free frame reaches. */
 function queryFreeEngine() {
   const group = { userData: {} };
-  const zombie = { parent: group, userData: {} };
+  const mob = { parent: group, userData: {} };
   const scene = {};
   const gl = {
     getExtension: () => ({}),
@@ -42,7 +42,7 @@ function queryFreeEngine() {
     /** @param {...unknown} _args */
     renderBufferDirect: (..._args) => undefined,
     /** @param {unknown} _root */
-    render: (_root) => renderer.renderBufferDirect(null, null, null, null, zombie),
+    render: (_root) => renderer.renderBufferDirect(null, null, null, null, mob),
   };
   const engine = {
     renderer,
@@ -169,7 +169,7 @@ test('query-free scene draws retain actor evidence without opening GPU timers', 
     perf.frame(() => renderer.render(scene), 0);
     const [record] = perf.records;
     assert.ok(record);
-    assert.ok(record.zombieDraws > 0);
+    assert.ok(record.mobDraws > 0);
     assert.ok(record.actorDraws > 0);
     assert.deepEqual(record.segments, []);
   });
@@ -204,7 +204,7 @@ test('nearest-rank percentiles do not mutate samples', () => {
  * @param {FrameSample['segments']} [segments]
  * @returns {FrameSample}
  */
-const frame = (now, segments = []) => ({ now, cpuMs: 2, segments, disjoint: false, actorDraws: 0, zombieDraws: 0 });
+const frame = (now, segments = []) => ({ now, cpuMs: 2, segments, disjoint: false, actorDraws: 0, mobDraws: 0 });
 test('frame JSON preserves interval denominator and averages absent passes as zero', () => {
   const result = summarize(
     [

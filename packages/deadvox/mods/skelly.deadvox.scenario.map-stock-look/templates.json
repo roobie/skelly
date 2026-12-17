@@ -1,0 +1,78 @@
+{
+  "templates": [
+    {
+      "id": "map_stock_look_house",
+      "layers": [
+        ["kkkkkkkkk", "kkkkkkkkk", "kkkkkkkkk", "kkkkkkkkk", "kkkkkkkkk"],
+        ["DDD.CC.EE", "DDD.CC.EE", ".........", "BBBB..P..", "BBBB...W."],
+        ["DDD.CC.EE", "DDD.CC.EE", ".........", ".........", "........."],
+        [".........", ".........", ".........", ".........", "........."],
+        [".........", ".........", ".........", ".........", "........."],
+        [".........", ".........", ".........", ".........", "........."]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "palette": {
+        ".": "air",
+        "B": {
+          "facing": "s",
+          "furniture": "map_stock_look_corpse",
+          "items": [
+            {
+              "count": 1,
+              "item": "bandage"
+            }
+          ]
+        },
+        "C": {
+          "furniture": "crate",
+          "items": [
+            {
+              "count": 1,
+              "item": "map_stock_look_tablet"
+            }
+          ]
+        },
+        "D": {
+          "facing": "s",
+          "furniture": "desk",
+          "items": [
+            {
+              "count": 1,
+              "item": "canned_beans"
+            },
+            {
+              "count": 1,
+              "item": "lighter",
+              "placement": "surface"
+            }
+          ],
+          "loot": "map_stock_look_desk"
+        },
+        "E": {
+          "furniture": "crate"
+        },
+        "P": {
+          "groundLoot": {
+            "items": [
+              {
+                "count": 2,
+                "item": "canned_beans"
+              }
+            ],
+            "kind": "fixed",
+            "table": "map_stock_look_pile"
+          }
+        },
+        "W": {
+          "outfitMix": "map_stock_look_mix",
+          "spawn": "map_stock_look_walker"
+        },
+        "k": "concrete"
+      },
+      "size": [9, 6, 5]
+    }
+  ]
+}

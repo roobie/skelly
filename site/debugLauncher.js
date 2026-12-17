@@ -146,7 +146,7 @@ const view = (state, page) => {
             <input id="weatheringVariation" type="number" min="0" max="1" step="any" placeholder="content default" data-url-param="weatheringVariation" data-state-key="weatheringVariation" .value=${d.weatheringVariation} ?disabled=${page.disabled('weatheringVariation')} /></div>
           <div class="row"><label for="weatheringSplit">Weathering split (x m)</label>
             <input id="weatheringSplit" type="number" min="-256" max="256" step="any" placeholder="site default" data-url-param="weatheringSplit" data-state-key="weatheringSplit" .value=${d.weatheringSplit} ?disabled=${page.disabled('weatheringSplit')} /></div>
-          <div class="row"><label for="actors">Zombie models</label>
+          <div class="row"><label for="actors">Actor models</label>
             <select id="actors" data-url-param="actors" data-state-key="actors" .value=${d.actors}>
               <option value="">Detailed</option>
               <option value="boxes">Boxes</option>
