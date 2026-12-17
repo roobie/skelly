@@ -1174,6 +1174,20 @@ const checkHolder = (item: ItemDef, registry: Registry, report: Report): void =>
   });
 };
 
+// Two classes claiming one category would leave an item's lift to their load order.
+const checkBuoyancy = (item: ItemDef, registry: Registry, report: Report): void => {
+  if (item.buoyancy !== undefined) {
+    if (!registry.buoyancyClasses.has(item.buoyancy)) {
+      report('items', item.id, '.buoyancy', `no buoyancy class "${item.buoyancy}"`);
+    }
+    return;
+  }
+  const claims = [...registry.buoyancyClasses.values()].filter((kind) => kind.categories?.includes(item.category));
+  if (claims.length > 1) {
+    report('items', item.id, '.category', `${claims.length} buoyancy classes claim category "${item.category}"`);
+  }
+};
+
 // A full package is one stack, so spawning fills a holder exactly as a move of that stack would.
 const checkPackaging = (item: ItemDef, registry: Registry, report: Report): void => {
   const { packaging } = item;
@@ -1432,6 +1446,7 @@ const checkItems = (registry: Registry, report: Report) => {
       }
     }
     checkHolder(item, registry, report);
+    checkBuoyancy(item, registry, report);
     checkPackaging(item, registry, report);
     checkItemMass(item, registry, report);
     checkVessel(item, registry, report);

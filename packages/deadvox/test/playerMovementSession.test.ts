@@ -185,24 +185,31 @@ describe('water crossing', () => {
   const surface = 8;
   const depth = (x: number) => Math.max(0, Math.min(5, Math.ceil(x / 2), Math.ceil((32 - x) / 2)));
   const ballast = 'crossing_ballast';
+  const float = 'crossing_float';
+  // Either load alone, at its class's lift, pulls or holds up half again the most a swimmer can bear.
+  const loadGrams = 3 * PLAYER.swim.pullLimitGrams;
+  const load = (id: string, name: string, buoyancy: string) => ({
+    id,
+    workInProgress: false,
+    name,
+    size: [1, 1],
+    category: 'tool',
+    buoyancy,
+    weight: loadGrams,
+  });
   const content = baseRegistryWith([
     {
       source: 'crossing',
       data: {
-        items: [
-          {
-            id: ballast,
-            workInProgress: false,
-            name: 'Ballast',
-            size: [1, 1],
-            category: 'tool',
-            weight: PLAYER.load.heavy + 1,
-          },
+        buoyancyClasses: [
+          { id: 'crossing_dense', liftPerGram: -0.5 },
+          { id: 'crossing_buoyant', liftPerGram: 0.5 },
         ],
+        items: [load(ballast, 'Ballast', 'crossing_dense'), load(float, 'Float', 'crossing_buoyant')],
       },
     },
   ]);
-  const crossing = (heavy: boolean, restore?: SaveSnapshot, startX = 0) => {
+  const crossing = (carried?: string, restore?: SaveSnapshot, startX = 0) => {
     const world = new World();
     for (let x = 1; !restore && x < 32; x++) {
       for (let y = surface - depth(x); y < surface; y++) {
@@ -217,12 +224,12 @@ describe('water crossing', () => {
       isSolid: (x, y) => y < surface - depth(x),
     });
     const { inventory, body } = runtime.session;
-    if (heavy && !restore) {
+    if (carried && !restore) {
       const pack = inventory.create('hiking_backpack');
       if (
         !(
           inventory.add(pack, { kind: 'worn' }) &&
-          inventory.add(inventory.create(ballast), { kind: 'pocket', owner: pack, pocket: 0 })
+          inventory.add(inventory.create(carried), { kind: 'pocket', owner: pack, pocket: 0 })
         )
       ) {
         throw new Error('Failed to equip crossing ballast');
@@ -261,7 +268,7 @@ describe('water crossing', () => {
   });
 
   it('leaves noclip ascent and warnings independent of a submerged load', () => {
-    const r = crossing(true, undefined, 3);
+    const r = crossing(ballast, undefined, 3);
     const [, before] = r.body.pos;
     r.setNoclip(true);
     r.setIntent({ ...IDLE, jump: true });
@@ -271,7 +278,7 @@ describe('water crossing', () => {
   });
 
   it('warns once on the shelf for each overloaded character, even on immediate replacement', () => {
-    const r = crossing(true, undefined, 1);
+    const r = crossing(ballast, undefined, 1);
     r.advance(3);
     expect(r.notices).toHaveBeenCalledTimes(1);
     const { session } = r;
@@ -290,7 +297,7 @@ describe('water crossing', () => {
   });
 
   it('slows through the shelf, rejects sprint and jump, swims with eyes clear and climbs out on the far bank', () => {
-    const r = crossing(false);
+    const r = crossing();
     r.travel(1, () => r.body.pos[0] > 2);
     r.setIntent({ ...IDLE, right: 1, sprint: true, jump: true });
     r.advance(2);
@@ -308,7 +315,7 @@ describe('water crossing', () => {
   });
 
   it.each(['descending', 'settled'])('retreats with every item while %s, including across a save', (phase) => {
-    const r = crossing(true);
+    const r = crossing(ballast);
     r.travel(
       1,
       () =>
@@ -334,7 +341,7 @@ describe('water crossing', () => {
       expect(inventory.worn.back).toBe(pack);
     }
     const saved = r.session.snapshot({ worldId: 'lake', characterId: 'swimmer' });
-    const resumed = crossing(true, structuredClone(saved));
+    const resumed = crossing(ballast, structuredClone(saved));
     resumed.session.sim.paused = false;
     const weight = r.session.inventory.carriedWeight();
     for (const run of [r, resumed]) {
@@ -346,7 +353,7 @@ describe('water crossing', () => {
   });
 
   it('rises from the bed when a completed drop removes the nested load', () => {
-    const r = crossing(true);
+    const r = crossing(ballast);
     r.travel(1, () => r.body.pos[0] > 13 && r.body.onGround);
     expect(r.body.pos[1] + r.body.height).toBeLessThan(surface);
     const { inventory } = r.session;
@@ -357,13 +364,27 @@ describe('water crossing', () => {
     r.advance(5);
     expect(r.body.vel[1]).toBeGreaterThan(0);
     const saved = r.session.snapshot({ worldId: 'lake', characterId: 'swimmer' });
-    const resumed = crossing(false, structuredClone(saved));
+    const resumed = crossing(undefined, structuredClone(saved));
     resumed.session.sim.paused = false;
     for (const run of [r, resumed]) {
       run.travel(0, () => run.body.pos[1] + run.session.playerEyeHeightMetres / BLOCK_SIZE > surface);
       expect(run.body.onGround).toBe(false);
     }
     expect(resumed.body.pos).toEqual(r.body.pos);
+  });
+
+  it('sinks under dense gear but swims under buoyant gear of the same weight', () => {
+    const [dense, buoyant] = [ballast, float].map((carried) => {
+      const r = crossing(carried);
+      r.travel(1, () => r.body.pos[0] > 13);
+      r.setIntent(IDLE);
+      r.advance(5);
+      const eye = r.body.pos[1] + r.session.playerEyeHeightMetres / BLOCK_SIZE;
+      return { grams: r.session.inventory.carriedWeight(), eyeClear: eye > surface, onBed: r.body.onGround };
+    });
+    expect(buoyant!.grams).toBe(dense!.grams);
+    expect(dense).toMatchObject({ eyeClear: false, onBed: true });
+    expect(buoyant).toMatchObject({ eyeClear: true, onBed: false });
   });
 });
 

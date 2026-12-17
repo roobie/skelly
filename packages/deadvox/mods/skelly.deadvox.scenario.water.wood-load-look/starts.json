@@ -4,7 +4,7 @@
       "allSkills": 10,
       "debugOnly": true,
       "density": null,
-      "id": "water_loaded",
+      "id": "water_wood_load",
       "kit": [
         {
           "condition": 0.7,
@@ -56,18 +56,18 @@
           "destination": {
             "kind": "worn"
           },
-          "id": "ballast",
+          "id": "pack",
           "item": "hiking_backpack"
         },
         {
-          "count": 100,
+          "count": 80,
           "destination": {
             "kind": "pocket",
-            "parent": "ballast",
+            "parent": "pack",
             "pocket": 0
           },
-          "id": "scrap",
-          "item": "scrap_metal"
+          "id": "offcuts",
+          "item": "wood_offcut"
         }
       ],
       "recipes": [

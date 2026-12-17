@@ -970,10 +970,18 @@ force the player to abandon it. Keep steering during descent and check the retre
 against terrain. The last wet cell cannot hold a ramp, so a full step onto dry land can
 meet the start of a slope in the same stride. Counting that slope against the step
 height would strand the player; see `packages/engine/src/core/physics.ts`, `tryStepUp`.
-The load cutoff is provisional; see `packages/engine/src/game/session.ts`, `canSwim`.
+What the gear is made of decides whether it sinks a swimmer, not its total weight: dense
+gear pulls harder than a buoyant load of the same weight, which a player can reason about
+from the gear itself. Each class of gear authors its lift, so a mod can tune it without code;
+see `packages/mods/skelly.inventory/buoyancy.content.ts` and
+`packages/engine/src/game/session.ts`, `canSwim`. The lifts and the swimmer's limit are a
+first trial, tuned by play rather than taken as physics.
 Zombies slow on the bed rather than stopping at the bank, so a lake buys time without
 becoming a safe perimeter. Use
-`mods/skelly.deadvox.scenario.water/starts.content.ts`, `crossing` and `pursuit`, for play checks.
+`mods/skelly.deadvox.scenario.water/starts.content.ts`, `crossing` and `pursuit`, for play checks,
+and `mods/skelly.deadvox.scenario.water.metal-load-look/starts.content.ts` beside
+`mods/skelly.deadvox.scenario.water.wood-load-look/starts.content.ts` to compare equal packs of
+different gear.
 
 Lakes are map features of any size, so water-body area must not be capped to bound evaluation
 work. The debug lake must represent the haven's scale so its look is judged at the size that
