@@ -237,6 +237,40 @@
           "turn": 0
         }
       ]
+    },
+    {
+      "anchors": {},
+      "id": "wood_gate",
+      "joins": [],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "ports": [
+        {
+          "id": "gate",
+          "port": "gate",
+          "slot": "body"
+        }
+      ],
+      "size": [16, 8, 4],
+      "slots": [
+        {
+          "at": [0, 0, 0],
+          "choices": [
+            {
+              "ref": {
+                "id": "wood_gate_piece",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "body",
+          "size": [16, 8, 4],
+          "turn": 0
+        }
+      ]
     }
   ],
   "mapPieces": [
@@ -727,6 +761,71 @@
       ],
       "size": [16, 8, 4],
       "style": "perimeter_gate"
+    },
+    {
+      "anchors": {},
+      "id": "wood_gate_piece",
+      "layers": [
+        ["kkkkkkkkkkkkkkkk", "kkkkkkkkkkkkkkkk", "kkkkkkkkkkkkkkkk", "kkkkkkkkkkkkkkkk"],
+        ["pp____________pp", "..____________..", "..____________..", "..____________.."],
+        ["pp____________pp", "..____________..", "..____________..", "..____________.."],
+        ["pp____________pp", "..____________..", "..____________..", "..____________.."],
+        ["pp____________pp", "..____________..", "..____________..", "..____________.."],
+        ["pp............pp", "................", "................", "................"],
+        ["pp............pp", "................", "................", "................"],
+        ["pp............pp", "................", "................", "................"]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "ownership": {
+        "layers": [
+          ["SSSSSSSSSSSSSSSS", "SSSSSSSSSSSSSSSS", "SSSSSSSSSSSSSSSS", "SSSSSSSSSSSSSSSS"],
+          ["SSRRRRRRRRRRRRSS", "AARRRRRRRRRRRRAA", "AARRRRRRRRRRRRAA", "AARRRRRRRRRRRRAA"],
+          ["SSRRRRRRRRRRRRSS", "AARRRRRRRRRRRRAA", "AARRRRRRRRRRRRAA", "AARRRRRRRRRRRRAA"],
+          ["SSRRRRRRRRRRRRSS", "AARRRRRRRRRRRRAA", "AARRRRRRRRRRRRAA", "AARRRRRRRRRRRRAA"],
+          ["SSRRRRRRRRRRRRSS", "AARRRRRRRRRRRRAA", "AARRRRRRRRRRRRAA", "AARRRRRRRRRRRRAA"],
+          ["SSAAAAAAAAAAAASS", "AAAAAAAAAAAAAAAA", "AAAAAAAAAAAAAAAA", "AAAAAAAAAAAAAAAA"],
+          ["SSAAAAAAAAAAAASS", "AAAAAAAAAAAAAAAA", "AAAAAAAAAAAAAAAA", "AAAAAAAAAAAAAAAA"],
+          ["SSAAAAAAAAAAAASS", "AAAAAAAAAAAAAAAA", "AAAAAAAAAAAAAAAA", "AAAAAAAAAAAAAAAA"]
+        ]
+      },
+      "palette": {
+        ".": {
+          "material": "opening",
+          "role": "opening"
+        },
+        "_": {
+          "material": "opening",
+          "role": "opening"
+        },
+        "k": {
+          "material": "sill",
+          "role": "support"
+        },
+        "p": {
+          "material": "posts",
+          "role": "support"
+        }
+      },
+      "ports": [
+        {
+          "aperture": [8, 4],
+          "at": [8, 1, 0],
+          "clearance": {
+            "min": [2, 1, 0],
+            "size": [12, 4, 4]
+          },
+          "facing": "n",
+          "id": "gate",
+          "standing": [8, 1, 2],
+          "traversal": "walk",
+          "type": "holdout_dirt_road"
+        }
+      ],
+      "size": [16, 8, 4],
+      "style": "wood_gate"
     }
   ],
   "mapPools": [
@@ -1075,6 +1174,23 @@
         }
       },
       "id": "perimeter_gate"
+    },
+    {
+      "bindings": {
+        "opening": {
+          "block": "air",
+          "role": "opening"
+        },
+        "posts": {
+          "block": "planks",
+          "role": "support"
+        },
+        "sill": {
+          "block": "gravel",
+          "role": "support"
+        }
+      },
+      "id": "wood_gate"
     }
   ],
   "roadProfiles": [
@@ -3089,6 +3205,41 @@
         "p": "concrete"
       },
       "size": [8, 6, 8]
+    },
+    {
+      "id": "wood_fence_panel",
+      "layers": [["................"], ["p...p...p...p..."], ["pppppppppppppppp"], ["p...p...p...p..."]],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "palette": {
+        ".": {
+          "ground": true
+        },
+        "p": "planks"
+      },
+      "size": [16, 4, 1]
+    },
+    {
+      "id": "wood_fence_corner",
+      "layers": [
+        ["........", "........", "........", "........", "........", "........", "........", "........"],
+        ["p...p...", "........", "........", "........", "p.......", "........", "........", "........"],
+        ["pppppppp", "p.......", "p.......", "p.......", "p.......", "p.......", "p.......", "p......."],
+        ["p...p...", "........", "........", "........", "p.......", "........", "........", "........"]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "palette": {
+        ".": {
+          "ground": true
+        },
+        "p": "planks"
+      },
+      "size": [8, 4, 8]
     },
     {
       "id": "concrete_wall_panel",
