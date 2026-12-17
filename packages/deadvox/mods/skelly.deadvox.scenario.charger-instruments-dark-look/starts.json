@@ -193,7 +193,7 @@
         {
           "at": [8, 43, 0],
           "enabled": false,
-          "furniture": "battery_charger"
+          "furniture": "charger_look_charger"
         }
       ],
       "wounds": []
