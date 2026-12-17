@@ -4,7 +4,7 @@ import { furnitureSurfacePosition } from '@skelly/engine/internal/core/furniture
 import { type LootPointSource, lootPointStream, lootSpawnPoint, rollLoot } from '@skelly/engine/internal/core/loot.ts';
 import type { ColumnSource } from '@skelly/engine/internal/core/site.ts';
 import type { Placement } from '@skelly/engine/internal/core/templates.ts';
-import { Inventory } from '@skelly/engine/inventory';
+import { chargerCells, Inventory } from '@skelly/engine/inventory';
 import { type PointStock, projectStock, toChunk, unitsByType, type Vec3, withCorpseStock } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
 import { fixtureLootContext } from './economyFixtures.ts';
@@ -191,6 +191,23 @@ describe('stock projection', () => {
     const { stocked } = at('container', CORPSE_SPEC.pos);
     expect(stocked.map(({ rolled }) => rolled.type)).toEqual([GARMENT, FIXED, BIG]);
     expect(stocked.every(({ provenance }) => provenance === 'fixed')).toBe(true);
+  });
+
+  describe('a charger holding a cell authored charging', () => {
+    const charger = [...registry.furniture.values()].find((def) => def.charger)!;
+    const cell = chargerCells(charger)[0]!;
+    registry.itemEconomy.set(cell, { ...registry.itemEconomy.get(cell)!, usage: ['Residential'], tiers: ['Tier1'] });
+    const spec = shelfAt(17, charger.id);
+    const sources = [
+      point('container', spec.pos, { kind: 'fixed', items: [{ item: cell, charge: 0.5, charging: true }] }),
+    ];
+    const [entry] = project(registry, sourceOf(registry, [spec], sources), sources);
+
+    it('projects the cell as stock and publishes its column, without starting a job it has no owner for', () => {
+      expect(entry!.published).toBe(true);
+      expect(entry!.error).toBeUndefined();
+      expect(entry!.stocked.map(({ rolled }) => rolled.type)).toEqual([cell]);
+    });
   });
 
   describe('a column that does not publish', () => {

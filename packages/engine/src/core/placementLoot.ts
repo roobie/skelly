@@ -265,7 +265,7 @@ export const pieceItemIssues = (
       issues.push([path, `furniture "${piece.furniture}" at ${piece.pos.join(',')} has no container`]);
     }
     issues.push(...stockCountIssues(registry, piece.furniture, items, path));
-    issues.push(...storedIssues(registry, piece, `.pieces[${index}].items`));
+    issues.push(...storedIssues(registry, piece, `.pieces[${index}].stored`));
     const pieceContext = withLootDepth(
       { ...context, usage: override?.lootUsage ?? piece.lootUsage ?? context.usage },
       piece.lootDepth,

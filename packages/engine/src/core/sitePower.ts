@@ -303,6 +303,8 @@ export class SitePower {
   private readonly chargerEndpoints = new Map<string, ChargerEndpoint>();
   /** Every powered piece the network knows, by device id: the authored ones first, in placement order. */
   private readonly members = new Map<string, Member>();
+  /** The share of its capacity a furnished battery starts holding, by the identity of the piece about to arrive. */
+  private readonly foundStored = new Map<string, number>();
   /** The id of each piece built in play, by its uid. */
   private readonly built = new Map<number, string>();
   private readonly regions: ColumnIndex<Region>;
@@ -458,12 +460,12 @@ export class SitePower {
   }
 
   /** Every piece starts with its type's content fuel, found or built (`src/core/schema/furniture.ts`, `fuelLitres`). */
-  private initialState({ id, type, authored }: Member): PowerDeviceState {
+  private initialState({ id, type, authored }: Member, share = authored?.stored): PowerDeviceState {
     const spec = this.registry.furniture.get(type)!.power!;
     const device = this.registry.powerDevices.get(spec.device)!;
     const stored =
-      device.kind === 'battery' && authored?.stored !== undefined
-        ? Math.floor(authored.stored * exactUnits(device.capacityWh, POWER_UNITS.amount))
+      device.kind === 'battery' && share !== undefined
+        ? Math.floor(share * exactUnits(device.capacityWh, POWER_UNITS.amount))
         : 0;
     return {
       id,
@@ -651,7 +653,7 @@ export class SitePower {
       if (grid !== undefined) {
         pieces.push({ id: member.id, kind, grid, present: true });
       }
-      if (kind === 'switch' && member.authored && grid !== member.authored.grid) {
+      if (kind === 'switch' && member.authored && !member.authored.unwired && grid !== member.authored.grid) {
         pieces.push({ id: member.id, kind, grid: member.authored.grid, present: false });
       }
     }
@@ -764,7 +766,9 @@ export class SitePower {
       if (this.registry.furniture.get(entity.type)!.charger) {
         this.chargers!.bind(this.bindCharger(member));
       }
-      return { join: [this.initialState(member)] };
+      const share = this.foundStored.get(this.authoredId(entity));
+      this.foundStored.delete(this.authoredId(entity));
+      return { join: [this.initialState(member, share)] };
     }
     const member = id === undefined ? undefined : this.members.get(id)!;
     if (member?.uid !== undefined && !live) {
@@ -795,7 +799,7 @@ export class SitePower {
   }
 
   private supply(id: string, enabled: boolean): ConsumerSupply {
-    if (this.network.isPowered(id)) {
+    if (this.working(id)) {
       return 'powered';
     }
     if (!enabled) {
@@ -853,14 +857,14 @@ export class SitePower {
   }
 
   /**
-   * What a use aimed at a charger's START button does: `start` while no job is set, `stop` while one is, so the
-   * latching button is worked like it sits. Undefined anywhere else.
+   * What a use aimed at a charger's START button does: `stop` while a job is set, so the latching button is worked like
+   * it sits, `start` when its cell can begin one, and undefined when it can do neither or the aim is elsewhere.
    */
   startAt(entity: BlockEntity, part: FurniturePart | undefined): 'start' | 'stop' | undefined {
     if (part !== CHARGER_START_PART || this.chargerId(entity) === undefined) {
       return undefined;
     }
-    return entity.charging ? 'stop' : 'start';
+    return this.chargers!.pressAdmission(entity);
   }
 
   /** Reads what a power piece's instruments draw; the kind of the piece's look picks the reading. */
@@ -906,6 +910,17 @@ export class SitePower {
     const id = this.idOf(entity);
     const endpoint = id === undefined ? undefined : this.chargerEndpoints.get(id);
     return endpoint?.entityUid === entity.uid ? endpoint.consumerId : undefined;
+  }
+
+  /**
+   * Records what a battery of a generated placement starts holding, as a share of its capacity, for the piece that is
+   * about to be furnished at that origin; authored batteries carry theirs from the start.
+   */
+  expectStored({ type, pos }: Pick<EntitySpec, 'type' | 'pos'>, share: number): void {
+    const id = identity({ type, pos });
+    if (!this.members.has(id)) {
+      this.foundStored.set(id, share);
+    }
   }
 
   /**

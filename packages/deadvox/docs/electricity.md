@@ -198,7 +198,8 @@ and `packages/engine/src/core/inventory.ts`, `Inventory.furnishSpawn`.
 A charger's cradle admits one rechargeable cell and nothing else, and its container's `accepts` is the only list of
 what it takes: a second list would let the pocket admit what the charger refuses, or the charger take what the pocket
 turns away. A stack or a non-cell would sit there without ever charging, so content validation requires every accepted
-type to be rechargeable and the container to hold one. See `packages/engine/src/core/consumable.ts`, `chargerCells`,
+type to be rechargeable and the container to hold one. It has one pocket as well, because stock furnishes into the
+first pocket that fits and a cradle elsewhere would be passed over. See `packages/engine/src/core/consumable.ts`, `chargerCells`,
 and `packages/engine/src/core/content.ts`, `checkFurnitureCharger`.
 
 A source with required housing parts produces only while its switch is on, its housing stands where and as it was
@@ -232,7 +233,9 @@ does not light the room.
 A flex that is slack with its plug beside the charger shows that no wiring reaches it; it reads wiring, not the
 switch, so a charger switched off still shows its flex plugged in. The dial shows the held cell's fill, and START is a
 latching button that sits in while a job is set and pops out when the cell is full, so the button shows the job the
-way the lamp shows the work.
+way the lamp shows the work. The world's prompt and the press share one admission, so START is offered exactly when
+pressing it would start or stop a job, and a full cell or an empty cradle is refused in words that say which; see
+`packages/engine/src/core/batteryChargers.ts`, `BatteryChargers.pressAdmission`.
 
 A piece whose look carries a switch is switched only at that switch, never by a use anywhere on its body, and a
 charger's START is worked in the world the same way. The control is diegetic: aiming at it is the act of switching,
@@ -296,6 +299,10 @@ holding energy, a yard no one wired. These are content's to say, on the piece's 
 placement, so a column that furnishes later still holds them; a start only switches pieces. A found job belongs to
 the piece and is started by the power owner as the piece is furnished, and a live supply that holds one with no owner
 refuses before it changes anything, since a column furnished without it could not be furnished again. A supply that
-only fills an inventory, as a stock report does, starts no job. See `packages/engine/src/core/columnSupply.ts`,
-`createColumnSupply`, `packages/engine/src/core/batteryChargers.ts`, `BatteryChargers.preload`, and
-`packages/engine/src/core/sitePower.ts`, `SitePower.startFoundJob` and `SitePower.initialState`.
+only fills an inventory, as a stock report does, starts no job. A battery of a generated placement is told its share
+before its piece is furnished, since the piece joins the network as it is furnished and a share told afterwards would
+find it already empty; an authored battery carries its share from the start. See
+`packages/engine/src/core/columnSupply.ts`, `createColumnSupply` and `FoundState`,
+`packages/engine/src/core/batteryChargers.ts`, `BatteryChargers.preload`, and
+`packages/engine/src/core/sitePower.ts`, `SitePower.startFoundJob`, `SitePower.expectStored` and
+`SitePower.initialState`.

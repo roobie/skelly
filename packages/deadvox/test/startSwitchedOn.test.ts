@@ -102,10 +102,32 @@ describe('found stored energy and wiring', () => {
     expect(session({ devices: [battery(), lamp] }).lit()).toBe(false);
   });
 
+  it('restores a battery as the save left it discharged, not as its content authored it', async () => {
+    const devices = [battery(0.5), lamp];
+    const stored = (run: ReturnType<typeof session>['run']) =>
+      run.power!.network.snapshot().devices.find(({ id }) => id.startsWith('storage_battery'))!.storedMicrojoules;
+    const first = session({ devices });
+    const authored = stored(first.run);
+    expect(authored).toBeGreaterThan(0);
+    for (let frame = 0; frame < 600; frame += 1) {
+      first.run.frame(1 / 60);
+    }
+    const discharged = stored(first.run);
+    expect(discharged, 'the lamp must have drawn the battery down').toBeLessThan(authored);
+    const saved = first.run.snapshot({ worldId: 'switched-on-fixture', characterId: 'survivor' });
+    const decoded = await decodeSave(await encodeFixture(saved), { version: formatVersion, contentLookup });
+    expect(stored(session({ devices, restore: decoded.snapshot }).run)).toBe(discharged);
+  });
+
   it('keeps an unwired piece dark while it stands as placed, though its grid has a running source', () => {
     const unwired = { ...lamp, unwired: true as const };
     expect(session({ switched: [generator], devices: [generator, unwired] }).run.power!.isPowered(unwired)).toBe(false);
     expect(session({ switched: [generator], devices: [generator, lamp] }).lit()).toBe(true);
+  });
+
+  it('does not let an unwired breaker open the wiring of a powered building that shares its grid key', () => {
+    const breaker = { ...device('main_breaker', [46, 1, 40]), unwired: true as const };
+    expect(session({ switched: [generator], devices: [generator, lamp, breaker] }).lit()).toBe(true);
   });
 });
 

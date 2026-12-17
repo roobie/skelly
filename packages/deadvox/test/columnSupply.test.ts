@@ -18,6 +18,8 @@ import { capture, createRuntime, encodeFixture, formatVersion } from './snapshot
 const shelf: EntitySpec = { type: 'supply_fixture_shelf', pos: [CHUNK - 1, 2, 3], size: [3, 1, 1], facing: 'n' };
 const second: EntitySpec = { ...shelf, pos: [CHUNK + 4, 2, 3] };
 const loot = { type: 'supply_fixture_stock', count: 1, condition: 0.6 };
+const cell = { type: 'supply_fixture_cell', count: 1, condition: 0.6 };
+const chargerSpec: EntitySpec = { ...second, type: 'supply_fixture_charger', size: [1, 1, 1] };
 const ground = {
   ...fixtureLootPoint({ kind: 'fixed', items: [{ item: loot.type, count: 1 }] }),
   id: 'supply_fixture_ground',
@@ -53,6 +55,22 @@ const registryFixture = () => {
     breach: { minimumStrength: 1, durability: 8 },
     material: FIXTURE_MATERIAL,
     container: { pockets: [{ grid: [4, 2], handlingSimSeconds: simSeconds(0.1) }] },
+  });
+  registry.items.set(cell.type, {
+    ...registry.items.get(loot.type)!,
+    id: cell.type,
+    category: 'battery',
+    consumable: { capacity: 1, rechargeable: { microjoulesPerCharge: 1 } },
+  });
+  registry.furniture.set(chargerSpec.type, {
+    ...registry.furniture.get(shelf.type)!,
+    id: chargerSpec.type,
+    container: {
+      pockets: [{ grid: [1, 1], handlingSimSeconds: simSeconds(0.1) }],
+      accepts: [cell.type],
+      maxCount: 1,
+    },
+    charger: { pocket: 0, efficiency: 1 },
   });
   return registry;
 };
@@ -215,25 +233,74 @@ describe('authored supply projection', () => {
     expect([...consumed]).toEqual(['0,0']);
   });
 
-  describe('found jobs', () => {
-    // Only the second shelf holds a cell that was authored charging.
+  describe('found state', () => {
+    // The second shelf's place holds a charger whose cell was authored charging.
     const withFoundJob = (source: ColumnSource): ColumnSource => ({
       ...source,
       furnitureIn: (cx, cz) =>
         source
           .furnitureIn(cx, cz)
-          .map((spawn) => (spawn.spec === second ? { ...spawn, loot: [{ ...loot, charging: true }] } : spawn)),
+          .map((spawn) =>
+            spawn.spec === second ? { ...spawn, spec: chargerSpec, loot: [{ ...cell, charging: true }] } : spawn,
+          ),
     });
+    // The second shelf's place holds a battery authored holding half its capacity.
+    const withFoundBattery = (source: ColumnSource): ColumnSource => ({
+      ...source,
+      furnitureIn: (cx, cz) =>
+        source
+          .furnitureIn(cx, cz)
+          .map((spawn) => (spawn.spec === second ? { ...spawn, loot: [], stored: 0.5 } : spawn)),
+    });
+    const found = () => ({ job: vi.fn(), stored: vi.fn() });
 
     it('starts the job once for the piece whose stock asked for it, however many times its column is visited', () => {
       const { inventory, owner, source } = fixture();
-      const starter = vi.fn();
-      owner.bindFoundJobs(starter);
-      const found = withFoundJob(source);
-      owner.arrive(0, 0, found);
-      owner.arrive(1, 0, found);
-      owner.arrive(1, 0, found);
-      expect(starter.mock.calls).toEqual([[inventory.entities.at(...second.pos)]]);
+      const state = found();
+      owner.bindFound(state);
+      const supply = withFoundJob(source);
+      owner.arrive(0, 0, supply);
+      owner.arrive(1, 0, supply);
+      owner.arrive(1, 0, supply);
+      expect(state.job.mock.calls).toEqual([[inventory.entities.at(...second.pos)]]);
+    });
+
+    it('starts the job at an early publication, never in the scratch view, and neither drops nor repeats it at the later arrival', () => {
+      const { inventory, consumed, owner, source } = fixture();
+      const state = found();
+      owner.bindFound(state);
+      const supply = withFoundJob(source);
+      const projection = owner.project(supply);
+      projection.include(0, 0);
+      projection.include(1, 0);
+      expect(state.job).not.toHaveBeenCalled();
+      projection.publish(projection.revision, () => undefined);
+      const published = inventory.entities.at(...second.pos);
+      expect(published).toBeDefined();
+      expect(state.job.mock.calls).toEqual([[published]]);
+      expect([...consumed]).toContain('1,0');
+      owner.arrive(1, 0, supply);
+      expect(state.job.mock.calls).toEqual([[published]]);
+      expect(inventory.entities.at(...second.pos)).toBe(published);
+    });
+
+    it('tells the owner a battery share before its piece is furnished, and once however many times its column is visited', () => {
+      const { inventory, owner, source } = fixture();
+      const state = found();
+      state.stored.mockImplementation(() => expect(inventory.entities.at(...second.pos)).toBeUndefined());
+      owner.bindFound(state);
+      const supply = withFoundBattery(source);
+      owner.arrive(1, 0, supply);
+      owner.arrive(1, 0, supply);
+      expect(state.stored.mock.calls).toEqual([[second, 0.5]]);
+    });
+
+    it('refuses an unbound live supply holding a found battery before it changes anything', () => {
+      const { inventory, consumed, owner, source } = fixture();
+      const before = owners(inventory);
+      expect(() => owner.arrive(1, 0, withFoundBattery(source))).toThrow('no owner');
+      expect(owners(inventory)).toEqual(before);
+      expect([...consumed]).toEqual([]);
     });
 
     it('refuses an unbound live supply before it changes anything', () => {
@@ -257,15 +324,16 @@ describe('authored supply projection', () => {
       expect([...consumed]).toEqual([]);
     });
 
-    it('starts no job for a supply that only fills an inventory', () => {
+    it('starts no job and tells no share for a supply that only fills an inventory', () => {
       const registry = registryFixture();
       const inventory = new Inventory(registry);
       const owner = createColumnSupply({ inventory, consumed: new Set(), seed: 7, blockSize: 0.5, kind: 'inventory' });
-      const starter = vi.fn();
-      owner.bindFoundJobs(starter);
+      const state = found();
+      owner.bindFound(state);
       owner.arrive(1, 0, withFoundJob(fixture().source));
       expect(inventory.entities.at(...second.pos)).toBeDefined();
-      expect(starter).not.toHaveBeenCalled();
+      expect(state.job).not.toHaveBeenCalled();
+      expect(state.stored).not.toHaveBeenCalled();
     });
   });
 

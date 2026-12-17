@@ -942,7 +942,10 @@ const createSessionPower = (
     tick: (_dt, time) => power.advance(simTimestamp(time)),
   });
   inventory.entities.aroundPartsChange = (entity, change) => power.aroundChange(simTimestamp(sim.time), entity, change);
-  columnSupply.bindFoundJobs((entity) => power.startFoundJob(simTimestamp(sim.time), entity));
+  columnSupply.bindFound({
+    job: (entity) => power.startFoundJob(simTimestamp(sim.time), entity),
+    stored: (spec, share) => power.expectStored(spec, share),
+  });
   return power;
 };
 
@@ -3927,7 +3930,7 @@ export const createSession = (options: SessionOptions) => {
       }
       const battery = entity.pockets?.[spec.pocket]?.[0]?.item;
       if (!battery) {
-        return coreMessage(registry, 'wrongBattery');
+        return coreMessage(registry, 'chargerEmpty');
       }
       const result = power.chargers.start(simTimestamp(sim.time), id, battery);
       return result.ok ? undefined : result.reason;

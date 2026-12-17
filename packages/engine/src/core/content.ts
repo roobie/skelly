@@ -1693,25 +1693,32 @@ const checkFurnitureCharger = (registry: Registry, furniture: FurnitureDef, repo
         'needs a positive consumer with exact delivered microjoules per game millisecond and no light',
       );
     }
-    const grid = furniture.container?.pockets[charger.pocket]?.grid;
-    if (!grid) {
-      report('furniture', furniture.id, '.charger.pocket', 'needs a container pocket');
-    }
-    const cells = chargerCells(furniture);
-    if (cells.length === 0) {
-      report('furniture', furniture.id, '.container.accepts', 'a charger needs the rechargeable cells it takes');
-    }
-    if (furniture.container?.maxCount !== 1) {
-      report(
-        'furniture',
-        furniture.id,
-        '.container.maxCount',
-        'a charger charges one cell, so its container holds one',
-      );
-    }
-    for (const type of cells) {
+    checkChargerCradle(furniture, report);
+    for (const type of chargerCells(furniture)) {
       checkChargerBattery(registry, furniture, type, report);
     }
+  }
+};
+
+/** A charger's container is one cradle for one cell, the pocket stock furnishes into first. */
+const checkChargerCradle = (furniture: FurnitureDef, report: Report) => {
+  const { container, charger } = furniture;
+  if (!container?.pockets[charger!.pocket]?.grid) {
+    report('furniture', furniture.id, '.charger.pocket', 'needs a container pocket');
+  }
+  if (chargerCells(furniture).length === 0) {
+    report('furniture', furniture.id, '.container.accepts', 'a charger needs the rechargeable cells it takes');
+  }
+  if (container?.maxCount !== 1) {
+    report('furniture', furniture.id, '.container.maxCount', 'a charger charges one cell, so its container holds one');
+  }
+  if ((container?.pockets.length ?? 0) > 1) {
+    report(
+      'furniture',
+      furniture.id,
+      '.container.pockets',
+      'a charger has one cradle, since stock furnishes into the first pocket that fits',
+    );
   }
 };
 

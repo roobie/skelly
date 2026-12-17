@@ -589,6 +589,10 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.charger-instruments-dark-look/starts.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.charger-instruments-look/load-bank.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.charger-instruments-look/load-bank.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.charger-instruments-look/pack/manifest.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.charger-instruments-look/pack/manifest.json"
     },

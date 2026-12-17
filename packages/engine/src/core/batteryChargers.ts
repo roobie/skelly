@@ -172,7 +172,22 @@ export class BatteryChargers implements PowerWork {
     }
     const energy = batteryEnergy(this.inventory.registry, battery);
     const capacity = batteryCapacityMicrojoules(this.inventory.registry, battery.type)!;
+    if (energy === capacity) {
+      return { ok: false, reason: coreMessage(this.inventory.registry, 'batteryFull') };
+    }
     return Number.isSafeInteger(energy) && energy >= 0 && energy < capacity ? undefined : wrongBattery;
+  }
+
+  /**
+   * What working a charger's START does: stop the job it is running, start the job its one cell can begin, or nothing
+   * when it can do neither. The prompt, the world press and the command all read this answer.
+   */
+  pressAdmission(entity: BlockEntity): 'start' | 'stop' | undefined {
+    if (entity.charging) {
+      return 'stop';
+    }
+    const battery = this.battery(entity);
+    return battery && !this.jobRefusal(entity, battery) ? 'start' : undefined;
   }
 
   /**

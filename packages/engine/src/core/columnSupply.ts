@@ -1,4 +1,4 @@
-import type { BlockEntity } from './blockEntities.ts';
+import type { BlockEntity, EntitySpec } from './blockEntities.ts';
 import { CHUNK, toChunk, type Vec3 } from './coords.ts';
 import { furnitureSurfacePosition } from './furnitureSurface.ts';
 import type { FurnishOutcome, Inventory } from './inventory.ts';
@@ -25,8 +25,13 @@ export interface Supply {
  * authored with; an `inventory` one only fills an inventory, as a stock report does, and starts nothing.
  */
 export type SupplyKind = 'live' | 'inventory';
-/** Starts the job a furnished charger was authored with. */
-export type FoundJobStarter = (entity: BlockEntity) => void;
+/** What the power owner does with the state a furnished piece was authored holding. */
+export interface FoundState {
+  /** Starts the job a furnished charger was authored with. */
+  job: (entity: BlockEntity) => void;
+  /** Learns, before its piece is furnished, the share of its capacity a battery starts holding. */
+  stored: (spec: EntitySpec, share: number) => void;
+}
 export interface SupplyOwner {
   inventory: Inventory;
   consumed: Set<string>;
@@ -34,7 +39,7 @@ export interface SupplyOwner {
   blockSize: number;
   kind: SupplyKind;
   /** Bound by the game's power owner, which is created after its supply. */
-  foundJobs?: FoundJobStarter;
+  found?: FoundState;
 }
 const keyOf = ([cx, cz]: Column) => `${cx},${cz}`;
 export const ordered = (columns: Iterable<Column>): Column[] =>
@@ -102,25 +107,37 @@ export const authoredSupply = (owner: SupplyOwner, source: ColumnSource, column:
 
 const asksForJob = ({ loot }: FurnitureSpawn): boolean => loot.some(({ charging }) => charging);
 
+const holdsFoundState = (spawn: FurnitureSpawn): boolean => asksForJob(spawn) || spawn.stored !== undefined;
+
 /**
- * A live supply that holds a found job needs its owner before it changes anything: a column furnished without one
- * would stand with a cell sitting idle in its cradle, and could not be furnished again.
+ * A live supply that holds found state needs its owner before it changes anything: a column furnished without one
+ * would stand with a cell sitting idle in its cradle, or a battery empty, and could not be furnished again.
  */
-const assertJobsOwned = ({ kind, foundJobs }: SupplyOwner, supplies: readonly Supply[]): void => {
-  if (kind === 'live' && !foundJobs && supplies.some(({ furniture }) => furniture.some(asksForJob))) {
-    throw new Error('A found charger job has no owner bound to start it');
+const assertFoundOwned = ({ kind, found }: SupplyOwner, supplies: readonly Supply[]): void => {
+  if (kind === 'live' && !found && supplies.some(({ furniture }) => furniture.some(holdsFoundState))) {
+    throw new Error('Found charger or battery state has no owner bound to apply it');
   }
 };
 
-/** Furnishes the live inventory, then lets the job owner start the jobs its pieces were authored with. */
+/**
+ * Furnishes the live inventory, with the power owner told what its batteries start holding before they stand, then
+ * letting it start the jobs its chargers were authored with.
+ */
 const furnishLive = (owner: SupplyOwner, supply: Supply): void => {
+  if (owner.kind === 'live') {
+    for (const { spec, stored } of supply.furniture) {
+      if (stored !== undefined) {
+        owner.found!.stored(spec, stored);
+      }
+    }
+  }
   const pieces = furnish(owner.inventory, supply);
   if (owner.kind !== 'live') {
     return;
   }
   for (const [index, entity] of pieces.entries()) {
     if (entity && asksForJob(supply.furniture[index]!)) {
-      owner.foundJobs!(entity);
+      owner.found!.job(entity);
     }
   }
 };
@@ -154,15 +171,15 @@ const ownerState = (inventory: Inventory): string =>
   ]);
 
 /** Arrival and event planning share the same complete furnishing program. */
-export const createColumnSupply = (stock: Omit<SupplyOwner, 'foundJobs'>) => {
+export const createColumnSupply = (stock: Omit<SupplyOwner, 'found'>) => {
   const owner: SupplyOwner = { ...stock };
   const { consumed, inventory } = owner;
   // Arrival is never undone, so a block once furnished stays furnished.
   const furnished = new Set<string>();
   return {
-    /** Gives a live supply the owner that starts the jobs its stock was authored with. */
-    bindFoundJobs(starter: FoundJobStarter): void {
-      owner.foundJobs = starter;
+    /** Gives a live supply the owner that applies the state its stock was authored with. */
+    bindFound(found: FoundState): void {
+      owner.found = found;
     },
     /** Whether every column that supplies anything to the block's vertical line has been furnished. */
     furnishedAt(x: number, z: number, source: ColumnSource): boolean {
@@ -195,7 +212,7 @@ export const createColumnSupply = (stock: Omit<SupplyOwner, 'foundJobs'>) => {
       }
       const supply = authoredSupply(owner, source, column);
       furnish(inventory.projectAt(touchedBlocks(supply)), supply, observer);
-      assertJobsOwned(owner, [supply]);
+      assertFoundOwned(owner, [supply]);
       furnishLive(owner, supply);
       consumed.add(keyOf(column));
     },
@@ -335,7 +352,7 @@ class SupplyProjection {
         }
       }
     }
-    assertJobsOwned(this.owner, this.supplies);
+    assertFoundOwned(this.owner, this.supplies);
     for (const [cx, cz] of ordered(install.values())) {
       ensureColumn(cx, cz);
     }

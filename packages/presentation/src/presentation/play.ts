@@ -3501,7 +3501,11 @@ const startPlayWith = (
     if (!control) {
       const press = session.power?.startAt(entity, part);
       return (
-        press && html`${keyCap(inputBindings, 'world.interact')}: ${screenText.charger[press]} ${pieceName(entity)}`
+        press &&
+        fillHint(screenText.charger[`${press}Hint`], {
+          key: keyCap(inputBindings, 'world.interact'),
+          name: pieceName(entity),
+        })
       );
     }
     const use = html`${keyCap(inputBindings, 'world.interact')}: ${screenText.powerControl[control.enabled ? 'off' : 'on']} ${pieceName(entity)}`;

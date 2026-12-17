@@ -718,6 +718,32 @@ describe('part-gated module sources', () => {
     expect(stored(power)).toBe(energy(WATTS, 0, 20));
   });
 
+  it('starts a battery furnished into a generated placement holding the share its stock was authored with, and one not told empty', () => {
+    const inventory = new Inventory(plantRegistry, undefined, new BlockEntities(plantRegistry, SEED));
+    const power = new SitePower({
+      registry: plantRegistry,
+      inventory,
+      devices: [],
+      regions: [{ grid: 'fixture', min: [0, 0, 0], max: [16, 4, 4] }],
+      clock: BASE_CLOCK,
+      cycle: BASE_DAY_CYCLE,
+      blockSize: 0.5,
+      arrived: () => true,
+    });
+    inventory.entities.aroundPartsChange = (entity, change) => power.aroundChange(simTimestamp(0), entity, change);
+    const found = placed(STORE, 5);
+    power.expectStored(found.entitySpec!, 0.5);
+    inventory.furnishSpawn({ spec: found.entitySpec!, loot: [] });
+    expect(stored(power)).toBeGreaterThan(0);
+    const bare = placed(STORE, 7);
+    inventory.furnishSpawn({ spec: bare.entitySpec!, loot: [] });
+    const energies = power.network
+      .snapshot()
+      .devices.filter(({ type }) => type === STORE)
+      .map(({ storedMicrojoules }) => storedMicrojoules);
+    expect(energies.filter((held) => held === 0)).toHaveLength(1);
+  });
+
   it('settles at a fit and a removal, so neither moves supply across its timestamp, and reads or runs without writing parts', () => {
     const { inventory, power } = plant([first, store]);
     let now = 0;
