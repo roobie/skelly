@@ -39,14 +39,16 @@ export async function waitForFrames({ frames, isWaitTimeout, probe, pageFailed, 
   const waited = Promise.resolve()
     .then(frames)
     .then(
-      () => ({ error: undefined, timedOut: false }),
-      (rejection) => ({ error: rejection, timedOut: isWaitTimeout(rejection) }),
+      () => ({ timedOut: false, timeout: undefined }),
+      (rejection) => {
+        if (!isWaitTimeout(rejection)) {
+          throw rejection;
+        }
+        return { timedOut: true, timeout: rejection };
+      },
     );
-  const { error, timedOut } = await Promise.race([waited, pageFailed]);
+  const { timedOut, timeout: error } = await Promise.race([waited, pageFailed]);
   if (!timedOut) {
-    if (error !== undefined) {
-      throw error;
-    }
     return;
   }
   /** @type {ReturnType<typeof setTimeout> | undefined} */
