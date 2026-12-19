@@ -537,6 +537,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "provisions",
       "category": "clothing",
       "description": "Paperbacks held together with tape.",
       "disassembly": {

@@ -1,6 +1,7 @@
 {
   "items": [
     {
+      "buoyancy": "metal",
       "category": "material",
       "disassembly": {
         "skill": "mechanics",
@@ -47,6 +48,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "mineral",
       "category": "material",
       "id": "circuit_board",
       "model": "circuit_board",
@@ -57,6 +59,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "mineral",
       "category": "material",
       "id": "glass_lens",
       "model": "glass_lens",
@@ -67,6 +70,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "mineral",
       "category": "material",
       "id": "fuse",
       "model": "fuse",
@@ -76,6 +80,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "mineral",
       "category": "material",
       "id": "glass_bulb",
       "model": "glass_bulb",
@@ -86,6 +91,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "broken_toaster",
       "model": "broken_toaster",
@@ -141,6 +147,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "broken_table_fan",
       "model": "table_fan",
@@ -165,6 +172,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "mineral",
       "category": "misc",
       "id": "cracked_phone",
       "model": "cracked_phone",

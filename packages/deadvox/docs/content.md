@@ -10,12 +10,13 @@ read_if:
   - you add or change a bundled mod such as beginner mode, or how `?mods=` selects one
   - you add a required content capability or change how a mechanism selects its provider
   - you change runtime escrow roles, severed-part item policy or world liveness tuning
+  - you author an item that is made of something other than its category's buoyancy class
   - you add or change a refusal, notice or option label that core code shows the player
   - you change recipe, skill, workstation or book content, content references, static reachability or disassembly-output contracts
   - you change item economy metadata, source contexts, loot selection, loot-point descriptions or fixed loot, including authored liquid instance state
   - you're authoring or changing authored sites or gauntlet lots, template geometry, palettes, site-generation tuning, time-windowed spawns, curated map kits, role styles or connector contracts
   - you author template starting condition or its window pane threshold
-  - you author standing water, basins or lots over water
+  - you author liquid blocks, standing water, basins or lots over water
   - you're authoring or changing exterior door openings, lab-yard perimeters and dressing, or townhouse aftermath scenes (`packages/deadvox/docs/aftermath.md`)
   - you're authoring or changing furniture mounting, appearance, abandoned furniture placement, surface materials or procedural pattern tuning, assigning action noise, or need the isolated look probe
   - you author vehicle furniture looks, street wreck variants or their collision and model-loading contracts
@@ -194,6 +195,15 @@ inheriting a code default. Readers take the values from the registry. See
 `packages/engine/src/core/schema/inventory.ts`, `InventoryTuningSchema` and `UiTuningSchema`, and `packages/engine/src/core/reach.ts`,
 `reachTuning`.
 
+## Gear buoyancy
+
+A category's buoyancy class is only a first guess at what its items are made of, so name
+the class on any item made of something else: a wooden bat is wood, not a weapon's metal.
+A misjudged item shows only when a player tries a crossing, so validation reports an item
+left to its category's class while everything it breaks down into swims in one other
+class. See `packages/mods/skelly.inventory/buoyancy.content.ts` and
+`packages/engine/src/core/content.ts`, `checkBuoyancy`.
+
 ## Core text
 
 What core says to the player, its refusals, notices and option labels, is mod content
@@ -326,7 +336,9 @@ resolution and neighbouring cuts consistent. See
 
 Every site kind shares one block palette so a block choice has a single content home. Unknown names must fail validation instead of selecting a runtime fallback; see `packages/engine/src/core/sitePalette.ts`, `sitePalette`, and `packages/engine/src/core/content.ts`, `checkSiteGeneration`. Optional benchmark geometry belongs with its independent consumer rather than required site-generation content; see `packages/deadvox/docs/content.md`, "City building types".
 
-A site's standing water is authored as layout water rows, its hollows as `basin` terrain primitives, and a lot meant to stand in water says `overWater`; see `packages/engine/src/core/schema/layouts.ts`, `SiteLayoutSchema` and `TerrainPrimitive`, and the rules and reasons in `DESIGN.md`, "Water". A row's level is the water's top face, not a block's lower face like `ground`, because the author sets the plane a swimmer floats at. Its polygon only bounds where water may stand, as a woodland polygon bounds trees: the terrain decides the shoreline, so draw the polygon loosely around the basin and shape the shore with the basin's falloff. Generation fills with the palette's water block, which must be a `liquid` block; see `packages/engine/src/core/content.ts`, `checkSiteGeneration`. The debug scene with a lake is `mods/skelly.deadvox.scenario.water/layouts-water.jsonnet`, `lake_demo`.
+Shape the shore with the basin's falloff, not the water polygon: the polygon only bounds where water may stand. Set the level at the plane a swimmer floats at. A lot intended to stand in water needs `overWater`; see `DESIGN.md`, "Water", and `packages/engine/src/core/schema/layouts.ts`, `SiteLayoutSchema`.
+
+Author the palette block's movement and depth cues together so the surface tells the player when crossing gets slower. See `packages/engine/src/core/schema/blocks.ts`, `LiquidBlock`, and `packages/mods/skelly.natural-world/natural-blocks.jsonnet`, `liquid`. Check the approach in `mods/skelly.deadvox.scenario.water/starts.content.ts`, `crossing`.
 
 World-anchored surface patterns avoid texture assets and repeated seams; palette and washout remain content-owned so shared looks stay tunable. See `packages/engine/src/core/schema/blocks.ts`, `BLOCK_PATTERNS`, and `packages/presentation/src/render/surfacePatterns.ts`, `camoShaderConfig` and `SURFACE_PATTERN_GLSL`.
 

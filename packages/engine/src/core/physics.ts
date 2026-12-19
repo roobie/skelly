@@ -442,10 +442,24 @@ const tryStepUp = (ctx: MoveContext, axis: Axis, delta: number): boolean => {
     return fail();
   }
   body.pos[axis] += delta;
+  // Water leaves a full riser below the foot of a dry ramp. The horizontal stride can
+  // already be partway up that ramp, but cannot climb more than its steepest gradient.
+  const top = terrain.slopes && slopeTop(body, terrain.slopes);
+  if (top !== undefined && top > body.pos[1]) {
+    if (top - body.pos[1] > Math.abs(delta)) {
+      return fail();
+    }
+    body.pos[1] = top;
+    body.pos[axis] = start;
+    if (terrainHits(body, terrain)) {
+      return fail();
+    }
+    body.pos[axis] += delta;
+  }
   if (overlapsSolid(body, { ...terrain, bodies })) {
     return fail();
   }
-  moveAxis(body, 1, -stepHeight, terrain); // lands on terrain, never a body
+  moveAxis(body, 1, startY - body.pos[1], terrain); // lands on terrain, never a body
   const shape = terrain.shapeOf?.(body) ?? terrain.terrainShapeOf?.(body);
   return shape && hangs(body, shape, stepHeight, terrain.slopes) ? fail() : true;
 };

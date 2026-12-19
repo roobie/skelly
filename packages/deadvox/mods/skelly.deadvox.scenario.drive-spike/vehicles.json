@@ -1,6 +1,7 @@
 {
   "items": [
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "ballast_weight",
       "model": "gearbox_truck",
@@ -22,6 +23,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "classic_4x4_front_axle_crossmember",
       "model": "classic_4x4_front_axle",
@@ -47,6 +49,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "classic_4x4_rear_axle_crossmember",
       "model": "classic_4x4_rear_axle",
@@ -72,6 +75,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "twin_front_strut",
       "model": "front_strut",
@@ -97,6 +101,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "rear_strut",
       "model": "front_strut",

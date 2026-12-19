@@ -1,6 +1,7 @@
 {
   "items": [
     {
+      "buoyancy": "metal",
       "category": "clothing",
       "description": "While worn, it makes its wearer stronger.",
       "id": "strength_ring",
@@ -21,6 +22,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "mineral",
       "casting": {
         "ability": "magic_missile"
       },

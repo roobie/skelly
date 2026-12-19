@@ -49,7 +49,7 @@ read_if:
   - you're choosing world scale, view distance, performance targets or the default render scale
   - you change player or walking-actor movement effects, launch limits, timed stance commitment, lateral lean, load or aim tuning, saved aim admission, or what crouching or lying prone lets the player fit through
   - you're changing world block shapes, wire fences or their supports, sight opacity, reach through obstacles, sound blocking or slab geometry
-  - you change standing water, basins, the flooded-lot check, water evaluation ownership or how liquids are meshed
+  - you change swimming, wading, bank exits, submerged pursuit, basins, the flooded-lot check or liquid block tuning and presentation
   - you're changing ladders, roof hatches or where the player can climb above a fight
   - you change furniture lifting, carrying, placement, floor movement or stack support
   - you change body visibility beneath rubble or during a gravity drop
@@ -956,13 +956,32 @@ mechanics in the implementation rather than repeating the format here.
 
 ### Water
 
-Standing water is a block, written into the grid where a site layout's water rows put it.
-Movement, sight, aim, picking, the mesher and saved edits all key off the grid, so they treat
-water through the queries they already have; a separate water field would need its own query
-in each. Water is static: a block dug beside a lake stays dry, and a block placed in the water
-replaces it. Flow, rivers and tides would need a field this design does not promise. Only
-authored sites have water; generated terrain has none. See `packages/engine/src/core/worldgen.ts`, `Surface`,
-and `packages/engine/src/core/authoredSite.ts`, `AuthoredSite`.
+Standing water is static terrain. Authored and composed sites fill hollows with blocks,
+so saved edits, collision queries and the view agree even after construction. Digging
+beside a lake does not drain it. See `packages/engine/src/core/worldgen.ts`, `Surface`.
+
+A crossing costs time. There is no air loss or drowning. Light, textured shelves and darker, smoother
+water distinguish wading from deep travel before the player commits. The view and the
+simulation must agree even across a chunk boundary; see `packages/engine/src/core/water.ts`,
+`waterDepth`, and `packages/engine/src/core/mesher.ts`, `liquidSurface`.
+
+A conscious swimmer surfaces automatically. A load that prevents swimming must never
+force the player to abandon it. Keep steering during descent and check the retreat
+against terrain. The last wet cell cannot hold a ramp, so a full step onto dry land can
+meet the start of a slope in the same stride. Counting that slope against the step
+height would strand the player; see `packages/engine/src/core/physics.ts`, `tryStepUp`.
+What the gear is made of decides whether it sinks a swimmer, not its total weight: dense
+gear pulls harder than a buoyant load of the same weight, which a player can reason about
+from the gear itself. Each class of gear authors its lift, so a mod can tune it without code;
+see `packages/mods/skelly.inventory/buoyancy.content.ts` and
+`packages/engine/src/game/session.ts`, `canSwim`. The lifts and the swimmer's limit are a
+first trial, tuned by play rather than taken as physics.
+Zombies slow on the bed rather than stopping at the bank, so a lake buys time without
+becoming a safe perimeter. Use
+`mods/skelly.deadvox.scenario.water/starts.content.ts`, `crossing` and `pursuit`, for play checks,
+and `mods/skelly.deadvox.scenario.water.metal-load-look/starts.content.ts` beside
+`mods/skelly.deadvox.scenario.water.wood-load-look/starts.content.ts` to compare equal packs of
+different gear.
 
 Lakes are map features of any size, so water-body area must not be capped to bound evaluation
 work. The debug lake must represent the haven's scale so its look is judged at the size that
@@ -991,16 +1010,15 @@ lot still raises the ground under its apron to its floor, so it stands on a plin
 See `packages/engine/src/core/authoredLayout.ts`, `waterIssues`, and `packages/engine/src/core/authoredTerrain.mjs`,
 `layoutHeight`.
 
-The renderer must keep what lies under water. A block's `liquid` flag is its own predicate, not
-"not solid", because air, wire mesh and open doors are not solid and none of them is water. Every
-input that decides what is drawn treats a liquid as open, like air: the streamer's occluder
-table, which feeds chunk enclosure and wide occlusion, and the mesher's face and corner-AO tests.
-Otherwise a lake would hide its bed and walls, darken the bed, and leave a camera under it looking
-through a hollow shell at the sky. A liquid's face is hidden against the same liquid and against a
-solid. Chunk materials draw front faces only, so the mesher adds a downward copy of each liquid
-top face for a camera under it; a double-sided material would double the cost of every terrain
-face. See `packages/engine/src/game/streamer.ts`, `Streamer`; `packages/engine/src/core/world.ts`, `isEnclosed`; and
-`packages/engine/src/core/mesher.ts`, `solid`, `faceKey` and `emitSolidQuad`.
+The block owns the liquid's movement and surface appearance so a different medium can
+change both without a new engine rule. Its definition marks the cell as liquid; testing
+only solidity would also catch open doors and air. See `packages/engine/src/core/schema/blocks.ts`,
+`LiquidBlock`, and `packages/mods/skelly.natural-world/natural-blocks.jsonnet`, `liquid`.
+
+A submerged camera must see both the bed and the underside of the surface. Treating the
+volume as open keeps the bed visible and lit; duplicating just the surface avoids paying
+for double-sided terrain everywhere. See `packages/engine/src/game/streamer.ts`, `Streamer`,
+and `packages/engine/src/core/mesher.ts`, `emitSolidQuad`.
 
 ### Gauntlet
 
@@ -2425,10 +2443,10 @@ reasons to split body gravity from the world. See
 `packages/mods/skelly.body/player.jsonnet`, `player`, and `packages/engine/src/game/player.ts`, `physicsFor`
 and `steer`.
 
-Movement input steers only a body on the ground. A body in the air has nothing to push against, so input cannot
-change its horizontal velocity: the momentum it had at takeoff carries until it lands, and only collisions alter
-it. A ladder climber is held by the ladder, not airborne. See `steer` in `packages/engine/src/game/player.ts` and
-`advancePlayerBody` in `packages/engine/src/game/session.ts`.
+An airborne body has nothing to push against, so input cannot change its horizontal
+velocity. Ground, a ladder or water gives the body purchase. Even a sinking player can
+turn back before reaching the bed; see `DESIGN.md`, "Water". See
+`packages/engine/src/game/player.ts`, `steer`, and `packages/engine/src/game/session.ts`, `advancePlayerBody`.
 
 ### Landing injuries
 

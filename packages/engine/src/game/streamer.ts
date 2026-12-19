@@ -6,6 +6,7 @@ import { RevealWindow } from '../core/columnReveal.ts';
 import { CHUNK, chunkKey, toChunk, type Vec3 } from '../core/coords.ts';
 import type { FencePostDefs } from '../core/fencePosts.ts';
 import type { MeshData } from '../core/mesher.ts';
+import type { LiquidSurfaces } from '../core/meshInput.ts';
 import type { RampRead } from '../core/rampSurface.ts';
 import type { RampSwitch } from '../core/rampSwitch.ts';
 import type { Scale } from '../core/scale.ts';
@@ -87,8 +88,8 @@ export interface StreamerOptions {
   weatherable: Uint8Array;
   wireMeshes?: WireMeshes;
   struts?: readonly (StrutShape | undefined)[];
-  /** Liquid flag per block id (`blockLiquids`). */
-  liquids?: Uint8Array;
+  /** Liquid surfaces per block id (`blockLiquids`). */
+  liquids?: LiquidSurfaces;
   fencePosts?: FencePostDefs;
   /** Each block's solidity and ramp length by id (`blockRamps`); without them every rise is drawn as a step. */
   rampBlocks?: RampRead['blocks'];
@@ -301,7 +302,7 @@ export class Streamer {
         weatherable: opts.weatherable,
         wireMeshes: opts.wireMeshes ?? [],
         struts: opts.struts ?? [],
-        liquids: opts.liquids ?? new Uint8Array(0),
+        liquids: opts.liquids ?? [],
         fencePosts: opts.fencePosts ?? [],
         occluders: this.occluders,
         ...(opts.rampBlocks ? { rampBlocks: opts.rampBlocks } : {}),

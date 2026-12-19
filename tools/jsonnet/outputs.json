@@ -2369,6 +2369,46 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.voice-size/starts.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.water.crossing-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.water.crossing-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.water.crossing-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.water.crossing-look/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.water.lake-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.water.lake-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.water.lake-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.water.lake-look/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.water.metal-load-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.water.metal-load-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.water.metal-load-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.water.metal-load-look/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.water.pursuit-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.water.pursuit-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.water.pursuit-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.water.pursuit-look/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.water.wood-load-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.water.wood-load-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.water.wood-load-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.water.wood-load-look/starts.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.water/layouts-water.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.water/layouts-water.json"
     },
@@ -2999,6 +3039,10 @@
     {
       "source": "packages/mods/skelly.household/pack/manifest.content.ts",
       "output": "packages/mods/skelly.household/pack/manifest.json"
+    },
+    {
+      "source": "packages/mods/skelly.inventory/buoyancy.content.ts",
+      "output": "packages/mods/skelly.inventory/buoyancy.json"
     },
     {
       "source": "packages/mods/skelly.inventory/compression.jsonnet",

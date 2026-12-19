@@ -1,6 +1,7 @@
 {
   "items": [
     {
+      "buoyancy": "metal",
       "category": "misc",
       "consumable": {
         "capacity": 3

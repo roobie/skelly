@@ -37,7 +37,7 @@ import {
   rolledFitIssue,
 } from './inventoryScale.ts';
 import { itemPresentationIssues } from './itemPresentation.ts';
-import { ItemFactory } from './items.ts';
+import { buoyancyClassOf, ItemFactory } from './items.ts';
 import { crawlsAfterLegLoss } from './legLoss.ts';
 import { vesselAccepts } from './liquids.ts';
 import { lootTypeIssue, militaryLootItems } from './loot.ts';
@@ -1174,6 +1174,47 @@ const checkHolder = (item: ItemDef, registry: Registry, report: Report): void =>
   });
 };
 
+// What an item breaks down into is what it is made of: when all of it swims in one class, a category guess that
+// differs is a misfire the author would not see until a crossing.
+const checkBuoyancy = (item: ItemDef, registry: Registry, report: Report): void => {
+  if (item.buoyancy !== undefined) {
+    if (!registry.buoyancyClasses.has(item.buoyancy)) {
+      report('items', item.id, '.buoyancy', `no buoyancy class "${item.buoyancy}"`);
+    }
+    return;
+  }
+  const guess = buoyancyClassOf(registry, item.id);
+  const parts = [...(item.disassembly?.yields ?? []), ...(item.salvage ?? [])].map((part) => part.item);
+  if (!guess || parts.length === 0 || parts.some((part) => !registry.items.has(part))) {
+    return;
+  }
+  const made = new Set(parts.map((part) => buoyancyClassOf(registry, part)?.id));
+  const [only] = made;
+  if (made.size === 1 && only !== undefined && only !== guess.id) {
+    report(
+      'items',
+      item.id,
+      '.buoyancy',
+      `breaks down only into "${only}" gear but swims as its category's "${guess.id}"; name its class`,
+    );
+  }
+};
+
+// Two classes claiming one category would leave its items' lift to load order, once any item of it arrives.
+const checkBuoyancyClaims = (registry: Registry, report: Report): void => {
+  const claimant = new Map<string, string>();
+  for (const kind of registry.buoyancyClasses.values()) {
+    for (const category of new Set(kind.categories)) {
+      const first = claimant.get(category);
+      if (first === undefined) {
+        claimant.set(category, kind.id);
+      } else {
+        report('buoyancyClasses', kind.id, '.categories', `buoyancy class "${first}" already claims "${category}"`);
+      }
+    }
+  }
+};
+
 // A full package is one stack, so spawning fills a holder exactly as a move of that stack would.
 const checkPackaging = (item: ItemDef, registry: Registry, report: Report): void => {
   const { packaging } = item;
@@ -1432,6 +1473,7 @@ const checkItems = (registry: Registry, report: Report) => {
       }
     }
     checkHolder(item, registry, report);
+    checkBuoyancy(item, registry, report);
     checkPackaging(item, registry, report);
     checkItemMass(item, registry, report);
     checkVessel(item, registry, report);
@@ -3593,6 +3635,7 @@ const referenceIssues = (registry: Registry, origins: Map<string, Origin>, reuse
   checkWearSlots(registry, report);
   checkActorOutfits(registry, report);
   reused('checkItems', checkItems);
+  checkBuoyancyClaims(registry, report);
   checkModelPartItems(registry, report);
   checkModelPieces(registry, report);
   checkFigures(registry, report);

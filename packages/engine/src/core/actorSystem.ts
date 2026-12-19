@@ -132,6 +132,7 @@ import { type SolidBricks, testedBricks } from './solidBricks.ts';
 import type { SoundId } from './soundEvents.ts';
 import { humanBodyDimensions } from './spawnClearance.ts';
 import { updateStepOffset } from './stepOffset.ts';
+import { type LiquidAt, waterAtFeet } from './water.ts';
 
 export const BACKGROUND_ACTOR_RATE = 2;
 export const BACKGROUND_ACTOR_SLICE_COUNT = 30;
@@ -351,6 +352,7 @@ export interface ObstacleBlow {
 }
 
 export interface ActorSystemOptions {
+  liquid?: LiquidAt;
   inventory?: import('./inventory.ts').Inventory;
   activeActorRadiusMetres: number;
   attributes: ReadonlyMap<string, unknown>;
@@ -1582,6 +1584,7 @@ export class ActorSystem {
       if (actor.staggerSimSeconds > 0 || this.options.restrained?.(id) === true) {
         speed = 0;
       }
+      speed *= this.bedPace(actor);
       actor.horizontalSpeed = speed;
       actor.body.vel[0] = (direction[0] * speed) / blockSize;
       actor.body.vel[2] = (direction[2] * speed) / blockSize;
@@ -1728,6 +1731,11 @@ export class ActorSystem {
   /** Chunk coordinates awaiting the next obstruction sync, keyed by chunk: repeats coalesce to one entry. */
   private readonly changedChunks = new Map<string, Vec3>();
 
+  private bedPace(actor: Actor): number {
+    const { liquid } = this.options;
+    return liquid && !actor.type.breathes ? (waterAtFeet(actor.body, liquid)?.pace ?? 1) : 1;
+  }
+
   private updateMovementSpeed(): void {
     const scratch = this.tickScratch;
     const { actor, type, dt } = scratch;
@@ -1745,6 +1753,7 @@ export class ActorSystem {
       scratch.aimDirection = undefined;
       actor.horizontalSpeed = 0;
     }
+    scratch.desiredSpeed *= this.bedPace(actor);
     const acceleration =
       type.chaseMotion && actor.stumbleFactor < 1 && actor.horizontalSpeed > scratch.desiredSpeed
         ? type.chaseMotion.stumbleDecelerationMetresPerSimSecondSquared
