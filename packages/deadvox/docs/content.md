@@ -10,6 +10,7 @@ read_if:
   - you add or change a bundled mod such as beginner mode, or how `?mods=` selects one
   - you add a required content capability or change how a mechanism selects its provider
   - you change runtime escrow roles, severed-part item policy or world liveness tuning
+  - you author an item that is made of something other than its category's buoyancy class
   - you add or change a refusal, notice or option label that core code shows the player
   - you change recipe, skill, workstation or book content, content references, static reachability or disassembly-output contracts
   - you change item economy metadata, source contexts, loot selection, loot-point descriptions or fixed loot, including authored liquid instance state
@@ -193,6 +194,15 @@ requires every field, so a pack that omits one fails validation instead of silen
 inheriting a code default. Readers take the values from the registry. See
 `packages/engine/src/core/schema/inventory.ts`, `InventoryTuningSchema` and `UiTuningSchema`, and `packages/engine/src/core/reach.ts`,
 `reachTuning`.
+
+## Gear buoyancy
+
+A category's buoyancy class is only a first guess at what its items are made of, so name
+the class on any item made of something else: a wooden bat is wood, not a weapon's metal.
+A misjudged item shows only when a player tries a crossing, so validation reports an item
+left to its category's class while everything it breaks down into swims in one other
+class. See `packages/mods/skelly.inventory/buoyancy.content.ts` and
+`packages/engine/src/core/content.ts`, `checkBuoyancy`.
 
 ## Core text
 
