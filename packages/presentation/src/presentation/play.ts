@@ -173,7 +173,6 @@ import { handlingLook, handlingRotation, handlingShift } from '../render/handlin
 import { markInteractionTarget } from '../render/interactionMarker.ts';
 import { renderMeleePose } from '../render/meleePose.ts';
 import { placementPieceGhost } from '../render/placementGhost.ts';
-import { housingFrame } from '../render/plantInstruments.ts';
 import {
   createPlayView,
   type DetachedView,
@@ -181,6 +180,7 @@ import {
   type PlayHeldFrame,
   type ViewProbes,
 } from '../render/playView.ts';
+import { housingFrame } from '../render/powerInstruments.ts';
 import type { RagdollConfig } from '../render/ragdoll.ts';
 import { SignLettering } from '../render/signLettering.ts';
 import { mountActionRadial } from '../ui/actionRadial.ts';
@@ -2827,8 +2827,12 @@ const startPlayWith = (
       return { kind: 'furniture.interact', entityUid: entity.uid, alternatives: true };
     }
     const control = session.power?.controlAt(entity, part);
-    return control
-      ? { kind: 'power.set', entityUid: entity.uid, enabled: !control.enabled }
+    if (control) {
+      return { kind: 'power.set', entityUid: entity.uid, enabled: !control.enabled };
+    }
+    const press = session.power?.startAt(entity, part);
+    return press
+      ? { kind: `charger.${press}`, entityUid: entity.uid }
       : { kind: 'furniture.interact', entityUid: entity.uid };
   };
 
@@ -3495,7 +3499,14 @@ const startPlayWith = (
   }: Extract<InteractionTarget, { kind: 'furniture' }>): HintText | undefined => {
     const control = session.power?.controlAt(entity, part);
     if (!control) {
-      return undefined;
+      const press = session.power?.startAt(entity, part);
+      return (
+        press &&
+        fillHint(screenText.charger[`${press}Hint`], {
+          key: keyCap(inputBindings, 'world.interact'),
+          name: pieceName(entity),
+        })
+      );
     }
     const use = html`${keyCap(inputBindings, 'world.interact')}: ${screenText.powerControl[control.enabled ? 'off' : 'on']} ${pieceName(entity)}`;
     // A switched-on consumer that draws nothing says why, so it cannot look switched off.

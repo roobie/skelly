@@ -20,9 +20,9 @@ const ranFor = (name, seconds, conclusion = 'success') => ({
 describe('browser step time share', () => {
   it('warns only for a step past three quarters of its limit', () => {
     const limits = new Map([
-      ['creeping', 2],
-      ['at the line', 2],
-      ['healthy', 2],
+      ['creeping', 120],
+      ['at the line', 120],
+      ['healthy', 120],
     ]);
     const shares = stepShares(limits, [ranFor('creeping', 100), ranFor('at the line', 90), ranFor('healthy', 60)]);
     assert.deepEqual(
@@ -37,8 +37,8 @@ describe('browser step time share', () => {
 
   it('leaves out steps that were skipped, are still running or have no limit', () => {
     const limits = new Map([
-      ['skipped', 1],
-      ['running', 1],
+      ['skipped', 60],
+      ['running', 60],
     ]);
     const running = { ...ranFor('running', 0), completedAt: null };
     const shares = stepShares(limits, [ranFor('skipped', 59, 'skipped'), running, ranFor('unbounded', 59)]);
@@ -57,6 +57,28 @@ describe('browser step time share', () => {
         },
       },
     };
-    assert.deepEqual([...stepLimits(workflow)], [['bounded stage', 3]]);
+    assert.deepEqual([...stepLimits(workflow)], [['bounded stage', 180]]);
+  });
+
+  it('takes a tighter timeout wrapper on the command as the step limit', () => {
+    const workflow = {
+      jobs: {
+        run: {
+          steps: [
+            { name: 'wrapped below its minutes', 'timeout-minutes': 1, run: 'timeout 20 node stage.mjs' },
+            { name: 'killed after a grace', 'timeout-minutes': 1, run: 'timeout -k 2 18 node stage.mjs' },
+            { name: 'wrapped above its minutes', 'timeout-minutes': 1, run: 'timeout 300 node stage.mjs' },
+          ],
+        },
+      },
+    };
+    assert.deepEqual(
+      [...stepLimits(workflow)],
+      [
+        ['wrapped below its minutes', 20],
+        ['killed after a grace', 20],
+        ['wrapped above its minutes', 60],
+      ],
+    );
   });
 });

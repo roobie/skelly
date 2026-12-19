@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import process from 'node:process';
 import { listeningPort } from './stageServer.mjs';
+import { withEngine } from './vehicle-feasibility-browser.mjs';
 
 /**
  * @import { Browser } from 'playwright'
@@ -181,8 +182,7 @@ export async function runDrivingProbes(vite, engines, selected) {
   await writeFile(new URL('summary.json', artifacts), JSON.stringify({ summary, collisionFindings }, null, 2));
   const port = listeningPort(vite);
   for (const [engine, launch] of browserLaunches(engines, selected)) {
-    const browser = await launch();
-    try {
+    await withEngine(engine, launch, async (browser) => {
       const page = await browser.newPage();
       await page.goto(`http://127.0.0.1:${port}/test/browser/vehicle-feasibility.html`);
       /** @type {{ suite: DrivingSuite; bits: ReturnType<typeof Driving.traceBits> }} */
@@ -223,9 +223,7 @@ export async function runDrivingProbes(vite, engines, selected) {
           return typeof state === 'string' && JSON.parse(state).tick === 0;
         });
       }
-    } finally {
-      await browser.close();
-    }
+    });
   }
   process.stdout.write(`${JSON.stringify(summary, null, 2)}\n`);
   process.stdout.write(`${JSON.stringify({ collisionFindings })}\n`);
@@ -262,8 +260,7 @@ export async function runContactReplays(vite, engines, selected, contact) {
   );
   const port = listeningPort(vite);
   for (const [engine, launch] of browserLaunches(engines, selected)) {
-    const browser = await launch();
-    try {
+    await withEngine(engine, launch, async (browser) => {
       const page = await browser.newPage();
       await page.goto(`http://127.0.0.1:${port}/test/browser/vehicle-feasibility.html`);
       /** @type {ReturnType<typeof ContactReplay.runContactReplay>} */
@@ -286,8 +283,6 @@ export async function runContactReplays(vite, engines, selected, contact) {
       const divergences = replayDivergences(other);
       assert.deepEqual(divergences, [], `${engine}: the ${contact} model's replays agree bit-for-bit with Node`);
       process.stdout.write(`${engine} ${browser.version()}: ${contact} contact replays agree bit-for-bit\n`);
-    } finally {
-      await browser.close();
-    }
+    });
   }
 }

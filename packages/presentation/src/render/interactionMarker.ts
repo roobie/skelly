@@ -1,6 +1,14 @@
 import type { FurnitureDef } from '@skelly/engine/content';
 import type { InteractionTarget } from '@skelly/engine/sim';
-import { type BlockEntity, type Body, POWER_SWITCH_PART, powerSwitchBoxes } from '@skelly/engine/world';
+import {
+  type BlockEntity,
+  type Body,
+  CHARGER_START_PART,
+  chargerStartBoxes,
+  POWER_SWITCH_PART,
+  powerSwitchBoxes,
+  type WorldBox,
+} from '@skelly/engine/world';
 import type { ModelBox } from '@skelly/thing-core/schema';
 import type { FurnitureMeshes } from './furniture.ts';
 import type { PileMeshes } from './piles.ts';
@@ -27,12 +35,19 @@ export const markInteractionTarget = (
     furniture.mark(undefined);
     return;
   }
-  const switchBoxes =
-    target?.kind === 'furniture' && target.part === POWER_SWITCH_PART
-      ? powerSwitchBoxes(target.entity, services.definition(target.entity))
-      : [];
-  if (target?.kind === 'furniture' && switchBoxes.length > 0) {
-    markBoxes(furniture, `switch:${target.entity.uid}`, switchBoxes, s);
+  const controlBoxes = (): readonly WorldBox[] => {
+    if (target?.kind !== 'furniture') {
+      return [];
+    }
+    const definition = services.definition(target.entity);
+    if (target.part === POWER_SWITCH_PART) {
+      return powerSwitchBoxes(target.entity, definition);
+    }
+    return target.part === CHARGER_START_PART ? chargerStartBoxes(target.entity, definition) : [];
+  };
+  const boxesOfControl = controlBoxes();
+  if (target?.kind === 'furniture' && boxesOfControl.length > 0) {
+    markBoxes(furniture, `${target.part}:${target.entity.uid}`, boxesOfControl, s);
     return;
   }
   if (target?.kind === 'furniture') {

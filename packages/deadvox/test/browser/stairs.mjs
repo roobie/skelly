@@ -1986,7 +1986,7 @@ try {
         await waitForWorldLoaded(page);
         await page.waitForFunction(
           () =>
-            (globalThis.skellyPlayTest?.engine.scene.getObjectByName('plant-instruments')?.children.length ?? 0) > 0,
+            (globalThis.skellyPlayTest?.engine.scene.getObjectByName('power-instruments')?.children.length ?? 0) > 0,
         );
         /** @type {ReturnType<typeof import('./plant-instruments.ts').plantInstrumentFixtureProof>} */
         const rows = await page.evaluate(

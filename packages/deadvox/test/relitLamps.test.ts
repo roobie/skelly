@@ -60,8 +60,12 @@ const GENERATOR: Vec3 = [5, 1, 30];
 const grid = [device('main_breaker', BREAKER), device('fuel_generator', GENERATOR)];
 
 const [, shadeLift] = base.furniture.get('electric_lamp')!.power!.light!.offset!;
-const { run: runIndicator, ...panel } = [...base.furniture.values()].find(({ power }) => power?.instruments)!.power!
+const plantLook = [...base.furniture.values()].find(({ power }) => power?.instruments?.kind === 'plant')!.power!
   .instruments!;
+if (plantLook.kind !== 'plant') {
+  throw new Error('The base content has a plant look');
+}
+const { run: runIndicator, ...panel } = plantLook;
 const generator = base.furniture.get('fuel_generator')!;
 /** A generator whose run lamp, which has no lure's reach, shines from the lure lamp's own emitter. */
 const runLampGenerator: typeof generator = {

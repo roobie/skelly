@@ -64,6 +64,29 @@ local wall = {
     ],
   },
 };
+// A stock fence: posts every two metres, a rail at a hip's height and open boards below it, three courses up. It
+// stops a body, not the eye, and a farmstead keeps its yards in it where a depot keeps chain link.
+local woodPalette = ground { p: 'planks' };
+local woodFence = {
+  panel: {
+    id: 'wood_fence_panel', size: [16, 4, 1], lootContext: context, palette: woodPalette,
+    layers: [
+      ['................'],
+      ['p...p...p...p...'],
+      ['pppppppppppppppp'],
+      ['p...p...p...p...'],
+    ],
+  },
+  corner: {
+    id: 'wood_fence_corner', size: [8, 4, 8], lootContext: context, palette: woodPalette,
+    layers: [
+      ['........', '........', '........', '........', '........', '........', '........', '........'],
+      ['p...p...', '........', '........', '........', 'p.......', '........', '........', '........'],
+      ['pppppppp', 'p.......', 'p.......', 'p.......', 'p.......', 'p.......', 'p.......', 'p.......'],
+      ['p...p...', '........', '........', '........', 'p.......', '........', '........', '........'],
+    ],
+  },
+};
 local doorway = {
   id: 'concrete_wall_doorway', size: [16, 6, 1], lootContext: context, palette: wallPalette,
   layers: [
@@ -108,6 +131,10 @@ local gatePiece = {
   }],
 };
 local gate = kit.assembly('perimeter_gate', gatePiece, ['gate']);
+// The same opening between timber posts over a gravel sill, for a wooden fence.
+local woodGateStyle = 'wood_gate';
+local woodGatePiece = gatePiece + { id: 'wood_gate_piece', style: woodGateStyle };
+local woodGate = kit.assembly('wood_gate', woodGatePiece, ['gate']);
 local child(id, template, at, rotation, part) =
   { id: id, template: template, at: at, rotation: rotation } + (if part == 'building' then {} else { part: part });
 // Metres the gate piece reaches into the plan, and a panel's thickness.
@@ -115,22 +142,38 @@ local depth = { gate: 2, panel: 0.5 };
 {
   chainLink: chainLink,
   wall: wall,
+  woodFence: woodFence,
   gate: gate,
-  templates: [chainLink.panel, chainLink.corner, wall.panel, wall.corner, doorway],
-  mapStyles: [{
-    id: gateStyle,
-    bindings: {
-      sill: { role: 'support', block: 'concrete' },
-      posts: { role: 'support', block: 'concrete' },
-      opening: { role: 'opening', block: 'air' },
+  woodGate: woodGate,
+  templates: [
+    chainLink.panel, chainLink.corner, woodFence.panel, woodFence.corner, wall.panel, wall.corner, doorway,
+  ],
+  mapStyles: [
+    {
+      id: gateStyle,
+      bindings: {
+        sill: { role: 'support', block: 'concrete' },
+        posts: { role: 'support', block: 'concrete' },
+        opening: { role: 'opening', block: 'air' },
+      },
     },
-  }],
-  mapPieces: [gatePiece],
-  mapAssemblies: [gate],
-  // An opening in a ring: a gate (`gate`, a way in, by default) or a doorway panel (`doorway`), in the `slot`th span
-  // of the north, south or east side, counted from its west or north end. `part` is 'gate' for a way into the
-  // compound and 'perimeter' for an opening in an inner ring.
-  gateAt(id, side, slot, part='gate'):: { id: id, side: side, slot: slot, part: part, template: gate.id, depth: depth.gate },
+    {
+      id: woodGateStyle,
+      bindings: {
+        sill: { role: 'support', block: 'gravel' },
+        posts: { role: 'support', block: 'planks' },
+        opening: { role: 'opening', block: 'air' },
+      },
+    },
+  ],
+  mapPieces: [gatePiece, woodGatePiece],
+  mapAssemblies: [gate, woodGate],
+  // An opening in a ring: a gate (`gate`, a way in, by default, or `woodGate` in a wooden fence) or a doorway panel
+  // (`doorway`), in the `slot`th span of the north, south or east side, counted from its west or north end. `part`
+  // is 'gate' for a way into the compound and 'perimeter' for an opening in an inner ring.
+  gateAt(id, side, slot, part='gate', opening=gate):: {
+    id: id, side: side, slot: slot, part: part, template: opening.id, depth: depth.gate,
+  },
   doorwayAt(id, side, slot):: {
     id: id, side: side, slot: slot, part: 'perimeter', template: doorway.id, depth: depth.panel,
   },

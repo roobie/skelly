@@ -170,6 +170,17 @@ export const FormSchema = strictObject({
   countLine: slotted(['count']),
 });
 
+/**
+ * How a kind of gear sits in water: dense gear drags a swimmer down, light or sealed gear holds them up, whatever the
+ * total weight. An item names its class, or takes the one claiming its category; one neither covers swims as neutral.
+ */
+export const BuoyancyClassSchema = strictObject({
+  id: Id,
+  /** Net lift in water per gram carried: positive floats, negative sinks; -1 would be infinitely dense. */
+  liftPerGram: pipe(number(), finite(), gtValue(-1)),
+  categories: optional(array(picklist(ITEM_CATEGORIES))),
+});
+
 const WearableSchema = pipe(
   strictObject({
     slot: Id,
@@ -185,6 +196,7 @@ const WearableSchema = pipe(
     encumbrance: pipe(NonNegative, maxValue(100, 'must be 0 to 100')),
     warmth: optional(pipe(NonNegative, maxValue(100, 'must be 0 to 100'))),
     wearPerDamage: optional(NonNegative),
+    sharpGroundProtection: optional(Fraction),
     protects: optional(record(Id, pipe(NonNegative, maxValue(1)))),
     /** Damage kinds that neither reach the wearer through it nor wear it (`packages/deadvox/DESIGN.md`, "Worn coverage"). */
     imperviousTo: optional(
@@ -1041,6 +1053,8 @@ export const ItemSchema = strictObject({
   ),
   /** A `forms` id: what kind of contents it is, so holders admit it without naming it. */
   form: optional(Id),
+  /** A `buoyancyClasses` id, for gear its category's class misjudges in water. */
+  buoyancy: optional(Id),
   /** A `finishes` id: the label a holder of this kind wears on its `paintable` materials. */
   labelFinish: optional(FinishId),
   /** How the contents are found: loot and stock spawn them filled in this holder, up to `count` units. */

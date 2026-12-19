@@ -1111,6 +1111,36 @@ export const weightOf = (registry: Registry, item: Item): number =>
   (item.pockets ?? []).flat().reduce((sum, p) => sum + weightOf(registry, p.item), 0) +
   (item.work?.components ?? []).reduce((sum, component) => sum + weightOf(registry, component), 0);
 
+/** The buoyancy class an item type swims with: its own, or the one claiming its category. */
+export const buoyancyClassOf = (registry: Registry, type: string) => {
+  const def = defOf(registry, type);
+  return def.buoyancy === undefined
+    ? [...registry.buoyancyClasses.values()].find((kind) => kind.categories?.includes(def.category))
+    : registry.buoyancyClasses.get(def.buoyancy);
+};
+
+const nestedItems = (item: Item): Item[] => [
+  ...Object.values(item.slots ?? {}).flatMap((child) => (child ? [child] : [])),
+  ...(item.pockets ?? []).flat().map((placed) => placed.item),
+  ...(item.work?.components ?? []),
+];
+
+/**
+ * Net grams of lift in water, negative for a pull down: the item's own mass at its class's lift, and everything
+ * inside it at theirs. What an item holds without being an item, such as liquid or rounds, swims with its holder.
+ * Gear no class covers neither pulls nor lifts, so a stack that authors no classes leaves swimming to the body alone.
+ */
+export const liftOf = (registry: Registry, item: Item): number => {
+  const nested = nestedItems(item);
+  const inside = nested.reduce((sum, child) => sum + liftOf(registry, child), 0);
+  const kind = buoyancyClassOf(registry, item.type);
+  if (!kind) {
+    return inside;
+  }
+  const own = weightOf(registry, item) - nested.reduce((sum, child) => sum + weightOf(registry, child), 0);
+  return own * kind.liftPerGram + inside;
+};
+
 const liquidWeightGrams = (registry: Registry, item: Item): number => {
   const contents = item.liquidContents;
   if (!contents || contents.kind === 'empty') {

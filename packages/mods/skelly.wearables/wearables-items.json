@@ -140,6 +140,7 @@
       "wearable": {
         "encumbrance": 8,
         "imperviousTo": ["acid"],
+        "sharpGroundProtection": 0.90000000000000002,
         "slot": "feet",
         "warmth": 5,
         "wearPerDamage": 0.0011999999999999999
@@ -204,6 +205,7 @@
       "size": [2, 3],
       "wearable": {
         "encumbrance": 4,
+        "sharpGroundProtection": 0.55000000000000004,
         "slot": "feet",
         "warmth": 2,
         "wearPerDamage": 0.0011999999999999999
@@ -535,6 +537,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "provisions",
       "category": "clothing",
       "description": "Paperbacks held together with tape.",
       "disassembly": {
