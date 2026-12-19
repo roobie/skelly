@@ -59,8 +59,13 @@ interface ReliefRule {
   /** A field whose sign picks between the pair of classes. */
   readonly split: ((x: number, z: number) => number) | undefined;
 }
-/** The rules, in order, that can decide a point. */
-type RulePlan = readonly ReliefRule[];
+/** The rules, in order, that can decide the points near a centre, and how far each input can stray from its value there. */
+interface RulePlan {
+  readonly rules: readonly ReliefRule[];
+  readonly centre: readonly [number, number];
+  /** An input's range over the points within `distance` metres of the centre, up to the plan's radius, if bounded. */
+  readonly rangeWithin: ((input: Input, distance: number) => Range) | undefined;
+}
 /** The side of the ground tiles `classAmong` checks at once: wide enough to share a check, narrow enough to be decisive. */
 const TILE_METRES = 4;
 const TILE_RADIUS_METRES = (TILE_METRES * Math.SQRT2) / 2;
@@ -231,34 +236,37 @@ const reliefClasses = (cover: CoverRules, ground: BaselineCoverData['ground']) =
     return { field, winner: field === undefined || field < 0 ? classes[0]! : classes[1]! };
   };
   /**
-   * The first of `plan`'s rules whose every band holds at a point, or undefined for none. Each input is read on its first
-   * use, since a point most rules pass over never needs the costlier ones.
+   * The first of `plan`'s rules whose every band holds at a point within the plan's radius, or undefined for none. A
+   * point nearer the centre than the radius has narrower ranges, which settle more bands, and each input still open is
+   * read on its first use, since a point most rules pass over never needs the costlier ones.
    */
-  const decide = (x: number, z: number, plan: RulePlan): ReliefRule | undefined => {
+  const decide = (x: number, z: number, { rules: ordered, centre, rangeWithin }: RulePlan): ReliefRule | undefined => {
     const values: Partial<Record<Input, number>> = {};
-    const holds = ({ when }: ReliefRule): boolean => {
-      for (const input of INPUTS) {
-        const band = when?.[input];
-        if (band === undefined) {
-          continue;
-        }
-        let value = values[input];
-        if (value === undefined) {
-          value = adjust(input, x, z, rawAt[input](x, z));
-          values[input] = value;
-        }
-        if (!within(band, value)) {
-          return false;
-        }
+    const distance = rangeWithin && Math.hypot(x - centre[0], z - centre[1]);
+    const bandHolds = (input: Input, band: Bound): boolean => {
+      const verdict = distance === undefined ? 'maybe' : bandVerdict(band, rangeWithin!(input, distance));
+      if (verdict !== 'maybe') {
+        return verdict === 'holds';
       }
-      return true;
+      let value = values[input];
+      if (value === undefined) {
+        value = adjust(input, x, z, rawAt[input](x, z));
+        values[input] = value;
+      }
+      return within(band, value);
     };
-    return plan.find(holds);
+    const holds = ({ when }: ReliefRule): boolean =>
+      INPUTS.every((input) => {
+        const band = when?.[input];
+        return band === undefined || bandHolds(input, band);
+      });
+    return ordered.find(holds);
   };
+  const everything: RulePlan = { rules, centre: [0, 0], rangeWithin: undefined };
   /** The class at a point, from every rule; an explanation reports every input. */
   const at = (x: number, z: number, explain?: Explain): string => {
     // Validation keeps a last rule without bands, which always holds.
-    const rule = decide(x, z, rules)!;
+    const rule = decide(x, z, everything)!;
     const { field, winner } = winnerOf(rule, x, z);
     if (explain) {
       const raw: Inputs = { height: heightAt(x, z), slope: gradientAt(x, z), water: waterDistance(x, z) };
@@ -282,29 +290,32 @@ const reliefClasses = (cover: CoverRules, ground: BaselineCoverData['ground']) =
     const reach = radius + step;
     const reachable = [x, z].every((metres) => withinDomain(metres, NUMERIC_DOMAIN.coordinateMetres - reach));
     if (!(inDomain && reachable)) {
-      return rules;
+      return everything;
     }
     const noise = (amount: number) => amount * SIMPLEX_NOISE2_BOUND + BOUND_SLACK;
-    const range = (value: number, perMetre: number, amount: number): Range => {
-      const spread = perMetre * radius + noise(amount);
-      return { low: value - spread, high: value + spread };
-    };
     // The slope inputs read the profile a step past the point, so its features count from there.
     const profileSlope = profileSlopeBound(layout.terrain, x, z, radius + step);
-    const gradientSlope = (Math.SQRT2 * profileSlope) / step;
-    const inputs = {
-      heightMetres: once(() => range(profile(x, z) - layout.ground, profileSlope, breakup.heightMetres)),
+    const perMetre: Readonly<Record<Input, number>> = {
+      heightMetres: profileSlope,
+      slope: (Math.SQRT2 * profileSlope) / step,
+      waterMetres: 1,
+    };
+    const centred: Readonly<Record<Input, () => number>> = {
+      heightMetres: once(() => heightAt(x, z)),
+      slope: once(() => gradientAt(x, z)),
+      waterMetres: once(() => waterDistance(x, z)),
+    };
+    const rangeWithin = (input: Input, distance: number): Range => {
+      const value = centred[input]();
+      const spread = perMetre[input] * distance + noise(breakup[input]);
       // A gradient never exceeds the profile's own steepness, which caps how far it can climb from its value here.
-      slope: once(() => {
-        const { low, high } = range(gradientAt(x, z), gradientSlope, breakup.slope);
-        return { low, high: Math.min(high, Math.SQRT2 * profileSlope + noise(breakup.slope)) };
-      }),
-      waterMetres: once(() => range(waterDistance(x, z), 1, breakup.waterMetres)),
+      const cap = input === 'slope' ? Math.SQRT2 * profileSlope + noise(breakup.slope) : Number.POSITIVE_INFINITY;
+      return { low: value - spread, high: Math.min(value + spread, cap) };
     };
     // A plan's rules keep only their open bands, so a point never reads an input the range settles.
     const possible: ReliefRule[] = [];
     for (const rule of rules) {
-      const when = openBands(rule.when, (input) => inputs[input]());
+      const when = openBands(rule.when, (input) => rangeWithin(input, radius));
       if (when === 'fails') {
         continue;
       }
@@ -313,7 +324,7 @@ const reliefClasses = (cover: CoverRules, ground: BaselineCoverData['ground']) =
         break;
       }
     }
-    return possible;
+    return { rules: possible, centre: [x, z], rangeWithin };
   };
   /** The class `plan`'s first rule to hold gives a point, or undefined where none of them holds. */
   const classIn = (x: number, z: number, plan: RulePlan): string | undefined => {
@@ -373,8 +384,8 @@ export function createBaselineCover(data: BaselineCoverData) {
       wanted.has(classes[0]!) || (split !== undefined && wanted.has(classes[1]!));
     const planTile = (tx: number, tz: number): RulePlan | undefined => {
       const plan = relief.planNear((tx + 0.5) * TILE_METRES, (tz + 0.5) * TILE_METRES, TILE_RADIUS_METRES);
-      const decisive = plan.slice(0, plan.findLastIndex(givesWanted) + 1);
-      return regional || decisive.length > 0 ? decisive : undefined;
+      const decisive = plan.rules.slice(0, plan.rules.findLastIndex(givesWanted) + 1);
+      return regional || decisive.length > 0 ? { ...plan, rules: decisive } : undefined;
     };
     const lookUp = (tx: number, tz: number): RulePlan | undefined => {
       let column = planned.get(tx);
