@@ -168,19 +168,23 @@ const PAIRS = [
     jsonnet: 'packages/deadvox/mods/skelly.deadvox.scenario.holdout/holdout-perimeter.libsonnet',
     typescript: () => import('../packages/deadvox/mods/skelly.deadvox.scenario.holdout/holdout-perimeter.ts'),
     cases: [
-      [
-        [1, 3],
-        [24, 32],
-      ],
+      [[1, 3], [24, 32], 'chainLink'],
+      [[1, 3], [24, 32], 'woodFence'],
     ],
-    jsonnetCall: ([at, size]) => `lib.ring('yard_', lib.chainLink, ${at}, ${size}, [
-      lib.gateAt('entry', 's', 2), lib.gateAt('rear', 'n', 1, 'perimeter'), lib.doorwayAt('staff', 'e', 3)])`,
-    typescriptCall: (lib, [at, size]) =>
-      lib.chainLinkRing('yard_', at, size, [
-        lib.gateAt('entry', 's', 2),
-        lib.gateAt('rear', 'n', 1, 'perimeter'),
+    jsonnetCall: ([at, size, barrier]) => `local wood = ${barrier} == 'woodFence';
+      local gate = if wood then lib.woodGate else lib.gate;
+      lib.ring('yard_', if wood then lib.woodFence else lib.chainLink, ${at}, ${size}, [
+        lib.gateAt('entry', 's', 2, 'gate', gate), lib.gateAt('rear', 'n', 1, 'perimeter', gate),
+        lib.doorwayAt('staff', 'e', 3)])`,
+    typescriptCall: (lib, [at, size, barrier]) => {
+      const wood = barrier === 'woodFence';
+      const gate = wood ? 'wood_gate' : 'perimeter_gate';
+      return (wood ? lib.woodFenceRing : lib.chainLinkRing)('yard_', at, size, [
+        lib.gateAt('entry', 's', 2, 'gate', gate),
+        lib.gateAt('rear', 'n', 1, 'perimeter', gate),
         lib.doorwayAt('staff', 'e', 3),
-      ]),
+      ]);
+    },
   },
   {
     jsonnet: 'tools/jsonnet/lib/furniture-shape.libsonnet',
