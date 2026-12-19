@@ -88,6 +88,40 @@ export async function waitForFrames({
 }
 
 /**
+ * Runs every cleanup step, then fails as the run did. A run's own error carries its evidence, such as a stall
+ * report naming its profile, so a cleanup failure joins it rather than replacing it; after a successful run, a
+ * cleanup failure is the run's failure.
+ * @param {{ error: unknown } | undefined} failed The run's own failure, if it failed.
+ * @param {(() => Promise<unknown>)[]} cleanups
+ */
+export async function cleanUpAfter(failed, cleanups) {
+  /** @type {unknown[]} */
+  const failures = [];
+  for (const cleanup of cleanups) {
+    try {
+      // biome-ignore lint/performance/noAwaitInLoops: a step may need the previous one done, as a trace before its page.
+      await cleanup();
+    } catch (failure) {
+      failures.push(failure);
+    }
+  }
+  if (failed && failures.length > 0) {
+    const { error } = failed;
+    throw new AggregateError(
+      [error, ...failures],
+      `${error instanceof Error ? error.message : String(error)} (cleanup also failed)`,
+      { cause: error },
+    );
+  }
+  if (failed) {
+    throw failed.error;
+  }
+  if (failures.length > 0) {
+    throw failures.length === 1 ? failures[0] : new AggregateError(failures, 'Cleanup failed');
+  }
+}
+
+/**
  * @template Value, Late
  * @param {Promise<Value>} work
  * @param {Promise<never>} pageFailed

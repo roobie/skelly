@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { mock, test } from 'node:test';
 import { runInNewContext } from 'node:vm';
 import { install } from './perf-baseline-browser.mjs';
-import { waitForFrames, watchPageErrors } from './perf-baseline-page.mjs';
+import { cleanUpAfter, waitForFrames, watchPageErrors } from './perf-baseline-page.mjs';
 import { distribution, rankProfile, summarize } from './perf-baseline-stats.mjs';
 import { startTrace } from './perf-baseline-trace.mjs';
 
@@ -341,6 +341,28 @@ test('a page failure during the diagnosis wins over the stall report', async () 
     diagnoseDeadlineMs: 1000,
   });
   assert.equal(error, failure);
+});
+
+test('a run that fails keeps its own error through a failing cleanup, and later cleanups still run', async () => {
+  const stall = new Error('Fewer than 300 frames: CPU profile out/route-cpu-1-stall-300.cpuprofile');
+  const traceLost = new Error('trace data lost');
+  let closed = false;
+  const error = await cleanUpAfter({ error: stall }, [
+    () => Promise.reject(traceLost),
+    () => {
+      closed = true;
+      return Promise.resolve();
+    },
+  ]).then(
+    () => {
+      throw new Error('the cleanup resolved');
+    },
+    (rejection) => /** @type {AggregateError} */ (rejection),
+  );
+  assert.equal(error.cause, stall);
+  assert.ok(error.message.startsWith(stall.message));
+  assert.deepEqual(error.errors, [stall, traceLost]);
+  assert.equal(closed, true);
 });
 
 test('nearest-rank percentiles do not mutate samples', () => {

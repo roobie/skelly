@@ -7,7 +7,7 @@ import { build, preview } from 'vite';
 import { readHash, writeHash } from '../src/hashState.ts';
 import { gameUrl, inlineStartMod } from '../test/browser/gameUrl.mjs';
 import { hostGpuArgs } from '../test/browser/stage-mode.mjs';
-import { waitForFrames, watchPageErrors } from './perf-baseline-page.mjs';
+import { cleanUpAfter, waitForFrames, watchPageErrors } from './perf-baseline-page.mjs';
 import { rankProfile, summarize } from './perf-baseline-stats.mjs';
 import { traceCapture } from './perf-baseline-trace.mjs';
 
@@ -395,6 +395,8 @@ try {
     }, route.spawnCount);
     const tracePath = traceSession ? `${route.id}-${mode}-${repeat}.trace.json` : null;
     const trace = traceCapture(traceSession, resolve(out, tracePath ?? 'unused'), config.traceCategories);
+    /** @type {{ error: unknown } | undefined} */
+    let failed;
     try {
       await page.goto(routeUrl(origin, route));
       await waitFor(() => document.querySelector('#go')?.getAttribute('aria-disabled') === 'false', null, {
@@ -542,15 +544,15 @@ try {
         `END ${repeat} ${route.id} ${mode}: GPU ${summary.wholeFrameGpuMs?.p50}, interval ${summary.frameIntervalMs.p50}`,
       );
       await writeFile(resolve(out, 'baseline.json'), JSON.stringify(result, null, 2));
-    } finally {
-      try {
-        await trace.stop();
-      } finally {
-        // Closing the page ends the session anyway, so a failed detach must not replace the run's own error.
-        await cdp?.detach().catch(() => undefined);
-        await page.close();
-      }
+    } catch (error) {
+      failed = { error };
     }
+    await cleanUpAfter(failed, [
+      () => trace.stop(),
+      // Closing the page ends the session anyway, so a failed detach is not a failure of its own.
+      async () => await cdp?.detach().catch(() => undefined),
+      () => page.close(),
+    ]);
   }
   for (let repeat = 1; repeat <= config.repeats; repeat++) {
     const schedule = routes.flatMap((route) => config.modes.map((mode) => ({ route, mode })));
