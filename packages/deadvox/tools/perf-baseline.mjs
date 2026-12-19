@@ -50,6 +50,8 @@ import { traceCapture } from './perf-baseline-trace.mjs';
 
 const { chromium, errors: playwrightErrors } = await import('playwright');
 const softwareRenderer = /swiftshader|llvmpipe|software|lavapipe/i;
+// A stalled frame takes about a second, so a few seconds hold several whole frames.
+const stallProfileMs = 4000;
 
 /**
  * @param {string} pageOrigin
@@ -323,16 +325,50 @@ try {
           }),
         pageFailed,
         probeDeadlineMs: 5000,
-        report: (stall, cause) =>
+        // Frames that tick but slowly are the stall only some hardware shows; a hidden window ticks none.
+        diagnose: (stall) => (stall.animationFramesInProbe > 0 ? profileStall(page, count) : undefined),
+        diagnoseDeadlineMs: stallProfileMs + 10_000,
+        report: (stall, cause, diagnosis) =>
           new Error(
             `Fewer than ${count} frames in ${config.timeoutMs} ms: ${
               stall === 'unanswered'
                 ? 'the page did not answer a probe, so its event loop is stalled'
                 : JSON.stringify(stall)
-            }`,
+            }${diagnosis ? `; ${diagnosis}` : ''}`,
             { cause },
           ),
       });
+    /**
+     * The main thread's idle share separates the two slow-frame causes a CPU profile can tell apart: busy script or
+     * collection on the main thread, or a main thread waiting on the GPU process or compositor.
+     * @param {Page} stalled
+     * @param {number} count
+     */
+    const profileStall = async (stalled, count) => {
+      const name = resolve(out, `${route.id}-${mode}-${repeat}-stall-${count}`);
+      const session = await stalled.context().newCDPSession(stalled);
+      /** @type {Parameters<typeof rankProfile>[0]} */
+      let profile;
+      try {
+        await session.send('Profiler.enable');
+        await session.send('Profiler.start');
+        await new Promise((done) => setTimeout(done, stallProfileMs));
+        ({ profile } = await session.send('Profiler.stop'));
+      } finally {
+        await session.detach();
+      }
+      await writeFile(`${name}.cpuprofile`, JSON.stringify(profile));
+      await stalled.screenshot({ path: `${name}.png` });
+      const ranking = rankProfile(profile);
+      const shares = ranking.categories
+        .filter((category) => category.share >= 0.05)
+        .map((category) => `${category.name} ${Math.round(category.share * 100)}%`)
+        .join(', ');
+      const idle = ranking.categories.find((category) => category.name === 'idle')?.share ?? 0;
+      return `CPU profile ${name}.cpuprofile and screenshot ${name}.png; main thread over ${Math.round(ranking.sampledMs)} ms: ${shares}${
+        idle >= 0.5 ? ' (mostly idle, so frames wait outside the main thread: GPU process or compositor)' : ''
+      }`;
+    };
     await page.addInitScript((count) => {
       globalThis.addEventListener('mousemove', (event) => event.stopImmediatePropagation(), true);
       if (count) {

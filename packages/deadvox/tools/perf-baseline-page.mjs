@@ -24,6 +24,10 @@ export function watchPageErrors(page, onError) {
 /**
  * Waits for frames, and when only that wait times out, asks the page why. A stalled renderer never answers, so the
  * probe has a deadline of its own here in Node; a page failure stays authoritative throughout.
+ *
+ * A stall seen only on hardware we cannot reach must explain itself from one run, so an answered probe may start a
+ * diagnosis that captures evidence. That diagnosis has its own deadline, and its failure or lateness is only noted:
+ * the stall stays the error.
  * @template Stall
  * @param {object} wait
  * @param {() => Promise<unknown>} wait.frames Settles when enough frames were recorded.
@@ -31,9 +35,21 @@ export function watchPageErrors(page, onError) {
  * @param {() => Promise<Stall>} wait.probe Asks the page what it is doing.
  * @param {Promise<never>} wait.pageFailed Rejects with the first page error.
  * @param {number} wait.probeDeadlineMs
- * @param {(stall: Stall | 'unanswered', cause: unknown) => Error} wait.report
+ * @param {(stall: Stall) => Promise<string> | undefined} [wait.diagnose] Captures evidence of an answered stall and
+ *   describes it, or returns nothing when the stall needs none.
+ * @param {number} [wait.diagnoseDeadlineMs]
+ * @param {(stall: Stall | 'unanswered', cause: unknown, diagnosis?: string) => Error} wait.report
  */
-export async function waitForFrames({ frames, isWaitTimeout, probe, pageFailed, probeDeadlineMs, report }) {
+export async function waitForFrames({
+  frames,
+  isWaitTimeout,
+  probe,
+  pageFailed,
+  probeDeadlineMs,
+  diagnose,
+  diagnoseDeadlineMs = 0,
+  report,
+}) {
   // The class of an error is judged only on the frames wait's own rejection: a page failure can arrive as the same
   // class, since the driver rebuilds page errors named TimeoutError as its own.
   const waited = Promise.resolve()
@@ -51,17 +67,42 @@ export async function waitForFrames({ frames, isWaitTimeout, probe, pageFailed, 
   if (!timedOut) {
     return;
   }
+  const stall = /** @type {Stall | 'unanswered'} */ (
+    await withDeadline(probe(), pageFailed, probeDeadlineMs, 'unanswered')
+  );
+  const diagnosing = stall === 'unanswered' ? undefined : diagnose?.(stall);
+  const diagnosis =
+    diagnosing &&
+    (await withDeadline(
+      diagnosing.catch((failure) => `diagnosis failed: ${failure instanceof Error ? failure.message : failure}`),
+      pageFailed,
+      diagnoseDeadlineMs,
+      `diagnosis did not finish within ${diagnoseDeadlineMs} ms`,
+    ));
+  throw report(stall, error, diagnosis);
+}
+
+/**
+ * @template Value, Late
+ * @param {Promise<Value>} work
+ * @param {Promise<never>} pageFailed
+ * @param {number} deadlineMs
+ * @param {Late} late
+ * @returns {Promise<Value | Late>}
+ */
+async function withDeadline(work, pageFailed, deadlineMs, late) {
   /** @type {ReturnType<typeof setTimeout> | undefined} */
   let timer;
   try {
-    const stall = await Promise.race([
-      probe(),
+    return await Promise.race([
+      work,
       pageFailed,
-      new Promise((done) => {
-        timer = setTimeout(() => done('unanswered'), probeDeadlineMs);
-      }),
+      /** @type {Promise<Late>} */ (
+        new Promise((done) => {
+          timer = setTimeout(() => done(late), deadlineMs);
+        })
+      ),
     ]);
-    throw report(/** @type {Stall | 'unanswered'} */ (stall), error);
   } finally {
     clearTimeout(timer);
   }

@@ -259,6 +259,48 @@ test('a wait timeout reports what the probe found', async () => {
   assert.equal((await frameWait({})).message, 'stall: answered');
 });
 
+/** @param {unknown} stall @param {unknown} _cause @param {string} [diagnosis] */
+const reportDiagnosis = (stall, _cause, diagnosis) => new Error(`stall: ${stall}; ${diagnosis}`);
+
+test('an answered stall is diagnosed and an unanswered one is not', async () => {
+  const diagnose = () => Promise.resolve('profile written');
+  assert.equal((await frameWait({ diagnose, report: reportDiagnosis })).message, 'stall: answered; profile written');
+  const unanswered = await frameWait({
+    probe: () => new Promise(() => undefined),
+    probeDeadlineMs: 10,
+    diagnose,
+    report: reportDiagnosis,
+  });
+  assert.equal(unanswered.message, 'stall: unanswered; undefined');
+});
+
+test('a diagnosis that fails or never settles still reports the stall', async () => {
+  const failed = await frameWait({ diagnose: () => Promise.reject(new Error('no CDP')), report: reportDiagnosis });
+  assert.equal(failed.message, 'stall: answered; diagnosis failed: no CDP');
+  const late = await frameWait({
+    diagnose: () => new Promise(() => undefined),
+    diagnoseDeadlineMs: 10,
+    report: reportDiagnosis,
+  });
+  assert.equal(late.message, 'stall: answered; diagnosis did not finish within 10 ms');
+});
+
+test('a page failure during the diagnosis wins over the stall report', async () => {
+  const failure = new Error('Shader Error');
+  /** @type {PromiseWithResolvers<never>} */
+  const { promise: pageFailed, reject } = Promise.withResolvers();
+  pageFailed.catch(() => undefined);
+  const error = await frameWait({
+    pageFailed,
+    diagnose: () => {
+      reject(failure);
+      return new Promise(() => undefined);
+    },
+    diagnoseDeadlineMs: 1000,
+  });
+  assert.equal(error, failure);
+});
+
 test('nearest-rank percentiles do not mutate samples', () => {
   const samples = [40, 10, 30, 20];
   assert.deepEqual(distribution(samples), { count: 4, mean: 25, p50: 20, p95: 40, p99: 40 });
