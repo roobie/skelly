@@ -92,8 +92,8 @@ import { createNightVisionFlareUpdate } from './nightVisionFlare.ts';
 import { clearOwnCamera } from './ownCamera.ts';
 import { FLAT_GROUND, type PileGround, PileMeshes } from './piles.ts';
 import { PlacementGhost } from './placementGhost.ts';
-import { PlantInstruments } from './plantInstruments.ts';
 import { type FigureSeat, PlayerMeshes } from './playerFigure.ts';
+import { PowerInstruments } from './powerInstruments.ts';
 import type { RagdollConfig } from './ragdoll.ts';
 import { PLAYER_SELF_MASK_LAYER } from './shadowFlags.ts';
 import { ShadowPrograms } from './shadowPrograms.ts';
@@ -524,7 +524,7 @@ export const createPlayView = (
   );
   const pieceFalls = engine.entities.falls.reader();
   const terrainFalls = engine.simulationWorld.falls.reader();
-  const instruments = new PlantInstruments(s, claimed(registry.inventory, 'player')!.conditionBands, meshes);
+  const instruments = new PowerInstruments(s, claimed(registry.inventory, 'player')!.conditionBands, meshes);
   const corpses = new CorpseFigures(s, registry, models, { reveal: meshes, ground: restingGround });
   const carriedPiece = new CarriedPiece(
     inventory.entities,

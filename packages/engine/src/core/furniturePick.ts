@@ -1,13 +1,20 @@
 import type { BlockEntities, BlockEntity } from './blockEntities.ts';
 import { type DoorPanelBox, isBodyDoor, panelFor } from './blockEntities.ts';
 import type { Vec3 } from './coords.ts';
-import { casingBoxes, POWER_SWITCH_PART, powerSwitchBoxes, type WorldBox } from './plantInstruments.ts';
+import {
+  CHARGER_START_PART,
+  casingBoxes,
+  chargerStartBoxes,
+  POWER_SWITCH_PART,
+  powerSwitchBoxes,
+  type WorldBox,
+} from './powerInstruments.ts';
 import { type RayAt, type RayHit, raycast } from './raycast.ts';
 import type { FurnitureDef } from './schema.ts';
 import { type WindowPart, windowParts } from './windowParts.ts';
 
 /** A part of a piece picked by its own boxes, so a use can name it. */
-export type FurniturePart = WindowPart['kind'] | typeof POWER_SWITCH_PART;
+export type FurniturePart = WindowPart['kind'] | typeof POWER_SWITCH_PART | typeof CHARGER_START_PART;
 
 const rotateToPanel = ([x, y, z]: Vec3, angle: number): Vec3 => {
   const c = Math.cos(angle);
@@ -100,16 +107,17 @@ interface PanelRay {
 }
 
 /**
- * How far a ray travels to a housing's power switch, unless the housing's casing comes first. A switch can stand inside
- * the housing's own cells, so only the drawn casing tells a ray at its face from one through the housing.
+ * How far a ray travels to one of a housing's controls (its power switch or a charger's START button), unless the
+ * housing's casing comes first. A control can stand inside the housing's own cells, so only the drawn casing tells a ray
+ * at its face from one through the housing.
  */
-const switchDistance = (
+const controlDistance = (
   entity: BlockEntity,
   definition: FurnitureDef,
+  controls: readonly WorldBox[],
   { originMetres, direction, maxDistanceMetres, blockSize }: PanelRay,
 ): number | undefined => {
-  const switches = powerSwitchBoxes(entity, definition);
-  if (switches.length === 0) {
+  if (controls.length === 0) {
     return undefined;
   }
   const nearest = (boxes: readonly WorldBox[]) =>
@@ -120,7 +128,7 @@ const switchDistance = (
           Number.POSITIVE_INFINITY,
       ),
     );
-  const distance = nearest(switches);
+  const distance = nearest(controls);
   return distance < nearest(casingBoxes(entity, definition)) ? distance : undefined;
 };
 
@@ -147,7 +155,14 @@ const nearestPanelHit = ({ entities, ...ray }: PanelRay & { entities: BlockEntit
         part: kind,
         distance: rayPanelDistance(box, originMetres, direction, maxDistanceMetres),
       })),
-      { part: POWER_SWITCH_PART, distance: switchDistance(entity, definition, ray) },
+      {
+        part: POWER_SWITCH_PART,
+        distance: controlDistance(entity, definition, powerSwitchBoxes(entity, definition), ray),
+      },
+      {
+        part: CHARGER_START_PART,
+        distance: controlDistance(entity, definition, chargerStartBoxes(entity, definition), ray),
+      },
     ];
     for (const { part, distance } of hits) {
       if (distance !== undefined && (!nearest || distance < nearest.distance)) {

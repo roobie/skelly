@@ -4,7 +4,7 @@ import { FixedLootItem, GroundLootSupplySchema } from './templates.ts';
 
 export const ActorOutfitSchema = strictObject({
   id: Id,
-  worn: optional(record(Id, omit(FixedLootItem, ['count', 'placement', 'key']))),
+  worn: optional(record(Id, omit(FixedLootItem, ['count', 'placement', 'key', 'charging']))),
   carried: optional(GroundLootSupplySchema),
 });
 
