@@ -28,6 +28,10 @@ const hitBuild = buildRegistry([
     data: JSON.parse(readFileSync(join('../mods/skelly.wearables', wearables), 'utf8')) as unknown,
   },
   {
+    source: 'buoyancy.json',
+    data: JSON.parse(readFileSync('../mods/skelly.inventory/buoyancy.json', 'utf8')) as unknown,
+  },
+  {
     source: wearableModels,
     data: JSON.parse(readFileSync(join('../mods/skelly.wearables', wearableModels), 'utf8')) as unknown,
   },

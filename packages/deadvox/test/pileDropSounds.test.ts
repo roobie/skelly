@@ -109,6 +109,7 @@ const fixture = () => {
       data: {
         sounds: [...admitted.sounds.values()],
         soundFamilies: [...admitted.soundFamilies.values()],
+        buoyancyClasses: [...admitted.buoyancyClasses.values()],
         models: [admitted.models.get(part.model!)!],
       },
     },
