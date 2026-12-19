@@ -1,5 +1,5 @@
 import { ContentFileSchema } from '@skelly/engine/internal/core/schema.ts';
-import { createPlantInstrument } from '@skelly/presentation/internal/render/plantInstruments.ts';
+import { createPlantInstrument } from '@skelly/presentation/internal/render/powerInstruments.ts';
 import { housingFaults } from '@skelly/presentation/internal/ui/housingFaults.ts';
 import {
   AmbientLight,
@@ -26,6 +26,9 @@ import type { PlayTestHandle } from './playTestHandle.ts';
 export function plantInstrumentsProof() {
   const look = parse(ContentFileSchema, fixture).furniture!.find((definition) => definition.power?.instruments)!.power!
     .instruments!;
+  if (look.kind !== 'plant') {
+    throw new Error('The instrument fixture holds a plant look');
+  }
   const bands = parse(ContentFileSchema, inventoryContent).inventory![0]!.conditionBands;
   const instrument = createPlantInstrument(look, bands);
   const renderer = new WebGLRenderer();
@@ -50,7 +53,7 @@ export function plantInstrumentsProof() {
     return brightness;
   };
   const band = bands.find((entry) => look.dial.bands[entry.word] !== undefined)!;
-  const reading = { enabled: true, producing: true, band, failures: [], load: 0 };
+  const reading = { kind: 'plant' as const, enabled: true, producing: true, band, failures: [], load: 0 };
   try {
     instrument.update(reading, 0);
     const runningDark = sample();
@@ -69,6 +72,7 @@ export function plantInstrumentsProof() {
     const nonEmittingDark = sample();
     instrument.run.visible = true;
     const stopped = {
+      kind: 'plant' as const,
       enabled: true,
       producing: false,
       band: undefined,
@@ -104,10 +108,19 @@ export function plantInstrumentFixtureProof({ session, engine }: PlayTestHandle)
   return rows.map((entity) => {
     const look = inventory.entities.defOf(entity).power!.instruments!;
     const reading = power?.instruments(entity);
-    const group = engine.scene.getObjectByName(`plant-instrument:${entity.uid}`);
+    const group = engine.scene.getObjectByName(`power-instrument:${entity.uid}`);
     const run = group?.getObjectByName('run');
     const pin = group?.getObjectByName('pin');
-    if (!(reading && group && pin && run instanceof Mesh && run.material instanceof MeshLambertMaterial)) {
+    if (
+      !(
+        look.kind === 'plant' &&
+        reading?.kind === 'plant' &&
+        group &&
+        pin &&
+        run instanceof Mesh &&
+        run.material instanceof MeshLambertMaterial
+      )
+    ) {
       throw new Error('An instrument projection or scene object is missing');
     }
     const step = reading.producing ? look.dial.bands[reading.band!.word]! : look.dial.stoppedStep;

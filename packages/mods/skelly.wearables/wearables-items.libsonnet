@@ -45,6 +45,7 @@ local disassembly(timeGameMinutes, yields) = { timeGameMinutes: timeGameMinutes,
       "size": [2, 3],
       "wearable": {
         "slot": "feet",
+        sharpGroundProtection: 0.9,
         "encumbrance": 8,
         "warmth": 5,
         "wearPerDamage": 0.0012,
@@ -62,6 +63,7 @@ local disassembly(timeGameMinutes, yields) = { timeGameMinutes: timeGameMinutes,
       "size": [2, 3],
       "wearable": {
         "slot": "feet",
+        sharpGroundProtection: 0.55,
         "encumbrance": 4,
         "warmth": 2,
         "wearPerDamage": 0.0012

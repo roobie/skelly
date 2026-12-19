@@ -21,6 +21,7 @@ export interface Body {
 
 /** Physical constants in block units (convert from metres with the block size). */
 export interface PhysicsParams {
+  onGroundEntry?: ((cell: Vec3) => void) | undefined;
   /** Blocks per second squared. */
   gravity: number;
   /** Tallest ledge a grounded body walks up without jumping, in blocks. 0 disables. */
@@ -399,6 +400,7 @@ const moveAgainstSolids = (body: Body, axis: Axis, delta: number, collision: Col
 
 /** What a horizontal move needs besides the axis and distance. */
 interface MoveContext extends CollisionContext {
+  observe?: (() => void) | undefined;
   body: Body;
   stepHeight: number;
   grounded: boolean;
@@ -520,10 +522,41 @@ const walkSubstep = (ctx: MoveContext, shape: BodyShape | undefined, dx: number,
   const { body } = ctx;
   const from = [body.pos[0], body.pos[2]] as const;
   moveHorizontal(ctx, 0, dx);
+  if (dx !== 0 && dz !== 0) {
+    ctx.observe?.();
+  }
   moveHorizontal(ctx, 2, dz);
   if (body.onGround) {
     body.onGround = groundProbe(body, shape, ctx) || followsSlopeDown(body, from, ctx);
   }
+};
+
+export const observeGroundEntries = (body: Body, isSolid: SolidAt, { slopes, onGroundEntry }: PhysicsParams) => {
+  if (!onGroundEntry) {
+    return;
+  }
+  const supportedCell = (): Vec3 | undefined => {
+    if (!body.onGround || body.buried) {
+      return undefined;
+    }
+    const [x, y, z] = body.pos.map(Math.floor) as Vec3;
+    if (isSolid(x, y - 1, z) && (body.pos[1] - y <= 2 * CONTACT_SKIN || slopes?.(x, y, z))) {
+      return [x, y, z];
+    }
+    // The leading edge can already rest on the upper block while the centre is still over the ramp.
+    if (slopes?.(x, y - 1, z) && body.pos[1] - y <= 2 * CONTACT_SKIN) {
+      return [x, y - 1, z];
+    }
+    return undefined;
+  };
+  let previous = supportedCell();
+  return () => {
+    const next = supportedCell();
+    if (next?.some((value, axis) => previous?.[axis] !== value)) {
+      onGroundEntry(next);
+    }
+    previous = next;
+  };
 };
 
 /** Applies gravity and velocity, returning downward terrain impact speed in blocks per second (zero without impact). */
@@ -535,6 +568,7 @@ export const stepBody = (body: Body, dt: number, isSolid: SolidAt, params: Physi
   const obstacles = params.obstacles ?? [];
   const { shapeOf, terrainShapeOf, slopes } = params;
   const shape = shapeOf?.(body) ?? terrainShapeOf?.(body);
+  const observe = observeGroundEntries(body, isSolid, params);
   const wasGrounded = body.onGround;
   body.vel[1] -= params.gravity * dt;
   const largest = Math.max(...body.vel.map((v) => Math.abs(v * dt)));
@@ -555,10 +589,13 @@ export const stepBody = (body: Body, dt: number, isSolid: SolidAt, params: Physi
       landingSpeed = Math.max(landingSpeed, downwardSpeed);
       body.onGround = true;
     }
+    // A landing can leave its cell in the horizontal part of this same substep.
+    observe?.();
     const ctx: MoveContext = {
       body,
       isSolid,
       stepHeight: params.stepHeight,
+      observe,
       grounded: params.braced === true || wasGrounded || body.onGround,
       bodies: obstacles,
       shapeOf,
@@ -567,6 +604,7 @@ export const stepBody = (body: Body, dt: number, isSolid: SolidAt, params: Physi
       slopes,
     };
     walkSubstep(ctx, shape, body.vel[0] * h, body.vel[2] * h);
+    observe?.();
   }
   return landingSpeed;
 };
@@ -581,6 +619,7 @@ export const stepBodyHorizontal = (
     return;
   }
   const { dx, dz, isSolid, params } = movement;
+  const observe = observeGroundEntries(body, isSolid, params);
   const { shapeOf, terrainShapeOf, slopes } = params;
   const shape = shapeOf?.(body) ?? terrainShapeOf?.(body);
   const largest = Math.max(Math.abs(dx), Math.abs(dz));
@@ -591,12 +630,14 @@ export const stepBodyHorizontal = (
       isSolid,
       stepHeight: params.stepHeight,
       grounded: body.onGround,
+      observe,
       bodies: params.obstacles ?? [],
       shapeOf,
       terrainShapeOf,
       slopes,
     };
     walkSubstep(ctx, shape, dx / substeps, dz / substeps);
+    observe?.();
   }
 };
 
@@ -662,6 +703,7 @@ const separateOnOtherAxis = ({
 };
 
 interface PairContext extends CollisionContext {
+  afterPush?: ((body: Body) => void) | undefined;
   /** Whether the pair overlaps by its shapes or only by its boxes; pushes always clip by shape. */
   meetShapes: boolean;
 }
@@ -686,6 +728,8 @@ const separatePair = (first: Body, second: Body, maxPushBlocks: number, collisio
   const direction = component === 0 ? 1 : Math.sign(component);
   const push = Math.min(overlap / 2, maxPushBlocks);
   const [firstMoved, secondMoved] = pushPairAlongAxis({ first, second, axis, direction, push, collision });
+  collision.afterPush?.(first);
+  collision.afterPush?.(second);
   if (firstMoved < push - CONTACT_SKIN || secondMoved < push - CONTACT_SKIN) {
     separateOnOtherAxis({
       first,
@@ -698,10 +742,13 @@ const separatePair = (first: Body, second: Body, maxPushBlocks: number, collisio
       maxPushBlocks,
       collision,
     });
+    collision.afterPush?.(first);
+    collision.afterPush?.(second);
   }
 };
 
 interface Separation {
+  afterPush?: ((body: Body) => void) | undefined;
   dt: number;
   isSolid: SolidAt;
   blockSize: number;
@@ -725,6 +772,7 @@ export const separateBodyPair = ({
   obstacles = [],
   shapeOf,
   terrainShapeOf,
+  afterPush,
 }: Separation & { first: Body; second: Body }): void => {
   separatePair(first, second, dt / blockSize, {
     isSolid,
@@ -732,6 +780,7 @@ export const separateBodyPair = ({
     shapeOf,
     terrainShapeOf,
     meetShapes: true,
+    afterPush,
   });
 };
 
@@ -744,6 +793,7 @@ export const separateBodies = ({
   obstacles = [],
   shapeOf,
   terrainShapeOf,
+  afterPush,
 }: Separation & { bodies: readonly Body[] }): void => {
   const clear: ClearCells = new Map();
   const collision: PairContext = {
@@ -752,6 +802,7 @@ export const separateBodies = ({
     shapeOf,
     terrainShapeOf,
     meetShapes: false,
+    afterPush,
     clear,
   };
   for (let i = 0; i < bodies.length; i++) {

@@ -5,7 +5,7 @@ import { commitRuin, planRuin, ruinFurniture } from '@skelly/engine/internal/cor
 import { drainBurnLight, toggleLight } from '@skelly/engine/internal/core/lights.ts';
 import { type ColumnSource, type FurnitureSpawn, SupplyFootprints } from '@skelly/engine/internal/core/site.ts';
 import { gameSeconds, simSeconds } from '@skelly/engine/internal/core/time.ts';
-import { Inventory, PILE_GRID } from '@skelly/engine/inventory';
+import { batteryEnergy, Inventory, PILE_GRID } from '@skelly/engine/inventory';
 import { decodeSave } from '@skelly/engine/save';
 import { CHUNK, createTerrainEvaluator, makeScale, toChunk, type Vec3 } from '@skelly/engine/world';
 import { contentLookup } from '@skelly/presentation/ui';
@@ -18,6 +18,10 @@ import { capture, createRuntime, encodeFixture, formatVersion } from './snapshot
 const shelf: EntitySpec = { type: 'supply_fixture_shelf', pos: [CHUNK - 1, 2, 3], size: [3, 1, 1], facing: 'n' };
 const second: EntitySpec = { ...shelf, pos: [CHUNK + 4, 2, 3] };
 const loot = { type: 'supply_fixture_stock', count: 1, condition: 0.6 };
+const cell = { type: 'supply_fixture_cell', count: 1, condition: 0.6 };
+const chargerSpec: EntitySpec = { ...second, type: 'supply_fixture_charger', size: [1, 1, 1] };
+const storePiece = 'supply_fixture_store_piece';
+const storeSpec: EntitySpec = { ...second, type: storePiece };
 const ground = {
   ...fixtureLootPoint({ kind: 'fixed', items: [{ item: loot.type, count: 1 }] }),
   id: 'supply_fixture_ground',
@@ -54,13 +58,51 @@ const registryFixture = () => {
     material: FIXTURE_MATERIAL,
     container: { pockets: [{ grid: [4, 2], handlingSimSeconds: simSeconds(0.1) }] },
   });
+  registry.items.set(cell.type, {
+    ...registry.items.get(loot.type)!,
+    id: cell.type,
+    category: 'battery',
+    // Ten microjoules, so half a charge is an exact five.
+    consumable: { capacity: 1, rechargeable: { microjoulesPerCharge: 10 } },
+  });
+  registry.furniture.set(chargerSpec.type, {
+    ...registry.furniture.get(shelf.type)!,
+    id: chargerSpec.type,
+    size: chargerSpec.size,
+    container: {
+      pockets: [{ grid: [1, 1], handlingSimSeconds: simSeconds(0.1) }],
+      accepts: [cell.type],
+      maxCount: 1,
+    },
+    charger: { pocket: 0, efficiency: 1 },
+    power: { device: 'supply_fixture_load', fuelLitres: 0, enabled: true },
+  });
+  registry.furniture.set(storePiece, {
+    ...registry.furniture.get(shelf.type)!,
+    id: storePiece,
+    power: { device: 'supply_fixture_store', fuelLitres: 0, enabled: true },
+  });
+  registry.powerDevices.set('supply_fixture_load', {
+    id: 'supply_fixture_load',
+    kind: 'consumer',
+    priority: 2,
+    demandWatts: 4,
+  });
+  registry.powerDevices.set('supply_fixture_store', {
+    id: 'supply_fixture_store',
+    kind: 'battery',
+    priority: 0,
+    capacityWh: 10,
+    chargeEfficiency: 0.9,
+    dischargeEfficiency: 0.9,
+  });
   return registry;
 };
 const fixture = () => {
   const registry = registryFixture();
   const inventory = new Inventory(registry);
   const consumed = new Set<string>();
-  const owner = createColumnSupply(inventory, consumed, 7, 0.5);
+  const owner = createColumnSupply({ inventory, consumed, seed: 7, blockSize: 0.5, kind: 'live' });
   const spawns: FurnitureSpawn[] = [
     { spec: shelf, loot: [loot], fixedCount: 1, surfaceLoot: [{ ...loot, condition: 0.8 }], wear: 0.25 },
     { spec: second, loot: [loot], fixedCount: 1, wear: 0.5 },
@@ -213,6 +255,127 @@ describe('authored supply projection', () => {
     expect(inventory.entities.at(...shelf.pos)).toBeDefined();
     expect(inventory.entities.at(...second.pos)).toBeUndefined();
     expect([...consumed]).toEqual(['0,0']);
+  });
+
+  describe('found state', () => {
+    // The second shelf's place holds a charger whose half-charged cell was authored charging.
+    const withFoundJob = (source: ColumnSource): ColumnSource => ({
+      ...source,
+      furnitureIn: (cx, cz) =>
+        source
+          .furnitureIn(cx, cz)
+          .map((spawn) =>
+            spawn.spec === second
+              ? { ...spawn, spec: chargerSpec, loot: [{ ...cell, charge: 0.5, charging: true }] }
+              : spawn,
+          ),
+    });
+    // The second shelf's place holds a storage battery authored holding half its capacity.
+    const withFoundBattery = (source: ColumnSource): ColumnSource => ({
+      ...source,
+      furnitureIn: (cx, cz) =>
+        source
+          .furnitureIn(cx, cz)
+          .map((spawn) => (spawn.spec === second ? { ...spawn, spec: storeSpec, loot: [], stored: 0.5 } : spawn)),
+    });
+    const found = () => ({ job: vi.fn(), stored: vi.fn() });
+
+    it('starts the job once for the piece whose stock asked for it, however many times its column is visited', () => {
+      const { registry, inventory, owner, source } = fixture();
+      const state = found();
+      owner.bindFound(state);
+      const supply = withFoundJob(source);
+      owner.arrive(0, 0, supply);
+      owner.arrive(1, 0, supply);
+      owner.arrive(1, 0, supply);
+      const charger = inventory.entities.at(...second.pos)!;
+      expect(state.job.mock.calls).toEqual([[charger]]);
+      expect(batteryEnergy(registry, charger.pockets![0]![0]!.item), 'the authored half charge is exact').toBe(5);
+    });
+
+    it('starts the job at an early publication, never in the scratch view, and neither drops nor repeats it at the later arrival', () => {
+      const { inventory, consumed, owner, source } = fixture();
+      const state = found();
+      owner.bindFound(state);
+      const supply = withFoundJob(source);
+      const projection = owner.project(supply);
+      projection.include(0, 0);
+      projection.include(1, 0);
+      expect(state.job).not.toHaveBeenCalled();
+      projection.publish(projection.revision, () => undefined);
+      const published = inventory.entities.at(...second.pos);
+      expect(published).toBeDefined();
+      expect(state.job.mock.calls).toEqual([[published]]);
+      expect([...consumed]).toContain('1,0');
+      owner.arrive(1, 0, supply);
+      expect(state.job.mock.calls).toEqual([[published]]);
+      expect(inventory.entities.at(...second.pos)).toBe(published);
+    });
+
+    it('tells the owner a battery share before its piece is furnished, and once however many times its column is visited', () => {
+      const { inventory, owner, source } = fixture();
+      const state = found();
+      state.stored.mockImplementation(() => expect(inventory.entities.at(...second.pos)).toBeUndefined());
+      owner.bindFound(state);
+      const supply = withFoundBattery(source);
+      owner.arrive(1, 0, supply);
+      owner.arrive(1, 0, supply);
+      expect(state.stored.mock.calls).toEqual([[storeSpec, 0.5]]);
+    });
+
+    it('refuses an unbound live supply holding a found battery before it changes anything', () => {
+      const { inventory, consumed, owner, source } = fixture();
+      const before = owners(inventory);
+      expect(() => owner.arrive(1, 0, withFoundBattery(source))).toThrow('no owner');
+      expect(owners(inventory)).toEqual(before);
+      expect([...consumed]).toEqual([]);
+    });
+
+    it('refuses an unbound live supply before it changes anything', () => {
+      const { inventory, consumed, owner, source } = fixture();
+      const before = owners(inventory);
+      expect(() => owner.arrive(1, 0, withFoundJob(source))).toThrow('no owner');
+      expect(owners(inventory)).toEqual(before);
+      expect([...consumed]).toEqual([]);
+    });
+
+    it('refuses a published batch whose later column holds the only found job before the first column installs', () => {
+      const { inventory, consumed, owner, source } = fixture();
+      const projection = owner.project(withFoundJob(source));
+      projection.include(0, 0);
+      projection.include(1, 0);
+      const before = owners(inventory);
+      const ensure = vi.fn();
+      expect(() => projection.publish(projection.revision, ensure)).toThrow('no owner');
+      expect(ensure).not.toHaveBeenCalled();
+      expect(owners(inventory)).toEqual(before);
+      expect([...consumed]).toEqual([]);
+    });
+
+    it('starts no job and tells no share for a supply that only fills an inventory', () => {
+      const registry = registryFixture();
+      const inventory = new Inventory(registry);
+      const owner = createColumnSupply({ inventory, consumed: new Set(), seed: 7, blockSize: 0.5, kind: 'inventory' });
+      const state = found();
+      owner.bindFound(state);
+      const { source } = fixture();
+      // Both kinds of found state are on offer: a charging cell in column 1 and a part-charged battery in column 0.
+      const supply = withFoundJob({
+        ...source,
+        furnitureIn: (cx, cz) =>
+          source
+            .furnitureIn(cx, cz)
+            .map((spawn) =>
+              spawn.spec === shelf ? { ...spawn, spec: { ...shelf, type: storePiece }, loot: [], stored: 0.5 } : spawn,
+            ),
+      });
+      owner.arrive(0, 0, supply);
+      owner.arrive(1, 0, supply);
+      expect(inventory.entities.at(...shelf.pos)?.type).toBe(storePiece);
+      expect(inventory.entities.at(...second.pos)?.type).toBe(chargerSpec.type);
+      expect(state.job).not.toHaveBeenCalled();
+      expect(state.stored).not.toHaveBeenCalled();
+    });
   });
 
   it('rebuilds closure in source order and resolves stable entity and item handles to eventual owners', () => {

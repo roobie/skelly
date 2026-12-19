@@ -5,7 +5,7 @@ import { simTimestamp } from '@skelly/engine/internal/core/time.ts';
 import { claimed, housingBlueprint, Inventory } from '@skelly/engine/inventory';
 import { percentText } from '@skelly/engine/text';
 import { BlockEntities, POWER_SWITCH_PART, powerSwitchBoxes, SitePower } from '@skelly/engine/world';
-import { type Depiction, PlantInstruments } from '@skelly/presentation/internal/render/plantInstruments.ts';
+import { type Depiction, PowerInstruments } from '@skelly/presentation/internal/render/powerInstruments.ts';
 import { housingFaults, minimumWorkingText } from '@skelly/presentation/internal/ui/housingFaults.ts';
 import { type BufferGeometry, Group, type Mesh, type MeshLambertMaterial, type Object3D } from 'three';
 import { describe, expect, it } from 'vitest';
@@ -19,6 +19,15 @@ import { FIXTURE_BLOW_SOUND, FIXTURE_MATERIAL, fixtureSources } from './economyF
 import { crushProof } from './pieceBlows.ts';
 
 type SlotAnchor = NonNullable<FurnitureDef['slotAnchors']>[number];
+
+/** The fixture housing's look, which is a plant's. */
+const plantLook = (definition: FurnitureDef) => {
+  const look = definition.power!.instruments!;
+  if (look.kind !== 'plant') {
+    throw new Error('The fixture housing has no plant look');
+  }
+  return look;
+};
 
 const fixture = () => {
   const registry = baseRegistryWith([{ source: 'instrument-fixture', data: content }]);
@@ -59,7 +68,7 @@ describe('instrument content admission', () => {
     const { definition, issues } = fixture();
     expect(issues()).toEqual([]);
     const power = definition.power!;
-    const look = power.instruments!;
+    const look = plantLook(definition);
     const word = Object.keys(look.dial.bands)[0]!;
     switch (invalid) {
       case 'no-required-slots':
@@ -125,8 +134,8 @@ describe('instrument content admission', () => {
 
   it('admits content-only zero sway and replacement tick symbols', () => {
     const { definition, issues } = fixture();
-    definition.power!.instruments!.dial.swayAmplitudeDegrees = 0;
-    definition.power!.instruments!.dial.symbols = { '0': '○' };
+    plantLook(definition).dial.swayAmplitudeDegrees = 0;
+    plantLook(definition).dial.symbols = { '0': '○' };
     expect(issues()).toEqual([]);
   });
 });
@@ -170,7 +179,7 @@ it('RUN emission follows production and missing faults do not disclose irrelevan
   const staged = fixture();
   const { registry, definition } = staged;
   const { entity, power, requirement, removeRequired } = powered(staged);
-  expect(power.instruments(entity)?.producing).toBe(true);
+  expect(power.instruments(entity)).toMatchObject({ kind: 'plant', producing: true });
   expect(power.lights().length).toBeGreaterThan(0);
   expect(removeRequired()).toBeUndefined();
   expect(power.lights()).toEqual([]);
@@ -190,7 +199,7 @@ it('RUN emission follows production and missing faults do not disclose irrelevan
  */
 const switched = () => {
   const staged = fixture();
-  const look = staged.definition.power!.instruments!;
+  const look = plantLook(staged.definition);
   const at = (z: number) => {
     const box = [
       { position: [look.dial.pivot[0], look.dial.pivot[1], z], size: [0.1, 0.1, 0.1], color: '#ffffff' },
@@ -289,7 +298,7 @@ it('depicts a housing away from the world with its instruments as the world last
   // Labels paint on a canvas, which the unit run has none of; the depiction does not depend on them.
   staged.definition.power!.instruments!.labels = [];
   const { inventory, entity, power, requirement, removeRequired } = powered(staged);
-  const instruments = new PlantInstruments(1, claimed(staged.registry.inventory, 'player')!.conditionBands);
+  const instruments = new PowerInstruments(1, claimed(staged.registry.inventory, 'player')!.conditionBands);
   const sync = () => instruments.sync(inventory.entities, (housing) => power.instruments(housing), 0);
   const shown = (model: Object3D) => ({
     lit: (model.getObjectByName('run') as Mesh<BufferGeometry, MeshLambertMaterial>).material.emissiveIntensity > 0,

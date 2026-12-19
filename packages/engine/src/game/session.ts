@@ -118,6 +118,7 @@ import {
   turnCarried,
 } from '../core/furnitureMove.ts';
 import { type FurniturePart, pickFurniture, pickFurnitureHit } from '../core/furniturePick.ts';
+import type { GlassPulse } from '../core/glassHearing.ts';
 import { type GroundLie, groundLie, LEVEL_LIE } from '../core/groundLie.ts';
 import { HandlingQueue, type Job, type MoveStart, type TickResult } from '../core/handling.ts';
 import { type IlluminationScene, illuminationAt, readingLightRefusal } from '../core/illumination.ts';
@@ -183,6 +184,7 @@ import type { ActorBody } from '../core/schema/actors.ts';
 import type { BlowSounds } from '../core/schema/blowSounds.ts';
 import type { EventRuleDef } from '../core/schema.ts';
 import { severedItem } from '../core/severedItem.ts';
+import { sharpGroundContact, soleLeg } from '../core/sharpGround.ts';
 import { type ShotTrace, traceShot } from '../core/shotTrace.ts';
 import { type SimEvent, Simulation, type Timed } from '../core/sim.ts';
 import type { SimulationWorld } from '../core/simulationTerrain.ts';
@@ -800,7 +802,11 @@ const playerTreatmentHooks = (
 const restoreSessionAudio = (restored: Readonly<SaveSnapshot> | undefined, soundPicker: SoundPicker) => {
   if (!restored) {
     return {
-      playerAudio: { vocalNoiseId: 0, vocalNoise: undefined as VocalNoise | undefined },
+      playerAudio: {
+        glassPulses: [] as GlassPulse[],
+        vocalNoiseId: 0,
+        vocalNoise: undefined as VocalNoise | undefined,
+      },
       footstepClock: initialFootstepClock(),
       rustleClock: initialRustleClock(),
       airbornePeakY: undefined as number | undefined,
@@ -810,6 +816,7 @@ const restoreSessionAudio = (restored: Readonly<SaveSnapshot> | undefined, sound
   soundPicker.restoreState(structuredClone(saved.soundPicker));
   return {
     playerAudio: {
+      glassPulses: structuredClone(saved.glassPulses),
       vocalNoiseId: saved.vocalNoiseId,
       vocalNoise:
         saved.vocalNoise === null ? undefined : { ...saved.vocalNoise, pos: [...saved.vocalNoise.pos] as Vec3 },
@@ -912,7 +919,7 @@ const createSessionPower = (
   options: SessionOptions,
   sim: Simulation,
   inventory: Inventory,
-  arrived: (origin: Readonly<Vec3>) => boolean,
+  columnSupply: ReturnType<typeof createColumnSupply>,
 ): SitePower | undefined => {
   const saved = options.restore?.world.power;
   // A site without authored power still has it where its content has powered pieces, since the player can build one.
@@ -928,7 +935,7 @@ const createSessionPower = (
   const power = new SitePower({
     registry: options.registry,
     inventory,
-    arrived,
+    arrived: columnSupply.arrived,
     devices: options.powerDevices ?? [],
     regions: options.powerRegions ?? [],
     clock: sim.clock,
@@ -942,6 +949,10 @@ const createSessionPower = (
     tick: (_dt, time) => power.advance(simTimestamp(time)),
   });
   inventory.entities.aroundPartsChange = (entity, change) => power.aroundChange(simTimestamp(sim.time), entity, change);
+  columnSupply.bindFound({
+    job: (entity) => power.startFoundJob(simTimestamp(sim.time), entity),
+    stored: (spec, share) => power.expectStored(spec, share),
+  });
   return power;
 };
 
@@ -1133,7 +1144,13 @@ export const createSession = (options: SessionOptions) => {
   const isOpaque = (x: number, y: number, z: number) => options.isOpaque(x, y, z) || vehicleSight.isSolid(x, y, z);
   const { isLightBlocking: furnitureLight = options.isOpaque } = options;
   const isLightBlocking = withLightVehicles(furnitureLight, vehicleLight);
-  const columnSupply = createColumnSupply(inventory, rolledColumns, seed, scale.blockSize);
+  const columnSupply = createColumnSupply({
+    inventory,
+    consumed: rolledColumns,
+    seed,
+    blockSize: scale.blockSize,
+    kind: 'live',
+  });
   inventory.burial = world.rubble;
   const fuses = new Fuses(
     registry,
@@ -1288,6 +1305,14 @@ export const createSession = (options: SessionOptions) => {
     airbornePeakY: restoredAirbornePeakY,
   } = restoreSessionAudio(restored, soundPicker);
 
+  const makeNoise = (position: Vec3, radiusMetres: number, nowSimSeconds: number): VocalNoise => {
+    playerAudio.vocalNoiseId += 1;
+    const expiresAt = nowSimSeconds + senseTuning.vocalNoiseLifetimeSimSeconds;
+    return { id: playerAudio.vocalNoiseId, pos: [...position], radiusMetres, expiresAt };
+  };
+  const emitNoise = (event: SoundId, time: number, { id, pos, radiusMetres, expiresAt }: VocalNoise): void => {
+    sim.events.emit({ kind: 'noise', event, position: [...pos], time, id, radiusMetres, expiresAt });
+  };
   const admitSound = (
     event: SoundId,
     position: Vec3,
@@ -1301,7 +1326,9 @@ export const createSession = (options: SessionOptions) => {
       noiseRadiusMetres,
       soundPitchMultiplier,
       minimumIntervalSimSeconds,
+      glassPulse,
     }: SoundEmissionMeta & {
+      glassPulse?: GlassPulse;
       player: boolean;
       body?: ActorBody;
       minimumIntervalSimSeconds?: number;
@@ -1323,37 +1350,18 @@ export const createSession = (options: SessionOptions) => {
       position: [...position] as Vec3,
       time,
       pick,
-      emittedAsNoise,
+      emittedAsNoise: emittedAsNoise || glassPulse !== undefined,
       sourceLabel,
       listenerRelative,
     });
     // Commit gameplay before calling the output adapter, regardless of device/assets/volume.
-    let noiseId: number | undefined;
-    if (emittedAsNoise) {
-      playerAudio.vocalNoiseId += 1;
-      noiseId = playerAudio.vocalNoiseId;
-    }
-    const noisePosition = [...position] as Vec3;
-    const expiresAt = time + senseTuning.vocalNoiseLifetimeSimSeconds;
-    if (emittedAsNoise) {
-      playerAudio.vocalNoise = {
-        id: noiseId!,
-        pos: noisePosition,
-        radiusMetres: emittedNoiseRadius,
-        expiresAt,
-      };
+    const noise = emittedAsNoise ? makeNoise(position, emittedNoiseRadius, time) : undefined;
+    if (noise) {
+      playerAudio.vocalNoise = noise;
     }
     sim.events.emit({ kind: 'sound', ...sound });
-    if (emittedAsNoise) {
-      sim.events.emit({
-        kind: 'noise',
-        event,
-        position: noisePosition,
-        time,
-        id: noiseId!,
-        radiusMetres: emittedNoiseRadius,
-        expiresAt,
-      });
+    if (noise) {
+      emitNoise(event, time, noise);
     }
     audio.play(sound);
     return true;
@@ -1870,6 +1878,7 @@ export const createSession = (options: SessionOptions) => {
     };
   };
   const playerSense = () => {
+    playerAudio.glassPulses = playerAudio.glassPulses.filter((pulse) => pulse.expiresAt >= sim.time);
     const { yaw } = sampledInput();
     const eyeHeightMetres = playerEyeHeightMetres();
     const hour = hourOfDay(sim.calendar);
@@ -1911,6 +1920,7 @@ export const createSession = (options: SessionOptions) => {
           (stance) => (loweredStanceTuning(senseTuning, stance) ?? senseTuning.standing).sightRangeScale,
         ),
       },
+      glassPulses: playerAudio.glassPulses.slice(),
       vocalNoise:
         playerAudio.vocalNoise && sim.time <= playerAudio.vocalNoise.expiresAt ? playerAudio.vocalNoise : undefined,
       lit: carriedLight !== undefined,
@@ -2316,6 +2326,43 @@ export const createSession = (options: SessionOptions) => {
     }
     return 'discarded';
   };
+  const enterGround = (cell: Vec3, actor?: EntityId): void => {
+    if (!actorReady(cell[0], cell[2]) || (actor === undefined && sim.dead)) {
+      return;
+    }
+    const { damage, kind, cause, crunch } = bodyTuning.sharpGround;
+    const roll = sharpGroundContact({
+      inventory,
+      tuning: bodyTuning,
+      cell,
+      seed: sim.seed,
+      entry: playerAudio.vocalNoiseId + 1,
+      actor,
+      crunch: (position) => {
+        const pulse: GlassPulse = {
+          ...makeNoise(position, registry.sounds.get(crunch)!.noise.radiusMetres, sim.time),
+          emitter: actor ?? null,
+          group: actor === undefined ? null : (actorSystem.store.get(actor)?.agent?.hordeId ?? null),
+          quietUntilSimSeconds: sim.time + bodyTuning.sharpGround.quietSimSeconds,
+        };
+        playerAudio.glassPulses.push(pulse);
+        emitNoise(crunch, sim.time, pulse);
+        admitSound(crunch, position, sim.time, {
+          player: false,
+          glassPulse: pulse,
+          listenerRelative: actor === undefined,
+        });
+      },
+    });
+    if (roll === undefined) {
+      return;
+    }
+    if (actor === undefined) {
+      sim.hit(damage, cause, soleLeg(roll), { kind, touch: 'sole' });
+    } else {
+      actorSystem.cutFoot(actor, damage, kind, roll);
+    }
+  };
   const actorSystem = new ActorSystem({
     attributes: registry.attributes,
     inventory,
@@ -2419,6 +2466,7 @@ export const createSession = (options: SessionOptions) => {
           : {},
       );
     },
+    onGroundEntry: enterGround,
     onFootstep: (position, id, actor) => {
       const family = actor.type.footstepSound;
       if (family === undefined) {
@@ -3050,6 +3098,11 @@ export const createSession = (options: SessionOptions) => {
     return torn ? undefined : held;
   };
 
+  const resolvePlayerContacts = (contacts: Vec3[]): void => {
+    for (const cell of contacts) {
+      enterGround(cell);
+    }
+  };
   const advancePlayerBody = (dt: number, time: number, pacedIntent: MoveIntent): void => {
     const wasGrounded = body.onGround;
     const previousPosition: Vec3 = [...body.pos];
@@ -3081,14 +3134,17 @@ export const createSession = (options: SessionOptions) => {
         dt,
         strafing: steered.right !== 0,
       });
+    const contacts: Vec3[] = [];
     const landingSpeed = stepBody(body, dt, physicalSolid, {
       ...physics,
+      onGroundEntry: (cell) => contacts.push(cell),
       // Only a climb up steps up a ledge: one down would step back onto the roof edge it is leaving.
       ...(climbing ? { gravity: 0, braced: body.vel[1] >= 0 } : {}),
       obstacles: standingActorBodies(),
       shapeOf: actorSystem.shapeOf,
     });
     sim.land(landingSpeed * s);
+    resolvePlayerContacts(contacts);
     observeScenarioMovement(scenarioRun, {
       before: previousPosition,
       after: body.pos,
@@ -3701,8 +3757,8 @@ export const createSession = (options: SessionOptions) => {
     sim.actions.cutting = cutting;
   };
   bindCutting();
-  const power = createSessionPower(options, sim, inventory, columnSupply.arrived);
-  /** Throws a piece's switch now; the player's control and a start's `switchedOn` both switch through it. */
+  const power = createSessionPower(options, sim, inventory, columnSupply);
+  /** Throws a piece's switch now; the player's control and a start's `switches` both switch through it. */
   const throwSwitch = (site: SitePower, control: PowerControl, enabled: boolean): void => {
     site.network.setEnabled(simTimestamp(sim.time), control.id, enabled);
   };
@@ -3920,7 +3976,7 @@ export const createSession = (options: SessionOptions) => {
       }
       const battery = entity.pockets?.[spec.pocket]?.[0]?.item;
       if (!battery) {
-        return coreMessage(registry, 'wrongBattery');
+        return coreMessage(registry, 'chargerEmpty');
       }
       const result = power.chargers.start(simTimestamp(sim.time), id, battery);
       return result.ok ? undefined : result.reason;
@@ -4435,6 +4491,7 @@ export const createSession = (options: SessionOptions) => {
         spawner,
         rolledColumns,
         handling: queue,
+        glassPulses: playerAudio.glassPulses,
         vocalNoiseId: playerAudio.vocalNoiseId,
         vocalNoise: playerAudio.vocalNoise,
         footstepClock,
@@ -4453,10 +4510,10 @@ export const createSession = (options: SessionOptions) => {
       body: sim.body,
       damageCell: (cell, damage) => session.damageTerrainCell(cell, damage),
       igniteCell: (cell, strength) => session.igniteTerrainCell(cell, strength),
-      switchOn: (furniture, at) => {
+      setSwitch: (furniture, at, enabled) => {
         const control = power?.placedControl({ type: furniture, pos: at });
         if (power && control) {
-          throwSwitch(power, control, true);
+          throwSwitch(power, control, enabled);
           return;
         }
         return `no piece with a switch stands placed as "${furniture}" at ${at.join(',')}`;

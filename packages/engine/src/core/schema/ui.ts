@@ -59,6 +59,8 @@ const UiScreenTextSchema = strictObject({
     collect: [],
     load: ['name'],
     remaining: ['gameSeconds'],
+    startHint: ['key', 'name'],
+    stopHint: ['key', 'name'],
   }),
   /** The opened vehicle: its parts, empty service sites and service work. */
   vehicle: slottedTable({
