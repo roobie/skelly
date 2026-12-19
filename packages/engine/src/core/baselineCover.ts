@@ -376,9 +376,7 @@ export function createBaselineCover(data: BaselineCoverData) {
       const decisive = plan.slice(0, plan.findLastIndex(givesWanted) + 1);
       return regional || decisive.length > 0 ? decisive : undefined;
     };
-    return (x: number, z: number): string | undefined => {
-      const tx = Math.floor(x / TILE_METRES);
-      const tz = Math.floor(z / TILE_METRES);
+    const lookUp = (tx: number, tz: number): RulePlan | undefined => {
       let column = planned.get(tx);
       if (!column) {
         column = new Map();
@@ -387,8 +385,21 @@ export function createBaselineCover(data: BaselineCoverData) {
       if (!column.has(tz)) {
         column.set(tz, planTile(tx, tz));
       }
-      const plan = column.get(tz);
-      return plan && only(regionAt(x, z) ?? relief.classIn(x, z, plan));
+      return column.get(tz);
+    };
+    // A run of neighbouring points mostly shares a tile, so the last tile's plan stays at hand.
+    let lastTx = Number.NaN;
+    let lastTz = Number.NaN;
+    let lastPlan: RulePlan | undefined;
+    return (x: number, z: number): string | undefined => {
+      const tx = Math.floor(x / TILE_METRES);
+      const tz = Math.floor(z / TILE_METRES);
+      if (tx !== lastTx || tz !== lastTz) {
+        lastPlan = lookUp(tx, tz);
+        lastTx = tx;
+        lastTz = tz;
+      }
+      return lastPlan && only(regionAt(x, z) ?? relief.classIn(x, z, lastPlan));
     };
   };
   const inspectAt = (x: number, z: number): Decision => {
