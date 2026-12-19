@@ -3736,6 +3736,7 @@
   ],
   "items": [
     {
+      "buoyancy": "metal",
       "category": "misc",
       "description": "Twelve volts, if it still holds a charge.",
       "id": "car_battery",
@@ -3758,6 +3759,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "mineral",
       "category": "misc",
       "description": "A sealed lamp and its lens.",
       "id": "car_headlamp",
@@ -3780,6 +3782,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "description": "A pressed steel shelf for a battery.",
       "id": "battery_tray",
@@ -3802,6 +3805,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "description": "A heavy steel shelf for a battery.",
       "id": "pickup_battery_tray",
@@ -3824,6 +3828,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "wheel_205_55r16",
       "model": "wheel_205_55r16",
@@ -3926,6 +3931,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "front_seat",
       "model": "front_seat",
@@ -3947,6 +3953,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "door_mirror",
       "model": "door_mirror",
@@ -3968,6 +3975,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "steering_wheel",
       "model": "steering_wheel",
@@ -3989,6 +3997,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "gear_lever",
       "model": "gear_lever",
@@ -4010,6 +4019,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "hatchback_shell",
       "model": "hatchback_shell",
@@ -4038,6 +4048,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "mineral",
       "category": "misc",
       "id": "hatchback_front_door",
       "model": "hatchback_front_door",
@@ -4068,6 +4079,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "mineral",
       "category": "misc",
       "id": "hatchback_rear_door",
       "model": "hatchback_rear_door",
@@ -4098,6 +4110,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "mineral",
       "category": "misc",
       "id": "hatchback_tailgate",
       "model": "hatchback_tailgate",
@@ -4128,6 +4141,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "mineral",
       "category": "misc",
       "id": "hatchback_windscreen",
       "model": "hatchback_windscreen",
@@ -4149,6 +4163,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "hatchback_bonnet",
       "model": "hatchback_bonnet",
@@ -4179,6 +4194,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "hatchback_front_wing",
       "model": "hatchback_front_wing",
@@ -4200,6 +4216,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "hatchback_front_bumper",
       "model": "hatchback_front_bumper",
@@ -4221,6 +4238,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "hatchback_rear_bumper",
       "model": "hatchback_rear_bumper",
@@ -4242,6 +4260,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "hatchback_tail_lamp",
       "model": "hatchback_tail_lamp",
@@ -4263,6 +4282,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "hatchback_front_strut",
       "model": "hatchback_front_strut",
@@ -4295,6 +4315,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "hatchback_rear_axle",
       "model": "hatchback_rear_axle",
@@ -4331,6 +4352,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "hatchback_engine",
       "model": "hatchback_engine",
@@ -4458,6 +4480,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "hatchback_gearbox",
       "model": "hatchback_gearbox",
@@ -4486,6 +4509,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "hatchback_radiator",
       "model": "hatchback_radiator",
@@ -4507,6 +4531,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "hatchback_fuel_tank",
       "model": "hatchback_fuel_tank",
@@ -4535,6 +4560,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "hatchback_exhaust",
       "model": "hatchback_exhaust",
@@ -4556,6 +4582,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "hatchback_dashboard",
       "model": "hatchback_dashboard",
@@ -4577,6 +4604,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "hatchback_rear_seat",
       "model": "hatchback_rear_seat",
@@ -4598,6 +4626,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "hoist_frame_rail",
       "model": "hoist_frame_rail",
@@ -4619,6 +4648,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "hoist_crossmember",
       "model": "hoist_crossmember",
@@ -4640,6 +4670,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "hoist_wheel",
       "model": "hoist_wheel",
@@ -4741,6 +4772,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "hoist_front_axle",
       "model": "hoist_front_axle",
@@ -4765,6 +4797,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "hoist_rear_axle",
       "model": "hoist_rear_axle",
@@ -4791,6 +4824,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "hoist_engine",
       "model": "hoist_engine",
@@ -4930,6 +4964,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "hoist_gearbox",
       "model": "hoist_gearbox",
@@ -4957,6 +4992,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "hoist_prop_shaft",
       "model": "hoist_prop_shaft",
@@ -4978,6 +5014,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "hoist_fuel_tank",
       "model": "hoist_fuel_tank",
@@ -5006,6 +5043,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "hoist_exhaust",
       "model": "hoist_exhaust",
@@ -5027,6 +5065,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "hoist_radiator",
       "model": "hoist_radiator",
@@ -5048,6 +5087,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "hoist_cab_floor",
       "model": "hoist_cab_floor",
@@ -5069,6 +5109,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "hoist_cab_skirt",
       "model": "hoist_cab_skirt",
@@ -5090,6 +5131,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "hoist_cab_back",
       "model": "hoist_cab_back",
@@ -5111,6 +5153,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "hoist_front_panel",
       "model": "hoist_front_panel",
@@ -5132,6 +5175,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "hoist_a_post",
       "model": "hoist_a_post",
@@ -5153,6 +5197,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "mineral",
       "category": "misc",
       "id": "hoist_windscreen",
       "model": "hoist_windscreen",
@@ -5174,6 +5219,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "hoist_roof",
       "model": "hoist_roof",
@@ -5195,6 +5241,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "mineral",
       "category": "misc",
       "id": "hoist_door",
       "model": "hoist_door",
@@ -5225,6 +5272,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "hoist_front_bumper",
       "model": "hoist_front_bumper",
@@ -5246,6 +5294,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "hoist_dashboard",
       "model": "hoist_dashboard",
@@ -5267,6 +5316,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "hoist_engine_cover",
       "model": "hoist_engine_cover",
@@ -5288,6 +5338,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "hoist_bench",
       "model": "hoist_bench",
@@ -5309,6 +5360,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "hoist_deck_floor",
       "model": "hoist_deck_floor",
@@ -5330,6 +5382,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "hoist_headboard",
       "model": "hoist_headboard",
@@ -5351,6 +5404,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "hoist_mudguard",
       "model": "hoist_mudguard",
@@ -5372,6 +5426,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "hoist_rear_underrun",
       "model": "hoist_rear_underrun",
@@ -5393,6 +5448,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "hoist_tail_lamp",
       "model": "hoist_tail_lamp",
@@ -5414,6 +5470,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "hoist_crane_base",
       "model": "hoist_crane_base",
@@ -5435,6 +5492,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "hoist_stabiliser",
       "model": "hoist_stabiliser",
@@ -5456,6 +5514,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "hoist_crane_column",
       "model": "hoist_crane_column",
@@ -5478,6 +5537,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "hoist_boom",
       "model": "hoist_boom",
@@ -5499,6 +5559,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "hoist_boom_extension",
       "model": "hoist_boom_extension",
@@ -5520,6 +5581,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "hoist_luff_ram",
       "model": "hoist_luff_ram",
@@ -5541,6 +5603,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "hoist_winch",
       "model": "hoist_winch",
@@ -5562,6 +5625,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "hoist_hook_block",
       "model": "hoist_hook_block",
@@ -5583,6 +5647,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "hoist_boom_rest",
       "model": "hoist_boom_rest",
@@ -5604,6 +5669,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "description": "Room marked out on a load floor for what the vehicle carries.",
       "id": "cargo_space",
@@ -5640,6 +5706,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "mounting_plate",
       "model": "mounting_plate",
@@ -5670,6 +5737,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "pickup_bed_floor",
       "model": "pickup_bed_floor",
@@ -5691,6 +5759,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "pickup_bed_side",
       "model": "pickup_bed_side",
@@ -5712,6 +5781,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "pickup_bed_front",
       "model": "pickup_bed_front",
@@ -5733,6 +5803,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "box_van_floor",
       "model": "box_van_floor",
@@ -5754,6 +5825,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "box_van_side",
       "model": "box_van_side",
@@ -5775,6 +5847,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "box_van_front",
       "model": "box_van_front",
@@ -5796,6 +5869,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "box_van_roof",
       "model": "box_van_roof",
@@ -5817,6 +5891,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "beacon_blue",
       "model": "beacon_blue",
@@ -5838,6 +5913,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "beam_axle_light",
       "model": "beam_axle_light",
@@ -5873,6 +5949,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "bench_seat_2",
       "model": "bench_seat_2",
@@ -5894,6 +5971,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "bench_seat_3",
       "model": "bench_seat_3",
@@ -5915,6 +5993,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "engine_i4_petrol",
       "model": "engine_i4_petrol",
@@ -6042,6 +6121,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "engine_v8_petrol",
       "model": "engine_v8_petrol",
@@ -6170,6 +6250,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "exhaust_car",
       "model": "exhaust_car",
@@ -6191,6 +6272,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "exhaust_small",
       "model": "exhaust_small",
@@ -6212,6 +6294,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "front_strut",
       "model": "front_strut",
@@ -6237,6 +6320,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "fuel_tank_car",
       "model": "fuel_tank_car",
@@ -6265,6 +6349,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "light_tactical_vehicle_fuel_tank",
       "model": "fuel_tank_car",
@@ -6293,6 +6378,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "cab_over_field_car_fuel_tank",
       "model": "fuel_tank_van",
@@ -6321,6 +6407,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "gearbox_inline",
       "model": "gearbox_inline",
@@ -6349,6 +6436,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "gearbox_transaxle",
       "model": "gearbox_transaxle",
@@ -6377,6 +6465,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "gearbox_transaxle_automatic",
       "model": "gearbox_transaxle",
@@ -6404,6 +6493,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "muscle_car_bonnet",
       "model": "muscle_car_bonnet",
@@ -6434,6 +6524,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "muscle_car_dashboard",
       "model": "muscle_car_dashboard",
@@ -6455,6 +6546,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "muscle_car_front_bumper",
       "model": "muscle_car_front_bumper",
@@ -6476,6 +6568,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "mineral",
       "category": "misc",
       "id": "muscle_car_front_door",
       "model": "muscle_car_front_door",
@@ -6506,6 +6599,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "muscle_car_front_wing",
       "model": "muscle_car_front_wing",
@@ -6527,6 +6621,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "muscle_car_rear_bumper",
       "model": "muscle_car_rear_bumper",
@@ -6548,6 +6643,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "muscle_car_shell",
       "model": "muscle_car_shell",
@@ -6569,6 +6665,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "muscle_car_tail_lamp",
       "model": "muscle_car_tail_lamp",
@@ -6590,6 +6687,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "mineral",
       "category": "misc",
       "id": "muscle_car_windscreen",
       "model": "muscle_car_windscreen",
@@ -6611,6 +6709,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "police_car_front_bumper",
       "model": "police_car_front_bumper",
@@ -6632,6 +6731,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "police_car_light_bar",
       "model": "police_car_light_bar",
@@ -6653,6 +6753,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "police_car_push_bar",
       "model": "police_car_push_bar",
@@ -6674,6 +6775,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "police_car_rear_bumper",
       "model": "police_car_rear_bumper",
@@ -6695,6 +6797,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "police_car_shell",
       "model": "police_car_shell",
@@ -6716,6 +6819,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "prop_shaft_short",
       "model": "prop_shaft_short",
@@ -6737,6 +6841,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "radiator_car",
       "model": "radiator_car",
@@ -6758,6 +6863,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "saloon_bonnet",
       "model": "saloon_bonnet",
@@ -6788,6 +6894,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "saloon_dashboard",
       "model": "saloon_dashboard",
@@ -6809,6 +6916,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "mineral",
       "category": "misc",
       "id": "saloon_front_door",
       "model": "saloon_front_door",
@@ -6839,6 +6947,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "saloon_front_wing",
       "model": "saloon_front_wing",
@@ -6860,6 +6969,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "mineral",
       "category": "misc",
       "id": "saloon_rear_door",
       "model": "saloon_rear_door",
@@ -6890,6 +7000,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "saloon_shell",
       "model": "saloon_shell",
@@ -6911,6 +7022,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "saloon_tail_lamp",
       "model": "saloon_tail_lamp",
@@ -6932,6 +7044,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "mineral",
       "category": "misc",
       "id": "saloon_windscreen",
       "model": "saloon_windscreen",
@@ -6953,6 +7066,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "taxi_front_bumper",
       "model": "taxi_front_bumper",
@@ -6974,6 +7088,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "taxi_rear_bumper",
       "model": "taxi_rear_bumper",
@@ -6995,6 +7110,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "taxi_roof_sign",
       "model": "taxi_roof_sign",
@@ -7016,6 +7132,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "taxi_front_door_band",
       "model": "taxi_front_door_band",
@@ -7037,6 +7154,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "taxi_rear_door_band",
       "model": "taxi_rear_door_band",
@@ -7058,6 +7176,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "twist_beam",
       "model": "twist_beam",
@@ -7087,6 +7206,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "wheel_235_75r15",
       "model": "wheel_235_75r15",
@@ -7188,6 +7308,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "light_tactical_vehicle_frame",
       "model": "light_tactical_vehicle_frame",
@@ -7209,6 +7330,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "light_tactical_vehicle_hull",
       "model": "light_tactical_vehicle_hull",
@@ -7230,6 +7352,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "light_tactical_vehicle_bonnet",
       "model": "light_tactical_vehicle_bonnet",
@@ -7251,6 +7374,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "light_tactical_vehicle_grille",
       "model": "light_tactical_vehicle_grille",
@@ -7272,6 +7396,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "light_tactical_vehicle_brush_guard",
       "model": "light_tactical_vehicle_brush_guard",
@@ -7293,6 +7418,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "light_tactical_vehicle_bed_floor",
       "model": "light_tactical_vehicle_bed_floor",
@@ -7314,6 +7440,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "light_tactical_vehicle_tailgate",
       "model": "light_tactical_vehicle_tailgate",
@@ -7335,6 +7462,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "mineral",
       "category": "misc",
       "id": "light_tactical_vehicle_windscreen",
       "model": "light_tactical_vehicle_windscreen",
@@ -7356,6 +7484,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "light_tactical_vehicle_dashboard",
       "model": "light_tactical_vehicle_dashboard",
@@ -7377,6 +7506,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "light_tactical_vehicle_roof_hatch",
       "model": "light_tactical_vehicle_roof_hatch",
@@ -7398,6 +7528,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "light_tactical_vehicle_steering_box",
       "model": "light_tactical_vehicle_steering_box",
@@ -7419,6 +7550,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "light_tactical_vehicle_portal_axle",
       "model": "light_tactical_vehicle_portal_axle",
@@ -7445,6 +7577,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "light_tactical_vehicle_rear_prop_shaft",
       "model": "light_tactical_vehicle_rear_prop_shaft",
@@ -7466,6 +7599,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "light_tactical_vehicle_wheel",
       "model": "light_tactical_vehicle_wheel",
@@ -7567,6 +7701,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "mineral",
       "category": "misc",
       "id": "light_tactical_vehicle_front_door",
       "model": "light_tactical_vehicle_front_door",
@@ -7597,6 +7732,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "mineral",
       "category": "misc",
       "id": "light_tactical_vehicle_rear_door",
       "model": "light_tactical_vehicle_rear_door",
@@ -7627,6 +7763,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "mineral",
       "category": "misc",
       "id": "light_tactical_vehicle_headlamp",
       "model": "light_tactical_vehicle_headlamp",
@@ -7648,6 +7785,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "engine_i6_diesel",
       "model": "engine_i6_diesel",
@@ -7787,6 +7925,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "gearbox_truck",
       "model": "gearbox_truck",
@@ -7815,6 +7954,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "gearbox_truck_4wd",
       "model": "gearbox_truck",
@@ -7849,6 +7989,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "radiator_van",
       "model": "radiator_van",
@@ -7870,6 +8011,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "exhaust_military",
       "model": "exhaust_military",
@@ -7891,6 +8033,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "marker_lamp",
       "model": "marker_lamp",
@@ -7912,6 +8055,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "tail_lamp_small",
       "model": "tail_lamp_small",
@@ -7933,6 +8077,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "truck_battery_tray",
       "model": "truck_battery_tray",
@@ -7954,6 +8099,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "cv9040_hull_belly",
       "model": "cv9040_hull_belly",
@@ -7975,6 +8121,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "cv9040_hull_nose",
       "model": "cv9040_hull_nose",
@@ -7996,6 +8143,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "cv9040_hull_roof",
       "model": "cv9040_hull_roof",
@@ -8017,6 +8165,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "cv9040_hull_side",
       "model": "cv9040_hull_side",
@@ -8038,6 +8187,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "cv9040_hull_rear",
       "model": "cv9040_hull_rear",
@@ -8059,6 +8209,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "cv9040_engine_deck",
       "model": "cv9040_engine_deck",
@@ -8080,6 +8231,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "cv9040_rear_door",
       "model": "cv9040_rear_door",
@@ -8110,6 +8262,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "cv9040_side_skirt",
       "model": "cv9040_side_skirt",
@@ -8131,6 +8284,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "cv9040_turret_ring",
       "model": "cv9040_turret_ring",
@@ -8152,6 +8306,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "cv9040_turret_core",
       "model": "cv9040_turret_core",
@@ -8173,6 +8328,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "bofors_40mm_l70_autocannon",
       "model": "bofors_40mm_l70_autocannon",
@@ -8194,6 +8350,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "ksp_m39_machine_gun",
       "model": "ksp_m39_machine_gun",
@@ -8215,6 +8372,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "mineral",
       "category": "misc",
       "id": "ifv_gunner_sight",
       "model": "ifv_gunner_sight",
@@ -8236,6 +8394,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "mineral",
       "category": "misc",
       "id": "ifv_commander_sight",
       "model": "ifv_commander_sight",
@@ -8257,6 +8416,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "mineral",
       "category": "misc",
       "id": "ifv_turret_periscope",
       "model": "ifv_turret_periscope",
@@ -8278,6 +8438,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "ifv_turret_hatch",
       "model": "ifv_turret_hatch",
@@ -8308,6 +8469,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "galix_launcher_76mm",
       "model": "galix_launcher_76mm",
@@ -8329,6 +8491,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "engine_v8_diesel_heavy_core",
       "model": "engine_v8_diesel_heavy_core",
@@ -8479,6 +8642,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "alternator_heavy",
       "model": "alternator_heavy",
@@ -8500,6 +8664,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "starter_motor_heavy",
       "model": "starter_motor_heavy",
@@ -8521,6 +8686,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "air_box_heavy",
       "model": "air_box_heavy",
@@ -8542,6 +8708,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "fuel_pump_heavy",
       "model": "fuel_pump_heavy",
@@ -8563,6 +8730,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "drive_belt_heavy",
       "model": "drive_belt_heavy",
@@ -8584,6 +8752,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "radiator_truck",
       "model": "radiator_truck",
@@ -8605,6 +8774,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "cv9040_transmission",
       "model": "cv9040_transmission",
@@ -8632,6 +8802,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "cv9040_fuel_tank",
       "model": "cv9040_fuel_tank",
@@ -8660,6 +8831,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "cv9040_ammo_rack",
       "model": "cv9040_ammo_rack",
@@ -8681,6 +8853,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "cv9040_driver_hatch",
       "model": "cv9040_driver_hatch",
@@ -8711,6 +8884,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "cv9040_troop_hatch",
       "model": "cv9040_troop_hatch",
@@ -8741,6 +8915,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "mineral",
       "category": "misc",
       "id": "apc_periscope",
       "model": "apc_periscope",
@@ -8762,6 +8937,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "cv9040_troop_seat",
       "model": "cv9040_troop_seat",
@@ -8783,6 +8959,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "mineral",
       "category": "misc",
       "id": "headlamp_military",
       "model": "headlamp_military",
@@ -8804,6 +8981,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "cv9040_road_arm",
       "model": "cv9040_road_arm",
@@ -8825,6 +9003,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "road_wheel_armoured",
       "model": "road_wheel_armoured",
@@ -8858,6 +9037,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "track_sprocket_armoured",
       "model": "track_sprocket_armoured",
@@ -8884,6 +9064,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "track_idler_armoured",
       "model": "track_idler_armoured",
@@ -8905,6 +9086,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "cv9040_track_band",
       "model": "cv9040_track_band",
@@ -8938,6 +9120,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "classic_4x4_chassis",
       "model": "classic_4x4_chassis",
@@ -8959,6 +9142,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "classic_4x4_shell",
       "model": "classic_4x4_shell",
@@ -8980,6 +9164,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "mineral",
       "category": "misc",
       "id": "classic_4x4_windscreen",
       "model": "classic_4x4_windscreen",
@@ -9001,6 +9186,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "mineral",
       "category": "misc",
       "id": "classic_4x4_tailgate_upper",
       "model": "classic_4x4_tailgate_upper",
@@ -9031,6 +9217,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "classic_4x4_tailgate_lower",
       "model": "classic_4x4_tailgate_lower",
@@ -9061,6 +9248,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "classic_4x4_bonnet",
       "model": "classic_4x4_bonnet",
@@ -9091,6 +9279,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "classic_4x4_grille",
       "model": "classic_4x4_grille",
@@ -9112,6 +9301,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "classic_4x4_front_bumper",
       "model": "classic_4x4_front_bumper",
@@ -9133,6 +9323,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "classic_4x4_rear_bumper",
       "model": "classic_4x4_rear_bumper",
@@ -9154,6 +9345,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "classic_4x4_dashboard",
       "model": "classic_4x4_dashboard",
@@ -9175,6 +9367,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "classic_4x4_instruments",
       "model": "classic_4x4_instruments",
@@ -9196,6 +9389,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "classic_4x4_steering_wheel",
       "model": "classic_4x4_steering_wheel",
@@ -9217,6 +9411,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "transfer_levers",
       "model": "transfer_levers",
@@ -9238,6 +9433,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "hand_brake_pull_up",
       "model": "hand_brake_pull_up",
@@ -9259,6 +9455,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "classic_4x4_front_wing",
       "model": "classic_4x4_front_wing",
@@ -9280,6 +9477,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "classic_4x4_front_lamp",
       "model": "classic_4x4_front_lamp",
@@ -9301,6 +9499,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "mineral",
       "category": "misc",
       "id": "classic_4x4_front_door",
       "model": "classic_4x4_front_door",
@@ -9331,6 +9530,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "classic_4x4_tail_lamp",
       "model": "classic_4x4_tail_lamp",
@@ -9352,6 +9552,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "classic_4x4_front_seat",
       "model": "classic_4x4_front_seat",
@@ -9380,6 +9581,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "classic_4x4_front_seat_back",
       "model": "classic_4x4_front_seat_back",
@@ -9408,6 +9610,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "classic_4x4_rear_bench",
       "model": "classic_4x4_rear_bench",
@@ -9436,6 +9639,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "classic_4x4_rear_squab",
       "model": "classic_4x4_rear_squab",
@@ -9464,6 +9668,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "classic_4x4_engine",
       "model": "classic_4x4_engine",
@@ -9592,6 +9797,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "alternator_light",
       "model": "alternator_light",
@@ -9613,6 +9819,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "starter_motor_light",
       "model": "starter_motor_light",
@@ -9634,6 +9841,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "air_box_light",
       "model": "air_box_light",
@@ -9655,6 +9863,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "fuel_pump_light",
       "model": "fuel_pump_light",
@@ -9676,6 +9885,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "drive_belt_light",
       "model": "drive_belt_light",
@@ -9697,6 +9907,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "classic_4x4_gearbox",
       "model": "classic_4x4_gearbox",
@@ -9725,6 +9936,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "classic_4x4_transfer_case",
       "model": "classic_4x4_transfer_case",
@@ -9752,6 +9964,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "classic_4x4_front_shaft",
       "model": "classic_4x4_front_shaft",
@@ -9773,6 +9986,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "classic_4x4_rear_shaft",
       "model": "classic_4x4_rear_shaft",
@@ -9794,6 +10008,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "classic_4x4_front_axle",
       "model": "classic_4x4_front_axle",
@@ -9828,6 +10043,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "classic_4x4_rear_axle",
       "model": "classic_4x4_rear_axle",
@@ -9863,6 +10079,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "classic_4x4_front_spring",
       "model": "classic_4x4_front_spring",
@@ -9884,6 +10101,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "classic_4x4_rear_spring",
       "model": "classic_4x4_rear_spring",
@@ -9905,6 +10123,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "classic_4x4_radius_arm",
       "model": "classic_4x4_radius_arm",
@@ -9926,6 +10145,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "classic_4x4_trailing_link",
       "model": "classic_4x4_trailing_link",
@@ -9947,6 +10167,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "classic_4x4_a_frame",
       "model": "classic_4x4_a_frame",
@@ -9968,6 +10189,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "classic_4x4_levelling_unit",
       "model": "classic_4x4_levelling_unit",
@@ -9989,6 +10211,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "classic_4x4_steering",
       "model": "classic_4x4_steering",
@@ -10010,6 +10233,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "classic_4x4_panhard_rod",
       "model": "classic_4x4_panhard_rod",
@@ -10031,6 +10255,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "classic_4x4_brakes",
       "model": "classic_4x4_brakes",
@@ -10052,6 +10277,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "classic_4x4_heater",
       "model": "classic_4x4_heater",
@@ -10073,6 +10299,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "classic_4x4_wipers",
       "model": "classic_4x4_wipers",
@@ -10094,6 +10321,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "classic_4x4_wiring",
       "model": "classic_4x4_wiring",
@@ -10115,6 +10343,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "classic_4x4_radiator",
       "model": "classic_4x4_radiator",
@@ -10136,6 +10365,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "classic_4x4_fuel_tank",
       "model": "classic_4x4_fuel_tank",
@@ -10164,6 +10394,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "classic_4x4_exhaust",
       "model": "classic_4x4_exhaust",
@@ -10185,6 +10416,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "container": {
         "maxCount": 1,
@@ -10217,6 +10449,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "tow_hitch",
       "model": "tow_hitch",
@@ -10238,6 +10471,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "wheel_205r16",
       "model": "wheel_205r16",
@@ -10339,6 +10573,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "mineral",
       "category": "misc",
       "id": "headlamp_sealed_beam",
       "model": "headlamp_sealed_beam",
@@ -10360,6 +10595,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "saloon_boot_lid",
       "model": "saloon_boot_lid",
@@ -10390,6 +10626,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "saloon_front_bumper",
       "model": "saloon_front_bumper",
@@ -10411,6 +10648,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "saloon_rear_bumper",
       "model": "saloon_rear_bumper",
@@ -10432,6 +10670,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "engine_i4_petrol_core",
       "model": "engine_i4_petrol_core",
@@ -10559,6 +10798,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "radiator_car_core",
       "model": "radiator_car_core",
@@ -10580,6 +10820,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "cooling_fan_light",
       "model": "cooling_fan_light",
@@ -10601,6 +10842,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "radiator_hose_light",
       "model": "radiator_hose_light",
@@ -10622,6 +10864,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "fuel_tank_car_body",
       "model": "fuel_tank_car_body",
@@ -10650,6 +10893,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "fuel_filler_neck_light",
       "model": "fuel_filler_neck_light",
@@ -10671,6 +10915,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "fuel_tank_car_strap",
       "model": "fuel_tank_car_strap",
@@ -10692,6 +10937,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "exhaust_saloon_front_pipe",
       "model": "exhaust_saloon_front_pipe",
@@ -10713,6 +10959,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "exhaust_saloon_mid_pipe",
       "model": "exhaust_saloon_mid_pipe",
@@ -10734,6 +10981,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "exhaust_saloon_tailpipe",
       "model": "exhaust_saloon_tailpipe",
@@ -10755,6 +11003,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "catalytic_converter_light",
       "model": "catalytic_converter_light",
@@ -10776,6 +11025,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "muffler_light",
       "model": "muffler_light",
@@ -10797,6 +11047,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "brake_disc_light",
       "model": "brake_disc_light",
@@ -10818,6 +11069,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "brake_caliper_light",
       "model": "brake_caliper_light",
@@ -10839,6 +11091,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "apc_hull_belly",
       "model": "apc_hull_belly",
@@ -10860,6 +11113,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "apc_hull_nose",
       "model": "apc_hull_nose",
@@ -10881,6 +11135,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "apc_hull_roof",
       "model": "apc_hull_roof",
@@ -10902,6 +11157,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "apc_hull_rear",
       "model": "apc_hull_rear",
@@ -10923,6 +11179,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "apc_hull_side",
       "model": "apc_hull_side",
@@ -10944,6 +11201,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "apc_ramp",
       "model": "apc_ramp",
@@ -10974,6 +11232,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "apc_turret_ring",
       "model": "apc_turret_ring",
@@ -10995,6 +11254,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "apc_turret_core",
       "model": "apc_turret_core",
@@ -11016,6 +11276,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "kpvt_heavy_machine_gun",
       "model": "kpvt_heavy_machine_gun",
@@ -11037,6 +11298,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "pkt_machine_gun",
       "model": "pkt_machine_gun",
@@ -11058,6 +11320,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "mineral",
       "category": "misc",
       "id": "turret_day_sight",
       "model": "turret_day_sight",
@@ -11079,6 +11342,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "turret_hatch",
       "model": "turret_hatch",
@@ -11109,6 +11373,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "smoke_launcher_81mm",
       "model": "smoke_launcher_81mm",
@@ -11130,6 +11395,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "mineral",
       "category": "misc",
       "id": "apc_cupola",
       "model": "apc_cupola",
@@ -11151,6 +11417,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "apc_driver_hatch",
       "model": "apc_driver_hatch",
@@ -11181,6 +11448,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "apc_hatch",
       "model": "apc_hatch",
@@ -11211,6 +11479,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "apc_engine_deck",
       "model": "apc_engine_deck",
@@ -11232,6 +11501,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "engine_v8_turbo_diesel",
       "model": "engine_v8_turbo_diesel",
@@ -11382,6 +11652,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "gearbox_heavy",
       "model": "gearbox_heavy",
@@ -11410,6 +11681,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "gearbox_heavy_automatic",
       "model": "gearbox_heavy",
@@ -11437,6 +11709,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "gearbox_heavy_automatic_4wd",
       "model": "gearbox_heavy",
@@ -11469,6 +11742,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "apc_driver_panel",
       "model": "apc_driver_panel",
@@ -11490,6 +11764,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "apc_axle_steered",
       "model": "apc_axle_steered",
@@ -11514,6 +11789,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "apc_axle_driven",
       "model": "apc_axle_driven",
@@ -11540,6 +11816,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "wheel_military_22_5",
       "model": "wheel_military_22_5",
@@ -11641,6 +11918,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "apc_applique",
       "model": "apc_applique",
@@ -11662,6 +11940,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "apc_bench",
       "model": "apc_bench",
@@ -11683,6 +11962,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "apc_fuel_tank",
       "model": "apc_fuel_tank",
@@ -11711,6 +11991,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "steered_axle_heavy_bare",
       "model": "steered_axle_heavy_bare",
@@ -11735,6 +12016,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "beam_axle_truck_bare",
       "model": "beam_axle_truck_bare",
@@ -11761,6 +12043,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "engine_i6_heavy_diesel",
       "model": "engine_i6_heavy_diesel",
@@ -11900,6 +12183,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "fuel_tank_truck",
       "model": "fuel_tank_truck",
@@ -11928,6 +12212,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "exhaust_long",
       "model": "exhaust_long",
@@ -11949,6 +12234,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "prop_shaft_long",
       "model": "prop_shaft_long",
@@ -11970,6 +12256,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "wheel_295_80r22_5",
       "model": "wheel_295_80r22_5",
@@ -12071,6 +12358,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "brake_disc_heavy",
       "model": "brake_disc_heavy",
@@ -12092,6 +12380,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "brake_caliper_heavy",
       "model": "brake_caliper_heavy",
@@ -12113,6 +12402,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "seat_riser",
       "model": "seat_riser",
@@ -12134,6 +12424,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "instrument_binnacle",
       "model": "instrument_binnacle",
@@ -12155,6 +12446,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "door_mirror_large",
       "model": "door_mirror_large",
@@ -12176,6 +12468,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "cab_over_field_car_frame",
       "model": "cab_over_field_car_frame",
@@ -12197,6 +12490,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "cab_over_field_car_hull",
       "model": "cab_over_field_car_hull",
@@ -12218,6 +12512,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "cab_over_field_car_front_bumper",
       "model": "cab_over_field_car_front_bumper",
@@ -12239,6 +12534,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "cab_over_field_car_rear_bumper",
       "model": "cab_over_field_car_rear_bumper",
@@ -12260,6 +12556,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "cab_over_field_car_grille",
       "model": "cab_over_field_car_grille",
@@ -12281,6 +12578,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "mineral",
       "category": "misc",
       "id": "cab_over_field_car_windscreen",
       "model": "cab_over_field_car_windscreen",
@@ -12302,6 +12600,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "cab_over_field_car_dashboard",
       "model": "cab_over_field_car_dashboard",
@@ -12323,6 +12622,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "cab_over_field_car_engine_cover",
       "model": "cab_over_field_car_engine_cover",
@@ -12344,6 +12644,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "mineral",
       "category": "misc",
       "id": "cab_over_field_car_cab_door",
       "model": "cab_over_field_car_cab_door",
@@ -12374,6 +12675,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "mineral",
       "category": "misc",
       "id": "cab_over_field_car_side_door",
       "model": "cab_over_field_car_side_door",
@@ -12404,6 +12706,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "mineral",
       "category": "misc",
       "id": "cab_over_field_car_rear_door",
       "model": "cab_over_field_car_rear_door",
@@ -12434,6 +12737,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "container": {
         "maxCount": 1,
@@ -12466,6 +12770,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "container": {
         "maxCount": 1,
@@ -12498,6 +12803,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "cab_over_field_car_blackout_lamp",
       "model": "cab_over_field_car_blackout_lamp",
@@ -12519,6 +12825,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "mineral",
       "category": "misc",
       "id": "cab_over_field_car_headlamp",
       "model": "cab_over_field_car_headlamp",
@@ -12540,6 +12847,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "cab_over_field_car_tail_lamp",
       "model": "cab_over_field_car_tail_lamp",
@@ -12561,6 +12869,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "cab_over_field_car_wiper",
       "model": "cab_over_field_car_wiper",
@@ -12582,6 +12891,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "cab_over_field_car_door_mirror",
       "model": "cab_over_field_car_door_mirror",
@@ -12603,6 +12913,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "cab_over_field_car_crew_seat",
       "model": "cab_over_field_car_crew_seat",
@@ -12624,6 +12935,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "cab_over_field_car_rear_axle",
       "model": "cab_over_field_car_axle",
@@ -12655,6 +12967,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "cab_over_field_car_front_axle",
       "model": "cab_over_field_car_axle",
@@ -12685,6 +12998,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "cab_over_field_car_transfer_case",
       "model": "cab_over_field_car_transfer_case",
@@ -12712,6 +13026,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "cab_over_field_car_front_prop_shaft",
       "model": "cab_over_field_car_front_prop_shaft",
@@ -12733,6 +13048,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "cab_over_field_car_rear_prop_shaft",
       "model": "cab_over_field_car_rear_prop_shaft",
@@ -12754,6 +13070,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "cab_over_field_car_downpipe",
       "model": "cab_over_field_car_downpipe",
@@ -12775,6 +13092,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "cab_over_field_car_wheel",
       "model": "cab_over_field_car_wheel",
@@ -12876,6 +13194,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "engine_i6_petrol_core",
       "model": "engine_i6_petrol_core",
@@ -13003,6 +13322,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "radiator_small",
       "model": "radiator_small",

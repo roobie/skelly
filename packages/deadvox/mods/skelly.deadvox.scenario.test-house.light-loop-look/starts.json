@@ -277,9 +277,10 @@
       "skills": {},
       "startTimeGameTimeOfDay": "22:00",
       "storeys": 1,
-      "switchedOn": [
+      "switches": [
         {
           "at": [-9, 42, -13],
+          "enabled": true,
           "furniture": "fuel_generator"
         }
       ],

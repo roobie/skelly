@@ -50,6 +50,7 @@ import { baseRegistry } from './baseRegistry.ts';
 import { vehicleLockerStart } from './browser/vehicle-locker-flow.mjs';
 import { buildFixtureRegistry as buildRegistry } from './economyFixtures.ts';
 import { fixtureActorFigures } from './fixtures/actorFigures.ts';
+import { fixtureLiquid } from './fixtures/liquidBlock.ts';
 import { parkedVehicleSources } from './fixtures/parkedVehicles.ts';
 import { terrainFor } from './fixtures/terrain.ts';
 import { sweepGroup } from './sweeps.ts';
@@ -379,7 +380,7 @@ const layoutValidationBase = [
               material?: unknown;
             }) => block,
           ),
-        { id: 'validation_water', name: 'Water', color: '#123456', solid: false, opaque: false, liquid: true },
+        { id: 'validation_water', name: 'Water', color: '#123456', solid: false, opaque: false, liquid: fixtureLiquid },
       ],
       layouts: baseLayoutIds.map(validationLayout),
     },

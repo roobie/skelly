@@ -2,7 +2,7 @@ import type { BodyTuningDef } from '@skelly/engine/content';
 import { simSeconds } from '@skelly/engine/internal/core/time.ts';
 
 export const bodySoundIds = (
-  body: Pick<BodyTuningDef, 'sounds'> & { heartbeat: Pick<BodyTuningDef['heartbeat'], 'sounds'> },
+  body: Pick<BodyTuningDef, 'sounds' | 'sharpGround'> & { heartbeat: Pick<BodyTuningDef['heartbeat'], 'sounds'> },
 ): string[] => [
   ...Object.values(body.heartbeat.sounds),
   body.sounds.hurt.light,
@@ -10,6 +10,7 @@ export const bodySoundIds = (
   body.sounds.continuousDamage.event,
   body.sounds.strain,
   body.sounds.landing,
+  body.sharpGround.crunch,
   ...Object.values(body.sounds.block),
   ...Object.values(body.sounds.breath),
 ];
@@ -24,5 +25,5 @@ export const fixtureBodySounds = (body: BodyTuningDef) =>
     gainJitter: [1, 1],
     minIntervalSimSeconds: simSeconds(0),
     category: 'body',
-    noise: { enabled: false, radiusMetres: 1 },
+    noise: { enabled: id === body.sharpGround.crunch, radiusMetres: 1 },
   }));

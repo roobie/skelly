@@ -1,5 +1,9 @@
 // Each `jfxr` object is a preset exactly as the jfxr editor saves it, so it can be pasted
 // back into the editor to listen and change it (`packages/deadvox/DESIGN.md`, "Assets and credits").
+local doorKnock = std.filter(
+  function(sound) sound.id == 'door_knock_jfxr',
+  (import 'packages/mods/skelly.structures/structures-sounds.jsonnet').sounds
+)[0];
 local sound(id, description, category, gain, presets) = {
   id: id,
   description: description,
@@ -13,6 +17,13 @@ local sound(id, description, category, gain, presets) = {
 };
 {
   sounds: [
+    sound('glass_crunch', 'Loose glass underfoot.', 'world', 0.75, {
+      glass_crunch: doorKnock.variants[0].jfxr + {
+        _name: 'Loose glass', attack: 0, sustain: 0.055, decay: 0.11, sustainPunch: 55,
+        waveform: 'whitenoise', frequency: 6200, frequencySweep: -1700,
+        tremoloDepth: 85, tremoloFrequency: 38, lowPassCutoff: 9000, highPassCutoff: 1900,
+      },
+    }) + { noise: { enabled: true, radiusMetres: 16 } },
     sound('breath_inhale', 'Holding breath to steady aim starts.', 'body', 0.5, {
       inhale: { _version: 1, _name: 'Inhale', _locked: [], sampleRate: 44100, attack: 0.15, sustain: 0.08, sustainPunch: 0, decay: 0.12, tremoloDepth: 0, tremoloFrequency: 10, frequency: 2500, frequencySweep: 2000, frequencyDeltaSweep: 0, repeatFrequency: 0, frequencyJump1Onset: 33, frequencyJump1Amount: 0, frequencyJump2Onset: 66, frequencyJump2Amount: 0, harmonics: 0, harmonicsFalloff: 0.5, waveform: 'pinknoise', interpolateNoise: true, vibratoDepth: 0, vibratoFrequency: 10, squareDuty: 50, squareDutySweep: 0, flangerOffset: 0, flangerOffsetSweep: 0, bitCrush: 16, bitCrushSweep: 0, lowPassCutoff: 3500, lowPassCutoffSweep: 1500, highPassCutoff: 700, highPassCutoffSweep: 0, compression: 1, normalization: true, amplification: 45 },
     }),

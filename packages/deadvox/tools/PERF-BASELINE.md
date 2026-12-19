@@ -47,6 +47,18 @@ unreliable workload appear to meet its budget. Investigate the rejected attempt 
 collecting replacement evidence. See `packages/deadvox/tools/perf-baseline.mjs`, `run`, for the
 collection checks rather than treating a separate prose checklist as the acceptance contract.
 
+Some stalls happen only intermittently and only on hardware the maintainers cannot reach, so a
+frame wait that times out while animation frames still tick slowly captures its own evidence
+before the run fails: a short main-thread CPU profile and a screenshot, bounded by a deadline so
+a stuck page still fails promptly. Evidence finished before a later step fails is still reported.
+See `packages/deadvox/tools/perf-baseline-page.mjs`, `waitForFrames`. That profile separates
+main-thread work (script, collection, native layout or paint) from a main thread that sits idle
+while frames are slow. Idle time does not show where frames wait: a GPU process or compositor wait
+is one hypothesis, and browser scheduling, throttling or recovery during the capture look the same.
+It cannot show how long shaders take either. A cpu-mode measurement profile ends before the stall
+profile starts, so the two never sample together. Starting the profiler itself costs a stall, so
+the first frames of the capture are not the game's cost.
+
 See `packages/deadvox/tools/perf-baseline-stats.mjs`, `rankProfile`, for CPU attribution. Categories
 are inclusive stack-based samples, mutually exclusive, not exact subsystem timers. Worker
 execution is outside this main-thread profile. Native/unattributed samples are not AI,

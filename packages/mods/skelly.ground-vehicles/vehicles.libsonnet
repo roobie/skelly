@@ -225,11 +225,13 @@ local siteName(id) =
     for fitting in fittings
   ],
   // A vehicle part: an item whose exported model carries its physics. Hidden like the shade, for the same reason. A
-  // part whose model opens names how (`opens`); content validation refuses one that opens without it.
+  // part whose model opens names how (`opens`); content validation refuses one that opens without it. Carried, it
+  // sinks like the steel it lands as, or like glass where it glazes.
   part(id, name, size, capabilities, description=null, opening=null, engineVoice=null, tyreVoice=null):: {
     id: id,
     name: name,
     category: 'misc',
+    buoyancy: if std.member(capabilities, 'glazing') then 'mineral' else 'metal',
     model: id,
     size: size,
     vehicle: {

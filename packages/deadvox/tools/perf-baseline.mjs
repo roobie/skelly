@@ -7,7 +7,7 @@ import { build, preview } from 'vite';
 import { readHash, writeHash } from '../src/hashState.ts';
 import { gameUrl, inlineStartMod } from '../test/browser/gameUrl.mjs';
 import { hostGpuArgs } from '../test/browser/stage-mode.mjs';
-import { watchPageErrors } from './perf-baseline-page.mjs';
+import { cleanUpAfter, waitForFrames, watchPageErrors, withCleanup } from './perf-baseline-page.mjs';
 import { rankProfile, summarize } from './perf-baseline-stats.mjs';
 import { traceCapture } from './perf-baseline-trace.mjs';
 
@@ -48,8 +48,10 @@ import { traceCapture } from './perf-baseline-trace.mjs';
 /** @typedef {{ status?: string }} SkyReport */
 /** @typedef {typeof globalThis & { perfBaseline: AttachedPerfBaseline }} AttachedPage */
 
-const { chromium } = await import('playwright');
+const { chromium, errors: playwrightErrors } = await import('playwright');
 const softwareRenderer = /swiftshader|llvmpipe|software|lavapipe/i;
+// A stalled frame takes about a second, so a few seconds hold several whole frames.
+const stallProfileMs = 4000;
 
 /**
  * @param {string} pageOrigin
@@ -215,6 +217,8 @@ if (!localUrl) {
 const origin = localUrl;
 /** @type {Browser | undefined} */
 let browser;
+/** @type {{ error: unknown } | undefined} */
+let failedRuns;
 /**
  * @type {{
  *   schemaVersion: number;
@@ -248,7 +252,12 @@ try {
     channel: 'chromium',
     headless: false,
     ...(options.executable ? { executablePath: options.executable } : {}),
-    args: [...hostGpuArgs],
+    // A headful window covered by another one may stop animation frames, so no frame would be measured.
+    args: [
+      ...hostGpuArgs,
+      '--disable-backgrounding-occluded-windows',
+      '--disable-features=CalculateNativeWinOcclusion',
+    ],
   });
   browser = launched;
   result.chromium = launched.version();
@@ -279,16 +288,109 @@ try {
      * @param {{ timeout: number }} wait
      */
     const waitFor = (predicate, arg, wait) => Promise.race([page.waitForFunction(predicate, arg, wait), pageFailed]);
+    /** @type {CDPSession | undefined} The cpu mode's measurement profiler, while it runs. */
+    let cdp;
+    /**
+     * A timeout here has three causes that call for different fixes: the browser stopped animation frames
+     * (a hidden or occluded window), play stopped running them, or frames are only slow. Say which.
+     * @param {number} count
+     */
+    const waitForRecords = (count) =>
+      waitForFrames({
+        frames: () =>
+          page.waitForFunction(
+            (wanted) => /** @type {AttachedPage} */ (globalThis).perfBaseline.records.length >= wanted,
+            count,
+            { timeout: config.timeoutMs },
+          ),
+        isWaitTimeout: (error) => error instanceof playwrightErrors.TimeoutError,
+        probe: () =>
+          page.evaluate(async () => {
+            const perf = /** @type {AttachedPage} */ (globalThis).perfBaseline;
+            const before = perf.records.length;
+            let ticks = 0;
+            let probing = true;
+            const tick = () => {
+              ticks += 1;
+              if (probing) {
+                requestAnimationFrame(tick);
+              }
+            };
+            requestAnimationFrame(tick);
+            await new Promise((done) => setTimeout(done, 2000));
+            probing = false;
+            return {
+              records: before,
+              recordsInProbe: perf.records.length - before,
+              animationFramesInProbe: ticks,
+              visibility: document.visibilityState,
+              focused: document.hasFocus(),
+            };
+          }),
+        pageFailed,
+        probeDeadlineMs: 5000,
+        // Frames that tick but slowly are the stall only some hardware shows; a hidden window ticks none.
+        diagnose: (stall, record) => (stall.animationFramesInProbe > 0 ? profileStall(page, count, record) : undefined),
+        diagnoseDeadlineMs: stallProfileMs + 10_000,
+        report: (stall, cause, diagnosis) =>
+          new Error(
+            `Fewer than ${count} frames in ${config.timeoutMs} ms: ${
+              stall === 'unanswered'
+                ? 'the page did not answer a probe, so its event loop is stalled'
+                : JSON.stringify(stall)
+            }${diagnosis.map((evidence) => `; ${evidence}`).join('')}`,
+            { cause },
+          ),
+      });
+    /**
+     * A CPU profile separates main-thread work from a main thread that sits idle while frames are slow. Idle time
+     * only suggests a wait on the GPU process or compositor: scheduling, throttling or recovery look the same.
+     * @param {Page} stalled
+     * @param {number} count
+     * @param {(evidence: string) => void} record
+     */
+    const profileStall = async (stalled, count, record) => {
+      // A cpu-mode sample's profiler would overlap this one and double the sampling cost.
+      const measuring = cdp;
+      cdp = undefined;
+      if (measuring) {
+        await withCleanup(() => measuring.send('Profiler.stop'), [() => measuring.detach()]);
+      }
+      const name = resolve(out, `${route.id}-${mode}-${repeat}-stall-${count}`);
+      const session = await stalled.context().newCDPSession(stalled);
+      const { profile } = await withCleanup(async () => {
+        await session.send('Profiler.enable');
+        await session.send('Profiler.start');
+        await new Promise((done) => setTimeout(done, stallProfileMs));
+        return await session.send('Profiler.stop');
+      }, [() => session.detach()]);
+      await writeFile(`${name}.cpuprofile`, JSON.stringify(profile));
+      record(`CPU profile ${name}.cpuprofile`);
+      const ranking = rankProfile(profile);
+      const shares = ranking.categories
+        .map((category) => `${category.name} ${Math.round(category.share * 100)}%`)
+        .join(', ');
+      const idle = ranking.categories.find((category) => category.name === 'idle')?.share ?? 0;
+      record(
+        `main thread over ${Math.round(ranking.sampledMs)} ms: ${shares}${
+          idle >= 0.5
+            ? ' (mostly idle: a wait on the GPU process or compositor is one hypothesis; scheduling, throttling or recovery look the same)'
+            : ''
+        }`,
+      );
+      await stalled.screenshot({ path: `${name}.png` });
+      record(`screenshot ${name}.png`);
+    };
     await page.addInitScript((count) => {
       globalThis.addEventListener('mousemove', (event) => event.stopImmediatePropagation(), true);
       if (count) {
         localStorage.setItem('skelly.shambler-spawn-count', String(count));
       }
     }, route.spawnCount);
-    /** @type {CDPSession | undefined} */
-    let cdp;
     const tracePath = traceSession ? `${route.id}-${mode}-${repeat}.trace.json` : null;
     const trace = traceCapture(traceSession, resolve(out, tracePath ?? 'unused'), config.traceCategories);
+    /** @type {{ error: unknown } | undefined} */
+    let failed;
     try {
       await page.goto(routeUrl(origin, route));
       await waitFor(() => document.querySelector('#go')?.getAttribute('aria-disabled') === 'false', null, {
@@ -341,18 +443,8 @@ try {
         },
         { route, mode, config },
       );
-      if (route.driver === 'sky') {
-        await waitFor(
-          (count) => /** @type {AttachedPage} */ (globalThis).perfBaseline.records.length >= count,
-          config.warmFrames,
-          { timeout: config.timeoutMs },
-        );
-      } else {
-        await waitFor(
-          (count) => /** @type {AttachedPage} */ (globalThis).perfBaseline.records.length >= count,
-          config.warmFrames,
-          { timeout: config.timeoutMs },
-        );
+      await waitForRecords(config.warmFrames);
+      if (route.driver !== 'sky') {
         await trace.start();
         await page.evaluate(() => {
           performance.mark('perf-baseline-sample-start');
@@ -382,14 +474,12 @@ try {
           },
         );
       } else {
-        await waitFor(
-          (count) => /** @type {AttachedPage} */ (globalThis).perfBaseline.records.length >= count,
-          config.sampleFrames,
-          { timeout: config.timeoutMs },
-        );
+        await waitForRecords(config.sampleFrames);
       }
       if (cdp) {
         const { profile } = await cdp.send('Profiler.stop');
+        await cdp.detach();
+        cdp = undefined;
         const profilePath = `${route.id}-${repeat}.cpuprofile`;
         await writeFile(resolve(out, profilePath), JSON.stringify(profile));
         result.profiles.push({ route: route.id, repeat, path: profilePath, ranking: rankProfile(profile) });
@@ -448,13 +538,15 @@ try {
         `END ${repeat} ${route.id} ${mode}: GPU ${summary.wholeFrameGpuMs?.p50}, interval ${summary.frameIntervalMs.p50}`,
       );
       await writeFile(resolve(out, 'baseline.json'), JSON.stringify(result, null, 2));
-    } finally {
-      try {
-        await trace.stop();
-      } finally {
-        await page.close();
-      }
+    } catch (error) {
+      failed = { error };
     }
+    await cleanUpAfter(failed, [
+      () => trace.stop(),
+      // Closing the page ends the session anyway, so a failed detach is not a failure of its own.
+      async () => await cdp?.detach().catch(() => undefined),
+      () => page.close(),
+    ]);
   }
   for (let repeat = 1; repeat <= config.repeats; repeat++) {
     const schedule = routes.flatMap((route) => config.modes.map((mode) => ({ route, mode })));
@@ -471,7 +563,10 @@ try {
   result.gpuAfter = (await browserSession.send('SystemInfo.getInfo')).gpu;
   result.complete = true;
   await writeFile(resolve(out, 'baseline.json'), JSON.stringify(result, null, 2));
-} finally {
-  await browser?.close();
-  await new Promise((done) => server.httpServer.close(done));
+} catch (error) {
+  failedRuns = { error };
 }
+await cleanUpAfter(failedRuns, [
+  async () => await browser?.close(),
+  () => new Promise((done) => server.httpServer.close(done)),
+]);

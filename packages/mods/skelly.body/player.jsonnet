@@ -37,6 +37,7 @@ local doll = import 'doll.libsonnet';
     crouch: { speedMetresPerSimSecond: 1, bodyHeightMetres: 1.2 },
     prone: { speedMetresPerSimSecond: 0.5, bodyHeightMetres: 0.6 },
     load: { light: 20000, heavy: 40000, slowest: 0.6, handlingScale: 0.5 },
+    swim: { pullLimitGrams: 15000 },
     aim: {
       lookSensitivityRadiansPerPixel: 0.0022,
       freeLook: { yawLimitRadians: 1.4, pitchLimitRadians: 0.65, returnRadiansPerRealSecond: 5 },

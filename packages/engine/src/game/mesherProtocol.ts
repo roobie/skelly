@@ -1,6 +1,6 @@
 import type { FencePostDefs } from '../core/fencePosts.ts';
 import type { MeshData } from '../core/mesher.ts';
-import type { Neighbourhood } from '../core/meshInput.ts';
+import type { LiquidSurfaces, Neighbourhood } from '../core/meshInput.ts';
 import type { RampRead } from '../core/rampSurface.ts';
 import type { SkySnapshot } from '../core/skySnapshot.ts';
 import type { SkyResult } from '../core/skyTransport.ts';
@@ -15,7 +15,7 @@ export interface MesherInit {
   weatherable: Uint8Array;
   wireMeshes: WireMeshes;
   struts?: readonly (StrutShape | undefined)[];
-  liquids: Uint8Array;
+  liquids: LiquidSurfaces;
   fencePosts: FencePostDefs;
   /** 1 per block id that darkens wide occlusion. */
   occluders: Uint8Array;

@@ -1,6 +1,7 @@
 {
   "items": [
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "ar15_barrel_16_mid",
       "model": "ar15_barrel_16_mid",
@@ -9,6 +10,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "ar15_bolt_carrier",
       "model": "ar15_bolt_carrier",
@@ -17,6 +19,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "ar15_charging_handle",
       "model": "ar15_charging_handle",
@@ -25,6 +28,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "ar15_flash_hider",
       "model": "ar15_flash_hider",
@@ -33,6 +37,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "ar15_gas_block_low",
       "model": "ar15_gas_block_low",
@@ -41,6 +46,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "provisions",
       "category": "misc",
       "id": "ar15_grip",
       "model": "ar15_grip",
@@ -49,6 +55,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "ar15_handguard_free_float",
       "model": "ar15_handguard_free_float",
@@ -57,6 +64,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "ar15_lower",
       "model": "ar15_lower",
@@ -65,6 +73,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "ar15_port_cover",
       "model": "ar15_port_cover",
@@ -73,6 +82,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "provisions",
       "category": "misc",
       "id": "ar15_stock_collapsible",
       "model": "ar15_stock_collapsible",
@@ -81,6 +91,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "ar15_tube_carbine",
       "model": "ar15_tube_carbine",
@@ -89,6 +100,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "ar15_upper_flattop",
       "model": "ar15_upper_flattop",
@@ -97,6 +109,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "barrel_ak_medium",
       "model": "barrel_ak_medium",
@@ -105,6 +118,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "barrel_ar_large_long",
       "model": "barrel_ar_large_long",
@@ -113,6 +127,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "barrel_ar_large_medium",
       "model": "barrel_ar_large_medium",
@@ -121,6 +136,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "barrel_pipe",
       "model": "barrel_pipe",
@@ -129,6 +145,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "barrel_pistol",
       "model": "barrel_pistol",
@@ -137,6 +154,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "barrel_pump_medium",
       "model": "barrel_pump_medium",
@@ -145,6 +163,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "barrel_sporter_long",
       "model": "barrel_sporter_long",
@@ -153,6 +172,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "bolt_carrier_ak",
       "model": "bolt_carrier_ak",
@@ -161,6 +181,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "bolt_carrier_ar_large",
       "model": "bolt_carrier_ar_large",
@@ -169,6 +190,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "bolt_carrier_bolt",
       "model": "bolt_carrier_bolt",
@@ -177,6 +199,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "bolt_carrier_pipe",
       "model": "bolt_carrier_pipe",
@@ -185,6 +208,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "bolt_carrier_pump",
       "model": "bolt_carrier_pump",
@@ -193,6 +217,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "bolt_handle_pipe",
       "model": "bolt_handle_pipe",
@@ -201,6 +226,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "bolt_handle_sporter",
       "model": "bolt_handle_sporter",
@@ -209,6 +235,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "bolt_knob_pipe",
       "model": "bolt_knob_pipe",
@@ -217,6 +244,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "bolt_knob_sporter",
       "model": "bolt_knob_sporter",
@@ -225,6 +253,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "charging_handle_ar_large",
       "model": "charging_handle_ar_large",
@@ -233,6 +262,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "wood",
       "category": "misc",
       "id": "forend_pump",
       "model": "forend_pump",
@@ -241,6 +271,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "front_bead",
       "model": "front_bead",
@@ -249,6 +280,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "front_sight_ak",
       "model": "front_sight_ak",
@@ -257,6 +289,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "front_sight_sporter",
       "model": "front_sight_sporter",
@@ -265,6 +298,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "gas_block_ak",
       "model": "gas_block_ak",
@@ -273,6 +307,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "gas_cylinder_ak",
       "model": "gas_cylinder_ak",
@@ -281,6 +316,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "wood",
       "category": "misc",
       "id": "grip_ak",
       "model": "grip_ak",
@@ -289,6 +325,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "provisions",
       "category": "misc",
       "id": "grip_ar_long",
       "model": "grip_ar_long",
@@ -297,6 +334,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "wood",
       "category": "misc",
       "id": "handguard_ak",
       "model": "handguard_ak",
@@ -305,6 +343,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "provisions",
       "category": "misc",
       "id": "handguard_ar_large_clamped",
       "model": "handguard_ar_large_clamped",
@@ -313,6 +352,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "handguard_ar_large_free_float",
       "model": "handguard_ar_large_free_float",
@@ -321,6 +361,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "wood",
       "category": "misc",
       "id": "handguard_pipe",
       "model": "handguard_pipe",
@@ -329,6 +370,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "wood",
       "category": "misc",
       "id": "handguard_sporter",
       "model": "handguard_sporter",
@@ -337,6 +379,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "integral_magazine",
       "model": "integral_magazine",
@@ -345,6 +388,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "lower_ak",
       "model": "lower_ak",
@@ -353,6 +397,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "lower_ar_large",
       "model": "lower_ar_large",
@@ -361,6 +406,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "lower_pipe",
       "model": "lower_pipe",
@@ -369,6 +415,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "lower_pump",
       "model": "lower_pump",
@@ -377,6 +424,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "lower_sporter",
       "model": "lower_sporter",
@@ -385,6 +433,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "provisions",
       "category": "misc",
       "id": "pistol_frame",
       "model": "pistol_frame",
@@ -393,6 +442,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "pistol_slide",
       "model": "pistol_slide",
@@ -401,6 +451,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "rear_sight_ak",
       "model": "rear_sight_ak",
@@ -409,6 +460,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "rear_sight_sporter",
       "model": "rear_sight_sporter",
@@ -417,6 +469,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "receiver_ak",
       "model": "receiver_ak",
@@ -425,6 +478,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "receiver_ar_large",
       "model": "receiver_ar_large",
@@ -433,6 +487,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "receiver_pipe",
       "model": "receiver_pipe",
@@ -441,6 +496,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "receiver_pump",
       "model": "receiver_pump",
@@ -449,6 +505,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "receiver_sporter",
       "model": "receiver_sporter",
@@ -457,6 +514,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "revolver_barrel",
       "model": "revolver_barrel",
@@ -465,6 +523,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "revolver_crane",
       "model": "revolver_crane",
@@ -473,6 +532,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "revolver_cylinder",
       "model": "revolver_cylinder",
@@ -481,6 +541,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "revolver_ejector",
       "model": "revolver_ejector",
@@ -489,6 +550,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "revolver_frame",
       "model": "revolver_frame",
@@ -497,6 +559,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "wood",
       "category": "misc",
       "id": "revolver_grip",
       "model": "revolver_grip",
@@ -505,6 +568,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "revolver_hammer",
       "model": "revolver_hammer",
@@ -513,6 +577,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "revolver_trigger",
       "model": "revolver_trigger",
@@ -521,6 +586,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "wood",
       "category": "misc",
       "id": "stock_ak_long",
       "model": "stock_ak_long",
@@ -529,6 +595,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "provisions",
       "category": "misc",
       "id": "stock_m4_long",
       "model": "stock_m4_long",
@@ -537,6 +604,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "wood",
       "category": "misc",
       "id": "stock_pipe",
       "model": "stock_pipe",
@@ -545,6 +613,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "wood",
       "category": "misc",
       "id": "stock_sporting_medium",
       "model": "stock_sporting_medium",
@@ -553,6 +622,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "wood",
       "category": "misc",
       "id": "stock_tapered_medium",
       "model": "stock_tapered_medium",
@@ -561,6 +631,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "tube_magazine",
       "model": "tube_magazine",

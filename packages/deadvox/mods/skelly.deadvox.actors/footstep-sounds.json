@@ -97,6 +97,12 @@
       "sound": "shambler_step_stone"
     },
     {
+      "block": "gravel",
+      "family": "shambler",
+      "id": "8_shambler_gravel",
+      "sound": "shambler_step_stone"
+    },
+    {
       "block": "asphalt",
       "family": "shambler",
       "id": "8_shambler_asphalt",

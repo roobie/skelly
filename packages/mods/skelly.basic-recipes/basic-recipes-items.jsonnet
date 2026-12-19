@@ -39,6 +39,7 @@ local mendClothing(item, minutes, patch=[{ item: 'sewing_thread', count: 1 }]) =
       id: 'door_bar',
       name: 'Door bar',
       category: 'tool',
+      buoyancy: 'wood',
       weight: 3000,
       size: [1, 6],
       twoHanded: true,

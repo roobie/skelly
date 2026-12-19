@@ -3665,6 +3665,7 @@ describe('content', () => {
     const { registry, issues } = buildRegistry([
       baseBlocks,
       base.find(({ source }) => source === 'block-materials.json')!,
+      base.find(({ source }) => source === 'buoyancy.json')!,
       base.find(({ source }) => source === 'materials-items.json')!,
       base.find(({ source }) => source === 'models-materials.json')!,
       baseSounds,
@@ -4037,6 +4038,7 @@ describe('content', () => {
     const { registry, issues } = buildRegistry([
       base.find(({ source }) => source === 'manufactured-blocks.json')!,
       base.find(({ source }) => source === 'block-materials.json')!,
+      base.find(({ source }) => source === 'buoyancy.json')!,
       base.find(({ source }) => source === 'materials-items.json')!,
       base.find(({ source }) => source === 'models-materials.json')!,
       baseSounds,

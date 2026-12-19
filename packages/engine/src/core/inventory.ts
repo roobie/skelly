@@ -70,6 +70,7 @@ import {
   isEmpty,
   itemAt,
   itemStackLimit,
+  liftOf,
   type Placed,
   type PlacedState,
   repairCeiling,
@@ -1848,6 +1849,11 @@ export class Inventory {
   /** Grams held and worn, with everything inside. */
   carriedWeight(): number {
     return this.carried().reduce((sum, item) => sum + weightOf(this.registry, item), 0);
+  }
+
+  /** Net grams of lift in water from everything held and worn; negative pulls the swimmer down. */
+  carriedLift(): number {
+    return this.carried().reduce((sum, item) => sum + liftOf(this.registry, item), 0);
   }
 
   /** Transfers a released hand item into its landing pile before its visual arc begins. */

@@ -302,6 +302,11 @@ it('validates rechargeability, exact energy bounds, compatibility and a fitting 
     (data: ReturnType<typeof content>) => {
       data.furniture[0]!.charger.pocket = 1;
     },
+    // Stock furnishes into the first pocket that fits, so a second pocket would hold the cell outside the cradle.
+    (data: ReturnType<typeof content>) => {
+      data.furniture[0]!.container.pockets.push({ grid: [1, 1], handlingSimSeconds: 1 });
+      data.furniture[0]!.charger.pocket = 1;
+    },
     (data: ReturnType<typeof content>) => {
       data.furniture[0]!.charger.efficiency = 0.000_01;
     },

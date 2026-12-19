@@ -1,6 +1,7 @@
 {
   "items": [
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "engine_v8_diesel",
       "model": "engine_v8_diesel",
@@ -151,6 +152,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "exhaust_side_high",
       "model": "exhaust_side_high",
@@ -172,6 +174,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "military_truck_chassis",
       "model": "military_truck_chassis",
@@ -193,6 +196,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "military_truck_cab",
       "model": "military_truck_cab",
@@ -214,6 +218,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "mineral",
       "category": "misc",
       "id": "military_truck_windscreen",
       "model": "military_truck_windscreen",
@@ -235,6 +240,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "military_truck_dashboard",
       "model": "military_truck_dashboard",
@@ -256,6 +262,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "military_truck_bonnet",
       "model": "military_truck_bonnet",
@@ -277,6 +284,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "military_truck_grille",
       "model": "military_truck_grille",
@@ -298,6 +306,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "military_truck_front_bumper",
       "model": "military_truck_front_bumper",
@@ -319,6 +328,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "military_truck_rear_bumper",
       "model": "military_truck_rear_bumper",
@@ -340,6 +350,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "military_truck_front_axle",
       "model": "military_truck_front_axle",
@@ -365,6 +376,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "military_truck_axle",
       "model": "military_truck_axle",
@@ -396,6 +408,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "military_truck_transfer_case",
       "model": "military_truck_transfer_case",
@@ -423,6 +436,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "military_truck_front_shaft",
       "model": "military_truck_front_shaft",
@@ -444,6 +458,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "military_truck_winch",
       "model": "military_truck_winch",
@@ -465,6 +480,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "military_truck_fuel_tank",
       "model": "military_truck_fuel_tank",
@@ -493,6 +509,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "military_truck_spare_wheel",
       "model": "military_truck_spare_wheel",
@@ -514,6 +531,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "military_truck_instruments",
       "model": "military_truck_instruments",
@@ -535,6 +553,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "military_truck_steering_wheel",
       "model": "military_truck_steering_wheel",
@@ -556,6 +575,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "military_truck_levers",
       "model": "military_truck_levers",
@@ -577,6 +597,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "military_truck_driver_seat",
       "model": "military_truck_driver_seat",
@@ -598,6 +619,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "military_truck_bench",
       "model": "military_truck_bench",
@@ -619,6 +641,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "military_truck_wheel",
       "model": "military_truck_wheel",
@@ -720,6 +743,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "mineral",
       "category": "misc",
       "id": "military_truck_door",
       "model": "military_truck_door",
@@ -750,6 +774,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "military_truck_wing",
       "model": "military_truck_wing",
@@ -771,6 +796,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "military_truck_rear_mudguard",
       "model": "military_truck_rear_mudguard",
@@ -792,6 +818,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "military_truck_mudflap",
       "model": "military_truck_mudflap",
@@ -813,6 +840,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "military_cargo_truck_bed_floor",
       "model": "military_cargo_truck_bed_floor",
@@ -834,6 +862,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "military_cargo_truck_bed",
       "model": "military_cargo_truck_bed",
@@ -855,6 +884,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "military_cargo_truck_tailgate",
       "model": "military_cargo_truck_tailgate",
@@ -885,6 +915,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "military_cargo_truck_tilt",
       "model": "military_cargo_truck_tilt",
@@ -906,6 +937,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "tandem_bogie",
       "model": "prop_shaft_short",
