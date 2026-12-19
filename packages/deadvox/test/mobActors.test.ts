@@ -462,6 +462,7 @@ const makeActor = (
     worn: {},
     carry: [],
     agent: {
+      glass: { cursor: 0, places: [], interest: null },
       home: [...position],
       mode: 'idle' as AgentMode,
       investigationTier: undefined,

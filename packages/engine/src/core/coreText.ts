@@ -71,6 +71,8 @@ export const CORE_MESSAGE_SLOTS = {
   cantRelight: [],
   burnedOut: [],
   wrongBattery: [],
+  batteryFull: [],
+  chargerEmpty: [],
   wrongConsumable: ['item'],
   inWork: [],
   fitted: [],

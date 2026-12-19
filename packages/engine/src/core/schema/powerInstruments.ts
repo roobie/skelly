@@ -1,0 +1,101 @@
+import {
+  array,
+  finite,
+  literal,
+  nonEmpty,
+  number,
+  optional,
+  picklist,
+  pipe,
+  record,
+  strictObject,
+  tuple,
+  variant,
+} from 'valibot';
+import { Color, Count, Id, Name, NonNegative, Positive, PositiveSimSeconds } from './primitives.ts';
+
+const Coordinate = pipe(number(), finite());
+const Position = tuple([Coordinate, Coordinate, Coordinate]);
+const Dimensions = tuple([Positive, Positive, Positive]);
+const Box = strictObject({ position: Position, size: Dimensions, color: Color });
+const Boxes = pipe(array(Box), nonEmpty());
+
+/** The piece axis an instrument face looks out of; the face's own -Z is the axis it looks out of by default. */
+export const FACES = ['-z', '+z', '-x', '+x', '-y', '+y'] as const;
+export type InstrumentFace = (typeof FACES)[number];
+
+/** The emitting lamp of an instrument: a lens that glows while its reading holds, and casts a light of its own. */
+const LampSchema = strictObject({
+  position: Position,
+  size: Dimensions,
+  color: Color,
+  emissive: Positive,
+  intensity: Positive,
+  radius: Positive,
+});
+
+/** The power switch, posed by its switch intent; a housing with one is switched only there. */
+const SwitchSchema = strictObject({ on: Boxes, off: Boxes });
+
+/** A needle on a plate: it turns from `emptyDegrees` to `fullDegrees`, and each mark stands at its angle. */
+const needle = {
+  plate: Boxes,
+  pivot: Position,
+  emptyDegrees: Coordinate,
+  fullDegrees: Coordinate,
+  markRadius: Positive,
+  marks: array(strictObject({ degrees: Coordinate, size: Dimensions, color: Color })),
+  pin: Boxes,
+};
+
+/** Positions are blocks from the origin cell's centre, in the face's own axes, standing at `offset` in the piece's. */
+const placement = {
+  offset: Position,
+  /** Unset looks out of the piece's -Z. Quarter turns only, so the switch pick boxes stay axis-aligned. */
+  face: optional(picklist(FACES)),
+  panel: Boxes,
+  labels: array(strictObject({ text: Name, position: Position, size: tuple([Positive, Positive]), color: Color })),
+};
+
+const PlantInstrumentsSchema = strictObject({
+  kind: literal('plant'),
+  ...placement,
+  run: LampSchema,
+  dial: strictObject({
+    pivot: Position,
+    steps: pipe(array(Coordinate), nonEmpty()),
+    bands: record(Name, Count),
+    stoppedStep: Count,
+    stoppedColor: Color,
+    tickBands: record(Id, Name),
+    symbols: optional(record(Id, Name)),
+    tickRadius: Positive,
+    tickSize: Dimensions,
+    tickDepth: Coordinate,
+    pin: Boxes,
+    swayAmplitudeDegrees: NonNegative,
+    swayPeriodSimSeconds: PositiveSimSeconds,
+  }),
+  /** On a housing with slot anchors, a flag's boxes are local to its slot anchor's flag mount instead. */
+  flags: array(strictObject({ slot: Id, raised: Boxes, dropped: Boxes })),
+  /** The grid's load gauge: its needle rests at `overloadDegrees` while the load is more than all the sources produce. */
+  gauge: optional(strictObject({ ...needle, overloadDegrees: Coordinate })),
+  switch: optional(SwitchSchema),
+});
+
+const ChargerInstrumentsSchema = strictObject({
+  kind: literal('charger'),
+  ...placement,
+  /** Lit while the charger's job advances, which is the simulation's own answer (`SitePower.working`). */
+  lamp: LampSchema,
+  switch: SwitchSchema,
+  /** The held cell's charge: the needle rests at `emptyDegrees` with no cell. */
+  dial: strictObject(needle),
+  /** The flex, in the piece's own axes: running to the grid while wired in, or lying slack with its plug beside. */
+  lead: strictObject({ plugged: Boxes, loose: Boxes }),
+  /** A latching button that sits in while a job is set and pops out when it is done or stopped. */
+  latch: strictObject({ set: Boxes, clear: Boxes }),
+});
+
+/** Positions are blocks from the origin cell's centre, in the housing's own axes. */
+export const PowerInstrumentsSchema = variant('kind', [PlantInstrumentsSchema, ChargerInstrumentsSchema]);
