@@ -125,7 +125,7 @@ export const mountChargerFlow = async (base: Registry, root: HTMLElement) => {
         contentLookup: (...query) => contentLookup(runtime.registry, ...query),
       });
       screen.close();
-      runtime = createChargerSession(base, figures, saved.snapshot);
+      runtime = createChargerSession(base, figures, { restore: saved.snapshot });
       mount();
     },
     inspect: () => {

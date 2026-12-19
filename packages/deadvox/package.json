@@ -32,6 +32,7 @@
     "test:browser:melee-build-click": "timeout 300 node test/browser/melee-build-click.mjs window && timeout 300 node test/browser/melee-build-click.mjs native-inputs && timeout 300 node test/browser/melee-build-click.mjs debug-overlays && timeout 300 node test/browser/melee-build-click.mjs build-strike",
     "test:browser:cell-repair-crack": "timeout 300 node test/browser/cell-repair-crack.mjs",
     "test:browser:feasibility": "node test/browser/vehicle-feasibility.mjs",
+    "test:browser:feasibility:driving-firefox": "node test/browser/vehicle-feasibility.mjs driving firefox",
     "test:browser:vehicle-rapier": "node test/browser/vehicle-rapier.mjs",
     "test:browser:pump": "timeout 300 node test/browser/pump-handling.mjs",
     "test:browser:chromium:navigation": "vite build && SAVE_NAVIGATION_ONLY=1 timeout 300 node test/browser/save-storage.mjs chromium",

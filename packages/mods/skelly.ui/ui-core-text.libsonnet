@@ -64,6 +64,8 @@
     cantRelight: "It can't be lit again",
     burnedOut: 'It has burned out',
     wrongBattery: "It doesn't take that battery",
+    batteryFull: "It's already charged",
+    chargerEmpty: "There's no battery in it",
     wrongConsumable: "It doesn't take the {item}",
     inWork: "It's part of the work",
     fitted: "It's fitted to the firearm",

@@ -315,6 +315,8 @@ export interface Rolled {
   fitted?: Readonly<Record<string, string>>;
   /** Consumable charge as a share of full; only authored fixed loot sets it. */
   charge?: number;
+  /** A charger's cell that starts charging as its piece is furnished; only authored fixed loot sets it. */
+  charging?: true;
   craftedLiquids?: FixedLootItemDef['craftedLiquids'];
   liquidContents?: FixedLootItemDef['liquidContents'];
   /** A magazine's contents in feed order; absent is empty. */
@@ -438,7 +440,18 @@ interface Selection {
 
 const fixedItems = (registry: Registry, items: readonly FixedLootItemDef[], context: RollContext): Selection[] =>
   items.flatMap((row) => {
-    const { item, count = 1, condition = 1, fitted, charge, craftedLiquids, liquidContents, fill, loose } = row;
+    const {
+      item,
+      count = 1,
+      condition = 1,
+      fitted,
+      charge,
+      charging,
+      craftedLiquids,
+      liquidContents,
+      fill,
+      loose,
+    } = row;
     const type = selectLootType(
       registry,
       context.point,
@@ -459,6 +472,7 @@ const fixedItems = (registry: Registry, items: readonly FixedLootItemDef[], cont
         ...rolled,
         ...(fitted ? { fitted } : {}),
         ...(charge === undefined ? {} : { charge }),
+        ...(charging ? { charging } : {}),
         ...(craftedLiquids === undefined ? {} : { craftedLiquids: craftedLiquids.map((amount) => ({ ...amount })) }),
         ...(liquidContents === undefined ? {} : { liquidContents: { ...liquidContents } }),
       },

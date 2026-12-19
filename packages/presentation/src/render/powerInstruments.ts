@@ -1,7 +1,14 @@
 import type { FurnitureDef } from '@skelly/engine/content';
 import type { ConditionBand } from '@skelly/engine/inventory';
 import type { ColumnReveal } from '@skelly/engine/mesh';
-import { type BlockEntities, type BlockEntity, rotationOf, type SitePower } from '@skelly/engine/world';
+import {
+  type BlockEntities,
+  type BlockEntity,
+  type ChargerReading,
+  faceAxes,
+  type PowerReading,
+  rotationOf,
+} from '@skelly/engine/world';
 import {
   BoxGeometry,
   CanvasTexture,
@@ -20,31 +27,42 @@ import { castsAndReceives } from './shadowFlags.ts';
 import { anchorTurn } from './slotSockets.ts';
 
 type Look = NonNullable<NonNullable<FurnitureDef['power']>['instruments']>;
-type Reading = NonNullable<ReturnType<SitePower['instruments']>>;
+type PlantLook = Extract<Look, { kind: 'plant' }>;
+type ChargerLook = Extract<Look, { kind: 'charger' }>;
 type Box = Look['panel'][number];
 type SlotAnchor = NonNullable<FurnitureDef['slotAnchors']>[number];
+type Needle = ChargerLook['dial'];
+type Gauge = NonNullable<PlantLook['gauge']>;
 const radians = (degrees: number) => (degrees * Math.PI) / 180;
 
 /** The gauge needle's angle for a grid load: along the scale up to full load, and at the overload stop beyond it. */
-const needleDegrees = (gauge: NonNullable<Look['gauge']>, load: number): number =>
+const needleDegrees = (gauge: Gauge, load: number): number =>
   load > 1 ? gauge.overloadDegrees : gauge.emptyDegrees + (gauge.fullDegrees - gauge.emptyDegrees) * load;
 
-/** Places a slot's flag on its anchor's mount, in the frame of the panel that stands at `offset`. */
-const mountFlag = (frame: Group, { position, orientationDegrees, flagMount }: SlotAnchor, offset: Look['offset']) => {
+/** The turn from an instrument's face frame to the piece's own axes. */
+const faceTurn = (look: Look): Quaternion => {
+  const [x, y, z] = faceAxes(look).map((axis) => new Vector3(...axis)) as [Vector3, Vector3, Vector3];
+  return new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(x, y, z));
+};
+
+/**
+ * Places a slot's flag on its anchor's mount. The mount is authored in the piece's own axes, so the flag stands in the
+ * frame of the face that undoes the face's turn and offset.
+ */
+const mountFlag = (frame: Group, { position, orientationDegrees, flagMount }: SlotAnchor, look: Look) => {
   const anchor = anchorTurn(orientationDegrees);
-  frame.quaternion.copy(anchor).multiply(anchorTurn(flagMount!.orientationDegrees));
+  const turn = faceTurn(look).invert();
+  frame.quaternion.copy(turn).multiply(anchor).multiply(anchorTurn(flagMount!.orientationDegrees));
   frame.position
     .set(...flagMount!.position)
     .applyQuaternion(anchor)
     .add(new Vector3(...position))
-    .sub(new Vector3(...offset));
+    .sub(new Vector3(...look.offset))
+    .applyQuaternion(turn);
 };
 
-/**
- * Geometry is content; this owner only selects the owner's reading and decorates its selected detent. With `anchors`,
- * each slot's flag stands on its anchor's flag mount; without them, on the panel.
- */
-export function createPlantInstrument(look: Look, bands: readonly ConditionBand[], anchors?: readonly SlotAnchor[]) {
+/** What every instrument face is built from: its panel and labels, and the parts they share. */
+function instrumentKit(look: Look) {
   const group = new Group();
   const textures: CanvasTexture[] = [];
   const material = (color: string) => withHeightFog(new MeshLambertMaterial({ color }), 'furniture');
@@ -55,7 +73,6 @@ export function createPlantInstrument(look: Look, bands: readonly ConditionBand[
       parent.add(castsAndReceives(mesh));
     }
   };
-  boxes(look.panel, group);
   const labelMesh = (label: Look['labels'][number]) => {
     const canvas = document.createElement('canvas');
     canvas.width = 512;
@@ -76,21 +93,79 @@ export function createPlantInstrument(look: Look, bands: readonly ConditionBand[
     mesh.rotation.y = Math.PI;
     return mesh;
   };
+  boxes(look.panel, group);
   for (const label of look.labels) {
     group.add(labelMesh(label));
   }
-  const run = new Mesh(new SphereGeometry(1), material(look.run.color));
-  run.name = 'run';
-  run.position.set(...look.run.position);
-  run.scale.set(...(look.run.size.map((value) => value / 2) as [number, number, number]));
-  run.material.emissive.set(look.run.color);
-  group.add(run);
+  const lamp = (row: PlantLook['run'], name: string) => {
+    const lens = new Mesh(new SphereGeometry(1), material(row.color));
+    lens.name = name;
+    lens.position.set(...row.position);
+    lens.scale.set(...(row.size.map((value) => value / 2) as [number, number, number]));
+    lens.material.emissive.set(row.color);
+    group.add(lens);
+    return lens;
+  };
+  const pose = (name: string, rows: readonly Box[], parent = group) => {
+    const posed = new Group();
+    posed.name = name;
+    boxes(rows, posed);
+    parent.add(posed);
+    return posed;
+  };
+  /** A needle on its plate; the face looks toward -Z, so its viewer's right is local -X. */
+  const needle = (spec: Needle, name: string) => {
+    boxes(spec.plate, group);
+    for (const [index, mark] of spec.marks.entries()) {
+      const tick = new Mesh(new BoxGeometry(...mark.size), material(mark.color));
+      tick.name = `${name}-mark:${index}`;
+      tick.position.set(
+        spec.pivot[0] - Math.sin(radians(mark.degrees)) * spec.markRadius,
+        spec.pivot[1] + Math.cos(radians(mark.degrees)) * spec.markRadius,
+        spec.pivot[2],
+      );
+      tick.rotation.z = radians(mark.degrees);
+      group.add(tick);
+    }
+    const turning = new Group();
+    turning.name = `${name}-needle`;
+    turning.position.set(...spec.pivot);
+    boxes(spec.pin, turning);
+    group.add(turning);
+    return turning;
+  };
+  const dispose = () => {
+    group.traverse((object) => {
+      if (object instanceof Mesh) {
+        object.geometry.dispose();
+        (object.material as MeshLambertMaterial).dispose();
+      }
+    });
+    for (const texture of textures) {
+      texture.dispose();
+    }
+    group.clear();
+  };
+  return { group, material, boxes, labelMesh, lamp, pose, needle, dispose };
+}
+
+/**
+ * Geometry is content; this owner only selects the owner's reading and decorates its selected detent. With `anchors`,
+ * each slot's flag stands on its anchor's flag mount; without them, on the panel.
+ */
+export function createPlantInstrument(
+  look: PlantLook,
+  bands: readonly ConditionBand[],
+  anchors?: readonly SlotAnchor[],
+) {
+  const { group, material, boxes, labelMesh, lamp, pose, needle: makeNeedle, dispose } = instrumentKit(look);
+  const run = lamp(look.run, 'run');
   const { dial } = look;
   for (const [index, degrees] of dial.steps.entries()) {
     const word = dial.tickBands[String(index)];
     const color = index === dial.stoppedStep ? dial.stoppedColor : bands.find((band) => band.word === word)!.color;
     // The face looks toward -Z, so its viewer's right is local -X.
-    const position: Look['dial']['pivot'] = [
+    const position: PlantLook['dial']['pivot'] = [
       dial.pivot[0] - Math.sin(radians(degrees)) * dial.tickRadius,
       dial.pivot[1] + Math.cos(radians(degrees)) * dial.tickRadius,
       dial.pivot[2] + dial.tickDepth,
@@ -115,7 +190,7 @@ export function createPlantInstrument(look: Look, bands: readonly ConditionBand[
     const frame = new Group();
     const anchor = anchors?.find(({ slot }) => slot === flag.slot);
     if (anchor) {
-      mountFlag(frame, anchor, look.offset);
+      mountFlag(frame, anchor, look);
     }
     const raised = new Group();
     const dropped = new Group();
@@ -127,45 +202,21 @@ export function createPlantInstrument(look: Look, bands: readonly ConditionBand[
     group.add(frame);
     return { slot: flag.slot, raised, dropped };
   });
-  const pose = (name: string, rows: readonly Box[]) => {
-    const posed = new Group();
-    posed.name = name;
-    boxes(rows, posed);
-    group.add(posed);
-    return posed;
-  };
   const switchPoses = look.switch && {
     on: pose('switch:on', look.switch.on),
     off: pose('switch:off', look.switch.off),
   };
   const { gauge } = look;
-  let needle: Group | undefined;
-  if (gauge) {
-    boxes(gauge.plate, group);
-    for (const [index, mark] of gauge.marks.entries()) {
-      const tick = new Mesh(new BoxGeometry(...mark.size), material(mark.color));
-      tick.name = `gauge-mark:${index}`;
-      // The face looks toward -Z, so its viewer's right is local -X.
-      tick.position.set(
-        gauge.pivot[0] - Math.sin(radians(mark.degrees)) * gauge.markRadius,
-        gauge.pivot[1] + Math.cos(radians(mark.degrees)) * gauge.markRadius,
-        gauge.pivot[2],
-      );
-      tick.rotation.z = radians(mark.degrees);
-      group.add(tick);
-    }
-    needle = new Group();
-    needle.name = 'gauge-needle';
-    needle.position.set(...gauge.pivot);
-    boxes(gauge.pin, needle);
-    group.add(needle);
-  }
+  const needle = gauge && makeNeedle(gauge, 'gauge');
   return {
     group,
     run,
     pin,
     flags,
-    update(reading: Reading, time: number) {
+    update(reading: PowerReading, time: number) {
+      if (reading.kind !== 'plant') {
+        return;
+      }
       if (switchPoses) {
         switchPoses.on.visible = reading.enabled;
         switchPoses.off.visible = !reading.enabled;
@@ -185,20 +236,64 @@ export function createPlantInstrument(look: Look, bands: readonly ConditionBand[
         flag.dropped.visible = failed;
       }
     },
-    dispose() {
-      group.traverse((object) => {
-        if (object instanceof Mesh) {
-          object.geometry.dispose();
-          (object.material as MeshLambertMaterial).dispose();
-        }
-      });
-      for (const texture of textures) {
-        texture.dispose();
-      }
-      group.clear();
-    },
+    dispose,
   };
 }
+
+/** A charger's face: rocker, START latch, CHARGE lamp and cell dial on the face, and its flex in the piece's own axes. */
+export function createChargerInstrument(look: ChargerLook) {
+  const { group, lamp, pose, needle: makeNeedle, dispose } = instrumentKit(look);
+  const charge = lamp(look.lamp, 'lamp');
+  const switchPoses = { on: pose('switch:on', look.switch.on), off: pose('switch:off', look.switch.off) };
+  const latch = { set: pose('latch:set', look.latch.set), clear: pose('latch:clear', look.latch.clear) };
+  const dial = makeNeedle(look.dial, 'dial');
+  // The flex is authored in the piece's own axes, so it stands in a frame that undoes the face's turn and offset.
+  const turn = faceTurn(look).invert();
+  const flex = new Group();
+  flex.quaternion.copy(turn);
+  flex.position
+    .set(...look.offset)
+    .multiplyScalar(-1)
+    .applyQuaternion(turn);
+  group.add(flex);
+  const lead = {
+    plugged: pose('lead:plugged', look.lead.plugged, flex),
+    loose: pose('lead:loose', look.lead.loose, flex),
+  };
+  return {
+    group,
+    lamp: charge,
+    update(reading: PowerReading, _time: number) {
+      if (reading.kind !== 'charger') {
+        return;
+      }
+      showCharger({ switchPoses, latch, lead, lamp: charge, dial, look }, reading);
+    },
+    dispose,
+  };
+}
+
+interface ChargerParts {
+  readonly switchPoses: { readonly on: Group; readonly off: Group };
+  readonly latch: { readonly set: Group; readonly clear: Group };
+  readonly lead: { readonly plugged: Group; readonly loose: Group };
+  readonly lamp: Mesh<SphereGeometry, MeshLambertMaterial>;
+  readonly dial: Group;
+  readonly look: ChargerLook;
+}
+
+/** Poses each part by its own reading; the dial rests on its empty stop with no cell. */
+const showCharger = ({ switchPoses, latch, lead, lamp, dial, look }: ChargerParts, reading: ChargerReading): void => {
+  switchPoses.on.visible = reading.enabled;
+  switchPoses.off.visible = !reading.enabled;
+  latch.set.visible = reading.job;
+  latch.clear.visible = !reading.job;
+  lead.plugged.visible = reading.wired;
+  lead.loose.visible = !reading.wired;
+  lamp.material.emissiveIntensity = reading.charging ? look.lamp.emissive : 0;
+  const { emptyDegrees, fullDegrees } = look.dial;
+  dial.rotation.z = radians(emptyDegrees + (fullDegrees - emptyDegrees) * (reading.cell ?? 0));
+};
 
 /** A model drawn away from the world; `dispose` frees what the depiction built, never what it borrowed. */
 export interface Depiction {
@@ -206,13 +301,22 @@ export interface Depiction {
   readonly dispose: () => void;
 }
 
-interface Staged {
-  readonly instrument: ReturnType<typeof createPlantInstrument>;
-  /** As the last `sync` read it; none hides the instrument. */
-  reading: Reading | undefined;
+interface Instrument {
+  readonly group: Group;
+  readonly update: (reading: PowerReading, time: number) => void;
+  readonly dispose: () => void;
 }
 
-export class PlantInstruments {
+const createInstrument = (look: Look, bands: readonly ConditionBand[], anchors?: readonly SlotAnchor[]): Instrument =>
+  look.kind === 'plant' ? createPlantInstrument(look, bands, anchors) : createChargerInstrument(look);
+
+interface Staged {
+  readonly instrument: Instrument;
+  /** As the last `sync` read it; none hides the instrument. */
+  reading: PowerReading | undefined;
+}
+
+export class PowerInstruments {
   readonly group = new Group();
   private readonly entries = new Map<BlockEntity, Staged>();
   private entities: BlockEntities | undefined;
@@ -224,13 +328,13 @@ export class PlantInstruments {
   private readonly reveal: ColumnReveal | undefined;
 
   constructor(blockSize: number, bands: readonly ConditionBand[], reveal?: ColumnReveal) {
-    this.group.name = 'plant-instruments';
+    this.group.name = 'power-instruments';
     this.blockSize = blockSize;
     this.bands = bands;
     this.reveal = reveal;
   }
 
-  sync(entities: BlockEntities, read: (entity: BlockEntity) => Reading | undefined, time: number): void {
+  sync(entities: BlockEntities, read: (entity: BlockEntity) => PowerReading | undefined, time: number): void {
     if (this.entities !== entities) {
       this.dispose();
       this.entities = entities;
@@ -262,7 +366,7 @@ export class PlantInstruments {
     }
     const def = this.entities!.defOf(entity);
     const look = def.power!.instruments!;
-    const instrument = createPlantInstrument(look, this.bands, def.slotAnchors);
+    const instrument = createInstrument(look, this.bands, def.slotAnchors);
     this.place(instrument.group, entity, def, look);
     instrument.update(reading, this.syncedSimSeconds);
     return { model: new Group().add(piece, instrument.group), dispose: () => instrument.dispose() };
@@ -280,8 +384,8 @@ export class PlantInstruments {
       }
       return;
     }
-    const instrument = kept ?? createPlantInstrument(look, this.bands, def.slotAnchors);
-    instrument.group.name = `plant-instrument:${entity.uid}`;
+    const instrument = kept ?? createInstrument(look, this.bands, def.slotAnchors);
+    instrument.group.name = `power-instrument:${entity.uid}`;
     if (!kept) {
       this.entries.set(entity, { instrument, reading: undefined });
       this.group.add(instrument.group);
@@ -292,6 +396,7 @@ export class PlantInstruments {
   private place(group: Group, entity: BlockEntity, def: FurnitureDef, look: Look): void {
     housingFrame(entity, def, this.blockSize)
       .multiply(new Matrix4().makeTranslation(...look.offset))
+      .multiply(new Matrix4().makeRotationFromQuaternion(faceTurn(look)))
       .decompose(group.position, group.quaternion, group.scale);
   }
 

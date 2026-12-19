@@ -68,6 +68,8 @@ export interface FurnitureSpawn {
   surfaceFixedCount?: number;
   /** The share of its durability the piece is placed already worn by; absent places it intact. */
   wear?: number;
+  /** A battery's stored energy when it is furnished, as a share of its capacity; absent places it empty. */
+  stored?: number;
 }
 
 /** The wear a piece is placed with, drawn from its content's range and the placement seed; undefined when intact. */
@@ -302,6 +304,7 @@ export const furnitureSpawns = (
             : {}),
         },
         ...(wear === undefined ? {} : { wear }),
+        ...(piece.stored === undefined ? {} : { stored: piece.stored }),
         loot: [],
       };
     }),

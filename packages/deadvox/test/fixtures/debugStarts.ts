@@ -32,7 +32,7 @@ export const switchingStart = (
   pieces: readonly { readonly type: string; readonly pos: readonly number[] }[],
 ): StartDef => ({
   ...fixtureStart([]),
-  switchedOn: pieces.map(({ type, pos }) => ({ furniture: type, at: [pos[0]!, pos[1]!, pos[2]!] })),
+  switches: pieces.map(({ type, pos }) => ({ furniture: type, at: [pos[0]!, pos[1]!, pos[2]!], enabled: true })),
 });
 
 const backpack: StartKitEntry = { id: 'backpack', item: 'hiking_backpack', destination: { kind: 'worn' } };

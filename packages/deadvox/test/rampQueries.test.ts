@@ -181,6 +181,19 @@ const walk = (
 };
 
 describe('feet on the ramp surface', () => {
+  it('counts each ramp pile row once when descending from the upper floor', () => {
+    const bank = bankedWorld();
+    const body = createPlayerBody(SCALE, -2, 2, 0.5);
+    const entries: number[][] = [];
+    bank.physics.onGroundEntry = (cell) => entries.push(cell);
+    walk(body, bank, { speed: WALK, done: () => body.pos[0] > MESH_REACH + 2 });
+    const onSlope = entries.filter(([x]) => bank.ground.slopeAt(x!, 1, 0));
+    const crossed = Array.from({ length: MESH_REACH + 2 }, (_, x) => x).filter((x) => bank.ground.slopeAt(x, 1, 0));
+    expect(crossed.length).toBeGreaterThan(1);
+    expect(onSlope.every(([, y]) => y === 1)).toBe(true);
+    expect(onSlope.map(([x]) => x)).toEqual(crossed);
+  });
+
   it('rests a body walked onto a slope at the drawn height mid-slope', () => {
     const bank = bankedWorld();
     const body = createPlayerBody(SCALE, 2 * MESH_REACH, 1, 0.5);

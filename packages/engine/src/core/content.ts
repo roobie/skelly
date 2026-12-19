@@ -47,8 +47,8 @@ import { type MaterialOperation, materialCycle } from './materialCycles.ts';
 import { modelBodyMassKg } from './modelMass.ts';
 import { parkedVehicleIssues } from './parkedVehicles.ts';
 import { templateStockIssues } from './placementLoot.ts';
-import { plantInstrumentIssues } from './plantInstruments.ts';
 import { POWER_UNITS } from './powerContent.ts';
+import { powerInstrumentIssues } from './powerInstruments.ts';
 import { RegistryReadMemo } from './registryReads.ts';
 import { BLOCK_SIZE } from './scale.ts';
 import { scenarioSources } from './scenarioComposition.ts';
@@ -1715,31 +1715,38 @@ const checkFurnitureCharger = (registry: Registry, furniture: FurnitureDef, repo
         'needs a positive consumer with exact delivered microjoules per game millisecond and no light',
       );
     }
-    const grid = furniture.container?.pockets[charger.pocket]?.grid;
-    if (!grid) {
-      report('furniture', furniture.id, '.charger.pocket', 'needs a container pocket');
-    }
-    const cells = chargerCells(furniture);
-    if (cells.length === 0) {
-      report('furniture', furniture.id, '.container.accepts', 'a charger needs the rechargeable cells it takes');
-    }
-    if (furniture.container?.maxCount !== 1) {
-      report(
-        'furniture',
-        furniture.id,
-        '.container.maxCount',
-        'a charger charges one cell, so its container holds one',
-      );
-    }
-    for (const type of cells) {
+    checkChargerCradle(furniture, report);
+    for (const type of chargerCells(furniture)) {
       checkChargerBattery(registry, furniture, type, report);
     }
   }
 };
 
+/** A charger's container is one cradle for one cell, the pocket stock furnishes into first. */
+const checkChargerCradle = (furniture: FurnitureDef, report: Report) => {
+  const { container, charger } = furniture;
+  if (!container?.pockets[charger!.pocket]?.grid) {
+    report('furniture', furniture.id, '.charger.pocket', 'needs a container pocket');
+  }
+  if (chargerCells(furniture).length === 0) {
+    report('furniture', furniture.id, '.container.accepts', 'a charger needs the rechargeable cells it takes');
+  }
+  if (container?.maxCount !== 1) {
+    report('furniture', furniture.id, '.container.maxCount', 'a charger charges one cell, so its container holds one');
+  }
+  if ((container?.pockets.length ?? 0) > 1) {
+    report(
+      'furniture',
+      furniture.id,
+      '.container.pockets',
+      'a charger has one cradle, since stock furnishes into the first pocket that fits',
+    );
+  }
+};
+
 const checkFurniturePower = (registry: Registry, furniture: FurnitureDef, report: Report) => {
   checkFurnitureCharger(registry, furniture, report);
-  for (const { path, message } of plantInstrumentIssues(registry, furniture)) {
+  for (const { path, message } of powerInstrumentIssues(registry, furniture)) {
     report('furniture', furniture.id, path, message);
   }
   const { power } = furniture;
@@ -3684,9 +3691,16 @@ const checkActionSounds = (registry: Registry, report: Report): void => {
       selected(section, id, `${path}.${field}`, sound);
     }
   };
+  const checkCrunch = (id: string, event: string): void => {
+    const crunch = registry.sounds.get(event);
+    if (!crunch?.noise.enabled || crunch.minIntervalSimSeconds !== 0 || crunch.gain <= 0) {
+      report('body', id, '.sharpGround.crunch', 'needs an audible noise event without an admission interval');
+    }
+  };
   for (const body of registry.body.values()) {
     const { hurt, block, breath, strain, landing, continuousDamage } = body.sounds;
     group('body', body.id, '.sounds', { strain, landing });
+    checkCrunch(body.id, body.sharpGround.crunch);
     group('body', body.id, '.sounds.continuousDamage', { event: continuousDamage.event });
     group('body', body.id, '.sounds.hurt', { light: hurt.light, heavy: hurt.heavy });
     group('body', body.id, '.sounds.block', block);
