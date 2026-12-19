@@ -122,6 +122,27 @@ export async function cleanUpAfter(failed, cleanups) {
 }
 
 /**
+ * Runs work, then its cleanup steps, failing as `cleanUpAfter` does.
+ * @template Value
+ * @param {() => Promise<Value>} work
+ * @param {(() => Promise<unknown>)[]} cleanups
+ * @returns {Promise<Value>}
+ */
+export async function withCleanup(work, cleanups) {
+  /** @type {Value | undefined} */
+  let value;
+  /** @type {{ error: unknown } | undefined} */
+  let failed;
+  try {
+    value = await work();
+  } catch (error) {
+    failed = { error };
+  }
+  await cleanUpAfter(failed, cleanups);
+  return /** @type {Value} */ (value);
+}
+
+/**
  * @template Value, Late
  * @param {Promise<Value>} work
  * @param {Promise<never>} pageFailed

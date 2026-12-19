@@ -7,7 +7,7 @@ import { build, preview } from 'vite';
 import { readHash, writeHash } from '../src/hashState.ts';
 import { gameUrl, inlineStartMod } from '../test/browser/gameUrl.mjs';
 import { hostGpuArgs } from '../test/browser/stage-mode.mjs';
-import { cleanUpAfter, waitForFrames, watchPageErrors } from './perf-baseline-page.mjs';
+import { cleanUpAfter, waitForFrames, watchPageErrors, withCleanup } from './perf-baseline-page.mjs';
 import { rankProfile, summarize } from './perf-baseline-stats.mjs';
 import { traceCapture } from './perf-baseline-trace.mjs';
 
@@ -217,6 +217,8 @@ if (!localUrl) {
 const origin = localUrl;
 /** @type {Browser | undefined} */
 let browser;
+/** @type {{ error: unknown } | undefined} */
+let failedRuns;
 /**
  * @type {{
  *   schemaVersion: number;
@@ -352,24 +354,16 @@ try {
       const measuring = cdp;
       cdp = undefined;
       if (measuring) {
-        try {
-          await measuring.send('Profiler.stop');
-        } finally {
-          await measuring.detach();
-        }
+        await withCleanup(() => measuring.send('Profiler.stop'), [() => measuring.detach()]);
       }
       const name = resolve(out, `${route.id}-${mode}-${repeat}-stall-${count}`);
       const session = await stalled.context().newCDPSession(stalled);
-      /** @type {Parameters<typeof rankProfile>[0]} */
-      let profile;
-      try {
+      const { profile } = await withCleanup(async () => {
         await session.send('Profiler.enable');
         await session.send('Profiler.start');
         await new Promise((done) => setTimeout(done, stallProfileMs));
-        ({ profile } = await session.send('Profiler.stop'));
-      } finally {
-        await session.detach();
-      }
+        return await session.send('Profiler.stop');
+      }, [() => session.detach()]);
       await writeFile(`${name}.cpuprofile`, JSON.stringify(profile));
       record(`CPU profile ${name}.cpuprofile`);
       const ranking = rankProfile(profile);
@@ -569,7 +563,10 @@ try {
   result.gpuAfter = (await browserSession.send('SystemInfo.getInfo')).gpu;
   result.complete = true;
   await writeFile(resolve(out, 'baseline.json'), JSON.stringify(result, null, 2));
-} finally {
-  await browser?.close();
-  await new Promise((done) => server.httpServer.close(done));
+} catch (error) {
+  failedRuns = { error };
 }
+await cleanUpAfter(failedRuns, [
+  async () => await browser?.close(),
+  () => new Promise((done) => server.httpServer.close(done)),
+]);
