@@ -4,6 +4,7 @@
       id: 'hinge_set',
       name: 'Small hinge set',
       category: 'material',
+      buoyancy: 'metal',
       size: [2, 1],
       model: 'hinge_set',
       salvageTimeGameMinutes: 5,

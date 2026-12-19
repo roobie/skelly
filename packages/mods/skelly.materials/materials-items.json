@@ -213,6 +213,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "material",
       "id": "small_spring",
       "model": "small_spring",
@@ -222,6 +223,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "textile",
       "category": "material",
       "id": "cloth_strip",
       "model": "cloth_bundle",
@@ -232,6 +234,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "textile",
       "category": "material",
       "id": "sewing_thread",
       "model": "thread_spool",
@@ -250,6 +253,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "textile",
       "category": "material",
       "description": "A coil of sturdy braided cord.",
       "disassembly": {
