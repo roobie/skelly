@@ -10,7 +10,7 @@ const { waves: _waves, ...land } = holdout.scenarios[0]!;
 const fill = land.asks.find(({ kind }) => kind === 'fill')!;
 const { actors } = fill.mix!.find(({ pool }) => pool === 'holdout_high_value')!.occupants;
 // Clearing the yard is the construction jackpot, so it holds well more of the ordinary garrison than a high-value site.
-const count: [number, number] = [14, 22];
+const count: [number, number] = [20, 30];
 const size: [number, number] = [64, 64];
 // The laydown, one curated row behind another from the delivery side, each at its depth in metres.
 const rows: [string, number][] = [
