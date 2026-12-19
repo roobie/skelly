@@ -286,6 +286,8 @@ try {
      * @param {{ timeout: number }} wait
      */
     const waitFor = (predicate, arg, wait) => Promise.race([page.waitForFunction(predicate, arg, wait), pageFailed]);
+    /** @type {CDPSession | undefined} The cpu mode's measurement profiler, while it runs. */
+    let cdp;
     /**
      * A timeout here has three causes that call for different fixes: the browser stopped animation frames
      * (a hidden or occluded window), play stopped running them, or frames are only slow. Say which.
@@ -326,7 +328,7 @@ try {
         pageFailed,
         probeDeadlineMs: 5000,
         // Frames that tick but slowly are the stall only some hardware shows; a hidden window ticks none.
-        diagnose: (stall) => (stall.animationFramesInProbe > 0 ? profileStall(page, count) : undefined),
+        diagnose: (stall, record) => (stall.animationFramesInProbe > 0 ? profileStall(page, count, record) : undefined),
         diagnoseDeadlineMs: stallProfileMs + 10_000,
         report: (stall, cause, diagnosis) =>
           new Error(
@@ -334,17 +336,28 @@ try {
               stall === 'unanswered'
                 ? 'the page did not answer a probe, so its event loop is stalled'
                 : JSON.stringify(stall)
-            }${diagnosis ? `; ${diagnosis}` : ''}`,
+            }${diagnosis.map((evidence) => `; ${evidence}`).join('')}`,
             { cause },
           ),
       });
     /**
-     * The main thread's idle share separates the two slow-frame causes a CPU profile can tell apart: busy script or
-     * collection on the main thread, or a main thread waiting on the GPU process or compositor.
+     * A CPU profile separates main-thread work from a main thread that sits idle while frames are slow. Idle time
+     * only suggests a wait on the GPU process or compositor: scheduling, throttling or recovery look the same.
      * @param {Page} stalled
      * @param {number} count
+     * @param {(evidence: string) => void} record
      */
-    const profileStall = async (stalled, count) => {
+    const profileStall = async (stalled, count, record) => {
+      // A cpu-mode sample's profiler would overlap this one and double the sampling cost.
+      const measuring = cdp;
+      cdp = undefined;
+      if (measuring) {
+        try {
+          await measuring.send('Profiler.stop');
+        } finally {
+          await measuring.detach();
+        }
+      }
       const name = resolve(out, `${route.id}-${mode}-${repeat}-stall-${count}`);
       const session = await stalled.context().newCDPSession(stalled);
       /** @type {Parameters<typeof rankProfile>[0]} */
@@ -358,16 +371,21 @@ try {
         await session.detach();
       }
       await writeFile(`${name}.cpuprofile`, JSON.stringify(profile));
-      await stalled.screenshot({ path: `${name}.png` });
+      record(`CPU profile ${name}.cpuprofile`);
       const ranking = rankProfile(profile);
       const shares = ranking.categories
-        .filter((category) => category.share >= 0.05)
         .map((category) => `${category.name} ${Math.round(category.share * 100)}%`)
         .join(', ');
       const idle = ranking.categories.find((category) => category.name === 'idle')?.share ?? 0;
-      return `CPU profile ${name}.cpuprofile and screenshot ${name}.png; main thread over ${Math.round(ranking.sampledMs)} ms: ${shares}${
-        idle >= 0.5 ? ' (mostly idle, so frames wait outside the main thread: GPU process or compositor)' : ''
-      }`;
+      record(
+        `main thread over ${Math.round(ranking.sampledMs)} ms: ${shares}${
+          idle >= 0.5
+            ? ' (mostly idle: a wait on the GPU process or compositor is one hypothesis; scheduling, throttling or recovery look the same)'
+            : ''
+        }`,
+      );
+      await stalled.screenshot({ path: `${name}.png` });
+      record(`screenshot ${name}.png`);
     };
     await page.addInitScript((count) => {
       globalThis.addEventListener('mousemove', (event) => event.stopImmediatePropagation(), true);
@@ -375,8 +393,6 @@ try {
         localStorage.setItem('skelly.shambler-spawn-count', String(count));
       }
     }, route.spawnCount);
-    /** @type {CDPSession | undefined} */
-    let cdp;
     const tracePath = traceSession ? `${route.id}-${mode}-${repeat}.trace.json` : null;
     const trace = traceCapture(traceSession, resolve(out, tracePath ?? 'unused'), config.traceCategories);
     try {
@@ -466,6 +482,8 @@ try {
       }
       if (cdp) {
         const { profile } = await cdp.send('Profiler.stop');
+        await cdp.detach();
+        cdp = undefined;
         const profilePath = `${route.id}-${repeat}.cpuprofile`;
         await writeFile(resolve(out, profilePath), JSON.stringify(profile));
         result.profiles.push({ route: route.id, repeat, path: profilePath, ranking: rankProfile(profile) });
@@ -528,6 +546,8 @@ try {
       try {
         await trace.stop();
       } finally {
+        // Closing the page ends the session anyway, so a failed detach must not replace the run's own error.
+        await cdp?.detach().catch(() => undefined);
         await page.close();
       }
     }

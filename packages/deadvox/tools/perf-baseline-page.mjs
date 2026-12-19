@@ -27,7 +27,7 @@ export function watchPageErrors(page, onError) {
  *
  * A stall seen only on hardware we cannot reach must explain itself from one run, so an answered probe may start a
  * diagnosis that captures evidence. That diagnosis has its own deadline, and its failure or lateness is only noted:
- * the stall stays the error.
+ * the stall stays the error, and evidence recorded before a later step failed or ran late is still reported.
  * @template Stall
  * @param {object} wait
  * @param {() => Promise<unknown>} wait.frames Settles when enough frames were recorded.
@@ -35,10 +35,10 @@ export function watchPageErrors(page, onError) {
  * @param {() => Promise<Stall>} wait.probe Asks the page what it is doing.
  * @param {Promise<never>} wait.pageFailed Rejects with the first page error.
  * @param {number} wait.probeDeadlineMs
- * @param {(stall: Stall) => Promise<string> | undefined} [wait.diagnose] Captures evidence of an answered stall and
- *   describes it, or returns nothing when the stall needs none.
+ * @param {(stall: Stall, record: (evidence: string) => void) => Promise<void> | undefined} [wait.diagnose] Captures
+ *   evidence of an answered stall, recording each piece as it completes, or returns nothing when the stall needs none.
  * @param {number} [wait.diagnoseDeadlineMs]
- * @param {(stall: Stall | 'unanswered', cause: unknown, diagnosis?: string) => Error} wait.report
+ * @param {(stall: Stall | 'unanswered', cause: unknown, diagnosis: string[]) => Error} wait.report
  */
 export async function waitForFrames({
   frames,
@@ -70,16 +70,21 @@ export async function waitForFrames({
   const stall = /** @type {Stall | 'unanswered'} */ (
     await withDeadline(probe(), pageFailed, probeDeadlineMs, 'unanswered')
   );
-  const diagnosing = stall === 'unanswered' ? undefined : diagnose?.(stall);
-  const diagnosis =
+  /** @type {string[]} */
+  const evidence = [];
+  const diagnosing = stall === 'unanswered' ? undefined : diagnose?.(stall, (found) => evidence.push(found));
+  const ending =
     diagnosing &&
     (await withDeadline(
-      diagnosing.catch((failure) => `diagnosis failed: ${failure instanceof Error ? failure.message : failure}`),
+      diagnosing.then(
+        () => undefined,
+        (failure) => `diagnosis failed: ${failure instanceof Error ? failure.message : failure}`,
+      ),
       pageFailed,
       diagnoseDeadlineMs,
       `diagnosis did not finish within ${diagnoseDeadlineMs} ms`,
     ));
-  throw report(stall, error, diagnosis);
+  throw report(stall, error, ending ? [...evidence, ending] : [...evidence]);
 }
 
 /**

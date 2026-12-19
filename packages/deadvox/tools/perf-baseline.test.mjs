@@ -3,7 +3,7 @@ import { EventEmitter } from 'node:events';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test } from 'node:test';
+import { mock, test } from 'node:test';
 import { runInNewContext } from 'node:vm';
 import { install } from './perf-baseline-browser.mjs';
 import { waitForFrames, watchPageErrors } from './perf-baseline-page.mjs';
@@ -210,9 +210,35 @@ const frameWait = (parts) =>
     (error) => /** @type {Error} */ (error),
   );
 
-test('a probe the stalled page never answers ends at the Node deadline', async () => {
-  const error = await frameWait({ probe: () => new Promise(() => undefined), probeDeadlineMs: 10 });
+/**
+ * Settles a wait whose deadline timer is set as soon as the given step returns, without waiting on the clock.
+ * @param {(expire: () => void) => Promise<Error>} wait
+ */
+const withMockDeadline = async (wait) => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    return await wait(() => queueMicrotask(() => mock.timers.tick(1000)));
+  } finally {
+    mock.timers.reset();
+  }
+};
+
+test('a probe the stalled page never answers ends at the Node deadline, undiagnosed', async () => {
+  let diagnosed = false;
+  const error = await withMockDeadline((expire) =>
+    frameWait({
+      probe: () => {
+        expire();
+        return new Promise(() => undefined);
+      },
+      diagnose: () => {
+        diagnosed = true;
+        return Promise.resolve();
+      },
+    }),
+  );
   assert.equal(error.message, 'stall: unanswered');
+  assert.equal(diagnosed, false);
 });
 
 test('a page failure during the probe wins over the stall report', async () => {
@@ -259,30 +285,46 @@ test('a wait timeout reports what the probe found', async () => {
   assert.equal((await frameWait({})).message, 'stall: answered');
 });
 
-/** @param {unknown} stall @param {unknown} _cause @param {string} [diagnosis] */
-const reportDiagnosis = (stall, _cause, diagnosis) => new Error(`stall: ${stall}; ${diagnosis}`);
+/** @param {unknown} stall @param {unknown} _cause @param {string[]} diagnosis */
+const reportDiagnosis = (stall, _cause, diagnosis) => new Error([`stall: ${stall}`, ...diagnosis].join('; '));
 
-test('an answered stall is diagnosed and an unanswered one is not', async () => {
-  const diagnose = () => Promise.resolve('profile written');
-  assert.equal((await frameWait({ diagnose, report: reportDiagnosis })).message, 'stall: answered; profile written');
-  const unanswered = await frameWait({
-    probe: () => new Promise(() => undefined),
-    probeDeadlineMs: 10,
-    diagnose,
+test('an answered stall reports the evidence its diagnosis recorded', async () => {
+  const error = await frameWait({
+    diagnose: (_stall, record) => {
+      record('profile written');
+      return Promise.resolve();
+    },
+    diagnoseDeadlineMs: 1000,
     report: reportDiagnosis,
   });
-  assert.equal(unanswered.message, 'stall: unanswered; undefined');
+  assert.equal(error.message, 'stall: answered; profile written');
 });
 
-test('a diagnosis that fails or never settles still reports the stall', async () => {
-  const failed = await frameWait({ diagnose: () => Promise.reject(new Error('no CDP')), report: reportDiagnosis });
-  assert.equal(failed.message, 'stall: answered; diagnosis failed: no CDP');
-  const late = await frameWait({
-    diagnose: () => new Promise(() => undefined),
-    diagnoseDeadlineMs: 10,
+test('a failing diagnosis keeps the evidence it finished and still reports the stall', async () => {
+  const error = await frameWait({
+    diagnose: (_stall, record) => {
+      record('profile written');
+      return Promise.reject(new Error('screenshot failed'));
+    },
+    diagnoseDeadlineMs: 1000,
     report: reportDiagnosis,
   });
-  assert.equal(late.message, 'stall: answered; diagnosis did not finish within 10 ms');
+  assert.equal(error.message, 'stall: answered; profile written; diagnosis failed: screenshot failed');
+});
+
+test('a diagnosis that never settles ends at its deadline with the evidence it finished', async () => {
+  const error = await withMockDeadline((expire) =>
+    frameWait({
+      diagnose: (_stall, record) => {
+        record('profile written');
+        expire();
+        return new Promise(() => undefined);
+      },
+      diagnoseDeadlineMs: 1000,
+      report: reportDiagnosis,
+    }),
+  );
+  assert.equal(error.message, 'stall: answered; profile written; diagnosis did not finish within 1000 ms');
 });
 
 test('a page failure during the diagnosis wins over the stall report', async () => {
