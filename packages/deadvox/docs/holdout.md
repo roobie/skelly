@@ -16,7 +16,7 @@ read_if:
   - you're designing or changing a large site, such as the military complex or the research campus, or its look fixture
   - you're changing the research laboratory's chemical spills, floor loss or spill-look fixture
   - you're changing Holdout's relief, its water or the overlook-look fixture
-  - you're changing Holdout's land cover, ground surfaces, tree densities or mixes
+  - you're changing Holdout's land cover, ground surfaces, soft borders between them, rock knobs, tree densities or mixes
   - you're changing Holdout's roads, their classes or the roads-look fixture
   - you're selecting Holdout phase questions or designing modular plant repair
   - you're changing the plant's housing slots, part-gated modules, housing ruin or part service, or their fixture starts
@@ -293,6 +293,37 @@ their level apron. Wet ground changes the look and sound underfoot, not movement
 
 Most land holds none of those classes, so generating a column of ground classes it by tile where it can, and keeps
 generation near the cost of grass alone with the same output. See `packages/engine/src/core/baselineCover.ts`, `classAmong`.
+
+Exposed rock is a mosaic, not a sheet: a class may carry a `mix`, layers of noise-thresholded surfaces whose thresholds
+slide with a depth into the class, so patches crowd its edge and the rock itself gives way to open ground there. The
+first layer to hold wins; the mix's `fallback` is what shows where none does, so a mix is complete by itself. The depth
+is an approximate share of cover, not a distance: probes at the mix's reach, interpolated over a lattice; see
+`packages/engine/src/core/coverMix.ts`, `createCoverMix`.
+
+A mix changes how ground looks, never how it walks. Each mix block must be solid and shaped as the class surface, and
+ease rises as it does; ground whose slopes come only from its own block cannot be stood in for by another block, since
+that would change where its rises ease. Content validation enforces both, so the ramps over a mix are the class
+surface's; see `packages/engine/src/core/content.ts`, `mixWalkingProblem`, and `packages/engine/src/core/rampSurface.ts`,
+`rampField`. What outranks cover (plots, tracks, sand, steps) still does. The rock, loose stone and heather colour
+themselves in the chunk shader from their block's `patternColors` and `patternValues`, decoded to the colour space the
+chunk is drawn in; one set serves every block of a pattern, so blocks of one pattern must carry the same set; see
+`packages/engine/src/core/schema/blocks.ts`, `PATTERN_SETTINGS`.
+
+Where two natural surfaces meet at one level the shader frays the border. Blocks that opt in with `softEdge` draw
+their neighbour's surface within a fringe of a fraction of a metre. Every face resolves the classes around it by one
+rule from the fragment's world position and draws each class as its nearest cell would, so a junction of three classes
+draws the same on each face that meets it, within a chunk and across a chunk seam, plain ground included; see `packages/presentation/src/render/softEdge.ts`, `softEdgeColour`. The mesher
+hands each border face the classes around it and leaves every other face to merge as it did; see
+`packages/engine/src/core/softEdge.ts`. A cell counts as a neighbour only where its own ground is not eased by a ramp,
+which depends on columns beyond the neighbour, so a chunk's mesh is rebuilt for an edit that far beyond its faces; see
+`packages/engine/src/core/world.ts`, `INVALIDATION_REACH`. A border across a step, along a slope eased by ramps, or
+against a surface that did not opt in stays hard, because a fray there would draw a surface over a wall or a ramp.
+
+Knobs are the rock's small outcrops, split by clefts. They stand through the tree scatter and thin with the mix's
+depth, and a knob is kept only where its final, jittered footprint lies wholly on ground cover leaves alone: no track,
+step, shore sand or tree, and no column left hanging over a drop. They are off unless a layout or the Holdout scenario
+sets `knobs`, so a look can compare both. The shapes, density and scatter are content: see
+`mods/skelly.deadvox.site-generation/site-generation.jsonnet`, `vegetation.knobs` and the `rock` profile.
 
 The ground round the home and the edge arrivals is always open land, so the player sees waves coming. No code places
 it: that calm ground lies flat at the site's ground, which the last rule takes as fields, and

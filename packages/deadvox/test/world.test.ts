@@ -7,9 +7,15 @@ import { CHUNK, Chunk, toChunk, toLocal, type Vec3, World } from '@skelly/engine
 import { describe, expect, it } from 'vitest';
 import { unitFaces } from './meshFaces.ts';
 
-/** Chunks whose shell (the chunk plus OCCLUSION_RADIUS on every side) holds the cell, by brute force. */
+/**
+ * How far past a chunk's faces an edit makes its mesh stale: the occlusion radius, and one column more because a soft
+ * border asks whether the neighbouring cell is eased by a ramp, which reads that far from the neighbour.
+ */
+const STALE_REACH = MESH_REACH + 1;
+
+/** Chunks whose shell (the chunk plus STALE_REACH on every side) holds the cell, by brute force. */
 const chunksWithShellAround = (cell: Vec3): Set<string> => {
-  const inShell = (v: number, c: number) => v >= c * CHUNK - OCCLUSION_RADIUS && v < (c + 1) * CHUNK + OCCLUSION_RADIUS;
+  const inShell = (v: number, c: number) => v >= c * CHUNK - STALE_REACH && v < (c + 1) * CHUNK + STALE_REACH;
   const found = new Set<string>();
   for (let dx = -1; dx <= 1; dx++) {
     for (let dy = -1; dy <= 1; dy++) {
@@ -227,14 +233,14 @@ describe('World', () => {
     expect(MESH_REACH).toBe(OCCLUSION_RADIUS);
   });
 
-  it('reports every chunk within the occlusion radius of an edited block as stale', () => {
+  it('reports every chunk within the stale reach of an edited block as stale', () => {
     const mid = CHUNK >> 1;
     expect(affectedChunks(mid, mid, mid)).toEqual([[0, 0, 0]]);
-    expect(affectedChunks(OCCLUSION_RADIUS - 1 + CHUNK, mid, mid)).toEqual([
+    expect(affectedChunks(STALE_REACH - 1 + CHUNK, mid, mid)).toEqual([
       [1, 0, 0],
       [0, 0, 0],
     ]);
-    expect(affectedChunks(OCCLUSION_RADIUS + CHUNK, mid, mid)).toEqual([[1, 0, 0]]);
+    expect(affectedChunks(STALE_REACH + CHUNK, mid, mid)).toEqual([[1, 0, 0]]);
     expect(affectedChunks(0, 0, 0)).toHaveLength(8); // a chunk corner: every neighbour touching it, diagonals too
     for (let i = 0; i < 200; i++) {
       const cell = [0, 1, 2].map((k) => Math.floor(hash3(11, i, k, 0) * 4 * CHUNK) - 2 * CHUNK) as Vec3;

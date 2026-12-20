@@ -86,6 +86,8 @@ export interface StreamerOptions {
   patterns: Uint8Array;
   /** Content-owned render-weathering flag per block id. */
   weatherable: Uint8Array;
+  /** Soft-edge class per block id (`blendClasses`), for the mesher. */
+  blend?: Uint8Array;
   wireMeshes?: WireMeshes;
   struts?: readonly (StrutShape | undefined)[];
   /** Liquid surfaces per block id (`blockLiquids`). */
@@ -300,6 +302,7 @@ export class Streamer {
         colors: opts.colors,
         patterns: opts.patterns,
         weatherable: opts.weatherable,
+        ...(opts.blend ? { blend: opts.blend } : {}),
         wireMeshes: opts.wireMeshes ?? [],
         struts: opts.struts ?? [],
         liquids: opts.liquids ?? [],

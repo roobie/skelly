@@ -612,11 +612,15 @@ export const ComposedSiteSchema = strictObject({
   settlementKind: Id,
   woodlands: optional(SiteLayoutSchema.entries.woodlands, []),
   cover: SiteLayoutSchema.entries.cover,
+  knobs: SiteLayoutSchema.entries.knobs,
   relief: optional(ReliefSchema),
   start: strictObject({
     ask: Id,
-    /** Where the player starts: at the start ask's door, or on the relief's crest nearest its water, looking at it. */
-    stand: optional(picklist(['door', 'overlook']), 'door'),
+    /**
+     * Where the player starts: at the start ask's door, or on the relief's crest nearest its water, looking at it; `ridge`
+     * and `hill` take only that kind of landform for crests.
+     */
+    stand: optional(picklist(['door', 'overlook', 'ridge', 'hill']), 'door'),
   }),
   placement: strictObject({
     apronMetres: NonnegativeFinite,

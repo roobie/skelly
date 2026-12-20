@@ -87,6 +87,7 @@ import {
   LEG_SEGMENTS,
   type LootEntry,
   type ModelDef,
+  PATTERN_SETTINGS,
   type RecipeCategoryDef,
   type RecipeDef,
   type RecoveryWork,
@@ -162,6 +163,7 @@ import { FIGURE_VARIANTS, figureVariantOf } from './actorModels.ts';
 import { bodySkeleton } from './bones.ts';
 import { remnantCuts, severableParts } from './boneTree.ts';
 import { castRuleIssues } from './castRules.ts';
+import { BLEND_CLASS_LIMIT, blendClasses } from './softEdge.ts';
 
 const SECTIONS = CONTENT_SECTION_KEYS;
 const RECIPE_COMBINATION_CAP = 1024n;
@@ -2217,6 +2219,82 @@ const checkSiteGeneration = (registry: Registry, report: Report) => {
     if (water !== undefined && !registry.blocks[water]?.liquid) {
       report('siteGeneration', entry.id, '.palette.terrain.water', `block "${terrain.water}" is not liquid`);
     }
+    checkCoverProfiles(registry, entry, report);
+  }
+};
+
+type SiteGenerationEntry = Registry['siteGeneration'] extends ReadonlyMap<string, infer Entry> ? Entry : never;
+
+type MixBlock = Pick<BlockDef, 'id' | 'solid' | 'liquid' | 'strut' | 'rampLength' | 'slopesFrom'>;
+
+/**
+ * Why a mix block would change the ground's walking, or undefined where it does not. A slope reads solidity, shape and
+ * ramp length from each block; ground that takes only its own block's slopes reads the block's identity too, which a
+ * different block cannot keep.
+ */
+const mixWalkingProblem = (block: MixBlock, ground: MixBlock): string | undefined => {
+  const shape = ({ solid, liquid, strut }: MixBlock) => JSON.stringify([solid, liquid ?? false, strut ?? null]);
+  if (block.solid !== true) {
+    return 'must be solid, as walkable ground is';
+  }
+  if (shape(block) !== shape(ground)) {
+    return `must be shaped as the class surface "${ground.id}" is`;
+  }
+  // An omitted ramp length is a hard block's, the same as a stated zero (`checkRampLength`).
+  if ((block.rampLength ?? 0) !== (ground.rampLength ?? 0) || block.slopesFrom !== ground.slopesFrom) {
+    return `must ease rises as the class surface "${ground.id}" does`;
+  }
+  if (ground.slopesFrom === 'own' && block.id !== ground.id) {
+    return `cannot stand in for "${ground.id}", whose slopes come only from its own block`;
+  }
+  return undefined;
+};
+
+/** A mix's surfaces exist and keep the class surface's walking, so the mix never changes walkable ground. */
+const checkMixSurfaces = (
+  registry: Registry,
+  entry: SiteGenerationEntry,
+  [id, profile]: [string, SiteGenerationEntry['vegetation']['regionProfiles'][string]],
+  report: Report,
+) => {
+  const { mix } = profile;
+  const path = `.vegetation.regionProfiles.${id}`;
+  const ground = registry.blocks[registry.blockIds.get(profile.surface ?? '') ?? -1];
+  if (mix && !ground) {
+    report('siteGeneration', entry.id, `${path}.surface`, 'a mix lies on the class surface; name one');
+  }
+  const surfaces = mix
+    ? [
+        ...mix.layers.map(({ surface }, index) => [`.layers[${index}].surface`, surface] as const),
+        ['.fallback', mix.fallback] as const,
+      ]
+    : [];
+  for (const [field, surface] of surfaces) {
+    const block = registry.blocks[registry.blockIds.get(surface) ?? -1];
+    if (!block) {
+      report('siteGeneration', entry.id, `${path}.mix${field}`, `no block "${surface}"`);
+    } else if (ground) {
+      const problem = mixWalkingProblem(block, ground);
+      if (problem) {
+        report('siteGeneration', entry.id, `${path}.mix${field}`, `"${surface}" ${problem}`);
+      }
+    }
+  }
+};
+
+const checkCoverProfiles = (registry: Registry, entry: SiteGenerationEntry, report: Report) => {
+  const { regionProfiles, knobs } = entry.vegetation;
+  for (const [id, profile] of Object.entries(regionProfiles)) {
+    const path = `.vegetation.regionProfiles.${id}`;
+    checkMixSurfaces(registry, entry, [id, profile], report);
+    if (profile.knobs && !profile.mix) {
+      report('siteGeneration', entry.id, `${path}.knobs`, 'knobs thin with the depth a mix measures; add a mix');
+    }
+    for (const shape of profile.knobs?.shapes ?? []) {
+      if (!knobs?.shapes[shape]) {
+        report('siteGeneration', entry.id, `${path}.knobs.shapes`, `no knob shape "${shape}"`);
+      }
+    }
   }
 };
 
@@ -2961,6 +3039,59 @@ const checkCamoBlocks = (registry: Registry, report: Report): void => {
   }
 };
 
+/**
+ * The shader reads a block's corner shading back by dividing by its colour, which black alone makes impossible: it would
+ * lose the shading, the pattern's palette, and a neighbour's colour at a border.
+ */
+const checkShadedColour = (block: BlockDef, report: Report): void => {
+  if (block.color.toLowerCase() === '#000000') {
+    report('blocks', block.id, '.color', 'is black, which the shader cannot read corner shading back from; lighten it');
+  }
+};
+
+const checkSoftEdges = (registry: Registry, report: Report): void => {
+  const { of } = blendClasses(registry);
+  registry.blocks.forEach((block, id) => {
+    if (of[id]! > BLEND_CLASS_LIMIT) {
+      report('blocks', block.id, '.softEdge', `at most ${BLEND_CLASS_LIMIT} looks may fray, and this is one more`);
+    }
+    if (block.softEdge) {
+      checkShadedColour(block, report);
+    }
+  });
+};
+
+// A self-colouring pattern reads exactly its named colours and amounts, and one set serves every block of the pattern.
+const checkPatternSettings = (registry: Registry, report: Report): void => {
+  for (const [pattern, names] of Object.entries(PATTERN_SETTINGS)) {
+    const blocks = registry.blocks.filter((block) => block.pattern === pattern);
+    // Compared by declared name, so key order is not a difference; the block colour is part of the set because the
+    // shader reads corner shading back against it.
+    const settingsOf = ({ color, patternColors, patternValues }: (typeof blocks)[number]) =>
+      JSON.stringify([
+        color,
+        names.colors.map((name) => patternColors?.[name]),
+        names.values.map((name) => patternValues?.[name]),
+      ]);
+    const fields = [
+      ['patternColors', names.colors],
+      ['patternValues', names.values],
+    ] as const;
+    for (const block of blocks) {
+      checkShadedColour(block, report);
+      for (const [field, wanted] of fields) {
+        const given = Object.keys(block[field] ?? {});
+        if (given.length !== wanted.length || wanted.some((name) => !given.includes(name))) {
+          report('blocks', block.id, `.${field}`, `"${pattern}" blocks need exactly: ${wanted.join(', ') || 'none'}`);
+        }
+      }
+    }
+    for (const block of blocks.filter((other) => settingsOf(other) !== settingsOf(blocks[0]!))) {
+      report('blocks', block.id, '.color', `"${pattern}" colour and settings must match "${blocks[0]!.id}"`);
+    }
+  }
+};
+
 // The saved firing record is keyed by rule id, so a duplicate id would let one rule's firing silence another.
 const checkEventRules = (registry: Registry, scenario: ScenarioDef, report: Report): void => {
   const ids = new Set<string>();
@@ -3617,6 +3748,8 @@ const referenceIssues = (registry: Registry, origins: Map<string, Origin>, reuse
     report(issue.section, issue.id, '.itemPresentation', issue.message);
   }
   checkCamoBlocks(registry, report);
+  checkPatternSettings(registry, report);
+  checkSoftEdges(registry, report);
   checkBlockFootsteps(registry, report);
   checkFootstepSounds(registry, report);
   checkFootstepCoverage(registry, report);

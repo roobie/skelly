@@ -7,9 +7,21 @@
       "sound": "shambler_step_grass"
     },
     {
+      "block": "rock_grass",
+      "family": "shambler",
+      "id": "8_shambler_rock_grass",
+      "sound": "shambler_step_grass"
+    },
+    {
       "block": "heather",
       "family": "shambler",
       "id": "8_shambler_heather",
+      "sound": "shambler_step_heather"
+    },
+    {
+      "block": "rock_heather",
+      "family": "shambler",
+      "id": "8_shambler_rock_heather",
       "sound": "shambler_step_heather"
     },
     {
@@ -94,6 +106,12 @@
       "block": "rock",
       "family": "shambler",
       "id": "8_shambler_rock",
+      "sound": "shambler_step_stone"
+    },
+    {
+      "block": "scree",
+      "family": "shambler",
+      "id": "8_shambler_scree",
       "sound": "shambler_step_stone"
     },
     {

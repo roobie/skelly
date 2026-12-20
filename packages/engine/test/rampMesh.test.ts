@@ -160,6 +160,16 @@ describe('ramp mesh', () => {
     }
   });
 
+  it('keeps hard borders on a slope and across the step it climbs', () => {
+    const world = slab(1);
+    world.setBlock(16, TOP + 1, 16, RAISED);
+    const [neighbourhood] = new SentChunks((chunk) => playerWorkIn(world, chunk)).send(world, [0, 0, 0], -10);
+    const request = new HeldChunks().receive({ type: 'mesh', key: '0,0,0', version: 0, neighbourhood, slopes: true });
+    const mesh = buildRequestedMesh({ ...init, blend: new Uint8Array([0, 1, 2, 0]) }, request);
+    expect(slopeVertices(mesh).length).toBeGreaterThan(0);
+    expect([...mesh.blend].filter((byte) => byte !== 0)).toEqual([]);
+  });
+
   it('draws a straight bank in fewer triangles than two per slope cell', () => {
     const world = slab(1);
     for (let z = LO; z < HI; z++) {

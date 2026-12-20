@@ -30,12 +30,15 @@ export const densityFieldAt = (
       field.gain * valueNoise2(seed + field.seedSalt, x / field.wavelengthMetres, z / field.wavelengthMetres),
   );
 
-export interface TreePlacement {
-  readonly shape: TreeShape;
+/** One placed prototype, whatever scatters it: trees, rock knobs. */
+export interface Placed<Shape extends string> {
+  readonly shape: Shape;
   readonly origin: Vec3;
   readonly bounds: Rect;
   readonly boxes: readonly BlockBox[];
 }
+
+export type TreePlacement = Placed<TreeShape>;
 
 const crown = (leaf: number, centreY: number, [rx, ry, rz]: Vec3): MetreBox[] => {
   const boxes: MetreBox[] = [];
@@ -95,7 +98,11 @@ const treeShapes = (registry: Registry, scale: Scale): Readonly<Record<TreeShape
   };
 };
 
-export const placeTree = (shape: TreeShape, origin: Vec3, prototype: readonly BlockBox[]): TreePlacement => {
+export const placeTree = <Shape extends string>(
+  shape: Shape,
+  origin: Vec3,
+  prototype: readonly BlockBox[],
+): Placed<Shape> => {
   const boxes = prototype.map((box) => ({
     ...box,
     min: box.min.map((value, axis) => value + origin[axis]!) as Vec3,
@@ -112,6 +119,65 @@ export const placeTree = (shape: TreeShape, origin: Vec3, prototype: readonly Bl
       z1: Math.max(...boxes.map((box) => box.max[2])),
     },
   };
+};
+
+/**
+ * Walks a grid of cells and stands at most one prototype in each, off the cell's centre by a seeded jitter, where its
+ * chance holds and its whole footprint lies inside the area and clear of every reserved rectangle. Cells are seeded by
+ * `stream` and their coordinates, so each placement is the same whatever else is placed.
+ */
+export const scatterPlacements = <Shape extends string>({
+  seed,
+  stream,
+  area,
+  cellMetres,
+  jitterMetres,
+  blockSize,
+  chance,
+  shapeMix,
+  prototypes,
+  ground,
+  reserved,
+}: {
+  seed: number;
+  stream: string;
+  area: Rect;
+  cellMetres: number;
+  jitterMetres: number;
+  blockSize: number;
+  chance: number | ((x: number, z: number) => number);
+  shapeMix: (x: number, z: number) => readonly Shape[];
+  prototypes: Readonly<Record<Shape, readonly BlockBox[]>>;
+  ground: (x: number, z: number) => number;
+  reserved: readonly Rect[];
+}): Placed<Shape>[] => {
+  const step = cellMetres / blockSize;
+  const jitter = Math.round(jitterMetres / blockSize);
+  const placed: Placed<Shape>[] = [];
+  for (let cz = Math.floor(area.z0 / step); cz < Math.ceil(area.z1 / step); cz++) {
+    for (let cx = Math.floor(area.x0 / step); cx < Math.ceil(area.x1 / step); cx++) {
+      const rng = Rng.stream(seed, `${stream}:${cx},${cz}`);
+      const occupancy = typeof chance === 'number' ? chance : chance((cx + 0.5) * cellMetres, (cz + 0.5) * cellMetres);
+      if (!rng.chance(occupancy)) {
+        continue;
+      }
+      const x = Math.floor((cx + 0.5) * step) + rng.int(-jitter, jitter);
+      const z = Math.floor((cz + 0.5) * step) + rng.int(-jitter, jitter);
+      const mix = shapeMix((cx + 0.5) * cellMetres, (cz + 0.5) * cellMetres);
+      const shape = mix[rng.int(0, mix.length - 1)]!;
+      const item = placeTree(shape, [x, ground(x, z) + 1, z], prototypes[shape]);
+      if (
+        item.bounds.x0 >= area.x0 &&
+        item.bounds.x1 <= area.x1 &&
+        item.bounds.z0 >= area.z0 &&
+        item.bounds.z1 <= area.z1 &&
+        !reserved.some((rect) => rectsOverlap(rect, item.bounds))
+      ) {
+        placed.push(item);
+      }
+    }
+  }
+  return placed;
 };
 
 export const vegetationPlacements = ({
@@ -133,46 +199,76 @@ export const vegetationPlacements = ({
   reserved: readonly Rect[];
   shapeMix: (x: number, z: number) => readonly TreeShape[];
 }): TreePlacement[] => {
-  const shapes = treeShapes(registry, scale);
   const { treeCellMetres, treeJitterMetres } = siteGenerationOf(registry).vegetation;
-  const step = treeCellMetres / scale.blockSize;
-  const jitter = Math.round(treeJitterMetres / scale.blockSize);
-  const trees: TreePlacement[] = [];
-  for (let cz = Math.floor(area.z0 / step); cz < Math.ceil(area.z1 / step); cz++) {
-    for (let cx = Math.floor(area.x0 / step); cx < Math.ceil(area.x1 / step); cx++) {
-      const rng = Rng.stream(seed, `vegetation:${cx},${cz}`);
-      const occupancy =
-        typeof density === 'number' ? density : density((cx + 0.5) * treeCellMetres, (cz + 0.5) * treeCellMetres);
-      if (!rng.chance(occupancy)) {
-        continue;
-      }
-      const x = Math.floor((cx + 0.5) * step) + rng.int(-jitter, jitter);
-      const z = Math.floor((cz + 0.5) * step) + rng.int(-jitter, jitter);
-      const mix = shapeMix((cx + 0.5) * treeCellMetres, (cz + 0.5) * treeCellMetres);
-      const shape = mix[rng.int(0, mix.length - 1)]!;
-      const tree = placeTree(shape, [x, ground(x, z) + 1, z], shapes[shape]);
-      if (
-        tree.bounds.x0 >= area.x0 &&
-        tree.bounds.x1 <= area.x1 &&
-        tree.bounds.z0 >= area.z0 &&
-        tree.bounds.z1 <= area.z1 &&
-        !reserved.some((rect) => rectsOverlap(rect, tree.bounds))
-      ) {
-        trees.push(tree);
-      }
-    }
-  }
-  return trees;
+  return scatterPlacements({
+    seed,
+    stream: 'vegetation',
+    area,
+    cellMetres: treeCellMetres,
+    jitterMetres: treeJitterMetres,
+    blockSize: scale.blockSize,
+    chance: density,
+    shapeMix,
+    prototypes: treeShapes(registry, scale),
+    ground,
+    reserved,
+  });
 };
 
-const EMPTY_TREES: readonly TreePlacement[] = [];
+/** Rock knobs: the same scatter as trees, drawn from the site generation's block-authored shapes in the palette's rock. */
+export const knobPlacements = ({
+  seed,
+  registry,
+  scale,
+  area,
+  chance,
+  shapeMix,
+  ground,
+  reserved,
+}: {
+  seed: number;
+  registry: Registry;
+  scale: Scale;
+  area: Rect;
+  chance: (x: number, z: number) => number;
+  shapeMix: (x: number, z: number) => readonly string[];
+  ground: (x: number, z: number) => number;
+  reserved: readonly Rect[];
+}): Placed<string>[] => {
+  const { knobs } = siteGenerationOf(registry).vegetation;
+  if (!knobs) {
+    return [];
+  }
+  const { rock } = sitePalette(registry).terrain;
+  const prototypes = Object.fromEntries(
+    Object.entries(knobs.shapes).map(([id, { boxes }]) => [
+      id,
+      boxes.map(({ min, max }) => ({ min, max, block: rock })),
+    ]),
+  );
+  return scatterPlacements({
+    seed,
+    stream: 'knob',
+    area,
+    cellMetres: knobs.cellMetres,
+    jitterMetres: knobs.jitterMetres,
+    blockSize: scale.blockSize,
+    chance,
+    shapeMix,
+    prototypes,
+    ground,
+    reserved,
+  });
+};
 
-/** Seed-owned footprint buckets, built once. Query cost depends on nearby trees, not site extent. */
-export class TreeIndex {
-  readonly trees: readonly TreePlacement[];
-  private readonly columns = new Map<string, TreePlacement[]>();
+const EMPTY_TREES: readonly never[] = [];
 
-  constructor(trees: readonly TreePlacement[]) {
+/** Seed-owned footprint buckets, built once. Query cost depends on nearby placements, not site extent. */
+export class TreeIndex<Item extends Placed<string> = TreePlacement> {
+  readonly trees: readonly Item[];
+  private readonly columns = new Map<string, Item[]>();
+
+  constructor(trees: readonly Item[]) {
     this.trees = trees;
     for (const tree of trees) {
       // Bounds are exclusive block rectangles, shared by litter and clipped voxel writes.
@@ -187,16 +283,16 @@ export class TreeIndex {
     }
   }
 
-  inColumn(cx: number, cz: number): readonly TreePlacement[] {
+  inColumn(cx: number, cz: number): readonly Item[] {
     return this.columns.get(`${cx},${cz}`) ?? EMPTY_TREES;
   }
 
-  at(x: number, z: number): readonly TreePlacement[] {
+  at(x: number, z: number): readonly Item[] {
     return this.inColumn(Math.floor(x / CHUNK), Math.floor(z / CHUNK));
   }
 }
 
-export const stampTrees = (chunk: Chunk, trees: readonly TreePlacement[]): void => {
+export const stampTrees = (chunk: Chunk, trees: readonly Placed<string>[]): void => {
   const column = { x0: chunk.cx * CHUNK, x1: (chunk.cx + 1) * CHUNK, z0: chunk.cz * CHUNK, z1: (chunk.cz + 1) * CHUNK };
   for (const tree of trees) {
     if (rectsOverlap(column, tree.bounds)) {

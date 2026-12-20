@@ -6,6 +6,7 @@ import {
   buildRegistry as buildContentRegistry,
   CONTENT_SECTION_KEYS,
   ModelSchema,
+  PATTERN_SETTINGS,
   requiredContentIssues,
 } from '@skelly/engine/content';
 import { BindingRegistry } from '@skelly/engine/input';
@@ -4033,8 +4034,8 @@ describe('content', () => {
   it('maps each authored pattern to its own pattern id, and none for a block that authors none', () => {
     const plain = baseRegistry.blocks.find(({ pattern, solid }) => solid && pattern === undefined)!;
     const { pattern: _pattern, patternPalette: _palette, patternWashout: _washout, ...template } = plain;
-    // Camo also needs shader settings, which the camo tests above cover.
-    const authored = BLOCK_PATTERNS.filter((pattern) => pattern !== 'camo');
+    // Camo and the self-colouring patterns also need shader settings, which their own tests cover.
+    const authored = BLOCK_PATTERNS.filter((pattern) => pattern !== 'camo' && !(pattern in PATTERN_SETTINGS));
     const { registry, issues } = buildRegistry([
       base.find(({ source }) => source === 'manufactured-blocks.json')!,
       base.find(({ source }) => source === 'block-materials.json')!,

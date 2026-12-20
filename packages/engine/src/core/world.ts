@@ -267,19 +267,24 @@ export class World {
   }
 }
 
-/** -1 or 1 if a chunk-local coordinate is within MESH_REACH of the low or high face of its chunk, else 0. */
+/**
+ * How far past a chunk's faces an edit can change what its mesh draws: the wide ambient occlusion looks MESH_REACH
+ * blocks out, and a soft border reads whether the cell one past the face carries a slope, which itself reads MESH_REACH
+ * columns around that cell.
+ */
+const INVALIDATION_REACH = MESH_REACH + 1;
+
+/** -1 or 1 if a chunk-local coordinate is within INVALIDATION_REACH of the low or high face of its chunk, else 0. */
 const borderStep = (local: number): number => {
-  if (local < MESH_REACH) {
+  if (local < INVALIDATION_REACH) {
     return -1;
   }
-  return local >= CHUNK - MESH_REACH ? 1 : 0;
+  return local >= CHUNK - INVALIDATION_REACH ? 1 : 0;
 };
 
 /**
- * The chunk holding a block plus every neighbour chunk whose mesh reads it: the wide ambient occlusion
- * looks MESH_REACH blocks out (and the 1-block padding of the corner AO is inside that), so any
- * chunk, including diagonal ones, whose border shell holds the block is stale. The block's own chunk
- * is first.
+ * The chunk holding a block plus every neighbour chunk whose mesh reads it, within INVALIDATION_REACH of its faces, so
+ * any chunk, including diagonal ones, whose border shell holds the block is stale. The block's own chunk is first.
  */
 export const affectedChunks = (x: number, y: number, z: number): Vec3[] => {
   const c: Vec3 = [toChunk(x), toChunk(y), toChunk(z)];

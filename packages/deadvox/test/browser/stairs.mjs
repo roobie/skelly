@@ -448,6 +448,12 @@ try {
           '/test/browser/surface-pattern-math.ts',
         ),
       );
+      await timePhase('soft-edge-junctions', () =>
+        page.evaluate(
+          async (path) => (await import(path)).softEdgeJunctionProof(),
+          '/test/browser/soft-edge-junction.ts',
+        ),
+      );
       // The owned GL proof must not contend with an unrelated full-size game render loop.
       selectionEvidence = await timePhase('owned-sky-selection', () => skySelectionProof(page));
     }

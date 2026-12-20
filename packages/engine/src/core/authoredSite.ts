@@ -8,6 +8,7 @@ import { ColumnIndex, ownerColumn } from './columnIndex.ts';
 import type { SiteComposition } from './composeLayout.ts';
 import type { Registry } from './content.ts';
 import { type Vec3, yawFromBearing } from './coords.ts';
+import { createCoverMix } from './coverMix.ts';
 import { type LootContext, type LootPointSource, type LootSpawnPoint, lootPointsByColumn } from './loot.ts';
 import { PlacementColumns } from './placementColumns.ts';
 import { placementKeyLoot } from './placementLoot.ts';
@@ -33,19 +34,110 @@ import {
   lootSourcesOf,
   type PlaytestMarks,
   type Rect,
+  rectsOverlap,
   type Site,
 } from './site.ts';
 import { layoutGround, layoutPieces } from './siteGround.ts';
-import { sitePalette } from './sitePalette.ts';
+import { siteGenerationOf, sitePalette } from './sitePalette.ts';
 import { type Placement, placedSpawns } from './templates.ts';
 import { type SiteTerrainPlan, terrainPlacements } from './terrainPlan.ts';
-import { type TreePlacement, vegetationPlacements } from './vegetation.ts';
+import { knobPlacements, type Placed, type TreePlacement, vegetationPlacements } from './vegetation.ts';
 
 /** One starting actor and the placement whose spawn marker put it there; none for a layout's own actors. */
 export interface PlacedActorSpawn {
   readonly spawn: ActorSpawn;
   readonly building: number | undefined;
 }
+
+/**
+ * The rock knobs of the classes that declare them, thinning from the class's depth like its mosaic and keeping clear of
+ * what trees keep clear of. Knobs stand on the seed's own ground, which they only add to, so nothing placed reads them.
+ */
+const standKnobs = ({
+  baseline,
+  mixSurfaces,
+  ...placed
+}: Omit<Parameters<typeof knobPlacements>[0], 'chance' | 'shapeMix'> & {
+  baseline: ReturnType<typeof createBaselineCover>;
+  mixSurfaces: ReadonlyMap<string, number>;
+}) => {
+  const { vegetation } = siteGenerationOf(placed.registry);
+  const mix = createCoverMix({
+    seed: placed.seed,
+    vegetation,
+    classAt: baseline.classAt,
+    blockOf: (surface) => mixSurfaces.get(surface)!,
+  });
+  const knobsAt = (x: number, z: number) => {
+    const id = baseline.classAt(x, z);
+    return id === undefined ? undefined : { id, ...vegetation.regionProfiles[id]?.knobs };
+  };
+  return knobPlacements({
+    ...placed,
+    chance: (x, z) => {
+      const here = knobsAt(x, z);
+      return here?.density !== undefined && baseline.clearAt(x, z) ? here.density * mix.depthAt(here.id, x, z) : 0;
+    },
+    shapeMix: (x, z) => knobsAt(x, z)?.shapes ?? [],
+  });
+};
+
+/**
+ * Whether a knob can stand where jitter put it. The scatter chose its cell from the cell's centre, so this reads the
+ * final footprint: every column it occupies must lie in a class that declares knobs, be clear of what cover leaves
+ * alone (shore sand, steps, ways), and be bare of trees, which stamp first. Where the ground slopes, the lowest block
+ * of each column must reach down to it, so no knob hangs above a drop.
+ */
+export const knobStands = ({
+  knob,
+  scale,
+  ground,
+  heightAt,
+  baseline,
+  profiles,
+  trees,
+}: {
+  knob: Placed<string>;
+  scale: Scale;
+  ground: {
+    sandy: (x: number, z: number) => boolean;
+    stepTop: (x: number, z: number) => number | undefined;
+    trackAt: (x: number, z: number) => unknown;
+  };
+  heightAt: (x: number, z: number) => number;
+  baseline: Pick<ReturnType<typeof createBaselineCover>, 'classAt' | 'clearAt'>;
+  profiles: Readonly<Record<string, { readonly knobs?: unknown } | undefined>>;
+  trees: readonly Placed<string>[];
+}): boolean => {
+  if (trees.some((tree) => rectsOverlap(tree.bounds, knob.bounds))) {
+    return false;
+  }
+  const lowest = new Map<string, number>();
+  for (const { min, max } of knob.boxes) {
+    const [x0, bottom, z0] = min;
+    const [x1, , z1] = max;
+    for (let x = x0; x < x1; x++) {
+      for (let z = z0; z < z1; z++) {
+        const key = `${x},${z}`;
+        lowest.set(key, Math.min(lowest.get(key) ?? bottom, bottom));
+      }
+    }
+  }
+  return [...lowest].every(([key, bottom]) => {
+    const [x, z] = key.split(',').map(Number) as [number, number];
+    const [xm, zm] = [(x + 0.5) * scale.blockSize, (z + 0.5) * scale.blockSize];
+    const id = baseline.classAt(xm, zm);
+    return (
+      id !== undefined &&
+      profiles[id]?.knobs !== undefined &&
+      baseline.clearAt(xm, zm) &&
+      !ground.sandy(x, z) &&
+      ground.stepTop(x, z) === undefined &&
+      !ground.trackAt(x, z) &&
+      bottom <= heightAt(x, z) + 1
+    );
+  });
+};
 
 export class AuthoredSite implements Site {
   readonly spawn: Site['spawn'];
@@ -154,14 +246,12 @@ export class AuthoredSite implements Site {
     const cover = { regions: layout.woodlands, rules: layout.cover, vegetation: tuning.vegetation };
     const baseline = createBaselineCover({ ...cover, ground });
     this.baselineCover = { classAt: baseline.classAt, inspectAt: baseline.inspectAt };
-    const candidates = vegetationPlacements({
+    const placed = {
       seed,
       registry,
       scale,
       area,
-      density: baseline.densityAt,
-      shapeMix: baseline.treeMixAt,
-      ground: (x, z) => height(x, z, layout.ground / s),
+      ground: (x: number, z: number) => height(x, z, layout.ground / s),
       reserved: [
         ...reserved,
         ...protectedOutlines.map((rect) => grow(rectBlocks(rect), tuning.vegetation.obstacleMarginMetres / s)),
@@ -174,15 +264,37 @@ export class AuthoredSite implements Site {
           );
         }),
       ],
-    });
-    const trees = candidates.filter((tree) => {
-      const centreX = ((tree.bounds.x0 + tree.bounds.x1) / 2) * s;
-      const centreZ = ((tree.bounds.z0 + tree.bounds.z1) / 2) * s;
-      const radius = (Math.hypot(tree.bounds.x1 - tree.bounds.x0, tree.bounds.z1 - tree.bounds.z0) * s) / 2;
-      // The trails a building declares keep the roads' tree clearance, so no tree stands on a way.
+    };
+    // The trails a building declares keep the roads' tree clearance, so no tree or knob stands on a way.
+    const offTracks = (item: { readonly bounds: Rect }): boolean => {
+      const { bounds } = item;
+      const centreX = ((bounds.x0 + bounds.x1) / 2) * s;
+      const centreZ = ((bounds.z0 + bounds.z1) / 2) * s;
+      const radius = (Math.hypot(bounds.x1 - bounds.x0, bounds.z1 - bounds.z0) * s) / 2;
       return !ground.nearTrack(centreX, centreZ, radius);
-    });
+    };
+    const trees = vegetationPlacements({
+      ...placed,
+      density: baseline.densityAt,
+      shapeMix: baseline.treeMixAt,
+    }).filter(offTracks);
     this.terrainTrees = trees;
+    const profiles = tuning.vegetation.regionProfiles;
+    const surfaceBlock = (surface: string): number => registry.blockIds.get(surface)!;
+    const mixSurfaces = new Map(
+      Object.values(profiles).flatMap(({ mix }) =>
+        mix
+          ? [...mix.layers.map(({ surface }) => surface), mix.fallback].map(
+              (name) => [name, surfaceBlock(name)] as const,
+            )
+          : [],
+      ),
+    );
+    const knobs = layout.knobs
+      ? standKnobs({ ...placed, baseline, mixSurfaces })
+          .filter(offTracks)
+          .filter((knob) => knobStands({ knob, scale, ground, heightAt: placed.ground, baseline, profiles, trees }))
+      : [];
     const { leafLitter: litter, terrain } = sitePalette(registry);
     this.terrain = {
       kind: 'authored',
@@ -190,12 +302,13 @@ export class AuthoredSite implements Site {
       cover: {
         ...cover,
         surfaces: new Map(
-          Object.entries(tuning.vegetation.regionProfiles).flatMap(([id, { surface }]) =>
-            surface === undefined ? [] : [[id, registry.blockIds.get(surface)!] as const],
+          Object.entries(profiles).flatMap(([id, { surface }]) =>
+            surface === undefined ? [] : [[id, surfaceBlock(surface)] as const],
           ),
         ),
+        mixSurfaces,
       },
-      data: { catalogue: catalogue?.terrain, trees, litter, sand: terrain.sand },
+      data: { catalogue: catalogue?.terrain, trees, knobs, litter, sand: terrain.sand },
       placements: terrainPlacements(this.placements),
     };
     const populationSources = layout.buildings.map((building) => ({

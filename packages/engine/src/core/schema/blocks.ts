@@ -53,7 +53,27 @@ export const BLOCK_PATTERNS = [
   'shingles',
   'noise',
   'camo',
+  'rock',
+  'scree',
+  'heather',
 ] as const;
+
+/**
+ * The patterns that colour a block themselves, as camo does, and the names their block must give: colours in
+ * `patternColors`, amounts in `patternValues`. One set serves every block of the pattern (the first block's, see
+ * `packages/presentation/src/render/colourPatterns.ts`, `colourPatternConfigs`), so two blocks cannot share a pattern
+ * with different looks.
+ */
+export const PATTERN_SETTINGS = {
+  rock: {
+    colors: ['cool', 'warm', 'lichen', 'lichen_warm', 'moss'],
+    values: ['lichen', 'joints'],
+  },
+  scree: { colors: ['cool', 'warm'], values: [] },
+  heather: { colors: ['stem', 'green', 'bloom', 'gap'], values: ['bloom'] },
+} as const satisfies Partial<
+  Record<(typeof BLOCK_PATTERNS)[number], { colors: readonly string[]; values: readonly string[] }>
+>;
 
 const PositiveFraction = pipe(Fraction, gtValue(0, 'must be above 0'));
 
@@ -251,12 +271,21 @@ export const BlockSchema = strictObject({
   pattern: optional(picklist(BLOCK_PATTERNS)),
   /** Whether render-only site weathering may affect this built material. */
   weatherable: optional(vBoolean()),
+  /**
+   * Whether this natural ground frays into the softEdge ground beside it; tracks, floors and sand keep hard edges. At
+   * most `BLEND_CLASS_LIMIT` looks (pattern and colour) may do so; see `packages/engine/src/core/softEdge.ts`.
+   */
+  softEdge: optional(vBoolean()),
   /** A tree's part: a trunk that carries canopy refuses a blow, so felling stays a separate system. */
   tree: optional(picklist(['trunk', 'canopy'])),
   /** Four-colour palette read only by the `camo` surface pattern. */
   patternPalette: optional(tuple([Color, Color, Color, Color])),
   /** Washout amount in [0, 1], read only by the `camo` surface pattern. */
   patternWashout: optional(pipe(number(), minValue(0), maxValue(1))),
+  /** Named colours read by a self-colouring pattern; the names are `PATTERN_SETTINGS`' `colors`. */
+  patternColors: optional(record(Id, Color)),
+  /** Named amounts in [0, 1] read by a self-colouring pattern; the names are `PATTERN_SETTINGS`' `values`. */
+  patternValues: optional(record(Id, pipe(number(), minValue(0), maxValue(1)))),
 });
 
 /** One row per family and block, so a mod adding a block adds its rows without restating a family's others. */
