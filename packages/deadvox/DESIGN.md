@@ -2521,6 +2521,17 @@ otherwise drawing and hit regions can disagree. See `packages/mods/skelly.body/w
 `bounds`, `packages/engine/src/core/actorWearFit.ts`, `actorWearFrame` and `fittedSoleLift`,
 and `packages/presentation/src/render/crowdWorn.ts`, `CrowdWorn`.
 
+A box stretched over a hunched or lean body floats off it or lets the body break
+through, so cloth slots wrap: each garment is pulled onto its wearer's own surface
+along the bone chain, and rigid loads seat on that surface. The surface is a small
+profile per body variant, shared by every wearer, so the crowd keeps one instanced
+draw per look rather than a mesh per body. Wrapped garments split only the faces
+long enough to cross the profile's steps, since the extra vertices are paid on
+every wearer. Feet and head stay boxed: a sole stands under the foot rather than
+round it, and head gear keeps its own rigid shape. See `packages/engine/src/core/actorWearFit.ts`, `wrapPoint`; and
+`packages/presentation/src/render/crowdWrap.ts`, `WRAP_VERTEX_DECLARATIONS` and
+`tessellate`.
+
 Carry and armour follow the torso's under-layer so changes to the body or clothing
 do not bury the gear or leave it floating. Layered gear must keep clear of the torso
 and of each other, standing or crouched; swinging limbs are excluded because they
