@@ -44,7 +44,7 @@ const crowdWearFit = (body: FitBody, fit: CrowdFit, entry: FigureModelEntry) => 
     const seat = source.clone().multiply(new Vector3(...fit.rigidAt));
     const placed = profile && wrapPoint(profile, fit, body.scale, [seat.x, seat.y, seat.z]);
     const matrix = placed
-      ? basis(placed.frame, new Vector3(...placed.position))
+      ? basis(placed.basis, new Vector3(...placed.position))
       : basis(target.basis, new Vector3(...target.centre)).multiply(
           new Matrix4().makeTranslation(size.multiply(new Vector3(...fit.rigidAt))),
         );

@@ -260,13 +260,16 @@ describe('crowd wear', () => {
       }
     }
     const back = { ...trunk, rigidAt: [0, 0.4, -0.5] as Vec3 };
-    const seat = new Vector3(0, 0.4 * size[1], -0.5 * size[2]).applyMatrix4(
-      cachedWearFit(body, back, { ...segment, at: [0, 0, 0], pivot: [0, 0, 0], turn: [0, 0, 0] })!.matrix,
-    );
+    const load = cachedWearFit(body, back, { ...segment, at: [0, 0, 0], pivot: [0, 0, 0], turn: [0, 0, 0] })!.matrix;
+    const seat = new Vector3(0, 0.4 * size[1], -0.5 * size[2]).applyMatrix4(load);
     gaps.push(gap(seat));
     // Outside the body, and no further from it than the clearance plus one voxel of measuring coarseness.
     expect(Math.min(...gaps)).toBeGreaterThan(0);
     expect(Math.max(...gaps)).toBeLessThanOrEqual(clearance + voxelSize);
+    // The load turns with the curled back: its own depth stands out from the body, not into it.
+    const depth = 0.1;
+    const outer = new Vector3(0, 0.4 * size[1], -0.5 * size[2] - depth).applyMatrix4(load);
+    expect(gap(outer) - gap(seat)).toBeGreaterThan(depth - voxelSize);
   });
 
   const setup = () => {

@@ -301,7 +301,8 @@ export const wrapPoint = (profile: WearProfile, fit: CrowdFit, scale: number, q:
   const out = add(times(x, Math.cos(theta)), times(z, Math.sin(theta)));
   return {
     position: add(centre, times(out, radius)),
-    frame: [...x, ...y, ...z] as unknown as Mat3,
+    // Columns x, y, z, as the box fit's `basis`, so a rigid load turns with the wrapped surface.
+    basis: transpose([...x, ...y, ...z] as unknown as Mat3),
     bones: [n0.bone, n1.bone] as const,
     weight: w,
   };
