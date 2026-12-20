@@ -200,6 +200,19 @@ describe('deadvox browser CI coverage', () => {
     assert.ok(Object.hasOwn(deadvoxWorkflow.jobs.check, 'timeout-minutes'), 'aggregate check has a finite job bound');
   });
 
+  it('runs every unit shard 1/N to N/N once, so no slice of the unit suite is silently skipped', () => {
+    const { unit } = parse(readFileSync(join(ROOT, '.github/workflows/deadvox.yml'), 'utf8')).jobs;
+    const shards = unit.strategy.matrix.shard;
+
+    assert.ok(Array.isArray(shards) && shards.length > 0, 'unit matrix lists shards');
+    const expected = Array.from(shards, (_, index) => `${index + 1}/${shards.length}`);
+    assert.deepEqual([...shards].sort(), expected.sort(), 'unit matrix lists each shard of the suite exactly once');
+    assert.ok(
+      unit.steps.some(({ run = '' }) => run.includes(`--shard=${expression('matrix.shard')}`)),
+      'unit step runs the matrix shard',
+    );
+  });
+
   it('runs each feasibility group and engine in its own bounded stages-shard step', () => {
     /** @type {{ steps: (import('./browser-ci-manifest.mjs').WorkflowStep & { 'timeout-minutes'?: number })[] }} */
     const { steps } = parse(readFileSync(join(ROOT, '.github/workflows/deadvox-browser.yml'), 'utf8')).jobs.run;
