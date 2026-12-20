@@ -120,6 +120,7 @@ describe('item lamp reach meets the view', () => {
     const models = {
       version: 1,
       has: (model: string) => !late.has(model),
+      part: () => new Mesh(new BoxGeometry()),
       partLook: () => new Mesh(new BoxGeometry()),
     };
     const crowd = new MobActorMeshes(scale.blockSize, 1, {

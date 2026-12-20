@@ -1,10 +1,11 @@
 import { buildRegistry, type FigureDef, type ItemDef } from '@skelly/engine/content';
 import { fittedSoleLift } from '@skelly/engine/internal/core/actorWearFit.ts';
 import { Inventory, toggleLight } from '@skelly/engine/inventory';
-import { actorWearProfile, type CrowdFit, readyMeleePose, wrapPoint } from '@skelly/engine/pose';
+import { actorWearProfile, type CrowdFit, readyMeleePose, wearReference, wrapPoint } from '@skelly/engine/pose';
 import { makeScale, type Vec3 } from '@skelly/engine/world';
 import { cachedWearFit, type FitBody } from '@skelly/presentation/internal/render/crowdWearFit.ts';
 import { CrowdWorn } from '@skelly/presentation/internal/render/crowdWorn.ts';
+import { dollReference, dollTriangles } from '@skelly/presentation/internal/render/crowdWrap.ts';
 import { Flashlight } from '@skelly/presentation/internal/render/flashlight.ts';
 import { HeldPresentation } from '@skelly/presentation/internal/render/heldPresentation.ts';
 import type { ItemLook } from '@skelly/presentation/internal/render/itemLook.ts';
@@ -242,13 +243,39 @@ describe('crowd wear', () => {
     expect(bottom * body.scale + lift).toBeCloseTo((-body.voxelSize * body.scale) / 2);
   });
 
-  it('wraps the reference surface and seats a rigid load within clearance of a hunched body', () => {
+  it('keeps cloth modelled over the naked doll outside a hunched body wherever the doll is narrower than its box', () => {
+    const { body, gap } = hunchedTrunk();
+    const trunk = base.wearSlots.get('torso')!.crowdFit!.clothing_body!;
+    const surface = { profile: actorWearProfile(body, trunk)!, reference: dollReference(bodyModels, trunk)! };
+    const skin = dollTriangles(bodyModels, trunk);
+    const [a, b, c] = [new Vector3(), new Vector3(), new Vector3()];
+    const gaps: number[] = [];
+    for (let i = 0; i < skin.length; i += 9) {
+      a.fromArray(skin, i);
+      b.fromArray(skin, i + 3);
+      c.fromArray(skin, i + 6);
+      const centre = a.clone().add(b).add(c).divideScalar(3);
+      const normal = b.clone().sub(a).cross(c.clone().sub(a)).normalize();
+      // Cloth over the doll's sides; its end caps lie inside the cross-section the wrap scales.
+      if (Math.abs(normal.y) < 0.5 && Math.abs(centre.y / trunk.size[1]) < 0.45) {
+        const q = centre.toArray() as Vec3;
+        gaps.push(gap(new Vector3(...wrapPoint(surface, trunk, body.scale, q).position)));
+      }
+    }
+    expect(gaps.length).toBeGreaterThan(0);
+    expect(Math.min(...gaps)).toBeGreaterThan(0);
+  });
+
+  it('wraps a box doll within clearance of a hunched body and seats a rigid load on it', () => {
     const { body, ids, gap } = hunchedTrunk();
     const { voxelSize } = body;
     const clearance = 0.01;
     const size: Vec3 = [0.3, 0.6, 0.25];
-    const trunk: CrowdFit = { bones: ids, axis: 'up', centre: [0, 0, 0], size, wrap: { clearance } };
-    const profile = actorWearProfile(body, trunk)!;
+    const doll = [{ model: 'fixture_doll', part: 'box', at: [0, 0, 0] as Vec3 }];
+    const trunk: CrowdFit = { bones: ids, axis: 'up', centre: [0, 0, 0], size, wrap: { clearance, doll } };
+    const box = new BoxGeometry(...size).toNonIndexed().getAttribute('position').array;
+    const reference = wearReference(trunk, box)!;
+    const surface = { profile: actorWearProfile(body, trunk)!, reference };
     const gaps: number[] = [];
     for (let t = 0.1; t < 0.95; t += 0.1) {
       for (let k = 0; k < 24; k++) {
@@ -256,11 +283,12 @@ describe('crowd wear', () => {
         const reach =
           1 / Math.max(Math.abs(Math.cos(theta)) / (size[0] / 2), Math.abs(Math.sin(theta)) / (size[2] / 2));
         const q: Vec3 = [reach * Math.cos(theta), (t - 0.5) * size[1], reach * Math.sin(theta)];
-        gaps.push(gap(new Vector3(...wrapPoint(profile, trunk, body.scale, q).position)));
+        gaps.push(gap(new Vector3(...wrapPoint(surface, trunk, body.scale, q).position)));
       }
     }
     const back = { ...trunk, rigidAt: [0, 0.4, -0.5] as Vec3 };
-    const load = cachedWearFit(body, back, { ...segment, at: [0, 0, 0], pivot: [0, 0, 0], turn: [0, 0, 0] })!.matrix;
+    const entry = { ...segment, at: [0, 0, 0] as Vec3, pivot: [0, 0, 0] as Vec3, turn: [0, 0, 0] as Vec3 };
+    const load = cachedWearFit(body, back, entry, reference)!.matrix;
     const seat = new Vector3(0, 0.4 * size[1], -0.5 * size[2]).applyMatrix4(load);
     gaps.push(gap(seat));
     // Outside the body, and no further from it than the clearance plus one voxel of measuring coarseness.

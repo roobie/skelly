@@ -1,4 +1,11 @@
-import { type WearProfile, WRAP_NODES, WRAP_SECTORS } from '@skelly/engine/pose';
+import {
+  type CrowdFit,
+  type WearProfile,
+  type WearReference,
+  WRAP_NODES,
+  WRAP_SECTORS,
+  wearReference,
+} from '@skelly/engine/pose';
 import {
   type BufferAttribute,
   BufferGeometry,
@@ -6,14 +13,57 @@ import {
   Float32BufferAttribute,
   FloatType,
   type InterleavedBufferAttribute,
+  Mesh,
   RGBAFormat,
   Vector3,
 } from 'three';
 import type { WrappedPart } from './crowdWearFit.ts';
+import type { ModelLibrary } from './models.ts';
 
-// A profile row: the reference box and scale, then per node its centre and carrier, its x and y axes and
-// its sector radii.
-const NODE_TEXELS = 3 + WRAP_SECTORS / 4;
+type DollModels = Pick<ModelLibrary, 'has' | 'part'>;
+
+/** The naked doll's faces a wrapped fit's garments were modelled over, as triangles in the fit box's own frame. */
+export const dollTriangles = (models: DollModels, fit: CrowdFit) => {
+  const triangles: number[] = [];
+  const corner = new Vector3();
+  for (const { model, part, at } of fit.wrap?.doll ?? []) {
+    const scene = models.part(model);
+    scene?.updateMatrixWorld(true);
+    scene?.traverse((node) => {
+      if (node.userData.part !== part) {
+        return;
+      }
+      node.traverse((mesh) => {
+        if (!(mesh instanceof Mesh)) {
+          return;
+        }
+        const { index } = mesh.geometry;
+        const position = mesh.geometry.getAttribute('position');
+        for (let i = 0; i < (index ?? position).count; i++) {
+          corner.fromBufferAttribute(position, index ? index.getX(i) : i).applyMatrix4(mesh.matrixWorld);
+          triangles.push(corner.x + at[0], corner.y + at[1], corner.z + at[2]);
+        }
+      });
+    });
+  }
+  return triangles;
+};
+
+const references = new WeakMap<CrowdFit, WearReference | undefined>();
+/**
+ * The doll's skin under a wrapped fit, measured once per fit from the doll's own models; undefined while one still
+ * loads, or when the doll gives no skin to measure.
+ */
+export const dollReference = (models: DollModels, fit: CrowdFit) => {
+  if (!references.has(fit) && (fit.wrap?.doll ?? []).every(({ model }) => models.has(model))) {
+    references.set(fit, wearReference(fit, dollTriangles(models, fit)));
+  }
+  return references.get(fit);
+};
+
+// A profile row: the reference box and scale, then per node its centre and carrier, its x and y axes, its sector
+// radii and the doll's.
+const NODE_TEXELS = 3 + (2 * WRAP_SECTORS) / 4;
 const PROFILE_TEXELS = 2 + WRAP_NODES * NODE_TEXELS;
 
 /**
@@ -28,6 +78,7 @@ vec3 wearNormal;
 bool wearSolved = false;
 vec4 wearTexel(int row, int i) { return texelFetch(wearProfileTexture, ivec2(i, row), 0); }
 float wearRadius(int row, int node, int sector) { return wearTexel(row, node + 3 + sector / 4)[sector % 4]; }
+float wearSkin(int row, int node, int sector) { return wearRadius(row, node + ${WRAP_SECTORS / 4}, sector); }
 mat4 wearCarrier(float a, float b, float w) {
   mat4 m0 = crowdBoneMatrix(crowdSlot, a);
   mat4 m1 = crowdBoneMatrix(crowdSlot, b);
@@ -66,17 +117,21 @@ void wearSolve() {
   vec3 centre = mix(c0.xyz, c1.xyz, w) + y * (t - along) * box.w;
   float rho = length(q.xz);
   float theta = rho > 1e-6 ? atan(q.z, q.x) : 0.0;
-  float reference = 1.0 / max(abs(cos(theta)) / (box.x * 0.5), abs(sin(theta)) / (box.z * 0.5));
   float g = mod(theta * ${(WRAP_SECTORS / (2 * Math.PI)).toFixed(8)}, ${WRAP_SECTORS}.0);
   int j = int(g) % ${WRAP_SECTORS};
   int j1 = (j + 1) % ${WRAP_SECTORS};
   float v = fract(g);
+  float skin = mix(
+    mix(wearSkin(row, a, j), wearSkin(row, a, j1), v),
+    mix(wearSkin(row, b, j), wearSkin(row, b, j1), v),
+    w
+  );
   float surface = mix(
     mix(wearRadius(row, a, j), wearRadius(row, a, j1), v),
     mix(wearRadius(row, b, j), wearRadius(row, b, j1), v),
     w
   ) + scaled.x;
-  float radius = rho >= reference ? surface + (rho - reference) * scaled.y : rho * surface / reference;
+  float radius = rho >= skin ? surface + (rho - skin) * scaled.y : rho * surface / skin;
   vec3 rest = centre + radius * (cos(theta) * x + sin(theta) * z);
   mat4 bone = wearCarrier(c0.w, c1.w, w);
   wearPosition = (bone * vec4(rest, 1.0)).xyz;
@@ -101,7 +156,7 @@ export class ProfileRows {
   private readonly spare: number[] = [];
   private next = 0;
 
-  acquire({ profile, fit }: WrappedPart, scale: number): number {
+  acquire({ profile, reference, fit }: WrappedPart, scale: number): number {
     const held = this.rows.get(profile);
     if (held) {
       held.users += 1;
@@ -124,6 +179,7 @@ export class ProfileRows {
       put(at + 1, frame.slice(0, 3));
       put(at + 2, frame.slice(3, 6));
       put(at + 3, radii);
+      put(at + 3 + WRAP_SECTORS / 4, reference[k]!);
     });
     this.uniform.value.needsUpdate = true;
     this.rows.set(profile, { row, users: 1 });

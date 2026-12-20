@@ -15,7 +15,7 @@ import {
 } from 'three';
 import { CROWD_VERTEX_DECLARATIONS } from './crowd.ts';
 import { cachedWearFit, type FitBody, type FittedPart, type WrappedPart } from './crowdWearFit.ts';
-import { ProfileRows, tessellate, WRAP_VERTEX_DECLARATIONS } from './crowdWrap.ts';
+import { dollReference, ProfileRows, tessellate, WRAP_VERTEX_DECLARATIONS } from './crowdWrap.ts';
 import { patchHeightFog } from './heightFog.ts';
 import { disposeItemStateMaterials } from './itemStateLook.ts';
 import type { ModelLibrary } from './models.ts';
@@ -24,7 +24,7 @@ import { drawnModels, wornEntries, wornPart } from './wornModels.ts';
 
 export interface CrowdWardrobe {
   readonly inventory: Pick<Inventory, 'registry' | 'version'>;
-  readonly models: Pick<ModelLibrary, 'version' | 'has' | 'partLook'>;
+  readonly models: Pick<ModelLibrary, 'version' | 'has' | 'part' | 'partLook'>;
 }
 
 type Worn = Readonly<Record<string, Item | undefined>>;
@@ -255,13 +255,15 @@ export class CrowdWorn {
       }
       return wornEntries(registry, item, under).flatMap((drawn) => {
         const fit = bindings[drawn.entry.frame];
-        const fitted = fit && cachedWearFit(body, fit, drawn.entry);
-        if (!fitted) {
+        if (!fit) {
           return [];
         }
-        const missing = drawnModels(drawn).filter((id) => !models.has(id));
+        // A wrapped fit measures the doll's own models, so it waits for them as for the garment's.
+        const doll = fit.wrap?.doll.map(({ model }) => model) ?? [];
+        const missing = [...drawnModels(drawn), ...doll].filter((id) => !models.has(id));
         pending.push(...missing);
-        return missing.length > 0 ? [] : [{ slot, drawn, fitted }];
+        const fitted = missing.length === 0 && cachedWearFit(body, fit, drawn.entry, dollReference(models, fit));
+        return fitted ? [{ slot, drawn, fitted }] : [];
       });
     });
     const key = JSON.stringify(entries.map(({ slot, drawn }) => [slot, drawn.entry, drawn.look.key]));

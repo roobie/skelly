@@ -193,6 +193,9 @@ const sectorRadii = (near: readonly { v: Vec3 }[], centre: Vec3, frame: Mat3, ha
   return radii;
 };
 
+const nearest = (known: readonly number[], k: number) =>
+  known.reduce((p, q) => (Math.abs(q - k) < Math.abs(p - k) ? q : p));
+
 const measureProfile = (body: FitBody, fit: CrowdFit): WearProfile | undefined => {
   const chain = chainOf(body, fit);
   if (!chain) {
@@ -248,7 +251,7 @@ const measureProfile = (body: FitBody, fit: CrowdFit): WearProfile | undefined =
     return;
   }
   const filled = nodes.map((node, k) => {
-    const from = nodes[measured.reduce((p, q) => (Math.abs(q - k) < Math.abs(p - k) ? q : p))]!;
+    const from = nodes[nearest(measured, k)]!;
     return {
       ...node,
       radii: node.radii[0]! > 0 ? node.radii : from.radii,
@@ -272,9 +275,63 @@ export const actorWearProfile = (body: FitBody, fit: CrowdFit): WearProfile | un
   return cache.get(fit);
 };
 
+/** The naked doll's radius around the fit box's own axis, per node and sector as a `WearProfile` lays them out. */
+export type WearReference = readonly (readonly number[])[];
+
+// How far along `d` a ray from the origin meets the triangle `a`, `b`, `c`, or 0 when it misses.
+const rayHit = ([a, b, c]: readonly [Vec3, Vec3, Vec3], d: Vec3) => {
+  const e1 = difference(b, a);
+  const e2 = difference(c, a);
+  const p = cross(d, e2);
+  const det = dot(e1, p);
+  if (Math.abs(det) < 1e-12) {
+    return 0;
+  }
+  const from = times(a, -1);
+  const u = dot(from, p) / det;
+  const qv = cross(from, e1);
+  const v = dot(d, qv) / det;
+  return u < 0 || v < 0 || u + v > 1 ? 0 : Math.max(dot(e2, qv) / det, 0);
+};
+
+/**
+ * Measures the doll's skin that a garment was modelled over, given as triangles in the fit box's own frame: each
+ * node's sectors keep the furthest face a ray from the box's axis meets.
+ */
+export const wearReference = (fit: CrowdFit, triangles: ArrayLike<number>): WearReference | undefined => {
+  const [, sy] = fit.size;
+  // The end nodes sit on the box's faces, where a ray would only graze the doll's end caps.
+  const inset = sy / 1000;
+  const sector = (2 * Math.PI) / WRAP_SECTORS;
+  const rings = Array.from({ length: WRAP_NODES }, (_node, k) => {
+    const y = Math.min(Math.max((k / (WRAP_NODES - 1) - 0.5) * sy, inset - sy / 2), sy / 2 - inset);
+    const corner = (i: number): Vec3 => [triangles[i]!, triangles[i + 1]! - y, triangles[i + 2]!];
+    const faces = Array.from(
+      { length: Math.floor(triangles.length / 9) },
+      (_face, f) => [0, 3, 6].map((n) => corner(f * 9 + n)) as [Vec3, Vec3, Vec3],
+    );
+    const radii = Array.from({ length: WRAP_SECTORS }, (_sector, j) => {
+      const d: Vec3 = [Math.cos(j * sector), 0, Math.sin(j * sector)];
+      return Math.max(0, ...faces.map((face) => rayHit(face, d)));
+    });
+    fillCircular(radii);
+    return radii;
+  });
+  const measured = rings.flatMap((radii, k) => (radii[0]! > 0 ? [k] : []));
+  return measured.length === 0
+    ? undefined
+    : rings.map((radii, k) => (radii[0]! > 0 ? radii : rings[nearest(measured, k)]!));
+};
+
+/** A body's surface around a fit's chain, and the doll's skin the fit's garments were modelled over. */
+export interface WearSurface {
+  readonly profile: WearProfile;
+  readonly reference: WearReference;
+}
+
 /** Where a point of the box-centred reference garment lands; `crowdWorn.ts` repeats this in its vertex shader. */
-export const wrapPoint = (profile: WearProfile, fit: CrowdFit, scale: number, q: Vec3) => {
-  const [sx, sy, sz] = fit.size;
+export const wrapPoint = ({ profile, reference }: WearSurface, fit: CrowdFit, scale: number, q: Vec3) => {
+  const [, sy] = fit.size;
   const t = q[1] / sy + 0.5;
   const along = Math.min(Math.max(t, 0), 1);
   const f = along * (WRAP_NODES - 1);
@@ -290,17 +347,19 @@ export const wrapPoint = (profile: WearProfile, fit: CrowdFit, scale: number, q:
   const centre = add(mix(n0.centre, n1.centre), times(y, (t - along) * profile.length));
   const theta = Math.atan2(q[2], q[0]);
   const rho = Math.hypot(q[0], q[2]);
-  const reference = 1 / Math.max(Math.abs(Math.cos(theta)) / (sx / 2), Math.abs(Math.sin(theta)) / (sz / 2));
   const g = ((theta / (2 * Math.PI)) * WRAP_SECTORS + WRAP_SECTORS) % WRAP_SECTORS;
   const j = Math.floor(g) % WRAP_SECTORS;
   const v = g - Math.floor(g);
-  const ring = (n: WrapNode) => n.radii[j]! * (1 - v) + n.radii[(j + 1) % WRAP_SECTORS]! * v;
-  const surface = ring(n0) * (1 - w) + ring(n1) * w + fit.wrap!.clearance / scale;
-  // Outside the doll's box the authored relief keeps its metres; inside it, a collar or hem scales with the body.
-  const radius = rho >= reference ? surface + (rho - reference) / scale : (rho * surface) / reference;
+  const ring = (radii: readonly number[]) => radii[j]! * (1 - v) + radii[(j + 1) % WRAP_SECTORS]! * v;
+  const skin = ring(reference[k]!) * (1 - w) + ring(reference[k + 1]!) * w;
+  const surface = ring(n0.radii) * (1 - w) + ring(n1.radii) * w + fit.wrap!.clearance / scale;
+  // Outside the doll's skin the authored relief keeps its metres; inside it, a collar or hem scales with the body.
+  const radius = rho >= skin ? surface + (rho - skin) / scale : (rho * surface) / skin;
   const out = add(times(x, Math.cos(theta)), times(z, Math.sin(theta)));
   return {
     position: add(centre, times(out, radius)),
+    /** Away from the chain, through this point. */
+    out,
     // Columns x, y, z, as the box fit's `basis`, so a rigid load turns with the wrapped surface.
     basis: transpose([...x, ...y, ...z] as unknown as Mat3),
     bones: [n0.bone, n1.bone] as const,

@@ -103,7 +103,12 @@ const startTurnedAttack = () => {
 
 const rendererFor = (actor: Actor, inventory?: Inventory) =>
   new MobActorMeshes(BLOCK_SIZE, 4, {
-    ...(inventory && { wardrobe: { inventory, models: { version: 0, has: () => false, partLook: () => undefined } } }),
+    ...(inventory && {
+      wardrobe: {
+        inventory,
+        models: { version: 0, has: () => false, part: () => undefined, partLook: () => undefined },
+      },
+    }),
     actors: new Map([[actor.type.id, { ...actor.type, figureSeeds: [actor.figureSeed] }]]),
     actorFigureFiles: FIGURES,
   });

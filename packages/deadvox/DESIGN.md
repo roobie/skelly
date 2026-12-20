@@ -2523,8 +2523,10 @@ and `packages/presentation/src/render/crowdWorn.ts`, `CrowdWorn`.
 
 A box stretched over a hunched or lean body floats off it or lets the body break
 through, so cloth slots wrap: each garment is pulled onto its wearer's own surface
-along the bone chain, and rigid loads seat on that surface. The surface is a small
-profile per body variant, shared by every wearer, so the crowd keeps one instanced
+along the bone chain, and rigid loads seat on that surface. Cloth keeps the standoff
+it was modelled with from the naked doll's own skin, not from the doll's box: the box
+stands well off the doll's waist and limbs, so cloth scaled from it would sink into
+the body. The surface is a small profile per body variant, shared by every wearer, so the crowd keeps one instanced
 draw per look rather than a mesh per body. Wrapped garments split only the faces
 long enough to cross the profile's steps, since the extra vertices are paid on
 every wearer. Feet and head stay boxed: a sole stands under the foot rather than

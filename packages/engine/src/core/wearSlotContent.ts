@@ -8,6 +8,13 @@ type Report = (section: 'wearSlots' | 'items' | 'body' | 'actors', id: string, p
 
 const checkSlotFrames = (registry: Registry, drawn: ReadonlyMap<string, Set<string>>, report: Report): void => {
   for (const slot of registry.wearSlots.values()) {
+    for (const [frame, fit] of Object.entries(slot.crowdFit ?? {})) {
+      fit.wrap?.doll.forEach(({ model }, index) => {
+        if (!registry.models.has(model)) {
+          report('wearSlots', slot.id, `.crowdFit.${frame}.wrap.doll[${index}].model`, `no model "${model}"`);
+        }
+      });
+    }
     slot.attachmentFrames.forEach((frame, index) => {
       if (drawn.get(slot.id)?.has(frame) && !Object.hasOwn(slot.crowdFit ?? {}, frame)) {
         report('wearSlots', slot.id, '.crowdFit', `no fit for frame "${frame}"`);

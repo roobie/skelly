@@ -29,8 +29,16 @@ const CrowdFitSchema = pipe(
     mirror: optional(boolean()),
     reverse: optional(boolean()),
     rigidAt: optional(Vec3Schema),
-    /** Shrinkwrap onto the body's own surface along the chain; `clearance` is the gap in metres left above it. */
-    wrap: optional(strictObject({ clearance: NonNegative })),
+    /**
+     * Shrinkwrap onto the body's own surface along the chain; `clearance` is the gap in metres left above it.
+     * `doll` names the naked doll's model parts the garment was modelled over, each moved by `at` into the box's frame.
+     */
+    wrap: optional(
+      strictObject({
+        clearance: NonNegative,
+        doll: pipe(array(strictObject({ model: Id, part: Id, at: Vec3Schema })), nonEmpty()),
+      }),
+    ),
   }),
   check((fit) => !(fit.wrap && fit.axis === 'sole'), 'a sole fit stands on its box, so it cannot wrap'),
 );

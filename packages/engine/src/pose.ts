@@ -34,8 +34,11 @@ export {
   actorWearFrame,
   actorWearProfile,
   type WearProfile,
+  type WearReference,
+  type WearSurface,
   WRAP_NODES,
   WRAP_SECTORS,
+  wearReference,
   wrapPoint,
 } from './core/actorWearFit.ts';
 export { adsCameraEye } from './core/adsView.ts';

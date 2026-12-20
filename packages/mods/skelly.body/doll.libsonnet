@@ -39,6 +39,7 @@ local swingClearing(corner, margin) =
     std.acos(clear / reach) - std.atan2(below, inward);
 {
   bust: bust,
+  arm: arm,
   leg: modelOf('player_leg'),
   // Where each model sits on the bust, turned as it rests.
   sites: rig.doll,
