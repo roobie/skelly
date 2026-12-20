@@ -8,6 +8,7 @@ read_if:
   - you change a pixel stage's viewport, screenshot crop, or brightness measurement
   - you change how the Deadvox unit suite or its gated slow suite is split across CI jobs or the bound on a shard
   - a browser step shows a time-limit warning or is killed at its bound, or you change when that warning fires
+  - you change what a browser stage writes when it fails, or how it tears down
   - you change how the main first-mesh reference sets up the base revision, or its shard's bound
   - you change how browser shards install, or what `npm run setup` runs
   - a CI job downloads a pinned release, or a setup download fails in CI
@@ -41,6 +42,14 @@ A screenshot clip reduces the captured image, not the WebGL frame drawn by softw
 A timeout while waiting for new rendered frames does not distinguish incomplete render work from delayed observation. Preserve callback progress and elapsed time at the failure boundary, before teardown removes the evidence, and log the same observation on success for comparison. See `packages/deadvox/test/browser/stairs.mjs`, `postFrameProgress`.
 
 Camo pointer lock and route completion must also remain observable independently of the next rendered frame: software rendering can delay a poll after the work is complete. Phase entry logs identify a wait even if the enclosing stage deadline terminates the process. See `packages/deadvox/test/browser/stairs.mjs`, `timePhase`, and `packages/presentation/src/ui/skyRoutePanel.ts`, `createSkyRoutePanel`.
+
+## Failure-only stage evidence
+
+A stage's evidence of a failure must outlive its teardown. The browser's log is kept in memory and written at exit only when the stage failed, so a close that hangs until the step's limit kills the stage loses it. Each teardown step therefore has a bound of its own, far inside the step's: a step that throws or outlasts it is reported and the next still runs, and the stage's own error stays the one reported. A passing stage whose close hangs fails at once with the step named, rather than at the step's limit with nothing named. A failing stage also writes its evidence before teardown starts. See `packages/deadvox/test/browser/teardown.mjs`, `boundedTeardown`.
+
+The stage server keeps its info-level log, which shows a restart, a reload it pushed or a dependency re-optimisation, and writes it only for a failure, so passing runs print no more than the stage's own level allows. See `packages/deadvox/test/browser/stageServer.mjs`, `flushStageServerLog`.
+
+A page whose scripts never ran looks the same in a timeout as one that a reload, a dropped HMR socket or a cancelled load ended. The UI contract's page transport log tells them apart: each navigation's reason, socket opens and closes, and failed or cancelled loads, written only on failure. Chromium reports no failed load for a document it is leaving, so loads lost to a navigation show only as that navigation. See `packages/deadvox/test/browser/pageTransportLog.mjs`, `createPageTransportLog`.
 
 ## Slow suite shards
 

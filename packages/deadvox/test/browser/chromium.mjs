@@ -2,6 +2,7 @@
 import { execFileSync } from 'node:child_process';
 import process from 'node:process';
 import { bufferPlaywrightDebugOutput } from './playwrightDebugBuffer.mjs';
+import { onStageExit } from './stage-exit.mjs';
 import { browserStageArgs, browserStageMode } from './stage-mode.mjs';
 
 /**
@@ -18,12 +19,8 @@ const playwright = { chromium, firefox };
 const originalStderrWrite = process.stderr.write.bind(process.stderr);
 const debugOutput = bufferPlaywrightDebugOutput(originalStderrWrite);
 process.stderr.write = debugOutput.write;
-let failed = false;
-process.once('uncaughtExceptionMonitor', () => {
-  failed = true;
-});
-process.once('exit', () => {
-  if (failed || (process.exitCode !== undefined && process.exitCode !== 0)) {
+onStageExit((failed) => {
+  if (failed) {
     debugOutput.flush();
   } else {
     debugOutput.discard();
