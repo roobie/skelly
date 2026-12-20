@@ -1,4 +1,5 @@
 import { EventEmitter } from 'node:events';
+import { setImmediate as nextTurn } from 'node:timers/promises';
 import type { BrowserContext, CDPSession, Page } from 'playwright';
 import { describe, expect, it } from 'vitest';
 import { createPageTransportLog } from './browser/pageTransportLog.mjs';
@@ -32,19 +33,17 @@ describe('page transport log', () => {
   });
 
   // A page the stage opens and navigates at once would lose its first navigation to a watch still starting.
-  it('watches an opened page once, and has its protocol enabled by the time whenWatched settles', async () => {
-    const sessions: string[][] = [];
+  it('watches an opened page once, and settles whenWatched only once the browser acknowledges both enables', async () => {
+    // Each session holds the acknowledgement of every command it is sent until the case gives it.
+    const sessions: Map<string, () => void>[] = [];
     const context = Object.assign(new EventEmitter(), {
       newCDPSession: async () => {
         // A session opens a turn after it is asked for, as over the wire.
         await Promise.resolve();
-        const sent: string[] = [];
-        sessions.push(sent);
+        const pending = new Map<string, () => void>();
+        sessions.push(pending);
         return Object.assign(new EventEmitter(), {
-          send: async (method: string) => {
-            await Promise.resolve();
-            sent.push(method);
-          },
+          send: (method: string) => new Promise<void>((acknowledge) => pending.set(method, acknowledge)),
         });
       },
     });
@@ -52,17 +51,33 @@ describe('page transport log', () => {
       Object.assign(new EventEmitter(), { mainFrame: () => undefined, context: () => context }) as unknown as Page;
     const log = createPageTransportLog();
     log.watchOpenedPages('opened', context as unknown as BrowserContext);
+
+    /** Settles whenWatched for a page only through both acknowledgements of its session, and in no other way. */
+    const settlesOnlyOnAcknowledgement = async (watching: Promise<void>, session: number) => {
+      let settled = false;
+      void watching.then(() => {
+        settled = true;
+      });
+      await nextTurn();
+      const pending = sessions[session];
+      expect([...(pending?.keys() ?? [])].sort()).toEqual(['Network.enable', 'Page.enable']);
+      pending?.get('Page.enable')?.();
+      await nextTurn();
+      expect(settled).toBe(false);
+      pending?.get('Network.enable')?.();
+      await nextTurn();
+      expect(settled).toBe(true);
+    };
+
     // The context's event first, as Playwright sends it, then the stage's wait; and the reverse.
     const announced = opened();
     context.emit('page', announced);
-    await log.whenWatched(announced);
-    expect(sessions).toEqual([['Page.enable', 'Network.enable']]);
+    await settlesOnlyOnAcknowledgement(log.whenWatched(announced), 0);
     const awaitedFirst = opened();
     const ready = log.whenWatched(awaitedFirst);
     context.emit('page', awaitedFirst);
-    await ready;
+    await settlesOnlyOnAcknowledgement(ready, 1);
     expect(sessions).toHaveLength(2);
-    expect(sessions[1]).toEqual(['Page.enable', 'Network.enable']);
   });
 
   it('keeps a bounded number of requests whose end never comes, dropping the oldest', async () => {
