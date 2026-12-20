@@ -108,9 +108,10 @@ for (const d of [0, 1, 2] as const) {
 const AO_LEVELS = [0.5, 0.68, 0.84, 1];
 
 /**
- * Two masks describe a face. Mask keys: block id in the high bits, then 2 bits of AO per corner in
- * `uv` order. Occlusion keys: 3 bits of occlusion level per corner in `uv` order (6 levels fit). Faces
- * merge only when both keys are equal.
+ * Three masks describe a face. Mask keys: block id in the high bits, then 2 bits of AO per corner in
+ * `uv` order. Occlusion keys: 3 bits of occlusion level per corner in `uv` order (6 levels fit). Blend
+ * keys: the surface classes around an up face on a soft border (`blendKey`), else 0. Faces merge only
+ * when all three keys are equal and the blend key is 0.
  */
 const aoAt = (key: number, corner: number): number => (key >> (2 * corner)) & 3;
 const OCC_BITS = 3;
