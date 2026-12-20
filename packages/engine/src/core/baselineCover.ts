@@ -308,7 +308,8 @@ const reliefClasses = (cover: CoverRules, ground: BaselineCoverData['ground']) =
     const rangeWithin = (input: Input, distance: number): Range => {
       const value = centred[input]();
       const spread = perMetre[input] * distance + noise(breakup[input]);
-      // A gradient never exceeds the profile's own steepness, which caps how far it can climb from its value here.
+      // Each gradient component is bounded by the profile's steepness, so their magnitude never exceeds √2 times it,
+      // which caps how far the slope can climb from its value here.
       const cap = input === 'slope' ? Math.SQRT2 * profileSlope + noise(breakup.slope) : Number.POSITIVE_INFINITY;
       return { low: value - spread, high: Math.min(value + spread, cap) };
     };
