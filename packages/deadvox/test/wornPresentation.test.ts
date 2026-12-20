@@ -1,7 +1,7 @@
 import { buildRegistry, type FigureDef, type ItemDef } from '@skelly/engine/content';
 import { fittedSoleLift } from '@skelly/engine/internal/core/actorWearFit.ts';
 import { Inventory, toggleLight } from '@skelly/engine/inventory';
-import { type CrowdFit, readyMeleePose } from '@skelly/engine/pose';
+import { actorWearProfile, type CrowdFit, readyMeleePose, wrapPoint } from '@skelly/engine/pose';
 import { makeScale, type Vec3 } from '@skelly/engine/world';
 import { cachedWearFit, type FitBody } from '@skelly/presentation/internal/render/crowdWearFit.ts';
 import { CrowdWorn } from '@skelly/presentation/internal/render/crowdWorn.ts';
@@ -127,6 +127,54 @@ const library = () => {
   return { available, models: models as unknown as ModelLibrary };
 };
 
+// A trunk curling forward through 90 degrees, as a capsule of voxels around its chain.
+const hunchedTrunk = () => {
+  const voxelSize = 0.04;
+  const joints = [
+    [0, 0, 0],
+    [0, 0.3, 0],
+    [0, 0.5, 0.2],
+    [0, 0.52, 0.45],
+  ].map((joint) => new Vector3(...joint));
+  const ids = ['pelvis', 'spine', 'chest'];
+  const reachOf = (p: Vector3, i: number) => {
+    const d = joints[i + 1]!.clone().sub(joints[i]!);
+    const l = Math.min(Math.max(p.clone().sub(joints[i]!).dot(d) / d.lengthSq(), 0), 1);
+    return p.distanceTo(joints[i]!.clone().addScaledVector(d, l));
+  };
+  const voxels: Vec3[][] = [[], [], []];
+  for (let x = -0.2; x <= 0.2; x += voxelSize) {
+    for (let y = -0.2; y <= 0.75; y += voxelSize) {
+      for (let z = -0.2; z <= 0.7; z += voxelSize) {
+        const p = new Vector3(x, y, z);
+        const reaches = ids.map((_, i) => reachOf(p, i));
+        const bone = reaches.indexOf(Math.min(...reaches));
+        if (reaches[bone]! <= 0.12) {
+          voxels[bone]!.push([x, y, z]);
+        }
+      }
+    }
+  }
+  const body: FitBody = {
+    bodyPlan: 'fixture',
+    scale: 1,
+    voxelSize,
+    bones: ids.map((id, i) => ({
+      id,
+      parent: i === 0 ? null : ids[i - 1]!,
+      head: joints[i]!.toArray(),
+      tail: joints[i + 1]!.toArray(),
+      voxels: voxels[i]!,
+      hull: [voxels[i]![0]!],
+    })),
+  };
+  const cubes = voxels.flat().map((v) => new Vector3(...v));
+  const outside = (d: number) => Math.max(Math.abs(d) - voxelSize / 2, 0);
+  const gap = (p: Vector3) =>
+    Math.min(...cubes.map((c) => p.clone().sub(c)).map((d) => Math.hypot(outside(d.x), outside(d.y), outside(d.z))));
+  return { body, ids, gap };
+};
+
 describe('crowd wear', () => {
   const fit: CrowdFit = { bones: ['limb'], axis: 'up', centre: [0, 0, 0], size: [1, 1, 1] };
   const figureBody = (seed: number, voxelSize: number): FitBody & { seed: number } => ({
@@ -192,6 +240,33 @@ describe('crowd wear', () => {
     const lift = fittedSoleLift(body, inventory.registry, { [slot]: inventory.create(item.id) });
     expect(lift).toBeGreaterThan(0);
     expect(bottom * body.scale + lift).toBeCloseTo((-body.voxelSize * body.scale) / 2);
+  });
+
+  it('wraps the reference surface and seats a rigid load within clearance of a hunched body', () => {
+    const { body, ids, gap } = hunchedTrunk();
+    const { voxelSize } = body;
+    const clearance = 0.01;
+    const size: Vec3 = [0.3, 0.6, 0.25];
+    const trunk: CrowdFit = { bones: ids, axis: 'up', centre: [0, 0, 0], size, wrap: { clearance } };
+    const profile = actorWearProfile(body, trunk)!;
+    const gaps: number[] = [];
+    for (let t = 0.1; t < 0.95; t += 0.1) {
+      for (let k = 0; k < 24; k++) {
+        const theta = (k / 24) * 2 * Math.PI;
+        const reach =
+          1 / Math.max(Math.abs(Math.cos(theta)) / (size[0] / 2), Math.abs(Math.sin(theta)) / (size[2] / 2));
+        const q: Vec3 = [reach * Math.cos(theta), (t - 0.5) * size[1], reach * Math.sin(theta)];
+        gaps.push(gap(new Vector3(...wrapPoint(profile, trunk, body.scale, q).position)));
+      }
+    }
+    const back = { ...trunk, rigidAt: [0, 0.4, -0.5] as Vec3 };
+    const seat = new Vector3(0, 0.4 * size[1], -0.5 * size[2]).applyMatrix4(
+      cachedWearFit(body, back, { ...segment, at: [0, 0, 0], pivot: [0, 0, 0], turn: [0, 0, 0] })!.matrix,
+    );
+    gaps.push(gap(seat));
+    // Outside the body, and no further from it than the clearance plus one voxel of measuring coarseness.
+    expect(Math.min(...gaps)).toBeGreaterThan(0);
+    expect(Math.max(...gaps)).toBeLessThanOrEqual(clearance + voxelSize);
   });
 
   const setup = () => {

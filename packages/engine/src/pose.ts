@@ -30,7 +30,14 @@ export {
   type FigurePart,
   type HumanoidHitRegion,
 } from './core/actorRegions.ts';
-export { actorWearFrame } from './core/actorWearFit.ts';
+export {
+  actorWearFrame,
+  actorWearProfile,
+  type WearProfile,
+  WRAP_NODES,
+  WRAP_SECTORS,
+  wrapPoint,
+} from './core/actorWearFit.ts';
 export { adsCameraEye } from './core/adsView.ts';
 export {
   type AimBasis,

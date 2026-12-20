@@ -15,6 +15,7 @@ import {
 } from 'three';
 import { CROWD_VERTEX_DECLARATIONS } from './crowd.ts';
 import { cachedWearFit, type FitBody, type FittedPart } from './crowdWearFit.ts';
+import { ProfileRows, tessellate, WRAP_EDGE_METRES, WRAP_VERTEX_DECLARATIONS } from './crowdWrap.ts';
 import { patchHeightFog } from './heightFog.ts';
 import { disposeItemStateMaterials } from './itemStateLook.ts';
 import type { ModelLibrary } from './models.ts';
@@ -41,6 +42,8 @@ interface Instance extends FittedPart {
   row: number;
   batch: Batch;
   wearer: Wearer;
+  /** The wrapped part's row in the shared profile texture. */
+  profileRow?: number;
 }
 interface Pass {
   meshes: Mesh<InstancedBufferGeometry>[];
@@ -53,24 +56,33 @@ interface Batch {
   readonly bounds: Sphere;
   dirty: boolean;
 }
+type Drawn = ReturnType<typeof wornEntries>[number];
 
 // The affine fit needs only three rows. Its spare row carries the pose address,
 // so all parts of a look can share one instance buffer, even across skeletons.
+// A wrapped part keeps only its authored placement there and names its body's profile row instead of a bone.
 const declarations = /* glsl */ `
 ${CROWD_VERTEX_DECLARATIONS}
 attribute mat4 wearFit;
 #define crowdSlot wearFit[0].w
-mat4 wearBone() { return crowdBoneMatrix(crowdSlot, wearFit[1].w); }
+${WRAP_VERTEX_DECLARATIONS}
 `;
 const begin = /* glsl */ `
-vec3 transformed = (wearBone() * vec4(mat3(wearFit) * position + wearFit[3].xyz, 1.0)).xyz;
+wearSolve();
+vec3 transformed = wearPosition;
 `;
 const normals = /* glsl */ `
 #include <beginnormal_vertex>
-objectNormal = mat3(wearBone()) * transpose(inverse(mat3(wearFit))) * objectNormal * wearFit[2].w;
+wearSolve();
+objectNormal = wearNormal;
 `;
 
-const posedMaterial = (material: Material, texture: DataTexture, colour: boolean): Material => {
+const posedMaterial = (
+  material: Material,
+  texture: DataTexture,
+  profiles: { value: DataTexture },
+  colour: boolean,
+): Material => {
   material.side = DoubleSide;
   material.userData.capsuleCrowd = true;
   material.customProgramCacheKey = () => 'crowd-worn';
@@ -79,6 +91,7 @@ const posedMaterial = (material: Material, texture: DataTexture, colour: boolean
       patchHeightFog(shader, 'mob');
     }
     shader.uniforms.crowdBoneTexture = { value: texture };
+    shader.uniforms.wearProfileTexture = profiles;
     shader.vertexShader = `${declarations}\n${shader.vertexShader}`
       .replace('#include <beginnormal_vertex>', normals)
       .replace('#include <begin_vertex>', begin);
@@ -89,6 +102,15 @@ const posedMaterial = (material: Material, texture: DataTexture, colour: boolean
 const attributes = (capacity: number) => new InstancedBufferAttribute(new Float32Array(16 * capacity), 16);
 const pass = (): Pass => ({ meshes: [], attributes: attributes(1) });
 
+const write = (array: Float32Array, offset: number, { row, matrix, bone, wrap, profileRow }: Instance) => {
+  const wrapped = wrap !== undefined && profileRow !== undefined;
+  const placement = wrapped ? wrap.local : matrix;
+  placement.toArray(array, offset);
+  array[offset + 3] = row;
+  array[offset + 7] = wrapped ? -1 - profileRow : bone;
+  array[offset + 11] = placement.determinant() < 0 ? -1 : 1;
+};
+
 const pack = (batch: Batch, target: Pass, selected?: ReadonlySet<number>): void => {
   if (target.attributes.count < batch.instances.size) {
     target.attributes = attributes(2 ** Math.ceil(Math.log2(batch.instances.size)));
@@ -98,16 +120,12 @@ const pack = (batch: Batch, target: Pass, selected?: ReadonlySet<number>): void 
     }
   }
   let count = 0;
-  for (const { row, wearer, matrix, bone } of batch.instances) {
-    if (!wearer.revealed || (selected && !selected.has(row))) {
+  for (const instance of batch.instances) {
+    if (!instance.wearer.revealed || (selected && !selected.has(instance.row))) {
       continue;
     }
-    const offset = count * 16;
+    write(target.attributes.array as Float32Array, count * 16, instance);
     count += 1;
-    matrix.toArray(target.attributes.array, offset);
-    target.attributes.array[offset + 3] = row;
-    target.attributes.array[offset + 7] = bone;
-    target.attributes.array[offset + 11] = matrix.determinant() < 0 ? -1 : 1;
   }
   target.attributes.needsUpdate = true;
   for (const mesh of target.meshes) {
@@ -139,12 +157,13 @@ export class CrowdWorn {
   private readonly texture: DataTexture;
   private readonly depth = new MeshDepthMaterial();
   private readonly distance = new MeshDistanceMaterial();
+  private readonly profiles = new ProfileRows();
 
   constructor(wardrobe: CrowdWardrobe, texture: DataTexture) {
     this.wardrobe = wardrobe;
     this.texture = texture;
-    posedMaterial(this.depth, texture, false);
-    posedMaterial(this.distance, texture, false);
+    posedMaterial(this.depth, texture, this.profiles.uniform, false);
+    posedMaterial(this.distance, texture, this.profiles.uniform, false);
   }
 
   private addMesh(target: Pass, source: BufferGeometry, material: Material | Material[], shadow: boolean) {
@@ -170,8 +189,10 @@ export class CrowdWorn {
     this.group.add(mesh);
   }
 
-  private batchFor(look: ReturnType<typeof wornEntries>[number]['look']): Batch | undefined {
-    const existing = this.batches.get(look.key);
+  // A wrapped look bends its faces, so it keeps its own finer copy of the geometry.
+  private batchFor(look: Drawn['look'], wrapped: boolean): Batch | undefined {
+    const key = wrapped ? `${look.key}|wrap` : look.key;
+    const existing = this.batches.get(key);
     if (existing) {
       return existing;
     }
@@ -182,10 +203,14 @@ export class CrowdWorn {
     const colour = pass();
     const bounds = new Sphere();
     model.updateMatrixWorld(true);
-    const copy = (material: Material) => posedMaterial(material.clone(), this.texture, true);
+    const copy = (material: Material) => posedMaterial(material.clone(), this.texture, this.profiles.uniform, true);
     model.traverseVisible((node) => {
       if (node instanceof Mesh) {
-        const source: BufferGeometry = node.geometry.clone().applyMatrix4(node.matrixWorld);
+        const placed: BufferGeometry = node.geometry.clone().applyMatrix4(node.matrixWorld);
+        const source = wrapped ? tessellate(placed, WRAP_EDGE_METRES) : placed;
+        if (source !== placed) {
+          placed.dispose();
+        }
         source.computeBoundingSphere();
         bounds.union(source.boundingSphere!);
         this.addMesh(
@@ -199,7 +224,7 @@ export class CrowdWorn {
     disposeItemStateMaterials(model);
     const batch: Batch = { colour, shadows: [], bounds, instances: new Set(), dirty: true };
     this.ensureShadows(batch);
-    this.batches.set(look.key, batch);
+    this.batches.set(key, batch);
     return batch;
   }
 
@@ -247,17 +272,25 @@ export class CrowdWorn {
     this.free(row);
     const wearer: Wearer = { worn, key, ...stamp, instances: [], revealed: true, reach: 0 };
     this.wearers.set(row, wearer);
-    for (const { drawn, fitted } of entries) {
-      const batch = this.batchFor(drawn.look);
-      if (batch) {
-        const instance = { ...fitted, wearer, batch, row };
-        const sphere = batch.bounds.clone().applyMatrix4(fitted.matrix);
-        wearer.reach = Math.max(wearer.reach, (sphere.center.length() + sphere.radius) * body.scale);
-        wearer.instances.push(instance);
-        batch.instances.add(instance);
-        batch.dirty = true;
-      }
+    for (const part of entries) {
+      this.dress(wearer, row, body, part);
     }
+  }
+
+  private dress(wearer: Wearer, row: number, body: FitBody, { drawn, fitted }: { drawn: Drawn; fitted: FittedPart }) {
+    const batch = this.batchFor(drawn.look, fitted.wrap !== undefined);
+    if (!batch) {
+      return;
+    }
+    const instance: Instance = { ...fitted, wearer, batch, row };
+    if (fitted.wrap) {
+      instance.profileRow = this.profiles.acquire(fitted.wrap, body.scale);
+    }
+    const sphere = batch.bounds.clone().applyMatrix4(fitted.matrix);
+    wearer.reach = Math.max(wearer.reach, (sphere.center.length() + sphere.radius) * body.scale);
+    wearer.instances.push(instance);
+    batch.instances.add(instance);
+    batch.dirty = true;
   }
 
   reveal(row: number, revealed: boolean) {
@@ -283,6 +316,9 @@ export class CrowdWorn {
       for (const instance of wearer.instances) {
         instance.batch.instances.delete(instance);
         instance.batch.dirty = true;
+        if (instance.wrap) {
+          this.profiles.release(instance.wrap.profile);
+        }
       }
       this.wearers.delete(row);
     }
@@ -335,6 +371,7 @@ export class CrowdWorn {
     }
     this.batches.clear();
     this.wearers.clear();
+    this.profiles.dispose();
     this.depth.dispose();
     this.distance.dispose();
   }

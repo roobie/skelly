@@ -15,20 +15,25 @@ import {
 } from 'valibot';
 import { BoneName, Vec3Schema } from './actors.ts';
 import { capabilityClaimsField } from './capability.ts';
-import { Id, Name, Positive } from './primitives.ts';
+import { Id, Name, NonNegative, Positive } from './primitives.ts';
 
 const chain = pipe(array(BoneName), nonEmpty());
-const CrowdFitSchema = strictObject({
-  bones: chain,
-  byPlan: optional(record(Id, chain)),
-  carrier: optional(record(Id, BoneName)),
-  axis: picklist(['up', 'down', 'sole']),
-  centre: Vec3Schema,
-  size: tuple([Positive, Positive, Positive]),
-  mirror: optional(boolean()),
-  reverse: optional(boolean()),
-  rigidAt: optional(Vec3Schema),
-});
+const CrowdFitSchema = pipe(
+  strictObject({
+    bones: chain,
+    byPlan: optional(record(Id, chain)),
+    carrier: optional(record(Id, BoneName)),
+    axis: picklist(['up', 'down', 'sole']),
+    centre: Vec3Schema,
+    size: tuple([Positive, Positive, Positive]),
+    mirror: optional(boolean()),
+    reverse: optional(boolean()),
+    rigidAt: optional(Vec3Schema),
+    /** Shrinkwrap onto the body's own surface along the chain; `clearance` is the gap in metres left above it. */
+    wrap: optional(strictObject({ clearance: NonNegative })),
+  }),
+  check((fit) => !(fit.wrap && fit.axis === 'sole'), 'a sole fit stands on its box, so it cannot wrap'),
+);
 export type CrowdFit = InferOutput<typeof CrowdFitSchema>;
 
 export const WearSlotSchema = pipe(

@@ -1,8 +1,19 @@
 import type { ActorBody } from '@skelly/engine/content';
-import { actorWearFrame, type CrowdFit, type FigureModelEntry } from '@skelly/engine/pose';
+import {
+  actorWearFrame,
+  actorWearProfile,
+  type CrowdFit,
+  type FigureModelEntry,
+  type Mat3,
+  type WearProfile,
+  wrapPoint,
+} from '@skelly/engine/pose';
 import { Euler, Matrix4, Vector3 } from 'three';
 
 export type FitBody = Pick<ActorBody, 'bones' | 'bodyPlan' | 'voxelSize' | 'scale'>;
+
+const basis = (r: Mat3, at: Vector3) =>
+  new Matrix4().set(r[0], r[1], r[2], at.x, r[3], r[4], r[5], at.y, r[6], r[7], r[8], at.z, 0, 0, 0, 1);
 
 // Keep the authored model in its attachment frame. The pose texture will turn this
 // rest-space fit (including the carrier's rest offset) about the actual joint.
@@ -11,53 +22,50 @@ const crowdWearFit = (body: FitBody, fit: CrowdFit, entry: FigureModelEntry) => 
   if (!target) {
     return;
   }
-  const { basis: r, centre, bone } = target;
-  const matrix = new Matrix4().set(
-    r[0],
-    r[1],
-    r[2],
-    centre[0],
-    r[3],
-    r[4],
-    r[5],
-    centre[1],
-    r[6],
-    r[7],
-    r[8],
-    centre[2],
-    0,
-    0,
-    0,
-    1,
-  );
-  const size = new Vector3(...target.size);
-  const source = new Vector3(...fit.size);
-  const offset = new Vector3(...fit.centre).negate();
-  if (fit.rigidAt) {
-    // Move the mounting point to the surface but keep the load in real metres.
-    const seat = new Vector3(...fit.rigidAt);
-    matrix.multiply(new Matrix4().makeTranslation(size.multiply(seat)));
-    matrix.scale(new Vector3().setScalar(1 / body.scale));
-    offset.sub(source.multiply(seat));
-  } else {
-    matrix.scale(size.divide(source));
-  }
-  matrix.multiply(new Matrix4().makeTranslation(offset));
+  // The authored model about the reference box's centre, in the doll's metres.
+  const local = new Matrix4().makeTranslation(new Vector3(...fit.centre).negate());
   if (fit.mirror) {
-    matrix.scale(new Vector3(-1, 1, 1));
+    local.scale(new Vector3(-1, 1, 1));
   }
   if (fit.reverse) {
-    matrix.multiply(new Matrix4().makeRotationY(Math.PI));
+    local.multiply(new Matrix4().makeRotationY(Math.PI));
   }
   const [x, y, z] = entry.turn;
   const deg = Math.PI / 180;
-  matrix.multiply(new Matrix4().makeTranslation(...entry.at));
-  matrix.multiply(new Matrix4().makeRotationFromEuler(new Euler(x * deg, y * deg, z * deg)));
-  matrix.multiply(new Matrix4().makeTranslation(new Vector3(...entry.pivot).negate()));
-  return { bone, matrix };
+  local.multiply(new Matrix4().makeTranslation(...entry.at));
+  local.multiply(new Matrix4().makeRotationFromEuler(new Euler(x * deg, y * deg, z * deg)));
+  local.multiply(new Matrix4().makeTranslation(new Vector3(...entry.pivot).negate()));
+
+  const size = new Vector3(...target.size);
+  const source = new Vector3(...fit.size);
+  const profile = actorWearProfile(body, fit);
+  if (fit.rigidAt) {
+    // Move the mounting point to the surface but keep the load in real metres.
+    const seat = source.clone().multiply(new Vector3(...fit.rigidAt));
+    const placed = profile && wrapPoint(profile, fit, body.scale, [seat.x, seat.y, seat.z]);
+    const matrix = placed
+      ? basis(placed.frame, new Vector3(...placed.position))
+      : basis(target.basis, new Vector3(...target.centre)).multiply(
+          new Matrix4().makeTranslation(size.multiply(new Vector3(...fit.rigidAt))),
+        );
+    matrix.scale(new Vector3().setScalar(1 / body.scale));
+    matrix.multiply(new Matrix4().makeTranslation(seat.negate())).multiply(local);
+    const bone = placed ? placed.bones[placed.weight < 0.5 ? 0 : 1] : target.bone;
+    return { bone, matrix };
+  }
+  // The box fit stays the garment's reach even when it wraps: the wrap hugs inside the box's scale.
+  const matrix = basis(target.basis, new Vector3(...target.centre))
+    .scale(size.divide(source))
+    .multiply(local);
+  return { bone: target.bone, matrix, ...(profile ? { wrap: { profile, fit, local } } : {}) };
 };
 
-export type FittedPart = NonNullable<ReturnType<typeof crowdWearFit>>;
+export interface WrappedPart {
+  readonly profile: WearProfile;
+  readonly fit: CrowdFit;
+  readonly local: Matrix4;
+}
+export type FittedPart = NonNullable<ReturnType<typeof crowdWearFit>> & { readonly wrap?: WrappedPart };
 const fits = new WeakMap<FitBody, Map<CrowdFit, Map<string, FittedPart | undefined>>>();
 export const cachedWearFit = (body: FitBody, fit: CrowdFit, entry: FigureModelEntry) => {
   let byFit = fits.get(body);

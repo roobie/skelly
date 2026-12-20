@@ -17,7 +17,9 @@ local bounds(parts, origin, bones, axis='up') =
   };
 local bust = doll.bust.anchors;
 local leg = doll.leg.anchors;
-local trunk(at=zero) = bounds(['pelvis', 'torso'], at, ['pelvis', 'spine', 'chest']) + {
+// Cloth hugs the body's own surface. The clearance keeps a voxel corner between measured sectors under the cloth.
+local wrap = { wrap: { clearance: 0.006 } };
+local trunk(at=zero) = bounds(['pelvis', 'torso'], at, ['pelvis', 'spine', 'chest']) + wrap + {
   byPlan: { acid: ['hips', 'belly', 'chest'] },
 };
 local head = bounds(['head'], bust.head_frame, ['head']) + { reverse: true, byPlan: { acid: ['skull'] } };
@@ -26,9 +28,9 @@ local pair(name, build) = { [side + '_' + name]: build(side, sides[side]) for si
 local clavicles = pair('clavicle', function(side, suffix)
   trunk(bust['clavicle_' + side]) + { mirror: side == 'left', carrier: { acid: 'shoulder' + suffix } });
 local arms(frame, part, bone, acid) = pair(frame, function(_, suffix)
-  bounds([part], source(part).bound.about, [bone + suffix], 'down') + { byPlan: { acid: [acid + suffix] } });
+  bounds([part], source(part).bound.about, [bone + suffix], 'down') + wrap + { byPlan: { acid: [acid + suffix] } });
 local legs(frame, part, joint) = pair(frame, function(_, suffix)
-  bounds([part], plus(bust.hip_right, leg[joint]), [part + suffix], 'down'));
+  bounds([part], plus(bust.hip_right, leg[joint]), [part + suffix], 'down') + wrap);
 local feet(frame, joint, bone) = pair(frame, function(_, suffix)
   bounds(['foot', 'ball'], plus(bust.hip_right, leg[joint]), ['foot' + suffix], 'sole') + {
     byPlan: { acid: ['foot' + suffix, 'toe' + suffix] },
@@ -53,7 +55,7 @@ local slot(id, label, fits, order, capability=[], visibility='always', selfView=
     slot('vest', 'Vest', { torso: trunk() }, 2),
     slot('hands', 'Hands', arms('hand', 'palm', 'hand', 'hand'), 3),
     slot('legs', 'Legs', {
-      clothing_body: bounds(['pelvis'], zero, ['pelvis']) + { byPlan: { acid: ['hips'] } },
+      clothing_body: bounds(['pelvis'], zero, ['pelvis']) + wrap + { byPlan: { acid: ['hips'] } },
     } + legs('trouser', 'thigh', 'hip') + legs('hem', 'shin', 'knee'), 4),
     slot('feet', 'Feet', feet('boot', 'ankle', 'foot') + feet('toes', 'ball', 'toe') + legs('hem', 'shin', 'knee'), 5),
     slot('back', 'Back', { torso: trunk() + { rigidAt: [0, 0.5, -0.5] } }, 6, ['preferredCarry']),
