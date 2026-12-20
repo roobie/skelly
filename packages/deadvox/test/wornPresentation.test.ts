@@ -306,15 +306,15 @@ describe('crowd wear', () => {
     expect(Math.min(...outward)).toBeGreaterThan(depth - voxelSize);
   });
 
-  const setup = () => {
-    const item = { ...fixtureItem, figureModels: [segment] };
+  const setup = (worn = fit, figureModels = [segment]) => {
+    const item = { ...fixtureItem, figureModels };
     const inventory = new Inventory({
       ...registry,
       items: new Map(registry.items).set(item.id, item),
       wearSlots: new Map(registry.wearSlots).set('torso', {
         ...registry.wearSlots.get('torso')!,
         attachmentFrames: [segment.frame],
-        crowdFit: { [segment.frame]: fit },
+        crowdFit: { [segment.frame]: worn },
       }),
     });
     const crowd = new CrowdWorn({ inventory, models: library().models }, new DataTexture());
@@ -352,6 +352,14 @@ describe('crowd wear', () => {
     crowd.free(0);
     equip(0, body);
     expect(draws()).toEqual([1]);
+  });
+
+  it('splits a wrapped look apart for each of its placements in the fit box', () => {
+    const doll = [{ model: 'player_bust', part: 'torso', at: [0, -0.43, 0] as Vec3 }];
+    const placements = [segment, { ...segment, at: [0.2, 0.1, 0] as Vec3 }];
+    const { equip, draws } = setup({ ...fit, wrap: { clearance: 0.01, doll } }, placements);
+    equip(0, figureBody(1, 0.2));
+    expect(draws()).toEqual([1, 1]);
   });
 });
 

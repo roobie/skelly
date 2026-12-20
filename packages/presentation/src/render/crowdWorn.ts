@@ -192,10 +192,11 @@ export class CrowdWorn {
     this.group.add(mesh);
   }
 
-  // A wrapped look bends its faces, so it keeps its own finer copy of the geometry. Its placement in the fit
-  // box comes from the look and the slot alone, so every wearer shares the copy.
+  // A wrapped look bends its faces, so it keeps its own finer copy of the geometry, split where its placement in
+  // the fit box crosses the profile's steps. That placement and the box's size are the same for every wearer of
+  // the look on one fit and figure entry, so those wearers share the copy.
   private batchFor(look: Drawn['look'], wrap: WrappedPart | undefined): Batch | undefined {
-    const key = wrap ? `${look.key}|wrap` : look.key;
+    const key = wrap ? `${look.key}|${wrap.local.elements.join()}|${wrap.fit.size.join()}` : look.key;
     const existing = this.batches.get(key);
     if (existing) {
       return existing;
