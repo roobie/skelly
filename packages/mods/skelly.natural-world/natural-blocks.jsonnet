@@ -3,7 +3,9 @@
 local landings = import 'packages/mods/skelly.audio.impact/landings.libsonnet';
 local footstepEvents = {
   grass: { player: 'footstep_grass' },
-  mud: { player: 'footstep_mud' },
+  dirt: { player: 'footstep_mud' },
+  heather: { player: 'footstep_heather' },
+  mud: { player: 'footstep_wet_mud' },
   sand: { player: 'footstep_sand' },
   stone: { player: 'footstep_stone' },
   // Wading borrows the mud events until the wading round gives water a sound of its own.
@@ -19,7 +21,9 @@ local block(id, name, color, material, surface, extra={}) =
 {
   blocks: [
     block('grass', 'Grass', '#5b8c3a', 'soil', 'grass', { pattern: 'noise', weatherable: false }),
-    block('dirt', 'Dirt', '#7a5a3a', 'soil', 'mud', { pattern: 'noise', weatherable: false }),
+    block('dirt', 'Dirt', '#7a5a3a', 'soil', 'dirt', { pattern: 'noise', weatherable: false }),
+    block('heather', 'Heather', '#876582', 'soil', 'heather', { pattern: 'noise', weatherable: false }),
+    block('mud', 'Mud', '#514134', 'soil', 'mud', { pattern: 'noise', weatherable: false }),
     block('stone', 'Stone', '#8a8d91', 'masonry', 'stone', { pattern: 'rough', weatherable: true }),
     block('rock', 'Natural stone', '#8a8d91', 'masonry', 'stone', { pattern: 'rough', weatherable: false }),
     block('sand', 'Sand', '#d6c68f', 'soil', 'sand', { pattern: 'noise', weatherable: false }),

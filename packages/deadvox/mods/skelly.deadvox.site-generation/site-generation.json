@@ -60,6 +60,7 @@
           },
           "heath": {
             "density": 0.080000000000000002,
+            "surface": "heather",
             "treeMix": ["young", "conifer"]
           },
           "meadow": {
@@ -76,6 +77,7 @@
           },
           "rock": {
             "density": 0.050000000000000003,
+            "surface": "rock",
             "treeMix": ["conifer", "young"]
           },
           "scrub": {
@@ -88,6 +90,7 @@
           },
           "wetland": {
             "density": 0.12,
+            "surface": "mud",
             "treeMix": ["young", "broadleaf"]
           },
           "woodland": {

@@ -143,6 +143,8 @@ local siteName(id) =
         fullSpeedMetresPerSimSecond: 25,
         ground: ground(0.5, 300, 0.7, 150, 1),
         grounds: {
+          footstep_heather: self.footstep_grass,
+          footstep_wet_mud: self.footstep_mud,
           footstep_grass: ground(0.5, 200, 0.6, 120, 0.15),
           footstep_leaves: ground(0.45, 250, 0.6, 120, 0.1),
           footstep_mud: ground(0.6, 130, 0.6, 80, 0.05),
@@ -156,6 +158,8 @@ local siteName(id) =
         fullSpeedMetresPerSimSecond: 18,
         ground: ground(0.7, 160, 0.6, 90, 0.7),
         grounds: {
+          footstep_heather: self.footstep_grass,
+          footstep_wet_mud: self.footstep_mud,
           footstep_grass: ground(0.65, 130, 0.6, 70, 0.1),
           footstep_leaves: ground(0.6, 150, 0.6, 70, 0.08),
           footstep_mud: ground(0.8, 90, 0.6, 60, 0.03),

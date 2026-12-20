@@ -21,7 +21,7 @@
       "output": "packages/deadvox/mods/skelly.deadvox.actors/actors-items.json"
     },
     {
-      "source": "packages/deadvox/mods/skelly.deadvox.actors/actors-sounds.jsonnet",
+      "source": "packages/deadvox/mods/skelly.deadvox.actors/actors-sounds.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.actors/actors-sounds.json"
     },
     {
@@ -975,6 +975,18 @@
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.stores-look/starts.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.stores-look/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.surface-look/layouts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.surface-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.surface-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.surface-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.surface-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.surface-look/starts.json"
     },
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.waves-look/pack/manifest.content.ts",
@@ -3197,7 +3209,7 @@
       "output": "packages/mods/skelly.natural-world/natural-blocks.json"
     },
     {
-      "source": "packages/mods/skelly.natural-world/natural-sounds.jsonnet",
+      "source": "packages/mods/skelly.natural-world/natural-sounds.content.ts",
       "output": "packages/mods/skelly.natural-world/natural-sounds.json"
     },
     {

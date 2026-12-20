@@ -1453,6 +1453,22 @@ describe('content', () => {
     );
   });
 
+  it('rejects missing and liquid cover surfaces', () => {
+    const files = structuredClone(base);
+    const data = files.find((file) => file.source === 'site-generation.json')!.data as ContentFile;
+    const entry = data.siteGeneration![0]!;
+    for (const [id, surface] of [
+      ['missing', 'no_such_block'],
+      ['liquid', entry.palette.terrain.water],
+    ] as const) {
+      entry.vegetation.regionProfiles[id] = { density: 0, treeMix: ['young'], surface };
+    }
+    const paths = buildRegistry(files).issues.map(({ path }) => path);
+    for (const id of ['missing', 'liquid']) {
+      expect(paths).toContain(`siteGeneration[0].vegetation.regionProfiles.${id}.surface`);
+    }
+  });
+
   it('rejects a registry without site generation when a site palette is read', () => {
     const { registry } = buildRegistry([]);
     expect(() => sitePalette(registry)).toThrow('Missing site generation content');
@@ -1530,15 +1546,9 @@ describe('content', () => {
 
   it('keeps player bodily cues out of actor-hearing noise', () => {
     const registry = baseRegistry;
-    for (const id of [
-      'player_nope',
-      'footstep_grass',
-      'footstep_mud',
-      'footstep_sand',
-      'footstep_stone',
-      'footstep_wood',
-      'footstep_leaves',
-    ]) {
+    const steps = new Set(registry.blocks.flatMap(({ footsteps }) => (footsteps ? [footsteps.player] : [])));
+    expect(steps.size).toBeGreaterThan(0);
+    for (const id of ['player_nope', ...steps]) {
       const sound = registry.sounds.get(id)!;
       expect(sound.category, id).toBe('body');
       expect(sound.noise.enabled, id).toBe(false);

@@ -283,6 +283,10 @@ it('refuses unsupported parking bays', () => {
 
 const layoutTemplateIds = new Set(layout.buildings.map(({ template }) => template));
 const layoutActorIds = new Set(layout.actors.map(({ type }) => type));
+const layoutSurfaces = new Set([
+  ...layout.tracks.map(({ surface }) => surface),
+  ...Object.values(siteGenerationOf(registry).vegetation.regionProfiles).map(({ surface }) => surface),
+]);
 const layoutValidationBase = [
   // Named spawn windows resolve against a day cycle.
   base.find(({ source }) => source === 'dayCycle.json')!,
@@ -359,12 +363,12 @@ const layoutValidationBase = [
       sounds: [...new Set([...layoutActorIds].flatMap((id) => Object.values(registry.actors.get(id)!.sounds)))].map(
         (id) => structuredClone(registry.sounds.get(id)!),
       ),
-      // The track surfaces are real blocks, minus the footstep sounds this fixture does not carry.
+      // The track and cover surfaces are real blocks, minus the footstep sounds this fixture does not carry.
       blocks: [
         ...base
           .filter(({ source }) => source === 'manufactured-blocks.json' || source === 'natural-blocks.json')
           .flatMap(({ data }) => (data as { blocks: { id: string }[] }).blocks)
-          .filter(({ id }) => layout.tracks.some(({ surface }) => surface === id))
+          .filter(({ id }) => layoutSurfaces.has(id))
           .map(
             ({
               footsteps: _,
@@ -1679,6 +1683,18 @@ it('lets a later low-density field override woodland and the open-ground floor',
   );
 });
 
+it('changes surface at the covering region’s metre edge, falling back where its profile names no block', () => {
+  const { local, plot, tuning } = coverFixture();
+  tuning.vegetation.regionProfiles.forest!.surface = tuning.palette.terrain.dirt;
+  tuning.vegetation.regionProfiles.forest!.density = 0;
+  tuning.vegetation.regionProfiles.pasture!.density = 0;
+  const terrain = terrainFor(new AuthoredSite(7, local, scale, plot), local, scale, 7);
+  const edge = plot.woodlands[1]!.polygon[0]![0] / scale.blockSize;
+  const z = 44 / scale.blockSize;
+  expect(terrain.top(edge - 1, z)).toBe(terrain.plan.blocks.dirt);
+  expect(terrain.top(edge, z)).toBeUndefined();
+});
+
 it('uses the vegetation density query for cloneable baseline cover and mandatory clearances', () => {
   const { local, plot } = coverFixture();
   const spy = vi.spyOn(vegetation, 'vegetationPlacements');
@@ -1709,10 +1725,65 @@ it('uses the vegetation density query for cloneable baseline cover and mandatory
 // to the road, all read off the site the layout builds. Nothing pins the fixture's numbers; the hall's own
 // position and the road the terrain draws carry the case.
 describe('a building type declares its local way from the road connection to its door', () => {
-  const local = buildRegistry(doorTrailLookSources()).registry;
-  const plot = local.layouts.get('doorTrailLook')!;
+  const source = buildRegistry(doorTrailLookSources()).registry;
+  const tuning = structuredClone(siteGenerationOf(source));
+  tuning.vegetation.regionProfiles.test = { density: 0, treeMix: ['young'], surface: tuning.palette.terrain.rock };
+  const local = { ...source, siteGeneration: new Map([[tuning.id, tuning]]) };
+  const plot: SiteLayoutDef = {
+    ...local.layouts.get('doorTrailLook')!,
+    yards: [{ x0: -12, x1: -10, z0: 0, z1: 2 }],
+    cover: {
+      slopeStepMetres: 2,
+      breakup: { wavelengthMetres: 40, heightMetres: 0, slope: 0, waterMetres: 0 },
+      rules: [{ id: 'rest', classes: ['test'] }],
+    },
+  };
   const site = new AuthoredSite(1, local, scale, plot);
-  const terrain = terrainFor(site, local, scale, site.seed).surface!;
+  const terrain = terrainFor(site, local, scale, site.seed);
+
+  it('covers the blend but leaves square aprons, plots, yards and off-site ground alone across plan transfer', () => {
+    const { blockSize: s } = scale;
+    const [left, , back] = plot.buildings[0]!.position;
+    const { grass, rock } = terrain.plan.blocks;
+    const transfer = structuredClone(terrain.plan);
+    if (transfer.site.kind !== 'authored') {
+      throw new Error('Expected hall placements');
+    }
+    const retained = createTerrainEvaluator({
+      ...transfer,
+      site: {
+        ...transfer.site,
+        placements: transfer.site.placements.map(({ template, ...placement }) => ({
+          ...placement,
+          template: { ...template, ground: new Uint8Array(template.blocks.length).fill(1) },
+        })),
+      },
+    });
+    for (const evaluator of [terrain, retained]) {
+      for (const [xm, zm, expected] of [
+        [left - LOT_APRON_M - s, back - LOT_APRON_M, rock],
+        [left - LOT_APRON_M, back - LOT_APRON_M, grass],
+        [left, back, grass],
+        [-11, 1, grass],
+        [-10, 1, rock],
+        [plot.bounds.x1, 0, grass],
+      ] as const) {
+        const x = xm / s;
+        const z = zm / s;
+        const y = evaluator.height(x, z);
+        const chunk = evaluator.generateBaseChunk([toChunk(x), toChunk(y), toChunk(z)]);
+        expect(chunk.get(x - chunk.cx * CHUNK, y - chunk.cy * CHUNK, z - chunk.cz * CHUNK)).toBe(expected);
+        expect(evaluator.top(x, z) ?? grass).toBe(expected);
+      }
+      const x = left / s;
+      const z = back / s;
+      const y = evaluator.height(x, z);
+      const floor = evaluator.generateChunk([toChunk(x), toChunk(y), toChunk(z)]);
+      expect(floor.get(x - floor.cx * CHUNK, y - floor.cy * CHUNK, z - floor.cz * CHUNK)).toBe(
+        evaluator === retained ? grass : local.blockIds.get('concrete'),
+      );
+    }
+  });
 
   /** The doorway's x and the columns from the doorstep out along the hall's front, until past the layout's bound;
    * `out` names the front's outward direction in columns, so a turned hall marches its own way. */
@@ -1750,7 +1821,7 @@ describe('a building type declares its local way from the road connection to its
     const building = plot.buildings.find((candidate) => candidate.template === 'door_steps_hall')!;
     const { doorX, columns } = frontLine('door_steps_hall', -1);
     const tops = columns.map((z) => terrain.top(doorX, z));
-    const heights = columns.map((z) => terrain.height(doorX, z, plot.ground));
+    const heights = columns.map((z) => terrain.height(doorX, z));
     const roadAt = tops.indexOf(asphalt);
     expect(roadAt).toBeGreaterThan(0);
     expect(tops.slice(0, roadAt).every((top) => top === stone)).toBe(true);

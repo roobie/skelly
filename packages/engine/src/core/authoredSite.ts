@@ -187,7 +187,14 @@ export class AuthoredSite implements Site {
     this.terrain = {
       kind: 'authored',
       ground: groundData,
-      cover,
+      cover: {
+        ...cover,
+        surfaces: new Map(
+          Object.entries(tuning.vegetation.regionProfiles).flatMap(([id, { surface }]) =>
+            surface === undefined ? [] : [[id, registry.blockIds.get(surface)!] as const],
+          ),
+        ),
+      },
       data: { catalogue: catalogue?.terrain, trees, litter, sand: terrain.sand },
       placements: terrainPlacements(this.placements),
     };

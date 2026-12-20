@@ -3668,6 +3668,7 @@ const referenceIssues = (registry: Registry, origins: Map<string, Origin>, reuse
     }
   });
   reused('checkScenarios', checkScenarios);
+  checkCoverSurfaces(registry, report);
   checkCoverProfileReferences(registry, report);
   checkAbilities(registry, report);
   reused('checkStarts', checkStarts);
@@ -3927,6 +3928,20 @@ export const blockColors = (registry: Registry): Uint8Array => {
   });
   return out;
 };
+
+function checkCoverSurfaces(registry: Registry, report: Report) {
+  for (const entry of registry.siteGeneration.values()) {
+    for (const [id, { surface }] of Object.entries(entry.vegetation.regionProfiles)) {
+      if (surface === undefined) {
+        continue;
+      }
+      const block = registry.blockIds.get(surface);
+      if (block === undefined || !registry.blocks[block]!.solid) {
+        report('siteGeneration', entry.id, `.vegetation.regionProfiles.${id}.surface`, `no solid block "${surface}"`);
+      }
+    }
+  }
+}
 
 function checkCoverProfileReferences(registry: Registry, report: Report) {
   const coverProfiles = claimed(registry.siteGeneration, 'authoredSite')?.vegetation.regionProfiles;

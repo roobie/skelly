@@ -688,6 +688,13 @@
               "riseHz": 70,
               "squeal": 0.10000000000000001
             },
+            "footstep_heather": {
+              "bandHz": 130,
+              "gain": 0.65000000000000002,
+              "q": 0.59999999999999998,
+              "riseHz": 70,
+              "squeal": 0.10000000000000001
+            },
             "footstep_leaves": {
               "bandHz": 150,
               "gain": 0.59999999999999998,
@@ -708,6 +715,13 @@
               "q": 0.5,
               "riseHz": 70,
               "squeal": 0
+            },
+            "footstep_wet_mud": {
+              "bandHz": 90,
+              "gain": 0.80000000000000004,
+              "q": 0.59999999999999998,
+              "riseHz": 60,
+              "squeal": 0.029999999999999999
             },
             "footstep_wood": {
               "bandHz": 300,
