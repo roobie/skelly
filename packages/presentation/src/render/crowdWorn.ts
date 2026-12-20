@@ -14,8 +14,8 @@ import {
   Sphere,
 } from 'three';
 import { CROWD_VERTEX_DECLARATIONS } from './crowd.ts';
-import { cachedWearFit, type FitBody, type FittedPart } from './crowdWearFit.ts';
-import { ProfileRows, tessellate, WRAP_EDGE_METRES, WRAP_VERTEX_DECLARATIONS } from './crowdWrap.ts';
+import { cachedWearFit, type FitBody, type FittedPart, type WrappedPart } from './crowdWearFit.ts';
+import { ProfileRows, tessellate, WRAP_VERTEX_DECLARATIONS } from './crowdWrap.ts';
 import { patchHeightFog } from './heightFog.ts';
 import { disposeItemStateMaterials } from './itemStateLook.ts';
 import type { ModelLibrary } from './models.ts';
@@ -189,9 +189,10 @@ export class CrowdWorn {
     this.group.add(mesh);
   }
 
-  // A wrapped look bends its faces, so it keeps its own finer copy of the geometry.
-  private batchFor(look: Drawn['look'], wrapped: boolean): Batch | undefined {
-    const key = wrapped ? `${look.key}|wrap` : look.key;
+  // A wrapped look bends its faces, so it keeps its own finer copy of the geometry. Its placement in the fit
+  // box comes from the look and the slot alone, so every wearer shares the copy.
+  private batchFor(look: Drawn['look'], wrap: WrappedPart | undefined): Batch | undefined {
+    const key = wrap ? `${look.key}|wrap` : look.key;
     const existing = this.batches.get(key);
     if (existing) {
       return existing;
@@ -207,7 +208,7 @@ export class CrowdWorn {
     model.traverseVisible((node) => {
       if (node instanceof Mesh) {
         const placed: BufferGeometry = node.geometry.clone().applyMatrix4(node.matrixWorld);
-        const source = wrapped ? tessellate(placed, WRAP_EDGE_METRES) : placed;
+        const source = wrap ? tessellate(placed, wrap) : placed;
         if (source !== placed) {
           placed.dispose();
         }
@@ -278,7 +279,7 @@ export class CrowdWorn {
   }
 
   private dress(wearer: Wearer, row: number, body: FitBody, { drawn, fitted }: { drawn: Drawn; fitted: FittedPart }) {
-    const batch = this.batchFor(drawn.look, fitted.wrap !== undefined);
+    const batch = this.batchFor(drawn.look, fitted.wrap);
     if (!batch) {
       return;
     }
