@@ -12,13 +12,16 @@ import { inspect } from 'node:util';
 import graphicsFile from '../../../mods/skelly.graphics/graphics.json' with { type: 'json' };
 import baseCursor from '../../../mods/skelly.ui/cursor.json' with { type: 'json' };
 import baseUi from '../../../mods/skelly.ui/ui.json' with { type: 'json' };
-import { launchChromium } from './chromium.mjs';
+import { flushChromiumDebugOutput, launchChromium } from './chromium.mjs';
 import { gameUrl, inlineStartMod } from './gameUrl.mjs';
 import { cdpKey, pressAction, pressCdpAction } from './input-actions.mjs';
 import { dispatchMenuPointerClick, dispatchMenuPointerMove, pressWithDrawnCursor } from './menu-pointer.mjs';
 import { assertFixtureMods, assertOptInModIdentity, selectFixtureMods } from './mods-startup.mjs';
+import { createPageTransportLog } from './pageTransportLog.mjs';
+import { collectEvidence, writeEvidence } from './stage-evidence.mjs';
 import { browserStageArgs, browserStageMode, browserStageUrl } from './stage-mode.mjs';
-import { createStageServer, listeningPort } from './stageServer.mjs';
+import { createStageServer, flushStageServerLog, listeningPort } from './stageServer.mjs';
+import { boundedTeardown } from './teardown.mjs';
 import { waitForWorldLoaded } from './world-loading.mjs';
 
 /**
@@ -133,18 +136,11 @@ let stagePage;
 let stageOrigin;
 /** @type {string | undefined} */
 let stageUrl;
+/** @type {{ renderMode: string; webglContextRequests: string[] } | undefined} */
 let graphics;
-/**
- * @param {string} name
- * @param {() => Promise<unknown> | undefined} action
- */
-const cleanup = async (name, action) => {
-  try {
-    await action();
-  } catch (error) {
-    process.stderr.write(`UI_CLEANUP_WARNING ${name}: ${String(error)}\n`);
-  }
-};
+/** @type {string[]} */
+let hungTeardown = [];
+const transportLog = createPageTransportLog();
 /**
  * @param {() => unknown} test
  * @param {string} message
@@ -327,6 +323,8 @@ try {
       pageErrors.push(message.text());
     }
   });
+  await transportLog.watchPage('stage', page, await context.newCDPSession(page));
+  transportLog.watchOpenedPages('opened', context);
   const browserCdp = await context.newCDPSession(page);
   stageCdp = browserCdp;
   discovery.phase = 'Page navigation';
@@ -2643,6 +2641,7 @@ try {
     });
   const debugContext = await browser.newContext();
   const debugPage = await debugContext.newPage();
+  await transportLog.watchPage('debug', debugPage, await debugContext.newCDPSession(debugPage));
   await debugPage.goto(debugModUrl());
   await debugPage.locator('#mods-start').waitFor();
   await debugPage.locator('#mods-screen input[type=file]').setInputFiles({
@@ -2881,6 +2880,7 @@ try {
   /** @type {string[]} */
   const mapErrors = [];
   const mapPage = await page.context().newPage();
+  await transportLog.whenWatched(mapPage);
   mapPage.on('pageerror', (error) => mapErrors.push(error.message));
   const mapUrl = new URL('/map.html', stageOrigin);
   mapUrl.searchParams.set('mods', `${mapSites.first.mod},${mapSites.second.mod}`);
@@ -3070,6 +3070,7 @@ try {
   // The loot report opens in a tab of its own and holds a snapshot: its JSON download still works once the map that
   // opened it has navigated away, and agrees with what its tables show.
   const reportOpener = await page.context().newPage();
+  await transportLog.whenWatched(reportOpener);
   const stockLookUrl = new URL('/map.html', stageOrigin);
   stockLookUrl.searchParams.set('start-mod', 'skelly.deadvox.scenario.map-stock-look');
   await reportOpener.goto(stockLookUrl.href, { waitUntil: 'domcontentloaded' });
@@ -3142,6 +3143,7 @@ try {
   // A requirement is one click: the search look's link carries one the start's kit completes and one a distance
   // leaves unmet, and each names its verdict and rings the destinations holding what it asks for.
   const searchPage = await page.context().newPage();
+  await transportLog.whenWatched(searchPage);
   const searchUrl = new URL('/map.html', stageOrigin);
   searchUrl.searchParams.set('start-mod', 'skelly.deadvox.scenario.map-search-look');
   const dressings = 'all;canned_beans*4,bandage*3';
@@ -3349,30 +3351,47 @@ try {
     'UI browser contract passed: container drag/drop, pointer-locked menus, cursor clicks/focus, combo box choice without blur, spawn count, V status, audio volume persistence, unlock, menu/browser keys, inventory stats, review map seed and site steps, review map destination pin and layer switch, review map refused and crowded asks, review map seed sweep and outlier link, review map loot report tab and JSON download, review map item search requirements.\n',
   );
 } catch (error) {
-  if (viteDiagnostics.state !== 'listening') {
-    viteDiagnostics.error = inspect(error, { depth: 3 });
-  }
-  process.stderr.write(
-    `UI_LAUNCH_FAILURE ${JSON.stringify({
-      error: inspect(error, { depth: 5 }),
-      launcher: 'playwright-managed-cdp-pipe',
-      browserVersion: browser?.version(),
-      graphicsArgs,
-      graphics,
-      stageUrl,
-      discovery,
-      vite: viteDiagnostics,
-      browser: {
-        connected: browser?.isConnected(),
-        version: browser?.version(),
-        requestedArgs: launchArgs,
+  // The evidence is written before teardown, which can hang, and no fault in writing it may replace `error`.
+  collectEvidence([
+    [
+      'launch failure',
+      () => {
+        if (viteDiagnostics.state !== 'listening') {
+          viteDiagnostics.error = inspect(error, { depth: 3 });
+        }
+        writeEvidence(
+          `UI_LAUNCH_FAILURE ${JSON.stringify({
+            error: inspect(error, { depth: 5 }),
+            launcher: 'playwright-managed-cdp-pipe',
+            browserVersion: browser?.version(),
+            graphicsArgs,
+            graphics,
+            stageUrl,
+            discovery,
+            vite: viteDiagnostics,
+            browser: {
+              connected: browser?.isConnected(),
+              version: browser?.version(),
+              requestedArgs: launchArgs,
+            },
+            page: { url: stagePage?.url(), errors: pageErrors },
+          })}\n`,
+        );
       },
-      page: { url: stagePage?.url(), errors: pageErrors },
-    })}\n`,
-  );
+    ],
+    ['page transport log', () => writeEvidence(transportLog.format())],
+    ['stage server log', flushStageServerLog],
+    ['browser log', flushChromiumDebugOutput],
+  ]);
   throw error;
 } finally {
-  await cleanup('CDP session', () => stageCdp?.detach());
-  await cleanup('Chromium', () => browser?.close());
-  await cleanup('Vite', () => vite?.close());
+  hungTeardown = await boundedTeardown([
+    ['CDP session', () => stageCdp?.detach()],
+    ['Chromium', () => browser?.close()],
+    ['Vite', () => vite?.close()],
+  ]);
+}
+// Reached only when the contract passed. A hung close would hold the process open until its step's limit.
+if (hungTeardown.length > 0) {
+  throw new Error(`UI browser contract teardown did not finish: ${hungTeardown.join(', ')}`);
 }

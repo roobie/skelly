@@ -2,6 +2,8 @@
 import { execFileSync } from 'node:child_process';
 import process from 'node:process';
 import { bufferPlaywrightDebugOutput } from './playwrightDebugBuffer.mjs';
+import { collectEvidence, describeError, writeEvidence } from './stage-evidence.mjs';
+import { onStageExit } from './stage-exit.mjs';
 import { browserStageArgs, browserStageMode } from './stage-mode.mjs';
 
 /**
@@ -18,17 +20,16 @@ const playwright = { chromium, firefox };
 const originalStderrWrite = process.stderr.write.bind(process.stderr);
 const debugOutput = bufferPlaywrightDebugOutput(originalStderrWrite);
 process.stderr.write = debugOutput.write;
-let failed = false;
-process.once('uncaughtExceptionMonitor', () => {
-  failed = true;
-});
-process.once('exit', () => {
-  if (failed || (process.exitCode !== undefined && process.exitCode !== 0)) {
-    debugOutput.flush();
-  } else {
-    debugOutput.discard();
+onStageExit((failed) => {
+  try {
+    if (failed) {
+      flushChromiumDebugOutput();
+    } else {
+      debugOutput.discard();
+    }
+  } finally {
+    process.stderr.write = originalStderrWrite;
   }
-  process.stderr.write = originalStderrWrite;
 });
 
 export const loadPlaywright = () => playwright;
@@ -51,7 +52,7 @@ export function chromiumExecutableInfo(executablePath) {
 }
 
 export function flushChromiumDebugOutput() {
-  debugOutput.flush();
+  debugOutput.flush(writeEvidence);
 }
 
 /**
@@ -69,16 +70,22 @@ export async function launchChromium(stage, options = {}) {
       args: browserStageArgs(stage, args, renderMode),
     });
   } catch (error) {
-    originalStderrWrite(
-      `CHROMIUM_LAUNCH_FAILURE ${JSON.stringify({
-        stage,
-        source: 'playwright-managed',
-        ...executable,
-        DBUS_SESSION_BUS_ADDRESS: process.env.DBUS_SESSION_BUS_ADDRESS ?? null,
-        error: String(error),
-      })}\n`,
-    );
-    debugOutput.flush();
+    collectEvidence([
+      [
+        'Chromium launch failure',
+        () =>
+          writeEvidence(
+            `CHROMIUM_LAUNCH_FAILURE ${JSON.stringify({
+              stage,
+              source: 'playwright-managed',
+              ...executable,
+              DBUS_SESSION_BUS_ADDRESS: process.env.DBUS_SESSION_BUS_ADDRESS ?? null,
+              error: describeError(error),
+            })}\n`,
+          ),
+      ],
+      ['browser log', flushChromiumDebugOutput],
+    ]);
     throw error;
   }
 }

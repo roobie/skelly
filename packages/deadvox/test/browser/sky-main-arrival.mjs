@@ -7,7 +7,7 @@ import process from 'node:process';
 import { pathToFileURL } from 'node:url';
 import { seedPinnedDownloads } from '../../../../tools/pinned-download-cache.mjs';
 import { gameUrl, inlineStartMod } from './gameUrl.mjs';
-import { listeningPort } from './stageServer.mjs';
+import { listeningPort, withChosenPort } from './stageServer.mjs';
 
 /** @typedef {(args: readonly string[]) => string} Git */
 /** @typedef {{ name: string; directory: string }} WorkspacePackage */
@@ -307,28 +307,31 @@ async function measureBase(browser, vite, { base, tree, branch, deadvox, artifac
   const served = new Set();
   /** @type {Set<string>} */
   const applied = new Set();
-  // No config file is named, so Vite loads the base's own from its root.
-  const server = await vite.createServer({
-    root: deadvox,
-    logLevel: 'error',
-    server: { host: '127.0.0.1', port: 0 },
-    plugins: [
-      {
-        name: 'main-first-mesh-harness',
-        enforce: 'pre',
-        transform(code, id) {
-          served.add(id);
-          const path = withoutQuery(id);
-          const transform = path.startsWith(`${tree}/`) ? transforms.get(path.slice(tree.length + 1)) : undefined;
-          if (transform === undefined) {
-            return null;
-          }
-          applied.add(path.slice(tree.length + 1));
-          return transform(code);
+  // No config file is named, so Vite loads the base's own from its root. The base's Vite serves it, but its port is
+  // chosen as the branch's stage servers choose theirs.
+  const server = await vite.createServer(
+    await withChosenPort({
+      root: deadvox,
+      logLevel: 'error',
+      server: { host: '127.0.0.1', port: 0 },
+      plugins: [
+        {
+          name: 'main-first-mesh-harness',
+          enforce: 'pre',
+          transform(code, id) {
+            served.add(id);
+            const path = withoutQuery(id);
+            const transform = path.startsWith(`${tree}/`) ? transforms.get(path.slice(tree.length + 1)) : undefined;
+            if (transform === undefined) {
+              return null;
+            }
+            applied.add(path.slice(tree.length + 1));
+            return transform(code);
+          },
         },
-      },
-    ],
-  });
+      ],
+    }),
+  );
   // The server closes on every path, a failure to open the page included.
   try {
     const page = await browser.newPage({ viewport });
