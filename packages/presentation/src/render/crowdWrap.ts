@@ -133,6 +133,13 @@ void wearSolve() {
   ) + scaled.x;
   float radius = rho >= skin ? surface + (rho - skin) * scaled.y : rho * surface / skin;
   vec3 rest = centre + radius * (cos(theta) * x + sin(theta) * z);
+  // A normal scales against each stretch of the wrap: out from the chain, around it and along it.
+  vec2 across = vec2(cos(theta), sin(theta));
+  float outward = rho >= skin ? scaled.y : surface / skin;
+  float sideways = rho > 1e-6 ? radius / rho : outward;
+  float radial = dot(n.xz, across) / outward;
+  float tangential = dot(n.xz, vec2(-across.y, across.x)) / sideways;
+  n = vec3(across.x * radial - across.y * tangential, n.y * box.y / box.w, across.y * radial + across.x * tangential);
   mat4 bone = wearCarrier(c0.w, c1.w, w);
   wearPosition = (bone * vec4(rest, 1.0)).xyz;
   wearNormal = mat3(bone) * mat3(x, y, z) * n;
