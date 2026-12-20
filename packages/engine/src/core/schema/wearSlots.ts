@@ -28,6 +28,10 @@ const CrowdFitSchema = pipe(
     size: tuple([Positive, Positive, Positive]),
     mirror: optional(boolean()),
     reverse: optional(boolean()),
+    /**
+     * Where a rigid load mounts, as fractions of the box's size from its centre. A wrapped fit rests the load on the
+     * surface along the load's own height, so there only the face it names counts.
+     */
     rigidAt: optional(Vec3Schema),
     /**
      * Shrinkwrap onto the body's own surface along the chain; `clearance` is the gap in metres left above it.

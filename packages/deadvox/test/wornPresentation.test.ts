@@ -286,18 +286,24 @@ describe('crowd wear', () => {
         gaps.push(gap(new Vector3(...wrapPoint(surface, trunk, body.scale, q).position)));
       }
     }
-    const back = { ...trunk, rigidAt: [0, 0.4, -0.5] as Vec3 };
+    // A board mounted at its top on the back, reaching down over the curl.
+    const back = { ...trunk, rigidAt: [0, 0.2, -0.5] as Vec3 };
     const entry = { ...segment, at: [0, 0, 0] as Vec3, pivot: [0, 0, 0] as Vec3, turn: [0, 0, 0] as Vec3 };
-    const load = cachedWearFit(body, back, entry, reference)!.matrix;
-    const seat = new Vector3(0, 0.4 * size[1], -0.5 * size[2]).applyMatrix4(load);
-    gaps.push(gap(seat));
-    // Outside the body, and no further from it than the clearance plus one voxel of measuring coarseness.
+    const [lo, hi, face, depth] = [-0.1 * size[1], 0.2 * size[1], -0.5 * size[2], 0.1];
+    const board = new Box3(new Vector3(-0.1, lo, face - depth), new Vector3(0.1, hi, face));
+    const load = cachedWearFit(body, back, entry, { reference, load: board })!.matrix;
+    const outward: number[] = [];
+    for (const y of [lo, (lo + hi) / 2, hi]) {
+      const onBack = gap(new Vector3(0, y, face).applyMatrix4(load));
+      gaps.push(onBack);
+      outward.push(gap(new Vector3(0, y, face - depth).applyMatrix4(load)) - onBack);
+    }
+    // Outside the body, and no further from it than the clearance plus one voxel of measuring coarseness: the board's
+    // lower edge lies on the back as its mount does.
     expect(Math.min(...gaps)).toBeGreaterThan(0);
     expect(Math.max(...gaps)).toBeLessThanOrEqual(clearance + voxelSize);
     // The load turns with the curled back: its own depth stands out from the body, not into it.
-    const depth = 0.1;
-    const outer = new Vector3(0, 0.4 * size[1], -0.5 * size[2] - depth).applyMatrix4(load);
-    expect(gap(outer) - gap(seat)).toBeGreaterThan(depth - voxelSize);
+    expect(Math.min(...outward)).toBeGreaterThan(depth - voxelSize);
   });
 
   const setup = () => {

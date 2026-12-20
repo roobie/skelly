@@ -1,6 +1,7 @@
 import type { Inventory, Item } from '@skelly/engine/inventory';
 import { wornFigureFit } from '@skelly/engine/pose';
 import {
+  Box3,
   type BufferGeometry,
   type DataTexture,
   DoubleSide,
@@ -54,6 +55,8 @@ interface Batch {
   readonly colour: Pass;
   readonly shadows: Pass[];
   readonly bounds: Sphere;
+  /** The look's own extent in its model frame, which a rigid load rests along. */
+  readonly box: Box3;
   dirty: boolean;
 }
 type Drawn = ReturnType<typeof wornEntries>[number];
@@ -203,6 +206,7 @@ export class CrowdWorn {
     }
     const colour = pass();
     const bounds = new Sphere();
+    const box = new Box3();
     model.updateMatrixWorld(true);
     const copy = (material: Material) => posedMaterial(material.clone(), this.texture, this.profiles.uniform, true);
     model.traverseVisible((node) => {
@@ -213,7 +217,9 @@ export class CrowdWorn {
           placed.dispose();
         }
         source.computeBoundingSphere();
+        source.computeBoundingBox();
         bounds.union(source.boundingSphere!);
+        box.union(source.boundingBox!);
         this.addMesh(
           colour,
           source,
@@ -223,7 +229,7 @@ export class CrowdWorn {
       }
     });
     disposeItemStateMaterials(model);
-    const batch: Batch = { colour, shadows: [], bounds, instances: new Set(), dirty: true };
+    const batch: Batch = { colour, shadows: [], bounds, box, instances: new Set(), dirty: true };
     this.ensureShadows(batch);
     this.batches.set(key, batch);
     return batch;
@@ -262,7 +268,12 @@ export class CrowdWorn {
         const doll = fit.wrap?.doll.map(({ model }) => model) ?? [];
         const missing = [...drawnModels(drawn), ...doll].filter((id) => !models.has(id));
         pending.push(...missing);
-        const fitted = missing.length === 0 && cachedWearFit(body, fit, drawn.entry, dollReference(models, fit));
+        if (missing.length > 0) {
+          return [];
+        }
+        const reference = dollReference(models, fit);
+        const load = fit.rigidAt ? this.batchFor(drawn.look, undefined)?.box : undefined;
+        const fitted = cachedWearFit(body, fit, drawn.entry, { reference, load });
         return fitted ? [{ slot, drawn, fitted }] : [];
       });
     });
