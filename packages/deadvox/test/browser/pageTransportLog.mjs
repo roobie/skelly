@@ -10,7 +10,10 @@
  * adds what only the protocol reports: why a navigation started, whether a socket's handshake was answered and
  * whether a failed load was cancelled.
  * @property {(prefix: string, context: BrowserContext) => void} watchOpenedPages Watches each page later opened in
- * `context`, such as a popup, under a numbered label.
+ * `context`, such as a popup, under a numbered label. The watch starts with the context's `page` event, so a page the
+ * stage navigates itself is awaited through `whenWatched` before its first navigation.
+ * @property {(page: Page) => Promise<void>} whenWatched Settles once a page opened in a context given to
+ * `watchOpenedPages` is watched, starting the watch if the context's `page` event has not yet done so.
  * @property {() => string} format
  */
 
@@ -100,17 +103,38 @@ export const createPageTransportLog = () => {
     await Promise.all([cdp.send('Page.enable'), cdp.send('Network.enable')]);
   };
 
+  /** @type {WeakMap<BrowserContext, { prefix: string, opened: number }>} */
+  const watchedContexts = new WeakMap();
+  /** @type {WeakMap<Page, Promise<void>>} */
+  const openedWatches = new WeakMap();
+
+  /** @type {PageTransportLog['whenWatched']} */
+  const whenWatched = (page) => {
+    const started = openedWatches.get(page);
+    if (started !== undefined) {
+      return started;
+    }
+    const context = page.context();
+    const counter = watchedContexts.get(context);
+    if (counter === undefined) {
+      throw new Error('whenWatched needs a page of a context given to watchOpenedPages');
+    }
+    counter.opened += 1;
+    const label = `${counter.prefix} ${counter.opened}`;
+    // A page can close before its session opens; that is evidence too, never a failure of the stage.
+    const watching = context
+      .newCDPSession(page)
+      .then((cdp) => watchPage(label, page, cdp))
+      .catch((error) => record(label, 'watch-failed', { failure: String(error) }));
+    openedWatches.set(page, watching);
+    return watching;
+  };
+
   /** @type {PageTransportLog['watchOpenedPages']} */
   const watchOpenedPages = (prefix, context) => {
-    let opened = 0;
+    watchedContexts.set(context, { prefix, opened: 0 });
     context.on('page', (page) => {
-      opened += 1;
-      const label = `${prefix} ${opened}`;
-      // A page can close before its session opens; that is evidence too, never a failure of the stage.
-      context
-        .newCDPSession(page)
-        .then((cdp) => watchPage(label, page, cdp))
-        .catch((error) => record(label, 'watch-failed', { failure: String(error) }));
+      void whenWatched(page);
     });
   };
 
@@ -124,5 +148,5 @@ export const createPageTransportLog = () => {
         : []),
     ].join('');
 
-  return { watchPage, watchOpenedPages, format };
+  return { watchPage, watchOpenedPages, whenWatched, format };
 };

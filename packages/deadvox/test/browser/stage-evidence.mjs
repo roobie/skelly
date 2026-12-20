@@ -1,23 +1,22 @@
 // A stage's failure evidence must never replace the failure it reports; see `docs/browser-ci.md`,
 // "Failure-only stage evidence".
 import fs from 'node:fs';
-import process from 'node:process';
 import { inspect } from 'node:util';
 
 /**
- * Writes `text` to stderr without throwing. A stage may have replaced `process.stderr.write`, and the stream can fail,
- * so a failed write falls back to the file descriptor, and a failure there is dropped.
+ * Writes `text` to stderr's file descriptor without throwing. The stream is bypassed: a stage may have replaced
+ * `process.stderr.write`, and a broken pipe surfaces on the stream as a later `error` event that would end the process
+ * before the stage's own failure is reported. A synchronous write fails only here, where the failure is dropped.
  * @param {string} text
  */
 export const writeEvidence = (text) => {
   try {
-    process.stderr.write(text);
-  } catch {
-    try {
-      fs.writeSync(2, text);
-    } catch {
-      // Nowhere is left to write; the stage's own failure still propagates.
+    const bytes = Buffer.from(text);
+    for (let written = 0, step = 1; written < bytes.length && step > 0; written += step) {
+      step = fs.writeSync(2, bytes, written);
     }
+  } catch {
+    // Nowhere is left to write; the stage's own failure still propagates.
   }
 };
 

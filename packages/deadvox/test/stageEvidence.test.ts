@@ -1,18 +1,18 @@
 import fs from 'node:fs';
 import process from 'node:process';
+import { setImmediate as nextTurn } from 'node:timers/promises';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { collectEvidence } from './browser/stage-evidence.mjs';
+import { collectEvidence, writeEvidence } from './browser/stage-evidence.mjs';
 
 describe('stage failure evidence', () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
-  it('runs every producer when one throws and stderr throws too', () => {
-    vi.spyOn(process.stderr, 'write').mockImplementation(() => {
-      throw new Error('stderr is gone');
+  it('runs every producer when one throws and no write succeeds', () => {
+    const write = vi.spyOn(fs, 'writeSync').mockImplementation(() => {
+      throw new Error('descriptor is gone');
     });
-    const fallback = vi.spyOn(fs, 'writeSync').mockReturnValue(0);
     const ran: string[] = [];
     expect(() =>
       collectEvidence([
@@ -27,7 +27,34 @@ describe('stage failure evidence', () => {
       ]),
     ).not.toThrow();
     expect(ran).toEqual(['first', 'second']);
-    // The failed producer is still reported, through the file descriptor.
-    expect(fallback).toHaveBeenCalledWith(2, expect.stringContaining('first'));
+    // The failed producer was still reported.
+    expect(write).toHaveBeenCalledWith(2, expect.anything(), 0);
+  });
+
+  // A broken pipe fails a stream write later, as an `error` event that would end the stage before its failure is
+  // reported; evidence must take a path whose failure is synchronous.
+  it('writes all of its text without a stream write that can fail later', async () => {
+    const streamErrors: unknown[] = [];
+    const onError = (error: unknown) => streamErrors.push(error);
+    process.stderr.on('error', onError);
+    try {
+      vi.spyOn(process.stderr, 'write').mockImplementation(() => {
+        setImmediate(() => process.stderr.emit('error', new Error('EPIPE')));
+        return true;
+      });
+      const written: string[] = [];
+      // The descriptor takes a few bytes at a time, as a full pipe can.
+      vi.spyOn(fs, 'writeSync').mockImplementation((_fd, buffer, offset) => {
+        const chunk = (buffer as unknown as Buffer).subarray(Number(offset), Number(offset) + 4);
+        written.push(chunk.toString());
+        return chunk.length;
+      });
+      writeEvidence('STAGE_EVIDENCE whole line\n');
+      await nextTurn();
+      expect(streamErrors).toEqual([]);
+      expect(written.join('')).toBe('STAGE_EVIDENCE whole line\n');
+    } finally {
+      process.stderr.off('error', onError);
+    }
   });
 });

@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events';
-import type { CDPSession, Page } from 'playwright';
+import type { BrowserContext, CDPSession, Page } from 'playwright';
 import { describe, expect, it } from 'vitest';
 import { createPageTransportLog } from './browser/pageTransportLog.mjs';
 
@@ -29,6 +29,40 @@ describe('page transport log', () => {
     cdp.emit('Network.webSocketCreated', { requestId: 'answered', url });
     cdp.emit('Network.webSocketHandshakeResponseReceived', { requestId: 'answered', response: { status: 101 } });
     expect(events().at(-1)).toMatchObject({ event: 'websocket-open', url, status: 101 });
+  });
+
+  // A page the stage opens and navigates at once would lose its first navigation to a watch still starting.
+  it('watches an opened page once, and has its protocol enabled by the time whenWatched settles', async () => {
+    const sessions: string[][] = [];
+    const context = Object.assign(new EventEmitter(), {
+      newCDPSession: async () => {
+        // A session opens a turn after it is asked for, as over the wire.
+        await Promise.resolve();
+        const sent: string[] = [];
+        sessions.push(sent);
+        return Object.assign(new EventEmitter(), {
+          send: async (method: string) => {
+            await Promise.resolve();
+            sent.push(method);
+          },
+        });
+      },
+    });
+    const opened = () =>
+      Object.assign(new EventEmitter(), { mainFrame: () => undefined, context: () => context }) as unknown as Page;
+    const log = createPageTransportLog();
+    log.watchOpenedPages('opened', context as unknown as BrowserContext);
+    // The context's event first, as Playwright sends it, then the stage's wait; and the reverse.
+    const announced = opened();
+    context.emit('page', announced);
+    await log.whenWatched(announced);
+    expect(sessions).toEqual([['Page.enable', 'Network.enable']]);
+    const awaitedFirst = opened();
+    const ready = log.whenWatched(awaitedFirst);
+    context.emit('page', awaitedFirst);
+    await ready;
+    expect(sessions).toHaveLength(2);
+    expect(sessions[1]).toEqual(['Page.enable', 'Network.enable']);
   });
 
   it('keeps a bounded number of requests whose end never comes, dropping the oldest', async () => {

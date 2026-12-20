@@ -2880,6 +2880,7 @@ try {
   /** @type {string[]} */
   const mapErrors = [];
   const mapPage = await page.context().newPage();
+  await transportLog.whenWatched(mapPage);
   mapPage.on('pageerror', (error) => mapErrors.push(error.message));
   const mapUrl = new URL('/map.html', stageOrigin);
   mapUrl.searchParams.set('mods', `${mapSites.first.mod},${mapSites.second.mod}`);
@@ -3069,6 +3070,7 @@ try {
   // The loot report opens in a tab of its own and holds a snapshot: its JSON download still works once the map that
   // opened it has navigated away, and agrees with what its tables show.
   const reportOpener = await page.context().newPage();
+  await transportLog.whenWatched(reportOpener);
   const stockLookUrl = new URL('/map.html', stageOrigin);
   stockLookUrl.searchParams.set('start-mod', 'skelly.deadvox.scenario.map-stock-look');
   await reportOpener.goto(stockLookUrl.href, { waitUntil: 'domcontentloaded' });
@@ -3141,6 +3143,7 @@ try {
   // A requirement is one click: the search look's link carries one the start's kit completes and one a distance
   // leaves unmet, and each names its verdict and rings the destinations holding what it asks for.
   const searchPage = await page.context().newPage();
+  await transportLog.whenWatched(searchPage);
   const searchUrl = new URL('/map.html', stageOrigin);
   searchUrl.searchParams.set('start-mod', 'skelly.deadvox.scenario.map-search-look');
   const dressings = 'all;canned_beans*4,bandage*3';
