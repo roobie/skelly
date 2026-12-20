@@ -1,3 +1,4 @@
+export { wearableRecipes } from './core/actorOutfits.ts';
 export { buildingFootprint, buildingSource, placementOf } from './core/authoredPlacement.ts';
 export { AuthoredSite, type PlacedActorSpawn } from './core/authoredSite.ts';
 export { cellCondition } from './core/blockDamage.ts';
@@ -69,7 +70,14 @@ export {
   type PhysicsParams,
   stepBody,
 } from './core/physics.ts';
-export { POWER_SWITCH_PART, powerSwitchBoxes } from './core/plantInstruments.ts';
+export {
+  CHARGER_START_PART,
+  chargerStartBoxes,
+  faceAxes,
+  POWER_SWITCH_PART,
+  powerSwitchBoxes,
+  type WorldBox,
+} from './core/powerInstruments.ts';
 export { type PublicCartographicFeature, publicTracks } from './core/publicCartography.ts';
 export { RampGround, type SlopeAt, slopeRays } from './core/rampGround.ts';
 export {
@@ -80,7 +88,15 @@ export {
   rampTriangles,
   solidAt,
 } from './core/rampSurface.ts';
-export { faceCell, type RayAt, raycast, type SolidAt, sweepCube } from './core/raycast.ts';
+export {
+  type BoxesIn,
+  faceCell,
+  type Obstacles,
+  type RayAt,
+  raycast,
+  type SolidAt,
+  sweepCube,
+} from './core/raycast.ts';
 export { BLOCK_SIZE, chunksFor, makeScale, type Scale, standingPosition, WORLD_BOTTOM_M } from './core/scale.ts';
 export { HORDE_MEMBERS, TEMPLATE_BLOCK_SIZE } from './core/settlementSpawns.ts';
 export { placementLootContext } from './core/site.ts';
@@ -88,15 +104,28 @@ export { siteGenerationOf, sitePalette, terrainShapeOf } from './core/sitePalett
 export {
   type CableOperation,
   type CableView,
+  type ChargerReading,
   type ConsumerSupply,
   type PlacedPowerDevice,
+  type PlantReading,
   type PowerControl,
   type PoweredLight,
   type PoweredSound,
+  type PowerReading,
   placedPowerDevices,
   SitePower,
 } from './core/sitePower.ts';
 export { type SolidBricks, worldBricks } from './core/solidBricks.ts';
+export {
+  type PointStock,
+  projectStock,
+  type StockLine,
+  type StockProvenance,
+  type StockTotal,
+  unitsByType,
+  withCorpseStock,
+} from './core/stockProjection.ts';
+export { type ShapeBox, shapeAtStep, stockShapeStep } from './core/stockShape.ts';
 export { type BlockBox, type MetreBox, rasterize, stampChunk } from './core/structure.ts';
 export { ownershipCell } from './core/templateOwnership.ts';
 export {

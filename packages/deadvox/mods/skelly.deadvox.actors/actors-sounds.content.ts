@@ -21,7 +21,7 @@ const shamblerStep = (id: string, surface: string, variants: Variants) => ({
   debugHint: spawnShamblers,
 });
 
-// Every zombie type voices the shambler recordings, pitched and levelled per type.
+// The enemies in this pack share the shambler recordings, pitched and levelled per type.
 const voiceVariants = {
   idle: numbered('shambler-idle', [1, 2, 3]),
   alert: numbered('shambler-alert', [4, 5, 6]),
@@ -30,7 +30,7 @@ const voiceVariants = {
 };
 const voiceIntervals = { idle: 0.1, alert: 0.25, attack: 0.25, hurt: 0.08 };
 const actions = ['idle', 'alert', 'attack', 'hurt'] as const;
-const zombieVoices = (
+const actorVoices = (
   type: string,
   descriptions: Record<(typeof actions)[number], string>,
   debugHint: string,
@@ -44,7 +44,7 @@ const zombieVoices = (
     debugHint,
   }));
 const spawnType = (type: string) => `#{debug:true}: Use the debug panel's ${type} action to spawn ${type}s nearby.`;
-const zombieEvents = (subject: string) => ({
+const actorEvents = (subject: string) => ({
   idle: `${subject} idles nearby.`,
   alert: `${subject} notices you.`,
   attack: `${subject} reaches you and attacks.`,
@@ -68,7 +68,7 @@ export default {
     shamblerStep('shambler_step_stone', 'hard ground', stone),
     shamblerStep('shambler_step_wood', 'planks', wood),
     shamblerStep('shambler_step_leaves', 'fabric or carpet', leaves),
-    ...zombieVoices(
+    ...actorVoices(
       'shambler',
       {
         idle: 'A shambler idles or strolls within hearing range and groans now and then.',
@@ -79,21 +79,21 @@ export default {
       spawnShamblers,
       shamblerTuning,
     ),
-    ...zombieVoices('amalgam', zombieEvents('An amalgam'), spawnType('amalgam'), shamblerTuning),
-    ...zombieVoices('runner', zombieEvents('A runner'), spawnType('runner'), {
+    ...actorVoices('amalgam', actorEvents('An amalgam'), spawnType('amalgam'), shamblerTuning),
+    ...actorVoices('runner', actorEvents('A runner'), spawnType('runner'), {
       idle: { gain: 0.42, pitch: [1.18, 1.3], gainJitter: [0.9, 1.1] },
       alert: { gain: 0.72, pitch: [1.15, 1.25], gainJitter: [0.9, 1.12] },
       attack: { gain: 0.8, pitch: [1.12, 1.22], gainJitter: [0.9, 1.12] },
       hurt: { gain: 0.8, pitch: [1.15, 1.25], gainJitter: [0.9, 1.12] },
     }),
-    ...zombieVoices('crawler', zombieEvents('A crawler'), spawnType('crawler'), {
+    ...actorVoices('crawler', actorEvents('A crawler'), spawnType('crawler'), {
       idle: { gain: 0.52, pitch: [0.68, 0.78], gainJitter: [0.9, 1.1] },
       alert: { gain: 0.62, pitch: [0.7, 0.8], gainJitter: [0.9, 1.12] },
       attack: { gain: 0.7, pitch: [0.65, 0.75], gainJitter: [0.9, 1.12] },
       hurt: { gain: 0.72, pitch: [0.65, 0.75], gainJitter: [0.9, 1.12] },
     }),
-    // The acid zombie's ring-modulated, raised voice sets it apart by ear from every other zombie.
-    ...zombieVoices('acid_zombie', zombieEvents('An acid zombie'), spawnType('acid zombie'), {
+    // The acid zombie's ring-modulated, raised voice sets it apart by ear from every other actor.
+    ...actorVoices('acid_zombie', actorEvents('An acid zombie'), spawnType('acid zombie'), {
       idle: { gain: 0.45, pitch: [1.08, 1.16], gainJitter: [0.9, 1.1] },
       alert: { gain: 0.72, pitch: [1.06, 1.14], gainJitter: [0.9, 1.12] },
       attack: { gain: 0.8, pitch: [1.06, 1.14], gainJitter: [0.9, 1.12] },

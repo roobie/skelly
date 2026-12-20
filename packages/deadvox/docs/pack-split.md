@@ -144,7 +144,7 @@ separately from the mechanisms they modify. See
 `docs/decisions/0006-firearm-handling.md` and "Skill providers".
 
 **Creature framework.** Senses, attention, modes and attacks are reusable mechanisms;
-zombie types are Deadvox content. Body plans name anatomy by shape, not behaviour or
+actor types are Deadvox content. Body plans name anatomy by shape, not behaviour or
 character, so another product can reuse a figure without inheriting Deadvox's setting.
 Product content ids may keep setting names. Speed, gait and size are figure properties,
 not reasons to invent another anatomy. Cut legs do not create a new plan: a legs-cut
@@ -394,7 +394,7 @@ These workstreams preserve #637's proof obligations:
 - **Sound selection:** an entry naming an absent sound must be rejected at that entry;
   shared content must validate without product sound rows.
 - **Actors and damage:** prove a new actor id using an existing body plan is admitted
-  without a code edit, and a shared stack needs no zombie type. Generator identity
+  without a code edit, and a shared stack needs no actor type. Generator identity
   follows implemented body plans; see `packages/engine/src/core/saveFormat.ts`, `defaultVersion`.
 - **Ranged content and policy:** shared content validates without firearms. Preserve
   full-product firing and grenade behavior in an existing browser flow while product

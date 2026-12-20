@@ -19,7 +19,7 @@ import { renderedEngine } from '../test/browser/playTestHandle.ts';
  * @property {string | null} phase
  * @property {GpuSegment[]} segments
  * @property {number} actorDraws
- * @property {number} zombieDraws
+ * @property {number} mobDraws
  * @property {boolean} disjoint
  * @property {number} renderScale
  * @property {boolean} [gpuReported]
@@ -169,7 +169,7 @@ export function install(engine) {
         phase: perf.phase,
         segments: [],
         actorDraws: 0,
-        zombieDraws: 0,
+        mobDraws: 0,
         disjoint: false,
         renderScale: playMood().renderScale,
       };
@@ -221,7 +221,7 @@ export function install(engine) {
       Object.assign(perf, runtime);
       // Reuse the enclosing whole/segmented probe: elapsed GPU queries cannot nest.
       runtime.engine.mood.externalGpuTiming = true;
-      runtime.view.actorMeshes.group.userData.perfZombies = true;
+      runtime.view.actorMeshes.group.userData.perfMobs = true;
       for (const key of /** @type {const} */ (['actorMeshes', 'playerMeshes'])) {
         runtime.view[key].group.userData.perfCategory = 'actors';
       }
@@ -341,8 +341,8 @@ export function install(engine) {
     let parent = object;
     while (parent) {
       if (categorized(parent)) {
-        if (parent.userData.perfZombies && perf.current) {
-          perf.current.zombieDraws += 1;
+        if (parent.userData.perfMobs && perf.current) {
+          perf.current.mobDraws += 1;
         }
         return parent.userData.perfCategory;
       }

@@ -70,6 +70,7 @@ import {
   isEmpty,
   itemAt,
   itemStackLimit,
+  liftOf,
   type Placed,
   type PlacedState,
   repairCeiling,
@@ -374,6 +375,13 @@ const createPersonalInventory = (character: HandedCharacter) => ({
   looted: new Map<string, number>(),
   quickbarOrigins: new Map<number, TargetState>(),
 });
+
+/** How furnishing met one item it was handed: which hand-over it came in, its place there, and whether it fit. */
+export interface FurnishOutcome {
+  readonly store: 'loot' | 'surface' | 'ground';
+  readonly index: number;
+  readonly placed: boolean;
+}
 
 export class Inventory {
   readonly registry: Registry;
@@ -1307,6 +1315,25 @@ export class Inventory {
     surfaceLoot: readonly Rolled[] = [],
     fixedCount = 0,
   ): BlockEntity | undefined {
+    return this.furnishStock({ spec, loot, surfaceLoot, fixedCount });
+  }
+
+  /**
+   * `furnish` for a spawn's stock, reporting each item's outcome as it meets one, so a failure still leaves the
+   * outcomes of the items before it. An authored corpse takes everything it is handed, in a pocket or in its carry.
+   */
+  furnishStock(
+    {
+      spec,
+      loot,
+      surfaceLoot = [],
+      fixedCount = 0,
+    }: Readonly<Pick<FurnitureSpawn, 'spec' | 'fixedCount'>> & {
+      readonly loot: readonly Rolled[];
+      readonly surfaceLoot?: readonly Rolled[];
+    },
+    outcomes: FurnishOutcome[] = [],
+  ): BlockEntity | undefined {
     const authored = this.registry.furniture.get(spec.type)?.corpse;
     if (authored) {
       const originKey = spec.pos.join(',');
@@ -1315,6 +1342,10 @@ export class Inventory {
       }
       this.deadBodyOrigins.set(originKey, { pos: [...spec.pos], id: this.nextDeadBodyId });
       this.furnishDeadBody(authored, spec, loot, surfaceLoot);
+      outcomes.push(
+        ...loot.map((_, index): FurnishOutcome => ({ store: 'loot', index, placed: true })),
+        ...surfaceLoot.map((_, index): FurnishOutcome => ({ store: 'surface', index, placed: true })),
+      );
       return undefined;
     }
     const entity = this.entities.add(spec);
@@ -1324,14 +1355,17 @@ export class Inventory {
     for (const [index, rolled] of loot.entries()) {
       const item = this.createRolled(rolled);
       const placed = (entity.pockets ?? []).some((_, pocket) => this.add(item, { kind: 'furniture', entity, pocket }));
+      outcomes.push({ store: 'loot', index, placed });
       if (!placed && index < fixedCount) {
         throw new Error(`fixed item "${rolled.type}" does not fit in its furniture "${spec.type}"`);
       }
     }
     if (surfaceLoot.length > 0) {
       const pos = furnitureSurfacePosition(entity);
-      for (const rolled of surfaceLoot) {
-        if (!this.add(this.createRolled(rolled), { kind: 'pile', pos })) {
+      for (const [index, rolled] of surfaceLoot.entries()) {
+        const placed = this.add(this.createRolled(rolled), { kind: 'pile', pos });
+        outcomes.push({ store: 'surface', index, placed });
+        if (!placed) {
           throw new Error(`fixed surface item "${rolled.type}" does not fit on its furniture`);
         }
       }
@@ -1390,8 +1424,9 @@ export class Inventory {
   }
 
   /** Places a worldgen furniture spawn whole: its piece, its loot and its starting wear. */
-  furnishSpawn({ spec, loot, surfaceLoot, fixedCount, wear }: FurnitureSpawn): BlockEntity | undefined {
-    const entity = this.furnish(spec, loot, surfaceLoot, fixedCount);
+  furnishSpawn(spawn: FurnitureSpawn, outcomes?: FurnishOutcome[]): BlockEntity | undefined {
+    const { wear } = spawn;
+    const entity = this.furnishStock(spawn, outcomes);
     if (entity && wear !== undefined) {
       if (wear === 1) {
         // A fixture starts at a retained ruin, not at a new destruction event that releases its internals.
@@ -1814,6 +1849,11 @@ export class Inventory {
   /** Grams held and worn, with everything inside. */
   carriedWeight(): number {
     return this.carried().reduce((sum, item) => sum + weightOf(this.registry, item), 0);
+  }
+
+  /** Net grams of lift in water from everything held and worn; negative pulls the swimmer down. */
+  carriedLift(): number {
+    return this.carried().reduce((sum, item) => sum + liftOf(this.registry, item), 0);
   }
 
   /** Transfers a released hand item into its landing pile before its visual arc begins. */

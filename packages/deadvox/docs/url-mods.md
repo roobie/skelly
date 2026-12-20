@@ -9,7 +9,7 @@ read_if:
   - you change which start Continue, replay or a successor uses
   - you change how a start grants abilities or pools, or how a `starts` patch adds rows to another pack's start
   - you change admission or ordinary inventory placement of authored starts
-  - you switch placed pieces on from a start, or change how `switchedOn` is checked or applied
+  - you switch placed pieces on or off from a start, or change how `switches` is checked or applied
   - you change how the camera or other view state is written back to the URL
   - you write a browser test or CI script that opens the game with a prepared URL
   - you change how the bench reads its run parameters or sets up its world
@@ -50,12 +50,15 @@ Validation and application have separate responsibilities:
 - **Playable-stack validation** checks each start's recipe, kit and skill roots separately so another start cannot conceal missing knowledge. World sources remain stack-wide: static type reachability is not proof that every recipe can be completed within each individual site. A lower-layer stack without starts needs no playable-world closure. See `packages/engine/src/core/reachability.ts`, `checkStartReachability`, and `src/cli/validate.ts`, `validate`.
 - **New game** must use ordinary inventory placement and fitting so content cannot bypass pocket size or slot certification. A refusal stops startup with source and entry attribution instead of silently dropping the item. See `packages/engine/src/core/startState.ts`, `applyStartState`; progression remains character-owned through `packages/engine/src/core/character.ts`, `initializeProgression`.
 
-A start switches placed pieces on with `switchedOn`, naming each by its furniture and origin cell, the identity site
-power keys a device by. It throws each piece's own switch, the one the player works, so a look that needs a running
-generator gets the state play would give rather than power state written by hand. A piece must stand in one of its
-layout's literal templates, because an assembly's pieces vary with the run's seed. Admission refuses a piece without
-a switch, and a name where no such piece stands. See `packages/engine/src/core/startIssues.ts`,
-`switchedOnIssues`, and `packages/engine/src/game/session.ts`, `throwSwitch`.
+A start sets placed pieces' switches with `switches`, naming each by its furniture and origin cell, the identity site
+power keys a device by, and whether it is on or off. It throws each piece's own switch, the one the player works, so a
+look that needs a running generator, or a charger left switched off, gets the state play would give rather than power
+state written by hand. A piece must stand in one of its layout's literal templates, because an assembly's pieces vary
+with the run's seed. Admission refuses a piece without a switch, and a name where no such piece stands. See
+`packages/engine/src/core/startIssues.ts`, `switchesIssues`, and `packages/engine/src/game/session.ts`, `throwSwitch`.
+
+A job that is already running, a cell charging in a charger, belongs to the piece and not to a start: it starts with
+the piece's own stock, so a column that furnishes later still holds it. See `docs/electricity.md`, "Links and state".
 
 Continue and replay use the saved start, not the link's choice. Its identity still matters for placement and for a successor's personal baseline, but only a fresh game applies its initial effects. Reapplying them could duplicate kit, refill a spent pool or undo a player's switch change. See `packages/engine/src/game/config.ts`, `restoreConfig`, and `packages/presentation/src/presentation/play.ts`, `startPlayWith` and `beginReentry`.
 
@@ -122,6 +125,7 @@ Settings without a home are not supported. One that is needed comes back as a mo
 
 - Its world, storeys, density and time of day are its start row's, chosen as the game chooses it; see `docs/url-mods.md`, "Start mod", and `src/bench/run.ts`, `benchStartConfig`. The game's and the launcher's benchmark links carry their own start mod, so a rerun measures the scene earlier results measured whatever the product default start becomes; see `src/bench/run.ts`, `BENCH_WORKLOADS`, and `site/deadvoxLink.js`, `startSite`. A bare `?bench=` link takes the shared start order.
 - Its run settings are hash keys: the plan, the run index, quick mode, the shambler counts of either bench and the post-processing switch, with the seed as the hash seed override. A key the game already has keeps its one meaning, so the bench reuses `post`, `debug` and `actors`. Slope cost has its own key, not the game's `ramps`: one setting cannot say off and on, and a cost is the difference between two runs of one world on one machine in one sitting; see `src/bench/plan.ts`, `rampCostPlan`. The game's slope-cost link carries the world benchmark's start mod, since levelled ground has no rise to ease; see `src/bench/run.ts`, `rampCostHref`.
+- The scene render scale is its own key, `renderScale`, because a scale is only worth knowing next to another at the same world and route: a link lists the scales and each is a run, back to back, as slope cost pairs its runs; see `src/bench/plan.ts`, `renderScalePlan`. It needs `post`, since the scale exists only in the post chain the game draws through; without the key the run keeps the content's fixed scale, and the report states the scale each run drew at, the scene target and the drawing buffer, because results from other screens or a resized window are not one comparison. A scale outside the content's range is refused, never clamped, since a clamped run would be reported as a scale it did not draw; the shambler bench refuses the key, and the report's render column is not isolated GPU time. See `src/bench/plan.ts`, `renderScaleRefusal`.
 - A bench steps to its next run by changing only the run index in the hash and reloading, keeping the query, so each run loads the same world. See `src/bench/run.ts`, `loadNextRun`.
 
 **Out of scope:** the site map and vehicle spike pages keep their own parameters, among them the map page's `site`.

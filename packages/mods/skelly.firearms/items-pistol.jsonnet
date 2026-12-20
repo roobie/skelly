@@ -30,7 +30,7 @@ local pistol = import 'packages/skelly-assets/built/skelly.firearms/gungen/pisto
       weight: 625, size: [2, 2], unpack: { item: 'cartridge_9x19', count: 50, simSeconds: 1.5 },
     },
     {
-      id: 'spent_case_9x19', name: '9×19 mm case', category: 'material',
+      id: 'spent_case_9x19', name: '9×19 mm case', category: 'material', buoyancy: 'metal',
       weight: 4, size: [1, 1], stack: 10000, pileDisplay: 'scatter', model: 'case_9x19',
       soundsLike: 'brass_case',
     },

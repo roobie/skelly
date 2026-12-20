@@ -75,6 +75,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "wood",
       "category": "weapon",
       "id": "baseball_bat",
       "model": "baseball_bat",
@@ -139,6 +140,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "wood",
       "category": "weapon",
       "description": "A baseball bat reinforced with nails.",
       "disassembly": {
@@ -190,6 +192,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "wood",
       "category": "weapon",
       "description": "A sharpened wooden shaft bound at the tip.",
       "disassembly": {

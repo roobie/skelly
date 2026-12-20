@@ -135,6 +135,10 @@ describe.runIf(process.env.SKELLY_BENCH === '1')('Holdout terrain benchmark', ()
   });
 });
 
+it('keeps Holdout land inside the numeric domain, so a surface sampler can rule ground out in tiles', () => {
+  expect(composed(SEEDS[0]!).cover.plansTiles).toBe(true);
+});
+
 sweepGroup('Holdout land cover', () => {
   it.each(SEEDS)(
     'gives each point a class of the first rule that holds there, within the breakup (seed %s)',
@@ -157,6 +161,37 @@ sweepGroup('Holdout land cover', () => {
         }
       }
       expect(astray.slice(0, 20)).toEqual([]);
+    },
+  );
+
+  it.each(SEEDS)(
+    'lets a surface sampler skip ground without changing the surface classes it finds (seed %s)',
+    (seed) => {
+      const { layout, cover, vegetation } = composed(seed);
+      const wanted = new Set(
+        Object.entries(vegetation.regionProfiles).flatMap(([id, { surface }]) => (surface === undefined ? [] : [id])),
+      );
+      const sampler = cover.classAmong(wanted);
+      const astray: string[] = [];
+      let found = 0;
+      let skipped = 0;
+      // Offset from the grid the other cases walk, so the points fall in other tiles of ground.
+      for (const [x, z] of grid(layout)) {
+        const [px, pz] = [x + 1.3, z - 2.1];
+        const id = cover.classAt(px, pz);
+        const expected = id !== undefined && wanted.has(id) ? id : undefined;
+        found += expected === undefined ? 0 : 1;
+        skipped += expected === undefined ? 1 : 0;
+        if (sampler(px, pz) !== expected) {
+          astray.push(`${px},${pz}: ${sampler(px, pz)} not ${expected}`);
+        }
+      }
+      expect(astray.slice(0, 20)).toEqual([]);
+      // Both kinds of point occur, so a sampler that answers one way throughout cannot pass.
+      expect(cover.plansTiles).toBe(true);
+      expect(wanted.size).toBeGreaterThan(0);
+      expect(found).toBeGreaterThan(0);
+      expect(skipped).toBeGreaterThan(0);
     },
   );
 

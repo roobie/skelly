@@ -72,6 +72,13 @@ ring military, medical and industrial prizes alike, and a site's trade shows in 
 markers, so a class-wide worker crowd would put labourers around an armoury. See
 `mods/skelly.deadvox.scenario.holdout/holdout-destinations.libsonnet`, `occupants`.
 
+The laboratory trade's only sure sites are far, in the research campus, so a small post of its own
+stands among the others: a survey office, rarer than they are, because a near-home laboratory
+stop should read as a lucky find. Its stock is records and office electronics to strip, never
+medicine, which belongs to the field station. Its maps are rolled like any other stock, because
+Holdout invents no guarantees, so a run may find none; see
+`packages/deadvox/docs/building-pathway.md`, "Worked example: work sites".
+
 A PoI can be a lone shack in the woods with a rusty knife or a large construction
 site with abundant materials and enemies. Small discoveries matter alongside ambitious
 raids; not every destination needs to be a building complex.
@@ -283,6 +290,9 @@ rather than one blend. Cover does not steer where sites go, so placement never t
 Heather, mud and exposed rock follow the same patches as the trees so a thinly wooded slope reads even between
 trunks. They replace grass, leaving beaches and shores legible, routes unbroken and building plots clear through
 their level apron. Wet ground changes the look and sound underfoot, not movement. Reeds wait for #2349.
+
+Most land holds none of those classes, so generating a column of ground classes it by tile where it can, and keeps
+generation near the cost of grass alone with the same output. See `packages/engine/src/core/baselineCover.ts`, `classAmong`.
 
 Exposed rock is a mosaic, not a sheet: a class may carry a `mix`, layers of noise-thresholded surfaces whose thresholds
 slide with a depth into the class, so patches crowd its edge and the rock itself gives way to open ground there. The
@@ -533,22 +543,16 @@ understandable consequence with a second rule. See
 
 ## Plant instruments
 
-Plant instruments reflect real simulated state, and the simulation is never constrained to fit
-an invented display. World-mounted instruments make plant state discoverable without a
-temporary plant screen.
+The rules every power instrument shares are in `packages/deadvox/docs/electricity.md`, "Instruments".
 Each housing needs its own reading because a fault in one module is not a fault in every
 source on the pooled grid. The period industrial look makes the housing read as maintainable
 machinery; its enamel, brass, ivory and incandescent treatment belongs in
-`packages/mods/skelly.electric-power/plant-instruments.libsonnet`, `panel` and `run`. The
-Work on picture shows the world's own instruments with the piece, because a second dial
-drawn only for the UI would be debt; see `packages/presentation/src/render/plantInstruments.ts`,
-`PlantInstruments.depicted`.
+`packages/mods/skelly.electric-power/plant-instruments.libsonnet`, `panel` and `run`.
 
 RUN and the dial's stopped position deliberately repeat one production truth: the emitting
 lens works in darkness and at distance, while the incident-lit dial serves close inspection.
-A renderer must not rebuild that truth from switches, fuel or parts, because a second
-predicate could disagree with the simulation. See `packages/engine/src/core/power.ts`,
-`production`, and `packages/engine/src/core/sitePower.ts`, `SitePower.instruments`.
+See `packages/engine/src/core/power.ts`, `production`, and
+`packages/engine/src/core/sitePower.ts`, `SitePower.instruments`.
 
 Condition margin is useful where per-module delivered power is not: supply is pooled, sources
 do not follow load, and condition does not derate output. The weakest required part matters;
@@ -563,8 +567,8 @@ colours connect the dial to item blips, while tick position carries the reading 
 Decorative sway supplies the period feel without claiming fluctuating output or wear; crossing
 a detent would falsely report a different condition. An empty required set has no weakest
 part, so admission rejects it instead of inventing a producing reading. See
-`packages/engine/src/core/schema/plantInstruments.ts`, `PlantInstrumentsSchema`, and
-`packages/engine/src/core/plantInstruments.ts`, `plantInstrumentIssues`.
+`packages/engine/src/core/schema/powerInstruments.ts`, `PlantInstrumentsSchema`, and
+`packages/engine/src/core/powerInstruments.ts`, `powerInstrumentIssues`.
 
 Mechanical flags remain meaningful on a dead bus. A powered fault lamp would go dark exactly
 when diagnosis matters; a self-powered fault lens would introduce another emission rule.
@@ -573,16 +577,9 @@ damage. A retained ruined housing may contain healthy parts. On an anchored hous
 slot's flag stands on its anchor's mount. See `packages/engine/src/core/housing.ts`,
 `requirementFailures`, and `packages/engine/src/core/sitePower.ts`, `SitePower.lights`.
 
-A housing whose instruments carry a power switch is switched only at that switch, never by a
-use anywhere on its body. The control is diegetic: the switch is the thing the player operates,
-so aiming at it is the act of switching, and its lever pose shows the switch intent the player
-set, which RUN alone cannot show when the source stops for parts. Housings without a switch keep
-their use-anywhere control. The switch is picked by its own boxes as windows and doors pick
-their panels, and only where the housing's drawn casing does not hide it. A switch can stand
-inside the housing's own cells, so its cells cannot tell a use at the switch's face from one
-through the housing, and a hidden switch must not be worked through its casing. See
-`packages/engine/src/core/furniturePick.ts`, `switchDistance`, and
-`packages/engine/src/core/sitePower.ts`, `SitePower.controlAt`.
+A housing's lever pose shows the switch intent the player set, which RUN alone cannot show when
+the source stops for parts; how the switch is picked is in `packages/deadvox/docs/electricity.md`,
+"Instruments".
 
 Fault wording names the operational consequence rather than an invented damage threshold.
 Unsuitability must not imply that a successfully fitted part could not fit its slot. Detail
@@ -672,7 +669,7 @@ draws a group: a powered fixture, a dropped flare or glowstick. What feeds
 a light is not an attraction rule, because the group sees only that something is lit.
 A carried light already exposes the player to a member's sight, so it does not also draw
 the group. A light draws only when a member sees it, by the same light sense individual
-zombies use, so walls and covered windows stop it and sunlight masks it; the group's
+actors use, so walls and covered windows stop it and sunlight masks it; the group's
 centre is not an eye and may stand inside a wall. See
 `packages/engine/src/core/agentHorde.ts`, `AgentHorde.seenLight`; and
 `packages/engine/src/core/agentPerception.ts`, `visibleLightTarget`.

@@ -1,0 +1,570 @@
+{
+  "layouts": [
+    {
+      "actors": [],
+      "attemptPolicy": {
+        "compressionThreshold": 1,
+        "countHidden": false,
+        "countPaused": false,
+        "exportFormat": "metrics",
+        "limits": {
+          "history": 512,
+          "marks": 128,
+          "pockets": 128
+        },
+        "persist": true,
+        "persistIntervalRealMs": 5000,
+        "persistOnInterruption": true,
+        "resumeStored": true
+      },
+      "bounds": {
+        "x0": -240,
+        "x1": 270,
+        "z0": -80,
+        "z1": 340
+      },
+      "buildings": [
+        {
+          "position": [-4, 20.5, -4],
+          "rotation": 0,
+          "template": "glass_footing"
+        }
+      ],
+      "demo": true,
+      "ground": 20.5,
+      "id": "glassFooting",
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "player": {
+        "bearing": 0,
+        "position": [0, 21, 0.5]
+      },
+      "terrain": [],
+      "tracks": [],
+      "woodlands": []
+    },
+    {
+      "actors": [
+        {
+          "position": [1, 21, -9],
+          "type": "shambler"
+        },
+        {
+          "position": [-1, 21, -10],
+          "type": "shambler"
+        }
+      ],
+      "attemptPolicy": {
+        "compressionThreshold": 1,
+        "countHidden": false,
+        "countPaused": false,
+        "exportFormat": "metrics",
+        "limits": {
+          "history": 512,
+          "marks": 128,
+          "pockets": 128
+        },
+        "persist": true,
+        "persistIntervalRealMs": 5000,
+        "persistOnInterruption": true,
+        "resumeStored": true
+      },
+      "bounds": {
+        "x0": -240,
+        "x1": 270,
+        "z0": -80,
+        "z1": 340
+      },
+      "buildings": [
+        {
+          "position": [-3, 20.5, -3],
+          "rotation": 0,
+          "template": "glass_route"
+        }
+      ],
+      "demo": true,
+      "ground": 20.5,
+      "hordes": [
+        {
+          "id": "crossing",
+          "members": [3, 3],
+          "position": [-8, 21, 0],
+          "releaseTarget": [8, 21, 0]
+        },
+        {
+          "id": "listeners",
+          "members": [2, 2],
+          "position": [4, 21, -10]
+        }
+      ],
+      "id": "glassCrowd",
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "player": {
+        "bearing": 0,
+        "position": [0, 21, 32]
+      },
+      "terrain": [],
+      "tracks": [],
+      "woodlands": []
+    },
+    {
+      "actors": [
+        {
+          "position": [1, 21, -9],
+          "type": "shambler"
+        },
+        {
+          "position": [-1, 21, -10],
+          "type": "shambler"
+        }
+      ],
+      "attemptPolicy": {
+        "compressionThreshold": 1,
+        "countHidden": false,
+        "countPaused": false,
+        "exportFormat": "metrics",
+        "limits": {
+          "history": 512,
+          "marks": 128,
+          "pockets": 128
+        },
+        "persist": true,
+        "persistIntervalRealMs": 5000,
+        "persistOnInterruption": true,
+        "resumeStored": true
+      },
+      "bounds": {
+        "x0": -240,
+        "x1": 270,
+        "z0": -80,
+        "z1": 340
+      },
+      "buildings": [
+        {
+          "position": [-3, 20.5, -3],
+          "rotation": 0,
+          "template": "clear_route"
+        }
+      ],
+      "demo": true,
+      "ground": 20.5,
+      "hordes": [
+        {
+          "id": "crossing",
+          "members": [3, 3],
+          "position": [-8, 21, 0],
+          "releaseTarget": [8, 21, 0]
+        },
+        {
+          "id": "listeners",
+          "members": [2, 2],
+          "position": [4, 21, -10]
+        }
+      ],
+      "id": "glassControl",
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "player": {
+        "bearing": 0,
+        "position": [0, 21, 32]
+      },
+      "terrain": [],
+      "tracks": [],
+      "woodlands": []
+    }
+  ],
+  "templates": [
+    {
+      "id": "glass_footing",
+      "layers": [
+        [
+          "ffffffffffffffff",
+          "ffffffffffffffff",
+          "ffffffffffffffff",
+          "ffffffffffffffff",
+          "ffffffffffffffff",
+          "ffffffffffffffff",
+          "ffffffffffffffff",
+          "ffffffffffffffff",
+          "ffffffffffffffff",
+          "ffffffffffffffff"
+        ],
+        [
+          "pWWWWp..........",
+          "................",
+          "................",
+          "................",
+          "...g...m...c....",
+          "................",
+          "................",
+          ".....b....s.....",
+          "................",
+          "................"
+        ],
+        [
+          "pWWWWp..........",
+          "................",
+          "................",
+          "................",
+          "................",
+          "................",
+          "................",
+          "................",
+          "................",
+          "................"
+        ],
+        [
+          "pWWWWp..........",
+          "................",
+          "................",
+          "................",
+          "................",
+          "................",
+          "................",
+          "................",
+          "................",
+          "................"
+        ],
+        [
+          "pWWWWp..........",
+          "................",
+          "................",
+          "................",
+          "................",
+          "................",
+          "................",
+          "................",
+          "................",
+          "................"
+        ],
+        [
+          "pWWWWp..........",
+          "................",
+          "................",
+          "................",
+          "................",
+          "................",
+          "................",
+          "................",
+          "................",
+          "................"
+        ]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "palette": {
+        ".": "air",
+        "W": {
+          "facing": "n",
+          "fixed": true,
+          "furniture": "clear_hinged_window"
+        },
+        "b": {
+          "groundLoot": {
+            "items": [
+              {
+                "count": 1,
+                "item": "rubber_boots"
+              }
+            ],
+            "kind": "fixed"
+          }
+        },
+        "c": {
+          "groundLoot": {
+            "items": [
+              {
+                "count": 1,
+                "item": "rag"
+              },
+              {
+                "count": 1,
+                "item": "jeans"
+              },
+              {
+                "count": 1,
+                "item": "bandage"
+              }
+            ],
+            "kind": "fixed"
+          }
+        },
+        "f": "plank_floor",
+        "g": {
+          "groundLoot": {
+            "items": [
+              {
+                "count": 1,
+                "item": "glass_shards"
+              }
+            ],
+            "kind": "fixed"
+          }
+        },
+        "m": {
+          "groundLoot": {
+            "items": [
+              {
+                "count": 1,
+                "item": "rag"
+              },
+              {
+                "count": 1,
+                "item": "jeans"
+              },
+              {
+                "count": 1,
+                "item": "glass_shards"
+              },
+              {
+                "count": 1,
+                "item": "bandage"
+              }
+            ],
+            "kind": "fixed"
+          }
+        },
+        "p": "plank_wall",
+        "s": {
+          "groundLoot": {
+            "items": [
+              {
+                "count": 1,
+                "item": "glass_shards"
+              }
+            ],
+            "kind": "fixed"
+          }
+        }
+      },
+      "size": [16, 6, 10]
+    },
+    {
+      "id": "glass_route",
+      "layers": [
+        [
+          "ffffffffffff",
+          "ffffffffffff",
+          "ffffffffffff",
+          "ffffffffffff",
+          "ffffffffffff",
+          "ffffffffffff",
+          "ffffffffffff",
+          "ffffffffffff",
+          "ffffffffffff",
+          "ffffffffffff",
+          "ffffffffffff",
+          "ffffffffffff"
+        ],
+        [
+          "............",
+          ".....gg.....",
+          ".....gg.....",
+          ".....gg.....",
+          ".....gg.....",
+          ".....gg.....",
+          ".....gg.....",
+          ".....gg.....",
+          ".....gg.....",
+          ".....gg.....",
+          ".....gg.....",
+          "............"
+        ],
+        [
+          "............",
+          "............",
+          "............",
+          "............",
+          "............",
+          "............",
+          "............",
+          "............",
+          "............",
+          "............",
+          "............",
+          "............"
+        ],
+        [
+          "............",
+          "............",
+          "............",
+          "............",
+          "............",
+          "............",
+          "............",
+          "............",
+          "............",
+          "............",
+          "............",
+          "............"
+        ],
+        [
+          "............",
+          "............",
+          "............",
+          "............",
+          "............",
+          "............",
+          "............",
+          "............",
+          "............",
+          "............",
+          "............",
+          "............"
+        ],
+        [
+          "............",
+          "............",
+          "............",
+          "............",
+          "............",
+          "............",
+          "............",
+          "............",
+          "............",
+          "............",
+          "............",
+          "............"
+        ]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "palette": {
+        ".": "air",
+        "f": "plank_floor",
+        "g": {
+          "groundLoot": {
+            "items": [
+              {
+                "count": 1,
+                "item": "glass_shards"
+              }
+            ],
+            "kind": "fixed"
+          }
+        }
+      },
+      "size": [12, 6, 12]
+    },
+    {
+      "id": "clear_route",
+      "layers": [
+        [
+          "ffffffffffff",
+          "ffffffffffff",
+          "ffffffffffff",
+          "ffffffffffff",
+          "ffffffffffff",
+          "ffffffffffff",
+          "ffffffffffff",
+          "ffffffffffff",
+          "ffffffffffff",
+          "ffffffffffff",
+          "ffffffffffff",
+          "ffffffffffff"
+        ],
+        [
+          "............",
+          "............",
+          "............",
+          "............",
+          "............",
+          "............",
+          "............",
+          "............",
+          "............",
+          "............",
+          "............",
+          "............"
+        ],
+        [
+          "............",
+          "............",
+          "............",
+          "............",
+          "............",
+          "............",
+          "............",
+          "............",
+          "............",
+          "............",
+          "............",
+          "............"
+        ],
+        [
+          "............",
+          "............",
+          "............",
+          "............",
+          "............",
+          "............",
+          "............",
+          "............",
+          "............",
+          "............",
+          "............",
+          "............"
+        ],
+        [
+          "............",
+          "............",
+          "............",
+          "............",
+          "............",
+          "............",
+          "............",
+          "............",
+          "............",
+          "............",
+          "............",
+          "............"
+        ],
+        [
+          "............",
+          "............",
+          "............",
+          "............",
+          "............",
+          "............",
+          "............",
+          "............",
+          "............",
+          "............",
+          "............",
+          "............"
+        ]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "palette": {
+        ".": "air",
+        "f": "plank_floor",
+        "g": {
+          "groundLoot": {
+            "items": [
+              {
+                "count": 1,
+                "item": "glass_shards"
+              }
+            ],
+            "kind": "fixed"
+          }
+        }
+      },
+      "size": [12, 6, 12]
+    }
+  ]
+}

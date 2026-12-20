@@ -1,0 +1,28 @@
+{
+  "buoyancyClasses": [
+    {
+      "categories": ["tool", "weapon", "ammo"],
+      "id": "metal",
+      "liftPerGram": -0.85
+    },
+    {
+      "categories": ["battery"],
+      "id": "mineral",
+      "liftPerGram": -0.6
+    },
+    {
+      "categories": ["clothing", "bag"],
+      "id": "textile",
+      "liftPerGram": -0.3
+    },
+    {
+      "categories": ["food", "drink", "medical", "book", "note", "misc", "material", "light"],
+      "id": "provisions",
+      "liftPerGram": -0.1
+    },
+    {
+      "id": "wood",
+      "liftPerGram": 0.6
+    }
+  ]
+}

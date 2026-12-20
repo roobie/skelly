@@ -390,7 +390,7 @@ describe('one finished city plan', () => {
         expect(populationOf({ extraStragglers: 3 }).spawns.length).toBeGreaterThan(base);
       });
 
-      it('leaves no zombies or hordes when settlement pressure and authored markers are both off', () => {
+      it('leaves no actors or hordes when settlement pressure and authored markers are both off', () => {
         const { spawns, hordes } = populationOf({ settlementPressure: false, authoredMarkers: false });
         expect(spawns).toEqual([]);
         expect(hordes).toEqual([]);

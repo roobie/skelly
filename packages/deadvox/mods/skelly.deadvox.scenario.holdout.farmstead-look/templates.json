@@ -1,0 +1,31 @@
+{
+  "templates": [
+    {
+      "id": "farm_gravel_patch",
+      "layers": [
+        [
+          "gggggggggggg",
+          "gggggggggggg",
+          "gggggggggggg",
+          "gggggggggggg",
+          "gggggggggggg",
+          "gggggggggggg",
+          "gggggggggggg",
+          "gggggggggggg",
+          "gggggggggggg",
+          "gggggggggggg",
+          "gggggggggggg",
+          "gggggggggggg"
+        ]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "palette": {
+        "g": "gravel"
+      },
+      "size": [12, 1, 12]
+    }
+  ]
+}

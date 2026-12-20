@@ -1,6 +1,6 @@
 import type { FurnitureDef, ScreenText } from '@skelly/engine/content';
 import type { ReplayActionPayload } from '@skelly/engine/input';
-import { batteryCapacityMicrojoules, batteryEnergy, claimed } from '@skelly/engine/inventory';
+import { batteryCharge, chargerCells, claimed, type Item } from '@skelly/engine/inventory';
 import type { ReachSnapshot } from '@skelly/engine/sim';
 import { decimalText, fillText } from '@skelly/engine/text';
 import type { BlockEntity, SitePower } from '@skelly/engine/world';
@@ -15,23 +15,37 @@ export interface ChargerPanel {
 
 const loadActions = (
   entity: BlockEntity,
-  spec: NonNullable<FurnitureDef['charger']>,
+  def: FurnitureDef,
   reach: ReachSnapshot,
   text: ScreenText['charger'],
 ): ChargerPanel['actions'] => {
   const { inventory } = reach.player;
+  const cells = chargerCells(def);
   return reach.entries
-    .filter(({ item }) => spec.batteries.includes(item.type))
+    .filter(({ item }) => cells.includes(item.type))
     .map(({ item }) => ({
       label: fillText(text.load, { name: inventory.name(item) }),
       payload: {
         kind: 'inventory.move',
         itemUid: item.uid,
         count: 1,
-        target: { kind: 'furniture', entityUid: entity.uid, pocket: spec.pocket },
+        target: { kind: 'furniture', entityUid: entity.uid, pocket: def.charger!.pocket },
       },
     }));
 };
+
+/** A cell that cannot charge (a state that bypassed admission) can only be taken out. */
+const cellActions = (
+  entity: BlockEntity,
+  cell: { item: Item; chargeable: boolean },
+  reach: ReachSnapshot,
+  text: ScreenText['charger'],
+): ChargerPanel['actions'] => [
+  ...(cell.chargeable
+    ? [{ label: text.start, payload: { kind: 'charger.start', entityUid: entity.uid } } as const]
+    : []),
+  { label: text.collect, payload: { kind: 'inventory.to-hands', itemUid: cell.item.uid, feet: reach.feet } },
+];
 
 export const chargerPanel = (
   entity: BlockEntity,
@@ -40,36 +54,34 @@ export const chargerPanel = (
 ): ChargerPanel | undefined => {
   const id = power?.chargerId(entity);
   const { inventory } = reach.player;
-  const spec = inventory.entities.defOf(entity).charger;
+  const def = inventory.entities.defOf(entity);
+  const spec = def.charger;
   if (!(id && power?.chargers && spec && entity.searched)) {
     return undefined;
   }
-  const text = claimed(inventory.registry.ui, 'interface')!.screenText.charger;
+  const supply = power.control(entity)?.supply;
+  if (!supply) {
+    return undefined;
+  }
+  const { charger: text, consumerSupply } = claimed(inventory.registry.ui, 'interface')!.screenText;
   const battery = entity.pockets?.[spec.pocket]?.[0]?.item;
   const active = entity.charging !== undefined;
-  const full =
-    battery &&
-    batteryEnergy(inventory.registry, battery) === batteryCapacityMicrojoules(inventory.registry, battery.type);
+  const charge = battery && batteryCharge(inventory.registry, battery);
+  const full = charge !== undefined && charge.energy === charge.capacity;
   const remaining = power.chargers.remainingGameMilliseconds(id);
-  const actions: { label: string; payload: ReplayActionPayload }[] = [];
+  let actions: ChargerPanel['actions'];
   if (active) {
-    actions.push({ label: text.stop, payload: { kind: 'charger.stop', entityUid: entity.uid } });
+    actions = [{ label: text.stop, payload: { kind: 'charger.stop', entityUid: entity.uid } }];
   } else if (battery) {
-    if (!full) {
-      actions.push({ label: text.start, payload: { kind: 'charger.start', entityUid: entity.uid } });
-    }
-    actions.push({
-      label: text.collect,
-      payload: { kind: 'inventory.to-hands', itemUid: battery.uid, feet: reach.feet },
-    });
+    actions = cellActions(entity, { item: battery, chargeable: charge !== undefined && !full }, reach, text);
   } else {
-    actions.push(...loadActions(entity, spec, reach, text));
+    actions = loadActions(entity, def, reach, text);
   }
-  const workingStatus = power.network.isPowered(id) ? text.running : text.noPower;
   const idleStatus = full ? text.ready : text.idle;
+  const status = supply === 'powered' ? text.running : consumerSupply[supply];
   return {
     kind: 'meta',
-    status: active ? workingStatus : idleStatus,
+    status: supply === 'idle' ? idleStatus : status,
     ...(active && remaining !== undefined
       ? { remaining: fillText(text.remaining, { gameSeconds: decimalText(remaining / 1000) }) }
       : {}),

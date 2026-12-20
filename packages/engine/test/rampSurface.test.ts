@@ -315,7 +315,16 @@ describe('ramp length content', () => {
               strut: { rise: '+x', widthBlocks: 0.2 },
               rampLength: 1,
             }),
-            block('fixture_water', { solid: false, liquid: true, rampLength: 1 }),
+            block('fixture_water', {
+              solid: false,
+              liquid: {
+                pace: [0.8, 0.6, 0.4],
+                verticalMetresPerSimSecond: 1,
+                eyeClearanceMetres: 0.2,
+                surface: { shelf: { brightness: 1.2, pattern: 'rough' }, deep: { brightness: 0.6, pattern: 'none' } },
+              },
+              rampLength: 1,
+            }),
           ],
         },
       },

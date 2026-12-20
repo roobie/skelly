@@ -12,7 +12,7 @@ import {
   rampRayShape,
   slopeRiseAt,
 } from './rampSurface.ts';
-import type { RayAt, RayShape } from './raycast.ts';
+import { nearerOf, type RayAt, type RayShape } from './raycast.ts';
 import type { ChunkRead, ChunkSource } from './terrainRead.ts';
 import { MESH_REACH, type World } from './world.ts';
 
@@ -262,4 +262,4 @@ export const boxUnderSlope = (slopes: SlopeAt, low: Readonly<Vec3>, high: Readon
 export const slopeRays =
   (cells: RayAt, ground: RampGround): RayAt =>
   (x, y, z) =>
-    cells(x, y, z) || (ground.rayShapeAt(x, y, z) ?? false);
+    nearerOf(cells(x, y, z), ground.rayShapeAt(x, y, z) ?? false);

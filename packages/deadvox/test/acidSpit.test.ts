@@ -6,13 +6,13 @@ import { acidSpitWindupProgress } from '@skelly/engine/pose';
 import { dayPhaseAt, type PlayerSense } from '@skelly/engine/sim';
 import { makeScale, type SolidAt, type Vec3 } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
+import { ActorSystem } from './actorSystemFixture.ts';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { startupContent } from './baseRegistry.ts';
 import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { FISTS_MELEE } from './fixtures/unarmed.ts';
 import { physicsFor } from './playerFixture.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
-import { ActorSystem } from './zombieSystemFixture.ts';
 
 const { registry } = startupContent();
 const ACID = registry.actors.get('acid_zombie')!;
@@ -264,7 +264,7 @@ describe('acid spit', () => {
     expect(returning.actor.spitWindup + regained.releases.length).toBeGreaterThan(0);
   });
 
-  it('round-trips mid-wind-up state so the restored zombie releases the same aim', () => {
+  it('round-trips mid-wind-up state so the restored actor releases the same aim', () => {
     const h = harness(() => sensed(PLAYER_POS));
     const { id, actor } = spawn(h);
     frames(h.system, Math.floor(WIND_FRAMES / 2));

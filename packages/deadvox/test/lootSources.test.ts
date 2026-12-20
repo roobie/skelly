@@ -192,13 +192,13 @@ describe('loot source routing', () => {
     ground = true,
     full = false,
     drops = true,
-    zombieReady: actorReady = true,
+    actorReady = true,
     prepare,
   }: {
     ground?: boolean;
     full?: boolean;
     drops?: boolean;
-    zombieReady?: boolean;
+    actorReady?: boolean;
     prepare?: (scene: DropScene) => void;
   } = {}) => {
     const registry = fixtureRegistry();
@@ -320,7 +320,7 @@ describe('loot source routing', () => {
     ).toBe(true);
   });
 
-  it('lands zombie emissions beyond full first-ring piles on their connected level floor', () => {
+  it('lands actor emissions beyond full first-ring piles on their connected level floor', () => {
     const ring: Vec3[] = [];
     const f = actorDropScene({
       ground: false,
@@ -347,7 +347,7 @@ describe('loot source routing', () => {
     for (const { location } of emissions) {
       expect(location.kind).toBe('pile');
       if (location.kind !== 'pile') {
-        throw new Error('Zombie emission is not piled');
+        throw new Error('Actor emission is not piled');
       }
       const [x, y, z] = location.pile.pos;
       expect(ring.some((cell) => cell.every((value, axis) => value === location.pile.pos[axis]))).toBe(false);
@@ -387,8 +387,8 @@ describe('loot source routing', () => {
           return getBlock(x, y, z);
         });
       };
-      const withoutDrops = actorDropScene({ ground: false, drops: false, zombieReady: actorReady, prepare });
-      const f = actorDropScene({ ground: false, zombieReady: actorReady, prepare });
+      const withoutDrops = actorDropScene({ ground: false, drops: false, actorReady, prepare });
+      const f = actorDropScene({ ground: false, actorReady, prepare });
       expect([...f.session.inventory.items()].filter(({ item }) => [stock, f.severed].includes(item.type))).toEqual([]);
       expect([...f.session.inventory.piles.keys()]).toEqual(pilesBefore);
       expect(f.notice).not.toHaveBeenCalled();

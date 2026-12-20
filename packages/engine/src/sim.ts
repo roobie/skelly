@@ -128,7 +128,7 @@ export {
   skillActivityPracticeRate,
 } from './core/skillTraining.ts';
 export { insideStageArea, stageMarkArea, stageMarksAt } from './core/stageMarks.ts';
-export { applyStartState } from './core/startState.ts';
+export { applyStartState, startKitByOwner } from './core/startState.ts';
 export { type StorageStats, storageStats } from './core/storage.ts';
 export { strikeTerrain } from './core/terrainStrike.ts';
 export {

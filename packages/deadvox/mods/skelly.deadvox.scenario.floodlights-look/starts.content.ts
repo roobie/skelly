@@ -63,7 +63,7 @@ export default {
         id: 'floodlights_look',
         site: 'floodlights_look',
         startTimeGameTimeOfDay: day.midnightGameTimeOfDay,
-        switchedOn: [{ furniture: 'fuel_generator', at: [-20, 43, -100] }],
+        switches: [{ furniture: 'fuel_generator', at: [-20, 43, -100], enabled: true }],
       }),
     ),
   ],

@@ -104,7 +104,7 @@ export const FixedLootOverride = strictObject({
   lootTier: optional(LootTierSchema),
   /** Template-local furniture anchor in half-metre block cells. */
   at: tuple([Count, Count, Count]),
-  items: pipe(array(FixedLootItem), nonEmpty('needs at least one fixed item')),
+  items: pipe(array(omit(FixedLootItem, ['charging'])), nonEmpty('needs at least one fixed item')),
 });
 
 const LayoutBuilding = strictObject({
@@ -126,6 +126,8 @@ const LayoutBuilding = strictObject({
    * "Wiring".
    */
   grid: optional(Id),
+  /** No wiring reaches the building's powered pieces while they stand as placed, as in a yard no one connected. */
+  wired: optional(literal(false)),
   /** The lot stands in water on purpose, so the flooded-lot check skips it. */
   overWater: optional(vBoolean()),
 });
@@ -188,7 +190,7 @@ const ShowroomSchema = strictObject({
       /** A full share starts a retained standing ruin, so a fixture can inspect its surviving internals. */
       wear: optional(Fraction),
       /** The slot's fixture stock. */
-      items: optional(pipe(array(omit(FixedLootItem, ['key'])), nonEmpty())),
+      items: optional(pipe(array(omit(FixedLootItem, ['key', 'charging'])), nonEmpty())),
     }),
   ),
   /** How far in front of a prop a focus spawn stands. */

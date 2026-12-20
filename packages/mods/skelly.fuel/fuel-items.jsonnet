@@ -9,6 +9,7 @@
       id: 'gas_canister',
       name: 'Gas cartridge',
       category: 'misc',
+      buoyancy: 'metal',
       model: 'gas_canister',
       size: [1, 2],
       stack: 2,

@@ -39,6 +39,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "spent_case_308_h_winchester",
       "model": "case_308_h_winchester",

@@ -59,6 +59,20 @@ local rockColors = {
       patternColors: rockColors,
     }),
     block('sand', 'Sand', '#d6c68f', 'soil', 'sand', { pattern: 'noise', weatherable: false }),
-    block('water', 'Water', '#3b6e8f', 'liquid', 'wade', { solid: false, opaque: false, liquid: true, weatherable: false }),
+    block('gravel', 'Gravel', '#9a9388', 'soil', 'stone', { pattern: 'noise', weatherable: false }),
+    block('water', 'Water', '#3b6e8f', 'liquid', 'wade', {
+      solid: false,
+      opaque: false,
+      weatherable: false,
+      liquid: {
+        pace: [0.7, 0.5, 0.32],
+        verticalMetresPerSimSecond: 1,
+        eyeClearanceMetres: 0.25,
+        surface: {
+          shelf: { brightness: 1.35, pattern: 'noise' },
+          deep: { brightness: 0.72, pattern: 'none' },
+        },
+      },
+    }),
   ],
 }

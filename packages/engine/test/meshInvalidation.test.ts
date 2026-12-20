@@ -20,7 +20,7 @@ const init: MesherInit = {
   patterns: new Uint8Array(4),
   weatherable: new Uint8Array(4),
   wireMeshes: [],
-  liquids: new Uint8Array(4),
+  liquids: [],
   fencePosts: [],
   occluders: new Uint8Array([0, 1, 1, 1]),
   rampBlocks,

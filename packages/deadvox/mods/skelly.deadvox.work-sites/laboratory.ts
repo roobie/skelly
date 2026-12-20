@@ -37,7 +37,24 @@ const reagentBench = (facing: Face) =>
     },
   });
 
+const surveyor = t.spawn('surveyor_shambler');
+
 export const briefs: BuildingBrief[] = [
+  {
+    ...brief,
+    id: 'survey_office',
+    plot: { along: 12, depth: 10 },
+    styles: ['work_site_render'],
+    program: {
+      records: {
+        purpose: 'A drawing board in the light of both windows, with the district index and map shelves behind it.',
+        serves: ['storage'],
+      },
+    },
+    references: ['Rural district land offices of the 1980s, with flat plan drawers and a paper card index.'],
+    facade: 'A rendered office with a pair of windows round one corner and a pale board over the offset door.',
+    cover: 'The low plan chest leaves the files in sight from the entrance.',
+  },
   {
     ...brief,
     id: 'field_laboratory',
@@ -102,6 +119,40 @@ export const briefs: BuildingBrief[] = [
 ];
 
 export const sites: Site[] = [
+  // The drawing board and the plan chest by the windows, the card files and the map shelf along the back wall: what a
+  // district's laboratories left of the trade's records, with no bench in it.
+  kit.site({
+    sign: { title: 'FIELD SURVEY', text: 'District maps and records.', width: 6, color: '#e9e4d6' },
+    ...site('laboratory_survey_office', 'survey_office', 'Tier1', ['work_site_render']),
+    entrance: [9, 3],
+    storeys: [
+      {
+        id: 'ground',
+        rooms: { records: [6, 6] },
+        plan: [
+          ',,,,,,,::::,',
+          '##WWW###DD##',
+          '#pppp...__.#',
+          'Vpppp...__.#',
+          'Vpppp...__.#',
+          'V.________.#',
+          '#.________.#',
+          '#....z.....#',
+          '#.KKK.SSSS.#',
+          '############',
+        ],
+      },
+    ],
+    legend: {
+      D: t.door(),
+      W: t.window(),
+      V: t.window('w'),
+      p: t.stocked('site_plan_table', 2, 'site_survey_stock', 's'),
+      K: t.thing('medical_card_file', 2),
+      S: t.shelf('site_survey_stock'),
+      z: surveyor,
+    },
+  }),
   // Laboratory benches down both long walls, the cold and the power at the far end.
   kit.site({
     sign: { title: 'FIELD STATION', text: 'Samples in the cold box by the door.', width: 6, color: '#e9e4d6' },

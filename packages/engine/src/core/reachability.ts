@@ -19,7 +19,7 @@ interface RecipeDiagnostic {
 }
 
 /** Walk only positive-probability, positive-count loot, once per table. */
-const addLoot = (registry: Registry, roots: ReadonlySet<string>): Set<string> => {
+export const addLoot = (registry: Registry, roots: ReadonlySet<string>): Set<string> => {
   const items = new Set<string>();
   const visited = new Set<string>();
   const visit = (id: string) => {

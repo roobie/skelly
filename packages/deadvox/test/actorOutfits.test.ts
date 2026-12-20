@@ -221,18 +221,18 @@ describe('population outfit sources', () => {
   });
   it('keeps horde members’ creation outfits after moving and saves no horde source', async () => {
     const world = runtime();
-    world.zombies.releaseHorde('outfit-fixture', type, {
+    world.actors.releaseHorde('outfit-fixture', type, {
       center: [100, 3, 100],
       count: 3,
       target: [120, 3, 100],
       outfitMix: mix,
     });
-    const members = [...world.zombies.store.entries()].filter(([, actor]) => actor.agent?.hordeId === 'outfit-fixture');
+    const members = [...world.actors.store.entries()].filter(([, actor]) => actor.agent?.hordeId === 'outfit-fixture');
     const support = new Set(registry.outfitMixes.get(mix)!.entries.map((entry) => entry.outfit));
     const outfits = new Map(members.map(([id, actor]) => [id, actor.outfit]));
     const positions = new Map(members.map(([id, actor]) => [id, [...actor.body.pos]]));
     for (let step = 0; step < 20; step++) {
-      world.zombies.tickBackground(1, step);
+      world.actors.tickBackground(1, step);
     }
     expect(
       members.some(([id, actor]) => actor.body.pos.some((value, axis) => value !== positions.get(id)![axis])),
@@ -276,7 +276,7 @@ describe('one actor outfit draw', () => {
     const eligibility = decoded.snapshot.world.actorSpawnEligibility;
     expect(eligibility.instances[0]!.spawn.outfitMix).toBe(mix);
     const world = runtime();
-    const existing = new Set([...world.zombies.store.entries()].map(([id]) => id));
+    const existing = new Set([...world.actors.store.entries()].map(([id]) => id));
     const spawner = new ActorSpawner();
     spawner.restoreState(decoded.snapshot.world.spawned);
     spawner.restoreEligibility(eligibility, (id) => registry.actors.has(id));
@@ -285,10 +285,10 @@ describe('one actor outfit draw', () => {
       cz: column,
       site: { actorsIn: () => [] },
       registry,
-      actors: world.zombies,
+      actors: world.actors,
     });
-    spawner.advance({ calendar: 0, registry, actors: world.zombies });
-    const spawned = [...world.zombies.store.entries()].filter(([id]) => !existing.has(id));
+    spawner.advance({ calendar: 0, registry, actors: world.actors });
+    const spawned = [...world.actors.store.entries()].filter(([id]) => !existing.has(id));
     expect(spawned).toHaveLength(1);
     expect(spawned[0]![1].outfit).toBe(outfit);
     expect(spawner.snapshotEligibility().members).toEqual([]);
@@ -315,8 +315,8 @@ describe('one actor outfit draw', () => {
         carried: definitions.actorOutfits[0]!.carried,
       }),
     });
-    const id = world.zombies.add(type, [100, 3, 100], undefined, mix);
-    const actor = world.zombies.store.get(id)!;
+    const id = world.actors.add(type, [100, 3, 100], undefined, mix);
+    const actor = world.actors.store.get(id)!;
     expect(actor.outfit).toBe(outfit);
     expect(actor.worn).toEqual({});
     const stock = actor.carry[0]!;
@@ -329,8 +329,8 @@ describe('one actor outfit draw', () => {
   it('dresses a non-humanoid in the items its slots admit', () => {
     const world = runtime();
     const marker = compileTemplate(registry, registry.templates.get('fixture_non_humanoid')!).spawns[0]!;
-    const id = world.zombies.add(registry.actors.get(marker.actor)!, [100, 3, 100], undefined, marker.outfitMix);
-    const actor = world.zombies.store.get(id)!;
+    const id = world.actors.add(registry.actors.get(marker.actor)!, [100, 3, 100], undefined, marker.outfitMix);
+    const actor = world.actors.store.get(id)!;
     expect(actor.outfit).toBe(outfit);
     expect(actor.worn[slot]?.type).toBe('jacket');
     expect(actor.worn[trouserSlot]?.type).toBe('jeans');
@@ -339,8 +339,8 @@ describe('one actor outfit draw', () => {
   it('allocates no item for a missing slot and keeps the rest of the kit', () => {
     const world = runtime();
     const { next } = world.inventory.factory;
-    const id = world.zombies.add({ ...nonHumanoid, wearSlots: [slot] }, [100, 3, 100], undefined, mix);
-    const actor = world.zombies.store.get(id)!;
+    const id = world.actors.add({ ...nonHumanoid, wearSlots: [slot] }, [100, 3, 100], undefined, mix);
+    const actor = world.actors.store.get(id)!;
     expect(actor.worn[trouserSlot]).toBeUndefined();
     expect(actor.worn[slot]?.type).toBe('jacket');
     expect(actor.carry.map((item) => item.type)).toEqual(['bandage']);
@@ -364,15 +364,13 @@ describe('one actor outfit draw', () => {
       [103, 3, 100],
       [106, 3, 100],
     ] as [number, number, number][]) {
-      expect(support.has(world.zombies.store.get(world.zombies.add(type, position, undefined, mix))!.outfit!)).toBe(
-        true,
-      );
+      expect(support.has(world.actors.store.get(world.actors.add(type, position, undefined, mix))!.outfit!)).toBe(true);
     }
     const onlyEmpty = runtime({
       ...registry,
       outfitMixes: new Map([[mix, { id: mix, entries: [{ outfit: empty, weight: 1 }] }]]),
     });
-    const actor = onlyEmpty.zombies.store.get(onlyEmpty.zombies.add(type, [100, 3, 100], undefined, mix))!;
+    const actor = onlyEmpty.actors.store.get(onlyEmpty.actors.add(type, [100, 3, 100], undefined, mix))!;
     expect(actor.outfit).toBe(empty);
     expect(actor.carry).toEqual([]);
     expect(actor.worn).toEqual({});
@@ -383,12 +381,12 @@ describe('one actor outfit draw', () => {
     const streams = vi.spyOn(Rng, 'stream');
     let nakedId: number;
     try {
-      nakedId = naked.zombies.add(type, [100, 3, 100]);
+      nakedId = naked.actors.add(type, [100, 3, 100]);
       expect(streams.mock.calls.some(([, name]) => outfitStreams.test(name))).toBe(false);
     } finally {
       streams.mockRestore();
     }
-    const dressedId = dressed.zombies.add(type, [100, 3, 100], undefined, mix);
+    const dressedId = dressed.actors.add(type, [100, 3, 100], undefined, mix);
     const bare = capture(naked).world.actors.actors.find((entry) => entry.id === nakedId)!.actor;
     const equipped = capture(dressed).world.actors.actors.find((entry) => entry.id === dressedId)!.actor;
     const { worn: _bareWorn, carry: _bareCarry, outfit: _bareOutfit, ...bareBody } = bare;
@@ -400,11 +398,11 @@ describe('one actor outfit draw', () => {
   });
   it('keeps saved items on actors and bodies after their slots and outfit recipes change', async () => {
     const world = runtime();
-    const id = world.zombies.add(nonHumanoid, [100, 3, 100], undefined, mix);
-    const other = world.zombies.add(nonHumanoid, [103, 3, 100], undefined, mix);
-    const jacket = world.zombies.store.get(id)!.worn[slot]!;
-    const otherJacket = world.zombies.store.get(other)!.worn[slot]!;
-    world.zombies.injureVitals(other, Number.MAX_SAFE_INTEGER);
+    const id = world.actors.add(nonHumanoid, [100, 3, 100], undefined, mix);
+    const other = world.actors.add(nonHumanoid, [103, 3, 100], undefined, mix);
+    const jacket = world.actors.store.get(id)!.worn[slot]!;
+    const otherJacket = world.actors.store.get(other)!.worn[slot]!;
+    world.actors.injureVitals(other, Number.MAX_SAFE_INTEGER);
     const body = [...world.inventory.deadBodies.values()].find((record) => record.sourceActorId === other)!;
     const saved = capture(world);
     const changed = {
@@ -420,7 +418,7 @@ describe('one actor outfit draw', () => {
     const streams = vi.spyOn(Rng, 'stream');
     try {
       const restored = createRuntime(decoded.snapshot, false, undefined, { registry: changed });
-      const actor = restored.zombies.store.get(id)!;
+      const actor = restored.actors.store.get(id)!;
       expect(actor.outfit).toBe(outfit);
       expect(actor.worn[slot]?.uid).toBe(jacket.uid);
       expect(restored.inventory.deadBodies.get(body.id)!.worn[slot]?.uid).toBe(otherJacket.uid);
@@ -436,7 +434,7 @@ describe('one actor outfit draw', () => {
   });
   it('includes loose actor stock in the shared UID uniqueness guard', () => {
     const world = runtime();
-    const id = world.zombies.add(type, [100, 3, 100], undefined, mix);
+    const id = world.actors.add(type, [100, 3, 100], undefined, mix);
     const duplicate = structuredClone(capture(world));
     duplicate.character.inventory.hands.left = duplicate.world.actors.actors.find((entry) => entry.id === id)!.actor
       .carry[0]!;
@@ -492,7 +490,7 @@ describe('one actor outfit draw', () => {
         cz: toChunk(spawn.position[2] / 0.5),
         site,
         registry: content,
-        actors: world.zombies,
+        actors: world.actors,
       });
     }
     const resolved = layout.actors.map((spawn) => {

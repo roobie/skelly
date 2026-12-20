@@ -641,7 +641,7 @@ describe('acid puddle', () => {
     expect(h.session.sim.actions.startWait()).toBeUndefined();
   });
 
-  it.each(['site', 'spit'])('burns a shambler but not an acid-immune zombie: %s', (source) => {
+  it.each(['site', 'spit'])('burns a shambler but not an acid-immune actor: %s', (source) => {
     const h = source === 'site' ? runtime(undefined, 71, false, { spill: poolAt(2, 3) }) : missedSpit();
     const { pos } = h.session.actors.acidDisks[0]!;
     const ordinary = h.session.actorStore.get(h.session.actors.add(shambler, [...pos]))!;

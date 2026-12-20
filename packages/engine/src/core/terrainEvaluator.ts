@@ -157,20 +157,23 @@ export function createTerrainEvaluator(plan: TerrainPlan) {
       seed,
     } = ground.data;
     const { onPlot } = ground;
+    const mixed = Object.entries(vegetation.regionProfiles).flatMap(([id, profile]) => (profile.mix ? [id] : []));
+    // One sampler serves both: the mosaic asks only whether a point is in its own mixed class.
+    const surfaceClassAt = cover.classAmong(new Set([...surfaces.keys(), ...mixed]));
     const mix = createCoverMix({
       seed,
       vegetation,
-      classAt: cover.classAt,
+      classAt: surfaceClassAt,
       blockOf: (name) => mixSurfaces.get(name)!,
     });
     surface.biome = (x, z) => {
       const xm = (x + 0.5) * s;
       const zm = (z + 0.5) * s;
-      if (xm < bounds.x0 || xm >= bounds.x1 || zm < bounds.z0 || zm >= bounds.z1 || onPlot(xm, zm)) {
+      if (xm < bounds.x0 || xm >= bounds.x1 || zm < bounds.z0 || zm >= bounds.z1) {
         return;
       }
-      const id = cover.classAt(xm, zm);
-      if (id === undefined) {
+      const id = surfaceClassAt(xm, zm);
+      if (id === undefined || onPlot(xm, zm)) {
         return;
       }
       return mix.has(id) ? mix.topAt(id, xm, zm) : surfaces.get(id);

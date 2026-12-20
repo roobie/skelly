@@ -43,7 +43,7 @@ export const damageResponse = (responses: Readonly<Record<string, number>>, kind
   return response;
 };
 /** Contacts that meet a content-chosen wear slot before the region's outermost one. */
-export const TOUCHES = ['ground', 'hand'] as const;
+export const TOUCHES = ['ground', 'hand', 'sole'] as const;
 export type Touch = (typeof TOUCHES)[number];
 const INFECTION_STAGES = ['none', 'early', 'advanced', 'resolved'] as const;
 type InfectionStage = (typeof INFECTION_STAGES)[number];

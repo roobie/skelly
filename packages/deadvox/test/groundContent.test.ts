@@ -179,6 +179,12 @@ describe('cover mixes', () => {
   };
 
   const walkable = [ground('fixture_ground'), ground('fixture_fallback'), ground('fixture_layer')];
+  const liquid = {
+    pace: [0.8, 0.6, 0.4],
+    verticalMetresPerSimSecond: 1,
+    eyeClearanceMetres: 0.2,
+    surface: { shelf: { brightness: 1.2, pattern: 'rough' }, deep: { brightness: 0.6, pattern: 'none' } },
+  } as Block['liquid'];
   const walking = (issues: string[]) => issues.filter((issue) => issue.includes(Profile));
 
   it('accept surfaces that walk as the class surface does', () => {
@@ -198,7 +204,7 @@ describe('cover mixes', () => {
   it.each([
     ['eases rises differently', { rampLength: 4 }, 'must ease rises'],
     ['is not solid', { solid: false }, 'must be solid'],
-    ['is shaped differently', { liquid: true }, 'must be shaped'],
+    ['is shaped differently', { liquid }, 'must be shaped'],
   ] as const)('refuse a mix surface that %s from the class surface', (_what, change, message) => {
     const issues = issuesAfter([...walkable.slice(0, 2), ground('fixture_layer', change)], unchanged);
     expect(walking(issues).filter((issue) => issue.includes(message))).toHaveLength(1);

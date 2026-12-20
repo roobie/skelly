@@ -1,6 +1,7 @@
 {
   "items": [
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "ballast_weight",
       "model": "gearbox_truck",
@@ -22,6 +23,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "classic_4x4_front_axle_crossmember",
       "model": "classic_4x4_front_axle",
@@ -47,6 +49,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "classic_4x4_rear_axle_crossmember",
       "model": "classic_4x4_rear_axle",
@@ -72,6 +75,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "twin_front_strut",
       "model": "front_strut",
@@ -97,6 +101,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "rear_strut",
       "model": "front_strut",
@@ -822,6 +827,10 @@
           "at": [0, 0, 0],
           "finish": "paint-sand",
           "id": "shell",
+          "openings": {
+            "front_door_far": "front_door_far",
+            "front_door_near": "front_door_near"
+          },
           "part": "classic_4x4_shell",
           "supportedBy": ["chassis"]
         },
@@ -2142,6 +2151,10 @@
           "at": [0, 0, 0],
           "finish": "paint-sand",
           "id": "shell",
+          "openings": {
+            "front_door_far": "front_door_far",
+            "front_door_near": "front_door_near"
+          },
           "part": "classic_4x4_shell",
           "supportedBy": ["chassis"]
         },
@@ -2710,6 +2723,10 @@
           "at": [0, 0, 0],
           "finish": "paint-sand",
           "id": "shell",
+          "openings": {
+            "front_door_far": "front_door_far",
+            "front_door_near": "front_door_near"
+          },
           "part": "classic_4x4_shell",
           "supportedBy": ["chassis"]
         },
@@ -3321,6 +3338,12 @@
           "at": [0, 0, 0],
           "finish": "paint-fde",
           "id": "hull",
+          "openings": {
+            "front_door_far": "front_door_far",
+            "front_door_near": "front_door_near",
+            "rear_door_far": "rear_door_far",
+            "rear_door_near": "rear_door_near"
+          },
           "part": "light_tactical_vehicle_hull",
           "supportedBy": ["frame"]
         },
@@ -3684,6 +3707,10 @@
           "at": [0, 0, 0],
           "finish": "paint-olive",
           "id": "cab",
+          "openings": {
+            "door_far": "door_far",
+            "door_near": "door_near"
+          },
           "part": "military_truck_cab",
           "supportedBy": ["chassis"]
         },
@@ -4215,6 +4242,10 @@
           "at": [0, 0, 0],
           "finish": "paint-olive",
           "id": "cab",
+          "openings": {
+            "door_far": "door_far",
+            "door_near": "door_near"
+          },
           "part": "military_truck_cab",
           "supportedBy": ["chassis"]
         },
@@ -4759,6 +4790,10 @@
           "at": [0, 0, 0],
           "finish": "paint-olive",
           "id": "roof",
+          "openings": {
+            "driver_hatch": "driver_hatch",
+            "troop_hatch": "troop_hatch"
+          },
           "part": "cv9040_hull_roof",
           "supportedBy": ["side_near", "side_far"]
         },
@@ -4780,6 +4815,10 @@
           "at": [0, 1.7, -0.20000000000000001],
           "finish": "paint-olive",
           "id": "turret",
+          "openings": {
+            "commander_hatch": "commander_hatch",
+            "gunner_hatch": "gunner_hatch"
+          },
           "part": "cv9040_turret_core",
           "supportedBy": ["turret_ring"]
         },
@@ -4941,7 +4980,7 @@
           "supportedBy": ["belly"]
         },
         {
-          "at": [0.54000000000000004, 1.6509999999999998, 1.3600000000000001],
+          "at": [0.54000000000000004, 1.6509999999999998, 1.24],
           "finish": "paint-olive",
           "id": "driver_hatch",
           "part": "cv9040_driver_hatch",
@@ -5359,6 +5398,9 @@
           "at": [0, 0, 0],
           "finish": "paint-olive",
           "id": "rear",
+          "openings": {
+            "rear_door": "rear_door"
+          },
           "part": "cv9040_hull_rear",
           "supportedBy": ["belly"]
         },
@@ -5564,6 +5606,13 @@
           "at": [0, 0, 0],
           "finish": "paint-olive",
           "id": "hull",
+          "openings": {
+            "cab_door_far": "cab_door_far",
+            "cab_door_near": "cab_door_near",
+            "rear_door": "rear_door",
+            "side_door_far": "side_door_far",
+            "side_door_near": "side_door_near"
+          },
           "part": "cab_over_field_car_hull",
           "supportedBy": ["frame"]
         },

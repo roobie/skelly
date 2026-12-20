@@ -50,6 +50,7 @@ import { baseRegistry } from './baseRegistry.ts';
 import { vehicleLockerStart } from './browser/vehicle-locker-flow.mjs';
 import { buildFixtureRegistry as buildRegistry } from './economyFixtures.ts';
 import { fixtureActorFigures } from './fixtures/actorFigures.ts';
+import { fixtureLiquid } from './fixtures/liquidBlock.ts';
 import { parkedVehicleSources } from './fixtures/parkedVehicles.ts';
 import { terrainFor } from './fixtures/terrain.ts';
 import { sweepGroup } from './sweeps.ts';
@@ -340,7 +341,7 @@ const layoutValidationBase = [
         return actor;
       }),
       actorFigures: fixtureActorFigures(...[...layoutActorIds].map((id) => registry.actors.get(id)!)),
-      // The zombies' blows and bashes name the strikes that own their damage.
+      // The actors' blows and bashes name the strikes that own their damage.
       meleeClasses: [
         ...new Set(
           [...layoutActorIds].flatMap((id) => {
@@ -350,7 +351,7 @@ const layoutValidationBase = [
           }),
         ),
       ].map((id) => structuredClone(registry.meleeClasses.get(id)!)),
-      // The zombies name the tool quality that dismembers them, so one tool has to have it.
+      // The actors name the tool quality that dismembers them, so one tool has to have it.
       items: [
         {
           id: 'layout_blade',
@@ -388,7 +389,7 @@ const layoutValidationBase = [
               material?: unknown;
             }) => block,
           ),
-        { id: 'validation_water', name: 'Water', color: '#123456', solid: false, opaque: false, liquid: true },
+        { id: 'validation_water', name: 'Water', color: '#123456', solid: false, opaque: false, liquid: fixtureLiquid },
       ],
       layouts: baseLayoutIds.map(validationLayout),
     },
