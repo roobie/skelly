@@ -2,9 +2,9 @@
 // as the unit tests do; the product dev server and build never load this module. See
 // `docs/decisions/0009-content-defined-products.md`, "Package boundaries".
 import { createServer as createNetServer } from 'node:net';
-import process from 'node:process';
 import { stripVTControlCharacters } from 'node:util';
 import { createLogger, createServer, defaultClientConditions, defaultServerConditions, mergeConfig } from 'vite';
+import { writeEvidence } from './stage-evidence.mjs';
 import { onStageExit } from './stage-exit.mjs';
 
 /**
@@ -72,10 +72,8 @@ const serverLog = [];
 
 /** Writes out the info-level log every stage server kept, for a failure. */
 export const flushStageServerLog = () => {
-  for (const line of serverLog) {
-    process.stderr.write(`STAGE_SERVER_LOG ${line}\n`);
-  }
-  serverLog.length = 0;
+  const lines = serverLog.splice(0);
+  writeEvidence(lines.map((line) => `STAGE_SERVER_LOG ${line}\n`).join(''));
 };
 onStageExit((failed) => {
   if (failed) {
@@ -152,12 +150,14 @@ const freePort = (host) =>
 /**
  * Vite writes the port it is configured with into the page's HMR client before it listens, so port 0 would point
  * the client's fallback socket at `ws://host:0`, which a browser refuses, and a page that missed its first socket
- * would never reconnect. A stage that asks for any free port therefore gets one chosen before Vite starts, held
- * strictly so a lost race fails loudly instead of serving on a port the client does not know.
+ * would never reconnect. A stage that asks for any free port therefore gets one chosen before Vite starts. Another
+ * process can still take it before Vite binds; `strictPort` turns that race into a loud failure instead of a server
+ * on a port the client does not know. A config for another revision's Vite takes it too, so every stage server
+ * chooses its port the same way.
  * @param {InlineConfig} config
  * @returns {Promise<InlineConfig>}
  */
-const withChosenPort = async (config) =>
+export const withChosenPort = async (config) =>
   config.server?.port === 0 && !config.server.middlewareMode
     ? mergeConfig(config, {
         server: {

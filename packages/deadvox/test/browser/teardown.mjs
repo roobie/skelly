@@ -1,5 +1,5 @@
 // The reason is in `docs/browser-ci.md`, "Failure-only stage evidence".
-import process from 'node:process';
+import { describeError, writeEvidence } from './stage-evidence.mjs';
 
 // The bound only has to end a wedged close well inside a stage's CI step; an ordinary close is far shorter.
 const STEP_BOUND_MS = 30_000;
@@ -24,7 +24,7 @@ export const boundedTeardown = async (steps, boundMs = STEP_BOUND_MS) => {
         .then(
           () => 'done',
           (error) => {
-            process.stderr.write(`STAGE_TEARDOWN_FAILURE ${name}: ${String(error)}\n`);
+            writeEvidence(`STAGE_TEARDOWN_FAILURE ${name}: ${describeError(error)}\n`);
             return 'failed';
           },
         ),
@@ -34,7 +34,7 @@ export const boundedTeardown = async (steps, boundMs = STEP_BOUND_MS) => {
     ]);
     clearTimeout(timer);
     if (outcome === 'hung') {
-      process.stderr.write(`STAGE_TEARDOWN_TIMEOUT ${name} did not finish within ${boundMs} ms\n`);
+      writeEvidence(`STAGE_TEARDOWN_TIMEOUT ${name} did not finish within ${boundMs} ms\n`);
       hung.push(name);
     }
   }

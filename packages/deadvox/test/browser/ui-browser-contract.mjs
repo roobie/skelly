@@ -18,6 +18,7 @@ import { cdpKey, pressAction, pressCdpAction } from './input-actions.mjs';
 import { dispatchMenuPointerClick, dispatchMenuPointerMove, pressWithDrawnCursor } from './menu-pointer.mjs';
 import { assertFixtureMods, assertOptInModIdentity, selectFixtureMods } from './mods-startup.mjs';
 import { createPageTransportLog } from './pageTransportLog.mjs';
+import { collectEvidence, writeEvidence } from './stage-evidence.mjs';
 import { browserStageArgs, browserStageMode, browserStageUrl } from './stage-mode.mjs';
 import { createStageServer, flushStageServerLog, listeningPort } from './stageServer.mjs';
 import { boundedTeardown } from './teardown.mjs';
@@ -135,6 +136,7 @@ let stagePage;
 let stageOrigin;
 /** @type {string | undefined} */
 let stageUrl;
+/** @type {{ renderMode: string; webglContextRequests: string[] } | undefined} */
 let graphics;
 /** @type {string[]} */
 let hungTeardown = [];
@@ -322,11 +324,7 @@ try {
     }
   });
   await transportLog.watchPage('stage', page, await context.newCDPSession(page));
-  let openedPages = 0;
-  context.on('page', (opened) => {
-    openedPages += 1;
-    void transportLog.watchPage(`opened ${openedPages}`, opened);
-  });
+  transportLog.watchOpenedPages('opened', context);
   const browserCdp = await context.newCDPSession(page);
   stageCdp = browserCdp;
   discovery.phase = 'Page navigation';
@@ -2643,6 +2641,7 @@ try {
     });
   const debugContext = await browser.newContext();
   const debugPage = await debugContext.newPage();
+  await transportLog.watchPage('debug', debugPage, await debugContext.newCDPSession(debugPage));
   await debugPage.goto(debugModUrl());
   await debugPage.locator('#mods-start').waitFor();
   await debugPage.locator('#mods-screen input[type=file]').setInputFiles({
@@ -3349,35 +3348,38 @@ try {
     'UI browser contract passed: container drag/drop, pointer-locked menus, cursor clicks/focus, combo box choice without blur, spawn count, V status, audio volume persistence, unlock, menu/browser keys, inventory stats, review map seed and site steps, review map destination pin and layer switch, review map refused and crowded asks, review map seed sweep and outlier link, review map loot report tab and JSON download, review map item search requirements.\n',
   );
 } catch (error) {
-  // The evidence is written before teardown, which can hang, and a fault in writing it must not replace `error`.
-  try {
-    if (viteDiagnostics.state !== 'listening') {
-      viteDiagnostics.error = inspect(error, { depth: 3 });
-    }
-    process.stderr.write(
-      `UI_LAUNCH_FAILURE ${JSON.stringify({
-        error: inspect(error, { depth: 5 }),
-        launcher: 'playwright-managed-cdp-pipe',
-        browserVersion: browser?.version(),
-        graphicsArgs,
-        graphics,
-        stageUrl,
-        discovery,
-        vite: viteDiagnostics,
-        browser: {
-          connected: browser?.isConnected(),
-          version: browser?.version(),
-          requestedArgs: launchArgs,
-        },
-        page: { url: stagePage?.url(), errors: pageErrors },
-      })}\n`,
-    );
-    process.stderr.write(transportLog.format());
-    flushStageServerLog();
-    flushChromiumDebugOutput();
-  } catch (reportError) {
-    process.stderr.write(`UI_FAILURE_REPORT_ERROR ${inspect(reportError)}\n`);
-  }
+  // The evidence is written before teardown, which can hang, and no fault in writing it may replace `error`.
+  collectEvidence([
+    [
+      'launch failure',
+      () => {
+        if (viteDiagnostics.state !== 'listening') {
+          viteDiagnostics.error = inspect(error, { depth: 3 });
+        }
+        writeEvidence(
+          `UI_LAUNCH_FAILURE ${JSON.stringify({
+            error: inspect(error, { depth: 5 }),
+            launcher: 'playwright-managed-cdp-pipe',
+            browserVersion: browser?.version(),
+            graphicsArgs,
+            graphics,
+            stageUrl,
+            discovery,
+            vite: viteDiagnostics,
+            browser: {
+              connected: browser?.isConnected(),
+              version: browser?.version(),
+              requestedArgs: launchArgs,
+            },
+            page: { url: stagePage?.url(), errors: pageErrors },
+          })}\n`,
+        );
+      },
+    ],
+    ['page transport log', () => writeEvidence(transportLog.format())],
+    ['stage server log', flushStageServerLog],
+    ['browser log', flushChromiumDebugOutput],
+  ]);
   throw error;
 } finally {
   hungTeardown = await boundedTeardown([
