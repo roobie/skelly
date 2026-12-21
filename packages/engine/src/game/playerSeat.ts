@@ -5,7 +5,7 @@ import { raycast, type SolidAt } from '../core/raycast.ts';
 import type { VehicleInstances } from '../core/vehicleInstances.ts';
 import { applyPose, boxCorners } from '../core/vehiclePose.ts';
 import { blockingBoxes, buildFramePose, projectBuild } from '../core/vehicleProjection.ts';
-import { passageBlocked, type SeatRoute, seatRoute } from '../core/vehicleRoute.ts';
+import { openingBlocked, type SeatRoute, seatRoute } from '../core/vehicleRoute.ts';
 import { driverSeatOf, type SeatPlace, seatPlaceOf, type VehicleSeat } from '../core/vehicleSeat.ts';
 import type { EntryRefusal, RouteRefusal } from './seatAdmission.ts';
 
@@ -28,6 +28,8 @@ export interface PlayerSeatOptions {
   readonly solidExceptVehicle: (vehicleId: number, x: number, y: number, z: number) => boolean;
   /** Whether the part is being opened or shut, which the part's own operation owner knows. */
   readonly operating: (vehicleId: number, fittingId: string) => boolean;
+  /** Where each part of the build that is still swinging has reached. */
+  readonly swingClocks: (vehicleId: number) => ReadonlyMap<string, number>;
   /** How far out from an opening a body may step to stand, in metres: the reach of an arm. */
   readonly stepMetres: number;
 }
@@ -126,11 +128,11 @@ export class PlayerSeat {
 
   /**
    * Why `body`, outside, cannot get into seat `fittingId` of build `vehicleId` through the route to it, or undefined
-   * when it can: the route is open and clear, and the body stands on the outer side of its opening. The answer `enter`
+   * when it can: the route is open and clear, and the body stands on the side the route leaves by. The answer `enter`
    * acts on.
    */
   entryRefusal(vehicleId: number, fittingId: string, body: Body): EntryRefusal | 'noSeat' | undefined {
-    const route = this.routeTo({ vehicleId, fittingId }, body);
+    const route = this.routeTo({ vehicleId, fittingId });
     if (typeof route === 'string') {
       return route;
     }
@@ -141,7 +143,28 @@ export class PlayerSeat {
   }
 
   /**
-   * Stands `body` in free ground beside the seat's build, through the opening of the route from the seat, and ends the
+   * The parts a seated body's door gesture acts on together: the shut closures of the opening nearest the seat that is
+   * not open, or with all open those of the outermost. None where the way in has no door or is not whole.
+   */
+  doorParts(): readonly string[] {
+    const { seat } = this;
+    if (!seat) {
+      return [];
+    }
+    const { registry, vehicles, blockSize } = this.options;
+    const route = seatRoute(registry, vehicles, blockSize, seat);
+    if (typeof route === 'string') {
+      return [];
+    }
+    const { fittings } = vehicles.get(seat.vehicleId)!;
+    const open = (closure: string): boolean => fittings.find(({ id }) => id === closure)?.open === true;
+    const doored = route.openings.filter(({ closures }) => closures.length > 0);
+    const shut = doored.findLast(({ closures }) => !closures.every(open));
+    return shut ? shut.closures.filter((closure) => !open(closure)) : (doored[0]?.closures ?? []);
+  }
+
+  /**
+   * Stands `body` in free ground beside the seat's build, through the openings of the route from the seat, and ends the
    * seat. A body gets out where it got in, so it is refused while that way is not open and clear, and while no such
    * ground can be reached through it, so a body never gets out into a wall or by another side of the build.
    */
@@ -152,7 +175,7 @@ export class PlayerSeat {
       this.end();
       return 'left';
     }
-    const route = this.routeTo(seat, body);
+    const route = this.routeTo(seat);
     if (typeof route === 'string') {
       return route === 'noSeat' ? 'noDoor' : route;
     }
@@ -213,32 +236,30 @@ export class PlayerSeat {
   }
 
   /**
-   * The route between the seat and the outside when it can be passed now, or why not: the seat is gone, it has no
-   * opening, the opening is being opened or shut or is shut, or the passage through it is blocked. One answer serves
-   * the way in and the way out, so they cannot disagree.
+   * The route between the seat and the outside when it can be passed now, or why not: the seat is gone, the build has
+   * no whole way in to it, or one of its openings, taken from the outside in, is being opened or shut, is shut or is
+   * blocked. One answer serves the way in and the way out, so they cannot disagree.
    */
-  private routeTo({ vehicleId, fittingId }: VehicleSeat, body: Body): SeatRoute | RouteRefusal | 'noSeat' {
-    const { registry, vehicles, blockSize, solidExceptVehicle, operating } = this.options;
-    const route = seatRoute(registry, vehicles, blockSize, { vehicleId, fittingId });
+  private routeTo({ vehicleId, fittingId }: VehicleSeat): SeatRoute | RouteRefusal | 'noSeat' {
+    const { registry, vehicles, blockSize, solidExceptVehicle, operating, swingClocks } = this.options;
+    const clocks = swingClocks(vehicleId);
+    const route = seatRoute(registry, vehicles, blockSize, { vehicleId, fittingId, clocks });
     if (typeof route === 'string') {
       return route;
     }
-    const { opening } = route;
-    if (opening !== undefined) {
-      if (operating(vehicleId, opening)) {
+    for (const { volume, closures } of route.openings) {
+      if (closures.some((closure) => operating(vehicleId, closure))) {
         return 'doorMoving';
       }
-      if (vehicles.get(vehicleId)?.fittings.find(({ id }) => id === opening)?.open !== true) {
+      const { fittings } = vehicles.get(vehicleId)!;
+      if (closures.some((closure) => fittings.find(({ id }) => id === closure)?.open !== true)) {
         return 'doorShut';
       }
+      if (openingBlocked(registry, vehicles, blockSize, { vehicleId, volume, clocks, solidExceptVehicle })) {
+        return 'blocked';
+      }
     }
-    // A body enters a seat bent at the hips, so it needs the room from its hips down to its feet, not its standing height.
-    const passing = { widthMetres: 2 * body.halfWidth * blockSize, heightMetres: this.options.hipHeightMetres };
-    if (!passageBlocked(registry, vehicles, blockSize, { route, body: passing, solidExceptVehicle })) {
-      return route;
-    }
-    // A build with no opening at all has no door to be blocked: its walls leave the body no way, as a missing door does.
-    return opening === undefined ? 'noDoor' : 'blocked';
+    return route;
   }
 
   private placeOf(seat: VehicleSeat): SeatPlace | undefined {
@@ -293,10 +314,14 @@ export class PlayerSeat {
     };
     const centre = route.centre.map((value) => value / s) as Vec3;
     // A body emerges within a step of the opening's outer face, counted from the opening itself and not from where the
-    // build ends, so a fitting that projects far past the opening is not stepped around.
+    // build ends, so a fitting that projects far past the opening is not stepped around. A hatch is in the roof, so
+    // the body crosses the roof to the build's edge before that step.
     const outwardOf = ([x, , z]: Readonly<Vec3>): number =>
-      (x - route.centre[0]) * route.outward[0] + (z - route.centre[2]) * route.outward[2];
-    const depth = Math.max(0, ...route.passage.flatMap(boxCorners).map(outwardOf)) / s;
+      (x - centre[0]) * route.outward[0] + (z - centre[2]) * route.outward[2];
+    const faces = route.openings[0]?.hatch
+      ? boxes.flatMap(boxCorners)
+      : boxCorners(route.passage).map((corner) => corner.map((v) => v / s) as Vec3);
+    const depth = Math.max(0, ...faces.map(outwardOf));
     const limit = depth + 2 * Math.max(body.halfWidth, body.halfDepth ?? body.halfWidth) + stepMetres / s;
     const halfSpan = route.halfSpan / s;
     // The middle of the opening first, then each way along it a step at a time, as far as the opening goes.

@@ -30,12 +30,12 @@ one car; see `packages/deadvox/docs/vehicle-feasibility.md`, "Drive spike driver
 
 Why a body gets in and out by an open door and how the search for a spot goes on past the
 build's boxes is in
-`packages/deadvox/docs/vehicles.md`, "Moving parts carry what rests on them";
+`packages/deadvox/docs/vehicles.md`, "Openings and the way to a seat";
 why getting in, the door and the exit share a default key and a gesture is in
 `packages/deadvox/CONTROLS.md`, "Seat entry and exit".
 
 Starts that stand you outside the driver's door with one thing set up, for getting in and out. The first
-three are the 4x4, whose driver's seat slides; the last two are a hatchback, whose driver's seat is fixed:
+three are the 4x4, whose driver's seat slides; the last two are a saloon, whose driver's seat is fixed:
 [door open, lane clear](/?start-mod=skelly.deadvox.scenario.seated-entry-open-look#{debug:true}),
 [door shut](/?start-mod=skelly.deadvox.scenario.seated-entry-shut-look#{debug:true}),
 [no room beside the door to get out onto](/?start-mod=skelly.deadvox.scenario.seated-exit-blocked-look#{debug:true}),

@@ -287,18 +287,6 @@ interface PartClock {
 /** Where a fitting stands as saved: shut or at its stop. */
 export const savedClock = ({ open }: Pick<VehicleInstance['fittings'][number], 'open'>): number => (open ? 1 : 0);
 
-/** Each fitting's own collision in the vehicle frame with every part shut, by id: where the build closes over. */
-export const shutPartBoxes = (
-  registry: Registry,
-  vehicle: VehicleInstance,
-): ReadonlyMap<string, readonly ModelBox[]> => {
-  const rig = rigVehicle(registry, vehicle, 1);
-  const poses = fittingPoses(rig.placed.map(({ id, supportedBy, motion }) => ({ id, supportedBy, motion, clock: 0 })));
-  return new Map(
-    rig.placed.map(({ id, collision }) => [id, collision.map((box) => poseBox(poses.get(id)!, box))] as const),
-  );
-};
-
 /** A fitting's own collision, and the kit stowed in it, in the vehicle frame. */
 export interface PartBoxes {
   readonly boxes: readonly ModelBox[];
@@ -307,10 +295,24 @@ export interface PartBoxes {
   readonly corners: readonly (readonly Readonly<Vec3>[])[];
 }
 
-/** Each fitting's collision and its kit's in the vehicle frame as the build stands saved, by id: what is where. */
-export const livePartBoxes = (registry: Registry, vehicle: VehicleInstance): ReadonlyMap<string, PartBoxes> => {
+/** Each fitting's pose in the vehicle frame, every part standing as it is saved but those `clocks` holds partway. */
+export const fittingPosesOf = (
+  registry: Registry,
+  vehicle: VehicleInstance,
+  clocks: ReadonlyMap<string, number>,
+): ReadonlyMap<string, RigidPose> => posesOf(rigVehicle(registry, vehicle, 1), clocks);
+
+/**
+ * Each fitting's collision and its kit's in the vehicle frame, by id: what is where. Every part stands as it is saved
+ * but those `clocks` holds partway.
+ */
+export const livePartBoxes = (
+  registry: Registry,
+  vehicle: VehicleInstance,
+  clocks: ReadonlyMap<string, number>,
+): ReadonlyMap<string, PartBoxes> => {
   const rig = rigVehicle(registry, vehicle, 1);
-  const poses = posesOf(rig);
+  const poses = posesOf(rig, clocks);
   return new Map(
     rig.placed.map(({ id, collision }, index) => {
       const at = (box: ModelBox): ModelBox => poseBox(poses.get(id)!, box);

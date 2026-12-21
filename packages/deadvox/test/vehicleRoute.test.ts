@@ -1,7 +1,6 @@
 import { boundsOf, boxCorners } from '@skelly/engine/internal/core/vehiclePose.ts';
-import { livePartBoxes, shutPartBoxes } from '@skelly/engine/internal/core/vehicleProjection.ts';
-import { type PassingBody, passageBlocked, type SeatRoute } from '@skelly/engine/internal/core/vehicleRoute.ts';
-import { openingShapeOf } from '@skelly/engine/internal/core/vehicleSeat.ts';
+import { livePartBoxes } from '@skelly/engine/internal/core/vehicleProjection.ts';
+import { openingBlocked } from '@skelly/engine/internal/core/vehicleRoute.ts';
 import { clearOf } from '@skelly/engine/internal/game/playerSeat.ts';
 import type { Vec3 } from '@skelly/engine/world';
 import type { ModelBox } from '@skelly/thing-core/schema';
@@ -10,113 +9,91 @@ import { createPlayerBody } from './playerFixture.ts';
 import { scale } from './snapshotTestSupport.ts';
 import { near, panel, parkedFixture, registry } from './stowedKitSupport.ts';
 
-const WIDTH_METRES = 0.6;
-// Short enough to pass under the stowed kit's own height, which the apertures below are cut to.
-const BODY: PassingBody = { widthMetres: WIDTH_METRES, heightMetres: 0.3 };
+/** The middle of `box`, a tenth of its size along each axis. */
+const core = ({ min, max }: ModelBox): ModelBox => {
+  const at = (share: number): Vec3 => min.map((value, axis) => value + (max[axis]! - value) * share) as Vec3;
+  return { min: at(0.45), max: at(0.55) };
+};
 
-/** A route through the passage `footprint` in the build's own frame, whatever door or seat it belongs to. */
-const routeThrough = (vehicleId: number, footprint: ModelBox, depth: 0 | 1 | 2 = 0): SeatRoute => ({
-  vehicleId,
-  opening: near.id,
-  footprint,
-  depth,
-  along: depth === 0 ? 2 : 0,
-  passage: [],
-  centre: [0, 0, 0],
-  outward: [1, 0, 0],
-  span: [0, 0, 1],
-  halfSpan: 1,
-});
-
-const blockedBy = (fixture: ReturnType<typeof parkedFixture>, footprint: ModelBox, depth: 0 | 1 | 2 = 0): boolean =>
-  passageBlocked(registry, fixture.inventory.vehicles, scale.blockSize, {
-    route: routeThrough(fixture.id, footprint, depth),
-    body: BODY,
+/** Whether an opening whose volume is `box`, given along the build's own axes, is blocked. */
+const blockedAt = (
+  fixture: ReturnType<typeof parkedFixture>,
+  box: ModelBox,
+  clocks: ReadonlyMap<string, number> = new Map(),
+): boolean =>
+  openingBlocked(registry, fixture.inventory.vehicles, scale.blockSize, {
+    vehicleId: fixture.id,
+    volume: {
+      origin: [0, 0, 0],
+      axes: [
+        [1, 0, 0],
+        [0, 1, 0],
+        [0, 0, 1],
+      ],
+      box,
+    },
+    clocks,
     solidExceptVehicle: () => false,
   });
 
-describe('a seat passage the build itself may obstruct', () => {
-  it('is clear where only the parts stand as the build is shut, and where the door has swung open and away', () => {
+const doorBounds = (fixture: ReturnType<typeof parkedFixture>, clocks = new Map<string, number>()): ModelBox => {
+  const { corners, boxes } = livePartBoxes(registry, fixture.vehicle(), clocks).get(near.id)!;
+  return boundsOf(corners.slice(0, boxes.length).flat());
+};
+
+describe('an opening volume the build itself may obstruct', () => {
+  it('is blocked by the door that stands in it shut, and clear once that door has swung away', () => {
     const fixture = parkedFixture();
-    const shut = shutPartBoxes(registry, fixture.vehicle()).get(near.id)!;
-    const { bounds, thin } = openingShapeOf(shut)!;
+    const volume = core(doorBounds(fixture));
 
-    expect(blockedBy(fixture, bounds, thin), 'shut').toBe(false);
+    expect(blockedAt(fixture, volume), 'shut').toBe(true);
     fixture.inventory.vehicles.setOpen(registry, fixture.id, near.id, true);
-    expect(blockedBy(fixture, bounds, thin), 'swung open').toBe(false);
+    expect(blockedAt(fixture, volume), 'swung open').toBe(false);
   });
 
-  it('is blocked by a fixed panel across it that reaches out past its footprint, though it stands where it does shut', () => {
-    const fixture = parkedFixture('fixture_panelled');
-    const { bounds, thin } = openingShapeOf(shutPartBoxes(registry, fixture.vehicle()).get(near.id)!)!;
-    const panelBoxes = livePartBoxes(registry, fixture.vehicle()).get(panel.id)!.boxes;
-
-    expect(
-      panelBoxes.some(({ min, max }) =>
-        [0, 1, 2].some((axis) => min[axis]! < bounds.min[axis]! || max[axis]! > bounds.max[axis]!),
-      ),
-      'the panel reaches out',
-    ).toBe(true);
-    expect(blockedBy(fixture, bounds, thin)).toBe(true);
-  });
-
-  // The passages below are cut by hand around the stowed kit, a block 0.4 m deep, 0.4 m tall and 1.6 m long, whose
-  // length runs along the passage: what the kit leaves free is what the passage is made to extend beyond it.
-  describe('with a block stowed across it', () => {
-    const KitDepthMetres = 0.4;
-    const parked = () => {
-      const fixture = parkedFixture();
-      const kit = boundsOf(livePartBoxes(registry, fixture.vehicle()).get(near.id)!.kit.flatMap(boxCorners));
-      return { fixture, kit };
+  it('is blocked by a part partway along its swing where it stands neither shut nor open', () => {
+    const fixture = parkedFixture();
+    const halfway = new Map([[near.id, 0.5]]);
+    const { boxes, corners } = livePartBoxes(registry, fixture.vehicle(), halfway).get(near.id)!;
+    // The middle of the door's largest box as it stands halfway, small enough to lie within it however it is turned.
+    const middles = corners.slice(0, boxes.length).map((posed) => ({
+      size: Math.hypot(...[0, 1, 2].map((axis) => posed[7]![axis]! - posed[0]![axis]!)),
+      at: [0, 1, 2].map((axis) => posed.reduce((sum, corner) => sum + corner[axis]!, 0) / posed.length) as Vec3,
+    }));
+    const { at } = middles.reduce((a, b) => (b.size > a.size ? b : a));
+    const volume: ModelBox = {
+      min: at.map((value) => value - 0.002) as Vec3,
+      max: at.map((value) => value + 0.002) as Vec3,
     };
-    /** A passage as tall as the kit and `depthMetres` deep, as long as the kit and `gapMetres` more. */
-    const passage = (
-      { min, max }: ModelBox,
-      { depthMetres, gapMetres }: { depthMetres: number; gapMetres: number },
-    ): ModelBox => ({
-      min: [min[0], min[1], min[2] - gapMetres],
-      max: [min[0] + depthMetres, max[1], max[2]],
-    });
+    fixture.inventory.vehicles.setOpen(registry, fixture.id, near.id, true);
 
-    it('is blocked by a block across the whole of it though it fills less than half its depth', () => {
-      const { fixture, kit } = parked();
+    expect(blockedAt(fixture, volume), 'as saved open').toBe(false);
+    expect(blockedAt(fixture, volume, halfway), 'on its way').toBe(true);
+  });
 
-      expect(blockedBy(fixture, passage(kit, { depthMetres: 2.5 * KitDepthMetres, gapMetres: 0 }))).toBe(true);
-    });
+  it('is blocked by a fixed panel across it, with no part let be', () => {
+    const fixture = parkedFixture('fixture_panelled');
+    const panelBoxes = livePartBoxes(registry, fixture.vehicle(), new Map()).get(panel.id)!.boxes;
 
-    it('is blocked where the block leaves a gap narrower than the body, and clear where the gap is wider', () => {
-      const { fixture, kit } = parked();
-      const depthMetres = KitDepthMetres;
+    expect(blockedAt(fixture, core(boundsOf(panelBoxes.flatMap(boxCorners))))).toBe(true);
+  });
 
-      expect(blockedBy(fixture, passage(kit, { depthMetres, gapMetres: WIDTH_METRES / 2 })), 'narrow').toBe(true);
-      expect(blockedBy(fixture, passage(kit, { depthMetres, gapMetres: WIDTH_METRES * 1.5 })), 'wide').toBe(false);
-    });
+  it('is blocked by stowed kit, and clear once the kit is taken out', () => {
+    const fixture = parkedFixture();
+    const { kit } = livePartBoxes(registry, fixture.vehicle(), new Map()).get(near.id)!;
+    // The end of the kit farthest from the rack, which only the kit reaches.
+    const bounds = boundsOf(kit.flatMap(boxCorners));
+    const rack = doorBounds(fixture);
+    const axis = [0, 2].find((i) => bounds.min[i]! < rack.min[i]! - 0.1 || bounds.max[i]! > rack.max[i]! + 0.1)!;
+    const low = bounds.min[axis]! < rack.min[axis]! - 0.1;
+    const volume: ModelBox = {
+      min: bounds.min.map((value, i) => (i === axis && !low ? bounds.max[i]! - 0.05 : value)) as Vec3,
+      max: bounds.max.map((value, i) => (i === axis && low ? bounds.min[i]! + 0.05 : value)) as Vec3,
+    };
 
-    // A hatch in the roof is passed from above, over the plane of the build's width and length, so the body needs a
-    // square of its width there, whatever the build's height.
-    it('is blocked as a roof hatch where the block leaves less than the body width beside it, and clear where more', () => {
-      const { fixture, kit } = parked();
-      const hatch = (gapMetres: number, lengthGapMetres = 0): ModelBox => ({
-        min: kit.min,
-        max: [kit.max[0] + gapMetres, kit.max[1], kit.max[2] + lengthGapMetres],
-      });
-
-      expect(blockedBy(fixture, hatch(WIDTH_METRES / 2), 1), 'narrow').toBe(true);
-      expect(blockedBy(fixture, hatch(WIDTH_METRES * 1.5), 1), 'wide').toBe(false);
-      // The room beside the block along the passage is wider than the body is tall and narrower than it is wide: only
-      // a body that needs a square of its width there is held back.
-      const between = (BODY.heightMetres + WIDTH_METRES) / 2;
-      expect(blockedBy(fixture, hatch(BODY.heightMetres, between), 1), 'squeezed both ways').toBe(true);
-    });
-
-    it('is clear once the block is taken out', () => {
-      const { fixture, kit } = parked();
-      const across = passage(kit, { depthMetres: KitDepthMetres, gapMetres: 0 });
-
-      expect(blockedBy(fixture, across), 'stowed').toBe(true);
-      expect(fixture.inventory.move(fixture.kitIn(near.id), { kind: 'hand', side: 'right' }).ok).toBe(true);
-      expect(blockedBy(fixture, across), 'taken out').toBe(false);
-    });
+    expect(blockedAt(fixture, volume), 'stowed').toBe(true);
+    expect(fixture.inventory.move(fixture.kitIn(near.id), { kind: 'hand', side: 'right' }).ok).toBe(true);
+    expect(blockedAt(fixture, volume), 'taken out').toBe(false);
   });
 });
 

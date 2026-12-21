@@ -1,6 +1,7 @@
 {
   "items": [
     {
+      "buoyancy": "metal",
       "category": "misc",
       "container": {
         "maxCount": 1,
@@ -33,6 +34,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "textile",
       "category": "tool",
       "disassembly": {
         "skill": "crafting",
@@ -156,340 +158,488 @@
       "fittings": [
         {
           "at": [0, 0, 0],
+          "finish": "paint-silver",
           "id": "shell",
-          "part": "hatchback_shell",
+          "openings": {
+            "front_door_far": ["front_door_far"],
+            "front_door_near": ["front_door_near"],
+            "rear_door_far": ["rear_door_far"],
+            "rear_door_near": ["rear_door_near"]
+          },
+          "part": "saloon_shell",
           "supportedBy": []
         },
         {
           "at": [0, 0, 0],
+          "finish": "paint-silver",
           "id": "windscreen",
-          "part": "hatchback_windscreen",
+          "part": "saloon_windscreen",
           "supportedBy": ["shell"]
         },
         {
           "at": [0, 0, 0],
-          "id": "tailgate",
-          "part": "hatchback_tailgate",
+          "finish": "paint-silver",
+          "id": "boot_lid",
+          "part": "saloon_boot_lid",
           "supportedBy": ["shell"]
         },
         {
           "at": [0, 0, 0],
+          "finish": "paint-silver",
           "id": "bonnet",
-          "part": "hatchback_bonnet",
+          "part": "saloon_bonnet",
           "supportedBy": ["shell"]
         },
         {
           "at": [0, 0, 0],
+          "finish": "paint-silver",
           "id": "front_bumper",
-          "part": "hatchback_front_bumper",
+          "part": "saloon_front_bumper",
           "supportedBy": ["shell"]
         },
         {
           "at": [0, 0, 0],
+          "finish": "paint-silver",
           "id": "rear_bumper",
-          "part": "hatchback_rear_bumper",
+          "part": "saloon_rear_bumper",
           "supportedBy": ["shell"]
         },
         {
           "at": [0, 0, 0],
-          "id": "rear_axle",
-          "part": "hatchback_rear_axle",
-          "service": {
-            "durationSimSeconds": 45,
-            "mount": "hatchback_rear_axle",
-            "qualities": {
-              "wrenching": 1
-            }
-          },
-          "site": {
-            "key": "rear_axle",
-            "provider": "hatchback_shell"
-          },
+          "finish": "paint-silver",
+          "id": "dashboard",
+          "part": "saloon_dashboard",
           "supportedBy": ["shell"]
         },
         {
-          "at": [0, 0, 0],
+          "at": [0, 0.28000000000000003, 1.3799999999999999],
+          "finish": "paint-silver",
           "id": "engine",
-          "part": "hatchback_engine",
+          "part": "engine_i4_petrol_core",
           "supportedBy": ["shell"]
         },
         {
-          "at": [0, 0, 0],
-          "drive": {
-            "from": "engine"
-          },
-          "id": "gearbox",
-          "part": "hatchback_gearbox",
+          "at": [-0.32000000000000001, 0.39000000000000001, 1.5349999999999999],
+          "finish": "paint-silver",
+          "id": "alternator",
+          "part": "alternator_light",
           "supportedBy": ["engine"]
         },
         {
-          "at": [0, 0, 0],
+          "at": [-0.27500000000000002, 0.43500000000000005, 1.2899999999999998],
+          "finish": "paint-silver",
+          "id": "starter_motor",
+          "part": "starter_motor_light",
+          "supportedBy": ["engine"]
+        },
+        {
+          "at": [-0.45280000000000004, 0.5, 1.3799999999999999],
+          "finish": "paint-silver",
+          "id": "air_box",
+          "part": "air_box_light",
+          "supportedBy": ["engine"]
+        },
+        {
+          "at": [-0.069000000000000006, 0.73100000000000009, 1.1637999999999999],
+          "finish": "paint-silver",
+          "id": "fuel_pump",
+          "part": "fuel_pump_light",
+          "supportedBy": ["engine"]
+        },
+        {
+          "at": [0, 0.39000000000000001, 1.6099999999999999],
+          "finish": "paint-silver",
+          "id": "drive_belt",
+          "part": "drive_belt_light",
+          "supportedBy": ["engine"]
+        },
+        {
+          "at": [0.35999999999999999, 0.29999999999999999, 1.3799999999999999],
+          "drive": {
+            "from": "engine"
+          },
+          "finish": "paint-silver",
+          "id": "gearbox",
+          "part": "gearbox_transaxle",
+          "supportedBy": ["engine"]
+        },
+        {
+          "at": [0, 0.32000000000000001, 2.0500000000000003],
+          "finish": "paint-silver",
           "id": "radiator",
-          "part": "hatchback_radiator",
+          "part": "radiator_car_core",
           "supportedBy": ["shell"]
         },
         {
-          "at": [0, 0, 0],
+          "at": [0, 0.53000000000000003, 2.0200000000000005],
+          "finish": "paint-silver",
+          "id": "cooling_fan",
+          "part": "cooling_fan_light",
+          "supportedBy": ["radiator"]
+        },
+        {
+          "at": [-0.35999999999999999, 0.67999999999999994, 2.0050000000000003],
+          "finish": "paint-silver",
+          "id": "radiator_hose_upper",
+          "part": "radiator_hose_light",
+          "supportedBy": ["radiator", "engine"]
+        },
+        {
+          "at": [0.35999999999999999, 0.38, 2.0050000000000003],
+          "finish": "paint-silver",
+          "id": "radiator_hose_lower",
+          "part": "radiator_hose_light",
+          "supportedBy": ["radiator", "engine"]
+        },
+        {
+          "at": [0, 0.13999999999999999, -0.70000000000000007],
+          "finish": "paint-silver",
           "id": "fuel_tank",
-          "part": "hatchback_fuel_tank",
+          "part": "fuel_tank_car_body",
+          "supportedBy": ["fuel_tank_strap_front", "fuel_tank_strap_rear"]
+        },
+        {
+          "at": [-0.29999999999999999, 0.21999999999999997, -0.70000000000000007],
+          "finish": "paint-silver",
+          "id": "fuel_tank_filler_neck",
+          "part": "fuel_filler_neck_light",
+          "supportedBy": ["fuel_tank"]
+        },
+        {
+          "at": [0, 0.13999999999999999, -0.56000000000000005],
+          "finish": "paint-silver",
+          "id": "fuel_tank_strap_front",
+          "part": "fuel_tank_car_strap",
           "supportedBy": ["shell"]
         },
         {
-          "at": [0, 0, 0],
-          "id": "exhaust",
-          "part": "hatchback_exhaust",
-          "supportedBy": ["engine", "shell"]
-        },
-        {
-          "at": [0, 0, 0],
-          "id": "dashboard",
-          "part": "hatchback_dashboard",
+          "at": [0, 0.13999999999999999, -0.84000000000000008],
+          "finish": "paint-silver",
+          "id": "fuel_tank_strap_rear",
+          "part": "fuel_tank_car_strap",
           "supportedBy": ["shell"]
         },
         {
-          "at": [-0.37, 0.78000000000000003, 0.29999999999999999],
+          "at": [0.26000000000000006, 0.56000000000000005, 1.2050000000000001],
+          "finish": "paint-silver",
+          "id": "exhaust_front_pipe",
+          "part": "exhaust_saloon_front_pipe",
+          "supportedBy": ["engine"]
+        },
+        {
+          "at": [-0.41999999999999998, 0.19, 0.34999999999999964],
+          "finish": "paint-silver",
+          "id": "exhaust_mid_pipe",
+          "part": "exhaust_saloon_mid_pipe",
+          "supportedBy": ["catalytic_converter", "shell"]
+        },
+        {
+          "at": [-0.41999999999999998, 0.19, -2.1000000000000005],
+          "finish": "paint-silver",
+          "id": "exhaust_tailpipe",
+          "part": "exhaust_saloon_tailpipe",
+          "supportedBy": ["muffler"]
+        },
+        {
+          "at": [-0.41999999999999998, 0.19, 0.5299999999999998],
+          "finish": "paint-silver",
+          "id": "catalytic_converter",
+          "part": "catalytic_converter_light",
+          "supportedBy": ["exhaust_front_pipe", "shell"]
+        },
+        {
+          "at": [-0.41999999999999998, 0.19, -1.8900000000000006],
+          "finish": "paint-silver",
+          "id": "muffler",
+          "part": "muffler_light",
+          "supportedBy": ["exhaust_mid_pipe", "shell"]
+        },
+        {
+          "at": [0, 0, -1.3500000000000001],
+          "finish": "paint-silver",
+          "id": "rear_axle",
+          "part": "twist_beam",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0.37, 0.76000000000000001, 0.41999999999999993],
+          "finish": "paint-silver",
           "id": "steering_wheel",
           "part": "steering_wheel",
           "supportedBy": ["dashboard"]
         },
         {
-          "at": [0, 0.55000000000000004, 0.29999999999999999],
+          "at": [0, 0.55000000000000004, 0.41999999999999993],
+          "finish": "paint-silver",
           "id": "gear_lever",
           "part": "gear_lever",
           "supportedBy": ["dashboard"]
         },
         {
-          "at": [0, 0, 0],
-          "id": "rear_seat",
-          "part": "hatchback_rear_seat",
-          "supportedBy": ["shell"]
+          "at": [0, 0.29999999999999999, -0.55000000000000004],
+          "finish": "paint-silver",
+          "id": "rear_bench",
+          "part": "bench_seat_3",
+          "supportedBy": ["shell"],
+          "wayIn": [
+            {
+              "opening": "rear_door_near",
+              "owner": "shell"
+            }
+          ]
         },
         {
           "at": [0, 0, 0],
-          "id": "front_door_near",
-          "part": "hatchback_front_door",
-          "supportedBy": ["shell"]
-        },
-        {
-          "at": [0, 0, 0],
-          "id": "front_door_far",
-          "mirror": true,
-          "part": "hatchback_front_door",
-          "supportedBy": ["shell"]
-        },
-        {
-          "at": [0, 0, 0],
-          "id": "rear_door_near",
-          "part": "hatchback_rear_door",
-          "supportedBy": ["shell"]
-        },
-        {
-          "at": [0, 0, 0],
-          "id": "rear_door_far",
-          "mirror": true,
-          "part": "hatchback_rear_door",
-          "supportedBy": ["shell"]
-        },
-        {
-          "at": [0, 0, 0],
+          "finish": "paint-silver",
           "id": "front_wing_near",
-          "part": "hatchback_front_wing",
+          "part": "saloon_front_wing",
           "supportedBy": ["shell"]
         },
         {
           "at": [0, 0, 0],
+          "finish": "paint-silver",
           "id": "front_wing_far",
           "mirror": true,
-          "part": "hatchback_front_wing",
+          "part": "saloon_front_wing",
           "supportedBy": ["shell"]
         },
         {
           "at": [0, 0, 0],
+          "finish": "paint-silver",
+          "id": "front_door_near",
+          "part": "saloon_front_door",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-silver",
+          "id": "front_door_far",
+          "mirror": true,
+          "part": "saloon_front_door",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-silver",
+          "id": "rear_door_near",
+          "part": "saloon_rear_door",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-silver",
+          "id": "rear_door_far",
+          "mirror": true,
+          "part": "saloon_rear_door",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-silver",
           "id": "tail_lamp_near",
-          "part": "hatchback_tail_lamp",
+          "part": "saloon_tail_lamp",
           "supportedBy": ["shell"]
         },
         {
           "at": [0, 0, 0],
+          "finish": "paint-silver",
           "id": "tail_lamp_far",
           "mirror": true,
-          "part": "hatchback_tail_lamp",
+          "part": "saloon_tail_lamp",
           "supportedBy": ["shell"]
         },
         {
-          "at": [0, 0, 0],
+          "at": [-0.745, 0.28000000000000003, 1.3999999999999999],
           "drive": {
             "from": "gearbox"
           },
+          "finish": "paint-silver",
           "id": "front_strut_near",
-          "part": "hatchback_front_strut",
-          "service": {
-            "durationSimSeconds": 30,
-            "mount": "hatchback_front_strut",
-            "qualities": {
-              "wrenching": 1
-            }
-          },
-          "site": {
-            "key": "front_strut",
-            "position": "near",
-            "provider": "hatchback_shell"
-          },
+          "part": "front_strut",
           "supportedBy": ["shell"]
         },
         {
-          "at": [0, 0, 0],
+          "at": [0.745, 0.28000000000000003, 1.3999999999999999],
           "drive": {
             "from": "gearbox"
           },
+          "finish": "paint-silver",
           "id": "front_strut_far",
           "mirror": true,
-          "part": "hatchback_front_strut",
-          "service": {
-            "durationSimSeconds": 30,
-            "mount": "hatchback_front_strut",
-            "qualities": {
-              "wrenching": 1
-            }
-          },
-          "site": {
-            "key": "front_strut",
-            "position": "far",
-            "provider": "hatchback_shell"
-          },
+          "part": "front_strut",
           "supportedBy": ["shell"]
         },
         {
-          "at": [-0.75, 0.316, 1.24],
+          "at": [-0.79500000000000004, 0.316, 1.3999999999999999],
+          "finish": "paint-silver",
           "id": "front_wheel_near",
           "part": "wheel_205_55r16",
-          "service": {
-            "durationSimSeconds": 30,
-            "mount": "hatchback_wheel",
-            "qualities": {
-              "wrenching": 1
-            }
-          },
-          "site": {
-            "key": "wheel",
-            "position": "near",
-            "provider": "hatchback_front_strut"
-          },
           "spin": true,
           "supportedBy": ["front_strut_near"]
         },
         {
-          "at": [0.75, 0.316, 1.24],
+          "at": [0.79500000000000004, 0.316, 1.3999999999999999],
+          "finish": "paint-silver",
           "id": "front_wheel_far",
           "mirror": true,
           "part": "wheel_205_55r16",
-          "service": {
-            "durationSimSeconds": 30,
-            "mount": "hatchback_wheel",
-            "qualities": {
-              "wrenching": 1
-            }
-          },
-          "site": {
-            "key": "wheel",
-            "position": "far",
-            "provider": "hatchback_front_strut"
-          },
           "spin": true,
           "supportedBy": ["front_strut_far"]
         },
         {
-          "at": [-0.75, 0.316, -1.27],
+          "at": [-0.82500000000000007, 0.316, 1.3999999999999999],
+          "finish": "paint-silver",
+          "id": "front_wheel_brake_disc_near",
+          "part": "brake_disc_light",
+          "spin": true,
+          "supportedBy": ["front_strut_near"]
+        },
+        {
+          "at": [0.82500000000000007, 0.316, 1.3999999999999999],
+          "finish": "paint-silver",
+          "id": "front_wheel_brake_disc_far",
+          "mirror": true,
+          "part": "brake_disc_light",
+          "spin": true,
+          "supportedBy": ["front_strut_far"]
+        },
+        {
+          "at": [-0.78250000000000008, 0.316, 1.3999999999999999],
+          "finish": "paint-silver",
+          "id": "front_wheel_caliper_near",
+          "part": "brake_caliper_light",
+          "supportedBy": ["front_strut_near"]
+        },
+        {
+          "at": [0.78250000000000008, 0.316, 1.3999999999999999],
+          "finish": "paint-silver",
+          "id": "front_wheel_caliper_far",
+          "mirror": true,
+          "part": "brake_caliper_light",
+          "supportedBy": ["front_strut_far"]
+        },
+        {
+          "at": [-0.79500000000000004, 0.316, -1.3500000000000001],
+          "finish": "paint-silver",
           "id": "rear_wheel_near",
           "part": "wheel_205_55r16",
-          "service": {
-            "durationSimSeconds": 30,
-            "mount": "hatchback_wheel",
-            "qualities": {
-              "wrenching": 1
-            }
-          },
-          "site": {
-            "key": "wheel",
-            "position": "near",
-            "provider": "hatchback_rear_axle"
-          },
           "spin": true,
           "supportedBy": ["rear_axle"]
         },
         {
-          "at": [0.75, 0.316, -1.27],
+          "at": [0.79500000000000004, 0.316, -1.3500000000000001],
+          "finish": "paint-silver",
           "id": "rear_wheel_far",
           "mirror": true,
           "part": "wheel_205_55r16",
-          "service": {
-            "durationSimSeconds": 30,
-            "mount": "hatchback_wheel",
-            "qualities": {
-              "wrenching": 1
-            }
-          },
-          "site": {
-            "key": "wheel",
-            "position": "far",
-            "provider": "hatchback_rear_axle"
-          },
           "spin": true,
           "supportedBy": ["rear_axle"]
         },
         {
-          "at": [-0.37, 0.29999999999999999, 0],
-          "id": "front_seat_near",
-          "part": "front_seat",
-          "supportedBy": ["shell"]
+          "at": [-0.82500000000000007, 0.316, -1.3500000000000001],
+          "finish": "paint-silver",
+          "id": "rear_wheel_brake_disc_near",
+          "part": "brake_disc_light",
+          "spin": true,
+          "supportedBy": ["rear_axle"]
         },
         {
-          "at": [0.37, 0.29999999999999999, 0],
+          "at": [0.82500000000000007, 0.316, -1.3500000000000001],
+          "finish": "paint-silver",
+          "id": "rear_wheel_brake_disc_far",
+          "mirror": true,
+          "part": "brake_disc_light",
+          "spin": true,
+          "supportedBy": ["rear_axle"]
+        },
+        {
+          "at": [-0.78250000000000008, 0.316, -1.3500000000000001],
+          "finish": "paint-silver",
+          "id": "rear_wheel_caliper_near",
+          "part": "brake_caliper_light",
+          "supportedBy": ["rear_axle"]
+        },
+        {
+          "at": [0.78250000000000008, 0.316, -1.3500000000000001],
+          "finish": "paint-silver",
+          "id": "rear_wheel_caliper_far",
+          "mirror": true,
+          "part": "brake_caliper_light",
+          "supportedBy": ["rear_axle"]
+        },
+        {
+          "at": [-0.37, 0.29999999999999999, 0.050000000000000003],
+          "finish": "paint-silver",
+          "id": "front_seat_near",
+          "part": "front_seat",
+          "supportedBy": ["shell"],
+          "wayIn": [
+            {
+              "opening": "front_door_near",
+              "owner": "shell"
+            }
+          ]
+        },
+        {
+          "at": [0.37, 0.29999999999999999, 0.050000000000000003],
+          "finish": "paint-silver",
           "id": "front_seat_far",
           "mirror": true,
           "part": "front_seat",
-          "supportedBy": ["shell"]
+          "supportedBy": ["shell"],
+          "wayIn": [
+            {
+              "opening": "front_door_far",
+              "owner": "shell"
+            }
+          ]
         },
         {
-          "at": [-0.86750000000000005, 0.97999999999999998, 0.66000000000000003],
+          "at": [-0.87, 0.95999999999999996, 0.77999999999999992],
+          "finish": "paint-silver",
           "id": "door_mirror_near",
           "part": "door_mirror",
           "supportedBy": ["shell"]
         },
         {
-          "at": [0.86750000000000005, 0.97999999999999998, 0.66000000000000003],
+          "at": [0.87, 0.95999999999999996, 0.77999999999999992],
+          "finish": "paint-silver",
           "id": "door_mirror_far",
           "mirror": true,
           "part": "door_mirror",
           "supportedBy": ["shell"]
         },
         {
-          "at": [-0.56000000000000005, 0.64000000000000001, 1.95],
+          "at": [-0.62, 0.66000000000000003, 2.2800000000000002],
+          "finish": "paint-silver",
           "id": "headlamp_near",
           "part": "car_headlamp",
           "supportedBy": ["shell"]
         },
         {
-          "at": [0.56000000000000005, 0.64000000000000001, 1.95],
+          "at": [0.62, 0.66000000000000003, 2.2800000000000002],
+          "finish": "paint-silver",
           "id": "headlamp_far",
           "mirror": true,
           "part": "car_headlamp",
           "supportedBy": ["shell"]
         },
         {
-          "at": [-0.41999999999999998, 0.55000000000000004, 1.54],
+          "at": [0.44, 0.5, 1.1699999999999999],
+          "finish": "paint-silver",
           "id": "battery_tray",
           "part": "battery_tray",
           "supportedBy": ["shell"]
         },
         {
-          "at": [-0.41999999999999998, 0.58000000000000007, 1.54],
+          "at": [0.44, 0.53000000000000003, 1.1699999999999999],
+          "finish": "paint-silver",
           "id": "battery",
           "part": "car_battery",
           "supportedBy": ["battery_tray"]
         },
         {
-          "at": [-0.83999999999999997, 0.65000000000000002, -0.40000000000000002],
+          "at": [0.875, 0.65000000000000002, -0.40000000000000002],
           "id": "look_rack",
           "part": "look_rack",
           "stowed": {
@@ -498,8 +648,8 @@
           "supportedBy": ["shell"]
         }
       ],
-      "id": "hatchback_doorway_kit",
-      "name": "Hatchback, kit across its doorway"
+      "id": "saloon_doorway_kit",
+      "name": "Saloon, kit across its doorway"
     }
   ]
 }

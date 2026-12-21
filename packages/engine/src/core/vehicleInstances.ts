@@ -53,7 +53,10 @@ export const copyVehicleWorkPlacement = ({ at, mirror, supportedBy }: VehicleWor
   ...(mirror === undefined ? {} : { mirror }),
 });
 
-export type VehiclePlacement = Pick<VehicleFittingDef, 'id' | 'at' | 'mirror' | 'supportedBy' | 'behind' | 'drive'> & {
+export type VehiclePlacement = Pick<
+  VehicleFittingDef,
+  'id' | 'at' | 'mirror' | 'supportedBy' | 'behind' | 'drive' | 'openings' | 'wayIn'
+> & {
   service?: VehicleService | undefined;
   site?: VehicleSiteRef | undefined;
 };
@@ -146,12 +149,22 @@ export const copyVehiclePlacement = ({
   site,
   behind,
   drive,
+  openings,
+  wayIn,
 }: VehiclePlacement): VehiclePlacement => ({
   id,
   at: [...at],
   ...(mirror === undefined ? {} : { mirror }),
   ...(site === undefined ? {} : { site: { ...site } }),
   ...(behind === undefined ? {} : { behind }),
+  ...(openings === undefined
+    ? {}
+    : {
+        openings: Object.fromEntries(
+          Object.entries(openings).map(([port, closures]) => [port, closures === null ? null : [...closures]]),
+        ),
+      }),
+  ...(wayIn === undefined ? {} : { wayIn: wayIn.map((step) => ({ ...step })) }),
   ...(drive === undefined ? {} : { drive: { ...drive } }),
   ...(service === undefined
     ? {}
@@ -203,7 +216,34 @@ const validPlacement = (value: VehiclePlacement, ids: Set<string>): boolean =>
   new Set(value.supportedBy).size === value.supportedBy.length &&
   (value.behind === undefined || (Boolean(value.behind) && value.behind !== value.id)) &&
   (value.drive === undefined || (Boolean(value.drive.from) && value.drive.output !== '')) &&
+  Object.entries(value.openings ?? {}).every(
+    ([port, closures]) => Boolean(port) && (closures === null || (closures.length > 0 && closures.every(Boolean))),
+  ) &&
+  (value.wayIn ?? []).every(({ owner, opening }) => Boolean(owner) && Boolean(opening)) &&
   validService(value.service);
+
+/**
+ * What a site is wired to, which is the site's own and not the work's: a refit keeps it, so a panel taken off and put
+ * back shuts its openings again.
+ */
+export const siteWiring = ({
+  behind,
+  drive,
+  openings,
+  wayIn,
+}: VehiclePlacement): Pick<VehiclePlacement, 'behind' | 'drive' | 'openings' | 'wayIn'> => ({
+  ...(behind === undefined ? {} : { behind }),
+  ...(drive === undefined ? {} : { drive }),
+  ...(openings === undefined ? {} : { openings }),
+  ...(wayIn === undefined ? {} : { wayIn }),
+});
+
+/** The fittings a site's own fields name, which must be sites of its build. */
+const namedSites = ({ behind, openings, wayIn }: VehiclePlacement): readonly string[] => [
+  ...(behind === undefined ? [] : [behind]),
+  ...Object.values(openings ?? {}).flatMap((closures) => closures ?? []),
+  ...(wayIn ?? []).map(({ owner }) => owner),
+];
 
 const assertPlacements = (values: readonly VehiclePlacement[]): void => {
   const ids = new Set<string>();
@@ -274,8 +314,8 @@ export const assertVehicleState = (state: VehicleInstancesState): void => {
     assertPlacements(vehicle.sites);
     assertPlacements(vehicle.fittings);
     const sites = new Set(vehicle.sites.map(({ id }) => id));
-    if (vehicle.sites.some(({ behind }) => behind !== undefined && !sites.has(behind))) {
-      throw new Error('A vehicle site is behind no site of its build');
+    if (vehicle.sites.some((site) => namedSites(site).some((named) => !sites.has(named)))) {
+      throw new Error('A vehicle site names no site of its build');
     }
     if (vehicle.fittings.some(({ open }) => open !== undefined && open !== true)) {
       throw new Error('Invalid vehicle fitting pose');
@@ -593,6 +633,15 @@ export class VehicleInstances {
   /** The swing part `fittingId` of build `id` was last set off on, if it was timed. */
   swingOf(id: number, fittingId: string): PartSwing | undefined {
     return this.swings.get(id)?.get(fittingId);
+  }
+
+  /** Where each part of build `id` that is still swinging at sim second `time` has reached, by fitting. */
+  swingClocks(id: number, time: number): ReadonlyMap<string, number> {
+    return new Map(
+      [...(this.swings.get(id) ?? [])]
+        .filter(([fittingId]) => this.swingingAt(id, fittingId, time))
+        .map(([fittingId, swing]) => [fittingId, swingClock(swing, time)]),
+    );
   }
 
   /** Whether the part is still on its way at sim second `time`, so it is neither settled open nor settled shut. */

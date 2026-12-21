@@ -1,50 +1,49 @@
 import type { ContentSource } from '@skelly/engine/content';
-import { placedFittings } from '@skelly/engine/internal/core/vehicleProjection.ts';
 import { Inventory } from '@skelly/engine/inventory';
 import { driverSeatOf } from '@skelly/engine/vehicles';
 import { BlockEntities } from '@skelly/engine/world';
 import { baseRegistry, baseRegistryWith } from './baseRegistry.ts';
 
-// Test-owned seat builds, authored from one shipped build that has a seat with a door of its own by it and another way
-// in besides. The build is found by what it does, and the driver's door by where it stands: the way in nearest the
-// seat's hips. A case about a seat's door then holds whatever the shipped vehicles are, and never picks its build by
-// the outcome it expects of it.
+// Test-owned seat builds, authored from one shipped build whose driver's seat is reached through a door and which
+// keeps another doorway besides. The build is found by what its content says, never by the outcome a case expects.
 const shipped = baseRegistry();
 const roleOf = (part: string) => shipped.items.get(part)?.vehicle;
 const entersBy = (part: string): boolean =>
   roleOf(part)?.opening !== undefined && (roleOf(part)?.capabilities.includes('entry') ?? false);
-const probe = (blueprint: string) => {
+
+const driverOf = (blueprint: string) => {
   const inventory = new Inventory(shipped, undefined, new BlockEntities(shipped, 1));
-  const id = inventory.registerVehicle({
-    blueprint,
-    placementKey: 'seat.fixture',
-    origin: [0, 1, 0],
-    facing: 'n',
-  });
-  return inventory.vehicles.get(id)!;
+  const id = inventory.registerVehicle({ blueprint, placementKey: 'seat.fixture', origin: [0, 1, 0], facing: 'n' });
+  const vehicle = inventory.vehicles.get(id)!;
+  const seat = driverSeatOf(shipped, vehicle);
+  return seat && vehicle.fittings.find((fitting) => fitting.id === seat.fittingId)!;
 };
 
-const distance = (a: readonly number[], b: readonly number[]): number =>
-  Math.hypot(...a.map((value, axis) => value - b[axis]!));
-
-const template = [...shipped.vehicleBlueprints.values()].find((blueprint) => {
-  const ways = blueprint.fittings.filter(({ part }) => entersBy(part));
-  return ways.length > 1 && driverSeatOf(shipped, probe(blueprint.id)) !== undefined;
+const candidates = [...shipped.vehicleBlueprints.values()].flatMap((blueprint) => {
+  const driver = driverOf(blueprint.id);
+  const step = driver?.wayIn?.[0];
+  if (!(driver && step)) {
+    return [];
+  }
+  const owner = blueprint.fittings.find(({ id }) => id === step.owner)!;
+  const [closure] = owner.openings?.[step.opening] ?? [];
+  // Another doorway of the same owner, shut by a door of its own.
+  const inner = Object.entries(owner.openings ?? {}).find(([port, shutBy]) => port !== step.opening && shutBy)?.[0];
+  return closure && inner
+    ? [{ blueprint, driver: driver.id, step, closure, inner: { owner: owner.id, opening: inner } }]
+    : [];
 });
+const [template] = candidates;
 if (!template) {
-  throw new Error('The fixture content has no build with a seat and more than one way in');
+  throw new Error('The fixture content has no build whose driver seat has a door and a second doorway beside it');
 }
-const placed = probe(template.id);
-const { hips } = driverSeatOf(shipped, placed)!;
-const centres = new Map(placedFittings(shipped, placed).map(({ id, centreOfMass }) => [id, centreOfMass]));
-const centreOf = (fittingId: string): readonly number[] => centres.get(fittingId)!;
 
 /** The ids that go with `ids`: each, and every fitting that rests on one that goes. */
 const withDependents = (ids: readonly string[]): ReadonlySet<string> => {
   const gone = new Set(ids);
   for (let grew = true; grew; ) {
     const before = gone.size;
-    for (const { id, supportedBy } of template.fittings) {
+    for (const { id, supportedBy } of template.blueprint.fittings) {
       if (supportedBy.some((support) => gone.has(support))) {
         gone.add(id);
       }
@@ -54,49 +53,55 @@ const withDependents = (ids: readonly string[]): ReadonlySet<string> => {
   return gone;
 };
 
-const ways = template.fittings.filter(({ part }) => entersBy(part)).map(({ id }) => id);
-const ownDoor = ways.reduce((best, next) =>
-  distance(centreOf(best), hips) <= distance(centreOf(next), hips) ? best : next,
-);
+const { fittings } = template.blueprint;
+const ways = fittings.filter(({ part }) => entersBy(part)).map(({ id }) => id);
+const gone = withDependents(ways);
 
-const without = (ids: readonly string[]) => {
-  const gone = withDependents(ids);
-  return template.fittings.filter(({ id }) => !gone.has(id));
-};
-
-/** A way in's twin that stays shut for good: the same panel with no opening, so the build keeps its wall there. */
-const fixedTwin = (part: string): string => `${part}_fixed`;
-const fixedParts = [...new Set(ways.map((id) => template.fittings.find((fitting) => fitting.id === id)!.part))];
+/** The driver's door and the doorway beyond it, for the cases that name them. */
+export const SEAT_DOOR = template.closure;
+export const INNER_DOOR = template.blueprint.fittings.find(({ id }) => id === template.inner.owner)!.openings![
+  template.inner.opening
+]![0]!;
+/** The driver's door and what rests on it, which a build lacking that door leaves out. */
+export const SEAT_DOOR_PARTS = [...withDependents([template.closure])];
 
 export const SEAT_BUILDS = {
-  /** The driver's own door gone, every other way in kept. */
-  missingDoor: 'fixture_seat_missing_door',
-  /** Every way in gone, with the build's frame left as it was. */
+  /** The shipped build the others are authored from. */
+  doored: template.blueprint.id,
+  /** Every door gone, each doorway authored open by design. */
   openCab: 'fixture_seat_open_cab',
-  /** Every way in a fixed panel, so the walls stand and nothing opens. */
+  /** Every door as it was, with no way in authored for the driver's seat. */
   sealedCab: 'fixture_seat_sealed_cab',
+  /** The driver's seat reached through its own door and then through a second doorway. */
+  twoDoors: 'fixture_seat_two_doors',
 } as const;
 
 const source: ContentSource = {
   source: 'seat-builds-fixture.json',
   data: {
-    items: fixedParts.map((part) => {
-      const item = shipped.items.get(part)!;
-      const { opening: _opening, ...role } = item.vehicle!;
-      return {
-        ...item,
-        id: fixedTwin(part),
-        vehicle: { ...role, capabilities: role.capabilities.filter((capability) => capability !== 'entry') },
-      };
-    }),
     vehicleBlueprints: [
-      { ...template, id: SEAT_BUILDS.missingDoor, fittings: without([ownDoor]) },
-      { ...template, id: SEAT_BUILDS.openCab, fittings: without(ways) },
       {
-        ...template,
+        ...template.blueprint,
+        id: SEAT_BUILDS.openCab,
+        fittings: fittings
+          .filter(({ id }) => !gone.has(id))
+          .map(({ openings, ...fitting }) => ({
+            ...fitting,
+            ...(openings ? { openings: Object.fromEntries(Object.keys(openings).map((port) => [port, null])) } : {}),
+          })),
+      },
+      {
+        ...template.blueprint,
         id: SEAT_BUILDS.sealedCab,
-        fittings: template.fittings.map((fitting) =>
-          ways.includes(fitting.id) ? { ...fitting, part: fixedTwin(fitting.part) } : fitting,
+        fittings: fittings.map(({ wayIn, ...fitting }) =>
+          fitting.id === template.driver ? fitting : { ...fitting, ...(wayIn ? { wayIn } : {}) },
+        ),
+      },
+      {
+        ...template.blueprint,
+        id: SEAT_BUILDS.twoDoors,
+        fittings: fittings.map((fitting) =>
+          fitting.id === template.driver ? { ...fitting, wayIn: [template.step, template.inner] } : fitting,
         ),
       },
     ],

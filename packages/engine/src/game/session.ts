@@ -220,7 +220,7 @@ import { vehicleOpeningPlan } from '../core/vehicleOpening.ts';
 import { VehicleParts } from '../core/vehicleParts.ts';
 import { seatedKitCells } from '../core/vehicleProjection.ts';
 import { completeVehicleRemoval } from '../core/vehicleRemoval.ts';
-import { driverSeatOf, seatDoorOf } from '../core/vehicleSeat.ts';
+import { driverSeatOf } from '../core/vehicleSeat.ts';
 import { vehicleWorkHooks } from '../core/vehicleWork.ts';
 import { deepWater, type LiquidAt, waterAtFeet, waterMotion } from '../core/water.ts';
 import { playerWearHooks, wearMeleeWeaponOnHit } from '../core/wear.ts';
@@ -1252,6 +1252,7 @@ export const createSession = (options: SessionOptions) => {
       solidExceptVehicle: reachPlayer.obstacles.isSolidExceptVehicle,
       operating: (vehicleId, fittingId) =>
         partOperating({ queue, vehicles: inventory.vehicles }, vehicleId, fittingId, sim.time),
+      swingClocks: (vehicleId) => inventory.vehicles.swingClocks(vehicleId, sim.time),
       stepMetres: reachTuning(registry).reachMetres,
     },
     restoredPlayer?.seat,
@@ -4402,13 +4403,17 @@ export const createSession = (options: SessionOptions) => {
       /** Starts opening or shutting the door by the seat, as a tap on it does. */
       door: (): DoorOutcome => {
         const { occupied } = playerSeat;
-        const vehicle = occupied && inventory.vehicles.get(occupied.vehicleId);
-        const door = vehicle && seatDoorOf(registry, vehicle, occupied.fittingId);
-        if (!door) {
+        const parts = playerSeat.doorParts();
+        if (!occupied || parts.length === 0) {
           return 'noDoor';
         }
-        const refusal = operateVehiclePart(occupied.vehicleId, door);
-        return refusal === undefined ? 'operating' : { refusal };
+        for (const part of parts) {
+          const refusal = operateVehiclePart(occupied.vehicleId, part);
+          if (refusal !== undefined) {
+            return { refusal };
+          }
+        }
+        return 'operating';
       },
     },
     get playerEyeHeightMetres() {

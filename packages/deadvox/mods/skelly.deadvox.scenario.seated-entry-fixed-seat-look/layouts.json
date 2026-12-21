@@ -17,16 +17,16 @@
         "usage": []
       },
       "player": {
-        "bearing": 0,
-        "position": [0.2, 21, 13.6]
+        "bearing": 180,
+        "position": [0.2, 21, 10.4]
       },
       "terrain": [],
       "tracks": [],
       "vehicles": [
         {
-          "blueprint": "hatchback",
+          "blueprint": "saloon",
           "facing": "n",
-          "open": ["front_door_near"],
+          "open": ["front_door_far"],
           "placementKey": "seatedEntryFixedSeatLook.car",
           "position": [0, 21, 12]
         }

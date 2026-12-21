@@ -721,6 +721,8 @@ const vehiclePlacementFields = {
   supportedBy: arr(str({ id: true })),
   behind: opt(str({ id: true })),
   drive: opt(obj({ from: str({ id: true }), output: opt(str({ id: true })) })),
+  openings: opt(record(nullable(arr(str({ id: true }), 1)))),
+  wayIn: opt(arr(obj({ owner: str({ id: true }), opening: str({ id: true }) }), 1)),
   service: opt(
     obj({
       mount: str({ id: true }),

@@ -1,4 +1,4 @@
-// A hatchback with something stowed across its driver's doorway: a rack, hung beside the door with a kit on it, and
+// A saloon with something stowed across its driver's doorway: a rack, hung beside the door with a kit on it, and
 // the kit's body lies across the whole doorway. The rack is a fitting of its own, not part of the door, so it stays
 // where it hangs when the door swings open; only the kit can be taken out, and then the way in is clear. Both models
 // are the project's stand-in sewing kit: the rack gains a slot and a peg of collision, and the kit the one long box that
@@ -6,7 +6,7 @@
 local groundVehicles = import 'packages/mods/skelly.ground-vehicles/vehicles.jsonnet';
 local handTools = import 'packages/mods/skelly.hand-tools/hand-tools-items.json';
 local vehicles = import 'packages/mods/skelly.ground-vehicles/vehicles.libsonnet';
-local hatchback = [blueprint for blueprint in groundVehicles.vehicleBlueprints if blueprint.id == 'hatchback'][0];
+local saloon = [blueprint for blueprint in groundVehicles.vehicleBlueprints if blueprint.id == 'saloon'][0];
 local itemOf(items, id) = [item for item in items if item.id == id][0];
 local standIn = {
   file: 'assets/models/sewing_kit.glb',
@@ -36,7 +36,7 @@ local partOf(box) = { kit: { node: 'sewing_kit', massKg: 0.22, centreOfMass: [0,
 local rackModel = standIn + { id: 'look_rack_model', parts: partOf(peg), stowage: { slots: [hook] } };
 local kitModel = standIn + { id: 'look_kit_model', parts: partOf(kitBox), stowage: { seats: [seat] } };
 
-local rack = itemOf(groundVehicles.items, 'hatchback_tail_lamp') + {
+local rack = itemOf(groundVehicles.items, 'saloon_tail_lamp') + {
   id: 'look_rack',
   name: 'Look rack',
   model: rackModel.id,
@@ -45,12 +45,12 @@ local rack = itemOf(groundVehicles.items, 'hatchback_tail_lamp') + {
 // An assembly's weight is its parts', so the item gives none.
 local kit = std.objectRemoveKey(itemOf(handTools.items, 'sewing_kit'), 'weight') + { id: 'look_kit', name: 'Look kit', model: kitModel.id };
 
-// The rack hangs so that the kit lies across the doorway of the near front door, a metre and more along the car.
-local blocked = hatchback + {
-  id: 'hatchback_doorway_kit',
-  name: 'Hatchback, kit across its doorway',
-  fittings: hatchback.fittings + [
-    { id: 'look_rack', part: rack.id, at: [-0.84, 0.65, -0.4], supportedBy: ['shell'], stowed: { [hook.id]: kit.id } },
+// The rack hangs so that the kit lies across the doorway of the driver's door, a metre and more along the car.
+local blocked = saloon + {
+  id: 'saloon_doorway_kit',
+  name: 'Saloon, kit across its doorway',
+  fittings: saloon.fittings + [
+    { id: 'look_rack', part: rack.id, at: [0.875, 0.65, -0.4], supportedBy: ['shell'], stowed: { [hook.id]: kit.id } },
   ],
 };
 

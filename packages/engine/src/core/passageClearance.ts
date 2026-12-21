@@ -1,10 +1,7 @@
 import type { Vec3 } from './coords.ts';
 
-/** A point in the plane a body crosses an aperture in. */
+/** A point in the plane a body crosses an opening in. */
 export type Point2 = readonly [number, number];
-
-/** Slack that keeps shapes touching along an edge from counting as overlapping. */
-const TOUCH_METRES = 1e-3;
 
 /** The 12 edges of a box, as pairs of indices into `boxCorners`' corner order. */
 const BOX_EDGES: readonly (readonly [number, number])[] = [
@@ -65,69 +62,18 @@ export const coverOf = (
   return hull.length < 3 ? [] : hull;
 };
 
-type Segment = readonly [Point2, Point2];
-
-const edgesOf = (polygon: readonly Point2[]): Segment[] =>
-  polygon.map((from, i): Segment => [from, polygon[(i + 1) % polygon.length]!]);
-
-/** Where two segments cross, if they do. */
-const crossing = ([a, b]: Segment, [c, d]: Segment): Point2 | undefined => {
-  const [r, s] = [
-    [b[0] - a[0], b[1] - a[1]],
-    [d[0] - c[0], d[1] - c[1]],
-  ] as const;
-  const denominator = r[0] * s[1] - r[1] * s[0];
-  if (denominator === 0) {
-    return undefined;
-  }
-  const [dx, dy] = [c[0] - a[0], c[1] - a[1]];
-  const along = (dx * s[1] - dy * s[0]) / denominator;
-  const other = (dx * r[1] - dy * r[0]) / denominator;
-  return along >= 0 && along <= 1 && other >= 0 && other <= 1 ? [a[0] + along * r[0], a[1] + along * r[1]] : undefined;
-};
-
-/** Whether `point` lies deeper than `slack` inside the counter-clockwise convex `polygon`. */
-const isDeepIn = (point: Point2, polygon: readonly Point2[], slack: number): boolean =>
-  polygon.length >= 3 &&
-  edgesOf(polygon).every(([from, to]) => cross(from, to, point) / Math.hypot(to[0] - from[0], to[1] - from[1]) > slack);
-
 /**
- * Whether a rectangle `size` wide and tall fits in `aperture` clear of every polygon of `covers`: the room a body has
- * to pass. A rectangle placed by its lower corner meets a polygon exactly where that corner lies in the polygon grown
- * by the rectangle, so the places that are free are what the grown polygons and the aperture's own limits leave. If any
- * place is free, the free region has a corner where two of those boundaries meet, so only those meetings are tried.
+ * Whether the convex counter-clockwise `polygon` overlaps the rectangle: two convex shapes are apart exactly where one
+ * of their edges' directions separates them.
  */
-export const hasRoomFor = (
-  aperture: { readonly min: Point2; readonly max: Point2 },
-  [width, height]: Point2,
-  covers: readonly (readonly Point2[])[],
+export const reachesInto = (
+  polygon: readonly Point2[],
+  { min, max }: { readonly min: Point2; readonly max: Point2 },
 ): boolean => {
-  const [low, high] = [aperture.min, [aperture.max[0] - width, aperture.max[1] - height] as const];
-  const grown = covers.map((polygon) =>
-    hullOf(
-      polygon.flatMap(([u, v]): Point2[] => [
-        [u, v],
-        [u - width, v],
-        [u, v - height],
-        [u - width, v - height],
-      ]),
-    ),
-  );
-  const limits: Point2[] = [low, [high[0], low[1]], high, [low[0], high[1]]];
-  const edges = [...grown.flatMap(edgesOf), ...edgesOf(limits)];
-  const candidates = [
-    ...limits,
-    ...grown.flat(),
-    ...edges
-      .flatMap((edge, i) => edges.slice(i + 1).map((other) => crossing(edge, other)))
-      .filter((point): point is Point2 => point !== undefined),
-  ];
-  return candidates.some(
-    ([x, y]) =>
-      low[0] - TOUCH_METRES <= x &&
-      x <= high[0] + TOUCH_METRES &&
-      low[1] - TOUCH_METRES <= y &&
-      y <= high[1] + TOUCH_METRES &&
-      !grown.some((polygon) => isDeepIn([x, y], polygon, TOUCH_METRES)),
-  );
+  const corners: Point2[] = [min, [max[0], min[1]], max, [min[0], max[1]]];
+  const separates = (from: Point2, to: Point2, others: readonly Point2[]): boolean =>
+    others.every((point) => cross(from, to, point) <= 0);
+  const edgeSeparates = (shape: readonly Point2[], others: readonly Point2[]): boolean =>
+    shape.some((from, i) => separates(from, shape[(i + 1) % shape.length]!, others));
+  return polygon.length >= 3 && !edgeSeparates(polygon, corners) && !edgeSeparates(corners, polygon);
 };
