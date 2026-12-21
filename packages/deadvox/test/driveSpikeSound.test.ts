@@ -31,12 +31,15 @@ const engineAt = (drive: DriveReading, input: DriveInput) =>
 
 describe('the drive spike sound state', () => {
   it("gives the engine the driveline's revolutions per minute as the per-second rate a voice's range is in", () => {
-    const engine = engineAt({ gear: 1, revs: 3000, stalled: false, torques: [] }, IDLE_INPUT);
+    const engine = engineAt({ gear: 1, revs: 3000, stalled: false, clutchEngagement: 1, torques: [] }, IDLE_INPUT);
     expect(engine?.revolutionRate).toBe(50);
   });
 
   it('has no engine to sound once it has stalled, whatever the throttle', () => {
-    const engine = engineAt({ gear: 1, revs: 0, stalled: true, torques: [] }, { ...IDLE_INPUT, throttle: 1 });
+    const engine = engineAt(
+      { gear: 1, revs: 0, stalled: true, clutchEngagement: 0, torques: [] },
+      { ...IDLE_INPUT, throttle: 1 },
+    );
     expect(engine).toBeUndefined();
   });
 

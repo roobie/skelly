@@ -1,7 +1,15 @@
 import { beamPose, type SuspensionBeam } from '@skelly/engine/vehicles';
+import { type Motion, poseAt, type Rigid } from '@skelly/motion/motion';
 import type { VehicleCarry } from '@skelly/presentation/debug';
 import { Matrix4, Quaternion, Vector3 } from 'three';
-import type { CarModel, ParkedPlacement } from './carModel.ts';
+import {
+  type CarModel,
+  type GaugeReading,
+  gaugeClock,
+  type ParkedPlacement,
+  type PedalReading,
+  pedalClock,
+} from './carModel.ts';
 import type { WheelPose } from './driveInput.ts';
 import type { Placement } from './poseTrail.ts';
 
@@ -28,6 +36,24 @@ const steeringMatrix = ({ turn }: CarModel['steeringWheels'][number], fromParked
         const angle = rightRadians * Math.max(-1, Math.min(1, steer));
         matrix.makeRotationAxis(axis, angle).premultiply(fromColumn).multiply(toColumn);
         lastSteer = steer;
+      }
+    },
+  };
+};
+
+const rigidMatrix = ({ rotation: [x, y, z], shift }: Rigid): Matrix4 =>
+  new Matrix4().set(x[0], x[1], x[2], shift[0], y[0], y[1], y[2], shift[1], z[0], z[1], z[2], shift[2], 0, 0, 0, 1);
+
+/** A part posed by its own motion in the vehicle frame, drawn in the parked frame and moved only when its clock does. */
+const motionMatrix = (motion: Motion, fromParked: Matrix4, toParked: Matrix4) => {
+  const matrix = new Matrix4();
+  let lastClock: number | undefined;
+  return {
+    matrix,
+    poseAt(clock: number): void {
+      if (clock !== lastClock) {
+        matrix.multiplyMatrices(fromParked, rigidMatrix(poseAt(motion, clock))).multiply(toParked);
+        lastClock = clock;
       }
     },
   };
@@ -86,15 +112,30 @@ const beamsByPart = (beams: readonly SuspensionBeam[]): ReadonlyMap<string, Susp
     return parts;
   }, new Map<string, SuspensionBeam[]>());
 
+/** What the cab shows on one drawn frame. */
+export interface CabState {
+  /** The steering the contact model last applied (`SpikeWorld.appliedSteer`). */
+  readonly steer: number;
+  readonly pedals: PedalReading;
+  readonly gauges: GaugeReading;
+}
+
 /**
  * How to draw the parked build at the car's physics pose: the build is drawn where it is parked, so the carry undoes
  * the parked placement and applies the drawn one. Each wheel the contact model posed turns in the vehicle frame, and
- * each suspension part, with what rides on it, follows its wheels; both are carried into the parked frame their meshes
- * are drawn in. Each taken car reuses its carry, so a frame only owns it until the next draw.
+ * each suspension part, with what rides on it, follows its wheels; the controls follow the driver and the gauges what
+ * they show. All are carried into the parked frame their meshes are drawn in. Each taken car reuses its carry, so a
+ * frame only owns it until the next draw.
  */
 export const carryOf = (
   parked: ParkedPlacement,
-  { wheels, beams, steeringWheels }: Pick<CarModel, 'wheels' | 'beams' | 'steeringWheels'>,
+  {
+    wheels,
+    beams,
+    steeringWheels,
+    pedals,
+    gauges,
+  }: Pick<CarModel, 'wheels' | 'beams' | 'steeringWheels' | 'pedals' | 'gauges'>,
 ) => {
   const fromParked = parkedMatrix(parked);
   const toParked = fromParked.clone().invert();
@@ -113,11 +154,25 @@ export const carryOf = (
     parts.set(wheel.fittingId, column.matrix);
     return column;
   });
+  const moving =
+    <Part extends { fittingId: string; motion: Motion }>(clockOf: (part: Part, cab: CabState) => number) =>
+    (part: Part) => {
+      const posed = motionMatrix(part.motion, fromParked, toParked);
+      parts.set(part.fittingId, posed.matrix);
+      return (cab: CabState) => posed.poseAt(clockOf(part, cab));
+    };
+  const instruments = [
+    ...pedals.map(moving((pedal, cab) => pedalClock(pedal, cab.pedals))),
+    ...gauges.map(moving((gauge, { gauges: reading }) => gaugeClock(gauge, reading))),
+  ];
   const suspension = Array.from(beamsByPart(beams), ([id, group]) => ({ ids: [id, ...group[0]!.riders], group }));
-  return (drawn: Placement, poses: readonly WheelPose[], steer: number): VehicleCarry => {
+  return (drawn: Placement, poses: readonly WheelPose[], cab: CabState): VehicleCarry => {
     carry.body.compose(drawn.position, drawn.rotation, UNIT).multiply(toParked);
     for (const column of columns) {
-      column.turnTo(steer);
+      column.turnTo(cab.steer);
+    }
+    for (const pose of instruments) {
+      pose(cab);
     }
     for (let index = 0; index < wheels.length; index++) {
       const wheel = wheels[index]!;
