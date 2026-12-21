@@ -77,9 +77,10 @@ type Drawn = ReturnType<typeof wornEntries>[number];
 
 /**
  * The real time a play frame may spend fitting garments to bodies it has not dressed before: a small share of a frame
- * at 60 Hz, since a new wearer usually arrives far off, and a few undressed frames there cost less than a hitch.
+ * at 60 Hz, since a new wearer usually arrives far off, and undressed frames there cost less than a hitch. The last step
+ * admitted runs past it, and the longest steps take about as long again.
  */
-const FITTING_REAL_SECONDS_PER_FRAME = realSeconds(0.002);
+const FITTING_REAL_SECONDS_PER_FRAME = realSeconds(0.0015);
 
 // The affine fit needs only three rows. Its spare row carries the pose address,
 // so all parts of a look can share one instance buffer, even across skeletons.
@@ -263,10 +264,14 @@ export class CrowdWorn {
 
   private *batchFor(look: Drawn['look'], wrap: WrappedPart | undefined): Stepped<Batch | undefined> {
     const key = wrap ? JSON.stringify([look.key, wrap.local.elements, wrap.fit.size, wrap.fit.wrap]) : look.key;
-    if (!this.batches.has(key)) {
-      yield;
+    const held = this.batches.get(key);
+    if (held) {
+      return held;
     }
-    const pieces = wrap && !this.batches.has(key) ? yield* this.split(look, wrap) : undefined;
+    yield;
+    const pieces = wrap && (yield* this.split(look, wrap));
+    yield;
+    // Another wearer's work may have made the batch in the meantime.
     const existing = this.batches.get(key);
     if (existing) {
       return existing;

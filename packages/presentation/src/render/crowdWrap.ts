@@ -231,17 +231,31 @@ interface Stop {
   readonly vertex: number;
 }
 
+// How many faces one step of splitting reads or makes, and how many corners, so a step stays under a millisecond.
+const STEP_FACES = 32;
+const STEP_CORNERS = 256;
+
 // How many cells the longest side of a mesh's bounds is divided into to look its vertices up by place.
 const GRID_CELLS = 32;
 
 /** Finds the vertices that lie on an edge between its ends, as where one face's corner rests on another's side. */
-const edgeStops = (q: readonly Vector3[], vertices: Iterable<number>, touch: number) => {
+const edgeStops = function* (
+  q: readonly Vector3[],
+  vertices: Iterable<number>,
+  touch: number,
+): Stepped<(a: number, b: number) => Stop[]> {
   const bounds = new Box3().setFromPoints(q as Vector3[]);
+  yield;
   const size = Math.max(...bounds.getSize(new Vector3()).toArray(), touch) / GRID_CELLS;
   const cell = (n: number, axis: number) => Math.floor((n - bounds.min.getComponent(axis)) / size) + 1;
   const row = GRID_CELLS + 3;
   const cells = new Map<number, number[]>();
+  let placed = 0;
   for (const vertex of vertices) {
+    placed += 1;
+    if (placed % STEP_CORNERS === 0) {
+      yield;
+    }
     const { x, y, z } = q[vertex]!;
     const at = (cell(x, 0) * row + cell(y, 1)) * row + cell(z, 2);
     const held = cells.get(at);
@@ -279,10 +293,6 @@ const edgeStops = (q: readonly Vector3[], vertices: Iterable<number>, touch: num
     return stops.sort((p, r) => p.s - r.s);
   };
 };
-
-// How many faces one step of splitting reads or makes, and how many corners, so a step stays under a millisecond.
-const STEP_FACES = 32;
-const STEP_CORNERS = 1024;
 
 const componentsOf = function* (attribute: Attribute): Stepped<number[]> {
   const read: number[] = [];
@@ -389,7 +399,7 @@ export const tessellate = function* (
     return made;
   };
   yield;
-  const stopsOn = edgeStops(q, places.values(), touch);
+  const stopsOn = yield* edgeStops(q, places.values(), touch);
   yield;
   const positions = values[attributes.findIndex(([name]) => name === 'position')]!;
   const rests = new Map<string, readonly Stop[]>();
@@ -507,7 +517,10 @@ export const tessellate = function* (
   }
   result.setIndex(out);
   yield;
-  result.computeBoundingSphere();
-  result.computeBoundingBox();
+  // Every new vertex stands on a side of a source face, so the source's bounds hold and are far quicker to measure.
+  geometry.computeBoundingSphere();
+  geometry.computeBoundingBox();
+  result.boundingSphere = geometry.boundingSphere!.clone();
+  result.boundingBox = geometry.boundingBox!.clone();
   return result;
 };
