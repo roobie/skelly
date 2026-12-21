@@ -323,10 +323,13 @@ const openingIssues = (registry: Registry, fittings: readonly VehicleFittingDef[
         if (!declared.includes(port)) {
           return [[`${path}.${port}`, `part "${part}" has no opening "${port}"`]];
         }
-        return (closureIds ?? []).flatMap((closureId): PathIssue[] => {
+        return (closureIds ?? []).flatMap((closureId, j): PathIssue[] => {
           const closure = fittings.find((other) => other.id === closureId);
           if (!(closure && closure.id !== id && registry.items.get(closure.part)?.vehicle?.opening)) {
             return [[`${path}.${port}`, `no other fitting "${closureId}" that opens`]];
+          }
+          if (closureIds?.indexOf(closureId) !== j) {
+            return [[`${path}.${port}`, `closure "${closureId}" is listed twice`]];
           }
           if (bound.has(closureId)) {
             return [[`${path}.${port}`, `closure "${closureId}" already shuts another opening`]];

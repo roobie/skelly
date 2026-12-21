@@ -228,6 +228,10 @@ describe('the openings of a build', () => {
     expect(messages({ front: ['door_a'], rear: ['door_a'] })).toEqual([expect.stringContaining('already shuts')]);
   });
 
+  it('refuses a closure listed twice for one doorway as a repeat', () => {
+    expect(messages({ front: ['door_a', 'door_a'], rear: null })).toEqual([expect.stringContaining('listed twice')]);
+  });
+
   it('lets two doorways stay open by design', () => {
     expect(issues({ front: null, rear: null })).toEqual([]);
   });
