@@ -1,3 +1,4 @@
+import { INDICATION_STOPS } from '@skelly/motion/indication';
 import { describe, expect, it } from 'vitest';
 import { buildRegistry, type ContentIssue } from '../src/content.ts';
 
@@ -129,6 +130,69 @@ describe('the brakes of a build', () => {
   it('counts no brake behind the wheels a track runs round, which turn with the band', () => {
     expect(brakeIssues(tracked(undefined))).toHaveLength(2);
     expect(brakeIssues(tracked(HANDBRAKE))).toEqual([]);
+  });
+});
+
+describe('a pedal part', () => {
+  const hinge = { kind: 'hinge', axis: { from: [0, 0, 0], to: [1, 0, 0] }, angle: 20, share: 1 };
+  const moving = (id: string, stops: readonly string[]) => ({
+    ...MODEL,
+    id,
+    motion: { stages: [hinge], stops: stops.map((name, index) => ({ name, clock: index })) },
+  });
+  /** Every issue of a pedal part with `capabilities` drawn from `model`, bar the drop sounds the fixture has no pack for. */
+  const issues = (capabilities: readonly string[], model: { readonly id: string }) =>
+    buildRegistry([
+      {
+        source: 'fixture.json',
+        data: { models: [MODEL, model], items: [{ ...part('fixture_pedal', capabilities), model: model.id }] },
+      },
+    ]).issues.filter(({ path }) => !path.endsWith('.vehicle.drops.default'));
+  const pedalIssues = (...args: Parameters<typeof issues>) =>
+    issues(...args).filter(({ path }) => path === 'items[0].vehicle.capabilities');
+
+  it('is taken when its model moves from rest to pressed, and refused when it cannot be pressed', () => {
+    expect(issues(['brake_control'], moving('fixture_pressed', ['rest', 'pressed']))).toEqual([]);
+    expect(pedalIssues(['brake_control'], { ...MODEL, id: 'fixture_still' })).toHaveLength(1);
+    expect(pedalIssues(['throttle_control'], moving('fixture_flap', ['rest', 'full_scale']))).toHaveLength(1);
+  });
+
+  it('works one control', () => {
+    expect(
+      pedalIssues(['brake_control', 'clutch_control'], moving('fixture_pressed', ['rest', 'pressed'])),
+    ).toHaveLength(1);
+  });
+});
+
+describe('a gauge model', () => {
+  const indicates = {
+    quantity: 'speed',
+    unit: 'km/h',
+    scale: [
+      { value: 0, clock: 0 },
+      { value: 120, clock: 1 },
+    ],
+  };
+  const dial = (stage: object) => ({
+    ...MODEL,
+    id: 'fixture_dial',
+    indicates,
+    motion: { stages: [{ ...stage, share: 1 }], stops: [...INDICATION_STOPS] },
+  });
+  const axis = { from: [0, 0, 0], to: [0, 0, 1] };
+  /** Every issue of a part drawn from `model`, bar the drop sounds the fixture has no pack for. */
+  const issues = (model: { readonly id: string }) =>
+    buildRegistry([
+      {
+        source: 'fixture.json',
+        data: { models: [MODEL, model], items: [{ ...part('fixture_gauge', ['structure']), model: model.id }] },
+      },
+    ]).issues.filter(({ path }) => !path.endsWith('.vehicle.drops.default'));
+
+  it('is taken when it turns about one pivot, and refused on its motion when it slides', () => {
+    expect(issues(dial({ kind: 'hinge', axis, angle: 160 }))).toEqual([]);
+    const slid = issues(dial({ kind: 'slide', direction: [0, 0, 1], travel: 0.1 }));
+    expect(slid.map(({ path }) => path)).toEqual(['models[1].motion']);
   });
 });
 

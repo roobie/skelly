@@ -1,14 +1,20 @@
 import { PHYSICS_RATE } from '@skelly/engine/session';
 import { type DriveInput, type DriveReading, Powertrain } from '@skelly/engine/vehicles';
+import { Quaternion, Vector3 } from 'three';
 import type { CarModel, ParkedPlacement } from './carModel.ts';
 import type { ContactModel, ContactModelFactory, SpikeApi, SpikeBody, SpikeWorldHandle } from './contactModel.ts';
 import { IDLE_INPUT, type WheelPose } from './driveInput.ts';
 import { atan2Of, sinCosOf } from './exactTrig.ts';
 import { type RebuildCause, TerrainColliders, type TerrainUpdate } from './terrainColliders.ts';
 import type { PatchReach, SurfaceKind, TerrainPatch, TerrainSource, WindowCentre } from './terrainSurfaces.ts';
-import { GRAVITY } from './vehicleFrame.ts';
+import { FORWARD, GRAVITY } from './vehicleFrame.ts';
 
 export const STEP_SECONDS = 1 / PHYSICS_RATE;
+
+/** Reused by `SpikeWorld.speedometerSpeed`, which runs every drawn frame. */
+const SCRATCH_NOSE = new Vector3();
+const SCRATCH_VELOCITY = new Vector3();
+const SCRATCH_TURN = new Quaternion();
 
 /**
  * A frame that owes more steps than this drops the rest, so a long jump of the simulation clock (a skip, compression
@@ -187,6 +193,28 @@ export class SpikeWorld {
   /** The car's gear and engine speed as the contact model left them; none while the car has no powertrain. */
   driveReading(): DriveReading | undefined {
     return this.contact?.driveReading?.();
+  }
+
+  /**
+   * The speed in metres a second a speedometer shows: what the driven wheels turn the gearbox at where the model spins
+   * them, and otherwise the body's speed along its nose. Astern it is below none.
+   */
+  speedometerSpeed(): number {
+    const driven = this.contact?.roadSpeed?.();
+    if (driven !== undefined || !this.body) {
+      return driven ?? 0;
+    }
+    const { x, y, z, w } = this.body.rotation();
+    const nose = SCRATCH_NOSE.copy(FORWARD).applyQuaternion(SCRATCH_TURN.set(x, y, z, w));
+    return SCRATCH_VELOCITY.copy(this.body.linvel()).dot(nose);
+  }
+
+  /**
+   * How far the car's clutch is in now, read off its powertrain rather than its last step, since a sleeping body's
+   * box still takes a shift; in for a build with no drive.
+   */
+  clutchEngagement(): number {
+    return this.car?.powertrain?.selected.clutchEngagement ?? 1;
   }
 
   /**

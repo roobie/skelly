@@ -732,6 +732,7 @@ export const createRaycastModel = ({ api, world, body, car, powertrain }: Contac
       });
     },
     driveReading: () => readingNow(powertrain, reading),
+    roadSpeed: () => powertrain?.roadSpeed(spinRates, radii),
     wheelPoses(): readonly WheelPose[] {
       return car.wheels.map((_, index) => ({
         steer: headings[index]!,
