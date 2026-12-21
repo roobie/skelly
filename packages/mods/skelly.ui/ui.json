@@ -281,13 +281,17 @@
           "unpack": "Unpack {item}"
         },
         "vehicleParts": {
+          "doorMoving": "The door's still moving",
           "doorShut": "The door's shut",
           "inTheWay": {
             "other": "Something's in the way",
             "player": "I'm in the way"
           },
+          "noDoor": "There's no door to get through",
+          "noRoom": "No room to get out here",
           "operate": "{action} the {part}",
-          "seated": "I'm already sitting"
+          "seated": "I'm already sitting",
+          "wrongSide": "The door's on the other side"
         }
       },
       "audioVolumes": {
@@ -1094,6 +1098,7 @@
           "installing": "Fitting {part}",
           "noPart": "No part in reach fits",
           "operate": "{key}: {action} the {part} ({vehicle}) · {key} (hold): inspect",
+          "operateSeat": "{key}: {action} the {part} ({vehicle}) · {key} (hold): get in",
           "remove": "Remove",
           "removing": "Removing {part}",
           "seat": "{key}: inspect the {part} ({vehicle}) · {key} (hold): get in"

@@ -1,12 +1,6 @@
-import {
-  actionText,
-  createExitKey,
-  DRIVE_KEYS,
-  DriveControls,
-  type DriveKeys,
-  EXIT_ACTION,
-} from '@skelly/engine/input';
+import { createExitKey, DRIVE_KEYS, DriveControls, type DriveKeys, EXIT_ACTION } from '@skelly/engine/input';
 import { getBuildRevision } from '@skelly/engine/packs';
+import { seatRefusalText } from '@skelly/engine/session';
 import { playerTuning } from '@skelly/engine/sim';
 import { type VehicleVoices, vehicleVoiceParams } from '@skelly/engine/sound';
 import { countText, decimalText, hundredthsText, percentText } from '@skelly/engine/text';
@@ -473,12 +467,10 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
    */
   const leave = (): void => {
     const outcome = hooks.seat.leave();
-    if (outcome === 'doorShut') {
-      hooks.showNotice(actionText(registry).vehicleParts.doorShut);
-    } else if (outcome === 'noRoom') {
-      hooks.showNotice('No room to get out here');
-    } else {
+    if (outcome === 'left') {
       letGo();
+    } else {
+      hooks.showNotice(seatRefusalText(registry, outcome));
     }
   };
 

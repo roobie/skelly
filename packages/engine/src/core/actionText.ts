@@ -97,6 +97,14 @@ export const ActionTextSchema = strictObject({
     inTheWay: strictObject({ player: Line, other: Line }),
     /** Why the player will not get into or out of a seat: the door by it is shut. */
     doorShut: Line,
+    /** Why the player will not get into or out of a seat: the door by it is still opening or shutting. */
+    doorMoving: Line,
+    /** Why the player will not get into or out of a seat: it has no door to pass through. */
+    noDoor: Line,
+    /** Why the player will not get into a seat: its door is on the other side of the build. */
+    wrongSide: Line,
+    /** Why the player will not get out of a seat: no standing room can be reached through its door. */
+    noRoom: Line,
     /** Why the player will not get into a seat: they already sit in one. */
     seated: Line,
   }),

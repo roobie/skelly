@@ -1,0 +1,204 @@
+import type { ModelBox } from '@skelly/thing-core/schema';
+import type { Registry } from './content.ts';
+import type { Vec3 } from './coords.ts';
+import { coverOf, reachesInto } from './passageClearance.ts';
+import type { VehicleInstance, VehicleInstances } from './vehicleInstances.ts';
+import { applyPose, boundsOf, boxCorners, type RigidPose } from './vehiclePose.ts';
+import { buildFramePose, cellsOfBox, fittingPosesOf, livePartBoxes } from './vehicleProjection.ts';
+import { seatPlaceOf } from './vehicleSeat.ts';
+
+/**
+ * An opening's authored clear volume where the build has it: `box` is given along `axes`, the normal out of the
+ * vehicle, the opening's up and the third direction across both, from `origin` in the vehicle frame
+ * (`packages/skelly-assets/docs/decisions/0028-vehicle-openings.md`).
+ */
+export interface OpeningVolume {
+  readonly origin: Readonly<Vec3>;
+  readonly axes: readonly [Readonly<Vec3>, Readonly<Vec3>, Readonly<Vec3>];
+  readonly box: ModelBox;
+}
+
+/** One opening on the way to a seat. */
+export interface RouteOpening {
+  readonly volume: OpeningVolume;
+  /** The fittings that shut it, which all stand open for it to be passed; none for a side open by design. */
+  readonly closures: readonly string[];
+  /** A hatch is passed from above, a door from the side. */
+  readonly hatch: boolean;
+}
+
+/** How a body passes between a seat and the outside, in the build's frame and in the world where it stands now. */
+export interface SeatRoute {
+  /** The build the route belongs to. */
+  readonly vehicleId: number;
+  /** The openings passed, outermost first. */
+  readonly openings: readonly RouteOpening[];
+  /** The outermost opening, in world metres. */
+  readonly passage: ModelBox;
+  /** The middle of `passage`. */
+  readonly centre: Readonly<Vec3>;
+  /** The horizontal unit direction a body leaves by. */
+  readonly outward: Readonly<Vec3>;
+  /** The horizontal unit direction across `outward`. */
+  readonly span: Readonly<Vec3>;
+  /** Half the passage's length along `span`: how far from its middle a body may leave it. */
+  readonly halfSpan: number;
+}
+
+/** Why a seat has no route: it is not there, or content gives it no way in that the build still has whole. */
+export type NoRoute = 'noSeat' | 'noDoor';
+
+/** Slack for float error, which keeps shapes touching along a face from counting as overlapping. */
+const TOUCH_METRES = 1e-3;
+
+const dot = (a: Readonly<Vec3>, b: Readonly<Vec3>): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+const turnedBy = ({ rotation: r }: RigidPose, [x, y, z]: Readonly<Vec3>): Vec3 => [
+  r[0] * x + r[1] * y + r[2] * z,
+  r[3] * x + r[4] * y + r[5] * z,
+  r[6] * x + r[7] * y + r[8] * z,
+];
+
+/** The corners of a volume in the vehicle frame. */
+const volumeCorners = ({ origin, axes, box }: OpeningVolume): Vec3[] =>
+  boxCorners(box).map(
+    (corner) =>
+      [0, 1, 2].map((i) => origin[i]! + corner.reduce((sum, along, a) => sum + along * axes[a]![i]!, 0)) as Vec3,
+  );
+
+/** The bounds of a volume in world metres, where its build stands. */
+const volumeBounds = (frame: RigidPose, volume: OpeningVolume): ModelBox =>
+  boundsOf(volumeCorners(volume).map((corner) => applyPose(frame, corner)));
+
+interface PlacedOpening extends RouteOpening {
+  /** The direction out of the vehicle a body leaves by, in the vehicle frame. */
+  readonly leaveBy: Readonly<Vec3>;
+}
+
+/**
+ * The opening `opening` of the fitting `owner` as the build stands, or undefined when the build no longer has it whole:
+ * the owner is gone or is another part, or a fitting that shuts it is missing.
+ */
+const placedOpening = (
+  registry: Registry,
+  vehicle: VehicleInstance,
+  poses: ReadonlyMap<string, RigidPose>,
+  { owner, opening }: { readonly owner: string; readonly opening: string },
+): PlacedOpening | undefined => {
+  const fitting = vehicle.fittings.find(({ id }) => id === owner);
+  const model = registry.models.get(registry.items.get(fitting?.item.type ?? '')?.model ?? '');
+  const authored = model?.openings?.find(({ id }) => id === opening);
+  const closures = fitting?.openings?.[opening];
+  if (!(fitting && authored) || closures === undefined) {
+    return undefined;
+  }
+  if (closures?.some((closure) => !vehicle.fittings.some(({ id }) => id === closure))) {
+    return undefined;
+  }
+  const placed = ([x, y, z]: Readonly<Vec3>): Vec3 => [fitting.mirror ? -x : x, y, z];
+  const pose = poses.get(owner)!;
+  const { position, normal, up } = authored.frame;
+  const [n, u] = [placed(normal), placed(up)];
+  const across: Vec3 = [n[1] * u[2] - n[2] * u[1], n[2] * u[0] - n[0] * u[2], n[0] * u[1] - n[1] * u[0]];
+  const at = placed(position);
+  return {
+    volume: {
+      origin: applyPose(pose, [fitting.at[0] + at[0], fitting.at[1] + at[1], fitting.at[2] + at[2]]),
+      axes: [turnedBy(pose, n), turnedBy(pose, u), turnedBy(pose, across)],
+      box: authored.envelope,
+    },
+    closures: closures ?? [],
+    hatch: Math.abs(n[1]) > Math.abs(n[0]) + Math.abs(n[2]),
+    leaveBy: turnedBy(pose, authored.exit ? placed(authored.exit) : n),
+  };
+};
+
+/** Which seat's route is asked for, with any part held partway along its swing by `clocks`. */
+interface RouteQuery {
+  readonly vehicleId: number;
+  readonly fittingId: string;
+  readonly clocks?: ReadonlyMap<string, number>;
+}
+
+/**
+ * How the seat `fittingId` of build `vehicleId` is passed to and from, as content says: through the openings of its way
+ * in, the way out going through the outermost.
+ */
+export const seatRoute = (
+  registry: Registry,
+  vehicles: VehicleInstances,
+  blockSize: number,
+  { vehicleId, fittingId, clocks = new Map() }: RouteQuery,
+): SeatRoute | NoRoute => {
+  const vehicle = vehicles.get(vehicleId);
+  if (!(vehicle && seatPlaceOf(registry, vehicle, fittingId))) {
+    return 'noSeat';
+  }
+  const wayIn = vehicle.fittings.find(({ id }) => id === fittingId)!.wayIn ?? [];
+  const poses = fittingPosesOf(registry, vehicle, clocks);
+  const openings = wayIn.map((step) => placedOpening(registry, vehicle, poses, step));
+  const [outermost] = openings;
+  if (!outermost || openings.includes(undefined)) {
+    return 'noDoor';
+  }
+  const frame = buildFramePose(vehicles, blockSize, vehicleId);
+  const passage = volumeBounds(frame, outermost.volume);
+  const [x, , z] = turnedBy(frame, outermost.leaveBy);
+  const length = Math.hypot(x, z);
+  const outward: Vec3 = [x / length, 0, z / length];
+  const span: Vec3 = [outward[2], 0, -outward[0]];
+  const size = (axis: 0 | 2): number => passage.max[axis] - passage.min[axis];
+  return {
+    vehicleId,
+    openings: (openings as PlacedOpening[]).map(({ volume, closures, hatch }) => ({ volume, closures, hatch })),
+    passage,
+    centre: [0, 1, 2].map((axis) => (passage.min[axis]! + passage.max[axis]!) / 2) as unknown as Vec3,
+    outward,
+    span,
+    halfSpan: (Math.abs(span[0]) * size(0) + Math.abs(span[2]) * size(2)) / 2,
+  };
+};
+
+/** What an opening is checked against: the build as it stands, and the world's solids outside the build itself. */
+interface PassageWorld {
+  readonly vehicleId: number;
+  readonly volume: OpeningVolume;
+  /** The parts held partway along their swing. */
+  readonly clocks: ReadonlyMap<string, number>;
+  readonly solidExceptVehicle: (vehicleId: number, x: number, y: number, z: number) => boolean;
+}
+
+/**
+ * Whether anything of the build, its stowed kit or the world stands anywhere in an opening's volume. The author declares
+ * only what is clear, so nothing there is let be: the whole volume, less a float margin, must be free.
+ */
+export const openingBlocked = (
+  registry: Registry,
+  vehicles: VehicleInstances,
+  blockSize: number,
+  { vehicleId, volume, clocks, solidExceptVehicle }: PassageWorld,
+): boolean => {
+  const { origin, axes, box } = volume;
+  const inset = (values: Readonly<Vec3>, sign: 1 | -1): Vec3 =>
+    values.map((value) => value + sign * TOUCH_METRES) as Vec3;
+  const [low, high] = [inset(box.min, 1), inset(box.max, -1)];
+  // Everything in the opening's own axes, so a volume off the build's axes is judged as any other.
+  const fitted = [...livePartBoxes(registry, vehicles.get(vehicleId)!, clocks).values()].some(({ corners }) =>
+    corners.some((posed) => {
+      const own = posed.map((corner): Vec3 => {
+        const from: Vec3 = [corner[0] - origin[0], corner[1] - origin[1], corner[2] - origin[2]];
+        return [dot(from, axes[0]), dot(from, axes[1]), dot(from, axes[2])];
+      });
+      return reachesInto(coverOf(own, { depth: 0, slab: [low[0], high[0]], across: [1, 2] }), {
+        min: [low[1], low[2]],
+        max: [high[1], high[2]],
+      });
+    }),
+  );
+  if (fitted) {
+    return true;
+  }
+  const { min, max } = volumeBounds(buildFramePose(vehicles, blockSize, vehicleId), volume);
+  const cells = cellsOfBox({ min: inset(min, 1), max: inset(max, -1) }, blockSize);
+  return [...cells].some(([x, y, z]) => solidExceptVehicle(vehicleId, x, y, z));
+};

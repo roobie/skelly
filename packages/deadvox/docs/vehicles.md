@@ -308,9 +308,15 @@ around the placed model and keys the pose into the build's render signature, so 
 alone (`packages/presentation/src/render/vehicles.ts`, `VehicleMeshes`).
 
 The sim keeps a part shut or open and nothing between, so a save or replay never holds a half-open door; the swing
-between is drawn alone. It runs on sim time over the part's own handling time, so a paused game holds it and a part
-that feels slow to work also swings slowly, and it starts from where the part is drawn, so one turned back midway
-returns from there (`packages/presentation/src/render/vehicles.ts`, `swingsSince`). The engine poses each drawn
+between is a clock the engine owns, started when the part's handling finishes (`packages/engine/src/core/vehicleInstances.ts`,
+`swingOpen`), so what draws a door and what asks whether it has settled read one clock and cannot disagree. It runs on
+sim time over the part's own handling time, so a paused game holds it and a part that feels slow to work also swings
+slowly, and it starts from where the part is, so one turned back midway returns from there
+(`packages/engine/src/core/vehicleInstances.ts`, `swingClock`). A save keeps the swings still running, and a load
+replaces whatever swings the owner held, so a seat is admitted on the same simulation frame whether or not the game was
+saved and loaded while the door moved (`saveState` and `restoreState`). A save keeps only the swings
+still running at the sim second it is taken, and a swing goes with a part that is no longer fitted, so no save names
+a swing that has settled or one that cannot load. The engine poses each drawn
 moment as it poses the saved one, riders and mirrored twins included, so the picture cannot part from the rig
 (`packages/engine/src/core/vehicleProjection.ts`, `vehiclePartPoses`). A swinging part samples the sky from where it
 comes to rest, as the build is anchored once and not each frame.
@@ -342,17 +348,8 @@ build is, so it is hit, heard and reaches from there, and nothing of the player 
 is the obstacle where it sits: actors pass through it, and a build, a door or a part shuts without waiting for it, or
 a build that stopped with its driver aboard would never stand. Nor are its feet on the ground, so a trap under
 the build does not catch it, and it sits upright whatever stance it got in from, so its hit box and reach are the
-seated figure's. A body gets in and out by the door by its seat, the
-way in (an `entry` part) that opens nearest it, so both are refused while that door is shut, as a body passes a
-building's door only once it is open; a seat with no way in that opens is reached without one. A seat that tips or
-slides opens too, but it is never taken for the door beside it, and one slid forward carries whoever sits on it
-(`packages/engine/src/core/vehicleSeat.ts`, `seatDoorOf` and `seatPlaceOf`). Getting in needs the seat itself in reach,
-not some nearer part of the build, or a long build would seat a player standing at its far end. A wall or a slope the door cannot swing
-against therefore keeps the driver in. Getting out stands the body on free floor beside the build, on the seat's side
-first, and is refused when no such floor can be seen from the seat, so a body never gets out into a wall. A standing build blocks whole cells, which reach past its boxes wherever it stopped off the block grid or
-turned, so the search goes on past the first spot clear of the boxes, and only ground other than the build counts as
-floor: otherwise a driver who stopped anywhere but on the grid could not get out, or got out onto the build's roof. A
-driver takes the seat nearest a steering control
+seated figure's. A seat that slides carries whoever sits on it
+(`packages/engine/src/core/vehicleSeat.ts`, `seatPlaceOf`). A driver takes the seat nearest a steering control
 (`packages/engine/src/core/vehicleSeat.ts`, `driverSeatOf`).
 
 A carry is not saved, because its only mover is a debug bench that saves nothing; driving as a simulation system
@@ -364,6 +361,37 @@ again at once. Making every build wait on a load would be simpler, but a build t
 would then come back passable, and a resumed game must go on exactly as the saved one would have; see
 `docs/decisions/0002-saves.md`, "Decision". The seat is saved, so a load seats the player in their build where it is
 placed.
+
+### Openings and the way to a seat
+
+The way between a seat and the outside is authored, not inferred: inferring it from door panels and frame depth had to
+be tuned to each vehicle's geometry. A part's model declares its clear openings, the fitting that owns one binds what
+shuts it, and the seat names the openings a body passes, outermost first. A side open by design is an opening bound to
+nothing, so an open cab, a missing door and a sealed cab differ only in the authored data: the first is passed, the
+second lacks a fitting its opening is bound to, and the third names no way in
+(`packages/skelly-assets/docs/decisions/0028-vehicle-openings.md`; `packages/engine/src/core/vehicleRoute.ts`,
+`seatRoute`). The links belong to the site, so a refit keeps them and a save carries them.
+
+Getting in, the door gesture from the seat and getting out all read that one route, so they cannot disagree. Every part
+that shuts an opening must be settled open, not opening or closing, because a door's state flips when its handling
+finishes while the panel still swings. The whole authored volume must be clear of every fitted part and stowed kit,
+posed by its real swing, and of the world outside. Nothing is exempt, because the asset build proves that only the
+shut closure stands in the volume. No body size is judged against it: the volume says only what is clear.
+
+Getting in is one question with three answers (not a driver's seat, admitted, or refused for a reason), so the hint,
+the held choices and the command itself cannot disagree, and the command asks again as it acts
+(`packages/engine/src/game/session.ts`, `seatAdmission`). It needs the seat itself in reach, not some nearer part of
+the build, or a long build would seat a player standing at its far end. It needs the player on the side the outermost
+opening leaves by, or a body at the far window would be seated through the car.
+
+Getting out stands the body on free floor outside that same opening, searching along its span, and is refused with one
+reason when none can be seen from the seat, so a body never gets out into a wall or by the far side, front or rear of
+the build. A hatch names the way the body steps off the roof, and the search crosses the roof to the build's edge
+first. For a door the search is counted from the opening, not from where the build ends. It walks one run of free
+ground out from there: a body never steps over a part that projects beyond the opening to the ground behind it. A
+standing build blocks whole cells, which reach past its boxes wherever it stopped off the block grid or turned, so the
+search goes on past the first spot clear of the boxes, and only ground other than the build counts as floor: otherwise
+a driver who stopped anywhere but on the grid could not get out, or got out onto the build's roof.
 
 ### Opening parts
 

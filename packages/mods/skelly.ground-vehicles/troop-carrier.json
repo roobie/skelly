@@ -657,7 +657,13 @@
           "finish": "paint-olive",
           "id": "driver_seat",
           "part": "front_seat",
-          "supportedBy": ["belly"]
+          "supportedBy": ["belly"],
+          "wayIn": [
+            {
+              "opening": "driver_hatch",
+              "owner": "roof"
+            }
+          ]
         },
         {
           "at": [0.59999999999999998, 1.3399999999999999, 1.98],
@@ -938,7 +944,13 @@
           "finish": "paint-olive",
           "id": "bench_near",
           "part": "apc_bench",
-          "supportedBy": ["belly"]
+          "supportedBy": ["belly"],
+          "wayIn": [
+            {
+              "opening": "ramp",
+              "owner": "rear"
+            }
+          ]
         },
         {
           "at": [0, 0, 0],
@@ -946,7 +958,13 @@
           "id": "bench_far",
           "mirror": true,
           "part": "apc_bench",
-          "supportedBy": ["belly"]
+          "supportedBy": ["belly"],
+          "wayIn": [
+            {
+              "opening": "ramp",
+              "owner": "rear"
+            }
+          ]
         },
         {
           "at": [0, 0, 0],

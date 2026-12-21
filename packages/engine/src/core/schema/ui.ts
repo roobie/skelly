@@ -69,6 +69,8 @@ const UiScreenTextSchema = strictObject({
     inspect: ['key', 'part', 'vehicle'],
     /** A part that opens: a tap opens or shuts it with its own verb, a hold still inspects the vehicle. */
     operate: ['key', 'action', 'part', 'vehicle'],
+    /** A seat that opens and that the player can get into: a tap works it, a hold gets in. */
+    operateSeat: ['key', 'action', 'part', 'vehicle'],
     /** A seat the player can get into: a tap inspects the vehicle, a hold gets in. */
     seat: ['key', 'part', 'vehicle'],
     /** Getting into the seat looked at, as the hold's choice. */
