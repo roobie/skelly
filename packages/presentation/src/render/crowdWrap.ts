@@ -227,7 +227,7 @@ interface Cut {
  * Cuts the faces a wrap bends where they cross the profile's node planes, so each piece lies between two nodes and
  * bends with their carriers alone; and cuts a face spanning more than the angle between two of `wrapRays` around the
  * chain along the rays it crosses, so no piece is wider than the wrap's lift holds clear of the body. A shared edge
- * carries every cut either of its faces makes, so the faces stay joined.
+ * carries every cut any of its faces makes, so the faces stay joined.
  */
 export const tessellate = (geometry: BufferGeometry, { local, fit }: Pick<WrappedPart, 'local' | 'fit'>) => {
   const position = geometry.getAttribute('position');
@@ -261,17 +261,29 @@ export const tessellate = (geometry: BufferGeometry, { local, fit }: Pick<Wrappe
     return Math.abs(d) <= touch ? 0 : Math.sign(d);
   };
   const crosses = (i: number, j: number, c: number) => side(i, c) * side(j, c) < 0;
-  const key = (i: number, j: number) => (i < j ? `${i},${j}` : `${j},${i}`);
+  // A hard edge or a texture seam gives one corner several indices, so an edge is known by where its ends stand.
+  const places = new Map<string, number>();
+  const welded = q.map(({ x, y, z }, i) => {
+    const place = `${x},${y},${z}`;
+    places.set(place, places.get(place) ?? i);
+    return places.get(place)!;
+  });
+  const key = (i: number, j: number) => {
+    const [a, b] = [welded[i]!, welded[j]!];
+    return a < b ? `${a},${b}` : `${b},${a}`;
+  };
   const points = new Map<string, number>();
-  // Where the edge from `i` to `j` meets cut `c`, worked from its lower index so both faces of an edge agree.
+  // Where the edge from `i` to `j` meets cut `c`, worked from the same end for every face on it so they agree. Each
+  // side of a seam gets its own vertex there, with its own normal and texture coordinates.
   const point = (i: number, j: number, c: number) => {
-    const name = `${key(i, j)},${c}`;
+    const [a, b] = welded[i]! < welded[j]! ? [i, j] : [j, i];
+    const name = `${a},${b},${c}`;
     if (!points.has(name)) {
-      const [a, b] = i < j ? [i, j] : [j, i];
       const { normal, offset } = cuts[c]!;
       const n = new Vector3(...normal);
       const s = (offset - n.dot(q[a]!)) / n.dot(q[b]!.clone().sub(q[a]!));
       points.set(name, q.length);
+      welded.push(q.length);
       q.push(q[a]!.clone().lerp(q[b]!, s));
       attributes.forEach(([, { itemSize }], m) => {
         const v = values[m]!;

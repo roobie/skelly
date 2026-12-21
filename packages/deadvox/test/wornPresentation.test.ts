@@ -24,11 +24,13 @@ import {
   BackSide,
   Box3,
   BoxGeometry,
-  type BufferGeometry,
+  BufferGeometry,
   DataTexture,
+  Float32BufferAttribute,
   FrontSide,
   Group,
   InstancedBufferGeometry,
+  Matrix4,
   Mesh,
   MeshBasicMaterial,
   type Object3D,
@@ -354,6 +356,47 @@ describe('crowd wear', () => {
     expect(Math.max(...gaps)).toBeLessThanOrEqual(clearance + voxelSize);
     // The load turns with the curled back: its own depth stands out from the body, not into it.
     expect(Math.min(...outward)).toBeGreaterThan(depth - voxelSize);
+  });
+
+  it('cuts both sides of a hard edge alike when only one of its faces is wide around the chain', () => {
+    const doll = [{ model: 'fixture_doll', part: 'box', at: [0, 0, 0] as Vec3 }];
+    const at = (degrees: number, y: number) => {
+      const angle = (degrees * Math.PI) / 180;
+      return [0.4 * Math.cos(angle), y, 0.4 * Math.sin(angle)];
+    };
+    // An edge across the ray at 0 degrees, stored once per face as a hard edge is; no node plane passes the faces.
+    const [a, b] = [at(-2, 0.01), at(2, 0.01)];
+    const [narrow, wide] = [
+      [0, 1, 0],
+      [1, 0, 0],
+    ];
+    const geometry = new BufferGeometry();
+    const corners = [a, b, at(0, 0.03), b, a, at(60, -0.03)].flat();
+    geometry.setAttribute('position', new Float32BufferAttribute(corners, 3));
+    const normals = [narrow, narrow, narrow, wide, wide, wide].flat();
+    geometry.setAttribute('normal', new Float32BufferAttribute(normals, 3));
+    const cut = tessellate(geometry, { local: new Matrix4(), fit: { ...fit, wrap: { clearance: 0.006, doll } } });
+    const position = cut.getAttribute('position');
+    const normal = cut.getAttribute('normal');
+    const [from, to] = [new Vector3(...a), new Vector3(...b)];
+    // The points a face puts on the edge, as its own vertices with its own normal.
+    const onEdge = (side: number[]) =>
+      new Set(
+        [...cut.index!.array]
+          .filter((i) => side.every((n, k) => normal.getComponent(i, k) === n))
+          .map((i) => new Vector3().fromBufferAttribute(position, i))
+          .filter((p) => Math.abs(p.distanceTo(from) + p.distanceTo(to) - from.distanceTo(to)) < 1e-6)
+          .map((p) => p.toArray().join()),
+      );
+    expect(onEdge(wide).size).toBeGreaterThan(2);
+    expect(onEdge(narrow)).toEqual(onEdge(wide));
+  });
+
+  it('keeps the cuts of a wrapped face finite however small its clearance', () => {
+    const doll = [{ model: 'fixture_doll', part: 'box', at: [0, 0, 0] as Vec3 }];
+    const cutAt = (clearance: number) =>
+      tessellate(new BoxGeometry(), { local: new Matrix4(), fit: { ...fit, wrap: { clearance, doll } } }).index!.count;
+    expect(cutAt(Number.MIN_VALUE)).toBe(cutAt(1e-9));
   });
 
   // The layered outfit wears the jacket and jeans as they are worn alone, under a vest that wraps too.
