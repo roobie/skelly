@@ -367,6 +367,11 @@ export interface DriveReading {
   readonly stalled: boolean;
   /** The range the drive is in; none on a build with no part that offers a low one. */
   readonly range?: DriveRange;
+  /**
+   * How far the clutch is in, from none while it is out to one while it is closed, so a clutch pedal shows what the
+   * clutch that works itself does. A box that shifts itself has no clutch pedal, and reads closed.
+   */
+  readonly clutchEngagement: number;
   /** The torque each wheel is driven with, in newton metres, positive towards the nose; a closed throttle brakes. */
   readonly torques: readonly number[];
 }
@@ -522,6 +527,8 @@ export class Powertrain {
   private pullingAway = false;
   /** How long the starter has been held on a stalled engine, or undefined while the engine runs. */
   private cranked: number | undefined;
+  /** How far the clutch was in on the last step; see `DriveReading`, `clutchEngagement`. */
+  private engagement = 1;
 
   /**
    * `legOf` gives, for each wheel, the index in `plan.legs` of the leg that drives it, if any. A build starts in first
@@ -592,6 +599,18 @@ export class Powertrain {
       }
     });
     return shares > 0 ? weighted / shares : undefined;
+  }
+
+  /**
+   * The road speed in metres a second, along the nose, that the drive behind the range turning at the wheels' `speeds`
+   * stands for: what the driven wheels, of rolling `radii`, would roll the build at without slipping. A speedometer is
+   * driven from that shaft, so it shows a spinning or a locked wheel as the gearbox feels it, in either range. None for
+   * a build whose drive turns no wheel.
+   */
+  roadSpeed(speeds: readonly number[], radii: readonly number[]): number | undefined {
+    const shaft = this.speedBehindRange(speeds);
+    const perMetre = this.speedBehindRange(radii.map((radius) => 1 / radius));
+    return shaft === undefined || !perMetre ? undefined : shaft / perMetre;
   }
 
   /** How fast the wheels would turn the engine in `gear`, in revolutions a minute; negative when they turn it backwards. */
@@ -721,8 +740,9 @@ export class Powertrain {
     if (turning >= engine.idleRevs) {
       this.slipLeft = Math.min(gearbox.slipSimSeconds, this.slipLeft + this.stepSimSeconds);
       if (this.pullingAway) {
-        return this.slipping(throttle, ratio);
+        return this.slipping(throttle, ratio, turning);
       }
+      this.engagement = 1;
       const revs = Math.min(turning, engine.redlineRevs);
       const rev = (revs - engine.idleRevs) / (engine.redlineRevs - engine.idleRevs);
       return {
@@ -732,17 +752,20 @@ export class Powertrain {
       };
     }
     if (throttle <= 0) {
+      // Off the throttle below idle the clutch is out, as a driver stopping in gear holds it.
+      this.engagement = 0;
       this.slipLeft = Math.min(gearbox.slipSimSeconds, this.slipLeft + this.stepSimSeconds);
       return { revs: engine.idleRevs, drive: 0, braking: 0 };
     }
     this.slipLeft -= this.stepSimSeconds;
     if (this.slipLeft <= 0) {
+      this.engagement = 0;
       this.cranked = 0;
       this.pullingAway = false;
       return { revs: 0, drive: 0, braking: 0 };
     }
     this.pullingAway = true;
-    return this.slipping(throttle, ratio);
+    return this.slipping(throttle, ratio, turning);
   }
 
   /**
@@ -753,9 +776,13 @@ export class Powertrain {
     return this.launchRevs - (1 - throttle) * (this.launchRevs - this.plan.engine.idleRevs);
   }
 
-  /** A manual box's clutch slipping under the throttle: it holds the engine at `heldRevs` and passes no braking. */
-  private slipping(throttle: number, ratio: number): Output {
+  /**
+   * A manual box's clutch slipping under the throttle: it holds the engine at `heldRevs` and passes no braking. It is in
+   * as far as the wheels, `turning` the engine, have caught up with those revs, as a driver lets it in.
+   */
+  private slipping(throttle: number, ratio: number, turning: number): Output {
     const revs = this.heldRevs(throttle);
+    this.engagement = Math.min(Math.max(turning / revs, 0), 1);
     return { revs, drive: throttle * curveAt(this.plan.engine.torqueCurve, revs) * ratio, braking: 0 };
   }
 
@@ -771,12 +798,16 @@ export class Powertrain {
   private outputOf({ throttle, starter }: DriveDemand, output: number, ground: Omit<GearChoice, 'throttle'>): Output {
     const { gearbox } = this.plan;
     if (gearbox.shift === 'manual' && this.cranked !== undefined) {
+      // A stalled engine is restarted with the clutch out.
+      this.engagement = 0;
       this.crank(starter, gearbox);
       return { revs: 0, drive: 0, braking: 0 };
     }
-    const open = this.gear === NEUTRAL_GEAR || this.shifting > 0;
+    const shifting = this.shifting > 0;
     this.shifting = Math.max(0, this.shifting - this.stepSimSeconds);
-    if (open) {
+    // A shift opens the clutch; in neutral nothing needs it open, so it stays in.
+    this.engagement = shifting ? 0 : 1;
+    if (shifting || this.gear === NEUTRAL_GEAR) {
       return { revs: this.freeRevs(throttle), drive: 0, braking: 0 };
     }
     return gearbox.shift === 'manual'
@@ -838,6 +869,7 @@ export class Powertrain {
       ...this.selected,
       revs: through < 1 ? engine.redlineRevs : engaged.revs,
       stalled: this.cranked !== undefined,
+      clutchEngagement: this.engagement,
       torques: torquesAt(through),
     };
   }

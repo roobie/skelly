@@ -693,6 +693,25 @@ describe('a low range', () => {
     return powertrain;
   };
 
+  it('reads the road speed its driven wheels turn the shaft at, a spinning or a locked wheel too, in either range', () => {
+    const radii = Array.from({ length: 4 }, () => WHEEL_RADIUS);
+    for (const powertrain of [ranged(), inLow(ranged())]) {
+      expect(powertrain.roadSpeed(rolling(10, 4), radii), 'rolling').toBeCloseTo(10, 9);
+      expect(powertrain.roadSpeed(rolling(-10, 4), radii), 'astern').toBeCloseTo(-10, 9);
+      const [spinning, locked] = [
+        [30, 10, 10, 10],
+        [0, 10, 10, 10],
+      ].map((speeds) =>
+        powertrain.roadSpeed(
+          rolling(1, 4).map((rate, wheel) => rate * speeds[wheel]!),
+          radii,
+        ),
+      );
+      expect(spinning, 'a wheel spinning').toBeGreaterThan(10);
+      expect(locked, 'a wheel locked').toBeLessThan(10);
+    }
+  });
+
   it('gears the whole drive down: every wheel is driven harder by its ratio, and the engine turns faster by it', () => {
     const [high, low] = [ranged(), inLow(ranged())];
     const pulling = (powertrain: Powertrain) => powertrain.step(THROTTLE, unmoved(rolling(CRAWL, 4), ahead(4)));
@@ -987,6 +1006,23 @@ describe('a manual box', () => {
       expect(lifted.revs).toBeCloseTo(lugging, 6);
       expect(lifted.torques.every((torque) => torque < 0)).toBe(true);
       expect(revsAt(powertrain, lugging), 'the throttle again').toBeCloseTo(lugging, 6);
+    });
+
+    it('reads its clutch out through a shift, in as far as the wheels catch up pulling away, out stopped or stalled', () => {
+      const engagementAt = (stepped: Powertrain, revs: number, demand = THROTTLE) =>
+        stepped.step(demand, unmoved(rolling(speedFor(revs)), ahead())).clutchEngagement;
+      const powertrain = manual();
+      expect(engagementAt(powertrain, 0), 'pulling away from a standstill').toBe(0);
+      expect(engagementAt(powertrain, lugging), 'catching up').toBeCloseTo(lugging / peakRevs, 6);
+      expect(engagementAt(powertrain, peakRevs * 1.1), 'caught up').toBe(1);
+      powertrain.shift(2, rolling(speedFor(peakRevs * 1.1)));
+      expect(engagementAt(powertrain, peakRevs * 1.1), 'shifting').toBe(0);
+      expect(held(powertrain, THROTTLE, speedFor(peakRevs * 1.1), PastShift).clutchEngagement, 'in second').toBe(1);
+      expect(held(manual(), LIFTED, 0, 1).clutchEngagement, 'stopped in gear').toBe(0);
+      expect(held(manual(), THROTTLE, 0, 2 * MANUAL.slipSimSeconds)).toMatchObject({
+        stalled: true,
+        clutchEngagement: 0,
+      });
     });
 
     it('ends pulling away on a lift below idle, so the clutch goes in at the wheels’ speed once they pass idle', () => {
