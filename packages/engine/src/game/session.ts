@@ -220,7 +220,7 @@ import { vehicleOpeningPlan } from '../core/vehicleOpening.ts';
 import { VehicleParts } from '../core/vehicleParts.ts';
 import { seatedKitCells } from '../core/vehicleProjection.ts';
 import { completeVehicleRemoval } from '../core/vehicleRemoval.ts';
-import { driverSeatOf, seatDoorOf } from '../core/vehicleSeat.ts';
+import { driverSeatOf } from '../core/vehicleSeat.ts';
 import { vehicleWorkHooks } from '../core/vehicleWork.ts';
 import { deepWater, type LiquidAt, waterAtFeet, waterMotion } from '../core/water.ts';
 import { playerWearHooks, wearMeleeWeaponOnHit } from '../core/wear.ts';
@@ -281,13 +281,14 @@ import { type DoorOutcome, type LeaveOutcome, PlayerSeat, type SitOutcome } from
 import { selectPrimaryAction } from './primaryAction.ts';
 import { Quickbar } from './quickbar.ts';
 import { RestController } from './rest.ts';
+import { type SeatAdmission, type SeatRefusal, seatRefusalText } from './seatAdmission.ts';
 import { Sharpening } from './sharpening.ts';
 import { ACTIVE_ACTOR_RATE } from './simulationRates.ts';
 import { StanceController } from './stance.ts';
 import { Survival } from './survival.ts';
 import { ThrowCharge } from './throwCharge.ts';
 import { UNPACK_ACTION, Unpacking } from './unpacking.ts';
-import { registerVehiclePartAction, VEHICLE_PART_ACTION } from './vehiclePartAction.ts';
+import { partOperating, registerVehiclePartAction, VEHICLE_PART_ACTION } from './vehiclePartAction.ts';
 import { vehicleStanding } from './vehicleStanding.ts';
 import { registerWindowAction } from './windowAction.ts';
 
@@ -1072,6 +1073,30 @@ export const createSession = (options: SessionOptions) => {
   /** A seat is reached by itself, not by way of a nearer part of its build. */
   const seatInReach = (vehicleId: number, fittingId: string): boolean =>
     inventory.canReachVehicle(vehicleId, fittingId);
+  /**
+   * Whether the player may get into seat `fittingId` of build `vehicleId` from where they stand: the one answer the
+   * offer, the held choices and the command read, so they cannot disagree. Only the build's driver's seat is a target;
+   * it is admitted when the player is on foot, within reach of the seat itself, and the way in is open and clear.
+   */
+  const seatRefusal = (vehicleId: number, fittingId: string): SeatRefusal | undefined => {
+    if (playerSeat.occupied) {
+      return 'alreadySeated';
+    }
+    if (!seatInReach(vehicleId, fittingId)) {
+      return 'tooFar';
+    }
+    return playerSeat.entryRefusal(vehicleId, fittingId, body);
+  };
+  const seatAdmission = (vehicleId: number, fittingId: string): SeatAdmission => {
+    const vehicle = inventory.vehicles.get(vehicleId);
+    if (!vehicle || driverSeatOf(registry, vehicle)?.fittingId !== fittingId) {
+      return { kind: 'notDriverSeat' };
+    }
+    const cause = seatRefusal(vehicleId, fittingId);
+    return cause === undefined
+      ? { kind: 'admitted' }
+      : { kind: 'refused', cause, reason: seatRefusalText(registry, cause) };
+  };
   const advanceStance = (dt: number): void => {
     stanceController.advance(dt, traps.holds(undefined) || ladderHold.on);
     playerStance = stanceController.settled;
@@ -1225,6 +1250,10 @@ export const createSession = (options: SessionOptions) => {
       hipHeightMetres: claimed(registry.figures, 'player')!.hipHeightMetres,
       solid: physicalSolid,
       solidExceptVehicle: reachPlayer.obstacles.isSolidExceptVehicle,
+      operating: (vehicleId, fittingId) =>
+        partOperating({ queue, vehicles: inventory.vehicles }, vehicleId, fittingId, sim.time),
+      swingClocks: (vehicleId) => inventory.vehicles.swingClocks(vehicleId, sim.time),
+      stepMetres: reachTuning(registry).reachMetres,
     },
     restoredPlayer?.seat,
   );
@@ -4355,43 +4384,36 @@ export const createSession = (options: SessionOptions) => {
       },
       /** Seats the player in build `vehicleId`'s driver's seat, with no door to pass: the debug take. */
       sit: (vehicleId: number): SitOutcome => uprightIfSeated(playerSeat.sit(vehicleId, body)),
+      /** Whether the player may get into seat `fittingId` of build `vehicleId` from where they stand, or why not. */
+      admission: seatAdmission,
       /**
-       * Whether seat `fittingId` of build `vehicleId` is offered to get into from where the player stands: the build's
-       * driver's seat, within the reach `enter` checks, so the offer and the action cannot disagree.
+       * Seats the player in seat `fittingId` of build `vehicleId` from where they stand, if admitted again now; why
+       * not, when refused. A seat that is not the build's driver's is not one a player gets into.
        */
-      offered: (vehicleId: number, fittingId: string): boolean => {
-        const vehicle = inventory.vehicles.get(vehicleId);
-        return (
-          vehicle !== undefined &&
-          driverSeatOf(registry, vehicle)?.fittingId === fittingId &&
-          seatInReach(vehicleId, fittingId)
-        );
-      },
-      /** Seats the player in seat `fittingId` of build `vehicleId` from where they stand; why not, when refused. */
       enter: (vehicleId: number, fittingId: string): string | undefined => {
-        if (!seatInReach(vehicleId, fittingId)) {
-          return text.common.tooFar;
+        const admission = seatAdmission(vehicleId, fittingId);
+        if (admission.kind !== 'admitted') {
+          return admission.kind === 'refused' ? admission.reason : seatRefusalText(registry, 'noSeat');
         }
-        const refusals: Record<Exclude<SitOutcome, 'seated'>, string> = {
-          noSeat: text.common.gone,
-          doorShut: text.vehicleParts.doorShut,
-          alreadySeated: text.vehicleParts.seated,
-        };
         const outcome = uprightIfSeated(playerSeat.enter(vehicleId, fittingId, body));
-        return outcome === 'seated' ? undefined : refusals[outcome];
+        return outcome === 'seated' ? undefined : seatRefusalText(registry, outcome);
       },
       /** Gets the player out beside the seat's build. */
       leave: (): LeaveOutcome => playerSeat.leave(body),
       /** Starts opening or shutting the door by the seat, as a tap on it does. */
       door: (): DoorOutcome => {
         const { occupied } = playerSeat;
-        const vehicle = occupied && inventory.vehicles.get(occupied.vehicleId);
-        const door = vehicle && seatDoorOf(registry, vehicle, occupied.fittingId);
-        if (!door) {
+        const parts = playerSeat.doorParts();
+        if (!occupied || parts.length === 0) {
           return 'noDoor';
         }
-        const refusal = operateVehiclePart(occupied.vehicleId, door);
-        return refusal === undefined ? 'operating' : { refusal };
+        for (const part of parts) {
+          const refusal = operateVehiclePart(occupied.vehicleId, part);
+          if (refusal !== undefined) {
+            return { refusal };
+          }
+        }
+        return 'operating';
       },
     },
     get playerEyeHeightMetres() {

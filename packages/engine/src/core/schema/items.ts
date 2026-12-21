@@ -1306,6 +1306,13 @@ const VehicleFittingSchema = strictObject({
    * (`packages/skelly-assets/docs/decisions/0028-vehicle-openings.md`).
    */
   openings: optional(record(Id, nullable(pipe(array(Id), nonEmpty('needs at least one closure fitting'))))),
+  /**
+   * On a seat, how a body gets to it from outside: the openings it passes, outermost first, each the port `opening` of
+   * the fitting `owner`; an open cab's is one bound open by design. A seat without one has no way in.
+   */
+  wayIn: optional(
+    pipe(array(strictObject({ owner: Id, opening: Id })), nonEmpty('a way in passes at least one opening')),
+  ),
 });
 
 /** A factory build, as a vehicle authoring export: parts by item id, placed and supported. */

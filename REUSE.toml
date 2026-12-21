@@ -156,6 +156,7 @@ SPDX-License-Identifier = "CC0-1.0"
 
 [[annotations]]
 path = [
+  "packages/deadvox/mods/skelly.deadvox.scenario.seated-entry-blocked-look/assets/models/sewing_kit.glb",
   "packages/mods/skelly.containers/assets/models/lamp_oil_bottle.glb",
   "packages/mods/skelly.electronics/assets/models/broken_clock.glb",
   "packages/mods/skelly.electronics/assets/models/broken_toaster.glb",
