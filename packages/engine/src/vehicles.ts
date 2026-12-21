@@ -1,6 +1,12 @@
 export type { VehicleTyre } from './core/schema.ts';
 export { seatedPose, stowedKit } from './core/stowage.ts';
-export { type AssembledVehicle, type PlacedFitting, rollingRadius } from './core/vehicleBlueprint.ts';
+export {
+  type AssembledVehicle,
+  PEDAL_CONTROLS,
+  type PedalControl,
+  type PlacedFitting,
+  rollingRadius,
+} from './core/vehicleBlueprint.ts';
 export { brakesOf, brakeTorque, type WheelBrake } from './core/vehicleBrakes.ts';
 export type { DriveInput } from './core/vehicleDriveInput.ts';
 export {

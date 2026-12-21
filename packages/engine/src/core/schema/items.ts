@@ -84,6 +84,10 @@ const VEHICLE_CAPABILITIES = [
   'steered',
   /** What the driver steers by; the driver's seat is the one nearest it. */
   'steering_control',
+  /** A pedal the driver works the clutch, the brakes or the throttle with; its model moves from rest to pressed. */
+  'clutch_control',
+  'brake_control',
+  'throttle_control',
   /** Gears or divides the engine's drive on its way to the wheels; it drives none itself. */
   'transmission',
   /** Makes the drive: an engine. */

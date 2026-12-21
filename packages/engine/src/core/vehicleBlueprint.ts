@@ -3,6 +3,7 @@
  * part's mass, centre of mass, baked collision and datums. Loading places those in the vehicle frame.
  */
 
+import { type Indication, indicatingMotionError } from '@skelly/motion/indication';
 import { IDENTITY_RIGID, type Motion, reflection, transformMotion } from '@skelly/motion/motion';
 import { modelMassKg } from '@skelly/thing-core/mass';
 import type { ModelBox, ModelParts } from '@skelly/thing-core/schema';
@@ -70,6 +71,46 @@ const openingIssue = (registry: Registry, itemId: string): string | undefined =>
     return 'a part whose model opens needs an opening';
   }
   return !opens && item.vehicle?.opening ? 'only a part whose model opens has an opening' : undefined;
+};
+
+/** The capabilities of the pedals a driver presses, each posed from its model's `rest` stop to its `pressed` one. */
+export const PEDAL_CONTROLS = [
+  'clutch_control',
+  'brake_control',
+  'throttle_control',
+] as const satisfies readonly VehicleCapability[];
+
+export type PedalControl = (typeof PEDAL_CONTROLS)[number];
+
+/**
+ * A pedal works one control and its model moves from rest to pressed; a part that shows a value turns about one pivot
+ * from rest to full scale, which the model schema cannot see, since it holds the motion and what it shows apart.
+ */
+const controlIssue = (registry: Registry, itemId: string): string | undefined => {
+  const item = registry.items.get(itemId)!;
+  const model = item.model === undefined ? undefined : registry.models.get(item.model);
+  const pedals = PEDAL_CONTROLS.filter((control) => item.vehicle?.capabilities.includes(control));
+  if (pedals.length > 1) {
+    return `a pedal works one control, not ${pedals.join(' and ')}`;
+  }
+  const stops = model?.motion?.stops.map(({ name }) => name) ?? [];
+  if (pedals.length === 1 && !(stops.includes('rest') && stops.includes('pressed'))) {
+    return "a pedal's model moves from rest to pressed";
+  }
+  if (model?.indicates) {
+    return model.motion ? indicatingMotionError(model.motion) : 'a part that shows a value needs a motion';
+  }
+  return undefined;
+};
+
+/** Whether a part's model moves as what the part is for needs: to open, to work a control or to show a value. */
+const motionIssues = (registry: Registry, itemId: string): PathIssue[] => {
+  const opening = openingIssue(registry, itemId);
+  const control = controlIssue(registry, itemId);
+  return [
+    ...(opening ? [['.vehicle.opening', opening] as const] : []),
+    ...(control ? [['.vehicle.capabilities', control] as const] : []),
+  ];
 };
 
 const ratingIssue = ({
@@ -529,7 +570,8 @@ export const partMoves = (registry: Registry, part: string): boolean => {
 };
 
 /**
- * Parts without exported physics, a lift rating or, when they open, an opening; blueprints with broken references, supports or bracing;
+ * Parts without exported physics, a lift rating or, when they open, an opening; controls and gauges that cannot move as
+ * they work; blueprints with broken references, supports or bracing;
  * spinning fittings that cannot roll, cargo spaces off their free floor, and parts inside a cargo space.
  */
 export const vehicleContentIssues = (registry: Registry): VehicleIssue[] => {
@@ -543,18 +585,16 @@ export const vehicleContentIssues = (registry: Registry): VehicleIssue[] => {
     if (item.vehicle && (message || !registry.models.get(item.model!)?.parts)) {
       unsound.add(item.id);
     }
-    const opening = item.vehicle && openingIssue(registry, item.id);
-    if (opening) {
-      issues.push({ section: 'items', id: item.id, path: '.vehicle.opening', message: opening });
-    }
     if (item.vehicle) {
       issues.push(
-        ...partMetadataIssues(item.vehicle, registry).map(([path, problem]) => ({
-          section: 'items' as const,
-          id: item.id,
-          path,
-          message: problem,
-        })),
+        ...[...motionIssues(registry, item.id), ...partMetadataIssues(item.vehicle, registry)].map(
+          ([path, problem]) => ({
+            section: 'items' as const,
+            id: item.id,
+            path,
+            message: problem,
+          }),
+        ),
       );
     }
   }
@@ -582,6 +622,8 @@ export interface PlacedFitting {
   readonly datums: Readonly<Record<string, Vec3>>;
   /** How it moves from rest to its stop, in the vehicle frame; absent for a fitting that stays put. */
   readonly motion?: Motion;
+  /** What its motion shows, such as a needle's speed; absent for a part that shows nothing. */
+  readonly indicates?: Indication;
   /** The voxel lattice its drawn collision lies on: planes `grain` metres apart through `origin`. */
   readonly lattice?: { readonly grain: number; readonly origin: Vec3 };
   readonly addon?: NonNullable<NonNullable<ItemDef['vehicle']>['addon']>;
@@ -753,6 +795,7 @@ export const placeFitting = (registry: Registry, fitting: VehicleFittingDef): Pl
       Object.entries(model.anchors ?? {}).map(([id, point]) => [id, place(fitting, grow(point))]),
     ),
     ...(model.motion ? { motion: placeMotion(fitting, model.motion) } : {}),
+    ...(model.indicates ? { indicates: model.indicates } : {}),
     ...(cells && space ? { cargo: { cells, grid: cargoGrid(cells, space) } } : {}),
   };
 };
