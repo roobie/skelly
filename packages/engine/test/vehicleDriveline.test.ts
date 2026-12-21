@@ -709,6 +709,9 @@ describe('a low range', () => {
       );
       expect(spinning, 'a wheel spinning').toBeGreaterThan(10);
       expect(locked, 'a wheel locked').toBeLessThan(10);
+      const bigRears = [WHEEL_RADIUS, WHEEL_RADIUS, 1.5 * WHEEL_RADIUS, 1.5 * WHEEL_RADIUS];
+      const rollingOnBigRears = bigRears.map((radius) => 10 / radius);
+      expect(powertrain.roadSpeed(rollingOnBigRears, bigRears), 'larger rear wheels').toBeCloseTo(10, 9);
     }
   });
 
