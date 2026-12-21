@@ -484,7 +484,10 @@ export const savedBodyEvictionFlow = (browser, port, root, createPage) =>
               const location = item && inventory.locate(item);
               return location !== undefined && inventory.placeOf(location)?.kind === 'pile';
             }),
-            taken: inventory.itemByUid(keptUid) !== undefined,
+            taken: (() => {
+              const garment = inventory.itemByUid(keptUid);
+              return garment !== undefined && inventory.locate(garment)?.kind === 'hand';
+            })(),
           };
         },
         { uids: lost, keptUid: coat },
