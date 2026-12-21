@@ -1767,8 +1767,8 @@
       "openings": [
         {
           "envelope": {
-            "max": [0, 0.4375, 0.609375],
-            "min": [-0.03125, -0.4375, -0.609375]
+            "max": [0, 0.4375, 0.578125],
+            "min": [-0.03125, -0.4375, -0.578125]
           },
           "frame": {
             "normal": [-1, 0, 0],
@@ -1779,8 +1779,8 @@
         },
         {
           "envelope": {
-            "max": [0, 0.4375, 0.609375],
-            "min": [-0.03125, -0.4375, -0.609375]
+            "max": [0, 0.4375, 0.578125],
+            "min": [-0.03125, -0.4375, -0.578125]
           },
           "frame": {
             "normal": [1, 0, 0],
@@ -1791,8 +1791,8 @@
         },
         {
           "envelope": {
-            "max": [0, 0.4375, 0.515625],
-            "min": [-0.03125, -0.4375, -0.515625]
+            "max": [0, 0.4375, 0.484375],
+            "min": [-0.03125, -0.4375, -0.484375]
           },
           "frame": {
             "normal": [-1, 0, 0],
@@ -1803,8 +1803,8 @@
         },
         {
           "envelope": {
-            "max": [0, 0.4375, 0.515625],
-            "min": [-0.03125, -0.4375, -0.515625]
+            "max": [0, 0.4375, 0.484375],
+            "min": [-0.03125, -0.4375, -0.484375]
           },
           "frame": {
             "normal": [1, 0, 0],
@@ -11790,10 +11790,10 @@
           "finish": "paint-red",
           "id": "cab",
           "openings": {
-            "crew_door_far": "crew_door_far",
-            "crew_door_near": "crew_door_near",
-            "door_far": "door_far",
-            "door_near": "door_near"
+            "crew_door_far": ["crew_door_far"],
+            "crew_door_near": ["crew_door_near"],
+            "door_far": ["door_far"],
+            "door_near": ["door_near"]
           },
           "part": "fire_engine_cab",
           "supportedBy": ["chassis"]

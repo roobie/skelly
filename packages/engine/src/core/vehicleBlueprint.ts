@@ -304,8 +304,9 @@ const fittingIssues = (registry: Registry, fittings: readonly VehicleFittingDef[
 ];
 
 /**
- * A fitting binds exactly the openings its part's model declares, each to another fitting that opens or to null for a
- * side open by design, and no closure shuts two openings; see `packages/skelly-assets/docs/decisions/0028-vehicle-openings.md`.
+ * A fitting binds exactly the openings its part's model declares, each to other fittings that open or to null for a
+ * side open by design, and no closure fitting shuts two openings; see
+ * `packages/skelly-assets/docs/decisions/0028-vehicle-openings.md`.
  */
 const openingIssues = (registry: Registry, fittings: readonly VehicleFittingDef[]): PathIssue[] => {
   const bound = new Set<string>();
@@ -318,22 +319,24 @@ const openingIssues = (registry: Registry, fittings: readonly VehicleFittingDef[
       ...declared
         .filter((port) => !(port in openings))
         .map((port): PathIssue => [path, `opening "${port}" of part "${part}" is bound to no closure`]),
-      ...Object.entries(openings).flatMap(([port, closureId]): PathIssue[] => {
+      ...Object.entries(openings).flatMap(([port, closureIds]): PathIssue[] => {
         if (!declared.includes(port)) {
           return [[`${path}.${port}`, `part "${part}" has no opening "${port}"`]];
         }
-        if (closureId === null) {
+        return (closureIds ?? []).flatMap((closureId, j): PathIssue[] => {
+          const closure = fittings.find((other) => other.id === closureId);
+          if (!(closure && closure.id !== id && registry.items.get(closure.part)?.vehicle?.opening)) {
+            return [[`${path}.${port}`, `no other fitting "${closureId}" that opens`]];
+          }
+          if (closureIds?.indexOf(closureId) !== j) {
+            return [[`${path}.${port}`, `closure "${closureId}" is listed twice`]];
+          }
+          if (bound.has(closureId)) {
+            return [[`${path}.${port}`, `closure "${closureId}" already shuts another opening`]];
+          }
+          bound.add(closureId);
           return [];
-        }
-        const closure = fittings.find((other) => other.id === closureId);
-        if (!(closure && closure.id !== id && registry.items.get(closure.part)?.vehicle?.opening)) {
-          return [[`${path}.${port}`, `no other fitting "${closureId}" that opens`]];
-        }
-        if (bound.has(closureId)) {
-          return [[`${path}.${port}`, `closure "${closureId}" already shuts another opening`]];
-        }
-        bound.add(closureId);
-        return [];
+        });
       }),
     ];
   });

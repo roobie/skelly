@@ -828,8 +828,8 @@
           "finish": "paint-sand",
           "id": "shell",
           "openings": {
-            "front_door_far": "front_door_far",
-            "front_door_near": "front_door_near"
+            "front_door_far": ["front_door_far"],
+            "front_door_near": ["front_door_near"]
           },
           "part": "classic_4x4_shell",
           "supportedBy": ["chassis"]
@@ -1087,6 +1087,13 @@
           "supportedBy": ["dashboard"]
         },
         {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "interior_mirror",
+          "part": "classic_4x4_interior_mirror",
+          "supportedBy": ["shell"]
+        },
+        {
           "at": [0, 0.75, 0.38],
           "finish": "paint-sand",
           "id": "levers",
@@ -1301,19 +1308,34 @@
           "supportedBy": ["front_seat_far"]
         },
         {
-          "at": [-0.86875000000000002, 1.125, 0.375],
+          "at": [-0.86875000000000002, 1.125, 0.5],
           "finish": "paint-sand",
           "id": "door_mirror_near",
           "part": "door_mirror",
           "supportedBy": ["front_door_near"]
         },
         {
-          "at": [0.86875000000000002, 1.125, 0.375],
+          "at": [0.86875000000000002, 1.125, 0.5],
           "finish": "paint-sand",
           "id": "door_mirror_far",
           "mirror": true,
           "part": "door_mirror",
           "supportedBy": ["front_door_far"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "sun_visor_near",
+          "part": "classic_4x4_sun_visor",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "sun_visor_far",
+          "mirror": true,
+          "part": "classic_4x4_sun_visor",
+          "supportedBy": ["shell"]
         },
         {
           "at": [0, 0, 0],
@@ -2152,8 +2174,8 @@
           "finish": "paint-sand",
           "id": "shell",
           "openings": {
-            "front_door_far": "front_door_far",
-            "front_door_near": "front_door_near"
+            "front_door_far": ["front_door_far"],
+            "front_door_near": ["front_door_near"]
           },
           "part": "classic_4x4_shell",
           "supportedBy": ["chassis"]
@@ -2417,6 +2439,13 @@
           "supportedBy": ["dashboard"]
         },
         {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "interior_mirror",
+          "part": "classic_4x4_interior_mirror",
+          "supportedBy": ["shell"]
+        },
+        {
           "at": [0, 0.75, 0.38],
           "finish": "paint-sand",
           "id": "levers",
@@ -2631,19 +2660,34 @@
           "supportedBy": ["front_seat_far"]
         },
         {
-          "at": [-0.86875000000000002, 1.125, 0.375],
+          "at": [-0.86875000000000002, 1.125, 0.5],
           "finish": "paint-sand",
           "id": "door_mirror_near",
           "part": "door_mirror",
           "supportedBy": ["front_door_near"]
         },
         {
-          "at": [0.86875000000000002, 1.125, 0.375],
+          "at": [0.86875000000000002, 1.125, 0.5],
           "finish": "paint-sand",
           "id": "door_mirror_far",
           "mirror": true,
           "part": "door_mirror",
           "supportedBy": ["front_door_far"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "sun_visor_near",
+          "part": "classic_4x4_sun_visor",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "sun_visor_far",
+          "mirror": true,
+          "part": "classic_4x4_sun_visor",
+          "supportedBy": ["shell"]
         },
         {
           "at": [0, 0, 0],
@@ -2724,8 +2768,8 @@
           "finish": "paint-sand",
           "id": "shell",
           "openings": {
-            "front_door_far": "front_door_far",
-            "front_door_near": "front_door_near"
+            "front_door_far": ["front_door_far"],
+            "front_door_near": ["front_door_near"]
           },
           "part": "classic_4x4_shell",
           "supportedBy": ["chassis"]
@@ -2983,6 +3027,13 @@
           "supportedBy": ["dashboard"]
         },
         {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "interior_mirror",
+          "part": "classic_4x4_interior_mirror",
+          "supportedBy": ["shell"]
+        },
+        {
           "at": [0, 0.75, 0.38],
           "finish": "paint-sand",
           "id": "levers",
@@ -3197,19 +3248,34 @@
           "supportedBy": ["front_seat_far"]
         },
         {
-          "at": [-0.86875000000000002, 1.125, 0.375],
+          "at": [-0.86875000000000002, 1.125, 0.5],
           "finish": "paint-sand",
           "id": "door_mirror_near",
           "part": "door_mirror",
           "supportedBy": ["front_door_near"]
         },
         {
-          "at": [0.86875000000000002, 1.125, 0.375],
+          "at": [0.86875000000000002, 1.125, 0.5],
           "finish": "paint-sand",
           "id": "door_mirror_far",
           "mirror": true,
           "part": "door_mirror",
           "supportedBy": ["front_door_far"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "sun_visor_near",
+          "part": "classic_4x4_sun_visor",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "sun_visor_far",
+          "mirror": true,
+          "part": "classic_4x4_sun_visor",
+          "supportedBy": ["shell"]
         },
         {
           "at": [0, 0, 0],
@@ -3339,10 +3405,10 @@
           "finish": "paint-fde",
           "id": "hull",
           "openings": {
-            "front_door_far": "front_door_far",
-            "front_door_near": "front_door_near",
-            "rear_door_far": "rear_door_far",
-            "rear_door_near": "rear_door_near"
+            "front_door_far": ["front_door_far"],
+            "front_door_near": ["front_door_near"],
+            "rear_door_far": ["rear_door_far"],
+            "rear_door_near": ["rear_door_near"]
           },
           "part": "light_tactical_vehicle_hull",
           "supportedBy": ["frame"]
@@ -3708,8 +3774,8 @@
           "finish": "paint-olive",
           "id": "cab",
           "openings": {
-            "door_far": "door_far",
-            "door_near": "door_near"
+            "door_far": ["door_far"],
+            "door_near": ["door_near"]
           },
           "part": "military_truck_cab",
           "supportedBy": ["chassis"]
@@ -3891,9 +3957,37 @@
         {
           "at": [0, 0, 0],
           "finish": "paint-olive",
+          "id": "speedometer_needle",
+          "part": "military_truck_speedometer_needle",
+          "supportedBy": ["instruments"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
           "id": "steering_wheel",
           "part": "military_truck_steering_wheel",
           "supportedBy": ["dashboard"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "clutch_pedal",
+          "part": "military_truck_clutch_pedal",
+          "supportedBy": ["dashboard"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "brake_pedal",
+          "part": "military_truck_brake_pedal",
+          "supportedBy": ["dashboard"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "accelerator_pedal",
+          "part": "military_truck_accelerator_pedal",
+          "supportedBy": ["cab"]
         },
         {
           "at": [0, 0, 0],
@@ -4243,8 +4337,8 @@
           "finish": "paint-olive",
           "id": "cab",
           "openings": {
-            "door_far": "door_far",
-            "door_near": "door_near"
+            "door_far": ["door_far"],
+            "door_near": ["door_near"]
           },
           "part": "military_truck_cab",
           "supportedBy": ["chassis"]
@@ -4426,9 +4520,37 @@
         {
           "at": [0, 0, 0],
           "finish": "paint-olive",
+          "id": "speedometer_needle",
+          "part": "military_truck_speedometer_needle",
+          "supportedBy": ["instruments"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
           "id": "steering_wheel",
           "part": "military_truck_steering_wheel",
           "supportedBy": ["dashboard"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "clutch_pedal",
+          "part": "military_truck_clutch_pedal",
+          "supportedBy": ["dashboard"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "brake_pedal",
+          "part": "military_truck_brake_pedal",
+          "supportedBy": ["dashboard"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "accelerator_pedal",
+          "part": "military_truck_accelerator_pedal",
+          "supportedBy": ["cab"]
         },
         {
           "at": [0, 0, 0],
@@ -4791,8 +4913,8 @@
           "finish": "paint-olive",
           "id": "roof",
           "openings": {
-            "driver_hatch": "driver_hatch",
-            "troop_hatch": "troop_hatch"
+            "driver_hatch": ["driver_hatch"],
+            "troop_hatch": ["troop_hatch"]
           },
           "part": "cv9040_hull_roof",
           "supportedBy": ["side_near", "side_far"]
@@ -4816,8 +4938,8 @@
           "finish": "paint-olive",
           "id": "turret",
           "openings": {
-            "commander_hatch": "commander_hatch",
-            "gunner_hatch": "gunner_hatch"
+            "commander_hatch": ["commander_hatch"],
+            "gunner_hatch": ["gunner_hatch"]
           },
           "part": "cv9040_turret_core",
           "supportedBy": ["turret_ring"]
@@ -5399,7 +5521,7 @@
           "finish": "paint-olive",
           "id": "rear",
           "openings": {
-            "rear_door": "rear_door"
+            "rear_door": ["rear_door"]
           },
           "part": "cv9040_hull_rear",
           "supportedBy": ["belly"]
@@ -5607,11 +5729,11 @@
           "finish": "paint-olive",
           "id": "hull",
           "openings": {
-            "cab_door_far": "cab_door_far",
-            "cab_door_near": "cab_door_near",
-            "rear_door": "rear_door",
-            "side_door_far": "side_door_far",
-            "side_door_near": "side_door_near"
+            "cab_door_far": ["cab_door_far"],
+            "cab_door_near": ["cab_door_near"],
+            "rear_door": ["rear_door"],
+            "side_door_far": ["side_door_far"],
+            "side_door_near": ["side_door_near"]
           },
           "part": "cab_over_field_car_hull",
           "supportedBy": ["frame"]

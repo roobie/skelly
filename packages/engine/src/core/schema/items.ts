@@ -1295,10 +1295,11 @@ const VehicleFittingSchema = strictObject({
   /** The fitting with an opening that closes this part away: its contents are out of reach while that is shut. */
   behind: optional(Id),
   /**
-   * Each doorway or hatch the part frames, by its opening id, bound to the fitting of the closure that shuts it, or to
-   * null for a side open by design (`packages/skelly-assets/docs/decisions/0028-vehicle-openings.md`).
+   * Each doorway or hatch the part frames, by its opening id, bound to the fittings of the closure that shuts it, which
+   * move together as one door, or to null for a side open by design
+   * (`packages/skelly-assets/docs/decisions/0028-vehicle-openings.md`).
    */
-  openings: optional(record(Id, nullable(Id))),
+  openings: optional(record(Id, nullable(pipe(array(Id), nonEmpty('needs at least one closure fitting'))))),
 });
 
 /** A factory build, as a vehicle authoring export: parts by item id, placed and supported. */
