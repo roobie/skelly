@@ -329,7 +329,10 @@ export interface WearSurface {
   readonly reference: WearReference;
 }
 
-/** Where a point of the box-centred reference garment lands; `crowdWorn.ts` repeats this in its vertex shader. */
+/**
+ * Where a point of the box-centred reference garment lands. The crowd vertex shader repeats this; see
+ * `packages/presentation/src/render/crowdWrap.ts`, `WRAP_VERTEX_DECLARATIONS`.
+ */
 export const wrapPoint = ({ profile, reference }: WearSurface, fit: CrowdFit, scale: number, q: Vec3) => {
   const [, sy] = fit.size;
   const t = q[1] / sy + 0.5;
