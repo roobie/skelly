@@ -5,12 +5,33 @@ import type { Vec3 } from '../core/coords.ts';
 import type { HandlingQueue } from '../core/handling.ts';
 import type { Inventory } from '../core/inventory.ts';
 import { bodyOverlapsBlock } from '../core/physics.ts';
+import type { VehicleInstances } from '../core/vehicleInstances.ts';
 import { vehicleOpeningPlan } from '../core/vehicleOpening.ts';
 import type { VehicleParts } from '../core/vehicleParts.ts';
 import { vehiclePartCellsAt, vehiclePartSwing } from '../core/vehicleProjection.ts';
 import { type DoorActionOptions, heardSwing } from './doorAction.ts';
 
 export const VEHICLE_PART_ACTION = 'vehicle.part';
+
+/**
+ * Whether the part is being opened or shut at sim second `time`: its handling is queued or under way, or it has
+ * completed and the part is still swinging to where it is saved. Until then it is neither settled open nor settled
+ * shut; the swing is the clock the drawing reads too.
+ */
+export const partOperating = (
+  { queue, vehicles }: { queue: Pick<HandlingQueue, 'jobs'>; vehicles: Pick<VehicleInstances, 'swingingAt'> },
+  vehicleId: number,
+  fittingId: string,
+  time: number,
+): boolean =>
+  vehicles.swingingAt(vehicleId, fittingId, time) ||
+  queue.jobs.some(
+    (job) =>
+      job.kind === 'action' &&
+      job.jobType === VEHICLE_PART_ACTION &&
+      job.params.vehicleId === vehicleId &&
+      job.params.fittingId === fittingId,
+  );
 
 export interface VehiclePartActionOptions extends Pick<DoorActionOptions, 'player' | 'others' | 'playWorldSound'> {
   readonly queue: HandlingQueue;
@@ -70,7 +91,12 @@ export const registerVehiclePartAction = ({
     if (blocker) {
       return heardSwing(playWorldSound, at, { refusal: actionText(inventory.registry).vehicleParts.inTheWay[blocker] });
     }
-    inventory.vehicles.setOpen(inventory.registry, vehicleId, fittingId, plan.opening);
+    inventory.vehicles.swingOpen(
+      inventory.registry,
+      vehicleId,
+      { fittingId, open: plan.opening },
+      inventory.simTimestamp(),
+    );
     return heardSwing(playWorldSound, at, { sound: plan.sound });
   });
 };

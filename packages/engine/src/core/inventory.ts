@@ -125,6 +125,7 @@ import {
   copyVehicleWorkPlacement,
   sameVehiclePlacement,
   shutAway,
+  siteWiring,
   type VehicleInstance,
   VehicleInstances,
   type VehicleInstancesState,
@@ -762,7 +763,7 @@ export class Inventory {
     entities?: BlockEntities,
     {
       character = DEFAULT_HANDED_CHARACTER,
-      vehicles: vehiclesState = { nextId: 1, instances: [], ended: [], unsettled: [] },
+      vehicles: vehiclesState = { nextId: 1, instances: [], ended: [], unsettled: [], swings: [] },
       actors = [],
     }: {
       character?: HandedCharacter;
@@ -884,12 +885,12 @@ export class Inventory {
     }
     const vehicle = this.vehicles.get(vehicleId)!;
     const item = this.itemByUid(itemUid)!;
-    // The work placement says where a part goes; what it is wired to is the site's own, so a refit keeps its drive link.
-    const drive = vehicle.sites.find(({ id }) => id === fittingId)?.drive;
+    // The work placement says where a part goes; what it is wired to is the site's own.
+    const site = vehicle.sites.find(({ id }) => id === fittingId);
     return kind === 'install'
       ? this.installVehiclePart(
           vehicle,
-          { id: fittingId, ...copyVehicleWorkPlacement(placement), ...(drive ? { drive } : {}) },
+          { id: fittingId, ...copyVehicleWorkPlacement(placement), ...(site ? siteWiring(site) : {}) },
           item,
           vehicleId,
         )

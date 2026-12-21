@@ -65,6 +65,9 @@ local cargoTruck = { id: 'military_cargo_truck', name: 'Military cargo truck', f
   front_axle: { from: 'front_shaft' },
   rear_axle_0: { from: 'prop_shaft' },
   rear_axle_1: { from: 'inter_axle_shaft' },
+}, wayIn={
+  driver_seat: vehicles.through('cab', 'door_far'),
+  bench: vehicles.through('cab', 'door_near'),
 }) };
 // The bogie twin hangs its two rear axles from a tandem bogie, whose walking beams share the load between them about a
 // trunnion midway between the axles, where the truck's own axles each hang on their own springs. It weighs one bogie

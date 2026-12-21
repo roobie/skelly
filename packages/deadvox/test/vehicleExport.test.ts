@@ -283,6 +283,19 @@ describe('vehicle export contract', () => {
       blueprint({ ...fitting('cell', 'car_battery'), finish: 'fixture-no-such-paint' }),
       'vehicleBlueprints[0].fittings[0].finish',
     ],
+    [
+      'a way in to a fitting that is no seat',
+      blueprint({ ...fitting('cell', 'car_battery'), wayIn: [{ owner: 'cell', opening: 'fixture_door' }] }),
+      '.fittings[0].wayIn',
+    ],
+    [
+      'a way in through an opening the build lacks',
+      {
+        ...modPart('fixture_cell', ['seat']),
+        ...blueprint({ ...fitting('seat', 'fixture_cell'), wayIn: [{ owner: 'seat', opening: 'fixture_door' }] }),
+      },
+      '.fittings[0].wayIn[0]',
+    ],
     ['a lifting part without a rated load', modPart('fixture_cell', ['lift']), 'items[0].vehicle'],
     [
       'an engine voice on a part that is no power part',

@@ -284,11 +284,15 @@ local siteName(id) =
   // `drives` is where a site stem takes its drive from, `{ from: stem, output }` (or the id of one site of a numbered
   // row), resolved like a support so a wheel's axle is its own side's and row's.
   // `parts` fits another part than the release names at a site id, as a build whose gearbox also divides the drive.
-  releasedFittings(sites, supports, finish, spins=[], stowed={}, drives={}, parts={}, stowedFill={})::
+  // How a body gets to a seat: through one opening of the fitting that owns it.
+  through(owner, opening):: [{ owner: owner, opening: opening }],
+  // `wayIn` is how a body gets to each seat, by site id or stem; a release places seats but not the way to them.
+  releasedFittings(sites, supports, finish, spins=[], stowed={}, drives={}, parts={}, stowedFill={}, wayIn={})::
     local ids = std.set([site.id for site in sites]);
     [
       local name = siteName(site.id);
       local driveKey = if std.objectHas(drives, site.id) then site.id else name.stem;
+      local wayInKey = if std.objectHas(wayIn, site.id) then site.id else name.stem;
       local own(support) =
         local found = [candidate for candidate in [support + name.suffix, support + name.row, support + name.side] if std.setMember(candidate, ids)];
         local row = [id for id in ids if siteName(id).stem == support && siteName(id).side == name.side];
@@ -305,6 +309,7 @@ local siteName(id) =
       + (if std.objectHas(stowed, name.stem) then { stowed: stowed[name.stem] } else {})
       + (if std.objectHas(stowedFill, name.stem) then { stowedFill: stowedFill[name.stem] } else {})
       + (if std.objectHas(drives, driveKey) then { drive: drives[driveKey] { from: own(drives[driveKey].from)[0] } } else {})
+      + (if std.objectHas(wayIn, wayInKey) then { wayIn: wayIn[wayInKey] } else {})
       for site in sites
     ],
 }

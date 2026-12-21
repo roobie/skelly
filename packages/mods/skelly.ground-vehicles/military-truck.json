@@ -22996,14 +22996,26 @@
           "finish": "paint-olive",
           "id": "driver_seat",
           "part": "military_truck_driver_seat",
-          "supportedBy": ["cab"]
+          "supportedBy": ["cab"],
+          "wayIn": [
+            {
+              "opening": "door_far",
+              "owner": "cab"
+            }
+          ]
         },
         {
           "at": [-0.51000000000000001, 1.2825, 0.80000000000000004],
           "finish": "paint-olive",
           "id": "bench",
           "part": "military_truck_bench",
-          "supportedBy": ["cab"]
+          "supportedBy": ["cab"],
+          "wayIn": [
+            {
+              "opening": "door_near",
+              "owner": "cab"
+            }
+          ]
         },
         {
           "at": [0, 1.0225, -0.31150000000000033],
@@ -23463,14 +23475,26 @@
           "finish": "paint-olive",
           "id": "driver_seat",
           "part": "military_truck_driver_seat",
-          "supportedBy": ["cab"]
+          "supportedBy": ["cab"],
+          "wayIn": [
+            {
+              "opening": "door_far",
+              "owner": "cab"
+            }
+          ]
         },
         {
           "at": [-0.51000000000000001, 1.2825, 0.80000000000000004],
           "finish": "paint-olive",
           "id": "bench",
           "part": "military_truck_bench",
-          "supportedBy": ["cab"]
+          "supportedBy": ["cab"],
+          "wayIn": [
+            {
+              "opening": "door_near",
+              "owner": "cab"
+            }
+          ]
         },
         {
           "at": [0, 1.0225, -0.31150000000000033],
