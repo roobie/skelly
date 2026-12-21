@@ -27,7 +27,7 @@ import type { Vector3 } from 'three';
 import * as rapier from '../../core/rapier.ts';
 import { skyRendererIdentity } from '../skyRouteObserver.ts';
 import { carryOf } from './carDrawing.ts';
-import { type CarModel, carModelOf, type ParkedPlacement, parkedPlacementOf } from './carModel.ts';
+import { type CarModel, carModelOf, controlsCentre, type ParkedPlacement, parkedPlacementOf } from './carModel.ts';
 import { CarRest } from './carRest.ts';
 import { CONTACT_MODEL_NAMES, CONTACT_MODELS, type ContactModelName } from './contactModels.ts';
 import { DRIVE_CAMERA_MODES, DriveCamera, driverEyeOf } from './driveCamera.ts';
@@ -570,7 +570,14 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       return;
     }
     const drawn = trail.drawn(pose, spike.stepShare);
-    hooks.vehicleMeshes.carry(car.id, car.carry(drawn, spike.wheelPoses(), spike.appliedSteer));
+    hooks.vehicleMeshes.carry(
+      car.id,
+      car.carry(drawn, spike.wheelPoses(), {
+        steer: spike.appliedSteer,
+        input: spike.driveInput,
+        gauges: { speed: pose.speed },
+      }),
+    );
     if (!driving()) {
       return;
     }
@@ -626,8 +633,12 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       putDown(world, car, car.parked, LIFT_METRES);
       const mode = DRIVE_CAMERA_MODES.find((known) => known === viewName);
       const [wheel] = car.model.steeringWheels;
+      const cabControls = controlsCentre(car.model);
       if (viewName === 'wheel' && wheel) {
         camera.showWheel(car.eye, wheel.turn.axis);
+        wireframe.shown = false;
+      } else if (viewName === 'controls' && cabControls) {
+        camera.showPoint(car.eye, cabControls);
         wireframe.shown = false;
       } else if (mode) {
         camera.show(mode);

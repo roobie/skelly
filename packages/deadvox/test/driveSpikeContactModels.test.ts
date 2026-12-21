@@ -1118,6 +1118,8 @@ describe('a raycast car tapped off its line at speed on level block ground', () 
       couplings: [{ outputs: [[0], [1]] }],
     },
     steeringWheels: [],
+    pedals: [],
+    gauges: [],
     beams: [
       {
         kind: 'solid',

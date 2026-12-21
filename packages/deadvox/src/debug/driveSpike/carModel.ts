@@ -4,8 +4,11 @@ import {
   assembledBuild,
   brakesOf,
   buildDrive,
+  type DriveInput,
   type DrivePlan,
   drivePlanOf,
+  PEDAL_CONTROLS,
+  type PedalControl,
   type PlacedFitting,
   rollingRadius,
   type SuspensionBeam,
@@ -15,6 +18,8 @@ import {
   type WheelBrake,
   yawForFacing,
 } from '@skelly/engine/vehicles';
+import { indicatedClock, type QUANTITY_UNITS, type Quantity } from '@skelly/motion/indication';
+import { stopClock } from '@skelly/motion/motion';
 
 type Vec3 = readonly [number, number, number];
 type Box = PlacedFitting['collision'][number];
@@ -69,6 +74,9 @@ export interface CarModel {
   readonly hullBoxes: readonly Box[];
   readonly wheels: readonly WheelFitting[];
   readonly steeringWheels: ReturnType<typeof steeringWheelsOf>;
+  readonly pedals: ReturnType<typeof pedalsOf>;
+  /** Its needles and whatever else moves to show a value. */
+  readonly gauges: ReturnType<typeof gaugesOf>;
   /** What drives the wheels and how, or none for a build whose links reach no wheel. */
   readonly drive: DrivePlan | undefined;
   /** The beams its suspension parts couple wheels by, indexed into `wheels`; a wheel on none hangs on its own spring. */
@@ -107,7 +115,74 @@ export const steeringWheelsOf = (placed: readonly Pick<PlacedFitting, 'id' | 'ca
     return capabilities.includes('steering_control') && turn?.kind === 'turn' ? [{ fittingId: id, turn }] : [];
   });
 
+/**
+ * The pedals of a build, each with the control it works and its clock at rest and floored.
+ * @internal Exported for tests with a mix of pedals and other moving parts.
+ */
+export const pedalsOf = (placed: readonly Pick<PlacedFitting, 'id' | 'capabilities' | 'motion'>[]) =>
+  placed.flatMap(({ id, capabilities, motion }) => {
+    const control = PEDAL_CONTROLS.find((pedal) => capabilities.includes(pedal));
+    return control && motion
+      ? [{ fittingId: id, motion, control, rest: stopClock(motion, 'rest'), pressed: stopClock(motion, 'pressed') }]
+      : [];
+  });
+
+/** How far the driver presses the pedal of `control`, from 0 released to 1 floored. */
+const pressing = (control: PedalControl, { brake, throttle }: DriveInput): number => {
+  switch (control) {
+    case 'brake_control':
+      return brake;
+    case 'throttle_control':
+      return throttle;
+    case 'clutch_control':
+      // The clutch works itself (`packages/engine/src/core/vehicleDriveline.ts`, `Powertrain`), so no driver presses it.
+      return 0;
+    default: {
+      const unhandled: never = control;
+      throw new Error(`No input presses ${String(unhandled)}`);
+    }
+  }
+};
+
+/** The clock that poses `pedal` as `input` presses it, beyond neither end of its travel. */
+export const pedalClock = ({ control, rest, pressed }: CarModel['pedals'][number], input: DriveInput): number =>
+  rest + Math.min(1, Math.max(0, pressing(control, input))) * (pressed - rest);
+
+/** What the car shows on its gauges, each quantity in its SI unit: speed in metres a second. */
+export type GaugeReading = { readonly [Q in Quantity]: number };
+
+/** Each quantity's dial units from the SI unit `GaugeReading` holds it in. */
+const DIAL_UNITS: { readonly [Q in Quantity]: Readonly<Record<(typeof QUANTITY_UNITS)[Q][number], number>> } = {
+  speed: { 'km/h': 3.6 },
+};
+
+/**
+ * The parts of a build that show a value, picked by what they show and not by which part they are.
+ * @internal Exported for tests.
+ */
+export const gaugesOf = (placed: readonly Pick<PlacedFitting, 'id' | 'motion' | 'indicates'>[]) =>
+  placed.flatMap(({ id, motion, indicates }) => (motion && indicates ? [{ fittingId: id, motion, indicates }] : []));
+
+/** The clock that stands `gauge` at what `reading` says of its quantity, converted to the unit its dial is printed in. */
+export const gaugeClock = ({ indicates }: CarModel['gauges'][number], reading: GaugeReading): number => {
+  const perSi = (DIAL_UNITS[indicates.quantity] as Readonly<Record<string, number>>)[indicates.unit];
+  if (perSi === undefined) {
+    throw new Error(`No dial unit ${indicates.unit} for ${indicates.quantity}, which validation requires`);
+  }
+  return indicatedClock(indicates, reading[indicates.quantity] * perSi);
+};
+
 const mean = (values: readonly number[]): number => values.reduce((sum, value) => sum + value, 0) / values.length;
+
+/** The middle of the pivots the cab's pedals and gauges turn about, which a view aims at; none for a build with neither. */
+export const controlsCentre = ({ pedals, gauges }: Pick<CarModel, 'pedals' | 'gauges'>): Vec3 | undefined => {
+  const pivots = [...pedals, ...gauges].flatMap(({ motion }) =>
+    motion.stages.flatMap((stage) => (stage.kind === 'slide' ? [] : [stage.axis.from])).slice(0, 1),
+  );
+  return pivots.length === 0
+    ? undefined
+    : [mean(pivots.map(([x]) => x)), mean(pivots.map(([, y]) => y)), mean(pivots.map(([, , z]) => z))];
+};
 
 const between = (from: Vec3, to: Vec3, share: number): Vec3 => [
   from[0] + (to[0] - from[0]) * share,
@@ -246,6 +321,8 @@ export const carModelOf = (registry: Registry, vehicle: VehicleInstance): CarMod
       .flatMap(({ collision }) => collision),
     wheels,
     steeringWheels: steeringWheelsOf(placed),
+    pedals: pedalsOf(placed),
+    gauges: gaugesOf(placed),
     drive,
     beams,
     bars,
