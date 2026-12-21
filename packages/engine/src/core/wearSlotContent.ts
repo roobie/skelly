@@ -9,6 +9,11 @@ type Report = (section: 'wearSlots' | 'items' | 'body' | 'actors', id: string, p
 const checkSlotFrames = (registry: Registry, drawn: ReadonlyMap<string, Set<string>>, report: Report): void => {
   for (const slot of registry.wearSlots.values()) {
     for (const [frame, fit] of Object.entries(slot.crowdFit ?? {})) {
+      // The doll's models matter only to a fit something draws: a composition that wears nothing in the frame, such
+      // as one without the body pack, needs no doll.
+      if (!drawn.get(slot.id)?.has(frame)) {
+        continue;
+      }
       fit.wrap?.doll.forEach(({ model, part }, index) => {
         const path = `.crowdFit.${frame}.wrap.doll[${index}]`;
         const skin = registry.models.get(model);
