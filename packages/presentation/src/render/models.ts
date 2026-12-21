@@ -9,6 +9,7 @@ import { MATERIALS } from '@skelly/thing-core/materials';
 import {
   Bone,
   Box3,
+  BufferAttribute,
   type BufferGeometry,
   Group,
   type LoadingManager,
@@ -153,8 +154,31 @@ export const indexModelMaterials = (gltf: GLTF): GLTF => {
   return gltf;
 };
 
+/**
+ * A painted primitive's vertex colour is its voxel shade clamped to glTF's 0..1, which flattens the light shades; its
+ * `_SHADE` attribute (three.js lower-cases it) holds the shade itself, so the primitive draws that instead.
+ */
+const drawShades = (scene: Object3D): void => {
+  scene.traverse((node) => {
+    if (!(node instanceof Mesh)) {
+      return;
+    }
+    const geometry: BufferGeometry = node.geometry;
+    const shade = geometry.getAttribute('_shade');
+    if (!shade) {
+      return;
+    }
+    const colour = new Float32Array(shade.count * 3);
+    for (let vertex = 0; vertex < shade.count; vertex++) {
+      colour.fill(shade.getX(vertex), vertex * 3, vertex * 3 + 3);
+    }
+    geometry.setAttribute('color', new BufferAttribute(colour, 3));
+  });
+};
+
 /** Both forms of a loaded model. */
 export const prepareModel = (def: ModelDef, scene: Object3D): Prepared => {
+  drawShades(scene);
   applyModelMaterials(scene, MATERIALS);
   const box = visibleBounds(scene);
   const centre = box.getCenter(new Vector3());
