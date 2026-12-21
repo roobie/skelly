@@ -318,17 +318,17 @@ const placementIssues = (
 };
 
 /**
- * Each piece a start switches on must have a switch and stand at its origin in one of its layout's literal templates.
+ * Each piece a start switches must have a switch and stand at its origin in one of its layout's literal templates.
  * An assembly's pieces depend on the run's seed, so only a literal template names a piece every run places.
  */
-const switchedOnIssues = (registry: Registry, start: StartDef, fail: (path: string, message: string) => void): void => {
-  const rows = start.switchedOn ?? [];
+const switchesIssues = (registry: Registry, start: StartDef, fail: (path: string, message: string) => void): void => {
+  const rows = start.switches ?? [];
   if (rows.length === 0) {
     return;
   }
   const layout = registry.layouts.get(start.site);
   if (!layout) {
-    fail('.switchedOn', `site "${start.site}" is not a layout, so the start can name no placed piece`);
+    fail('.switches', `site "${start.site}" is not a layout, so the start can name no placed piece`);
     return;
   }
   const placed = placedPowerDevices(
@@ -339,10 +339,10 @@ const switchedOnIssues = (registry: Registry, start: StartDef, fail: (path: stri
   );
   rows.forEach(({ furniture, at }, index) => {
     if (!hasSwitch(registry, furniture)) {
-      fail(`.switchedOn[${index}].furniture`, `"${furniture}" is no powered piece with a switch`);
+      fail(`.switches[${index}].furniture`, `"${furniture}" is no powered piece with a switch`);
     } else if (!placed.some(({ type, pos }) => type === furniture && pos.every((value, axis) => value === at[axis]))) {
       fail(
-        `.switchedOn[${index}].at`,
+        `.switches[${index}].at`,
         `no "${furniture}" stands placed at ${at.join(',')} in a template of "${layout.id}"`,
       );
     }
@@ -374,7 +374,7 @@ export const startIssues = (registry: Registry): StartIssue[] => {
       fail('.site', `no scenario or layout "${start.site}"`);
     }
     placementIssues(registry, start, scenario, fail);
-    switchedOnIssues(registry, start, fail);
+    switchesIssues(registry, start, fail);
     if (
       start.defaultForSite &&
       [...registry.starts.values()].some(

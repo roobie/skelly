@@ -12,6 +12,7 @@ import type { SavedFire } from './fire.ts';
 import type { RustleClock } from './foliageRustle.ts';
 import { assertFoodExposure, foodMillisecondsAt } from './food.ts';
 import type { FootstepClock } from './footsteps.ts';
+import { type GlassPulse, validGlassOrigin } from './glassHearing.ts';
 import type { HandlingQueue, HandlingQueueState } from './handling.ts';
 import type { Inventory, InventoryState } from './inventory.ts';
 import type { LongActionState } from './longAction.ts';
@@ -63,6 +64,7 @@ export interface SaveSnapshot {
 }
 
 export interface PlayerAudioSnapshot {
+  glassPulses: GlassPulse[];
   vocalNoiseId: number;
   vocalNoise: VocalNoise | null;
   footstepClock: FootstepClock;
@@ -93,6 +95,7 @@ export interface SnapshotSessionInput {
   handling: HandlingQueue;
   vocalNoiseId: number;
   vocalNoise?: VocalNoise | undefined;
+  glassPulses?: GlassPulse[];
   footstepClock: FootstepClock;
   airbornePeakY?: number | undefined;
   rustleClock: RustleClock;
@@ -123,6 +126,7 @@ export const snapshotSession = ({
   rolledColumns,
   handling,
   vocalNoiseId,
+  glassPulses = [],
   vocalNoise,
   footstepClock,
   airbornePeakY,
@@ -170,6 +174,7 @@ export const snapshotSession = ({
       quickbar: [...quickbar],
       handling: handling.snapshotCancelled() as HandlingQueueState,
       playerAudio: {
+        glassPulses: structuredClone(glassPulses.filter((pulse) => pulse.expiresAt >= simulation.time)),
         vocalNoiseId,
         vocalNoise:
           vocalNoise === undefined || simulation.time > vocalNoise.expiresAt
@@ -212,6 +217,23 @@ export const restorePlayerAudioState = (state: PlayerAudioSnapshot): Readonly<Pl
   ) {
     throw new Error('Invalid player audio state');
   }
+  if (
+    !(
+      Array.isArray(state.glassPulses) &&
+      state.glassPulses.every(
+        (pulse, i, pulses) =>
+          validGlassOrigin(pulse) &&
+          Number.isSafeInteger(pulse.id) &&
+          pulse.id > (pulses[i - 1]?.id ?? 0) &&
+          pulse.id <= state.vocalNoiseId &&
+          Number.isFinite(pulse.radiusMetres) &&
+          pulse.radiusMetres > 0 &&
+          Number.isFinite(pulse.expiresAt),
+      )
+    )
+  ) {
+    throw new Error('Invalid glass pulses');
+  }
   const noise = state.vocalNoise;
   if (
     noise !== null &&
@@ -228,6 +250,7 @@ export const restorePlayerAudioState = (state: PlayerAudioSnapshot): Readonly<Pl
     throw new Error('Invalid active vocal noise');
   }
   return freezeSnapshot({
+    glassPulses: structuredClone(state.glassPulses),
     vocalNoiseId: state.vocalNoiseId,
     vocalNoise:
       noise === null

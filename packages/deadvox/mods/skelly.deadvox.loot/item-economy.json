@@ -2683,6 +2683,18 @@
       "usage": []
     },
     {
+      "id": "classic_4x4_sun_visor",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "classic_4x4_interior_mirror",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
       "id": "transfer_levers",
       "notLoot": false,
       "tiers": [],
@@ -3110,6 +3122,12 @@
     },
     {
       "id": "apc_cupola",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "apc_driver_hatch",
       "notLoot": false,
       "tiers": [],
       "usage": []
@@ -3733,7 +3751,31 @@
       "usage": []
     },
     {
+      "id": "military_truck_speedometer_needle",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
       "id": "military_truck_steering_wheel",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "military_truck_clutch_pedal",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "military_truck_brake_pedal",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "military_truck_accelerator_pedal",
       "notLoot": false,
       "tiers": [],
       "usage": []

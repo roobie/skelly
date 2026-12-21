@@ -36,6 +36,21 @@ const CHASE_LOWEST_POLAR = Math.PI / 2;
 
 const UP = new Vector3(0, 1, 0);
 
+/**
+ * A look at the pedals stands aside from their middle toward the build's centre line, low and back, so it sees them
+ * from beside the driver's legs and under what stands between the seats, rather than over the knees.
+ */
+const PEDALS_ASIDE_METRES = 0.63;
+const PEDALS_UP_METRES = -0.05;
+const PEDALS_BACK_METRES = 0.43;
+
+/** Where a look at pedals whose middle is at `pedals`, in the vehicle frame, stands. */
+export const pedalsVantage = ([x, y, z]: Vec3): Vec3 => [
+  x - Math.sign(x) * PEDALS_ASIDE_METRES,
+  y + PEDALS_UP_METRES,
+  z - PEDALS_BACK_METRES,
+];
+
 /** The driver's eye in the vehicle frame, above where the driver's hips rest. */
 export const driverEyeOf = ([x, y, z]: Vec3): Vec3 => [x, y + SEATED_EYE_METRES, z];
 
@@ -129,6 +144,8 @@ export class DriveCamera {
   private readonly chase = chaseView();
   private readonly views: Readonly<Record<DriveCameraMode, DriveView>> = { seat: SEAT_VIEW, chase: this.chase };
   private at = 0;
+  /** Where `showFrom` stood the seat view instead of the driver's eye, until the view is cycled or snapped. */
+  private vantage: Vec3 | undefined;
 
   /** `radiansPerPixel` is the game's look sensitivity, which the free look turns by. */
   constructor(radiansPerPixel: number) {
@@ -146,21 +163,37 @@ export class DriveCamera {
   cycle(): void {
     this.at = (this.at + 1) % DRIVE_CAMERA_MODES.length;
     this.views[this.mode].snap?.();
+    this.vantage = undefined;
   }
 
   /** Moves to the view named `mode`, as cycling to it would. */
   show(mode: DriveCameraMode): void {
     this.at = DRIVE_CAMERA_MODES.indexOf(mode);
     this.views[mode].snap?.();
+    this.vantage = undefined;
   }
 
-  /** Aim the seat view between the steering column pins without adding a view to the camera cycle. */
-  showWheel(eye: Vec3, { from, to }: { from: Vec3; to: Vec3 }): void {
+  /** Aim the seat view at `target`, in the vehicle frame, without adding a view to the camera cycle. */
+  showPoint(eye: Vec3, target: Vec3): void {
     this.show('seat');
-    const hub = new Vector3(...from).lerp(new Vector3(...to), 0.5);
-    const { x, y, z } = hub.sub(new Vector3(...eye));
+    const { x, y, z } = new Vector3(...target).sub(new Vector3(...eye));
     this.look.yaw = Math.atan2(x, z);
     this.look.pitch = Math.atan2(y, Math.hypot(x, z));
+  }
+
+  /** Aim the seat view between the steering column pins. */
+  showWheel(eye: Vec3, { from, to }: { from: Vec3; to: Vec3 }): void {
+    const hub = new Vector3(...from).lerp(new Vector3(...to), 0.5);
+    this.showPoint(eye, [hub.x, hub.y, hub.z]);
+  }
+
+  /**
+   * Stands the seat view at `from` and aims it at `target`, both in the vehicle frame, without adding a view to the
+   * camera cycle: a look at the cab's own controls, which the driver's body hides from the driver's eye.
+   */
+  showFrom(from: Vec3, target: Vec3): void {
+    this.showPoint(from, target);
+    this.vantage = from;
   }
 
   /** Puts every view straight in place and the look straight ahead, as when the car is put down somewhere new. */
@@ -169,6 +202,7 @@ export class DriveCamera {
       view.snap?.();
     }
     this.look.reset();
+    this.vantage = undefined;
   }
 
   /**
@@ -176,6 +210,11 @@ export class DriveCamera {
    * show, such as the seat view of a build with no seat, falls back to the chase view, which every car can show.
    */
   view(car: Placement, eye: Vec3 | undefined, simSeconds: number, speed: number): CameraPose {
+    if (this.vantage) {
+      // No driver's head stands here, so neither does the driver's narrowing attention nor a head to leave out.
+      const { ownEyes: _, ...pose } = SEAT_VIEW.pose({ car, eye: this.vantage, look: this.look, simSeconds })!;
+      return pose;
+    }
     this.look.settle(speed, simSeconds);
     const frame: ViewFrame = { car, eye, look: this.look, simSeconds };
     return this.views[this.mode].pose(frame) ?? this.chase.pose(frame);

@@ -1,7 +1,7 @@
-import type { DriveReading, Powertrain } from '@skelly/engine/vehicles';
+import type { DriveInput, DriveReading, Powertrain } from '@skelly/engine/vehicles';
 import type { RapierApi } from '../../core/rapier.ts';
 import type { CarModel } from './carModel.ts';
-import type { DriveInput, WheelPose } from './driveInput.ts';
+import type { WheelPose } from './driveInput.ts';
 
 /** What the spike takes from the Rapier seam: the world, bodies, shapes, rays and joints a contact model builds with. */
 export type SpikeApi = Pick<RapierApi, 'World' | 'RigidBodyDesc' | 'ColliderDesc' | 'Ray' | 'JointData' | 'Cylinder'>;
@@ -37,6 +37,11 @@ export interface ContactModel {
   wheelPoses: () => readonly WheelPose[];
   /** The gear and engine speed of the last step, for a model whose build has a powertrain. */
   driveReading?: () => DriveReading | undefined;
+  /**
+   * The road speed the driven wheels turn the gearbox at, in metres a second along the nose, as a speedometer reads it;
+   * see `Powertrain`, `roadSpeed`. None for a model whose wheels do not turn of their own, or a build with no drive.
+   */
+  roadSpeed?: () => number | undefined;
   /** Takes back what the model added to the world, if it added anything; the car's body stays. */
   dispose?: () => void;
 }

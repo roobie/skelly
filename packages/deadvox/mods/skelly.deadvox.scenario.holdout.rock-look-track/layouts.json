@@ -1,0 +1,89 @@
+{
+  "layouts": [
+    {
+      "actors": [],
+      "bounds": {
+        "x0": -104,
+        "x1": 104,
+        "z0": -108,
+        "z1": 44
+      },
+      "buildings": [],
+      "cover": {
+        "breakup": {
+          "heightMetres": 0.5,
+          "slope": 0.02,
+          "waterMetres": 0,
+          "wavelengthMetres": 30
+        },
+        "rules": [
+          {
+            "classes": ["rock"],
+            "id": "crests",
+            "when": {
+              "heightMetres": {
+                "atLeast": 9
+              }
+            }
+          },
+          {
+            "classes": ["rock"],
+            "id": "cliffs",
+            "when": {
+              "slope": {
+                "atLeast": 0.2
+              }
+            }
+          },
+          {
+            "classes": ["pasture"],
+            "id": "floors"
+          }
+        ],
+        "slopeStepMetres": 2
+      },
+      "demo": true,
+      "ground": 21,
+      "id": "holdout_rock_look_track",
+      "knobs": true,
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "player": {
+        "bearing": 20,
+        "position": [-12, 35.5, -34]
+      },
+      "terrain": [
+        {
+          "centre": [0, -40],
+          "kind": "hill",
+          "radii": [60, 60],
+          "rise": 16
+        }
+      ],
+      "tracks": [
+        {
+          "points": [[-100, 34], [100, 34]],
+          "surface": "dirt",
+          "width": 2
+        },
+        {
+          "points": [[-30, -40], [30, -40]],
+          "surface": "dirt",
+          "width": 2
+        }
+      ],
+      "woodlands": [
+        {
+          "polygon": [[-100, 0], [-52, 0], [-52, 28], [-100, 28]],
+          "profile": "wetland"
+        },
+        {
+          "polygon": [[52, 0], [100, 0], [100, 28], [52, 28]],
+          "profile": "heath"
+        }
+      ]
+    }
+  ]
+}

@@ -1,5 +1,6 @@
 import type { ModelBox } from '@skelly/thing-core/schema';
 import type { Registry } from './content.ts';
+import { type ConvexPiece, type ConvexSource, convexPiece, transformSource } from './convexQuery.ts';
 import type { Vec3 } from './coords.ts';
 import type { Item } from './items.ts';
 import type { Rect } from './site.ts';
@@ -40,6 +41,8 @@ export interface StowedKitProjection {
   readonly item: Item;
   /** Its model's body boxes in world metres, seated in the slot and posed with the part holding it. */
   readonly boxes: readonly ModelBox[];
+  /** Its model's convex pieces, posed as `boxes` are. */
+  readonly hulls: readonly ConvexPiece[];
 }
 
 export interface VehiclePartProjection {
@@ -58,6 +61,11 @@ export interface VehiclePartProjection {
    * open door blocks where it stands open. What the part blocks with includes its kit (`blockingBoxes`).
    */
   readonly boxes: readonly ModelBox[];
+  /**
+   * The convex pieces its model bakes, in world metres, posed, reflected and carried as `boxes` are. None for a part
+   * exported without pieces, which has only its boxes.
+   */
+  readonly hulls: readonly ConvexPiece[];
   /** The kit seated in its stowage slots, which blocks and is picked as its own. */
   readonly stowed: readonly StowedKitProjection[];
 }
@@ -68,6 +76,35 @@ export interface VehiclePartProjection {
  */
 export const blockingBoxes = ({ boxes, stowed }: VehiclePartProjection): readonly ModelBox[] =>
   stowed.length === 0 ? boxes : [...boxes, ...stowed.flatMap((kit) => kit.boxes)];
+
+/**
+ * One convex piece of a build, named by where it comes from, so the same piece keeps its name as the build is
+ * projected again: the build and the fitting, the kit's slot when the piece is the kit's, and its place in the model's list.
+ */
+export interface HullId {
+  readonly vehicleId: number;
+  readonly fittingId: string;
+  readonly slot: string | undefined;
+  readonly piece: number;
+}
+
+export interface PlacedHull {
+  readonly id: HullId;
+  readonly piece: ConvexPiece;
+}
+
+/** What a part is solid with, as `blockingBoxes` reads it: its own pieces and its kit's. */
+export const blockingHulls = ({
+  vehicleId,
+  fittingId,
+  hulls,
+  stowed,
+}: VehiclePartProjection): readonly PlacedHull[] => [
+  ...hulls.map((piece, index) => ({ id: { vehicleId, fittingId, slot: undefined, piece: index }, piece })),
+  ...stowed.flatMap(({ slot, hulls: kit }) =>
+    kit.map((piece, index) => ({ id: { vehicleId, fittingId, slot, piece: index }, piece })),
+  ),
+];
 
 /** The part in `fittingId`, or the kit in its `slot` when one is named, among a build's projected parts. */
 export const projectedPiece = (
@@ -322,6 +359,32 @@ const worldBoxes = ({ frame, carried }: VehicleRig, boxes: readonly ModelBox[], 
     return carried ? poseBox(carried, parked) : parked;
   });
 
+/**
+ * Pieces of the vehicle frame in world metres, the part standing at `pose` in the vehicle frame and the build where it
+ * is placed or carried. Every move is a rotation, so winding stays outward; mirroring was done when the piece was placed.
+ */
+const worldHulls = ({ frame, carried }: VehicleRig, pieces: readonly ConvexSource[], pose: RigidPose): ConvexPiece[] =>
+  pieces.map((piece) =>
+    convexPiece(
+      transformSource(piece, (vertex) => {
+        const parked = transformPoint(frame, applyPose(pose, vertex));
+        return carried ? applyPose(carried, parked) : parked;
+      }),
+    ),
+  );
+
+/**
+ * `worldHulls`, made on the first read: a shipped vehicle bakes thousands of pieces, and a carried one is projected
+ * every step, while the cell projections read only its boxes.
+ */
+const lazyHulls = (rig: VehicleRig, pieces: readonly ConvexSource[], pose: RigidPose): (() => ConvexPiece[]) => {
+  let made: ConvexPiece[] | undefined;
+  return () => {
+    made ??= worldHulls(rig, pieces, pose);
+    return made;
+  };
+};
+
 /** A fitting's own collision and its kit's, in the vehicle frame with the part at rest: what moves with the part. */
 const heldBy = ({ placed, stowed }: VehicleRig, index: number): readonly ModelBox[] => [
   ...placed[index]!.collision,
@@ -345,6 +408,7 @@ const partsOfRig = (registry: Registry, vehicleId: number, rig: VehicleRig): rea
   return vehicle.fittings.map((fitting, index) => {
     const pose = poses.get(fitting.id)!;
     const moved = inWorld(toWorld, pose);
+    const hulls = lazyHulls(rig, rig.placed[index]!.pieces, pose);
     return {
       vehicleId,
       fittingId: fitting.id,
@@ -353,11 +417,20 @@ const partsOfRig = (registry: Registry, vehicleId: number, rig: VehicleRig): rea
       transform: vehicleFittingTransform(vehicle, fitting, blockSize),
       pose: carried ? composePoses(carried, moved) : moved,
       boxes: worldBoxes(rig, rig.placed[index]!.collision, pose),
-      stowed: rig.stowed[index]!.map(({ slot, item, collision }) => ({
-        slot,
-        item,
-        boxes: worldBoxes(rig, collision, pose),
-      })),
+      get hulls() {
+        return hulls();
+      },
+      stowed: rig.stowed[index]!.map(({ slot, item, collision, pieces }) => {
+        const kitHulls = lazyHulls(rig, pieces, pose);
+        return {
+          slot,
+          item,
+          boxes: worldBoxes(rig, collision, pose),
+          get hulls() {
+            return kitHulls();
+          },
+        };
+      }),
     };
   });
 };

@@ -15,7 +15,12 @@ import { inventorySelectionChanged } from './inventory-selection.ts';
 import { lookTo } from './lookInput.mjs';
 import { observationPlugin, timePhase } from './primary-action-observation.mjs';
 import { enterLoadedWorld, loadStartScreen, openStagePage, playTestUrl } from './primaryActionPage.mjs';
-import { downedActorFlow, savedBodyFlow } from './saved-body-flow.mjs';
+import {
+  downedActorFlow,
+  savedBodyEvictionFlow,
+  savedBodyReloadFlow,
+  savedBodyTraversalFlow,
+} from './saved-body-flow.mjs';
 import { installScopedGun } from './scoped-gun.mjs';
 import { waitForSimulation } from './simulation-wait.mjs';
 import { createStageServer, listeningPort } from './stageServer.mjs';
@@ -31,10 +36,12 @@ import { createStageServer, listeningPort } from './stageServer.mjs';
  * @import { OpticPassReadout } from '@skelly/presentation/internal/render/mood.ts'
  * @import { HashState } from '../../src/hashState.ts'
  * @import * as OpticDiscScene from './optic-disc-scene.mjs'
+ * @import * as OpticReticlePixels from './optic-reticle-pixels.mjs'
+ * @import { ReticleRead } from './optic-reticle-pixels.mjs'
  * @import { centreDepth } from './water-depth.ts'
  */
 
-/** @typedef {'held' | 'saved-bodies' | 'downed-actor' | 'optic-zoom' | 'optic-sights' | 'lake'} PixelGroup */
+/** @typedef {'glowstick' | 'worn-head' | 'held-compass' | 'saved-body-traversal' | 'saved-body-reload' | 'saved-body-eviction' | 'downed-actor' | 'optic-zoom' | 'optic-sights' | 'lake'} PixelGroup */
 /** @typedef {(chromium: Browser, port: number) => Promise<void>} PixelCheck */
 
 const projectRoot = resolve(process.env.PRIMARY_ACTION_ROOT ?? fileURLToPath(new URL('../..', import.meta.url)));
@@ -81,32 +88,52 @@ const houseNightMod = (name, kit) =>
     wounds: [],
   });
 // The player drops the off-hand stick unlit, then lights and drops the other, so the floor is read either way.
-const heldItemsMod = houseNightMod('held_items', [
+const glowstickMod = houseNightMod('glowsticks', [
   { destination: { kind: 'hand', role: 'off' }, id: 'unlit_glowstick', item: 'glowstick' },
   { destination: { kind: 'hand', role: 'dominant' }, id: 'lit_glowstick', item: 'glowstick' },
+]);
+const wornHeadMod = houseNightMod('worn_head', []);
+const heldCompassMod = houseNightMod('held_compass', [
   { destination: { kind: 'pocket', parent: 'jeans', pocket: 0 }, id: 'compass', item: 'compass' },
 ]);
 const opticRifleMod = houseNightMod('optic_rifle', [
   { destination: { kind: 'hand', role: 'dominant' }, id: 'rifle', item: 'rifle_assault' },
 ]);
-const lakeNoonMod = inlineStartMod('fixture.primary-action-pixel.lake', {
-  density: null,
-  id: 'primary_action_pixel_lake_start',
-  kit: sharedKit,
-  recipes: sharedRecipes,
-  seed: 1,
-  site: 'lake_demo',
-  skills: {},
-  startTimeGameTimeOfDay: '12:00',
-  storeys: 1,
-  wounds: [],
-});
+/** @param {SiteLayoutDef} layout */
+const lakeNoonMod = (layout) =>
+  inlineStartMod(
+    'fixture.primary-action-pixel.lake',
+    {
+      density: null,
+      id: 'primary_action_pixel_lake_start',
+      kit: sharedKit,
+      recipes: sharedRecipes,
+      seed: 1,
+      site: layout.id,
+      skills: {},
+      startTimeGameTimeOfDay: '12:00',
+      storeys: 1,
+      wounds: [],
+    },
+    { layouts: [layout] },
+  );
 /**
  * @param {string} name
  * @returns {name is PixelGroup}
  */
 const isPixelGroup = (name) =>
-  ['held', 'saved-bodies', 'downed-actor', 'optic-zoom', 'optic-sights', 'lake'].includes(name);
+  [
+    'glowstick',
+    'worn-head',
+    'held-compass',
+    'saved-body-traversal',
+    'saved-body-reload',
+    'saved-body-eviction',
+    'downed-actor',
+    'optic-zoom',
+    'optic-sights',
+    'lake',
+  ].includes(name);
 const [, , group = ''] = process.argv;
 assert.ok(isPixelGroup(group), 'choose a pixel contract group');
 /**
@@ -884,9 +911,11 @@ const wieldFromInventory = async (page, uid, label) => {
   await pressAction(page, 'ui.inventory-toggle');
 };
 
+// Each held-item group boots its own house, so no group's phases consume another's bound; see `docs/browser-ci.md`,
+// "Pixel group sizing".
 /** @type {PixelCheck} */
-const heldItemChecks = async (chromium, port) => {
-  const { page, capture, pageErrors } = await enterTestHouse(chromium, port, heldItemsMod);
+const glowstickChecks = async (chromium, port) => {
+  const { page, capture, pageErrors } = await enterTestHouse(chromium, port, glowstickMod);
   await timePhase('glowstick-pixel-assertions', async () => {
     await lookAtPitch(page, FLOOR_PITCH);
     const sticks = await page.evaluate(() => {
@@ -926,7 +955,13 @@ const heldItemChecks = async (chromium, port) => {
     );
     assert.deepEqual(pageErrors, []);
   });
+};
+
+/** @type {PixelCheck} */
+const wornHeadChecks = async (chromium, port) => {
+  const { page, pageErrors } = await enterTestHouse(chromium, port, wornHeadMod);
   await timePhase('worn-helmet-assertions', async () => {
+    await lookAtPitch(page, FLOOR_PITCH);
     // A visor paints its own tint, which outshines a night scene: only a band with daylight on it can be darkened.
     const noonFrame = await page.evaluate((noon) => {
       const r = globalThis.primaryActionTest;
@@ -1043,11 +1078,16 @@ const heldItemChecks = async (chromium, port) => {
       }
       r.thirdPerson.toggle();
     }, uid);
-    await lookAtPitch(page, FLOOR_PITCH);
+    assert.deepEqual(pageErrors, []);
   });
+};
+
+/** @type {PixelCheck} */
+const heldCompassChecks = async (chromium, port) => {
+  const { page, capture, pageErrors } = await enterTestHouse(chromium, port, heldCompassMod);
   await timePhase('held-compass-pixel-assertion', async () => {
-    // The card is lit like the model, so it is read by daylight; nothing after this phase needs the
-    // night. Hiding only the card isolates its own pixels from the lit floor and the arm around it.
+    // The card is lit like the model, so it is read by daylight. Hiding only the card isolates its own
+    // pixels from the floor and the arm around it.
     const compass = await page.evaluate(() => {
       const r = globalThis.primaryActionTest;
       const found = [...r.inventory.items()].find(({ item }) => item.type === 'compass');
@@ -1059,13 +1099,16 @@ const heldItemChecks = async (chromium, port) => {
     await wieldFromInventory(page, compass, 'the inventory screen wields the pocketed compass');
     await lookAtPitch(page, 0);
     const { png, ...change } = await heldCompassCardChange(page);
-    await writeFile(resolve(projectRoot, 'test-results/primary-action/held-compass.png'), Buffer.from(png, 'base64'));
+    const artifacts = resolve(projectRoot, 'test-results/primary-action');
+    await mkdir(artifacts, { recursive: true });
+    await writeFile(resolve(artifacts, 'held-compass.png'), Buffer.from(png, 'base64'));
     process.stdout.write(`Held compass card pixels: ${JSON.stringify(change)}\n`);
-    await writeFile(resolve(projectRoot, 'test-results/primary-action/held-compass-world.png'), await capture());
+    await writeFile(resolve(artifacts, 'held-compass-world.png'), await capture());
     assert.ok(
       change.changed > change.pixels / 20,
       'the held compass card is visible: hiding it changes its marks and needle on screen',
     );
+    assert.deepEqual(pageErrors, []);
   });
 };
 
@@ -1346,7 +1389,83 @@ const opticZoomCheck = async (chromium, port) => {
       assert.ok(Object.keys(record.worldLayerDrawnByTopLevel).length > 0, 'the image camera submits world objects');
     });
   }
+  if (group === 'optic-zoom') {
+    await timePhase('optic-reticle-render-scales', () => reticleAtRenderScales(page));
+  }
   await page.close();
+};
+
+/** The scene render scales the reticle is read at; the first is the reference. */
+const RETICLE_RENDER_SCALES = [1, 0.5, 0.25];
+/** Display-pixel shifts of the sight picture: on the pixel grid, and off both the display and scene texel grids. */
+/** @type {readonly (readonly [number, number])[]} */
+const RETICLE_OFFSETS = [
+  [0, 0],
+  [1.37, 2.61],
+];
+/** The least share of its full-scale contrast and ink a mark keeps at a lower scene scale. */
+const RETICLE_KEPT = 0.8;
+/** The least peak departure from the lens image, 0 to 1, that shows a mark is drawn; a hairline covers part of a pixel. */
+const RETICLE_PRESENT = 0.05;
+
+/**
+ * Reads the aimed optic's reticle over a flat lens image at each scene render scale and offset, and checks that every
+ * mark keeps the contrast and coverage it has at full scale, since the reticle is the sight picture at any scale.
+ * @param {Page} page
+ */
+const reticleAtRenderScales = async (page) => {
+  const moduleUrl = '/test/browser/optic-reticle-pixels.mjs';
+  const sight = await page.evaluate(async (url) => {
+    const { heldSightPicture } = /** @type {typeof OpticReticlePixels} */ (await import(url));
+    return heldSightPicture(globalThis.primaryActionTest);
+  }, moduleUrl);
+  for (const offset of RETICLE_OFFSETS) {
+    /** @type {ReticleRead[]} */
+    const reads = [];
+    for (const renderScale of RETICLE_RENDER_SCALES) {
+      reads.push(
+        await page.evaluate(
+          async ({ url, picture, scale, shift }) => {
+            const { reticleMarksOverFlatLens } = /** @type {typeof OpticReticlePixels} */ (await import(url));
+            const test = globalThis.primaryActionTest;
+            const { graphics } = test.engine;
+            graphics.set('renderScale', scale);
+            try {
+              return await reticleMarksOverFlatLens(test, picture, shift);
+            } finally {
+              graphics.clear('renderScale');
+            }
+          },
+          { url: moduleUrl, picture: sight, scale: renderScale, shift: offset },
+        ),
+      );
+    }
+    process.stdout.write(`OPTIC_RETICLE_MARKS ${JSON.stringify({ offset, reads })}\n`);
+    assert.deepEqual(
+      reads.map(({ renderScale }) => renderScale),
+      RETICLE_RENDER_SCALES,
+      'each read draws the scene at its chosen scale',
+    );
+    const [full, ...lower] = reads;
+    assert.ok(full, 'the reticle is read at full scale');
+    assert.ok(
+      full.marks.some(({ inView }) => inView),
+      'some reticle mark lies wholly inside the aperture',
+    );
+    for (const mark of full.marks.filter(({ inView }) => inView)) {
+      assert.ok(mark.peak >= RETICLE_PRESENT, `${mark.label} is drawn at full scale, offset ${offset}`);
+    }
+    const drawn = full.marks.flatMap((mark, index) => (mark.ink > 0 ? [{ mark, index }] : []));
+    for (const read of lower) {
+      const where = `scene scale ${read.renderScale}, offset ${offset}`;
+      for (const { mark, index } of drawn) {
+        const low = read.marks[index];
+        assert.ok(low, `${mark.label} is read at ${where}`);
+        assert.ok(low.peak >= RETICLE_KEPT * mark.peak, `${mark.label} keeps its contrast at ${where}`);
+        assert.ok(low.ink >= RETICLE_KEPT * mark.ink, `${mark.label} keeps its coverage at ${where}`);
+      }
+    }
+  }
 };
 
 /**
@@ -1364,7 +1483,7 @@ const openLake = async (chromium, port, hash) => {
   const lakeLayout = layouts.find(({ id }) => id === 'lake_demo');
   const basin = lakeLayout?.terrain[0];
   const lake = lakeLayout?.water?.[0];
-  assert.ok(basin?.kind === 'basin' && lake, 'the lake_demo layout has a basin with water');
+  assert.ok(lakeLayout && basin?.kind === 'basin' && lake, 'the lake_demo layout has a basin with water');
   const [centreX, centreZ] = basin.centre;
   const cam = [centreX, lake.level + 2, centreZ, 0, 89, 0];
   await timePhase('lake-menu', () =>
@@ -1373,7 +1492,15 @@ const openLake = async (chromium, port, hash) => {
       playTestUrl({
         stage: 'primary-action-pixel',
         port,
-        startMod: lakeNoonMod,
+        // A submerged rise puts the shelf within sight without moving the open-horizon sky controls to shore.
+        startMod: lakeNoonMod({
+          ...lakeLayout,
+          id: 'lake_pixel',
+          terrain: [
+            ...lakeLayout.terrain,
+            { kind: 'hill', centre: [centreX, centreZ - 7], radii: [5, 5], rise: basin.depth - 0.9 },
+          ],
+        }),
         hash: {
           ...stageLookBaseline,
           debug: true,
@@ -1414,11 +1541,11 @@ const openLake = async (chromium, port, hash) => {
 const installLakeLook = async (beside) => {
   const { centreDepth } = await import('/test/browser/water-depth.ts');
   const { engine } = globalThis.primaryActionTest;
-  const layout = engine.registry.layouts.get('lake_demo');
+  const layout = engine.registry.layouts.get('lake_pixel');
   const basin = layout?.terrain[0];
   const lake = layout?.water?.[0];
   if (!(basin?.kind === 'basin' && lake)) {
-    throw new Error('The lake_demo layout has no basin with water');
+    throw new Error('The pixel lake has no basin with water');
   }
   const { renderer, mood, camera, meshes, scene } = engine;
   if (!(renderer && mood)) {
@@ -1574,18 +1701,36 @@ const lakeSurfaceCheck = async (lake, level, lakeErrors) => {
   const sky = await lakeView(lake, { pitch: LOOK_UP_PITCH });
   // Straight down, the player's own body covers the centre; a radian down meets the water just ahead.
   const above = await lakeView(lake, { pitch: -1 });
+  const shelfFacing = await lake.evaluate((surface) => {
+    const { engine, session, scale } = globalThis.primaryActionTest;
+    const { x, y, z } = engine.camera.position;
+    const size = scale.blockSize;
+    const top = Math.round(surface / size) - 1;
+    const cx = Math.floor(x / size);
+    for (let cz = Math.floor(z / size) - 5; cz > Math.floor(z / size) - 22; cz--) {
+      if (!session.physicalSolid(cx, top, cz) && session.physicalSolid(cx, top - 2, cz)) {
+        const dx = (cx + 0.5) * size - x;
+        const dz = (cz + 0.5) * size - z;
+        return { yaw: Math.atan2(-dx, -dz), pitch: Math.atan2(surface - y, Math.hypot(dx, dz)) };
+      }
+    }
+    throw new Error('No shallow surface over the pixel lake rise');
+  }, level);
+  const shelf = await lakeView(lake, shelfFacing);
   await flyToEyeHeight(lake, level - s, 'noclip descends under the lake surface');
-  const under = await lakeView(lake, { pitch: LOOK_UP_PITCH });
+  const under = await lakeView(lake, { yaw: 0, pitch: LOOK_UP_PITCH });
   // The sky checks read their views from over the water, where the stage started.
   await flyToEyeHeight(lake, sky.cameraY, 'noclip rises back over the lake');
   /** @param {Rgb} colour */
   const magenta = ({ r, g, b }) => r > 150 && b > 150 && g < 0.5 * Math.min(r, b);
-  process.stdout.write(`Underwater surface views: ${JSON.stringify({ level, sky, under, above })}\n`);
+  process.stdout.write(`Underwater surface views: ${JSON.stringify({ level, sky, under, above, shelf })}\n`);
   assert.ok(magenta(sky.colour) && sky.depth === 1, 'the control looks up at open sky and both oracles see it');
   assert.ok(under.cameraY < level && above.cameraY > level, 'the views sit under and above the surface');
   assert.ok(!magenta(under.colour), 'looking up from under the water, the centre pixel is the surface, not the sky');
   assert.ok(under.depth < 1, 'looking up from under the water, a chunk face covers the centre');
   assert.ok(above.colour.b > above.colour.r && above.depth < 1, 'looking down from above, the centre is water');
+  assert.ok(shelf.depth < 1 && shelf.colour.b > shelf.colour.r, 'the shelf view hits water');
+  assert.ok(shelf.colour.g > above.colour.g, 'the shallow approach is lighter than the deep water');
   assert.deepEqual(lakeErrors, []);
 };
 
@@ -1780,9 +1925,15 @@ try {
   );
   /** @type {Record<PixelGroup, PixelCheck>} */
   const checks = {
-    held: heldItemChecks,
-    'saved-bodies': (chromium, stagePort) =>
-      timePhase('saved-bodies', () => savedBodyFlow(chromium, stagePort, projectRoot, newStagePage)),
+    glowstick: glowstickChecks,
+    'worn-head': wornHeadChecks,
+    'held-compass': heldCompassChecks,
+    'saved-body-traversal': (chromium, stagePort) =>
+      timePhase('saved-body-traversal', () => savedBodyTraversalFlow(chromium, stagePort, projectRoot, newStagePage)),
+    'saved-body-reload': (chromium, stagePort) =>
+      timePhase('saved-body-reload', () => savedBodyReloadFlow(chromium, stagePort, projectRoot, newStagePage)),
+    'saved-body-eviction': (chromium, stagePort) =>
+      timePhase('saved-body-eviction', () => savedBodyEvictionFlow(chromium, stagePort, projectRoot, newStagePage)),
     'downed-actor': (chromium, stagePort) =>
       timePhase('downed-actor', () => downedActorFlow(chromium, stagePort, projectRoot, newStagePage)),
     'optic-zoom': opticZoomCheck,

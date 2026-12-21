@@ -1,4 +1,5 @@
 import { simSeconds } from '@skelly/engine/sim';
+import type { DriveInput } from '@skelly/engine/vehicles';
 import {
   type DrivePlan,
   type DriveRange,
@@ -12,7 +13,6 @@ import { fieldTrace, type Trace } from '../../feasibility/trace.ts';
 import type { CarModel, WheelFitting } from './carModel.ts';
 import type { SpikeApi } from './contactModel.ts';
 import { CONTACT_MODELS, type ContactModelName } from './contactModels.ts';
-import type { DriveInput } from './driveInput.ts';
 import { LAP_LIFT_METRES } from './lap.ts';
 import { SpikeWorld } from './spikeWorld.ts';
 import { SURFACE_KINDS, type SurfaceKind, type TerrainSource } from './terrainSurfaces.ts';
@@ -146,6 +146,8 @@ const carOn = (
     drive: drivePlanFor(axleZs.length),
     beams: [],
     steeringWheels: [],
+    pedals: [],
+    gauges: [],
     bars: [],
     brakes: wheels.map(({ steered }) => (steered ? FRONT_BRAKE : REAR_BRAKE)),
   };

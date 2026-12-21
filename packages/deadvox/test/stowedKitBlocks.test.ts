@@ -13,7 +13,7 @@ import { blockingBoxes, VehicleParts } from '@skelly/engine/vehicles';
 import { BlockEntities, bodyOverlapsTerrain, CHUNK, type Vec3, World, worldSolid } from '@skelly/engine/world';
 import type { ModelBox } from '@skelly/thing-core/schema';
 import { describe, expect, it } from 'vitest';
-import { createRuntime, fixtureZombieColumn, scale } from './snapshotTestSupport.ts';
+import { createRuntime, fixtureActorColumn, scale } from './snapshotTestSupport.ts';
 import { near, parkedFixture, registry, slot } from './stowedKitSupport.ts';
 
 const BLOCK = 0.5;
@@ -124,9 +124,9 @@ describe('stowed kit blocks and is picked', () => {
 
   it('is not stowed onto the player standing where it would block, and is once the player has stepped clear', () => {
     const spawn: Vec3 = [
-      fixtureZombieColumn[0] * CHUNK + 8.5,
+      fixtureActorColumn[0] * CHUNK + 8.5,
       (scale.maxCy - 1) * CHUNK + 1.0001,
-      fixtureZombieColumn[1] * CHUNK + 8.5,
+      fixtureActorColumn[1] * CHUNK + 8.5,
     ];
     const runtime = createRuntime(undefined, false, undefined, { registry, spawn });
     const { inventory, player } = runtime;

@@ -380,8 +380,8 @@
     },
     {
       "drawnBounds": {
-        "max": [0.11585097759962082, 0.32594794034957886, 0.38921958208084106],
-        "min": [-0.13414902985095978, -0.25738537311553955, -0.2774471044540405]
+        "max": [0.14100243151187897, 0.34410226345062256, 0.3428945243358612],
+        "min": [-0.10899759083986282, -0.28089773654937744, -0.2821054756641388]
       },
       "file": "assets/models/acid_zombie_arm_l.glb",
       "id": "acid_zombie_arm_l",
@@ -395,14 +395,14 @@
       "parts": {
         "arm.L": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 5.565058889512059
+          "massKg": 5.233566096797495
         }
       }
     },
     {
       "drawnBounds": {
-        "max": [0.1180555671453476, 0.23484843969345093, 0.23579546809196472],
-        "min": [-0.1319444477558136, -0.3068181872367859, -0.18087121844291687]
+        "max": [0.10171567648649216, 0.2288602888584137, 0.19914215803146362],
+        "min": [-0.10661765187978745, -0.3128063976764679, -0.17585784196853638]
       },
       "file": "assets/models/acid_zombie_arm_l_without_hand_l.glb",
       "id": "acid_zombie_arm_l_without_hand_l",
@@ -416,14 +416,14 @@
       "parts": {
         "arm.L": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 3.886707795849692
+          "massKg": 3.438478208523958
         }
       }
     },
     {
       "drawnBounds": {
-        "max": [0.1250000149011612, 0.14476491510868073, 0.0822649672627449],
-        "min": [-0.125, -0.1469017118215561, -0.1260683834552765]
+        "max": [0.10630340874195099, 0.12927350401878357, 0.0785256177186966],
+        "min": [-0.10202991962432861, -0.16239312291145325, -0.12980769574642181]
       },
       "file": "assets/models/acid_zombie_arm_l_without_fore_l.glb",
       "id": "acid_zombie_arm_l_without_fore_l",
@@ -437,14 +437,14 @@
       "parts": {
         "arm.L": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 2.296690970274818
+          "massKg": 1.972068384300505
         }
       }
     },
     {
       "drawnBounds": {
-        "max": [0.11029411852359772, 0.29877448081970215, 0.39828431606292725],
-        "min": [-0.13970588147640228, -0.28455883264541626, -0.26838237047195435]
+        "max": [0.1118551567196846, 0.3172122538089752, 0.3839285969734192],
+        "min": [-0.1381448358297348, -0.30778768658638, -0.2827380895614624]
       },
       "file": "assets/models/acid_zombie_arm_r.glb",
       "id": "acid_zombie_arm_r",
@@ -458,14 +458,14 @@
       "parts": {
         "arm.R": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 5.005608524957936
+          "massKg": 4.247531904647243
         }
       }
     },
     {
       "drawnBounds": {
-        "max": [0.10965762287378311, 0.2243216633796692, 0.22238372266292572],
-        "min": [-0.09867572039365768, -0.27567827701568604, -0.19428294897079468]
+        "max": [0.11144179105758667, 0.23379625380039215, 0.20568785071372986],
+        "min": [-0.09689153730869293, -0.30787035822868347, -0.21097883582115173]
       },
       "file": "assets/models/acid_zombie_arm_r_without_hand_r.glb",
       "id": "acid_zombie_arm_r_without_hand_r",
@@ -479,14 +479,14 @@
       "parts": {
         "arm.R": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 3.798373527762199
+          "massKg": 3.185648928485432
         }
       }
     },
     {
       "drawnBounds": {
-        "max": [0.1063888892531395, 0.1269444078207016, 0.11416667699813843],
-        "min": [-0.1019444540143013, -0.16472221910953522, -0.13583333790302277]
+        "max": [0.11029411107301712, 0.12193623185157776, 0.0888480395078659],
+        "min": [-0.09803921729326248, -0.16973039507865906, -0.1611519604921341]
       },
       "file": "assets/models/acid_zombie_arm_r_without_fore_r.glb",
       "id": "acid_zombie_arm_r_without_fore_r",
@@ -500,19 +500,19 @@
       "parts": {
         "arm.R": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 2.208356702187325
+          "massKg": 1.719239104261979
         }
       }
     },
     {
       "drawnBounds": {
-        "max": [0.12588652968406677, 0.07003545761108398, 0.16267730295658112],
-        "min": [-0.12411347776651382, -0.05496453866362572, -0.1289893537759781]
+        "max": [0.12457483261823654, 0.06887754797935486, 0.1666666716337204],
+        "min": [-0.12542517483234406, -0.05612244829535484, -0.125]
       },
       "file": "assets/models/acid_zombie_foot_l.glb",
       "id": "acid_zombie_foot_l",
       "itemPresentation": {
-        "materials": ["organic", "organic", "cloth"],
+        "materials": ["organic", "organic"],
         "supply": {
           "kind": "none"
         },
@@ -521,19 +521,19 @@
       "parts": {
         "foot.L": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 2.767807066741447
+          "massKg": 2.477726944377558
         }
       }
     },
     {
       "drawnBounds": {
-        "max": [0.12525101006031036, 0.12073292583227158, 0.1719377487897873],
-        "min": [-0.12474900484085083, -0.08760040253400803, -0.11972891539335251]
+        "max": [0.12594696879386902, 0.09611742943525314, 0.1609848439693451],
+        "min": [-0.12405303120613098, -0.07054924219846725, -0.1306818127632141]
       },
       "file": "assets/models/acid_zombie_foot_r.glb",
       "id": "acid_zombie_foot_r",
       "itemPresentation": {
-        "materials": ["organic", "organic", "cloth"],
+        "materials": ["organic", "organic"],
         "supply": {
           "kind": "none"
         },
@@ -542,14 +542,14 @@
       "parts": {
         "foot.R": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 2.4439147504206393
+          "massKg": 2.224897664339032
         }
       }
     },
     {
       "drawnBounds": {
-        "max": [0.10942193120718002, 0.2032657265663147, 0.2828453779220581],
-        "min": [-0.14057807624340057, -0.1300675868988037, -0.2588213086128235]
+        "max": [0.13678941130638123, 0.22399871051311493, 0.2508074939250946],
+        "min": [-0.11321059614419937, -0.15100128948688507, -0.2491925060749054]
       },
       "file": "assets/models/acid_zombie_fore_l.glb",
       "id": "acid_zombie_fore_l",
@@ -563,14 +563,14 @@
       "parts": {
         "fore.L": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 3.268367919237241
+          "massKg": 3.26149771249699
         }
       }
     },
     {
       "drawnBounds": {
-        "max": [0.1080247014760971, 0.11496909707784653, 0.1566358208656311],
-        "min": [-0.10030864179134369, -0.1766975373029709, -0.1350308656692505]
+        "max": [0.09554596990346909, 0.11278735846281052, 0.13721264898777008],
+        "min": [-0.11278735846281052, -0.17887933552265167, -0.11278735846281052]
       },
       "file": "assets/models/acid_zombie_fore_l_without_hand_l.glb",
       "id": "acid_zombie_fore_l_without_hand_l",
@@ -584,14 +584,14 @@
       "parts": {
         "fore.L": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 1.590016825574874
+          "massKg": 1.4664098242234531
         }
       }
     },
     {
       "drawnBounds": {
-        "max": [0.11337719112634659, 0.1844298392534256, 0.2936403453350067],
-        "min": [-0.13662280142307281, -0.14890353381633759, -0.2480263113975525]
+        "max": [0.11291666328907013, 0.20000001788139343, 0.30125001072883606],
+        "min": [-0.13708332180976868, -0.17499998211860657, -0.24041666090488434]
       },
       "file": "assets/models/acid_zombie_fore_r.glb",
       "id": "acid_zombie_fore_r",
@@ -605,14 +605,14 @@
       "parts": {
         "fore.R": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 2.7972518227706114
+          "massKg": 2.5282928003852634
         }
       }
     },
     {
       "drawnBounds": {
-        "max": [0.11419752985239029, 0.10956791788339615, 0.14120370149612427],
-        "min": [-0.0941358134150505, -0.14043207466602325, -0.15046295523643494]
+        "max": [0.11278735101222992, 0.11494255065917969, 0.14727012813091278],
+        "min": [-0.09554597735404968, -0.1767241358757019, -0.1443965584039688]
       },
       "file": "assets/models/acid_zombie_fore_r_without_hand_r.glb",
       "id": "acid_zombie_fore_r_without_hand_r",
@@ -626,14 +626,14 @@
       "parts": {
         "fore.R": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 1.590016825574874
+          "massKg": 1.466409824223453
         }
       }
     },
     {
       "drawnBounds": {
-        "max": [0.1107456237077713, 0.07858185470104218, 0.1655701994895935],
-        "min": [-0.1392543911933899, -0.04641814902424812, -0.16776317358016968]
+        "max": [0.13644367456436157, 0.1065141037106514, 0.13937793672084808],
+        "min": [-0.11355634033679962, -0.060152582824230194, -0.1522887498140335]
       },
       "file": "assets/models/acid_zombie_hand_l.glb",
       "id": "acid_zombie_hand_l",
@@ -647,14 +647,14 @@
       "parts": {
         "hand.L": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 1.678351093662367
+          "massKg": 1.795087888273537
         }
       }
     },
     {
       "drawnBounds": {
-        "max": [0.11229674518108368, 0.07469510287046432, 0.16514228284358978],
-        "min": [-0.13770325481891632, -0.050304897129535675, -0.1265244036912918]
+        "max": [0.1130952313542366, 0.10912696272134781, 0.168650820851326],
+        "min": [-0.1369047462940216, -0.05753966420888901, -0.1230158731341362]
       },
       "file": "assets/models/acid_zombie_hand_r.glb",
       "id": "acid_zombie_hand_r",
@@ -668,14 +668,14 @@
       "parts": {
         "hand.R": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 1.2072349971957375
+          "massKg": 1.0618829761618107
         }
       }
     },
     {
       "drawnBounds": {
-        "max": [0.1800595223903656, 0.35386908054351807, 0.10297621041536331],
-        "min": [-0.153273805975914, -0.3961309790611267, -0.18869048357009888]
+        "max": [0.17313218116760254, 0.33860155940055847, 0.0826149433851242],
+        "min": [-0.11853448301553726, -0.4113985002040863, -0.209051713347435]
       },
       "file": "assets/models/acid_zombie_maw.glb",
       "id": "acid_zombie_maw",
@@ -689,19 +689,19 @@
       "parts": {
         "maw": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 4.122265844083007
+          "massKg": 4.399229472670359
         }
       }
     },
     {
       "drawnBounds": {
-        "max": [0.1232379898428917, 0.2710406184196472, 0.20408374071121216],
-        "min": [-0.1267620176076889, -0.145626038312912, -0.17091625928878784]
+        "max": [0.12932027876377106, 0.2944508492946625, 0.22052611410617828],
+        "min": [-0.12067972123622894, -0.16388249397277832, -0.15447388589382172]
       },
       "file": "assets/models/acid_zombie_shin_l.glb",
       "id": "acid_zombie_shin_l",
       "itemPresentation": {
-        "materials": ["organic", "organic", "cloth"],
+        "materials": ["organic", "organic"],
         "supply": {
           "kind": "none"
         },
@@ -710,19 +710,19 @@
       "parts": {
         "shin.L": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 5.91839596186203
+          "massKg": 5.486395376836022
         }
       }
     },
     {
       "drawnBounds": {
-        "max": [0.07924455404281616, 0.19139407575130463, 0.11545950174331665],
-        "min": [-0.08742211759090424, -0.18360592424869537, -0.13454049825668335]
+        "max": [0.09156163781881332, 0.20570729672908783, 0.1398809552192688],
+        "min": [-0.11677170544862747, -0.21095938980579376, -0.1101190447807312]
       },
       "file": "assets/models/acid_zombie_shin_l_without_foot_l.glb",
       "id": "acid_zombie_shin_l_without_foot_l",
       "itemPresentation": {
-        "materials": ["organic", "organic", "cloth"],
+        "materials": ["organic", "organic"],
         "supply": {
           "kind": "none"
         },
@@ -731,19 +731,19 @@
       "parts": {
         "shin.L": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 3.1505888951205834
+          "massKg": 3.0086684324584634
         }
       }
     },
     {
       "drawnBounds": {
-        "max": [0.12726448476314545, 0.2606431245803833, 0.18410326540470123],
-        "min": [-0.12273551523685455, -0.1976902186870575, -0.14923007786273956]
+        "max": [0.11917456239461899, 0.3012440800666809, 0.1950039565563202],
+        "min": [-0.13082543015480042, -0.1987559199333191, -0.1383293867111206]
       },
       "file": "assets/models/acid_zombie_shin_r.glb",
       "id": "acid_zombie_shin_r",
       "itemPresentation": {
-        "materials": ["organic", "organic", "cloth"],
+        "materials": ["organic", "organic"],
         "supply": {
           "kind": "none"
         },
@@ -752,19 +752,19 @@
       "parts": {
         "shin.R": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 5.417835109366237
+          "massKg": 5.334697808812907
         }
       }
     },
     {
       "drawnBounds": {
-        "max": [0.08725247532129288, 0.1701732724905014, 0.15243400633335114],
-        "min": [-0.07941419631242752, -0.1631600707769394, -0.13923268020153046]
+        "max": [0.1143292710185051, 0.20951896905899048, 0.13600948452949524],
+        "min": [-0.0940040722489357, -0.20714768767356873, -0.11399051547050476]
       },
       "file": "assets/models/acid_zombie_shin_r_without_foot_r.glb",
       "id": "acid_zombie_shin_r_without_foot_r",
       "itemPresentation": {
-        "materials": ["organic", "organic", "cloth"],
+        "materials": ["organic", "organic"],
         "supply": {
           "kind": "none"
         },
@@ -773,14 +773,14 @@
       "parts": {
         "shin.R": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 2.973920358945598
+          "massKg": 3.1098001444738745
         }
       }
     },
     {
       "drawnBounds": {
-        "max": [0.1831485480070114, 0.2766154110431671, 0.16991537809371948],
-        "min": [-0.1918514519929886, -0.7650513052940369, -0.2050846368074417]
+        "max": [0.21903616189956665, 0.308836966753006, 0.19768774509429932],
+        "min": [-0.19763050973415375, -0.7744963765144348, -0.21897894144058228]
       },
       "file": "assets/models/acid_zombie_skull.glb",
       "id": "acid_zombie_skull",
@@ -794,14 +794,14 @@
       "parts": {
         "skull": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 20.58188446438587
+          "massKg": 18.405971586804718
         }
       }
     },
     {
       "drawnBounds": {
-        "max": [0.1839221715927124, 0.1842203289270401, 0.18668010830879211],
-        "min": [-0.1910778284072876, -0.23244629800319672, -0.18831990659236908]
+        "max": [0.22036702930927277, 0.1947953850030899, 0.2207431048154831],
+        "min": [-0.19629964232444763, -0.2218712419271469, -0.1959235817193985]
       },
       "file": "assets/models/acid_zombie_skull_without_maw.glb",
       "id": "acid_zombie_skull_without_maw",
@@ -815,19 +815,19 @@
       "parts": {
         "skull": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 16.459618620302862
+          "massKg": 14.006742114134362
         }
       }
     },
     {
       "drawnBounds": {
-        "max": [0.11799491196870804, 0.44041118025779724, 0.23835517466068268],
-        "min": [-0.13200509548187256, -0.39292213320732117, -0.21997815370559692]
+        "max": [0.13180692493915558, 0.4721534848213196, 0.25408416986465454],
+        "min": [-0.15985973179340363, -0.444513201713562, -0.20424917340278625]
       },
       "file": "assets/models/acid_zombie_thigh_l.glb",
       "id": "acid_zombie_thigh_l",
       "itemPresentation": {
-        "materials": ["organic", "organic", "cloth"],
+        "materials": ["organic", "organic"],
         "supply": {
           "kind": "none"
         },
@@ -836,19 +836,19 @@
       "parts": {
         "thigh.L": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 13.485698261357262
+          "massKg": 12.76787864194558
         }
       }
     },
     {
       "drawnBounds": {
-        "max": [0.11595696955919266, 0.35313642024993896, 0.17456501722335815],
-        "min": [-0.13404303789138794, -0.43853020668029785, -0.20043498277664185]
+        "max": [0.1335483193397522, 0.37863433361053467, 0.15013308823108673],
+        "min": [-0.1581183522939682, -0.4963656961917877, -0.18320024013519287]
       },
       "file": "assets/models/acid_zombie_thigh_l_without_foot_l.glb",
       "id": "acid_zombie_thigh_l_without_foot_l",
       "itemPresentation": {
-        "materials": ["organic", "organic", "cloth"],
+        "materials": ["organic", "organic"],
         "supply": {
           "kind": "none"
         },
@@ -857,19 +857,19 @@
       "parts": {
         "thigh.L": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 10.717891194615817
+          "massKg": 10.290151697568023
         }
       }
     },
     {
       "drawnBounds": {
-        "max": [0.11389430612325668, 0.24700063467025757, 0.18182556331157684],
-        "min": [-0.1361057013273239, -0.25299933552742004, -0.19317443668842316]
+        "max": [0.1336805522441864, 0.2607060372829437, 0.15436922013759613],
+        "min": [-0.1579861044883728, -0.28096064925193787, -0.17896410822868347]
       },
       "file": "assets/models/acid_zombie_thigh_l_without_shin_l.glb",
       "id": "acid_zombie_thigh_l_without_shin_l",
       "itemPresentation": {
-        "materials": ["organic", "organic", "cloth"],
+        "materials": ["organic", "organic"],
         "supply": {
           "kind": "none"
         },
@@ -878,19 +878,19 @@
       "parts": {
         "thigh.L": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 7.567302299495233
+          "massKg": 7.281483265109559
         }
       }
     },
     {
       "drawnBounds": {
-        "max": [0.1736111044883728, 0.39759257435798645, 0.212777778506279],
-        "min": [-0.1180555671453476, -0.43574073910713196, -0.2455555498600006]
+        "max": [0.20088383555412292, 0.44861114025115967, 0.22798821330070496],
+        "min": [-0.13244949281215668, -0.4680555462837219, -0.23034511506557465]
       },
       "file": "assets/models/acid_zombie_thigh_r.glb",
       "id": "acid_zombie_thigh_r",
       "itemPresentation": {
-        "materials": ["organic", "organic", "cloth"],
+        "materials": ["organic", "organic"],
         "supply": {
           "kind": "none"
         },
@@ -899,19 +899,19 @@
       "parts": {
         "thigh.R": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 13.25014021312395
+          "massKg": 12.515049361907057
         }
       }
     },
     {
       "drawnBounds": {
-        "max": [0.1751248836517334, 0.3188578486442566, 0.22201408445835114],
-        "min": [-0.116541787981987, -0.3894754648208618, -0.23631924390792847]
+        "max": [0.19906838238239288, 0.36266380548477173, 0.20080877840518951],
+        "min": [-0.13426494598388672, -0.47066953778266907, -0.21585789322853088]
       },
       "file": "assets/models/acid_zombie_thigh_r_without_foot_r.glb",
       "id": "acid_zombie_thigh_r_without_foot_r",
       "itemPresentation": {
-        "materials": ["organic", "organic", "cloth"],
+        "materials": ["organic", "organic"],
         "supply": {
           "kind": "none"
         },
@@ -920,19 +920,19 @@
       "parts": {
         "thigh.R": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 10.806225462703312
+          "massKg": 10.290151697568025
         }
       }
     },
     {
       "drawnBounds": {
-        "max": [0.176848366856575, 0.23292604088783264, 0.23261278867721558],
-        "min": [-0.11481830477714539, -0.22540727257728577, -0.22572053968906403]
+        "max": [0.1996772289276123, 0.24853287637233734, 0.21082746982574463],
+        "min": [-0.1336560994386673, -0.25146713852882385, -0.20583920180797577]
       },
       "file": "assets/models/acid_zombie_thigh_r_without_shin_r.glb",
       "id": "acid_zombie_thigh_r_without_shin_r",
       "itemPresentation": {
-        "materials": ["organic", "organic", "cloth"],
+        "materials": ["organic", "organic"],
         "supply": {
           "kind": "none"
         },
@@ -941,7 +941,7 @@
       "parts": {
         "thigh.R": {
           "centreOfMass": [0, 0, 0],
-          "massKg": 7.832305103757713
+          "massKg": 7.180351553094149
         }
       }
     },
@@ -1085,7 +1085,7 @@
       "file": "assets/models/brute_shambler_head.glb",
       "id": "brute_shambler_head",
       "itemPresentation": {
-        "materials": ["organic", "organic", "organic", "organic", "organic", "cloth"],
+        "materials": ["organic", "organic", "organic", "organic", "organic"],
         "supply": {
           "kind": "none"
         },
@@ -1107,7 +1107,7 @@
       "file": "assets/models/brute_shambler_thigh_l.glb",
       "id": "brute_shambler_thigh_l",
       "itemPresentation": {
-        "materials": ["organic", "organic", "organic", "cloth", "polymer"],
+        "materials": ["organic", "organic", "organic"],
         "supply": {
           "kind": "none"
         },
@@ -1129,7 +1129,7 @@
       "file": "assets/models/brute_shambler_thigh_r.glb",
       "id": "brute_shambler_thigh_r",
       "itemPresentation": {
-        "materials": ["organic", "organic", "cloth", "polymer"],
+        "materials": ["organic", "organic", "organic"],
         "supply": {
           "kind": "none"
         },
@@ -1151,7 +1151,7 @@
       "file": "assets/models/brute_shambler_upper_arm_l.glb",
       "id": "brute_shambler_upper_arm_l",
       "itemPresentation": {
-        "materials": ["organic", "organic", "cloth"],
+        "materials": ["organic", "organic"],
         "supply": {
           "kind": "none"
         },
@@ -1173,7 +1173,7 @@
       "file": "assets/models/brute_shambler_upper_arm_l_without_hand_l.glb",
       "id": "brute_shambler_upper_arm_l_without_hand_l",
       "itemPresentation": {
-        "materials": ["organic", "organic", "cloth"],
+        "materials": ["organic", "organic"],
         "supply": {
           "kind": "none"
         },
@@ -1195,7 +1195,7 @@
       "file": "assets/models/brute_shambler_upper_arm_l_without_forearm_l.glb",
       "id": "brute_shambler_upper_arm_l_without_forearm_l",
       "itemPresentation": {
-        "materials": ["organic", "organic", "cloth"],
+        "materials": ["organic", "organic"],
         "supply": {
           "kind": "none"
         },
@@ -1217,7 +1217,7 @@
       "file": "assets/models/brute_shambler_upper_arm_r.glb",
       "id": "brute_shambler_upper_arm_r",
       "itemPresentation": {
-        "materials": ["organic", "organic", "cloth"],
+        "materials": ["organic", "organic"],
         "supply": {
           "kind": "none"
         },
@@ -1239,7 +1239,7 @@
       "file": "assets/models/brute_shambler_upper_arm_r_without_hand_r.glb",
       "id": "brute_shambler_upper_arm_r_without_hand_r",
       "itemPresentation": {
-        "materials": ["organic", "organic", "cloth"],
+        "materials": ["organic", "organic"],
         "supply": {
           "kind": "none"
         },
@@ -1261,7 +1261,7 @@
       "file": "assets/models/brute_shambler_upper_arm_r_without_forearm_r.glb",
       "id": "brute_shambler_upper_arm_r_without_forearm_r",
       "itemPresentation": {
-        "materials": ["organic", "organic", "cloth"],
+        "materials": ["organic", "organic"],
         "supply": {
           "kind": "none"
         },
@@ -1415,7 +1415,7 @@
       "file": "assets/models/crawler_head.glb",
       "id": "crawler_head",
       "itemPresentation": {
-        "materials": ["organic", "organic", "organic", "organic", "organic", "cloth"],
+        "materials": ["organic", "organic", "organic", "organic", "organic"],
         "supply": {
           "kind": "none"
         },
@@ -1481,7 +1481,7 @@
       "file": "assets/models/crawler_upper_arm_l.glb",
       "id": "crawler_upper_arm_l",
       "itemPresentation": {
-        "materials": ["organic", "organic", "cloth"],
+        "materials": ["organic", "organic"],
         "supply": {
           "kind": "none"
         },
@@ -1503,7 +1503,7 @@
       "file": "assets/models/crawler_upper_arm_l_without_hand_l.glb",
       "id": "crawler_upper_arm_l_without_hand_l",
       "itemPresentation": {
-        "materials": ["organic", "organic", "cloth"],
+        "materials": ["organic", "organic"],
         "supply": {
           "kind": "none"
         },
@@ -1525,12 +1525,13 @@
       "file": "assets/models/crawler_upper_arm_l_without_forearm_l.glb",
       "id": "crawler_upper_arm_l_without_forearm_l",
       "itemPresentation": {
-        "materials": ["organic", "cloth"],
+        "materials": ["organic", "organic"],
         "supply": {
           "kind": "none"
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "upperArm.L": {
           "centreOfMass": [0, 0, 0],
@@ -1546,7 +1547,7 @@
       "file": "assets/models/crawler_upper_arm_r.glb",
       "id": "crawler_upper_arm_r",
       "itemPresentation": {
-        "materials": ["organic", "organic", "cloth"],
+        "materials": ["organic", "organic"],
         "supply": {
           "kind": "none"
         },
@@ -1568,7 +1569,7 @@
       "file": "assets/models/crawler_upper_arm_r_without_hand_r.glb",
       "id": "crawler_upper_arm_r_without_hand_r",
       "itemPresentation": {
-        "materials": ["organic", "organic", "cloth"],
+        "materials": ["organic", "organic"],
         "supply": {
           "kind": "none"
         },
@@ -1590,12 +1591,13 @@
       "file": "assets/models/crawler_upper_arm_r_without_forearm_r.glb",
       "id": "crawler_upper_arm_r_without_forearm_r",
       "itemPresentation": {
-        "materials": ["organic", "cloth"],
+        "materials": ["organic", "organic"],
         "supply": {
           "kind": "none"
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "upperArm.R": {
           "centreOfMass": [0, 0, 0],
@@ -1743,7 +1745,7 @@
       "file": "assets/models/farmer_shambler_head.glb",
       "id": "farmer_shambler_head",
       "itemPresentation": {
-        "materials": ["organic", "organic", "organic", "organic", "organic", "cloth"],
+        "materials": ["organic", "organic", "organic", "organic", "organic"],
         "supply": {
           "kind": "none"
         },
@@ -1765,7 +1767,7 @@
       "file": "assets/models/farmer_shambler_thigh_l.glb",
       "id": "farmer_shambler_thigh_l",
       "itemPresentation": {
-        "materials": ["organic", "organic", "cloth", "polymer"],
+        "materials": ["organic", "organic", "organic"],
         "supply": {
           "kind": "none"
         },
@@ -1787,7 +1789,7 @@
       "file": "assets/models/farmer_shambler_thigh_r.glb",
       "id": "farmer_shambler_thigh_r",
       "itemPresentation": {
-        "materials": ["organic", "organic", "organic", "cloth", "polymer"],
+        "materials": ["organic", "organic", "organic"],
         "supply": {
           "kind": "none"
         },
@@ -1809,7 +1811,7 @@
       "file": "assets/models/farmer_shambler_upper_arm_l.glb",
       "id": "farmer_shambler_upper_arm_l",
       "itemPresentation": {
-        "materials": ["organic", "organic", "organic", "cloth"],
+        "materials": ["organic", "organic", "organic"],
         "supply": {
           "kind": "none"
         },
@@ -1831,7 +1833,7 @@
       "file": "assets/models/farmer_shambler_upper_arm_l_without_hand_l.glb",
       "id": "farmer_shambler_upper_arm_l_without_hand_l",
       "itemPresentation": {
-        "materials": ["organic", "organic", "cloth"],
+        "materials": ["organic", "organic"],
         "supply": {
           "kind": "none"
         },
@@ -1853,7 +1855,7 @@
       "file": "assets/models/farmer_shambler_upper_arm_l_without_forearm_l.glb",
       "id": "farmer_shambler_upper_arm_l_without_forearm_l",
       "itemPresentation": {
-        "materials": ["organic", "organic", "cloth"],
+        "materials": ["organic", "organic"],
         "supply": {
           "kind": "none"
         },
@@ -1875,7 +1877,7 @@
       "file": "assets/models/farmer_shambler_upper_arm_r.glb",
       "id": "farmer_shambler_upper_arm_r",
       "itemPresentation": {
-        "materials": ["organic", "organic", "cloth"],
+        "materials": ["organic", "organic", "organic"],
         "supply": {
           "kind": "none"
         },
@@ -1897,7 +1899,7 @@
       "file": "assets/models/farmer_shambler_upper_arm_r_without_hand_r.glb",
       "id": "farmer_shambler_upper_arm_r_without_hand_r",
       "itemPresentation": {
-        "materials": ["organic", "organic", "cloth"],
+        "materials": ["organic", "organic", "organic"],
         "supply": {
           "kind": "none"
         },
@@ -1919,7 +1921,7 @@
       "file": "assets/models/farmer_shambler_upper_arm_r_without_forearm_r.glb",
       "id": "farmer_shambler_upper_arm_r_without_forearm_r",
       "itemPresentation": {
-        "materials": ["organic", "organic", "cloth"],
+        "materials": ["organic", "organic", "organic"],
         "supply": {
           "kind": "none"
         },
@@ -2073,7 +2075,7 @@
       "file": "assets/models/medic_shambler_head.glb",
       "id": "medic_shambler_head",
       "itemPresentation": {
-        "materials": ["organic", "organic", "organic", "organic", "organic", "cloth"],
+        "materials": ["organic", "organic", "organic", "organic", "organic"],
         "supply": {
           "kind": "none"
         },
@@ -2095,7 +2097,7 @@
       "file": "assets/models/medic_shambler_thigh_l.glb",
       "id": "medic_shambler_thigh_l",
       "itemPresentation": {
-        "materials": ["organic", "organic", "cloth", "polymer"],
+        "materials": ["organic", "organic", "organic"],
         "supply": {
           "kind": "none"
         },
@@ -2117,7 +2119,7 @@
       "file": "assets/models/medic_shambler_thigh_r.glb",
       "id": "medic_shambler_thigh_r",
       "itemPresentation": {
-        "materials": ["organic", "organic", "organic", "cloth", "polymer"],
+        "materials": ["organic", "organic", "organic"],
         "supply": {
           "kind": "none"
         },
@@ -2139,7 +2141,7 @@
       "file": "assets/models/medic_shambler_upper_arm_l.glb",
       "id": "medic_shambler_upper_arm_l",
       "itemPresentation": {
-        "materials": ["organic", "organic", "organic", "cloth"],
+        "materials": ["organic", "organic", "organic"],
         "supply": {
           "kind": "none"
         },
@@ -2161,7 +2163,7 @@
       "file": "assets/models/medic_shambler_upper_arm_l_without_hand_l.glb",
       "id": "medic_shambler_upper_arm_l_without_hand_l",
       "itemPresentation": {
-        "materials": ["organic", "organic", "cloth"],
+        "materials": ["organic", "organic"],
         "supply": {
           "kind": "none"
         },
@@ -2183,7 +2185,7 @@
       "file": "assets/models/medic_shambler_upper_arm_l_without_forearm_l.glb",
       "id": "medic_shambler_upper_arm_l_without_forearm_l",
       "itemPresentation": {
-        "materials": ["organic", "organic", "cloth"],
+        "materials": ["organic", "organic"],
         "supply": {
           "kind": "none"
         },
@@ -2205,7 +2207,7 @@
       "file": "assets/models/medic_shambler_upper_arm_r.glb",
       "id": "medic_shambler_upper_arm_r",
       "itemPresentation": {
-        "materials": ["organic", "organic", "cloth"],
+        "materials": ["organic", "organic", "organic"],
         "supply": {
           "kind": "none"
         },
@@ -2227,7 +2229,7 @@
       "file": "assets/models/medic_shambler_upper_arm_r_without_hand_r.glb",
       "id": "medic_shambler_upper_arm_r_without_hand_r",
       "itemPresentation": {
-        "materials": ["organic", "organic", "cloth"],
+        "materials": ["organic", "organic", "organic"],
         "supply": {
           "kind": "none"
         },
@@ -2249,7 +2251,7 @@
       "file": "assets/models/medic_shambler_upper_arm_r_without_forearm_r.glb",
       "id": "medic_shambler_upper_arm_r_without_forearm_r",
       "itemPresentation": {
-        "materials": ["organic", "organic", "cloth"],
+        "materials": ["organic", "organic", "organic"],
         "supply": {
           "kind": "none"
         },
@@ -2403,7 +2405,7 @@
       "file": "assets/models/military_shambler_head.glb",
       "id": "military_shambler_head",
       "itemPresentation": {
-        "materials": ["organic", "organic", "organic", "organic", "organic", "cloth"],
+        "materials": ["organic", "organic", "organic", "organic", "organic"],
         "supply": {
           "kind": "none"
         },
@@ -2425,7 +2427,7 @@
       "file": "assets/models/military_shambler_thigh_l.glb",
       "id": "military_shambler_thigh_l",
       "itemPresentation": {
-        "materials": ["organic", "organic", "cloth", "polymer"],
+        "materials": ["organic", "organic", "organic"],
         "supply": {
           "kind": "none"
         },
@@ -2447,7 +2449,7 @@
       "file": "assets/models/military_shambler_thigh_r.glb",
       "id": "military_shambler_thigh_r",
       "itemPresentation": {
-        "materials": ["organic", "organic", "organic", "cloth", "polymer"],
+        "materials": ["organic", "organic", "organic"],
         "supply": {
           "kind": "none"
         },
@@ -2469,7 +2471,7 @@
       "file": "assets/models/military_shambler_upper_arm_l.glb",
       "id": "military_shambler_upper_arm_l",
       "itemPresentation": {
-        "materials": ["organic", "organic", "organic", "cloth"],
+        "materials": ["organic", "organic", "organic"],
         "supply": {
           "kind": "none"
         },
@@ -2491,7 +2493,7 @@
       "file": "assets/models/military_shambler_upper_arm_l_without_hand_l.glb",
       "id": "military_shambler_upper_arm_l_without_hand_l",
       "itemPresentation": {
-        "materials": ["organic", "organic", "cloth"],
+        "materials": ["organic", "organic"],
         "supply": {
           "kind": "none"
         },
@@ -2513,7 +2515,7 @@
       "file": "assets/models/military_shambler_upper_arm_l_without_forearm_l.glb",
       "id": "military_shambler_upper_arm_l_without_forearm_l",
       "itemPresentation": {
-        "materials": ["organic", "organic", "cloth"],
+        "materials": ["organic", "organic"],
         "supply": {
           "kind": "none"
         },
@@ -2535,7 +2537,7 @@
       "file": "assets/models/military_shambler_upper_arm_r.glb",
       "id": "military_shambler_upper_arm_r",
       "itemPresentation": {
-        "materials": ["organic", "organic", "cloth"],
+        "materials": ["organic", "organic", "organic"],
         "supply": {
           "kind": "none"
         },
@@ -2557,7 +2559,7 @@
       "file": "assets/models/military_shambler_upper_arm_r_without_hand_r.glb",
       "id": "military_shambler_upper_arm_r_without_hand_r",
       "itemPresentation": {
-        "materials": ["organic", "organic", "cloth"],
+        "materials": ["organic", "organic", "organic"],
         "supply": {
           "kind": "none"
         },
@@ -2579,7 +2581,7 @@
       "file": "assets/models/military_shambler_upper_arm_r_without_forearm_r.glb",
       "id": "military_shambler_upper_arm_r_without_forearm_r",
       "itemPresentation": {
-        "materials": ["organic", "organic", "cloth"],
+        "materials": ["organic", "organic", "organic"],
         "supply": {
           "kind": "none"
         },
@@ -2733,7 +2735,7 @@
       "file": "assets/models/runner_head.glb",
       "id": "runner_head",
       "itemPresentation": {
-        "materials": ["organic", "organic", "organic", "organic", "organic", "organic", "cloth"],
+        "materials": ["organic", "organic", "organic", "organic", "organic", "organic"],
         "supply": {
           "kind": "none"
         },
@@ -2755,7 +2757,7 @@
       "file": "assets/models/runner_thigh_l.glb",
       "id": "runner_thigh_l",
       "itemPresentation": {
-        "materials": ["organic", "organic", "organic", "cloth", "polymer"],
+        "materials": ["organic", "organic", "organic"],
         "supply": {
           "kind": "none"
         },
@@ -2777,7 +2779,7 @@
       "file": "assets/models/runner_thigh_r.glb",
       "id": "runner_thigh_r",
       "itemPresentation": {
-        "materials": ["organic", "organic", "organic", "cloth", "polymer"],
+        "materials": ["organic", "organic", "organic"],
         "supply": {
           "kind": "none"
         },
@@ -2799,7 +2801,7 @@
       "file": "assets/models/runner_upper_arm_l.glb",
       "id": "runner_upper_arm_l",
       "itemPresentation": {
-        "materials": ["organic", "organic", "organic", "cloth"],
+        "materials": ["organic", "organic", "organic"],
         "supply": {
           "kind": "none"
         },
@@ -2821,7 +2823,7 @@
       "file": "assets/models/runner_upper_arm_l_without_hand_l.glb",
       "id": "runner_upper_arm_l_without_hand_l",
       "itemPresentation": {
-        "materials": ["organic", "organic", "cloth"],
+        "materials": ["organic", "organic", "organic"],
         "supply": {
           "kind": "none"
         },
@@ -2843,12 +2845,13 @@
       "file": "assets/models/runner_upper_arm_l_without_forearm_l.glb",
       "id": "runner_upper_arm_l_without_forearm_l",
       "itemPresentation": {
-        "materials": ["organic", "cloth"],
+        "materials": ["organic", "organic", "organic"],
         "supply": {
           "kind": "none"
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "upperArm.L": {
           "centreOfMass": [0, 0, 0],
@@ -2864,7 +2867,7 @@
       "file": "assets/models/runner_upper_arm_r.glb",
       "id": "runner_upper_arm_r",
       "itemPresentation": {
-        "materials": ["organic", "organic", "cloth"],
+        "materials": ["organic", "organic", "organic"],
         "supply": {
           "kind": "none"
         },
@@ -2886,7 +2889,7 @@
       "file": "assets/models/runner_upper_arm_r_without_hand_r.glb",
       "id": "runner_upper_arm_r_without_hand_r",
       "itemPresentation": {
-        "materials": ["organic", "organic", "cloth"],
+        "materials": ["organic", "organic", "organic"],
         "supply": {
           "kind": "none"
         },
@@ -2908,12 +2911,13 @@
       "file": "assets/models/runner_upper_arm_r_without_forearm_r.glb",
       "id": "runner_upper_arm_r_without_forearm_r",
       "itemPresentation": {
-        "materials": ["organic", "cloth"],
+        "materials": ["organic", "organic", "organic"],
         "supply": {
           "kind": "none"
         },
         "wear": "core"
       },
+      "paintable": ["skin"],
       "parts": {
         "upperArm.R": {
           "centreOfMass": [0, 0, 0],
@@ -3061,7 +3065,7 @@
       "file": "assets/models/shambler_head.glb",
       "id": "shambler_head",
       "itemPresentation": {
-        "materials": ["organic", "organic", "organic", "organic", "organic", "cloth"],
+        "materials": ["organic", "organic", "organic", "organic", "organic"],
         "supply": {
           "kind": "none"
         },
@@ -3083,7 +3087,7 @@
       "file": "assets/models/shambler_thigh_l.glb",
       "id": "shambler_thigh_l",
       "itemPresentation": {
-        "materials": ["organic", "organic", "cloth", "polymer"],
+        "materials": ["organic", "organic", "organic"],
         "supply": {
           "kind": "none"
         },
@@ -3105,7 +3109,7 @@
       "file": "assets/models/shambler_thigh_r.glb",
       "id": "shambler_thigh_r",
       "itemPresentation": {
-        "materials": ["organic", "organic", "organic", "cloth", "polymer"],
+        "materials": ["organic", "organic", "organic"],
         "supply": {
           "kind": "none"
         },
@@ -3127,7 +3131,7 @@
       "file": "assets/models/shambler_upper_arm_l.glb",
       "id": "shambler_upper_arm_l",
       "itemPresentation": {
-        "materials": ["organic", "organic", "organic", "cloth"],
+        "materials": ["organic", "organic", "organic"],
         "supply": {
           "kind": "none"
         },
@@ -3149,7 +3153,7 @@
       "file": "assets/models/shambler_upper_arm_l_without_hand_l.glb",
       "id": "shambler_upper_arm_l_without_hand_l",
       "itemPresentation": {
-        "materials": ["organic", "organic", "cloth"],
+        "materials": ["organic", "organic"],
         "supply": {
           "kind": "none"
         },
@@ -3171,7 +3175,7 @@
       "file": "assets/models/shambler_upper_arm_l_without_forearm_l.glb",
       "id": "shambler_upper_arm_l_without_forearm_l",
       "itemPresentation": {
-        "materials": ["organic", "organic", "cloth"],
+        "materials": ["organic", "organic"],
         "supply": {
           "kind": "none"
         },
@@ -3193,7 +3197,7 @@
       "file": "assets/models/shambler_upper_arm_r.glb",
       "id": "shambler_upper_arm_r",
       "itemPresentation": {
-        "materials": ["organic", "organic", "cloth"],
+        "materials": ["organic", "organic", "organic"],
         "supply": {
           "kind": "none"
         },
@@ -3215,7 +3219,7 @@
       "file": "assets/models/shambler_upper_arm_r_without_hand_r.glb",
       "id": "shambler_upper_arm_r_without_hand_r",
       "itemPresentation": {
-        "materials": ["organic", "organic", "cloth"],
+        "materials": ["organic", "organic", "organic"],
         "supply": {
           "kind": "none"
         },
@@ -3237,7 +3241,7 @@
       "file": "assets/models/shambler_upper_arm_r_without_forearm_r.glb",
       "id": "shambler_upper_arm_r_without_forearm_r",
       "itemPresentation": {
-        "materials": ["organic", "organic", "cloth"],
+        "materials": ["organic", "organic", "organic"],
         "supply": {
           "kind": "none"
         },
@@ -3391,7 +3395,7 @@
       "file": "assets/models/worker_shambler_head.glb",
       "id": "worker_shambler_head",
       "itemPresentation": {
-        "materials": ["organic", "organic", "organic", "organic", "organic", "cloth"],
+        "materials": ["organic", "organic", "organic", "organic", "organic"],
         "supply": {
           "kind": "none"
         },
@@ -3413,7 +3417,7 @@
       "file": "assets/models/worker_shambler_thigh_l.glb",
       "id": "worker_shambler_thigh_l",
       "itemPresentation": {
-        "materials": ["organic", "organic", "cloth", "polymer"],
+        "materials": ["organic", "organic", "organic"],
         "supply": {
           "kind": "none"
         },
@@ -3435,7 +3439,7 @@
       "file": "assets/models/worker_shambler_thigh_r.glb",
       "id": "worker_shambler_thigh_r",
       "itemPresentation": {
-        "materials": ["organic", "organic", "organic", "cloth", "polymer"],
+        "materials": ["organic", "organic", "organic"],
         "supply": {
           "kind": "none"
         },
@@ -3457,7 +3461,7 @@
       "file": "assets/models/worker_shambler_upper_arm_l.glb",
       "id": "worker_shambler_upper_arm_l",
       "itemPresentation": {
-        "materials": ["organic", "organic", "organic", "cloth"],
+        "materials": ["organic", "organic", "organic"],
         "supply": {
           "kind": "none"
         },
@@ -3479,7 +3483,7 @@
       "file": "assets/models/worker_shambler_upper_arm_l_without_hand_l.glb",
       "id": "worker_shambler_upper_arm_l_without_hand_l",
       "itemPresentation": {
-        "materials": ["organic", "organic", "cloth"],
+        "materials": ["organic", "organic"],
         "supply": {
           "kind": "none"
         },
@@ -3501,7 +3505,7 @@
       "file": "assets/models/worker_shambler_upper_arm_l_without_forearm_l.glb",
       "id": "worker_shambler_upper_arm_l_without_forearm_l",
       "itemPresentation": {
-        "materials": ["organic", "organic", "cloth"],
+        "materials": ["organic", "organic"],
         "supply": {
           "kind": "none"
         },
@@ -3523,7 +3527,7 @@
       "file": "assets/models/worker_shambler_upper_arm_r.glb",
       "id": "worker_shambler_upper_arm_r",
       "itemPresentation": {
-        "materials": ["organic", "organic", "cloth"],
+        "materials": ["organic", "organic", "organic"],
         "supply": {
           "kind": "none"
         },
@@ -3545,7 +3549,7 @@
       "file": "assets/models/worker_shambler_upper_arm_r_without_hand_r.glb",
       "id": "worker_shambler_upper_arm_r_without_hand_r",
       "itemPresentation": {
-        "materials": ["organic", "organic", "cloth"],
+        "materials": ["organic", "organic", "organic"],
         "supply": {
           "kind": "none"
         },
@@ -3567,7 +3571,7 @@
       "file": "assets/models/worker_shambler_upper_arm_r_without_forearm_r.glb",
       "id": "worker_shambler_upper_arm_r_without_forearm_r",
       "itemPresentation": {
-        "materials": ["organic", "organic", "cloth"],
+        "materials": ["organic", "organic", "organic"],
         "supply": {
           "kind": "none"
         },

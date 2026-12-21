@@ -4,7 +4,7 @@ read_if:
   - "you change skill effects or training rules in Slice 3"
   - you're checking Slice 3 scope, saves, tests or BR approval gates
   - you're changing the apex enemy's scope or its finale encounter
-  - you're interpreting BR's camera-directed gaze ruling for zombie models
+  - you're interpreting BR's camera-directed gaze ruling for actor models
   - you're changing crawler gait, hit response, anatomy naming or generation validation
   - you're preparing the end-of-slice playtest or its authored map
   - you're detailing the military site's armoury access and its noisy fallback
@@ -25,7 +25,7 @@ reports and the deep docs pass, both tracked in #293.
 
 ## Goal
 
-Put combat, bodily consequences, stealth and zombie attention in place for the first authored playtest at the end of this slice. Combat must feel visceral: bullets, casings and body parts fly, so that spending hard-earned ammunition feels worth it.
+Put combat, bodily consequences, stealth and actor attention in place for the first authored playtest at the end of this slice. Combat must feel visceral: bullets, casings and body parts fly, so that spending hard-earned ammunition feels worth it.
 
 The player should have to choose when to ready a weapon, spend ammunition, make noise, hide, use light, treat wounds and hold ground. The playtest asks whether those choices are readable, tense and satisfying, and whether listening changes how players move.
 
@@ -59,12 +59,12 @@ The eleven milestones are:
 
 ### Out
 
-- Zombie bashing of doors or blocks: deferred by BR to Slice 5 (#273).
+- Actor bashing of doors or blocks: deferred by BR to Slice 5 (#273).
 - Heavy melee attacks, stagger and knockdown: deferred by BR to Slice 5 (`SLICE-5.md`, "Related issues and admission").
 - Fractures: deferred by BR (#277).
 - A smell trail: deferred by BR (#278).
 - Screamer and bloater types: deferred by BR (#280). The runner and crawler are the first new types.
-- Shared flow fields: dropped by BR in the 3.9 ruling. Background zombies use the beeline in big, cheap steps instead; the beeline attention brain (#279) is carried in. The remaining route follow-up in #244 is obsolete under that direction.
+- Shared flow fields: dropped by BR in the 3.9 ruling. Background actors use the beeline in big, cheap steps instead; the beeline attention brain (#279) is carried in. The remaining route follow-up in #244 is obsolete under that direction.
 - Legendary effects beyond vanity: effects are mostly a vanity thing unless something comes up along the way.
 
 Beat details in #181 are settled before their dependent map rounds. The approved schematic v2 is the basis for the medical-site pass. Pharmacy access uses #309's key-or-crowbar door lock, with the pharmacy key in the front counter. The military site follows its own map round.
@@ -237,12 +237,12 @@ Aim variance comes from movement, swing and recoil and shows as weapon sway. Ski
 
 **In:** C toggles crouch, which is slower, quieter and harder to see. Sight worsens at night and while the player crouches. A crouched player's lowered eye and held-light height let a half-wall block sight and light, while crouching alone does not shorten light reach in the open. Standing players are sighted from eye height, so a wall a little over chest height can hide a crouched player without hiding a standing one. Noise and positional sound are muffled by walls under the rule below. Smell remains deferred (#278).
 
-**Wall muffling:** Use the direct ray test shared with zombie sight (`packages/engine/src/core/agentPerception.ts`, `seesPlayer`): a closed door counts, while a doorway or window gap does not. Any solid on the ray applies one coarse hearing attenuation, not a penalty per intervening block. Keep positional sound at its source and muffle it with gain and a low-pass filter rather than making it seem farther away. Starting values belong to the base content pack's `senses` entry and `packages/engine/src/core/schema/senses.ts`, `SenseSchema`.
+**Wall muffling:** Use the direct ray test shared with actor sight (`packages/engine/src/core/agentPerception.ts`, `seesPlayer`): a closed door counts, while a doorway or window gap does not. Any solid on the ray applies one coarse hearing attenuation, not a penalty per intervening block. Keep positional sound at its source and muffle it with gain and a low-pass filter rather than making it seem farther away. Starting values belong to the base content pack's `senses` entry and `packages/engine/src/core/schema/senses.ts`, `SenseSchema`.
 
-**Per-sound tuning:** An optional `wall` setting on `packages/engine/src/core/schema/models.ts`, `SoundSchema.wall`, lets each sound tune positional-audio gain and cutoff when occluded; otherwise the global wall step applies. Zombie hearing keeps its global attenuation. Shipped sounds have no overrides until BR chooses which events need them.
+**Per-sound tuning:** An optional `wall` setting on `packages/engine/src/core/schema/models.ts`, `SoundSchema.wall`, lets each sound tune positional-audio gain and cutoff when occluded; otherwise the global wall step applies. Actor hearing keeps its global attenuation. Shipped sounds have no overrides until BR chooses which events need them.
 
-**Saves:** Crouch is a toggle, so it belongs in the player snapshot and simulation fingerprint; it persists through menus and long actions. Noise pulses remain transient. Persistent zombie attention/investigation stays in the zombie snapshot; do not add a second owner.
-**Tests:** protect the ruled movement, hearing, sight and occlusion relationships without pinning tuning. Restoration must preserve attention without replaying a live vocal pulse as a new stimulus. See `test/actorSystem.test.ts`, "does not replay a live far vocal pulse after a searching zombie is restored". Keep one sensory-state owner to prevent conflicting perception; see `packages/engine/src/core/agentPerception.ts`, `hearingTier`, `hearVocalNoise` and `seesPlayer`. For content tuning and its admission boundary, see `packages/mods/skelly.senses/senses.jsonnet`, `senses`, and `packages/engine/src/core/schema/senses.ts`, `SenseSchema`.
+**Saves:** Crouch is a toggle, so it belongs in the player snapshot and simulation fingerprint; it persists through menus and long actions. Noise pulses remain transient. Persistent actor attention/investigation stays in the actor snapshot; do not add a second owner.
+**Tests:** protect the ruled movement, hearing, sight and occlusion relationships without pinning tuning. Restoration must preserve attention without replaying a live vocal pulse as a new stimulus. See `test/actorSystem.test.ts`, "does not replay a live far vocal pulse after a searching actor is restored". Keep one sensory-state owner to prevent conflicting perception; see `packages/engine/src/core/agentPerception.ts`, `hearingTier`, `hearVocalNoise` and `seesPlayer`. For content tuning and its admission boundary, see `packages/mods/skelly.senses/senses.jsonnet`, `senses`, and `packages/engine/src/core/schema/senses.ts`, `SenseSchema`.
 **Done when:** crouch and night visibility affect detection, the crouch toggle survives save/restore, walls apply the approved simple muffling rule to noise and positional sound, and cover blocks light at crouched height.
 
 ### 3.6 Light as a sense
@@ -276,10 +276,10 @@ Charging makes throw distance a deliberate choice; cancellation prevents a mista
 
 ### 3.8 New zombie types
 
-The first set is the runner and the crawler, plus an apex enemy so the playtest ends with something new: an amalgamation of several shamblers the size of a car. When the screamer arrives, its scream is an attention source every zombie in range beelines to; the bloater's cloud effect is deferred with it (#280).
+The first set is the runner and the crawler, plus an apex enemy so the playtest ends with something new: an amalgamation of several shamblers the size of a car. When the screamer arrives, its scream is an attention source every actor in range beelines to; the bloater's cloud effect is deferred with it (#280).
 
 **In:** Distinct movement, silhouettes and sounds should make the first enemy types readable without type-specific simulation branches. See `mods/skelly.deadvox.actors/enemies.jsonnet`, `amalgam`, and `packages/engine/src/core/fusedMassFigure.ts`, `fusedMassFigureOf`. Infection consequences depend on 3.4. Screamer and bloater are deferred (#280).
-**Saves:** Type identity and actor movement/body state use the existing zombie snapshot. Save/fingerprint any persistent type-specific ability state introduced by implementation; do not save a second copy of shared attention state.
+**Saves:** Type identity and actor movement/body state use the existing actor snapshot. Save/fingerprint any persistent type-specific ability state introduced by implementation; do not save a second copy of shared attention state.
 **Tests:** a runner pursues by sprinting beeline; a crawler is distinguishable and interacts with body-region damage; each type has a distinct sound; type identity and state survive save/load; spawn rarity is validated as a property of the authored source, not a pinned generated count.
 **Done when:** runner, crawler and apex enemy are distinct playable threats and their persistent state round-trips.
 **First look / BR approval:** runner and crawler silhouettes, movement and hit response (the crawler's static prone pose first, then its drag gait and in-game hit response); the apex enemy's size, silhouette and encounter read.
@@ -294,7 +294,7 @@ The grounded prone form and perception-directed gaze make the crawler's shape an
 
 Background work must stay bounded without shared navigation fields, while gunshots remain a decision that can draw distant actors and groups. Persist group attention and random state so a save cannot reset the consequence of that noise; derive simulation tier again from loaded terrain. See `packages/engine/src/core/actorSystem.ts`, `ActorSystem.tickBackground` and `ActorSystem.addHorde`, and `DESIGN.md`, "Senses and AI".
 
-Measure the workload against `CHALLENGES.md`, "Many zombies in a browser", without pinning a development population count. Persistence and noise-response coverage belongs in `test/snapshot-continuation.test.ts`. Abstract region-map hordes remain Slice 4b.
+Measure the workload against `CHALLENGES.md`, "Many actors in a browser", without pinning a development population count. Persistence and noise-response coverage belongs in `test/snapshot-continuation.test.ts`. Abstract region-map hordes remain Slice 4b.
 
 ### 3.10 Input recording and replay
 
@@ -321,7 +321,7 @@ The end-of-slice playtest uses the authored progression in [#181](https://github
 - **Tester prompt:** The localized task is authored in `site/playtest.jsonnet`, `en.task` and `sv.task`.
 - **Military compound:** purposeful interiors and accessible clues should reward exploration without bypassing the armoury lock. Furniture must read as usable equipment rather than a misleading opening. See `mods/skelly.deadvox.camp/camp.libsonnet`, `camp_hq` and `camp_command_tent`, and `packages/engine/src/core/templateSpatial.ts`, `templateSpawnClearanceIssues`. The camp's interiors are checked by hand, as `docs/deferred-assertions.md` records.
 - **Grounding and camp scale:** physical support and reachable interiors keep the compound believable and traversable without crowding the finale. See `mods/skelly.deadvox.camp/camp.libsonnet` and `maps/extensions/deadvox.mjs`, `exportLayout`.
-- **FOB perimeter:** entry and weak points should be legible without accidental bypasses or premature finale reveals. Passage-specific zombie exceptions would undermine ordinary body fit. See `mods/skelly.deadvox.camp/camp.libsonnet`, `camp_wall_run` and `camp_wall_run_crouch_hole`; `maps/playtest.tmj`; `test/playerMovementSession.test.ts`; and `test/campGate.test.ts`, "hides the finale from approach tracks and near ground except through the southern breach".
+- **FOB perimeter:** entry and weak points should be legible without accidental bypasses or premature finale reveals. Passage-specific actor exceptions would undermine ordinary body fit. See `mods/skelly.deadvox.camp/camp.libsonnet`, `camp_wall_run` and `camp_wall_run_crouch_hole`; `maps/playtest.tmj`; `test/playerMovementSession.test.ts`; and `test/campGate.test.ts`, "hides the finale from approach tracks and near ground except through the southern breach".
 - The camp's closing readable directs testers to Project home through the F9 menu.
 
 The workshop should make scavenging a noise trade-off that the medical site's second night can test, not introduce prop-specific simulation mechanisms. See `mods/skelly.deadvox.scenario.playtest/layouts-playtest.json`, `workshop_yard.fixedLoot`, and `packages/engine/src/game/session.ts`, `search`.
@@ -358,7 +358,7 @@ Each handling action needs one skill owner so overlapping skills cannot multiply
 
 ## Carried in
 
-- **Shamblers beeline (#279):** the beeline movement brain every zombie milestone uses; attention selection is unchanged. It replaces the proposed flow-field dependency; #244's route follow-up is obsolete under this direction.
+- **Shamblers beeline (#279):** the beeline movement brain every actor milestone uses; attention selection is unchanged. It replaces the proposed flow-field dependency; #244's route follow-up is obsolete under this direction.
 - **Skills and legendary (#274):** the 0–10 skill scale and legendary level feed 3.1; #275 rules activity tiers, crafting practice, reading and dropped excess.
 - **Recoil (#271) and impacts (#268):** their firearm-owned recoil, aim control and shared shot-trace work feed 3.2.
 - **Authored sites:** the Tiled site / ASCII interior pipeline from #196 feeds 3.11.

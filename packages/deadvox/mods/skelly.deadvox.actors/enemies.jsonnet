@@ -3,7 +3,7 @@ local figureSeeds = std.range(1, 8);
 // refuses a seed without one rather than substituting another. Crawler and acid figures are built only
 // for the seeds their producer accepts, so their content authors separate seed lists.
 local crawlerFigureSeeds = [1, 2, 3, 5, 6, 7, 11];
-local acidFigureSeeds = [1, 2, 3, 4, 6, 8];
+local acidFigureSeeds = [1, 3, 4, 5, 7, 8];
 local severed = import 'tools/jsonnet/lib/severed-parts.libsonnet';
 local capsules = import 'shadow-capsules.libsonnet';
 local resistanceFor(amount) = { [region]: amount for region in ['head', 'torso', 'leftArm', 'rightArm', 'leftLeg', 'rightLeg'] };
@@ -101,6 +101,7 @@ local actors = [
   shambler + { id: 'military_shambler', name: 'Military shambler', cause: 'a military shambler', authoredOnly: true, loot: 'soldier_pockets' },
   shambler + { id: 'farmer_shambler', name: 'Farmer shambler', cause: 'a farmer shambler', authoredOnly: true, loot: 'farmer_pockets' },
   shambler + { id: 'worker_shambler', name: 'Worker shambler', cause: 'a worker shambler', authoredOnly: true, loot: 'worker_pockets' },
+  shambler + { id: 'surveyor_shambler', name: 'Surveyor shambler', cause: 'a surveyor shambler', authoredOnly: true, loot: 'surveyor_pockets', figureOf: 'shambler' },
   shambler + { id: 'medic_shambler', name: 'Medic shambler', cause: 'a medic shambler', authoredOnly: true, loot: 'medic_pockets' },
   shambler + {
     id: 'brute_shambler', name: 'Brute shambler', cause: 'a brute shambler', figure: 'broad-humanoid', attributes: { strength: 300 }, bashStrike: 'brute_slam', authoredOnly: true,
@@ -141,6 +142,7 @@ local actors = [
   },
   shambler + {
     id: 'amalgam', name: 'Amalgam', cause: 'an amalgam', model: 'fused-mass', breathes: false, canJumpObstacles: false,
+    wearSlots: [], outfitBag: { min: 1, max: 5 },
     shadowCapsules: capsules.fusedMass,
     attributes: { strength: 100 }, bashStrike:: null, locomotion: 'omnidirectional', bodyScale: 4, soundPitchMultiplier: 0.5, authoredOnly: true,
     // A fused mass of bodies collapses as one janky physics prop, so its corpse freezes where it died (#1679).
@@ -183,7 +185,9 @@ local actors = [
   actors: [actor + severedGore + {
     jumpMetresPerSimSecond: 4.6761,
     speed+: { crawlMetresPerSimSecond: 0.4 },
-    severedItems: severed.itemsOf(actor.id),
+    // A type that borrows its lender's figures cuts into its lender's parts, which the release bakes for the figure.
+    // The surveyor borrows until it has its own look (#2640).
+    severedItems: severed.itemsOf(std.get(actor, 'figureOf', actor.id)),
     attack+: { moves: [move + { motion: meleeMotions[move.id] } for move in actor.attack.moves] },
   } + (if actor.id == 'shambler' then { capability: ['settlementHorde', 'settlementWanderer'] } else {}) for actor in actors],
 }

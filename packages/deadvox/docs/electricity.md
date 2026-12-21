@@ -7,9 +7,11 @@ read_if:
   - you're wiring authored building devices into session power or changing player power controls
   - you're changing how a moved or built powered piece joins a grid, or power cable
   - you're changing consumer switches, what a consumer shows of its supply, or the plant load gauge
+  - you're authoring or changing a power piece's instruments, such as a charger's dial, lamp, START button or flex
+  - you're authoring a world found part-way through its work, such as a charger already charging or an unwired building
   - you're deciding which placements have wiring or share a grid, including unfurnished buildings
   - you're gating a source on its housing parts or service job
-  - you're changing charger endpoint binding or powered furniture arrival
+  - you're changing charger status, endpoint binding or powered furniture arrival
   - you're changing whether a found generator starts running
   - you're changing whether a running generator makes noise, or how far it is heard
 ---
@@ -100,6 +102,11 @@ separately placed children do not share wiring just because they share a yard. A
 layout buildings and showroom slots share a supply. See `packages/engine/src/core/schema/layouts.ts`,
 `LayoutBuilding` and `ShowroomSchema`, and `docs/holdout.md`, "Home compound".
 
+A building authored `wired: false` has no wiring reaching its powered pieces while they stand as placed, as in a yard no
+one connected; a piece moved out of it joins whatever it is then set down in. See
+`packages/engine/src/core/schema/layouts.ts`, `LayoutBuilding`, and `packages/engine/src/core/sitePower.ts`,
+`placementPower`.
+
 An authored piece keeps its original connection while standing as placed or not yet streamed in, so a remote
 floor draws power before the player visits it. For moved and built pieces the smallest enclosing placement wins:
 a lamp inside a building belongs to it rather than the larger site. See `packages/engine/src/game/worldSetup.ts`,
@@ -148,13 +155,14 @@ or furnished by a column, so the noise and fuel a running one spends are always 
 see `docs/url-mods.md`, "Start state in mods", and `packages/mods/skelly.electric-power/electric-power-furniture.jsonnet`,
 `fuel_generator`. A switch is the player's intent: a breaker opening, a shed load, a save or moving the piece leaves
 it as set, so restoring supply does not undo a deliberate choice. Containers keep their ordinary open/search use;
-their switch belongs on the opened inventory surface so power control cannot make their contents inaccessible. A
-switched-on consumer that draws nothing says why, as its hint or on that surface, because a shed or disconnected
-appliance must not look switched off; one that stands where no wiring or live cable reaches it reads not wired in.
-The reason comes from the same request the balance admits by, so an appliance on but asking for nothing, such as a
-charger without a job, reads idle rather than shed. A charger's own panel already owns its status, so its surface
-shows the switch alone and reads one status. See `packages/engine/src/core/sitePower.ts`, `SitePower.control` and
-`ConsumerSupply`, and `packages/presentation/src/ui/powerControlPanel.ts`, `powerControlPanel`.
+their switch belongs on the opened inventory surface so power control cannot make their contents inaccessible.
+
+The switch shows intent, not supply. A consumer needs one status from the grid's own admission decision so a shed
+load cannot look like a blackout. A charger uses that status even without a job: moving it stops the job, but the
+player still needs to know when the new spot lacks wiring. Switching it off instead pauses the job, so remaining
+work and Stop belong to the job rather than to the supply. See `packages/engine/src/core/sitePower.ts`,
+`SitePower.control`, `packages/presentation/src/ui/powerControlPanel.ts`, `powerControlPanel`, and
+`packages/presentation/src/ui/chargerPanel.ts`, `chargerPanel`.
 
 A running fuel generator hums and hordes hear it, so restoring power costs noise as well as fuel: a silent generator
 would give power without the attention the plant's modules draw for theirs. See
@@ -187,6 +195,13 @@ no second arrival path or replacement entity. See `packages/engine/src/core/site
 `SitePower.bindCharger`, `packages/engine/src/core/batteryChargers.ts`, `ChargerEndpoint`,
 and `packages/engine/src/core/inventory.ts`, `Inventory.furnishSpawn`.
 
+A charger's cradle admits one rechargeable cell and nothing else, and its container's `accepts` is the only list of
+what it takes: a second list would let the pocket admit what the charger refuses, or the charger take what the pocket
+turns away. A stack or a non-cell would sit there without ever charging, so content validation requires every accepted
+type to be rechargeable and the container to hold one. It has one pocket as well, because stock furnishes into the
+first pocket that fits and a cradle elsewhere would be passed over. See `packages/engine/src/core/consumable.ts`, `chargerCells`,
+and `packages/engine/src/core/content.ts`, `checkFurnitureCharger`.
+
 A source with required housing parts produces only while its switch is on, its housing stands where and as it was
 placed, and its parts allow it. Availability is derived from the parts and the piece's job on every
 balance, never saved, so a save cannot disagree with the parts it holds and an
@@ -198,6 +213,39 @@ service window cannot produce. See `packages/engine/src/core/sitePower.ts`,
 Session time drives fuel and blackouts, and the world snapshot keeps the devices' state so Continue cannot
 replenish it. See `packages/engine/src/core/sitePower.ts`, `SitePower.snapshot` and `SavedSitePower`, and
 `packages/engine/src/core/saveState.ts`, `snapshotSession`.
+
+## Instruments
+
+Instruments reflect real simulated state, and the simulation is never constrained to fit an invented display. A
+world-mounted instrument makes a piece's state discoverable without opening a screen, and the Work on picture shows
+the world's own instruments with the piece because a second dial drawn only for the UI would be debt. One schema by
+kind, plant or charger, authors both, and the look's `face` says which side of the piece the instruments stand on, so
+a charger that lies flat shows its controls to the player looking down. Geometry, calibration and finish are content;
+the renderer holds no look constants. See `packages/engine/src/core/schema/powerInstruments.ts`,
+`PowerInstrumentsSchema`, and `packages/presentation/src/render/powerInstruments.ts`, `PowerInstruments.depicted`.
+
+Every lamp says one thing: its device does its work now, the answer the simulation advances by. A renderer or a
+reading that rebuilt the answer from switch, wiring and job would disagree with the simulation exactly where a
+player most needs the lamp, a shed job or a blackout. See `packages/engine/src/core/sitePower.ts`, `SitePower.working`.
+The CHARGE lamp is a small lens with a small cast glow, at true scale, so it is seen by its own emission at night and
+does not light the room.
+
+A flex that is slack with its plug beside the charger shows that no wiring reaches it; it reads wiring, not the
+switch, so a charger switched off still shows its flex plugged in. The dial shows the held cell's fill, and START is a
+latching button that sits in while a job is set and pops out when the cell is full, so the button shows the job the
+way the lamp shows the work. The world's prompt and the press share one admission, so START is offered exactly when
+pressing it would start or stop a job, and a full cell or an empty cradle is refused in words that say which; see
+`packages/engine/src/core/batteryChargers.ts`, `BatteryChargers.pressAdmission`.
+
+A piece whose look carries a switch is switched only at that switch, never by a use anywhere on its body, and a
+charger's START is worked in the world the same way. The control is diegetic: aiming at it is the act of switching,
+and its pose shows the intent the player set, which a lamp alone cannot show when the device stops for another
+reason. Pieces without a switch keep their use-anywhere control, and a charger's body keeps the ordinary use that opens
+its cradle; the opened panel still has its switch and Start. Switch and START are picked by their own boxes, as windows
+and doors pick their panels, and only where the drawn casing does not hide them: a control can stand inside the
+piece's own cells, so its cells cannot tell a use at its face from one through the piece, and a loaded cell that covers
+the rocker hides it. See `packages/engine/src/core/furniturePick.ts`, `controlDistance`, and
+`packages/engine/src/core/sitePower.ts`, `SitePower.controlAt` and `SitePower.startAt`.
 
 ## Cable
 
@@ -245,3 +293,16 @@ starting state and the block the balance puts on a consumer it cannot serve, but
 energy: there, a consumer waiting for full stores keeps its record, or loading would restart it from a part-charged
 store and lose the wait `docs/electricity.md`, "Dispatch and storage", sets. An authored device is always saved: the site's placements fix how many there are, so
 they do not grow with exploration. See `packages/engine/src/core/sitePower.ts`, `SitePower.snapshot`.
+
+A world can be found part-way through its work: a charger already charging its cell, a storage battery already
+holding energy, a yard no one wired. These are content's to say, on the piece's own stock and the building's own
+placement, so a column that furnishes later still holds them; a start only switches pieces. A found job belongs to
+the piece and is started by the power owner as the piece is furnished, and a live supply that holds one with no owner
+refuses before it changes anything, since a column furnished without it could not be furnished again. A supply that
+only fills an inventory, as a stock report does, starts no job. A battery of a generated placement is told its share
+before its piece is furnished, since the piece joins the network as it is furnished and a share told afterwards would
+find it already empty; an authored battery carries its share from the start. See
+`packages/engine/src/core/columnSupply.ts`, `createColumnSupply` and `FoundState`,
+`packages/engine/src/core/batteryChargers.ts`, `BatteryChargers.preload`, and
+`packages/engine/src/core/sitePower.ts`, `SitePower.startFoundJob`, `SitePower.expectStored` and
+`SitePower.initialState`.

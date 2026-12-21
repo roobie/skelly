@@ -28,7 +28,14 @@ import {
   occupantIssues,
   occupantSpawns,
 } from './composeFill.ts';
-import { composeRelief, overlookStand, type Relief, type ReliefRowRecord, reliefIssues } from './composeRelief.ts';
+import {
+  type CrestKind,
+  composeRelief,
+  overlookStand,
+  type Relief,
+  type ReliefRowRecord,
+  reliefIssues,
+} from './composeRelief.ts';
 import {
   drawThrough,
   joinNetwork,
@@ -870,6 +877,13 @@ const askListIssues = (context: Pick<LinkContext, 'registry' | 'compile'>, scena
   return issues;
 };
 
+/** Whether the start stands on a relief crest rather than at a door. */
+const startsOnCrest = ({ start }: ComposedSiteDef): boolean => start.stand !== 'door';
+
+/** The one kind of crest a start names, none when it takes any. */
+const crestKindOf = ({ start }: ComposedSiteDef): CrestKind | undefined =>
+  start.stand === 'ridge' || start.stand === 'hill' ? start.stand : undefined;
+
 export const composedSiteIssues = (registry: Registry, scenario: ComposedSiteDef): Issue[] => {
   const issues = guaranteeIssues(scenario);
   const compile = linkCompiler(registry);
@@ -884,14 +898,16 @@ export const composedSiteIssues = (registry: Registry, scenario: ComposedSiteDef
       }
     });
   }
+  const named = crestKindOf(scenario);
+  const crestKinds: string[] = named ? [named] : ['ridge', 'hill'];
   if (
-    scenario.start.stand === 'overlook' &&
+    startsOnCrest(scenario) &&
     !(
-      scenario.relief?.forms.some((row) => row.kind !== 'valley' && row.count[1] > 0) &&
+      scenario.relief?.forms.some((row) => crestKinds.includes(row.kind) && row.count[1] > 0) &&
       scenario.relief.water.some((row) => row.count[1] > 0)
     )
   ) {
-    issues.push(['.start.stand', 'an overlook needs a relief that can draw a ridge or a hill, and water']);
+    issues.push(['.start.stand', `an overlook needs a relief that can draw a ${crestKinds.join(' or a ')}, and water`]);
   }
   issues.push(...askVehiclesIssues(registry, scenario));
   const anchors = new Set<string>();
@@ -1200,7 +1216,7 @@ function settleOnGround({
   const settled: SiteLayoutDef = {
     ...standing,
     actors: [...layout.actors, ...occupants.map(({ type, at }) => ({ type, position: stood(...at) }))],
-    ...(scenario.start.stand === 'overlook'
+    ...(startsOnCrest(scenario)
       ? { player: { ...layout.player, position: stood(layout.player.position[0], layout.player.position[2]) } }
       : {}),
     ...(hordes.length > 0
@@ -2713,6 +2729,7 @@ const overlookPlayer = (
   const stand = overlookStand(relief, reservations, {
     land: grow(scenario.bounds, -(scenario.relief?.edgeMetres ?? 0)),
     profile,
+    only: crestKindOf(scenario),
   });
   if (!stand) {
     throw new Error(`Composed site "${scenario.id}": its reservations leave no open land to stand an overlook on`);
@@ -2723,7 +2740,7 @@ const overlookPlayer = (
 /** Where the start stands: on an overlook when it asks for one, else at its compound's first gate or its ask's door. */
 const sitePlayer = (state: PlacementState, relief: Relief): SiteLayoutDef['player'] => {
   const { seed, registry, scenario, buildings, placements, reservations, profile, compounds } = state;
-  if (scenario.start.stand === 'overlook') {
+  if (startsOnCrest(scenario)) {
     return overlookPlayer(scenario, relief, reservations, profile);
   }
   const startCompound = compounds.find(({ ask }) => ask === scenario.start.ask);
@@ -2802,6 +2819,7 @@ export const composeLayout = (
     actors: [],
     woodlands: scenario.woodlands,
     ...(scenario.cover ? { cover: scenario.cover } : {}),
+    ...(scenario.knobs ? { knobs: scenario.knobs } : {}),
     tracks,
     ...(compounds.length > 0 ? { yards: compounds.map(({ rect }) => rect) } : {}),
     ...(vehicles.length > 0 ? { vehicles } : {}),

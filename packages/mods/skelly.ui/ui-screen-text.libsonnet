@@ -17,8 +17,9 @@
     minimum: 'Minimum working condition is {minimum}.',
   },
   charger: {
-    idle: 'Idle', running: 'Charging', noPower: 'No power', ready: 'Ready',
+    idle: 'Idle', running: 'Charging', ready: 'Ready',
     start: 'Start', stop: 'Stop', collect: 'Collect', load: 'Load {name}',
+    startHint: '{key}: start {name}', stopHint: '{key}: stop {name}',
     remaining: '{gameSeconds} powered seconds remaining',
   },
   vehicle: {

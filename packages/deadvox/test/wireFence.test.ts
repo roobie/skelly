@@ -18,7 +18,7 @@ import { dayStateAtHour } from './dayPhaseFixture.ts';
 import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
 
-it('keeps a wire fence solid to bodies and physical rays but open to zombie sight', () => {
+it('keeps a wire fence solid to bodies and physical rays but open to actor sight', () => {
   const registry = baseRegistry();
   const fence = registry.blockIds.get('chain_link')!;
   const world = new World();

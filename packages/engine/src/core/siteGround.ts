@@ -55,7 +55,13 @@ export const layoutGround = (
     seed,
     topography: tuning.topography,
     protectedOutlines: [...footprints, ...vehicles.map((vehicle) => parkedOutline(registry, vehicle))],
-    layout: { bounds: layout.bounds, ground: layout.ground, terrain: layout.terrain, water: layout.water },
+    layout: {
+      bounds: layout.bounds,
+      ground: layout.ground,
+      terrain: layout.terrain,
+      water: layout.water,
+      yards: layout.yards,
+    },
     spawnPoints: [
       [layout.player.position[0], layout.player.position[2]],
       ...layout.actors.map((spawn): [number, number] => [spawn.position[0], spawn.position[2]]),

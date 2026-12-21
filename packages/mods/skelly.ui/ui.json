@@ -89,7 +89,7 @@
           "unprepared": "The spell wasn't ready"
         },
         "causes": {
-          "actor": "a zombie",
+          "actor": "an attacker",
           "bearTrap": "a bear trap",
           "foodPoisoning": "food poisoning",
           "grenade": "a grenade"
@@ -383,6 +383,7 @@
         "attachOne": "I'm holding several items together",
         "barDoorOpen": "I can't bar an open door",
         "barredOtherSide": "It's barred from the other side",
+        "batteryFull": "It's already charged",
         "beamSpanDetail": "Gap at least {length} m. This beam spans {span} m.",
         "beamTooLong": "The gap is too wide for this beam",
         "beamUnsupported": "The {part} has nothing to rest on",
@@ -418,6 +419,7 @@
         "causeInjuries": "your injuries",
         "causeThirst": "thirst",
         "causeThirstAndHunger": "thirst and hunger",
+        "chargerEmpty": "There's no battery in it",
         "componentsCompete": "Components compete for the same stock or would consume a required tool",
         "componentsShort": "Needs {count} {item} ({found} found)",
         "consumableLow": "There isn't enough left in the {item} for that",
@@ -524,6 +526,7 @@
         "tooBig": "It's too big for that",
         "tooDarkToRead": "It's too dark to read",
         "tooFar": "Too far away",
+        "tooHeavyToSwim": "I can't swim with this load",
         "toolNotInReach": "Required {quality} tool is not in reach",
         "trapSet": "It's set",
         "trapShut": "It's shut on a leg",
@@ -623,12 +626,13 @@
           "collect": "Collect",
           "idle": "Idle",
           "load": "Load {name}",
-          "noPower": "No power",
           "ready": "Ready",
           "remaining": "{gameSeconds} powered seconds remaining",
           "running": "Charging",
           "start": "Start",
-          "stop": "Stop"
+          "startHint": "{key}: start {name}",
+          "stop": "Stop",
+          "stopHint": "{key}: stop {name}"
         },
         "consumerSupply": {
           "idle": "Idle",

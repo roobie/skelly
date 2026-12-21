@@ -19,6 +19,8 @@
       #map-label { font-weight: 700; letter-spacing: .04em; }
       #map-status { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
       #hint { padding: 5px 12px; color: #17201d; background: #f4f1e7; border-top: 1px solid #a0a89e; font-size: 11px; }
+      #cover-progress { position: absolute; top: 42px; left: 12px; z-index: 3; padding: 6px 9px; background: #17201ddf; color: #f7f3e9; border-radius: 3px; pointer-events: none; font-size: 12px; }
+      #cover-progress:empty { display: none; }
       #controls { min-height: 0; overflow: auto; padding: 16px; background: #f0f0e8; border-left: 1px solid #a0a89e; }
       h1 { margin: 0 0 7px; font-size: 17px; }
       h2 { margin: 18px 0 7px; color: #586358; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; }
@@ -29,6 +31,8 @@
       button:hover { background: #d8dfd4; }
       button[aria-pressed="true"] { border-color: #76613b; color: #46371d; background: #eadcb9; }
       #point { min-height: 76px; padding: 9px; background: #e2e5dc; border-left: 3px solid #7a825f; font-size: 12px; line-height: 1.5; }
+      .sweep-scroll a { margin-right: 4px; color: #285844; }
+      .sweep-scroll a.shown { font-weight: 800; text-decoration: none; outline: 1px solid #285844; }
       #point a { color: #285844; font-weight: 650; }
       #legend { margin: 6px 0; padding: 0; list-style: none; font-size: 12px; line-height: 1.6; }
       #legend .swatch { display: inline-block; width: 12px; height: 12px; margin-right: 7px; vertical-align: -1px; border: 1px solid #252d2b; }
@@ -38,6 +42,13 @@
       #destinations .destination { display: block; width: 100%; margin: 2px 0; padding: 4px 7px; text-align: left; }
       #destinations .not-placed { border-left: 3px solid #c62828; }
       #destinations .not-placed.refused { color: #8e1c1c; font-weight: 600; }
+      #point .manifest h4 { margin: 8px 0 1px; color: #3d4a3f; font-size: 11px; font-weight: 700; }
+      #find-form input { flex: 1; min-width: 0; border: 1px solid #87948b; border-radius: 3px; padding: 6px 7px; font: inherit; font-size: 12px; }
+      #needs { margin-top: 6px; }
+      #found { margin-top: 6px; font-size: 12px; line-height: 1.5; }
+      #found[data-met="true"] strong { color: #1f6b35; }
+      #found[data-met="false"] strong { color: #8e1c1c; }
+      #found .destination { display: block; width: 100%; margin: 2px 0; padding: 4px 7px; text-align: left; }
       #layers label { display: block; margin-top: 6px; font-size: 12px; font-weight: 600; cursor: pointer; }
       #layers .layer-legend { margin: 2px 0 0 22px; padding: 0; list-style: none; font-size: 11px; line-height: 1.5; color: #4b564d; }
       #layers .swatch { display: inline-block; width: 10px; height: 10px; margin-right: 6px; vertical-align: -1px; border: 1px solid #252d2b; }
@@ -45,17 +56,16 @@
       #error { position: fixed; z-index: 3; left: 12px; bottom: 12px; max-width: 80%; color: #8b1720; background: #fff5ee; padding: 8px 10px; font-weight: 700; }
       #close { display: none; }
       #sweep-form input { width: 6em; border: 1px solid #87948b; border-radius: 3px; padding: 6px 7px; font: inherit; font-size: 12px; }
-      #sweep-drawer { position: absolute; z-index: 2; left: 0; right: 0; bottom: 0; max-height: 45%; display: flex; flex-direction: column; background: #f4f1e7f2; border-top: 1px solid #87948b; font-size: 12px; }
+      #sweep-drawer { position: absolute; z-index: 2; left: 0; right: 0; bottom: 0; max-height: 45%; overflow: auto; background: #f4f1e7f2; border-top: 1px solid #87948b; font-size: 12px; }
       #sweep-drawer[hidden] { display: none; }
-      #sweep-drawer summary { padding: 6px 10px; font-weight: 700; cursor: pointer; }
-      #sweep-drawer .sweep-scroll { overflow: auto; padding: 0 10px 8px; }
-      #sweep-table { border-collapse: collapse; white-space: nowrap; }
-      #sweep-table th, #sweep-table td { padding: 2px 7px; text-align: right; border-bottom: 1px solid #d4d8ce; }
-      #sweep-table tr > th:first-child { text-align: left; }
+      #sweep-drawer summary { position: sticky; top: 0; left: 0; padding: 6px 10px; background: #f4f1e7; font-weight: 700; cursor: pointer; }
+      #sweep-drawer .sweep-scroll { padding: 0 10px 8px; }
+      .sweep-scroll table { border-collapse: collapse; white-space: nowrap; }
+      .sweep-scroll th, .sweep-scroll td { padding: 2px 7px; text-align: right; border-bottom: 1px solid #d4d8ce; }
+      .sweep-scroll tr > th:first-child { text-align: left; }
+      #sweep-cover caption { padding: 8px 7px 4px; text-align: left; font-weight: 700; }
       #sweep-table td.empty { color: #a0302c; font-weight: 650; }
       #sweep-table tr.outliers td { text-align: left; white-space: normal; background: #ebe7da; }
-      #sweep-table a { margin-right: 4px; color: #285844; }
-      #sweep-table a.shown { font-weight: 800; text-decoration: none; outline: 1px solid #285844; }
       #sweep-table .swatch { display: inline-block; width: 10px; height: 10px; margin-right: 6px; vertical-align: -1px; border: 1px solid #252d2b; }
       #sweep-table button { padding: 1px 6px; }
       #seed-form input { width: 9em; border: 1px solid #87948b; border-radius: 3px; padding: 6px 7px; font: inherit; font-size: 12px; }
@@ -86,10 +96,11 @@
           <div id="map-status" role="status">Loading authored world…</div>
         </div>
         <canvas id="map"></canvas>
+        <div id="cover-progress"></div>
         <div id="card" hidden></div>
         <details id="sweep-drawer" open hidden>
           <summary id="sweep-heading"></summary>
-          <div class="sweep-scroll"><table id="sweep-table"></table></div>
+          <div class="sweep-scroll"><table id="sweep-table"></table><table id="sweep-cover"></table></div>
         </details>
         <div id="hint">Drag to pan · wheel to zoom · hover a footprint for its card · click to pin it, with ground coordinates and a game link</div>
       </section>
@@ -140,6 +151,14 @@
           <p class="quiet">Zoom in to read each footprint's ask, what stands there and its value class. Rows stand under their ask and, in a fill, under each value class with its colour; each gives the distance and compass point from the start. Click one to zoom there and pin its card.</p>
           <div id="destinations"></div>
         </div>
+        <h2>Find items</h2>
+        <form id="find-form" class="row">
+          <input id="find-input" autocomplete="off" aria-label="Item, group or category" placeholder="item, a|b or category:food" />
+          <button type="submit" id="find-run">Find</button>
+          <button type="button" id="find-clear">Clear</button>
+        </form>
+        <div id="needs" class="row"></div>
+        <div id="found" role="status"></div>
         <h2>Layers</h2>
         <div id="layers"></div>
         <h2>Selected ground</h2>

@@ -9,7 +9,7 @@ const DEFAULT_MAX_LINE_CHARS = 4096;
 /**
  * @param {Write} write
  * @param {BufferOptions} [options]
- * @returns {{ write: Write, flush: () => void, discard: () => void }}
+ * @returns {{ write: Write, flush: (sink?: (text: string) => unknown) => void, discard: () => void }}
  */
 export function bufferPlaywrightDebugOutput(
   write,
@@ -56,11 +56,12 @@ export function bufferPlaywrightDebugOutput(
       callback?.();
       return otherLines.length > 0 ? write(otherLines.join('')) : true;
     },
-    flush() {
-      for (const line of lines) {
-        write(line);
+    /** @param {(text: string) => unknown} [sink] */
+    flush(sink = write) {
+      const kept = lines.splice(0);
+      if (kept.length > 0) {
+        sink(kept.join(''));
       }
-      lines.length = 0;
     },
     discard() {
       lines.length = 0;

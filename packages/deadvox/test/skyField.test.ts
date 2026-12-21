@@ -14,7 +14,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { placementOf } from './fixtures/scenario.ts';
 import { fixtureBox, skyWorldFixture } from './fixtures/skyWorld.ts';
 import { terrainFor } from './fixtures/terrain.ts';
-import { blockId, capture, createRuntime, fixtureZombieColumn, registry, scale, seed } from './snapshotTestSupport.ts';
+import { blockId, capture, createRuntime, fixtureActorColumn, registry, scale, seed } from './snapshotTestSupport.ts';
 
 // biome-ignore lint/style/noProcessEnv: the build is timed only under the bench script.
 const benchmarking = process.env.SKELLY_BENCH === '1';
@@ -172,7 +172,7 @@ it('fails open outside every field, even inside a sealed room', () => {
 });
 
 it('gives the same sky visibility at the same position after a save round trip', () => {
-  const [cx, cz] = fixtureZombieColumn;
+  const [cx, cz] = fixtureActorColumn;
   const columns: [number, number][] = [-1, 0, 1].flatMap((dz) =>
     [-1, 0, 1].map((dx) => [cx + dx, cz + dz] as [number, number]),
   );

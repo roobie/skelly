@@ -500,7 +500,7 @@ describe('static reachability', () => {
     });
   });
 
-  it('seeds only actual placed overrides, positive nested counts and spawnable zombie loot', () => {
+  it('seeds only actual placed overrides, positive nested counts and spawnable actor loot', () => {
     const registry = fresh();
     registry.templates.clear();
     registry.recipes.clear();
@@ -525,6 +525,7 @@ describe('static reachability', () => {
       'nested',
       'spawned',
       'wanderer',
+      'routed',
       'default',
       'unused',
       'unplaced',
@@ -590,6 +591,13 @@ describe('static reachability', () => {
       loot: 'spawned',
       authoredOnly: true,
     });
+    registry.actors.set('fixture_routed', {
+      ...shambler,
+      id: 'fixture_routed',
+      capability: undefined,
+      loot: 'routed',
+      authoredOnly: true,
+    });
     registry.actors.set('fixture_direct', {
       ...shambler,
       id: 'fixture_direct',
@@ -627,10 +635,18 @@ describe('static reachability', () => {
     for (const item of ['nested', 'override', 'spawned', 'wanderer', 'direct']) {
       expect(result.found.has(item)).toBe(true);
     }
-    for (const item of ['zero_spawn', 'unused', 'unplaced']) {
+    for (const item of ['zero_spawn', 'unused', 'unplaced', 'routed']) {
       expect(result.found.has(item)).toBe(false);
     }
     expect(result.workstations.has('placed_bench')).toBe(true);
+    const layout = registry.layouts.get('fixture_sources')!;
+    registry.layouts.set(layout.id, {
+      ...layout,
+      hordes: [{ ...layout.hordes![0]!, type: 'fixture_routed' }],
+    });
+    const routed = checkReachability(registry);
+    expect(routed.found.has('routed')).toBe(true);
+    expect(routed.found.has('wanderer')).toBe(false);
   });
 
   it('excludes demo layouts as sources while retaining ordinary authored-site loot', () => {

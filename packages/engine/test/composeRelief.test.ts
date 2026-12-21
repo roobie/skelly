@@ -277,4 +277,32 @@ describe('an overlook', () => {
     expect(stand!.bearing).toBeGreaterThan(90);
     expect(stand!.bearing).toBeLessThan(180);
   });
+
+  it('stands only on the crest kind it names, the ridge line rather than the nearer hilltop or the other way round', () => {
+    const [Far, Near] = [20, 190];
+    const ridgeAt = (z: number) => ({
+      kind: 'ridge' as const,
+      points: [
+        [150, z],
+        [200, z],
+      ] as [number, number][],
+      width: 40,
+      rise: 8,
+    });
+    const standing = (z: number, only?: 'ridge' | 'hill') => {
+      const terrain = [hill, ridgeAt(z)];
+      return overlookStand({ terrain, water: [pond], rows: [] }, [], {
+        land,
+        profile: (px, pz) => profileHeight({ ground, terrain }, px, pz),
+        only,
+      })!.at;
+    };
+    const lineAt = (z: number) => ({ z, x: expect.toSatisfy((x: number) => x >= 150 && x <= 200) });
+    const [far, near] = [lineAt(Far), lineAt(Near)];
+    // The ridge lies far from the water and the hilltop near it, and then the other way about.
+    expect(standing(Far)).toEqual(hill.centre);
+    expect(standing(Far, 'ridge')).toEqual([far.x, far.z]);
+    expect(standing(Near)).toEqual([near.x, near.z]);
+    expect(standing(Near, 'hill')).toEqual(hill.centre);
+  });
 });

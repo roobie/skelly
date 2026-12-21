@@ -1,10 +1,11 @@
 // What a mesher does with a mesh request, apart from how it is posted: the browser worker and the
 // in-process meshers of tests share it, so a test meshes exactly as the game does.
 
-import { CHUNK, chunkKey, type Vec3 } from '../core/coords.ts';
+import { CHUNK, chunkKey, localIndex, type Vec3 } from '../core/coords.ts';
 import { buildMesh, type MeshData } from '../core/mesher.ts';
 import { neighbourCoords, paddedFrom, RAMP_BOX, rampReadFrom, wideFrom } from '../core/meshInput.ts';
 import { rampField } from '../core/rampSurface.ts';
+import { neighbourIndex } from '../core/shell.ts';
 import type { MesherInit, MeshRequest, ReceivedMeshRequest } from './mesherProtocol.ts';
 
 /** A mesher's side of `packages/engine/src/game/sentChunks.ts`, `SentChunks`: the blocks its requests have carried, by chunk key. */
@@ -44,9 +45,14 @@ export const buildRequestedMesh = (init: MesherInit, { key, neighbourhood, slope
     patterns: init.patterns,
     wide: wideFrom(neighbourhood, init.occluders),
     weatherable: init.weatherable,
+    ...(init.blend ? { blend: init.blend } : {}),
     wireMeshes: init.wireMeshes,
     struts: init.struts ?? [],
     liquids: init.liquids,
+    belowBorder: (x, z) => {
+      const lower = neighbourhood.chunks[neighbourIndex(0, -1, 0)]!;
+      return typeof lower === 'number' ? lower : lower[localIndex(x, CHUNK - 2, z)]!;
+    },
     fencePosts: init.fencePosts,
     origin: key.split(',').map((coordinate) => Number(coordinate) * CHUNK) as Vec3,
     ...(slopes && init.rampBlocks ? { ramps: rampField(rampReadFrom(neighbourhood, init.rampBlocks), RAMP_BOX) } : {}),

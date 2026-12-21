@@ -6,6 +6,7 @@ import {
   buildRegistry as buildContentRegistry,
   CONTENT_SECTION_KEYS,
   ModelSchema,
+  PATTERN_SETTINGS,
   requiredContentIssues,
 } from '@skelly/engine/content';
 import { BindingRegistry } from '@skelly/engine/input';
@@ -166,7 +167,7 @@ describe('content-owned item and world policies', () => {
     const glowing = { ...furniture, power: { ...furniture.power, light: { ...light, emissive: 0.7 } } };
     expect(validateContent({ source: 'fixture.json', data: { furniture: [glowing] } }).length).toBeGreaterThan(0);
   });
-  it('refuses zombie abilities without a runtime mechanism', () => {
+  it('refuses actor abilities without a runtime mechanism', () => {
     const actor = [...baseRegistry.actors.values()][0]!;
     for (const ability of [
       'leap',
@@ -205,7 +206,7 @@ describe('content-owned item and world policies', () => {
     expect(safeParse(ContentFileSchema, { actors: [repeated] }).success).toBe(false);
   });
 
-  it('requires a positive finite takeoff speed on each zombie type', () => {
+  it('requires a positive finite takeoff speed on each actor type', () => {
     const actor = [...baseRegistry.actors.values()][0]!;
     expect(safeParse(ContentFileSchema, { actors: [actor] }).success).toBe(true);
     for (const jumpMetresPerSimSecond of [undefined, 0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
@@ -484,7 +485,7 @@ describe('content', () => {
     );
   });
 
-  it('rejects a template marker whose zombie envelope intersects a solid', () => {
+  it('rejects a template marker whose actor envelope intersects a solid', () => {
     const fixture: TemplateDef = {
       id: 'spawn_clearance_fixture',
       lootContext: { usage: ['Residential'], tier: 'Tier1' },
@@ -542,7 +543,7 @@ describe('content', () => {
     expect(ordinarySpawnWeights(baseRegistry).has(soldier.id)).toBe(false);
   });
 
-  it('gives every zombie kind only kit items its corpse can drop', () => {
+  it('gives every actor kind only kit items its corpse can drop', () => {
     const dead = [...baseRegistry.actors.values()].flatMap((kind) => {
       const { context } = corpseLootPoint(kind.loot ?? '', 0, [0, 0, 0]);
       return reachableLootItems(kind.loot)
@@ -641,7 +642,7 @@ describe('content', () => {
     }
   });
 
-  it('requires non-amalgam zombie regions to match the anatomy keys exactly', () => {
+  it('requires non-amalgam actor regions to match the anatomy keys exactly', () => {
     for (const [regionId, change] of [
       ['head', 'remove'],
       ['leftArmm', 'add'],
@@ -654,7 +655,7 @@ describe('content', () => {
     }
   });
 
-  it('requires unique ids within zombie attack move lists', () => {
+  it('requires unique ids within actor attack move lists', () => {
     const actorFile = base.find(({ source }) => source === 'enemies.json')!;
     const data = structuredClone(actorFile.data) as {
       actors: { id: string; attack: { moves: { id: string }[] } }[];
@@ -778,7 +779,7 @@ describe('content', () => {
     ]);
   });
 
-  it('requires amalgam zombie regions to match the manifest classes exactly', () => {
+  it('requires amalgam actor regions to match the manifest classes exactly', () => {
     for (const [regionId, change] of [
       ['member.leftLeg', 'remove'],
       ['member.leftArmm', 'add'],
@@ -1453,6 +1454,22 @@ describe('content', () => {
     );
   });
 
+  it('rejects missing and liquid cover surfaces', () => {
+    const files = structuredClone(base);
+    const data = files.find((file) => file.source === 'site-generation.json')!.data as ContentFile;
+    const entry = data.siteGeneration![0]!;
+    for (const [id, surface] of [
+      ['missing', 'no_such_block'],
+      ['liquid', entry.palette.terrain.water],
+    ] as const) {
+      entry.vegetation.regionProfiles[id] = { density: 0, treeMix: ['young'], surface };
+    }
+    const paths = buildRegistry(files).issues.map(({ path }) => path);
+    for (const id of ['missing', 'liquid']) {
+      expect(paths).toContain(`siteGeneration[0].vegetation.regionProfiles.${id}.surface`);
+    }
+  });
+
   it('rejects a registry without site generation when a site palette is read', () => {
     const { registry } = buildRegistry([]);
     expect(() => sitePalette(registry)).toThrow('Missing site generation content');
@@ -1528,17 +1545,11 @@ describe('content', () => {
     }
   });
 
-  it('keeps player bodily cues out of zombie-hearing noise', () => {
+  it('keeps player bodily cues out of actor-hearing noise', () => {
     const registry = baseRegistry;
-    for (const id of [
-      'player_nope',
-      'footstep_grass',
-      'footstep_mud',
-      'footstep_sand',
-      'footstep_stone',
-      'footstep_wood',
-      'footstep_leaves',
-    ]) {
+    const steps = new Set(registry.blocks.flatMap(({ footsteps }) => (footsteps ? [footsteps.player] : [])));
+    expect(steps.size).toBeGreaterThan(0);
+    for (const id of ['player_nope', ...steps]) {
       const sound = registry.sounds.get(id)!;
       expect(sound.category, id).toBe('body');
       expect(sound.noise.enabled, id).toBe(false);
@@ -1719,7 +1730,7 @@ describe('content', () => {
     expect(registry.blockIds.has('ok')).toBe(false);
   });
 
-  it('requires sightCone on every zombie type', () => {
+  it('requires sightCone on every actor type', () => {
     const missingCone = {
       source: 'missing-cone.json',
       data: {
@@ -1753,7 +1764,7 @@ describe('content', () => {
     expect(validateContent(missingCone).map((issue) => issue.path)).toContain('actors[0].agent.sightCone');
   });
 
-  it('requires stepLength on every zombie type', () => {
+  it('requires stepLength on every actor type', () => {
     const missingStepLength = {
       source: 'missing-step-length.json',
       data: {
@@ -1792,7 +1803,7 @@ describe('content', () => {
     expect(validateContent(missingStepLength).map((issue) => issue.path)).toContain('actors[0].stepLength');
   });
 
-  it('requires figureSeeds on every zombie type but the amalgam, which must not define them', () => {
+  it('requires figureSeeds on every actor type but the amalgam, which must not define them', () => {
     const actorFile = base.find((file) => file.source === 'enemies.json')!;
     interface Authored {
       model: string;
@@ -3002,7 +3013,7 @@ describe('content references', () => {
     expect(military.filter((id) => !found.has(id))).toEqual([]);
   });
 
-  it('checks furniture, zombie and light references', () => {
+  it('checks furniture, actor and light references', () => {
     const mod = {
       source: 'mod.json',
       data: {
@@ -3244,14 +3255,14 @@ const templateBase = [
   },
 ];
 
-describe('zombie voice references', () => {
+describe('actor voice references', () => {
   const voiceSound = { ...templateSoundDefinitions[0]!, id: 'fixture_voice' };
   const voiced = (sounds: Record<string, string>) =>
     buildRegistry([
       ...templateBase.filter(({ source }) => source !== 'template-enemies.json'),
       { source: 'voice-sound.json', data: { sounds: [voiceSound] } },
       {
-        source: 'voice-zombie.json',
+        source: 'voice-actor.json',
         data: {
           actors: [{ ...templateShambler, id: 'fixture_voiced', sounds }],
           actorFigures: fixtureActorFigures({
@@ -3268,11 +3279,11 @@ describe('zombie voice references', () => {
     hurt: 'fixture_voice',
   });
 
-  it('accepts an authored sound id as a zombie voice, so a new voice needs content only', () => {
+  it('accepts an authored sound id as an actor voice, so a new voice needs content only', () => {
     expect(voiced(voices('fixture_voice'))).toEqual([]);
   });
 
-  it('rejects a zombie voice that names no sound', () => {
+  it('rejects an actor voice that names no sound', () => {
     expect(voiced(voices('fixture_missing_voice'))).toEqual([
       'actors[0].sounds.attack: no sound event "fixture_missing_voice"',
     ]);
@@ -3655,6 +3666,7 @@ describe('content', () => {
     const { registry, issues } = buildRegistry([
       baseBlocks,
       base.find(({ source }) => source === 'block-materials.json')!,
+      base.find(({ source }) => source === 'buoyancy.json')!,
       base.find(({ source }) => source === 'materials-items.json')!,
       base.find(({ source }) => source === 'models-materials.json')!,
       baseSounds,
@@ -4022,11 +4034,12 @@ describe('content', () => {
   it('maps each authored pattern to its own pattern id, and none for a block that authors none', () => {
     const plain = baseRegistry.blocks.find(({ pattern, solid }) => solid && pattern === undefined)!;
     const { pattern: _pattern, patternPalette: _palette, patternWashout: _washout, ...template } = plain;
-    // Camo also needs shader settings, which the camo tests above cover.
-    const authored = BLOCK_PATTERNS.filter((pattern) => pattern !== 'camo');
+    // Camo and the self-colouring patterns also need shader settings, which their own tests cover.
+    const authored = BLOCK_PATTERNS.filter((pattern) => pattern !== 'camo' && !(pattern in PATTERN_SETTINGS));
     const { registry, issues } = buildRegistry([
       base.find(({ source }) => source === 'manufactured-blocks.json')!,
       base.find(({ source }) => source === 'block-materials.json')!,
+      base.find(({ source }) => source === 'buoyancy.json')!,
       base.find(({ source }) => source === 'materials-items.json')!,
       base.find(({ source }) => source === 'models-materials.json')!,
       baseSounds,

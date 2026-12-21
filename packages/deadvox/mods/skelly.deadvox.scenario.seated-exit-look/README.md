@@ -9,7 +9,7 @@ read_if:
 Open the start [on foot by the 4x4 on open ground](/?start-mod=skelly.deadvox.scenario.seated-exit-look#{debug:true}).
 Everything below is the world-interaction key
 (`packages/mods/skelly.controls/controls.jsonnet`, "world.interact") on foot and the exit key
-("debug.drive-leave") at the wheel; both are F by default.
+("drive.leave") at the wheel; both are F by default and rebind independently.
 
 - **Getting in.** You face the driver's door. Tap to open it, wait until it has stopped swinging,
   step into the doorway, aim at the seat and hold: you sit at the wheel. The seat's prompt names
@@ -31,8 +31,8 @@ one car; see `packages/deadvox/docs/vehicle-feasibility.md`, "Drive spike driver
 Why a body gets in and out by an open door and how the search for a spot goes on past the
 build's boxes is in
 `packages/deadvox/docs/vehicles.md`, "Moving parts carry what rests on them";
-why getting in, the door and the exit share a key is in
-`packages/deadvox/CONTROLS.md`, "Drive spike seat".
+why getting in, the door and the exit share a default key and a gesture is in
+`packages/deadvox/CONTROLS.md`, "Seat entry and exit".
 
 Starts that stand you outside the driver's door with one thing set up, for getting in and out. The first
 three are the 4x4, whose driver's seat slides; the last two are a hatchback, whose driver's seat is fixed:

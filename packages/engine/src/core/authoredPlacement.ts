@@ -122,5 +122,6 @@ export const placementOf = (
     turn: (building.rotation / 90) as Turn,
     lootContext,
     ...(building.grid ? { grid: building.grid } : {}),
+    ...(building.wired === false ? { wired: false as const } : {}),
   };
 };

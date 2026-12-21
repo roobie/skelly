@@ -159,11 +159,19 @@ export const sites: Site[] = [
     },
     entrance: [11, 3],
   }),
-  // The ground floor closed in with the tool store walled off; above it the slab, three courses of wall and the
-  // hut over the stair. Scaffold along the front; the mixer, cement, timber and the skip in the yard.
-  kit.site({
+  buildingSite('construction_building_site', ['work_site_block', 'work_site_brick']),
+  contractorsDepot('construction_contractors_depot', [
+    'work_site_block',
+    'work_site_brick',
+    'work_site_sheet',
+    'work_site_render',
+  ]),
+];
+
+export function buildingSite(id: string, styles: string[]): Site {
+  return kit.site({
     sign: { title: 'BUILDING SITE', text: 'Hard hats must be worn beyond this point.', width: 4, color: '#d9a632' },
-    ...site('construction_building_site', 'building_site', 'Tier2', ['work_site_block', 'work_site_brick']),
+    ...site(id, 'building_site', 'Tier2', styles),
     storeys: [
       {
         id: 'ground',
@@ -178,11 +186,11 @@ export const sites: Site[] = [
           M: { ...t.outdoors(t.thing('site_concrete_mixer', 3)), pad: true },
           c: t.outdoors(cement()),
           K: t.outdoors(t.stocked('site_skip', 3, 'site_construction_stock')),
+          b: boards,
+          m: sheets,
           n: { ...t.outdoors(boards), pad: true },
           y: t.outdoors(worker),
-          b: boards,
           p: cement(),
-          m: sheets,
           S: t.shelf('building_tools', 'w'),
           k: t.crate('building_parts'),
           T: t.shelf('site_construction_stock'),
@@ -248,17 +256,13 @@ export const sites: Site[] = [
       },
     ],
     entrance: [16, 7],
-  }),
-  // A fenced yard with the crane truck and the skip; the materials hall on columns, and the work room under the
-  // office, which its own flight reaches.
-  kit.site({
+  });
+}
+
+export function contractorsDepot(id: string, styles: string[]): Site {
+  return kit.site({
     sign: { title: 'DEPOT', text: 'Plant hire and contractors.', width: 4, color: '#d9a632' },
-    ...site('construction_contractors_depot', 'works_depot', 'Tier3', [
-      'work_site_block',
-      'work_site_brick',
-      'work_site_sheet',
-      'work_site_render',
-    ]),
+    ...site(id, 'works_depot', 'Tier3', styles),
     storeys: [
       {
         id: 'ground',
@@ -358,5 +362,5 @@ export const sites: Site[] = [
       },
     ],
     entrance: [17, 14],
-  }),
-];
+  });
+}

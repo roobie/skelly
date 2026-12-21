@@ -8,6 +8,7 @@ const DECLARATION = /^(?:\w+\s+)?varying\s/;
 const NAME = /varying\s+\w+\s+(\w+)/;
 const PLAIN = /^varying\s/;
 const CENTROID = /^centroid varying /;
+const FLAT = /^flat varying /;
 
 const chunks = ShaderChunk as unknown as Record<string, string>;
 const resolveIncludes = (source: string): string =>
@@ -22,7 +23,7 @@ const varyings = (source: string): string[] =>
 const nameOf = (declaration: string): string => NAME.exec(declaration)![1]!;
 
 describe('surface shader interpolation contracts', () => {
-  it('declares every varying the chunk material adds or replaces centroid, except the flat pattern id', () => {
+  it('declares every varying the chunk material adds or replaces centroid, except the flat pattern id and border word', () => {
     const { material } = new ChunkMeshes(0.5, startupContent().registry);
     const { lambert } = ShaderLib;
     const shader = {
@@ -42,8 +43,9 @@ describe('surface shader interpolation contracts', () => {
       expect(ownNames).toContain('vColor');
       expect(ownNames).toContain('vPattern');
       for (const declaration of own) {
-        if (nameOf(declaration) === 'vPattern') {
-          expect(declaration).toBe('flat varying float vPattern;');
+        const name = nameOf(declaration);
+        if (name === 'vPattern' || name === 'vBlend') {
+          expect(declaration).toMatch(FLAT);
         } else {
           expect(declaration).toMatch(CENTROID);
         }

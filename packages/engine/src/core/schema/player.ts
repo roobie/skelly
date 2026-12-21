@@ -86,6 +86,8 @@ export const PlayerSchema = strictObject({
     }),
     check(({ light, heavy }) => heavy > light, 'heavy load must exceed light load'),
   ),
+  /** The most net pull down, in grams, of carried gear a swimmer can still keep their head up against. */
+  swim: strictObject({ pullLimitGrams: Positive }),
   aim: strictObject({
     lookSensitivityRadiansPerPixel: Positive,
     freeLook: strictObject({

@@ -83,6 +83,10 @@
     },
     {
       "kind": "json",
+      "path": "things/apc_driver_hatch.model.json"
+    },
+    {
+      "kind": "json",
       "path": "things/apc_driver_panel.model.json"
     },
     {
@@ -407,6 +411,10 @@
     },
     {
       "kind": "json",
+      "path": "things/classic_4x4_interior_mirror.model.json"
+    },
+    {
+      "kind": "json",
       "path": "things/classic_4x4_levelling_unit.model.json"
     },
     {
@@ -456,6 +464,10 @@
     {
       "kind": "json",
       "path": "things/classic_4x4_steering_wheel.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/classic_4x4_sun_visor.model.json"
     },
     {
       "kind": "json",
@@ -1179,6 +1191,10 @@
     },
     {
       "kind": "json",
+      "path": "things/military_truck_accelerator_pedal.model.json"
+    },
+    {
+      "kind": "json",
       "path": "things/military_truck_axle.model.json"
     },
     {
@@ -1191,11 +1207,19 @@
     },
     {
       "kind": "json",
+      "path": "things/military_truck_brake_pedal.model.json"
+    },
+    {
+      "kind": "json",
       "path": "things/military_truck_cab.model.json"
     },
     {
       "kind": "json",
       "path": "things/military_truck_chassis.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/military_truck_clutch_pedal.model.json"
     },
     {
       "kind": "json",
@@ -1252,6 +1276,10 @@
     {
       "kind": "json",
       "path": "things/military_truck_spare_wheel.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/military_truck_speedometer_needle.model.json"
     },
     {
       "kind": "json",
@@ -1611,6 +1639,10 @@
     },
     {
       "kind": "asset",
+      "path": "assets/models/apc_driver_hatch.glb"
+    },
+    {
+      "kind": "asset",
       "path": "assets/models/apc_driver_panel.glb"
     },
     {
@@ -1935,6 +1967,10 @@
     },
     {
       "kind": "asset",
+      "path": "assets/models/classic_4x4_interior_mirror.glb"
+    },
+    {
+      "kind": "asset",
       "path": "assets/models/classic_4x4_levelling_unit.glb"
     },
     {
@@ -1984,6 +2020,10 @@
     {
       "kind": "asset",
       "path": "assets/models/classic_4x4_steering_wheel.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/classic_4x4_sun_visor.glb"
     },
     {
       "kind": "asset",
@@ -2707,6 +2747,10 @@
     },
     {
       "kind": "asset",
+      "path": "assets/models/military_truck_accelerator_pedal.glb"
+    },
+    {
+      "kind": "asset",
       "path": "assets/models/military_truck_axle.glb"
     },
     {
@@ -2719,11 +2763,19 @@
     },
     {
       "kind": "asset",
+      "path": "assets/models/military_truck_brake_pedal.glb"
+    },
+    {
+      "kind": "asset",
       "path": "assets/models/military_truck_cab.glb"
     },
     {
       "kind": "asset",
       "path": "assets/models/military_truck_chassis.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/military_truck_clutch_pedal.glb"
     },
     {
       "kind": "asset",
@@ -2780,6 +2832,10 @@
     {
       "kind": "asset",
       "path": "assets/models/military_truck_spare_wheel.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/military_truck_speedometer_needle.glb"
     },
     {
       "kind": "asset",

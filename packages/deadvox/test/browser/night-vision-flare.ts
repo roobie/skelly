@@ -2,6 +2,7 @@ import type { NightVision } from '@skelly/engine/content';
 import { realSeconds } from '@skelly/engine/sim';
 import { createMoodOutputPass, setNightFlareUniforms } from '@skelly/presentation/internal/render/moodOutput.ts';
 import { NO_FLARE } from '@skelly/presentation/internal/render/nightVisionFlare.ts';
+import { opticApertureUniforms, opticReticleUniforms } from '@skelly/presentation/internal/render/opticSight.ts';
 import {
   DataTexture,
   FloatType,
@@ -44,7 +45,8 @@ export function nightVisionFlareProof(): {
   const result = new WebGLRenderTarget(SIZE, SIZE, { depthBuffer: false });
   const source = new DataTexture(new Float32Array([0.04, 0.04, 0.04, 1]), 1, 1, RGBAFormat, FloatType);
   source.needsUpdate = true;
-  const output = createMoodOutputPass();
+  const unsighted = { rimSoftness: 0, reticleAntiAliasWidth: 0 };
+  const output = createMoodOutputPass(opticApertureUniforms(unsighted), opticReticleUniforms(unsighted));
   const u = output.uniforms;
   u.uNightVision!.value = 1;
   u.uNightGain!.value = VIEW.gain;

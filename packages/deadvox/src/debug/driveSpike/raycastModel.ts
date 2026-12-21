@@ -1,3 +1,4 @@
+import type { DriveInput } from '@skelly/engine/vehicles';
 import {
   type BandForces,
   type BandSpin,
@@ -29,7 +30,7 @@ import {
 } from '@skelly/engine/vehicles';
 import { MathUtils, Quaternion, Vector3 } from 'three';
 import { type ContactContext, type ContactModel, MAX_STEER_RADIANS } from './contactModel.ts';
-import type { DriveInput, WheelPose } from './driveInput.ts';
+import type { WheelPose } from './driveInput.ts';
 import { drivelineOf } from './driveline.ts';
 import { sinCosOf } from './exactTrig.ts';
 import { GRAVITY, LEFT, UP } from './vehicleFrame.ts';
@@ -731,6 +732,7 @@ export const createRaycastModel = ({ api, world, body, car, powertrain }: Contac
       });
     },
     driveReading: () => readingNow(powertrain, reading),
+    roadSpeed: () => powertrain?.roadSpeed(spinRates, radii),
     wheelPoses(): readonly WheelPose[] {
       return car.wheels.map((_, index) => ({
         steer: headings[index]!,

@@ -99,6 +99,24 @@ describe('selected start on a composed scenario', () => {
     expect(plan.candidates).not.toContainEqual(far.placement!.cell);
   });
 
+  it.each(['continue', 'replay'] as const)(
+    'keeps the viewer crowd-wear choice through a %s restore',
+    async (intent) => {
+      const identity = await saved();
+      for (const debugRun of [true, false]) {
+        const viewer = readConfig(
+          new URLSearchParams(),
+          { debug: debugRun, crowdWear: false },
+          content,
+          ragdollSweepViewer,
+        );
+        const restored = restoreConfig(identity, viewer, {}, intent);
+        expect(restored.hideCrowdWear).toBe(debugRun);
+        expect(restored.startId).toBe(far.id);
+      }
+    },
+  );
+
   it.each([
     { startId: far.id, site: 'testHouse', reason: 'does not start on site' },
     { startId: debug.id, site: profile.id, reason: 'No admitted playable start' },

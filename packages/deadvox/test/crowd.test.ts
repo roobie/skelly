@@ -1,4 +1,4 @@
-// Pure-math tests for src/render/crowd.ts, the crowd bone-matrix packing the zombie renderer
+// Pure-math tests for src/render/crowd.ts, the crowd bone-matrix packing the actor renderer
 // (src/render/mobActors.ts) uploads, over the fixture actor body's skeleton.
 
 import { readFileSync } from 'node:fs';
@@ -63,7 +63,7 @@ describe('packCrowdBoneMatrix (the pure part of crowd mode)', () => {
       const pose = somePose();
       boneTransformsInto(bones, pose, parentIndex, scratch);
 
-      // y != 0 too: deadvox places zombies on uneven terrain, unlike mobgen's own flat-plane stress page.
+      // y != 0 too: deadvox places actors on uneven terrain, unlike mobgen's own flat-plane stress page.
       const placement = { x: 2, y: 1.5, z: 3, yawRad: 0.7, lie };
       const yaw = rotY((placement.yawRad * 180) / Math.PI);
       const crowdTransform = compose(

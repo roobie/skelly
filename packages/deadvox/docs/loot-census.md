@@ -55,7 +55,8 @@ seeds. An item with no hits still shows its misses; the dash means no observed r
 Nearest uses the placed building's index within that seed and horizontal distance from spawn to the centre of its
 turned footprint, as on the review map (see `src/siteMapInspect.ts`, `destinations`). Bands use unrounded metres.
 Distance doesn't account for routes, access or carrying capacity. Separate item hits don't imply a complete kit,
-and the census doesn't convert containers into contents or include salvage and crafting.
+and the census doesn't convert containers into contents or include salvage and crafting. The review map checks a
+complete kit against furnished stock; see `docs/review-map.md`, "Finding items".
 
 ## Reading it
 

@@ -129,7 +129,7 @@ describe('simulation sound admission', () => {
     ).toBe(true);
   });
 
-  it('applies a zombie type’s authored pitch multiplier to its mob sound', () => {
+  it('applies an actor type’s authored pitch multiplier to its mob sound', () => {
     const fixturePitch = 1.37;
     // A type that sounds on its first tick; the fixture row replaces its multiplier with one of the test's own and
     // keeps its id, which its built figure is keyed by.
