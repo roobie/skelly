@@ -2548,7 +2548,10 @@ the box stands well off the doll's waist and limbs, so cloth scaled from it woul
 into the body. The surface is a small profile per body variant, shared by every
 wearer, so the crowd keeps one instanced draw per look rather than a mesh per body.
 Wrapped garments split only the faces long enough to cross the profile's steps, since
-the extra vertices are paid on every wearer. Feet and head stay boxed: a sole stands
+the extra vertices are paid on every wearer. Cloth may stand off where a chain tapers,
+at hems and necklines, until #2680: the body profile takes the widest skin around each
+node so that cloth never sinks in, while the doll's skin is measured as one slice, so
+the excess over the slice lands on top of the cloth. Feet and head stay boxed: a sole stands
 under the foot rather than round it, and head gear keeps its own rigid shape. See
 `packages/engine/src/core/actorWearFit.ts`, `wrapPoint`; and
 `packages/presentation/src/render/crowdWrap.ts`, `WRAP_VERTEX_DECLARATIONS` and
