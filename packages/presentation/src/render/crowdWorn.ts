@@ -1,10 +1,12 @@
 import type { Inventory, Item } from '@skelly/engine/inventory';
 import { wornFigureFit } from '@skelly/engine/pose';
 import {
+  BackSide,
   Box3,
   type BufferGeometry,
   type DataTexture,
   DoubleSide,
+  FrontSide,
   Group,
   InstancedBufferAttribute,
   InstancedBufferGeometry,
@@ -12,6 +14,7 @@ import {
   Mesh,
   MeshDepthMaterial,
   MeshDistanceMaterial,
+  type Side,
   Sphere,
 } from 'three';
 import { CROWD_VERTEX_DECLARATIONS } from './crowd.ts';
@@ -45,6 +48,7 @@ interface Instance extends FittedPart {
   wearer: Wearer;
   /** The wrapped part's row in the shared profile texture. */
   profileRow?: number;
+  mirrored: boolean;
 }
 interface Pass {
   meshes: Mesh<InstancedBufferGeometry>[];
@@ -53,6 +57,8 @@ interface Pass {
 interface Batch {
   readonly instances: Set<Instance>;
   readonly colour: Pass;
+  /** Mirrored placements turn the faces' winding over, so they draw apart with the culled side swapped. */
+  readonly mirrored: Pass;
   readonly shadows: Pass[];
   readonly bounds: Sphere;
   /** The look's own extent in its model frame, which a rigid load rests along. */
@@ -86,7 +92,8 @@ const posedMaterial = (
   profiles: { value: DataTexture },
   colour: boolean,
 ): Material => {
-  material.side = DoubleSide;
+  // One shadow pass draws plain and mirrored placements together, so it keeps both sides.
+  material.shadowSide = DoubleSide;
   material.userData.capsuleCrowd = true;
   material.customProgramCacheKey = () => 'crowd-worn';
   material.onBeforeCompile = (shader) => {
@@ -102,19 +109,21 @@ const posedMaterial = (
   return material;
 };
 
+const flipped: Record<Side, Side> = { [FrontSide]: BackSide, [BackSide]: FrontSide, [DoubleSide]: DoubleSide };
+
 const attributes = (capacity: number) => new InstancedBufferAttribute(new Float32Array(16 * capacity), 16);
 const pass = (): Pass => ({ meshes: [], attributes: attributes(1) });
 
-const write = (array: Float32Array, offset: number, { row, matrix, bone, wrap, profileRow }: Instance) => {
+const write = (array: Float32Array, offset: number, { row, matrix, bone, wrap, profileRow, mirrored }: Instance) => {
   const wrapped = wrap !== undefined && profileRow !== undefined;
-  const placement = wrapped ? wrap.local : matrix;
-  placement.toArray(array, offset);
+  (wrapped ? wrap.local : matrix).toArray(array, offset);
   array[offset + 3] = row;
   array[offset + 7] = wrapped ? -1 - profileRow : bone;
-  array[offset + 11] = placement.determinant() < 0 ? -1 : 1;
+  array[offset + 11] = mirrored ? -1 : 1;
 };
 
-const pack = (batch: Batch, target: Pass, selected?: ReadonlySet<number>): void => {
+/** Packs the batch's drawn instances into `target`: the selected rows, or else those of one handedness. */
+const pack = (batch: Batch, target: Pass, drawn: { selected: ReadonlySet<number> } | { mirrored: boolean }): void => {
   if (target.attributes.count < batch.instances.size) {
     target.attributes = attributes(2 ** Math.ceil(Math.log2(batch.instances.size)));
     for (const mesh of target.meshes) {
@@ -124,7 +133,8 @@ const pack = (batch: Batch, target: Pass, selected?: ReadonlySet<number>): void 
   }
   let count = 0;
   for (const instance of batch.instances) {
-    if (!instance.wearer.revealed || (selected && !selected.has(instance.row))) {
+    const { row, wearer, mirrored } = instance;
+    if (!wearer.revealed || ('selected' in drawn ? !drawn.selected.has(row) : drawn.mirrored !== mirrored)) {
       continue;
     }
     write(target.attributes.array as Float32Array, count * 16, instance);
@@ -138,12 +148,12 @@ const pack = (batch: Batch, target: Pass, selected?: ReadonlySet<number>): void 
 };
 
 const disposeBatch = (batch: Batch) => {
-  for (const mesh of batch.colour.meshes) {
+  for (const mesh of [...batch.colour.meshes, ...batch.mirrored.meshes]) {
     for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
       material.dispose();
     }
   }
-  for (const source of [batch.colour, ...batch.shadows]) {
+  for (const source of [batch.colour, batch.mirrored, ...batch.shadows]) {
     for (const mesh of source.meshes) {
       mesh.removeFromParent();
       mesh.geometry.dispose();
@@ -206,10 +216,17 @@ export class CrowdWorn {
       return;
     }
     const colour = pass();
+    const mirrored = pass();
     const bounds = new Sphere();
     const box = new Box3();
     model.updateMatrixWorld(true);
-    const copy = (material: Material) => posedMaterial(material.clone(), this.texture, this.profiles.uniform, true);
+    const copy = (mirror: boolean) => (material: Material) => {
+      const posed = posedMaterial(material.clone(), this.texture, this.profiles.uniform, true);
+      if (mirror) {
+        posed.side = flipped[posed.side];
+      }
+      return posed;
+    };
     model.traverseVisible((node) => {
       if (node instanceof Mesh) {
         const placed: BufferGeometry = node.geometry.clone().applyMatrix4(node.matrixWorld);
@@ -221,16 +238,19 @@ export class CrowdWorn {
         source.computeBoundingBox();
         bounds.union(source.boundingSphere!);
         box.union(source.boundingBox!);
-        this.addMesh(
-          colour,
-          source,
-          Array.isArray(node.material) ? node.material.map(copy) : copy(node.material),
-          false,
-        );
+        for (const [target, mirror] of [
+          [colour, false],
+          [mirrored, true],
+        ] as const) {
+          const materials = Array.isArray(node.material)
+            ? node.material.map(copy(mirror))
+            : copy(mirror)(node.material);
+          this.addMesh(target, source, materials, false);
+        }
       }
     });
     disposeItemStateMaterials(model);
-    const batch: Batch = { colour, shadows: [], bounds, box, instances: new Set(), dirty: true };
+    const batch: Batch = { colour, mirrored, shadows: [], bounds, box, instances: new Set(), dirty: true };
     this.ensureShadows(batch);
     this.batches.set(key, batch);
     return batch;
@@ -297,7 +317,8 @@ export class CrowdWorn {
     if (!batch) {
       return;
     }
-    const instance: Instance = { ...fitted, wearer, batch, row };
+    const placement = fitted.wrap?.local ?? fitted.matrix;
+    const instance: Instance = { ...fitted, wearer, batch, row, mirrored: placement.determinant() < 0 };
     if (fitted.wrap) {
       instance.profileRow = this.profiles.acquire(fitted.wrap, body.scale);
     }
@@ -345,7 +366,8 @@ export class CrowdWorn {
         disposeBatch(batch);
         this.batches.delete(key);
       } else if (batch.dirty) {
-        pack(batch, batch.colour);
+        pack(batch, batch.colour, { mirrored: false });
+        pack(batch, batch.mirrored, { mirrored: true });
         batch.dirty = false;
       }
     }
@@ -376,7 +398,7 @@ export class CrowdWorn {
           mesh.visible = false;
         }
       }
-      pack(batch, batch.shadows[slot]!, selected);
+      pack(batch, batch.shadows[slot]!, { selected });
     }
   }
 

@@ -13,9 +13,11 @@ import { FIGURE_PIVOT, type PlayerFigurePose } from '@skelly/presentation/intern
 import { PLAYER_SELF_MASK_LAYER } from '@skelly/presentation/internal/render/shadowFlags.ts';
 import { HeldItems, type ModelLibrary, PlayerMeshes } from '@skelly/presentation/render';
 import {
+  BackSide,
   Box3,
   BoxGeometry,
   DataTexture,
+  FrontSide,
   Group,
   InstancedBufferGeometry,
   Mesh,
@@ -360,6 +362,22 @@ describe('crowd wear', () => {
     const { equip, draws } = setup({ ...fit, wrap: { clearance: 0.01, doll } }, placements);
     equip(0, figureBody(1, 0.2));
     expect(draws()).toEqual([1, 1]);
+  });
+
+  it('culls the far faces of a plain and a mirrored placement alike', () => {
+    const sides = (worn: CrowdFit) => {
+      const { crowd, equip } = setup(worn);
+      equip(0, figureBody(1, 0.2));
+      crowd.flush();
+      return crowd.group.children.flatMap((child) =>
+        child.visible && child instanceof Mesh && !child.castShadow ? [child.material.side] : [],
+      );
+    };
+    expect(sides(fit)).toEqual([FrontSide]);
+    // A mirror turns the faces' winding over, so its draw keeps the faces wound away from the camera.
+    expect(sides({ ...fit, mirror: true })).toEqual([BackSide]);
+    const wrap = { clearance: 0.01, doll: [{ model: 'player_bust', part: 'torso', at: [0, -0.43, 0] as Vec3 }] };
+    expect(sides({ ...fit, wrap, mirror: true })).toEqual([BackSide]);
   });
 });
 
