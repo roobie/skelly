@@ -142,6 +142,7 @@ local actors = [
   },
   shambler + {
     id: 'amalgam', name: 'Amalgam', cause: 'an amalgam', model: 'fused-mass', breathes: false, canJumpObstacles: false,
+    wearSlots: [], outfitBag: { min: 1, max: 5 },
     shadowCapsules: capsules.fusedMass,
     attributes: { strength: 100 }, bashStrike:: null, locomotion: 'omnidirectional', bodyScale: 4, soundPitchMultiplier: 0.5, authoredOnly: true,
     // A fused mass of bodies collapses as one janky physics prop, so its corpse freezes where it died (#1679).

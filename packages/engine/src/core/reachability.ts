@@ -209,7 +209,15 @@ const worldActorTypes = (
   const populations = [...scenarios].flatMap((scenario) =>
     scenario.kind === 'assembledCity' ? [scenario.population] : [],
   );
-  if (layouts.some((layout) => layout.hordes?.length) || populations.some((population) => population.hordes > 0)) {
+  let usesProvider = populations.some((population) => population.hordes > 0);
+  for (const horde of layouts.flatMap((layout) => layout.hordes ?? [])) {
+    if (horde.type === undefined) {
+      usesProvider = true;
+    } else {
+      types.add(horde.type);
+    }
+  }
+  if (usesProvider) {
     const provider = claimed(registry.actors, 'settlementHorde');
     if (provider) {
       types.add(provider.id);

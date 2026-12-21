@@ -19,6 +19,7 @@ export {
   actorLiesAlongGround,
   actorLocomotionTrace,
   actorPoseInputFor,
+  actorRootLiftMetres,
   posedActor,
   pounceCharge,
 } from './core/actorPose.ts';
@@ -29,6 +30,7 @@ export {
   type FigurePart,
   type HumanoidHitRegion,
 } from './core/actorRegions.ts';
+export { actorWearFrame } from './core/actorWearFit.ts';
 export { adsCameraEye } from './core/adsView.ts';
 export {
   type AimBasis,
@@ -150,5 +152,6 @@ export {
 export { type PressCheckSample, pressCheckSeconds, samplePressCheck } from './core/pressCheck.ts';
 export { canonicalPronePose, proneSearchBody, proneTorsoIndices } from './core/proneBody.ts';
 export { revolverChamberPoint } from './core/revolverPose.ts';
+export type { CrowdFit } from './core/schema/wearSlots.ts';
 export { type StepOffsetState, updateStepOffset } from './core/stepOffset.ts';
 export { type FigureModelEntry, wornFigureEntries, wornFigureFit, wornSoleLiftMetres } from './core/wornFigure.ts';

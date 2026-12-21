@@ -79,6 +79,7 @@ export interface GameConfig {
   /** Actors are drawn as full built figures (`packages/presentation/src/render/mobActors.ts`) by default; hash
    * `actors:boxes` draws ActorMeshes' six boxes instead. */
   actors: ActorRenderMode;
+  hideCrowdWear?: boolean;
 }
 
 /**
@@ -92,6 +93,7 @@ export type DeveloperState = WeatheringTuning & {
   readonly seed?: number;
   readonly radius?: number;
   readonly actors?: string;
+  readonly crowdWear?: boolean;
   readonly decals?: boolean;
   readonly ramps?: boolean;
   readonly at?: readonly number[];
@@ -254,9 +256,10 @@ export const applyWeatheringConfig = (
   config.weathering = weathering?.settings;
 };
 
+/** Saves and replays supply world identity, not the viewer's drawing choices, which the startup config keeps. */
 export const restoreConfig = (
   identity: SaveWorldIdentity,
-  { content, radiusM, debug, actors }: GameConfig,
+  { content, radiusM, debug, actors, hideCrowdWear }: GameConfig,
   hash: DeveloperState,
   intent: 'continue' | 'replay',
 ): GameConfig => {
@@ -274,6 +277,7 @@ export const restoreConfig = (
   config.density = density;
   config.debug = debug;
   config.actors = actors;
+  config.hideCrowdWear = hideCrowdWear === true;
   applyWeatheringConfig(config, hash);
   return config;
 };
@@ -338,6 +342,7 @@ export const startConfigFromUrl = (
     config.debugVoicePitch = { voicePitch: hash.voicePitch, voicePitchLarge: hash.voicePitchLarge };
   }
   config.actors = actorRendererFromUrl(hash.actors);
+  config.hideCrowdWear = debug && hash.crowdWear === false;
   return config;
 };
 

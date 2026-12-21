@@ -193,6 +193,7 @@ const urlOf = (choice) => makeDeadvox(linkOf(choice), BASE);
 
 const intentionallyUnofferedDeadvoxParams = {
   ragdollSweep: 'A seeded debug-only corpse sample, not a launcher gameplay option.',
+  crowdWear: 'A debug-only drawing comparison for the outfit fit review, not a launcher gameplay option.',
   decals: 'A presentation comparison switch for authored-decal review, not a launcher gameplay option.',
   ramps: 'A comparison switch that turns slopes on or off to read their triangle cost, not a launcher gameplay option.',
   rampCost:

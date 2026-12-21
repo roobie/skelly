@@ -11,6 +11,7 @@ const HASH_KEYS = {
   seed: 'number',
   radius: 'number',
   actors: 'string',
+  crowdWear: 'boolean',
   decals: 'boolean',
   ramps: 'boolean',
   at: 'numbers',

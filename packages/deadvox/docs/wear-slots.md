@@ -1,6 +1,6 @@
 ---
 read_if:
-  - you add a wear slot or change equipment attachment admission
+  - you add a wear slot or change player or crowd attachment admission
   - you change special worn-equipment mechanisms, shared worn-state validation, persistence or inventory presentation
 ---
 
@@ -20,6 +20,11 @@ changing a sling must not evade the same permission that its gun obeys. See
 `packages/engine/src/core/wearSlotContent.ts`, `checkWearSlots`;
 `packages/engine/src/core/magazine.ts`, `slotsReason`; and
 `packages/engine/src/core/wornFigure.ts`, `wornFigureEntries`.
+
+A crowd-admitted slot needs a usable fit for each frame a worn item can draw there.
+A missing fit would make equipped clothing disappear; a player-only slot or an item
+without a worn model makes no such promise. See `packages/engine/src/core/wearSlotContent.ts`,
+`checkSlotFrames`, and `packages/engine/src/core/content.ts`, `wearFrameIssues`.
 
 Special behavior uses optional capability providers rather than anatomical IDs.
 Missing providers make those mechanics unavailable, not implicit defaults. Shared
