@@ -337,6 +337,12 @@ export interface WearSurface {
 const WRAP_LIFT_SHARE = 1 / 4;
 
 /**
+ * The most rays a garment is cut along, however small its clearance: this close together the lift is already under a
+ * millimetre on any trunk, so more rays would only add triangles. The lift follows the rays, so chords stay clear.
+ */
+const MAX_WRAP_RAYS = 4 * WRAP_SECTORS;
+
+/**
  * How many rays around the chain a wrapped garment's faces are cut along, evenly spaced: every sector ray, where the
  * body's blend kinks, and as many between as keep the wrap's lift on the fit box's reach within `WRAP_LIFT_SHARE`
  * of the clearance. The box's reach stands for every wearer, so one cut copy serves the whole crowd.
@@ -345,7 +351,7 @@ export const wrapRays = (fit: CrowdFit) => {
   const [sx, , sz] = fit.size;
   const reach = Math.hypot(sx, sz) / 2;
   const half = Math.acos(reach / (reach + WRAP_LIFT_SHARE * fit.wrap!.clearance));
-  return WRAP_SECTORS * Math.ceil(Math.PI / half / WRAP_SECTORS);
+  return Math.min(WRAP_SECTORS * Math.ceil(Math.PI / half / WRAP_SECTORS), MAX_WRAP_RAYS);
 };
 
 /**

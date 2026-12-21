@@ -77,6 +77,19 @@ describe('content-defined wear slots', () => {
     expect(validateContent({ source: 'fixture', data: { wearSlots: [slot] } })).toEqual([]);
   });
 
+  it('rejects a wrap with no clearance, which leaves no room for its flat faces', () => {
+    const issues = (clearance: number) => {
+      const wrap = { clearance, doll: [{ model: 'fixture_doll', part: 'fixture_part', at: [0, 0, 0] }] };
+      const crowdFit = { cuff: { bones: ['chest'], axis: 'up', centre: [0, 0, 0], size: [1, 1, 1], wrap } };
+      return validateContent({
+        source: 'fixture',
+        data: { wearSlots: [{ ...slot, attachmentFrames: ['cuff'], crowdFit }] },
+      });
+    };
+    expect(issues(0.01)).toEqual([]);
+    expect(issues(0)).toEqual([expect.objectContaining({ path: 'wearSlots[0].crowdFit.cuff.wrap.clearance' })]);
+  });
+
   it.each(['constructor', '__proto__'])('equips the valid slot id %s without inherited occupancy', (id) => {
     const registry = baseRegistryWith([
       {

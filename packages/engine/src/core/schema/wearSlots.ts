@@ -15,7 +15,7 @@ import {
 } from 'valibot';
 import { BoneName, Vec3Schema } from './actors.ts';
 import { capabilityClaimsField } from './capability.ts';
-import { Id, Name, NonNegative, Positive } from './primitives.ts';
+import { Id, Name, Positive } from './primitives.ts';
 
 const chain = pipe(array(BoneName), nonEmpty());
 const CrowdFitSchema = pipe(
@@ -39,7 +39,7 @@ const CrowdFitSchema = pipe(
      */
     wrap: optional(
       strictObject({
-        clearance: NonNegative,
+        clearance: Positive,
         doll: pipe(array(strictObject({ model: Id, part: Id, at: Vec3Schema })), nonEmpty()),
       }),
     ),
