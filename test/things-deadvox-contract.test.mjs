@@ -75,15 +75,15 @@ describe('thing tool exports satisfy the Deadvox contract', () => {
       }
     }
   });
-  it('voxelizes every consumed thing model on its recipe row class', () => {
+  it('voxelizes every consumed thing model on its recipe row class but the parts it draws smooth', () => {
     const classes = new Map(
       readRecipes().flatMap(({ packId, value }) => {
         assert.ok(Array.isArray(value), `${packId}: a recipe pack is a list of rows`);
         return value.map(({ id, voxel }) => [`${packId}/${id}`, voxel]);
       }),
     );
-    for (const { id, glb, row } of exported) {
-      assertVoxelized({ id, glb, voxel: classes.get(`${row.pack}/${id}`) });
+    for (const { id, glb, row, modelEntry } of exported) {
+      assertVoxelized({ id, glb, voxel: classes.get(`${row.pack}/${id}`), parts: modelEntry.parts });
     }
   });
   it('builds the registry with one authoritative mass source for each item', () => {

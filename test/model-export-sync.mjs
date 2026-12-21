@@ -211,17 +211,36 @@ export const assertPinnedRow = ({ pack, row, glb, modelEntry, loaded }) => {
 };
 
 /**
- * Every mesh is voxelised on its recipe row's class. The pinned output does not carry the class, so `voxel` comes from
- * the producer's recipe at the same pin.
- * @param {{ id: string, glb: Buffer, voxel: { grain?: number, detailGrain?: number } | undefined }} voxelized
+ * Every mesh is voxelised on its recipe row's class, but for a part the export draws smooth, whose meshes carry no
+ * grain. The model entry tells that part by its collision without a `voxelGrain`, since the export records a part's
+ * grain wherever it records its collision. The pinned output does not carry the class, so `voxel` comes from the
+ * producer's recipe at the same pin.
+ * @param {{
+ *   id: string,
+ *   glb: Buffer,
+ *   voxel: { grain?: number, detailGrain?: number } | undefined,
+ *   parts: ModelDef['parts'],
+ * }} voxelized
  */
-export const assertVoxelized = ({ id, glb, voxel }) => {
+export const assertVoxelized = ({ id, glb, voxel, parts }) => {
   assert.ok(voxel, `${id}: no recipe row`);
   const grains = [voxel.grain, voxel.detailGrain].filter((grain) => grain !== undefined);
-  const primitives = glbJson(Buffer.from(glb)).meshes.flatMap((mesh) => mesh.primitives);
+  const json = glbJson(Buffer.from(glb));
+  const smoothNodes = new Set(
+    Object.values(parts ?? {})
+      .filter(({ collision, voxelGrain }) => collision !== undefined && voxelGrain === undefined)
+      .map(({ node }) => node),
+  );
+  const smoothMeshes = new Set(json.nodes.filter(({ name }) => smoothNodes.has(name ?? '')).map(({ mesh }) => mesh));
+  const primitives = json.meshes.flatMap((mesh, index) =>
+    mesh.primitives.map(({ extras }) => ({ grain: extras?.voxelGrain, smooth: smoothMeshes.has(index) })),
+  );
   assert.ok(primitives.length > 0, `${id}: no meshes`);
-  for (const { extras } of primitives) {
-    const grain = extras?.voxelGrain;
-    assert.ok(grain !== undefined && grains.includes(grain), `${id}: a mesh is not voxelized on the row's class`);
+  for (const { grain, smooth } of primitives) {
+    if (smooth) {
+      assert.equal(grain, undefined, `${id}: a smooth part's mesh is voxelized`);
+    } else {
+      assert.ok(grain !== undefined && grains.includes(grain), `${id}: a mesh is not voxelized on the row's class`);
+    }
   }
 };
