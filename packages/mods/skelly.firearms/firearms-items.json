@@ -1,6 +1,7 @@
 {
   "items": [
     {
+      "buoyancy": "metal",
       "category": "bag",
       "container": {
         "pockets": [
@@ -19,6 +20,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "material",
       "description": "A fired 5.56×45 case.",
       "id": "spent_case_5_d_56x45",
@@ -32,6 +34,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "material",
       "description": "A fired 7.62×39 case.",
       "id": "spent_case_7_d_62x39",
@@ -148,6 +151,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "wood",
       "category": "weapon",
       "description": "A rough grip made from a wood offcut and rubber.",
       "disassembly": {

@@ -8,7 +8,7 @@ export default {
       id: 'darknesslook',
       site: 'testHouseDarknessLook',
       startTimeGameTimeOfDay: '22:00',
-      switchedOn: [shedGenerator],
+      switches: [{ ...shedGenerator, enabled: true }],
     }),
   ],
 };

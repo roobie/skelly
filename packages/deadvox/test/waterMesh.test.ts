@@ -7,6 +7,7 @@ import { compareCodeUnits } from '@skelly/engine/packs';
 import { CHUNK, makeScale, World } from '@skelly/engine/world';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { baseTerrainShape } from './baseRegistry.ts';
+import { fixtureLiquid } from './fixtures/liquidBlock.ts';
 import { fixtureTerrain } from './fixtures/terrain.ts';
 import { unitFaces } from './meshFaces.ts';
 
@@ -31,8 +32,7 @@ describe('liquid enclosure', () => {
 
   // Every column is rock to the top of chunk layer 1; `water` fills layer 2, or rock does.
   const meshRequests = (top: 'water' | 'rock') => {
-    const liquids = new Uint8Array(256);
-    liquids[WATER] = 1;
+    const liquids = Array.from({ length: WATER + 1 }, (_, id) => (id === WATER ? fixtureLiquid.surface : undefined));
     const world = new World();
     const streamer = new Streamer({
       world,
@@ -98,7 +98,7 @@ describe('liquid enclosure', () => {
 
 describe('liquid faces', () => {
   const colors = new Uint8Array([0, 0, 0, 200, 180, 120, 60, 110, 140]);
-  const liquids = new Uint8Array([0, 0, 1]);
+  const liquids = [undefined, undefined, fixtureLiquid.surface];
   // A sand floor at y = 0 over [4, 12)², walls two blocks high around it, and the inside filled
   // with two layers of `inside` (the lake, or air for the dry control).
   const basin = (inside: number) => {

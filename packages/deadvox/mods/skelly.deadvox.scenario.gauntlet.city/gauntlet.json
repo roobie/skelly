@@ -1421,6 +1421,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "provisions",
       "category": "tool",
       "id": "gauntlet_lab_entry_card",
       "key": {
@@ -1432,6 +1433,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "provisions",
       "category": "tool",
       "id": "gauntlet_lab_administration_card",
       "key": {
@@ -1444,6 +1446,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "provisions",
       "category": "tool",
       "id": "gauntlet_lab_research_card",
       "key": {

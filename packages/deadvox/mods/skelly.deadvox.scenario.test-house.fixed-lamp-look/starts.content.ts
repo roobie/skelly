@@ -10,7 +10,7 @@ export default {
         id: 'fixedlamplook',
         site: 'testHouseFixedLampLook',
         startTimeGameTimeOfDay: day.midnightGameTimeOfDay,
-        switchedOn: [{ furniture: 'fuel_generator', at: [-20, 42, 31] }],
+        switches: [{ furniture: 'fuel_generator', at: [-20, 42, 31], enabled: true }],
       }),
     ),
   ],

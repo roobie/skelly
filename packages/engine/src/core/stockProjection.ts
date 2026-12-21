@@ -229,12 +229,13 @@ export const projectStock = (
   source: ColumnSource,
   points: readonly LootPointSource[],
 ): PointStock[] => {
-  const supply = createColumnSupply(
-    new Inventory(registry, undefined, new BlockEntities(registry, seed)),
-    new Set(),
+  const supply = createColumnSupply({
+    inventory: new Inventory(registry, undefined, new BlockEntities(registry, seed)),
+    consumed: new Set(),
     seed,
     blockSize,
-  );
+    kind: 'inventory',
+  });
   const columns = new Map(points.map((point) => [keyOf(columnOf(point.destination)), columnOf(point.destination)]));
   const into: Furnishing = { pieces: new Map(), piles: new Map(), failures: new Map() };
   for (const column of ordered(columns.values())) {

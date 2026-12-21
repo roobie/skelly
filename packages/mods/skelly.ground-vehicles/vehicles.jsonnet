@@ -16,7 +16,7 @@ local fitting(id, part, at, supportedBy=[], service=null, site=null, openings=nu
   (if site == null then {} else { site: site }) +
   (if openings == null then {} else { openings: openings });
 // A part's doorways, each shut by the door of the same name.
-local doors(names) = { [name]: name for name in names };
+local doors(names) = { [name]: [name] for name in names };
 local service(mount, durationSimSeconds, qualities={}) = {
   mount: mount,
   durationSimSeconds: durationSimSeconds,
@@ -492,6 +492,8 @@ local classic4x4Supports = {
   front_seat: ['shell'],
   front_seat_back: ['front_seat'],
   door_mirror: ['front_door'],
+  sun_visor: ['shell'],
+  interior_mirror: ['shell'],
   headlamp: ['grille'],
   battery_tray: ['shell'],
   battery: ['battery_tray'],
@@ -899,6 +901,8 @@ local cabOverBeam(wheel, arch) = {
     import 'packages/skelly-assets/built/skelly.ground-vehicles/things/classic_4x4_dashboard.model.json',
     import 'packages/skelly-assets/built/skelly.ground-vehicles/things/classic_4x4_instruments.model.json',
     import 'packages/skelly-assets/built/skelly.ground-vehicles/things/classic_4x4_steering_wheel.model.json',
+    import 'packages/skelly-assets/built/skelly.ground-vehicles/things/classic_4x4_sun_visor.model.json',
+    import 'packages/skelly-assets/built/skelly.ground-vehicles/things/classic_4x4_interior_mirror.model.json',
     import 'packages/skelly-assets/built/skelly.ground-vehicles/things/transfer_levers.model.json',
     import 'packages/skelly-assets/built/skelly.ground-vehicles/things/hand_brake_pull_up.model.json',
     import 'packages/skelly-assets/built/skelly.ground-vehicles/things/classic_4x4_front_wing.model.json',
@@ -1302,6 +1306,8 @@ local cabOverBeam(wheel, arch) = {
     part('classic_4x4_dashboard', '4×4 dashboard', pileSize, ['structure']),
     part('classic_4x4_instruments', '4×4 instruments', [4, 2], []),
     part('classic_4x4_steering_wheel', '4×4 steering wheel', [4, 4], ['steering_control']),
+    part('classic_4x4_sun_visor', '4×4 sun visor', [4, 2], []),
+    part('classic_4x4_interior_mirror', '4×4 interior mirror', [2, 1], []),
     part('transfer_levers', 'Gear and transfer levers', [2, 3], []),
     part('hand_brake_pull_up', 'Handbrake lever', [1, 3], []),
     part('classic_4x4_front_wing', '4×4 front wing', pileSize, ['protection']),

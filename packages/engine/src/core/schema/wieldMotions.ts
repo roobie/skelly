@@ -45,7 +45,6 @@ export const DollRigSchema = pipe(
   object({
     id: Id,
     revision: PositiveInteger,
-    frame: literal('model'),
     root: BoneName,
     bones: pipe(
       array(
@@ -88,7 +87,10 @@ const RoundedUnitQuatSchema = pipe(
   }),
 );
 
-/** The seat of a held weapon: its grip point and held axes (working end +z, up +y) in the leading hand bone's frame. */
+/**
+ * The seat of a held weapon: its grip point and held axes (working end +z, up +y) in the leading hand bone's node
+ * frame, `at` measured from the bone's head.
+ */
 const HeldSeatSchema = strictObject({ bone: BoneName, at: Vec3Schema, turn: RoundedUnitQuatSchema });
 
 interface Struck {

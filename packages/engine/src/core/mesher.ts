@@ -15,7 +15,7 @@
 
 import { CHUNK, type Vec3 } from './coords.ts';
 import { deriveFencePosts, type FencePostDefs } from './fencePosts.ts';
-import { BEDROCK, PADDED, paddedIndex } from './meshInput.ts';
+import { BEDROCK, type LiquidSurfaces, PADDED, paddedIndex } from './meshInput.ts';
 import {
   boxSum,
   buildSums,
@@ -29,7 +29,10 @@ import {
 } from './occlusion.ts';
 import { rampMesh, risingSides, type SlopePolygon, sideBit, type TrimmedFace } from './rampMesh.ts';
 import type { RampField } from './rampSurface.ts';
+import { BLOCK_PATTERNS } from './schema/blocks.ts';
+import { BLEND_NEIGHBOURS, blendBytes, packBlend } from './softEdge.ts';
 import { type StrutShape, strutFaces } from './strutShape.ts';
+import { deepWater, waterDepth } from './water.ts';
 import { type Point2, type WireMeshes, wirePolygons } from './wireMesh.ts';
 
 export interface MeshData {
@@ -39,6 +42,7 @@ export interface MeshData {
   colors: Uint8Array; // RGB, 3 per vertex
   patterns: Uint8Array; // surface pattern id (schema.ts BLOCK_PATTERNS), 1 per vertex; constant per quad
   weatherable: Uint8Array; // content-owned render-weathering flag, 1 per vertex; constant per quad
+  blend: Uint8Array; // the surface classes around a border face (softEdge.ts), 4 bytes per vertex; 0 away from borders
   occlusion: Uint8Array; // wide-radius ambient factor, normalized (255 = 1), 1 per vertex
   weathering: Float32Array; // rain exposure and nearby ground, 2 per vertex
   indices: Uint32Array;
@@ -104,9 +108,10 @@ for (const d of [0, 1, 2] as const) {
 const AO_LEVELS = [0.5, 0.68, 0.84, 1];
 
 /**
- * Two masks describe a face. Mask keys: block id in the high bits, then 2 bits of AO per corner in
- * `uv` order. Occlusion keys: 3 bits of occlusion level per corner in `uv` order (6 levels fit). Faces
- * merge only when both keys are equal.
+ * Three masks describe a face. Mask keys: block id in the high bits, then 2 bits of AO per corner in
+ * `uv` order. Occlusion keys: 3 bits of occlusion level per corner in `uv` order (6 levels fit). Blend
+ * keys: the surface classes around an up face on a soft border (`blendKey`), else 0. Faces merge only
+ * when all three keys are equal and the blend key is 0.
  */
 const aoAt = (key: number, corner: number): number => (key >> (2 * corner)) & 3;
 const OCC_BITS = 3;
@@ -132,14 +137,19 @@ interface Context {
   wireMeshes: WireMeshes;
   struts: readonly (StrutShape | undefined)[];
   cellOffsets: number[];
-  liquids: Uint8Array;
+  liquids: LiquidSurfaces;
+  belowBorder: MeshOptions['belowBorder'];
   /** Summed-volume table over the wide solidity array, or undefined when none was given (no occlusion). */
   sums: Int32Array | undefined;
   colors: Uint8Array;
   patterns: Uint8Array;
   weatherable: Uint8Array;
+  /** The soft-edge class per block id (`blendClasses`), or none to leave every border hard. */
+  blend: Uint8Array;
   mask: Int32Array;
   occMask: Int32Array;
+  /** Per face of the slice, its packed neighbour classes (`packBlend`), 0 for a face with no differing neighbour. */
+  blendMask: Int32Array;
   /** Occlusion level per vertex of the current slice, (CHUNK + 1)² of them; see occlusionKey. */
   vertexLevels: Uint8Array;
   positions: number[];
@@ -147,6 +157,7 @@ interface Context {
   vcolors: number[];
   vpatterns: number[];
   vweatherable: number[];
+  vblend: number[];
   voccs: number[];
   vweather: number[];
   indices: number[];
@@ -162,11 +173,15 @@ export interface MeshOptions {
   fencePosts?: FencePostDefs;
   wireMeshes?: WireMeshes;
   struts?: readonly (StrutShape | undefined)[];
-  /** Liquid flag per block id (`blockLiquids`). */
-  liquids?: Uint8Array;
+  /** Liquid surfaces per block id (`blockLiquids`). */
+  liquids?: LiquidSurfaces;
+  /** The second layer below the chunk, beyond the one-cell face culling border. */
+  belowBorder?: (x: number, z: number) => number;
   patterns?: Uint8Array;
   wide?: Uint8Array;
   weatherable?: Uint8Array;
+  /** The soft-edge class per block id (`blendClasses`); without it every border between surfaces stays hard. */
+  blend?: Uint8Array;
 }
 
 /** Reused between builds: one worker builds one mesh at a time. */
@@ -195,6 +210,37 @@ const faceKey = (ctx: Context, face: Face, base: number): number => {
   return sloped ? 0 : blockFaceKey(ctx, face, base);
 };
 
+// The surface must split greedy quads at the shelf edge. The low bytes already hold AO and the block id.
+const SHELF = 1 << 24;
+const DEEP = 1 << 25;
+const blockId = (key: number) => (key >> 8) & 0xff_ff;
+const surfaceLook = (ctx: Context, key: number) => {
+  if (!(key & (SHELF | DEEP))) {
+    return;
+  }
+  const faces = ctx.liquids[blockId(key)]!;
+  return key & SHELF ? faces.shelf : faces.deep;
+};
+
+const quadColour = (ctx: Context, id: number, k: number, pattern: number) => {
+  for (let channel = 0; channel < 3; channel++) {
+    ctx.vcolors.push(Math.min(255, ctx.colors[id * 3 + channel]! * k));
+  }
+  ctx.vpatterns.push(pattern);
+};
+
+const liquidSurface = (ctx: Context, base: number) => {
+  const depth = waterDepth((layers) => {
+    const index = base - layers * PADDED * PADDED;
+    const id =
+      index >= 0
+        ? ctx.padded[index]!
+        : (ctx.belowBorder?.((base % PADDED) - 1, (Math.floor(base / PADDED) % PADDED) - 1) ?? 0);
+    return Boolean(ctx.liquids[id]);
+  });
+  return deepWater(depth) ? DEEP : SHELF;
+};
+
 /** `faceKey` for a block drawn as a cube, which a slope does not reach. */
 const blockFaceKey = (ctx: Context, face: Face, base: number): number => {
   const { padded } = ctx;
@@ -207,6 +253,9 @@ const blockFaceKey = (ctx: Context, face: Face, base: number): number => {
     return 0;
   }
   let key = id << 8;
+  if (face === UP && ctx.liquids[id]) {
+    key |= liquidSurface(ctx, base);
+  }
   for (let corner = 0; corner < 4; corner++) {
     const a = face.side1[corner]!;
     const b = face.side2[corner]!;
@@ -216,6 +265,28 @@ const blockFaceKey = (ctx: Context, face: Face, base: number): number => {
     key |= level << (2 * corner);
   }
   return key;
+};
+
+/**
+ * The packed neighbour classes of the upward face of the block at padded index `base`, or 0 where it has no soft border:
+ * a neighbour counts when it is another soft-edge surface whose own top is open and level with this one's, and is not
+ * eased into a slope. A step up or down is a hard riser, a cliff or a wall, and no border is drawn across it. Reads the
+ * padded array, so both faces of a seam, whichever chunk meshes them, see each other.
+ */
+const blendKey = (ctx: Context, base: number): number => {
+  const own = ctx.blend[ctx.padded[base]!] ?? 0;
+  if (own === 0) {
+    return 0;
+  }
+  let differs = false;
+  const neighbours = BLEND_NEIGHBOURS.map(([dx, dz]) => {
+    const at = base + dx * STRIDE[0]! + dz * STRIDE[2]!;
+    const cls = ctx.blend[ctx.padded[at]!] ?? 0;
+    const level = cls !== 0 && cls !== own && !solid(ctx, at + STRIDE[1]!) && !ctx.rampGround[at];
+    differs ||= level;
+    return level ? cls : 0;
+  });
+  return differs ? packBlend(own, neighbours) : 0;
 };
 
 /**
@@ -327,8 +398,10 @@ const fillMask = (ctx: Context, face: Face, slice: number): boolean => {
   ctx.vertexLevels.fill(UNSET);
   for (let v = 0; v < CHUNK; v++) {
     for (let u = 0; u < CHUNK; u++) {
-      const key = faceKey(ctx, face, start + u * du + v * dv);
+      const base = start + u * du + v * dv;
+      const key = faceKey(ctx, face, base);
       ctx.mask[u + CHUNK * v] = key;
+      ctx.blendMask[u + CHUNK * v] = key !== 0 && face === UP ? blendKey(ctx, base) : 0;
       if (key !== 0) {
         ctx.occMask[u + CHUNK * v] = ctx.sums ? occlusionKey(ctx, face, slice, u + CHUNK * v) : OPEN_KEY;
         any = true;
@@ -338,18 +411,21 @@ const fillMask = (ctx: Context, face: Face, slice: number): boolean => {
   return any;
 };
 
-/** A face's two mask keys: [block id and AO, occlusion]. */
-type Keys = readonly [number, number];
+/** A face's mask keys: [block id and AO, occlusion, packed neighbour classes]. */
+type Keys = readonly [number, number, number];
 
 /** Appends one quad covering [u0, u0 + w) × [v0, v0 + h) of a slice. */
 const emitQuad = (
   ctx: Context,
   face: Face,
-  [key, occ]: Keys,
+  [key, occ, blend]: Keys,
   { rect: [slice, u0, v0, w, h], polygon, plane }: { rect: number[]; polygon?: Point2[]; plane?: number },
 ): void => {
   const base = ctx.positions.length / 3;
-  const id = key >> 8;
+  const id = blockId(key);
+  const look = surfaceLook(ctx, key);
+  const tint = look?.brightness ?? 1;
+  const pattern = look ? BLOCK_PATTERNS.indexOf(look.pattern) : (ctx.patterns[id] ?? 0);
   const pos: Vec3 = [0, 0, 0];
   pos[face.d] = plane ?? slice! + (face.s > 0 ? 1 : 0);
   const [nx, ny, nz] = face.normal;
@@ -369,9 +445,9 @@ const emitQuad = (
     ctx.positions.push(pos[0], pos[1], pos[2]);
     ctx.normals.push(nx, ny, nz);
     ctx.cellOffsets.push(nx * 0.5, ny * 0.5, nz * 0.5);
-    ctx.vcolors.push(ctx.colors[id * 3]! * k, ctx.colors[id * 3 + 1]! * k, ctx.colors[id * 3 + 2]! * k);
-    ctx.vpatterns.push(ctx.patterns[id] ?? 0);
+    quadColour(ctx, id, k * tint, pattern);
     ctx.vweatherable.push(ctx.weatherable[id] ?? 0);
+    ctx.vblend.push(...blendBytes(blend));
     ctx.voccs.push(occlusionByte(occAt(occ, corner)));
     weatherAt(ctx.vweather, ctx.wide, face, pos[0], pos[1], pos[2]);
   }
@@ -396,8 +472,13 @@ const emitQuadIndices = (indices: number[], base: number, key: number, occ: numb
 };
 
 /** Width then height of the largest rectangle of `key` and `occ` starting at (u0, v0). */
-const growRect = (ctx: Context, face: Face, [key, occ]: Keys, [u0, v0]: [number, number]): [number, number] => {
-  const same = (u: number, v: number) => ctx.mask[u + CHUNK * v] === key && ctx.occMask[u + CHUNK * v] === occ;
+const growRect = (ctx: Context, face: Face, [key, occ, blend]: Keys, [u0, v0]: [number, number]): [number, number] => {
+  // A border face stays a single cell: where inside a quad a neighbour begins is what its classes describe.
+  if (blend !== 0) {
+    return [1, 1];
+  }
+  const same = (u: number, v: number) =>
+    ctx.mask[u + CHUNK * v] === key && ctx.occMask[u + CHUNK * v] === occ && ctx.blendMask[u + CHUNK * v] === 0;
   let w = 1;
   if (flatAlong(face, key, occ, 'u')) {
     while (u0 + w < CHUNK && same(u0 + w, v0)) {
@@ -431,9 +512,9 @@ const DOWN = FACES.find((face) => face.d === 1 && face.s < 0)!;
  */
 const emitSolidQuad = (ctx: Context, face: Face, keys: Keys, rect: number[]): void => {
   emitQuad(ctx, face, keys, { rect });
-  const id = keys[0] >> 8;
+  const id = blockId(keys[0]);
   if (face === UP && ctx.liquids[id]) {
-    emitQuad(ctx, DOWN, [(id << 8) | 0xff, OPEN_KEY], { rect, plane: rect[0]! + 1 });
+    emitQuad(ctx, DOWN, [keys[0] | 0xff, OPEN_KEY, 0], { rect, plane: rect[0]! + 1 });
   }
 };
 
@@ -445,9 +526,9 @@ const mergeMask = (ctx: Context, face: Face, slice: number): void => {
       if (key === 0) {
         continue;
       }
-      const keys: Keys = [key, ctx.occMask[u0 + CHUNK * v0]!];
+      const keys: Keys = [key, ctx.occMask[u0 + CHUNK * v0]!, ctx.blendMask[u0 + CHUNK * v0]!];
       const [w, h] = growRect(ctx, face, keys, [u0, v0]);
-      const mesh = ctx.wireMeshes[key >> 8];
+      const mesh = ctx.wireMeshes[blockId(key)];
       if (mesh) {
         wirePolygons([u0, v0, w, h], mesh, (polygon) =>
           emitQuad(ctx, face, keys, { rect: [slice, u0, v0, w, h], polygon }),
@@ -519,6 +600,7 @@ const emitPolygon = (ctx: Context, points: readonly Vec3[], facing: Vec3, look: 
     ctx.vcolors.push(...color);
     ctx.vpatterns.push(pattern);
     ctx.vweatherable.push(weatherable);
+    ctx.vblend.push(0, 0, 0, 0); // eased slopes keep hard borders
     ctx.voccs.push(occlusion);
     ctx.vweather.push(...weather);
   }
@@ -615,7 +697,7 @@ const emitFencePosts = (ctx: Context, definitions: FencePostDefs, origin: Vec3):
       if (face.d === 1 && !(face.s > 0 ? post.capTop : post.capBottom)) {
         continue;
       }
-      emitQuad(ctx, face, [(post.id << 8) | 255, OPEN_KEY], {
+      emitQuad(ctx, face, [(post.id << 8) | 255, OPEN_KEY, 0], {
         rect: [
           0,
           post.min[face.u],
@@ -649,6 +731,7 @@ const emitStruts = (ctx: Context): void => {
         ctx.vcolors.push(ctx.colors[id * 3]!, ctx.colors[id * 3 + 1]!, ctx.colors[id * 3 + 2]!);
         ctx.vpatterns.push(ctx.patterns[id] ?? 0);
         ctx.vweatherable.push(ctx.weatherable[id] ?? 0);
+        ctx.vblend.push(0, 0, 0, 0);
         ctx.voccs.push(255);
         ctx.vweather.push(1, 0);
       }
@@ -676,19 +759,23 @@ export const buildMesh = (padded: Uint16Array, colors: Uint8Array, options: Mesh
     wireMeshes: options.wireMeshes ?? [],
     struts: options.struts ?? [],
     cellOffsets: [],
-    liquids: options.liquids ?? new Uint8Array(0),
+    liquids: options.liquids ?? [],
+    belowBorder: options.belowBorder,
     sums: wide ? SUMS : undefined,
     colors,
     patterns,
     weatherable,
+    blend: options.blend ?? new Uint8Array(0),
     mask: new Int32Array(CHUNK * CHUNK),
     occMask: new Int32Array(CHUNK * CHUNK),
+    blendMask: new Int32Array(CHUNK * CHUNK),
     vertexLevels: new Uint8Array((CHUNK + 1) ** 2),
     positions: [],
     normals: [],
     vcolors: [],
     vpatterns: [],
     vweatherable: [],
+    vblend: [],
     voccs: [],
     vweather: [],
     indices: [],
@@ -714,6 +801,7 @@ export const buildMesh = (padded: Uint16Array, colors: Uint8Array, options: Mesh
     colors: new Uint8Array(ctx.vcolors),
     patterns: new Uint8Array(ctx.vpatterns),
     weatherable: new Uint8Array(ctx.vweatherable),
+    blend: new Uint8Array(ctx.vblend),
     occlusion: new Uint8Array(ctx.voccs),
     weathering: new Float32Array(ctx.vweather),
     indices: new Uint32Array(ctx.indices),

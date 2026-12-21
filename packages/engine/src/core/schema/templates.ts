@@ -73,6 +73,8 @@ export const FixedLootItem = strictObject({
   fitted: optional(record(Id, Id)),
   /** Battery charge at spawn as a share of full, for the item if it is a battery and for its fitted batteries. */
   charge: optional(Fraction),
+  /** The cell starts charging as its charger is furnished; only a charger's own pocket takes it (`placementLoot.ts`). */
+  charging: optional(literal(true)),
   /** The cartridge type filling the row's magazine, or its fitted magazine; unset takes no type. */
   cartridge: optional(Id),
   /** Cartridge types, by weight, one of which fills the magazine when `cartridge` is unset; never with `cartridge`. */
@@ -88,7 +90,7 @@ export const GroundLootSupplySchema = union([
   strictObject({ kind: literal('table'), table: Id }),
   strictObject({
     kind: literal('fixed'),
-    items: pipe(array(omit(FixedLootItem, ['placement'])), nonEmpty()),
+    items: pipe(array(omit(FixedLootItem, ['placement', 'charging'])), nonEmpty()),
     table: optional(Id),
   }),
 ]);
@@ -128,6 +130,8 @@ const PaletteThingSchema = pipe(
     fixed: optional(literal(true)),
     /** A worn share in place of the piece's seeded wear roll, so a fixture can stand a piece at a known condition. */
     wear: optional(Fraction),
+    /** A battery piece's stored energy at the start of a new game, as a share of its capacity; empty when unset. */
+    stored: optional(Fraction),
     spill: optional(SpillSchema),
     /** Stock every copy of this piece always holds, beside its table's roll. */
     items: optional(pipe(array(omit(FixedLootItem, ['key'])), nonEmpty())),
@@ -157,8 +161,9 @@ const PaletteThingSchema = pipe(
         e.boarding === undefined &&
         e.fixed === undefined &&
         e.wear === undefined &&
+        e.stored === undefined &&
         e.items === undefined),
-    '"loot", "facing", "tip", "lock", "boarding", "fixed", "wear" and "items" only go with "furniture"',
+    '"loot", "facing", "tip", "lock", "boarding", "fixed", "wear", "stored" and "items" only go with "furniture"',
   ),
   check((e) => e.spawn !== undefined || e.chance === undefined, '"chance" only goes with "spawn"'),
 );

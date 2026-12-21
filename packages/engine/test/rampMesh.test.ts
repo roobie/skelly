@@ -25,7 +25,7 @@ const init: MesherInit = {
   patterns,
   weatherable: new Uint8Array(4),
   wireMeshes: [],
-  liquids: new Uint8Array(4),
+  liquids: [],
   fencePosts: [],
   occluders: new Uint8Array([0, 1, 1, 1]),
   rampBlocks,
@@ -158,6 +158,16 @@ describe('ramp mesh', () => {
     for (let at = 1; at < rising.length; at++) {
       expect(rising[at]![1]).toBeLessThan(rising[at - 1]![1]);
     }
+  });
+
+  it('keeps hard borders on a slope and across the step it climbs', () => {
+    const world = slab(1);
+    world.setBlock(16, TOP + 1, 16, RAISED);
+    const [neighbourhood] = new SentChunks((chunk) => playerWorkIn(world, chunk)).send(world, [0, 0, 0], -10);
+    const request = new HeldChunks().receive({ type: 'mesh', key: '0,0,0', version: 0, neighbourhood, slopes: true });
+    const mesh = buildRequestedMesh({ ...init, blend: new Uint8Array([0, 1, 2, 0]) }, request);
+    expect(slopeVertices(mesh).length).toBeGreaterThan(0);
+    expect([...mesh.blend].filter((byte) => byte !== 0)).toEqual([]);
   });
 
   it('draws a straight bank in fewer triangles than two per slope cell', () => {

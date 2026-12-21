@@ -53,7 +53,11 @@ type SiteTerrainMechanism =
   | {
       readonly kind: 'authored';
       readonly ground: AuthoredGroundData;
-      readonly cover?: Omit<BaselineCoverData, 'ground'>;
+      readonly cover?: Omit<BaselineCoverData, 'ground'> & {
+        /** The block each class with a surface lays, and each surface its classes' mixes may lay, by block id. */
+        readonly surfaces: ReadonlyMap<string, number>;
+        readonly mixSurfaces: ReadonlyMap<string, number>;
+      };
       readonly data: Omit<Parameters<typeof createAuthoredTerrain>[0], 'ground' | 'placements'>;
       readonly placements: readonly TerrainPlacement[];
     }

@@ -99,6 +99,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "material",
       "description": "A fired brass case.",
       "id": "spent_case_357_h_magnum",

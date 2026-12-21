@@ -84,6 +84,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "material",
       "id": "spent_case_9x19",
       "model": "case_9x19",

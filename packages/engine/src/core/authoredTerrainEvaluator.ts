@@ -9,7 +9,7 @@ import { rectDistance as floorDistance, type Rect } from './site.ts';
 import { stampPlacement } from './templates.ts';
 import type { TerrainPlacement } from './terrainPlan.ts';
 import { TrackSegments } from './trackIndex.ts';
-import { leafLitterAt, stampTrees, TreeIndex, type TreePlacement } from './vegetation.ts';
+import { leafLitterAt, type Placed, stampTrees, TreeIndex, type TreePlacement } from './vegetation.ts';
 import type { Surface } from './worldgen.ts';
 
 /** One steps way: the ground climbs in half-metre treads from the road connection to a door above it; see
@@ -30,7 +30,7 @@ export interface AuthoredGroundData {
   readonly blockSize: number;
   readonly seed: number;
   readonly topography: NonNullable<ContentFile['siteGeneration']>[number]['topography'];
-  readonly layout: Pick<SiteLayoutDef, 'bounds' | 'ground' | 'terrain' | 'water'>;
+  readonly layout: Pick<SiteLayoutDef, 'bounds' | 'ground' | 'terrain' | 'water' | 'yards'>;
   readonly tracks: readonly {
     readonly points: readonly (readonly [number, number])[];
     readonly width: number;
@@ -213,6 +213,7 @@ export function createAuthoredGround(data: AuthoredGroundData) {
     height,
     /** The relief's own height in metres at a point in metres, before lots, ways and noise shape it. */
     profile: shaped.profile,
+    onPlot: shaped.onPlot,
     ...(water && { water }),
     sandy,
     trackAt,
@@ -225,12 +226,14 @@ export function createAuthoredTerrain(data: {
   readonly ground: ReturnType<typeof createAuthoredGround>;
   readonly catalogue: CatalogueFloor | undefined;
   readonly trees: readonly TreePlacement[];
+  readonly knobs: readonly Placed<string>[];
   readonly litter: number;
   readonly sand: number;
   readonly placements: readonly TerrainPlacement[];
 }) {
-  const { ground, catalogue, trees, litter, sand, placements } = data;
+  const { ground, catalogue, trees, knobs, litter, sand, placements } = data;
   const index = new TreeIndex(trees);
+  const knobIndex = new TreeIndex(knobs);
   const surface: Surface = {
     height: ground.height,
     ...(ground.water && { water: ground.water }),
@@ -257,6 +260,7 @@ export function createAuthoredTerrain(data: {
     surface,
     stamp: (chunk: Chunk): void => {
       stampTrees(chunk, index.inColumn(chunk.cx, chunk.cz));
+      stampTrees(chunk, knobIndex.inColumn(chunk.cx, chunk.cz));
       for (const placement of placements) {
         stampPlacement(chunk, placement);
       }
