@@ -8,17 +8,24 @@ import { hostGpuArgs } from '../test/browser/stage-mode.mjs';
 
 const software = /swiftshader|llvmpipe|software|lavapipe/i;
 
-/** @param {Browser} browser */
+/**
+ * A browser that cannot answer is closed here, so no caller is left holding one that keeps the tool from exiting.
+ *
+ * @param {Browser} browser
+ */
 async function rendererOf(browser) {
-  const page = await browser.newPage();
   try {
-    return await page.evaluate(() => {
+    const page = await browser.newPage();
+    const renderer = await page.evaluate(() => {
       const gl = document.createElement('canvas').getContext('webgl2');
       const info = gl?.getExtension('WEBGL_debug_renderer_info');
       return info ? String(gl?.getParameter(info.UNMASKED_RENDERER_WEBGL)) : '';
     });
-  } finally {
     await page.close();
+    return renderer;
+  } catch (error) {
+    await browser.close();
+    throw error;
   }
 }
 
