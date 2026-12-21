@@ -286,8 +286,8 @@ describe('crowd wear', () => {
         gaps.push(gap(new Vector3(...wrapPoint(surface, trunk, body.scale, q).position)));
       }
     }
-    // A board mounted at its top on the back, reaching down over the curl.
-    const back = { ...trunk, rigidAt: [0, 0.2, -0.5] as Vec3 };
+    // A board on the back, reaching down over the curl; its own span sets its height, so the mount names only the face.
+    const back = { ...trunk, rigidAt: [0, 0, -0.5] as Vec3 };
     const entry = { ...segment, at: [0, 0, 0] as Vec3, pivot: [0, 0, 0] as Vec3, turn: [0, 0, 0] as Vec3 };
     const [lo, hi, face, depth] = [-0.1 * size[1], 0.2 * size[1], -0.5 * size[2], 0.1];
     const board = new Box3(new Vector3(-0.1, lo, face - depth), new Vector3(0.1, hi, face));
