@@ -1109,7 +1109,8 @@
           "remove": "Remove",
           "removing": "Removing {part}",
           "seat": "{key}: inspect the {part} ({vehicle}) · {key} (hold): get in",
-          "tank": "{key}: inspect the {part} ({vehicle}) · {key} (hold): pour fuel"
+          "tank": "{key}: inspect the {part} ({vehicle}) · {key} (hold): pour fuel",
+          "vesselInHand": "{item} {hand}"
         },
         "win": {
           "export": "Export attempt",

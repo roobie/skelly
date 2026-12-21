@@ -66,19 +66,27 @@ export const tankPourActions = ({ inventory, pourRefusal }: TankPourSource, tank
   if (!inventory.registry.items.get(tank.type)?.vessel) {
     return [];
   }
-  const text = claimed(inventory.registry.ui, 'interface')!.screenText.vehicle;
+  const { vehicle: text, quickbar } = claimed(inventory.registry.ui, 'interface')!.screenText;
   const dominant = dominantSide(inventory.character);
-  return [dominant, dominant === 'left' ? ('right' as const) : ('left' as const)].flatMap((side) => {
+  const cans = [dominant, dominant === 'left' ? ('right' as const) : ('left' as const)].flatMap((side) => {
     const can = inventory.hands[side];
-    if (!(can && inventory.registry.items.get(can.type)?.vessel?.pour)) {
-      return [];
-    }
+    return can && inventory.registry.items.get(can.type)?.vessel?.pour ? [{ side, can }] : [];
+  });
+  return cans.flatMap(({ side, can }) => {
+    // Two cans of a type share a name, so with one in each hand only the hand tells their choices apart.
+    const item =
+      cans.length > 1
+        ? fillText(text.vesselInHand, {
+            item: inventory.name(can),
+            hand: side === 'right' ? quickbar.inRightHand : quickbar.inLeftHand,
+          })
+        : inventory.name(can);
     return (['pourIn', 'drawOut'] as const).map((direction): TankPourAction => {
       const [source, receiver] = direction === 'pourIn' ? [can, tank] : [tank, can];
       const plan = inventory.planLiquidTransfer(source.uid, receiver.uid);
       return {
         direction,
-        label: fillText(text[direction], { item: inventory.name(can) }),
+        label: fillText(text[direction], { item }),
         durationSimSeconds: plan.ok
           ? plan.volumeMicrolitres / pourTuning(inventory, source, receiver).microlitresPerSimSecond
           : 0,

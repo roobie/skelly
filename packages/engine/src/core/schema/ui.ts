@@ -79,6 +79,8 @@ const UiScreenTextSchema = strictObject({
     tank: ['key', 'part', 'vehicle'],
     pourIn: ['item'],
     drawOut: ['item'],
+    /** A vessel in one hand while the other holds one too, as the item of a pour. */
+    vesselInHand: ['item', 'hand'],
     heading: ['vehicle', 'distance'],
     empty: ['site'],
     remove: [],

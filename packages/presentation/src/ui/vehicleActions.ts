@@ -1,6 +1,26 @@
 // What a tap and a hold do to an aimed vehicle part, so the hint that names them and the press that acts agree.
 import type { SeatAdmission } from '@skelly/engine/session';
 import { type RadialAction, radialEntries } from '@skelly/engine/sim';
+import type { LiquidPourPayload, TankPourAction } from './vehicleInspection.ts';
+
+/**
+ * The pours a hold on a fuel tank offers, one each way by the first vessel in hand the core admits, else the first.
+ * Both ends are fixed here: confirming sends the transfer the choice was shown for, whatever the hands hold by then,
+ * and the core refuses one that no longer holds.
+ */
+export const tankPourMenu = (pours: () => readonly TankPourAction[]) => {
+  const all = pours();
+  const shown = (['pourIn', 'drawOut'] as const).flatMap((direction) => {
+    const ways = all.filter((pour) => pour.direction === direction);
+    return ways.find((pour) => pour.refusal === undefined) ?? ways[0] ?? [];
+  });
+  return {
+    entries: shown.map(({ direction, label }) => ({ id: direction, label })),
+    payload: (id: string | undefined): LiquidPourPayload | undefined =>
+      shown.find(({ direction }) => direction === id)?.payload,
+  };
+};
+export type TankPourMenu = ReturnType<typeof tankPourMenu>;
 
 /** The held actions besides inspecting: a driver's seat that admits offers getting in, a fuel tank its pours. */
 export const vehicleHeldEntries = (

@@ -241,13 +241,8 @@ import { primaryActionHint } from '../ui/primaryActionHint.ts';
 import { mountReading } from '../ui/reading.ts';
 import { renderRest, type WaitViewAction } from '../ui/rest.ts';
 import { contentLookup, type SaveController } from '../ui/saveController.ts';
-import { vehicleHeldEntries, vehiclePartHintLine } from '../ui/vehicleActions.ts';
-import {
-  type TankPourAction,
-  type TankPourSource,
-  tankPourActions,
-  vehicleInspectionViewModel,
-} from '../ui/vehicleInspection.ts';
+import { type TankPourMenu, tankPourMenu, vehicleHeldEntries, vehiclePartHintLine } from '../ui/vehicleActions.ts';
+import { type TankPourSource, tankPourActions, vehicleInspectionViewModel } from '../ui/vehicleInspection.ts';
 import { showWin } from '../ui/win.ts';
 import { mountWorldLoading } from '../ui/worldLoading.ts';
 import { GameAudio, type VehicleVoiceFeed, type WorldLoop } from './audio.ts';
@@ -1089,38 +1084,37 @@ const startPlayWith = (
     inventory,
     pourRefusal: (sourceUid, receiverUid) => survival.pourRefusal(sourceUid, receiverUid),
   });
-  /** One pour each way for an aimed fitted tank, by the first vessel in hand the core admits, else the first. */
-  const vehicleTankPours = ({
+  const aimedTankPours = ({
     vehicleId,
     fittingId,
     slot,
-  }: Extract<InteractionTarget, { kind: 'vehicle' }>): TankPourAction[] => {
-    const tank =
-      slot === undefined
-        ? inventory.vehicles.get(vehicleId)?.fittings.find(({ id }) => id === fittingId)?.item
-        : undefined;
-    const pours = tank ? tankPourActions(tankPourSource(), tank) : [];
-    return (['pourIn', 'drawOut'] as const).flatMap((direction) => {
-      const ways = pours.filter((pour) => pour.direction === direction);
-      return ways.find((pour) => pour.refusal === undefined) ?? ways[0] ?? [];
+  }: Extract<InteractionTarget, { kind: 'vehicle' }>): TankPourMenu =>
+    tankPourMenu(() => {
+      const tank =
+        slot === undefined
+          ? inventory.vehicles.get(vehicleId)?.fittings.find(({ id }) => id === fittingId)?.item
+          : undefined;
+      return tank ? tankPourActions(tankPourSource(), tank) : [];
     });
-  };
   /**
    * A vehicle part's held actions besides its tap's: a fuel tank pours with a vessel in hand, and a driver's seat that
    * admits offers getting in. Only the debug drive spike drives a seated player or gets them out until #2402, so a page
    * without it offers no seat.
    */
-  const vehicleMenuEntries = (target: Extract<InteractionTarget, { kind: 'vehicle' }>): RadialAction[] => {
+  const vehicleMenuEntries = (
+    target: Extract<InteractionTarget, { kind: 'vehicle' }>,
+    pours: TankPourMenu = aimedTankPours(target),
+  ): RadialAction[] => {
     const { vehicleId, fittingId, slot } = target;
     return vehicleHeldEntries(
       debugTools && slot === undefined ? session.seat.admission(vehicleId, fittingId).kind : undefined,
       screenText.vehicle.getIn,
       actionMenuTuning.directions.vehicle,
-      vehicleTankPours(target).map(({ direction, label }) => ({ id: direction, label })),
+      pours.entries,
     );
   };
-  /** The part whose held actions the open vehicle menu offers. */
-  let vehicleMenuPart: Extract<InteractionTarget, { kind: 'vehicle' }> | undefined;
+  /** The part whose held actions the open vehicle menu offers, and the pours as it shows them. */
+  let vehicleMenu: { part: Extract<InteractionTarget, { kind: 'vehicle' }>; pours: TankPourMenu } | undefined;
   /**
    * A world item's held actions when it has more than wielding: a placed charge with its pin in offers pulling it.
    * Without that, the hold wields at once and no ring opens.
@@ -1162,7 +1156,7 @@ const startPlayWith = (
       return downedBodyMenuEntries(bodyId);
     }
     if (openTarget('vehicle') !== undefined) {
-      return vehicleMenuPart && vehicleMenuEntries(vehicleMenuPart);
+      return vehicleMenu && vehicleMenuEntries(vehicleMenu.part, vehicleMenu.pours);
     }
     const itemUid = openTarget('item');
     if (itemUid !== undefined) {
@@ -2953,12 +2947,11 @@ const startPlayWith = (
   /** What a choice from a vehicle part's held actions does. */
   const vehicleChoicePayload = (
     target: Extract<InteractionTarget, { kind: 'vehicle' }>,
+    pours: TankPourMenu,
     chosen: RadialAction | undefined,
   ): ReplayActionPayload | undefined => {
     const { vehicleId, fittingId } = target;
-    return chosen?.id === 'get_in'
-      ? { kind: 'vehicle.seat', vehicleId, fittingId }
-      : vehicleTankPours(target).find(({ direction }) => direction === chosen?.id)?.payload;
+    return chosen?.id === 'get_in' ? { kind: 'vehicle.seat', vehicleId, fittingId } : pours.payload(chosen?.id);
   };
 
   /**
@@ -2971,19 +2964,21 @@ const startPlayWith = (
     mode: 'pocket' | 'wield',
   ): ReplayActionPayload | undefined {
     const { vehicleId, fittingId, slot } = target;
-    if (actionMenu.isOpen('vehicle', vehicleId) && vehicleMenuPart) {
-      return vehicleChoicePayload(vehicleMenuPart, actionMenu.confirm(vehicleMenuEntries(vehicleMenuPart)));
+    if (actionMenu.isOpen('vehicle', vehicleId) && vehicleMenu) {
+      const { part, pours } = vehicleMenu;
+      return vehicleChoicePayload(part, pours, actionMenu.confirm(vehicleMenuEntries(part, pours)));
     }
     if (mode === 'pocket' && slot === undefined && fittedOpening(inventory, vehicleId, fittingId)?.opening) {
       return { kind: 'vehicle.part', vehicleId, fittingId };
     }
-    const held = mode === 'wield' ? vehicleMenuEntries(target) : [];
+    const pours = aimedTankPours(target);
+    const held = mode === 'wield' ? vehicleMenuEntries(target, pours) : [];
     if (held.length === 0) {
       openVehicle(vehicleId);
       return undefined;
     }
-    vehicleMenuPart = target;
-    return vehicleChoicePayload(target, actionMenu.open('vehicle', { uid: vehicleId }, held));
+    vehicleMenu = { part: target, pours };
+    return vehicleChoicePayload(target, pours, actionMenu.open('vehicle', { uid: vehicleId }, held));
   }
 
   /** The opened vehicle's section; walking out of reach closes it. */

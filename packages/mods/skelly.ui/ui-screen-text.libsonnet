@@ -32,6 +32,7 @@
     tank: '{key}: inspect the {part} ({vehicle}) · {key} (hold): pour fuel',
     pourIn: 'Pour from {item}',
     drawOut: 'Draw into {item}',
+    vesselInHand: '{item} {hand}',
     heading: '{vehicle} · {distance} m',
     empty: '{site}: empty',
     remove: 'Remove',

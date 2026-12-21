@@ -4,6 +4,7 @@ import { IDENTITY_POSE } from '@skelly/engine/internal/core/vehiclePose.ts';
 import type { Item } from '@skelly/engine/inventory';
 import { decodeSave } from '@skelly/engine/save';
 import type { Vec3 } from '@skelly/engine/world';
+import { tankPourMenu } from '@skelly/presentation/internal/ui/vehicleActions.ts';
 import { tankPourActions } from '@skelly/presentation/internal/ui/vehicleInspection.ts';
 import { describe, expect, it } from 'vitest';
 import {
@@ -124,18 +125,55 @@ describe('pouring between a held can and a fitted tank', () => {
   it('keeps a drawn tank across a save, rather than what its placement parked it with, and weighs what it holds', async () => {
     const { runtime, vehicleId, fittingId, can, tank } = beside({ tankFuel: 'gasoline', inTank: 5_000_000 });
     const { inventory, survival } = runtime;
-    expect(inventory.drawLiquids([{ uid: can.uid, liquid: 'gasoline', volumeMicrolitres: volume(can) }]).ok).toBe(true);
+    // Room for part of the tank only, so the load can be told from an empty tank and from the parked one.
+    expect(inventory.drawLiquids([{ uid: can.uid, liquid: 'gasoline', volumeMicrolitres: 1_000_000 }]).ok).toBe(true);
     const parkedWeight = weightOf(registry, tank());
     expect(survival.pour(tank().uid, can.uid)).toBeUndefined();
     expect(finish(runtime)).toEqual([]);
-    expect(volume(tank())).toBe(0);
+    const left = volume(tank());
+    expect(left).toBeGreaterThan(0);
+    expect(left).toBeLessThan(5_000_000);
     expect(weightOf(registry, tank())).toBeLessThan(parkedWeight);
     const decoded = await decodeSave(await encodeFixture(capture(runtime)), { version: formatVersion, contentLookup });
     const loaded = createRuntime(decoded.snapshot).inventory;
     const kept = loaded.vehicles.get(vehicleId)!.fittings.find(({ id }) => id === fittingId)!.item;
-    expect(volume(kept)).toBe(0);
+    expect(volume(kept)).toBe(left);
     expect(weightOf(registry, kept)).toBe(weightOf(registry, tank()));
     expect(volume(loaded.itemByUid(can.uid)!)).toBe(volume(can));
+  });
+
+  it('sends the transfer a held choice was shown for, though another can has taken its hand since', () => {
+    const { runtime, can, tank } = beside({ tankFuel: 'gasoline' });
+    const { inventory, survival } = runtime;
+    const source = { inventory, pourRefusal: (from: number, to: number) => survival.pourRefusal(from, to) };
+    const menu = tankPourMenu(() => tankPourActions(source, tank()));
+    expect(inventory.consume(can)).toBe(true);
+    expect(inventory.add(inventory.create(can.type), { kind: 'hand', side: 'right' })).toBe(true);
+    const sent = menu.payload('pourIn')!;
+    expect(sent).toEqual({ kind: 'liquid.pour', sourceUid: can.uid, receiverUid: tank().uid });
+    expect(survival.pour(sent.sourceUid, sent.receiverUid)).toBeDefined();
+  });
+
+  it('tells two cans of one type apart by label', () => {
+    const { runtime, can, tank } = beside({ tankFuel: 'gasoline' });
+    const { inventory, survival } = runtime;
+    expect(inventory.add(inventory.create(can.type), { kind: 'hand', side: 'left' })).toBe(true);
+    const labels = tankPourActions(
+      { inventory, pourRefusal: (from, to) => survival.pourRefusal(from, to) },
+      tank(),
+    ).map(({ label }) => label);
+    expect(labels).toHaveLength(4);
+    expect(new Set(labels).size).toBe(labels.length);
+  });
+
+  it('refuses a transfer to a fitted tank the player cannot reach', () => {
+    const { runtime, vehicleId, can, tank } = beside({ tankFuel: 'gasoline' });
+    runtime.inventory.vehicles.carry(vehicleId, {
+      pose: { ...IDENTITY_POSE, translation: [100, 0, 0] },
+      moving: false,
+    });
+    expect(runtime.inventory.transferLiquid(can.uid, tank().uid)).toEqual({ ok: false, reason: 'unreachable' });
+    expect(volume(tank())).toBe(0);
   });
 
   it('lists a fitted tank both ways by the vessel in hand, as commands the core admits or refuses', () => {
@@ -166,5 +204,6 @@ it('puts every fuel an engine burns somewhere in loot, held by a vessel that pou
     }),
   );
   const burned = [...registry.items.values()].flatMap(({ vehicle }) => (vehicle?.engine ? [vehicle.engine.fuel] : []));
+  expect(burned).not.toEqual([]);
   expect(burned.filter((fuel) => !found.has(fuel))).toEqual([]);
 });
