@@ -1,3 +1,4 @@
+// biome-ignore-all lint/suspicious/noConsole: CLI tools report the renderer on stderr
 // The browser a local look or sheet tool draws in: the host's GPU when it has one, else SwiftShader. Why:
 // `docs/browser-ci.md`, "Local looks". CI stages launch their own browser and never come through here.
 

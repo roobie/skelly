@@ -102,6 +102,12 @@ export const packSources = (pack: PackInput): ContentSource[] => {
 };
 
 type Report = (pack: PackInput, path: string, message: string) => void;
+/** One selection's packs in load order, the packs setting each entry, and what each pack's dependencies reach. */
+interface Selection {
+  packs: readonly PackInput[];
+  setters: ReadonlyMap<string, readonly PackInput[]>;
+  dependencies: ReadonlyMap<string, ReadonlySet<string>>;
+}
 
 const checkFiles = (pack: PackInput, fail: Report): void => {
   const given = new Map<string, number>();
@@ -339,13 +345,7 @@ const patchTargets = (data: unknown): string[] =>
  * Additions commute, so a patch declares no override, but it may add only to an entry its own pack or a dependency
  * sets. A target no pack sets is left to the content merge, which reports it at the patch.
  */
-const checkPatches = (
-  packs: readonly PackInput[],
-  facts: PackFacts,
-  setters: ReadonlyMap<string, readonly PackInput[]>,
-  dependencies: ReadonlyMap<string, ReadonlySet<string>>,
-  fail: Report,
-): void => {
+const checkPatches = ({ packs, setters, dependencies }: Selection, facts: PackFacts, fail: Report): void => {
   for (const pack of packs) {
     const reach = dependencies.get(pack.manifest.id)!;
     for (const target of facts.patchTargets(pack)) {
@@ -435,10 +435,8 @@ const createPackFacts = () => {
 type PackFacts = ReturnType<typeof createPackFacts>;
 
 const checkReferenceDependencies = (
-  packs: readonly PackInput[],
+  { packs, setters, dependencies }: Selection,
   facts: PackFacts,
-  setters: ReadonlyMap<string, readonly PackInput[]>,
-  dependencies: ReadonlyMap<string, ReadonlySet<string>>,
   fail: Report,
 ): void => {
   for (const pack of packs) {
@@ -479,8 +477,9 @@ export const createPackAdmission = (): ((inputs: readonly PackInput[]) => Admiss
     if (issues.length === 0) {
       const setters = entrySetters(packs, facts, fail);
       checkOverrides(setters, dependencies, fail);
-      checkPatches(packs, facts, setters, dependencies, fail);
-      checkReferenceDependencies(packs, facts, setters, dependencies, fail);
+      const selection = { packs, setters, dependencies };
+      checkPatches(selection, facts, fail);
+      checkReferenceDependencies(selection, facts, fail);
     }
     return issues.length > 0
       ? { packs: [], sources: [], issues }
