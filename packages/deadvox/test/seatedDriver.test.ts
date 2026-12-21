@@ -597,8 +597,10 @@ describe('a driver who takes the wheel and drives off', () => {
       const placement = copyVehicleWorkPlacement(fitted);
       expect(inventory.vehicleTransfer({ ...request, placement, kind: 'remove', output }), fittingId).toBeUndefined();
       expect(inventory.vehicleTransfer({ ...request, placement, kind: 'install' }), fittingId).toBeUndefined();
+      setDoor(f, SEAT_DOOR, false);
+      expect(causeOf(f, seat), `door shut after refitting ${fittingId}`).toBe('doorShut');
       setDoor(f, SEAT_DOOR, true);
-      expect(causeOf(f, seat), `after refitting ${fittingId}`).toBe('admitted');
+      expect(causeOf(f, seat), `door open after refitting ${fittingId}`).toBe('admitted');
     }
   });
 
