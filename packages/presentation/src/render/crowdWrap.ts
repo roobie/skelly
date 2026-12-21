@@ -5,6 +5,8 @@ import {
   WRAP_NODES,
   WRAP_SECTORS,
   wearReference,
+  wrapLift,
+  wrapRays,
 } from '@skelly/engine/pose';
 import {
   type BufferAttribute,
@@ -61,8 +63,8 @@ export const dollReference = (models: DollModels, fit: CrowdFit) => {
   return references.get(fit);
 };
 
-// A profile row: the reference box and scale, then per node its centre and carrier, its x and y axes, its sector
-// radii and the doll's.
+// A profile row: the reference box, then the scale and lift, then per node its centre and carrier, its x and y axes,
+// its sector radii and the doll's.
 const NODE_TEXELS = 3 + (2 * WRAP_SECTORS) / 4;
 const PROFILE_TEXELS = 2 + WRAP_NODES * NODE_TEXELS;
 
@@ -101,7 +103,7 @@ void wearSolve() {
   }
   int row = int(-wearFit[1].w) - 1;
   vec4 box = wearTexel(row, 0);
-  vec2 scaled = wearTexel(row, 1).xy;
+  vec3 scaled = wearTexel(row, 1).xyz;
   float t = q.y / box.y + 0.5;
   float along = clamp(t, 0.0, 1.0);
   float f = along * float(${WRAP_NODES - 1});
@@ -131,11 +133,11 @@ void wearSolve() {
     mix(wearRadius(row, b, j), wearRadius(row, b, j1), v),
     w
   ) + scaled.x;
-  float radius = rho >= skin ? surface + (rho - skin) * scaled.y : rho * surface / skin;
+  float radius = (rho >= skin ? surface + (rho - skin) * scaled.y : rho * surface / skin) * scaled.z;
   vec3 rest = centre + radius * (cos(theta) * x + sin(theta) * z);
   // A normal scales against each stretch of the wrap: out from the chain, around it and along it.
   vec2 across = vec2(cos(theta), sin(theta));
-  float outward = rho >= skin ? scaled.y : surface / skin;
+  float outward = (rho >= skin ? scaled.y : surface / skin) * scaled.z;
   float sideways = rho > 1e-6 ? radius / rho : outward;
   float radial = dot(n.xz, across) / outward;
   float tangential = dot(n.xz, vec2(-across.y, across.x)) / sideways;
@@ -179,7 +181,7 @@ export class ProfileRows {
     const data = this.uniform.value.image.data as Float32Array;
     const put = (texel: number, values: readonly number[]) => data.set(values, (row * PROFILE_TEXELS + texel) * 4);
     put(0, [...fit.size, profile.length]);
-    put(1, [fit.wrap!.clearance / scale, 1 / scale, 0, 0]);
+    put(1, [fit.wrap!.clearance / scale, 1 / scale, wrapLift(fit), 0]);
     profile.nodes.forEach(({ centre, frame, bone, radii }, k) => {
       const at = 2 + k * NODE_TEXELS;
       put(at, [...centre, bone]);
@@ -209,48 +211,23 @@ export class ProfileRows {
 
 type Attribute = BufferAttribute | InterleavedBufferAttribute;
 
-type Triangle = readonly [number, number, number];
-// Enough halvings for a face spanning the whole chain; an edge through the axis never settles otherwise.
-const MAX_SPLITS = 6;
-
-/** Splits a triangle's marked edges at their shared midpoints, keeping its winding. */
-const split = ([a, b, c]: Triangle, marked: readonly boolean[], mid: (i: number, j: number) => number): Triangle[] => {
-  const count = marked.filter(Boolean).length;
-  if (count === 0) {
-    return [[a, b, c]];
-  }
-  if (count === 3) {
-    const [ab, bc, ca] = [mid(a, b), mid(b, c), mid(c, a)];
-    return [
-      [a, ab, ca],
-      [ab, b, bc],
-      [ca, bc, c],
-      [ab, bc, ca],
-    ];
-  }
-  // Turn the corners so (p, q) is marked and, when two are, (r, p) is the one left whole.
-  const corners = [a, b, c];
-  const start = count === 1 ? marked.indexOf(true) : (marked.indexOf(false) + 1) % 3;
-  const [p, q, r] = [corners[start]!, corners[(start + 1) % 3]!, corners[(start + 2) % 3]!];
-  const pq = mid(p, q);
-  if (count === 1) {
-    return [
-      [p, pq, r],
-      [pq, q, r],
-    ];
-  }
-  const qr = mid(q, r);
-  return [
-    [pq, q, qr],
-    [p, pq, qr],
-    [p, qr, r],
-  ];
+// The widest angle three directions around the chain span: the circle less its largest empty gap.
+const wedge = (angles: readonly number[]) => {
+  const [a, b, c] = [...angles].sort((p, r) => p - r) as [number, number, number];
+  return 2 * Math.PI - Math.max(b - a, c - b, 2 * Math.PI - (c - a));
 };
 
+/** A plane a wrapped face is cut along: `normal · q = offset` in the fit box's own frame. */
+interface Cut {
+  readonly normal: readonly [number, number, number];
+  readonly offset: number;
+}
+
 /**
- * Splits the faces a wrap bends until no edge spans more than one profile node along the chain or one sector
- * around it, so the garment follows the profile at its own resolution and no finer. Whether an edge splits
- * depends on the edge alone, so faces sharing it stay joined.
+ * Cuts the faces a wrap bends where they cross the profile's node planes, so each piece lies between two nodes and
+ * bends with their carriers alone; and cuts a face spanning more than the angle between two of `wrapRays` around the
+ * chain along the rays it crosses, so no piece is wider than the wrap's lift holds clear of the body. A shared edge
+ * carries every cut either of its faces makes, so the faces stay joined.
  */
 export const tessellate = (geometry: BufferGeometry, { local, fit }: Pick<WrappedPart, 'local' | 'fit'>) => {
   const position = geometry.getAttribute('position');
@@ -264,50 +241,130 @@ export const tessellate = (geometry: BufferGeometry, { local, fit }: Pick<Wrappe
   const q = Array.from({ length: position.count }, (_, i) =>
     new Vector3().fromBufferAttribute(position, i).applyMatrix4(local),
   );
-  const along = fit.size[1] / (WRAP_NODES - 1);
-  const around = (Math.PI * (fit.size[0] + fit.size[2])) / 2 / WRAP_SECTORS;
-  const long = (i: number, j: number) => {
-    const [a, b] = [q[i]!, q[j]!];
-    const turn = Math.abs(((Math.atan2(a.z, a.x) - Math.atan2(b.z, b.x) + 3 * Math.PI) % (2 * Math.PI)) - Math.PI);
-    const reach = Math.max(Math.hypot(a.x, a.z), Math.hypot(b.x, b.z));
-    return Math.abs(a.y - b.y) > along || turn * reach > around;
+  const [, sy] = fit.size;
+  const touch = sy * 1e-6;
+  const nodes: Cut[] = Array.from({ length: WRAP_NODES }, (_, k) => ({
+    normal: [0, 1, 0],
+    offset: (k / (WRAP_NODES - 1) - 0.5) * sy,
+  }));
+  // Whole planes through the chain, each holding two opposite rays.
+  const turns = wrapRays(fit);
+  const span = (2 * Math.PI) / turns;
+  const rays: Cut[] = Array.from({ length: turns / 2 }, (_, i) => {
+    const angle = span * i;
+    return { normal: [-Math.sin(angle), 0, Math.cos(angle)], offset: 0 };
+  });
+  const cuts = [...nodes, ...rays];
+  const side = (i: number, c: number) => {
+    const { normal, offset } = cuts[c]!;
+    const d = normal[0] * q[i]!.x + normal[1] * q[i]!.y + normal[2] * q[i]!.z - offset;
+    return Math.abs(d) <= touch ? 0 : Math.sign(d);
   };
-  const midpoints = new Map<string, number>();
-  const mid = (i: number, j: number) => {
-    const key = i < j ? `${i},${j}` : `${j},${i}`;
-    if (!midpoints.has(key)) {
-      midpoints.set(key, q.length);
-      q.push(q[i]!.clone().lerp(q[j]!, 0.5));
-      attributes.forEach(([, { itemSize }], n) => {
-        const v = values[n]!;
-        for (let c = 0; c < itemSize; c++) {
-          v.push((v[i * itemSize + c]! + v[j * itemSize + c]!) / 2);
+  const crosses = (i: number, j: number, c: number) => side(i, c) * side(j, c) < 0;
+  const key = (i: number, j: number) => (i < j ? `${i},${j}` : `${j},${i}`);
+  const points = new Map<string, number>();
+  // Where the edge from `i` to `j` meets cut `c`, worked from its lower index so both faces of an edge agree.
+  const point = (i: number, j: number, c: number) => {
+    const name = `${key(i, j)},${c}`;
+    if (!points.has(name)) {
+      const [a, b] = i < j ? [i, j] : [j, i];
+      const { normal, offset } = cuts[c]!;
+      const n = new Vector3(...normal);
+      const s = (offset - n.dot(q[a]!)) / n.dot(q[b]!.clone().sub(q[a]!));
+      points.set(name, q.length);
+      q.push(q[a]!.clone().lerp(q[b]!, s));
+      attributes.forEach(([, { itemSize }], m) => {
+        const v = values[m]!;
+        for (let k = 0; k < itemSize; k++) {
+          v.push(v[a * itemSize + k]! * (1 - s) + v[b * itemSize + k]! * s);
         }
       });
     }
-    return midpoints.get(key)!;
+    return points.get(name)!;
   };
   const groups = geometry.groups.length > 0 ? geometry.groups : [{ start: 0, count: index.count, materialIndex: 0 }];
+  const faces = groups.map((group) =>
+    Array.from({ length: Math.floor(group.count / 3) }, (_, f) =>
+      [0, 1, 2].map((k) => index.getX(group.start + 3 * f + k)),
+    ),
+  );
+  // The cuts each face makes, and every cut either face of an edge makes on it.
+  const made = faces.map((group) =>
+    group.map((corners) => {
+      const wide = wedge(corners.map((i) => Math.atan2(q[i]!.z, q[i]!.x))) > span;
+      const crossed = (c: number) => corners.some((i, n) => crosses(i, corners[(n + 1) % 3]!, c));
+      return cuts.flatMap((_, c) => ((c < nodes.length || wide) && crossed(c) ? [c] : []));
+    }),
+  );
+  const marked = new Map<string, Set<number>>();
+  faces.forEach((group, g) => {
+    group.forEach((corners, f) => {
+      corners.forEach((i, n) => {
+        const j = corners[(n + 1) % 3]!;
+        const on = marked.get(key(i, j)) ?? new Set<number>();
+        for (const c of made[g]![f]!) {
+          if (crosses(i, j, c)) {
+            on.add(c);
+          }
+        }
+        marked.set(key(i, j), on);
+      });
+    });
+  });
+  // Splits a convex outline along cut `c`; a corner on the cut belongs to both sides.
+  const split = (outline: readonly number[], c: number): number[][] => {
+    const sides = outline.map((i) => side(i, c));
+    if (sides.every((s) => s >= 0) || sides.every((s) => s <= 0)) {
+      return [[...outline]];
+    }
+    const halves: [number[], number[]] = [[], []];
+    outline.forEach((i, n) => {
+      const j = outline[(n + 1) % outline.length]!;
+      if (sides[n]! >= 0) {
+        halves[0].push(i);
+      }
+      if (sides[n]! <= 0) {
+        halves[1].push(i);
+      }
+      if (crosses(i, j, c)) {
+        const m = point(i, j, c);
+        halves[0].push(m);
+        halves[1].push(m);
+      }
+    });
+    return halves;
+  };
+  const area = (a: number, b: number, c: number) =>
+    q[b]!.clone().sub(q[a]!).cross(q[c]!.clone().sub(q[a]!)).lengthSq() > touch ** 4;
+  // Fans a convex outline from the corner that leaves the fewest flat triangles, keeping its winding.
+  const fan = (outline: readonly number[]) => {
+    const from = (start: number) =>
+      outline.slice(2).map((_, n) => {
+        const at = (k: number) => outline[(start + k) % outline.length]!;
+        return [at(0), at(n + 1), at(n + 2)];
+      });
+    const flat = (start: number) => from(start).filter(([a, b, c]) => !area(a!, b!, c!)).length;
+    const best = outline.reduce((p, _, start) => (flat(start) < flat(p) ? start : p), 0);
+    return from(best).flat();
+  };
   const result = new BufferGeometry();
   const out: number[] = [];
-  for (const group of groups) {
-    let faces: Triangle[] = [];
-    for (let k = group.start; k + 2 < group.start + group.count; k += 3) {
-      faces.push([index.getX(k), index.getX(k + 1), index.getX(k + 2)]);
-    }
-    for (let pass = 0; pass < MAX_SPLITS; pass++) {
-      const next = faces.flatMap((f) => split(f, [long(f[0], f[1]), long(f[1], f[2]), long(f[2], f[0])], mid));
-      if (next.length === faces.length) {
-        break;
-      }
-      faces = next;
-    }
+  faces.forEach((group, g) => {
     const start = out.length;
-    out.push(...faces.flat());
+    group.forEach((corners, f) => {
+      const outline = corners.flatMap((i, n) => {
+        const j = corners[(n + 1) % 3]!;
+        const along = [...marked.get(key(i, j))!].map((c) => point(i, j, c));
+        const at = (m: number) => q[m]!.distanceToSquared(q[i]!);
+        return [i, ...along.sort((a, b) => at(a) - at(b))];
+      });
+      const pieces = made[g]![f]!.reduce((all, c) => all.flatMap((piece) => split(piece, c)), [outline]);
+      out.push(...pieces.filter((piece) => piece.length >= 3).flatMap(fan));
+    });
     if (geometry.groups.length > 0) {
-      result.addGroup(start, out.length - start, group.materialIndex);
+      result.addGroup(start, out.length - start, groups[g]!.materialIndex);
     }
-  }
+  });
   attributes.forEach(([name, { itemSize }], n) => {
     result.setAttribute(name, new Float32BufferAttribute(values[n]!, itemSize));
   });

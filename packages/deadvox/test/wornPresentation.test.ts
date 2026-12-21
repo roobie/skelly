@@ -1,21 +1,30 @@
-import { buildRegistry, type FigureDef, type ItemDef } from '@skelly/engine/content';
+import { actorFigure, buildRegistry, type FigureDef, type ItemDef } from '@skelly/engine/content';
 import { fittedSoleLift } from '@skelly/engine/internal/core/actorWearFit.ts';
 import { Inventory, toggleLight } from '@skelly/engine/inventory';
-import { actorWearProfile, type CrowdFit, readyMeleePose, wearReference, wrapPoint } from '@skelly/engine/pose';
+import {
+  actorWearProfile,
+  type CrowdFit,
+  readyMeleePose,
+  wearReference,
+  wornFigureFit,
+  wrapPoint,
+} from '@skelly/engine/pose';
 import { makeScale, type Vec3 } from '@skelly/engine/world';
-import { cachedWearFit, type FitBody } from '@skelly/presentation/internal/render/crowdWearFit.ts';
+import { cachedWearFit, type FitBody, type WrappedPart } from '@skelly/presentation/internal/render/crowdWearFit.ts';
 import { CrowdWorn } from '@skelly/presentation/internal/render/crowdWorn.ts';
-import { dollReference, dollTriangles } from '@skelly/presentation/internal/render/crowdWrap.ts';
+import { dollReference, dollTriangles, tessellate } from '@skelly/presentation/internal/render/crowdWrap.ts';
 import { Flashlight } from '@skelly/presentation/internal/render/flashlight.ts';
 import { HeldPresentation } from '@skelly/presentation/internal/render/heldPresentation.ts';
 import type { ItemLook } from '@skelly/presentation/internal/render/itemLook.ts';
 import { FIGURE_PIVOT, type PlayerFigurePose } from '@skelly/presentation/internal/render/playerFigure.ts';
 import { PLAYER_SELF_MASK_LAYER } from '@skelly/presentation/internal/render/shadowFlags.ts';
+import { wornEntries, wornModelIds, wornPart } from '@skelly/presentation/internal/render/wornModels.ts';
 import { HeldItems, type ModelLibrary, PlayerMeshes } from '@skelly/presentation/render';
 import {
   BackSide,
   Box3,
   BoxGeometry,
+  type BufferGeometry,
   DataTexture,
   FrontSide,
   Group,
@@ -29,6 +38,7 @@ import {
   Vector3,
 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
+import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
 import { loadFigureModels } from './figureModels.ts';
 import { createPlayerBody } from './playerFixture.ts';
@@ -178,6 +188,44 @@ const hunchedTrunk = () => {
   return { body, ids, gap };
 };
 
+// Barycentric weights over a face: its corners, points along its edges and inside it.
+const STEPS = 4;
+const facePoints = Array.from({ length: STEPS + 1 }, (_a, a) =>
+  Array.from({ length: STEPS + 1 - a }, (_b, b) => [a / STEPS, b / STEPS, (STEPS - a - b) / STEPS]),
+).flat();
+
+/**
+ * How far each point of a wrapped mesh's outer cloth stands inside the body. A face is flat between its wrapped
+ * corners, so each point of it is measured on the smooth wrap's line out from the chain through the same point of
+ * the source face, where the body's radius is known. A face past the chain's ends or through the doll's skin is not
+ * outer cloth.
+ */
+const outerSinks = (geometry: BufferGeometry, wrap: WrappedPart, scale: number) => {
+  const place = (q: Vector3) => wrapPoint(wrap, wrap.fit, scale, q.toArray());
+  const split = tessellate(geometry, wrap);
+  const position = split.getAttribute('position');
+  const index = split.index!;
+  const source = Array.from({ length: position.count }, (_, i) =>
+    new Vector3().fromBufferAttribute(position, i).applyMatrix4(wrap.local),
+  );
+  const placed = source.map((q) => new Vector3(...place(q).position));
+  const sinks: number[] = [];
+  for (let f = 0; f < index.count; f += 3) {
+    const corners = [0, 1, 2].map((k) => index.getX(f + k));
+    const blend = (of: readonly Vector3[], at: readonly number[]) =>
+      corners.reduce((sum, i, k) => sum.addScaledVector(of[i]!, at[k]!), new Vector3());
+    const points = facePoints.map((at) => ({ q: blend(source, at), flat: blend(placed, at) }));
+    const smooth = points.map(({ q }) => place(q));
+    if (points.every(({ q }, n) => smooth[n]!.relief >= 0 && Math.abs(q.y) <= wrap.fit.size[1] / 2)) {
+      points.forEach(({ flat }, n) => {
+        const { body, centre, out } = smooth[n]!;
+        sinks.push(body - flat.sub(new Vector3(...centre)).dot(new Vector3(...out)));
+      });
+    }
+  }
+  return sinks;
+};
+
 describe('crowd wear', () => {
   const fit: CrowdFit = { bones: ['limb'], axis: 'up', centre: [0, 0, 0], size: [1, 1, 1] };
   const figureBody = (seed: number, voxelSize: number): FitBody & { seed: number } => ({
@@ -306,6 +354,44 @@ describe('crowd wear', () => {
     expect(Math.max(...gaps)).toBeLessThanOrEqual(clearance + voxelSize);
     // The load turns with the curled back: its own depth stands out from the body, not into it.
     expect(Math.min(...outward)).toBeGreaterThan(depth - voxelSize);
+  });
+
+  // The layered outfit wears the jacket and jeans as they are worn alone, under a vest that wraps too.
+  it('keeps every flat face of outer cloth outside the body of each wearer', async () => {
+    const figures = stackActorFigureFiles(base);
+    const items = ['jacket', 'utility_vest', 'jeans', 'rubber_boots', 'school_backpack', 'baseball_cap'];
+    const inventory = new Inventory(base);
+    const worn = Object.fromEntries(items.map((id) => [base.items.get(id)!.wearable!.slot, inventory.create(id)]));
+    const models = await loadFigureModels(base, 'player', wornModelIds(base, worn));
+    const under = wornFigureFit(base, worn);
+    for (const [type, seed] of [
+      ['shambler', 7],
+      ['brute_shambler', 5],
+      ['runner', 6],
+    ] as const) {
+      const { body } = actorFigure(figures, base.actors.get(type)!, seed);
+      const sinks: number[][] = [];
+      for (const [slot, item] of Object.entries(worn)) {
+        for (const { entry, look } of wornEntries(base, item, under)) {
+          const bound = base.wearSlots.get(slot)!.crowdFit?.[entry.frame];
+          const reference = bound?.wrap && dollReference(models, bound);
+          const wrap = bound && reference && cachedWearFit(body, bound, entry, { reference })?.wrap;
+          const model = wrap && wornPart(models, look, base);
+          model?.updateMatrixWorld(true);
+          model?.traverseVisible((node) => {
+            if (wrap && node instanceof Mesh) {
+              sinks.push(outerSinks(node.geometry.clone().applyMatrix4(node.matrixWorld), wrap, body.scale));
+            }
+          });
+        }
+      }
+      const all = sinks.flat();
+      expect(all.length, `${type} ${seed}`).toBeGreaterThan(0);
+      expect(
+        all.reduce((p, s) => Math.max(p, s)),
+        `${type} ${seed}`,
+      ).toBeLessThanOrEqual(0);
+    }
   });
 
   const setup = (worn = fit, figureModels = [segment]) => {

@@ -39,7 +39,9 @@ export {
   WRAP_NODES,
   WRAP_SECTORS,
   wearReference,
+  wrapLift,
   wrapPoint,
+  wrapRays,
 } from './core/actorWearFit.ts';
 export { adsCameraEye } from './core/adsView.ts';
 export {

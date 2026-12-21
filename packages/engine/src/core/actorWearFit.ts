@@ -330,6 +330,32 @@ export interface WearSurface {
 }
 
 /**
+ * The share of the clearance the wrap's lift may take. The rest is left for the body's blend between two nodes and
+ * two sectors, which bows when its four corners stand out unevenly; a flat piece cuts under that bow, and no lift
+ * follows it.
+ */
+const WRAP_LIFT_SHARE = 1 / 4;
+
+/**
+ * How many rays around the chain a wrapped garment's faces are cut along, evenly spaced: every sector ray, where the
+ * body's blend kinks, and as many between as keep the wrap's lift on the fit box's reach within `WRAP_LIFT_SHARE`
+ * of the clearance. The box's reach stands for every wearer, so one cut copy serves the whole crowd.
+ */
+export const wrapRays = (fit: CrowdFit) => {
+  const [sx, , sz] = fit.size;
+  const reach = Math.hypot(sx, sz) / 2;
+  const half = Math.acos(reach / (reach + WRAP_LIFT_SHARE * fit.wrap!.clearance));
+  return WRAP_SECTORS * Math.ceil(Math.PI / half / WRAP_SECTORS);
+};
+
+/**
+ * How far out the wrap stands each vertex, as a factor of its distance from the chain. A face is flat between its
+ * wrapped corners, so across the angle between two rays it cuts the chord of the curve they stand on; standing the
+ * corners out by the secant of half that angle keeps the chord's middle on the curve, on any wearer.
+ */
+export const wrapLift = (fit: CrowdFit) => 1 / Math.cos(Math.PI / wrapRays(fit));
+
+/**
  * Where a point of the box-centred reference garment lands. The crowd vertex shader repeats this; see
  * `packages/presentation/src/render/crowdWrap.ts`, `WRAP_VERTEX_DECLARATIONS`.
  */
@@ -355,12 +381,18 @@ export const wrapPoint = ({ profile, reference }: WearSurface, fit: CrowdFit, sc
   const v = g - Math.floor(g);
   const ring = (radii: readonly number[]) => radii[j]! * (1 - v) + radii[(j + 1) % WRAP_SECTORS]! * v;
   const skin = ring(reference[k]!) * (1 - w) + ring(reference[k + 1]!) * w;
-  const surface = ring(n0.radii) * (1 - w) + ring(n1.radii) * w + fit.wrap!.clearance / scale;
+  const body = ring(n0.radii) * (1 - w) + ring(n1.radii) * w;
+  const surface = body + fit.wrap!.clearance / scale;
   // Outside the doll's skin the authored relief keeps its metres; inside it, a collar or hem scales with the body.
-  const radius = rho >= skin ? surface + (rho - skin) / scale : (rho * surface) / skin;
+  const radius = (rho >= skin ? surface + (rho - skin) / scale : (rho * surface) / skin) * wrapLift(fit);
   const out = add(times(x, Math.cos(theta)), times(z, Math.sin(theta)));
   return {
     position: add(centre, times(out, radius)),
+    /** The chain under this point, and the body's radius around it there. */
+    centre,
+    body,
+    /** How far the reference point stands out of the doll's skin; negative inside it. */
+    relief: rho - skin,
     /** Away from the chain, through this point. */
     out,
     // Columns x, y, z, as the box fit's `basis`, so a rigid load turns with the wrapped surface.
