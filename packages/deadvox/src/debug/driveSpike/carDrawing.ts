@@ -1,8 +1,15 @@
-import { beamPose, type DriveInput, type SuspensionBeam } from '@skelly/engine/vehicles';
+import { beamPose, type SuspensionBeam } from '@skelly/engine/vehicles';
 import { type Motion, poseAt, type Rigid } from '@skelly/motion/motion';
 import type { VehicleCarry } from '@skelly/presentation/debug';
 import { Matrix4, Quaternion, Vector3 } from 'three';
-import { type CarModel, type GaugeReading, gaugeClock, type ParkedPlacement, pedalClock } from './carModel.ts';
+import {
+  type CarModel,
+  type GaugeReading,
+  gaugeClock,
+  type ParkedPlacement,
+  type PedalReading,
+  pedalClock,
+} from './carModel.ts';
 import type { WheelPose } from './driveInput.ts';
 import type { Placement } from './poseTrail.ts';
 
@@ -109,8 +116,7 @@ const beamsByPart = (beams: readonly SuspensionBeam[]): ReadonlyMap<string, Susp
 export interface CabState {
   /** The steering the contact model last applied (`SpikeWorld.appliedSteer`). */
   readonly steer: number;
-  /** What the driver asks of the car, which presses the pedals. */
-  readonly input: DriveInput;
+  readonly pedals: PedalReading;
   readonly gauges: GaugeReading;
 }
 
@@ -156,7 +162,7 @@ export const carryOf = (
       return (cab: CabState) => posed.poseAt(clockOf(part, cab));
     };
   const instruments = [
-    ...pedals.map(moving((pedal, { input }) => pedalClock(pedal, input))),
+    ...pedals.map(moving((pedal, cab) => pedalClock(pedal, cab.pedals))),
     ...gauges.map(moving((gauge, { gauges: reading }) => gaugeClock(gauge, reading))),
   ];
   const suspension = Array.from(beamsByPart(beams), ([id, group]) => ({ ids: [id, ...group[0]!.riders], group }));

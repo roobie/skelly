@@ -2,7 +2,6 @@ import { driverSeatOf } from '@skelly/engine/vehicles';
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { carryOf } from '../src/debug/driveSpike/carDrawing.ts';
-import { IDLE_INPUT } from '../src/debug/driveSpike/driveInput.ts';
 import { driverSeatAt } from '../src/debug/driveSpike/driverSeat.ts';
 import { PoseTrail } from '../src/debug/driveSpike/poseTrail.ts';
 import type { CarPose } from '../src/debug/driveSpike/spikeWorld.ts';
@@ -50,7 +49,9 @@ describe('the driver seat of a driven car', () => {
         const seat = driverSeatAt(hips, drawn);
         const carried = parkedHips
           .clone()
-          .applyMatrix4(carry(drawn, [], { steer: 0, input: IDLE_INPUT, gauges: { speed: 0 } }).body);
+          .applyMatrix4(
+            carry(drawn, [], { steer: 0, pedals: { clutch: 0, brake: 0, throttle: 0 }, gauges: { speed: 0 } }).body,
+          );
         const turn = new Quaternion(...seat.rotation);
         const label = `${blueprint} at share ${share}`;
 

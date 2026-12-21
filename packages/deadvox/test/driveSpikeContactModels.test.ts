@@ -1237,7 +1237,8 @@ describe('a raycast car that has left the ground', () => {
   const dropMetres = 3;
   const airborneSeconds = 0.4;
 
-  it('spins its driven wheels up under the throttle while its undriven wheels do not', () => {
+  /** A car dropped from on high with the throttle held until it has fallen for `airborneSeconds`. */
+  const fallingUnderThrottle = () => {
     const [car] = extremes();
     const spike = new SpikeWorld({ api, source: sourceOf(FLAT), surface: 'voxels' });
     spike.addCar(car!.model, { ...car!.placement, yaw: 0 }, dropMetres, CONTACT_MODELS.raycast);
@@ -1245,6 +1246,20 @@ describe('a raycast car that has left the ground', () => {
     for (let tick = 0; tick < airborneSeconds / STEP_SECONDS; tick++) {
       spike.step();
     }
+    return { car, spike };
+  };
+
+  it('shows its spinning wheels on the speedometer, though it does not move along its nose', () => {
+    const { spike } = fallingUnderThrottle();
+    const { x, z } = spike.carPose()!.velocity;
+    const shown = spike.speedometerSpeed();
+    spike.dispose();
+    expect(Math.hypot(x, z), 'falling straight down').toBeLessThan(0.1);
+    expect(shown).toBeGreaterThan(1);
+  });
+
+  it('spins its driven wheels up under the throttle while its undriven wheels do not', () => {
+    const { car, spike } = fallingUnderThrottle();
     const poses = spike.wheelPoses();
     spike.dispose();
     expect(

@@ -13,7 +13,14 @@ import type { VehicleCarry } from '@skelly/presentation/debug';
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { type CabState, carryOf } from '../src/debug/driveSpike/carDrawing.ts';
-import { type CarModel, gaugesOf, pedalsOf, steeringWheelsOf } from '../src/debug/driveSpike/carModel.ts';
+import {
+  type CarModel,
+  gaugesOf,
+  type PedalReading,
+  pedalReadingOf,
+  pedalsOf,
+  steeringWheelsOf,
+} from '../src/debug/driveSpike/carModel.ts';
 import { DRIVE_CAMERA_MODES, DriveCamera, type DriveCameraMode } from '../src/debug/driveSpike/driveCamera.ts';
 import { IDLE_INPUT, STRAIGHT_AHEAD } from '../src/debug/driveSpike/driveInput.ts';
 import { sinCosOf } from '../src/debug/driveSpike/exactTrig.ts';
@@ -317,9 +324,9 @@ describe('car drawing', () => {
     },
   ];
   const car = { wheels, beams: [], steeringWheels: [], pedals: [], gauges: [] };
-  const cab = (steer: number, input: Partial<DriveInput> = {}, speed = 0): CabState => ({
+  const cab = (steer: number, pedals: Partial<PedalReading> = {}, speed = 0): CabState => ({
     steer,
-    input: { ...IDLE_INPUT, ...input },
+    pedals: { clutch: 0, brake: 0, throttle: 0, ...pedals },
     gauges: { speed },
   });
   const parked = { position: [20, 4, 7] as const, yaw: 1.1 };
@@ -402,14 +409,18 @@ describe('car drawing', () => {
   });
   const pin = new Vector3(0, 1, 1);
   const tip = new Vector3(0, 1, 1.5);
-  /** Where the carry draws `tip` of part `id`, as an angle in degrees about the hinge from where it rests. */
+  /**
+   * Where the carry draws `tip` of part `id`, as an angle in degrees about the hinge from where it rests: positive the
+   * way the hinge opens, and negative against it, so a part posed past either end of a travel under half a turn shows.
+   */
   const tipDegrees = (posed: VehicleCarry, id: string): number => {
     const moved = parkedPoint(tip).applyMatrix4(posed.parts.get(id)!).sub(parkedPoint(pin));
     const rest = parkedPoint(tip).sub(parkedPoint(pin));
-    return (moved.angleTo(rest) * 180) / Math.PI;
+    const hingeAxis = parkedPoint(pin.clone().add(new Vector3(1, 0, 0))).sub(parkedPoint(pin));
+    return (Math.atan2(hingeAxis.dot(rest.clone().cross(moved)), rest.dot(moved)) * 180) / Math.PI;
   };
 
-  it('presses each pedal with its own control, from rest with no input to pressed with full input', () => {
+  it('presses each pedal as far down as its own reading, from rest at none to pressed when floored', () => {
     const pressing = {
       stops: [
         { name: 'rest', clock: 0 },
@@ -423,8 +434,8 @@ describe('car drawing', () => {
       { id: 'flap', capabilities: [], motion: hinged(40, pressing.stops) },
     ]);
     const carry = carryOf(parked, { ...car, pedals });
-    const at = (input: Partial<DriveInput>) => {
-      const posed = carry(drawn, [], cab(0, input));
+    const at = (reading: Partial<PedalReading>) => {
+      const posed = carry(drawn, [], cab(0, reading));
       return Object.fromEntries(['brake', 'throttle', 'clutch'].map((id) => [id, tipDegrees(posed, id)]));
     };
 
@@ -435,12 +446,28 @@ describe('car drawing', () => {
     const floored = at({ brake: 1, throttle: 1 });
     expect(floored.brake).toBeCloseTo(25, CLOSE);
     expect(floored.throttle).toBeCloseTo(15, CLOSE);
+    expect(floored.clutch).toBeCloseTo(0, CLOSE);
     const halfBrake = at({ brake: 0.5 });
     expect(halfBrake.brake).toBeCloseTo(12.5, CLOSE);
     expect(halfBrake.throttle).toBeCloseTo(0, CLOSE);
+    const clutchOut = at({ clutch: 1 });
+    expect(clutchOut.clutch).toBeCloseTo(30, CLOSE);
+    expect(clutchOut.brake).toBeCloseTo(0, CLOSE);
   });
 
-  it('stands a needle at what its dial shows of the car’s speed, on its stops beyond the dial’s range', () => {
+  it('holds the clutch pedal down as far as the drive has the clutch out, and up on a build with no drive', () => {
+    const drive = { gear: 2, revs: 2000, stalled: false, torques: [] };
+    expect(pedalReadingOf(IDLE_INPUT, { ...drive, clutchEngagement: 0 }).clutch).toBe(1);
+    expect(pedalReadingOf(IDLE_INPUT, { ...drive, clutchEngagement: 0.25 }).clutch).toBe(0.75);
+    expect(pedalReadingOf(IDLE_INPUT, { ...drive, clutchEngagement: 1 }).clutch).toBe(0);
+    expect(pedalReadingOf(IDLE_INPUT, undefined).clutch).toBe(0);
+    expect(pedalReadingOf({ ...IDLE_INPUT, brake: 0.4, throttle: 0.6 }, undefined)).toMatchObject({
+      brake: 0.4,
+      throttle: 0.6,
+    });
+  });
+
+  it('stands a needle at what its dial shows of the car’s speed, on its stops beyond either end of the dial', () => {
     const indicates = {
       quantity: 'speed',
       unit: 'km/h',
@@ -450,18 +477,19 @@ describe('car drawing', () => {
       ],
     } as const;
     const gauges = gaugesOf([
-      { id: 'needle', motion: hinged(270, INDICATION_STOPS), indicates },
+      { id: 'needle', motion: hinged(160, INDICATION_STOPS), indicates },
       { id: 'flap', motion: hinged(40, INDICATION_STOPS) },
     ]);
     const carry = carryOf(parked, { ...car, gauges });
-    const needleAt = (metresPerSecond: number) => tipDegrees(carry(drawn, [], cab(0, {}, metresPerSecond)), 'needle');
+    const needleAt = (kilometresPerHour: number) =>
+      tipDegrees(carry(drawn, [], cab(0, {}, kilometresPerHour / 3.6)), 'needle');
 
     expect(gauges.map(({ fittingId }) => fittingId)).toEqual(['needle']);
     expect(needleAt(0)).toBeCloseTo(0, CLOSE);
-    // 60 km/h is half the dial, 135 degrees round.
-    expect(needleAt(60 / 3.6)).toBeCloseTo(135, CLOSE);
-    // Past full scale the needle rests on its stop at 270 degrees, 90 short of a full turn from rest.
-    expect(needleAt(200 / 3.6)).toBeCloseTo(90, CLOSE);
+    expect(needleAt(60), 'half the dial').toBeCloseTo(80, CLOSE);
+    expect(needleAt(90), 'three quarters of it').toBeCloseTo(120, CLOSE);
+    expect(needleAt(200), 'past full scale').toBeCloseTo(160, CLOSE);
+    expect(needleAt(-20), 'astern').toBeCloseTo(0, CLOSE);
   });
 
   it('draws a solid axle, and what rides on it, through both its wheels’ hubs', () => {

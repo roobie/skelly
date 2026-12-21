@@ -6,6 +6,7 @@ import {
   buildDrive,
   type DriveInput,
   type DrivePlan,
+  type DriveReading,
   drivePlanOf,
   PEDAL_CONTROLS,
   type PedalControl,
@@ -18,7 +19,7 @@ import {
   type WheelBrake,
   yawForFacing,
 } from '@skelly/engine/vehicles';
-import { indicatedClock, type QUANTITY_UNITS, type Quantity } from '@skelly/motion/indication';
+import { type Indication, indicatedClock, type QUANTITY_UNITS, type Quantity } from '@skelly/motion/indication';
 import { type Motion, stopClock } from '@skelly/motion/motion';
 
 type Vec3 = readonly [number, number, number];
@@ -127,26 +128,42 @@ export const pedalsOf = (placed: readonly Pick<PlacedFitting, 'id' | 'capabiliti
       : [];
   });
 
-/** How far the driver presses the pedal of `control`, from 0 released to 1 floored. */
-const pressing = (control: PedalControl, { brake, throttle }: DriveInput): number => {
+/** How far each pedal is down, from 0 released to 1 floored. */
+export interface PedalReading {
+  readonly clutch: number;
+  readonly brake: number;
+  readonly throttle: number;
+}
+
+/**
+ * The pedals as the driver's `input` and the `drive` leave them. The clutch works itself, so its pedal shows how far
+ * the drive has the clutch out, and a build with no drive has it up.
+ */
+export const pedalReadingOf = ({ brake, throttle }: DriveInput, drive: DriveReading | undefined): PedalReading => ({
+  clutch: 1 - (drive?.clutchEngagement ?? 1),
+  brake,
+  throttle,
+});
+
+/** How far `pedals` has the pedal of `control` down. */
+const pressing = (control: PedalControl, pedals: PedalReading): number => {
   switch (control) {
     case 'brake_control':
-      return brake;
+      return pedals.brake;
     case 'throttle_control':
-      return throttle;
+      return pedals.throttle;
     case 'clutch_control':
-      // The clutch works itself (`packages/engine/src/core/vehicleDriveline.ts`, `Powertrain`), so no driver presses it.
-      return 0;
+      return pedals.clutch;
     default: {
       const unhandled: never = control;
-      throw new Error(`No input presses ${String(unhandled)}`);
+      throw new Error(`No pedal reading for ${String(unhandled)}`);
     }
   }
 };
 
-/** The clock that poses `pedal` as `input` presses it, beyond neither end of its travel. */
-export const pedalClock = ({ control, rest, pressed }: CarModel['pedals'][number], input: DriveInput): number =>
-  rest + Math.min(1, Math.max(0, pressing(control, input))) * (pressed - rest);
+/** The clock that poses `pedal` as far down as `pedals` has it, beyond neither end of its travel. */
+export const pedalClock = ({ control, rest, pressed }: CarModel['pedals'][number], pedals: PedalReading): number =>
+  rest + Math.min(1, Math.max(0, pressing(control, pedals))) * (pressed - rest);
 
 /** What the car shows on its gauges, each quantity in its SI unit: speed in metres a second. */
 export type GaugeReading = { readonly [Q in Quantity]: number };
@@ -156,21 +173,27 @@ const DIAL_UNITS: { readonly [Q in Quantity]: Readonly<Record<(typeof QUANTITY_U
   speed: { 'km/h': 3.6 },
 };
 
+/** How many of the unit `indicates` is printed in make one of its quantity's SI unit. */
+const dialPerSi = ({ quantity, unit }: Indication): number => {
+  const perSi = (DIAL_UNITS[quantity] as Readonly<Record<string, number>>)[unit];
+  if (perSi === undefined) {
+    throw new Error(`No dial unit ${unit} for ${quantity}, which validation requires`);
+  }
+  return perSi;
+};
+
 /**
  * The parts of a build that show a value, picked by what they show and not by which part they are.
  * @internal Exported for tests.
  */
 export const gaugesOf = (placed: readonly Pick<PlacedFitting, 'id' | 'motion' | 'indicates'>[]) =>
-  placed.flatMap(({ id, motion, indicates }) => (motion && indicates ? [{ fittingId: id, motion, indicates }] : []));
+  placed.flatMap(({ id, motion, indicates }) =>
+    motion && indicates ? [{ fittingId: id, motion, indicates, perSi: dialPerSi(indicates) }] : [],
+  );
 
 /** The clock that stands `gauge` at what `reading` says of its quantity, converted to the unit its dial is printed in. */
-export const gaugeClock = ({ indicates }: CarModel['gauges'][number], reading: GaugeReading): number => {
-  const perSi = (DIAL_UNITS[indicates.quantity] as Readonly<Record<string, number>>)[indicates.unit];
-  if (perSi === undefined) {
-    throw new Error(`No dial unit ${indicates.unit} for ${indicates.quantity}, which validation requires`);
-  }
-  return indicatedClock(indicates, reading[indicates.quantity] * perSi);
-};
+export const gaugeClock = ({ indicates, perSi }: CarModel['gauges'][number], reading: GaugeReading): number =>
+  indicatedClock(indicates, reading[indicates.quantity] * perSi);
 
 const mean = (values: readonly number[]): number => values.reduce((sum, value) => sum + value, 0) / values.length;
 

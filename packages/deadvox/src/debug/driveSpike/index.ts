@@ -27,7 +27,14 @@ import type { Vector3 } from 'three';
 import * as rapier from '../../core/rapier.ts';
 import { skyRendererIdentity } from '../skyRouteObserver.ts';
 import { carryOf } from './carDrawing.ts';
-import { type CarModel, carModelOf, type ParkedPlacement, parkedPlacementOf, pivotsCentre } from './carModel.ts';
+import {
+  type CarModel,
+  carModelOf,
+  type ParkedPlacement,
+  parkedPlacementOf,
+  pedalReadingOf,
+  pivotsCentre,
+} from './carModel.ts';
 import { CarRest } from './carRest.ts';
 import { CONTACT_MODEL_NAMES, CONTACT_MODELS, type ContactModelName } from './contactModels.ts';
 import { DRIVE_CAMERA_MODES, DriveCamera, driverEyeOf, pedalsVantage } from './driveCamera.ts';
@@ -574,8 +581,8 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       car.id,
       car.carry(drawn, spike.wheelPoses(), {
         steer: spike.appliedSteer,
-        input: spike.driveInput,
-        gauges: { speed: pose.speed },
+        pedals: pedalReadingOf(spike.driveInput, spike.driveReading()),
+        gauges: { speed: spike.speedometerSpeed() },
       }),
     );
     if (!driving()) {

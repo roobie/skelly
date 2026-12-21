@@ -1,12 +1,13 @@
 import { PHYSICS_RATE } from '@skelly/engine/session';
 import { type DriveInput, type DriveReading, Powertrain } from '@skelly/engine/vehicles';
+import { Quaternion, Vector3 } from 'three';
 import type { CarModel, ParkedPlacement } from './carModel.ts';
 import type { ContactModel, ContactModelFactory, SpikeApi, SpikeBody, SpikeWorldHandle } from './contactModel.ts';
 import { IDLE_INPUT, type WheelPose } from './driveInput.ts';
 import { atan2Of, sinCosOf } from './exactTrig.ts';
 import { type RebuildCause, TerrainColliders, type TerrainUpdate } from './terrainColliders.ts';
 import type { PatchReach, SurfaceKind, TerrainPatch, TerrainSource, WindowCentre } from './terrainSurfaces.ts';
-import { GRAVITY } from './vehicleFrame.ts';
+import { FORWARD, GRAVITY } from './vehicleFrame.ts';
 
 export const STEP_SECONDS = 1 / PHYSICS_RATE;
 
@@ -187,6 +188,19 @@ export class SpikeWorld {
   /** The car's gear and engine speed as the contact model left them; none while the car has no powertrain. */
   driveReading(): DriveReading | undefined {
     return this.contact?.driveReading?.();
+  }
+
+  /**
+   * The speed in metres a second a speedometer shows: what the driven wheels turn the gearbox at where the model spins
+   * them, and otherwise the body's speed along its nose. Astern it is below none.
+   */
+  speedometerSpeed(): number {
+    const driven = this.contact?.roadSpeed?.();
+    if (driven !== undefined || !this.body) {
+      return driven ?? 0;
+    }
+    const { x, y, z, w } = this.body.rotation();
+    return new Vector3().copy(this.body.linvel()).dot(FORWARD.clone().applyQuaternion(new Quaternion(x, y, z, w)));
   }
 
   /**
