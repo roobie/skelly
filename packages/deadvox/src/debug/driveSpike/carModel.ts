@@ -19,7 +19,7 @@ import {
   yawForFacing,
 } from '@skelly/engine/vehicles';
 import { indicatedClock, type QUANTITY_UNITS, type Quantity } from '@skelly/motion/indication';
-import { stopClock } from '@skelly/motion/motion';
+import { type Motion, stopClock } from '@skelly/motion/motion';
 
 type Vec3 = readonly [number, number, number];
 type Box = PlacedFitting['collision'][number];
@@ -174,9 +174,9 @@ export const gaugeClock = ({ indicates }: CarModel['gauges'][number], reading: G
 
 const mean = (values: readonly number[]): number => values.reduce((sum, value) => sum + value, 0) / values.length;
 
-/** The middle of the pivots the cab's pedals and gauges turn about, which a view aims at; none for a build with neither. */
-export const controlsCentre = ({ pedals, gauges }: Pick<CarModel, 'pedals' | 'gauges'>): Vec3 | undefined => {
-  const pivots = [...pedals, ...gauges].flatMap(({ motion }) =>
+/** The middle of the pivots `parts` turn about, which a view aims at; none for no part that turns. */
+export const pivotsCentre = (parts: readonly { readonly motion: Motion }[]): Vec3 | undefined => {
+  const pivots = parts.flatMap(({ motion }) =>
     motion.stages.flatMap((stage) => (stage.kind === 'slide' ? [] : [stage.axis.from])).slice(0, 1),
   );
   return pivots.length === 0

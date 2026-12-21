@@ -27,10 +27,10 @@ import type { Vector3 } from 'three';
 import * as rapier from '../../core/rapier.ts';
 import { skyRendererIdentity } from '../skyRouteObserver.ts';
 import { carryOf } from './carDrawing.ts';
-import { type CarModel, carModelOf, controlsCentre, type ParkedPlacement, parkedPlacementOf } from './carModel.ts';
+import { type CarModel, carModelOf, type ParkedPlacement, parkedPlacementOf, pivotsCentre } from './carModel.ts';
 import { CarRest } from './carRest.ts';
 import { CONTACT_MODEL_NAMES, CONTACT_MODELS, type ContactModelName } from './contactModels.ts';
-import { DRIVE_CAMERA_MODES, DriveCamera, driverEyeOf } from './driveCamera.ts';
+import { DRIVE_CAMERA_MODES, DriveCamera, driverEyeOf, pedalsVantage } from './driveCamera.ts';
 import { PARKED_INPUT } from './driveInput.ts';
 import { createDriverRoute } from './driverRoute.ts';
 import { driverSeatAt } from './driverSeat.ts';
@@ -616,6 +616,23 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
     ]);
   };
 
+  /** Aims the camera at the part of `car` a look link names (`wheel`, `pedals` or `gauges`); false when it has none. */
+  const showPart = ({ eye, model }: TakenCar, viewName: string | undefined): boolean => {
+    const [wheel] = model.steeringWheels;
+    const pedals = pivotsCentre(model.pedals);
+    const gauges = pivotsCentre(model.gauges);
+    if (viewName === 'wheel' && wheel) {
+      camera.showWheel(eye, wheel.turn.axis);
+    } else if (viewName === 'pedals' && pedals) {
+      camera.showFrom(pedalsVantage(pedals), pedals);
+    } else if (viewName === 'gauges' && gauges) {
+      camera.showPoint(eye, gauges);
+    } else {
+      return false;
+    }
+    return true;
+  };
+
   return {
     async takeNearestCar(viewName) {
       const build = nearestBuild();
@@ -632,13 +649,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       }
       putDown(world, car, car.parked, LIFT_METRES);
       const mode = DRIVE_CAMERA_MODES.find((known) => known === viewName);
-      const [wheel] = car.model.steeringWheels;
-      const cabControls = controlsCentre(car.model);
-      if (viewName === 'wheel' && wheel) {
-        camera.showWheel(car.eye, wheel.turn.axis);
-        wireframe.shown = false;
-      } else if (viewName === 'controls' && cabControls) {
-        camera.showPoint(car.eye, cabControls);
+      if (showPart(car, viewName)) {
         wireframe.shown = false;
       } else if (mode) {
         camera.show(mode);

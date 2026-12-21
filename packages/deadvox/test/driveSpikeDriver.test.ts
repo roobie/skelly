@@ -252,6 +252,29 @@ describe('drive camera', () => {
     expect(cameraUp(view).angleTo(new Vector3(0, 1, 0).applyQuaternion(car.rotation))).toBeCloseTo(0, CLOSE);
   });
 
+  it('stands a look at the cab’s controls where it was put, aimed at them, until another view is shown', () => {
+    const camera = new DriveCamera(radiansPerPixel);
+    const [from, target] = [
+      [0.2, 1.4, 0.9],
+      [0.6, 1.2, 1.5],
+    ] as const;
+    camera.showFrom(from, target);
+    const view = camera.view(car, eye, 0, 30);
+    const toTarget = new Vector3(...target).sub(new Vector3(...from)).applyQuaternion(car.rotation);
+
+    expect(view.position.distanceTo(new Vector3(...from).applyQuaternion(car.rotation).add(car.position))).toBeCloseTo(
+      0,
+      CLOSE,
+    );
+    expect(lookDirection(view).angleTo(toTarget)).toBeCloseTo(0, CLOSE);
+    expect(view.ownEyes).toBeUndefined();
+    camera.show('seat');
+    expect(camera.view(car, eye, 0, 0).position.distanceTo(cameraIn('seat').view(car, eye, 0, 0).position)).toBeCloseTo(
+      0,
+      CLOSE,
+    );
+  });
+
   it('chases from behind and above the car and looks at it', () => {
     const view = cameraIn('chase').view(car, eye, 0, 0);
     const toCar = car.position.clone().sub(view.position);
