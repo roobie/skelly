@@ -9,9 +9,13 @@ type Report = (section: 'wearSlots' | 'items' | 'body' | 'actors', id: string, p
 const checkSlotFrames = (registry: Registry, drawn: ReadonlyMap<string, Set<string>>, report: Report): void => {
   for (const slot of registry.wearSlots.values()) {
     for (const [frame, fit] of Object.entries(slot.crowdFit ?? {})) {
-      fit.wrap?.doll.forEach(({ model }, index) => {
-        if (!registry.models.has(model)) {
-          report('wearSlots', slot.id, `.crowdFit.${frame}.wrap.doll[${index}].model`, `no model "${model}"`);
+      fit.wrap?.doll.forEach(({ model, part }, index) => {
+        const path = `.crowdFit.${frame}.wrap.doll[${index}]`;
+        const skin = registry.models.get(model);
+        if (!skin) {
+          report('wearSlots', slot.id, `${path}.model`, `no model "${model}"`);
+        } else if (skin.parts?.[part] === undefined) {
+          report('wearSlots', slot.id, `${path}.part`, `model "${model}" has no part "${part}"`);
         }
       });
     }

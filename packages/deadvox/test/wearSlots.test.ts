@@ -157,6 +157,22 @@ describe('content-defined wear slots', () => {
     expect(issues(true, true)).toContain(`wearSlots:${slot.id}.crowdFit: no fit for frame "${frame}"`);
   });
 
+  it('reports a wrap doll part its model does not draw', () => {
+    const registry = baseRegistry();
+    const torso = registry.wearSlots.get('torso')!;
+    const [frame, fit] = Object.entries(torso.crowdFit!).find(([, each]) => each.wrap)!;
+    const [first, ...rest] = fit.wrap!.doll;
+    const doll = [{ ...first!, part: 'fixture_absent_part' }, ...rest];
+    const crowdFit = { ...torso.crowdFit, [frame]: { ...fit, wrap: { ...fit.wrap!, doll } } };
+    const messages: { path: string; message: string }[] = [];
+    checkWearSlots({ ...registry, wearSlots: new Map([[torso.id, { ...torso, crowdFit }]]) }, (_, id, path, message) =>
+      messages.push({ path: `${id}${path}`, message }),
+    );
+    expect(messages.filter(({ path }) => path.includes('.wrap.'))).toEqual([
+      { path: `torso.crowdFit.${frame}.wrap.doll[0].part`, message: expect.stringContaining('fixture_absent_part') },
+    ]);
+  });
+
   it('rejects unregistered frames and unauthorized root or non-default fitted-child frames', () => {
     const sling = [...baseRegistry().items.values()].find((item) => item.sling && item.figureModels?.length)!;
     expect(sling).toBeDefined();
