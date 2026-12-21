@@ -14,6 +14,7 @@ import {
   PACKAGE_ROOT,
   pinnedFiles,
   readCutOver,
+  readSmoothParts,
 } from './model-export-sync.mjs';
 
 const deadvoxRequire = createRequire(new URL('../packages/deadvox/package.json', import.meta.url));
@@ -82,8 +83,15 @@ describe('thing tool exports satisfy the Deadvox contract', () => {
         return value.map(({ id, voxel }) => [`${packId}/${id}`, voxel]);
       }),
     );
+    const smoothParts = readSmoothParts(new Set(exported.map(({ id }) => id)));
     for (const { id, glb, row, modelEntry } of exported) {
-      assertVoxelized({ id, glb, voxel: classes.get(`${row.pack}/${id}`), parts: modelEntry.parts });
+      assertVoxelized({
+        id,
+        glb,
+        voxel: classes.get(`${row.pack}/${id}`),
+        parts: modelEntry.parts,
+        smooth: smoothParts.get(id) ?? [],
+      });
     }
   });
   it('builds the registry with one authoritative mass source for each item', () => {
