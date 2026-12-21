@@ -37,6 +37,11 @@ export interface ContactModel {
   wheelPoses: () => readonly WheelPose[];
   /** The gear and engine speed of the last step, for a model whose build has a powertrain. */
   driveReading?: () => DriveReading | undefined;
+  /**
+   * The road speed the driven wheels turn the gearbox at, in metres a second along the nose, as a speedometer reads it;
+   * see `Powertrain`, `roadSpeed`. None for a model whose wheels do not turn of their own, or a build with no drive.
+   */
+  roadSpeed?: () => number | undefined;
   /** Takes back what the model added to the world, if it added anything; the car's body stays. */
   dispose?: () => void;
 }

@@ -106,14 +106,6 @@ jobs:
         if: ${{ inputs.shard == 'input' }}
         timeout-minutes: 2
         run: node test/browser/primary-action.mjs replays-motion-fire
-      - name: Primary-action glowstick pixel contract
-        if: ${{ inputs.shard == 'input' }}
-        timeout-minutes: 2
-        run: node test/browser/primary-action-pixel.mjs held
-      - name: Saved-body pixel contract
-        if: ${{ inputs.shard == 'input' }}
-        timeout-minutes: 2
-        run: node test/browser/primary-action-pixel.mjs saved-bodies
       - name: Lake surface pixel contract
         if: ${{ inputs.shard == 'input' }}
         timeout-minutes: 2
@@ -317,6 +309,32 @@ jobs:
         if: ${{ !cancelled() && (inputs.shard == 'main-reference') }}
         timeout-minutes: 2
         run: node test/browser/primary-action-pixel.mjs downed-actor
+      # The pixel groups below are self-contained and kept off the input shard's critical path.
+      - name: Saved-body traversal pixel contract
+        if: ${{ !cancelled() && (inputs.shard == 'main-reference') }}
+        timeout-minutes: 3
+        run: node test/browser/primary-action-pixel.mjs saved-body-traversal
+      - name: Saved-body reload pixel contract
+        if: ${{ !cancelled() && (inputs.shard == 'main-reference') }}
+        # Boots the fixture twice: once to make the save, once to continue it.
+        timeout-minutes: 4
+        run: node test/browser/primary-action-pixel.mjs saved-body-reload
+      - name: Saved-body eviction contract
+        if: ${{ !cancelled() && (inputs.shard == 'main-reference') }}
+        timeout-minutes: 2
+        run: node test/browser/primary-action-pixel.mjs saved-body-eviction
+      - name: Glowstick floor pixel contract
+        if: ${{ !cancelled() && (inputs.shard == 'main-reference') }}
+        timeout-minutes: 2
+        run: node test/browser/primary-action-pixel.mjs glowstick
+      - name: Worn-head pixel contract
+        if: ${{ !cancelled() && (inputs.shard == 'main-reference') }}
+        timeout-minutes: 2
+        run: node test/browser/primary-action-pixel.mjs worn-head
+      - name: Held compass pixel contract
+        if: ${{ !cancelled() && (inputs.shard == 'main-reference') }}
+        timeout-minutes: 2
+        run: node test/browser/primary-action-pixel.mjs held-compass
       - name: Reading consumer browser contract
         if: ${{ inputs.shard == 'stages' }}
         timeout-minutes: 3
