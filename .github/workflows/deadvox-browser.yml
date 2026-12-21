@@ -310,10 +310,19 @@ jobs:
         timeout-minutes: 2
         run: node test/browser/primary-action-pixel.mjs downed-actor
       # The pixel groups below are self-contained and kept off the input shard's critical path.
-      - name: Saved-body pixel contract
+      - name: Saved-body traversal pixel contract
         if: ${{ !cancelled() && (inputs.shard == 'main-reference') }}
-        timeout-minutes: 2
-        run: node test/browser/primary-action-pixel.mjs saved-bodies
+        timeout-minutes: 4
+        run: node test/browser/primary-action-pixel.mjs saved-body-traversal
+      - name: Saved-body reload pixel contract
+        if: ${{ !cancelled() && (inputs.shard == 'main-reference') }}
+        # Boots the fixture twice: once to make the save, once to continue it.
+        timeout-minutes: 5
+        run: node test/browser/primary-action-pixel.mjs saved-body-reload
+      - name: Saved-body eviction contract
+        if: ${{ !cancelled() && (inputs.shard == 'main-reference') }}
+        timeout-minutes: 3
+        run: node test/browser/primary-action-pixel.mjs saved-body-eviction
       - name: Glowstick floor pixel contract
         if: ${{ !cancelled() && (inputs.shard == 'main-reference') }}
         timeout-minutes: 2

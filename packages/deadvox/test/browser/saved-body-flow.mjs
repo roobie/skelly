@@ -14,6 +14,7 @@ import { chooseHeldAction } from './action-menu.mjs';
 import { gameUrl, minimumViewRadiusM, stageLookBaseline } from './gameUrl.mjs';
 import { tapAction } from './input-actions.mjs';
 import { lookTo } from './lookInput.mjs';
+import { timePhase } from './primary-action-observation.mjs';
 import { enterLoadedWorld, loadStartScreen, openStagePage } from './primaryActionPage.mjs';
 import { waitForSimulation } from './simulation-wait.mjs';
 import { browserStageUrl } from './stage-mode.mjs';
@@ -27,16 +28,19 @@ const install = (page) =>
     const { savedBodyProof } = await import('/test/browser/saved-body-proof.ts');
     Object.assign(globalThis, { savedBodies: await savedBodyProof(globalThis.skellyPlayTest) });
   });
+/** @param {Page} page */
+const playerPosition = (page) =>
+  page.evaluate(() => {
+    const p = globalThis.skellyPlayTest;
+    return /** @type {[number,number,number]} */ (p.session.body.pos.map((v) => v * p.engine.config.scale.blockSize));
+  });
 /**
  * @param {Page} page
  * @param {[number,number,number]} point
  * @param {{ id: number, probe: 'reachable' | 'downedReachable' }} [goal] walks until that body is in reach
  */
 const walk = async (page, point, goal) => {
-  const from = await page.evaluate(() => {
-    const p = globalThis.skellyPlayTest;
-    return /** @type {[number,number,number]} */ (p.session.body.pos.map((v) => v * p.engine.config.scale.blockSize));
-  });
+  const from = await playerPosition(page);
   if (
     goal === undefined
       ? Math.hypot(point[0] - from[0], point[2] - from[2]) < 0.25
@@ -97,10 +101,7 @@ const outerCheck = async (page, id, path) => {
 const searchDowned = async (page, { id }, front) => {
   await page.evaluate((actorId) => globalThis.savedBodies.down(actorId), id);
   const at = await page.evaluate((actorId) => globalThis.savedBodies.downedPosition(actorId), id);
-  const here = await page.evaluate(() => {
-    const p = globalThis.skellyPlayTest;
-    return /** @type {[number,number,number]} */ (p.session.body.pos.map((v) => v * p.engine.config.scale.blockSize));
-  });
+  const here = await playerPosition(page);
   await walk(page, [here[0], here[1], front]);
   await walk(page, [at[0], here[1], front]);
   await walk(page, at, { id, probe: 'downedReachable' });
@@ -140,15 +141,18 @@ const searchDowned = async (page, { id }, front) => {
   );
   return await page.evaluate((actorId) => globalThis.savedBodies.finishedBody(actorId), id);
 };
+/** @typedef {{ browser: Browser, port: number, root: string, createPage: typeof openStagePage }} Stage */
 /**
- * Boots the saved-body fixture with its proof installed, runs `check` on it, and keeps a failure screenshot.
- * @param {{ browser: Browser, port: number, root: string, createPage: typeof openStagePage }} stage
+ * Boots the saved-body fixture with its proof installed, runs `check` on it, and keeps a failure screenshot. Each
+ * group keeps its evidence in its own folder, so a later group's failure cannot overwrite an earlier one's.
+ * @param {string} group
+ * @param {Stage} stage
  * @param {(page: Page, pageErrors: string[], artifacts: string) => Promise<void>} check
  */
-const onFixture = async ({ browser, port, root, createPage }, check) => {
+const onFixture = async (group, { browser, port, root, createPage }, check) => {
   // World picking and drawn-voxel witnesses need no review-sized software-rendered canvas.
   const { page, pageErrors } = await createPage(browser, { width: 320, height: 240 });
-  const artifacts = resolve(root, 'test-results/saved-bodies');
+  const artifacts = resolve(root, 'test-results/saved-bodies', group);
   await mkdir(artifacts, { recursive: true });
   page.on('dialog', (dialog) => dialog.accept());
   page.on('console', (message) => {
@@ -192,19 +196,21 @@ const onFixture = async ({ browser, port, root, createPage }, check) => {
         },
       }),
     );
-    await loadStartScreen(page, url);
-    await enterLoadedWorld(page);
-    record(
-      await page.evaluate(() => {
-        const gl = globalThis.skellyPlayTest.engine.renderer?.getContext();
-        if (!gl) {
-          throw new Error('Saved body fixture is not rendered');
-        }
-        const debug = gl.getExtension('WEBGL_debug_renderer_info');
-        return debug ? gl.getParameter(debug.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
-      }),
-    );
-    await install(page);
+    await timePhase('saved-body-boot', async () => {
+      await loadStartScreen(page, url);
+      await enterLoadedWorld(page);
+      record(
+        await page.evaluate(() => {
+          const gl = globalThis.skellyPlayTest.engine.renderer?.getContext();
+          if (!gl) {
+            throw new Error('Saved body fixture is not rendered');
+          }
+          const debug = gl.getExtension('WEBGL_debug_renderer_info');
+          return debug ? gl.getParameter(debug.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+        }),
+      );
+      await install(page);
+    });
     await check(page, pageErrors, artifacts);
   } catch (error) {
     record(JSON.stringify({ errors: pageErrors, screen: await page.locator('#errors').textContent() }));
@@ -237,12 +243,9 @@ const fixtureSubjects = async (page) => {
  * @param {typeof openStagePage} createPage
  */
 export const downedActorFlow = (browser, port, root, createPage) =>
-  onFixture({ browser, port, root, createPage }, async (page, pageErrors) => {
+  onFixture('downed-actor', { browser, port, root, createPage }, async (page, pageErrors) => {
     const { floor, front } = await fixtureSubjects(page);
-    const here = await page.evaluate(() => {
-      const p = globalThis.skellyPlayTest;
-      return /** @type {[number,number,number]} */ (p.session.body.pos.map((v) => v * p.engine.config.scale.blockSize));
-    });
+    const here = await playerPosition(page);
     const away = (/** @type {{ position: [number,number,number] }} */ { position }) =>
       Math.hypot(position[0] - here[0], position[2] - here[2]);
     const [downed] = floor.sort((a, b) => away(a) - away(b));
@@ -253,13 +256,11 @@ export const downedActorFlow = (browser, port, root, createPage) =>
     record(JSON.stringify({ downed: downed.id, finished, errors: pageErrors }));
   });
 /**
- * @param {Browser} browser
- * @param {number} port
- * @param {string} root
- * @param {typeof openStagePage} createPage
+ * Kills the raised subjects and waits until their bodies are supported with their outer torso voxels drawn.
+ * @param {Page} page
  */
-export const savedBodyFlow = (browser, port, root, createPage) =>
-  onFixture({ browser, port, root, createPage }, async (page, pageErrors, artifacts) => {
+const killRaised = (page) =>
+  timePhase('saved-body-settle', async () => {
     const { raised, front } = await fixtureSubjects(page);
     const ids = await page.evaluate((actors) => actors.map(({ id }) => globalThis.savedBodies.kill(id)), raised);
     // Picking needs supported, drawn outer torso voxels, not the full presentation tumble budget.
@@ -282,133 +283,218 @@ export const savedBodyFlow = (browser, port, root, createPage) =>
       ids,
       { seconds: 10, label: 'engine-supported drawn bodies', record },
     );
+    return { ids, front };
+  });
+/** @param {Page} page @param {number} id @param {number} front the clear line the walk crosses the room on */
+const walkToBody = async (page, id, front) => {
+  const at = await page.evaluate((bodyId) => globalThis.savedBodies.position(bodyId), id);
+  const here = await playerPosition(page);
+  await walk(page, [here[0], here[1], front]);
+  await walk(page, [at[0], here[1], front]);
+  await walk(page, at, { id, probe: 'reachable' });
+};
+/**
+ * Searches a body in reach and takes its pocketed garment into a hand.
+ * @param {Page} page
+ * @param {number} kept
+ * @returns {Promise<number>} the garment's uid
+ */
+const searchAndTakeGarment = async (page, kept) => {
+  assert.equal(await page.evaluate((id) => globalThis.savedBodies.search(id), kept), undefined);
+  await waitForSimulation(
+    page,
+    (id) => {
+      const { session } = globalThis.skellyPlayTest;
+      return { time: session.sim.time, paused: session.sim.paused, reached: globalThis.savedBodies.searched(id) };
+    },
+    kept,
+    { seconds: 10, label: 'saved body search', record },
+  );
+  const coat = await page.evaluate((id) => globalThis.savedBodies.takeGarment(id), kept);
+  await waitForSimulation(
+    page,
+    (uid) => {
+      const { session } = globalThis.skellyPlayTest;
+      const item = session.inventory.itemByUid(uid);
+      return {
+        time: session.sim.time,
+        paused: session.sim.paused,
+        reached: item !== undefined && session.inventory.locate(item)?.kind === 'hand',
+      };
+    },
+    coat,
+    { seconds: 10, label: 'take owned garment', record },
+  );
+  return coat;
+};
+// Traversal, reload and eviction are separate groups, each on its own boot of the fixture: together they left one
+// step no headroom on a slow runner. Each group kills the raised subjects itself; see `docs/browser-ci.md`,
+// "Pixel group sizing".
+/**
+ * Walks alongside each raised body and picks it by an outer torso voxel.
+ * @param {Browser} browser
+ * @param {number} port
+ * @param {string} root
+ * @param {typeof openStagePage} createPage
+ */
+export const savedBodyTraversalFlow = (browser, port, root, createPage) =>
+  onFixture('traversal', { browser, port, root, createPage }, async (page, pageErrors, artifacts) => {
+    const { ids, front } = await killRaised(page);
     for (const [index, id] of ids.entries()) {
-      const at = await page.evaluate((bodyId) => globalThis.savedBodies.position(bodyId), id);
-      const here = await page.evaluate(() => {
-        const p = globalThis.skellyPlayTest;
-        return /** @type {[number,number,number]} */ (
-          p.session.body.pos.map((v) => v * p.engine.config.scale.blockSize)
-        );
+      await timePhase(`saved-body-traverse-${index}`, async () => {
+        await walkToBody(page, id, front);
+        await outerCheck(page, id, resolve(artifacts, `raised-${index}.png`));
       });
-      await walk(page, [here[0], here[1], front]);
-      await walk(page, [at[0], here[1], front]);
-      await walk(page, at, { id, probe: 'reachable' });
-      await outerCheck(page, id, resolve(artifacts, `raised-${index}.png`));
     }
+    assert.deepEqual(pageErrors, []);
+    record(JSON.stringify({ traversed: ids, errors: pageErrors }));
+  });
+/**
+ * Searches a body and takes its garment, saves and reloads, then picks the body again and takes its loose stock.
+ * @param {Browser} browser
+ * @param {number} port
+ * @param {string} root
+ * @param {typeof openStagePage} createPage
+ */
+export const savedBodyReloadFlow = (browser, port, root, createPage) =>
+  onFixture('reload', { browser, port, root, createPage }, async (page, pageErrors, artifacts) => {
+    const { ids, front } = await killRaised(page);
     const kept = ids.at(-1);
     assert.ok(kept !== undefined);
-    assert.equal(await page.evaluate((id) => globalThis.savedBodies.search(id), kept), undefined);
-    await waitForSimulation(
-      page,
-      (id) => {
-        const { session } = globalThis.skellyPlayTest;
-        return { time: session.sim.time, paused: session.sim.paused, reached: globalThis.savedBodies.searched(id) };
-      },
-      kept,
-      { seconds: 10, label: 'saved body search', record },
-    );
-    const coat = await page.evaluate((id) => globalThis.savedBodies.takeGarment(id), kept);
-    await waitForSimulation(
-      page,
-      (uid) => {
-        const { session } = globalThis.skellyPlayTest;
-        const item = session.inventory.itemByUid(uid);
-        return {
-          time: session.sim.time,
-          paused: session.sim.paused,
-          reached: item !== undefined && session.inventory.locate(item)?.kind === 'hand',
-        };
-      },
-      coat,
-      { seconds: 10, label: 'take owned garment', record },
-    );
+    const coat = await timePhase('saved-body-search-take', async () => {
+      await walkToBody(page, kept, front);
+      return await searchAndTakeGarment(page, kept);
+    });
     const before = await page.evaluate((bodies) => bodies.map((id) => globalThis.savedBodies.stock(id)), ids);
-    await page.waitForFunction(() => globalThis.skellySaveTest.saveState().ready);
-    assert.equal(await page.evaluate(() => globalThis.skellySaveTest.saveState().savingEnabled), true);
-    const generation = await page.evaluate(() => {
-      const generationBefore = globalThis.skellySaveTest.saveState().savedGeneration;
-      globalThis.skellySaveTest.triggerPeriodicCheckpoint();
-      return generationBefore;
+    await timePhase('saved-body-checkpoint', async () => {
+      await page.waitForFunction(() => globalThis.skellySaveTest.saveState().ready);
+      assert.equal(await page.evaluate(() => globalThis.skellySaveTest.saveState().savingEnabled), true);
+      const generation = await page.evaluate(() => {
+        const generationBefore = globalThis.skellySaveTest.saveState().savedGeneration;
+        globalThis.skellySaveTest.triggerPeriodicCheckpoint();
+        return generationBefore;
+      });
+      await page.waitForFunction((previous) => {
+        const s = globalThis.skellySaveTest.saveState();
+        if (s.failure) {
+          throw new Error(s.failure);
+        }
+        return s.savedGeneration > previous && !s.writing && !s.queued;
+      }, generation);
     });
-    await page.waitForFunction((previous) => {
-      const s = globalThis.skellySaveTest.saveState();
-      if (s.failure) {
-        throw new Error(s.failure);
-      }
-      return s.savedGeneration > previous && !s.writing && !s.queued;
-    }, generation);
-    await page.reload();
-    await page.locator('#continue').click();
-    await page.waitForFunction(() => document.querySelector('#go')?.getAttribute('aria-disabled') === 'false');
-    await enterLoadedWorld(page);
-    await install(page);
-    const after = await page.evaluate((bodies) => bodies.map((id) => globalThis.savedBodies.stock(id)), ids);
-    assert.deepEqual(after, before, 'reload retains engine placement, appearance and the exact remaining trees');
-    await outerCheck(page, kept, resolve(artifacts, 'reloaded.png'));
-    const carried = await page.evaluate(({ id, uid }) => globalThis.savedBodies.takeCarry(id, uid), {
-      id: kept,
-      uid: coat,
+    await timePhase('saved-body-continue', async () => {
+      await page.reload();
+      await page.locator('#continue').click();
+      await page.waitForFunction(() => document.querySelector('#go')?.getAttribute('aria-disabled') === 'false');
+      await enterLoadedWorld(page);
+      await install(page);
     });
-    await waitForSimulation(
-      page,
-      (uid) => {
-        const { session } = globalThis.skellyPlayTest;
-        const item = session.inventory.itemByUid(uid);
-        return {
-          time: session.sim.time,
-          paused: session.sim.paused,
-          reached: item !== undefined && session.inventory.locate(item)?.kind === 'pocket',
-        };
-      },
-      carried,
-      { seconds: 10, label: 'take saved loose stock', record },
-    );
-    const [evicted] = ids;
+    const carried = await timePhase('saved-body-reloaded-take', async () => {
+      const after = await page.evaluate((bodies) => bodies.map((id) => globalThis.savedBodies.stock(id)), ids);
+      assert.deepEqual(after, before, 'reload retains engine placement, appearance and the exact remaining trees');
+      await outerCheck(page, kept, resolve(artifacts, 'reloaded.png'));
+      const uid = await page.evaluate(({ id, garment }) => globalThis.savedBodies.takeCarry(id, garment), {
+        id: kept,
+        garment: coat,
+      });
+      await waitForSimulation(
+        page,
+        (stock) => {
+          const { session } = globalThis.skellyPlayTest;
+          const item = session.inventory.itemByUid(stock);
+          return {
+            time: session.sim.time,
+            paused: session.sim.paused,
+            reached: item !== undefined && session.inventory.locate(item)?.kind === 'pocket',
+          };
+        },
+        uid,
+        { seconds: 10, label: 'take saved loose stock', record },
+      );
+      return uid;
+    });
+    assert.deepEqual(pageErrors, []);
+    record(JSON.stringify({ reloaded: ids, carried, errors: pageErrors }));
+  });
+/**
+ * Takes a garment from one raised body, then kills the reserves past the fixture's budget: eviction rots the oldest
+ * body and grounds its kit, while the taken garment stays.
+ * @param {Browser} browser
+ * @param {number} port
+ * @param {string} root
+ * @param {typeof openStagePage} createPage
+ */
+export const savedBodyEvictionFlow = (browser, port, root, createPage) =>
+  onFixture('eviction', { browser, port, root, createPage }, async (page, pageErrors) => {
+    const { ids, front } = await killRaised(page);
+    const [evicted, ...others] = ids;
     assert.ok(evicted !== undefined);
-    const lost = await page.evaluate((id) => {
-      const p = globalThis.skellyPlayTest;
-      return [...p.session.inventory.items()]
-        .filter(({ location }) => {
-          const at = p.session.inventory.placeOf(location);
-          return at?.kind === 'deadBody' && at.body.id === id;
-        })
-        .map(({ item }) => item.uid);
-    }, evicted);
-    assert.ok(lost.length > 0, 'the eviction witness still owns kit');
-    const reserves = await page.evaluate(() => globalThis.savedBodies.subjects());
-    await page.evaluate((actors) => {
-      for (const actor of actors) {
-        globalThis.savedBodies.kill(actor.id);
-      }
-    }, reserves);
-    await waitForSimulation(
-      page,
-      (id) => {
-        const { session } = globalThis.skellyPlayTest;
-        return { time: session.sim.time, paused: session.sim.paused, reached: !session.inventory.deadBodies.has(id) };
-      },
-      evicted,
-      { seconds: 10, label: 'evicted body rots', record },
+    // Budget eviction rots the oldest body, so the garment comes from the nearest other one, keeping the walk short.
+    const here = await playerPosition(page);
+    const away = await page.evaluate(
+      ({ bodies, from }) =>
+        bodies.map((id) => {
+          const at = globalThis.savedBodies.position(id);
+          return Math.hypot(at[0] - from[0], at[2] - from[2]);
+        }),
+      { bodies: others, from: here },
     );
-    const eviction = await page.evaluate(
-      ({ uids, keptUid }) => {
-        const { inventory } = globalThis.skellyPlayTest.session;
-        return {
-          grounded: uids.every((uid) => {
-            const item = inventory.itemByUid(uid);
-            const location = item && inventory.locate(item);
-            return location !== undefined && inventory.placeOf(location)?.kind === 'pile';
-          }),
-          taken: inventory.itemByUid(keptUid) !== undefined,
-        };
-      },
-      { uids: lost, keptUid: coat },
-    );
+    const kept = others[away.indexOf(Math.min(...away))];
+    assert.ok(kept !== undefined, 'the fixture keeps a second raised body to take a garment from');
+    const coat = await timePhase('saved-body-search-take', async () => {
+      await walkToBody(page, kept, front);
+      return await searchAndTakeGarment(page, kept);
+    });
+    const eviction = await timePhase('saved-body-evict-oldest', async () => {
+      const lost = await page.evaluate((id) => {
+        const p = globalThis.skellyPlayTest;
+        return [...p.session.inventory.items()]
+          .filter(({ location }) => {
+            const at = p.session.inventory.placeOf(location);
+            return at?.kind === 'deadBody' && at.body.id === id;
+          })
+          .map(({ item }) => item.uid);
+      }, evicted);
+      assert.ok(lost.length > 0, 'the eviction witness still owns kit');
+      const reserves = await page.evaluate(() => globalThis.savedBodies.subjects());
+      await page.evaluate((actors) => {
+        for (const actor of actors) {
+          globalThis.savedBodies.kill(actor.id);
+        }
+      }, reserves);
+      await waitForSimulation(
+        page,
+        (id) => {
+          const { session } = globalThis.skellyPlayTest;
+          return {
+            time: session.sim.time,
+            paused: session.sim.paused,
+            reached: !session.inventory.deadBodies.has(id),
+          };
+        },
+        evicted,
+        { seconds: 10, label: 'evicted body rots', record },
+      );
+      return await page.evaluate(
+        ({ uids, keptUid }) => {
+          const { inventory } = globalThis.skellyPlayTest.session;
+          return {
+            grounded: uids.every((uid) => {
+              const item = inventory.itemByUid(uid);
+              const location = item && inventory.locate(item);
+              return location !== undefined && inventory.placeOf(location)?.kind === 'pile';
+            }),
+            taken: inventory.itemByUid(keptUid) !== undefined,
+          };
+        },
+        { uids: lost, keptUid: coat },
+      );
+    });
     assert.deepEqual(
       eviction,
       { grounded: true, taken: true },
       'budget eviction rots one owner and drops its remaining kit on the ground, not taken equipment',
     );
     assert.deepEqual(pageErrors, []);
-    record(JSON.stringify({ reloaded: ids, carried, eviction, errors: pageErrors }));
+    record(JSON.stringify({ evicted, kept, eviction, errors: pageErrors }));
   });
