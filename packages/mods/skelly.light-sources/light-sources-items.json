@@ -1,6 +1,7 @@
 {
   "items": [
     {
+      "buoyancy": "wood",
       "category": "light",
       "description": "Rags and wax wrapped tightly around a stick.",
       "disassembly": {
@@ -102,6 +103,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "light",
       "description": "A table lamp that burns lamp oil. It keeps burning where it is set down.",
       "disassembly": {
@@ -181,6 +183,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "wood",
       "category": "light",
       "id": "matches",
       "igniter": {

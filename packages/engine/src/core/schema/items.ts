@@ -170,6 +170,17 @@ export const FormSchema = strictObject({
   countLine: slotted(['count']),
 });
 
+/**
+ * How a kind of gear sits in water: dense gear drags a swimmer down, light or sealed gear holds them up, whatever the
+ * total weight. An item names its class, or takes the one claiming its category; one neither covers swims as neutral.
+ */
+export const BuoyancyClassSchema = strictObject({
+  id: Id,
+  /** Net lift in water per gram carried: positive floats, negative sinks; -1 would be infinitely dense. */
+  liftPerGram: pipe(number(), finite(), gtValue(-1)),
+  categories: optional(array(picklist(ITEM_CATEGORIES))),
+});
+
 const WearableSchema = pipe(
   strictObject({
     slot: Id,
@@ -185,6 +196,7 @@ const WearableSchema = pipe(
     encumbrance: pipe(NonNegative, maxValue(100, 'must be 0 to 100')),
     warmth: optional(pipe(NonNegative, maxValue(100, 'must be 0 to 100'))),
     wearPerDamage: optional(NonNegative),
+    sharpGroundProtection: optional(Fraction),
     protects: optional(record(Id, pipe(NonNegative, maxValue(1)))),
     /** Damage kinds that neither reach the wearer through it nor wear it (`packages/deadvox/DESIGN.md`, "Worn coverage"). */
     imperviousTo: optional(
@@ -1041,6 +1053,8 @@ export const ItemSchema = strictObject({
   ),
   /** A `forms` id: what kind of contents it is, so holders admit it without naming it. */
   form: optional(Id),
+  /** A `buoyancyClasses` id, for gear its category's class misjudges in water. */
+  buoyancy: optional(Id),
   /** A `finishes` id: the label a holder of this kind wears on its `paintable` materials. */
   labelFinish: optional(FinishId),
   /** How the contents are found: loot and stock spawn them filled in this holder, up to `count` units. */
@@ -1281,10 +1295,11 @@ const VehicleFittingSchema = strictObject({
   /** The fitting with an opening that closes this part away: its contents are out of reach while that is shut. */
   behind: optional(Id),
   /**
-   * Each doorway or hatch the part frames, by its opening id, bound to the fitting of the closure that shuts it, or to
-   * null for a side open by design (`packages/skelly-assets/docs/decisions/0028-vehicle-openings.md`).
+   * Each doorway or hatch the part frames, by its opening id, bound to the fittings of the closure that shuts it, which
+   * move together as one door, or to null for a side open by design
+   * (`packages/skelly-assets/docs/decisions/0028-vehicle-openings.md`).
    */
-  openings: optional(record(Id, nullable(Id))),
+  openings: optional(record(Id, nullable(pipe(array(Id), nonEmpty('needs at least one closure fitting'))))),
 });
 
 /** A factory build, as a vehicle authoring export: parts by item id, placed and supported. */

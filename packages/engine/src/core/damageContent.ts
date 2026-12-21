@@ -45,6 +45,7 @@ const checkBody = (body: BodyTuningDef, checker: Checker): void => {
   }
   checker.keys('.linger', body.linger);
   checker.selected('.landing.kind', body.landing.kind);
+  checker.selected('.sharpGround.kind', body.sharpGround.kind);
 };
 
 const checkItem = (item: ItemDef, checker: Checker, registry: Registry): void => {

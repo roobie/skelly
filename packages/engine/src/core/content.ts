@@ -17,6 +17,7 @@ import { capabilityIssues, claimed } from './capabilities.ts';
 import { cityBenchmarkIssues, excludedPoolChoiceIssues, scenarioFitIssues, scenarioPlanIssues } from './cityPlan.ts';
 import { resolveSpawnTime, type SpawnTimeWindow } from './clock.ts';
 import { composedSiteIssues } from './composeLayout.ts';
+import { chargerCells } from './consumable.ts';
 import { checkDamageKinds } from './damageContent.ts';
 import { checkDropSounds } from './dropSounds.ts';
 import { hordeMemberIssues } from './eventRules.ts';
@@ -37,7 +38,7 @@ import {
   rolledFitIssue,
 } from './inventoryScale.ts';
 import { itemPresentationIssues } from './itemPresentation.ts';
-import { ItemFactory } from './items.ts';
+import { buoyancyClassOf, ItemFactory } from './items.ts';
 import { crawlsAfterLegLoss } from './legLoss.ts';
 import { vesselAccepts } from './liquids.ts';
 import { lootTypeIssue, militaryLootItems } from './loot.ts';
@@ -47,8 +48,8 @@ import { type MaterialOperation, materialCycle } from './materialCycles.ts';
 import { modelBodyMassKg } from './modelMass.ts';
 import { parkedVehicleIssues } from './parkedVehicles.ts';
 import { templateStockIssues } from './placementLoot.ts';
-import { plantInstrumentIssues } from './plantInstruments.ts';
 import { POWER_UNITS } from './powerContent.ts';
+import { powerInstrumentIssues } from './powerInstruments.ts';
 import { RegistryReadMemo } from './registryReads.ts';
 import { BLOCK_SIZE } from './scale.ts';
 import { scenarioSources } from './scenarioComposition.ts';
@@ -87,6 +88,7 @@ import {
   LEG_SEGMENTS,
   type LootEntry,
   type ModelDef,
+  PATTERN_SETTINGS,
   type RecipeCategoryDef,
   type RecipeDef,
   type RecoveryWork,
@@ -162,6 +164,7 @@ import { FIGURE_VARIANTS, figureVariantOf } from './actorModels.ts';
 import { bodySkeleton } from './bones.ts';
 import { remnantCuts, severableParts } from './boneTree.ts';
 import { castRuleIssues } from './castRules.ts';
+import { BLEND_CLASS_LIMIT, blendClasses } from './softEdge.ts';
 
 const SECTIONS = CONTENT_SECTION_KEYS;
 const RECIPE_COMBINATION_CAP = 1024n;
@@ -1174,6 +1177,47 @@ const checkHolder = (item: ItemDef, registry: Registry, report: Report): void =>
   });
 };
 
+// What an item breaks down into is what it is made of: when all of it swims in one class, a category guess that
+// differs is a misfire the author would not see until a crossing.
+const checkBuoyancy = (item: ItemDef, registry: Registry, report: Report): void => {
+  if (item.buoyancy !== undefined) {
+    if (!registry.buoyancyClasses.has(item.buoyancy)) {
+      report('items', item.id, '.buoyancy', `no buoyancy class "${item.buoyancy}"`);
+    }
+    return;
+  }
+  const guess = buoyancyClassOf(registry, item.id);
+  const parts = [...(item.disassembly?.yields ?? []), ...(item.salvage ?? [])].map((part) => part.item);
+  if (!guess || parts.length === 0 || parts.some((part) => !registry.items.has(part))) {
+    return;
+  }
+  const made = new Set(parts.map((part) => buoyancyClassOf(registry, part)?.id));
+  const [only] = made;
+  if (made.size === 1 && only !== undefined && only !== guess.id) {
+    report(
+      'items',
+      item.id,
+      '.buoyancy',
+      `breaks down only into "${only}" gear but swims as its category's "${guess.id}"; name its class`,
+    );
+  }
+};
+
+// Two classes claiming one category would leave its items' lift to load order, once any item of it arrives.
+const checkBuoyancyClaims = (registry: Registry, report: Report): void => {
+  const claimant = new Map<string, string>();
+  for (const kind of registry.buoyancyClasses.values()) {
+    for (const category of new Set(kind.categories)) {
+      const first = claimant.get(category);
+      if (first === undefined) {
+        claimant.set(category, kind.id);
+      } else {
+        report('buoyancyClasses', kind.id, '.categories', `buoyancy class "${first}" already claims "${category}"`);
+      }
+    }
+  }
+};
+
 // A full package is one stack, so spawning fills a holder exactly as a move of that stack would.
 const checkPackaging = (item: ItemDef, registry: Registry, report: Report): void => {
   const { packaging } = item;
@@ -1432,6 +1476,7 @@ const checkItems = (registry: Registry, report: Report) => {
       }
     }
     checkHolder(item, registry, report);
+    checkBuoyancy(item, registry, report);
     checkPackaging(item, registry, report);
     checkItemMass(item, registry, report);
     checkVessel(item, registry, report);
@@ -1671,7 +1716,7 @@ const checkChargerBattery = (registry: Registry, furniture: FurnitureDef, type: 
   const grid = furniture.container?.pockets[charger.pocket]?.grid;
   const item = registry.items.get(type);
   if (!item?.consumable?.rechargeable) {
-    report('furniture', furniture.id, '.charger.batteries', `"${type}" is not rechargeable`);
+    report('furniture', furniture.id, '.container.accepts', `"${type}" is not rechargeable`);
   } else if (
     grid &&
     !((item.size[0] <= grid[0] && item.size[1] <= grid[1]) || (item.size[1] <= grid[0] && item.size[0] <= grid[1]))
@@ -1693,19 +1738,38 @@ const checkFurnitureCharger = (registry: Registry, furniture: FurnitureDef, repo
         'needs a positive consumer with exact delivered microjoules per game millisecond and no light',
       );
     }
-    const grid = furniture.container?.pockets[charger.pocket]?.grid;
-    if (!grid) {
-      report('furniture', furniture.id, '.charger.pocket', 'needs a container pocket');
-    }
-    for (const type of charger.batteries) {
+    checkChargerCradle(furniture, report);
+    for (const type of chargerCells(furniture)) {
       checkChargerBattery(registry, furniture, type, report);
     }
   }
 };
 
+/** A charger's container is one cradle for one cell, the pocket stock furnishes into first. */
+const checkChargerCradle = (furniture: FurnitureDef, report: Report) => {
+  const { container, charger } = furniture;
+  if (!container?.pockets[charger!.pocket]?.grid) {
+    report('furniture', furniture.id, '.charger.pocket', 'needs a container pocket');
+  }
+  if (chargerCells(furniture).length === 0) {
+    report('furniture', furniture.id, '.container.accepts', 'a charger needs the rechargeable cells it takes');
+  }
+  if (container?.maxCount !== 1) {
+    report('furniture', furniture.id, '.container.maxCount', 'a charger charges one cell, so its container holds one');
+  }
+  if ((container?.pockets.length ?? 0) > 1) {
+    report(
+      'furniture',
+      furniture.id,
+      '.container.pockets',
+      'a charger has one cradle, since stock furnishes into the first pocket that fits',
+    );
+  }
+};
+
 const checkFurniturePower = (registry: Registry, furniture: FurnitureDef, report: Report) => {
   checkFurnitureCharger(registry, furniture, report);
-  for (const { path, message } of plantInstrumentIssues(registry, furniture)) {
+  for (const { path, message } of powerInstrumentIssues(registry, furniture)) {
     report('furniture', furniture.id, path, message);
   }
   const { power } = furniture;
@@ -2155,6 +2219,82 @@ const checkSiteGeneration = (registry: Registry, report: Report) => {
     const water = registry.blockIds.get(terrain.water);
     if (water !== undefined && !registry.blocks[water]?.liquid) {
       report('siteGeneration', entry.id, '.palette.terrain.water', `block "${terrain.water}" is not liquid`);
+    }
+    checkCoverProfiles(registry, entry, report);
+  }
+};
+
+type SiteGenerationEntry = Registry['siteGeneration'] extends ReadonlyMap<string, infer Entry> ? Entry : never;
+
+type MixBlock = Pick<BlockDef, 'id' | 'solid' | 'liquid' | 'strut' | 'rampLength' | 'slopesFrom'>;
+
+/**
+ * Why a mix block would change the ground's walking, or undefined where it does not. A slope reads solidity, shape and
+ * ramp length from each block; ground that takes only its own block's slopes reads the block's identity too, which a
+ * different block cannot keep.
+ */
+const mixWalkingProblem = (block: MixBlock, ground: MixBlock): string | undefined => {
+  const shape = ({ solid, liquid, strut }: MixBlock) => JSON.stringify([solid, liquid ?? false, strut ?? null]);
+  if (block.solid !== true) {
+    return 'must be solid, as walkable ground is';
+  }
+  if (shape(block) !== shape(ground)) {
+    return `must be shaped as the class surface "${ground.id}" is`;
+  }
+  // An omitted ramp length is a hard block's, the same as a stated zero (`checkRampLength`).
+  if ((block.rampLength ?? 0) !== (ground.rampLength ?? 0) || block.slopesFrom !== ground.slopesFrom) {
+    return `must ease rises as the class surface "${ground.id}" does`;
+  }
+  if (ground.slopesFrom === 'own' && block.id !== ground.id) {
+    return `cannot stand in for "${ground.id}", whose slopes come only from its own block`;
+  }
+  return undefined;
+};
+
+/** A mix's surfaces exist and keep the class surface's walking, so the mix never changes walkable ground. */
+const checkMixSurfaces = (
+  registry: Registry,
+  entry: SiteGenerationEntry,
+  [id, profile]: [string, SiteGenerationEntry['vegetation']['regionProfiles'][string]],
+  report: Report,
+) => {
+  const { mix } = profile;
+  const path = `.vegetation.regionProfiles.${id}`;
+  const ground = registry.blocks[registry.blockIds.get(profile.surface ?? '') ?? -1];
+  if (mix && !ground) {
+    report('siteGeneration', entry.id, `${path}.surface`, 'a mix lies on the class surface; name one');
+  }
+  const surfaces = mix
+    ? [
+        ...mix.layers.map(({ surface }, index) => [`.layers[${index}].surface`, surface] as const),
+        ['.fallback', mix.fallback] as const,
+      ]
+    : [];
+  for (const [field, surface] of surfaces) {
+    const block = registry.blocks[registry.blockIds.get(surface) ?? -1];
+    if (!block) {
+      report('siteGeneration', entry.id, `${path}.mix${field}`, `no block "${surface}"`);
+    } else if (ground) {
+      const problem = mixWalkingProblem(block, ground);
+      if (problem) {
+        report('siteGeneration', entry.id, `${path}.mix${field}`, `"${surface}" ${problem}`);
+      }
+    }
+  }
+};
+
+const checkCoverProfiles = (registry: Registry, entry: SiteGenerationEntry, report: Report) => {
+  const { regionProfiles, knobs } = entry.vegetation;
+  for (const [id, profile] of Object.entries(regionProfiles)) {
+    const path = `.vegetation.regionProfiles.${id}`;
+    checkMixSurfaces(registry, entry, [id, profile], report);
+    if (profile.knobs && !profile.mix) {
+      report('siteGeneration', entry.id, `${path}.knobs`, 'knobs thin with the depth a mix measures; add a mix');
+    }
+    for (const shape of profile.knobs?.shapes ?? []) {
+      if (!knobs?.shapes[shape]) {
+        report('siteGeneration', entry.id, `${path}.knobs.shapes`, `no knob shape "${shape}"`);
+      }
     }
   }
 };
@@ -2923,6 +3063,59 @@ const checkCamoBlocks = (registry: Registry, report: Report): void => {
   }
 };
 
+/**
+ * The shader reads a block's corner shading back by dividing by its colour, which black alone makes impossible: it would
+ * lose the shading, the pattern's palette, and a neighbour's colour at a border.
+ */
+const checkShadedColour = (block: BlockDef, report: Report): void => {
+  if (block.color.toLowerCase() === '#000000') {
+    report('blocks', block.id, '.color', 'is black, which the shader cannot read corner shading back from; lighten it');
+  }
+};
+
+const checkSoftEdges = (registry: Registry, report: Report): void => {
+  const { of } = blendClasses(registry);
+  registry.blocks.forEach((block, id) => {
+    if (of[id]! > BLEND_CLASS_LIMIT) {
+      report('blocks', block.id, '.softEdge', `at most ${BLEND_CLASS_LIMIT} looks may fray, and this is one more`);
+    }
+    if (block.softEdge) {
+      checkShadedColour(block, report);
+    }
+  });
+};
+
+// A self-colouring pattern reads exactly its named colours and amounts, and one set serves every block of the pattern.
+const checkPatternSettings = (registry: Registry, report: Report): void => {
+  for (const [pattern, names] of Object.entries(PATTERN_SETTINGS)) {
+    const blocks = registry.blocks.filter((block) => block.pattern === pattern);
+    // Compared by declared name, so key order is not a difference; the block colour is part of the set because the
+    // shader reads corner shading back against it.
+    const settingsOf = ({ color, patternColors, patternValues }: (typeof blocks)[number]) =>
+      JSON.stringify([
+        color,
+        names.colors.map((name) => patternColors?.[name]),
+        names.values.map((name) => patternValues?.[name]),
+      ]);
+    const fields = [
+      ['patternColors', names.colors],
+      ['patternValues', names.values],
+    ] as const;
+    for (const block of blocks) {
+      checkShadedColour(block, report);
+      for (const [field, wanted] of fields) {
+        const given = Object.keys(block[field] ?? {});
+        if (given.length !== wanted.length || wanted.some((name) => !given.includes(name))) {
+          report('blocks', block.id, `.${field}`, `"${pattern}" blocks need exactly: ${wanted.join(', ') || 'none'}`);
+        }
+      }
+    }
+    for (const block of blocks.filter((other) => settingsOf(other) !== settingsOf(blocks[0]!))) {
+      report('blocks', block.id, '.color', `"${pattern}" colour and settings must match "${blocks[0]!.id}"`);
+    }
+  }
+};
+
 // The saved firing record is keyed by rule id, so a duplicate id would let one rule's firing silence another.
 const checkEventRules = (registry: Registry, scenario: ScenarioDef, report: Report): void => {
   const ids = new Set<string>();
@@ -3579,6 +3772,8 @@ const referenceIssues = (registry: Registry, origins: Map<string, Origin>, reuse
     report(issue.section, issue.id, '.itemPresentation', issue.message);
   }
   checkCamoBlocks(registry, report);
+  checkPatternSettings(registry, report);
+  checkSoftEdges(registry, report);
   checkBlockFootsteps(registry, report);
   checkFootstepSounds(registry, report);
   checkFootstepCoverage(registry, report);
@@ -3597,6 +3792,7 @@ const referenceIssues = (registry: Registry, origins: Map<string, Origin>, reuse
   checkWearSlots(registry, report);
   checkActorOutfits(registry, report);
   reused('checkItems', checkItems);
+  checkBuoyancyClaims(registry, report);
   checkModelPartItems(registry, report);
   checkModelPieces(registry, report);
   checkFigures(registry, report);
@@ -3629,6 +3825,7 @@ const referenceIssues = (registry: Registry, origins: Map<string, Origin>, reuse
     }
   });
   reused('checkScenarios', checkScenarios);
+  checkCoverSurfaces(registry, report);
   checkCoverProfileReferences(registry, report);
   checkAbilities(registry, report);
   reused('checkStarts', checkStarts);
@@ -3672,9 +3869,16 @@ const checkActionSounds = (registry: Registry, report: Report): void => {
       selected(section, id, `${path}.${field}`, sound);
     }
   };
+  const checkCrunch = (id: string, event: string): void => {
+    const crunch = registry.sounds.get(event);
+    if (!crunch?.noise.enabled || crunch.minIntervalSimSeconds !== 0 || crunch.gain <= 0) {
+      report('body', id, '.sharpGround.crunch', 'needs an audible noise event without an admission interval');
+    }
+  };
   for (const body of registry.body.values()) {
     const { hurt, block, breath, strain, landing, continuousDamage } = body.sounds;
     group('body', body.id, '.sounds', { strain, landing });
+    checkCrunch(body.id, body.sharpGround.crunch);
     group('body', body.id, '.sounds.continuousDamage', { event: continuousDamage.event });
     group('body', body.id, '.sounds.hurt', { light: hurt.light, heavy: hurt.heavy });
     group('body', body.id, '.sounds.block', block);
@@ -3881,6 +4085,20 @@ export const blockColors = (registry: Registry): Uint8Array => {
   });
   return out;
 };
+
+function checkCoverSurfaces(registry: Registry, report: Report) {
+  for (const entry of registry.siteGeneration.values()) {
+    for (const [id, { surface }] of Object.entries(entry.vegetation.regionProfiles)) {
+      if (surface === undefined) {
+        continue;
+      }
+      const block = registry.blockIds.get(surface);
+      if (block === undefined || !registry.blocks[block]!.solid) {
+        report('siteGeneration', entry.id, `.vegetation.regionProfiles.${id}.surface`, `no solid block "${surface}"`);
+      }
+    }
+  }
+}
 
 function checkCoverProfileReferences(registry: Registry, report: Report) {
   const coverProfiles = claimed(registry.siteGeneration, 'authoredSite')?.vegetation.regionProfiles;

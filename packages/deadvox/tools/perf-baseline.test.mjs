@@ -3,10 +3,10 @@ import { EventEmitter } from 'node:events';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test } from 'node:test';
+import { mock, test } from 'node:test';
 import { runInNewContext } from 'node:vm';
 import { install } from './perf-baseline-browser.mjs';
-import { watchPageErrors } from './perf-baseline-page.mjs';
+import { cleanUpAfter, waitForFrames, watchPageErrors } from './perf-baseline-page.mjs';
 import { distribution, rankProfile, summarize } from './perf-baseline-stats.mjs';
 import { startTrace } from './perf-baseline-trace.mjs';
 
@@ -16,7 +16,8 @@ import { startTrace } from './perf-baseline-trace.mjs';
  * @import { TraceSession, TracingComplete } from './perf-baseline-trace.mjs'
  */
 
-const collectionWindow = / {6}if \(route.driver === 'sky'\) \{[\s\S]+?(?= {6}if \(cdp\) \{)/;
+const { errors: playwrightErrors } = await import('playwright');
+const collectionWindow = / {6}await waitForRecords\(config.warmFrames\);[\s\S]+?(?= {6}if \(cdp\) \{)/;
 const engineStartupLiteral = /'[^'\n]*installPerfBaseline\(\{[^'\n]*'/;
 
 /** A renderer, scene and actor group that implement only what a query-free frame reaches. */
@@ -140,13 +141,12 @@ test('CPU collection starts after prewarm and before measurement for both route 
         route: { driver },
         mode: 'cpu',
         config,
-        /**
-         * @param {unknown} _predicate
-         * @param {unknown} count
-         */
-        waitFor: (_predicate, count) => {
-          const measured = count === config.sampleFrames ? 'sample' : 'route';
-          events.push(count === config.warmFrames ? 'warm' : measured);
+        /** @param {number} count */
+        waitForRecords: (count) => {
+          events.push(count === config.warmFrames ? 'warm' : 'sample');
+        },
+        waitFor: () => {
+          events.push('route');
         },
         trace: { start: () => undefined },
         page: {
@@ -188,6 +188,181 @@ test('shader console errors invalidate collection without treating warnings as f
   const exception = new Error('page exception');
   page.emit('pageerror', exception);
   assert.equal(errors[1], exception);
+});
+
+/**
+ * @param {Partial<Parameters<typeof waitForFrames>[0]>} parts
+ * @returns {Promise<Error>} The error the wait rejected with.
+ */
+const frameWait = (parts) =>
+  waitForFrames({
+    frames: () => Promise.reject(new Error('wait timeout')),
+    isWaitTimeout: (error) => error instanceof Error && error.message === 'wait timeout',
+    probe: () => Promise.resolve('answered'),
+    pageFailed: new Promise(() => undefined),
+    probeDeadlineMs: 1000,
+    report: (stall) => new Error(`stall: ${stall}`),
+    ...parts,
+  }).then(
+    () => {
+      throw new Error('the wait resolved');
+    },
+    (error) => /** @type {Error} */ (error),
+  );
+
+/**
+ * Settles a wait whose deadline timer is set as soon as the given step returns, without waiting on the clock.
+ * @param {(expire: () => void) => Promise<Error>} wait
+ */
+const withMockDeadline = async (wait) => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    return await wait(() => queueMicrotask(() => mock.timers.tick(1000)));
+  } finally {
+    mock.timers.reset();
+  }
+};
+
+test('a probe the stalled page never answers ends at the Node deadline, undiagnosed', async () => {
+  let diagnosed = false;
+  const error = await withMockDeadline((expire) =>
+    frameWait({
+      probe: () => {
+        expire();
+        return new Promise(() => undefined);
+      },
+      diagnose: () => {
+        diagnosed = true;
+        return Promise.resolve();
+      },
+    }),
+  );
+  assert.equal(error.message, 'stall: unanswered');
+  assert.equal(diagnosed, false);
+});
+
+test('a page failure during the probe wins over the stall report', async () => {
+  const failure = new Error('Shader Error');
+  /** @type {PromiseWithResolvers<never>} */
+  const { promise: pageFailed, reject } = Promise.withResolvers();
+  pageFailed.catch(() => undefined);
+  const error = await frameWait({
+    pageFailed,
+    probe: () => {
+      reject(failure);
+      return new Promise(() => undefined);
+    },
+  });
+  assert.equal(error, failure);
+});
+
+test('a page exception that Playwright rebuilds as its TimeoutError never starts the probe', async () => {
+  const exception = new playwrightErrors.TimeoutError('page exception');
+  /** @type {PromiseWithResolvers<never>} */
+  const { promise: pageFailed, reject } = Promise.withResolvers();
+  pageFailed.catch(() => undefined);
+  reject(exception);
+  let probed = false;
+  const error = await frameWait({
+    frames: () => new Promise(() => undefined),
+    isWaitTimeout: (candidate) => candidate instanceof playwrightErrors.TimeoutError,
+    pageFailed,
+    probe: () => {
+      probed = true;
+      return Promise.resolve('answered');
+    },
+  });
+  assert.equal(error, exception);
+  assert.equal(probed, false);
+});
+
+test('a frames wait that rejects with no reason is a failure, not a success', async () => {
+  const error = await frameWait({ frames: () => Promise.reject(undefined) });
+  assert.equal(error, undefined);
+});
+
+test('a wait timeout reports what the probe found', async () => {
+  assert.equal((await frameWait({})).message, 'stall: answered');
+});
+
+/** @param {unknown} stall @param {unknown} _cause @param {string[]} diagnosis */
+const reportDiagnosis = (stall, _cause, diagnosis) => new Error([`stall: ${stall}`, ...diagnosis].join('; '));
+
+test('an answered stall reports the evidence its diagnosis recorded', async () => {
+  const error = await frameWait({
+    diagnose: (_stall, record) => {
+      record('profile written');
+      return Promise.resolve();
+    },
+    diagnoseDeadlineMs: 1000,
+    report: reportDiagnosis,
+  });
+  assert.equal(error.message, 'stall: answered; profile written');
+});
+
+test('a failing diagnosis keeps the evidence it finished and still reports the stall', async () => {
+  const error = await frameWait({
+    diagnose: (_stall, record) => {
+      record('profile written');
+      return Promise.reject(new Error('screenshot failed'));
+    },
+    diagnoseDeadlineMs: 1000,
+    report: reportDiagnosis,
+  });
+  assert.equal(error.message, 'stall: answered; profile written; diagnosis failed: screenshot failed');
+});
+
+test('a diagnosis that never settles ends at its deadline with the evidence it finished', async () => {
+  const error = await withMockDeadline((expire) =>
+    frameWait({
+      diagnose: (_stall, record) => {
+        record('profile written');
+        expire();
+        return new Promise(() => undefined);
+      },
+      diagnoseDeadlineMs: 1000,
+      report: reportDiagnosis,
+    }),
+  );
+  assert.equal(error.message, 'stall: answered; profile written; diagnosis did not finish within 1000 ms');
+});
+
+test('a page failure during the diagnosis wins over the stall report', async () => {
+  const failure = new Error('Shader Error');
+  /** @type {PromiseWithResolvers<never>} */
+  const { promise: pageFailed, reject } = Promise.withResolvers();
+  pageFailed.catch(() => undefined);
+  const error = await frameWait({
+    pageFailed,
+    diagnose: () => {
+      reject(failure);
+      return new Promise(() => undefined);
+    },
+    diagnoseDeadlineMs: 1000,
+  });
+  assert.equal(error, failure);
+});
+
+test('a run that fails keeps its own error through a failing cleanup, and later cleanups still run', async () => {
+  const stall = new Error('Fewer than 300 frames: CPU profile out/route-cpu-1-stall-300.cpuprofile');
+  const traceLost = new Error('trace data lost');
+  let closed = false;
+  const error = await cleanUpAfter({ error: stall }, [
+    () => Promise.reject(traceLost),
+    () => {
+      closed = true;
+      return Promise.resolve();
+    },
+  ]).then(
+    () => {
+      throw new Error('the cleanup resolved');
+    },
+    (rejection) => /** @type {AggregateError} */ (rejection),
+  );
+  assert.equal(error.cause, stall);
+  assert.ok(error.message.startsWith(stall.message));
+  assert.deepEqual(error.errors, [stall, traceLost]);
+  assert.equal(closed, true);
 });
 
 test('nearest-rank percentiles do not mutate samples', () => {

@@ -18,7 +18,7 @@ export const liquidCraftData = () => ({
     {
       id: BURN_RESULT,
       name: 'Fixture burn result',
-      category: 'tool',
+      category: 'light',
       weight: 1,
       size: [1, 1],
       stack: 20,

@@ -98,6 +98,8 @@ export class World {
   version = 0;
   /** Columns with any cell changed by play, ever; they are saved whole and never regenerate. */
   private readonly touched = new Set<string>();
+  /** Derived: the column asked about last, since cell queries walk one column for many reads. Dropped at each `touched` write. */
+  private lastTouched: { cx: number; cz: number; touched: boolean } | undefined;
   /** Saved form of touched columns unchanged since it was built, so a save re-encodes only changed columns. */
   private readonly encoded = new Map<string, Readonly<SavedColumn>>();
   private readonly watchers = new Set<(cx: number, cy: number, cz: number, cell?: Readonly<Vec3>) => void>();
@@ -155,12 +157,23 @@ export class World {
     if (!this.columnChunks.has(columnKey(cx, cz))) {
       throw new Error(`Cannot touch absent column ${cx},${cz}`);
     }
-    this.touched.add(columnKey(cx, cz));
+    this.touch(columnKey(cx, cz));
     this.version += 1;
   }
 
   isTouched(cx: number, cz: number): boolean {
-    return this.touched.has(columnKey(cx, cz));
+    const last = this.lastTouched;
+    if (last && last.cx === cx && last.cz === cz) {
+      return last.touched;
+    }
+    const touched = this.touched.has(columnKey(cx, cz));
+    this.lastTouched = { cx, cz, touched };
+    return touched;
+  }
+
+  private touch(column: string): void {
+    this.touched.add(column);
+    this.lastTouched = undefined;
   }
 
   /** Every resident chunk of each touched column, with stable content ids; the live world is untouched. */
@@ -196,7 +209,7 @@ export class World {
       if (this.touched.has(key)) {
         throw new Error(`Duplicate saved column ${key}`);
       }
-      this.touched.add(key);
+      this.touch(key);
       for (const saved of column.chunks) {
         this.addChunk(decodeChunk(column.cx, column.cz, saved, blockId));
       }
@@ -246,7 +259,7 @@ export class World {
       }
       chunk.set(toLocal(x), toLocal(y), toLocal(z), id);
       const column = columnKey(cx, cz);
-      this.touched.add(column);
+      this.touch(column);
       this.encoded.delete(column);
       this.changed(cx, cy, cz, [x, y, z]);
     }
@@ -254,19 +267,24 @@ export class World {
   }
 }
 
-/** -1 or 1 if a chunk-local coordinate is within MESH_REACH of the low or high face of its chunk, else 0. */
+/**
+ * How far past a chunk's faces an edit can change what its mesh draws: the wide ambient occlusion looks MESH_REACH
+ * blocks out, and a soft border reads whether the cell one past the face carries a slope, which itself reads MESH_REACH
+ * columns around that cell.
+ */
+const INVALIDATION_REACH = MESH_REACH + 1;
+
+/** -1 or 1 if a chunk-local coordinate is within INVALIDATION_REACH of the low or high face of its chunk, else 0. */
 const borderStep = (local: number): number => {
-  if (local < MESH_REACH) {
+  if (local < INVALIDATION_REACH) {
     return -1;
   }
-  return local >= CHUNK - MESH_REACH ? 1 : 0;
+  return local >= CHUNK - INVALIDATION_REACH ? 1 : 0;
 };
 
 /**
- * The chunk holding a block plus every neighbour chunk whose mesh reads it: the wide ambient occlusion
- * looks MESH_REACH blocks out (and the 1-block padding of the corner AO is inside that), so any
- * chunk, including diagonal ones, whose border shell holds the block is stale. The block's own chunk
- * is first.
+ * The chunk holding a block plus every neighbour chunk whose mesh reads it, within INVALIDATION_REACH of its faces, so
+ * any chunk, including diagonal ones, whose border shell holds the block is stale. The block's own chunk is first.
  */
 export const affectedChunks = (x: number, y: number, z: number): Vec3[] => {
   const c: Vec3 = [toChunk(x), toChunk(y), toChunk(z)];

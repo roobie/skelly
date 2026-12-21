@@ -16,6 +16,12 @@ const STAMP_PATH = 'tools/skelly-assets/installed.json';
 export const ARCHIVES_PATH = 'tools/skelly-assets/archives';
 const SUBMODULE = 'packages/skelly-assets';
 export const MANIFEST = 'manifest.json';
+/**
+ * The manifest `formatVersion` skelly's readers are written for. It is skelly's own record rather than thing-core's
+ * `MANIFEST_FORMAT_VERSION`, which moves with the pin, so a release that changes the manifest's shape stops the install
+ * until those readers are checked against it.
+ */
+export const MANIFEST_FORMAT_VERSION = 1;
 const ARCHIVE_SUFFIX = '.tar.gz';
 const MOD_ROOTS = ['packages/mods', 'packages/deadvox/mods'];
 
@@ -143,6 +149,12 @@ export async function installRelease({ pin, packIds, builtDirectory, stampPath, 
     fetchAsset(MANIFEST),
     Promise.all(packIds.map(async (id) => ({ id, archive: await fetchAsset(`${id}${ARCHIVE_SUFFIX}`) }))),
   ]);
+  const { formatVersion } = /** @type {{ formatVersion?: unknown }} */ (JSON.parse(manifest.toString('utf8')));
+  if (formatVersion !== MANIFEST_FORMAT_VERSION) {
+    throw new Error(
+      `skelly-assets ${pin.tag} ${MANIFEST} has formatVersion ${formatVersion}, but skelly reads ${MANIFEST_FORMAT_VERSION}`,
+    );
+  }
 
   rmSync(stampPath, { force: true });
   mkdirSync(builtDirectory, { recursive: true });

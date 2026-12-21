@@ -7,6 +7,7 @@ import { litEnoughToRead, reaches } from '@skelly/engine/internal/core/illuminat
 import { LampReachCache } from '@skelly/engine/internal/core/lampReach.ts';
 import { rotatedSize, rotationOf } from '@skelly/engine/internal/core/orientation.ts';
 import { stepBodyHorizontal } from '@skelly/engine/internal/core/physics.js';
+import { sharpGroundAt } from '@skelly/engine/internal/core/sharpGround.ts';
 import { furnitureSpawns, placedFurniture } from '@skelly/engine/internal/core/site.ts';
 import { furnitureBounds } from '@skelly/engine/internal/core/skySnapshot.ts';
 import { compileTemplate } from '@skelly/engine/internal/core/templates.ts';
@@ -205,6 +206,24 @@ describe('fitted windows', () => {
     expect(restored.operateWindow(sash, 'latch', other, [])).toBeUndefined();
     const saved = BlockEntities.restoreState(registry, structuredClone(restored.snapshotState())).byUid(sash.uid)!;
     expect(saved.window).toEqual(sash.window);
+  });
+
+  it('clears only after the last loose stack leaves and re-arms on a drop, not a nested item', () => {
+    const inventory = new Inventory(registry);
+    const cell: Vec3 = [0, 0, 0];
+    const pile = { kind: 'pile', pos: cell } as const;
+    const bag = inventory.create('jeans');
+    const first = inventory.create(pane.shards.item, 4);
+    const last = inventory.create(pane.shards.item);
+    for (const item of [bag, first, last]) {
+      expect(inventory.add(item, pile)).toBe(true);
+    }
+    expect(inventory.move(first, { kind: 'hand', side: 'right' }).ok).toBe(true);
+    expect(sharpGroundAt(inventory, cell)).toBe(true);
+    expect(inventory.move(last, { kind: 'pocket', owner: bag, pocket: 0 }).ok).toBe(true);
+    expect(sharpGroundAt(inventory, cell)).toBe(false);
+    expect(inventory.move(first, pile).ok).toBe(true);
+    expect(sharpGroundAt(inventory, cell)).toBe(true);
   });
 
   it('emits glass and shatter once, and floor glass survives owner destruction and encoded load', async () => {

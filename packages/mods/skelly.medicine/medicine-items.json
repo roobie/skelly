@@ -1,6 +1,7 @@
 {
   "items": [
     {
+      "buoyancy": "textile",
       "category": "medical",
       "description": "Slows or stops bleeding on one body part.",
       "disassembly": {

@@ -33,6 +33,7 @@ export const TEMPORAL_FIELDS = [
   { path: 'look[].mobActors.hearingGazeJitter.cyclesPerSimSecond', clock: 'Sim', unit: 'PerSecond', dimension: 'rate' },
   { path: 'powerTuning[].tickSimSeconds', clock: 'Sim', unit: 'Seconds', dimension: 'duration' },
   { path: 'supportTuning[].suffocationDamagePerSimSecond', clock: 'Sim', unit: 'PerSecond', dimension: 'rate' },
+  { path: 'blocks[].liquid.verticalMetresPerSimSecond', clock: 'Sim', unit: 'PerSecond', dimension: 'rate' },
   {
     path: 'supportTuning[].buriedVignette.pulsePeriodRealSeconds',
     clock: 'Real',
@@ -325,6 +326,7 @@ export const TEMPORAL_FIELDS = [
   { path: 'player.stanceChange.prone.crouching', clock: 'Sim', unit: 'Seconds', dimension: 'duration' },
   { path: 'player.lean.enterSimSeconds', clock: 'Sim', unit: 'Seconds', dimension: 'duration' },
   { path: 'player.lean.returnSimSeconds', clock: 'Sim', unit: 'Seconds', dimension: 'duration' },
+  { path: 'body[].sharpGround.quietSimSeconds', clock: 'Sim', unit: 'Seconds', dimension: 'duration' },
   { path: 'senses.vocalNoiseLifetimeSimSeconds', clock: 'Sim', unit: 'Seconds', dimension: 'duration' },
   { path: 'senses.light.throwChargeSimSeconds', clock: 'Sim', unit: 'Seconds', dimension: 'duration' },
   { path: 'senses.light.throwMinimumHoldSimSeconds', clock: 'Sim', unit: 'Seconds', dimension: 'duration' },

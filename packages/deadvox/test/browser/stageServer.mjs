@@ -1,10 +1,14 @@
 // Browser stages are test runs, so the dev servers they create resolve the framework packages' test-only subpaths
 // as the unit tests do; the product dev server and build never load this module. See
 // `docs/decisions/0009-content-defined-products.md`, "Package boundaries".
-import { createServer, defaultClientConditions, defaultServerConditions, mergeConfig } from 'vite';
+import { createServer as createNetServer } from 'node:net';
+import { stripVTControlCharacters } from 'node:util';
+import { createLogger, createServer, defaultClientConditions, defaultServerConditions, mergeConfig } from 'vite';
+import { writeEvidence } from './stage-evidence.mjs';
+import { onStageExit } from './stage-exit.mjs';
 
 /**
- * @import { InlineConfig, Plugin, ViteDevServer } from 'vite'
+ * @import { InlineConfig, Logger, LogLevel, Plugin, ViteDevServer } from 'vite'
  */
 
 const TEST_CONDITION = 'skelly-test';
@@ -62,12 +66,117 @@ export const stageServerConfig = (config) =>
     ssr: { resolve: { conditions: [...defaultServerConditions, TEST_CONDITION] } },
   });
 
+const MAX_LOG_LINES = 512;
+/** @type {string[]} */
+const serverLog = [];
+
+/** Writes out the info-level log every stage server kept, for a failure. */
+export const flushStageServerLog = () => {
+  const lines = serverLog.splice(0);
+  writeEvidence(lines.map((line) => `STAGE_SERVER_LOG ${line}\n`).join(''));
+};
+onStageExit((failed) => {
+  if (failed) {
+    flushStageServerLog();
+  } else {
+    serverLog.length = 0;
+  }
+});
+
 /**
- * The dev server every browser stage creates.
+ * A server restart, page reload or dependency re-optimisation is logged at info level, below the level a stage
+ * prints, so the server keeps its whole log for a failure to show.
+ * @param {LogLevel | undefined} level The level the stage prints as it runs.
+ * @returns {Logger}
+ */
+const keptLogger = (level) => {
+  const live = createLogger(level, { allowClearScreen: false });
+  /**
+   * @param {string} type
+   * @param {string} message
+   */
+  const keep = (type, message) => {
+    serverLog.push(`${new Date().toISOString()} ${type} ${stripVTControlCharacters(message)}`);
+    if (serverLog.length > MAX_LOG_LINES) {
+      serverLog.shift();
+    }
+  };
+  return {
+    info(message, options) {
+      keep('info', message);
+      live.info(message, options);
+    },
+    warn(message, options) {
+      keep('warn', message);
+      live.warn(message, options);
+    },
+    warnOnce(message, options) {
+      keep('warn', message);
+      live.warnOnce(message, options);
+    },
+    error(message, options) {
+      keep('error', message);
+      live.error(message, options);
+    },
+    clearScreen(type) {
+      live.clearScreen(type);
+    },
+    hasErrorLogged(error) {
+      return live.hasErrorLogged(error);
+    },
+    get hasWarned() {
+      return live.hasWarned;
+    },
+  };
+};
+
+/**
+ * A free TCP port on `host`, or on every address when it is undefined.
+ * @param {string | undefined} host
+ * @returns {Promise<number>}
+ */
+const freePort = (host) =>
+  new Promise((resolve, reject) => {
+    const probe = createNetServer();
+    probe.once('error', reject);
+    probe.listen(0, host, () => {
+      const address = probe.address();
+      probe.close(() =>
+        address && typeof address !== 'string' ? resolve(address.port) : reject(new Error('No TCP port')),
+      );
+    });
+  });
+
+/**
+ * Vite writes the port it is configured with into the page's HMR client before it listens, so port 0 would point
+ * the client's fallback socket at `ws://host:0`, which a browser refuses, and a page that missed its first socket
+ * would never reconnect. A stage that asks for any free port therefore gets one chosen before Vite starts. Another
+ * process can still take it before Vite binds; `strictPort` turns that race into a loud failure instead of a server
+ * on a port the client does not know. A config for another revision's Vite takes it too, so every stage server
+ * chooses its port the same way.
+ * @param {InlineConfig} config
+ * @returns {Promise<InlineConfig>}
+ */
+export const withChosenPort = async (config) =>
+  config.server?.port === 0 && !config.server.middlewareMode
+    ? mergeConfig(config, {
+        server: {
+          port: await freePort(typeof config.server.host === 'string' ? config.server.host : undefined),
+          strictPort: true,
+        },
+      })
+    : config;
+
+/**
+ * The dev server every browser stage creates. It keeps its info-level log for a failure; see `flushStageServerLog`.
  * @param {InlineConfig} config
  * @returns {Promise<ViteDevServer>}
  */
-export const createStageServer = (config) => createServer(stageServerConfig(config));
+export const createStageServer = async (config) =>
+  createServer({
+    ...stageServerConfig(await withChosenPort(config)),
+    customLogger: config.customLogger ?? keptLogger(config.logLevel),
+  });
 
 /**
  * The TCP port a listening stage server took.

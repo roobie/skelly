@@ -677,13 +677,6 @@
     },
     "materials": ["steel-parkerized", "cloth-olive-drab"]
   },
-  "assets/models/army_jeep_side_rail.glb": {
-    "bounds": {
-      "min": [-0.6875000000000001, 0.71875, -0.4062499999999999],
-      "max": [-0.6249999999999999, 0.96875, 0.31250000000000017]
-    },
-    "materials": ["paint-olive"]
-  },
   "assets/models/army_jeep_steering_box.glb": {
     "bounds": {
       "min": [0.34375000000000017, 0.46875, 0.7187499999999999],
@@ -2212,7 +2205,7 @@
   "assets/models/classic_4x4_dashboard.glb": {
     "bounds": {
       "min": [-0.7812499999999999, 0.53125, 0.2499999999999999],
-      "max": [0.7812500000000001, 1.34375, 0.5937500000000002]
+      "max": [0.7812500000000001, 1.3125, 0.5937500000000002]
     },
     "materials": ["plastic-black", "vinyl-black", "steel-spall-black", "rubber-black"]
   },
@@ -2245,7 +2238,7 @@
       "min": [-0.9375000000000001, 0.53125, -0.5312499999999998],
       "max": [-0.7187499999999999, 1.71875, 0.6250000000000002]
     },
-    "materials": ["paint-cream", "plastic-black", "glass-clear"]
+    "materials": ["plastic-black", "paint-cream", "glass-clear"]
   },
   "assets/models/classic_4x4_front_lamp.glb": {
     "bounds": { "min": [-0.9062499999999996, 0.78125, 2], "max": [-0.7499999999999996, 1, 2.0625] },
@@ -2319,7 +2312,7 @@
   "assets/models/classic_4x4_instruments.glb": {
     "bounds": {
       "min": [-0.19200000166892994, 0.9319999814033508, 0.4760000109672545],
-      "max": [0.5120000243186952, 1.312000036239624, 0.5]
+      "max": [0.5120000243186952, 1.2920000553131104, 0.5]
     },
     "materials": [
       "steel-spall-black",
@@ -2331,6 +2324,13 @@
       "plastic-green",
       "plastic-blue"
     ]
+  },
+  "assets/models/classic_4x4_interior_mirror.glb": {
+    "bounds": {
+      "min": [-0.10000000149011604, 1.6039999723434448, 0.3440000116825104],
+      "max": [0.1000000014901162, 1.7519999742507935, 0.3919999897480011]
+    },
+    "materials": ["plastic-black", "steel-spall-black", "glass-grey"]
   },
   "assets/models/classic_4x4_levelling_unit.glb": {
     "bounds": { "min": [-0.031250000000000236, 0.40625, -1.0625], "max": [0.03124999999999982, 0.46875, -0.8125] },
@@ -2395,10 +2395,17 @@
   },
   "assets/models/classic_4x4_steering_wheel.glb": {
     "bounds": {
-      "min": [0.15625000000000003, 1.15625, 0.09374999999999988],
-      "max": [0.5625000000000001, 1.5, 0.31249999999999994]
+      "min": [0.16680000722408297, 1.1309348344802856, 0.09813452512025823],
+      "max": [0.5731999874114991, 1.4690650701522827, 0.3418654799461364]
     },
     "materials": ["plastic-black", "polymer-black"]
+  },
+  "assets/models/classic_4x4_sun_visor.glb": {
+    "bounds": {
+      "min": [-0.49999999999999994, 1.7359999418258667, 0.2360000014305115],
+      "max": [-0.05999999865889541, 1.7519999742507935, 0.3919999897480012]
+    },
+    "materials": ["cloth-rag", "steel-bright", "plastic-black"]
   },
   "assets/models/classic_4x4_tail_lamp.glb": {
     "bounds": { "min": [-0.8750000000000006, 0.84375, -2.3125], "max": [-0.6562500000000004, 1.0625, -2.25] },
@@ -2530,7 +2537,7 @@
   },
   "assets/models/coach_door_leaf.glb": {
     "bounds": {
-      "min": [-0.05999999865889563, 0, -0.6200000047683716],
+      "min": [-0.05999999865889563, 0, -0.6240000128746033],
       "max": [0.012000000104308132, 2.700000047683716, 0.3199999928474426]
     },
     "materials": ["plastic-black", "glass-clear", "steel-stainless"]
@@ -6130,6 +6137,10 @@
     "bounds": { "min": [-1.2812500000000009, 2.03125, -4.0625], "max": [1.25, 3, -0.06249999999999972] },
     "materials": ["cloth-olive-drab", "cord-olive", "webbing-olive-dark"]
   },
+  "assets/models/military_truck_accelerator_pedal.glb": {
+    "bounds": { "min": [0.3125000000000003, 1.28125, 1.25], "max": [0.37500000000000033, 1.4375, 1.4375] },
+    "materials": ["steel-spall-black", "rubber-black"]
+  },
   "assets/models/military_truck_axle.glb": {
     "bounds": { "min": [-0.96875, 0.3125, -0.21875000000000022], "max": [0.96875, 0.71875, 0.21875000000000022] },
     "materials": ["steel-grey"]
@@ -6148,6 +6159,10 @@
     },
     "materials": ["paint-olive", "paint-charcoal"]
   },
+  "assets/models/military_truck_brake_pedal.glb": {
+    "bounds": { "min": [0.4687500000000003, 1.4375, 1.3124999999999998], "max": [0.5625000000000003, 1.6875, 1.53125] },
+    "materials": ["steel-spall-black", "rubber-black"]
+  },
   "assets/models/military_truck_cab.glb": {
     "bounds": {
       "min": [-1.03125, 1.15625, 0.3437499999999998],
@@ -6159,12 +6174,19 @@
     "bounds": { "min": [-1.1875000000000009, 0.53125, -4], "max": [1.1875000000000007, 2.625, 3.1562500000000004] },
     "materials": ["steel-parkerized", "steel-spall-black", "steel-grey", "paint-olive", "paint-charcoal"]
   },
+  "assets/models/military_truck_clutch_pedal.glb": {
+    "bounds": {
+      "min": [0.6562500000000003, 1.4375, 1.3124999999999998],
+      "max": [0.7812500000000003, 1.6875, 1.5312499999999998]
+    },
+    "materials": ["steel-spall-black", "rubber-black"]
+  },
   "assets/models/military_truck_dashboard.glb": {
     "bounds": {
-      "min": [-0.9687499999999997, 1.28125, 1.2499999999999998],
+      "min": [-0.9687499999999997, 1.625, 1.2499999999999998],
       "max": [0.9687500000000003, 2.0625, 1.5937500000000002]
     },
-    "materials": ["paint-olive", "steel-spall-black", "rubber-black"]
+    "materials": ["paint-olive", "steel-spall-black"]
   },
   "assets/models/military_truck_door.glb": {
     "bounds": {
@@ -6241,6 +6263,13 @@
   "assets/models/military_truck_spare_wheel.glb": {
     "bounds": { "min": [-0.5625, -0.5625, -0.1875000000000001], "max": [0.5625, 0.5625, 0.1875000000000001] },
     "materials": ["rubber-black", "steel-parkerized", "paint-charcoal"]
+  },
+  "assets/models/military_truck_speedometer_needle.glb": {
+    "bounds": {
+      "min": [0.6679999828338626, 1.843999981880188, 1.4720000028610227],
+      "max": [0.6999999880790714, 1.8799999952316284, 1.480000019073486]
+    },
+    "materials": ["plastic-white"]
   },
   "assets/models/military_truck_steering_wheel.glb": {
     "bounds": { "min": [0.2500000000000002, 1.90625, 1.0312499999999998], "max": [0.7812500000000003, 2.25, 1.46875] },

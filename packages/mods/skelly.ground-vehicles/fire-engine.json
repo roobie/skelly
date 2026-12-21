@@ -1,6 +1,7 @@
 {
   "items": [
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "fire_engine_chassis",
       "model": "fire_engine_chassis",
@@ -22,6 +23,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "fire_engine_cab",
       "model": "fire_engine_cab",
@@ -43,6 +45,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "mineral",
       "category": "misc",
       "id": "fire_engine_windscreen",
       "model": "fire_engine_windscreen",
@@ -64,6 +67,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "fire_engine_dashboard",
       "model": "fire_engine_dashboard",
@@ -85,6 +89,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "fire_engine_front_panel",
       "model": "fire_engine_front_panel",
@@ -106,6 +111,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "fire_engine_front_bumper",
       "model": "fire_engine_front_bumper",
@@ -127,6 +133,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "fire_engine_rear_underrun",
       "model": "fire_engine_rear_underrun",
@@ -148,6 +155,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "mineral",
       "category": "misc",
       "id": "fire_engine_door",
       "model": "fire_engine_door",
@@ -178,6 +186,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "mineral",
       "category": "misc",
       "id": "fire_engine_crew_door",
       "model": "fire_engine_crew_door",
@@ -208,6 +217,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "fire_engine_door_stripe",
       "model": "fire_engine_door_stripe",
@@ -229,6 +239,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "fire_engine_crew_door_stripe",
       "model": "fire_engine_crew_door_stripe",
@@ -250,6 +261,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "fire_engine_cab_stripe",
       "model": "fire_engine_cab_stripe",
@@ -271,6 +283,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "fire_engine_body",
       "model": "fire_engine_body",
@@ -292,6 +305,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "fire_engine_rear_wall",
       "model": "fire_engine_rear_wall",
@@ -313,6 +327,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "fire_engine_water_tank",
       "model": "fire_engine_water_tank",
@@ -334,6 +349,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "fire_engine_gantry",
       "model": "fire_engine_gantry",
@@ -355,6 +371,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "fire_engine_roof_ladder",
       "model": "fire_engine_roof_ladder",
@@ -376,6 +393,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "fire_engine_pump_panel",
       "model": "fire_engine_pump_panel",
@@ -397,6 +415,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "fire_engine_hose_reel",
       "model": "fire_engine_hose_reel",
@@ -418,6 +437,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "fire_engine_rear_step",
       "model": "fire_engine_rear_step",
@@ -439,6 +459,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "fire_engine_locker_shutter_fore",
       "model": "fire_engine_locker_shutter_fore",
@@ -469,6 +490,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "fire_engine_locker_shutter_mid",
       "model": "fire_engine_locker_shutter_mid",
@@ -499,6 +521,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "fire_engine_locker_shutter_wheel",
       "model": "fire_engine_locker_shutter_wheel",
@@ -529,6 +552,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "fire_engine_locker_shutter_aft",
       "model": "fire_engine_locker_shutter_aft",
@@ -559,6 +583,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "container": {
         "maxCount": 15,
@@ -675,6 +700,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "container": {
         "maxCount": 6,
@@ -737,6 +763,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "container": {
         "maxCount": 12,
@@ -835,6 +862,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "container": {
         "maxCount": 4,
@@ -1739,8 +1767,8 @@
       "openings": [
         {
           "envelope": {
-            "max": [0, 0.4375, 0.609375],
-            "min": [-0.03125, -0.4375, -0.609375]
+            "max": [0, 0.4375, 0.578125],
+            "min": [-0.03125, -0.4375, -0.578125]
           },
           "frame": {
             "normal": [-1, 0, 0],
@@ -1751,8 +1779,8 @@
         },
         {
           "envelope": {
-            "max": [0, 0.4375, 0.609375],
-            "min": [-0.03125, -0.4375, -0.609375]
+            "max": [0, 0.4375, 0.578125],
+            "min": [-0.03125, -0.4375, -0.578125]
           },
           "frame": {
             "normal": [1, 0, 0],
@@ -1763,8 +1791,8 @@
         },
         {
           "envelope": {
-            "max": [0, 0.4375, 0.515625],
-            "min": [-0.03125, -0.4375, -0.515625]
+            "max": [0, 0.4375, 0.484375],
+            "min": [-0.03125, -0.4375, -0.484375]
           },
           "frame": {
             "normal": [-1, 0, 0],
@@ -1775,8 +1803,8 @@
         },
         {
           "envelope": {
-            "max": [0, 0.4375, 0.515625],
-            "min": [-0.03125, -0.4375, -0.515625]
+            "max": [0, 0.4375, 0.484375],
+            "min": [-0.03125, -0.4375, -0.484375]
           },
           "frame": {
             "normal": [1, 0, 0],
@@ -11762,10 +11790,10 @@
           "finish": "paint-red",
           "id": "cab",
           "openings": {
-            "crew_door_far": "crew_door_far",
-            "crew_door_near": "crew_door_near",
-            "door_far": "door_far",
-            "door_near": "door_near"
+            "crew_door_far": ["crew_door_far"],
+            "crew_door_near": ["crew_door_near"],
+            "door_far": ["door_far"],
+            "door_near": ["door_near"]
           },
           "part": "fire_engine_cab",
           "supportedBy": ["chassis"]

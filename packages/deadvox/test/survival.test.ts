@@ -70,6 +70,7 @@ const { registry } = buildRegistry(
         'skelly.melee-classes/melee-sounds.json',
         'skelly.inventory/item-wear.json',
         'skelly.inventory/inventory.json',
+        'skelly.inventory/buoyancy.json',
         'skelly.materials/materials-items.json',
         'skelly.materials/models-materials.json',
         'skelly.medicine/medicine-items.json',
