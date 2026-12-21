@@ -1010,13 +1010,18 @@ export const createPlayView = (
           programFailure = error;
         });
     },
-    loadingProgress: (): number => compiled + gpuPrograms.completed + (gpuUploads?.completed ?? 0),
+    loadingProgress: (): number =>
+      compiled + gpuPrograms.completed + (gpuUploads?.completed ?? 0) + (actorMeshes.worn?.completed ?? 0),
     prepareFirstFrame: (): boolean => {
       if (renderer?.getContext().isContextLost()) {
         throw new Error('Graphics context lost during world loading');
       }
       if (programFailure !== undefined) {
         throw programFailure;
+      }
+      // Before the compile and the uploads, which only cover the garments drawn by then.
+      if (actorMeshes.worn?.step(graphics.gpuLoadingRealSecondsPerFrame) === false) {
+        return false;
       }
       if (!programsStarted) {
         programsStarted = true;

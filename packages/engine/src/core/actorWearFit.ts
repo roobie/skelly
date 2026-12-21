@@ -4,6 +4,7 @@ import type { Item } from './items.ts';
 import { boneVoxelCentres } from './massProperties.ts';
 import type { ActorBody } from './schema/actors.ts';
 import type { CrowdFit } from './schema/wearSlots.ts';
+import { type Stepped, steppedOnce } from './stepped.ts';
 import { wornFigureEntries, wornFigureFit } from './wornFigure.ts';
 
 type FitBody = Pick<ActorBody, 'bones' | 'bodyPlan' | 'voxelSize' | 'scale'>;
@@ -88,6 +89,9 @@ export const actorWearFrame = (body: FitBody, fit: CrowdFit): Attachment | undef
   }
   return cache.get(fit);
 };
+
+/** How many voxels, points or faces one step of measuring takes, so a step stays well under a millisecond. */
+const STEP_ITEMS = 32;
 
 /** Nodes along the chain and sectors around it. The crowd vertex shader reads this layout. */
 export const WRAP_NODES = 12;
@@ -244,52 +248,107 @@ const cubePoints = [-1, 0, 1].flatMap((x) =>
 );
 const faceSteps = cubePoints.filter((p) => dot(p, p) === 1);
 
-/**
- * Raises the radii until the blend covers every voxel cube. A cube standing between two sector directions, or between
- * two nodes, raises one of them and leaves the blend towards its lower neighbour under its corner; this lifts the
- * surrounding radii by the least that covers it, so cloth does not balloon off the body.
- */
-const coverVoxels = (nodes: readonly WrapNode[], voxels: readonly Vec3[], half: number): WrapNode[] => {
-  const rings = nodes.map(({ radii }) => [...radii]);
-  const sectionsThrough = sectionFinder(nodes);
-  const cell = (p: Vec3) => p.map((n) => Math.round(n / half)).join();
+// The sampled points of the cubes at the body's surface, each once: neighbouring cubes share corners and edges.
+const surfacePoints = function* (voxels: readonly Vec3[], half: number): Stepped<Vec3[]> {
+  // Quarters of a half cube tell points apart even on a body whose cubes keep no common grid.
+  const cell = ([x, y, z]: Vec3) =>
+    (Math.round((4 * x) / half) * 2 ** 17 + Math.round((4 * y) / half)) * 2 ** 17 + Math.round((4 * z) / half);
   const filled = new Set(voxels.map(cell));
-  const buried = (voxel: Vec3) => faceSteps.every((step) => filled.has(cell(add(voxel, times(step, 2 * half)))));
-  for (const voxel of voxels.filter((v) => !buried(v))) {
-    for (const at of cubePoints) {
-      const p = add(voxel, times(at, half));
-      for (const { k, w } of sectionsThrough(p)) {
-        const { centre, x, z } = sectionBetween(nodes[k]!, nodes[k + 1]!, w);
-        const d = difference(p, centre);
-        const { j, v } = sectorAt(Math.atan2(dot(d, z), dot(d, x)));
-        const corners = [
-          { ring: rings[k]!, i: j, share: (1 - w) * (1 - v) },
-          { ring: rings[k]!, i: (j + 1) % WRAP_SECTORS, share: (1 - w) * v },
-          { ring: rings[k + 1]!, i: j, share: w * (1 - v) },
-          { ring: rings[k + 1]!, i: (j + 1) % WRAP_SECTORS, share: w * v },
-        ];
-        const blend = corners.reduce((sum, { ring, i, share }) => sum + ring[i]! * share, 0);
-        const short = Math.hypot(dot(d, x), dot(d, z)) - blend;
-        if (short > 0) {
-          const spread = corners.reduce((sum, { share }) => sum + share * share, 0);
-          for (const { ring, i, share } of corners) {
-            ring[i] = ring[i]! + (short * share) / spread;
-          }
-        }
+  const points = new Map<number, Vec3>();
+  for (const [n, voxel] of voxels.entries()) {
+    if (!faceSteps.every((step) => filled.has(cell(add(voxel, times(step, 2 * half)))))) {
+      for (const at of cubePoints) {
+        const p = add(voxel, times(at, half));
+        points.set(cell(p), p);
       }
     }
+    if (n % STEP_ITEMS === 0) {
+      yield;
+    }
   }
-  return nodes.map((node, k) => ({ ...node, radii: rings[k]! }));
+  return [...points.values()];
+};
+
+/** A point the wrap must reach: the four radii whose blend passes it, their shares, and its own distance out. */
+interface Reach {
+  readonly at: readonly number[];
+  readonly share: readonly number[];
+  readonly out: number;
+  readonly spread: number;
+}
+
+const blendAt = (radii: readonly number[], { at, share }: Reach) =>
+  radii[at[0]!]! * share[0]! + radii[at[1]!]! * share[1]! + radii[at[2]!]! * share[2]! + radii[at[3]!]! * share[3]!;
+
+// Enough for the sweeps to settle within a fraction of a millimetre; what is left is topped up afterwards.
+const COVER_SWEEPS = 24;
+
+/**
+ * Raises the radii until the blend covers the sampled points of every voxel. A cube standing between two sector
+ * directions, or between two nodes, raises one of them and leaves the blend towards its lower neighbour under its
+ * corner. Raising for one point after another would overshoot, by more or less as the voxels happen to be listed. So
+ * each sweep also takes back what a neighbour's raise made needless, which closes in on the raise with the smallest
+ * sum of squares (Hildreth's method for a quadratic programme). The sweeps stop a little short of it, and the last
+ * raise that makes up for that can still overshoot slightly. Only the sampled points are sure to be covered.
+ */
+const coverVoxels = function* (nodes: readonly WrapNode[], voxels: readonly Vec3[], half: number): Stepped<WrapNode[]> {
+  const radii = nodes.flatMap((node) => node.radii);
+  const lowest = nodes.map((node) => Math.min(...node.radii));
+  const sectionsThrough = sectionFinder(nodes);
+  const uncovered = (p: Vec3, { k, w }: { k: number; w: number }): Reach[] => {
+    const from = difference(p, mix(nodes[k]!.centre, nodes[k + 1]!.centre, w));
+    if (Math.hypot(...from) <= Math.min(lowest[k]!, lowest[k + 1]!)) {
+      return [];
+    }
+    const { x, z } = sectionBetween(nodes[k]!, nodes[k + 1]!, w);
+    const { j, v } = sectorAt(Math.atan2(dot(from, z), dot(from, x)));
+    const [a, b] = [k * WRAP_SECTORS, (k + 1) * WRAP_SECTORS];
+    const next = (j + 1) % WRAP_SECTORS;
+    const share = [(1 - w) * (1 - v), (1 - w) * v, w * (1 - v), w * v];
+    const reach = {
+      at: [a + j, a + next, b + j, b + next],
+      share,
+      out: Math.hypot(dot(from, x), dot(from, z)),
+      spread: share.reduce((sum, s) => sum + s * s, 0),
+    };
+    return blendAt(radii, reach) < reach.out ? [reach] : [];
+  };
+  const short: Reach[] = [];
+  for (const [n, p] of (yield* surfacePoints(voxels, half)).entries()) {
+    short.push(...sectionsThrough(p).flatMap((section) => uncovered(p, section)));
+    if (n % STEP_ITEMS === 0) {
+      yield;
+    }
+  }
+  const raised = short.map(() => 0);
+  for (let sweep = 0; sweep < COVER_SWEEPS; sweep++) {
+    for (const [n, reach] of short.entries()) {
+      const change = Math.max((reach.out - blendAt(radii, reach)) / reach.spread, -raised[n]!);
+      raised[n]! += change;
+      reach.at.forEach((i, c) => {
+        radii[i]! += change * reach.share[c]!;
+      });
+    }
+    yield;
+  }
+  const rest = radii.map(() => 0);
+  for (const reach of short) {
+    const left = (reach.out - blendAt(radii, reach)) / reach.spread;
+    reach.at.forEach((i, c) => {
+      rest[i] = Math.max(rest[i]!, left * reach.share[c]!);
+    });
+  }
+  return nodes.map((node, k) => ({
+    ...node,
+    radii: node.radii.map((_, j) => radii[k * WRAP_SECTORS + j]! + rest[k * WRAP_SECTORS + j]!),
+  }));
 };
 
 const nearest = (known: readonly number[], k: number) =>
   known.reduce((p, q) => (Math.abs(q - k) < Math.abs(p - k) ? q : p));
 
-const measureProfile = (body: FitBody, fit: CrowdFit): WearProfile | undefined => {
-  const chain = chainOf(body, fit);
-  if (!chain) {
-    return;
-  }
+type Chain = NonNullable<ReturnType<typeof chainOf>>;
+const measureChain = function* (body: FitBody, chain: Chain, axis: CrowdFit['axis']): Stepped<WearProfile | undefined> {
   const bones = chain.indices.map((i) => body.bones[i]!);
   const line = polyline([bones[0]!.head, ...bones.map((b) => b.tail)]);
   const voxels = chain.indices.flatMap((i) => (body.bones[i]!.voxels ?? []).map((v) => ({ v, bone: i })));
@@ -298,16 +357,18 @@ const measureProfile = (body: FitBody, fit: CrowdFit): WearProfile | undefined =
   }
   const half = body.voxelSize / 2;
   const placed = voxels.map((voxel) => ({ ...voxel, s: line.along(voxel.v) }));
+  yield;
   const lo = Math.min(...placed.map(({ s }) => s)) - half;
   const length = Math.max(...placed.map(({ s }) => s)) + half - lo;
   const step = length / (WRAP_NODES - 1);
   const raw = Array.from({ length: WRAP_NODES }, (_, k) => {
     const s = lo + k * step;
-    const frame = axes(normalize(difference(line.at(s + step), line.at(s - step))), fit.axis);
+    const frame = axes(normalize(difference(line.at(s + step), line.at(s - step))), axis);
     // A voxel counts at every node whose interpolation reaches it, so no blend between nodes undercuts it.
     const near = placed.filter((voxel) => Math.abs(voxel.s - s) <= step + half);
     return { s, frame, near, origin: line.at(s) };
   });
+  yield;
   // Centre each cross-section on its own extent, smoothed so a lumpy slice does not kink the garment.
   const offsets = raw.map(({ frame, near, origin }) => {
     if (near.length === 0) {
@@ -323,8 +384,14 @@ const measureProfile = (body: FitBody, fit: CrowdFit): WearProfile | undefined =
   const centres = offsets.map((c, k) =>
     times(add(add(offsets[Math.max(k - 1, 0)]!, offsets[Math.min(k + 1, WRAP_NODES - 1)]!), times(c, 2)), 0.25),
   );
+  yield;
+  const rings: number[][] = [];
+  for (const [k, { near, frame }] of raw.entries()) {
+    rings.push(sectorRadii(near, centres[k]!, frame, half));
+    yield;
+  }
   const nodes = raw.map(({ s, frame, near }, k) => {
-    const radii = sectorRadii(near, centres[k]!, frame, half);
+    const radii = rings[k]!;
     const votes = new Map<number, number>();
     for (const { bone, s: at } of near) {
       if (Math.abs(at - s) <= step / 2) {
@@ -347,27 +414,47 @@ const measureProfile = (body: FitBody, fit: CrowdFit): WearProfile | undefined =
       bone: node.bone ?? from.bone!,
     };
   });
-  const covered = coverVoxels(
+  yield;
+  const covered = yield* coverVoxels(
     filled,
     voxels.map(({ v }) => v),
     half,
   );
   // Nodes run from the box's -y end: a hanging chain's box points back up it.
-  return { nodes: fit.axis === 'down' ? covered.reverse() : covered, length };
+  return { nodes: axis === 'down' ? covered.reverse() : covered, length };
 };
 
-const profiles = new WeakMap<FitBody, Map<CrowdFit, WearProfile | undefined>>();
-export const actorWearProfile = (body: FitBody, fit: CrowdFit): WearProfile | undefined => {
-  let cache = profiles.get(body);
-  if (!cache) {
-    cache = new Map();
-    profiles.set(body, cache);
-  }
-  if (!cache.has(fit)) {
-    cache.set(fit, fit.wrap ? measureProfile(body, fit) : undefined);
-  }
-  return cache.get(fit);
+const cacheOf = <K extends object, V>(caches: WeakMap<K, V>, key: K, empty: () => V): V => {
+  const held = caches.get(key) ?? empty();
+  caches.set(key, held);
+  return held;
 };
+
+const chains = new WeakMap<FitBody, Map<string, WearProfile | undefined>>();
+const profiles = new WeakMap<FitBody, Map<CrowdFit, WearProfile | undefined>>();
+
+/**
+ * The body's surface around a wrapped fit's chain. Fits on one chain share its measurement, but each gets a profile of
+ * its own, since the crowd's texture row for a profile also holds the fit's box and doll skin.
+ */
+export const measureWearProfile = (body: FitBody, fit: CrowdFit): Stepped<WearProfile | undefined> =>
+  steppedOnce(
+    cacheOf(profiles, body, () => new Map()),
+    fit,
+    function* () {
+      const chain = fit.wrap && chainOf(body, fit);
+      if (!chain) {
+        return;
+      }
+      const key = `${fit.axis}|${chain.indices.join()}|${chain.carried ? chain.bone : ''}`;
+      const measured = yield* steppedOnce(
+        cacheOf(chains, body, () => new Map()),
+        key,
+        () => measureChain(body, chain, fit.axis),
+      );
+      return measured && { ...measured };
+    },
+  );
 
 /** The naked doll's radius around the fit box's own axis, per node and sector as a `WearProfile` lays them out. */
 export type WearReference = readonly (readonly number[])[];
@@ -392,25 +479,35 @@ const rayHit = ([a, b, c]: readonly [Vec3, Vec3, Vec3], d: Vec3) => {
  * Measures the doll's skin that a garment was modelled over, given as triangles in the fit box's own frame: each
  * node's sectors keep the furthest face a ray from the box's axis meets.
  */
-export const wearReference = (fit: CrowdFit, triangles: ArrayLike<number>): WearReference | undefined => {
+export const measureWearReference = function* (
+  fit: CrowdFit,
+  triangles: ArrayLike<number>,
+): Stepped<WearReference | undefined> {
   const [, sy] = fit.size;
   // The end nodes sit on the box's faces, where a ray would only graze the doll's end caps.
   const inset = sy / 1000;
   const sector = (2 * Math.PI) / WRAP_SECTORS;
-  const rings = Array.from({ length: WRAP_NODES }, (_node, k) => {
+  const rings: number[][] = [];
+  for (let k = 0; k < WRAP_NODES; k++) {
     const y = Math.min(Math.max((k / (WRAP_NODES - 1) - 0.5) * sy, inset - sy / 2), sy / 2 - inset);
     const corner = (i: number): Vec3 => [triangles[i]!, triangles[i + 1]! - y, triangles[i + 2]!];
-    const faces = Array.from(
-      { length: Math.floor(triangles.length / 9) },
-      (_face, f) => [0, 3, 6].map((n) => corner(f * 9 + n)) as [Vec3, Vec3, Vec3],
-    );
-    const radii = Array.from({ length: WRAP_SECTORS }, (_sector, j) => {
-      const d: Vec3 = [Math.cos(j * sector), 0, Math.sin(j * sector)];
-      return Math.max(0, ...faces.map((face) => rayHit(face, d)));
-    });
+    const radii = new Array<number>(WRAP_SECTORS).fill(0);
+    for (let f = 0; f + 9 <= triangles.length; f += 9) {
+      // A level ray only meets a face with corners on both sides of it.
+      const heights = [triangles[f + 1]!, triangles[f + 4]!, triangles[f + 7]!];
+      if (Math.min(...heights) <= y && Math.max(...heights) >= y) {
+        const face = [corner(f), corner(f + 3), corner(f + 6)] as const;
+        for (let j = 0; j < WRAP_SECTORS; j++) {
+          radii[j] = Math.max(radii[j]!, rayHit(face, [Math.cos(j * sector), 0, Math.sin(j * sector)]));
+        }
+      }
+      if (f % (STEP_ITEMS * 9) === 0) {
+        yield;
+      }
+    }
     fillCircular(radii);
-    return radii;
-  });
+    rings.push(radii);
+  }
   const measured = rings.flatMap((radii, k) => (radii[0]! > 0 ? [k] : []));
   return measured.length === 0
     ? undefined
@@ -424,36 +521,29 @@ export interface WearSurface {
 }
 
 /**
- * The share of the clearance the wrap's lift may take. The rest is left for the body's blend between two nodes and
- * two sectors, which bows when its four corners stand out unevenly; a flat piece cuts under that bow, and no lift
- * follows it.
+ * The share of the clearance a flat face may sag into. A face is flat between its wrapped corners, so across the angle
+ * between two rays it cuts the chord of the curve they stand on. The rest of the clearance is left for the body's
+ * blend between two nodes and two sectors, which bows when its four corners stand out unevenly.
  */
-const WRAP_LIFT_SHARE = 1 / 4;
+const WRAP_SAG_SHARE = 1 / 4;
 
 /**
- * The most rays a garment is cut along, however small its clearance: this close together the lift is already under a
- * millimetre on any trunk, so more rays would only add triangles. The lift follows the rays, so chords stay clear.
+ * The most rays a garment is cut along, however small its clearance: this close together the sag is already under a
+ * millimetre on any trunk, so more rays would only add triangles.
  */
 const MAX_WRAP_RAYS = 4 * WRAP_SECTORS;
 
 /**
  * How many rays around the chain a wrapped garment's faces are cut along, evenly spaced: every sector ray, where the
- * body's blend kinks, and as many between as keep the wrap's lift on the fit box's reach within `WRAP_LIFT_SHARE`
+ * body's blend kinks, and as many between as keep a flat face's sag on the fit box's reach within `WRAP_SAG_SHARE`
  * of the clearance. The box's reach stands for every wearer, so one cut copy serves the whole crowd.
  */
 export const wrapRays = (fit: CrowdFit) => {
   const [sx, , sz] = fit.size;
   const reach = Math.hypot(sx, sz) / 2;
-  const half = Math.acos(reach / (reach + WRAP_LIFT_SHARE * fit.wrap!.clearance));
+  const half = Math.acos(reach / (reach + WRAP_SAG_SHARE * fit.wrap!.clearance));
   return Math.min(WRAP_SECTORS * Math.ceil(Math.PI / half / WRAP_SECTORS), MAX_WRAP_RAYS);
 };
-
-/**
- * How far out the wrap stands each vertex, as a factor of its distance from the chain. A face is flat between its
- * wrapped corners, so across the angle between two rays it cuts the chord of the curve they stand on; standing the
- * corners out by the secant of half that angle keeps the chord's middle on the curve, on any wearer.
- */
-export const wrapLift = (fit: CrowdFit) => 1 / Math.cos(Math.PI / wrapRays(fit));
 
 /**
  * Where a point of the box-centred reference garment lands. The crowd vertex shader repeats this; see
@@ -479,7 +569,7 @@ export const wrapPoint = ({ profile, reference }: WearSurface, fit: CrowdFit, sc
   const body = ring(n0.radii) * (1 - w) + ring(n1.radii) * w;
   const surface = body + fit.wrap!.clearance / scale;
   // Outside the doll's skin the authored relief keeps its metres; inside it, a collar or hem scales with the body.
-  const radius = (rho >= skin ? surface + (rho - skin) / scale : (rho * surface) / skin) * wrapLift(fit);
+  const radius = rho >= skin ? surface + (rho - skin) / scale : (rho * surface) / skin;
   const out = add(times(x, Math.cos(theta)), times(z, Math.sin(theta)));
   return {
     position: add(centre, times(out, radius)),

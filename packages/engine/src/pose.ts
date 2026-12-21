@@ -32,14 +32,13 @@ export {
 } from './core/actorRegions.ts';
 export {
   actorWearFrame,
-  actorWearProfile,
+  measureWearProfile,
+  measureWearReference,
   type WearProfile,
   type WearReference,
   type WearSurface,
   WRAP_NODES,
   WRAP_SECTORS,
-  wearReference,
-  wrapLift,
   wrapPoint,
   wrapRays,
 } from './core/actorWearFit.ts';
@@ -166,4 +165,5 @@ export { canonicalPronePose, proneSearchBody, proneTorsoIndices } from './core/p
 export { revolverChamberPoint } from './core/revolverPose.ts';
 export type { CrowdFit } from './core/schema/wearSlots.ts';
 export { type StepOffsetState, updateStepOffset } from './core/stepOffset.ts';
+export { runStepped, type Stepped, steppedOnce } from './core/stepped.ts';
 export { type FigureModelEntry, wornFigureEntries, wornFigureFit, wornSoleLiftMetres } from './core/wornFigure.ts';

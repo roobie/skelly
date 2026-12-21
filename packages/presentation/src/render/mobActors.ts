@@ -198,6 +198,8 @@ export interface ActorPoseTraceSample extends ReturnType<typeof actorLocomotionT
 export interface ActorRenderer {
   poseTrace?: (centre: Vec3, radiusMetres: number) => readonly ActorPoseTraceSample[];
   readonly group: Group;
+  /** The crowd's garments, whose fitting the loading screen finishes for the actors already there. */
+  readonly worn?: Pick<CrowdWorn, 'step' | 'completed'> | undefined;
   hiddenByFall?: ((actor: Actor) => boolean) | undefined;
   sync: (
     store: EntityStore<Actor>,
@@ -870,7 +872,7 @@ export class MobActorMeshes implements ActorRenderer {
   private ragdolls: RagdollWorld | undefined;
 
   private readonly options: MobActorMeshesOptions;
-  private readonly worn: CrowdWorn | undefined;
+  readonly worn: CrowdWorn | undefined;
   private readonly selectedRows = new Set<number>();
 
   constructor(blockSize: number, requestedCapacity: number | undefined, options: MobActorMeshesOptions) {

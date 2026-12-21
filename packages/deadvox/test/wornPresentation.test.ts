@@ -2,10 +2,11 @@ import { actorFigure, buildRegistry, type FigureDef, type ItemDef } from '@skell
 import { fittedSoleLift } from '@skelly/engine/internal/core/actorWearFit.ts';
 import { Inventory, toggleLight } from '@skelly/engine/inventory';
 import {
-  actorWearProfile,
   type CrowdFit,
+  measureWearProfile,
+  measureWearReference,
   readyMeleePose,
-  wearReference,
+  runStepped,
   wornFigureFit,
   wrapPoint,
 } from '@skelly/engine/pose';
@@ -225,7 +226,7 @@ const depthInBody = (body: FitBody, fit: CrowdFit) => {
 const outerSinks = (geometry: BufferGeometry, wrap: WrappedPart, body: FitBody) => {
   const place = (q: Vector3) => wrapPoint(wrap, wrap.fit, body.scale, q.toArray());
   const depth = depthInBody(body, wrap.fit);
-  const split = tessellate(geometry, wrap);
+  const split = runStepped(tessellate(geometry, wrap));
   const position = split.getAttribute('position');
   const index = split.index!;
   const source = Array.from({ length: position.count }, (_, i) =>
@@ -269,7 +270,8 @@ describe('crowd wear', () => {
 
   it('fits a frame-less tilted limb tightly around projected cubes, not its world bounds', () => {
     const body = figureBody(1, 0.25);
-    const { matrix } = cachedWearFit(body, fit, { ...segment, at: fit.centre, pivot: fit.centre, turn: fit.centre })!;
+    const entry = { ...segment, at: fit.centre, pivot: fit.centre, turn: fit.centre };
+    const { matrix } = runStepped(cachedWearFit(body, fit, entry))!;
     const inverse = matrix.clone().invert();
     const box = new Box3();
     for (const centre of body.bones[0]!.voxels!) {
@@ -305,7 +307,7 @@ describe('crowd wear', () => {
         crowdFit: { [entry.frame]: sole },
       }),
     });
-    const { matrix } = cachedWearFit(body, sole, entry)!;
+    const { matrix } = runStepped(cachedWearFit(body, sole, entry))!;
     const bottom = new Vector3(0, -sole.size[1] / 2 - model.soleLift, 0).applyMatrix4(matrix).y;
     const lift = fittedSoleLift(body, inventory.registry, { [slot]: inventory.create(item.id) });
     expect(lift).toBeGreaterThan(0);
@@ -315,7 +317,8 @@ describe('crowd wear', () => {
   it('keeps cloth modelled over the naked doll outside a hunched body wherever the doll is narrower than its box', () => {
     const { body, gap } = hunchedTrunk();
     const trunk = base.wearSlots.get('torso')!.crowdFit!.clothing_body!;
-    const surface = { profile: actorWearProfile(body, trunk)!, reference: dollReference(bodyModels, trunk)! };
+    const reference = runStepped(dollReference(bodyModels, trunk))!;
+    const surface = { profile: runStepped(measureWearProfile(body, trunk))!, reference };
     const skin = dollTriangles(bodyModels, trunk);
     const [a, b, c] = [new Vector3(), new Vector3(), new Vector3()];
     const gaps: number[] = [];
@@ -343,8 +346,8 @@ describe('crowd wear', () => {
     const doll = [{ model: 'fixture_doll', part: 'box', at: [0, 0, 0] as Vec3 }];
     const trunk: CrowdFit = { bones: ids, axis: 'up', centre: [0, 0, 0], size, wrap: { clearance, doll } };
     const box = new BoxGeometry(...size).toNonIndexed().getAttribute('position').array;
-    const reference = wearReference(trunk, box)!;
-    const surface = { profile: actorWearProfile(body, trunk)!, reference };
+    const reference = runStepped(measureWearReference(trunk, box))!;
+    const surface = { profile: runStepped(measureWearProfile(body, trunk))!, reference };
     const gaps: number[] = [];
     for (let t = 0.1; t < 0.95; t += 0.1) {
       for (let k = 0; k < 24; k++) {
@@ -360,7 +363,7 @@ describe('crowd wear', () => {
     const entry = { ...segment, at: [0, 0, 0] as Vec3, pivot: [0, 0, 0] as Vec3, turn: [0, 0, 0] as Vec3 };
     const [lo, hi, face, depth] = [-0.1 * size[1], 0.2 * size[1], -0.5 * size[2], 0.1];
     const board = new Box3(new Vector3(-0.1, lo, face - depth), new Vector3(0.1, hi, face));
-    const load = cachedWearFit(body, back, entry, { reference, load: board })!.matrix;
+    const load = runStepped(cachedWearFit(body, back, entry, { reference, load: board }))!.matrix;
     const outward: number[] = [];
     for (const y of [lo, (lo + hi) / 2, hi]) {
       const onBack = gap(new Vector3(0, y, face).applyMatrix4(load));
@@ -392,7 +395,8 @@ describe('crowd wear', () => {
     geometry.setAttribute('position', new Float32BufferAttribute(corners, 3));
     const normals = [narrow, narrow, narrow, wide, wide, wide].flat();
     geometry.setAttribute('normal', new Float32BufferAttribute(normals, 3));
-    const cut = tessellate(geometry, { local: new Matrix4(), fit: { ...fit, wrap: { clearance: 0.006, doll } } });
+    const wrapped = { ...fit, wrap: { clearance: 0.006, doll } };
+    const cut = runStepped(tessellate(geometry, { local: new Matrix4(), fit: wrapped }));
     const position = cut.getAttribute('position');
     const normal = cut.getAttribute('normal');
     const [from, to] = [new Vector3(...a), new Vector3(...b)];
@@ -411,13 +415,67 @@ describe('crowd wear', () => {
 
   it('keeps the cuts of a wrapped face finite however small its clearance', () => {
     const doll = [{ model: 'fixture_doll', part: 'box', at: [0, 0, 0] as Vec3 }];
-    const cutAt = (clearance: number) =>
-      tessellate(new BoxGeometry(), { local: new Matrix4(), fit: { ...fit, wrap: { clearance, doll } } }).index!.count;
+    const cutAt = (clearance: number) => {
+      const wrapped = { ...fit, wrap: { clearance, doll } };
+      return runStepped(tessellate(new BoxGeometry(), { local: new Matrix4(), fit: wrapped })).index!.count;
+    };
     expect(cutAt(Number.MIN_VALUE)).toBe(cutAt(1e-9));
   });
 
+  it('joins a face to a corner of another face that rests on its side', () => {
+    const doll = [{ model: 'fixture_doll', part: 'box', at: [0, 0, 0] as Vec3 }];
+    // Two small faces meet part of the way along the wide face's lower side, off every ray it is cut on.
+    const [left, middle, right] = [
+      [-0.3, 0.01, 0.4],
+      [0.05, 0.01, 0.4],
+      [0.3, 0.01, 0.4],
+    ];
+    const geometry = new BufferGeometry();
+    const corners = [left, right, [0, 0.03, 0.4], middle, left, [-0.1, -0.01, 0.4], right, middle, [0.1, -0.01, 0.4]];
+    geometry.setAttribute('position', new Float32BufferAttribute(corners.flat() as number[], 3));
+    const wrapped = { ...fit, wrap: { clearance: 0.006, doll } };
+    const cut = runStepped(tessellate(geometry, { local: new Matrix4(), fit: wrapped }));
+    const position = cut.getAttribute('position');
+    // Which way the faces run along the seam: each stretch once from above and once from below.
+    const stretches = new Map<string, number>();
+    const at = (k: number) => new Vector3().fromBufferAttribute(position, cut.index!.getX(k));
+    for (let k = 0; k < cut.index!.count; k++) {
+      const [from, to] = [at(k), at(k % 3 === 2 ? k - 2 : k + 1)];
+      if (from.y === to.y && Math.abs(from.y - middle![1]!) < 1e-6) {
+        const [low, high] = [from.x, to.x].sort((p, r) => p - r);
+        const key = `${low},${high}`;
+        stretches.set(key, (stretches.get(key) ?? 0) + Math.sign(to.x - from.x));
+      }
+    }
+    expect(stretches.size).toBeGreaterThan(2);
+    expect([...stretches.values()].every((n) => n === 0)).toBe(true);
+  });
+
+  it('measures fits on one bone chain once and still gives each a profile of its own', () => {
+    const { body, ids } = hunchedTrunk();
+    const wrap = { clearance: 0.01, doll: [] };
+    const trunk: CrowdFit = { bones: ids, axis: 'up', centre: [0, 0, 0], size: [0.3, 0.6, 0.25], wrap };
+    const [jacket, vest] = [trunk, { ...trunk, size: [0.4, 0.6, 0.3] as Vec3 }].map((worn) =>
+      runStepped(measureWearProfile(body, worn)),
+    );
+    expect(vest!.nodes).toBe(jacket!.nodes);
+    expect(vest).not.toBe(jacket);
+  });
+
+  it('measures one surface whatever order the body lists its voxels in', () => {
+    const { body, ids } = hunchedTrunk();
+    const wrap = { clearance: 0.01, doll: [] };
+    const trunk: CrowdFit = { bones: ids, axis: 'up', centre: [0, 0, 0], size: [0.3, 0.6, 0.25], wrap };
+    const turned = { ...body, bones: body.bones.map((bone) => ({ ...bone, voxels: [...bone.voxels!].reverse() })) };
+    const [radii, again] = [body, turned].map((of) =>
+      runStepped(measureWearProfile(of, trunk))!.nodes.flatMap((node) => node.radii),
+    );
+    // A tenth of the clearance: far less than anyone could see.
+    expect(Math.max(...radii!.map((r, i) => Math.abs(r - again![i]!)))).toBeLessThan(wrap.clearance / 10);
+  });
+
   // The layered outfit wears the jacket and jeans as they are worn alone, under a vest that wraps too.
-  it('keeps every flat face of outer cloth outside the body of each wearer', async () => {
+  it('keeps every flat face of outer cloth outside the voxels of the bones it wraps', async () => {
     const figures = stackActorFigureFiles(base);
     const items = ['jacket', 'utility_vest', 'jeans', 'rubber_boots', 'school_backpack', 'baseball_cap'];
     const inventory = new Inventory(base);
@@ -434,8 +492,8 @@ describe('crowd wear', () => {
       for (const [slot, item] of Object.entries(worn)) {
         for (const { entry, look } of wornEntries(base, item, under)) {
           const bound = base.wearSlots.get(slot)!.crowdFit?.[entry.frame];
-          const reference = bound?.wrap && dollReference(models, bound);
-          const wrap = bound && reference && cachedWearFit(body, bound, entry, { reference })?.wrap;
+          const reference = bound?.wrap && runStepped(dollReference(models, bound));
+          const wrap = bound && reference && runStepped(cachedWearFit(body, bound, entry, { reference }))?.wrap;
           const model = wrap && wornPart(models, look, base);
           model?.updateMatrixWorld(true);
           model?.traverseVisible((node) => {
@@ -457,7 +515,8 @@ describe('crowd wear', () => {
     }
   });
 
-  const setup = (worn = fit, figureModels = [segment]) => {
+  // A clock that stands still leaves every frame time for all the fitting there is.
+  const setup = (worn = fit, figureModels = [segment], now = () => 0) => {
     const item = { ...fixtureItem, figureModels };
     const inventory = new Inventory({
       ...registry,
@@ -468,7 +527,7 @@ describe('crowd wear', () => {
         crowdFit: { [segment.frame]: worn },
       }),
     });
-    const crowd = new CrowdWorn({ inventory, models: library().models }, new DataTexture());
+    const crowd = new CrowdWorn({ inventory, models: library().models }, new DataTexture(), now);
     const equip = (row: number, body: FitBody) => crowd.sync(row, body, { torso: inventory.create(item.id) });
     const draws = () => {
       crowd.flush();
@@ -511,6 +570,42 @@ describe('crowd wear', () => {
     const { equip, draws } = setup({ ...fit, wrap: { clearance: 0.01, doll } }, placements);
     equip(0, figureBody(1, 0.2));
     expect(draws()).toEqual([1, 1]);
+  });
+
+  const doll = [{ model: 'player_bust', part: 'torso', at: [0, -0.43, 0] as Vec3 }];
+  const wrappedFit: CrowdFit = { ...fit, wrap: { clearance: 0.01, doll } };
+
+  it('spreads the fitting of a new wearer over frames and then dresses it', () => {
+    // Every look at this clock takes a millisecond, so a frame's allowance is spent after a few steps.
+    let clock = 0;
+    const { crowd, equip, draws } = setup(wrappedFit, [segment], () => {
+      clock += 1;
+      return clock;
+    });
+    equip(0, figureBody(1, 0.2));
+    const frames: { steps: number; drawn: number[] }[] = [];
+    do {
+      const before = crowd.completed;
+      const drawn = draws();
+      frames.push({ steps: crowd.completed - before, drawn });
+    } while (frames.at(-1)!.steps > 0);
+    expect(Math.max(...frames.map(({ steps }) => steps))).toBeLessThanOrEqual(3);
+    expect(frames[0]!.drawn).toEqual([]);
+    expect(frames.at(-1)!.drawn).toEqual([1]);
+  });
+
+  it('keeps a look’s split faces when its last wearer leaves', () => {
+    const { crowd, equip, draws } = setup(wrappedFit);
+    const faces = () => {
+      equip(0, figureBody(1, 0.2));
+      expect(draws()).toEqual([1]);
+      return crowd.group.children.flatMap((child) => (child instanceof Mesh ? [child.geometry.index] : []))[0];
+    };
+    const first = faces();
+    crowd.free(0);
+    expect(draws()).toEqual([]);
+    expect(crowd.group.children).toHaveLength(0);
+    expect(faces()).toBe(first);
   });
 
   it('culls the far faces of a plain and a mirrored placement alike', () => {

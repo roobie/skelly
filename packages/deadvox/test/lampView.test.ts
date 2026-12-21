@@ -2,6 +2,7 @@ import { worldLightBlocking, worldOpaque } from '@skelly/engine/internal/core/co
 import { reaches } from '@skelly/engine/internal/core/illumination.ts';
 import { LampReachCache } from '@skelly/engine/internal/core/lampReach.ts';
 import { Inventory, toggleLight } from '@skelly/engine/inventory';
+import { realSeconds } from '@skelly/engine/sim';
 import { BlockEntities, Chunk, type PoweredLight, type Vec3, World } from '@skelly/engine/world';
 import { ChunkMeshes, LightPool, Shadows } from '@skelly/presentation/render';
 import {
@@ -133,6 +134,9 @@ describe('item lamp reach meets the view', () => {
     pass.scene.add(crowd.group);
     pass.shadows.attachCrowd(crowd);
     const frame = () => {
+      crowd.sync(actors.store, 0, 1);
+      // Finish the fitting, as the loading screen does, so each frame draws what is worn by then.
+      expect(crowd.worn!.step(realSeconds(60))).toBe(true);
       crowd.sync(actors.store, 0, 1);
       pass.frame();
     };

@@ -77,8 +77,9 @@ export const GraphicsTuningSchema = strictObject({
   modelFetchRetry: strictObject({ retries: Count, backoffRealSeconds: NonNegative }),
   skyJobsInFlight: pipe(number(), integer(), minValue(2)),
   /**
-   * Real time a loading frame may spend on each kind of atomic GPU work: program link checks without parallel
-   * compilation, and geometry buffer uploads (`packages/presentation/src/render/frameBudget.ts`, `frameAllowance`).
+   * Real time a loading frame may spend on each kind of atomic work before the first draw: program link checks without
+   * parallel compilation, geometry buffer uploads, and fitting garments to the crowd
+   * (`packages/presentation/src/render/frameBudget.ts`, `frameAllowance`).
    */
   gpuLoadingRealSecondsPerFrame: PositiveRealSeconds,
   /** Scales the idle notice gap to the workload without rejecting healthy slow loading. */

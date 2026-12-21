@@ -1,10 +1,12 @@
 import type { ActorBody } from '@skelly/engine/content';
 import {
   actorWearFrame,
-  actorWearProfile,
   type CrowdFit,
   type FigureModelEntry,
   type Mat3,
+  measureWearProfile,
+  type Stepped,
+  steppedOnce,
   type WearReference,
   type WearSurface,
   wrapPoint,
@@ -71,7 +73,12 @@ interface Seating {
 
 // Keep the authored model in its attachment frame. The pose texture will turn this
 // rest-space fit (including the carrier's rest offset) about the actual joint.
-const crowdWearFit = (body: FitBody, fit: CrowdFit, entry: FigureModelEntry, { reference, load }: Seating) => {
+const crowdWearFit = function* (
+  body: FitBody,
+  fit: CrowdFit,
+  entry: FigureModelEntry,
+  { reference, load }: Seating,
+): Stepped<FittedPart | undefined> {
   const target = actorWearFrame(body, fit);
   if (!target) {
     return;
@@ -92,7 +99,7 @@ const crowdWearFit = (body: FitBody, fit: CrowdFit, entry: FigureModelEntry, { r
 
   const size = new Vector3(...target.size);
   const source = new Vector3(...fit.size);
-  const profile = reference && actorWearProfile(body, fit);
+  const profile = reference && (yield* measureWearProfile(body, fit));
   const surface = profile && { profile, reference };
   if (fit.rigidAt) {
     // Move the mounting point to the surface but keep the load in real metres.
@@ -122,7 +129,11 @@ export interface WrappedPart extends WearSurface {
   readonly fit: CrowdFit;
   readonly local: Matrix4;
 }
-export type FittedPart = NonNullable<ReturnType<typeof crowdWearFit>> & { readonly wrap?: WrappedPart };
+export interface FittedPart {
+  readonly bone: number;
+  readonly matrix: Matrix4;
+  readonly wrap?: WrappedPart;
+}
 const fits = new WeakMap<FitBody, Map<CrowdFit, Map<string, FittedPart | undefined>>>();
 export const cachedWearFit = (body: FitBody, fit: CrowdFit, entry: FigureModelEntry, seating: Seating = {}) => {
   let byFit = fits.get(body);
@@ -137,8 +148,5 @@ export const cachedWearFit = (body: FitBody, fit: CrowdFit, entry: FigureModelEn
   }
   const { reference, load } = seating;
   const key = JSON.stringify([entry.at, entry.turn, entry.pivot, reference !== undefined, load?.min, load?.max]);
-  if (!byEntry.has(key)) {
-    byEntry.set(key, crowdWearFit(body, fit, entry, seating));
-  }
-  return byEntry.get(key);
+  return steppedOnce(byEntry, key, () => crowdWearFit(body, fit, entry, seating));
 };

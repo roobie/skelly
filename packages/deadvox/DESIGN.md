@@ -2547,28 +2547,34 @@ standoff it was modelled with from the naked doll's own skin, not from the doll'
 the box stands well off the doll's waist and limbs, so cloth scaled from it would sink
 into the body. The surface is a small profile per body variant, shared by every
 wearer, so the crowd keeps one instanced draw per look rather than a mesh per body.
-Its radii are raised by the least that covers every voxel it wraps: the blend between
-two directions would otherwise cut under a square shoulder, and raising whole sectors
-would balloon the cloth.
+Its radii are raised until sampled points on every voxel it wraps are covered: the
+blend between two directions would otherwise cut under a square shoulder. Raising whole
+sectors, or one voxel after another, overshoots and flares the cloth, so the raise is
+solved for all points together; a slight overshoot remains.
+Measuring a body and splitting a garment are too slow for one frame, so a play frame
+spends only a small share of its time on them and a wearer who arrives in a new look may
+stand undressed for a moment; the loading screen finishes the actors already there. See
+`packages/presentation/src/render/crowdWorn.ts`, `step`.
 Cloth may stand off where a chain tapers, at hems and necklines, until #2680: the body
 profile takes the widest skin around each node so that wrapped vertices stand clear of
 the body, while the doll's skin is measured as one slice, so the excess over the slice
 lands on top of the cloth.
 
-Outer cloth must never sink into the body, and it must not balloon off it either; a
-faceted outline around a limb is accepted as the price. Only the vertices are placed
-on the wrap, so a flat face between them cuts the chord of the curve it spans. Wrapped
-garments are therefore cut where the profile steps along the chain, and a face wide
-enough around the chain is cut along fixed rays, and the wrap stands each vertex out by
-the chord's own sag at the ray spacing. The extra vertices are paid on every wearer, so
-the cuts are made once per look, from the fit box rather than from any one body, and
-faces narrow enough stay whole. The lift is a small share of the clearance: the rest
-covers the body's blend bowing between nodes and sectors, which no lift follows. Feet
+Outer cloth must never sink into the voxels of the bones it wraps, and it must not
+balloon off them either; a faceted outline around a limb is accepted as the price. Only
+the vertices are placed on the wrap, so a flat face between them cuts the chord of the
+curve it spans. Wrapped garments are therefore cut where the profile steps along the
+chain, and a face wide enough around the chain is cut along fixed rays, close enough
+together that the chord sags into only a small share of the clearance. The rest of the
+clearance is left for the body's blend bowing between nodes and sectors. A corner that
+rests on another face's side is joined to it first, or the wrap would bend the two apart.
+The extra vertices are paid on every wearer, so the cuts are made once per look, from the
+fit box rather than from any one body, and faces narrow enough stay whole. Feet
 and head stay boxed: a sole stands under the foot rather than round it, and head gear
 keeps its own rigid shape. See `packages/engine/src/core/actorWearFit.ts`, `wrapPoint`
 and `wrapRays`; `packages/presentation/src/render/crowdWrap.ts`,
 `WRAP_VERTEX_DECLARATIONS` and `tessellate`; and `test/wornPresentation.test.ts`,
-"keeps every flat face of outer cloth outside the body of each wearer".
+"keeps every flat face of outer cloth outside the voxels of the bones it wraps".
 
 Carry and armour follow the torso's under-layer so changes to the body or clothing
 do not bury the gear or leave it floating. Layered gear must keep clear of the torso

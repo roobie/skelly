@@ -1,14 +1,16 @@
 import {
   type CrowdFit,
+  measureWearReference,
+  type Stepped,
+  steppedOnce,
   type WearProfile,
   type WearReference,
   WRAP_NODES,
   WRAP_SECTORS,
-  wearReference,
-  wrapLift,
   wrapRays,
 } from '@skelly/engine/pose';
 import {
+  Box3,
   type BufferAttribute,
   BufferGeometry,
   DataTexture,
@@ -56,14 +58,14 @@ const references = new WeakMap<CrowdFit, WearReference | undefined>();
  * The doll's skin under a wrapped fit, measured once per fit from the doll's own models; undefined while one still
  * loads, or when the doll gives no skin to measure.
  */
-export const dollReference = (models: DollModels, fit: CrowdFit) => {
-  if (!references.has(fit) && (fit.wrap?.doll ?? []).every(({ model }) => models.has(model))) {
-    references.set(fit, wearReference(fit, dollTriangles(models, fit)));
+export const dollReference = function* (models: DollModels, fit: CrowdFit): Stepped<WearReference | undefined> {
+  if (!(fit.wrap?.doll ?? []).every(({ model }) => models.has(model))) {
+    return;
   }
-  return references.get(fit);
+  return yield* steppedOnce(references, fit, () => measureWearReference(fit, dollTriangles(models, fit)));
 };
 
-// A profile row: the reference box, then the scale and lift, then per node its centre and carrier, its x and y axes,
+// A profile row: the reference box, then the clearance and scale, then per node its centre and carrier, its x and y axes,
 // its sector radii and the doll's.
 const NODE_TEXELS = 3 + (2 * WRAP_SECTORS) / 4;
 const PROFILE_TEXELS = 2 + WRAP_NODES * NODE_TEXELS;
@@ -103,7 +105,7 @@ void wearSolve() {
   }
   int row = int(-wearFit[1].w) - 1;
   vec4 box = wearTexel(row, 0);
-  vec3 scaled = wearTexel(row, 1).xyz;
+  vec2 scaled = wearTexel(row, 1).xy;
   float t = q.y / box.y + 0.5;
   float along = clamp(t, 0.0, 1.0);
   float f = along * float(${WRAP_NODES - 1});
@@ -133,11 +135,11 @@ void wearSolve() {
     mix(wearRadius(row, b, j), wearRadius(row, b, j1), v),
     w
   ) + scaled.x;
-  float radius = (rho >= skin ? surface + (rho - skin) * scaled.y : rho * surface / skin) * scaled.z;
+  float radius = rho >= skin ? surface + (rho - skin) * scaled.y : rho * surface / skin;
   vec3 rest = centre + radius * (cos(theta) * x + sin(theta) * z);
   // A normal scales against each stretch of the wrap: out from the chain, around it and along it.
   vec2 across = vec2(cos(theta), sin(theta));
-  float outward = (rho >= skin ? scaled.y : surface / skin) * scaled.z;
+  float outward = rho >= skin ? scaled.y : surface / skin;
   float sideways = rho > 1e-6 ? radius / rho : outward;
   float radial = dot(n.xz, across) / outward;
   float tangential = dot(n.xz, vec2(-across.y, across.x)) / sideways;
@@ -181,7 +183,7 @@ export class ProfileRows {
     const data = this.uniform.value.image.data as Float32Array;
     const put = (texel: number, values: readonly number[]) => data.set(values, (row * PROFILE_TEXELS + texel) * 4);
     put(0, [...fit.size, profile.length]);
-    put(1, [fit.wrap!.clearance / scale, 1 / scale, wrapLift(fit), 0]);
+    put(1, [fit.wrap!.clearance / scale, 1 / scale]);
     profile.nodes.forEach(({ centre, frame, bone, radii }, k) => {
       const at = 2 + k * NODE_TEXELS;
       put(at, [...centre, bone]);
@@ -223,24 +225,96 @@ interface Cut {
   readonly offset: number;
 }
 
+/** A point part of the way along an edge, from its first end. */
+interface Stop {
+  readonly s: number;
+  readonly vertex: number;
+}
+
+// How many cells the longest side of a mesh's bounds is divided into to look its vertices up by place.
+const GRID_CELLS = 32;
+
+/** Finds the vertices that lie on an edge between its ends, as where one face's corner rests on another's side. */
+const edgeStops = (q: readonly Vector3[], vertices: Iterable<number>, touch: number) => {
+  const bounds = new Box3().setFromPoints(q as Vector3[]);
+  const size = Math.max(...bounds.getSize(new Vector3()).toArray(), touch) / GRID_CELLS;
+  const cell = (n: number, axis: number) => Math.floor((n - bounds.min.getComponent(axis)) / size) + 1;
+  const row = GRID_CELLS + 3;
+  const cells = new Map<number, number[]>();
+  for (const vertex of vertices) {
+    const { x, y, z } = q[vertex]!;
+    const at = (cell(x, 0) * row + cell(y, 1)) * row + cell(z, 2);
+    const held = cells.get(at);
+    if (held) {
+      held.push(vertex);
+    } else {
+      cells.set(at, [vertex]);
+    }
+  }
+  const [low, high] = [new Vector3(), new Vector3()];
+  const [along, from] = [new Vector3(), new Vector3()];
+  const nearby = (a: Vector3, b: Vector3) => {
+    low.copy(a).min(b).subScalar(touch);
+    high.copy(a).max(b).addScalar(touch);
+    const found: number[] = [];
+    for (let x = cell(low.x, 0); x <= cell(high.x, 0); x++) {
+      for (let y = cell(low.y, 1); y <= cell(high.y, 1); y++) {
+        for (let z = cell(low.z, 2); z <= cell(high.z, 2); z++) {
+          found.push(...(cells.get((x * row + y) * row + z) ?? []));
+        }
+      }
+    }
+    return found;
+  };
+  return (a: number, b: number): Stop[] => {
+    along.subVectors(q[b]!, q[a]!);
+    const length = along.length();
+    const stops: Stop[] = [];
+    for (const vertex of nearby(q[a]!, q[b]!)) {
+      const s = from.subVectors(q[vertex]!, q[a]!).dot(along) / length;
+      if (s > touch && s < length - touch && from.addScaledVector(along, -s / length).length() <= touch) {
+        stops.push({ s: s / length, vertex });
+      }
+    }
+    return stops.sort((p, r) => p.s - r.s);
+  };
+};
+
+// How many faces one step of splitting reads or makes, and how many corners, so a step stays under a millisecond.
+const STEP_FACES = 32;
+const STEP_CORNERS = 1024;
+
+const componentsOf = function* (attribute: Attribute): Stepped<number[]> {
+  const read: number[] = [];
+  for (let i = 0; i < attribute.count; i++) {
+    for (let k = 0; k < attribute.itemSize; k++) {
+      read.push(attribute.getComponent(i, k));
+    }
+    if (i % STEP_CORNERS === 0) {
+      yield;
+    }
+  }
+  return read;
+};
+
 /**
  * Cuts the faces a wrap bends where they cross the profile's node planes, so each piece lies between two nodes and
  * bends with their carriers alone; and cuts a face spanning more than the angle between two of `wrapRays` around the
- * chain along the rays it crosses, so no piece is wider than the wrap's lift holds clear of the body. A shared edge
- * carries every cut any of its faces makes, so the faces stay joined.
+ * chain along the rays it crosses, so no piece sags further into the clearance than those rays allow. A shared edge
+ * carries every cut any of its faces makes, and every corner of another face that rests on it, so the faces stay
+ * joined however the wrap bends them.
  */
-export const tessellate = (geometry: BufferGeometry, { local, fit }: Pick<WrappedPart, 'local' | 'fit'>) => {
+export const tessellate = function* (
+  geometry: BufferGeometry,
+  { local, fit }: Pick<WrappedPart, 'local' | 'fit'>,
+): Stepped<BufferGeometry> {
   const position = geometry.getAttribute('position');
   const index = geometry.index ?? { count: position.count, getX: (i: number) => i };
   const attributes = Object.entries(geometry.attributes) as [string, Attribute][];
-  const values = attributes.map(([, attribute]) =>
-    Array.from({ length: attribute.count * attribute.itemSize }, (_, k) =>
-      attribute.getComponent(Math.floor(k / attribute.itemSize), k % attribute.itemSize),
-    ),
-  );
-  const q = Array.from({ length: position.count }, (_, i) =>
-    new Vector3().fromBufferAttribute(position, i).applyMatrix4(local),
-  );
+  const values: number[][] = [];
+  for (const [, attribute] of attributes) {
+    values.push(yield* componentsOf(attribute));
+  }
   const [, sy] = fit.size;
   const touch = sy * 1e-6;
   const nodes: Cut[] = Array.from({ length: WRAP_NODES }, (_, k) => ({
@@ -255,87 +329,124 @@ export const tessellate = (geometry: BufferGeometry, { local, fit }: Pick<Wrappe
     return { normal: [-Math.sin(angle), 0, Math.cos(angle)], offset: 0 };
   });
   const cuts = [...nodes, ...rays];
-  const side = (i: number, c: number) => {
-    const { normal, offset } = cuts[c]!;
-    const d = normal[0] * q[i]!.x + normal[1] * q[i]!.y + normal[2] * q[i]!.z - offset;
-    return Math.abs(d) <= touch ? 0 : Math.sign(d);
-  };
-  const crosses = (i: number, j: number, c: number) => side(i, c) * side(j, c) < 0;
+  const q: Vector3[] = [];
   // A hard edge or a texture seam gives one corner several indices, so an edge is known by where its ends stand.
+  const welded: number[] = [];
+  // Which side of every cut each vertex stands on, one vertex after another.
+  const sides: number[] = [];
+  const stand = (at: Vector3, weld: number) => {
+    q.push(at);
+    welded.push(weld);
+    for (const { normal, offset } of cuts) {
+      const d = normal[0] * at.x + normal[1] * at.y + normal[2] * at.z - offset;
+      sides.push(Math.abs(d) <= touch ? 0 : Math.sign(d));
+    }
+  };
   const places = new Map<string, number>();
-  const welded = q.map(({ x, y, z }, i) => {
-    const place = `${x},${y},${z}`;
-    places.set(place, places.get(place) ?? i);
-    return places.get(place)!;
-  });
+  for (let i = 0; i < position.count; i++) {
+    const at = new Vector3().fromBufferAttribute(position, i).applyMatrix4(local);
+    const place = `${at.x},${at.y},${at.z}`;
+    const weld = places.get(place) ?? i;
+    places.set(place, weld);
+    stand(at, weld);
+    if (i % STEP_CORNERS === 0) {
+      yield;
+    }
+  }
+  const side = (i: number, c: number) => sides[i * cuts.length + c]!;
+  const crosses = (i: number, j: number, c: number) => side(i, c) * side(j, c) < 0;
   const key = (i: number, j: number) => {
     const [a, b] = [welded[i]!, welded[j]!];
     return a < b ? `${a},${b}` : `${b},${a}`;
   };
   const points = new Map<string, number>();
-  // Where the edge from `i` to `j` meets cut `c`, worked from the same end for every face on it so they agree. Each
-  // side of a seam gets its own vertex there, with its own normal and texture coordinates.
+  // A vertex `s` of the way from `a` to `b`. Each side of a seam gets its own there, with its own normal and texture
+  // coordinates.
+  const between = (a: number, b: number, { s, at, weld }: { s: number; at: Vector3; weld?: number }) => {
+    const made = q.length;
+    stand(at, weld ?? made);
+    attributes.forEach(([, { itemSize }], m) => {
+      const v = values[m]!;
+      for (let k = 0; k < itemSize; k++) {
+        v.push(v[a * itemSize + k]! * (1 - s) + v[b * itemSize + k]! * s);
+      }
+    });
+    return made;
+  };
+  // Where the edge from `i` to `j` meets cut `c`, worked from the same end for every face on it so they agree.
   const point = (i: number, j: number, c: number) => {
     const [a, b] = welded[i]! < welded[j]! ? [i, j] : [j, i];
     const name = `${a},${b},${c}`;
-    if (!points.has(name)) {
-      const { normal, offset } = cuts[c]!;
-      const n = new Vector3(...normal);
-      const s = (offset - n.dot(q[a]!)) / n.dot(q[b]!.clone().sub(q[a]!));
-      points.set(name, q.length);
-      welded.push(q.length);
-      q.push(q[a]!.clone().lerp(q[b]!, s));
-      attributes.forEach(([, { itemSize }], m) => {
-        const v = values[m]!;
-        for (let k = 0; k < itemSize; k++) {
-          v.push(v[a * itemSize + k]! * (1 - s) + v[b * itemSize + k]! * s);
-        }
-      });
+    const known = points.get(name);
+    if (known !== undefined) {
+      return known;
     }
-    return points.get(name)!;
+    const { normal, offset } = cuts[c]!;
+    const n = new Vector3(...normal);
+    const s = (offset - n.dot(q[a]!)) / n.dot(q[b]!.clone().sub(q[a]!));
+    const made = between(a, b, { s, at: q[a]!.clone().lerp(q[b]!, s) });
+    points.set(name, made);
+    return made;
+  };
+  yield;
+  const stopsOn = edgeStops(q, places.values(), touch);
+  yield;
+  const positions = values[attributes.findIndex(([name]) => name === 'position')]!;
+  const rests = new Map<string, readonly Stop[]>();
+  // The corner `i` and then, towards `j`, this face's own vertex at each other corner resting on the edge.
+  const joined = (i: number, j: number): number[] => {
+    const [a, b] = welded[i]! < welded[j]! ? [i, j] : [j, i];
+    const edge = key(i, j);
+    const stops = rests.get(edge) ?? stopsOn(a, b);
+    rests.set(edge, stops);
+    const along = stops.map(({ s, vertex }) => {
+      const made = between(a, b, { s, at: q[vertex]!, weld: vertex });
+      for (let k = 0; k < 3; k++) {
+        positions[made * 3 + k] = positions[vertex * 3 + k]!;
+      }
+      return made;
+    });
+    return [i, ...(a === i ? along : along.reverse())];
   };
   const groups = geometry.groups.length > 0 ? geometry.groups : [{ start: 0, count: index.count, materialIndex: 0 }];
-  const faces = groups.map((group) =>
-    Array.from({ length: Math.floor(group.count / 3) }, (_, f) =>
-      [0, 1, 2].map((k) => index.getX(group.start + 3 * f + k)),
-    ),
-  );
-  // The cuts each face makes, and every cut either face of an edge makes on it.
-  const made = faces.map((group) =>
-    group.map((corners) => {
-      const wide = wedge(corners.map((i) => Math.atan2(q[i]!.z, q[i]!.x))) > span;
-      const crossed = (c: number) => corners.some((i, n) => crosses(i, corners[(n + 1) % 3]!, c));
-      return cuts.flatMap((_, c) => ((c < nodes.length || wide) && crossed(c) ? [c] : []));
-    }),
-  );
+  // Each face's outline, the cuts it makes, and every cut any face of an edge makes on it.
+  const faces: { outline: readonly number[]; made: readonly number[]; group: number }[] = [];
   const marked = new Map<string, Set<number>>();
-  faces.forEach((group, g) => {
-    group.forEach((corners, f) => {
-      corners.forEach((i, n) => {
-        const j = corners[(n + 1) % 3]!;
-        const on = marked.get(key(i, j)) ?? new Set<number>();
-        for (const c of made[g]![f]!) {
-          if (crosses(i, j, c)) {
-            on.add(c);
-          }
-        }
-        marked.set(key(i, j), on);
-      });
+  const triangles = groups.flatMap(({ start, count }, group) =>
+    Array.from({ length: Math.floor(count / 3) }, (_, f) => ({ first: start + 3 * f, group })),
+  );
+  for (const { first, group } of triangles) {
+    const corners = [0, 1, 2].map((k) => index.getX(first + k));
+    const wide = wedge(corners.map((i) => Math.atan2(q[i]!.z, q[i]!.x))) > span;
+    const crossed = (c: number) => corners.some((i, n) => crosses(i, corners[(n + 1) % 3]!, c));
+    const made = cuts.flatMap((_, c) => ((c < nodes.length || wide) && crossed(c) ? [c] : []));
+    const outline = corners.flatMap((i, n) => joined(i, corners[(n + 1) % 3]!));
+    outline.forEach((i, n) => {
+      const j = outline[(n + 1) % outline.length]!;
+      const crossing = made.filter((c) => crosses(i, j, c));
+      if (crossing.length > 0) {
+        const edge = key(i, j);
+        marked.set(edge, new Set([...(marked.get(edge) ?? []), ...crossing]));
+      }
     });
-  });
+    faces.push({ outline, made, group });
+    if (faces.length % STEP_FACES === 0) {
+      yield;
+    }
+  }
   // Splits a convex outline along cut `c`; a corner on the cut belongs to both sides.
   const split = (outline: readonly number[], c: number): number[][] => {
-    const sides = outline.map((i) => side(i, c));
-    if (sides.every((s) => s >= 0) || sides.every((s) => s <= 0)) {
+    const stands = outline.map((i) => side(i, c));
+    if (stands.every((s) => s >= 0) || stands.every((s) => s <= 0)) {
       return [[...outline]];
     }
     const halves: [number[], number[]] = [[], []];
     outline.forEach((i, n) => {
       const j = outline[(n + 1) % outline.length]!;
-      if (sides[n]! >= 0) {
+      if (stands[n]! >= 0) {
         halves[0].push(i);
       }
-      if (sides[n]! <= 0) {
+      if (stands[n]! <= 0) {
         halves[1].push(i);
       }
       if (crosses(i, j, c)) {
@@ -346,10 +457,14 @@ export const tessellate = (geometry: BufferGeometry, { local, fit }: Pick<Wrappe
     });
     return halves;
   };
+  const [toB, toC] = [new Vector3(), new Vector3()];
   const area = (a: number, b: number, c: number) =>
-    q[b]!.clone().sub(q[a]!).cross(q[c]!.clone().sub(q[a]!)).lengthSq() > touch ** 4;
+    toB.subVectors(q[b]!, q[a]!).cross(toC.subVectors(q[c]!, q[a]!)).lengthSq() > touch ** 4;
   // Fans a convex outline from the corner that leaves the fewest flat triangles, keeping its winding.
   const fan = (outline: readonly number[]) => {
+    if (outline.length === 3) {
+      return outline;
+    }
     const from = (start: number) =>
       outline.slice(2).map((_, n) => {
         const at = (k: number) => outline[(start + k) % outline.length]!;
@@ -361,25 +476,38 @@ export const tessellate = (geometry: BufferGeometry, { local, fit }: Pick<Wrappe
   };
   const result = new BufferGeometry();
   const out: number[] = [];
-  faces.forEach((group, g) => {
-    const start = out.length;
-    group.forEach((corners, f) => {
-      const outline = corners.flatMap((i, n) => {
-        const j = corners[(n + 1) % 3]!;
-        const along = [...marked.get(key(i, j))!].map((c) => point(i, j, c));
-        const at = (m: number) => q[m]!.distanceToSquared(q[i]!);
-        return [i, ...along.sort((a, b) => at(a) - at(b))];
-      });
-      const pieces = made[g]![f]!.reduce((all, c) => all.flatMap((piece) => split(piece, c)), [outline]);
-      out.push(...pieces.filter((piece) => piece.length >= 3).flatMap(fan));
+  const ends = groups.map(() => 0);
+  let paused = 0;
+  for (const { outline, made, group } of faces) {
+    const cut = outline.flatMap((i, n) => {
+      const j = outline[(n + 1) % outline.length]!;
+      const along = [...(marked.get(key(i, j)) ?? [])].map((c) => point(i, j, c));
+      const at = (m: number) => q[m]!.distanceToSquared(q[i]!);
+      return [i, ...along.sort((a, b) => at(a) - at(b))];
     });
-    if (geometry.groups.length > 0) {
-      result.addGroup(start, out.length - start, groups[g]!.materialIndex);
+    const pieces = made.reduce((all, c) => all.flatMap((piece) => split(piece, c)), [cut]);
+    out.push(...pieces.filter((piece) => piece.length >= 3).flatMap(fan));
+    ends[group] = out.length;
+    if (out.length - paused >= 3 * STEP_FACES) {
+      paused = out.length;
+      yield;
     }
-  });
-  attributes.forEach(([name, { itemSize }], n) => {
+  }
+  if (geometry.groups.length > 0) {
+    let start = 0;
+    groups.forEach(({ materialIndex }, g) => {
+      const end = Math.max(start, ends[g]!);
+      result.addGroup(start, end - start, materialIndex);
+      start = end;
+    });
+  }
+  for (const [n, [name, { itemSize }]] of attributes.entries()) {
     result.setAttribute(name, new Float32BufferAttribute(values[n]!, itemSize));
-  });
+    yield;
+  }
   result.setIndex(out);
+  yield;
+  result.computeBoundingSphere();
+  result.computeBoundingBox();
   return result;
 };
