@@ -1,7 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { DriveControls } from '@skelly/engine/input';
 import { simSeconds } from '@skelly/engine/sim';
-import { type DriveInput, REVERSE_GEAR, staticLoadShares, steeringOf, type WheelBrake } from '@skelly/engine/vehicles';
+import {
+  type DriveInput,
+  NEUTRAL_GEAR,
+  REVERSE_GEAR,
+  staticLoadShares,
+  steeringOf,
+  type WheelBrake,
+} from '@skelly/engine/vehicles';
 import { Quaternion, Vector3 } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
@@ -431,6 +438,31 @@ describe('a parked car asleep', () => {
   const jumpSpeed = 0.05;
 
   for (const contact of ['arcade', 'raycast'] as const) {
+    it(`${contact}: shows a shift of a sleeping car's hand-shifted box on its clutch without waking`, () => {
+      const car = extremes().find(({ model }) => model.drive?.gearbox.shift === 'manual')!;
+      let body: ContactContext['body'] | undefined;
+      const spike = new SpikeWorld({ api, source: sourceOf(FLAT), surface: 'voxels', handShifted: true });
+      spike.addCar(car.model, { ...car.placement, yaw: 0 }, LIFT_METRES, (context) => {
+        ({ body } = context);
+        return CONTACT_MODELS[contact](context);
+      });
+      for (let tick = 0; tick < sleepSeconds / STEP_SECONDS && !body!.isSleeping(); tick++) {
+        spike.step();
+      }
+      const shifted = (shift: number) => {
+        spike.driveInput = { ...IDLE_INPUT, shift };
+        spike.step();
+        spike.driveInput = IDLE_INPUT;
+        return { asleep: body!.isSleeping(), clutch: spike.clutchEngagement() };
+      };
+      const standing = { asleep: body!.isSleeping(), clutch: spike.clutchEngagement() };
+      const [neutral, inGear] = [shifted(NEUTRAL_GEAR), shifted(1)];
+      spike.dispose();
+      expect(standing, `${car.blueprint} standing in gear`).toEqual({ asleep: true, clutch: 0 });
+      expect(neutral, `${car.blueprint} in neutral`).toEqual({ asleep: true, clutch: 1 });
+      expect(inGear, `${car.blueprint} back in gear`).toEqual({ asleep: true, clutch: 0 });
+    });
+
     it(`${contact}: turns its steered wheels without waking, and wakes to the throttle without a jump`, () => {
       for (const car of extremes()) {
         let body: ContactContext['body'] | undefined;

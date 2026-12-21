@@ -527,8 +527,11 @@ export class Powertrain {
   private pullingAway = false;
   /** How long the starter has been held on a stalled engine, or undefined while the engine runs. */
   private cranked: number | undefined;
-  /** How far the clutch was in on the last step; see `DriveReading`, `clutchEngagement`. */
-  private engagement = 1;
+  /**
+   * How far a manual box's clutch was in on the last step it drove a gear through: out at first, as a build starts in
+   * gear at a standstill. See `selected` for the clutch at any moment.
+   */
+  private engagement = 0;
 
   /**
    * `legOf` gives, for each wheel, the index in `plan.legs` of the leg that drives it, if any. A build starts in first
@@ -549,14 +552,34 @@ export class Powertrain {
   }
 
   /**
-   * The gear and the range the drive is in. A step's reading holds them too, but they change on a shift, so a model
-   * that does not step a build it holds still shows its driver the change from here.
+   * The gear, the range and the clutch as the drive has them now. A step's reading holds them too, but a shift or a
+   * change of range changes them, so a model that does not step a build it holds still or lets sleep shows its driver
+   * the change from here.
    */
-  get selected(): Pick<DriveReading, 'gear' | 'range'> {
+  get selected(): Pick<DriveReading, 'gear' | 'range' | 'clutchEngagement'> {
     return {
       gear: this.gear,
       ...(this.plan.lowRange === undefined ? {} : { range: this.low ? 'low' : 'high' }),
+      clutchEngagement: this.clutchNow(),
     };
+  }
+
+  /**
+   * How far the clutch is in: in for a box that shifts itself and in neutral, which need it out for nothing; out for a
+   * stalled engine, which is restarted with it out, and while a shift or a change of range opens the drive; and in
+   * gear, as far as the last step that drove the gear let it in.
+   */
+  private clutchNow(): number {
+    if (this.plan.gearbox.shift === 'automatic') {
+      return 1;
+    }
+    if (this.cranked !== undefined) {
+      return 0;
+    }
+    if (this.gear === NEUTRAL_GEAR) {
+      return 1;
+    }
+    return this.shifting > 0 ? 0 : this.engagement;
   }
 
   private ratioOf(gear: number): number {
@@ -798,15 +821,15 @@ export class Powertrain {
   private outputOf({ throttle, starter }: DriveDemand, output: number, ground: Omit<GearChoice, 'throttle'>): Output {
     const { gearbox } = this.plan;
     if (gearbox.shift === 'manual' && this.cranked !== undefined) {
-      // A stalled engine is restarted with the clutch out.
-      this.engagement = 0;
       this.crank(starter, gearbox);
       return { revs: 0, drive: 0, braking: 0 };
     }
     const shifting = this.shifting > 0;
     this.shifting = Math.max(0, this.shifting - this.stepSimSeconds);
-    // A shift opens the clutch; in neutral nothing needs it open, so it stays in.
-    this.engagement = shifting ? 0 : 1;
+    if (shifting) {
+      // The step that ends a shift drove no gear, so the clutch is still out until one does.
+      this.engagement = 0;
+    }
     if (shifting || this.gear === NEUTRAL_GEAR) {
       return { revs: this.freeRevs(throttle), drive: 0, braking: 0 };
     }
@@ -869,7 +892,6 @@ export class Powertrain {
       ...this.selected,
       revs: through < 1 ? engine.redlineRevs : engaged.revs,
       stalled: this.cranked !== undefined,
-      clutchEngagement: this.engagement,
       torques: torquesAt(through),
     };
   }

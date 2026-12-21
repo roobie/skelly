@@ -581,7 +581,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       car.id,
       car.carry(drawn, spike.wheelPoses(), {
         steer: spike.appliedSteer,
-        pedals: pedalReadingOf(spike.driveInput, spike.driveReading()),
+        pedals: pedalReadingOf(spike.driveInput, spike.clutchEngagement()),
         gauges: { speed: spike.speedometerSpeed() },
       }),
     );

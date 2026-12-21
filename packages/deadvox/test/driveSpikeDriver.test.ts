@@ -455,13 +455,11 @@ describe('car drawing', () => {
     expect(clutchOut.brake).toBeCloseTo(0, CLOSE);
   });
 
-  it('holds the clutch pedal down as far as the drive has the clutch out, and up on a build with no drive', () => {
-    const drive = { gear: 2, revs: 2000, stalled: false, torques: [] };
-    expect(pedalReadingOf(IDLE_INPUT, { ...drive, clutchEngagement: 0 }).clutch).toBe(1);
-    expect(pedalReadingOf(IDLE_INPUT, { ...drive, clutchEngagement: 0.25 }).clutch).toBe(0.75);
-    expect(pedalReadingOf(IDLE_INPUT, { ...drive, clutchEngagement: 1 }).clutch).toBe(0);
-    expect(pedalReadingOf(IDLE_INPUT, undefined).clutch).toBe(0);
-    expect(pedalReadingOf({ ...IDLE_INPUT, brake: 0.4, throttle: 0.6 }, undefined)).toMatchObject({
+  it('holds the clutch pedal down as far as the drive has the clutch out', () => {
+    expect(pedalReadingOf(IDLE_INPUT, 0).clutch).toBe(1);
+    expect(pedalReadingOf(IDLE_INPUT, 0.25).clutch).toBe(0.75);
+    expect(pedalReadingOf(IDLE_INPUT, 1).clutch).toBe(0);
+    expect(pedalReadingOf({ ...IDLE_INPUT, brake: 0.4, throttle: 0.6 }, 1)).toMatchObject({
       brake: 0.4,
       throttle: 0.6,
     });

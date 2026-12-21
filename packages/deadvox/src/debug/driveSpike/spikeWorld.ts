@@ -11,6 +11,11 @@ import { FORWARD, GRAVITY } from './vehicleFrame.ts';
 
 export const STEP_SECONDS = 1 / PHYSICS_RATE;
 
+/** Reused by `SpikeWorld.speedometerSpeed`, which runs every drawn frame. */
+const SCRATCH_NOSE = new Vector3();
+const SCRATCH_VELOCITY = new Vector3();
+const SCRATCH_TURN = new Quaternion();
+
 /**
  * A frame that owes more steps than this drops the rest, so a long jump of the simulation clock (a skip, compression
  * or a calendar seek) is not answered with a long catch-up. The cost is that the spike's time falls behind the game's
@@ -200,7 +205,16 @@ export class SpikeWorld {
       return driven ?? 0;
     }
     const { x, y, z, w } = this.body.rotation();
-    return new Vector3().copy(this.body.linvel()).dot(FORWARD.clone().applyQuaternion(new Quaternion(x, y, z, w)));
+    const nose = SCRATCH_NOSE.copy(FORWARD).applyQuaternion(SCRATCH_TURN.set(x, y, z, w));
+    return SCRATCH_VELOCITY.copy(this.body.linvel()).dot(nose);
+  }
+
+  /**
+   * How far the car's clutch is in now, read off its powertrain rather than its last step, since a sleeping body's
+   * box still takes a shift; in for a build with no drive.
+   */
+  clutchEngagement(): number {
+    return this.car?.powertrain?.selected.clutchEngagement ?? 1;
   }
 
   /**

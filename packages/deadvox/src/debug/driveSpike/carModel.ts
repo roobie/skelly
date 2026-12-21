@@ -6,7 +6,6 @@ import {
   buildDrive,
   type DriveInput,
   type DrivePlan,
-  type DriveReading,
   drivePlanOf,
   PEDAL_CONTROLS,
   type PedalControl,
@@ -136,11 +135,11 @@ export interface PedalReading {
 }
 
 /**
- * The pedals as the driver's `input` and the `drive` leave them. The clutch works itself, so its pedal shows how far
- * the drive has the clutch out, and a build with no drive has it up.
+ * The pedals as the driver's `input` and the drive's `clutchEngagement` leave them. The clutch works itself, so its
+ * pedal shows how far the drive has the clutch out.
  */
-export const pedalReadingOf = ({ brake, throttle }: DriveInput, drive: DriveReading | undefined): PedalReading => ({
-  clutch: 1 - (drive?.clutchEngagement ?? 1),
+export const pedalReadingOf = ({ brake, throttle }: DriveInput, clutchEngagement: number): PedalReading => ({
+  clutch: 1 - clutchEngagement,
   brake,
   throttle,
 });
