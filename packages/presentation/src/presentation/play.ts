@@ -241,6 +241,7 @@ import { primaryActionHint } from '../ui/primaryActionHint.ts';
 import { mountReading } from '../ui/reading.ts';
 import { renderRest, type WaitViewAction } from '../ui/rest.ts';
 import { contentLookup, type SaveController } from '../ui/saveController.ts';
+import { vehicleHeldEntries, vehiclePartHintLine } from '../ui/vehicleActions.ts';
 import { vehicleInspectionViewModel } from '../ui/vehicleInspection.ts';
 import { showWin } from '../ui/win.ts';
 import { mountWorldLoading } from '../ui/worldLoading.ts';
@@ -1088,8 +1089,12 @@ const startPlayWith = (
     fittingId,
     slot,
   }: Extract<InteractionTarget, { kind: 'vehicle' }>): RadialAction[] =>
-    debugTools && slot === undefined && session.seat.admission(vehicleId, fittingId).kind === 'admitted'
-      ? radialEntries([{ id: 'get_in', label: screenText.vehicle.getIn }], actionMenuTuning.directions.vehicle)
+    debugTools && slot === undefined
+      ? vehicleHeldEntries(
+          session.seat.admission(vehicleId, fittingId).kind,
+          screenText.vehicle.getIn,
+          actionMenuTuning.directions.vehicle,
+        )
       : [];
   /** The part whose held actions the open vehicle menu offers. */
   let vehicleMenuPart: Extract<InteractionTarget, { kind: 'vehicle' }> | undefined;
@@ -2725,8 +2730,8 @@ const startPlayWith = (
   };
 
   /**
-   * A part that opens names its own verb for the tap and leaves inspection to the hold; a seat the player can get into
-   * inspects on the tap and names getting in for the hold; any other part, and stowed kit, inspects.
+   * A part that opens names its own verb for the tap, and any other part, and stowed kit, inspects on it; the hold gets
+   * into a seat the player can get into, and inspects otherwise.
    */
   const vehiclePartHint = (
     key: HintText,
@@ -2740,17 +2745,14 @@ const startPlayWith = (
     if (!(name && part && fitted)) {
       return undefined;
     }
-    const verbs = slot === undefined ? fitted.opening?.verbs : undefined;
-    if (verbs) {
-      return fillHint(screenText.vehicle.operate, {
-        key,
-        action: (fitted.open ? verbs.close : verbs.open).toLowerCase(),
-        part,
-        vehicle: name,
-      });
-    }
-    const seat = vehicleMenuEntries(target).length > 0;
-    return fillHint(seat ? screenText.vehicle.seat : screenText.vehicle.inspect, { key, part, vehicle: name });
+    const presses = vehiclePartHintLine({
+      verbs: slot === undefined ? fitted.opening?.verbs : undefined,
+      open: fitted.open,
+      held: vehicleMenuEntries(target),
+    });
+    return 'action' in presses
+      ? fillHint(screenText.vehicle[presses.line], { key, action: presses.action, part, vehicle: name })
+      : fillHint(screenText.vehicle[presses.line], { key, part, vehicle: name });
   };
 
   type FurniturePart = Extract<InteractionTarget, { kind: 'furniture' }>['part'];

@@ -1,4 +1,5 @@
-import type { ContentSource } from '@skelly/engine/content';
+import type { ContentSource, Registry } from '@skelly/engine/content';
+import { simSeconds } from '@skelly/engine/internal/core/time.ts';
 import { Inventory } from '@skelly/engine/inventory';
 import { driverSeatOf } from '@skelly/engine/vehicles';
 import { BlockEntities } from '@skelly/engine/world';
@@ -74,6 +75,8 @@ export const SEAT_BUILDS = {
   sealedCab: 'fixture_seat_sealed_cab',
   /** The driver's seat reached through its own door and then through a second doorway. */
   twoDoors: 'fixture_seat_two_doors',
+  /** The fittings in `REFITTED` take off and fit back, which no shipped seat, door or body does. */
+  refittable: 'fixture_seat_refittable',
 } as const;
 
 const source: ContentSource = {
@@ -108,6 +111,35 @@ const source: ContentSource = {
   },
 };
 
+const built = baseRegistryWith([source]);
+const MOUNT = 'fixture_seat_mount';
+const service = { mount: MOUNT, durationSimSeconds: simSeconds(1), qualities: {} };
+/** The driver's seat, its door and the fitting that holds the opening: what the refittable build takes off. */
+export const REFITTED = [template.driver, template.closure, template.step.owner];
+const parts = new Set(fittings.filter(({ id }) => REFITTED.includes(id)).map(({ part }) => part));
+// What would rest on a refitted part is left out or stands free, so each comes off alone.
+const carried = withDependents([template.driver, template.closure]);
+const refittable = fittings
+  .filter(({ id }) => REFITTED.includes(id) || !carried.has(id))
+  .map((fitting) =>
+    REFITTED.includes(fitting.id)
+      ? { ...fitting, supportedBy: [], service }
+      : { ...fitting, supportedBy: fitting.supportedBy.filter((support) => !REFITTED.includes(support)) },
+  );
+
 /** The shipped content with the test-owned builds laid over it, and the shipped builds' ids, apart from them. */
-export const registry = baseRegistryWith([source]);
+export const registry: Registry = {
+  ...built,
+  items: new Map(
+    [...built.items].map(([id, item]) => [
+      id,
+      parts.has(id) && item.vehicle ? { ...item, vehicle: { ...item.vehicle, mount: MOUNT } } : item,
+    ]),
+  ),
+  vehicleBlueprints: new Map(built.vehicleBlueprints).set(SEAT_BUILDS.refittable, {
+    ...template.blueprint,
+    id: SEAT_BUILDS.refittable,
+    fittings: refittable,
+  }),
+};
 export const shippedBlueprints = [...shipped.vehicleBlueprints.keys()];

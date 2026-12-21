@@ -26,6 +26,7 @@
     assembly: 'Vehicle',
     inspect: '{key}: inspect the {part} ({vehicle})',
     operate: '{key}: {action} the {part} ({vehicle}) · {key} (hold): inspect',
+    operateSeat: '{key}: {action} the {part} ({vehicle}) · {key} (hold): get in',
     seat: '{key}: inspect the {part} ({vehicle}) · {key} (hold): get in',
     getIn: 'Get in',
     heading: '{vehicle} · {distance} m',

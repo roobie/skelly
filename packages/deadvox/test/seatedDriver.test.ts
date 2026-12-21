@@ -1,8 +1,16 @@
 import { actionText } from '@skelly/engine/input';
+import { claimed } from '@skelly/engine/internal/core/capabilities.ts';
 import { Inventory } from '@skelly/engine/inventory';
 import { decodeSave, type SaveSnapshot } from '@skelly/engine/save';
 import { createSession, IDLE, type LeaveOutcome } from '@skelly/engine/session';
-import { type CarriedVehicle, driverSeatOf, type SeatRoute, seatRoute, VehicleParts } from '@skelly/engine/vehicles';
+import {
+  type CarriedVehicle,
+  copyVehicleWorkPlacement,
+  driverSeatOf,
+  type SeatRoute,
+  seatRoute,
+  VehicleParts,
+} from '@skelly/engine/vehicles';
 import {
   BlockEntities,
   type Body,
@@ -14,12 +22,14 @@ import {
   type Vec3,
   World,
 } from '@skelly/engine/world';
+import { vehicleHeldEntries, vehiclePartHintLine } from '@skelly/presentation/internal/ui/vehicleActions.ts';
 import { contentLookup } from '@skelly/presentation/ui';
 import { describe, expect, it } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { createPlayerBody, physicsFor, type StanceToggle } from './playerFixture.ts';
 import {
   INNER_DOOR,
+  REFITTED,
   registry,
   SEAT_BUILDS,
   SEAT_DOOR,
@@ -528,8 +538,8 @@ describe('a driver who takes the wheel and drives off', () => {
    * A player standing just outside the driver door of the first build with one that the player can swing open from
    * there and reach the seat from, with the door shut again. Far enough out that the swing misses the body.
    */
-  const outsideDoor = () => {
-    for (const blueprint of seatedBlueprints) {
+  const outsideDoor = (blueprints: readonly string[] = seatedBlueprints) => {
+    for (const blueprint of blueprints) {
       for (const out of [1, 2, 3, 4]) {
         const f = fixture(undefined, blueprint, besideDoor(blueprint, out));
         const vehicle = f.session.inventory.vehicles.get(f.id)!;
@@ -546,6 +556,51 @@ describe('a driver who takes the wheel and drives off', () => {
     }
     throw new Error('The fixture content has no build whose driver seat is in reach from beside its opened door');
   };
+
+  /** The builds whose driver's seat itself opens, as a sliding seat does. */
+  const slidingSeatBlueprints = seatedBlueprints.filter((blueprint) => {
+    const probe = probeInventory();
+    const id = probe.registerVehicle({ blueprint, placementKey: 'seated.probe', origin: ORIGIN, facing: 'n' });
+    const vehicle = probe.vehicles.get(id)!;
+    const seat = driverSeatOf(registry, vehicle)!.fittingId;
+    const { type } = vehicle.fittings.find((fitting) => fitting.id === seat)!.item;
+    return registry.items.get(type)!.vehicle!.opening !== undefined;
+  });
+
+  it('names getting in for the hold on a seat that slides exactly when the hold offers it', () => {
+    const { f, seat, door } = outsideDoor(slidingSeatBlueprints);
+    const { screenText, actionMenu } = claimed(registry.ui, 'interface')!;
+    const hinted = () => {
+      const held = vehicleHeldEntries(
+        f.session.seat.admission(f.id, seat).kind,
+        screenText.vehicle.getIn,
+        actionMenu.directions.vehicle,
+      );
+      const { line } = vehiclePartHintLine({ verbs: { open: 'Forward', close: 'Back' }, open: false, held });
+      return { line, held: held.length > 0 };
+    };
+
+    expect(hinted(), 'refused, the door shut').toEqual({ line: 'operate', held: false });
+    setDoor(f, door, true);
+    expect(hinted(), 'admitted').toEqual({ line: 'operateSeat', held: true });
+  });
+
+  it('keeps the way in through a refit of the seat, its door and the part that holds the opening', () => {
+    const f = fixture(undefined, SEAT_BUILDS.refittable, besideDoor(SEAT_BUILDS.refittable, 1));
+    const { inventory } = f.session;
+    const [seat] = REFITTED as [string, ...string[]];
+    const output = { kind: 'pile' as const, pos: [f.start[0], 1, f.start[2]].map(Math.floor) as Vec3 };
+
+    for (const fittingId of REFITTED) {
+      const fitted = inventory.vehicles.get(f.id)!.fittings.find(({ id }) => id === fittingId)!;
+      const request = { vehicleId: f.id, fittingId, itemUid: fitted.item.uid };
+      const placement = copyVehicleWorkPlacement(fitted);
+      expect(inventory.vehicleTransfer({ ...request, placement, kind: 'remove', output }), fittingId).toBeUndefined();
+      expect(inventory.vehicleTransfer({ ...request, placement, kind: 'install' }), fittingId).toBeUndefined();
+      setDoor(f, SEAT_DOOR, true);
+      expect(causeOf(f, seat), `after refitting ${fittingId}`).toBe('admitted');
+    }
+  });
 
   it('admits a driver seat only once the door by it has settled open, not while it opens or shuts', () => {
     const { f, seat, door } = outsideDoor();

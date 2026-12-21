@@ -1098,6 +1098,7 @@
           "installing": "Fitting {part}",
           "noPart": "No part in reach fits",
           "operate": "{key}: {action} the {part} ({vehicle}) · {key} (hold): inspect",
+          "operateSeat": "{key}: {action} the {part} ({vehicle}) · {key} (hold): get in",
           "remove": "Remove",
           "removing": "Removing {part}",
           "seat": "{key}: inspect the {part} ({vehicle}) · {key} (hold): get in"
