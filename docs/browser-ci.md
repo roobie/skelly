@@ -74,7 +74,11 @@ The root install's postinstall compiles the skelly-assets Jsonnet twins. Compile
 
 The main first-mesh reference runs in its own shard rather than as a step in front of branch-scene stages, because it fetches the pull request's base revision, checks it out apart and runs that revision's own setup before booting it: that git, network and install work would extend a shared shard's stage time, and a failure there would skip every later stage's evidence in that shard. Camo AO assertions in particular must not depend on the comparison. The base's setup is that revision's contract for a fresh tree, so the step runs no install of its own and its bound covers that setup as well as the boot. See `packages/deadvox/test/browser/main-first-mesh.mjs` and `packages/deadvox/test/browser/sky-main-arrival.mjs`, `measureMainFirstMesh`; why the base runs whole is in `packages/deadvox/docs/stairs.md`, "Explicit storeys, stairs and root cellars".
 
-Because that shard finishes long before the stages shard, a self-contained branch stage that would lengthen the stages shard's critical path runs there after the reference, even when the reference fails, so neither's evidence depends on the other. The vehicle locker loot stage is one, and so are the downed-actor search and the self-contained pixel groups, which would otherwise lengthen the input shard, one of the two long browser shards. See `packages/deadvox/test/browser/vehicle-locker-flow.mjs`.
+Because the reference leaves that shard time to spare, self-contained branch stages run there after it, even when it fails, so neither's evidence depends on the other. The vehicle locker loot stage is one, and so are the downed-actor search and the self-contained pixel groups. See `packages/deadvox/test/browser/vehicle-locker-flow.mjs`.
+
+## Shard balance
+
+A push waits for its longest job, so each pull-request job stays within ten minutes. Once a stage does no needless work, browser steps are dealt into shards by measured step time, with room left for setup and runner variance. A shard near the limit is split rather than given a larger bound. Each shard adds its own setup, so shards are no smaller than the limit needs.
 
 `test/browser-ci-manifest.mjs`, `browserManifest`, checks that executed browser cases match the reusable workflow and enabled package scripts. Explicit quarantines keep a removed case's reinstatement obligation visible.
 
