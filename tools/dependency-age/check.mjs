@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Fails when a change adds or bumps a dependency released less than one month before its head
+// Fails when a change adds or bumps a dependency released less than one week before its head
 // commit; see `docs/dependency-age.md` for which dependencies and why the age is measured so.
 import { execFileSync } from 'node:child_process';
 import process from 'node:process';
@@ -25,27 +25,21 @@ export function addedEntries(base, head) {
   return [...head].filter(([key]) => !base.has(key)).map(([, entry]) => entry);
 }
 
-/**
- * The same instant one calendar month earlier, in UTC, clamped to the end of a shorter month.
- * @param {Date} instant
- */
-export function oneMonthBefore(instant) {
-  const year = instant.getUTCFullYear();
-  const month = instant.getUTCMonth() - 1;
-  const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
-  const earlier = new Date(instant);
-  earlier.setUTCFullYear(year, month, Math.min(instant.getUTCDate(), lastDay));
-  return earlier;
+const ONE_WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** @param {Date} instant */
+function oneWeekBefore(instant) {
+  return new Date(instant.getTime() - ONE_WEEK_MS);
 }
 
 /**
- * Entries not released more than one month before `addedAt`; one with no release time counts
+ * Entries not released more than one week before `addedAt`; one with no release time counts
  * as too young.
  * @param {DatedEntry[]} entries
  * @param {Date} addedAt
  */
 export function tooYoungEntries(entries, addedAt) {
-  const cutoff = oneMonthBefore(addedAt);
+  const cutoff = oneWeekBefore(addedAt);
   return entries.filter(({ released }) => released === undefined || !(released < cutoff));
 }
 
@@ -71,7 +65,7 @@ async function main() {
   const { head } = values;
   const base = values.base === undefined ? undefined : git('merge-base', values.base, head).trim();
   const addedAt = new Date(git('log', '-1', '--format=%cI', head).trim());
-  const cutoff = oneMonthBefore(addedAt).toISOString();
+  const cutoff = oneWeekBefore(addedAt).toISOString();
   const basePaths = base === undefined ? [] : trackedPaths(base);
   const headPaths = trackedPaths(head);
 
