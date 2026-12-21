@@ -255,19 +255,25 @@ export class CrowdWorn {
 
   // A wrapped look bends its faces, so it keeps its own finer copy of the geometry, split where its placement in
   // the fit box crosses the profile's steps. That placement and the box's size are the same for every wearer of
-  // the look on one fit and figure entry, so those wearers share the copy. Looks that differ only in state, such as
-  // wear, share it too.
-  private split({ model, hidden, slots }: Drawn['look'], wrap: WrappedPart): Stepped<readonly BufferGeometry[]> {
-    const { models } = this.wardrobe;
-    const shape = [model, hidden, slots.map(({ state: _state, ...slot }) => slot)];
+  // the look on one fit and figure entry, so those wearers share the copy. Of a look's state only a supply's fill
+  // scales or hides a piece, so looks that differ in other state, such as wear, share it too.
+  private split(look: Drawn['look'], wrap: WrappedPart): Stepped<readonly BufferGeometry[]> {
+    const { models, inventory } = this.wardrobe;
+    const { model, hidden, slots, state } = look;
+    const fills = [state?.supply, ...slots.map((slot) => slot.state?.supply)];
+    const shape = [model, hidden, slots.map(({ state: _state, ...slot }) => slot), fills];
     const key = JSON.stringify([shape, wrap.local.elements, wrap.fit.size, wrap.fit.wrap]);
     return steppedOnce(this.splits, key, function* () {
       const pieces: BufferGeometry[] = [];
-      for (const { geometry, matrixWorld } of visibleMeshes(models.partLook({ model, hidden, slots, key }))) {
+      const part = wornPart(models, look, inventory.registry);
+      for (const { geometry, matrixWorld } of visibleMeshes(part)) {
         const placed: BufferGeometry = geometry.clone().applyMatrix4(matrixWorld);
         yield;
         pieces.push(yield* tessellate(placed, wrap));
         placed.dispose();
+      }
+      if (part) {
+        disposeItemStateMaterials(part);
       }
       return pieces;
     });
