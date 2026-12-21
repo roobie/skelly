@@ -14,6 +14,7 @@ const VEHICLE_CONTENT_FILES = [
   'models-wearables.json',
   'wearables-sounds.json',
   'wear-slots.json',
+  'models-body.json',
   'models-items.json',
   'inventory.json',
   'item-wear.json',
