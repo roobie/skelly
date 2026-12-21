@@ -82,10 +82,7 @@ export const PEDAL_CONTROLS = [
 
 export type PedalControl = (typeof PEDAL_CONTROLS)[number];
 
-/**
- * A pedal works one control and its model moves from rest to pressed; a part that shows a value turns about one pivot
- * from rest to full scale, which the model schema cannot see, since it holds the motion and what it shows apart.
- */
+/** A pedal works one control and its model moves from rest to pressed. */
 const controlIssue = (registry: Registry, itemId: string): string | undefined => {
   const item = registry.items.get(itemId)!;
   const model = item.model === undefined ? undefined : registry.models.get(item.model);
@@ -94,16 +91,22 @@ const controlIssue = (registry: Registry, itemId: string): string | undefined =>
     return `a pedal works one control, not ${pedals.join(' and ')}`;
   }
   const stops = model?.motion?.stops.map(({ name }) => name) ?? [];
-  if (pedals.length === 1 && !(stops.includes('rest') && stops.includes('pressed'))) {
-    return "a pedal's model moves from rest to pressed";
-  }
-  if (model?.indicates) {
-    return model.motion ? indicatingMotionError(model.motion) : 'a part that shows a value needs a motion';
-  }
-  return undefined;
+  return pedals.length === 1 && !(stops.includes('rest') && stops.includes('pressed'))
+    ? "a pedal's model moves from rest to pressed"
+    : undefined;
 };
 
-/** Whether a part's model moves as what the part is for needs: to open, to work a control or to show a value. */
+/**
+ * A model that shows a value turns about one pivot from rest to full scale. The model schema cannot see that, since it
+ * holds the motion and what it shows apart, so the fault is the model's and is reported on its motion.
+ */
+const gaugeIssues = (registry: Registry): VehicleIssue[] =>
+  [...registry.models.values()].flatMap(({ id, indicates, motion }): VehicleIssue[] => {
+    const message = indicates && (motion ? indicatingMotionError(motion) : 'a model that shows a value needs a motion');
+    return message ? [{ section: 'models', id, path: '.motion', message }] : [];
+  });
+
+/** Whether a part's model moves as what the part is for needs: to open or to work a control. */
 const motionIssues = (registry: Registry, itemId: string): PathIssue[] => {
   const opening = openingIssue(registry, itemId);
   const control = controlIssue(registry, itemId);
@@ -570,8 +573,8 @@ export const partMoves = (registry: Registry, part: string): boolean => {
 };
 
 /**
- * Parts without exported physics, a lift rating or, when they open, an opening; controls and gauges that cannot move as
- * they work; blueprints with broken references, supports or bracing;
+ * Parts without exported physics, a lift rating or, when they open, an opening; pedals and gauge models that cannot
+ * move as they work; blueprints with broken references, supports or bracing;
  * spinning fittings that cannot roll, cargo spaces off their free floor, and parts inside a cargo space.
  */
 export const vehicleContentIssues = (registry: Registry): VehicleIssue[] => {
@@ -598,6 +601,7 @@ export const vehicleContentIssues = (registry: Registry): VehicleIssue[] => {
       );
     }
   }
+  issues.push(...gaugeIssues(registry));
   const cellMetres = claimed(registry.inventory, 'player')?.cellMetres;
   for (const blueprint of registry.vehicleBlueprints.values()) {
     const { id } = blueprint;
