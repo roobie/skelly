@@ -36,7 +36,7 @@ import { createStageServer, listeningPort } from './stageServer.mjs';
  * @import { centreDepth } from './water-depth.ts'
  */
 
-/** @typedef {'held' | 'saved-bodies' | 'downed-actor' | 'optic-zoom' | 'optic-sights' | 'lake'} PixelGroup */
+/** @typedef {'glowstick' | 'worn-head' | 'held-compass' | 'saved-bodies' | 'downed-actor' | 'optic-zoom' | 'optic-sights' | 'lake'} PixelGroup */
 /** @typedef {(chromium: Browser, port: number) => Promise<void>} PixelCheck */
 
 const projectRoot = resolve(process.env.PRIMARY_ACTION_ROOT ?? fileURLToPath(new URL('../..', import.meta.url)));
@@ -83,9 +83,12 @@ const houseNightMod = (name, kit) =>
     wounds: [],
   });
 // The player drops the off-hand stick unlit, then lights and drops the other, so the floor is read either way.
-const heldItemsMod = houseNightMod('held_items', [
+const glowstickMod = houseNightMod('glowsticks', [
   { destination: { kind: 'hand', role: 'off' }, id: 'unlit_glowstick', item: 'glowstick' },
   { destination: { kind: 'hand', role: 'dominant' }, id: 'lit_glowstick', item: 'glowstick' },
+]);
+const wornHeadMod = houseNightMod('worn_head', []);
+const heldCompassMod = houseNightMod('held_compass', [
   { destination: { kind: 'pocket', parent: 'jeans', pocket: 0 }, id: 'compass', item: 'compass' },
 ]);
 const opticRifleMod = houseNightMod('optic_rifle', [
@@ -114,7 +117,16 @@ const lakeNoonMod = (layout) =>
  * @returns {name is PixelGroup}
  */
 const isPixelGroup = (name) =>
-  ['held', 'saved-bodies', 'downed-actor', 'optic-zoom', 'optic-sights', 'lake'].includes(name);
+  [
+    'glowstick',
+    'worn-head',
+    'held-compass',
+    'saved-bodies',
+    'downed-actor',
+    'optic-zoom',
+    'optic-sights',
+    'lake',
+  ].includes(name);
 const [, , group = ''] = process.argv;
 assert.ok(isPixelGroup(group), 'choose a pixel contract group');
 /**
@@ -892,9 +904,11 @@ const wieldFromInventory = async (page, uid, label) => {
   await pressAction(page, 'ui.inventory-toggle');
 };
 
+// Each held-item group boots its own house, so no group's phases consume another's bound; see `docs/browser-ci.md`,
+// "Pixel group sizing".
 /** @type {PixelCheck} */
-const heldItemChecks = async (chromium, port) => {
-  const { page, capture, pageErrors } = await enterTestHouse(chromium, port, heldItemsMod);
+const glowstickChecks = async (chromium, port) => {
+  const { page, capture, pageErrors } = await enterTestHouse(chromium, port, glowstickMod);
   await timePhase('glowstick-pixel-assertions', async () => {
     await lookAtPitch(page, FLOOR_PITCH);
     const sticks = await page.evaluate(() => {
@@ -934,7 +948,13 @@ const heldItemChecks = async (chromium, port) => {
     );
     assert.deepEqual(pageErrors, []);
   });
+};
+
+/** @type {PixelCheck} */
+const wornHeadChecks = async (chromium, port) => {
+  const { page, pageErrors } = await enterTestHouse(chromium, port, wornHeadMod);
   await timePhase('worn-helmet-assertions', async () => {
+    await lookAtPitch(page, FLOOR_PITCH);
     // A visor paints its own tint, which outshines a night scene: only a band with daylight on it can be darkened.
     const noonFrame = await page.evaluate((noon) => {
       const r = globalThis.primaryActionTest;
@@ -1051,11 +1071,16 @@ const heldItemChecks = async (chromium, port) => {
       }
       r.thirdPerson.toggle();
     }, uid);
-    await lookAtPitch(page, FLOOR_PITCH);
+    assert.deepEqual(pageErrors, []);
   });
+};
+
+/** @type {PixelCheck} */
+const heldCompassChecks = async (chromium, port) => {
+  const { page, capture, pageErrors } = await enterTestHouse(chromium, port, heldCompassMod);
   await timePhase('held-compass-pixel-assertion', async () => {
-    // The card is lit like the model, so it is read by daylight; nothing after this phase needs the
-    // night. Hiding only the card isolates its own pixels from the lit floor and the arm around it.
+    // The card is lit like the model, so it is read by daylight. Hiding only the card isolates its own
+    // pixels from the floor and the arm around it.
     const compass = await page.evaluate(() => {
       const r = globalThis.primaryActionTest;
       const found = [...r.inventory.items()].find(({ item }) => item.type === 'compass');
@@ -1067,13 +1092,16 @@ const heldItemChecks = async (chromium, port) => {
     await wieldFromInventory(page, compass, 'the inventory screen wields the pocketed compass');
     await lookAtPitch(page, 0);
     const { png, ...change } = await heldCompassCardChange(page);
-    await writeFile(resolve(projectRoot, 'test-results/primary-action/held-compass.png'), Buffer.from(png, 'base64'));
+    const artifacts = resolve(projectRoot, 'test-results/primary-action');
+    await mkdir(artifacts, { recursive: true });
+    await writeFile(resolve(artifacts, 'held-compass.png'), Buffer.from(png, 'base64'));
     process.stdout.write(`Held compass card pixels: ${JSON.stringify(change)}\n`);
-    await writeFile(resolve(projectRoot, 'test-results/primary-action/held-compass-world.png'), await capture());
+    await writeFile(resolve(artifacts, 'held-compass-world.png'), await capture());
     assert.ok(
       change.changed > change.pixels / 20,
       'the held compass card is visible: hiding it changes its marks and needle on screen',
     );
+    assert.deepEqual(pageErrors, []);
   });
 };
 
@@ -1890,7 +1918,9 @@ try {
   );
   /** @type {Record<PixelGroup, PixelCheck>} */
   const checks = {
-    held: heldItemChecks,
+    glowstick: glowstickChecks,
+    'worn-head': wornHeadChecks,
+    'held-compass': heldCompassChecks,
     'saved-bodies': (chromium, stagePort) =>
       timePhase('saved-bodies', () => savedBodyFlow(chromium, stagePort, projectRoot, newStagePage)),
     'downed-actor': (chromium, stagePort) =>
