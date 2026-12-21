@@ -2547,6 +2547,9 @@ standoff it was modelled with from the naked doll's own skin, not from the doll'
 the box stands well off the doll's waist and limbs, so cloth scaled from it would sink
 into the body. The surface is a small profile per body variant, shared by every
 wearer, so the crowd keeps one instanced draw per look rather than a mesh per body.
+Its radii are raised by the least that covers every voxel it wraps: the blend between
+two directions would otherwise cut under a square shoulder, and raising whole sectors
+would balloon the cloth.
 Cloth may stand off where a chain tapers, at hems and necklines, until #2680: the body
 profile takes the widest skin around each node so that wrapped vertices stand clear of
 the body, while the doll's skin is measured as one slice, so the excess over the slice

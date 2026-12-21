@@ -196,14 +196,35 @@ const facePoints = Array.from({ length: STEPS + 1 }, (_a, a) =>
   Array.from({ length: STEPS + 1 - a }, (_b, b) => [a / STEPS, b / STEPS, (STEPS - a - b) / STEPS]),
 ).flat();
 
+/** How deep a point stands inside the voxel cubes of the bones a fit wraps, or 0 outside them all. */
+const depthInBody = (body: FitBody, fit: CrowdFit) => {
+  const size = body.voxelSize;
+  const wrapped = new Set(fit.byPlan?.[body.bodyPlan] ?? fit.bones);
+  const cubes = new Map<string, Vec3[]>();
+  const cell = (x: number, y: number, z: number) => [x, y, z].map((n) => Math.floor(n / size)).join();
+  for (const [x, y, z] of body.bones.filter(({ id }) => wrapped.has(id)).flatMap(({ voxels }) => voxels ?? [])) {
+    const at = cell(x, y, z);
+    cubes.set(at, [...(cubes.get(at) ?? []), [x, y, z]]);
+  }
+  const near = [-1, 0, 1].flatMap((x) => [-1, 0, 1].flatMap((y) => [-1, 0, 1].map((z) => [x, y, z] as const)));
+  return (p: Vector3) =>
+    near
+      .flatMap(([x, y, z]) => cubes.get(cell(p.x + x * size, p.y + y * size, p.z + z * size)) ?? [])
+      .reduce(
+        (deep, [x, y, z]) =>
+          Math.max(deep, size / 2 - Math.max(Math.abs(p.x - x), Math.abs(p.y - y), Math.abs(p.z - z))),
+        0,
+      );
+};
+
 /**
- * How far each point of a wrapped mesh's outer cloth stands inside the body. A face is flat between its wrapped
- * corners, so each point of it is measured on the smooth wrap's line out from the chain through the same point of
- * the source face, where the body's radius is known. A face past the chain's ends or through the doll's skin is not
- * outer cloth.
+ * How deep each point of a wrapped mesh's outer cloth stands inside the voxels it wraps: cloth is measured against the
+ * body itself, not the profile it was wrapped on. A face past the chain's ends or through the doll's skin is not outer
+ * cloth. Voxels of other bones do not count, since a resting arm lies through a jacket's side.
  */
-const outerSinks = (geometry: BufferGeometry, wrap: WrappedPart, scale: number) => {
-  const place = (q: Vector3) => wrapPoint(wrap, wrap.fit, scale, q.toArray());
+const outerSinks = (geometry: BufferGeometry, wrap: WrappedPart, body: FitBody) => {
+  const place = (q: Vector3) => wrapPoint(wrap, wrap.fit, body.scale, q.toArray());
+  const depth = depthInBody(body, wrap.fit);
   const split = tessellate(geometry, wrap);
   const position = split.getAttribute('position');
   const index = split.index!;
@@ -217,12 +238,8 @@ const outerSinks = (geometry: BufferGeometry, wrap: WrappedPart, scale: number) 
     const blend = (of: readonly Vector3[], at: readonly number[]) =>
       corners.reduce((sum, i, k) => sum.addScaledVector(of[i]!, at[k]!), new Vector3());
     const points = facePoints.map((at) => ({ q: blend(source, at), flat: blend(placed, at) }));
-    const smooth = points.map(({ q }) => place(q));
-    if (points.every(({ q }, n) => smooth[n]!.relief >= 0 && Math.abs(q.y) <= wrap.fit.size[1] / 2)) {
-      points.forEach(({ flat }, n) => {
-        const { body, centre, out } = smooth[n]!;
-        sinks.push(body - flat.sub(new Vector3(...centre)).dot(new Vector3(...out)));
-      });
+    if (points.every(({ q }) => Math.abs(q.y) <= wrap.fit.size[1] / 2 && place(q).relief >= 0)) {
+      sinks.push(...points.map(({ flat }) => depth(flat)));
     }
   }
   return sinks;
@@ -413,7 +430,7 @@ describe('crowd wear', () => {
       ['runner', 6],
     ] as const) {
       const { body } = actorFigure(figures, base.actors.get(type)!, seed);
-      const sinks: number[][] = [];
+      const pieces: { piece: string; sinks: number[] }[] = [];
       for (const [slot, item] of Object.entries(worn)) {
         for (const { entry, look } of wornEntries(base, item, under)) {
           const bound = base.wearSlots.get(slot)!.crowdFit?.[entry.frame];
@@ -423,17 +440,20 @@ describe('crowd wear', () => {
           model?.updateMatrixWorld(true);
           model?.traverseVisible((node) => {
             if (wrap && node instanceof Mesh) {
-              sinks.push(outerSinks(node.geometry.clone().applyMatrix4(node.matrixWorld), wrap, body.scale));
+              const sinks = outerSinks(node.geometry.clone().applyMatrix4(node.matrixWorld), wrap, body);
+              pieces.push({ piece: `${type} ${seed} ${slot} ${entry.frame}`, sinks });
             }
           });
         }
       }
-      const all = sinks.flat();
-      expect(all.length, `${type} ${seed}`).toBeGreaterThan(0);
-      expect(
-        all.reduce((p, s) => Math.max(p, s)),
-        `${type} ${seed}`,
-      ).toBeLessThanOrEqual(0);
+      expect(pieces.length).toBeGreaterThan(0);
+      for (const { piece, sinks } of pieces) {
+        expect(sinks.length, piece).toBeGreaterThan(0);
+        expect(
+          sinks.reduce((p, s) => Math.max(p, s)),
+          piece,
+        ).toBe(0);
+      }
     }
   });
 

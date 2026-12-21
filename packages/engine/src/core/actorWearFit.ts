@@ -170,7 +170,7 @@ const fillCircular = (values: number[]) => {
   });
 };
 
-// Each voxel raises every sector its cube can reach between two sector directions, so no blend undercuts it.
+// Each voxel raises the sector directions nearest its cube; `coverVoxels` then lifts the blend between them.
 const sectorRadii = (near: readonly { v: Vec3 }[], centre: Vec3, frame: Mat3, half: number) => {
   const sector = (2 * Math.PI) / WRAP_SECTORS;
   const x = row(frame, 0);
@@ -191,6 +191,95 @@ const sectorRadii = (near: readonly { v: Vec3 }[], centre: Vec3, frame: Mat3, ha
   }
   fillCircular(radii);
   return radii;
+};
+
+const mix = (a: Vec3, b: Vec3, w: number): Vec3 => add(times(a, 1 - w), times(b, w));
+
+/** The wrap's cross-section `w` of the way from one node to the next. */
+const sectionBetween = (n0: WrapNode, n1: WrapNode, w: number) => {
+  const x = normalize(mix(row(n0.frame, 0), row(n1.frame, 0), w));
+  const y = normalize(mix(row(n0.frame, 1), row(n1.frame, 1), w));
+  return { centre: mix(n0.centre, n1.centre, w), x, y, z: normalize(cross(x, y)) };
+};
+
+/** The sector direction at or before `theta`, and how far on it lies towards the next. */
+const sectorAt = (theta: number) => {
+  const g = ((theta / (2 * Math.PI)) * WRAP_SECTORS + WRAP_SECTORS) % WRAP_SECTORS;
+  return { j: Math.floor(g) % WRAP_SECTORS, v: g - Math.floor(g) };
+};
+
+// Finds the sections that hold a point, or the end section it lies past, where the wrap runs straight on. The point's
+// height over the section between two nodes is a quadratic in `w`; its fixed terms are worked out once per pair.
+const sectionFinder = (nodes: readonly WrapNode[]) => {
+  const spans = nodes.slice(1).map((n1, k) => {
+    const { centre, frame } = nodes[k]!;
+    const y = row(frame, 1);
+    const run = difference(n1.centre, centre);
+    const turn = difference(row(n1.frame, 1), y);
+    return { centre, y, turn, a: -dot(run, turn), climb: dot(run, y) };
+  });
+  return (p: Vec3) => {
+    const held: { k: number; w: number }[] = [];
+    let below = false;
+    spans.forEach(({ centre, y, turn, a, climb }, k) => {
+      const from = difference(p, centre);
+      const c = dot(from, y);
+      const b = dot(from, turn) - climb;
+      const root = Math.sqrt(b * b - 4 * a * c);
+      const q = -(b + (b < 0 ? -root : root)) / 2;
+      for (const w of [q / a, c / q]) {
+        if (w >= 0 && w <= 1) {
+          held.push({ k, w });
+        }
+      }
+      below ||= k === 0 && c < 0;
+    });
+    return held.length > 0 ? held : [below ? { k: 0, w: 0 } : { k: spans.length - 1, w: 1 }];
+  };
+};
+
+// A cube's corners, and the middles of its edges and faces: a cube can be wider than a sector on a thin limb.
+const cubePoints = [-1, 0, 1].flatMap((x) =>
+  [-1, 0, 1].flatMap((y) => [-1, 0, 1].flatMap((z): Vec3[] => (x || y || z ? [[x, y, z]] : []))),
+);
+const faceSteps = cubePoints.filter((p) => dot(p, p) === 1);
+
+/**
+ * Raises the radii until the blend covers every voxel cube. A cube standing between two sector directions, or between
+ * two nodes, raises one of them and leaves the blend towards its lower neighbour under its corner; this lifts the
+ * surrounding radii by the least that covers it, so cloth does not balloon off the body.
+ */
+const coverVoxels = (nodes: readonly WrapNode[], voxels: readonly Vec3[], half: number): WrapNode[] => {
+  const rings = nodes.map(({ radii }) => [...radii]);
+  const sectionsThrough = sectionFinder(nodes);
+  const cell = (p: Vec3) => p.map((n) => Math.round(n / half)).join();
+  const filled = new Set(voxels.map(cell));
+  const buried = (voxel: Vec3) => faceSteps.every((step) => filled.has(cell(add(voxel, times(step, 2 * half)))));
+  for (const voxel of voxels.filter((v) => !buried(v))) {
+    for (const at of cubePoints) {
+      const p = add(voxel, times(at, half));
+      for (const { k, w } of sectionsThrough(p)) {
+        const { centre, x, z } = sectionBetween(nodes[k]!, nodes[k + 1]!, w);
+        const d = difference(p, centre);
+        const { j, v } = sectorAt(Math.atan2(dot(d, z), dot(d, x)));
+        const corners = [
+          { ring: rings[k]!, i: j, share: (1 - w) * (1 - v) },
+          { ring: rings[k]!, i: (j + 1) % WRAP_SECTORS, share: (1 - w) * v },
+          { ring: rings[k + 1]!, i: j, share: w * (1 - v) },
+          { ring: rings[k + 1]!, i: (j + 1) % WRAP_SECTORS, share: w * v },
+        ];
+        const blend = corners.reduce((sum, { ring, i, share }) => sum + ring[i]! * share, 0);
+        const short = Math.hypot(dot(d, x), dot(d, z)) - blend;
+        if (short > 0) {
+          const spread = corners.reduce((sum, { share }) => sum + share * share, 0);
+          for (const { ring, i, share } of corners) {
+            ring[i] = ring[i]! + (short * share) / spread;
+          }
+        }
+      }
+    }
+  }
+  return nodes.map((node, k) => ({ ...node, radii: rings[k]! }));
 };
 
 const nearest = (known: readonly number[], k: number) =>
@@ -258,8 +347,13 @@ const measureProfile = (body: FitBody, fit: CrowdFit): WearProfile | undefined =
       bone: node.bone ?? from.bone!,
     };
   });
+  const covered = coverVoxels(
+    filled,
+    voxels.map(({ v }) => v),
+    half,
+  );
   // Nodes run from the box's -y end: a hanging chain's box points back up it.
-  return { nodes: fit.axis === 'down' ? filled.reverse() : filled, length };
+  return { nodes: fit.axis === 'down' ? covered.reverse() : covered, length };
 };
 
 const profiles = new WeakMap<FitBody, Map<CrowdFit, WearProfile | undefined>>();
@@ -374,17 +468,12 @@ export const wrapPoint = ({ profile, reference }: WearSurface, fit: CrowdFit, sc
   const w = f - k;
   const n0 = profile.nodes[k]!;
   const n1 = profile.nodes[k + 1]!;
-  const mix = (a: Vec3, b: Vec3): Vec3 => add(times(a, 1 - w), times(b, w));
-  const x = normalize(mix(row(n0.frame, 0), row(n1.frame, 0)));
-  const y = normalize(mix(row(n0.frame, 1), row(n1.frame, 1)));
-  const z = normalize(cross(x, y));
+  const { centre: middle, x, y, z } = sectionBetween(n0, n1, w);
   // Past either end the chain continues straight, at the box fit's length ratio.
-  const centre = add(mix(n0.centre, n1.centre), times(y, (t - along) * profile.length));
+  const centre = add(middle, times(y, (t - along) * profile.length));
   const theta = Math.atan2(q[2], q[0]);
   const rho = Math.hypot(q[0], q[2]);
-  const g = ((theta / (2 * Math.PI)) * WRAP_SECTORS + WRAP_SECTORS) % WRAP_SECTORS;
-  const j = Math.floor(g) % WRAP_SECTORS;
-  const v = g - Math.floor(g);
+  const { j, v } = sectorAt(theta);
   const ring = (radii: readonly number[]) => radii[j]! * (1 - v) + radii[(j + 1) % WRAP_SECTORS]! * v;
   const skin = ring(reference[k]!) * (1 - w) + ring(reference[k + 1]!) * w;
   const body = ring(n0.radii) * (1 - w) + ring(n1.radii) * w;
@@ -394,9 +483,6 @@ export const wrapPoint = ({ profile, reference }: WearSurface, fit: CrowdFit, sc
   const out = add(times(x, Math.cos(theta)), times(z, Math.sin(theta)));
   return {
     position: add(centre, times(out, radius)),
-    /** The chain under this point, and the body's radius around it there. */
-    centre,
-    body,
     /** How far the reference point stands out of the doll's skin; negative inside it. */
     relief: rho - skin,
     /** Away from the chain, through this point. */
