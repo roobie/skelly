@@ -62,6 +62,9 @@ function pagePackageModules() {
 export const stageServerConfig = (config) =>
   mergeConfig(config, {
     plugins: [pagePackageModules()],
+    // The modules a stage imports into a page are no HTML entry's imports, so a cold cache would otherwise bundle
+    // their dependencies mid-stage.
+    optimizeDeps: { entries: ['*.html', 'test/browser/**/*.ts'] },
     resolve: { conditions: [...defaultClientConditions, TEST_CONDITION] },
     ssr: { resolve: { conditions: [...defaultServerConditions, TEST_CONDITION] } },
   });
