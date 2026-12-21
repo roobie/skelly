@@ -144,7 +144,7 @@ import type { CableAction, CablePanel } from './cablePanel.ts';
 import type { ChargerPanel } from './chargerPanel.ts';
 import type { HousingFault } from './housingFaults.ts';
 import type { PowerControlPanel } from './powerControlPanel.ts';
-import type { VehicleInspectionViewModel, VehicleServiceAction, VehicleWorkPayload } from './vehicleInspection.ts';
+import type { VehicleInspectionViewModel, VehicleServiceAction } from './vehicleInspection.ts';
 
 export interface ScreenHooks {
   /** The page's key bindings: hints show their keys and inventory gestures read their commands. */
@@ -290,7 +290,7 @@ interface VehicleOptionViewModel {
   /** The work's length, already worded. */
   readonly span?: string;
   readonly reason?: string;
-  readonly payload: VehicleWorkPayload;
+  readonly payload: VehicleServiceAction['payload'];
 }
 
 interface VehicleSiteViewModel {
@@ -562,18 +562,20 @@ const optionTemplate = (
 const vehicleOptionTemplate = (
   option: VehicleOptionViewModel,
   dispatch: (payload: ReplayActionPayload) => void,
-): TemplateResult =>
-  option.reason === undefined
+): TemplateResult => {
+  const work = option.payload.kind === 'vehicle.work' ? option.payload : undefined;
+  return option.reason === undefined
     ? html`
-        <button class="inv-option" type="button" data-vehicle-work=${option.payload.work} data-item-uid=${option.payload.itemUid} @click=${() => dispatch(option.payload)}>
+        <button class="inv-option" type="button" data-vehicle-work=${work?.work ?? nothing} data-item-uid=${work?.itemUid ?? nothing} @click=${() => dispatch(option.payload)}>
           <span>${option.label}</span><span class="inv-time">${option.span}</span>
         </button>
       `
     : html`
-        <div class="inv-option inv-option-no" data-vehicle-work=${option.payload.work} data-item-uid=${option.payload.itemUid}>
+        <div class="inv-option inv-option-no" data-vehicle-work=${work?.work ?? nothing} data-item-uid=${work?.itemUid ?? nothing}>
           <span>${option.label}</span><span class="inv-reason">${option.reason}</span>
         </div>
       `;
+};
 
 const powerControlTemplate = (
   uid: number,
@@ -1069,7 +1071,7 @@ const openedVehicleKey = (opened: ReturnType<NonNullable<ScreenHooks['openedVehi
         .map(
           (site) =>
             `${site.id}=${site.item?.uid ?? ''}/${site.condition?.word ?? ''}/${site.actions
-              .map((action) => `${action.payload.itemUid}${action.refusal ?? ''}`)
+              .map((action) => `${JSON.stringify(action.payload)}${action.refusal ?? ''}`)
               .join(',')}`,
         )
         .join(';')}`
@@ -2476,11 +2478,20 @@ export class InventoryScreen {
       return {};
     }
     const option = otherHandPour(item, this.hooks.reach());
+    const contents = item.liquidContents;
+    const amounts = {
+      volume: volumeText((contents?.kind === 'filled' ? contents.volumeMicrolitres : 0) / 1000),
+      capacity: volumeText(vessel.capacityMicrolitres / 1000),
+    };
     return {
-      reservoir: coreLabel(this.inv.registry, 'reservoir', {
-        volume: volumeText((item.liquidContents?.kind === 'filled' ? item.liquidContents.volumeMicrolitres : 0) / 1000),
-        capacity: volumeText(vessel.capacityMicrolitres / 1000),
-      }),
+      // What it holds is named, as two cans of one look differ only by it.
+      reservoir:
+        contents?.kind === 'filled'
+          ? coreLabel(this.inv.registry, 'reservoirHolding', {
+              liquid: this.inv.registry.liquids.get(contents.liquid)!.name,
+              ...amounts,
+            })
+          : coreLabel(this.inv.registry, 'reservoir', amounts),
       ...(vessel.pour
         ? {
             pour: {

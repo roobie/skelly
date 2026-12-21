@@ -1,6 +1,13 @@
 import type { ReplayActionPayload } from '@skelly/engine/input';
-import { type ConditionBand, claimed, conditionBand, type Inventory, type Item } from '@skelly/engine/inventory';
-import type { ReachSnapshot } from '@skelly/engine/sim';
+import {
+  type ConditionBand,
+  claimed,
+  conditionBand,
+  type Inventory,
+  type Item,
+  pourTuning,
+} from '@skelly/engine/inventory';
+import { dominantSide, type ReachSnapshot } from '@skelly/engine/sim';
 import { fillText } from '@skelly/engine/text';
 import {
   copyVehicleWorkPlacement,
@@ -13,13 +20,20 @@ import {
 export type VehicleWorkPayload = Extract<ReplayActionPayload, { kind: 'vehicle.work' }>;
 type VehicleWorkKind = VehicleWorkPayload['work'];
 
+export type LiquidPourPayload = Extract<ReplayActionPayload, { kind: 'liquid.pour' }>;
+
 export interface VehicleServiceAction {
   readonly label: string;
   readonly durationSimSeconds: number;
   /** Names the exact vehicle, site and part instances the player selected. */
-  readonly payload: VehicleWorkPayload;
+  readonly payload: VehicleWorkPayload | LiquidPourPayload;
   /** Why the core refuses the work now; a refused action stays listed so its reason can be read. */
   readonly refusal: string | undefined;
+}
+
+export interface TankPourAction extends VehicleServiceAction {
+  readonly direction: 'pourIn' | 'drawOut';
+  readonly payload: LiquidPourPayload;
 }
 
 interface VehicleInspectionSiteViewModel {
@@ -41,8 +55,42 @@ export interface VehicleInspectionViewModel {
   readonly sites: readonly VehicleInspectionSiteViewModel[];
 }
 
-export interface VehicleInspectionSource {
-  readonly inventory: Pick<Inventory, 'vehicles' | 'registry' | 'name'>;
+export interface TankPourSource {
+  readonly inventory: Pick<Inventory, 'registry' | 'name' | 'hands' | 'character' | 'planLiquidTransfer'>;
+  /** The core admission for one pour; see `packages/engine/src/game/survival.ts`, `Survival.pourRefusal`. */
+  readonly pourRefusal: (sourceUid: number, receiverUid: number) => string | undefined;
+}
+
+/** Pouring between a fitted tank and each vessel in hand that pours, the dominant hand's first. */
+export const tankPourActions = ({ inventory, pourRefusal }: TankPourSource, tank: Item): TankPourAction[] => {
+  if (!inventory.registry.items.get(tank.type)?.vessel) {
+    return [];
+  }
+  const text = claimed(inventory.registry.ui, 'interface')!.screenText.vehicle;
+  const dominant = dominantSide(inventory.character);
+  return [dominant, dominant === 'left' ? ('right' as const) : ('left' as const)].flatMap((side) => {
+    const can = inventory.hands[side];
+    if (!(can && inventory.registry.items.get(can.type)?.vessel?.pour)) {
+      return [];
+    }
+    return (['pourIn', 'drawOut'] as const).map((direction): TankPourAction => {
+      const [source, receiver] = direction === 'pourIn' ? [can, tank] : [tank, can];
+      const plan = inventory.planLiquidTransfer(source.uid, receiver.uid);
+      return {
+        direction,
+        label: fillText(text[direction], { item: inventory.name(can) }),
+        durationSimSeconds: plan.ok
+          ? plan.volumeMicrolitres / pourTuning(inventory, source, receiver).microlitresPerSimSecond
+          : 0,
+        payload: { kind: 'liquid.pour', sourceUid: source.uid, receiverUid: receiver.uid },
+        refusal: pourRefusal(source.uid, receiver.uid),
+      };
+    });
+  });
+};
+
+export interface VehicleInspectionSource extends TankPourSource {
+  readonly inventory: TankPourSource['inventory'] & Pick<Inventory, 'vehicles'>;
   readonly reach: Pick<ReachSnapshot, 'entries'>;
   /** The core admission for one selected operation; see `packages/engine/src/game/session.ts`, `vehicleWorkRefusal`. */
   readonly refusal: (
@@ -58,9 +106,10 @@ export interface VehicleInspectionSource {
  * Install candidates are the loose parts in reach whose content mount matches the site.
  */
 export const vehicleInspectionViewModel = (
-  { inventory, reach, refusal }: VehicleInspectionSource,
+  source: VehicleInspectionSource,
   vehicleId: number,
 ): VehicleInspectionViewModel | undefined => {
+  const { inventory, reach, refusal } = source;
   const vehicle = inventory.vehicles.get(vehicleId);
   if (!vehicle) {
     return undefined;
@@ -103,16 +152,19 @@ export const vehicleInspectionViewModel = (
         label: inventory.name(fitted),
         site: siteName,
         condition: conditionBand(inventory.registry, fitted.condition),
-        actions: service
-          ? [
-              action('remove', text.remove, {
-                fittingId: site.id,
-                placement: site,
-                item: fitted,
-                durationSimSeconds: service.durationSimSeconds,
-              }),
-            ]
-          : [],
+        actions: [
+          ...tankPourActions(source, fitted),
+          ...(service
+            ? [
+                action('remove', text.remove, {
+                  fittingId: site.id,
+                  placement: site,
+                  item: fitted,
+                  durationSimSeconds: service.durationSimSeconds,
+                }),
+              ]
+            : []),
+        ],
         noPart: undefined,
       });
       continue;

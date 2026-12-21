@@ -73,6 +73,10 @@ const UiScreenTextSchema = strictObject({
     seat: ['key', 'part', 'vehicle'],
     /** Getting into the seat looked at, as the hold's choice. */
     getIn: [],
+    /** A fuel tank with a vessel in hand: a tap inspects the vehicle, a hold pours. */
+    tank: ['key', 'part', 'vehicle'],
+    pourIn: ['item'],
+    drawOut: ['item'],
     heading: ['vehicle', 'distance'],
     empty: ['site'],
     remove: [],

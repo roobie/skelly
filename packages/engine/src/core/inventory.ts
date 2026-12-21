@@ -1896,6 +1896,21 @@ export class Inventory {
     return undefined;
   }
 
+  /**
+   * A transfer also admits a fitted part's vessel: the liquid moves while the part stays fitted, so what holds the part
+   * in place does not apply, and reach is to that part alone. Craft draws and recovery receipts do not admit one.
+   */
+  private transferEndpointRefusal(item: Item): LiquidTransferRefusal | undefined {
+    const at = this.locate(item);
+    if (at?.kind !== 'vehicle') {
+      return this.liquidEndpointRefusal(item);
+    }
+    if (!this.canReachVehicle(at.vehicleId, at.fittingId)) {
+      return 'unreachable';
+    }
+    return this.accessRefusal(this.placeOf(at), undefined) ? 'inaccessible' : undefined;
+  }
+
   planLiquidDraws(
     draws: readonly { uid: number; liquid: string; volumeMicrolitres: number }[],
   ):
@@ -2057,7 +2072,7 @@ export class Inventory {
     if (!plan.ok) {
       return plan;
     }
-    const reason = this.liquidEndpointRefusal(source!) ?? this.liquidEndpointRefusal(receiver!);
+    const reason = this.transferEndpointRefusal(source!) ?? this.transferEndpointRefusal(receiver!);
     if (reason) {
       return { ok: false, reason };
     }

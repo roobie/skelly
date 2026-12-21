@@ -241,7 +241,12 @@ import { primaryActionHint } from '../ui/primaryActionHint.ts';
 import { mountReading } from '../ui/reading.ts';
 import { renderRest, type WaitViewAction } from '../ui/rest.ts';
 import { contentLookup, type SaveController } from '../ui/saveController.ts';
-import { vehicleInspectionViewModel } from '../ui/vehicleInspection.ts';
+import {
+  type TankPourAction,
+  type TankPourSource,
+  tankPourActions,
+  vehicleInspectionViewModel,
+} from '../ui/vehicleInspection.ts';
 import { showWin } from '../ui/win.ts';
 import { mountWorldLoading } from '../ui/worldLoading.ts';
 import { GameAudio, type VehicleVoiceFeed, type WorldLoop } from './audio.ts';
@@ -1079,18 +1084,40 @@ const startPlayWith = (
       actionMenuTuning.directions.body,
     ).map((entry, index) => (plans[index]!.ok ? entry : { ...entry, unavailable: true }));
   };
-  /**
-   * A vehicle part's held actions besides its tap's: a driver's seat in reach offers getting in. Only the debug drive
-   * spike drives a seated player or gets them out until #2402, so a page without it offers no seat.
-   */
-  const vehicleMenuEntries = ({
+  const tankPourSource = (): TankPourSource => ({
+    inventory,
+    pourRefusal: (sourceUid, receiverUid) => survival.pourRefusal(sourceUid, receiverUid),
+  });
+  /** One pour each way for an aimed fitted tank, by the first vessel in hand the core admits, else the first. */
+  const vehicleTankPours = ({
     vehicleId,
     fittingId,
     slot,
-  }: Extract<InteractionTarget, { kind: 'vehicle' }>): RadialAction[] =>
-    debugTools && slot === undefined && session.seat.offered(vehicleId, fittingId)
-      ? radialEntries([{ id: 'get_in', label: screenText.vehicle.getIn }], actionMenuTuning.directions.vehicle)
-      : [];
+  }: Extract<InteractionTarget, { kind: 'vehicle' }>): TankPourAction[] => {
+    const tank =
+      slot === undefined
+        ? inventory.vehicles.get(vehicleId)?.fittings.find(({ id }) => id === fittingId)?.item
+        : undefined;
+    const pours = tank ? tankPourActions(tankPourSource(), tank) : [];
+    return (['pourIn', 'drawOut'] as const).flatMap((direction) => {
+      const ways = pours.filter((pour) => pour.direction === direction);
+      return ways.find((pour) => pour.refusal === undefined) ?? ways[0] ?? [];
+    });
+  };
+  /**
+   * A vehicle part's held actions besides its tap's: a fuel tank pours with a vessel in hand, and a driver's seat in
+   * reach offers getting in. Only the debug drive spike drives a seated player or gets them out until #2402, so a page
+   * without it offers no seat.
+   */
+  const vehicleMenuEntries = (target: Extract<InteractionTarget, { kind: 'vehicle' }>): RadialAction[] => {
+    const { vehicleId, fittingId, slot } = target;
+    const seat =
+      debugTools && slot === undefined && session.seat.offered(vehicleId, fittingId)
+        ? [{ id: 'get_in', label: screenText.vehicle.getIn }]
+        : [];
+    const pours = vehicleTankPours(target).map(({ direction, label }) => ({ id: direction, label }));
+    return radialEntries([...seat, ...pours], actionMenuTuning.directions.vehicle);
+  };
   /** The part whose held actions the open vehicle menu offers. */
   let vehicleMenuPart: Extract<InteractionTarget, { kind: 'vehicle' }> | undefined;
   /**
@@ -2749,8 +2776,14 @@ const startPlayWith = (
         vehicle: name,
       });
     }
-    const seat = vehicleMenuEntries(target).length > 0;
-    return fillHint(seat ? screenText.vehicle.seat : screenText.vehicle.inspect, { key, part, vehicle: name });
+    const held = vehicleMenuEntries(target).map(({ id }) => id);
+    const hint = () => {
+      if (held.length === 0) {
+        return screenText.vehicle.inspect;
+      }
+      return held.includes('get_in') ? screenText.vehicle.seat : screenText.vehicle.tank;
+    };
+    return fillHint(hint(), { key, part, vehicle: name });
   };
 
   type FurniturePart = Extract<InteractionTarget, { kind: 'furniture' }>['part'];
@@ -2927,15 +2960,19 @@ const startPlayWith = (
 
   /** What a choice from a vehicle part's held actions does. */
   const vehicleChoicePayload = (
-    { vehicleId, fittingId }: Extract<InteractionTarget, { kind: 'vehicle' }>,
+    target: Extract<InteractionTarget, { kind: 'vehicle' }>,
     chosen: RadialAction | undefined,
-  ): ReplayActionPayload | undefined =>
-    chosen?.id === 'get_in' ? { kind: 'vehicle.seat', vehicleId, fittingId } : undefined;
+  ): ReplayActionPayload | undefined => {
+    const { vehicleId, fittingId } = target;
+    return chosen?.id === 'get_in'
+      ? { kind: 'vehicle.seat', vehicleId, fittingId }
+      : vehicleTankPours(target).find(({ direction }) => direction === chosen?.id)?.payload;
+  };
 
   /**
    * A tap opens or shuts a part that opens, as a building's door does; a hold offers the part's own held actions, such
-   * as getting into a seat, through the action menu. A hold on a part without them, or a tap on any other part or on
-   * stowed kit, inspects, which is where kit is taken out.
+   * as getting into a seat or pouring into a tank, through the action menu. A hold on a part without them, or a tap
+   * on any other part or on stowed kit, inspects, which is where kit is taken out.
    */
   function vehiclePartPayload(
     target: Extract<InteractionTarget, { kind: 'vehicle' }>,
@@ -2965,6 +3002,7 @@ const startPlayWith = (
     }
     const inspection = vehicleInspectionViewModel(
       {
+        ...tankPourSource(),
         inventory,
         reach: session.reach(),
         refusal: (work, id, target, itemUid) => session.vehicleWorkRefusal(work, id, target, itemUid),

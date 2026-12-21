@@ -29,6 +29,7 @@ it('anchors service actions to the selected vehicle, site and part instances, of
     {
       inventory,
       reach: { entries: [part, unrelated].map((item: Item) => ({ item })) as never },
+      pourRefusal: () => undefined,
       refusal: (...args) => {
         asked.push(args);
         return args[0] === 'remove' ? 'refused' : undefined;

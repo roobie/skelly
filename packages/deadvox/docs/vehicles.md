@@ -275,6 +275,14 @@ its engine burns, and an engine whose fuel no pack registers, so a misspelt fuel
 `packages/engine/src/core/vehicleBlueprint.ts`, `fuelIssues` and `engineFuelIssues`. Engines burn nothing until
 consumption lands (#2299), so a fill changes no driving.
 
+A player fills and drains a fitted tank with a held can, by the same pour as between two cans, so fuel has one transfer
+rule and the tank's contents stay on the fitted part: a removed tank takes its fuel with it, and no vehicle-wide fuel
+figure can disagree. A fitted tank cannot be held, so one end of the pour must be the can, and the tank is in reach when
+its own part is; see `packages/engine/src/core/options.ts`, `pourRefusal`, and `packages/engine/src/core/inventory.ts`,
+`transferEndpointRefusal`. Crafting and recovery do not draw from a fitted tank, so work at a bench never quietly empties
+a parked vehicle. The vehicle's inspection offers each tank's pours because many tanks sit inside the body where no aim
+finds them; an exposed tank also offers them when aimed at.
+
 ### Parked vehicles hold level ground
 
 A parked vehicle holds a lot of its own, as a building does: its outline at the floor its wheels stand on, blended into
