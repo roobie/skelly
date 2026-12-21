@@ -38,10 +38,10 @@ type Worn = Readonly<Record<string, Item | undefined>>;
 interface Wearer {
   readonly body: FitBody;
   readonly worn: Worn;
-  /** Measuring and splitting still to do before the parts named by their keys can be drawn. */
+  /** Measuring and splitting still to do before the parts named by their keys can be drawn wrapped. */
   waiting: Map<string, Stepped<FittedPart | undefined>>;
-  /** Parts whose work is done but that are not drawn yet: they go on together. */
-  prepared: Set<string>;
+  /** The fits of parts whose work is done but that are not drawn yet: they go on together. */
+  prepared: Map<string, FittedPart | undefined>;
   version: number;
   pending: string[];
   modelVersion: number;
@@ -54,6 +54,8 @@ interface Instance extends FittedPart {
   row: number;
   batch: Batch;
   wearer: Wearer;
+  /** Where on its wearer it is drawn: a new look there keeps this one on until its own wrap is ready. */
+  place: string;
   /** The wrapped part's row in the shared profile texture. */
   profileRow?: number;
   mirrored: boolean;
@@ -74,10 +76,17 @@ interface Batch {
   dirty: boolean;
 }
 type Drawn = ReturnType<typeof wornEntries>[number];
+/** A part to draw, with its finished fit, or without one while its wrap is still being worked out. */
+interface Part {
+  readonly place: string;
+  readonly drawn: Drawn;
+  readonly fit: CrowdFit;
+  readonly fitted?: FittedPart;
+}
 
 /**
  * The real time a play frame may spend fitting garments to bodies it has not dressed before: a small share of a frame
- * at 60 Hz, since a new wearer usually arrives far off, and undressed frames there cost less than a hitch. The last step
+ * at 60 Hz, since a new wearer usually arrives far off, and frames of its box fit there cost less than a hitch. The last step
  * admitted runs past it, and the longest steps take about as long again.
  */
 const FITTING_REAL_SECONDS_PER_FRAME = realSeconds(0.0015);
@@ -207,6 +216,8 @@ export class CrowdWorn {
   /** Split geometry by shape and placement, kept when its last wearer leaves: the look comes back with the next one. */
   private readonly splits = new Map<string, readonly BufferGeometry[]>();
   private readonly unfinished = new Map<number, Wearer>();
+  /** Batches made for a part still being fitted, kept while empty until it goes on. */
+  private readonly ahead = new Set<Batch>();
   private readonly now: RealClock;
   /** Steps of measuring and splitting done, so loading can tell slow work from none. */
   completed = 0;
@@ -311,6 +322,7 @@ export class CrowdWorn {
     const batch: Batch = { colour, mirrored, shadows: [], bounds, box, instances: new Set(), dirty: true };
     this.ensureShadows(batch);
     this.batches.set(key, batch);
+    this.ahead.add(batch);
     return batch;
   }
 
@@ -326,22 +338,23 @@ export class CrowdWorn {
     return fitted;
   }
 
+  // A part's box fit measures nothing, so it is at hand at once and stands in until the wrap is ready.
+  private boxFit(body: FitBody, fit: CrowdFit, { entry, look }: Drawn): FittedPart | undefined {
+    const load = fit.rigidAt ? runStepped(this.batchFor(look, undefined))?.box : undefined;
+    return runStepped(cachedWearFit(body, fit, entry, { load }));
+  }
+
   /**
    * Goes on with the waiting measuring and splitting for `budget` of real time, one wearer after another, and dresses
-   * each once its parts are ready. True when none is left.
+   * each in its wrapped parts once they are all ready. True when none is left.
    */
   step(budget: RealSeconds): boolean {
     const fits = frameAllowance(budget, this.now);
     for (const [row, wearer] of this.unfinished) {
       for (const [part, work] of wearer.waiting) {
-        do {
-          if (!fits()) {
-            return false;
-          }
-          this.completed += 1;
-        } while (!work.next().done);
-        wearer.waiting.delete(part);
-        wearer.prepared.add(part);
+        if (!this.advance(wearer, part, work, fits)) {
+          return false;
+        }
       }
       if (!fits()) {
         return false;
@@ -350,6 +363,22 @@ export class CrowdWorn {
       this.redress(row, wearer.body, wearer.worn);
     }
     return true;
+  }
+
+  // Works on one part while the frame allows; true once its fit is done.
+  private advance(wearer: Wearer, part: string, work: Stepped<FittedPart | undefined>, fits: () => boolean) {
+    for (;;) {
+      if (!fits()) {
+        return false;
+      }
+      this.completed += 1;
+      const next = work.next();
+      if (next.done) {
+        wearer.waiting.delete(part);
+        wearer.prepared.set(part, next.value);
+        return true;
+      }
+    }
   }
 
   sync(row: number, body: FitBody, worn: Worn): void {
@@ -374,16 +403,19 @@ export class CrowdWorn {
     }
     const { inventory, models } = this.wardrobe;
     const previous = this.wearers.get(row);
+    // Work done for another body fits nothing on this one.
+    const carried = previous?.body === body ? previous : undefined;
     const { registry } = inventory;
     const under = wornFigureFit(registry, worn);
     const pending: string[] = [];
     const waiting: Wearer['waiting'] = new Map();
-    const entries = Object.entries(worn).flatMap(([slot, item]) => {
+    const places = new Map<string, number>();
+    const parts = Object.entries(worn).flatMap(([slot, item]) => {
       const bindings = registry.wearSlots.get(slot)?.crowdFit;
       if (!(item && bindings)) {
         return [];
       }
-      return wornEntries(registry, item, under).flatMap((drawn) => {
+      return wornEntries(registry, item, under).flatMap((drawn): Part[] => {
         const fit = bindings[drawn.entry.frame];
         if (!fit) {
           return [];
@@ -393,34 +425,70 @@ export class CrowdWorn {
         if (missing.length > 0) {
           return [];
         }
-        // A part already under way goes on where it stopped, however often its wearer's other models arrive.
-        const part = JSON.stringify([slot, drawn.entry, drawn.look.key]);
-        const started = previous?.waiting.get(part);
-        const work = started ?? this.prepare(body, fit, drawn);
-        // A part whose work is done is not asked again, so a model that then turns out missing cannot start it over.
-        if (started || !(previous?.prepared.has(part) || work.next().done)) {
-          waiting.set(part, work);
-          return [];
-        }
-        const fitted = runStepped(this.prepare(body, fit, drawn));
-        return fitted ? [{ slot, drawn, fitted }] : [];
+        const spot = JSON.stringify([slot, drawn.entry.frame]);
+        const nth = places.get(spot) ?? 0;
+        places.set(spot, nth + 1);
+        return this.settle(carried, body, { place: `${spot}${nth}`, drawn, fit }, waiting);
       });
     });
-    const key = JSON.stringify(entries.map(({ slot, drawn }) => [slot, drawn.entry, drawn.look.key]));
-    const prepared = new Set<string>();
+    const key = JSON.stringify(
+      parts.map(({ place, drawn, fitted }) => [place, drawn.entry, drawn.look.key, fitted !== undefined]),
+    );
+    const prepared: Wearer['prepared'] = new Map();
     const stamp = { version: inventory.version, modelVersion: models.version, pending, waiting, prepared };
-    if (previous?.worn === worn && previous.key === key) {
-      this.queue(row, Object.assign(previous, stamp));
+    if (carried?.worn === worn && carried.key === key) {
+      this.queue(row, Object.assign(carried, stamp));
       return;
     }
+    const kept = this.keep(carried, parts);
     this.free(row);
     const revealed = previous?.revealed ?? true;
     const wearer: Wearer = { body, worn, key, ...stamp, instances: [], revealed, reach: 0 };
     this.wearers.set(row, wearer);
     this.queue(row, wearer);
-    for (const part of entries) {
-      this.dress(wearer, row, body, part);
+    for (const part of parts) {
+      const instance = kept.get(part.place);
+      if (instance) {
+        this.wear(wearer, instance, body);
+      } else {
+        this.dress(wearer, row, body, part);
+      }
     }
+  }
+
+  /** The part with its fit once its work is done; until then its work, begun or going on, waits in `waiting`. */
+  private settle(carried: Wearer | undefined, body: FitBody, part: Part, waiting: Wearer['waiting']): Part[] {
+    const { place, drawn, fit } = part;
+    const id = JSON.stringify([place, drawn.entry, drawn.look.key]);
+    if (carried?.prepared.has(id)) {
+      const fitted = carried.prepared.get(id);
+      return fitted ? [{ ...part, fitted }] : [];
+    }
+    // A part already under way goes on where it stopped, however often its wearer's other models arrive.
+    const started = carried?.waiting.get(id);
+    const work = started ?? this.prepare(body, fit, drawn);
+    const first = started ? undefined : work.next();
+    if (first?.done) {
+      return first.value ? [{ ...part, fitted: first.value }] : [];
+    }
+    waiting.set(id, work);
+    return [part];
+  }
+
+  // A part still being fitted keeps what was drawn in its place, so no frame shows it missing. The kept instances leave
+  // their old wearer, so freeing it keeps their profile rows.
+  private keep(carried: Wearer | undefined, parts: readonly Part[]) {
+    const shown = new Map((carried?.instances ?? []).map((instance) => [instance.place, instance]));
+    const kept = new Map(
+      parts.flatMap(({ place, fitted }) => {
+        const instance = fitted ? undefined : shown.get(place);
+        return instance ? [[place, instance] as const] : [];
+      }),
+    );
+    if (carried) {
+      carried.instances = carried.instances.filter((instance) => kept.get(instance.place) !== instance);
+    }
+    return kept;
   }
 
   private queue(row: number, wearer: Wearer) {
@@ -431,21 +499,29 @@ export class CrowdWorn {
     }
   }
 
-  private dress(wearer: Wearer, row: number, body: FitBody, { drawn, fitted }: { drawn: Drawn; fitted: FittedPart }) {
-    const batch = runStepped(this.batchFor(drawn.look, fitted.wrap));
+  private dress(wearer: Wearer, row: number, body: FitBody, { place, drawn, fit, fitted: done }: Part) {
+    const fitted = done ?? this.boxFit(body, fit, drawn);
+    const batch = fitted && runStepped(this.batchFor(drawn.look, fitted.wrap));
     if (!batch) {
       return;
     }
     const placement = fitted.wrap?.local ?? fitted.matrix;
-    const instance: Instance = { ...fitted, wearer, batch, row, mirrored: placement.determinant() < 0 };
+    const instance: Instance = { ...fitted, wearer, batch, row, place, mirrored: placement.determinant() < 0 };
     if (fitted.wrap) {
       instance.profileRow = this.profiles.acquire(fitted.wrap, body.scale);
     }
-    const sphere = batch.bounds.clone().applyMatrix4(fitted.matrix);
+    this.wear(wearer, instance, body);
+  }
+
+  private wear(wearer: Wearer, instance: Instance, body: FitBody) {
+    const { batch } = instance;
+    const sphere = batch.bounds.clone().applyMatrix4(instance.matrix);
     wearer.reach = Math.max(wearer.reach, (sphere.center.length() + sphere.radius) * body.scale);
+    instance.wearer = wearer;
     wearer.instances.push(instance);
     batch.instances.add(instance);
     batch.dirty = true;
+    this.ahead.delete(batch);
   }
 
   reveal(row: number, revealed: boolean) {
@@ -482,9 +558,12 @@ export class CrowdWorn {
 
   flush() {
     this.step(FITTING_REAL_SECONDS_PER_FRAME);
+    // A part freed before it went on leaves its batch to no one.
+    if (this.unfinished.size === 0) {
+      this.ahead.clear();
+    }
     for (const [key, batch] of this.batches) {
-      // A batch made ahead of a wearer still being fitted has no one in it yet.
-      if (batch.instances.size === 0 && this.unfinished.size === 0) {
+      if (batch.instances.size === 0 && !this.ahead.has(batch)) {
         disposeBatch(batch);
         this.batches.delete(key);
       } else if (batch.dirty) {
@@ -529,6 +608,7 @@ export class CrowdWorn {
       disposeBatch(batch);
     }
     this.batches.clear();
+    this.ahead.clear();
     this.wearers.clear();
     this.unfinished.clear();
     this.splits.clear();

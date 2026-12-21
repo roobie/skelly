@@ -2552,9 +2552,11 @@ blend between two directions would otherwise cut under a square shoulder. Raisin
 sectors, or one voxel after another, overshoots and flares the cloth, so the raise is
 solved for all points together; a slight overshoot remains.
 Measuring a body and splitting a garment are too slow for one frame, so a play frame
-spends only a small share of its time on them and a wearer who arrives in a new look may
-stand undressed for a moment; the loading screen finishes the actors already there. See
-`packages/presentation/src/render/crowdWorn.ts`, `step`.
+spends only a small share of its time on them; the loading screen finishes the actors
+already there. Meanwhile a garment never goes missing, since a body seen bare for even
+one frame reads as a glitch: a new wearer draws its plain box fit, which needs no
+measuring, and a part whose look changes keeps its old look until the new one is wrapped.
+See `packages/presentation/src/render/crowdWorn.ts`, `redress`.
 Cloth may stand off where a chain tapers, at hems and necklines, until #2680: the body
 profile takes the widest skin around each node so that wrapped vertices stand clear of
 the body, while the doll's skin is measured as one slice, so the excess over the slice

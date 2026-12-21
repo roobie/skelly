@@ -116,8 +116,10 @@ const pose = (inventory?: Inventory): PlayerFigurePose => ({
   thirdPerson: true,
   ...(inventory ? { inventory } : {}),
 });
+/** The model a crowd garment's entry draws over a fixture under-layer. */
+const overModel = 'fixture_worn_over';
 const library = () => {
-  const available = new Set([segment.model, headItem.id, otherHeadItem.id, eyesItem.id]);
+  const available = new Set([segment.model, overModel, headItem.id, otherHeadItem.id, eyesItem.id]);
   const models = {
     ...bodyModels,
     has: (id: string) => bodyModels.has(id) || available.has(id),
@@ -131,7 +133,7 @@ const library = () => {
       }
       const model = new Group();
       model.name = 'fixture-item-model';
-      if (id === segment.model) {
+      if (id === segment.model || id === overModel) {
         const surface = new Mesh(new BoxGeometry(), new MeshBasicMaterial());
         surface.name = 'fixture-garment-surface';
         model.add(surface);
@@ -522,29 +524,45 @@ describe('crowd wear', () => {
     }
   });
 
-  // A clock that stands still leaves every frame time for all the fitting there is.
-  const setup = (worn = fit, figureModels = [segment], now = () => 0) => {
-    const item = { ...fixtureItem, figureModels };
+  // A clock that stands still leaves every frame time for all the fitting there is. The garment's slot binds the
+  // crowd fit; the torso slot keeps its under-layer fit for the garment to change its look by.
+  const layer = 'fixture_layer';
+  const underItem: ItemDef = {
+    ...fixtureItem,
+    id: 'fixture_under_layer',
+    wearable: { slot: 'torso', encumbrance: 0, figureFit: 'fixture' },
+    figureModels: [],
+  };
+  const setup = (worn = fit, figureModels: ItemDef['figureModels'] = [segment], now = () => 0) => {
+    const item = { ...fixtureItem, wearable: { slot: layer, encumbrance: 0 }, figureModels };
+    const { capability: _capability, ...torso } = registry.wearSlots.get('torso')!;
     const inventory = new Inventory({
       ...registry,
-      items: new Map(registry.items).set(item.id, item),
-      wearSlots: new Map(registry.wearSlots).set('torso', {
-        ...registry.wearSlots.get('torso')!,
+      items: new Map(registry.items).set(item.id, item).set(underItem.id, underItem),
+      wearSlots: new Map(registry.wearSlots).set(layer, {
+        ...torso,
+        id: layer,
         attachmentFrames: [segment.frame],
         crowdFit: { [segment.frame]: worn },
       }),
     });
     const crowd = new CrowdWorn({ inventory, models: library().models }, new DataTexture(), now);
-    const equip = (row: number, body: FitBody) => crowd.sync(row, body, { torso: inventory.create(item.id) });
+    const equip = (row: number, body: FitBody) => crowd.sync(row, body, { [layer]: inventory.create(item.id) });
+    const visible = () =>
+      crowd.group.children.flatMap((child) =>
+        child.visible && child instanceof Mesh && child.geometry instanceof InstancedBufferGeometry ? [child] : [],
+      );
     const draws = () => {
       crowd.flush();
-      return crowd.group.children.flatMap((child) =>
-        child.visible && child instanceof Mesh && child.geometry instanceof InstancedBufferGeometry
-          ? [child.geometry.instanceCount]
-          : [],
-      );
+      return visible().map(({ geometry }) => geometry.instanceCount);
     };
-    return { crowd, equip, draws };
+    // Whether each drawn garment instance is wrapped: its pose bone names a profile row instead of a bone.
+    const wrapped = () =>
+      visible().flatMap(({ geometry }) => {
+        const { array } = geometry.getAttribute('wearFit');
+        return Array.from({ length: geometry.instanceCount }, (_, n) => array[16 * n + 7]! < 0);
+      });
+    return { crowd, inventory, item, equip, draws, wrapped };
   };
 
   it('draws one shared look for distinct owners on different seed bodies', () => {
@@ -582,23 +600,56 @@ describe('crowd wear', () => {
   const doll = [{ model: 'player_bust', part: 'torso', at: [0, -0.43, 0] as Vec3 }];
   const wrappedFit: CrowdFit = { ...fit, wrap: { clearance: 0.01, doll } };
 
-  it('spreads the fitting of a new wearer over frames and then dresses it', () => {
-    // Every look at this clock takes a millisecond, so a frame's allowance is spent after a few steps.
+  // Every look at this clock takes a second, more than any frame's allowance, so a frame admits only its first step.
+  const slowClock = () => {
     let clock = 0;
-    const { crowd, equip, draws } = setup(wrappedFit, [segment], () => {
-      clock += 1;
+    return () => {
+      clock += 1000;
       return clock;
-    });
+    };
+  };
+
+  it('spreads the fitting of a new wearer over frames and then wraps it', () => {
+    const { crowd, equip, draws, wrapped } = setup(wrappedFit, [segment], slowClock());
     equip(0, figureBody(1, 0.2));
-    const frames: { steps: number; drawn: number[] }[] = [];
+    const frames: { steps: number; wrapped: boolean[] }[] = [];
     do {
       const before = crowd.completed;
-      const drawn = draws();
-      frames.push({ steps: crowd.completed - before, drawn });
+      draws();
+      frames.push({ steps: crowd.completed - before, wrapped: wrapped() });
     } while (frames.at(-1)!.steps > 0);
-    expect(Math.max(...frames.map(({ steps }) => steps))).toBeLessThanOrEqual(3);
-    expect(frames[0]!.drawn).toEqual([]);
-    expect(frames.at(-1)!.drawn).toEqual([1]);
+    expect(frames.length).toBeGreaterThan(2);
+    expect(frames.slice(0, -1).map(({ steps }) => steps)).toEqual(frames.slice(0, -1).map(() => 1));
+    expect(frames[0]!.wrapped).toEqual([false]);
+    expect(frames.at(-1)!.wrapped).toEqual([true]);
+  });
+
+  it('draws a new wearer dressed from its first frame and never drops a part while its look changes', () => {
+    const entry = { ...segment, overTorso: { fixture: overModel } };
+    const { crowd, inventory, item, draws, wrapped } = setup(wrappedFit, [entry], slowClock());
+    const body = figureBody(1, 0.2);
+    const garment = inventory.create(item.id);
+    // What each frame draws until one finds no fitting left to do.
+    const settle = () => {
+      const drawn: number[][] = [];
+      let before: number;
+      do {
+        before = crowd.completed;
+        drawn.push(draws());
+      } while (crowd.completed > before);
+      return drawn;
+    };
+    crowd.sync(0, body, { [layer]: garment, torso: inventory.create(underItem.id) });
+    const arriving = settle();
+    expect(arriving.length).toBeGreaterThan(2);
+    expect(arriving).toEqual(arriving.map(() => [1]));
+    expect(wrapped()).toEqual([true]);
+    // The under-layer comes off, so the garment's entry draws its own model in place of the one over the layer.
+    crowd.sync(0, body, { [layer]: garment });
+    const changing = settle();
+    expect(changing.length).toBeGreaterThan(2);
+    expect(changing).toEqual(changing.map(() => [1]));
+    expect(wrapped()).toEqual([true]);
   });
 
   it('keeps a look’s split faces when its last wearer leaves', () => {
