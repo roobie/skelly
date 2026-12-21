@@ -15,7 +15,12 @@ import { inventorySelectionChanged } from './inventory-selection.ts';
 import { lookTo } from './lookInput.mjs';
 import { observationPlugin, timePhase } from './primary-action-observation.mjs';
 import { enterLoadedWorld, loadStartScreen, openStagePage, playTestUrl } from './primaryActionPage.mjs';
-import { downedActorFlow, savedBodyFlow } from './saved-body-flow.mjs';
+import {
+  downedActorFlow,
+  savedBodyEvictionFlow,
+  savedBodyReloadFlow,
+  savedBodyTraversalFlow,
+} from './saved-body-flow.mjs';
 import { installScopedGun } from './scoped-gun.mjs';
 import { waitForSimulation } from './simulation-wait.mjs';
 import { createStageServer, listeningPort } from './stageServer.mjs';
@@ -36,7 +41,7 @@ import { createStageServer, listeningPort } from './stageServer.mjs';
  * @import { centreDepth } from './water-depth.ts'
  */
 
-/** @typedef {'glowstick' | 'worn-head' | 'held-compass' | 'saved-bodies' | 'downed-actor' | 'optic-zoom' | 'optic-sights' | 'lake'} PixelGroup */
+/** @typedef {'glowstick' | 'worn-head' | 'held-compass' | 'saved-body-traversal' | 'saved-body-reload' | 'saved-body-eviction' | 'downed-actor' | 'optic-zoom' | 'optic-sights' | 'lake'} PixelGroup */
 /** @typedef {(chromium: Browser, port: number) => Promise<void>} PixelCheck */
 
 const projectRoot = resolve(process.env.PRIMARY_ACTION_ROOT ?? fileURLToPath(new URL('../..', import.meta.url)));
@@ -121,7 +126,9 @@ const isPixelGroup = (name) =>
     'glowstick',
     'worn-head',
     'held-compass',
-    'saved-bodies',
+    'saved-body-traversal',
+    'saved-body-reload',
+    'saved-body-eviction',
     'downed-actor',
     'optic-zoom',
     'optic-sights',
@@ -1921,8 +1928,12 @@ try {
     glowstick: glowstickChecks,
     'worn-head': wornHeadChecks,
     'held-compass': heldCompassChecks,
-    'saved-bodies': (chromium, stagePort) =>
-      timePhase('saved-bodies', () => savedBodyFlow(chromium, stagePort, projectRoot, newStagePage)),
+    'saved-body-traversal': (chromium, stagePort) =>
+      timePhase('saved-body-traversal', () => savedBodyTraversalFlow(chromium, stagePort, projectRoot, newStagePage)),
+    'saved-body-reload': (chromium, stagePort) =>
+      timePhase('saved-body-reload', () => savedBodyReloadFlow(chromium, stagePort, projectRoot, newStagePage)),
+    'saved-body-eviction': (chromium, stagePort) =>
+      timePhase('saved-body-eviction', () => savedBodyEvictionFlow(chromium, stagePort, projectRoot, newStagePage)),
     'downed-actor': (chromium, stagePort) =>
       timePhase('downed-actor', () => downedActorFlow(chromium, stagePort, projectRoot, newStagePage)),
     'optic-zoom': opticZoomCheck,
