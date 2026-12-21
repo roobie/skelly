@@ -221,9 +221,7 @@ describe('the openings of a build', () => {
   });
 
   it('refuses a binding for a doorway the part does not have', () => {
-    expect(messages({ front: ['door_a'], rear: null, boot: ['door_b'] })).toEqual([
-      expect.stringContaining('"boot"'),
-    ]);
+    expect(messages({ front: ['door_a'], rear: null, boot: ['door_b'] })).toEqual([expect.stringContaining('"boot"')]);
   });
 
   it('refuses one closure shut over two doorways', () => {

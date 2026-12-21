@@ -11,6 +11,7 @@ import { installRelease, MANIFEST_FORMAT_VERSION } from './setup.mjs';
 
 const PACK = 'fixture.pack';
 const HASH_MISMATCH = /SHA-256 mismatch/;
+const UNREAD_FORMAT = /formatVersion/;
 /** @param {Buffer} bytes */
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 /** @param {string} url */
@@ -123,7 +124,7 @@ test('refuses a manifest of a format skelly does not read and leaves the earlier
         archiveDirectory: join(scratch, 'archives'),
         fetchImpl,
       }),
-      /formatVersion/,
+      UNREAD_FORMAT,
     );
     assert.equal(readFileSync(join(builtDirectory, PACK, 'kept.glb'), 'utf8'), 'earlier install');
     assert.equal(existsSync(join(builtDirectory, 'manifest.json')), false);
