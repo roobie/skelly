@@ -7,6 +7,7 @@ import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { launchChromium } from '../test/browser/chromium.mjs';
 import { createStageServer, listeningPort } from '../test/browser/stageServer.mjs';
+import { launchLookBrowser } from './lookBrowser.mjs';
 
 /**
  * @import { FurnitureDef } from '@skelly/engine/content'
@@ -67,7 +68,7 @@ let browser;
 try {
   await server.listen();
   const url = `http://127.0.0.1:${listeningPort(server)}/`;
-  browser = await launchChromium('render-probe', { headless: true });
+  browser = await launchLookBrowser((args) => launchChromium('render-probe', { headless: true, args }));
   const page = await browser.newPage({ viewport: { width: 1200, height: 600 } });
   /** @type {string[]} */
   const errors = [];

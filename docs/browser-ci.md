@@ -14,6 +14,7 @@ read_if:
   - you change how browser shards install, or what `npm run setup` runs
   - a CI job downloads a pinned release, or a setup download fails in CI
   - a root install step nears its bound, or you change how CI keeps the Jsonnet twin store
+  - you write or change a local tool that opens a browser to look at the game
 ---
 
 # Browser CI ownership and evidence
@@ -53,6 +54,10 @@ A page's HMR client keeps the port Vite was configured with as its fallback sock
 The stage server keeps its info-level log, which shows a restart, a reload it pushed or a dependency re-optimisation, and writes it only for a failure, so passing runs print no more than the stage's own level allows. See `packages/deadvox/test/browser/stageServer.mjs`, `flushStageServerLog`.
 
 A page whose scripts never ran looks the same in a timeout as one that a reload, a dropped HMR socket or a cancelled load ended. The UI contract's page transport log tells them apart for each of its pages: each navigation's reason, socket attempts, answered handshakes and closes, and failed or cancelled loads, written only on failure. A socket counts as open only once the protocol reports its handshake answered, because the browser driver reports a socket as soon as its handshake is sent. A page the stage opens waits for its watch before its first navigation, which a watch still starting would miss; a popup is watched as soon as it is announced, at best. Chromium reports no failed load for a document it is leaving, so loads lost to a navigation show only as that navigation. See `packages/deadvox/test/browser/pageTransportLog.mjs`, `createPageTransportLog`.
+
+## Local looks
+
+A tool that opens a browser for a person to look, or draws a sheet for them, draws on the host's GPU when it has one and falls back to SwiftShader, because the person is waiting on it. It prints the renderer it got, since a clean picture from one does not speak for the other. CI stages keep SwiftShader, so they draw the same pixels on every runner. See `packages/deadvox/tools/lookBrowser.mjs`, `launchLookBrowser`.
 
 ## Slow suite shards
 
