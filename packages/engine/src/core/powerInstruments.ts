@@ -128,6 +128,13 @@ export const socketBoxes = (piece: Piece, furniture: FurnitureDef): WorldBox[] =
 export const socketPoints = (piece: Piece, furniture: FurnitureDef): Vec3[] =>
   socketBoxes(piece, furniture).map(({ min, max }) => min.map((value, axis) => (value + max[axis]!) / 2) as Vec3);
 
+/** The world direction each of the piece's sockets faces, by socket index: the way a plug leaves it. */
+export const socketDirections = (piece: Piece, furniture: FurnitureDef): Vec3[] =>
+  (furniture.power?.sockets ?? []).map((socket) => {
+    const { axis, sign } = socketOutward(socket);
+    return rotationOf(piece)[axis].map((value) => value * sign) as Vec3;
+  });
+
 /**
  * The world box, in blocks, each socket's plug picks on: the socket's pick box carried out along the way the plug
  * leaves, `length` long and at least `half` to each side of its middle, both in blocks.

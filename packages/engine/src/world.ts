@@ -8,6 +8,7 @@ export {
   type BlockEntity,
   boardableDoor,
   boardingFits,
+  type CableEvent,
   type DoorOperation,
   type DoorPanelBox,
   doorBarBox,
@@ -79,6 +80,7 @@ export {
   POWER_SWITCH_PART,
   powerSwitchBoxes,
   socketBoxes,
+  socketDirections,
   socketPoints,
   type WorldBox,
 } from './core/powerInstruments.ts';

@@ -62,6 +62,7 @@ import { ActorMeshes } from './actors.ts';
 import { createAvatarMannequin, type MannequinRequest } from './avatarMannequin.ts';
 import { createAvatarStudy } from './avatarStudy.ts';
 import { BlastFlashes } from './blastFlashes.ts';
+import { CableMeshes } from './cables.ts';
 import { CapsuleShadows } from './capsuleShadows.ts';
 import { CarriedPiece } from './carriedPiece.ts';
 import { CaseEffects } from './caseEffects.ts';
@@ -490,6 +491,7 @@ export const createPlayView = (
     itemThrows.dispose();
     blastFlashes.dispose();
     leverProps.dispose();
+    cables.dispose();
     acidEffects.dispose();
     castShots.dispose();
     flashlight.dispose();
@@ -506,13 +508,26 @@ export const createPlayView = (
     content: { registry, models },
     lettering,
   });
+  const cables = new CableMeshes({
+    registry,
+    world: engine.simulationWorld,
+    inventory,
+    blockSize: s,
+    gravityMetresPerSimSecondSquared,
+    ground: pileGround,
+    models,
+    reveal: meshes,
+  });
+  /** A piece drawn away from its place keeps the plugs that are in it. */
+  const movedPiece = (entity: BlockEntity, def: FurnitureDef) =>
+    cables.withPlugs(furniture.pieceMesh(entity, def), entity, def);
   const fallDrops = new FallDrops(
     s,
     gravityMetresPerSimSecondSquared,
     {
       piece: (uid) => {
         const entity = engine.entities.byUid(uid);
-        return entity ? furniture.pieceMesh(entity, engine.entities.defOf(entity)) : undefined;
+        return entity ? movedPiece(entity, engine.entities.defOf(entity)) : undefined;
       },
       pile: (uid) => piles.fallModel(uid),
       terrain: (block) => meshes.blockModel(block, registry),
@@ -528,7 +543,7 @@ export const createPlayView = (
   const corpses = new CorpseFigures(s, registry, models, { reveal: meshes, ground: restingGround });
   const carriedPiece = new CarriedPiece(
     inventory.entities,
-    (entity, def) => furniture.pieceMesh(entity, def),
+    movedPiece,
     reachTuning(registry).furnitureMove.carriedView,
     {
       of: (_entity, def) => furniture.modelsOf(def),
@@ -540,6 +555,7 @@ export const createPlayView = (
   const placementGhost = new PlacementGhost((entity, def) => furniture.pieceMesh(entity, def), graphics.placementGhost);
   scene.add(placementGhost.group);
   const playerMeshes = new PlayerMeshes(s, playerFigure, registry.models, models);
+  const heldPoint = new Vector3();
   const updateHeldViews = createHeldViews(inventory, held, playerMeshes);
   let cameraDaylightScale = 1;
   const lightPool = new LightPool(scene, lightTuning, held.warmUpTarget.scene);
@@ -570,6 +586,7 @@ export const createPlayView = (
     furniture.group,
     fallDrops.group,
     instruments.group,
+    cables.group,
     corpses.group,
     playerMeshes.group,
     modelMaterialWarmUp({
@@ -743,6 +760,7 @@ export const createPlayView = (
     acidEffects,
     castShots,
     furniture,
+    cables,
     placementGhost,
     /** A piece drawn away from the world as it stands, with its instruments as the world shows them; its drawer disposes it. */
     pieceDepiction: (entity: BlockEntity, def: FurnitureDef) =>
@@ -814,6 +832,7 @@ export const createPlayView = (
       piles.sync(inventory, new Set([...itemThrows.hiddenItemUids, ...fallDrops.hiddenItemUids]), pileGround);
       furniture.sync(entities, poweredLights(), fallDrops.hiddenPieceUids);
       instruments.sync(entities, instrumentRead, time);
+      cables.sync(dt, fallDrops.hiddenPieceUids);
       corpses.sync(inventory);
       decals?.sync(entities);
       cracks.sync(engine.simulationWorld, engine.isOpaque, meshes);
@@ -935,6 +954,7 @@ export const createPlayView = (
       const carried = inventory.entities.carrying();
       carriedPiece.update(dt, camera.quaternion, s, carried?.floorLocked ? handling.floorPlacement : undefined);
       updateHeldViews(camera, pose, recoil, { ...handling, dt, lift, ...(sourceEyeMetres ? { sourceEyeMetres } : {}) });
+      cables.syncHeld((item) => (playerMeshes.heldPositionOf(item, heldPoint) ? heldPoint : undefined));
       flashlight.update({ registry, lit: light, held: playerMeshes, camera, inventory, piles });
       lampReach?.beginViewFrame(lightTuning.illumination.reach.viewRaysPerFrame);
       lampViewFrustum.setFromProjectionMatrix(
