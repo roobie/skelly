@@ -15,8 +15,10 @@ it('clears a removed fitting’s cells, leaving what a build without it blocks',
   // Any content part, and a copy stacked clear above it: the copy shares the part's columns, so taking it off moves
   // neither the look's centring nor its lowest point, and only the cells it filled can change.
   const base = buildRegistry(sources).registry;
-  const { part } = [...base.vehicleBlueprints.values()][0]!.fittings[0]!;
-  const lower = { id: 'lower', part, at: [0, 0, 0] as [number, number, number], supportedBy: [] };
+  const { part, openings } = [...base.vehicleBlueprints.values()][0]!.fittings[0]!;
+  // The part stands without its doors, so any doorway it declares is bound open.
+  const open = Object.fromEntries(Object.keys(openings ?? {}).map((port) => [port, null]));
+  const lower = { id: 'lower', part, at: [0, 0, 0] as [number, number, number], supportedBy: [], openings: open };
   const boxes = placeFitting(base, lower).collision;
   const height = Math.max(...boxes.map(({ max }) => max[1])) - Math.min(...boxes.map(({ min }) => min[1]));
   const upper = { ...lower, id: 'upper', at: [0, height + 2 * BLOCK_SIZE, 0] as [number, number, number] };
