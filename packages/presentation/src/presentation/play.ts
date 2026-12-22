@@ -171,6 +171,7 @@ import {
   type WorldDestination,
   windowParts,
 } from '@skelly/engine/world';
+import { cableReach } from '../render/cableReach.ts';
 import { FrameTimes } from '../render/frameTimes.ts';
 import { programsByName } from '../render/gpuPrograms.ts';
 import { worldGrabProgress } from '../render/grabPose.ts';
@@ -187,6 +188,7 @@ import {
 } from '../render/playView.ts';
 import { housingFrame } from '../render/powerInstruments.ts';
 import type { RagdollConfig } from '../render/ragdoll.ts';
+import { createRemoteLamps } from '../render/remoteLamp.ts';
 import { SignLettering } from '../render/signLettering.ts';
 import { mountActionRadial } from '../ui/actionRadial.ts';
 import { renderAudioOptions } from '../ui/audioOptions.ts';
@@ -3895,9 +3897,10 @@ const startPlayWith = (
     };
   };
 
+  const remoteLamps = createRemoteLamps(inventory, session.cables.remoteInRange);
   const handlingPresentation = () => {
     const [job] = queue.jobs;
-    return { job, progress: worldGrabProgress(inventory, job) };
+    return { job, progress: worldGrabProgress(inventory, job), reach: cableReach(job, entities, s) };
   };
 
   const throwingPresentation = () => {
@@ -3925,7 +3928,7 @@ const startPlayWith = (
       leading: dominantSide(inventory.character),
       holds: claimed(registry.figures, 'player')!.holds,
     });
-    const { job: handlingJob, progress: grabProgress } = handlingPresentation();
+    const { job: handlingJob, progress: grabProgress, reach } = handlingPresentation();
     return {
       pose,
       light: spectator.enabled ? undefined : survival.lit,
@@ -3938,6 +3941,8 @@ const startPlayWith = (
         job: handlingJob,
         ...(grabProgress === undefined ? {} : { grab: { progress: grabProgress } }),
         ...throwingPresentation(),
+        reach,
+        remoteLamps: remoteLamps(dt),
         dt,
       },
     };

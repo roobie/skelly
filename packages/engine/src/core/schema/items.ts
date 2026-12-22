@@ -1209,7 +1209,7 @@ export const ItemSchema = strictObject({
       clickSound: Id,
       relaySound: Id,
       look: strictObject({
-        /** The lamp that blinks when a press reaches the box, as a box on the model in metres. */
+        /** The lamp that blinks when a press reaches the box, as a box centred on `position` in the held item's own frame, in metres. */
         lamp: strictObject({
           position: tuple([FiniteMetres, FiniteMetres, FiniteMetres]),
           size: tuple([Positive, Positive, Positive]),

@@ -37,6 +37,7 @@ import { itemLook } from './itemLook.ts';
 import { applyItemStateLook, disposeItemStateMaterials } from './itemStateLook.ts';
 import { LENS, type ModelLibrary } from './models.ts';
 import type { WornPresentation } from './playerFigure.ts';
+import type { RemoteLamps } from './remoteLamp.ts';
 import { registerBaseParts, WornModels } from './wornModels.ts';
 
 const HOLD_STATES = { lowered: false, ready: true } as const;
@@ -57,6 +58,8 @@ const armSegmentModels = (
   }
   return segments;
 };
+
+type RemoteLampLook = NonNullable<ReturnType<typeof defOf>['remote']>['look']['lamp'];
 
 interface SolvedArmPose {
   readonly solution: ArmSolution;
@@ -109,6 +112,8 @@ export class HeldPresentation {
   private readonly worn: WornModels | undefined;
   private readonly geometry = new BoxGeometry(1, 1, 1);
   private readonly material = new MeshLambertMaterial({ color: 0x6b_66_60 });
+  /** The lamp on each held remote, by its uid. */
+  private readonly lamps = new Map<number, MeshLambertMaterial>();
   private readonly lightMaterials = new Map<string, MeshBasicMaterial | MeshLambertMaterial>();
 
   readonly registry: Registry;
@@ -162,6 +167,10 @@ export class HeldPresentation {
     for (const object of [...this.arms.values(), ...this.heldByHand.values()]) {
       object.removeFromParent();
     }
+    for (const lamp of this.lamps.values()) {
+      lamp.dispose();
+    }
+    this.lamps.clear();
     this.arms.clear();
     this.armRigs.clear();
     this.handBases.clear();
@@ -211,13 +220,9 @@ export class HeldPresentation {
       if (!firearm) {
         const torso = this.torsoRotation();
         const grip = new Vector3(...transform.offset).applyQuaternion(torso.invert());
-        const rig = this.armRigs.get(side);
-        if (rig) {
-          const reach =
-            rig.upperLength + rig.foreLength + rig.gripFromWrist.length() + this.figure.holds.reachLeadMetres;
-          if (shoulder.distanceTo(grip) > reach) {
-            grip.sub(shoulder).normalize().multiplyScalar(reach).add(shoulder);
-          }
+        const reach = this.armReach(side);
+        if (reach !== undefined && shoulder.distanceTo(grip) > reach) {
+          grip.sub(shoulder).normalize().multiplyScalar(reach).add(shoulder);
         }
         transform.offset = [grip.x, grip.y, grip.z];
       }
@@ -227,6 +232,19 @@ export class HeldPresentation {
     const held = this.heldByHand.get(side);
     if (held) {
       this.placeHeld(held, arm, transform, rotation);
+    }
+  }
+
+  /** How far, in metres, a hand's grip gets from its shoulder; undefined until the arm's models have loaded. */
+  armReach(side: HandSide): number | undefined {
+    const rig = this.armRigs.get(side);
+    return rig && rig.upperLength + rig.foreLength + rig.gripFromWrist.length() + this.figure.holds.reachLeadMetres;
+  }
+
+  /** Sets how strongly each held remote's lamp glows. */
+  lightLamps(lamps: RemoteLamps | undefined): void {
+    for (const [uid, lamp] of this.lamps) {
+      lamp.emissiveIntensity = lamps?.get(uid) ?? 0;
     }
   }
 
@@ -326,6 +344,9 @@ export class HeldPresentation {
     held.name = `held-item-${side}`;
     held.position.set(...heldAt);
     held.add(shape(item));
+    if (def.remote) {
+      held.children[0]!.add(this.remoteLamp(item.uid, def.remote.look.lamp));
+    }
     if (def.heldDisplay !== undefined && model?.display && this.models?.has(model.id)) {
       const palm = presentHeldDisplay(held.children[0]!, model.display, heldAt);
       held.add(palm);
@@ -340,6 +361,16 @@ export class HeldPresentation {
       this.addSupport(side, heldAt, model, held);
     }
     return held;
+  }
+
+  private remoteLamp(uid: number, { position, size, color }: RemoteLampLook): Mesh {
+    const material = new MeshLambertMaterial({ color, emissive: color, emissiveIntensity: 0 });
+    this.lamps.set(uid, material);
+    const lamp = new Mesh(this.geometry, material);
+    lamp.name = 'remote-lamp';
+    lamp.position.set(...position);
+    lamp.scale.set(...size);
+    return lamp;
   }
 
   addFist(side: HandSide): void {

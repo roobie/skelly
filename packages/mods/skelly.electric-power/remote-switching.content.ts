@@ -100,7 +100,7 @@ export default itemPack({
         pairSimSeconds: 1,
         clickSound: 'remote_click',
         relaySound: 'switch_box_relay',
-        look: { lamp: { position: [0, 0.02, 0.04], size: [0.012, 0.006, 0.012], color: '#ff5a36' } },
+        look: { lamp: { position: [0, 0.02, -0.018], size: [0.012, 0.006, 0.012], color: '#ff5a36' } },
       },
     },
   ],
