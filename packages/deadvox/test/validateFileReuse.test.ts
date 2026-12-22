@@ -24,9 +24,12 @@ describe('validate reuses figure file checks across selections', () => {
     const check = (registry: Registry) =>
       figureFileIssues(
         registry,
-        (_, file) => {
-          reads += 1;
-          return readFixture(file);
+        {
+          read: (_, file) => {
+            reads += 1;
+            return readFixture(file);
+          },
+          ownerOf: () => 'fixture.pack',
         },
         reuse,
       );

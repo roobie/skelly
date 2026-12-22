@@ -22,23 +22,27 @@ const recordedName = ({ name, run }) => name ?? (run === undefined ? undefined :
 
 /**
  * Each step's tighter bound in seconds, by its name in the job record: its `timeout-minutes`, or the `timeout`
- * wrapper on its command, whose bound runs until its kill after the grace that `-k` gives.
+ * wrapper on its command, whose bound runs until its kill after the grace that `-k` gives. Only one job's steps are
+ * read, because step names repeat across jobs.
  * @param {Workflow} workflow
+ * @param {string} jobId the job's key in the workflow, which the runner gives as `GITHUB_JOB`
  * @returns {Map<string, number>}
  */
-export function stepLimits(workflow) {
+export function stepLimits(workflow, jobId) {
+  const job = workflow.jobs[jobId];
+  if (!job) {
+    throw new Error(`The workflow has no job "${jobId}"`);
+  }
   /** @type {Map<string, number>} */
   const limits = new Map();
-  for (const { steps = [] } of Object.values(workflow.jobs)) {
-    for (const step of steps) {
-      const { run = '', 'timeout-minutes': minutes } = step;
-      const [, grace = '0', duration] = run.match(timeoutWrapper) ?? [];
-      const wrapped = duration === undefined ? Number.POSITIVE_INFINITY : Number(duration) + Number(grace);
-      const limit = Math.min(typeof minutes === 'number' ? minutes * 60 : Number.POSITIVE_INFINITY, wrapped);
-      const name = recordedName(step);
-      if (name !== undefined && Number.isFinite(limit)) {
-        limits.set(name, limit);
-      }
+  for (const step of job.steps ?? []) {
+    const { run = '', 'timeout-minutes': minutes } = step;
+    const [, grace = '0', duration] = run.match(timeoutWrapper) ?? [];
+    const wrapped = duration === undefined ? Number.POSITIVE_INFINITY : Number(duration) + Number(grace);
+    const limit = Math.min(typeof minutes === 'number' ? minutes * 60 : Number.POSITIVE_INFINITY, wrapped);
+    const name = recordedName(step);
+    if (name !== undefined && Number.isFinite(limit)) {
+      limits.set(name, limit);
     }
   }
   return limits;
@@ -108,9 +112,10 @@ async function currentJobSteps(env) {
 
 /** @param {string} workflowPath */
 async function reportStepTimes(workflowPath) {
-  const limits = stepLimits(parse(readFileSync(workflowPath, 'utf8')));
-  // biome-ignore lint/style/noProcessEnv: the runner hands over the run, runner and token this way.
-  const steps = await currentJobSteps(process.env);
+  // biome-ignore lint/style/noProcessEnv: the runner hands over the run, job, runner and token this way.
+  const { env } = process;
+  const limits = stepLimits(parse(readFileSync(workflowPath, 'utf8')), env.GITHUB_JOB ?? '');
+  const steps = await currentJobSteps(env);
   for (const share of stepShares(limits, steps)) {
     process.stdout.write(`${formatShare(share)}\n`);
     if (isNearLimit(share)) {
