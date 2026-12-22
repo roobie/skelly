@@ -11,6 +11,7 @@ import {
   resistanceOf,
   restingLoadShares,
   STRAIGHT_AHEAD,
+  stanceOf,
   standingAtRest,
   steersByTracks,
   tracksAsBody,
@@ -40,6 +41,15 @@ export interface ArcadeState {
   readonly wheels: readonly { readonly offset: number; readonly grounded: boolean; readonly pressing: number }[];
   readonly reading: DriveReading | null;
 }
+
+/** Whether the centre of mass stands over the ground the standing wheels cover, so that they can hold the hull level. */
+const standsOnWheels = ({ wheels, centreOfMass }: ContactContext['car']): boolean => {
+  if (wheels.length === 0) {
+    return false;
+  }
+  const { leftDown, rightDown, noseUp, noseDown } = stanceOf(wheels, centreOfMass);
+  return Math.min(leftDown, rightDown, noseUp, noseDown) > 0;
+};
 
 /** A step across both ground axes, far smaller than any cell, that takes a point off a line of grid nodes. */
 const OFF_GRID_NUDGE = new Vector3(0.01, 0, 0.01);
@@ -136,8 +146,8 @@ const frameOf = (body: ContactContext['body']): Frame => {
 /**
  * One rigid body that is kept on the ground rather than rolled on it. A ray under each wheel finds the ground and
  * springs hold the hull up; grip, yaw rate, speed and the refusal of drops are tuned curves applied to the velocity,
- * and pitch and roll are the ground's own. The weight placement shows only as a front-heavy car turning less, through
- * `loadTransfer`. With no throttle, a car slower over the ground than `holdSpeed` is held still in every direction, so
+ * and pitch and roll are the ground's own for a build that stands on its wheels (`leaning`). The weight placement
+ * shows only as a front-heavy car turning less, through `loadTransfer`. With no throttle, a car slower over the ground than `holdSpeed` is held still in every direction, so
  * it does not creep down a slope that lies along or across it. It refuses to drive off a ledge that falls more than
  * `dropLimitMetres` below the wheels: it cuts the throttle and brakes so it stops short. It does not stop a car pushed
  * or slid over an edge sideways.
@@ -155,6 +165,7 @@ export const createArcadeModel = ({
   const { massKg } = car;
   const resistance = resistanceOf(car, gravity);
   const byTracks = steersByTracks(car);
+  const level = standsOnWheels(car);
   const idle = idleFor(car);
   let reading: DriveReading | undefined;
   const astern = (): boolean => powertrain?.astern ?? false;
@@ -243,7 +254,8 @@ export const createArcadeModel = ({
         0,
         stiffness[index]! * (rest - ground.lengthMetres) - damping[index]! * pointVelocity.dot(frame.up),
       );
-      body.addForceAtPoint(frame.up.clone().multiplyScalar(force), point, false);
+      // A leaning hull's own up pushes along the ground too, which would walk it away.
+      body.addForceAtPoint((level ? frame.up : ground.normal).clone().multiplyScalar(force), point, false);
       pressings[index] = force;
       offsets[index] = radius - ground.lengthMetres;
       normalSum.add(ground.normal);
@@ -297,7 +309,20 @@ export const createArcadeModel = ({
       ? slowing(along, ARCADE_TUNING.brakeDecel * ARCADE_TUNING.edgeBrakeFactor)
       : 0;
 
-  /** How fast the car turns about the ground's normal, and the slow lean that lays its roll and pitch onto the ground. */
+  /**
+   * The roll and pitch rates: the slow lean that lays a build standing on its wheels onto the ground. One whose wheels
+   * cannot hold it level keeps its body's own, so it falls and rests where its weight puts it.
+   */
+  const leaning = (frame: Frame, normal: Vector3): Vector3 => {
+    if (!level) {
+      const spin = vectorOf(body.angvel());
+      return spin.addScaledVector(normal, -spin.dot(normal) / normal.lengthSq());
+    }
+    const aligned = frame.up.clone().cross(normal).multiplyScalar(ARCADE_TUNING.alignRate);
+    return aligned.clampLength(0, ARCADE_TUNING.alignMaxRate);
+  };
+
+  /** How fast the car turns about the ground's normal, and its roll and pitch with it. */
   const turning = (input: DriveInput, frame: Frame, normal: Vector3, along: number): Vector3 => {
     const speed = Math.abs(along);
     const falloff = 1 - ARCADE_TUNING.yawFalloff * clamp(speed / ARCADE_TUNING.yawFalloffSpeed, 0, 1);
@@ -307,9 +332,7 @@ export const createArcadeModel = ({
     // Tracks run against each other turn the build whichever way it rolls, and where it stands, on the engine's drive.
     const trackTurn = powertrain?.stopped ? 0 : tracksAsBody(input, astern()).turn;
     const yaw = byTracks ? -trackTurn * ARCADE_TUNING.trackYawMax : yawCurve;
-    const aligned = frame.up.clone().cross(normal).multiplyScalar(ARCADE_TUNING.alignRate);
-    aligned.clampLength(0, ARCADE_TUNING.alignMaxRate);
-    return normal.clone().multiplyScalar(yaw).add(aligned);
+    return normal.clone().multiplyScalar(yaw).add(leaning(frame, normal));
   };
 
   const gripRateOf = (input: DriveInput, along: number): number =>

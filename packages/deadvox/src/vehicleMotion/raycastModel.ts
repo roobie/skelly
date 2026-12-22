@@ -41,8 +41,12 @@ import { LEFT, UP } from './frameAxes.ts';
 
 const { clamp } = MathUtils;
 
-/** The suspension's own choices; what a car weighs, where its weight sits and how hard it brakes come from the build. */
-const RAYCAST_TUNING = {
+/**
+ * The suspension's own choices; what a car weighs, where its weight sits and how hard it brakes come from the build.
+ *
+ * @internal Exported for tests, which account for the energy the springs hold.
+ */
+export const RAYCAST_TUNING = {
   suspensionHz: 2,
   /** 1 is critically damped. */
   dampingRatio: 0.7,
