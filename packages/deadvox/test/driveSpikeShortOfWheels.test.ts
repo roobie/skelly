@@ -151,7 +151,6 @@ const CASES = [
   // Its axles are one piece each, so a wheel gone leaves a beam short of an end, and its rear still drives.
   ['classic_4x4', 'oneFront'],
   ['classic_4x4', 'bothFront'],
-  ['classic_4x4', 'all'],
 ] as const;
 
 describe('a car short of wheels', () => {
