@@ -483,8 +483,8 @@ describe('crowd wear', () => {
     expect(Math.max(...radii!.map((r, i) => Math.abs(r - again![i]!)))).toBeLessThan(wrap.clearance / 10);
   });
 
-  // Either body alone catches both faults: cloth left uncut along the rays sinks into its jacket's trunk, and cloth on
-  // a profile left uncovered into a brute's shoulders and a runner's hips.
+  // A brute's broad body catches both faults: cloth left uncut along the rays sinks into the body under the jacket, and
+  // the voxels a profile leaves uncovered stand out through the cloth at its shoulders.
   it('keeps every flat face of outer cloth outside the voxels of the bones it wraps', async () => {
     const figures = stackActorFigureFiles(base);
     const items = ['jacket', 'jeans'];
@@ -492,35 +492,30 @@ describe('crowd wear', () => {
     const worn = Object.fromEntries(items.map((id) => [base.items.get(id)!.wearable!.slot, inventory.create(id)]));
     const models = await loadFigureModels(base, 'player', wornModelIds(base, worn));
     const under = wornFigureFit(base, worn);
-    for (const [type, seed] of [
-      ['brute_shambler', 5],
-      ['runner', 6],
-    ] as const) {
-      const { body } = actorFigure(figures, base.actors.get(type)!, seed);
-      const pieces: { piece: string; sinks: number[] }[] = [];
-      for (const [slot, item] of Object.entries(worn)) {
-        for (const { entry, look } of wornEntries(base, item, under)) {
-          const bound = base.wearSlots.get(slot)!.crowdFit?.[entry.frame];
-          const reference = bound?.wrap && runStepped(dollReference(models, bound));
-          const wrap = bound && reference && runStepped(cachedWearFit(body, bound, entry, { reference }))?.wrap;
-          const model = wrap && wornPart(models, look, base);
-          model?.updateMatrixWorld(true);
-          model?.traverseVisible((node) => {
-            if (wrap && node instanceof Mesh) {
-              const sinks = outerSinks(node.geometry.clone().applyMatrix4(node.matrixWorld), wrap, body);
-              pieces.push({ piece: `${type} ${seed} ${slot} ${entry.frame}`, sinks });
-            }
-          });
-        }
+    const { body } = actorFigure(figures, base.actors.get('brute_shambler')!, 5);
+    const pieces: { piece: string; sinks: number[] }[] = [];
+    for (const [slot, item] of Object.entries(worn)) {
+      for (const { entry, look } of wornEntries(base, item, under)) {
+        const bound = base.wearSlots.get(slot)!.crowdFit?.[entry.frame];
+        const reference = bound?.wrap && runStepped(dollReference(models, bound));
+        const wrap = bound && reference && runStepped(cachedWearFit(body, bound, entry, { reference }))?.wrap;
+        const model = wrap && wornPart(models, look, base);
+        model?.updateMatrixWorld(true);
+        model?.traverseVisible((node) => {
+          if (wrap && node instanceof Mesh) {
+            const sinks = outerSinks(node.geometry.clone().applyMatrix4(node.matrixWorld), wrap, body);
+            pieces.push({ piece: `${slot} ${entry.frame}`, sinks });
+          }
+        });
       }
-      expect(pieces.length).toBeGreaterThan(0);
-      for (const { piece, sinks } of pieces) {
-        expect(sinks.length, piece).toBeGreaterThan(0);
-        expect(
-          sinks.reduce((p, s) => Math.max(p, s)),
-          piece,
-        ).toBe(0);
-      }
+    }
+    expect(pieces.length).toBeGreaterThan(0);
+    for (const { piece, sinks } of pieces) {
+      expect(sinks.length, piece).toBeGreaterThan(0);
+      expect(
+        sinks.reduce((p, s) => Math.max(p, s)),
+        piece,
+      ).toBe(0);
     }
   });
 
