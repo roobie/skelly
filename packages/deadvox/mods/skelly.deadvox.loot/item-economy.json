@@ -1183,6 +1183,12 @@
       "usage": ["Residential", "Industrial", "Medical", "Hunting", "Police", "Military", "Infected"]
     },
     {
+      "id": "diesel_can",
+      "notLoot": false,
+      "tiers": ["Tier1", "Tier2", "Tier3"],
+      "usage": ["Residential", "Industrial", "Medical", "Hunting", "Police", "Military", "Infected"]
+    },
+    {
       "id": "lamp_oil",
       "notLoot": false,
       "tiers": ["Tier1", "Tier2", "Tier3"],
@@ -2683,6 +2689,18 @@
       "usage": []
     },
     {
+      "id": "classic_4x4_sun_visor",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "classic_4x4_interior_mirror",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
       "id": "transfer_levers",
       "notLoot": false,
       "tiers": [],
@@ -3739,7 +3757,31 @@
       "usage": []
     },
     {
+      "id": "military_truck_speedometer_needle",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
       "id": "military_truck_steering_wheel",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "military_truck_clutch_pedal",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "military_truck_brake_pedal",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "military_truck_accelerator_pedal",
       "notLoot": false,
       "tiers": [],
       "usage": []

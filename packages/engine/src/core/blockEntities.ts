@@ -7,7 +7,9 @@
 import { type Blow, strengthPast } from './blow.ts';
 import { claimed } from './capabilities.ts';
 import { ChangeJournal } from './changeJournal.ts';
+import { ChunkOccupancy } from './chunkOccupancy.ts';
 import { boxColumns, ColumnIndex, envelopeColumns } from './columnIndex.ts';
+import { chargerCells } from './consumable.ts';
 import type { FurnitureDef, Registry } from './content.ts';
 import { CHUNK, type Vec3 } from './coords.ts';
 import { coreMessage, coreRefusal, type Refusal } from './coreText.ts';
@@ -37,7 +39,7 @@ import {
 } from './items.ts';
 import { type Pose, rotatedSize, rotationOf, type Tip } from './orientation.ts';
 import { type Body, bodyOverlapsBlock } from './physics.ts';
-import type { WorldBox } from './plantInstruments.ts';
+import type { WorldBox } from './powerInstruments.ts';
 import { BLOCK_SIZE } from './scale.ts';
 import type { BoardingDef, DoorLockDef, InventoryTuningDef, PartBlueprintDef } from './schema.ts';
 import { shapeBlocks } from './shapeSolid.ts';
@@ -339,6 +341,7 @@ export const boardingFits = (def: FurnitureDef, boarding: BoardingDef): boolean 
   boarding.fits === 'door' ? boardableDoor(def) : def.window !== undefined;
 
 const key = (x: number, y: number, z: number) => `${x},${y},${z}`;
+const cellOf = (cell: string): Vec3 => cell.split(',').map(Number) as Vec3;
 /** The columns a piece's cells reach into. */
 const pieceColumns = ({ pos, size }: Pick<BlockEntity, 'pos' | 'size'>) =>
   envelopeColumns({ x0: pos[0], z0: pos[2], x1: pos[0] + size[0], z1: pos[2] + size[2] });
@@ -444,6 +447,8 @@ export class BlockEntities {
   private readonly cells = new Map<string, BlockEntity>();
   /** Doorway cells, kept apart so a piece can stand in an open door's cells while the door stays there. */
   private readonly doorways = new Map<string, BlockEntity>();
+  /** Derived, never saved: where `cells` and `doorways` hold anything, so a lookup elsewhere skips their key. */
+  private readonly occupied = new ChunkOccupancy();
   private readonly masks = new WeakMap<FurnitureDef, ReadonlySet<string>>();
   private readonly boxes = new WeakMap<BlockEntity, { pose: string; boxes: readonly BlockingBox[] }>();
   /**
@@ -465,6 +470,7 @@ export class BlockEntities {
   private readonly windowSolids = new WeakMap<BlockEntity, { version: number; boxes: readonly WorldBox[] }>();
   private windowLightAt = -1;
   private readonly windowLightCells = new Set<string>();
+  private readonly windowLightOccupied = new ChunkOccupancy();
   /** Derived, never saved: the standing windows under each world column, so `windowNear` need not scan cells. */
   private windowIndexAt = -1;
   private windowColumns = new ColumnIndex<BlockEntity>([], pieceColumns);
@@ -647,14 +653,15 @@ export class BlockEntities {
     this.byOrigin.clear();
     this.cells.clear();
     this.doorways.clear();
+    this.occupied.clear();
     for (const [origin, entity] of restored.byOrigin) {
       this.byOrigin.set(origin, entity);
     }
     for (const [cell, entity] of restored.cells) {
-      this.cells.set(cell, entity);
+      this.hold(this.cells, cell, entity);
     }
     for (const [cell, entity] of restored.doorways) {
-      this.doorways.set(cell, entity);
+      this.hold(this.doorways, cell, entity);
     }
     this.reindex();
     this.nextUid = restored.nextUid;
@@ -986,7 +993,7 @@ export class BlockEntities {
       grid.length !== 1 ||
       grid[0]!.item.uid !== charging.batteryUid ||
       grid[0]!.item.count !== 1 ||
-      !spec.batteries.includes(grid[0]!.item.type) ||
+      !chargerCells(this.registry.furniture.get(entity.type)!).includes(grid[0]!.item.type) ||
       !Number.isSafeInteger(charging.atGameMilliseconds) ||
       charging.atGameMilliseconds < 0 ||
       entity.carried
@@ -1132,12 +1139,21 @@ export class BlockEntities {
     for (const pos of placementCells(entity)) {
       const cell = key(...pos);
       if (filled) {
-        cells.set(cell, entity);
+        this.hold(cells, cell, entity);
       } else if (cells.get(cell) === entity) {
         cells.delete(cell);
+        this.occupied.remove(...pos);
       }
     }
     this.index(entity, filled);
+  }
+
+  /** Stores an entity under a cell of `cells` or `doorways`, keeping `occupied` to what the two hold. */
+  private hold(stored: Map<string, BlockEntity>, cell: string, entity: BlockEntity): void {
+    if (!stored.has(cell)) {
+      this.occupied.add(...cellOf(cell));
+    }
+    stored.set(cell, entity);
   }
 
   /**
@@ -1356,6 +1372,10 @@ export class BlockEntities {
   }
 
   isSolid(x: number, y: number, z: number): boolean {
+    return this.occupied.mayHold(x, y, z) && this.solidInCell(x, y, z);
+  }
+
+  private solidInCell(x: number, y: number, z: number): boolean {
     const cell = key(x, y, z);
     const opening = this.doorways.get(cell);
     const entity = this.cells.get(cell) ?? opening;
@@ -1536,18 +1556,33 @@ export class BlockEntities {
   }
 
   obstructs(x: number, y: number, z: number, _channel: 'sight' | 'light'): boolean {
-    const cell = key(x, y, z);
     if (this.windowLightAt !== this.standing) {
-      this.windowLightCells.clear();
-      for (const entity of this.all) {
-        if (entity.window) {
-          for (const { pos } of this.lightBlockingBoxes(entity)) {
-            this.windowLightCells.add(key(...pos));
+      this.rebuildWindowLight();
+    }
+    return (
+      (this.windowLightOccupied.mayHold(x, y, z) || this.occupied.mayHold(x, y, z)) && this.obstructsInCell(x, y, z)
+    );
+  }
+
+  private rebuildWindowLight(): void {
+    this.windowLightCells.clear();
+    this.windowLightOccupied.clear();
+    for (const entity of this.all) {
+      if (entity.window) {
+        for (const { pos } of this.lightBlockingBoxes(entity)) {
+          const cell = key(...pos);
+          if (!this.windowLightCells.has(cell)) {
+            this.windowLightCells.add(cell);
+            this.windowLightOccupied.add(...pos);
           }
         }
       }
-      this.windowLightAt = this.standing;
     }
+    this.windowLightAt = this.standing;
+  }
+
+  private obstructsInCell(x: number, y: number, z: number): boolean {
+    const cell = key(x, y, z);
     if (this.windowLightCells.has(cell)) {
       return true;
     }

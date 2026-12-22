@@ -27,7 +27,8 @@ export const housingFaults = (
   const requires = registry.furniture.get(entity.type)?.power?.requires;
   const slots = housingBlueprint(registry, entity.type)?.slots;
   const text = claimed(registry.ui, 'interface')!.screenText.housingFault;
-  return (power?.instruments(entity)?.failures ?? []).map(({ slot, cause }) => {
+  const reading = power?.instruments(entity);
+  return (reading?.kind === 'plant' ? reading.failures : []).map(({ slot, cause }) => {
     const { minimum } = requires!.find((requirement) => requirement.slot === slot)!;
     return {
       slot,

@@ -4,6 +4,7 @@ import { createBaselineCover } from './baselineCover.ts';
 import type { Chunk } from './chunk.ts';
 import { cityRowStart } from './cityPlan.ts';
 import { CHUNK, toChunk, type Vec3 } from './coords.ts';
+import { createCoverMix } from './coverMix.ts';
 import { createForestTerrain } from './forestTerrainEvaluator.ts';
 import { cityRowDepth } from './settlementPools.ts';
 import { type Rect, rectDistance } from './site.ts';
@@ -11,7 +12,7 @@ import { type BlockBox, stampChunk } from './structure.ts';
 import { footprint, stampPlacement } from './templates.ts';
 import type { CitySurfaceData, TerrainPlacement, TerrainPlan } from './terrainPlan.ts';
 import { createWeatheringTerrain } from './weatheringTerrainEvaluator.ts';
-import { generateChunk, generateColumn, type Surface, terrainHeight, worldGroundAt } from './worldgen.ts';
+import { generateChunk, generateColumn, type Surface, terrainHeight, terrainTop, worldGroundAt } from './worldgen.ts';
 
 export function stampCityTerrain(
   chunk: Chunk,
@@ -141,16 +142,54 @@ export function createTerrainEvaluator(plan: TerrainPlan) {
   const { surface } = evaluated;
   const cover =
     site.kind === 'authored' && site.cover && ground ? createBaselineCover({ ...site.cover, ground }) : undefined;
+  if (
+    surface &&
+    cover &&
+    ground &&
+    site.kind === 'authored' &&
+    site.cover &&
+    site.cover.surfaces.size + site.cover.mixSurfaces.size > 0
+  ) {
+    const { surfaces, mixSurfaces, vegetation } = site.cover;
+    const {
+      blockSize: s,
+      layout: { bounds },
+      seed,
+    } = ground.data;
+    const { onPlot } = ground;
+    const mixed = Object.entries(vegetation.regionProfiles).flatMap(([id, profile]) => (profile.mix ? [id] : []));
+    // One sampler serves both: the mosaic asks only whether a point is in its own mixed class.
+    const surfaceClassAt = cover.classAmong(new Set([...surfaces.keys(), ...mixed]));
+    const mix = createCoverMix({
+      seed,
+      vegetation,
+      classAt: surfaceClassAt,
+      blockOf: (name) => mixSurfaces.get(name)!,
+    });
+    surface.biome = (x, z) => {
+      const xm = (x + 0.5) * s;
+      const zm = (z + 0.5) * s;
+      if (xm < bounds.x0 || xm >= bounds.x1 || zm < bounds.z0 || zm >= bounds.z1) {
+        return;
+      }
+      const id = surfaceClassAt(xm, zm);
+      if (id === undefined || onPlot(xm, zm)) {
+        return;
+      }
+      return mix.has(id) ? mix.topAt(id, xm, zm) : surfaces.get(id);
+    };
+  }
+  const height = (x: number, z: number) => {
+    const natural = terrainHeight(plan.seed, plan.shape, plan.scale, x, z);
+    return surface ? surface.height(x, z, natural) : natural;
+  };
   return {
     densityAt: (x: number, z: number) => cover?.densityAt(x, z) ?? 0,
     plan,
     surface,
     scale: plan.scale,
-    height: (x: number, z: number) => {
-      const natural = terrainHeight(plan.seed, plan.shape, plan.scale, x, z);
-      return surface ? surface.height(x, z, natural) : natural;
-    },
-    top: (x: number, z: number) => surface?.top(x, z),
+    height,
+    top: (x: number, z: number) => terrainTop(terrain, x, z, height(x, z)),
     water: (x: number, z: number) => surface?.water?.(x, z),
     groundAt: (xm: number, zm: number) => worldGroundAt({ ...plan, surface, xm, zm }),
     generateBaseChunk: (cell: Vec3) => generateChunk(terrain, cell),

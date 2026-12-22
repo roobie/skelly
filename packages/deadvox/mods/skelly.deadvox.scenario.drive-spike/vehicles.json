@@ -1,6 +1,7 @@
 {
   "items": [
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "ballast_weight",
       "model": "gearbox_truck",
@@ -22,6 +23,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "classic_4x4_front_axle_crossmember",
       "model": "classic_4x4_front_axle",
@@ -47,6 +49,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "classic_4x4_rear_axle_crossmember",
       "model": "classic_4x4_rear_axle",
@@ -72,6 +75,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "twin_front_strut",
       "model": "front_strut",
@@ -97,6 +101,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "rear_strut",
       "model": "front_strut",
@@ -823,8 +828,8 @@
           "finish": "paint-sand",
           "id": "shell",
           "openings": {
-            "front_door_far": "front_door_far",
-            "front_door_near": "front_door_near"
+            "front_door_far": ["front_door_far"],
+            "front_door_near": ["front_door_near"]
           },
           "part": "classic_4x4_shell",
           "supportedBy": ["chassis"]
@@ -1082,6 +1087,13 @@
           "supportedBy": ["dashboard"]
         },
         {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "interior_mirror",
+          "part": "classic_4x4_interior_mirror",
+          "supportedBy": ["shell"]
+        },
+        {
           "at": [0, 0.75, 0.38],
           "finish": "paint-sand",
           "id": "levers",
@@ -1270,7 +1282,13 @@
           "finish": "paint-sand",
           "id": "front_seat_near",
           "part": "classic_4x4_front_seat",
-          "supportedBy": ["shell"]
+          "supportedBy": ["shell"],
+          "wayIn": [
+            {
+              "opening": "front_door_near",
+              "owner": "shell"
+            }
+          ]
         },
         {
           "at": [0.37, 0.52000000000000002, -0.050000000000000003],
@@ -1278,7 +1296,13 @@
           "id": "front_seat_far",
           "mirror": true,
           "part": "classic_4x4_front_seat",
-          "supportedBy": ["shell"]
+          "supportedBy": ["shell"],
+          "wayIn": [
+            {
+              "opening": "front_door_far",
+              "owner": "shell"
+            }
+          ]
         },
         {
           "at": [-0.37, 0.52000000000000002, -0.050000000000000003],
@@ -1296,19 +1320,34 @@
           "supportedBy": ["front_seat_far"]
         },
         {
-          "at": [-0.86875000000000002, 1.125, 0.375],
+          "at": [-0.86875000000000002, 1.125, 0.5],
           "finish": "paint-sand",
           "id": "door_mirror_near",
           "part": "door_mirror",
           "supportedBy": ["front_door_near"]
         },
         {
-          "at": [0.86875000000000002, 1.125, 0.375],
+          "at": [0.86875000000000002, 1.125, 0.5],
           "finish": "paint-sand",
           "id": "door_mirror_far",
           "mirror": true,
           "part": "door_mirror",
           "supportedBy": ["front_door_far"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "sun_visor_near",
+          "part": "classic_4x4_sun_visor",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "sun_visor_far",
+          "mirror": true,
+          "part": "classic_4x4_sun_visor",
+          "supportedBy": ["shell"]
         },
         {
           "at": [0, 0, 0],
@@ -2147,8 +2186,8 @@
           "finish": "paint-sand",
           "id": "shell",
           "openings": {
-            "front_door_far": "front_door_far",
-            "front_door_near": "front_door_near"
+            "front_door_far": ["front_door_far"],
+            "front_door_near": ["front_door_near"]
           },
           "part": "classic_4x4_shell",
           "supportedBy": ["chassis"]
@@ -2412,6 +2451,13 @@
           "supportedBy": ["dashboard"]
         },
         {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "interior_mirror",
+          "part": "classic_4x4_interior_mirror",
+          "supportedBy": ["shell"]
+        },
+        {
           "at": [0, 0.75, 0.38],
           "finish": "paint-sand",
           "id": "levers",
@@ -2600,7 +2646,13 @@
           "finish": "paint-sand",
           "id": "front_seat_near",
           "part": "classic_4x4_front_seat",
-          "supportedBy": ["shell"]
+          "supportedBy": ["shell"],
+          "wayIn": [
+            {
+              "opening": "front_door_near",
+              "owner": "shell"
+            }
+          ]
         },
         {
           "at": [0.37, 0.52000000000000002, -0.050000000000000003],
@@ -2608,7 +2660,13 @@
           "id": "front_seat_far",
           "mirror": true,
           "part": "classic_4x4_front_seat",
-          "supportedBy": ["shell"]
+          "supportedBy": ["shell"],
+          "wayIn": [
+            {
+              "opening": "front_door_far",
+              "owner": "shell"
+            }
+          ]
         },
         {
           "at": [-0.37, 0.52000000000000002, -0.050000000000000003],
@@ -2626,19 +2684,34 @@
           "supportedBy": ["front_seat_far"]
         },
         {
-          "at": [-0.86875000000000002, 1.125, 0.375],
+          "at": [-0.86875000000000002, 1.125, 0.5],
           "finish": "paint-sand",
           "id": "door_mirror_near",
           "part": "door_mirror",
           "supportedBy": ["front_door_near"]
         },
         {
-          "at": [0.86875000000000002, 1.125, 0.375],
+          "at": [0.86875000000000002, 1.125, 0.5],
           "finish": "paint-sand",
           "id": "door_mirror_far",
           "mirror": true,
           "part": "door_mirror",
           "supportedBy": ["front_door_far"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "sun_visor_near",
+          "part": "classic_4x4_sun_visor",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "sun_visor_far",
+          "mirror": true,
+          "part": "classic_4x4_sun_visor",
+          "supportedBy": ["shell"]
         },
         {
           "at": [0, 0, 0],
@@ -2719,8 +2792,8 @@
           "finish": "paint-sand",
           "id": "shell",
           "openings": {
-            "front_door_far": "front_door_far",
-            "front_door_near": "front_door_near"
+            "front_door_far": ["front_door_far"],
+            "front_door_near": ["front_door_near"]
           },
           "part": "classic_4x4_shell",
           "supportedBy": ["chassis"]
@@ -2978,6 +3051,13 @@
           "supportedBy": ["dashboard"]
         },
         {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "interior_mirror",
+          "part": "classic_4x4_interior_mirror",
+          "supportedBy": ["shell"]
+        },
+        {
           "at": [0, 0.75, 0.38],
           "finish": "paint-sand",
           "id": "levers",
@@ -3166,7 +3246,13 @@
           "finish": "paint-sand",
           "id": "front_seat_near",
           "part": "classic_4x4_front_seat",
-          "supportedBy": ["shell"]
+          "supportedBy": ["shell"],
+          "wayIn": [
+            {
+              "opening": "front_door_near",
+              "owner": "shell"
+            }
+          ]
         },
         {
           "at": [0.37, 0.52000000000000002, -0.050000000000000003],
@@ -3174,7 +3260,13 @@
           "id": "front_seat_far",
           "mirror": true,
           "part": "classic_4x4_front_seat",
-          "supportedBy": ["shell"]
+          "supportedBy": ["shell"],
+          "wayIn": [
+            {
+              "opening": "front_door_far",
+              "owner": "shell"
+            }
+          ]
         },
         {
           "at": [-0.37, 0.52000000000000002, -0.050000000000000003],
@@ -3192,19 +3284,34 @@
           "supportedBy": ["front_seat_far"]
         },
         {
-          "at": [-0.86875000000000002, 1.125, 0.375],
+          "at": [-0.86875000000000002, 1.125, 0.5],
           "finish": "paint-sand",
           "id": "door_mirror_near",
           "part": "door_mirror",
           "supportedBy": ["front_door_near"]
         },
         {
-          "at": [0.86875000000000002, 1.125, 0.375],
+          "at": [0.86875000000000002, 1.125, 0.5],
           "finish": "paint-sand",
           "id": "door_mirror_far",
           "mirror": true,
           "part": "door_mirror",
           "supportedBy": ["front_door_far"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "sun_visor_near",
+          "part": "classic_4x4_sun_visor",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "sun_visor_far",
+          "mirror": true,
+          "part": "classic_4x4_sun_visor",
+          "supportedBy": ["shell"]
         },
         {
           "at": [0, 0, 0],
@@ -3334,10 +3441,10 @@
           "finish": "paint-fde",
           "id": "hull",
           "openings": {
-            "front_door_far": "front_door_far",
-            "front_door_near": "front_door_near",
-            "rear_door_far": "rear_door_far",
-            "rear_door_near": "rear_door_near"
+            "front_door_far": ["front_door_far"],
+            "front_door_near": ["front_door_near"],
+            "rear_door_far": ["rear_door_far"],
+            "rear_door_near": ["rear_door_near"]
           },
           "part": "light_tactical_vehicle_hull",
           "supportedBy": ["frame"]
@@ -3568,7 +3675,13 @@
           "finish": "paint-fde",
           "id": "front_seat_near",
           "part": "front_seat",
-          "supportedBy": ["hull"]
+          "supportedBy": ["hull"],
+          "wayIn": [
+            {
+              "opening": "front_door_near",
+              "owner": "hull"
+            }
+          ]
         },
         {
           "at": [0.57999999999999996, 0.66000000000000003, 0.20000000000000001],
@@ -3576,14 +3689,26 @@
           "id": "front_seat_far",
           "mirror": true,
           "part": "front_seat",
-          "supportedBy": ["hull"]
+          "supportedBy": ["hull"],
+          "wayIn": [
+            {
+              "opening": "front_door_far",
+              "owner": "hull"
+            }
+          ]
         },
         {
           "at": [-0.57999999999999996, 0.66000000000000003, -0.88],
           "finish": "paint-fde",
           "id": "rear_seat_near",
           "part": "front_seat",
-          "supportedBy": ["hull"]
+          "supportedBy": ["hull"],
+          "wayIn": [
+            {
+              "opening": "rear_door_near",
+              "owner": "hull"
+            }
+          ]
         },
         {
           "at": [0.57999999999999996, 0.66000000000000003, -0.88],
@@ -3591,7 +3716,13 @@
           "id": "rear_seat_far",
           "mirror": true,
           "part": "front_seat",
-          "supportedBy": ["hull"]
+          "supportedBy": ["hull"],
+          "wayIn": [
+            {
+              "opening": "rear_door_far",
+              "owner": "hull"
+            }
+          ]
         },
         {
           "at": [-0.93000000000000005, 1.28, 0.66000000000000003],
@@ -3703,8 +3834,8 @@
           "finish": "paint-olive",
           "id": "cab",
           "openings": {
-            "door_far": "door_far",
-            "door_near": "door_near"
+            "door_far": ["door_far"],
+            "door_near": ["door_near"]
           },
           "part": "military_truck_cab",
           "supportedBy": ["chassis"]
@@ -3886,9 +4017,37 @@
         {
           "at": [0, 0, 0],
           "finish": "paint-olive",
+          "id": "speedometer_needle",
+          "part": "military_truck_speedometer_needle",
+          "supportedBy": ["instruments"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
           "id": "steering_wheel",
           "part": "military_truck_steering_wheel",
           "supportedBy": ["dashboard"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "clutch_pedal",
+          "part": "military_truck_clutch_pedal",
+          "supportedBy": ["dashboard"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "brake_pedal",
+          "part": "military_truck_brake_pedal",
+          "supportedBy": ["dashboard"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "accelerator_pedal",
+          "part": "military_truck_accelerator_pedal",
+          "supportedBy": ["cab"]
         },
         {
           "at": [0, 0, 0],
@@ -3902,14 +4061,26 @@
           "finish": "paint-olive",
           "id": "driver_seat",
           "part": "military_truck_driver_seat",
-          "supportedBy": ["cab"]
+          "supportedBy": ["cab"],
+          "wayIn": [
+            {
+              "opening": "door_far",
+              "owner": "cab"
+            }
+          ]
         },
         {
           "at": [-0.51000000000000001, 1.2825, 0.80000000000000004],
           "finish": "paint-olive",
           "id": "bench",
           "part": "military_truck_bench",
-          "supportedBy": ["cab"]
+          "supportedBy": ["cab"],
+          "wayIn": [
+            {
+              "opening": "door_near",
+              "owner": "cab"
+            }
+          ]
         },
         {
           "at": [0, 1.0225, -0.31150000000000033],
@@ -4238,8 +4409,8 @@
           "finish": "paint-olive",
           "id": "cab",
           "openings": {
-            "door_far": "door_far",
-            "door_near": "door_near"
+            "door_far": ["door_far"],
+            "door_near": ["door_near"]
           },
           "part": "military_truck_cab",
           "supportedBy": ["chassis"]
@@ -4421,9 +4592,37 @@
         {
           "at": [0, 0, 0],
           "finish": "paint-olive",
+          "id": "speedometer_needle",
+          "part": "military_truck_speedometer_needle",
+          "supportedBy": ["instruments"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
           "id": "steering_wheel",
           "part": "military_truck_steering_wheel",
           "supportedBy": ["dashboard"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "clutch_pedal",
+          "part": "military_truck_clutch_pedal",
+          "supportedBy": ["dashboard"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "brake_pedal",
+          "part": "military_truck_brake_pedal",
+          "supportedBy": ["dashboard"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "accelerator_pedal",
+          "part": "military_truck_accelerator_pedal",
+          "supportedBy": ["cab"]
         },
         {
           "at": [0, 0, 0],
@@ -4437,14 +4636,26 @@
           "finish": "paint-olive",
           "id": "driver_seat",
           "part": "military_truck_driver_seat",
-          "supportedBy": ["cab"]
+          "supportedBy": ["cab"],
+          "wayIn": [
+            {
+              "opening": "door_far",
+              "owner": "cab"
+            }
+          ]
         },
         {
           "at": [-0.51000000000000001, 1.2825, 0.80000000000000004],
           "finish": "paint-olive",
           "id": "bench",
           "part": "military_truck_bench",
-          "supportedBy": ["cab"]
+          "supportedBy": ["cab"],
+          "wayIn": [
+            {
+              "opening": "door_near",
+              "owner": "cab"
+            }
+          ]
         },
         {
           "at": [0, 1.0225, -0.31150000000000033],
@@ -4786,8 +4997,8 @@
           "finish": "paint-olive",
           "id": "roof",
           "openings": {
-            "driver_hatch": "driver_hatch",
-            "troop_hatch": "troop_hatch"
+            "driver_hatch": ["driver_hatch"],
+            "troop_hatch": ["troop_hatch"]
           },
           "part": "cv9040_hull_roof",
           "supportedBy": ["side_near", "side_far"]
@@ -4811,8 +5022,8 @@
           "finish": "paint-olive",
           "id": "turret",
           "openings": {
-            "commander_hatch": "commander_hatch",
-            "gunner_hatch": "gunner_hatch"
+            "commander_hatch": ["commander_hatch"],
+            "gunner_hatch": ["gunner_hatch"]
           },
           "part": "cv9040_turret_core",
           "supportedBy": ["turret_ring"]
@@ -4986,7 +5197,13 @@
           "finish": "paint-olive",
           "id": "driver_seat",
           "part": "front_seat",
-          "supportedBy": ["belly"]
+          "supportedBy": ["belly"],
+          "wayIn": [
+            {
+              "opening": "driver_hatch",
+              "owner": "roof"
+            }
+          ]
         },
         {
           "at": [0, 0, 0],
@@ -5394,7 +5611,7 @@
           "finish": "paint-olive",
           "id": "rear",
           "openings": {
-            "rear_door": "rear_door"
+            "rear_door": ["rear_door"]
           },
           "part": "cv9040_hull_rear",
           "supportedBy": ["belly"]
@@ -5433,7 +5650,13 @@
           "finish": "paint-olive",
           "id": "troop_seat_0_near",
           "part": "cv9040_troop_seat",
-          "supportedBy": ["belly"]
+          "supportedBy": ["belly"],
+          "wayIn": [
+            {
+              "opening": "rear_door",
+              "owner": "rear"
+            }
+          ]
         },
         {
           "at": [0.78999999999999992, 0.55000000000000004, -2.7999999999999998],
@@ -5441,14 +5664,26 @@
           "id": "troop_seat_0_far",
           "mirror": true,
           "part": "cv9040_troop_seat",
-          "supportedBy": ["belly"]
+          "supportedBy": ["belly"],
+          "wayIn": [
+            {
+              "opening": "rear_door",
+              "owner": "rear"
+            }
+          ]
         },
         {
           "at": [-0.78999999999999992, 0.55000000000000004, -2.2999999999999998],
           "finish": "paint-olive",
           "id": "troop_seat_1_near",
           "part": "cv9040_troop_seat",
-          "supportedBy": ["belly"]
+          "supportedBy": ["belly"],
+          "wayIn": [
+            {
+              "opening": "rear_door",
+              "owner": "rear"
+            }
+          ]
         },
         {
           "at": [0.78999999999999992, 0.55000000000000004, -2.2999999999999998],
@@ -5456,14 +5691,26 @@
           "id": "troop_seat_1_far",
           "mirror": true,
           "part": "cv9040_troop_seat",
-          "supportedBy": ["belly"]
+          "supportedBy": ["belly"],
+          "wayIn": [
+            {
+              "opening": "rear_door",
+              "owner": "rear"
+            }
+          ]
         },
         {
           "at": [-0.78999999999999992, 0.55000000000000004, -1.7999999999999998],
           "finish": "paint-olive",
           "id": "troop_seat_2_near",
           "part": "cv9040_troop_seat",
-          "supportedBy": ["belly"]
+          "supportedBy": ["belly"],
+          "wayIn": [
+            {
+              "opening": "rear_door",
+              "owner": "rear"
+            }
+          ]
         },
         {
           "at": [0.78999999999999992, 0.55000000000000004, -1.7999999999999998],
@@ -5471,14 +5718,26 @@
           "id": "troop_seat_2_far",
           "mirror": true,
           "part": "cv9040_troop_seat",
-          "supportedBy": ["belly"]
+          "supportedBy": ["belly"],
+          "wayIn": [
+            {
+              "opening": "rear_door",
+              "owner": "rear"
+            }
+          ]
         },
         {
           "at": [-0.78999999999999992, 0.55000000000000004, -1.2999999999999998],
           "finish": "paint-olive",
           "id": "troop_seat_3_near",
           "part": "cv9040_troop_seat",
-          "supportedBy": ["belly"]
+          "supportedBy": ["belly"],
+          "wayIn": [
+            {
+              "opening": "rear_door",
+              "owner": "rear"
+            }
+          ]
         },
         {
           "at": [0.78999999999999992, 0.55000000000000004, -1.2999999999999998],
@@ -5486,7 +5745,13 @@
           "id": "troop_seat_3_far",
           "mirror": true,
           "part": "cv9040_troop_seat",
-          "supportedBy": ["belly"]
+          "supportedBy": ["belly"],
+          "wayIn": [
+            {
+              "opening": "rear_door",
+              "owner": "rear"
+            }
+          ]
         },
         {
           "at": [-0.5, 1.05, -0.69999999999999996],
@@ -5602,11 +5867,11 @@
           "finish": "paint-olive",
           "id": "hull",
           "openings": {
-            "cab_door_far": "cab_door_far",
-            "cab_door_near": "cab_door_near",
-            "rear_door": "rear_door",
-            "side_door_far": "side_door_far",
-            "side_door_near": "side_door_near"
+            "cab_door_far": ["cab_door_far"],
+            "cab_door_near": ["cab_door_near"],
+            "rear_door": ["rear_door"],
+            "side_door_far": ["side_door_far"],
+            "side_door_near": ["side_door_near"]
           },
           "part": "cab_over_field_car_hull",
           "supportedBy": ["frame"]
@@ -5870,7 +6135,13 @@
           "finish": "paint-olive",
           "id": "front_seat_near",
           "part": "front_seat",
-          "supportedBy": ["hull"]
+          "supportedBy": ["hull"],
+          "wayIn": [
+            {
+              "opening": "cab_door_near",
+              "owner": "hull"
+            }
+          ]
         },
         {
           "at": [0.58999999999999997, 0.97999999999999998, 0.62],
@@ -5878,14 +6149,26 @@
           "id": "front_seat_far",
           "mirror": true,
           "part": "front_seat",
-          "supportedBy": ["hull"]
+          "supportedBy": ["hull"],
+          "wayIn": [
+            {
+              "opening": "cab_door_far",
+              "owner": "hull"
+            }
+          ]
         },
         {
           "at": [-0.64000000000000001, 1.1500000000000001, -1.1499999999999999],
           "finish": "paint-olive",
           "id": "crew_seat_near",
           "part": "cab_over_field_car_crew_seat",
-          "supportedBy": ["hull"]
+          "supportedBy": ["hull"],
+          "wayIn": [
+            {
+              "opening": "side_door_near",
+              "owner": "hull"
+            }
+          ]
         },
         {
           "at": [0.64000000000000001, 1.1500000000000001, -1.1499999999999999],
@@ -5893,7 +6176,13 @@
           "id": "crew_seat_far",
           "mirror": true,
           "part": "cab_over_field_car_crew_seat",
-          "supportedBy": ["hull"]
+          "supportedBy": ["hull"],
+          "wayIn": [
+            {
+              "opening": "side_door_far",
+              "owner": "hull"
+            }
+          ]
         },
         {
           "at": [-0.69999999999999996, 1.0800000000000001, 2.0950000000000002],

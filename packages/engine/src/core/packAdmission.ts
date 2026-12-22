@@ -94,20 +94,29 @@ export const packStartIssues = (packs: readonly PackInput[], registry: Registry)
 export const packContentHash = (pack: PackInput): Promise<string> =>
   contentDigest(contentSourceKey([{ source: 'pack', data: pack.manifest }, ...pack.files]));
 
-export const packSources = (pack: PackInput): ContentSource[] =>
-  pack.manifest.files
+export const packSources = (pack: PackInput): ContentSource[] => {
+  const data = new Map(pack.files.map((file) => [file.source, file.data]));
+  return pack.manifest.files
     .filter(({ kind }) => kind === 'content')
-    .map(({ path }) => ({
-      source: logicalKey({ root: pack.source }, path),
-      data: pack.files.find(({ source }) => source === path)!.data,
-    }));
+    .map(({ path }) => ({ source: logicalKey({ root: pack.source }, path), data: data.get(path)! }));
+};
 
 type Report = (pack: PackInput, path: string, message: string) => void;
+/** One selection's packs in load order, the packs setting each entry, and what each pack's dependencies reach. */
+interface Selection {
+  packs: readonly PackInput[];
+  setters: ReadonlyMap<string, readonly PackInput[]>;
+  dependencies: ReadonlyMap<string, ReadonlySet<string>>;
+}
 
 const checkFiles = (pack: PackInput, fail: Report): void => {
+  const given = new Map<string, number>();
+  for (const { source } of pack.files) {
+    given.set(source, (given.get(source) ?? 0) + 1);
+  }
   const listed = new Set<string>();
   for (const file of pack.manifest.files) {
-    if (listed.has(file.path) || pack.files.filter(({ source }) => source === file.path).length !== 1) {
+    if (listed.has(file.path) || given.get(file.path) !== 1) {
       fail(pack, 'files', `Pack ${pack.manifest.id}: missing or repeated file ${file.path}`);
     }
     listed.add(file.path);
@@ -160,24 +169,37 @@ const checkDeclaredFileRows = (pack: PackInput, fail: Report): void => {
   }
 };
 
-const indexPacks = (inputs: readonly PackInput[], fail: Report): Map<string, PackInput> => {
+/** What is wrong with a pack on its own; a pack whose manifest does not parse cannot be indexed at all. */
+const ownFailures = (pack: PackInput): { indexable: boolean; failures: [path: string, message: string][] } => {
+  const failures: [path: string, message: string][] = [];
+  const fail: Report = (_pack, path, message) => failures.push([path, message]);
+  const parsed = safeParse(PackManifestSchema, pack.manifest);
+  if (!parsed.success) {
+    fail(pack, 'manifest', `Invalid pack manifest: ${parsed.issues.map(({ message }) => message).join('; ')}`);
+    return { indexable: false, failures };
+  }
+  if (pack.manifest.debugStartKit && !pack.manifest.debugOnly) {
+    fail(pack, 'debugOnly', 'A debug start kit pack must be debug-only');
+  }
+  checkFiles(pack, fail);
+  checkDeclaredFileRows(pack, fail);
+  return { indexable: true, failures };
+};
+
+const indexPacks = (inputs: readonly PackInput[], facts: PackFacts, fail: Report): Map<string, PackInput> => {
   const byId = new Map<string, PackInput>();
   for (const pack of inputs) {
-    const parsed = safeParse(PackManifestSchema, pack.manifest);
-    if (!parsed.success) {
-      fail(pack, 'manifest', `Invalid pack manifest: ${parsed.issues.map(({ message }) => message).join('; ')}`);
-      continue;
+    const { indexable, failures } = facts.own(pack);
+    if (indexable) {
+      const { id } = pack.manifest;
+      if (byId.has(id)) {
+        fail(pack, 'id', `Duplicate pack ${id}`);
+      }
+      byId.set(id, pack);
     }
-    if (pack.manifest.debugStartKit && !pack.manifest.debugOnly) {
-      fail(pack, 'debugOnly', 'A debug start kit pack must be debug-only');
+    for (const [path, message] of failures) {
+      fail(pack, path, message);
     }
-    const { id } = pack.manifest;
-    if (byId.has(id)) {
-      fail(pack, 'id', `Duplicate pack ${id}`);
-    }
-    byId.set(id, pack);
-    checkFiles(pack, fail);
-    checkDeclaredFileRows(pack, fail);
   }
   return byId;
 };
@@ -235,12 +257,10 @@ const contentEntries = (data: unknown): string[] => {
 };
 
 /** The entries each of a pack's content files sets, by the path its manifest lists. */
-const packFileEntries = (pack: PackInput): { path: string; entries: string[] }[] => {
-  const sources = packSources(pack);
-  return pack.manifest.files
+const packFileEntries = (pack: PackInput, sources: readonly ContentSource[]): { path: string; entries: string[] }[] =>
+  pack.manifest.files
     .filter(({ kind }) => kind === 'content')
     .map(({ path }, index) => ({ path, entries: contentEntries(sources[index]!.data) }));
-};
 
 /** One pack may set an entry id in one file only. */
 const checkSameIdFiles = (
@@ -260,10 +280,10 @@ const checkSameIdFiles = (
   }
 };
 
-const entrySetters = (packs: readonly PackInput[], fail: Report): Map<string, PackInput[]> => {
+const entrySetters = (packs: readonly PackInput[], facts: PackFacts, fail: Report): Map<string, PackInput[]> => {
   const setters = new Map<string, PackInput[]>();
   for (const pack of packs) {
-    const files = packFileEntries(pack);
+    const files = facts.fileEntries(pack);
     checkSameIdFiles(pack, files, fail);
     const addresses = new Set(files.flatMap(({ entries }) => entries));
     if (pack.manifest.defaultStart !== undefined) {
@@ -325,15 +345,10 @@ const patchTargets = (data: unknown): string[] =>
  * Additions commute, so a patch declares no override, but it may add only to an entry its own pack or a dependency
  * sets. A target no pack sets is left to the content merge, which reports it at the patch.
  */
-const checkPatches = (
-  packs: readonly PackInput[],
-  setters: ReadonlyMap<string, readonly PackInput[]>,
-  dependencies: ReadonlyMap<string, ReadonlySet<string>>,
-  fail: Report,
-): void => {
+const checkPatches = ({ packs, setters, dependencies }: Selection, facts: PackFacts, fail: Report): void => {
   for (const pack of packs) {
     const reach = dependencies.get(pack.manifest.id)!;
-    for (const target of new Set(packSources(pack).flatMap(({ data }) => patchTargets(data)))) {
+    for (const target of facts.patchTargets(pack)) {
       const history = setters.get(target);
       if (history && !history.some((setter) => setter === pack || reach.has(setter.manifest.id))) {
         fail(
@@ -394,16 +409,39 @@ const contentReferences = (data: unknown): ContentReference[] => [
     .flatMap((patch) => startGrantReferences(`patch starts:${idAt(patch, 'id')}`, patch.add)),
 ];
 
+const perPack = <T>(derive: (pack: PackInput) => T): ((pack: PackInput) => T) => {
+  const known = new WeakMap<PackInput, { value: T }>();
+  return (pack) => {
+    let found = known.get(pack);
+    if (!found) {
+      found = { value: derive(pack) };
+      known.set(pack, found);
+    }
+    return found.value;
+  };
+};
+
+/** Every derivation reads one pack alone, so it holds in any selection; each is lazy because later ones need valid files. */
+const createPackFacts = () => {
+  const sources = perPack(packSources);
+  return {
+    sources,
+    own: perPack(ownFailures),
+    fileEntries: perPack((pack) => packFileEntries(pack, sources(pack))),
+    patchTargets: perPack((pack) => new Set(sources(pack).flatMap(({ data }) => patchTargets(data)))),
+    references: perPack((pack) => sources(pack).flatMap(({ data }) => contentReferences(data))),
+  };
+};
+type PackFacts = ReturnType<typeof createPackFacts>;
+
 const checkReferenceDependencies = (
-  packs: readonly PackInput[],
-  setters: ReadonlyMap<string, readonly PackInput[]>,
-  dependencies: ReadonlyMap<string, ReadonlySet<string>>,
+  { packs, setters, dependencies }: Selection,
+  facts: PackFacts,
   fail: Report,
 ): void => {
   for (const pack of packs) {
     const reach = dependencies.get(pack.manifest.id)!;
-    const links = packSources(pack).flatMap(({ data }) => contentReferences(data));
-    for (const { from, target } of links) {
+    for (const { from, target } of facts.references(pack)) {
       const owners = setters.get(target);
       if (owners && !owners.some((owner) => owner === pack || reach.has(owner.manifest.id))) {
         fail(
@@ -416,23 +454,37 @@ const checkReferenceDependencies = (
   }
 };
 
-export const admitPacks = (
-  inputs: readonly PackInput[],
-): { packs: PackInput[]; sources: ContentSource[]; issues: ContentIssue[] } => {
-  const issues: ContentIssue[] = [];
-  const fail: Report = (pack, path, message) => issues.push({ source: pack.source, path, message });
-  const byId = indexPacks(inputs, fail);
-  if (issues.length > 0) {
-    return { packs: [], sources: [], issues };
-  }
-  const { packs, dependencies } = dependencyOrder(byId, fail);
-  if (issues.length === 0) {
-    const setters = entrySetters(packs, fail);
-    checkOverrides(setters, dependencies, fail);
-    checkPatches(packs, setters, dependencies, fail);
-    checkReferenceDependencies(packs, setters, dependencies, fail);
-  }
-  return issues.length > 0
-    ? { packs: [], sources: [], issues }
-    : { packs, sources: packs.flatMap(packSources), issues };
+export interface Admission {
+  packs: PackInput[];
+  sources: ContentSource[];
+  issues: ContentIssue[];
+}
+
+/**
+ * Admission for a caller that admits many selections of the same packs: what one pack yields on its own is derived
+ * once, since every selection repeats the default packs. The packs must not change while the admitter is in use.
+ */
+export const createPackAdmission = (): ((inputs: readonly PackInput[]) => Admission) => {
+  const facts = createPackFacts();
+  return (inputs) => {
+    const issues: ContentIssue[] = [];
+    const fail: Report = (pack, path, message) => issues.push({ source: pack.source, path, message });
+    const byId = indexPacks(inputs, facts, fail);
+    if (issues.length > 0) {
+      return { packs: [], sources: [], issues };
+    }
+    const { packs, dependencies } = dependencyOrder(byId, fail);
+    if (issues.length === 0) {
+      const setters = entrySetters(packs, facts, fail);
+      checkOverrides(setters, dependencies, fail);
+      const selection = { packs, setters, dependencies };
+      checkPatches(selection, facts, fail);
+      checkReferenceDependencies(selection, facts, fail);
+    }
+    return issues.length > 0
+      ? { packs: [], sources: [], issues }
+      : { packs, sources: packs.flatMap(packSources), issues };
+  };
 };
+
+export const admitPacks = (inputs: readonly PackInput[]): Admission => createPackAdmission()(inputs);

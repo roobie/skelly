@@ -103,6 +103,24 @@ describe('actor figure file checks', () => {
     };
   };
 
+  it('rejects a crowd fit whose target chain has no direction', () => {
+    const { registry, key, body, clips } = shamblerRow();
+    const child = body.bones.find((bone) => {
+      const parent = body.bones.find((candidate) => candidate.id === bone.parent);
+      return parent && bone.head.every((v, i) => v === parent.tail[i]);
+    })!;
+    const slot = registry.wearSlots.get('head')!;
+    const frame = slot.attachmentFrames[0]!;
+    const fit = slot.crowdFit![frame]!;
+    const wearSlots = new Map(registry.wearSlots).set(slot.id, {
+      ...slot,
+      crowdFit: { [frame]: { ...fit, bones: [child.id, child.parent!], byPlan: undefined } },
+    });
+    expect(actorFigureFileIssues({ ...registry, wearSlots }, key, body, clips)).toContainEqual(
+      expect.objectContaining({ path: '.body.bones', message: expect.stringContaining(`${slot.id}/${frame}`) }),
+    );
+  });
+
   it('reports an actor type that crawls after leg loss whose figure has no crawling set', () => {
     const { registry, key, body, clips } = shamblerRow();
     const { crawling: _, ...standingOnly } = clips;
@@ -162,6 +180,21 @@ describe('actor figure file checks', () => {
     expect(actorFigureFileIssues(registry, key, { ...body, bones }, clips)).toEqual([
       expect.objectContaining({ id: key, path: '.body', message: expect.stringContaining(boxed) }),
     ]);
+  });
+
+  it('rejects a headwear frame bound to a missing bone on a fused mass', () => {
+    const registry = baseRegistry();
+    const { outfitBag: _bag, ...mass } = registry.actors.get('amalgam')!;
+    const key = actorFigureKey(mass.id, FUSED_MASS_FIGURE_SEED);
+    const { body, clips } = actorFigure(stackActorFigureFiles(registry), mass, FUSED_MASS_FIGURE_SEED);
+    const slot = registry.wearSlots.get('head')!;
+    const frame = slot.attachmentFrames[0]!;
+    const fit = { ...slot.crowdFit![frame]!, bones: ['fixture_absent'], byPlan: undefined };
+    const wearSlots = new Map(registry.wearSlots).set(slot.id, { ...slot, crowdFit: { [frame]: fit } });
+    const actors = new Map(registry.actors).set(mass.id, { ...mass, wearSlots: [slot.id] });
+    expect(actorFigureFileIssues({ ...registry, actors, wearSlots }, key, body, clips)).toContainEqual(
+      expect.objectContaining({ path: '.body.bones', message: expect.stringContaining(`${slot.id}/${frame}`) }),
+    );
   });
 
   it("reports a fused mass whose content spawn envelope is not its body's collision box", () => {

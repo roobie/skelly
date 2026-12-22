@@ -41,6 +41,7 @@ export const PLAYER: PlayerDef = {
   crouch: { speedMetresPerSimSecond: simRate(1), bodyHeightMetres: 1.2 },
   prone: { speedMetresPerSimSecond: simRate(0.5), bodyHeightMetres: 0.6 },
   load: { light: 20_000, heavy: 40_000, slowest: 0.6, handlingScale: 0.5 },
+  swim: playerContent.player[0]!.swim,
   aim: {
     lookSensitivityRadiansPerPixel: 0.0022,
     freeLook: { yawLimitRadians: 1, pitchLimitRadians: 0.5, returnRadiansPerRealSecond: 4 },

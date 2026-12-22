@@ -268,6 +268,7 @@ const RING_METRES = 100;
 
 /** What each layer draws, named once for its switch and its legend swatches. */
 export const LAYER_LEGEND: Record<MapLayer, { label: string; swatches: LegendEntry[] }> = {
+  cover: { label: 'Baseline cover', swatches: [] },
   grid: {
     label: 'Fill cells',
     swatches: [

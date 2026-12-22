@@ -101,6 +101,7 @@ export {
   ModelSchema,
   mountedArmSegments,
   type NightVision,
+  PATTERN_SETTINGS,
   PILE_DISPLAY_KIND,
   type PlayerDef,
   type RecipeCategoryDef,

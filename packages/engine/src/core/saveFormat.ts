@@ -159,6 +159,7 @@ interface WirePayload {
     vehiclesNextId: number;
     vehiclesEnded: string[];
     vehiclesUnsettled: number[];
+    vehiclesSwings: SaveSnapshot['world']['vehicles']['swings'];
     blockEntitiesNextUid: number;
     spawned: string[];
     actorSpawnEligibility: SaveSnapshot['world']['actorSpawnEligibility'];
@@ -197,7 +198,7 @@ interface Envelope {
 }
 
 const MAGIC = 'SKELLY_SAVE';
-export const SAVE_SCHEMA_VERSION = 97;
+export const SAVE_SCHEMA_VERSION = 98;
 export const DEFAULT_MAX_PAYLOAD_BYTES = 50 * 1024 * 1024;
 const ID = /^[a-z0-9_]+$/;
 const HASH = /^[0-9a-f]{64}$/;
@@ -213,7 +214,7 @@ function defaultVersion(): SaveVersionComponents {
       simulationHash: __SKELLY_SIMULATION_HASH__,
       schemaVersion: SAVE_SCHEMA_VERSION,
       generators: {
-        worldgen: 'worldgen-v2',
+        worldgen: 'worldgen-v3',
         ...Object.fromEntries(
           Object.entries(BODY_PLANS).map(([plan, capability]) => [`bodyPlan.${plan}`, capability.generator]),
         ),
@@ -720,6 +721,8 @@ const vehiclePlacementFields = {
   supportedBy: arr(str({ id: true })),
   behind: opt(str({ id: true })),
   drive: opt(obj({ from: str({ id: true }), output: opt(str({ id: true })) })),
+  openings: opt(record(nullable(arr(str({ id: true }), 1)))),
+  wayIn: opt(arr(obj({ owner: str({ id: true }), opening: str({ id: true }) }), 1)),
   service: opt(
     obj({
       mount: str({ id: true }),
@@ -738,11 +741,19 @@ const vehicleSchema = obj({
   sites: arr(obj(vehiclePlacementFields)),
   fittings: arr(obj({ ...vehiclePlacementFields, open: opt(enumeration([true])), item: lazy(() => itemSchema) })),
 });
+const partSwingsSchema = arr(
+  obj({
+    id: positiveInt,
+    fittingId: str({ nonEmpty: true }),
+    swing: obj({ from: finite, to: finite, startSimSeconds: finite, durationSimSeconds: positive }),
+  }),
+);
 const vehiclesStateSchema = obj({
   nextId: positiveInt,
   instances: arr(obj({ id: positiveInt, vehicle: vehicleSchema })),
   ended: arr(str({ nonEmpty: true })),
   unsettled: arr(positiveInt),
+  swings: partSwingsSchema,
 });
 const pileSchema = obj({ pos: tuple(safeInt, safeInt, safeInt), items: placedGrid });
 const entitiesState = obj({ nextUid: positiveInt, seed: opt(safeInt), entities: arr(blockEntitySchema) });
@@ -799,7 +810,8 @@ const longAction = obj({
   ),
   wakeGameHour: opt(num({ integer: true, safe: true, min: 0, max: 23 })),
 });
-const vocalNoise = obj({ id: positiveInt, pos: vec3, radiusMetres: positive, expiresAt: finite });
+const noiseFields = { id: positiveInt, radiusMetres: positive, expiresAt: finite };
+const vocalNoise = obj({ pos: vec3, ...noiseFields });
 const soundPicker = obj({
   events: arr(
     obj({
@@ -810,7 +822,11 @@ const soundPicker = obj({
     }),
   ),
 });
+const glassPlace = { pos: vec3, quietUntilSimSeconds: finite };
+const glassOrigin = { ...glassPlace, emitter: nullable(nonNegativeInt), group: nullable(str({ nonEmpty: true })) };
+const glassMemory = obj({ cursor: nonNegativeInt, places: arr(obj(glassPlace)), interest: nullable(obj(glassOrigin)) });
 const playerAudio = obj({
+  glassPulses: arr(obj({ ...glassOrigin, ...noiseFields })),
   vocalNoiseId: nonNegativeInt,
   vocalNoise: nullable(vocalNoise),
   footstepClock: obj({
@@ -835,6 +851,7 @@ const horde = obj({
   followed: opt(obj({ tier: enumeration(['near', 'far']), source: str({ nonEmpty: true }) })),
   approach: opt(obj({ closestMetres: nonNegative, stalledSimSeconds: nonNegative, resistedSimSeconds: nonNegative })),
   habituated: arr(obj({ source: str({ nonEmpty: true }), presentAt: finite })),
+  glass: glassMemory,
   lastNoiseId: nonNegativeInt,
   rng: tuple(safeInt, safeInt, safeInt, safeInt),
 });
@@ -858,6 +875,7 @@ const actor = obj({
       leanTarget: opt(vec3),
       behaviorRng: tuple(safeInt, safeInt, safeInt, safeInt),
       soundRng: tuple(safeInt, safeInt, safeInt, safeInt),
+      glass: glassMemory,
       lastVocalNoiseId: nullable(nonNegativeInt),
       lastAlertAt: opt(nonNegative),
       idleSoundTimer: nonNegative,
@@ -1156,6 +1174,7 @@ const wirePayloadSchema = obj({
     vehiclesNextId: positiveInt,
     vehiclesEnded: arr(str({ nonEmpty: true })),
     vehiclesUnsettled: arr(positiveInt),
+    vehiclesSwings: partSwingsSchema,
     blockEntitiesNextUid: positiveInt,
     spawned: arr(str({ nonEmpty: true })),
     actorSpawnEligibility,
@@ -1624,6 +1643,7 @@ function makeWirePayload(snapshot: SaveSnapshot, worldOptions: SaveWorldOptions,
       vehiclesNextId: snapshot.world.vehicles.nextId,
       vehiclesEnded: [...snapshot.world.vehicles.ended],
       vehiclesUnsettled: [...snapshot.world.vehicles.unsettled],
+      vehiclesSwings: structuredClone(snapshot.world.vehicles.swings),
       blockEntitiesNextUid: savedInventory.entities.nextUid,
       spawned: [...snapshot.world.spawned],
       actorSpawnEligibility: structuredClone(snapshot.world.actorSpawnEligibility),
@@ -1710,6 +1730,7 @@ function restoreWirePayload(wire: WirePayload): SaveSnapshot {
         ),
         ended: [...wire.world.vehiclesEnded],
         unsettled: [...wire.world.vehiclesUnsettled],
+        swings: structuredClone(wire.world.vehiclesSwings),
       },
       actors: { ...wire.world.actorSystem, actors: ordered(actors).map(({ order: _order, ...entry }) => entry) },
       spawned: [...wire.world.spawned],

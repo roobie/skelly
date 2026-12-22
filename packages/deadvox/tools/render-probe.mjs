@@ -1,7 +1,7 @@
 // biome-ignore-all lint/correctness/noNodejsModules: dev tool; launches headless Chromium and writes a screenshot
 // biome-ignore-all lint/suspicious/noConsole: CLI report goes to stdout/stderr
 //
-// Headless render probe: see the game without a display.
+// Headless render probe: see the game without a display, on the host's GPU when it has one.
 //
 //   node tools/render-probe.mjs <url> [--out shot.png] [--wait ms]
 //                               [--scan cyan,magenta|none] [--window x,y,w,h] [--click selector]
@@ -9,7 +9,7 @@
 // --click presses the element matching the given selector (for example the start control `#go`)
 // once it is enabled, so a hash `cam` pose renders in the world instead of on the start screen.
 //
-// Opens <url> in Playwright Chromium on SwiftShader (software WebGL), waits, screenshots,
+// Opens <url> in Playwright Chromium, on SwiftShader (software WebGL) where there is no GPU, waits, screenshots,
 // and scans the screenshot's pixels. It prints the WebGL renderer string, filtered console
 // output, page errors, and scan results. Use it to verify shader/render changes and to
 // reproduce a visual bug at an exact camera pose on a host with no GPU or display (headless
@@ -28,7 +28,7 @@
 // browser, or a scan found flagged pixels; 2 usage error. Console errors are reported but
 // do not fail the run (they include harmless noise such as 404s).
 //
-// Caveat: SwiftShader is a CPU rasteriser. A clean run does not prove a real GPU/driver is
+// Caveat: SwiftShader is a CPU rasteriser. A clean run there does not prove a real GPU/driver is
 // clean (and vice versa); the renderer line says which one produced the pixels. It is slow,
 // hence the long waits/timeouts.
 //
@@ -44,6 +44,7 @@ import process from 'node:process';
 
 import { launchChromium } from '../test/browser/chromium.mjs';
 import { browserStageUrl } from '../test/browser/stage-mode.mjs';
+import { launchLookBrowser } from './lookBrowser.mjs';
 
 const USAGE =
   'usage: node tools/render-probe.mjs <url> [--out shot.png] [--wait ms] [--scan cyan,magenta|none] [--window x,y,w,h] [--click selector]';
@@ -286,9 +287,7 @@ const out = opts.out ?? join(await mkdtemp(join(tmpdir(), 'render-probe-')), 'sh
 
 let browser;
 try {
-  browser = await launchChromium('render-probe', {
-    args: ['--use-gl=angle', '--use-angle=swiftshader', '--ignore-gpu-blocklist'],
-  });
+  browser = await launchLookBrowser((args) => launchChromium('render-probe', { args }));
 } catch (error) {
   const message = error instanceof Error ? error.message : String(error);
   console.error(`could not launch Chromium: ${message.split('\n')[0]}`);

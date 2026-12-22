@@ -137,6 +137,10 @@ local fireEngineStowed = {
       prop_shaft_0: { from: 'gearbox' },
       prop_shaft_1: { from: 'prop_shaft_0' },
       rear_axle: { from: 'prop_shaft_1' },
-    }, parts={ gearbox: 'gearbox_heavy_automatic' }) },
+    }, parts={ gearbox: 'gearbox_heavy_automatic' }, wayIn={
+      seat_near: vehicles.through('cab', 'door_near'),
+      seat_far: vehicles.through('cab', 'door_far'),
+      crew_bench: vehicles.through('cab', 'crew_door_near'),
+    }) },
   ],
 }))

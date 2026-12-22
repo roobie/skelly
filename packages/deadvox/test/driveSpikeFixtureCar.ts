@@ -67,6 +67,8 @@ const hullOf = (massKg: number, zs: readonly number[], reachMetres: number, cent
     boxes: hull,
     beams: [],
     steeringWheels: [],
+    pedals: [],
+    gauges: [],
     bars: [],
   } satisfies Partial<CarModel>;
 };

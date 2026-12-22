@@ -53,13 +53,14 @@ const UiScreenTextSchema = strictObject({
   charger: slottedTable({
     idle: [],
     running: [],
-    noPower: [],
     ready: [],
     start: [],
     stop: [],
     collect: [],
     load: ['name'],
     remaining: ['gameSeconds'],
+    startHint: ['key', 'name'],
+    stopHint: ['key', 'name'],
   }),
   /** The opened vehicle: its parts, empty service sites and service work. */
   vehicle: slottedTable({
@@ -68,10 +69,18 @@ const UiScreenTextSchema = strictObject({
     inspect: ['key', 'part', 'vehicle'],
     /** A part that opens: a tap opens or shuts it with its own verb, a hold still inspects the vehicle. */
     operate: ['key', 'action', 'part', 'vehicle'],
+    /** A seat that opens and that the player can get into: a tap works it, a hold gets in. */
+    operateSeat: ['key', 'action', 'part', 'vehicle'],
     /** A seat the player can get into: a tap inspects the vehicle, a hold gets in. */
     seat: ['key', 'part', 'vehicle'],
     /** Getting into the seat looked at, as the hold's choice. */
     getIn: [],
+    /** A fuel tank with a vessel in hand: a tap inspects the vehicle, a hold pours. */
+    tank: ['key', 'part', 'vehicle'],
+    pourIn: ['item'],
+    drawOut: ['item'],
+    /** A vessel in one hand while the other holds one too, as the item of a pour. */
+    vesselInHand: ['item', 'hand'],
     heading: ['vehicle', 'distance'],
     empty: ['site'],
     remove: [],

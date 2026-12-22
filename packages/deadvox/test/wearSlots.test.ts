@@ -129,6 +129,34 @@ describe('content-defined wear slots', () => {
     );
   });
 
+  it('requires a crowd binding only when a drawable item and an actor share the slot', () => {
+    const registry = baseRegistry();
+    const head = registry.wearSlots.get('head')!;
+    const cap = registry.items.get('baseball_cap')!;
+    const actor = registry.actors.get('shambler')!;
+    const cuff = { ...head, id: slot.id, capability: undefined, crowdFit: undefined };
+    const { frame } = cap.figureModels![0]!;
+    const issues = (admitted: boolean, drawable: boolean) => {
+      const messages: string[] = [];
+      checkWearSlots(
+        {
+          ...registry,
+          wearSlots: new Map([[slot.id, cuff]]),
+          actors: new Map([[actor.id, { ...actor, wearSlots: admitted ? [slot.id] : [] }]]),
+          items: new Map([
+            [cap.id, { ...cap, wearable: garment.wearable, figureModels: drawable ? cap.figureModels : undefined }],
+          ]),
+          body: new Map(),
+        },
+        (section, id, path, message) => messages.push(`${section}:${id}${path}: ${message}`),
+      );
+      return messages;
+    };
+    expect(issues(false, true)).toEqual([]);
+    expect(issues(true, false)).toEqual([]);
+    expect(issues(true, true)).toContain(`wearSlots:${slot.id}.crowdFit: no fit for frame "${frame}"`);
+  });
+
   it('rejects unregistered frames and unauthorized root or non-default fitted-child frames', () => {
     const sling = [...baseRegistry().items.values()].find((item) => item.sling && item.figureModels?.length)!;
     expect(sling).toBeDefined();

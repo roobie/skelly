@@ -24,6 +24,7 @@ export interface Body {
 
 /** Physical constants in block units (convert from metres with the block size). */
 export interface PhysicsParams {
+  onGroundEntry?: ((cell: Vec3) => void) | undefined;
   /** Blocks per second squared. */
   gravity: number;
   /** Tallest ledge a grounded body walks up without jumping, in blocks. 0 disables. */
@@ -473,6 +474,7 @@ const moveAgainstSolids = (body: Body, axis: Axis, delta: number, collision: Col
 
 /** What a horizontal move needs besides the axis and distance. */
 interface MoveContext extends CollisionContext {
+  observe?: (() => void) | undefined;
   body: Body;
   stepHeight: number;
   grounded: boolean;
@@ -520,10 +522,24 @@ const tryStepUp = (ctx: MoveContext, [dx, dz]: readonly [number, number]): boole
   }
   body.pos[0] += dx;
   body.pos[2] += dz;
+  // Water leaves a full riser below the foot of a dry ramp. The horizontal stride can
+  // already be partway up that ramp, but cannot climb more than its steepest gradient.
+  const top = terrain.slopes && slopeTop(body, terrain.slopes);
+  if (top !== undefined && top > body.pos[1]) {
+    if (top - body.pos[1] > Math.hypot(dx, dz)) {
+      return fail();
+    }
+    [body.pos[0], body.pos[1], body.pos[2]] = [startX, top, startZ];
+    if (terrainHits(body, terrain)) {
+      return fail();
+    }
+    body.pos[0] += dx;
+    body.pos[2] += dz;
+  }
   if (overlapsSolid(body, { ...terrain, bodies })) {
     return fail();
   }
-  const { vehicle } = moveAxisOutcome(body, 1, -stepHeight, terrain); // lands on terrain, never a body
+  const { vehicle } = moveAxisOutcome(body, 1, startY - body.pos[1], terrain); // lands on terrain, never a body
   if (vehicle && !supports(terrain.vehicles!, vehicle)) {
     return fail(); // a face too steep to stand on is no ledge, or a body would climb it a step at a time
   }
@@ -549,6 +565,15 @@ const moveHorizontal = (ctx: MoveContext, axis: Axis, delta: number): void => {
     body.pos[axis] = blocked;
     body.vel[axis] = stopped;
   }
+};
+
+/** A horizontal move along x and then z, observing the ground between the two when both move. */
+const moveBothAxes = (ctx: MoveContext, dx: number, dz: number): void => {
+  moveHorizontal(ctx, 0, dx);
+  if (dx !== 0 && dz !== 0) {
+    ctx.observe?.();
+  }
+  moveHorizontal(ctx, 2, dz);
 };
 
 /** A horizontal move too small to matter, in blocks. */
@@ -604,12 +629,33 @@ const walkOverBlocks = (
   // Escaping a piece the body starts in is never held by it; every other piece still is.
   const startedIn = new Set(vehicles.overlapping(boxMin(body), boxMax(body)));
   const inAnother = () => vehicles.overlapping(boxMin(body), boxMax(body)).some((piece) => !startedIn.has(piece));
-  moveHorizontal(ctx, 0, dx);
-  moveHorizontal(ctx, 2, dz);
+  // The way between the two axes is reported only for a move that stands, not for one rolled back below.
+  let between: Vec3 | undefined;
+  const attempt: MoveContext = {
+    ...ctx,
+    observe: () => {
+      between = [...body.pos];
+    },
+  };
+  const move = (x: number, z: number): void => {
+    between = undefined;
+    moveBothAxes(attempt, x, z);
+  };
+  const accept = (): void => {
+    if (!between) {
+      return;
+    }
+    const end: Vec3 = [...body.pos];
+    [body.pos[0], body.pos[1], body.pos[2]] = between;
+    ctx.observe?.();
+    [body.pos[0], body.pos[1], body.pos[2]] = end;
+  };
+  move(dx, dz);
   const lifted = body.pos[1] !== from[1];
   const taken: Vec3 = [body.pos[0] - from[0], 0, body.pos[2] - from[2]];
   const contact = lifted ? undefined : sweepFrom(body, from, vehicles, taken);
   if (!(contact || inAnother())) {
+    accept();
     return first && { contact: first, rest: [rest[0] * (1 - share), rest[1] * (1 - share)] };
   }
   restore();
@@ -617,11 +663,12 @@ const walkOverBlocks = (
     return undefined;
   }
   const toContact = stopShare(contact, taken);
-  moveHorizontal(ctx, 0, taken[0] * toContact);
-  moveHorizontal(ctx, 2, taken[2] * toContact);
-  return inAnother()
-    ? restore()
-    : { contact, rest: [rest[0] - (body.pos[0] - from[0]), rest[1] - (body.pos[2] - from[2])] };
+  move(taken[0] * toContact, taken[2] * toContact);
+  if (inAnother()) {
+    return restore();
+  }
+  accept();
+  return { contact, rest: [rest[0] - (body.pos[0] - from[0]), rest[1] - (body.pos[2] - from[2])] };
 };
 
 /** The first piece the body meets moving by `displacement` from `at`, where the body is left standing. */
@@ -759,8 +806,7 @@ const walkSubstep = (ctx: MoveContext, shape: BodyShape | undefined, dx: number,
   if (vehicles) {
     walkAmongVehicles(ctx, vehicles, dx, dz);
   } else {
-    moveHorizontal(ctx, 0, dx);
-    moveHorizontal(ctx, 2, dz);
+    moveBothAxes(ctx, dx, dz);
   }
   if (body.onGround) {
     body.onGround = groundProbe(body, shape, ctx) || followsSlopeDown(body, from, ctx);
@@ -812,6 +858,34 @@ const fallSubstep = (ctx: MoveContext, h: number): boolean => {
   return true;
 };
 
+export const observeGroundEntries = (body: Body, isSolid: SolidAt, { slopes, onGroundEntry }: PhysicsParams) => {
+  if (!onGroundEntry) {
+    return;
+  }
+  const supportedCell = (): Vec3 | undefined => {
+    if (!body.onGround || body.buried) {
+      return undefined;
+    }
+    const [x, y, z] = body.pos.map(Math.floor) as Vec3;
+    if (isSolid(x, y - 1, z) && (body.pos[1] - y <= 2 * CONTACT_SKIN || slopes?.(x, y, z))) {
+      return [x, y, z];
+    }
+    // The leading edge can already rest on the upper block while the centre is still over the ramp.
+    if (slopes?.(x, y - 1, z) && body.pos[1] - y <= 2 * CONTACT_SKIN) {
+      return [x, y - 1, z];
+    }
+    return undefined;
+  };
+  let previous = supportedCell();
+  return () => {
+    const next = supportedCell();
+    if (next?.some((value, axis) => previous?.[axis] !== value)) {
+      onGroundEntry(next);
+    }
+    previous = next;
+  };
+};
+
 /** Applies gravity and velocity, returning downward terrain impact speed in blocks per second (zero without impact). */
 export const stepBody = (body: Body, dt: number, isSolid: SolidAt, params: PhysicsParams): number => {
   if (body.buried) {
@@ -822,6 +896,7 @@ export const stepBody = (body: Body, dt: number, isSolid: SolidAt, params: Physi
   const { shapeOf, terrainShapeOf, slopes } = params;
   const vehicles = vehiclesFor(body, params);
   const shape = shapeOf?.(body) ?? terrainShapeOf?.(body);
+  const observe = observeGroundEntries(body, isSolid, params);
   const wasGrounded = body.onGround;
   body.vel[1] -= params.gravity * dt;
   const largest = Math.max(...body.vel.map((v) => Math.abs(v * dt)));
@@ -842,6 +917,7 @@ export const stepBody = (body: Body, dt: number, isSolid: SolidAt, params: Physi
     clear,
     slopes,
     vehicles,
+    observe,
   };
   for (let i = 0; i < substeps; i++) {
     const downwardSpeed = -body.vel[1];
@@ -853,8 +929,11 @@ export const stepBody = (body: Body, dt: number, isSolid: SolidAt, params: Physi
     } else if (fallSubstep(ctx, h)) {
       landingSpeed = Math.max(landingSpeed, downwardSpeed);
     }
+    // A landing can leave its cell in the horizontal part of this same substep.
+    observe?.();
     ctx.grounded = params.braced === true || wasGrounded || body.onGround;
     walkSubstep(ctx, shape, body.vel[0] * h, body.vel[2] * h);
+    observe?.();
   }
   return landingSpeed;
 };
@@ -869,6 +948,7 @@ export const stepBodyHorizontal = (
     return;
   }
   const { dx, dz, isSolid, params } = movement;
+  const observe = observeGroundEntries(body, isSolid, params);
   const { shapeOf, terrainShapeOf, slopes } = params;
   const vehicles = vehiclesFor(body, params);
   const shape = shapeOf?.(body) ?? terrainShapeOf?.(body);
@@ -880,6 +960,7 @@ export const stepBodyHorizontal = (
       isSolid,
       stepHeight: params.stepHeight,
       grounded: body.onGround,
+      observe,
       bodies: params.obstacles ?? [],
       shapeOf,
       terrainShapeOf,
@@ -887,6 +968,7 @@ export const stepBodyHorizontal = (
       vehicles,
     };
     walkSubstep(ctx, shape, dx / substeps, dz / substeps);
+    observe?.();
   }
 };
 
@@ -958,6 +1040,7 @@ const separateOnOtherAxis = ({
 };
 
 interface PairContext extends CollisionContext {
+  afterPush?: ((body: Body) => void) | undefined;
   /** Whether the pair overlaps by its shapes or only by its boxes; pushes always clip by shape. */
   meetShapes: boolean;
 }
@@ -982,6 +1065,8 @@ const separatePair = (first: Body, second: Body, maxPushBlocks: number, collisio
   const direction = component === 0 ? 1 : Math.sign(component);
   const push = Math.min(overlap / 2, maxPushBlocks);
   const [firstMoved, secondMoved] = pushPairAlongAxis({ first, second, axis, direction, push, collision });
+  collision.afterPush?.(first);
+  collision.afterPush?.(second);
   if (firstMoved < push - CONTACT_SKIN || secondMoved < push - CONTACT_SKIN) {
     separateOnOtherAxis({
       first,
@@ -994,10 +1079,13 @@ const separatePair = (first: Body, second: Body, maxPushBlocks: number, collisio
       maxPushBlocks,
       collision,
     });
+    collision.afterPush?.(first);
+    collision.afterPush?.(second);
   }
 };
 
 interface Separation {
+  afterPush?: ((body: Body) => void) | undefined;
   dt: number;
   isSolid: SolidAt;
   blockSize: number;
@@ -1024,6 +1112,7 @@ export const separateBodyPair = ({
   shapeOf,
   terrainShapeOf,
   vehicles,
+  afterPush,
 }: Separation & { first: Body; second: Body }): void => {
   separatePair(first, second, dt / blockSize, {
     isSolid,
@@ -1032,6 +1121,7 @@ export const separateBodyPair = ({
     terrainShapeOf,
     vehicles,
     meetShapes: true,
+    afterPush,
   });
 };
 
@@ -1045,6 +1135,7 @@ export const separateBodies = ({
   shapeOf,
   terrainShapeOf,
   vehicles,
+  afterPush,
 }: Separation & { bodies: readonly Body[] }): void => {
   const clear: ClearCells = new Map();
   const collision: PairContext = {
@@ -1054,6 +1145,7 @@ export const separateBodies = ({
     terrainShapeOf,
     vehicles,
     meetShapes: false,
+    afterPush,
     clear,
   };
   for (let i = 0; i < bodies.length; i++) {

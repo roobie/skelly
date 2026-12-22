@@ -176,6 +176,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "mineral",
       "category": "tool",
       "description": "A small stone for honing a blade by hand.",
       "id": "whetstone",
@@ -268,6 +269,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "textile",
       "category": "tool",
       "disassembly": {
         "skill": "crafting",
@@ -300,6 +302,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "textile",
       "category": "tool",
       "description": "Thread, patches and needles for mending clothing.",
       "disassembly": {

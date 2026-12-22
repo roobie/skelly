@@ -3,6 +3,7 @@
  * part's mass, centre of mass, baked collision and datums. Loading places those in the vehicle frame.
  */
 
+import { type Indication, indicatingMotionError } from '@skelly/motion/indication';
 import { IDENTITY_RIGID, type Motion, reflection, transformMotion } from '@skelly/motion/motion';
 import { modelMassKg } from '@skelly/thing-core/mass';
 import type { ModelBox, ModelParts } from '@skelly/thing-core/schema';
@@ -70,6 +71,49 @@ const openingIssue = (registry: Registry, itemId: string): string | undefined =>
     return 'a part whose model opens needs an opening';
   }
   return !opens && item.vehicle?.opening ? 'only a part whose model opens has an opening' : undefined;
+};
+
+/** The capabilities of the pedals a driver presses, each posed from its model's `rest` stop to its `pressed` one. */
+export const PEDAL_CONTROLS = [
+  'clutch_control',
+  'brake_control',
+  'throttle_control',
+] as const satisfies readonly VehicleCapability[];
+
+export type PedalControl = (typeof PEDAL_CONTROLS)[number];
+
+/** A pedal works one control and its model moves from rest to pressed. */
+const controlIssue = (registry: Registry, itemId: string): string | undefined => {
+  const item = registry.items.get(itemId)!;
+  const model = item.model === undefined ? undefined : registry.models.get(item.model);
+  const pedals = PEDAL_CONTROLS.filter((control) => item.vehicle?.capabilities.includes(control));
+  if (pedals.length > 1) {
+    return `a pedal works one control, not ${pedals.join(' and ')}`;
+  }
+  const stops = model?.motion?.stops.map(({ name }) => name) ?? [];
+  return pedals.length === 1 && !(stops.includes('rest') && stops.includes('pressed'))
+    ? "a pedal's model moves from rest to pressed"
+    : undefined;
+};
+
+/**
+ * A model that shows a value turns about one pivot from rest to full scale. The model schema cannot see that, since it
+ * holds the motion and what it shows apart, so the fault is the model's and is reported on its motion.
+ */
+const gaugeIssues = (registry: Registry): VehicleIssue[] =>
+  [...registry.models.values()].flatMap(({ id, indicates, motion }): VehicleIssue[] => {
+    const message = indicates && (motion ? indicatingMotionError(motion) : 'a model that shows a value needs a motion');
+    return message ? [{ section: 'models', id, path: '.motion', message }] : [];
+  });
+
+/** Whether a part's model moves as what the part is for needs: to open or to work a control. */
+const motionIssues = (registry: Registry, itemId: string): PathIssue[] => {
+  const opening = openingIssue(registry, itemId);
+  const control = controlIssue(registry, itemId);
+  return [
+    ...(opening ? [['.vehicle.opening', opening] as const] : []),
+    ...(control ? [['.vehicle.capabilities', control] as const] : []),
+  ];
 };
 
 const ratingIssue = ({
@@ -301,11 +345,46 @@ const fittingIssues = (registry: Registry, fittings: readonly VehicleFittingDef[
     return [[`.fittings[${i}].behind`, `no other fitting "${behind}" that opens`]];
   }),
   ...openingIssues(registry, fittings),
+  ...wayInIssues(registry, fittings),
 ];
 
 /**
- * A fitting binds exactly the openings its part's model declares, each to another fitting that opens or to null for a
- * side open by design, and no closure shuts two openings; see `packages/skelly-assets/docs/decisions/0028-vehicle-openings.md`.
+ * A way in belongs to a seat and names openings the build has, each once, that only parts a body enters by shut. That
+ * the owner binds each of its openings is `openingIssues`' rule.
+ */
+const wayInIssues = (registry: Registry, fittings: readonly VehicleFittingDef[]): PathIssue[] =>
+  fittings.flatMap(({ part, wayIn }, i): PathIssue[] => {
+    if (wayIn === undefined) {
+      return [];
+    }
+    const path = `.fittings[${i}].wayIn`;
+    if (!registry.items.get(part)?.vehicle?.capabilities.includes('seat')) {
+      return [[path, 'only a seat has a way in']];
+    }
+    const named = new Set<string>();
+    return wayIn.flatMap(({ owner, opening }, j): PathIssue[] => {
+      const holder = fittings.find((other) => other.id === owner);
+      const model = registry.models.get(registry.items.get(holder?.part ?? '')?.model ?? '');
+      if (!(holder && model?.openings?.some(({ id }) => id === opening))) {
+        return [[`${path}[${j}]`, `no fitting "${owner}" with an opening "${opening}"`]];
+      }
+      if (named.has(`${owner}/${opening}`)) {
+        return [[`${path}[${j}]`, `opening "${opening}" of "${owner}" is passed twice`]];
+      }
+      named.add(`${owner}/${opening}`);
+      return (holder.openings?.[opening] ?? []).flatMap((closureId): PathIssue[] => {
+        const closure = fittings.find((other) => other.id === closureId);
+        return registry.items.get(closure?.part ?? '')?.vehicle?.capabilities.includes('entry')
+          ? []
+          : [[`${path}[${j}]`, `closure "${closureId}" is not a part a body enters by`]];
+      });
+    });
+  });
+
+/**
+ * A fitting binds exactly the openings its part's model declares, each to other fittings that open or to null for a
+ * side open by design, and no closure fitting shuts two openings; see
+ * `packages/skelly-assets/docs/decisions/0028-vehicle-openings.md`.
  */
 const openingIssues = (registry: Registry, fittings: readonly VehicleFittingDef[]): PathIssue[] => {
   const bound = new Set<string>();
@@ -318,22 +397,24 @@ const openingIssues = (registry: Registry, fittings: readonly VehicleFittingDef[
       ...declared
         .filter((port) => !(port in openings))
         .map((port): PathIssue => [path, `opening "${port}" of part "${part}" is bound to no closure`]),
-      ...Object.entries(openings).flatMap(([port, closureId]): PathIssue[] => {
+      ...Object.entries(openings).flatMap(([port, closureIds]): PathIssue[] => {
         if (!declared.includes(port)) {
           return [[`${path}.${port}`, `part "${part}" has no opening "${port}"`]];
         }
-        if (closureId === null) {
+        return (closureIds ?? []).flatMap((closureId, j): PathIssue[] => {
+          const closure = fittings.find((other) => other.id === closureId);
+          if (!(closure && closure.id !== id && registry.items.get(closure.part)?.vehicle?.opening)) {
+            return [[`${path}.${port}`, `no other fitting "${closureId}" that opens`]];
+          }
+          if (closureIds?.indexOf(closureId) !== j) {
+            return [[`${path}.${port}`, `closure "${closureId}" is listed twice`]];
+          }
+          if (bound.has(closureId)) {
+            return [[`${path}.${port}`, `closure "${closureId}" already shuts another opening`]];
+          }
+          bound.add(closureId);
           return [];
-        }
-        const closure = fittings.find((other) => other.id === closureId);
-        if (!(closure && closure.id !== id && registry.items.get(closure.part)?.vehicle?.opening)) {
-          return [[`${path}.${port}`, `no other fitting "${closureId}" that opens`]];
-        }
-        if (bound.has(closureId)) {
-          return [[`${path}.${port}`, `closure "${closureId}" already shuts another opening`]];
-        }
-        bound.add(closureId);
-        return [];
+        });
       }),
     ];
   });
@@ -526,7 +607,8 @@ export const partMoves = (registry: Registry, part: string): boolean => {
 };
 
 /**
- * Parts without exported physics, a lift rating or, when they open, an opening; blueprints with broken references, supports or bracing;
+ * Parts without exported physics, a lift rating or, when they open, an opening; pedals and gauge models that cannot
+ * move as they work; blueprints with broken references, supports or bracing;
  * spinning fittings that cannot roll, cargo spaces off their free floor, and parts inside a cargo space.
  */
 export const vehicleContentIssues = (registry: Registry): VehicleIssue[] => {
@@ -540,21 +622,20 @@ export const vehicleContentIssues = (registry: Registry): VehicleIssue[] => {
     if (item.vehicle && (message || !registry.models.get(item.model!)?.parts)) {
       unsound.add(item.id);
     }
-    const opening = item.vehicle && openingIssue(registry, item.id);
-    if (opening) {
-      issues.push({ section: 'items', id: item.id, path: '.vehicle.opening', message: opening });
-    }
     if (item.vehicle) {
       issues.push(
-        ...partMetadataIssues(item.vehicle, registry).map(([path, problem]) => ({
-          section: 'items' as const,
-          id: item.id,
-          path,
-          message: problem,
-        })),
+        ...[...motionIssues(registry, item.id), ...partMetadataIssues(item.vehicle, registry)].map(
+          ([path, problem]) => ({
+            section: 'items' as const,
+            id: item.id,
+            path,
+            message: problem,
+          }),
+        ),
       );
     }
   }
+  issues.push(...gaugeIssues(registry));
   const cellMetres = claimed(registry.inventory, 'player')?.cellMetres;
   for (const blueprint of registry.vehicleBlueprints.values()) {
     const { id } = blueprint;
@@ -579,6 +660,8 @@ export interface PlacedFitting {
   readonly datums: Readonly<Record<string, Vec3>>;
   /** How it moves from rest to its stop, in the vehicle frame; absent for a fitting that stays put. */
   readonly motion?: Motion;
+  /** What its motion shows, such as a needle's speed; absent for a part that shows nothing. */
+  readonly indicates?: Indication;
   /** The voxel lattice its drawn collision lies on: planes `grain` metres apart through `origin`. */
   readonly lattice?: { readonly grain: number; readonly origin: Vec3 };
   readonly addon?: NonNullable<NonNullable<ItemDef['vehicle']>['addon']>;
@@ -749,6 +832,7 @@ export const placeFitting = (registry: Registry, fitting: VehicleFittingDef): Pl
       Object.entries(model.anchors ?? {}).map(([id, point]) => [id, place(fitting, grow(point))]),
     ),
     ...(model.motion ? { motion: placeMotion(fitting, model.motion) } : {}),
+    ...(model.indicates ? { indicates: model.indicates } : {}),
     ...(cells && space ? { cargo: { cells, grid: cargoGrid(cells, space) } } : {}),
   };
 };

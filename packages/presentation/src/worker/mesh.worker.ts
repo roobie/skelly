@@ -51,6 +51,7 @@ globalThis.onmessage = ({ data: msg }: MessageEvent<ToMesher>) => {
       mesh.colors.buffer,
       mesh.patterns.buffer,
       mesh.weatherable.buffer,
+      mesh.blend.buffer,
       mesh.occlusion.buffer,
       mesh.indices.buffer,
     ],

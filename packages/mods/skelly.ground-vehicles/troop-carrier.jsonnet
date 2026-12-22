@@ -94,6 +94,9 @@ local apcSupports = {
       gearbox: { from: 'engine' },
       axle_2: { from: 'gearbox', output: 'front' },
       axle_3: { from: 'gearbox', output: 'rear' },
-    }, parts={ gearbox: 'gearbox_heavy_automatic_4wd' }) },
+    }, parts={ gearbox: 'gearbox_heavy_automatic_4wd' }, wayIn={
+      driver_seat: vehicles.through('roof', 'driver_hatch'),
+      bench: vehicles.through('rear', 'ramp'),
+    }) },
   ],
 }))

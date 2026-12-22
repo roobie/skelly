@@ -1,5 +1,5 @@
 import type { Vec3 } from './coords.ts';
-import type { WorldBox } from './plantInstruments.ts';
+import type { WorldBox } from './powerInstruments.ts';
 
 export interface RayHit {
   block: Vec3;

@@ -4546,6 +4546,10 @@
         "movementAccelerationMetresPerSimSecondSquared": 4
       },
       "name": "Amalgam",
+      "outfitBag": {
+        "max": 5,
+        "min": 1
+      },
       "regions": {
         "core.trunk": 1200,
         "member.head": 30,
@@ -4621,7 +4625,7 @@
         "wanderMetresPerSimSecond": 0.125
       },
       "stepLength": 0.59999999999999998,
-      "wearSlots": ["head", "eyes", "shoulder", "torso", "vest", "hands", "legs", "feet", "back", "waist"]
+      "wearSlots": []
     },
     {
       "abilities": ["acidSpit"],

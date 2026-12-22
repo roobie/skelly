@@ -88,6 +88,17 @@ export const polylineDistanceAt = (x, z, points) => {
  */
 export const polylineDistance = ([x, z], points) => polylineDistanceAt(x, z, points);
 
+/**
+ * How far a point is from a feature in units of its width or radii: the weight is gone at 1.
+ * @param {TerrainFeature} feature
+ * @param {number} x
+ * @param {number} z
+ */
+const featureDistance = (feature, x, z) =>
+  feature.kind === 'ridge' || feature.kind === 'valley'
+    ? polylineDistance([x, z], feature.points) / feature.width
+    : Math.hypot((x - feature.centre[0]) / feature.radii[0], (z - feature.centre[1]) / feature.radii[1]);
+
 // Overlapping rises take the highest and overlapping cuts of one kind the deepest, so crossing valleys do not dig
 // twice. A basin's cut adds to a valley's, so a pond hollows a valley floor, and both cut into a rise, so a basin on a
 // hill flank cuts a tarn.
@@ -101,10 +112,7 @@ export const profileHeight = (layout, x, z) => {
   let channel = 0;
   let hollow = 0;
   for (const feature of layout.terrain) {
-    const distance =
-      feature.kind === 'ridge' || feature.kind === 'valley'
-        ? polylineDistance([x, z], feature.points) / feature.width
-        : Math.hypot((x - feature.centre[0]) / feature.radii[0], (z - feature.centre[1]) / feature.radii[1]);
+    const distance = featureDistance(feature, x, z);
     const weight = 1 - smoothstep(Math.min(1, distance));
     if (feature.kind === 'basin') {
       hollow = Math.max(hollow, feature.depth * weight);
@@ -115,6 +123,50 @@ export const profileHeight = (layout, x, z) => {
     }
   }
   return layout.ground + rise - channel - hollow;
+};
+
+/**
+ * A bound on how many metres of height `profileHeight` changes per metre travelled, in any direction, anywhere within
+ * `reach` metres of (x, z). A feature's weight falls with a smoothstep of its normalised distance, which changes by at
+ * most one unit per width or smaller radius travelled, and steepest in the middle of that fall; the profile adds the
+ * highest rise to the ground and takes the deepest valley and the deepest basin from it, so the steepest feature of
+ * each kind bounds the sum.
+ * @param {readonly TerrainFeature[]} terrain
+ * @param {number} x
+ * @param {number} z
+ * @param {number} reach
+ */
+export const profileSlopeBound = (terrain, x, z, reach) => {
+  let rise = 0;
+  let channel = 0;
+  let hollow = 0;
+  for (const feature of terrain) {
+    const unit =
+      feature.kind === 'ridge' || feature.kind === 'valley'
+        ? feature.width
+        : Math.min(feature.radii[0], feature.radii[1]);
+    const distance = featureDistance(feature, x, z);
+    const near = Math.max(0, distance - reach / unit);
+    const far = Math.min(1, distance + reach / unit);
+    if (near >= 1) {
+      continue;
+    }
+    const steepest = Math.min(Math.max(0.5, near), far);
+    const slope =
+      (6 *
+        steepest *
+        (1 - steepest) *
+        Math.abs(feature.kind === 'ridge' || feature.kind === 'hill' ? feature.rise : feature.depth)) /
+      unit;
+    if (feature.kind === 'ridge' || feature.kind === 'hill') {
+      rise = Math.max(rise, slope);
+    } else if (feature.kind === 'valley') {
+      channel = Math.max(channel, slope);
+    } else {
+      hollow = Math.max(hollow, slope);
+    }
+  }
+  return rise + channel + hollow;
 };
 
 /**
@@ -246,13 +298,13 @@ const voxelCentre = (x, z) => [(Math.floor(x * 2) + 0.5) / 2, (Math.floor(z * 2)
 export const standingHeight = (layout, lots, x, z) =>
   Math.round(layoutHeight(layout, lots, voxelCentre(x, z), layout.ground) * 2) / 2 + 0.5;
 
-/** @typedef {{ bounds: Rect; ground: number; terrain: TerrainFeature[]; lots: GroundLot[] }} GroundColumn */
+/** @typedef {{ bounds: Rect; ground: number; terrain: TerrainFeature[]; lots: GroundLot[]; yards: Rect[] }} GroundColumn */
 
 /**
  * The profile and layout height of a site, each column reading only the features and lots that reach it, so a sample
  * costs what is near it rather than every landform and lot of the site. Columns are squares of `span` metres. Lots are
  * read in key order, so the answer does not depend on the order buildings were listed in.
- * @param {BoundedProfile} layout
+ * @param {BoundedProfile & { yards?: readonly Rect[] | undefined }} layout
  * @param {readonly GroundLot[]} lots
  * @param {number} span
  */
@@ -260,7 +312,7 @@ export const groundIndex = (layout, lots, span) => {
   /** @type {Map<number, Map<number, GroundColumn>>} */
   const columns = new Map();
   /** @type {GroundColumn} */
-  const open = { bounds: layout.bounds, ground: layout.ground, terrain: [], lots: [] };
+  const open = { bounds: layout.bounds, ground: layout.ground, terrain: [], lots: [], yards: [] };
   /**
    * @param {Rect} reach
    * @param {(column: GroundColumn) => void} add
@@ -275,7 +327,7 @@ export const groundIndex = (layout, lots, span) => {
       for (let cz = Math.floor(reach.z0 / span); cz <= Math.floor(reach.z1 / span); cz++) {
         let column = row.get(cz);
         if (!column) {
-          column = { bounds: layout.bounds, ground: layout.ground, terrain: [], lots: [] };
+          column = { bounds: layout.bounds, ground: layout.ground, terrain: [], lots: [], yards: [] };
           row.set(cz, column);
         }
         add(column);
@@ -284,6 +336,9 @@ export const groundIndex = (layout, lots, span) => {
   };
   for (const feature of layout.terrain) {
     each(featureReach(feature), (column) => column.terrain.push(feature));
+  }
+  for (const yard of layout.yards || []) {
+    each(yard, (column) => column.yards.push(yard));
   }
   // A cell-centre distance reaches a quarter metre past the rectangle, so the reach keeps a margin.
   const lotReach = LOT_REACH_M + 1;
@@ -311,6 +366,17 @@ export const groundIndex = (layout, lots, span) => {
      * @param {number} z
      */
     profile: (x, z) => profileHeight(at(x, z), x, z),
+    /**
+     * @param {number} x
+     * @param {number} z
+     */
+    onPlot: (x, z) => {
+      const column = at(x, z);
+      return (
+        column.yards.some((r) => x >= r.x0 && x < r.x1 && z >= r.z0 && z < r.z1) ||
+        column.lots.some((lot) => lotBlendDistance(lot.rect, x, z) === 0)
+      );
+    },
     /**
      * @param {Point} point
      * @param {number} natural

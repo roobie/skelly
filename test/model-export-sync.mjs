@@ -5,6 +5,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { namedNodes } from '@skelly/presentation/render';
 import { packFileBytes, packFileOrigin, readAvailablePacks } from '../packages/deadvox/tools/readBundledPacks.ts';
+import { evaluateJsonnet } from '../packages/skelly-assets/tools/jsonnet/index.mjs';
 
 /**
  * @typedef {import('@skelly/engine/packs').PackInput} PackInput
@@ -211,17 +212,74 @@ export const assertPinnedRow = ({ pack, row, glb, modelEntry, loaded }) => {
 };
 
 /**
- * Every mesh is voxelised on its recipe row's class. The pinned output does not carry the class, so `voxel` comes from
- * the producer's recipe at the same pin.
- * @param {{ id: string, glb: Buffer, voxel: { grain?: number, detailGrain?: number } | undefined }} voxelized
+ * The parts each of the catalogue rows `ids` marks smooth at the pin, which the thing export tags `SMOOTH` and draws
+ * unvoxelized. They come from the producer's source rows, not from the export: an export that dropped every grain
+ * would otherwise look like one that draws every part smooth. Only the row files that hold `ids` are evaluated, since
+ * the whole catalogue takes most of a minute.
+ * @param {ReadonlySet<string>} ids
+ * @returns {Map<string, string[]>}
  */
-export const assertVoxelized = ({ id, glb, voxel }) => {
+export const readSmoothParts = (ids) => {
+  /** @type {Record<string, string[]>} */
+  const idsByFile = JSON.parse(
+    evaluateJsonnet(
+      `local heads = import 'models/catalogue/heads.libsonnet'; { [path]: [row.id for row in heads[path]] for path in std.objectFields(heads) }`,
+    ),
+  );
+  const catalogued = new Set(Object.values(idsByFile).flat());
+  assert.deepEqual(
+    [...ids].filter((id) => !catalogued.has(id)),
+    [],
+    'every row read for smooth parts is a catalogue row',
+  );
+  const imports = Object.keys(idsByFile)
+    .filter((path) => idsByFile[path]?.some((id) => ids.has(id)))
+    .map((path) => `import ${JSON.stringify(path)}`);
+  const wanted = JSON.stringify(Object.fromEntries([...ids].map((id) => [id, true])));
+  return new Map(
+    Object.entries(
+      JSON.parse(
+        evaluateJsonnet(
+          `local wanted = ${wanted}; { [row.id]: [part.id for part in row.parts if std.get(part, 'smooth', false)] for row in std.flattenArrays([${imports.join(', ')}]) if std.objectHas(wanted, row.id) }`,
+        ),
+      ),
+    ),
+  );
+};
+
+/**
+ * Every mesh is voxelised on its recipe row's class, but for the `smooth` parts, whose meshes carry no grain. The
+ * pinned output carries neither the class nor which parts are smooth, so `voxel` comes from the producer's recipe and
+ * `smooth` from `readSmoothParts`, both at the same pin.
+ * @param {{
+ *   id: string,
+ *   glb: Buffer,
+ *   voxel: { grain?: number, detailGrain?: number } | undefined,
+ *   parts: ModelDef['parts'],
+ *   smooth: readonly string[],
+ * }} voxelized
+ */
+export const assertVoxelized = ({ id, glb, voxel, parts, smooth }) => {
   assert.ok(voxel, `${id}: no recipe row`);
   const grains = [voxel.grain, voxel.detailGrain].filter((grain) => grain !== undefined);
-  const primitives = glbJson(Buffer.from(glb)).meshes.flatMap((mesh) => mesh.primitives);
+  const json = glbJson(Buffer.from(glb));
+  const smoothNodes = new Set(
+    smooth.map((part) => {
+      const node = parts?.[part]?.node;
+      assert.ok(node, `${id}: smooth part ${part} is not an exported part`);
+      return node;
+    }),
+  );
+  const smoothMeshes = new Set(json.nodes.filter(({ name }) => smoothNodes.has(name ?? '')).map(({ mesh }) => mesh));
+  const primitives = json.meshes.flatMap((mesh, index) =>
+    mesh.primitives.map(({ extras }) => ({ grain: extras?.voxelGrain, drawnSmooth: smoothMeshes.has(index) })),
+  );
   assert.ok(primitives.length > 0, `${id}: no meshes`);
-  for (const { extras } of primitives) {
-    const grain = extras?.voxelGrain;
-    assert.ok(grain !== undefined && grains.includes(grain), `${id}: a mesh is not voxelized on the row's class`);
+  for (const { grain, drawnSmooth } of primitives) {
+    if (drawnSmooth) {
+      assert.equal(grain, undefined, `${id}: a smooth part's mesh is voxelized`);
+    } else {
+      assert.ok(grain !== undefined && grains.includes(grain), `${id}: a mesh is not voxelized on the row's class`);
+    }
   }
 };

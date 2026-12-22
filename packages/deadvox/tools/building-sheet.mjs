@@ -6,7 +6,7 @@
 // buildings and sites, drawn by the game's own page and renderer.
 //
 //   node tools/building-sheet.mjs <id>... [--start <start id> | --style <map style>] [--variant <slot>=<choice>]...
-//     [--seed <n>] [--out <dir>] [--size WxH] [--gpu]
+//     [--seed <n>] [--out <dir>] [--size WxH]
 //
 // An id names a template, an assembly or a layout. A template or assembly stands alone on flat ground at noon, or
 // with --start is drawn at every placement of it on that start's site. A layout is drawn whole and then placement
@@ -15,8 +15,7 @@
 // drawing at a seed that draws it; only a layout site, or a lone building, takes it. --seed draws at that seed, or
 // with --variant starts the search there; without it a lone building or a layout draws at the sheet's own seed and
 // a start at its own. Each id's sheets land in <out>/<id>; the default --out is test-results/building-sheets.
-// Several ids share one browser. --gpu draws on the host's GPU instead of SwiftShader. Why:
-// `docs/building-sheet.md`.
+// Several ids share one browser, on the host's GPU when it has one. Why: `docs/building-sheet.md`.
 //
 // One-time per host: `npx playwright install chromium`.
 
@@ -26,11 +25,11 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { checkSheetRequest, parseVariants, renderBuildingSheet, STAGE } from '../test/browser/buildingSheet.mjs';
 import { launchChromium } from '../test/browser/chromium.mjs';
-import { hostGpuArgs } from '../test/browser/stage-mode.mjs';
 import { createStageServer, listeningPort } from '../test/browser/stageServer.mjs';
+import { launchLookBrowser } from './lookBrowser.mjs';
 
 const USAGE =
-  'usage: node tools/building-sheet.mjs <id>... [--start <start id> | --style <map style>] [--variant <slot>=<choice>]... [--seed <n>] [--out <dir>] [--size WxH] [--gpu]';
+  'usage: node tools/building-sheet.mjs <id>... [--start <start id> | --style <map style>] [--variant <slot>=<choice>]... [--seed <n>] [--out <dir>] [--size WxH]';
 const projectRoot = fileURLToPath(new URL('..', import.meta.url));
 
 /** @type {(message: string) => never} */
@@ -48,7 +47,6 @@ const { values, positionals: ids } = parseArgs({
     seed: { type: 'string' },
     out: { type: 'string', default: resolve(projectRoot, 'test-results/building-sheets') },
     size: { type: 'string', default: '1280x720' },
-    gpu: { type: 'boolean', default: false },
   },
 });
 if (ids.length === 0) {
@@ -88,10 +86,9 @@ const vite = await createStageServer({
 let browser;
 try {
   await vite.listen();
-  browser = await launchChromium(STAGE, {
-    headless: true,
-    args: ['--enable-webgl', ...(values.gpu ? hostGpuArgs : [])],
-  });
+  browser = await launchLookBrowser((graphics) =>
+    launchChromium(STAGE, { headless: true, args: ['--enable-webgl', ...graphics] }),
+  );
   const origin = `http://127.0.0.1:${listeningPort(vite)}`;
   for (const id of ids) {
     const files = await renderBuildingSheet(browser, origin, {

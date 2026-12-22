@@ -24,7 +24,8 @@ local item = rows.item, table = rows.table, nothing = rows.nothing;
     {
       id: 'site_fuel_stock', rolls: [1, 3],
       entries: [
-        item('jerry_can', 3), item('gas_canister', 3), item('lamp_oil', 3), item('road_flare', 2, count=[1, 3]),
+        item('jerry_can', 3), item('diesel_can', 3), item('gas_canister', 3), item('lamp_oil', 3),
+        item('road_flare', 2, count=[1, 3]),
         item('lighter', 1), item('matches', 1), item('rag', 2, count=[1, 3]), nothing(3),
       ],
     },

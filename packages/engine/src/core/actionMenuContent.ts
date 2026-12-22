@@ -11,8 +11,8 @@ export const ACTION_MENU_ACTIONS = {
   cell: ['cut', 'repair', 'take_apart'],
   /** What a hold offers on an actor that cannot resist; a tap searches it. */
   body: ['finish-off', 'dismember'],
-  /** A vehicle part's held actions, besides the tap's: a seat's is getting in. */
-  vehicle: ['get_in'],
+  /** A vehicle part's held actions, besides the tap's: a seat's is getting in, a fuel tank's are pouring. */
+  vehicle: ['get_in', 'pourIn', 'drawOut'],
   /** What a hold offers on an item in the world with more than wielding to it, such as pulling a placed charge's pin; a tap pockets it. */
   item: ['wield', 'pull-pin'],
   held: ['own', 'sharpen', 'open-can', 'magazine:strip', 'consumable:unload', 'continue-work', 'treat', 'place'],

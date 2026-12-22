@@ -15,6 +15,7 @@ import { copy } from './actorState.ts';
 import type { ActorDef } from './content.ts';
 import type { Vec3 } from './coords.ts';
 import type { DayPhase } from './dayPhase.ts';
+import { type GlassMemory, type GlassPulse, heardGlass } from './glassHearing.ts';
 import { reaches } from './illumination.ts';
 import { type LightSpot, lightSpotOf } from './lightMemory.ts';
 import { lightSenseRangeScale, lightSkyPoint } from './lights.ts';
@@ -201,6 +202,40 @@ export const surerTier = (a: HearingTier, b: HearingTier): boolean => tierRank[a
 /** Ranks heard sounds so the surer one wins: near before far, then the nearer source. */
 export const surerHearing = (a: SoundHearing, b: SoundHearing): number =>
   tierRank[a.tier] - tierRank[b.tier] || a.distanceMetres - b.distanceMetres;
+
+export const hearPulses = (
+  input: Omit<VocalNoiseInput, 'noise'>,
+  { listener, memory }: { listener: number; memory: GlassMemory },
+  pulses: readonly GlassPulse[] | undefined,
+  voice: VocalNoise | undefined,
+) => {
+  if ((pulses?.length ?? 0) === 0 && memory.places.length === 0) {
+    if (!voice) {
+      return;
+    }
+    const heard = hearVocalNoise({ ...input, noise: voice });
+    return heard && { ...heard, radiusMetres: voice.radiusMetres, glass: undefined };
+  }
+  const hears = (source: SoundSource) => soundTier({ ...input, source });
+  const hearing = voice && voice.expiresAt >= input.time ? hears(voice) : undefined;
+  let best: { source: VocalNoise; hearing: SoundHearing; glass: GlassPulse | undefined } | undefined =
+    voice && hearing ? { source: voice, hearing, glass: undefined } : undefined;
+  for (const candidate of heardGlass(memory, pulses, { nowSimSeconds: input.time, listener }, hears)) {
+    if (!best || surerHearing(candidate.hearing, best.hearing) < 0) {
+      best = { ...candidate, glass: candidate.source };
+    }
+  }
+  if (!best) {
+    return;
+  }
+  const { tier } = best.hearing;
+  return {
+    tier,
+    target: heardTarget({ ...input, source: best.source, tier }),
+    radiusMetres: best.source.radiusMetres,
+    glass: best.glass,
+  };
+};
 
 /** A player sound is heard like any world sound until it expires. */
 export const hearVocalNoise = ({ noise, time, ...input }: VocalNoiseInput): HeardNoise | undefined =>

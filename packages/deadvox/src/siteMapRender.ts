@@ -21,6 +21,7 @@ import {
   siteMapWorldToRaster,
   topSolidAtOrBelow,
 } from '@skelly/presentation/siteMap';
+import { coverSwatches, type MapCover, onLayout } from './siteMapCover.ts';
 import { type SiteMapModel, siteMapGrid } from './siteMapModel.ts';
 
 interface RasterMap {
@@ -103,6 +104,96 @@ const takeArrived = (jobs: TerrainJobs, waiting: readonly Column[], visit: Colum
   });
 
 const nextFrame = (): Promise<void> => new Promise((resolve) => requestAnimationFrame(() => resolve()));
+
+type CoverFrame = Pick<SiteMapModel, 'width' | 'height' | 'bounds'>;
+
+const markAxis = (low: number, high: number, origin: number, cells: number) => {
+  const first = Math.max(0, Math.ceil((low - origin) / BLOCK_SIZE - 0.5));
+  const end = Math.min(cells, Math.ceil((high - origin) / BLOCK_SIZE - 0.5));
+  const span = end - first;
+  const count = span > 0 ? Math.max(1, Math.round((span * BLOCK_SIZE) / 8)) : 0;
+  return { first, end, count, centre: (i: number) => first + Math.floor(((i + 0.5) * span) / count) };
+};
+
+// A dot stays visible when the map is fitted, but the gaps between dots never claim a class boundary.
+const sampleMarks = async (
+  model: CoverFrame,
+  cover: MapCover,
+  signal: AbortSignal,
+  paint: (cell: number, profile: string | undefined, alpha: number) => void,
+) => {
+  const { bounds } = cover;
+  const grid = siteMapGrid(model);
+  const cols = markAxis(bounds.x0, bounds.x1, grid.originX, model.width);
+  const rows = markAxis(bounds.z0, bounds.z1, grid.originZ, model.height);
+  const radius = 4;
+  await processInFrames(
+    cols.count * rows.count,
+    1024,
+    (index) => {
+      const col = cols.centre(index % cols.count);
+      const row = rows.centre(Math.floor(index / cols.count));
+      const { x, z } = siteMapRasterToWorld(col + 0.5, row + 0.5, grid);
+      const profile = cover.classAt(x, z);
+      for (let j = Math.max(rows.first, row - radius); j < Math.min(rows.end, row + radius + 1); j++) {
+        for (let i = Math.max(cols.first, col - radius); i < Math.min(cols.end, col + radius + 1); i++) {
+          if ((i - col) ** 2 + (j - row) ** 2 <= radius ** 2) {
+            paint(j * model.width + i, profile, 220);
+          }
+        }
+      }
+    },
+    { signal },
+  );
+};
+
+export const renderCover = async (
+  model: CoverFrame,
+  cover: MapCover,
+  signal: AbortSignal,
+  progress: (canvas: HTMLCanvasElement, percent: number) => void,
+) => {
+  const { width, height } = model;
+  const grid = siteMapGrid(model);
+  const colours = new Map(coverSwatches(cover).map(({ profile, rgb }) => [profile, rgb]));
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d')!;
+  const image = ctx.createImageData(width, height);
+  const paint = (cell: number, profile: string | undefined, alpha: number) => {
+    image.data.set(colours.get(profile)!, cell * 4);
+    image.data[cell * 4 + 3] = alpha;
+  };
+  await sampleMarks(model, cover, signal, paint);
+  ctx.putImageData(image, 0, 0, 0, 0, width, height);
+  progress(canvas, 0);
+  const cells = width * height;
+  let published = 0;
+  await processInFrames(
+    cells,
+    1024,
+    (cell) => {
+      const { x, z } = siteMapRasterToWorld((cell % width) + 0.5, Math.floor(cell / width) + 0.5, grid);
+      if (!onLayout(cover, x, z)) {
+        return;
+      }
+      paint(cell, cover.classAt(x, z), 155);
+    },
+    {
+      signal,
+      progress: (completed) => {
+        const rows = Math.floor(completed / width);
+        if (rows === height || rows - published >= height / 100) {
+          ctx.putImageData(image, 0, 0, 0, published, width, rows - published);
+          published = rows;
+          progress(canvas, Math.floor((100 * rows) / height));
+        }
+      },
+    },
+  );
+  return canvas;
+};
 
 /** Folds in what has arrived each frame and asks for the rest, until every column is in or the render is aborted. */
 const pumpColumns = async (jobs: TerrainJobs, waiting: readonly Column[], request: ColumnRequest): Promise<void> => {
@@ -333,7 +424,7 @@ export const renderMap = async (options: RenderOptions): Promise<MapRender> => {
   const shading = {
     shades: hillshade(buffers.heights, model.width, model.height, BLOCK_SIZE),
     colors: blockColors(model.content.registry),
-    liquids: model.content.registry.blocks.map((block) => block.liquid === true),
+    liquids: model.content.registry.blocks.map((block) => Boolean(block.liquid)),
   };
   const topographic = makeRaster(model, buffers, 'topographic', { ...shading, baseline: ceilingY === undefined });
   const satellite = makeRaster(model, buffers, 'satellite', { ...shading, baseline: false });

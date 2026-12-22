@@ -15,6 +15,7 @@
       "pattern": "noise",
       "rampLength": 8,
       "slopesFrom": "any",
+      "softEdge": true,
       "solid": true,
       "weatherable": false
     },
@@ -37,6 +38,96 @@
       "weatherable": false
     },
     {
+      "color": "#4c4634",
+      "drops": {
+        "brass_case": "brass_case_9mm_on_dirt",
+        "default": "item_drop_wood"
+      },
+      "footsteps": {
+        "player": "footstep_heather"
+      },
+      "id": "heather",
+      "material": "soil",
+      "name": "Heather",
+      "pattern": "heather",
+      "patternColors": {
+        "bloom": "#86607c",
+        "gap": "#2c2820",
+        "green": "#5a6438",
+        "stem": "#4c4634"
+      },
+      "patternValues": {
+        "bloom": 0.55000000000000004
+      },
+      "rampLength": 8,
+      "slopesFrom": "any",
+      "softEdge": true,
+      "solid": true,
+      "weatherable": false
+    },
+    {
+      "color": "#4c4634",
+      "drops": {
+        "brass_case": "brass_case_9mm_on_dirt",
+        "default": "item_drop_wood"
+      },
+      "footsteps": {
+        "player": "footstep_heather"
+      },
+      "id": "rock_heather",
+      "material": "soil",
+      "name": "Heather on rock",
+      "pattern": "heather",
+      "patternColors": {
+        "bloom": "#86607c",
+        "gap": "#2c2820",
+        "green": "#5a6438",
+        "stem": "#4c4634"
+      },
+      "patternValues": {
+        "bloom": 0.55000000000000004
+      },
+      "softEdge": true,
+      "solid": true,
+      "weatherable": false
+    },
+    {
+      "color": "#5b8c3a",
+      "drops": {
+        "brass_case": "brass_case_9mm_on_dirt",
+        "default": "item_drop_wood"
+      },
+      "footsteps": {
+        "player": "footstep_grass"
+      },
+      "id": "rock_grass",
+      "material": "soil",
+      "name": "Grass on rock",
+      "pattern": "noise",
+      "softEdge": true,
+      "solid": true,
+      "weatherable": false
+    },
+    {
+      "color": "#514134",
+      "drops": {
+        "brass_case": "brass_case_9mm_on_dirt",
+        "default": "item_drop_wood"
+      },
+      "footsteps": {
+        "player": "footstep_wet_mud"
+      },
+      "id": "mud",
+      "material": "soil",
+      "name": "Mud",
+      "pattern": "noise",
+      "rampLength": 8,
+      "slopesFrom": "any",
+      "softEdge": true,
+      "solid": true,
+      "weatherable": false
+    },
+    {
       "color": "#8a8d91",
       "drops": {
         "brass_case": "brass_case_9mm_on_concrete",
@@ -53,7 +144,7 @@
       "weatherable": true
     },
     {
-      "color": "#8a8d91",
+      "color": "#7f8488",
       "drops": {
         "brass_case": "brass_case_9mm_on_concrete",
         "default": "item_drop_wood"
@@ -64,7 +155,40 @@
       "id": "rock",
       "material": "masonry",
       "name": "Natural stone",
-      "pattern": "rough",
+      "pattern": "rock",
+      "patternColors": {
+        "cool": "#7f8488",
+        "lichen": "#aeb294",
+        "lichen_warm": "#b39a62",
+        "moss": "#566b3a",
+        "warm": "#948a7c"
+      },
+      "patternValues": {
+        "joints": 0.84999999999999998,
+        "lichen": 0.45000000000000001
+      },
+      "softEdge": true,
+      "solid": true,
+      "weatherable": false
+    },
+    {
+      "color": "#7f8488",
+      "drops": {
+        "brass_case": "brass_case_9mm_on_concrete",
+        "default": "item_drop_wood"
+      },
+      "footsteps": {
+        "player": "footstep_stone"
+      },
+      "id": "scree",
+      "material": "masonry",
+      "name": "Loose stone",
+      "pattern": "scree",
+      "patternColors": {
+        "cool": "#7f8488",
+        "warm": "#948a7c"
+      },
+      "softEdge": true,
       "solid": true,
       "weatherable": false
     },
@@ -87,6 +211,24 @@
       "weatherable": false
     },
     {
+      "color": "#9a9388",
+      "drops": {
+        "brass_case": "brass_case_9mm_on_dirt",
+        "default": "item_drop_wood"
+      },
+      "footsteps": {
+        "player": "footstep_stone"
+      },
+      "id": "gravel",
+      "material": "soil",
+      "name": "Gravel",
+      "pattern": "noise",
+      "rampLength": 8,
+      "slopesFrom": "any",
+      "solid": true,
+      "weatherable": false
+    },
+    {
       "color": "#3b6e8f",
       "drops": {
         "default": "item_drop_wood"
@@ -95,7 +237,21 @@
         "player": "footstep_mud"
       },
       "id": "water",
-      "liquid": true,
+      "liquid": {
+        "eyeClearanceMetres": 0.25,
+        "pace": [0.69999999999999996, 0.5, 0.32000000000000001],
+        "surface": {
+          "deep": {
+            "brightness": 0.71999999999999997,
+            "pattern": "none"
+          },
+          "shelf": {
+            "brightness": 1.3500000000000001,
+            "pattern": "noise"
+          }
+        },
+        "verticalMetresPerSimSecond": 1
+      },
       "material": "liquid",
       "name": "Water",
       "opaque": false,

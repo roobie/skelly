@@ -287,6 +287,50 @@ interface PartClock {
 /** Where a fitting stands as saved: shut or at its stop. */
 export const savedClock = ({ open }: Pick<VehicleInstance['fittings'][number], 'open'>): number => (open ? 1 : 0);
 
+/** A fitting's own collision, and the kit stowed in it, in the vehicle frame. */
+export interface PartBoxes {
+  readonly boxes: readonly ModelBox[];
+  readonly kit: readonly ModelBox[];
+  /** The convex pieces of the fitting and then of its kit as posed: what a body meets. */
+  readonly pieces: readonly ConvexSource[];
+}
+
+/** Each fitting's pose in the vehicle frame, every part standing as it is saved but those `clocks` holds partway. */
+export const fittingPosesOf = (
+  registry: Registry,
+  vehicle: VehicleInstance,
+  clocks: ReadonlyMap<string, number>,
+): ReadonlyMap<string, RigidPose> => posesOf(rigVehicle(registry, vehicle, 1), clocks);
+
+/**
+ * Each fitting's collision and its kit's in the vehicle frame, by id: what is where. Every part stands as it is saved
+ * but those `clocks` holds partway.
+ */
+export const livePartBoxes = (
+  registry: Registry,
+  vehicle: VehicleInstance,
+  clocks: ReadonlyMap<string, number>,
+): ReadonlyMap<string, PartBoxes> => {
+  const rig = rigVehicle(registry, vehicle, 1);
+  const poses = posesOf(rig, clocks);
+  return new Map(
+    rig.placed.map(({ id, collision }, index) => {
+      const at = (box: ModelBox): ModelBox => poseBox(poses.get(id)!, box);
+      const kit = rig.stowed[index]!.flatMap((stowed) => stowed.collision);
+      return [
+        id,
+        {
+          boxes: collision.map(at),
+          kit: kit.map(at),
+          pieces: heldPiecesOf(rig, index).map((piece) =>
+            transformSource(piece, (vertex) => applyPose(poses.get(id)!, vertex)),
+          ),
+        },
+      ] as const;
+    }),
+  );
+};
+
 /** Each fitting's pose in the vehicle frame, every part standing as it is saved but those `held` partway, by id. */
 const posesOf = (
   { vehicle, placed }: VehicleRig,

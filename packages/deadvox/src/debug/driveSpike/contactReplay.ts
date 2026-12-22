@@ -146,6 +146,8 @@ const carOn = (
     drive: drivePlanFor(axleZs.length),
     beams: [],
     steeringWheels: [],
+    pedals: [],
+    gauges: [],
     bars: [],
     brakes: wheels.map(({ steered }) => (steered ? FRONT_BRAKE : REAR_BRAKE)),
   };

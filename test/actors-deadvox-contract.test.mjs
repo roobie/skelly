@@ -531,7 +531,7 @@ describe('actor composer twin', () => {
 });
 
 /** What a fused mass's cell index attribute disagrees with in the body's cells: it must name a filled cell per vertex. */
-const cellIssues = ({ uv3: cell }, count, cells) => {
+const cellIssues = ({ _cell: cell }, count, cells) => {
   if (cell?.count !== count) {
     return [`cell index does not cover the ${count} vertices`];
   }
@@ -572,12 +572,14 @@ const boneMesh = async (bytes, figureBody) => {
   }
   const { attributes, index } = node.geometry;
   const { count } = attributes.position;
-  for (const name of ['normal', 'color', 'uv1', 'uv2'].filter((attribute) => attributes[attribute]?.count !== count)) {
+  for (const name of ['normal', 'color', '_bone', '_crowd_emission'].filter(
+    (attribute) => attributes[attribute]?.count !== count,
+  )) {
     result.issues.push(`${name} does not cover the ${count} vertices`);
   }
   const skinned = new Set();
   for (let i = 0; i < count; i++) {
-    skinned.add(attributes.uv1.getX(i));
+    skinned.add(attributes._bone.getX(i));
   }
   result.skinned = [...skinned].sort((a, b) => a - b);
   if (!result.skinned.every((i) => Number.isInteger(i) && i >= 0 && i < bones.length)) {
@@ -651,14 +653,14 @@ const idlePoses = ({ standing: stand, crawling: crawl }) =>
  * Where a figure's GLB, posed through each vertex's bone, leaves the ground its hull fits: in every idle pose the lowest
  * posed vertex must lie within one voxel of the lowest hull voxel.
  */
-const posedIssues = ({ body: figureBody, clips: figureClips }, { attributes: { position, uv1 } }) =>
+const posedIssues = ({ body: figureBody, clips: figureClips }, { attributes: { position, _bone: bone } }) =>
   idlePoses(figureClips).flatMap((pose) => {
     const transforms = boneTransforms(figureBody.bones, pose);
     const byIndex = figureBody.bones.map(({ id }) => transforms.get(id));
     let lowest = Number.POSITIVE_INFINITY;
     for (let i = 0; i < position.count; i++) {
       const vertex = [position.getX(i), position.getY(i), position.getZ(i)];
-      lowest = Math.min(lowest, applyPoint(byIndex[uv1.getX(i)], vertex)[1]);
+      lowest = Math.min(lowest, applyPoint(byIndex[bone.getX(i)], vertex)[1]);
     }
     const fit = groundFit(figureBody, pose, hulled(figureBody)).lowest;
     return Math.abs(lowest - fit) <= figureBody.voxelSize ? [] : [`posed lowest vertex ${lowest} vs hull fit ${fit}`];

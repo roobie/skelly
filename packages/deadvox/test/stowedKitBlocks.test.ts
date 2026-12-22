@@ -111,7 +111,7 @@ describe('stowed kit blocks and is picked', () => {
 
   it('is in the ground a layout keeps clear for the parked build that comes with it', () => {
     const origin: Vec3 = [3, 7, -2];
-    const { inventory, id } = parkedFixture(origin);
+    const { inventory, id } = parkedFixture('fixture_kit', origin);
     const parked = cellsOf(
       parkedBoxes(registry, {
         blueprint: 'fixture_kit',

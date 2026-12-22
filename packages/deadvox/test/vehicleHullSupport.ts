@@ -1,5 +1,5 @@
 import type { Registry } from '@skelly/engine/content';
-import type { ConvexSource } from '@skelly/engine/internal/core/convexQuery.ts';
+import { boxSource, type ConvexSource } from '@skelly/engine/internal/core/convexQuery.ts';
 import { modelBodyParts } from '@skelly/engine/internal/core/modelMass.ts';
 import type { Inventory } from '@skelly/engine/inventory';
 import type { Vec3 } from '@skelly/engine/world';
@@ -22,6 +22,15 @@ export const wedgeAt = (at: Readonly<Vec3>, size: number): ConvexSource => ({
     [1, 2, 3],
   ],
 });
+
+/** Bakes every model's boxes as its convex pieces too, for a case whose stand-ins are boxes a body must meet. */
+export const bakeBoxPieces = (registry: Registry): void => {
+  for (const model of registry.models.values()) {
+    for (const part of Object.values(model.parts ?? {})) {
+      Object.assign(part, { collisionPieces: (part.collision ?? []).map((box) => boxSource(box as ModelBox)) });
+    }
+  }
+};
 
 /** The model's body parts with `collisionPieces` baked in, as the asset pin will export them: a wedge at each part's first box. */
 const withWedges = (registry: Registry, modelId: string, size: number, copies = 1): void => {

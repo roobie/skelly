@@ -5,12 +5,13 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { installRelease } from './setup.mjs';
+import { installRelease, MANIFEST_FORMAT_VERSION } from './setup.mjs';
 
 /** @typedef {import('../pinned-download.mjs').Fetcher} Fetcher */
 
 const PACK = 'fixture.pack';
 const HASH_MISMATCH = /SHA-256 mismatch/;
+const UNREAD_FORMAT = /formatVersion/;
 /** @param {Buffer} bytes */
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 /** @param {string} url */
@@ -19,14 +20,15 @@ const assetName = (url) => url.slice(url.lastIndexOf('/') + 1);
 /**
  * A release of one pack archive holding `<pack>/assets/model.glb`, served from memory instead of GitHub.
  * @param {string} scratch
+ * @param {number} [formatVersion] the manifest's format version
  */
-function fixtureRelease(scratch) {
+function fixtureRelease(scratch, formatVersion = MANIFEST_FORMAT_VERSION) {
   const source = join(scratch, 'source');
   mkdirSync(join(source, PACK, 'assets'), { recursive: true });
   writeFileSync(join(source, PACK, 'assets/model.glb'), 'model bytes');
   execFileSync('tar', ['-czf', join(scratch, 'pack.tar.gz'), '-C', source, PACK]);
   const assets = {
-    'manifest.json': Buffer.from('{"packs":{}}'),
+    'manifest.json': Buffer.from(JSON.stringify({ formatVersion, packs: {} })),
     [`${PACK}.tar.gz`]: readFileSync(join(scratch, 'pack.tar.gz')),
   };
   const pin = {
@@ -106,6 +108,28 @@ test('refuses an asset whose bytes differ from the pin and leaves the earlier in
     assert.equal(existsSync(join(builtDirectory, 'manifest.json')), false);
   }));
 
+test('refuses a manifest of a format skelly does not read and leaves the earlier install untouched', () =>
+  withScratch(async (scratch) => {
+    const { pin, fetchImpl } = fixtureRelease(scratch, MANIFEST_FORMAT_VERSION + 1);
+    const builtDirectory = join(scratch, 'built');
+    mkdirSync(join(builtDirectory, PACK), { recursive: true });
+    writeFileSync(join(builtDirectory, PACK, 'kept.glb'), 'earlier install');
+
+    await assert.rejects(
+      installRelease({
+        pin,
+        packIds: [PACK],
+        builtDirectory,
+        stampPath: join(scratch, 'stamp.json'),
+        archiveDirectory: join(scratch, 'archives'),
+        fetchImpl,
+      }),
+      UNREAD_FORMAT,
+    );
+    assert.equal(readFileSync(join(builtDirectory, PACK, 'kept.glb'), 'utf8'), 'earlier install');
+    assert.equal(existsSync(join(builtDirectory, 'manifest.json')), false);
+  }));
+
 test('rejects a truncated cached archive and recovers it by download', () =>
   withScratch(async (scratch) => {
     const { assets, pin, fetchImpl } = fixtureRelease(scratch);
@@ -164,6 +188,6 @@ test('re-extracts from verified archives, so corrupted installed files never sur
     });
 
     assert.deepEqual(fetched, [], 'a fully valid archive cache needs no download');
-    assert.equal(readFileSync(join(builtDirectory, 'manifest.json'), 'utf8'), '{"packs":{}}');
+    assert.equal(readFileSync(join(builtDirectory, 'manifest.json')).equals(assets['manifest.json']), true);
     assert.equal(readFileSync(join(builtDirectory, PACK, 'assets/model.glb'), 'utf8'), 'model bytes');
   }));

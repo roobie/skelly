@@ -70,6 +70,7 @@ import {
   isEmpty,
   itemAt,
   itemStackLimit,
+  liftOf,
   type Placed,
   type PlacedState,
   repairCeiling,
@@ -124,6 +125,7 @@ import {
   copyVehicleWorkPlacement,
   sameVehiclePlacement,
   shutAway,
+  siteWiring,
   type VehicleInstance,
   VehicleInstances,
   type VehicleInstancesState,
@@ -761,7 +763,7 @@ export class Inventory {
     entities?: BlockEntities,
     {
       character = DEFAULT_HANDED_CHARACTER,
-      vehicles: vehiclesState = { nextId: 1, instances: [], ended: [], unsettled: [] },
+      vehicles: vehiclesState = { nextId: 1, instances: [], ended: [], unsettled: [], swings: [] },
       actors = [],
     }: {
       character?: HandedCharacter;
@@ -883,12 +885,12 @@ export class Inventory {
     }
     const vehicle = this.vehicles.get(vehicleId)!;
     const item = this.itemByUid(itemUid)!;
-    // The work placement says where a part goes; what it is wired to is the site's own, so a refit keeps its drive link.
-    const drive = vehicle.sites.find(({ id }) => id === fittingId)?.drive;
+    // The work placement says where a part goes; what it is wired to is the site's own.
+    const site = vehicle.sites.find(({ id }) => id === fittingId);
     return kind === 'install'
       ? this.installVehiclePart(
           vehicle,
-          { id: fittingId, ...copyVehicleWorkPlacement(placement), ...(drive ? { drive } : {}) },
+          { id: fittingId, ...copyVehicleWorkPlacement(placement), ...(site ? siteWiring(site) : {}) },
           item,
           vehicleId,
         )
@@ -1850,6 +1852,11 @@ export class Inventory {
     return this.carried().reduce((sum, item) => sum + weightOf(this.registry, item), 0);
   }
 
+  /** Net grams of lift in water from everything held and worn; negative pulls the swimmer down. */
+  carriedLift(): number {
+    return this.carried().reduce((sum, item) => sum + liftOf(this.registry, item), 0);
+  }
+
   /** Transfers a released hand item into its landing pile before its visual arc begins. */
   throwToPile(
     item: Item,
@@ -1888,6 +1895,21 @@ export class Inventory {
       return 'inaccessible';
     }
     return undefined;
+  }
+
+  /**
+   * A transfer also admits a fitted part's vessel: the liquid moves while the part stays fitted, so what holds the part
+   * in place does not apply, and reach is to that part alone. Craft draws and recovery receipts do not admit one.
+   */
+  private transferEndpointRefusal(item: Item): LiquidTransferRefusal | undefined {
+    const at = this.locate(item);
+    if (at?.kind !== 'vehicle') {
+      return this.liquidEndpointRefusal(item);
+    }
+    if (!this.canReachVehicle(at.vehicleId, at.fittingId)) {
+      return 'unreachable';
+    }
+    return this.accessRefusal(this.placeOf(at), undefined) ? 'inaccessible' : undefined;
   }
 
   planLiquidDraws(
@@ -2051,7 +2073,7 @@ export class Inventory {
     if (!plan.ok) {
       return plan;
     }
-    const reason = this.liquidEndpointRefusal(source!) ?? this.liquidEndpointRefusal(receiver!);
+    const reason = this.transferEndpointRefusal(source!) ?? this.transferEndpointRefusal(receiver!);
     if (reason) {
       return { ok: false, reason };
     }

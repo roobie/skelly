@@ -173,7 +173,6 @@ import { handlingLook, handlingRotation, handlingShift } from '../render/handlin
 import { markInteractionTarget } from '../render/interactionMarker.ts';
 import { renderMeleePose } from '../render/meleePose.ts';
 import { placementPieceGhost } from '../render/placementGhost.ts';
-import { housingFrame } from '../render/plantInstruments.ts';
 import {
   createPlayView,
   type DetachedView,
@@ -181,6 +180,7 @@ import {
   type PlayHeldFrame,
   type ViewProbes,
 } from '../render/playView.ts';
+import { housingFrame } from '../render/powerInstruments.ts';
 import type { RagdollConfig } from '../render/ragdoll.ts';
 import { SignLettering } from '../render/signLettering.ts';
 import { mountActionRadial } from '../ui/actionRadial.ts';
@@ -241,7 +241,8 @@ import { primaryActionHint } from '../ui/primaryActionHint.ts';
 import { mountReading } from '../ui/reading.ts';
 import { renderRest, type WaitViewAction } from '../ui/rest.ts';
 import { contentLookup, type SaveController } from '../ui/saveController.ts';
-import { vehicleInspectionViewModel } from '../ui/vehicleInspection.ts';
+import { type TankPourMenu, tankPourMenu, vehicleHeldEntries, vehiclePartHintLine } from '../ui/vehicleActions.ts';
+import { type TankPourSource, tankPourActions, vehicleInspectionViewModel } from '../ui/vehicleInspection.ts';
 import { showWin } from '../ui/win.ts';
 import { mountWorldLoading } from '../ui/worldLoading.ts';
 import { GameAudio, type VehicleVoiceFeed, type WorldLoop } from './audio.ts';
@@ -1079,20 +1080,41 @@ const startPlayWith = (
       actionMenuTuning.directions.body,
     ).map((entry, index) => (plans[index]!.ok ? entry : { ...entry, unavailable: true }));
   };
-  /**
-   * A vehicle part's held actions besides its tap's: a driver's seat in reach offers getting in. Only the debug drive
-   * spike drives a seated player or gets them out until #2402, so a page without it offers no seat.
-   */
-  const vehicleMenuEntries = ({
+  const tankPourSource = (): TankPourSource => ({
+    inventory,
+    pourRefusal: (sourceUid, receiverUid) => survival.pourRefusal(sourceUid, receiverUid),
+  });
+  const aimedTankPours = ({
     vehicleId,
     fittingId,
     slot,
-  }: Extract<InteractionTarget, { kind: 'vehicle' }>): RadialAction[] =>
-    debugTools && slot === undefined && session.seat.offered(vehicleId, fittingId)
-      ? radialEntries([{ id: 'get_in', label: screenText.vehicle.getIn }], actionMenuTuning.directions.vehicle)
-      : [];
-  /** The part whose held actions the open vehicle menu offers. */
-  let vehicleMenuPart: Extract<InteractionTarget, { kind: 'vehicle' }> | undefined;
+  }: Extract<InteractionTarget, { kind: 'vehicle' }>): TankPourMenu =>
+    tankPourMenu(() => {
+      const tank =
+        slot === undefined
+          ? inventory.vehicles.get(vehicleId)?.fittings.find(({ id }) => id === fittingId)?.item
+          : undefined;
+      return tank ? tankPourActions(tankPourSource(), tank) : [];
+    });
+  /**
+   * A vehicle part's held actions besides its tap's: a fuel tank pours with a vessel in hand, and a driver's seat that
+   * admits offers getting in. Only the debug drive spike drives a seated player or gets them out until #2402, so a page
+   * without it offers no seat.
+   */
+  const vehicleMenuEntries = (
+    target: Extract<InteractionTarget, { kind: 'vehicle' }>,
+    pours: TankPourMenu = aimedTankPours(target),
+  ): RadialAction[] => {
+    const { vehicleId, fittingId, slot } = target;
+    return vehicleHeldEntries(
+      debugTools && slot === undefined ? session.seat.admission(vehicleId, fittingId).kind : undefined,
+      screenText.vehicle.getIn,
+      actionMenuTuning.directions.vehicle,
+      pours.entries,
+    );
+  };
+  /** The part whose held actions the open vehicle menu offers, and the pours as it shows them. */
+  let vehicleMenu: { part: Extract<InteractionTarget, { kind: 'vehicle' }>; pours: TankPourMenu } | undefined;
   /**
    * A world item's held actions when it has more than wielding: a placed charge with its pin in offers pulling it.
    * Without that, the hold wields at once and no ring opens.
@@ -1134,7 +1156,7 @@ const startPlayWith = (
       return downedBodyMenuEntries(bodyId);
     }
     if (openTarget('vehicle') !== undefined) {
-      return vehicleMenuPart && vehicleMenuEntries(vehicleMenuPart);
+      return vehicleMenu && vehicleMenuEntries(vehicleMenu.part, vehicleMenu.pours);
     }
     const itemUid = openTarget('item');
     if (itemUid !== undefined) {
@@ -2725,8 +2747,8 @@ const startPlayWith = (
   };
 
   /**
-   * A part that opens names its own verb for the tap and leaves inspection to the hold; a seat the player can get into
-   * inspects on the tap and names getting in for the hold; any other part, and stowed kit, inspects.
+   * A part that opens names its own verb for the tap, and any other part, and stowed kit, inspects on it; the hold gets
+   * into a seat the player can get into, and inspects otherwise.
    */
   const vehiclePartHint = (
     key: HintText,
@@ -2740,17 +2762,14 @@ const startPlayWith = (
     if (!(name && part && fitted)) {
       return undefined;
     }
-    const verbs = slot === undefined ? fitted.opening?.verbs : undefined;
-    if (verbs) {
-      return fillHint(screenText.vehicle.operate, {
-        key,
-        action: (fitted.open ? verbs.close : verbs.open).toLowerCase(),
-        part,
-        vehicle: name,
-      });
-    }
-    const seat = vehicleMenuEntries(target).length > 0;
-    return fillHint(seat ? screenText.vehicle.seat : screenText.vehicle.inspect, { key, part, vehicle: name });
+    const presses = vehiclePartHintLine({
+      verbs: slot === undefined ? fitted.opening?.verbs : undefined,
+      open: fitted.open,
+      held: vehicleMenuEntries(target),
+    });
+    return 'action' in presses
+      ? fillHint(screenText.vehicle[presses.line], { key, action: presses.action, part, vehicle: name })
+      : fillHint(screenText.vehicle[presses.line], { key, part, vehicle: name });
   };
 
   type FurniturePart = Extract<InteractionTarget, { kind: 'furniture' }>['part'];
@@ -2827,8 +2846,12 @@ const startPlayWith = (
       return { kind: 'furniture.interact', entityUid: entity.uid, alternatives: true };
     }
     const control = session.power?.controlAt(entity, part);
-    return control
-      ? { kind: 'power.set', entityUid: entity.uid, enabled: !control.enabled }
+    if (control) {
+      return { kind: 'power.set', entityUid: entity.uid, enabled: !control.enabled };
+    }
+    const press = session.power?.startAt(entity, part);
+    return press
+      ? { kind: `charger.${press}`, entityUid: entity.uid }
       : { kind: 'furniture.interact', entityUid: entity.uid };
   };
 
@@ -2923,34 +2946,39 @@ const startPlayWith = (
 
   /** What a choice from a vehicle part's held actions does. */
   const vehicleChoicePayload = (
-    { vehicleId, fittingId }: Extract<InteractionTarget, { kind: 'vehicle' }>,
+    target: Extract<InteractionTarget, { kind: 'vehicle' }>,
+    pours: TankPourMenu,
     chosen: RadialAction | undefined,
-  ): ReplayActionPayload | undefined =>
-    chosen?.id === 'get_in' ? { kind: 'vehicle.seat', vehicleId, fittingId } : undefined;
+  ): ReplayActionPayload | undefined => {
+    const { vehicleId, fittingId } = target;
+    return chosen?.id === 'get_in' ? { kind: 'vehicle.seat', vehicleId, fittingId } : pours.payload(chosen?.id);
+  };
 
   /**
    * A tap opens or shuts a part that opens, as a building's door does; a hold offers the part's own held actions, such
-   * as getting into a seat, through the action menu. A hold on a part without them, or a tap on any other part or on
-   * stowed kit, inspects, which is where kit is taken out.
+   * as getting into a seat or pouring into a tank, through the action menu. A hold on a part without them, or a tap
+   * on any other part or on stowed kit, inspects, which is where kit is taken out.
    */
   function vehiclePartPayload(
     target: Extract<InteractionTarget, { kind: 'vehicle' }>,
     mode: 'pocket' | 'wield',
   ): ReplayActionPayload | undefined {
     const { vehicleId, fittingId, slot } = target;
-    if (actionMenu.isOpen('vehicle', vehicleId) && vehicleMenuPart) {
-      return vehicleChoicePayload(vehicleMenuPart, actionMenu.confirm(vehicleMenuEntries(vehicleMenuPart)));
+    if (actionMenu.isOpen('vehicle', vehicleId) && vehicleMenu) {
+      const { part, pours } = vehicleMenu;
+      return vehicleChoicePayload(part, pours, actionMenu.confirm(vehicleMenuEntries(part, pours)));
     }
     if (mode === 'pocket' && slot === undefined && fittedOpening(inventory, vehicleId, fittingId)?.opening) {
       return { kind: 'vehicle.part', vehicleId, fittingId };
     }
-    const held = mode === 'wield' ? vehicleMenuEntries(target) : [];
+    const pours = aimedTankPours(target);
+    const held = mode === 'wield' ? vehicleMenuEntries(target, pours) : [];
     if (held.length === 0) {
       openVehicle(vehicleId);
       return undefined;
     }
-    vehicleMenuPart = target;
-    return vehicleChoicePayload(target, actionMenu.open('vehicle', { uid: vehicleId }, held));
+    vehicleMenu = { part: target, pours };
+    return vehicleChoicePayload(target, pours, actionMenu.open('vehicle', { uid: vehicleId }, held));
   }
 
   /** The opened vehicle's section; walking out of reach closes it. */
@@ -2961,6 +2989,7 @@ const startPlayWith = (
     }
     const inspection = vehicleInspectionViewModel(
       {
+        ...tankPourSource(),
         inventory,
         reach: session.reach(),
         refusal: (work, id, target, itemUid) => session.vehicleWorkRefusal(work, id, target, itemUid),
@@ -3495,7 +3524,14 @@ const startPlayWith = (
   }: Extract<InteractionTarget, { kind: 'furniture' }>): HintText | undefined => {
     const control = session.power?.controlAt(entity, part);
     if (!control) {
-      return undefined;
+      const press = session.power?.startAt(entity, part);
+      return (
+        press &&
+        fillHint(screenText.charger[`${press}Hint`], {
+          key: keyCap(inputBindings, 'world.interact'),
+          name: pieceName(entity),
+        })
+      );
     }
     const use = html`${keyCap(inputBindings, 'world.interact')}: ${screenText.powerControl[control.enabled ? 'off' : 'on']} ${pieceName(entity)}`;
     // A switched-on consumer that draws nothing says why, so it cannot look switched off.
