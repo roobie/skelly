@@ -1,10 +1,11 @@
-import { boundsOf, boxCorners } from '@skelly/engine/internal/core/vehiclePose.ts';
-import { livePartBoxes } from '@skelly/engine/internal/core/vehicleProjection.ts';
-import { openingBlocked, openingStanding } from '@skelly/engine/internal/core/vehicleRoute.ts';
+import { applyPose, boundsOf, boxCorners } from '@skelly/engine/internal/core/vehiclePose.ts';
+import { buildFramePose, cellsOfBox, livePartBoxes } from '@skelly/engine/internal/core/vehicleProjection.ts';
+import { type OpeningVolume, openingBlocked, openingStanding } from '@skelly/engine/internal/core/vehicleRoute.ts';
 import { clearOf } from '@skelly/engine/internal/game/playerSeat.ts';
 import type { Vec3 } from '@skelly/engine/world';
 import type { ModelBox } from '@skelly/thing-core/schema';
 import { describe, expect, it } from 'vitest';
+import { carriedAbout } from './parkedPoseSupport.ts';
 import { createPlayerBody } from './playerFixture.ts';
 import { scale } from './snapshotTestSupport.ts';
 import { near, panel, parkedFixture, registry } from './stowedKitSupport.ts';
@@ -104,6 +105,60 @@ describe('an opening volume the build itself may obstruct', () => {
     expect(blockedAt(fixture, volume), 'stowed').toBe(true);
     expect(fixture.inventory.move(fixture.kitIn(near.id), { kind: 'hand', side: 'right' }).ok).toBe(true);
     expect(blockedAt(fixture, volume), 'taken out').toBe(false);
+  });
+});
+
+describe('an opening volume of a build carried to any angle', () => {
+  /** Two metres square and one high, clear of the build, along its own axes. */
+  const box: ModelBox = { min: [10, 0.2, 10], max: [12, 1.2, 12] };
+  const volume: OpeningVolume = {
+    origin: [0, 0, 0],
+    axes: [
+      [1, 0, 0],
+      [0, 1, 0],
+      [0, 0, 1],
+    ],
+    box,
+  };
+  /** The opening as judged once the build is turned by `yaw`, and the bounds along the world's axes that hold it. */
+  const turnedBy = (yaw: number) => {
+    const fixture = parkedFixture();
+    const { vehicles } = fixture.inventory;
+    vehicles.carry(fixture.id, { pose: carriedAbout([1.5, 0, -0.5], { yaw }), moving: false });
+    const standing = openingStanding(registry, vehicles, scale.blockSize, {
+      vehicleId: fixture.id,
+      volume,
+      clocks: new Map(),
+    });
+    const frame = buildFramePose(vehicles, scale.blockSize, fixture.id);
+    return { fixture, standing, bounds: boundsOf(boxCorners(box).map((corner) => applyPose(frame, corner))) };
+  };
+  const cellAt = (point: Readonly<Vec3>): string => point.map((v) => Math.floor(v / scale.blockSize)).join(',');
+
+  it('is blocked by a block inside it and not by one that only its world-axis box holds', () => {
+    const { fixture, standing, bounds } = turnedBy(Math.PI / 4);
+    const middle = bounds.min.map((value, axis) => (value + bounds.max[axis]!) / 2) as Vec3;
+    // A quarter block in from the box's corner, which a turn of 45 degrees leaves well outside the opening.
+    const corner = bounds.min.map((value) => value + scale.blockSize / 4) as Vec3;
+    const blockedBy = (cell: string) =>
+      openingBlocked(standing, {
+        vehicleId: fixture.id,
+        solid: (x, y, z) => `${x},${y},${z}` === cell,
+        otherBuildOverlaps: () => false,
+      });
+
+    expect(blockedBy(cellAt(middle)), 'inside the opening').toBe(true);
+    expect(blockedBy(cellAt(corner)), 'outside the opening, inside its box').toBe(false);
+  });
+
+  it.each([0, 1, 2, 3])('reaches every cell of its world-axis box at %i quarter turns', (quarters) => {
+    const { standing, bounds } = turnedBy((quarters * Math.PI) / 2);
+    const inside = {
+      min: bounds.min.map((value) => value + 1e-3) as Vec3,
+      max: bounds.max.map((value) => value - 1e-3) as Vec3,
+    };
+
+    expect(standing.cells).toEqual([...cellsOfBox(inside, scale.blockSize)]);
   });
 });
 

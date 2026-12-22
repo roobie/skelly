@@ -34,6 +34,29 @@ export const samePose = (a: RigidPose, b: RigidPose): boolean =>
   (a.rotation.every((value, at) => Object.is(value, b.rotation[at])) &&
     a.translation.every((value, at) => Object.is(value, b.translation[at])));
 
+/** `pose` in arrays of its own, so whoever keeps it shares nothing with whoever gave it. */
+export const copyPose = ({ rotation, translation }: RigidPose): RigidPose => ({
+  rotation: [...rotation],
+  translation: [...translation],
+});
+
+/** How far a rotation may be from orthonormal and still be one: well above composing's rounding, far below sight. */
+const RIGID_TOLERANCE = 1e-6;
+
+/** Whether `pose` is finite and moves a shape without stretching, shearing or mirroring it. */
+export const isRigidPose = ({ rotation: r, translation }: RigidPose): boolean => {
+  if (r.length !== 9 || translation.length !== 3 || ![...r, ...translation].every(Number.isFinite)) {
+    return false;
+  }
+  const rows = [0, 1, 2].map((row) => r.slice(row * 3, row * 3 + 3));
+  const orthonormal = rows.every((a, i) =>
+    rows.every((b, j) => Math.abs(a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]! - Number(i === j)) <= RIGID_TOLERANCE),
+  );
+  const determinant =
+    r[0] * (r[4] * r[8] - r[5] * r[7]) - r[1] * (r[3] * r[8] - r[5] * r[6]) + r[2] * (r[3] * r[7] - r[4] * r[6]);
+  return orthonormal && determinant > 0;
+};
+
 export const applyPose = ({ rotation: r, translation: t }: RigidPose, [x, y, z]: Vec3): Vec3 => [
   r[0] * x + r[1] * y + r[2] * z + t[0],
   r[3] * x + r[4] * y + r[5] * z + t[1],

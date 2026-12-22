@@ -25,6 +25,7 @@ import {
 import { expect, it, vi } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { fixtureIds } from './fixtures/capabilityIds.ts';
+import { carriedAbout } from './parkedPoseSupport.ts';
 import { createPlayerBody } from './playerFixture.ts';
 import { near as rack, registry } from './stowedKitSupport.ts';
 
@@ -390,7 +391,6 @@ const freshCells = (vehicles: VehicleInstances, channel: Channel) => {
 const freshCopy = (vehicles: VehicleInstances): VehicleInstances => {
   const copy = new VehicleInstances();
   copy.restoreState(registry, vehicles.snapshotState());
-  copy.carryAs(vehicles);
   return copy;
 };
 
@@ -540,4 +540,23 @@ it.each<{ trigger: string; setup?: (f: SharedFixture) => void; act: (f: SharedFi
     ...freshCells(f.vehicles, undefined).keys(),
   ]);
   expect(actual, 'bricks as built afresh').toEqual(expected);
+});
+
+it('keeps a cell that two builds at odd angles share until neither stands in it', () => {
+  const { vehicles, near, beside } = sharedFixture();
+  vehicles.carry(near, { pose: carriedAbout([0, 0, 0], { yaw: 0.7 }), moving: false });
+  vehicles.carry(beside, { pose: carriedAbout([0, 0, 0], { yaw: 0.9 }), moving: false });
+  vehicles.settle(() => true);
+  const shared = [...freshCells(vehicles, undefined)].flatMap(([key, owners]) =>
+    owners.has(near) && owners.has(beside) ? [key.split(',').map(Number) as Vec3] : [],
+  );
+  expect(shared.length, 'the two share cells').toBeGreaterThan(0);
+  const occupancy = VehicleOccupancy.of(registry, vehicles, scale.blockSize);
+  expect(shared.every((cell) => occupancy.isSolid(...cell))).toBe(true);
+
+  vehicles.end(near);
+
+  expect(shared.every((cell) => occupancy.isSolid(...cell))).toBe(true);
+  const { actual, expected } = againstFresh(vehicles, undefined, [near, beside]);
+  expect(actual).toEqual(expected);
 });
