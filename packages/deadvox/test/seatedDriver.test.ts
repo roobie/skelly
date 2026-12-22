@@ -304,6 +304,7 @@ describe('a driver who takes the wheel and drives off', () => {
       return driverRoute(f.session.inventory.vehicles, f.id).sides.map(({ halfSpan }) => halfSpan);
     });
 
+    expect(widths[0], 'sides to measure').not.toEqual([]);
     for (const at of widths.slice(1)) {
       expect(at).toHaveLength(widths[0]!.length);
       for (const [side, halfSpan] of at.entries()) {
