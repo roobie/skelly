@@ -376,6 +376,26 @@ describe('a saved cable', () => {
     expect(restored.piece(generator).cables?.[0]?.to?.piece).toBe(restored.piece(shedLamp).uid);
   });
 
+  /** A second switch box beside the paired one, as a copy of its record. */
+  const addBox = (s: Snapshot): Saved => {
+    const box = find(s, 'pairedRemote');
+    const beside = [4, 1, 3] as typeof box.pos;
+    const copy = { ...box, uid: s.character.inventory.entities.nextUid, origin: beside, pos: beside };
+    s.character.inventory.entities.entities.push(copy);
+    s.character.inventory.entities.nextUid += 1;
+    return copy;
+  };
+
+  it('keeps a pairing whose remote is gone, beside an unpaired box', () => {
+    const snapshot = structuredClone(cabled().f.snapshot()) as unknown as Snapshot;
+    Reflect.deleteProperty(addBox(snapshot), 'pairedRemote');
+    const gone = snapshot.character.inventory.nextItemUid;
+    snapshot.character.inventory.nextItemUid += 1;
+    find(snapshot, 'pairedRemote').pairedRemote = gone;
+    const restored = fixture(snapshot as unknown as SaveSnapshot, undefined, withBox);
+    expect(restored.piece(authoredBox).pairedRemote).toBe(gone);
+  });
+
   it.each<[string, (snapshot: Snapshot) => void]>([
     [
       'two claims on one socket',
@@ -405,13 +425,7 @@ describe('a saved cable', () => {
     [
       'one remote paired twice',
       (s) => {
-        const box = find(s, 'pairedRemote');
-        s.character.inventory.entities.entities.push({
-          ...box,
-          uid: s.character.inventory.entities.nextUid,
-          pos: [4, 1, 3],
-        });
-        s.character.inventory.entities.nextUid += 1;
+        addBox(s);
       },
     ],
     [
