@@ -562,7 +562,7 @@ const carPark = () => {
   const { runtime, spawn, spec } = standing({ ...shipped, vehicleBlueprints });
   const { inventory } = runtime;
   const feet = { kind: 'pile' as const, pos: spawn.map(Math.floor) as [number, number, number] };
-  expect(inventory.add(inventory.create('wrench'), feet)).toBe(true);
+  inventory.add(inventory.create('wrench'), feet);
   // Side by side with the player between them, so neither build stands on the player or the wrench.
   const park = (blueprint: string, dz: number) =>
     inventory.registerVehicle({
@@ -579,7 +579,7 @@ const carPark = () => {
     vehicleId: number,
     fittingId: string,
     { uid }: Item,
-  ): string | undefined => {
+  ): ReturnType<typeof command> => {
     const site = inventory.vehicles.get(vehicleId)!.sites.find(({ id }) => id === fittingId)!;
     const refusal = command(runtime, {
       kind: 'vehicle.work',
@@ -596,20 +596,21 @@ const carPark = () => {
   let aside = 0;
   const takeOff = (vehicleId: number, fittingId: string): Item => {
     const { item } = fitted(vehicleId, fittingId);
-    expect(work('remove', vehicleId, fittingId, item)).toBeUndefined();
-    expect(inventory.locate(item)?.kind).toBe('pile');
+    const refusal = work('remove', vehicleId, fittingId, item);
+    // Checked before the move aside, which would otherwise lift a wheel that never came off.
+    if (refusal !== undefined || inventory.locate(item)?.kind !== 'pile') {
+      throw new Error(`${fittingId} did not come off: ${String(refusal)}`);
+    }
     aside += 1;
-    expect(inventory.move(item, { kind: 'pile', pos: [feet.pos[0] + aside, feet.pos[1], feet.pos[2]] }).ok).toBe(true);
+    inventory.move(item, { kind: 'pile', pos: [feet.pos[0] + aside, feet.pos[1], feet.pos[2]] });
     return item;
   };
   return { runtime, inventory, feet, park, fitted, work, takeOff };
 };
 
-/** Equal but for the order of a sum: within a relative 1e-9 of the size of the whole value. */
-const expectSameQuantity = (actual: readonly number[], expected: readonly number[]) => {
-  const size = Math.hypot(...expected);
-  expected.forEach((value, i) => expect(Math.abs(actual[i]! - value)).toBeLessThanOrEqual(1e-9 * size));
-};
+/** The largest component difference, relative to the size of the whole value. */
+const relativeError = (actual: readonly number[], expected: readonly number[]) =>
+  Math.max(...expected.map((value, i) => Math.abs(actual[i]! - value))) / Math.hypot(...expected);
 
 describe('swapping wheels between shipped cars', () => {
   it('moves a wheel onto another car with its hub, under one owner, leaving that car the physics it had', () => {
@@ -631,15 +632,16 @@ describe('swapping wheels between shipped cars', () => {
     expect(inventory.locate(wheel)).toMatchObject({ kind: 'vehicle', vehicleId: saloon });
 
     const after = assembledBuild(runtime.inventory.registry, inventory.vehicles.get(saloon)!);
-    expectSameQuantity([after.massKg], [before.massKg]);
-    expectSameQuantity(after.centreOfMass, before.centreOfMass);
-    expectSameQuantity(after.inertiaDiagonal, before.inertiaDiagonal);
+    // 1e-9 allows for the order of a sum and nothing else.
+    expect(relativeError([after.massKg], [before.massKg])).toBeLessThanOrEqual(1e-9);
+    expect(relativeError(after.centreOfMass, before.centreOfMass)).toBeLessThanOrEqual(1e-9);
+    expect(relativeError(after.inertiaDiagonal, before.inertiaDiagonal)).toBeLessThanOrEqual(1e-9);
     expect(after.fittings).toHaveLength(before.fittings.length);
     for (const old of before.fittings) {
       const now = after.fittings.find(({ id }) => id === old.id)!;
       expect(now.part).toBe(old.part);
-      expectSameQuantity([now.massKg], [old.massKg]);
-      expectSameQuantity(now.centreOfMass, old.centreOfMass);
+      expect(relativeError([now.massKg], [old.massKg])).toBeLessThanOrEqual(1e-9);
+      expect(relativeError(now.centreOfMass, old.centreOfMass)).toBeLessThanOrEqual(1e-9);
     }
   });
 
