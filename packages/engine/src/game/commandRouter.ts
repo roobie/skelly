@@ -1349,6 +1349,16 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
       gameplayCommand(action, at, slot);
     }
   };
+  const trackOffUseHeld = (action: string, phase: InputCommand['phase']): void => {
+    if (action !== 'hand.use-off') {
+      return;
+    }
+    if (phase === 'down') {
+      controls.holdOffUse();
+    } else {
+      controls.releaseOffUse();
+    }
+  };
   const dispatchInputCommand = ({ action, phase, at }: InputCommand, fromReplay = false): void => {
     if (!ports.worldReady() || (ports.replaying() && !fromReplay) || !presentation.spectatorAllows(action)) {
       return;
@@ -1360,12 +1370,8 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
     if (!(fromReplay || isGestureAction(action) || payloadBackedScreenAction || walkToggleHandledByGameplay)) {
       ports.recorder()?.queueAction(action, phase, context);
     }
-    if (action === 'hand.use-off' && !fromReplay) {
-      if (phase === 'down') {
-        controls.holdOffUse();
-      } else {
-        controls.releaseOffUse();
-      }
+    if (!fromReplay) {
+      trackOffUseHeld(action, phase);
     }
     const slot = quickbarSlotFor(action);
     if (context === 'inventory' && presentation.screenInputCommand({ action, phase, at })) {
