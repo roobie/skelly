@@ -565,13 +565,11 @@ const carPark = () => {
   const feet = { kind: 'pile' as const, pos: spawn.map(Math.floor) as [number, number, number] };
   inventory.add(inventory.create('wrench'), feet);
   // Side by side with the player between them, so neither build stands on the player or the wrench.
-  const park = (blueprint: string, dz: number) =>
-    inventory.registerVehicle({
-      ...spec,
-      origin: [spawn[0], spawn[1], spawn[2] + dz],
-      blueprint,
-      placementKey: `fixture.${blueprint}`,
-    });
+  const park = (blueprint: string, dz: number, absent: readonly string[] = []) =>
+    inventory.registerVehicle(
+      { ...spec, origin: [spawn[0], spawn[1], spawn[2] + dz], blueprint, placementKey: `fixture.${blueprint}` },
+      absent,
+    );
   const fitted = (vehicleId: number, fittingId: string) =>
     inventory.vehicles.get(vehicleId)!.fittings.find(({ id }) => id === fittingId)!;
   /** One wheel service by command, at the placement its site holds while filled, worked through to its end. */
@@ -644,6 +642,18 @@ describe('swapping wheels between shipped cars', () => {
       expect(relativeError([now.massKg], [old.massKg])).toBeLessThanOrEqual(1e-9);
       expect(relativeError(now.centreOfMass, old.centreOfMass)).toBeLessThanOrEqual(1e-9);
     }
+  });
+
+  it('completes a car parked with a wheel gone with a wheel from another car', () => {
+    const { inventory, park, fitted, work, takeOff } = carPark();
+    const donor = park('hatchback', 4);
+    const saloon = park('saloon', -4, ['front_wheel_far']);
+
+    const wheel = takeOff(donor, 'front_wheel_near');
+    expect(work('install', saloon, 'front_wheel_far', wheel)).toBeUndefined();
+
+    expect(fitted(saloon, 'front_wheel_far').item.uid).toBe(wheel.uid);
+    expect(inventory.locate(wheel)).toMatchObject({ kind: 'vehicle', vehicleId: saloon });
   });
 
   it('refuses a wheel of another hub, and fits that car its own spare from the hand', () => {
