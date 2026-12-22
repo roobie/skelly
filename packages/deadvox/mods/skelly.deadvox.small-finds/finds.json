@@ -1,4 +1,106 @@
 {
+  "loot": [
+    {
+      "entries": [
+        {
+          "condition": [0.29999999999999999, 0.59999999999999998],
+          "id": "kitchen_knife",
+          "item": "kitchen_knife",
+          "weight": 4
+        },
+        {
+          "id": "nothing",
+          "nothing": true,
+          "weight": 1
+        }
+      ],
+      "id": "forest_shack_find",
+      "rolls": [1, 1]
+    },
+    {
+      "entries": [
+        {
+          "count": [2, 8],
+          "id": "cartridge_308_h_winchester",
+          "item": "cartridge_308_h_winchester",
+          "weight": 4
+        },
+        {
+          "id": "nothing",
+          "nothing": true,
+          "weight": 1
+        }
+      ],
+      "id": "hunting_hut_find",
+      "rolls": [1, 1]
+    },
+    {
+      "entries": [
+        {
+          "id": "can_opener",
+          "item": "can_opener",
+          "weight": 4
+        },
+        {
+          "id": "nothing",
+          "nothing": true,
+          "weight": 1
+        }
+      ],
+      "id": "small_campsite_find",
+      "rolls": [1, 1]
+    },
+    {
+      "entries": [
+        {
+          "id": "water_bottle",
+          "item": "water_bottle",
+          "weight": 4
+        },
+        {
+          "id": "nothing",
+          "nothing": true,
+          "weight": 1
+        }
+      ],
+      "id": "field_well_find",
+      "rolls": [1, 1]
+    },
+    {
+      "entries": [
+        {
+          "condition": [0.40000000000000002, 1],
+          "id": "hammer",
+          "item": "hammer",
+          "weight": 4
+        },
+        {
+          "id": "nothing",
+          "nothing": true,
+          "weight": 1
+        }
+      ],
+      "id": "wayside_wreck_find",
+      "rolls": [1, 1]
+    },
+    {
+      "entries": [
+        {
+          "count": [1, 2],
+          "id": "bandage",
+          "item": "bandage",
+          "weight": 2
+        },
+        {
+          "id": "nothing",
+          "nothing": true,
+          "weight": 1
+        }
+      ],
+      "id": "small_army_tent_find",
+      "rolls": [1, 1]
+    }
+  ],
   "templates": [
     {
       "eligibility": {
@@ -23,13 +125,7 @@
         "=": "dirt",
         "C": {
           "furniture": "crate",
-          "items": [
-            {
-              "condition": 0.40000000000000002,
-              "count": 1,
-              "item": "kitchen_knife"
-            }
-          ]
+          "loot": "forest_shack_find"
         },
         "p": "plank_floor",
         "r": "galvanized",
@@ -61,12 +157,7 @@
         "H": {
           "facing": "e",
           "furniture": "hunting_crate",
-          "items": [
-            {
-              "count": 4,
-              "item": "cartridge_308_h_winchester"
-            }
-          ]
+          "loot": "hunting_hut_find"
         },
         "p": "plank_floor",
         "r": "galvanized",
@@ -94,12 +185,7 @@
         "=": "dirt",
         "C": {
           "furniture": "crate",
-          "items": [
-            {
-              "count": 1,
-              "item": "can_opener"
-            }
-          ]
+          "loot": "small_campsite_find"
         },
         "T": "fabric"
       },
@@ -125,12 +211,7 @@
         "=": "dirt",
         "C": {
           "furniture": "crate",
-          "items": [
-            {
-              "count": 1,
-              "item": "water_bottle"
-            }
-          ]
+          "loot": "field_well_find"
         },
         "p": "planks",
         "s": "dressed_stone"
@@ -223,12 +304,7 @@
         "=": "dirt",
         "C": {
           "furniture": "crate",
-          "items": [
-            {
-              "count": 1,
-              "item": "hammer"
-            }
-          ]
+          "loot": "wayside_wreck_find"
         },
         "V": {
           "facing": "n",
@@ -330,12 +406,7 @@
         },
         "F": {
           "furniture": "footlocker",
-          "items": [
-            {
-              "count": 1,
-              "item": "bandage"
-            }
-          ]
+          "loot": "small_army_tent_find"
         },
         "R": {
           "fixed": true,
