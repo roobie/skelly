@@ -17,7 +17,7 @@ import {
   vehicleSitesIssues,
 } from './vehicleBlueprint.ts';
 import { admitDrive, type DriveTopology } from './vehicleDriveline.ts';
-import { carriedIssues, type RigidPose } from './vehiclePose.ts';
+import { carriedIssues, isRigidPose, plainPose, type RigidPose } from './vehiclePose.ts';
 
 /** A site's saved service rules: the work an authored site asks for in place of its part's own. */
 type VehicleService = NonNullable<VehicleFittingDef['service']>;
@@ -139,25 +139,30 @@ export interface KeptFactory {
   readonly build: VehicleBuild<ItemState>;
 }
 
+/** A carried build's `CarriedVehicle` as a state holds it, beside the `origin` and `facing` it was placed by. */
+interface CarryState {
+  readonly pose?: RigidPose;
+  /** A planning copy keeps a moving build moving; a save refuses one. */
+  readonly moving?: true;
+}
+
 /**
  * A build as it is saved. A build from a blueprint leaves its sites to the blueprint, and one that still equals what
  * its factory inputs build leaves out its fittings too. A type of its own, so neither form passes for the other.
  */
-export type SavedVehicle = Omit<VehicleBuild<ItemState>, 'sites' | 'fittings'> & {
-  readonly factory?: VehicleFactory;
-  readonly sites?: VehiclePlacement[];
-  readonly fittings?: VehicleFitting<ItemState>[];
-};
+export type SavedVehicle = Omit<VehicleBuild<ItemState>, 'sites' | 'fittings'> &
+  CarryState & {
+    readonly factory?: VehicleFactory;
+    readonly sites?: VehiclePlacement[];
+    readonly fittings?: VehicleFitting<ItemState>[];
+  };
 
 export interface VehicleInstancesState {
   nextId: number;
-  instances: { id: number; vehicle: VehicleBuild<ItemState> }[];
+  instances: { id: number; vehicle: VehicleBuild<ItemState> & CarryState }[];
   /** Placement keys of builds that ended, so registering their placement again does not rebuild them. */
   ended: string[];
-  /**
-   * Ids of the builds that did not stand where they are placed: carried off, or waiting for a body to leave. A carry
-   * is not saved, so a load finds each at its placement, where a body may have walked in since, and it waits there.
-   */
+  /** Ids of the builds that wait for a body to leave before they stand where they are. */
   unsettled: number[];
   /**
    * The parts still swinging to rest, by build and fitting, so a load admits a seat on the same simulation second an
@@ -336,10 +341,6 @@ export const assertVehicleState = (state: VehicleInstancesState | SavedVehiclesS
   ) {
     throw new Error('Invalid unsettled vehicle ids');
   }
-  // A build saved without its fittings stands at rest as its factory left it, so nothing swings on it or waits.
-  if (state.unsettled.some((id) => !store.get(id)!.fittings)) {
-    throw new Error('Invalid unsettled vehicle ids');
-  }
   assertSwings(state.swings, (id, fittingId) => store.get(id)?.fittings?.some((fitting) => fitting.id === fittingId));
   const keys = new Set<string>();
   for (const { vehicle } of state.instances) {
@@ -352,7 +353,8 @@ export const assertVehicleState = (state: VehicleInstancesState | SavedVehiclesS
       keys.has(vehicle.placementKey) ||
       vehicle.origin.length !== 3 ||
       vehicle.origin.some((v) => !Number.isFinite(v)) ||
-      !['n', 'e', 's', 'w'].includes(vehicle.facing)
+      !['n', 'e', 's', 'w'].includes(vehicle.facing) ||
+      (vehicle.pose !== undefined && !isRigidPose(vehicle.pose))
     ) {
       throw new Error('Invalid vehicle identity or pose');
     }
@@ -380,6 +382,9 @@ const assertBuildPlacements = ({ sites, fittings }: Pick<SavedVehicle, 'sites' |
 export const assertSavedVehicleState = (state: SavedVehiclesState): void => {
   for (const { vehicle } of state.instances) {
     assertSavedForm(vehicle);
+    if (vehicle.moving) {
+      throw new Error('A moving vehicle cannot be saved');
+    }
   }
   assertVehicleState(state);
 };
@@ -609,8 +614,8 @@ export class VehicleInstances {
 
   /**
    * Carries build `id` away from its placement, or puts it back there once `carried` is undefined. A build put
-   * anywhere new does not stand until `settle` finds it clear. A carry is not saved, since nothing that saves moves a
-   * build before #322; which builds did not stand is, so a load has each of them wait where it is placed.
+   * anywhere new does not stand until `settle` finds it clear. A save keeps the pose and whether the build still
+   * waits, so a load has it where it is, solid or passable as it was.
    */
   carry(id: number, carried: CarriedVehicle | undefined): void {
     if (!this.store.get(id)) {
@@ -620,7 +625,7 @@ export class VehicleInstances {
       return;
     }
     if (carried) {
-      this.carries.set(id, carried);
+      this.carries.set(id, { pose: plainPose(carried.pose), moving: carried.moving });
     } else {
       this.carries.delete(id);
     }
@@ -663,19 +668,6 @@ export class VehicleInstances {
         this.changed(id);
       }
     }
-  }
-
-  /** Takes every build to where `other` has it, standing or not, so a plan made on a copy meets each one there. */
-  carryAs(other: VehicleInstances): void {
-    this.carries.clear();
-    this.waiting.clear();
-    for (const [id, carried] of other.carries) {
-      this.carries.set(id, carried);
-    }
-    for (const id of other.waiting) {
-      this.waiting.add(id);
-    }
-    this.journal.restart();
   }
 
   /** Whether the build placed under `key` ended; its placement then stays empty. */
@@ -843,7 +835,10 @@ export class VehicleInstances {
   snapshotState(foodAt?: number): Readonly<VehicleInstancesState> {
     return freezeSnapshot({
       ...this.collectionState(() => true),
-      instances: [...this.records].map(([id, vehicle]) => ({ id, vehicle: copyBuild(vehicle, foodAt) })),
+      instances: [...this.records].map(([id, vehicle]) => ({
+        id,
+        vehicle: { ...copyBuild(vehicle, foodAt), ...this.carryState(id) },
+      })),
     });
   }
 
@@ -883,7 +878,7 @@ export class VehicleInstances {
     return {
       nextId: this.store.nextId,
       ended: [...this.ended],
-      unsettled: [...this.records].flatMap(([id]) => (this.carries.has(id) || this.waiting.has(id) ? [id] : [])),
+      unsettled: [...this.records].flatMap(([id]) => (this.waiting.has(id) ? [id] : [])),
       swings: [...this.swings].flatMap(([id, byFitting]) =>
         [...byFitting]
           .filter(([fittingId]) => keepSwing(id, fittingId))
@@ -897,8 +892,9 @@ export class VehicleInstances {
     vehicle: VehicleInstance,
     { atSimSeconds, foodAt }: { readonly atSimSeconds: number; readonly foodAt: number | undefined },
   ): SavedVehicle {
+    const carry = this.carryState(id);
     if (vehicle.blueprint === undefined) {
-      return copyBuild(vehicle, foodAt);
+      return { ...copyBuild(vehicle, foodAt), ...carry };
     }
     const kept = this.factories.get(id);
     const record = {
@@ -907,19 +903,30 @@ export class VehicleInstances {
       origin: [...vehicle.origin] as Vec3,
       facing: vehicle.facing,
       ...(kept && { factory: kept.inputs }),
+      ...carry,
     };
-    const atRest =
-      !(this.carries.has(id) || this.waiting.has(id)) &&
-      [...(this.swings.get(id)?.keys() ?? [])].every((fittingId) => !this.swingingAt(id, fittingId, atSimSeconds));
-    if (kept && atRest && sameValue(vehicle, kept.build)) {
+    // A saved swing names its fitting, so a build with one is stored whole.
+    const still = [...(this.swings.get(id)?.keys() ?? [])].every(
+      (fittingId) => !this.swingingAt(id, fittingId, atSimSeconds),
+    );
+    if (kept && still && sameValue(vehicle, kept.build)) {
       return record;
     }
     return { ...record, fittings: copyBuild(vehicle, foodAt).fittings };
   }
 
+  private carryState(id: number): CarryState {
+    const carried = this.carries.get(id);
+    return carried ? { pose: plainPose(carried.pose), ...(carried.moving && { moving: true }) } : {};
+  }
+
   restoreState(registry: Registry, state: VehicleInstancesState): void {
     assertVehicleState(state);
-    const entries = state.instances.map(({ id, vehicle }): [number, VehicleInstance] => {
+    const carries = new Map<number, CarriedVehicle>();
+    const entries = state.instances.map(({ id, vehicle: { pose, moving, ...vehicle } }): [number, VehicleInstance] => {
+      if (pose) {
+        carries.set(id, { pose: plainPose(pose), moving: moving === true });
+      }
       const build = {
         ...vehicle,
         origin: [...vehicle.origin] as Vec3,
@@ -933,6 +940,9 @@ export class VehicleInstances {
     this.factories.clear();
     this.ended = new Set(state.ended);
     this.carries.clear();
+    for (const [id, carried] of carries) {
+      this.carries.set(id, carried);
+    }
     this.waiting.clear();
     for (const id of state.unsettled) {
       this.waiting.add(id);

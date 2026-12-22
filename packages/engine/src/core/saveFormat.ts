@@ -33,6 +33,7 @@ import { assertScenarioRun } from './scenarioRun.ts';
 import { SKILL_LEVEL_LEGENDARY, SKILL_LEVEL_MIN } from './skillLevels.ts';
 import { freezeSnapshot } from './snapshotData.ts';
 import { assertSavedVehicleState, type SavedVehiclesState } from './vehicleInstances.ts';
+import { applyPose } from './vehiclePose.ts';
 import type { SavedChunk, SavedColumn } from './world.ts';
 import { regionIndex, WORLD_REGION_METRES } from './worldRegion.ts';
 
@@ -198,7 +199,7 @@ interface Envelope {
 }
 
 const MAGIC = 'SKELLY_SAVE';
-export const SAVE_SCHEMA_VERSION = 98;
+export const SAVE_SCHEMA_VERSION = 100;
 export const DEFAULT_MAX_PAYLOAD_BYTES = 50 * 1024 * 1024;
 const ID = /^[a-z0-9_]+$/;
 const HASH = /^[0-9a-f]{64}$/;
@@ -738,6 +739,14 @@ const vehicleSchema = obj({
   placementKey: str({ nonEmpty: true }),
   origin: vec3,
   facing: enumeration(['n', 'e', 's', 'w']),
+  pose: opt(
+    obj({
+      rotation: tuple(finite, finite, finite, finite, finite, finite, finite, finite, finite),
+      translation: tuple(finite, finite, finite),
+    }),
+  ),
+  // In the schema only so that `assertSavedVehicleState` can refuse it by name.
+  moving: opt(enumeration([true])),
   factory: opt(
     obj({
       firstUid: positiveInt,
@@ -1549,6 +1558,19 @@ export async function currentSaveVersionIdentity(
   };
 }
 
+/** The region a vehicle stands in, which its pose may have carried far from the one it was placed in. */
+function vehicleRegion(
+  { origin, pose }: SavedVehiclesState['instances'][number]['vehicle'],
+  blockSize: number,
+): [number, number] {
+  const stands = pose
+    ? applyPose(pose, [origin[0] * blockSize, origin[1] * blockSize, origin[2] * blockSize]).map(
+        (metres) => metres / blockSize,
+      )
+    : origin;
+  return [regionIndex(stands[0]!, blockSize), regionIndex(stands[2]!, blockSize)];
+}
+
 function parseRegionKey(key: string): [number, number] {
   const parts = REGION_KEY.exec(key);
   if (!parts) {
@@ -1598,10 +1620,7 @@ function makeWirePayload(snapshot: SaveSnapshot, worldOptions: SaveWorldOptions,
     });
   });
   snapshot.world.vehicles.instances.forEach(({ id, vehicle }, order) => {
-    getRegion(
-      regionIndex(vehicle.origin[0], worldOptions.blockSize),
-      regionIndex(vehicle.origin[2], worldOptions.blockSize),
-    ).vehicles.push({ order, id, vehicle });
+    getRegion(...vehicleRegion(vehicle, worldOptions.blockSize)).vehicles.push({ order, id, vehicle });
   });
   snapshot.character.inventory.entities.entities.forEach((entity, order) => {
     getRegion(
@@ -1871,10 +1890,8 @@ function validateWire(wire: WirePayload, lookup?: SaveContentLookup): SaveSnapsh
     }
     for (const { order, vehicle } of region.vehicles) {
       vehicleOrders.push(order);
-      if (
-        regionIndex(vehicle.origin[0], worldOptions.blockSize) !== regionX ||
-        regionIndex(vehicle.origin[2], worldOptions.blockSize) !== regionZ
-      ) {
+      const [x, z] = vehicleRegion(vehicle, worldOptions.blockSize);
+      if (x !== regionX || z !== regionZ) {
         throw new Error('Vehicle is in the wrong region');
       }
     }

@@ -513,7 +513,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
 
   /**
    * Takes up a seat the player got into on foot or a load restored, in a build the spike does not hold: the car is set
-   * down where its build is placed, as a save keeps no carry.
+   * down where its build is placed, since the spike's placements hold no tilt.
    */
   const resume = async (id: number): Promise<void> => {
     const vehicle = hooks.inventory.vehicles.get(id);

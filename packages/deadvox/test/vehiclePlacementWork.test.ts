@@ -740,8 +740,8 @@ describe('a build restored from a save', () => {
   const carriedMetres = 1000;
 
   /**
-   * A session resumed from a save made with the player in a cell of a build that had been carried off, and a second
-   * build parked clear of every body.
+   * A session resumed from a save made with the player in a cell of a build carried off and not yet standing, and a
+   * second build parked clear of every body.
    */
   const resumedOverBody = async () => {
     const registry = baseRegistry();
@@ -754,8 +754,9 @@ describe('a build restored from a save', () => {
       blueprint: 'hatchback',
       placementKey: 'fixture.parked',
     });
-    const [x, y, z] = VehicleOccupancy.of(registry, inventory.vehicles, scale.blockSize).cellsOf(taken)[0]!;
-    // A carry is not saved, so the load puts the build back where the player walked in after it was driven off.
+    const [x, y, placedZ] = VehicleOccupancy.of(registry, inventory.vehicles, scale.blockSize).cellsOf(taken)[0]!;
+    const z = placedZ + carriedMetres / scale.blockSize;
+    // Carried onto the player, and saved before a step could judge whether it stands.
     inventory.vehicles.carry(taken, {
       pose: { ...IDENTITY_POSE, translation: [0, 0, carriedMetres] },
       moving: false,
@@ -769,7 +770,7 @@ describe('a build restored from a save', () => {
     return { resumed, vehicles, parked, cell: [x, y, z] as const, blocks: () => occupancy.isSolid(x, y, z) };
   };
 
-  it('does not stand over a body where it is placed, and stands once the body has left', async () => {
+  it('does not stand over a body where it was left, and stands once the body has left', async () => {
     const { resumed, cell, blocks } = await resumedOverBody();
     expect(blocks(), 'around the body').toBe(false);
 
