@@ -66,7 +66,24 @@ export const INNER_DOOR = template.blueprint.fittings.find(({ id }) => id === te
 /** The driver's door and what rests on it, which a build lacking that door leaves out. */
 export const SEAT_DOOR_PARTS = [...withDependents([template.closure])];
 
+/** A shipped build whose cab has two doors a side, so a side against a wall leaves the driver more than one. */
+const fourDoored = [...shipped.vehicleBlueprints.values()].find((blueprint) => {
+  const cab = driverOf(blueprint.id)?.wayIn?.[0]?.owner;
+  const owner = blueprint.fittings.find(({ id }) => id === cab);
+  const doors = blueprint.fittings.flatMap(({ wayIn }) =>
+    wayIn?.[0] && wayIn[0].owner === cab ? (owner?.openings?.[wayIn[0].opening]?.slice(0, 1) ?? []) : [],
+  );
+  return new Set(doors).size >= 4;
+});
+if (!fourDoored) {
+  throw new Error('The fixture content has no build whose cab has two doors a side');
+}
+
 export const SEAT_BUILDS = {
+  /** The shipped build with a cab of two doors a side. */
+  twoASide: fourDoored.id,
+  /** The same build with its fittings listed last first. */
+  listedBackwards: 'fixture_seat_listed_backwards',
   /** The shipped build the others are authored from. */
   doored: template.blueprint.id,
   /** Every door gone, each doorway authored open by design. */
@@ -83,6 +100,7 @@ const source: ContentSource = {
   source: 'seat-builds-fixture.json',
   data: {
     vehicleBlueprints: [
+      { ...fourDoored, id: SEAT_BUILDS.listedBackwards, fittings: fourDoored.fittings.toReversed() },
       {
         ...template.blueprint,
         id: SEAT_BUILDS.openCab,
