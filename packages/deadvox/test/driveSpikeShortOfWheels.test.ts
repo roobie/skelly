@@ -35,6 +35,8 @@ const STILL_METRES = 0.01;
 const STILL_RADIANS = 0.01;
 const DRIVE_SECONDS = 3;
 const STOPPED_SPEED = 0.05;
+/** A lean near the most at which a leaning hull's springs still hold. */
+const LEAN_RADIANS = 0.95;
 /** How far the solver lets a hull that rests on the ground sink into it or hover over it. */
 const TOUCHING_METRES = 0.02;
 const GROUND_METRES = (GROUND_BLOCK + 1) * scale.blockSize;
@@ -67,11 +69,16 @@ const buildOf = (blueprint: string, absent: readonly string[]): ShortCar => {
   return { model: carModelOf(content, vehicle), placement: parkedPlacementOf(vehicle, scale.blockSize) };
 };
 
-const shortOf = (blueprint: string, lost: Lost): ShortCar & { readonly removed: number; readonly before: number } => {
+const fittingIds = ({ wheels }: Pick<CarModel, 'wheels'>): string[] => wheels.map(({ fittingId }) => fittingId!).sort();
+
+const shortOf = (
+  blueprint: string,
+  lost: Lost,
+): ShortCar & { readonly removed: readonly string[]; readonly kept: readonly string[] } => {
   const { wheels } = buildOf(blueprint, []).model;
-  const absent = WHEELS_LOST[lost](wheels).map(({ fittingId }) => fittingId!);
-  const car = buildOf(blueprint, absent);
-  return { ...car, removed: absent.length, before: wheels.length };
+  const removed = WHEELS_LOST[lost](wheels).map(({ fittingId }) => fittingId!);
+  const kept = fittingIds({ wheels }).filter((id) => !removed.includes(id));
+  return { ...buildOf(blueprint, removed), removed, kept };
 };
 
 /** A car dropped from above its standing height, its engine running or not, with what a test reads of it. */
@@ -136,7 +143,15 @@ const dropped = ({ model, placement }: ShortCar, contact: ContactModelName, engi
         ),
       ),
     ) - GROUND_METRES;
-  return { spike, run, position, turn, finite, energy, hullClearance };
+  /**
+   * The energy a body at rest can be seen to have over what it settled with: the solver lets a contact sink by its
+   * allowed error and lifts it out again, and a step's gravity gives it a speed before the contact takes that back.
+   */
+  const restingNoise = (): number => {
+    const sunk = context!.world.integrationParameters.normalizedAllowedLinearError;
+    return model.massKg * (GRAVITY * sunk + (GRAVITY * STEP_SECONDS) ** 2 / 2);
+  };
+  return { spike, body, run, position, turn, finite, energy, restingNoise, hullClearance };
 };
 
 beforeAll(async () => {
@@ -154,13 +169,41 @@ const CASES = [
 ] as const;
 
 describe('a car short of wheels', () => {
+  // The arcade model's alone: it holds a leaning hull by springs along the ground's normal.
+  it('arcade: a sliding, leaning hull meets the ground with a spring not yet pressed', () => {
+    const car = shortOf('saloon', 'bothFront');
+    expect(car.removed).not.toEqual([]);
+    expect(fittingIds(car.model)).toEqual(car.kept);
+    const trial = dropped(car, 'arcade', 'off');
+    trial.run(PARKED_INPUT, STEP_SECONDS);
+    const lean = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), LEAN_RADIANS);
+    const { axle, rollingRadiusMetres: radius } = car.model.wheels[0]!;
+    const leant = new Vector3(...axle).applyQuaternion(lean);
+    const loads: number[] = [];
+    // Its first wheel's axle is brought down to the ground from well out of the spring's reach.
+    for (let height = 2 * (radius + LIFT_METRES); height > radius; height -= 0.01) {
+      trial.body.setRotation(lean, true);
+      trial.body.setTranslation({ x: -leant.x, y: GROUND_METRES + height - leant.y, z: -leant.z }, true);
+      trial.body.setLinvel({ x: 1, y: 0, z: 0 }, true);
+      trial.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+      trial.run(PARKED_INPUT, STEP_SECONDS);
+      const wheel = trial.spike.wheelPoses()[0]!;
+      if (wheel.inContact) {
+        loads.push(wheel.loadNewtons!);
+      }
+    }
+    trial.spike.dispose();
+    expect(loads[0]).toBe(0);
+    expect(loads.at(-1)).toBeGreaterThan(0);
+  });
+
   for (const contact of CONTACT_MODEL_NAMES) {
     it.each(CASES)(
       `${contact}: a %s short of %s comes to rest, stays there gaining no energy and stays finite when driven`,
       (blueprint, lost) => {
         const car = shortOf(blueprint, lost);
-        expect(car.removed).toBeGreaterThan(0);
-        expect(car.model.wheels).toHaveLength(car.before - car.removed);
+        expect(car.removed).not.toEqual([]);
+        expect(fittingIds(car.model)).toEqual(car.kept);
         const parked = dropped(car, contact, 'off');
         const given = parked.energy();
         let finite = true;
@@ -171,11 +214,14 @@ describe('a car short of wheels', () => {
         };
         // The handbrake keeps the body awake, so a creep shows.
         parked.run(PARKED_INPUT, REST_SECONDS, watch);
-        const [restedAt, restedTurn] = [parked.position(), parked.turn()];
+        const [restedAt, restedTurn, settled] = [parked.position(), parked.turn(), parked.energy()];
+        const noise = parked.restingNoise();
+        let regained = 0;
         let moved = 0;
         let turned = 0;
         parked.run(PARKED_INPUT, STAYS_SECONDS, () => {
           watch();
+          regained = Math.max(regained, parked.energy() - settled);
           moved = Math.max(moved, parked.position().distanceTo(restedAt));
           turned = Math.max(turned, parked.turn().angleTo(restedTurn));
         });
@@ -189,6 +235,7 @@ describe('a car short of wheels', () => {
 
         expect(finite).toBe(true);
         expect(most).toBeLessThanOrEqual(given);
+        expect(regained).toBeLessThanOrEqual(noise);
         expect(moved).toBeLessThan(STILL_METRES);
         expect(turned).toBeLessThan(STILL_RADIANS);
       },
@@ -196,9 +243,10 @@ describe('a car short of wheels', () => {
 
     it(`${contact}: a front-driven car with both front wheels gone rests on its hull and does not drive`, () => {
       const car = shortOf('saloon', 'bothFront');
-      expect(car.removed).toBeGreaterThan(0);
-      expect(car.model.wheels).toHaveLength(car.before - car.removed);
-      expect(car.model.wheels.map(({ leg }) => leg)).toEqual([undefined, undefined]);
+      expect(car.removed).not.toEqual([]);
+      expect(fittingIds(car.model)).toEqual(car.kept);
+      expect(car.model.wheels).not.toEqual([]);
+      expect(car.model.wheels.filter(({ leg }) => leg !== undefined)).toEqual([]);
       const trial = dropped(car, contact, 'running');
       trial.run(IDLE_INPUT, REST_SECONDS);
       // Its centre of mass is ahead of the wheels it has left, so the ground must hold its nose.
@@ -218,8 +266,8 @@ describe('a car short of wheels', () => {
 
     it(`${contact}: a truck that drives on without its steered wheels goes the same way whatever is steered`, () => {
       const car = shortOf('military_cargo_truck', 'bothFront');
-      expect(car.removed).toBeGreaterThan(0);
-      expect(car.model.wheels).toHaveLength(car.before - car.removed);
+      expect(car.removed).not.toEqual([]);
+      expect(fittingIds(car.model)).toEqual(car.kept);
       expect(car.model.wheels.some((wheel) => wheel.steered)).toBe(false);
       const drivenWith = (steer: number) => {
         const trial = dropped(car, contact, 'running');

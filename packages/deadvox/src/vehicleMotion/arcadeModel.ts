@@ -232,19 +232,36 @@ export const createArcadeModel = ({
   };
 
   /**
+   * The drivable ground within `reach` of a spring at `point`, the ray looking along body down. A leaning hull's spring
+   * is measured along the ground's normal, so it takes hold by that distance too: by its ray's own length it would
+   * start already pressed, with energy nothing put in. It holds only while the hull is no further from the ground's own
+   * up than the steepest drivable ground is from level, which also bounds the ray.
+   */
+  const springGround = (frame: Frame, point: Vector3, reach: number): Ground | undefined => {
+    const down = frame.up.clone().negate();
+    const ground = cast(point, down, level ? reach : reach / ARCADE_TUNING.steepestDriveable);
+    if (!ground || ground.normal.y < ARCADE_TUNING.steepestDriveable) {
+      return undefined;
+    }
+    const lean = frame.up.dot(ground.normal);
+    return level || (lean >= ARCADE_TUNING.steepestDriveable && ground.lengthMetres * lean <= reach)
+      ? ground
+      : undefined;
+  };
+
+  /**
    * Springs every wheel that finds drivable ground and returns the mean ground normal with how many found it. A
    * wheel's offset from its axle is where its centre must sit to touch the ground, or full droop in the air.
    */
   const holdUp = (frame: Frame): { normal: Vector3; touching: number } => {
     const normalSum = new Vector3();
     let touching = 0;
-    const down = frame.up.clone().negate();
     wheels.forEach(({ axle, radius }, index) => {
       const point = axle.clone().applyQuaternion(frame.q).add(frame.position);
-      const ground = cast(point, down, radius + ARCADE_TUNING.travelMetres);
-      grounded[index] = ground !== undefined && ground.normal.y >= ARCADE_TUNING.steepestDriveable;
+      const ground = springGround(frame, point, radius + ARCADE_TUNING.travelMetres);
+      grounded[index] = ground !== undefined;
       pressings[index] = 0;
-      if (!(ground && grounded[index])) {
+      if (!ground) {
         offsets[index] = -ARCADE_TUNING.travelMetres;
         return;
       }
@@ -257,7 +274,7 @@ export const createArcadeModel = ({
       const force = Math.max(0, stiffness[index]! * (rest - height) - damping[index]! * rising);
       body.addForceAtPoint(push.clone().multiplyScalar(force), point, false);
       pressings[index] = force;
-      offsets[index] = radius - ground.lengthMetres;
+      offsets[index] = Math.max(-ARCADE_TUNING.travelMetres, radius - ground.lengthMetres);
       normalSum.add(ground.normal);
       touching += 1;
     });
