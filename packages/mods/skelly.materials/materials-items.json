@@ -1,6 +1,7 @@
 {
   "items": [
     {
+      "buoyancy": "textile",
       "category": "material",
       "id": "rag",
       "model": "rag",
@@ -21,6 +22,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "material",
       "id": "nails",
       "model": "nails",
@@ -30,6 +32,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "material",
       "description": "Sealed cardboard box of nails.",
       "id": "nail_box",
@@ -44,6 +47,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "material",
       "id": "scrap_metal",
       "model": "scrap_metal",
@@ -53,6 +57,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "material",
       "description": "A hand-sized sheet of mild steel.",
       "id": "sheet_metal_small",
@@ -64,6 +69,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "material",
       "description": "A large thin sheet of mild steel, rolled up to carry.",
       "id": "sheet_metal",
@@ -74,6 +80,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "mineral",
       "category": "material",
       "id": "rubble_stone",
       "model": "stone_eggshell_shard",
@@ -83,6 +90,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "wood",
       "category": "material",
       "id": "stick",
       "model": "stick",
@@ -101,6 +109,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "mineral",
       "category": "material",
       "groundHazard": "sharp",
       "id": "glass_shards",
@@ -121,6 +130,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "material",
       "disassembly": {
         "skill": "crafting",
@@ -148,6 +158,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "wood",
       "category": "material",
       "disassembly": {
         "skill": "crafting",
@@ -169,6 +180,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "wood",
       "category": "material",
       "disassembly": {
         "skill": "crafting",
@@ -201,6 +213,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "material",
       "id": "small_spring",
       "model": "small_spring",
@@ -210,6 +223,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "textile",
       "category": "material",
       "id": "cloth_strip",
       "model": "cloth_bundle",
@@ -220,6 +234,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "textile",
       "category": "material",
       "id": "sewing_thread",
       "model": "thread_spool",
@@ -238,6 +253,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "textile",
       "category": "material",
       "description": "A coil of sturdy braided cord.",
       "disassembly": {

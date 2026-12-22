@@ -3,6 +3,10 @@
   "files": [
     {
       "kind": "content",
+      "path": "buoyancy.json"
+    },
+    {
+      "kind": "content",
       "path": "compression.json"
     },
     {

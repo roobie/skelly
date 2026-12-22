@@ -152,9 +152,9 @@ describe('spawnMenuViewModel', () => {
       build: { on: false, toggle: () => undefined },
       spawnMenu: menu,
       toggleSpawn: () => menu.open(),
+      playPerf: { toggle: () => undefined, state: 'off' },
       driveSpike: {
         takeNearestCar: async () => undefined,
-        cycleSurface: () => undefined,
         cycleModel: () => undefined,
         toggleRecording: () => undefined,
         togglePerfRecording: () => undefined,
@@ -166,7 +166,6 @@ describe('spawnMenuViewModel', () => {
         wireframe: true,
         toggleLookAhead: () => undefined,
         lookAhead: false,
-        surface: 'voxels',
         model: 'arcade',
         car: undefined,
         lapState: 'no lap',

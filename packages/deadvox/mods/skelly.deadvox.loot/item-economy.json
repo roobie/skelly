@@ -1183,6 +1183,12 @@
       "usage": ["Residential", "Industrial", "Medical", "Hunting", "Police", "Military", "Infected"]
     },
     {
+      "id": "diesel_can",
+      "notLoot": false,
+      "tiers": ["Tier1", "Tier2", "Tier3"],
+      "usage": ["Residential", "Industrial", "Medical", "Hunting", "Police", "Military", "Infected"]
+    },
+    {
       "id": "lamp_oil",
       "notLoot": false,
       "tiers": ["Tier1", "Tier2", "Tier3"],
@@ -2029,6 +2035,12 @@
       "usage": []
     },
     {
+      "id": "cab_over_field_car_fuel_tank",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
       "id": "gearbox_inline",
       "notLoot": false,
       "tiers": [],
@@ -2677,6 +2689,18 @@
       "usage": []
     },
     {
+      "id": "classic_4x4_sun_visor",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "classic_4x4_interior_mirror",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
       "id": "transfer_levers",
       "notLoot": false,
       "tiers": [],
@@ -3109,6 +3133,12 @@
       "usage": []
     },
     {
+      "id": "apc_driver_hatch",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
       "id": "apc_hatch",
       "notLoot": false,
       "tiers": [],
@@ -3254,6 +3284,174 @@
     },
     {
       "id": "door_mirror_large",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "cab_over_field_car_frame",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "cab_over_field_car_hull",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "cab_over_field_car_front_bumper",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "cab_over_field_car_rear_bumper",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "cab_over_field_car_grille",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "cab_over_field_car_windscreen",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "cab_over_field_car_dashboard",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "cab_over_field_car_engine_cover",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "cab_over_field_car_cab_door",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "cab_over_field_car_side_door",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "cab_over_field_car_rear_door",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "cab_over_field_car_spare_wheel_carrier",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "cab_over_field_car_jerry_can_bracket",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "cab_over_field_car_blackout_lamp",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "cab_over_field_car_headlamp",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "cab_over_field_car_tail_lamp",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "cab_over_field_car_wiper",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "cab_over_field_car_door_mirror",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "cab_over_field_car_crew_seat",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "cab_over_field_car_rear_axle",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "cab_over_field_car_front_axle",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "cab_over_field_car_transfer_case",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "cab_over_field_car_front_prop_shaft",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "cab_over_field_car_rear_prop_shaft",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "cab_over_field_car_downpipe",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "cab_over_field_car_wheel",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "engine_i6_petrol_core",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "radiator_small",
       "notLoot": false,
       "tiers": [],
       "usage": []
@@ -3559,7 +3757,31 @@
       "usage": []
     },
     {
+      "id": "military_truck_speedometer_needle",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
       "id": "military_truck_steering_wheel",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "military_truck_clutch_pedal",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "military_truck_brake_pedal",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "military_truck_accelerator_pedal",
       "notLoot": false,
       "tiers": [],
       "usage": []

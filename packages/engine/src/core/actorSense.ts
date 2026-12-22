@@ -1,5 +1,6 @@
 import type { Vec3 } from './coords.ts';
 import type { DayPhase } from './dayPhase.ts';
+import type { GlassPulse } from './glassHearing.ts';
 import type { Body } from './physics.ts';
 import type { PlayerStance } from './playerStance.ts';
 import type { Rng } from './random.ts';
@@ -56,6 +57,7 @@ export interface PlayerSense {
   /** World sounds the session lets actors hear, beside the player's own vocal noise. */
   soundSources?: readonly ContinuousSound[] | undefined;
   vocalNoise?: VocalNoise | undefined;
+  glassPulses?: readonly GlassPulse[] | undefined;
 }
 interface LightBody {
   readonly min: Vec3;

@@ -68,7 +68,7 @@ describe('snapshot state components', () => {
     const type = { ...definition, attributes: { [attribute]: 1.5 } };
     content.actors.set(type.id, type);
     const runtime = createRuntime(undefined, false, undefined, { registry: content });
-    const id = runtime.zombies.add(type, [...runtime.session.body.pos]);
+    const id = runtime.actors.add(type, [...runtime.session.body.pos]);
     const saved = structuredClone(capture(runtime));
     return { content, id, saved, actor: saved.world.actors.actors.find((entry) => entry.id === id)!.actor };
   };
@@ -932,7 +932,7 @@ describe('restored session world state', () => {
     expect([...loaded.entities.all].map((entity) => [entity.uid, entity.pockets?.map((p) => p.length)])).toEqual(
       countsBefore,
     );
-    expect(loaded.zombies.store.size).toBe(snapshot.world.actors.actors.length);
+    expect(loaded.actors.store.size).toBe(snapshot.world.actors.actors.length);
 
     const fresh = loaded.site.furnitureIn(...loaded.columns[0]!)[0]!;
     const freshSpec = {
@@ -948,6 +948,6 @@ describe('restored session world state', () => {
     } as unknown as Site;
     loaded.session.onColumn(loaded.columns[0]![0] + 100, loaded.columns[0]![1], unseenSite);
     expect(loaded.entities.at(...freshSpec.pos)?.type).toBe(freshSpec.type);
-    expect(loaded.zombies.store.size).toBe(snapshot.world.actors.actors.length + 1);
+    expect(loaded.actors.store.size).toBe(snapshot.world.actors.actors.length + 1);
   });
 });

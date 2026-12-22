@@ -34,7 +34,7 @@
       model: 'cartridge_box_357_h_magnum', size: [2, 2], unpack: { item: 'cartridge_357_h_magnum', count: 50, simSeconds: 1.5 },
     },
     {
-      id: 'spent_case_357_h_magnum', name: '.357 Magnum case', category: 'material',
+      id: 'spent_case_357_h_magnum', name: '.357 Magnum case', category: 'material', buoyancy: 'metal',
       weight: 6, size: [1, 1], stack: 10000, description: 'A fired brass case.',
       pileDisplay: 'scatter', model: 'case_357_h_magnum', soundsLike: 'brass_case',
     },

@@ -1309,7 +1309,7 @@
               "pool": "holdout_high_value"
             },
             {
-              "count": 9,
+              "count": 10,
               "occupants": {
                 "actors": [
                   {
@@ -1796,10 +1796,11 @@
       "skills": {},
       "startTimeGameTimeOfDay": "12:00",
       "storeys": 1,
-      "switchedOn": [
+      "switches": [
         {
           "ask": "military_complex",
           "child": "command_post",
+          "enabled": true,
           "furniture": "fuel_generator"
         }
       ],

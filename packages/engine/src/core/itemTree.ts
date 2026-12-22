@@ -27,14 +27,15 @@ interface EntityShape<Node> {
 }
 interface VehicleShape<Node> {
   readonly origin: Vec3;
-  readonly fittings: readonly { readonly id: string; readonly item: Node }[];
+  /** Absent from a saved build nobody changed, whose parts a load builds again. */
+  readonly fittings?: readonly { readonly id: string; readonly item: Node }[] | undefined;
 }
 
 function* vehicleRoots<Node, Pile, Entity>(
   vehicles: Iterable<readonly [number, VehicleShape<Node>]>,
 ): Generator<TreeEntry<Node, Pile, Entity>> {
   for (const [vehicleId, vehicle] of vehicles) {
-    for (const fitting of vehicle.fittings) {
+    for (const fitting of vehicle.fittings ?? []) {
       yield {
         item: fitting.item,
         location: { kind: 'vehicle', vehicleId, fittingId: fitting.id, origin: vehicle.origin },
@@ -321,7 +322,7 @@ export function* subtreeItems<Node extends NodeShape<Node>>(root: Node): Generat
 
 export const savedItemTree = (
   state: InventoryState,
-  vehicles?: import('./vehicleInstances.ts').VehicleInstancesState,
+  vehicles?: import('./vehicleInstances.ts').SavedVehiclesState,
   prefix = 'character.inventory',
   {
     rubble,

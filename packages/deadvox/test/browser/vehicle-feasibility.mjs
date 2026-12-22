@@ -6,11 +6,14 @@ import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { launchChromium } from './chromium.mjs';
 import { createStageServer, listeningPort } from './stageServer.mjs';
-import { CONTACT_GROUP_PREFIX, defaultGroups } from './vehicle-feasibility-groups.mjs';
+import { exitOnTimeout, withEngine } from './vehicle-feasibility-browser.mjs';
+import { CONTACT_GROUP_PREFIX, defaultGroups, FEASIBILITY_ENGINES } from './vehicle-feasibility-groups.mjs';
+
+exitOnTimeout();
 
 /**
  * @import { Browser } from 'playwright'
- * @import * as ContactModels from '../../src/debug/driveSpike/contactModels.ts'
+ * @import * as ContactModels from '../../src/vehicleMotion/contactModels.ts'
  * @import * as Runner from '../../src/feasibility/runner.ts'
  * @import * as Trace from '../../src/feasibility/trace.ts'
  * @import * as Fingerprint from '../../tools/simulationFingerprint.ts'
@@ -24,7 +27,7 @@ const groups = [...groupNames, 'local-rapier'];
 const args = process.argv.slice(2);
 const group = args[0] !== undefined && groups.includes(args[0]) ? args.shift() : undefined;
 assert(
-  args.every((engine) => engine === 'node' || ['chromium', 'firefox', 'webkit'].includes(engine)),
+  args.every((engine) => engine === 'node' || FEASIBILITY_ENGINES.includes(engine)),
   `usage: vehicle-feasibility.mjs [${groups.join('|')}] [node|chromium|firefox|webkit ...]`,
 );
 const selected = args;
@@ -68,7 +71,7 @@ try {
   if (selectedGroups.includes('driving') || contactGroups.length > 0) {
     const { runContactReplays, runDrivingProbes } = await import('./vehicle-driving.mjs');
     const { CONTACT_MODEL_NAMES } = /** @type {typeof ContactModels} */ (
-      await vite.ssrLoadModule('/src/debug/driveSpike/contactModels.ts')
+      await vite.ssrLoadModule('/src/vehicleMotion/contactModels.ts')
     );
     // A contact model without a group would never be compared across engines.
     assert.deepEqual(
@@ -122,8 +125,7 @@ try {
       const launch = Object.hasOwn(engines, engine) ? engines[engine] : undefined;
       assert(launch, `Unknown engine: ${engine}`);
       // biome-ignore lint/performance/noAwaitInLoops: serialize engines so timing samples do not compete with each other
-      const browser = await launch();
-      try {
+      await withEngine(engine, launch, async (browser) => {
         const page = await browser.newPage();
         await page.goto(`http://127.0.0.1:${port}/test/browser/vehicle-feasibility.html`);
         /** @type {ReturnType<typeof Runner.runSuite>} */
@@ -152,9 +154,7 @@ try {
         assert.deepEqual(suite.differences, [null, null, null], `${engine} schedule/restore agreement`);
         assert.deepEqual(suite.regular.identity, baseline.regular.identity);
         assert.equal(difference, null, `${engine}: ${JSON.stringify(difference)}`);
-      } finally {
-        await browser.close();
-      }
+      });
     }
   }
 } finally {

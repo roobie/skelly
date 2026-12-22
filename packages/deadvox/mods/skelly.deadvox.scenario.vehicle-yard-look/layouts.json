@@ -6,7 +6,7 @@
       "bounds": {
         "x0": -12,
         "x1": 58,
-        "z0": -16,
+        "z0": -20,
         "z1": 40
       },
       "buildings": [
@@ -38,6 +38,16 @@
           "points": [[-4, 0.5], [18, 0.5]],
           "surface": "asphalt",
           "width": 14
+        },
+        {
+          "points": [[2, -11], [14, -11]],
+          "surface": "asphalt",
+          "width": 10
+        },
+        {
+          "points": [[2, 10], [14, 10]],
+          "surface": "asphalt",
+          "width": 6
         }
       ],
       "vehicles": [
@@ -67,6 +77,30 @@
           "facing": "n",
           "placementKey": "vehicleYardLook.militaryCargoTruck",
           "position": [6, 21, 4.5]
+        },
+        {
+          "blueprint": "saloon",
+          "facing": "n",
+          "placementKey": "vehicleYardLook.saloon",
+          "position": [6, 21, -8.5]
+        },
+        {
+          "blueprint": "hatchback",
+          "facing": "n",
+          "placementKey": "vehicleYardLook.hatchback",
+          "position": [6, 21, -12.5],
+          "wear": {
+            "front_wheel_far": 0.75,
+            "front_wheel_near": 0.75,
+            "rear_wheel_far": 0.75,
+            "rear_wheel_near": 0.75
+          }
+        },
+        {
+          "blueprint": "cv9040",
+          "facing": "n",
+          "placementKey": "vehicleYardLook.cv9040",
+          "position": [6, 21, 10]
         }
       ],
       "woodlands": []

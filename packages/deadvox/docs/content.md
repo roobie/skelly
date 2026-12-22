@@ -10,14 +10,15 @@ read_if:
   - you add or change a bundled mod such as beginner mode, or how `?mods=` selects one
   - you add a required content capability or change how a mechanism selects its provider
   - you change runtime escrow roles, severed-part item policy or world liveness tuning
+  - you author an item that is made of something other than its category's buoyancy class
   - you add or change a refusal, notice or option label that core code shows the player
   - you change recipe, skill, workstation or book content, content references, static reachability or disassembly-output contracts
   - you change item economy metadata, source contexts, loot selection, loot-point descriptions or fixed loot, including authored liquid instance state
   - you're authoring or changing authored sites or gauntlet lots, template geometry, palettes, site-generation tuning, time-windowed spawns, curated map kits, role styles or connector contracts
   - you author template starting condition or its window pane threshold
-  - you author standing water, basins or lots over water
+  - you author liquid blocks, standing water, basins or lots over water
   - you're authoring or changing exterior door openings, lab-yard perimeters and dressing, or townhouse aftermath scenes (`packages/deadvox/docs/aftermath.md`)
-  - you're authoring or changing furniture mounting, appearance, abandoned furniture placement, surface materials or procedural pattern tuning, assigning action noise, or need the isolated look probe
+  - you're authoring or changing furniture mounting, appearance, abandoned furniture placement, surface materials, their soft borders or procedural pattern tuning, assigning action noise, or need the isolated look probe
   - you author vehicle furniture looks, street wreck variants or their collision and model-loading contracts
   - you model a thing or place one fallen, on its side or in another special pose
   - you author decals or scenario outbreak age
@@ -164,15 +165,22 @@ clearance, runs in validate alone, which every content change still passes befor
 A check that does both splits: the part the game reads stays in the build. See
 `packages/engine/src/core/content.ts`, `referenceIssues` and `authoringIssues`.
 
-A validate process walks each building's fit in each placed style once, and reuses it for every
-opt-in selection it checks; the stack's opt-ins are split across shard processes, and each walks
-the defaults' fits for itself. Every opt-in loads the defaults, so without reuse the dearest check
-is paid again for each one, and the run grows with the opt-ins times the defaults' buildings. A fit
-in a style is walked again only where the opt-in changed a registry entry the walk read, or added or
-removed one it looked for: the reads are recorded as the walk makes them, so no list of its inputs
-can fall behind the code. See
-`packages/engine/src/core/registryReads.ts`, `RegistryReadMemo`, and
-`packages/engine/src/core/buildingBriefs.ts`, `assemblyFitIssues`.
+Every opt-in selection loads the defaults, so without reuse validate would pay the dearest checks
+again for each one, and the run would grow with the opt-ins times the defaults' content, which is
+what bounds the bundle build's validation step. A check is therefore reused against the most
+recent result computed for it, and run again only where the selection changed a registry entry
+that result read, or added or removed one it looked for. A selection that changed what a check
+read replaces the kept result, so returning to the defaults afterwards runs it again. Sites and
+starts are checked one row at a time, so that a pack adding one does not pay for the rest. Selections
+share the content rows of one process: parsing them once costs less, and rows two selections share
+are then known alike without comparing their contents. Nothing is kept between runs, because a stale
+result would let an unvalidated bundle through. The stack's opt-ins are split across shard
+processes, and each warms its own reuse. The reads are recorded as the check makes them, so no list of its inputs can fall
+behind the code. A map kit compiles the pieces it places itself, because a cache shared between
+kits would hide the reads of the kit that filled it. See
+`packages/engine/src/core/registryReads.ts`, `RegistryReadMemo`;
+`packages/engine/src/core/content.ts`, `parsedFiles`; and
+`packages/engine/src/core/mapKit.ts`, `kitIssues`.
 
 ## Graphics policy
 
@@ -191,6 +199,15 @@ requires every field, so a pack that omits one fails validation instead of silen
 inheriting a code default. Readers take the values from the registry. See
 `packages/engine/src/core/schema/inventory.ts`, `InventoryTuningSchema` and `UiTuningSchema`, and `packages/engine/src/core/reach.ts`,
 `reachTuning`.
+
+## Gear buoyancy
+
+A category's buoyancy class is only a first guess at what its items are made of, so name
+the class on any item made of something else: a wooden bat is wood, not a weapon's metal.
+A misjudged item shows only when a player tries a crossing, so validation reports an item
+left to its category's class while everything it breaks down into swims in one other
+class. See `packages/mods/skelly.inventory/buoyancy.content.ts` and
+`packages/engine/src/core/content.ts`, `checkBuoyancy`.
 
 ## Core text
 
@@ -215,7 +232,7 @@ it without touching the same lines. See `packages/mods/skelly.ui/ui-core-text.li
   simulation takes the registry so its long actions can word theirs, and it words the
   death cause that the body and needs report as a key. See `packages/engine/src/core/body.ts`,
   `Body.actionRefusal` and `Body.advance`, and `packages/engine/src/core/sim.ts`, `SimOptions`.
-  A zombie type words its own cause, article included, because only the phrase knows
+  An actor type words its own cause, article included, because only the phrase knows
   its article. See `packages/engine/src/core/schema/actors.ts`, `ActorSchema`.
 
 Internal invariant reasons that only a code defect can produce, such as a missing action
@@ -324,13 +341,19 @@ resolution and neighbouring cuts consistent. See
 
 Every site kind shares one block palette so a block choice has a single content home. Unknown names must fail validation instead of selecting a runtime fallback; see `packages/engine/src/core/sitePalette.ts`, `sitePalette`, and `packages/engine/src/core/content.ts`, `checkSiteGeneration`. Optional benchmark geometry belongs with its independent consumer rather than required site-generation content; see `packages/deadvox/docs/content.md`, "City building types".
 
-A site's standing water is authored as layout water rows, its hollows as `basin` terrain primitives, and a lot meant to stand in water says `overWater`; see `packages/engine/src/core/schema/layouts.ts`, `SiteLayoutSchema` and `TerrainPrimitive`, and the rules and reasons in `DESIGN.md`, "Water". A row's level is the water's top face, not a block's lower face like `ground`, because the author sets the plane a swimmer floats at. Its polygon only bounds where water may stand, as a woodland polygon bounds trees: the terrain decides the shoreline, so draw the polygon loosely around the basin and shape the shore with the basin's falloff. Generation fills with the palette's water block, which must be a `liquid` block; see `packages/engine/src/core/content.ts`, `checkSiteGeneration`. The debug scene with a lake is `mods/skelly.deadvox.scenario.water/layouts-water.jsonnet`, `lake_demo`.
+Shape the shore with the basin's falloff, not the water polygon: the polygon only bounds where water may stand. Set the level at the plane a swimmer floats at. A lot intended to stand in water needs `overWater`; see `DESIGN.md`, "Water", and `packages/engine/src/core/schema/layouts.ts`, `SiteLayoutSchema`.
+
+Author the palette block's movement and depth cues together so the surface tells the player when crossing gets slower. See `packages/engine/src/core/schema/blocks.ts`, `LiquidBlock`, and `packages/mods/skelly.natural-world/natural-blocks.jsonnet`, `liquid`. Check the approach in `mods/skelly.deadvox.scenario.water/starts.content.ts`, `crossing`.
 
 World-anchored surface patterns avoid texture assets and repeated seams; palette and washout remain content-owned so shared looks stay tunable. See `packages/engine/src/core/schema/blocks.ts`, `BLOCK_PATTERNS`, and `packages/presentation/src/render/surfacePatterns.ts`, `camoShaderConfig` and `SURFACE_PATTERN_GLSL`.
 
+Most patterns only brighten or darken a block's colour; the self-colouring ones paint the block from named colours and amounts in its `patternColors` and `patternValues`, because their look is a mix of hues that no brightness factor makes. The names each needs are in `packages/engine/src/core/schema/blocks.ts`, `PATTERN_SETTINGS`, checked by `packages/engine/src/core/content.ts`, `checkPatternSettings`. The shader takes one set per pattern, so every block of a pattern must carry the same set, block colour included, and validation compares them by name. The shader reads a vertex's corner shading back as a ratio to the block colour, so a black block colour, which that ratio cannot divide by, is refused; see `packages/engine/src/core/content.ts`, `checkShadedColour`. See `packages/presentation/src/render/colourPatterns.ts`, `colourPatternConfigs` and `COLOUR_PATTERN_GLSL`.
+
+A block sets `softEdge` to fray its border with another `softEdge` block at the same level; blocks of one pattern and colour share a surface, so twins that differ only in how they walk have no border between them. A word names a bounded number of surface classes, and validation refuses more looks than it can; see `packages/engine/src/core/softEdge.ts`, `blendClasses` and `BLEND_CLASS_LIMIT`.
+
 Windowed template spawns use named game-clock boundaries. Keep their rule and reason in `DESIGN.md`, "Spawning"; see `packages/engine/src/core/schema/templates.ts`, `PaletteThingSchema`, and `packages/engine/src/core/clock.ts`, `resolveSpawnTime`, which gives the names their times from the day cycle content.
 
-A map piece makes a cell a spawn point through a palette `spawn` entry with an optional `chance`; a 1x1x1 marker piece is air that claims its cell and carries one such entry. A slot offers weighted marker pieces, and its pick, drawn once when the assembly compiles, decides the zombie type, while `chance` rolls per world. Lab threat varies by overriding the slot choices; see `mods/skelly.deadvox.scenario.gauntlet.city/gauntlet-lab-threat.libsonnet`, `markerPiece`.
+A map piece makes a cell a spawn point through a palette `spawn` entry with an optional `chance`; a 1x1x1 marker piece is air that claims its cell and carries one such entry. A slot offers weighted marker pieces, and its pick, drawn once when the assembly compiles, decides the actor type, while `chance` rolls per world. Lab threat varies by overriding the slot choices; see `mods/skelly.deadvox.scenario.gauntlet.city/gauntlet-lab-threat.libsonnet`, `markerPiece`.
 
 An item's floor pad is either authored as part of the item's design (a water tank's concrete foundation is a block in its template) or takes the ground beneath it through a palette `ground` entry, which stamps nothing so the surface the site put there shows. A pad never restates a site's surface block, because a surface then has two homes and the patch returns when the site's surface changes or an item lands on a different one. See `packages/engine/src/core/templates.ts`, `stampPlacement`, and `test/streetCars.test.ts`.
 
@@ -561,7 +584,7 @@ state. See `packages/engine/src/core/schema/scenarios.ts`, `ScenarioSchema`; `pa
   single exit. A way down counts even when it can injure or kill, because choosing the
   risk is part of the descent; its foot need not be kept clear. See
   `packages/engine/src/core/scenarioStart.ts`, `scenarioStartIssues`; `packages/engine/src/core/startIssues.ts`,
-  `startIssues`; `packages/engine/src/core/cityPlan.ts`, `buildCityPlan`; and
+  `startRowIssues`; `packages/engine/src/core/cityPlan.ts`, `buildCityPlan`; and
   `packages/engine/src/core/scenarioCertificate.ts`, `scenarioCertificate`.
 - **Street approach.** The street a kind's proof enters its site from is an authored
   anchor, not derived from the site, so a scenario can approach from another side and
@@ -608,7 +631,7 @@ Reachability is a type-source contract, not a quantity, seed, or whole-game solv
 
 Acquired-content totals follow authored policy rather than identity so adding a debug fixture or creature part needs no checker edit: they count the items a scarcity row lists without `notLoot`, so an item with no row stays out of them. See `packages/engine/src/core/loot.ts`, `ItemScarcitySchema`, and `packages/engine/src/core/reachability.ts`, `checkReachability`. Escrow and severed-part policy also belong to content; see `packages/engine/src/core/schema/items.ts`, `ItemSchema.workInProgress`, and `packages/engine/src/core/schema/actors.ts`, `ActorSchema.severedItems`. World liveness must not follow creature identity; see `packages/engine/src/core/schema/siteGeneration.ts`, `SiteGenerationSchema.activeActorRadiusMetres`, and `packages/engine/src/core/actorSystem.ts`, `ActorSystem.tierAt`. Reachability remains separate from runtime progression, crafting and disassembly. Diagnostics need source-file provenance so a broken effective definition can be traced to its authoring source.
 
-Severed parts come from the asset release, which cuts each zombie type at its bones, so the parts, their masses and the cut points they belong to have one owner and a type's variants share one set of items. Every cut point leaves an item: a cut must never take a part the player cannot pick up. The one exception is a type the release cuts into no parts, such as the bestiary's leaper: its cuts still change how it moves, which is how the player answers it, so it is admitted before its parts exist. It declares no severed items explicitly rather than by omission, so a zombie type the release forgot to cut still fails validation. A cut leaves the part less what earlier cuts below it already took, such as an arm without the hand dropped before it, so no mass is carried by two items; validation refuses a type whose cut points and severed items disagree. See `tools/jsonnet/lib/severed-parts.libsonnet`, `itemsOf`; `packages/engine/src/core/severedItem.ts`, `severedItem`; and `packages/engine/src/core/content.ts`, `figureTypeIssues`.
+Severed parts come from the asset release, which cuts each actor type at its bones, so the parts, their masses and the cut points they belong to have one owner and a type's variants share one set of items. Every cut point leaves an item: a cut must never take a part the player cannot pick up. The one exception is a type the release cuts into no parts, such as the bestiary's leaper: its cuts still change how it moves, which is how the player answers it, so it is admitted before its parts exist. It declares no severed items explicitly rather than by omission, so an actor type the release forgot to cut still fails validation. A cut leaves the part less what earlier cuts below it already took, such as an arm without the hand dropped before it, so no mass is carried by two items; validation refuses a type whose cut points and severed items disagree. See `tools/jsonnet/lib/severed-parts.libsonnet`, `itemsOf`; `packages/engine/src/core/severedItem.ts`, `severedItem`; and `packages/engine/src/core/content.ts`, `figureTypeIssues`.
 
 ## Loot economy descriptions
 

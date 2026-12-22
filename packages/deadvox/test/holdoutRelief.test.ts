@@ -1,15 +1,24 @@
 import { authoredLayoutIssues, inPolygon } from '@skelly/engine/internal/core/authoredLayout.ts';
 import { buildingFootprint } from '@skelly/engine/internal/core/authoredPlacement.ts';
+import { AuthoredSite } from '@skelly/engine/internal/core/authoredSite.ts';
 import { LOT_APRON_M, LOT_REACH_M, profileHeight } from '@skelly/engine/internal/core/authoredTerrain.mjs';
 import { createAuthoredGround } from '@skelly/engine/internal/core/authoredTerrainEvaluator.ts';
+import { CanonicalTerrain } from '@skelly/engine/internal/core/canonicalTerrain.ts';
 import { composeLayout } from '@skelly/engine/internal/core/composeLayout.ts';
+import { bodyOverlapsTerrain, stepBody } from '@skelly/engine/internal/core/physics.ts';
 import type { ComposedSiteDef } from '@skelly/engine/internal/core/schema/scenarios.ts';
 import type { SiteLayoutDef } from '@skelly/engine/internal/core/schema.ts';
 import type { Rect } from '@skelly/engine/internal/core/site.ts';
 import { layoutGround, layoutPieces } from '@skelly/engine/internal/core/siteGround.ts';
 import { parkedOutline } from '@skelly/engine/internal/core/vehicleProjection.ts';
+import { deepWater, waterAtFeet, waterMotion } from '@skelly/engine/internal/core/water.ts';
+import { createSession, IDLE, PHYSICS_RATE } from '@skelly/engine/session';
+import { createPlayerBody, physicsFor } from '@skelly/engine/sim';
+import { CHUNK, makeScale, World } from '@skelly/engine/world';
 import { expect, it } from 'vitest';
+import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { startupContent } from './baseRegistry.ts';
+import { terrainFor } from './fixtures/terrain.ts';
 import { sweepGroup } from './sweeps.ts';
 
 // Holdout's relief, drawn per seed: these hold for every seed, so they sweep a few. See
@@ -86,10 +95,228 @@ const walkColumns = (registry: ReturnType<typeof startupContent>['registry'], la
   return columns;
 };
 
+type Route = readonly (readonly [number, number])[];
+
+const walkLeg = (
+  body: ReturnType<typeof createPlayerBody>,
+  [tx, tz]: Route[number],
+  dt: number,
+  advance: () => boolean,
+) => {
+  const axis = Math.floor(body.pos[0]) === tx ? 2 : 0;
+  const target = (axis === 2 ? tz : tx) + 0.5;
+  const sign = Math.sign(target - body.pos[axis]);
+  body.vel[0] = 0;
+  body.vel[2] = 0;
+  let stalled = 0;
+  while (sign * (target - body.pos[axis]) > 0.001) {
+    const before = body.pos[axis];
+    body.vel[axis] = sign * Math.min(2, Math.abs(target - before) / dt);
+    if (!advance()) {
+      return false;
+    }
+    stalled = body.pos[axis] === before ? stalled + 1 : 0;
+    if (stalled > 20) {
+      return false;
+    }
+  }
+  return true;
+};
+
+/** A loaded walker has to make both routes through real terrain, not just a cross section of its height map. */
+const crossingProbe = (
+  registry: ReturnType<typeof startupContent>['registry'],
+  seed: number,
+  layout: SiteLayoutDef,
+) => {
+  const scale = makeScale(0.5);
+  const terrain = terrainFor(new AuthoredSite(seed, registry, scale, layout), registry, scale, seed);
+  const world = new CanonicalTerrain(new World(), terrain);
+  const player = registry.player.get('player')!;
+  const physics = physicsFor(scale, player);
+  const solid = (x: number, y: number, z: number) => registry.blocks[world.getBlock(x, y, z)]!.solid;
+  const liquid = (x: number, y: number, z: number) => registry.blocks[world.getBlock(x, y, z)]!.liquid;
+  const dt = 1 / 20;
+  return (route: Route, dry: boolean) => {
+    const [x, z] = route[0]!;
+    const body = createPlayerBody(scale, [x + 0.5, terrain.height(x, z) + 1, z + 0.5], player);
+    if (bodyOverlapsTerrain(body, solid) || waterAtFeet(body, liquid)) {
+      return false;
+    }
+    let approach = false;
+    let immersed = false;
+    let recovery = false;
+    const observe = (water: ReturnType<typeof waterAtFeet>) => {
+      if (!water) {
+        return;
+      }
+      if (!deepWater(water.depth)) {
+        approach = true;
+        recovery ||= immersed;
+      }
+      immersed ||=
+        approach &&
+        Boolean(liquid(Math.floor(body.pos[0]), Math.floor(body.pos[1] + body.height), Math.floor(body.pos[2])));
+    };
+    const advance = () => {
+      const water = waterAtFeet(body, liquid);
+      if (water && dry) {
+        return false;
+      }
+      observe(water);
+      const support = water
+        ? waterMotion(body, water, { swim: false, dt, eyeHeight: player.eye, blockSize: scale.blockSize })
+        : {};
+      stepBody(body, dt, solid, { ...physics, ...support });
+      return true;
+    };
+    return (
+      route.slice(1).every((point) => walkLeg(body, point, dt, advance)) &&
+      !waterAtFeet(body, liquid) &&
+      (dry || recovery)
+    );
+  };
+};
+
+const hasCrossing = (layout: SiteLayoutDef, walk: ReturnType<typeof crossingProbe>) =>
+  (layout.water ?? []).some(({ polygon }) => {
+    const xs = polygon.map(([x]) => x * 2);
+    const zs = polygon.map(([, z]) => z * 2);
+    const left = Math.floor(Math.min(...xs));
+    const right = Math.ceil(Math.max(...xs));
+    const top = Math.floor(Math.min(...zs));
+    const bottom = Math.ceil(Math.max(...zs));
+    const middle = Math.floor((top + bottom) / 2);
+    const start = [left, middle] as const;
+    const end = [right, middle] as const;
+    return (
+      walk([start, end], false) && [top, bottom].some((bank) => walk([start, [left, bank], [right, bank], end], true))
+    );
+  });
+
 sweepGroup('Holdout relief', () => {
-  it.each(SEEDS)('places every ask on a level, dry lot and reports no layout issue (seed %s)', (seed) => {
+  it('offers a submerged crossing with a dry detour between the same banks somewhere in the sample', () => {
     const { registry, scenario } = holdout();
-    const { layout } = composeLayout(seed, registry, scenario);
+    expect(
+      SEEDS.some((seed) => {
+        const { layout } = composeLayout(seed, registry, scenario);
+        return hasCrossing(layout, crossingProbe(registry, seed, layout));
+      }),
+    ).toBe(true);
+  });
+
+  it('starts the pursuit look with a stationary player in sight and the shambler walking into water', () => {
+    const { registry } = startupContent();
+    const layout = registry.layouts.get('water_pursuit')!;
+    const scale = makeScale(0.5);
+    const site = new AuthoredSite(1, registry, scale, layout);
+    const terrain = terrainFor(site, registry, scale, 1);
+    const world = new World();
+    const solid = (x: number, y: number, z: number) => registry.blocks[world.getBlock(x, y, z)]!.solid;
+    const session = createSession({
+      registry,
+      actorFigureFiles: stackActorFigureFiles(registry),
+      world,
+      scale,
+      seed: 1,
+      start: 43_200,
+      spawn: site.spawn.pos.map((coord) => coord / scale.blockSize) as [number, number, number],
+      isSolid: solid,
+      isOpaque: solid,
+      ready: () => true,
+      controls: {
+        active: () => true,
+        intent: () => IDLE,
+        yaw: () => site.spawn.yaw,
+        pitch: () => 0,
+        walking: () => false,
+        descending: () => false,
+      },
+      audio: { play: () => undefined },
+      notice: () => undefined,
+      onRead: () => undefined,
+    });
+    const size = CHUNK * scale.blockSize;
+    for (let cx = Math.floor(layout.bounds.x0 / size); cx < layout.bounds.x1 / size; cx++) {
+      for (let cz = Math.floor(layout.bounds.z0 / size); cz < layout.bounds.z1 / size; cz++) {
+        for (const chunk of terrain.generateColumn(cx, cz)) {
+          world.addChunk(chunk);
+        }
+        session.onColumn(cx, cz, site);
+      }
+    }
+    const [, actor] = [...session.actors.store.entries()][0]!;
+    for (let frame = 0; frame < PHYSICS_RATE; frame++) {
+      session.frame(1 / PHYSICS_RATE);
+    }
+    expect(actor.agent?.mode).toBe('chase');
+    const wet = () => waterAtFeet(actor.body, (x, y, z) => registry.blocks[world.getBlock(x, y, z)]!.liquid);
+    for (let frame = 0; frame < 15 * PHYSICS_RATE && !wet(); frame++) {
+      session.frame(1 / PHYSICS_RATE);
+    }
+    expect(wet()).toBeDefined();
+  });
+
+  it('gives the debug approach a submerged crossing and a walkable dry detour', () => {
+    const { registry } = startupContent();
+    const layout = registry.layouts.get('water_crossing')!;
+    const walk = crossingProbe(registry, 1, layout);
+    const [x, , z] = layout.player.position.map((v) => Math.floor(v * 2)) as [number, number, number];
+    const { polygon } = layout.water![0]!;
+    const far = Math.floor(Math.min(...polygon.map(([, pz]) => pz)) * 2);
+    const side = Math.floor(Math.min(...polygon.map(([px]) => px)) * 2);
+    expect(
+      walk(
+        [
+          [x, z],
+          [x, far],
+        ],
+        false,
+      ),
+    ).toBe(true);
+    expect(
+      walk(
+        [
+          [x, z],
+          [side, z],
+          [side, far],
+          [x, far],
+        ],
+        true,
+      ),
+    ).toBe(true);
+  });
+
+  it.each(SEEDS)('places every required ask once and reports no layout issue (seed %s)', (seed) => {
+    const { registry, scenario } = holdout();
+    const { layout, composition } = composeLayout(seed, registry, scenario);
+    const places = scenario.asks.filter((ask) => ask.kind === 'place');
+    const plans = scenario.asks.filter((ask) => ask.kind === 'compound');
+    expect(places.length).toBeGreaterThan(0);
+    expect(plans.length).toBeGreaterThan(0);
+
+    const { buildings: origins, compounds } = composition;
+    expect(origins).toHaveLength(layout.buildings.length);
+    const placed = origins.flatMap((origin) => (origin.role === 'ask' ? [origin.ask] : []));
+    expect(placed.sort()).toEqual(places.map(({ id }) => id).sort());
+    expect(compounds.map(({ ask }) => ask).sort()).toEqual(plans.map(({ id }) => id).sort());
+
+    const children = origins.flatMap((origin, index) =>
+      origin.role === 'compound' ? [{ ...origin, building: layout.buildings[index]! }] : [],
+    );
+    expect(children).toHaveLength(plans.reduce((total, plan) => total + plan.children.length, 0));
+    for (const plan of plans) {
+      const { rect, turn } = compounds.find(({ ask }) => ask === plan.id)!;
+      const [width, depth] = plan.size;
+      expect([rect.x1 - rect.x0, rect.z1 - rect.z0], plan.id).toEqual(turn % 2 ? [depth, width] : plan.size);
+      const members = children.filter(({ ask }) => ask === plan.id);
+      expect(members.map(({ child }) => child).sort(), plan.id).toEqual(plan.children.map(({ id }) => id).sort());
+      for (const { child, building } of members) {
+        const { x0, z0, x1, z1 } = buildingFootprint(registry, building);
+        const contained = x0 >= rect.x0 && z0 >= rect.z0 && x1 <= rect.x1 && z1 <= rect.z1;
+        expect(contained, `${plan.id}/${child} stands inside the compound`).toBe(true);
+      }
+    }
     expect(authoredLayoutIssues(layout, registry)).toEqual([]);
   });
 

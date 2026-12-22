@@ -12,6 +12,7 @@ export {
   paddedFrom,
   wideFrom,
 } from './core/meshInput.ts';
+export { BLEND_CLASS_BITS, BLEND_NEIGHBOURS, type BlendLook, blendClasses } from './core/softEdge.ts';
 export type { WireMeshes } from './core/wireMesh.ts';
 export type {
   FromMesher,

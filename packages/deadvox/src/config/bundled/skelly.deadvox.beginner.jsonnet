@@ -7,7 +7,7 @@ local packs = {
   },
   'skelly.bestiary': (import '../../../mods/skelly.bestiary/enemies-bestiary.jsonnet'),
 };
-local owned = [{ pack: pack, zombie: zombie } for pack in std.objectFields(packs) for zombie in packs[pack].actors];
+local owned = [{ pack: pack, actor: actor } for pack in std.objectFields(packs) for actor in packs[pack].actors];
 local strikes = [{ pack: pack, meleeClass: meleeClass } for pack in std.objectFields(packs) for meleeClass in packs[pack].meleeClasses];
 
 {
@@ -16,7 +16,7 @@ local strikes = [{ pack: pack, meleeClass: meleeClass } for pack in std.objectFi
   tier: 'product',
   product: false,
   dependencies: std.objectFields(packs),
-  overrides: [{ pack: row.pack, entry: 'actors:' + row.zombie.id } for row in owned]
+  overrides: [{ pack: row.pack, entry: 'actors:' + row.actor.id } for row in owned]
              + [{ pack: row.pack, entry: 'meleeClasses:' + row.meleeClass.id } for row in strikes],
   // An enemy's melee blow is its class's body strike, so the factor lands there.
   meleeClasses: [
@@ -24,19 +24,19 @@ local strikes = [{ pack: pack, meleeClass: meleeClass } for pack in std.objectFi
     for row in strikes
   ],
   actors: [
-    local zombie = row.zombie;
-    zombie + {
+    local actor = row.actor;
+    actor + {
       speed+: {
-        wanderMetresPerSimSecond: zombie.speed.wanderMetresPerSimSecond * factors.speed,
-        chaseMetresPerSimSecond: zombie.speed.chaseMetresPerSimSecond * factors.speed,
+        wanderMetresPerSimSecond: actor.speed.wanderMetresPerSimSecond * factors.speed,
+        chaseMetresPerSimSecond: actor.speed.chaseMetresPerSimSecond * factors.speed,
       },
       agent+: {
-        sight: zombie.agent.sight * factors.detection,
-        nightSight: zombie.agent.nightSight * factors.detection,
-        hearing: zombie.agent.hearing * factors.detection,
-        lightSightScale: (if std.objectHas(zombie.agent, 'lightSightScale') then zombie.agent.lightSightScale else 1) * factors.detection,
+        sight: actor.agent.sight * factors.detection,
+        nightSight: actor.agent.nightSight * factors.detection,
+        hearing: actor.agent.hearing * factors.detection,
+        lightSightScale: (if std.objectHas(actor.agent, 'lightSightScale') then actor.agent.lightSightScale else 1) * factors.detection,
       },
-      regions: { [region]: zombie.regions[region] * factors.health for region in std.objectFields(zombie.regions) },
+      regions: { [region]: actor.regions[region] * factors.health for region in std.objectFields(actor.regions) },
     }
     for row in owned
   ],

@@ -12,7 +12,7 @@ import { castsAndReceives } from './shadowFlags.ts';
 interface WornEntry {
   owner: Item;
   entry: FigureModelEntry;
-  look?: ItemLook;
+  look: ItemLook;
 }
 interface Attachment {
   group: Group;
@@ -44,7 +44,7 @@ export const registerBaseParts = (baseParts: Map<string, Object3D[]>, part: stri
 };
 
 // A self-model entry draws the item's whole look; any other entry draws its model alone.
-const wornEntries = (registry: Registry, item: Item, fit: string | undefined): WornEntry[] =>
+export const wornEntries = (registry: Registry, item: Item, fit: string | undefined): WornEntry[] =>
   wornFigureEntries(registry, item, fit).map(({ owner, entry }) => {
     const state = itemStateLook(registry, owner, entry.model);
     const look = (entry.model === defOf(registry, owner.type).model && itemLook(registry, owner)) || {
@@ -58,8 +58,18 @@ const wornEntries = (registry: Registry, item: Item, fit: string | undefined): W
   });
 
 /** The models a worn entry draws. */
-const drawnModels = ({ entry, look }: WornEntry): string[] =>
-  look ? [look.model, ...look.slots.flatMap((fitted) => fitted.model ?? [])] : [entry.model];
+export const drawnModels = ({ look }: WornEntry): string[] => [
+  look.model,
+  ...look.slots.flatMap((fitted) => fitted.model ?? []),
+];
+
+export const wornPart = (models: Pick<ModelLibrary, 'partLook'>, look: ItemLook, registry: Registry) => {
+  const model = models.partLook(look);
+  if (model) {
+    applyItemStateLook(model, look, registry);
+  }
+  return model;
+};
 
 /** Every model the items in `worn` draw on a figure, so a drawing of them can wait for exactly those. */
 export const wornModelIds = (registry: Registry, worn: WornPresentation['worn']): string[] => {
@@ -101,7 +111,7 @@ export class WornModels {
           drawn.owner.uid,
           drawn.owner.type,
           drawn.entry,
-          drawn.look?.key,
+          drawn.look.key,
           drawnModels(drawn).map((id) => this.models.has(id)),
         ]),
       );
@@ -159,13 +169,9 @@ export class WornModels {
 
   private attach(slot: WearSlot, { entry, look }: WornEntry, registry: Registry): Attachment | undefined {
     const frame = this.frames.get(entry.frame);
-    // Self-model entries keep the whole item look, including parts fitted to a slung gun.
-    const model = frame && (look ? this.models.partLook(look) : this.models.part(entry.model));
+    const model = frame && wornPart(this.models, look, registry);
     if (!(frame && model)) {
       return;
-    }
-    if (look) {
-      applyItemStateLook(model, look, registry);
     }
     // Keep the authored item pivot on the frame even when the model is turned.
     model.position.set(...entry.pivot).negate();

@@ -6,7 +6,7 @@ local post = { ask: 'military_complex', child: 'command_post' };
   starts: [kit.fixture + kit.notSiteDefault + {
     id: 'holdout_military_complex_look',
     site: 'holdout',
-    switchedOn: [post + { furniture: 'fuel_generator' }],
+    switches: [post + { furniture: 'fuel_generator', enabled: true }],
     startTimeGameTimeOfDay: kit.day.noonGameTimeOfDay,
     // The bunker and the magazine are underground and the fixture carries only matches, so a flashlight, its battery
     // fitted, lights the cellars to be judged.

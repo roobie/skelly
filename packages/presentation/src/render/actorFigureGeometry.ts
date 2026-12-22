@@ -130,9 +130,9 @@ export const actorFigureGeometry = (
   const attribute = (semantic: string, type: keyof typeof COMPONENTS) =>
     accessorData(glb, primitive.attributes[semantic], { type, componentType: FLOAT }, `Actor mesh ${id} ${semantic}`);
   const position = attribute('POSITION', 'VEC3');
-  const parts = [attribute('NORMAL', 'VEC3'), attribute('COLOR_0', 'VEC4'), attribute('TEXCOORD_1', 'VEC2')];
-  const emission = attribute('TEXCOORD_2', 'VEC2');
-  const cell = primitive.attributes.TEXCOORD_3 === undefined ? undefined : attribute('TEXCOORD_3', 'VEC2');
+  const parts = [attribute('NORMAL', 'VEC3'), attribute('COLOR_0', 'VEC3'), attribute('_BONE', 'VEC2')];
+  const emission = attribute('_CROWD_EMISSION', 'VEC2');
+  const cell = primitive.attributes._CELL === undefined ? undefined : attribute('_CELL', 'VEC2');
   if ([...parts, emission, ...(cell ? [cell] : [])].some(({ count }) => count !== position.count)) {
     throw new Error(`Actor mesh ${id} attributes must share one vertex count`);
   }
@@ -150,8 +150,7 @@ export const actorFigureGeometry = (
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new BufferAttribute(position.values, 3));
   geometry.setAttribute('normal', new BufferAttribute(normal, 3));
-  // The fourth colour component carries the material's emissive weight, which the crowd emission already holds.
-  geometry.setAttribute('color', new BufferAttribute(components(color, 4, 0, 3), 3));
+  geometry.setAttribute('color', new BufferAttribute(color, 3));
   geometry.setAttribute('boneIndex', new BufferAttribute(components(bone, 2, 0, 1), 1));
   geometry.setAttribute('neighbourBone', new BufferAttribute(components(bone, 2, 1, 1), 1));
   geometry.setAttribute('crowdEmission', new BufferAttribute(emission.values, 2));

@@ -33,6 +33,7 @@ import { BoardingSchema, FurnitureMaterialSchema, FurnitureSchema, PartBlueprint
 import { GraphicsTuningSchema } from './graphics.ts';
 import { InventoryTuningSchema } from './inventory.ts';
 import {
+  BuoyancyClassSchema,
   FinishSchema,
   FormSchema,
   ItemSchema,
@@ -94,6 +95,7 @@ const SECTION_DESCRIPTOR = {
   itemEconomy: { schema: optional(array(ItemScarcitySchema)), label: 'item scarcity', order: 1.1 },
   liquids: { schema: optional(array(LiquidSchema)), label: 'liquids', order: 34 },
   forms: { schema: optional(array(FormSchema)), label: 'forms', order: 34.1 },
+  buoyancyClasses: { schema: optional(array(BuoyancyClassSchema)), label: 'buoyancy classes', order: 34.2 },
   furnitureMaterials: { schema: optional(array(FurnitureMaterialSchema)), label: 'furniture materials', order: 32 },
   finishes: { schema: optional(array(FinishSchema)), label: 'finishes', order: 32.5 },
   vehicleBlueprints: { schema: optional(array(VehicleBlueprintSchema)), label: 'vehicle blueprints', order: 33 },
@@ -139,6 +141,10 @@ const SECTION_DESCRIPTOR = {
                 !actor.attack || (actor.model === 'fused-mass') === (actor.attack.grabBandMetres === undefined),
             ),
           'every type but fused-mass, which strikes from its core, must define attack.grabBandMetres',
+        ),
+        check(
+          (types) => types.every((actor) => !actor.outfitBag || actor.wearSlots.length === 0),
+          'only a type without wear slots may define outfitBag',
         ),
         check((types) => types.every(actorRegionsMatchModel), 'actor region keys must match the model'),
         check((types) => types.every(actorAcidSpitMatchesAbility), 'acidSpit tunables must match the acidSpit ability'),

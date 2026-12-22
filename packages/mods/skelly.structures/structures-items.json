@@ -1,6 +1,7 @@
 {
   "items": [
     {
+      "buoyancy": "metal",
       "category": "material",
       "id": "hinge_set",
       "model": "hinge_set",

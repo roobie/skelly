@@ -5,10 +5,12 @@ read_if:
   - you're tracing browser presentation gaps or comparing query-free frame cadence
   - you're diagnosing browser backend fallback or attributing texture uploads
   - you're changing the moving-sky observer or interpreting its collection overhead
+  - you're reading a Chrome trace that a player or tester recorded
   - you're deciding whether a rejected measurement can support a performance claim
   - you're reducing main-thread inventory or collision work without changing simulation rules
   - you change cell-query addressing, lookup reuse or its invalidation ownership
   - you're considering a broad phase for actor separation
+  - you're recording or reading a performance recording of a real play session, or changing what it samples
 ---
 
 # Real-GPU baseline
@@ -44,6 +46,18 @@ until a run succeeds: selecting only successful attempts hides instability and c
 unreliable workload appear to meet its budget. Investigate the rejected attempt before
 collecting replacement evidence. See `packages/deadvox/tools/perf-baseline.mjs`, `run`, for the
 collection checks rather than treating a separate prose checklist as the acceptance contract.
+
+Some stalls happen only intermittently and only on hardware the maintainers cannot reach, so a
+frame wait that times out while animation frames still tick slowly captures its own evidence
+before the run fails: a short main-thread CPU profile and a screenshot, bounded by a deadline so
+a stuck page still fails promptly. Evidence finished before a later step fails is still reported.
+See `packages/deadvox/tools/perf-baseline-page.mjs`, `waitForFrames`. That profile separates
+main-thread work (script, collection, native layout or paint) from a main thread that sits idle
+while frames are slow. Idle time does not show where frames wait: a GPU process or compositor wait
+is one hypothesis, and browser scheduling, throttling or recovery during the capture look the same.
+It cannot show how long shaders take either. A cpu-mode measurement profile ends before the stall
+profile starts, so the two never sample together. Starting the profiler itself costs a stall, so
+the first frames of the capture are not the game's cost.
 
 See `packages/deadvox/tools/perf-baseline-stats.mjs`, `rankProfile`, for CPU attribution. Categories
 are inclusive stack-based samples, mutually exclusive, not exact subsystem timers. Worker
@@ -97,6 +111,38 @@ scene scale. Sampling configs are not proposed game defaults.
 Raw warm frames accompany each summary, enabling different aggregation without repeating
 the expensive hardware run. Compare repeat spreads as well as pooled results; no automatic
 pass/fail claim substitutes for the operator's fidelity approval.
+
+## Recording a play session
+
+The harness above reproduces one fixed workload; it cannot show what a player's own session
+costs, which varies with where they are, what they look at and what the scale or settings were.
+The debug panel's play recorder keeps one row per drawn frame of real play and offers it as
+JSON, so a report of a slow session can be read without reproducing it. See
+`packages/deadvox/src/debug/playPerf/recorder.ts`, `PlayPerfRecorder`, for what a row means
+and `packages/deadvox/src/debug/playPerf/summary.ts`, `segmentsOf`, for why summaries are
+per segment: runs under different scales, pause states or resolutions are not comparable.
+Its length is content, not code; see `packages/mods/skelly.graphics/graphics.jsonnet`,
+`perfRecording`. It only measures, and ordinary play pays nothing for it, so no clock it
+reads can reach the simulation.
+
+## Recorded play traces
+
+A trace recorded in play comes from a minified build, where a function's name and position change
+with every build. Methods keep their names, so rows match methods by call ancestry and traces of
+different builds stay comparable. See `packages/deadvox/tools/trace-report.mjs` for the tool and
+`packages/deadvox/tools/trace-profile.mjs`, `ROWS`, for what it matches. A renamed method would
+read as free, so the tool's test refuses a row whose owner file does not declare its method. A
+trace that carries its scripts is checked the same way, and a row the build does not declare shows
+as unknown rather than zero; a trace without scripts cannot be checked, and the tool says so.
+
+Rows overlap because they're inclusive: a draw inside a shadow map counts in both. They explain
+where time goes but don't add up to a frame. A play trace has no controlled workload, so compare
+shares rather than totals unless the scene and camera match. Debug play adds work that ordinary
+play doesn't do, and starting the profiler stalls the page; neither is the game's cost. GPU
+process activity is the CPU side of the GPU, so it can't tell how long shaders take.
+
+The tool can only attribute what the trace sampled. Draw counts and material switches aren't in
+a trace; measure them in the game before acting on a guess about them.
 
 ## Texture upload attribution
 

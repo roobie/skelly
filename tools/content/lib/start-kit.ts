@@ -61,9 +61,9 @@ interface StartOverrides {
   readonly supportLoss?: readonly CellPosition[];
   readonly blockDamage?: readonly { readonly cell: CellPosition; readonly damage: number }[];
   readonly fires?: readonly { readonly cell: CellPosition; readonly strength: number }[];
-  readonly switchedOn?: readonly (
-    | { readonly furniture: string; readonly at: CellPosition }
-    | { readonly furniture: string; readonly ask: string; readonly child: string }
+  readonly switches?: readonly (
+    | { readonly furniture: string; readonly at: CellPosition; readonly enabled: boolean }
+    | { readonly furniture: string; readonly ask: string; readonly child: string; readonly enabled: boolean }
   )[];
 }
 

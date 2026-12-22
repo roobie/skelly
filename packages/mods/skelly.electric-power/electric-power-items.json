@@ -56,7 +56,7 @@
         "drainPerGameHour": 0.25,
         "swapSimSeconds": 2
       },
-      "description": "A battery-powered flashlight. Its light is visible to nearby zombies.",
+      "description": "A battery-powered flashlight. Its light is visible to others.",
       "id": "flashlight",
       "light": {
         "beam": {

@@ -1,5 +1,6 @@
 import { blockColors, type Registry, type WeatheringDef } from '@skelly/engine/content';
 import {
+  blendClasses,
   blockPatterns,
   blockWeatherability,
   buildMesh,
@@ -24,7 +25,9 @@ import {
   Vector3,
 } from 'three';
 import { ChunkBatch, type ChunkPass } from './chunkBatch.ts';
+import { colourPatternConfigs, colourPatternUniforms } from './colourPatterns.ts';
 import { patchHeightFog } from './heightFog.ts';
+import { softEdgeUniforms } from './softEdge.ts';
 import { createSurfaceNoise } from './surfaceNoise.ts';
 import { camoShaderConfig, SURFACE_PATTERN_GLSL } from './surfacePatterns.ts';
 
@@ -34,17 +37,14 @@ import { camoShaderConfig, SURFACE_PATTERN_GLSL } from './surfacePatterns.ts';
 // Varyings that feed per-fragment shading are `centroid`: under MSAA a pixel centre outside the
 // triangle is otherwise extrapolated. (three's GLSL3 prefix maps `varying` to out/in.)
 const CELL_VARYING = 'centroid varying vec3 vCell;';
-const CELL_HASH = `
-float cellHash(vec3 c) {
-  c = mod(c, 4096.0);
-  return fract(sin(dot(c, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
-}`;
 
 // Per-quad surface pattern: its id (constant per quad, so interpolation only needs rounding),
 // the fragment's world position in metres and the face normal (object space is axis-aligned, the
 // batch only scales and its chunk matrices only translate, so it is the world normal too).
 // The id is `flat` (provoking vertex; never interpolated, so it can't extrapolate).
-const PATTERN_VARYING = 'flat varying float vPattern;\ncentroid varying vec3 vWorld;\ncentroid varying vec3 vFaceN;';
+// A border face's surface classes (core/softEdge.ts) are flat too, one word per face.
+const PATTERN_VARYING =
+  'flat varying float vPattern;\nflat varying vec4 vBlend;\ncentroid varying vec3 vWorld;\ncentroid varying vec3 vFaceN;';
 const WEATHERING_BASE_GRIME_FLOOR = 0.22;
 
 // Wide-radius ambient occlusion (core/occlusion.ts), a per-vertex factor in 0..1 from the mesher. It
@@ -114,6 +114,8 @@ const chunkMaterial = ({
 }): MeshLambertMaterial => {
   const material = new MeshLambertMaterial({ vertexColors: true });
   const camo = camoShaderConfig(registry.blocks);
+  const colourUniforms = colourPatternUniforms(colourPatternConfigs(registry.blocks));
+  const softEdgeUniform = softEdgeUniforms(blendClasses(registry).looks);
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uBlockSize = { value: blockSize };
     shader.uniforms.uSurfaceNoise = surfaceNoise;
@@ -139,12 +141,13 @@ const chunkMaterial = ({
     shader.uniforms.uCamoPalette = { value: new Float32Array(camo.palette.flat()) };
     shader.uniforms.uCamoWashout = { value: camo.washout };
     shader.uniforms.uCamoBaseColor = { value: new Vector3(...camo.baseColor) };
+    Object.assign(shader.uniforms, colourUniforms, softEdgeUniform);
     patchHeightFog(shader, 'chunk');
     shader.vertexShader = shader.vertexShader
       .replace('#include <color_pars_vertex>', centroidColorPars(COLOR_PARS_GUARD_VERTEX))
       .replace(
         '#include <common>',
-        `#include <common>\nuniform float uBlockSize;\nattribute float pattern;\nattribute vec3 cellOffset;\nattribute float weatherable;\nattribute float occlusion;\n${CELL_VARYING}\n${PATTERN_VARYING}\n${OCCLUSION_VARYING}\nattribute vec2 weather;\n${WEATHER_VARYING}\n${WEATHERABLE_VARYING}`,
+        `#include <common>\nuniform float uBlockSize;\nattribute float pattern;\nattribute vec4 blend;\nattribute vec3 cellOffset;\nattribute float weatherable;\nattribute float occlusion;\n${CELL_VARYING}\n${PATTERN_VARYING}\n${OCCLUSION_VARYING}\nattribute vec2 weather;\n${WEATHER_VARYING}\n${WEATHERABLE_VARYING}`,
       )
       .replace(
         '#include <begin_vertex>',
@@ -159,6 +162,7 @@ vWeather = weather;
 vWeatherable = weatherable;
 vCell = (chunkToWorld * vec4(position - cellOffset, 1.0)).xyz / uBlockSize;
 vPattern = pattern;
+vBlend = blend;
 vWorld = (chunkToWorld * vec4(position, 1.0)).xyz;
 vFaceN = normalize(normal);`,
       );
@@ -166,7 +170,7 @@ vFaceN = normalize(normal);`,
       .replace('#include <color_pars_fragment>', centroidColorPars(COLOR_PARS_GUARD_FRAGMENT))
       .replace(
         '#include <common>',
-        `#include <common>\nuniform float uLinearColors;\nuniform float uPatterns;\nuniform float uOcclusion;\nuniform float uWeathering;\nuniform float uWeatheringSplit;\nuniform float uWeatheringSplitEnabled;\nuniform float uWeatheringVariation;\nuniform float uWeatheringVariationScale;\nuniform float uMossThreshold;\nuniform float uMossBias;\nuniform vec3 uWeatheringTintColor;\nuniform float uWeatheringTintDarkness;\nuniform vec3 uWeatheringStreakColor;\nuniform float uWeatheringStreakStrength;\nuniform float uWeatheringStreakLength;\nuniform vec3 uWeatheringMossColor;\nuniform float uWeatheringMossStrength;\nuniform float uWeatheringMixCeiling;\nuniform float uWeatheringBlend;\n${CELL_VARYING}\n${PATTERN_VARYING}\n${OCCLUSION_VARYING}\n${WEATHER_VARYING}\n${WEATHERABLE_VARYING}\n${CELL_HASH}\n${SURFACE_PATTERN_GLSL}`,
+        `#include <common>\nuniform float uBlockSize;\nuniform float uPatterns;\nuniform float uOcclusion;\nuniform float uWeathering;\nuniform float uWeatheringSplit;\nuniform float uWeatheringSplitEnabled;\nuniform float uWeatheringVariation;\nuniform float uWeatheringVariationScale;\nuniform float uMossThreshold;\nuniform float uMossBias;\nuniform vec3 uWeatheringTintColor;\nuniform float uWeatheringTintDarkness;\nuniform vec3 uWeatheringStreakColor;\nuniform float uWeatheringStreakStrength;\nuniform float uWeatheringStreakLength;\nuniform vec3 uWeatheringMossColor;\nuniform float uWeatheringMossStrength;\nuniform float uWeatheringMixCeiling;\nuniform float uWeatheringBlend;\n${CELL_VARYING}\n${PATTERN_VARYING}\n${OCCLUSION_VARYING}\n${WEATHER_VARYING}\n${WEATHERABLE_VARYING}\n${SURFACE_PATTERN_GLSL}`,
       )
       .replace(
         '#include <lights_fragment_end>',
@@ -190,18 +194,28 @@ vFaceN = normalize(normal);`,
 diffuseColor.rgb = clamp(diffuseColor.rgb, 0.0, 1.0);
 vec3 diffuseLinear = srgbToLinear(diffuseColor.rgb);
 if (uLinearColors > 0.5) diffuseColor.rgb = diffuseLinear;
+vec3 vertexColour = diffuseColor.rgb;
 vec3 camoBase = uLinearColors > 0.5 ? srgbToLinear(uCamoBaseColor) : uCamoBaseColor;
 vec2 patUV = surfaceUV(vWorld, vFaceN);
 vec2 patFw = fwidth(patUV);
 float patId = floor(vPattern + 0.5);
 float patSeed = dot(abs(vFaceN), vec3(7.13, 13.7, 3.31));
+// Rock, loose stone and heather colour themselves (negative red for any other pattern).
+vec3 patternOwnColour = uPatterns > 0.5
+  ? colourPatternColor(patId, patUV, max(patFw.x, patFw.y), vWorld.y, 1.0 - abs(vFaceN.y), diffuseColor.rgb, uLinearColors > 0.5)
+  : vec3(-1.0);
 if (uPatterns > 0.5 && patId == PAT_CAMO) {
   float camoAO = min(diffuseColor.r / max(camoBase.r, 1e-4), min(diffuseColor.g / max(camoBase.g, 1e-4), diffuseColor.b / max(camoBase.b, 1e-4)));
   diffuseColor.rgb = camoColor(vWorld, max(patFw.x, patFw.y)) * clamp(camoAO, 0.0, 1.0);
+} else if (patternOwnColour.r >= 0.0) {
+  diffuseColor.rgb = patternOwnColour;
 } else {
   diffuseColor.rgb *= (uPatterns > 0.5 && patId > 0.5)
     ? patternShade(patId, patUV, max(patFw.x, patFw.y), patFw, patSeed)
-    : 0.94 + 0.12 * cellHash(floor(vCell + 1e-3));
+    : cellShade(vCell);
+}
+if (uPatterns > 0.5 && dot(vBlend, vec4(1.0)) > 0.5) {
+  diffuseColor.rgb = softEdgeColour(diffuseColor.rgb, vBlend, vWorld, vCell, patUV, max(patFw.x, patFw.y), patFw, patSeed, vertexColour, uBlockSize);
 }
 // Keep the zero-strength comparison on the pre-weathering colour path exactly. A quad that cannot
 // weather (vWeatherable is 0 over all of it) skips the block: its mix would come out exactly 0.
@@ -631,6 +645,7 @@ const chunkGeometry = (data: MeshData): BufferGeometry => {
   geometry.setAttribute('color', new BufferAttribute(data.colors, 3, true));
   geometry.setAttribute('pattern', new BufferAttribute(data.patterns, 1));
   geometry.setAttribute('weatherable', new BufferAttribute(data.weatherable, 1));
+  geometry.setAttribute('blend', new BufferAttribute(data.blend, 4));
   geometry.setAttribute('occlusion', new BufferAttribute(data.occlusion, 1, true));
   geometry.setAttribute('weather', new BufferAttribute(data.weathering, 2));
   geometry.setIndex(new BufferAttribute(data.indices, 1));

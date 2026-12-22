@@ -1557,9 +1557,9 @@ it('refuses a compound child entrance occupied by a closed hatch even though it 
 it('attributes a missing switch child to its start row', () => {
   const sources = scenarioSources(withAsks([yardAsk()], 'yard'));
   const start = (sources[0]!.data as ContentFile).starts![0]!;
-  start.switchedOn = [{ ask: 'yard', child: 'missing', furniture: 'fixture_crate' }];
+  start.switches = [{ ask: 'yard', child: 'missing', furniture: 'fixture_crate', enabled: true }];
   expect(buildRegistry(sources).issues).toContainEqual(
-    expect.objectContaining({ path: expect.stringContaining('.switchedOn[0].child') }),
+    expect.objectContaining({ path: expect.stringContaining('.switches[0].child') }),
   );
 });
 

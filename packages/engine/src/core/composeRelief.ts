@@ -427,14 +427,17 @@ export const composeRelief = (relief: ReliefDef, site: ReliefSite): Relief => {
   return { terrain: drawing.terrain, water: drawing.water, rows: drawing.rows };
 };
 
-/** Where the land crests: along each ridge's line, a few metres apart, and at each hill's top. */
-const crestPoints = (terrain: readonly Feature[]): Point[] => {
+/** The kinds of landform an overlook may stand on the crest of. */
+export type CrestKind = 'ridge' | 'hill';
+
+/** Where the land crests: along each ridge's line, a few metres apart, and at each hill's top, of the `only` kind if given. */
+const crestPoints = (terrain: readonly Feature[], only: CrestKind | undefined): Point[] => {
   const crests: Point[] = [];
   for (const feature of terrain) {
-    if (feature.kind === 'hill') {
+    if (feature.kind === 'hill' && only !== 'ridge') {
       crests.push(feature.centre);
     }
-    if (feature.kind !== 'ridge') {
+    if (feature.kind !== 'ridge' || only === 'hill') {
       continue;
     }
     feature.points.forEach((b, i) => {
@@ -467,14 +470,14 @@ const landPoints = (land: Rect): Point[] => {
  * Where an overlook start stands, clear of every reserved rectangle: the open crest point nearest any body of water.
  * Without water, or with every crest reserved, it takes the highest open crest point, or the highest open point of the
  * land, so the look still opens over the land. It faces the nearest water, or the land's middle without any. None only
- * when the reservations cover the land.
+ * when the reservations cover the land. A start may name one crest kind, so a look can compare a ridge with a hilltop.
  */
 export const overlookStand = (
   relief: Relief,
   reserved: readonly Rect[],
-  { land, profile }: { land: Rect; profile: (x: number, z: number) => number },
+  { land, profile, only }: { land: Rect; profile: (x: number, z: number) => number; only?: CrestKind | undefined },
 ): { at: Point; bearing: number } | undefined => {
-  const crests = crestPoints(relief.terrain).filter((at) => !reservedAt(reserved, at));
+  const crests = crestPoints(relief.terrain, only).filter((at) => !reservedAt(reserved, at));
   const centres = relief.water.map(({ water }): Point => {
     const rect = outlineRect(water.polygon);
     return [(rect.x0 + rect.x1) / 2, (rect.z0 + rect.z1) / 2];

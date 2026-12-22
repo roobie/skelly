@@ -65,9 +65,11 @@ import { ActorMeshes } from '@skelly/presentation/render';
 import { InstancedMesh, Matrix4, MeshLambertMaterial, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { ragdollConfig } from '../src/product/ragdoll.ts';
+import { ActorSystem } from './actorSystemFixture.ts';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
 import { BASE_CLOCK } from './dayPhaseFixture.ts';
+import { fixtureLiquid } from './fixtures/liquidBlock.ts';
 import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { SnapshotSite } from './fixtures/snapshotSite.ts';
 import { sunExposedAt } from './fixtures/sunOracle.ts';
@@ -75,7 +77,6 @@ import { FISTS_MELEE } from './fixtures/unarmed.ts';
 import { MobActorMeshes } from './mobActorsFixture.ts';
 import { createPlayerBody, PLAYER, physicsFor, steer } from './playerFixture.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
-import { ActorSystem } from './zombieSystemFixture.ts';
 
 const SHAMBLER_CPU_BUDGET_MS = 1;
 const registry = baseRegistry();
@@ -1557,6 +1558,29 @@ describe('shambler scenarios', () => {
     expect(actor.stepOffset).toBe(0);
   });
 
+  it('keeps the bare preliminary bound on the locomotion body while a step lowers the posed feet', () => {
+    const stair: SolidAt = (_x, level, row) => level === 0 || (row >= 3 && level === 1);
+    const system = new ActorSystem(senses(() => player([0, 2, 10], [0, 0, -1]), stair));
+    const id = system.add(SHAMBLER, [0, 1, 2.2], [0, 0, 1]);
+    const actor = system.store.get(id)!;
+    for (let tick = 0; tick < 120 && !actor.stepOffset; tick++) {
+      system.tick(1 / 60);
+    }
+    expect(actor.stepOffset).toBeLessThan(0);
+    expect(actor.worn).toEqual({});
+    const { leftLeg, rightLeg } = posedHumanoidRegionBoxes(actorPoseInputFor(actor, id, POSE_SCENE));
+    const foot = [...leftLeg, ...rightLeg].reduce((a, b) => (a.center[1] < b.center[1] ? a : b));
+    const [x, y, z] = foot.center;
+    const origin: Vec3 = [x, y, z - 2];
+    const direction: Vec3 = [0, 0, 1];
+    const { pos, height, halfWidth, halfDepth } = actor.body;
+    const radius = Math.max(1, Math.hypot(halfWidth, halfDepth ?? halfWidth) * BLOCK_SIZE);
+    expect((pos[1] + height / 2 - y) * BLOCK_SIZE).toBeGreaterThan(radius);
+    expect(posedRegionHitDistance([foot], origin, direction, BLOCK_SIZE)).toBeDefined();
+    expect(stair(Math.floor(x), Math.floor(y), Math.floor(z))).toBe(false);
+    expect(system.aimAt(origin, direction, FISTS_MELEE)).toBeUndefined();
+  });
+
   it('does not separate a player standing two metres above a shambler footprint', () => {
     const platform: SolidAt = (x, y, z) => FLOOR(x, y, z) || (x === 0 && y === 4 && z === 0);
     const playerBody = createPlayerBody(SCALE, 0.5, 5, 0.5);
@@ -2062,7 +2086,7 @@ describe('shambler scenarios', () => {
     expect(attackers.some((id) => system.store.get(id)?.type.name === CRAWLER.name)).toBe(true);
   });
 
-  it('runner and crawler identity, body and movement state survive zombie restore', () => {
+  it('runner and crawler identity, body and movement state survive actor restore', () => {
     const source = new ActorSystem({ ...senses(() => player([20, 1, 0])), seed: 0x4_92 });
     source.add(RUNNER, [0, 1, 0], [1, 0, 0]);
     source.add(CRAWLER, [0, 1, 2], [1, 0, 0]);
@@ -2096,7 +2120,7 @@ describe('shambler scenarios', () => {
     }
   });
 
-  it('preserves every zombie figure seed in a snapshot/restore round trip', () => {
+  it('preserves every actor figure seed in a snapshot/restore round trip', () => {
     const system = new ActorSystem({ ...senses(() => player([100, 2, 0])), seed: 0x7_13 });
     for (let i = 0; i < 8; i++) {
       system.add(SHAMBLER, [i * 2, 1, 0], [0, 0, -1]);
@@ -2303,8 +2327,10 @@ describe('shambler scenarios', () => {
     const hearingRadiusMetres = hordeHearingRadiusMetres;
     const home: Vec3 = [0, 1, 0];
     let soundSources: readonly ContinuousSound[] = [];
+    let loaded = true;
     const system = new ActorSystem({
       ...senses(() => ({ ...player([1000, 1, 1000]), soundSources }), isSolid),
+      isLoaded: () => loaded,
       isSoundBlocking: FLOOR,
     });
     system.addHorde('sound-fixture', type, home, 3);
@@ -2318,6 +2344,10 @@ describe('shambler scenarios', () => {
     };
     return {
       system,
+      setLoaded: (value: boolean) => {
+        loaded = value;
+        system.tick(1 / 60, nowSimSeconds, undefined, 'active');
+      },
       nearMetres: hearingRadiusMetres / 2,
       farMetres: (hearingRadiusMetres * (1 + hearingModel.farMultiplier)) / 2,
       soundAt: (key: string, [x, z]: readonly [number, number]): ContinuousSound => ({
@@ -2453,31 +2483,62 @@ describe('shambler scenarios', () => {
 
   it('draws a horde that hears a hum from inside its arrival radius all the way in before it gets used to it', () => {
     // The hum starts inside the arrival radius, so only the can-get-no-closer half of arrival holds the horde to it.
-    const f = hordeSoundFixture({ type: nearArrivalShambler });
+    const hordeArrivalStallSimSeconds = 4;
+    const f = hordeSoundFixture({
+      type: { ...nearArrivalShambler, agent: { ...nearArrivalShambler.agent!, hordeArrivalStallSimSeconds } },
+    });
     const hum = f.soundAt('fixture-plant', [f.nearMetres, 0]);
     f.hear([hum]);
     expect(f.walkUntil(f.nearMetres, () => f.horde().habituated.length > 0)).toBe(true);
+    expect(f.nowSimSeconds()).toBeGreaterThan(hordeArrivalStallSimSeconds);
     expect(metres(f.center(), hum.pos)).toBeLessThanOrEqual(HORDE_ARRIVAL_METRES);
   });
 
-  it('ends the commitment to a hum the horde cannot reach once it gains no ground for the stall time', () => {
-    const { hordeArrivalStallSimSeconds } = nearArrivalShambler.agent!;
+  const blockedHum = () => {
+    const hordeArrivalRadiusMetres = 2;
+    const hordeArrivalStallSimSeconds = 6;
     // A wall halfway to the hum, across every path to it, holds the horde out of reach of the source.
     const wallX = Math.round(hordeHearingRadiusMetres / 4 / BLOCK_SIZE);
     const f = hordeSoundFixture({
       isSolid: (x, y, z) => FLOOR(x, y, z) || (x === wallX && y >= 1 && y <= 4),
-      type: nearArrivalShambler,
+      type: { ...SHAMBLER, agent: { ...SHAMBLER.agent!, hordeArrivalRadiusMetres, hordeArrivalStallSimSeconds } },
     });
     const hum = f.soundAt('fixture-plant', [f.nearMetres, 0]);
+    const start = metres(f.center(), hum.pos);
     f.hear([hum]);
     f.tick();
-    expect(f.horde().mode).toBe('noise');
-    const stallSteps = Math.ceil(hordeArrivalStallSimSeconds / 0.5);
-    for (let step = 0; step < 4 * stallSteps + 200 && f.horde().mode === 'noise'; step++) {
+    const acquired = f.horde();
+    const late = () => (f.horde().approach?.stalledSimSeconds ?? 0) >= hordeArrivalStallSimSeconds - 0.5;
+    const stalled = f.walkUntil(f.nearMetres, late);
+    return { f, hum, start, acquired, stalled, hordeArrivalRadiusMetres, hordeArrivalStallSimSeconds };
+  };
+
+  it('pauses a stall while unloaded, then gives up a continuing hum beyond the arrival radius', () => {
+    const { f, hum, start, acquired, stalled, hordeArrivalRadiusMetres, hordeArrivalStallSimSeconds } = blockedHum();
+    expect(acquired).toMatchObject({ mode: 'noise', followed: { tier: 'near', source: hum.key } });
+    expect(stalled).toBe(true);
+    expect(metres(f.center(), hum.pos)).toBeLessThan(start);
+    const { approach } = f.horde();
+    f.setLoaded(false);
+    for (let step = 0; step <= hordeArrivalStallSimSeconds / 0.5; step++) {
       f.tick();
     }
+    expect(f.horde().approach).toEqual(approach);
+    f.setLoaded(true);
+    f.tick();
     expect(f.horde()).toMatchObject({ mode: 'stray', habituated: [{ source: hum.key }] });
-    expect(metres(f.center(), hum.pos)).toBeGreaterThan(HORDE_ARRIVAL_METRES);
+    expect(metres(f.center(), hum.pos)).toBeGreaterThan(hordeArrivalRadiusMetres);
+    f.tick();
+    expect(f.horde().mode).toBe('stray');
+  });
+
+  it('starts a fresh approach when the same hum moves just before the group would give up', () => {
+    const { f, hum, stalled } = blockedHum();
+    expect(stalled).toBe(true);
+    const moved = f.soundAt(hum.key, [f.nearMetres + 1, 0]);
+    f.hear([moved]);
+    f.tick();
+    expect(f.horde()).toMatchObject({ mode: 'noise', target: moved.pos, habituated: [] });
   });
 
   it('forgets a hum it got used to once the hum has been silent for the cool-off, and is drawn by it again', () => {
@@ -3722,6 +3783,75 @@ describe('background actor tier', () => {
     }
   });
 
+  it.each(['active', 'background'])('slows %s pursuit on a submerged bed and recovers pace on exit', (tier) => {
+    const chase = (crossesWater: boolean) => {
+      const start = tier === 'active' ? 22 : 200;
+      const noise = { id: 1, pos: [0, 1, 0] as Vec3, radiusMetres: 300, expiresAt: 60 };
+      const target = { ...player(noise.pos), vocalNoise: noise };
+      const system = new ActorSystem({
+        ...senses(() => target),
+        isLoaded: () => true,
+        liquid: (x, y) => (crossesWater && x >= start - 2 && y >= 1 && y <= 5 ? fixtureLiquid : undefined),
+      });
+      const actor = system.store.get(system.add(SHAMBLER, [start, 1, 0], [-1, 0, 0]))!;
+      const dt = tier === 'active' ? 1 / 20 : 0.5;
+      let time = 0;
+      const advance = () => {
+        time += dt;
+        if (tier === 'active') {
+          system.tickActive(dt, time);
+        } else {
+          system.tickBackground(dt, time);
+        }
+      };
+      while (actor.body.pos[0] >= start - 2 && time < 15) {
+        advance();
+      }
+      expect(actor.tier).toBe(tier);
+      expect(actor.body.pos[0]).toBeLessThan(start - 2);
+      expect(actor.body.onGround).toBe(true);
+      const exit = time;
+      const [before] = actor.body.pos;
+      while (time < exit + 1) {
+        advance();
+      }
+      return { exit, progress: before - actor.body.pos[0] };
+    };
+    const dry = chase(false);
+    const wet = chase(true);
+    expect(wet.exit).toBeGreaterThan(dry.exit);
+    expect(wet.progress).toBeGreaterThan(dry.progress / 2);
+  });
+
+  it('a silent background crawler still contacts ground and takes creature-resistant damage on one live leg', () => {
+    const target = {
+      ...player([0, 1, 0]),
+      vocalNoise: { id: 1, pos: [0, 1, 0] as Vec3, radiusMetres: 300, expiresAt: 60 },
+    };
+    const contacts: Vec3[] = [];
+    const system = new ActorSystem({
+      ...senses(() => target),
+      isLoaded: () => true,
+      onGroundEntry: (cell) => contacts.push(cell),
+    });
+    const id = system.add(
+      {
+        ...CRAWLER,
+        footstepSound: undefined,
+        damageResistance: { cut: { head: 0, torso: 0, leftArm: 0, rightArm: 0, leftLeg: 0.5, rightLeg: 0.5 } },
+      },
+      [200, 1, 0],
+    );
+    const actor = system.store.get(id)!;
+    for (let step = 1; step <= 5; step++) {
+      system.tickBackground(0.5, step * 0.5);
+    }
+    expect(contacts.length).toBeGreaterThan(0);
+    const { leftLeg, rightLeg } = actor.regions;
+    system.cutFoot(id, 2, 'cut', 0);
+    expect([leftLeg! - actor.regions.leftLeg!, rightLeg! - actor.regions.rightLeg!].sort()).toEqual([0, 1]);
+  });
+
   it('takes reduced-rate beeline steps toward a heard shot without crossing a wall', () => {
     const wall: SolidAt = (x, y) => y === 0 || (x === 100 && y > 0 && y < 5);
     const noise = { id: 1, pos: [0, 1, 0] as Vec3, radiusMetres: 300, expiresAt: 60 };
@@ -3791,6 +3921,142 @@ describe('background actor tier', () => {
     loaded = true;
     system.tickActive(1 / 20, 1 / 20);
     expect(record.body.pos[1]).toBeLessThan(before.pos[1]);
+  });
+
+  it('rejected distant glass cannot extend an unrelated investigation beyond its normal memory', () => {
+    const source = player([0, 1, 0]);
+    const system = new ActorSystem(senses(() => source));
+    const type = { ...SHAMBLER, agent: { ...SHAMBLER.agent!, stimulusMemorySimSeconds: simSeconds(2) } };
+    const watcher = system.store.get(system.add(type, [200, 1, 0]))!.agent!;
+    source.vocalNoise = { id: 1, pos: [240, 1, 0], radiusMetres: 60, expiresAt: 0.5 };
+    system.tickBackground(0.5, 0.5);
+    expect(watcher.mode).toBe('investigate');
+    expect(watcher.lastPerceived).toEqual(source.vocalNoise.pos);
+    source.vocalNoise = undefined;
+    for (let step = 2; step <= 5; step++) {
+      const time = step / 2;
+      source.glassPulses = [
+        {
+          id: step,
+          pos: [178, 1, 0],
+          radiusMetres: 9,
+          expiresAt: time + 0.5,
+          quietUntilSimSeconds: time + 2,
+          group: null,
+          emitter: 1000,
+        },
+      ];
+      system.tickBackground(0.5, time);
+    }
+    expect(watcher.glass.cursor).toBe(5);
+    expect(watcher.glass.places).toHaveLength(0);
+    expect(watcher.lastPerceived).toBeUndefined();
+  });
+
+  it('continuous adjacent crunches recruit fresh listeners without refreshing the original search, and re-arm after quiet', () => {
+    const source = player([0, 1, 0]);
+    const system = new ActorSystem(senses(() => source));
+    const type = {
+      ...SHAMBLER,
+      agent: {
+        ...SHAMBLER.agent!,
+        hearingModel: { ...SHAMBLER.agent!.hearingModel, chainChance: 0, loudNoiseRadiusMetres: 1 },
+      },
+    };
+    const add = () => system.store.get(system.add(type, [200, 1, 0]))!.agent!;
+    const first = add();
+    const cross = (time: number, emitter: number | null = 1000) => {
+      source.glassPulses = [
+        {
+          id: time * 2,
+          emitter,
+          group: null,
+          pos: [208 + ((time * 2) % 2), 1, 0],
+          radiusMetres: 30,
+          expiresAt: time + 0.5,
+          quietUntilSimSeconds: time + 2,
+        },
+      ];
+      system.tickBackground(0.5, time);
+    };
+    cross(0.5);
+    expect(first.mode).toBe('investigate');
+    const accepted = first.stimulusAt;
+    expect(accepted).toBeDefined();
+    for (let step = 2; step <= 12; step++) {
+      cross(step / 2);
+    }
+    const fresh = add();
+    cross(6.5);
+    expect(fresh.mode).toBe('investigate');
+    expect(first.stimulusAt).toBe(accepted);
+    cross(7, null);
+    expect(first.stimulusAt).toBe(7);
+    source.glassPulses = [];
+    for (let step = 15; step <= 20; step++) {
+      system.tickBackground(0.5, step / 2);
+    }
+    cross(10.5);
+    expect(first.stimulusAt).toBe(10.5);
+  });
+
+  it('a glass cry recruits beyond direct hearing but cannot relay back to the crossing actor', () => {
+    const source = player([0, 1, 0]);
+    const system = new ActorSystem(senses(() => source));
+    const type = {
+      ...SHAMBLER,
+      agent: {
+        ...SHAMBLER.agent!,
+        hearingModel: {
+          ...SHAMBLER.agent!.hearingModel,
+          chainChance: 1,
+          chainRadiusMetres: 8,
+          loudNoiseRadiusMetres: 1,
+        },
+      },
+    };
+    const emitter = system.add(type, [200, 1, 0]);
+    const direct = system.add(type, [202, 1, 0]);
+    const relay = system.add(type, [215, 1, 0]);
+    source.glassPulses = [
+      { id: 1, emitter, group: null, pos: [200, 1, 0], radiusMetres: 2, expiresAt: 1, quietUntilSimSeconds: 5 },
+    ];
+    system.tickBackground(0.5, 0.5);
+    expect(system.store.get(direct)!.agent!.investigationTier).toBe('near');
+    expect(system.store.get(relay)!.agent!.glass.interest?.emitter).toBe(emitter);
+    expect(system.store.get(emitter)!.agent!.lastPerceived).toBeUndefined();
+  });
+
+  it('a horde ignores its own crossing and settles under adjacent traffic without habituating to glass', () => {
+    const source = player([0, 1, 0]);
+    const system = new ActorSystem(senses(() => source));
+    const id = 'glass-listeners';
+    system.addHorde(id, SHAMBLER, [200, 1, 0], 2);
+    const horde = () => system.snapshotState().hordes[0]!;
+    const cross = (step: number, group: string | null) => {
+      const time = step / 2;
+      source.glassPulses = [
+        {
+          id: step,
+          emitter: group === null ? 1000 : 1,
+          group,
+          pos: [212 + (step % 2), 1, 0],
+          radiusMetres: 35,
+          expiresAt: time + 0.5,
+          quietUntilSimSeconds: time + 2,
+        },
+      ];
+      system.tickBackground(0.5, time);
+    };
+    cross(1, id);
+    expect(horde().mode).not.toBe('noise');
+    cross(2, null);
+    expect(horde().mode).toBe('noise');
+    for (let step = 3; step <= 60; step++) {
+      cross(step, null);
+    }
+    expect(horde().mode).not.toBe('noise');
+    expect(horde().habituated).toHaveLength(0);
   });
 
   it('hears a distant gunshot through the existing player-noise stimulus', () => {
@@ -4142,7 +4408,7 @@ describe('attack windup', () => {
     expect(restored.store.get(id)!.hitFlinchTime).toBeUndefined();
   });
 
-  it('does not replay a live far vocal pulse after a searching zombie is restored', () => {
+  it('does not replay a live far vocal pulse after a searching actor is restored', () => {
     const { hearing, hearingModel } = SHAMBLER.agent!;
     const { farMultiplier, investigationDistanceMetres } = hearingModel;
     const hearingRadius = (4 * investigationDistanceMetres) / (farMultiplier - 1);
@@ -4270,7 +4536,7 @@ describe('stagger', () => {
     expect(unstaggered.actor.attackWindup).toBeGreaterThan(0);
   });
 
-  it('never moves the zombie: it holds its exact position while staggered', () => {
+  it('never moves the actor: it holds its exact position while staggered', () => {
     const chasing = () => {
       const system = new ActorSystem(senses(() => player([12, 1, 0], [-1, 0, 0]), FLOOR));
       const id = system.add(staggering, [0, 1, 0], [1, 0, 0]);
@@ -4605,7 +4871,7 @@ describe('dismemberment', () => {
     expect(SHAMBLER_MOVE_DAMAGES).toContain(damage);
   });
 
-  it('only severs the head on a killing blow, never on a hit the zombie survives', () => {
+  it('only severs the head on a killing blow, never on a hit the actor survives', () => {
     const type = { ...stationary, regions: survives, dismember: { chance: 0, headOnKillChance: 1 } };
     const system = new ActorSystem(senses(() => player([100, 2, 0])));
     const id = system.add(type, [0.5, 1, 0]);

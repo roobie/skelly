@@ -328,8 +328,8 @@ export const applyStartState = (
     /** Ignites an authored cell through the session's fire owner. */
     igniteCell?: (cell: Vec3, strength: number) => boolean;
     loseSupport?: (cell: Vec3) => void;
-    /** Switches a placed piece on through the player's power switch; answers why it can't. */
-    switchOn?: (row: NonNullable<StartDef['switchedOn']>[number]) => string | undefined;
+    /** Sets a placed piece's power switch on or off as the player's would; answers why it can't. */
+    setSwitch?: (row: NonNullable<StartDef['switches']>[number]) => string | undefined;
   },
 ): void => {
   if (!context.fresh) {
@@ -351,15 +351,16 @@ export const applyStartState = (
     }
   }
   applyStartFires(inventory, start, context.igniteCell);
-  for (const [index, row] of (start.switchedOn ?? []).entries()) {
-    const refusal = context.switchOn ? context.switchOn(row) : 'the session has no power owner';
+  for (const [index, row] of (start.switches ?? []).entries()) {
+    const refusal = context.setSwitch ? context.setSwitch(row) : 'the session has no power owner';
     if (refusal !== undefined) {
-      startFailure(inventory, start, `switchedOn[${index}]`, refusal);
+      startFailure(inventory, start, `switches[${index}]`, refusal);
     }
   }
 };
 
-const startKitByOwner = (kit: readonly StartKitEntry[]) => {
+/** The kit rows that stand in the world, ground piles and what they hold, apart from the character's own. */
+export const startKitByOwner = (kit: readonly StartKitEntry[]) => {
   const world = new Set<string>();
   for (const entry of startKitOrder(
     kit,

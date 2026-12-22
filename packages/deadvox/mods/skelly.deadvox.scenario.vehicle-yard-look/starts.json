@@ -51,6 +51,14 @@
           },
           "id": "bandages",
           "item": "bandage"
+        },
+        {
+          "destination": {
+            "kind": "pile",
+            "pos": [14, 42, -21]
+          },
+          "id": "wrench",
+          "item": "wrench"
         }
       ],
       "recipes": [

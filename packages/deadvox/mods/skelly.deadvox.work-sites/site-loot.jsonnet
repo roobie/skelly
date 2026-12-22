@@ -24,7 +24,8 @@ local item = rows.item, table = rows.table, nothing = rows.nothing;
     {
       id: 'site_fuel_stock', rolls: [1, 3],
       entries: [
-        item('jerry_can', 3), item('gas_canister', 3), item('lamp_oil', 3), item('road_flare', 2, count=[1, 3]),
+        item('jerry_can', 3), item('diesel_can', 3), item('gas_canister', 3), item('lamp_oil', 3),
+        item('road_flare', 2, count=[1, 3]),
         item('lighter', 1), item('matches', 1), item('rag', 2, count=[1, 3]), nothing(3),
       ],
     },
@@ -51,6 +52,16 @@ local item = rows.item, table = rows.table, nothing = rows.nothing;
         item('circuit_board', 2), item('copper_wire', 2, count=[1, 3]), item('glowstick', 2, count=[1, 3]),
         item('electrical_repair_kit', 1), item('rechargeable_aa_battery', 1, count=[1, 4]),
         table('medical_stock', 2), nothing(4),
+      ],
+    },
+    {
+      id: 'site_survey_stock', rolls: [1, 2],
+      entries: [
+        item('regional_map', 4), item('compass', 1), item('field_manual', 1),
+        item('dead_desk_lamp', 1), item('broken_clock', 1), item('broken_table_fan', 1), item('broken_toaster', 1),
+        item('fuse', 1, count=[1, 3]), item('copper_wire', 1, count=[1, 3]), item('electrical_tape', 1),
+        item('aa_battery', 2, count=[1, 4]), item('rechargeable_aa_battery', 1, count=[1, 2]),
+        item('glowstick', 0.5), nothing(4),
       ],
     },
     {

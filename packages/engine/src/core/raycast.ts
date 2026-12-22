@@ -1,4 +1,5 @@
 import type { Vec3 } from './coords.ts';
+import type { WorldBox } from './powerInstruments.ts';
 
 export interface RayHit {
   block: Vec3;
@@ -19,6 +20,28 @@ const nearestAxis = (tMax: Vec3): 0 | 1 | 2 => {
 
 export type SolidAt = (x: number, y: number, z: number) => boolean;
 
+/** Convex solids as an axis-aligned box meets them, the box between two corners in blocks. */
+export interface BoxSolids {
+  /** The earliest contact of the box moving by `displacement`, as a share of it; none for a box that starts inside. */
+  readonly sweep: (
+    min: Readonly<Vec3>,
+    max: Readonly<Vec3>,
+    displacement: Readonly<Vec3>,
+  ) => { readonly fraction: number } | undefined;
+  /** Whether the box strictly overlaps one, but for the build `except` names. */
+  readonly overlaps: (min: Readonly<Vec3>, max: Readonly<Vec3>, except?: number) => boolean;
+}
+
+/** What stops a cube: solid whole cells, the boxes that fill only part of a cell, and convex solids. */
+export interface Obstacles {
+  readonly isSolid: SolidAt;
+  readonly partial?: BoxesIn | undefined;
+  readonly vehicles?: BoxSolids | undefined;
+}
+
+/** The boxes, in blocks, that fill only part of a cell and touch the box between two corners. */
+export type BoxesIn = (low: Readonly<Vec3>, high: Readonly<Vec3>) => readonly WorldBox[];
+
 /**
  * Intersects a bounded cell-local shape; distances remain parameters of the original ray. A hit names its `owner`, the
  * offset from the shape's cell to the block it belongs to, when that is another block: a slope fills the open cell
@@ -30,6 +53,30 @@ export type RayShape = (
   maximum: number,
 ) => (Pick<RayHit, 'distance' | 'normal'> & { readonly owner?: Readonly<Vec3> }) | undefined;
 export type RayAt = (x: number, y: number, z: number) => boolean | RayShape;
+
+/**
+ * What a cell holds when two things fill it: a whole cell stops a ray on entry, and two shapes stop it where the
+ * nearer one does, with that hit's own owner, so neither hides the other.
+ */
+export const nearerOf = (first: boolean | RayShape, second: boolean | RayShape): boolean | RayShape => {
+  if (first === true || second === true) {
+    return true;
+  }
+  if (!(first && second)) {
+    return first || second;
+  }
+  return (origin, direction, maximum) => {
+    const a = first(origin, direction, maximum);
+    const b = second(origin, direction, maximum);
+    return a && b && b.distance < a.distance ? b : (a ?? b);
+  };
+};
+
+/** Two ways a cell stops a ray, as `nearerOf` reads them cell by cell. */
+export const nearerRays =
+  (first: RayAt, second: RayAt): RayAt =>
+  (x, y, z) =>
+    nearerOf(first(x, y, z), second(x, y, z));
 
 const hitCell = (
   query: boolean | RayShape,
@@ -139,11 +186,11 @@ function* cellsReached(low: Readonly<Vec3>, high: Readonly<Vec3>): Generator<Vec
 const axisOverlap = (
   start: number,
   delta: number,
-  cell: number,
+  [near, far]: readonly [number, number],
   halfExtent: number,
 ): readonly [number, number] | undefined => {
-  const low = cell - halfExtent - start;
-  const high = cell + 1 + halfExtent - start;
+  const low = near - halfExtent - start;
+  const high = far + halfExtent - start;
   if (delta === 0) {
     return low < 0 && high > 0 ? [Number.NEGATIVE_INFINITY, Number.POSITIVE_INFINITY] : undefined;
   }
@@ -152,20 +199,46 @@ const axisOverlap = (
   return a < b ? [a, b] : [b, a];
 };
 
+/** Where a ray first enters a box, with the face's outward normal; undefined when it misses within `maximum`. */
+export const rayBox = (
+  { min, max }: WorldBox,
+  origin: Readonly<Vec3>,
+  direction: Readonly<Vec3>,
+  maximum: number,
+): Pick<RayHit, 'distance' | 'normal'> | undefined => {
+  let enter = 0;
+  let exit = maximum;
+  let normal: Vec3 = [0, 0, 0];
+  for (let axis = 0; axis < 3; axis++) {
+    const overlap = axisOverlap(origin[axis]!, direction[axis]!, [min[axis]!, max[axis]!], 0);
+    if (!overlap) {
+      return undefined;
+    }
+    const [entry, leave] = overlap;
+    if (entry > enter) {
+      enter = entry;
+      normal = [0, 0, 0];
+      normal[axis] = direction[axis]! > 0 ? -1 : 1;
+    }
+    exit = Math.min(exit, leave);
+  }
+  return enter <= exit ? { distance: enter, normal } : undefined;
+};
+
 /**
- * The fraction of a move at which a cube first touches a cell: negative when it overlaps the cell from the start,
- * undefined when it does not reach the cell within the move.
+ * The fraction of a move at which a cube first touches a box: negative when it overlaps the box from the start,
+ * undefined when it does not reach the box within the move.
  */
-const cellContact = (
+const boxContact = (
   from: Readonly<Vec3>,
   delta: Readonly<Vec3>,
-  cell: Readonly<Vec3>,
+  { min, max }: WorldBox,
   halfExtent: number,
 ): number | undefined => {
   let enter = Number.NEGATIVE_INFINITY;
   let exit = Number.POSITIVE_INFINITY;
   for (let axis = 0; axis < 3; axis++) {
-    const overlap = axisOverlap(from[axis]!, delta[axis]!, cell[axis]!, halfExtent);
+    const overlap = axisOverlap(from[axis]!, delta[axis]!, [min[axis]!, max[axis]!], halfExtent);
     if (!overlap) {
       return undefined;
     }
@@ -184,18 +257,30 @@ export const sweepCube = (
   from: Readonly<Vec3>,
   to: Readonly<Vec3>,
   halfExtent: number,
-  isSolid: SolidAt,
+  { isSolid, partial, vehicles }: Obstacles,
 ): number | undefined => {
   const delta: Vec3 = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
   const low = from.map((value, axis) => Math.min(value, to[axis]!) - halfExtent) as Vec3;
   const high = from.map((value, axis) => Math.max(value, to[axis]!) + halfExtent) as Vec3;
-  let travelled = 1;
+  const cube = [from.map((value) => value - halfExtent), from.map((value) => value + halfExtent)] as [Vec3, Vec3];
+  if (vehicles?.overlaps(...cube)) {
+    return undefined;
+  }
+  let travelled = Math.min(1, vehicles?.sweep(...cube, delta)?.fraction ?? 1);
+  const touch = (box: WorldBox): boolean => {
+    const contact = boxContact(from, delta, box, halfExtent);
+    travelled = Math.min(travelled, contact ?? 1);
+    return contact !== undefined && contact < 0;
+  };
   for (const cell of cellsReached(low, high)) {
-    const contact = isSolid(...cell) ? cellContact(from, delta, cell, halfExtent) : undefined;
-    if (contact !== undefined && contact < 0) {
+    if (isSolid(...cell) && touch({ min: cell, max: [cell[0] + 1, cell[1] + 1, cell[2] + 1] })) {
       return undefined;
     }
-    travelled = Math.min(travelled, contact ?? 1);
+  }
+  for (const box of partial?.(low, high) ?? []) {
+    if (touch(box)) {
+      return undefined;
+    }
   }
   return travelled;
 };

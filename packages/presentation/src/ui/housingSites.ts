@@ -6,7 +6,7 @@ import { fillText } from '@skelly/engine/text';
 import type { BlockEntity } from '@skelly/engine/world';
 import { craftingText, craftTime } from './craftReadout.ts';
 import { housingFaults } from './housingFaults.ts';
-import type { SiteAnchor, SiteService, WorkSite, WorkSiteProducer } from './workSite.ts';
+import type { SiteAnchor, SiteService, WorkSite, WorkSiteProducer, WorkTarget } from './workSite.ts';
 
 type HousingSession = Pick<Session, 'inventory' | 'power'> & {
   crafting: Pick<Session['crafting'], 'partServiceOptions'>;
@@ -67,10 +67,11 @@ const serviceStart = (
   entityUid: number,
   { slot, operation, itemUid }: PartServiceOption,
 ): ReplayActionPayload | undefined => {
+  const target = { kind: 'piece', entityUid, slot } as const;
   if (operation === 'remove') {
-    return { kind: 'craft.service-part', entityUid, slot, operation };
+    return { kind: 'craft.service-part', target, operation };
   }
-  return itemUid === undefined ? undefined : { kind: 'craft.service-part', entityUid, slot, operation, itemUid };
+  return itemUid === undefined ? undefined : { kind: 'craft.service-part', target, operation, itemUid };
 };
 type SlotAnchor = NonNullable<FurnitureDef['slotAnchors']>[number];
 const siteAnchor = ({ position, orientationDegrees, pickSize, socketShape }: SlotAnchor): SiteAnchor => ({
@@ -110,8 +111,20 @@ const slotSites = (target: BlockEntity, { inventory, crafting, power }: HousingS
 };
 
 /** The housing producer of work sites: a housing whose take apart names its parts is reviewed by its blueprint slots. */
-export const housingSites = (session: HousingSession): WorkSiteProducer => ({
-  serves: (target) => session.inventory.registry.furniture.get(target.type)?.takeApart?.parts !== undefined,
-  sites: (target) => slotSites(target, session),
-  drawState: (target) => session.power?.instruments(target),
-});
+export const housingSites = (session: HousingSession): WorkSiteProducer => {
+  const { registry, entities } = session.inventory;
+  /** The piece the target is; a target that only shares a piece's number is no piece. */
+  const pieceOf = (target: WorkTarget): BlockEntity | undefined => {
+    const piece = entities.byUid(target.uid);
+    return piece === target ? piece : undefined;
+  };
+  return {
+    serves: (target) => {
+      const piece = pieceOf(target);
+      return piece !== undefined && registry.furniture.get(piece.type)?.takeApart?.parts !== undefined;
+    },
+    name: (target) => entities.defOf(pieceOf(target)!).name,
+    sites: (target) => slotSites(pieceOf(target)!, session),
+    drawState: (target) => session.power?.instruments(pieceOf(target)!),
+  };
+};

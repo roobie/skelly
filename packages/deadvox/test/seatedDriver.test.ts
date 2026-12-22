@@ -1,9 +1,23 @@
 import { actionText } from '@skelly/engine/input';
+import { claimed } from '@skelly/engine/internal/core/capabilities.ts';
+import { boxSource, convexPiece } from '@skelly/engine/internal/core/convexQuery.ts';
+import { bodyOverlapsBlock, bodyOverlapsVehicles } from '@skelly/engine/internal/core/physics.ts';
+import { VehicleOccupancy } from '@skelly/engine/internal/core/vehicleOccupancy.ts';
+import { vehiclePartHullsAt, vehiclePartSwing } from '@skelly/engine/internal/core/vehicleProjection.ts';
+import { PlayerSeat } from '@skelly/engine/internal/game/playerSeat.ts';
 import { Inventory } from '@skelly/engine/inventory';
 import { decodeSave, type SaveSnapshot } from '@skelly/engine/save';
 import { createSession, IDLE, type LeaveOutcome } from '@skelly/engine/session';
-import { type CarriedVehicle, driverSeatOf, seatDoorOf, VehicleParts } from '@skelly/engine/vehicles';
 import {
+  type CarriedVehicle,
+  copyVehicleWorkPlacement,
+  driverSeatOf,
+  type SeatRoute,
+  seatRoute,
+  VehicleParts,
+} from '@skelly/engine/vehicles';
+import {
+  BlockEntities,
   type Body,
   bodyOverlapsTerrain,
   CHUNK,
@@ -13,14 +27,24 @@ import {
   type Vec3,
   World,
 } from '@skelly/engine/world';
+import { vehicleHeldEntries, vehiclePartHintLine } from '@skelly/presentation/internal/ui/vehicleActions.ts';
 import { contentLookup } from '@skelly/presentation/ui';
 import { describe, expect, it } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
-import { baseRegistry } from './baseRegistry.ts';
 import { createPlayerBody, physicsFor, type StanceToggle } from './playerFixture.ts';
+import {
+  INNER_DOOR,
+  REFITTED,
+  registry,
+  SEAT_BUILDS,
+  SEAT_DOOR,
+  SEAT_DOOR_PARTS,
+  SEAT_OBSTACLES,
+  shippedBlueprints,
+} from './seatBuildFixtures.ts';
 import { encodeFixture, formatVersion } from './snapshotTestSupport.ts';
+import { solidsOver } from './vehicleHullSupport.ts';
 
-const registry = baseRegistry();
 const scale = { ...makeScale(0.5), minCy: 0, maxCy: 1 };
 const { blockSize } = scale;
 const SOLID = registry.blocks.findIndex((block) => block.solid);
@@ -44,20 +68,32 @@ const SECONDS_TO_SWING = 3;
 /** Simulated seconds enough for setting a trap to finish. */
 const SECONDS_TO_SET = 10;
 
-/** Every blueprint with a seat a driver takes, so the fixture follows the content rather than naming a build. */
-const seatedBlueprints = [...registry.vehicleBlueprints.keys()].filter((id) => {
-  const probe = new Inventory(registry);
-  const vehicleId = probe.registerVehicle({ blueprint: id, placementKey: 'seated.probe', origin: ORIGIN, facing: 'n' });
-  return driverSeatOf(registry, probe.vehicles.get(vehicleId)!) !== undefined;
-});
+/** An inventory to read a build from; its world has a seed, since a load-out's vessels draw their fill from it. */
+const probeInventory = (): Inventory => new Inventory(registry, undefined, new BlockEntities(registry, 1));
+
+/** The route to a shipped build's driver seat as placed, or undefined when it has no driver seat or no way in to it. */
+const shippedRoute = (blueprint: string): SeatRoute | undefined => {
+  const probe = probeInventory();
+  const id = probe.registerVehicle({ blueprint, placementKey: 'seated.probe', origin: ORIGIN, facing: 'n' });
+  const seat = driverSeatOf(registry, probe.vehicles.get(id)!);
+  const route = seat && seatRoute(registry, probe.vehicles, blockSize, { vehicleId: id, fittingId: seat.fittingId });
+  return typeof route === 'string' ? undefined : route;
+};
+/**
+ * Every shipped blueprint with a way in to its driver's seat, so the fixture follows the content rather than naming a
+ * build.
+ */
+const seatedBlueprints = shippedBlueprints.filter((id) => shippedRoute(id) !== undefined);
 const [firstSeated] = seatedBlueprints;
-/** A build whose driver's seat has a door by it. */
-const hasSeatDoor = (blueprint: string): boolean => {
-  const probe = new Inventory(registry);
-  const vehicle = probe.vehicles.get(
-    probe.registerVehicle({ blueprint, placementKey: 'seated.probe', origin: ORIGIN, facing: 'n' }),
-  )!;
-  return seatDoorOf(registry, vehicle, driverSeatOf(registry, vehicle)!.fittingId) !== undefined;
+
+/** The door in the outermost opening of the route to seat `fittingId` of build `id`. */
+const doorOf = (vehicles: Inventory['vehicles'], id: number, fittingId: string): string => {
+  const route = seatRoute(registry, vehicles, blockSize, { vehicleId: id, fittingId });
+  const door = typeof route === 'string' ? undefined : route.openings[0]!.closures[0];
+  if (door === undefined) {
+    throw new Error(`The seat has no door: ${JSON.stringify(route)}`);
+  }
+  return door;
 };
 
 /** A build's boxes in blocks, and the cells they span. */
@@ -77,7 +113,7 @@ const extentOf = (boxes: readonly { readonly min: Readonly<Vec3>; readonly max: 
 
 /** The build's extent where it is placed, read before any session exists, so the player can start beside it. */
 const placedExtent = (blueprint: string) => {
-  const probe = new Inventory(registry);
+  const probe = probeInventory();
   const id = probe.registerVehicle({
     blueprint,
     placementKey: 'seated.probe',
@@ -85,6 +121,40 @@ const placedExtent = (blueprint: string) => {
     facing: 'n',
   });
   return extentOf(VehicleParts.of(registry, probe.vehicles, blockSize).boxesOf(id));
+};
+
+/** The route through the door of build `id`'s driver seat. */
+const driverRoute = (vehicles: Inventory['vehicles'], id: number): SeatRoute => {
+  const route = seatRoute(registry, vehicles, blockSize, {
+    vehicleId: id,
+    fittingId: driverSeatOf(registry, vehicles.get(id)!)!.fittingId,
+  });
+  if (typeof route === 'string') {
+    throw new Error(`The build has no route to its driver's seat: ${route}`);
+  }
+  return route;
+};
+
+/**
+ * Builds whose driver is not seated through a hatch in the roof. The cases over every build below walk a driver out of a
+ * side door onto the floor beside it, which a hatch is not.
+ */
+const sideEntryBlueprints = seatedBlueprints.filter((blueprint) => !shippedRoute(blueprint)!.openings[0]!.hatch);
+
+/** The horizontal direction along a route's opening, across the way it is left by. */
+const alongOpening = ({ outward }: SeatRoute): Vec3 => [outward[2], 0, -outward[0]];
+
+/**
+ * Where a body stands on the outer side of the build's driver door, in blocks: `out` blocks out from the opening, and
+ * `along` blocks from its middle along it. Read before any session exists, so the player can start there.
+ */
+const besideDoor = (blueprint: string, out = 1, along = 0): Vec3 => {
+  const probe = probeInventory();
+  const id = probe.registerVehicle({ blueprint, placementKey: 'seated.probe', origin: ORIGIN, facing: 'n' });
+  const route = driverRoute(probe.vehicles, id);
+  return [0, 1, 2].map((axis) =>
+    axis === 1 ? 1 : route.centre[axis]! / blockSize + route.outward[axis]! * out + alongOpening(route)[axis]! * along,
+  ) as Vec3;
 };
 
 /**
@@ -95,6 +165,7 @@ const fixture = (
   restored?: { readonly snapshot: Readonly<SaveSnapshot>; readonly id: number },
   blueprint: string | undefined = firstSeated,
   spawn?: Vec3,
+  absent?: readonly string[],
 ) => {
   if (!blueprint) {
     throw new Error('The fixture content has no build with a driver seat');
@@ -150,7 +221,10 @@ const fixture = (
   const { vehicles } = session.inventory;
   const id =
     restored?.id ??
-    session.inventory.registerVehicle({ blueprint, placementKey: 'seated.driven', origin: ORIGIN, facing: 'n' });
+    session.inventory.registerVehicle(
+      { blueprint, placementKey: 'seated.driven', origin: ORIGIN, facing: 'n' },
+      absent,
+    );
   const parts = VehicleParts.of(registry, vehicles, blockSize);
   const run = (frames = SETTLE_FRAMES): void => {
     for (let frame = 0; frame < frames; frame++) {
@@ -248,6 +322,10 @@ describe('a driver who takes the wheel and drives off', () => {
       f.carry(true, pose);
       f.carry(false, pose);
       const door = openSeatDoor(f);
+      const route = seatRoute(registry, f.session.inventory.vehicles, blockSize, {
+        vehicleId: f.id,
+        fittingId: f.session.seat.occupied!.fittingId,
+      });
       const outcome = f.session.seat.leave();
       const [x, y, z] = f.session.body.pos;
       f.run();
@@ -255,7 +333,14 @@ describe('a driver who takes the wheel and drives off', () => {
         door,
         outcome,
         stood: [x, y, z] as Vec3,
-        inSolid: bodyOverlapsTerrain(f.session.body, f.session.physicalSolid),
+        inSolid:
+          bodyOverlapsTerrain(f.session.body, f.session.pointSolids.isSolid) ||
+          bodyOverlapsVehicles(f.session.body, f.session.pointSolids.vehicles),
+        /** The body stands out from the opening the driver sat behind, not by another side of the build. */
+        outsideDoor:
+          typeof route !== 'string' &&
+          (x * blockSize - route.centre[0]) * route.outward[0] + (z * blockSize - route.centre[2]) * route.outward[2] >
+            0,
       };
     };
     /** The build's narrower horizontal axis, across it, and the side of it its driver sits on. */
@@ -280,27 +365,33 @@ describe('a driver who takes the wheel and drives off', () => {
     };
 
     // Every build, because whether the whole blocks its cells round out to trap the driver depends on its shape.
-    it('on open floor, stopped between blocks and turned off the axes, from every build', () => {
-      expect(seatedBlueprints, 'builds with a driver seat to try').not.toEqual([]);
-      const by: Vec3 = [0.13, 0.04, -9.37];
-      const refused = seatedBlueprints.flatMap((blueprint) => {
-        const f = fixture(undefined, blueprint);
-        const { outcome, stood, inSolid } = stopAndLeave(f, stoppedAt(f, turned(0.4), by));
-        const onFloor = stood[1] === 1 && !inSolid && f.session.seat.occupied === undefined;
-        // Beside where the build stopped, not put back where the wheel was taken.
-        const awayFromStart = f.near(stood, f.start) > -by[2] / blockSize / 2;
-        return outcome === 'left' && onFloor && awayFromStart ? [] : [{ blueprint, outcome, stood }];
-      });
+    // Two turns off the axes, so the opening faces two different ways in the world.
+    it.each([0.4, 2.2])(
+      'on open floor, stopped between blocks and turned by %s, out by the door, from every build with a side door',
+      (turn) => {
+        expect(sideEntryBlueprints, 'builds with a driver seat to try').not.toEqual([]);
+        const by: Vec3 = [0.13, 0.04, -9.37];
+        const refused = sideEntryBlueprints.flatMap((blueprint) => {
+          const f = fixture(undefined, blueprint);
+          const { outcome, stood, inSolid, outsideDoor } = stopAndLeave(f, stoppedAt(f, turned(turn), by));
+          const onFloor = stood[1] === 1 && !inSolid && f.session.seat.occupied === undefined;
+          // Beside where the build stopped, not put back where the wheel was taken.
+          const awayFromStart = f.near(stood, f.start) > -by[2] / blockSize / 2;
+          return outcome === 'left' && onFloor && awayFromStart && outsideDoor ? [] : [{ blueprint, outcome, stood }];
+        });
 
-      expect(refused, 'builds the driver did not get out of onto the floor').toEqual([]);
-    });
+        expect(refused, 'builds the driver did not get out of onto the floor by the door').toEqual([]);
+      },
+    );
 
     /**
      * Builds a wall on the build's seat side and the move that stops the build a tenth of a block short of it, too close
      * for a body to stand between; the wall's place across the build, in blocks.
      */
     const wallBeside = (f: ReturnType<typeof fixture>) => {
-      const { axis, side } = acrossOf(f);
+      const route = driverRoute(f.session.inventory.vehicles, f.id);
+      const axis: 0 | 2 = Math.abs(route.outward[0]) > 0.5 ? 0 : 2;
+      const side = Math.sign(route.outward[axis]!);
       const edge = side > 0 ? f.parked.max[axis] : f.parked.min[axis];
       const wall = side > 0 ? Math.ceil(edge) + 1 : Math.floor(edge) - 2;
       const byBlocks = side > 0 ? wall - 0.1 - edge : wall + 1.1 - edge;
@@ -313,13 +404,22 @@ describe('a driver who takes the wheel and drives off', () => {
     const outOrHeldByDoor = (f: ReturnType<typeof fixture>, outcome: LeaveOutcome, outWell: boolean): boolean =>
       outcome === 'left' ? outWell : outcome === 'doorShut' && f.session.seat.occupied?.vehicleId === f.id;
 
-    it('beside a wall on the seat side, out on the far side or held in by a door the wall keeps shut, from every build', () => {
+    /** The fittings of the build that stand open. */
+    const openIds = (f: ReturnType<typeof fixture>): string[] =>
+      f.session.inventory.vehicles
+        .get(f.id)!
+        .fittings.filter(({ open }) => open)
+        .map(({ id }) => id);
+
+    it('beside a wall on the door side, gets out only on the far side of the build, or stays seated, from every build', () => {
       const tried = seatedBlueprints.map((blueprint) => {
         const f = fixture(undefined, blueprint);
-        const { axis, side, wall, by } = wallBeside(f);
+        const { axis, side, by } = wallBeside(f);
         const { outcome, stood, inSolid } = stopAndLeave(f, stoppedAt(f, UNTURNED, by));
-        const farSide = Math.sign(stood[axis] - wall) === -side;
-        return { blueprint, outcome, stood, well: outOrHeldByDoor(f, outcome, !inSolid && farSide) };
+        const middle = (f.parked.min[axis] + f.parked.max[axis]) / 2 + by[axis] / blockSize;
+        const farSide = (stood[axis] - middle) * side < 0 && !inSolid;
+        const held = f.session.seat.occupied?.vehicleId === f.id;
+        return { blueprint, outcome, stood, well: outcome === 'left' ? farSide : held };
       });
 
       expect(
@@ -328,12 +428,220 @@ describe('a driver who takes the wheel and drives off', () => {
       ).toBe(true);
       expect(
         tried.filter(({ well }) => !well),
-        'builds the driver got out of into the wall, or was refused for want of room',
+        'builds the driver got out of by the wall, or left the seat of without getting out',
       ).toEqual([]);
     });
 
-    it('across a slope, tilted with it, or held in by a door the slope keeps shut, from every build', () => {
-      const tried = seatedBlueprints.map((blueprint) => {
+    /** The door in the outermost opening of the driver's own way in. */
+    const ownDoorOf = (f: ReturnType<typeof fixture>): string =>
+      doorOf(f.session.inventory.vehicles, f.id, f.session.seat.occupied!.fittingId);
+    /**
+     * The doors of the other seats of the build as its fittings list them, each with its route and whether its way in
+     * belongs to the cab, the part that holds the driver's.
+     */
+    const otherDoors = (f: ReturnType<typeof fixture>) => {
+      const { vehicles } = f.session.inventory;
+      const { fittings } = vehicles.get(f.id)!;
+      const driver = f.session.seat.occupied!.fittingId;
+      const cab = fittings.find(({ id }) => id === driver)!.wayIn![0]!.owner;
+      return fittings.flatMap(({ id, wayIn }) => {
+        const route = wayIn && seatRoute(registry, vehicles, blockSize, { vehicleId: f.id, fittingId: id });
+        const door = typeof route === 'object' ? route.openings[0]!.closures[0] : undefined;
+        return typeof route === 'object' && door !== undefined && door !== ownDoorOf(f)
+          ? [{ door, route, cab: wayIn![0]!.owner === cab }]
+          : [];
+      });
+    };
+
+    // Both orders, since the nearest door cannot be listed first in both.
+    it.each([
+      ['as listed', SEAT_BUILDS.twoASide],
+      ['listed backwards', SEAT_BUILDS.listedBackwards],
+    ])(
+      'with its own door against a wall, taps open the nearest other door of the cab and holds out through it, the fittings %s',
+      (_, blueprint) => {
+        const f = fixture(undefined, blueprint);
+        const { by } = wallBeside(f);
+        f.session.seat.sit(f.id);
+        f.carry(false, stoppedAt(f, UNTURNED, by));
+        const { hipHeightMetres } = claimed(registry.figures, 'player')!;
+        const [x, y, z] = f.session.body.pos.map((value) => value * blockSize) as Vec3;
+        const hips: Vec3 = [x, y + hipHeightMetres, z];
+        const away = (centre: Readonly<Vec3>): number =>
+          Math.hypot(...hips.map((value, axis) => centre[axis]! - value));
+        const wallward = driverRoute(f.session.inventory.vehicles, f.id).outward;
+        // With the wall on the driver's side, the cab's doors that do not face it are the ones that can be used.
+        const usable = otherDoors(f).filter(
+          ({ route, cab }) => cab && route.outward[0] * wallward[0] + route.outward[2] * wallward[2] < 0.5,
+        );
+        const [nearest] = usable.toSorted((a, b) => away(a.route.centre) - away(b.route.centre));
+        expect(new Set(usable.map(({ door }) => door)).size, 'more than one door to choose from').toBeGreaterThan(1);
+
+        expect(f.session.seat.leave(), 'the other door only shut').toBe('doorShut');
+        expect(openSeatDoor(f)).toBe('operating');
+        expect(openIds(f), 'the tap opens the nearest other door').toContain(nearest!.door);
+        expect(openIds(f)).not.toContain(ownDoorOf(f));
+        expect(f.session.seat.leave(), 'the hold uses the door the tap opened').toBe('left');
+      },
+    );
+
+    it('with its own door only shut, never goes to another door, though one stands open', () => {
+      const f = fixture();
+      f.session.seat.sit(f.id);
+      f.run();
+      const others = otherDoors(f).filter(({ cab }) => cab);
+      expect(others, 'other doors of the cab').not.toEqual([]);
+      for (const { door } of others) {
+        f.session.inventory.vehicles.setOpen(registry, f.id, door, true);
+      }
+      f.run();
+
+      expect(f.session.seat.leave()).toBe('doorShut');
+      expect(openSeatDoor(f)).toBe('operating');
+      expect(openIds(f), 'the tap opens the driver’s own door').toContain(ownDoorOf(f));
+    });
+
+    it('with walls on both sides, stays seated and is told the door is shut, and no door swings', () => {
+      const f = fixture();
+      const { axis, side, by } = wallBeside(f);
+      const otherEdge = side > 0 ? f.parked.min[axis] : f.parked.max[axis];
+      // A second wall as close to where the build's other side stops as the first is to the driver's.
+      const otherWall = Math.floor(otherEdge + by[axis] / blockSize - side * 0.1) - (side > 0 ? 1 : 0);
+      const height = Math.ceil(f.parked.max[1]) + 2;
+      const driverSide = driverRoute(f.session.inventory.vehicles, f.id);
+      expect(Math.abs(driverSide.outward[axis]!), 'the walls face the doors').toBeGreaterThan(0.5);
+      raiseFloor(f, (x, z) => ((axis === 0 ? x : z) === otherWall ? height : 1));
+      f.session.seat.sit(f.id);
+      f.carry(false, stoppedAt(f, UNTURNED, by));
+      const shut = openIds(f);
+
+      expect(f.session.seat.leave()).toBe('doorShut');
+      openSeatDoor(f);
+      expect(openIds(f)).toEqual(shut);
+      expect(f.session.seat.leave()).toBe('doorShut');
+      expect(f.session.seat.occupied?.vehicleId).toBe(f.id);
+    });
+
+    /** The pose that turns the build by `rotation`, which leaves it `tall` blocks high, and rests it on the floor. */
+    const restedOn = (
+      f: ReturnType<typeof fixture>,
+      rotation: CarriedVehicle['pose']['rotation'],
+      tall: number,
+    ): CarriedVehicle['pose'] => {
+      const { min, max } = f.parked;
+      const by: Vec3 = [0.13, (1 + tall / 2 - (min[1] + max[1]) / 2) * blockSize, -9.37];
+      return stoppedAt(f, rotation, by);
+    };
+
+    /**
+     * The pose that rolls the build about its length by quarter turns and rests it on the floor: one puts the driver's
+     * side down, two put it on its roof. The turns are exact, so a door faces exactly up or down.
+     */
+    const rolled = (f: ReturnType<typeof fixture>, quarters: 1 | 2): CarriedVehicle['pose'] => {
+      const { axis, side } = acrossOf(f);
+      const { min, max } = f.parked;
+      // A quarter turn's sine takes the driver's side down; a half turn has none.
+      const towardsDown = axis === 2 ? side : -side;
+      const [c, sine] = quarters === 2 ? [-1, 0] : [0, towardsDown];
+      // About x when the build's width lies along z, else about z.
+      const rotation: CarriedVehicle['pose']['rotation'] =
+        axis === 2 ? [1, 0, 0, 0, c!, -sine!, 0, sine!, c!] : [c!, -sine!, 0, sine!, c!, 0, 0, 0, 1];
+      return restedOn(f, rotation, quarters === 2 ? max[1] - min[1] : max[axis] - min[axis]);
+    };
+
+    // A roof hatch faces up and steps off forwards; either way of tipping the build turns its face level.
+    it.each(['onto its nose', 'onto its side'])(
+      'tipped %s, gets the driver out of the roof hatch beside the hatch, the way it now faces',
+      (tip) => {
+        const blueprint = seatedBlueprints.find((id) => {
+          const { openings, outward } = shippedRoute(id)!;
+          return openings[0]!.hatch && (outward[0] === 0 || outward[2] === 0);
+        });
+        expect(blueprint, 'a build with a hatch for its driver that steps off along an axis').toBeDefined();
+        const f = fixture(undefined, blueprint);
+        const [ahead, , side] = driverRoute(f.session.inventory.vehicles, f.id).outward;
+        // Where the roof turns to face: the hatch's step-off direction, or across it. The other turns to point down.
+        const face: Vec3 = tip === 'onto its nose' ? [ahead, 0, side] : [side, 0, -ahead];
+        const up: Vec3 = [0, 1, 0];
+        const kept: Vec3 = [face[2], 0, -face[0]];
+        const rotation = [0, 1, 2].flatMap((row) =>
+          [0, 1, 2].map((column) => face[row]! * up[column]! - up[row]! * face[column]! + kept[row]! * kept[column]!),
+        ) as unknown as CarriedVehicle['pose']['rotation'];
+        const along = face[0] === 0 ? 2 : 0;
+        const { outcome, stood, inSolid } = stopAndLeave(
+          f,
+          restedOn(f, rotation, f.parked.max[along] - f.parked.min[along]),
+        );
+
+        expect(outcome).toBe('left');
+        expect([stood[1], inSolid], 'on the floor, clear of everything').toEqual([1, false]);
+        const { passage, centre } = driverRoute(f.session.inventory.vehicles, f.id);
+        const from = [0, 2].map((axis) => stood[axis]! * blockSize - centre[axis]!);
+        expect(from[0]! * face[0] + from[1]! * face[2], 'out the way the hatch faces').toBeGreaterThan(0);
+        const acrossAxis = along === 0 ? 2 : 0;
+        expect(Math.abs(stood[acrossAxis] * blockSize - centre[acrossAxis]!), 'beside the hatch').toBeLessThanOrEqual(
+          (passage.max[acrossAxis]! - passage.min[acrossAxis]!) / 2,
+        );
+      },
+    );
+
+    it('lying on its driver’s door, opens the door overhead, climbs out and gets down beside the build', () => {
+      const f = fixture();
+      const pose = rolled(f, 1);
+      const { outcome, stood, inSolid } = stopAndLeave(f, pose);
+
+      expect(outcome).toBe('left');
+      const { vehicles } = f.session.inventory;
+      expect(openIds(f), 'the door the driver lies on stays shut').not.toContain(
+        doorOf(vehicles, f.id, driverSeatOf(registry, vehicles.get(f.id)!)!.fittingId),
+      );
+      expect([stood[1], inSolid], 'on the floor, clear of everything').toEqual([1, false]);
+    });
+
+    it('on its roof with a wall by the driver’s door, gets out by a door on the other side', () => {
+      const f = fixture();
+      const pose = rolled(f, 2);
+      f.carry(true, pose);
+      f.carry(false, pose);
+      // Upside down the driver's door faces the other way; a wall goes just past it.
+      const { outward, centre } = driverRoute(f.session.inventory.vehicles, f.id);
+      const axis = Math.abs(outward[0]) > 0.5 ? 0 : 2;
+      const sign = Math.sign(outward[axis]!);
+      const face = centre[axis]! / blockSize;
+      const wall = sign > 0 ? Math.ceil(face + 0.5) : Math.floor(face - 0.5) - 1;
+      raiseFloor(f, (x, z) => ((axis === 0 ? x : z) === wall ? Math.ceil(f.parked.max[1]) + 2 : 1));
+      const { outcome, stood, inSolid } = stopAndLeave(f, pose);
+
+      expect(outcome).toBe('left');
+      expect([stood[1], inSolid], 'on the floor, clear of everything').toEqual([1, false]);
+      expect((stood[axis]! - face) * sign, 'on the far side from the wall').toBeLessThan(0);
+    });
+
+    it('with its roof hatch blocked, stays seated: the way in of another part of the build is not the cab’s', () => {
+      // A build whose driver climbs out of a hatch and whose other seats have a way in of their own.
+      const blueprint = seatedBlueprints.find((id) => shippedRoute(id)!.openings[0]!.hatch);
+      expect(blueprint, 'a build with a hatch for its driver').toBeDefined();
+      const f = fixture(undefined, blueprint);
+      f.session.seat.sit(f.id);
+      f.run();
+      const others = otherDoors(f);
+      expect(others, 'other ways into the build').not.toEqual([]);
+      for (const { door } of others) {
+        f.session.inventory.vehicles.setOpen(registry, f.id, door, true);
+      }
+      const { centre } = driverRoute(f.session.inventory.vehicles, f.id);
+      f.world.setBlock(...(centre.map((value) => Math.floor(value / blockSize)) as Vec3), SOLID);
+      const before = openIds(f);
+
+      expect(f.session.seat.leave()).not.toBe('left');
+      openSeatDoor(f);
+      expect(openIds(f)).toEqual(before);
+      expect(f.session.seat.leave()).not.toBe('left');
+      expect(f.session.seat.occupied?.vehicleId).toBe(f.id);
+    });
+
+    it('across a slope, tilted with it, or held in by a door the slope keeps shut, from every build with a side door', () => {
+      const tried = sideEntryBlueprints.map((blueprint) => {
         const f = fixture(undefined, blueprint);
         const { axis } = acrossOf(f);
         const middle = Math.round((f.parked.min[axis] + f.parked.max[axis]) / 2);
@@ -365,7 +673,7 @@ describe('a driver who takes the wheel and drives off', () => {
    * opened, so a door that never started fails there.
    */
   const openingDoor = (): ReturnType<typeof fixture> => {
-    const f = fixture(undefined, seatedBlueprints.find(hasSeatDoor));
+    const f = fixture();
     f.session.seat.sit(f.id);
     f.session.seat.door();
     return f;
@@ -402,10 +710,22 @@ describe('a driver who takes the wheel and drives off', () => {
     expect(doored.session.seat.leave(), 'with the door open').toBe('left');
   });
 
+  it('keeps the driver seated while the door by the seat opens or shuts, and says why', () => {
+    const doored = openingDoor();
+    doored.run(10);
+    expect(doored.session.seat.leave(), 'while it opens').toBe('doorMoving');
+    doored.run(SECONDS_TO_SWING * 60);
+    doored.session.seat.door();
+    doored.run(10);
+
+    expect(doored.session.seat.leave(), 'while it shuts').toBe('doorMoving');
+    expect(doored.session.seat.occupied?.vehicleId).toBe(doored.id);
+  });
+
   it('carries the driver with the seat when the seat slides', () => {
     // A build whose driver's seat only slides, so the hips move exactly as the seat's own boxes do.
     const slides = (candidate: string): boolean => {
-      const probe = new Inventory(registry);
+      const probe = probeInventory();
       const vehicle = probe.vehicles.get(
         probe.registerVehicle({ blueprint: candidate, placementKey: 'seated.probe', origin: ORIGIN, facing: 'n' }),
       )!;
@@ -439,52 +759,314 @@ describe('a driver who takes the wheel and drives off', () => {
     }
   });
 
-  it('seats a player from outside only through an open door by the seat', () => {
-    const f = fixture(undefined, seatedBlueprints.find(hasSeatDoor));
-    const vehicle = f.session.inventory.vehicles.get(f.id)!;
-    const seat = driverSeatOf(registry, vehicle)!;
-    const door = seatDoorOf(registry, vehicle, seat.fittingId)!;
+  /** Why a driver's seat is not admitted, or that it is, or that it is no driver's seat. */
+  const causeOf = (f: ReturnType<typeof fixture>, fittingId: string): string => {
+    const admission = f.session.seat.admission(f.id, fittingId);
+    return admission.kind === 'refused' ? admission.cause : admission.kind;
+  };
+  /** Whether the door fitting stands open as saved: its operation has finished, one way or the other. */
+  const standsOpen = (f: ReturnType<typeof fixture>, door: string): boolean =>
+    f.session.inventory.vehicles.get(f.id)!.fittings.find(({ id }) => id === door)!.open === true;
+  /** Opens or shuts the door at once, as saved, with no handling to wait for. */
+  const setDoor = (f: ReturnType<typeof fixture>, door: string, open: boolean): void =>
+    f.session.inventory.vehicles.setOpen(registry, f.id, door, open);
 
-    expect(f.session.seat.enter(f.id, seat.fittingId), 'with the door shut').toBe(
-      actionText(registry).vehicleParts.doorShut,
-    );
-    expect(f.session.seat.occupied).toBeUndefined();
-    expect(f.session.operateVehiclePart(f.id, door), 'the door opens from outside').toBeUndefined();
-    f.run(SECONDS_TO_SWING * 60);
-    expect(f.session.seat.enter(f.id, seat.fittingId), 'with the door open').toBeUndefined();
-    expect(f.session.seat.occupied).toEqual({ vehicleId: f.id, fittingId: seat.fittingId });
+  /**
+   * A player standing just outside the driver door of the first build with one that the player can swing open from
+   * there and reach the seat from, with the door shut again. Far enough out that the swing misses the body.
+   */
+  const outsideDoor = (blueprints: readonly string[] = seatedBlueprints) => {
+    for (const blueprint of blueprints) {
+      for (const out of [1, 2, 3, 4]) {
+        const f = fixture(undefined, blueprint, besideDoor(blueprint, out));
+        const vehicle = f.session.inventory.vehicles.get(f.id)!;
+        const seat = driverSeatOf(registry, vehicle)!.fittingId;
+        const door = doorOf(f.session.inventory.vehicles, f.id, seat);
+        const refusal = f.session.operateVehiclePart(f.id, door);
+        f.run(SECONDS_TO_SWING * 60);
+        const swung = refusal === undefined && standsOpen(f, door);
+        if (swung && f.session.inventory.canReachVehicle(f.id, seat)) {
+          setDoor(f, door, false);
+          return { f, blueprint, out, seat, door };
+        }
+      }
+    }
+    throw new Error('The fixture content has no build whose driver seat is in reach from beside its opened door');
+  };
+
+  /** The builds whose driver's seat itself opens, as a sliding seat does. */
+  const slidingSeatBlueprints = seatedBlueprints.filter((blueprint) => {
+    const probe = probeInventory();
+    const id = probe.registerVehicle({ blueprint, placementKey: 'seated.probe', origin: ORIGIN, facing: 'n' });
+    const vehicle = probe.vehicles.get(id)!;
+    const seat = driverSeatOf(registry, vehicle)!.fittingId;
+    const { type } = vehicle.fittings.find((fitting) => fitting.id === seat)!.item;
+    return registry.items.get(type)!.vehicle!.opening !== undefined;
   });
 
-  it('offers getting in, and seats a player, only within reach of the seat itself', () => {
-    // The longest build with a door by its seat, entered from the end of it farthest from the seat.
-    const blueprint = seatedBlueprints
-      .filter(hasSeatDoor)
-      .map((id) => ({ id, extent: placedExtent(id) }))
-      .reduce((a, b) => (b.extent.max[2] - b.extent.min[2] > a.extent.max[2] - a.extent.min[2] ? b : a));
-    const probe = fixture(undefined, blueprint.id);
-    const vehicle = probe.session.inventory.vehicles.get(probe.id)!;
-    const seat = driverSeatOf(registry, vehicle)!;
-    const seatBox = extentOf(
-      probe.parts.partsOf(probe.id).find(({ fittingId }) => fittingId === seat.fittingId)!.boxes,
-    );
-    const { min, max } = blueprint.extent;
-    const seatZ = (seatBox.min[2] + seatBox.max[2]) / 2;
-    const farZ = seatZ - min[2] > max[2] - seatZ ? min[2] + 0.5 : max[2] - 0.5;
-    const f = fixture(undefined, blueprint.id, [max[0] + 0.5, 1, farZ]);
-    expect(f.session.operateVehiclePart(f.id, seatDoorOf(registry, vehicle, seat.fittingId)!)).toBeUndefined();
-    f.run(SECONDS_TO_SWING * 60);
+  it('names getting in for the hold on a seat that slides exactly when the hold offers it', () => {
+    const { f, seat, door } = outsideDoor(slidingSeatBlueprints);
+    const { screenText, actionMenu } = claimed(registry.ui, 'interface')!;
+    const hinted = () => {
+      const held = vehicleHeldEntries(
+        f.session.seat.admission(f.id, seat).kind,
+        screenText.vehicle.getIn,
+        actionMenu.directions.vehicle,
+      );
+      const { line } = vehiclePartHintLine({ verbs: { open: 'Forward', close: 'Back' }, open: false, held });
+      return { line, held: held.length > 0 };
+    };
 
-    expect(f.session.inventory.canReachVehicle(f.id), 'the build is in reach').toBe(true);
-    expect(f.session.seat.offered(f.id, seat.fittingId), 'offered from the far end').toBe(false);
-    expect(f.session.seat.enter(f.id, seat.fittingId)).toBe(actionText(registry).common.tooFar);
+    expect(hinted(), 'refused, the door shut').toEqual({ line: 'operate', held: false });
+    setDoor(f, door, true);
+    expect(hinted(), 'admitted').toEqual({ line: 'operateSeat', held: true });
+  });
+
+  it('keeps the way in through a refit of the seat, its door and the part that holds the opening', () => {
+    const f = fixture(undefined, SEAT_BUILDS.refittable, besideDoor(SEAT_BUILDS.refittable, 1));
+    const { inventory } = f.session;
+    const [seat] = REFITTED as [string, ...string[]];
+    const output = { kind: 'pile' as const, pos: [f.start[0], 1, f.start[2]].map(Math.floor) as Vec3 };
+
+    for (const fittingId of REFITTED) {
+      const fitted = inventory.vehicles.get(f.id)!.fittings.find(({ id }) => id === fittingId)!;
+      const request = { vehicleId: f.id, fittingId, itemUid: fitted.item.uid };
+      const placement = copyVehicleWorkPlacement(fitted);
+      expect(inventory.vehicleTransfer({ ...request, placement, kind: 'remove', output }), fittingId).toBeUndefined();
+      expect(inventory.vehicleTransfer({ ...request, placement, kind: 'install' }), fittingId).toBeUndefined();
+      setDoor(f, SEAT_DOOR, false);
+      expect(causeOf(f, seat), `door shut after refitting ${fittingId}`).toBe('doorShut');
+      setDoor(f, SEAT_DOOR, true);
+      expect(causeOf(f, seat), `door open after refitting ${fittingId}`).toBe('admitted');
+    }
+  });
+
+  it('admits a driver seat only once the door by it has settled open, not while it opens or shuts', () => {
+    const { f, seat, door } = outsideDoor();
+    const text = actionText(registry).vehicleParts;
+
+    expect(causeOf(f, seat), 'shut').toBe('doorShut');
+    expect(f.session.seat.enter(f.id, seat)).toBe(text.doorShut);
+    expect(f.session.operateVehiclePart(f.id, door), 'the door opens from outside').toBeUndefined();
+    f.run(10);
+    expect(standsOpen(f, door), 'the door has not finished opening').toBe(false);
+    expect(causeOf(f, seat), 'opening').toBe('doorMoving');
+    expect(f.session.seat.enter(f.id, seat)).toBe(text.doorMoving);
     expect(f.session.seat.occupied).toBeUndefined();
 
-    const seatX = seatBox.max[0] - min[0] < max[0] - seatBox.min[0] ? min[0] - 0.5 : max[0] + 0.5;
-    const near = fixture(undefined, blueprint.id, [seatX, 1, seatZ]);
-    expect(near.session.operateVehiclePart(near.id, seatDoorOf(registry, vehicle, seat.fittingId)!)).toBeUndefined();
-    near.run(SECONDS_TO_SWING * 60);
-    expect(near.session.seat.offered(near.id, seat.fittingId), 'offered beside the seat').toBe(true);
-    expect(near.session.seat.enter(near.id, seat.fittingId)).toBeUndefined();
+    f.run(SECONDS_TO_SWING * 60);
+    expect(causeOf(f, seat), 'settled open').toBe('admitted');
+    expect(f.session.operateVehiclePart(f.id, door), 'the door shuts from outside').toBeUndefined();
+    f.run(10);
+    expect(standsOpen(f, door), 'the door has not finished shutting').toBe(true);
+    expect(causeOf(f, seat), 'shutting').toBe('doorMoving');
+    expect(f.session.seat.enter(f.id, seat)).toBe(text.doorMoving);
+
+    f.run(SECONDS_TO_SWING * 60);
+    expect(causeOf(f, seat), 'settled shut').toBe('doorShut');
+    setDoor(f, door, true);
+    expect(f.session.seat.enter(f.id, seat), 'settled open').toBeUndefined();
+    expect(f.session.seat.occupied).toEqual({ vehicleId: f.id, fittingId: seat });
+  });
+
+  it('keeps refusing a driver seat after its door is saved open until it has swung clear, as a save loaded mid-swing does', async () => {
+    const { f, blueprint, out, seat, door } = outsideDoor();
+    expect(f.session.operateVehiclePart(f.id, door)).toBeUndefined();
+    for (let frame = 0; !standsOpen(f, door) && frame < SECONDS_TO_SWING * 60; frame++) {
+      f.run(1);
+    }
+    expect(standsOpen(f, door), 'the handling finished').toBe(true);
+    expect(causeOf(f, seat), 'swinging when saved').toBe('doorMoving');
+    const decoded = await decodeSave(await encodeFixture(f.snapshot()), {
+      version: formatVersion,
+      contentLookup: (...query) => contentLookup(registry, ...query),
+    });
+    const loaded = fixture({ snapshot: decoded.snapshot, id: f.id }, blueprint, besideDoor(blueprint, out));
+
+    const framesToAdmit = (g: ReturnType<typeof fixture>): number => {
+      let frames = 0;
+      while (causeOf(g, seat) === 'doorMoving' && frames < SECONDS_TO_SWING * 60) {
+        g.run(1);
+        frames += 1;
+      }
+      return frames;
+    };
+    const [uninterrupted, restored] = [framesToAdmit(f), framesToAdmit(loaded)];
+
+    expect(uninterrupted, 'the swing takes time').toBeGreaterThan(0);
+    expect(causeOf(f, seat), 'once the door has swung').toBe('admitted');
+    expect(restored).toBe(uninterrupted);
+    expect(causeOf(loaded, seat)).toBe('admitted');
+  });
+
+  it('refuses a driver seat while something solid stands in the opening of its door, and admits it once clear', () => {
+    const { f, blueprint, seat, door } = outsideDoor();
+    setDoor(f, door, true);
+    const route = seatRoute(registry, f.session.inventory.vehicles, blockSize, { vehicleId: f.id, fittingId: seat });
+    if (typeof route === 'string') {
+      throw new Error(`The ${blueprint} build has no route to its seat`);
+    }
+    const cell = route.centre.map((value) => Math.floor(value / blockSize)) as Vec3;
+
+    expect(causeOf(f, seat), 'with the opening clear').toBe('admitted');
+    f.world.setBlock(...cell, SOLID);
+    expect(causeOf(f, seat), 'with a block in it').toBe('blocked');
+    expect(f.session.seat.enter(f.id, seat)).toBe(actionText(registry).vehicleParts.inTheWay.other);
+    f.world.setBlock(...cell, 0);
+    expect(causeOf(f, seat), 'with the block gone').toBe('admitted');
+  });
+
+  it('refuses a driver seat to a player on the other side of its door from the one it opens to', () => {
+    const { f, blueprint, seat, door } = outsideDoor();
+    setDoor(f, door, true);
+    expect(causeOf(f, seat), 'outside the door').toBe('admitted');
+
+    const inside = fixture(undefined, blueprint, besideDoor(blueprint, -1));
+    setDoor(inside, door, true);
+    expect(inside.session.inventory.canReachVehicle(inside.id, seat), 'the seat is in reach').toBe(true);
+    expect(causeOf(inside, seat)).toBe('wrongSide');
+  });
+
+  it('offers a driver seat only within reach of the seat itself, not of the build', () => {
+    // The longest build with a door by its seat, entered from the end of the door farthest from the seat.
+    const blueprint = sideEntryBlueprints
+      .map((id) => ({ id, extent: placedExtent(id) }))
+      .reduce((a, b) => (b.extent.max[2] - b.extent.min[2] > a.extent.max[2] - a.extent.min[2] ? b : a)).id;
+    const probe = fixture(undefined, blueprint);
+    const vehicle = probe.session.inventory.vehicles.get(probe.id)!;
+    const seat = driverSeatOf(registry, vehicle)!.fittingId;
+    const door = doorOf(probe.session.inventory.vehicles, probe.id, seat);
+    const route = seatRoute(registry, probe.session.inventory.vehicles, blockSize, {
+      vehicleId: probe.id,
+      fittingId: seat,
+    });
+    if (typeof route === 'string') {
+      throw new Error(`The ${blueprint} build has no route to its seat`);
+    }
+    const lengthwise = Math.abs(alongOpening(route)[0]) > 0.5 ? 0 : 2;
+    const { min, max } = placedExtent(blueprint);
+    const middle = route.centre[lengthwise]! / blockSize;
+    const farEnd =
+      middle - min[lengthwise]! > max[lengthwise]! - middle ? min[lengthwise]! + 0.5 : max[lengthwise]! - 0.5;
+    const far = fixture(
+      undefined,
+      blueprint,
+      besideDoor(blueprint, 1, (farEnd - middle) * Math.sign(alongOpening(route)[lengthwise]!)),
+    );
+    setDoor(far, door, true);
+
+    expect(far.session.inventory.canReachVehicle(far.id), 'the build is in reach').toBe(true);
+    expect(causeOf(far, seat), 'from the far end').toBe('tooFar');
+    expect(far.session.seat.enter(far.id, seat)).toBe(actionText(registry).common.tooFar);
+    expect(far.session.seat.occupied).toBeUndefined();
+
+    const near = fixture(undefined, blueprint, besideDoor(blueprint, 1));
+    setDoor(near, door, true);
+    expect(causeOf(near, seat), 'beside the seat').toBe('admitted');
+    expect(near.session.seat.enter(near.id, seat)).toBeUndefined();
+  });
+
+  it('takes only the build driver seat as a target, however the other seats stand', () => {
+    const { f, seat, door } = outsideDoor();
+    setDoor(f, door, true);
+    const others = f.session.inventory.vehicles
+      .get(f.id)!
+      .fittings.filter(
+        ({ id, item }) => id !== seat && registry.items.get(item.type)?.vehicle?.capabilities.includes('seat'),
+      )
+      .map(({ id }) => id);
+
+    expect(others.length, 'other seats in the build').toBeGreaterThan(0);
+    for (const other of others) {
+      expect(causeOf(f, other), other).toBe('notDriverSeat');
+      expect(f.session.seat.enter(f.id, other), other).toBe(actionText(registry).common.gone);
+    }
+    expect(f.session.seat.occupied).toBeUndefined();
+  });
+
+  /** The build's parts a body enters by that open. */
+  const waysIn = (f: ReturnType<typeof fixture>): string[] =>
+    f.session.inventory.vehicles
+      .get(f.id)!
+      .fittings.filter(({ item }) => {
+        const role = registry.items.get(item.type)?.vehicle;
+        return role?.opening !== undefined && role.capabilities.includes('entry');
+      })
+      .map(({ id }) => id);
+  /** A test-owned build, a player standing where `spawn` says, and the driver's seat. */
+  const authoredBuild = (blueprint: string, spawn?: Vec3, absent?: readonly string[]) => {
+    const f = fixture(undefined, blueprint, spawn, absent);
+    return { f, seat: driverSeatOf(registry, f.session.inventory.vehicles.get(f.id)!)!.fittingId };
+  };
+  const doorless = () => authoredBuild(SEAT_BUILDS.doored, besideDoor(SEAT_BUILDS.doored, 1), SEAT_DOOR_PARTS);
+
+  it('refuses a driver seat whose own door the build lacks, whatever other way in the build keeps', () => {
+    const { f, seat } = doorless();
+
+    expect(waysIn(f).length, 'another way in stands').toBeGreaterThan(0);
+    expect(f.session.seat.enter(f.id, seat)).toBe(actionText(registry).vehicleParts.noDoor);
+    expect(f.session.seat.occupied).toBeUndefined();
+  });
+
+  it('lets a seated driver whose own door the build lacks out by another door of the cab', () => {
+    const { f } = doorless();
+    f.session.seat.sit(f.id);
+    f.run();
+
+    expect(openSeatDoor(f)).toBe('operating');
+    expect(f.session.seat.leave()).toBe('left');
+  });
+
+  it('keeps a seated driver no way in is authored for in the seat, and says there is none', () => {
+    const { f, seat } = authoredBuild(SEAT_BUILDS.sealedCab);
+    f.session.seat.sit(f.id);
+    f.run();
+
+    expect(f.session.seat.occupied, 'seated').toEqual({ vehicleId: f.id, fittingId: seat });
+    expect(f.session.seat.door()).toBe('noDoor');
+    expect(f.session.seat.leave()).toBe('noDoor');
+    expect(f.session.seat.occupied, 'still seated').toEqual({ vehicleId: f.id, fittingId: seat });
+  });
+
+  it('passes the openings on a way in from the outside in, and opens them from the seat', () => {
+    const { f } = authoredBuild(SEAT_BUILDS.twoDoors);
+    f.session.seat.sit(f.id);
+    f.run();
+    const outcome = (): LeaveOutcome => f.session.seat.leave();
+    const operate = (door: string): void => {
+      expect(f.session.operateVehiclePart(f.id, door)).toBeUndefined();
+      f.run(10);
+    };
+    const settle = (): void => f.run(SECONDS_TO_SWING * 60);
+
+    operate(INNER_DOOR);
+    expect(outcome(), 'the outer door shut, the inner one moving').toBe('doorShut');
+    settle();
+    setDoor(f, INNER_DOOR, false);
+    setDoor(f, SEAT_DOOR, true);
+    expect(outcome(), 'the outer door open, the inner one shut').toBe('doorShut');
+    expect(f.session.seat.door()).toBe('operating');
+    f.run(10);
+    expect(outcome(), 'the inner door, opened from the seat, still moving').toBe('doorMoving');
+    settle();
+    expect(standsOpen(f, INNER_DOOR)).toBe(true);
+    expect(outcome()).toBe('left');
+  });
+
+  it('keeps getting in beside the seat of a build whose doorways are open by design', () => {
+    const { f, seat } = authoredBuild(SEAT_BUILDS.openCab, besideDoor(SEAT_BUILDS.openCab, 1));
+
+    expect(waysIn(f)).toEqual([]);
+    expect(causeOf(f, seat)).toBe('admitted');
+    expect(f.session.seat.enter(f.id, seat)).toBeUndefined();
+  });
+
+  it('refuses a driver seat no way in is authored for, though its doors stand, as one with no door', () => {
+    const { f, seat } = authoredBuild(SEAT_BUILDS.sealedCab);
+
+    expect(waysIn(f)).toContain(SEAT_DOOR);
+    expect(causeOf(f, seat)).toBe('noDoor');
+    expect(f.session.seat.enter(f.id, seat)).toBe(actionText(registry).vehicleParts.noDoor);
   });
 
   it('sits a crouched player upright, and keeps them so while seated', () => {
@@ -532,7 +1114,7 @@ describe('a driver who takes the wheel and drives off', () => {
     expect(trap.trap).toEqual({ state: 'armed' });
   });
 
-  it('keeps the driver seated when no floor beside the build can be reached', () => {
+  it('keeps the driver seated while the world beside the build fills the opening', () => {
     const f = fixture();
     f.session.seat.sit(f.id);
     openSeatDoor(f);
@@ -541,6 +1123,50 @@ describe('a driver who takes the wheel and drives off', () => {
       for (let z = Math.floor(min[2]) - 3; z < Math.ceil(max[2]) + 3; z++) {
         for (let y = 1; y < Math.ceil(max[1]) + 3; y++) {
           f.world.setBlock(x, y, z, SOLID);
+        }
+      }
+    }
+
+    expect(f.session.seat.leave()).toBe('blocked');
+    expect(f.session.seat.occupied?.vehicleId).toBe(f.id);
+
+    // Carried clear of the blocks, so what was worked out of the build where it stood must not be answered again.
+    f.carry(true);
+    f.carry(false);
+    expect(f.session.seat.leave()).toBe('left');
+  });
+
+  it('keeps the driver seated when the opening is clear but no body can stand beyond it', () => {
+    const f = fixture();
+    f.session.seat.sit(f.id);
+    openSeatDoor(f);
+    const route = seatRoute(registry, f.session.inventory.vehicles, blockSize, {
+      vehicleId: f.id,
+      fittingId: f.session.seat.occupied!.fittingId,
+    });
+    if (typeof route === 'string') {
+      throw new Error('The build has no route to its seat');
+    }
+    const { min, max } = f.parked;
+    // Slabs too low to stand under and too deep to stand on, laid over the ground beyond the cells the opening reaches,
+    // on the driver's side and, mirrored about the build, on the other.
+    const out = Math.abs(route.outward[0]) > 0.5 ? 0 : 2;
+    const along = 2 - out;
+    const lo = route.passage.min[out]! / blockSize;
+    const hi = route.passage.max[out]! / blockSize;
+    const sign = Math.sign(route.outward[out]!);
+    const first = sign > 0 ? Math.ceil(hi) : Math.floor(lo) - 1;
+    const mirrored = Math.round(min[out]! + max[out]!) - 1;
+    const [low, high] = [3, 12];
+    for (let step = 0; step < 40; step++) {
+      for (let across = -16; across <= 16; across++) {
+        for (let y = low; y < high; y++) {
+          const cell: Vec3 = [0, y, 0];
+          cell[out] = first + sign * step;
+          cell[along] = Math.floor(route.centre[along]! / blockSize) + across;
+          f.world.setBlock(...cell, SOLID);
+          cell[out] = mirrored - cell[out]!;
+          f.world.setBlock(...cell, SOLID);
         }
       }
     }
@@ -567,5 +1193,169 @@ describe('a driver who takes the wheel and drives off', () => {
     const { pos } = loaded.session.body;
     const within = (axis: 0 | 2): boolean => f.parked.min[axis] < pos[axis] && pos[axis] < f.parked.max[axis];
     expect(within(0) && within(2), 'in the placed build').toBe(true);
+    // The way in is the build's own, so it is saved with it: the same door lets the driver out.
+    openSeatDoor(loaded);
+    expect(loaded.session.seat.leave()).toBe('left');
+  });
+});
+
+describe('beside another vehicle, what a driver and a door meet is its drawn shape, not the cells it fills', () => {
+  type Fixture = ReturnType<typeof fixture>;
+  /** How far off the axes an obstacle stands, so that no face of it lies along a cell boundary. */
+  const Skew = 0.5;
+  /** A driver seated behind an open door. */
+  const seatedByOpenDoor = (): Fixture => {
+    const f = fixture(undefined, SEAT_BUILDS.doored);
+    if (f.session.seat.sit(f.id) !== 'seated') {
+      throw new Error('The driver did not take the wheel');
+    }
+    f.run();
+    openSeatDoor(f);
+    return f;
+  };
+  const outwardOf = (f: Fixture): Readonly<Vec3> => driverRoute(f.session.inventory.vehicles, f.id).outward;
+  const along = (direction: Readonly<Vec3>, point: Readonly<Vec3>): number =>
+    direction[0] * point[0] + direction[2] * point[2];
+  const isOpen = (f: Fixture): boolean =>
+    f.session.inventory.vehicles.get(f.id)!.fittings.find(({ id }) => id === SEAT_DOOR)!.open === true;
+
+  /**
+   * Parks an obstacle on the floor so that the point of it farthest against `outward` stands `gap` metres beyond
+   * `point`, turned `turn` from facing it with its own x axis; the cells it takes.
+   */
+  const parkBeyond = (
+    f: Fixture,
+    shape: string,
+    { point, outward, gap, turn }: { point: Readonly<Vec3>; outward: Readonly<Vec3>; gap: number; turn: number },
+  ): readonly Readonly<Vec3>[] => {
+    const { vehicles } = f.session.inventory;
+    const id = f.session.inventory.registerVehicle({
+      blueprint: shape,
+      placementKey: 'seated.obstacle',
+      origin: [ORIGIN[0] + 24, ORIGIN[1], ORIGIN[2]],
+      facing: 'n',
+    });
+    const placed = f.parts.hullsOf(id).flatMap(({ vertices }) => vertices);
+    const rotation = turned(Math.atan2(-outward[2], outward[0]) + turn);
+    const posed = placed.map(
+      (vertex) =>
+        [0, 1, 2].map(
+          (row) =>
+            rotation[row * 3]! * vertex[0] + rotation[row * 3 + 1]! * vertex[1] + rotation[row * 3 + 2]! * vertex[2],
+        ) as Vec3,
+    );
+    const [nearest] = posed.toSorted((a, b) => along(outward, a) - along(outward, b));
+    vehicles.carry(id, {
+      pose: {
+        rotation,
+        translation: [
+          point[0] + outward[0] * gap - nearest![0],
+          ORIGIN[1] * blockSize - Math.min(...posed.map((vertex) => vertex[1])),
+          point[2] + outward[2] * gap - nearest![2],
+        ],
+      },
+      moving: false,
+    });
+    f.run(1);
+    return VehicleOccupancy.of(registry, vehicles, blockSize).cellsOf(id);
+  };
+
+  it.each([
+    ['a sloped shape', SEAT_OBSTACLES.sloped, Skew],
+    ['a long box that is not square', SEAT_OBSTACLES.long, Math.PI / 2 + Skew],
+  ])('gets the driver out beside %s, clear of its drawn shape and inside the cells it fills', (_, shape, turn) => {
+    // Where the driver gets out with nothing beside the door, which the obstacle then stands just beyond.
+    const alone = seatedByOpenDoor();
+    const outward = outwardOf(alone);
+    expect(alone.session.seat.leave()).toBe('left');
+    const { pos, halfWidth } = alone.session.body;
+    const reach = halfWidth * (Math.abs(outward[0]) + Math.abs(outward[2]));
+    const side = [0, 1, 2].map((axis) => (pos[axis]! + outward[axis]! * reach) * blockSize) as Vec3;
+
+    const f = seatedByOpenDoor();
+    const cells = parkBeyond(f, shape, { point: side, outward, gap: 0.05, turn });
+    expect(f.session.seat.leave()).toBe('left');
+
+    const { body, pointSolids } = f.session;
+    expect(bodyOverlapsVehicles(body, pointSolids.vehicles), 'in a drawn shape').toBe(false);
+    expect(bodyOverlapsTerrain(body, pointSolids.isSolid), 'in the floor').toBe(false);
+    expect(
+      cells.some((cell) => bodyOverlapsBlock(body, [...cell])),
+      'in a cell the obstacle fills',
+    ).toBe(true);
+  });
+
+  it.each([
+    ['is refused where the drawn shapes meet', -0.2, false],
+    ['opens where only the cells overlapped', 0.05, true],
+  ])('a door’s swing against a parked vehicle %s', (_, gap, opens) => {
+    const f = fixture(undefined, SEAT_BUILDS.doored);
+    expect(f.session.seat.sit(f.id)).toBe('seated');
+    f.run();
+    const { vehicles } = f.session.inventory;
+    const outward = outwardOf(f);
+    const swing = { vehicleId: f.id, fittingId: SEAT_DOOR };
+    const [outermost] = Array.from({ length: 41 }, (_unused, at) =>
+      vehiclePartHullsAt(registry, vehicles, blockSize, { ...swing, clock: at / 40 }),
+    )
+      .flat()
+      .flatMap(({ vertices }) => vertices)
+      .toSorted((a, b) => along(outward, b) - along(outward, a));
+    const cells = parkBeyond(f, SEAT_OBSTACLES.long, {
+      point: outermost!,
+      outward,
+      gap,
+      turn: Math.PI / 2 + Skew,
+    });
+    const taken = new Set(cells.map((cell) => cell.join()));
+    expect(
+      vehiclePartSwing(registry, vehicles, blockSize, swing).some((cell) => taken.has(cell.join())),
+      'the obstacle fills a cell the door swings through',
+    ).toBe(true);
+
+    openSeatDoor(f);
+
+    expect(isOpen(f)).toBe(opens);
+  });
+});
+
+describe('the footing of a driver getting out', () => {
+  /** A driver at the wheel, its doors open, over no terrain at all and one wide piece topped where the floor was. */
+  const getOut = (steep: boolean) => {
+    const inventory = probeInventory();
+    const { vehicles } = inventory;
+    const id = inventory.registerVehicle({
+      blueprint: firstSeated!,
+      placementKey: 'seated.probe',
+      origin: ORIGIN,
+      facing: 'n',
+    });
+    for (const { closures } of driverRoute(vehicles, id).openings) {
+      for (const closure of closures) {
+        vehicles.setOpen(registry, id, closure, true);
+      }
+    }
+    const under = boxSource({ min: [-100, 0, -100], max: [100, ORIGIN[1], 100] });
+    const seat = new PlayerSeat({
+      registry,
+      vehicles,
+      blockSize,
+      hipHeightMetres: claimed(registry.figures, 'player')!.hipHeightMetres,
+      solid: () => false,
+      vehicleBodies: solidsOver([convexPiece(steep ? { ...under, steep: true } : under)]),
+      vehicleRays: () => () => false,
+      otherBuildOverlaps: () => false,
+      operating: () => false,
+      opens: () => false,
+      swingClocks: () => new Map(),
+      stepMetres: 1.5,
+    });
+    const body = createPlayerBody(scale, ...ORIGIN);
+    seat.sit(id, body);
+    return seat.leave(body);
+  };
+
+  it('is a piece only where a body could stand on it', () => {
+    expect([getOut(false), getOut(true)]).toEqual(['left', 'noRoom']);
   });
 });

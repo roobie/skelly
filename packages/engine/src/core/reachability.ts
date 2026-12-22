@@ -19,7 +19,7 @@ interface RecipeDiagnostic {
 }
 
 /** Walk only positive-probability, positive-count loot, once per table. */
-const addLoot = (registry: Registry, roots: ReadonlySet<string>): Set<string> => {
+export const addLoot = (registry: Registry, roots: ReadonlySet<string>): Set<string> => {
   const items = new Set<string>();
   const visited = new Set<string>();
   const visit = (id: string) => {
@@ -209,7 +209,15 @@ const worldActorTypes = (
   const populations = [...scenarios].flatMap((scenario) =>
     scenario.kind === 'assembledCity' ? [scenario.population] : [],
   );
-  if (layouts.some((layout) => layout.hordes?.length) || populations.some((population) => population.hordes > 0)) {
+  let usesProvider = populations.some((population) => population.hordes > 0);
+  for (const horde of layouts.flatMap((layout) => layout.hordes ?? [])) {
+    if (horde.type === undefined) {
+      usesProvider = true;
+    } else {
+      types.add(horde.type);
+    }
+  }
+  if (usesProvider) {
     const provider = claimed(registry.actors, 'settlementHorde');
     if (provider) {
       types.add(provider.id);

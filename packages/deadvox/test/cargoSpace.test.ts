@@ -193,6 +193,18 @@ describe('cargo space', () => {
     expect(high.cargo!.grid).toEqual(low.cargo!.grid);
   });
 
+  it('obstructs by its whole volume as one convex piece, so a cargo fitting still blocks movement and shots', () => {
+    const fitted = placeFitting(registry, defOf('box_van', 'box_cargo'));
+    expect(fitted.collision).toHaveLength(1);
+    const { min, max } = fitted.collision![0]!;
+    expect(fitted.pieces).toHaveLength(1);
+    const { vertices } = fitted.pieces![0]!;
+    for (const axis of [0, 1, 2]) {
+      expect(Math.min(...vertices.map((vertex) => vertex[axis]!))).toBeCloseTo(min[axis]!, 9);
+      expect(Math.max(...vertices.map((vertex) => vertex[axis]!))).toBeCloseTo(max[axis]!, 9);
+    }
+  });
+
   it('refuses a cargo space outside the free floor or above its clearance', () => {
     const present = without(fittingsOf('box_van'), 'box_cargo');
     const floor = loadFloorOf(present);
@@ -266,6 +278,7 @@ describe('cargo space', () => {
       massKg: 1,
       centreOfMass: [0, 0, 0],
       collision: [snapBox(lattice, box)],
+      pieces: [],
       datums: {},
       lattice,
       ...extra,

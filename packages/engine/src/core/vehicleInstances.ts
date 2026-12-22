@@ -5,6 +5,7 @@ import type { Registry } from './content.ts';
 import type { Vec3 } from './coords.ts';
 import { MapEntityStore } from './entities.ts';
 import { type Item, type ItemState, restoreItem, snapshotItem } from './items.ts';
+import type { LiquidAmount } from './liquids.ts';
 import type { VehicleFittingDef } from './schema.ts';
 import { freezeSnapshot } from './snapshotData.ts';
 import type { Facing } from './templates.ts';
@@ -53,7 +54,10 @@ export const copyVehicleWorkPlacement = ({ at, mirror, supportedBy }: VehicleWor
   ...(mirror === undefined ? {} : { mirror }),
 });
 
-export type VehiclePlacement = Pick<VehicleFittingDef, 'id' | 'at' | 'mirror' | 'supportedBy' | 'behind' | 'drive'> & {
+export type VehiclePlacement = Pick<
+  VehicleFittingDef,
+  'id' | 'at' | 'mirror' | 'supportedBy' | 'behind' | 'drive' | 'openings' | 'wayIn'
+> & {
   service?: VehicleService | undefined;
   site?: VehicleSiteRef | undefined;
 };
@@ -119,6 +123,32 @@ interface VehicleBuild<Node> {
  * where the part stands on this build; a part taken off leaves its pose behind.
  */
 export type VehicleFitting<Node> = VehiclePlacement & { readonly item: Node; readonly open?: true };
+/** What a factory build was built from besides its blueprint and pose, so a load can build it again. */
+export interface VehicleFactory {
+  /** The uid of the first item the build made. Its items follow in the order the build creates them. */
+  readonly firstUid: number;
+  readonly absent?: readonly string[];
+  readonly wear?: Readonly<Record<string, number>>;
+  readonly liquids?: Readonly<Record<string, LiquidAmount>>;
+  readonly open?: readonly string[];
+}
+
+/** A factory build as it left the factory, kept beside the live one so a save can tell whether anything changed. */
+export interface KeptFactory {
+  readonly inputs: VehicleFactory;
+  readonly build: VehicleBuild<ItemState>;
+}
+
+/**
+ * A build as it is saved. A build from a blueprint leaves its sites to the blueprint, and one that still equals what
+ * its factory inputs build leaves out its fittings too. A type of its own, so neither form passes for the other.
+ */
+export type SavedVehicle = Omit<VehicleBuild<ItemState>, 'sites' | 'fittings'> & {
+  readonly factory?: VehicleFactory;
+  readonly sites?: VehiclePlacement[];
+  readonly fittings?: VehicleFitting<ItemState>[];
+};
+
 export interface VehicleInstancesState {
   nextId: number;
   instances: { id: number; vehicle: VehicleBuild<ItemState> }[];
@@ -129,7 +159,16 @@ export interface VehicleInstancesState {
    * is not saved, so a load finds each at its placement, where a body may have walked in since, and it waits there.
    */
   unsettled: number[];
+  /**
+   * The parts still swinging to rest, by build and fitting, so a load admits a seat on the same simulation second an
+   * uninterrupted session would. A part that has come to rest keeps none.
+   */
+  swings: { id: number; fittingId: string; swing: PartSwing }[];
 }
+/** The collection as `VehicleInstances.saveState` writes it. */
+export type SavedVehiclesState = Omit<VehicleInstancesState, 'instances'> & {
+  instances: { id: number; vehicle: SavedVehicle }[];
+};
 export type VehicleInstance = VehicleBuild<Item>;
 
 export const copyVehiclePlacement = ({
@@ -141,12 +180,22 @@ export const copyVehiclePlacement = ({
   site,
   behind,
   drive,
+  openings,
+  wayIn,
 }: VehiclePlacement): VehiclePlacement => ({
   id,
   at: [...at],
   ...(mirror === undefined ? {} : { mirror }),
   ...(site === undefined ? {} : { site: { ...site } }),
   ...(behind === undefined ? {} : { behind }),
+  ...(openings === undefined
+    ? {}
+    : {
+        openings: Object.fromEntries(
+          Object.entries(openings).map(([port, closures]) => [port, closures === null ? null : [...closures]]),
+        ),
+      }),
+  ...(wayIn === undefined ? {} : { wayIn: wayIn.map((step) => ({ ...step })) }),
   ...(drive === undefined ? {} : { drive: { ...drive } }),
   ...(service === undefined
     ? {}
@@ -198,7 +247,34 @@ const validPlacement = (value: VehiclePlacement, ids: Set<string>): boolean =>
   new Set(value.supportedBy).size === value.supportedBy.length &&
   (value.behind === undefined || (Boolean(value.behind) && value.behind !== value.id)) &&
   (value.drive === undefined || (Boolean(value.drive.from) && value.drive.output !== '')) &&
+  Object.entries(value.openings ?? {}).every(
+    ([port, closures]) => Boolean(port) && (closures === null || (closures.length > 0 && closures.every(Boolean))),
+  ) &&
+  (value.wayIn ?? []).every(({ owner, opening }) => Boolean(owner) && Boolean(opening)) &&
   validService(value.service);
+
+/**
+ * What a site is wired to, which is the site's own and not the work's: a refit keeps it, so a panel taken off and put
+ * back shuts its openings again.
+ */
+export const siteWiring = ({
+  behind,
+  drive,
+  openings,
+  wayIn,
+}: VehiclePlacement): Pick<VehiclePlacement, 'behind' | 'drive' | 'openings' | 'wayIn'> => ({
+  ...(behind === undefined ? {} : { behind }),
+  ...(drive === undefined ? {} : { drive }),
+  ...(openings === undefined ? {} : { openings }),
+  ...(wayIn === undefined ? {} : { wayIn }),
+});
+
+/** The fittings a site's own fields name, which must be sites of its build. */
+const namedSites = ({ behind, openings, wayIn }: VehiclePlacement): readonly string[] => [
+  ...(behind === undefined ? [] : [behind]),
+  ...Object.values(openings ?? {}).flatMap((closures) => closures ?? []),
+  ...(wayIn ?? []).map(({ owner }) => owner),
+];
 
 const assertPlacements = (values: readonly VehiclePlacement[]): void => {
   const ids = new Set<string>();
@@ -214,8 +290,38 @@ const assertPlacements = (values: readonly VehiclePlacement[]): void => {
   }
 };
 
-export const assertVehicleState = (state: VehicleInstancesState): void => {
-  const store = new MapEntityStore<VehicleBuild<ItemState>>();
+const assertSwings = (
+  swings: VehicleInstancesState['swings'],
+  fitted: (id: number, fittingId: string) => boolean | undefined,
+): void => {
+  const seen = new Set<string>();
+  for (const { id, fittingId, swing } of swings) {
+    const key = `${id}:${fittingId}`;
+    if (
+      seen.has(key) ||
+      !fitted(id, fittingId) ||
+      ![swing.from, swing.to, swing.startSimSeconds, swing.durationSimSeconds].every(Number.isFinite) ||
+      swing.durationSimSeconds <= 0
+    ) {
+      throw new Error('Invalid part swing');
+    }
+    seen.add(key);
+  }
+};
+
+/** A saved record holds what its form calls for, which the checks on a whole state then read. */
+const assertSavedForm = ({ blueprint, factory, sites, fittings }: SavedVehicle): void => {
+  const whole =
+    blueprint === undefined
+      ? factory === undefined && sites !== undefined && fittings !== undefined
+      : sites === undefined && (fittings !== undefined || factory !== undefined);
+  if (!whole) {
+    throw new Error('Invalid saved vehicle form');
+  }
+};
+
+export const assertVehicleState = (state: VehicleInstancesState | SavedVehiclesState): void => {
+  const store = new MapEntityStore<SavedVehicle>();
   store.restore(
     state.instances.map(({ id, vehicle }) => [id, vehicle]),
     state.nextId,
@@ -230,6 +336,11 @@ export const assertVehicleState = (state: VehicleInstancesState): void => {
   ) {
     throw new Error('Invalid unsettled vehicle ids');
   }
+  // A build saved without its fittings stands at rest as its factory left it, so nothing swings on it or waits.
+  if (state.unsettled.some((id) => !store.get(id)!.fittings)) {
+    throw new Error('Invalid unsettled vehicle ids');
+  }
+  assertSwings(state.swings, (id, fittingId) => store.get(id)?.fittings?.some((fitting) => fitting.id === fittingId));
   const keys = new Set<string>();
   for (const { vehicle } of state.instances) {
     if (ended.has(vehicle.placementKey)) {
@@ -246,17 +357,71 @@ export const assertVehicleState = (state: VehicleInstancesState): void => {
       throw new Error('Invalid vehicle identity or pose');
     }
     keys.add(vehicle.placementKey);
-    assertPlacements(vehicle.sites);
-    assertPlacements(vehicle.fittings);
-    const sites = new Set(vehicle.sites.map(({ id }) => id));
-    if (vehicle.sites.some(({ behind }) => behind !== undefined && !sites.has(behind))) {
-      throw new Error('A vehicle site is behind no site of its build');
+    assertBuildPlacements(vehicle);
+  }
+};
+
+const assertBuildPlacements = ({ sites, fittings }: Pick<SavedVehicle, 'sites' | 'fittings'>): void => {
+  if (sites) {
+    assertPlacements(sites);
+    const named = new Set(sites.map(({ id }) => id));
+    if (sites.some((site) => namedSites(site).some((other) => !named.has(other)))) {
+      throw new Error('A vehicle site names no site of its build');
     }
-    if (vehicle.fittings.some(({ open }) => open !== undefined && open !== true)) {
+  }
+  if (fittings) {
+    assertPlacements(fittings);
+    if (fittings.some(({ open }) => open !== undefined && open !== true)) {
       throw new Error('Invalid vehicle fitting pose');
     }
   }
 };
+
+export const assertSavedVehicleState = (state: SavedVehiclesState): void => {
+  for (const { vehicle } of state.instances) {
+    assertSavedForm(vehicle);
+  }
+  assertVehicleState(state);
+};
+
+/**
+ * Whether a live value equals its kept copy. An absent key and an undefined one are the same, as a save writes
+ * neither. Food ages with the clock and a save settles it, so a build holding any is never its factory self.
+ */
+const sameValue = (live: unknown, kept: unknown): boolean => {
+  if (live === kept) {
+    return true;
+  }
+  if (typeof live !== 'object' || typeof kept !== 'object' || live === null || kept === null) {
+    return false;
+  }
+  if (Array.isArray(live)) {
+    return Array.isArray(kept) && live.length === kept.length && live.every((value, at) => sameValue(value, kept[at]));
+  }
+  return sameFields(live as Record<string, unknown>, kept as Record<string, unknown>);
+};
+
+const sameFields = (live: Record<string, unknown>, kept: Record<string, unknown>): boolean => {
+  const present = (fields: Record<string, unknown>) => Object.keys(fields).filter((key) => fields[key] !== undefined);
+  const keys = present(live);
+  return (
+    keys.length === present(kept).length &&
+    keys.every((key) => key !== 'foodExposure' && sameValue(live[key], kept[key]))
+  );
+};
+
+/** A plain copy of a build, its items settled to `foodAt` when given. */
+const copyBuild = (vehicle: VehicleInstance, foodAt?: number): VehicleBuild<ItemState> => ({
+  ...(vehicle.blueprint === undefined ? {} : { blueprint: vehicle.blueprint }),
+  placementKey: vehicle.placementKey,
+  origin: [...vehicle.origin],
+  facing: vehicle.facing,
+  sites: vehicle.sites.map(copyVehiclePlacement),
+  fittings: vehicle.fittings.map((fitting) => copyVehicleFitting(fitting, snapshotItem(fitting.item, foodAt))),
+});
+
+export const keepFactory = (inputs: VehicleFactory, build: VehicleInstance): KeptFactory =>
+  freezeSnapshot({ inputs, build: copyBuild(build) });
 
 /** Geometry is a projection of the owned item, never a saved second part type or cargo size. */
 const projectVehicleFitting = (registry: Registry, fitting: VehicleInstance['fittings'][number]) => {
@@ -355,9 +520,31 @@ const sameCarry = (a: CarriedVehicle | undefined, b: CarriedVehicle | undefined)
     a.pose.rotation.every((value, at) => value === b.pose.rotation[at]) &&
     a.pose.translation.every((value, at) => value === b.pose.translation[at]));
 
+/**
+ * A part on its way between two clocks of its motion, 0 shut and 1 open, after its saved state changed. The saved
+ * state flips when the handling that moves the part completes, and the swing then takes the part's handling time from
+ * end to end, so one turned back halfway takes half. The swing is the one clock that drawing and admission share.
+ */
+export interface PartSwing {
+  readonly from: number;
+  readonly to: number;
+  readonly startSimSeconds: number;
+  readonly durationSimSeconds: number;
+}
+
+/** Where a swing has reached at sim second `time`. */
+export const swingClock = ({ from, to, startSimSeconds, durationSimSeconds }: PartSwing, time: number): number =>
+  time >= startSimSeconds + durationSimSeconds
+    ? to
+    : from + (to - from) * Math.max(0, (time - startSimSeconds) / durationSimSeconds);
+
 export class VehicleInstances {
   private readonly store = new MapEntityStore<VehicleInstance>();
+  /** The swings begun by `swingOpen`, by build and fitting; one at rest is dropped when the next swing begins, and is never saved. */
+  private readonly swings = new Map<number, Map<string, PartSwing>>();
   private ended = new Set<string>();
+  /** The factory self of each build that has one, by build id. */
+  private readonly factories = new Map<number, KeptFactory>();
   private readonly carries = new Map<number, CarriedVehicle>();
   /** The builds that stopped, or were put back where they are placed, and have not come to stand yet. */
   private readonly waiting = new Set<number>();
@@ -496,13 +683,23 @@ export class VehicleInstances {
     return this.ended.has(key);
   }
 
-  add(registry: Registry, vehicle: VehicleInstance): number {
+  /** Keeps the factory selves a load built again, by build id. */
+  keepFactories(factories: ReadonlyMap<number, KeptFactory>): void {
+    for (const [id, factory] of factories) {
+      this.factories.set(id, factory);
+    }
+  }
+
+  add(registry: Registry, vehicle: VehicleInstance, factory?: VehicleFactory): number {
     if (this.idForPlacementKey(vehicle.placementKey) !== undefined || this.ended.has(vehicle.placementKey)) {
       throw new Error('Duplicate vehicle placement key');
     }
     validateBuild(registry, vehicle);
-    assertVehicleState({ nextId: 2, instances: [{ id: 1, vehicle }], ended: [], unsettled: [] });
+    assertVehicleState({ nextId: 2, instances: [{ id: 1, vehicle }], ended: [], unsettled: [], swings: [] });
     const id = this.store.add(vehicle);
+    if (factory) {
+      this.factories.set(id, keepFactory(factory, vehicle));
+    }
     this.changed(id);
     return id;
   }
@@ -517,14 +714,58 @@ export class VehicleInstances {
       throw new Error('Duplicate vehicle placement key');
     }
     validateBuild(registry, vehicle);
-    assertVehicleState({ nextId: 2, instances: [{ id: 1, vehicle }], ended: [], unsettled: [] });
+    assertVehicleState({ nextId: 2, instances: [{ id: 1, vehicle }], ended: [], unsettled: [], swings: [] });
     if (!this.store.replace(id, vehicle)) {
       throw new Error(`Unknown vehicle ${id}`);
+    }
+    // A part that is no longer fitted has nothing left to swing, and a save of its swing would name a part not there.
+    const swings = this.swings.get(id);
+    for (const fittingId of swings?.keys() ?? []) {
+      if (!vehicle.fittings.some((fitting) => fitting.id === fittingId)) {
+        swings!.delete(fittingId);
+      }
     }
     this.changed(id);
   }
 
-  /** Opens or shuts one fitted part, through the same validation as any rebuild, so only a part that opens can. */
+  /** Forgets the swings that had come to rest by sim second `time`: a part at rest is where its saved state puts it. */
+  private retireSwings(time: number): void {
+    for (const [id, byFitting] of this.swings) {
+      for (const fittingId of byFitting.keys()) {
+        if (!this.swingingAt(id, fittingId, time)) {
+          byFitting.delete(fittingId);
+        }
+      }
+      if (byFitting.size === 0) {
+        this.swings.delete(id);
+      }
+    }
+  }
+
+  /** The swing part `fittingId` of build `id` was last set off on, if it was timed. */
+  swingOf(id: number, fittingId: string): PartSwing | undefined {
+    return this.swings.get(id)?.get(fittingId);
+  }
+
+  /** Where each part of build `id` that is still swinging at sim second `time` has reached, by fitting. */
+  swingClocks(id: number, time: number): ReadonlyMap<string, number> {
+    return new Map(
+      [...(this.swings.get(id) ?? [])]
+        .filter(([fittingId]) => this.swingingAt(id, fittingId, time))
+        .map(([fittingId, swing]) => [fittingId, swingClock(swing, time)]),
+    );
+  }
+
+  /** Whether the part is still on its way at sim second `time`, so it is neither settled open nor settled shut. */
+  swingingAt(id: number, fittingId: string, time: number): boolean {
+    const swing = this.swingOf(id, fittingId);
+    return swing !== undefined && time < swing.startSimSeconds + swing.durationSimSeconds;
+  }
+
+  /**
+   * Opens or shuts one fitted part where it stands, through the same validation as any rebuild, so only a part that
+   * opens can.
+   */
   setOpen(registry: Registry, id: number, fittingId: string, open: boolean): void {
     const vehicle = this.store.get(id);
     if (!vehicle?.fittings.some((fitting) => fitting.id === fittingId)) {
@@ -540,6 +781,43 @@ export class VehicleInstances {
         return open ? { ...closed, open: true } : closed;
       }),
     });
+    this.swings.get(id)?.delete(fittingId);
+  }
+
+  /**
+   * Opens or shuts one fitted part as its handling completes at sim second `atSimSeconds`: it is set as `setOpen` sets
+   * it, and swings from where it was to where it is saved over its handling time, one turned back halfway taking half.
+   */
+  swingOpen(
+    registry: Registry,
+    id: number,
+    { fittingId, open }: { readonly fittingId: string; readonly open: boolean },
+    atSimSeconds: number,
+  ): void {
+    const was = this.store.get(id)?.fittings.find((fitting) => fitting.id === fittingId);
+    this.retireSwings(atSimSeconds);
+    const under = this.swingOf(id, fittingId);
+    this.setOpen(registry, id, fittingId, open);
+    const seconds = registry.items.get(was!.item.type)?.vehicle?.opening?.handlingSimSeconds;
+    if (seconds === undefined) {
+      return;
+    }
+    const to = Number(open);
+    if (to === Number(was!.open === true)) {
+      if (under) {
+        this.swings.get(id)!.set(fittingId, under);
+      }
+      return;
+    }
+    const from = under ? swingClock(under, atSimSeconds) : 1 - to;
+    const swings = this.swings.get(id) ?? new Map<string, PartSwing>();
+    swings.set(fittingId, {
+      from,
+      to,
+      startSimSeconds: atSimSeconds,
+      durationSimSeconds: seconds * Math.abs(to - from),
+    });
+    this.swings.set(id, swings);
   }
 
   /**
@@ -554,28 +832,89 @@ export class VehicleInstances {
       throw new Error(`Unknown vehicle ${id}`);
     }
     this.ended.add(vehicle.placementKey);
+    this.swings.delete(id);
+    this.factories.delete(id);
     this.carries.delete(id);
     this.waiting.delete(id);
     this.changed(id);
   }
 
+  /** A whole copy of the state for planning, which keeps every swing, so a plan meets the build where it is. */
   snapshotState(foodAt?: number): Readonly<VehicleInstancesState> {
     return freezeSnapshot({
-      nextId: this.store.nextId,
+      ...this.collectionState(() => true),
+      instances: [...this.records].map(([id, vehicle]) => ({ id, vehicle: copyBuild(vehicle, foodAt) })),
+    });
+  }
+
+  /**
+   * The state as it is saved at sim second `atSimSeconds`: only the swings still running then are kept, since a part at
+   * rest is where its saved open state puts it, and a build nobody changed is saved without its parts.
+   */
+  saveState(atSimSeconds: number, foodAt?: number): Readonly<SavedVehiclesState> {
+    const running = (id: number, fittingId: string) => this.swingingAt(id, fittingId, atSimSeconds);
+    return freezeSnapshot({
+      ...this.collectionState(running),
       instances: [...this.records].map(([id, vehicle]) => ({
         id,
-        vehicle: {
-          ...(vehicle.blueprint === undefined ? {} : { blueprint: vehicle.blueprint }),
-          placementKey: vehicle.placementKey,
-          origin: [...vehicle.origin],
-          facing: vehicle.facing,
-          sites: vehicle.sites.map(copyVehiclePlacement),
-          fittings: vehicle.fittings.map((fitting) => copyVehicleFitting(fitting, snapshotItem(fitting.item, foodAt))),
-        },
+        vehicle: this.savedVehicle(id, vehicle, { atSimSeconds, foodAt }),
       })),
+    });
+  }
+
+  /**
+   * `saved` with what its builds leave out read from the live ones, without copying them: the whole that the checks on
+   * a save read.
+   */
+  completed(saved: SavedVehiclesState): VehicleInstancesState {
+    return {
+      ...saved,
+      instances: saved.instances.map(({ id, vehicle }) => {
+        const live = this.store.get(id)!;
+        const fittings: VehicleFitting<ItemState>[] = vehicle.fittings ?? live.fittings;
+        return { id, vehicle: { ...vehicle, sites: live.sites, fittings } };
+      }),
+    };
+  }
+
+  private collectionState(
+    keepSwing: (id: number, fittingId: string) => boolean,
+  ): Omit<VehicleInstancesState, 'instances'> {
+    return {
+      nextId: this.store.nextId,
       ended: [...this.ended],
       unsettled: [...this.records].flatMap(([id]) => (this.carries.has(id) || this.waiting.has(id) ? [id] : [])),
-    });
+      swings: [...this.swings].flatMap(([id, byFitting]) =>
+        [...byFitting]
+          .filter(([fittingId]) => keepSwing(id, fittingId))
+          .map(([fittingId, swing]) => ({ id, fittingId, swing: { ...swing } })),
+      ),
+    };
+  }
+
+  private savedVehicle(
+    id: number,
+    vehicle: VehicleInstance,
+    { atSimSeconds, foodAt }: { readonly atSimSeconds: number; readonly foodAt: number | undefined },
+  ): SavedVehicle {
+    if (vehicle.blueprint === undefined) {
+      return copyBuild(vehicle, foodAt);
+    }
+    const kept = this.factories.get(id);
+    const record = {
+      blueprint: vehicle.blueprint,
+      placementKey: vehicle.placementKey,
+      origin: [...vehicle.origin] as Vec3,
+      facing: vehicle.facing,
+      ...(kept && { factory: kept.inputs }),
+    };
+    const atRest =
+      !(this.carries.has(id) || this.waiting.has(id)) &&
+      [...(this.swings.get(id)?.keys() ?? [])].every((fittingId) => !this.swingingAt(id, fittingId, atSimSeconds));
+    if (kept && atRest && sameValue(vehicle, kept.build)) {
+      return record;
+    }
+    return { ...record, fittings: copyBuild(vehicle, foodAt).fittings };
   }
 
   restoreState(registry: Registry, state: VehicleInstancesState): void {
@@ -591,11 +930,18 @@ export class VehicleInstances {
       return [id, build];
     });
     this.store.restore(entries, state.nextId);
+    this.factories.clear();
     this.ended = new Set(state.ended);
     this.carries.clear();
     this.waiting.clear();
     for (const id of state.unsettled) {
       this.waiting.add(id);
+    }
+    this.swings.clear();
+    for (const { id, fittingId, swing } of state.swings) {
+      const byFitting = this.swings.get(id) ?? new Map<string, PartSwing>();
+      byFitting.set(fittingId, { ...swing });
+      this.swings.set(id, byFitting);
     }
     this.journal.restart();
   }

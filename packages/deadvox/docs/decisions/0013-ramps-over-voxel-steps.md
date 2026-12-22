@@ -16,7 +16,7 @@ tags: [deadvox, adr, vehicles, driving, terrain, voxels]
 
 ## Context
 
-Arcade and jointed cars stop at a voxel step, and the raycast model climbs it only
+Arcade cars stop at a voxel step, and the raycast model climbs it only
 where the hull clears a block, so a contact model alone does not make voxel ground
 drivable. The spike compared voxels, a smoothed heightfield and ramp cells; see
 `docs/vehicle-feasibility.md`, "Drive spike physics world". A heightfield cannot show
@@ -57,21 +57,20 @@ rock and built edges stand square; which blocks ease is content, see
   stays a wall, so a car cannot climb a cliff.
 - **The cap on N is the mesher's border,** so an edit dirties no more chunks than a
   cube edit does. See `packages/engine/src/core/world.ts`, `MESH_REACH`.
-- **One surface.** Everything that touches the ground meets the slope: feet, zombies,
+- **One surface.** Everything that touches the ground meets the slope: feet, actors,
   items, shots, sight, picking, falling corpses and cars. They read one surface, built by
   `packages/engine/src/core/rampSurface.ts`, `rampField`: the game's queries through
-  `packages/engine/src/core/rampGround.ts`, `RampGround`, and the drive spike's
+  `packages/engine/src/core/rampGround.ts`, `RampGround`, and the vehicle
   colliders directly. So none can stand, land, see or hit where another does not. The
-  rigid-body worlds, a falling corpse's and the spike's, build each slope from one
+  rigid-body worlds, a falling corpse's and a driven car's, build each slope from one
   solid, `packages/engine/src/core/rampSurface.ts`, `rampPrisms`, so no world's slope
-  can differ from the surface the others query. The
-  drive spike is the gap: it compares ground surfaces, so it builds slopes when its own
-  surface choice asks for them, whatever the slope switch says, and it reads no player
-  work, so its car meets dug and placed cells eased; see
-  `packages/deadvox/src/debug/driveSpike/terrainSurfaces.ts`, `rampPatch`. Grid
+  can differ from the surface the others query. The vehicle
+  colliders are the gap: they build slopes whatever the slope switch says, and read no
+  player work, so a car meets dug and placed cells eased; see
+  `packages/deadvox/src/vehicleMotion/terrainSurfaces.ts`, `patchOf`. Grid
   systems stay on blocks:
   support, liquids, light, sound, placement and saves, so a slope lies only under open
-  air. A zombie's sense of a light stays with light, on blocks. Placement aims through
+  air. An actor's sense of a light stays with light, on blocks. Placement aims through
   the slope but fills whole cells, so it places in the cell the slope faces most.
 - **Player work stays crisp; blasts and collapse ease.** A placed block raises no
   slope and a dug pit keeps its edges; ground changed by explosions or collapse eases

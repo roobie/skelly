@@ -112,7 +112,7 @@ owner rather than split across mods at each row's users; see
 `mods/skelly.deadvox.buildings/furniture.jsonnet`, `range_table`.
 The folded note model sits beside the other readables, below all its users across camp and
 scenarios, so no scenario must depend on camp to show a note; see
-`packages/mods/skelly.readables/models-readables.jsonnet`, `folded_note`.
+`packages/mods/skelly.readables/models-readables.content.ts`, `folded_note`.
 The shipped-mod dependency test enforces tier direction without granting the loader
 privilege; see `test/shippedMods.test.ts`. Outside mods remain unguarded by this
 repository-only check, an accepted trade-off for a privilege-free loader.
@@ -144,7 +144,7 @@ separately from the mechanisms they modify. See
 `docs/decisions/0006-firearm-handling.md` and "Skill providers".
 
 **Creature framework.** Senses, attention, modes and attacks are reusable mechanisms;
-zombie types are Deadvox content. Body plans name anatomy by shape, not behaviour or
+actor types are Deadvox content. Body plans name anatomy by shape, not behaviour or
 character, so another product can reuse a figure without inheriting Deadvox's setting.
 Product content ids may keep setting names. Speed, gait and size are figure properties,
 not reasons to invent another anatomy. Cut legs do not create a new plan: a legs-cut
@@ -394,7 +394,7 @@ These workstreams preserve #637's proof obligations:
 - **Sound selection:** an entry naming an absent sound must be rejected at that entry;
   shared content must validate without product sound rows.
 - **Actors and damage:** prove a new actor id using an existing body plan is admitted
-  without a code edit, and a shared stack needs no zombie type. Generator identity
+  without a code edit, and a shared stack needs no actor type. Generator identity
   follows implemented body plans; see `packages/engine/src/core/saveFormat.ts`, `defaultVersion`.
 - **Ranged content and policy:** shared content validates without firearms. Preserve
   full-product firing and grenade behavior in an existing browser flow while product
@@ -418,7 +418,7 @@ These workstreams preserve #637's proof obligations:
   Validation follows that ownership: the scenario row answers for its city and each
   start row for its placement. City checks certify without a start, while playable-run
   checks need the selected start. See `packages/engine/src/core/schema/starts.ts`, `StartSchema`;
-  `packages/engine/src/core/startIssues.ts`, `startIssues`; and `packages/engine/src/core/scenarioCertificate.ts`,
+  `packages/engine/src/core/startIssues.ts`, `startRowIssues`; and `packages/engine/src/core/scenarioCertificate.ts`,
   `scenarioCityCertificate`. Coordinate the start path with `docs/url-mods.md`,
   "Start state in mods".
 - **Provider substitution:** an alternative stack supplying the required capabilities

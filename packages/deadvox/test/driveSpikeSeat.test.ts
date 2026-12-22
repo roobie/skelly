@@ -1,9 +1,7 @@
 import { driverSeatOf } from '@skelly/engine/vehicles';
+import { carryOf, driverSeatAt, PoseTrail } from '@skelly/presentation/vehicles';
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { carryOf } from '../src/debug/driveSpike/carDrawing.ts';
-import { driverSeatAt } from '../src/debug/driveSpike/driverSeat.ts';
-import { PoseTrail } from '../src/debug/driveSpike/poseTrail.ts';
 import type { CarPose } from '../src/debug/driveSpike/spikeWorld.ts';
 import { parkedCars } from './driveSpikeSupport.ts';
 import { registry } from './snapshotTestSupport.ts';
@@ -20,6 +18,7 @@ const poseAt = (position: Vector3, turn: Euler): CarPose => {
     velocity: { x: 0, y: 0, z: 0 },
     speed: 0,
     angularSpeed: 0,
+    angularVelocity: { x: 0, y: 0, z: 0 },
   };
 };
 
@@ -43,11 +42,16 @@ describe('the driver seat of a driven car', () => {
           new Vector3(1, 1, 1),
         ),
       );
-      const carry = carryOf(placement, model);
+      // Only the body's carry is read, so the build needs no cab parts.
+      const carry = carryOf(placement, { ...model, steeringWheels: [], pedals: [], gauges: [] });
       for (const share of [0, 0.5, 1]) {
         const drawn = trail.drawn(stepEnd, share);
         const seat = driverSeatAt(hips, drawn);
-        const carried = parkedHips.clone().applyMatrix4(carry(drawn, [], 0).body);
+        const carried = parkedHips
+          .clone()
+          .applyMatrix4(
+            carry(drawn, [], { steer: 0, pedals: { clutch: 0, brake: 0, throttle: 0 }, gauges: { speed: 0 } }).body,
+          );
         const turn = new Quaternion(...seat.rotation);
         const label = `${blueprint} at share ${share}`;
 

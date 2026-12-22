@@ -1,6 +1,7 @@
-import { profileHeight } from '@skelly/engine/internal/core/authoredTerrain.mjs';
+import { profileHeight, profileSlopeBound } from '@skelly/engine/internal/core/authoredTerrain.mjs';
 import { createAuthoredGround } from '@skelly/engine/internal/core/authoredTerrainEvaluator.ts';
 import { createBaselineCover } from '@skelly/engine/internal/core/baselineCover.ts';
+import { SIMPLEX_NOISE2_BOUND, simplexNoise2 } from '@skelly/engine/internal/core/random.ts';
 import { SiteLayoutSchema } from '@skelly/engine/internal/core/schema/layouts.ts';
 import type { SiteLayoutDef } from '@skelly/engine/internal/core/schema.ts';
 import { layoutGround, layoutPieces } from '@skelly/engine/internal/core/siteGround.ts';
@@ -128,6 +129,35 @@ it('measures water from the outline, and as none inside it', () => {
   ]);
 });
 
+it('agrees with testing each shore separately even when projecting along a long edge near the band limit', () => {
+  const first = 0.1 - Number.EPSILON;
+  const layout = land(
+    rules({ id: 'shore', when: { waterMetres: { below: first } }, classes: ['wetland'] }, rest('pasture')),
+  );
+  const pond = layout.water![0]!;
+  const water: SiteLayoutDef['water'] = [
+    {
+      ...pond,
+      polygon: [
+        [first, 40],
+        [first, 50],
+        [1, 40],
+      ],
+    },
+    {
+      ...pond,
+      polygon: [
+        [150, 50],
+        [0.1, 50],
+        [150, 60],
+      ],
+    },
+  ];
+  const classify = (bodies: typeof water) => coverOf({ ...layout, water: bodies }).classAt(0, 50);
+  const exhaustive = water.map((body) => classify([body]));
+  expect(classify(water)).toBe(exhaustive.includes('wetland') ? 'wetland' : 'pasture');
+});
+
 it("splits a pair by a field of its own that differs per seed, within the footprint its rule's bands give", () => {
   const layout = land(
     rules({ id: 'high', when: { heightMetres: { atLeast: 4 } }, classes: ['forest'] }, rest('pasture', 'fallow')),
@@ -203,6 +233,42 @@ it("lets a woodland region win over the relief's class", () => {
   expect([cover.classAt(50, 50), cover.classAt(150, 50)]).toEqual(['rock', 'pasture']);
 });
 
+it('explains the same class after breakup, pair selection and overlapping region overrides', () => {
+  const { polygon } = land(rules(rest('rock'))).water![0]!;
+  const layout = land(
+    {
+      ...rules(rest('pasture', 'fallow')),
+      breakup: { ...still, heightMetres: 2, slope: 0.1, waterMetres: 1 },
+    },
+    [
+      { polygon, profile: 'rock' },
+      { polygon, profile: 'forest' },
+    ],
+  );
+  const cover = coverOf(layout);
+  expect(cover.inspectAt(...POND.centre)).toMatchObject({
+    source: 'region',
+    index: 1,
+    profile: 'forest',
+    distance: 20,
+    noise: 0,
+  });
+  const point = cover.inspectAt(...POND.near);
+  if (point.source !== 'relief') {
+    throw new Error('Expected relief');
+  }
+  expect(point.rule).toBe('rest');
+  expect(point.raw.water).toBe(5);
+  expect(point.adjusted).not.toEqual(point.raw);
+  expect(point.split).toBeTypeOf('number');
+  expect(point.profile).toBe(point.split! < 0 ? 'pasture' : 'fallow');
+  expect(point.profile).toBe(cover.classAt(...POND.near));
+  expect(coverOf({ ...layout, water: [] }).inspectAt(...TOP)).toMatchObject({
+    raw: { height: HILL.rise, slope: 0, water: Number.POSITIVE_INFINITY },
+    adjusted: { water: Number.POSITIVE_INFINITY },
+  });
+});
+
 it("grows trees by its class's density and mix", () => {
   const cover = coverOf(
     land(rules({ id: 'high', when: { heightMetres: { atLeast: 4 } }, classes: ['forest'] }, rest('fallow'))),
@@ -222,4 +288,193 @@ it('admits cover only with one last rule for the rest, ordered bands and a split
   expect(admits(rules({ ...band, when: {} }, rest('pasture')))).toBe(false);
   expect(admits(rules(band, { id: 'rest', classes: ['pasture', 'fallow'] }))).toBe(false);
   expect(admits(rules(band, { ...rest('pasture'), id: 'high' }))).toBe(false);
+});
+
+it('answers a class sampler as classAt does for the classes it wants, and for no other', () => {
+  const cover = {
+    slopeStepMetres: 2,
+    breakup: { wavelengthMetres: 40, heightMetres: 1.5, slope: 0.02, waterMetres: 4 },
+  };
+  const relief = rules(
+    { id: 'shore', when: { waterMetres: { below: 8 } }, classes: ['wetland'] },
+    { id: 'crest', when: { heightMetres: { atLeast: 8 } }, classes: ['rock'] },
+    { id: 'steep', when: { slope: { atLeast: 0.1 } }, classes: ['forest'] },
+    rest('pasture', 'fallow'),
+  );
+  const west: SiteLayoutDef['woodlands'] = [
+    {
+      polygon: [
+        [0, 0],
+        [100, 0],
+        [100, 200],
+        [0, 200],
+      ],
+      profile: 'forest',
+    },
+  ];
+  const cases = [
+    { wanted: ['wetland', 'rock'], woodlands: [] },
+    { wanted: ['fallow'], woodlands: [] },
+    { wanted: ['wetland'], woodlands: west },
+    { wanted: ['forest'], woodlands: west },
+  ];
+  const axis = Array.from({ length: 118 }, (_, i) => 0.3 + i * 1.7);
+  const points = axis.flatMap((x) => axis.map((z) => [x, z] as const));
+  for (const { wanted, woodlands } of cases) {
+    const layout = land({ ...relief, ...cover }, woodlands);
+    const reference = coverOf(layout);
+    const sampler = coverOf(layout).classAmong(new Set(wanted));
+    const expected = points.map(([x, z]) => {
+      const id = reference.classAt(x, z);
+      return id !== undefined && wanted.includes(id) ? id : undefined;
+    });
+    expect(points.map(([x, z]) => sampler(x, z))).toEqual(expected);
+    // Neither none nor all of the land holds a wanted class, so the check had something to tell apart.
+    expect(expected.filter((id) => id !== undefined).length).toBeGreaterThan(0);
+    expect(expected).toContain(undefined);
+  }
+});
+
+// Each case is a land where float rounding makes a rule win that exact arithmetic would rule out, so a tile plan
+// that trusted its bounds there would discard the rule. The cover must leave such land to unpruned `classAt`.
+interface RoundingCase {
+  name: string;
+  cover: Rule['when'];
+  step: number;
+  ground?: number;
+  hill: { centre: [number, number]; radii: [number, number]; rise: number };
+  point: [number, number];
+}
+const roundingCases: RoundingCase[] = [
+  {
+    name: 'a slope step finer than the profile height can show',
+    cover: { slope: { atLeast: 0.8 } },
+    step: 2 ** -49,
+    hill: { centre: [6.25, 6.25], radii: [4, 4], rise: 1 + 2 ** -48 },
+    point: [8.25, 6.25],
+  },
+  {
+    name: 'coordinates whose ulp nears the slope step',
+    cover: { slope: { atLeast: 0.6 } },
+    step: 9 * 2 ** -36,
+    hill: { centre: [2 ** 20 + 6.25, 6.25], radii: [4, 4], rise: 1 },
+    point: [2 ** 20 + 8.25, 6.25],
+  },
+  {
+    name: 'coordinates past the exact range of a tile centre',
+    cover: { heightMetres: { atLeast: 4 } },
+    step: 0.125,
+    hill: { centre: [2 ** 54 + 4, 2], radii: [1, 1], rise: 10 },
+    point: [2 ** 54 + 4, 2],
+  },
+  {
+    name: 'a ground so high a small rise rounds away',
+    cover: { heightMetres: { atLeast: 2 ** -13 } },
+    ground: 2 ** 40,
+    step: 2,
+    hill: { centre: [48.5, 82.25], radii: [64, 64], rise: 2 ** -12 },
+    point: [80.25, 82.25],
+  },
+];
+
+it.each(roundingCases)('classes ground as classAt does despite $name', ({ cover, step, hill, point, ground }) => {
+  const layout = land({
+    ...rules({ id: 'wanted', when: cover, classes: ['rock'] }, rest('pasture')),
+    slopeStepMetres: step,
+  });
+  layout.terrain = [{ kind: 'hill', ...hill }];
+  layout.ground = ground ?? layout.ground;
+  const reference = coverOf(layout);
+  const sampler = coverOf(layout);
+  expect(reference.classAt(...point)).toBe('rock');
+  expect(sampler.plansTiles).toBe(false);
+  expect(sampler.classAmong(new Set(['rock']))(...point)).toBe('rock');
+});
+
+it('leaves water whose edge underflows the crossing test to unpruned classing', () => {
+  const layout = land(
+    rules({ id: 'shore', when: { waterMetres: { below: 0.05 } }, classes: ['wetland'] }, rest('pasture')),
+  );
+  layout.water = [
+    {
+      ...layout.water![0]!,
+      polygon: [
+        [7.875, 0],
+        [7.25, Number.MIN_VALUE],
+        [4, 2],
+        [4, 0],
+      ],
+    },
+  ];
+  const cover = coverOf(layout);
+  expect(cover.classAt(8, 0)).toBe('wetland');
+  expect(cover.plansTiles).toBe(false);
+  expect(cover.classAmong(new Set(['wetland']))(8, 0)).toBe('wetland');
+});
+
+it('plans each tile of ground apart', () => {
+  const layout = land(
+    rules({ id: 'high', when: { heightMetres: { atLeast: 4 } }, classes: ['rock'] }, rest('pasture')),
+  );
+  layout.terrain = [{ kind: 'hill', centre: [6, 2], radii: [40, 40], rise: 100 }];
+  const sampler = coverOf(layout).classAmong(new Set(['rock']));
+  // The hill's tile, whose plan holds one rule, then the tile that shares its key if keys are a stride apart.
+  expect([sampler(6, 2), sampler(2, 4 * 2 ** 21 + 2)]).toEqual(['rock', undefined]);
+});
+
+it('bounds how fast the relief climbs, so ground can be ruled out in tiles', () => {
+  const terrain: SiteLayoutDef['terrain'] = [
+    {
+      kind: 'ridge',
+      points: [
+        [10, 20],
+        [60, 40],
+        [90, 90],
+      ],
+      rise: 12,
+      width: 25,
+    },
+    {
+      kind: 'valley',
+      points: [
+        [0, 80],
+        [100, 70],
+      ],
+      depth: 6,
+      width: 18,
+    },
+    { kind: 'hill', centre: [70, 30], radii: [30, 20], rise: 4 },
+    { kind: 'basin', centre: [30, 60], radii: [15, 25], depth: 9 },
+  ];
+  const reach = 6;
+  const centres = Array.from({ length: 18 }, (_, i) => -10 + i * 7.3).flatMap((x) =>
+    Array.from({ length: 18 }, (_, j) => [x, -10 + j * 7.3] as const),
+  );
+  // Each feature alone as well as all together, so a bound broken for one kind cannot hide behind another's slope.
+  for (const features of [terrain, ...terrain.map((feature) => [feature])]) {
+    const height = (x: number, z: number) => profileHeight({ ground: 20, terrain: features }, x, z);
+    const pairs = centres.flatMap(([x, z]) =>
+      Array.from({ length: 9 }, (_, k) => {
+        const angle = k * 0.7;
+        return {
+          bound: profileSlopeBound(features, x, z, reach),
+          from: [x + reach * Math.cos(angle), z + reach * Math.sin(angle)] as const,
+          to: [x + 0.5 * reach * Math.cos(angle + 2), z + 0.5 * reach * Math.sin(angle + 2)] as const,
+        };
+      }),
+    );
+    const slopes = pairs.map(
+      ({ from, to }) => Math.abs(height(...from) - height(...to)) / Math.hypot(from[0] - to[0], from[1] - to[1]),
+    );
+    expect(Math.max(...slopes)).toBeGreaterThan(0);
+    expect(pairs.filter(({ bound }, i) => slopes[i]! > bound)).toEqual([]);
+  }
+});
+
+it('bounds simplex noise, so the cover can tell how far a seeded field strays', () => {
+  const strongest = Array.from({ length: 400_000 }, (_, i) =>
+    Math.abs(simplexNoise2(Math.floor(i / 50_000) * 977, (i * 0.618) % 211.3, (i * 0.414) % 187.9)),
+  ).reduce((most, value) => Math.max(most, value), 0);
+  expect(strongest).toBeGreaterThan(0);
+  expect(strongest).toBeLessThanOrEqual(SIMPLEX_NOISE2_BOUND);
 });

@@ -16,6 +16,7 @@ import {
   type Placed,
   pileBundleBase,
   SPENT_CASE_SCATTER_CAP,
+  sharpGroundAt,
 } from '@skelly/engine/inventory';
 import type { ColumnReveal } from '@skelly/engine/mesh';
 import type { Vec3 } from '@skelly/engine/world';
@@ -109,6 +110,11 @@ export class PileMeshes {
   private readonly glowstickGeometry: BoxGeometry;
   private readonly glowstickMaterial = new MeshBasicMaterial({ color: 0xff_ff_ff, toneMapped: false });
   private glowsticks: InstancedMesh;
+  private readonly shardMaterial = withHeightFog(
+    new MeshLambertMaterial({ color: 0xaf_ea_f3, emissive: 0x28_46_52 }),
+    'piles',
+  );
+  private shards = new InstancedMesh(this.geometry, this.shardMaterial, 1);
   private readonly blockSize: number;
   private readonly models: ModelLibrary | undefined;
   private readonly seed: number;
@@ -227,6 +233,7 @@ export class PileMeshes {
     for (const plan of casePlans.values()) {
       this.drawCasePlan(plan, visibleCaseVisuals);
     }
+    this.drawSharpEdges(inventory, ground.floor);
     this.drawEmissiveLights(inventory, hiddenItemUids, ground.floor);
     if (this.glowsticks.count > 0) {
       this.group.add(this.glowsticks);
@@ -262,6 +269,8 @@ export class PileMeshes {
     this.records.clear();
     this.group.clear();
     this.flames.dispose();
+    this.shards.dispose();
+    this.shardMaterial.dispose();
     this.geometry.dispose();
     this.material.dispose();
     this.glowstickGeometry.dispose();
@@ -575,6 +584,51 @@ export class PileMeshes {
       this.group.remove(mesh);
       mesh.dispose();
     }
+  }
+
+  /** The throw hides its moving model, not the danger already committed at its destination. */
+  private drawSharpEdges(inventory: Inventory, floor: PileFloor): void {
+    const cells = [...inventory.piles.values()].filter(
+      ({ pos }) => (!this.reveal || this.reveal.isRevealed(pos[0], pos[2])) && sharpGroundAt(inventory, pos),
+    );
+    const fragments = [
+      [0.09, 0.19, 0.7],
+      [0.12, 0.64, -0.4],
+      [0.27, 0.89, 0.1],
+      [0.73, 0.91, 0.6],
+      [0.9, 0.54, 1.3],
+      [0.91, 0.29, -1.1],
+      [0.62, 0.09, 0.35],
+      [0.42, 0.12, -0.5],
+    ] as const;
+    const count = cells.length * fragments.length;
+    if (count > this.shards.instanceMatrix.count) {
+      this.group.remove(this.shards);
+      this.shards.dispose();
+      this.shards = new InstancedMesh(this.geometry, this.shardMaterial, count);
+    }
+    this.shards.count = count;
+    if (!count) {
+      this.group.remove(this.shards);
+      return;
+    }
+    const fragment = new Object3D();
+    const size = this.blockSize;
+    let index = 0;
+    for (const { pos } of cells) {
+      for (const [x, z, angle] of fragments) {
+        const y = floor(pos, [x - 0.065, z - 0.065], [x + 0.065, z + 0.065]);
+        fragment.position.set((pos[0] + x) * size, (y + 0.018) * size, (pos[2] + z) * size);
+        fragment.scale.set(0.12 * size, 0.025 * size, 0.045 * size);
+        fragment.rotation.set(0.25, angle, 0);
+        fragment.updateMatrix();
+        this.shards.setMatrixAt(index, fragment.matrix);
+        index += 1;
+      }
+    }
+    this.shards.instanceMatrix.needsUpdate = true;
+    this.shards.computeBoundingSphere();
+    this.group.add(this.shards);
   }
 
   private drawEmissiveLights(inventory: Inventory, hiddenItemUids: ReadonlySet<number>, floor: PileFloor): void {

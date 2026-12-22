@@ -11,7 +11,7 @@ read_if:
   - you're changing stockpile pockets, capacity or their inventory presentation
   - you're changing where Holdout players find building tools or fasteners
   - you're changing collapse displacement, burial, suffocation, continuous-damage audio or buried-player presentation
-  - you're changing window clearance, condition feedback, panes, latches, glass impacts or floor-glass ownership
+  - you're changing window clearance, condition feedback, panes, latches, glass impacts, loose shard contact, footwear or crowd hearing
   - you're integrating terrain repair or rubble clearing with the shared world-work review
   - you're changing structure support, beam clear-span calibration, bent reach, cascade landing or buried contents
   - you're changing strut geometry, material admission or ray passage
@@ -55,7 +55,7 @@ supplying machines and risking stored goods.
 ## Scope and boundaries
 
 The slice includes craft-placed walls, floors, doors, barricades and furniture;
-locks and zombie door bashing, including the tier-2 brute's knockback; generators,
+locks and actor door bashing, including the tier-2 brute's knockback; generators,
 solar, batteries, wires, lights and appliances; and material burning, neighbouring spread,
 smoke, light and molotovs. Lanterns, fixed lamps and window covering make lighting
 a base decision. These are the scope in `EPIC.md`, "5. Holding ground", not an
@@ -238,8 +238,8 @@ unbuilt. Unanswered gates block only their dependent work.
   so insufficient actors cannot grind through every material merely by waiting.
   Every door must yield to sufficient strength; partial damage persists. Richer
   material deformation is outside this rule.
-- **Player breach (#800):** repeated strikes share zombie bash resolution, so
-  player and zombie force meet the same material/strength boundary. Charged
+- **Player breach (#800):** repeated strikes share actor bash resolution, so
+  player and actor force meet the same material/strength boundary. Charged
   attacks remain a separate admitted combat mechanism, not a prerequisite for
   ordinary strikes.
 
@@ -280,14 +280,25 @@ and sound selections belong to content. See
 `packages/engine/src/core/destructibleHit.ts`, `resolveDestructibleHit`, and
 `packages/engine/src/core/windowImpact.ts`, `strikeWindowPane`.
 
-Frame remnants belong to the frame; fallen glass belongs to its floor location
-from landing onward. Floor glass uses ordinary piled items with an explicit
-content hazard selection: one hazard authority, not a window copy. Destroying the
-frame therefore cannot sweep the floor, and another broken glass object can use
-the same item ownership without a transfer-at-destruction path. Injury, protection
-and sweeping belong at the shared traversal/item boundary, not in a window-only
-injury callback. See `packages/engine/src/core/inventory.ts`, `Inventory.snapshotState`
-and `Inventory.restoreState`, and `packages/engine/src/core/schema/items.ts`, `ItemSchema`.
+Frame remnants belong to the frame. Loose glass belongs to its pile, whether a pane
+broke or someone dropped shards there. Picking up the last loose stack clears the
+hazard; destroying the frame does not. The warning follows the committed pile so a
+mixed bundle or a model in flight cannot hide active glass. See
+`packages/engine/src/core/sharpGround.ts`, `sharpGroundAt`, and
+`packages/presentation/src/render/piles.ts`, `PileMeshes.drawSharpEdges`.
+
+Players and zombies both crunch on loose shards and risk a cut, even if their normal
+footsteps are silent. This makes the same crossing a warning to the player and an
+alarm for nearby zombies. Footwear reduces cut risk without muting the warning;
+trousers are no substitute for soles. Creature resistance applies independently.
+Zombie footwear must protect and wear only when it is visible under #2568. See `packages/engine/src/core/physics.ts`,
+`observeGroundEntries`, and `packages/engine/src/core/wear.ts`, `wornItemMet`.
+
+The #2593 trial lets a crowd recruit fresh listeners without calling the same
+listeners back indefinitely. Each listener and group remembers the crossing, not
+the caller, so nearby steps and relays cannot restart the search until traffic stops.
+Player crossings remain alarms. See `packages/engine/src/core/glassHearing.ts`,
+`heardGlass`, and `packages/deadvox/mods/skelly.deadvox.scenario.holdout.glass-look/layouts.content.ts`, `crowd`.
 
 ### Power and appliance ownership
 
@@ -330,7 +341,7 @@ implementation selects; this plan retains only the cross-system obligations.
 - **Fire suppression:** include direct extinguishing, so players can act on a
   burning shelter rather than only remove fuel or retreat. Application resources
   and persistence need proof; detailed water/heat transport is not required.
-- **Light stimulus:** sources visible through uncovered openings attract zombies,
+- **Light stimulus:** sources visible through uncovered openings attract actors,
   so covering windows changes exposure through an understandable source-visibility
   rule. Illuminated surfaces and diffuse glow recognition are outside this choice.
 - **Light reach:** affect nearby and background actors only. Regional light
@@ -344,7 +355,7 @@ Mechanism-based triggering remains settled by #107. These rules concern the bear
 trap, not a general trap catalogue. Tunable durations, yields and injury values
 belong to content under `PILLARS.md`, "Content forward compatibility" (repo root).
 
-- **Trap awareness:** zombies do not deliberately recognise or avoid bear traps,
+- **Trap awareness:** actors do not deliberately recognise or avoid bear traps,
   so the first mechanical defence does not require trap-aware navigation.
 - **Disarming time:** disarming is a non-resumable timed action, so making the
   trap safe requires an uninterrupted commitment. Interruption discards progress;
@@ -387,7 +398,7 @@ belong to content under `PILLARS.md`, "Content forward compatibility" (repo root
   is not a pass threshold; see "Playtest questions and exit".
 - **Schedule clock:** waves fall in slots counted from the run's start, not from the
   end of a fight. The seed and the saved scenario run's calendar then fix the whole
-  schedule, and no rule has to decide when a fight with unloaded zombies has ended.
+  schedule, and no rule has to decide when a fight with unloaded actors has ended.
   Waves may overlap; that is accepted pressure, not a defect. See
   `docs/decisions/0010-composed-sites.md`, "Wave director".
 - **Wave target:** Holdout's plant attraction and last-known pursuit contract belongs
@@ -481,7 +492,7 @@ The base-building playtest, the third playtest round, is scoped in #1332.
   stock-gathering trip. Metal repair uses scrap, leaving sheet as crafting stock.
   Drawn shapes must reveal depletion at a glance; an empty stack must not look full. See
   `packages/engine/src/core/schema/furniture.ts`, `FurnitureSchema`, and
-  `packages/presentation/src/render/stockShape.ts`, `stockShapeStep`.
+  `packages/engine/src/core/stockShape.ts`, `stockShapeStep`.
   Sealed nail boxes show their count in the name, like shell boxes, so the package
   identifies its quantity before opening; see
   `packages/mods/skelly.materials/materials-items.jsonnet`, `nail_box`.
@@ -749,7 +760,7 @@ at rate changes so refrigeration or a blackout cannot rewrite earlier time.
   a full building palette multiplies it.
 - **Lit-base crowd readability:** compare the same room with open, covered and
   breached windows at night and in daylight. Observe both rendered exposure and
-  zombie attention; neither can stand in for the other. See `packages/engine/src/core/lights.ts`,
+  actor attention; neither can stand in for the other. See `packages/engine/src/core/lights.ts`,
   `lightSenseSourceFor`, and `packages/presentation/src/render/skylight.ts`, `Skylight`. Existing consumable
   light depletion (`packages/engine/src/core/lights.ts`, `drainBurnLight`) and torch gas spending
   (`packages/engine/src/core/consumableSlot.ts`, `spendConsumable`) are not a world fire or smoke model.

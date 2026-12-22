@@ -140,7 +140,7 @@ describe('debug action dispatch', () => {
     expect(spawnCounts).toEqual([25]);
     expect(dispatchDebugAction(actions, 'fixture.unknown')).toBe(false);
   });
-  it('offers and dispatches every supplied zombie type, including authored-only types', () => {
+  it('offers and dispatches every supplied actor type, including authored-only types', () => {
     const { actions, spawnRequests } = makeActions();
     for (const type of fixtureActorTypes) {
       const id = `debug.spawn-actor.${type.id}`;
@@ -303,9 +303,9 @@ const makeActions = (
     toggleSpawn() {
       spawnMenu.isOpen = !spawnMenu.isOpen;
     },
+    playPerf: { toggle: () => undefined, state: 'off' },
     driveSpike: {
       takeNearestCar: async () => undefined,
-      cycleSurface: () => undefined,
       cycleModel: () => undefined,
       toggleRecording: () => undefined,
       togglePerfRecording: () => undefined,
@@ -325,7 +325,6 @@ const makeActions = (
       get lookAhead() {
         return lookAheadOn;
       },
-      surface: 'voxels',
       model: 'arcade',
       car: undefined,
       lapState: 'no lap',

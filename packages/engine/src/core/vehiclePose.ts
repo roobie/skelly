@@ -1,5 +1,6 @@
 import { type Motion, type MotionStage, posePoint, sweptDegrees } from '@skelly/motion/motion';
 import type { ModelBox } from '@skelly/thing-core/schema';
+import { sinCosOf } from './exactTrig.ts';
 
 /** A point in metres, read-only as thing-core poses it. */
 type Vec3 = readonly [number, number, number];
@@ -26,6 +27,12 @@ export interface RigidPose {
 }
 
 export const IDENTITY_POSE: RigidPose = { rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], translation: [0, 0, 0] };
+
+/** Whether two poses are the same to the bit, so anything posed by one is what the other would give. */
+export const samePose = (a: RigidPose, b: RigidPose): boolean =>
+  a === b ||
+  (a.rotation.every((value, at) => Object.is(value, b.rotation[at])) &&
+    a.translation.every((value, at) => Object.is(value, b.translation[at])));
 
 export const applyPose = ({ rotation: r, translation: t }: RigidPose, [x, y, z]: Vec3): Vec3 => [
   r[0] * x + r[1] * y + r[2] * z + t[0],
@@ -54,6 +61,47 @@ export const invertPose = ({ rotation: r, translation: t }: RigidPose): RigidPos
   const back = applyPose({ rotation, translation: [0, 0, 0] }, t);
   return { rotation, translation: [-back[0], -back[1], -back[2]] };
 };
+
+/** Where a build is placed, in world metres, and its turn about up. */
+export interface ParkedPlacement {
+  readonly position: Vec3;
+  readonly yaw: number;
+}
+
+/** A moving body's place and turn, in world metres, as a physics body states them. */
+export interface BodyPose {
+  readonly position: { readonly x: number; readonly y: number; readonly z: number };
+  readonly rotation: { readonly x: number; readonly y: number; readonly z: number; readonly w: number };
+}
+
+/**
+ * The simulation claims cells and picks by these poses, so they are built from arithmetic every engine rounds alike
+ * and never from a drawing's trigonometry; see `packages/deadvox/docs/decisions/0008-deterministic-world.md`,
+ * "Decision".
+ */
+const parkedPose = ({ position, yaw }: ParkedPlacement): RigidPose => {
+  const { sin, cos } = sinCosOf(yaw);
+  return { rotation: [cos, 0, sin, 0, 1, 0, -sin, 0, cos], translation: position };
+};
+
+const bodyMove = ({ position, rotation: { x, y, z, w } }: BodyPose): RigidPose => ({
+  rotation: [
+    1 - 2 * (y * y + z * z),
+    2 * (x * y - z * w),
+    2 * (x * z + y * w),
+    2 * (x * y + z * w),
+    1 - 2 * (x * x + z * z),
+    2 * (y * z - x * w),
+    2 * (x * z - y * w),
+    2 * (y * z + x * w),
+    1 - 2 * (x * x + y * y),
+  ],
+  translation: [position.x, position.y, position.z],
+});
+
+/** The move from where a build is parked to `body`, as the simulation carries the build. */
+export const carriedPose = (parked: ParkedPlacement, body: BodyPose): RigidPose =>
+  composePoses(bodyMove(body), invertPose(parkedPose(parked)));
 
 /**
  * A motion at `clock` as one rigid move, read off where it carries the origin and the unit axes. `posePoint` stays the

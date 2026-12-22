@@ -13,6 +13,9 @@ import {
   panelFor,
   poseKey,
   rotationOf,
+  type ShapeBox,
+  shapeAtStep,
+  stockShapeStep,
   toChunk,
   type Vec3,
   type WindowPart,
@@ -41,8 +44,13 @@ import { castsAndReceives } from './shadowFlags.ts';
 import type { SignLettering } from './signLettering.ts';
 import { addSkyAnchors } from './skyAnchor.ts';
 import { freezeMatrices } from './staticMatrices.ts';
-import { stockShapeStep } from './stockShape.ts';
-import { type ContentVehicleView, vehicleLookModels, vehicleModel, workshopLift } from './workshopVehicle.ts';
+import {
+  type ContentVehicleView,
+  loadingModels,
+  vehicleLookModels,
+  vehicleModel,
+  workshopLift,
+} from './workshopVehicle.ts';
 
 /** Boxes are a touch smaller than their cells so their faces don't fight with walls. */
 const INSET = 0.02;
@@ -73,8 +81,8 @@ function markerEdges(): EdgesGeometry {
 
 interface Piece {
   readonly pose: string;
-  /** The model library version its mesh was staged against; a content vehicle look restages when it rises. */
-  readonly models?: number | undefined;
+  /** The models of a content vehicle look its mesh was staged without; it restages once one of them loads. */
+  readonly loading?: readonly string[] | undefined;
   /** A loose piece's mesh is drawn itself; a batched one's meshes supply its parts' look and transforms. */
   readonly mesh: Group | Mesh;
   /** The batches a piece that never moves between syncs is drawn in, one for each mesh part's look. */
@@ -130,7 +138,7 @@ export class FurnitureMeshes {
   private readonly sectorBlocks: number | undefined;
   private readonly content: ContentVehicleView | undefined;
   private readonly lettering: SignLettering | undefined;
-  /** The model library version whose parts the content vehicle looks were staged against. */
+  /** The model library version the content vehicle looks were last checked for arrived models at. */
   private drawnModels = -1;
   private readonly pieces = new Map<BlockEntity, Piece>();
   private readonly columns = new Map<string, RevealColumn>();
@@ -256,12 +264,10 @@ export class FurnitureMeshes {
       changed.add(entity);
     }
     if (modelsArrived) {
-      for (const [entity] of [...this.pieces].filter(([, piece]) => piece.models !== undefined)) {
-        changed.add(entity);
-      }
+      this.addPiecesAwaitingModels(changed);
     }
     for (const entity of changed) {
-      this.restage(entity, entities, modelsVersion, redraw);
+      this.restage(entity, entities, redraw);
     }
     if (revealVersion !== this.drawnReveal) {
       this.drawnReveal = revealVersion;
@@ -325,7 +331,7 @@ export class FurnitureMeshes {
   }
 
   /** Keeps an entity's piece while its pose is unchanged and its mesh is current, else rebuilds it, or drops it once the entity stops standing. */
-  private restage(entity: BlockEntity, entities: BlockEntities, modelsVersion: number, redraw: Set<string>): void {
+  private restage(entity: BlockEntity, entities: BlockEntities, redraw: Set<string>): void {
     const definition = entities.defOf(entity);
     const step = definition.stockAppearance ? `:stock:${stockShapeStep(entity, definition)}` : '';
     const pose =
@@ -333,7 +339,7 @@ export class FurnitureMeshes {
         ? `${poseKey(entity, entities.wearOf(entity))}:${this.glowing.has(entity)}${step}`
         : undefined;
     const kept = this.pieces.get(entity);
-    if (kept !== undefined && kept.pose === pose && (kept.models === undefined || kept.models === modelsVersion)) {
+    if (kept !== undefined && kept.pose === pose && !this.awaitedModelLoaded(kept)) {
       return;
     }
     if (kept) {
@@ -341,9 +347,24 @@ export class FurnitureMeshes {
     }
     if (pose !== undefined) {
       const def = entities.defOf(entity);
-      const models = def.vehicle ? modelsVersion : undefined;
-      this.stage(entity, { ...this.piece(entity, def, pose), models }, redraw);
+      const loading = def.vehicle && this.content ? loadingModels(def.vehicle, this.content) : undefined;
+      this.stage(entity, { ...this.piece(entity, def, pose), loading }, redraw);
     }
+  }
+
+  /** Adds each piece staged without a model, which `restage` keeps unless one of them has loaded. */
+  private addPiecesAwaitingModels(changed: Set<BlockEntity>): void {
+    for (const [entity, piece] of this.pieces) {
+      if (piece.loading?.length) {
+        changed.add(entity);
+      }
+    }
+  }
+
+  /** Whether a model the piece was staged without has loaded since, so only the wrecks that use it are drawn again. */
+  private awaitedModelLoaded(piece: Piece): boolean {
+    const models = this.content?.models;
+    return models !== undefined && (piece.loading?.some((model) => models.has(model)) ?? false);
   }
 
   private stage(entity: BlockEntity, piece: Piece, redraw: Set<string>): void {
@@ -440,7 +461,7 @@ export class FurnitureMeshes {
     }
   }
 
-  private piece(entity: BlockEntity, def: FurnitureDef, pose: string): Omit<Piece, 'models'> {
+  private piece(entity: BlockEntity, def: FurnitureDef, pose: string): Omit<Piece, 'loading'> {
     const column = this.columnOf(entity);
     const mesh = castsAndReceives(this.meshFor(entity, def));
     mesh.traverse((part) => {
@@ -931,11 +952,9 @@ export class FurnitureMeshes {
   }
 }
 
-type ShapeBox = NonNullable<FurnitureDef['shape']>[number];
-
 /** The boxes a shaped piece is drawn as at stock `step`, with its slot sockets on them. */
 const drawnShape = (def: FurnitureDef, step: number): readonly ShapeBox[] => [
-  ...((def.stockAppearance ? def.stockAppearance.steps[step]!.shape : def.shape) ?? []),
+  ...(shapeAtStep(def, step) ?? []),
   ...(def.slotAnchors ?? []).flatMap(({ socketShape }) => socketShape ?? []),
 ];
 

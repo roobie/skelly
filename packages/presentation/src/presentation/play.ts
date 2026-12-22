@@ -65,7 +65,7 @@ import {
   playerHeldSeatFrame,
   playerLookPose,
 } from '@skelly/engine/pose';
-import type { SaveSnapshot } from '@skelly/engine/save';
+import type { SaveSnapshot, SaveWorldOptions } from '@skelly/engine/save';
 import {
   createCommandRouter,
   createSession,
@@ -174,7 +174,6 @@ import { handlingLook, handlingRotation, handlingShift } from '../render/handlin
 import { markInteractionTarget } from '../render/interactionMarker.ts';
 import { renderMeleePose } from '../render/meleePose.ts';
 import { placementPieceGhost } from '../render/placementGhost.ts';
-import { housingFrame } from '../render/plantInstruments.ts';
 import {
   createPlayView,
   type DetachedView,
@@ -182,6 +181,7 @@ import {
   type PlayHeldFrame,
   type ViewProbes,
 } from '../render/playView.ts';
+import { housingFrame } from '../render/powerInstruments.ts';
 import type { RagdollConfig } from '../render/ragdoll.ts';
 import { SignLettering } from '../render/signLettering.ts';
 import { mountActionRadial } from '../ui/actionRadial.ts';
@@ -242,8 +242,10 @@ import { primaryActionHint } from '../ui/primaryActionHint.ts';
 import { mountReading } from '../ui/reading.ts';
 import { renderRest, type WaitViewAction } from '../ui/rest.ts';
 import { contentLookup, type SaveController } from '../ui/saveController.ts';
-import { vehicleInspectionViewModel } from '../ui/vehicleInspection.ts';
+import { type TankPourMenu, tankPourMenu, vehicleHeldEntries, vehiclePartHintLine } from '../ui/vehicleActions.ts';
+import { type TankPourSource, tankPourActions, vehicleInspectionViewModel } from '../ui/vehicleInspection.ts';
 import { showWin } from '../ui/win.ts';
+import type { WorkTarget } from '../ui/workSite.ts';
 import { mountWorldLoading } from '../ui/worldLoading.ts';
 import { GameAudio, type VehicleVoiceFeed, type WorldLoop } from './audio.ts';
 import { BackquoteOrbitGesture } from './backquoteOrbitGesture.ts';
@@ -255,10 +257,14 @@ import type {
   DebugRuntime,
   InputReplayStatusState,
   SkyRouteAttachment,
+  WorldCounts,
 } from './debugInterface.ts';
 import { debugTargetRay } from './debugTargetRay.ts';
 import { drawnFirearm } from './drawnFirearm.ts';
+import { drivingContextFor, isDriverCommandFor } from './driverConsumer.ts';
 import type { Engine } from './engine.ts';
+import { FrameObserver } from './frameObserver.ts';
+import { FramePhases } from './framePhases.ts';
 import { GuidedSteps } from './guidedSteps.ts';
 import { Input, isOwnInputUnlock } from './input.ts';
 import {
@@ -414,6 +420,12 @@ const dispatchDebugCommand = (
     readonly syncMenuState: () => void;
   },
 ): boolean => {
+  if (isDriverCommandFor(options.debugTools, action)) {
+    const handled = options.debugTools?.handleAction(action) === true;
+    // The command may hand the avatar back, as getting out does, which changes the input context.
+    options.syncMenuState();
+    return handled;
+  }
   if (!(action.startsWith('debug.') || action.startsWith('spawn.'))) {
     return false;
   }
@@ -522,7 +534,7 @@ const encodeRecentInputReplay = (
     readonly recorder: InputReplayRecorder | undefined;
     readonly stoppedReason: string | undefined;
   },
-  worldOptions: { blockSize: number; site: string; storeys: number; density: number | null },
+  worldOptions: SaveWorldOptions,
   endSnapshot: Readonly<SaveSnapshot>,
 ): Promise<Uint8Array> => {
   const { previousRecorder, recorder, stoppedReason } = recording;
@@ -999,6 +1011,13 @@ const startPlayWith = (
   configureReplayStreaming(engine, options.replay);
   const { scale } = config;
   const s = scale.blockSize;
+  const worldOptions: SaveWorldOptions = {
+    startId: config.startId,
+    blockSize: s,
+    site: config.site,
+    storeys: config.storeys,
+    density: config.density,
+  };
   const { guide, drawGuidance } = createPlayGuidance(engine, inputBindings);
 
   const playerStart = playerStartFromWorld(engine, scale, config.debugStart, {
@@ -1006,6 +1025,7 @@ const startPlayWith = (
     focus: config.focus,
   });
   let debugTools: DebugRuntime | undefined;
+  const framePhases = new FramePhases(() => realNow());
   const spectator = new SpectatorCamera();
   /**
    * Whether the camera has left the player's eyes: the avatar stands whole where it was left, and every input that
@@ -1065,20 +1085,41 @@ const startPlayWith = (
       actionMenuTuning.directions.body,
     ).map((entry, index) => (plans[index]!.ok ? entry : { ...entry, unavailable: true }));
   };
-  /**
-   * A vehicle part's held actions besides its tap's: a driver's seat in reach offers getting in. Only the debug drive
-   * spike drives a seated player or gets them out until #2402, so a page without it offers no seat.
-   */
-  const vehicleMenuEntries = ({
+  const tankPourSource = (): TankPourSource => ({
+    inventory,
+    pourRefusal: (sourceUid, receiverUid) => survival.pourRefusal(sourceUid, receiverUid),
+  });
+  const aimedTankPours = ({
     vehicleId,
     fittingId,
     slot,
-  }: Extract<InteractionTarget, { kind: 'vehicle' }>): RadialAction[] =>
-    debugTools && slot === undefined && session.seat.offered(vehicleId, fittingId)
-      ? radialEntries([{ id: 'get_in', label: screenText.vehicle.getIn }], actionMenuTuning.directions.vehicle)
-      : [];
-  /** The part whose held actions the open vehicle menu offers. */
-  let vehicleMenuPart: Extract<InteractionTarget, { kind: 'vehicle' }> | undefined;
+  }: Extract<InteractionTarget, { kind: 'vehicle' }>): TankPourMenu =>
+    tankPourMenu(() => {
+      const tank =
+        slot === undefined
+          ? inventory.vehicles.get(vehicleId)?.fittings.find(({ id }) => id === fittingId)?.item
+          : undefined;
+      return tank ? tankPourActions(tankPourSource(), tank) : [];
+    });
+  /**
+   * A vehicle part's held actions besides its tap's: a fuel tank pours with a vessel in hand, and a driver's seat that
+   * admits offers getting in. Only the debug drive spike drives a seated player or gets them out until #2402, so a page
+   * without it offers no seat.
+   */
+  const vehicleMenuEntries = (
+    target: Extract<InteractionTarget, { kind: 'vehicle' }>,
+    pours: TankPourMenu = aimedTankPours(target),
+  ): RadialAction[] => {
+    const { vehicleId, fittingId, slot } = target;
+    return vehicleHeldEntries(
+      debugTools && slot === undefined ? session.seat.admission(vehicleId, fittingId).kind : undefined,
+      screenText.vehicle.getIn,
+      actionMenuTuning.directions.vehicle,
+      pours.entries,
+    );
+  };
+  /** The part whose held actions the open vehicle menu offers, and the pours as it shows them. */
+  let vehicleMenu: { part: Extract<InteractionTarget, { kind: 'vehicle' }>; pours: TankPourMenu } | undefined;
   /**
    * A world item's held actions when it has more than wielding: a placed charge with its pin in offers pulling it.
    * Without that, the hold wields at once and no ring opens.
@@ -1120,7 +1161,7 @@ const startPlayWith = (
       return downedBodyMenuEntries(bodyId);
     }
     if (openTarget('vehicle') !== undefined) {
-      return vehicleMenuPart && vehicleMenuEntries(vehicleMenuPart);
+      return vehicleMenu && vehicleMenuEntries(vehicleMenu.part, vehicleMenu.pours);
     }
     const itemUid = openTarget('item');
     if (itemUid !== undefined) {
@@ -1183,7 +1224,7 @@ const startPlayWith = (
       beginSearch: (entity) => playtestObserver?.beginSearch(entity, nameOf(entity)),
       weaponInspected: (item) => guide?.weapons.inspected(item, registry),
       throwVisual: (launch, owner) => itemThrows.spawn(launch, owner),
-      spectatorAllows: (action) => spectator.allowsCommand(action),
+      spectatorAllows: (action) => spectator.allowsCommand(action) || isDriverCommandFor(debugTools, action),
       screenInputCommand: (command) => screen.onInputCommand(command),
       locomotionPressed: (action) => resetOrbitOnLocomotion(action, thirdPersonOrbit),
       modal: {
@@ -1206,7 +1247,7 @@ const startPlayWith = (
         screenAction: (command) => screen.onAction(command),
       },
       debugCommand: (action, at) => handleDebugCommand(action, at),
-      debugRelease: (action) => debugTools?.handleRelease(action) ?? false,
+      debugRelease: (action) => handleDebugRelease(action),
       hintCommand: (action, phase, at) => handleHintCommand(action, phase, at),
       pickingCommand: (action) => placementPicking.command(action),
       pickHeldPlacement: (itemUid) => enterHeldPlacementPicking(itemUid),
@@ -1303,6 +1344,7 @@ const startPlayWith = (
   const session = createSession({
     registry,
     actorFigureFiles,
+    aroundActorTick: framePhases.actorTick,
     ...(options.restore
       ? {}
       : {
@@ -1315,6 +1357,8 @@ const startPlayWith = (
         }),
     scenario: engine.scenario,
     powerDevices: engine.powerDevices,
+    powerRegions: engine.powerRegions,
+    siteSpills: engine.siteSpills,
     objective: scenarioObjective(engine.site),
     discovery: scenarioDiscovery(engine.site),
     ...sessionOutfitSource(engine.site),
@@ -1579,12 +1623,13 @@ const startPlayWith = (
     instrumentRead: (entity) => session.power?.instruments(entity),
     lampReach: session.lampReach,
     physicalSolid: session.physicalSolid,
+    pointSolids: session.pointSolids,
     slopes: session.slopes,
     pileGround: { floor: session.pileFloor, version: session.restingGroundVersion },
     restingGround: {
       isSolid: session.physicalSolid,
       slopes: session.restingSlopes,
-      version: session.restingGroundVersion,
+      version: session.lieSupportVersion,
     },
     phases: worldLoading.phases,
   });
@@ -1756,18 +1801,23 @@ const startPlayWith = (
   screen = new InventoryScreen(inventoryPanel, inventory, () => queue, hooks);
 
   // Render-free play has no pictures, so the target keeps its name and rows without a second rendering path.
-  const worldTargetView = () =>
-    view.pictures
-      ? {
-          pictures: view.pictures,
-          depiction: (entity: BlockEntity) => view.pieceDepiction(entity, entities.defOf(entity)),
-          frame: (entity: BlockEntity) => housingFrame(entity, entities.defOf(entity), s),
-        }
-      : undefined;
+  const worldTargetView = () => {
+    if (!view.pictures) {
+      return;
+    }
+    // Every target this screen is opened on is a piece.
+    const piece = (target: WorkTarget) => entities.byUid(target.uid)!;
+    return {
+      pictures: view.pictures,
+      depiction: (target: WorkTarget) => view.pieceDepiction(piece(target), entities.defOf(piece(target))),
+      frame: (target: WorkTarget) => housingFrame(piece(target), entities.defOf(piece(target)), s),
+    };
+  };
   craftPanel = mountCraftPanel($('crafting'), session, {
     notice: (text) => showRefusal(text, sim.time),
     dispatch: router.dispatchScreenCommand,
     sites: housingSites(session),
+    details: (itemUid) => screen.showDetails(itemUid),
     targetView: worldTargetView(),
     pickSpot: (recipeId) => enterPlacementPicking(recipeId),
   });
@@ -1917,12 +1967,7 @@ const startPlayWith = (
             recorder: inputRecording.recorder,
             stoppedReason: inputRecording.stoppedReason,
           },
-          {
-            blockSize: s,
-            site: config.site,
-            storeys: config.storeys,
-            density: config.density,
-          },
+          worldOptions,
           captureSnapshot(),
         ),
       );
@@ -2436,8 +2481,9 @@ const startPlayWith = (
     if (compression.interruption !== undefined) {
       return 'interrupted';
     }
-    if (debugTools?.detachedView) {
-      return 'debug-driving';
+    const driver = drivingContextFor(debugTools);
+    if (driver) {
+      return driver;
     }
     if (debugTools?.buildOn) {
       return 'build';
@@ -2498,6 +2544,15 @@ const startPlayWith = (
         input.unlock();
       }
     }
+  };
+  const handleDebugRelease = (action: string): boolean => {
+    if (!isDriverCommandFor(debugTools, action)) {
+      return false;
+    }
+    const handled = debugTools?.handleRelease(action) === true;
+    // A release can end the exit hold, which hands the avatar back and changes the input context.
+    syncMenuState();
+    return handled;
   };
   const handleDebugCommand = (action: string, at: number): boolean =>
     dispatchDebugCommand(action, at, {
@@ -2703,8 +2758,8 @@ const startPlayWith = (
   };
 
   /**
-   * A part that opens names its own verb for the tap and leaves inspection to the hold; a seat the player can get into
-   * inspects on the tap and names getting in for the hold; any other part, and stowed kit, inspects.
+   * A part that opens names its own verb for the tap, and any other part, and stowed kit, inspects on it; the hold gets
+   * into a seat the player can get into, and inspects otherwise.
    */
   const vehiclePartHint = (
     key: HintText,
@@ -2718,17 +2773,14 @@ const startPlayWith = (
     if (!(name && part && fitted)) {
       return undefined;
     }
-    const verbs = slot === undefined ? fitted.opening?.verbs : undefined;
-    if (verbs) {
-      return fillHint(screenText.vehicle.operate, {
-        key,
-        action: (fitted.open ? verbs.close : verbs.open).toLowerCase(),
-        part,
-        vehicle: name,
-      });
-    }
-    const seat = vehicleMenuEntries(target).length > 0;
-    return fillHint(seat ? screenText.vehicle.seat : screenText.vehicle.inspect, { key, part, vehicle: name });
+    const presses = vehiclePartHintLine({
+      verbs: slot === undefined ? fitted.opening?.verbs : undefined,
+      open: fitted.open,
+      held: vehicleMenuEntries(target),
+    });
+    return 'action' in presses
+      ? fillHint(screenText.vehicle[presses.line], { key, action: presses.action, part, vehicle: name })
+      : fillHint(screenText.vehicle[presses.line], { key, part, vehicle: name });
   };
 
   type FurniturePart = Extract<InteractionTarget, { kind: 'furniture' }>['part'];
@@ -2805,8 +2857,12 @@ const startPlayWith = (
       return { kind: 'furniture.interact', entityUid: entity.uid, alternatives: true };
     }
     const control = session.power?.controlAt(entity, part);
-    return control
-      ? { kind: 'power.set', entityUid: entity.uid, enabled: !control.enabled }
+    if (control) {
+      return { kind: 'power.set', entityUid: entity.uid, enabled: !control.enabled };
+    }
+    const press = session.power?.startAt(entity, part);
+    return press
+      ? { kind: `charger.${press}`, entityUid: entity.uid }
       : { kind: 'furniture.interact', entityUid: entity.uid };
   };
 
@@ -2901,34 +2957,39 @@ const startPlayWith = (
 
   /** What a choice from a vehicle part's held actions does. */
   const vehicleChoicePayload = (
-    { vehicleId, fittingId }: Extract<InteractionTarget, { kind: 'vehicle' }>,
+    target: Extract<InteractionTarget, { kind: 'vehicle' }>,
+    pours: TankPourMenu,
     chosen: RadialAction | undefined,
-  ): ReplayActionPayload | undefined =>
-    chosen?.id === 'get_in' ? { kind: 'vehicle.seat', vehicleId, fittingId } : undefined;
+  ): ReplayActionPayload | undefined => {
+    const { vehicleId, fittingId } = target;
+    return chosen?.id === 'get_in' ? { kind: 'vehicle.seat', vehicleId, fittingId } : pours.payload(chosen?.id);
+  };
 
   /**
    * A tap opens or shuts a part that opens, as a building's door does; a hold offers the part's own held actions, such
-   * as getting into a seat, through the action menu. A hold on a part without them, or a tap on any other part or on
-   * stowed kit, inspects, which is where kit is taken out.
+   * as getting into a seat or pouring into a tank, through the action menu. A hold on a part without them, or a tap
+   * on any other part or on stowed kit, inspects, which is where kit is taken out.
    */
   function vehiclePartPayload(
     target: Extract<InteractionTarget, { kind: 'vehicle' }>,
     mode: 'pocket' | 'wield',
   ): ReplayActionPayload | undefined {
     const { vehicleId, fittingId, slot } = target;
-    if (actionMenu.isOpen('vehicle', vehicleId) && vehicleMenuPart) {
-      return vehicleChoicePayload(vehicleMenuPart, actionMenu.confirm(vehicleMenuEntries(vehicleMenuPart)));
+    if (actionMenu.isOpen('vehicle', vehicleId) && vehicleMenu) {
+      const { part, pours } = vehicleMenu;
+      return vehicleChoicePayload(part, pours, actionMenu.confirm(vehicleMenuEntries(part, pours)));
     }
     if (mode === 'pocket' && slot === undefined && fittedOpening(inventory, vehicleId, fittingId)?.opening) {
       return { kind: 'vehicle.part', vehicleId, fittingId };
     }
-    const held = mode === 'wield' ? vehicleMenuEntries(target) : [];
+    const pours = aimedTankPours(target);
+    const held = mode === 'wield' ? vehicleMenuEntries(target, pours) : [];
     if (held.length === 0) {
       openVehicle(vehicleId);
       return undefined;
     }
-    vehicleMenuPart = target;
-    return vehicleChoicePayload(target, actionMenu.open('vehicle', { uid: vehicleId }, held));
+    vehicleMenu = { part: target, pours };
+    return vehicleChoicePayload(target, pours, actionMenu.open('vehicle', { uid: vehicleId }, held));
   }
 
   /** The opened vehicle's section; walking out of reach closes it. */
@@ -2939,6 +3000,7 @@ const startPlayWith = (
     }
     const inspection = vehicleInspectionViewModel(
       {
+        ...tankPourSource(),
         inventory,
         reach: session.reach(),
         refusal: (work, id, target, itemUid) => session.vehicleWorkRefusal(work, id, target, itemUid),
@@ -3473,7 +3535,14 @@ const startPlayWith = (
   }: Extract<InteractionTarget, { kind: 'furniture' }>): HintText | undefined => {
     const control = session.power?.controlAt(entity, part);
     if (!control) {
-      return undefined;
+      const press = session.power?.startAt(entity, part);
+      return (
+        press &&
+        fillHint(screenText.charger[`${press}Hint`], {
+          key: keyCap(inputBindings, 'world.interact'),
+          name: pieceName(entity),
+        })
+      );
     }
     const use = html`${keyCap(inputBindings, 'world.interact')}: ${screenText.powerControl[control.enabled ? 'off' : 'on']} ${pieceName(entity)}`;
     // A switched-on consumer that draws nothing says why, so it cannot look switched off.
@@ -3676,11 +3745,19 @@ const startPlayWith = (
   let probeRateAt = 0;
   let probeRateCount = 0;
   let wayAroundProbesPerSecond = 0;
+  const worldCounts = (): WorldCounts => ({
+    position: body.pos,
+    pending: streamer.pending,
+    holes: streamer.unmeshedColumns(...(viewCentre() ?? [body.pos[0], body.pos[2]]), config.radiusChunks),
+    entities: actorStore.size + [...entities.all].length + inventory.piles.size,
+    actors: actorStore.size,
+  });
   const updateDebugReadout = (now: number): void => {
     if (!debugTools || now - lastDebugUpdate < 250) {
       return;
     }
     lastDebugUpdate = now;
+    const counts = worldCounts();
     const probes = actorSystem.wayAroundProbeCount();
     if (probeRateAt > 0) {
       wayAroundProbesPerSecond = (probes - probeRateCount) / ((now - probeRateAt) / 1000);
@@ -3697,15 +3774,15 @@ const startPlayWith = (
           seed: config.seed,
           radius: config.radiusM,
           chunks: meshes.count,
-          pending: streamer.pending,
-          holes: streamer.unmeshedColumns(...(viewCentre() ?? [body.pos[0], body.pos[2]]), config.radiusChunks),
-          actors: actorStore.size,
+          pending: counts.pending,
+          holes: counts.holes,
+          actors: counts.actors,
           wayAroundProbesPerSecond,
           sounds: audio.heardSounds,
           simulationMs,
           renderMs,
           meshingQueueMs,
-          entities: actorStore.size + [...entities.all].length + inventory.piles.size,
+          entities: counts.entities,
           compression: compression.c,
           snapshotLastMs: snapshotHistory.lastMs ?? 0,
           snapshotP95Ms: snapshotHistory.p95Ms,
@@ -4212,8 +4289,19 @@ const startPlayWith = (
       document.body.style.setProperty('--buried-vignette-color', vignette.color);
     }
   };
+  const frameObserver = new FrameObserver({
+    mood: engine.mood,
+    shadows: engine.shadows,
+    phases: framePhases,
+    drawSubmission: () => view.drawSubmission,
+    worldCounts,
+    measures: () => ({ simulationRealMs: simulationMs, renderRealMs: renderMs, meshingQueueRealMs: meshingQueueMs }),
+    simulationPaused: () => sim.paused,
+    debug: () => debugTools,
+  });
   const updateFrame = (now: RealTimestamp) => {
     const workStart = realNow();
+    frameObserver.begin();
     const elapsedReal = Math.max(0, (now - last) / 1000);
     const dt = realDuration(Math.min(0.1, elapsedReal));
     frameInterval.record(now, now - last);
@@ -4244,6 +4332,9 @@ const startPlayWith = (
     observePlaytestFrame(elapsedReal, now);
     debugTools?.advanceRagdollSweep(dt);
     debugTools?.afterSimulationStep();
+    // The tools may have taken the avatar's seat or let go of it, which changes the input context.
+    keyboardInput.sync();
+    const syncStart = framePhases.begin();
     const { sky } = view.syncWorld({
       calendar: sim.calendar,
       time: sim.time,
@@ -4251,7 +4342,7 @@ const startPlayWith = (
       playerChest: [body.pos[0] * s, body.pos[1] * s + PLAYER_CHEST_METRES, body.pos[2] * s],
       lastActorStep: session.lastActorStep,
       acidGlobs: actorSystem.acidGlobs,
-      acidPuddles: actorSystem.acidPuddles,
+      acidPuddles: actorSystem.acidDisks,
       castProjectiles: actorSystem.castProjectiles,
       lastBackgroundStep: session.lastBackgroundStep,
       dt,
@@ -4260,10 +4351,13 @@ const startPlayWith = (
       frozen: debugTools !== undefined && (actorSystem.isFrozen || gameFrozen),
       perceptionLabels: perceptionLabelsEnabled,
     });
+    framePhases.end('syncWorld', syncStart);
+    const poseStart = framePhases.begin();
     const held = drawnFirearm(session);
     advanceVisualFeedback(dt);
     const readiness = firearmReadiness();
     view.poseFrame(cameraFrame(dt, held), $('damage'), heldFrame(dt, readiness));
+    framePhases.end('pose', poseStart);
     const bore = heldFirearmBore(readiness, held);
     updateDebugTargets(bore, now);
     debugTools?.updateTransientDraw(now);
@@ -4335,7 +4429,9 @@ const startPlayWith = (
       screenText.handling,
     );
     const continuing = finishDraw(sky, now);
-    frameWork.record(now, realNow() - workStart);
+    const workRealMs = realNow() - workStart;
+    frameWork.record(now, workRealMs);
+    frameObserver.end(now, workRealMs);
     return continuing;
   };
   const skyRoute = options.skyRoute?.({
@@ -4522,15 +4618,10 @@ const startPlayWith = (
     showDeath(deathRoot, registry, summary, { act: () => beginReentry(creation), creation: creation.element });
   };
   if (options.saveController) {
-    snapshotIds = options.saveController.bindSession(
-      captureSnapshot,
-      () => sim.time,
-      { blockSize: s, site: config.site, storeys: config.storeys, density: config.density },
-      {
-        checkpointSimSeconds: autosave.checkpointSimSeconds,
-        recordSnapshotDuration: (durationMs) => snapshotHistory.add(durationMs),
-      },
-    );
+    snapshotIds = options.saveController.bindSession(captureSnapshot, () => sim.time, worldOptions, {
+      checkpointSimSeconds: autosave.checkpointSimSeconds,
+      recordSnapshotDuration: (durationMs) => snapshotHistory.add(durationMs),
+    });
   }
   let frameIntercept: PlayFrameIntercept | undefined;
   startRealFrames((now) => (frameIntercept ? frameIntercept(now, frame) : frame(now)));

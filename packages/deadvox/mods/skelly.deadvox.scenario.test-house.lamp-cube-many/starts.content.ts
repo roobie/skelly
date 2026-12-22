@@ -17,7 +17,7 @@ export default {
       id: 'lampcubemany',
       site: 'testHouseLampCubeMany',
       // The ceiling strips are on the house grid, so the shed generator runs to fill their light slots.
-      switchedOn: [shedGenerator],
+      switches: [{ ...shedGenerator, enabled: true }],
       kit: [
         ...one.kit,
         {

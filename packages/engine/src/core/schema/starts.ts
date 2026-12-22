@@ -167,10 +167,16 @@ export const StartSchema = strictObject({
   ),
   /** Terrain cells the start ignites through the world's fire owner. */
   fires: optional(array(strictObject({ cell: CellPosition, strength: Positive }))),
-  /** See `packages/deadvox/docs/url-mods.md`, "Start state in mods". */
-  switchedOn: optional(
+  /**
+   * Placed pieces the start sets through their own control, switched on or off; see
+   * `packages/deadvox/docs/url-mods.md`, "Start state in mods".
+   */
+  switches: optional(
     array(
-      union([strictObject({ furniture: Id, at: CellPosition }), strictObject({ furniture: Id, ask: Id, child: Id })]),
+      union([
+        strictObject({ furniture: Id, at: CellPosition, enabled: boolean() }),
+        strictObject({ furniture: Id, ask: Id, child: Id, enabled: boolean() }),
+      ]),
     ),
   ),
 });

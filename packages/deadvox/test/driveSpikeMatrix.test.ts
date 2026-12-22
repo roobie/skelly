@@ -4,25 +4,24 @@ import process from 'node:process';
 import { bundledModIdsFromUrl, selectBundledMods } from '@skelly/engine/packs';
 import { configFromUrl } from '@skelly/engine/session';
 import { countText, decimalText, hundredthsText, percentText } from '@skelly/engine/text';
-import { staticLoadShares } from '@skelly/engine/vehicles';
+import { axlesOf, type DriveInput, IDLE_INPUT, type ParkedPlacement, staticLoadShares } from '@skelly/engine/vehicles';
 import { CHUNK, createWorldSetup, solidAt, toChunk } from '@skelly/engine/world';
 import { ChunkMeshes } from '@skelly/presentation/render';
 import { beforeAll, expect, it } from 'vitest';
 import spikeManifest from '../mods/skelly.deadvox.scenario.drive-spike/pack/manifest.json' with { type: 'json' };
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
-import type { ParkedPlacement } from '../src/debug/driveSpike/carModel.ts';
-import { CONTACT_MODEL_NAMES, CONTACT_MODELS, type ContactModelName } from '../src/debug/driveSpike/contactModels.ts';
-import { type DriveInput, IDLE_INPUT, PARKED_INPUT } from '../src/debug/driveSpike/driveInput.ts';
+import { PARKED_INPUT } from '../src/debug/driveSpike/driveInput.ts';
 import { finishOf, LAP_LIFT_METRES, type Lap, parseLap } from '../src/debug/driveSpike/lap.ts';
 import { spreadOf as recordedSpread, type Spread } from '../src/debug/driveSpike/perfRecorder.ts';
-import { type CarPose, DEFAULT_REACH, SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
-import { SURFACE_KINDS, type SurfaceKind, type TerrainSource } from '../src/debug/driveSpike/terrainSurfaces.ts';
-import { axlesOf, GRAVITY } from '../src/debug/driveSpike/vehicleFrame.ts';
+import { type CarPose, DEFAULT_REACH, SpikeWorld } from '../src/debug/driveSpike/spikeWorld.ts';
 import { productModIntake } from '../src/product/mods.ts';
 import { ragdollSweepViewer } from '../src/product/ragdoll.ts';
+import { STEP_SECONDS } from '../src/vehicleMotion/contactModel.ts';
+import { CONTACT_MODEL_NAMES, CONTACT_MODELS, type ContactModelName } from '../src/vehicleMotion/contactModels.ts';
+import type { TerrainSource } from '../src/vehicleMotion/terrainSurfaces.ts';
 import { withReusedBuilds } from './bundledContentReuse.ts';
 import { forwardOf, RideLog, steerTowards, upOf } from './driveSpikeRide.ts';
-import { api, cruise, FLAT, type ParkedCar, parkedCars, sourceOf } from './driveSpikeSupport.ts';
+import { api, cruise, FLAT, GRAVITY, type ParkedCar, parkedCars, sourceOf } from './driveSpikeSupport.ts';
 import { quietMesherSource } from './fixtures/quietMesherSource.ts';
 import { sweepGroup } from './sweeps.ts';
 
@@ -43,11 +42,6 @@ const ROUTE: readonly { readonly at: readonly [number, number]; readonly stretch
   { at: [122, -45], stretch: 'long slope' },
   { at: [-10, -45], stretch: 'end' },
 ];
-/**
- * The canned lap is driven on the heightfield because there the arcade follower climbs the step and runs furthest
- * without flipping; on voxels the step stops it, and on ramps it climbs the step as far as on the heightfield.
- */
-const CANNED_SURFACE: SurfaceKind = 'heightfield';
 const CRUISE_SPEED = 8;
 const LOOKAHEAD_METRES = 8;
 const STEER_GAIN = 2;
@@ -232,16 +226,16 @@ const startOfRoute = (): ParkedPlacement => {
   return { position: [x, groundAt([x, z]), z], yaw: Math.atan2(nx - x, nz - z) };
 };
 
-const openSpike = (car: ParkedCar, surface: SurfaceKind, contact: ContactModelName, start: ParkedPlacement) => {
-  const spike = new SpikeWorld({ api, source, surface });
+const openSpike = (car: ParkedCar, contact: ContactModelName, start: ParkedPlacement) => {
+  const spike = new SpikeWorld({ api, source, gravity: GRAVITY });
   spike.addCar(car.model, start, LAP_LIFT_METRES, CONTACT_MODELS[contact]);
   return spike;
 };
 
-/** The canned lap: the route driven by `followRoute` on the arcade model over `surface`, its input kept per step. */
-const cannedLap = ({ placementKey, car }: LayoutCar, surface: SurfaceKind): Lap => {
+/** The canned lap: the route driven by `followRoute` on the arcade model, its input kept per step. */
+const cannedLap = ({ placementKey, car }: LayoutCar): Lap => {
   const start = startOfRoute();
-  const spike = openSpike(car, surface, 'arcade', start);
+  const spike = openSpike(car, 'arcade', start);
   const steps: DriveInput[] = [];
   let progress = 0;
   let gained = { at: 0, progress: 0 };
@@ -266,7 +260,7 @@ const cannedLap = ({ placementKey, car }: LayoutCar, surface: SurfaceKind): Lap 
     car: placementKey,
     start,
     steps,
-    recorded: { model: 'arcade', surface, finish },
+    recorded: { model: 'arcade', finish },
   };
 };
 
@@ -288,8 +282,8 @@ interface CellRun {
   readonly rebuildMaxMs: number;
 }
 
-const replay = (car: ParkedCar, lap: Lap, contact: ContactModelName, surface: SurfaceKind): CellRun => {
-  const spike = openSpike(car, surface, contact, lap.start);
+const replay = (car: ParkedCar, lap: Lap, contact: ContactModelName): CellRun => {
+  const spike = openSpike(car, contact, lap.start);
   let progress = 0;
   let { stretch } = ROUTE[0]!;
   const lastSpeeds: number[] = [];
@@ -379,7 +373,7 @@ const lapToReplay = (layoutCars: readonly LayoutCar[]): { lap: Lap; driver: Park
   const path = process.env.SKELLY_DRIVE_LAP;
   if (!path) {
     const tallest = tallestOf(layoutCars);
-    return { lap: cannedLap(tallest, CANNED_SURFACE), driver: tallest.car };
+    return { lap: cannedLap(tallest), driver: tallest.car };
   }
   const lap = parseLap(readFileSync(path, 'utf8'));
   const named = layoutCars.find(({ placementKey }) => placementKey === lap.car);
@@ -392,11 +386,6 @@ const lapToReplay = (layoutCars: readonly LayoutCar[]): { lap: Lap; driver: Park
 /** A run with none of `values` prints as NaN in the table rather than passing for a measured zero. */
 const spreadOf = (values: readonly number[]): Spread =>
   recordedSpread(values) ?? { median: Number.NaN, max: Number.NaN };
-
-interface SpeedCell {
-  readonly contact: ContactModelName;
-  readonly surface: SurfaceKind;
-}
 
 interface SpeedRun {
   readonly final: CarPose;
@@ -440,8 +429,8 @@ const speedStart = ({ points }: Course): ParkedPlacement => {
 };
 
 /** Brings the car to `target` metres per second along a course, then reads what it did over the measured stretch. */
-const driveAtSpeed = (car: ParkedCar, course: Course, { contact, surface }: SpeedCell, target: number): SpeedRun => {
-  const spike = openSpike(car, surface, contact, speedStart(course));
+const driveAtSpeed = (car: ParkedCar, course: Course, contact: ContactModelName, target: number): SpeedRun => {
+  const spike = openSpike(car, contact, speedStart(course));
   const nose = Math.max(...car.model.boxes.map(({ max }) => max[2]));
   const ride = new RideLog();
   const stepRealMs: number[] = [];
@@ -544,7 +533,7 @@ const generateCourseColumns = (): readonly number[] => {
 /** Step time with `street` parked in a grid beside the driven car, and how many of the street fell asleep. */
 const streetCost = (car: ParkedCar, street: readonly ParkedCar[]) => {
   const [x, z] = ROUTE[0]!.at;
-  const spike = new SpikeWorld({ api, source, surface: 'voxels', reach: STREET_REACH });
+  const spike = new SpikeWorld({ api, source, gravity: GRAVITY, reach: STREET_REACH });
   spike.addCar(car.model, { position: [x, groundAt([x, z]), z], yaw: 0 }, LAP_LIFT_METRES, CONTACT_MODELS.arcade);
   for (const [index, build] of street.entries()) {
     const at: Point = [
@@ -572,8 +561,6 @@ const streetCost = (car: ParkedCar, street: readonly ParkedCar[]) => {
   return { meanMs: totalMs / STREET_MEASURE_STEPS, maxMs, asleep, pose };
 };
 
-/** The surfaces the handling comparison runs on: the shipped ramps, and voxels to compare them with. */
-const HANDLING_SURFACES: readonly SurfaceKind[] = ['voxels', 'ramps'];
 const HANDLING_CONTACTS: readonly ContactModelName[] = ['arcade', 'raycast'];
 const HANDLING_SETTLE_STEPS = Math.ceil(3 / STEP_SECONDS);
 const HANDLING_STILL_STEPS = Math.ceil(3 / STEP_SECONDS);
@@ -587,8 +574,8 @@ const TURN_MEASURE_STEPS = Math.ceil(2 / STEP_SECONDS);
 const DEGREES = 180 / Math.PI;
 
 /** The car parked on endless flat ground, so what it does is its model's and not the fixture's. */
-const flatSpike = (car: ParkedCar, contact: ContactModelName, surface: SurfaceKind): SpikeWorld => {
-  const spike = new SpikeWorld({ api, source: sourceOf(FLAT), surface });
+const flatSpike = (car: ParkedCar, contact: ContactModelName): SpikeWorld => {
+  const spike = new SpikeWorld({ api, source: sourceOf(FLAT), gravity: GRAVITY });
   spike.addCar(car.model, { ...car.placement, yaw: 0 }, LAP_LIFT_METRES, CONTACT_MODELS[contact]);
   spike.driveInput = IDLE_INPUT;
   for (let tick = 0; tick < HANDLING_SETTLE_STEPS; tick++) {
@@ -606,8 +593,8 @@ const groundDistance = (from: CarPose, to: CarPose): number =>
   Math.hypot(to.position.x - from.position.x, to.position.z - from.position.z);
 
 /** What a settled car's axles carry, front first, as shares of its weight, and how level and still it then stays. */
-const restOf = (car: ParkedCar, contact: ContactModelName, surface: SurfaceKind) => {
-  const spike = flatSpike(car, contact, surface);
+const restOf = (car: ParkedCar, contact: ContactModelName) => {
+  const spike = flatSpike(car, contact);
   const settled = spike.carPose()!;
   const loads = spike.wheelPoses().map(({ loadNewtons }) => loadNewtons ?? 0);
   for (let tick = 0; tick < HANDLING_STILL_STEPS; tick++) {
@@ -633,8 +620,8 @@ const staticAxleShares = ({ model }: ParkedCar): number[] => {
 };
 
 /** From rest at full throttle to the top launch speed, then on the full brake to a stop, timing every step. */
-const launchOf = (car: ParkedCar, contact: ContactModelName, surface: SurfaceKind) => {
-  const spike = flatSpike(car, contact, surface);
+const launchOf = (car: ParkedCar, contact: ContactModelName) => {
+  const spike = flatSpike(car, contact);
   const reachedAt: (number | undefined)[] = LAUNCH_SPEEDS.map(() => undefined);
   let steps = 0;
   let realMs = 0;
@@ -672,8 +659,8 @@ const launchOf = (car: ParkedCar, contact: ContactModelName, surface: SurfaceKin
 };
 
 /** Brings the car to the cruising speed, holds the lock and the speed, and reads the steady turn's last seconds. */
-const turnOf = (car: ParkedCar, contact: ContactModelName, surface: SurfaceKind, lock: number) => {
-  const spike = flatSpike(car, contact, surface);
+const turnOf = (car: ParkedCar, contact: ContactModelName, lock: number) => {
+  const spike = flatSpike(car, contact);
   const throttleFor = (current: number) => Math.min(1, Math.max(0.05, CRUISE_SPEED - current + 0.4));
   for (let tick = 0; tick < LAUNCH_STEPS_MAX && spike.carPose()!.speed < CRUISE_SPEED; tick++) {
     spike.driveInput = { ...IDLE_INPUT, throttle: 1 };
@@ -714,24 +701,15 @@ const tipThresholdG = ({ model }: ParkedCar): number => {
 const sharesText = (shares: readonly number[]): string => shares.map((share) => hundredthsText(share)).join(' / ');
 const secondsText = (seconds: number | undefined): string => (seconds === undefined ? '-' : hundredthsText(seconds));
 
-interface HandlingCell {
-  readonly contact: ContactModelName;
-  readonly surface: SurfaceKind;
-}
-
-const HANDLING_CELLS: readonly HandlingCell[] = HANDLING_CONTACTS.flatMap((contact) =>
-  HANDLING_SURFACES.map((surface) => ({ contact, surface })),
-);
-
-/** The canned lap as `layoutCar` drives it, replayed in every handling cell: each run's table row and final pose. */
+/** The canned lap as `layoutCar` drives it, replayed on every handling model: each run's table row and final pose. */
 const lapRows = (layoutCar: LayoutCar): { row: string; final: CarPose }[] => {
-  const lap = cannedLap(layoutCar, CANNED_SURFACE);
-  return HANDLING_CELLS.map(({ contact, surface }) => {
-    const run = replay(layoutCar.car, lap, contact, surface);
+  const lap = cannedLap(layoutCar);
+  return HANDLING_CONTACTS.map((contact) => {
+    const run = replay(layoutCar.car, lap, contact);
     return {
       final: run.final,
       row:
-        `| ${layoutCar.car.blueprint} | ${contact} | ${surface} | ${endOf(run)} | ` +
+        `| ${layoutCar.car.blueprint} | ${contact} | ${endOf(run)} | ` +
         `${decimalText(run.progress)} m | ${run.stretch} | ${countText(run.flips)} | ${countText(run.launches)} |`,
     };
   });
@@ -741,17 +719,17 @@ const turnText = (turn: ReturnType<typeof turnOf>): string =>
   `${decimalText(turn.speed)}, ${decimalText(turn.radius)} m, ${hundredthsText(turn.lateralG)}, ` +
   `${countText(turn.lifted)}, ${decimalText(turn.tilt)}°${turn.flipped ? ', flipped' : ''}`;
 
-/** One build's row of the handling comparison; its step time as a multiple of the reference's in the same cell. */
+/** One build's row of the handling comparison; its step time as a multiple of the reference's on the same model. */
 const handlingRow = (
   car: ParkedCar,
-  { contact, surface }: HandlingCell,
+  contact: ContactModelName,
   launch: ReturnType<typeof launchOf>,
   referenceStepMs: number,
 ): string => {
-  const rest = restOf(car, contact, surface);
-  const turns = TURN_LOCKS.map((lock) => turnText(turnOf(car, contact, surface, lock)));
+  const rest = restOf(car, contact);
+  const turns = TURN_LOCKS.map((lock) => turnText(turnOf(car, contact, lock)));
   return (
-    `| ${car.blueprint} | ${contact} | ${surface} | ${sharesText(rest.axleShares)} | ` +
+    `| ${car.blueprint} | ${contact} | ${sharesText(rest.axleShares)} | ` +
     `${decimalText(rest.tilt)}° | ${hundredthsText(rest.drift)} m | ${launch.reachedAt.map(secondsText).join(' / ')} | ` +
     `${decimalText(launch.brakeFrom)}, ${decimalText(launch.brakeMetres)} m, ${hundredthsText(launch.brakeSeconds)} s | ` +
     `${turns.join(' | ')} | ${hundredthsText(launch.stepMs / referenceStepMs)}x |`
@@ -780,22 +758,22 @@ sweepGroup('drive spike matrix', () => {
           `tips at ${hundredthsText(tipThresholdG(car))} g, equal-spring axle shares ${sharesText(staticAxleShares(car))}`,
       ),
       '',
-      '| Build | Model | Surface | Axle loads at rest | Tilt at rest | Drift over 3 s | 0-5 / 0-9 m/s s | Brake from, m, s | Half lock: m/s, radius, g, wheels off, tilt | Full lock: m/s, radius, g, wheels off, tilt | Step time against the reference |',
-      '|---|---|---|---|---|---|---|---|---|---|---|',
+      '| Build | Model | Axle loads at rest | Tilt at rest | Drift over 3 s | 0-5 / 0-9 m/s s | Brake from, m, s | Half lock: m/s, radius, g, wheels off, tilt | Full lock: m/s, radius, g, wheels off, tilt | Step time against the reference |',
+      '|---|---|---|---|---|---|---|---|---|---|',
     ];
-    for (const cell of HANDLING_CELLS) {
-      // The reference first in every cell, so a build's step time is set against one taken in the same conditions.
-      const referenceLaunch = launchOf(reference.car, cell.contact, cell.surface);
+    for (const contact of HANDLING_CONTACTS) {
+      // The reference first on every model, so a build's step time is set against one taken in the same conditions.
+      const referenceLaunch = launchOf(reference.car, contact);
       for (const { car } of builds) {
-        const launch = car === reference.car ? referenceLaunch : launchOf(car, cell.contact, cell.surface);
-        report.push(handlingRow(car, cell, launch, referenceLaunch.stepMs));
+        const launch = car === reference.car ? referenceLaunch : launchOf(car, contact);
+        report.push(handlingRow(car, contact, launch, referenceLaunch.stepMs));
       }
     }
     const laps = builds.flatMap(lapRows);
     report.push(
       '',
-      '| Build | Model | Surface | End | Along the route | Feature | Flips | Launches |',
-      '|---|---|---|---|---|---|---|---|',
+      '| Build | Model | End | Along the route | Feature | Flips | Launches |',
+      '|---|---|---|---|---|---|---|',
       ...laps.map(({ row }) => row),
     );
     for (const { row, final } of laps) {
@@ -804,37 +782,32 @@ sweepGroup('drive spike matrix', () => {
     process.stdout.write(`${report.join('\n')}\n`);
   });
 
-  it('replays one lap on every contact model and surface over the fixture track, and prices a parked street', () => {
+  it('replays one lap on every contact model over the fixture track, and prices a parked street', () => {
     const fixture = fixtureOf();
     ({ source } = fixture);
     const { lap, driver } = lapToReplay(fixture.layoutCars);
 
-    const rows = new Map<string, { contact: ContactModelName; surface: SurfaceKind; run: CellRun }>();
-    for (const contact of CONTACT_MODEL_NAMES) {
-      for (const surface of SURFACE_KINDS) {
-        rows.set(`${contact} ${surface}`, { contact, surface, run: replay(driver, lap, contact, surface) });
-      }
-    }
-    const reference = rows.get(`${lap.recorded.model} ${lap.recorded.surface}`)!.run;
+    const rows = new Map(CONTACT_MODEL_NAMES.map((contact) => [contact as string, replay(driver, lap, contact)]));
+    const reference = rows.get(lap.recorded.model)!;
     const report = [
       `Lap: ${driver.blueprint}, ${countText(lap.steps.length)} steps, route ${decimalText(routeLength)} m`,
-      '| Model | Surface | End | Along the route | Feature | Final (x, z) | Diverged from the recording | Flips | Steps inverted | Launches | Step ms mean / max / max rebuilding |',
-      '|---|---|---|---|---|---|---|---|---|---|---|',
+      '| Model | End | Along the route | Feature | Final (x, z) | Diverged from the recording | Flips | Steps inverted | Launches | Step ms mean / max / max rebuilding |',
+      '|---|---|---|---|---|---|---|---|---|---|',
     ];
-    for (const [cell, { contact, surface, run }] of rows) {
+    for (const [contact, run] of rows) {
       const off = Math.hypot(
         run.final.position.x - reference.final.position.x,
         run.final.position.y - reference.final.position.y,
         run.final.position.z - reference.final.position.z,
       );
       report.push(
-        `| ${contact} | ${surface} | ${endOf(run)} | ${decimalText(run.progress)} m | ${run.stretch} | ` +
+        `| ${contact} | ${endOf(run)} | ${decimalText(run.progress)} m | ${run.stretch} | ` +
           `(${decimalText(run.final.position.x)}, ${decimalText(run.final.position.z)}) | ` +
           `${decimalText(off)} m, ${countText(Math.round(headingDegrees(reference.final, run.final)))}° | ` +
           `${countText(run.flips)} | ${countText(run.invertedSteps)} | ${countText(run.launches)} | ` +
           `${hundredthsText(run.meanMs)} / ${hundredthsText(run.maxMs)} / ${hundredthsText(run.rebuildMaxMs)} |`,
       );
-      expect(Number.isFinite(run.final.position.x + run.final.position.y + run.final.position.z), cell).toBe(true);
+      expect(Number.isFinite(run.final.position.x + run.final.position.y + run.final.position.z), contact).toBe(true);
     }
 
     const builds = fixture.layoutCars.map(({ car }) => car);
@@ -860,20 +833,18 @@ sweepGroup('drive spike matrix', () => {
     const columns = spreadOf(generateCourseColumns());
     const report = [
       `${car.blueprint}; a column takes ${hundredthsText(columns.median)} / ${hundredthsText(columns.max)} ms median / max to generate`,
-      '| Course | Model | Surface | m/s | End | Held | Rebuilds/s | Rebuild against slow, median / max | Step against slow, median / max | Rebuild in steps | Least ahead of nose | Wheels off | Launches, longest air | Pitch / roll | Flips | Highest |',
-      '|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|',
+      '| Course | Model | m/s | End | Held | Rebuilds/s | Rebuild against slow, median / max | Step against slow, median / max | Rebuild in steps | Least ahead of nose | Wheels off | Launches, longest air | Pitch / roll | Flips | Highest |',
+      '|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|',
     ];
     for (const [name, course] of Object.entries(COURSES)) {
       for (const contact of SPEED_CONTACTS) {
-        for (const surface of SURFACE_KINDS) {
-          const runs = SPEEDS.map((target) => driveAtSpeed(car, course, { contact, surface }, target));
-          runs.forEach((run, index) => {
-            const cell = `${name} | ${contact} | ${surface} | ${countText(SPEEDS[index]!)}`;
-            report.push(`| ${cell} | ${speedRow(run, runs[0]!)} |`);
-            const { x, y, z } = run.final.position;
-            expect(Number.isFinite(x + y + z), cell).toBe(true);
-          });
-        }
+        const runs = SPEEDS.map((target) => driveAtSpeed(car, course, contact, target));
+        runs.forEach((run, index) => {
+          const cell = `${name} | ${contact} | ${countText(SPEEDS[index]!)}`;
+          report.push(`| ${cell} | ${speedRow(run, runs[0]!)} |`);
+          const { x, y, z } = run.final.position;
+          expect(Number.isFinite(x + y + z), cell).toBe(true);
+        });
       }
     }
     process.stdout.write(`${report.join('\n')}\n`);

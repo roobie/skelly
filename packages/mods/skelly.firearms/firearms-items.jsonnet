@@ -2,10 +2,11 @@ local lights = import 'tools/jsonnet/lib/lights.libsonnet';
 
 // Fired cases and hulls pile up in the thousands and scatter where they land. A case with a sound family rings on
 // whatever it lands on; a hull's thud is the gun's case-drop sound.
-local spentCase(id, name, weight, description, model, soundsLike=null) = {
+local spentCase(id, name, weight, description, model, soundsLike=null, buoyancy=null) = {
   id: id,
   name: name,
   category: 'material',
+  [if buoyancy != null then 'buoyancy']: buoyancy,
   weight: weight,
   size: [1, 1],
   stack: 10000,
@@ -21,6 +22,7 @@ local spentCase(id, name, weight, description, model, soundsLike=null) = {
       id: 'ammo_can',
       name: 'Ammo can',
       category: 'bag',
+      buoyancy: 'metal',
       model: 'ammo_can',
       size: [3, 2],
       description: 'A steel ammunition can with a hinged lid.',
@@ -36,6 +38,7 @@ local spentCase(id, name, weight, description, model, soundsLike=null) = {
       'A fired 5.56×45 case.',
       'case_5_d_56x45',
       'brass_case',
+      'metal',
     ),
     spentCase(
       'spent_case_7_d_62x39',
@@ -44,6 +47,7 @@ local spentCase(id, name, weight, description, model, soundsLike=null) = {
       'A fired 7.62×39 case.',
       'case_7_d_62x39',
       'brass_case',
+      'metal',
     ),
     {
       id: 'shell_12_gauge_00_buck',
@@ -107,6 +111,7 @@ local spentCase(id, name, weight, description, model, soundsLike=null) = {
       "id": "scrap_foregrip",
       "name": "Scrap foregrip",
       "category": "weapon",
+      "buoyancy": "wood",
       "size": [1, 2],
       "model": "scrap_foregrip",
       "description": "A rough grip made from a wood offcut and rubber.",

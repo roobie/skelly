@@ -33,6 +33,7 @@ export const TEMPORAL_FIELDS = [
   { path: 'look[].mobActors.hearingGazeJitter.cyclesPerSimSecond', clock: 'Sim', unit: 'PerSecond', dimension: 'rate' },
   { path: 'powerTuning[].tickSimSeconds', clock: 'Sim', unit: 'Seconds', dimension: 'duration' },
   { path: 'supportTuning[].suffocationDamagePerSimSecond', clock: 'Sim', unit: 'PerSecond', dimension: 'rate' },
+  { path: 'blocks[].liquid.verticalMetresPerSimSecond', clock: 'Sim', unit: 'PerSecond', dimension: 'rate' },
   {
     path: 'supportTuning[].buriedVignette.pulsePeriodRealSeconds',
     clock: 'Real',
@@ -105,6 +106,7 @@ export const TEMPORAL_FIELDS = [
   { path: 'scenarios.waves.roster[].unlockGameHours', clock: 'Game', unit: 'Hours', dimension: 'duration' },
   { path: 'templates.decals[].variants[].ageingGameHours', clock: 'Game', unit: 'Hours', dimension: 'duration' },
   { path: 'mapPieces.decals[].variants[].ageingGameHours', clock: 'Game', unit: 'Hours', dimension: 'duration' },
+  { path: 'mapPieces.palette.*.spill.damagePerSimSecond', clock: 'Sim', unit: 'PerSecond', dimension: 'rate' },
   { path: 'items.container.pockets[].handlingSimSeconds', clock: 'Sim', unit: 'Seconds', dimension: 'duration' },
   { path: 'items.vehicle.cargoSpace.handlingSimSeconds', clock: 'Sim', unit: 'Seconds', dimension: 'duration' },
   { path: 'items.vehicle.service.durationSimSeconds', clock: 'Sim', unit: 'Seconds', dimension: 'duration' },
@@ -324,6 +326,7 @@ export const TEMPORAL_FIELDS = [
   { path: 'player.stanceChange.prone.crouching', clock: 'Sim', unit: 'Seconds', dimension: 'duration' },
   { path: 'player.lean.enterSimSeconds', clock: 'Sim', unit: 'Seconds', dimension: 'duration' },
   { path: 'player.lean.returnSimSeconds', clock: 'Sim', unit: 'Seconds', dimension: 'duration' },
+  { path: 'body[].sharpGround.quietSimSeconds', clock: 'Sim', unit: 'Seconds', dimension: 'duration' },
   { path: 'senses.vocalNoiseLifetimeSimSeconds', clock: 'Sim', unit: 'Seconds', dimension: 'duration' },
   { path: 'senses.light.throwChargeSimSeconds', clock: 'Sim', unit: 'Seconds', dimension: 'duration' },
   { path: 'senses.light.throwMinimumHoldSimSeconds', clock: 'Sim', unit: 'Seconds', dimension: 'duration' },

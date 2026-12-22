@@ -31,6 +31,7 @@ function slab(thickness: number): MeshData {
     colors: new Uint8Array(count * 3).fill(255),
     patterns: new Uint8Array(count),
     weatherable: new Uint8Array(count),
+    blend: new Uint8Array(count * 4),
     occlusion: new Uint8Array(count).fill(255),
     weathering: new Float32Array(count * 2),
   };

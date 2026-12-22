@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { writeHash } from '../../src/hashState.ts';
+import { minimumViewRadiusM } from './gameUrl.mjs';
 
 /** @import { Page } from 'playwright' */
 /**
@@ -123,7 +124,7 @@ const startupContentPacks = async (page, url) => {
  * @param {(queryAndHash: string) => string} urlFor
  */
 export const assertOptInModIdentity = async (page, urlFor) => {
-  const hash = { seed: 1, radius: 64, post: false, sunshadow: false, torchshadow: false };
+  const hash = { seed: 1, radius: minimumViewRadiusM, post: false, sunshadow: false, torchshadow: false };
   const selected = await startupContentPacks(
     page,
     urlFor(`mods=${OPT_IN_MOD}&save-test=1#${writeHash({ ...hash, debug: true, save: true })}`),
@@ -142,11 +143,11 @@ export const assertFixtureMods = async (page, fixture) => {
   const [actor] = fixture.actors;
   assert(item && actor, 'the fixture mod adds an item and an actor');
   const actual = await page.evaluate(
-    ({ itemId, zombieId: actorId }) => {
+    ({ itemId, actorId }) => {
       const { registry } = globalThis.skellyPlayTest.engine;
       return { item: registry.items.get(itemId), speed: registry.actors.get(actorId)?.speed };
     },
-    { itemId: item.id, zombieId: actor.id },
+    { itemId: item.id, actorId: actor.id },
   );
   assert.equal(actual.item?.name, item.name, 'the URL definition reaches the running registry');
   assert.deepEqual(actual.speed, actor.speed, 'the selected mod reaches the running world');

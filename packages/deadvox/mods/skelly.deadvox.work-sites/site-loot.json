@@ -149,6 +149,11 @@
           "weight": 3
         },
         {
+          "id": "diesel_can",
+          "item": "diesel_can",
+          "weight": 3
+        },
+        {
           "id": "gas_canister",
           "item": "gas_canister",
           "weight": 3
@@ -380,6 +385,86 @@
       ],
       "id": "site_lab_stock",
       "rolls": [1, 3]
+    },
+    {
+      "entries": [
+        {
+          "id": "regional_map",
+          "item": "regional_map",
+          "weight": 4
+        },
+        {
+          "id": "compass",
+          "item": "compass",
+          "weight": 1
+        },
+        {
+          "id": "field_manual",
+          "item": "field_manual",
+          "weight": 1
+        },
+        {
+          "id": "dead_desk_lamp",
+          "item": "dead_desk_lamp",
+          "weight": 1
+        },
+        {
+          "id": "broken_clock",
+          "item": "broken_clock",
+          "weight": 1
+        },
+        {
+          "id": "broken_table_fan",
+          "item": "broken_table_fan",
+          "weight": 1
+        },
+        {
+          "id": "broken_toaster",
+          "item": "broken_toaster",
+          "weight": 1
+        },
+        {
+          "count": [1, 3],
+          "id": "fuse",
+          "item": "fuse",
+          "weight": 1
+        },
+        {
+          "count": [1, 3],
+          "id": "copper_wire",
+          "item": "copper_wire",
+          "weight": 1
+        },
+        {
+          "id": "electrical_tape",
+          "item": "electrical_tape",
+          "weight": 1
+        },
+        {
+          "count": [1, 4],
+          "id": "aa_battery",
+          "item": "aa_battery",
+          "weight": 2
+        },
+        {
+          "count": [1, 2],
+          "id": "rechargeable_aa_battery",
+          "item": "rechargeable_aa_battery",
+          "weight": 1
+        },
+        {
+          "id": "glowstick",
+          "item": "glowstick",
+          "weight": 0.5
+        },
+        {
+          "id": "nothing",
+          "nothing": true,
+          "weight": 4
+        }
+      ],
+      "id": "site_survey_stock",
+      "rolls": [1, 2]
     },
     {
       "entries": [

@@ -22,8 +22,8 @@ import {
 } from '@skelly/engine/pose';
 import {
   ACTIVE_ACTOR_RATE,
+  type AcidDisk,
   type AcidGlobState,
-  type AcidPuddleState,
   type Actor,
   BACKGROUND_ACTOR_RATE,
   type BlockJolt,
@@ -41,6 +41,7 @@ import {
   type BlockEntity,
   type Body,
   type LampReachCache,
+  type Obstacles,
   type PoweredLight,
   raycast,
   type SitePower,
@@ -91,8 +92,8 @@ import { createNightVisionFlareUpdate } from './nightVisionFlare.ts';
 import { clearOwnCamera } from './ownCamera.ts';
 import { FLAT_GROUND, type PileGround, PileMeshes } from './piles.ts';
 import { PlacementGhost } from './placementGhost.ts';
-import { PlantInstruments } from './plantInstruments.ts';
 import { type FigureSeat, PlayerMeshes } from './playerFigure.ts';
+import { PowerInstruments } from './powerInstruments.ts';
 import type { RagdollConfig } from './ragdoll.ts';
 import { PLAYER_SELF_MASK_LAYER } from './shadowFlags.ts';
 import { ShadowPrograms } from './shadowPrograms.ts';
@@ -218,7 +219,7 @@ export interface PlayWorldFrame {
   readonly entities: BlockEntities;
   readonly actors: EntityStore<Actor>;
   readonly acidGlobs: readonly Readonly<AcidGlobState>[];
-  readonly acidPuddles: readonly Readonly<AcidPuddleState>[];
+  readonly acidPuddles: readonly Readonly<AcidDisk>[];
   readonly castProjectiles: readonly Readonly<CastProjectileState>[];
   readonly frozen: boolean;
   readonly perceptionLabels: boolean;
@@ -307,6 +308,7 @@ export const createPlayView = (
     instrumentRead = () => undefined,
     lampReach,
     physicalSolid,
+    pointSolids,
     slopes,
     pileGround = FLAT_GROUND,
     restingGround,
@@ -330,6 +332,8 @@ export const createPlayView = (
     lampReach?: LampReachCache;
     /** The session's physical query, with parked vehicles, for everything the view drops, collides or occludes. */
     physicalSolid: (x: number, y: number, z: number) => boolean;
+    /** What keeps the own camera off a wall: whole cells, and the boxes that fill only part of a cell. */
+    pointSolids: Obstacles;
     /** The session's slopes, which the own camera keeps above as the eye does; none while slopes are off. */
     slopes?: SlopeAt;
     /** The ground the session rests piles on. */
@@ -429,7 +433,7 @@ export const createPlayView = (
   const impactEffects = new ImpactEffects(s, targetCell);
   const blastFlashes = new BlastFlashes();
   const leverProps = new LeverProps(s, gravityMetresPerSimSecondSquared, physicalSolid);
-  const acidEffects = new AcidEffects(s, gravityMetresPerSimSecondSquared, config.seed);
+  const acidEffects = new AcidEffects(s, gravityMetresPerSimSecondSquared, config.seed, meshes);
   const castShots = new CastShots(s, (shot) => registry.abilities.get(shot.abilityId)!.projectile);
   const lightTuning = claimed(registry.senses, 'player')!.light;
   const flashlight = new Flashlight(
@@ -520,7 +524,7 @@ export const createPlayView = (
   );
   const pieceFalls = engine.entities.falls.reader();
   const terrainFalls = engine.simulationWorld.falls.reader();
-  const instruments = new PlantInstruments(s, claimed(registry.inventory, 'player')!.conditionBands, meshes);
+  const instruments = new PowerInstruments(s, claimed(registry.inventory, 'player')!.conditionBands, meshes);
   const corpses = new CorpseFigures(s, registry, models, { reveal: meshes, ground: restingGround });
   const carriedPiece = new CarriedPiece(
     inventory.entities,
@@ -593,6 +597,8 @@ export const createPlayView = (
       ? new MobActorMeshes(s, 64 + reachTuning(registry).deadBodies.capacity, {
           ...corpseBudget(ragdoll, config.ragdollSweep, graphics.mobActors.maxCorpses, look.mobActors),
           savedBodies: inventory.deadBodies,
+          wardrobe: { inventory, models },
+          hideWorn: config.hideCrowdWear === true,
           ragdoll: { ...ragdoll, downedDriftMetres: reachTuning(registry).deadBodies.driftMetres },
           handlingReachMetres: reachTuning(registry).reachMetres,
           gravityMetresPerSimSecondSquared,
@@ -696,7 +702,9 @@ export const createPlayView = (
           camera,
           padMetres: graphics.cameraWallPadMetres,
           blockSize: s,
-          isSolid: physicalSolid,
+          isSolid: pointSolids.isSolid,
+          partial: pointSolids.partial,
+          vehicles: pointSolids.vehicles,
           slopes,
         });
   };
