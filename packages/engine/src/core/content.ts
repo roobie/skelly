@@ -96,7 +96,7 @@ import {
   type SiteLayoutDef,
   type TemplateDef,
 } from './schema.ts';
-import { startIssues } from './startIssues.ts';
+import { rivalDefaultStarts, startRowIssues } from './startIssues.ts';
 import { stowageSlot } from './stowage.ts';
 import { ownershipShapeIssues } from './templateOwnership.ts';
 import {
@@ -277,8 +277,45 @@ const fileIssues = (file: ContentFile): [string, string][] => {
 export const schemaIssues = (source: string, issues: readonly Issue[]): ContentIssue[] =>
   issues.flatMap(flatten).map((issue) => ({ source, path: formatPath(issue), message: messageOf(issue) }));
 
+interface ParsedFile {
+  readonly file?: ContentFile;
+  readonly issues: readonly ContentIssue[];
+}
+
+/**
+ * The documents a run has parsed, for one that builds a registry for each of several selections over the same ones.
+ * A shared file's rows are then the same objects in every registry, so it is parsed once and `RegistryReadMemo`
+ * compares its rows by identity. The rows are frozen, because a write to one would reach every other selection.
+ */
+export type ParsedFiles = WeakMap<object, ParsedFile & { readonly source: string }>;
+export const parsedFiles = (): ParsedFiles => new WeakMap();
+
+const deepFreeze = (value: unknown): void => {
+  if (typeof value === 'object' && value !== null && !ArrayBuffer.isView(value) && !Object.isFrozen(value)) {
+    Object.freeze(value);
+    for (const item of Object.values(value)) {
+      deepFreeze(item);
+    }
+  }
+};
+
+const sharedParse = (content: ContentSource, parsed: ParsedFiles | undefined): ParsedFile => {
+  const { source, data } = content;
+  if (!(parsed && isObject(data))) {
+    return parseContent(content);
+  }
+  const known = parsed.get(data);
+  if (known?.source === source) {
+    return known;
+  }
+  const fresh = parseContent(content);
+  deepFreeze(fresh.file);
+  parsed.set(data, { ...fresh, source });
+  return fresh;
+};
+
 /** Parses one authored content file into its runtime representation. */
-const parseContent = ({ source, data }: ContentSource): { file?: ContentFile; issues: ContentIssue[] } => {
+const parseContent = ({ source, data }: ContentSource): ParsedFile => {
   if (!isObject(data)) {
     return { issues: [{ source, path: '', message: `expected an object with any of: ${SECTIONS.join(', ')}` }] };
   }
@@ -291,7 +328,7 @@ const parseContent = ({ source, data }: ContentSource): { file?: ContentFile; is
 };
 
 /** Checks one content file on its own. An empty list means the file is usable. */
-export const validateContent = (source: ContentSource): ContentIssue[] => parseContent(source).issues;
+export const validateContent = (source: ContentSource): ContentIssue[] => [...parseContent(source).issues];
 
 // ---- merging ----
 
@@ -2115,8 +2152,11 @@ const checkTemplateSpace = (registry: Registry, template: TemplateDef, report: R
  * Whether a template's walls, doors, ground loot, spawns and declared access fit its geometry. A template that does
  * not resolve or compile is left to `checkTemplateSpace`.
  */
-const templateFitIssues = (registry: Registry): { section: 'templates'; id: string; path: string; message: string }[] =>
-  [...registry.templates.values()].flatMap((template) => {
+const templateFitIssues = (
+  registry: Registry,
+  templates: readonly TemplateDef[],
+): { section: 'templates'; id: string; path: string; message: string }[] =>
+  templates.flatMap((template) => {
     const issues = floorCourseWallIssues(registry, template);
     const compiled = compiledIfSound(registry, template);
     if (compiled) {
@@ -3153,24 +3193,22 @@ const checkScenarioPopulation = (registry: Registry, scenario: ScenarioDef, repo
   }
 };
 
-const checkScenarios = (registry: Registry, report: Report): void => {
-  for (const scenario of registry.scenarios.values()) {
-    checkScenarioPopulation(registry, scenario, report);
-    for (const [path, message] of scenario.kind === 'assembledCity'
-      ? scenarioPlanIssues(registry, scenario)
-      : composedSiteIssues(registry, scenario)) {
-      report('scenarios', scenario.id, path, message);
-    }
-    if (!registry.body.has(scenario.body)) {
-      report('scenarios', scenario.id, '.body', `no body tuning "${scenario.body}"`);
-    }
-    if (!registry.compression.has(scenario.compression)) {
-      report('scenarios', scenario.id, '.compression', `no compression tuning "${scenario.compression}"`);
-    }
-    checkEventRules(registry, scenario, report);
-    if (registry.layouts.has(scenario.id) || ['city', 'forest', 'weatheringTest'].includes(scenario.id)) {
-      report('scenarios', scenario.id, '.id', 'scenario id collides with another site selector');
-    }
+const checkScenario = (registry: Registry, scenario: ScenarioDef, report: Report): void => {
+  checkScenarioPopulation(registry, scenario, report);
+  for (const [path, message] of scenario.kind === 'assembledCity'
+    ? scenarioPlanIssues(registry, scenario)
+    : composedSiteIssues(registry, scenario)) {
+    report('scenarios', scenario.id, path, message);
+  }
+  if (!registry.body.has(scenario.body)) {
+    report('scenarios', scenario.id, '.body', `no body tuning "${scenario.body}"`);
+  }
+  if (!registry.compression.has(scenario.compression)) {
+    report('scenarios', scenario.id, '.compression', `no compression tuning "${scenario.compression}"`);
+  }
+  checkEventRules(registry, scenario, report);
+  if (registry.layouts.has(scenario.id) || ['city', 'forest', 'weatheringTest'].includes(scenario.id)) {
+    report('scenarios', scenario.id, '.id', 'scenario id collides with another site selector');
   }
 };
 
@@ -3739,9 +3777,30 @@ const checkAbilities = (registry: Registry, report: Report): void => {
   }
 };
 
-const checkStarts = (registry: Registry, report: Report): void => {
-  for (const { id, path, message } of startIssues(registry)) {
-    report('starts', id, path, message);
+/** A check of one thing in a registry, computed again only where a selection changed what it reads. */
+type Reused = (id: string, check: (reading: Registry, note: Report) => void) => void;
+
+// Sites and starts are checked row by row, so a selection that adds one walks that one and the rows it touches.
+const checkSites = (registry: Registry, reused: Reused): void => {
+  for (const id of registry.layouts.keys()) {
+    reused(`checkLayoutReferences:${id}`, (reading, note) =>
+      checkLayoutReferences(reading.layouts.get(id)!, reading, note),
+    );
+  }
+  for (const id of registry.scenarios.keys()) {
+    reused(`checkScenarios:${id}`, (reading, note) => checkScenario(reading, reading.scenarios.get(id)!, note));
+  }
+};
+
+const checkStarts = (registry: Registry, reused: Reused): void => {
+  const rivals = rivalDefaultStarts(registry);
+  for (const startId of registry.starts.keys()) {
+    const rival = rivals.has(startId);
+    reused(`checkStarts:${startId}:${rival}`, (reading, note) => {
+      for (const { id, path, message } of startRowIssues(reading, reading.starts.get(startId)!, rival)) {
+        note('starts', id, path, message);
+      }
+    });
   }
 };
 
@@ -3754,7 +3813,7 @@ const referenceIssues = (registry: Registry, origins: Map<string, Origin>, reuse
     issues.push({ source: origin.source, path: `${origin.path}${rest}`, message });
   };
   // The dearest checks are reused across selections that read alike; see `AuthoringReuse`.
-  const reused = (id: string, check: (reading: Registry, note: Report) => void): void => {
+  const reused: Reused = (id, check) => {
     if (!reuse) {
       check(registry, report);
       return;
@@ -3819,16 +3878,11 @@ const referenceIssues = (registry: Registry, origins: Map<string, Origin>, reuse
   checkActionSounds(registry, report);
   checkHumSounds(registry, report);
   checkCatalogueRows(registry, report);
-  reused('checkLayoutReferences', (reading, note) => {
-    for (const layout of reading.layouts.values()) {
-      checkLayoutReferences(layout, reading, note);
-    }
-  });
-  reused('checkScenarios', checkScenarios);
+  checkSites(registry, reused);
   checkCoverSurfaces(registry, report);
   checkCoverProfileReferences(registry, report);
   checkAbilities(registry, report);
-  reused('checkStarts', checkStarts);
+  checkStarts(registry, reused);
   checkAttributeNames(registry, report);
   for (const { section, id, path, message } of cityBenchmarkIssues(registry)) {
     report(section, id, path, message);
@@ -3973,7 +4027,11 @@ export const authoringIssues = (registry: Registry, { reuse }: { reuse?: Authori
   const reused = <T>(id: string, check: (reading: Registry) => T): T =>
     reuse ? reuse.run(registry, id, check) : check(registry);
   return [
-    ...reused('templateFit', templateFitIssues),
+    ...[...registry.templates.keys()].flatMap((templateId) =>
+      reused(`templateFit:${templateId}`, (reading) =>
+        templateFitIssues(reading, [reading.templates.get(templateId)!]),
+      ),
+    ),
     ...mapKitFitIssues(registry, reuse),
     ...reused('scenarioFit', (reading) =>
       [...reading.scenarios.values()].flatMap((scenario) =>
@@ -4007,7 +4065,13 @@ export const buildRegistry = (
     bundle,
     modsSelected = false,
     reuse,
-  }: { bundle?: BundleAdmission | undefined; modsSelected?: boolean; reuse?: AuthoringReuse } = {},
+    parsed: shared,
+  }: {
+    bundle?: BundleAdmission | undefined;
+    modsSelected?: boolean;
+    reuse?: AuthoringReuse;
+    parsed?: ParsedFiles;
+  } = {},
 ): {
   registry: Registry;
   issues: ContentIssue[];
@@ -4018,7 +4082,7 @@ export const buildRegistry = (
   const issues: ContentIssue[] = [];
   let files: { source: string; file: ContentFile }[] = [];
   for (const src of sources) {
-    const parsed = parseContent(src);
+    const parsed = sharedParse(src, shared);
     issues.push(...parsed.issues);
     if (parsed.issues.length === 0 && parsed.file) {
       files.push({ source: src.source, file: parsed.file });
