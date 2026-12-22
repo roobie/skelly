@@ -790,7 +790,7 @@ describe('an automatic box as a selector', () => {
     for (let tick = 0; tick < 10 / STEP; tick++) {
       reading = powertrain.step(THROTTLE, unmoved(rolling(0), ahead()));
     }
-    expect(reading.stalled).toBe(false);
+    expect(reading.stopped).toBe(false);
     expect(reading.torques.every((torque) => torque > 0)).toBe(true);
   });
 });
@@ -956,7 +956,7 @@ describe('a manual box', () => {
       const reading = powertrain.step(THROTTLE, unmoved(rolling(metresPerSecond), ahead()));
       const force = reading.torques.reduce((sum, torque) => sum + torque / WHEEL_RADIUS, 0);
       metresPerSecond += (force / massKg) * STEP;
-      stalled ||= reading.stalled;
+      stalled ||= reading.stopped;
     }
     expect(stalled).toBe(false);
     expect(metresPerSecond).toBeGreaterThan(5);
@@ -1023,7 +1023,7 @@ describe('a manual box', () => {
       expect(held(powertrain, THROTTLE, speedFor(peakRevs * 1.1), PastShift).clutchEngagement, 'in second').toBe(1);
       expect(held(manual(), LIFTED, 0, 1).clutchEngagement, 'stopped in gear').toBe(0);
       expect(held(manual(), THROTTLE, 0, 2 * MANUAL.slipSimSeconds)).toMatchObject({
-        stalled: true,
+        stopped: true,
         clutchEngagement: 0,
       });
     });
@@ -1040,26 +1040,64 @@ describe('a manual box', () => {
     const powertrain = manual();
     powertrain.shift(TOP_GEAR, rolling(0));
     const slipping = held(powertrain, THROTTLE, 0, MANUAL.shiftSimSeconds + MANUAL.slipSimSeconds / 2);
-    expect(slipping.stalled).toBe(false);
+    expect(slipping.stopped).toBe(false);
     expect(slipping.torques.every((torque) => torque > 0)).toBe(true);
     const stalled = held(powertrain, THROTTLE, 0, MANUAL.slipSimSeconds);
-    expect(stalled).toMatchObject({ stalled: true, revs: 0, torques: [0, 0] });
+    expect(stalled).toMatchObject({ stopped: true, revs: 0, torques: [0, 0] });
   });
 
   it('does not stall when the car stops in gear with the throttle closed', () => {
-    const { stalled, revs } = held(manual(), LIFTED, 0, 4 * MANUAL.slipSimSeconds);
-    expect(stalled).toBe(false);
+    const { stopped, revs } = held(manual(), LIFTED, 0, 4 * MANUAL.slipSimSeconds);
+    expect(stopped).toBe(false);
     expect(revs).toBe(ENGINE.idleRevs);
   });
 
   it('starts a stalled engine only once the starter has been held for its start time without a break', () => {
     const powertrain = manual();
     held(powertrain, THROTTLE, 0, 2 * MANUAL.slipSimSeconds);
-    expect(held(powertrain, THROTTLE, 0, 1).stalled, 'the throttle alone').toBe(true);
+    expect(held(powertrain, THROTTLE, 0, 1).stopped, 'the throttle alone').toBe(true);
     held(powertrain, STARTER, 0, ENGINE.startSimSeconds * 0.6);
     held(powertrain, LIFTED, 0, STEP);
-    expect(held(powertrain, STARTER, 0, ENGINE.startSimSeconds * 0.6).stalled, 'two short holds').toBe(true);
-    expect(held(powertrain, STARTER, 0, ENGINE.startSimSeconds).stalled, 'one full hold').toBe(false);
+    expect(held(powertrain, STARTER, 0, ENGINE.startSimSeconds * 0.6).stopped, 'two short holds').toBe(true);
+    expect(held(powertrain, STARTER, 0, ENGINE.startSimSeconds).stopped, 'one full hold').toBe(false);
     expect(held(powertrain, THROTTLE, 0, PastShift).torques.every((torque) => torque > 0)).toBe(true);
+  });
+});
+
+describe('the starter', () => {
+  const stoppedOne = (gearbox?: VehicleGearbox) => {
+    const plan = drivePlanOf(admitted(rearDrive([], gearbox ?? GEARBOX)))!;
+    return new Powertrain(plan, [0, 0], STEP, { running: false });
+  };
+  const held = (powertrain: Powertrain, demand: typeof THROTTLE, seconds: number) => {
+    let reading = powertrain.step(demand, unmoved(rolling(0), ahead()));
+    for (let tick = 1; tick < seconds / STEP; tick++) {
+      reading = powertrain.step(demand, unmoved(rolling(0), ahead()));
+    }
+    return reading;
+  };
+  const Past = 2 * ENGINE.startSimSeconds;
+
+  it('gets no drive from an automatic box with its engine stopped, and drive once it has started', () => {
+    const powertrain = stoppedOne();
+    expect(held(powertrain, THROTTLE, 1)).toMatchObject({ stopped: true, revs: 0, torques: [0, 0] });
+
+    held(powertrain, STARTER, Past);
+
+    const driving = held(powertrain, THROTTLE, STEP);
+    expect(driving.stopped).toBe(false);
+    expect(driving.torques.every((torque) => torque > 0)).toBe(true);
+  });
+
+  it('held on past a start leaves the engine running, and held afresh stops it', () => {
+    for (const gearbox of [GEARBOX, MANUAL]) {
+      const powertrain = stoppedOne(gearbox);
+      expect(held(powertrain, STARTER, 4 * Past).stopped, gearbox.shift).toBe(false);
+
+      held(powertrain, LIFTED, STEP);
+      expect(held(powertrain, STARTER, ENGINE.startSimSeconds / 2).stopped, gearbox.shift).toBe(false);
+      expect(held(powertrain, STARTER, ENGINE.startSimSeconds).stopped, gearbox.shift).toBe(true);
+      expect(held(powertrain, STARTER, 4 * Past).stopped, `${gearbox.shift} held on`).toBe(true);
+    }
   });
 });

@@ -54,15 +54,18 @@ export const driveRequest = (
 };
 
 /**
- * Gives the powertrain what the driver asks of it on this step alone: a gear, and the other range. A model calls it on
- * every step, before anything a held or sleeping body skips, because the ask is not repeated. `speeds` gives each
- * wheel's speed as the powertrain's step takes it, and is asked only when there is something to pass on.
+ * Gives the powertrain what a held or sleeping body must not lose: a gear and the other range, which are asked for on
+ * one step alone, and a starter let go. A model calls it on every step, before anything such a body skips. `speeds`
+ * gives each wheel's speed as the powertrain's step takes it, and is asked only when there is something to pass on.
  */
 export const passCommands = (
   powertrain: Powertrain | undefined,
-  { shift, changeRange }: DriveInput,
+  { shift, changeRange, starter }: DriveInput,
   speeds: () => readonly number[],
 ): void => {
+  if (!starter) {
+    powertrain?.releaseStarter();
+  }
   if (shift !== undefined) {
     powertrain?.shift(shift, speeds());
   }
@@ -73,12 +76,21 @@ export const passCommands = (
 
 /**
  * A model's last reading with the gear and the range the drive is in now: a model does not step the powertrain of a
- * build it holds still or lets sleep, which is when a driver changes range.
+ * build it holds still or lets sleep, which is when a driver changes range. A stopped engine reads as stopped even
+ * before the first step, so it is not taken for one running.
  */
 export const readingNow = (
   powertrain: Powertrain | undefined,
   last: DriveReading | undefined,
-): DriveReading | undefined => (powertrain && last ? { ...last, ...powertrain.selected } : last);
+): DriveReading | undefined => {
+  if (!powertrain) {
+    return last;
+  }
+  if (last) {
+    return { ...last, ...powertrain.selected };
+  }
+  return powertrain.stopped ? { ...powertrain.selected, revs: 0, stopped: true, torques: [] } : undefined;
+};
 
 /** Whether the build steers by driving a track on each side at its own speed. */
 export const steersByTracks = ({ wheels }: Wheels): boolean =>

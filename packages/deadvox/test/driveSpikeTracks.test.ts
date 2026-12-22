@@ -42,12 +42,14 @@ interface Trial {
   readonly input: Partial<DriveInput>;
   readonly seconds: number;
   readonly ground?: Ground;
+  readonly engineOff?: boolean;
 }
 
 /** The car settled on `ground`, then driven by `input` for `seconds`: where it began and ended, and how low it sank. */
-const drive = ({ car, contact, input, seconds, ground = FLAT }: Trial) => {
+const drive = ({ car, contact, input, seconds, ground = FLAT, engineOff = false }: Trial) => {
   const spike = new SpikeWorld({ api, source: sourceOf(ground), surface: 'voxels' });
-  spike.addCar(car.model, { ...car.placement, yaw: 0 }, LIFT_METRES, CONTACT_MODELS[contact]);
+  const add = engineOff ? spike.addStoppedCar : spike.addCar;
+  add.call(spike, car.model, { ...car.placement, yaw: 0 }, LIFT_METRES, CONTACT_MODELS[contact]);
   for (let tick = 0; tick < SETTLE_SECONDS / STEP_SECONDS; tick++) {
     spike.step();
   }
@@ -67,6 +69,17 @@ describe('a build that steers by its tracks turns where it stands', () => {
   const turnSeconds = 2;
   const turnedRadians = 0.3;
   const staysPutMetres = 0.3;
+  it('arcade: steer alone does not turn the build with its engine off', () => {
+    const { start, end } = drive({
+      car: tracked,
+      contact: 'arcade',
+      input: { steer: 1 },
+      seconds: turnSeconds,
+      engineOff: true,
+    });
+    expect(noseOf(start).angleTo(noseOf(end))).toBeLessThan(turnedRadians / 10);
+  });
+
   // The jointed probe's rigid wheels scrub the build along as it turns, so it is not held to standing still.
   const models: readonly ContactModelName[] = ['arcade', 'raycast'];
 

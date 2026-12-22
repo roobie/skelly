@@ -23,7 +23,7 @@ export interface DriveInput {
    * refuses at speed is gone like a refused shift.
    */
   readonly changeRange?: true;
-  /** Whether the starter is held, which starts a stalled engine. */
+  /** Whether the starter is held, which starts a stopped engine or stops a running one. */
   readonly starter: boolean;
 }
 

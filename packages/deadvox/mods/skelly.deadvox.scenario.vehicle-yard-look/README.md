@@ -10,6 +10,8 @@ read_if:
 Open the [start](/?start-mod=skelly.deadvox.scenario.vehicle-yard-look#{debug:true}), or open it
 [at the wheel of the 4×4](/?start-mod=skelly.deadvox.scenario.vehicle-yard-look#{debug:true,drive:chase}). The hash
 takes the nearest build in the named view; see `packages/deadvox/src/debug/index.ts`, `startingDriveView`.
+It stands with its engine off, so hold the starter before driving
+(`packages/mods/skelly.controls/controls.jsonnet`, "drive.starter").
 
 At noon on a hardstand, facing three builds parked side by side: the classic 4×4, a second 4×4 standing with its
 doors, tailgate halves, a front seat, a seat back and the rear squab open, and the military cargo truck. The military
