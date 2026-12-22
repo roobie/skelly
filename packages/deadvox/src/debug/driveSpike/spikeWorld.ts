@@ -51,6 +51,7 @@ export interface CarPose {
   readonly velocity: { readonly x: number; readonly y: number; readonly z: number };
   readonly speed: number;
   readonly angularSpeed: number;
+  readonly angularVelocity: { readonly x: number; readonly y: number; readonly z: number };
 }
 
 /** One change to the terrain colliders, with where the car was when it came. */
@@ -101,6 +102,8 @@ const shiftedByBench = (model: CarModel): CarModel => {
 export interface SpikeState {
   /** The handle of the car's body in the solver's snapshot. */
   readonly body: number;
+  /** The surface the next update builds, which a change since the world was made leaves unlike its options'. */
+  readonly surface: SurfaceKind;
   readonly terrain: TerrainState;
   readonly contact: ContactState;
 }
@@ -275,11 +278,17 @@ export class SpikeWorld {
   /** The plain data of the driven car between steps; none without a car under a contact model that gives its state. */
   state(): SpikeState | undefined {
     const contact = this.contact?.state?.();
-    return this.body && contact && { body: this.body.handle, terrain: this.terrain.state(), contact };
+    return (
+      this.body &&
+      contact && { body: this.body.handle, surface: this.surfaceKind, terrain: this.terrain.state(), contact }
+    );
   }
 
-  /** What a save of the drive holds; call only between whole steps. */
+  /** What a save of the drive holds; call only between whole steps. It is one car's: parked cars are refused. */
   snapshot(): SpikeSnapshot | undefined {
+    if (this.parked.length > 0) {
+      throw new Error('A drive cannot be saved from a world with parked cars');
+    }
     const state = this.state();
     return state && { ...state, solver: this.world.takeSnapshot() };
   }
@@ -289,6 +298,10 @@ export class SpikeWorld {
    * the same `model`, the contact model it named and the powertrain as it was.
    */
   restoreCar(model: CarModel, saved: SpikeSnapshot, contact: ContactModelFactory, powertrain?: Powertrain): void {
+    if (this.car || this.parked.length > 0) {
+      throw new Error('A drive can only be restored into a world with no car and no parked cars');
+    }
+    this.surfaceKind = saved.surface;
     this.terrain.dispose();
     this.world.free();
     this.world = this.options.api.World.restoreSnapshot(saved.solver);
@@ -389,7 +402,9 @@ export class SpikeWorld {
     // the car.
     const contactStarted = performance.now();
     if (this.contact && this.terrain.settledNearCar) {
-      const input = this.driveInput;
+      // A save is JSON, which turns a steer of -0 into 0, so the drive takes it as 0 from the start.
+      const asked = this.driveInput;
+      const input = Object.is(asked.steer, -0) ? { ...asked, steer: 0 } : asked;
       this.contact.step(input);
       this.contactSteer = input.steer;
     }
@@ -419,6 +434,7 @@ export class SpikeWorld {
       velocity: { x: vx, y: vy, z: vz },
       speed: Math.sqrt(vx * vx + vy * vy + vz * vz),
       angularSpeed: Math.sqrt(wx * wx + wy * wy + wz * wz),
+      angularVelocity: { x: wx, y: wy, z: wz },
     };
   }
 

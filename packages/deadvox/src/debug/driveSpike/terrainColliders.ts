@@ -155,8 +155,12 @@ export const windowTiles = (kind: SurfaceKind, source: TerrainSource, range: Blo
   return boxes;
 };
 
-/** A piece's identity: its box and what it was built as, so a change of surface replaces every piece. */
-const pieceKey = (kind: SurfaceKind, { min, max }: BlockWindow): string => `${kind}:${min.join()}:${max.join()}`;
+/**
+ * A piece's identity: its box and what it was built as, so a change of surface replaces every piece.
+ *
+ * @internal Exported for tests.
+ */
+export const pieceKey = (kind: SurfaceKind, { min, max }: BlockWindow): string => `${kind}:${min.join()}:${max.join()}`;
 
 interface Piece {
   readonly box: BlockWindow;
@@ -287,6 +291,7 @@ export class TerrainColliders {
     this.credit = credit;
     for (const { kind, box, colliders } of pieces) {
       const key = pieceKey(kind, box);
+      // A stale piece's ramps or heights, which only the wireframe reads, show the new ground until it is rebuilt.
       const built = patchOf(kind, this.source, box);
       const patch =
         this.dirty.has(key) && built.kind !== 'heightfield' ? { ...built, cells: cellsIn(this.voxels, box) } : built;

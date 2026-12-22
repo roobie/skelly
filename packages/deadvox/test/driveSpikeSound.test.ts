@@ -16,6 +16,7 @@ const pose = {
   velocity: { x: 0, y: 0, z: 0 },
   speed: 0,
   angularSpeed: 0,
+  angularVelocity: { x: 0, y: 0, z: 0 },
 };
 
 const engineAt = (drive: DriveReading, input: DriveInput) =>

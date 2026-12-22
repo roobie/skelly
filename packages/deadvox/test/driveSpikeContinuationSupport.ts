@@ -2,8 +2,15 @@ import { compareCodeUnits } from '@skelly/engine/packs';
 import type { DriveInput } from '@skelly/engine/vehicles';
 import { CONTACT_MODELS, type ContactModelName } from '../src/debug/driveSpike/contactModels.ts';
 import { IDLE_INPUT } from '../src/debug/driveSpike/driveInput.ts';
-import { DEFAULT_REACH, type SpikeSnapshot, SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
-import { windowRange } from '../src/debug/driveSpike/terrainColliders.ts';
+import {
+  DEFAULT_REACH,
+  type SpikeSnapshot,
+  type SpikeState,
+  SpikeWorld,
+  STEP_SECONDS,
+} from '../src/debug/driveSpike/spikeWorld.ts';
+import { pieceKey, windowRange, windowTiles } from '../src/debug/driveSpike/terrainColliders.ts';
+import { patchOf } from '../src/debug/driveSpike/terrainSurfaces.ts';
 import { fixtureHatch } from './driveSpikeFixtureCar.ts';
 import { api, FLAT, GROUND_BLOCK, type Ground, sourceOf } from './driveSpikeSupport.ts';
 import { scale } from './snapshotTestSupport.ts';
@@ -41,9 +48,12 @@ export interface Moment {
 export interface Drive {
   readonly ground: Ground;
   readonly input: (tick: number) => Partial<DriveInput>;
-  /** Edits the ground before the step of `tick`, and so before a save taken then. */
-  readonly edit?: (tick: number, ground: EditableGround) => void;
-  /** Whether to save before the step of this moment's tick; the first moment it holds is saved. */
+  /** Changes the ground or the world before the step of a moment's tick, and so before a save taken then. */
+  readonly act?: (moment: Moment) => void;
+  /**
+   * Whether to save before the step of this moment's tick; the first moment it holds is saved. It states the whole
+   * situation the drive is named after, so a drive that no longer gets there fails rather than saving something else.
+   */
   readonly saveAt: (moment: Moment) => boolean;
   /** How many steps the drive is compared over after the save. */
   readonly compareSteps: number;
@@ -64,6 +74,18 @@ const start = (drive: Drive, model: ContactModelName) => {
 const stepOf = (drive: Drive, spike: SpikeWorld, tick: number): void => {
   spike.driveInput = { ...IDLE_INPUT, ...drive.input(tick) };
   spike.step();
+};
+
+/** What `read` finds in the solver as a save would take it, which the spike's own readings do not all show. */
+const inSolver = <T>(
+  spike: SpikeWorld,
+  read: (world: InstanceType<typeof api.World>, saved: SpikeSnapshot) => T,
+): T => {
+  const saved = spike.snapshot()!;
+  const world = api.World.restoreSnapshot(saved.solver);
+  const found = read(world, saved);
+  world.free();
+  return found;
 };
 
 /**
@@ -87,14 +109,13 @@ const traceOf = (spike: SpikeWorld) => {
  * The cells the shared voxel collider ends with, in one order. A cell left behind by a piece that was cleared wrongly
  * stays for good, out of the car's reach and so out of its trace.
  */
-const voxelCells = (spike: SpikeWorld): string[] => {
-  const { solver, terrain } = spike.snapshot()!;
-  const world = api.World.restoreSnapshot(solver);
-  const { data } = world.getCollider(terrain.voxels).shape as unknown as { readonly data: Int32Array };
-  const cells = Array.from({ length: data.length / 3 }, (_, i) => data.slice(3 * i, 3 * i + 3).join());
-  world.free();
-  return cells.sort(compareCodeUnits);
-};
+const voxelCells = (spike: SpikeWorld): string[] =>
+  inSolver(spike, (world, { terrain }) => {
+    const { data } = world.getCollider(terrain.voxels).shape as unknown as { readonly data: Int32Array };
+    return Array.from({ length: data.length / 3 }, (_, i) => data.slice(3 * i, 3 * i + 3).join()).sort(
+      compareCodeUnits,
+    );
+  });
 
 export interface Trace {
   readonly steps: readonly ReturnType<typeof traceOf>[];
@@ -112,7 +133,7 @@ export const driveOn = (drive: Drive, model: ContactModelName): { saved: Saved; 
   let saved: Saved | undefined;
   const trace: ReturnType<typeof traceOf>[] = [];
   for (let tick = 0; trace.length < drive.compareSteps; tick++) {
-    drive.edit?.(tick, ground);
+    drive.act?.({ tick, spike, ground });
     if (!saved && drive.saveAt({ tick, spike, ground })) {
       saved = { snapshot: spike.snapshot()!, tick };
     }
@@ -139,28 +160,33 @@ const stored = ({ solver, ...state }: SpikeSnapshot): SpikeSnapshot => ({
  * The same drive from `saved` on, in a fresh world. The powertrain is carried over whole, from a second run of the
  * drive up to the save.
  */
-export const driveFrom = (drive: Drive, model: ContactModelName, { snapshot, tick: savedAt }: Saved): Trace => {
+export const driveFrom = (
+  drive: Drive,
+  model: ContactModelName,
+  { snapshot, tick: savedAt }: Saved,
+): { restored: SpikeState; trace: Trace } => {
   const { ground, spike: before } = start(drive, model);
   for (let tick = 0; tick < savedAt; tick++) {
-    drive.edit?.(tick, ground);
+    drive.act?.({ tick, spike: before, ground });
     stepOf(drive, before, tick);
   }
-  drive.edit?.(savedAt, ground);
+  drive.act?.({ tick: savedAt, spike: before, ground });
   const { powertrain } = before;
   before.dispose();
   const spike = new SpikeWorld({ api, source: ground.source, surface: 'ramps' });
   spike.restoreCar(car.model, stored(snapshot), CONTACT_MODELS[model], powertrain);
+  const restored = spike.state()!;
   const trace: ReturnType<typeof traceOf>[] = [];
   for (let tick = savedAt; trace.length < drive.compareSteps; tick++) {
     if (tick > savedAt) {
-      drive.edit?.(tick, ground);
+      drive.act?.({ tick, spike, ground });
     }
     stepOf(drive, spike, tick);
     trace.push(traceOf(spike));
   }
   const voxelCellsAtEnd = voxelCells(spike);
   spike.dispose();
-  return { steps: trace, voxelCellsAtEnd };
+  return { restored, trace: { steps: trace, voxelCellsAtEnd } };
 };
 
 /** The first value in which `actual` differs from `expected`, bit for bit, by its path; none when they are the same. */
@@ -202,16 +228,66 @@ const sidewaysSpeed = (spike: SpikeWorld): number => {
 const airborne = (spike: SpikeWorld): boolean =>
   spike.wheelPoses().length > 0 && spike.wheelPoses().every(({ inContact }) => !inContact);
 
+/**
+ * Below this speed along the ground the car counts as standing still: the arcade model's hold lets a car on a grade
+ * down a few centimetres a second. It is read along the ground because a held car's body still reads the fall one step
+ * of gravity gives it.
+ */
+const STILL = 0.05;
+
+/** Whether the car stands on its wheels, and under the raycast model on a tyre its hold has let creep. */
+const held = (spike: SpikeWorld): boolean => {
+  const { contact } = spike.state()!;
+  const { velocity } = spike.carPose()!;
+  return (
+    Math.hypot(velocity.x, velocity.z) < STILL &&
+    spike.wheelPoses().every(({ inContact }) => inContact) &&
+    (contact.model !== 'raycast' ||
+      (contact.wheels.every(({ load }) => load > 0) &&
+        contact.wheels.some(({ creep }) => creep.along !== 0 || creep.across !== 0)))
+  );
+};
+
+const asleep = (spike: SpikeWorld): boolean =>
+  inSolver(spike, (world, { body }) => world.getRigidBody(body).isSleeping());
+
 const staleCount = (spike: SpikeWorld): number => spike.state()!.terrain.stale.length;
 
-const blockOf = (metres: number): number => Math.floor(metres / scale.blockSize);
+/** Whether a piece in place holds ground above the flat fixture's own, as only a piece built since a raise does. */
+const showsRaise = (spike: SpikeWorld): boolean =>
+  spike
+    .terrainPatches()
+    .some((patch) => patch.kind !== 'heightfield' && patch.cells.some((at, i) => i % 3 === 1 && at > GROUND_BLOCK));
 
-/** Whether the next step's window differs from the one a car at `metres` further back had. */
-const windowMoves = (spike: SpikeWorld, ground: EditableGround, back: number): boolean => {
-  const { position } = spike.carPose()!;
-  const range = (z: number) => JSON.stringify(windowRange(ground.source, { ...position, z }, DEFAULT_REACH));
-  return range(position.z) !== range(position.z - back);
+/** Whether a stale piece's own cells are still the ground's, so that only its ramps are out of date. */
+const rampsAloneStale = (spike: SpikeWorld, ground: EditableGround): boolean => {
+  const { pieces, stale } = spike.state()!.terrain;
+  const patches = spike.terrainPatches();
+  return pieces.some(({ kind, box }, i) => {
+    const built = patches[i]!;
+    const now = patchOf(kind, ground.source, box);
+    return (
+      stale.includes(pieceKey(kind, box)) &&
+      built.kind === 'ramps' &&
+      now.kind === 'ramps' &&
+      built.cells.join() === now.cells.join() &&
+      built.ramps.join() !== now.ramps.join()
+    );
+  });
 };
+
+/** Whether the next step's window drops an installed piece that holds voxel cells. */
+const aboutToDropCells = (spike: SpikeWorld, ground: EditableGround): boolean => {
+  const patches = spike.terrainPatches();
+  const range = windowRange(ground.source, spike.carPose()!.position, DEFAULT_REACH);
+  const wanted = new Set(windowTiles(spike.surface, ground.source, range).map((box) => JSON.stringify(box)));
+  return spike.state()!.terrain.pieces.some(({ box }, i) => {
+    const patch = patches[i]!;
+    return !wanted.has(JSON.stringify(box)) && patch.kind !== 'heightfield' && patch.cells.length > 0;
+  });
+};
+
+const blockOf = (metres: number): number => Math.floor(metres / scale.blockSize);
 
 /** Ground that falls two blocks past `z`, a ledge the arcade model will still drive over. */
 const ledgeAt =
@@ -228,6 +304,7 @@ const cornering = (tick: number): Partial<DriveInput> => ({ throttle: 0.7, steer
 /** The row of columns a car from the start reaches, at the first row of a tile, so what eases up to it is the tile before. */
 const RAISED_ROW = 32;
 const EDIT_TICK = seconds(2);
+const SWITCH_TICK = seconds(1.5);
 
 export const DRIVES = {
   'a slide': {
@@ -245,20 +322,20 @@ export const DRIVES = {
   'a hold on a slope': {
     ground: SLOPE,
     input: () => ({ handbrake: true }),
-    saveAt: ({ tick }) => tick === seconds(2),
+    saveAt: ({ tick, spike }) => tick >= seconds(2) && held(spike),
     compareSteps: seconds(1),
   },
   'a car asleep': {
     ground: FLAT,
     input: (tick) => (tick > seconds(6) ? FULL_THROTTLE : {}),
-    saveAt: ({ tick, spike }) => tick > seconds(1) && speedOf(spike) === 0,
+    saveAt: ({ tick, spike }) => tick > seconds(1) && speedOf(spike) === 0 && asleep(spike),
     compareSteps: seconds(4),
   },
   'an edit not yet rebuilt': {
     ground: FLAT,
     input: cornering,
     // A trench across the car's path, and pieces all over the window, more than one step's work rebuilds.
-    edit: (tick, ground) => {
+    act: ({ tick, ground }) => {
       if (tick === EDIT_TICK) {
         ground.edit(columns(-6, blockOf(9), 12, 3), -1);
         for (let z = -16; z < 40; z += 8) {
@@ -272,13 +349,13 @@ export const DRIVES = {
         }
       }
     },
-    saveAt: ({ tick }) => tick === EDIT_TICK,
+    saveAt: ({ tick, spike }) => tick === EDIT_TICK && staleCount(spike) > 0 && !showsRaise(spike),
     compareSteps: seconds(1.5),
   },
   'an edit half rebuilt': {
     ground: FLAT,
     input: cornering,
-    edit: (tick, ground) => {
+    act: ({ tick, ground }) => {
       if (tick === EDIT_TICK) {
         ground.edit(
           columns(-20, -16, 40, 56).filter(([x, z]) => x % 8 === 0 && z % 8 === 0),
@@ -286,25 +363,42 @@ export const DRIVES = {
         );
       }
     },
-    saveAt: ({ tick, spike }) => tick > EDIT_TICK && staleCount(spike) > 0,
+    saveAt: ({ tick, spike }) => tick > EDIT_TICK && staleCount(spike) > 0 && showsRaise(spike),
     compareSteps: seconds(1),
   },
   'an edit of ramps alone': {
     ground: FLAT,
     input: () => ({ throttle: 0.6 }),
-    // The raised row's ramps lie in the tile before it, whose own cells stay as they were.
-    edit: (tick, ground) => {
+    // The raised row's ramps lie in the tile before it, whose own cells stay as they were. The row raised after the
+    // save is one a restored world learns of only by watching its ground.
+    act: ({ tick, ground }) => {
       if (tick === EDIT_TICK) {
         ground.edit(columns(-8, RAISED_ROW, 16, 1), 1);
       }
+      if (tick === EDIT_TICK + seconds(0.5)) {
+        ground.edit(columns(-8, RAISED_ROW + 8, 16, 1), 1);
+      }
     },
-    saveAt: ({ tick }) => tick === EDIT_TICK,
+    saveAt: ({ tick, spike, ground }) => tick === EDIT_TICK && rampsAloneStale(spike, ground),
     compareSteps: seconds(2),
   },
   'a piece about to leave': {
     ground: FLAT,
     input: () => FULL_THROTTLE,
-    saveAt: ({ tick, spike, ground }) => tick > seconds(2) && windowMoves(spike, ground, speedOf(spike) * STEP_SECONDS),
+    saveAt: ({ tick, spike, ground }) => tick > seconds(2) && aboutToDropCells(spike, ground),
+    compareSteps: seconds(1),
+  },
+  'a change of surface': {
+    ground: FLAT,
+    input: cornering,
+    act: ({ tick, spike }) => {
+      if (tick === SWITCH_TICK) {
+        spike.setSurface('voxels');
+      }
+    },
+    // Saved with every piece in place built as the new surface, which the restoring world was not made with.
+    saveAt: ({ tick, spike }) =>
+      tick > SWITCH_TICK && spike.state()!.terrain.pieces.every(({ kind }) => kind === 'voxels'),
     compareSteps: seconds(1),
   },
 } satisfies Record<string, Drive>;

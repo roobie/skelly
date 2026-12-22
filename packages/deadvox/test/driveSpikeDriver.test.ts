@@ -53,6 +53,7 @@ const poseAt = (position: Vector3, rotation: Quaternion): CarPose => ({
   velocity: { x: 0, y: 0, z: 0 },
   speed: 0,
   angularSpeed: 0,
+  angularVelocity: { x: 0, y: 0, z: 0 },
 });
 
 /** Where a camera at these look angles points, as the game's camera turns its −z axis. */
