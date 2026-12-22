@@ -122,6 +122,7 @@ import { type FurniturePart, pickFurniture, pickFurnitureHit } from '../core/fur
 import type { GlassPulse } from '../core/glassHearing.ts';
 import { type GroundLie, groundLie, LEVEL_LIE } from '../core/groundLie.ts';
 import { HandlingQueue, type Job, type MoveStart, type TickResult } from '../core/handling.ts';
+import { housingPartHosts } from '../core/housingPartJob.ts';
 import { type IlluminationScene, illuminationAt, readingLightRefusal } from '../core/illumination.ts';
 import { dropSpots, type HandSide, Inventory, type Location } from '../core/inventory.ts';
 import { defOf, type Item } from '../core/items.ts';
@@ -1688,6 +1689,7 @@ export const createSession = (options: SessionOptions) => {
         removalRefusal: (entity) => removalRefusal(furnitureMover(), entity),
         remove: (entity) => removePiece(entity),
       },
+      parts: housingPartHosts(inventory),
       rubble: { clear: clearRubbleCell },
     });
     sim.actions.reading = bookReadingHooks(inventory, character, () => readingLight());
