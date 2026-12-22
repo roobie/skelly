@@ -37,7 +37,7 @@ interface Run {
 }
 
 const runOf = (car: ParkedCar, range: DriveRange): Run => {
-  const spike = new SpikeWorld({ api, source: sourceOf(FLAT), surface: 'ramps' });
+  const spike = new SpikeWorld({ api, source: sourceOf(FLAT) });
   spike.addCar(car.model, { ...car.placement, yaw: 0 }, LIFT_METRES, CONTACT_MODELS.raycast);
   for (let tick = 0; tick < SETTLE_STEPS; tick++) {
     spike.step();

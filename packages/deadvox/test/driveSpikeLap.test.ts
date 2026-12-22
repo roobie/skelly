@@ -52,7 +52,7 @@ const stallRestartLap = ({ model, blueprint }: ParkedCar): DriveInput[] => {
 
 /** Drives `steps` from `start` in a fresh world with the driver shifting, as recording and replaying a lap both do. */
 const drive = ({ model, placement }: ParkedCar, contact: ContactModelName, steps: readonly DriveInput[]) => {
-  const spike = new SpikeWorld({ api, source: sourceOf(FLAT), surface: 'voxels', handShifted: true });
+  const spike = new SpikeWorld({ api, source: sourceOf(FLAT), handShifted: true });
   spike.addCar(model, placement, LAP_LIFT_METRES, CONTACT_MODELS[contact]);
   let stalled = false;
   for (const input of steps) {
@@ -80,7 +80,7 @@ describe('drive spike lap', () => {
         car: car!.blueprint,
         start: car!.placement,
         steps,
-        recorded: { model: contact, surface: 'voxels', finish: finishOf(recorded.pose) },
+        recorded: { model: contact, finish: finishOf(recorded.pose) },
       };
       const loaded = parseLap(lapJson(lap));
       const replayed = drive(car!, contact, loaded.steps);
@@ -100,7 +100,7 @@ describe('drive spike lap', () => {
       car: car!.blueprint,
       start: car!.placement,
       steps: [IDLE_INPUT],
-      recorded: { model: 'arcade', surface: 'voxels', finish: '0' },
+      recorded: { model: 'arcade', finish: '0' },
     };
     const kept = JSON.parse(lapJson(lap));
     const handbrakeAsText = { ...kept, steps: kept.steps.map((row: unknown[]) => row.with(3, 'on')) };

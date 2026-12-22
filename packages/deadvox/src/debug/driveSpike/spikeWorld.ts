@@ -20,7 +20,7 @@ import type {
   SpikeWorldHandle,
 } from './contactModel.ts';
 import { type RebuildCause, TerrainColliders, type TerrainState, type TerrainUpdate } from './terrainColliders.ts';
-import type { PatchReach, SurfaceKind, TerrainPatch, TerrainSource, WindowCentre } from './terrainSurfaces.ts';
+import type { PatchReach, TerrainPatch, TerrainSource, WindowCentre } from './terrainSurfaces.ts';
 import { FORWARD, GRAVITY } from './vehicleFrame.ts';
 
 export const STEP_SECONDS = 1 / PHYSICS_RATE;
@@ -75,7 +75,6 @@ export interface StepTiming {
 export interface SpikeWorldOptions {
   readonly api: SpikeApi;
   readonly source: TerrainSource;
-  readonly surface: SurfaceKind;
   readonly reach?: PatchReach;
   /** Whether the driven car's collision is swept between steps; on when absent, and off only to measure what it saves. */
   readonly carCcd?: boolean;
@@ -109,8 +108,6 @@ const shiftedByBench = (model: CarModel): CarModel => {
 export interface SpikeState {
   /** The handle of the car's body in the solver's snapshot. */
   readonly body: number;
-  /** The surface the next update builds, which a change since the world was made leaves unlike its options'. */
-  readonly surface: SurfaceKind;
   readonly terrain: TerrainState;
   readonly contact: ContactState;
 }
@@ -138,7 +135,6 @@ export class SpikeWorld {
   private readonly reach: PatchReach;
   private world: SpikeWorldHandle;
   private terrain: TerrainColliders;
-  private surfaceKind: SurfaceKind;
   private car: SpikeCar | undefined;
   private body: SpikeBody | undefined;
   private readonly parked: SpikeBody[] = [];
@@ -151,7 +147,6 @@ export class SpikeWorld {
   constructor(options: SpikeWorldOptions) {
     this.options = options;
     this.reach = options.reach ?? DEFAULT_REACH;
-    this.surfaceKind = options.surface;
     this.world = new options.api.World({ x: 0, y: -GRAVITY, z: 0 });
     this.world.timestep = STEP_SECONDS;
     this.terrain = new TerrainColliders(options.api, this.world, options.source);
@@ -165,10 +160,6 @@ export class SpikeWorld {
   lean(grade: number): void {
     const across = 1 / Math.sqrt(1 + grade * grade);
     this.world.gravity = { x: 0, y: -GRAVITY * across, z: -GRAVITY * grade * across };
-  }
-
-  get surface(): SurfaceKind {
-    return this.surfaceKind;
   }
 
   /** The terrain colliders' patches, one per piece; see `TerrainColliders.patches`. */
@@ -197,7 +188,7 @@ export class SpikeWorld {
   /** Told after each step that moves a car, with what it cost; the perf recording listens here. */
   onStepTiming: ((timing: StepTiming) => void) | undefined;
 
-  /** Told after every change to the terrain colliders, whether a step or a change of car or surface caused it. */
+  /** Told after every change to the terrain colliders, whether a step or a change of car caused it. */
   onRebuild: ((timing: RebuildTiming) => void) | undefined;
 
   /** How far the simulation clock has run into the next step, 0 to 1, for drawing between steps. */
@@ -294,10 +285,7 @@ export class SpikeWorld {
   /** The plain data of the driven car between steps; none without a car under a contact model. */
   state(): SpikeState | undefined {
     const contact = this.contact?.state();
-    return (
-      this.body &&
-      contact && { body: this.body.handle, surface: this.surfaceKind, terrain: this.terrain.state(), contact }
-    );
+    return this.body && contact && { body: this.body.handle, terrain: this.terrain.state(), contact };
   }
 
   /** What a save of the drive holds; call only between whole steps. It is one car's: parked cars are refused. */
@@ -317,7 +305,6 @@ export class SpikeWorld {
     if (this.car || this.parked.length > 0) {
       throw new Error('A drive can only be restored into a world with no car and no parked cars');
     }
-    this.surfaceKind = saved.surface;
     this.terrain.dispose();
     this.world.free();
     this.world = this.options.api.World.restoreSnapshot(saved.solver);
@@ -377,13 +364,6 @@ export class SpikeWorld {
   addParked(model: CarModel, placement: ParkedPlacement, liftMetres: number): void {
     // A resting build moves too slowly to tunnel, so it pays for no swept collision.
     this.parked.push(this.createBody(model, { boxes: model.boxes, placement, liftMetres, ccd: false }));
-  }
-
-  setSurface(kind: SurfaceKind): void {
-    this.surfaceKind = kind;
-    if (this.body) {
-      this.updateTerrain('other');
-    }
   }
 
   /** Steps what the simulation clock has run since the last call, and returns how many steps that was. */
@@ -511,7 +491,7 @@ export class SpikeWorld {
   /** Brings the terrain colliders to the window around the car; `cause` names a change made under it. */
   private updateTerrain(cause?: RebuildCause): TerrainUpdate | undefined {
     const centre = this.carPose()!.position;
-    const update = this.terrain.update({ kind: this.surfaceKind, centre, reach: this.reach }, cause);
+    const update = this.terrain.update({ centre, reach: this.reach }, cause);
     if (update) {
       this.onRebuild?.({ ...update, centre });
     }

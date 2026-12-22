@@ -52,7 +52,7 @@ const takenBuild = () => {
   const parked: ParkedPlacement = parkedPlacementOf(vehicles.get(id)!, blockSize);
   const parts = VehicleParts.of(registry, vehicles, blockSize);
   const solid = worldSolid(new World(), registry, inventory.entities, { vehicles, blockSize });
-  const spike = new SpikeWorld({ api, source: sourceOf(FLAT), surface: 'voxels' });
+  const spike = new SpikeWorld({ api, source: sourceOf(FLAT) });
   spike.addCar(car.model, parked, LIFT_METRES, CONTACT_MODELS.raycast);
 
   const rest = new CarRest();

@@ -100,7 +100,7 @@ describe('the drive spike sound state of a raycast car', () => {
       wheels: car.model.wheels.map((wheel) => (isDriven(wheel) ? regripped(wheel) : wheel)),
     };
     const source = sourceOf(FLAT);
-    const spike = new SpikeWorld({ api, source, surface: 'voxels' });
+    const spike = new SpikeWorld({ api, source });
     spike.addCar(model, { ...car.placement, yaw: 0 }, 0, CONTACT_MODELS.raycast);
     const drive = (input: DriveInput, seconds: number) => {
       spike.driveInput = input;

@@ -9,12 +9,7 @@ import {
   WORK_PER_STEP,
   workOf,
 } from '../src/debug/driveSpike/terrainColliders.ts';
-import {
-  pieceColliders,
-  SURFACE_KINDS,
-  type TerrainPatch,
-  type TerrainSource,
-} from '../src/debug/driveSpike/terrainSurfaces.ts';
+import { pieceColliders, type TerrainPatch, type TerrainSource } from '../src/debug/driveSpike/terrainSurfaces.ts';
 import { api, colliderDescsOf, GROUND_BLOCK, sourceOf, windowPatches } from './driveSpikeSupport.ts';
 import { scale } from './snapshotTestSupport.ts';
 
@@ -115,59 +110,52 @@ const settle = (colliders: TerrainColliders, spec: TerrainSpec) => {
 };
 
 /** A car driving across the ground a tile line's slant, a step at a time. */
-const travel =
-  (kind: TerrainSpec['kind']) =>
-  (step: number): TerrainSpec => ({
-    kind,
-    centre: { x: step * TRAVEL_STEP_METRES, y: (GROUND_BLOCK + 2) * s, z: step * TRAVEL_STEP_METRES * 0.4 },
-    reach: REACH,
-  });
+const travel = (step: number): TerrainSpec => ({
+  centre: { x: step * TRAVEL_STEP_METRES, y: (GROUND_BLOCK + 2) * s, z: step * TRAVEL_STEP_METRES * 0.4 },
+  reach: REACH,
+});
 
 describe('terrain colliders kept piece by piece', () => {
-  for (const kind of SURFACE_KINDS) {
-    it(`equal a fresh build of the ${kind} window after travel and after edits`, () => {
-      const { source, edit } = editableGround();
-      const world = new World({ x: 0, y: 0, z: 0 });
-      const colliders = new TerrainColliders(api, world, source);
-      const spec = travel(kind);
-      for (let step = 0; step < TRAVEL_STEPS; step++) {
-        stepAt(colliders, spec(step));
-      }
-      const end = spec(TRAVEL_STEPS - 1);
-      settle(colliders, end);
-      const afterTravel = beside({ world, colliders, source }, end);
+  it('equal a fresh build of the window after travel and after edits', () => {
+    const { source, edit } = editableGround();
+    const world = new World({ x: 0, y: 0, z: 0 });
+    const colliders = new TerrainColliders(api, world, source);
+    for (let step = 0; step < TRAVEL_STEPS; step++) {
+      stepAt(colliders, travel(step));
+    }
+    const end = travel(TRAVEL_STEPS - 1);
+    settle(colliders, end);
+    const afterTravel = beside({ world, colliders, source }, end);
 
-      const line = (metres: number) => Math.floor(metres / s / TILE_BLOCKS) * TILE_BLOCKS;
-      for (const [dx, dz, blocks] of EDITS) {
-        edit(line(end.centre.x) + dx, line(end.centre.z) + dz, blocks);
-      }
-      const edited = stepAt(colliders, end);
-      settle(colliders, end);
-      const afterEdits = beside({ world, colliders, source }, end);
-      colliders.dispose();
-      world.free();
+    const line = (metres: number) => Math.floor(metres / s / TILE_BLOCKS) * TILE_BLOCKS;
+    for (const [dx, dz, blocks] of EDITS) {
+      edit(line(end.centre.x) + dx, line(end.centre.z) + dz, blocks);
+    }
+    const edited = stepAt(colliders, end);
+    settle(colliders, end);
+    const afterEdits = beside({ world, colliders, source }, end);
+    colliders.dispose();
+    world.free();
 
-      expect(edited?.cause).toBe('edit');
-      for (const [label, compared] of Object.entries({ afterTravel, afterEdits })) {
-        expect(compared.pieces, `${label}: pieces`).toEqual(compared.freshPieces);
-        expect(
-          compared.freshSurface.some((top) => top !== undefined),
-          `${label}: a vacuous surface`,
-        ).toBe(true);
-        expect(compared.surface, `${label}: surface`).toEqual(compared.freshSurface);
-      }
-    });
-  }
+    expect(edited?.cause).toBe('edit');
+    for (const [label, compared] of Object.entries({ afterTravel, afterEdits })) {
+      expect(compared.pieces, `${label}: pieces`).toEqual(compared.freshPieces);
+      expect(
+        compared.freshSurface.some((top) => top !== undefined),
+        `${label}: a vacuous surface`,
+      ).toBe(true);
+      expect(compared.surface, `${label}: surface`).toEqual(compared.freshSurface);
+    }
+  });
 
   it('builds the ground around a fast car before the car reaches it', () => {
     const { source } = editableGround();
     const world = new World({ x: 0, y: 0, z: 0 });
     const colliders = new TerrainColliders(api, world, source);
-    const spec = travel('ramps');
-    settle(colliders, spec(0));
+    settle(colliders, travel(0));
     for (let step = 1; step < TRAVEL_STEPS; step++) {
-      const update = stepAt(colliders, spec(step));
-      const { x, y, z } = spec(step).centre;
+      const update = stepAt(colliders, travel(step));
+      const { x, y, z } = travel(step).centre;
       const known = [-WHEELBASE_METRES, 0, WHEELBASE_METRES].flatMap((dx) =>
         [-WHEELBASE_METRES, 0, WHEELBASE_METRES].map((dz) => colliders.covers({ x: x + dx, y, z: z + dz })),
       );
@@ -182,13 +170,12 @@ describe('terrain colliders kept piece by piece', () => {
     const { source } = editableGround();
     const world = new World({ x: 0, y: 0, z: 0 });
     const colliders = new TerrainColliders(api, world, source);
-    const spec = travel('ramps');
-    settle(colliders, spec(0));
+    settle(colliders, travel(0));
     let standing = new Set(colliders.patches());
     const spent: number[] = [];
     let dearest = 0;
     for (let step = 1; step < TRAVEL_STEPS; step++) {
-      stepAt(colliders, spec(step));
+      stepAt(colliders, travel(step));
       const built = colliders
         .patches()
         .filter((patch) => !standing.has(patch))
@@ -220,7 +207,6 @@ describe('terrain colliders kept piece by piece', () => {
     const world = new World({ x: 0, y: 0, z: 0 });
     const colliders = new TerrainColliders(api, world, source);
     const spec = (x: number): TerrainSpec => ({
-      kind: 'ramps',
       centre: { x, y: (GROUND_BLOCK + 2) * s, z: 0 },
       reach: REACH,
     });

@@ -1,5 +1,5 @@
-// Drives each wheeled build at full throttle at a one-block step in the ground, on each terrain collider and under
-// each contact model, and prints what each did: climbed, snagged at the step, or tunnelled into the ground. What a
+// Drives each wheeled build at full throttle at a one-block step in the ground, square or eased by its ramp, under
+// each contact model,and prints what each did: climbed, snagged at the step, or tunnelled into the ground. What a
 // model does at a step is a result of the model, so the verdicts are reported, not asserted; the one property checked
 // is that every run ends in a finite pose, which a solver blow-up would break. The second probe does the same at speed,
 // into a thin wall and over one-block steps, with and without swept collision.
@@ -13,7 +13,6 @@ import { awaitRapier, Cuboid, rapierWasmUrl, World } from '../src/core/rapier.ts
 import type { CarModel } from '../src/debug/driveSpike/carModel.ts';
 import { CONTACT_MODEL_NAMES, CONTACT_MODELS } from '../src/debug/driveSpike/contactModels.ts';
 import { type CarPose, SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
-import type { SurfaceKind } from '../src/debug/driveSpike/terrainSurfaces.ts';
 import { GRAVITY } from '../src/debug/driveSpike/vehicleFrame.ts';
 import { RideLog, upOf } from './driveSpikeRide.ts';
 import {
@@ -23,6 +22,7 @@ import {
   driveSpikeRegistry,
   FIXTURE_BLOCKS,
   GROUND_BLOCK,
+  HARD,
   type ParkedCar,
   parkedCars,
   rangesOf,
@@ -42,7 +42,10 @@ const CLIMBED_METRES = BLOCK * 0.8;
 const STALLED_SPEED = 0.3;
 /** A body box shrunk by this much on every side that still meets the terrain has sunk deeper than the contact solver's own slack. */
 const PENETRATION_METRES = 0.1;
-const SURFACES: readonly SurfaceKind[] = ['voxels', 'heightfield', 'ramps'];
+/** The block the ground is made of, by the shape its one-block rises take. */
+const RISES = { square: HARD, eased: SOIL } as const;
+type Rise = keyof typeof RISES;
+const RISE_SHAPES = Object.keys(RISES) as Rise[];
 
 const ground = (_x: number, z: number) => GROUND_BLOCK + (z >= STEP_AT_BLOCK ? 1 : 0);
 
@@ -95,11 +98,11 @@ const drivenRangeOf = (spike: SpikeWorld): DriveRange => spike.driveReading()?.r
 
 const approach = (
   { model, placement }: ParkedCar,
-  surface: SurfaceKind,
+  rise: Rise,
   contact: keyof typeof CONTACT_MODELS,
   range: DriveRange,
 ) => {
-  const spike = new SpikeWorld({ api, source: sourceOf(ground), surface });
+  const spike = new SpikeWorld({ api, source: sourceOf(ground, RISES[rise]) });
   const stepZ = STEP_AT_BLOCK * BLOCK;
   spike.addCar(
     model,
@@ -154,7 +157,7 @@ const RUN_UP_STEPS_MAX = Math.ceil(60 / STEP_SECONDS);
 interface Meeting {
   readonly obstacle: keyof typeof OBSTACLES;
   readonly contact: keyof typeof CONTACT_MODELS;
-  readonly surface: SurfaceKind;
+  readonly rise: Rise;
   readonly speed: number;
   readonly runUpMetres: number;
   readonly carCcd: boolean;
@@ -182,9 +185,10 @@ const meetingVerdict = ({ arrived, through, past, overturned }: MeetingEnd): str
  * Brings the car to speed, meets the obstacle at z = 0 and watches what the next seconds do to it. A wall counts as
  * passed through when the car's origin got to its far side without going over it.
  */
-const meet = ({ model, placement }: ParkedCar, { obstacle, contact, surface, speed, runUpMetres, carCcd }: Meeting) => {
+const meet = ({ model, placement }: ParkedCar, { obstacle, contact, rise, speed, runUpMetres, carCcd }: Meeting) => {
   const { blocksAt, passable } = OBSTACLES[obstacle];
-  const spike = new SpikeWorld({ api, source: sourceOf((_x, z) => GROUND_BLOCK + blocksAt(z)), surface, carCcd });
+  const source = sourceOf((_x, z) => GROUND_BLOCK + blocksAt(z), RISES[rise]);
+  const spike = new SpikeWorld({ api, source, carCcd });
   const nose = Math.max(...model.hullBoxes.map(({ max }) => max[2]));
   spike.addCar(
     model,
@@ -222,8 +226,7 @@ const meet = ({ model, placement }: ParkedCar, { obstacle, contact, surface, spe
   const past = pose.position.z + nose;
   const verdict = meetingVerdict({
     arrived: arrival !== undefined,
-    // A heightfield has no thin wall to pass through: its kernel smooths one into a bump.
-    through: !passable && surface !== 'heightfield' && pose.position.z > BLOCK && highest < WALL_BLOCKS * BLOCK,
+    through: !passable && pose.position.z > BLOCK && highest < WALL_BLOCKS * BLOCK,
     past: past > CLEARED_METRES,
     overturned: lowestUp < 0,
   });
@@ -238,10 +241,8 @@ const meet = ({ model, placement }: ParkedCar, { obstacle, contact, surface, spe
 const meetings = (): Meeting[] =>
   (Object.keys(OBSTACLES) as (keyof typeof OBSTACLES)[]).flatMap((obstacle) =>
     (['arcade', 'raycast'] as const).flatMap((contact) =>
-      SURFACES.flatMap((surface) =>
-        SPEED_TRIALS.flatMap((trial) =>
-          [true, false].map((carCcd) => ({ obstacle, contact, surface, carCcd, ...trial })),
-        ),
+      RISE_SHAPES.flatMap((rise) =>
+        SPEED_TRIALS.flatMap((trial) => [true, false].map((carCcd) => ({ obstacle, contact, rise, carCcd, ...trial }))),
       ),
     ),
   );
@@ -273,7 +274,6 @@ const HILL_SPEEDS = [3, 8] as const;
 const HILL_SECONDS = 30;
 /** Long enough for every build to reach its speed before the foot of the hill. */
 const HILL_RUN_UP_METRES = 20;
-const HILL_SURFACES: readonly SurfaceKind[] = ['voxels', 'ramps'];
 
 /** Up one block per run, along the top, and down again, all along z: a crest at each end of the top. */
 const hill = (_x: number, z: number): number => {
@@ -288,7 +288,7 @@ const hillEnd = (over: boolean, noseIn: number): string => (over ? 'over' : `sto
 const throttleFor = (speed: number, target: number): number => Math.min(1, Math.max(0.05, target - speed + 0.4));
 
 interface HillRun {
-  readonly surface: SurfaceKind;
+  readonly rise: Rise;
   readonly contact: keyof typeof CONTACT_MODELS;
   readonly speed: number;
   readonly range: DriveRange;
@@ -298,8 +298,8 @@ interface HillRun {
  * Drives the car over the hill at a held speed and reads, while it is on the hill, how long it flew, whether it turned
  * over, and for each axle how often it carried nothing and the most of the car's weight it took.
  */
-const crossHill = ({ model, placement }: ParkedCar, { surface, contact, speed, range }: HillRun) => {
-  const spike = new SpikeWorld({ api, source: sourceOf(hill), surface });
+const crossHill = ({ model, placement }: ParkedCar, { rise, contact, speed, range }: HillRun) => {
+  const spike = new SpikeWorld({ api, source: sourceOf(hill, RISES[rise]) });
   spike.addCar(
     model,
     { ...placement, position: [0, placement.position[1], -HILL_RUN_UP_METRES], yaw: 0 },
@@ -369,20 +369,20 @@ sweepGroup('hill crest probe', () => {
     expect(cars.length, 'a two-axle build and a build on more axles').toBeGreaterThan(1);
     const report = [
       `Hill: ${HILL_RISE_BLOCKS} rises of ${BLOCK} m every ${HILL_RUN_CELLS * BLOCK} m, ${HILL_TOP_CELLS * BLOCK} m of top, down the same`,
-      '| Car | Range | Model | Surface | m/s | End | Highest | Longest air, launches | Fewest wheels down | Steepest pitch | Steps each axle hung, front first | Peak axle load share, front first |',
+      '| Car | Range | Model | Rises | m/s | End | Highest | Longest air, launches | Fewest wheels down | Steepest pitch | Steps each axle hung, front first | Peak axle load share, front first |',
       '|---|---|---|---|---|---|---|---|---|---|---|---|',
     ];
     const runs = cars.flatMap((car) =>
       rangesOf(car).flatMap((range) =>
         CONTACT_MODEL_NAMES.flatMap((contact) =>
-          HILL_SURFACES.flatMap((surface) => HILL_SPEEDS.map((speed) => ({ car, range, contact, surface, speed }))),
+          RISE_SHAPES.flatMap((rise) => HILL_SPEEDS.map((speed) => ({ car, range, contact, rise, speed }))),
         ),
       ),
     );
     for (const { car, ...run } of runs) {
-      const { range, contact, surface, speed } = run;
+      const { range, contact, rise, speed } = run;
       const { pose, drivenIn, line } = crossHill(car, run);
-      const cell = `${car.blueprint} | ${range} | ${contact} | ${surface} | ${speed}`;
+      const cell = `${car.blueprint} | ${range} | ${contact} | ${rise} | ${speed}`;
       report.push(`| ${cell} | ${line} |`);
       expect(Number.isFinite(pose.position.x + pose.position.y + pose.position.z), cell).toBe(true);
       expect(drivenIn, cell).toBe(range);
@@ -400,11 +400,11 @@ sweepGroup('one-block step probe', () => {
       const radii = [...new Set(car.model.wheels.map(({ rollingRadiusMetres }) => rollingRadiusMetres.toFixed(2)))];
       report.push(`${car.blueprint} (wheel radius ${radii.join('/')} m, step ${BLOCK} m)`);
       const runs = rangesOf(car).flatMap((range) =>
-        CONTACT_MODEL_NAMES.flatMap((contact) => SURFACES.map((surface) => ({ range, contact, surface }))),
+        CONTACT_MODEL_NAMES.flatMap((contact) => RISE_SHAPES.map((rise) => ({ range, contact, rise }))),
       );
-      for (const { range, contact, surface } of runs) {
-        const { pose, drivenIn, line } = approach(car, surface, contact, range);
-        const cell = `${contact} on ${surface}${range === 'low' ? ' in low range' : ''}`;
+      for (const { range, contact, rise } of runs) {
+        const { pose, drivenIn, line } = approach(car, rise, contact, range);
+        const cell = `${contact}, ${rise} step${range === 'low' ? ' in low range' : ''}`;
         report.push(`  ${cell}: ${line}`);
         expect(Number.isFinite(pose.position.x + pose.position.y + pose.position.z), `${car.blueprint} ${cell}`).toBe(
           true,
@@ -419,16 +419,16 @@ sweepGroup('one-block step probe', () => {
 sweepGroup('obstacles at speed probe', () => {
   it('reports how a car meets a thin wall and one-block steps at speed, with and without swept collision', () => {
     const report = [
-      '| Car | Obstacle | Model | Surface | m/s | CCD | Verdict | Speed | Reach | Rise | Sunk |',
+      '| Car | Obstacle | Model | Rises | m/s | CCD | Verdict | Speed | Reach | Rise | Sunk |',
       '|---|---|---|---|---|---|---|---|---|---|---|',
     ];
     const cars = fastCars();
     expect(cars.length, 'a car to probe at speed').toBeGreaterThan(0);
     for (const car of cars) {
       for (const meeting of meetings()) {
-        const { obstacle, contact, surface, speed, carCcd } = meeting;
+        const { obstacle, contact, rise, speed, carCcd } = meeting;
         const { pose, line } = meet(car, meeting);
-        const cell = `${car.blueprint} | ${obstacle} | ${contact} | ${surface} | ${countText(speed)} | ${carCcd ? 'on' : 'off'}`;
+        const cell = `${car.blueprint} | ${obstacle} | ${contact} | ${rise} |${countText(speed)} | ${carCcd ? 'on' : 'off'}`;
         report.push(`| ${cell} | ${line} |`);
         expect(Number.isFinite(pose.position.x + pose.position.y + pose.position.z), cell).toBe(true);
       }

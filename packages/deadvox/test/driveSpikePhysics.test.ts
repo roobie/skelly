@@ -3,18 +3,14 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { awaitRapier, Ray, rapierWasmUrl, World } from '../src/core/rapier.ts';
 import type { CarModel } from '../src/debug/driveSpike/carModel.ts';
 import { SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
-import {
-  HEIGHTFIELD_KERNEL_BLOCKS,
-  type SurfaceKind,
-  type TerrainPatch,
-  type TerrainSource,
-} from '../src/debug/driveSpike/terrainSurfaces.ts';
+import type { TerrainPatch, TerrainSource } from '../src/debug/driveSpike/terrainSurfaces.ts';
 import {
   api,
   colliderDescsOf,
   FLAT,
   GROUND_BLOCK,
   type Ground,
+  HARD,
   sourceOf,
   TERRACED,
   wheeledCars,
@@ -29,9 +25,8 @@ const SETTLE_SECONDS = 8;
 /** What the contact solver may let a car sink into either surface, and how far its lowest point may hover. */
 const CONTACT_METRES = 0.05;
 const AT_REST_SPEED = 0.05;
-/** A ray that lands on the seam between two heightfield triangles can slip through, so a miss is retried aside. */
+/** A ray that lands on the seam between two terrain shapes can slip through, so a miss is retried aside. */
 const SEAM_RETRY_METRES = 1e-3;
-const PLACEMENT_TOLERANCE_METRES = 0.01;
 const s = scale.blockSize;
 
 /** The terrain collider alone in a world of its own, which the spike's world does not expose and the test must not alter. */
@@ -123,17 +118,16 @@ describe('spike car on terrain colliders', () => {
     expect(cars).toHaveLength(2);
   });
 
-  // A pairwise cover of car x ground x surface: every pair of values meets in at least one row.
-  const settleRows: readonly [number, string, Ground, SurfaceKind][] = [
-    [0, 'flat', FLAT, 'voxels'],
-    [0, 'terraced', TERRACED, 'heightfield'],
-    [1, 'flat', FLAT, 'heightfield'],
-    [1, 'terraced', TERRACED, 'voxels'],
+  const settleRows: readonly [number, string, Ground][] = [
+    [0, 'flat', FLAT],
+    [0, 'terraced', TERRACED],
+    [1, 'flat', FLAT],
+    [1, 'terraced', TERRACED],
   ];
-  for (const [car, groundName, ground, surface] of settleRows) {
-    it(`rests wheeled build ${car} on ${groundName} ${surface} without sinking in or passing through`, () => {
+  for (const [car, groundName, ground] of settleRows) {
+    it(`rests wheeled build ${car} on ${groundName} ground without sinking in or passing through`, () => {
       const { model, placement } = cars[car]!;
-      const spike = new SpikeWorld({ api, source: sourceOf(ground), surface });
+      const spike = new SpikeWorld({ api, source: sourceOf(ground) });
       const probes = probesOf();
       spike.addCar(model, placement, LIFT_METRES);
       let deepest = Number.POSITIVE_INFINITY;
@@ -160,7 +154,7 @@ describe('spike car on terrain colliders', () => {
 
   it('steps the clock it is given and no more, and not backwards', () => {
     const { model, placement } = cars[0]!;
-    const spike = new SpikeWorld({ api, source: sourceOf(FLAT), surface: 'voxels' });
+    const spike = new SpikeWorld({ api, source: sourceOf(FLAT) });
     spike.addCar(model, placement, LIFT_METRES);
     expect(spike.advance(100)).toBe(0);
     expect(spike.advance(100 + 3 * STEP_SECONDS)).toBe(3);
@@ -170,54 +164,50 @@ describe('spike car on terrain colliders', () => {
     spike.dispose();
   });
 
-  for (const surface of ['voxels', 'heightfield'] as const) {
-    it(`rebuilds the ${surface} window around a car that falls out of it`, () => {
-      const { model, placement } = cars[0]!;
-      const spike = new SpikeWorld({ api, source: sourceOf(FLAT), surface });
-      const probes = probesOf();
-      spike.addCar(model, placement, DROP_METRES);
-      const first = spike.terrainRevision;
-      for (let tick = 0; tick < 2 / STEP_SECONDS; tick++) {
-        spike.step();
-      }
-      const end = spike.carPose()!.position;
-      const top = probes.of(spike).top(end.x, end.z, end.y + 4);
-      spike.dispose();
-      probes.free();
-
-      expect(spike.terrainRevision, 'the window was never rebuilt').not.toBe(first);
-      expect(top, 'the rebuilt window has no ground under the car').toBeDefined();
-      expect(end.y).toBeGreaterThan(top! - CONTACT_METRES);
-    });
-  }
-
-  for (const surface of ['voxels', 'heightfield'] as const) {
-    it(`rebuilds the ${surface} window for an edit inside it and not for one outside`, () => {
-      let raised = 0;
-      const source = sourceOf((x, z) => FLAT(x, z) + raised);
-      const { model, placement } = cars[0]!;
-      const spike = new SpikeWorld({ api, source, surface });
-      const probes = probesOf();
-      spike.addCar(model, placement, LIFT_METRES);
-      const causes: string[] = [];
-      spike.onRebuild = ({ cause }) => causes.push(cause);
-      const above = Math.max(...spike.terrainPatches().map(({ reads }) => reads.max[1]));
-
-      source.fire({ min: [1000, 0, 1000], max: [1001, above, 1001] });
+  it('rebuilds the window around a car that falls out of it', () => {
+    const { model, placement } = cars[0]!;
+    const spike = new SpikeWorld({ api, source: sourceOf(FLAT) });
+    const probes = probesOf();
+    spike.addCar(model, placement, DROP_METRES);
+    const first = spike.terrainRevision;
+    for (let tick = 0; tick < 2 / STEP_SECONDS; tick++) {
       spike.step();
-      expect(causes, 'an edit far away rebuilt the window').not.toContain('edit');
+    }
+    const end = spike.carPose()!.position;
+    const top = probes.of(spike).top(end.x, end.z, end.y + 4);
+    spike.dispose();
+    probes.free();
 
-      raised = 2;
-      source.fire({ min: [0, GROUND_BLOCK, 0], max: [1, GROUND_BLOCK + 3, 1] });
-      spike.step();
-      const top = probes.of(spike).top(0.3, 0.3, (GROUND_BLOCK + 6) * s);
-      spike.dispose();
-      probes.free();
+    expect(spike.terrainRevision, 'the window was never rebuilt').not.toBe(first);
+    expect(top, 'the rebuilt window has no ground under the car').toBeDefined();
+    expect(end.y).toBeGreaterThan(top! - CONTACT_METRES);
+  });
 
-      expect(causes.at(-1), 'an edit inside the window left it stale').toBe('edit');
-      expect(top).toBeCloseTo((GROUND_BLOCK + raised + 1) * s, 1);
-    });
-  }
+  it('rebuilds the window for an edit inside it and not for one outside', () => {
+    let raised = 0;
+    const source = sourceOf((x, z) => FLAT(x, z) + raised);
+    const { model, placement } = cars[0]!;
+    const spike = new SpikeWorld({ api, source });
+    const probes = probesOf();
+    spike.addCar(model, placement, LIFT_METRES);
+    const causes: string[] = [];
+    spike.onRebuild = ({ cause }) => causes.push(cause);
+    const above = Math.max(...spike.terrainPatches().map(({ reads }) => reads.max[1]));
+
+    source.fire({ min: [1000, 0, 1000], max: [1001, above, 1001] });
+    spike.step();
+    expect(causes, 'an edit far away rebuilt the window').not.toContain('edit');
+
+    raised = 2;
+    source.fire({ min: [0, GROUND_BLOCK, 0], max: [1, GROUND_BLOCK + 3, 1] });
+    spike.step();
+    const top = probes.of(spike).top(0.3, 0.3, (GROUND_BLOCK + 6) * s);
+    spike.dispose();
+    probes.free();
+
+    expect(causes.at(-1), 'an edit inside the window left it stale').toBe('edit');
+    expect(top).toBeCloseTo((GROUND_BLOCK + raised + 1) * s, 1);
+  });
 });
 
 describe('terrain colliders against their source', () => {
@@ -226,7 +216,7 @@ describe('terrain colliders against their source', () => {
   const topOfColumn = (x: number, z: number) => (TERRACED(x, z) + 1) * s;
 
   it('puts the voxel collider top at the source ground over each sampled block', () => {
-    const probe = new ColliderProbe(windowPatches(sourceOf(TERRACED), { kind: 'voxels', centre, reach }));
+    const probe = new ColliderProbe(windowPatches(sourceOf(TERRACED, HARD), { centre, reach }));
     const originX = Math.floor(centre.x / s);
     const originZ = Math.floor(centre.z / s);
     // TERRACED steps every 8 blocks in x and 10 in z: the blocks either side of a step differ in height, so a
@@ -248,46 +238,19 @@ describe('terrain colliders against their source', () => {
     probe.free();
   });
 
-  it('puts the heightfield collider top at the mean of the column tops within the kernel at each sampled corner', () => {
-    const probe = new ColliderProbe(windowPatches(sourceOf(TERRACED), { kind: 'heightfield', centre, reach }));
-    const columns = 2 * HEIGHTFIELD_KERNEL_BLOCKS;
-    for (const [dx, dz] of [
-      [0, 0],
-      [-5, 2],
-      [4, -6],
-      [7, 7],
-      [-7, -3],
-    ] as const) {
-      const cx = Math.floor(centre.x / s) + dx;
-      const cz = Math.floor(centre.z / s) + dz;
-      let sum = 0;
-      for (let ix = 0; ix < columns; ix++) {
-        for (let iz = 0; iz < columns; iz++) {
-          sum += topOfColumn(cx - HEIGHTFIELD_KERNEL_BLOCKS + ix, cz - HEIGHTFIELD_KERNEL_BLOCKS + iz);
-        }
-      }
-      const mean = sum / (columns * columns);
-      const top = probe.top(cx * s, cz * s, 12 * s * 2);
-      expect(top, `corner ${cx},${cz}`).toBeDefined();
-      expect(Math.abs(top! - mean)).toBeLessThan(PLACEMENT_TOLERANCE_METRES);
-    }
-    probe.free();
-  });
-
   it('keeps a window that reaches below the world inside it', () => {
     const lowCentre = { x: 0, y: s, z: 0 };
-    for (const kind of ['voxels', 'heightfield'] as const) {
-      const queried: number[] = [];
-      const source = sourceOf(FLAT);
-      const guarded: TerrainSource = {
-        ...source,
-        blockAt: (x, y, z) => {
-          queried.push(y);
-          return source.blockAt(x, y, z);
-        },
-      };
-      windowPatches(guarded, { kind, centre: lowCentre, reach });
-      expect(Math.min(...queried), kind).toBeGreaterThanOrEqual(source.minBlockY);
-    }
+    let lowest = Number.POSITIVE_INFINITY;
+    const source = sourceOf(FLAT);
+    const guarded: TerrainSource = {
+      ...source,
+      blockAt: (x, y, z) => {
+        lowest = Math.min(lowest, y);
+        return source.blockAt(x, y, z);
+      },
+    };
+    windowPatches(guarded, { centre: lowCentre, reach });
+    expect(lowest).toBeGreaterThanOrEqual(source.minBlockY);
+    expect(lowest, 'the window asked for no block').toBeLessThan(Number.POSITIVE_INFINITY);
   });
 });

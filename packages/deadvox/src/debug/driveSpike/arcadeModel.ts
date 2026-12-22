@@ -207,8 +207,8 @@ export const createArcadeModel = ({
     const reach = lift + ARCADE_TUNING.dropLimitMetres + tallestWheel;
     const down = up.clone().negate();
     const from = probe.addScaledVector(up, lift);
-    // Rapier's heightfield can let a ray straight down slip through along one line of its grid nodes, so a miss is a
-    // drop only when a ray just off every grid line misses too.
+    // A ray straight down that lands exactly on a seam between terrain shapes can slip through, so a miss is a drop
+    // only when a ray just off every grid line misses too.
     return cast(from, down, reach) === undefined && cast(from.add(OFF_GRID_NUDGE), down, reach) === undefined;
   };
 

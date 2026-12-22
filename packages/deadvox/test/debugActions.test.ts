@@ -306,7 +306,6 @@ const makeActions = (
     playPerf: { toggle: () => undefined, state: 'off' },
     driveSpike: {
       takeNearestCar: async () => undefined,
-      cycleSurface: () => undefined,
       cycleModel: () => undefined,
       toggleRecording: () => undefined,
       togglePerfRecording: () => undefined,
@@ -326,7 +325,6 @@ const makeActions = (
       get lookAhead() {
         return lookAheadOn;
       },
-      surface: 'voxels',
       model: 'arcade',
       car: undefined,
       lapState: 'no lap',

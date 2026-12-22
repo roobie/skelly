@@ -6,7 +6,7 @@ import { createRaycastModel } from './raycastModel.ts';
 export const CONTACT_MODELS = {
   arcade: createArcadeModel,
   raycast: createRaycastModel,
-}as const satisfies Record<string, ContactModelFactory>;
+} as const satisfies Record<string, ContactModelFactory>;
 
 export type ContactModelName = keyof typeof CONTACT_MODELS;
 

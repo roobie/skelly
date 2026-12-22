@@ -6,7 +6,7 @@ import {
   patchOf,
   patchReads,
   RAMP_CELL_FLOATS,
-  type RampPatch,
+  type TerrainPatch,
   type TerrainSource,
 } from '../src/debug/driveSpike/terrainSurfaces.ts';
 import { colliderDescsOf, FIXTURE_BLOCKS, GROUND_BLOCK, type Ground, SOIL, sourceOf } from './driveSpikeSupport.ts';
@@ -34,18 +34,12 @@ const FACES: readonly (readonly [number, number])[] = [
   [0, -1],
 ];
 
-const rampsFrom = (source: TerrainSource): RampPatch => {
-  const patch = patchOf('ramps', source, BOX);
-  if (patch.kind !== 'ramps') {
-    throw new Error('expected a ramp patch');
-  }
-  return patch;
-};
+const rampsFrom = (source: TerrainSource): TerrainPatch => patchOf(source, BOX);
 
-const rampsOf = (ground: Ground): RampPatch => rampsFrom(sourceOf(ground));
+const rampsOf = (ground: Ground): TerrainPatch => rampsFrom(sourceOf(ground));
 
 /** The ramp cells' four corner rises in blocks, by `x,z`; the test grounds are one height per column, so a column fixes the cell. */
-const risesOf = (patch: RampPatch): Map<string, number[]> => {
+const risesOf = (patch: TerrainPatch): Map<string, number[]> => {
   const out = new Map<string, number[]>();
   for (let at = 0; at < patch.ramps.length; at += RAMP_CELL_FLOATS) {
     out.set(`${patch.ramps[at]},${patch.ramps[at + 2]}`, Array.from(patch.ramps.subarray(at + 4, at + 8)));
@@ -56,7 +50,7 @@ const risesOf = (patch: RampPatch): Map<string, number[]> => {
 /** The surface a patch's colliders make, by ray casts from far above. Free the world when done. */
 const surfaceOf = (ground: Ground) => surfaceOfPatch(rampsOf(ground));
 
-const surfaceOfPatch = (patch: RampPatch) => {
+const surfaceOfPatch = (patch: TerrainPatch) => {
   const terrain = new World({ x: 0, y: 0, z: 0 });
   for (const desc of colliderDescsOf([patch])) {
     terrain.createCollider(desc);
@@ -213,13 +207,11 @@ describe('ramp cells', () => {
     surface.free();
   });
 
-  it('is stale when a block changes in the reach the ramps need above the window the voxels cover', () => {
-    const source = sourceOf(rise(1));
+  it('is stale when a block changes in the reach the ramps need above the rows the voxels read', () => {
     const ramps = rampsOf(rise(1));
-    const voxels = patchOf('voxels', source, BOX);
-    const first = voxels.reads.max.at(1)!;
+    // The voxel cells read one row past the box; a ramp reads higher still.
+    const first = BOX.max[1] + 1;
     const edit = { min: [0, first, 0], max: [1, first + 1, 1] } as const;
-    expect(patchReads(voxels, edit), 'the voxels read that far').toBe(false);
     expect(patchReads(ramps, edit)).toBe(true);
     const beyond = { min: [0, ramps.reads.max[1], 0], max: [1, ramps.reads.max[1] + 1, 1] } as const;
     expect(patchReads(ramps, beyond), 'a ramp patch reads nothing past the rows its cells need').toBe(false);

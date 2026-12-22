@@ -13,6 +13,7 @@ import {
   FLAT,
   GROUND_BLOCK,
   type Ground,
+  HARD,
   type ParkedCar,
   parkedCars,
   sourceOf,
@@ -47,7 +48,7 @@ interface Trial {
 
 /** The car settled on `ground`, then driven by `input` for `seconds`: where it began and ended, and how low it sank. */
 const drive = ({ car, contact, input, seconds, ground = FLAT, engineOff = false }: Trial) => {
-  const spike = new SpikeWorld({ api, source: sourceOf(ground), surface: 'voxels' });
+  const spike = new SpikeWorld({ api, source: sourceOf(ground, HARD) });
   const add = engineOff ? spike.addStoppedCar : spike.addCar;
   add.call(spike, car.model, { ...car.placement, yaw: 0 }, LIFT_METRES, CONTACT_MODELS[contact]);
   for (let tick = 0; tick < SETTLE_SECONDS / STEP_SECONDS; tick++) {

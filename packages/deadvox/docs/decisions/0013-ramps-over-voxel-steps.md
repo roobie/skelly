@@ -65,10 +65,9 @@ rock and built edges stand square; which blocks ease is content, see
   rigid-body worlds, a falling corpse's and the spike's, build each slope from one
   solid, `packages/engine/src/core/rampSurface.ts`, `rampPrisms`, so no world's slope
   can differ from the surface the others query. The
-  drive spike is the gap: it compares ground surfaces, so it builds slopes when its own
-  surface choice asks for them, whatever the slope switch says, and it reads no player
-  work, so its car meets dug and placed cells eased; see
-  `packages/deadvox/src/debug/driveSpike/terrainSurfaces.ts`, `rampPatch`. Grid
+  drive spike is the gap: it builds slopes whatever the slope switch says, and it reads no
+  player work, so its car meets dug and placed cells eased; see
+  `packages/deadvox/src/debug/driveSpike/terrainSurfaces.ts`, `patchOf`. Grid
   systems stay on blocks:
   support, liquids, light, sound, placement and saves, so a slope lies only under open
   air. An actor's sense of a light stays with light, on blocks. Placement aims through

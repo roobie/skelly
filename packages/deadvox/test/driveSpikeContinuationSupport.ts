@@ -9,7 +9,7 @@ import {
   STEP_SECONDS,
 } from '../src/debug/driveSpike/spikeWorld.ts';
 import { pieceKey, windowRange, windowTiles } from '../src/debug/driveSpike/terrainColliders.ts';
-import { patchOf, type RampPatch } from '../src/debug/driveSpike/terrainSurfaces.ts';
+import { patchOf, type TerrainPatch } from '../src/debug/driveSpike/terrainSurfaces.ts';
 import { fixtureHatch } from './driveSpikeFixtureCar.ts';
 import { api, FLAT, GROUND_BLOCK, type Ground, sourceOf } from './driveSpikeSupport.ts';
 import { scale } from './snapshotTestSupport.ts';
@@ -65,7 +65,7 @@ const car = fixtureHatch(1200);
 
 const start = (drive: Drive, model: ContactModelName) => {
   const ground = editableGround(drive.ground);
-  const spike = new SpikeWorld({ api, source: ground.source, surface: 'ramps' });
+  const spike = new SpikeWorld({ api, source: ground.source });
   spike.addCar(car.model, car.placement, 0, CONTACT_MODELS[model]);
   return { ground, spike };
 };
@@ -172,7 +172,7 @@ export const driveFrom = (
   drive.act?.({ tick: savedAt, spike: before, ground });
   const powertrain: PowertrainState = JSON.parse(JSON.stringify(before.powertrain!.state()));
   before.dispose();
-  const spike = new SpikeWorld({ api, source: ground.source, surface: 'ramps' });
+  const spike = new SpikeWorld({ api, source: ground.source });
   spike.restoreCar(car.model, stored(snapshot), CONTACT_MODELS[model], powertrain);
   const restored = spike.state()!;
   const trace: ReturnType<typeof traceOf>[] = [];
@@ -257,18 +257,16 @@ const asleep = (spike: SpikeWorld): boolean =>
 const someStale = (
   spike: SpikeWorld,
   ground: EditableGround,
-  differs: (built: RampPatch, now: RampPatch) => boolean,
+  differs: (built: TerrainPatch, now: TerrainPatch) => boolean,
 ): boolean => {
   const { pieces, stale } = spike.state()!.terrain;
   const patches = spike.terrainPatches();
-  return pieces.some(({ kind, box }, i) => {
-    const built = patches[i]!;
-    const now = patchOf(kind, ground.source, box);
-    return stale.includes(pieceKey(kind, box)) && built.kind === 'ramps' && now.kind === 'ramps' && differs(built, now);
-  });
+  return pieces.some(
+    ({ box }, i) => stale.includes(pieceKey(box)) && differs(patches[i]!, patchOf(ground.source, box)),
+  );
 };
 
-const sameCells = (built: RampPatch, now: RampPatch): boolean => built.cells.join() === now.cells.join();
+const sameCells = (built: TerrainPatch, now: TerrainPatch): boolean => built.cells.join() === now.cells.join();
 
 /** Whether a piece in place still has other cells than the ground. */
 const cellsStale = (spike: SpikeWorld, ground: EditableGround): boolean =>
@@ -276,9 +274,7 @@ const cellsStale = (spike: SpikeWorld, ground: EditableGround): boolean =>
 
 /** Whether a piece in place holds ground above the flat fixture's own, as only a piece built since a raise does. */
 const showsRaise = (spike: SpikeWorld): boolean =>
-  spike
-    .terrainPatches()
-    .some((patch) => patch.kind !== 'heightfield' && patch.cells.some((at, i) => i % 3 === 1 && at > GROUND_BLOCK));
+  spike.terrainPatches().some((patch) => patch.cells.some((at, i) => i % 3 === 1 && at > GROUND_BLOCK));
 
 /** Whether a stale piece's own cells are still the ground's, so that only its ramps are out of date. */
 const rampsAloneStale = (spike: SpikeWorld, ground: EditableGround): boolean =>
@@ -288,11 +284,10 @@ const rampsAloneStale = (spike: SpikeWorld, ground: EditableGround): boolean =>
 const aboutToDropCells = (spike: SpikeWorld, ground: EditableGround): boolean => {
   const patches = spike.terrainPatches();
   const range = windowRange(ground.source, spike.carPose()!.position, DEFAULT_REACH);
-  const wanted = new Set(windowTiles(spike.surface, ground.source, range).map((box) => JSON.stringify(box)));
-  return spike.state()!.terrain.pieces.some(({ box }, i) => {
-    const patch = patches[i]!;
-    return !wanted.has(JSON.stringify(box)) && patch.kind !== 'heightfield' && patch.cells.length > 0;
-  });
+  const wanted = new Set(windowTiles(ground.source, range).map((box) => JSON.stringify(box)));
+  return spike
+    .state()!
+    .terrain.pieces.some(({ box }, i) => !wanted.has(JSON.stringify(box)) && patches[i]!.cells.length > 0);
 };
 
 const blockOf = (metres: number): number => Math.floor(metres / scale.blockSize);
@@ -312,7 +307,6 @@ const cornering = (tick: number): Partial<DriveInput> => ({ throttle: 0.7, steer
 /** The row of columns a car from the start reaches, at the first row of a tile, so what eases up to it is the tile before. */
 const RAISED_ROW = 32;
 const EDIT_TICK = seconds(2);
-const SWITCH_TICK = seconds(1.5);
 
 export const DRIVES = {
   'a slide': {
@@ -394,19 +388,6 @@ export const DRIVES = {
     ground: FLAT,
     input: () => FULL_THROTTLE,
     saveAt: ({ tick, spike, ground }) => tick > seconds(2) && aboutToDropCells(spike, ground),
-    compareSteps: seconds(1),
-  },
-  'a change of surface': {
-    ground: FLAT,
-    input: cornering,
-    act: ({ tick, spike }) => {
-      if (tick === SWITCH_TICK) {
-        spike.setSurface('voxels');
-      }
-    },
-    // Saved with every piece in place built as the new surface, which the restoring world was not made with.
-    saveAt: ({ tick, spike }) =>
-      tick > SWITCH_TICK && spike.state()!.terrain.pieces.every(({ kind }) => kind === 'voxels'),
     compareSteps: seconds(1),
   },
 } satisfies Record<string, Drive>;

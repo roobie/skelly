@@ -27,19 +27,6 @@ export interface TerrainSource extends Omit<RampRead, 'hard'> {
   readonly watch: (changed: (blocks: BlockWindow) => void) => () => void;
 }
 
-/**
- * How many blocks each side of a heightfield node its height averages over: the node is the mean of the column tops
- * within this many blocks, so 1 is the four columns that meet at the corner. A wider kernel rounds off block-sized
- * steps and ridges, at the price of cutting corners and lifting pits. At least 1: a kernel of 0 averages no columns.
- * @internal Exported for tests.
- */
-export const HEIGHTFIELD_KERNEL_BLOCKS = 1;
-
-/** The terrain colliders the spike compares, in the order the debug action cycles them. */
-export const SURFACE_KINDS = ['voxels', 'heightfield', 'ramps'] as const;
-
-export type SurfaceKind = (typeof SURFACE_KINDS)[number];
-
 /** Where a window of terrain is centred, in metres. */
 export interface WindowCentre {
   readonly x: number;
@@ -47,35 +34,11 @@ export interface WindowCentre {
   readonly z: number;
 }
 
-interface PatchBase {
+/** The ground of one box: its voxel cells, and the slopes that ease each one-block rise over the ground before it. */
+export interface TerrainPatch {
   /** Every block the patch was built from, so an edit inside it means the patch is stale. */
   readonly reads: BlockWindow;
-}
-
-export interface VoxelPatch extends PatchBase {
-  readonly kind: 'voxels';
   /** Block coordinates, three per cell: the solid cells with a face open to air. */
-  readonly cells: Int32Array;
-  readonly cellMetres: number;
-}
-
-export interface HeightfieldPatch extends PatchBase {
-  readonly kind: 'heightfield';
-  /** Ground heights in metres at the grid's nodes, `heights[column * (rows + 1) + row]`. */
-  readonly heights: Float64Array;
-  /** Cells along z. */
-  readonly rows: number;
-  /** Cells along x. */
-  readonly columns: number;
-  readonly spacingMetres: number;
-  /** The grid's lower corner in metres. */
-  readonly originX: number;
-  readonly originZ: number;
-}
-
-/** The voxel patch plus the slopes that ease each one-block rise over the ground before it. */
-export interface RampPatch extends PatchBase {
-  readonly kind: 'ramps';
   readonly cells: Int32Array;
   readonly cellMetres: number;
   /**
@@ -90,9 +53,7 @@ export interface RampPatch extends PatchBase {
   readonly levels: number;
 }
 
-export type TerrainPatch = VoxelPatch | HeightfieldPatch | RampPatch;
-
-/** Numbers per cell in `RampPatch.ramps`. */
+/** Numbers per cell in `TerrainPatch.ramps`. */
 export const RAMP_CELL_FLOATS = 8;
 
 /** How far above its box a ramp patch reads: a cell on the box's top row checks the two blocks over a raised neighbour's ground. */
@@ -135,15 +96,11 @@ const solidGrid = (source: TerrainSource, box: BlockWindow) => {
 };
 
 /**
- * The solid cells of a box that a body can touch. Cells wholly inside the ground are left out: they cannot touch
- * anything and would only widen the collider. Whether a cell is buried is read across the box's faces, so a cell's
- * presence depends on the world alone and not on which box it was built in.
- */
-const voxelPatch = (source: TerrainSource, box: BlockWindow): VoxelPatch => exposedCells(source, box).patch;
-
-/**
- * The voxel patch of a box, and the box's rows that hold a solid cell under a cell that is not solid, which are the
- * only rows where ground can bear a slope; undefined where no row does.
+ * The solid cells of a box that a body can touch, the box they were read from, and the box's rows that hold a solid
+ * cell under a cell that is not solid, which are the only rows where ground can bear a slope; undefined where no row
+ * does. Cells wholly inside the ground are left out: they cannot touch anything and would only widen the collider.
+ * Whether a cell is buried is read across the box's faces, so a cell's presence depends on the world alone and not on
+ * which box it was built in.
  */
 const exposedCells = (source: TerrainSource, box: BlockWindow) => {
   const [width, height, depth] = extentOf(box);
@@ -169,16 +126,11 @@ const exposedCells = (source: TerrainSource, box: BlockWindow) => {
       }
     }
   }
-  const patch: VoxelPatch = {
-    kind: 'voxels',
-    cells: Int32Array.from(cells),
-    cellMetres: source.blockSize,
-    reads: {
-      min: [x0 - 1, y0 - 1, z0 - 1],
-      max: [box.max[0] + 1, box.max[1] + 1, box.max[2] + 1],
-    },
+  const reads: BlockWindow = {
+    min: [x0 - 1, y0 - 1, z0 - 1],
+    max: [box.max[0] + 1, box.max[1] + 1, box.max[2] + 1],
   };
-  return { patch, topped: toppedRows(grid, box) };
+  return { cells: Int32Array.from(cells), reads, topped: toppedRows(grid, box) };
 };
 
 /** The first and past-the-last rows of `box` holding a solid cell of `grid` under one that is not solid. */
@@ -202,32 +154,6 @@ const toppedRows = (
   return rows;
 };
 
-/** A rectangle of columns from (`xStart`, `zStart`), `spanX` along x and `spanZ` along z. */
-interface Columns {
-  readonly xStart: number;
-  readonly zStart: number;
-  readonly spanX: number;
-  readonly spanZ: number;
-}
-
-/** The highest solid block of each column within the box's rows, and one below them when a column has none there. */
-const topBlocks = (source: TerrainSource, { min, max }: BlockWindow, { xStart, zStart, spanX, spanZ }: Columns) => {
-  const tops = new Int32Array(spanX * spanZ);
-  for (let iz = 0; iz < spanZ; iz++) {
-    for (let ix = 0; ix < spanX; ix++) {
-      let top = min[1] - 1;
-      for (let y = max[1] - 1; y >= min[1]; y--) {
-        if (solidAt(source, xStart + ix, y, zStart + iz)) {
-          top = y;
-          break;
-        }
-      }
-      tops[ix + spanX * iz] = top;
-    }
-  }
-  return tops;
-};
-
 /**
  * The spike reads no player work, so every cell eases as natural ground does; see
  * `packages/deadvox/docs/decisions/0013-ramps-over-voxel-steps.md`, "Decision".
@@ -235,17 +161,14 @@ const topBlocks = (source: TerrainSource, { min, max }: BlockWindow, { xStart, z
 const NO_HARD_CELLS = (): boolean => false;
 
 /**
- * The voxel patch plus the slopes of the game's own ramp surface over its cells, so the car drives the surface the
- * game draws and walks; see `packages/engine/src/core/rampSurface.ts`, `rampField`. Each slope reads the columns
- * within `MESH_REACH` of its cell, which therefore count as inside what the patch was built from. The field covers
- * only the rows the voxels show a solid cell under an open one, since no other row holds ground a slope lies on, so a
- * buried or open-air piece costs no more than its voxels.
+ * The ground of `box`: its voxel cells plus the slopes of the game's own ramp surface over them, so the car drives the
+ * surface the game draws and walks; see `packages/engine/src/core/rampSurface.ts`, `rampField`. Each slope reads the
+ * columns within `MESH_REACH` of its cell, which therefore count as inside what the patch was built from. The field
+ * covers only the rows the voxels show a solid cell under an open one, since no other row holds ground a slope lies
+ * on, so a buried or open-air piece costs no more than its voxels.
  */
-const rampPatch = (source: TerrainSource, box: BlockWindow): RampPatch => {
-  const {
-    patch: { cells, cellMetres, reads },
-    topped,
-  } = exposedCells(source, box);
+export const patchOf = (source: TerrainSource, box: BlockWindow): TerrainPatch => {
+  const { cells, reads, topped } = exposedCells(source, box);
   const read = { blocks: source.blocks, blockAt: source.blockAt, hard: NO_HARD_CELLS };
   const field =
     topped && rampField(read, { min: [box.min[0], topped[0], box.min[2]], max: [box.max[0], topped[1], box.max[2]] });
@@ -254,9 +177,8 @@ const rampPatch = (source: TerrainSource, box: BlockWindow): RampPatch => {
     ramps.push(x, y, z, diagonal, ...rises);
   }
   return {
-    kind: 'ramps',
     cells,
-    cellMetres,
+    cellMetres: source.blockSize,
     ramps: Float64Array.from(ramps),
     checkedLevels: topped ? topped[1] - topped[0] : 0,
     levels: field?.levels ?? 0,
@@ -268,60 +190,10 @@ const rampPatch = (source: TerrainSource, box: BlockWindow): RampPatch => {
 };
 
 /**
- * The ground as one height per node of a block-corner grid over the box's columns. A column's top is its highest
- * solid block within the box's rows; a node averages the tops of the columns within `HEIGHTFIELD_KERNEL_BLOCKS` of its
- * corner. It reads the same live cells as the voxels, so stamped features and edits show in it, but one height per
- * column cannot show an overhang or a tunnel.
- */
-const heightfieldPatch = (source: TerrainSource, box: BlockWindow): HeightfieldPatch => {
-  const [width, , depth] = extentOf(box);
-  const [x0, , z0] = box.min;
-  const s = source.blockSize;
-  const kernel = HEIGHTFIELD_KERNEL_BLOCKS;
-  const spanX = width + 2 * kernel;
-  const tops = topBlocks(source, box, { xStart: x0 - kernel, zStart: z0 - kernel, spanX, spanZ: depth + 2 * kernel });
-  const heights = new Float64Array((width + 1) * (depth + 1));
-  for (let column = 0; column <= width; column++) {
-    for (let row = 0; row <= depth; row++) {
-      let sum = 0;
-      for (let dz = 0; dz < 2 * kernel; dz++) {
-        for (let dx = 0; dx < 2 * kernel; dx++) {
-          sum += (tops[column + dx + spanX * (row + dz)]! + 1) * s;
-        }
-      }
-      heights[column * (depth + 1) + row] = sum / (4 * kernel * kernel);
-    }
-  }
-  return {
-    kind: 'heightfield',
-    heights,
-    rows: depth,
-    columns: width,
-    spacingMetres: s,
-    originX: x0 * s,
-    originZ: z0 * s,
-    reads: {
-      min: [x0 - kernel, box.min[1], z0 - kernel],
-      max: [box.max[0] + kernel, box.max[1], box.max[2] + kernel],
-    },
-  };
-};
-
-const PATCH_BUILDERS: Record<SurfaceKind, (source: TerrainSource, box: BlockWindow) => TerrainPatch> = {
-  voxels: voxelPatch,
-  heightfield: heightfieldPatch,
-  ramps: rampPatch,
-};
-
-/** The surface `kind` over the blocks of `box`. */
-export const patchOf = (kind: SurfaceKind, source: TerrainSource, box: BlockWindow): TerrainPatch =>
-  PATCH_BUILDERS[kind](source, box);
-
-/**
  * The ramp cell whose first index in `patch.ramps` is `at`: the slope's shape as the game's surface gives it, and the
  * low corner of its ground block's top in metres, which that shape is measured from.
  */
-const rampCellOf = (patch: RampPatch, at: number) => {
+const rampCellOf = (patch: TerrainPatch, at: number) => {
   const [x, y, z, diagonal, ...rises] = Array.from({ length: RAMP_CELL_FLOATS }, (_, k) => patch.ramps[at + k]!) as [
     number,
     number,
@@ -337,7 +209,7 @@ const rampCellOf = (patch: RampPatch, at: number) => {
 };
 
 /** The corners of a ramp cell's two surface triangles, `at` its first index in `patch.ramps`, each as three (x, y, z) points in metres. */
-export const rampTriangles = (patch: RampPatch, at: number): [Float64Array, Float64Array] => {
+export const rampTriangles = (patch: TerrainPatch, at: number): [Float64Array, Float64Array] => {
   const cell = rampCellOf(patch, at);
   return surfaceTriangles(cell, patch.cellMetres).map((triangle) =>
     Float64Array.from(triangle.flatMap((corner) => corner.map((value, axis) => value + cell.origin[axis]!))),
@@ -351,29 +223,11 @@ export const rampTriangles = (patch: RampPatch, at: number): [Float64Array, Floa
 export const voxelColliderDesc = (api: Pick<RapierApi, 'ColliderDesc'>, cells: Int32Array, cellMetres: number) =>
   api.ColliderDesc.voxels(cells, { x: cellMetres, y: cellMetres, z: cellMetres });
 
-/**
- * The static colliders a patch adds besides its voxel cells, which all patches share in one voxel collider: a
- * heightfield, or a ramp's prisms.
- */
+/** The static colliders a patch adds besides its voxel cells, which all patches share in one voxel collider. */
 export const pieceColliders = (
   api: Pick<RapierApi, 'ColliderDesc'>,
   patch: TerrainPatch,
 ): InstanceType<RapierApi['ColliderDesc']>[] => {
-  if (patch.kind === 'heightfield') {
-    const width = patch.columns * patch.spacingMetres;
-    const depth = patch.rows * patch.spacingMetres;
-    // Rapier lays the heights out as `rows` along z and `columns` along x, centred on the collider's origin.
-    return [
-      api.ColliderDesc.heightfield(patch.rows, patch.columns, patch.heights, {
-        x: width,
-        y: 1,
-        z: depth,
-      }).setTranslation(patch.originX + width / 2, 0, patch.originZ + depth / 2),
-    ];
-  }
-  if (patch.kind === 'voxels') {
-    return [];
-  }
   const prisms: InstanceType<RapierApi['ColliderDesc']>[] = [];
   for (let at = 0; at < patch.ramps.length; at += RAMP_CELL_FLOATS) {
     const cell = rampCellOf(patch, at);

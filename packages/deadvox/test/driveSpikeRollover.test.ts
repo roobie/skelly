@@ -66,7 +66,7 @@ const SETTLE_SECONDS = 2;
 const LATERAL_WINDOW_STEPS = Math.ceil(0.25 / STEP_SECONDS);
 
 it('keeps every raycast wheel on voxel ground through a turn well inside its stance', () => {
-  const spike = new SpikeWorld({ api, source: sourceOf(FLAT), surface: 'voxels' });
+  const spike = new SpikeWorld({ api, source: sourceOf(FLAT) });
   spike.addCar(TOP_HEAVY, CAR.placement, CAR.liftMetres, CONTACT_MODELS.raycast);
   const gentle = GENTLE_TURN * STABILITY * GRAVITY;
   const velocities: Vector3[] = [];

@@ -21,7 +21,7 @@ const MODELS = ['raycast', 'arcade'] as const;
 
 /** Stands the car on flat ground on the brake, in first gear with its driver shifting. */
 const stand = (contact: (typeof MODELS)[number]) => {
-  const spike = new SpikeWorld({ api, source: sourceOf(FLAT), surface: 'ramps', handShifted: true });
+  const spike = new SpikeWorld({ api, source: sourceOf(FLAT), handShifted: true });
   const onTheGround = { position: [0, (GROUND_BLOCK + 1) * scale.blockSize, 0], yaw: 0 } as const;
   spike.addCar(TWO_RANGE_CAR, onTheGround, LAP_LIFT_METRES, CONTACT_MODELS[contact]);
   const start = spike.carPose()!.position;

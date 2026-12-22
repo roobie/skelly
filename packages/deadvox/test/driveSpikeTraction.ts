@@ -104,7 +104,7 @@ const pullingAway = (
   { range, gear }: Pick<GearTraction, 'range' | 'gear'>,
   grade = 0,
 ): SpikeWorld => {
-  const spike = new SpikeWorld({ api, source: sourceOf(FLAT), surface: 'ramps', handShifted: true });
+  const spike = new SpikeWorld({ api, source: sourceOf(FLAT), handShifted: true });
   spike.addCar(car.model, { ...car.placement, yaw: 0 }, car.liftMetres, CONTACT_MODELS[contact]);
   const braked: DriveInput = { ...IDLE_INPUT, brake: 1 };
   // The car comes down first: a wheel still in the air spins as at speed, and a box refuses a gear it would overrev.
