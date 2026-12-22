@@ -1,5 +1,6 @@
 import type { ConvexPiece, TurnedBox } from './convexQuery.ts';
 import type { Vec3 } from './coords.ts';
+import { sinCosOf } from './exactTrig.ts';
 import type { RayAt, RayShape } from './raycast.ts';
 import type { VehicleOccupancy } from './vehicleOccupancy.ts';
 
@@ -59,20 +60,23 @@ export const vehicleSolids = (
   occupancy: VehicleOccupancy,
   blockSize: number,
   walkableSlopeDegrees: number,
-): VehicleSolids => ({
-  walkableNormalY: Math.cos((walkableSlopeDegrees * Math.PI) / 180),
-  maxGrade: Math.tan((walkableSlopeDegrees * Math.PI) / 180),
-  sweep: (min, max, displacement, except) => {
-    const { hit } = occupancy.sweepHulls(
-      boxInMetres(min, max, blockSize),
-      displacement.map((value) => value * blockSize) as Vec3,
-      except,
-    );
-    return hit && { fraction: hit.fraction, normal: hit.normal, steep: hit.steep, away: hit.away };
-  },
-  overlaps: (min, max, except) => occupancy.overlappingHulls(boxInMetres(min, max, blockSize), except).length > 0,
-  overlapping: (min, max) => occupancy.overlappingPieces(boxInMetres(min, max, blockSize)),
-});
+): VehicleSolids => {
+  const { sin, cos } = sinCosOf((walkableSlopeDegrees * Math.PI) / 180);
+  return {
+    walkableNormalY: cos,
+    maxGrade: sin / cos,
+    sweep: (min, max, displacement, except) => {
+      const { hit } = occupancy.sweepHulls(
+        boxInMetres(min, max, blockSize),
+        displacement.map((value) => value * blockSize) as Vec3,
+        except,
+      );
+      return hit && { fraction: hit.fraction, normal: hit.normal, steep: hit.steep, away: hit.away };
+    },
+    overlaps: (min, max, except) => occupancy.overlappingHulls(boxInMetres(min, max, blockSize), except).length > 0,
+    overlapping: (min, max) => occupancy.overlappingPieces(boxInMetres(min, max, blockSize)),
+  };
+};
 
 /**
  * The standing builds' pieces as what a ray meets, cell by cell: a cell answers with a shape that clips the ray against

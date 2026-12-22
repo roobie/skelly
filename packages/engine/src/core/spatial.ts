@@ -11,7 +11,9 @@ export const cross = (a: Readonly<Vec3>, b: Readonly<Vec3>): Vec3 => [
 export const add = (a: Readonly<Vec3>, b: Readonly<Vec3>): Vec3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 export const sub = (a: Readonly<Vec3>, b: Readonly<Vec3>): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 export const scale = (a: Readonly<Vec3>, value: number): Vec3 => [a[0] * value, a[1] * value, a[2] * value];
-export const normalize = (a: Readonly<Vec3>): Vec3 => scale(a, 1 / (Math.hypot(...a) || 1));
+/** A vector's length by the square root, which is exactly rounded everywhere and `Math.hypot` is not. */
+export const lengthOf = (x: number, y: number, z = 0): number => Math.sqrt(x * x + y * y + z * z);
+export const normalize =(a: Readonly<Vec3>): Vec3 => scale(a, 1 / (Math.hypot(...a) || 1));
 const normalizeRotation = (q: Quaternion): Quaternion => {
   const n = Math.hypot(...q) || 1;
   return [q[0] / n, q[1] / n, q[2] / n, q[3] / n];

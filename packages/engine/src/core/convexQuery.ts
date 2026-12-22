@@ -1,6 +1,7 @@
 import type { ModelBox, ModelParts } from '@skelly/thing-core/schema';
 import type { Vec3 } from './coords.ts';
-import { cross, dot, scale, sub } from './spatial.ts';
+import { sinCosOf } from './exactTrig.ts';
+import { cross, dot, lengthOf, scale, sub } from './spatial.ts';
 
 // Exact queries between a box that turns about the vertical and convex polyhedra, by the separating axis theorem: two
 // convex shapes are apart exactly when some face normal of either, or the cross product of an edge of each, separates
@@ -64,7 +65,7 @@ export const levelAwayFrom = ({ vertices }: Pick<ConvexPiece, 'vertices'>, point
     [0, 0],
   );
   const [x, z] = [point[0] - sum[0] / vertices.length, point[2] - sum[1] / vertices.length];
-  const length = Math.hypot(x, z);
+  const length = lengthOf(x, z);
   return length < CONTACT_EPSILON ? [1, 0, 0] : [x / length, 0, z / length];
 };
 
@@ -109,7 +110,7 @@ const canonicalDirection = (direction: Vec3): Vec3 => {
 
 const PARALLEL = 1e-9;
 
-const parallel = (a: Readonly<Vec3>, b: Readonly<Vec3>): boolean => Math.hypot(...cross(a, b)) < PARALLEL;
+const parallel = (a: Readonly<Vec3>, b: Readonly<Vec3>): boolean => lengthOf(...cross(a, b)) < PARALLEL;
 
 /** Every directed edge of the faces once, with its twin the other way: a closed surface. */
 const requireClosed = (faces: readonly (readonly number[])[]): void => {
@@ -158,7 +159,7 @@ export const convexPiece = ({ vertices, faces, steep }: ConvexSource): ConvexPie
   const planes = faces.map((face): Plane => {
     const corners = face.map((index) => vertices[index]!);
     const vector = faceVector(corners);
-    const length = Math.hypot(...vector);
+    const length = lengthOf(...vector);
     if (length <= tolerance) {
       throw new Error('Convex piece has a face with no area');
     }
@@ -182,7 +183,7 @@ export const convexPiece = ({ vertices, faces, steep }: ConvexSource): ConvexPie
     face.forEach((from, at) => {
       const to = face[(at + 1) % face.length]!;
       const along = sub(vertices[to]!, vertices[from]!);
-      const length = Math.hypot(...along);
+      const length = lengthOf(...along);
       if (length <= tolerance) {
         throw new Error('Convex piece has an edge with no length');
       }
@@ -205,7 +206,7 @@ export interface TurnedBox {
 
 /** The box's own axes in the world: x, up and z, each a unit vector. */
 const boxAxes = ({ yaw }: TurnedBox): readonly [Vec3, Vec3, Vec3] => {
-  const [cos, sin] = [Math.cos(yaw), Math.sin(yaw)];
+  const { cos, sin } = sinCosOf(yaw);
   return [
     [cos, 0, -sin],
     [0, 1, 0],
@@ -246,7 +247,7 @@ const axesBetween = (box: TurnedBox, piece: ConvexPiece): Axis[] => {
     ...piece.edges.flatMap((edge, index) =>
       own.flatMap((side, axis): Axis[] => {
         const turned = cross(edge, side);
-        const length = Math.hypot(...turned);
+        const length = lengthOf(...turned);
         return length < PARALLEL
           ? []
           : [{ direction: scale(turned, 1 / length), feature: { kind: 'edge', edge: index, axis: axis as 0 | 1 | 2 } }];
@@ -311,7 +312,7 @@ export const piecesOverlap = (a: ConvexPiece, b: ConvexPiece, margin = 0): boole
     ...a.edges.flatMap((edge) =>
       b.edges.flatMap((other): Vec3[] => {
         const turned = cross(edge, other);
-        const length = Math.hypot(...turned);
+        const length = lengthOf(...turned);
         return length < PARALLEL ? [] : [scale(turned, 1 / length)];
       }),
     ),
@@ -396,7 +397,7 @@ const overlapWindow = (
  * on the order shapes were given in.
  */
 export const sweepBox = (box: TurnedBox, displacement: Readonly<Vec3>, piece: ConvexPiece): SweepOutcome => {
-  const distance = Math.hypot(...displacement);
+  const distance = lengthOf(...displacement);
   if (distance <= CONTACT_EPSILON) {
     return OUTCOME_OF_RELATION[boxRelation(box, piece)];
   }
@@ -469,7 +470,7 @@ const rayWindow = (
   piece: ConvexPiece,
   reach: number,
 ): RayWindow | undefined => {
-  const speed = Math.hypot(...direction);
+  const speed = lengthOf(...direction);
   const slack = CONTACT_EPSILON / speed;
   let [enter, exit] = [Number.NEGATIVE_INFINITY, reach];
   let entering: number | undefined;
@@ -499,7 +500,7 @@ export const rayConvex = (
   piece: ConvexPiece,
   reach = Number.POSITIVE_INFINITY,
 ): RayHit | undefined => {
-  const speed = Math.hypot(...direction);
+  const speed = lengthOf(...direction);
   const window = speed > STILL ? rayWindow(origin, direction, piece, reach) : undefined;
   if (!window) {
     return undefined;

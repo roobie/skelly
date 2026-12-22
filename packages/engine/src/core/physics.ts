@@ -7,7 +7,7 @@ import type { Vec3 } from './coords.ts';
 import type { SlopeAt } from './rampGround.ts';
 import { highestRiseOver } from './rampSurface.ts';
 import type { BoxSolids, SolidAt } from './raycast.ts';
-import { dot } from './spatial.ts';
+import { dot, lengthOf } from './spatial.ts';
 import { supports, type VehicleContact, type VehicleSolids } from './vehicleSolids.ts';
 
 export interface Body {
@@ -428,7 +428,7 @@ interface AxisOutcome {
  * the move instead would leave a grazing box touching the face.
  */
 const stopShare = ({ fraction, normal }: VehicleContact, displacement: Readonly<Vec3>): number => {
-  const length = Math.hypot(...displacement);
+  const length = lengthOf(...displacement);
   const closing = -dot(displacement, normal) / length;
   return Math.max(0, closing > 0 ? fraction - CONTACT_SKIN / closing / length : fraction);
 };
@@ -542,7 +542,7 @@ const strideRaised = (body: Body, terrain: CollisionContext, [dx, dz]: readonly 
   if (top === undefined || top <= body.pos[1]) {
     return true;
   }
-  if (top - body.pos[1] > Math.hypot(dx, dz)) {
+  if (top - body.pos[1] > lengthOf(dx, dz)) {
     return false;
   }
   [body.pos[0], body.pos[1], body.pos[2]] = [startX, top, startZ];
@@ -740,7 +740,7 @@ const walkAmongVehicles = (ctx: MoveContext, vehicles: VehicleSolids, dx: number
   const blocks: MoveContext = { ...ctx, vehicles: undefined, stepVehicles: vehicles };
   let rest: [number, number] = [dx, dz];
   const walls: Vec3[] = [];
-  for (let pass = 0; pass < MAX_SLIDES && Math.hypot(...rest) > NO_MOVE; pass++) {
+  for (let pass = 0; pass < MAX_SLIDES && lengthOf(...rest) > NO_MOVE; pass++) {
     const move: Vec3 = [rest[0], 0, rest[1]];
     const stopped = walkOverBlocks(blocks, vehicles, rest, vehicles.sweep(boxMin(body), boxMax(body), move));
     if (!stopped) {
@@ -753,7 +753,7 @@ const walkAmongVehicles = (ctx: MoveContext, vehicles: VehicleSolids, dx: number
     if (ctx.grounded && ctx.stepHeight > 0 && tryStepUp(ctx, rest)) {
       return;
     }
-    const length = Math.hypot(contact.normal[0], contact.normal[2]);
+    const length = lengthOf(contact.normal[0], contact.normal[2]);
     if (length <= NO_MOVE) {
       return;
     }
