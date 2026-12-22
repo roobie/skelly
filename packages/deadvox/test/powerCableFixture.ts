@@ -135,14 +135,6 @@ export const registry = {
     ],
     [SHORT_REMOTE, { ...remoteDef, id: SHORT_REMOTE, remote: { ...remoteDef.remote!, rangeMetres: blockSize } }],
     [
-      SLOW_REMOTE,
-      {
-        ...remoteDef,
-        id: SLOW_REMOTE,
-        remote: { ...remoteDef.remote!, pairSimSeconds: simSeconds(JOB_SECONDS * 100) },
-      },
-    ],
-    [
       SHORT_CABLE,
       { ...cableDef, id: SHORT_CABLE, cable: { ...cableDef.cable!, lengthMetres: SHORT_CELLS * blockSize } },
     ],

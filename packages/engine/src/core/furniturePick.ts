@@ -30,10 +30,6 @@ export const socketOf = (part: FurniturePart | undefined): number | undefined =>
   return match ? Number(match[1]) : undefined;
 };
 
-/** The part a use of the whole piece sees: a tap on a socket or plug is a tap on its piece. */
-export const bodyPart = (part: FurniturePart | undefined): FurniturePart | undefined =>
-  socketOf(part) === undefined ? part : undefined;
-
 const rotateToPanel = ([x, y, z]: Vec3, angle: number): Vec3 => {
   const c = Math.cos(angle);
   const s = Math.sin(angle);

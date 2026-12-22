@@ -667,8 +667,9 @@ export class BlockEntities {
   }
 
   /**
-   * The pieces claiming these origins, as a state that restores on its own with the live allocator. Pieces a cable or
-   * the lead is plugged into come too, so a projection knows every cable that touches what it plans to take away.
+   * The pieces claiming these origins, as a state that restores on its own with the live allocator. Every piece that
+   * holds a cable's record or the lead comes too, so a projection knows every cable that touches what it plans to take
+   * away.
    */
   snapshotAt(origins: readonly Readonly<Vec3>[]): Readonly<BlockEntitiesState> {
     const found = new Set<BlockEntity>(this.plugged);
@@ -1545,8 +1546,8 @@ export class BlockEntities {
 
   /**
    * Why a standing piece can't be taken out of the world by itself: it holds items, in its pockets or its housing
-   * slots, untouched baseline parts included, a cable was paid out from it, or it is a door with a piece barricading
-   * its doorway. What rests on it is the mover's to check (`src/core/furnitureMove.ts`, `removalRefusal`). See
+   * slots, untouched baseline parts included, a cable or the lead is plugged into it, at either end, or it is a door
+   * with a piece barricading its doorway. What rests on it is the mover's to check (`src/core/furnitureMove.ts`, `removalRefusal`). See
    * `packages/deadvox/DESIGN.md`, "Edits persist".
    */
   removalRefusal(entity: BlockEntity): string | undefined {

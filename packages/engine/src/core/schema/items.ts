@@ -1167,8 +1167,9 @@ export const ItemSchema = strictObject({
     }),
   ),
   /**
-   * A power cable: paid out from one powered piece and connected at another whose straight-line gap it spans
-   * (`packages/deadvox/docs/electricity.md`, "Cable"). A plug or unplug is a timed job; the sounds play at the socket.
+   * A power cable: a held coil, plugged into a socket of one powered piece and then of another, whose length spans the
+   * straight line between the two sockets (`packages/deadvox/docs/electricity.md`, "Cable"). A plug or unplug is a
+   * timed job; the sounds play at the socket.
    */
   cable: optional(
     strictObject({

@@ -22,7 +22,7 @@ interface EntityShape<Node> {
   readonly work?: Node | undefined;
   /** Housing slots an event changed; an untouched slot's baseline part is no item until one materialises it. */
   readonly housing?: readonly { readonly slot: string; readonly item?: Node }[] | undefined;
-  /** Cables paid out from this piece (`src/core/blockEntities.ts`, `LaidCable`). */
+  /** Cables whose record this piece holds, as the one their first end plugged into (`src/core/blockEntities.ts`, `LaidCable`). */
   readonly cables?: readonly { readonly item: Node }[] | undefined;
 }
 interface VehicleShape<Node> {
