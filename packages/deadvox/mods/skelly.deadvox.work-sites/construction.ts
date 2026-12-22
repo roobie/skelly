@@ -19,13 +19,8 @@ const site = (id: string, briefId: string, tier: Tier, styles: string[]) => ({
   styles,
 });
 const worker = t.spawn('worker_shambler');
-const boards = t.thing('board_stack', 1, 'n', { items: [{ item: 'wooden_plank', count: 24 }] });
-const sheets = t.thing('sheet_metal_stack', 1, null, {
-  items: [
-    { item: 'sheet_metal', count: 12 },
-    { item: 'sheet_metal_small', count: 6 },
-  ],
-});
+const boards = t.stocked('board_stack', 1, 'board_stack_stock');
+const sheets = t.thing('sheet_metal_stack', 1, null, { loot: 'sheet_stack_stock' });
 const cement = (facing: Face = 'n') => t.thing('site_cement_pallet', 2, facing);
 const planTable = t.stocked('site_plan_table', 2, 'desk');
 

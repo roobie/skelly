@@ -1182,14 +1182,8 @@
           "role": "opening"
         },
         "b": {
-          "facing": "n",
           "furniture": "board_stack",
-          "items": [
-            {
-              "count": 24,
-              "item": "wooden_plank"
-            }
-          ]
+          "loot": "board_stack_stock"
         },
         "c": {
           "facing": "n",
@@ -1201,26 +1195,11 @@
         },
         "m": {
           "furniture": "sheet_metal_stack",
-          "items": [
-            {
-              "count": 12,
-              "item": "sheet_metal"
-            },
-            {
-              "count": 6,
-              "item": "sheet_metal_small"
-            }
-          ]
+          "loot": "sheet_stack_stock"
         },
         "n": {
-          "facing": "n",
           "furniture": "board_stack",
-          "items": [
-            {
-              "count": 24,
-              "item": "wooden_plank"
-            }
-          ]
+          "loot": "board_stack_stock"
         },
         "p": {
           "facing": "n",
@@ -2524,14 +2503,8 @@
           "role": "opening"
         },
         "b": {
-          "facing": "n",
           "furniture": "board_stack",
-          "items": [
-            {
-              "count": 24,
-              "item": "wooden_plank"
-            }
-          ]
+          "loot": "board_stack_stock"
         },
         "c": {
           "furniture": "crate",
@@ -2539,16 +2512,7 @@
         },
         "m": {
           "furniture": "sheet_metal_stack",
-          "items": [
-            {
-              "count": 12,
-              "item": "sheet_metal"
-            },
-            {
-              "count": 6,
-              "item": "sheet_metal_small"
-            }
-          ]
+          "loot": "sheet_stack_stock"
         },
         "p": {
           "furniture": "site_pallet_stack",

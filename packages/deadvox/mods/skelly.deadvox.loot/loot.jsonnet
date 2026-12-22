@@ -361,6 +361,23 @@ local pills(weight, least, parts, of) =
         nothing(1),
       ],
     },
+    // What a stack or a nail crate in a yard or a shop still holds. The piece draws its fill from the count, and the
+    // most one roll can give stays within what the piece holds.
+    {
+      id: 'board_stack_stock',
+      rolls: [1, 1],
+      entries: [item('wooden_plank', 9, count=[18, 36]), nothing(1)],
+    },
+    {
+      id: 'sheet_stack_stock',
+      rolls: [2, 2],
+      entries: [item('sheet_metal', 3, count=[6, 15]), item('sheet_metal_small', 2, count=[4, 12]), nothing(1)],
+    },
+    {
+      id: 'nail_crate_stock',
+      rolls: [0, 2],
+      entries: [item('nail_box', 1)],
+    },
     {
       id: 'building_parts',
       rolls: [1, 1],

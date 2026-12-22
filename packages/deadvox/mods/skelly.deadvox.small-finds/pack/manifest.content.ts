@@ -7,6 +7,7 @@ export default packManifest({
   dependencies: [
     'skelly.deadvox.buildings',
     'skelly.deadvox.camp',
+    'skelly.deadvox.loot',
     'skelly.building-blocks',
     'skelly.manufactured-blocks',
     'skelly.natural-world',
