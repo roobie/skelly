@@ -5,30 +5,6 @@ import { expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
 import { BASE_CLOCK } from './dayPhaseFixture.ts';
 
-it('lists a shipped wheel as half a minute or so of play, whatever clock its content counts in', () => {
-  const inventory = new Inventory(baseRegistry());
-  const vehicleId = inventory.registerVehicle({
-    blueprint: 'hatchback',
-    placementKey: 'inspection-wheel',
-    origin: [0, 0, 0],
-    facing: 'n',
-  });
-  const view = vehicleInspectionViewModel(
-    {
-      inventory,
-      reach: { entries: [] },
-      clock: BASE_CLOCK,
-      pourRefusal: () => undefined,
-      refusal: () => undefined,
-    },
-    vehicleId,
-  )!;
-  const remove = view.sites.find(({ id }) => id === 'front_wheel_near')!.actions[0]!;
-  // Loose enough to retune, and far inside what a slip of the clock's ratio would show.
-  expect(remove.durationSimSeconds).toBeGreaterThan(10);
-  expect(remove.durationSimSeconds).toBeLessThan(90);
-});
-
 it('anchors service actions to the selected vehicle, site and part instances, offering only parts whose mount fits', () => {
   const registry = baseRegistry();
   const inventory = new Inventory(registry);
@@ -92,6 +68,14 @@ it('anchors service actions to the selected vehicle, site and part instances, of
     },
   ]);
   expect(occupied.actions[0]!.refusal).toBe('refused');
+  // A service counts game seconds, and the list shows the seconds they take to play.
+  for (const [{ actions }, site] of [
+    [empty, vacant!],
+    [occupied, fitted!],
+  ] as const) {
+    const { timeGameMinutes: gameSeconds } = site.service!;
+    expect(actions[0]!.durationSimSeconds).toBeCloseTo(gameSeconds / BASE_CLOCK.ratio, 9);
+  }
   expect(asked).toContainEqual(['remove', second, { id: fitted!.id, ...copyVehicleWorkPlacement(fitted!) }, fittedUid]);
   expect(asked.every(([, vehicleId]) => vehicleId === second)).toBe(true);
 });
