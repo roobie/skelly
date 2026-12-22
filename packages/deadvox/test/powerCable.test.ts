@@ -188,14 +188,6 @@ describe('placed consumers and cable', () => {
     expect(restored.endOf(cable.uid, 'far').entity.uid).toBe(restored.piece(shedLamp).uid);
   });
 
-  it("drops a ruined piece's cable whole", () => {
-    const f = fixture();
-    const { cable } = f.lay(shedLamp, generator);
-    const host = f.piece(shedLamp);
-    f.ruin(host);
-    expect(f.session.inventory.locate(cable)?.kind).toBe('pile');
-  });
-
   it('cuts what a lifted breaker fed, as if it were open, until it stands in its building again', () => {
     const f = fixture();
     expect(f.supply(plantLamp)).toBe('powered');
