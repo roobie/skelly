@@ -221,7 +221,7 @@ export interface VehicleWorkStart {
   vehicleId: number;
   fittingId: string;
   itemUid: number;
-  durationSimSeconds: number;
+  durationGameSeconds: number;
 }
 export interface LongActionState {
   job: LongJob | null;
@@ -730,7 +730,7 @@ export class LongActions {
     vehicleId,
     fittingId,
     itemUid,
-    durationSimSeconds: duration,
+    durationGameSeconds: duration,
     placement,
   }: VehicleWorkStart): string | undefined {
     const actionRefusal = this.bodyActionRefusal();
@@ -1223,7 +1223,7 @@ export class LongActions {
     const fromTime = job.last;
     const simSecondsElapsed = Math.max(0, time - fromTime);
     const elapsed =
-      isStrikeJob(job.jobType) || job.jobType === 'treatment' || job.jobType === 'vehicleWork'
+      isStrikeJob(job.jobType) || job.jobType === 'treatment'
         ? simSecondsElapsed
         : gameSecondsOver(this.sim.clock, simSecondsElapsed, time);
     job.last = time;

@@ -96,7 +96,9 @@ import {
   firearmsCombatTuning,
   formatClock,
   furnitureActionsFor,
+  gameSeconds,
   gameSecondsOver,
+  gameToSimSeconds,
   HeldActionPress,
   type HeldActionTrigger,
   heldRadialEntries,
@@ -661,7 +663,8 @@ const elapsedForPresentation = (
     return job.elapsed;
   }
   const span = Math.max(0, simTime - job.last);
-  const accrued = job.jobType === 'reading' ? gameSecondsOver(clock, span, simTime) : span;
+  const accrued =
+    job.jobType === 'reading' || job.jobType === 'vehicleWork' ? gameSecondsOver(clock, span, simTime) : span;
   return Math.min(job.duration, job.elapsed + accrued);
 };
 
@@ -719,10 +722,12 @@ const handlingPresentationFor = ({
     return inactive;
   }
   const accrued = elapsedForPresentation(job, simSeconds, clock, compressionActive);
+  // Vehicle work counts game time, but its bar shows the seconds it takes to play.
+  const shown = (time: number) => (job.jobType === 'vehicleWork' ? gameToSimSeconds(clock, gameSeconds(time)) : time);
   const progress =
     job.jobType === 'reading'
       ? { kind: job.jobType, durationGameSeconds: job.duration, elapsedGameSeconds: accrued }
-      : { kind: job.jobType, durationSimSeconds: job.duration, elapsedSimSeconds: accrued };
+      : { kind: job.jobType, durationSimSeconds: shown(job.duration), elapsedSimSeconds: shown(accrued) };
   const action: TimedActionPresentation = {
     ...progress,
     ...(job.jobType === 'reading' ? { ownerUid: job.bookUid } : {}),
@@ -2998,6 +3003,7 @@ const startPlayWith = (
         ...tankPourSource(),
         inventory,
         reach: session.reach(),
+        clock: sim.clock,
         refusal: (work, id, target, itemUid) => session.vehicleWorkRefusal(work, id, target, itemUid),
       },
       openedVehicleId,
