@@ -73,20 +73,20 @@ export default {
       variants: [
         {
           recipe: 'hum',
-          // A motor siren's slow rise and fall, from 500 to 1050 Hz. The loop holds one whole sweep and a whole number of
-          // tone cycles, so it restarts in phase.
+          // An air-raid siren's slow, hollow rise and fall, from about 350 to 700 Hz. The loop holds one whole sweep and
+          // a whole number of tone cycles, so it restarts in phase.
           jfxr: {
             _version: 1,
             _name: 'Siren',
             _locked: [],
             sampleRate: 44_100,
             attack: 0,
-            sustain: 4,
+            sustain: 5,
             sustainPunch: 0,
             decay: 0,
             tremoloDepth: 0,
             tremoloFrequency: 2,
-            frequency: 1050,
+            frequency: 700,
             frequencySweep: 0,
             frequencyDeltaSweep: 0,
             repeatFrequency: 0,
@@ -96,17 +96,17 @@ export default {
             frequencyJump2Amount: 0,
             harmonics: 0,
             harmonicsFalloff: 0.5,
-            waveform: 'sawtooth',
+            waveform: 'square',
             interpolateNoise: true,
-            vibratoDepth: 550,
-            vibratoFrequency: 0.25,
-            squareDuty: 50,
+            vibratoDepth: 350,
+            vibratoFrequency: 0.2,
+            squareDuty: 30,
             squareDutySweep: 0,
             flangerOffset: 0,
             flangerOffsetSweep: 0,
             bitCrush: 16,
             bitCrushSweep: 0,
-            lowPassCutoff: 4000,
+            lowPassCutoff: 2500,
             lowPassCutoffSweep: 0,
             highPassCutoff: 0,
             highPassCutoffSweep: 0,
