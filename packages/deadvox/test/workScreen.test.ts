@@ -1,0 +1,158 @@
+// @vitest-environment happy-dom
+// The Work on screen against a producer of its own, so what it does with a target and a site holds for any kind of
+// model and not only for the one kind content has.
+import { conditionBand } from '@skelly/engine/inventory';
+import type { Session } from '@skelly/engine/session';
+import { mountCraftPanel } from '@skelly/presentation/internal/ui/craftController.ts';
+import type { CraftRow } from '@skelly/presentation/internal/ui/craftReadout.ts';
+import type { WorkSite, WorkSiteProducer, WorkTarget } from '@skelly/presentation/internal/ui/workSite.ts';
+import { Group, Matrix4 } from 'three';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { baseRegistry } from './baseRegistry.ts';
+
+const registry = baseRegistry();
+const target: WorkTarget = { uid: 900 };
+
+const row: CraftRow = {
+  id: 'turn',
+  name: 'Handle',
+  itemName: 'Handle',
+  kind: 'remove_part',
+  length: '1',
+  reason: undefined,
+  components: [],
+  qualities: [],
+  skills: [],
+  workstation: null,
+};
+const anchor = { position: [0, 0, 0], pickSize: [1, 1, 1], socketArt: false } as const;
+const workable: WorkSite = {
+  id: 'near',
+  name: 'Near end',
+  anchor,
+  part: { name: 'Handle', condition: conditionBand(registry, 1) },
+  services: [{ row, start: { kind: 'inventory.work', itemUid: 1, operation: 'continue' } }],
+};
+const readOnly: WorkSite = {
+  id: 'far',
+  name: 'Far end',
+  anchor,
+  part: { name: 'Plate', condition: workable.part!.condition, itemUid: 71 },
+  services: [],
+};
+
+const closers: (() => void)[] = [];
+afterEach(() => {
+  for (const close of closers.splice(0)) {
+    close();
+  }
+});
+
+const open = (initial: readonly WorkSite[], site?: string) => {
+  let sites = initial;
+  const root = document.createElement('section');
+  document.body.append(root);
+  const producer: WorkSiteProducer = {
+    serves: (worked) => worked === target,
+    name: () => 'Contraption',
+    sites: () => [...sites],
+    drawState: () => 0,
+  };
+  const session = {
+    inventory: { registry },
+    character: { knownRecipes: new Set<string>(), skills: {} },
+    reach: () => ({}),
+    crafting: { startReason: () => undefined },
+  } as unknown as Session;
+  const dispatch = vi.fn(() => undefined);
+  const details = vi.fn();
+  const controller = mountCraftPanel(root, session, {
+    dispatch,
+    notice: vi.fn(),
+    sites: producer,
+    details,
+    targetView: {
+      pictures: { view: vi.fn() },
+      depiction: () => ({ model: new Group(), dispose: () => undefined }),
+      frame: () => new Matrix4(),
+    },
+    pickSpot: vi.fn(),
+  });
+  const show = () => controller.update(true, { target, operation: 'take_apart', site });
+  show();
+  closers.push(() => {
+    controller.update(false);
+    root.remove();
+  });
+  const find = <Found extends Element = HTMLElement>(selector: string) => root.querySelector<Found>(selector);
+  return {
+    root,
+    dispatch,
+    details,
+    find,
+    others: () => find<HTMLDetailsElement>('details.craft-others'),
+    press: (selector: string) => find<HTMLButtonElement>(selector)!.click(),
+    picks: () => [...root.querySelectorAll<HTMLElement>('[data-craft-socket]')].map((el) => el.dataset.craftSocket),
+    services: () =>
+      [...root.querySelectorAll<HTMLElement>('[data-craft-service]')].map((el) => el.dataset.craftService),
+    /** The model changes while its review is open. */
+    change: (next: readonly WorkSite[]) => {
+      sites = next;
+      show();
+    },
+  };
+};
+
+describe('a Work on review of sites with and without work', () => {
+  it('numbers and starts only a site with work, and lists the rest under a closed group', () => {
+    const screen = open([readOnly, workable]);
+    expect(screen.picks()).toEqual(['near']);
+    expect(screen.others()!.open).toBe(false);
+    expect(screen.others()!.querySelector('[data-craft-slot="far"]')).not.toBeNull();
+    expect(screen.find('[data-craft-slot="far"] .craft-slot-number')!.textContent).toBe('');
+    expect(screen.find('[data-craft-slot="near"]')!.closest('details')).toBeNull();
+    expect(screen.find('.craft-start'), 'the site with work opens first').not.toBeNull();
+
+    screen.press('details.craft-others summary');
+    expect(screen.others()!.open, 'the player opens the group').toBe(true);
+    screen.press('[data-craft-slot="far"]');
+    expect(screen.find('.craft-start'), 'a site without work commits nothing').toBeNull();
+  });
+
+  it('starts the group open when no site has work', () => {
+    const screen = open([readOnly]);
+    expect(screen.others()!.open).toBe(true);
+    expect(screen.picks()).toEqual([]);
+    expect(screen.find('.craft-start')).toBeNull();
+  });
+
+  it('opens at a named site, opening the group that holds it', () => {
+    const screen = open([workable, readOnly], 'far');
+    expect(screen.find('[data-craft-slot-section]')!.dataset.craftSlotSection).toBe('far');
+    expect(screen.others()!.open).toBe(true);
+  });
+
+  it('leaves the pick behind with a site that is gone, and keeps the group as the player left it', () => {
+    const empty = (id: string, spares: readonly string[]): WorkSite => ({
+      id,
+      name: id,
+      services: spares.map((spare) => ({ row: { ...row, id: spare, kind: 'fit_part' }, start: undefined })),
+    });
+    const right = empty('right', ['c']);
+    const screen = open([empty('left', ['a', 'b']), right, readOnly]);
+    screen.press('[data-craft-service="b"]');
+    screen.press('details.craft-others summary');
+
+    screen.change([right, readOnly]);
+    expect(screen.find('[data-craft-slot-section]')!.dataset.craftSlotSection).toBe('right');
+    expect(screen.services(), 'the site offers only its own spare').toEqual(['c']);
+    expect(screen.others()!.open).toBe(true);
+  });
+
+  it("asks for a part's item details from its name", () => {
+    const screen = open([workable, readOnly], 'far');
+    screen.press('[data-craft-details="far"]');
+    expect(screen.details).toHaveBeenCalledExactlyOnceWith(71);
+    expect(screen.dispatch).not.toHaveBeenCalled();
+  });
+});
