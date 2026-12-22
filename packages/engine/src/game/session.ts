@@ -231,7 +231,7 @@ import { applyPersonalStartState, applyStartState } from '../core/startState.ts'
 import { type Placement, placedPieces } from '../core/templates.ts';
 import { cascadeSupport, type StrikeOrigin, strikeTerrain, type TerrainStrikeResult } from '../core/terrainStrike.ts';
 import { gameSecondsOver, simSeconds, simTimestamp } from '../core/time.ts';
-import type { VehicleWorkTarget } from '../core/vehicleInstances.ts';
+import { assertSavedVehicleState, type VehicleWorkTarget } from '../core/vehicleInstances.ts';
 import { VehicleOccupancy } from '../core/vehicleOccupancy.ts';
 import { vehicleOpeningPlan } from '../core/vehicleOpening.ts';
 import { VehicleParts } from '../core/vehicleParts.ts';
@@ -1000,6 +1000,8 @@ const restoreInventory = (
   character: Character,
 ): Inventory => {
   try {
+    // What a save refuses, a session does not start from: the inventory alone keeps a moving build, for planning copies.
+    assertSavedVehicleState(restored.world.vehicles);
     const inventory = Inventory.restoreState(registry, restored.character.inventory, entities, {
       character,
       vehicles: restored.world.vehicles,

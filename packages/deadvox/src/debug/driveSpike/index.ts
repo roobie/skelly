@@ -16,6 +16,7 @@ import {
   type ParkedPlacement,
   parkedPlacementOf,
   REVERSE_GEAR,
+  type RigidPose,
   type VehicleInstance,
   vehicleName,
 } from '@skelly/engine/vehicles';
@@ -42,7 +43,7 @@ import * as rapier from '../../core/rapier.ts';
 import { CONTACT_MODEL_NAMES, CONTACT_MODELS, type ContactModelName } from '../../vehicleMotion/contactModels.ts';
 import type { TerrainSource } from '../../vehicleMotion/terrainSurfaces.ts';
 import { skyRendererIdentity } from '../skyRouteObserver.ts';
-import { CarRest } from './carRest.ts';
+import { bodyCarriedBy, CarRest } from './carRest.ts';
 import { DRIVE_CAMERA_MODES, DriveCamera, pedalsVantage } from './driveCamera.ts';
 import { PARKED_INPUT } from './driveInput.ts';
 import { createDriverRoute } from './driverRoute.ts';
@@ -304,8 +305,11 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
   });
 
   /** What follows the car starts over from wherever the car has been set down, the simulation's build with it. */
-  const followAfresh = (spike: SpikeWorld, car: TakenCar): void => {
+  const followAfresh = (spike: SpikeWorld, car: TakenCar, keptAt?: RigidPose): void => {
     rest.clear();
+    if (keptAt) {
+      rest.keep(keptAt);
+    }
     carry(spike, car);
     trail.clear();
     controls.reset();
@@ -513,7 +517,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
 
   /**
    * Takes up a seat the player got into on foot or a load restored, in a build the spike does not hold: the car is set
-   * down where its build is placed, as a save keeps no carry.
+   * down where the build stands, which is where a save left it, or a little above where it is placed.
    */
   const resume = async (id: number): Promise<void> => {
     const vehicle = hooks.inventory.vehicles.get(id);
@@ -527,8 +531,15 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
     }
     world ??= openWorld();
     interrupt();
+    const left = hooks.inventory.vehicles.carried(id)?.pose;
     const car = take({ id, vehicle });
-    if (car) {
+    if (!car) {
+      return;
+    }
+    if (left) {
+      world.addStoppedCarAt(car.model, bodyCarriedBy(car.parked, left), CONTACT_MODELS[contact]);
+      followAfresh(world, car, left);
+    } else {
       putDown(world, car, { placement: car.parked, liftMetres: LIFT_METRES, running: false });
     }
   };

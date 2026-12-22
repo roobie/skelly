@@ -2,6 +2,7 @@ import { atan2Of, sinCosOf } from '@skelly/engine/math';
 import { PHYSICS_RATE } from '@skelly/engine/session';
 import type { CarModel } from '@skelly/engine/vehicles';
 import {
+  type BodyPose,
   type DriveInput,
   type DriveReading,
   IDLE_INPUT,
@@ -99,6 +100,12 @@ export interface SpikeWorldOptions {
 
 /** How much harder another gear must pull before the bench shifts a manual box for a probe; see `SpikeWorldOptions`. */
 const BENCH_SHIFT_MARGIN = 0.05;
+
+/** A body upright at `placement`, `liftMetres` above it. */
+const setOn = ({ position: [x, y, z], yaw }: ParkedPlacement, liftMetres: number): BodyPose => {
+  const { sin, cos } = sinCosOf(yaw / 2);
+  return { position: { x, y: y + liftMetres, z }, rotation: { x: 0, y: sin, z: 0, w: cos } };
+};
 
 /** `model` with a manual gearbox turned into an automatic one of the same gears. */
 const shiftedByBench = (model: CarModel): CarModel => {
@@ -284,13 +291,18 @@ export class SpikeWorld {
    */
   addCar(model: CarModel, placement: ParkedPlacement, liftMetres: number, contact?: ContactModelFactory): void {
     this.car = this.carOf(model);
-    this.setDown(this.car, placement, liftMetres, contact);
+    this.setDown(this.car, setOn(placement, liftMetres), contact);
   }
 
   /** `addCar` for a car as its driver finds it, its engine stopped. */
   addStoppedCar(model: CarModel, placement: ParkedPlacement, liftMetres: number, contact?: ContactModelFactory): void {
+    this.addStoppedCarAt(model, setOn(placement, liftMetres), contact);
+  }
+
+  /** `addStoppedCar` at rest in the very pose `at`, tipped as it may be. */
+  addStoppedCarAt(model: CarModel, at: BodyPose, contact?: ContactModelFactory): void {
     this.car = this.carOf(model, { running: false });
-    this.setDown(this.car, placement, liftMetres, contact);
+    this.setDown(this.car, at, contact);
   }
 
   /** `model` as it is driven here, with its powertrain made from `from`. */
@@ -355,22 +367,16 @@ export class SpikeWorld {
    */
   moveCar(placement: ParkedPlacement, liftMetres: number, contact?: ContactModelFactory): void {
     if (this.car) {
-      this.setDown(this.car, placement, liftMetres, contact);
+      this.setDown(this.car, setOn(placement, liftMetres), contact);
     }
   }
 
-  private setDown(
-    car: SpikeCar,
-    placement: ParkedPlacement,
-    liftMetres: number,
-    contact: ContactModelFactory | undefined,
-  ): void {
+  private setDown(car: SpikeCar, at: BodyPose, contact: ContactModelFactory | undefined): void {
     this.removeBody();
     const { model } = car;
     const body = this.createBody(model, {
       boxes: contact ? model.hullBoxes : model.boxes,
-      placement,
-      liftMetres,
+      at,
       ccd: this.options.carCcd ?? true,
     });
     this.body = body;
@@ -397,7 +403,7 @@ export class SpikeWorld {
    */
   addParked(model: CarModel, placement: ParkedPlacement, liftMetres: number): void {
     // A resting build moves too slowly to tunnel, so it pays for no swept collision.
-    this.parked.push(this.createBody(model, { boxes: model.boxes, placement, liftMetres, ccd: false }));
+    this.parked.push(this.createBody(model, { boxes: model.boxes, at: setOn(placement, liftMetres), ccd: false }));
   }
 
   /** Steps what the simulation clock has run since the last call, and returns how many steps that was. */
@@ -486,22 +492,16 @@ export class SpikeWorld {
 
   private createBody(
     model: CarModel,
-    {
-      boxes,
-      placement,
-      liftMetres,
-      ccd,
-    }: { boxes: CarModel['boxes']; placement: ParkedPlacement; liftMetres: number; ccd: boolean },
+    { boxes, at, ccd }: { boxes: CarModel['boxes']; at: BodyPose; ccd: boolean },
   ): MotionBody {
     const { RigidBodyDesc, ColliderDesc } = this.options.api;
-    const [x, y, z] = placement.position;
-    const turn = sinCosOf(placement.yaw / 2);
+    const { x, y, z } = at.position;
     const [mx, my, mz] = model.centreOfMass;
     const [ix, iy, iz] = model.inertiaDiagonal;
     const body = this.world.createRigidBody(
       RigidBodyDesc.dynamic()
-        .setTranslation(x, y + liftMetres, z)
-        .setRotation({ x: 0, y: turn.sin, z: 0, w: turn.cos })
+        .setTranslation(x, y, z)
+        .setRotation(at.rotation)
         .setCcdEnabled(ccd)
         .setAdditionalMassProperties(
           model.massKg,
