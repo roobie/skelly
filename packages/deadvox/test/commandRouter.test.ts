@@ -1,4 +1,11 @@
-import { PlayerControls, RELOAD_GESTURE_MS, type ReplayControlSample } from '@skelly/engine/input';
+import {
+  InputReplayPlayer,
+  InputReplayRecorder,
+  PlayerControls,
+  RELOAD_GESTURE_MS,
+  type ReplayControlSample,
+  type ReplayInputData,
+} from '@skelly/engine/input';
 import { actionText } from '@skelly/engine/internal/core/actionText.ts';
 import { Compression, longActionLimits } from '@skelly/engine/internal/core/compression.ts';
 import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
@@ -8,6 +15,7 @@ import type { CommandRouterPorts } from '@skelly/engine/internal/game/commandRou
 import { registerDoorAction } from '@skelly/engine/internal/game/doorAction.ts';
 import { FirearmMechanics, type FirearmShotInput } from '@skelly/engine/internal/game/firearmHandling.ts';
 import { planRealFrame } from '@skelly/engine/internal/game/frameDriver.ts';
+import { replayStateFingerprint } from '@skelly/engine/internal/game/inputReplay.ts';
 import { registerWindowAction } from '@skelly/engine/internal/game/windowAction.ts';
 import {
   firearmHandlingFor,
@@ -17,6 +25,7 @@ import {
   PILE_GRID,
   repairCeiling,
 } from '@skelly/engine/inventory';
+import type { SaveSnapshot } from '@skelly/engine/save';
 import { createCommandRouter, createSession, type Session } from '@skelly/engine/session';
 import { Character, dominantSide, offSide, PlayerTickActions, realSeconds, type Simulation } from '@skelly/engine/sim';
 import { BlockEntities, boardableDoor, boardingFits, makeScale, type Vec3, World } from '@skelly/engine/world';
@@ -26,9 +35,14 @@ import { baseRegistry, baseRegistryWith } from './baseRegistry.ts';
 import { fixtureSources } from './economyFixtures.ts';
 import { FIXTURE_WAND, fixtureMagicGrants, fixtureMagicSource } from './fixtures/magic.ts';
 import {
+  arrange,
+  authoredBox,
   blockSize as CABLE_BLOCK_SIZE,
   fixture as cableFixture,
   registry as cableRegistry,
+  devices,
+  JOB_SECONDS,
+  REMOTE,
   shedLamp,
 } from './powerCableFixture.ts';
 import { COMPRESSION_CAPS_FIXTURE, Simulation as SimulationFixture } from './simulationFixture.ts';
@@ -1106,11 +1120,26 @@ describe('a throw from the body pressed to a one-block wall', () => {
 });
 
 describe('command router cables', () => {
+  /** Frames enough to run a fixture's plug or unplug job to its end. */
+  const PlugFrames = (JOB_SECONDS + 1) * 60;
   /** A live cable fixture driven through the router, with a cable in the off hand and the shed lamp aimed at. */
-  const cableRouter = () => {
+  const cableRouter = ({
+    coilHand,
+    restore,
+    recorder,
+    replay,
+    placements,
+  }: {
+    coilHand?: 'left' | 'right';
+    restore?: SaveSnapshot;
+    recorder?: InputReplayRecorder;
+    replay?: ReplayInputData;
+    placements?: Parameters<typeof cableFixture>[2];
+  } = {}) => {
     const controls = new PlayerControls({ playing: () => true, viewerInputAllowed: () => true, held: () => false });
     const nextTick = new PlayerTickActions();
     let f: ReturnType<typeof cableFixture> | undefined;
+    let replaySample: ReplayControlSample | undefined;
     const live = () => f!.session;
     const router = createCommandRouter(
       routerPorts({
@@ -1121,7 +1150,13 @@ describe('command router cables', () => {
         sim: () => live().sim,
         worldReady: () => true,
         inputContext: () => 'play',
-        recorder: () => ({ queueAction: () => undefined, recordTick: () => true }),
+        recorder: () => recorder ?? { queueAction: () => undefined, recordTick: () => true },
+        replaying: () => replay !== undefined,
+        replayPlayer: () => player,
+        replaySample: () => replaySample,
+        setReplaySample: (sample) => {
+          replaySample = sample;
+        },
         pendingPlayerTickActions: {
           enqueue: (action) => nextTick.enqueue(action),
           applyAtNextTick: () => nextTick.applyAtNextTick(),
@@ -1146,9 +1181,13 @@ describe('command router cables', () => {
         liveGestures: { ...routerPorts({}).liveGestures, offHandUse: { keyDown: () => false, keyUp: () => undefined } },
       }),
     );
-    f = cableFixture(undefined, undefined, undefined, { input: router.controls });
-    const side = offSide(f.session.character);
-    f.holdCable(undefined, side);
+    const player =
+      replay && new InputReplayPlayer(replay, (action, sample) => router.dispatchReplayAction(action, sample));
+    f = cableFixture(restore, undefined, placements, { input: router.controls });
+    const side = coilHand ?? offSide(f.session.character);
+    if (!restore) {
+      f.holdCable(undefined, side);
+    }
     const target = f.piece(shedLamp);
     const eye = f.session.playerEye();
     const [dx, dy, dz] = [0, 1, 2].map((axis) => target.pos[axis]! + target.size[axis]! / 2 - eye[axis]!);
@@ -1161,8 +1200,63 @@ describe('command router cables', () => {
       }
     };
     const command = (phase: 'down' | 'up') => router.dispatchInputCommand({ action: 'hand.use-off', phase, at: 0 });
-    return { f, router, target, aimed, command, frames };
+    return { f, router, controls, target, aimed, command, frames, player };
   };
+
+  it.each(['left', 'right'] as const)(
+    'replays a released and a held plug from the %s hand, a remote press and an unplug to the same state',
+    async (coilHand) => {
+      // The box is authored and already paired, so the other hand's remote only has to be pressed.
+      const boxed = [...devices, authoredBox];
+      const setup = cableFixture(undefined, undefined, boxed);
+      const remoteHand = coilHand === 'left' ? 'right' : 'left';
+      const remote = setup.holdCable(REMOTE, remoteHand);
+      arrange(setup.session.cables.pressRemote(remoteHand, remote, setup.piece(authoredBox)), 'pair');
+      setup.finish();
+      setup.holdCable(undefined, coilHand);
+      const start = setup.snapshot();
+      const recorder = new InputReplayRecorder(start);
+      const live = cableRouter({ coilHand, restore: structuredClone(start), recorder, placements: boxed });
+      // The off hand is a bound key; the dominant hand is the pointer, which drives the controls directly.
+      const press = (hand: 'left' | 'right', phase: 'down' | 'up') => {
+        if (hand === offSide(live.f.session.character)) {
+          live.router.dispatchInputCommand({ action: 'hand.use-off', phase, at: 0 });
+        } else if (phase === 'down') {
+          live.controls.pressDominantUse();
+        } else {
+          live.controls.releaseDominantUse();
+        }
+      };
+      const box = () => live.f.power.control(live.f.piece(authoredBox))!.enabled;
+      const before = box();
+      live.frames(1);
+      press(coilHand, 'down');
+      live.frames(2);
+      press(coilHand, 'up');
+      live.frames(2);
+      expect(live.f.session.entities.leadPiece()).toBeUndefined();
+      press(coilHand, 'down');
+      live.frames(PlugFrames);
+      press(coilHand, 'up');
+      const lead = live.f.session.entities.leadPiece()!;
+      press(remoteHand, 'down');
+      live.frames(2);
+      press(remoteHand, 'up');
+      live.frames(2);
+      expect(box()).toBe(!before);
+      const { itemUid, socket } = lead.lead;
+      live.router.dispatchScreenCommand({ kind: 'cable.unplug', entityUid: lead.entity.uid, itemUid, socket });
+      live.frames(PlugFrames);
+      expect(live.f.session.entities.leadPiece()).toBeUndefined();
+
+      const again = cableRouter({ restore: structuredClone(start), replay: recorder.copyInputs(), placements: boxed });
+      for (let frame = 0; !again.player!.finished && frame < PlugFrames * 4; frame++) {
+        again.frames(1);
+      }
+      expect(again.player!.finished).toBe(true);
+      expect(await replayStateFingerprint(again.f.snapshot())).toBe(await replayStateFingerprint(live.f.snapshot()));
+    },
+  );
 
   it('starts the unplug a recorded command names', () => {
     const { f, router, target: host, command, frames } = cableRouter();
