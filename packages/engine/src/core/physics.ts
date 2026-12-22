@@ -611,8 +611,8 @@ const slideAlong = ([x, z]: readonly [number, number], walls: readonly Readonly<
  * Moves a body horizontally over blocks, whose ledges it may step up, where a sweep has found the way clear of vehicle
  * pieces. Terrain may stop one axis of the move, and what is left of it can run into a piece the whole move passed, and
  * a step up lifts the body where the sweep did not look: so the way actually taken is swept again, and a body that
- * would end in a piece goes as far as the piece lets it. The answer is the piece that stopped the move, the first
- * sweep's or the corrected way's, with what is left of the move; none when the move was whole or a piece held it back.
+ * would end in a piece goes as far as the piece lets it. The answer is the piece the way actually taken met, with what
+ * is left of the move; none when it met none or a piece held it back.
  */
 interface Stopped {
   readonly contact: VehicleContact;
@@ -662,6 +662,11 @@ const walkOverBlocks = (
   const lifted = body.pos[1] !== from[1];
   const taken: Vec3 = [body.pos[0] - from[0], 0, body.pos[2] - from[2]];
   const contact = lifted ? undefined : sweepFrom(body, from, vehicles, taken);
+  // Terrain held an axis short of the first sweep's piece, so that piece may lie off the way terrain leaves.
+  if (first && (Math.abs(taken[0] - dx) > NO_MOVE || Math.abs(taken[2] - dz) > NO_MOVE)) {
+    restore();
+    return walkOverBlocks(ctx, vehicles, rest, undefined);
+  }
   if (!(contact || inAnother())) {
     accept();
     return first && { contact: first, rest: [rest[0] * (1 - share), rest[1] * (1 - share)] };
@@ -709,6 +714,8 @@ const walkAmongVehicles = (ctx: MoveContext, vehicles: VehicleSolids, dx: number
     }
     const { contact } = stopped;
     ({ rest } = stopped);
+    // What the body now stands on is entered whether or not it goes on from here.
+    ctx.observe?.();
     if (ctx.grounded && ctx.stepHeight > 0 && tryStepUp(ctx, rest)) {
       return;
     }

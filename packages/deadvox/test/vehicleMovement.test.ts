@@ -7,7 +7,7 @@ import {
   sweepBox,
   type TurnedBox,
 } from '@skelly/engine/internal/core/convexQuery.ts';
-import { type Body, CONTACT_SKIN, stepBody } from '@skelly/engine/internal/core/physics.ts';
+import { type Body, CONTACT_SKIN, stepBody, stepBodyHorizontal } from '@skelly/engine/internal/core/physics.ts';
 import { raycast } from '@skelly/engine/internal/core/raycast.ts';
 import { VehicleOccupancy } from '@skelly/engine/internal/core/vehicleOccupancy.ts';
 import { blockingHulls, projectBuild } from '@skelly/engine/internal/core/vehicleProjection.ts';
@@ -210,6 +210,55 @@ describe('a body walking into a vehicle piece', () => {
     const slid = onFace(body.pos[0] - start[0], body.pos[2] - start[2]);
     expect(slid).toBeGreaterThan(0.99 * onFace(step[0]!, step[1]!));
     expect(boxRelation(boxOfBody(body), wall)).not.toBe('penetrating');
+  });
+
+  it('keeps its speed beside a terrain wall that leaves its way clear of a piece the whole move would have met', () => {
+    // The wall holds the x half of the move; the piece lies only where the x half would have carried the body.
+    const wall = (x: number, y: number): boolean => y < 0 || (x === 1 && y < 3);
+    const piece = block([1.05, 0, 0.5], [1.2, 2, 1]);
+    const body = standing([0.65, 0, 0], true);
+    walk(body, solidsOver([piece]), { velocity: [24, 24], ticks: 1, terrain: wall });
+    expect(body.pos[2]).toBeCloseTo(24 * DT, 9);
+    expect(body.vel[2]).toBeCloseTo(24, 9);
+  });
+
+  it('notes the ground it reaches at a face before it slides on to other ground', () => {
+    // A face across the z move at z = x + 0.75, which the body meets past one cell line and slides over another.
+    const along: Vec3 = [Math.SQRT1_2, 0, Math.SQRT1_2];
+    const behind: Vec3 = [-Math.SQRT1_2, 0, Math.SQRT1_2];
+    const at = (run: number, depth: number, y: number): Vec3 => [
+      -0.75 + along[0] * run + behind[0] * depth,
+      y,
+      along[2] * run + behind[2] * depth,
+    ];
+    const face = convexPiece({
+      vertices: [0, 2].flatMap((y) => [at(-1, 0, y), at(8, 0, y), at(8, 1, y), at(-1, 1, y)]),
+      faces: [
+        [0, 1, 2, 3],
+        [4, 7, 6, 5],
+        [0, 4, 5, 1],
+        [1, 5, 6, 2],
+        [2, 6, 7, 3],
+        [3, 7, 4, 0],
+      ],
+    });
+    const body = standing([0.95, 0, 0.9], true);
+    const entered: Vec3[] = [];
+    stepBodyHorizontal(body, {
+      dx: 0,
+      dz: 0.4,
+      isSolid: FLOOR,
+      params: {
+        gravity: 9.81,
+        stepHeight: 0.5,
+        vehicles: solidsOver([face]),
+        onGroundEntry: (cell) => entered.push(cell),
+      },
+    });
+    expect(entered).toEqual([
+      [0, 0, 1],
+      [1, 0, 1],
+    ]);
   });
 
   it('steps onto a low ledge with a walkable top and stands on it', () => {
