@@ -169,6 +169,7 @@ describe('the carry of a car coming to rest', () => {
     };
 
     let first = next();
+    expect(first.carry.moving, 'the car creeps before it rests').toBe(true);
     while (first.carry.moving && step * STEP_SECONDS < REST_SECONDS) {
       first = next();
     }
