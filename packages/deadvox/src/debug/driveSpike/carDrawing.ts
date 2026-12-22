@@ -1,16 +1,8 @@
-import { beamPose, type SuspensionBeam } from '@skelly/engine/vehicles';
+import { beamPose, type ParkedPlacement, type SuspensionBeam, type WheelPose } from '@skelly/engine/vehicles';
 import { type Motion, poseAt, type Rigid } from '@skelly/motion/motion';
 import type { VehicleCarry } from '@skelly/presentation/debug';
 import { Matrix4, Quaternion, Vector3 } from 'three';
-import {
-  type CarModel,
-  type GaugeReading,
-  gaugeClock,
-  type ParkedPlacement,
-  type PedalReading,
-  pedalClock,
-} from './carModel.ts';
-import type { WheelPose } from './driveInput.ts';
+import { type CarModel, type GaugeReading, gaugeClock, type PedalReading, pedalClock } from './carModel.ts';
 import type { Placement } from './poseTrail.ts';
 
 const UNIT = new Vector3(1, 1, 1);

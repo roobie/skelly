@@ -1,7 +1,5 @@
-import { driverSeatOf, placedFittings } from '@skelly/engine/vehicles';
+import { axlesOf, driverSeatOf, placedFittings, steersByTracks } from '@skelly/engine/vehicles';
 import { describe, expect, it } from 'vitest';
-import { axlesOf } from '../src/debug/driveSpike/vehicleFrame.ts';
-import { steersByTracks } from '../src/debug/driveSpike/wheelDrive.ts';
 import { driveSpikeRegistry, parkedCars } from './driveSpikeSupport.ts';
 import { registry } from './snapshotTestSupport.ts';
 

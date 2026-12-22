@@ -1,9 +1,8 @@
 import { readFileSync } from 'node:fs';
-import type { DriveInput } from '@skelly/engine/vehicles';
+import { type DriveInput, IDLE_INPUT } from '@skelly/engine/vehicles';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
 import { CONTACT_MODEL_NAMES, CONTACT_MODELS, type ContactModelName } from '../src/debug/driveSpike/contactModels.ts';
-import { IDLE_INPUT } from '../src/debug/driveSpike/driveInput.ts';
 import { finishOf, LAP_LIFT_METRES, type Lap, lapJson, parseLap } from '../src/debug/driveSpike/lap.ts';
 import { SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
 import { api, FLAT, handShiftedCars, type ParkedCar, sourceOf } from './driveSpikeSupport.ts';
@@ -59,7 +58,7 @@ const drive = ({ model, placement }: ParkedCar, contact: ContactModelName, steps
   for (const input of steps) {
     spike.driveInput = input;
     spike.step();
-    stalled ||= spike.driveReading()?.stalled ?? false;
+    stalled ||= spike.driveReading()?.stopped ?? false;
   }
   const pose = spike.carPose()!;
   spike.dispose();

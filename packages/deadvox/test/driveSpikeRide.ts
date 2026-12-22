@@ -1,5 +1,5 @@
+import type { WheelPose } from '@skelly/engine/vehicles';
 import { Quaternion, Vector3 } from 'three';
-import type { WheelPose } from '../src/debug/driveSpike/driveInput.ts';
 import { type CarPose, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
 
 /**

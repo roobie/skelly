@@ -1,7 +1,7 @@
 import { approach } from '../core/actorMotion.ts';
 import type { DriveInput } from '../core/vehicleDriveInput.ts';
 import { NEUTRAL_GEAR, REVERSE_GEAR } from '../core/vehicleDriveline.ts';
-import { STEP_SECONDS, ThrottlePedal } from './throttlePedal.ts';
+import { STEP_SECONDS, ThrottlePedal, type ThrottlePedalState } from './throttlePedal.ts';
 
 /** The drive keys held on one physics step. */
 export interface DriveKeys {
@@ -9,7 +9,6 @@ export interface DriveKeys {
   readonly brake: boolean;
   readonly left: boolean;
   readonly right: boolean;
-  readonly handbrake: boolean;
   readonly starter: boolean;
 }
 
@@ -18,10 +17,21 @@ export const DRIVE_KEYS = {
   brake: 'drive.brake',
   left: 'drive.steer-left',
   right: 'drive.steer-right',
-  handbrake: 'drive.handbrake',
   starter: 'drive.starter',
 } as const satisfies Record<keyof DriveKeys, string>;
 
+/** The whole of `DriveControls`' state between two steps, as plain data: what a save holds of them. */
+export interface DriveControlsState {
+  readonly steer: number;
+  /** A gear asked for and not yet passed to a step. */
+  readonly asked?: number;
+  readonly rangeAsked: boolean;
+  readonly handbrake: boolean;
+  readonly raiseArmed: boolean;
+  readonly pedal: ThrottlePedalState;
+}
+
+const HANDBRAKE_ACTION = 'drive.handbrake';
 const THROTTLE_UP_ACTION = 'drive.throttle-up';
 const THROTTLE_DOWN_ACTION = 'drive.throttle-down';
 const RANGE_ACTION = 'drive.range';
@@ -46,15 +56,39 @@ const CENTRE_PER_SECOND = 4;
 /**
  * Turns held keys into a `DriveInput` once per physics step, so the steering and pedal ramps' rates do not depend on
  * frame rate. A shift or a change of range is a key press, not a held key, so it waits here for the next step and goes
- * out with that step alone.
+ * out with that step alone. The handbrake is a lever: each press of its key moves it, and nothing else does.
  */
 export class DriveControls {
   private steer = 0;
   private asked: number | undefined;
   private rangeAsked = false;
-  private readonly pedal = new ThrottlePedal();
+  private handbrake = false;
+  private readonly pedal: ThrottlePedal;
   /** The raise key was pressed since the last reset, so its release may step the setting. */
   private raiseArmed = false;
+
+  constructor(saved?: DriveControlsState) {
+    this.pedal = new ThrottlePedal(saved?.pedal);
+    if (saved) {
+      this.steer = saved.steer;
+      this.asked = saved.asked;
+      this.rangeAsked = saved.rangeAsked;
+      this.handbrake = saved.handbrake;
+      this.raiseArmed = saved.raiseArmed;
+    }
+  }
+
+  state(): DriveControlsState {
+    const { steer, asked, rangeAsked, handbrake, raiseArmed } = this;
+    return {
+      steer,
+      ...(asked === undefined ? {} : { asked }),
+      rangeAsked,
+      handbrake,
+      raiseArmed,
+      pedal: this.pedal.state(),
+    };
+  }
 
   get throttleSettingPercent(): number {
     return this.pedal.settingPercent;
@@ -75,6 +109,7 @@ export class DriveControls {
     return (
       shiftOf(action) !== undefined ||
       action === RANGE_ACTION ||
+      action === HANDBRAKE_ACTION ||
       action === THROTTLE_UP_ACTION ||
       action === THROTTLE_DOWN_ACTION ||
       Object.values(DRIVE_KEYS).includes(action as (typeof DRIVE_KEYS)[keyof DriveKeys])
@@ -94,6 +129,8 @@ export class DriveControls {
       this.shift(gear);
     } else if (action === RANGE_ACTION) {
       this.changeRange();
+    } else if (action === HANDBRAKE_ACTION) {
+      this.handbrake = !this.handbrake;
     } else if (action === DRIVE_KEYS.throttle) {
       this.pedal.press();
     } else if (action === THROTTLE_DOWN_ACTION) {
@@ -130,7 +167,7 @@ export class DriveControls {
       throttle: this.pedal.step(keys.throttle),
       brake: keys.brake ? 1 : 0,
       steer: this.steer,
-      handbrake: keys.handbrake,
+      handbrake: this.handbrake,
       ...(shift === undefined ? {} : { shift }),
       ...(changeRange ? { changeRange: true } : {}),
       starter: keys.starter,
@@ -139,7 +176,7 @@ export class DriveControls {
 
   /**
    * Centres the wheel, closes the pedal and forgets a shift, a change of range or a raise key not yet acted on, as for a
-   * car just put down or a driver who has let go. The throttle setting stays.
+   * car just put down or a driver who has let go. The throttle setting and the handbrake stay.
    */
   reset(): void {
     this.steer = 0;

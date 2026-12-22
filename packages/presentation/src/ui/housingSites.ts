@@ -6,7 +6,7 @@ import { fillText } from '@skelly/engine/text';
 import type { BlockEntity } from '@skelly/engine/world';
 import { craftingText, craftTime } from './craftReadout.ts';
 import { housingFaults } from './housingFaults.ts';
-import type { SiteAnchor, SiteService, WorkSite, WorkSiteProducer } from './workSite.ts';
+import type { SiteAnchor, SiteService, WorkSite, WorkSiteProducer, WorkTarget } from './workSite.ts';
 
 type HousingSession = Pick<Session, 'inventory' | 'power'> & {
   crafting: Pick<Session['crafting'], 'partServiceOptions'>;
@@ -110,8 +110,20 @@ const slotSites = (target: BlockEntity, { inventory, crafting, power }: HousingS
 };
 
 /** The housing producer of work sites: a housing whose take apart names its parts is reviewed by its blueprint slots. */
-export const housingSites = (session: HousingSession): WorkSiteProducer => ({
-  serves: (target) => session.inventory.registry.furniture.get(target.type)?.takeApart?.parts !== undefined,
-  sites: (target) => slotSites(target, session),
-  drawState: (target) => session.power?.instruments(target),
-});
+export const housingSites = (session: HousingSession): WorkSiteProducer => {
+  const { registry, entities } = session.inventory;
+  /** The piece the target is; a target that only shares a piece's number is no piece. */
+  const pieceOf = (target: WorkTarget): BlockEntity | undefined => {
+    const piece = entities.byUid(target.uid);
+    return piece === target ? piece : undefined;
+  };
+  return {
+    serves: (target) => {
+      const piece = pieceOf(target);
+      return piece !== undefined && registry.furniture.get(piece.type)?.takeApart?.parts !== undefined;
+    },
+    name: (target) => entities.defOf(pieceOf(target)!).name,
+    sites: (target) => slotSites(pieceOf(target)!, session),
+    drawState: (target) => session.power?.instruments(pieceOf(target)!),
+  };
+};

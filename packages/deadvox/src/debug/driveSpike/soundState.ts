@@ -8,11 +8,15 @@ import {
   voicesOfParts,
   type WheelSoundState,
 } from '@skelly/engine/sound';
-import type { DriveInput } from '@skelly/engine/vehicles';
-import { type DriveReading, placedFittings, type VehicleInstance } from '@skelly/engine/vehicles';
+import {
+  type DriveInput,
+  type DriveReading,
+  placedFittings,
+  type VehicleInstance,
+  type WheelPose,
+} from '@skelly/engine/vehicles';
 import { Vector3 } from 'three';
 import type { CarModel } from './carModel.ts';
-import type { WheelPose } from './driveInput.ts';
 import { placementOf } from './poseTrail.ts';
 import type { CarPose } from './spikeWorld.ts';
 import type { TerrainSource } from './terrainSurfaces.ts';
@@ -36,14 +40,14 @@ export const voicesOfCar = (
 
 /**
  * The engine's state from the driveline's own engine speed, which is in revolutions per sim minute where a voice's
- * range is a rate per sim second; a car without a powertrain has none, so it stands still. A stalled engine does not
- * run, so it has no state to sound, whatever the throttle.
+ * range is a rate per sim second; a car without a reading of one stands still. A stopped engine does not run, so it
+ * has no state to sound, whatever the throttle.
  */
 const engineOf = (
   reading: DriveReading | undefined,
   { throttle }: Pick<DriveInput, 'throttle'>,
 ): EngineSoundState | undefined =>
-  reading?.stalled ? undefined : { revolutionRate: simPerMinute(reading?.revs ?? 0), load: throttle };
+  reading?.stopped ? undefined : { revolutionRate: simPerMinute(reading?.revs ?? 0), load: throttle };
 
 /** What a wheel is heard slipping by when its contact model states no slip (`WheelPose`, `slip`): a tyre that grips. */
 const NO_SLIP = 0;

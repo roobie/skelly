@@ -1,8 +1,7 @@
-import type { DriveInput, DriveReading, Powertrain } from '@skelly/engine/vehicles';
+import type { DriveInput, DriveReading, Powertrain, WheelPose } from '@skelly/engine/vehicles';
 import type { RapierApi } from '../../core/rapier.ts';
 import type { ArcadeState } from './arcadeModel.ts';
 import type { CarModel } from './carModel.ts';
-import type { WheelPose } from './driveInput.ts';
 import type { RaycastState } from './raycastModel.ts';
 
 /** What the spike takes from the Rapier seam: the world, bodies, shapes, rays and joints a contact model builds with. */
@@ -18,7 +17,7 @@ export interface ContactContext {
   readonly car: CarModel;
   /**
    * The car's gearbox and engine, for a build that has them. They are the car's and not the model's, so the gear and a
-   * stalled engine outlast the model when the car is set down again.
+   * stopped engine outlast the model when the car is set down again.
    */
   readonly powertrain: Powertrain | undefined;
   /** Whether the terrain built around the car reaches `point`; beyond it a ray that finds no ground proves nothing. */

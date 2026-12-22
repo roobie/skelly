@@ -1,10 +1,15 @@
 import { readFileSync } from 'node:fs';
-import type { DriveInput, DriveReading } from '@skelly/engine/vehicles';
+import {
+  type DriveInput,
+  type DriveReading,
+  IDLE_INPUT,
+  STRAIGHT_AHEAD,
+  type WheelPose,
+} from '@skelly/engine/vehicles';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
 import type { CarModel } from '../src/debug/driveSpike/carModel.ts';
 import { CONTACT_MODELS } from '../src/debug/driveSpike/contactModels.ts';
-import { IDLE_INPUT, STRAIGHT_AHEAD, type WheelPose } from '../src/debug/driveSpike/driveInput.ts';
 import { spikeSoundState } from '../src/debug/driveSpike/soundState.ts';
 import { SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
 import { api, FIXTURE_BLOCKS, FLAT, parkedCars, sourceOf } from './driveSpikeSupport.ts';
@@ -32,13 +37,13 @@ const engineAt = (drive: DriveReading, input: DriveInput) =>
 
 describe('the drive spike sound state', () => {
   it("gives the engine the driveline's revolutions per minute as the per-second rate a voice's range is in", () => {
-    const engine = engineAt({ gear: 1, revs: 3000, stalled: false, clutchEngagement: 1, torques: [] }, IDLE_INPUT);
+    const engine = engineAt({ gear: 1, revs: 3000, stopped: false, clutchEngagement: 1, torques: [] }, IDLE_INPUT);
     expect(engine?.revolutionRate).toBe(50);
   });
 
-  it('has no engine to sound once it has stalled, whatever the throttle', () => {
+  it('has no engine to sound while it is stopped, whatever the throttle', () => {
     const engine = engineAt(
-      { gear: 1, revs: 0, stalled: true, clutchEngagement: 0, torques: [] },
+      { gear: 1, revs: 0, stopped: true, clutchEngagement: 0, torques: [] },
       { ...IDLE_INPUT, throttle: 1 },
     );
     expect(engine).toBeUndefined();

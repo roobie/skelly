@@ -186,6 +186,7 @@
     removePart: 'Remove {item}',
     fitPart: 'Fit {item}',
     slots: 'Slots',
+    otherParts: 'Other parts',
     emptySlot: 'Empty',
     slotFault: '!',
     slotPart: '{condition} {item}',

@@ -361,10 +361,10 @@ export interface DriveDemand {
 export interface DriveReading {
   /** `REVERSE_GEAR`, `NEUTRAL_GEAR`, or a forward gear from one. */
   readonly gear: number;
-  /** The engine's speed, between idle and the redline while it runs, and none once it has stalled. */
+  /** The engine's speed, between idle and the redline while it runs, and none while it is stopped. */
   readonly revs: number;
-  /** Whether the engine has stalled and waits for the starter. */
-  readonly stalled: boolean;
+  /** Whether the engine is stopped, stalled or switched off, and waits for the starter. */
+  readonly stopped: boolean;
   /** The range the drive is in; none on a build with no part that offers a low one. */
   readonly range?: DriveRange;
   /**
@@ -460,9 +460,28 @@ interface Output {
   readonly braking: number;
 }
 
+/** The whole of a `Powertrain`'s state between two steps, as plain data: what a save holds of it. */
+export interface PowertrainState {
+  readonly running: boolean;
+  /**
+   * How long the starter has been held towards the next start or stop; absent once it has made one, until it is let go.
+   */
+  readonly starterHeld?: number;
+  readonly gear: number;
+  readonly low: boolean;
+  readonly shifting: number;
+  readonly slipLeft: number;
+  readonly pullingAway: boolean;
+  readonly engagement: number;
+}
+
 /**
  * An engine through a gearbox, driven by what the wheels do. The driver's shifts come in through `shift` and the pedal
  * through `step`, so a shift the box refuses is gone and cannot take hold later by itself.
+ *
+ * A stopped engine gives nothing, under either box, until the starter has been held for its start time. Holding the
+ * starter that long on a running engine stops it. The starter has to be let go between the two, so a key held on past a
+ * start does not stop the engine again. Besides its driver only a stall stops it.
  *
  * An automatic box takes a shift as its selector: reverse, neutral or drive. In drive it shifts to the gear that pulls
  * hardest at the wheels, by the engine's torque curve, and holds the gear it is in while no other pulls much harder.
@@ -478,7 +497,7 @@ interface Output {
  * open, so stopping in gear costs nothing, and under the throttle it holds the engine at the revs the pedal asks for,
  * from idle with the pedal barely open to the peak torque with it down, but only for as long as the box allows before
  * the engine stalls. First gear reaches the idle speed long before that and a high
- * gear from a standstill does not. A stalled engine gives nothing until the starter has been held for its start time.
+ * gear from a standstill does not.
  *
  * Pulling away, the clutch goes on slipping past idle and closes only once the wheels turn the engine at the revs it
  * is held at, as a driver holds the revs up and lets the clutch in as the wheels catch up. Closed at idle, an engine
@@ -516,6 +535,9 @@ export class Powertrain {
    * a manual box's slipping clutch holds it here with the pedal down.
    */
   private readonly launchRevs: number;
+  private running: boolean;
+  /** See `PowertrainState.starterHeld`. */
+  private starterHeld: number | undefined = 0;
   private gear = 1;
   /** Whether the low range is in. */
   private low = false;
@@ -525,8 +547,6 @@ export class Powertrain {
   private slipLeft: number;
   /** Whether a manual box's clutch is slipping to pull the build away, until the wheels turn the engine at `heldRevs`. */
   private pullingAway = false;
-  /** How long the starter has been held on a stalled engine, or undefined while the engine runs. */
-  private cranked: number | undefined;
   /**
    * How far a manual box's clutch was in on the last step it drove a gear through: out at first, as a build starts in
    * gear at a standstill. See `selected` for the clutch at any moment.
@@ -534,16 +554,54 @@ export class Powertrain {
   private engagement = 0;
 
   /**
-   * `legOf` gives, for each wheel, the index in `plan.legs` of the leg that drives it, if any. A build starts in first
-   * gear with its engine running.
+   * `legOf` gives, for each wheel, the index in `plan.legs` of the leg that drives it, if any. `from` is a saved
+   * powertrain's state, or whether the engine of a new one, in first gear, is running.
    */
-  constructor(plan: DrivePlan, legOf: readonly (number | undefined)[], timestepSeconds: number) {
+  constructor(
+    plan: DrivePlan,
+    legOf: readonly (number | undefined)[],
+    timestepSeconds: number,
+    from: PowertrainState | Pick<PowertrainState, 'running'> = { running: true },
+  ) {
     this.plan = plan;
     this.launchRevs = peakRevsOf(plan.engine);
     this.legOf = legOf;
     this.wheelsOnLeg = plan.legs.map((_, leg) => legOf.filter((own) => own === leg).length);
     this.stepSimSeconds = timestepSeconds;
     this.slipLeft = plan.gearbox.shift === 'manual' ? plan.gearbox.slipSimSeconds : 0;
+    this.running = from.running;
+    if ('gear' in from) {
+      this.starterHeld = from.starterHeld;
+      this.gear = from.gear;
+      this.low = from.low;
+      this.shifting = from.shifting;
+      this.slipLeft = from.slipLeft;
+      this.pullingAway = from.pullingAway;
+      this.engagement = from.engagement;
+    }
+  }
+
+  state(): PowertrainState {
+    const { running, starterHeld, gear, low, shifting, slipLeft, pullingAway, engagement } = this;
+    return {
+      running,
+      ...(starterHeld === undefined ? {} : { starterHeld }),
+      gear,
+      low,
+      shifting,
+      slipLeft,
+      pullingAway,
+      engagement,
+    };
+  }
+
+  get stopped(): boolean {
+    return !this.running;
+  }
+
+  /** Starts the starter's count again, for a key not held, on a step that does not drive the build. */
+  releaseStarter(): void {
+    this.starterHeld = 0;
   }
 
   /** Whether the box is in reverse, so the pedal drives the build astern. */
@@ -566,14 +624,14 @@ export class Powertrain {
 
   /**
    * How far the clutch is in: in for a box that shifts itself and in neutral, which need it out for nothing; out for a
-   * stalled engine, which is restarted with it out, and while a shift or a change of range opens the drive; and in
+   * stopped engine, which is started with it out, and while a shift or a change of range opens the drive; and in
    * gear, as far as the last step that drove the gear let it in.
    */
   private clutchNow(): number {
     if (this.plan.gearbox.shift === 'automatic') {
       return 1;
     }
-    if (this.cranked !== undefined) {
+    if (!this.running) {
       return 0;
     }
     if (this.gear === NEUTRAL_GEAR) {
@@ -782,9 +840,9 @@ export class Powertrain {
     }
     this.slipLeft -= this.stepSimSeconds;
     if (this.slipLeft <= 0) {
-      this.engagement = 0;
-      this.cranked = 0;
-      this.pullingAway = false;
+      this.stop();
+      // The starter, if held, cranks the stalled engine from here.
+      this.starterHeld = 0;
       return { revs: 0, drive: 0, braking: 0 };
     }
     this.pullingAway = true;
@@ -809,20 +867,48 @@ export class Powertrain {
     return { revs, drive: throttle * curveAt(this.plan.engine.torqueCurve, revs) * ratio, braking: 0 };
   }
 
-  /** A stalled engine: the starter turns it for the engine's start time, and letting go starts the count again. */
-  private crank(starter: boolean, gearbox: ManualGearbox): void {
-    this.cranked = starter ? this.cranked! + this.stepSimSeconds : 0;
-    if (this.cranked >= this.plan.engine.startSimSeconds) {
-      this.cranked = undefined;
-      this.slipLeft = gearbox.slipSimSeconds;
+  private stop(): void {
+    this.running = false;
+    this.engagement = 0;
+    this.pullingAway = false;
+  }
+
+  /**
+   * One step of the starter key: held for the engine's start time it starts a stopped engine or stops a running one,
+   * and letting go starts the count again.
+   */
+  private turnKey(starter: boolean): void {
+    if (!starter) {
+      this.releaseStarter();
+      return;
+    }
+    if (this.starterHeld === undefined) {
+      return;
+    }
+    this.starterHeld += this.stepSimSeconds;
+    if (this.starterHeld < this.plan.engine.startSimSeconds) {
+      return;
+    }
+    this.starterHeld = undefined;
+    if (this.running) {
+      this.stop();
+    } else {
+      this.running = true;
+      const { gearbox } = this.plan;
+      this.slipLeft = gearbox.shift === 'manual' ? gearbox.slipSimSeconds : 0;
     }
   }
 
   private outputOf({ throttle, starter }: DriveDemand, output: number, ground: Omit<GearChoice, 'throttle'>): Output {
     const { gearbox } = this.plan;
-    if (gearbox.shift === 'manual' && this.cranked !== undefined) {
-      this.crank(starter, gearbox);
+    const wasRunning = this.running;
+    this.turnKey(starter);
+    if (!this.running) {
       return { revs: 0, drive: 0, braking: 0 };
+    }
+    // The step that completes a start still drives nothing, and may be the last one a standing car gets.
+    if (!wasRunning) {
+      return { revs: this.plan.engine.idleRevs, drive: 0, braking: 0 };
     }
     const shifting = this.shifting > 0;
     this.shifting = Math.max(0, this.shifting - this.stepSimSeconds);
@@ -891,7 +977,7 @@ export class Powertrain {
     return {
       ...this.selected,
       revs: through < 1 ? engine.redlineRevs : engaged.revs,
-      stalled: this.cranked !== undefined,
+      stopped: !this.running,
       torques: torquesAt(through),
     };
   }
