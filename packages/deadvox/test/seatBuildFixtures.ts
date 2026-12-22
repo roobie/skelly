@@ -96,10 +96,75 @@ export const SEAT_BUILDS = {
   refittable: 'fixture_seat_refittable',
 } as const;
 
+// Obstacles to park beside the driven build: its shell alone, each part drawn as one shape a half-metre cell overstates.
+const root = fittings.find(({ supportedBy }) => supportedBy.length === 0)!;
+const rootItem = shipped.items.get(root.part)!;
+const rootModel = shipped.models.get(rootItem.model!)!;
+/** The corners of a shape that keeps its outline in x and y all the way across `z`, and the faces between them. */
+const prism = (outline: readonly (readonly [number, number])[], [near, far]: readonly [number, number]) => {
+  const sides = outline.length;
+  const around = [...outline.keys()];
+  return {
+    vertices: [near, far].flatMap((z) => outline.map(([x, y]) => [x, y, z])),
+    faces: [
+      around.toReversed(),
+      around.map((corner) => corner + sides),
+      ...around.map((corner) => {
+        const next = (corner + 1) % sides;
+        return [corner, next, next + sides, corner + sides];
+      }),
+    ],
+  };
+};
+const OBSTACLE_SHAPES = {
+  /** A wedge whose top face slopes up from a low edge. */
+  sloped: prism(
+    [
+      [0, 0],
+      [1.6, 0],
+      [1.6, 1.6],
+    ],
+    [-1, 1],
+  ),
+  /** A box four metres long and a third of one wide. */
+  long: prism(
+    [
+      [-2, 0],
+      [2, 0],
+      [2, 1.5],
+      [-2, 1.5],
+    ],
+    [-0.15, 0.15],
+  ),
+};
+const obstacleId = (shape: string): string => `fixture_seat_obstacle_${shape}`;
+const obstacleModels = Object.entries(OBSTACLE_SHAPES).map(([shape, piece]) => {
+  const axes = [0, 1, 2].map((axis) => piece.vertices.map((vertex) => vertex[axis]!));
+  const box = { min: axes.map((values) => Math.min(...values)), max: axes.map((values) => Math.max(...values)) };
+  return {
+    ...rootModel,
+    id: obstacleId(shape),
+    parts: Object.fromEntries(
+      Object.entries(rootModel.parts!).map(([name, part]) => [
+        name,
+        { ...part, collision: [box], collisionPieces: [piece] },
+      ]),
+    ),
+  };
+});
+/** The blueprints of the obstacles, by shape. */
+export const SEAT_OBSTACLES = { sloped: obstacleId('sloped'), long: obstacleId('long') } as const;
+
 const source: ContentSource = {
   source: 'seat-builds-fixture.json',
   data: {
+    models: obstacleModels,
+    items: Object.values(SEAT_OBSTACLES).map((id) => ({ ...rootItem, id, model: id })),
     vehicleBlueprints: [
+      ...Object.values(SEAT_OBSTACLES).map((id) => {
+        const { openings: _openings, wayIn: _wayIn, ...shell } = root;
+        return { ...template.blueprint, id, fittings: [{ ...shell, part: id }] };
+      }),
       { ...fourDoored, id: SEAT_BUILDS.listedBackwards, fittings: fourDoored.fittings.toReversed() },
       {
         ...template.blueprint,

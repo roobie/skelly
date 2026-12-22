@@ -10,7 +10,7 @@ import type { ModelBox, ModelParts } from '@skelly/thing-core/schema';
 import { claimed } from './capabilities.ts';
 import { type CargoCells, cargoGrid, fitIssue, placementRegion } from './cargoSpace.ts';
 import type { Registry } from './content.ts';
-import { type ConvexSource, piecesOf, transformSource } from './convexQuery.ts';
+import { boxSource, type ConvexSource, piecesOf, transformSource } from './convexQuery.ts';
 import { holdsFactoryLiquid } from './fill.ts';
 import { admitsType } from './holders.ts';
 import type { Item } from './items.ts';
@@ -766,15 +766,14 @@ const cargoBody = (registry: Registry, fitting: VehicleFittingDef, [x, y, z]: Ca
   if (cell === undefined) {
     throw new Error(`Fitting ${fitting.id} is a cargo space, which needs the inventory cell size`);
   }
+  const volume = placeBox(fitting, {
+    min: [(-x * cell) / 2, 0, (-z * cell) / 2],
+    max: [(x * cell) / 2, y * cell, (z * cell) / 2],
+  });
   return {
     centreOfMass: place(fitting, [0, (y * cell) / 2, 0]),
-    collision: [
-      placeBox(fitting, {
-        min: [(-x * cell) / 2, 0, (-z * cell) / 2],
-        max: [(x * cell) / 2, y * cell, (z * cell) / 2],
-      }),
-    ],
-    pieces: [],
+    collision: [volume],
+    pieces: [boxSource(volume)],
   };
 };
 
