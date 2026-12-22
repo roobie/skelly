@@ -11,10 +11,12 @@ import {
   authoredBox,
   builderOf,
   CABLE,
+  device,
   devices,
   fixture,
   generator,
   JOB_SECONDS,
+  lampType,
   plantLamp,
   REMOTE,
   registry,
@@ -122,6 +124,17 @@ describe('plugging a held coil', () => {
     expect(socketsFree(f, piece)).toBe(true);
   });
 
+  it('drops the lead of a coil another item swaps out of the hand', () => {
+    const f = fixture();
+    f.holdCable();
+    arrange(f.plug(f.piece(generator)), 'plug');
+    const other = f.session.inventory.create(REMOTE);
+    f.session.inventory.add(other, { kind: 'pile', pos: [5, 1, 5] });
+    f.session.inventory.move(other, { kind: 'hand', side: 'right' });
+    expect(f.session.inventory.hands.right).toBe(other);
+    expect(f.session.entities.leadPiece()).toBeUndefined();
+  });
+
   it.each<[string, (f: Fixture, coil: Item) => unknown]>([
     ['thrown', (f, coil) => f.session.inventory.throwToPile(coil, 'right', { kind: 'pile', pos: [5, 1, 5] })],
     ['used up', (f, coil) => f.session.inventory.consume(coil)],
@@ -212,6 +225,29 @@ describe('unplugging', () => {
     expect(f.endOf(cable.uid, 'host')).toEqual(at);
   });
 
+  it('gives a plug pulled on a ladder only to the free hand', () => {
+    const ladder = { type: 'ladder', pos: [5, 1, 5] as Vec3, size: [1, 1, 1] as Vec3, facing: 'n' as const };
+    const f = fixture(undefined, undefined, devices, {
+      furniture: [...devices.map(({ entitySpec }) => entitySpec!), ladder],
+    });
+    const { cable } = f.lay(generator, shedLamp);
+    const carried = f.holdCable();
+    const from = f.piece(generator);
+    const { socket } = f.endOf(cable.uid, 'host');
+    arrange(f.session.grabLadder(f.piece(ladder)), 'grab the ladder');
+    expect(f.session.ladderHold.on).toBe(true);
+    // The off hand is empty, and only the ladder keeps the plug out of it.
+    expect(f.session.inventory.hands.left).toBeUndefined();
+    const admission = f.session.cables.unplugAdmission(from, socket);
+    const refusal = f.unplug(from, socket);
+    expect(refusal).toBeDefined();
+    expect(admission).toEqual({ refusal });
+    expect(f.endOf(cable.uid, 'host').socket).toBe(socket);
+    f.session.inventory.move(carried, { kind: 'pile', pos: [5, 1, 5] });
+    expect(f.unplug(from, socket)).toBeUndefined();
+    expect(f.session.inventory.hands.right).toBe(cable);
+  });
+
   it('changes nothing when the player leaves reach before the job ends', () => {
     const f = fixture();
     const { cable } = f.lay(generator, shedLamp);
@@ -226,6 +262,12 @@ describe('unplugging', () => {
     expect(f.endOf(cable.uid, 'far')).toEqual(at);
   });
 });
+
+/** A lamp standing on another, and the pieces to restore a world that has it. */
+const stackedOn = ({ pos: [x, y, z], grid }: (typeof devices)[number]) => {
+  const upper = device(lampType, [x, y + 1, z], grid);
+  return { upper, placements: [...devices, upper] };
+};
 
 describe('a laid cable and its pieces', () => {
   it('coils on the floor once when a piece is set down beyond its length, freeing both sockets', () => {
@@ -325,6 +367,81 @@ describe('a laid cable and its pieces', () => {
     expect(socketsFree(f, other)).toBe(true);
     expect(places(await roundTrip(f), cable.uid)).toBe(1);
   });
+
+  it('brings a coil down to the floor from a socket above it', () => {
+    const { upper, placements } = stackedOn(shedLamp);
+    const f = fixture(undefined, undefined, placements);
+    const { cable } = f.lay(upper, generator, SHORT_CABLE);
+    f.move(generator, [2, 1, 3]);
+    f.session.sim.scheduler.advance(1);
+    const location = f.session.inventory.locate(cable);
+    expect(location?.kind === 'pile' && location.pile.pos[1]).toBe(shedLamp.pos[1]);
+    expect(f.piece(upper).cables).toBeUndefined();
+    expect(places(f, cable.uid)).toBe(1);
+  });
+
+  it('drops a cable once when one ruin takes both its pieces', async () => {
+    const { upper, placements } = stackedOn(plantLamp);
+    // Fastened, so the ruin of what holds it up destroys it too.
+    upper.entitySpec!.fixed = true;
+    const f = fixture(undefined, undefined, placements);
+    const { cable } = f.lay(plantLamp, upper);
+    const above = f.piece(upper);
+    f.ruin(f.piece(plantLamp));
+    expect(f.session.entities.byUid(above.uid)).toBeUndefined();
+    expect(f.session.inventory.locate(cable)?.kind).toBe('pile');
+    expect(places(f, cable.uid)).toBe(1);
+    expect(places(await roundTrip(f, placements), cable.uid)).toBe(1);
+  });
+
+  it('keeps every cable and lead of a piece whose ruin is refused', async () => {
+    const { upper, placements } = stackedOn(generator);
+    const f = fixture(undefined, undefined, placements);
+    const { cable } = f.lay(generator, shedLamp);
+    const second = f.holdCable();
+    const piece = f.piece(generator);
+    arrange(f.plug(piece, 'right', 'socket:1'), 'plug a lead');
+    // The piece above falls into the ruined one's cell, and walled in there the drops have nowhere to go.
+    wallAround(f, generator.pos);
+    f.ruin(piece);
+    expect(f.session.entities.byUid(piece.uid)).toBe(piece);
+    const held = (world: Fixture) => [
+      world.piece(generator).cables?.map(({ item }) => item.uid),
+      world.session.entities.leadPiece()?.lead.itemUid,
+    ];
+    expect(held(f)).toEqual([[cable.uid], second.uid]);
+    expect(held(await roundTrip(f, placements))).toEqual([[cable.uid], second.uid]);
+    // Only the lack of room refused it.
+    wallAround(f, generator.pos, false);
+    f.ruin(piece);
+    expect(f.session.entities.byUid(piece.uid)).toBeUndefined();
+    expect(f.piece(upper)).toBeDefined();
+  });
+
+  it.each(['host', 'receiving piece'] as const)(
+    'takes the cable with a carried %s a dead character leaves no room for',
+    async (carried) => {
+      const { placements } = stackedOn(shedLamp);
+      const f = fixture(undefined, undefined, placements);
+      const host = carried === 'host';
+      const { cable } = host ? f.lay(shedLamp, generator) : f.lay(generator, shedLamp);
+      const lifted = f.piece(shedLamp);
+      // The piece above settles into its place, so it can't go back there.
+      arrange(f.session.liftFurniture(lifted.uid), 'lift the piece');
+      for (let x = -12; x <= 22; x++) {
+        for (let z = -12; z <= 22; z++) {
+          f.wall([x, shedLamp.pos[1], z], true);
+        }
+      }
+      f.session.sim.hurt(f.session.sim.body.health, 'fixture');
+      f.session.replaceControlledCharacter({ handedness: 'right', spawn: [5, 2, 5], start: fixtureReentry() });
+      expect(f.session.entities.byUid(lifted.uid)).toBeUndefined();
+      expect(places(f, cable.uid)).toBe(0);
+      expect(socketsFree(f, f.piece(generator))).toBe(true);
+      const restored = await roundTrip(f, placements);
+      expect(socketsFree(restored, restored.piece(generator))).toBe(true);
+    },
+  );
 
   it('plans one drop for a cable whose two ends both leave', () => {
     const f = fixture();

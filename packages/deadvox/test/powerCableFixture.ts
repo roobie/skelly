@@ -272,7 +272,10 @@ export const fixture = (
   /** Cells a case walls off, so nothing can be set down in them. */
   const walls = new Set<string>();
   const wall = ([x, y, z]: Vec3, solid: boolean) => {
-    chunk.set(x, y, z, solid ? FLOOR : AIR);
+    // A case may wall past the chunk, where only the session's solidity reads it.
+    if (x >= 0 && x < 16 && z >= 0 && z < 16) {
+      chunk.set(x, y, z, solid ? FLOOR : AIR);
+    }
     if (solid) {
       walls.add(`${x},${y},${z}`);
     } else {
