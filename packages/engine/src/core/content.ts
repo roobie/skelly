@@ -1423,6 +1423,13 @@ const checkModelPieces = (registry: Registry, report: Report): void => {
 };
 
 const checkStockpileStack = (item: ItemDef, report: Report): void => {
+  if (item.cable) {
+    for (const field of ['stack', 'stockpileStack'] as const) {
+      if (item[field] !== undefined) {
+        report('items', item.id, `.${field}`, 'a cable\u2019s length and plugs belong to one coil, so it cannot stack');
+      }
+    }
+  }
   if (item.vessel || item.explosive) {
     for (const field of ['stack', 'stockpileStack'] as const) {
       if (item[field] !== undefined) {

@@ -1040,7 +1040,11 @@ export class Inventory {
       return;
     }
     this.entities.clearLead(entity);
-    this.entities.emitCable('unplug', entity, lead.socket, this.itemByUid(lead.itemUid) ?? left!);
+    // A used-up coil is no longer owned here: the caller that used it up names it.
+    const coil = this.itemByUid(lead.itemUid) ?? left;
+    if (coil) {
+      this.entities.emitCable('unplug', entity, lead.socket, coil);
+    }
   }
 
   /**

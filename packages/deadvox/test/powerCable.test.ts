@@ -6,6 +6,7 @@ import { placedPieces } from '@skelly/engine/internal/core/templates.ts';
 import { decodeSave } from '@skelly/engine/save';
 import type { BlockEntity, Vec3 } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
+import { buildFixtureRegistry } from './economyFixtures.ts';
 import {
   arrange,
   authoredBox,
@@ -15,6 +16,7 @@ import {
   builder,
   builderOf,
   builtType,
+  CABLE,
   device,
   devices,
   FLOODLIGHT,
@@ -35,6 +37,16 @@ import {
   shedLamp,
 } from './powerCableFixture.ts';
 import { contentLookup, encodeFixture, formatVersion } from './snapshotTestSupport.ts';
+
+it('refuses content that would stack a cable, whose lead names one coil', () => {
+  const issues = (patch: object) =>
+    buildFixtureRegistry([
+      { source: 'cable.json', data: { items: [{ ...registry.items.get(CABLE)!, id: 'fixture_cable', ...patch }] } },
+    ]).issues.filter(({ path }) => path === 'items[0].stack' || path === 'items[0].stockpileStack');
+  expect(issues({})).toEqual([]);
+  expect(issues({ stack: 2 }).map(({ path }) => path)).toEqual(['items[0].stack']);
+  expect(issues({ stockpileStack: 2 }).map(({ path }) => path)).toEqual(['items[0].stockpileStack']);
+});
 
 describe('placed consumers and cable', () => {
   it('wires two builds together inside an unequipped placement, apart from the live enclosing grid', () => {
