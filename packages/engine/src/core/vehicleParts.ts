@@ -76,7 +76,9 @@ const runsOf = (hulls: readonly PlacedHull[]): PieceRun[] =>
 /**
  * Every build's occupied part projections where it is. A build is projected again only when the collection's
  * journal names it (`VehicleInstances.changesSince`), so a door on one car or a drive of another leaves the rest as
- * they were, and each build is filed by its bounds, so a bounded query asks only the builds near it.
+ * they were, and each build is filed by its bounds, so a bounded query asks only the builds near it. A build that does
+ * not stand waits to be asked after by name or by bounds: a driven one changes every step, and the query of pieces that
+ * every step makes has nothing to ask of it.
  */
 export class VehicleParts {
   private static readonly owners = new WeakMap<VehicleInstances, Map<number, VehicleParts>>();
@@ -92,8 +94,10 @@ export class VehicleParts {
     const { min, max } = this.builds.get(vehicleId)!.hulled().hullBounds!;
     return boxColumns(this.toBlocks(min), this.toBlocks(max), CHUNK);
   });
-  /** The builds projected since the pieces were last asked after, which `hullIndex` does not file yet. */
+  /** The standing builds projected since the pieces were last asked after, which `hullIndex` does not file yet. */
   private readonly unfiled = new Set<number>();
+  /** The builds that do not stand and changed since they were last projected. */
+  private readonly unprojected = new Set<number>();
   private seen = -1;
 
   private readonly registry: Registry;
@@ -128,22 +132,18 @@ export class VehicleParts {
 
   /** One build's occupied parts where it is; none for an unknown build. */
   partsOf(vehicleId: number): readonly VehiclePartProjection[] {
-    this.refresh();
-    return this.builds.get(vehicleId)?.parts ?? NO_PARTS;
+    return this.buildOf(vehicleId)?.parts ?? NO_PARTS;
   }
 
   /** The boxes one build's parts and their kit block with, in world metres; none for an unknown build. */
   boxesOf(vehicleId: number): readonly ModelBox[] {
-    this.refresh();
-    return this.builds.get(vehicleId)?.boxes ?? NO_BOXES;
+    return this.buildOf(vehicleId)?.boxes ?? NO_BOXES;
   }
 
   /** The convex pieces one build's parts and their kit block with, in world metres; none for an unknown build. */
   hullsOf(vehicleId: number): readonly ConvexPiece[] {
-    this.refresh();
     return (
-      this.builds
-        .get(vehicleId)
+      this.buildOf(vehicleId)
         ?.hulled()
         .hulls.map(({ piece }) => piece) ?? NO_HULLS
     );
@@ -152,15 +152,19 @@ export class VehicleParts {
   /** The builds whose bounds meet a box in world metres, by ascending id. */
   near(low: Readonly<Vec3>, high: Readonly<Vec3>): number[] {
     this.refresh();
+    for (const vehicleId of this.unprojected) {
+      this.project(vehicleId);
+    }
+    this.unprojected.clear();
     return [...new Set(this.index.across(boxColumns(this.toBlocks(low), this.toBlocks(high), CHUNK)))]
       .filter((vehicleId) => meets(this.builds.get(vehicleId)!.bounds!, low, high))
       .sort((a, b) => a - b);
   }
 
   /**
-   * The convex pieces whose bounds meet a box in world metres, by ascending build id and, within a build, in its
-   * projection's order: each part's own pieces, then its kit's. A build is pruned by the bounds of all its pieces
-   * before any piece is looked at, and each build is asked once however many columns it is filed under.
+   * The convex pieces of standing builds whose bounds meet a box in world metres, by ascending build id and, within a
+   * build, in its projection's order: each part's own pieces, then its kit's. A build is pruned by the bounds of all
+   * its pieces before any piece is looked at, and each build is asked once however many columns it is filed under.
    */
   hullsNear(low: Readonly<Vec3>, high: Readonly<Vec3>): PlacedHull[] {
     this.refresh();
@@ -211,18 +215,32 @@ export class VehicleParts {
       this.index.clear();
       this.hullIndex.clear();
       this.unfiled.clear();
+      this.unprojected.clear();
     }
     for (const vehicleId of new Set(changed ?? [...this.vehicles.records].map(([id]) => id))) {
-      this.project(vehicleId);
+      this.builds.delete(vehicleId);
+      this.index.remove(vehicleId);
+      this.hullIndex.remove(vehicleId);
+      this.unfiled.delete(vehicleId);
+      if (this.vehicles.stands(vehicleId)) {
+        this.unprojected.delete(vehicleId);
+        this.project(vehicleId);
+      } else {
+        this.unprojected.add(vehicleId);
+      }
     }
     this.seen = revision;
   }
 
+  private buildOf(vehicleId: number): ProjectedBuild | undefined {
+    this.refresh();
+    if (this.unprojected.delete(vehicleId)) {
+      this.project(vehicleId);
+    }
+    return this.builds.get(vehicleId);
+  }
+
   private project(vehicleId: number): void {
-    this.builds.delete(vehicleId);
-    this.index.remove(vehicleId);
-    this.hullIndex.remove(vehicleId);
-    this.unfiled.delete(vehicleId);
     if (!this.vehicles.get(vehicleId)) {
       return;
     }
@@ -246,7 +264,11 @@ export class VehicleParts {
     if (bounds) {
       this.index.put(vehicleId);
     }
-    this.unfiled.add(vehicleId);
+    // A build that does not stand blocks nobody, so its pieces are never filed. Coming to stand is journaled, which
+    // projects it again.
+    if (this.vehicles.stands(vehicleId)) {
+      this.unfiled.add(vehicleId);
+    }
   }
 
   private toBlocks(point: Readonly<Vec3>): Vec3 {

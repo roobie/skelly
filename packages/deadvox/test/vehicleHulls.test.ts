@@ -342,7 +342,11 @@ describe('keeping the pieces as the builds change', () => {
     const here = onTop(hull);
     const move: Vec3 = [0, 0, 40];
     const there = { ...here, centre: here.centre.map((value, axis) => value + move[axis]!) as Vec3 };
+    // Asked while it stands, so what follows must drop what was answered then.
+    expect(occupancy.overlappingHulls(here)).toContainEqual(hull.id);
     f.vehicles.carry(f.id, { pose: { ...IDENTITY_POSE, translation: move }, moving: true });
+    // Found where it now is, which projects it, and still not in anybody's way.
+    expect(VehicleParts.of(f.registry, f.vehicles, BLOCK).near(there.centre, there.centre)).toContain(f.id);
     expect(occupancy.overlappingHulls(there), 'a moving build blocks nothing where it is carried').toEqual([]);
     expect(occupancy.overlappingHulls(here)).toEqual([]);
 
@@ -352,6 +356,9 @@ describe('keeping the pieces as the builds change', () => {
     f.vehicles.settle(() => true);
     expect(occupancy.overlappingHulls(there)).toContainEqual(hull.id);
     expect(occupancy.overlappingHulls(here)).toEqual([]);
+
+    f.vehicles.carry(f.id, { pose: { ...IDENTITY_POSE, translation: move }, moving: true });
+    expect(occupancy.overlappingHulls(there), 'pieces go as soon as it starts to move').toEqual([]);
   });
 
   it('never saves what it derives', () => {
