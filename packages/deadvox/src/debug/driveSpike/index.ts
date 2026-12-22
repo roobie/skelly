@@ -12,6 +12,7 @@ import {
   type DriveInput,
   type DriveReading,
   driverSeatOf,
+  IDENTITY_POSE,
   NEUTRAL_GEAR,
   type ParkedPlacement,
   parkedPlacementOf,
@@ -261,18 +262,34 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
   };
 
   /**
-   * Makes `build` the taken car and seats the player at its wheel, handing the previous car back to where it is parked,
-   * meshes and all; undefined, with a notice, for a build with no driver's seat.
+   * Gives up the car held until now, meshes and all: `leave` keeps its build where the car is, and `park` hands it
+   * back to where it is parked, as the debug commands that move cars about do.
    */
-  const take = ({ id, vehicle }: { id: number; vehicle: VehicleInstance }): TakenCar | undefined => {
+  const giveUp = (id: number, previous: 'leave' | 'park'): void => {
+    const carried = hooks.inventory.vehicles.carried(id);
+    if (previous === 'park') {
+      carryBuild(id, undefined);
+    } else if (carried) {
+      carryBuild(id, { pose: carried.pose, moving: false });
+    }
+    hooks.vehicleMeshes.carry(id, undefined);
+  };
+
+  /**
+   * Makes `build` the taken car and seats the player at its wheel; undefined, with a notice, for a build with no
+   * driver's seat.
+   */
+  const take = (
+    { id, vehicle }: { id: number; vehicle: VehicleInstance },
+    previous: 'leave' | 'park',
+  ): TakenCar | undefined => {
     const driverSeat = driverSeatOf(registry, vehicle);
     if (!driverSeat || hooks.seat.sit(id) === 'noSeat') {
       hooks.showNotice('This build has no seat to drive from');
       return undefined;
     }
     if (taken && taken.id !== id) {
-      hooks.vehicleMeshes.carry(taken.id, undefined);
-      carryBuild(taken.id, undefined);
+      giveUp(taken.id, previous);
       // The lever is the car's own: one newly taken has its handbrake off, not as the last car's was left.
       if (controls.state().handbrake) {
         controls.press('drive.handbrake');
@@ -381,8 +398,8 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
     };
     spike.afterStep = () => {
       const pose = spike.carPose();
-      if (taken && pose) {
-        rest.step(spike.driveInput, taken.model, pose);
+      if (taken && pose && rest.step(spike.driveInput, taken.model, pose)) {
+        spike.release();
       }
     };
     return spike;
@@ -516,8 +533,8 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
   const exitKey = createExitKey({ held: () => hooks.keyboard.held(EXIT_ACTION), door, leave });
 
   /**
-   * Takes up a seat the player got into on foot or a load restored, in a build the spike does not hold: the car is set
-   * down where the build stands, which is where a save left it, or a little above where it is placed.
+   * Takes up a seat the player got into on foot or a load restored, in a build the spike does not hold: the car is held
+   * exactly where and how the build stands, until the driver asks it to start.
    */
   const resume = async (id: number): Promise<void> => {
     const vehicle = hooks.inventory.vehicles.get(id);
@@ -531,17 +548,13 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
     }
     world ??= openWorld();
     interrupt();
-    const left = hooks.inventory.vehicles.carried(id)?.pose;
-    const car = take({ id, vehicle });
+    const stands = hooks.inventory.vehicles.carried(id)?.pose ?? IDENTITY_POSE;
+    const car = take({ id, vehicle }, 'leave');
     if (!car) {
       return;
     }
-    if (left) {
-      world.addStoppedCarAt(car.model, bodyCarriedBy(car.parked, left), CONTACT_MODELS[contact]);
-      followAfresh(world, car, left);
-    } else {
-      putDown(world, car, { placement: car.parked, liftMetres: LIFT_METRES, running: false });
-    }
+    world.addHeldCar(car.model, bodyCarriedBy(car.parked, stands), CONTACT_MODELS[contact]);
+    followAfresh(world, car, stands);
   };
 
   /**
@@ -680,7 +693,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       interrupt();
       // Taking the car already held is getting back in, which leaves its engine as it was.
       const running = taken?.id === build.id && world.powertrain?.state().running === true;
-      const car = take(build);
+      const car = take(build, 'park');
       if (!car) {
         return;
       }
@@ -716,7 +729,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
         hooks.showNotice('Take a car before recording a lap');
         return;
       }
-      const car = driving() ? taken : take({ id: taken.id, vehicle: build });
+      const car = driving() ? taken : take({ id: taken.id, vehicle: build }, 'park');
       if (!car) {
         return;
       }
@@ -747,7 +760,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
         return;
       }
       await rapier.awaitRapier();
-      const car = take(build);
+      const car = take(build, 'park');
       if (!car) {
         return;
       }

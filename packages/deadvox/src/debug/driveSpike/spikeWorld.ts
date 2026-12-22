@@ -172,6 +172,8 @@ export class SpikeWorld {
   private readonly parked: MotionBody[] = [];
   private contact: ContactModel | undefined;
   private contactSteer = 0;
+  /** The car's body is locked where it was found; see `addHeldCar`. */
+  private held = false;
   private readonly solverRealMs: number[] = [];
   private clock: number | undefined;
   private owed = 0;
@@ -296,13 +298,32 @@ export class SpikeWorld {
 
   /** `addCar` for a car as its driver finds it, its engine stopped. */
   addStoppedCar(model: CarModel, placement: ParkedPlacement, liftMetres: number, contact?: ContactModelFactory): void {
-    this.addStoppedCarAt(model, setOn(placement, liftMetres), contact);
+    this.car = this.carOf(model, { running: false });
+    this.setDown(this.car, setOn(placement, liftMetres), contact);
   }
 
-  /** `addStoppedCar` at rest in the very pose `at`, tipped as it may be. */
-  addStoppedCarAt(model: CarModel, at: BodyPose, contact?: ContactModelFactory): void {
+  /**
+   * `addStoppedCar` for a car its driver gets into where it stands: locked in the very pose `at` until `release`. A
+   * standing build need not be in balance on its springs (one short of a wheel is drawn level), so a free body would
+   * move under a driver who has asked nothing of it.
+   */
+  addHeldCar(model: CarModel, at: BodyPose, contact?: ContactModelFactory): void {
     this.car = this.carOf(model, { running: false });
     this.setDown(this.car, at, contact);
+    this.lock(true);
+  }
+
+  /** Lets a held car move; nothing for any other. */
+  release(): void {
+    if (this.held) {
+      this.lock(false);
+    }
+  }
+
+  private lock(held: boolean): void {
+    this.held = held;
+    this.body?.lockTranslations(held, true);
+    this.body?.lockRotations(held, true);
   }
 
   /** `model` as it is driven here, with its powertrain made from `from`. */
@@ -482,6 +503,7 @@ export class SpikeWorld {
 
   /** Takes the car's body and contact model out of the world; the car itself, and so its powertrain, stays. */
   private removeBody(): void {
+    this.held = false;
     this.contact = undefined;
     this.contactSteer = 0;
     if (this.body) {

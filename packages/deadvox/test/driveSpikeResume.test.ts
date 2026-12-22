@@ -1,11 +1,12 @@
-// A seated driver a load restored takes the drive up again on the car where the save left it.
+// A driver who gets into a car, on foot or by a load, takes the drive up on the car exactly where and how it stands.
 import { readFileSync } from 'node:fs';
 import { DRIVE_KEYS } from '@skelly/engine/input';
-import { carriedPose, composePoses, type RigidPose } from '@skelly/engine/internal/core/vehiclePose.ts';
+import { applyPose, carriedPose, IDENTITY_POSE, type RigidPose } from '@skelly/engine/internal/core/vehiclePose.ts';
+import { carModelOf } from '@skelly/engine/vehicles';
 import { CHUNK } from '@skelly/engine/world';
 import type { DebugHooks } from '@skelly/presentation/debug';
 import type { VehicleCarry } from '@skelly/presentation/internal/render/vehicles.ts';
-import { Scene } from 'three';
+import { Scene, Vector3 } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
 import { bodyCarriedBy } from '../src/debug/driveSpike/carRest.ts';
@@ -15,7 +16,9 @@ import { advance, blockId, createRuntime, fixtureActorColumn, registry, scale } 
 
 /** Simulated frames enough for a car put down a metre up to come to rest. */
 const REST_FRAMES = 240;
-const FLOOR_BLOCKS = 12;
+const FLOOR_BLOCKS = 40;
+/** Far below what an eye can see and far above rounding, and below the centimetre or so a free car bobs on its springs. */
+const UNMOVED = 1e-3;
 
 const spawn: [number, number, number] = [
   fixtureActorColumn[0] * CHUNK + 8.5,
@@ -28,8 +31,8 @@ beforeAll(async () => {
   await awaitRapier(readFileSync(rapierWasmUrl()));
 });
 
-/** A session on a floor with one car, and a drive spike on it as a page makes one. */
-const driven = () => {
+/** A session on a floor with one car, short of the wheels `absent` names, and a drive spike on it as a page makes one. */
+const driven = (absent: readonly string[] = []) => {
   const runtime = createRuntime(undefined, false, undefined, { spawn });
   for (let dx = -FLOOR_BLOCKS; dx <= FLOOR_BLOCKS; dx++) {
     for (let dz = -FLOOR_BLOCKS; dz <= FLOOR_BLOCKS; dz++) {
@@ -37,12 +40,9 @@ const driven = () => {
       runtime.world.setBlock(x + dx, y - 1, z + dz, blockId('planks'));
     }
   }
-  const id = runtime.inventory.registerVehicle({
-    placementKey: 'resume.car',
-    blueprint: 'hatchback',
-    origin: ORIGIN,
-    facing: 'e',
-  });
+  const parkHatchback = (placementKey: string, origin: [number, number, number], without: readonly string[] = []) =>
+    runtime.inventory.registerVehicle({ placementKey, blueprint: 'hatchback', origin, facing: 'e' }, without);
+  const id = parkHatchback('resume.car', ORIGIN, absent);
   const held = new Set<string>();
   let drawn: VehicleCarry | undefined;
   const hooks = {
@@ -74,20 +74,21 @@ const driven = () => {
       frame();
     }
   };
-  return { runtime, id, spike, run, held, drawn: () => drawn };
-};
-
-/** The pose a car of the fixture rests at once set down where it is placed, then moved and turned. */
-const leftPose = async (): Promise<RigidPose> => {
-  const { runtime, id, spike, run } = driven();
-  await spike.takeNearestCar();
-  await run(REST_FRAMES);
-  const settled = runtime.inventory.vehicles.carried(id);
-  if (settled?.moving !== false) {
-    throw new Error('The fixture car did not come to rest');
-  }
-  const placed = ORIGIN.map((value) => value * scale.blockSize) as [number, number, number];
-  return composePoses(carriedAbout(placed, { yaw: 0.7, by: [1, 0, 1] }), settled.pose);
+  /** Gets out by the door, opening it first and waiting for it to swing where it is shut; what leaving came to. */
+  const getOut = async () => {
+    if (runtime.session.seat.leave() === 'doorShut') {
+      runtime.session.seat.door();
+      await run(REST_FRAMES);
+      runtime.session.seat.leave();
+    }
+    await run(2);
+    return runtime.session.seat.occupied === undefined;
+  };
+  const getIn = async (vehicleId: number): Promise<void> => {
+    runtime.session.seat.sit(vehicleId);
+    await run(2);
+  };
+  return { runtime, id, spike, run, held, parkHatchback, getIn, getOut, drawn: () => drawn };
 };
 
 it('puts the body of a tipped car where the build it carries is left', () => {
@@ -101,39 +102,97 @@ it('puts the body of a tipped car where the build it carries is left', () => {
   }
 });
 
-describe('a drive taken up again in a car the save left away from its placement', () => {
-  const resumed = async () => {
-    const left = await leftPose();
-    const fixture = driven();
-    const { runtime, id, run } = fixture;
-    runtime.inventory.vehicles.carry(id, { pose: left, moving: false });
-    runtime.session.seat.sit(id);
-    await run(REST_FRAMES);
-    return { ...fixture, left };
-  };
+/** Starts the engine, puts the car in first and holds the throttle for `frames`, as a driver does. */
+const driveOff = async ({ spike, run, held }: ReturnType<typeof driven>, frames: number): Promise<void> => {
+  held.add(DRIVE_KEYS.starter);
+  await run(60);
+  held.delete(DRIVE_KEYS.starter);
+  spike.handleAction('drive.gear.1');
+  held.add(DRIVE_KEYS.throttle);
+  await run(frames);
+};
 
-  it('puts its car down there and keeps the build at that very pose while nothing is asked of it', async () => {
-    const { runtime, id, spike, left, drawn } = await resumed();
+/** How far, in metres, the car as drawn has any of three points of its build from where `pose` puts them. */
+const strayOf = ({ body }: VehicleCarry, pose: RigidPose): number => {
+  const [x, y, z] = ORIGIN.map((value) => value * scale.blockSize) as [number, number, number];
+  return Math.max(
+    ...(
+      [
+        [x, y, z],
+        [x + 2, y, z],
+        [x, y, z + 2],
+      ] as const
+    ).map((point) => new Vector3(...point).applyMatrix4(body).distanceTo(new Vector3(...applyPose(pose, point)))),
+  );
+};
 
-    expect(spike.driving).toBe(true);
-    expect(runtime.inventory.vehicles.carried(id)).toEqual({ pose: left, moving: false });
-    // The drawn matrix is column-major, and the car's body trembles on its springs.
-    const { elements } = drawn()!.body;
-    for (let row = 0; row < 3; row++) {
-      for (let column = 0; column < 3; column++) {
-        expect(elements[column * 4 + row]).toBeCloseTo(left.rotation[row * 3 + column]!, 1);
+const frontWheel = (): string => {
+  const { runtime, id } = driven();
+  const { wheels } = carModelOf(registry, runtime.inventory.vehicles.get(id)!);
+  return wheels.find(({ axle }) => axle[2] > 0)!.fittingId!;
+};
+
+describe('a drive taken up in a car the driver gets into', () => {
+  const placed = ORIGIN.map((value) => value * scale.blockSize) as [number, number, number];
+  it.each([
+    { car: 'parked where it is placed', short: false, left: undefined },
+    // Drawn level on three wheels, which its springs alone would not hold.
+    { car: 'short a front wheel', short: true, left: undefined },
+    // Tipped in the air, which nothing but a hold keeps there.
+    { car: 'left tipped', short: false, left: carriedAbout(placed, { tilt: 0.4, by: [0, 0.5, 0] }) },
+  ])('does not move a car $car, getting in or getting in again', async ({ short, left }) => {
+    const { runtime, id, spike, run, drawn, getIn, getOut } = driven(short ? [frontWheel()] : []);
+    const stands = left ?? IDENTITY_POSE;
+    if (left) {
+      runtime.inventory.vehicles.carry(id, { pose: left, moving: false });
+    }
+    for (const turn of ['first', 'second']) {
+      // biome-ignore lint/performance/noAwaitInLoops: the second turn gets in after the first has got out.
+      await getIn(id);
+      expect(spike.driving, turn).toBe(true);
+      let most = 0;
+      for (let frame = 0; frame < REST_FRAMES; frame++) {
+        // biome-ignore lint/performance/noAwaitInLoops: frames run one after another, and each is looked at.
+        await run(1);
+        most = Math.max(most, strayOf(drawn()!, stands));
       }
-      expect(elements[12 + row]).toBeCloseTo(left.translation[row]!, 0);
+      expect(most, turn).toBeLessThan(UNMOVED);
+      expect(runtime.inventory.vehicles.carried(id), turn).toEqual({ pose: stands, moving: false });
+      expect(await getOut(), turn).toBe(true);
     }
   });
 
-  it('lets the car take the build along once the driver asks it to start', async () => {
-    const { runtime, id, run, held } = await resumed();
+  it('lets the car move once the driver asks it to start', async () => {
+    const fixture = driven();
+    const { runtime, id, drawn, getIn } = fixture;
+    await getIn(id);
 
     expect(runtime.inventory.vehicles.carried(id)?.moving, 'held until asked').toBe(false);
-    held.add(DRIVE_KEYS.starter);
-    await run(2);
+    await driveOff(fixture, REST_FRAMES);
 
     expect(runtime.inventory.vehicles.carried(id)?.moving).toBe(true);
+    expect(strayOf(drawn()!, IDENTITY_POSE)).toBeGreaterThan(1);
+  });
+
+  it('leaves a driven car where it stopped when the driver gets into another', async () => {
+    const fixture = driven();
+    const { runtime, id, run, held, parkHatchback, getIn, getOut } = fixture;
+    const other = parkHatchback('resume.other', [ORIGIN[0], ORIGIN[1], ORIGIN[2] + 12]);
+    await getIn(id);
+    await driveOff(fixture, 90);
+    held.delete(DRIVE_KEYS.throttle);
+    held.add(DRIVE_KEYS.brake);
+    await run(REST_FRAMES * 2);
+    held.clear();
+    expect(await getOut()).toBe(true);
+    const stopped = runtime.inventory.vehicles.carried(id);
+    expect(stopped?.moving).toBe(false);
+    const from = new Vector3(...ORIGIN).multiplyScalar(scale.blockSize);
+    const reached = new Vector3(...applyPose(stopped!.pose, from.toArray()));
+    expect(reached.distanceTo(from)).toBeGreaterThan(1);
+
+    await getIn(other);
+
+    expect(runtime.inventory.vehicles.carried(id)).toEqual(stopped);
   });
 });
