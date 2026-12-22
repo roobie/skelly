@@ -382,10 +382,11 @@ second lacks a fitting its opening is bound to, and the third names no way in
 
 Getting in takes the driver's own route. The door gesture from the seat and getting out share one choice among the
 cab's routes, so a tap cannot open one door and a hold ask for another. One rule says whether any route can be passed,
-so the way in and the way out cannot disagree about it. Every part that shuts an opening must be settled open, not opening or closing, because a door's state flips when its handling
-finishes while the panel still swings. The whole authored volume must be clear of every fitted part and stowed kit,
-posed by its real swing, and of the world outside. Nothing is exempt, because the asset build proves that only the
-shut closure stands in the volume. No body size is judged against it: the volume says only what is clear.
+so the way in and the way out cannot disagree about it. Every part that shuts an opening must be settled open, not
+opening or closing, because a door's state flips when its handling finishes while the panel still swings. The whole
+authored volume must be clear of every fitted part and stowed kit, posed by its real swing, and of the world outside.
+Nothing is exempt, because the asset build proves that only the shut closure stands in the volume. No body size is
+judged against it: the volume says only what is clear.
 
 Getting in is one question with three answers (not a driver's seat, admitted, or refused for a reason), so the hint,
 the held choices and the command itself cannot disagree, and the command asks again as it acts
@@ -404,10 +405,9 @@ since a build can come to rest on any side. An opening facing up is climbed out 
 so the search crosses the build to its edge first; one facing down on the ground has no clear volume, so it keeps the
 body in by itself. From an opening facing sideways the search is counted from the opening, not from where the build
 ends, and walks one run of free ground: a body never steps over a part that projects beyond the opening to the ground
-behind it. A
-standing build blocks whole cells, which reach past its boxes wherever it stopped off the block grid or turned, so
-only ground other than the build counts as floor: otherwise a driver who stopped anywhere but on the grid could not
-get out, or got out onto the build's roof.
+behind it. A standing build blocks whole cells, which reach past its boxes wherever it stopped off the block grid or
+turned, so only ground other than the build counts as floor: otherwise a driver who stopped anywhere but on the grid
+could not get out, or got out onto the build's roof.
 
 ### Opening parts
 

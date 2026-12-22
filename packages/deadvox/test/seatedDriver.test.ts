@@ -134,6 +134,9 @@ const driverRoute = (vehicles: Inventory['vehicles'], id: number): SeatRoute => 
  */
 const sideEntryBlueprints = seatedBlueprints.filter((blueprint) => !shippedRoute(blueprint)!.openings[0]!.hatch);
 
+/** The horizontal direction along a route's opening, across the way it is left by. */
+const alongOpening = ({ outward }: SeatRoute): Vec3 => [outward[2], 0, -outward[0]];
+
 /**
  * Where a body stands on the outer side of the build's driver door, in blocks: `out` blocks out from the opening, and
  * `along` blocks from its middle along it. Read before any session exists, so the player can start there.
@@ -143,7 +146,7 @@ const besideDoor = (blueprint: string, out = 1, along = 0): Vec3 => {
   const id = probe.registerVehicle({ blueprint, placementKey: 'seated.probe', origin: ORIGIN, facing: 'n' });
   const route = driverRoute(probe.vehicles, id);
   return [0, 1, 2].map((axis) =>
-    axis === 1 ? 1 : route.centre[axis]! / blockSize + route.outward[axis]! * out + route.span[axis]! * along,
+    axis === 1 ? 1 : route.centre[axis]! / blockSize + route.outward[axis]! * out + alongOpening(route)[axis]! * along,
   ) as Vec3;
 };
 
@@ -441,30 +444,37 @@ describe('a driver who takes the wheel and drives off', () => {
       });
     };
 
-    it('with its own door against a wall, taps open the nearest other door of the cab and holds out through it', () => {
-      const f = fixture(undefined, SEAT_BUILDS.listedBackwards);
-      const { by } = wallBeside(f);
-      f.session.seat.sit(f.id);
-      f.carry(false, stoppedAt(f, UNTURNED, by));
-      const { hipHeightMetres } = claimed(registry.figures, 'player')!;
-      const [x, y, z] = f.session.body.pos.map((value) => value * blockSize) as Vec3;
-      const hips: Vec3 = [x, y + hipHeightMetres, z];
-      const away = (centre: Readonly<Vec3>): number => Math.hypot(...hips.map((value, axis) => centre[axis]! - value));
-      const wallward = driverRoute(f.session.inventory.vehicles, f.id).outward;
-      // With the wall on the driver's side, the cab's doors that do not face it are the ones that can be used.
-      const usable = otherDoors(f).filter(
-        ({ route, cab }) => cab && route.outward[0] * wallward[0] + route.outward[2] * wallward[2] < 0.5,
-      );
-      const [nearest] = usable.toSorted((a, b) => away(a.route.centre) - away(b.route.centre));
-      expect(usable.length, 'more than one door to choose from').toBeGreaterThan(1);
-      expect(nearest!.door, 'the order the build lists them in is not the answer').not.toBe(usable[0]!.door);
+    // Both orders, since the nearest door cannot be listed first in both.
+    it.each([
+      ['as listed', SEAT_BUILDS.twoASide],
+      ['listed backwards', SEAT_BUILDS.listedBackwards],
+    ])(
+      'with its own door against a wall, taps open the nearest other door of the cab and holds out through it, the fittings %s',
+      (_, blueprint) => {
+        const f = fixture(undefined, blueprint);
+        const { by } = wallBeside(f);
+        f.session.seat.sit(f.id);
+        f.carry(false, stoppedAt(f, UNTURNED, by));
+        const { hipHeightMetres } = claimed(registry.figures, 'player')!;
+        const [x, y, z] = f.session.body.pos.map((value) => value * blockSize) as Vec3;
+        const hips: Vec3 = [x, y + hipHeightMetres, z];
+        const away = (centre: Readonly<Vec3>): number =>
+          Math.hypot(...hips.map((value, axis) => centre[axis]! - value));
+        const wallward = driverRoute(f.session.inventory.vehicles, f.id).outward;
+        // With the wall on the driver's side, the cab's doors that do not face it are the ones that can be used.
+        const usable = otherDoors(f).filter(
+          ({ route, cab }) => cab && route.outward[0] * wallward[0] + route.outward[2] * wallward[2] < 0.5,
+        );
+        const [nearest] = usable.toSorted((a, b) => away(a.route.centre) - away(b.route.centre));
+        expect(new Set(usable.map(({ door }) => door)).size, 'more than one door to choose from').toBeGreaterThan(1);
 
-      expect(f.session.seat.leave(), 'the other door only shut').toBe('doorShut');
-      expect(openSeatDoor(f)).toBe('operating');
-      expect(openIds(f), 'the tap opens the nearest other door').toContain(nearest!.door);
-      expect(openIds(f)).not.toContain(ownDoorOf(f));
-      expect(f.session.seat.leave(), 'the hold uses the door the tap opened').toBe('left');
-    });
+        expect(f.session.seat.leave(), 'the other door only shut').toBe('doorShut');
+        expect(openSeatDoor(f)).toBe('operating');
+        expect(openIds(f), 'the tap opens the nearest other door').toContain(nearest!.door);
+        expect(openIds(f)).not.toContain(ownDoorOf(f));
+        expect(f.session.seat.leave(), 'the hold uses the door the tap opened').toBe('left');
+      },
+    );
 
     it('with its own door only shut, never goes to another door, though one stands open', () => {
       const f = fixture();
@@ -534,10 +544,13 @@ describe('a driver who takes the wheel and drives off', () => {
     it.each(['onto its nose', 'onto its side'])(
       'tipped %s, gets the driver out of the roof hatch beside the hatch, the way it now faces',
       (tip) => {
-        const blueprint = seatedBlueprints.find((id) => shippedRoute(id)!.openings[0]!.hatch);
-        expect(blueprint, 'a build with a hatch for its driver').toBeDefined();
+        const blueprint = seatedBlueprints.find((id) => {
+          const { openings, outward } = shippedRoute(id)!;
+          return openings[0]!.hatch && (outward[0] === 0 || outward[2] === 0);
+        });
+        expect(blueprint, 'a build with a hatch for its driver that steps off along an axis').toBeDefined();
         const f = fixture(undefined, blueprint);
-        const [ahead, , side] = driverRoute(f.session.inventory.vehicles, f.id).outward.map(Math.round) as Vec3;
+        const [ahead, , side] = driverRoute(f.session.inventory.vehicles, f.id).outward;
         // Where the roof turns to face: the hatch's step-off direction, or across it. The other turns to point down.
         const face: Vec3 = tip === 'onto its nose' ? [ahead, 0, side] : [side, 0, -ahead];
         const up: Vec3 = [0, 1, 0];
@@ -921,7 +934,7 @@ describe('a driver who takes the wheel and drives off', () => {
     if (typeof route === 'string') {
       throw new Error(`The ${blueprint} build has no route to its seat`);
     }
-    const lengthwise = Math.abs(route.span[0]) > 0.5 ? 0 : 2;
+    const lengthwise = Math.abs(alongOpening(route)[0]) > 0.5 ? 0 : 2;
     const { min, max } = placedExtent(blueprint);
     const middle = route.centre[lengthwise]! / blockSize;
     const farEnd =
@@ -929,7 +942,7 @@ describe('a driver who takes the wheel and drives off', () => {
     const far = fixture(
       undefined,
       blueprint,
-      besideDoor(blueprint, 1, (farEnd - middle) * Math.sign(route.span[lengthwise]!)),
+      besideDoor(blueprint, 1, (farEnd - middle) * Math.sign(alongOpening(route)[lengthwise]!)),
     );
     setDoor(far, door, true);
 

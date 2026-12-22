@@ -37,11 +37,13 @@ export interface RouteSide {
   readonly halfSpan: number;
 }
 
-/**
- * How a body passes between a seat and the outside, in the build's frame and in the world where it stands now; its own
- * side is the one the outermost opening is authored to be left by, which is where a body gets in from.
- */
-export interface SeatRoute extends RouteSide {
+/** How a body passes between a seat and the outside, in the build's frame and in the world where it stands now. */
+export interface SeatRoute {
+  /**
+   * The horizontal unit direction the outermost opening is authored to be left by, which is where a body gets in from;
+   * zero where it has none.
+   */
+  readonly outward: Readonly<Vec3>;
   /** The build the route belongs to. */
   readonly vehicleId: number;
   /** The openings passed, outermost first. */
@@ -161,25 +163,27 @@ export const seatRoute = (
   const frame = buildFramePose(vehicles, blockSize, vehicleId);
   const passage = volumeBounds(frame, outermost.volume);
   const size = (axis: 0 | 2): number => passage.max[axis] - passage.min[axis];
-  const sideTowards = ([towardX, , towardZ]: Readonly<Vec3>): RouteSide => {
-    const length = Math.hypot(towardX, towardZ);
+  const level = ([x, , z]: Readonly<Vec3>): Vec3 => {
+    const length = Math.hypot(x, z);
     // A direction straight up or down has no horizontal part to leave by.
-    const outward: Vec3 = length > 0 ? [towardX / length, 0, towardZ / length] : [0, 0, 0];
+    return length > 0 ? [x / length, 0, z / length] : [0, 0, 0];
+  };
+  const sideTowards = (toward: Readonly<Vec3>): RouteSide => {
+    const outward = level(toward);
     const span: Vec3 = [outward[2], 0, -outward[0]];
     return { outward, span, halfSpan: (Math.abs(span[0]) * size(0) + Math.abs(span[2]) * size(2)) / 2 };
   };
   const leaveBy = turnedBy(frame, outermost.leaveBy);
-  const own = sideTowards(leaveBy);
   // Where the opening itself faces, which a hatch's step-off direction does not say.
   const [facing, openingUp, openingAcross] = outermost.volume.axes.map((axis) => turnedBy(frame, axis));
   const steep = ([x, y, z]: Readonly<Vec3>): boolean => Math.abs(y) > Math.hypot(x, z);
   const overOrUnder = steep(facing!);
   const reversed = ([a, b, c]: Readonly<Vec3>): Vec3 => [-a, -b, -c];
+  // A steep opening's up and third axes lie near level, so either way along each is a side.
   const sidesOfSteep = (): RouteSide[] =>
     outermost.hatch && !steep(leaveBy)
-      ? [own]
-      : // A steep opening's up and third axes lie near level, so either way along each is a side.
-        [openingUp!, reversed(openingUp!), openingAcross!, reversed(openingAcross!)].map(sideTowards);
+      ? [sideTowards(leaveBy)]
+      : [openingUp!, reversed(openingUp!), openingAcross!, reversed(openingAcross!)].map(sideTowards);
   return {
     vehicleId,
     openings: (openings as PlacedOpening[]).map(({ volume, closures, hatch }) => ({ volume, closures, hatch })),
@@ -187,7 +191,7 @@ export const seatRoute = (
     centre: [0, 1, 2].map((axis) => (passage.min[axis]! + passage.max[axis]!) / 2) as unknown as Vec3,
     overOrUnder,
     sides: overOrUnder ? sidesOfSteep() : [sideTowards(facing!)],
-    ...own,
+    outward: level(leaveBy),
   };
 };
 
