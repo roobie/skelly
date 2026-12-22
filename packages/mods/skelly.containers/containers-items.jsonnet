@@ -17,6 +17,20 @@ local onTorso(model) = [{ model: model, overTorso: { jacket: model + '_jacket' }
       },
     },
     {
+      id: 'diesel_can',
+      name: 'Diesel can',
+      category: 'misc',
+      model: 'jerry_can',
+      size: [4, 5],
+      description: 'A fuel-filled can.',
+      vessel: {
+        capacityMicrolitres: 20000000,
+        pour: { incrementMicrolitres: 100000, microlitresPerSimSecond: 100000 },
+        accepts: 'any',
+        initialContents: { kind: 'filled', liquid: 'diesel', volumeMicrolitres: 20000000 },
+      },
+    },
+    {
       id: 'lamp_oil',
       name: 'Oil bottle',
       category: 'material',

@@ -25,6 +25,7 @@ import {
   consumableSlotUnloadRefusal,
   consumption,
   pourRefusal,
+  pourTuning,
   stowTarget,
   useOption,
 } from '../core/options.ts';
@@ -216,8 +217,11 @@ export class Survival {
   }
 
   private enqueuePour(sourceUid: number, receiverUid: number, position: 'last' | 'next'): void {
-    const source = this.inventory.itemByUid(sourceUid)!;
-    const tuning = defOf(this.inventory.registry, source.type).vessel!.pour!;
+    const tuning = pourTuning(
+      this.inventory,
+      this.inventory.itemByUid(sourceUid)!,
+      this.inventory.itemByUid(receiverUid)!,
+    );
     const plan = this.inventory.planLiquidTransfer(sourceUid, receiverUid, tuning.incrementMicrolitres);
     if (!plan.ok) {
       return;

@@ -2062,7 +2062,7 @@ describe('inventory screen Lit rendering', () => {
     Object.assign(t.hooks, {
       openedVehicle: () => ({
         view: vehicleInspectionViewModel(
-          { inventory: t.inv, reach: t.hooks.reach(), refusal: () => undefined },
+          { inventory: t.inv, reach: t.hooks.reach(), refusal: () => undefined, pourRefusal: () => undefined },
           vehicleId,
         )!,
         distanceMetres: 1,
