@@ -250,6 +250,7 @@ const UiScreenTextSchema = strictObject({
     removePart: ['item'],
     fitPart: ['item'],
     slots: [],
+    otherParts: [],
     emptySlot: [],
     slotFault: [],
     slotPart: ['condition', 'item'],

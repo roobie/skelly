@@ -423,6 +423,7 @@ it('keeps a picked spare that leaves reach refused instead of starting another',
     dispatch,
     notice: vi.fn(),
     sites: housingSites(runtime.session),
+    details: vi.fn(),
     pickSpot: vi.fn(),
   });
   const work = { target: piece, operation: 'take_apart' as const };
@@ -489,6 +490,7 @@ const review = (runtime: Runtime, piece: BlockEntity, view: Partial<TargetView> 
     dispatch,
     notice: vi.fn(),
     sites: housingSites(runtime.session),
+    details: vi.fn(),
     targetView,
     pickSpot: vi.fn(),
   });
@@ -650,8 +652,8 @@ it('redraws the open review when its housing stops producing and reach stands st
   expect(lit(runtime), 'the restored module produces').toBe(true);
   const drawn: (boolean | undefined)[] = [];
   const { update, close } = review(runtime, piece, {
-    depiction: (entity) => {
-      const reading = runtime.session.power!.instruments(entity);
+    depiction: () => {
+      const reading = runtime.session.power!.instruments(piece);
       drawn.push(reading?.kind === 'plant' ? reading.producing : undefined);
       return { model: new Group(), dispose: () => undefined };
     },

@@ -2,7 +2,7 @@
 import type { ScreenText } from '@skelly/engine/content';
 import type { ConditionBand } from '@skelly/engine/inventory';
 import { countText, fillText, refusalText, volumeText } from '@skelly/engine/text';
-import { html, nothing, render } from 'lit-html';
+import { html, nothing, render, type TemplateResult } from 'lit-html';
 import { live } from 'lit-html/directives/live.js';
 import { repeat } from 'lit-html/directives/repeat.js';
 import { conditionMark } from './conditionMark.ts';
@@ -27,6 +27,10 @@ export interface CraftPanelActions {
   selectSlot?: (slot: string) => void;
   /** Chooses the shown slot's service the commitment strip commits, such as which spare a fit puts in. */
   select?: (id: string) => void;
+  /** Opens or shuts the group of sites without work. */
+  toggleOthers?: () => void;
+  /** Opens the ordinary details of the shown site's part. */
+  details?: (itemUid: number) => void;
   /** Enters spot picking for a placement recipe: its review keeps its choices until picking returns. */
   pickSpot?: (id: string) => void;
 }
@@ -37,11 +41,16 @@ export interface CraftWorldView {
   /** Render-free furniture keeps observable turn controls; a cell has no pose to turn. */
   turnable: boolean;
 }
-/** A parts review: the model's sites, the one shown, and its service the commitment strip commits. */
+/**
+ * A parts review: the model's sites with work, the rest, the one shown, and its service the commitment strip commits,
+ * which a site without work has none of.
+ */
 export interface CraftPartsView {
-  slots: readonly WorkSite[];
+  workable: readonly WorkSite[];
+  others: readonly WorkSite[];
+  othersOpen: boolean;
   slot: WorkSite;
-  service: CraftRow;
+  service: CraftRow | undefined;
 }
 export interface CraftCatalogueView {
   state: CraftCatalogueState;
@@ -123,10 +132,13 @@ const catalogueTemplate = (view: CraftCatalogueView, actions: CraftPanelActions,
 };
 /** A site's number, its place in the list, so its pick on the model and its list row read alike. */
 const siteNumber = (index: number) => countText(index + 1);
-/** Each anchored slot's numbered pick over the model; the panel owner places them where the drawn view puts them. */
+/**
+ * Each anchored workable slot's numbered pick over the model; the panel owner places them where the drawn view puts
+ * them.
+ */
 const socketPicks = (parts: CraftPartsView, actions: CraftPanelActions) =>
   repeat(
-    parts.slots.flatMap((slot, index) => (slot.anchor ? [{ slot, number: siteNumber(index) }] : [])),
+    parts.workable.flatMap((slot, index) => (slot.anchor ? [{ slot, number: siteNumber(index) }] : [])),
     ({ slot }) => slot.id,
     ({ slot, number }) =>
       html`<button type="button" class="craft-socket" data-craft-socket=${slot.id} aria-label=${slot.name} aria-pressed=${slot.id === parts.slot.id}
@@ -171,40 +183,78 @@ const commitLabel = (row: CraftRow, text: CraftingText) =>
     ? fillText(text.pickSpot, { item: row.itemName.toLowerCase() })
     : fillText(startVerb(text, row.kind), { item: row.itemName.toLowerCase() });
 // A part shows its condition as the band's blip alone (`packages/deadvox/INTERFACE.md`, "Condition").
-const partLine = (text: CraftingText, item: string, condition: ConditionBand | undefined) =>
+const partLine = (text: CraftingText, item: string | TemplateResult, condition: ConditionBand | undefined) =>
   condition ? fillHint(text.slotPart, { condition: conditionMark(condition), item }) : item;
-/** The housing's slots by number and name, each with its part or its emptiness; the pressed one is shown. */
-const slotList = (parts: CraftPartsView, actions: CraftPanelActions, text: CraftingText) =>
-  html`<ol class="craft-slots" aria-label=${text.slots}>${repeat(
-    parts.slots,
-    (slot) => slot.id,
-    (slot, index) =>
-      html`<li><button type="button" data-craft-slot=${slot.id} aria-pressed=${slot.id === parts.slot.id} @click=${() => actions.selectSlot?.(slot.id)}>
-        <span class="craft-slot-number">${siteNumber(index)}</span><span class="craft-slot-name">${slot.name}</span>
+/**
+ * The model's sites by name, each with its part or its emptiness; the pressed one is shown. Those with work are
+ * numbered; the rest follow in one group of their own.
+ */
+const slotList = (parts: CraftPartsView, actions: CraftPanelActions, text: CraftingText) => {
+  const list = (slots: readonly WorkSite[], label: string, numbered: boolean) =>
+    html`<ol class="craft-slots" aria-label=${label}>${repeat(
+      slots,
+      (slot) => slot.id,
+      (slot, index) =>
+        html`<li><button type="button" data-craft-slot=${slot.id} aria-pressed=${slot.id === parts.slot.id} @click=${() => actions.selectSlot?.(slot.id)}>
+        <span class="craft-slot-number">${numbered ? siteNumber(index) : nothing}</span><span class="craft-slot-name">${slot.name}</span>
         <span class="craft-slot-part">${slot.part ? partLine(text, slot.part.name, slot.part.condition) : text.emptySlot}</span>${slot.fault ? html`<span class="craft-gap craft-slot-fault" role="img" aria-label=${slot.fault.label}>${text.slotFault}</span>` : nothing}
       </button></li>`,
-  )}</ol>`;
-const serviceLine = (row: CraftRow, text: CraftingText) =>
-  html`${partLine(text, row.itemName, row.part?.condition)}${row.where === undefined ? nothing : html` <span class="craft-where">${row.where}</span>`}${row.reason === undefined ? nothing : html`<small>${refusalText(row.reason)}</small>`}`;
+    )}</ol>`;
+  // The click only asks: the panel holds whether the group is open, so a redraw keeps the player's choice.
+  const toggle = (event: Event) => {
+    event.preventDefault();
+    actions.toggleOthers?.();
+  };
+  return html`${parts.workable.length > 0 ? list(parts.workable, text.slots, true) : nothing}${
+    parts.others.length > 0
+      ? html`<details class="craft-others" ?open=${parts.othersOpen}><summary @click=${toggle}>${text.otherParts}</summary>${list(parts.others, text.otherParts, false)}</details>`
+      : nothing
+  }`;
+};
+const serviceLine = (row: CraftRow, text: CraftingText, item: string | TemplateResult = row.itemName) =>
+  html`${partLine(text, item, row.part?.condition)}${row.where === undefined ? nothing : html` <span class="craft-where">${row.where}</span>`}${row.reason === undefined ? nothing : html`<small>${refusalText(row.reason)}</small>`}`;
 /**
- * The shown slot: its fault, and its services, a filled slot's part to remove or an empty slot's spares to fit. Only a
- * slot offering more than one service gets a selector; a refused service keeps its reason.
+ * The shown slot's services and what the chosen one needs. Only a slot offering more than one gets a selector; a
+ * refused service keeps its reason. A lone remove's line names the part it takes out.
+ */
+const slotServices = (
+  { slot }: CraftPartsView,
+  service: CraftRow,
+  {
+    actions,
+    text,
+    part,
+  }: { actions: CraftPanelActions; text: CraftingText; part?: TemplateResult | string | undefined },
+) =>
+  html`${
+    slot.services.length > 1
+      ? html`<div class="craft-services">${repeat(
+          slot.services,
+          ({ row }) => row.id,
+          ({ row }) =>
+            html`<button type="button" class=${row.reason === undefined ? '' : 'craft-gap'} data-craft-service=${row.id} aria-pressed=${row.id === service.id} @click=${() => actions.select?.(row.id)}>${serviceLine(row, text)}</button>`,
+        )}</div>`
+      : html`<div class=${service.reason === undefined ? '' : 'craft-gap'} data-craft-service=${service.id}>${serviceLine(service, text, part)}</div>`
+  }
+    ${toolRows(service, text)}`;
+/**
+ * The shown slot: its fault, its part, and its services, a filled slot's part to remove or an empty slot's spares to
+ * fit. A lone remove's line names the part itself; otherwise a part with details, or with no work, has its own line.
  */
 const slotSection = (parts: CraftPartsView, actions: CraftPanelActions, text: CraftingText) => {
   const { slot, service } = parts;
+  const uid = slot.part?.itemUid;
+  const partName = (name: string) =>
+    uid === undefined
+      ? name
+      : html`<button type="button" class="craft-part-details" data-craft-details=${slot.id} @click=${() => actions.details?.(uid)}>${name}</button>`;
+  const removal = slot.services.length === 1 && slot.services[0]!.row.kind === 'remove_part';
+  const ownLine = slot.part && !removal && (uid !== undefined || !service);
   return html`<section class="craft-slot" data-craft-slot-section=${slot.id}><h3>${slot.name}</h3>
     ${slot.fault ? html`<div class="craft-gap">${slot.fault.detail ? factDetail(slot.fault.label, slot.fault.detail) : slot.fault.label}</div>` : nothing}
-    ${
-      slot.services.length > 1
-        ? html`<div class="craft-services">${repeat(
-            slot.services,
-            ({ row }) => row.id,
-            ({ row }) =>
-              html`<button type="button" class=${row.reason === undefined ? '' : 'craft-gap'} data-craft-service=${row.id} aria-pressed=${row.id === service.id} @click=${() => actions.select?.(row.id)}>${serviceLine(row, text)}</button>`,
-          )}</div>`
-        : html`<div class=${service.reason === undefined ? '' : 'craft-gap'} data-craft-service=${service.id}>${serviceLine(service, text)}</div>`
-    }
-    ${toolRows(service, text)}
+    ${ownLine ? html`<div>${partLine(text, partName(slot.part!.name), slot.part!.condition)}</div>` : nothing}
+    ${slot.part || service ? nothing : html`<div>${text.emptySlot}</div>`}
+    ${service ? slotServices(parts, service, { actions, text, part: removal ? partName(service.itemName) : undefined }) : nothing}
   </section>`;
 };
 /** A placement recipe's destination row: the pinned spot's name, and the control that reopens picking. */
@@ -246,14 +296,14 @@ const partsReviewTemplate = (
   actions: CraftPanelActions,
   { text, world }: { text: CraftingText; world: CraftWorldView },
 ) =>
-  html`<article class="craft-recipe" data-recipe=${parts.service.id}>
+  html`<article class="craft-recipe" data-recipe=${parts.service?.id ?? nothing}>
     <div class="craft-review-scroll">
       <div class="craft-parts-pane">${targetTemplate(world, actions, text, parts)}<div class="craft-requirements">
         ${slotList(parts, actions, text)}
         ${slotSection(parts, actions, text)}
       </div></div>
     </div>
-    ${commitment(parts.service, actions, text, parts.slot.name)}
+    ${parts.service ? commitment(parts.service, actions, text, parts.slot.name) : nothing}
   </article>`;
 const reviewTemplate = (
   row: CraftRow,
