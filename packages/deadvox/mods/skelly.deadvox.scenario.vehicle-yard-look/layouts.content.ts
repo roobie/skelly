@@ -1,6 +1,6 @@
 // The vehicle yard look's fixture site: the classic 4×4 and the military cargo truck parked side by side in front of
-// the player, a second 4×4 standing open to show its seats, and the military supply depot and vehicle shed behind
-// them, whose plans hold the cargo truck's wreck.
+// the player, a second 4×4 standing open to show its seats, a saloon and an armoured carrier for walking up to their
+// slanted shapes, and the military supply depot and vehicle shed behind them, whose plans hold the cargo truck's wreck.
 import { sites } from '../skelly.deadvox.work-sites/military.ts';
 
 const ground = 21;
@@ -51,6 +51,23 @@ export default {
           width: 14,
           surface: 'asphalt',
         },
+        // The outer two builds stand beyond its edges.
+        {
+          points: [
+            [2, -9],
+            [14, -9],
+          ],
+          width: 6,
+          surface: 'asphalt',
+        },
+        {
+          points: [
+            [2, 10],
+            [14, 10],
+          ],
+          width: 6,
+          surface: 'asphalt',
+        },
       ],
       woodlands: [],
       buildings: [
@@ -69,6 +86,8 @@ export default {
           'tailgate_lower',
         ]),
         parked('military_cargo_truck', 'militaryCargoTruck', 4.5),
+        parked('saloon', 'saloon', -8.5),
+        parked('cv9040', 'cv9040', 10),
       ],
       actors: [],
       // Behind the shut 4×4, off the builds' levelled lots, so the look link's drive view takes it.

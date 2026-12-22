@@ -23,7 +23,7 @@ const cross = (o: Point2, a: Point2, b: Point2): number =>
   (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
 
 /** The convex hull of `points`, counter-clockwise. */
-const hullOf = (points: readonly Point2[]): Point2[] => {
+export const hullOf = (points: readonly Point2[]): Point2[] => {
   const sorted = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
   const half = (ordered: readonly Point2[]): Point2[] => {
     const chain: Point2[] = [];
@@ -39,17 +39,32 @@ const hullOf = (points: readonly Point2[]): Point2[] => {
   return sorted.length < 3 ? sorted : [...half(sorted), ...half([...sorted].reverse())];
 };
 
+/** A convex shape's edges from its faces, as pairs of vertex indices; an edge shared by two faces appears twice. */
+export const edgesOfFaces = (faces: readonly (readonly number[])[]): (readonly [number, number])[] =>
+  faces.flatMap((face) => face.map((from, at) => [from, face[(at + 1) % face.length]!] as const));
+
 /**
- * What a box, given by its eight corners as posed, covers of the cross-section of a passage: the part of it lying
- * between `slab[0]` and `slab[1]` along the `depth` axis, seen along that axis, as a convex polygon in the plane of the
- * other two axes (`across`). A box turned off the axes covers only what it really fills, not the bounds that hold it.
+ * What a convex shape covers of the cross-section of a passage: the part of it lying between `slab[0]` and `slab[1]`
+ * along the `depth` axis, seen along that axis, as a convex polygon in the plane of the other two axes (`across`). A
+ * shape turned off the axes covers only what it really fills, not the bounds that hold it. The shape is its vertices as
+ * posed and its `edges`; without them it is a box given by its eight corners.
  */
 export const coverOf = (
   corners: readonly Readonly<Vec3>[],
-  { depth, slab, across }: { depth: number; slab: readonly [number, number]; across: readonly [number, number] },
+  {
+    depth,
+    slab,
+    across,
+    edges = BOX_EDGES,
+  }: {
+    depth: number;
+    slab: readonly [number, number];
+    across: readonly [number, number];
+    edges?: readonly (readonly [number, number])[];
+  },
 ): Point2[] => {
   const points: Readonly<Vec3>[] = corners.filter((corner) => slab[0] <= corner[depth]! && corner[depth]! <= slab[1]);
-  for (const [i, j] of BOX_EDGES) {
+  for (const [i, j] of edges) {
     const [a, b] = [corners[i]!, corners[j]!];
     for (const plane of slab) {
       if ((a[depth]! - plane) * (b[depth]! - plane) < 0) {

@@ -144,6 +144,13 @@ export const seatedBoxes = (
   { slot, type }: { readonly slot: string; readonly type: string },
 ): ModelBox[] => seatedModel(registry, fitting, slot, type).collision;
 
+/** The convex pieces of an item type seated as `seatedBoxes` seats its boxes. */
+export const seatedPieces = (
+  registry: Registry,
+  fitting: SeatOwner,
+  { slot, type }: { readonly slot: string; readonly type: string },
+): ConvexSource[] => seatedModel(registry, fitting, slot, type).pieces;
+
 /**
  * What a fitting holds in its stowage slots, each item as a body seated in its slot, in the vehicle frame: its body's
  * boxes, which it blocks and is picked by, and the item and everything it holds as a mass at its body's mass centre and

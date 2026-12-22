@@ -1,7 +1,9 @@
 import type { ModelBox } from '@skelly/thing-core/schema';
 import type { Registry } from './content.ts';
+import { boxSource, type ConvexPiece, convexPiece, transformSource } from './convexQuery.ts';
 import type { Vec3 } from './coords.ts';
-import { coverOf, reachesInto } from './passageClearance.ts';
+import { coverOf, edgesOfFaces, reachesInto } from './passageClearance.ts';
+import type { SolidAt } from './raycast.ts';
 import type { VehicleInstance, VehicleInstances } from './vehicleInstances.ts';
 import { applyPose, boundsOf, boxCorners, type RigidPose } from './vehiclePose.ts';
 import { buildFramePose, cellsOfBox, fittingPosesOf, livePartBoxes } from './vehicleProjection.ts';
@@ -195,46 +197,66 @@ export const seatRoute = (
   };
 };
 
-/** What an opening is checked against: the build as it stands, and the world's solids outside the build itself. */
+/** An opening of a build as it stands: everything about it that only a change of the build can change. */
+export interface OpeningStanding {
+  /** Something of the build or its stowed kit stands in the opening. */
+  readonly fitted: boolean;
+  /** The cells the opening reaches, in blocks. */
+  readonly cells: readonly Vec3[];
+  /** The opening's volume as a piece in world metres. */
+  readonly piece: ConvexPiece;
+}
+
+/** What else an opening is checked against, which may change at any time. */
 interface PassageWorld {
   readonly vehicleId: number;
-  readonly volume: OpeningVolume;
-  /** The parts held partway along their swing. */
-  readonly clocks: ReadonlyMap<string, number>;
-  readonly solidExceptVehicle: (vehicleId: number, x: number, y: number, z: number) => boolean;
+  /** Terrain and furniture, whole cells in blocks. */
+  readonly solid: SolidAt;
+  /** Whether a piece in metres overlaps a piece of any vehicle but the one named. */
+  readonly otherBuildOverlaps: (piece: ConvexPiece, exceptVehicleId: number) => boolean;
 }
 
 /**
- * Whether anything of the build, its stowed kit or the world stands anywhere in an opening's volume. The author declares
- * only what is clear, so nothing there is let be: the whole volume, less a float margin, must be free.
+ * Whether anything of the build, its stowed kit or the world stands anywhere in an opening's volume, vehicles by their
+ * convex pieces. The author declares only what is clear, so nothing there is let be: the whole volume, less a float
+ * margin, must be free.
  */
 export const openingBlocked = (
+  { fitted, cells, piece }: OpeningStanding,
+  { vehicleId, solid, otherBuildOverlaps }: PassageWorld,
+): boolean => fitted || cells.some(([x, y, z]) => solid(x, y, z)) || otherBuildOverlaps(piece, vehicleId);
+
+/** The opening `volume` of a build with its parts held at `clocks`. */
+export const openingStanding = (
   registry: Registry,
   vehicles: VehicleInstances,
   blockSize: number,
-  { vehicleId, volume, clocks, solidExceptVehicle }: PassageWorld,
-): boolean => {
+  {
+    vehicleId,
+    volume,
+    clocks,
+  }: { readonly vehicleId: number; readonly volume: OpeningVolume; readonly clocks: ReadonlyMap<string, number> },
+): OpeningStanding => {
   const { origin, axes, box } = volume;
   const inset = (values: Readonly<Vec3>, sign: 1 | -1): Vec3 =>
     values.map((value) => value + sign * TOUCH_METRES) as Vec3;
   const [low, high] = [inset(box.min, 1), inset(box.max, -1)];
   // Everything in the opening's own axes, so a volume off the build's axes is judged as any other.
-  const fitted = [...livePartBoxes(registry, vehicles.get(vehicleId)!, clocks).values()].some(({ corners }) =>
-    corners.some((posed) => {
-      const own = posed.map((corner): Vec3 => {
-        const from: Vec3 = [corner[0] - origin[0], corner[1] - origin[1], corner[2] - origin[2]];
+  const fitted = [...livePartBoxes(registry, vehicles.get(vehicleId)!, clocks).values()].some(({ pieces }) =>
+    pieces.some(({ vertices, faces }) => {
+      const own = vertices.map((vertex): Vec3 => {
+        const from: Vec3 = [vertex[0] - origin[0], vertex[1] - origin[1], vertex[2] - origin[2]];
         return [dot(from, axes[0]), dot(from, axes[1]), dot(from, axes[2])];
       });
-      return reachesInto(coverOf(own, { depth: 0, slab: [low[0], high[0]], across: [1, 2] }), {
-        min: [low[1], low[2]],
-        max: [high[1], high[2]],
-      });
+      const cover = coverOf(own, { depth: 0, slab: [low[0], high[0]], across: [1, 2], edges: edgesOfFaces(faces) });
+      return reachesInto(cover, { min: [low[1], low[2]], max: [high[1], high[2]] });
     }),
   );
-  if (fitted) {
-    return true;
-  }
-  const { min, max } = volumeBounds(buildFramePose(vehicles, blockSize, vehicleId), volume);
-  const cells = cellsOfBox({ min: inset(min, 1), max: inset(max, -1) }, blockSize);
-  return [...cells].some(([x, y, z]) => solidExceptVehicle(vehicleId, x, y, z));
+  const frame = buildFramePose(vehicles, blockSize, vehicleId);
+  const { min, max } = volumeBounds(frame, volume);
+  const cells = [...cellsOfBox({ min: inset(min, 1), max: inset(max, -1) }, blockSize)];
+  const inWorld = transformSource(boxSource({ min: low, max: high }), (corner) =>
+    applyPose(frame, [0, 1, 2].map((i) => origin[i]! + dot(corner, [axes[0][i]!, axes[1][i]!, axes[2][i]!])) as Vec3),
+  );
+  return { fitted, cells, piece: convexPiece(inWorld) };
 };

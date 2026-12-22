@@ -4,7 +4,7 @@ import { type ConvexPiece, type ConvexSource, convexPiece, transformSource } fro
 import type { Vec3 } from './coords.ts';
 import type { Item } from './items.ts';
 import type { Rect } from './site.ts';
-import { type StowedBody, seatedBoxes, stowedBodies } from './stowage.ts';
+import { type StowedBody, seatedBoxes, seatedPieces, stowedBodies } from './stowage.ts';
 import {
   type AssembledVehicle,
   assembledVehicle,
@@ -291,8 +291,8 @@ export const savedClock = ({ open }: Pick<VehicleInstance['fittings'][number], '
 export interface PartBoxes {
   readonly boxes: readonly ModelBox[];
   readonly kit: readonly ModelBox[];
-  /** The corners of each of `boxes` and then each of `kit` as posed, which a turned box has apart from its bounds. */
-  readonly corners: readonly (readonly Readonly<Vec3>[])[];
+  /** The convex pieces of the fitting and then of its kit as posed: what a body meets. */
+  readonly pieces: readonly ConvexSource[];
 }
 
 /** Each fitting's pose in the vehicle frame, every part standing as it is saved but those `clocks` holds partway. */
@@ -322,8 +322,8 @@ export const livePartBoxes = (
         {
           boxes: collision.map(at),
           kit: kit.map(at),
-          corners: [...collision, ...kit].map((box) =>
-            boxCorners(box).map((corner) => applyPose(poses.get(id)!, corner)),
+          pieces: heldPiecesOf(rig, index).map((piece) =>
+            transformSource(piece, (vertex) => applyPose(poses.get(id)!, vertex)),
           ),
         },
       ] as const;
@@ -495,11 +495,85 @@ const swungCells = (rig: VehicleRig, fittingId: string, clocks: readonly number[
   return [...cells.values()];
 };
 
+/** A fitting's own pieces and its kit's, in the vehicle frame with the part at rest, as `heldBy` gives boxes. */
+const heldPiecesOf = ({ placed, stowed }: VehicleRig, index: number): readonly ConvexSource[] => [
+  ...placed[index]!.pieces,
+  ...stowed[index]!.flatMap(({ pieces }) => pieces),
+];
+
+/** The pieces the part in `fittingId` and what it carries have at each of `clocks`, in world metres. */
+const swungHulls = (rig: VehicleRig, fittingId: string, clocks: readonly number[]): ConvexPiece[] => {
+  const swung = carriedWith(rig.placed, fittingId);
+  const indices = rig.placed.flatMap(({ id }, index) => (swung.has(id) ? [index] : []));
+  return clocks.flatMap((clock) => {
+    const poses = posesOf(rig, heldAt({ fittingId, clock }));
+    return indices.flatMap((index) => worldHulls(rig, heldPiecesOf(rig, index), poses.get(rig.placed[index]!.id)!));
+  });
+};
+
 /** One part of a stored build. */
 interface BuildPart {
   readonly vehicleId: number;
   readonly fittingId: string;
 }
+
+/**
+ * The convex pieces a part and what it carries have partway along its motion, the rest of the vehicle as saved and the
+ * build where it is. Only the pieces are what the part is solid with, as `vehiclePartCellsAt` gives its cells.
+ */
+export const vehiclePartHullsAt = (
+  registry: Registry,
+  vehicles: VehicleInstances,
+  blockSize: number,
+  { vehicleId, fittingId, clock }: BuildPart & PartClock,
+): readonly ConvexPiece[] => swungHulls(rigBuild(registry, vehicles, blockSize, vehicleId), fittingId, [clock]);
+
+/** Whether a piece in world metres comes within `margin` metres of what is asked after. */
+export type PieceMeets = (piece: ConvexPiece, margin: number) => boolean;
+
+/** Whether anything a part and what it carries pass through as it opens meets what `meets` asks after. */
+export type Swing = (meets: PieceMeets) => boolean;
+
+/** Travel in metres between two looks at which a swing that still comes near something is taken to meet it. */
+const SWING_GRAIN = 0.04;
+
+/**
+ * The swing of a part's pieces from rest to its stop, the build where it is. A stretch of the swing is looked at in its
+ * middle, where no point of a piece is further than half the stretch's travel from anywhere it goes, so pieces that
+ * come no nearer than that pass nothing. A stretch that does come nearer is halved until it is short, so nothing is
+ * missed. The margin counts along each axis by itself, so a part is refused a few centimetres before its drawn shape
+ * would be, most beside a corner.
+ */
+export const vehiclePartSweep = (
+  registry: Registry,
+  vehicles: VehicleInstances,
+  blockSize: number,
+  { vehicleId, fittingId }: BuildPart,
+): Swing => {
+  const rig = rigBuild(registry, vehicles, blockSize, vehicleId);
+  const clocks = swingClocks(rig, fittingId, (index) => heldPiecesOf(rig, index).flatMap(({ vertices }) => vertices));
+  const looks = new Map<number, readonly ConvexPiece[]>();
+  const lookAt = (clock: number): readonly ConvexPiece[] => {
+    let pieces = looks.get(clock);
+    if (!pieces) {
+      pieces = swungHulls(rig, fittingId, [clock]);
+      looks.set(clock, pieces);
+    }
+    return pieces;
+  };
+  const meetsBetween = (meets: PieceMeets, from: number, to: number, travel: number): boolean => {
+    const middle = (from + to) / 2;
+    const margin = travel / 2;
+    if (!lookAt(middle).some((piece) => meets(piece, margin))) {
+      return false;
+    }
+    return (
+      travel <= SWING_GRAIN || meetsBetween(meets, from, middle, margin) || meetsBetween(meets, middle, to, margin)
+    );
+  };
+  // `swingClocks` cuts the swing so that no point travels further than a block between two clocks.
+  return (meets) => clocks.slice(1).some((to, at) => meetsBetween(meets, clocks[at]!, to, rig.blockSize));
+};
 
 /**
  * The cells a part and what it carries take up partway along its motion, the rest of the vehicle as saved and the
@@ -524,22 +598,31 @@ export const vehiclePartSwing = (
   { vehicleId, fittingId }: BuildPart,
 ): readonly Vec3[] => {
   const rig = rigBuild(registry, vehicles, blockSize, vehicleId);
+  const corners = (index: number): readonly Readonly<Vec3>[] => heldBy(rig, index).flatMap(boxCorners);
+  return swungCells(rig, fittingId, swingClocks(rig, fittingId, corners));
+};
+
+/**
+ * The clocks a part's opening is looked at, so no point `pointsOf` gives of a swung fitting, in the vehicle frame with
+ * the part at rest, moves more than a block between two.
+ */
+const swingClocks = (
+  rig: VehicleRig,
+  fittingId: string,
+  pointsOf: (index: number) => readonly Readonly<Vec3>[],
+): readonly number[] => {
   const motion = rig.placed.find(({ id }) => id === fittingId)?.motion;
   if (!motion) {
     throw new Error(`Vehicle fitting ${fittingId} does not move`);
   }
-  // The swung corners where the motion's stages are given: shut, and without whatever carries the part.
+  // The swung points where the motion's stages are given: shut, and without whatever carries the part.
   const rest = posesOf(rig, heldAt({ fittingId, clock: 0 }));
   const uncarried = invertPose(rest.get(fittingId)!);
   const swung = carriedWith(rig.placed, fittingId);
   const points = rig.placed.flatMap(({ id }, index) =>
-    swung.has(id)
-      ? heldBy(rig, index).flatMap((box) =>
-          boxCorners(box).map((corner) => applyPose(composePoses(uncarried, rest.get(id)!), corner)),
-        )
-      : [],
+    swung.has(id) ? pointsOf(index).map((point) => applyPose(composePoses(uncarried, rest.get(id)!), point)) : [],
   );
-  return swungCells(rig, fittingId, sweepClocks(motion, points, blockSize));
+  return sweepClocks(motion, points, rig.blockSize);
 };
 
 /**
@@ -565,6 +648,21 @@ export const seatedKitCells = (
     }
   }
   return [...cells.values()];
+};
+
+/** The convex pieces an item of type `type` would have seated in slot `slot` of a part, as `seatedKitCells` places its cells. */
+export const seatedKitHulls = (
+  registry: Registry,
+  vehicles: VehicleInstances,
+  blockSize: number,
+  { vehicleId, fittingId, slot, type }: BuildPart & { readonly slot: string; readonly type: string },
+): readonly ConvexPiece[] => {
+  const rig = rigBuild(registry, vehicles, blockSize, vehicleId);
+  const fitting = rig.vehicle.fittings.find(({ id }) => id === fittingId);
+  if (!fitting) {
+    throw new Error(`Unknown vehicle fitting ${vehicleId}/${fittingId}`);
+  }
+  return worldHulls(rig, seatedPieces(registry, fitting, { slot, type }), posesOf(rig).get(fittingId)!);
 };
 
 /** The cells of `blockSize` a box in world metres reaches into. */
