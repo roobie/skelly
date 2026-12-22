@@ -249,35 +249,39 @@ the rocker hides it. See `packages/engine/src/core/furniturePick.ts`, `controlDi
 
 ## Cable
 
-A cable carries power between pieces no building wires together. The player pays it out from one standing powered
-piece, walks the route, and connects it at another; each step needs the player to reach the piece it works at, so
-connecting needs both. The straight-line gap between the two pieces' boxes, at their closest points, uses up the
-cable's length: detours don't count and no route is stored, because a stored route would ask for routing gameplay
-the game does not have. One cable is paid out at a time. See `packages/engine/src/core/sitePower.ts`,
-`SitePower.connectRefusal`, and `packages/engine/src/core/schema/items.ts`, `cable`.
+A cable carries power between pieces no building wires together, plugged in by hand. A piece takes a plug only where
+its content authors a socket, a socket holds one plug, and validation keeps each socket where it can be aimed at; see
+`packages/engine/src/core/powerContent.ts`, `PowerDeviceSchema`, and `packages/engine/src/core/powerInstruments.ts`,
+`socketExposureIssues`. Aiming at a socket or a plug is the choice of it, picked by its own box as a switch is.
 
-A laid cable is held by the piece it was paid out from, which names the far piece by its identity rather than where
-it stands, so a moved far piece keeps the link, a later piece at a gone piece's origin does not inherit it, and a
-save keeps the link with the pieces and nothing else needs saving. The link carries power only while both pieces
-stand within the cable's length, so lifting either end breaks it without losing the cable, and setting it down within
-the length restores it. Taking a cable up gives back the same item, at the piece holding it or at the far piece while
-the cable still reaches between them, so a cable never jumps back across a gap longer than itself. It goes onto the
-player, and with no room there the take-up is refused; see `packages/engine/src/core/options.ts`, `takeBackTarget`.
-The take-up's refusals, a gone cable, one that no longer reaches and no room, show before the player tries, as every
-cable action's does. A piece holding a cable cannot be taken apart, and a ruined one drops it whole. See `packages/engine/src/core/blockEntities.ts`,
-`LaidCable`, `packages/engine/src/core/sitePower.ts`, `SitePower.laidCables` and `SitePower.takeUpCable`, and
-`packages/engine/src/core/furnitureMove.ts`, `planRuin`.
+Plugging in is a held use of the coil, so letting go early changes nothing and costs no undo. The first end makes a
+lead: the coil stays in the hand with the cable paid out behind it, and the lead ends when the coil leaves the hands.
+One cable is paid out at a time. The second end lays the cable and takes the coil out of the hand. Unplugging a lead
+gives the coil nothing back to carry, since it never left; unplugging one end of a laid cable puts the coil in a hand
+with the other end as the lead, so the cable is moved rather than taken up whole. See
+`packages/engine/src/game/cableJobs.ts`, `createCableJobs`, and `packages/engine/src/core/sitePower.ts`,
+`SitePower.plugPlan` and `SitePower.unplugPlan`.
+
+Length is the straight line between the two ends, socket to socket or socket to hand: detours don't count and no route
+is stored, because a stored route would ask for routing gameplay the game does not have. A lead that is walked too far
+pulls out. A laid cable whose pieces are moved too far apart comes out of both sockets and its coil drops beside its
+first piece; with no floor to take it, it waits there as a pending coil rather than vanishing or passing through a
+wall. A carried or gone end is dead and keeps its cable. See `packages/engine/src/game/cableSpans.ts`,
+`createCableSpans`, and `packages/engine/src/core/furnitureMove.ts`, `coilDrop`.
+
+A plug names its piece by identity rather than by where it stands, so a moved piece keeps its cable and a later piece
+at a gone piece's origin does not inherit it. A piece with a plug in it cannot be taken apart, and a ruined one drops
+the cable whole, once, however many of its ends go. See `packages/engine/src/core/blockEntities.ts`, `LaidCable`,
+`BlockEntities.planRelease`, and `packages/engine/src/core/cableState.ts`, `assertCableReferences`.
 
 The siren is a decoy, so the player must be able to start and stop it without standing where the noise draws
-attention. A consumer that offers cable control can be switched at the opposite end of its direct cable, whichever
-way it was laid. This makes the cable the control line, not a licence to operate every appliance on a shared grid.
-An intact line carries switch intent even in a blackout. Only a supplied consumer sounds, so audio and horde
+attention. A switch box that only its cable joins to a grid is that switch, and it is worked from afar with a remote
+paired to it. The cable carries the power and the remote carries the choice, so neither alone turns a distant machine
+on, and pairing keeps a remote from working every appliance that shares a grid. A remote pairs one box and a box one
+remote. Out of range a press does nothing but click, which is why the held remote can show whether its box is in
+range. An intact line carries switch intent even in a blackout. Only a supplied consumer sounds, so audio and horde
 hearing stop together on shedding or a power cut and resume if the switch was left on. See
-`packages/engine/src/core/sitePower.ts`, `SitePower.remoteControl` and `SitePower.sounds`.
-
-Cable is worked on the piece's entry on the inventory screen, because the furniture action ring is full, so a
-powered piece in reach is listed there whenever it has cable to show or the player has cable to work on it. See
-`packages/presentation/src/ui/cablePanel.ts`, `cablePanels`.
+`packages/engine/src/core/sitePower.ts`, `SitePower.remoteTarget` and `SitePower.sounds`.
 
 ## Links and state
 

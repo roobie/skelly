@@ -661,7 +661,7 @@ generator hums the same way, so power away from the plant costs noise too; see
 `packages/engine/src/core/sitePower.ts`, `SitePower.sounds`.
 
 The siren sounds continuously where it stands while switched on and supplied. The player switches it from home
-over a cable to choose when to draw a group away. The siren does not cycle automatically to delay habituation.
+with a remote, through a switch box on its cable, to choose when to draw a group away. The siren does not cycle automatically to delay habituation.
 It uses ordinary hearing, not a command to abandon a chase or forget a destination. Brief interruptions do not
 make a familiar sound fresh again. See `docs/electricity.md`, "Cable".
 
