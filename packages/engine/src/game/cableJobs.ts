@@ -24,7 +24,6 @@ export const CABLE_UNPLUG = 'cable.unplug';
 export const REMOTE_PAIR = 'remote.pair';
 
 export interface CableJobsOptions {
-  readonly queue: HandlingQueue;
   readonly inventory: Inventory;
   readonly power: SitePower | undefined;
   readonly blockSize: number;
@@ -70,7 +69,6 @@ const cableSoundOf = (registry: Registry, { kind, itemType }: CableEvent): Sound
 };
 
 export const createCableJobs = ({
-  queue,
   inventory,
   power,
   blockSize,
@@ -80,6 +78,8 @@ export const createCableJobs = ({
   playWorldSound,
   setSwitch,
 }: CableJobsOptions) => {
+  /** The controlled character's handling queue, which `bind` sets and a new character replaces. */
+  let queue: HandlingQueue;
   const { registry, entities } = inventory;
   entities.onCableEvent = (event) => {
     const sound = cableSoundOf(registry, event);
@@ -221,56 +221,61 @@ export const createCableJobs = ({
     return undefined;
   };
 
-  queue.registerAction(CABLE_PLUG, (params) => {
-    const entity = entities.byUid(numberParam(params, 'entityUid'));
-    const hand = handParam(params);
-    const itemUid = numberParam(params, 'itemUid');
-    const lead = entities.leadPiece();
-    if (
-      !(entity && power) ||
-      inventory.hands[hand]?.uid !== itemUid ||
-      (lead?.entity.uid ?? 0) !== numberParam(params, 'leadPiece') ||
-      (lead?.lead.socket ?? 0) !== numberParam(params, 'leadSocket')
-    ) {
-      return gone();
-    }
-    return gate(entity, hand) ?? power.plug(itemUid, entity, numberParam(params, 'socket'), anchor());
-  });
+  const bind = (next: HandlingQueue): void => {
+    queue = next;
+    queue.registerAction(CABLE_PLUG, (params) => {
+      const entity = entities.byUid(numberParam(params, 'entityUid'));
+      const hand = handParam(params);
+      const itemUid = numberParam(params, 'itemUid');
+      const lead = entities.leadPiece();
+      if (
+        !(entity && power) ||
+        inventory.hands[hand]?.uid !== itemUid ||
+        (lead?.entity.uid ?? 0) !== numberParam(params, 'leadPiece') ||
+        (lead?.lead.socket ?? 0) !== numberParam(params, 'leadSocket')
+      ) {
+        return gone();
+      }
+      return gate(entity, hand) ?? power.plug(itemUid, entity, numberParam(params, 'socket'), anchor());
+    });
 
-  queue.registerAction(CABLE_UNPLUG, (params) => {
-    const entity = entities.byUid(numberParam(params, 'entityUid'));
-    if (!(entity && power)) {
-      return gone();
-    }
-    const socket = numberParam(params, 'socket');
-    const work = unplugAdmission(entity, socket);
-    if ('refusal' in work) {
-      return work.refusal;
-    }
-    const same =
-      work.itemUid === numberParam(params, 'itemUid') &&
-      work.lead === params.lead &&
-      (!work.lead || work.hand === handParam(params));
-    return same ? power.unplug(entity, socket, anchor()) : gone();
-  });
+    queue.registerAction(CABLE_UNPLUG, (params) => {
+      const entity = entities.byUid(numberParam(params, 'entityUid'));
+      if (!(entity && power)) {
+        return gone();
+      }
+      const socket = numberParam(params, 'socket');
+      const work = unplugAdmission(entity, socket);
+      if ('refusal' in work) {
+        return work.refusal;
+      }
+      const same =
+        work.itemUid === numberParam(params, 'itemUid') &&
+        work.lead === params.lead &&
+        (!work.lead || work.hand === handParam(params));
+      return same ? power.unplug(entity, socket, anchor()) : gone();
+    });
 
-  queue.registerAction(REMOTE_PAIR, (params) => {
-    const box = entities.byUid(numberParam(params, 'entityUid'));
-    const hand = handParam(params);
-    const itemUid = numberParam(params, 'itemUid');
-    const remote = inventory.hands[hand];
-    if (!(box && remote?.uid === itemUid) || (box.pairedRemote ?? 0) !== numberParam(params, 'paired')) {
-      return gone();
-    }
-    const refusal = gate(box, hand);
-    if (!refusal) {
-      entities.pairRemote(box, box.pairedRemote === itemUid ? undefined : itemUid);
-      entities.emitCable('paired', box, undefined, remote);
-    }
-    return refusal;
-  });
+    queue.registerAction(REMOTE_PAIR, (params) => {
+      const box = entities.byUid(numberParam(params, 'entityUid'));
+      const hand = handParam(params);
+      const itemUid = numberParam(params, 'itemUid');
+      const remote = inventory.hands[hand];
+      if (!(box && remote?.uid === itemUid) || (box.pairedRemote ?? 0) !== numberParam(params, 'paired')) {
+        return gone();
+      }
+      const refusal = gate(box, hand);
+      if (!refusal) {
+        entities.pairRemote(box, box.pairedRemote === itemUid ? undefined : itemUid);
+        entities.emitCable('paired', box, undefined, remote);
+      }
+      return refusal;
+    });
+  };
 
   return {
+    /** Takes the queue the jobs run on, before any press. */
+    bind,
     anchor,
     plugAdmission,
     pressCable,

@@ -473,6 +473,25 @@ describe('a laid cable and its pieces', () => {
   });
 });
 
+describe('a replacement character', () => {
+  it('plugs, unplugs and pairs on their own handling queue', () => {
+    const f = fixture(undefined, undefined, withBox);
+    f.session.sim.hurt(f.session.sim.body.health, 'fixture');
+    f.session.replaceControlledCharacter({ handedness: 'right', spawn: [5, 1, 5], start: fixtureReentry() });
+    f.holdCable();
+    const piece = f.piece(generator);
+    expect(f.plug(piece)).toBeUndefined();
+    expect(f.session.entities.leadPiece()?.entity).toBe(piece);
+    expect(f.unplug(piece, f.session.entities.leadPiece()!.lead.socket)).toBeUndefined();
+    expect(f.session.entities.leadPiece()).toBeUndefined();
+    const remote = f.holdCable(REMOTE, 'left');
+    const box = f.piece(authoredBox);
+    expect(f.session.cables.pressRemote('left', remote, box)).toBeUndefined();
+    f.finish();
+    expect(box.pairedRemote).toBe(remote.uid);
+  });
+});
+
 describe('a switch box and a remote', () => {
   /** A fixture with the box authored in, and the remote of `type` held. */
   const holding = (type = REMOTE, start?: ReturnType<typeof builderOf>) => {

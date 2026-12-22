@@ -3905,7 +3905,6 @@ export const createSession = (options: SessionOptions) => {
     site.network.setEnabled(simTimestamp(sim.time), control.id, enabled);
   };
   const cables = createCableJobs({
-    queue,
     inventory,
     power,
     blockSize: s,
@@ -3915,6 +3914,8 @@ export const createSession = (options: SessionOptions) => {
     playWorldSound: (event, pos) => playNoisyWorldSound(event, pos),
     setSwitch: (control, enabled) => throwSwitch(power!, control, enabled),
   });
+  const bindCables = () => cables.bind(queue);
+  bindCables();
   cableSpans = createCableSpans({
     power,
     mover: () => {
@@ -4073,6 +4074,7 @@ export const createSession = (options: SessionOptions) => {
       bindWorldActions();
       bindForcing();
       bindCutting();
+      bindCables();
       crafting = new CraftCommands({ inventory, character, sim, queue, reach });
       applyPersonalStartState(inventory, start, { character, body: sim.body, calendar: sim.calendar, debugStartKit });
       aim = makeAim();
