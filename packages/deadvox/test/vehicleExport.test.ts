@@ -234,7 +234,7 @@ describe('vehicle export contract', () => {
       'work requirements with a different mount',
       modPart('fixture_cell', [], undefined, {
         mount: 'fixture_mount',
-        service: { mount: 'other_mount', durationSimSeconds: 1, qualities: {} },
+        service: { mount: 'other_mount', timeGameMinutes: 1, qualities: {} },
       }),
       '.vehicle.service.mount',
     ],

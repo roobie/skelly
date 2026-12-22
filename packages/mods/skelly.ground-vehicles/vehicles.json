@@ -5698,9 +5698,9 @@
           "sound": true
         },
         "service": {
-          "durationSimSeconds": 10,
           "mount": "cargo_space",
-          "qualities": {}
+          "qualities": {},
+          "timeGameMinutes": 1.3333333333333333
         }
       },
       "workInProgress": false
@@ -5729,9 +5729,9 @@
           "sound": true
         },
         "service": {
-          "durationSimSeconds": 10,
           "mount": "mounting_plate",
-          "qualities": {}
+          "qualities": {},
+          "timeGameMinutes": 1.3333333333333333
         }
       },
       "workInProgress": false
@@ -179109,11 +179109,11 @@
           "id": "rear_axle",
           "part": "hatchback_rear_axle",
           "service": {
-            "durationSimSeconds": 45,
             "mount": "hatchback_rear_axle",
             "qualities": {
               "wrenching": 1
-            }
+            },
+            "timeGameMinutes": 6
           },
           "site": {
             "key": "rear_axle",
@@ -179238,11 +179238,11 @@
           "id": "front_strut_near",
           "part": "hatchback_front_strut",
           "service": {
-            "durationSimSeconds": 30,
             "mount": "hatchback_front_strut",
             "qualities": {
               "wrenching": 1
-            }
+            },
+            "timeGameMinutes": 4
           },
           "site": {
             "key": "front_strut",
@@ -179260,11 +179260,11 @@
           "mirror": true,
           "part": "hatchback_front_strut",
           "service": {
-            "durationSimSeconds": 30,
             "mount": "hatchback_front_strut",
             "qualities": {
               "wrenching": 1
-            }
+            },
+            "timeGameMinutes": 4
           },
           "site": {
             "key": "front_strut",
@@ -179278,11 +179278,11 @@
           "id": "front_wheel_near",
           "part": "wheel_205_55r16",
           "service": {
-            "durationSimSeconds": 30,
             "mount": "hub_5x112",
             "qualities": {
               "wrenching": 1
-            }
+            },
+            "timeGameMinutes": 4
           },
           "site": {
             "key": "wheel",
@@ -179298,11 +179298,11 @@
           "mirror": true,
           "part": "wheel_205_55r16",
           "service": {
-            "durationSimSeconds": 30,
             "mount": "hub_5x112",
             "qualities": {
               "wrenching": 1
-            }
+            },
+            "timeGameMinutes": 4
           },
           "site": {
             "key": "wheel",
@@ -179317,11 +179317,11 @@
           "id": "rear_wheel_near",
           "part": "wheel_205_55r16",
           "service": {
-            "durationSimSeconds": 30,
             "mount": "hub_5x112",
             "qualities": {
               "wrenching": 1
-            }
+            },
+            "timeGameMinutes": 4
           },
           "site": {
             "key": "wheel",
@@ -179337,11 +179337,11 @@
           "mirror": true,
           "part": "wheel_205_55r16",
           "service": {
-            "durationSimSeconds": 30,
             "mount": "hub_5x112",
             "qualities": {
               "wrenching": 1
-            }
+            },
+            "timeGameMinutes": 4
           },
           "site": {
             "key": "wheel",
@@ -182357,11 +182357,11 @@
           "id": "front_wheel_near",
           "part": "wheel_205r16",
           "service": {
-            "durationSimSeconds": 30,
             "mount": "hub_5x165",
             "qualities": {
               "wrenching": 1
-            }
+            },
+            "timeGameMinutes": 4
           },
           "site": {
             "key": "wheel",
@@ -182378,11 +182378,11 @@
           "mirror": true,
           "part": "wheel_205r16",
           "service": {
-            "durationSimSeconds": 30,
             "mount": "hub_5x165",
             "qualities": {
               "wrenching": 1
-            }
+            },
+            "timeGameMinutes": 4
           },
           "site": {
             "key": "wheel",
@@ -182398,11 +182398,11 @@
           "id": "rear_wheel_near",
           "part": "wheel_205r16",
           "service": {
-            "durationSimSeconds": 30,
             "mount": "hub_5x165",
             "qualities": {
               "wrenching": 1
-            }
+            },
+            "timeGameMinutes": 4
           },
           "site": {
             "key": "wheel",
@@ -182419,11 +182419,11 @@
           "mirror": true,
           "part": "wheel_205r16",
           "service": {
-            "durationSimSeconds": 30,
             "mount": "hub_5x165",
             "qualities": {
               "wrenching": 1
-            }
+            },
+            "timeGameMinutes": 4
           },
           "site": {
             "key": "wheel",
@@ -182874,11 +182874,11 @@
           "id": "front_wheel_near",
           "part": "wheel_205_55r16",
           "service": {
-            "durationSimSeconds": 30,
             "mount": "hub_5x112",
             "qualities": {
               "wrenching": 1
-            }
+            },
+            "timeGameMinutes": 4
           },
           "site": {
             "key": "wheel",
@@ -182895,11 +182895,11 @@
           "mirror": true,
           "part": "wheel_205_55r16",
           "service": {
-            "durationSimSeconds": 30,
             "mount": "hub_5x112",
             "qualities": {
               "wrenching": 1
-            }
+            },
+            "timeGameMinutes": 4
           },
           "site": {
             "key": "wheel",
@@ -182947,11 +182947,11 @@
           "id": "rear_wheel_near",
           "part": "wheel_205_55r16",
           "service": {
-            "durationSimSeconds": 30,
             "mount": "hub_5x112",
             "qualities": {
               "wrenching": 1
-            }
+            },
+            "timeGameMinutes": 4
           },
           "site": {
             "key": "wheel",
@@ -182968,11 +182968,11 @@
           "mirror": true,
           "part": "wheel_205_55r16",
           "service": {
-            "durationSimSeconds": 30,
             "mount": "hub_5x112",
             "qualities": {
               "wrenching": 1
-            }
+            },
+            "timeGameMinutes": 4
           },
           "site": {
             "key": "wheel",

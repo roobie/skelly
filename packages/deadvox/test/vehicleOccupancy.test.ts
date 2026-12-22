@@ -1,7 +1,7 @@
 import { settleCell } from '@skelly/engine/internal/core/itemThrow.ts';
 import { type BrickOut, brickHas, type SolidBricks } from '@skelly/engine/internal/core/solidBricks.ts';
 import { spawnOverlappingSolidBlock } from '@skelly/engine/internal/core/spawnClearance.ts';
-import { simSeconds } from '@skelly/engine/internal/core/time.ts';
+import { simSeconds, simToGameSeconds } from '@skelly/engine/internal/core/time.ts';
 import { VehicleOccupancy } from '@skelly/engine/internal/core/vehicleOccupancy.ts';
 import { IDENTITY_POSE } from '@skelly/engine/internal/core/vehiclePose.ts';
 import { projectBuild } from '@skelly/engine/internal/core/vehicleProjection.ts';
@@ -24,6 +24,7 @@ import {
 } from '@skelly/engine/world';
 import { expect, it, vi } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
+import { BASE_CLOCK } from './dayPhaseFixture.ts';
 import { fixtureIds } from './fixtures/capabilityIds.ts';
 import { carriedAbout } from './parkedPoseSupport.ts';
 import { createPlayerBody } from './playerFixture.ts';
@@ -111,7 +112,11 @@ it('wires vehicle occupancy into session furniture placement and landing', () =>
           part: wheel.id,
           at: [0, 0, 0] as [number, number, number],
           supportedBy: [],
-          service: { mount: wheel.vehicle!.mount!, durationSimSeconds: simSeconds(1), qualities: {} },
+          service: {
+            mount: wheel.vehicle!.mount!,
+            timeGameMinutes: simToGameSeconds(BASE_CLOCK, simSeconds(1)),
+            qualities: {},
+          },
         },
       ],
     }),
