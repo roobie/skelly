@@ -1,14 +1,18 @@
 // A session that saved and loaded cannot be told from one that never did: two sessions run the same steps, one is
 // saved, encoded, decoded and restored part way, and both then run on.
+import { gunzipSync } from 'node:zlib';
 import { BlockEntities } from '@skelly/engine/internal/core/blockEntities.ts';
 import { foodMillisecondsAt } from '@skelly/engine/internal/core/food.ts';
 import { savedItemTree } from '@skelly/engine/internal/core/itemTree.ts';
+import { IDENTITY_POSE } from '@skelly/engine/internal/core/vehiclePose.ts';
 import { replayStateFingerprint } from '@skelly/engine/internal/game/inputReplay.ts';
 import { Inventory } from '@skelly/engine/inventory';
 import { decodeSave } from '@skelly/engine/save';
 import { SessionRestoreError } from '@skelly/engine/session';
+import { VehicleParts } from '@skelly/engine/vehicles';
 import { CHUNK } from '@skelly/engine/world';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { carriedAbout } from './parkedPoseSupport.ts';
 import {
   advance,
   blockId,
@@ -65,6 +69,13 @@ const fitted = (runtime: Runtime, vehicle: Parked, fittingId: string) => {
     throw new Error(`Missing fixture fitting ${fittingId}`);
   }
   return fitting;
+};
+
+/** Carries a parked vehicle off its placement, tipped and turned, as its mover leaves it. */
+const leave = (runtime: Runtime, { id }: Parked, how: Parameters<typeof carriedAbout>[1]) => {
+  const { origin } = runtime.inventory.vehicles.get(id)!;
+  const placed = origin.map((value) => value * scale.blockSize) as [number, number, number];
+  runtime.inventory.vehicles.carry(id, { pose: carriedAbout(placed, how), moving: false });
 };
 
 const must = (refusal: string | undefined) => {
@@ -154,6 +165,12 @@ const stage = (runtime: Runtime) => {
   const opened = park(runtime, 'hatchback', 40);
   const swinging = park(runtime, 'hatchback', 48);
   const sat = park(runtime, 'hatchback', 56);
+  const moved = park(runtime, 'hatchback', 64);
+  const slanted = park(runtime, 'cab_over_field_car', 72);
+  leave(runtime, moved, { yaw: 0.7, tilt: 0.05, by: [-0.3, 0.2, 5] });
+  // A part opened, so this one is stored whole with its kit.
+  runtime.inventory.vehicles.setOpen(registry, slanted.id, fitted(runtime, slanted, 'rear_door').id, true);
+  leave(runtime, slanted, { yaw: 2.2, tilt: Math.atan(1 / 2), by: [1.3, 1.1, 7] });
 
   const nearWheel = takeOff(runtime, donor, 'front_wheel_near');
   const farWheel = takeOff(runtime, taker, 'front_wheel_near');
@@ -180,7 +197,7 @@ const stage = (runtime: Runtime) => {
   swing(runtime, swinging, 'front_door_near', false);
   runtime.session.seat.sit(sat.id);
 
-  return { kit, donor, taker, looted, refitted, opened, swinging, sat, tool: tool.uid };
+  return { kit, donor, taker, looted, refitted, opened, swinging, sat, moved, slanted, tool: tool.uid };
 };
 type World = ReturnType<typeof stage>;
 
@@ -220,11 +237,14 @@ const observe = (runtime: Runtime) => {
       }),
     ].map(({ item, path }) => [item.uid, { path, item }]),
   );
+  const parts = VehicleParts.of(registry, inventory.vehicles, scale.blockSize);
   const vehicles = new Map(
     state.instances.map(({ id, vehicle }) => [
       id,
       {
         vehicle,
+        stands: inventory.vehicles.stands(id),
+        boxes: parts.boxesOf(id),
         unsettled: state.unsettled.includes(id),
         // The copy keeps ended swings too, and a save does not.
         swings: state.swings.filter(
@@ -290,6 +310,80 @@ describe('what a save holds of a vehicle', () => {
     expect(() => createRuntime(decoded)).toThrow('Invalid vehicle factory build');
   });
 
+  /** A turn and tip no grid holds, a little way from the placement. */
+  const askew = { yaw: 0.7, tilt: 0.4, by: [2, 0.5, 1] } as const;
+
+  it.each([
+    ['is not finite', { translation: [0, Number.NaN, 0] }, 'finite'],
+    ['stretches', { rotation: [2, 0, 0, 0, 1, 0, 0, 0, 1] }, 'pose'],
+    ['shears', { rotation: [1, 0.1, 0, 0, 1, 0, 0, 0, 1] }, 'pose'],
+    ['mirrors', { rotation: [-1, 0, 0, 0, 1, 0, 0, 0, 1] }, 'pose'],
+  ])('refuses a saved pose that %s', async (_, spoiled, reason) => {
+    const { runtime, car } = parked();
+    leave(runtime, car, askew);
+    const snapshot = structuredClone(capture(runtime));
+    Object.assign(snapshot.world.vehicles.instances[0]!.vehicle.pose!, spoiled);
+    await expect(encodeFixture(snapshot)).rejects.toThrow(reason);
+  });
+
+  it('refuses to save a vehicle that is moving', async () => {
+    const { runtime, car } = parked();
+    runtime.inventory.vehicles.carry(car.id, { pose: IDENTITY_POSE, moving: true });
+    await expect(encodeFixture(capture(runtime))).rejects.toThrow('moving vehicle');
+  });
+
+  it('refuses to start a session from a snapshot that holds a moving vehicle', () => {
+    const { runtime, car } = parked();
+    runtime.inventory.vehicles.carry(car.id, { pose: IDENTITY_POSE, moving: true });
+    const snapshot = capture(runtime);
+    expect(() => createRuntime(snapshot)).toThrow(SessionRestoreError);
+    expect(() => createRuntime(snapshot)).toThrow('moving vehicle');
+  });
+
+  it('files a vehicle under the region it stands in, not the one it was placed in', async () => {
+    const { runtime, car } = parked();
+    const regionOf = async () => {
+      const bytes = await encodeFixture(capture(runtime));
+      const { regions } = JSON.parse(new TextDecoder().decode(gunzipSync(bytes))).payload.world;
+      return Object.keys(regions).filter((key) => regions[key].vehicles.length > 0);
+    };
+    const placed = await regionOf();
+    leave(runtime, car, { by: [2000, 0, 0] });
+    const stands = await regionOf();
+
+    expect(stands).not.toEqual(placed);
+    expect((await load(capture(runtime))).world.vehicles.instances.map(({ id }) => id)).toEqual([car.id]);
+  });
+
+  it('loads a solid car solid and a passable one passable, which turns solid once the body leaves it', async () => {
+    const runtime = build();
+    const solid = park(runtime, 'hatchback', 8);
+    const passable = park(runtime, 'hatchback', 16);
+    // One onto the player, who stands at the spawn; the other clear of them, its pose holding a `-0`.
+    const onto = [-16 * scale.blockSize, 0, -2 * scale.blockSize] as const;
+    leave(runtime, passable, { by: onto });
+    runtime.inventory.vehicles.carry(solid.id, {
+      pose: { rotation: [1, -0, 0, 0, 1, 0, 0, 0, 1], translation: [0, -0, 4] },
+      moving: false,
+    });
+    advance(runtime, 30);
+    const standing = ({ inventory }: Runtime) => [solid, passable].map(({ id }) => inventory.vehicles.stands(id));
+    expect(standing(runtime)).toEqual([true, false]);
+
+    const loaded = createRuntime(await load(capture(runtime)));
+    const poses = ({ inventory }: Runtime) => [solid, passable].map(({ id }) => inventory.vehicles.carried(id));
+    expect(poses(loaded)).toEqual(poses(runtime));
+    expect(Object.is(poses(loaded)[0]!.pose.translation[1], -0), 'the -0 as it was carried').toBe(true);
+    expect(standing(loaded)).toEqual([true, false]);
+    advance(loaded, 30);
+    expect(standing(loaded), 'the body still in it').toEqual([true, false]);
+    // A seated body is among no others, so taking a seat elsewhere is leaving the car.
+    reachAll(loaded);
+    expect(loaded.session.seat.sit(solid.id)).toBe('seated');
+    advance(loaded, 30);
+    expect(standing(loaded)).toEqual([true, true]);
+  });
+
   it('refuses a bad whole record as a failed restore', () => {
     const { runtime, car } = parked();
     runtime.inventory.vehicles.setOpen(registry, car.id, 'front_door_near', true);
@@ -342,6 +436,8 @@ describe('a session that saved and loaded against one that never did', () => {
   const fingerprints: string[][] = [];
   const nextUids: number[] = [];
   const seats: Runtime['session']['seat']['occupied'][] = [];
+  /** What registering a carried car's placement again, as generating its ground again does, came to. */
+  let again: { id: number; added: number };
   /** The vehicles the save left short, as their cases' names: at the save, and in a save of the resumed session. */
   const short: Record<'saved' | 'resavedLater', string[]> = { saved: [], resavedLater: [] };
   const shortOf = (runtime: Runtime) =>
@@ -371,6 +467,9 @@ describe('a session that saved and loaded against one that never did', () => {
     await compare('carried');
     short.resavedLater = shortOf(resumed);
     nextUids.push(unsaved.inventory.create('rag').uid, resumed.inventory.create('rag').uid);
+    const before = [...resumed.inventory.vehicles.records].length;
+    const { id } = park(resumed, 'cab_over_field_car', 72);
+    again = { id, added: [...resumed.inventory.vehicles.records].length - before };
   });
 
   /** What session `which` (0 unsaved, 1 resumed) holds of `parked`, after the restore and after the further steps. */
@@ -417,6 +516,19 @@ describe('a session that saved and loaded against one that never did', () => {
     expect(seats[0]).toMatchObject({ vehicleId: world.sat.id });
     expect(seats[1]).toEqual(seats[0]);
     expect(held(1, world.sat)).toEqual(held(0, world.sat));
+  });
+
+  it('keeps an untouched car where it was left, at its angle, without storing its parts', () => {
+    expect(short.saved).toContain('moved');
+    expect(seen.restored[1]!.vehicles.get(world.moved.id)!.vehicle.pose).toBeDefined();
+    expect(held(1, world.moved)).toEqual(held(0, world.moved));
+  });
+
+  it('keeps a tilted car with its stowed kit and cells, and adds no second one where it was placed', () => {
+    expect(short.saved).not.toContain('slanted');
+    expect(seen.restored[1]!.vehicles.get(world.slanted.id)!.stands).toBe(true);
+    expect(held(1, world.slanted)).toEqual(held(0, world.slanted));
+    expect(again).toEqual({ id: world.slanted.id, added: 0 });
   });
 
   it('keeps every item, the next uid and the fingerprint of the save', () => {
