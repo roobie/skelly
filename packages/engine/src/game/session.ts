@@ -288,7 +288,13 @@ import { StanceController } from './stance.ts';
 import { Survival } from './survival.ts';
 import { ThrowCharge } from './throwCharge.ts';
 import { UNPACK_ACTION, Unpacking } from './unpacking.ts';
-import { partOperating, registerVehiclePartAction, VEHICLE_PART_ACTION } from './vehiclePartAction.ts';
+import {
+  judgeVehiclePart,
+  partOperating,
+  registerVehiclePartAction,
+  VEHICLE_PART_ACTION,
+  type VehiclePartWorld,
+} from './vehiclePartAction.ts';
 import { vehicleStanding } from './vehicleStanding.ts';
 import { registerWindowAction } from './windowAction.ts';
 
@@ -1252,6 +1258,7 @@ export const createSession = (options: SessionOptions) => {
       solidExceptVehicle: reachPlayer.obstacles.isSolidExceptVehicle,
       operating: (vehicleId, fittingId) =>
         partOperating({ queue, vehicles: inventory.vehicles }, vehicleId, fittingId, sim.time),
+      opens: (vehicleId, fittingId) => judgeVehiclePart(vehiclePartWorld(), vehicleId, fittingId).ok,
       swingClocks: (vehicleId) => inventory.vehicles.swingClocks(vehicleId, sim.time),
       stepMetres: reachTuning(registry).reachMetres,
     },
@@ -1259,6 +1266,14 @@ export const createSession = (options: SessionOptions) => {
   );
   /** The player's body as other bodies and shutting parts meet it: none while it rides a seat inside its build. */
   const bodyAmongBodies = (): Body | undefined => (playerSeat.occupied ? undefined : body);
+  /** What a vehicle part's swing is judged against, for its operation and for a seated driver's choice of door. */
+  const vehiclePartWorld = (): VehiclePartWorld => ({
+    inventory,
+    blockSize: s,
+    solidExceptVehicle: reachPlayer.obstacles.isSolidExceptVehicle,
+    player: bodyAmongBodies,
+    others: standingActorBodies,
+  });
   inventory.landing = (pos) => settleCell(pos, s, scale.minCy * CHUNK, physicalSolid);
   inventory.dropFeet = feet;
   inventory.foodClock = () => foodMillisecondsAt(sim.calendar);
@@ -3723,13 +3738,9 @@ export const createSession = (options: SessionOptions) => {
       closeBlockedMessages: claimed(registry.ui, 'interface')!.doorCloseBlockedMessages,
     });
     registerVehiclePartAction({
+      ...vehiclePartWorld(),
       queue,
-      inventory,
       parts: vehicleParts,
-      blockSize: s,
-      solidExceptVehicle: reachPlayer.obstacles.isSolidExceptVehicle,
-      player: bodyAmongBodies,
-      others: standingActorBodies,
       playWorldSound: playNoisyWorldSound,
     });
     registerDownedBodyAction({ queue, player: reachPlayer, actors: actorSystem });
@@ -4403,7 +4414,7 @@ export const createSession = (options: SessionOptions) => {
       /** Starts opening or shutting the door by the seat, as a tap on it does. */
       door: (): DoorOutcome => {
         const { occupied } = playerSeat;
-        const parts = playerSeat.doorParts();
+        const parts = playerSeat.doorParts(body);
         if (!occupied || parts.length === 0) {
           return 'noDoor';
         }

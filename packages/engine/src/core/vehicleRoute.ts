@@ -27,8 +27,21 @@ export interface RouteOpening {
   readonly hatch: boolean;
 }
 
-/** How a body passes between a seat and the outside, in the build's frame and in the world where it stands now. */
-export interface SeatRoute {
+/** A horizontal direction to get away from an opening by. */
+export interface RouteSide {
+  /** The horizontal unit direction a body leaves by; zero where the opening has none. */
+  readonly outward: Readonly<Vec3>;
+  /** The horizontal unit direction across `outward`. */
+  readonly span: Readonly<Vec3>;
+  /** Half the passage's length along `span`: how far from its middle a body may leave it. */
+  readonly halfSpan: number;
+}
+
+/**
+ * How a body passes between a seat and the outside, in the build's frame and in the world where it stands now; its own
+ * side is the one the outermost opening faces.
+ */
+export interface SeatRoute extends RouteSide {
   /** The build the route belongs to. */
   readonly vehicleId: number;
   /** The openings passed, outermost first. */
@@ -37,12 +50,10 @@ export interface SeatRoute {
   readonly passage: ModelBox;
   /** The middle of `passage`. */
   readonly centre: Readonly<Vec3>;
-  /** The horizontal unit direction a body leaves by. */
-  readonly outward: Readonly<Vec3>;
-  /** The horizontal unit direction across `outward`. */
-  readonly span: Readonly<Vec3>;
-  /** Half the passage's length along `span`: how far from its middle a body may leave it. */
-  readonly halfSpan: number;
+  /** The outermost opening faces more up than sideways: a body climbs out of it and gets down beside the build. */
+  readonly upward: boolean;
+  /** The sides a body may get down by: its own, or any side of an upward opening. */
+  readonly sides: readonly RouteSide[];
 }
 
 /** Why a seat has no route: it is not there, or content gives it no way in that the build still has whole. */
@@ -143,19 +154,31 @@ export const seatRoute = (
   }
   const frame = buildFramePose(vehicles, blockSize, vehicleId);
   const passage = volumeBounds(frame, outermost.volume);
-  const [x, , z] = turnedBy(frame, outermost.leaveBy);
-  const length = Math.hypot(x, z);
-  const outward: Vec3 = [x / length, 0, z / length];
-  const span: Vec3 = [outward[2], 0, -outward[0]];
+  const [x, y, z] = turnedBy(frame, outermost.leaveBy);
+  const upward = y > Math.hypot(x, z);
   const size = (axis: 0 | 2): number => passage.max[axis] - passage.min[axis];
+  const sideTowards = ([towardX, , towardZ]: Readonly<Vec3>): RouteSide => {
+    const length = Math.hypot(towardX, towardZ);
+    // A direction straight up or down has no horizontal part to leave by.
+    const outward: Vec3 = length > 0 ? [towardX / length, 0, towardZ / length] : [0, 0, 0];
+    const span: Vec3 = [outward[2], 0, -outward[0]];
+    return { outward, span, halfSpan: (Math.abs(span[0]) * size(0) + Math.abs(span[2]) * size(2)) / 2 };
+  };
+  const own = sideTowards([x, y, z]);
+  // An upward opening's up and third axes lie near level, so either way along each is a side to get down by.
+  const [, openingUp, openingAcross] = outermost.volume.axes.map((axis) => turnedBy(frame, axis));
+  const reversed = ([a, b, c]: Readonly<Vec3>): Vec3 => [-a, -b, -c];
+  const sides = upward
+    ? [openingUp!, reversed(openingUp!), openingAcross!, reversed(openingAcross!)].map(sideTowards)
+    : [own];
   return {
     vehicleId,
     openings: (openings as PlacedOpening[]).map(({ volume, closures, hatch }) => ({ volume, closures, hatch })),
     passage,
     centre: [0, 1, 2].map((axis) => (passage.min[axis]! + passage.max[axis]!) / 2) as unknown as Vec3,
-    outward,
-    span,
-    halfSpan: (Math.abs(span[0]) * size(0) + Math.abs(span[2]) * size(2)) / 2,
+    upward,
+    sides,
+    ...own,
   };
 };
 
