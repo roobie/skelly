@@ -661,6 +661,12 @@ over a cable to choose when to draw a group away. The siren does not cycle autom
 It uses ordinary hearing, not a command to abandon a chase or forget a destination. Brief interruptions do not
 make a familiar sound fresh again. See `docs/electricity.md`, "Cable".
 
+The siren's voice is a slow rise and fall that keeps its level for some metres before it fades: heard from home it
+must be recognisably a siren over the groans and a running generator, and no other sound sweeps like it. More gain
+alone would hurt beside it. What hordes hear is still the device's hum radius. See
+`packages/mods/skelly.electric-power/siren.content.ts`, `build_siren`, and
+`packages/engine/src/core/schema/models.ts`, `SoundSchema`.
+
 A found generator starts off. Restoring power costs noise, so the noise is always the player's choice: a generator
 running from arrival would draw attention and burn fuel before the player chose either. A fixture that needs one
 running switches it on itself. The gauntlet lab is the authored exception: its generator runs from arrival on a small
