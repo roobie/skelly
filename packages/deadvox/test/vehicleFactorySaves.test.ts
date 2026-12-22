@@ -332,6 +332,14 @@ describe('what a save holds of a vehicle', () => {
     await expect(encodeFixture(capture(runtime))).rejects.toThrow('moving vehicle');
   });
 
+  it('refuses to start a session from a snapshot that holds a moving vehicle', () => {
+    const { runtime, car } = parked();
+    runtime.inventory.vehicles.carry(car.id, { pose: IDENTITY_POSE, moving: true });
+    const snapshot = capture(runtime);
+    expect(() => createRuntime(snapshot)).toThrow(SessionRestoreError);
+    expect(() => createRuntime(snapshot)).toThrow('moving vehicle');
+  });
+
   it('files a vehicle under the region it stands in, not the one it was placed in', async () => {
     const { runtime, car } = parked();
     const regionOf = async () => {
