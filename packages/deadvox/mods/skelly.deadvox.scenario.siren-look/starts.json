@@ -442,6 +442,96 @@
       "wearSlots": ["head", "eyes", "shoulder", "torso", "vest", "hands", "legs", "feet", "back", "waist"]
     }
   ],
+  "items": [
+    {
+      "cable": {
+        "lengthMetres": 3,
+        "look": {
+          "color": "#1e2124",
+          "plug": [
+            {
+              "color": "#b8b2a6",
+              "position": [-0.012, -0.012, 0],
+              "size": [0.024, 0.024, 0.03]
+            },
+            {
+              "color": "#2a2d31",
+              "position": [-0.016, -0.016, 0.03],
+              "size": [0.032, 0.032, 0.05]
+            }
+          ],
+          "thickness": 0.012
+        },
+        "plugSimSeconds": 1,
+        "plugSound": "cable_plug",
+        "snapSound": "cable_snap",
+        "unplugSimSeconds": 1,
+        "unplugSound": "cable_unplug"
+      },
+      "category": "misc",
+      "description": "A coil of heavy cable with a plug at each end.",
+      "id": "siren_look_link_cable",
+      "model": "copper_wire",
+      "name": "Short power cable",
+      "size": [2, 2],
+      "workInProgress": false
+    },
+    {
+      "cable": {
+        "lengthMetres": 14,
+        "look": {
+          "color": "#1e2124",
+          "plug": [
+            {
+              "color": "#b8b2a6",
+              "position": [-0.012, -0.012, 0],
+              "size": [0.024, 0.024, 0.03]
+            },
+            {
+              "color": "#2a2d31",
+              "position": [-0.016, -0.016, 0.03],
+              "size": [0.032, 0.032, 0.05]
+            }
+          ],
+          "thickness": 0.012
+        },
+        "plugSimSeconds": 1,
+        "plugSound": "cable_plug",
+        "snapSound": "cable_snap",
+        "unplugSimSeconds": 1,
+        "unplugSound": "cable_unplug"
+      },
+      "category": "misc",
+      "description": "A coil of heavy cable with a plug at each end.",
+      "id": "siren_look_home_cable",
+      "model": "copper_wire",
+      "name": "Long power cable",
+      "size": [2, 2],
+      "workInProgress": false
+    },
+    {
+      "category": "misc",
+      "description": "A handheld radio switch. Paired to a switch box, it works the box from afar.",
+      "id": "siren_look_remote",
+      "name": "Home remote",
+      "remote": {
+        "clickSound": "remote_click",
+        "look": {
+          "lamp": {
+            "color": "#ff5a36",
+            "position": [0, 0.02, -0.018],
+            "size": [0.012, 0.006, 0.012]
+          }
+        },
+        "pairSimSeconds": 1,
+        "rangeMetres": 16,
+        "relaySound": "switch_box_relay"
+      },
+      "size": [1, 1],
+      "weight": 200,
+      "workInProgress": false
+    }
+  ],
   "layouts": [
     {
       "actors": [],
@@ -559,7 +649,7 @@
             "role": "dominant"
           },
           "id": "siren_cable",
-          "item": "power_cable"
+          "item": "siren_look_link_cable"
         },
         {
           "destination": {
@@ -567,7 +657,7 @@
             "role": "off"
           },
           "id": "home_cable",
-          "item": "power_cable"
+          "item": "siren_look_home_cable"
         },
         {
           "destination": {
@@ -576,7 +666,7 @@
             "pocket": 0
           },
           "id": "remote",
-          "item": "remote_control"
+          "item": "siren_look_remote"
         }
       ],
       "recipes": [
@@ -750,7 +840,6 @@
         ".": "air",
         "=": "concrete",
         "B": {
-          "fixed": true,
           "furniture": "main_breaker"
         },
         "P": {

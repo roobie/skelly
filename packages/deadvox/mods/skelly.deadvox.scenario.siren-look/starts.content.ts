@@ -1,10 +1,31 @@
 import persistent from '../../../../tools/content/lib/persistent-attempt-policy.json' with { type: 'json' };
 import { day, fixture, fixtureBase, notSiteDefault } from '../../../../tools/content/lib/start-kit.ts';
+import power from '../../../mods/skelly.electric-power/electric-power-items.json' with { type: 'json' };
+import switching from '../../../mods/skelly.electric-power/remote-switching.content.ts';
 import enemies from '../skelly.deadvox.actors/enemies.json' with { type: 'json' };
 
 const site = 'siren_look';
 const lootContext = { usage: ['Residential'], tier: 'Tier1' };
 const shambler = enemies.actors.find(({ id }) => id === 'shambler')!;
+
+const powerCable = power.items.find(({ id }) => id === 'power_cable')!;
+const remote = switching.items.find(({ id }) => id === 'remote_control')!;
+// Each cable only just reaches what the check walks, so the long one tightens on the way home and pulls out a step
+// past the breaker; the remote reaches from home to the switch box.
+const cable = (id: string, name: string, lengthMetres: number) => ({
+  ...powerCable,
+  id,
+  name,
+  cable: { ...powerCable.cable!, lengthMetres },
+});
+const linkCable = cable('siren_look_link_cable', 'Short power cable', 3);
+const homeCable = cable('siren_look_home_cable', 'Long power cable', 14);
+const homeRemote = {
+  ...remote,
+  id: 'siren_look_remote',
+  name: 'Home remote',
+  remote: { ...remote.remote!, rangeMetres: 16 },
+};
 
 export default {
   // Keep the walk home from attracting the group without changing its hearing of world sources.
@@ -19,6 +40,7 @@ export default {
       },
     },
   ],
+  items: [linkCable, homeCable, homeRemote],
   templates: [
     {
       id: 'siren_look_decoy',
@@ -30,7 +52,7 @@ export default {
         S: { furniture: 'siren', fixed: true },
         X: { furniture: 'switch_box' },
       },
-      // The box stands on the player's side of the siren, and is loose so its carried end can be looked at.
+      // The box stands on the player's side of the siren, and is loose like any box a player builds.
       layers: [
         ['=', '='],
         ['S', 'X'],
@@ -39,13 +61,14 @@ export default {
       ],
     },
     {
+      // The breaker is loose, so its carried end can be looked at; the ground past it is open.
       id: 'siren_look_home',
       size: [6, 3, 2],
       lootContext,
       palette: {
         '=': 'concrete',
         '.': 'air',
-        B: { furniture: 'main_breaker', fixed: true },
+        B: { furniture: 'main_breaker' },
         P: { furniture: 'solar_panel', fixed: true },
       },
       layers: [
@@ -83,9 +106,9 @@ export default {
         kit: [
           ...fixtureBase.kit,
           // One cable joins the box to the siren, the other runs home from the box.
-          { id: 'siren_cable', item: 'power_cable', destination: { kind: 'hand', role: 'dominant' } },
-          { id: 'home_cable', item: 'power_cable', destination: { kind: 'hand', role: 'off' } },
-          { id: 'remote', item: 'remote_control', destination: { kind: 'pocket', parent: 'jeans', pocket: 0 } },
+          { id: 'siren_cable', item: linkCable.id, destination: { kind: 'hand', role: 'dominant' } },
+          { id: 'home_cable', item: homeCable.id, destination: { kind: 'hand', role: 'off' } },
+          { id: 'remote', item: homeRemote.id, destination: { kind: 'pocket', parent: 'jeans', pocket: 0 } },
         ],
       }),
     ),
