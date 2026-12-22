@@ -186,7 +186,12 @@ import {
 } from '../core/reach.ts';
 import type { ReadRequest } from '../core/readable.ts';
 import { standingRubble, worldRubbleClearing } from '../core/rubble.ts';
-import { restorePlayerAudioState, type SaveSnapshot, snapshotSession } from '../core/saveState.ts';
+import {
+  assertLivePartReferences,
+  restorePlayerAudioState,
+  type SaveSnapshot,
+  snapshotSession,
+} from '../core/saveState.ts';
 import type { Scale } from '../core/scale.ts';
 import { nearDiscoveryBox, type ScenarioDiscovery } from '../core/scenarioDiscovery.ts';
 import { ScenarioRun } from '../core/scenarioRun.ts';
@@ -981,6 +986,21 @@ const sessionSkyFields = (shared: SkyFields | undefined, owner: SkyFieldOwner, s
 const newGameEntities = ({ entities, registry, seed }: SessionOptions): BlockEntities =>
   entities ?? new BlockEntities(registry, seed);
 
+const restoreInventory = (
+  restored: Readonly<SaveSnapshot>,
+  { registry, entities }: SessionOptions,
+  character: Character,
+): Inventory => {
+  const inventory = Inventory.restoreState(registry, restored.character.inventory, entities, {
+    character,
+    vehicles: restored.world.vehicles,
+    actors: restored.world.actors.actors,
+  });
+  // Only now are the parts the save left out there to be checked.
+  assertLivePartReferences(restored, inventory.vehicles);
+  return inventory;
+};
+
 const prepareSessionResources = (
   inventory: Inventory,
   start: SessionOptions['startState'],
@@ -1144,11 +1164,7 @@ export const createSession = (options: SessionOptions) => {
   const meleeSkillId = claimed(registry.skills, 'meleeCombat')?.id;
   const inventorySkillId = claimed(registry.skills, 'inventoryManagement')?.id;
   const inventory = restored
-    ? Inventory.restoreState(registry, restored.character.inventory, options.entities, {
-        character,
-        vehicles: restored.world.vehicles,
-        actors: restored.world.actors.actors,
-      })
+    ? restoreInventory(restored, options, character)
     : new Inventory(registry, undefined, newGameEntities(options), character);
   options.registerVehicles?.(inventory);
   const vehicleOccupancy = VehicleOccupancy.of(registry, inventory.vehicles, s);

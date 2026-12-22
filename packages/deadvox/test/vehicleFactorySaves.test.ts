@@ -233,6 +233,69 @@ const observe = (runtime: Runtime) => {
 const itemsOfBlock = (observed: ReturnType<typeof observe>, { first, next }: Parked) =>
   Array.from({ length: next - first }, (_, offset) => observed.items.get(first + offset));
 
+const load = async (snapshot: ReturnType<typeof capture>) =>
+  (await decodeSave(await encodeFixture(snapshot), { version: formatVersion, contentLookup })).snapshot;
+
+const savedOf = (runtime: Runtime, vehicle: Parked) =>
+  capture(runtime).world.vehicles.instances.find(({ id }) => id === vehicle.id)!.vehicle;
+
+describe('what a save holds of a vehicle', () => {
+  const parked = () => {
+    const runtime = build();
+    const car = park(runtime, 'hatchback', 1);
+    return { runtime, car };
+  };
+
+  it('holds no part of a vehicle that is as its factory left it, also after its door was opened and shut', () => {
+    const { runtime, car } = parked();
+    const use = (open: boolean) => {
+      swing(runtime, car, 'front_door_near', open);
+      advance(runtime, 60 * SWING_SECONDS);
+    };
+    expect(savedOf(runtime, car)).not.toHaveProperty('fittings');
+    expect(savedOf(runtime, car)).not.toHaveProperty('sites');
+    use(true);
+    expect(savedOf(runtime, car)).toHaveProperty('fittings');
+    use(false);
+    expect(savedOf(runtime, car)).not.toHaveProperty('fittings');
+  });
+
+  it('refuses at the load a buried item that owns the uid of a part the save left out', async () => {
+    const { runtime, car } = parked();
+    const snapshot = structuredClone(capture(runtime));
+    snapshot.world.rubble.entries.push({
+      cell: [0, 0, 0],
+      epoch: snapshot.world.rubble.nextEpoch,
+      buried: [{ item: { uid: car.first, type: 'rag', count: 1, condition: 1 }, x: 0, y: 0, rotated: false }],
+    });
+    snapshot.world.rubble.nextEpoch += 1;
+    const decoded = await load(snapshot);
+    expect(() => createRuntime(decoded)).toThrow('Duplicate item id');
+  });
+
+  it('refuses at the load a seat that a vehicle saved short does not have', async () => {
+    const { runtime, car } = parked();
+    const snapshot = structuredClone(capture(runtime));
+    snapshot.character.player.seat = { vehicleId: car.id, fittingId: 'no_such_seat' };
+    const decoded = await load(snapshot);
+    expect(() => createRuntime(decoded)).toThrow('Missing occupied seat');
+  });
+
+  it('loads a save made while a wheel comes off an untouched car, and the job goes on', async () => {
+    const { runtime, car } = parked();
+    const wrench = runtime.inventory.create('wrench');
+    must(runtime.inventory.add(wrench, { kind: 'pile', pos: runtime.session.reach().feet }) ? undefined : 'wrench');
+    const wheel = fitted(runtime, car, 'front_wheel_near');
+    must(runtime.session.beginVehicleWork('remove', car.id, wheel, wheel.item.uid) ?? undefined);
+    advance(runtime, 60);
+    expect(savedOf(runtime, car)).not.toHaveProperty('fittings');
+    const resumed = createRuntime(await load(capture(runtime)));
+    advance(resumed, 60 * 40);
+    expect(resumed.inventory.vehicles.get(car.id)!.fittings.map(({ id }) => id)).not.toContain('front_wheel_near');
+    expect(savedOf(resumed, car)).toHaveProperty('fittings');
+  });
+});
+
 describe('a session that saved and loaded against one that never did', () => {
   let world: World;
   const seen: Record<'restored' | 'carried', ReturnType<typeof observe>[]> = { restored: [], carried: [] };
