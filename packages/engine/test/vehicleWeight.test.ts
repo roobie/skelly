@@ -32,4 +32,14 @@ describe('staticLoadShares', () => {
     const shares = staticLoadShares(axles, [0, 0.5, 0.3]);
     expect(balanceOf(axles, shares, 2)).toBeCloseTo(0.3, 9);
   });
+
+  it('balances two wheels at opposite corners on the point of their line nearest the centre of mass', () => {
+    const axles: Place[] = [
+      [-1, 0, -1],
+      [1, 0, 1],
+    ];
+    const shares = staticLoadShares(axles, [0, 0.5, 0.5]);
+    expect(balanceOf(axles, shares, 0)).toBeCloseTo(0.25, 9);
+    expect(balanceOf(axles, shares, 2)).toBeCloseTo(0.25, 9);
+  });
 });

@@ -195,6 +195,8 @@ export const createArcadeModel = ({
   // Half of the wheels that stand at rest: a track's rise to its sprocket and idler never reaches level ground.
   const groundedWheels = Math.max(2, Math.ceil(standingAtRest(car.wheels).filter(Boolean).length / 2));
   const wheelbase = wheelbaseOf(car);
+  // A car left on one axle has no wheelbase to turn about, and one short of every steered wheel nothing to turn it.
+  const steers = wheelbase > 0 && wheels.some(({ steered }) => steered);
   const yawGain = 1 - ARCADE_TUNING.loadTransfer * frontHeaviness;
   const tallestWheel = Math.max(...wheels.map(({ radius }) => radius));
 
@@ -236,8 +238,6 @@ export const createArcadeModel = ({
   const holdUp = (frame: Frame): { normal: Vector3; touching: number } => {
     const normalSum = new Vector3();
     let touching = 0;
-    const velocity = vectorOf(body.linvel());
-    const spin = vectorOf(body.angvel());
     const down = frame.up.clone().negate();
     wheels.forEach(({ axle, radius }, index) => {
       const point = axle.clone().applyQuaternion(frame.q).add(frame.position);
@@ -249,13 +249,13 @@ export const createArcadeModel = ({
         return;
       }
       const rest = radius + ARCADE_TUNING.travelMetres / 2;
-      const pointVelocity = spin.clone().cross(point.clone().sub(frame.position)).add(velocity);
-      const force = Math.max(
-        0,
-        stiffness[index]! * (rest - ground.lengthMetres) - damping[index]! * pointVelocity.dot(frame.up),
-      );
-      // A leaning hull's own up pushes along the ground too, which would walk it away.
-      body.addForceAtPoint((level ? frame.up : ground.normal).clone().multiplyScalar(force), point, false);
+      // A leaning hull's own up pushes along the ground too, which would walk it away. Its springs push along the
+      // ground's normal, and so they also read their length and speed along it, or they would put energy in.
+      const push = level ? frame.up : ground.normal;
+      const height = ground.lengthMetres * frame.up.dot(push);
+      const rising = vectorOf(body.velocityAtPoint(point)).dot(push);
+      const force = Math.max(0, stiffness[index]! * (rest - height) - damping[index]! * rising);
+      body.addForceAtPoint(push.clone().multiplyScalar(force), point, false);
       pressings[index] = force;
       offsets[index] = radius - ground.lengthMetres;
       normalSum.add(ground.normal);
@@ -326,8 +326,7 @@ export const createArcadeModel = ({
   const turning = (input: DriveInput, frame: Frame, normal: Vector3, along: number): Vector3 => {
     const speed = Math.abs(along);
     const falloff = 1 - ARCADE_TUNING.yawFalloff * clamp(speed / ARCADE_TUNING.yawFalloffSpeed, 0, 1);
-    // A car left on one axle has no wheelbase to turn about.
-    const bicycleYaw = wheelbase > 0 ? (along * tanOf(-input.steer * MAX_STEER_RADIANS)) / wheelbase : 0;
+    const bicycleYaw = steers ? (along * tanOf(-input.steer * MAX_STEER_RADIANS)) / wheelbase : 0;
     const yawCurve = clamp(bicycleYaw * falloff * yawGain, -ARCADE_TUNING.yawMax, ARCADE_TUNING.yawMax);
     // Tracks run against each other turn the build whichever way it rolls, and where it stands, on the engine's drive.
     const trackTurn = powertrain?.stopped ? 0 : tracksAsBody(input, astern()).turn;
