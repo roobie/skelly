@@ -110,10 +110,11 @@ async function currentJobSteps(env) {
   }
 }
 
-/** @param {string} workflowPath */
-async function reportStepTimes(workflowPath) {
-  // biome-ignore lint/style/noProcessEnv: the runner hands over the run, job, runner and token this way.
-  const { env } = process;
+/**
+ * @param {string} workflowPath
+ * @param {NodeJS.ProcessEnv} env
+ */
+async function reportStepTimes(workflowPath, env) {
   const limits = stepLimits(parse(readFileSync(workflowPath, 'utf8')), env.GITHUB_JOB ?? '');
   const steps = await currentJobSteps(env);
   for (const share of stepShares(limits, steps)) {
@@ -129,5 +130,6 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
   if (!workflowPath) {
     throw new Error('Usage: node tools/browser-ci-step-time.mjs <workflow.yml>');
   }
-  await reportStepTimes(workflowPath);
+  // biome-ignore lint/style/noProcessEnv: the runner hands over the run, job, runner and token this way.
+  await reportStepTimes(workflowPath, process.env);
 }
