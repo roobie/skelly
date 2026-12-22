@@ -147,10 +147,10 @@ const frameOf = (body: ContactContext['body']): Frame => {
  * One rigid body that is kept on the ground rather than rolled on it. A ray under each wheel finds the ground and
  * springs hold the hull up; grip, yaw rate, speed and the refusal of drops are tuned curves applied to the velocity,
  * and pitch and roll are the ground's own for a build that stands on its wheels (`leaning`). The weight placement
- * shows only as a front-heavy car turning less, through `loadTransfer`. With no throttle, a car slower over the ground than `holdSpeed` is held still in every direction, so
- * it does not creep down a slope that lies along or across it. It refuses to drive off a ledge that falls more than
- * `dropLimitMetres` below the wheels: it cuts the throttle and brakes so it stops short. It does not stop a car pushed
- * or slid over an edge sideways.
+ * shows only as a front-heavy car turning less, through `loadTransfer`. With no throttle, a car slower over the ground
+ * than `holdSpeed` is held still in every direction, so it does not creep down a slope that lies along or across it. It
+ * refuses to drive off a ledge that falls more than `dropLimitMetres` below the wheels: it cuts the throttle and brakes
+ * so it stops short. It does not stop a car pushed or slid over an edge sideways.
  */
 export const createArcadeModel = ({
   api,

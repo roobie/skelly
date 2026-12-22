@@ -10,8 +10,11 @@ type Vec3 = readonly [number, number, number];
 /** No wheel carries less than this fraction of the weight, so a lever rule never unloads a wheel entirely. */
 const MIN_LOAD_SHARE = 0.02;
 
-/** What is left of a spread after rounding, as a share of it, when the wheels stand in one line. */
-const IN_LINE = 1e-12;
+/**
+ * Wheels whose places off one line add up to less than this, squared, stand in line and balance nothing across it. The
+ * mean of three equal places can round off them, and a lever over that remainder would be past all bounds.
+ */
+const IN_LINE_SQUARE_METRES = 1e-6;
 
 const dot = (a: readonly number[], b: readonly number[]): number => a.reduce((sum, each, at) => sum + each * b[at]!, 0);
 
@@ -27,12 +30,12 @@ const leverShares = (axles: readonly Vec3[], centreOfMass: Vec3): number[] => {
   const x = axles.map((axle) => axle[0] - meanX);
   const z = axles.map((axle) => axle[2] - meanZ);
   const [centreX, centreZ] = [centreOfMass[0] - meanX, centreOfMass[2] - meanZ];
+  const over = (moment: number, spread: number): number => (spread > IN_LINE_SQUARE_METRES ? moment / spread : 0);
   const spreadX = dot(x, x);
-  const slant = spreadX > 0 ? dot(x, z) / spreadX : 0;
+  const slant = over(dot(x, z), spreadX);
   const beyond = z.map((each, index) => each - slant * x[index]!);
-  const spreadBeyond = dot(beyond, beyond);
-  const leverX = spreadX > 0 ? centreX / spreadX : 0;
-  const leverZ = spreadBeyond > IN_LINE * dot(z, z) ? (centreZ - slant * centreX) / spreadBeyond : 0;
+  const leverX = over(centreX, spreadX);
+  const leverZ = over(centreZ - slant * centreX, dot(beyond, beyond));
   return axles.map((_, index) => 1 / count + leverX * x[index]! + leverZ * beyond[index]!);
 };
 
