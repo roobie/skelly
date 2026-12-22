@@ -1,13 +1,14 @@
 // A seated driver a load restored takes the drive up again on the car where the save left it.
 import { readFileSync } from 'node:fs';
 import { DRIVE_KEYS } from '@skelly/engine/input';
-import { composePoses, type RigidPose } from '@skelly/engine/internal/core/vehiclePose.ts';
+import { carriedPose, composePoses, type RigidPose } from '@skelly/engine/internal/core/vehiclePose.ts';
 import { CHUNK } from '@skelly/engine/world';
 import type { DebugHooks } from '@skelly/presentation/debug';
 import type { VehicleCarry } from '@skelly/presentation/internal/render/vehicles.ts';
 import { Scene } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
+import { bodyCarriedBy } from '../src/debug/driveSpike/carRest.ts';
 import { createDriveSpike } from '../src/debug/driveSpike/index.ts';
 import { carriedAbout } from './parkedPoseSupport.ts';
 import { advance, blockId, createRuntime, fixtureActorColumn, registry, scale } from './snapshotTestSupport.ts';
@@ -88,6 +89,17 @@ const leftPose = async (): Promise<RigidPose> => {
   const placed = ORIGIN.map((value) => value * scale.blockSize) as [number, number, number];
   return composePoses(carriedAbout(placed, { yaw: 0.7, by: [1, 0, 1] }), settled.pose);
 };
+
+it('puts the body of a tipped car where the build it carries is left', () => {
+  const parked = { position: [3, 1, -2], yaw: 0.9 } as const;
+  const left = carriedAbout(parked.position, { yaw: 0.7, tilt: 1.2, by: [1, 0.5, -4] });
+  const read = carriedPose(parked, bodyCarriedBy(parked, left));
+  for (const part of ['rotation', 'translation'] as const) {
+    for (const [at, value] of left[part].entries()) {
+      expect(read[part][at], `${part} ${at}`).toBeCloseTo(value, 9);
+    }
+  }
+});
 
 describe('a drive taken up again in a car the save left away from its placement', () => {
   const resumed = async () => {
