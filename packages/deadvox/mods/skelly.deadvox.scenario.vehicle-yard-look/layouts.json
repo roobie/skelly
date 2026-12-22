@@ -82,7 +82,8 @@
           "blueprint": "saloon",
           "facing": "n",
           "placementKey": "vehicleYardLook.saloon",
-          "position": [6, 21, -8.5]
+          "position": [6, 21, -8.5],
+          "removed": ["front_wheel_far"]
         },
         {
           "blueprint": "hatchback",
@@ -90,10 +91,10 @@
           "placementKey": "vehicleYardLook.hatchback",
           "position": [6, 21, -12.5],
           "wear": {
-            "front_wheel_far": 0.75,
-            "front_wheel_near": 0.75,
-            "rear_wheel_far": 0.75,
-            "rear_wheel_near": 0.75
+            "front_wheel_far": 0.35,
+            "front_wheel_near": 0.35,
+            "rear_wheel_far": 0.35,
+            "rear_wheel_near": 0.35
           }
         },
         {
