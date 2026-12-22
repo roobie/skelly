@@ -101,6 +101,11 @@ export const SoundSchema = strictObject({
     }, 'recipe names must be unique within a sound'),
   ),
   gain: pipe(Positive, maxValue(1, 'must be at most 1')),
+  /**
+   * A big source keeps its level out to this many metres and fades as inverse distance beyond, so it carries without
+   * a gain that would hurt beside it. Absent is one metre. It changes playback only; `noise` is what actors hear.
+   */
+  referenceMetres: optional(pipe(Positive, maxValue(64, 'must be at most 64'))),
   lowShelf: optional(strictObject({ frequencyHz: Positive, gainDb: pipe(number(), finite()) })),
   /** Scrambles the voice: a carrier of this frequency multiplies the sample by `1 - depth + depth * carrier`. */
   ringMod: optional(strictObject({ frequencyHz: Positive, depth: pipe(Positive, maxValue(1, 'must be at most 1')) })),

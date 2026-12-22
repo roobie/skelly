@@ -171,3 +171,51 @@ describe('GameAudio vehicle voices', () => {
     expect(counts.panners).toBe(1);
   });
 });
+
+describe('GameAudio world loops', () => {
+  it('keeps a far-carrying source at its level out to its reference distance, then fades it by distance', async () => {
+    const panners: Record<string, unknown>[] = [];
+    const { context } = countingContext();
+    Object.assign(context, {
+      createBuffer: () => ({ copyToChannel: () => undefined }),
+      createPanner: () => {
+        const panner: Record<string, unknown> = {
+          setPosition: () => undefined,
+          connect: () => undefined,
+          disconnect: () => undefined,
+        };
+        panners.push(panner);
+        return panner;
+      },
+    });
+    vi.stubGlobal('AudioContext', function AudioContextStub() {
+      return context;
+    });
+    const sound = {
+      id: 'horn',
+      category: 'world',
+      gain: 1,
+      referenceMetres: 5,
+      variants: [{ recipe: 'tone', jfxr: { sustain: 0.01 } }],
+    };
+    const audio = new GameAudio({
+      registry: { sounds: new Map([['horn', sound]]), soundOrigins: new Map(), ui: base.ui, body: base.body } as never,
+      blockSize: 1,
+      isSolid: () => false,
+      tuning: senseTuning,
+      report: () => undefined,
+      files: { packs: [], urls: {} },
+    });
+    audio.unlock();
+    const at = (key: string, metres: number) => ({
+      key,
+      event: 'horn' as never,
+      positionMetres: [metres, 0, 0] as never,
+    });
+    audio.updateLoops([at('near', 2), at('far', 20)]);
+    await vi.waitFor(() => expect(audio.heardSounds).toHaveLength(2));
+    const [near, far] = [...audio.heardSounds].sort((a, b) => a.distanceMetres - b.distanceMetres);
+    expect(far!.gain / near!.gain).toBeCloseTo(5 / 20);
+    expect(panners.map((panner) => panner.refDistance)).toEqual([5, 5]);
+  });
+});
