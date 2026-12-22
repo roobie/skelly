@@ -19,6 +19,7 @@ import type { LongActionState } from './longAction.ts';
 import type { PlayerCombat, PlayerCombatState } from './playerCombat.ts';
 import type { PlayerState } from './playerState.ts';
 import type { SavedRubble } from './rubble.ts';
+import { assertPartReferences } from './saveFormat.ts';
 import type { ScenarioRunState } from './scenarioRun.ts';
 import type { Simulation, SimulationState } from './sim.ts';
 import type { SimulationWorld } from './simulationTerrain.ts';
@@ -26,7 +27,7 @@ import type { SavedSitePower, SitePower } from './sitePower.ts';
 import { freezeSnapshot } from './snapshotData.ts';
 import type { SoundPickerState } from './soundPicker.ts';
 import type { SavedSupport } from './structureSupport.ts';
-import type { VehicleInstancesState } from './vehicleInstances.ts';
+import type { SavedVehiclesState, VehicleInstances } from './vehicleInstances.ts';
 import type { SavedColumn } from './world.ts';
 
 export interface SaveSnapshot {
@@ -39,7 +40,7 @@ export interface SaveSnapshot {
     rubble: SavedRubble;
     support: SavedSupport;
     dug: SavedDug;
-    vehicles: VehicleInstancesState;
+    vehicles: SavedVehiclesState;
     power?: SavedSitePower;
     actors: ActorSystemState;
     spawned: readonly string[];
@@ -144,7 +145,7 @@ export const snapshotSession = ({
       throw new Error(`Snapshot contains dangling item UID ${uid}`);
     }
   }
-  return freezeSnapshot({
+  const snapshot: SaveSnapshot = {
     world: {
       id: worldId,
       ...(power ? { power: power.snapshot() } : {}),
@@ -154,7 +155,7 @@ export const snapshotSession = ({
       rubble: world.rubble.snapshotState() as SavedRubble,
       support: world.support.snapshotState() as SavedSupport,
       dug: world.dug.snapshotState() as SavedDug,
-      vehicles: inventory.vehicles.saveState(simulation.time, foodTimestamp) as VehicleInstancesState,
+      vehicles: inventory.vehicles.saveState(simulation.time, foodTimestamp) as SavedVehiclesState,
       actors: actors.snapshotState(foodTimestamp) as ActorSystemState,
       spawned: [...spawner.snapshotState()],
       actorSpawnEligibility: spawner.snapshotEligibility(),
@@ -191,7 +192,16 @@ export const snapshotSession = ({
         soundPicker: audio.snapshotState() as SoundPickerState,
       },
     },
-  });
+  };
+  // The save worker has no content to build left-out parts from, so what reads them is checked here.
+  assertLivePartReferences(snapshot, inventory.vehicles);
+  return freezeSnapshot(snapshot);
+};
+
+/** The checks that read vehicle parts, over a snapshot with what it leaves out taken from the builds it stands for. */
+export const assertLivePartReferences = (snapshot: SaveSnapshot, live: VehicleInstances): void => {
+  const vehicles = live.completed(snapshot.world.vehicles);
+  assertPartReferences({ ...snapshot, world: { ...snapshot.world, vehicles } });
 };
 
 export const restorePlayerAudioState = (state: PlayerAudioSnapshot): Readonly<PlayerAudioSnapshot> => {

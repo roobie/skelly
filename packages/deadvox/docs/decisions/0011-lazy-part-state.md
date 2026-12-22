@@ -27,6 +27,11 @@ part's condition from that seed; store a part only when a simulation action move
 away from the computed state, through removal, fitting, replacement or damage. This
 makes exploration cheap without losing the consequences of interaction.
 
+A vehicle is stored whole while any of its parts differs from what its blueprint and
+inputs build, or moves, and otherwise as its blueprint and inputs. Its parts depend on each
+other's order, support and identity, so storing single parts would need merge rules that
+could silently load a different car.
+
 The lockstep contract in `0008-deterministic-world.md`, "Decision", requires:
 
 - Derive a part's seed from its identity: world seed, assembly id and slot id. Never

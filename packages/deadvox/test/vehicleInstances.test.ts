@@ -136,7 +136,8 @@ describe('production vehicle ownership', () => {
       [
         ...savedItemTree(snapshot.character.inventory, {
           nextId: snapshot.world.vehicles.nextId,
-          instances: snapshot.world.vehicles.instances.filter((entry) => entry.id === vehicleId),
+          // Read from the live builds, since an untouched one is saved without its parts.
+          instances: inventory.vehicles.snapshotState().instances.filter((entry) => entry.id === vehicleId),
           ended: [],
           unsettled: [],
           swings: [],
@@ -171,7 +172,7 @@ describe('production vehicle ownership', () => {
     expect(build.fittings.some((entry) => entry.id === absent)).toBe(false);
     expect(build.sites.some((entry) => entry.id === absent)).toBe(true);
     expect(capture(restored).world.vehicles).toEqual(before.world.vehicles);
-    expect(inventory.vehicles.snapshotState()).toEqual(before.world.vehicles);
+    expect(restored.inventory.vehicles.snapshotState()).toEqual(inventory.vehicles.snapshotState());
   });
 
   it('round-trips a build with no blueprint on its own sites and fittings', async () => {
@@ -256,7 +257,7 @@ describe('production vehicle ownership', () => {
 
     const corrupt = structuredClone(before);
     const saved = corrupt.world.vehicles.instances.find((entry) => entry.id === id)!.vehicle;
-    Object.assign(saved.fittings.find((fitting) => fitting.id === still.id)!, { open: true });
+    Object.assign(saved.fittings!.find((fitting) => fitting.id === still.id)!, { open: true });
     expect(() => createRuntime(corrupt)).toThrow();
   });
 
@@ -274,18 +275,21 @@ describe('production vehicle ownership', () => {
   it('rejects cross-owner duplicate UIDs before restoring any live owners', async () => {
     const { runtime } = fixture();
     const invalid = structuredClone(capture(runtime));
-    const root = invalid.world.vehicles.instances[0]!.vehicle.fittings[0]!.item;
+    const root = invalid.world.vehicles.instances[0]!.vehicle.fittings![0]!.item;
     invalid.character.inventory.hands.right = structuredClone(root);
     await expect(encodeFixture(invalid)).rejects.toThrow('Duplicate item id');
     expect(() => createRuntime(invalid)).toThrow('Duplicate item id');
   });
 
   it('rejects allocator, identity, pose and support corruption in saved builds', async () => {
-    const { runtime } = fixture();
+    const { runtime, inventory, id } = fixture();
+    // A build with no blueprint is the one a save holds sites for.
+    const { blueprint: _blueprint, ...scratch } = inventory.vehicles.get(id)!;
+    inventory.vehicles.replace(registry, id, scratch);
     const saved = capture(runtime);
     const changes: ((state: SaveSnapshot) => void)[] = [
       (state) => {
-        state.character.inventory.nextItemUid = state.world.vehicles.instances[0]!.vehicle.fittings[0]!.item.uid;
+        state.character.inventory.nextItemUid = state.world.vehicles.instances[0]!.vehicle.fittings![0]!.item.uid;
       },
       (state) => {
         state.world.vehicles.nextId = state.world.vehicles.instances[0]!.id;
@@ -294,21 +298,21 @@ describe('production vehicle ownership', () => {
         state.world.vehicles.instances.push(structuredClone(state.world.vehicles.instances[0]!));
       },
       (state) => {
-        const { sites } = state.world.vehicles.instances[0]!.vehicle;
+        const sites = state.world.vehicles.instances[0]!.vehicle.sites!;
         sites.push(structuredClone(sites[0]!));
       },
       (state) => {
-        const { fittings } = state.world.vehicles.instances[0]!.vehicle;
+        const fittings = state.world.vehicles.instances[0]!.vehicle.fittings!;
         fittings[1]!.id = fittings[0]!.id;
       },
       (state) => {
         state.world.vehicles.instances[0]!.vehicle.origin[0] = Number.NaN;
       },
       (state) => {
-        state.world.vehicles.instances[0]!.vehicle.fittings[0]!.supportedBy = ['absent'];
+        state.world.vehicles.instances[0]!.vehicle.fittings![0]!.supportedBy = ['absent'];
       },
       (state) => {
-        const root = state.world.vehicles.instances[0]!.vehicle.fittings[0]!;
+        const root = state.world.vehicles.instances[0]!.vehicle.fittings![0]!;
         root.supportedBy = [root.id];
       },
     ];
@@ -326,15 +330,15 @@ describe('production vehicle ownership', () => {
     const { runtime } = fixture();
     for (const type of ['fixture_missing_item', 'rag']) {
       const invalid = structuredClone(capture(runtime));
-      invalid.world.vehicles.instances[0]!.vehicle.fittings[0]!.item.type = type;
+      invalid.world.vehicles.instances[0]!.vehicle.fittings![0]!.item.type = type;
       expect(() => createRuntime(invalid)).toThrow();
     }
     const invalid = structuredClone(capture(runtime));
-    const cargo = invalid.world.vehicles.instances[0]!.vehicle.fittings.find(({ item }) => item.cargo)!;
+    const cargo = invalid.world.vehicles.instances[0]!.vehicle.fittings!.find(({ item }) => item.cargo)!;
     cargo.item.pockets![0]![0]!.x = cargo.item.cargo![2];
     expect(() => createRuntime(invalid)).toThrow('Invalid item placement');
     const floating = structuredClone(capture(runtime));
-    floating.world.vehicles.instances[0]!.vehicle.fittings.find(({ item }) => item.cargo)!.at[1] += 1;
+    floating.world.vehicles.instances[0]!.vehicle.fittings!.find(({ item }) => item.cargo)!.at[1] += 1;
     expect(() => createRuntime(floating)).toThrow('Invalid vehicle cargo containment');
   });
 
@@ -535,6 +539,6 @@ describe('production vehicle ownership', () => {
     const equivalent = createRuntime();
     equivalent.inventory.registerVehicle(placement, [absent]);
     registerLayoutVehicles(equivalent.inventory, parked, 0.5);
-    expect(equivalent.inventory.vehicles.snapshotState()).toEqual(initial.world.vehicles);
+    expect(capture(equivalent).world.vehicles).toEqual(initial.world.vehicles);
   });
 });
