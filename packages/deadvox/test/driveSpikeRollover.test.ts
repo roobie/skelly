@@ -2,13 +2,13 @@
 // side down on a side slope well short of its stance and is on its side just past it, and a turn well inside its
 // stance keeps every wheel on voxel ground. See `docs/vehicle-feasibility.md`, "Rollover probe".
 import { readFileSync } from 'node:fs';
+import { IDLE_INPUT } from '@skelly/engine/vehicles';
 import { Vector3 } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
 import type { CarModel } from '../src/debug/driveSpike/carModel.ts';
 import { CONTACT_MODELS } from '../src/debug/driveSpike/contactModels.ts';
 import { HAND_SHIFTED_CAR } from '../src/debug/driveSpike/contactReplay.ts';
-import { IDLE_INPUT } from '../src/debug/driveSpike/driveInput.ts';
 import { LAP_LIFT_METRES } from '../src/debug/driveSpike/lap.ts';
 import { SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
 import { GRAVITY } from '../src/debug/driveSpike/vehicleFrame.ts';

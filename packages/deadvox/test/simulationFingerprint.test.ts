@@ -84,7 +84,11 @@ const NON_RUNTIME_SOURCE_RULES: Record<string, string> = {
   'engine/core/vehicleWheel.ts': 'Wheel spin step read only by the drive spike; no simulation module imports it.',
   'engine/core/vehicleTyres.ts': 'Tyre force law read only by the drive spike; no simulation module imports it.',
   'engine/core/vehicleDriveInput.ts':
-    'Type-only contract of a step of driver input; the interface erases from runtime code.',
+    'One step of driver input and the wheel pose it gets back, read only by the drive spike; no simulation module imports it.',
+  'engine/core/vehicleFrame.ts':
+    'Axle grouping and wheelbase read only by the drive spike; no simulation module imports it.',
+  'engine/core/vehicleWheelDrive.ts': 'Wheel demand read only by the drive spike; no simulation module imports it.',
+  'engine/core/vehicleRest.ts': 'Start and rest rules read only by the drive spike; no simulation module imports them.',
   'engine/game/driverControls.ts':
     'Live-input turning of held keys into a step of driver input, read only by the drive spike; no simulation module imports it.',
   'engine/game/throttlePedal.ts':

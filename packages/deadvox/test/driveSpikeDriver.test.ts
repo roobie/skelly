@@ -6,7 +6,8 @@ import {
   SETTING_STEP_PERCENT,
   ThrottlePedal,
 } from '@skelly/engine/internal/game/throttlePedal.ts';
-import { type DriveInput, REVERSE_GEAR, suspensionOf } from '@skelly/engine/vehicles';
+import { sinCosOf } from '@skelly/engine/math';
+import { type DriveInput, IDLE_INPUT, REVERSE_GEAR, STRAIGHT_AHEAD, suspensionOf } from '@skelly/engine/vehicles';
 import { INDICATION_STOPS } from '@skelly/motion/indication';
 import { type Motion, TURN_STOPS } from '@skelly/motion/motion';
 import type { VehicleCarry } from '@skelly/presentation/debug';
@@ -22,8 +23,6 @@ import {
   steeringWheelsOf,
 } from '../src/debug/driveSpike/carModel.ts';
 import { DRIVE_CAMERA_MODES, DriveCamera, type DriveCameraMode } from '../src/debug/driveSpike/driveCamera.ts';
-import { IDLE_INPUT, STRAIGHT_AHEAD } from '../src/debug/driveSpike/driveInput.ts';
-import { sinCosOf } from '../src/debug/driveSpike/exactTrig.ts';
 import { type Placement, PoseTrail } from '../src/debug/driveSpike/poseTrail.ts';
 import { type CarPose, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
 import { LONG_HOLD_STEPS, NO_KEYS } from './driveSpikeKeys.ts';
