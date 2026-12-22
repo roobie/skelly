@@ -158,6 +158,12 @@
         {
           "at": [0, 0, 0],
           "id": "shell",
+          "openings": {
+            "front_door_far": ["front_door_far"],
+            "front_door_near": ["front_door_near"],
+            "rear_door_far": ["rear_door_far"],
+            "rear_door_near": ["rear_door_near"]
+          },
           "part": "hatchback_shell",
           "supportedBy": []
         },
@@ -504,6 +510,12 @@
         {
           "at": [0, 0, 0],
           "id": "shell",
+          "openings": {
+            "front_door_far": ["front_door_far"],
+            "front_door_near": ["front_door_near"],
+            "rear_door_far": ["rear_door_far"],
+            "rear_door_near": ["rear_door_near"]
+          },
           "part": "hatchback_shell",
           "supportedBy": []
         },
@@ -1468,6 +1480,12 @@
         {
           "at": [0, 0, 0],
           "id": "shell",
+          "openings": {
+            "front_door_far": ["front_door_far"],
+            "front_door_near": ["front_door_near"],
+            "rear_door_far": ["rear_door_far"],
+            "rear_door_near": ["rear_door_near"]
+          },
           "part": "hatchback_shell",
           "supportedBy": []
         },
@@ -1838,6 +1856,12 @@
         {
           "at": [0, 0, 0],
           "id": "shell",
+          "openings": {
+            "front_door_far": ["front_door_far"],
+            "front_door_near": ["front_door_near"],
+            "rear_door_far": ["rear_door_far"],
+            "rear_door_near": ["rear_door_near"]
+          },
           "part": "hatchback_shell",
           "supportedBy": []
         },

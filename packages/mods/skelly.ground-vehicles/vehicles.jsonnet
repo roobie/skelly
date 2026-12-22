@@ -108,7 +108,7 @@ local linked = vehicles.linked;
 local frontDriven = { gearbox: 'engine', front_strut_near: 'gearbox', front_strut_far: 'gearbox' };
 local rearDriven = { gearbox: 'engine', prop_shaft: 'gearbox', rear_axle: 'prop_shaft' };
 local hatchback = [
-  fitting('shell', 'hatchback_shell', origin),
+  fitting('shell', 'hatchback_shell', origin, openings=doors(['front_door_near', 'front_door_far', 'rear_door_near', 'rear_door_far'])),
   fitting('windscreen', 'hatchback_windscreen', origin, ['shell']),
   fitting('tailgate', 'hatchback_tailgate', origin, ['shell']),
   fitting('bonnet', 'hatchback_bonnet', origin, ['shell']),
@@ -152,7 +152,7 @@ local hoist = pair('frame_rail', 'hoist_frame_rail', origin, on()) + [
   fitting('fuel_tank', 'hoist_fuel_tank', origin, ['frame_rail_far']),
   fitting('exhaust', 'hoist_exhaust', origin, ['frame_rail_near']),
   fitting('radiator', 'hoist_radiator', origin, ['crossmember_front']),
-  fitting('cab_floor', 'hoist_cab_floor', origin, rails),
+  fitting('cab_floor', 'hoist_cab_floor', origin, rails, openings=doors(['door_near', 'door_far'])),
   fitting('cab_back', 'hoist_cab_back', origin, ['cab_floor']),
   fitting('front_panel', 'hoist_front_panel', origin, ['cab_floor']),
   fitting('windscreen', 'hoist_windscreen', origin, ['a_post_near', 'a_post_far', 'front_panel']),
