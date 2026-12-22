@@ -270,7 +270,6 @@ export const INPUT_ACTIONS: readonly Action[] = [
   debugRow('debug.mannequin-next', 'Mannequin pose +'),
   debugRow('debug.mannequin-place', 'Place mannequin here'),
   debugRow('debug.drive-spike-take', 'Take nearest vehicle into the drive spike'),
-  debugRow('debug.drive-spike-surface', 'Cycle the drive spike terrain'),
   debugRow('debug.drive-spike-model', 'Cycle the drive spike contact model'),
   debugRow('debug.drive-spike-record', 'Start or stop recording a drive spike lap'),
   debugRow('debug.drive-spike-perf', 'Start or stop recording drive spike performance'),

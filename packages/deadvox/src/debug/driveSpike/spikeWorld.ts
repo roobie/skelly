@@ -1,5 +1,6 @@
 import { atan2Of, sinCosOf } from '@skelly/engine/math';
 import { PHYSICS_RATE } from '@skelly/engine/session';
+import type { CarModel } from '@skelly/engine/vehicles';
 import {
   type DriveInput,
   type DriveReading,
@@ -10,20 +11,24 @@ import {
   type WheelPose,
 } from '@skelly/engine/vehicles';
 import { Quaternion, Vector3 } from 'three';
-import type { CarModel } from './carModel.ts';
-import type {
-  ContactModel,
-  ContactModelFactory,
-  ContactState,
-  SpikeApi,
-  SpikeBody,
-  SpikeWorldHandle,
-} from './contactModel.ts';
-import { type RebuildCause, TerrainColliders, type TerrainState, type TerrainUpdate } from './terrainColliders.ts';
-import type { PatchReach, SurfaceKind, TerrainPatch, TerrainSource, WindowCentre } from './terrainSurfaces.ts';
-import { FORWARD, GRAVITY } from './vehicleFrame.ts';
-
-export const STEP_SECONDS = 1 / PHYSICS_RATE;
+import {
+  type ContactModel,
+  type ContactModelFactory,
+  type ContactState,
+  type MotionApi,
+  type MotionBody,
+  type MotionWorld,
+  STEP_SECONDS,
+} from '../../vehicleMotion/contactModel.ts';
+import { FORWARD } from '../../vehicleMotion/frameAxes.ts';
+import {
+  type RebuildCause,
+  TerrainColliders,
+  type TerrainObserver,
+  type TerrainState,
+  type TerrainUpdate,
+} from '../../vehicleMotion/terrainColliders.ts';
+import type { PatchReach, TerrainPatch, TerrainSource, WindowCentre } from '../../vehicleMotion/terrainSurfaces.ts';
 
 /** Reused by `SpikeWorld.speedometerSpeed`, which runs every drawn frame. */
 const SCRATCH_NOSE = new Vector3();
@@ -61,9 +66,14 @@ export interface CarPose {
   readonly angularVelocity: { readonly x: number; readonly y: number; readonly z: number };
 }
 
-/** One change to the terrain colliders, with where the car was when it came. */
+/**
+ * One change to the terrain colliders, with where the car was when it came and its real time, split between gathering
+ * the pieces and the colliders.
+ */
 export interface RebuildTiming extends TerrainUpdate {
   readonly centre: WindowCentre;
+  readonly collectRealMs: number;
+  readonly collidersRealMs: number;
 }
 
 /** The real time one `step` spent, for measuring only: nothing here feeds back into the simulation. */
@@ -73,9 +83,10 @@ export interface StepTiming {
 }
 
 export interface SpikeWorldOptions {
-  readonly api: SpikeApi;
+  readonly api: MotionApi;
   readonly source: TerrainSource;
-  readonly surface: SurfaceKind;
+  /** The downward acceleration content states; see `worldGravity`. */
+  readonly gravity: number;
   readonly reach?: PatchReach;
   /** Whether the driven car's collision is swept between steps; on when absent, and off only to measure what it saves. */
   readonly carCcd?: boolean;
@@ -109,8 +120,6 @@ const shiftedByBench = (model: CarModel): CarModel => {
 export interface SpikeState {
   /** The handle of the car's body in the solver's snapshot. */
   readonly body: number;
-  /** The surface the next update builds, which a change since the world was made leaves unlike its options'. */
-  readonly surface: SurfaceKind;
   readonly terrain: TerrainState;
   readonly contact: ContactState;
 }
@@ -136,12 +145,24 @@ interface SpikeCar {
 export class SpikeWorld {
   private readonly options: SpikeWorldOptions;
   private readonly reach: PatchReach;
-  private world: SpikeWorldHandle;
+  private world: MotionWorld;
   private terrain: TerrainColliders;
-  private surfaceKind: SurfaceKind;
+  /** When the last terrain update's halves began and ended, for measuring only. */
+  private readonly terrainClock = { started: 0, collected: 0, built: 0 };
+  private readonly terrainObserver: TerrainObserver = {
+    updateStarted: () => {
+      this.terrainClock.started = performance.now();
+    },
+    piecesCollected: () => {
+      this.terrainClock.collected = performance.now();
+    },
+    collidersBuilt: () => {
+      this.terrainClock.built = performance.now();
+    },
+  };
   private car: SpikeCar | undefined;
-  private body: SpikeBody | undefined;
-  private readonly parked: SpikeBody[] = [];
+  private body: MotionBody | undefined;
+  private readonly parked: MotionBody[] = [];
   private contact: ContactModel | undefined;
   private contactSteer = 0;
   private readonly solverRealMs: number[] = [];
@@ -151,10 +172,16 @@ export class SpikeWorld {
   constructor(options: SpikeWorldOptions) {
     this.options = options;
     this.reach = options.reach ?? DEFAULT_REACH;
-    this.surfaceKind = options.surface;
-    this.world = new options.api.World({ x: 0, y: -GRAVITY, z: 0 });
+    this.world = new options.api.World({ x: 0, y: -options.gravity, z: 0 });
     this.world.timestep = STEP_SECONDS;
-    this.terrain = new TerrainColliders(options.api, this.world, options.source);
+    this.terrain = this.terrainOf();
+  }
+
+  /** Terrain colliders in the current world, timed by the bench's clock. */
+  private terrainOf(saved?: TerrainState): TerrainColliders {
+    const terrain = new TerrainColliders(this.options.api, this.world, this.options.source, saved);
+    terrain.observer = this.terrainObserver;
+    return terrain;
   }
 
   /**
@@ -164,11 +191,8 @@ export class SpikeWorld {
    */
   lean(grade: number): void {
     const across = 1 / Math.sqrt(1 + grade * grade);
-    this.world.gravity = { x: 0, y: -GRAVITY * across, z: -GRAVITY * grade * across };
-  }
-
-  get surface(): SurfaceKind {
-    return this.surfaceKind;
+    const { gravity } = this.options;
+    this.world.gravity = { x: 0, y: -gravity * across, z: -gravity * grade * across };
   }
 
   /** The terrain colliders' patches, one per piece; see `TerrainColliders.patches`. */
@@ -197,7 +221,7 @@ export class SpikeWorld {
   /** Told after each step that moves a car, with what it cost; the perf recording listens here. */
   onStepTiming: ((timing: StepTiming) => void) | undefined;
 
-  /** Told after every change to the terrain colliders, whether a step or a change of car or surface caused it. */
+  /** Told after every change to the terrain colliders, whether a step or a change of car caused it. */
   onRebuild: ((timing: RebuildTiming) => void) | undefined;
 
   /** How far the simulation clock has run into the next step, 0 to 1, for drawing between steps. */
@@ -291,13 +315,10 @@ export class SpikeWorld {
     return this.car?.powertrain;
   }
 
-  /** The plain data of the driven car between steps; none without a car under a contact model that gives its state. */
+  /** The plain data of the driven car between steps; none without a car under a contact model. */
   state(): SpikeState | undefined {
-    const contact = this.contact?.state?.();
-    return (
-      this.body &&
-      contact && { body: this.body.handle, surface: this.surfaceKind, terrain: this.terrain.state(), contact }
-    );
+    const contact = this.contact?.state();
+    return this.body && contact && { body: this.body.handle, terrain: this.terrain.state(), contact };
   }
 
   /** What a save of the drive holds; call only between whole steps. It is one car's: parked cars are refused. */
@@ -317,15 +338,14 @@ export class SpikeWorld {
     if (this.car || this.parked.length > 0) {
       throw new Error('A drive can only be restored into a world with no car and no parked cars');
     }
-    this.surfaceKind = saved.surface;
     this.terrain.dispose();
     this.world.free();
     this.world = this.options.api.World.restoreSnapshot(saved.solver);
-    this.terrain = new TerrainColliders(this.options.api, this.world, this.options.source, saved.terrain);
+    this.terrain = this.terrainOf(saved.terrain);
     this.car = this.carOf(model, powertrain);
     this.body = this.world.getRigidBody(saved.body);
     this.takeOver(this.car, this.body, contact);
-    this.contact!.restore!(saved.contact);
+    this.contact!.restore(saved.contact);
     this.contactSteer = saved.contact.steer;
   }
 
@@ -358,12 +378,13 @@ export class SpikeWorld {
     this.takeOver(car, body, contact);
   }
 
-  private takeOver({ driven, powertrain }: SpikeCar, body: SpikeBody, contact: ContactModelFactory | undefined): void {
+  private takeOver({ driven, powertrain }: SpikeCar, body: MotionBody, contact: ContactModelFactory | undefined): void {
     this.contact = contact?.({
       api: this.options.api,
       world: this.world,
       body,
       car: driven,
+      gravity: this.options.gravity,
       powertrain,
       groundKnownAt: (point) => this.terrain.covers(point),
     });
@@ -377,13 +398,6 @@ export class SpikeWorld {
   addParked(model: CarModel, placement: ParkedPlacement, liftMetres: number): void {
     // A resting build moves too slowly to tunnel, so it pays for no swept collision.
     this.parked.push(this.createBody(model, { boxes: model.boxes, placement, liftMetres, ccd: false }));
-  }
-
-  setSurface(kind: SurfaceKind): void {
-    this.surfaceKind = kind;
-    if (this.body) {
-      this.updateTerrain('other');
-    }
   }
 
   /** Steps what the simulation clock has run since the last call, and returns how many steps that was. */
@@ -462,7 +476,6 @@ export class SpikeWorld {
 
   /** Takes the car's body and contact model out of the world; the car itself, and so its powertrain, stays. */
   private removeBody(): void {
-    this.contact?.dispose?.();
     this.contact = undefined;
     this.contactSteer = 0;
     if (this.body) {
@@ -479,7 +492,7 @@ export class SpikeWorld {
       liftMetres,
       ccd,
     }: { boxes: CarModel['boxes']; placement: ParkedPlacement; liftMetres: number; ccd: boolean },
-  ): SpikeBody {
+  ): MotionBody {
     const { RigidBodyDesc, ColliderDesc } = this.options.api;
     const [x, y, z] = placement.position;
     const turn = sinCosOf(placement.yaw / 2);
@@ -512,9 +525,10 @@ export class SpikeWorld {
   /** Brings the terrain colliders to the window around the car; `cause` names a change made under it. */
   private updateTerrain(cause?: RebuildCause): TerrainUpdate | undefined {
     const centre = this.carPose()!.position;
-    const update = this.terrain.update({ kind: this.surfaceKind, centre, reach: this.reach }, cause);
+    const update = this.terrain.update({ centre, reach: this.reach }, cause);
     if (update) {
-      this.onRebuild?.({ ...update, centre });
+      const { started, collected, built } = this.terrainClock;
+      this.onRebuild?.({ ...update, centre, collectRealMs: collected - started, collidersRealMs: built - collected });
     }
     return update;
   }

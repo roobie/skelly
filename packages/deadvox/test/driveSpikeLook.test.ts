@@ -1,5 +1,10 @@
+import {
+  CENTRE_PIXELS,
+  DriveLook,
+  FREE_LOOK_SPEED,
+  yawRangeAt,
+} from '@skelly/presentation/internal/vehicle/driveLook.ts';
 import { describe, expect, it } from 'vitest';
-import { CENTRE_PIXELS, DriveLook, FREE_LOOK_SPEED, yawRangeAt } from '../src/debug/driveSpike/driveLook.ts';
 
 /** Small enough that every turn below stays inside the pitch limit. */
 const RADIANS_PER_PIXEL = 0.001;

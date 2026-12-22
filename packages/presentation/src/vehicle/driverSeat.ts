@@ -1,5 +1,5 @@
-import type { FigureSeat } from '@skelly/presentation/debug';
 import { Quaternion, Vector3 } from 'three';
+import type { FigureSeat } from '../render/playerFigure.ts';
 import type { Placement } from './poseTrail.ts';
 
 type Vec3 = readonly [number, number, number];
