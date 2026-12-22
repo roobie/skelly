@@ -15,8 +15,14 @@ const JOBS_PAGE_SIZE = 100;
 const timeoutWrapper = /^timeout (?:-k (\d+) )?(\d+) /;
 
 /**
- * Each named step's tighter bound in seconds: its `timeout-minutes`, or the `timeout` wrapper on its command, whose
- * bound runs until its kill after the grace that `-k` gives.
+ * A step's name in the job record: an unnamed command is listed under its first line.
+ * @param {WorkflowStep} step
+ */
+const recordedName = ({ name, run }) => name ?? (run === undefined ? undefined : `Run ${run.split('\n')[0]}`);
+
+/**
+ * Each step's tighter bound in seconds, by its name in the job record: its `timeout-minutes`, or the `timeout`
+ * wrapper on its command, whose bound runs until its kill after the grace that `-k` gives.
  * @param {Workflow} workflow
  * @returns {Map<string, number>}
  */
@@ -24,11 +30,14 @@ export function stepLimits(workflow) {
   /** @type {Map<string, number>} */
   const limits = new Map();
   for (const { steps = [] } of Object.values(workflow.jobs)) {
-    for (const { name, run = '', 'timeout-minutes': minutes } of steps) {
-      if (name !== undefined && typeof minutes === 'number') {
-        const [, grace = '0', duration] = run.match(timeoutWrapper) ?? [];
-        const wrapped = duration === undefined ? Number.POSITIVE_INFINITY : Number(duration) + Number(grace);
-        limits.set(name, Math.min(minutes * 60, wrapped));
+    for (const step of steps) {
+      const { run = '', 'timeout-minutes': minutes } = step;
+      const [, grace = '0', duration] = run.match(timeoutWrapper) ?? [];
+      const wrapped = duration === undefined ? Number.POSITIVE_INFINITY : Number(duration) + Number(grace);
+      const limit = Math.min(typeof minutes === 'number' ? minutes * 60 : Number.POSITIVE_INFINITY, wrapped);
+      const name = recordedName(step);
+      if (name !== undefined && Number.isFinite(limit)) {
+        limits.set(name, limit);
       }
     }
   }
@@ -63,7 +72,7 @@ const escapeCommand = (text) => text.replaceAll('%', '%25').replaceAll('\r', '%0
 
 /** @param {StepShare} share */
 export const formatWarning = (share) =>
-  `::warning title=Browser step near its time limit::${escapeCommand(formatShare(share))}`;
+  `::warning title=Step near its time limit::${escapeCommand(formatShare(share))}`;
 
 /**
  * A step cannot read its own job id, so the job is found by its runner, which serves one job at a time.
