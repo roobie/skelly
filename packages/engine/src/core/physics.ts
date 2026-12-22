@@ -241,6 +241,19 @@ export const bodyOverlapsPieces = (
 export const bodyOverlapsVehicles = (body: Body, vehicles: BoxSolids | undefined, except?: number): boolean =>
   vehicles?.overlaps(boxMin(body), boxMax(body), except) === true;
 
+/**
+ * Whether a vehicle's piece lies on the way from `body` to `ahead`, or where it would stand there. A piece is thinner
+ * than a cell, so the end alone would look past one the body's front has reached.
+ */
+export const vehiclesBetween = (body: Body, ahead: Body, vehicles: VehicleSolids | undefined): boolean =>
+  vehicles !== undefined &&
+  (vehicles.sweep(boxMin(body), boxMax(body), [
+    ahead.pos[0] - body.pos[0],
+    ahead.pos[1] - body.pos[1],
+    ahead.pos[2] - body.pos[2],
+  ]) !== undefined ||
+    bodyOverlapsVehicles(ahead, vehicles));
+
 const terrainHits = (
   body: Body,
   { isSolid, shapeOf, terrainShapeOf, clear, slopes, vehicles }: CollisionContext,

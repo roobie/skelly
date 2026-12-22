@@ -1,11 +1,50 @@
 import type { Registry } from '@skelly/engine/content';
-import { boxSource, type ConvexSource } from '@skelly/engine/internal/core/convexQuery.ts';
+import {
+  boxRelation,
+  boxSource,
+  type ConvexPiece,
+  type ConvexSource,
+  levelAwayFrom,
+  sweepBox,
+  type TurnedBox,
+} from '@skelly/engine/internal/core/convexQuery.ts';
 import { modelBodyParts } from '@skelly/engine/internal/core/modelMass.ts';
+import type { VehicleSolids } from '@skelly/engine/internal/core/vehicleSolids.ts';
 import type { Inventory } from '@skelly/engine/inventory';
 import type { Vec3 } from '@skelly/engine/world';
 import type { MotionStage } from '@skelly/motion/motion';
 import type { ModelBox } from '@skelly/thing-core/schema';
 import { kitModel, registry as kitRegistry } from './stowedKitSupport.ts';
+
+/** A box from two corners, upright and unturned. */
+export const boxOf = (min: Readonly<Vec3>, max: Readonly<Vec3>): TurnedBox => ({
+  centre: min.map((low, axis) => (low + max[axis]!) / 2) as Vec3,
+  half: min.map((low, axis) => (max[axis]! - low) / 2) as Vec3,
+  yaw: 0,
+});
+
+/** The solids a body meets for some pieces, in blocks of one metre, answered by the engine's own box queries. */
+export const solidsOver = (pieces: readonly ConvexPiece[], degrees = 45): VehicleSolids => ({
+  walkableNormalY: Math.cos((degrees * Math.PI) / 180),
+  maxGrade: Math.tan((degrees * Math.PI) / 180),
+  sweep: (min, max, displacement) => {
+    let first: ReturnType<VehicleSolids['sweep']>;
+    for (const piece of pieces) {
+      const outcome = sweepBox(boxOf(min, max), displacement, piece);
+      if (outcome.kind === 'hit' && (first === undefined || outcome.fraction < first.fraction)) {
+        first = {
+          fraction: outcome.fraction,
+          normal: outcome.normal,
+          steep: piece.steep,
+          away: levelAwayFrom(piece, boxOf(min, max).centre),
+        };
+      }
+    }
+    return first;
+  },
+  overlaps: (min, max) => pieces.some((piece) => boxRelation(boxOf(min, max), piece) === 'penetrating'),
+  overlapping: (min, max) => pieces.filter((piece) => boxRelation(boxOf(min, max), piece) === 'penetrating'),
+});
 
 /** The tetrahedron on `at` and the unit points of the three axes, scaled; it has no mirror symmetry, so a reflection shows. */
 export const wedgeAt = (at: Readonly<Vec3>, size: number): ConvexSource => ({

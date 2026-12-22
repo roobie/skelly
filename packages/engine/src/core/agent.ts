@@ -789,12 +789,11 @@ export class AgentController {
       aimDirection &&
       rng.chance(actor.type.agent!.wander.obstacleWanderChance)
     ) {
-      const physics = { ...this.options.physics, stepHeight: this.options.physics.stepHeight + CONTACT_SKIN * 2 };
       const headings = openWanderHeadings({
         body: actor.body,
         intent: aimDirection,
-        isSolid: scratch.isSolid,
-        physics,
+        isSolid: scratch.probeSolid,
+        physics: probePhysics(this.options.physics, scratch),
         blockSize: scratch.blockSize,
       });
       if (headings.length > 0) {
@@ -888,8 +887,8 @@ export class AgentController {
     const around = {
       body: actor.body,
       intent: aimDirection,
-      isSolid: scratch.isSolid,
-      physics: { ...this.options.physics, stepHeight: this.options.physics.stepHeight + CONTACT_SKIN * 2 },
+      isSolid: scratch.probeSolid,
+      physics: probePhysics(this.options.physics, scratch),
       blockSize: scratch.blockSize,
     };
     if (actor.agent!.wayAroundProbeWait <= 0) {
@@ -1022,6 +1021,13 @@ const OBSTACLE_WANDER_ANGLES = [
 /** The slanted headings that still gain ground toward an intent, which an actor held up tries to get past a piece. */
 const OBSTACLE_BYPASS_ANGLES = [Math.PI / 4, -Math.PI / 4] as const;
 const WAY_AROUND_STEPS = 8;
+/** The physics a look along an actor's way moves by: its own step, against what its movement meets. */
+const probePhysics = (physics: PhysicsParams, { probeVehicles }: ActorTickScratch): PhysicsParams => ({
+  ...physics,
+  stepHeight: physics.stepHeight + CONTACT_SKIN * 2,
+  vehicles: probeVehicles,
+});
+
 interface ObstacleProbe {
   body: Body;
   intent: Vec3;
