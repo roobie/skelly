@@ -73,7 +73,7 @@ const planLand = memo((ask, seed) => {
     relief: undefined,
     woodlands: [],
     start: { ask: ask.id, stand: 'door' },
-    asks: [{ ...ask, distance: undefined }],
+    asks: [{ ...ask, chance: undefined, distance: undefined }],
     links: [],
     anchors: [],
     population: { ...scenario.population, roaming: [] },
@@ -104,6 +104,9 @@ const PARITIES: readonly Parity[] = ['as authored or a half turn', 'a quarter tu
 /** The compound of the first seed whose plan stands in a turn of the given parity, found when a case first asks. */
 const turnedBy = (land: Land, ask: CompoundAskDef, parity: Parity) => {
   for (let seed = 1; seed <= SEARCH; seed++) {
+    if (land(ask, seed).composition.absent.includes(ask.id)) {
+      continue;
+    }
     const world = composed(land, ask, seed);
     if (world.record.turn % 2 === PARITIES.indexOf(parity)) {
       return world;
@@ -276,7 +279,7 @@ const opensThrough = (child: Child): boolean => {
  */
 const barriers = (world: World) => {
   const pieces = world.children
-    .filter(({ origin }) => origin.part !== 'building')
+    .filter(({ origin }) => origin.part === 'perimeter' || origin.part === 'gate')
     .map((child) => ({
       child,
       footprint: blockFootprint(child),
@@ -314,6 +317,17 @@ const barriers = (world: World) => {
 
 it('Holdout asks for its large sites as compounds', () => {
   expect(compounds.length, 'the case table below walks every compound Holdout asks for').toBeGreaterThan(0);
+});
+
+sweepGroup('Holdout compounds on each seed', () => {
+  it.each([1, 2, 3, 4])('places every compound seed %s draws, and each one without a chance', (seed) => {
+    const { composition } = composeLayout(seed, registry, scenario);
+    const placed = composition.compounds.map(({ ask }) => ask);
+    expect([...placed, ...composition.absent].sort()).toEqual(compounds.map(({ id }) => id).sort());
+    const always = compounds.filter(({ chance }) => chance === undefined).map(({ id }) => id);
+    expect(always.length, 'some compound stands in every run').toBeGreaterThan(0);
+    expect(placed).toEqual(expect.arrayContaining(always));
+  });
 });
 
 const CASES = compounds.flatMap((ask) => PARITIES.map((parity) => [ask.id, parity, ask] as const));
@@ -513,6 +527,8 @@ describe.each(PRIZES)('$prize', ({ brief }) => {
       return placed ? [{ ask: ask.id, kind: ask.kind, child: null }] : [];
     });
     expect(named, 'the asks that name the prize').toEqual([expect.objectContaining({ kind: 'compound' })]);
+    const holder = compounds.find(({ id }) => id === named[0]!.ask)!;
+    expect(holder.chance, 'no run lacks the site that holds it').toBeUndefined();
   });
 
   it('ranks a tier above any other building of its large site, so it stays the find worth the crossing', () => {

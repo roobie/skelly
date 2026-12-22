@@ -35,6 +35,14 @@
     {
       "kind": "content",
       "path": "wood-lot.json"
+    },
+    {
+      "kind": "content",
+      "path": "industrial-estate.json"
+    },
+    {
+      "kind": "content",
+      "path": "farmstead.json"
     }
   ],
   "id": "skelly.deadvox.scenario.holdout",

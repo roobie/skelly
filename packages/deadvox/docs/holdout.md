@@ -110,8 +110,8 @@ encounter. A few small groups roam the open ground between
 destinations, so a trip is never only a walk. Local encounters do not replace
 waves: the player can choose which PoIs to approach, but waves arrive regardless.
 
-Keep the same landmark kinds across runs while varying their placement, contents and
-approaches. Familiar functions reward learning; changed routes and circumstances keep
+Keep landmark kinds familiar across runs while varying their placement, contents and
+approaches, and which of the lesser large sites a run has. Familiar functions reward learning; changed routes and circumstances keep
 that knowledge from becoming a memorised itinerary. The unique power plant remains a
 landmark rather than a random substitute for another kind of home resource.
 
@@ -139,16 +139,21 @@ its own, and briefed buildings nest by design, as a rural plot holds its house; 
 prizes in them do, and the military complex, asked first, takes its cell first; see
 `mods/skelly.deadvox.scenario.holdout/holdout-site.libsonnet`, `scenario`.
 
-**PROVISIONAL (#2350).** Of the large sites, only the two that hold a great prize are owed to a run. An industrial
-estate or a farmstead may be absent from a run, either or both, and a run may have no construction site, large or small,
-so a large construction yard is never a permanent destination.
+Only the large sites that hold a great prize are owed to a run. The industrial estate and the farmstead are each drawn
+per run, apart from each other, so a run may lack either or both: with no prize to reach, a run without one is only a
+different land to learn. A run may also have no construction site, large or small, so a large construction yard is
+never a permanent destination. What an absent site leaves behind is
+`docs/decisions/0010-composed-sites.md`, "Occasional compounds"; each site's chance is content, see
+`mods/skelly.deadvox.scenario.holdout/holdout-industrial-estate.libsonnet`, `ask`, and
+`mods/skelly.deadvox.scenario.holdout/holdout-farmstead.libsonnet`, `ask`. Neither holds promised stock:
+"Supplies and progression" applies to them as to any destination.
 
 Every large site's plan starts from references, real places and games alike, taken as patterns and
 never as a copy of one base or one level: references make a site plausible, and its play comes from
 choosing which patterns to keep. Each plan gives a sight line to its prize, cover on the way, and more
 than one way in. Its fences, walls and gates come from one kit, so every site closes the same way; see
-`mods/skelly.deadvox.scenario.holdout/holdout-perimeter.libsonnet`, `ring`. The other large sites
-follow #2350. `test/holdoutCompounds.test.ts` proves of every large site that it takes one whole cell,
+`mods/skelly.deadvox.scenario.holdout/holdout-perimeter.libsonnet`, `ring`. The large construction
+yard follows #2350. `test/holdoutCompounds.test.ts` proves of every large site that it takes one whole cell,
 that its perimeter and every inner barrier are shut but for their openings, and that every building's
 entrance is reachable through each gate alone; and of the run that each great prize stands exactly
 once, in its large site, and ranks a tier above any other building there, so the prize stays the

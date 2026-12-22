@@ -38,6 +38,9 @@ local occupants = {
 local beyond(near, full) = { from: 'shelter', curve: [[near, 0], [full, 1], [800, 1]] };
 {
   beyond:: beyond,
+  // The crowd of the fill's row that draws from `from`, as a compound's yard takes it.
+  yardOf(from):: local crowd = [row.occupants for row in $.fill.mix if row.pool == from][0];
+    { count: crowd.count, actors: crowd.actors },
   pools: [
     // The land's two great prizes, the one armoury and the one closed laboratory, stand in its large sites, so this
     // pool holds neither.

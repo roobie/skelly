@@ -218,9 +218,11 @@ how a failure looks, and the review map and its sweep list the two apart.
 
 Whatever needs a compound to stand may not name one with a chance: validation refuses it as the start and as the
 target of a start's switch. A road join may name one, because a join reaches only what was placed. A place ask has no
-chance, because it is the start, a unique landmark or a guaranteed supply. See
+chance, because it is the start, a unique landmark or a guaranteed supply. A look that reviews an occasional site takes
+the chance off, so it shows the site on every seed. See
 `packages/engine/src/core/schema/scenarios.ts`, `CompoundAskSchema`,
-`packages/engine/src/core/composeLayout.ts`, `compoundDrawn` and `compoundTargetIssues`.
+`packages/engine/src/core/composeLayout.ts`, `compoundDrawn` and `compoundTargetIssues`, and
+`mods/skelly.deadvox.scenario.holdout/holdout-looks.ts`, `alwaysThere`.
 
 ## Road networks
 
