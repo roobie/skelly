@@ -167,6 +167,51 @@ describe('a body walking into a vehicle piece', () => {
     expect(boxRelation(boxOfBody(body), wall)).not.toBe('penetrating');
   });
 
+  it('keeps sliding along a slanted face, at the speed along it, when terrain bends its move into that face', () => {
+    // A terrain post the body is just leaving holds the x half of the first step, so the way actually taken runs into
+    // the face sooner than the whole diagonal does, and has to be swept again.
+    const post = (x: number, y: number, z: number): boolean => y < 0 || (x === 1 && z === -1 && y < 3);
+    const along: [number, number] = [Math.cos(Math.PI / 6), Math.sin(Math.PI / 6)];
+    const out: [number, number] = [along[1], -along[0]];
+    const start: Vec3 = [0.65, 0, 0.25];
+    const velocity: [number, number] = [24, 24];
+    const step = [velocity[0] * DT, velocity[1] * DT];
+    /** How far the face stands off the body's nearest corner: less than the step closes. */
+    const gap = 0.05;
+    const nearest = [start[0] - 0.3, start[2] + 0.3];
+    const at = (run: number, back: number, y: number): Vec3 => [
+      nearest[0]! - out[0] * (gap + back) + along[0] * run,
+      y,
+      nearest[1]! - out[1] * (gap + back) + along[1] * run,
+    ];
+    const wall = convexPiece({
+      vertices: [0, 2].flatMap((y) => [at(-1, 0, y), at(8, 0, y), at(8, 2, y), at(-1, 2, y)]),
+      faces: [
+        [0, 1, 2, 3],
+        [4, 7, 6, 5],
+        [0, 4, 5, 1],
+        [1, 5, 6, 2],
+        [2, 6, 7, 3],
+        [3, 7, 4, 0],
+      ],
+    });
+    const onFace = (x: number, z: number): number => x * along[0] + z * along[1];
+    const unwalled = standing(start, true);
+    walk(unwalled, solidsOver([]), { velocity, ticks: 1, terrain: post });
+    expect(unwalled.pos[0] - start[0], 'the post holds the step’s x').toBeLessThan(step[0]!);
+
+    const body = standing(start, true);
+    walk(body, solidsOver([wall]), { velocity, ticks: 1, terrain: post });
+
+    const into = velocity[0] * out[0] + velocity[1] * out[1];
+    expect(into, 'the velocity leans into the face').toBeLessThan(0);
+    expect(body.vel[0]).toBeCloseTo(velocity[0] - into * out[0], 5);
+    expect(body.vel[2]).toBeCloseTo(velocity[1] - into * out[1], 5);
+    const slid = onFace(body.pos[0] - start[0], body.pos[2] - start[2]);
+    expect(slid).toBeGreaterThan(0.99 * onFace(step[0]!, step[1]!));
+    expect(boxRelation(boxOfBody(body), wall)).not.toBe('penetrating');
+  });
+
   it('steps onto a low ledge with a walkable top and stands on it', () => {
     const ledge = block([0, 0, -1], [2, 0.3, 1]);
     const body = standing([-1, 0, 0], true);

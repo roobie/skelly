@@ -1,6 +1,8 @@
 import { actionText } from '@skelly/engine/input';
 import { claimed } from '@skelly/engine/internal/core/capabilities.ts';
-import { bodyOverlapsVehicles } from '@skelly/engine/internal/core/physics.ts';
+import { bodyOverlapsBlock, bodyOverlapsVehicles } from '@skelly/engine/internal/core/physics.ts';
+import { VehicleOccupancy } from '@skelly/engine/internal/core/vehicleOccupancy.ts';
+import { vehiclePartSwing, vehiclePartSwingHulls } from '@skelly/engine/internal/core/vehicleProjection.ts';
 import { Inventory } from '@skelly/engine/inventory';
 import { decodeSave, type SaveSnapshot } from '@skelly/engine/save';
 import { createSession, IDLE, type LeaveOutcome } from '@skelly/engine/session';
@@ -35,6 +37,7 @@ import {
   SEAT_BUILDS,
   SEAT_DOOR,
   SEAT_DOOR_PARTS,
+  SEAT_OBSTACLES,
   shippedBlueprints,
 } from './seatBuildFixtures.ts';
 import { encodeFixture, formatVersion } from './snapshotTestSupport.ts';
@@ -1185,5 +1188,122 @@ describe('a driver who takes the wheel and drives off', () => {
     // The way in is the build's own, so it is saved with it: the same door lets the driver out.
     openSeatDoor(loaded);
     expect(loaded.session.seat.leave()).toBe('left');
+  });
+});
+
+describe('beside another vehicle, what a driver and a door meet is its drawn shape, not the cells it fills', () => {
+  type Fixture = ReturnType<typeof fixture>;
+  /** How far off the axes an obstacle stands, so that no face of it lies along a cell boundary. */
+  const Skew = 0.5;
+  /** A driver seated behind an open door. */
+  const seatedByOpenDoor = (): Fixture => {
+    const f = fixture(undefined, SEAT_BUILDS.doored);
+    if (f.session.seat.sit(f.id) !== 'seated') {
+      throw new Error('The driver did not take the wheel');
+    }
+    f.run();
+    openSeatDoor(f);
+    return f;
+  };
+  const outwardOf = (f: Fixture): Readonly<Vec3> => driverRoute(f.session.inventory.vehicles, f.id).outward;
+  const along = (direction: Readonly<Vec3>, point: Readonly<Vec3>): number =>
+    direction[0] * point[0] + direction[2] * point[2];
+  const isOpen = (f: Fixture): boolean =>
+    f.session.inventory.vehicles.get(f.id)!.fittings.find(({ id }) => id === SEAT_DOOR)!.open === true;
+
+  /**
+   * Parks an obstacle on the floor so that the point of it farthest against `outward` stands `gap` metres beyond
+   * `point`, turned `turn` from facing it with its own x axis; the cells it takes.
+   */
+  const parkBeyond = (
+    f: Fixture,
+    shape: string,
+    { point, outward, gap, turn }: { point: Readonly<Vec3>; outward: Readonly<Vec3>; gap: number; turn: number },
+  ): readonly Readonly<Vec3>[] => {
+    const { vehicles } = f.session.inventory;
+    const id = f.session.inventory.registerVehicle({
+      blueprint: shape,
+      placementKey: 'seated.obstacle',
+      origin: [ORIGIN[0] + 24, ORIGIN[1], ORIGIN[2]],
+      facing: 'n',
+    });
+    const placed = f.parts.hullsOf(id).flatMap(({ vertices }) => vertices);
+    const rotation = turned(Math.atan2(-outward[2], outward[0]) + turn);
+    const posed = placed.map(
+      (vertex) =>
+        [0, 1, 2].map(
+          (row) =>
+            rotation[row * 3]! * vertex[0] + rotation[row * 3 + 1]! * vertex[1] + rotation[row * 3 + 2]! * vertex[2],
+        ) as Vec3,
+    );
+    const [nearest] = posed.toSorted((a, b) => along(outward, a) - along(outward, b));
+    vehicles.carry(id, {
+      pose: {
+        rotation,
+        translation: [
+          point[0] + outward[0] * gap - nearest![0],
+          ORIGIN[1] * blockSize - Math.min(...posed.map((vertex) => vertex[1])),
+          point[2] + outward[2] * gap - nearest![2],
+        ],
+      },
+      moving: false,
+    });
+    f.run(1);
+    return VehicleOccupancy.of(registry, vehicles, blockSize).cellsOf(id);
+  };
+
+  it.each([
+    ['a sloped shape', SEAT_OBSTACLES.sloped, Skew],
+    ['a long box that is not square', SEAT_OBSTACLES.long, Math.PI / 2 + Skew],
+  ])('gets the driver out beside %s, clear of its drawn shape and inside the cells it fills', (_, shape, turn) => {
+    // Where the driver gets out with nothing beside the door, which the obstacle then stands just beyond.
+    const alone = seatedByOpenDoor();
+    const outward = outwardOf(alone);
+    expect(alone.session.seat.leave()).toBe('left');
+    const { pos, halfWidth } = alone.session.body;
+    const reach = halfWidth * (Math.abs(outward[0]) + Math.abs(outward[2]));
+    const side = [0, 1, 2].map((axis) => (pos[axis]! + outward[axis]! * reach) * blockSize) as Vec3;
+
+    const f = seatedByOpenDoor();
+    const cells = parkBeyond(f, shape, { point: side, outward, gap: 0.05, turn });
+    expect(f.session.seat.leave()).toBe('left');
+
+    const { body, pointSolids } = f.session;
+    expect(bodyOverlapsVehicles(body, pointSolids.vehicles), 'in a drawn shape').toBe(false);
+    expect(bodyOverlapsTerrain(body, pointSolids.isSolid), 'in the floor').toBe(false);
+    expect(
+      cells.some((cell) => bodyOverlapsBlock(body, [...cell])),
+      'in a cell the obstacle fills',
+    ).toBe(true);
+  });
+
+  it.each([
+    ['is refused where the drawn shapes meet', -0.2, false],
+    ['opens where only the cells overlapped', 0.05, true],
+  ])('a door’s swing against a parked vehicle %s', (_, gap, opens) => {
+    const f = fixture(undefined, SEAT_BUILDS.doored);
+    expect(f.session.seat.sit(f.id)).toBe('seated');
+    f.run();
+    const { vehicles } = f.session.inventory;
+    const outward = outwardOf(f);
+    const swing = { vehicleId: f.id, fittingId: SEAT_DOOR };
+    const [outermost] = vehiclePartSwingHulls(registry, vehicles, blockSize, swing)
+      .flatMap(({ vertices }) => vertices)
+      .toSorted((a, b) => along(outward, b) - along(outward, a));
+    const cells = parkBeyond(f, SEAT_OBSTACLES.long, {
+      point: outermost!,
+      outward,
+      gap,
+      turn: Math.PI / 2 + Skew,
+    });
+    const taken = new Set(cells.map((cell) => cell.join()));
+    expect(
+      vehiclePartSwing(registry, vehicles, blockSize, swing).some((cell) => taken.has(cell.join())),
+      'the obstacle fills a cell the door swings through',
+    ).toBe(true);
+
+    openSeatDoor(f);
+
+    expect(isOpen(f)).toBe(opens);
   });
 });
