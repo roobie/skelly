@@ -552,13 +552,18 @@ describe('crowd wear', () => {
       crowd.flush();
       return visible().map(({ geometry }) => geometry.instanceCount);
     };
-    // Whether each drawn garment instance is wrapped: its pose bone names a profile row instead of a bone.
-    const wrapped = () =>
+    // Each drawn garment instance's crowd row, and whether it is wrapped: its pose bone names a profile row instead of a
+    // bone.
+    const instances = () =>
       visible().flatMap(({ geometry }) => {
         const { array } = geometry.getAttribute('wearFit');
-        return Array.from({ length: geometry.instanceCount }, (_, n) => array[16 * n + 7]! < 0);
+        return Array.from({ length: geometry.instanceCount }, (_, n) => ({
+          row: array[16 * n + 3]!,
+          wrapped: array[16 * n + 7]! < 0,
+        }));
       });
-    return { crowd, inventory, item, available, models, equip, draws, wrapped };
+    const wrapped = () => instances().map((instance) => instance.wrapped);
+    return { crowd, inventory, item, available, models, equip, draws, instances, wrapped };
   };
 
   it('draws one shared look for distinct owners on different seed bodies', () => {
@@ -621,37 +626,43 @@ describe('crowd wear', () => {
     expect(frames.at(-1)!.wrapped).toEqual([true]);
   });
 
-  it('keeps a part wrapped while its new look loads and is fitted', () => {
+  it('keeps a part wrapped while its new look loads and is fitted, and draws a wearer equipped meanwhile once it loads', () => {
     const entry = { ...segment, overTorso: { fixture: overModel } };
-    const { crowd, inventory, item, available, models, draws, wrapped } = setup(wrappedFit, [entry], slowClock());
+    const { crowd, inventory, item, available, models, draws, instances } = setup(wrappedFit, [entry], slowClock());
     const body = figureBody(1, 0.2);
     const garment = inventory.create(item.id);
-    // Whether each drawn instance is wrapped, frame by frame, until a frame finds no fitting left to do.
+    // Whether each row's drawn instances are wrapped, frame by frame, until a frame finds no fitting left to do.
     const settle = () => {
-      const drawn: boolean[][] = [];
+      const drawn: ReturnType<typeof instances>[] = [];
       let before: number;
       do {
         before = crowd.completed;
         draws();
-        drawn.push(wrapped());
+        drawn.push(instances());
       } while (crowd.completed > before);
-      return drawn;
+      return (row: number) =>
+        drawn.map((frame) => frame.flatMap((instance) => (instance.row === row ? [instance.wrapped] : [])));
     };
     crowd.sync(0, body, { [layer]: garment, torso: inventory.create(underItem.id) });
-    expect(settle().at(-1)).toEqual([true]);
+    expect(settle()(0).at(-1)).toEqual([true]);
     // The under-layer comes off, so the garment's entry draws its own model in place of the one over the layer; that
-    // model is still loading.
+    // model is still loading. A second wearer puts on the garment meanwhile, with nothing yet to draw.
     available.delete(segment.model);
     const bare = { [layer]: garment };
+    const [newcomer, newcomerWorn] = [figureBody(2, 0.2), { [layer]: inventory.create(item.id) }];
     crowd.sync(0, body, bare);
+    crowd.sync(1, newcomer, newcomerWorn);
     const loading = settle();
-    expect(loading).toEqual(loading.map(() => [true]));
+    expect(loading(0)).toEqual(loading(0).map(() => [true]));
+    expect(loading(1)).toEqual(loading(1).map(() => []));
     available.add(segment.model);
     Object.assign(models, { version: models.version + 1 });
     crowd.sync(0, body, bare);
+    crowd.sync(1, newcomer, newcomerWorn);
     const changing = settle();
-    expect(changing.length).toBeGreaterThan(2);
-    expect(changing).toEqual(changing.map(() => [true]));
+    expect(changing(0).length).toBeGreaterThan(2);
+    expect(changing(0)).toEqual(changing(0).map(() => [true]));
+    expect(changing(1).map((frame) => frame.length)).toEqual(changing(1).map(() => 1));
   });
 
   it('keeps a look’s split faces when its last wearer leaves', () => {
