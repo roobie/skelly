@@ -279,8 +279,9 @@ attention. A switch box that only its cable joins to a grid is that switch, and 
 paired to it. The cable carries the power and the remote carries the choice, so neither alone turns a distant machine
 on, and pairing keeps a remote from working every appliance that shares a grid. A remote pairs one box and a box one
 remote. Out of range a press does nothing but click, which is why the held remote can show whether its box is in
-range. An intact line carries switch intent even in a blackout. Only a supplied consumer sounds, so audio and horde
-hearing stop together on shedding or a power cut and resume if the switch was left on. See
+range. A press goes from the remote to its box, never along the cable, and needs no supply, so the switch can be set
+with the box unplugged or in a blackout. Only a supplied consumer sounds, so audio and horde hearing stop together on
+shedding or a power cut and resume if the switch was left on. See
 `packages/engine/src/core/sitePower.ts`, `SitePower.remoteTarget` and `SitePower.sounds`.
 
 ## Links and state
