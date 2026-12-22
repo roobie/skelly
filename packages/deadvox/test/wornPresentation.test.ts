@@ -546,7 +546,8 @@ describe('crowd wear', () => {
         crowdFit: { [segment.frame]: worn },
       }),
     });
-    const crowd = new CrowdWorn({ inventory, models: library().models }, new DataTexture(), now);
+    const { available, models } = library();
+    const crowd = new CrowdWorn({ inventory, models }, new DataTexture(), now);
     const equip = (row: number, body: FitBody) => crowd.sync(row, body, { [layer]: inventory.create(item.id) });
     const visible = () =>
       crowd.group.children.flatMap((child) =>
@@ -562,7 +563,7 @@ describe('crowd wear', () => {
         const { array } = geometry.getAttribute('wearFit');
         return Array.from({ length: geometry.instanceCount }, (_, n) => array[16 * n + 7]! < 0);
       });
-    return { crowd, inventory, item, equip, draws, wrapped };
+    return { crowd, inventory, item, available, models, equip, draws, wrapped };
   };
 
   it('draws one shared look for distinct owners on different seed bodies', () => {
@@ -609,7 +610,7 @@ describe('crowd wear', () => {
     };
   };
 
-  it('spreads the fitting of a new wearer over frames and then wraps it', () => {
+  it('spreads the fitting of a new wearer over frames, drawing its box fit from the first until it wraps', () => {
     const { crowd, equip, draws, wrapped } = setup(wrappedFit, [segment], slowClock());
     equip(0, figureBody(1, 0.2));
     const frames: { steps: number; wrapped: boolean[] }[] = [];
@@ -620,36 +621,42 @@ describe('crowd wear', () => {
     } while (frames.at(-1)!.steps > 0);
     expect(frames.length).toBeGreaterThan(2);
     expect(frames.slice(0, -1).map(({ steps }) => steps)).toEqual(frames.slice(0, -1).map(() => 1));
+    expect(frames.map((frame) => frame.wrapped.length)).toEqual(frames.map(() => 1));
     expect(frames[0]!.wrapped).toEqual([false]);
     expect(frames.at(-1)!.wrapped).toEqual([true]);
   });
 
-  it('draws a new wearer dressed from its first frame and never drops a part while its look changes', () => {
+  it('keeps a part wrapped while its new look loads and is fitted', () => {
     const entry = { ...segment, overTorso: { fixture: overModel } };
-    const { crowd, inventory, item, draws, wrapped } = setup(wrappedFit, [entry], slowClock());
+    const { crowd, inventory, item, available, models, draws, wrapped } = setup(wrappedFit, [entry], slowClock());
     const body = figureBody(1, 0.2);
     const garment = inventory.create(item.id);
-    // What each frame draws until one finds no fitting left to do.
+    // Whether each drawn instance is wrapped, frame by frame, until a frame finds no fitting left to do.
     const settle = () => {
-      const drawn: number[][] = [];
+      const drawn: boolean[][] = [];
       let before: number;
       do {
         before = crowd.completed;
-        drawn.push(draws());
+        draws();
+        drawn.push(wrapped());
       } while (crowd.completed > before);
       return drawn;
     };
     crowd.sync(0, body, { [layer]: garment, torso: inventory.create(underItem.id) });
-    const arriving = settle();
-    expect(arriving.length).toBeGreaterThan(2);
-    expect(arriving).toEqual(arriving.map(() => [1]));
-    expect(wrapped()).toEqual([true]);
-    // The under-layer comes off, so the garment's entry draws its own model in place of the one over the layer.
-    crowd.sync(0, body, { [layer]: garment });
+    expect(settle().at(-1)).toEqual([true]);
+    // The under-layer comes off, so the garment's entry draws its own model in place of the one over the layer; that
+    // model is still loading.
+    available.delete(segment.model);
+    const bare = { [layer]: garment };
+    crowd.sync(0, body, bare);
+    const loading = settle();
+    expect(loading).toEqual(loading.map(() => [true]));
+    available.add(segment.model);
+    Object.assign(models, { version: models.version + 1 });
+    crowd.sync(0, body, bare);
     const changing = settle();
     expect(changing.length).toBeGreaterThan(2);
-    expect(changing).toEqual(changing.map(() => [1]));
-    expect(wrapped()).toEqual([true]);
+    expect(changing).toEqual(changing.map(() => [true]));
   });
 
   it('keeps a look’s split faces when its last wearer leaves', () => {

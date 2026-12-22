@@ -76,12 +76,16 @@ interface Batch {
   dirty: boolean;
 }
 type Drawn = ReturnType<typeof wornEntries>[number];
-/** A part to draw, with its finished fit, or without one while its wrap is still being worked out. */
+/**
+ * A part to draw, with its finished fit, or without one while its wrap is still being worked out or, when `loading`,
+ * while its models are.
+ */
 interface Part {
   readonly place: string;
   readonly drawn: Drawn;
   readonly fit: CrowdFit;
   readonly fitted?: FittedPart;
+  readonly loading?: true;
 }
 
 /**
@@ -426,19 +430,26 @@ export class CrowdWorn {
         if (!fit) {
           return [];
         }
-        const missing = neededModels(drawn, fit).filter((id) => !models.has(id));
-        pending.push(...missing);
-        if (missing.length > 0) {
-          return [];
-        }
         const spot = JSON.stringify([slot, drawn.entry.frame]);
         const nth = places.get(spot) ?? 0;
         places.set(spot, nth + 1);
-        return this.settle(carried, body, { place: `${spot}${nth}`, drawn, fit }, waiting);
+        const part = { place: `${spot}${nth}`, drawn, fit };
+        const missing = neededModels(drawn, fit).filter((id) => !models.has(id));
+        pending.push(...missing);
+        if (missing.length > 0) {
+          return [{ ...part, loading: true }];
+        }
+        return this.settle(carried, body, part, waiting);
       });
     });
     const key = JSON.stringify(
-      parts.map(({ place, drawn, fitted }) => [place, drawn.entry, drawn.look.key, fitted !== undefined]),
+      parts.map(({ place, drawn, fitted, loading }) => [
+        place,
+        drawn.entry,
+        drawn.look.key,
+        fitted !== undefined,
+        loading === true,
+      ]),
     );
     const prepared: Wearer['prepared'] = new Map();
     const stamp = { version: inventory.version, modelVersion: models.version, pending, waiting, prepared };
@@ -456,7 +467,7 @@ export class CrowdWorn {
       const instance = kept.get(part.place);
       if (instance) {
         this.wear(wearer, instance, body);
-      } else {
+      } else if (!part.loading) {
         this.dress(wearer, row, body, part);
       }
     }
@@ -481,8 +492,8 @@ export class CrowdWorn {
     return [part];
   }
 
-  // A part still being fitted keeps what was drawn in its place, so no frame shows it missing. The kept instances leave
-  // their old wearer, so freeing it keeps their profile rows.
+  // A part whose models are loading or that is still being fitted keeps what was drawn in its place, so no frame shows
+  // it missing. The kept instances leave their old wearer, so freeing it keeps their profile rows.
   private keep(carried: Wearer | undefined, parts: readonly Part[]) {
     const shown = new Map((carried?.instances ?? []).map((instance) => [instance.place, instance]));
     const kept = new Map(
