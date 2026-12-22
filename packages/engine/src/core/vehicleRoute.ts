@@ -27,8 +27,23 @@ export interface RouteOpening {
   readonly hatch: boolean;
 }
 
+/** A horizontal direction to get away from an opening by. */
+export interface RouteSide {
+  /** The horizontal unit direction a body leaves by; zero where the opening has none. */
+  readonly outward: Readonly<Vec3>;
+  /** The horizontal unit direction across `outward`. */
+  readonly span: Readonly<Vec3>;
+  /** Half the passage's length along `span`: how far from its middle a body may leave it. */
+  readonly halfSpan: number;
+}
+
 /** How a body passes between a seat and the outside, in the build's frame and in the world where it stands now. */
 export interface SeatRoute {
+  /**
+   * The horizontal unit direction the outermost opening is authored to be left by, which is where a body gets in from;
+   * zero where it has none.
+   */
+  readonly outward: Readonly<Vec3>;
   /** The build the route belongs to. */
   readonly vehicleId: number;
   /** The openings passed, outermost first. */
@@ -37,12 +52,16 @@ export interface SeatRoute {
   readonly passage: ModelBox;
   /** The middle of `passage`. */
   readonly centre: Readonly<Vec3>;
-  /** The horizontal unit direction a body leaves by. */
-  readonly outward: Readonly<Vec3>;
-  /** The horizontal unit direction across `outward`. */
-  readonly span: Readonly<Vec3>;
-  /** Half the passage's length along `span`: how far from its middle a body may leave it. */
-  readonly halfSpan: number;
+  /**
+   * The outermost opening faces more up or down than sideways: a body leaving by it climbs out, or drops out, and crosses
+   * the build to its edge.
+   */
+  readonly overOrUnder: boolean;
+  /**
+   * The sides a body may get out by: the one the opening faces; where it faces up or down, the step-off direction a hatch
+   * is authored with, or any side of a door.
+   */
+  readonly sides: readonly RouteSide[];
 }
 
 /** Why a seat has no route: it is not there, or content gives it no way in that the build still has whole. */
@@ -143,19 +162,36 @@ export const seatRoute = (
   }
   const frame = buildFramePose(vehicles, blockSize, vehicleId);
   const passage = volumeBounds(frame, outermost.volume);
-  const [x, , z] = turnedBy(frame, outermost.leaveBy);
-  const length = Math.hypot(x, z);
-  const outward: Vec3 = [x / length, 0, z / length];
-  const span: Vec3 = [outward[2], 0, -outward[0]];
   const size = (axis: 0 | 2): number => passage.max[axis] - passage.min[axis];
+  const level = ([x, , z]: Readonly<Vec3>): Vec3 => {
+    const length = Math.hypot(x, z);
+    // A direction straight up or down has no horizontal part to leave by.
+    return length > 0 ? [x / length, 0, z / length] : [0, 0, 0];
+  };
+  const sideTowards = (toward: Readonly<Vec3>): RouteSide => {
+    const outward = level(toward);
+    const span: Vec3 = [outward[2], 0, -outward[0]];
+    return { outward, span, halfSpan: (Math.abs(span[0]) * size(0) + Math.abs(span[2]) * size(2)) / 2 };
+  };
+  const leaveBy = turnedBy(frame, outermost.leaveBy);
+  // Where the opening itself faces, which a hatch's step-off direction does not say.
+  const [facing, openingUp, openingAcross] = outermost.volume.axes.map((axis) => turnedBy(frame, axis));
+  const steep = ([x, y, z]: Readonly<Vec3>): boolean => Math.abs(y) > Math.hypot(x, z);
+  const overOrUnder = steep(facing!);
+  const reversed = ([a, b, c]: Readonly<Vec3>): Vec3 => [-a, -b, -c];
+  // A steep opening's up and third axes lie near level, so either way along each is a side.
+  const sidesOfSteep = (): RouteSide[] =>
+    outermost.hatch && !steep(leaveBy)
+      ? [sideTowards(leaveBy)]
+      : [openingUp!, reversed(openingUp!), openingAcross!, reversed(openingAcross!)].map(sideTowards);
   return {
     vehicleId,
     openings: (openings as PlacedOpening[]).map(({ volume, closures, hatch }) => ({ volume, closures, hatch })),
     passage,
     centre: [0, 1, 2].map((axis) => (passage.min[axis]! + passage.max[axis]!) / 2) as unknown as Vec3,
-    outward,
-    span,
-    halfSpan: (Math.abs(span[0]) * size(0) + Math.abs(span[2]) * size(2)) / 2,
+    overOrUnder,
+    sides: overOrUnder ? sidesOfSteep() : [sideTowards(facing!)],
+    outward: level(leaveBy),
   };
 };
 

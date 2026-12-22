@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { writeHash } from '../../src/hashState.ts';
+import { minimumViewRadiusM } from './gameUrl.mjs';
 
 /** @import { Page } from 'playwright' */
 /**
@@ -123,7 +124,7 @@ const startupContentPacks = async (page, url) => {
  * @param {(queryAndHash: string) => string} urlFor
  */
 export const assertOptInModIdentity = async (page, urlFor) => {
-  const hash = { seed: 1, radius: 64, post: false, sunshadow: false, torchshadow: false };
+  const hash = { seed: 1, radius: minimumViewRadiusM, post: false, sunshadow: false, torchshadow: false };
   const selected = await startupContentPacks(
     page,
     urlFor(`mods=${OPT_IN_MOD}&save-test=1#${writeHash({ ...hash, debug: true, save: true })}`),

@@ -338,6 +338,7 @@ describe('craft catalogue', () => {
       dispatch,
       notice: vi.fn(),
       sites: housingSites(session),
+      details: vi.fn(),
       pickSpot: vi.fn(),
     });
     const query = () => root.querySelector<HTMLInputElement>('.craft-query')!;

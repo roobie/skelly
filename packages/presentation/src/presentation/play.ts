@@ -244,6 +244,7 @@ import { contentLookup, type SaveController } from '../ui/saveController.ts';
 import { type TankPourMenu, tankPourMenu, vehicleHeldEntries, vehiclePartHintLine } from '../ui/vehicleActions.ts';
 import { type TankPourSource, tankPourActions, vehicleInspectionViewModel } from '../ui/vehicleInspection.ts';
 import { showWin } from '../ui/win.ts';
+import type { WorkTarget } from '../ui/workSite.ts';
 import { mountWorldLoading } from '../ui/worldLoading.ts';
 import { GameAudio, type VehicleVoiceFeed, type WorldLoop } from './audio.ts';
 import { BackquoteOrbitGesture } from './backquoteOrbitGesture.ts';
@@ -1795,18 +1796,23 @@ const startPlayWith = (
   screen = new InventoryScreen(inventoryPanel, inventory, () => queue, hooks);
 
   // Render-free play has no pictures, so the target keeps its name and rows without a second rendering path.
-  const worldTargetView = () =>
-    view.pictures
-      ? {
-          pictures: view.pictures,
-          depiction: (entity: BlockEntity) => view.pieceDepiction(entity, entities.defOf(entity)),
-          frame: (entity: BlockEntity) => housingFrame(entity, entities.defOf(entity), s),
-        }
-      : undefined;
+  const worldTargetView = () => {
+    if (!view.pictures) {
+      return;
+    }
+    // Every target this screen is opened on is a piece.
+    const piece = (target: WorkTarget) => entities.byUid(target.uid)!;
+    return {
+      pictures: view.pictures,
+      depiction: (target: WorkTarget) => view.pieceDepiction(piece(target), entities.defOf(piece(target))),
+      frame: (target: WorkTarget) => housingFrame(piece(target), entities.defOf(piece(target)), s),
+    };
+  };
   craftPanel = mountCraftPanel($('crafting'), session, {
     notice: (text) => showRefusal(text, sim.time),
     dispatch: router.dispatchScreenCommand,
     sites: housingSites(session),
+    details: (itemUid) => screen.showDetails(itemUid),
     targetView: worldTargetView(),
     pickSpot: (recipeId) => enterPlacementPicking(recipeId),
   });

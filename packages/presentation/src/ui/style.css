@@ -2125,6 +2125,16 @@ body.inventory-open:is(.inventory-tab-crafting, .inventory-tab-repair) #crafting
   grid-row: 1 / span 2;
   font-weight: bold;
 }
+.craft-others {
+  margin: 0 0 calc(var(--ui-spacing) * 0.75rem);
+}
+.craft-others > summary {
+  cursor: pointer;
+  margin-bottom: calc(var(--ui-spacing) * 0.375rem);
+}
+.craft-part-details {
+  text-decoration: underline;
+}
 .craft-strip-slot {
   font-weight: bold;
 }
