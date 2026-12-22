@@ -23,6 +23,7 @@ import {
   invertPose,
   poseBox,
   type RigidPose,
+  samePose,
   sweepClocks,
 } from './vehiclePose.ts';
 
@@ -242,19 +243,65 @@ interface VehicleRig {
   readonly carried: RigidPose | undefined;
 }
 
-/** Each of the build's fittings with its part's model, collision and capabilities resolved. */
-export const placedFittings = (registry: Registry, vehicle: VehicleInstance): readonly PlacedFitting[] =>
-  vehicle.fittings.map((fitting) =>
-    placeFitting(registry, {
+type Fitting = VehicleInstance['fittings'][number];
+
+/** A fitting's own pieces where they were last wanted: in world metres, for the stance its build then had. */
+interface WorldPieces {
+  readonly frame: VehicleFittingTransform;
+  readonly carried: RigidPose | undefined;
+  readonly pose: RigidPose;
+  readonly pieces: ConvexPiece[];
+}
+
+/**
+ * A fitting's shape, worked out once for every reader of its build. A rebuild keeps the objects of the fittings it
+ * leaves alone, so only what it changed is worked out again, and an ended build's shapes go with its fittings. A part's
+ * `type` and `cargo` are changed in place, so they are compared on every read. Kit is left out: what a slot holds changes
+ * in place, down to what it weighs.
+ *
+ * What depends on the build's place (`world`) is held apart from what does not, so a driven build keeps the latter.
+ */
+interface FittingShape {
+  readonly registry: Registry;
+  readonly item: Item;
+  readonly type: string;
+  readonly cargo: Item['cargo'];
+  readonly placed: PlacedFitting;
+  /** Its own collision in the vehicle frame, at the pose it was last wanted in. */
+  held?: { readonly pose: RigidPose; readonly boxes: readonly ModelBox[]; readonly pieces: readonly ConvexSource[] };
+  world?: WorldPieces;
+}
+
+const shapes = new WeakMap<Fitting, FittingShape>();
+
+const shapeOf = (registry: Registry, fitting: Fitting): FittingShape => {
+  const { item } = fitting;
+  const known = shapes.get(fitting);
+  if (known?.registry === registry && known.item === item && known.type === item.type && known.cargo === item.cargo) {
+    return known;
+  }
+  const shape: FittingShape = {
+    registry,
+    item,
+    type: item.type,
+    cargo: item.cargo,
+    placed: placeFitting(registry, {
       id: fitting.id,
       at: fitting.at,
       ...(fitting.mirror ? { mirror: true } : {}),
       supportedBy: fitting.supportedBy,
       ...(fitting.drive ? { drive: fitting.drive } : {}),
-      part: fitting.item.type,
-      ...(fitting.item.cargo ? { cargo: fitting.item.cargo } : {}),
+      part: item.type,
+      ...(item.cargo ? { cargo: item.cargo } : {}),
     }),
-  );
+  };
+  shapes.set(fitting, shape);
+  return shape;
+};
+
+/** Each of the build's fittings with its part's model, collision and capabilities resolved. */
+export const placedFittings = (registry: Registry, vehicle: VehicleInstance): readonly PlacedFitting[] =>
+  vehicle.fittings.map((fitting) => shapeOf(registry, fitting).placed);
 
 /** The build as one rigid body at rest, as it stands now: its fittings and the kit stowed in them. */
 export const assembledBuild = (registry: Registry, vehicle: VehicleInstance): AssembledVehicle =>
@@ -287,6 +334,22 @@ interface PartClock {
 /** Where a fitting stands as saved: shut or at its stop. */
 export const savedClock = ({ open }: Pick<VehicleInstance['fittings'][number], 'open'>): number => (open ? 1 : 0);
 
+/** A fitting's own collision in the vehicle frame with its part at `pose`. */
+const heldShape = (shape: FittingShape, pose: RigidPose): NonNullable<FittingShape['held']> => {
+  if (!(shape.held && samePose(shape.held.pose, pose))) {
+    const { collision, pieces } = shape.placed;
+    shape.held = {
+      pose,
+      boxes: collision.map((box) => poseBox(pose, box)),
+      pieces: posedSources(pieces, pose),
+    };
+  }
+  return shape.held;
+};
+
+const posedSources = (pieces: readonly ConvexSource[], pose: RigidPose): ConvexSource[] =>
+  pieces.map((piece) => transformSource(piece, (vertex) => applyPose(pose, vertex)));
+
 /** A fitting's own collision, and the kit stowed in it, in the vehicle frame. */
 export interface PartBoxes {
   readonly boxes: readonly ModelBox[];
@@ -314,17 +377,17 @@ export const livePartBoxes = (
   const rig = rigVehicle(registry, vehicle, 1);
   const poses = posesOf(rig, clocks);
   return new Map(
-    rig.placed.map(({ id, collision }, index) => {
-      const at = (box: ModelBox): ModelBox => poseBox(poses.get(id)!, box);
-      const kit = rig.stowed[index]!.flatMap((stowed) => stowed.collision);
+    vehicle.fittings.map((fitting, index) => {
+      const pose = poses.get(fitting.id)!;
+      const own = heldShape(shapeOf(registry, fitting), pose);
+      const kit = rig.stowed[index]!;
       return [
-        id,
+        fitting.id,
         {
-          boxes: collision.map(at),
-          kit: kit.map(at),
-          pieces: heldPiecesOf(rig, index).map((piece) =>
-            transformSource(piece, (vertex) => applyPose(poses.get(id)!, vertex)),
-          ),
+          boxes: own.boxes,
+          kit: kit.flatMap(({ collision }) => collision.map((box) => poseBox(pose, box))),
+          pieces:
+            kit.length === 0 ? own.pieces : [...own.pieces, ...kit.flatMap(({ pieces }) => posedSources(pieces, pose))],
         },
       ] as const;
     }),
@@ -387,6 +450,27 @@ const lazyHulls = (rig: VehicleRig, pieces: readonly ConvexSource[], pose: Rigid
   };
 };
 
+const sameStance = (held: WorldPieces, { frame, carried }: VehicleRig, pose: RigidPose): boolean =>
+  held.frame.yaw === frame.yaw &&
+  held.frame.position.every((value, axis) => value === frame.position[axis]) &&
+  (held.carried && carried ? samePose(held.carried, carried) : held.carried === carried) &&
+  samePose(held.pose, pose);
+
+/** `lazyHulls` of a fitting's own pieces, kept while its build's stance and its pose are what they were. */
+const lazyOwnHulls = (rig: VehicleRig, shape: FittingShape, pose: RigidPose): (() => ConvexPiece[]) => {
+  let made: ConvexPiece[] | undefined;
+  return () => {
+    if (!made) {
+      if (!(shape.world && sameStance(shape.world, rig, pose))) {
+        const { frame, carried } = rig;
+        shape.world = { frame, carried, pose, pieces: worldHulls(rig, shape.placed.pieces, pose) };
+      }
+      made = shape.world.pieces;
+    }
+    return made;
+  };
+};
+
 /** A fitting's own collision and its kit's, in the vehicle frame with the part at rest: what moves with the part. */
 const heldBy = ({ placed, stowed }: VehicleRig, index: number): readonly ModelBox[] => [
   ...placed[index]!.collision,
@@ -410,7 +494,7 @@ const partsOfRig = (registry: Registry, vehicleId: number, rig: VehicleRig): rea
   return vehicle.fittings.map((fitting, index) => {
     const pose = poses.get(fitting.id)!;
     const moved = inWorld(toWorld, pose);
-    const hulls = lazyHulls(rig, rig.placed[index]!.pieces, pose);
+    const hulls = lazyOwnHulls(rig, shapeOf(registry, fitting), pose);
     return {
       vehicleId,
       fittingId: fitting.id,

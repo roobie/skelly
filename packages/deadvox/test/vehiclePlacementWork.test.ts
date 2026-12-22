@@ -384,7 +384,8 @@ describe('placement-carrying vehicle commands', () => {
     const { runtime, registry, inventory, hatchback, pickup, part, payload } = fixture();
     const owner = (expected: 'vehicle' | 'pile', vehicleId?: number) => {
       const state = capture(runtime);
-      const matches = [...savedItemTree(state.character.inventory, state.world.vehicles)].filter(
+      // Read from the live builds, since an untouched one is saved without its parts.
+      const matches = [...savedItemTree(state.character.inventory, inventory.vehicles.snapshotState())].filter(
         ({ item }) => item.uid === part.uid,
       );
       expect(matches).toHaveLength(1);

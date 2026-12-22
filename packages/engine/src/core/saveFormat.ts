@@ -32,7 +32,7 @@ import type { SaveSnapshot } from './saveState.ts';
 import { assertScenarioRun } from './scenarioRun.ts';
 import { SKILL_LEVEL_LEGENDARY, SKILL_LEVEL_MIN } from './skillLevels.ts';
 import { freezeSnapshot } from './snapshotData.ts';
-import { assertVehicleState, type VehicleInstancesState } from './vehicleInstances.ts';
+import { assertSavedVehicleState, type SavedVehiclesState } from './vehicleInstances.ts';
 import type { SavedChunk, SavedColumn } from './world.ts';
 import { regionIndex, WORLD_REGION_METRES } from './worldRegion.ts';
 
@@ -131,7 +131,7 @@ interface EncodedChunk extends SavedChunk {
 }
 
 interface Region {
-  vehicles: { order: number; id: number; vehicle: VehicleInstancesState['instances'][number]['vehicle'] }[];
+  vehicles: { order: number; id: number; vehicle: SavedVehiclesState['instances'][number]['vehicle'] }[];
   chunks: EncodedChunk[];
   actors: { order: number; id: number; actor: ActorState }[];
   entities: { order: number; entity: BlockEntityState }[];
@@ -738,8 +738,19 @@ const vehicleSchema = obj({
   placementKey: str({ nonEmpty: true }),
   origin: vec3,
   facing: enumeration(['n', 'e', 's', 'w']),
-  sites: arr(obj(vehiclePlacementFields)),
-  fittings: arr(obj({ ...vehiclePlacementFields, open: opt(enumeration([true])), item: lazy(() => itemSchema) })),
+  factory: opt(
+    obj({
+      firstUid: positiveInt,
+      absent: opt(arr(str({ id: true }))),
+      // As authored wear is bounded (`schema/layouts.ts`, `FixtureWear`): a part's condition is what it leaves.
+      wear: opt(record(num({ min: 0, max: 1 - Number.EPSILON }))),
+      liquids: opt(record(obj({ liquid: str({ id: true }), volumeMicrolitres: nonNegativeInt }))),
+      open: opt(arr(str({ id: true }))),
+    }),
+  ),
+  // Which of these two a build carries follows its form, which `assertSavedVehicleState` checks.
+  sites: opt(arr(obj(vehiclePlacementFields))),
+  fittings: opt(arr(obj({ ...vehiclePlacementFields, open: opt(enumeration([true])), item: lazy(() => itemSchema) }))),
 });
 const partSwingsSchema = arr(
   obj({
@@ -1991,7 +2002,7 @@ function validateWire(wire: WirePayload, lookup?: SaveContentLookup): SaveSnapsh
   for (const { actor: savedActor } of snapshot.world.actors.actors) {
     assertMemberKeys(savedActor.attributeMembers, Object.keys(savedActor.attributes), 'actor attributes');
   }
-  assertVehicleState(snapshot.world.vehicles);
+  assertSavedVehicleState(snapshot.world.vehicles);
   validateSavedColumns(snapshot.world.columns);
   assertAimState(snapshot.character.aim);
   assertAimWobbleNoiseState(snapshot.character.aim.wobbleNoise);
@@ -2044,14 +2055,25 @@ function assertMemberKeys(members: readonly string[], keys: readonly string[], l
   }
 }
 
-function validateWorkItems(tree: readonly { item: ItemState }[], itemsByUid: ReadonlyMap<number, ItemState>): void {
+/**
+ * A snapshot's parts are not all in it while a build is saved without them, so a reference that finds nothing may
+ * point into one. It is refused by the load instead, which checks the whole again (`assertPartReferences`).
+ */
+const partsHidden = ({ world }: SaveSnapshot): boolean =>
+  world.vehicles.instances.some(({ vehicle }) => !vehicle.fittings);
+
+function validateWorkItems(
+  tree: readonly { item: ItemState }[],
+  itemsByUid: ReadonlyMap<number, ItemState>,
+  hidden: boolean,
+): void {
   for (const { item } of tree) {
     if (item.work && item.work.elapsed > item.work.duration) {
       throw new Error('Invalid craft work payload');
     }
     if (item.work?.repairTarget?.kind === 'item') {
       const target = itemsByUid.get(item.work.repairTarget.uid);
-      if (!target || target.uid === item.uid || target.count !== 1) {
+      if (target ? target.uid === item.uid || target.count !== 1 : !hidden) {
         throw new Error('Missing repair target');
       }
     }
@@ -2061,7 +2083,7 @@ function validateWorkItems(tree: readonly { item: ItemState }[], itemsByUid: Rea
 function ownsLongActionItem(
   job: SaveSnapshot['character']['longAction']['job'],
   tree: readonly { item: ItemState }[],
-  vehicles: VehicleInstancesState,
+  vehicles: SavedVehiclesState,
 ): boolean {
   if (job?.jobType === 'craft') {
     return tree.some(({ item }) => item.uid === job.workUid && item.work !== undefined);
@@ -2077,7 +2099,7 @@ function ownsLongActionItem(
   }
   if (job?.jobType === 'vehicleWork') {
     const vehicle = vehicles.instances.find(({ id }) => id === job.vehicleId)?.vehicle;
-    const fitting = vehicle?.fittings.find(({ id }) => id === job.fittingId);
+    const fitting = vehicle?.fittings?.find(({ id }) => id === job.fittingId);
     const item = tree.find(({ item: candidate }) => candidate.uid === job.itemUid)?.item;
     return job.kind === 'remove' ? fitting?.item.uid === job.itemUid : item !== undefined && fitting === undefined;
   }
@@ -2107,11 +2129,22 @@ function validateSeatReference(snapshot: SaveSnapshot): void {
   if (
     seat &&
     !snapshot.world.vehicles.instances.some(
-      ({ id, vehicle }) => id === seat.vehicleId && vehicle.fittings.some((fitting) => fitting.id === seat.fittingId),
+      ({ id, vehicle }) =>
+        id === seat.vehicleId && (vehicle.fittings?.some((fitting) => fitting.id === seat.fittingId) ?? true),
     )
   ) {
     throw new Error('Missing occupied seat');
   }
+}
+
+function missingJobItem(job: SaveSnapshot['character']['longAction']['job']): string {
+  if (job?.jobType === 'reading') {
+    return 'Missing reading book';
+  }
+  if (job && isStrikeJob(job.jobType)) {
+    return 'Missing striking tool';
+  }
+  return job?.jobType === 'treatment' ? 'Missing treatment item' : 'Missing craft work item';
 }
 
 function validateActionReferences(snapshot: SaveSnapshot): void {
@@ -2129,17 +2162,10 @@ function validateActionReferences(snapshot: SaveSnapshot): void {
   const tree = [...savedForest(snapshot)];
   validateFoodWatermarks(snapshot, tree);
   const itemsByUid = new Map(tree.map(({ item }) => [item.uid, item]));
-  validateWorkItems(tree, itemsByUid);
-  if (!ownsLongActionItem(job, tree, snapshot.world.vehicles)) {
-    let reason = 'Missing craft work item';
-    if (job?.jobType === 'reading') {
-      reason = 'Missing reading book';
-    } else if (job && isStrikeJob(job.jobType)) {
-      reason = 'Missing striking tool';
-    } else if (job?.jobType === 'treatment') {
-      reason = 'Missing treatment item';
-    }
-    throw new Error(reason);
+  const hidden = partsHidden(snapshot);
+  validateWorkItems(tree, itemsByUid, hidden);
+  if (!(ownsLongActionItem(job, tree, snapshot.world.vehicles) || hidden)) {
+    throw new Error(missingJobItem(job));
   }
   if (
     job?.jobType === 'forceDoor' &&
@@ -2182,6 +2208,16 @@ const savedForest = (snapshot: SaveSnapshot) =>
     rubble: snapshot.world.rubble,
     actors: snapshot.world.actors.actors,
   });
+
+/**
+ * The checks that read vehicle parts: unique uids under the next one, and every reference to a part. A snapshot that
+ * leaves some parts out passes them only as far as it can, so the whole is checked before it is written and after a
+ * load has built the parts again.
+ */
+export function assertPartReferences(snapshot: SaveSnapshot): void {
+  collectItemIds(savedForest(snapshot), snapshot.character.inventory.nextItemUid);
+  validateActionReferences(snapshot);
+}
 
 function validateItemContentReferences(
   snapshot: SaveSnapshot,
@@ -2349,7 +2385,7 @@ function validateContentReferences(snapshot: SaveSnapshot, startId: string, look
     if (vehicle.blueprint !== undefined) {
       check('vehicleBlueprint', vehicle.blueprint, `world.vehicles.${id}.blueprint`);
     }
-    vehicle.sites.forEach(({ site }, index) => {
+    vehicle.sites?.forEach(({ site }, index) => {
       if (site) {
         check('item', site.provider, `world.vehicles.${id}.sites[${index}].site.provider`);
       }
@@ -2503,7 +2539,7 @@ function assertSnapshot(snapshot: SaveSnapshot): void {
       }
     }
   }
-  assertVehicleState(snapshot.world.vehicles);
+  assertSavedVehicleState(snapshot.world.vehicles);
   collectItemIds(savedForest(snapshot), snapshot.character.inventory.nextItemUid);
   const blockEntities = snapshot.character.inventory.entities;
   if (blockEntities.nextUid <= Math.max(0, ...blockEntities.entities.map(({ uid }) => uid))) {

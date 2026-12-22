@@ -15,6 +15,7 @@ import {
   defaultViewRadiusM,
   isPracticeStart,
   restoreConfig,
+  SessionRestoreError,
   type StartRefusal,
   savingEnabledFromUrl,
   startConfigFromUrl,
@@ -434,7 +435,10 @@ if (bench === 'report') {
       try {
         await continueWorld();
       } catch (error) {
-        showStartupFailure(`Saved world failed to load: ${error instanceof Error ? error.message : String(error)}`);
+        // A save that decodes but cannot be restored is kept and reported like one that cannot be read.
+        if (!(error instanceof SessionRestoreError && saveController.refuseRestore(error))) {
+          showStartupFailure(`Saved world failed to load: ${error instanceof Error ? error.message : String(error)}`);
+        }
       }
     } else {
       const engine = buildEngine(config);
