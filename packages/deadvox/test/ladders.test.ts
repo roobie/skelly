@@ -3,7 +3,7 @@ import { pickFurniture } from '@skelly/engine/internal/core/furniturePick.ts';
 import { typeWeightGrams } from '@skelly/engine/internal/core/items.ts';
 import { bearableKg } from '@skelly/engine/internal/core/ladders.ts';
 import { pieceSize } from '@skelly/engine/internal/core/templates.ts';
-import { simSeconds } from '@skelly/engine/internal/core/time.ts';
+import { simSeconds, simToGameSeconds } from '@skelly/engine/internal/core/time.ts';
 import { applyToHeldItem } from '@skelly/engine/internal/game/playerTickActions.ts';
 import type { HandSide, Item } from '@skelly/engine/inventory';
 import type { SaveSnapshot } from '@skelly/engine/save';
@@ -14,6 +14,7 @@ import { BlockEntities, makeScale, type SolidAt, type Vec3, World } from '@skell
 import { describe, expect, it } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
+import { BASE_CLOCK } from './dayPhaseFixture.ts';
 import { crushProof } from './pieceBlows.ts';
 import { type MoveIntent, PLAYER } from './playerFixture.ts';
 import { BASE_SENSE_TUNING } from './senseFixture.ts';
@@ -192,7 +193,11 @@ describe('ladders', () => {
             part: wheel.id,
             at: [0, 0, 0] as [number, number, number],
             supportedBy: [],
-            service: { mount: wheel.vehicle!.mount!, durationSimSeconds: simSeconds(1), qualities: {} },
+            service: {
+              mount: wheel.vehicle!.mount!,
+              timeGameMinutes: simToGameSeconds(BASE_CLOCK, simSeconds(1)),
+              qualities: {},
+            },
           },
         ],
       }),

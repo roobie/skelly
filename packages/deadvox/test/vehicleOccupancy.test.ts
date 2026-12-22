@@ -1,7 +1,7 @@
 import { settleCell } from '@skelly/engine/internal/core/itemThrow.ts';
 import { type BrickOut, brickHas, type SolidBricks } from '@skelly/engine/internal/core/solidBricks.ts';
 import { spawnOverlappingSolidBlock } from '@skelly/engine/internal/core/spawnClearance.ts';
-import { simSeconds } from '@skelly/engine/internal/core/time.ts';
+import { simSeconds, simToGameSeconds } from '@skelly/engine/internal/core/time.ts';
 import { VehicleOccupancy } from '@skelly/engine/internal/core/vehicleOccupancy.ts';
 import { IDENTITY_POSE } from '@skelly/engine/internal/core/vehiclePose.ts';
 import { projectBuild } from '@skelly/engine/internal/core/vehicleProjection.ts';
@@ -24,7 +24,9 @@ import {
 } from '@skelly/engine/world';
 import { expect, it, vi } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
+import { BASE_CLOCK } from './dayPhaseFixture.ts';
 import { fixtureIds } from './fixtures/capabilityIds.ts';
+import { carriedAbout } from './parkedPoseSupport.ts';
 import { createPlayerBody } from './playerFixture.ts';
 import { near as rack, registry } from './stowedKitSupport.ts';
 
@@ -110,7 +112,11 @@ it('wires vehicle occupancy into session furniture placement and landing', () =>
           part: wheel.id,
           at: [0, 0, 0] as [number, number, number],
           supportedBy: [],
-          service: { mount: wheel.vehicle!.mount!, durationSimSeconds: simSeconds(1), qualities: {} },
+          service: {
+            mount: wheel.vehicle!.mount!,
+            timeGameMinutes: simToGameSeconds(BASE_CLOCK, simSeconds(1)),
+            qualities: {},
+          },
         },
       ],
     }),
@@ -390,7 +396,6 @@ const freshCells = (vehicles: VehicleInstances, channel: Channel) => {
 const freshCopy = (vehicles: VehicleInstances): VehicleInstances => {
   const copy = new VehicleInstances();
   copy.restoreState(registry, vehicles.snapshotState());
-  copy.carryAs(vehicles);
   return copy;
 };
 
@@ -540,4 +545,23 @@ it.each<{ trigger: string; setup?: (f: SharedFixture) => void; act: (f: SharedFi
     ...freshCells(f.vehicles, undefined).keys(),
   ]);
   expect(actual, 'bricks as built afresh').toEqual(expected);
+});
+
+it('keeps a cell that two builds at odd angles share until neither stands in it', () => {
+  const { vehicles, near, beside } = sharedFixture();
+  vehicles.carry(near, { pose: carriedAbout([0, 0, 0], { yaw: 0.7 }), moving: false });
+  vehicles.carry(beside, { pose: carriedAbout([0, 0, 0], { yaw: 0.9 }), moving: false });
+  vehicles.settle(() => true);
+  const shared = [...freshCells(vehicles, undefined)].flatMap(([key, owners]) =>
+    owners.has(near) && owners.has(beside) ? [key.split(',').map(Number) as Vec3] : [],
+  );
+  expect(shared.length, 'the two share cells').toBeGreaterThan(0);
+  const occupancy = VehicleOccupancy.of(registry, vehicles, scale.blockSize);
+  expect(shared.every((cell) => occupancy.isSolid(...cell))).toBe(true);
+
+  vehicles.end(near);
+
+  expect(shared.every((cell) => occupancy.isSolid(...cell))).toBe(true);
+  const { actual, expected } = againstFresh(vehicles, undefined, [near, beside]);
+  expect(actual).toEqual(expected);
 });

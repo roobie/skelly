@@ -1,6 +1,6 @@
 import { buildRegistry, type Registry } from '@skelly/engine/content';
 import { claimed } from '@skelly/engine/internal/core/capabilities.ts';
-import { simSeconds } from '@skelly/engine/internal/core/time.ts';
+import { simSeconds, simToGameSeconds } from '@skelly/engine/internal/core/time.ts';
 import { vehicleContentIssues } from '@skelly/engine/internal/core/vehicleBlueprint.ts';
 import { registerLayoutVehicles } from '@skelly/engine/internal/game/layoutVehicles.ts';
 import { Inventory } from '@skelly/engine/inventory';
@@ -8,12 +8,17 @@ import { VehicleInstances, vehicleName, vehicleSiteName } from '@skelly/engine/v
 import { vehicleInspectionViewModel } from '@skelly/presentation/internal/ui/vehicleInspection.ts';
 import { describe, expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
+import { BASE_CLOCK } from './dayPhaseFixture.ts';
 
 type Fitting = NonNullable<ReturnType<Registry['vehicleBlueprints']['get']>>['fittings'][number];
 
 const base = baseRegistry();
 const wheel = base.items.get('wheel_205_55r16')!;
-const service = { mount: wheel.vehicle!.mount!, durationSimSeconds: simSeconds(1), qualities: {} };
+const service = {
+  mount: wheel.vehicle!.mount!,
+  timeGameMinutes: simToGameSeconds(BASE_CLOCK, simSeconds(1)),
+  qualities: {},
+};
 // Test-owned parts: a frame that provides two positioned slots and one lone slot, and a second root.
 const frameNames = { slot: { left: 'Fixture left slot', right: 'Fixture right slot' }, lone: 'Fixture lone slot' };
 const frame = (sites = frameNames) => ({
@@ -80,7 +85,7 @@ const stripped = (inventory: Inventory, registry: Registry, vehicleId: number) =
 
 const inspection = (inventory: Inventory, vehicleId: number) =>
   vehicleInspectionViewModel(
-    { inventory, reach: { entries: [] }, refusal: () => undefined, pourRefusal: () => undefined },
+    { inventory, reach: { entries: [] }, clock: BASE_CLOCK, refusal: () => undefined, pourRefusal: () => undefined },
     vehicleId,
   );
 

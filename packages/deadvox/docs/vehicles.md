@@ -337,10 +337,11 @@ hangs, with no second notion of where the part is to keep in step.
 A build likewise blocks where it is, not where it was placed. Whatever moves a build away from its placement is the
 one owner of where it is and tells the instance store, and the simulation's readers, which are its cells, picks,
 reach and part work, project the build from there, so none of them can keep it at the place it left
-(`packages/engine/src/core/vehicleInstances.ts`, `CarriedVehicle`). The drawing is carried separately by the same
-mover, because a frame falls between two steps and shows a pose the simulation never held. The build's sky anchors
-and the shade box it gives the sky stay at its placement until #322, so a carried build is lit as where it was placed
-and shades that spot.
+(`packages/engine/src/core/vehicleInstances.ts`, `CarriedVehicle`). While a mover holds a build the mover carries its
+drawing too, because a frame falls between two steps and shows a pose the simulation never held; a build no mover
+draws is drawn where the store has it (`packages/presentation/src/render/vehicles.ts`, `VehicleMeshes`). The build's
+sky anchors and the shade box it gives the sky stay at its placement until #322, so a carried build is lit as where it
+was placed and shades that spot.
 
 While it moves, the build blocks no cell and only picking and reach follow it: cell readers rebuild when the cells
 change, and a build that blocked cells while moving would change them, and rebuild every reader, on every step. A moving build's
@@ -360,15 +361,15 @@ seated figure's. A seat that slides carries whoever sits on it
 (`packages/engine/src/core/vehicleSeat.ts`, `seatPlaceOf`). A driver takes the seat nearest a steering control
 (`packages/engine/src/core/vehicleSeat.ts`, `driverSeatOf`).
 
-A carry is not saved, because its only mover is a debug bench that saves nothing; driving as a simulation system
-saves where a build is (#322). A load therefore finds every build where it is placed, where a body may have walked in
-since the build left. So a save does name the builds that did not stand where they are placed, those carried off and
-those waiting, and a load has each of them wait at its placement, passable until the next step finds it clear of
-bodies (`packages/engine/src/core/vehicleInstances.ts`, `VehicleInstancesState`). A build that stood when saved stands
-again at once. Making every build wait on a load would be simpler, but a build that stood around a body when saved
-would then come back passable, and a resumed game must go on exactly as the saved one would have; see
-`docs/decisions/0002-saves.md`, "Decision". The seat is saved, so a load seats the player in their build where it is
-placed.
+A save keeps where a build stands as one rigid move from its placement, beside its origin and facing. Those stay as
+placed, because the placement is how the world knows it has already put that build there and must not put a second
+(`packages/engine/src/core/inventory.ts`, `registerVehicle`). A moving build is refused, as a save holds no velocity
+for a load to go on with; driving as a simulation system saves one (#322). A save also names the builds still waiting
+for a body to leave, so a load has a solid build solid at once and a passable one passable
+(`packages/engine/src/core/vehicleInstances.ts`, `VehicleInstancesState`). Making every build wait on a load would be
+simpler, but a build that stood around a body when saved would then come back passable, and a resumed game must go on
+exactly as the saved one would have; see `docs/decisions/0002-saves.md`, "Decision". The seat is saved, so a load seats
+the player in their build where it stands.
 
 ### Openings and the way to a seat
 
@@ -385,6 +386,8 @@ cab's routes, so a tap cannot open one door and a hold ask for another. One rule
 so the way in and the way out cannot disagree about it. Every part that shuts an opening must be settled open, not
 opening or closing, because a door's state flips when its handling finishes while the panel still swings. The whole
 authored volume must be clear of every fitted part and stowed kit, posed by its real swing, and of the world outside.
+A build stands at any angle, so the volume meets the world along its own axes: the box along the world's axes that holds
+a turned volume takes in ground beside the opening, and a block there would shut a door it never reaches.
 Nothing is exempt, because the asset build proves that only the shut closure stands in the volume. No body size is
 judged against it: the volume says only what is clear.
 

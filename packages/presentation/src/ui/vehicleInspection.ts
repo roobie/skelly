@@ -7,7 +7,7 @@ import {
   type Item,
   pourTuning,
 } from '@skelly/engine/inventory';
-import { dominantSide, type ReachSnapshot } from '@skelly/engine/sim';
+import { type ClockSettings, dominantSide, gameToSimSeconds, type ReachSnapshot } from '@skelly/engine/sim';
 import { fillText } from '@skelly/engine/text';
 import {
   copyVehicleWorkPlacement,
@@ -100,6 +100,8 @@ export const tankPourActions = ({ inventory, pourRefusal }: TankPourSource, tank
 export interface VehicleInspectionSource extends TankPourSource {
   readonly inventory: TankPourSource['inventory'] & Pick<Inventory, 'vehicles'>;
   readonly reach: Pick<ReachSnapshot, 'entries'>;
+  /** Vehicle work counts game time, but the list shows the seconds it takes to play. */
+  readonly clock: ClockSettings;
   /** The core admission for one selected operation; see `packages/engine/src/game/session.ts`, `vehicleWorkRefusal`. */
   readonly refusal: (
     kind: VehicleWorkKind,
@@ -117,7 +119,7 @@ export const vehicleInspectionViewModel = (
   source: VehicleInspectionSource,
   vehicleId: number,
 ): VehicleInspectionViewModel | undefined => {
-  const { inventory, reach, refusal } = source;
+  const { inventory, reach, clock, refusal } = source;
   const vehicle = inventory.vehicles.get(vehicleId);
   if (!vehicle) {
     return undefined;
@@ -168,7 +170,7 @@ export const vehicleInspectionViewModel = (
                   fittingId: site.id,
                   placement: site,
                   item: fitted,
-                  durationSimSeconds: service.durationSimSeconds,
+                  durationSimSeconds: gameToSimSeconds(clock, service.timeGameMinutes),
                 }),
               ]
             : []),
@@ -195,7 +197,7 @@ export const vehicleInspectionViewModel = (
           fittingId: site.id,
           placement: site,
           item,
-          durationSimSeconds: service.durationSimSeconds,
+          durationSimSeconds: gameToSimSeconds(clock, service.timeGameMinutes),
         }),
       ),
       noPart: candidates.length === 0 ? text.noPart : undefined,

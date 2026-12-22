@@ -3,6 +3,7 @@ import { claimed } from '@skelly/engine/internal/core/capabilities.ts';
 import { boxSource, convexPiece } from '@skelly/engine/internal/core/convexQuery.ts';
 import { bodyOverlapsBlock, bodyOverlapsVehicles } from '@skelly/engine/internal/core/physics.ts';
 import { VehicleOccupancy } from '@skelly/engine/internal/core/vehicleOccupancy.ts';
+import { boundsOf } from '@skelly/engine/internal/core/vehiclePose.ts';
 import { vehiclePartHullsAt, vehiclePartSwing } from '@skelly/engine/internal/core/vehicleProjection.ts';
 import { PlayerSeat } from '@skelly/engine/internal/game/playerSeat.ts';
 import { Inventory } from '@skelly/engine/inventory';
@@ -296,6 +297,22 @@ describe('a driver who takes the wheel and drives off', () => {
     expect(f.session.seat.occupied?.vehicleId).toBe(f.id);
   });
 
+  it('leaves a passage as wide at any angle as at a quarter turn', () => {
+    const widths = [0, Math.PI / 4, 2.2].map((yaw) => {
+      const f = fixture();
+      f.carry(false, { rotation: turned(yaw), translation: DRIVEN });
+      return driverRoute(f.session.inventory.vehicles, f.id).sides.map(({ halfSpan }) => halfSpan);
+    });
+
+    expect(widths[0], 'sides to measure').not.toEqual([]);
+    for (const at of widths.slice(1)) {
+      expect(at).toHaveLength(widths[0]!.length);
+      for (const [side, halfSpan] of at.entries()) {
+        expect(halfSpan).toBeCloseTo(widths[0]![side]!, 9);
+      }
+    }
+  });
+
   describe('gets the driver out wherever a driver plausibly stops', () => {
     /** The pose that turns the placed build by `rotation` about its middle and moves its middle by `by` metres. */
     const stoppedAt = (
@@ -576,11 +593,12 @@ describe('a driver who takes the wheel and drives off', () => {
         expect(outcome).toBe('left');
         expect([stood[1], inSolid], 'on the floor, clear of everything').toEqual([1, false]);
         const { passage, centre } = driverRoute(f.session.inventory.vehicles, f.id);
+        const opening = boundsOf(passage);
         const from = [0, 2].map((axis) => stood[axis]! * blockSize - centre[axis]!);
         expect(from[0]! * face[0] + from[1]! * face[2], 'out the way the hatch faces').toBeGreaterThan(0);
         const acrossAxis = along === 0 ? 2 : 0;
         expect(Math.abs(stood[acrossAxis] * blockSize - centre[acrossAxis]!), 'beside the hatch').toBeLessThanOrEqual(
-          (passage.max[acrossAxis]! - passage.min[acrossAxis]!) / 2,
+          (opening.max[acrossAxis]! - opening.min[acrossAxis]!) / 2,
         );
       },
     );
@@ -592,6 +610,9 @@ describe('a driver who takes the wheel and drives off', () => {
 
       expect(outcome).toBe('left');
       const { vehicles } = f.session.inventory;
+      // Its own door faces straight down, which has no level direction to leave by.
+      const down = driverRoute(vehicles, f.id);
+      expect([down.outward, ...down.sides.map(({ outward }) => outward)].flat().every(Number.isFinite)).toBe(true);
       expect(openIds(f), 'the door the driver lies on stays shut').not.toContain(
         doorOf(vehicles, f.id, driverSeatOf(registry, vehicles.get(f.id)!)!.fittingId),
       );
@@ -1152,8 +1173,9 @@ describe('a driver who takes the wheel and drives off', () => {
     // on the driver's side and, mirrored about the build, on the other.
     const out = Math.abs(route.outward[0]) > 0.5 ? 0 : 2;
     const along = 2 - out;
-    const lo = route.passage.min[out]! / blockSize;
-    const hi = route.passage.max[out]! / blockSize;
+    const opening = boundsOf(route.passage);
+    const lo = opening.min[out]! / blockSize;
+    const hi = opening.max[out]! / blockSize;
     const sign = Math.sign(route.outward[out]!);
     const first = sign > 0 ? Math.ceil(hi) : Math.floor(lo) - 1;
     const mirrored = Math.round(min[out]! + max[out]!) - 1;
@@ -1175,11 +1197,12 @@ describe('a driver who takes the wheel and drives off', () => {
     expect(f.session.seat.occupied?.vehicleId).toBe(f.id);
   });
 
-  it('is seated again in its build where the build is placed after a save is loaded', async () => {
+  it('is seated again in its build where it was left, at its angle, after a save is loaded', async () => {
     const f = fixture();
     f.session.seat.sit(f.id);
-    f.carry(true);
-    f.carry(false);
+    const left = { rotation: turned(0.7), translation: DRIVEN };
+    f.carry(true, left);
+    f.carry(false, left);
     const decoded = await decodeSave(await encodeFixture(f.snapshot()), {
       version: formatVersion,
       contentLookup: (...query) => contentLookup(registry, ...query),
@@ -1189,11 +1212,8 @@ describe('a driver who takes the wheel and drives off', () => {
     loaded.run();
 
     expect(loaded.session.seat.occupied).toEqual(f.session.seat.occupied);
-    // A save keeps no carry, so the body sits where the build is placed, not where it was carried to.
-    const { pos } = loaded.session.body;
-    const within = (axis: 0 | 2): boolean => f.parked.min[axis] < pos[axis] && pos[axis] < f.parked.max[axis];
-    expect(within(0) && within(2), 'in the placed build').toBe(true);
-    // The way in is the build's own, so it is saved with it: the same door lets the driver out.
+    expect(loaded.session.body.pos).toEqual(f.session.body.pos);
+    // The way in is the build's own and turns with it, so the same door lets the driver out.
     openSeatDoor(loaded);
     expect(loaded.session.seat.leave()).toBe('left');
   });

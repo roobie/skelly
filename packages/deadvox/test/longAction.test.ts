@@ -4,6 +4,7 @@ import { craftActionHooks } from '@skelly/engine/internal/core/craftWork.ts';
 import { dropSpots } from '@skelly/engine/internal/core/inventory.ts';
 import { repairCeiling, repairedCondition } from '@skelly/engine/internal/core/items.ts';
 import { craftingActivityTier } from '@skelly/engine/internal/core/skillTraining.ts';
+import { simSeconds, simToGameSeconds } from '@skelly/engine/internal/core/time.ts';
 import { advanceLiveFrame } from '@skelly/engine/internal/game/frameDriver.ts';
 import { stopReadingOnClose } from '@skelly/engine/internal/game/readingClose.ts';
 import { defOf, footprint, Inventory, planCraft } from '@skelly/engine/inventory';
@@ -162,7 +163,7 @@ describe('core long actions', () => {
         fittingId: 'fixture_site',
         placement: { at: [0, 0, 0], supportedBy: [] },
         itemUid: 7,
-        durationSimSeconds: 10,
+        durationGameSeconds: simToGameSeconds(sim.clock, simSeconds(10)),
       }),
     ).toBeUndefined();
     sim.scheduler.advance(4);
