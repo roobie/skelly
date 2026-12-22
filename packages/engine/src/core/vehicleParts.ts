@@ -15,6 +15,8 @@ import {
 /** One build's convex pieces, and the bounds holding them, in world metres. */
 interface HulledBuild {
   readonly hulls: readonly PlacedHull[];
+  /** The same pieces in the same order, in runs, so a query passes over the ones it cannot reach together. */
+  readonly runs: readonly PieceRun[];
   /** Absent for a build without pieces, which only its boxes make solid. */
   readonly hullBounds: ModelBox | undefined;
 }
@@ -47,8 +49,29 @@ const boundsOf = (boxes: readonly ModelBox[]): ModelBox | undefined =>
         max: [0, 1, 2].map((axis) => Math.max(...boxes.map(({ max }) => max[axis]!))) as Vec3,
       };
 
+/** Written out axis by axis: a step asks this of every run of a build, several times over. */
 const meets = ({ min, max }: ModelBox, low: Readonly<Vec3>, high: Readonly<Vec3>): boolean =>
-  min.every((value, axis) => value <= high[axis]!) && max.every((value, axis) => value >= low[axis]!);
+  min[0] <= high[0] &&
+  max[0] >= low[0] &&
+  min[1] <= high[1] &&
+  max[1] >= low[1] &&
+  min[2] <= high[2] &&
+  max[2] >= low[2];
+
+/** Pieces that follow each other in a build's order, and the bounds holding them. */
+interface PieceRun {
+  readonly hulls: readonly PlacedHull[];
+  readonly bounds: ModelBox;
+}
+
+/** How many pieces a run holds: few enough to lie near each other, many enough that a build has few runs. */
+const RUN_PIECES = 16;
+
+const runsOf = (hulls: readonly PlacedHull[]): PieceRun[] =>
+  Array.from({ length: Math.ceil(hulls.length / RUN_PIECES) }, (_, at) => {
+    const run = hulls.slice(at * RUN_PIECES, (at + 1) * RUN_PIECES);
+    return { hulls: run, bounds: boundsOf(run.map(({ piece }) => piece.bounds))! };
+  });
 
 /**
  * Every build's occupied part projections where it is. A build is projected again only when the collection's
@@ -149,8 +172,22 @@ export class VehicleParts {
     return [...new Set(this.hullIndex.across(boxColumns(this.toBlocks(from), this.toBlocks(to), CHUNK)))]
       .sort((a, b) => a - b)
       .flatMap((vehicleId) => {
-        const { hulls, hullBounds } = this.builds.get(vehicleId)!.hulled();
-        return meets(hullBounds!, from, to) ? hulls.filter(({ piece }) => meets(piece.bounds, from, to)) : [];
+        const { runs, hullBounds } = this.builds.get(vehicleId)!.hulled();
+        const near: PlacedHull[] = [];
+        if (!meets(hullBounds!, from, to)) {
+          return near;
+        }
+        for (const run of runs) {
+          if (!meets(run.bounds, from, to)) {
+            continue;
+          }
+          for (const placed of run.hulls) {
+            if (meets(placed.piece.bounds, from, to)) {
+              near.push(placed);
+            }
+          }
+        }
+        return near;
       });
   }
 
@@ -200,7 +237,8 @@ export class VehicleParts {
       hulled: () => {
         if (!hulled) {
           const hulls = parts.flatMap(blockingHulls);
-          hulled = { hulls, hullBounds: boundsOf(hulls.map(({ piece }) => piece.bounds)) };
+          const runs = runsOf(hulls);
+          hulled = { hulls, runs, hullBounds: boundsOf(runs.map((run) => run.bounds)) };
         }
         return hulled;
       },

@@ -204,14 +204,24 @@ export interface TurnedBox {
   readonly yaw: number;
 }
 
+type OwnAxes = readonly [Vec3, Vec3, Vec3];
+
+const axesAt = (cos: number, sin: number): OwnAxes => [
+  [cos, 0, -sin],
+  [0, 1, 0],
+  [sin, 0, cos],
+];
+
+/** The axes of an upright, unturned box, which is what a body is: kept, since every query of a step asks them. */
+const UNTURNED_AXES = axesAt(1, 0);
+
 /** The box's own axes in the world: x, up and z, each a unit vector. */
-const boxAxes = ({ yaw }: TurnedBox): readonly [Vec3, Vec3, Vec3] => {
+const boxAxes = ({ yaw }: TurnedBox): OwnAxes => {
+  if (yaw === 0) {
+    return UNTURNED_AXES;
+  }
   const { cos, sin } = sinCosOf(yaw);
-  return [
-    [cos, 0, -sin],
-    [0, 1, 0],
-    [sin, 0, cos],
-  ];
+  return axesAt(cos, sin);
 };
 
 /** The smallest axis-aligned box holding a turned box. */
@@ -233,41 +243,68 @@ export type ContactFeature =
   | { readonly kind: 'vertex' }
   | { readonly kind: 'edge'; readonly edge: number; readonly axis: 0 | 1 | 2 };
 
+type Interval = readonly [low: number, high: number];
+
+const pieceInterval = ({ vertices }: ConvexPiece, direction: Readonly<Vec3>): Interval => {
+  const along = vertices.map((vertex) => dot(vertex, direction));
+  return [Math.min(...along), Math.max(...along)];
+};
+
+/** An axis that may separate a box from a piece, and the stretch the piece covers along it. */
 interface Axis {
   readonly direction: Vec3;
   readonly feature: ContactFeature;
+  readonly low: number;
+  readonly high: number;
 }
 
 /** The axes that decide two shapes: faces of the piece, then of the box, then each edge pair that is not parallel. */
-const axesBetween = (box: TurnedBox, piece: ConvexPiece): Axis[] => {
-  const own = boxAxes(box);
+const measureAxes = (own: OwnAxes, piece: ConvexPiece): readonly Axis[] => {
+  const axis = (direction: Vec3, feature: ContactFeature): Axis => {
+    const [low, high] = pieceInterval(piece, direction);
+    return { direction, feature, low, high };
+  };
   return [
-    ...piece.planes.map((plane, index): Axis => ({ direction: plane.normal, feature: { kind: 'face', plane: index } })),
-    ...own.map((direction, axis): Axis => ({ direction, feature: { kind: 'box', axis: axis as 0 | 1 | 2 } })),
+    ...piece.planes.map((plane, index) => axis(plane.normal, { kind: 'face', plane: index })),
+    ...own.map((direction, side) => axis(direction, { kind: 'box', axis: side as 0 | 1 | 2 })),
     ...piece.edges.flatMap((edge, index) =>
-      own.flatMap((side, axis): Axis[] => {
+      own.flatMap((side, at): Axis[] => {
         const turned = cross(edge, side);
         const length = lengthOf(...turned);
         return length < PARALLEL
           ? []
-          : [{ direction: scale(turned, 1 / length), feature: { kind: 'edge', edge: index, axis: axis as 0 | 1 | 2 } }];
+          : [axis(scale(turned, 1 / length), { kind: 'edge', edge: index, axis: at as 0 | 1 | 2 })];
       }),
     ),
   ];
 };
 
-type Interval = readonly [low: number, high: number];
+/** A piece never changes, so its axes against an unturned box are worked out once. */
+const unturned = new WeakMap<ConvexPiece, readonly Axis[]>();
 
-const boxInterval = (box: TurnedBox, direction: Readonly<Vec3>): Interval => {
-  const axes = boxAxes(box);
-  const centre = dot(box.centre, direction);
-  const radius = box.half.reduce((sum, half, own) => sum + half * Math.abs(dot(axes[own]!, direction)), 0);
-  return [centre - radius, centre + radius];
+const axesBetween = (box: TurnedBox, piece: ConvexPiece): readonly Axis[] => {
+  if (box.yaw !== 0) {
+    return measureAxes(boxAxes(box), piece);
+  }
+  let axes = unturned.get(piece);
+  if (!axes) {
+    axes = measureAxes(UNTURNED_AXES, piece);
+    unturned.set(piece, axes);
+  }
+  return axes;
 };
 
-const pieceInterval = ({ vertices }: ConvexPiece, direction: Readonly<Vec3>): Interval => {
-  const along = vertices.map((vertex) => dot(vertex, direction));
-  return [Math.min(...along), Math.max(...along)];
+/** Half the stretch a box covers along a direction, either side of its centre's. */
+const boxReach = ({ half }: TurnedBox, own: OwnAxes, direction: Readonly<Vec3>): number =>
+  half[0] * Math.abs(dot(own[0], direction)) +
+  half[1] * Math.abs(dot(own[1], direction)) +
+  half[2] * Math.abs(dot(own[2], direction));
+
+/** How far the box's and the piece's stretches along an axis overlap; negative for the gap between them. */
+const overlapOn = (box: TurnedBox, own: OwnAxes, { direction, low, high }: Axis): number => {
+  const centre = dot(box.centre, direction);
+  const reach = boxReach(box, own, direction);
+  return Math.min(centre + reach, high) - Math.max(centre - reach, low);
 };
 
 const snapped = (gap: number): number => (Math.abs(gap) <= CONTACT_EPSILON ? 0 : gap);
@@ -278,10 +315,9 @@ export type Relation = 'separate' | 'tangent' | 'penetrating';
 /** Whether a box lies apart from a piece, only touches it, or strictly overlaps it. */
 export const boxRelation = (box: TurnedBox, piece: ConvexPiece): Relation => {
   let touching = false;
-  for (const { direction } of axesBetween(box, piece)) {
-    const [boxLow, boxHigh] = boxInterval(box, direction);
-    const [pieceLow, pieceHigh] = pieceInterval(piece, direction);
-    const overlap = Math.min(boxHigh, pieceHigh) - Math.max(boxLow, pieceLow);
+  const own = boxAxes(box);
+  for (const axis of axesBetween(box, piece)) {
+    const overlap = overlapOn(box, own, axis);
     if (overlap < -CONTACT_EPSILON) {
       return 'separate';
     }
@@ -294,12 +330,10 @@ export const boxRelation = (box: TurnedBox, piece: ConvexPiece): Relation => {
  * Whether a box strictly overlaps a piece, or comes within `margin` metres of it. Near a corner a gap somewhat wider
  * than the margin still counts, so this never misses what is that near.
  */
-export const boxWithin = (box: TurnedBox, piece: ConvexPiece, margin: number): boolean =>
-  axesBetween(box, piece).every(({ direction }) => {
-    const [boxLow, boxHigh] = boxInterval(box, direction);
-    const [pieceLow, pieceHigh] = pieceInterval(piece, direction);
-    return Math.min(boxHigh, pieceHigh) - Math.max(boxLow, pieceLow) > CONTACT_EPSILON - margin;
-  });
+export const boxWithin = (box: TurnedBox, piece: ConvexPiece, margin: number): boolean => {
+  const own = boxAxes(box);
+  return axesBetween(box, piece).every((axis) => overlapOn(box, own, axis) > CONTACT_EPSILON - margin);
+};
 
 /**
  * Whether two pieces strictly overlap, by the faces of each and the edge pairs between them; touching does not. With a
@@ -358,7 +392,10 @@ interface OverlapWindow {
   readonly entering: { readonly axis: Axis; readonly speed: number } | undefined;
 }
 
-/** The window the displacement leaves, or none when an axis square to the move keeps the shapes apart throughout. */
+/**
+ * The window the displacement leaves, or none once an axis shows the shapes never meet within it: the window only
+ * narrows from there, so no later axis can open it again.
+ */
 const overlapWindow = (
   box: TurnedBox,
   displacement: Readonly<Vec3>,
@@ -367,26 +404,30 @@ const overlapWindow = (
 ): OverlapWindow | undefined => {
   let [enter, exit, touching] = [Number.NEGATIVE_INFINITY, Number.POSITIVE_INFINITY, false];
   let entering: OverlapWindow['entering'];
+  const own = boxAxes(box);
   for (const axis of axesBetween(box, piece)) {
-    const [boxLow, boxHigh] = boxInterval(box, axis.direction);
-    const [pieceLow, pieceHigh] = pieceInterval(piece, axis.direction);
     const speed = dot(displacement, axis.direction);
     if (Math.abs(speed) <= STILL) {
-      const overlap = Math.min(boxHigh, pieceHigh) - Math.max(boxLow, pieceLow);
+      const overlap = overlapOn(box, own, axis);
       if (overlap < -CONTACT_EPSILON) {
         return undefined;
       }
       touching ||= overlap <= CONTACT_EPSILON;
       continue;
     }
-    const [before, after] =
-      speed > 0 ? [pieceLow - boxHigh, pieceHigh - boxLow] : [pieceHigh - boxLow, pieceLow - boxHigh];
+    const centre = dot(box.centre, axis.direction);
+    const reach = boxReach(box, own, axis.direction);
+    const before = speed > 0 ? axis.low - (centre + reach) : axis.high - (centre - reach);
+    const after = speed > 0 ? axis.high - (centre - reach) : axis.low - (centre + reach);
     const start = snapped(before) / speed;
     if (start > enter + slack) {
       enter = start;
       entering = { axis, speed };
     }
     exit = Math.min(exit, snapped(after) / speed);
+    if (enter > exit + slack || exit < -slack || enter > 1 + slack) {
+      return undefined;
+    }
   }
   return { enter, exit, touching, entering };
 };
@@ -403,7 +444,7 @@ export const sweepBox = (box: TurnedBox, displacement: Readonly<Vec3>, piece: Co
   }
   const slack = CONTACT_EPSILON / distance;
   const window = overlapWindow(box, displacement, piece, slack);
-  if (!window || window.enter > window.exit + slack || window.exit < -slack || window.enter > 1 + slack) {
+  if (!window) {
     return OUTCOME_OF_RELATION.separate;
   }
   const { enter, exit, touching, entering } = window;
