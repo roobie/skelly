@@ -1,4 +1,5 @@
 import { createExitKey, DRIVE_KEYS, DriveControls, type DriveKeys, EXIT_ACTION } from '@skelly/engine/input';
+import { atan2Of } from '@skelly/engine/math';
 import { getBuildRevision } from '@skelly/engine/packs';
 import { seatRefusalText } from '@skelly/engine/session';
 import { playerTuning } from '@skelly/engine/sim';
@@ -10,6 +11,7 @@ import {
   type DriveReading,
   driverSeatOf,
   NEUTRAL_GEAR,
+  type ParkedPlacement,
   REVERSE_GEAR,
   type VehicleInstance,
   vehicleName,
@@ -21,14 +23,7 @@ import type { Vector3 } from 'three';
 import * as rapier from '../../core/rapier.ts';
 import { skyRendererIdentity } from '../skyRouteObserver.ts';
 import { carryOf } from './carDrawing.ts';
-import {
-  type CarModel,
-  carModelOf,
-  type ParkedPlacement,
-  parkedPlacementOf,
-  pedalReadingOf,
-  pivotsCentre,
-} from './carModel.ts';
+import { type CarModel, carModelOf, parkedPlacementOf, pedalReadingOf, pivotsCentre } from './carModel.ts';
 import { CarRest } from './carRest.ts';
 import { CONTACT_MODEL_NAMES, CONTACT_MODELS, type ContactModelName } from './contactModels.ts';
 import { DRIVE_CAMERA_MODES, DriveCamera, driverEyeOf, pedalsVantage } from './driveCamera.ts';
@@ -36,7 +31,6 @@ import { PARKED_INPUT } from './driveInput.ts';
 import { createDriverRoute } from './driverRoute.ts';
 import { driverSeatAt } from './driverSeat.ts';
 import { drivesTakenCar } from './drivesCar.ts';
-import { atan2Of } from './exactTrig.ts';
 import { finishOf, LAP_LIFT_METRES, type Lap, lapJson, parseLap, storedLap, storeLap } from './lap.ts';
 import { LookAheadCircles } from './lookAhead.ts';
 import { PerfRecorder, perfReportJson, rampLengthsOf } from './perfRecorder.ts';
@@ -355,6 +349,9 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
         trail.record(pose);
       }
       spike.driveInput = nextInput(spike);
+      if (taken) {
+        rest.hear(spike.driveInput, taken.model);
+      }
       if (recorder.kind === 'recording') {
         recorder.steps.push(spike.driveInput);
       }

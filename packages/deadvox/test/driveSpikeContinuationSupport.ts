@@ -1,7 +1,6 @@
 import { compareCodeUnits } from '@skelly/engine/packs';
-import type { DriveInput } from '@skelly/engine/vehicles';
+import { type DriveInput, IDLE_INPUT } from '@skelly/engine/vehicles';
 import { CONTACT_MODELS, type ContactModelName } from '../src/debug/driveSpike/contactModels.ts';
-import { IDLE_INPUT } from '../src/debug/driveSpike/driveInput.ts';
 import {
   DEFAULT_REACH,
   type SpikeSnapshot,

@@ -1,14 +1,20 @@
 import { readFileSync } from 'node:fs';
 import { Inventory } from '@skelly/engine/inventory';
 import { pickInteractionTarget, vehicleStanding } from '@skelly/engine/sim';
-import { VehicleOccupancy, type VehiclePartProjection, VehicleParts } from '@skelly/engine/vehicles';
+import {
+  IDLE_INPUT,
+  type ParkedPlacement,
+  VehicleOccupancy,
+  type VehiclePartProjection,
+  VehicleParts,
+} from '@skelly/engine/vehicles';
 import { type Body, raycast, type Vec3, World, worldSolid } from '@skelly/engine/world';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
-import { type ParkedPlacement, parkedPlacementOf } from '../src/debug/driveSpike/carModel.ts';
+import { parkedPlacementOf } from '../src/debug/driveSpike/carModel.ts';
 import { CarRest } from '../src/debug/driveSpike/carRest.ts';
 import { CONTACT_MODELS } from '../src/debug/driveSpike/contactModels.ts';
-import { IDLE_INPUT, PARKED_INPUT } from '../src/debug/driveSpike/driveInput.ts';
+import { PARKED_INPUT } from '../src/debug/driveSpike/driveInput.ts';
 import { SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
 import { api, FLAT, GROUND_BLOCK, sourceOf, wheeledCars } from './driveSpikeSupport.ts';
 import { registry, scale } from './snapshotTestSupport.ts';

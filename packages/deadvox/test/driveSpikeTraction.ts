@@ -1,7 +1,13 @@
-import { type DriveInput, type GearTraction, peakRevsOf, tractionOf } from '@skelly/engine/vehicles';
-import type { CarModel, ParkedPlacement } from '../src/debug/driveSpike/carModel.ts';
+import {
+  type DriveInput,
+  type GearTraction,
+  IDLE_INPUT,
+  type ParkedPlacement,
+  peakRevsOf,
+  tractionOf,
+} from '@skelly/engine/vehicles';
+import type { CarModel } from '../src/debug/driveSpike/carModel.ts';
 import { CONTACT_MODELS } from '../src/debug/driveSpike/contactModels.ts';
-import { IDLE_INPUT } from '../src/debug/driveSpike/driveInput.ts';
 import { TRACTION_WORLD } from '../src/debug/driveSpike/driveline.ts';
 import { SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
 import { api, FLAT, settleInLow, sourceOf } from './driveSpikeSupport.ts';

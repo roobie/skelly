@@ -1,4 +1,4 @@
-import type { DriveInput } from '@skelly/engine/vehicles';
+import { sinCosOf } from '@skelly/engine/math';
 import {
   type BandForces,
   type BandSpin,
@@ -9,10 +9,15 @@ import {
   couplingsOf,
   creepPush,
   creepRecovery,
+  type DriveInput,
   type DriveReading,
+  driveRequest,
   hangWheels,
   heldRate,
+  idleFor,
   NO_CREEP,
+  passCommands,
+  readingNow,
   restingLoadShares,
   steeringOf,
   type TyreCreep,
@@ -23,6 +28,7 @@ import {
   type WheelCoupling,
   type WheelGround,
   type WheelHeading,
+  type WheelPose,
   type WheelSpin,
   type WheelStepped,
   type WheelTorques,
@@ -30,11 +36,8 @@ import {
 } from '@skelly/engine/vehicles';
 import { MathUtils, Quaternion, Vector3 } from 'three';
 import { type ContactContext, type ContactModel, MAX_STEER_RADIANS, stateOfModel } from './contactModel.ts';
-import type { WheelPose } from './driveInput.ts';
 import { drivelineOf } from './driveline.ts';
-import { sinCosOf } from './exactTrig.ts';
 import { GRAVITY, LEFT, UP } from './vehicleFrame.ts';
-import { driveRequest, idleFor, passCommands, readingNow } from './wheelDrive.ts';
 
 const { clamp } = MathUtils;
 

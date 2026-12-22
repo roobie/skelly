@@ -7,6 +7,7 @@ import {
   type DriveInput,
   type DrivePlan,
   drivePlanOf,
+  type ParkedPlacement,
   PEDAL_CONTROLS,
   type PedalControl,
   type PlacedFitting,
@@ -85,12 +86,6 @@ export interface CarModel {
   readonly bars: readonly AntiRollBar[];
   /** What its braked parts hold each wheel back with, indexed like `wheels`; a wheel on no such part is unbraked. */
   readonly brakes: readonly WheelBrake[];
-}
-
-/** Where a parked build stands: the vehicle frame's origin in metres and its turn about up. */
-export interface ParkedPlacement {
-  readonly position: Vec3;
-  readonly yaw: number;
 }
 
 /** The fittings that carry `capability` and everything resting on them. */

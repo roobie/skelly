@@ -8,7 +8,7 @@ export {
   rollingRadius,
 } from './core/vehicleBlueprint.ts';
 export { brakesOf, brakeTorque, type WheelBrake } from './core/vehicleBrakes.ts';
-export type { DriveInput } from './core/vehicleDriveInput.ts';
+export { type DriveInput, IDLE_INPUT, isIdle, STRAIGHT_AHEAD, type WheelPose } from './core/vehicleDriveInput.ts';
 export {
   couplingsOf,
   type DriveDemand,
@@ -23,6 +23,7 @@ export {
   peakRevsOf,
   REVERSE_GEAR,
 } from './core/vehicleDriveline.ts';
+export { axlesOf, wheelbaseOf } from './core/vehicleFrame.ts';
 export {
   buildDrive,
   type CarriedVehicle,
@@ -40,7 +41,14 @@ export {
 export { VehicleOccupancy } from './core/vehicleOccupancy.ts';
 export { fittedOpening } from './core/vehicleOpening.ts';
 export { VehicleParts } from './core/vehicleParts.ts';
-export { composePoses, invertPose, type RigidPose } from './core/vehiclePose.ts';
+export {
+  type BodyPose,
+  carriedPose,
+  composePoses,
+  invertPose,
+  type ParkedPlacement,
+  type RigidPose,
+} from './core/vehiclePose.ts';
 export {
   assembledBuild,
   blockingBoxes,
@@ -53,6 +61,7 @@ export {
   yawForFacing,
 } from './core/vehicleProjection.ts';
 export { completeVehicleRemoval } from './core/vehicleRemoval.ts';
+export { asksToStart, atRest, type RestState, restStep, type StandingControls } from './core/vehicleRest.ts';
 export { type SeatRoute, seatRoute } from './core/vehicleRoute.ts';
 export { driverSeatOf, type SeatPlace, type VehicleSeat } from './core/vehicleSeat.ts';
 export { type Stance, stanceOf } from './core/vehicleStability.ts';
@@ -103,4 +112,13 @@ export {
   type WheelTorques,
   wheelStep,
 } from './core/vehicleWheel.ts';
+export {
+  driveEffort,
+  driveRequest,
+  idleFor,
+  passCommands,
+  readingNow,
+  steersByTracks,
+  tracksAsBody,
+} from './core/vehicleWheelDrive.ts';
 export { vehicleWorkHooks } from './core/vehicleWork.ts';

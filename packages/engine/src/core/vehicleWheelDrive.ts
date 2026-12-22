@@ -1,11 +1,18 @@
-import type { DriveDemand, DriveInput, DriveReading, Powertrain } from '@skelly/engine/vehicles';
-import { MathUtils } from 'three';
-import type { CarModel, WheelFitting } from './carModel.ts';
-import { isIdle } from './driveInput.ts';
+import { clamp } from './boneMath.ts';
+import { type DriveInput, isIdle } from './vehicleDriveInput.ts';
+import type { DriveDemand, DriveReading, Powertrain } from './vehicleDriveline.ts';
 
-const { clamp } = MathUtils;
+/** What the drive needs to know of one wheel to say how hard it is driven. */
+interface DemandWheel {
+  /** The leg of the build's drive plan that drives it, or none when nothing does. */
+  readonly leg: number | undefined;
+  /** For a wheel in a track, the side of the build its track runs on: 1 left, -1 right, 0 in the middle. */
+  readonly trackSide?: -1 | 0 | 1;
+}
 
-type Wheels = Pick<CarModel, 'wheels'>;
+interface Wheels {
+  readonly wheels: readonly DemandWheel[];
+}
 
 /** What the driver asks of the drive along the nose: 1 is full ahead, -1 full astern, as the box is `astern` or not. */
 const driveAhead = ({ throttle }: DriveInput, astern: boolean): number => (astern ? -throttle : throttle);
@@ -19,7 +26,7 @@ const sideEffort = (input: DriveInput, astern: boolean, side: number): number =>
  * driven with its side. That is all of a tracked build's steering, so the driver needs no other control for it: with
  * no throttle the steer runs the tracks against each other and the build turns where it stands.
  */
-export const driveEffort = (wheel: WheelFitting, input: DriveInput, astern: boolean): number => {
+export const driveEffort = (wheel: DemandWheel, input: DriveInput, astern: boolean): number => {
   if (wheel.leg === undefined) {
     return 0;
   }
