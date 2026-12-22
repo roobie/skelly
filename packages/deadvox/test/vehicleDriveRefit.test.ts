@@ -68,6 +68,7 @@ describe('refitting a drive part', () => {
     });
     const model = () => carModelOf(registry, inventory.vehicles.get(id)!);
     const before = model();
+    expect(before.wheels).not.toEqual([]);
     const fitted = before.wheels.map(
       ({ fittingId }) => inventory.vehicles.get(id)!.fittings.find((fitting) => fitting.id === fittingId)!,
     );
