@@ -269,7 +269,13 @@
           "at": [0, 0, 0],
           "id": "rear_seat",
           "part": "hatchback_rear_seat",
-          "supportedBy": ["shell"]
+          "supportedBy": ["shell"],
+          "wayIn": [
+            {
+              "opening": "rear_door_near",
+              "owner": "shell"
+            }
+          ]
         },
         {
           "at": [0, 0, 0],
@@ -448,14 +454,26 @@
           "at": [-0.37, 0.29999999999999999, 0],
           "id": "front_seat_near",
           "part": "front_seat",
-          "supportedBy": ["shell"]
+          "supportedBy": ["shell"],
+          "wayIn": [
+            {
+              "opening": "front_door_near",
+              "owner": "shell"
+            }
+          ]
         },
         {
           "at": [0.37, 0.29999999999999999, 0],
           "id": "front_seat_far",
           "mirror": true,
           "part": "front_seat",
-          "supportedBy": ["shell"]
+          "supportedBy": ["shell"],
+          "wayIn": [
+            {
+              "opening": "front_door_far",
+              "owner": "shell"
+            }
+          ]
         },
         {
           "at": [-0.86750000000000005, 0.97999999999999998, 0.66000000000000003],
@@ -621,7 +639,13 @@
           "at": [0, 0, 0],
           "id": "rear_seat",
           "part": "hatchback_rear_seat",
-          "supportedBy": ["shell"]
+          "supportedBy": ["shell"],
+          "wayIn": [
+            {
+              "opening": "rear_door_near",
+              "owner": "shell"
+            }
+          ]
         },
         {
           "at": [0, 0, 0],
@@ -800,14 +824,26 @@
           "at": [-0.37, 0.29999999999999999, 0],
           "id": "front_seat_near",
           "part": "front_seat",
-          "supportedBy": ["shell"]
+          "supportedBy": ["shell"],
+          "wayIn": [
+            {
+              "opening": "front_door_near",
+              "owner": "shell"
+            }
+          ]
         },
         {
           "at": [0.37, 0.29999999999999999, 0],
           "id": "front_seat_far",
           "mirror": true,
           "part": "front_seat",
-          "supportedBy": ["shell"]
+          "supportedBy": ["shell"],
+          "wayIn": [
+            {
+              "opening": "front_door_far",
+              "owner": "shell"
+            }
+          ]
         },
         {
           "at": [-0.86750000000000005, 0.97999999999999998, 0.66000000000000003],
@@ -1591,7 +1627,13 @@
           "at": [0, 0, 0],
           "id": "rear_seat",
           "part": "hatchback_rear_seat",
-          "supportedBy": ["shell"]
+          "supportedBy": ["shell"],
+          "wayIn": [
+            {
+              "opening": "rear_door_near",
+              "owner": "shell"
+            }
+          ]
         },
         {
           "at": [0, 0, 0],
@@ -1770,14 +1812,26 @@
           "at": [-0.37, 0.29999999999999999, 0],
           "id": "front_seat_near",
           "part": "front_seat",
-          "supportedBy": ["shell"]
+          "supportedBy": ["shell"],
+          "wayIn": [
+            {
+              "opening": "front_door_near",
+              "owner": "shell"
+            }
+          ]
         },
         {
           "at": [0.37, 0.29999999999999999, 0],
           "id": "front_seat_far",
           "mirror": true,
           "part": "front_seat",
-          "supportedBy": ["shell"]
+          "supportedBy": ["shell"],
+          "wayIn": [
+            {
+              "opening": "front_door_far",
+              "owner": "shell"
+            }
+          ]
         },
         {
           "at": [-0.86750000000000005, 0.97999999999999998, 0.66000000000000003],
@@ -1967,7 +2021,13 @@
           "at": [0, 0, 0],
           "id": "rear_seat",
           "part": "hatchback_rear_seat",
-          "supportedBy": ["shell"]
+          "supportedBy": ["shell"],
+          "wayIn": [
+            {
+              "opening": "rear_door_near",
+              "owner": "shell"
+            }
+          ]
         },
         {
           "at": [0, 0, 0],
@@ -2146,14 +2206,26 @@
           "at": [-0.37, 0.29999999999999999, 0],
           "id": "front_seat_near",
           "part": "front_seat",
-          "supportedBy": ["shell"]
+          "supportedBy": ["shell"],
+          "wayIn": [
+            {
+              "opening": "front_door_near",
+              "owner": "shell"
+            }
+          ]
         },
         {
           "at": [0.37, 0.29999999999999999, 0],
           "id": "front_seat_far",
           "mirror": true,
           "part": "front_seat",
-          "supportedBy": ["shell"]
+          "supportedBy": ["shell"],
+          "wayIn": [
+            {
+              "opening": "front_door_far",
+              "owner": "shell"
+            }
+          ]
         },
         {
           "at": [-0.86750000000000005, 0.97999999999999998, 0.66000000000000003],

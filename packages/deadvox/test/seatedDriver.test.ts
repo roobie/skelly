@@ -773,12 +773,13 @@ describe('a driver who takes the wheel and drives off', () => {
 
   /**
    * A player standing just outside the driver door of the first build with one that the player can swing open from
-   * there and reach the seat from, with the door shut again. Far enough out that the swing misses the body.
+   * there and reach the seat from, with the door shut again. Far enough out, or far enough along the opening, that
+   * the swing misses the body.
    */
-  const outsideDoor = (blueprints: readonly string[] = seatedBlueprints) => {
+  const outsideDoor = (blueprints: readonly string[] = seatedBlueprints, alongs: readonly number[] = [0]) => {
     for (const blueprint of blueprints) {
-      for (const out of [1, 2, 3, 4]) {
-        const f = fixture(undefined, blueprint, besideDoor(blueprint, out));
+      for (const [out, along] of [1, 2, 3, 4].flatMap((far) => alongs.map((aside) => [far, aside] as const))) {
+        const f = fixture(undefined, blueprint, besideDoor(blueprint, out, along));
         const vehicle = f.session.inventory.vehicles.get(f.id)!;
         const seat = driverSeatOf(registry, vehicle)!.fittingId;
         const door = doorOf(f.session.inventory.vehicles, f.id, seat);
@@ -898,6 +899,31 @@ describe('a driver who takes the wheel and drives off', () => {
     expect(restored).toBe(uninterrupted);
     expect(causeOf(loaded, seat)).toBe('admitted');
   });
+
+  // The every-build cases take their builds from the content, so a build that lost its way in would drop out of them.
+  it.each(['hatchback', 'hoist'])(
+    'gets a player from outside into the driver’s seat of the %s through its door, and out again',
+    (blueprint) => {
+      // A cab door is wide enough that its swing needs the player to stand to one side of it.
+      const { f, seat, door } = outsideDoor([blueprint], [0, -2, 2]);
+      const route = driverRoute(f.session.inventory.vehicles, f.id);
+      expect(f.session.operateVehiclePart(f.id, door)).toBeUndefined();
+      f.run(SECONDS_TO_SWING * 60);
+
+      expect(f.session.seat.enter(f.id, seat)).toBeUndefined();
+      expect(f.session.seat.occupied).toMatchObject({ vehicleId: f.id, fittingId: seat });
+      f.run();
+      expect(f.session.seat.leave()).toBe('left');
+      f.run();
+
+      expect(f.session.seat.occupied).toBeUndefined();
+      const [x, , z] = f.session.body.pos.map((value) => value * blockSize) as Vec3;
+      const beyondDoor = (x - route.centre[0]) * route.outward[0] + (z - route.centre[2]) * route.outward[2] > 0;
+      expect(beyondDoor, 'stands outside the door').toBe(true);
+      expect(bodyOverlapsTerrain(f.session.body, f.session.pointSolids.isSolid)).toBe(false);
+      expect(bodyOverlapsVehicles(f.session.body, f.session.pointSolids.vehicles)).toBe(false);
+    },
+  );
 
   it('refuses a driver seat while something solid stands in the opening of its door, and admits it once clear', () => {
     const { f, blueprint, seat, door } = outsideDoor();
