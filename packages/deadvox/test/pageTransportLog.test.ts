@@ -87,8 +87,32 @@ describe('page transport log', () => {
       cdp.emit('Network.requestWillBeSent', { requestId: String(id), request: { url: `/${id}` } });
     }
     expect(log.format()).toContain('PAGE_TRANSPORT_EVICTED');
-    cdp.emit('Network.loadingFailed', { requestId: '0', type: 'Script', errorText: 'x', canceled: true });
-    cdp.emit('Network.loadingFailed', { requestId: String(sent - 1), type: 'Script', errorText: 'x', canceled: true });
+    cdp.emit('Network.loadingFailed', { requestId: '0', type: 'Script', errorText: 'x', canceled: false });
+    cdp.emit('Network.loadingFailed', { requestId: String(sent - 1), type: 'Script', errorText: 'x', canceled: false });
     expect(events().map(({ url }) => url)).toEqual([undefined, `/${sent - 1}`]);
+  });
+
+  it('keeps what came before a flood of cancelled loads, and each load that failed otherwise', async () => {
+    const { page, cdp, events } = await watched();
+    page.emit('websocket', Object.assign(new EventEmitter(), { url: () => 'ws://stage/' }));
+    cdp.emit('Page.frameRequestedNavigation', { reason: 'reload', url: '/' });
+    const flood = 2000;
+    for (let id = 0; id < flood; id += 1) {
+      cdp.emit('Network.requestWillBeSent', { requestId: String(id), request: { url: `/${id}` } });
+      cdp.emit('Network.loadingFailed', { requestId: String(id), type: 'Script', errorText: 'x', canceled: true });
+    }
+    cdp.emit('Network.requestWillBeSent', { requestId: 'broken', request: { url: '/broken' } });
+    cdp.emit('Network.loadingFailed', { requestId: 'broken', type: 'Script', errorText: 'reset', canceled: false });
+    page.emit('requestfailed', { url: () => '/broken', resourceType: () => 'script', failure: () => null });
+    expect(events().map(({ event }) => event)).toEqual([
+      'websocket-attempt',
+      'navigation-requested',
+      'loads-cancelled',
+      'loading-failed',
+    ]);
+    const burst = events()[2] as unknown as { count: number; urls: string[] };
+    expect(burst.count).toBe(flood);
+    expect(burst.urls[0]).toBe('/0');
+    expect(burst.urls.length).toBeLessThan(flood);
   });
 });
