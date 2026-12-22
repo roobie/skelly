@@ -14,7 +14,7 @@ import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
 import { CONTACT_MODELS } from '../src/debug/driveSpike/contactModels.ts';
 import { PARKED_INPUT } from '../src/debug/driveSpike/driveInput.ts';
 import { type CarPose, SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
-import { GRAVITY } from '../src/debug/driveSpike/vehicleFrame.ts';
+
 import { forwardOf, RideLog, rightOf, upOf } from './driveSpikeRide.ts';
 import { stanceOfCar } from './driveSpikeRollover.ts';
 import {
@@ -22,6 +22,7 @@ import {
   cruise,
   driveSpikeRegistry,
   FLAT,
+  GRAVITY,
   GROUND_BLOCK,
   type Ground,
   type ParkedCar,
@@ -59,7 +60,7 @@ const carOf = (cars: ReadonlyMap<string, ParkedCar>, blueprint: string): ParkedC
 
 /** A car set `runUpMetres` before z = 0 at lateral offset `x`, facing +z. */
 const spikeFor = (car: ParkedCar, ground: Ground, x: number, runUpMetres: number): SpikeWorld => {
-  const spike = new SpikeWorld({ api, source: sourceOf(ground) });
+  const spike = new SpikeWorld({ api, source: sourceOf(ground), gravity: GRAVITY });
   spike.addCar(car.model, { position: [x, car.placement.position[1], -runUpMetres], yaw: 0 }, LIFT_METRES, CONTACT);
   return spike;
 };
@@ -647,7 +648,7 @@ const stepCost = (car: ParkedCar) => {
 
 /** The same, for a parked car beside `street` once the street has settled and slept. */
 const streetCost = (car: ParkedCar, street: readonly ParkedCar[]) => {
-  const spike = new SpikeWorld({ api, source: sourceOf(FLAT), reach: STREET_REACH });
+  const spike = new SpikeWorld({ api, source: sourceOf(FLAT), gravity: GRAVITY, reach: STREET_REACH });
   const [, ground] = car.placement.position;
   spike.addCar(car.model, { position: [0, ground, 0], yaw: 0 }, LIFT_METRES, CONTACT);
   for (const [index, build] of street.entries()) {

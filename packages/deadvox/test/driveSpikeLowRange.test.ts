@@ -7,7 +7,7 @@ import { CONTACT_MODELS } from '../src/debug/driveSpike/contactModels.ts';
 import { HAND_SHIFTED_CAR } from '../src/debug/driveSpike/contactReplay.ts';
 import { LAP_LIFT_METRES } from '../src/debug/driveSpike/lap.ts';
 import { SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
-import { api, FLAT, GROUND_BLOCK, sourceOf } from './driveSpikeSupport.ts';
+import { api, FLAT, GRAVITY, GROUND_BLOCK, sourceOf } from './driveSpikeSupport.ts';
 import { scale } from './snapshotTestSupport.ts';
 
 /** On the brake while the car comes down: wheels in the air would spin up freely and read as a car at speed. */
@@ -21,7 +21,7 @@ const MODELS = ['raycast', 'arcade'] as const;
 
 /** Stands the car on flat ground on the brake, in first gear with its driver shifting. */
 const stand = (contact: (typeof MODELS)[number]) => {
-  const spike = new SpikeWorld({ api, source: sourceOf(FLAT), handShifted: true });
+  const spike = new SpikeWorld({ api, source: sourceOf(FLAT), gravity: GRAVITY, handShifted: true });
   const onTheGround = { position: [0, (GROUND_BLOCK + 1) * scale.blockSize, 0], yaw: 0 } as const;
   spike.addCar(TWO_RANGE_CAR, onTheGround, LAP_LIFT_METRES, CONTACT_MODELS[contact]);
   const start = spike.carPose()!.position;

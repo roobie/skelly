@@ -37,7 +37,7 @@ import {
 import { MathUtils, Quaternion, Vector3 } from 'three';
 import { type ContactContext, type ContactModel, MAX_STEER_RADIANS, stateOfModel } from './contactModel.ts';
 import { drivelineOf } from './driveline.ts';
-import { GRAVITY, LEFT, UP } from './vehicleFrame.ts';
+import { LEFT, UP } from './vehicleFrame.ts';
 
 const { clamp } = MathUtils;
 
@@ -166,9 +166,9 @@ interface BodyFrame {
  * stands on where the cylinder's sweep cannot: past a wall beside the wheel, which is not ground, and through a seam
  * the sweep slipped into.
  */
-export const createRaycastModel = ({ api, world, body, car, powertrain }: ContactContext): ContactModel => {
+export const createRaycastModel = ({ api, world, body, car, gravity, powertrain }: ContactContext): ContactModel => {
   const shares = restingLoadShares(car.wheels, car.centreOfMass);
-  const driveline = drivelineOf(car);
+  const driveline = drivelineOf(car, gravity);
   const coupled =
     car.drive &&
     couplingsOf(
@@ -197,7 +197,7 @@ export const createRaycastModel = ({ api, world, body, car, powertrain }: Contac
   const omega = 2 * Math.PI * RAYCAST_TUNING.suspensionHz;
   // A spring's length is its rest length less this sag under its share of the weight; the cast reaches no further than
   // the rest length, so a wheel can extend by the sag and no more before it leaves the ground.
-  const sag = GRAVITY / (omega * omega);
+  const sag = gravity / (omega * omega);
   const rest = sag + RAYCAST_TUNING.parkedLengthMetres;
   const reach = RAYCAST_TUNING.castHeadroomMetres;
   // Spring and damper are per unit of the car's mass, as the controller defines them.
@@ -223,7 +223,7 @@ export const createRaycastModel = ({ api, world, body, car, powertrain }: Contac
     beams: car.beams,
     bars: car.bars.map((bar) => ({ ...bar, stiffness: bar.stiffness / car.massKg })),
   };
-  const peakOf = (index: number): number => capShares[index]! * car.massKg * GRAVITY * RAYCAST_TUNING.peakForceFactor;
+  const peakOf = (index: number): number => capShares[index]! * car.massKg * gravity * RAYCAST_TUNING.peakForceFactor;
   const steering = steeringOf(car.wheels);
   /** A turn about the vehicle's up axis to `heading`, from its half angle's exactly rounded values. */
   const turnTo = ({ sin, cos }: WheelHeading): Quaternion => {

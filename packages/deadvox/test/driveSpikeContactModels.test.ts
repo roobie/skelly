@@ -25,13 +25,14 @@ import { PARKED_INPUT } from '../src/debug/driveSpike/driveInput.ts';
 import { drivelineOf } from '../src/debug/driveSpike/driveline.ts';
 import { type CarPose, SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
 import type { TerrainSource } from '../src/debug/driveSpike/terrainSurfaces.ts';
-import { FORWARD, GRAVITY, LEFT } from '../src/debug/driveSpike/vehicleFrame.ts';
+import { FORWARD, LEFT } from '../src/debug/driveSpike/vehicleFrame.ts';
 import { brakeDecel, fixtureCar, fixtureHatch, fixtureTracked, RADIUS_METRES } from './driveSpikeFixtureCar.ts';
 import {
   api,
   cruise,
   driveSpikeRegistry,
   FLAT,
+  GRAVITY,
   GROUND_BLOCK,
   type Ground,
   HARD,
@@ -88,7 +89,7 @@ const park = ({
   block = HARD,
   source = sourceOf(ground, block),
 }: Omit<Trial, 'input' | 'seconds'> & { readonly source?: TerrainSource }): SpikeWorld => {
-  const spike = new SpikeWorld({ api, source });
+  const spike = new SpikeWorld({ api, source, gravity: GRAVITY });
   spike.addCar(car.model, { ...car.placement, yaw: 0 }, LIFT_METRES, CONTACT_MODELS[contact]);
   for (let tick = 0; tick < SETTLE_SECONDS / STEP_SECONDS; tick++) {
     spike.step();
@@ -336,7 +337,7 @@ describe('the raycast model pushes every wheel against the same motion', () => {
       .filter(({ model }) => model.wheels.length >= 4)
       .sort((a, b) => a.model.massKg - b.model.massKg);
     const spikes = [car!.model, reversed(car!.model)].map((model) => {
-      const spike = new SpikeWorld({ api, source: sourceOf(FLAT) });
+      const spike = new SpikeWorld({ api, source: sourceOf(FLAT), gravity: GRAVITY });
       spike.addCar(model, { ...car!.placement, yaw: 0 }, LIFT_METRES, CONTACT_MODELS.raycast);
       spike.driveInput = { ...IDLE_INPUT, throttle: 1, steer: 0.5 };
       return spike;
@@ -444,7 +445,7 @@ describe('a parked car asleep', () => {
     it(`${contact}: shows a shift of a sleeping car's hand-shifted box on its clutch without waking`, () => {
       const car = extremes().find(({ model }) => model.drive?.gearbox.shift === 'manual')!;
       let body: ContactContext['body'] | undefined;
-      const spike = new SpikeWorld({ api, source: sourceOf(FLAT), handShifted: true });
+      const spike = new SpikeWorld({ api, source: sourceOf(FLAT), gravity: GRAVITY, handShifted: true });
       spike.addCar(car.model, { ...car.placement, yaw: 0 }, LIFT_METRES, (context) => {
         ({ body } = context);
         return CONTACT_MODELS[contact](context);
@@ -469,7 +470,7 @@ describe('a parked car asleep', () => {
     it(`${contact}: turns its steered wheels without waking, and wakes to the throttle without a jump`, () => {
       for (const car of extremes()) {
         let body: ContactContext['body'] | undefined;
-        const spike = new SpikeWorld({ api, source: sourceOf(FLAT) });
+        const spike = new SpikeWorld({ api, source: sourceOf(FLAT), gravity: GRAVITY });
         spike.addCar(car.model, { ...car.placement, yaw: 0 }, LIFT_METRES, (context) => {
           ({ body } = context);
           return CONTACT_MODELS[contact](context);
@@ -507,7 +508,7 @@ describe('the raycast model on more than four wheels', () => {
   /** The car's sideways speed over the steps after it is set sliding sideways, settled on flat ground. */
   const slideOf = (car: ParkedCar): number[] => {
     let body: ContactContext['body'] | undefined;
-    const spike = new SpikeWorld({ api, source: sourceOf(FLAT) });
+    const spike = new SpikeWorld({ api, source: sourceOf(FLAT), gravity: GRAVITY });
     spike.addCar(car.model, { ...car.placement, yaw: 0 }, LIFT_METRES, (context) => {
       ({ body } = context);
       return CONTACT_MODELS.raycast(context);
@@ -896,7 +897,7 @@ describe('a raycast tracked build under full throttle', () => {
     // wheels that each spun on their own would spin away where pulling unloads them, and the build would gain less than
     // the drive its spin then leaves.
     expect(spinning, 'every wheel on the ground rolls with the build').toBeLessThan(0.2);
-    const pulled = gained / movingShare(TRACKED) + drivelineOf(TRACKED.model).rollingDecel * pullSeconds;
+    const pulled = gained / movingShare(TRACKED) + drivelineOf(TRACKED.model, GRAVITY).rollingDecel * pullSeconds;
     expect(pulled).toBeGreaterThan(driven * 0.95);
     expect(pulled).toBeLessThan(driven * 1.05);
   });
@@ -998,7 +999,6 @@ describe('the arcade model over rolling ground', () => {
   const speed = 10;
   const runUpBlocks = 80;
   const rollingBlocks = 80;
-  const gravity = 9.81;
   /** What the springs may hand back of what they stored on the way in, as a share of the energy the car came with. */
   const allowance = 0.1;
   /** One-block rises and dips a few blocks apart, past a flat run-up. */
@@ -1007,7 +1007,7 @@ describe('the arcade model over rolling ground', () => {
   const car = parkedCars(driveSpikeRegistry()).find(({ blueprint }) => blueprint === 'classic_4x4')!;
 
   it('comes out of it with no more energy than it went in with, coasting over it', () => {
-    const spike = new SpikeWorld({ api, source: sourceOf(rolling) });
+    const spike = new SpikeWorld({ api, source: sourceOf(rolling), gravity: GRAVITY });
     const start = -runUpBlocks * scale.blockSize;
     const placement = { position: [0, car.placement.position[1], start], yaw: 0 } as const;
     spike.addCar(car.model, placement, LIFT_METRES, CONTACT_MODELS.arcade);
@@ -1015,7 +1015,7 @@ describe('the arcade model over rolling ground', () => {
       spike.driveInput = { ...IDLE_INPUT, ...cruise(spike.carPose()!.speed, speed) };
       spike.step();
     }
-    const energyOf = ({ speed: moving, position }: CarPose) => moving ** 2 / 2 + gravity * position.y;
+    const energyOf = ({ speed: moving, position }: CarPose) => moving ** 2 / 2 + GRAVITY * position.y;
     const entry = spike.carPose()!;
     let most = energyOf(entry);
     spike.driveInput = IDLE_INPUT;
@@ -1178,7 +1178,7 @@ describe('a raycast car tapped off its line at speed on level block ground', () 
   // Cruises the car up to speed straight along the block grid, holds it hands off, taps the right key, and lets go.
   beforeAll(() => {
     let body: ContactContext['body'] | undefined;
-    const spike = new SpikeWorld({ api, source: sourceOf(FLAT) });
+    const spike = new SpikeWorld({ api, source: sourceOf(FLAT), gravity: GRAVITY });
     spike.addCar(car, { position: [0, ground, -runUpMetres], yaw: 0 }, LIFT_METRES, (context) => {
       ({ body } = context);
       return CONTACT_MODELS.raycast(context);
@@ -1241,7 +1241,7 @@ describe('a raycast car that has left the ground', () => {
   /** A car dropped from on high with the throttle held until it has fallen for `airborneSeconds`. */
   const fallingUnderThrottle = () => {
     const [car] = extremes();
-    const spike = new SpikeWorld({ api, source: sourceOf(FLAT) });
+    const spike = new SpikeWorld({ api, source: sourceOf(FLAT), gravity: GRAVITY });
     spike.addCar(car!.model, { ...car!.placement, yaw: 0 }, dropMetres, CONTACT_MODELS.raycast);
     spike.driveInput = { ...IDLE_INPUT, throttle: 1 };
     for (let tick = 0; tick < airborneSeconds / STEP_SECONDS; tick++) {

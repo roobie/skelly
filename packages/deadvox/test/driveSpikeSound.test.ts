@@ -12,7 +12,7 @@ import type { CarModel } from '../src/debug/driveSpike/carModel.ts';
 import { CONTACT_MODELS } from '../src/debug/driveSpike/contactModels.ts';
 import { spikeSoundState } from '../src/debug/driveSpike/soundState.ts';
 import { SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
-import { api, FIXTURE_BLOCKS, FLAT, parkedCars, sourceOf } from './driveSpikeSupport.ts';
+import { api, FIXTURE_BLOCKS, FLAT, GRAVITY, parkedCars, sourceOf } from './driveSpikeSupport.ts';
 
 const pose = {
   position: { x: 0, y: 0, z: 0 },
@@ -100,7 +100,7 @@ describe('the drive spike sound state of a raycast car', () => {
       wheels: car.model.wheels.map((wheel) => (isDriven(wheel) ? regripped(wheel) : wheel)),
     };
     const source = sourceOf(FLAT);
-    const spike = new SpikeWorld({ api, source });
+    const spike = new SpikeWorld({ api, source, gravity: GRAVITY });
     spike.addCar(model, { ...car.placement, yaw: 0 }, 0, CONTACT_MODELS.raycast);
     const drive = (input: DriveInput, seconds: number) => {
       spike.driveInput = input;

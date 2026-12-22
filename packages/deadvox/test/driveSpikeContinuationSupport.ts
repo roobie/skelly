@@ -11,7 +11,7 @@ import {
 import { pieceKey, windowRange, windowTiles } from '../src/debug/driveSpike/terrainColliders.ts';
 import { patchOf, type TerrainPatch } from '../src/debug/driveSpike/terrainSurfaces.ts';
 import { fixtureHatch } from './driveSpikeFixtureCar.ts';
-import { api, FLAT, GROUND_BLOCK, type Ground, sourceOf } from './driveSpikeSupport.ts';
+import { api, FLAT, GRAVITY, GROUND_BLOCK, type Ground, sourceOf } from './driveSpikeSupport.ts';
 import { scale } from './snapshotTestSupport.ts';
 
 /** Fixture ground that edits raise and dig a column at a time. */
@@ -65,7 +65,7 @@ const car = fixtureHatch(1200);
 
 const start = (drive: Drive, model: ContactModelName) => {
   const ground = editableGround(drive.ground);
-  const spike = new SpikeWorld({ api, source: ground.source });
+  const spike = new SpikeWorld({ api, source: ground.source, gravity: GRAVITY });
   spike.addCar(car.model, car.placement, 0, CONTACT_MODELS[model]);
   return { ground, spike };
 };
@@ -172,7 +172,7 @@ export const driveFrom = (
   drive.act?.({ tick: savedAt, spike: before, ground });
   const powertrain: PowertrainState = JSON.parse(JSON.stringify(before.powertrain!.state()));
   before.dispose();
-  const spike = new SpikeWorld({ api, source: ground.source });
+  const spike = new SpikeWorld({ api, source: ground.source, gravity: GRAVITY });
   spike.restoreCar(car.model, stored(snapshot), CONTACT_MODELS[model], powertrain);
   const restored = spike.state()!;
   const trace: ReturnType<typeof traceOf>[] = [];

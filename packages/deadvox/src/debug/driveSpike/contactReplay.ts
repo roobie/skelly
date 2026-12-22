@@ -370,11 +370,11 @@ const standing = (spike: SpikeWorld, car: CarModel): boolean => {
 };
 
 const replayOf = (
-  api: SpikeApi,
+  { api, gravity }: { readonly api: SpikeApi; readonly gravity: number },
   { yaw, car, drive, steps, launch }: Scenario,
   contact: ContactModelName,
 ): ContactReplay => {
-  const spike = new SpikeWorld({ api, source: ground, handShifted: true });
+  const spike = new SpikeWorld({ api, source: ground, gravity, handShifted: true });
   const start = { position: [1, (GROUND_BLOCK + 1) * BLOCK_METRES, 0], yaw } as const;
   spike.addCar(car, start, LAP_LIFT_METRES, CONTACT_MODELS[contact]);
   const trace: Trace[] = [];
@@ -435,10 +435,10 @@ const replayOf = (
  * Every scenario under one contact model, keyed `"<scenario> <model>"`. It takes one model so each model's agreement
  * can be its own bounded browser step.
  */
-export function runContactReplay(api: SpikeApi, contact: ContactModelName) {
+export function runContactReplay(api: SpikeApi, gravity: number, contact: ContactModelName) {
   const replays: Record<string, ContactReplay> = {};
   for (const [name, scenario] of Object.entries(SCENARIOS)) {
-    replays[`${name} ${contact}`] = replayOf(api, scenario, contact);
+    replays[`${name} ${contact}`] = replayOf({ api, gravity }, scenario, contact);
   }
   return replays;
 }

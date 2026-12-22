@@ -241,7 +241,10 @@ export async function runContactReplays(vite, engines, selected, contact) {
     await vite.ssrLoadModule('/src/debug/driveSpike/contactReplay.ts')
   );
   const { firstDivergence } = /** @type {typeof Trace} */ (await vite.ssrLoadModule('/src/feasibility/trace.ts'));
-  const replays = runContactReplay(api, contact);
+  // The gravity content states, as the bench's world takes it.
+  const tuning = await readFile(new URL('../../../mods/skelly.body/player.json', import.meta.url), 'utf8');
+  const gravity = /** @type {number} */ (JSON.parse(tuning).player[0].gravityMetresPerSimSecondSquared);
+  const replays = runContactReplay(api, gravity, contact);
   inspectReplays(replays);
   /** @param {ReturnType<typeof runContactReplay>} other */
   const replayDivergences = (other) =>
@@ -250,7 +253,7 @@ export async function runContactReplays(vite, engines, selected, contact) {
       return divergence ? [{ cell, ...divergence }] : [];
     });
   assert.deepEqual(
-    replayDivergences(runContactReplay(api, contact)),
+    replayDivergences(runContactReplay(api, gravity, contact)),
     [],
     `Node repeat of the ${contact} replays agrees`,
   );
@@ -262,14 +265,19 @@ export async function runContactReplays(vite, engines, selected, contact) {
       /** @type {ReturnType<typeof ContactReplay.runContactReplay>} */
       const other = JSON.parse(
         await page.evaluate(
-          async ({ rawUrl, apiUrl, replayUrl, model }) => {
+          async ({ rawUrl, apiUrl, replayUrl, worldGravity, model }) => {
             const browserRaw = await import(rawUrl);
             await browserRaw.default();
             const browserApi = await import(apiUrl);
             const replay = await import(replayUrl);
-            return JSON.stringify(replay.runContactReplay(browserApi, model));
+            return JSON.stringify(replay.runContactReplay(browserApi, worldGravity, model));
           },
-          { ...RAPIER_URLS, replayUrl: '/src/debug/driveSpike/contactReplay.ts', model: contact },
+          {
+            ...RAPIER_URLS,
+            replayUrl: '/src/debug/driveSpike/contactReplay.ts',
+            worldGravity: gravity,
+            model: contact,
+          },
         ),
       );
       await writeFile(

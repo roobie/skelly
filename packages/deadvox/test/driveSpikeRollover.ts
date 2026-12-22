@@ -3,7 +3,7 @@ import type { CarModel } from '../src/debug/driveSpike/carModel.ts';
 import { CONTACT_MODELS, type ContactModelName } from '../src/debug/driveSpike/contactModels.ts';
 import { SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
 import { upOf } from './driveSpikeRide.ts';
-import { api, FLAT, sourceOf } from './driveSpikeSupport.ts';
+import { api, FLAT, GRAVITY, sourceOf } from './driveSpikeSupport.ts';
 import type { ProbedCar } from './driveSpikeTraction.ts';
 
 /**
@@ -73,7 +73,7 @@ export const onTiltTable = (
   const stance = stanceOfCar(car);
   const slope = share * (side === 'left' ? stance.leftDown : stance.rightDown);
   // The bench leans gravity towards -z, so a build yawed a positive quarter turn faces +x with its left downhill.
-  const spike = new SpikeWorld({ api, source: sourceOf(FLAT) });
+  const spike = new SpikeWorld({ api, source: sourceOf(FLAT), gravity: GRAVITY });
   const yaw = side === 'left' ? Math.PI / 2 : -Math.PI / 2;
   spike.addCar(stopped(car.model), { ...car.placement, yaw }, car.liftMetres, CONTACT_MODELS[contact]);
   spike.driveInput = { ...IDLE_INPUT, brake: 1 };

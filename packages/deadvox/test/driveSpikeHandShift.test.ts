@@ -8,6 +8,7 @@ import { SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts'
 import {
   api,
   FLAT,
+  GRAVITY,
   GROUND_BLOCK,
   type Ground,
   handShiftedCars,
@@ -35,7 +36,7 @@ interface Outcome {
 /** Stands `car` on `ground` with its driver shifting, selects `gear` and holds `held` for a while. */
 const drive = (car: ParkedCar, ground: Ground, gear: number, held: Partial<DriveInput>) => {
   // Ramps, so the hill is a slope to pull up and not a flight of lips to climb.
-  const spike = new SpikeWorld({ api, source: sourceOf(ground), handShifted: true });
+  const spike = new SpikeWorld({ api, source: sourceOf(ground), gravity: GRAVITY, handShifted: true });
   const placement = { ...car.placement, yaw: 0 };
   spike.addCar(car.model, placement, LAP_LIFT_METRES, CONTACT_MODELS.raycast);
   spike.driveInput = { ...IDLE_INPUT, brake: 1 };
@@ -79,7 +80,7 @@ describe('the starter on a standing car', () => {
   // A contact model need not drive the powertrain of a car it holds still, and the key has to turn on one all the same.
   it.each(['raycast', 'arcade'] as const)('starts its engine and then stops it under %s', (model) => {
     const [car] = parkedCars();
-    const spike = new SpikeWorld({ api, source: sourceOf(FLAT) });
+    const spike = new SpikeWorld({ api, source: sourceOf(FLAT), gravity: GRAVITY });
     spike.addStoppedCar(car!.model, car!.placement, LAP_LIFT_METRES, CONTACT_MODELS[model]);
     const run = (keys: Partial<DriveInput>, forSeconds: number): boolean | undefined => {
       for (let tick = 0; tick < forSeconds / STEP_SECONDS; tick++) {
@@ -97,7 +98,7 @@ describe('the starter on a standing car', () => {
 
   it('reads idle revs under arcade when the key is let go on the step that starts the engine', () => {
     const [car] = parkedCars();
-    const spike = new SpikeWorld({ api, source: sourceOf(FLAT) });
+    const spike = new SpikeWorld({ api, source: sourceOf(FLAT), gravity: GRAVITY });
     spike.addStoppedCar(car!.model, car!.placement, LAP_LIFT_METRES, CONTACT_MODELS.arcade);
     const step = (keys: Partial<DriveInput>): void => {
       spike.driveInput = { ...IDLE_INPUT, ...keys };
@@ -116,7 +117,7 @@ describe('the starter on a standing car', () => {
 
   it('starts an arcade car with no wheel on the ground', () => {
     const [car] = parkedCars();
-    const spike = new SpikeWorld({ api, source: sourceOf(FLAT) });
+    const spike = new SpikeWorld({ api, source: sourceOf(FLAT), gravity: GRAVITY });
     // High enough that it is still falling when the start is over.
     spike.addStoppedCar(car!.model, car!.placement, 100, CONTACT_MODELS.arcade);
     spike.driveInput = { ...IDLE_INPUT, starter: true };

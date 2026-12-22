@@ -1,4 +1,5 @@
 import { buildRegistry, type Registry } from '@skelly/engine/content';
+import { worldGravity } from '@skelly/engine/sim';
 import {
   type DriveInput,
   type DriveRange,
@@ -93,6 +94,9 @@ export const driveSpikeRegistry = (): Registry => {
   }
   return built;
 };
+
+/** The gravity content states, as the bench's world takes it. */
+export const GRAVITY = worldGravity(driveSpikeRegistry());
 
 /** Every parked build of `content`, read as a car; `filter` picks by property. */
 export const parkedCars = (content: Registry = registry): ParkedCar[] => {

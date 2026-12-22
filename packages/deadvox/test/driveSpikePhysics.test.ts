@@ -8,6 +8,7 @@ import {
   api,
   colliderDescsOf,
   FLAT,
+  GRAVITY,
   GROUND_BLOCK,
   type Ground,
   HARD,
@@ -127,7 +128,7 @@ describe('spike car on terrain colliders', () => {
   for (const [car, groundName, ground] of settleRows) {
     it(`rests wheeled build ${car} on ${groundName} ground without sinking in or passing through`, () => {
       const { model, placement } = cars[car]!;
-      const spike = new SpikeWorld({ api, source: sourceOf(ground) });
+      const spike = new SpikeWorld({ api, source: sourceOf(ground), gravity: GRAVITY });
       const probes = probesOf();
       spike.addCar(model, placement, LIFT_METRES);
       let deepest = Number.POSITIVE_INFINITY;
@@ -154,7 +155,7 @@ describe('spike car on terrain colliders', () => {
 
   it('steps the clock it is given and no more, and not backwards', () => {
     const { model, placement } = cars[0]!;
-    const spike = new SpikeWorld({ api, source: sourceOf(FLAT) });
+    const spike = new SpikeWorld({ api, source: sourceOf(FLAT), gravity: GRAVITY });
     spike.addCar(model, placement, LIFT_METRES);
     expect(spike.advance(100)).toBe(0);
     expect(spike.advance(100 + 3 * STEP_SECONDS)).toBe(3);
@@ -166,7 +167,7 @@ describe('spike car on terrain colliders', () => {
 
   it('rebuilds the window around a car that falls out of it', () => {
     const { model, placement } = cars[0]!;
-    const spike = new SpikeWorld({ api, source: sourceOf(FLAT) });
+    const spike = new SpikeWorld({ api, source: sourceOf(FLAT), gravity: GRAVITY });
     const probes = probesOf();
     spike.addCar(model, placement, DROP_METRES);
     const first = spike.terrainRevision;
@@ -187,7 +188,7 @@ describe('spike car on terrain colliders', () => {
     let raised = 0;
     const source = sourceOf((x, z) => FLAT(x, z) + raised);
     const { model, placement } = cars[0]!;
-    const spike = new SpikeWorld({ api, source });
+    const spike = new SpikeWorld({ api, source, gravity: GRAVITY });
     const probes = probesOf();
     spike.addCar(model, placement, LIFT_METRES);
     const causes: string[] = [];

@@ -142,12 +142,13 @@ export const createArcadeModel = ({
   world,
   body,
   car,
+  gravity,
   powertrain,
   groundKnownAt,
 }: ContactContext): ContactModel => {
   const { Ray } = api;
   const { massKg } = car;
-  const driveline = drivelineOf(car);
+  const driveline = drivelineOf(car, gravity);
   const byTracks = steersByTracks(car);
   const idle = idleFor(car);
   let reading: DriveReading | undefined;

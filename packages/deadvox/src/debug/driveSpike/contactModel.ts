@@ -15,6 +15,8 @@ export interface ContactContext {
   readonly world: SpikeWorldHandle;
   readonly body: SpikeBody;
   readonly car: CarModel;
+  /** The downward acceleration of the world the car is in, whichever way a probe leans it. */
+  readonly gravity: number;
   /**
    * The car's gearbox and engine, for a build that has them. They are the car's and not the model's, so the gear and a
    * stopped engine outlast the model when the car is set down again.

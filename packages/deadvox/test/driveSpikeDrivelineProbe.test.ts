@@ -13,6 +13,7 @@ import {
   api,
   driveSpikeRegistry,
   FLAT,
+  GRAVITY,
   type ParkedCar,
   parkedCars,
   rangesOf,
@@ -37,7 +38,7 @@ interface Run {
 }
 
 const runOf = (car: ParkedCar, range: DriveRange): Run => {
-  const spike = new SpikeWorld({ api, source: sourceOf(FLAT) });
+  const spike = new SpikeWorld({ api, source: sourceOf(FLAT), gravity: GRAVITY });
   spike.addCar(car.model, { ...car.placement, yaw: 0 }, LIFT_METRES, CONTACT_MODELS.raycast);
   for (let tick = 0; tick < SETTLE_STEPS; tick++) {
     spike.step();

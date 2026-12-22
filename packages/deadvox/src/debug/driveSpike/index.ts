@@ -2,7 +2,7 @@ import { createExitKey, DRIVE_KEYS, DriveControls, type DriveKeys, EXIT_ACTION }
 import { atan2Of } from '@skelly/engine/math';
 import { getBuildRevision } from '@skelly/engine/packs';
 import { seatRefusalText } from '@skelly/engine/session';
-import { playerTuning } from '@skelly/engine/sim';
+import { playerTuning, worldGravity } from '@skelly/engine/sim';
 import { type VehicleVoices, vehicleVoiceParams } from '@skelly/engine/sound';
 import { countText, decimalText, hundredthsText, percentText } from '@skelly/engine/text';
 import {
@@ -346,7 +346,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
 
   const openWorld = (): SpikeWorld => {
     source ??= sourceOf(hooks.engine);
-    const spike = new SpikeWorld({ api: rapier, source, handShifted: true });
+    const spike = new SpikeWorld({ api: rapier, source, gravity: worldGravity(registry), handShifted: true });
     spike.onStepTiming = (timing) => perf?.step(timing);
     spike.onRebuild = (timing) => perf?.rebuild(timing);
     spike.beforeStep = () => {

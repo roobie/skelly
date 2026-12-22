@@ -8,9 +8,9 @@ import {
 } from '@skelly/engine/vehicles';
 import type { CarModel } from '../src/debug/driveSpike/carModel.ts';
 import { CONTACT_MODELS } from '../src/debug/driveSpike/contactModels.ts';
-import { TRACTION_WORLD } from '../src/debug/driveSpike/driveline.ts';
+import { tractionWorldOf } from '../src/debug/driveSpike/driveline.ts';
 import { SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
-import { api, FLAT, settleInLow, sourceOf } from './driveSpikeSupport.ts';
+import { api, FLAT, GRAVITY, settleInLow, sourceOf } from './driveSpikeSupport.ts';
 
 /**
  * The traction probe: a build's drive in one range and gear on the bench, against what its parts say it should do
@@ -30,7 +30,7 @@ export interface ProbedCar {
 
 /** The prediction for every range and gear of a build that drives its wheels. */
 export const predictionOf = ({ model }: Pick<ProbedCar, 'model'>): GearTraction[] =>
-  model.drive ? tractionOf({ ...model, drive: model.drive }, TRACTION_WORLD) : [];
+  model.drive ? tractionOf({ ...model, drive: model.drive }, tractionWorldOf(GRAVITY)) : [];
 
 /**
  * How far a measured launch may stray from the predicted one, as a share of it. The prediction leaves out only what the
@@ -104,7 +104,7 @@ const pullingAway = (
   { range, gear }: Pick<GearTraction, 'range' | 'gear'>,
   grade = 0,
 ): SpikeWorld => {
-  const spike = new SpikeWorld({ api, source: sourceOf(FLAT), handShifted: true });
+  const spike = new SpikeWorld({ api, source: sourceOf(FLAT), gravity: GRAVITY, handShifted: true });
   spike.addCar(car.model, { ...car.placement, yaw: 0 }, car.liftMetres, CONTACT_MODELS[contact]);
   const braked: DriveInput = { ...IDLE_INPUT, brake: 1 };
   // The car comes down first: a wheel still in the air spins as at speed, and a box refuses a gear it would overrev.

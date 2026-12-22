@@ -13,7 +13,7 @@ import { awaitRapier, Cuboid, rapierWasmUrl, World } from '../src/core/rapier.ts
 import type { CarModel } from '../src/debug/driveSpike/carModel.ts';
 import { CONTACT_MODEL_NAMES, CONTACT_MODELS } from '../src/debug/driveSpike/contactModels.ts';
 import { type CarPose, SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
-import { GRAVITY } from '../src/debug/driveSpike/vehicleFrame.ts';
+
 import { RideLog, upOf } from './driveSpikeRide.ts';
 import {
   api,
@@ -21,6 +21,7 @@ import {
   cruise,
   driveSpikeRegistry,
   FIXTURE_BLOCKS,
+  GRAVITY,
   GROUND_BLOCK,
   HARD,
   type ParkedCar,
@@ -102,7 +103,7 @@ const approach = (
   contact: keyof typeof CONTACT_MODELS,
   range: DriveRange,
 ) => {
-  const spike = new SpikeWorld({ api, source: sourceOf(ground, RISES[rise]) });
+  const spike = new SpikeWorld({ api, source: sourceOf(ground, RISES[rise]), gravity: GRAVITY });
   const stepZ = STEP_AT_BLOCK * BLOCK;
   spike.addCar(
     model,
@@ -188,7 +189,7 @@ const meetingVerdict = ({ arrived, through, past, overturned }: MeetingEnd): str
 const meet = ({ model, placement }: ParkedCar, { obstacle, contact, rise, speed, runUpMetres, carCcd }: Meeting) => {
   const { blocksAt, passable } = OBSTACLES[obstacle];
   const source = sourceOf((_x, z) => GROUND_BLOCK + blocksAt(z), RISES[rise]);
-  const spike = new SpikeWorld({ api, source, carCcd });
+  const spike = new SpikeWorld({ api, source, gravity: GRAVITY, carCcd });
   const nose = Math.max(...model.hullBoxes.map(({ max }) => max[2]));
   spike.addCar(
     model,
@@ -299,7 +300,7 @@ interface HillRun {
  * over, and for each axle how often it carried nothing and the most of the car's weight it took.
  */
 const crossHill = ({ model, placement }: ParkedCar, { rise, contact, speed, range }: HillRun) => {
-  const spike = new SpikeWorld({ api, source: sourceOf(hill, RISES[rise]) });
+  const spike = new SpikeWorld({ api, source: sourceOf(hill, RISES[rise]), gravity: GRAVITY });
   spike.addCar(
     model,
     { ...placement, position: [0, placement.position[1], -HILL_RUN_UP_METRES], yaw: 0 },

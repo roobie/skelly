@@ -21,7 +21,7 @@ import type {
 } from './contactModel.ts';
 import { type RebuildCause, TerrainColliders, type TerrainState, type TerrainUpdate } from './terrainColliders.ts';
 import type { PatchReach, TerrainPatch, TerrainSource, WindowCentre } from './terrainSurfaces.ts';
-import { FORWARD, GRAVITY } from './vehicleFrame.ts';
+import { FORWARD } from './vehicleFrame.ts';
 
 export const STEP_SECONDS = 1 / PHYSICS_RATE;
 
@@ -75,6 +75,8 @@ export interface StepTiming {
 export interface SpikeWorldOptions {
   readonly api: SpikeApi;
   readonly source: TerrainSource;
+  /** The downward acceleration content states; see `worldGravity`. */
+  readonly gravity: number;
   readonly reach?: PatchReach;
   /** Whether the driven car's collision is swept between steps; on when absent, and off only to measure what it saves. */
   readonly carCcd?: boolean;
@@ -147,7 +149,7 @@ export class SpikeWorld {
   constructor(options: SpikeWorldOptions) {
     this.options = options;
     this.reach = options.reach ?? DEFAULT_REACH;
-    this.world = new options.api.World({ x: 0, y: -GRAVITY, z: 0 });
+    this.world = new options.api.World({ x: 0, y: -options.gravity, z: 0 });
     this.world.timestep = STEP_SECONDS;
     this.terrain = new TerrainColliders(options.api, this.world, options.source);
   }
@@ -159,7 +161,8 @@ export class SpikeWorld {
    */
   lean(grade: number): void {
     const across = 1 / Math.sqrt(1 + grade * grade);
-    this.world.gravity = { x: 0, y: -GRAVITY * across, z: -GRAVITY * grade * across };
+    const { gravity } = this.options;
+    this.world.gravity = { x: 0, y: -gravity * across, z: -gravity * grade * across };
   }
 
   /** The terrain colliders' patches, one per piece; see `TerrainColliders.patches`. */
@@ -351,6 +354,7 @@ export class SpikeWorld {
       world: this.world,
       body,
       car: driven,
+      gravity: this.options.gravity,
       powertrain,
       groundKnownAt: (point) => this.terrain.covers(point),
     });

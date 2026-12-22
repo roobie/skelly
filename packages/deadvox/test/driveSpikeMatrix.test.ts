@@ -16,12 +16,12 @@ import { finishOf, LAP_LIFT_METRES, type Lap, parseLap } from '../src/debug/driv
 import { spreadOf as recordedSpread, type Spread } from '../src/debug/driveSpike/perfRecorder.ts';
 import { type CarPose, DEFAULT_REACH, SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
 import type { TerrainSource } from '../src/debug/driveSpike/terrainSurfaces.ts';
-import { GRAVITY } from '../src/debug/driveSpike/vehicleFrame.ts';
+
 import { productModIntake } from '../src/product/mods.ts';
 import { ragdollSweepViewer } from '../src/product/ragdoll.ts';
 import { withReusedBuilds } from './bundledContentReuse.ts';
 import { forwardOf, RideLog, steerTowards, upOf } from './driveSpikeRide.ts';
-import { api, cruise, FLAT, type ParkedCar, parkedCars, sourceOf } from './driveSpikeSupport.ts';
+import { api, cruise, FLAT, GRAVITY, type ParkedCar, parkedCars, sourceOf } from './driveSpikeSupport.ts';
 import { quietMesherSource } from './fixtures/quietMesherSource.ts';
 import { sweepGroup } from './sweeps.ts';
 
@@ -227,7 +227,7 @@ const startOfRoute = (): ParkedPlacement => {
 };
 
 const openSpike = (car: ParkedCar, contact: ContactModelName, start: ParkedPlacement) => {
-  const spike = new SpikeWorld({ api, source });
+  const spike = new SpikeWorld({ api, source, gravity: GRAVITY });
   spike.addCar(car.model, start, LAP_LIFT_METRES, CONTACT_MODELS[contact]);
   return spike;
 };
@@ -533,7 +533,7 @@ const generateCourseColumns = (): readonly number[] => {
 /** Step time with `street` parked in a grid beside the driven car, and how many of the street fell asleep. */
 const streetCost = (car: ParkedCar, street: readonly ParkedCar[]) => {
   const [x, z] = ROUTE[0]!.at;
-  const spike = new SpikeWorld({ api, source, reach: STREET_REACH });
+  const spike = new SpikeWorld({ api, source, gravity: GRAVITY, reach: STREET_REACH });
   spike.addCar(car.model, { position: [x, groundAt([x, z]), z], yaw: 0 }, LAP_LIFT_METRES, CONTACT_MODELS.arcade);
   for (const [index, build] of street.entries()) {
     const at: Point = [
@@ -575,7 +575,7 @@ const DEGREES = 180 / Math.PI;
 
 /** The car parked on endless flat ground, so what it does is its model's and not the fixture's. */
 const flatSpike = (car: ParkedCar, contact: ContactModelName): SpikeWorld => {
-  const spike = new SpikeWorld({ api, source: sourceOf(FLAT) });
+  const spike = new SpikeWorld({ api, source: sourceOf(FLAT), gravity: GRAVITY });
   spike.addCar(car.model, { ...car.placement, yaw: 0 }, LAP_LIFT_METRES, CONTACT_MODELS[contact]);
   spike.driveInput = IDLE_INPUT;
   for (let tick = 0; tick < HANDLING_SETTLE_STEPS; tick++) {

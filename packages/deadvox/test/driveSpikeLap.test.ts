@@ -5,7 +5,7 @@ import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
 import { CONTACT_MODEL_NAMES, CONTACT_MODELS, type ContactModelName } from '../src/debug/driveSpike/contactModels.ts';
 import { finishOf, LAP_LIFT_METRES, type Lap, lapJson, parseLap } from '../src/debug/driveSpike/lap.ts';
 import { SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
-import { api, FLAT, handShiftedCars, type ParkedCar, sourceOf } from './driveSpikeSupport.ts';
+import { api, FLAT, GRAVITY, handShiftedCars, type ParkedCar, sourceOf } from './driveSpikeSupport.ts';
 
 /** Steps on the brake while the car comes down: wheels in the air would spin up freely and never slip the clutch. */
 const LANDING_STEPS = 60;
@@ -52,7 +52,7 @@ const stallRestartLap = ({ model, blueprint }: ParkedCar): DriveInput[] => {
 
 /** Drives `steps` from `start` in a fresh world with the driver shifting, as recording and replaying a lap both do. */
 const drive = ({ model, placement }: ParkedCar, contact: ContactModelName, steps: readonly DriveInput[]) => {
-  const spike = new SpikeWorld({ api, source: sourceOf(FLAT), handShifted: true });
+  const spike = new SpikeWorld({ api, source: sourceOf(FLAT), gravity: GRAVITY, handShifted: true });
   spike.addCar(model, placement, LAP_LIFT_METRES, CONTACT_MODELS[contact]);
   let stalled = false;
   for (const input of steps) {

@@ -13,7 +13,7 @@ import {
   firstDifference,
 } from './driveSpikeContinuationSupport.ts';
 import { fixtureHatch } from './driveSpikeFixtureCar.ts';
-import { api, FLAT, sourceOf } from './driveSpikeSupport.ts';
+import { api, FLAT, GRAVITY, sourceOf } from './driveSpikeSupport.ts';
 
 beforeAll(async () => {
   await awaitRapier(readFileSync(rapierWasmUrl()));
@@ -40,7 +40,7 @@ describe('a drive saved part way and restored into a fresh world', () => {
 
 describe('a save of the drive', () => {
   const car = fixtureHatch(1200);
-  const world = () => new SpikeWorld({ api, source: sourceOf(FLAT) });
+  const world = () => new SpikeWorld({ api, source: sourceOf(FLAT), gravity: GRAVITY });
   /** A car that has stood long enough for its terrain to have a saved form. */
   const driven = () => {
     const spike = world();
