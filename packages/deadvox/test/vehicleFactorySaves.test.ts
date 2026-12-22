@@ -359,7 +359,7 @@ describe('what a save holds of a vehicle', () => {
     const runtime = build();
     const solid = park(runtime, 'hatchback', 8);
     const passable = park(runtime, 'hatchback', 16);
-    // One onto the player, who stands at the spawn; the other clear of them, with a `-0` a save would give back as 0.
+    // One onto the player, who stands at the spawn; the other clear of them, its pose holding a `-0`.
     const onto = [-16 * scale.blockSize, 0, -2 * scale.blockSize] as const;
     leave(runtime, passable, { by: onto });
     runtime.inventory.vehicles.carry(solid.id, {
@@ -373,6 +373,7 @@ describe('what a save holds of a vehicle', () => {
     const loaded = createRuntime(await load(capture(runtime)));
     const poses = ({ inventory }: Runtime) => [solid, passable].map(({ id }) => inventory.vehicles.carried(id));
     expect(poses(loaded)).toEqual(poses(runtime));
+    expect(Object.is(poses(loaded)[0]!.pose.translation[1], -0), 'the -0 as it was carried').toBe(true);
     expect(standing(loaded)).toEqual([true, false]);
     advance(loaded, 30);
     expect(standing(loaded), 'the body still in it').toEqual([true, false]);

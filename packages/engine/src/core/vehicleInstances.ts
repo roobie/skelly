@@ -17,7 +17,7 @@ import {
   vehicleSitesIssues,
 } from './vehicleBlueprint.ts';
 import { admitDrive, type DriveTopology } from './vehicleDriveline.ts';
-import { carriedIssues, isRigidPose, plainPose, type RigidPose } from './vehiclePose.ts';
+import { carriedIssues, copyPose, isRigidPose, type RigidPose } from './vehiclePose.ts';
 
 /** A site's saved service rules: the work an authored site asks for in place of its part's own. */
 type VehicleService = NonNullable<VehicleFittingDef['service']>;
@@ -625,7 +625,7 @@ export class VehicleInstances {
       return;
     }
     if (carried) {
-      this.carries.set(id, { pose: plainPose(carried.pose), moving: carried.moving });
+      this.carries.set(id, { pose: copyPose(carried.pose), moving: carried.moving });
     } else {
       this.carries.delete(id);
     }
@@ -917,7 +917,7 @@ export class VehicleInstances {
 
   private carryState(id: number): CarryState {
     const carried = this.carries.get(id);
-    return carried ? { pose: plainPose(carried.pose), ...(carried.moving && { moving: true }) } : {};
+    return carried ? { pose: copyPose(carried.pose), ...(carried.moving && { moving: true }) } : {};
   }
 
   restoreState(registry: Registry, state: VehicleInstancesState): void {
@@ -925,7 +925,7 @@ export class VehicleInstances {
     const carries = new Map<number, CarriedVehicle>();
     const entries = state.instances.map(({ id, vehicle: { pose, moving, ...vehicle } }): [number, VehicleInstance] => {
       if (pose) {
-        carries.set(id, { pose: plainPose(pose), moving: moving === true });
+        carries.set(id, { pose: copyPose(pose), moving: moving === true });
       }
       const build = {
         ...vehicle,

@@ -34,10 +34,10 @@ export const samePose = (a: RigidPose, b: RigidPose): boolean =>
   (a.rotation.every((value, at) => Object.is(value, b.rotation[at])) &&
     a.translation.every((value, at) => Object.is(value, b.translation[at])));
 
-/** A copy of `pose` with every `-0` as `0`, which is what a save gives back, so a kept pose loads to the bit. */
-export const plainPose = ({ rotation, translation }: RigidPose): RigidPose => ({
-  rotation: rotation.map((value) => value + 0) as unknown as RigidPose['rotation'],
-  translation: translation.map((value) => value + 0) as unknown as Vec3,
+/** `pose` in arrays of its own, so whoever keeps it shares nothing with whoever gave it. */
+export const copyPose = ({ rotation, translation }: RigidPose): RigidPose => ({
+  rotation: [...rotation],
+  translation: [...translation],
 });
 
 /** How far a rotation may be from orthonormal and still be one: well above composing's rounding, far below sight. */
