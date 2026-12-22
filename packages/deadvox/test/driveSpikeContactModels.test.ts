@@ -71,6 +71,8 @@ interface Outcome {
   readonly drift: number;
   /** The lowest height the car reached from the input's start, relative to where it began. */
   readonly lowest: number;
+  /** Metres the car stood higher at the end than where it began. */
+  readonly climbed: number;
   /** Radians the first wheel turned about its axle, as the drawing turns it: positive rolls the car forwards. */
   readonly spin: number;
   /** The highest speed the car reached during the input. */
@@ -120,6 +122,7 @@ const run = ({ input = {}, seconds, ...parking }: Trial): Outcome => {
     turn: Math.atan2(startNose.clone().cross(endNose).y, startNose.dot(endNose)),
     drift: Math.hypot(moved.x, moved.z),
     lowest,
+    climbed: moved.y,
     spin,
     fastest,
   };
@@ -624,9 +627,12 @@ describe('the arcade model keeps to its ground', () => {
     expect(refused.lowest).toBeGreaterThan(-0.3);
   });
 
-  it('follows a slope of terraces without leaving it', () => {
+  it('climbs a slope of terraces as far as it drives along it', () => {
     const climbing = { car: car!, contact: 'arcade', ground: terraces, block: SOIL, seconds: 4 } as const;
-    expect(run({ ...climbing, input: { throttle: 1 } }).lowest).toBeGreaterThan(-1);
+    const { along, climbed } = run({ ...climbing, input: { throttle: 1 } });
+    expect(along, 'it drives over several terraces').toBeGreaterThan(3 * TERRACE_RUN * scale.blockSize);
+    // Under the slope it would have sunk in, over it have left the ground; a block either way is the terraces' own step.
+    expect(Math.abs(climbed - along / TERRACE_RUN)).toBeLessThan(scale.blockSize);
   });
 });
 
@@ -1051,7 +1057,9 @@ describe('the arcade model draws its wheels on the ground', () => {
       const spike = park({ car, contact: 'arcade' });
       const pose = spike.carPose()!;
       const up = new Vector3(0, 1, 0).applyQuaternion(quaternionOf(pose));
-      spike.wheelPoses().forEach(({ suspensionMetres }, index) => {
+      const wheels = spike.wheelPoses();
+      expect(wheels).toHaveLength(car.model.wheels.length);
+      wheels.forEach(({ suspensionMetres }, index) => {
         const { axle, rollingRadiusMetres } = car.model.wheels[index]!;
         const centre = new Vector3(...axle).applyQuaternion(quaternionOf(pose)).add(positionOf(pose));
         const bottom = centre.addScaledVector(up, suspensionMetres).y - rollingRadiusMetres;

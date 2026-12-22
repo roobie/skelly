@@ -85,7 +85,7 @@ export interface TerrainSpec {
 
 /**
  * Told where an update's two halves begin and end, so a caller that measures them can read its own clock; the
- * colliders read none. An update that changes nothing may stop after the first call.
+ * colliders read none. An update that changes nothing stops before the last call.
  */
 export interface TerrainObserver {
   readonly updateStarted: () => void;
