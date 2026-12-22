@@ -298,6 +298,42 @@ describe('validate CLI', () => {
     }
   });
 
+  it('checks the files an opt-in declares even where the defaults could not tell which pack owns the row', () => {
+    const root = makeMinimalPack();
+    try {
+      const opt = join(root, 'mods/fixture.opt');
+      mkdirSync(join(opt, 'pack'), { recursive: true });
+      // A content file named on the command line: no manifest declares it, so only the opt-in's selection owns it.
+      writeFileSync(
+        join(opt, 'rows.content'),
+        JSON.stringify({ wieldMotions: [{ id: 'drawn', rig: 'rig.json', clips: 'clips.json' }] }),
+      );
+      writeFileSync(join(opt, 'rig.json'), '{}');
+      writeFileSync(join(opt, 'clips.json'), '{}');
+      writeFileSync(
+        join(opt, 'pack/manifest.json'),
+        JSON.stringify({
+          id: 'skelly.fixture-opt',
+          version: '1',
+          tier: 'scenario',
+          product: false,
+          optIn: true,
+          dependencies: ['skelly.deadvox'],
+          overrides: [],
+          files: [
+            { path: 'rig.json', kind: 'json' },
+            { path: 'clips.json', kind: 'json' },
+          ],
+        }),
+      );
+      const run = validateAt(root, '--pack', 'skelly.fixture-opt', 'mods/fixture.opt/rows.content');
+      expect(run.status).toBe(1);
+      expect(run.stdout).toContain('FAIL  mods/fixture.opt/rows.content wieldMotions[0]');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it('rejects compatible content and asset fixtures with every per-file diagnostic', () => {
     const root = makeMinimalPack('content', 'packs', 'assets');
     let stdout = '';

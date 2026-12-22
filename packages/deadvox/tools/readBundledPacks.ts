@@ -154,24 +154,34 @@ export const packFileBytes = (
   return readResolved(packageRoot, { root: pack.source, manifest: pack.manifest }, entry, external);
 };
 
-/** Reads a file that a content file's pack declares; the pack is the admitted one whose root holds the content file. */
-export const declaredFileReader =
+/** The id of the pack that owns a content file: the admitted one whose root holds it, if any does. */
+export const declaredFileOwner =
   (
     packageRoot: string,
     admittedPacks: readonly { readonly source: string; readonly manifest: { readonly id: string } }[],
-    packs: readonly PackInput[],
   ) =>
-  (contentFile: string, path: string): Buffer<ArrayBuffer> => {
-    const owner = admittedPacks.find(({ source }) => {
+  (contentFile: string): string | undefined =>
+    admittedPacks.find(({ source }) => {
       const within = relative(resolve(packageRoot, source), resolve(packageRoot, contentFile));
       return !(within.startsWith('..') || isAbsolute(within));
-    });
-    const pack = packs.find(({ manifest }) => manifest.id === owner?.manifest.id);
+    })?.manifest.id;
+
+/** Reads a file that a content file's owning pack declares; see `declaredFileOwner`. */
+export const declaredFileReader = (
+  packageRoot: string,
+  admittedPacks: Parameters<typeof declaredFileOwner>[1],
+  packs: readonly PackInput[],
+) => {
+  const ownerOf = declaredFileOwner(packageRoot, admittedPacks);
+  return (contentFile: string, path: string): Buffer<ArrayBuffer> => {
+    const owner = ownerOf(contentFile);
+    const pack = packs.find(({ manifest }) => manifest.id === owner);
     if (!pack) {
       throw new Error(`only a pack can declare ${path}`);
     }
     return packFileBytes(packageRoot, pack, path);
   };
+};
 
 /** Whether a declared json or asset entry resolves under the external root rather than its pack's root. */
 export const packFileOrigin = (
