@@ -121,7 +121,7 @@ export class Hearing {
       cutoffHz: occlusion.cutoffHz,
       distanceMetres,
       // The panner's inverse model with a rolloff of one, so the record states what is played.
-      distanceGain: referenceMetres / Math.max(referenceMetres, Math.min(64, distanceMetres)),
+      distanceGain: referenceMetres / Math.max(referenceMetres, distanceMetres),
       referenceMetres,
     };
   }
