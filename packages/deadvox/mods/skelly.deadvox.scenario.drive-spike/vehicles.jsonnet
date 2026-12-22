@@ -96,7 +96,9 @@ local independent = classic4x4 + {
   name: '4×4, independent suspension',
   fittings: [
     if fitting.id == 'front_axle' || fitting.id == 'rear_axle' then std.objectRemoveKey(fitting, 'drive') + { part: crossmemberOf(fitting.id).id }
-    else if std.member(wheels, fitting.id) then fitting + { supportedBy: [strutBeside(fitting.id).id] }
+    // The twin is driven, never serviced, and its wheels no longer rest on the beam that names their sites.
+    else if std.member(wheels, fitting.id) then
+      std.objectRemoveKey(std.objectRemoveKey(fitting, 'service'), 'site') + { supportedBy: [strutBeside(fitting.id).id] }
     else fitting
     for fitting in classic4x4.fittings
   ] + [strutBeside(wheel) for wheel in wheels],
