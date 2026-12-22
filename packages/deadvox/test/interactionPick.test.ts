@@ -1,6 +1,7 @@
 import { PILE_DISPLAY_KIND } from '@skelly/engine/content';
 import { cablePartsOf } from '@skelly/engine/internal/core/cableState.ts';
 import { pickInteractionTarget } from '@skelly/engine/internal/core/interactionPick.ts';
+import { socketOutward } from '@skelly/engine/internal/core/schema/powerSockets.ts';
 import { Inventory, PILE_GRID } from '@skelly/engine/inventory';
 import { interactionAffordance } from '@skelly/engine/sim';
 import { type SolidAt, type Vec3, World, worldOpaque, worldSolid } from '@skelly/engine/world';
@@ -49,20 +50,30 @@ const options = (inventory: Inventory, origin: Vec3, direction: Vec3, isSolid: S
 });
 
 describe('F interaction target selection', () => {
-  it('names the socket aimed at on a piece with more than one', () => {
-    const inventory = new Inventory(registry);
-    const [type, { size }] = [...registry.furniture].find(([, def]) => (def.power?.sockets?.length ?? 0) > 1)!;
-    const piece = inventory.furnish({ type, pos: [2, 0, 2], size, facing: 'n' }, [])!;
-    const cableParts = cablePartsOf(inventory, 0.5);
-    const picked = [0, 1].map((socket) => {
-      // Sockets are authored on a piece's front, so look straight back in from just ahead of each.
-      const [x, y, z] = inventory.entities.socketPoint(piece, socket)!;
-      return pickInteractionTarget({ ...options(inventory, [x, y, z - 2], [0, 0, 1]), cableParts });
-    });
-    expect(picked).toMatchObject([
-      { entity: piece, part: 'socket:0' },
-      { entity: piece, part: 'socket:1' },
-    ]);
+  it('names the socket aimed at on every piece, and the plug once one is in it, past its casing', () => {
+    const socketed = [...registry.furniture].filter(([, def]) => def.power?.sockets);
+    const cable = [...registry.items.values()].find((def) => def.cable)!.id;
+    expect(socketed.length).toBeGreaterThan(0);
+    for (const [type, { size, power }] of socketed) {
+      const inventory = new Inventory(registry);
+      const piece = inventory.furnish({ type, pos: [2, 0, 2], size, facing: 'n' }, [])!;
+      const cableParts = cablePartsOf(inventory, 0.5);
+      const coil = inventory.create(cable);
+      expect(inventory.add(coil, { kind: 'hand', side: 'right' })).toBe(true);
+      for (const [socket, authored] of power!.sockets!.entries()) {
+        // Look straight back in from just outside the face the socket is on; an unturned piece's axes are the world's.
+        const { axis, sign } = socketOutward(authored);
+        const direction = [0, 0, 0] as Vec3;
+        direction[axis] = -sign;
+        const origin = [...inventory.entities.socketPoint(piece, socket)!] as Vec3;
+        origin[axis] += sign * 2;
+        const pick = () => pickInteractionTarget({ ...options(inventory, origin, direction), cableParts });
+        expect(pick(), type).toMatchObject({ entity: piece, part: `socket:${socket}` });
+        inventory.entities.setLead(piece, { socket, itemUid: coil.uid });
+        expect(pick(), type).toMatchObject({ entity: piece, part: `plug:${socket}` });
+        inventory.entities.clearLead(piece);
+      }
+    }
   });
 
   it('blocks furniture interaction behind solid see-through wire and passable opaque foliage', () => {
