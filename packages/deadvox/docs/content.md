@@ -170,11 +170,16 @@ again for each one, and the run would grow with the opt-ins times the defaults' 
 what bounds the bundle build's validation step. A check is therefore reused against the most
 recent result computed for it, and run again only where the selection changed a registry entry
 that result read, or added or removed one it looked for. A selection that changed what a check
-read replaces the kept result, so returning to the defaults afterwards runs it again. The stack's opt-ins are split across
-shard processes, and each warms its own reuse. The reads are recorded as the check makes them, so
-no list of its inputs can fall behind the code. A map kit compiles the pieces it places itself,
-because a cache shared between kits would hide the reads of the kit that filled it. See
-`packages/engine/src/core/registryReads.ts`, `RegistryReadMemo`, and
+read replaces the kept result, so returning to the defaults afterwards runs it again. Sites and
+starts are checked one row at a time, so that a pack adding one does not pay for the rest. A run
+parses each file once: that costs less, and rows two selections share are then known alike without
+comparing their contents. Nothing is kept between runs, because a stale result would let an
+unvalidated bundle through. The stack's opt-ins are split across shard processes, and each warms
+its own reuse. The reads are recorded as the check makes them, so no list of its inputs can fall
+behind the code. A map kit compiles the pieces it places itself, because a cache shared between
+kits would hide the reads of the kit that filled it. See
+`packages/engine/src/core/registryReads.ts`, `RegistryReadMemo`;
+`packages/engine/src/core/content.ts`, `parsedFiles`; and
 `packages/engine/src/core/mapKit.ts`, `kitIssues`.
 
 ## Graphics policy
@@ -579,7 +584,7 @@ state. See `packages/engine/src/core/schema/scenarios.ts`, `ScenarioSchema`; `pa
   single exit. A way down counts even when it can injure or kill, because choosing the
   risk is part of the descent; its foot need not be kept clear. See
   `packages/engine/src/core/scenarioStart.ts`, `scenarioStartIssues`; `packages/engine/src/core/startIssues.ts`,
-  `startIssues`; `packages/engine/src/core/cityPlan.ts`, `buildCityPlan`; and
+  `startRowIssues`; `packages/engine/src/core/cityPlan.ts`, `buildCityPlan`; and
   `packages/engine/src/core/scenarioCertificate.ts`, `scenarioCertificate`.
 - **Street approach.** The street a kind's proof enters its site from is an authored
   anchor, not derived from the site, so a scenario can approach from another side and
