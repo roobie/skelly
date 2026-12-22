@@ -1,6 +1,7 @@
 // The handbrake look's fixture site: one of the drive spike's rough hills on open ground, with a front-driven hatchback
 // parked on its crown, nose down the long flank. A parked build stands on a levelled lot, so it cannot be parked on the
-// grade itself; from the crown the car rolls onto the slope at the first touch of the throttle.
+// grade itself; from the crown, once its engine is started, the car rolls onto the slope at the first touch of the
+// throttle.
 local spike = import '../skelly.deadvox.scenario.drive-spike/layouts.jsonnet';
 local ground = 20.5;
 local hill = spike.roughHill(40);

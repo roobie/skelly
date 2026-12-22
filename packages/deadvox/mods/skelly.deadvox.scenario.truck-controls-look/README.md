@@ -14,7 +14,8 @@ its own shade.
 - [Speedometer](/?start-mod=skelly.deadvox.scenario.truck-controls-look#{debug:true,radius:32,exposure:2,at:[-6,4.5],drive:gauges}):
   `drive:gauges` aims the driver's own eyes at the dial, through the steering wheel as a driver sees it.
 
-Standing still in gear, the clutch pedal should be down. Hold the brake: the brake pedal should go down and come back
+The truck stands with its engine off, so hold the starter first (`packages/mods/skelly.controls/controls.jsonnet`,
+"drive.starter"). Standing still in gear, the clutch pedal should be down. Hold the brake: the brake pedal should go down and come back
 up when you let go. Hold the throttle: the accelerator should go down as far as the throttle is open, and the clutch
 should come up as the truck pulls away. Shift up with the number keys while moving: the clutch should dip for the
 shift. In the speedometer view, drive off: the needle should climb from zero as the truck gathers speed and sink back
