@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { buildRegistry } from '../src/content.ts';
 import { BundleAdmission } from '../src/core/bundleAdmission.ts';
 import { validateContent } from '../src/core/content.ts';
-import { admitPacks, type PackInput, packContentHash, packStartIssues } from '../src/packs.ts';
+import { admitPacks, createPackAdmission, type PackInput, packContentHash, packStartIssues } from '../src/packs.ts';
 import { FIXTURE_START_REENTRY } from './fixtures/startReentry.ts';
 
 const pack = (id: string, dependencies: string[] = []): PackInput => ({
@@ -197,6 +197,19 @@ it('refuses a dependency cycle without admitting part of it', () => {
   expect(result.issues[0]!.message).toContain('cycle');
   expect(result.issues[0]!.message).toContain(first.manifest.id);
   expect(result.issues[0]!.message).toContain(second.manifest.id);
+});
+
+it('a shared admitter judges each selection by its own members, whatever it admitted before', () => {
+  const owner = pack('fixture.owner');
+  const consumer = pack('fixture.consumer');
+  owner.files[0]!.data = { blocks: [{ id: 'fixture_block' }] };
+  consumer.files[0]!.data = { patches: [{ section: 'blocks', id: 'fixture_block' }] };
+  const admit = createPackAdmission();
+  // The patch's target is set only where its owner is selected, and only then is the dependency missing.
+  for (const selection of [[consumer], [owner, consumer], [consumer], [owner]]) {
+    expect(admit(selection)).toEqual(admitPacks(selection));
+  }
+  expect(admit([owner, consumer]).issues).not.toEqual([]);
 });
 
 it('a stale pack stamp falls back to reference checks rather than admitting a broken entry', async () => {

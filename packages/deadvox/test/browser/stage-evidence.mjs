@@ -3,17 +3,37 @@
 import fs from 'node:fs';
 import { inspect } from 'node:util';
 
+const PIPE_WAIT_MS = 10;
+// Per call, so a reader that has stopped for good delays a failing stage by seconds at most.
+const MAX_PIPE_WAITS = 500;
+
 /**
  * Writes `text` to stderr's file descriptor without throwing. The stream is bypassed: a stage may have replaced
  * `process.stderr.write`, and a broken pipe surfaces on the stream as a later `error` event that would end the process
- * before the stage's own failure is reported. A synchronous write fails only here, where the failure is dropped.
+ * before the stage's own failure is reported. A synchronous write fails only here. The descriptor may be a pipe that
+ * refuses a write while it is full, so that one failure is waited out, up to a bound; any other drops the rest.
  * @param {string} text
  */
 export const writeEvidence = (text) => {
   try {
     const bytes = Buffer.from(text);
-    for (let written = 0, step = 1; written < bytes.length && step > 0; written += step) {
-      step = fs.writeSync(2, bytes, written);
+    let waits = 0;
+    let written = 0;
+    while (written < bytes.length) {
+      try {
+        const step = fs.writeSync(2, bytes, written);
+        if (step <= 0) {
+          break;
+        }
+        written += step;
+      } catch (error) {
+        if (/** @type {NodeJS.ErrnoException} */ (error).code !== 'EAGAIN' || waits >= MAX_PIPE_WAITS) {
+          break;
+        }
+        waits += 1;
+        // The reader is another process, so blocking this one lets it drain the pipe.
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, PIPE_WAIT_MS);
+      }
     }
   } catch {
     // Nowhere is left to write; the stage's own failure still propagates.
