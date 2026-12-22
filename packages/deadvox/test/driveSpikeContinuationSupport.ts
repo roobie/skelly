@@ -9,7 +9,7 @@ import {
   STEP_SECONDS,
 } from '../src/debug/driveSpike/spikeWorld.ts';
 import { pieceKey, windowRange, windowTiles } from '../src/debug/driveSpike/terrainColliders.ts';
-import { patchOf } from '../src/debug/driveSpike/terrainSurfaces.ts';
+import { patchOf, type RampPatch } from '../src/debug/driveSpike/terrainSurfaces.ts';
 import { fixtureHatch } from './driveSpikeFixtureCar.ts';
 import { api, FLAT, GROUND_BLOCK, type Ground, sourceOf } from './driveSpikeSupport.ts';
 import { scale } from './snapshotTestSupport.ts';
@@ -250,7 +250,29 @@ const held = (spike: SpikeWorld): boolean => {
 const asleep = (spike: SpikeWorld): boolean =>
   inSolver(spike, (world, { body }) => world.getRigidBody(body).isSleeping());
 
-const staleCount = (spike: SpikeWorld): number => spike.state()!.terrain.stale.length;
+/**
+ * Whether `differs` holds for a stale piece in place, as it was `built` and as the ground would have it `now`. Being
+ * stale is not enough: a piece is that as soon as an edit comes near it, even one that leaves its shape as it was.
+ */
+const someStale = (
+  spike: SpikeWorld,
+  ground: EditableGround,
+  differs: (built: RampPatch, now: RampPatch) => boolean,
+): boolean => {
+  const { pieces, stale } = spike.state()!.terrain;
+  const patches = spike.terrainPatches();
+  return pieces.some(({ kind, box }, i) => {
+    const built = patches[i]!;
+    const now = patchOf(kind, ground.source, box);
+    return stale.includes(pieceKey(kind, box)) && built.kind === 'ramps' && now.kind === 'ramps' && differs(built, now);
+  });
+};
+
+const sameCells = (built: RampPatch, now: RampPatch): boolean => built.cells.join() === now.cells.join();
+
+/** Whether a piece in place still has other cells than the ground. */
+const cellsStale = (spike: SpikeWorld, ground: EditableGround): boolean =>
+  someStale(spike, ground, (built, now) => !sameCells(built, now));
 
 /** Whether a piece in place holds ground above the flat fixture's own, as only a piece built since a raise does. */
 const showsRaise = (spike: SpikeWorld): boolean =>
@@ -259,21 +281,8 @@ const showsRaise = (spike: SpikeWorld): boolean =>
     .some((patch) => patch.kind !== 'heightfield' && patch.cells.some((at, i) => i % 3 === 1 && at > GROUND_BLOCK));
 
 /** Whether a stale piece's own cells are still the ground's, so that only its ramps are out of date. */
-const rampsAloneStale = (spike: SpikeWorld, ground: EditableGround): boolean => {
-  const { pieces, stale } = spike.state()!.terrain;
-  const patches = spike.terrainPatches();
-  return pieces.some(({ kind, box }, i) => {
-    const built = patches[i]!;
-    const now = patchOf(kind, ground.source, box);
-    return (
-      stale.includes(pieceKey(kind, box)) &&
-      built.kind === 'ramps' &&
-      now.kind === 'ramps' &&
-      built.cells.join() === now.cells.join() &&
-      built.ramps.join() !== now.ramps.join()
-    );
-  });
-};
+const rampsAloneStale = (spike: SpikeWorld, ground: EditableGround): boolean =>
+  someStale(spike, ground, (built, now) => sameCells(built, now) && built.ramps.join() !== now.ramps.join());
 
 /** Whether the next step's window drops an installed piece that holds voxel cells. */
 const aboutToDropCells = (spike: SpikeWorld, ground: EditableGround): boolean => {
@@ -348,7 +357,7 @@ export const DRIVES = {
         }
       }
     },
-    saveAt: ({ tick, spike }) => tick === EDIT_TICK && staleCount(spike) > 0 && !showsRaise(spike),
+    saveAt: ({ tick, spike, ground }) => tick === EDIT_TICK && cellsStale(spike, ground) && !showsRaise(spike),
     compareSteps: seconds(1.5),
   },
   'an edit half rebuilt': {
@@ -362,7 +371,7 @@ export const DRIVES = {
         );
       }
     },
-    saveAt: ({ tick, spike }) => tick > EDIT_TICK && staleCount(spike) > 0 && showsRaise(spike),
+    saveAt: ({ tick, spike, ground }) => tick > EDIT_TICK && cellsStale(spike, ground) && showsRaise(spike),
     compareSteps: seconds(1),
   },
   'an edit of ramps alone': {
