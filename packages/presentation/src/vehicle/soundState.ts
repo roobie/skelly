@@ -8,8 +8,9 @@ import {
   voicesOfParts,
   type WheelSoundState,
 } from '@skelly/engine/sound';
-import type { CarModel } from '@skelly/engine/vehicles';
 import {
+  type BodyPose,
+  type CarModel,
   type DriveInput,
   type DriveReading,
   placedFittings,
@@ -18,8 +19,12 @@ import {
 } from '@skelly/engine/vehicles';
 import { Vector3 } from 'three';
 import { placementOf } from './poseTrail.ts';
-import type { CarPose } from './spikeWorld.ts';
-import type { TerrainSource } from './terrainSurfaces.ts';
+
+/** The blocks under the car, read cell by cell in block coordinates. */
+interface GroundSource {
+  readonly blockSize: number;
+  readonly blockAt: (x: number, y: number, z: number) => number;
+}
 
 /** What a wheel's ground reads of a block: whether it bears the wheel, and the footstep event that names its sound. */
 type GroundBlock = Pick<Registry['blocks'][number], 'solid' | 'footsteps'>;
@@ -56,11 +61,7 @@ const NO_SLIP = 0;
 const GROUND_PROBE_BLOCKS = 3;
 
 /** The footstep event of the first solid block at or below `point`, which names how the ground under a wheel sounds. */
-const groundUnder = (
-  source: Pick<TerrainSource, 'blockAt' | 'blockSize'>,
-  blocks: readonly GroundBlock[],
-  point: Vector3,
-): string | undefined => {
+const groundUnder = (source: GroundSource, blocks: readonly GroundBlock[], point: Vector3): string | undefined => {
   const { blockSize } = source;
   const [x, z] = [Math.floor(point.x / blockSize), Math.floor(point.z / blockSize)];
   const top = Math.floor(point.y / blockSize);
@@ -73,19 +74,19 @@ const groundUnder = (
   return undefined;
 };
 
-/** What the spike measures of the car and its ground this frame. */
-export interface SpikeSoundInputs {
+/** What is measured of the car and its ground this frame. */
+export interface VehicleSoundInputs {
   readonly car: Pick<CarModel, 'wheels'>;
-  readonly pose: CarPose;
+  readonly pose: BodyPose & { readonly speed: number };
   readonly drive: DriveReading | undefined;
   readonly wheelPoses: readonly WheelPose[];
   readonly input: DriveInput;
-  readonly source: Pick<TerrainSource, 'blockAt' | 'blockSize'>;
+  readonly source: GroundSource;
   readonly blocks: readonly GroundBlock[];
 }
 
-/** The plain sound state of the car as the drive spike has it: the contact model's contact and slip, the ground and the driveline's engine speed. */
-export const spikeSoundState = ({
+/** The car's plain sound state: the contact model's contact and slip, the ground and the driveline's engine speed. */
+export const vehicleSoundStateOf = ({
   car,
   pose,
   drive,
@@ -93,7 +94,7 @@ export const spikeSoundState = ({
   input,
   source,
   blocks,
-}: SpikeSoundInputs): VehicleSoundState => {
+}: VehicleSoundInputs): VehicleSoundState => {
   const { position, rotation } = placementOf(pose);
   const wheels = car.wheels.map(({ axle }, index): WheelSoundState => {
     const contact = wheelPoses[index]?.inContact ?? false;

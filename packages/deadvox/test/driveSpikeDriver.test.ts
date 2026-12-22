@@ -18,13 +18,18 @@ import {
 import { INDICATION_STOPS } from '@skelly/motion/indication';
 import { type Motion, TURN_STOPS } from '@skelly/motion/motion';
 import type { VehicleCarry } from '@skelly/presentation/debug';
-import { gaugesOf, pedalsOf, steeringWheelsOf } from '@skelly/presentation/internal/vehicle/cab.ts';
-import { type PedalReading, pedalReadingOf } from '@skelly/presentation/vehicles';
+import {
+  gaugesOf,
+  type PedalReading,
+  pedalReadingOf,
+  pedalsOf,
+  steeringWheelsOf,
+} from '@skelly/presentation/internal/vehicle/cab.ts';
+import type { CabState } from '@skelly/presentation/internal/vehicle/carDrawing.ts';
+import { carryOf, type Placement, PoseTrail } from '@skelly/presentation/vehicles';
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { type CabState, carryOf } from '../src/debug/driveSpike/carDrawing.ts';
 import { DRIVE_CAMERA_MODES, DriveCamera, type DriveCameraMode } from '../src/debug/driveSpike/driveCamera.ts';
-import { type Placement, PoseTrail } from '../src/debug/driveSpike/poseTrail.ts';
 import { type CarPose, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
 import { LONG_HOLD_STEPS, NO_KEYS } from './driveSpikeKeys.ts';
 

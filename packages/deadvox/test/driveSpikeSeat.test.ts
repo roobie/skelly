@@ -1,9 +1,7 @@
 import { driverSeatOf } from '@skelly/engine/vehicles';
+import { carryOf, driverSeatAt, PoseTrail } from '@skelly/presentation/vehicles';
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { carryOf } from '../src/debug/driveSpike/carDrawing.ts';
-import { driverSeatAt } from '../src/debug/driveSpike/driverSeat.ts';
-import { PoseTrail } from '../src/debug/driveSpike/poseTrail.ts';
 import type { CarPose } from '../src/debug/driveSpike/spikeWorld.ts';
 import { parkedCars } from './driveSpikeSupport.ts';
 import { registry } from './snapshotTestSupport.ts';

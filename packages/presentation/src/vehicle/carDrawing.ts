@@ -6,15 +6,9 @@ import {
   type WheelPose,
 } from '@skelly/engine/vehicles';
 import { type Motion, poseAt, type Rigid } from '@skelly/motion/motion';
-import type { VehicleCarry } from '@skelly/presentation/debug';
-import {
-  type CabModel,
-  type GaugeReading,
-  gaugeClock,
-  type PedalReading,
-  pedalClock,
-} from '@skelly/presentation/vehicles';
 import { Matrix4, Quaternion, Vector3 } from 'three';
+import type { VehicleCarry } from '../render/vehicles.ts';
+import { type CabModel, type GaugeReading, gaugeClock, type PedalReading, pedalClock } from './cab.ts';
 import type { Placement } from './poseTrail.ts';
 
 const UNIT = new Vector3(1, 1, 1);

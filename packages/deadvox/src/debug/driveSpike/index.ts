@@ -21,25 +21,34 @@ import {
 } from '@skelly/engine/vehicles';
 import { CHUNK, solidAt, type ViewShape } from '@skelly/engine/world';
 import type { DebugHooks, DetachedView, FigureSeat } from '@skelly/presentation/debug';
-import { type CabModel, cabModelOf, pedalReadingOf } from '@skelly/presentation/vehicles';
+import {
+  type CabModel,
+  cabModelOf,
+  carryOf,
+  driverEyeOf,
+  driverSeatAt,
+  forwardOf,
+  LookAheadCircles,
+  type Placement,
+  PoseTrail,
+  pedalReadingOf,
+  placementOf,
+  vehicleSoundStateOf,
+  voicesOfCar,
+} from '@skelly/presentation/vehicles';
 import type { Vector3 } from 'three';
 // biome-ignore lint/performance/noNamespaceImport: the seam's bindings are handed to the spike world whole, as its api.
 import * as rapier from '../../core/rapier.ts';
 import { skyRendererIdentity } from '../skyRouteObserver.ts';
-import { carryOf } from './carDrawing.ts';
 import { CarRest } from './carRest.ts';
 import { CONTACT_MODEL_NAMES, CONTACT_MODELS, type ContactModelName } from './contactModels.ts';
-import { DRIVE_CAMERA_MODES, DriveCamera, driverEyeOf, pedalsVantage } from './driveCamera.ts';
+import { DRIVE_CAMERA_MODES, DriveCamera, pedalsVantage } from './driveCamera.ts';
 import { PARKED_INPUT } from './driveInput.ts';
 import { createDriverRoute } from './driverRoute.ts';
-import { driverSeatAt } from './driverSeat.ts';
 import { drivesTakenCar } from './drivesCar.ts';
 import { finishOf, LAP_LIFT_METRES, type Lap, lapJson, parseLap, storedLap, storeLap } from './lap.ts';
-import { LookAheadCircles } from './lookAhead.ts';
 import { PerfRecorder, perfReportJson, rampLengthsOf } from './perfRecorder.ts';
 import { pivotsCentre } from './pivotsCentre.ts';
-import { forwardOf, type Placement, PoseTrail, placementOf } from './poseTrail.ts';
-import { spikeSoundState, voicesOfCar } from './soundState.ts';
 import { type CarPose, SpikeWorld } from './spikeWorld.ts';
 import { drawnAhead, generatedAhead, sourceOf } from './terrainSource.ts';
 import type { TerrainSource } from './terrainSurfaces.ts';
@@ -616,7 +625,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       hooks.vehicleAudio.feed([]);
       return;
     }
-    const state = spikeSoundState({
+    const state = vehicleSoundStateOf({
       car: car.model,
       pose,
       drive: spike.driveReading(),

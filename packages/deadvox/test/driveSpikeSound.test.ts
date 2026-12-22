@@ -7,10 +7,10 @@ import {
   STRAIGHT_AHEAD,
   type WheelPose,
 } from '@skelly/engine/vehicles';
+import { vehicleSoundStateOf } from '@skelly/presentation/vehicles';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
 import { CONTACT_MODELS } from '../src/debug/driveSpike/contactModels.ts';
-import { spikeSoundState } from '../src/debug/driveSpike/soundState.ts';
 import { SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
 import { api, FIXTURE_BLOCKS, FLAT, GRAVITY, parkedCars, sourceOf } from './driveSpikeSupport.ts';
 
@@ -25,7 +25,7 @@ const pose = {
 };
 
 const engineAt = (drive: DriveReading, input: DriveInput) =>
-  spikeSoundState({
+  vehicleSoundStateOf({
     car: { wheels: [] },
     pose,
     drive,
@@ -52,7 +52,7 @@ describe('the drive spike sound state', () => {
   it('hears a wheel grip when its contact model states no slip, however hard the driver brakes', () => {
     const [car] = parkedCars();
     const unslipped: WheelPose = { steer: STRAIGHT_AHEAD, spinRadians: 0, suspensionMetres: 0, inContact: true };
-    const { wheels } = spikeSoundState({
+    const { wheels } = vehicleSoundStateOf({
       car: car!.model,
       pose: { ...pose, speed: 10 },
       drive: undefined,
@@ -110,7 +110,7 @@ describe('the drive spike sound state of a raycast car', () => {
     };
     drive(IDLE_INPUT, settleSeconds);
     drive({ ...IDLE_INPUT, throttle: 1 }, pullSeconds);
-    const { wheels } = spikeSoundState({
+    const { wheels } = vehicleSoundStateOf({
       car: model,
       pose: spike.carPose()!,
       drive: spike.driveReading(),
