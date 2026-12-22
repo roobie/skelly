@@ -1980,9 +1980,7 @@ try {
     ({ lightProof, raisedOutdoor } = await timePhase('lighting-cellar-proofs', lightingCellarProofs));
     await timePhase('plant-instrument-fixtures', async () => {
       for (const fixture of ['plant-instruments-look', 'plant-instruments-dark-look']) {
-        // Nothing is read from a frame while the world loads, so it loads in a small window.
         // biome-ignore lint/performance/noAwaitInLoops: the two starts share one page and must navigate sequentially.
-        await page.setViewportSize(FLIGHT_VIEWPORT);
         await page.goto(
           gameUrl(page.url(), {
             startMod: `skelly.deadvox.scenario.test-house.${fixture}`,
@@ -2010,8 +2008,6 @@ try {
           'world renderer consumes owner readings',
         );
         process.stdout.write(`PLANT_INSTRUMENT_FIXTURE ${JSON.stringify({ fixture, rows })}\n`);
-        // The screenshots are for a person to look at, and the fault details are checked at the stage's own size.
-        await page.setViewportSize(viewport);
         if (await page.evaluate(() => globalThis.skellyPlayTest.hudOptions.shown)) {
           const releaseHud = await holdAction(page, 'hud.toggle', { includeGate: false });
           try {
