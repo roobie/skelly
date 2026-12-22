@@ -99,12 +99,11 @@ function* stepsOut(
 ): Generator<readonly [number, number]> {
   const centre = route.centre.map((value) => value / s) as Vec3;
   // A body emerges within a step of the opening's outer face, counted from the opening itself and not from where the
-  // build ends, so a fitting that projects far past the opening is not stepped around. A hatch is in the roof, and an
-  // upward door is climbed out of, so the body crosses the build to its edge before that step.
-  const faces =
-    route.openings[0]?.hatch || route.upward
-      ? boxes.flatMap(boxCorners)
-      : boxCorners(route.passage).map((corner) => corner.map((v) => v / s) as Vec3);
+  // build ends, so a fitting that projects far past the opening is not stepped around. From an opening facing up or down
+  // the body crosses the build to its edge before that step.
+  const faces = route.overOrUnder
+    ? boxes.flatMap(boxCorners)
+    : boxCorners(route.passage).map((corner) => corner.map((v) => v / s) as Vec3);
   const sides = route.sides
     .map((side) => {
       const outwardOf = ([x, , z]: Readonly<Vec3>): number =>

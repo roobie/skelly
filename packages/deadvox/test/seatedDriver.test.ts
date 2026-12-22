@@ -423,35 +423,41 @@ describe('a driver who takes the wheel and drives off', () => {
     /** The door in the outermost opening of the driver's own way in. */
     const ownDoorOf = (f: ReturnType<typeof fixture>): string =>
       doorOf(f.session.inventory.vehicles, f.id, f.session.seat.occupied!.fittingId);
-    /** The doors of the other seats of the build, each with how far its opening is from the driver's, nearest first. */
+    /**
+     * The doors of the other seats of the build as its fittings list them, each with its route and whether its way in
+     * belongs to the cab, the part that holds the driver's.
+     */
     const otherDoors = (f: ReturnType<typeof fixture>) => {
       const { vehicles } = f.session.inventory;
-      const own = driverRoute(vehicles, f.id).centre;
-      return vehicles
-        .get(f.id)!
-        .fittings.flatMap(({ id, wayIn }) => {
-          const route = wayIn && seatRoute(registry, vehicles, blockSize, { vehicleId: f.id, fittingId: id });
-          const door = typeof route === 'object' ? route.openings[0]!.closures[0] : undefined;
-          return typeof route === 'object' && door !== undefined && door !== ownDoorOf(f)
-            ? [{ door, away: Math.hypot(...own.map((value, axis) => route.centre[axis]! - value)) }]
-            : [];
-        })
-        .toSorted((a, b) => a.away - b.away);
+      const { fittings } = vehicles.get(f.id)!;
+      const driver = f.session.seat.occupied!.fittingId;
+      const cab = fittings.find(({ id }) => id === driver)!.wayIn![0]!.owner;
+      return fittings.flatMap(({ id, wayIn }) => {
+        const route = wayIn && seatRoute(registry, vehicles, blockSize, { vehicleId: f.id, fittingId: id });
+        const door = typeof route === 'object' ? route.openings[0]!.closures[0] : undefined;
+        return typeof route === 'object' && door !== undefined && door !== ownDoorOf(f)
+          ? [{ door, route, cab: wayIn![0]!.owner === cab }]
+          : [];
+      });
     };
 
     it('with its own door against a wall, taps open the nearest other door of the cab and holds out through it', () => {
-      // A build with more than one other door, so the order they are tried in shows.
-      const blueprint = sideEntryBlueprints.find((id) => {
-        const f = fixture(undefined, id);
-        f.session.seat.sit(f.id);
-        return new Set(otherDoors(f).map(({ door }) => door)).size > 1;
-      });
-      expect(blueprint, 'a build with several other doors').toBeDefined();
-      const f = fixture(undefined, blueprint);
+      const f = fixture(undefined, SEAT_BUILDS.listedBackwards);
       const { by } = wallBeside(f);
       f.session.seat.sit(f.id);
       f.carry(false, stoppedAt(f, UNTURNED, by));
-      const [nearest] = otherDoors(f);
+      const { hipHeightMetres } = claimed(registry.figures, 'player')!;
+      const [x, y, z] = f.session.body.pos.map((value) => value * blockSize) as Vec3;
+      const hips: Vec3 = [x, y + hipHeightMetres, z];
+      const away = (centre: Readonly<Vec3>): number => Math.hypot(...hips.map((value, axis) => centre[axis]! - value));
+      const wallward = driverRoute(f.session.inventory.vehicles, f.id).outward;
+      // With the wall on the driver's side, the cab's doors that do not face it are the ones that can be used.
+      const usable = otherDoors(f).filter(
+        ({ route, cab }) => cab && route.outward[0] * wallward[0] + route.outward[2] * wallward[2] < 0.5,
+      );
+      const [nearest] = usable.toSorted((a, b) => away(a.route.centre) - away(b.route.centre));
+      expect(usable.length, 'more than one door to choose from').toBeGreaterThan(1);
+      expect(nearest!.door, 'the order the build lists them in is not the answer').not.toBe(usable[0]!.door);
 
       expect(f.session.seat.leave(), 'the other door only shut').toBe('doorShut');
       expect(openSeatDoor(f)).toBe('operating');
@@ -464,8 +470,11 @@ describe('a driver who takes the wheel and drives off', () => {
       const f = fixture();
       f.session.seat.sit(f.id);
       f.run();
-      const [other] = otherDoors(f);
-      f.session.inventory.vehicles.setOpen(registry, f.id, other!.door, true);
+      const others = otherDoors(f).filter(({ cab }) => cab);
+      expect(others, 'other doors of the cab').not.toEqual([]);
+      for (const { door } of others) {
+        f.session.inventory.vehicles.setOpen(registry, f.id, door, true);
+      }
       f.run();
 
       expect(f.session.seat.leave()).toBe('doorShut');
@@ -494,6 +503,17 @@ describe('a driver who takes the wheel and drives off', () => {
       expect(f.session.seat.occupied?.vehicleId).toBe(f.id);
     });
 
+    /** The pose that turns the build by `rotation`, which leaves it `tall` blocks high, and rests it on the floor. */
+    const restedOn = (
+      f: ReturnType<typeof fixture>,
+      rotation: CarriedVehicle['pose']['rotation'],
+      tall: number,
+    ): CarriedVehicle['pose'] => {
+      const { min, max } = f.parked;
+      const by: Vec3 = [0.13, (1 + tall / 2 - (min[1] + max[1]) / 2) * blockSize, -9.37];
+      return stoppedAt(f, rotation, by);
+    };
+
     /**
      * The pose that rolls the build about its length by quarter turns and rests it on the floor: one puts the driver's
      * side down, two put it on its roof. The turns are exact, so a door faces exactly up or down.
@@ -507,10 +527,41 @@ describe('a driver who takes the wheel and drives off', () => {
       // About x when the build's width lies along z, else about z.
       const rotation: CarriedVehicle['pose']['rotation'] =
         axis === 2 ? [1, 0, 0, 0, c!, -sine!, 0, sine!, c!] : [c!, -sine!, 0, sine!, c!, 0, 0, 0, 1];
-      const tall = quarters === 2 ? max[1] - min[1] : max[axis] - min[axis];
-      const by: Vec3 = [0.13, (1 + tall / 2 - (min[1] + max[1]) / 2) * blockSize, -9.37];
-      return stoppedAt(f, rotation, by);
+      return restedOn(f, rotation, quarters === 2 ? max[1] - min[1] : max[axis] - min[axis]);
     };
+
+    // A roof hatch faces up and steps off forwards; either way of tipping the build turns its face level.
+    it.each(['onto its nose', 'onto its side'])(
+      'tipped %s, gets the driver out of the roof hatch beside the hatch, the way it now faces',
+      (tip) => {
+        const blueprint = seatedBlueprints.find((id) => shippedRoute(id)!.openings[0]!.hatch);
+        expect(blueprint, 'a build with a hatch for its driver').toBeDefined();
+        const f = fixture(undefined, blueprint);
+        const [ahead, , side] = driverRoute(f.session.inventory.vehicles, f.id).outward.map(Math.round) as Vec3;
+        // Where the roof turns to face: the hatch's step-off direction, or across it. The other turns to point down.
+        const face: Vec3 = tip === 'onto its nose' ? [ahead, 0, side] : [side, 0, -ahead];
+        const up: Vec3 = [0, 1, 0];
+        const kept: Vec3 = [face[2], 0, -face[0]];
+        const rotation = [0, 1, 2].flatMap((row) =>
+          [0, 1, 2].map((column) => face[row]! * up[column]! - up[row]! * face[column]! + kept[row]! * kept[column]!),
+        ) as unknown as CarriedVehicle['pose']['rotation'];
+        const along = face[0] === 0 ? 2 : 0;
+        const { outcome, stood, inSolid } = stopAndLeave(
+          f,
+          restedOn(f, rotation, f.parked.max[along] - f.parked.min[along]),
+        );
+
+        expect(outcome).toBe('left');
+        expect([stood[1], inSolid], 'on the floor, clear of everything').toEqual([1, false]);
+        const { passage, centre } = driverRoute(f.session.inventory.vehicles, f.id);
+        const from = [0, 2].map((axis) => stood[axis]! * blockSize - centre[axis]!);
+        expect(from[0]! * face[0] + from[1]! * face[2], 'out the way the hatch faces').toBeGreaterThan(0);
+        const acrossAxis = along === 0 ? 2 : 0;
+        expect(Math.abs(stood[acrossAxis] * blockSize - centre[acrossAxis]!), 'beside the hatch').toBeLessThanOrEqual(
+          (passage.max[acrossAxis]! - passage.min[acrossAxis]!) / 2,
+        );
+      },
+    );
 
     it('lying on its driver’s door, opens the door overhead, climbs out and gets down beside the build', () => {
       const f = fixture();

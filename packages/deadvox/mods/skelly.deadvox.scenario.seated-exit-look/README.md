@@ -21,12 +21,13 @@ Everything below is the world-interaction key
 - **Against the wall.** The 4x4 to the north stands with its driver's side against the wall. Its
   door will not swing into the wall, so its driver's seat cannot be reached. To sit at a wheel by a
   wall, open the start [by the wall](/?start-mod=skelly.deadvox.scenario.seated-exit-blocked-look#{debug:true}):
-  hold at the seat, then tap, and hold once the door has stopped. The far door opens and lets you out.
+  look down to the seat and hold, then tap, and hold once the door has stopped. The far door opens and lets you out.
 - **On its driver's door.** Content cannot stand a parked build on its side, so this is checked only by
   `packages/deadvox/test/seatedDriver.test.ts`.
 - **On a slope.** Drive east onto the hill's flank, stop across the slope, open the door and hold
   the key. A parked build stands on a levelled lot, so the slope is reached by driving; see
-  `layouts.content.ts`. A door that meets the slope as it swings stays shut and keeps you in.
+  `layouts.content.ts`. A door that meets the slope as it swings stays shut, and keeps you in only if no
+  other door of the cab serves.
 
 Getting into a second 4x4 hands the first back to where it is parked, as the drive spike holds
 one car; see `packages/deadvox/docs/vehicle-feasibility.md`, "Drive spike driver and views".

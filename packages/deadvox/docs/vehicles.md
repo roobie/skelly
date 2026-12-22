@@ -380,8 +380,9 @@ second lacks a fitting its opening is bound to, and the third names no way in
 (`packages/skelly-assets/docs/decisions/0028-vehicle-openings.md`; `packages/engine/src/core/vehicleRoute.ts`,
 `seatRoute`). The links belong to the site, so a refit keeps them and a save carries them.
 
-Getting in, the door gesture from the seat and getting out all read that one route, so they cannot disagree. Every part
-that shuts an opening must be settled open, not opening or closing, because a door's state flips when its handling
+Getting in takes the driver's own route. The door gesture from the seat and getting out share one choice among the
+cab's routes, so a tap cannot open one door and a hold ask for another. One rule says whether any route can be passed,
+so the way in and the way out cannot disagree about it. Every part that shuts an opening must be settled open, not opening or closing, because a door's state flips when its handling
 finishes while the panel still swings. The whole authored volume must be clear of every fitted part and stowed kit,
 posed by its real swing, and of the world outside. Nothing is exempt, because the asset build proves that only the
 shut closure stands in the volume. No body size is judged against it: the volume says only what is clear.
@@ -396,12 +397,14 @@ A driver stopped against a wall, or lying on their own door, would be stuck for 
 door of the cab serves when it cannot. A door that is only shut is still the driver's: opening it costs a tap, and a
 tap that went elsewhere would surprise. The cab is the part that holds the driver's doorway, so nobody crosses into a
 troop bay to reach its ramp. Squeezing past a shut door, kicking out glass and moving between seats are not offered.
-The door gesture and the exit share one choice of door, or a tap would open one door and the hold ask for another.
 
 A body gets out only onto free floor seen from the seat past nothing but the build, so it never gets out through a
-wall. A hatch, and a door facing the sky on a build lying on its side, are climbed out of, so the search crosses the
-build to its edge first. For a door the search is counted from the opening, not from where the build ends, and walks
-one run of free ground: a body never steps over a part that projects beyond the opening to the ground behind it. A
+wall. Which way it goes follows where the opening faces where the build stands, not where it was authored to face,
+since a build can come to rest on any side. An opening facing up is climbed out of and one facing down dropped out of,
+so the search crosses the build to its edge first; one facing down on the ground has no clear volume, so it keeps the
+body in by itself. From an opening facing sideways the search is counted from the opening, not from where the build
+ends, and walks one run of free ground: a body never steps over a part that projects beyond the opening to the ground
+behind it. A
 standing build blocks whole cells, which reach past its boxes wherever it stopped off the block grid or turned, so
 only ground other than the build counts as floor: otherwise a driver who stopped anywhere but on the grid could not
 get out, or got out onto the build's roof.
