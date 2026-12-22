@@ -497,6 +497,30 @@ const hangs = (body: Body, shape: BodyShape, height: number, slopes: SlopeAt | u
 };
 
 /**
+ * A raised body's stride. Water leaves a full riser below the foot of a dry ramp, so the stride can already be partway
+ * up that ramp, and climbs onto it, but no more than its steepest gradient; false where it can't.
+ */
+const strideRaised = (body: Body, terrain: CollisionContext, [dx, dz]: readonly [number, number]): boolean => {
+  const [startX, , startZ] = body.pos;
+  body.pos[0] += dx;
+  body.pos[2] += dz;
+  const top = terrain.slopes && slopeTop(body, terrain.slopes);
+  if (top === undefined || top <= body.pos[1]) {
+    return true;
+  }
+  if (top - body.pos[1] > Math.hypot(dx, dz)) {
+    return false;
+  }
+  [body.pos[0], body.pos[1], body.pos[2]] = [startX, top, startZ];
+  if (terrainHits(body, terrain)) {
+    return false;
+  }
+  body.pos[0] += dx;
+  body.pos[2] += dz;
+  return true;
+};
+
+/**
  * Tries to move along a horizontal axis from a raised position, then settles back down. A shape that would
  * settle hung by higher parts, such as flesh overhanging a fence rail, stays down: a step is a ledge under its
  * base, and higher parts taking it would let it climb what it can't step onto, step by step. A failed try puts
@@ -520,23 +544,7 @@ const tryStepUp = (ctx: MoveContext, [dx, dz]: readonly [number, number]): boole
   if (terrainHits(body, terrain) || terrain.vehicles?.sweep(boxMin(body), boxMax(body), [dx, 0, dz]) !== undefined) {
     return fail();
   }
-  body.pos[0] += dx;
-  body.pos[2] += dz;
-  // Water leaves a full riser below the foot of a dry ramp. The horizontal stride can
-  // already be partway up that ramp, but cannot climb more than its steepest gradient.
-  const top = terrain.slopes && slopeTop(body, terrain.slopes);
-  if (top !== undefined && top > body.pos[1]) {
-    if (top - body.pos[1] > Math.hypot(dx, dz)) {
-      return fail();
-    }
-    [body.pos[0], body.pos[1], body.pos[2]] = [startX, top, startZ];
-    if (terrainHits(body, terrain)) {
-      return fail();
-    }
-    body.pos[0] += dx;
-    body.pos[2] += dz;
-  }
-  if (overlapsSolid(body, { ...terrain, bodies })) {
+  if (!strideRaised(body, terrain, [dx, dz]) || overlapsSolid(body, { ...terrain, bodies })) {
     return fail();
   }
   const { vehicle } = moveAxisOutcome(body, 1, startY - body.pos[1], terrain); // lands on terrain, never a body
