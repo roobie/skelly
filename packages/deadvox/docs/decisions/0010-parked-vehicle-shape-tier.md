@@ -37,7 +37,8 @@ cells. That covers a seat's exit, which no bounding box vetoes, and a door or ha
 where the part's own pieces overlap it, shut or in the swing. Cell snapping is what made parked vehicles collide larger than they look, so one clearance channel left on cells
 would keep the defect, and a body could pass a gap one channel admits and another refuses, which traps it. The cell
 channel stays for readers that need a conservative cover, such as placement and landing. A body with an exact shape of
-its own still meets the cells a vehicle fills.
+its own still meets the cells a vehicle fills. An actor's sight stays on the cells of the sight channel too: how much
+of it a vehicle stops is authored per part, so that glass lets it through, and a piece is solid all over.
 
 A body keeps one skin of separation square to the face it meets, however shallow its approach: backing off along the
 travel instead leaves a grazing body touching the face. A face it can walk onto is a ledge it steps up or a slope it
