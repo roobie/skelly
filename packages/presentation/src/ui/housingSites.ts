@@ -67,10 +67,11 @@ const serviceStart = (
   entityUid: number,
   { slot, operation, itemUid }: PartServiceOption,
 ): ReplayActionPayload | undefined => {
+  const target = { kind: 'piece', entityUid, slot } as const;
   if (operation === 'remove') {
-    return { kind: 'craft.service-part', entityUid, slot, operation };
+    return { kind: 'craft.service-part', target, operation };
   }
-  return itemUid === undefined ? undefined : { kind: 'craft.service-part', entityUid, slot, operation, itemUid };
+  return itemUid === undefined ? undefined : { kind: 'craft.service-part', target, operation, itemUid };
 };
 type SlotAnchor = NonNullable<FurnitureDef['slotAnchors']>[number];
 const siteAnchor = ({ position, orientationDegrees, pickSize, socketShape }: SlotAnchor): SiteAnchor => ({

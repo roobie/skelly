@@ -86,7 +86,7 @@ const workFields = <Node>(work: CraftWork<Node>): CraftWork<Node> => {
         outputs: work.outputs.map((output) => ({ ...output })),
       };
     case 'partService':
-      return { ...work };
+      return { ...work, site: { ...work.site } };
     default:
       throw new Error('Unknown work kind');
   }
@@ -132,18 +132,24 @@ type CraftWork<Node> =
       outputs: { item: string; count: number }[];
     })
   /**
-   * Removing or fitting the part in one slot of the housing that hosts this work. A fit holds its spare as the one
-   * component until it goes in; a remove has none, since the part leaves the slot only when the job finishes.
+   * Removing or fitting the part at one site of what hosts this work. A fit holds its spare as the one component until
+   * it goes in; a remove has none, since the part leaves its site only when the job finishes.
    */
   | (WorkProgress<Node> & {
       kind: 'partService';
-      furniture: string;
-      slot: string;
+      site: PartJobSite;
       operation: PartServiceOperation;
       part: string;
     });
 
 export type PartServiceOperation = 'remove' | 'fit';
+
+/** Where a part job works, told apart by `kind`, one for each kind of host: here, one slot of a housing. */
+export interface PartJobSite {
+  kind: 'slot';
+  furniture: string;
+  slot: string;
+}
 
 /** Scalar and pocket fields are shared by live items and their saved tree. */
 export interface ItemFields<Node> {

@@ -1492,7 +1492,7 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
         session.crafting.repairCell(recipeId, cell, expected, options),
       craftTakeApartEntity: (entityUid) => session.crafting.takeApartEntity(entityUid),
       craftTakeApartCell: (cell, expected) => session.crafting.takeApartCell(cell, expected),
-      craftServicePart: (entityUid, request) => session.crafting.servicePart(entityUid, request),
+      craftServicePart: (request) => session.crafting.servicePart(request),
       craftContinue: () => {
         continueAction();
       },
