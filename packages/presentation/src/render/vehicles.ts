@@ -4,9 +4,10 @@ import type { SkyBounds } from '@skelly/engine/sky';
 import {
   blockingBoxes,
   projectVehicleParts,
-  savedClock,
+  type RigidPose,
   seatedPose,
   stowedKit,
+  swingClock,
   type VehicleInstances,
   VehicleOccupancy,
   type VehiclePartProjection,
@@ -24,17 +25,6 @@ import type { VehicleFinishes } from './vehicleFinishes.ts';
 
 type Vehicle = NonNullable<ReturnType<VehicleInstances['get']>>;
 type PartPose = VehiclePartProjection['pose'];
-
-/** A part drawn on its way between two clocks of its motion, 0 shut and 1 open, after its saved state changed. */
-interface Swing {
-  readonly from: number;
-  readonly to: number;
-  readonly startSimSeconds: number;
-  readonly durationSimSeconds: number;
-}
-
-const swingClock = ({ from, to, startSimSeconds, durationSimSeconds }: Swing, time: number): number =>
-  from + (to - from) * Math.min(1, Math.max(0, (time - startSimSeconds) / durationSimSeconds));
 
 /** One item stowed in a part's slot, and how it looks. */
 interface Kit {
@@ -74,10 +64,10 @@ interface RenderedVehicle {
   readonly owned: readonly (BufferGeometry | Material)[];
   /** Each drawn part's posing group by fitting id, which a swing moves without a rebuild. */
   readonly posed: ReadonlyMap<string, Group>;
-  /** The clock each part that opens is saved at, so the next build knows which of them set off. */
-  readonly saved: ReadonlyMap<string, number>;
-  /** The parts still on their way to where they are saved. */
-  readonly swings: Map<string, Swing>;
+  /** The parts posed off where they are saved at the last frame, which the next frame stands right once they rest. */
+  swung: ReadonlySet<string>;
+  /** The simulation's pose the group is drawn at, when no mover draws it. */
+  stood?: RigidPose | undefined;
 }
 
 const materialsOf = (mesh: Mesh): Material[] => (Array.isArray(mesh.material) ? mesh.material : [mesh.material]);
@@ -192,7 +182,7 @@ export class VehicleMeshes {
   }
 
   /**
-   * Draws build `id` carried by `carry` until another call changes it, or where it is parked once `carry` is
+   * Draws build `id` carried by `carry` until another call changes it, or where the simulation has it once `carry` is
    * undefined. A rebuild keeps the carry, so the build does not jump back while it is carried.
    */
   carry(id: number, carry: VehicleCarry | undefined): void {
@@ -204,6 +194,7 @@ export class VehicleMeshes {
       // The parked matrices are composed again from the untouched position, rotation and scale.
       if (rendered) {
         freezeMatrices(rendered.group);
+        rendered.stood = undefined;
       }
     }
     if (rendered) {
@@ -212,9 +203,11 @@ export class VehicleMeshes {
   }
 
   /** Writes the carry into the frozen matrices alone, so the parked pose stays in each node's position and rotation. */
-  private applyCarry(id: number, { group, posed }: RenderedVehicle): void {
+  private applyCarry(id: number, rendered: RenderedVehicle): void {
+    const { group, posed } = rendered;
     const carry = this.carries.get(id);
     if (!carry) {
+      this.standAt(rendered, this.occupied?.vehicles.carried(id)?.pose);
       return;
     }
     group.matrix.copy(carry.body);
@@ -230,6 +223,22 @@ export class VehicleMeshes {
     }
   }
 
+  /** Draws a build no mover draws where the simulation has it, which a load may give away from where it is placed. */
+  private standAt(rendered: RenderedVehicle, pose: RigidPose | undefined): void {
+    if (rendered.stood === pose) {
+      return;
+    }
+    const { group } = rendered;
+    if (pose) {
+      const { rotation: r, translation: t } = pose;
+      group.matrix.set(r[0], r[1], r[2], t[0], r[3], r[4], r[5], t[1], r[6], r[7], r[8], t[2], 0, 0, 0, 1);
+    } else {
+      group.updateMatrix();
+    }
+    group.matrixWorldNeedsUpdate = true;
+    rendered.stood = pose;
+  }
+
   /**
    * Draws the inventory's vehicles as they stand at sim second `time`, which a part swinging open or shut is timed by,
    * with the kit stowed in them as the inventory's `version` says it last changed.
@@ -243,7 +252,7 @@ export class VehicleMeshes {
     const live = new Set<number>();
     for (const [id, vehicle] of vehicles.records) {
       live.add(id);
-      this.syncVehicle(id, vehicle, { light: this.occupied.light, simSeconds: time, version });
+      this.syncVehicle(id, vehicle, { vehicles, light: this.occupied.light, simSeconds: time, version });
     }
     this.removeMissing(live);
   }
@@ -251,7 +260,12 @@ export class VehicleMeshes {
   private syncVehicle(
     id: number,
     vehicle: ReturnType<VehicleInstances['get']>,
-    { light, simSeconds, version }: { light: VehicleOccupancy; simSeconds: number; version: number },
+    {
+      vehicles,
+      light,
+      simSeconds,
+      version,
+    }: { vehicles: VehicleInstances; light: VehicleOccupancy; simSeconds: number; version: number },
   ): void {
     if (!vehicle) {
       return;
@@ -262,7 +276,7 @@ export class VehicleMeshes {
       if (previous.drawnFrom.kitVersion !== version) {
         previous.drawnFrom = { ...previous.drawnFrom, kitVersion: version };
       }
-      this.swing(previous, vehicle, simSeconds);
+      this.swing(previous, id, vehicles, simSeconds);
       this.applyCarry(id, previous);
       return;
     }
@@ -272,7 +286,7 @@ export class VehicleMeshes {
     const signature = signatureOf(parts, drawnFrom);
     if (previous?.signature === signature) {
       previous.drawnFrom = drawnFrom;
-      this.swing(previous, vehicle, simSeconds);
+      this.swing(previous, id, vehicles, simSeconds);
       this.applyCarry(id, previous);
       return;
     }
@@ -297,12 +311,7 @@ export class VehicleMeshes {
       drawnFrom,
       group,
       posed,
-      saved: new Map(
-        vehicle.fittings
-          .filter(({ item }) => this.openingOf(item.type) !== undefined)
-          .map((fitting) => [fitting.id, savedClock(fitting)]),
-      ),
-      swings: this.swingsSince(previous, vehicle, simSeconds),
+      swung: new Set(previous?.swung),
       // Anchored as the build stands saved, so a swinging part samples the sky from where it comes to rest.
       owned: this.anchorToSky(group, {
         blocked: (x, y, z) => light.isSolidFor(id, x, y, z),
@@ -316,7 +325,7 @@ export class VehicleMeshes {
       }),
     };
     this.rendered.set(id, rendered);
-    this.swing(rendered, vehicle, simSeconds);
+    this.swing(rendered, id, vehicles, simSeconds);
     this.applyCarry(id, rendered);
   }
 
@@ -405,55 +414,29 @@ export class VehicleMeshes {
     );
   }
 
-  private openingOf(type: string) {
-    return this.registry.items.get(type)?.vehicle?.opening;
-  }
-
   /**
-   * The parts that set off since `previous` was drawn, each from where it was drawn last, and those still on their
-   * way. A swing takes the part's handling time from end to end, so one turned back halfway takes half.
+   * Stands every part of build `id` where the simulation's swings have reached at `time`: the engine sets a part off
+   * when it completes, so what is drawn and what admission calls settled are one clock. A part just come to rest is
+   * stood once more at where it is saved.
    */
-  private swingsSince(previous: RenderedVehicle | undefined, vehicle: Vehicle, time: number): Map<string, Swing> {
-    const swings = new Map<string, Swing>();
-    for (const fitting of vehicle.fittings) {
-      const was = previous?.saved.get(fitting.id);
-      const opening = this.openingOf(fitting.item.type);
-      if (was === undefined || !opening) {
-        continue;
-      }
-      const under = previous?.swings.get(fitting.id);
-      const from = under ? swingClock(under, time) : was;
-      const to = savedClock(fitting);
-      if (to === was && under) {
-        swings.set(fitting.id, under);
-      } else if (to !== from) {
-        swings.set(fitting.id, {
-          from,
-          to,
-          startSimSeconds: time,
-          durationSimSeconds: opening.handlingSimSeconds * Math.abs(to - from),
-        });
+  private swing(rendered: RenderedVehicle, id: number, vehicles: VehicleInstances, time: number): void {
+    const vehicle = vehicles.get(id)!;
+    const held = new Map<string, number>();
+    for (const { id: fittingId } of vehicle.fittings) {
+      const swing = vehicles.swingingAt(id, fittingId, time) ? vehicles.swingOf(id, fittingId) : undefined;
+      if (swing) {
+        held.set(fittingId, swingClock(swing, time));
       }
     }
-    return swings;
-  }
-
-  /** Stands every part of `rendered` where its swings have reached at `time`, and lets the finished ones go. */
-  private swing(rendered: RenderedVehicle, vehicle: Vehicle, time: number): void {
-    if (rendered.swings.size === 0) {
+    if (held.size === 0 && rendered.swung.size === 0) {
       return;
     }
-    const held = new Map([...rendered.swings].map(([id, swing]) => [id, swingClock(swing, time)]));
     const poses = vehiclePartPoses(this.registry, vehicle, this.blockSize, held);
     for (const [fittingId, posed] of rendered.posed) {
       setPose(posed, poses.get(fittingId)!);
       freezeMatrices(posed);
     }
-    for (const [fittingId, swing] of rendered.swings) {
-      if (time >= swing.startSimSeconds + swing.durationSimSeconds) {
-        rendered.swings.delete(fittingId);
-      }
-    }
+    rendered.swung = new Set(held.keys());
   }
 
   private dress(model: Object3D, part: VehiclePartProjection): void {

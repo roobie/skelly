@@ -51,7 +51,8 @@
         "**/packages/presentation/src/**",
         "!**/packages/presentation/src/ui/pageLoad.ts"
       ]
-    }
+    },
+    { "path": "./tools/lint/exact-math.grit", "includes": ["**/packages/deadvox/src/vehicleMotion/**"] }
   ],
   "linter": {
     "includes": ["**", "!packages/skelly-assets/**"],

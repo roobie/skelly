@@ -1,5 +1,5 @@
 import { simSeconds } from '@skelly/engine/sim';
-import type { DriveInput } from '@skelly/engine/vehicles';
+import type { CarModel, DriveInput, WheelFitting } from '@skelly/engine/vehicles';
 import {
   type DrivePlan,
   type DriveRange,
@@ -10,12 +10,11 @@ import {
 } from '@skelly/engine/vehicles';
 import { MESH_REACH } from '@skelly/engine/world';
 import { fieldTrace, type Trace } from '../../feasibility/trace.ts';
-import type { CarModel, WheelFitting } from './carModel.ts';
-import type { SpikeApi } from './contactModel.ts';
-import { CONTACT_MODELS, type ContactModelName } from './contactModels.ts';
+import type { MotionApi } from '../../vehicleMotion/contactModel.ts';
+import { CONTACT_MODELS, type ContactModelName } from '../../vehicleMotion/contactModels.ts';
+import type { TerrainSource } from '../../vehicleMotion/terrainSurfaces.ts';
 import { LAP_LIFT_METRES } from './lap.ts';
 import { SpikeWorld } from './spikeWorld.ts';
-import { SURFACE_KINDS, type SurfaceKind, type TerrainSource } from './terrainSurfaces.ts';
 
 /**
  * The drive spike's contact models replayed from fixed input sequences over block-scale ground, traced every step, so
@@ -145,7 +144,6 @@ const carOn = (
     wheels,
     drive: drivePlanFor(axleZs.length),
     beams: [],
-    steeringWheels: [],
     bars: [],
     brakes: wheels.map(({ steered }) => (steered ? FRONT_BRAKE : REAR_BRAKE)),
   };
@@ -339,7 +337,7 @@ export interface Launch extends LaunchWindow {
   readonly standing: boolean;
 }
 
-/** One scenario on one model and surface: the per-step trace of the car's pose, and the farthest the car got from its start. */
+/** One scenario on one model: the per-step trace of the car's pose, and the farthest the car got from its start. */
 export interface ContactReplay {
   readonly trace: Trace[];
   readonly movedMetres: number;
@@ -368,12 +366,11 @@ const standing = (spike: SpikeWorld, car: CarModel): boolean => {
 };
 
 const replayOf = (
-  api: SpikeApi,
+  { api, gravity }: { readonly api: MotionApi; readonly gravity: number },
   { yaw, car, drive, steps, launch }: Scenario,
   contact: ContactModelName,
-  surface: SurfaceKind,
 ): ContactReplay => {
-  const spike = new SpikeWorld({ api, source: ground, surface, handShifted: true });
+  const spike = new SpikeWorld({ api, source: ground, gravity, handShifted: true });
   const start = { position: [1, (GROUND_BLOCK + 1) * BLOCK_METRES, 0], yaw } as const;
   spike.addCar(car, start, LAP_LIFT_METRES, CONTACT_MODELS[contact]);
   const trace: Trace[] = [];
@@ -395,7 +392,8 @@ const replayOf = (
     const reading = spike.driveReading();
     if (reading) {
       gears.add(reading.gear);
-      if (reading.stalled && stalledAt === undefined) {
+      // No replay switches its engine off, so a stopped one has stalled.
+      if (reading.stopped && stalledAt === undefined) {
         stalledAt = tick;
       }
     }
@@ -410,7 +408,7 @@ const replayOf = (
           {
             gear: reading?.gear ?? 0,
             revs: reading?.revs ?? 0,
-            stalled: reading?.stalled ?? false,
+            stalled: reading?.stopped ?? false,
             low: reading?.range === 'low',
           },
         ],
@@ -430,15 +428,13 @@ const replayOf = (
 };
 
 /**
- * Every scenario on every surface under one contact model, keyed `"<scenario> <model> <surface>"`. It takes one model
- * so each model's agreement can be its own bounded browser step.
+ * Every scenario under one contact model, keyed `"<scenario> <model>"`. It takes one model so each model's agreement
+ * can be its own bounded browser step.
  */
-export function runContactReplay(api: SpikeApi, contact: ContactModelName) {
+export function runContactReplay(api: MotionApi, gravity: number, contact: ContactModelName) {
   const replays: Record<string, ContactReplay> = {};
   for (const [name, scenario] of Object.entries(SCENARIOS)) {
-    for (const surface of SURFACE_KINDS) {
-      replays[`${name} ${contact} ${surface}`] = replayOf(api, scenario, contact, surface);
-    }
+    replays[`${name} ${contact}`] = replayOf({ api, gravity }, scenario, contact);
   }
   return replays;
 }

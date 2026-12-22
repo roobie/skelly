@@ -23,7 +23,7 @@ import { shapeBlocks } from '../shapeSolid.ts';
 import { BlowSoundsSchema } from './blowSounds.ts';
 import { capabilitySelection } from './capability.ts';
 import { ContainerSchema, ReadableSchema, RecoveryWorkSchema } from './items.ts';
-import { PlantInstrumentsSchema } from './plantInstruments.ts';
+import { PowerInstrumentsSchema } from './powerInstruments.ts';
 import { PowerSocketSchema, socketCorners } from './powerSockets.ts';
 import {
   Color,
@@ -426,7 +426,7 @@ export const FurnitureSchema = pipe(
         enabled: vBoolean(),
         /** Where a power cable plugs in; each socket takes one plug. */
         sockets: optional(pipe(array(PowerSocketSchema), nonEmpty('a piece with sockets needs at least one'))),
-        instruments: optional(PlantInstrumentsSchema),
+        instruments: optional(PowerInstrumentsSchema),
         /**
          * The housing parts a source needs to produce, each in a slot of the piece's parts blueprint
          * (`packages/deadvox/docs/holdout.md`, "Supplies and progression"). A part counts while it is one of `parts`
@@ -466,7 +466,6 @@ export const FurnitureSchema = pipe(
     ),
     charger: optional(
       strictObject({
-        batteries: pipe(array(Id), nonEmpty('needs a compatible battery')),
         pocket: pipe(number(), safeInteger(), minValue(0)),
         efficiency: pipe(Positive, maxValue(1)),
       }),

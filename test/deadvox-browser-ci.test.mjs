@@ -5,6 +5,7 @@ import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { parse, stringify } from 'yaml';
 import { saveControllerGroups } from '../packages/deadvox/test/browser/save-controller-groups.mjs';
+import { FEASIBILITY_ENGINES } from '../packages/deadvox/test/browser/vehicle-feasibility-groups.mjs';
 import { reserveDistinctPorts } from '../packages/deadvox/tools/browser-ports.mjs';
 import {
   browserManifest,
@@ -53,6 +54,8 @@ const playwrightInstallCommand = /\bnpx playwright install(?:\s|$)/;
 const withDepsFlag = /--with-deps\b/;
 const viteBuildCommand = /\bvite build\b/;
 const validateCommand = /\bnpm run validate\b|\bsrc\/cli\/validate\.ts\b/;
+const timeoutSeconds = /^timeout (?:-\S+(?: \d+)? )*(\d+) /;
+const killingTimeout = /^timeout -k \d+ /;
 const handPickedInstallCommand = /\bnpm (?:ci|install)\b|\b(?:jsonnet|assets|workflows):setup\b|\bsubmodule update\b/;
 
 const partitionFixture = () => ({
@@ -197,13 +200,26 @@ describe('deadvox browser CI coverage', () => {
     assert.ok(Object.hasOwn(deadvoxWorkflow.jobs.check, 'timeout-minutes'), 'aggregate check has a finite job bound');
   });
 
-  it('runs each feasibility group in its own bounded Chromium-shard step', () => {
+  it('runs every unit shard 1/N to N/N once, so no slice of the unit suite is silently skipped', () => {
+    const { unit } = parse(readFileSync(join(ROOT, '.github/workflows/deadvox.yml'), 'utf8')).jobs;
+    const shards = unit.strategy.matrix.shard;
+
+    assert.ok(Array.isArray(shards) && shards.length > 0, 'unit matrix lists shards');
+    const expected = Array.from(shards, (_, index) => `${index + 1}/${shards.length}`);
+    assert.deepEqual([...shards].sort(), expected.sort(), 'unit matrix lists each shard of the suite exactly once');
+    assert.ok(
+      unit.steps.some(({ run = '' }) => run.includes(`--shard=${expression('matrix.shard')}`)),
+      'unit step runs the matrix shard',
+    );
+  });
+
+  it('runs each feasibility group and engine in its own bounded stages-shard step', () => {
     /** @type {{ steps: (import('./browser-ci-manifest.mjs').WorkflowStep & { 'timeout-minutes'?: number })[] }} */
     const { steps } = parse(readFileSync(join(ROOT, '.github/workflows/deadvox-browser.yml'), 'utf8')).jobs.run;
     const groups = browserStages['test:browser:feasibility'];
     assert.ok(groups && groups.length > 1, 'the local default expands into separate CI groups');
     for (const { command } of groups) {
-      const matching = steps.filter(({ run }) => run === command);
+      const matching = steps.filter(({ run = '' }) => parseCommand(run).command === command);
       assert.equal(matching.length, 1, `${command} has a step of its own`);
       const [step] = matching;
       assert.ok(step);
@@ -212,11 +228,41 @@ describe('deadvox browser CI coverage', () => {
     }
   });
 
+  it('launches one browser engine per feasibility step, so a stalled engine cannot spend the bound of another', () => {
+    /** @type {{ steps: import('./browser-ci-manifest.mjs').WorkflowStep[] }} */
+    const { steps } = parse(readFileSync(join(ROOT, '.github/workflows/deadvox-browser.yml'), 'utf8')).jobs.run;
+    const feasibilityCommands = steps
+      .map(({ run = '' }) => parseCommand(run).command)
+      .filter((command) => command.startsWith('node test/browser/vehicle-feasibility.mjs'));
+    assert.ok(feasibilityCommands.length > 0, 'the workflow runs the feasibility stage');
+    for (const command of feasibilityCommands) {
+      const engines = command.split(' ').filter((word) => FEASIBILITY_ENGINES.includes(word));
+      assert.equal(engines.length, 1, `${command} names exactly one browser engine`);
+    }
+  });
+
   it('normalizes a leading ./ and stage wrappers', () => {
     assert.deepEqual(parseCommand('SAVE_AUTOSAVE_ONLY=1 xvfb-run -a timeout 300 node ./test/browser/x.mjs'), {
       env: { SAVE_AUTOSAVE_ONLY: '1' },
       command: 'node test/browser/x.mjs',
     });
+    assert.deepEqual(parseCommand('timeout -k 2 18 node test/browser/x.mjs a b'), {
+      env: {},
+      command: 'node test/browser/x.mjs a b',
+    });
+  });
+
+  it('kills a browser step whose timeout wrapper is tighter than its step limit, once a short grace runs out', () => {
+    /** @type {{ steps: (import('./browser-ci-manifest.mjs').WorkflowStep & { 'timeout-minutes'?: number })[] }} */
+    const { steps } = parse(readFileSync(join(ROOT, '.github/workflows/deadvox-browser.yml'), 'utf8')).jobs.run;
+    const tighter = steps.filter(({ run = '', 'timeout-minutes': minutes = 0 }) => {
+      const [, seconds] = run.match(timeoutSeconds) ?? [];
+      return seconds !== undefined && Number(seconds) < minutes * 60;
+    });
+    assert.ok(tighter.length > 0, 'the workflow has steps bounded below their minutes');
+    for (const { name, run = '' } of tighter) {
+      assert.match(run, killingTimeout, `${name} escalates to a kill`);
+    }
   });
 
   it('selects stages from actual browser command content', () => {

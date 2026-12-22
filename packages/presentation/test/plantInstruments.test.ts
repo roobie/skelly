@@ -1,7 +1,8 @@
 import { simSeconds } from '@skelly/engine/sim';
-import { OrthographicCamera, Vector3 } from 'three';
+import { faceAxes } from '@skelly/engine/world';
+import { type Mesh, type MeshLambertMaterial, OrthographicCamera, type SphereGeometry, Vector3 } from 'three';
 import { expect, it } from 'vitest';
-import { createPlantInstrument } from '../src/render/plantInstruments.ts';
+import { createChargerInstrument, createPlantInstrument } from '../src/render/powerInstruments.ts';
 
 type Look = Parameters<typeof createPlantInstrument>[0];
 type Anchors = NonNullable<Parameters<typeof createPlantInstrument>[2]>;
@@ -62,14 +63,42 @@ it('stands each slot flag on its anchor mount, so flags of anchored slots do not
   }
 });
 
+it.each(['-z', '+z', '+x', '-x', '+y', '-y'] as const)(
+  'keeps an anchored flag on its housing mount when the face is %s',
+  (face) => {
+    const box = [{ position: [0, 0, 0], size: [0.1, 0.1, 0.1], color: '#ffffff' }] satisfies Look['panel'];
+    const look = {
+      ...fixtureLook(),
+      face,
+      offset: [0.5, 1, 0.25],
+      flags: [{ slot: 'a', raised: box, dropped: box }],
+    } satisfies Look;
+    const anchors: Anchors = [
+      { slot: 'a', position: [1, 0.5, 2], pickSize: [1, 1, 1], flagMount: { position: [0, 0.5, 0.25] } },
+    ];
+    const instrument = createPlantInstrument(look, [band], anchors);
+    try {
+      // The renderer stands the instrument at its offset, turned to its face.
+      const [x, y, z] = faceAxes(look).map((axis) => new Vector3(...axis)) as [Vector3, Vector3, Vector3];
+      instrument.group.matrixAutoUpdate = false;
+      instrument.group.matrix.makeBasis(x, y, z).setPosition(...look.offset);
+      instrument.group.updateMatrixWorld(true);
+      const stands = instrument.flags[0]!.raised.getWorldPosition(new Vector3());
+      expect(stands.distanceTo(new Vector3(1, 1, 2.25))).toBeCloseTo(0);
+    } finally {
+      instrument.dispose();
+    }
+  },
+);
+
 it('poses the switch by the switch intent, not by whether the source produces', () => {
   const box = [{ position: [0, 0, 0], size: [0.1, 0.1, 0.1], color: '#ffffff' }] satisfies Look['panel'];
   const instrument = createPlantInstrument({ ...fixtureLook(), switch: { on: box, off: box } }, [band]);
   const shown = () => ['on', 'off'].map((pose) => instrument.group.getObjectByName(`switch:${pose}`)?.visible);
   try {
-    instrument.update({ enabled: true, producing: false, band: undefined, failures: [], load: 0 }, 0);
+    instrument.update({ kind: 'plant', enabled: true, producing: false, band: undefined, failures: [], load: 0 }, 0);
     expect(shown()).toEqual([true, false]);
-    instrument.update({ enabled: false, producing: false, band: undefined, failures: [], load: 0 }, 0);
+    instrument.update({ kind: 'plant', enabled: false, producing: false, band: undefined, failures: [], load: 0 }, 0);
     expect(shown()).toEqual([false, true]);
   } finally {
     instrument.dispose();
@@ -91,7 +120,7 @@ it('turns the load needle along its scale up to full load and rests it on the ov
   const instrument = createPlantInstrument({ ...fixtureLook(), gauge }, [band]);
   const needle = instrument.group.getObjectByName('gauge-needle')!;
   const degrees = (load: number) => {
-    instrument.update({ enabled: true, producing: true, band, failures: [], load }, 0);
+    instrument.update({ kind: 'plant', enabled: true, producing: true, band, failures: [], load }, 0);
     return (needle.rotation.z * 180) / Math.PI;
   };
   try {
@@ -117,12 +146,64 @@ it('reads dial angles clockwise from vertical when viewed from the panel front',
   const tickX = (index: number) =>
     instrument.group.getObjectByName(`tick:${index}`)!.getWorldPosition(new Vector3()).project(camera).x;
   try {
-    instrument.update({ enabled: true, producing: false, band: undefined, failures: [], load: 0 }, 0);
+    instrument.update({ kind: 'plant', enabled: true, producing: false, band: undefined, failures: [], load: 0 }, 0);
     expect(pinX()).toBeLessThan(0);
     expect(tickX(0)).toBeCloseTo(pinX());
-    instrument.update({ enabled: true, producing: true, band, failures: [], load: 0 }, 0);
+    instrument.update({ kind: 'plant', enabled: true, producing: true, band, failures: [], load: 0 }, 0);
     expect(pinX()).toBeGreaterThan(0);
     expect(tickX(1)).toBeCloseTo(pinX());
+  } finally {
+    instrument.dispose();
+  }
+});
+
+it('poses each charger part by its own reading, so the lead follows wiring while the lamp follows charging', () => {
+  const box = [{ position: [0, 0, 0], size: [0.1, 0.1, 0.1], color: '#ffffff' }] satisfies Look['panel'];
+  const instrument = createChargerInstrument({
+    kind: 'charger',
+    offset: [0, 0, 0],
+    panel: box,
+    labels: [],
+    lamp: { position: [0, 0, 0], size: [0.1, 0.1, 0.1], color: '#ffffff', emissive: 2, intensity: 1, radius: 1 },
+    switch: { on: box, off: box },
+    dial: { plate: box, pivot: [0, 0, 0], emptyDegrees: -50, fullDegrees: 50, markRadius: 0.2, marks: [], pin: box },
+    lead: { plugged: box, loose: box },
+    latch: { set: box, clear: box },
+  });
+  const shown = (...names: string[]) => names.map((name) => instrument.group.getObjectByName(name)?.visible);
+  const lamp = () => (instrument.group.getObjectByName('lamp') as Mesh<SphereGeometry, MeshLambertMaterial>).material;
+  const needle = () => (instrument.group.getObjectByName('dial-needle')!.rotation.z * 180) / Math.PI;
+  const reading = {
+    kind: 'charger',
+    enabled: true,
+    charging: false,
+    wired: true,
+    cell: undefined,
+    job: false,
+  } as const;
+  try {
+    instrument.update({ ...reading, enabled: false, job: true, cell: 0.5 }, 0);
+    expect(shown('switch:on', 'switch:off', 'latch:set', 'latch:clear', 'lead:plugged', 'lead:loose')).toEqual([
+      false,
+      true,
+      true,
+      false,
+      true,
+      false,
+    ]);
+    expect(lamp().emissiveIntensity).toBe(0);
+    expect(needle()).toBeCloseTo(0);
+    instrument.update({ ...reading, charging: true, job: true, cell: 0.5 }, 0);
+    expect(shown('lead:plugged', 'lead:loose')).toEqual([true, false]);
+    expect(lamp().emissiveIntensity).toBeGreaterThan(0);
+    instrument.update({ ...reading, wired: false, job: true, cell: 0.75 }, 0);
+    expect(shown('lead:plugged', 'lead:loose')).toEqual([false, true]);
+    expect(lamp().emissiveIntensity).toBe(0);
+    expect(needle()).toBeCloseTo(25);
+    instrument.update({ ...reading, cell: 1 }, 0);
+    expect(needle()).toBeCloseTo(50);
+    instrument.update(reading, 0);
+    expect(needle()).toBeCloseTo(-50);
   } finally {
     instrument.dispose();
   }

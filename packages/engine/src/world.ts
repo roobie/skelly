@@ -70,7 +70,16 @@ export {
   type PhysicsParams,
   stepBody,
 } from './core/physics.ts';
-export { POWER_SWITCH_PART, powerSwitchBoxes, socketBoxes, socketPoints } from './core/plantInstruments.ts';
+export {
+  CHARGER_START_PART,
+  chargerStartBoxes,
+  faceAxes,
+  POWER_SWITCH_PART,
+  powerSwitchBoxes,
+  socketBoxes,
+  socketPoints,
+  type WorldBox,
+} from './core/powerInstruments.ts';
 export { type PublicCartographicFeature, publicTracks } from './core/publicCartography.ts';
 export { RampGround, type SlopeAt, slopeRays } from './core/rampGround.ts';
 export {
@@ -83,6 +92,7 @@ export {
 } from './core/rampSurface.ts';
 export {
   type BoxesIn,
+  type BoxSolids,
   faceCell,
   type Obstacles,
   type RayAt,
@@ -97,11 +107,14 @@ export { siteGenerationOf, sitePalette, terrainShapeOf } from './core/sitePalett
 export {
   type CableOperation,
   type CableView,
+  type ChargerReading,
   type ConsumerSupply,
   type PlacedPowerDevice,
+  type PlantReading,
   type PowerControl,
   type PoweredLight,
   type PoweredSound,
+  type PowerReading,
   placedPowerDevices,
   SitePower,
 } from './core/sitePower.ts';
@@ -115,6 +128,7 @@ export {
   unitsByType,
   withCorpseStock,
 } from './core/stockProjection.ts';
+export { type ShapeBox, shapeAtStep, stockShapeStep } from './core/stockShape.ts';
 export { type BlockBox, type MetreBox, rasterize, stampChunk } from './core/structure.ts';
 export { ownershipCell } from './core/templateOwnership.ts';
 export {

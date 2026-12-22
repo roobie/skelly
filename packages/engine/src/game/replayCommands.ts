@@ -93,7 +93,7 @@ export type ReplayActionPayload =
       cell: [number, number, number];
       expected: Readonly<{ block: string; epoch: number }>;
     }
-  | ({ kind: 'craft.service-part'; entityUid: number } & PartServiceRequest)
+  | ({ kind: 'craft.service-part' } & PartServiceRequest)
   | { kind: 'craft.continue' }
   | { kind: 'craft.stop' }
   | { kind: 'action.wait' }
@@ -426,12 +426,21 @@ const isCraftCommandPayload = (payload: Record<string, unknown>): boolean => {
   }
 };
 
+const isPartServiceTarget = (value: unknown): boolean => {
+  const target = value as Record<string, unknown> | null | undefined;
+  return (
+    target?.kind === 'piece' &&
+    isUid(target.entityUid) &&
+    typeof target.slot === 'string' &&
+    target.slot !== '' &&
+    Object.keys(target).length === 3
+  );
+};
+
 const isServicePartPayload = (payload: Record<string, unknown>): boolean =>
-  isUid(payload.entityUid) &&
-  typeof payload.slot === 'string' &&
-  payload.slot !== '' &&
-  ((payload.operation === 'remove' && Object.keys(payload).length === 4) ||
-    (payload.operation === 'fit' && isUid(payload.itemUid) && Object.keys(payload).length === 5));
+  isPartServiceTarget(payload.target) &&
+  ((payload.operation === 'remove' && Object.keys(payload).length === 3) ||
+    (payload.operation === 'fit' && isUid(payload.itemUid) && Object.keys(payload).length === 4));
 
 const point = ([x, y, z]: [number, number, number]) => ({ x, y, z });
 
@@ -693,7 +702,7 @@ export interface ReplayCommandOwners {
     expected: Readonly<{ block: string; epoch: number }>,
   ) => ActionRefusal | undefined;
   /** Starts removing or fitting one housing slot's part, as work hosted on the piece; the command revalidates. */
-  craftServicePart: (entityUid: number, request: PartServiceRequest) => ActionRefusal | undefined;
+  craftServicePart: (request: PartServiceRequest) => ActionRefusal | undefined;
   craftContinue: () => ActionRefusal | undefined;
   craftStop: () => string | undefined;
   wait: () => string | undefined;
@@ -731,8 +740,8 @@ const servicePartRequest = (
   payload: Extract<ReplayActionPayload, { kind: 'craft.service-part' }>,
 ): PartServiceRequest =>
   payload.operation === 'fit'
-    ? { slot: payload.slot, operation: 'fit', itemUid: payload.itemUid }
-    : { slot: payload.slot, operation: 'remove' };
+    ? { target: payload.target, operation: 'fit', itemUid: payload.itemUid }
+    : { target: payload.target, operation: 'remove' };
 
 export const applyReplayActionPayload = (
   payload: ReplayActionPayload,
@@ -861,7 +870,7 @@ export const applyReplayActionPayload = (
     case 'craft.take-apart-cell':
       return owners.craftTakeApartCell(payload.cell, payload.expected);
     case 'craft.service-part':
-      return owners.craftServicePart(payload.entityUid, servicePartRequest(payload));
+      return owners.craftServicePart(servicePartRequest(payload));
     case 'craft.continue':
       return owners.craftContinue();
     case 'craft.stop':

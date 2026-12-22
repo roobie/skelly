@@ -321,6 +321,14 @@
       },
       "restFatigueRecoveryPerGameHour": 3.75,
       "roughSleepShare": 0.59999999999999998,
+      "sharpGround": {
+        "cause": "broken glass",
+        "chance": 0.59999999999999998,
+        "crunch": "glass_crunch",
+        "damage": 6,
+        "kind": "cut",
+        "quietSimSeconds": 12
+      },
       "shockPerDamage": {
         "acid": 1,
         "blast": 2,
@@ -365,7 +373,8 @@
       "swingSlowdownPerDamage": 0.01,
       "touchFirst": {
         "ground": "feet",
-        "hand": "hands"
+        "hand": "hands",
+        "sole": "feet"
       },
       "treatmentSimSeconds": 8,
       "treatmentSpread": {

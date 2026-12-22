@@ -163,12 +163,12 @@ export const INPUT_ACTIONS: readonly Action[] = [
   row('drive.brake', 'Drive: brake', driving, 'held-state'),
   row('drive.steer-left', 'Drive: steer left', driving, 'held-state'),
   row('drive.steer-right', 'Drive: steer right', driving, 'held-state'),
-  row('drive.handbrake', 'Drive: handbrake', driving, 'held-state'),
+  row('drive.handbrake', 'Drive: set or release the handbrake', driving),
   ...Array.from({ length: DRIVE_GEAR_KEYS }, (_, i) => row(`drive.gear.${i + 1}`, `Drive: gear ${i + 1}`, driving)),
   row('drive.gear-reverse', 'Drive: reverse gear', driving),
   row('drive.gear-neutral', 'Drive: neutral', driving),
   row('drive.range', 'Drive: change between high and low range', driving),
-  row('drive.starter', 'Drive: hold to start a stalled engine', driving, 'held-state'),
+  row('drive.starter', 'Drive: hold to start or stop the engine', driving, 'held-state'),
   row('drive.leave', 'Drive: tap to open or shut the door by the seat; hold to get out', driving, 'tap-or-hold'),
   // Only the drive bench rights a car or cycles its camera, so a player run neither lists nor binds them. They take no
   // gate: pressing the gate cancels the held pedal and steering keys, which a driver must keep while switching view.
@@ -270,7 +270,6 @@ export const INPUT_ACTIONS: readonly Action[] = [
   debugRow('debug.mannequin-next', 'Mannequin pose +'),
   debugRow('debug.mannequin-place', 'Place mannequin here'),
   debugRow('debug.drive-spike-take', 'Take nearest vehicle into the drive spike'),
-  debugRow('debug.drive-spike-surface', 'Cycle the drive spike terrain'),
   debugRow('debug.drive-spike-model', 'Cycle the drive spike contact model'),
   debugRow('debug.drive-spike-record', 'Start or stop recording a drive spike lap'),
   debugRow('debug.drive-spike-perf', 'Start or stop recording drive spike performance'),

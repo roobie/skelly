@@ -4,25 +4,45 @@ import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 
-/** @typedef {{ jobs: Record<string, { steps?: { name?: string, 'timeout-minutes'?: unknown }[] }> }} Workflow */
+/** @typedef {{ name?: string, run?: string, 'timeout-minutes'?: unknown }} WorkflowStep */
+/** @typedef {{ jobs: Record<string, { steps?: WorkflowStep[] }> }} Workflow */
 /** @typedef {{ name: string, conclusion: string | null, startedAt: string | null, completedAt: string | null }} JobStep */
-/** @typedef {{ name: string, seconds: number, limitMinutes: number, share: number }} StepShare */
+/** @typedef {{ name: string, seconds: number, limitSeconds: number, share: number }} StepShare */
 
 const WARNING_SHARE = 0.75;
 const JOBS_PAGE_SIZE = 100;
+/** A `timeout` wrapper bounds a step in seconds, below the whole minutes `timeout-minutes` allows. */
+const timeoutWrapper = /^timeout (?:-k (\d+) )?(\d+) /;
 
 /**
+ * A step's name in the job record: an unnamed command is listed under its first line.
+ * @param {WorkflowStep} step
+ */
+const recordedName = ({ name, run }) => name ?? (run === undefined ? undefined : `Run ${run.split('\n')[0]}`);
+
+/**
+ * Each step's tighter bound in seconds, by its name in the job record: its `timeout-minutes`, or the `timeout`
+ * wrapper on its command, whose bound runs until its kill after the grace that `-k` gives. Only one job's steps are
+ * read, because step names repeat across jobs.
  * @param {Workflow} workflow
+ * @param {string} jobId the job's key in the workflow, which the runner gives as `GITHUB_JOB`
  * @returns {Map<string, number>}
  */
-export function stepLimits(workflow) {
+export function stepLimits(workflow, jobId) {
+  const job = workflow.jobs[jobId];
+  if (!job) {
+    throw new Error(`The workflow has no job "${jobId}"`);
+  }
   /** @type {Map<string, number>} */
   const limits = new Map();
-  for (const { steps = [] } of Object.values(workflow.jobs)) {
-    for (const { name, 'timeout-minutes': minutes } of steps) {
-      if (name !== undefined && typeof minutes === 'number') {
-        limits.set(name, minutes);
-      }
+  for (const step of job.steps ?? []) {
+    const { run = '', 'timeout-minutes': minutes } = step;
+    const [, grace = '0', duration] = run.match(timeoutWrapper) ?? [];
+    const wrapped = duration === undefined ? Number.POSITIVE_INFINITY : Number(duration) + Number(grace);
+    const limit = Math.min(typeof minutes === 'number' ? minutes * 60 : Number.POSITIVE_INFINITY, wrapped);
+    const name = recordedName(step);
+    if (name !== undefined && Number.isFinite(limit)) {
+      limits.set(name, limit);
     }
   }
   return limits;
@@ -35,12 +55,12 @@ export function stepLimits(workflow) {
  */
 export function stepShares(limits, steps) {
   return steps.flatMap(({ name, conclusion, startedAt, completedAt }) => {
-    const limitMinutes = limits.get(name);
-    if (limitMinutes === undefined || conclusion === 'skipped' || !startedAt || !completedAt) {
+    const limitSeconds = limits.get(name);
+    if (limitSeconds === undefined || conclusion === 'skipped' || !startedAt || !completedAt) {
       return [];
     }
     const seconds = (Date.parse(completedAt) - Date.parse(startedAt)) / 1000;
-    return [{ name, seconds, limitMinutes, share: seconds / (limitMinutes * 60) }];
+    return [{ name, seconds, limitSeconds, share: seconds / limitSeconds }];
   });
 }
 
@@ -48,15 +68,15 @@ export function stepShares(limits, steps) {
 export const isNearLimit = ({ share }) => share > WARNING_SHARE;
 
 /** @param {StepShare} share */
-const formatShare = ({ name, seconds, limitMinutes, share }) =>
-  `${name} used ${Math.round(share * 100)}% of its ${limitMinutes}-minute limit (${seconds} s)`;
+const formatShare = ({ name, seconds, limitSeconds, share }) =>
+  `${name} used ${Math.round(share * 100)}% of its ${limitSeconds} s limit (${seconds} s)`;
 
 /** @param {string} text */
 const escapeCommand = (text) => text.replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A');
 
 /** @param {StepShare} share */
 export const formatWarning = (share) =>
-  `::warning title=Browser step near its time limit::${escapeCommand(formatShare(share))}`;
+  `::warning title=Step near its time limit::${escapeCommand(formatShare(share))}`;
 
 /**
  * A step cannot read its own job id, so the job is found by its runner, which serves one job at a time.
@@ -90,11 +110,13 @@ async function currentJobSteps(env) {
   }
 }
 
-/** @param {string} workflowPath */
-async function reportStepTimes(workflowPath) {
-  const limits = stepLimits(parse(readFileSync(workflowPath, 'utf8')));
-  // biome-ignore lint/style/noProcessEnv: the runner hands over the run, runner and token this way.
-  const steps = await currentJobSteps(process.env);
+/**
+ * @param {string} workflowPath
+ * @param {NodeJS.ProcessEnv} env
+ */
+async function reportStepTimes(workflowPath, env) {
+  const limits = stepLimits(parse(readFileSync(workflowPath, 'utf8')), env.GITHUB_JOB ?? '');
+  const steps = await currentJobSteps(env);
   for (const share of stepShares(limits, steps)) {
     process.stdout.write(`${formatShare(share)}\n`);
     if (isNearLimit(share)) {
@@ -108,5 +130,6 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
   if (!workflowPath) {
     throw new Error('Usage: node tools/browser-ci-step-time.mjs <workflow.yml>');
   }
-  await reportStepTimes(workflowPath);
+  // biome-ignore lint/style/noProcessEnv: the runner hands over the run, job, runner and token this way.
+  await reportStepTimes(workflowPath, process.env);
 }

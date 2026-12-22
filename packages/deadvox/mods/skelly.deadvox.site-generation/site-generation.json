@@ -46,6 +46,64 @@
         },
         "forestHalfExtentMetres": 384,
         "forestTreeMix": ["broadleaf", "broadleaf", "conifer", "young"],
+        "knobs": {
+          "cellMetres": 8,
+          "jitterMetres": 2,
+          "shapes": {
+            "tor_cluster": {
+              "boxes": [
+                {
+                  "max": [0, 2, 0],
+                  "min": [-2, -1, -2]
+                },
+                {
+                  "max": [2, 3, 1],
+                  "min": [0, -1, -1]
+                },
+                {
+                  "max": [1, 1, 2],
+                  "min": [-1, -1, 1]
+                }
+              ]
+            },
+            "tor_ledge": {
+              "boxes": [
+                {
+                  "max": [2, 1, 1],
+                  "min": [-3, -1, -1]
+                },
+                {
+                  "max": [1, 2, 0],
+                  "min": [-1, 1, -1]
+                }
+              ]
+            },
+            "tor_small": {
+              "boxes": [
+                {
+                  "max": [1, 1, 1],
+                  "min": [-1, -1, -1]
+                },
+                {
+                  "max": [1, 2, 1],
+                  "min": [0, 1, 0]
+                }
+              ]
+            },
+            "tor_twin": {
+              "boxes": [
+                {
+                  "max": [-1, 2, 1],
+                  "min": [-3, -1, -1]
+                },
+                {
+                  "max": [2, 3, 2],
+                  "min": [0, -1, -1]
+                }
+              ]
+            }
+          }
+        },
         "obstacleMarginMetres": 1,
         "openDensity": 0.035000000000000003,
         "openTreeMix": ["young"],
@@ -60,6 +118,7 @@
           },
           "heath": {
             "density": 0.080000000000000002,
+            "surface": "heather",
             "treeMix": ["young", "conifer"]
           },
           "meadow": {
@@ -76,6 +135,41 @@
           },
           "rock": {
             "density": 0.050000000000000003,
+            "knobs": {
+              "density": 0.40000000000000002,
+              "shapes": ["tor_small", "tor_twin", "tor_ledge", "tor_cluster"]
+            },
+            "mix": {
+              "fallback": "rock_grass",
+              "layers": [
+                {
+                  "coreAbove": 0.66000000000000003,
+                  "edgeAbove": 0.52000000000000002,
+                  "octaves": 3,
+                  "seedSalt": 9,
+                  "surface": "rock_heather",
+                  "wavelengthMetres": 6
+                },
+                {
+                  "coreAbove": 0.59999999999999998,
+                  "edgeAbove": 0.56000000000000005,
+                  "octaves": 4,
+                  "seedSalt": 5,
+                  "surface": "scree",
+                  "wavelengthMetres": 4.5
+                },
+                {
+                  "coreAbove": 0,
+                  "edgeAbove": 0.84999999999999998,
+                  "octaves": 4,
+                  "seedSalt": 5,
+                  "surface": "rock",
+                  "wavelengthMetres": 4.5
+                }
+              ],
+              "reachMetres": 10
+            },
+            "surface": "rock",
             "treeMix": ["conifer", "young"]
           },
           "scrub": {
@@ -88,6 +182,7 @@
           },
           "wetland": {
             "density": 0.12,
+            "surface": "mud",
             "treeMix": ["young", "broadleaf"]
           },
           "woodland": {

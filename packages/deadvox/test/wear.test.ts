@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { sharpGroundContact, soleLeg } from '@skelly/engine/internal/core/sharpGround.ts';
 import { simSeconds } from '@skelly/engine/internal/core/time.ts';
 import { playerWearHooks, wearMeleeWeaponOnHit, wearOnPlayerHit } from '@skelly/engine/internal/core/wear.ts';
 import { Inventory } from '@skelly/engine/inventory';
@@ -27,6 +28,10 @@ const hitBuild = buildRegistry([
     data: JSON.parse(readFileSync(join('../mods/skelly.wearables', wearables), 'utf8')) as unknown,
   },
   {
+    source: 'buoyancy.json',
+    data: JSON.parse(readFileSync('../mods/skelly.inventory/buoyancy.json', 'utf8')) as unknown,
+  },
+  {
     source: wearableModels,
     data: JSON.parse(readFileSync(join('../mods/skelly.wearables', wearableModels), 'utf8')) as unknown,
   },
@@ -46,6 +51,28 @@ const hitBuild = buildRegistry([
       items: [
         armour,
         {
+          id: 'test_shards',
+          name: 'Test shards',
+          category: 'material',
+          weight: 1,
+          size: [1, 1],
+          groundHazard: 'sharp',
+        },
+        {
+          id: 'test_legs',
+          name: 'Test trousers',
+          category: 'clothing',
+          weight: 1,
+          size: [1, 1],
+          wearable: {
+            slot: 'legs',
+            encumbrance: 0,
+            wearPerDamage: 0.1,
+            protects: { cut: 0.9 },
+            imperviousTo: ['acid'],
+          },
+        },
+        {
           id: 'test_cap',
           name: 'Test cap',
           category: 'clothing',
@@ -59,7 +86,13 @@ const hitBuild = buildRegistry([
           category: 'clothing',
           weight: 100,
           size: [1, 1],
-          wearable: { slot: 'feet', encumbrance: 0, wearPerDamage: 0.1, imperviousTo: ['acid'] },
+          wearable: {
+            slot: 'feet',
+            encumbrance: 0,
+            wearPerDamage: 0.1,
+            sharpGroundProtection: 1,
+            imperviousTo: ['acid'],
+          },
         },
         {
           id: 'test_gloves',
@@ -91,6 +124,65 @@ const wearing = (...types: string[]) => {
   });
   return { inventory, items };
 };
+
+it('sharp contact meets only a serviceable sole, never trouser protection, immunity or wear', () => {
+  const {
+    inventory,
+    items: [trousers],
+  } = wearing('test_legs');
+  const hooks = playerWearHooks(inventory, BODY_TUNING_FIXTURE);
+  expect(hooks.protectionShare('leftLeg', 'cut', 'sole')).toBe(0);
+  expect(hooks.impervious('leftLeg', 'acid', 'sole')).toBe(false);
+  hooks.onImpact(1, 'leftLeg', 'cut', 'sole');
+  expect(trousers!.condition).toBe(1);
+  const cell: [number, number, number] = [0, 0, 0];
+  expect(inventory.add(inventory.create('test_shards'), { kind: 'pile', pos: cell })).toBe(true);
+  let crunches = 0;
+  const cross = () =>
+    sharpGroundContact({
+      inventory,
+      cell,
+      seed: 1,
+      entry: 2,
+      actor: undefined,
+      tuning: BODY_TUNING_FIXTURE,
+      crunch: () => {
+        crunches += 1;
+      },
+    });
+  expect(cross()).toBeDefined();
+  const boots = inventory.create('test_boots');
+  expect(inventory.add(boots, { kind: 'worn' })).toBe(true);
+  expect(cross()).toBeUndefined();
+  hooks.onImpact(1, 'leftLeg', 'cut', 'sole');
+  expect(boots.condition).toBeLessThan(1);
+  inventory.changeCondition(boots.uid, -1);
+  expect(cross()).toBeDefined();
+  expect(crunches).toBe(3);
+});
+
+it('sharp contact checks the sole of the leg it cuts', () => {
+  const { inventory } = wearing('test_boots');
+  const leftSoleOnly = {
+    ...BODY_TUNING_FIXTURE,
+    coverage: { ...BODY_TUNING_FIXTURE.coverage, rightLeg: ['legs' as const] },
+  };
+  const cell: [number, number, number] = [0, 0, 0];
+  expect(inventory.add(inventory.create('test_shards'), { kind: 'pile', pos: cell })).toBe(true);
+  const cuts = Array.from({ length: 16 }, (_, entry) =>
+    sharpGroundContact({
+      inventory,
+      cell,
+      seed: 1,
+      entry,
+      actor: undefined,
+      tuning: leftSoleOnly,
+      crunch: () => undefined,
+    }),
+  ).flatMap((roll) => (roll === undefined ? [] : [soleLeg(roll)]));
+  expect(cuts.length).toBeGreaterThan(0);
+  expect(cuts).not.toContain('leftLeg');
+});
 
 const puddle = {
   id: 'puddle',

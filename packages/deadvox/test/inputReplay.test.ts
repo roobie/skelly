@@ -199,7 +199,7 @@ const applyCommand = (
     craftRepairCell: (recipeId, cell, expected, options) =>
       runtime.session.crafting.repairCell(recipeId, cell, expected, options),
     craftTakeApartEntity: (entityUid) => runtime.session.crafting.takeApartEntity(entityUid),
-    craftServicePart: (entityUid, request) => runtime.session.crafting.servicePart(entityUid, request),
+    craftServicePart: (request) => runtime.session.crafting.servicePart(request),
     craftContinue: () => {
       const uid = runtime.session.crafting.currentUid;
       return uid === undefined ? undefined : runtime.session.crafting.act(uid, 'continue');
@@ -828,7 +828,11 @@ describe('input replay', () => {
         cell: [0, 0, 0],
         expected: { block: 'fixture', epoch: 0 },
       },
-      'craft.service-part': { kind: 'craft.service-part', entityUid: 1, slot: 'fixture', operation: 'remove' },
+      'craft.service-part': {
+        kind: 'craft.service-part',
+        target: { kind: 'piece', entityUid: 1, slot: 'fixture' },
+        operation: 'remove',
+      },
       'craft.continue': { kind: 'craft.continue' },
       'craft.stop': { kind: 'craft.stop' },
       'action.wait': { kind: 'action.wait' },

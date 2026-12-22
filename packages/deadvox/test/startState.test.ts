@@ -510,7 +510,7 @@ describe('debug and fixture starts', () => {
             damageCell: () => undefined,
             igniteCell: () => true,
             loseSupport: () => undefined,
-            switchOn: () => undefined,
+            setSwitch: () => undefined,
           }),
         ).not.toThrow();
       }

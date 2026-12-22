@@ -1,16 +1,24 @@
 import { readFileSync } from 'node:fs';
 import { Inventory } from '@skelly/engine/inventory';
 import { pickInteractionTarget, vehicleStanding } from '@skelly/engine/sim';
-import { VehicleOccupancy, type VehiclePartProjection, VehicleParts } from '@skelly/engine/vehicles';
+import {
+  carriedPose,
+  IDLE_INPUT,
+  type ParkedPlacement,
+  parkedPlacementOf,
+  VehicleOccupancy,
+  type VehiclePartProjection,
+  VehicleParts,
+} from '@skelly/engine/vehicles';
 import { type Body, raycast, type Vec3, World, worldSolid } from '@skelly/engine/world';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
-import { type ParkedPlacement, parkedPlacementOf } from '../src/debug/driveSpike/carModel.ts';
 import { CarRest } from '../src/debug/driveSpike/carRest.ts';
-import { CONTACT_MODELS } from '../src/debug/driveSpike/contactModels.ts';
-import { IDLE_INPUT, PARKED_INPUT } from '../src/debug/driveSpike/driveInput.ts';
-import { SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
-import { api, FLAT, GROUND_BLOCK, sourceOf, wheeledCars } from './driveSpikeSupport.ts';
+import { PARKED_INPUT } from '../src/debug/driveSpike/driveInput.ts';
+import { type CarPose, SpikeWorld } from '../src/debug/driveSpike/spikeWorld.ts';
+import { STEP_SECONDS } from '../src/vehicleMotion/contactModel.ts';
+import { CONTACT_MODELS } from '../src/vehicleMotion/contactModels.ts';
+import { api, FLAT, GRAVITY, GROUND_BLOCK, sourceOf, wheeledCars } from './driveSpikeSupport.ts';
 import { registry, scale } from './snapshotTestSupport.ts';
 
 type Boxes = VehiclePartProjection['boxes'];
@@ -45,7 +53,7 @@ const takenBuild = () => {
   const parked: ParkedPlacement = parkedPlacementOf(vehicles.get(id)!, blockSize);
   const parts = VehicleParts.of(registry, vehicles, blockSize);
   const solid = worldSolid(new World(), registry, inventory.entities, { vehicles, blockSize });
-  const spike = new SpikeWorld({ api, source: sourceOf(FLAT), surface: 'voxels' });
+  const spike = new SpikeWorld({ api, source: sourceOf(FLAT), gravity: GRAVITY });
   spike.addCar(car.model, parked, LIFT_METRES, CONTACT_MODELS.raycast);
 
   const rest = new CarRest();
@@ -68,7 +76,9 @@ const takenBuild = () => {
   /** Steps the car as the spike does, handing the simulation its pose after each step; the body rides if asked. */
   const step = (riding = false): void => {
     spike.step();
-    vehicles.carry(id, rest.carried(parked, spike.carPose()!, 1));
+    const pose = spike.carPose()!;
+    rest.step(spike.driveInput, car.model, pose);
+    vehicles.carry(id, rest.carried(parked, pose));
     if (riding) {
       standBody(boxes());
     }
@@ -131,6 +141,46 @@ const takenBuild = () => {
 
   return { id, vehicles, register, parts, spike, step, settle, handBack, standBody, boxes, probe, driveAway };
 };
+
+describe('the carry of a car coming to rest', () => {
+  const parked: ParkedPlacement = { position: [0, 0, 0], yaw: 0 };
+  const poseAt = (x: number): CarPose => ({
+    position: { x, y: 1, z: 0 },
+    rotation: { x: 0, y: 0, z: 0, w: 1 },
+    heading: 0,
+    velocity: { x: 0, y: 0, z: 0 },
+    speed: 0,
+    angularSpeed: 0,
+    angularVelocity: { x: 0, y: 0, z: 0 },
+  });
+  const CreepMetres = 0.015;
+  const TrembleMetres = 0.002;
+
+  it('parks a car that crept within the slack at its pose of the step rest first held, and keeps it there', () => {
+    const rest = new CarRest();
+    /** Creeps over a second and a half, then trembles about where it got to; never out of the slack. */
+    const creeping = (at: number): CarPose =>
+      poseAt(Math.min(at * STEP_SECONDS, 1.5) * (CreepMetres / 1.5) + (at % 2) * TrembleMetres);
+    let step = 0;
+    const next = () => {
+      const pose = creeping(step);
+      step += 1;
+      rest.step(PARKED_INPUT, { wheels: [] }, pose);
+      return { pose, carry: rest.carried(parked, pose) };
+    };
+
+    let first = next();
+    expect(first.carry.moving, 'the car creeps before it rests').toBe(true);
+    while (first.carry.moving && step * STEP_SECONDS < REST_SECONDS) {
+      first = next();
+    }
+
+    expect(first.carry).toEqual({ pose: carriedPose(parked, first.pose), moving: false });
+    for (let after = 0; after < 1 / STEP_SECONDS; after++) {
+      expect(next().carry).toEqual(first.carry);
+    }
+  });
+});
 
 const BLOCKS = { cell: true, pick: 'vehicle' };
 const PASSABLE = { cell: false, pick: 'vehicle' };

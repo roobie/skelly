@@ -39,6 +39,7 @@ const fixture = (): TerrainPlan => ({
       catalogue: undefined,
       litter: 8,
       sand: 4,
+      knobs: [],
       trees: [
         {
           shape: 'young',

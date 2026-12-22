@@ -4,6 +4,7 @@ import type { Vec3 } from './coords.ts';
 import type { ActorFootstepClock } from './footsteps.ts';
 import { protectedCoreCell } from './fusedMassCarving.ts';
 import type { FusedMassFigure } from './fusedMassFigure.ts';
+import type { GlassMemory } from './glassHearing.ts';
 import { type Item, type ItemState, snapshotItem } from './items.ts';
 import type { WornItems } from './itemTree.ts';
 import type { LightSpot, SpentLight } from './lightMemory.ts';
@@ -62,6 +63,7 @@ export interface AgentState {
   /** Separate seeded stream keeps ambient sound timing from changing movement decisions. */
   soundRng: Rng;
   idleSoundTimer: number;
+  glass: GlassMemory;
   lastVocalNoiseId?: number | undefined;
   modeTimer: number;
   hesitationFrom?: 'idle' | 'stroll' | undefined;

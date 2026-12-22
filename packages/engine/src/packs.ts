@@ -5,6 +5,7 @@ export { compareCodeUnits } from './core/codeUnitOrder.ts';
 export {
   admitPacks,
   admitWithFolderPacks,
+  createPackAdmission,
   type PackInput,
   type PackManifest,
   PackManifestSchema,

@@ -1,4 +1,5 @@
 import { writeFile } from 'node:fs/promises';
+import { withCleanup } from './perf-baseline-page.mjs';
 
 /** @typedef {{ stream?: string; dataLossOccurred?: boolean }} TracingComplete */
 /** @typedef {{ data: string; base64Encoded?: boolean; eof: boolean }} TraceChunk */
@@ -59,11 +60,11 @@ export async function startTrace(session, path, categories) {
     if (!stream) {
       throw new Error('Incomplete Chrome trace');
     }
-    const chunks = [];
-    try {
+    await withCleanup(async () => {
       if (dataLossOccurred) {
         throw new Error('Incomplete Chrome trace');
       }
+      const chunks = [];
       for (;;) {
         const { data, base64Encoded, eof } = await session.send('IO.read', { handle: stream });
         chunks.push(Buffer.from(data, base64Encoded ? 'base64' : 'utf8'));
@@ -72,8 +73,6 @@ export async function startTrace(session, path, categories) {
         }
       }
       await writeFile(path, Buffer.concat(chunks));
-    } finally {
-      await session.send('IO.close', { handle: stream });
-    }
+    }, [() => session.send('IO.close', { handle: stream })]);
   };
 }

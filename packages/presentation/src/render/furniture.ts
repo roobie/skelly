@@ -13,6 +13,9 @@ import {
   panelFor,
   poseKey,
   rotationOf,
+  type ShapeBox,
+  shapeAtStep,
+  stockShapeStep,
   toChunk,
   type Vec3,
   type WindowPart,
@@ -41,7 +44,6 @@ import { castsAndReceives } from './shadowFlags.ts';
 import type { SignLettering } from './signLettering.ts';
 import { addSkyAnchors } from './skyAnchor.ts';
 import { freezeMatrices } from './staticMatrices.ts';
-import { stockShapeStep } from './stockShape.ts';
 import {
   type ContentVehicleView,
   loadingModels,
@@ -950,11 +952,9 @@ export class FurnitureMeshes {
   }
 }
 
-type ShapeBox = NonNullable<FurnitureDef['shape']>[number];
-
 /** The boxes a shaped piece is drawn as at stock `step`, with its slot sockets and cable sockets on them. */
 const drawnShape = (def: FurnitureDef, step: number): readonly ShapeBox[] => [
-  ...((def.stockAppearance ? def.stockAppearance.steps[step]!.shape : def.shape) ?? []),
+  ...(shapeAtStep(def, step) ?? []),
   ...(def.slotAnchors ?? []).flatMap(({ socketShape }) => socketShape ?? []),
   ...(def.power?.sockets ?? []).flatMap(({ shape }) => shape ?? []),
 ];

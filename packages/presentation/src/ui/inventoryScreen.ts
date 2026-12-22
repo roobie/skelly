@@ -144,7 +144,7 @@ import type { CableAction, CablePanel } from './cablePanel.ts';
 import type { ChargerPanel } from './chargerPanel.ts';
 import type { HousingFault } from './housingFaults.ts';
 import type { PowerControlPanel } from './powerControlPanel.ts';
-import type { VehicleInspectionViewModel, VehicleServiceAction, VehicleWorkPayload } from './vehicleInspection.ts';
+import type { VehicleInspectionViewModel, VehicleServiceAction } from './vehicleInspection.ts';
 
 export interface ScreenHooks {
   /** The page's key bindings: hints show their keys and inventory gestures read their commands. */
@@ -290,7 +290,7 @@ interface VehicleOptionViewModel {
   /** The work's length, already worded. */
   readonly span?: string;
   readonly reason?: string;
-  readonly payload: VehicleWorkPayload;
+  readonly payload: VehicleServiceAction['payload'];
 }
 
 interface VehicleSiteViewModel {
@@ -562,18 +562,20 @@ const optionTemplate = (
 const vehicleOptionTemplate = (
   option: VehicleOptionViewModel,
   dispatch: (payload: ReplayActionPayload) => void,
-): TemplateResult =>
-  option.reason === undefined
+): TemplateResult => {
+  const work = option.payload.kind === 'vehicle.work' ? option.payload : undefined;
+  return option.reason === undefined
     ? html`
-        <button class="inv-option" type="button" data-vehicle-work=${option.payload.work} data-item-uid=${option.payload.itemUid} @click=${() => dispatch(option.payload)}>
+        <button class="inv-option" type="button" data-vehicle-work=${work?.work ?? nothing} data-item-uid=${work?.itemUid ?? nothing} @click=${() => dispatch(option.payload)}>
           <span>${option.label}</span><span class="inv-time">${option.span}</span>
         </button>
       `
     : html`
-        <div class="inv-option inv-option-no" data-vehicle-work=${option.payload.work} data-item-uid=${option.payload.itemUid}>
+        <div class="inv-option inv-option-no" data-vehicle-work=${work?.work ?? nothing} data-item-uid=${work?.itemUid ?? nothing}>
           <span>${option.label}</span><span class="inv-reason">${option.reason}</span>
         </div>
       `;
+};
 
 const powerControlTemplate = (
   uid: number,
@@ -1075,7 +1077,7 @@ const openedVehicleKey = (opened: ReturnType<NonNullable<ScreenHooks['openedVehi
         .map(
           (site) =>
             `${site.id}=${site.item?.uid ?? ''}/${site.condition?.word ?? ''}/${site.actions
-              .map((action) => `${action.payload.itemUid}${action.refusal ?? ''}`)
+              .map((action) => `${JSON.stringify(action.payload)}${action.refusal ?? ''}`)
               .join(',')}`,
         )
         .join(';')}`
@@ -1116,6 +1118,7 @@ export class InventoryScreen {
     | 'dropCount'
     | 'entities'
     | 'hands'
+    | 'itemByUid'
     | 'landing'
     | 'locate'
     | 'name'
@@ -1135,7 +1138,7 @@ export class InventoryScreen {
   private readonly bindings: BindingRegistry;
   private readonly tabs = new InventoryTabState();
   /** The pinned world-work target: Repair, Take apart or Continue of one chosen piece; Continue also pins its job. */
-  private world: { uid: number; operation: WorldOperation; workUid?: number } | undefined;
+  private world: { uid: number; operation: WorldOperation; workUid?: number; site?: string | undefined } | undefined;
   private cellWorld: import('./cellWork.ts').CellWorldWork | undefined;
 
   get cellWork(): import('./cellWork.ts').CellWorldWork | undefined {
@@ -1190,6 +1193,7 @@ export class InventoryScreen {
       | 'dropCount'
       | 'entities'
       | 'hands'
+      | 'itemByUid'
       | 'landing'
       | 'locate'
       | 'name'
@@ -1281,26 +1285,38 @@ export class InventoryScreen {
   }
 
   /** The pinned world-work target and operation, while its piece, and for Continue the same job, still exists. */
-  get worldWork(): { target: BlockEntity; operation: WorldOperation } | undefined {
+  get worldWork(): { target: BlockEntity; operation: WorldOperation; site?: string | undefined } | undefined {
     const target = this.world && this.inv.entities.byUid(this.world.uid);
     if (!(target && this.world) || (this.world.operation === 'continue' && target.work?.uid !== this.world.workUid)) {
       return undefined;
     }
-    return { target, operation: this.world.operation };
+    return { target, operation: this.world.operation, site: this.world.site };
   }
 
   get repairTarget(): BlockEntity | undefined {
     return this.worldWork?.target;
   }
 
-  openWorldWork(uid: number, operation: WorldOperation): void {
+  /** Shows an item's ordinary details on the Items tab, whether or not a list there holds it. */
+  showDetails(itemUid: number): void {
+    const item = this.inv.itemByUid(itemUid);
+    if (!item) {
+      return;
+    }
+    this.selected = item;
+    this.selectedContainer = undefined;
+    this.selectTab('items');
+  }
+
+  /** Pins the Work on review to a piece, opened at the named one of its sites if there is one. */
+  openWorldWork(uid: number, operation: WorldOperation, site?: string): void {
     const target = this.inv.entities.byUid(uid);
     const workUid = operation === 'continue' ? target?.work?.uid : undefined;
     if (!target || (operation === 'continue' && workUid === undefined)) {
       return;
     }
     this.cellWorld = undefined;
-    this.world = { uid, operation, ...(workUid === undefined ? {} : { workUid }) };
+    this.world = { uid, operation, site, ...(workUid === undefined ? {} : { workUid }) };
     this.drawn = '';
     this.openOnTab('repair');
   }
@@ -2476,11 +2492,20 @@ export class InventoryScreen {
       return {};
     }
     const option = otherHandPour(item, this.hooks.reach());
+    const contents = item.liquidContents;
+    const amounts = {
+      volume: volumeText((contents?.kind === 'filled' ? contents.volumeMicrolitres : 0) / 1000),
+      capacity: volumeText(vessel.capacityMicrolitres / 1000),
+    };
     return {
-      reservoir: coreLabel(this.inv.registry, 'reservoir', {
-        volume: volumeText((item.liquidContents?.kind === 'filled' ? item.liquidContents.volumeMicrolitres : 0) / 1000),
-        capacity: volumeText(vessel.capacityMicrolitres / 1000),
-      }),
+      // What it holds is named, as two cans of one look differ only by it.
+      reservoir:
+        contents?.kind === 'filled'
+          ? coreLabel(this.inv.registry, 'reservoirHolding', {
+              liquid: this.inv.registry.liquids.get(contents.liquid)!.name,
+              ...amounts,
+            })
+          : coreLabel(this.inv.registry, 'reservoir', amounts),
       ...(vessel.pour
         ? {
             pour: {

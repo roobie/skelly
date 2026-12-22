@@ -70,6 +70,7 @@ import {
   isEmpty,
   itemAt,
   itemStackLimit,
+  liftOf,
   type Placed,
   type PlacedState,
   repairCeiling,
@@ -106,7 +107,7 @@ import type { Rolled } from './loot.ts';
 import { knownItemSlot, slotsReason } from './magazine.ts';
 import { type Modifier, modified } from './modifiers.ts';
 import { countText, volumeText } from './numberText.ts';
-import type { PartServicePlan } from './partService.ts';
+import type { PartHosts, PartServicePlan } from './partService.ts';
 import { Rng } from './random.ts';
 import type { SolidAt } from './raycast.ts';
 import { type CellDisassemblyPlan, type RubbleClearing, rubbleClearWork } from './rubble.ts';
@@ -116,14 +117,20 @@ import { SKILL_LEVEL_LEGENDARY, SKILL_LEVEL_MIN } from './skillLevels.ts';
 import { freezeSnapshot } from './snapshotData.ts';
 import { humanBodyDimensions } from './spawnClearance.ts';
 import { slotRefusal } from './stowage.ts';
+import type { GameSeconds } from './time.ts';
 import { placeFitting } from './vehicleBlueprint.ts';
 import { admitDrive } from './vehicleDriveline.ts';
 import {
   copyVehicleFitting,
   copyVehiclePlacement,
   copyVehicleWorkPlacement,
+  type KeptFactory,
+  keepFactory,
+  type SavedVehiclesState,
   sameVehiclePlacement,
   shutAway,
+  siteWiring,
+  type VehicleFactory,
   type VehicleInstance,
   VehicleInstances,
   type VehicleInstancesState,
@@ -381,6 +388,12 @@ export interface FurnishOutcome {
   readonly index: number;
   readonly placed: boolean;
 }
+
+export type FactoryVehicleSpec = Pick<VehicleInstance, 'placementKey' | 'origin' | 'facing'> & {
+  readonly blueprint: string;
+};
+/** What a caller may ask of a factory build beyond leaving fittings off. */
+export type FactoryVehicleInputs = Pick<VehicleFactory, 'wear' | 'liquids' | 'open'>;
 
 export class Inventory {
   readonly registry: Registry;
@@ -694,8 +707,6 @@ export class Inventory {
       character: this.character,
       vehicles: this.vehicles.snapshotState(),
     });
-    // A carry is not saved, and a plan has to meet each build where it is.
-    projected.vehicles.carryAs(this.vehicles);
     const foodAt = this.foodClock();
     projected.foodClock = () => foodAt;
     projected.foodRate = this.foodRate;
@@ -761,17 +772,22 @@ export class Inventory {
     entities?: BlockEntities,
     {
       character = DEFAULT_HANDED_CHARACTER,
-      vehicles: vehiclesState = { nextId: 1, instances: [], ended: [], unsettled: [] },
+      vehicles: savedVehicles = { nextId: 1, instances: [], ended: [], unsettled: [], swings: [] },
       actors = [],
     }: {
       character?: HandedCharacter;
-      vehicles?: VehicleInstancesState;
+      vehicles?: SavedVehiclesState;
       actors?: readonly { id: number; actor: ActorState }[];
     } = {},
   ): Inventory {
     if (!Number.isSafeInteger(state.nextItemUid) || state.nextItemUid < 1) {
       throw new Error('Invalid next item id');
     }
+    const { state: vehiclesState, factories } = expandVehicles(
+      registry,
+      savedVehicles,
+      state.entities.seed ?? entities?.seed,
+    );
     validateInventoryTree(registry, state, vehiclesState, actors);
     const restoredEntities = BlockEntities.restoreState(registry, state.entities);
     const inventory = new Inventory(
@@ -781,6 +797,7 @@ export class Inventory {
       character,
     );
     inventory.vehicles.restoreState(registry, vehiclesState);
+    inventory.vehicles.keepFactories(factories);
     inventory.nextDeadBodyId = state.nextDeadBodyId;
     Inventory.restoreBodyOrigins(state, inventory);
     for (const body of state.deadBodies) {
@@ -883,12 +900,12 @@ export class Inventory {
     }
     const vehicle = this.vehicles.get(vehicleId)!;
     const item = this.itemByUid(itemUid)!;
-    // The work placement says where a part goes; what it is wired to is the site's own, so a refit keeps its drive link.
-    const drive = vehicle.sites.find(({ id }) => id === fittingId)?.drive;
+    // The work placement says where a part goes; what it is wired to is the site's own.
+    const site = vehicle.sites.find(({ id }) => id === fittingId);
     return kind === 'install'
       ? this.installVehiclePart(
           vehicle,
-          { id: fittingId, ...copyVehicleWorkPlacement(placement), ...(drive ? { drive } : {}) },
+          { id: fittingId, ...copyVehicleWorkPlacement(placement), ...(site ? siteWiring(site) : {}) },
           item,
           vehicleId,
         )
@@ -1116,7 +1133,7 @@ export class Inventory {
     vehicleId: number,
     fittingId: string,
     itemUid: number,
-  ): Readonly<{ durationSimSeconds: number; qualities: Readonly<Record<string, number>> }> | undefined {
+  ): Readonly<{ timeGameMinutes: GameSeconds; qualities: Readonly<Record<string, number>> }> | undefined {
     const vehicle = this.vehicles.get(vehicleId);
     const target =
       vehicle?.fittings.find(({ id }) => id === fittingId) ?? vehicle?.sites.find(({ id }) => id === fittingId);
@@ -1219,29 +1236,42 @@ export class Inventory {
     );
   }
 
-  registerVehicle(
-    spec: Pick<VehicleInstance, 'placementKey' | 'origin' | 'facing'> & { readonly blueprint: string },
-    absent: readonly string[] = [],
-    {
-      wear = {},
-      liquids = {},
-      open = [],
-    }: {
-      readonly wear?: Readonly<Record<string, number>>;
-      readonly liquids?: Readonly<Record<string, LiquidAmount>>;
-      /** Fittings whose parts stand open. */
-      readonly open?: readonly string[];
-    } = {},
-  ): number {
+  registerVehicle(spec: FactoryVehicleSpec, absent: readonly string[] = [], inputs: FactoryVehicleInputs = {}): number {
     const existing = this.vehicles.idForPlacementKey(spec.placementKey);
     if (existing !== undefined) {
       return existing;
     }
+    const firstUid = this.factory.next;
+    const vehicle = this.factoryVehicle(spec, { ...inputs, absent, firstUid });
+    const { wear, liquids, open } = inputs;
+    const vehicleId = this.vehicles.add(this.registry, vehicle, {
+      firstUid,
+      // Copied, since what is kept is frozen and these belong to the caller.
+      ...(absent.length > 0 && { absent: [...absent] }),
+      ...(wear && Object.keys(wear).length > 0 && { wear: { ...wear } }),
+      ...(liquids && Object.keys(liquids).length > 0 && { liquids: structuredClone(liquids) }),
+      ...(open && open.length > 0 && { open: [...open] }),
+    });
+    this.version += 1;
+    return vehicleId;
+  }
+
+  /**
+   * The build a blueprint and factory inputs make, its items numbered from `firstUid` and owned by nothing yet. The
+   * same arguments make the same build, uids included, which is what lets a save leave an unchanged one out
+   * (`vehicleInstances.ts`, `saveState`).
+   */
+  factoryVehicle(
+    spec: FactoryVehicleSpec,
+    { firstUid, absent = [], wear = {}, liquids = {}, open = [] }: VehicleFactory,
+  ): VehicleInstance {
     const blueprint = this.registry.vehicleBlueprints.get(spec.blueprint);
-    if (!blueprint || absent.some((id) => !blueprint.fittings.some((fitting) => fitting.id === id))) {
+    const named = [...absent, ...Object.keys(wear), ...Object.keys(liquids), ...open];
+    if (!blueprint || named.some((id) => !blueprint.fittings.some((fitting) => fitting.id === id))) {
       throw new Error('Invalid vehicle factory build');
     }
-    const vehicle: VehicleInstance = {
+    const factory = firstUid === this.factory.next ? this.factory : new ItemFactory(firstUid);
+    return {
       ...spec,
       origin: [...spec.origin],
       sites: blueprint.fittings.map(copyVehiclePlacement),
@@ -1249,8 +1279,8 @@ export class Inventory {
         .filter(({ id }) => !absent.includes(id))
         .map((fitting) => {
           const item = fitting.cargo
-            ? cargoSpaceItem(this.factory, this.registry, fitting.part, fitting.cargo)
-            : this.factory.create(this.registry, fitting.part);
+            ? cargoSpaceItem(factory, this.registry, fitting.part, fitting.cargo)
+            : factory.create(this.registry, fitting.part);
           if (fitting.finish !== undefined) {
             item.finish = fitting.finish;
           }
@@ -1262,28 +1292,30 @@ export class Inventory {
           if (held !== undefined) {
             item.liquidContents = { kind: 'filled', ...held };
           }
-          this.stowLoadOut(item, fitting, spec.placementKey);
+          this.stowLoadOut(item, fitting, { placementKey: spec.placementKey, factory });
           return { ...copyVehiclePlacement(fitting), ...(open.includes(fitting.id) && { open: true as const }), item };
         }),
     };
-    const vehicleId = this.vehicles.add(this.registry, vehicle);
-    this.version += 1;
-    return vehicleId;
   }
 
   /**
    * A factory load-out is required stock, so a slot that will not seat its item throws. A stowed vessel's fill is drawn
    * from the world seed and its vehicle's, fitting's and slot's identity, so a world always builds the same load-out.
+   * Slots fill in the order of the part's pockets, which content hashes, unlike the order of a `stowed` object's keys.
    */
   private stowLoadOut(
     owner: Item,
     { id, stowed = {}, stowedFill = {} }: VehicleFittingDef,
-    placementKey: string,
+    { placementKey, factory }: { readonly placementKey: string; readonly factory: ItemFactory },
   ): void {
     const pockets = defOf(this.registry, owner.type).container?.pockets ?? [];
-    for (const [slot, type] of Object.entries(stowed)) {
-      const pocket = pockets.findIndex((spec) => spec.slot === slot);
-      const item = this.factory.create(this.registry, type);
+    const unseated = new Set(Object.keys(stowed));
+    for (const [pocket, { slot }] of pockets.entries()) {
+      if (slot === undefined || !unseated.has(slot)) {
+        continue;
+      }
+      const type = stowed[slot]!;
+      const item = factory.create(this.registry, type);
       const spread = stowedFill[slot];
       if (spread !== undefined) {
         drawInitialFill(
@@ -1293,9 +1325,13 @@ export class Inventory {
           Rng.stream(this.worldSeed(), loadOutFillStreamId(placementKey, id, slot)),
         );
       }
-      if (pocket < 0 || !this.add(item, { kind: 'pocket', owner, pocket })) {
-        throw new Error(`"${owner.type}" slot "${slot}" does not seat its load-out "${type}"`);
+      if (this.add(item, { kind: 'pocket', owner, pocket })) {
+        unseated.delete(slot);
       }
+    }
+    const [left] = unseated;
+    if (left !== undefined) {
+      throw new Error(`"${owner.type}" slot "${left}" does not seat its load-out "${stowed[left]}"`);
     }
   }
 
@@ -1850,6 +1886,11 @@ export class Inventory {
     return this.carried().reduce((sum, item) => sum + weightOf(this.registry, item), 0);
   }
 
+  /** Net grams of lift in water from everything held and worn; negative pulls the swimmer down. */
+  carriedLift(): number {
+    return this.carried().reduce((sum, item) => sum + liftOf(this.registry, item), 0);
+  }
+
   /** Transfers a released hand item into its landing pile before its visual arc begins. */
   throwToPile(
     item: Item,
@@ -1888,6 +1929,21 @@ export class Inventory {
       return 'inaccessible';
     }
     return undefined;
+  }
+
+  /**
+   * A transfer also admits a fitted part's vessel: the liquid moves while the part stays fitted, so what holds the part
+   * in place does not apply, and reach is to that part alone. Craft draws and recovery receipts do not admit one.
+   */
+  private transferEndpointRefusal(item: Item): LiquidTransferRefusal | undefined {
+    const at = this.locate(item);
+    if (at?.kind !== 'vehicle') {
+      return this.liquidEndpointRefusal(item);
+    }
+    if (!this.canReachVehicle(at.vehicleId, at.fittingId)) {
+      return 'unreachable';
+    }
+    return this.accessRefusal(this.placeOf(at), undefined) ? 'inaccessible' : undefined;
   }
 
   planLiquidDraws(
@@ -2051,7 +2107,7 @@ export class Inventory {
     if (!plan.ok) {
       return plan;
     }
-    const reason = this.liquidEndpointRefusal(source!) ?? this.liquidEndpointRefusal(receiver!);
+    const reason = this.transferEndpointRefusal(source!) ?? this.transferEndpointRefusal(receiver!);
     if (reason) {
       return { ok: false, reason };
     }
@@ -2373,7 +2429,7 @@ export class Inventory {
     );
   }
 
-  private validWorkPlan(plan: WorkPlan, repair?: import('./longAction.ts').CraftRepair): boolean {
+  private validWorkPlan(plan: WorkPlan, repair?: import('./longAction.ts').CraftRepair, parts?: PartHosts): boolean {
     switch (plan.kind) {
       case 'craft':
         return this.validCraftPlan(plan, repair);
@@ -2384,27 +2440,39 @@ export class Inventory {
       case 'cellDisassembly':
         return !repair && this.validCellDisassemblyPlan(plan);
       case 'partService':
-        return !repair && this.validPartServicePlan(plan);
+        return !repair && this.validPartServicePlan(plan, parts);
       default:
         return false;
     }
   }
 
-  /** Ownership only: the piece is free and in reach, and a fit's spare can leave where it is. */
-  private validPartServicePlan(plan: PartServicePlan): boolean {
-    const { entity, spare } = plan;
+  /** Ownership only: the host can take the job, and a fit's spare can leave where it is. */
+  private validPartServicePlan(plan: PartServicePlan, parts: PartHosts | undefined): boolean {
+    const { site, spare } = plan;
     const spareFree = plan.operation === 'remove' || (spare !== undefined && !this.fittingSourceRefusal(spare));
-    return (
-      this.entities.stands(entity) && !this.entities.useRefusal(entity) && this.canReachEntity(entity) && spareFree
-    );
+    return Boolean(parts?.takes(site)) && spareFree;
   }
 
-  /** The piece a world job lives on, running or paused (`packages/deadvox/DESIGN.md`, "World repair selection"). */
-  private workHost(plan: WorkPlan, repair?: import('./longAction.ts').CraftRepair): BlockEntity | undefined {
-    if (plan.kind === 'pieceDisassembly' || plan.kind === 'partService') {
-      return plan.entity;
+  /**
+   * Puts a new job where it lives, running or paused: a part job on its host, other world work on the piece it aims at
+   * (`packages/deadvox/DESIGN.md`, "World repair selection"), and the rest in the dominant hand.
+   */
+  private holdWork(
+    plan: WorkPlan,
+    work: Item,
+    { repair, parts }: { repair: import('./longAction.ts').CraftRepair | undefined; parts: PartHosts | undefined },
+  ): void {
+    if (plan.kind === 'partService') {
+      parts!.hold(plan.site, work);
+      return;
     }
-    return repair?.target.kind === 'entity' ? this.entities.byUid(repair.target.uid) : undefined;
+    const aimed = repair?.target.kind === 'entity' ? this.entities.byUid(repair.target.uid) : undefined;
+    const piece = plan.kind === 'pieceDisassembly' ? plan.entity : aimed;
+    if (piece) {
+      this.entities.hostWork(piece, work);
+    } else {
+      this.hands[dominantSide(this.character)] = work;
+    }
   }
 
   /** The payload `beginWork` stores; restore checks the same shape with `validateWorkItem`. */
@@ -2437,10 +2505,10 @@ export class Inventory {
       };
     }
     if (plan.kind === 'partService') {
+      const { host: _host, ...site } = plan.site;
       return {
         kind: 'partService',
-        furniture: plan.entity.type,
-        slot: plan.slot,
+        site,
         operation: plan.operation,
         part: plan.part,
         ...unstarted(plan.timeGameMinutes),
@@ -2567,17 +2635,16 @@ export class Inventory {
   }
 
   /**
-   * Escrow through the mutation owner; no duplicate trees in the other hand or job. Work aimed at a piece lives on
-   * that piece and so reserves it; other work lives in the dominant hand.
+   * Escrow through the mutation owner; no duplicate trees in the other hand or job. A job that lives on something
+   * reserves it (`holdWork`); a part job needs `parts` to say what that is.
    */
-  beginWork(plan: WorkPlan, repair?: import('./longAction.ts').CraftRepair): Item | undefined {
+  beginWork(plan: WorkPlan, repair?: import('./longAction.ts').CraftRepair, parts?: PartHosts): Item | undefined {
     if (!this.handsFreeBut(plan.kind === 'partService' ? plan.spare : undefined)) {
       return undefined;
     }
-    if (!(this.validWorkPlan(plan, repair) && this.restorableWork(plan, repair))) {
+    if (!(this.validWorkPlan(plan, repair, parts) && this.restorableWork(plan, repair))) {
       return undefined;
     }
-    const host = this.workHost(plan, repair);
     const work = this.create(workInProgressItem(this.registry).id);
     if (plan.kind === 'craft') {
       this.escrowCraft(plan, work, repair);
@@ -2588,11 +2655,7 @@ export class Inventory {
     } else {
       work.work = this.workPayload(plan, []);
     }
-    if (host) {
-      this.entities.hostWork(host, work);
-    } else {
-      this.hands[dominantSide(this.character)] = work;
-    }
+    this.holdWork(plan, work, { repair, parts });
     this.version += 1;
     return work;
   }
@@ -2745,7 +2808,7 @@ export class Inventory {
       return payload.components;
     }
     if (payload.kind === 'partService') {
-      throw new Error('A finished part service releases through its slot');
+      throw new Error('A finished part service releases through its host');
     }
     if (payload.kind !== 'craft') {
       const outputs = payload.outputs.flatMap(({ item, count }) => this.createMany(item, count, 1, calendar));
@@ -2914,31 +2977,30 @@ export class Inventory {
   }
 
   /**
-   * A fit puts its spare in the slot; a removed part goes to a pile at the feet, never to hand. The landing is admitted
-   * before the slot or the job changes, so a blocked landing throws and keeps the job paused on its piece.
+   * The housing host's finish (`PartHosts.finish`). A fit puts its spare in the slot; a removed part goes to a pile at
+   * the feet, never to hand. The landing is admitted before the slot or the job changes, so a blocked landing throws
+   * and keeps the job paused on its piece.
    */
-  private finishPartService(
-    work: Item,
-    payload: Extract<NonNullable<Item['work']>, { kind: 'partService' }>,
-    at: Location,
-    feet: Vec3,
-  ): void {
-    if (at.kind !== 'pieceWork') {
-      throw new Error('A part service lives on its piece');
+  finishHousingPartJob(work: Item, feet: Vec3): void {
+    const payload = work.work;
+    const at = this.locate(work);
+    if (!(payload?.kind === 'partService' && at?.kind === 'pieceWork')) {
+      throw new Error('A housing part job lives on its piece');
     }
     const { entity } = at;
-    const part = this.entities.housingView(entity).find(({ slot }) => slot === payload.slot)?.part;
+    const { slot } = payload.site;
+    const part = this.entities.housingView(entity).find((view) => view.slot === slot)?.part;
     if ((payload.operation === 'remove') !== (part !== undefined)) {
       throw new Error(coreMessage(this.registry, 'gone'));
     }
-    const drops = part ? this.workDrops(work, [this.housedCandidate(entity, payload.slot, part)], feet) : [];
+    const drops = part ? this.workDrops(work, [this.housedCandidate(entity, slot, part)], feet) : [];
     this.remove(at);
     work.work = undefined;
     if (payload.operation === 'fit') {
-      this.entities.fitHousingPart(entity, payload.slot, payload.components[0]!);
+      this.entities.fitHousingPart(entity, slot, payload.components[0]!);
     }
     for (const { pos, spot } of drops) {
-      this.put(this.takeAdmittedPart(entity, payload.slot), { kind: 'pile', pos }, spot);
+      this.put(this.takeAdmittedPart(entity, slot), { kind: 'pile', pos }, spot);
     }
     this.version += 1;
   }
@@ -2983,10 +3045,6 @@ export class Inventory {
     const payload = work.work;
     const at = this.locate(work);
     if (!(payload && at)) {
-      return;
-    }
-    if (finish && payload.kind === 'partService') {
-      this.finishPartService(work, payload, at, feet);
       return;
     }
     const balances = this.workLiquidAdmission(payload, finish);
@@ -4284,6 +4342,36 @@ const inStockpile = (
   return false;
 };
 
+/**
+ * The whole state a saved one stands for: what its builds leave out is read from their blueprints and built again from
+ * their factory inputs, along with the factory selves the next save compares them with.
+ */
+const expandVehicles = (
+  registry: Registry,
+  saved: SavedVehiclesState,
+  seed: number | undefined,
+): { state: VehicleInstancesState; factories: Map<number, KeptFactory> } => {
+  // Factory builds own nothing until the collection takes them, so they are built apart from the restored inventory.
+  const builder = new Inventory(registry, undefined, new BlockEntities(registry, seed));
+  const factories = new Map<number, KeptFactory>();
+  const instances = saved.instances.map(({ id, vehicle }) => {
+    const { factory, sites, fittings, ...build } = vehicle;
+    const { blueprint: type, placementKey, origin, facing } = build;
+    const blueprint = type === undefined ? undefined : registry.vehicleBlueprints.get(type);
+    if (factory && type !== undefined) {
+      const self = builder.factoryVehicle({ blueprint: type, placementKey, origin, facing }, factory);
+      factories.set(id, keepFactory(factory, self));
+    }
+    const builtSites = sites ?? blueprint?.fittings.map(copyVehiclePlacement);
+    const builtFittings = fittings ?? factories.get(id)?.build.fittings;
+    if (!(builtSites && builtFittings)) {
+      throw new Error(`Saved vehicle ${placementKey} cannot be built again`);
+    }
+    return { id, vehicle: { ...build, sites: builtSites, fittings: builtFittings } };
+  });
+  return { state: { ...saved, instances }, factories };
+};
+
 const validateInventoryTree = (
   registry: Registry,
   state: InventoryState,
@@ -4372,10 +4460,14 @@ const validateInventoryTree = (
 const worldJob = (work: NonNullable<ItemState['work']>): boolean =>
   work.kind === 'pieceDisassembly' || work.kind === 'partService' || work.repairTarget?.kind === 'entity';
 
-const jobNamesPiece = (work: ItemState['work'], entity: { uid: number; type: string }): boolean =>
-  work?.kind === 'pieceDisassembly' || work?.kind === 'partService'
+const jobNamesPiece = (work: ItemState['work'], entity: { uid: number; type: string }): boolean => {
+  if (work?.kind === 'partService') {
+    return work.site.furniture === entity.type;
+  }
+  return work?.kind === 'pieceDisassembly'
     ? work.furniture === entity.type
     : work?.repairTarget?.kind === 'entity' && work.repairTarget.uid === entity.uid;
+};
 
 const validDisassemblyComponents = (work: Extract<NonNullable<ItemState['work']>, { kind: 'disassembly' }>): boolean =>
   work.components.length === 1 && work.components[0]!.type === work.source && work.components[0]!.count === 1;
@@ -4617,7 +4709,7 @@ const validatePartServiceWorkItem = (
   registry: Registry,
   work: Extract<NonNullable<ItemState['work']>, { kind: 'partService' }>,
 ): void => {
-  const slot = housingBlueprint(registry, work.furniture)?.slots.find(({ id }) => id === work.slot);
+  const slot = housingBlueprint(registry, work.site.furniture)?.slots.find(({ id }) => id === work.site.slot);
   const [spare, ...rest] = work.components;
   const components =
     work.operation === 'fit'

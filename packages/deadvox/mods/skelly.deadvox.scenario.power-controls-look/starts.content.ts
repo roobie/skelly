@@ -13,6 +13,10 @@ export default {
         T: { furniture: 'turbo_generator', fixed: true },
         K: { furniture: 'power_controls_load_bank', fixed: true },
         F: { furniture: 'fridge', fixed: true },
+        C: {
+          furniture: 'battery_charger',
+          items: [{ item: 'rechargeable_aa_battery', charge: 0.5, placement: 'container' }],
+        },
         L: { furniture: 'electric_lamp', fixed: true },
         // Loose, so the player can move it off its wiring.
         R: { furniture: 'electric_lamp' },
@@ -28,7 +32,7 @@ export default {
           '================',
         ],
         [
-          '................',
+          '........C.......',
           '.TTTT.FF...L.R..',
           '.TTTT.FF........',
           '................',

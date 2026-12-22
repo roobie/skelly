@@ -6,6 +6,7 @@ export default packManifest({
   content: ['layouts-water', 'starts'],
   dependencies: [
     'skelly.basic-recipes',
+    'skelly.deadvox.actors',
     'skelly.deadvox.site-generation',
     'skelly.light-sources',
     'skelly.medicine',

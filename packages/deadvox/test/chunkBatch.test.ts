@@ -38,6 +38,7 @@ const floorAt = (height: number, padding = 0): MeshData => {
     colors: new Uint8Array(quads * 12),
     patterns: new Uint8Array(quads * 4),
     weatherable: new Uint8Array(quads * 4),
+    blend: new Uint8Array(quads * 16),
     occlusion: new Uint8Array(quads * 4),
     weathering: new Float32Array(quads * 8),
     indices,

@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { listeningPort } from '../../test/browser/stageServer.mjs';
+import { withEngine } from '../../test/browser/vehicle-feasibility-browser.mjs';
 
 /**
  * @import { Browser } from 'playwright'
@@ -97,8 +98,7 @@ export async function runLocal(vite, engines, selected, compare = true) {
   for (const engine of (selected.length > 0 ? selected : Object.keys(engines)).filter((name) => name !== 'node')) {
     const launch = Object.hasOwn(engines, engine) ? engines[engine] : undefined;
     assert(launch);
-    const browser = await launch();
-    try {
+    await withEngine(engine, launch, async (browser) => {
       const page = await browser.newPage();
       await page.goto(`http://127.0.0.1:${port}/test/browser/vehicle-feasibility.html`);
       for (const [precision, baseline] of results) {
@@ -124,9 +124,7 @@ export async function runLocal(vite, engines, selected, compare = true) {
         assert.deepEqual(suite.differences, [null, null, null], `${engine} ${precision} save/schedules`);
         assert.equal(difference, null, `${engine} ${precision}: ${JSON.stringify(difference)}`);
       }
-    } finally {
-      await browser.close();
-    }
+    });
   }
   /** @param {Suite} measured */
   const costs = (measured) => {

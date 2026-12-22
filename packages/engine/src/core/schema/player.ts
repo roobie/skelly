@@ -50,6 +50,8 @@ export const PlayerSchema = strictObject({
     stepDurabilityFraction: pipe(Positive, ltValue(1)),
   }),
   stepHeight: Positive,
+  /** The steepest vehicle face, in degrees from level, a body can stand on; a face at exactly the limit still holds. */
+  walkableSlopeDegrees: pipe(Positive, ltValue(90)),
   movement: strictObject({
     sidewaysSpeedScale: Fraction,
     backwardSpeedScale: Fraction,
@@ -86,6 +88,8 @@ export const PlayerSchema = strictObject({
     }),
     check(({ light, heavy }) => heavy > light, 'heavy load must exceed light load'),
   ),
+  /** The most net pull down, in grams, of carried gear a swimmer can still keep their head up against. */
+  swim: strictObject({ pullLimitGrams: Positive }),
   aim: strictObject({
     lookSensitivityRadiansPerPixel: Positive,
     freeLook: strictObject({

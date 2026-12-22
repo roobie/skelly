@@ -17,17 +17,19 @@ import {
   requirementStatus,
 } from '@skelly/engine/inventory';
 import { compareCodeUnits } from '@skelly/engine/packs';
-import {
-  type ClockSettings,
-  type CraftCharacter,
-  gameSecondsOver,
-  type LongJob,
-  type ReachSnapshot,
-} from '@skelly/engine/sim';
+import { type ClockSettings, type CraftCharacter, gameSecondsOver, type ReachSnapshot } from '@skelly/engine/sim';
 import { type ActionRefusal, decimalText, fillText, volumeText } from '@skelly/engine/text';
-import type { BlockEntity, WorldDestination } from '@skelly/engine/world';
+import type { WorldDestination } from '@skelly/engine/world';
 import { recipeForDestination } from '@skelly/engine/world';
 import type { TimedActionPresentation } from './hud.ts';
+import type { WorkTarget } from './workSite.ts';
+
+/** What a whole-piece review reads of its piece. */
+interface PieceFacts {
+  readonly uid: number;
+  readonly type: string;
+  readonly boarding?: { readonly type: string } | undefined;
+}
 
 export const craftingText = (registry: Registry): ScreenText['crafting'] =>
   claimed(registry.ui, 'interface')!.screenText.crafting;
@@ -55,7 +57,10 @@ export const workName = (registry: Registry, item: Item): string => {
 /** A running craft is progress in the handling HUD; a paused one has none, so a dropped work item shows nothing. */
 export const runningCraftPresentation = (
   inventory: Inventory,
-  job: Readonly<LongJob> | undefined,
+  // Only the fields read here: a long job's full type reaches every kind of work, which this screen must not.
+  job:
+    | { readonly jobType: string; readonly stopped: boolean; readonly last: number; readonly workUid?: number }
+    | undefined,
   {
     simSeconds,
     clock,
@@ -66,7 +71,7 @@ export const runningCraftPresentation = (
     readonly compressionActive: boolean;
   },
 ): TimedActionPresentation | undefined => {
-  if (job?.jobType !== 'craft' || job.stopped) {
+  if (job?.jobType !== 'craft' || job.stopped || job.workUid === undefined) {
     return undefined;
   }
   const item = inventory.itemByUid(job.workUid);
@@ -182,7 +187,7 @@ const recipeStartReason = (
 /** Taking a pinned piece apart: the command owner's preview yield and refusal, read-only. */
 export const takeApartRow = (
   registry: Registry,
-  target: BlockEntity | import('./cellWork.ts').CellWorldWork,
+  target: PieceFacts | import('./cellWork.ts').CellWorldWork,
   crafting: Pick<CraftCommands, 'previewTakeApartEntity' | 'previewTakeApartCell'>,
 ): CraftRow => {
   const text = craftingText(registry);
@@ -220,7 +225,7 @@ export const takeApartRow = (
 /** The job a pinned piece hosts, as its Continue resumes it: the command owner's progress, holdings and refusal. */
 export const pieceWorkRow = (
   registry: Registry,
-  target: BlockEntity,
+  target: WorkTarget,
   crafting: Pick<CraftCommands, 'previewPieceWork'>,
 ): { row: CraftRow; workUid: number } | undefined => {
   const work = crafting.previewPieceWork(target.uid);
@@ -303,7 +308,7 @@ export const craftRows = ({
   preferences: Readonly<Record<string, CraftPreference>>;
   sources?: Readonly<Record<string, CraftSources>>;
   startReason: ActionRefusal | undefined;
-  entityRepair?: { target: BlockEntity; crafting: Pick<CraftCommands, 'previewEntityRepair'> };
+  entityRepair?: { target: PieceFacts; crafting: Pick<CraftCommands, 'previewEntityRepair'> };
   /** The selected placement recipe's pinned spot, judged live; a spot-first recipe without one reviews as its Pick-a-spot. */
   placementPreview?: {
     destination: WorldDestination;

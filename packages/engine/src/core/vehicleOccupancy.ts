@@ -3,6 +3,9 @@ import type { Registry } from './content.ts';
 import {
   boxRelation,
   type Contact,
+  type ConvexPiece,
+  levelAwayFrom,
+  piecesOverlap,
   type RayHit,
   rayConvex,
   sweepBox,
@@ -50,6 +53,10 @@ const NO_CLAIMS: readonly Claim[] = [];
 /** The first piece a box moving through a displacement meets. */
 export interface HullHit extends Contact {
   readonly id: HullId;
+  /** The piece's faces are too steep to stand on. */
+  readonly steep: boolean;
+  /** The level direction from the piece's middle to the box: the way off a piece whose top lies flat. */
+  readonly away: Vec3;
 }
 
 /** What moving a box does against the pieces of standing builds. */
@@ -217,28 +224,52 @@ export class VehicleOccupancy {
    * Moves a box through a displacement against the convex pieces of the builds that stand, in metres. Pieces are
    * physical, so only the occupancy of no channel answers; a build that moves blocks nothing.
    */
-  sweepHulls(box: TurnedBox, displacement: Readonly<Vec3>): HullSweep {
+  sweepHulls(box: TurnedBox, displacement: Readonly<Vec3>, except?: number): HullSweep {
     const end = { ...box, centre: box.centre.map((value, axis) => value + displacement[axis]!) as Vec3 };
     const { min, max } = growBounds(turnedBoxBounds(box), turnedBoxBounds(end));
     let hit: HullHit | undefined;
     const penetrating: HullId[] = [];
-    for (const { id, piece } of this.standingHulls(min, max)) {
+    for (const { id, piece } of this.standingHulls(min, max, except)) {
       const outcome = sweepBox(box, displacement, piece);
       if (outcome.kind === 'penetrating') {
         penetrating.push(id);
       } else if (outcome.kind === 'hit' && (hit === undefined || outcome.fraction < hit.fraction)) {
-        hit = { id, fraction: outcome.fraction, normal: outcome.normal, feature: outcome.feature };
+        hit = {
+          id,
+          fraction: outcome.fraction,
+          normal: outcome.normal,
+          feature: outcome.feature,
+          steep: piece.steep,
+          away: levelAwayFrom(piece, box.centre),
+        };
       }
     }
     return { hit, penetrating };
   }
 
-  /** The convex pieces of standing builds a box strictly overlaps, as `sweepHulls` orders them; touching is not overlap. */
-  overlappingHulls(box: TurnedBox): HullId[] {
+  /** Whether a standing build but `except` has a convex piece strictly overlapping `piece`, as a swinging part's. */
+  piecesOverlap(piece: ConvexPiece, except?: number, margin = 0): boolean {
+    const low = piece.bounds.min.map((value) => value - margin) as Vec3;
+    const high = piece.bounds.max.map((value) => value + margin) as Vec3;
+    return this.standingHulls(low, high, except).some((held) => piecesOverlap(held.piece, piece, margin));
+  }
+
+  /**
+   * The convex pieces of standing builds a box strictly overlaps, as `sweepHulls` orders them; touching is not overlap.
+   * A build named in `except` is not asked, as a seat's own build is not what stands between it and the ground.
+   */
+  overlappingHulls(box: TurnedBox, except?: number): HullId[] {
+    return this.overlapping(box, except).map(({ id }) => id);
+  }
+
+  /** The pieces `overlappingHulls` names, themselves: the same objects while the builds stand as they are. */
+  overlappingPieces(box: TurnedBox, except?: number): ConvexPiece[] {
+    return this.overlapping(box, except).map(({ piece }) => piece);
+  }
+
+  private overlapping(box: TurnedBox, except?: number): PlacedHull[] {
     const { min, max } = turnedBoxBounds(box);
-    return this.standingHulls(min, max)
-      .filter(({ piece }) => boxRelation(box, piece) === 'penetrating')
-      .map(({ id }) => id);
+    return this.standingHulls(min, max, except).filter(({ piece }) => boxRelation(box, piece) === 'penetrating');
   }
 
   /**
@@ -246,14 +277,19 @@ export class VehicleOccupancy {
    * metres. A ray that starts inside a piece hits it at once with no normal. The reach must be finite: the index is
    * asked for the cells the ray crosses, and an unbounded ray has no such box.
    */
-  castRayAtHulls(origin: Readonly<Vec3>, direction: Readonly<Vec3>, reach: number): HullRayHit | undefined {
+  castRayAtHulls(
+    origin: Readonly<Vec3>,
+    direction: Readonly<Vec3>,
+    reach: number,
+    except?: number,
+  ): HullRayHit | undefined {
     if (!Number.isFinite(reach)) {
       throw new RangeError('A ray at convex pieces needs a finite reach');
     }
     const end = origin.map((value, axis) => value + direction[axis]! * reach) as Vec3;
     const { min, max } = growBounds({ min: origin, max: origin }, { min: end, max: end });
     let nearest: HullRayHit | undefined;
-    for (const { id, piece } of this.standingHulls(min, max)) {
+    for (const { id, piece } of this.standingHulls(min, max, except)) {
       const hit = rayConvex(origin, direction, piece, reach);
       if (hit && (nearest === undefined || hit.distance < nearest.distance)) {
         nearest = { ...hit, id };
@@ -262,11 +298,16 @@ export class VehicleOccupancy {
     return nearest;
   }
 
-  private standingHulls(low: Readonly<Vec3>, high: Readonly<Vec3>): PlacedHull[] {
+  /** Whether any convex piece of a standing build has bounds meeting the box between two corners, in metres. */
+  hasHullsNear(low: Readonly<Vec3>, high: Readonly<Vec3>, except?: number): boolean {
+    return this.standingHulls(low, high, except).length > 0;
+  }
+
+  private standingHulls(low: Readonly<Vec3>, high: Readonly<Vec3>, except?: number): PlacedHull[] {
     if (this.channel) {
       throw new Error(`Convex pieces are physical, not the ${this.channel} channel's`);
     }
-    return this.parts.hullsNear(low, high).filter(({ id }) => this.vehicles.stands(id.vehicleId));
+    return this.parts.hullsNear(low, high).filter(({ id }) => id.vehicleId !== except);
   }
 
   /**

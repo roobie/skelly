@@ -1,0 +1,128 @@
+import { bundledModIdsFromUrl, selectBundledMods } from '@skelly/engine/packs';
+import { configFromUrl, createSession, IDLE } from '@skelly/engine/session';
+import { driverSeatOf } from '@skelly/engine/vehicles';
+import { createWorldSetup, registerLayoutVehicles, toChunk, type Vec3 } from '@skelly/engine/world';
+import { ChunkMeshes } from '@skelly/presentation/render';
+import { describe, expect, it } from 'vitest';
+import { productModIntake } from '../src/product/mods.ts';
+import { ragdollSweepViewer } from '../src/product/ragdoll.ts';
+import { stackActorFigureFiles } from './baseContentFiles.ts';
+import { withReusedBuilds } from './bundledContentReuse.ts';
+import { quietMesherSource } from './fixtures/quietMesherSource.ts';
+
+const SETTLE_FRAMES = 30;
+/** Frames enough for a door's handling and swing to finish. */
+const SWING_FRAMES = 180;
+const LOOK = 'skelly.deadvox.scenario.';
+
+/**
+ * A look as it is opened: the start mod's own link, the world setup it builds, the columns arrived around where the
+ * player stands, and the parked build's driver seat as the session admits it.
+ */
+const openLook = (look: string) => {
+  const id = `${LOOK}${look}`;
+  const query = new URLSearchParams({ 'start-mod': id });
+  const linked = withReusedBuilds(() =>
+    selectBundledMods(productModIntake, bundledModIdsFromUrl(query), [], { startMod: { form: 'id', id } }),
+  );
+  if (linked.content.issues.length > 0) {
+    throw new Error(JSON.stringify(linked.content.issues));
+  }
+  const config = configFromUrl(query, { debug: true }, linked.content, ragdollSweepViewer);
+  const { registry } = linked.content;
+  const { blockSize } = config.scale;
+  const setup = createWorldSetup(config, new ChunkMeshes(blockSize, registry), quietMesherSource());
+  const { canonicalTerrain: canonical, simulationWorld: simulation } = setup;
+  const feet = setup.spawn.pos.map((value) => value / blockSize) as Vec3;
+  const solid = (x: number, y: number, z: number) => registry.blocks[canonical.getBlock(x, y, z)]!.solid;
+  for (let dx = -2; dx <= 2; dx++) {
+    for (let dz = -2; dz <= 2; dz++) {
+      simulation.arrive(toChunk(Math.floor(feet[0])) + dx, toChunk(Math.floor(feet[2])) + dz);
+    }
+  }
+  const session = createSession({
+    registry,
+    startState: {
+      def: registry.starts.get(config.startId)!,
+      loseSupport: (cell) => simulation.support.lost(registry, cell, blockSize),
+    },
+    actorFigureFiles: stackActorFigureFiles(registry),
+    world: simulation,
+    scale: config.scale,
+    seed: config.seed,
+    start: 43_200,
+    spawn: feet,
+    // As the game wires it: the layout's parked builds are registered as the session starts.
+    registerVehicles: (owner) => registerLayoutVehicles(owner, setup.site?.vehicles ?? [], blockSize),
+    terrainDestruction: { terrain: canonical, source: setup },
+    isSolid: solid,
+    isOpaque: solid,
+    ready: () => true,
+    controls: {
+      active: () => true,
+      intent: () => IDLE,
+      yaw: () => 0,
+      pitch: () => 0,
+      walking: () => false,
+      descending: () => false,
+    },
+    audio: { play: () => undefined },
+    notice: () => undefined,
+    onRead: () => undefined,
+  });
+  session.sim.paused = false;
+  for (let dx = -2; dx <= 2; dx++) {
+    for (let dz = -2; dz <= 2; dz++) {
+      session.onColumn(toChunk(Math.floor(feet[0])) + dx, toChunk(Math.floor(feet[2])) + dz, setup);
+    }
+  }
+  const [parked] = [...session.inventory.vehicles.records];
+  const [vehicleId, vehicle] = parked!;
+  const seat = driverSeatOf(registry, vehicle)!.fittingId;
+  const run = (frames = SETTLE_FRAMES): void => {
+    for (let frame = 0; frame < frames; frame++) {
+      session.frame(1 / 60);
+    }
+  };
+  run();
+  const admission = (): string => {
+    const found = session.seat.admission(vehicleId!, seat);
+    return found.kind === 'refused' ? found.cause : found.kind;
+  };
+  return { session, vehicleId: vehicleId!, seat, admission, run, registry };
+};
+
+describe('the seated entry and exit looks, as their start links open them', () => {
+  it('admits a driver seat from the start by an open door with the lane clear', () => {
+    expect(openLook('seated-entry-open-look').admission()).toBe('admitted');
+  });
+
+  it('refuses a driver seat from the start by a shut door as shut', () => {
+    expect(openLook('seated-entry-shut-look').admission()).toBe('doorShut');
+  });
+
+  it('admits a driver seat from the start by an open door on a fixed seat', () => {
+    expect(openLook('seated-entry-fixed-seat-look').admission()).toBe('admitted');
+  });
+
+  it('refuses a driver seat from the start by an open door with a kit stowed across it, and admits it once the kit is out', () => {
+    const look = openLook('seated-entry-blocked-look');
+    const rack = look.session.inventory.vehicles.get(look.vehicleId)!.fittings.find(({ id }) => id === 'look_rack')!;
+    const kit = rack.item.pockets![0]![0]!.item;
+
+    expect(look.admission(), 'with the kit across the doorway').toBe('blocked');
+    expect(look.session.inventory.move(kit, { kind: 'hand', side: 'right' }).ok).toBe(true);
+    expect(look.admission(), 'with the kit taken out').toBe('admitted');
+  });
+
+  it('admits a driver seat from the start by a wall, and gets the driver out by a tap and a hold', () => {
+    const look = openLook('seated-exit-blocked-look');
+
+    expect(look.admission()).toBe('admitted');
+    expect(look.session.seat.enter(look.vehicleId, look.seat)).toBeUndefined();
+    expect(look.session.seat.leave(), 'the only door to use is shut').toBe('doorShut');
+    expect(look.session.seat.door()).toBe('operating');
+    look.run(SWING_FRAMES);
+    expect(look.session.seat.leave()).toBe('left');
+  });
+});

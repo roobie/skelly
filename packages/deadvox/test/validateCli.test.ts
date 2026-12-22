@@ -298,6 +298,129 @@ describe('validate CLI', () => {
     }
   });
 
+  it('says of each opt-in in one run what it says of it checked alone, faults in default rows included', () => {
+    const root = makeMinimalPack();
+    const item = (id: string, extra: object = {}) => ({
+      id,
+      name: id,
+      category: 'material',
+      size: [1, 1],
+      weight: 1,
+      workInProgress: false,
+      ...extra,
+    });
+    const start = (id: string) => ({
+      id,
+      reentry: fixtureReentry(),
+      site: 'city',
+      defaultForSite: true,
+      kit: [{ id: 'fixture_kit', item: 'fixture_stock', count: 5, destination: { kind: 'hand', role: 'dominant' } }],
+      wounds: [],
+      skills: {},
+      recipes: [],
+    });
+    const pack = (dir: string, manifest: object, files: Record<string, object>, listed: object[] = []) => {
+      mkdirSync(join(root, 'mods', dir, 'pack'), { recursive: true });
+      for (const [path, data] of Object.entries(files)) {
+        writeFileSync(join(root, 'mods', dir, path), JSON.stringify(data));
+      }
+      writeFileSync(
+        join(root, 'mods', dir, 'pack/manifest.json'),
+        JSON.stringify({
+          version: '1',
+          overrides: [],
+          ...manifest,
+          files: [...Object.keys(files).map((path) => ({ path, kind: 'content' })), ...listed],
+        }),
+      );
+    };
+    const optIn = (name: string, files: Record<string, object>, overrides: object[] = []) =>
+      pack(
+        `fixture.${name}`,
+        {
+          id: `skelly.fixture-${name}`,
+          tier: 'scenario',
+          product: false,
+          optIn: true,
+          dependencies: ['skelly.deadvox'],
+          overrides,
+        },
+        files,
+      );
+    try {
+      pack(
+        'fixture.pack',
+        { id: 'skelly.deadvox', tier: 'product', product: true, dependencies: [] },
+        {
+          'sounds.json': { sounds: [] },
+          'rows.json': { items: [item('fixture_stock', { stack: 10 })], starts: [start('fixture_base_start')] },
+        },
+        [{ path: 'assets/manifest.json', kind: 'json' }],
+      );
+      const names = ['a-adds', 'b-rival', 'c-shrinks', 'd-broken', 'e-adds'];
+      optIn('a-adds', { 'rows.json': { items: [item('fixture_first')] } });
+      optIn('b-rival', { 'rows.json': { starts: [start('fixture_rival_start')] } });
+      optIn('c-shrinks', { 'rows.json': { items: [item('fixture_stock', { stack: 2 })] } }, [
+        { pack: 'skelly.deadvox', entry: 'items:fixture_stock' },
+      ]);
+      optIn('d-broken', { 'rows.json': { items: [{ id: 'fixture_broken' }] } });
+      optIn('e-adds', { 'rows.json': { items: [item('fixture_last')] } });
+      const linesFor = (...chosen: string[]) =>
+        validateAt(root, ...chosen.flatMap((name) => ['--pack', `skelly.fixture-${name}`]))
+          .stdout.split('\n')
+          .filter((line) => !line.startsWith('Note:'));
+      const alone = new Map(names.map((name) => [name, linesFor(name)]));
+      const faulted = (name: string) => alone.get(name)!.filter((line) => line.startsWith('FAIL'));
+      expect(faulted('b-rival').some((line) => line.includes('fixture.pack/rows.json starts[0].defaultForSite'))).toBe(
+        true,
+      );
+      expect(faulted('c-shrinks').some((line) => line.includes('fixture.pack/rows.json starts[0].kit[0].count'))).toBe(
+        true,
+      );
+      expect(faulted('d-broken').some((line) => line.includes('fixture.d-broken/rows.json items[0]'))).toBe(true);
+      expect([...faulted('a-adds'), ...faulted('e-adds')]).toEqual([]);
+      expect(linesFor(...names)).toEqual(names.flatMap((name) => alone.get(name)!));
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('checks the files an opt-in declares even where the defaults could not tell which pack owns the row', () => {
+    const root = makeMinimalPack();
+    try {
+      const opt = join(root, 'mods/fixture.opt');
+      mkdirSync(join(opt, 'pack'), { recursive: true });
+      // A content file named on the command line: no manifest declares it, so only the opt-in's selection owns it.
+      writeFileSync(
+        join(opt, 'rows.content'),
+        JSON.stringify({ wieldMotions: [{ id: 'drawn', rig: 'rig.json', clips: 'clips.json' }] }),
+      );
+      writeFileSync(join(opt, 'rig.json'), '{}');
+      writeFileSync(join(opt, 'clips.json'), '{}');
+      writeFileSync(
+        join(opt, 'pack/manifest.json'),
+        JSON.stringify({
+          id: 'skelly.fixture-opt',
+          version: '1',
+          tier: 'scenario',
+          product: false,
+          optIn: true,
+          dependencies: ['skelly.deadvox'],
+          overrides: [],
+          files: [
+            { path: 'rig.json', kind: 'json' },
+            { path: 'clips.json', kind: 'json' },
+          ],
+        }),
+      );
+      const run = validateAt(root, '--pack', 'skelly.fixture-opt', 'mods/fixture.opt/rows.content');
+      expect(run.status).toBe(1);
+      expect(run.stdout).toContain('FAIL  mods/fixture.opt/rows.content wieldMotions[0]');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it('rejects compatible content and asset fixtures with every per-file diagnostic', () => {
     const root = makeMinimalPack('content', 'packs', 'assets');
     let stdout = '';

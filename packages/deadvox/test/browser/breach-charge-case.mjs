@@ -60,8 +60,8 @@ const aimAtPoint = async (page, point) => {
 };
 
 /**
- * Extends the interaction flow with real held-menu placement, destination refusal, ordinary recovery and a fuse lit
- * by pulling the pin where the charge sits.
+ * Real held-menu placement, destination refusal, ordinary recovery and a fuse lit by pulling the pin where the charge
+ * sits.
  * @param {Browser} browser
  * @param {number} port
  * @param {BrowserStageMode | undefined} renderOverride

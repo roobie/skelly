@@ -958,15 +958,6 @@
       ]
     },
     {
-      "id": "debug.drive-spike-surface",
-      "keys": [
-        {
-          "code": "KeyG",
-          "modifier": "shift"
-        }
-      ]
-    },
-    {
       "id": "debug.drive-spike-model",
       "keys": [
         {

@@ -32,7 +32,8 @@ import type { SaveSnapshot } from './saveState.ts';
 import { assertScenarioRun } from './scenarioRun.ts';
 import { SKILL_LEVEL_LEGENDARY, SKILL_LEVEL_MIN } from './skillLevels.ts';
 import { freezeSnapshot } from './snapshotData.ts';
-import { assertVehicleState, type VehicleInstancesState } from './vehicleInstances.ts';
+import { assertSavedVehicleState, type SavedVehiclesState } from './vehicleInstances.ts';
+import { applyPose } from './vehiclePose.ts';
 import type { SavedChunk, SavedColumn } from './world.ts';
 import { regionIndex, WORLD_REGION_METRES } from './worldRegion.ts';
 
@@ -131,7 +132,7 @@ interface EncodedChunk extends SavedChunk {
 }
 
 interface Region {
-  vehicles: { order: number; id: number; vehicle: VehicleInstancesState['instances'][number]['vehicle'] }[];
+  vehicles: { order: number; id: number; vehicle: SavedVehiclesState['instances'][number]['vehicle'] }[];
   chunks: EncodedChunk[];
   actors: { order: number; id: number; actor: ActorState }[];
   entities: { order: number; entity: BlockEntityState }[];
@@ -159,6 +160,7 @@ interface WirePayload {
     vehiclesNextId: number;
     vehiclesEnded: string[];
     vehiclesUnsettled: number[];
+    vehiclesSwings: SaveSnapshot['world']['vehicles']['swings'];
     blockEntitiesNextUid: number;
     spawned: string[];
     actorSpawnEligibility: SaveSnapshot['world']['actorSpawnEligibility'];
@@ -197,7 +199,7 @@ interface Envelope {
 }
 
 const MAGIC = 'SKELLY_SAVE';
-export const SAVE_SCHEMA_VERSION = 97;
+export const SAVE_SCHEMA_VERSION = 101;
 export const DEFAULT_MAX_PAYLOAD_BYTES = 50 * 1024 * 1024;
 const ID = /^[a-z0-9_]+$/;
 const HASH = /^[0-9a-f]{64}$/;
@@ -213,7 +215,7 @@ function defaultVersion(): SaveVersionComponents {
       simulationHash: __SKELLY_SIMULATION_HASH__,
       schemaVersion: SAVE_SCHEMA_VERSION,
       generators: {
-        worldgen: 'worldgen-v2',
+        worldgen: 'worldgen-v3',
         ...Object.fromEntries(
           Object.entries(BODY_PLANS).map(([plan, capability]) => [`bodyPlan.${plan}`, capability.generator]),
         ),
@@ -612,8 +614,7 @@ itemSchema = obj({
       }),
       obj({
         kind: enumeration(['partService']),
-        furniture: str({ id: true }),
-        slot: str({ id: true }),
+        site: obj({ kind: enumeration(['slot']), furniture: str({ id: true }), slot: str({ id: true }) }),
         operation: enumeration(['remove', 'fit']),
         part: str({ id: true }),
         ...workProgress,
@@ -720,10 +721,12 @@ const vehiclePlacementFields = {
   supportedBy: arr(str({ id: true })),
   behind: opt(str({ id: true })),
   drive: opt(obj({ from: str({ id: true }), output: opt(str({ id: true })) })),
+  openings: opt(record(nullable(arr(str({ id: true }), 1)))),
+  wayIn: opt(arr(obj({ owner: str({ id: true }), opening: str({ id: true }) }), 1)),
   service: opt(
     obj({
       mount: str({ id: true }),
-      durationSimSeconds: positive,
+      timeGameMinutes: positive,
       qualities: record(positiveInt),
     }),
   ),
@@ -735,14 +738,41 @@ const vehicleSchema = obj({
   placementKey: str({ nonEmpty: true }),
   origin: vec3,
   facing: enumeration(['n', 'e', 's', 'w']),
-  sites: arr(obj(vehiclePlacementFields)),
-  fittings: arr(obj({ ...vehiclePlacementFields, open: opt(enumeration([true])), item: lazy(() => itemSchema) })),
+  pose: opt(
+    obj({
+      rotation: tuple(finite, finite, finite, finite, finite, finite, finite, finite, finite),
+      translation: tuple(finite, finite, finite),
+    }),
+  ),
+  // In the schema only so that `assertSavedVehicleState` can refuse it by name.
+  moving: opt(enumeration([true])),
+  factory: opt(
+    obj({
+      firstUid: positiveInt,
+      absent: opt(arr(str({ id: true }))),
+      // As authored wear is bounded (`schema/layouts.ts`, `FixtureWear`): a part's condition is what it leaves.
+      wear: opt(record(num({ min: 0, max: 1 - Number.EPSILON }))),
+      liquids: opt(record(obj({ liquid: str({ id: true }), volumeMicrolitres: nonNegativeInt }))),
+      open: opt(arr(str({ id: true }))),
+    }),
+  ),
+  // Which of these two a build carries follows its form, which `assertSavedVehicleState` checks.
+  sites: opt(arr(obj(vehiclePlacementFields))),
+  fittings: opt(arr(obj({ ...vehiclePlacementFields, open: opt(enumeration([true])), item: lazy(() => itemSchema) }))),
 });
+const partSwingsSchema = arr(
+  obj({
+    id: positiveInt,
+    fittingId: str({ nonEmpty: true }),
+    swing: obj({ from: finite, to: finite, startSimSeconds: finite, durationSimSeconds: positive }),
+  }),
+);
 const vehiclesStateSchema = obj({
   nextId: positiveInt,
   instances: arr(obj({ id: positiveInt, vehicle: vehicleSchema })),
   ended: arr(str({ nonEmpty: true })),
   unsettled: arr(positiveInt),
+  swings: partSwingsSchema,
 });
 const pileSchema = obj({ pos: tuple(safeInt, safeInt, safeInt), items: placedGrid });
 const entitiesState = obj({ nextUid: positiveInt, seed: opt(safeInt), entities: arr(blockEntitySchema) });
@@ -799,7 +829,8 @@ const longAction = obj({
   ),
   wakeGameHour: opt(num({ integer: true, safe: true, min: 0, max: 23 })),
 });
-const vocalNoise = obj({ id: positiveInt, pos: vec3, radiusMetres: positive, expiresAt: finite });
+const noiseFields = { id: positiveInt, radiusMetres: positive, expiresAt: finite };
+const vocalNoise = obj({ pos: vec3, ...noiseFields });
 const soundPicker = obj({
   events: arr(
     obj({
@@ -810,7 +841,11 @@ const soundPicker = obj({
     }),
   ),
 });
+const glassPlace = { pos: vec3, quietUntilSimSeconds: finite };
+const glassOrigin = { ...glassPlace, emitter: nullable(nonNegativeInt), group: nullable(str({ nonEmpty: true })) };
+const glassMemory = obj({ cursor: nonNegativeInt, places: arr(obj(glassPlace)), interest: nullable(obj(glassOrigin)) });
 const playerAudio = obj({
+  glassPulses: arr(obj({ ...glassOrigin, ...noiseFields })),
   vocalNoiseId: nonNegativeInt,
   vocalNoise: nullable(vocalNoise),
   footstepClock: obj({
@@ -835,6 +870,7 @@ const horde = obj({
   followed: opt(obj({ tier: enumeration(['near', 'far']), source: str({ nonEmpty: true }) })),
   approach: opt(obj({ closestMetres: nonNegative, stalledSimSeconds: nonNegative, resistedSimSeconds: nonNegative })),
   habituated: arr(obj({ source: str({ nonEmpty: true }), presentAt: finite })),
+  glass: glassMemory,
   lastNoiseId: nonNegativeInt,
   rng: tuple(safeInt, safeInt, safeInt, safeInt),
 });
@@ -858,6 +894,7 @@ const actor = obj({
       leanTarget: opt(vec3),
       behaviorRng: tuple(safeInt, safeInt, safeInt, safeInt),
       soundRng: tuple(safeInt, safeInt, safeInt, safeInt),
+      glass: glassMemory,
       lastVocalNoiseId: nullable(nonNegativeInt),
       lastAlertAt: opt(nonNegative),
       idleSoundTimer: nonNegative,
@@ -1156,6 +1193,7 @@ const wirePayloadSchema = obj({
     vehiclesNextId: positiveInt,
     vehiclesEnded: arr(str({ nonEmpty: true })),
     vehiclesUnsettled: arr(positiveInt),
+    vehiclesSwings: partSwingsSchema,
     blockEntitiesNextUid: positiveInt,
     spawned: arr(str({ nonEmpty: true })),
     actorSpawnEligibility,
@@ -1519,6 +1557,19 @@ export async function currentSaveVersionIdentity(
   };
 }
 
+/** The region a vehicle stands in, which its pose may have carried far from the one it was placed in. */
+function vehicleRegion(
+  { origin, pose }: SavedVehiclesState['instances'][number]['vehicle'],
+  blockSize: number,
+): [number, number] {
+  const stands = pose
+    ? applyPose(pose, [origin[0] * blockSize, origin[1] * blockSize, origin[2] * blockSize]).map(
+        (metres) => metres / blockSize,
+      )
+    : origin;
+  return [regionIndex(stands[0]!, blockSize), regionIndex(stands[2]!, blockSize)];
+}
+
 function parseRegionKey(key: string): [number, number] {
   const parts = REGION_KEY.exec(key);
   if (!parts) {
@@ -1568,10 +1619,7 @@ function makeWirePayload(snapshot: SaveSnapshot, worldOptions: SaveWorldOptions,
     });
   });
   snapshot.world.vehicles.instances.forEach(({ id, vehicle }, order) => {
-    getRegion(
-      regionIndex(vehicle.origin[0], worldOptions.blockSize),
-      regionIndex(vehicle.origin[2], worldOptions.blockSize),
-    ).vehicles.push({ order, id, vehicle });
+    getRegion(...vehicleRegion(vehicle, worldOptions.blockSize)).vehicles.push({ order, id, vehicle });
   });
   snapshot.character.inventory.entities.entities.forEach((entity, order) => {
     getRegion(
@@ -1624,6 +1672,7 @@ function makeWirePayload(snapshot: SaveSnapshot, worldOptions: SaveWorldOptions,
       vehiclesNextId: snapshot.world.vehicles.nextId,
       vehiclesEnded: [...snapshot.world.vehicles.ended],
       vehiclesUnsettled: [...snapshot.world.vehicles.unsettled],
+      vehiclesSwings: structuredClone(snapshot.world.vehicles.swings),
       blockEntitiesNextUid: savedInventory.entities.nextUid,
       spawned: [...snapshot.world.spawned],
       actorSpawnEligibility: structuredClone(snapshot.world.actorSpawnEligibility),
@@ -1710,6 +1759,7 @@ function restoreWirePayload(wire: WirePayload): SaveSnapshot {
         ),
         ended: [...wire.world.vehiclesEnded],
         unsettled: [...wire.world.vehiclesUnsettled],
+        swings: structuredClone(wire.world.vehiclesSwings),
       },
       actors: { ...wire.world.actorSystem, actors: ordered(actors).map(({ order: _order, ...entry }) => entry) },
       spawned: [...wire.world.spawned],
@@ -1839,10 +1889,8 @@ function validateWire(wire: WirePayload, lookup?: SaveContentLookup): SaveSnapsh
     }
     for (const { order, vehicle } of region.vehicles) {
       vehicleOrders.push(order);
-      if (
-        regionIndex(vehicle.origin[0], worldOptions.blockSize) !== regionX ||
-        regionIndex(vehicle.origin[2], worldOptions.blockSize) !== regionZ
-      ) {
+      const [x, z] = vehicleRegion(vehicle, worldOptions.blockSize);
+      if (x !== regionX || z !== regionZ) {
         throw new Error('Vehicle is in the wrong region');
       }
     }
@@ -1970,7 +2018,7 @@ function validateWire(wire: WirePayload, lookup?: SaveContentLookup): SaveSnapsh
   for (const { actor: savedActor } of snapshot.world.actors.actors) {
     assertMemberKeys(savedActor.attributeMembers, Object.keys(savedActor.attributes), 'actor attributes');
   }
-  assertVehicleState(snapshot.world.vehicles);
+  assertSavedVehicleState(snapshot.world.vehicles);
   validateSavedColumns(snapshot.world.columns);
   assertAimState(snapshot.character.aim);
   assertAimWobbleNoiseState(snapshot.character.aim.wobbleNoise);
@@ -2023,14 +2071,25 @@ function assertMemberKeys(members: readonly string[], keys: readonly string[], l
   }
 }
 
-function validateWorkItems(tree: readonly { item: ItemState }[], itemsByUid: ReadonlyMap<number, ItemState>): void {
+/**
+ * A snapshot's parts are not all in it while a build is saved without them, so a reference that finds nothing may
+ * point into one. It is refused by the load instead, which checks the whole again (`assertPartReferences`).
+ */
+const partsHidden = ({ world }: SaveSnapshot): boolean =>
+  world.vehicles.instances.some(({ vehicle }) => !vehicle.fittings);
+
+function validateWorkItems(
+  tree: readonly { item: ItemState }[],
+  itemsByUid: ReadonlyMap<number, ItemState>,
+  hidden: boolean,
+): void {
   for (const { item } of tree) {
     if (item.work && item.work.elapsed > item.work.duration) {
       throw new Error('Invalid craft work payload');
     }
     if (item.work?.repairTarget?.kind === 'item') {
       const target = itemsByUid.get(item.work.repairTarget.uid);
-      if (!target || target.uid === item.uid || target.count !== 1) {
+      if (target ? target.uid === item.uid || target.count !== 1 : !hidden) {
         throw new Error('Missing repair target');
       }
     }
@@ -2040,7 +2099,7 @@ function validateWorkItems(tree: readonly { item: ItemState }[], itemsByUid: Rea
 function ownsLongActionItem(
   job: SaveSnapshot['character']['longAction']['job'],
   tree: readonly { item: ItemState }[],
-  vehicles: VehicleInstancesState,
+  vehicles: SavedVehiclesState,
 ): boolean {
   if (job?.jobType === 'craft') {
     return tree.some(({ item }) => item.uid === job.workUid && item.work !== undefined);
@@ -2056,7 +2115,7 @@ function ownsLongActionItem(
   }
   if (job?.jobType === 'vehicleWork') {
     const vehicle = vehicles.instances.find(({ id }) => id === job.vehicleId)?.vehicle;
-    const fitting = vehicle?.fittings.find(({ id }) => id === job.fittingId);
+    const fitting = vehicle?.fittings?.find(({ id }) => id === job.fittingId);
     const item = tree.find(({ item: candidate }) => candidate.uid === job.itemUid)?.item;
     return job.kind === 'remove' ? fitting?.item.uid === job.itemUid : item !== undefined && fitting === undefined;
   }
@@ -2086,11 +2145,22 @@ function validateSeatReference(snapshot: SaveSnapshot): void {
   if (
     seat &&
     !snapshot.world.vehicles.instances.some(
-      ({ id, vehicle }) => id === seat.vehicleId && vehicle.fittings.some((fitting) => fitting.id === seat.fittingId),
+      ({ id, vehicle }) =>
+        id === seat.vehicleId && (vehicle.fittings?.some((fitting) => fitting.id === seat.fittingId) ?? true),
     )
   ) {
     throw new Error('Missing occupied seat');
   }
+}
+
+function missingJobItem(job: SaveSnapshot['character']['longAction']['job']): string {
+  if (job?.jobType === 'reading') {
+    return 'Missing reading book';
+  }
+  if (job && isStrikeJob(job.jobType)) {
+    return 'Missing striking tool';
+  }
+  return job?.jobType === 'treatment' ? 'Missing treatment item' : 'Missing craft work item';
 }
 
 function validateActionReferences(snapshot: SaveSnapshot): void {
@@ -2108,17 +2178,10 @@ function validateActionReferences(snapshot: SaveSnapshot): void {
   const tree = [...savedForest(snapshot)];
   validateFoodWatermarks(snapshot, tree);
   const itemsByUid = new Map(tree.map(({ item }) => [item.uid, item]));
-  validateWorkItems(tree, itemsByUid);
-  if (!ownsLongActionItem(job, tree, snapshot.world.vehicles)) {
-    let reason = 'Missing craft work item';
-    if (job?.jobType === 'reading') {
-      reason = 'Missing reading book';
-    } else if (job && isStrikeJob(job.jobType)) {
-      reason = 'Missing striking tool';
-    } else if (job?.jobType === 'treatment') {
-      reason = 'Missing treatment item';
-    }
-    throw new Error(reason);
+  const hidden = partsHidden(snapshot);
+  validateWorkItems(tree, itemsByUid, hidden);
+  if (!(ownsLongActionItem(job, tree, snapshot.world.vehicles) || hidden)) {
+    throw new Error(missingJobItem(job));
   }
   if (
     job?.jobType === 'forceDoor' &&
@@ -2162,6 +2225,16 @@ const savedForest = (snapshot: SaveSnapshot) =>
     actors: snapshot.world.actors.actors,
   });
 
+/**
+ * The checks that read vehicle parts: unique uids under the next one, and every reference to a part. A snapshot that
+ * leaves some parts out passes them only as far as it can, so the whole is checked before it is written and after a
+ * load has built the parts again.
+ */
+export function assertPartReferences(snapshot: SaveSnapshot): void {
+  collectItemIds(savedForest(snapshot), snapshot.character.inventory.nextItemUid);
+  validateActionReferences(snapshot);
+}
+
 function validateItemContentReferences(
   snapshot: SaveSnapshot,
   check: (kind: Exclude<SaveContentKind, 'wearSlot'>, id: string, path: string, item?: ItemState) => void,
@@ -2203,7 +2276,7 @@ function validateItemContentReferences(
         check('item', output.item, `${path}.work.outputs[${index}].item`);
       });
     } else if (item.work?.kind === 'partService') {
-      check('furniture', item.work.furniture, `${path}.work.furniture`);
+      check('furniture', item.work.site.furniture, `${path}.work.site.furniture`);
       check('item', item.work.part, `${path}.work.part`);
     }
   }
@@ -2328,7 +2401,7 @@ function validateContentReferences(snapshot: SaveSnapshot, startId: string, look
     if (vehicle.blueprint !== undefined) {
       check('vehicleBlueprint', vehicle.blueprint, `world.vehicles.${id}.blueprint`);
     }
-    vehicle.sites.forEach(({ site }, index) => {
+    vehicle.sites?.forEach(({ site }, index) => {
       if (site) {
         check('item', site.provider, `world.vehicles.${id}.sites[${index}].site.provider`);
       }
@@ -2482,7 +2555,7 @@ function assertSnapshot(snapshot: SaveSnapshot): void {
       }
     }
   }
-  assertVehicleState(snapshot.world.vehicles);
+  assertSavedVehicleState(snapshot.world.vehicles);
   collectItemIds(savedForest(snapshot), snapshot.character.inventory.nextItemUid);
   const blockEntities = snapshot.character.inventory.entities;
   if (blockEntities.nextUid <= Math.max(0, ...blockEntities.entities.map(({ uid }) => uid))) {

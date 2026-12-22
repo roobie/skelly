@@ -143,6 +143,8 @@ local siteName(id) =
         fullSpeedMetresPerSimSecond: 25,
         ground: ground(0.5, 300, 0.7, 150, 1),
         grounds: {
+          footstep_heather: self.footstep_grass,
+          footstep_wet_mud: self.footstep_mud,
           footstep_grass: ground(0.5, 200, 0.6, 120, 0.15),
           footstep_leaves: ground(0.45, 250, 0.6, 120, 0.1),
           footstep_mud: ground(0.6, 130, 0.6, 80, 0.05),
@@ -156,6 +158,8 @@ local siteName(id) =
         fullSpeedMetresPerSimSecond: 18,
         ground: ground(0.7, 160, 0.6, 90, 0.7),
         grounds: {
+          footstep_heather: self.footstep_grass,
+          footstep_wet_mud: self.footstep_mud,
           footstep_grass: ground(0.65, 130, 0.6, 70, 0.1),
           footstep_leaves: ground(0.6, 150, 0.6, 70, 0.08),
           footstep_mud: ground(0.8, 90, 0.6, 60, 0.03),
@@ -221,11 +225,13 @@ local siteName(id) =
     for fitting in fittings
   ],
   // A vehicle part: an item whose exported model carries its physics. Hidden like the shade, for the same reason. A
-  // part whose model opens names how (`opens`); content validation refuses one that opens without it.
+  // part whose model opens names how (`opens`); content validation refuses one that opens without it. Carried, it
+  // sinks like the steel it lands as, or like glass where it glazes.
   part(id, name, size, capabilities, description=null, opening=null, engineVoice=null, tyreVoice=null):: {
     id: id,
     name: name,
     category: 'misc',
+    buoyancy: if std.member(capabilities, 'glazing') then 'mineral' else 'metal',
     model: id,
     size: size,
     vehicle: {
@@ -278,11 +284,20 @@ local siteName(id) =
   // `drives` is where a site stem takes its drive from, `{ from: stem, output }` (or the id of one site of a numbered
   // row), resolved like a support so a wheel's axle is its own side's and row's.
   // `parts` fits another part than the release names at a site id, as a build whose gearbox also divides the drive.
-  releasedFittings(sites, supports, finish, spins=[], stowed={}, drives={}, parts={}, stowedFill={})::
+  // How a body gets to a seat: through one opening of the fitting that owns it.
+  through(owner, opening):: [{ owner: owner, opening: opening }],
+  // `wayIn` is how a body gets to each seat, by site id or stem; a release places seats but not the way to them.
+  // `work` is what a site stem lets a player do: `service` to fit and remove its part, and `site`, the part-provided
+  // site that names it, without its side.
+  releasedFittings(sites, supports, finish, spins=[], stowed={}, drives={}, parts={}, stowedFill={}, wayIn={}, work={})::
     local ids = std.set([site.id for site in sites]);
+    // Without this, an asset release that renames a site would drop its service unnoticed.
+    local unmatched = std.setDiff(std.objectFields(work), std.set([siteName(id).stem for id in ids]));
+    assert unmatched == [] : 'the release has no site for the work authored on: ' + std.join(', ', unmatched);
     [
       local name = siteName(site.id);
       local driveKey = if std.objectHas(drives, site.id) then site.id else name.stem;
+      local wayInKey = if std.objectHas(wayIn, site.id) then site.id else name.stem;
       local own(support) =
         local found = [candidate for candidate in [support + name.suffix, support + name.row, support + name.side] if std.setMember(candidate, ids)];
         local row = [id for id in ids if siteName(id).stem == support && siteName(id).side == name.side];
@@ -299,6 +314,11 @@ local siteName(id) =
       + (if std.objectHas(stowed, name.stem) then { stowed: stowed[name.stem] } else {})
       + (if std.objectHas(stowedFill, name.stem) then { stowedFill: stowedFill[name.stem] } else {})
       + (if std.objectHas(drives, driveKey) then { drive: drives[driveKey] { from: own(drives[driveKey].from)[0] } } else {})
+      + (if std.objectHas(wayIn, wayInKey) then { wayIn: wayIn[wayInKey] } else {})
+      + (if std.objectHas(work, name.stem) then {
+           service: work[name.stem].service,
+           site: work[name.stem].site + (if name.side == '' then {} else { position: std.substr(name.side, 1, std.length(name.side) - 1) }),
+         } else {})
       for site in sites
     ],
 }

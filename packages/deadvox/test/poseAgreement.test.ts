@@ -1,10 +1,12 @@
 import { type ActorBody, actorFigure } from '@skelly/engine/content';
 import {
   actorHitFlinchDuration,
+  actorRootLiftMetres,
   advanceStanceWeight,
   targetStanceWeight,
 } from '@skelly/engine/internal/core/actorPose.ts';
 import { posedHumanoidRegionBoxes } from '@skelly/engine/internal/core/actorRegions.ts';
+import { Inventory } from '@skelly/engine/inventory';
 import {
   actorPoseInputFor,
   clampJointAngles,
@@ -34,10 +36,11 @@ const BLOCK_SIZE = SCALE.blockSize;
 const POSE_SCENE = { blockSize: BLOCK_SIZE, actorFigureFiles: FIGURES };
 const FLOOR = (_x: number, y: number) => y === 0;
 
-const livePoseActor = (type = SHAMBLER) => {
+const livePoseActor = (type = SHAMBLER, equipment?: { inventory: Inventory; mix: string }) => {
   let target: Vec3 = [100, 1, 100];
   let damage = 0;
   const system = new ActorSystem({
+    ...(equipment && { inventory: equipment.inventory }),
     tuning: TEST_SENSE_TUNING,
     isOpaque: FLOOR,
     player: () => ({
@@ -58,7 +61,7 @@ const livePoseActor = (type = SHAMBLER) => {
     },
     actorFigureFiles: FIGURES,
   });
-  const id = system.add(type, [2, 1, 3], [0, 0, -1]);
+  const id = system.add(type, [2, 1, 3], [0, 0, -1], equipment?.mix);
   const actor = system.store.get(id)!;
   return {
     system,
@@ -71,6 +74,25 @@ const livePoseActor = (type = SHAMBLER) => {
   };
 };
 
+const booted = (type: Actor['type'], soleLift?: number) => {
+  const outfit = { id: 'fixture_boots', worn: { feet: { item: 'rubber_boots' } } };
+  const mix = { id: 'fixture_mix', entries: [{ outfit: outfit.id, weight: 1 }] };
+  const models = new Map(registry.models);
+  if (soleLift !== undefined) {
+    const model = models.get('rubber_boots_worn_foot')!;
+    models.set(model.id, { ...model, soleLift });
+  }
+  const inventory = new Inventory({
+    ...registry,
+    models,
+    actorOutfits: new Map([[outfit.id, outfit]]),
+    outfitMixes: new Map([[mix.id, mix]]),
+  });
+  const live = livePoseActor(type, { inventory, mix: mix.id });
+  const scene = { ...POSE_SCENE, registry: inventory.registry };
+  return { ...live, scene, inventory };
+};
+
 const startTurnedAttack = () => {
   const live = livePoseActor();
   live.system.tick(1 / 20);
@@ -79,8 +101,9 @@ const startTurnedAttack = () => {
   return live;
 };
 
-const rendererFor = (actor: Actor) =>
+const rendererFor = (actor: Actor, inventory?: Inventory) =>
   new MobActorMeshes(BLOCK_SIZE, 4, {
+    ...(inventory && { wardrobe: { inventory, models: { version: 0, has: () => false, partLook: () => undefined } } }),
     actors: new Map([[actor.type.id, { ...actor.type, figureSeeds: [actor.figureSeed] }]]),
     actorFigureFiles: FIGURES,
   });
@@ -167,6 +190,30 @@ const maxOffset = (renderer: MobActorMeshes, id: number, actor: Actor) => {
 };
 
 describe('rendered and hit shambler poses', () => {
+  it('accepts a raised head at its packed height without moving the locomotion body', () => {
+    // Exaggerate the fitted extension so the query clears the bare body's preliminary bound.
+    const { system, id, actor, scene, inventory } = booted(SHAMBLER, 0.6);
+    expect(actor.worn.feet).toBeDefined();
+    const bare = livePoseActor();
+    const input = actorPoseInputFor(actor, id, scene);
+    expect(input.position[1]).toBeGreaterThan(bare.actor.body.pos[1]);
+    const box = posedHumanoidRegionBoxes(input).head.find(({ bone }) => bone === 'head')!;
+    const [x, y, z] = box.center;
+    const { pos, height, halfWidth, halfDepth } = bare.actor.body;
+    const bareRadius = Math.max(1, Math.hypot(halfWidth, halfDepth ?? halfWidth) * BLOCK_SIZE);
+    expect((y - pos[1] - height / 2) * BLOCK_SIZE).toBeGreaterThan(bareRadius);
+    const renderer = rendererFor(actor, inventory);
+    try {
+      renderer.sync(system.store, 0, 1);
+      const offset = offsetForBox({ renderer, id, region: 'head', box, body: input.figure.body });
+      expect(offset.centreCm).toBeLessThan(0.001);
+      expect(actor.body.pos).toEqual(bare.actor.body.pos);
+      expect(system.aimAt([x, y, z - 2], [0, 0, 1], FISTS_MELEE)).toMatchObject({ id, region: 'head' });
+    } finally {
+      renderer.dispose();
+    }
+  });
+
   it('matches a frozen lunge pose after windup cancellation', () => {
     const { system, id, actor, damage } = startTurnedAttack();
     expect(actor.attackWindup).toBeGreaterThan(0);
@@ -335,6 +382,20 @@ describe('rendered and hit shambler poses', () => {
 });
 
 describe('shared acid pose', () => {
+  it('keeps sole support until both boot carriers are hidden by leg cuts', () => {
+    const { system, id, actor, scene } = booted(registry.actors.get('acid_zombie')!);
+    const lift = () => actorRootLiftMetres(actor, scene) - (actor.stepOffset ?? 0);
+    expect(lift()).toBeGreaterThan(0);
+    for (const region of ['leftLeg', 'rightLeg'] as const) {
+      const boxes = posedHumanoidRegionBoxes(actorPoseInputFor(actor, id, scene));
+      const box = boxes[region][0]!;
+      expect(system.swing(box.center, [0, 0, 1], { ...FISTS_MELEE, damage: 10_000 })).toBe(id);
+      expect(actor.regions[region]).toBe(0);
+      expect(actor.worn.feet).toBeDefined();
+      expect(lift() > 0).toBe(region === 'leftLeg');
+    }
+  });
+
   it('keeps a wandering head turn inside every framed joint limit without a hit reaction', () => {
     const acid = registry.actors.get('acid_zombie')!;
     // Just inside the half-arc a wandering acid zombie can pick for its head.

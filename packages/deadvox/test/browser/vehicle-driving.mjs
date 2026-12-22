@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import process from 'node:process';
 import { listeningPort } from './stageServer.mjs';
+import { withEngine } from './vehicle-feasibility-browser.mjs';
 
 /**
  * @import { Browser } from 'playwright'
@@ -12,7 +13,7 @@ import { listeningPort } from './stageServer.mjs';
  * @import { RapierApi } from '../../src/core/rapier.ts'
  * @import * as Driving from '../../src/feasibility/driving.ts'
  * @import * as ContactReplay from '../../src/debug/driveSpike/contactReplay.ts'
- * @import { ContactModelName } from '../../src/debug/driveSpike/contactModels.ts'
+ * @import { ContactModelName } from '../../src/vehicleMotion/contactModels.ts'
  * @import * as Trace from '../../src/feasibility/trace.ts'
  * @import * as RawRapier from '../../vendor/rapier-f64/rapier_wasm3d.js'
  */
@@ -89,10 +90,6 @@ function inspect(baseline, driving) {
 function inspectReplays(replays) {
   for (const [cell, { movedMetres, gears, rangesWhenAsked, stalledAt, launch }] of Object.entries(replays)) {
     assert(movedMetres > REPLAY_MOVED_METRES, `${cell}: the replayed car moves (${movedMetres} m)`);
-    // The jointed model's wheels are motors that chase a speed, so it has no gears or ranges to change.
-    if (cell.includes(' jointed ')) {
-      continue;
-    }
     if (cell.startsWith('four-wheel gear change')) {
       assert(gears.length > 1, `${cell}: the replayed car changes gear (${gears})`);
     }
@@ -181,8 +178,7 @@ export async function runDrivingProbes(vite, engines, selected) {
   await writeFile(new URL('summary.json', artifacts), JSON.stringify({ summary, collisionFindings }, null, 2));
   const port = listeningPort(vite);
   for (const [engine, launch] of browserLaunches(engines, selected)) {
-    const browser = await launch();
-    try {
+    await withEngine(engine, launch, async (browser) => {
       const page = await browser.newPage();
       await page.goto(`http://127.0.0.1:${port}/test/browser/vehicle-feasibility.html`);
       /** @type {{ suite: DrivingSuite; bits: ReturnType<typeof Driving.traceBits> }} */
@@ -223,9 +219,7 @@ export async function runDrivingProbes(vite, engines, selected) {
           return typeof state === 'string' && JSON.parse(state).tick === 0;
         });
       }
-    } finally {
-      await browser.close();
-    }
+    });
   }
   process.stdout.write(`${JSON.stringify(summary, null, 2)}\n`);
   process.stdout.write(`${JSON.stringify({ collisionFindings })}\n`);
@@ -247,7 +241,10 @@ export async function runContactReplays(vite, engines, selected, contact) {
     await vite.ssrLoadModule('/src/debug/driveSpike/contactReplay.ts')
   );
   const { firstDivergence } = /** @type {typeof Trace} */ (await vite.ssrLoadModule('/src/feasibility/trace.ts'));
-  const replays = runContactReplay(api, contact);
+  // The gravity content states, as the bench's world takes it.
+  const tuning = await readFile(new URL('../../../mods/skelly.body/player.json', import.meta.url), 'utf8');
+  const gravity = /** @type {number} */ (JSON.parse(tuning).player[0].gravityMetresPerSimSecondSquared);
+  const replays = runContactReplay(api, gravity, contact);
   inspectReplays(replays);
   /** @param {ReturnType<typeof runContactReplay>} other */
   const replayDivergences = (other) =>
@@ -256,27 +253,31 @@ export async function runContactReplays(vite, engines, selected, contact) {
       return divergence ? [{ cell, ...divergence }] : [];
     });
   assert.deepEqual(
-    replayDivergences(runContactReplay(api, contact)),
+    replayDivergences(runContactReplay(api, gravity, contact)),
     [],
     `Node repeat of the ${contact} replays agrees`,
   );
   const port = listeningPort(vite);
   for (const [engine, launch] of browserLaunches(engines, selected)) {
-    const browser = await launch();
-    try {
+    await withEngine(engine, launch, async (browser) => {
       const page = await browser.newPage();
       await page.goto(`http://127.0.0.1:${port}/test/browser/vehicle-feasibility.html`);
       /** @type {ReturnType<typeof ContactReplay.runContactReplay>} */
       const other = JSON.parse(
         await page.evaluate(
-          async ({ rawUrl, apiUrl, replayUrl, model }) => {
+          async ({ rawUrl, apiUrl, replayUrl, worldGravity, model }) => {
             const browserRaw = await import(rawUrl);
             await browserRaw.default();
             const browserApi = await import(apiUrl);
             const replay = await import(replayUrl);
-            return JSON.stringify(replay.runContactReplay(browserApi, model));
+            return JSON.stringify(replay.runContactReplay(browserApi, worldGravity, model));
           },
-          { ...RAPIER_URLS, replayUrl: '/src/debug/driveSpike/contactReplay.ts', model: contact },
+          {
+            ...RAPIER_URLS,
+            replayUrl: '/src/debug/driveSpike/contactReplay.ts',
+            worldGravity: gravity,
+            model: contact,
+          },
         ),
       );
       await writeFile(
@@ -286,8 +287,6 @@ export async function runContactReplays(vite, engines, selected, contact) {
       const divergences = replayDivergences(other);
       assert.deepEqual(divergences, [], `${engine}: the ${contact} model's replays agree bit-for-bit with Node`);
       process.stdout.write(`${engine} ${browser.version()}: ${contact} contact replays agree bit-for-bit\n`);
-    } finally {
-      await browser.close();
-    }
+    });
   }
 }

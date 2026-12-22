@@ -4,6 +4,7 @@ import graphicsFile from '../../../mods/skelly.graphics/graphics.json' with { ty
 import siteGenerationFile from '../../mods/skelly.deadvox.site-generation/site-generation.json' with { type: 'json' };
 import { buildFixtureRegistry as buildRegistry } from '../economyFixtures.ts';
 import { fixtureIds } from './capabilityIds.ts';
+import { fixtureLiquid } from './liquidBlock.ts';
 
 function room(world: World, box: SkyBounds, wall: number): void {
   const [x0, y0, z0] = box.min;
@@ -29,7 +30,14 @@ export function skyWorldFixture(boxes: SkyBounds[] = [fixtureBox]) {
         blocks: [
           { id: 'fixture_wall', name: 'Fixture wall', color: '#888888', solid: true },
           { id: 'fixture_leaves', name: 'Fixture leaves', color: '#228844', solid: false, opaque: true },
-          { id: 'fixture_water', name: 'Fixture water', color: '#3b6e8f', solid: false, opaque: false, liquid: true },
+          {
+            id: 'fixture_water',
+            name: 'Fixture water',
+            color: '#3b6e8f',
+            solid: false,
+            opaque: false,
+            liquid: fixtureLiquid,
+          },
         ],
         siteGeneration: [
           {

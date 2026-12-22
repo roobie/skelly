@@ -1,5 +1,5 @@
 import type { DriveKeys } from '@skelly/engine/input';
-import { STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
+import { STEP_SECONDS } from '../src/vehicleMotion/contactModel.ts';
 
 /** The drive keys with none held. */
 export const NO_KEYS: DriveKeys = {
@@ -7,7 +7,6 @@ export const NO_KEYS: DriveKeys = {
   brake: false,
   left: false,
   right: false,
-  handbrake: false,
   starter: false,
 };
 /** Enough steps to settle any ramp the controls make. */

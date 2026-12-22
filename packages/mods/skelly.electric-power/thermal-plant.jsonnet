@@ -23,7 +23,7 @@ local slots = [
       flagMount: { position: [0, -0.25, 0] },
     },
     part: {
-      id: 'exciter_brush_set', name: 'Exciter brush set', size: [1, 2], weight: 300,
+      id: 'exciter_brush_set', name: 'Exciter brush set', size: [1, 2], weight: 300, buoyancy: 'mineral',
       description: 'Carbon brushes in sprung holders. Worn ones no longer reach the commutator.',
     },
     initial: [0.6, 1],
@@ -42,7 +42,7 @@ local slots = [
       flagMount: { position: [0.3, -0.3, 0] },
     },
     part: {
-      id: 'governor_linkage', name: 'Governor linkage', size: [2, 3], weight: 2500,
+      id: 'governor_linkage', name: 'Governor linkage', size: [2, 3], weight: 2500, buoyancy: 'metal',
       description: 'Rods and a spring between the flyball governor and the steam valve. It holds the turbine at speed.',
     },
     initial: [0.6, 1],
@@ -62,7 +62,7 @@ local slots = [
       flagMount: { position: [0, -0.25, 0] },
     },
     part: {
-      id: 'field_fuse', name: 'Field fuse', size: [1, 1], weight: 150,
+      id: 'field_fuse', name: 'Field fuse', size: [1, 1], weight: 150, buoyancy: 'mineral',
       description: 'A cartridge fuse for the field winding. It pushes into its clips by hand.',
     },
     initial: [0.8, 1],
@@ -81,7 +81,7 @@ local slots = [
       flagMount: { position: [0, -0.55, -0.1] },
     },
     part: {
-      id: 'bearing_oiler', name: 'Bearing oiler', size: [1, 2], weight: 600,
+      id: 'bearing_oiler', name: 'Bearing oiler', size: [1, 2], weight: 600, buoyancy: 'mineral',
       description: 'A glass sight-feed oiler that drips oil onto the main bearing.',
     },
     initial: [0.3, 0.9],

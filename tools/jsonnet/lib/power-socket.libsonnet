@@ -1,7 +1,7 @@
 // One look for every power cable socket, so a player learns it once: a dark plate standing proud of the casing, a
 // blue insert and two pin holes. Its pick box reaches `pick.outside` past the casing face and must stay within the
 // piece, so the casing is set back at least that far from the piece's edge there; content validation refuses a casing
-// that covers the drawn socket (`packages/engine/src/core/plantInstruments.ts`, `socketExposureIssues`). The look and
+// that covers the drawn socket (`packages/engine/src/core/powerInstruments.ts`, `socketExposureIssues`). The look and
 // face table are shared with `tools/content/lib/power-socket.ts`, whose output must match this one's
 // (`test/content-library-pairs.test.mjs`).
 local look = import '../../content/lib/power-socket.json';

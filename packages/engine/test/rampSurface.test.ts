@@ -15,7 +15,7 @@ import {
 import { faceCell, raycast } from '../src/core/raycast.ts';
 import { MESH_REACH, World } from '../src/core/world.ts';
 
-const [AIR, SOFT, SHORT, HARD, WATER, TIDY] = [0, 1, 2, 3, 4, 5];
+const [AIR, SOFT, SHORT, HARD, WATER, TIDY, SOFT_TWIN, TIDY_TWIN] = [0, 1, 2, 3, 4, 5, 6, 7];
 /**
  * Fixture blocks: soft ground eases over the longest run, short ground over a few cells, hard ground not at all, and
  * tidy paving as far as soft ground but takes slopes only from its own block.
@@ -26,6 +26,9 @@ const blocks: RampRead['blocks'] = [
   { solid: true, rampLength: 3, slopesFrom: 'any' },
   { solid: true },
   { solid: false },
+  { solid: true, rampLength: MESH_REACH, slopesFrom: 'own' },
+  // The same walking as soft ground and as tidy paving, under another id: what a cover mix lays among its class ground.
+  { solid: true, rampLength: MESH_REACH, slopesFrom: 'any' },
   { solid: true, rampLength: MESH_REACH, slopesFrom: 'own' },
 ];
 
@@ -135,6 +138,28 @@ describe('ramp surface', () => {
     expect(rampCellAt(field, 0, 0, 2)).toBeUndefined();
     // The soft cell beside the paving keeps its corners on the shared edge, z = 2, at the paving's top.
     expect(rampCellAt(field, 0, 0, 1)?.rises.filter((_, corner) => (corner & 1) === 1)).toEqual([0, 0]);
+  });
+
+  describe('ground laid among ground of the same walking under another id', () => {
+    const window = box(0, MESH_REACH, 0, 4);
+    const checker = (ground: number, twin: number) => (x: number, z: number) => ((x + z) % 2 === 0 ? ground : twin);
+    const eased = (bank: number, ground: (x: number, z: number) => number) =>
+      rampField(
+        terrain((x, z) => (x < 0 ? [bank, bank] : [ground(x, z)])),
+        window,
+      ).cells;
+
+    it('eases the same cells when slopes come from any block, so a cover mix never moves where ground walks', () => {
+      const cells = eased(SOFT, () => SOFT);
+      expect(cells.length).toBeGreaterThan(0);
+      expect(eased(SOFT, checker(SOFT, SOFT_TWIN))).toEqual(cells);
+    });
+
+    it('loses cells where slopes come only from the block itself, which is why a mix may not swap such ground', () => {
+      const cells = eased(TIDY, () => TIDY);
+      expect(cells.length).toBeGreaterThan(0);
+      expect(eased(TIDY, checker(TIDY, TIDY_TWIN)).length).toBeLessThan(cells.length);
+    });
   });
 
   it('lays no slope in a cell a liquid fills', () => {
@@ -290,7 +315,16 @@ describe('ramp length content', () => {
               strut: { rise: '+x', widthBlocks: 0.2 },
               rampLength: 1,
             }),
-            block('fixture_water', { solid: false, liquid: true, rampLength: 1 }),
+            block('fixture_water', {
+              solid: false,
+              liquid: {
+                pace: [0.8, 0.6, 0.4],
+                verticalMetresPerSimSecond: 1,
+                eyeClearanceMetres: 0.2,
+                surface: { shelf: { brightness: 1.2, pattern: 'rough' }, deep: { brightness: 0.6, pattern: 'none' } },
+              },
+              rampLength: 1,
+            }),
           ],
         },
       },

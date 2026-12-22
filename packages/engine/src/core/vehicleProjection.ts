@@ -4,7 +4,7 @@ import { type ConvexPiece, type ConvexSource, convexPiece, transformSource } fro
 import type { Vec3 } from './coords.ts';
 import type { Item } from './items.ts';
 import type { Rect } from './site.ts';
-import { type StowedBody, seatedBoxes, stowedBodies } from './stowage.ts';
+import { type StowedBody, seatedBoxes, seatedPieces, stowedBodies } from './stowage.ts';
 import {
   type AssembledVehicle,
   assembledVehicle,
@@ -23,6 +23,7 @@ import {
   invertPose,
   poseBox,
   type RigidPose,
+  samePose,
   sweepClocks,
 } from './vehiclePose.ts';
 
@@ -242,19 +243,65 @@ interface VehicleRig {
   readonly carried: RigidPose | undefined;
 }
 
-/** Each of the build's fittings with its part's model, collision and capabilities resolved. */
-export const placedFittings = (registry: Registry, vehicle: VehicleInstance): readonly PlacedFitting[] =>
-  vehicle.fittings.map((fitting) =>
-    placeFitting(registry, {
+type Fitting = VehicleInstance['fittings'][number];
+
+/** A fitting's own pieces where they were last wanted: in world metres, for the stance its build then had. */
+interface WorldPieces {
+  readonly frame: VehicleFittingTransform;
+  readonly carried: RigidPose | undefined;
+  readonly pose: RigidPose;
+  readonly pieces: ConvexPiece[];
+}
+
+/**
+ * A fitting's shape, worked out once for every reader of its build. A rebuild keeps the objects of the fittings it
+ * leaves alone, so only what it changed is worked out again, and an ended build's shapes go with its fittings. A part's
+ * `type` and `cargo` are changed in place, so they are compared on every read. Kit is left out: what a slot holds changes
+ * in place, down to what it weighs.
+ *
+ * What depends on the build's place (`world`) is held apart from what does not, so a driven build keeps the latter.
+ */
+interface FittingShape {
+  readonly registry: Registry;
+  readonly item: Item;
+  readonly type: string;
+  readonly cargo: Item['cargo'];
+  readonly placed: PlacedFitting;
+  /** Its own collision in the vehicle frame, at the pose it was last wanted in. */
+  held?: { readonly pose: RigidPose; readonly boxes: readonly ModelBox[]; readonly pieces: readonly ConvexSource[] };
+  world?: WorldPieces;
+}
+
+const shapes = new WeakMap<Fitting, FittingShape>();
+
+const shapeOf = (registry: Registry, fitting: Fitting): FittingShape => {
+  const { item } = fitting;
+  const known = shapes.get(fitting);
+  if (known?.registry === registry && known.item === item && known.type === item.type && known.cargo === item.cargo) {
+    return known;
+  }
+  const shape: FittingShape = {
+    registry,
+    item,
+    type: item.type,
+    cargo: item.cargo,
+    placed: placeFitting(registry, {
       id: fitting.id,
       at: fitting.at,
       ...(fitting.mirror ? { mirror: true } : {}),
       supportedBy: fitting.supportedBy,
       ...(fitting.drive ? { drive: fitting.drive } : {}),
-      part: fitting.item.type,
-      ...(fitting.item.cargo ? { cargo: fitting.item.cargo } : {}),
+      part: item.type,
+      ...(item.cargo ? { cargo: item.cargo } : {}),
     }),
-  );
+  };
+  shapes.set(fitting, shape);
+  return shape;
+};
+
+/** Each of the build's fittings with its part's model, collision and capabilities resolved. */
+export const placedFittings = (registry: Registry, vehicle: VehicleInstance): readonly PlacedFitting[] =>
+  vehicle.fittings.map((fitting) => shapeOf(registry, fitting).placed);
 
 /** The build as one rigid body at rest, as it stands now: its fittings and the kit stowed in them. */
 export const assembledBuild = (registry: Registry, vehicle: VehicleInstance): AssembledVehicle =>
@@ -286,6 +333,66 @@ interface PartClock {
 
 /** Where a fitting stands as saved: shut or at its stop. */
 export const savedClock = ({ open }: Pick<VehicleInstance['fittings'][number], 'open'>): number => (open ? 1 : 0);
+
+/** A fitting's own collision in the vehicle frame with its part at `pose`. */
+const heldShape = (shape: FittingShape, pose: RigidPose): NonNullable<FittingShape['held']> => {
+  if (!(shape.held && samePose(shape.held.pose, pose))) {
+    const { collision, pieces } = shape.placed;
+    shape.held = {
+      pose,
+      boxes: collision.map((box) => poseBox(pose, box)),
+      pieces: posedSources(pieces, pose),
+    };
+  }
+  return shape.held;
+};
+
+const posedSources = (pieces: readonly ConvexSource[], pose: RigidPose): ConvexSource[] =>
+  pieces.map((piece) => transformSource(piece, (vertex) => applyPose(pose, vertex)));
+
+/** A fitting's own collision, and the kit stowed in it, in the vehicle frame. */
+export interface PartBoxes {
+  readonly boxes: readonly ModelBox[];
+  readonly kit: readonly ModelBox[];
+  /** The convex pieces of the fitting and then of its kit as posed: what a body meets. */
+  readonly pieces: readonly ConvexSource[];
+}
+
+/** Each fitting's pose in the vehicle frame, every part standing as it is saved but those `clocks` holds partway. */
+export const fittingPosesOf = (
+  registry: Registry,
+  vehicle: VehicleInstance,
+  clocks: ReadonlyMap<string, number>,
+): ReadonlyMap<string, RigidPose> => posesOf(rigVehicle(registry, vehicle, 1), clocks);
+
+/**
+ * Each fitting's collision and its kit's in the vehicle frame, by id: what is where. Every part stands as it is saved
+ * but those `clocks` holds partway.
+ */
+export const livePartBoxes = (
+  registry: Registry,
+  vehicle: VehicleInstance,
+  clocks: ReadonlyMap<string, number>,
+): ReadonlyMap<string, PartBoxes> => {
+  const rig = rigVehicle(registry, vehicle, 1);
+  const poses = posesOf(rig, clocks);
+  return new Map(
+    vehicle.fittings.map((fitting, index) => {
+      const pose = poses.get(fitting.id)!;
+      const own = heldShape(shapeOf(registry, fitting), pose);
+      const kit = rig.stowed[index]!;
+      return [
+        fitting.id,
+        {
+          boxes: own.boxes,
+          kit: kit.flatMap(({ collision }) => collision.map((box) => poseBox(pose, box))),
+          pieces:
+            kit.length === 0 ? own.pieces : [...own.pieces, ...kit.flatMap(({ pieces }) => posedSources(pieces, pose))],
+        },
+      ] as const;
+    }),
+  );
+};
 
 /** Each fitting's pose in the vehicle frame, every part standing as it is saved but those `held` partway, by id. */
 const posesOf = (
@@ -343,6 +450,27 @@ const lazyHulls = (rig: VehicleRig, pieces: readonly ConvexSource[], pose: Rigid
   };
 };
 
+const sameStance = (held: WorldPieces, { frame, carried }: VehicleRig, pose: RigidPose): boolean =>
+  held.frame.yaw === frame.yaw &&
+  held.frame.position.every((value, axis) => value === frame.position[axis]) &&
+  (held.carried && carried ? samePose(held.carried, carried) : held.carried === carried) &&
+  samePose(held.pose, pose);
+
+/** `lazyHulls` of a fitting's own pieces, kept while its build's stance and its pose are what they were. */
+const lazyOwnHulls = (rig: VehicleRig, shape: FittingShape, pose: RigidPose): (() => ConvexPiece[]) => {
+  let made: ConvexPiece[] | undefined;
+  return () => {
+    if (!made) {
+      if (!(shape.world && sameStance(shape.world, rig, pose))) {
+        const { frame, carried } = rig;
+        shape.world = { frame, carried, pose, pieces: worldHulls(rig, shape.placed.pieces, pose) };
+      }
+      made = shape.world.pieces;
+    }
+    return made;
+  };
+};
+
 /** A fitting's own collision and its kit's, in the vehicle frame with the part at rest: what moves with the part. */
 const heldBy = ({ placed, stowed }: VehicleRig, index: number): readonly ModelBox[] => [
   ...placed[index]!.collision,
@@ -366,7 +494,7 @@ const partsOfRig = (registry: Registry, vehicleId: number, rig: VehicleRig): rea
   return vehicle.fittings.map((fitting, index) => {
     const pose = poses.get(fitting.id)!;
     const moved = inWorld(toWorld, pose);
-    const hulls = lazyHulls(rig, rig.placed[index]!.pieces, pose);
+    const hulls = lazyOwnHulls(rig, shapeOf(registry, fitting), pose);
     return {
       vehicleId,
       fittingId: fitting.id,
@@ -451,11 +579,85 @@ const swungCells = (rig: VehicleRig, fittingId: string, clocks: readonly number[
   return [...cells.values()];
 };
 
+/** A fitting's own pieces and its kit's, in the vehicle frame with the part at rest, as `heldBy` gives boxes. */
+const heldPiecesOf = ({ placed, stowed }: VehicleRig, index: number): readonly ConvexSource[] => [
+  ...placed[index]!.pieces,
+  ...stowed[index]!.flatMap(({ pieces }) => pieces),
+];
+
+/** The pieces the part in `fittingId` and what it carries have at each of `clocks`, in world metres. */
+const swungHulls = (rig: VehicleRig, fittingId: string, clocks: readonly number[]): ConvexPiece[] => {
+  const swung = carriedWith(rig.placed, fittingId);
+  const indices = rig.placed.flatMap(({ id }, index) => (swung.has(id) ? [index] : []));
+  return clocks.flatMap((clock) => {
+    const poses = posesOf(rig, heldAt({ fittingId, clock }));
+    return indices.flatMap((index) => worldHulls(rig, heldPiecesOf(rig, index), poses.get(rig.placed[index]!.id)!));
+  });
+};
+
 /** One part of a stored build. */
 interface BuildPart {
   readonly vehicleId: number;
   readonly fittingId: string;
 }
+
+/**
+ * The convex pieces a part and what it carries have partway along its motion, the rest of the vehicle as saved and the
+ * build where it is. Only the pieces are what the part is solid with, as `vehiclePartCellsAt` gives its cells.
+ */
+export const vehiclePartHullsAt = (
+  registry: Registry,
+  vehicles: VehicleInstances,
+  blockSize: number,
+  { vehicleId, fittingId, clock }: BuildPart & PartClock,
+): readonly ConvexPiece[] => swungHulls(rigBuild(registry, vehicles, blockSize, vehicleId), fittingId, [clock]);
+
+/** Whether a piece in world metres comes within `margin` metres of what is asked after. */
+export type PieceMeets = (piece: ConvexPiece, margin: number) => boolean;
+
+/** Whether anything a part and what it carries pass through as it opens meets what `meets` asks after. */
+export type Swing = (meets: PieceMeets) => boolean;
+
+/** Travel in metres between two looks at which a swing that still comes near something is taken to meet it. */
+const SWING_GRAIN = 0.04;
+
+/**
+ * The swing of a part's pieces from rest to its stop, the build where it is. A stretch of the swing is looked at in its
+ * middle, where no point of a piece is further than half the stretch's travel from anywhere it goes, so pieces that
+ * come no nearer than that pass nothing. A stretch that does come nearer is halved until it is short, so nothing is
+ * missed. The margin counts along each axis by itself, so a part is refused a few centimetres before its drawn shape
+ * would be, most beside a corner.
+ */
+export const vehiclePartSweep = (
+  registry: Registry,
+  vehicles: VehicleInstances,
+  blockSize: number,
+  { vehicleId, fittingId }: BuildPart,
+): Swing => {
+  const rig = rigBuild(registry, vehicles, blockSize, vehicleId);
+  const clocks = swingClocks(rig, fittingId, (index) => heldPiecesOf(rig, index).flatMap(({ vertices }) => vertices));
+  const looks = new Map<number, readonly ConvexPiece[]>();
+  const lookAt = (clock: number): readonly ConvexPiece[] => {
+    let pieces = looks.get(clock);
+    if (!pieces) {
+      pieces = swungHulls(rig, fittingId, [clock]);
+      looks.set(clock, pieces);
+    }
+    return pieces;
+  };
+  const meetsBetween = (meets: PieceMeets, from: number, to: number, travel: number): boolean => {
+    const middle = (from + to) / 2;
+    const margin = travel / 2;
+    if (!lookAt(middle).some((piece) => meets(piece, margin))) {
+      return false;
+    }
+    return (
+      travel <= SWING_GRAIN || meetsBetween(meets, from, middle, margin) || meetsBetween(meets, middle, to, margin)
+    );
+  };
+  // `swingClocks` cuts the swing so that no point travels further than a block between two clocks.
+  return (meets) => clocks.slice(1).some((to, at) => meetsBetween(meets, clocks[at]!, to, rig.blockSize));
+};
 
 /**
  * The cells a part and what it carries take up partway along its motion, the rest of the vehicle as saved and the
@@ -480,22 +682,31 @@ export const vehiclePartSwing = (
   { vehicleId, fittingId }: BuildPart,
 ): readonly Vec3[] => {
   const rig = rigBuild(registry, vehicles, blockSize, vehicleId);
+  const corners = (index: number): readonly Readonly<Vec3>[] => heldBy(rig, index).flatMap(boxCorners);
+  return swungCells(rig, fittingId, swingClocks(rig, fittingId, corners));
+};
+
+/**
+ * The clocks a part's opening is looked at, so no point `pointsOf` gives of a swung fitting, in the vehicle frame with
+ * the part at rest, moves more than a block between two.
+ */
+const swingClocks = (
+  rig: VehicleRig,
+  fittingId: string,
+  pointsOf: (index: number) => readonly Readonly<Vec3>[],
+): readonly number[] => {
   const motion = rig.placed.find(({ id }) => id === fittingId)?.motion;
   if (!motion) {
     throw new Error(`Vehicle fitting ${fittingId} does not move`);
   }
-  // The swung corners where the motion's stages are given: shut, and without whatever carries the part.
+  // The swung points where the motion's stages are given: shut, and without whatever carries the part.
   const rest = posesOf(rig, heldAt({ fittingId, clock: 0 }));
   const uncarried = invertPose(rest.get(fittingId)!);
   const swung = carriedWith(rig.placed, fittingId);
   const points = rig.placed.flatMap(({ id }, index) =>
-    swung.has(id)
-      ? heldBy(rig, index).flatMap((box) =>
-          boxCorners(box).map((corner) => applyPose(composePoses(uncarried, rest.get(id)!), corner)),
-        )
-      : [],
+    swung.has(id) ? pointsOf(index).map((point) => applyPose(composePoses(uncarried, rest.get(id)!), point)) : [],
   );
-  return swungCells(rig, fittingId, sweepClocks(motion, points, blockSize));
+  return sweepClocks(motion, points, rig.blockSize);
 };
 
 /**
@@ -521,6 +732,21 @@ export const seatedKitCells = (
     }
   }
   return [...cells.values()];
+};
+
+/** The convex pieces an item of type `type` would have seated in slot `slot` of a part, as `seatedKitCells` places its cells. */
+export const seatedKitHulls = (
+  registry: Registry,
+  vehicles: VehicleInstances,
+  blockSize: number,
+  { vehicleId, fittingId, slot, type }: BuildPart & { readonly slot: string; readonly type: string },
+): readonly ConvexPiece[] => {
+  const rig = rigBuild(registry, vehicles, blockSize, vehicleId);
+  const fitting = rig.vehicle.fittings.find(({ id }) => id === fittingId);
+  if (!fitting) {
+    throw new Error(`Unknown vehicle fitting ${vehicleId}/${fittingId}`);
+  }
+  return worldHulls(rig, seatedPieces(registry, fitting, { slot, type }), posesOf(rig).get(fittingId)!);
 };
 
 /** The cells of `blockSize` a box in world metres reaches into. */

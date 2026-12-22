@@ -162,6 +162,8 @@ interface Piece {
   spill?: SpillDef;
   /** An authored worn share that replaces the furniture's seeded wear roll. */
   wear?: number;
+  /** A battery piece's stored energy at the start, as a share of its capacity. */
+  stored?: number;
   furniture: string;
   /** The palette's loot table. */
   loot?: string | undefined;
@@ -287,6 +289,7 @@ const compileMarkers = (registry: Registry, template: TemplateDef) => {
         ...(entry.fixed ? { fixed: true as const } : {}),
         ...(entry.spill ? { spill: entry.spill } : {}),
         ...(entry.wear === undefined ? {} : { wear: entry.wear }),
+        ...(entry.stored === undefined ? {} : { stored: entry.stored }),
         ...(entry.items ? { items: entry.items } : {}),
       });
     }
@@ -364,6 +367,8 @@ export interface Placement {
   readonly turn: Turn;
   /** The power grid the placement's powered pieces join with other placements of the same key; unkeyed, its own. */
   readonly grid?: string;
+  /** No wiring reaches its powered pieces while they stand as placed; it has no power region either. */
+  readonly wired?: false;
 }
 
 /** Width along x and depth along z once turned; reads any template or definition shape that carries a size. */
@@ -1029,6 +1034,7 @@ export interface PlacedPiece {
   fixed?: true;
   items?: readonly FixedLootItemDef[];
   wear?: number;
+  stored?: number;
   spill?: SpillDef;
   furniture: string;
   loot?: string | undefined;
@@ -1044,6 +1050,12 @@ export interface PlacedPiece {
 const doorFittings = (piece: Piece): Pick<PlacedPiece, 'lock' | 'boarding'> => ({
   ...(piece.lock ? { lock: piece.lock } : {}),
   ...(piece.boarding ? { boarding: piece.boarding } : {}),
+});
+
+/** What a piece is authored to start with beyond its stock: a worn share and a battery's stored energy. */
+const startingState = ({ wear, stored }: Piece): Pick<PlacedPiece, 'wear' | 'stored'> => ({
+  ...(wear === undefined ? {} : { wear }),
+  ...(stored === undefined ? {} : { stored }),
 });
 
 /** Every piece of furniture of a placed template, in world coordinates. */
@@ -1065,7 +1077,7 @@ export const placedPieces = ({
       ...(piece.fixed ? { fixed: true as const } : {}),
       ...(piece.items ? { items: piece.items } : {}),
       ...(piece.spill ? { spill: piece.spill } : {}),
-      ...(piece.wear === undefined ? {} : { wear: piece.wear }),
+      ...startingState(piece),
       loot: piece.loot,
       ...(piece.lootUsage === undefined ? {} : { lootUsage: piece.lootUsage }),
       ...(piece.lootDepth === undefined ? {} : { lootDepth: piece.lootDepth }),

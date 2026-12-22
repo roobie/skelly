@@ -234,7 +234,7 @@ describe('vehicle export contract', () => {
       'work requirements with a different mount',
       modPart('fixture_cell', [], undefined, {
         mount: 'fixture_mount',
-        service: { mount: 'other_mount', durationSimSeconds: 1, qualities: {} },
+        service: { mount: 'other_mount', timeGameMinutes: 1, qualities: {} },
       }),
       '.vehicle.service.mount',
     ],
@@ -282,6 +282,19 @@ describe('vehicle export contract', () => {
       'a fitting naming a finish no pack provides',
       blueprint({ ...fitting('cell', 'car_battery'), finish: 'fixture-no-such-paint' }),
       'vehicleBlueprints[0].fittings[0].finish',
+    ],
+    [
+      'a way in to a fitting that is no seat',
+      blueprint({ ...fitting('cell', 'car_battery'), wayIn: [{ owner: 'cell', opening: 'fixture_door' }] }),
+      '.fittings[0].wayIn',
+    ],
+    [
+      'a way in through an opening the build lacks',
+      {
+        ...modPart('fixture_cell', ['seat']),
+        ...blueprint({ ...fitting('seat', 'fixture_cell'), wayIn: [{ owner: 'seat', opening: 'fixture_door' }] }),
+      },
+      '.fittings[0].wayIn[0]',
     ],
     ['a lifting part without a rated load', modPart('fixture_cell', ['lift']), 'items[0].vehicle'],
     [

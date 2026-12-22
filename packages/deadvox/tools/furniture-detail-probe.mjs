@@ -7,6 +7,7 @@ import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { launchChromium } from '../test/browser/chromium.mjs';
 import { createStageServer, listeningPort } from '../test/browser/stageServer.mjs';
+import { launchLookBrowser } from './lookBrowser.mjs';
 
 /**
  * @import { FurnitureDef } from '@skelly/engine/content'
@@ -20,7 +21,7 @@ import { createStageServer, listeningPort } from '../test/browser/stageServer.mj
  * The mod content sections this probe reads; the registry it builds validates them.
  * @typedef {{ furniture?: FurnitureDef[] } & Partial<Record<PassedSection, unknown[]>>} ProbeContent
  */
-/** @typedef {'sounds' | 'damageKinds' | 'furnitureMaterials' | 'powerDevices'} PassedSection */
+/** @typedef {'sounds' | 'soundFamilies' | 'damageKinds' | 'furnitureMaterials' | 'powerDevices'} PassedSection */
 
 const [out, ...rest] = process.argv.slice(2);
 const compare = rest[0] === '--compare';
@@ -67,7 +68,7 @@ let browser;
 try {
   await server.listen();
   const url = `http://127.0.0.1:${listeningPort(server)}/`;
-  browser = await launchChromium('render-probe', { headless: true });
+  browser = await launchLookBrowser((args) => launchChromium('render-probe', { headless: true, args }));
   const page = await browser.newPage({ viewport: { width: 1200, height: 600 } });
   /** @type {string[]} */
   const errors = [];
@@ -111,8 +112,8 @@ try {
           (definition) =>
             (definition.appearance || definition.door?.detail) && (ids.length === 0 || ids.includes(definition.id)),
         )
-        // Forcing methods name skills and tools the look registry lacks, and draw nothing.
-        .map((definition) =>
+        // Forcing methods and salvage yields name skills, tools and items the look registry lacks, and draw nothing.
+        .map(({ takeApart, ...definition }) =>
           definition.door ? { ...definition, door: { ...definition.door, methods: {} } } : definition,
         )
         .sort((a, b) => a.size[1] - b.size[1]);
@@ -135,6 +136,8 @@ try {
           source: 'look.json',
           data: {
             sounds: gather('sounds'),
+            // A material's drop sounds name sound families.
+            soundFamilies: gather('soundFamilies'),
             // Materials name a resistance for every damage kind, so they need the kinds.
             damageKinds: gather('damageKinds'),
             furnitureMaterials: gather('furnitureMaterials'),

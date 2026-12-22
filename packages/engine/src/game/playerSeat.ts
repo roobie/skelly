@@ -1,16 +1,21 @@
 import type { Registry } from '../core/content.ts';
+import type { ConvexPiece } from '../core/convexQuery.ts';
 import type { Vec3 } from '../core/coords.ts';
-import { type Body, bodyOverlapsTerrain } from '../core/physics.ts';
-import { raycast, type SolidAt } from '../core/raycast.ts';
+import { hullOf, type Point2, reachesInto } from '../core/passageClearance.ts';
+import { type Body, bodyOverlapsTerrain, bodyOverlapsVehicles, vehicleBears } from '../core/physics.ts';
+import { type RayAt, raycast, type SolidAt } from '../core/raycast.ts';
 import type { VehicleInstances } from '../core/vehicleInstances.ts';
 import { applyPose } from '../core/vehiclePose.ts';
-import { buildFramePose, projectBuild } from '../core/vehicleProjection.ts';
-import { driverSeatOf, type SeatPlace, seatDoorOf, seatPlaceOf, type VehicleSeat } from '../core/vehicleSeat.ts';
+import { buildFramePose, livePartBoxes } from '../core/vehicleProjection.ts';
+import { openingBlocked, openingStanding, type SeatRoute, seatRoute } from '../core/vehicleRoute.ts';
+import { driverSeatOf, type SeatPlace, seatPlaceOf, type VehicleSeat } from '../core/vehicleSeat.ts';
+import type { VehicleSolids } from '../core/vehicleSolids.ts';
+import type { EntryRefusal, RouteRefusal } from './seatAdmission.ts';
 
 /** Why a body did or did not take a build's seat; one already seated takes no other seat without getting out. */
-export type SitOutcome = 'seated' | 'noSeat' | 'doorShut' | 'alreadySeated';
+export type SitOutcome = 'seated' | 'noSeat' | 'alreadySeated' | EntryRefusal;
 /** Why a seated body did or did not get out. */
-export type LeaveOutcome = 'left' | 'noRoom' | 'doorShut';
+export type LeaveOutcome = 'left' | 'noRoom' | RouteRefusal;
 /** Whether the door by a seat began to open or shut, the seat has none, or why it was refused. */
 export type DoorOutcome = 'operating' | 'noDoor' | { readonly refusal: string };
 
@@ -20,55 +25,102 @@ export interface PlayerSeatOptions {
   readonly blockSize: number;
   /** How high a standing body's hips are above its feet, in metres. */
   readonly hipHeightMetres: number;
-  /** What a standing body may not overlap, in blocks: the rule the player's own steps move by. */
+  /** The terrain a standing body may not overlap, in blocks: with `vehicleBodies`, the rule the player's own steps move by. */
   readonly solid: SolidAt;
-  /** What stands between a seat and a spot beside its build, in blocks: anything solid but the build itself. */
-  readonly solidExceptVehicle: (vehicleId: number, x: number, y: number, z: number) => boolean;
+  /** The vehicle pieces a standing body may not overlap, as the player's own steps meet them. */
+  readonly vehicleBodies: VehicleSolids;
+  /** How a ray meets the pieces of every build but one, which a seat's own build is. */
+  readonly vehicleRays: (exceptVehicleId: number) => RayAt;
+  /** Whether a piece in metres overlaps a piece of any vehicle but the one named. */
+  readonly otherBuildOverlaps: (piece: ConvexPiece, exceptVehicleId: number) => boolean;
+  /** Whether the part is being opened or shut, which the part's own operation owner knows. */
+  readonly operating: (vehicleId: number, fittingId: string) => boolean;
+  /** Whether the shut part would swing open now, which the same owner judges. */
+  readonly opens: (vehicleId: number, fittingId: string) => boolean;
+  /** Where each part of the build that is still swinging has reached. */
+  readonly swingClocks: (vehicleId: number) => ReadonlyMap<string, number>;
+  /** How far out from an opening a body may step to stand, in metres: the reach of an arm. */
+  readonly stepMetres: number;
 }
 
 /** How far a step out of a build moves before looking again, in blocks: fine beside a body half a block wide. */
 const STEP_OUT_BLOCKS = 0.25;
 
-interface Box {
-  readonly min: Vec3;
-  readonly max: Vec3;
+/**
+ * What getting out by the way to seat `fittingId` comes to: the spot to stand on, in blocks, or why not. It is `usable`
+ * when it is the way to use: it can be passed now, or will once its doors have swung.
+ */
+interface WayOut {
+  readonly fittingId: string;
+  readonly usable: boolean;
+  readonly outcome: Vec3 | Exclude<LeaveOutcome, 'left'>;
 }
 
-/** A body box's horizontal footprint at `x`, `z` clears `box`, in blocks. */
-const besideBox = (body: Body, x: number, z: number, box: Box): boolean => {
+/** A body box's horizontal footprint at `x`, `z` clears the plan outline, in blocks; touching it is clear. */
+const besidePlan = (body: Body, x: number, z: number, plan: readonly Point2[]): boolean => {
   const halfDepth = body.halfDepth ?? body.halfWidth;
-  return (
-    x + body.halfWidth <= box.min[0] ||
-    x - body.halfWidth >= box.max[0] ||
-    z + halfDepth <= box.min[2] ||
-    z - halfDepth >= box.max[2]
-  );
+  return !reachesInto(plan, { min: [x - body.halfWidth, z - halfDepth], max: [x + body.halfWidth, z + halfDepth] });
 };
 
 /**
- * Each point, stepping out from `from` along `direction`, where a body's footprint clears every box, in blocks, until a
- * step has passed every box's far corner by the body's width. The cells a standing build blocks round its boxes out to
- * whole blocks, so the first clear point can still be inside them and later ones are tried too.
+ * Each point, stepping out from `from` along the unit `direction` up to `limit` blocks, where a body's footprint clears
+ * every plan outline, in blocks. The walk is one run: once a point is clear, the first point that is not ends it, so a
+ * body never steps over a part to the ground behind it. Later clear points are tried too, since the ground under the
+ * first may not do.
  */
-function* clearOf(
+export function* clearOf(
   body: Body,
-  from: Readonly<Vec3>,
-  [dx, , dz]: Readonly<Vec3>,
-  boxes: readonly Box[],
+  { from, direction: [dx, , dz] }: { readonly from: Readonly<Vec3>; readonly direction: Readonly<Vec3> },
+  plans: readonly (readonly Point2[])[],
+  limit: number,
 ): Generator<readonly [number, number]> {
-  const length = Math.hypot(dx, dz);
-  const farthest =
-    Math.max(
-      ...boxes.flatMap(({ min, max }) =>
-        [min[0], max[0]].flatMap((x) => [min[2], max[2]].map((z) => Math.hypot(x - from[0], z - from[2]))),
-      ),
-    ) +
-    2 * Math.max(body.halfWidth, body.halfDepth ?? body.halfWidth);
-  for (let out = STEP_OUT_BLOCKS; out <= farthest; out += STEP_OUT_BLOCKS) {
-    const x = from[0] + (dx / length) * out;
-    const z = from[2] + (dz / length) * out;
-    if (boxes.every((box) => besideBox(body, x, z, box))) {
+  let clear = false;
+  for (let out = STEP_OUT_BLOCKS; out <= limit; out += STEP_OUT_BLOCKS) {
+    const x = from[0] + dx * out;
+    const z = from[2] + dz * out;
+    if (plans.every((plan) => besidePlan(body, x, z, plan))) {
+      clear = true;
       yield [x, z];
+    } else if (clear) {
+      return;
+    }
+  }
+}
+
+/** A build as a way out meets it, in blocks: each convex piece's plan outline, and every vertex of them. */
+interface Outline {
+  readonly plans: readonly (readonly Point2[])[];
+  readonly vertices: readonly Readonly<Vec3>[];
+}
+
+/** Each spot stepping out from the route's opening by its sides, in blocks, as `build` leaves room. */
+function* stepsOut(
+  body: Body,
+  route: SeatRoute,
+  { plans, vertices }: Outline,
+  { blockSize: s, stepMetres }: { readonly blockSize: number; readonly stepMetres: number },
+): Generator<readonly [number, number]> {
+  const centre = route.centre.map((value) => value / s) as Vec3;
+  // A body emerges within a step of the opening's outer face, counted from the opening itself and not from where the
+  // build ends, so a fitting that projects far past the opening is not stepped around. From an opening facing up or down
+  // the body crosses the build to its edge before that step.
+  const faces = route.overOrUnder ? vertices : route.passage.map((corner) => corner.map((v) => v / s) as Vec3);
+  const sides = route.sides
+    .map((side) => {
+      const outwardOf = ([x, , z]: Readonly<Vec3>): number =>
+        (x - centre[0]) * side.outward[0] + (z - centre[2]) * side.outward[2];
+      return { ...side, depth: Math.max(0, ...faces.map(outwardOf)) };
+    })
+    // The nearest edge first, where there is a choice.
+    .sort((a, b) => a.depth - b.depth);
+  for (const { outward, span, halfSpan, depth } of sides) {
+    const limit = depth + 2 * Math.max(body.halfWidth, body.halfDepth ?? body.halfWidth) + stepMetres / s;
+    // The middle of the opening first, then each way along it a step at a time, as far as the opening goes.
+    for (let along = 0; along <= halfSpan / s; along += STEP_OUT_BLOCKS) {
+      for (const offset of along === 0 ? [0] : [along, -along]) {
+        const from: Vec3 = [centre[0] + span[0] * offset, 0, centre[2] + span[2] * offset];
+        yield* clearOf(body, { from, direction: outward }, plans, limit);
+      }
     }
   }
 }
@@ -84,6 +136,12 @@ export class PlayerSeat {
   private seat: VehicleSeat | undefined;
   /** The seat's place in the vehicle frame, read again whenever the build may have changed. */
   private place: { readonly at: SeatPlace; readonly revision: number } | undefined;
+  /**
+   * What has been worked out of the builds as they stand at `revision`. The hint and the offer of a seat ask every
+   * frame, and each answer costs a projection of a whole build.
+   */
+  private readonly kept = new Map<string, unknown>();
+  private keptRevision = -1;
 
   constructor(options: PlayerSeatOptions, restored: VehicleSeat | null = null) {
     this.options = options;
@@ -95,11 +153,31 @@ export class PlayerSeat {
     return this.seat;
   }
 
+  /** Build `vehicleId`'s driver's seat as it stands; undefined for a build with none, and for an unknown one. */
+  driverSeat(vehicleId: number): SeatPlace | undefined {
+    const { registry, vehicles } = this.options;
+    return this.keep(`driver:${vehicleId}`, () => {
+      const vehicle = vehicles.get(vehicleId);
+      return vehicle && driverSeatOf(registry, vehicle);
+    });
+  }
+
+  /** `work`'s answer, worked out again only once a build has changed. */
+  private keep<T>(key: string, work: () => T): T {
+    const { revision } = this.options.vehicles;
+    if (this.keptRevision !== revision) {
+      this.kept.clear();
+      this.keptRevision = revision;
+    }
+    if (!this.kept.has(key)) {
+      this.kept.set(key, work());
+    }
+    return this.kept.get(key) as T;
+  }
+
   /** Seats the player in build `vehicleId`'s driver's seat and places `body` there, as the debug take does: no door. */
   sit(vehicleId: number, body: Body): SitOutcome {
-    const { registry, vehicles } = this.options;
-    const vehicle = vehicles.get(vehicleId);
-    const seat = vehicle && driverSeatOf(registry, vehicle);
+    const seat = this.driverSeat(vehicleId);
     if (!seat) {
       return 'noSeat';
     }
@@ -107,27 +185,64 @@ export class PlayerSeat {
   }
 
   /**
-   * Seats the player from outside in seat `fittingId` of build `vehicleId` and places `body` there. A body gets in by
-   * the door by the seat, so it is refused while that door is shut.
+   * Seats the player from outside in seat `fittingId` of build `vehicleId` and places `body` there. A body gets in
+   * through the route to the seat, so it is refused unless `entryRefusal` finds none.
    */
   enter(vehicleId: number, fittingId: string, body: Body): SitOutcome {
     if (this.seat) {
       return 'alreadySeated';
     }
     const { registry, vehicles } = this.options;
+    const refusal = this.entryRefusal(vehicleId, fittingId, body);
     const vehicle = vehicles.get(vehicleId);
     const at = vehicle && seatPlaceOf(registry, vehicle, fittingId);
-    if (!at) {
-      return 'noSeat';
-    }
-    const seat = { vehicleId, fittingId };
-    return this.doorShut(seat) ? 'doorShut' : this.seatAt(seat, at, body);
+    return refusal ?? (at ? this.seatAt({ vehicleId, fittingId }, at, body) : 'noSeat');
   }
 
   /**
-   * Stands `body` in free ground beside the seat's build, on the seat's side first, and ends the seat. A body gets out
-   * by the door by the seat, so it is refused while that door is shut, and while no such ground can be reached from the
-   * seat, so a body never gets out into a wall.
+   * Why `body`, outside, cannot get into seat `fittingId` of build `vehicleId` through the route to it, or undefined
+   * when it can: the route is open and clear, and the body stands on the side the route leaves by. The answer `enter`
+   * acts on.
+   */
+  entryRefusal(vehicleId: number, fittingId: string, body: Body): EntryRefusal | 'noSeat' | undefined {
+    const route = this.routeTo({ vehicleId, fittingId });
+    if (typeof route === 'string') {
+      return route;
+    }
+    const s = this.options.blockSize;
+    const outside =
+      (body.pos[0] * s - route.centre[0]) * route.outward[0] + (body.pos[2] * s - route.centre[2]) * route.outward[2];
+    return outside > 0 ? undefined : 'wrongSide';
+  }
+
+  /**
+   * The parts a seated body's door gesture acts on together, on the way `leave` would take: the shut closures of the
+   * opening nearest the seat that is not open, or with all open those of the outermost. None where that way has no door
+   * or is not whole.
+   */
+  doorParts(body: Body): readonly string[] {
+    const { seat } = this;
+    const at = seat && this.placeOf(seat);
+    if (!(seat && at)) {
+      return [];
+    }
+    const { registry, vehicles, blockSize } = this.options;
+    const { fittingId } = this.wayOut(body, seat, at);
+    const route = seatRoute(registry, vehicles, blockSize, { vehicleId: seat.vehicleId, fittingId });
+    if (typeof route === 'string') {
+      return [];
+    }
+    const { fittings } = vehicles.get(seat.vehicleId)!;
+    const open = (closure: string): boolean => fittings.find(({ id }) => id === closure)?.open === true;
+    const doored = route.openings.filter(({ closures }) => closures.length > 0);
+    const shut = doored.findLast(({ closures }) => !closures.every(open));
+    return shut ? shut.closures.filter((closure) => !open(closure)) : (doored[0]?.closures ?? []);
+  }
+
+  /**
+   * Stands `body` in free ground beside the seat's build, through the openings of the way out, and ends the seat. It is
+   * refused while that way is not open and clear, and while no such ground can be reached through it, so a body never
+   * gets out into a wall or by a side of the build no opening faces.
    */
   leave(body: Body): LeaveOutcome {
     const { seat } = this;
@@ -136,16 +251,13 @@ export class PlayerSeat {
       this.end();
       return 'left';
     }
-    if (this.doorShut(seat)) {
-      return 'doorShut';
+    const { outcome } = this.wayOut(body, seat, at);
+    if (typeof outcome === 'string') {
+      return outcome;
     }
-    const spot = this.exitSpot(body, seat, at);
-    if (!spot) {
-      return 'noRoom';
-    }
-    body.pos[0] = spot[0];
-    body.pos[1] = spot[1];
-    body.pos[2] = spot[2];
+    body.pos[0] = outcome[0];
+    body.pos[1] = outcome[1];
+    body.pos[2] = outcome[2];
     body.vel[0] = 0;
     body.vel[1] = 0;
     body.vel[2] = 0;
@@ -195,11 +307,120 @@ export class PlayerSeat {
     return 'seated';
   }
 
-  /** The seat has a door and it is not open; a seat with none is reached without one. */
-  private doorShut({ vehicleId, fittingId }: VehicleSeat): boolean {
-    const vehicle = this.options.vehicles.get(vehicleId);
-    const door = vehicle && seatDoorOf(this.options.registry, vehicle, fittingId);
-    return door !== undefined && vehicle?.fittings.find(({ id }) => id === door)?.open !== true;
+  /**
+   * The route between the seat and the outside when it can be passed now, or why not: the seat is gone, the build has
+   * no whole way in to it, or one of its openings, taken from the outside in, is being opened or shut, is shut or is
+   * blocked. One answer serves the way in and the way out, so they cannot disagree.
+   */
+  private routeTo({ vehicleId, fittingId }: VehicleSeat): SeatRoute | RouteRefusal | 'noSeat' {
+    const { registry, vehicles, blockSize, solid, otherBuildOverlaps, operating, swingClocks } = this.options;
+    const clocks = swingClocks(vehicleId);
+    // A swinging part moves without the build changing, so only a build at rest keeps its answers.
+    const atRest = <T>(key: string, work: () => T): T => (clocks.size === 0 ? this.keep(key, work) : work());
+    const moving = (closures: readonly string[]): boolean => closures.some((closure) => operating(vehicleId, closure));
+    const resting = this.keep(`route:${vehicleId}:${fittingId}`, () =>
+      seatRoute(registry, vehicles, blockSize, { vehicleId, fittingId }),
+    );
+    if (typeof resting === 'string') {
+      return resting;
+    }
+    // Which parts close the way in does not turn on where they are, so a swinging door is answered for without
+    // projecting the build again on every frame of its swing.
+    if (moving(resting.openings[0]!.closures)) {
+      return 'doorMoving';
+    }
+    const route =
+      clocks.size === 0 ? resting : seatRoute(registry, vehicles, blockSize, { vehicleId, fittingId, clocks });
+    if (typeof route === 'string') {
+      return route;
+    }
+    for (const [at, { volume, closures }] of route.openings.entries()) {
+      if (moving(closures)) {
+        return 'doorMoving';
+      }
+      const { fittings } = vehicles.get(vehicleId)!;
+      if (closures.some((closure) => fittings.find(({ id }) => id === closure)?.open !== true)) {
+        return 'doorShut';
+      }
+      const standing = atRest(`opening:${vehicleId}:${fittingId}:${at}`, () =>
+        openingStanding(registry, vehicles, blockSize, { vehicleId, volume, clocks }),
+      );
+      if (openingBlocked(standing, { vehicleId, solid, otherBuildOverlaps })) {
+        return 'blocked';
+      }
+    }
+    return route;
+  }
+
+  /**
+   * The way a seated body gets out by: the driver's own while it can be used, otherwise the nearest other door of the
+   * cab that can. With none, the driver's own, whose reason the body is told.
+   */
+  private wayOut(body: Body, seat: VehicleSeat, at: SeatPlace): WayOut {
+    const own = this.tryWay(body, seat, at, seat.fittingId);
+    if (own.usable) {
+      return own;
+    }
+    for (const fittingId of this.otherCabWays(seat, at)) {
+      const way = this.tryWay(body, seat, at, fittingId);
+      if (way.usable) {
+        return way;
+      }
+    }
+    return own;
+  }
+
+  /**
+   * The other seats of the cab whose ways in are whole, nearest the occupied seat first: a way belongs to the cab when
+   * the part that holds its outermost opening holds the driver's too, which a roof hatch and a rear ramp do not share.
+   */
+  private otherCabWays(seat: VehicleSeat, at: SeatPlace): readonly string[] {
+    const { registry, vehicles, blockSize } = this.options;
+    const { vehicleId } = seat;
+    const { fittings } = vehicles.get(vehicleId)!;
+    const cab = fittings.find(({ id }) => id === seat.fittingId)!.wayIn?.[0]?.owner;
+    const hips = this.hipsInWorld(seat, at);
+    return fittings
+      .filter(({ id, wayIn }) => cab !== undefined && id !== seat.fittingId && wayIn?.[0]?.owner === cab)
+      .flatMap(({ id }) => {
+        const route = seatRoute(registry, vehicles, blockSize, { vehicleId, fittingId: id });
+        return typeof route === 'string'
+          ? []
+          : [{ id, away: Math.hypot(...hips.map((value, axis) => route.centre[axis]! - value)) }];
+      })
+      .sort((a, b) => a.away - b.away)
+      .map(({ id }) => id);
+  }
+
+  /** What getting out by the way to seat `fittingId` of the occupied build comes to. */
+  private tryWay(body: Body, seat: VehicleSeat, at: SeatPlace, fittingId: string): WayOut {
+    const way = { vehicleId: seat.vehicleId, fittingId };
+    const route = this.routeTo(way);
+    if (typeof route === 'string') {
+      // A door that is only shut, or still swinging, is waited for and never a reason to go elsewhere.
+      const usable = route === 'doorMoving' || (route === 'doorShut' && this.wouldOpen(way));
+      return { fittingId, usable, outcome: route === 'noSeat' ? 'noDoor' : route };
+    }
+    const spot = this.exitSpot(body, seat, at, route);
+    return { fittingId, usable: spot !== undefined, outcome: spot ?? 'noRoom' };
+  }
+
+  /** Whether every part still shutting the way to a seat would swing open now. */
+  private wouldOpen({ vehicleId, fittingId }: VehicleSeat): boolean {
+    const { registry, vehicles, blockSize, operating, opens } = this.options;
+    const route = seatRoute(registry, vehicles, blockSize, { vehicleId, fittingId });
+    const { fittings } = vehicles.get(vehicleId)!;
+    return (
+      typeof route !== 'string' &&
+      route.openings
+        .flatMap(({ closures }) => closures)
+        .every(
+          (closure) =>
+            fittings.find(({ id }) => id === closure)?.open === true ||
+            operating(vehicleId, closure) ||
+            opens(vehicleId, closure),
+        )
+    );
   }
 
   private placeOf(seat: VehicleSeat): SeatPlace | undefined {
@@ -219,35 +440,33 @@ export class PlayerSeat {
   }
 
   /**
-   * The first spot, stepping out from the seat to the seat's side, then the far side, then ahead and behind, where a
-   * standing body clears the build, overlaps nothing solid, has ground other than the build within a block under its
-   * feet, and is seen from the seat's hips past nothing but the build. Feet in blocks.
+   * The first spot, stepping out through `route`'s opening from its middle and then from points along it, where a
+   * standing body clears the build's plan, overlaps no terrain and no convex piece, has ground other than the build
+   * within a block under its feet, and is seen from the seat's hips past nothing but the build. It goes no farther out
+   * than a step can reach, and never out by another side of the build. Feet in blocks.
    */
-  private exitSpot(body: Body, seat: VehicleSeat, at: SeatPlace): Vec3 | undefined {
-    const { registry, vehicles, blockSize: s, hipHeightMetres, solid, solidExceptVehicle } = this.options;
-    const frame = buildFramePose(vehicles, s, seat.vehicleId);
+  private exitSpot(body: Body, seat: VehicleSeat, at: SeatPlace, route: SeatRoute): Vec3 | undefined {
+    const { blockSize: s, hipHeightMetres, solid, vehicleBodies, vehicleRays, stepMetres } = this.options;
     const hips = this.hipsInWorld(seat, at).map((value) => value / s) as Vec3;
-    const boxes = projectBuild(registry, vehicles, s, seat.vehicleId).flatMap(({ boxes: parts }) =>
-      parts.map(({ min, max }): Box => ({ min: min.map((v) => v / s) as Vec3, max: max.map((v) => v / s) as Vec3 })),
-    );
-    const r = frame.rotation;
-    const side = at.hips[0] >= 0 ? 1 : -1;
-    const across: Vec3 = [r[0] * side, 0, r[6] * side];
-    const ahead: Vec3 = [r[2], 0, r[8]];
-    const directions = [across, [-across[0], 0, -across[2]], ahead, [-ahead[0], 0, -ahead[2]]] as Vec3[];
-    const lowest = Math.min(hips[1], ...boxes.map(({ min }) => min[1]));
+    const build = this.outlineOf(seat.vehicleId);
+    const lowest = build.vertices.reduce((low, vertex) => Math.min(low, vertex[1]), hips[1]);
     const hipHeight = hipHeightMetres / s;
-    const notThisBuild = (x: number, y: number, z: number): boolean => solidExceptVehicle(seat.vehicleId, x, y, z);
+    const butThisBuild = vehicleRays(seat.vehicleId);
+    const notThisBuild: RayAt = (x, y, z) => solid(x, y, z) || butThisBuild(x, y, z);
     const seen = (to: Vec3): boolean => {
       const ray: Vec3 = [to[0] - hips[0], to[1] - hips[1], to[2] - hips[2]];
       const length = Math.hypot(...ray);
       return raycast(hips, ray.map((value) => value / length) as Vec3, length, notThisBuild) === undefined;
     };
-    // A body clear of the build may still be over the whole blocks its cells round out to; it gets out onto the ground,
-    // never onto the build.
-    const standing = (x: number, y: number, z: number): boolean =>
-      !bodyOverlapsTerrain({ ...body, pos: [x, y, z] }, solid) &&
-      bodyOverlapsTerrain({ ...body, pos: [x, y - 1, z] }, notThisBuild);
+    // A body gets out onto the ground, never onto the build; where it may stand is where its own steps would take it.
+    const standing = (x: number, y: number, z: number): boolean => {
+      const feet = { ...body, pos: [x, y, z] as Vec3 };
+      const below = { ...body, pos: [x, y - 1, z] as Vec3 };
+      return (
+        !(bodyOverlapsTerrain(feet, solid) || bodyOverlapsVehicles(feet, vehicleBodies)) &&
+        (bodyOverlapsTerrain(below, solid) || vehicleBears(feet, vehicleBodies, { drop: 1, except: seat.vehicleId }))
+      );
+    };
     /** The highest footing at `x`, `z` from the seat's height down to a block under the build. */
     const footing = ([x, z]: readonly [number, number]): Vec3 | undefined => {
       for (let y = Math.ceil(hips[1]); y >= Math.floor(lowest) - 1; y--) {
@@ -257,14 +476,24 @@ export class PlayerSeat {
       }
       return undefined;
     };
-    for (const direction of directions) {
-      for (const step of clearOf(body, hips, direction, boxes)) {
-        const spot = footing(step);
-        if (spot) {
-          return spot;
-        }
+    for (const step of stepsOut(body, route, build, { blockSize: s, stepMetres })) {
+      const spot = footing(step);
+      if (spot) {
+        return spot;
       }
     }
     return undefined;
+  }
+
+  private outlineOf(vehicleId: number): Outline {
+    const { registry, vehicles, blockSize: s } = this.options;
+    const frame = buildFramePose(vehicles, s, vehicleId);
+    const pieces = [...livePartBoxes(registry, vehicles.get(vehicleId)!, new Map()).values()]
+      .flatMap((part) => part.pieces)
+      .map(({ vertices }) => vertices.map((vertex) => applyPose(frame, vertex).map((v) => v / s) as Vec3));
+    return {
+      plans: pieces.map((vertices) => hullOf(vertices.map(([x, , z]): Point2 => [x, z]))),
+      vertices: pieces.flat(),
+    };
   }
 }

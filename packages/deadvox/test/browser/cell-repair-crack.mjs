@@ -140,7 +140,8 @@ try {
   browser = await launchChromium('cell-repair-crack', { headless: true, args: ['--enable-webgl'] });
   // Software rendering costs per pixel, in every frame the stage waits for; this size keeps the crack distinguishable
   // from the brick's own mortar lines.
-  const page = await browser.newPage({ viewport: { width: 480, height: 270 } });
+  const viewport = { width: 480, height: 270 };
+  const page = await browser.newPage({ viewport });
   // A software-rendered frame scales with machine load; the CI step's timeout bounds a hung wait instead.
   page.setDefaultTimeout(0);
   /** @type {string[]} */
@@ -287,6 +288,8 @@ try {
     false,
     'world Start closes the review',
   );
+  // No pixel is read while the job runs, and every frame it waits for is drawn in software: draw small ones.
+  await page.setViewportSize({ width: 160, height: 90 });
   await waitForSimulation(
     page,
     ({ cell, ceiling, durability }) => {
@@ -317,6 +320,7 @@ try {
     }
     return (overlay.geometry.attributes.position?.count ?? 0) === 0;
   });
+  await page.setViewportSize(viewport);
   await page.evaluate(drawn);
   const after = await page.evaluate(crackView);
   const conditionAfter = await conditionOf(damagedCell, recipe.durability);

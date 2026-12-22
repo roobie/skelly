@@ -105,6 +105,14 @@ jobs:
       - name: Validate and build the production bundle
         run: timeout 600 npx vite build
       - run: timeout 300 node tools/check-install-metadata.mjs
+      # See `docs/browser-ci.md`, "Step time warning".
+      - name: Report step time shares
+        if: ${{ always() }}
+        continue-on-error: true
+        timeout-minutes: 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node ../../tools/browser-ci-step-time.mjs ../../.github/workflows/deadvox.yml
       - name: Upload check artifacts on failure
         if: failure()
         uses: actions/upload-artifact@v4
@@ -125,7 +133,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: ['1/16', '2/16', '3/16', '4/16', '5/16', '6/16', '7/16', '8/16', '9/16', '10/16', '11/16', '12/16', '13/16', '14/16', '15/16', '16/16']
+        shard: [
+          '1/32', '2/32', '3/32', '4/32', '5/32', '6/32', '7/32', '8/32',
+          '9/32', '10/32', '11/32', '12/32', '13/32', '14/32', '15/32', '16/32',
+          '17/32', '18/32', '19/32', '20/32', '21/32', '22/32', '23/32', '24/32',
+          '25/32', '26/32', '27/32', '28/32', '29/32', '30/32', '31/32', '32/32',
+        ]
     defaults:
       run:
         working-directory: packages/deadvox
@@ -154,8 +167,16 @@ jobs:
       # Any test file can hash to any shard, and some tests read the lit-check install.
       - run: npm ci --prefix ../../tools/lit-check --no-audit --no-fund --prefer-offline
         timeout-minutes: 3
-      - name: Unit suite shard ${{ matrix.shard }}
+      # Its name carries no matrix value, because step-time reporting finds a step's limit by the name written here.
+      - name: Unit suite shard
         run: timeout 180 npx vitest run --maxWorkers=2 --shard=${{ matrix.shard }}
+      - name: Report step time shares
+        if: ${{ always() }}
+        continue-on-error: true
+        timeout-minutes: 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node ../../tools/browser-ci-step-time.mjs ../../.github/workflows/deadvox.yml
       - name: Upload check artifacts on failure
         if: failure()
         uses: actions/upload-artifact@v4
@@ -172,7 +193,18 @@ jobs:
         # The main first-mesh reference gets its own shard: it fetches the pull request's base revision and
         # boots main beside the branch, so its git and network work and its failure mode must not sit in front
         # of any branch-scene stage; see `docs/browser-ci.md`, "Main first-mesh reference shard".
-        shard: [input, stages, save-other, opfs, indexeddb, main-reference]
+        shard:
+          - input
+          - input-replay
+          - input-melee
+          - stages
+          - stages-lighting
+          - stages-scenes
+          - stages-items
+          - save-other
+          - opfs
+          - indexeddb
+          - main-reference
     uses: ./.github/workflows/deadvox-browser.yml
     with:
       shard: ${{ matrix.shard }}

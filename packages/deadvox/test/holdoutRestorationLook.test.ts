@@ -70,11 +70,9 @@ it('restores the look module from the kit spare once its one seeded failure is f
       .partServiceOptions(piece.uid)
       .find((entry) => entry.operation === operation && entry.slot === failures[0]!.slot)!;
     expect(option.refusal).toBeUndefined();
-    const request =
-      operation === 'fit'
-        ? { slot: option.slot, operation, itemUid: option.itemUid! }
-        : { slot: option.slot, operation };
-    expect(crafting.servicePart(piece.uid, request)).toBeUndefined();
+    const target = { kind: 'piece', entityUid: piece.uid, slot: option.slot } as const;
+    const request = operation === 'fit' ? { target, operation, itemUid: option.itemUid! } : { target, operation };
+    expect(crafting.servicePart(request)).toBeUndefined();
     const job = piece.work?.work;
     runtime.sim.scheduler.advance((job ? (job.duration - job.elapsed) / runtime.sim.clock.ratio : 0) + 1);
     expect(piece.work).toBeUndefined();
