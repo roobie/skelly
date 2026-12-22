@@ -149,6 +149,11 @@
           "weight": 3
         },
         {
+          "id": "diesel_can",
+          "item": "diesel_can",
+          "weight": 3
+        },
+        {
           "id": "gas_canister",
           "item": "gas_canister",
           "weight": 3
