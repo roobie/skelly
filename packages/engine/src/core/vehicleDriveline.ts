@@ -903,9 +903,12 @@ export class Powertrain {
     const { gearbox } = this.plan;
     const wasRunning = this.running;
     this.turnKey(starter);
-    // The step that completes a start still drives nothing.
-    if (!(wasRunning && this.running)) {
+    if (!this.running) {
       return { revs: 0, drive: 0, braking: 0 };
+    }
+    // The step that completes a start still drives nothing, and may be the last one a standing car gets.
+    if (!wasRunning) {
+      return { revs: this.plan.engine.idleRevs, drive: 0, braking: 0 };
     }
     const shifting = this.shifting > 0;
     this.shifting = Math.max(0, this.shifting - this.stepSimSeconds);

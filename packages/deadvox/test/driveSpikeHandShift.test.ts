@@ -94,6 +94,25 @@ describe('the starter on a standing car', () => {
     expect(run({ starter: true }, 2 * startSecondsOf(car!)), 'held afresh').toBe(true);
     spike.dispose();
   });
+
+  it('reads idle revs under arcade when the key is let go on the step that starts the engine', () => {
+    const [car] = parkedCars();
+    const spike = new SpikeWorld({ api, source: sourceOf(FLAT), surface: 'ramps' });
+    spike.addStoppedCar(car!.model, car!.placement, LAP_LIFT_METRES, CONTACT_MODELS.arcade);
+    const step = (keys: Partial<DriveInput>): void => {
+      spike.driveInput = { ...IDLE_INPUT, ...keys };
+      spike.step();
+    };
+    for (let tick = 0; tick < SETTLE_SECONDS / STEP_SECONDS; tick++) {
+      step({});
+    }
+    for (let tick = 0; tick < (2 * startSecondsOf(car!)) / STEP_SECONDS && spike.driveReading()!.stopped; tick++) {
+      step({ starter: true });
+    }
+    step({});
+    expect(spike.driveReading()).toMatchObject({ stopped: false, revs: car!.model.drive!.engine.idleRevs });
+    spike.dispose();
+  });
 });
 
 describe('the hand-shifted builds', () => {
