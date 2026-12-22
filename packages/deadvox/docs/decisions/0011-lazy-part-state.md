@@ -28,9 +28,10 @@ away from the computed state, through removal, fitting, replacement or damage. T
 makes exploration cheap without losing the consequences of interaction.
 
 A vehicle is stored whole while any of its parts differs from what its blueprint and
-inputs build, or moves, and otherwise as its blueprint and inputs. Its parts depend on each
+inputs build, or swings, and otherwise as its blueprint and inputs. Its parts depend on each
 other's order, support and identity, so storing single parts would need merge rules that
-could silently load a different car.
+could silently load a different car. Where a build has been carried to is one value of the
+whole build, saved beside either form, so moving a car does not grow its parts' cost.
 
 The lockstep contract in `0008-deterministic-world.md`, "Decision", requires:
 

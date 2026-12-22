@@ -4,6 +4,7 @@ import type { SkyBounds } from '@skelly/engine/sky';
 import {
   blockingBoxes,
   projectVehicleParts,
+  type RigidPose,
   seatedPose,
   stowedKit,
   swingClock,
@@ -65,6 +66,8 @@ interface RenderedVehicle {
   readonly posed: ReadonlyMap<string, Group>;
   /** The parts posed off where they are saved at the last frame, which the next frame stands right once they rest. */
   swung: ReadonlySet<string>;
+  /** The simulation's pose the group is drawn at, when no mover draws it. */
+  stood?: RigidPose | undefined;
 }
 
 const materialsOf = (mesh: Mesh): Material[] => (Array.isArray(mesh.material) ? mesh.material : [mesh.material]);
@@ -179,7 +182,7 @@ export class VehicleMeshes {
   }
 
   /**
-   * Draws build `id` carried by `carry` until another call changes it, or where it is parked once `carry` is
+   * Draws build `id` carried by `carry` until another call changes it, or where the simulation has it once `carry` is
    * undefined. A rebuild keeps the carry, so the build does not jump back while it is carried.
    */
   carry(id: number, carry: VehicleCarry | undefined): void {
@@ -191,6 +194,7 @@ export class VehicleMeshes {
       // The parked matrices are composed again from the untouched position, rotation and scale.
       if (rendered) {
         freezeMatrices(rendered.group);
+        rendered.stood = undefined;
       }
     }
     if (rendered) {
@@ -199,9 +203,11 @@ export class VehicleMeshes {
   }
 
   /** Writes the carry into the frozen matrices alone, so the parked pose stays in each node's position and rotation. */
-  private applyCarry(id: number, { group, posed }: RenderedVehicle): void {
+  private applyCarry(id: number, rendered: RenderedVehicle): void {
+    const { group, posed } = rendered;
     const carry = this.carries.get(id);
     if (!carry) {
+      this.standAt(rendered, this.occupied?.vehicles.carried(id)?.pose);
       return;
     }
     group.matrix.copy(carry.body);
@@ -215,6 +221,22 @@ export class VehicleMeshes {
       }
       part.matrixWorldNeedsUpdate = true;
     }
+  }
+
+  /** Draws a build no mover draws where the simulation has it, which a load may give away from where it is placed. */
+  private standAt(rendered: RenderedVehicle, pose: RigidPose | undefined): void {
+    if (rendered.stood === pose) {
+      return;
+    }
+    const { group } = rendered;
+    if (pose) {
+      const { rotation: r, translation: t } = pose;
+      group.matrix.set(r[0], r[1], r[2], t[0], r[3], r[4], r[5], t[1], r[6], r[7], r[8], t[2], 0, 0, 0, 1);
+    } else {
+      group.updateMatrix();
+    }
+    group.matrixWorldNeedsUpdate = true;
+    rendered.stood = pose;
   }
 
   /**
