@@ -378,7 +378,7 @@ shuts it, and the seat names the openings a body passes, outermost first. A side
 nothing, so an open cab, a missing door and a sealed cab differ only in the authored data: the first is passed, the
 second lacks a fitting its opening is bound to, and the third names no way in
 (`packages/skelly-assets/docs/decisions/0028-vehicle-openings.md`; `packages/engine/src/core/vehicleRoute.ts`,
-`seatRoute`). The links belong to the site, so a refit keeps them and a save carries them.
+`seatRoute`). The links belong to the site, so a refit keeps them.
 
 Getting in takes the driver's own route. The door gesture from the seat and getting out share one choice among the
 cab's routes, so a tap cannot open one door and a hold ask for another. One rule says whether any route can be passed,

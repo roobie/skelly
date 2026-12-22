@@ -1,6 +1,6 @@
 import type { Vec3 } from '@skelly/engine/internal/core/coords.ts';
 import { IDENTITY_POSE } from '@skelly/engine/internal/core/vehiclePose.ts';
-import { projectBuild } from '@skelly/engine/internal/core/vehicleProjection.ts';
+import { livePartBoxes, projectBuild } from '@skelly/engine/internal/core/vehicleProjection.ts';
 import { Inventory } from '@skelly/engine/inventory';
 import { VehicleParts } from '@skelly/engine/vehicles';
 import type { ModelBox } from '@skelly/thing-core/schema';
@@ -33,6 +33,71 @@ const fixture = () => {
   return { registry, inventory, vehicles, register, near, far, opening };
 };
 type Fixture = ReturnType<typeof fixture>;
+
+/**
+ * A build with what each change needs: a door that carries another part, so that part moves while staying the same
+ * fitting, and kit stowed in a slot. It is found by those properties, so no shipped build is named.
+ */
+const changing = (registry: ReturnType<typeof baseRegistry>) => {
+  const opens = (part: string) => registry.items.get(part)?.vehicle?.opening !== undefined;
+  const [blueprint, door] = [...registry.vehicleBlueprints.values()].flatMap(({ id: found, fittings }) => {
+    const carrier = fittings.find(
+      (fitting) =>
+        opens(fitting.part) &&
+        fittings.some(({ supportedBy }) => supportedBy.length === 1 && supportedBy[0] === fitting.id),
+    );
+    const inTheOpen = fittings.some(({ stowed, behind }) => stowed && behind === undefined);
+    return carrier && inTheOpen ? [[found, carrier.id] as const] : [];
+  })[0]!;
+  const inventory = new Inventory(registry);
+  const { vehicles } = inventory;
+  const id = inventory.registerVehicle({ blueprint, placementKey: 'parts.changing', origin: [0, 0, 0], facing: 'n' });
+  const vehicle = () => vehicles.get(id)!;
+  const changes: readonly (() => void)[] = [
+    () => vehicles.setOpen(registry, id, door, true),
+    () => {
+      const { fittings } = vehicle();
+      const leaf = fittings.find(
+        (fitting) => !(fitting.item.pockets || fittings.some(({ supportedBy }) => supportedBy.includes(fitting.id))),
+      );
+      vehicles.replace(registry, id, { ...vehicle(), fittings: fittings.filter((fitting) => fitting !== leaf) });
+    },
+    () => {
+      const kit = vehicle()
+        .fittings.filter(({ behind }) => behind === undefined)
+        .flatMap(({ item }) => item.pockets?.flat() ?? [])[0]!.item;
+      inventory.move(kit, { kind: 'pile', pos: [-3, 0, 0] });
+    },
+    () => vehicles.carry(id, { pose: { ...IDENTITY_POSE, translation: [0, 0, 40] }, moving: true }),
+  ];
+  const read = () => {
+    const parts = VehicleParts.of(registry, vehicles, S);
+    return {
+      boxes: parts.boxesOf(id),
+      hulls: parts.hullsOf(id),
+      shape: [...livePartBoxes(registry, vehicle(), new Map())],
+    };
+  };
+  return { changes, read };
+};
+
+it('gives a reader the build as it now is once a door opens, a part comes off, kit is restowed and it is carried', () => {
+  const registry = baseRegistry();
+  const warm = changing(registry);
+  let before = warm.read();
+  for (const [at, change] of warm.changes.entries()) {
+    change();
+    // Another of the same build, changed alike and never read until now, so nothing can have been kept for it.
+    const cold = changing(registry);
+    for (const earlier of cold.changes.slice(0, at + 1)) {
+      earlier();
+    }
+    const now = warm.read();
+    expect(now, `after change ${at}`).toEqual(cold.read());
+    expect(now, `change ${at} shows`).not.toEqual(before);
+    before = now;
+  }
+});
 
 it.each<{ trigger: string; act: (f: Fixture) => number }>([
   {

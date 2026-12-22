@@ -226,6 +226,19 @@ export const openingBlocked = (
   { vehicleId, solid, otherBuildOverlaps }: PassageWorld,
 ): boolean => fitted || cells.some(([x, y, z]) => solid(x, y, z)) || otherBuildOverlaps(piece, vehicleId);
 
+/**
+ * Whether every vertex lies past one face of the volume, all in the opening's own axes: such a shape reaches nothing of
+ * it, so its cover need not be worked out. A vertex on an end of the passage still counts as in it, as the cover takes
+ * it, while one on a side only touches.
+ */
+const beyondVolume = (vertices: readonly Readonly<Vec3>[], low: Readonly<Vec3>, high: Readonly<Vec3>): boolean =>
+  vertices.every(([depth]) => depth < low[0]) ||
+  vertices.every(([depth]) => depth > high[0]) ||
+  ([1, 2] as const).some(
+    (axis) =>
+      vertices.every((vertex) => vertex[axis] <= low[axis]) || vertices.every((vertex) => vertex[axis] >= high[axis]),
+  );
+
 /** The opening `volume` of a build with its parts held at `clocks`. */
 export const openingStanding = (
   registry: Registry,
@@ -248,6 +261,9 @@ export const openingStanding = (
         const from: Vec3 = [vertex[0] - origin[0], vertex[1] - origin[1], vertex[2] - origin[2]];
         return [dot(from, axes[0]), dot(from, axes[1]), dot(from, axes[2])];
       });
+      if (beyondVolume(own, low, high)) {
+        return false;
+      }
       const cover = coverOf(own, { depth: 0, slab: [low[0], high[0]], across: [1, 2], edges: edgesOfFaces(faces) });
       return reachesInto(cover, { min: [low[1], low[2]], max: [high[1], high[2]] });
     }),

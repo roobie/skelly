@@ -28,6 +28,7 @@ export {
   PHYSICS_RATE,
   type Session,
   type SessionControls,
+  SessionRestoreError,
 } from './game/session.ts';
 export {
   createSimulationStepper,

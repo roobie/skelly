@@ -123,9 +123,13 @@ import {
   copyVehicleFitting,
   copyVehiclePlacement,
   copyVehicleWorkPlacement,
+  type KeptFactory,
+  keepFactory,
+  type SavedVehiclesState,
   sameVehiclePlacement,
   shutAway,
   siteWiring,
+  type VehicleFactory,
   type VehicleInstance,
   VehicleInstances,
   type VehicleInstancesState,
@@ -383,6 +387,12 @@ export interface FurnishOutcome {
   readonly index: number;
   readonly placed: boolean;
 }
+
+export type FactoryVehicleSpec = Pick<VehicleInstance, 'placementKey' | 'origin' | 'facing'> & {
+  readonly blueprint: string;
+};
+/** What a caller may ask of a factory build beyond leaving fittings off. */
+export type FactoryVehicleInputs = Pick<VehicleFactory, 'wear' | 'liquids' | 'open'>;
 
 export class Inventory {
   readonly registry: Registry;
@@ -763,17 +773,22 @@ export class Inventory {
     entities?: BlockEntities,
     {
       character = DEFAULT_HANDED_CHARACTER,
-      vehicles: vehiclesState = { nextId: 1, instances: [], ended: [], unsettled: [], swings: [] },
+      vehicles: savedVehicles = { nextId: 1, instances: [], ended: [], unsettled: [], swings: [] },
       actors = [],
     }: {
       character?: HandedCharacter;
-      vehicles?: VehicleInstancesState;
+      vehicles?: SavedVehiclesState;
       actors?: readonly { id: number; actor: ActorState }[];
     } = {},
   ): Inventory {
     if (!Number.isSafeInteger(state.nextItemUid) || state.nextItemUid < 1) {
       throw new Error('Invalid next item id');
     }
+    const { state: vehiclesState, factories } = expandVehicles(
+      registry,
+      savedVehicles,
+      state.entities.seed ?? entities?.seed,
+    );
     validateInventoryTree(registry, state, vehiclesState, actors);
     const restoredEntities = BlockEntities.restoreState(registry, state.entities);
     const inventory = new Inventory(
@@ -783,6 +798,7 @@ export class Inventory {
       character,
     );
     inventory.vehicles.restoreState(registry, vehiclesState);
+    inventory.vehicles.keepFactories(factories);
     inventory.nextDeadBodyId = state.nextDeadBodyId;
     Inventory.restoreBodyOrigins(state, inventory);
     for (const body of state.deadBodies) {
@@ -1221,29 +1237,42 @@ export class Inventory {
     );
   }
 
-  registerVehicle(
-    spec: Pick<VehicleInstance, 'placementKey' | 'origin' | 'facing'> & { readonly blueprint: string },
-    absent: readonly string[] = [],
-    {
-      wear = {},
-      liquids = {},
-      open = [],
-    }: {
-      readonly wear?: Readonly<Record<string, number>>;
-      readonly liquids?: Readonly<Record<string, LiquidAmount>>;
-      /** Fittings whose parts stand open. */
-      readonly open?: readonly string[];
-    } = {},
-  ): number {
+  registerVehicle(spec: FactoryVehicleSpec, absent: readonly string[] = [], inputs: FactoryVehicleInputs = {}): number {
     const existing = this.vehicles.idForPlacementKey(spec.placementKey);
     if (existing !== undefined) {
       return existing;
     }
+    const firstUid = this.factory.next;
+    const vehicle = this.factoryVehicle(spec, { ...inputs, absent, firstUid });
+    const { wear, liquids, open } = inputs;
+    const vehicleId = this.vehicles.add(this.registry, vehicle, {
+      firstUid,
+      // Copied, since what is kept is frozen and these belong to the caller.
+      ...(absent.length > 0 && { absent: [...absent] }),
+      ...(wear && Object.keys(wear).length > 0 && { wear: { ...wear } }),
+      ...(liquids && Object.keys(liquids).length > 0 && { liquids: structuredClone(liquids) }),
+      ...(open && open.length > 0 && { open: [...open] }),
+    });
+    this.version += 1;
+    return vehicleId;
+  }
+
+  /**
+   * The build a blueprint and factory inputs make, its items numbered from `firstUid` and owned by nothing yet. The
+   * same arguments make the same build, uids included, which is what lets a save leave an unchanged one out
+   * (`vehicleInstances.ts`, `saveState`).
+   */
+  factoryVehicle(
+    spec: FactoryVehicleSpec,
+    { firstUid, absent = [], wear = {}, liquids = {}, open = [] }: VehicleFactory,
+  ): VehicleInstance {
     const blueprint = this.registry.vehicleBlueprints.get(spec.blueprint);
-    if (!blueprint || absent.some((id) => !blueprint.fittings.some((fitting) => fitting.id === id))) {
+    const named = [...absent, ...Object.keys(wear), ...Object.keys(liquids), ...open];
+    if (!blueprint || named.some((id) => !blueprint.fittings.some((fitting) => fitting.id === id))) {
       throw new Error('Invalid vehicle factory build');
     }
-    const vehicle: VehicleInstance = {
+    const factory = firstUid === this.factory.next ? this.factory : new ItemFactory(firstUid);
+    return {
       ...spec,
       origin: [...spec.origin],
       sites: blueprint.fittings.map(copyVehiclePlacement),
@@ -1251,8 +1280,8 @@ export class Inventory {
         .filter(({ id }) => !absent.includes(id))
         .map((fitting) => {
           const item = fitting.cargo
-            ? cargoSpaceItem(this.factory, this.registry, fitting.part, fitting.cargo)
-            : this.factory.create(this.registry, fitting.part);
+            ? cargoSpaceItem(factory, this.registry, fitting.part, fitting.cargo)
+            : factory.create(this.registry, fitting.part);
           if (fitting.finish !== undefined) {
             item.finish = fitting.finish;
           }
@@ -1264,28 +1293,30 @@ export class Inventory {
           if (held !== undefined) {
             item.liquidContents = { kind: 'filled', ...held };
           }
-          this.stowLoadOut(item, fitting, spec.placementKey);
+          this.stowLoadOut(item, fitting, { placementKey: spec.placementKey, factory });
           return { ...copyVehiclePlacement(fitting), ...(open.includes(fitting.id) && { open: true as const }), item };
         }),
     };
-    const vehicleId = this.vehicles.add(this.registry, vehicle);
-    this.version += 1;
-    return vehicleId;
   }
 
   /**
    * A factory load-out is required stock, so a slot that will not seat its item throws. A stowed vessel's fill is drawn
    * from the world seed and its vehicle's, fitting's and slot's identity, so a world always builds the same load-out.
+   * Slots fill in the order of the part's pockets, which content hashes, unlike the order of a `stowed` object's keys.
    */
   private stowLoadOut(
     owner: Item,
     { id, stowed = {}, stowedFill = {} }: VehicleFittingDef,
-    placementKey: string,
+    { placementKey, factory }: { readonly placementKey: string; readonly factory: ItemFactory },
   ): void {
     const pockets = defOf(this.registry, owner.type).container?.pockets ?? [];
-    for (const [slot, type] of Object.entries(stowed)) {
-      const pocket = pockets.findIndex((spec) => spec.slot === slot);
-      const item = this.factory.create(this.registry, type);
+    const unseated = new Set(Object.keys(stowed));
+    for (const [pocket, { slot }] of pockets.entries()) {
+      if (slot === undefined || !unseated.has(slot)) {
+        continue;
+      }
+      const type = stowed[slot]!;
+      const item = factory.create(this.registry, type);
       const spread = stowedFill[slot];
       if (spread !== undefined) {
         drawInitialFill(
@@ -1295,9 +1326,13 @@ export class Inventory {
           Rng.stream(this.worldSeed(), loadOutFillStreamId(placementKey, id, slot)),
         );
       }
-      if (pocket < 0 || !this.add(item, { kind: 'pocket', owner, pocket })) {
-        throw new Error(`"${owner.type}" slot "${slot}" does not seat its load-out "${type}"`);
+      if (this.add(item, { kind: 'pocket', owner, pocket })) {
+        unseated.delete(slot);
       }
+    }
+    const [left] = unseated;
+    if (left !== undefined) {
+      throw new Error(`"${owner.type}" slot "${left}" does not seat its load-out "${stowed[left]}"`);
     }
   }
 
@@ -4304,6 +4339,36 @@ const inStockpile = (
     return registry.furniture.get(location.entity.type)?.container?.stockpile === true;
   }
   return false;
+};
+
+/**
+ * The whole state a saved one stands for: what its builds leave out is read from their blueprints and built again from
+ * their factory inputs, along with the factory selves the next save compares them with.
+ */
+const expandVehicles = (
+  registry: Registry,
+  saved: SavedVehiclesState,
+  seed: number | undefined,
+): { state: VehicleInstancesState; factories: Map<number, KeptFactory> } => {
+  // Factory builds own nothing until the collection takes them, so they are built apart from the restored inventory.
+  const builder = new Inventory(registry, undefined, new BlockEntities(registry, seed));
+  const factories = new Map<number, KeptFactory>();
+  const instances = saved.instances.map(({ id, vehicle }) => {
+    const { factory, sites, fittings, ...build } = vehicle;
+    const { blueprint: type, placementKey, origin, facing } = build;
+    const blueprint = type === undefined ? undefined : registry.vehicleBlueprints.get(type);
+    if (factory && type !== undefined) {
+      const self = builder.factoryVehicle({ blueprint: type, placementKey, origin, facing }, factory);
+      factories.set(id, keepFactory(factory, self));
+    }
+    const builtSites = sites ?? blueprint?.fittings.map(copyVehiclePlacement);
+    const builtFittings = fittings ?? factories.get(id)?.build.fittings;
+    if (!(builtSites && builtFittings)) {
+      throw new Error(`Saved vehicle ${placementKey} cannot be built again`);
+    }
+    return { id, vehicle: { ...build, sites: builtSites, fittings: builtFittings } };
+  });
+  return { state: { ...saved, instances }, factories };
 };
 
 const validateInventoryTree = (

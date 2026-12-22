@@ -1,5 +1,6 @@
 import { placeFitting } from '@skelly/engine/internal/core/vehicleBlueprint.ts';
 import { vehiclePartCellsAt } from '@skelly/engine/internal/core/vehicleProjection.ts';
+import { Inventory } from '@skelly/engine/inventory';
 import { projectVehicleParts, VehicleOccupancy, vehiclePartPoses } from '@skelly/engine/vehicles';
 import { applyItemStateLook } from '@skelly/presentation/internal/render/itemStateLook.ts';
 import { applyModelMaterials } from '@skelly/presentation/internal/render/modelMaterials.ts';
@@ -497,7 +498,9 @@ describe('production vehicle projection', () => {
       saved.swings.map((entry) => entry.fittingId),
       'only the part still fitted keeps its swing',
     ).toEqual([first]);
-    expect(() => vehicles.restoreState(registry, saved)).not.toThrow();
+    expect(() =>
+      Inventory.restoreState(registry, inventory.snapshotState(), undefined, { vehicles: saved }),
+    ).not.toThrow();
   });
 
   it("anchors a vehicle's sky samples against its own cells, which alone key its render", () => {
