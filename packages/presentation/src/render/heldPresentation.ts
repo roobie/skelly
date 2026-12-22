@@ -59,6 +59,9 @@ const armSegmentModels = (
   return segments;
 };
 
+/** Presentation estimate: how much of its colour an unlit lamp shows. */
+const UNLIT_SHADE = 0.12;
+
 type RemoteLampLook = NonNullable<ReturnType<typeof defOf>['remote']>['look']['lamp'];
 
 interface SolvedArmPose {
@@ -365,6 +368,8 @@ export class HeldPresentation {
 
   private remoteLamp(uid: number, { position, size, color }: RemoteLampLook): Mesh {
     const material = new MeshLambertMaterial({ color, emissive: color, emissiveIntensity: 0 });
+    // Dark glass until it is lit, or daylight on the lamp's own colour reads as a glow.
+    material.color.multiplyScalar(UNLIT_SHADE);
     this.lamps.set(uid, material);
     const lamp = new Mesh(this.geometry, material);
     lamp.name = 'remote-lamp';
