@@ -100,8 +100,6 @@ type ItemDef = NonNullable<ReturnType<typeof base.items.get>>;
 const cableDef = base.items.get(CABLE)!;
 export const REMOTE = [...base.items.values()].find((def) => def.remote)!.id;
 export const SHORT_REMOTE = 'fixture_short_remote';
-/** A remote whose pairing outlasts a walk out of reach. */
-export const SLOW_REMOTE = 'fixture_slow_remote';
 const AIR = 0;
 const remoteDef = base.items.get(REMOTE)!;
 /** How long a fixture's plug, unplug or pairing job takes: long enough to walk out of reach meanwhile. */
@@ -125,14 +123,6 @@ export const registry = {
       },
     ],
     [REMOTE, { ...remoteDef, remote: { ...remoteDef.remote!, pairSimSeconds: simSeconds(JOB_SECONDS) } }],
-    [
-      SLOW_REMOTE,
-      {
-        ...remoteDef,
-        id: SLOW_REMOTE,
-        remote: { ...remoteDef.remote!, pairSimSeconds: simSeconds(JOB_SECONDS * 100) },
-      },
-    ],
     [SHORT_REMOTE, { ...remoteDef, id: SHORT_REMOTE, remote: { ...remoteDef.remote!, rangeMetres: blockSize } }],
     [
       SHORT_CABLE,
@@ -150,7 +140,7 @@ export const registry = {
         cable: {
           ...cableDef.cable!,
           lengthMetres: SHORT_CELLS * blockSize,
-          plugSimSeconds: simSeconds(JOB_SECONDS * 100),
+          plugSimSeconds: simSeconds(JOB_SECONDS),
         },
       },
     ],

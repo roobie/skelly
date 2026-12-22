@@ -15,7 +15,6 @@ import {
   devices,
   fixture,
   generator,
-  JOB_SECONDS,
   lampType,
   plantLamp,
   REMOTE,
@@ -23,7 +22,6 @@ import {
   SHORT_CABLE,
   SHORT_REMOTE,
   SLOW_CABLE,
-  SLOW_REMOTE,
   SWITCH_BOX_BUILD,
   shedLamp,
   TIGHT_CABLE,
@@ -181,12 +179,11 @@ describe('plugging a held coil', () => {
     const f = fixture();
     const cable = f.holdCable(SLOW_CABLE);
     arrange(f.plug(f.piece(shedLamp)), 'plug');
-    f.session.sim.scheduler.advance(JOB_SECONDS * 200);
     expect(f.session.entities.leadPiece()).toBeDefined();
     arrange(f.session.cables.pressCable('right', cable, f.piece(plantLamp), undefined), 'press the second end');
     walkUntil(f, () => !f.session.entities.leadPiece());
     expect(f.session.entities.leadPiece()).toBeUndefined();
-    f.session.sim.scheduler.advance(JOB_SECONDS * 200);
+    f.finish();
     expect(f.session.entities.leadPiece()).toBeUndefined();
     expect(socketsFree(f, f.piece(shedLamp), f.piece(plantLamp))).toBe(true);
   });
@@ -519,11 +516,11 @@ describe('a switch box and a remote', () => {
   });
 
   it('pairs nothing when the player leaves reach before the job ends', () => {
-    const { f, remote, box } = holding(SLOW_REMOTE);
+    const { f, remote, box } = holding();
     arrange(f.session.cables.pressRemote('right', remote, box), 'press');
     f.walkHome(box, 5);
     expect(f.session.inventory.canReachEntity(box)).toBe(false);
-    f.session.sim.scheduler.advance(JOB_SECONDS * 200);
+    f.finish();
     expect(box.pairedRemote).toBeUndefined();
   });
 
