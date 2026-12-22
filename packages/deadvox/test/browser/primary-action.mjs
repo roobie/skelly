@@ -2059,9 +2059,9 @@ const verifyPlugRing = async (browserInstance, port, renderOverride) => {
     const taps = () =>
       page.evaluate(
         (pieceUid) =>
-          (globalThis.primaryActionTest.inputRecorder?.copyInputs().actions ?? [])
-            .map(({ payload }) => payload)
-            .filter((payload) => payload !== undefined && 'entityUid' in payload && payload.entityUid === pieceUid),
+          (globalThis.primaryActionTest.inputRecorder?.copyInputs().actions ?? []).flatMap(({ payload }) =>
+            payload !== undefined && 'entityUid' in payload && payload.entityUid === pieceUid ? [payload] : [],
+          ),
         uid,
       );
     /** Taps F and returns what it recorded on the floodlight. */
@@ -2315,7 +2315,6 @@ const verifyVehicleService = async (page) => {
   assert.equal(witness.savedCopies, 1, 'the part has exactly one saved owner');
 };
 
-const __only = process.env.ONLY_PLUG === '1';
 const vite = await createStageServer({
   configFile: resolve(projectRoot, 'vite.config.ts'),
   root: projectRoot,
