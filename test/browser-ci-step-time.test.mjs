@@ -45,19 +45,38 @@ describe('browser step time share', () => {
     assert.deepEqual(shares, []);
   });
 
-  it('takes each named step limit from the workflow definition', () => {
+  it('takes each bounded step limit from the workflow definition, under its name in the job record', () => {
     const workflow = {
       jobs: {
         run: {
           steps: [
             { name: 'bounded stage', 'timeout-minutes': 3, run: 'node stage.mjs' },
+            { name: 'wrapped only', run: 'timeout 90 node build.mjs' },
             { name: 'unbounded setup', run: 'npm run setup' },
-            { 'timeout-minutes': 3, run: 'npm ci' },
+            { 'timeout-minutes': 2, run: 'npm ci\nnpm run lint' },
           ],
         },
       },
     };
-    assert.deepEqual([...stepLimits(workflow)], [['bounded stage', 180]]);
+    assert.deepEqual(
+      [...stepLimits(workflow, 'run')],
+      [
+        ['bounded stage', 180],
+        ['wrapped only', 90],
+        ['Run npm ci', 120],
+      ],
+    );
+  });
+
+  it("takes a step's limit from the running job where another job reuses its name", () => {
+    const workflow = {
+      jobs: {
+        short: { steps: [{ name: 'install', 'timeout-minutes': 1, run: 'npm ci' }] },
+        long: { steps: [{ name: 'install', 'timeout-minutes': 5, run: 'npm ci' }] },
+      },
+    };
+    assert.equal(stepLimits(workflow, 'short').get('install'), 60);
+    assert.equal(stepLimits(workflow, 'long').get('install'), 300);
   });
 
   it('takes a tighter timeout wrapper on the command as the step limit', () => {
@@ -73,7 +92,7 @@ describe('browser step time share', () => {
       },
     };
     assert.deepEqual(
-      [...stepLimits(workflow)],
+      [...stepLimits(workflow, 'run')],
       [
         ['wrapped below its minutes', 20],
         ['killed after a grace', 20],

@@ -8,7 +8,7 @@ read_if:
   - you change a pixel stage's viewport, screenshot crop, or brightness measurement
   - you add a case to a pixel group, or split or move a pixel group
   - you change how the Deadvox unit suite or its gated slow suite is split across CI jobs or the bound on a shard
-  - a browser step shows a time-limit warning or is killed at its bound, or you change when that warning fires
+  - a browser or Deadvox workflow step shows a time-limit warning or is killed at its bound, or you change when that warning fires
   - you change what a browser stage writes when it fails, or how it tears down
   - you change how the main first-mesh reference sets up the base revision, or its shard's bound
   - you change how browser shards install, or what `npm run setup` runs
@@ -163,7 +163,7 @@ Assign a new case to the group with the most slack, and split groups when none h
 
 ## Step time warning
 
-A browser step that uses more than three quarters of its bound gets a warning annotation on the run, and every step logs its share. A step sized at about twice its measured time sits near half its bound, so passing three quarters means its work has grown well past that sizing, and a slower runner can then fail it at the bound with no error. The warning flags the creep on the pull request that causes it, without failing it. The limits are read from the workflow file and the times from the run's own job record, so the bound has one source. A `timeout` wrapper tighter than the step's `timeout-minutes` is the bound that ends the step, its `-k` grace included, so the share is taken against it. See `tools/browser-ci-step-time.mjs`, `WARNING_SHARE` and `stepLimits`.
+A browser step, or a step of the Deadvox workflow's own jobs, that uses more than three quarters of its bound gets a warning annotation on the run, and every bounded step logs its share. A step sized at about twice its measured time sits near half its bound, so passing three quarters means its work has grown well past that sizing, and a slower runner can then fail it at the bound with no error. The warning flags the creep on the pull request that causes it, without failing it. The limits are read from the workflow file and the times from the run's own job record, so the bound has one source. A `timeout` wrapper is a bound too; where it is tighter than the step's `timeout-minutes`, or the step has none, it ends the step, its `-k` grace included, so the share is taken against it. Each job reports its own steps, because reading them takes the install that the job already has. See `tools/browser-ci-step-time.mjs`, `WARNING_SHARE` and `stepLimits`.
 
 ## Rerun evidence
 

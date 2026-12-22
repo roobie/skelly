@@ -1476,7 +1476,8 @@ const reticleAtRenderScales = async (page) => {
  * @param {HashState} hash
  */
 const openLake = async (chromium, port, hash) => {
-  const { page, pageErrors: errors } = await newStagePage(chromium, { width: 640, height: 400 });
+  // A software-rendered frame costs time in proportion to its pixels, and every view below waits for frames.
+  const { page, pageErrors: errors } = await newStagePage(chromium, { width: 320, height: 200 });
   const { layouts } = /** @type {{ layouts: SiteLayoutDef[] }} */ (
     JSON.parse(await readFile(resolve(projectRoot, 'mods/skelly.deadvox.scenario.water/layouts-water.json'), 'utf8'))
   );
@@ -1814,7 +1815,7 @@ const skyHorizonCheck = async (lake, lakeErrors) => {
 // only if it went through `toDisplay` with the rest of the sky.
 const BRIGHT_SUN = 100;
 const OVERDRIVEN_GLOW = 100;
-const BESIDE_PIXELS = 24;
+const BESIDE_PIXELS = 12;
 /**
  * @param {Page} lake
  * @param {string[]} lakeErrors
