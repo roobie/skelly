@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { DriveControls } from '@skelly/engine/input';
 import { sinCosOf } from '@skelly/engine/math';
 import { simSeconds } from '@skelly/engine/sim';
+import type { CarModel } from '@skelly/engine/vehicles';
 import {
   axlesOf,
   type DriveInput,
@@ -18,7 +19,6 @@ import { Quaternion, Vector3 } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
 import { ARCADE_TUNING } from '../src/debug/driveSpike/arcadeModel.ts';
-import type { CarModel } from '../src/debug/driveSpike/carModel.ts';
 import { type ContactContext, MAX_STEER_RADIANS } from '../src/debug/driveSpike/contactModel.ts';
 import { CONTACT_MODELS, type ContactModelName } from '../src/debug/driveSpike/contactModels.ts';
 import { PARKED_INPUT } from '../src/debug/driveSpike/driveInput.ts';
@@ -1118,9 +1118,6 @@ describe('a raycast car tapped off its line at speed on level block ground', () 
       ],
       couplings: [{ outputs: [[0], [1]] }],
     },
-    steeringWheels: [],
-    pedals: [],
-    gauges: [],
     beams: [
       {
         kind: 'solid',

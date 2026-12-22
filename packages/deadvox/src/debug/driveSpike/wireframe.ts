@@ -1,3 +1,4 @@
+import type { CarModel } from '@skelly/engine/vehicles';
 import {
   BufferAttribute,
   BufferGeometry,
@@ -7,7 +8,6 @@ import {
   type Scene,
   Vector3,
 } from 'three';
-import type { CarModel } from './carModel.ts';
 import type { CarPose, SpikeWorld } from './spikeWorld.ts';
 import { RAMP_CELL_FLOATS, rampTriangles, type TerrainPatch } from './terrainSurfaces.ts';
 

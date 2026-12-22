@@ -1,3 +1,4 @@
+import type { CarModel } from '@skelly/engine/vehicles';
 import {
   asksToStart,
   atRest,
@@ -9,7 +10,6 @@ import {
   restStep,
   steersByTracks,
 } from '@skelly/engine/vehicles';
-import type { CarModel } from './carModel.ts';
 import { type CarPose, STEP_SECONDS } from './spikeWorld.ts';
 
 /**

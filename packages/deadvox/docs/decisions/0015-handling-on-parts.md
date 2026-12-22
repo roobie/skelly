@@ -18,7 +18,7 @@ spike's car models are stand-ins: one drag coefficient and air density stand in 
 body (see `src/debug/driveSpike/driveline.ts`, `drivelineOf`), and one set of suspension and tyre
 constants holds every car up (see `src/debug/driveSpike/raycastModel.ts`,
 `RAYCAST_TUNING`). The parts already say which wheels steer, and a wheel takes that role from its support
-chain; see `src/debug/driveSpike/carModel.ts`, `resting`.
+chain; see `packages/engine/src/core/vehicleCarModel.ts`, `resting`.
 
 ## Decision
 

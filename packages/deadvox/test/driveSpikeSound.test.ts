@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import type { CarModel } from '@skelly/engine/vehicles';
 import {
   type DriveInput,
   type DriveReading,
@@ -8,7 +9,6 @@ import {
 } from '@skelly/engine/vehicles';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
-import type { CarModel } from '../src/debug/driveSpike/carModel.ts';
 import { CONTACT_MODELS } from '../src/debug/driveSpike/contactModels.ts';
 import { spikeSoundState } from '../src/debug/driveSpike/soundState.ts';
 import { SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';

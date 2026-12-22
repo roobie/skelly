@@ -1,5 +1,5 @@
 import { simSeconds } from '@skelly/engine/sim';
-import type { DriveInput } from '@skelly/engine/vehicles';
+import type { CarModel, DriveInput, WheelFitting } from '@skelly/engine/vehicles';
 import {
   type DrivePlan,
   type DriveRange,
@@ -10,7 +10,6 @@ import {
 } from '@skelly/engine/vehicles';
 import { MESH_REACH } from '@skelly/engine/world';
 import { fieldTrace, type Trace } from '../../feasibility/trace.ts';
-import type { CarModel, WheelFitting } from './carModel.ts';
 import type { SpikeApi } from './contactModel.ts';
 import { CONTACT_MODELS, type ContactModelName } from './contactModels.ts';
 import { LAP_LIFT_METRES } from './lap.ts';
@@ -145,9 +144,6 @@ const carOn = (
     wheels,
     drive: drivePlanFor(axleZs.length),
     beams: [],
-    steeringWheels: [],
-    pedals: [],
-    gauges: [],
     bars: [],
     brakes: wheels.map(({ steered }) => (steered ? FRONT_BRAKE : REAR_BRAKE)),
   };

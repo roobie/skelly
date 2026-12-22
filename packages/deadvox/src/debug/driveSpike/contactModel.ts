@@ -1,7 +1,6 @@
-import type { DriveInput, DriveReading, Powertrain, WheelPose } from '@skelly/engine/vehicles';
+import type { CarModel, DriveInput, DriveReading, Powertrain, WheelPose } from '@skelly/engine/vehicles';
 import type { RapierApi } from '../../core/rapier.ts';
 import type { ArcadeState } from './arcadeModel.ts';
-import type { CarModel } from './carModel.ts';
 import type { RaycastState } from './raycastModel.ts';
 
 /** What the spike takes from the Rapier seam: the world, bodies, shapes and rays a contact model builds with. */

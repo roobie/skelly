@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs';
+import { laidTrack } from '@skelly/engine/internal/core/vehicleCarModel.ts';
 import { type DriveInput, IDLE_INPUT, steersByTracks } from '@skelly/engine/vehicles';
 import { Quaternion } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
-import { laidTrack } from '../src/debug/driveSpike/carModel.ts';
 import { CONTACT_MODEL_NAMES, CONTACT_MODELS, type ContactModelName } from '../src/debug/driveSpike/contactModels.ts';
 import { type CarPose, SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
 import { FORWARD } from '../src/debug/driveSpike/vehicleFrame.ts';

@@ -1,5 +1,5 @@
+import type { CarModel } from '@skelly/engine/vehicles';
 import { IDLE_INPUT, type Stance, stanceOf, standingAtRest } from '@skelly/engine/vehicles';
-import type { CarModel } from '../src/debug/driveSpike/carModel.ts';
 import { CONTACT_MODELS, type ContactModelName } from '../src/debug/driveSpike/contactModels.ts';
 import { SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
 import { upOf } from './driveSpikeRide.ts';

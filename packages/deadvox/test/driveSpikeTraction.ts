@@ -1,3 +1,4 @@
+import type { CarModel } from '@skelly/engine/vehicles';
 import {
   type DriveInput,
   type GearTraction,
@@ -6,7 +7,6 @@ import {
   peakRevsOf,
   tractionOf,
 } from '@skelly/engine/vehicles';
-import type { CarModel } from '../src/debug/driveSpike/carModel.ts';
 import { CONTACT_MODELS } from '../src/debug/driveSpike/contactModels.ts';
 import { tractionWorldOf } from '../src/debug/driveSpike/driveline.ts';
 import { SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';

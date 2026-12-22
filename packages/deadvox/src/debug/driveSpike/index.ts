@@ -6,24 +6,27 @@ import { playerTuning, worldGravity } from '@skelly/engine/sim';
 import { type VehicleVoices, vehicleVoiceParams } from '@skelly/engine/sound';
 import { countText, decimalText, hundredthsText, percentText } from '@skelly/engine/text';
 import {
+  type CarModel,
   type CarriedVehicle,
+  carModelOf,
   type DriveInput,
   type DriveReading,
   driverSeatOf,
   NEUTRAL_GEAR,
   type ParkedPlacement,
+  parkedPlacementOf,
   REVERSE_GEAR,
   type VehicleInstance,
   vehicleName,
 } from '@skelly/engine/vehicles';
 import { CHUNK, solidAt, type ViewShape } from '@skelly/engine/world';
 import type { DebugHooks, DetachedView, FigureSeat } from '@skelly/presentation/debug';
+import { type CabModel, cabModelOf, pedalReadingOf } from '@skelly/presentation/vehicles';
 import type { Vector3 } from 'three';
 // biome-ignore lint/performance/noNamespaceImport: the seam's bindings are handed to the spike world whole, as its api.
 import * as rapier from '../../core/rapier.ts';
 import { skyRendererIdentity } from '../skyRouteObserver.ts';
 import { carryOf } from './carDrawing.ts';
-import { type CarModel, carModelOf, parkedPlacementOf, pedalReadingOf, pivotsCentre } from './carModel.ts';
 import { CarRest } from './carRest.ts';
 import { CONTACT_MODEL_NAMES, CONTACT_MODELS, type ContactModelName } from './contactModels.ts';
 import { DRIVE_CAMERA_MODES, DriveCamera, driverEyeOf, pedalsVantage } from './driveCamera.ts';
@@ -34,6 +37,7 @@ import { drivesTakenCar } from './drivesCar.ts';
 import { finishOf, LAP_LIFT_METRES, type Lap, lapJson, parseLap, storedLap, storeLap } from './lap.ts';
 import { LookAheadCircles } from './lookAhead.ts';
 import { PerfRecorder, perfReportJson, rampLengthsOf } from './perfRecorder.ts';
+import { pivotsCentre } from './pivotsCentre.ts';
 import { forwardOf, type Placement, PoseTrail, placementOf } from './poseTrail.ts';
 import { spikeSoundState, voicesOfCar } from './soundState.ts';
 import { type CarPose, SpikeWorld } from './spikeWorld.ts';
@@ -76,6 +80,7 @@ interface TakenCar {
   readonly name: string;
   readonly parked: ParkedPlacement;
   readonly model: CarModel;
+  readonly cab: CabModel;
   readonly carry: ReturnType<typeof carryOf>;
   /** What its parts sound like; empty for a build whose parts carry no voice data. */
   readonly voices: VehicleVoices;
@@ -265,13 +270,15 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
     }
     const model = carModelOf(registry, vehicle);
     const parked = parkedPlacementOf(vehicle, blockSize);
+    const cab = cabModelOf(registry, vehicle);
     taken = {
       id,
       key: vehicle.placementKey,
       name: vehicleName(registry, vehicle),
       parked,
       model,
-      carry: carryOf(parked, model),
+      cab,
+      carry: carryOf(parked, { ...model, ...cab }),
       voices: voicesOfCar(registry, vehicle, model),
       eye: driverEyeOf(driverSeat.hips),
       hips: driverSeat.hips,
@@ -625,10 +632,10 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
   };
 
   /** Aims the camera at the part of `car` a look link names (`wheel`, `pedals` or `gauges`); false when it has none. */
-  const showPart = ({ eye, model }: TakenCar, viewName: string | undefined): boolean => {
-    const [wheel] = model.steeringWheels;
-    const pedals = pivotsCentre(model.pedals);
-    const gauges = pivotsCentre(model.gauges);
+  const showPart = ({ eye, cab }: TakenCar, viewName: string | undefined): boolean => {
+    const [wheel] = cab.steeringWheels;
+    const pedals = pivotsCentre(cab.pedals);
+    const gauges = pivotsCentre(cab.gauges);
     if (viewName === 'wheel' && wheel) {
       camera.showWheel(eye, wheel.turn.axis);
     } else if (viewName === 'pedals' && pedals) {

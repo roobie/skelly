@@ -3,10 +3,9 @@
 // wheelspin reaches the redline, and the steepest grade in a gear the clutch binds and one the tyres bind. See
 // `docs/vehicle-feasibility.md`, "Traction probe".
 import { readFileSync } from 'node:fs';
-import type { DriveRange, GearTraction, TractionLimit } from '@skelly/engine/vehicles';
+import type { CarModel, DriveRange, GearTraction, TractionLimit } from '@skelly/engine/vehicles';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
-import type { CarModel } from '../src/debug/driveSpike/carModel.ts';
 import { HAND_SHIFTED_CAR } from '../src/debug/driveSpike/contactReplay.ts';
 import { LAP_LIFT_METRES } from '../src/debug/driveSpike/lap.ts';
 import { GROUND_BLOCK } from './driveSpikeSupport.ts';

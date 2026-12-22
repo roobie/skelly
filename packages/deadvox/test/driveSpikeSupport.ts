@@ -1,15 +1,17 @@
 import { buildRegistry, type Registry } from '@skelly/engine/content';
 import { worldGravity } from '@skelly/engine/sim';
 import {
+  type CarModel,
+  carModelOf,
   type DriveInput,
   type DriveRange,
   IDLE_INPUT,
   type ParkedPlacement,
+  parkedPlacementOf,
   type VehicleInstance,
 } from '@skelly/engine/vehicles';
 import { MESH_REACH } from '@skelly/engine/world';
 import { ColliderDesc, Cylinder, Ray, RigidBodyDesc, World } from '../src/core/rapier.ts';
-import { type CarModel, carModelOf, parkedPlacementOf } from '../src/debug/driveSpike/carModel.ts';
 import { type SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
 import { type TerrainSpec, windowRange, windowTiles } from '../src/debug/driveSpike/terrainColliders.ts';
 import {

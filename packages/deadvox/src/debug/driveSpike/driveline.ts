@@ -1,5 +1,4 @@
-import type { TractionWorld } from '@skelly/engine/vehicles';
-import type { CarModel } from './carModel.ts';
+import type { CarModel, TractionWorld } from '@skelly/engine/vehicles';
 
 /**
  * One body shape for every build, since no build states its own: a big car is held back more by the air than a small one.

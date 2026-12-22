@@ -7,21 +7,22 @@ import {
   ThrottlePedal,
 } from '@skelly/engine/internal/game/throttlePedal.ts';
 import { sinCosOf } from '@skelly/engine/math';
-import { type DriveInput, IDLE_INPUT, REVERSE_GEAR, STRAIGHT_AHEAD, suspensionOf } from '@skelly/engine/vehicles';
+import {
+  type CarModel,
+  type DriveInput,
+  IDLE_INPUT,
+  REVERSE_GEAR,
+  STRAIGHT_AHEAD,
+  suspensionOf,
+} from '@skelly/engine/vehicles';
 import { INDICATION_STOPS } from '@skelly/motion/indication';
 import { type Motion, TURN_STOPS } from '@skelly/motion/motion';
 import type { VehicleCarry } from '@skelly/presentation/debug';
+import { gaugesOf, pedalsOf, steeringWheelsOf } from '@skelly/presentation/internal/vehicle/cab.ts';
+import { type PedalReading, pedalReadingOf } from '@skelly/presentation/vehicles';
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { type CabState, carryOf } from '../src/debug/driveSpike/carDrawing.ts';
-import {
-  type CarModel,
-  gaugesOf,
-  type PedalReading,
-  pedalReadingOf,
-  pedalsOf,
-  steeringWheelsOf,
-} from '../src/debug/driveSpike/carModel.ts';
 import { DRIVE_CAMERA_MODES, DriveCamera, type DriveCameraMode } from '../src/debug/driveSpike/driveCamera.ts';
 import { type Placement, PoseTrail } from '../src/debug/driveSpike/poseTrail.ts';
 import { type CarPose, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';

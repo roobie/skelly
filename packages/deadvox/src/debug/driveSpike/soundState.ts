@@ -8,6 +8,7 @@ import {
   voicesOfParts,
   type WheelSoundState,
 } from '@skelly/engine/sound';
+import type { CarModel } from '@skelly/engine/vehicles';
 import {
   type DriveInput,
   type DriveReading,
@@ -16,7 +17,6 @@ import {
   type WheelPose,
 } from '@skelly/engine/vehicles';
 import { Vector3 } from 'three';
-import type { CarModel } from './carModel.ts';
 import { placementOf } from './poseTrail.ts';
 import type { CarPose } from './spikeWorld.ts';
 import type { TerrainSource } from './terrainSurfaces.ts';

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
+import type { CarModel } from '@skelly/engine/vehicles';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { awaitRapier, Ray, rapierWasmUrl, World } from '../src/core/rapier.ts';
-import type { CarModel } from '../src/debug/driveSpike/carModel.ts';
 import { SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
 import type { TerrainPatch, TerrainSource } from '../src/debug/driveSpike/terrainSurfaces.ts';
 import {

@@ -44,7 +44,8 @@ describe('the driver seat of a driven car', () => {
           new Vector3(1, 1, 1),
         ),
       );
-      const carry = carryOf(placement, model);
+      // Only the body's carry is read, so the build needs no cab parts.
+      const carry = carryOf(placement, { ...model, steeringWheels: [], pedals: [], gauges: [] });
       for (const share of [0, 0.5, 1]) {
         const drawn = trail.drawn(stepEnd, share);
         const seat = driverSeatAt(hips, drawn);

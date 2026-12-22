@@ -5,6 +5,7 @@ import {
   carriedPose,
   IDLE_INPUT,
   type ParkedPlacement,
+  parkedPlacementOf,
   VehicleOccupancy,
   type VehiclePartProjection,
   VehicleParts,
@@ -12,7 +13,6 @@ import {
 import { type Body, raycast, type Vec3, World, worldSolid } from '@skelly/engine/world';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
-import { parkedPlacementOf } from '../src/debug/driveSpike/carModel.ts';
 import { CarRest } from '../src/debug/driveSpike/carRest.ts';
 import { CONTACT_MODELS } from '../src/debug/driveSpike/contactModels.ts';
 import { PARKED_INPUT } from '../src/debug/driveSpike/driveInput.ts';

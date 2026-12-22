@@ -1,5 +1,6 @@
 import { atan2Of, sinCosOf } from '@skelly/engine/math';
 import { PHYSICS_RATE } from '@skelly/engine/session';
+import type { CarModel } from '@skelly/engine/vehicles';
 import {
   type DriveInput,
   type DriveReading,
@@ -10,7 +11,6 @@ import {
   type WheelPose,
 } from '@skelly/engine/vehicles';
 import { Quaternion, Vector3 } from 'three';
-import type { CarModel } from './carModel.ts';
 import type {
   ContactModel,
   ContactModelFactory,
