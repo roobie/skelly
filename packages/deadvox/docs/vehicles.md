@@ -174,7 +174,7 @@ filled when it spawns. A car being driven reads its mass once, when it is taken,
 spike. A tank's liquid, what a fitted container holds outside its slots, a cargo space's contents and the people
 aboard do not count until #2436, since none has a seat to place it by. See `test/stowedMass.test.ts`.
 
-Kit in a slot blocks with its model's baked boxes at that same seat, on every channel its holding part blocks and with
+Kit in a slot blocks with what its model bakes, at that same seat, on every channel its holding part blocks and with
 that part's share, because a spare in an open carrier is as solid as the carrier and obstruction is authored per part
 while kit is cargo. Its boxes travel with its holding part's projection, apart from the part's own, so a swing sweeps
 them and occupancy, a build's bounds, reach, the sky field and removing the part read both
@@ -405,9 +405,8 @@ since a build can come to rest on any side. An opening facing up is climbed out 
 so the search crosses the build to its edge first; one facing down on the ground has no clear volume, so it keeps the
 body in by itself. From an opening facing sideways the search is counted from the opening, not from where the build
 ends, and walks one run of free ground: a body never steps over a part that projects beyond the opening to the ground
-behind it. A standing build blocks whole cells, which reach past its boxes wherever it stopped off the block grid or
-turned, so only ground other than the build counts as floor: otherwise a driver who stopped anywhere but on the grid
-could not get out, or got out onto the build's roof.
+behind it. The body clears the build's plan and only ground other than the build counts as floor, or a driver would be
+put down on the build's own roof or sill.
 
 ### Opening parts
 
@@ -431,9 +430,10 @@ A part is refused shutting while a body stands where it shuts, by the very rule 
 cannot disagree about who is in the way (`packages/engine/src/core/blockEntities.ts`, `bodyInTheWay`). Opening is
 refused too when the swing meets terrain, a wall, another vehicle or a body, because only the end states are simulated
 and a door would otherwise open through a post it could never pass. The vehicle's own body never stops its parts, since
-a door is built to clear its own frame. The swing is looked at often enough that no point of the part moves more than a
-cell between looks, and each look is joined to the next, so the world's own grain sets the spacing and no step can skip
-a cell (`packages/engine/src/core/vehicleProjection.ts`, `vehiclePartSwing`). Shutting is checked against bodies alone,
+a door is built to clear its own frame. A part is in the way only where its drawn pieces are, or another vehicle
+parked beside it could keep a door shut across a gap a player can see. The swing is looked at in poses a cell of travel
+apart, the world's own grain, so a shape thinner than that can be passed between two looks
+(`packages/engine/src/core/vehicleProjection.ts`, `vehiclePartSwingHulls`). Shutting is checked against bodies alone,
 as a building's door is, so the two families keep one rule for it.
 
 ### Wheels turn at their own rate
