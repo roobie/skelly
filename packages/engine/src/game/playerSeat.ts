@@ -2,13 +2,14 @@ import type { Registry } from '../core/content.ts';
 import type { ConvexPiece } from '../core/convexQuery.ts';
 import type { Vec3 } from '../core/coords.ts';
 import { hullOf, type Point2, reachesInto } from '../core/passageClearance.ts';
-import { type Body, bodyOverlapsTerrain, bodyOverlapsVehicles } from '../core/physics.ts';
-import { type BoxSolids, type RayAt, raycast, type SolidAt } from '../core/raycast.ts';
+import { type Body, bodyOverlapsTerrain, bodyOverlapsVehicles, vehicleBears } from '../core/physics.ts';
+import { type RayAt, raycast, type SolidAt } from '../core/raycast.ts';
 import type { VehicleInstances } from '../core/vehicleInstances.ts';
 import { applyPose, boxCorners } from '../core/vehiclePose.ts';
 import { buildFramePose, livePartBoxes } from '../core/vehicleProjection.ts';
 import { openingBlocked, type SeatRoute, seatRoute } from '../core/vehicleRoute.ts';
 import { driverSeatOf, type SeatPlace, seatPlaceOf, type VehicleSeat } from '../core/vehicleSeat.ts';
+import type { VehicleSolids } from '../core/vehicleSolids.ts';
 import type { EntryRefusal, RouteRefusal } from './seatAdmission.ts';
 
 /** Why a body did or did not take a build's seat; one already seated takes no other seat without getting out. */
@@ -27,7 +28,7 @@ export interface PlayerSeatOptions {
   /** The terrain a standing body may not overlap, in blocks: with `vehicleBodies`, the rule the player's own steps move by. */
   readonly solid: SolidAt;
   /** The vehicle pieces a standing body may not overlap, as the player's own steps meet them. */
-  readonly vehicleBodies: BoxSolids;
+  readonly vehicleBodies: VehicleSolids;
   /** How a ray meets the pieces of every build but one, which a seat's own build is. */
   readonly vehicleRays: (exceptVehicleId: number) => RayAt;
   /** Whether a piece in metres overlaps a piece of any vehicle but the one named. */
@@ -422,7 +423,7 @@ export class PlayerSeat {
       const below = { ...body, pos: [x, y - 1, z] as Vec3 };
       return (
         !(bodyOverlapsTerrain(feet, solid) || bodyOverlapsVehicles(feet, vehicleBodies)) &&
-        (bodyOverlapsTerrain(below, solid) || bodyOverlapsVehicles(below, vehicleBodies, seat.vehicleId))
+        (bodyOverlapsTerrain(below, solid) || vehicleBears(feet, vehicleBodies, { drop: 1, except: seat.vehicleId }))
       );
     };
     /** The highest footing at `x`, `z` from the seat's height down to a block under the build. */

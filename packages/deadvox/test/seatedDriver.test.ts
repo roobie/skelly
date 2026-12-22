@@ -1,8 +1,10 @@
 import { actionText } from '@skelly/engine/input';
 import { claimed } from '@skelly/engine/internal/core/capabilities.ts';
+import { boxSource, convexPiece } from '@skelly/engine/internal/core/convexQuery.ts';
 import { bodyOverlapsBlock, bodyOverlapsVehicles } from '@skelly/engine/internal/core/physics.ts';
 import { VehicleOccupancy } from '@skelly/engine/internal/core/vehicleOccupancy.ts';
 import { vehiclePartHullsAt, vehiclePartSwing } from '@skelly/engine/internal/core/vehicleProjection.ts';
+import { PlayerSeat } from '@skelly/engine/internal/game/playerSeat.ts';
 import { Inventory } from '@skelly/engine/inventory';
 import { decodeSave, type SaveSnapshot } from '@skelly/engine/save';
 import { createSession, IDLE, type LeaveOutcome } from '@skelly/engine/session';
@@ -41,6 +43,7 @@ import {
   shippedBlueprints,
 } from './seatBuildFixtures.ts';
 import { encodeFixture, formatVersion } from './snapshotTestSupport.ts';
+import { solidsOver } from './vehicleHullSupport.ts';
 
 const scale = { ...makeScale(0.5), minCy: 0, maxCy: 1 };
 const { blockSize } = scale;
@@ -1308,5 +1311,46 @@ describe('beside another vehicle, what a driver and a door meet is its drawn sha
     openSeatDoor(f);
 
     expect(isOpen(f)).toBe(opens);
+  });
+});
+
+describe('the footing of a driver getting out', () => {
+  /** A driver at the wheel, its doors open, over no terrain at all and one wide piece topped where the floor was. */
+  const getOut = (steep: boolean) => {
+    const inventory = probeInventory();
+    const { vehicles } = inventory;
+    const id = inventory.registerVehicle({
+      blueprint: firstSeated!,
+      placementKey: 'seated.probe',
+      origin: ORIGIN,
+      facing: 'n',
+    });
+    for (const { closures } of driverRoute(vehicles, id).openings) {
+      for (const closure of closures) {
+        vehicles.setOpen(registry, id, closure, true);
+      }
+    }
+    const under = boxSource({ min: [-100, 0, -100], max: [100, ORIGIN[1], 100] });
+    const seat = new PlayerSeat({
+      registry,
+      vehicles,
+      blockSize,
+      hipHeightMetres: claimed(registry.figures, 'player')!.hipHeightMetres,
+      solid: () => false,
+      vehicleBodies: solidsOver([convexPiece(steep ? { ...under, steep: true } : under)]),
+      vehicleRays: () => () => false,
+      otherBuildOverlaps: () => false,
+      operating: () => false,
+      opens: () => false,
+      swingClocks: () => new Map(),
+      stepMetres: 1.5,
+    });
+    const body = createPlayerBody(scale, ...ORIGIN);
+    seat.sit(id, body);
+    return seat.leave(body);
+  };
+
+  it('is a piece only where a body could stand on it', () => {
+    expect([getOut(false), getOut(true)]).toEqual(['left', 'noRoom']);
   });
 });

@@ -224,12 +224,12 @@ export class VehicleOccupancy {
    * Moves a box through a displacement against the convex pieces of the builds that stand, in metres. Pieces are
    * physical, so only the occupancy of no channel answers; a build that moves blocks nothing.
    */
-  sweepHulls(box: TurnedBox, displacement: Readonly<Vec3>): HullSweep {
+  sweepHulls(box: TurnedBox, displacement: Readonly<Vec3>, except?: number): HullSweep {
     const end = { ...box, centre: box.centre.map((value, axis) => value + displacement[axis]!) as Vec3 };
     const { min, max } = growBounds(turnedBoxBounds(box), turnedBoxBounds(end));
     let hit: HullHit | undefined;
     const penetrating: HullId[] = [];
-    for (const { id, piece } of this.standingHulls(min, max)) {
+    for (const { id, piece } of this.standingHulls(min, max, except)) {
       const outcome = sweepBox(box, displacement, piece);
       if (outcome.kind === 'penetrating') {
         penetrating.push(id);

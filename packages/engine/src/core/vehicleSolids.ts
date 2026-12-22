@@ -23,13 +23,14 @@ export interface VehicleSolids {
   /** The steepest grade, rise over run, a body can stand on. */
   readonly maxGrade: number;
   /**
-   * The earliest contact of the box moving by `displacement`. A piece the box already strictly overlaps has no first
-   * contact, so a body caught inside one is never held by it.
+   * The earliest contact of the box moving by `displacement`, but with the build `except` names. A piece the box already
+   * strictly overlaps has no first contact, so a body caught inside one is never held by it.
    */
   readonly sweep: (
     min: Readonly<Vec3>,
     max: Readonly<Vec3>,
     displacement: Readonly<Vec3>,
+    except?: number,
   ) => VehicleContact | undefined;
   /** Whether the box strictly overlaps a piece, but of the build `except` names; touching does not. */
   readonly overlaps: (min: Readonly<Vec3>, max: Readonly<Vec3>, except?: number) => boolean;
@@ -61,10 +62,11 @@ export const vehicleSolids = (
 ): VehicleSolids => ({
   walkableNormalY: Math.cos((walkableSlopeDegrees * Math.PI) / 180),
   maxGrade: Math.tan((walkableSlopeDegrees * Math.PI) / 180),
-  sweep: (min, max, displacement) => {
+  sweep: (min, max, displacement, except) => {
     const { hit } = occupancy.sweepHulls(
       boxInMetres(min, max, blockSize),
       displacement.map((value) => value * blockSize) as Vec3,
+      except,
     );
     return hit && { fraction: hit.fraction, normal: hit.normal, steep: hit.steep, away: hit.away };
   },

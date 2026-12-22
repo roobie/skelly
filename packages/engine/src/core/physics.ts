@@ -242,6 +242,19 @@ export const bodyOverlapsVehicles = (body: Body, vehicles: BoxSolids | undefined
   vehicles?.overlaps(boxMin(body), boxMax(body), except) === true;
 
 /**
+ * Whether a body within `drop` blocks above a vehicle's piece would come to stand on it, by the rule its steps stand by;
+ * the build `except` names is not asked.
+ */
+export const vehicleBears = (
+  body: Body,
+  vehicles: VehicleSolids,
+  { drop, except }: { readonly drop: number; readonly except?: number },
+): boolean => {
+  const contact = vehicles.sweep(boxMin(body), boxMax(body), [0, -drop, 0], except);
+  return contact !== undefined && supports(vehicles, contact);
+};
+
+/**
  * Whether a vehicle's piece lies on the way from `body` to `ahead`, or where it would stand there. A piece is thinner
  * than a cell, so the end alone would look past one the body's front has reached.
  */
