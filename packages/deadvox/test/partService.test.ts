@@ -295,6 +295,7 @@ it('keeps a finished remove on its piece while its part has nowhere to land, and
   inventory.landing = () => undefined;
   runFor(runtime, work, 1);
   expect(piece.work, 'the job stays on its piece').toBe(work);
+  expect(work.work!.elapsed, 'with all its work done').toBe(work.work!.duration);
   expect(slotPart(runtime, piece, slot), 'and the part stays in its slot').toEqual(fitted);
 
   inventory.landing = landing;

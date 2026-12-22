@@ -2978,8 +2978,9 @@ export class Inventory {
   }
 
   /**
-   * The housing host's finish (`PartHosts.finish`). A fit puts its spare in the slot; a removed part goes to a pile at the feet, never to hand. The landing is admitted
-   * before the slot or the job changes, so a blocked landing throws and keeps the job paused on its piece.
+   * The housing host's finish (`PartHosts.finish`). A fit puts its spare in the slot; a removed part goes to a pile at
+   * the feet, never to hand. The landing is admitted before the slot or the job changes, so a blocked landing throws
+   * and keeps the job paused on its piece.
    */
   finishHousingPartJob(work: Item, feet: Vec3): void {
     const payload = work.work;
