@@ -387,9 +387,7 @@ export const livePartBoxes = (
           boxes: own.boxes,
           kit: kit.flatMap(({ collision }) => collision.map((box) => poseBox(pose, box))),
           pieces:
-            kit.length === 0
-              ? own.pieces
-              : [...own.pieces, ...kit.flatMap(({ pieces }) => posedSources(pieces, pose))],
+            kit.length === 0 ? own.pieces : [...own.pieces, ...kit.flatMap(({ pieces }) => posedSources(pieces, pose))],
         },
       ] as const;
     }),

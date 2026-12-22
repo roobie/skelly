@@ -34,7 +34,7 @@ export const samePose = (a: RigidPose, b: RigidPose): boolean =>
   (a.rotation.every((value, at) => Object.is(value, b.rotation[at])) &&
     a.translation.every((value, at) => Object.is(value, b.translation[at])));
 
-export const applyPose =({ rotation: r, translation: t }: RigidPose, [x, y, z]: Vec3): Vec3 => [
+export const applyPose = ({ rotation: r, translation: t }: RigidPose, [x, y, z]: Vec3): Vec3 => [
   r[0] * x + r[1] * y + r[2] * z + t[0],
   r[3] * x + r[4] * y + r[5] * z + t[1],
   r[6] * x + r[7] * y + r[8] * z + t[2],
