@@ -418,7 +418,7 @@ These workstreams preserve #637's proof obligations:
   Validation follows that ownership: the scenario row answers for its city and each
   start row for its placement. City checks certify without a start, while playable-run
   checks need the selected start. See `packages/engine/src/core/schema/starts.ts`, `StartSchema`;
-  `packages/engine/src/core/startIssues.ts`, `startIssues`; and `packages/engine/src/core/scenarioCertificate.ts`,
+  `packages/engine/src/core/startIssues.ts`, `startRowIssues`; and `packages/engine/src/core/scenarioCertificate.ts`,
   `scenarioCityCertificate`. Coordinate the start path with `docs/url-mods.md`,
   "Start state in mods".
 - **Provider substitution:** an alternative stack supplying the required capabilities
