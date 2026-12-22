@@ -64,6 +64,7 @@ const groups = [
   'flow-replay-edge-cases',
   'replay-divergence',
   'replays-search-look',
+  'replays-pickup-button',
   'replays-motion-fire',
 ];
 const [, , group] = process.argv;
@@ -699,7 +700,7 @@ const verifyCleanLookReplay = async (browserInstance, port, renderOverride) => {
 const withTestHouse = async (browserInstance, port, renderOverride, run) => {
   const { page, pageErrors } = await openStagePage(browserInstance, flowViewport);
   try {
-    await loadStartScreen(page, primaryActionUrl(port, renderOverride, vehicleServiceMod, { seed: 73, radius: 64 }));
+    await loadStartScreen(page, primaryActionUrl(port, renderOverride, vehicleServiceMod, { seed: 73, radius: 32 }));
     await enterLoadedWorld(page);
     await run(page);
     assert.deepEqual(pageErrors, []);
@@ -1633,7 +1634,7 @@ const verifyLiftBarRing = async (browserInstance, port, renderOverride) => {
 const verifyGroundPickup = async (browserInstance, port, renderOverride) => {
   const { page, pageErrors } = await openStagePage(browserInstance, flowViewport);
   try {
-    await loadStartScreen(page, primaryActionUrl(port, renderOverride, houseNoonMod, { seed: 73, radius: 64 }), {
+    await loadStartScreen(page, primaryActionUrl(port, renderOverride, houseNoonMod, { seed: 73, radius: 32 }), {
       dominantHand: 'left',
     });
     await enterLoadedWorld(page);
@@ -5021,7 +5022,6 @@ try {
 
     assert.deepEqual(pageErrors, []);
     await page.close();
-    await timePhase('breach-charge-case', () => verifyBreachCharge(stageBrowser, port, renderOverride));
     }
     // biome-ignore format: The retained-cast page is an independent replay edge-case contract.
     if (group === 'flow-replay-edge-cases') {
@@ -5239,16 +5239,18 @@ try {
 
     assert.deepEqual(pageErrors, []);
     await page.close();
+    await timePhase('breach-charge-case', () => verifyBreachCharge(stageBrowser, port, renderOverride));
   } else if (group === 'replays-search-look') {
     await withTestHouse(stageBrowser, port, renderOverride, async (testHousePage) => {
       await timePhase('container-search-tab-case', () => verifyContainerSearchTab(testHousePage));
       await timePhase('vehicle-service-case', () => verifyVehicleService(testHousePage));
     });
     await timePhase('clean-look-replay-case', () => verifyCleanLookReplay(stageBrowser, port, renderOverride));
-    await timePhase('stance-throw-replay-case', () => verifyStanceThrowReplay(stageBrowser, port, renderOverride));
-  } else {
+  } else if (group === 'replays-pickup-button') {
     await timePhase('ground-pickup-case', () => verifyGroundPickup(stageBrowser, port, renderOverride));
     await timePhase('forward-button-replay-case', () => verifyForwardButtonReplay(stageBrowser, port, renderOverride));
+  } else {
+    await timePhase('stance-throw-replay-case', () => verifyStanceThrowReplay(stageBrowser, port, renderOverride));
     await timePhase('ads-fire-replay-case', () => verifyAdsFireReplay(stageBrowser, port, renderOverride));
   }
   await timePhase('flow-browser-close', () => stageBrowser.close());
