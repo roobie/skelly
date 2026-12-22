@@ -4,6 +4,7 @@ import {
   type DriveInput,
   type DriveReading,
   driveRequest,
+  IDLE_INPUT,
   idleFor,
   passCommands,
   readingNow,
@@ -316,10 +317,6 @@ export const createArcadeModel = ({
     const across = velocity.dot(frame.left);
     // Not `Math.hypot` or `Math.exp`, which engines round differently; square roots and divisions are exactly rounded in every engine.
     if (input.throttle === 0 && Math.sqrt(along * along + across * across) < ARCADE_TUNING.holdSpeed) {
-      // The starter turns on a car held still too.
-      if (input.starter) {
-        driving(input, along, edge, 0);
-      }
       return velocity.clone().addScaledVector(frame.forward, -along).addScaledVector(frame.left, -across);
     }
     // The share of the slip lost in one step is 1 - exp(-x), here its [2/2] Pade approximant x / (1 + x/2 + x^2/12).
@@ -353,6 +350,7 @@ export const createArcadeModel = ({
         body.setLinvel(velocity, false);
       }
       const along = velocity.dot(frame.forward);
+      const lastReading = reading;
       if (touching >= groundedWheels) {
         const edge = {
           forward: dropWithin(frame, frame.forward, frontZ, along),
@@ -360,6 +358,10 @@ export const createArcadeModel = ({
         };
         body.setLinvel(slid(velocity, input, frame, edge), false);
         body.setAngvel(turning(input, frame, normal, along), false);
+      }
+      // The starter turns on a car no drive reaches too: one held still, or with too few wheels on the ground.
+      if (input.starter && reading === lastReading) {
+        driving({ ...IDLE_INPUT, starter: true }, along, { forward: false, behind: false }, 0);
       }
       // A wheel rolls at the speed its own side of the body has, so the two sides of a build turning where it stands
       // roll against each other.

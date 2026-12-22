@@ -113,6 +113,20 @@ describe('the starter on a standing car', () => {
     expect(spike.driveReading()).toMatchObject({ stopped: false, revs: car!.model.drive!.engine.idleRevs });
     spike.dispose();
   });
+
+  it('starts an arcade car with no wheel on the ground', () => {
+    const [car] = parkedCars();
+    const spike = new SpikeWorld({ api, source: sourceOf(FLAT), surface: 'ramps' });
+    // High enough that it is still falling when the start is over.
+    spike.addStoppedCar(car!.model, car!.placement, 100, CONTACT_MODELS.arcade);
+    spike.driveInput = { ...IDLE_INPUT, starter: true };
+    for (let tick = 0; tick < (2 * startSecondsOf(car!)) / STEP_SECONDS; tick++) {
+      spike.step();
+    }
+    expect(spike.wheelPoses().some(({ inContact }) => inContact)).toBe(false);
+    expect(spike.driveReading()?.stopped).toBe(false);
+    spike.dispose();
+  });
 });
 
 describe('the hand-shifted builds', () => {
