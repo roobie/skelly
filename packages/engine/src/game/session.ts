@@ -230,7 +230,6 @@ import { vehicleOpeningPlan } from '../core/vehicleOpening.ts';
 import { VehicleParts } from '../core/vehicleParts.ts';
 import { seatedKitHulls } from '../core/vehicleProjection.ts';
 import { completeVehicleRemoval } from '../core/vehicleRemoval.ts';
-import { driverSeatOf } from '../core/vehicleSeat.ts';
 import { vehicleRays, vehicleSolids } from '../core/vehicleSolids.ts';
 import { vehicleWorkHooks } from '../core/vehicleWork.ts';
 import { deepWater, type LiquidAt, waterAtFeet, waterMotion } from '../core/water.ts';
@@ -1108,8 +1107,7 @@ export const createSession = (options: SessionOptions) => {
     return playerSeat.entryRefusal(vehicleId, fittingId, body);
   };
   const seatAdmission = (vehicleId: number, fittingId: string): SeatAdmission => {
-    const vehicle = inventory.vehicles.get(vehicleId);
-    if (!vehicle || driverSeatOf(registry, vehicle)?.fittingId !== fittingId) {
+    if (playerSeat.driverSeat(vehicleId)?.fittingId !== fittingId) {
       return { kind: 'notDriverSeat' };
     }
     const cause = seatRefusal(vehicleId, fittingId);

@@ -1129,6 +1129,11 @@ describe('a driver who takes the wheel and drives off', () => {
 
     expect(f.session.seat.leave()).toBe('blocked');
     expect(f.session.seat.occupied?.vehicleId).toBe(f.id);
+
+    // Carried clear of the blocks, so what was worked out of the build where it stood must not be answered again.
+    f.carry(true);
+    f.carry(false);
+    expect(f.session.seat.leave()).toBe('left');
   });
 
   it('keeps the driver seated when the opening is clear but no body can stand beyond it', () => {

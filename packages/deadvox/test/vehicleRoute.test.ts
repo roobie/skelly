@@ -1,6 +1,6 @@
 import { boundsOf, boxCorners } from '@skelly/engine/internal/core/vehiclePose.ts';
 import { livePartBoxes } from '@skelly/engine/internal/core/vehicleProjection.ts';
-import { openingBlocked } from '@skelly/engine/internal/core/vehicleRoute.ts';
+import { openingBlocked, openingStanding } from '@skelly/engine/internal/core/vehicleRoute.ts';
 import { clearOf } from '@skelly/engine/internal/game/playerSeat.ts';
 import type { Vec3 } from '@skelly/engine/world';
 import type { ModelBox } from '@skelly/thing-core/schema';
@@ -24,21 +24,22 @@ const blockedAt = (
   box: ModelBox,
   clocks: ReadonlyMap<string, number> = new Map(),
 ): boolean =>
-  openingBlocked(registry, fixture.inventory.vehicles, scale.blockSize, {
-    vehicleId: fixture.id,
-    volume: {
-      origin: [0, 0, 0],
-      axes: [
-        [1, 0, 0],
-        [0, 1, 0],
-        [0, 0, 1],
-      ],
-      box,
-    },
-    clocks,
-    solid: () => false,
-    otherBuildOverlaps: () => false,
-  });
+  openingBlocked(
+    openingStanding(registry, fixture.inventory.vehicles, scale.blockSize, {
+      vehicleId: fixture.id,
+      volume: {
+        origin: [0, 0, 0],
+        axes: [
+          [1, 0, 0],
+          [0, 1, 0],
+          [0, 0, 1],
+        ],
+        box,
+      },
+      clocks,
+    }),
+    { vehicleId: fixture.id, solid: () => false, otherBuildOverlaps: () => false },
+  );
 
 /** The posed vertices of each of a part's own pieces, one for each of its boxes. */
 const posedPieces = (

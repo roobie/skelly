@@ -7,7 +7,7 @@ import { type RayAt, raycast, type SolidAt } from '../core/raycast.ts';
 import type { VehicleInstances } from '../core/vehicleInstances.ts';
 import { applyPose, boxCorners } from '../core/vehiclePose.ts';
 import { buildFramePose, livePartBoxes } from '../core/vehicleProjection.ts';
-import { openingBlocked, type SeatRoute, seatRoute } from '../core/vehicleRoute.ts';
+import { openingBlocked, openingStanding, type SeatRoute, seatRoute } from '../core/vehicleRoute.ts';
 import { driverSeatOf, type SeatPlace, seatPlaceOf, type VehicleSeat } from '../core/vehicleSeat.ts';
 import type { VehicleSolids } from '../core/vehicleSolids.ts';
 import type { EntryRefusal, RouteRefusal } from './seatAdmission.ts';
@@ -138,6 +138,12 @@ export class PlayerSeat {
   private seat: VehicleSeat | undefined;
   /** The seat's place in the vehicle frame, read again whenever the build may have changed. */
   private place: { readonly at: SeatPlace; readonly revision: number } | undefined;
+  /**
+   * What has been worked out of the builds as they stand at `revision`. The hint and the offer of a seat ask every
+   * frame, and each answer costs a projection of a whole build.
+   */
+  private readonly kept = new Map<string, unknown>();
+  private keptRevision = -1;
 
   constructor(options: PlayerSeatOptions, restored: VehicleSeat | null = null) {
     this.options = options;
@@ -149,11 +155,31 @@ export class PlayerSeat {
     return this.seat;
   }
 
+  /** Build `vehicleId`'s driver's seat as it stands; undefined for a build with none, and for an unknown one. */
+  driverSeat(vehicleId: number): SeatPlace | undefined {
+    const { registry, vehicles } = this.options;
+    return this.keep(`driver:${vehicleId}`, () => {
+      const vehicle = vehicles.get(vehicleId);
+      return vehicle && driverSeatOf(registry, vehicle);
+    });
+  }
+
+  /** `work`'s answer, worked out again only once a build has changed. */
+  private keep<T>(key: string, work: () => T): T {
+    const { revision } = this.options.vehicles;
+    if (this.keptRevision !== revision) {
+      this.kept.clear();
+      this.keptRevision = revision;
+    }
+    if (!this.kept.has(key)) {
+      this.kept.set(key, work());
+    }
+    return this.kept.get(key) as T;
+  }
+
   /** Seats the player in build `vehicleId`'s driver's seat and places `body` there, as the debug take does: no door. */
   sit(vehicleId: number, body: Body): SitOutcome {
-    const { registry, vehicles } = this.options;
-    const vehicle = vehicles.get(vehicleId);
-    const seat = vehicle && driverSeatOf(registry, vehicle);
+    const seat = this.driverSeat(vehicleId);
     if (!seat) {
       return 'noSeat';
     }
@@ -291,20 +317,37 @@ export class PlayerSeat {
   private routeTo({ vehicleId, fittingId }: VehicleSeat): SeatRoute | RouteRefusal | 'noSeat' {
     const { registry, vehicles, blockSize, solid, otherBuildOverlaps, operating, swingClocks } = this.options;
     const clocks = swingClocks(vehicleId);
-    const route = seatRoute(registry, vehicles, blockSize, { vehicleId, fittingId, clocks });
+    // A swinging part moves without the build changing, so only a build at rest keeps its answers.
+    const atRest = <T>(key: string, work: () => T): T => (clocks.size === 0 ? this.keep(key, work) : work());
+    const moving = (closures: readonly string[]): boolean => closures.some((closure) => operating(vehicleId, closure));
+    const resting = this.keep(`route:${vehicleId}:${fittingId}`, () =>
+      seatRoute(registry, vehicles, blockSize, { vehicleId, fittingId }),
+    );
+    if (typeof resting === 'string') {
+      return resting;
+    }
+    // Which parts close the way in does not turn on where they are, so a swinging door is answered for without
+    // projecting the build again on every frame of its swing.
+    if (moving(resting.openings[0]!.closures)) {
+      return 'doorMoving';
+    }
+    const route =
+      clocks.size === 0 ? resting : seatRoute(registry, vehicles, blockSize, { vehicleId, fittingId, clocks });
     if (typeof route === 'string') {
       return route;
     }
-    for (const { volume, closures } of route.openings) {
-      if (closures.some((closure) => operating(vehicleId, closure))) {
+    for (const [at, { volume, closures }] of route.openings.entries()) {
+      if (moving(closures)) {
         return 'doorMoving';
       }
       const { fittings } = vehicles.get(vehicleId)!;
       if (closures.some((closure) => fittings.find(({ id }) => id === closure)?.open !== true)) {
         return 'doorShut';
       }
-      const world = { vehicleId, volume, clocks, solid, otherBuildOverlaps };
-      if (openingBlocked(registry, vehicles, blockSize, world)) {
+      const standing = atRest(`opening:${vehicleId}:${fittingId}:${at}`, () =>
+        openingStanding(registry, vehicles, blockSize, { vehicleId, volume, clocks }),
+      );
+      if (openingBlocked(standing, { vehicleId, solid, otherBuildOverlaps })) {
         return 'blocked';
       }
     }
