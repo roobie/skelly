@@ -21,6 +21,7 @@ const record = (
 ): SweepRecord => ({
   seed,
   destinations,
+  absent: [],
   rows,
   relief: drawn.relief ?? [],
   unjoined: drawn.unjoined ?? [],
@@ -265,8 +266,8 @@ describe('the seed sweep summary', () => {
   it('counts refused and errored seeds apart, keeping them out of the rates and sectors', () => {
     const records: SweepRecord[] = [
       record(1, [home(0)]),
-      { seed: 2, refused: { ask: 'home' }, destinations: [], rows: [], relief: [], unjoined: [] },
-      { seed: 3, error: 'no such start', destinations: [], rows: [], relief: [], unjoined: [] },
+      { seed: 2, refused: { ask: 'home' }, destinations: [], absent: [], rows: [], relief: [], unjoined: [] },
+      { seed: 3, error: 'no such start', destinations: [], absent: [], rows: [], relief: [], unjoined: [] },
     ];
     const summary = sweepSummary(records);
     expect([summary.seeds, summary.built, summary.refused, summary.errored]).toEqual([3, 1, [2], [3]]);
@@ -274,6 +275,25 @@ describe('the seed sweep summary', () => {
     expect([homeKey.asked, homeKey.placed, homeKey.refusedSeeds, coverage(records, 'home').N]).toEqual([1, 1, 1, 1]);
     expect(homeKey.outliers).toEqual([{ seed: 2, reason: 'refused' }]);
     expect(summary.keys[0]!.outliers).toEqual([{ seed: 3, reason: 'error', detail: 'no such start' }]);
+  });
+
+  it('counts a seed that left a compound out as absent, not as one that failed to place it', () => {
+    const yard: Destination = { group: 'yard', pool: undefined, distance: 100, bearing: 0 };
+    const records: SweepRecord[] = [
+      record(1, [yard]),
+      record(2, [yard]),
+      record(3, [yard]),
+      record(4, [yard]),
+      { ...record(5, []), absent: ['yard'] },
+      { seed: 6, refused: { ask: 'yard' }, destinations: [], absent: [], rows: [], relief: [], unjoined: [] },
+    ];
+    const found = key(records, 'yard');
+    expect([found.asked, found.placed, found.absentSeeds, found.refusedSeeds]).toEqual([4, 4, 1, 1]);
+    // Neither a sector share nor an outlier reads the seed that never asked for it.
+    expect(coverage(records, 'yard').N).toBe(1);
+    expect(found.outliers).toEqual([{ seed: 6, reason: 'refused' }]);
+    // A compound no seed drew still has its row.
+    expect(key([{ ...record(1, []), absent: ['yard'] }], 'yard').absentSeeds).toBe(1);
   });
 
   it('flags on the every-row a built seed whose relief left a row short, naming the row', () => {

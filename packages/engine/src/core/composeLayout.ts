@@ -209,6 +209,8 @@ export const promisedJoin = (kind: RoadRecord['joins'][number]['kind']): boolean
 export interface SiteComposition {
   buildings: BuildingOrigin[];
   compounds: CompoundRecord[];
+  /** The compound asks this seed did not draw: nothing stands for them, which is no failure. */
+  absent: string[];
   fills: FillRecord[];
   anchors: { id: string; kind: ComposedSiteDef['anchors'][number]['kind']; at: [number, number, number] }[];
   /** Each relief row's draws, so a review sees which forms and bodies a seed left out. */
@@ -395,6 +397,9 @@ const childAsk = (ask: CompoundAskDef, child: CompoundAskDef['children'][number]
   supplies: [],
 });
 
+/** Why nothing that needs a compound to stand in every run may name one that a seed can leave out. */
+const absentCompoundIssue = (ask: string): string => `compound "${ask}" has a chance, so a run may lack it`;
+
 interface CompoundTarget {
   ask: string;
   child: string;
@@ -446,6 +451,9 @@ export const compoundTargetIssues = (
   const ask = scenario.asks.find((candidate) => candidate.id === target.ask);
   if (ask?.kind !== 'compound') {
     return [[`${path}.ask`, `no compound ask "${target.ask}"`]];
+  }
+  if (ask.chance !== undefined) {
+    return [[`${path}.ask`, absentCompoundIssue(ask.id)]];
   }
   const child = ask.children.find((candidate) => candidate.id === target.child);
   if (!child) {
@@ -946,6 +954,8 @@ const askListIssues = (context: Pick<LinkContext, 'registry' | 'compile'>, scena
   const { ask: startAsk, child } = scenario.start;
   if (!(start?.kind === 'place' || gated)) {
     issues.push(['.start.ask', `no start ask "${startAsk}": a place ask, or a compound ask with a gate`]);
+  } else if (start.kind === 'compound' && start.chance !== undefined) {
+    issues.push(['.start.ask', absentCompoundIssue(startAsk)]);
   } else if (child !== undefined) {
     issues.push(...compoundTargetIssues(context.registry, scenario, { ask: startAsk, child }, '.start'));
   }
@@ -1868,6 +1878,7 @@ interface PlacementState {
   readonly tracks: SiteLayoutDef['tracks'];
   readonly vehicles: LayoutVehicle[];
   readonly compounds: CompoundRecord[];
+  readonly absent: string[];
   /** The land's raw shape, which every foundation is levelled against. */
   readonly profile: GroundProfile;
   /** The level ground every building, transition and parked vehicle placed so far holds. */
@@ -2539,6 +2550,7 @@ const roadTargets = (
         })
     );
   }
+  // A compound the seed left out has no record here and no building below, so a join naming it reaches nothing.
   const compound = state.compounds.find(({ ask }) => ask === join.ask);
   if (compound) {
     return [
@@ -2697,7 +2709,7 @@ const layRoads = (state: PlacementState, ask: RoadsAskDef): RefusedAsk | undefin
 
 /** Refuses the site over an ask that could not stand, with what was placed before it. */
 const refuseSite = (state: PlacementState, refused: RefusedAsk, message: string): never => {
-  const { scenario, buildings, tracks, origins, compounds, relief, roads } = state;
+  const { scenario, buildings, tracks, origins, compounds, absent, relief, roads } = state;
   throw new ComposedSiteRefusal(`Composed site "${scenario.id}": ${message}`, refused, {
     bounds: scenario.bounds,
     buildings: [...buildings],
@@ -2706,6 +2718,7 @@ const refuseSite = (state: PlacementState, refused: RefusedAsk, message: string)
     composition: {
       buildings: [...origins],
       compounds: [...compounds],
+      absent: [...absent],
       fills: [],
       anchors: [],
       relief: [...relief],
@@ -2735,6 +2748,13 @@ const layRoadsOrRefuse = (state: PlacementState, ask: RoadsAskDef) => {
   }
 };
 
+/**
+ * Whether the seed asks for a compound. Each ask draws from a stream of its own, so no other ask, added or removed,
+ * changes the answer.
+ */
+const compoundDrawn = (seed: number, scenario: ComposedSiteDef, { id, chance }: CompoundAskDef): boolean =>
+  chance === undefined || Rng.stream(seed, `site:${scenario.id}:ask:${id}:drawn`).next() < chance;
+
 /** Places a compound ask, or refuses the site with what was placed before it. */
 const placeCompoundOrRefuse = (state: PlacementState, ask: CompoundAskDef, occupied: OccupantSpot[]) => {
   const refused = placeCompound(state, ask, occupied);
@@ -2752,7 +2772,11 @@ const placeAsksInOrder = (state: PlacementState, occupants: OccupantSpot[]): Fil
     } else if (ask.kind === 'fill') {
       fills.push(placeFill(state, ask, occupants));
     } else if (ask.kind === 'compound') {
-      placeCompoundOrRefuse(state, ask, occupants);
+      if (compoundDrawn(state.seed, state.scenario, ask)) {
+        placeCompoundOrRefuse(state, ask, occupants);
+      } else {
+        state.absent.push(ask.id);
+      }
     } else {
       placeAskOrRefuse(state, ask);
     }
@@ -2853,6 +2877,7 @@ export const composeLayout = (
   const tracks: SiteLayoutDef['tracks'] = [];
   const vehicles: LayoutVehicle[] = [];
   const compounds: CompoundRecord[] = [];
+  const absent: string[] = [];
   const relief = drawRelief(seed, registry, scenario);
   for (const { row, reserved } of relief.water) {
     // Ids hold no colon, so no ask, anchor or link can share this name.
@@ -2871,6 +2896,7 @@ export const composeLayout = (
     tracks,
     vehicles,
     compounds,
+    absent,
     profile: groundIndex(
       { bounds: scenario.bounds, ground: scenario.ground, terrain: relief.terrain },
       [],
@@ -2931,6 +2957,7 @@ export const composeLayout = (
     composition: {
       buildings: origins,
       compounds,
+      absent,
       fills,
       anchors: scenario.anchors.map(({ id, kind }) => ({ id, kind, at: [...anchors[id]!] })),
       relief: relief.rows,

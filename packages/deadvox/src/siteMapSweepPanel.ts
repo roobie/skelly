@@ -44,6 +44,17 @@ const OUTLIER_ORDER: readonly SweepOutlier['reason'][] = [
   'road',
 ];
 
+/**
+ * A place ask's row shows a dash: it is placed on every built seed that asks for it, since one it misses refuses the
+ * seed. A compound some seeds leave out says on how many, so a seed that left it out reads apart from a refused one.
+ */
+const placedText = ({ kind, asked, placed, absentSeeds }: SweepKey): string => {
+  if (absentSeeds > 0 && kind === 'place') {
+    return `absent ${absentSeeds}`;
+  }
+  return kind === 'place' || asked === 0 ? '–' : `${placed}/${asked}`;
+};
+
 const element = <K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, className?: string) => {
   const created = document.createElement(tag);
   if (text !== undefined) {
@@ -161,12 +172,11 @@ export const sweepPanel = (host: SweepHost) => {
     }
     name.append(key.label);
     const { distances, kind } = key;
-    // A place ask is placed on every built seed, since one it misses refuses the seed; the row of every destination
-    // holds no fill rows and refuses nothing of its own. Both show a dash there rather than a count that cannot vary.
+    // The row of every destination holds no fill rows and refuses nothing of its own, so it shows a dash there.
     const failures = (text: string) => element('td', kind === 'every' ? '–' : text);
     row.append(
       name,
-      element('td', kind === 'place' || key.asked === 0 ? '–' : `${key.placed}/${key.asked}`),
+      element('td', placedText(key)),
       element(
         'td',
         distances

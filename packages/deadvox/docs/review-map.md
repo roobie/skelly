@@ -217,8 +217,11 @@ projection of the row's counts, so they cannot disagree; see `src/siteMapInspect
 `rowShortfall`. These are warnings, because the game builds the site
 without them. A refused place ask is listed apart: the game refuses the site, so the map
 shows the reason in its error panel and draws what was composed before it, the ask's
-rectangle and its last candidate. The reasons are in
-`docs/decisions/0010-composed-sites.md`, "Refused asks". See
+rectangle and its last candidate. A compound the seed did not draw is listed apart from
+both, since nothing failed; the sweep counts its absent seeds and leaves them out of that
+compound's rates, sectors and outliers. The reasons are in
+`docs/decisions/0010-composed-sites.md`, "Refused asks", and
+`docs/decisions/0010-composed-sites.md`, "Occasional compounds". See
 `src/siteMapInspect.ts`, `notPlaced`, and `src/siteMapOverlay.ts`, `drawFailures`.
 
 A fill follows every place ask, so no one site both refuses and crowds. The not-placed
