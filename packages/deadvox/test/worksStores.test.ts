@@ -1,5 +1,5 @@
 // Holdout's plant stores answer the shared works stores brief, whose storage service holds a stores to shelving or
-// crates a body can stand beside; the restoration fixture places that answer, so its supplies stay within reach.
+// crates a body can stand beside, so what a run rolls there stays within reach.
 import { buildingBriefIssues } from '@skelly/engine/internal/core/buildingBriefs.ts';
 import type { ContentFile } from '@skelly/engine/internal/core/schema.ts';
 import { templateDrawReaches } from '@skelly/engine/internal/core/templateSpatial.ts';
@@ -15,12 +15,13 @@ const selected = withReusedBuilds(() =>
   selectBundledMods(productModIntake, ['skelly.deadvox.scenario.holdout.restoration']),
 );
 const { registry } = selected.content;
-const restoration = registry.scenarios.get('holdout_restoration')!;
-if (restoration.kind !== 'composedSite') {
-  throw new Error('The restoration fixture stages a composed site');
+// The restoration mod depends on Holdout, so the fixture below overlays a registry holding its stores.
+const holdout = registry.scenarios.get('holdout')!;
+if (holdout.kind !== 'composedSite') {
+  throw new Error('Holdout is a composed site');
 }
-// The one briefed assembly the restoration fixture places is the stores answer.
-const stores = restoration.asks
+// The one briefed assembly Holdout places by name is the stores answer.
+const stores = holdout.asks
   .map((ask) =>
     ask.kind === 'place' && ask.template !== undefined ? registry.mapAssemblies.get(ask.template) : undefined,
   )
@@ -28,7 +29,7 @@ const stores = restoration.asks
 const unreachableStorage = /breaks the services rule .*no piece serving "storage" stands beside a walk/;
 
 it('fits Holdout plant stores to the brief they answer', () => {
-  expect(stores, 'the restoration fixture places a briefed stores').toBeDefined();
+  expect(stores, 'Holdout places a briefed stores').toBeDefined();
   expect(buildingBriefIssues(registry).filter(({ id }) => id === stores.id)).toEqual([]);
 });
 
@@ -43,7 +44,7 @@ it('fails the storage service of a stores whose only shelf no body can stand bes
   expect(own[0]).toMatch(unreachableStorage);
 });
 
-it('keeps every stocked piece of the restoration stores beside a walk from its door', () => {
+it('keeps every stocked piece of Holdout plant stores beside a walk from its door', () => {
   const template = compileAssembly(registry, stores, { seed: 0, siteId: 'stores-reach' });
   const stocked = template.pieces.filter(({ items, loot }) => items !== undefined || loot !== undefined);
   expect(stocked.length, 'the stores carries its supplies').toBeGreaterThan(0);

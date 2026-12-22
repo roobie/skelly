@@ -6,8 +6,9 @@ read_if:
 
 # Holdout restoration looks
 
-Both looks place Holdout's own power plant and stores, so the checks exercise the production module, spares and
-recipes rather than fixture content. Waves are off and the stores stand a short walk from the plant, so the time goes
+Both looks place Holdout's own power plant, so the checks exercise the production module, spares and recipes rather
+than fixture content. Their stores are Holdout's building with stock of the look's own, because Holdout's rolls its
+stock; see `restoration.libsonnet`. Waves are off and the stores stand a short walk from the plant, so the time goes
 to the restoration. The player starts inside the plant beside the turbo-generator and the lamp it feeds. The seed fails
 one of the module's critical parts; which one depends on the seed, so each check reads the failed slot from the review.
 
