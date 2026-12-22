@@ -1,4 +1,5 @@
 import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
+import type { Item } from '@skelly/engine/inventory';
 import type { SaveContentQuery } from '@skelly/engine/save';
 import { decodeSave, type SaveSnapshot } from '@skelly/engine/save';
 import type { BlockEntity, Vec3 } from '@skelly/engine/world';
@@ -23,6 +24,7 @@ import {
   SLOW_REMOTE,
   SWITCH_BOX_BUILD,
   shedLamp,
+  TIGHT_CABLE,
 } from './powerCableFixture.ts';
 import { encodeFixture, formatVersion } from './snapshotTestSupport.ts';
 
@@ -120,6 +122,29 @@ describe('plugging a held coil', () => {
     expect(socketsFree(f, piece)).toBe(true);
   });
 
+  it.each<[string, (f: Fixture, coil: Item) => unknown]>([
+    ['thrown', (f, coil) => f.session.inventory.throwToPile(coil, 'right', { kind: 'pile', pos: [5, 1, 5] })],
+    ['used up', (f, coil) => f.session.inventory.consume(coil)],
+  ])('drops the lead of a coil that is %s', (_, letGo) => {
+    const f = fixture();
+    const cable = f.holdCable();
+    const piece = f.piece(generator);
+    arrange(f.plug(piece), 'plug');
+    letGo(f, cable);
+    expect(f.session.inventory.hands.right).toBeUndefined();
+    expect(f.session.entities.leadPiece()).toBeUndefined();
+    expect(socketsFree(f, piece)).toBe(true);
+  });
+
+  it('refuses a first end whose coil changed hands while its job ran', () => {
+    const f = fixture();
+    const cable = f.holdCable();
+    arrange(f.session.cables.pressCable('right', cable, f.piece(generator), undefined), 'press');
+    f.session.inventory.move(cable, { kind: 'hand', side: 'left' });
+    f.finish();
+    expect(f.session.entities.leadPiece()).toBeUndefined();
+  });
+
   it('keeps a laid coil in its host against an inventory move', () => {
     const f = fixture();
     const { cable } = f.lay(generator, shedLamp);
@@ -177,6 +202,16 @@ describe('unplugging', () => {
     expect(f.endOf(cable.uid, 'far')).toEqual(at);
   });
 
+  it('refuses when the end left in would be out of the coil’s length from the hand', () => {
+    const f = fixture();
+    const { cable } = f.lay(generator, shedLamp, SHORT_CABLE);
+    const at = f.endOf(cable.uid, 'host');
+    f.walkHome(f.piece(generator), 1.4);
+    expect(f.session.inventory.canReachEntity(at.entity)).toBe(true);
+    expect(f.unplug(at.entity, at.socket)).toBe(coreMessage(registry, 'cableTooShort'));
+    expect(f.endOf(cable.uid, 'host')).toEqual(at);
+  });
+
   it('changes nothing when the player leaves reach before the job ends', () => {
     const f = fixture();
     const { cable } = f.lay(generator, shedLamp);
@@ -224,6 +259,34 @@ describe('a laid cable and its pieces', () => {
     restored.session.sim.scheduler.advance(1);
     expect(restored.piece(shedLamp).cables).toBeUndefined();
     expect(places(restored, cable.uid)).toBe(1);
+  });
+
+  /** A coil from the generator's second socket, waiting on it because no floor beside it is free. */
+  const pending = () => {
+    const f = fixture();
+    const cable = f.holdCable(TIGHT_CABLE);
+    arrange(f.plug(f.piece(generator), 'right', 'socket:1'), 'plug the first end');
+    arrange(f.plug(f.piece(shedLamp)), 'plug the second end');
+    wallAround(f, generator.pos);
+    f.move(shedLamp, [7, 1, 7]);
+    f.session.sim.scheduler.advance(1);
+    return { f, cable, record: () => f.piece(generator).cables!.map(({ socket, to }) => [socket, to]) };
+  };
+
+  it('keeps a waiting coil on its own socket, which takes a new plug meanwhile', () => {
+    const { f, record } = pending();
+    f.holdCable();
+    arrange(f.plug(f.piece(generator), 'right', 'socket:1'), 'plug into the freed socket');
+    f.session.sim.scheduler.advance(1);
+    expect(record()).toEqual([[1, undefined]]);
+  });
+
+  it('drops a waiting coil once when its host is ruined', async () => {
+    const { f, cable } = pending();
+    f.ruin(f.piece(generator));
+    expect(places(f, cable.uid)).toBe(1);
+    expect(f.session.inventory.locate(cable)?.kind).toBe('pile');
+    expect(places(await roundTrip(f), cable.uid)).toBe(1);
   });
 
   it('cannot be taken apart at any end', () => {
@@ -413,6 +476,22 @@ describe('a saved cable', () => {
       'a laid cable whose far piece is missing',
       (s) => {
         find(s, 'cables').cables![0]!.to!.piece = s.character.inventory.entities.nextUid + 1;
+      },
+    ],
+    [
+      'a waiting coil on a socket its host lacks',
+      (s) => {
+        const [coil] = find(s, 'cables').cables!;
+        Reflect.deleteProperty(coil!, 'to');
+        coil!.socket = 9;
+      },
+    ],
+    [
+      'a waiting coil that is no cable',
+      (s) => {
+        const [coil] = find(s, 'cables').cables!;
+        Reflect.deleteProperty(coil!, 'to');
+        coil!.item.type = REMOTE;
       },
     ],
     [

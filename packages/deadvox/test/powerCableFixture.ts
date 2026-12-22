@@ -50,6 +50,8 @@ export const breakerType = poweredType((id) => kindOf(id) === 'switch' && id !==
 export const BREAKER_BUILD = 'fixture_build_breaker';
 export const CABLE = [...base.items.values()].find((def) => def.cable)!.id;
 export const SHORT_CABLE = 'fixture_short_cable';
+/** A cable that only just reaches from the generator to the shed lamp where they stand. */
+export const TIGHT_CABLE = 'fixture_tight_cable';
 /** A short cable whose plug outlasts a walk to its limit, so the walk happens while the job runs. */
 export const SLOW_CABLE = 'fixture_slow_cable';
 export const FUELLED = [...base.furniture.values()].find(({ power }) => (power?.fuelLitres ?? 0) > 0)!.id;
@@ -143,6 +145,10 @@ export const registry = {
     [
       SHORT_CABLE,
       { ...cableDef, id: SHORT_CABLE, cable: { ...cableDef.cable!, lengthMetres: SHORT_CELLS * blockSize } },
+    ],
+    [
+      TIGHT_CABLE,
+      { ...cableDef, id: TIGHT_CABLE, cable: { ...cableDef.cable!, lengthMetres: (SHORT_CELLS - 1) * blockSize } },
     ],
     [
       SLOW_CABLE,
