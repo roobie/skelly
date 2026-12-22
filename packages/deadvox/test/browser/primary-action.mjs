@@ -2091,6 +2091,14 @@ const verifyPlugRing = async (browserInstance, port, renderOverride) => {
 
     await aimAtFloodlight(page, { uid, part: 'body' });
     const bareRing = await offered();
+    /** The parts of cables drawn in the next frame, in order. */
+    const drawnCables = () =>
+      page.evaluate(async () => {
+        await new Promise((frame) => requestAnimationFrame(() => requestAnimationFrame(frame)));
+        const { children } = globalThis.primaryActionTest.view.cables.group;
+        return children.flatMap(({ visible, name }) => (visible ? [name] : [])).sort();
+      });
+    assert.deepEqual(await drawnCables(), []);
 
     await aimAtFloodlight(page, { uid, part: 'socket' });
     await page.mouse.down();
@@ -2099,6 +2107,7 @@ const verifyPlugRing = async (browserInstance, port, renderOverride) => {
     } finally {
       await page.mouse.up();
     }
+    assert.deepEqual(await drawnCables(), ['cable-line', 'cable-plug'], 'a lead runs from its plug to the hand');
 
     await aimAtFloodlight(page, { uid, part: 'body' });
     const bodyTap = await tapRecords();
@@ -2121,6 +2130,7 @@ const verifyPlugRing = async (browserInstance, port, renderOverride) => {
       await release();
     }
     await page.waitForFunction(() => globalThis.primaryActionTest.inventory.entities.leadPiece() === undefined);
+    assert.deepEqual(await drawnCables(), [], 'an unplugged cable is drawn no more');
     assert.deepEqual(pageErrors, []);
   } finally {
     await page.close();
