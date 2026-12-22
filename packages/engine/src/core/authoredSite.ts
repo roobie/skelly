@@ -6,6 +6,7 @@ import { createBaselineCover } from './baselineCover.ts';
 import { claimed, claimedId } from './capabilities.ts';
 import { ColumnIndex, ownerColumn } from './columnIndex.ts';
 import type { SiteComposition } from './composeLayout.ts';
+import { compoundIndex } from './composeLayout.ts';
 import type { Registry } from './content.ts';
 import { type Vec3, yawFromBearing } from './coords.ts';
 import { createCoverMix } from './coverMix.ts';
@@ -176,6 +177,8 @@ export class AuthoredSite implements Site {
   /** How a composed site's seed placed its layout, so a review tool labels what the game built; none for an authored
    * layout. */
   readonly composition: SiteComposition | undefined;
+  readonly compoundChild = (ask: string, child: string): Placement | undefined =>
+    this.composition ? this.placements[compoundIndex(this.composition.buildings, ask, child)] : undefined;
 
   // biome-ignore lint/complexity/useMaxParams: Resolved event rules and the composition are runtime metadata, not authored layout fields.
   constructor(
