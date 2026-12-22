@@ -3840,7 +3840,7 @@
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
-        "mount": "hatchback_wheel",
+        "mount": "hub_5x112",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -6315,6 +6315,12 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "wheel": {
+            "far": "Far front wheel",
+            "near": "Near front wheel"
+          }
         }
       },
       "workInProgress": false
@@ -7201,6 +7207,12 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "wheel": {
+            "far": "Far rear wheel",
+            "near": "Near rear wheel"
+          }
         }
       },
       "workInProgress": false
@@ -10078,6 +10090,12 @@
           "sight": true,
           "sound": true
         },
+        "sites": {
+          "wheel": {
+            "far": "Far front wheel",
+            "near": "Near front wheel"
+          }
+        },
         "suspension": {
           "articulationMetres": 0.40000000000000002,
           "kind": "solid",
@@ -10113,6 +10131,12 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "wheel": {
+            "far": "Far rear wheel",
+            "near": "Near rear wheel"
+          }
         },
         "suspension": {
           "articulationMetres": 0.40000000000000002,
@@ -10527,6 +10551,7 @@
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "mount": "hub_5x165",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -179254,7 +179279,7 @@
           "part": "wheel_205_55r16",
           "service": {
             "durationSimSeconds": 30,
-            "mount": "hatchback_wheel",
+            "mount": "hub_5x112",
             "qualities": {
               "wrenching": 1
             }
@@ -179274,7 +179299,7 @@
           "part": "wheel_205_55r16",
           "service": {
             "durationSimSeconds": 30,
-            "mount": "hatchback_wheel",
+            "mount": "hub_5x112",
             "qualities": {
               "wrenching": 1
             }
@@ -179293,7 +179318,7 @@
           "part": "wheel_205_55r16",
           "service": {
             "durationSimSeconds": 30,
-            "mount": "hatchback_wheel",
+            "mount": "hub_5x112",
             "qualities": {
               "wrenching": 1
             }
@@ -179313,7 +179338,7 @@
           "part": "wheel_205_55r16",
           "service": {
             "durationSimSeconds": 30,
-            "mount": "hatchback_wheel",
+            "mount": "hub_5x112",
             "qualities": {
               "wrenching": 1
             }
@@ -182331,6 +182356,18 @@
           "finish": "paint-sand",
           "id": "front_wheel_near",
           "part": "wheel_205r16",
+          "service": {
+            "durationSimSeconds": 30,
+            "mount": "hub_5x165",
+            "qualities": {
+              "wrenching": 1
+            }
+          },
+          "site": {
+            "key": "wheel",
+            "position": "near",
+            "provider": "classic_4x4_front_axle"
+          },
           "spin": true,
           "supportedBy": ["front_axle"]
         },
@@ -182340,6 +182377,18 @@
           "id": "front_wheel_far",
           "mirror": true,
           "part": "wheel_205r16",
+          "service": {
+            "durationSimSeconds": 30,
+            "mount": "hub_5x165",
+            "qualities": {
+              "wrenching": 1
+            }
+          },
+          "site": {
+            "key": "wheel",
+            "position": "far",
+            "provider": "classic_4x4_front_axle"
+          },
           "spin": true,
           "supportedBy": ["front_axle"]
         },
@@ -182348,6 +182397,18 @@
           "finish": "paint-sand",
           "id": "rear_wheel_near",
           "part": "wheel_205r16",
+          "service": {
+            "durationSimSeconds": 30,
+            "mount": "hub_5x165",
+            "qualities": {
+              "wrenching": 1
+            }
+          },
+          "site": {
+            "key": "wheel",
+            "position": "near",
+            "provider": "classic_4x4_rear_axle"
+          },
           "spin": true,
           "supportedBy": ["rear_axle"]
         },
@@ -182357,6 +182418,18 @@
           "id": "rear_wheel_far",
           "mirror": true,
           "part": "wheel_205r16",
+          "service": {
+            "durationSimSeconds": 30,
+            "mount": "hub_5x165",
+            "qualities": {
+              "wrenching": 1
+            }
+          },
+          "site": {
+            "key": "wheel",
+            "position": "far",
+            "provider": "classic_4x4_rear_axle"
+          },
           "spin": true,
           "supportedBy": ["rear_axle"]
         },
@@ -182800,6 +182873,18 @@
           "finish": "paint-silver",
           "id": "front_wheel_near",
           "part": "wheel_205_55r16",
+          "service": {
+            "durationSimSeconds": 30,
+            "mount": "hub_5x112",
+            "qualities": {
+              "wrenching": 1
+            }
+          },
+          "site": {
+            "key": "wheel",
+            "position": "near",
+            "provider": "front_strut"
+          },
           "spin": true,
           "supportedBy": ["front_strut_near"]
         },
@@ -182809,6 +182894,18 @@
           "id": "front_wheel_far",
           "mirror": true,
           "part": "wheel_205_55r16",
+          "service": {
+            "durationSimSeconds": 30,
+            "mount": "hub_5x112",
+            "qualities": {
+              "wrenching": 1
+            }
+          },
+          "site": {
+            "key": "wheel",
+            "position": "far",
+            "provider": "front_strut"
+          },
           "spin": true,
           "supportedBy": ["front_strut_far"]
         },
@@ -182849,6 +182946,18 @@
           "finish": "paint-silver",
           "id": "rear_wheel_near",
           "part": "wheel_205_55r16",
+          "service": {
+            "durationSimSeconds": 30,
+            "mount": "hub_5x112",
+            "qualities": {
+              "wrenching": 1
+            }
+          },
+          "site": {
+            "key": "wheel",
+            "position": "near",
+            "provider": "twist_beam"
+          },
           "spin": true,
           "supportedBy": ["rear_axle"]
         },
@@ -182858,6 +182967,18 @@
           "id": "rear_wheel_far",
           "mirror": true,
           "part": "wheel_205_55r16",
+          "service": {
+            "durationSimSeconds": 30,
+            "mount": "hub_5x112",
+            "qualities": {
+              "wrenching": 1
+            }
+          },
+          "site": {
+            "key": "wheel",
+            "position": "far",
+            "provider": "twist_beam"
+          },
           "spin": true,
           "supportedBy": ["rear_axle"]
         },

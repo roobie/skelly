@@ -29,6 +29,10 @@ local service(mount, durationSimSeconds, qualities={}) = {
 // only places parts, so it says which site and, on a pair, which side, but carries no site text.
 local site(provider, key) = { provider: provider, key: key };
 local sided(site, side) = if site == null then null else site + { position: side };
+// A wheel fits wherever its hub does, so a mount is named for the hub's bolt pattern, never for a vehicle.
+local wheelService(hub) = service(hub, 30, { wrenching: 1 });
+local carHub = 'hub_5x112';
+local fieldHub = 'hub_5x165';
 // A near-side fitting and its far-side twin, reflected across the centre plane. `0 - x` rather than `-x`
 // keeps a centred twin at 0: -0 doesn't survive a JSON round trip, so the admitted registry would differ.
 local pair(id, part, at, supportedBy, service=null, site=null) = [
@@ -53,7 +57,8 @@ local pileSize = vehicles.pileSize;
 // A portal axle gears down twice, at its differential and again in the drop box at each hub, and its final drive is
 // the product of the two.
 local portalAxle(id, name, finalDrive, capabilities=['structure']) = part(id, name, [12, 4], capabilities) + { vehicle+: { finalDrive: finalDrive } };
-local frontStrut = part('front_strut', 'Front strut', [4, 6], ['steered', 'structure']) + { vehicle+: { finalDrive: 4.1 } } + braked(900);
+local wheelSites(end) = { vehicle+: { sites: { wheel: { near: 'Near %s wheel' % end, far: 'Far %s wheel' % end } } } };
+local frontStrut = part('front_strut', 'Front strut', [4, 6], ['steered', 'structure']) + { vehicle+: { finalDrive: 4.1 } } + wheelSites('front') + braked(900);
 // A car axle's bar, as stiff at the wheels as a road car's.
 local carAntiRoll = { stiffnessNewtonsPerMetre: 20000, dampingNewtonSimSecondsPerMetre: 1000 };
 // One beam carries both wheels and rolls as they meet the ground; its springs sit inboard of the wheels, so a bar
@@ -125,8 +130,8 @@ local hatchback = [
   + pair('front_wing', 'hatchback_front_wing', origin, on(['shell']))
   + pair('tail_lamp', 'hatchback_tail_lamp', origin, on(['shell']))
   + pair('front_strut', 'hatchback_front_strut', origin, on(['shell']), service('hatchback_front_strut', 30, { wrenching: 1 }), site('hatchback_shell', 'front_strut'))
-  + rolling(pair('front_wheel', 'wheel_205_55r16', [-0.75, 0.316, 1.24], on(paired=['front_strut']), service('hatchback_wheel', 30, { wrenching: 1 }), site('hatchback_front_strut', 'wheel')))
-  + rolling(pair('rear_wheel', 'wheel_205_55r16', [-0.75, 0.316, -1.27], on(['rear_axle']), service('hatchback_wheel', 30, { wrenching: 1 }), site('hatchback_rear_axle', 'wheel')))
+  + rolling(pair('front_wheel', 'wheel_205_55r16', [-0.75, 0.316, 1.24], on(paired=['front_strut']), wheelService(carHub), site('hatchback_front_strut', 'wheel')))
+  + rolling(pair('rear_wheel', 'wheel_205_55r16', [-0.75, 0.316, -1.27], on(['rear_axle']), wheelService(carHub), site('hatchback_rear_axle', 'wheel')))
   + pair('front_seat', 'front_seat', [-0.37, 0.3, 0], on(['shell']))
   + pair('door_mirror', 'door_mirror', [-0.8675, 0.98, 0.66], on(['shell']))
   + headlamps(-0.56, 0.64, 1.95, ['shell'])
@@ -519,6 +524,9 @@ local classic4x4 = releasedFittings(classic4x4Sites, classic4x4Supports, 'paint-
 }, stowed={ spare_wheel: { wheel: 'wheel_205r16' } }, wayIn={
   front_seat_near: through('shell', 'front_door_near'),
   front_seat_far: through('shell', 'front_door_far'),
+}, work={
+  front_wheel: { service: wheelService(fieldHub), site: site('classic_4x4_front_axle', 'wheel') },
+  rear_wheel: { service: wheelService(fieldHub), site: site('classic_4x4_rear_axle', 'wheel') },
 });
 // The fuel tank hangs in its straps; the exhaust runs pipe to pipe from the engine, each section on the one before.
 local saloonSites = (import 'packages/skelly-assets/built/skelly.ground-vehicles/vehicles/saloon.placements.json').sites;
@@ -579,6 +587,9 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
   front_seat_near: through('shell', 'front_door_near'),
   front_seat_far: through('shell', 'front_door_far'),
   rear_bench: through('shell', 'rear_door_near'),
+}, work={
+  front_wheel: { service: wheelService(carHub), site: site('front_strut', 'wheel') },
+  rear_wheel: { service: wheelService(carHub), site: site('twist_beam', 'wheel') },
 });
 // The cab-over 4×4 is body-on-frame on two portal axles, with a transfer case of its own behind the gearbox. Its forward
 // air box sits between the rails under the cab floor; the jerry can's bracket hangs outboard of the rear door on the
@@ -1055,7 +1066,7 @@ local cabOverBeam(wheel, arch) = {
     part('car_headlamp', 'Headlamp unit', [2, 2], ['light', 'glazing'], 'A sealed lamp and its lens.'),
     part('battery_tray', 'Battery tray', [3, 2], ['structure'], 'A pressed steel shelf for a battery.'),
     part('pickup_battery_tray', 'Pickup battery tray', [4, 3], ['structure'], 'A heavy steel shelf for a battery.'),
-    part('wheel_205_55r16', 'Wheel 205/55 R16', [6, 6], ['wheel'], tyreVoice=voices.tyres.road) + tyred(tyres.road) + { vehicle+: { mount: 'hatchback_wheel' } },
+    part('wheel_205_55r16', 'Wheel 205/55 R16', [6, 6], ['wheel'], tyreVoice=voices.tyres.road) + tyred(tyres.road) + { vehicle+: { mount: carHub } },
     part('front_seat', 'Front seat', [5, 10], ['seat']),
     part('door_mirror', 'Door mirror', [2, 2], []),
     part('steering_wheel', 'Steering wheel', [4, 4], ['steering_control']),
@@ -1235,7 +1246,7 @@ local cabOverBeam(wheel, arch) = {
     part('taxi_front_door_band', 'Taxi front door band', pileSize, []),
     part('taxi_rear_door_band', 'Taxi rear door band', pileSize, []),
     // The beam joining the two trailing arms twists as they part, so it is the axle's anti-roll bar.
-    part('twist_beam', 'Twist beam axle', [12, 3], ['structure']) + { vehicle+: { antiRoll: carAntiRoll } } + braked(1300, 2800),
+    part('twist_beam', 'Twist beam axle', [12, 3], ['structure']) + { vehicle+: { antiRoll: carAntiRoll } } + wheelSites('rear') + braked(1300, 2800),
     part('wheel_235_75r15', 'Wheel 235/75 R15', [6, 6], ['wheel'], tyreVoice=voices.tyres.road) + tyred(tyres.allTerrain),
     part('light_tactical_vehicle_frame', 'Tactical vehicle frame', pileSize, ['structure']),
     part('light_tactical_vehicle_hull', 'Tactical vehicle hull', pileSize, ['structure', 'protection', 'storage']),
@@ -1363,8 +1374,8 @@ local cabOverBeam(wheel, arch) = {
     part('classic_4x4_front_shaft', '4×4 front prop shaft', [8, 1], []),
     part('classic_4x4_rear_shaft', '4×4 rear prop shaft', [8, 1], []),
     // Live axles at both ends, the front one also steering.
-    part('classic_4x4_front_axle', '4×4 front axle', [12, 3], ['steered', 'structure']) + liveAxle + braked(1800),
-    part('classic_4x4_rear_axle', '4×4 rear axle', [12, 3], ['structure']) + liveAxle + braked(1700, 3400),
+    part('classic_4x4_front_axle', '4×4 front axle', [12, 3], ['steered', 'structure']) + liveAxle + wheelSites('front') + braked(1800),
+    part('classic_4x4_rear_axle', '4×4 rear axle', [12, 3], ['structure']) + liveAxle + wheelSites('rear') + braked(1700, 3400),
     part('classic_4x4_front_spring', '4×4 front spring', [2, 4], []),
     part('classic_4x4_rear_spring', '4×4 rear spring', [2, 4], []),
     part('classic_4x4_radius_arm', '4×4 radius arm', [10, 2], ['structure']),
@@ -1384,7 +1395,7 @@ local cabOverBeam(wheel, arch) = {
     part('spare_wheel_wall_carrier_205r16', 'Spare wheel carrier', [3, 3], ['storage'])
     + { container: vehicles.stowageContainer(spareWheelCarrier) },
     part('tow_hitch', 'Tow hitch', [3, 2], []),
-    part('wheel_205r16', 'Wheel 205 R16', [6, 6], ['wheel'], tyreVoice=voices.tyres.road) + tyred(tyres.allTerrain),
+    part('wheel_205r16', 'Wheel 205 R16', [6, 6], ['wheel'], tyreVoice=voices.tyres.road) + tyred(tyres.allTerrain) + { vehicle+: { mount: fieldHub } },
     part('headlamp_sealed_beam', 'Sealed beam headlamp', [2, 2], ['light', 'glazing']),
     part('saloon_boot_lid', 'Saloon boot lid', pileSize, ['protection'], opening=opens.lid),
     part('saloon_front_bumper', 'Saloon front bumper', pileSize, ['protection']),

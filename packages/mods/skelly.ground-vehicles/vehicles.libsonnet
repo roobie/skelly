@@ -287,8 +287,13 @@ local siteName(id) =
   // How a body gets to a seat: through one opening of the fitting that owns it.
   through(owner, opening):: [{ owner: owner, opening: opening }],
   // `wayIn` is how a body gets to each seat, by site id or stem; a release places seats but not the way to them.
-  releasedFittings(sites, supports, finish, spins=[], stowed={}, drives={}, parts={}, stowedFill={}, wayIn={})::
+  // `work` is what a site stem lets a player do: `service` to fit and remove its part, and `site`, the part-provided
+  // site that names it, without its side.
+  releasedFittings(sites, supports, finish, spins=[], stowed={}, drives={}, parts={}, stowedFill={}, wayIn={}, work={})::
     local ids = std.set([site.id for site in sites]);
+    // Without this, an asset release that renames a site would drop its service unnoticed.
+    local unmatched = std.setDiff(std.objectFields(work), std.set([siteName(id).stem for id in ids]));
+    assert unmatched == [] : 'the release has no site for the work authored on: ' + std.join(', ', unmatched);
     [
       local name = siteName(site.id);
       local driveKey = if std.objectHas(drives, site.id) then site.id else name.stem;
@@ -310,6 +315,10 @@ local siteName(id) =
       + (if std.objectHas(stowedFill, name.stem) then { stowedFill: stowedFill[name.stem] } else {})
       + (if std.objectHas(drives, driveKey) then { drive: drives[driveKey] { from: own(drives[driveKey].from)[0] } } else {})
       + (if std.objectHas(wayIn, wayInKey) then { wayIn: wayIn[wayInKey] } else {})
+      + (if std.objectHas(work, name.stem) then {
+           service: work[name.stem].service,
+           site: work[name.stem].site + (if name.side == '' then {} else { position: std.substr(name.side, 1, std.length(name.side) - 1) }),
+         } else {})
       for site in sites
     ],
 }
