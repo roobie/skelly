@@ -24,6 +24,7 @@ import { cachedWearFit, type FitBody, type FittedPart, type WrappedPart } from '
 import { dollReference, ProfileRows, tessellate, WRAP_VERTEX_DECLARATIONS } from './crowdWrap.ts';
 import { frameAllowance, type RealClock } from './frameBudget.ts';
 import { patchHeightFog } from './heightFog.ts';
+import type { ItemStateLook } from './itemLook.ts';
 import { disposeItemStateMaterials } from './itemStateLook.ts';
 import type { ModelLibrary } from './models.ts';
 import { SHADOW_CROWD_LAYER } from './shadowFlags.ts';
@@ -266,7 +267,13 @@ export class CrowdWorn {
   private split(look: Drawn['look'], wrap: WrappedPart): Stepped<readonly BufferGeometry[]> {
     const { models, inventory } = this.wardrobe;
     const { model, hidden, slots, state } = look;
-    const fills = [state?.supply, ...slots.map((slot) => slot.state?.supply)];
+    const fill = (id: string | undefined, of: ItemStateLook | undefined) =>
+      id !== undefined &&
+      inventory.registry.models.get(id)?.itemPresentation?.supply.kind === 'fill' &&
+      typeof of?.supply === 'number'
+        ? of.supply
+        : undefined;
+    const fills = [fill(model, state), ...slots.map((slot) => fill(slot.model, slot.state))];
     const shape = [model, hidden, slots.map(({ state: _state, ...slot }) => slot), fills];
     const key = JSON.stringify([shape, wrap.local.elements, wrap.fit.size, wrap.fit.wrap]);
     return steppedOnce(this.splits, key, function* () {

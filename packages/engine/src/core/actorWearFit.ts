@@ -290,7 +290,7 @@ const COVER_SWEEPS = 24;
  * each sweep also takes back what a neighbour's raise made needless, which closes in on the raise with the smallest
  * sum of squares (Hildreth's method for a quadratic programme). The sweeps stop a little short of it, and the last
  * raise that makes up for that can still overshoot slightly. Only the sampled points are sure to be covered.
- * @internal
+ * @internal Exported for tests.
  */
 export const coverVoxels = function* (
   nodes: readonly WrapNode[],
