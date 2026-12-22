@@ -371,7 +371,7 @@ local pills(weight, least, parts, of) =
     {
       id: 'sheet_stack_stock',
       rolls: [2, 2],
-      entries: [item('sheet_metal', 3, count=[6, 15]), item('sheet_metal_small', 2, count=[4, 12]), nothing(1)],
+      entries: [item('sheet_metal', 6, count=[10, 15]), item('sheet_metal_small', 3, count=[7, 12]), nothing(1)],
     },
     {
       id: 'nail_crate_stock',

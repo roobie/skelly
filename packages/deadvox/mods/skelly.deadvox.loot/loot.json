@@ -1275,16 +1275,16 @@
     {
       "entries": [
         {
-          "count": [6, 15],
+          "count": [10, 15],
           "id": "sheet_metal",
           "item": "sheet_metal",
-          "weight": 3
+          "weight": 6
         },
         {
-          "count": [4, 12],
+          "count": [7, 12],
           "id": "sheet_metal_small",
           "item": "sheet_metal_small",
-          "weight": 2
+          "weight": 3
         },
         {
           "id": "nothing",

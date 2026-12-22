@@ -87,8 +87,8 @@ The fill asks more of its cells for small finds than for all its compound rows, 
 posts among them, but a seed need not place a small find in most cells: forcing a majority
 of all cells would mean cutting worthwhile compounds, and the quiet stops between raids come
 from the allocation anyway. See `test/holdoutFindAllocation.test.ts`. The rest row keeps
-occupants few. Each quiet stop rewards the visit with one find fitting its kind, not a
-promised tool. A wood lot need not have a saw left behind, but one found there should
+occupants few. A quiet stop may reward the visit with a find fitting its kind, and
+promises none, so searching it is a real question. A wood lot need not have a saw left behind, but one found there should
 almost always be for cutting wood. Holdout sets that mix separately from how often a saw
 turns up, so other scenarios need not share its scarcity. See
 `mods/skelly.deadvox.scenario.holdout/wood-lot.content.ts`, `loot`, and
