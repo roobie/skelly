@@ -72,64 +72,12 @@
         "S": {
           "facing": "s",
           "furniture": "shelf",
-          "items": [
-            {
-              "condition": 1,
-              "item": "exciter_brush_set"
-            },
-            {
-              "condition": 1,
-              "item": "governor_linkage"
-            },
-            {
-              "count": 2,
-              "item": "field_fuse"
-            }
-          ],
           "loot": "plant_spares"
         },
         "a": {
           "facing": "s",
           "furniture": "shelf",
-          "items": [
-            {
-              "count": 2,
-              "item": "aa_battery"
-            },
-            {
-              "count": 2,
-              "item": "copper_wire"
-            },
-            {
-              "count": 2,
-              "item": "small_spring"
-            },
-            {
-              "count": 1,
-              "item": "fastener_pack"
-            },
-            {
-              "count": 2,
-              "item": "scrap_metal"
-            },
-            {
-              "count": 2,
-              "item": "fuse"
-            },
-            {
-              "count": 1,
-              "item": "power_cable"
-            },
-            {
-              "condition": 1,
-              "item": "screwdriver"
-            },
-            {
-              "condition": 1,
-              "item": "adjustable_pliers"
-            }
-          ],
-          "loot": "building_tools"
+          "loot": "hardware_store_stock"
         },
         "c": {
           "furniture": "crate",

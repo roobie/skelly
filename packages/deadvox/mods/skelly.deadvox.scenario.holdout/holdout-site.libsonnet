@@ -107,7 +107,7 @@ local waves = (import 'holdout-waves.libsonnet')(start.startTimeGameTimeOfDay);
       // The shelter ask places the whole home compound, the plant with it.
       { kind: 'place', id: 'shelter', template: home.id, at: shelterAt, vehicles: [worn4x4] },
       {
-        kind: 'place', id: 'plant_stores', template: plant.stores.id, supplies: ['plant_spares'],
+        kind: 'place', id: 'plant_stores', template: plant.stores.id,
         distance: { from: 'shelter', curve: [[0, 0], [20, 2], [80, 2], [150, 0]] },
       },
       // The large sites take their whole cells before the fill draws the rest, in the order asked, and lean to the far
@@ -118,7 +118,7 @@ local waves = (import 'holdout-waves.libsonnet')(start.startTimeGameTimeOfDay);
       destinations.fill,
       roads.tracks(destinations.fill.id),
     ],
-    guarantee: { plant_spares: 1 },
+    guarantee: {},
     population: {
       authoredMarkers: true,
       roaming: [{ id: id, at: id, members: [3, 6] } for id in roamers],

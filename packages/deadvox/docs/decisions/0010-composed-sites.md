@@ -31,7 +31,7 @@ can express limits composition, and that limit is a growth path rather than a wa
 Incremental composition tolerates imperfect seeds because redundant affordances are
 cheaper to retune than per-seed correctness certificates. Where a scenario guarantees a
 supply, its source count is the hard rule; distance curves express preferences, which the
-engine samples without knowing what any band of them means. A scenario may leave a supply unguaranteed, as Holdout leaves building materials; see
+engine samples without knowing what any band of them means. A scenario may leave every supply unguaranteed, as Holdout does; see
 `packages/deadvox/docs/holdout.md`, "Supplies and progression". Do not introduce distance
 bands or route certificates as admission gates. See `packages/engine/src/core/composeLayout.ts`,
 `guaranteeIssues` and `composedSiteIssues`.
