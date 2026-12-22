@@ -20,21 +20,42 @@
 const MAX_ENTRIES = 512;
 // A request whose end event never comes, as across a navigation, would otherwise stay forever; the oldest goes first.
 const MAX_PENDING_URLS = 1024;
+const MAX_BURST_URLS = 3;
 
 /** @returns {PageTransportLog} */
 export const createPageTransportLog = () => {
   /** @type {Entry[]} */
   const entries = [];
   let evictedUrls = 0;
+  /** @param {Entry} entry */
+  const keep = (entry) => {
+    entries.push(entry);
+    if (entries.length > MAX_ENTRIES) {
+      entries.shift();
+    }
+  };
   /**
    * @param {string} page
    * @param {string} event
    * @param {Detail} [detail]
    */
-  const record = (page, event, detail = {}) => {
-    entries.push({ at: Date.now(), page, event, ...detail });
-    if (entries.length > MAX_ENTRIES) {
-      entries.shift();
+  const record = (page, event, detail = {}) => keep({ at: Date.now(), page, event, ...detail });
+  /** @type {(Entry & { count: number, urls: string[] }) | undefined} */
+  let burst;
+  // A reload or navigation cancels every load under way, hundreds at once, which as one entry each would push out the
+  // events that led to it.
+  /**
+   * @param {string} page
+   * @param {string | undefined} url
+   */
+  const recordCancelledLoad = (page, url) => {
+    if (burst === undefined || burst !== entries.at(-1) || burst.page !== page) {
+      burst = { at: Date.now(), page, event: 'loads-cancelled', count: 0, urls: [] };
+      keep(burst);
+    }
+    burst.count += 1;
+    if (url !== undefined && burst.urls.length < MAX_BURST_URLS) {
+      burst.urls.push(url);
     }
   };
 
@@ -47,13 +68,14 @@ export const createPageTransportLog = () => {
     });
     page.on('domcontentloaded', () => record(label, 'domcontentloaded'));
     page.on('load', () => record(label, 'load'));
-    page.on('requestfailed', (request) =>
-      record(label, 'request-failed', {
-        url: request.url(),
-        type: request.resourceType(),
-        failure: request.failure()?.errorText,
-      }),
-    );
+    // Only Playwright reports the loads of the page's workers, which the protocol session below does not see. The
+    // cancelled ones are left to that session's counted entry.
+    page.on('requestfailed', (request) => {
+      const failure = request.failure()?.errorText;
+      if (failure !== 'net::ERR_ABORTED') {
+        record(label, 'request-failed', { url: request.url(), type: request.resourceType(), failure });
+      }
+    });
     // Playwright reports a socket when its handshake is sent, before the server answers; the protocol's handshake
     // response below is what shows it opened.
     page.on('websocket', (socket) => {
@@ -92,9 +114,14 @@ export const createPageTransportLog = () => {
     );
     cdp.on('Network.requestWillBeSent', ({ requestId, request }) => remember(requestId, request.url));
     cdp.on('Network.loadingFinished', ({ requestId }) => forget(requestId));
-    cdp.on('Network.loadingFailed', ({ requestId, type, errorText, canceled, blockedReason }) =>
-      record(label, 'loading-failed', { url: forget(requestId), type, errorText, canceled, blockedReason }),
-    );
+    cdp.on('Network.loadingFailed', ({ requestId, type, errorText, canceled, blockedReason }) => {
+      const url = forget(requestId);
+      if (canceled) {
+        recordCancelledLoad(label, url);
+      } else {
+        record(label, 'loading-failed', { url, type, errorText, blockedReason });
+      }
+    });
     cdp.on('Network.webSocketCreated', ({ requestId, url }) => remember(requestId, url));
     cdp.on('Network.webSocketHandshakeResponseReceived', ({ requestId, response }) =>
       record(label, 'websocket-open', { url: urls.get(requestId), status: response.status }),

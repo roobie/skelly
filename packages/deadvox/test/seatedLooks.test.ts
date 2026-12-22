@@ -11,6 +11,8 @@ import { withReusedBuilds } from './bundledContentReuse.ts';
 import { quietMesherSource } from './fixtures/quietMesherSource.ts';
 
 const SETTLE_FRAMES = 30;
+/** Frames enough for a door's handling and swing to finish. */
+const SWING_FRAMES = 180;
 const LOOK = 'skelly.deadvox.scenario.';
 
 /**
@@ -113,11 +115,14 @@ describe('the seated entry and exit looks, as their start links open them', () =
     expect(look.admission(), 'with the kit taken out').toBe('admitted');
   });
 
-  it('admits a driver seat from the start, and leaves no room beside the door to get out onto', () => {
+  it('admits a driver seat from the start by a wall, and gets the driver out by a tap and a hold', () => {
     const look = openLook('seated-exit-blocked-look');
 
     expect(look.admission()).toBe('admitted');
     expect(look.session.seat.enter(look.vehicleId, look.seat)).toBeUndefined();
-    expect(look.session.seat.leave()).toBe('noRoom');
+    expect(look.session.seat.leave(), 'the only door to use is shut').toBe('doorShut');
+    expect(look.session.seat.door()).toBe('operating');
+    look.run(SWING_FRAMES);
+    expect(look.session.seat.leave()).toBe('left');
   });
 });

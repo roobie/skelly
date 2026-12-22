@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { atan2Of, sinCosOf } from '../src/debug/driveSpike/exactTrig.ts';
+import { atan2Of, sinCosOf } from '../src/core/exactTrig.ts';
 
 /** Exact trigonometry is only worth having if it is the same function the engine approximates, so compare to it. */
 const TOLERANCE = 1e-14;

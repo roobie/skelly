@@ -37,7 +37,7 @@ The sound pipeline plays recorded or rendered one-shots and loops of them; see
   mapping is pure, so its contracts are tested without a browser.
 - **A tyre is heard by the slip its force follows, or by none.** The drive spike fills the state from the
   driveline's engine speed and from the slip each contact model states for its wheels
-  (`packages/deadvox/src/debug/driveSpike/driveInput.ts`, `WheelPose`), which is the tyre model's own measure
+  (`packages/engine/src/core/vehicleDriveInput.ts`, `WheelPose`), which is the tyre model's own measure
   (`packages/engine/src/core/vehicleTyres.ts`, `tyreSlip`), so the voice and the force answer to one slip. A model
   with no tyre to slip, or one that leaves grip to the solver, states none and is heard gripping: a slip guessed
   from the car's motion and the pedals was the alternative, and it squeals for a tyre the model does not have and

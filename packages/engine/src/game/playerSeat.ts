@@ -28,6 +28,8 @@ export interface PlayerSeatOptions {
   readonly solidExceptVehicle: (vehicleId: number, x: number, y: number, z: number) => boolean;
   /** Whether the part is being opened or shut, which the part's own operation owner knows. */
   readonly operating: (vehicleId: number, fittingId: string) => boolean;
+  /** Whether the shut part would swing open now, which the same owner judges. */
+  readonly opens: (vehicleId: number, fittingId: string) => boolean;
   /** Where each part of the build that is still swinging has reached. */
   readonly swingClocks: (vehicleId: number) => ReadonlyMap<string, number>;
   /** How far out from an opening a body may step to stand, in metres: the reach of an arm. */
@@ -40,6 +42,16 @@ const STEP_OUT_BLOCKS = 0.25;
 interface Box {
   readonly min: Vec3;
   readonly max: Vec3;
+}
+
+/**
+ * What getting out by the way to seat `fittingId` comes to: the spot to stand on, in blocks, or why not. It is `usable`
+ * when it is the way to use: it can be passed now, or will once its doors have swung.
+ */
+interface WayOut {
+  readonly fittingId: string;
+  readonly usable: boolean;
+  readonly outcome: Vec3 | Exclude<LeaveOutcome, 'left'>;
 }
 
 /** A body box's horizontal footprint at `x`, `z` clears `box`, in blocks. */
@@ -74,6 +86,40 @@ export function* clearOf(
       yield [x, z];
     } else if (clear) {
       return;
+    }
+  }
+}
+
+/** Each spot stepping out from the route's opening by its sides, in blocks, as `boxes`, the build's, leave room. */
+function* stepsOut(
+  body: Body,
+  route: SeatRoute,
+  boxes: readonly Box[],
+  { blockSize: s, stepMetres }: { readonly blockSize: number; readonly stepMetres: number },
+): Generator<readonly [number, number]> {
+  const centre = route.centre.map((value) => value / s) as Vec3;
+  // A body emerges within a step of the opening's outer face, counted from the opening itself and not from where the
+  // build ends, so a fitting that projects far past the opening is not stepped around. From an opening facing up or down
+  // the body crosses the build to its edge before that step.
+  const faces = route.overOrUnder
+    ? boxes.flatMap(boxCorners)
+    : boxCorners(route.passage).map((corner) => corner.map((v) => v / s) as Vec3);
+  const sides = route.sides
+    .map((side) => {
+      const outwardOf = ([x, , z]: Readonly<Vec3>): number =>
+        (x - centre[0]) * side.outward[0] + (z - centre[2]) * side.outward[2];
+      return { ...side, depth: Math.max(0, ...faces.map(outwardOf)) };
+    })
+    // The nearest edge first, where there is a choice.
+    .sort((a, b) => a.depth - b.depth);
+  for (const { outward, span, halfSpan, depth } of sides) {
+    const limit = depth + 2 * Math.max(body.halfWidth, body.halfDepth ?? body.halfWidth) + stepMetres / s;
+    // The middle of the opening first, then each way along it a step at a time, as far as the opening goes.
+    for (let along = 0; along <= halfSpan / s; along += STEP_OUT_BLOCKS) {
+      for (const offset of along === 0 ? [0] : [along, -along]) {
+        const from: Vec3 = [centre[0] + span[0] * offset, 0, centre[2] + span[2] * offset];
+        yield* clearOf(body, { from, direction: outward }, boxes, limit);
+      }
     }
   }
 }
@@ -143,16 +189,19 @@ export class PlayerSeat {
   }
 
   /**
-   * The parts a seated body's door gesture acts on together: the shut closures of the opening nearest the seat that is
-   * not open, or with all open those of the outermost. None where the way in has no door or is not whole.
+   * The parts a seated body's door gesture acts on together, on the way `leave` would take: the shut closures of the
+   * opening nearest the seat that is not open, or with all open those of the outermost. None where that way has no door
+   * or is not whole.
    */
-  doorParts(): readonly string[] {
+  doorParts(body: Body): readonly string[] {
     const { seat } = this;
-    if (!seat) {
+    const at = seat && this.placeOf(seat);
+    if (!(seat && at)) {
       return [];
     }
     const { registry, vehicles, blockSize } = this.options;
-    const route = seatRoute(registry, vehicles, blockSize, seat);
+    const { fittingId } = this.wayOut(body, seat, at);
+    const route = seatRoute(registry, vehicles, blockSize, { vehicleId: seat.vehicleId, fittingId });
     if (typeof route === 'string') {
       return [];
     }
@@ -164,9 +213,9 @@ export class PlayerSeat {
   }
 
   /**
-   * Stands `body` in free ground beside the seat's build, through the openings of the route from the seat, and ends the
-   * seat. A body gets out where it got in, so it is refused while that way is not open and clear, and while no such
-   * ground can be reached through it, so a body never gets out into a wall or by another side of the build.
+   * Stands `body` in free ground beside the seat's build, through the openings of the way out, and ends the seat. It is
+   * refused while that way is not open and clear, and while no such ground can be reached through it, so a body never
+   * gets out into a wall or by a side of the build no opening faces.
    */
   leave(body: Body): LeaveOutcome {
     const { seat } = this;
@@ -175,17 +224,13 @@ export class PlayerSeat {
       this.end();
       return 'left';
     }
-    const route = this.routeTo(seat);
-    if (typeof route === 'string') {
-      return route === 'noSeat' ? 'noDoor' : route;
+    const { outcome } = this.wayOut(body, seat, at);
+    if (typeof outcome === 'string') {
+      return outcome;
     }
-    const spot = this.exitSpot(body, seat, at, route);
-    if (!spot) {
-      return 'noRoom';
-    }
-    body.pos[0] = spot[0];
-    body.pos[1] = spot[1];
-    body.pos[2] = spot[2];
+    body.pos[0] = outcome[0];
+    body.pos[1] = outcome[1];
+    body.pos[2] = outcome[2];
     body.vel[0] = 0;
     body.vel[1] = 0;
     body.vel[2] = 0;
@@ -262,6 +307,77 @@ export class PlayerSeat {
     return route;
   }
 
+  /**
+   * The way a seated body gets out by: the driver's own while it can be used, otherwise the nearest other door of the
+   * cab that can. With none, the driver's own, whose reason the body is told.
+   */
+  private wayOut(body: Body, seat: VehicleSeat, at: SeatPlace): WayOut {
+    const own = this.tryWay(body, seat, at, seat.fittingId);
+    if (own.usable) {
+      return own;
+    }
+    for (const fittingId of this.otherCabWays(seat, at)) {
+      const way = this.tryWay(body, seat, at, fittingId);
+      if (way.usable) {
+        return way;
+      }
+    }
+    return own;
+  }
+
+  /**
+   * The other seats of the cab whose ways in are whole, nearest the occupied seat first: a way belongs to the cab when
+   * the part that holds its outermost opening holds the driver's too, which a roof hatch and a rear ramp do not share.
+   */
+  private otherCabWays(seat: VehicleSeat, at: SeatPlace): readonly string[] {
+    const { registry, vehicles, blockSize } = this.options;
+    const { vehicleId } = seat;
+    const { fittings } = vehicles.get(vehicleId)!;
+    const cab = fittings.find(({ id }) => id === seat.fittingId)!.wayIn?.[0]?.owner;
+    const hips = this.hipsInWorld(seat, at);
+    return fittings
+      .filter(({ id, wayIn }) => cab !== undefined && id !== seat.fittingId && wayIn?.[0]?.owner === cab)
+      .flatMap(({ id }) => {
+        const route = seatRoute(registry, vehicles, blockSize, { vehicleId, fittingId: id });
+        return typeof route === 'string'
+          ? []
+          : [{ id, away: Math.hypot(...hips.map((value, axis) => route.centre[axis]! - value)) }];
+      })
+      .sort((a, b) => a.away - b.away)
+      .map(({ id }) => id);
+  }
+
+  /** What getting out by the way to seat `fittingId` of the occupied build comes to. */
+  private tryWay(body: Body, seat: VehicleSeat, at: SeatPlace, fittingId: string): WayOut {
+    const way = { vehicleId: seat.vehicleId, fittingId };
+    const route = this.routeTo(way);
+    if (typeof route === 'string') {
+      // A door that is only shut, or still swinging, is waited for and never a reason to go elsewhere.
+      const usable = route === 'doorMoving' || (route === 'doorShut' && this.wouldOpen(way));
+      return { fittingId, usable, outcome: route === 'noSeat' ? 'noDoor' : route };
+    }
+    const spot = this.exitSpot(body, seat, at, route);
+    return { fittingId, usable: spot !== undefined, outcome: spot ?? 'noRoom' };
+  }
+
+  /** Whether every part still shutting the way to a seat would swing open now. */
+  private wouldOpen({ vehicleId, fittingId }: VehicleSeat): boolean {
+    const { registry, vehicles, blockSize, operating, opens } = this.options;
+    const route = seatRoute(registry, vehicles, blockSize, { vehicleId, fittingId });
+    const { fittings } = vehicles.get(vehicleId)!;
+    return (
+      typeof route !== 'string' &&
+      route.openings
+        .flatMap(({ closures }) => closures)
+        .every(
+          (closure) =>
+            fittings.find(({ id }) => id === closure)?.open === true ||
+            operating(vehicleId, closure) ||
+            opens(vehicleId, closure),
+        )
+    );
+  }
+
   private placeOf(seat: VehicleSeat): SeatPlace | undefined {
     const { registry, vehicles } = this.options;
     if (this.place?.revision !== vehicles.revision) {
@@ -312,28 +428,10 @@ export class PlayerSeat {
       }
       return undefined;
     };
-    const centre = route.centre.map((value) => value / s) as Vec3;
-    // A body emerges within a step of the opening's outer face, counted from the opening itself and not from where the
-    // build ends, so a fitting that projects far past the opening is not stepped around. A hatch is in the roof, so
-    // the body crosses the roof to the build's edge before that step.
-    const outwardOf = ([x, , z]: Readonly<Vec3>): number =>
-      (x - centre[0]) * route.outward[0] + (z - centre[2]) * route.outward[2];
-    const faces = route.openings[0]?.hatch
-      ? boxes.flatMap(boxCorners)
-      : boxCorners(route.passage).map((corner) => corner.map((v) => v / s) as Vec3);
-    const depth = Math.max(0, ...faces.map(outwardOf));
-    const limit = depth + 2 * Math.max(body.halfWidth, body.halfDepth ?? body.halfWidth) + stepMetres / s;
-    const halfSpan = route.halfSpan / s;
-    // The middle of the opening first, then each way along it a step at a time, as far as the opening goes.
-    for (let along = 0; along <= halfSpan; along += STEP_OUT_BLOCKS) {
-      for (const offset of along === 0 ? [0] : [along, -along]) {
-        const from: Vec3 = [centre[0] + route.span[0] * offset, 0, centre[2] + route.span[2] * offset];
-        for (const step of clearOf(body, { from, direction: route.outward }, boxes, limit)) {
-          const spot = footing(step);
-          if (spot) {
-            return spot;
-          }
-        }
+    for (const step of stepsOut(body, route, boxes, { blockSize: s, stepMetres })) {
+      const spot = footing(step);
+      if (spot) {
+        return spot;
       }
     }
     return undefined;

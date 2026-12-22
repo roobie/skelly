@@ -1,6 +1,7 @@
 /**
- * Angles for the drive spike's simulated state, built only from `+ - * /`, `Math.sqrt` and exact operations (`abs`,
- * `min`, `max`, `round`), which every engine rounds the same way, so a replay agrees across engines; see `docs/decisions/0008-deterministic-world.md`, "Decision".
+ * Angles for a vehicle's simulated state, built only from `+ - * /`, `Math.sqrt` and exact operations (`abs`,
+ * `min`, `max`, `round`), which every engine rounds the same way, so a replay agrees across engines; see
+ * `packages/deadvox/docs/decisions/0008-deterministic-world.md`, "Decision".
  * Series are summed to a fixed term count, so no result depends on a data-driven loop exit.
  */
 

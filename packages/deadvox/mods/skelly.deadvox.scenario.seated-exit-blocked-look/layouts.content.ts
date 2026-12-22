@@ -1,5 +1,6 @@
-// A 4x4 on open ground facing north, which puts its driver's seat and door on its lower-z side, and the player on
-// foot outside that door.
+// A 4x4 facing north, which puts its driver's seat and door on its lower-z side, with a wall too close beside that
+// door to get out onto, so the far door is the way out. No body fits between them beside the seat, so the player starts
+// at the wall's end. The seat is below a standing eye, which a start cannot tilt down, so the start faces it level.
 const ground = 20.5;
 const top = ground + 0.5;
 
@@ -25,8 +26,8 @@ export default {
         },
       ],
       actors: [],
-      // Facing the driver's door, within reach of the seat.
-      player: { position: [1.4, top, 10.8], bearing: 180 },
+      // Facing the driver's seat through its open door, within reach, clear of the cells the 4x4 stands in.
+      player: { position: [1.4, top, 10.6], bearing: 237 },
     },
   ],
 };

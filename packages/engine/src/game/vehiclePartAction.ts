@@ -6,7 +6,7 @@ import type { HandlingQueue } from '../core/handling.ts';
 import type { Inventory } from '../core/inventory.ts';
 import { bodyOverlapsBlock } from '../core/physics.ts';
 import type { VehicleInstances } from '../core/vehicleInstances.ts';
-import { vehicleOpeningPlan } from '../core/vehicleOpening.ts';
+import { type VehicleOpeningPlan, vehicleOpeningPlan } from '../core/vehicleOpening.ts';
 import type { VehicleParts } from '../core/vehicleParts.ts';
 import { vehiclePartCellsAt, vehiclePartSwing } from '../core/vehicleProjection.ts';
 import { type DoorActionOptions, heardSwing } from './doorAction.ts';
@@ -48,55 +48,66 @@ const centreOf = (boxes: readonly ModelBox[]): Vec3 =>
     (axis) => (Math.min(...boxes.map(({ min }) => min[axis]!)) + Math.max(...boxes.map(({ max }) => max[axis]!))) / 2,
   ) as Vec3;
 
+/** What decides whether a part can swing. */
+export type VehiclePartWorld = Pick<
+  VehiclePartActionOptions,
+  'inventory' | 'blockSize' | 'solidExceptVehicle' | 'player' | 'others'
+>;
+
+type VehiclePartVerdict =
+  | Extract<VehicleOpeningPlan, { readonly ok: true }>
+  | { readonly ok: false; readonly reason: string; readonly struck: boolean };
+
 /**
- * Opens or shuts one vehicle part once its handling is done, replanning it as the router did, so a part that left or
- * fell out of reach meanwhile refuses. Opening sweeps the swing and refuses on anything it meets; shutting refuses
- * while a body stands where the shut part goes, as a building's door does.
+ * Whether the part can be opened or shut as things stand, or why not; `struck` when something is where it would go.
+ * The one answer the operation acts on and a seated driver's choice of door asks. Opening sweeps the swing and refuses
+ * on anything it meets; shutting refuses while a body stands where the shut part goes, as a building's door does.
  */
-export const registerVehiclePartAction = ({
-  queue,
-  inventory,
-  parts,
-  blockSize,
-  solidExceptVehicle,
-  player,
-  others,
-  playWorldSound,
-}: VehiclePartActionOptions): void => {
-  const inTheWay = (vehicleId: number, fittingId: string, opening: boolean): 'player' | 'other' | undefined => {
-    const { registry, vehicles } = inventory;
-    const cells = opening
-      ? vehiclePartSwing(registry, vehicles, blockSize, { vehicleId, fittingId })
-      : vehiclePartCellsAt(registry, vehicles, blockSize, { vehicleId, fittingId, clock: 0 });
-    const body = bodyInTheWay(
-      (standing) => cells.some((cell) => bodyOverlapsBlock(standing, cell)),
-      player(),
-      others(),
-    );
-    const struck = opening && cells.some(([x, y, z]) => solidExceptVehicle(vehicleId, x, y, z));
-    return body ?? (struck ? 'other' : undefined);
-  };
+export const judgeVehiclePart = (
+  { inventory, blockSize, solidExceptVehicle, player, others }: VehiclePartWorld,
+  vehicleId: number,
+  fittingId: string,
+): VehiclePartVerdict => {
+  const plan = vehicleOpeningPlan(inventory, vehicleId, fittingId);
+  if (!plan.ok) {
+    return { ...plan, struck: false };
+  }
+  const { registry, vehicles } = inventory;
+  const cells = plan.opening
+    ? vehiclePartSwing(registry, vehicles, blockSize, { vehicleId, fittingId })
+    : vehiclePartCellsAt(registry, vehicles, blockSize, { vehicleId, fittingId, clock: 0 });
+  const body = bodyInTheWay((standing) => cells.some((cell) => bodyOverlapsBlock(standing, cell)), player(), others());
+  const met = plan.opening && cells.some(([x, y, z]) => solidExceptVehicle(vehicleId, x, y, z));
+  const blocker = body ?? (met ? 'other' : undefined);
+  return blocker ? { ok: false, reason: actionText(registry).vehicleParts.inTheWay[blocker], struck: true } : plan;
+};
+
+/**
+ * Opens or shuts one vehicle part once its handling is done, judging it again, so a part that left, fell out of reach
+ * or was blocked meanwhile refuses.
+ */
+export const registerVehiclePartAction = (options: VehiclePartActionOptions): void => {
+  const { queue, inventory, parts, playWorldSound } = options;
   queue.registerAction(VEHICLE_PART_ACTION, (params) => {
     const { vehicleId, fittingId } = params;
     if (typeof vehicleId !== 'number' || !Number.isSafeInteger(vehicleId) || typeof fittingId !== 'string') {
       throw new Error('Invalid vehicle part target');
     }
-    const plan = vehicleOpeningPlan(inventory, vehicleId, fittingId);
-    if (!plan.ok) {
-      return plan.reason;
+    const verdict = judgeVehiclePart(options, vehicleId, fittingId);
+    if (!(verdict.ok || verdict.struck)) {
+      return verdict.reason;
     }
     // Heard where the part stands before it moves.
     const at = centreOf(parts.partsOf(vehicleId).find((part) => part.fittingId === fittingId)!.boxes);
-    const blocker = inTheWay(vehicleId, fittingId, plan.opening);
-    if (blocker) {
-      return heardSwing(playWorldSound, at, { refusal: actionText(inventory.registry).vehicleParts.inTheWay[blocker] });
+    if (!verdict.ok) {
+      return heardSwing(playWorldSound, at, { refusal: verdict.reason });
     }
     inventory.vehicles.swingOpen(
       inventory.registry,
       vehicleId,
-      { fittingId, open: plan.opening },
+      { fittingId, open: verdict.opening },
       inventory.simTimestamp(),
     );
-    return heardSwing(playWorldSound, at, { sound: plan.sound });
+    return heardSwing(playWorldSound, at, { sound: verdict.sound });
   });
 };

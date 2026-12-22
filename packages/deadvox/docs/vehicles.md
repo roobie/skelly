@@ -380,11 +380,13 @@ second lacks a fitting its opening is bound to, and the third names no way in
 (`packages/skelly-assets/docs/decisions/0028-vehicle-openings.md`; `packages/engine/src/core/vehicleRoute.ts`,
 `seatRoute`). The links belong to the site, so a refit keeps them and a save carries them.
 
-Getting in, the door gesture from the seat and getting out all read that one route, so they cannot disagree. Every part
-that shuts an opening must be settled open, not opening or closing, because a door's state flips when its handling
-finishes while the panel still swings. The whole authored volume must be clear of every fitted part and stowed kit,
-posed by its real swing, and of the world outside. Nothing is exempt, because the asset build proves that only the
-shut closure stands in the volume. No body size is judged against it: the volume says only what is clear.
+Getting in takes the driver's own route. The door gesture from the seat and getting out share one choice among the
+cab's routes, so a tap cannot open one door and a hold ask for another. One rule says whether any route can be passed,
+so the way in and the way out cannot disagree about it. Every part that shuts an opening must be settled open, not
+opening or closing, because a door's state flips when its handling finishes while the panel still swings. The whole
+authored volume must be clear of every fitted part and stowed kit, posed by its real swing, and of the world outside.
+Nothing is exempt, because the asset build proves that only the shut closure stands in the volume. No body size is
+judged against it: the volume says only what is clear.
 
 Getting in is one question with three answers (not a driver's seat, admitted, or refused for a reason), so the hint,
 the held choices and the command itself cannot disagree, and the command asks again as it acts
@@ -392,14 +394,20 @@ the held choices and the command itself cannot disagree, and the command asks ag
 the build, or a long build would seat a player standing at its far end. It needs the player on the side the outermost
 opening leaves by, or a body at the far window would be seated through the car.
 
-Getting out stands the body on free floor outside that same opening, searching along its span, and is refused with one
-reason when none can be seen from the seat, so a body never gets out into a wall or by the far side, front or rear of
-the build. A hatch names the way the body steps off the roof, and the search crosses the roof to the build's edge
-first. For a door the search is counted from the opening, not from where the build ends. It walks one run of free
-ground out from there: a body never steps over a part that projects beyond the opening to the ground behind it. A
-standing build blocks whole cells, which reach past its boxes wherever it stopped off the block grid or turned, so the
-search goes on past the first spot clear of the boxes, and only ground other than the build counts as floor: otherwise
-a driver who stopped anywhere but on the grid could not get out, or got out onto the build's roof.
+A driver stopped against a wall, or lying on their own door, would be stuck for good with only that door, so another
+door of the cab serves when it cannot. A door that is only shut is still the driver's: opening it costs a tap, and a
+tap that went elsewhere would surprise. The cab is the part that holds the driver's doorway, so nobody crosses into a
+troop bay to reach its ramp. Squeezing past a shut door, kicking out glass and moving between seats are not offered.
+
+A body gets out only onto free floor seen from the seat past nothing but the build, so it never gets out through a
+wall. Which way it goes follows where the opening faces where the build stands, not where it was authored to face,
+since a build can come to rest on any side. An opening facing up is climbed out of and one facing down dropped out of,
+so the search crosses the build to its edge first; one facing down on the ground has no clear volume, so it keeps the
+body in by itself. From an opening facing sideways the search is counted from the opening, not from where the build
+ends, and walks one run of free ground: a body never steps over a part that projects beyond the opening to the ground
+behind it. A standing build blocks whole cells, which reach past its boxes wherever it stopped off the block grid or
+turned, so only ground other than the build counts as floor: otherwise a driver who stopped anywhere but on the grid
+could not get out, or got out onto the build's roof.
 
 ### Opening parts
 

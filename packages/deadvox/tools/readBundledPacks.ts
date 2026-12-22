@@ -6,6 +6,7 @@ import { type ActorFigureFiles, type Registry, readActorFigureFiles } from '@ske
 import {
   admitPacks,
   compareCodeUnits,
+  createPackAdmission,
   logicalKey,
   type PackFileEntry,
   type PackInput,
@@ -263,8 +264,8 @@ const CONTENT_PACKS_DEFINE = '__SKELLY_CONTENT_PACKS__';
 const OPT_IN_PACKS_DEFINE = '__SKELLY_OPT_IN_PACKS__';
 const FILE_HASHES_DEFINE = '__SKELLY_FILE_HASHES__';
 
-const admitted = (inputs: readonly PackInput[]): PackInput[] => {
-  const { packs, issues } = admitPacks(inputs);
+const admitted = (inputs: readonly PackInput[], admit = admitPacks): PackInput[] => {
+  const { packs, issues } = admit(inputs);
   if (issues.length > 0) {
     throw new Error(JSON.stringify(issues));
   }
@@ -282,12 +283,13 @@ const identities = (packs: readonly PackInput[]) =>
 
 /** Alternative opt-ins need not coexist; validate each selectable closure with the defaults. */
 export const admittedSelections = (inputs: readonly PackInput[], entryPack: string): PackInput[][] => {
-  const defaults = admitted(selectFolderClosure([entryPack], inputs, []));
+  const admit = createPackAdmission();
+  const defaults = admitted(selectFolderClosure([entryPack], inputs, []), admit);
   return [
     defaults,
     ...inputs
       .filter(({ manifest }) => manifest.optIn)
-      .map((pack) => admitted(optInSelection(inputs, defaults, pack.manifest.id))),
+      .map((pack) => admitted(optInSelection(inputs, defaults, pack.manifest.id), admit)),
   ];
 };
 

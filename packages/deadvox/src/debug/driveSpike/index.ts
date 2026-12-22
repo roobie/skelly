@@ -1,4 +1,5 @@
 import { createExitKey, DRIVE_KEYS, DriveControls, type DriveKeys, EXIT_ACTION } from '@skelly/engine/input';
+import { atan2Of } from '@skelly/engine/math';
 import { getBuildRevision } from '@skelly/engine/packs';
 import { seatRefusalText } from '@skelly/engine/session';
 import { playerTuning } from '@skelly/engine/sim';
@@ -10,6 +11,7 @@ import {
   type DriveReading,
   driverSeatOf,
   NEUTRAL_GEAR,
+  type ParkedPlacement,
   REVERSE_GEAR,
   type VehicleInstance,
   vehicleName,
@@ -21,14 +23,7 @@ import type { Vector3 } from 'three';
 import * as rapier from '../../core/rapier.ts';
 import { skyRendererIdentity } from '../skyRouteObserver.ts';
 import { carryOf } from './carDrawing.ts';
-import {
-  type CarModel,
-  carModelOf,
-  type ParkedPlacement,
-  parkedPlacementOf,
-  pedalReadingOf,
-  pivotsCentre,
-} from './carModel.ts';
+import { type CarModel, carModelOf, parkedPlacementOf, pedalReadingOf, pivotsCentre } from './carModel.ts';
 import { CarRest } from './carRest.ts';
 import { CONTACT_MODEL_NAMES, CONTACT_MODELS, type ContactModelName } from './contactModels.ts';
 import { DRIVE_CAMERA_MODES, DriveCamera, driverEyeOf, pedalsVantage } from './driveCamera.ts';
@@ -36,7 +31,6 @@ import { PARKED_INPUT } from './driveInput.ts';
 import { createDriverRoute } from './driverRoute.ts';
 import { driverSeatAt } from './driverSeat.ts';
 import { drivesTakenCar } from './drivesCar.ts';
-import { atan2Of } from './exactTrig.ts';
 import { finishOf, LAP_LIFT_METRES, type Lap, lapJson, parseLap, storedLap, storeLap } from './lap.ts';
 import { LookAheadCircles } from './lookAhead.ts';
 import { PerfRecorder, perfReportJson, rampLengthsOf } from './perfRecorder.ts';
@@ -246,11 +240,11 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
     }
   };
 
-  /** Hands the simulation `car`'s build where `steps` more steps have left the car in `spike`. */
-  const carry = (spike: SpikeWorld, car: TakenCar, steps: number): void => {
+  /** Hands the simulation `car`'s build where the car is in `spike`, or where it came to rest. */
+  const carry = (spike: SpikeWorld, car: TakenCar): void => {
     const pose = spike.carPose();
     if (pose) {
-      carryBuild(car.id, rest.carried(car.parked, pose, steps));
+      carryBuild(car.id, rest.carried(car.parked, pose));
     }
   };
 
@@ -296,7 +290,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
   /** What follows the car starts over from wherever the car has been set down, the simulation's build with it. */
   const followAfresh = (spike: SpikeWorld, car: TakenCar): void => {
     rest.clear();
-    carry(spike, car, 0);
+    carry(spike, car);
     trail.clear();
     controls.reset();
     camera.snap();
@@ -357,6 +351,12 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       spike.driveInput = nextInput(spike);
       if (recorder.kind === 'recording') {
         recorder.steps.push(spike.driveInput);
+      }
+    };
+    spike.afterStep = () => {
+      const pose = spike.carPose();
+      if (taken && pose) {
+        rest.step(spike.driveInput, taken.model, pose);
       }
     };
     return spike;
@@ -774,7 +774,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       perf?.begin(startedRealMs);
       const steps = world.advance(hooks.sim.time);
       if (taken && steps > 0) {
-        carry(world, taken, steps);
+        carry(world, taken);
       }
       if (taken && source) {
         draw(world, taken, simSeconds);

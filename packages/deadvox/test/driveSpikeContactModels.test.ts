@@ -1,13 +1,18 @@
 import { readFileSync } from 'node:fs';
 import { DriveControls } from '@skelly/engine/input';
+import { sinCosOf } from '@skelly/engine/math';
 import { simSeconds } from '@skelly/engine/sim';
 import {
+  axlesOf,
   type DriveInput,
+  IDLE_INPUT,
   NEUTRAL_GEAR,
   REVERSE_GEAR,
   staticLoadShares,
   steeringOf,
   type WheelBrake,
+  type WheelPose,
+  wheelbaseOf,
 } from '@skelly/engine/vehicles';
 import { Quaternion, Vector3 } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -16,12 +21,11 @@ import { ARCADE_TUNING } from '../src/debug/driveSpike/arcadeModel.ts';
 import type { CarModel } from '../src/debug/driveSpike/carModel.ts';
 import { type ContactContext, MAX_STEER_RADIANS } from '../src/debug/driveSpike/contactModel.ts';
 import { CONTACT_MODELS, type ContactModelName } from '../src/debug/driveSpike/contactModels.ts';
-import { IDLE_INPUT, PARKED_INPUT, type WheelPose } from '../src/debug/driveSpike/driveInput.ts';
+import { PARKED_INPUT } from '../src/debug/driveSpike/driveInput.ts';
 import { drivelineOf } from '../src/debug/driveSpike/driveline.ts';
-import { sinCosOf } from '../src/debug/driveSpike/exactTrig.ts';
 import { type CarPose, SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
 import type { SurfaceKind } from '../src/debug/driveSpike/terrainSurfaces.ts';
-import { axlesOf, FORWARD, GRAVITY, LEFT, wheelbaseOf } from '../src/debug/driveSpike/vehicleFrame.ts';
+import { FORWARD, GRAVITY, LEFT } from '../src/debug/driveSpike/vehicleFrame.ts';
 import { brakeDecel, fixtureCar, fixtureHatch, fixtureTracked, RADIUS_METRES } from './driveSpikeFixtureCar.ts';
 import {
   api,
