@@ -1,3 +1,4 @@
+import { IDLE } from '@skelly/engine/session';
 import { Chunk, type Vec3, World } from '@skelly/engine/world';
 import { CableMeshes } from '@skelly/presentation/internal/render/cables.ts';
 import { FLAT_GROUND } from '@skelly/presentation/internal/render/piles.ts';
@@ -8,6 +9,7 @@ import {
   arrange,
   blockSize,
   CABLE,
+  devices,
   fixture,
   generator,
   plantLamp,
@@ -19,6 +21,8 @@ import {
 const FLOOR = registry.blockIds.get('concrete')!;
 const FRAME = 1 / 60;
 const NONE = new Set<number>();
+/** The floor at the spawn, where a case lets a coil go. */
+const BY_SPAWN = { kind: 'pile', pos: [5, 1, 5] as Vec3 } as const;
 
 /** The drawn cables of a session, over a flat floor the case can edit. */
 const drawing = (f: ReturnType<typeof fixture>) => {
@@ -67,6 +71,12 @@ const heightOver = (line: Mesh, [cx, , cz]: Vec3): number => {
     }
   }
   return highest;
+};
+
+/** The highest the drawn line runs anywhere, in metres. */
+const highest = (line: Mesh): number => {
+  const position = line.geometry.getAttribute('position');
+  return Math.max(...Array.from({ length: position.count }, (_, index) => position.getY(index)));
 };
 
 const laid = () => {
@@ -166,5 +176,84 @@ describe('drawn cables', () => {
     d.frame();
     expect(d.plugs()).toHaveLength(1);
     expect(heightOver(d.lines()[0]!, [7, 2, 3])).toBeCloseTo(d.hand.y, 1);
+  });
+
+  /** Walks away with the lead on the plant lamp until the plug has just pulled out, the coil still in hand. */
+  const pulledOut = () => {
+    let east = 0;
+    const f = fixture(undefined, undefined, devices, {
+      input: {
+        active: () => true,
+        intent: () => ({ ...IDLE, right: east, walk: true }),
+        yaw: () => 0,
+        pitch: () => 0,
+        walking: () => true,
+        descending: () => false,
+      },
+    });
+    const walk = (to: number, done: () => boolean) => {
+      east = to;
+      for (let frame = 0; frame < 600 && !done(); frame += 1) {
+        f.session.frame(1 / 60);
+      }
+      east = 0;
+      arrange(done() ? undefined : 'never there', 'walk');
+    };
+    const lamp = f.piece(plantLamp);
+    const coil = f.holdCable(SHORT_CABLE);
+    arrange(f.plug(lamp), 'plug the lamp');
+    const d = drawing(f);
+    d.frame();
+    walk(-1, () => !f.session.entities.leadPiece());
+    d.frame();
+    return {
+      f,
+      d,
+      coil,
+      lamp,
+      walkBack: () =>
+        walk(1, () => f.session.inventory.canReachEntity(lamp) && f.session.inventory.canReach(BY_SPAWN.pos)),
+    };
+  };
+
+  it('lets the end still held fall once its coil leaves the hand', () => {
+    const { f, d, coil, walkBack } = pulledOut();
+    walkBack();
+    expect(d.lines()).toHaveLength(1);
+    expect(highest(d.lines()[0]!)).toBeGreaterThan(d.hand.y - 0.1);
+
+    expect(f.session.inventory.move(coil, BY_SPAWN)).toMatchObject({ ok: true });
+    d.frame(0.5);
+    d.frame(0.5);
+
+    expect(d.lines()).toHaveLength(1);
+    expect(highest(d.lines()[0]!)).toBeLessThan(d.hand.y - 0.3);
+  });
+
+  it('takes away what fell as soon as the same coil is plugged in again', () => {
+    const { f, d, coil, lamp, walkBack } = pulledOut();
+    expect(d.lines()).toHaveLength(1);
+    walkBack();
+    arrange(f.plug(lamp), 'plug the coil in again');
+    expect(f.session.entities.leadPiece()?.lead.itemUid).toBe(coil.uid);
+    d.frame();
+
+    expect(d.lines()).toHaveLength(1);
+    expect(d.plugs()).toHaveLength(1);
+  });
+
+  it('lets one cable fall once when a plug is pulled by hand and the coil let go before the next frame', () => {
+    const f = fixture();
+    const { cable, refusal } = f.lay(generator, shedLamp);
+    arrange(refusal, 'lay the cable');
+    const d = drawing(f);
+    d.frame();
+    const host = f.endOf(cable.uid, 'host');
+    arrange(f.unplug(host.entity, host.socket), 'unplug the host');
+    expect(f.session.inventory.move(cable, BY_SPAWN)).toMatchObject({ ok: true });
+    d.frame();
+
+    expect(d.lines()).toHaveLength(1);
+    expect(d.plugs()).toHaveLength(2);
   });
 });

@@ -74,7 +74,7 @@ interface FallingEnd {
   readonly at: Vector3;
   readonly plug?: { readonly mesh: Mesh; readonly outward: Vector3 };
   /** The end is still on the coil in a hand. */
-  readonly held: boolean;
+  held: boolean;
   speed: number;
   resting: boolean;
 }
@@ -193,6 +193,7 @@ export class CableMeshes {
     this.readCables(kept, shown);
     this.drawLaid(kept, shown);
     this.readLead(kept, shown);
+    this.dropReplugged();
     this.sweep(kept);
     this.dropLoose(dt);
   }
@@ -490,10 +491,10 @@ export class CableMeshes {
    * pull-out, an over-stretch or a coil let go of drops its ends.
    */
   private releaseEnds(shown: Shown): void {
-    const { hands } = this.options.inventory;
     for (const { kind, itemUid, itemType } of this.events.read()) {
-      const held = Object.values(hands).some((item) => item?.uid === itemUid);
-      if (kind !== 'snap' && !(kind === 'unplug' && !held)) {
+      const held = this.inHand(itemUid);
+      // A cable falls once: a plug pulled by hand and a coil let go in one frame tell of it twice.
+      if ((kind !== 'snap' && !(kind === 'unplug' && !held)) || this.loose.some((loose) => loose.itemUid === itemUid)) {
         continue;
       }
       const ends = this.lastEnds(itemUid, shown);
@@ -519,6 +520,20 @@ export class CableMeshes {
     }
   }
 
+  private inHand(itemUid: number): boolean {
+    return Object.values(this.options.inventory.hands).some((item) => item?.uid === itemUid);
+  }
+
+  /** A cable plugged in again is drawn as that, so what fell from it goes at once. */
+  private dropReplugged(): void {
+    const paidOut = this.options.inventory.entities.leadPiece()?.lead.itemUid;
+    for (const loose of [...this.loose]) {
+      if (loose.itemUid === paidOut || this.laid.has(loose.itemUid)) {
+        this.removeLoose(loose);
+      }
+    }
+  }
+
   /** The ends a cable had when it was last seen; a laid one that a carried piece hid had them at its sockets. */
   private lastEnds(itemUid: number, shown: Shown): readonly (PlugPose | Vector3)[] | undefined {
     const span = this.drawn.get(itemUid)?.span;
@@ -538,11 +553,13 @@ export class CableMeshes {
     for (const loose of [...this.loose]) {
       loose.ageRealSeconds += step;
       if (loose.ageRealSeconds >= LOOSE_REAL_SECONDS) {
-        this.loose.splice(this.loose.indexOf(loose), 1);
-        this.clearLoose(loose);
+        this.removeLoose(loose);
         continue;
       }
+      const held = this.inHand(loose.itemUid);
       for (const end of loose.ends) {
+        // An end whose coil has left the hand falls from where it was.
+        end.held &&= held;
         if (!(end.held || end.resting)) {
           this.fall(end, step, this.cableOf(loose.itemType).look.thickness / 2);
         }
@@ -562,6 +579,11 @@ export class CableMeshes {
       end.at.y = next;
     }
     end.plug?.mesh.position.copy(end.at);
+  }
+
+  private removeLoose(loose: Loose): void {
+    this.loose.splice(this.loose.indexOf(loose), 1);
+    this.clearLoose(loose);
   }
 
   private clearLoose({ line, ends }: Loose): void {
