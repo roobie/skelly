@@ -107,7 +107,7 @@ import type { Rolled } from './loot.ts';
 import { knownItemSlot, slotsReason } from './magazine.ts';
 import { type Modifier, modified } from './modifiers.ts';
 import { countText, volumeText } from './numberText.ts';
-import type { PartServicePlan } from './partService.ts';
+import type { PartHosts, PartServicePlan } from './partService.ts';
 import { Rng } from './random.ts';
 import type { SolidAt } from './raycast.ts';
 import { type CellDisassemblyPlan, type RubbleClearing, rubbleClearWork } from './rubble.ts';
@@ -2428,7 +2428,7 @@ export class Inventory {
     );
   }
 
-  private validWorkPlan(plan: WorkPlan, repair?: import('./longAction.ts').CraftRepair): boolean {
+  private validWorkPlan(plan: WorkPlan, repair?: import('./longAction.ts').CraftRepair, parts?: PartHosts): boolean {
     switch (plan.kind) {
       case 'craft':
         return this.validCraftPlan(plan, repair);
@@ -2439,27 +2439,39 @@ export class Inventory {
       case 'cellDisassembly':
         return !repair && this.validCellDisassemblyPlan(plan);
       case 'partService':
-        return !repair && this.validPartServicePlan(plan);
+        return !repair && this.validPartServicePlan(plan, parts);
       default:
         return false;
     }
   }
 
-  /** Ownership only: the piece is free and in reach, and a fit's spare can leave where it is. */
-  private validPartServicePlan(plan: PartServicePlan): boolean {
-    const { entity, spare } = plan;
+  /** Ownership only: the host can take the job, and a fit's spare can leave where it is. */
+  private validPartServicePlan(plan: PartServicePlan, parts: PartHosts | undefined): boolean {
+    const { site, spare } = plan;
     const spareFree = plan.operation === 'remove' || (spare !== undefined && !this.fittingSourceRefusal(spare));
-    return (
-      this.entities.stands(entity) && !this.entities.useRefusal(entity) && this.canReachEntity(entity) && spareFree
-    );
+    return Boolean(parts?.takes(site)) && spareFree;
   }
 
-  /** The piece a world job lives on, running or paused (`packages/deadvox/DESIGN.md`, "World repair selection"). */
-  private workHost(plan: WorkPlan, repair?: import('./longAction.ts').CraftRepair): BlockEntity | undefined {
-    if (plan.kind === 'pieceDisassembly' || plan.kind === 'partService') {
-      return plan.entity;
+  /**
+   * Puts a new job where it lives, running or paused: a part job on its host, other world work on the piece it aims at
+   * (`packages/deadvox/DESIGN.md`, "World repair selection"), and the rest in the dominant hand.
+   */
+  private holdWork(
+    plan: WorkPlan,
+    work: Item,
+    { repair, parts }: { repair: import('./longAction.ts').CraftRepair | undefined; parts: PartHosts | undefined },
+  ): void {
+    if (plan.kind === 'partService') {
+      parts!.hold(plan.site, work);
+      return;
     }
-    return repair?.target.kind === 'entity' ? this.entities.byUid(repair.target.uid) : undefined;
+    const aimed = repair?.target.kind === 'entity' ? this.entities.byUid(repair.target.uid) : undefined;
+    const piece = plan.kind === 'pieceDisassembly' ? plan.entity : aimed;
+    if (piece) {
+      this.entities.hostWork(piece, work);
+    } else {
+      this.hands[dominantSide(this.character)] = work;
+    }
   }
 
   /** The payload `beginWork` stores; restore checks the same shape with `validateWorkItem`. */
@@ -2492,10 +2504,10 @@ export class Inventory {
       };
     }
     if (plan.kind === 'partService') {
+      const { host: _host, ...site } = plan.site;
       return {
         kind: 'partService',
-        furniture: plan.entity.type,
-        slot: plan.slot,
+        site,
         operation: plan.operation,
         part: plan.part,
         ...unstarted(plan.timeGameMinutes),
@@ -2622,17 +2634,16 @@ export class Inventory {
   }
 
   /**
-   * Escrow through the mutation owner; no duplicate trees in the other hand or job. Work aimed at a piece lives on
-   * that piece and so reserves it; other work lives in the dominant hand.
+   * Escrow through the mutation owner; no duplicate trees in the other hand or job. A job that lives on something
+   * reserves it (`holdWork`); a part job needs `parts` to say what that is.
    */
-  beginWork(plan: WorkPlan, repair?: import('./longAction.ts').CraftRepair): Item | undefined {
+  beginWork(plan: WorkPlan, repair?: import('./longAction.ts').CraftRepair, parts?: PartHosts): Item | undefined {
     if (!this.handsFreeBut(plan.kind === 'partService' ? plan.spare : undefined)) {
       return undefined;
     }
-    if (!(this.validWorkPlan(plan, repair) && this.restorableWork(plan, repair))) {
+    if (!(this.validWorkPlan(plan, repair, parts) && this.restorableWork(plan, repair))) {
       return undefined;
     }
-    const host = this.workHost(plan, repair);
     const work = this.create(workInProgressItem(this.registry).id);
     if (plan.kind === 'craft') {
       this.escrowCraft(plan, work, repair);
@@ -2643,11 +2654,7 @@ export class Inventory {
     } else {
       work.work = this.workPayload(plan, []);
     }
-    if (host) {
-      this.entities.hostWork(host, work);
-    } else {
-      this.hands[dominantSide(this.character)] = work;
-    }
+    this.holdWork(plan, work, { repair, parts });
     this.version += 1;
     return work;
   }
@@ -2800,7 +2807,7 @@ export class Inventory {
       return payload.components;
     }
     if (payload.kind === 'partService') {
-      throw new Error('A finished part service releases through its slot');
+      throw new Error('A finished part service releases through its host');
     }
     if (payload.kind !== 'craft') {
       const outputs = payload.outputs.flatMap(({ item, count }) => this.createMany(item, count, 1, calendar));
@@ -2969,31 +2976,30 @@ export class Inventory {
   }
 
   /**
-   * A fit puts its spare in the slot; a removed part goes to a pile at the feet, never to hand. The landing is admitted
-   * before the slot or the job changes, so a blocked landing throws and keeps the job paused on its piece.
+   * The housing host's finish (`PartHosts.finish`). A fit puts its spare in the slot; a removed part goes to a pile at
+   * the feet, never to hand. The landing is admitted before the slot or the job changes, so a blocked landing throws
+   * and keeps the job paused on its piece.
    */
-  private finishPartService(
-    work: Item,
-    payload: Extract<NonNullable<Item['work']>, { kind: 'partService' }>,
-    at: Location,
-    feet: Vec3,
-  ): void {
-    if (at.kind !== 'pieceWork') {
-      throw new Error('A part service lives on its piece');
+  finishHousingPartJob(work: Item, feet: Vec3): void {
+    const payload = work.work;
+    const at = this.locate(work);
+    if (!(payload?.kind === 'partService' && at?.kind === 'pieceWork')) {
+      throw new Error('A housing part job lives on its piece');
     }
     const { entity } = at;
-    const part = this.entities.housingView(entity).find(({ slot }) => slot === payload.slot)?.part;
+    const { slot } = payload.site;
+    const part = this.entities.housingView(entity).find((view) => view.slot === slot)?.part;
     if ((payload.operation === 'remove') !== (part !== undefined)) {
       throw new Error(coreMessage(this.registry, 'gone'));
     }
-    const drops = part ? this.workDrops(work, [this.housedCandidate(entity, payload.slot, part)], feet) : [];
+    const drops = part ? this.workDrops(work, [this.housedCandidate(entity, slot, part)], feet) : [];
     this.remove(at);
     work.work = undefined;
     if (payload.operation === 'fit') {
-      this.entities.fitHousingPart(entity, payload.slot, payload.components[0]!);
+      this.entities.fitHousingPart(entity, slot, payload.components[0]!);
     }
     for (const { pos, spot } of drops) {
-      this.put(this.takeAdmittedPart(entity, payload.slot), { kind: 'pile', pos }, spot);
+      this.put(this.takeAdmittedPart(entity, slot), { kind: 'pile', pos }, spot);
     }
     this.version += 1;
   }
@@ -3038,10 +3044,6 @@ export class Inventory {
     const payload = work.work;
     const at = this.locate(work);
     if (!(payload && at)) {
-      return;
-    }
-    if (finish && payload.kind === 'partService') {
-      this.finishPartService(work, payload, at, feet);
       return;
     }
     const balances = this.workLiquidAdmission(payload, finish);
@@ -4457,10 +4459,14 @@ const validateInventoryTree = (
 const worldJob = (work: NonNullable<ItemState['work']>): boolean =>
   work.kind === 'pieceDisassembly' || work.kind === 'partService' || work.repairTarget?.kind === 'entity';
 
-const jobNamesPiece = (work: ItemState['work'], entity: { uid: number; type: string }): boolean =>
-  work?.kind === 'pieceDisassembly' || work?.kind === 'partService'
+const jobNamesPiece = (work: ItemState['work'], entity: { uid: number; type: string }): boolean => {
+  if (work?.kind === 'partService') {
+    return work.site.furniture === entity.type;
+  }
+  return work?.kind === 'pieceDisassembly'
     ? work.furniture === entity.type
     : work?.repairTarget?.kind === 'entity' && work.repairTarget.uid === entity.uid;
+};
 
 const validDisassemblyComponents = (work: Extract<NonNullable<ItemState['work']>, { kind: 'disassembly' }>): boolean =>
   work.components.length === 1 && work.components[0]!.type === work.source && work.components[0]!.count === 1;
@@ -4702,7 +4708,7 @@ const validatePartServiceWorkItem = (
   registry: Registry,
   work: Extract<NonNullable<ItemState['work']>, { kind: 'partService' }>,
 ): void => {
-  const slot = housingBlueprint(registry, work.furniture)?.slots.find(({ id }) => id === work.slot);
+  const slot = housingBlueprint(registry, work.site.furniture)?.slots.find(({ id }) => id === work.site.slot);
   const [spare, ...rest] = work.components;
   const components =
     work.operation === 'fit'

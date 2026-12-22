@@ -28,6 +28,7 @@ import { judgeVehiclePart } from '@skelly/engine/internal/game/vehiclePartAction
 import type { Item } from '@skelly/engine/inventory';
 import { decodeSave } from '@skelly/engine/save';
 import {
+  assembledBuild,
   copyVehicleWorkPlacement,
   VehicleOccupancy,
   VehicleParts,
@@ -539,6 +540,132 @@ const spotsAround = ([x, y, z]: Vec3): Vec3[] =>
   Array.from({ length: 21 }, (_, dx) =>
     Array.from({ length: 21 }, (__, dz): Vec3 => [x + (dx - 10) / 10, y, z + (dz - 10) / 10]),
   ).flat();
+
+/**
+ * The shipped cars parked round the player, with a wrench at their feet and every wheel service cut to the fixture's
+ * duration, since the content's own time is not under test.
+ */
+const carPark = () => {
+  const shipped = baseRegistry();
+  const vehicleBlueprints = new Map(
+    [...shipped.vehicleBlueprints].map(([id, blueprint]) => [
+      id,
+      {
+        ...blueprint,
+        fittings: blueprint.fittings.map((fitting) =>
+          fitting.service
+            ? { ...fitting, service: { ...fitting.service, durationSimSeconds: simSeconds(duration) } }
+            : fitting,
+        ),
+      },
+    ]),
+  );
+  const { runtime, spawn, spec } = standing({ ...shipped, vehicleBlueprints });
+  const { inventory } = runtime;
+  const feet = { kind: 'pile' as const, pos: spawn.map(Math.floor) as [number, number, number] };
+  inventory.add(inventory.create('wrench'), feet);
+  // Side by side with the player between them, so neither build stands on the player or the wrench.
+  const park = (blueprint: string, dz: number) =>
+    inventory.registerVehicle({
+      ...spec,
+      origin: [spawn[0], spawn[1], spawn[2] + dz],
+      blueprint,
+      placementKey: `fixture.${blueprint}`,
+    });
+  const fitted = (vehicleId: number, fittingId: string) =>
+    inventory.vehicles.get(vehicleId)!.fittings.find(({ id }) => id === fittingId)!;
+  /** One wheel service by command, at the placement its site holds while filled, worked through to its end. */
+  const work = (
+    kind: 'install' | 'remove',
+    vehicleId: number,
+    fittingId: string,
+    { uid }: Item,
+  ): ReturnType<typeof command> => {
+    const site = inventory.vehicles.get(vehicleId)!.sites.find(({ id }) => id === fittingId)!;
+    const refusal = command(runtime, {
+      kind: 'vehicle.work',
+      work: kind,
+      vehicleId,
+      fittingId,
+      itemUid: uid,
+      ...copyVehicleWorkPlacement(site),
+    });
+    runtime.sim.scheduler.advance(duration + 1);
+    return refusal;
+  };
+  // A wheel fills much of a pile, so each one taken off is laid aside before the next lands at the feet.
+  let aside = 0;
+  const takeOff = (vehicleId: number, fittingId: string): Item => {
+    const { item } = fitted(vehicleId, fittingId);
+    const refusal = work('remove', vehicleId, fittingId, item);
+    // Checked before the move aside, which would otherwise lift a wheel that never came off.
+    if (refusal !== undefined || inventory.locate(item)?.kind !== 'pile') {
+      throw new Error(`${fittingId} did not come off: ${String(refusal)}`);
+    }
+    aside += 1;
+    inventory.move(item, { kind: 'pile', pos: [feet.pos[0] + aside, feet.pos[1], feet.pos[2]] });
+    return item;
+  };
+  return { runtime, inventory, feet, park, fitted, work, takeOff };
+};
+
+/** The largest component difference, relative to the size of the whole value. */
+const relativeError = (actual: readonly number[], expected: readonly number[]) =>
+  Math.max(...expected.map((value, i) => Math.abs(actual[i]! - value))) / Math.hypot(...expected);
+
+describe('swapping wheels between shipped cars', () => {
+  it('moves a wheel onto another car with its hub, under one owner, leaving that car the physics it had', () => {
+    const { runtime, inventory, park, fitted, work, takeOff } = carPark();
+    const donor = park('hatchback', 4);
+    const saloon = park('saloon', -4);
+    const before = assembledBuild(runtime.inventory.registry, inventory.vehicles.get(saloon)!);
+
+    takeOff(saloon, 'front_wheel_near');
+    const wheel = takeOff(donor, 'front_wheel_near');
+    expect(work('install', saloon, 'front_wheel_near', wheel)).toBeUndefined();
+
+    expect(fitted(saloon, 'front_wheel_near').item.uid).toBe(wheel.uid);
+    const state = capture(runtime);
+    const owners = [...savedItemTree(state.character.inventory, state.world.vehicles)].filter(
+      ({ item }) => item.uid === wheel.uid,
+    );
+    expect(owners).toHaveLength(1);
+    expect(inventory.locate(wheel)).toMatchObject({ kind: 'vehicle', vehicleId: saloon });
+
+    const after = assembledBuild(runtime.inventory.registry, inventory.vehicles.get(saloon)!);
+    // 1e-9 allows for the order of a sum and nothing else.
+    expect(relativeError([after.massKg], [before.massKg])).toBeLessThanOrEqual(1e-9);
+    expect(relativeError(after.centreOfMass, before.centreOfMass)).toBeLessThanOrEqual(1e-9);
+    expect(relativeError(after.inertiaDiagonal, before.inertiaDiagonal)).toBeLessThanOrEqual(1e-9);
+    expect(after.fittings).toHaveLength(before.fittings.length);
+    for (const old of before.fittings) {
+      const now = after.fittings.find(({ id }) => id === old.id)!;
+      expect(now.part).toBe(old.part);
+      expect(relativeError([now.massKg], [old.massKg])).toBeLessThanOrEqual(1e-9);
+      expect(relativeError(now.centreOfMass, old.centreOfMass)).toBeLessThanOrEqual(1e-9);
+    }
+  });
+
+  it('refuses a wheel of another hub, and fits that car its own spare from the hand', () => {
+    const { inventory, feet, park, fitted, work, takeOff } = carPark();
+    const fieldCar = park('classic_4x4', 4);
+    const saloon = park('saloon', -4);
+    const own = takeOff(saloon, 'front_wheel_near');
+    const foreign = takeOff(fieldCar, 'front_wheel_near');
+
+    expect(work('install', saloon, 'front_wheel_near', foreign)).toBe(
+      coreMessage(inventory.registry, 'partDoesNotFit'),
+    );
+    expect(inventory.locate(foreign)?.kind).toBe('pile');
+    expect(work('install', saloon, 'front_wheel_near', own)).toBeUndefined();
+
+    const spare = fitted(fieldCar, 'spare_wheel').item.pockets!.flat()[0]!.item;
+    expect(inventory.move(inventory.hands.left!, feet).ok).toBe(true);
+    expect(inventory.move(spare, { kind: 'hand', side: 'left' }).ok).toBe(true);
+    expect(work('install', fieldCar, 'front_wheel_near', spare)).toBeUndefined();
+    expect(fitted(fieldCar, 'front_wheel_near').item.uid).toBe(spare.uid);
+  });
+});
 
 describe('vehicle part opening command', () => {
   it('opens a shut part and shuts it again once its handling is done, and refuses a part out of reach', () => {

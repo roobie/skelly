@@ -504,6 +504,18 @@
           "finish": "paint-silver",
           "id": "front_wheel_near",
           "part": "wheel_205_55r16",
+          "service": {
+            "durationSimSeconds": 30,
+            "mount": "hub_5x112",
+            "qualities": {
+              "wrenching": 1
+            }
+          },
+          "site": {
+            "key": "wheel",
+            "position": "near",
+            "provider": "front_strut"
+          },
           "spin": true,
           "supportedBy": ["front_strut_near"]
         },
@@ -513,6 +525,18 @@
           "id": "front_wheel_far",
           "mirror": true,
           "part": "wheel_205_55r16",
+          "service": {
+            "durationSimSeconds": 30,
+            "mount": "hub_5x112",
+            "qualities": {
+              "wrenching": 1
+            }
+          },
+          "site": {
+            "key": "wheel",
+            "position": "far",
+            "provider": "front_strut"
+          },
           "spin": true,
           "supportedBy": ["front_strut_far"]
         },
@@ -553,6 +577,18 @@
           "finish": "paint-silver",
           "id": "rear_wheel_near",
           "part": "wheel_205_55r16",
+          "service": {
+            "durationSimSeconds": 30,
+            "mount": "hub_5x112",
+            "qualities": {
+              "wrenching": 1
+            }
+          },
+          "site": {
+            "key": "wheel",
+            "position": "near",
+            "provider": "twist_beam"
+          },
           "spin": true,
           "supportedBy": ["rear_axle"]
         },
@@ -562,6 +598,18 @@
           "id": "rear_wheel_far",
           "mirror": true,
           "part": "wheel_205_55r16",
+          "service": {
+            "durationSimSeconds": 30,
+            "mount": "hub_5x112",
+            "qualities": {
+              "wrenching": 1
+            }
+          },
+          "site": {
+            "key": "wheel",
+            "position": "far",
+            "provider": "twist_beam"
+          },
           "spin": true,
           "supportedBy": ["rear_axle"]
         },
