@@ -319,17 +319,6 @@ it('Holdout asks for its large sites as compounds', () => {
   expect(compounds.length, 'the case table below walks every compound Holdout asks for').toBeGreaterThan(0);
 });
 
-sweepGroup('Holdout compounds on each seed', () => {
-  it.each([1, 2, 3, 4])('places every compound seed %s draws, and each one without a chance', (seed) => {
-    const { composition } = composeLayout(seed, registry, scenario);
-    const placed = composition.compounds.map(({ ask }) => ask);
-    expect([...placed, ...composition.absent].sort()).toEqual(compounds.map(({ id }) => id).sort());
-    const always = compounds.filter(({ chance }) => chance === undefined).map(({ id }) => id);
-    expect(always.length, 'some compound stands in every run').toBeGreaterThan(0);
-    expect(placed).toEqual(expect.arrayContaining(always));
-  });
-});
-
 const CASES = compounds.flatMap((ask) => PARITIES.map((parity) => [ask.id, parity, ask] as const));
 
 sweepGroup('Holdout compounds in the land a seed composes', () => {

@@ -291,9 +291,14 @@ sweepGroup('Holdout relief', () => {
     const { registry, scenario } = holdout();
     const { layout, composition } = composeLayout(seed, registry, scenario);
     const places = scenario.asks.filter((ask) => ask.kind === 'place');
-    const plans = scenario.asks.filter((ask) => ask.kind === 'compound');
+    const asked = scenario.asks.filter((ask) => ask.kind === 'compound');
+    // A compound the seed did not draw is owed nothing; one without a chance is never left out.
+    const plans = asked.filter(({ id }) => !composition.absent.includes(id));
+    const always = asked.filter(({ chance }) => chance === undefined);
     expect(places.length).toBeGreaterThan(0);
-    expect(plans.length).toBeGreaterThan(0);
+    expect(always.length).toBeGreaterThan(0);
+    expect(plans).toEqual(expect.arrayContaining(always));
+    expect(composition.absent.every((id) => asked.some((ask) => ask.id === id))).toBe(true);
 
     const { buildings: origins, compounds } = composition;
     expect(origins).toHaveLength(layout.buildings.length);
