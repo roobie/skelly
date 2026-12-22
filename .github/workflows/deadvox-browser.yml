@@ -94,7 +94,7 @@ jobs:
         if: ${{ inputs.shard == 'input-replay' }}
         timeout-minutes: 2
         run: node test/browser/primary-action.mjs flow-replay-edge-cases
-      - name: Primary-action fixture-write replay divergence contract
+      - name: Primary-action replay divergence and breach-charge contract
         if: ${{ inputs.shard == 'input-replay' }}
         timeout-minutes: 2
         run: node test/browser/primary-action.mjs replay-divergence
@@ -102,6 +102,10 @@ jobs:
         if: ${{ inputs.shard == 'input-replay' }}
         timeout-minutes: 2
         run: node test/browser/primary-action.mjs replays-search-look
+      - name: Primary-action pickup and held-button replay contract
+        if: ${{ inputs.shard == 'input-replay' }}
+        timeout-minutes: 2
+        run: node test/browser/primary-action.mjs replays-pickup-button
       - name: Primary-action motion and fire replay contract
         if: ${{ inputs.shard == 'input-replay' }}
         timeout-minutes: 2
