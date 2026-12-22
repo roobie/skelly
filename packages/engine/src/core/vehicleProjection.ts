@@ -541,7 +541,8 @@ const SWING_GRAIN = 0.04;
  * The swing of a part's pieces from rest to its stop, the build where it is. A stretch of the swing is looked at in its
  * middle, where no point of a piece is further than half the stretch's travel from anywhere it goes, so pieces that
  * come no nearer than that pass nothing. A stretch that does come nearer is halved until it is short, so nothing is
- * missed and a part is refused at most half a grain before its drawn shape would be.
+ * missed. The margin counts along each axis by itself, so a part is refused a few centimetres before its drawn shape
+ * would be, most beside a corner.
  */
 export const vehiclePartSweep = (
   registry: Registry,

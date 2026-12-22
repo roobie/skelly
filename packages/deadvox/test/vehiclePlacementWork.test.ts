@@ -5,6 +5,7 @@ import {
   boxRelation,
   boxSource,
   boxWithin,
+  type ConvexPiece,
   convexPiece,
   piecesOverlap,
   type TurnedBox,
@@ -648,19 +649,24 @@ describe('vehicle part opening command', () => {
         `the pose at ${clock} misses it`,
       ).toBe(false);
     }
-    const verdict = judgeVehiclePart(
-      {
-        inventory,
-        blockSize: scale.blockSize,
-        solid: () => false,
-        otherBuildOverlaps: (hull, _except, margin) => piecesOverlap(hull, pin, margin),
-        player: () => player.body,
-        others: () => [],
-      },
-      vehicleId,
-      fittingId,
-    );
-    expect(verdict.ok).toBe(false);
+    const opens = (otherBuildOverlaps: (hull: ConvexPiece, _except: number, margin: number) => boolean): boolean =>
+      judgeVehiclePart(
+        {
+          inventory,
+          blockSize: scale.blockSize,
+          solid: () => false,
+          otherBuildOverlaps,
+          player: () => player.body,
+          others: () => [],
+        },
+        vehicleId,
+        fittingId,
+      ).ok;
+    expect(
+      opens(() => false),
+      'with nothing in the way',
+    ).toBe(true);
+    expect(opens((hull, _except, margin) => piecesOverlap(hull, pin, margin))).toBe(false);
   });
 
   it('refuses to shut a part on the player standing where it shuts', () => {
