@@ -28,6 +28,12 @@ export interface RigidPose {
 
 export const IDENTITY_POSE: RigidPose = { rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], translation: [0, 0, 0] };
 
+/** Whether two poses are the same to the bit, so anything posed by one is what the other would give. */
+export const samePose = (a: RigidPose, b: RigidPose): boolean =>
+  a === b ||
+  (a.rotation.every((value, at) => Object.is(value, b.rotation[at])) &&
+    a.translation.every((value, at) => Object.is(value, b.translation[at])));
+
 export const applyPose = ({ rotation: r, translation: t }: RigidPose, [x, y, z]: Vec3): Vec3 => [
   r[0] * x + r[1] * y + r[2] * z + t[0],
   r[3] * x + r[4] * y + r[5] * z + t[1],
