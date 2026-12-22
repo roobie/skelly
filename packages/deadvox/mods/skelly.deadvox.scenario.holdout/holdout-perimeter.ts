@@ -11,14 +11,14 @@ interface Opening {
   depth: number;
 }
 const panelDepth = 0.5;
-export const gateAt = (id: string, side: Opening['side'], slot: number, part: Part = 'gate'): Opening => ({
-  id,
-  side,
-  slot,
-  part,
-  template: 'perimeter_gate',
-  depth: 2,
-});
+// biome-ignore lint/complexity/useMaxParams: an opening reads as the Jsonnet owner's `gateAt`, id, side, slot, part and gate.
+export const gateAt = (
+  id: string,
+  side: Opening['side'],
+  slot: number,
+  part: Part = 'gate',
+  template = 'perimeter_gate',
+): Opening => ({ id, side, slot, part, template, depth: 2 });
 export const doorwayAt = (id: string, side: Opening['side'], slot: number): Opening => ({
   id,
   side,
@@ -30,7 +30,14 @@ export const doorwayAt = (id: string, side: Opening['side'], slot: number): Open
 
 const names = { n: 'north', s: 'south', w: 'west', e: 'east' };
 const chainLink = { panel: 'chain_link_fence_panel', corner: 'chain_link_fence_corner' };
-export function chainLinkRing(prefix: string, [x, z]: Point, [width, depth]: Point, openings: Opening[]) {
+const woodFence = { panel: 'wood_fence_panel', corner: 'wood_fence_corner' };
+export const chainLinkRing = (prefix: string, at: Point, size: Point, openings: Opening[]) =>
+  ring(prefix, chainLink, at, size, openings);
+export const woodFenceRing = (prefix: string, at: Point, size: Point, openings: Opening[]) =>
+  ring(prefix, woodFence, at, size, openings);
+
+// biome-ignore lint/complexity/useMaxParams: the two public rings differ only in their barrier, ahead of the shared placement.
+function ring(prefix: string, barrier: typeof chainLink, [x, z]: Point, [width, depth]: Point, openings: Opening[]) {
   const east = x + width;
   const south = z + depth;
   if (![width, depth].every((length) => length >= 16 && length % 8 === 0)) {
@@ -52,7 +59,7 @@ export function chainLinkRing(prefix: string, [x, z]: Point, [width, depth]: Poi
   };
   const corner = (name: string, point: Point, rotation: number) => ({
     id: `${prefix}corner_${name}`,
-    template: chainLink.corner,
+    template: barrier.corner,
     at: point,
     rotation,
     part: 'perimeter',
@@ -78,7 +85,7 @@ export function chainLinkRing(prefix: string, [x, z]: Point, [width, depth]: Poi
       if (!opened.has(`${side}_${slot}`)) {
         perimeter.push({
           id: `${prefix}${names[side]}_${slot}`,
-          template: chainLink.panel,
+          template: barrier.panel,
           part: 'perimeter',
           at: at(side, slot, panelDepth),
           rotation: side === 'n' || side === 's' ? 0 : 90,
