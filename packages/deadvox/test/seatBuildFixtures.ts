@@ -1,9 +1,10 @@
 import type { ContentSource, Registry } from '@skelly/engine/content';
-import { simSeconds } from '@skelly/engine/internal/core/time.ts';
+import { simSeconds, simToGameSeconds } from '@skelly/engine/internal/core/time.ts';
 import { Inventory } from '@skelly/engine/inventory';
 import { driverSeatOf } from '@skelly/engine/vehicles';
 import { BlockEntities } from '@skelly/engine/world';
 import { baseRegistry, baseRegistryWith } from './baseRegistry.ts';
+import { BASE_CLOCK } from './dayPhaseFixture.ts';
 
 // Test-owned seat builds, authored from one shipped build whose driver's seat is reached through a door and which
 // keeps another doorway besides. The build is found by what its content says, never by the outcome a case expects.
@@ -196,7 +197,7 @@ const source: ContentSource = {
 
 const built = baseRegistryWith([source]);
 const MOUNT = 'fixture_seat_mount';
-const service = { mount: MOUNT, durationSimSeconds: simSeconds(1), qualities: {} };
+const service = { mount: MOUNT, timeGameMinutes: simToGameSeconds(BASE_CLOCK, simSeconds(1)), qualities: {} };
 /** The driver's seat, its door and the fitting that holds the opening: what the refittable build takes off. */
 export const REFITTED = [template.driver, template.closure, template.step.owner];
 const parts = new Set(fittings.filter(({ id }) => REFITTED.includes(id)).map(({ part }) => part));

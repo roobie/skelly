@@ -838,7 +838,7 @@ export const VEHICLE_ADDON_FACES = {
 
 const VehicleServiceFields = {
   mount: Id,
-  durationSimSeconds: PositiveSimSeconds,
+  timeGameMinutes: PositiveGameMinutes,
   qualities: record(Id, QualityLevel),
 };
 

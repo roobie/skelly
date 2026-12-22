@@ -3,6 +3,31 @@ import { copyVehicleWorkPlacement } from '@skelly/engine/vehicles';
 import { vehicleInspectionViewModel } from '@skelly/presentation/internal/ui/vehicleInspection.ts';
 import { expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
+import { BASE_CLOCK } from './dayPhaseFixture.ts';
+
+it('lists a shipped wheel as half a minute or so of play, whatever clock its content counts in', () => {
+  const inventory = new Inventory(baseRegistry());
+  const vehicleId = inventory.registerVehicle({
+    blueprint: 'hatchback',
+    placementKey: 'inspection-wheel',
+    origin: [0, 0, 0],
+    facing: 'n',
+  });
+  const view = vehicleInspectionViewModel(
+    {
+      inventory,
+      reach: { entries: [] },
+      clock: BASE_CLOCK,
+      pourRefusal: () => undefined,
+      refusal: () => undefined,
+    },
+    vehicleId,
+  )!;
+  const remove = view.sites.find(({ id }) => id === 'front_wheel_near')!.actions[0]!;
+  // Loose enough to retune, and far inside what a slip of the clock's ratio would show.
+  expect(remove.durationSimSeconds).toBeGreaterThan(10);
+  expect(remove.durationSimSeconds).toBeLessThan(90);
+});
 
 it('anchors service actions to the selected vehicle, site and part instances, offering only parts whose mount fits', () => {
   const registry = baseRegistry();
@@ -29,6 +54,7 @@ it('anchors service actions to the selected vehicle, site and part instances, of
     {
       inventory,
       reach: { entries: [part, unrelated].map((item: Item) => ({ item })) as never },
+      clock: BASE_CLOCK,
       pourRefusal: () => undefined,
       refusal: (...args) => {
         asked.push(args);

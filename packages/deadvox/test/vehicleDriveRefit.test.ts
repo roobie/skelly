@@ -1,8 +1,9 @@
 import type { Registry } from '@skelly/engine/content';
 import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
-import { simSeconds } from '@skelly/engine/internal/core/time.ts';
+import { simSeconds, simToGameSeconds } from '@skelly/engine/internal/core/time.ts';
 import { carModelOf, copyVehicleWorkPlacement } from '@skelly/engine/vehicles';
 import { describe, expect, it } from 'vitest';
+import { BASE_CLOCK } from './dayPhaseFixture.ts';
 import { GROUND_BLOCK } from './driveSpikeSupport.ts';
 import { capture, createRuntime, registry } from './snapshotTestSupport.ts';
 
@@ -69,7 +70,11 @@ const PLAIN_BOX = 'fixture_plain_gearbox';
 const SHAFT = 'fixture_rear_shaft';
 const LOW_SHAFT = 'fixture_low_rear_shaft';
 const fourWheelRegistry = (): Registry => {
-  const service = (mount: string) => ({ mount, durationSimSeconds: simSeconds(1), qualities: {} });
+  const service = (mount: string) => ({
+    mount,
+    timeGameMinutes: simToGameSeconds(BASE_CLOCK, simSeconds(1)),
+    qualities: {},
+  });
   const serviced = (base: string, id: string, mount: string, data: object = {}) => {
     const item = registry.items.get(base)!;
     return { ...item, id, vehicle: { ...item.vehicle!, mount, ...data } };

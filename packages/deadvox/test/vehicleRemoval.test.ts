@@ -2,7 +2,7 @@ import { CanonicalTerrain, installColumn } from '@skelly/engine/internal/core/ca
 import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
 import { dropSpots } from '@skelly/engine/internal/core/inventory.ts';
 import type { ColumnSource } from '@skelly/engine/internal/core/site.ts';
-import { simSeconds } from '@skelly/engine/internal/core/time.ts';
+import { simSeconds, simToGameSeconds } from '@skelly/engine/internal/core/time.ts';
 import { VehicleOccupancy } from '@skelly/engine/internal/core/vehicleOccupancy.ts';
 import { cellsOfBox, projectBuild, seatedKitCells } from '@skelly/engine/internal/core/vehicleProjection.ts';
 import { HandlingQueue, type Item, PILE_GRID } from '@skelly/engine/inventory';
@@ -12,6 +12,7 @@ import { CHUNK, generateColumn, makeScale, type Terrain, type Vec3, World } from
 import { expect, it } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
+import { BASE_CLOCK } from './dayPhaseFixture.ts';
 import { fixtureTerrain } from './fixtures/terrain.ts';
 import { kitType, slot, registry as stowedKitRegistry } from './stowedKitSupport.ts';
 
@@ -85,7 +86,11 @@ const fixture = ({
           part: ids.part,
           at: [0, 0, 0],
           supportedBy: [],
-          service: { mount: 'removal_mount', durationSimSeconds: simSeconds(1), qualities: {} },
+          service: {
+            mount: 'removal_mount',
+            timeGameMinutes: simToGameSeconds(BASE_CLOCK, simSeconds(1)),
+            qualities: {},
+          },
           ...(kit && { stowed: { [slot.id]: kitType } }),
         },
       ],

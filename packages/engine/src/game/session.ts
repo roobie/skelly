@@ -4320,7 +4320,7 @@ export const createSession = (options: SessionOptions) => {
           vehicleId,
           fittingId: target.id,
           itemUid,
-          durationSimSeconds: service?.durationSimSeconds ?? 0,
+          durationGameSeconds: service?.timeGameMinutes ?? 0,
           placement: target,
         })
       );
