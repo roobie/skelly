@@ -1,5 +1,5 @@
-// A 4x4 on open ground facing north, which puts its driver's seat and door on its lower-z side, and the player on
-// foot outside that door.
+// A 4x4 facing north, which puts its driver's seat and door on its lower-z side, with a wall too close beside that
+// door to get out onto, so the far door is the way out. The player starts between them, one hold from the wheel.
 const ground = 20.5;
 const top = ground + 0.5;
 

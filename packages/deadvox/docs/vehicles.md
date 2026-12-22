@@ -392,14 +392,19 @@ the held choices and the command itself cannot disagree, and the command asks ag
 the build, or a long build would seat a player standing at its far end. It needs the player on the side the outermost
 opening leaves by, or a body at the far window would be seated through the car.
 
-Getting out stands the body on free floor outside that same opening, searching along its span, and is refused with one
-reason when none can be seen from the seat, so a body never gets out into a wall or by the far side, front or rear of
-the build. A hatch names the way the body steps off the roof, and the search crosses the roof to the build's edge
-first. For a door the search is counted from the opening, not from where the build ends. It walks one run of free
-ground out from there: a body never steps over a part that projects beyond the opening to the ground behind it. A
-standing build blocks whole cells, which reach past its boxes wherever it stopped off the block grid or turned, so the
-search goes on past the first spot clear of the boxes, and only ground other than the build counts as floor: otherwise
-a driver who stopped anywhere but on the grid could not get out, or got out onto the build's roof.
+A driver stopped against a wall, or lying on their own door, would be stuck for good with only that door, so another
+door of the cab serves when it cannot. A door that is only shut is still the driver's: opening it costs a tap, and a
+tap that went elsewhere would surprise. The cab is the part that holds the driver's doorway, so nobody crosses into a
+troop bay to reach its ramp. Squeezing past a shut door, kicking out glass and moving between seats are not offered.
+The door gesture and the exit share one choice of door, or a tap would open one door and the hold ask for another.
+
+A body gets out only onto free floor seen from the seat past nothing but the build, so it never gets out through a
+wall. A hatch, and a door facing the sky on a build lying on its side, are climbed out of, so the search crosses the
+build to its edge first. For a door the search is counted from the opening, not from where the build ends, and walks
+one run of free ground: a body never steps over a part that projects beyond the opening to the ground behind it. A
+standing build blocks whole cells, which reach past its boxes wherever it stopped off the block grid or turned, so
+only ground other than the build counts as floor: otherwise a driver who stopped anywhere but on the grid could not
+get out, or got out onto the build's roof.
 
 ### Opening parts
 

@@ -19,8 +19,11 @@ Everything below is the world-interaction key
 - **Getting out.** Tap to shut the door and hold: a notice says the door is shut, and you stay in. Tap to open
   it again and hold: you get out on the driver's side.
 - **Against the wall.** The 4x4 to the north stands with its driver's side against the wall. Its
-  door will not swing into the wall, so its driver's seat cannot be reached. Drive up beside a
-  wall to see the same door keep you in.
+  door will not swing into the wall, so its driver's seat cannot be reached. To sit at a wheel by a
+  wall, open the start [by the wall](/?start-mod=skelly.deadvox.scenario.seated-exit-blocked-look#{debug:true}):
+  hold at the seat, then tap, and hold once the door has stopped. The far door opens and lets you out.
+- **On its driver's door.** Content cannot stand a parked build on its side, so this is checked only by
+  `packages/deadvox/test/seatedDriver.test.ts`.
 - **On a slope.** Drive east onto the hill's flank, stop across the slope, open the door and hold
   the key. A parked build stands on a levelled lot, so the slope is reached by driving; see
   `layouts.content.ts`. A door that meets the slope as it swings stays shut and keeps you in.
@@ -38,7 +41,7 @@ Starts that stand you outside the driver's door with one thing set up, for getti
 three are the 4x4, whose driver's seat slides; the last two are a saloon, whose driver's seat is fixed:
 [door open, lane clear](/?start-mod=skelly.deadvox.scenario.seated-entry-open-look#{debug:true}),
 [door shut](/?start-mod=skelly.deadvox.scenario.seated-entry-shut-look#{debug:true}),
-[no room beside the door to get out onto](/?start-mod=skelly.deadvox.scenario.seated-exit-blocked-look#{debug:true}),
+[the driver's door against a wall](/?start-mod=skelly.deadvox.scenario.seated-exit-blocked-look#{debug:true}),
 [door open on a fixed seat](/?start-mod=skelly.deadvox.scenario.seated-entry-fixed-seat-look#{debug:true}) and
 [a kit stowed across the open doorway](/?start-mod=skelly.deadvox.scenario.seated-entry-blocked-look#{debug:true}).
 Each is its own pack because a start mod supplies exactly one start row.
