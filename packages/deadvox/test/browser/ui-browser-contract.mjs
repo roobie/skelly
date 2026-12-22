@@ -13,7 +13,7 @@ import graphicsFile from '../../../mods/skelly.graphics/graphics.json' with { ty
 import baseCursor from '../../../mods/skelly.ui/cursor.json' with { type: 'json' };
 import baseUi from '../../../mods/skelly.ui/ui.json' with { type: 'json' };
 import { flushChromiumDebugOutput, launchChromium } from './chromium.mjs';
-import { gameUrl, inlineStartMod } from './gameUrl.mjs';
+import { gameUrl, inlineStartMod, minimumViewRadiusM } from './gameUrl.mjs';
 import { cdpKey, pressAction, pressCdpAction } from './input-actions.mjs';
 import { dispatchMenuPointerClick, dispatchMenuPointerMove, pressWithDrawnCursor } from './menu-pointer.mjs';
 import { assertFixtureMods, assertOptInModIdentity, selectFixtureMods } from './mods-startup.mjs';
@@ -45,7 +45,9 @@ import { waitForWorldLoaded } from './world-loading.mjs';
  * @property {number} elapsedGameSeconds
  */
 
-const stageHash = { debug: true, post: false, sunshadow: false, torchshadow: false };
+// Play meshes the view radius on the main thread while the stage's evaluations and key presses wait for it, and no
+// check here needs the far world.
+const stageHash = { debug: true, radius: minimumViewRadiusM, post: false, sunshadow: false, torchshadow: false };
 
 /** @param {string} startId */
 const debugDependencyIds = (startId) => {
@@ -2602,7 +2604,7 @@ try {
   await page.goto(
     modsUrl({
       startMod: combinedStart,
-      hash: { radius: 64 },
+      hash: { radius: minimumViewRadiusM },
       harness: { 'play-test': 1, 'save-test': 1 },
     }),
   );
@@ -2636,7 +2638,7 @@ try {
   const debugFile = 'fixture.ui-browser-contract.debug-pack';
   const debugModUrl = (debug = false) =>
     modsUrl({
-      hash: { debug, save: true, radius: 64, post: false, sunshadow: false, torchshadow: false },
+      hash: { ...stageHash, debug, save: true },
       harness: { mods: 1, 'play-test': 1, 'save-test': 1 },
     });
   const debugContext = await browser.newContext();

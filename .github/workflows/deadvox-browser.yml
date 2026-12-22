@@ -59,11 +59,11 @@ jobs:
         timeout-minutes: 9
         run: node test/browser/ui-browser-contract.mjs
       - name: Melee/window browser contract
-        if: ${{ inputs.shard == 'input' }}
+        if: ${{ inputs.shard == 'input-melee' }}
         timeout-minutes: 2
         run: node test/browser/melee-build-click.mjs window
       - name: Melee/build-click browser contract
-        if: ${{ inputs.shard == 'input' }}
+        if: ${{ inputs.shard == 'input-melee' }}
         timeout-minutes: 1
         run: node test/browser/melee-build-click.mjs native-inputs
       - name: Debug overlay browser contract
@@ -71,43 +71,43 @@ jobs:
         timeout-minutes: 1
         run: node test/browser/melee-build-click.mjs debug-overlays
       - name: Melee/build-strike browser contract
-        if: ${{ inputs.shard == 'input' }}
+        if: ${{ inputs.shard == 'input-melee' }}
         timeout-minutes: 1
         run: node test/browser/melee-build-click.mjs build-strike
       - name: Cell-repair crack pixel contract
-        if: ${{ inputs.shard == 'input' }}
+        if: ${{ inputs.shard == 'input-melee' }}
         timeout-minutes: 3
         run: node test/browser/cell-repair-crack.mjs
       - name: Primary-action hand-action flow contract
-        if: ${{ inputs.shard == 'input' }}
+        if: ${{ inputs.shard == 'input-melee' }}
         timeout-minutes: 2
         run: node test/browser/primary-action.mjs flow-hand-actions
       - name: Primary-action throw flow contract
-        if: ${{ inputs.shard == 'input' }}
+        if: ${{ inputs.shard == 'input-melee' }}
         timeout-minutes: 2
         run: node test/browser/primary-action.mjs flow-throw-actions
       - name: Primary-action interaction and replay flow contract
-        if: ${{ inputs.shard == 'input' }}
+        if: ${{ inputs.shard == 'input-replay' }}
         timeout-minutes: 2
         run: node test/browser/primary-action.mjs flow-interaction-replay
       - name: Primary-action replay edge-case flow contract
-        if: ${{ inputs.shard == 'input' }}
+        if: ${{ inputs.shard == 'input-replay' }}
         timeout-minutes: 2
         run: node test/browser/primary-action.mjs flow-replay-edge-cases
       - name: Primary-action fixture-write replay divergence contract
-        if: ${{ inputs.shard == 'input' }}
+        if: ${{ inputs.shard == 'input-replay' }}
         timeout-minutes: 2
         run: node test/browser/primary-action.mjs replay-divergence
       - name: Primary-action search and look replay contract
-        if: ${{ inputs.shard == 'input' }}
+        if: ${{ inputs.shard == 'input-replay' }}
         timeout-minutes: 2
         run: node test/browser/primary-action.mjs replays-search-look
       - name: Primary-action motion and fire replay contract
-        if: ${{ inputs.shard == 'input' }}
+        if: ${{ inputs.shard == 'input-replay' }}
         timeout-minutes: 2
         run: node test/browser/primary-action.mjs replays-motion-fire
       - name: Lake surface pixel contract
-        if: ${{ inputs.shard == 'input' }}
+        if: ${{ inputs.shard == 'input-melee' }}
         timeout-minutes: 2
         run: node test/browser/primary-action-pixel.mjs lake
       - name: Save-controller reentry browser regressions
@@ -247,50 +247,50 @@ jobs:
         timeout-minutes: 1
         run: node test/browser/vehicle-rapier.mjs
       - name: Inventory scroll and charger browser contract (Chromium)
-        if: ${{ inputs.shard == 'stages' }}
+        if: ${{ inputs.shard == 'stages-items' }}
         timeout-minutes: 1
         run: node test/browser/inventory-scroll.mjs chromium ui
       - name: Inventory live handling and item pixels (Chromium)
-        if: ${{ inputs.shard == 'stages' }}
+        if: ${{ inputs.shard == 'stages-items' }}
         timeout-minutes: 1
         run: node test/browser/inventory-scroll.mjs chromium handling
       - name: Crafting catalogue look browser contract (Chromium)
-        if: ${{ inputs.shard == 'stages' }}
+        if: ${{ inputs.shard == 'stages-items' }}
         # The crafting-look start is its own world boot beside the handling flow's.
         timeout-minutes: 2
         run: node test/browser/inventory-scroll.mjs chromium crafting
       - name: Case visual pool browser contract
-        if: ${{ inputs.shard == 'stages' }}
+        if: ${{ inputs.shard == 'stages-items' }}
         timeout-minutes: 1
         run: node test/browser/case-visual-pool.mjs
       - name: Pump handling browser contract (Chromium)
-        if: ${{ inputs.shard == 'stages' }}
+        if: ${{ inputs.shard == 'stages-items' }}
         timeout-minutes: 5
         run: timeout 300 node test/browser/pump-handling.mjs
       - name: Stairs traversal browser contract
-        if: ${{ inputs.shard == 'stages' }}
+        if: ${{ inputs.shard == 'stages-scenes' }}
         timeout-minutes: 3
         run: node test/browser/stairs.mjs traversal
       - name: Stairs camo AO browser contract
-        if: ${{ inputs.shard == 'stages' }}
+        if: ${{ inputs.shard == 'stages-scenes' }}
         timeout-minutes: 5
         run: node test/browser/stairs.mjs camo
       - name: Stairs lighting cellar browser contract
-        if: ${{ inputs.shard == 'stages' }}
+        if: ${{ inputs.shard == 'stages-lighting' }}
         # Pixel readbacks doubled; scale their measured share, not the unchanged startup work.
         timeout-minutes: 5
         run: node test/browser/stairs.mjs lighting-cellar
       - name: Stairs lighting residents browser contract
-        if: ${{ inputs.shard == 'stages' }}
+        if: ${{ inputs.shard == 'stages-lighting' }}
         timeout-minutes: 3
         run: node test/browser/stairs.mjs lighting-residents
       - name: Stairs lighting outdoor browser contract
-        if: ${{ !cancelled() && (inputs.shard == 'stages') }}
+        if: ${{ !cancelled() && (inputs.shard == 'stages-lighting') }}
         # Preserve correctness evidence even when an earlier fixture proof fails.
         timeout-minutes: 3
         run: node test/browser/stairs.mjs lighting-outdoor
       - name: Stairs lighting atlas browser contract
-        if: ${{ inputs.shard == 'stages' }}
+        if: ${{ inputs.shard == 'stages-scenes' }}
         timeout-minutes: 3
         run: node test/browser/stairs.mjs lighting-atlas
       - name: Main first-mesh reference browser contract
@@ -309,7 +309,7 @@ jobs:
         if: ${{ !cancelled() && (inputs.shard == 'main-reference') }}
         timeout-minutes: 2
         run: node test/browser/primary-action-pixel.mjs downed-actor
-      # The pixel groups below are self-contained and kept off the input shard's critical path.
+      # The pixel groups below are self-contained, so each may run in whichever shard has room.
       - name: Saved-body traversal pixel contract
         if: ${{ !cancelled() && (inputs.shard == 'main-reference') }}
         timeout-minutes: 3
@@ -328,15 +328,15 @@ jobs:
         timeout-minutes: 2
         run: node test/browser/primary-action-pixel.mjs glowstick
       - name: Worn-head pixel contract
-        if: ${{ !cancelled() && (inputs.shard == 'main-reference') }}
+        if: ${{ !cancelled() && (inputs.shard == 'input') }}
         timeout-minutes: 2
         run: node test/browser/primary-action-pixel.mjs worn-head
       - name: Held compass pixel contract
-        if: ${{ !cancelled() && (inputs.shard == 'main-reference') }}
+        if: ${{ !cancelled() && (inputs.shard == 'input') }}
         timeout-minutes: 2
         run: node test/browser/primary-action-pixel.mjs held-compass
       - name: Reading consumer browser contract
-        if: ${{ inputs.shard == 'stages' }}
+        if: ${{ inputs.shard == 'stages-items' }}
         timeout-minutes: 3
         run: node test/browser/reading.mjs consumer
       - name: Reading lifecycle browser contract
@@ -344,7 +344,7 @@ jobs:
         timeout-minutes: 3
         run: node test/browser/reading.mjs lifecycle
       - name: Building contact sheet tool
-        if: ${{ inputs.shard == 'stages' }}
+        if: ${{ inputs.shard == 'stages-scenes' }}
         timeout-minutes: 5
         run: node test/browser/building-sheet.mjs
       # Flags a step creeping toward its bound before runner variance fails it; see `docs/browser-ci.md`, "Step time warning".
