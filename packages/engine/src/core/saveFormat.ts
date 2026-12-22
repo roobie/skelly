@@ -742,7 +742,8 @@ const vehicleSchema = obj({
     obj({
       firstUid: positiveInt,
       absent: opt(arr(str({ id: true }))),
-      wear: opt(record(finite)),
+      // As authored wear is bounded (`schema/layouts.ts`, `FixtureWear`): a part's condition is what it leaves.
+      wear: opt(record(num({ min: 0, max: 1 - Number.EPSILON }))),
       liquids: opt(record(obj({ liquid: str({ id: true }), volumeMicrolitres: nonNegativeInt }))),
       open: opt(arr(str({ id: true }))),
     }),

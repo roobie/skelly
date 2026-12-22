@@ -787,7 +787,7 @@ export class Inventory {
     const { state: vehiclesState, factories } = expandVehicles(
       registry,
       savedVehicles,
-      entities?.seed ?? state.entities.seed,
+      state.entities.seed ?? entities?.seed,
     );
     validateInventoryTree(registry, state, vehiclesState, actors);
     const restoredEntities = BlockEntities.restoreState(registry, state.entities);
@@ -1267,7 +1267,8 @@ export class Inventory {
     { firstUid, absent = [], wear = {}, liquids = {}, open = [] }: VehicleFactory,
   ): VehicleInstance {
     const blueprint = this.registry.vehicleBlueprints.get(spec.blueprint);
-    if (!blueprint || absent.some((id) => !blueprint.fittings.some((fitting) => fitting.id === id))) {
+    const named = [...absent, ...Object.keys(wear), ...Object.keys(liquids), ...open];
+    if (!blueprint || named.some((id) => !blueprint.fittings.some((fitting) => fitting.id === id))) {
       throw new Error('Invalid vehicle factory build');
     }
     const factory = firstUid === this.factory.next ? this.factory : new ItemFactory(firstUid);

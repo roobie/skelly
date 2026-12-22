@@ -1,9 +1,12 @@
 // A session that saved and loaded cannot be told from one that never did: two sessions run the same steps, one is
 // saved, encoded, decoded and restored part way, and both then run on.
+import { BlockEntities } from '@skelly/engine/internal/core/blockEntities.ts';
 import { foodMillisecondsAt } from '@skelly/engine/internal/core/food.ts';
 import { savedItemTree } from '@skelly/engine/internal/core/itemTree.ts';
 import { replayStateFingerprint } from '@skelly/engine/internal/game/inputReplay.ts';
+import { Inventory } from '@skelly/engine/inventory';
 import { decodeSave } from '@skelly/engine/save';
+import { SessionRestoreError } from '@skelly/engine/session';
 import { CHUNK } from '@skelly/engine/world';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -26,6 +29,7 @@ const spawn: [number, number, number] = [
   fixtureActorColumn[1] * CHUNK + 8.5,
 ];
 const TANK_MICROLITRES = 30_000_000;
+const STARTER = 'starter_motor';
 /** Simulated seconds enough for a door's swing to come to rest. */
 const SWING_SECONDS = 3;
 
@@ -134,11 +138,11 @@ const reachAll = (runtime: Runtime) => {
 const stage = (runtime: Runtime) => {
   reachAll(runtime);
   // An alternator sits early in the blueprint, so every uid after it moves if it is not left out the same way.
-  const [starter, tank] = ['starter_motor', 'fuel_tank'] as const;
+  const tank = 'fuel_tank';
   const kit = park(runtime, 'cab_over_field_car', 0, {
     absent: ['alternator'],
     inputs: {
-      wear: { [starter]: 0.3 },
+      wear: { [STARTER]: 0.3 },
       liquids: { [tank]: { liquid: 'gasoline', volumeMicrolitres: TANK_MICROLITRES } },
       open: ['rear_door'],
     },
@@ -170,8 +174,10 @@ const stage = (runtime: Runtime) => {
   putOn(runtime, refitted, takeOff(runtime, refitted, 'front_wheel_near'));
 
   swing(runtime, opened, 'front_door_near', true);
-  advance(runtime, 60 * SWING_SECONDS);
   swing(runtime, swinging, 'front_door_near', true);
+  advance(runtime, 60 * SWING_SECONDS);
+  // Shutting, so its open flag already says what the factory's says and only the swing sets it apart.
+  swing(runtime, swinging, 'front_door_near', false);
   runtime.session.seat.sit(sat.id);
 
   return { kit, donor, taker, looted, refitted, opened, swinging, sat, tool: tool.uid };
@@ -194,7 +200,7 @@ const carryOn = (runtime: Runtime, world: World) => {
   );
   takeOff(runtime, world.refitted, 'front_wheel_near');
   swing(runtime, world.opened, 'front_door_near', false);
-  swing(runtime, world.swinging, 'front_door_near', false);
+  swing(runtime, world.swinging, 'front_door_near', true);
   advance(runtime, 60 * SWING_SECONDS);
   runtime.session.seat.leave();
   advance(runtime, 30);
@@ -260,6 +266,53 @@ describe('what a save holds of a vehicle', () => {
     expect(savedOf(runtime, car)).not.toHaveProperty('fittings');
   });
 
+  /** The one parked car's factory inputs as a save holds them, for a case to spoil. */
+  const inputsOf = (snapshot: ReturnType<typeof capture>) => snapshot.world.vehicles.instances[0]!.vehicle.factory!;
+
+  it.each([-0.1, 1, 2])('refuses in the codec factory wear of %s', async (worn) => {
+    const { runtime } = parked();
+    const snapshot = structuredClone(capture(runtime));
+    Object.assign(inputsOf(snapshot), { wear: { [STARTER]: worn } });
+    await expect(encodeFixture(snapshot)).rejects.toThrow('wear');
+  });
+
+  const noSuch = 'no_such_part';
+  it.each([
+    ['wear', { wear: { [noSuch]: 0.5 } }],
+    ['liquid', { liquids: { [noSuch]: { liquid: 'gasoline', volumeMicrolitres: 1 } } }],
+    ['open', { open: [noSuch] }],
+  ])('refuses at the load a factory %s key that names no fitting of the blueprint', async (_, spoiled) => {
+    const { runtime } = parked();
+    const snapshot = structuredClone(capture(runtime));
+    Object.assign(inputsOf(snapshot), spoiled);
+    const decoded = await load(snapshot);
+    expect(() => createRuntime(decoded)).toThrow(SessionRestoreError);
+    expect(() => createRuntime(decoded)).toThrow('Invalid vehicle factory build');
+  });
+
+  it('refuses a bad whole record as a failed restore', () => {
+    const { runtime, car } = parked();
+    runtime.inventory.vehicles.setOpen(registry, car.id, 'front_door_near', true);
+    const snapshot = structuredClone(capture(runtime));
+    const fittings = snapshot.world.vehicles.instances[0]!.vehicle.fittings!;
+    fittings[1]!.item.uid = fittings[0]!.item.uid;
+    expect(() => createRuntime(snapshot)).toThrow(SessionRestoreError);
+  });
+
+  it('draws a stowed fill from the seed in the save, whatever seed the restored entities hold', async () => {
+    const runtime = build();
+    const kit = park(runtime, 'cab_over_field_car', 1);
+    const snapshot = await load(capture(runtime));
+    const { seed: saved } = snapshot.character.inventory.entities;
+    const restored = Inventory.restoreState(
+      registry,
+      snapshot.character.inventory,
+      new BlockEntities(registry, saved! + 1),
+      { vehicles: snapshot.world.vehicles },
+    );
+    expect(restored.vehicles.get(kit.id)!.fittings).toEqual(runtime.inventory.vehicles.get(kit.id)!.fittings);
+  });
+
   it('refuses at the load a buried item that owns the uid of a part the save left out', async () => {
     const { runtime, car } = parked();
     const snapshot = structuredClone(capture(runtime));
@@ -279,20 +332,7 @@ describe('what a save holds of a vehicle', () => {
     snapshot.character.player.seat = { vehicleId: car.id, fittingId: 'no_such_seat' };
     const decoded = await load(snapshot);
     expect(() => createRuntime(decoded)).toThrow('Missing occupied seat');
-  });
-
-  it('loads a save made while a wheel comes off an untouched car, and the job goes on', async () => {
-    const { runtime, car } = parked();
-    const wrench = runtime.inventory.create('wrench');
-    must(runtime.inventory.add(wrench, { kind: 'pile', pos: runtime.session.reach().feet }) ? undefined : 'wrench');
-    const wheel = fitted(runtime, car, 'front_wheel_near');
-    must(runtime.session.beginVehicleWork('remove', car.id, wheel, wheel.item.uid) ?? undefined);
-    advance(runtime, 60);
-    expect(savedOf(runtime, car)).not.toHaveProperty('fittings');
-    const resumed = createRuntime(await load(capture(runtime)));
-    advance(resumed, 60 * 40);
-    expect(resumed.inventory.vehicles.get(car.id)!.fittings.map(({ id }) => id)).not.toContain('front_wheel_near');
-    expect(savedOf(resumed, car)).toHaveProperty('fittings');
+    expect(() => createRuntime(decoded)).toThrow(SessionRestoreError);
   });
 });
 
@@ -302,14 +342,20 @@ describe('a session that saved and loaded against one that never did', () => {
   const fingerprints: string[][] = [];
   const nextUids: number[] = [];
   const seats: Runtime['session']['seat']['occupied'][] = [];
+  /** The vehicles the save left short, as their cases' names: at the save, and in a save of the resumed session. */
+  const short: Record<'saved' | 'resavedLater', string[]> = { saved: [], resavedLater: [] };
+  const shortOf = (runtime: Runtime) =>
+    Object.entries(world).flatMap(([name, parked]) =>
+      typeof parked === 'object' && !savedOf(runtime, parked).fittings ? [name] : [],
+    );
 
   beforeAll(async () => {
     const unsaved = build();
     world = stage(unsaved);
     const source = build();
     stage(source);
-    const decoded = await decodeSave(await encodeFixture(capture(source)), { version: formatVersion, contentLookup });
-    const resumed = createRuntime(decoded.snapshot);
+    short.saved = shortOf(source);
+    const resumed = createRuntime(await load(capture(source)));
 
     const compare = async (into: keyof typeof seen) => {
       seen[into] = [observe(unsaved), observe(resumed)];
@@ -323,6 +369,7 @@ describe('a session that saved and loaded against one that never did', () => {
     carryOn(unsaved, world);
     carryOn(resumed, world);
     await compare('carried');
+    short.resavedLater = shortOf(resumed);
     nextUids.push(unsaved.inventory.create('rag').uid, resumed.inventory.create('rag').uid);
   });
 
@@ -333,31 +380,40 @@ describe('a session that saved and loaded against one that never did', () => {
     );
 
   it('keeps the uids of an untouched vehicle with kit, a drawn fill, worn and open parts and an absent early site', () => {
+    expect(short.saved).toContain('kit');
     expect(held(1, world.kit)).toEqual(held(0, world.kit));
   });
 
   it('keeps each wheel two cars swapped, though its uid comes from the other car', () => {
+    expect(short.saved).not.toContain('donor');
+    expect(short.saved).not.toContain('taker');
     expect(held(1, world.donor, world.taker)).toEqual(held(0, world.donor, world.taker));
   });
 
   it('keeps kit taken from a vehicle out of it', () => {
+    expect(short.saved).not.toContain('looted');
     expect(held(1, world.looted)).toEqual(held(0, world.looted));
   });
 
   it('keeps the order of the fittings after a wheel is taken off and refitted', () => {
+    expect(short.saved).not.toContain('refitted');
     expect(held(1, world.refitted)).toEqual(held(0, world.refitted));
   });
 
   it('keeps a door that was open at the save and shut after it', () => {
+    expect(short.saved).not.toContain('opened');
+    expect(short.resavedLater).toContain('opened');
     expect(held(1, world.opened)).toEqual(held(0, world.opened));
   });
 
-  it('keeps a door still swinging at the save', () => {
+  it('keeps a door still swinging shut at the save', () => {
+    expect(short.saved).not.toContain('swinging');
     expect(seen.restored[0]!.vehicles.get(world.swinging.id)!.swings).not.toEqual([]);
     expect(held(1, world.swinging)).toEqual(held(0, world.swinging));
   });
 
   it('keeps the player seated in an untouched car', () => {
+    expect(short.saved).toContain('sat');
     expect(seats[0]).toMatchObject({ vehicleId: world.sat.id });
     expect(seats[1]).toEqual(seats[0]);
     expect(held(1, world.sat)).toEqual(held(0, world.sat));

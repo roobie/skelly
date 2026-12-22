@@ -986,19 +986,28 @@ const sessionSkyFields = (shared: SkyFields | undefined, owner: SkyFieldOwner, s
 const newGameEntities = ({ entities, registry, seed }: SessionOptions): BlockEntities =>
   entities ?? new BlockEntities(registry, seed);
 
+/** A save that decoded but cannot be restored, apart from a session that fails to start for any other reason. */
+export class SessionRestoreError extends Error {
+  override name = 'SessionRestoreError';
+}
+
 const restoreInventory = (
   restored: Readonly<SaveSnapshot>,
   { registry, entities }: SessionOptions,
   character: Character,
 ): Inventory => {
-  const inventory = Inventory.restoreState(registry, restored.character.inventory, entities, {
-    character,
-    vehicles: restored.world.vehicles,
-    actors: restored.world.actors.actors,
-  });
-  // Only now are the parts the save left out there to be checked.
-  assertLivePartReferences(restored, inventory.vehicles);
-  return inventory;
+  try {
+    const inventory = Inventory.restoreState(registry, restored.character.inventory, entities, {
+      character,
+      vehicles: restored.world.vehicles,
+      actors: restored.world.actors.actors,
+    });
+    // Only now are the parts the save left out there to be checked.
+    assertLivePartReferences(restored, inventory.vehicles);
+    return inventory;
+  } catch (error) {
+    throw new SessionRestoreError(error instanceof Error ? error.message : String(error), { cause: error });
+  }
 };
 
 const prepareSessionResources = (
