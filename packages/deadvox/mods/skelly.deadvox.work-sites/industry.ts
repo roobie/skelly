@@ -208,47 +208,7 @@ export const sites: Site[] = [
     },
     entrance: [7, 3],
   }),
-  kit.site({
-    sign: { title: 'MACHINE SHOP', text: 'Repairs and turning while you wait.', width: 6, color: '#7a2f24' },
-    ...site('industry_machine_shop', 'machine_shop', 'Tier2', [
-      'work_site_brick',
-      'work_site_block',
-      'work_site_sheet',
-    ]),
-    storeys: [
-      {
-        id: 'ground',
-        height: 6,
-        rooms: { shop_floor: [8, 7] },
-        plan: [
-          ',,,,,::::,,,,,,,',
-          '######DD##WWW###',
-          '#www..__....mmm#',
-          '#www..__....mmm#',
-          '#.....__....mmm#',
-          '#gg...__.......#',
-          '#gg...________.#',
-          '#.....________.#',
-          '#vvv.z.....z.kk#',
-          '#vvv..SS.TT..kk#',
-          '################',
-        ],
-      },
-    ],
-    legend: {
-      D: t.door(),
-      W: t.window(),
-      w: bench,
-      v: bench,
-      g: grinder,
-      m: sheets,
-      k: t.crate('site_machine_stock'),
-      S: t.shelf('site_machine_stock'),
-      T: t.shelf('building_tools'),
-      z: worker,
-    },
-    entrance: [7, 3],
-  }),
+  machineShop('industry_machine_shop', ['work_site_brick', 'work_site_block', 'work_site_sheet'], sheets),
   kit.site({
     sign: { title: 'SCRAP YARD', text: 'Cash for cars. Ask in the hut for parts.', width: 6, color: '#7a2f24' },
     ...site('industry_scrap_yard', 'scrap_yard', 'Tier2', ['work_site_sheet', 'work_site_timber', 'work_site_block']),
@@ -583,5 +543,45 @@ export function metalworks(id: string, styles: string[], stock: kit.ThingEntry):
       z: worker,
     },
     entrance: [8, 14],
+  });
+}
+
+export function machineShop(id: string, styles: string[], stock: kit.ThingEntry): Site {
+  return kit.site({
+    sign: { title: 'MACHINE SHOP', text: 'Repairs and turning while you wait.', width: 6, color: '#7a2f24' },
+    ...site(id, 'machine_shop', 'Tier2', styles),
+    storeys: [
+      {
+        id: 'ground',
+        height: 6,
+        rooms: { shop_floor: [8, 7] },
+        plan: [
+          ',,,,,::::,,,,,,,',
+          '######DD##WWW###',
+          '#www..__....mmm#',
+          '#www..__....mmm#',
+          '#.....__....mmm#',
+          '#gg...__.......#',
+          '#gg...________.#',
+          '#.....________.#',
+          '#vvv.z.....z.kk#',
+          '#vvv..SS.TT..kk#',
+          '################',
+        ],
+      },
+    ],
+    legend: {
+      D: t.door(),
+      W: t.window(),
+      w: bench,
+      v: bench,
+      g: grinder,
+      m: stock,
+      k: t.crate('site_machine_stock'),
+      S: t.shelf('site_machine_stock'),
+      T: t.shelf('building_tools'),
+      z: worker,
+    },
+    entrance: [7, 3],
   });
 }

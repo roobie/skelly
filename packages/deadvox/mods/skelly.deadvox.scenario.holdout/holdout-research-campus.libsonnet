@@ -434,7 +434,7 @@ local house(id, at) = { id: id, pool: staffHouses.id, at: at, rotation: 90 };
       child('laboratory_east', 'laboratory_field_station_build', [60, 46], 270, 'work_site_render'),
       // The utility yard inside the service gate: the generator and its fuel, the workshop and the stores.
       child('generator', 'industry_fuel_store_build', [76, 6], 270, 'work_site_block'),
-      child('workshop', 'industry_machine_shop_build', [76, 17], 270, 'work_site_block'),
+      child('workshop', 'campus_machine_shop', [76, 17], 270),
       child('stores', 'industry_goods_shed_build', [70, 40], 0, 'work_site_block'),
       // The specimen pens in the far west corner, away from the laboratories and the houses: the holding pen in the
       // corner, and the pad south of it with its lane turned to end at the holding pen's rail.

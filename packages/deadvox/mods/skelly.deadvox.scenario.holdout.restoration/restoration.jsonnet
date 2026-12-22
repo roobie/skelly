@@ -1,1 +1,2 @@
-{ scenarios: [(import 'restoration.libsonnet').scenario] }
+local look = import 'restoration.libsonnet';
+{ scenarios: [look.scenario], mapPieces: look.mapPieces, mapAssemblies: look.mapAssemblies }
