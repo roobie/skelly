@@ -397,7 +397,8 @@ const replayOf = (
     const reading = spike.driveReading();
     if (reading) {
       gears.add(reading.gear);
-      if (reading.stalled && stalledAt === undefined) {
+      // No replay switches its engine off, so a stopped one has stalled.
+      if (reading.stopped && stalledAt === undefined) {
         stalledAt = tick;
       }
     }
@@ -412,7 +413,7 @@ const replayOf = (
           {
             gear: reading?.gear ?? 0,
             revs: reading?.revs ?? 0,
-            stalled: reading?.stalled ?? false,
+            stalled: reading?.stopped ?? false,
             low: reading?.range === 'low',
           },
         ],

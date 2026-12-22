@@ -105,6 +105,14 @@ jobs:
       - name: Validate and build the production bundle
         run: timeout 600 npx vite build
       - run: timeout 300 node tools/check-install-metadata.mjs
+      # See `docs/browser-ci.md`, "Step time warning".
+      - name: Report step time shares
+        if: ${{ always() }}
+        continue-on-error: true
+        timeout-minutes: 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node ../../tools/browser-ci-step-time.mjs ../../.github/workflows/deadvox.yml
       - name: Upload check artifacts on failure
         if: failure()
         uses: actions/upload-artifact@v4
@@ -159,8 +167,16 @@ jobs:
       # Any test file can hash to any shard, and some tests read the lit-check install.
       - run: npm ci --prefix ../../tools/lit-check --no-audit --no-fund --prefer-offline
         timeout-minutes: 3
-      - name: Unit suite shard ${{ matrix.shard }}
+      # Its name carries no matrix value, because step-time reporting finds a step's limit by the name written here.
+      - name: Unit suite shard
         run: timeout 180 npx vitest run --maxWorkers=2 --shard=${{ matrix.shard }}
+      - name: Report step time shares
+        if: ${{ always() }}
+        continue-on-error: true
+        timeout-minutes: 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node ../../tools/browser-ci-step-time.mjs ../../.github/workflows/deadvox.yml
       - name: Upload check artifacts on failure
         if: failure()
         uses: actions/upload-artifact@v4

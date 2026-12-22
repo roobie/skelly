@@ -24,6 +24,17 @@ const CLOSE_PER_SECOND = 4;
  */
 export const DOUBLE_PRESS_STEPS = Math.round(0.3 / STEP_SECONDS);
 
+/** The whole of a `ThrottlePedal`'s state between two steps, as plain data. */
+export interface ThrottlePedalState {
+  readonly percent: number;
+  readonly applied: number;
+  readonly full: boolean;
+  /** Presses no step has counted yet. */
+  readonly presses: number;
+  /** Steps since the last throttle press; absent before the first. */
+  readonly sinceLastPress?: number;
+}
+
 /**
  * The throttle key as a pedal: holding the key eases the pedal open to the setting, and a second press soon after the
  * last opens it fully until the key is let go. The setting is a hand throttle, so it outlives a release and a reset.
@@ -35,6 +46,21 @@ export class ThrottlePedal {
   private presses = 0;
   /** Steps since the last throttle press; undefined before the first. */
   private sinceLastPress: number | undefined;
+
+  constructor(saved?: ThrottlePedalState) {
+    if (saved) {
+      this.percent = saved.percent;
+      this.applied = saved.applied;
+      this.full = saved.full;
+      this.presses = saved.presses;
+      this.sinceLastPress = saved.sinceLastPress;
+    }
+  }
+
+  state(): ThrottlePedalState {
+    const { percent, applied, full, presses, sinceLastPress } = this;
+    return { percent, applied, full, presses, ...(sinceLastPress === undefined ? {} : { sinceLastPress }) };
+  }
 
   get settingPercent(): number {
     return this.percent;

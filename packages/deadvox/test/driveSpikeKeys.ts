@@ -7,7 +7,6 @@ export const NO_KEYS: DriveKeys = {
   brake: false,
   left: false,
   right: false,
-  handbrake: false,
   starter: false,
 };
 /** Enough steps to settle any ramp the controls make. */

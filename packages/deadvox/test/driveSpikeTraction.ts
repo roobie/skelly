@@ -198,7 +198,7 @@ export const climbs = (car: ProbedCar, contact: PowertrainModel, traction: GearT
   let stalled = false;
   for (let tick = 0; tick < CLIMB_SECONDS / STEP_SECONDS; tick++) {
     spike.step();
-    stalled ||= spike.driveReading()?.stalled ?? false;
+    stalled ||= spike.driveReading()?.stopped ?? false;
   }
   const { position, velocity } = spike.carPose()!;
   spike.dispose();

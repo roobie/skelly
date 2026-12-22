@@ -165,10 +165,10 @@ const gearText = (gear: number): string => {
 };
 
 /** What the readout says of the drive: the gear, the range on a build with two, and the engine's speed. */
-const driveTexts = ({ gear, range, stalled, revs }: DriveReading): string[] => [
+const driveTexts = ({ gear, range, stopped, revs }: DriveReading): string[] => [
   `gear ${gearText(gear)}`,
   ...(range ? [`range ${range}`] : []),
-  stalled ? 'stalled' : `${countText(revs)} rpm`,
+  stopped ? 'engine off' : `${countText(revs)} rpm`,
 ];
 
 /**
@@ -261,6 +261,10 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
     if (taken && taken.id !== id) {
       hooks.vehicleMeshes.carry(taken.id, undefined);
       carryBuild(taken.id, undefined);
+      // The lever is the car's own: one newly taken has its handbrake off, not as the last car's was left.
+      if (controls.state().handbrake) {
+        controls.press('drive.handbrake');
+      }
     }
     const model = carModelOf(registry, vehicle);
     const parked = parkedPlacementOf(vehicle, blockSize);
@@ -283,7 +287,6 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
     brake: hooks.keyboard.held(DRIVE_KEYS.brake),
     left: hooks.keyboard.held(DRIVE_KEYS.left),
     right: hooks.keyboard.held(DRIVE_KEYS.right),
-    handbrake: hooks.keyboard.held(DRIVE_KEYS.handbrake),
     starter: hooks.keyboard.held(DRIVE_KEYS.starter),
   });
 
@@ -296,13 +299,19 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
     camera.snap();
   };
 
-  const putDown = (spike: SpikeWorld, car: TakenCar, placement: ParkedPlacement, liftMetres: number): void => {
-    spike.addCar(car.model, placement, liftMetres, CONTACT_MODELS[contact]);
+  /** Puts `car` down with its engine stopped unless `running`. */
+  const putDown = (
+    spike: SpikeWorld,
+    car: TakenCar,
+    { placement, liftMetres, running }: { placement: ParkedPlacement; liftMetres: number; running: boolean },
+  ): void => {
+    const add = running ? spike.addCar : spike.addStoppedCar;
+    add.call(spike, car.model, placement, liftMetres, CONTACT_MODELS[contact]);
     followAfresh(spike, car);
   };
 
   /**
-   * Sets the driven car upright where `pose` is, under the chosen contact model. It stays the same car, so a stalled
+   * Sets the driven car upright where `pose` is, under the chosen contact model. It stays the same car, so a stopped
    * engine still needs its starter: no key but the starter's starts an engine.
    */
   const setUpright = (spike: SpikeWorld, car: TakenCar, ground: TerrainSource, pose: CarPose): void => {
@@ -397,12 +406,15 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
     hooks.showNotice(`Recording performance; ${label('debug.drive-spike-perf')} stops`);
   };
 
-  /** Sets `car` down at `start` in a fresh world, as recording and replaying a lap both need. */
+  /**
+   * Sets `car` down at `start` in a fresh world with its engine running, as recording and replaying a lap both need: a
+   * lap is driven from its first step.
+   */
   const restartAt = (car: TakenCar, start: ParkedPlacement): void => {
     stopPerf();
     world?.dispose();
     world = openWorld();
-    putDown(world, car, start, LAP_LIFT_METRES);
+    putDown(world, car, { placement: start, liftMetres: LAP_LIFT_METRES, running: true });
   };
 
   /** Drops a recording or replay, and a performance recording, that something else moved the car under. */
@@ -424,6 +436,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
     return [
       ...(drive ? driveTexts(drive) : []),
       `throttle ${percentText(spike.driveInput.throttle * 100)}`,
+      ...(spike.driveInput.handbrake ? ['handbrake on'] : []),
       // A replayed lap's throttle is its recorded opening, which the setting does not shape.
       ...(recorder.kind === 'replaying' ? [] : [`setting ${percentText(controls.throttleSettingPercent)}`]),
     ];
@@ -504,7 +517,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
     interrupt();
     const car = take({ id, vehicle });
     if (car) {
-      putDown(world, car, car.parked, LIFT_METRES);
+      putDown(world, car, { placement: car.parked, liftMetres: LIFT_METRES, running: false });
     }
   };
 
@@ -593,7 +606,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
     };
   };
 
-  /** Sounds the car while the player drives it, and nothing otherwise: a car left standing is switched off. */
+  /** Sounds the car while the player drives it, and mutes one nobody sits in. */
   const sound = (spike: SpikeWorld, car: TakenCar, terrain: TerrainSource): void => {
     const pose = spike.carPose();
     if (!(driving() && pose)) {
@@ -642,11 +655,13 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       await rapier.awaitRapier();
       world ??= openWorld();
       interrupt();
+      // Taking the car already held is getting back in, which leaves its engine as it was.
+      const running = taken?.id === build.id && world.powertrain?.state().running === true;
       const car = take(build);
       if (!car) {
         return;
       }
-      putDown(world, car, car.parked, LIFT_METRES);
+      putDown(world, car, { placement: car.parked, liftMetres: LIFT_METRES, running });
       const mode = DRIVE_CAMERA_MODES.find((known) => known === viewName);
       if (showPart(car, viewName)) {
         wireframe.shown = false;

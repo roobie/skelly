@@ -6,6 +6,7 @@ import {
   IDLE_INPUT,
   type ParkedPlacement,
   Powertrain,
+  type PowertrainState,
   type WheelPose,
 } from '@skelly/engine/vehicles';
 import { Quaternion, Vector3 } from 'three';
@@ -103,7 +104,7 @@ const shiftedByBench = (model: CarModel): CarModel => {
 
 /**
  * The driven car between two whole steps, as plain data. The build itself and its powertrain are not in it: they are
- * the caller's to keep.
+ * the caller's to keep, the powertrain as `Powertrain`, `state`, gives it.
  */
 export interface SpikeState {
   /** The handle of the car's body in the solver's snapshot. */
@@ -255,27 +256,33 @@ export class SpikeWorld {
   /**
    * Puts the car in the world, replacing any earlier one, `liftMetres` above where it is parked. Without a contact
    * model the car stands on its wheels' own collision boxes; with one the wheels are the model's to place, so the hull
-   * alone is the body's shape.
+   * alone is the body's shape. Its engine runs from the start, so a probe that only holds the pedal drives.
    */
   addCar(model: CarModel, placement: ParkedPlacement, liftMetres: number, contact?: ContactModelFactory): void {
     this.car = this.carOf(model);
     this.setDown(this.car, placement, liftMetres, contact);
   }
 
-  /** `model` as it is driven here, with `powertrain` or a new one of its own. */
-  private carOf(model: CarModel, powertrain?: Powertrain): SpikeCar {
+  /** `addCar` for a car as its driver finds it, its engine stopped. */
+  addStoppedCar(model: CarModel, placement: ParkedPlacement, liftMetres: number, contact?: ContactModelFactory): void {
+    this.car = this.carOf(model, { running: false });
+    this.setDown(this.car, placement, liftMetres, contact);
+  }
+
+  /** `model` as it is driven here, with its powertrain made from `from`. */
+  private carOf(model: CarModel, from?: PowertrainState | Pick<PowertrainState, 'running'>): SpikeCar {
     const driven = this.options.handShifted ? model : shiftedByBench(model);
     return {
       model,
       driven,
       powertrain:
-        powertrain ??
-        (driven.drive &&
-          new Powertrain(
-            driven.drive,
-            driven.wheels.map(({ leg }) => leg),
-            STEP_SECONDS,
-          )),
+        driven.drive &&
+        new Powertrain(
+          driven.drive,
+          driven.wheels.map(({ leg }) => leg),
+          STEP_SECONDS,
+          from,
+        ),
     };
   }
 
@@ -306,7 +313,7 @@ export class SpikeWorld {
    * Takes back `saved` into a fresh world over the same ground: the drive goes on as the one it was taken from, given
    * the same `model`, the contact model it named and the powertrain as it was.
    */
-  restoreCar(model: CarModel, saved: SpikeSnapshot, contact: ContactModelFactory, powertrain?: Powertrain): void {
+  restoreCar(model: CarModel, saved: SpikeSnapshot, contact: ContactModelFactory, powertrain?: PowertrainState): void {
     if (this.car || this.parked.length > 0) {
       throw new Error('A drive can only be restored into a world with no car and no parked cars');
     }
@@ -324,7 +331,7 @@ export class SpikeWorld {
 
   /**
    * Sets the car down again at rest, `liftMetres` above `placement`, under `contact`. It is the same car, so its
-   * powertrain carries on as it was: the gear its driver chose stays, and a stalled engine still needs its starter.
+   * powertrain carries on as it was: the gear its driver chose stays, and a stopped engine still needs its starter.
    */
   moveCar(placement: ParkedPlacement, liftMetres: number, contact?: ContactModelFactory): void {
     if (this.car) {

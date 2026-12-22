@@ -4,6 +4,7 @@ import {
   type DriveInput,
   type DriveReading,
   driveRequest,
+  IDLE_INPUT,
   idleFor,
   passCommands,
   readingNow,
@@ -297,8 +298,9 @@ export const createArcadeModel = ({
     // A car left on one axle has no wheelbase to turn about.
     const bicycleYaw = wheelbase > 0 ? (along * tanOf(-input.steer * MAX_STEER_RADIANS)) / wheelbase : 0;
     const yawCurve = clamp(bicycleYaw * falloff * yawGain, -ARCADE_TUNING.yawMax, ARCADE_TUNING.yawMax);
-    // Tracks run against each other turn the build whichever way it rolls, and where it stands.
-    const yaw = byTracks ? -tracksAsBody(input, astern()).turn * ARCADE_TUNING.trackYawMax : yawCurve;
+    // Tracks run against each other turn the build whichever way it rolls, and where it stands, on the engine's drive.
+    const trackTurn = powertrain?.stopped ? 0 : tracksAsBody(input, astern()).turn;
+    const yaw = byTracks ? -trackTurn * ARCADE_TUNING.trackYawMax : yawCurve;
     const aligned = frame.up.clone().cross(normal).multiplyScalar(ARCADE_TUNING.alignRate);
     aligned.clampLength(0, ARCADE_TUNING.alignMaxRate);
     return normal.clone().multiplyScalar(yaw).add(aligned);
@@ -349,6 +351,7 @@ export const createArcadeModel = ({
         body.setLinvel(velocity, false);
       }
       const along = velocity.dot(frame.forward);
+      const lastReading = reading;
       if (touching >= groundedWheels) {
         const edge = {
           forward: dropWithin(frame, frame.forward, frontZ, along),
@@ -356,6 +359,10 @@ export const createArcadeModel = ({
         };
         body.setLinvel(slid(velocity, input, frame, edge), false);
         body.setAngvel(turning(input, frame, normal, along), false);
+      }
+      // The starter turns on a car no drive reaches too: one held still, or with too few wheels on the ground.
+      if (input.starter && reading === lastReading) {
+        driving({ ...IDLE_INPUT, starter: true }, along, { forward: false, behind: false }, 0);
       }
       // A wheel rolls at the speed its own side of the body has, so the two sides of a build turning where it stands
       // roll against each other.
