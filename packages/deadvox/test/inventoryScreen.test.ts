@@ -2566,6 +2566,24 @@ describe('inventory screen Lit rendering', () => {
     }
   });
 
+  it('shows the details of an asked-for item that no list holds, until the player picks another', () => {
+    const t = setup();
+    const elsewhere = t.inv.entities.add({ type: t.entity.type, pos: [9, 0, 0], size: [1, 1, 1], facing: 'n' })!;
+    const item = t.inv.create('chocolate_bar');
+    expect(t.inv.add(item, { kind: 'furniture', entity: elsewhere, pocket: 0 })).toBe(true);
+    const shown = () => t.root.querySelector<HTMLElement>('.inv-details')!.dataset.selectedUid;
+    t.screen.selected = t.beans;
+    t.screen.selectTab('skills');
+
+    t.screen.showDetails(item.uid);
+    expect(t.screen.activeTab).toBe('items');
+    expect(t.root.querySelector(`[data-uid="${item.uid}"]`), 'no list holds it').toBeNull();
+    expect(shown()).toBe(String(item.uid));
+
+    t.screen.onAction('inventory.next');
+    expect(shown()).not.toBe(String(item.uid));
+  });
+
   it('preserves focus across a real body redraw while the selected option remains valid', () => {
     const test = setup();
     test.screen.selected = test.beans;

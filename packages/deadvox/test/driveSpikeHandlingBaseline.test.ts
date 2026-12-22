@@ -7,15 +7,15 @@ import { availableParallelism, loadavg } from 'node:os';
 import process from 'node:process';
 import { percentile } from '@skelly/engine/math';
 import { countText, decimalText, hundredthsText } from '@skelly/engine/text';
-import type { Stance } from '@skelly/engine/vehicles';
+import { axlesOf, IDLE_INPUT, type Stance, type WheelPose } from '@skelly/engine/vehicles';
 import { Vector3 } from 'three';
 import { beforeAll, expect, it } from 'vitest';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
 import { CONTACT_MODELS } from '../src/debug/driveSpike/contactModels.ts';
-import { IDLE_INPUT, PARKED_INPUT, type WheelPose } from '../src/debug/driveSpike/driveInput.ts';
+import { PARKED_INPUT } from '../src/debug/driveSpike/driveInput.ts';
 import { type CarPose, SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
 import type { SurfaceKind } from '../src/debug/driveSpike/terrainSurfaces.ts';
-import { axlesOf, GRAVITY } from '../src/debug/driveSpike/vehicleFrame.ts';
+import { GRAVITY } from '../src/debug/driveSpike/vehicleFrame.ts';
 import { forwardOf, RideLog, rightOf, upOf } from './driveSpikeRide.ts';
 import { stanceOfCar } from './driveSpikeRollover.ts';
 import {

@@ -1,7 +1,8 @@
-import type { DriveInput, DriveReading, Powertrain } from '@skelly/engine/vehicles';
+import type { DriveInput, DriveReading, Powertrain, WheelPose } from '@skelly/engine/vehicles';
 import type { RapierApi } from '../../core/rapier.ts';
+import type { ArcadeState } from './arcadeModel.ts';
 import type { CarModel } from './carModel.ts';
-import type { WheelPose } from './driveInput.ts';
+import type { RaycastState } from './raycastModel.ts';
 
 /** What the spike takes from the Rapier seam: the world, bodies, shapes, rays and joints a contact model builds with. */
 export type SpikeApi = Pick<RapierApi, 'World' | 'RigidBodyDesc' | 'ColliderDesc' | 'Ray' | 'JointData' | 'Cylinder'>;
@@ -27,6 +28,23 @@ export interface ContactContext {
 export const MAX_STEER_RADIANS = 0.5;
 
 /**
+ * What a contact model keeps between steps, as plain data. It includes what the last step left for drawing and reading:
+ * a sleeping body, and a step that waits for new ground, run no step that would write those again.
+ */
+export type ContactState = RaycastState | ArcadeState;
+
+/** Narrows `state` to the model that is to take it back; another model's state means the save names the wrong one. */
+export const stateOfModel = <Name extends ContactState['model']>(
+  state: ContactState,
+  model: Name,
+): Extract<ContactState, { readonly model: Name }> => {
+  if (state.model !== model) {
+    throw new Error(`A ${state.model} model's state cannot be taken back by a ${model} model`);
+  }
+  return state as Extract<ContactState, { readonly model: Name }>;
+};
+
+/**
  * How a car meets the ground and answers the driver. The world calls `step` once before each Rapier step; the model
  * pushes on the body, or on bodies of its own, and the solver does the rest. Models are interchangeable on one body,
  * so one drive can be compared across them.
@@ -42,6 +60,10 @@ export interface ContactModel {
    * see `Powertrain`, `roadSpeed`. None for a model whose wheels do not turn of their own, or a build with no drive.
    */
   roadSpeed?: () => number | undefined;
+  /** The model's state between two steps; none for a model that keeps bodies of its own, which cannot be saved. */
+  state?: () => ContactState;
+  /** Takes back what `state` gave, on a model just made for the same car and body. */
+  restore?: (state: ContactState) => void;
   /** Takes back what the model added to the world, if it added anything; the car's body stays. */
   dispose?: () => void;
 }

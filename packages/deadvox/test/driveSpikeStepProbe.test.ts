@@ -6,16 +6,15 @@
 import { readFileSync } from 'node:fs';
 import process from 'node:process';
 import { countText, decimalText } from '@skelly/engine/text';
-import type { DriveRange } from '@skelly/engine/vehicles';
+import { axlesOf, type DriveRange, IDLE_INPUT } from '@skelly/engine/vehicles';
 import { Quaternion, Vector3 } from 'three';
 import { beforeAll, expect, it } from 'vitest';
 import { awaitRapier, Cuboid, rapierWasmUrl, World } from '../src/core/rapier.ts';
 import type { CarModel } from '../src/debug/driveSpike/carModel.ts';
 import { CONTACT_MODEL_NAMES, CONTACT_MODELS } from '../src/debug/driveSpike/contactModels.ts';
-import { IDLE_INPUT } from '../src/debug/driveSpike/driveInput.ts';
 import { type CarPose, SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
 import type { SurfaceKind } from '../src/debug/driveSpike/terrainSurfaces.ts';
-import { axlesOf, GRAVITY } from '../src/debug/driveSpike/vehicleFrame.ts';
+import { GRAVITY } from '../src/debug/driveSpike/vehicleFrame.ts';
 import { RideLog, upOf } from './driveSpikeRide.ts';
 import {
   api,

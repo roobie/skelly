@@ -1,10 +1,15 @@
 import { readFileSync } from 'node:fs';
-import type { DriveInput, DriveReading } from '@skelly/engine/vehicles';
+import {
+  type DriveInput,
+  type DriveReading,
+  IDLE_INPUT,
+  STRAIGHT_AHEAD,
+  type WheelPose,
+} from '@skelly/engine/vehicles';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
 import type { CarModel } from '../src/debug/driveSpike/carModel.ts';
 import { CONTACT_MODELS } from '../src/debug/driveSpike/contactModels.ts';
-import { IDLE_INPUT, STRAIGHT_AHEAD, type WheelPose } from '../src/debug/driveSpike/driveInput.ts';
 import { spikeSoundState } from '../src/debug/driveSpike/soundState.ts';
 import { SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
 import { api, FIXTURE_BLOCKS, FLAT, parkedCars, sourceOf } from './driveSpikeSupport.ts';
@@ -16,6 +21,7 @@ const pose = {
   velocity: { x: 0, y: 0, z: 0 },
   speed: 0,
   angularSpeed: 0,
+  angularVelocity: { x: 0, y: 0, z: 0 },
 };
 
 const engineAt = (drive: DriveReading, input: DriveInput) =>

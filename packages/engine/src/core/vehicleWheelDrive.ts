@@ -1,11 +1,18 @@
-import type { DriveDemand, DriveInput, DriveReading, Powertrain } from '@skelly/engine/vehicles';
-import { MathUtils } from 'three';
-import type { CarModel, WheelFitting } from './carModel.ts';
-import { isIdle } from './driveInput.ts';
+import { clamp } from './boneMath.ts';
+import type { DriveInput } from './vehicleDriveInput.ts';
+import type { DriveDemand, DriveReading, Powertrain } from './vehicleDriveline.ts';
 
-const { clamp } = MathUtils;
+/** What the drive needs to know of one wheel to say how hard it is driven. */
+interface DemandWheel {
+  /** The leg of the build's drive plan that drives it, or none when nothing does. */
+  readonly leg: number | undefined;
+  /** For a wheel in a track, the side of the build its track runs on: 1 left, -1 right, 0 in the middle. */
+  readonly trackSide?: -1 | 0 | 1;
+}
 
-type Wheels = Pick<CarModel, 'wheels'>;
+interface Wheels {
+  readonly wheels: readonly DemandWheel[];
+}
 
 /** What the driver asks of the drive along the nose: 1 is full ahead, -1 full astern, as the box is `astern` or not. */
 const driveAhead = ({ throttle }: DriveInput, astern: boolean): number => (astern ? -throttle : throttle);
@@ -19,7 +26,7 @@ const sideEffort = (input: DriveInput, astern: boolean, side: number): number =>
  * driven with its side. That is all of a tracked build's steering, so the driver needs no other control for it: with
  * no throttle the steer runs the tracks against each other and the build turns where it stands.
  */
-export const driveEffort = (wheel: WheelFitting, input: DriveInput, astern: boolean): number => {
+export const driveEffort = (wheel: DemandWheel, input: DriveInput, astern: boolean): number => {
   if (wheel.leg === undefined) {
     return 0;
   }
@@ -88,10 +95,12 @@ export const tracksAsBody = (input: DriveInput, astern: boolean): { readonly ahe
 };
 
 /**
- * Whether the driver asks nothing of this build, so one at rest may sleep and a model may hold it. Steering a road
- * car that stands still only turns its wheels; on a build that steers by its tracks the steer alone drives them.
+ * When a contact model may hold a standing build or let its body sleep: with no pedal, handbrake or starter at work.
+ * A shift or a change of range does not count, as `passCommands` takes those on a held or sleeping body too. Steering
+ * a road car that stands still only turns its wheels; on a build that steers by its tracks the steer alone drives them.
  */
 export const idleFor = (car: Wheels): ((input: DriveInput) => boolean) => {
   const byTracks = steersByTracks(car);
-  return (input) => isIdle(input) && !(byTracks && input.steer !== 0);
+  return ({ throttle, brake, steer, handbrake, starter }) =>
+    throttle === 0 && brake === 0 && !handbrake && !starter && !(byTracks && steer !== 0);
 };
