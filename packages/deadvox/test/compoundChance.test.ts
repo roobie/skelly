@@ -92,7 +92,7 @@ describe('a compound with a chance', () => {
 
   it('is nothing a start may name, since a run may lack it', () => {
     const gated = yard({ children: [{ id: 'gate', template: 'fixture_gate', at: [0, 3], rotation: 0, part: 'gate' }] });
-    const scenario = { ...scenarioWith([gated]), start: { ask: 'yard', child: 'hut' } };
+    const scenario = { ...scenarioWith([gated]), start: { ask: 'yard', child: 'hut', stand: 'door' as const } };
     const { registry } = load(scenarioWith([yard()]));
     const named = composedSiteIssues(registry, scenario).filter(([, message]) => message.includes('has a chance'));
     expect(named.map(([path]) => path)).toEqual(['.start.ask']);
