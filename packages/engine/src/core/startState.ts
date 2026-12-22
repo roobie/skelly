@@ -329,7 +329,7 @@ export const applyStartState = (
     igniteCell?: (cell: Vec3, strength: number) => boolean;
     loseSupport?: (cell: Vec3) => void;
     /** Sets a placed piece's power switch on or off as the player's would; answers why it can't. */
-    setSwitch?: (furniture: string, at: Vec3, enabled: boolean) => string | undefined;
+    setSwitch?: (row: NonNullable<StartDef['switches']>[number]) => string | undefined;
   },
 ): void => {
   if (!context.fresh) {
@@ -351,10 +351,8 @@ export const applyStartState = (
     }
   }
   applyStartFires(inventory, start, context.igniteCell);
-  for (const [index, { furniture, at, enabled }] of (start.switches ?? []).entries()) {
-    const refusal = context.setSwitch
-      ? context.setSwitch(furniture, [...at], enabled)
-      : 'the session has no power owner';
+  for (const [index, row] of (start.switches ?? []).entries()) {
+    const refusal = context.setSwitch ? context.setSwitch(row) : 'the session has no power owner';
     if (refusal !== undefined) {
       startFailure(inventory, start, `switches[${index}]`, refusal);
     }

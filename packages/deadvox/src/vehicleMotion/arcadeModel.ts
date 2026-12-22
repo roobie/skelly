@@ -11,6 +11,7 @@ import {
   resistanceOf,
   restingLoadShares,
   STRAIGHT_AHEAD,
+  stanceOf,
   standingAtRest,
   steersByTracks,
   tracksAsBody,
@@ -40,6 +41,15 @@ export interface ArcadeState {
   readonly wheels: readonly { readonly offset: number; readonly grounded: boolean; readonly pressing: number }[];
   readonly reading: DriveReading | null;
 }
+
+/** Whether the centre of mass stands over the ground the standing wheels cover, so that they can hold the hull level. */
+const standsOnWheels = ({ wheels, centreOfMass }: ContactContext['car']): boolean => {
+  if (wheels.length === 0) {
+    return false;
+  }
+  const { leftDown, rightDown, noseUp, noseDown } = stanceOf(wheels, centreOfMass);
+  return Math.min(leftDown, rightDown, noseUp, noseDown) > 0;
+};
 
 /** A step across both ground axes, far smaller than any cell, that takes a point off a line of grid nodes. */
 const OFF_GRID_NUDGE = new Vector3(0.01, 0, 0.01);
@@ -136,11 +146,11 @@ const frameOf = (body: ContactContext['body']): Frame => {
 /**
  * One rigid body that is kept on the ground rather than rolled on it. A ray under each wheel finds the ground and
  * springs hold the hull up; grip, yaw rate, speed and the refusal of drops are tuned curves applied to the velocity,
- * and pitch and roll are the ground's own. The weight placement shows only as a front-heavy car turning less, through
- * `loadTransfer`. With no throttle, a car slower over the ground than `holdSpeed` is held still in every direction, so
- * it does not creep down a slope that lies along or across it. It refuses to drive off a ledge that falls more than
- * `dropLimitMetres` below the wheels: it cuts the throttle and brakes so it stops short. It does not stop a car pushed
- * or slid over an edge sideways.
+ * and pitch and roll are the ground's own for a build that stands on its wheels (`leaning`). The weight placement
+ * shows only as a front-heavy car turning less, through `loadTransfer`. With no throttle, a car slower over the ground
+ * than `holdSpeed` is held still in every direction, so it does not creep down a slope that lies along or across it. It
+ * refuses to drive off a ledge that falls more than `dropLimitMetres` below the wheels: it cuts the throttle and brakes
+ * so it stops short. It does not stop a car pushed or slid over an edge sideways.
  */
 export const createArcadeModel = ({
   api,
@@ -155,6 +165,7 @@ export const createArcadeModel = ({
   const { massKg } = car;
   const resistance = resistanceOf(car, gravity);
   const byTracks = steersByTracks(car);
+  const level = standsOnWheels(car);
   const idle = idleFor(car);
   let reading: DriveReading | undefined;
   const astern = (): boolean => powertrain?.astern ?? false;
@@ -184,6 +195,8 @@ export const createArcadeModel = ({
   // Half of the wheels that stand at rest: a track's rise to its sprocket and idler never reaches level ground.
   const groundedWheels = Math.max(2, Math.ceil(standingAtRest(car.wheels).filter(Boolean).length / 2));
   const wheelbase = wheelbaseOf(car);
+  // A car left on one axle has no wheelbase to turn about, and one short of every steered wheel nothing to turn it.
+  const steers = wheelbase > 0 && wheels.some(({ steered }) => steered);
   const yawGain = 1 - ARCADE_TUNING.loadTransfer * frontHeaviness;
   const tallestWheel = Math.max(...wheels.map(({ radius }) => radius));
 
@@ -219,33 +232,49 @@ export const createArcadeModel = ({
   };
 
   /**
+   * The drivable ground within `reach` of a spring at `point`, the ray looking along body down. A leaning hull's spring
+   * is measured along the ground's normal, so it takes hold by that distance too: by its ray's own length it would
+   * start already pressed, with energy nothing put in. It holds only while the hull is no further from the ground's own
+   * up than the steepest drivable ground is from level, which also bounds the ray.
+   */
+  const springGround = (frame: Frame, point: Vector3, reach: number): Ground | undefined => {
+    const down = frame.up.clone().negate();
+    const ground = cast(point, down, level ? reach : reach / ARCADE_TUNING.steepestDriveable);
+    if (!ground || ground.normal.y < ARCADE_TUNING.steepestDriveable) {
+      return undefined;
+    }
+    const lean = frame.up.dot(ground.normal);
+    return level || (lean >= ARCADE_TUNING.steepestDriveable && ground.lengthMetres * lean <= reach)
+      ? ground
+      : undefined;
+  };
+
+  /**
    * Springs every wheel that finds drivable ground and returns the mean ground normal with how many found it. A
    * wheel's offset from its axle is where its centre must sit to touch the ground, or full droop in the air.
    */
   const holdUp = (frame: Frame): { normal: Vector3; touching: number } => {
     const normalSum = new Vector3();
     let touching = 0;
-    const velocity = vectorOf(body.linvel());
-    const spin = vectorOf(body.angvel());
-    const down = frame.up.clone().negate();
     wheels.forEach(({ axle, radius }, index) => {
       const point = axle.clone().applyQuaternion(frame.q).add(frame.position);
-      const ground = cast(point, down, radius + ARCADE_TUNING.travelMetres);
-      grounded[index] = ground !== undefined && ground.normal.y >= ARCADE_TUNING.steepestDriveable;
+      const ground = springGround(frame, point, radius + ARCADE_TUNING.travelMetres);
+      grounded[index] = ground !== undefined;
       pressings[index] = 0;
-      if (!(ground && grounded[index])) {
+      if (!ground) {
         offsets[index] = -ARCADE_TUNING.travelMetres;
         return;
       }
       const rest = radius + ARCADE_TUNING.travelMetres / 2;
-      const pointVelocity = spin.clone().cross(point.clone().sub(frame.position)).add(velocity);
-      const force = Math.max(
-        0,
-        stiffness[index]! * (rest - ground.lengthMetres) - damping[index]! * pointVelocity.dot(frame.up),
-      );
-      body.addForceAtPoint(frame.up.clone().multiplyScalar(force), point, false);
+      // A leaning hull's own up pushes along the ground too, which would walk it away. Its springs push along the
+      // ground's normal, and so they also read their length and speed along it, or they would put energy in.
+      const push = level ? frame.up : ground.normal;
+      const height = ground.lengthMetres * frame.up.dot(push);
+      const rising = vectorOf(body.velocityAtPoint(point)).dot(push);
+      const force = Math.max(0, stiffness[index]! * (rest - height) - damping[index]! * rising);
+      body.addForceAtPoint(push.clone().multiplyScalar(force), point, false);
       pressings[index] = force;
-      offsets[index] = radius - ground.lengthMetres;
+      offsets[index] = Math.max(-ARCADE_TUNING.travelMetres, radius - ground.lengthMetres);
       normalSum.add(ground.normal);
       touching += 1;
     });
@@ -297,19 +326,29 @@ export const createArcadeModel = ({
       ? slowing(along, ARCADE_TUNING.brakeDecel * ARCADE_TUNING.edgeBrakeFactor)
       : 0;
 
-  /** How fast the car turns about the ground's normal, and the slow lean that lays its roll and pitch onto the ground. */
+  /**
+   * The roll and pitch rates: the slow lean that lays a build standing on its wheels onto the ground. One whose wheels
+   * cannot hold it level keeps its body's own, so it falls and rests where its weight puts it.
+   */
+  const leaning = (frame: Frame, normal: Vector3): Vector3 => {
+    if (!level) {
+      const spin = vectorOf(body.angvel());
+      return spin.addScaledVector(normal, -spin.dot(normal) / normal.lengthSq());
+    }
+    const aligned = frame.up.clone().cross(normal).multiplyScalar(ARCADE_TUNING.alignRate);
+    return aligned.clampLength(0, ARCADE_TUNING.alignMaxRate);
+  };
+
+  /** How fast the car turns about the ground's normal, and its roll and pitch with it. */
   const turning = (input: DriveInput, frame: Frame, normal: Vector3, along: number): Vector3 => {
     const speed = Math.abs(along);
     const falloff = 1 - ARCADE_TUNING.yawFalloff * clamp(speed / ARCADE_TUNING.yawFalloffSpeed, 0, 1);
-    // A car left on one axle has no wheelbase to turn about.
-    const bicycleYaw = wheelbase > 0 ? (along * tanOf(-input.steer * MAX_STEER_RADIANS)) / wheelbase : 0;
+    const bicycleYaw = steers ? (along * tanOf(-input.steer * MAX_STEER_RADIANS)) / wheelbase : 0;
     const yawCurve = clamp(bicycleYaw * falloff * yawGain, -ARCADE_TUNING.yawMax, ARCADE_TUNING.yawMax);
     // Tracks run against each other turn the build whichever way it rolls, and where it stands, on the engine's drive.
     const trackTurn = powertrain?.stopped ? 0 : tracksAsBody(input, astern()).turn;
     const yaw = byTracks ? -trackTurn * ARCADE_TUNING.trackYawMax : yawCurve;
-    const aligned = frame.up.clone().cross(normal).multiplyScalar(ARCADE_TUNING.alignRate);
-    aligned.clampLength(0, ARCADE_TUNING.alignMaxRate);
-    return normal.clone().multiplyScalar(yaw).add(aligned);
+    return normal.clone().multiplyScalar(yaw).add(leaning(frame, normal));
   };
 
   const gripRateOf = (input: DriveInput, along: number): number =>

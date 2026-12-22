@@ -1575,7 +1575,8 @@
       },
       "settlementKind": "rural",
       "start": {
-        "ask": "military_complex"
+        "ask": "military_complex",
+        "child": "command_post"
       }
     }
   ],
@@ -1791,6 +1792,14 @@
       "skills": {},
       "startTimeGameTimeOfDay": "12:00",
       "storeys": 1,
+      "switches": [
+        {
+          "ask": "military_complex",
+          "child": "command_post",
+          "enabled": true,
+          "furniture": "fuel_generator"
+        }
+      ],
       "wounds": []
     }
   ]

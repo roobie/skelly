@@ -616,6 +616,7 @@ export const ComposedSiteSchema = strictObject({
   relief: optional(ReliefSchema),
   start: strictObject({
     ask: Id,
+    child: optional(Id),
     /**
      * Where the player starts: at the start ask's door, or on the relief's crest nearest its water, looking at it; `ridge`
      * and `hill` take only that kind of landform for crests.
