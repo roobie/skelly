@@ -40,7 +40,11 @@ interface Wearer {
   readonly worn: Worn;
   /** Measuring and splitting still to do before the parts named by their keys can be drawn wrapped. */
   waiting: Map<string, Stepped<FittedPart | undefined>>;
-  /** The fits of parts whose work is done but that are not drawn yet: they go on together. */
+  /**
+   * The fits of parts whose work is done but that are not drawn yet. They wait to go on with the wearer's last part, so
+   * the wrapped look appears at once, unless something redresses the wearer first and puts them on beside the stand-ins
+   * of parts still waiting.
+   */
   prepared: Map<string, FittedPart | undefined>;
   version: number;
   pending: string[];
@@ -220,8 +224,6 @@ export class CrowdWorn {
   /** Split geometry by shape and placement, kept when its last wearer leaves: the look comes back with the next one. */
   private readonly splits = new Map<string, readonly BufferGeometry[]>();
   private readonly unfinished = new Map<number, Wearer>();
-  /** Batches made for a part still being fitted, kept while empty until it goes on. */
-  private readonly ahead = new Set<Batch>();
   private readonly now: RealClock;
   /** Steps of measuring and splitting done, so loading can tell slow work from none. */
   completed = 0;
@@ -332,7 +334,6 @@ export class CrowdWorn {
     const batch: Batch = { colour, mirrored, shadows: [], bounds, box, instances: new Set(), dirty: true };
     this.ensureShadows(batch);
     this.batches.set(key, batch);
-    this.ahead.add(batch);
     return batch;
   }
 
@@ -538,7 +539,6 @@ export class CrowdWorn {
     wearer.instances.push(instance);
     batch.instances.add(instance);
     batch.dirty = true;
-    this.ahead.delete(batch);
   }
 
   reveal(row: number, revealed: boolean) {
@@ -575,12 +575,11 @@ export class CrowdWorn {
 
   flush() {
     this.step(FITTING_REAL_SECONDS_PER_FRAME);
-    // A part freed before it went on leaves its batch to no one.
-    if (this.unfinished.size === 0) {
-      this.ahead.clear();
-    }
+    // A wearer still being fitted may yet wear an empty batch: its work makes batches before its parts go on, and
+    // one it found made may lose its last wearer meanwhile. So empty batches wait until no wearer is being fitted.
+    const fitting = this.unfinished.size > 0;
     for (const [key, batch] of this.batches) {
-      if (batch.instances.size === 0 && !this.ahead.has(batch)) {
+      if (batch.instances.size === 0 && !fitting) {
         disposeBatch(batch);
         this.batches.delete(key);
       } else if (batch.dirty) {
@@ -625,7 +624,6 @@ export class CrowdWorn {
       disposeBatch(batch);
     }
     this.batches.clear();
-    this.ahead.clear();
     this.wearers.clear();
     this.unfinished.clear();
     this.splits.clear();
