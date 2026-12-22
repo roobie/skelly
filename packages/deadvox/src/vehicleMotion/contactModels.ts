@@ -2,7 +2,7 @@ import { createArcadeModel } from './arcadeModel.ts';
 import type { ContactModelFactory } from './contactModel.ts';
 import { createRaycastModel } from './raycastModel.ts';
 
-/** The contact models, in the order the bench cycles them. */
+/** The contact models, in a fixed order, which whatever cycles or lists them keeps. */
 export const CONTACT_MODELS = {
   arcade: createArcadeModel,
   raycast: createRaycastModel,

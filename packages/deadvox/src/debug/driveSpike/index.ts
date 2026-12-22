@@ -39,9 +39,10 @@ import {
 import type { Vector3 } from 'three';
 // biome-ignore lint/performance/noNamespaceImport: the seam's bindings are handed to the spike world whole, as its api.
 import * as rapier from '../../core/rapier.ts';
+import { CONTACT_MODEL_NAMES, CONTACT_MODELS, type ContactModelName } from '../../vehicleMotion/contactModels.ts';
+import type { TerrainSource } from '../../vehicleMotion/terrainSurfaces.ts';
 import { skyRendererIdentity } from '../skyRouteObserver.ts';
 import { CarRest } from './carRest.ts';
-import { CONTACT_MODEL_NAMES, CONTACT_MODELS, type ContactModelName } from './contactModels.ts';
 import { DRIVE_CAMERA_MODES, DriveCamera, pedalsVantage } from './driveCamera.ts';
 import { PARKED_INPUT } from './driveInput.ts';
 import { createDriverRoute } from './driverRoute.ts';
@@ -51,7 +52,6 @@ import { PerfRecorder, perfReportJson, rampLengthsOf } from './perfRecorder.ts';
 import { pivotsCentre } from './pivotsCentre.ts';
 import { type CarPose, SpikeWorld } from './spikeWorld.ts';
 import { drawnAhead, generatedAhead, sourceOf } from './terrainSource.ts';
-import type { TerrainSource } from './terrainSurfaces.ts';
 import { SpikeWireframe } from './wireframe.ts';
 
 const LIFT_METRES = 1;

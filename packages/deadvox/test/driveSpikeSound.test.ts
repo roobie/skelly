@@ -10,8 +10,9 @@ import {
 import { vehicleSoundStateOf } from '@skelly/presentation/vehicles';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
-import { CONTACT_MODELS } from '../src/debug/driveSpike/contactModels.ts';
-import { SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
+import { SpikeWorld } from '../src/debug/driveSpike/spikeWorld.ts';
+import { STEP_SECONDS } from '../src/vehicleMotion/contactModel.ts';
+import { CONTACT_MODELS } from '../src/vehicleMotion/contactModels.ts';
 import { api, FIXTURE_BLOCKS, FLAT, GRAVITY, parkedCars, sourceOf } from './driveSpikeSupport.ts';
 
 const pose = {

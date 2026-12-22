@@ -7,10 +7,11 @@ import { IDLE_INPUT } from '@skelly/engine/vehicles';
 import { Vector3 } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
-import { CONTACT_MODELS } from '../src/debug/driveSpike/contactModels.ts';
 import { HAND_SHIFTED_CAR } from '../src/debug/driveSpike/contactReplay.ts';
 import { LAP_LIFT_METRES } from '../src/debug/driveSpike/lap.ts';
-import { SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
+import { SpikeWorld } from '../src/debug/driveSpike/spikeWorld.ts';
+import { STEP_SECONDS } from '../src/vehicleMotion/contactModel.ts';
+import { CONTACT_MODELS } from '../src/vehicleMotion/contactModels.ts';
 
 import { rightOf } from './driveSpikeRide.ts';
 import { onTiltTable, STANDS_UP_TO, stanceOfCar, TIPS_BY } from './driveSpikeRollover.ts';

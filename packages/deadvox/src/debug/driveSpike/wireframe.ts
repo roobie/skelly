@@ -8,8 +8,8 @@ import {
   type Scene,
   Vector3,
 } from 'three';
+import { RAMP_CELL_FLOATS, rampTriangles, type TerrainPatch } from '../../vehicleMotion/terrainSurfaces.ts';
 import type { CarPose, SpikeWorld } from './spikeWorld.ts';
-import { RAMP_CELL_FLOATS, rampTriangles, type TerrainPatch } from './terrainSurfaces.ts';
 
 const CAR_COLOUR = 0xff_d0_30;
 const GROUND_COLOUR = 0x70_ff_40;

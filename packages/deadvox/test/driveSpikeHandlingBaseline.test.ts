@@ -11,9 +11,10 @@ import { axlesOf, IDLE_INPUT, type Stance, type WheelPose } from '@skelly/engine
 import { Vector3 } from 'three';
 import { beforeAll, expect, it } from 'vitest';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
-import { CONTACT_MODELS } from '../src/debug/driveSpike/contactModels.ts';
 import { PARKED_INPUT } from '../src/debug/driveSpike/driveInput.ts';
-import { type CarPose, SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
+import { type CarPose, SpikeWorld } from '../src/debug/driveSpike/spikeWorld.ts';
+import { STEP_SECONDS } from '../src/vehicleMotion/contactModel.ts';
+import { CONTACT_MODELS } from '../src/vehicleMotion/contactModels.ts';
 
 import { forwardOf, RideLog, rightOf, upOf } from './driveSpikeRide.ts';
 import { stanceOfCar } from './driveSpikeRollover.ts';

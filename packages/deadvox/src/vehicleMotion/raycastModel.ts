@@ -37,7 +37,7 @@ import {
 } from '@skelly/engine/vehicles';
 import { MathUtils, Quaternion, Vector3 } from 'three';
 import { type ContactContext, type ContactModel, MAX_STEER_RADIANS, stateOfModel } from './contactModel.ts';
-import { LEFT, UP } from './vehicleFrame.ts';
+import { LEFT, UP } from './frameAxes.ts';
 
 const { clamp } = MathUtils;
 

@@ -2,8 +2,8 @@ import { readFileSync } from 'node:fs';
 import { IDLE_INPUT } from '@skelly/engine/vehicles';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
-import { CONTACT_MODELS } from '../src/debug/driveSpike/contactModels.ts';
 import { SpikeWorld } from '../src/debug/driveSpike/spikeWorld.ts';
+import { CONTACT_MODELS } from '../src/vehicleMotion/contactModels.ts';
 import {
   DRIVES,
   type Drive,

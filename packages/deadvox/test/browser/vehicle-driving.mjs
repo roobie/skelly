@@ -13,7 +13,7 @@ import { withEngine } from './vehicle-feasibility-browser.mjs';
  * @import { RapierApi } from '../../src/core/rapier.ts'
  * @import * as Driving from '../../src/feasibility/driving.ts'
  * @import * as ContactReplay from '../../src/debug/driveSpike/contactReplay.ts'
- * @import { ContactModelName } from '../../src/debug/driveSpike/contactModels.ts'
+ * @import { ContactModelName } from '../../src/vehicleMotion/contactModels.ts'
  * @import * as Trace from '../../src/feasibility/trace.ts'
  * @import * as RawRapier from '../../vendor/rapier-f64/rapier_wasm3d.js'
  */

@@ -1,7 +1,8 @@
 import type { CarModel } from '@skelly/engine/vehicles';
 import { IDLE_INPUT, type Stance, stanceOf, standingAtRest } from '@skelly/engine/vehicles';
-import { CONTACT_MODELS, type ContactModelName } from '../src/debug/driveSpike/contactModels.ts';
-import { SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
+import { SpikeWorld } from '../src/debug/driveSpike/spikeWorld.ts';
+import { STEP_SECONDS } from '../src/vehicleMotion/contactModel.ts';
+import { CONTACT_MODELS, type ContactModelName } from '../src/vehicleMotion/contactModels.ts';
 import { upOf } from './driveSpikeRide.ts';
 import { api, FLAT, GRAVITY, sourceOf } from './driveSpikeSupport.ts';
 import type { ProbedCar } from './driveSpikeTraction.ts';

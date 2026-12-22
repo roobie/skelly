@@ -11,8 +11,9 @@ import { axlesOf, type DriveRange, IDLE_INPUT } from '@skelly/engine/vehicles';
 import { Quaternion, Vector3 } from 'three';
 import { beforeAll, expect, it } from 'vitest';
 import { awaitRapier, Cuboid, rapierWasmUrl, World } from '../src/core/rapier.ts';
-import { CONTACT_MODEL_NAMES, CONTACT_MODELS } from '../src/debug/driveSpike/contactModels.ts';
-import { type CarPose, SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
+import { type CarPose, SpikeWorld } from '../src/debug/driveSpike/spikeWorld.ts';
+import { STEP_SECONDS } from '../src/vehicleMotion/contactModel.ts';
+import { CONTACT_MODEL_NAMES, CONTACT_MODELS } from '../src/vehicleMotion/contactModels.ts';
 
 import { RideLog, upOf } from './driveSpikeRide.ts';
 import {

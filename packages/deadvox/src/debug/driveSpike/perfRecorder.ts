@@ -1,7 +1,7 @@
 import { percentile } from '@skelly/engine/math';
+import type { RebuildCause } from '../../vehicleMotion/terrainColliders.ts';
 import type { skyRendererIdentity } from '../skyRouteObserver.ts';
 import type { RebuildTiming, StepTiming } from './spikeWorld.ts';
-import type { RebuildCause } from './terrainColliders.ts';
 
 /**
  * What a tester's machine did while driving the spike, one sample per drawn frame. All times are real time, read

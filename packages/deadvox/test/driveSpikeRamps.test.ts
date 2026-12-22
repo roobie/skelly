@@ -8,7 +8,7 @@ import {
   RAMP_CELL_FLOATS,
   type TerrainPatch,
   type TerrainSource,
-} from '../src/debug/driveSpike/terrainSurfaces.ts';
+} from '../src/vehicleMotion/terrainSurfaces.ts';
 import { colliderDescsOf, FIXTURE_BLOCKS, GROUND_BLOCK, type Ground, SOIL, sourceOf } from './driveSpikeSupport.ts';
 import { scale } from './snapshotTestSupport.ts';
 

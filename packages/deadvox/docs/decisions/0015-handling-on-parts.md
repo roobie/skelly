@@ -16,7 +16,7 @@ tags: [deadvox, adr, vehicles, driving, handling, content]
 A car runs and handles by the parts fitted; see `DESIGN.md`, "Vehicles". The drive
 spike's car models are stand-ins: one drag coefficient and air density stand in for every
 body (see `packages/engine/src/core/vehicleResistance.ts`, `resistanceOf`), and one set of suspension and tyre
-constants holds every car up (see `src/debug/driveSpike/raycastModel.ts`,
+constants holds every car up (see `src/vehicleMotion/raycastModel.ts`,
 `RAYCAST_TUNING`). The parts already say which wheels steer, and a wheel takes that role from its support
 chain; see `packages/engine/src/core/vehicleCarModel.ts`, `resting`.
 

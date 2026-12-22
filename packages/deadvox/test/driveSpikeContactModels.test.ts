@@ -19,13 +19,13 @@ import {
 import { Quaternion, Vector3 } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
-import { ARCADE_TUNING } from '../src/debug/driveSpike/arcadeModel.ts';
-import { type ContactContext, MAX_STEER_RADIANS } from '../src/debug/driveSpike/contactModel.ts';
-import { CONTACT_MODELS, type ContactModelName } from '../src/debug/driveSpike/contactModels.ts';
 import { PARKED_INPUT } from '../src/debug/driveSpike/driveInput.ts';
-import { type CarPose, SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
-import type { TerrainSource } from '../src/debug/driveSpike/terrainSurfaces.ts';
-import { FORWARD, LEFT } from '../src/debug/driveSpike/vehicleFrame.ts';
+import { type CarPose, SpikeWorld } from '../src/debug/driveSpike/spikeWorld.ts';
+import { ARCADE_TUNING } from '../src/vehicleMotion/arcadeModel.ts';
+import { type ContactContext, MAX_STEER_RADIANS, STEP_SECONDS } from '../src/vehicleMotion/contactModel.ts';
+import { CONTACT_MODELS, type ContactModelName } from '../src/vehicleMotion/contactModels.ts';
+import { FORWARD, LEFT } from '../src/vehicleMotion/frameAxes.ts';
+import type { TerrainSource } from '../src/vehicleMotion/terrainSurfaces.ts';
 import { brakeDecel, fixtureCar, fixtureHatch, fixtureTracked, RADIUS_METRES } from './driveSpikeFixtureCar.ts';
 import {
   api,

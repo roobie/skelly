@@ -84,7 +84,7 @@ const NON_RUNTIME_SOURCE_RULES: Record<string, string> = {
   'engine/core/vehicleCarModel.ts':
     'A parked build read for the contact models, which only the drive spike drives; no simulation module imports it.',
   'engine/core/vehicleResistance.ts':
-    'Air and rolling resistance read only by the drive spike; no simulation module imports it.',
+    'Air and rolling resistance for the contact models, which only the drive spike drives; no simulation module imports it.',
   'engine/core/vehicleWheel.ts': 'Wheel spin step read only by the drive spike; no simulation module imports it.',
   'engine/core/vehicleTyres.ts': 'Tyre force law read only by the drive spike; no simulation module imports it.',
   'engine/core/vehicleDriveInput.ts':

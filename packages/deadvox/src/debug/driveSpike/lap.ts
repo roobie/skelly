@@ -1,6 +1,6 @@
 import type { DriveInput, ParkedPlacement } from '@skelly/engine/vehicles';
 import { fieldTrace } from '../../feasibility/trace.ts';
-import { CONTACT_MODEL_NAMES, type ContactModelName } from './contactModels.ts';
+import { CONTACT_MODEL_NAMES, type ContactModelName } from '../../vehicleMotion/contactModels.ts';
 import type { CarPose } from './spikeWorld.ts';
 
 /**

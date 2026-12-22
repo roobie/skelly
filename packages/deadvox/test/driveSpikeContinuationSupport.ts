@@ -1,15 +1,10 @@
 import { compareCodeUnits } from '@skelly/engine/packs';
 import { type DriveInput, IDLE_INPUT, type PowertrainState } from '@skelly/engine/vehicles';
-import { CONTACT_MODELS, type ContactModelName } from '../src/debug/driveSpike/contactModels.ts';
-import {
-  DEFAULT_REACH,
-  type SpikeSnapshot,
-  type SpikeState,
-  SpikeWorld,
-  STEP_SECONDS,
-} from '../src/debug/driveSpike/spikeWorld.ts';
-import { pieceKey, windowRange, windowTiles } from '../src/debug/driveSpike/terrainColliders.ts';
-import { patchOf, type TerrainPatch } from '../src/debug/driveSpike/terrainSurfaces.ts';
+import { DEFAULT_REACH, type SpikeSnapshot, type SpikeState, SpikeWorld } from '../src/debug/driveSpike/spikeWorld.ts';
+import { STEP_SECONDS } from '../src/vehicleMotion/contactModel.ts';
+import { CONTACT_MODELS, type ContactModelName } from '../src/vehicleMotion/contactModels.ts';
+import { pieceKey, windowRange, windowTiles } from '../src/vehicleMotion/terrainColliders.ts';
+import { patchOf, type TerrainPatch } from '../src/vehicleMotion/terrainSurfaces.ts';
 import { fixtureHatch } from './driveSpikeFixtureCar.ts';
 import { api, FLAT, GRAVITY, GROUND_BLOCK, type Ground, sourceOf } from './driveSpikeSupport.ts';
 import { scale } from './snapshotTestSupport.ts';

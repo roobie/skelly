@@ -12,8 +12,9 @@ import {
 } from '@skelly/engine/vehicles';
 import { MESH_REACH } from '@skelly/engine/world';
 import { ColliderDesc, Cylinder, Ray, RigidBodyDesc, World } from '../src/core/rapier.ts';
-import { type SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
-import { type TerrainSpec, windowRange, windowTiles } from '../src/debug/driveSpike/terrainColliders.ts';
+import type { SpikeWorld } from '../src/debug/driveSpike/spikeWorld.ts';
+import { STEP_SECONDS } from '../src/vehicleMotion/contactModel.ts';
+import { type TerrainSpec, windowRange, windowTiles } from '../src/vehicleMotion/terrainColliders.ts';
 import {
   type BlockWindow,
   patchOf,
@@ -21,7 +22,7 @@ import {
   type TerrainPatch,
   type TerrainSource,
   voxelColliderDesc,
-} from '../src/debug/driveSpike/terrainSurfaces.ts';
+} from '../src/vehicleMotion/terrainSurfaces.ts';
 import { driveSpikeSources } from './baseContentFiles.ts';
 import { createRuntime, registry, scale } from './snapshotTestSupport.ts';
 

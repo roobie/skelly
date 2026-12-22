@@ -60,14 +60,14 @@ rock and built edges stand square; which blocks ease is content, see
 - **One surface.** Everything that touches the ground meets the slope: feet, actors,
   items, shots, sight, picking, falling corpses and cars. They read one surface, built by
   `packages/engine/src/core/rampSurface.ts`, `rampField`: the game's queries through
-  `packages/engine/src/core/rampGround.ts`, `RampGround`, and the drive spike's
+  `packages/engine/src/core/rampGround.ts`, `RampGround`, and the vehicle
   colliders directly. So none can stand, land, see or hit where another does not. The
-  rigid-body worlds, a falling corpse's and the spike's, build each slope from one
+  rigid-body worlds, a falling corpse's and a driven car's, build each slope from one
   solid, `packages/engine/src/core/rampSurface.ts`, `rampPrisms`, so no world's slope
-  can differ from the surface the others query. The
-  drive spike is the gap: it builds slopes whatever the slope switch says, and it reads no
-  player work, so its car meets dug and placed cells eased; see
-  `packages/deadvox/src/debug/driveSpike/terrainSurfaces.ts`, `patchOf`. Grid
+  can differ from the surface the others query. The vehicle
+  colliders are the gap: they build slopes whatever the slope switch says, and read no
+  player work, so a car meets dug and placed cells eased; see
+  `packages/deadvox/src/vehicleMotion/terrainSurfaces.ts`, `patchOf`. Grid
   systems stay on blocks:
   support, liquids, light, sound, placement and saves, so a slope lies only under open
   air. An actor's sense of a light stays with light, on blocks. Placement aims through

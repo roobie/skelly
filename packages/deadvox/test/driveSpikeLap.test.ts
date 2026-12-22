@@ -2,9 +2,10 @@ import { readFileSync } from 'node:fs';
 import { type DriveInput, IDLE_INPUT } from '@skelly/engine/vehicles';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
-import { CONTACT_MODEL_NAMES, CONTACT_MODELS, type ContactModelName } from '../src/debug/driveSpike/contactModels.ts';
 import { finishOf, LAP_LIFT_METRES, type Lap, lapJson, parseLap } from '../src/debug/driveSpike/lap.ts';
-import { SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
+import { SpikeWorld } from '../src/debug/driveSpike/spikeWorld.ts';
+import { STEP_SECONDS } from '../src/vehicleMotion/contactModel.ts';
+import { CONTACT_MODEL_NAMES, CONTACT_MODELS, type ContactModelName } from '../src/vehicleMotion/contactModels.ts';
 import { api, FLAT, GRAVITY, handShiftedCars, type ParkedCar, sourceOf } from './driveSpikeSupport.ts';
 
 /** Steps on the brake while the car comes down: wheels in the air would spin up freely and never slip the clutch. */

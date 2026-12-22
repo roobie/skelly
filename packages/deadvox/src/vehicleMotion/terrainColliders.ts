@@ -1,7 +1,7 @@
 import { compareCodeUnits } from '@skelly/engine/packs';
 import { MESH_REACH } from '@skelly/engine/world';
-import type { RapierApi } from '../../core/rapier.ts';
-import type { SpikeWorldHandle } from './contactModel.ts';
+import type { RapierApi } from '../core/rapier.ts';
+import type { MotionWorld } from './contactModel.ts';
 import {
   type BlockWindow,
   type PatchReach,
@@ -15,7 +15,7 @@ import {
   type WindowCentre,
 } from './terrainSurfaces.ts';
 
-type Collider = ReturnType<SpikeWorldHandle['createCollider']>;
+type Collider = ReturnType<MotionWorld['createCollider']>;
 
 /**
  * The side of a terrain piece in blocks. A piece is the unit an update gathers, so a smaller one spreads a crossing
@@ -40,8 +40,8 @@ const NEAR_TILES = [2, 1, 2] as const;
  * wait for later steps. A step that overspends, on one dear piece or on pieces the car needed at once, leaves the next
  * steps that much less, so the steps one slow frame carries together spend about this much each. It is a measure of
  * work rather than of pieces because a piece with ramps costs several of open air, so a count of pieces let a step
- * that met the ground cost several times one that did not. It keeps up with what a car faster than any the spike
- * drives brings into the window over ground stepped at nearly every column, so pieces near the car are not left to be
+ * that met the ground cost several times one that did not. It keeps up with what a car faster than any build is
+ * driven brings into the window over ground stepped at nearly every column, so pieces near the car are not left to be
  * built at once. A count rather than a time keeps the colliders a function of the steps alone, so a replay builds
  * them alike.
  *
@@ -83,11 +83,19 @@ export interface TerrainSpec {
   readonly reach: PatchReach;
 }
 
-/** One change to the terrain colliders and its real time, split between gathering the pieces and the colliders. */
+/**
+ * Told where an update's two halves begin and end, so a caller that measures them can read its own clock; the
+ * colliders read none. An update that changes nothing may stop after the first call.
+ */
+export interface TerrainObserver {
+  readonly updateStarted: () => void;
+  readonly piecesCollected: () => void;
+  readonly collidersBuilt: () => void;
+}
+
+/** One change to the terrain colliders. */
 export interface TerrainUpdate {
   readonly cause: RebuildCause;
-  readonly collectRealMs: number;
-  readonly collidersRealMs: number;
   /** How many pieces were gathered, and how many dropped: one rebuilt for an edit counts in both. */
   readonly built: number;
   readonly dropped: number;
@@ -207,8 +215,10 @@ const tilesAway = ({ min, max }: BlockWindow, car: readonly [number, number, num
  */
 export class TerrainColliders {
   private readonly api: Pick<RapierApi, 'ColliderDesc'>;
-  private readonly world: SpikeWorldHandle;
+  private readonly world: MotionWorld;
   private readonly source: TerrainSource;
+  /** Told how far each update has got. */
+  observer: TerrainObserver | undefined;
   private readonly voxels: Collider;
   private readonly pieces = new Map<string, Piece>();
   private readonly dirty = new Set<string>();
@@ -223,12 +233,7 @@ export class TerrainColliders {
   private changes = 0;
 
   /** Starts empty, or takes back `saved` from a `world` restored from the snapshot taken with it. */
-  constructor(
-    api: Pick<RapierApi, 'ColliderDesc'>,
-    world: SpikeWorldHandle,
-    source: TerrainSource,
-    saved?: TerrainState,
-  ) {
+  constructor(api: Pick<RapierApi, 'ColliderDesc'>, world: MotionWorld, source: TerrainSource, saved?: TerrainState) {
     this.api = api;
     this.world = world;
     this.source = source;
@@ -334,7 +339,7 @@ export class TerrainColliders {
     if (signature === this.built?.signature && this.dirty.size === 0 && this.built.waiting === 0) {
       return undefined;
     }
-    const started = performance.now();
+    this.observer?.updateStarted();
     const car = tileAt(this.source, spec.centre);
     const wanted = new Map(windowTiles(this.source, range).map((box) => [pieceKey(box), box]));
     const missing = [...wanted]
@@ -354,7 +359,7 @@ export class TerrainColliders {
       this.credit -= workOf(patch);
       gathered.push({ key, box, patch });
     }
-    const collected = performance.now();
+    this.observer?.piecesCollected();
     const edited = gathered.some(({ key }) => this.dirty.has(key));
     const replaced = new Set(gathered.map(({ key }) => key));
     const dropped = [...this.pieces.keys()]
@@ -371,7 +376,7 @@ export class TerrainColliders {
     for (const { key, patch, box } of gathered) {
       this.add(key, patch, box);
     }
-    const finished = performance.now();
+    this.observer?.collidersBuilt();
     this.freshNear ||= near.length > 0;
     const window = {
       min: [range.min[0] * TILE_BLOCKS, range.min[1] * TILE_BLOCKS, range.min[2] * TILE_BLOCKS],
@@ -381,8 +386,6 @@ export class TerrainColliders {
     this.changes += 1;
     return {
       cause: cause ?? (edited ? 'edit' : 'travel'),
-      collectRealMs: collected - started,
-      collidersRealMs: finished - collected,
       built: gathered.length,
       dropped: dropped.length,
       near: near.length,

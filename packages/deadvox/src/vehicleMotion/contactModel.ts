@@ -1,18 +1,19 @@
+import { PHYSICS_RATE } from '@skelly/engine/session';
 import type { CarModel, DriveInput, DriveReading, Powertrain, WheelPose } from '@skelly/engine/vehicles';
-import type { RapierApi } from '../../core/rapier.ts';
+import type { RapierApi } from '../core/rapier.ts';
 import type { ArcadeState } from './arcadeModel.ts';
 import type { RaycastState } from './raycastModel.ts';
 
-/** What the spike takes from the Rapier seam: the world, bodies, shapes and rays a contact model builds with. */
-export type SpikeApi = Pick<RapierApi, 'World' | 'RigidBodyDesc' | 'ColliderDesc' | 'Ray' | 'Cylinder'>;
-export type SpikeWorldHandle = InstanceType<SpikeApi['World']>;
-export type SpikeBody = ReturnType<SpikeWorldHandle['createRigidBody']>;
+/** What vehicle motion takes from the Rapier seam: the world, bodies, shapes and rays a contact model builds with. */
+export type MotionApi = Pick<RapierApi, 'World' | 'RigidBodyDesc' | 'ColliderDesc' | 'Ray' | 'Cylinder'>;
+export type MotionWorld = InstanceType<MotionApi['World']>;
+export type MotionBody = ReturnType<MotionWorld['createRigidBody']>;
 
 /** What a contact model is given when it takes over a car: the world, the car's body in it and the build it came from. */
 export interface ContactContext {
-  readonly api: SpikeApi;
-  readonly world: SpikeWorldHandle;
-  readonly body: SpikeBody;
+  readonly api: MotionApi;
+  readonly world: MotionWorld;
+  readonly body: MotionBody;
   readonly car: CarModel;
   /** The downward acceleration of the world the car is in, whichever way a probe leans it. */
   readonly gravity: number;
@@ -24,6 +25,9 @@ export interface ContactContext {
   /** Whether the terrain built around the car reaches `point`; beyond it a ray that finds no ground proves nothing. */
   readonly groundKnownAt: (point: { readonly x: number; readonly y: number; readonly z: number }) => boolean;
 }
+
+/** The length of one physics step, which every model's push and every world's timestep share. */
+export const STEP_SECONDS = 1 / PHYSICS_RATE;
 
 /** How far the steered wheels turn at full lock. */
 export const MAX_STEER_RADIANS = 0.5;

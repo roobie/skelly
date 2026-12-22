@@ -7,7 +7,7 @@ import {
   rampTriangles as surfaceTriangles,
 } from '@skelly/engine/world';
 
-import type { RapierApi } from '../../core/rapier.ts';
+import type { RapierApi } from '../core/rapier.ts';
 
 /** A box of blocks: `min` inclusive, `max` exclusive. */
 export interface BlockWindow {
@@ -16,7 +16,7 @@ export interface BlockWindow {
 }
 
 /**
- * What the spike reads of the world: the terrain's blocks, without parked vehicles or other furniture, whatever holds
+ * What the colliders read of the world: the terrain's blocks, without parked vehicles or other furniture, whatever holds
  * them. Block types rather than solidity alone, because a block's type sets the ramp it raises.
  */
 export interface TerrainSource extends Omit<RampRead, 'hard'> {
@@ -155,7 +155,7 @@ const toppedRows = (
 };
 
 /**
- * The spike reads no player work, so every cell eases as natural ground does; see
+ * The colliders read no player work, so every cell eases as natural ground does; see
  * `packages/deadvox/docs/decisions/0013-ramps-over-voxel-steps.md`, "Decision".
  */
 const NO_HARD_CELLS = (): boolean => false;

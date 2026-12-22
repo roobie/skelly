@@ -30,7 +30,8 @@ import { carryOf, type Placement, PoseTrail } from '@skelly/presentation/vehicle
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { DRIVE_CAMERA_MODES, DriveCamera, type DriveCameraMode } from '../src/debug/driveSpike/driveCamera.ts';
-import { type CarPose, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
+import type { CarPose } from '../src/debug/driveSpike/spikeWorld.ts';
+import { STEP_SECONDS } from '../src/vehicleMotion/contactModel.ts';
 import { LONG_HOLD_STEPS, NO_KEYS } from './driveSpikeKeys.ts';
 
 const CLOSE = 6;

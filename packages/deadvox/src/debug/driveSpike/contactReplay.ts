@@ -10,11 +10,11 @@ import {
 } from '@skelly/engine/vehicles';
 import { MESH_REACH } from '@skelly/engine/world';
 import { fieldTrace, type Trace } from '../../feasibility/trace.ts';
-import type { SpikeApi } from './contactModel.ts';
-import { CONTACT_MODELS, type ContactModelName } from './contactModels.ts';
+import type { MotionApi } from '../../vehicleMotion/contactModel.ts';
+import { CONTACT_MODELS, type ContactModelName } from '../../vehicleMotion/contactModels.ts';
+import type { TerrainSource } from '../../vehicleMotion/terrainSurfaces.ts';
 import { LAP_LIFT_METRES } from './lap.ts';
 import { SpikeWorld } from './spikeWorld.ts';
-import type { TerrainSource } from './terrainSurfaces.ts';
 
 /**
  * The drive spike's contact models replayed from fixed input sequences over block-scale ground, traced every step, so
@@ -366,7 +366,7 @@ const standing = (spike: SpikeWorld, car: CarModel): boolean => {
 };
 
 const replayOf = (
-  { api, gravity }: { readonly api: SpikeApi; readonly gravity: number },
+  { api, gravity }: { readonly api: MotionApi; readonly gravity: number },
   { yaw, car, drive, steps, launch }: Scenario,
   contact: ContactModelName,
 ): ContactReplay => {
@@ -431,7 +431,7 @@ const replayOf = (
  * Every scenario under one contact model, keyed `"<scenario> <model>"`. It takes one model so each model's agreement
  * can be its own bounded browser step.
  */
-export function runContactReplay(api: SpikeApi, gravity: number, contact: ContactModelName) {
+export function runContactReplay(api: MotionApi, gravity: number, contact: ContactModelName) {
   const replays: Record<string, ContactReplay> = {};
   for (const [name, scenario] of Object.entries(SCENARIOS)) {
     replays[`${name} ${contact}`] = replayOf({ api, gravity }, scenario, contact);

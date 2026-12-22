@@ -8,8 +8,8 @@ import {
   TILE_BLOCKS,
   WORK_PER_STEP,
   workOf,
-} from '../src/debug/driveSpike/terrainColliders.ts';
-import { pieceColliders, type TerrainPatch, type TerrainSource } from '../src/debug/driveSpike/terrainSurfaces.ts';
+} from '../src/vehicleMotion/terrainColliders.ts';
+import { pieceColliders, type TerrainPatch, type TerrainSource } from '../src/vehicleMotion/terrainSurfaces.ts';
 import { api, colliderDescsOf, GROUND_BLOCK, sourceOf, windowPatches } from './driveSpikeSupport.ts';
 import { scale } from './snapshotTestSupport.ts';
 
