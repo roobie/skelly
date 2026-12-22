@@ -10,18 +10,38 @@ type Vec3 = readonly [number, number, number];
 /** No wheel carries less than this fraction of the weight, so a lever rule never unloads a wheel entirely. */
 const MIN_LOAD_SHARE = 0.02;
 
-/** Each wheel's share of the weight before the floor: even, then tilted along each ground axis by the centre of mass. */
+/**
+ * Wheels whose places off one line add up to less than this, squared, stand in line. The mean of three equal places can
+ * round off them, and a lever over that remainder would be past all bounds.
+ */
+const IN_LINE_SQUARE_METRES = 1e-6;
+
+const dot = (a: readonly number[], b: readonly number[]): number => a.reduce((sum, each, at) => sum + each * b[at]!, 0);
+
+/**
+ * Each wheel's share of the weight before the floor: even, then tilted by the centre of mass across and along at once,
+ * so a footprint that is no rectangle, such as one short of a wheel, balances too. Wheels in line hold nothing up
+ * across their line, so they balance on the nearest point of it.
+ */
 const leverShares = (axles: readonly Vec3[], centreOfMass: Vec3): number[] => {
   const count = axles.length;
-  const tilt = (axis: 0 | 2): number[] => {
-    const mean = axles.reduce((sum, axle) => sum + axle[axis], 0) / count;
-    const spread = axles.reduce((sum, axle) => sum + (axle[axis] - mean) * (axle[axis] - mean), 0);
-    const lever = spread > 0 ? (centreOfMass[axis] - mean) / spread : 0;
-    return axles.map((axle) => lever * (axle[axis] - mean));
-  };
-  const alongX = tilt(0);
-  const alongZ = tilt(2);
-  return axles.map((_, index) => 1 / count + alongX[index]! + alongZ[index]!);
+  const meanOf = (axis: 0 | 2): number => axles.reduce((sum, axle) => sum + axle[axis], 0) / count;
+  const [meanX, meanZ] = [meanOf(0), meanOf(2)];
+  const x = axles.map((axle) => axle[0] - meanX);
+  const z = axles.map((axle) => axle[2] - meanZ);
+  const [centreX, centreZ] = [centreOfMass[0] - meanX, centreOfMass[2] - meanZ];
+  const [spreadX, spreadZ, slant] = [dot(x, x), dot(z, z), dot(x, z)];
+  const spread = spreadX + spreadZ;
+  if (spread === 0) {
+    return axles.map(() => 1 / count);
+  }
+  const area = spreadX * spreadZ - slant * slant;
+  // For wheels nearly in line, `area / spread` is the sum of their squared places off it.
+  const [leverX, leverZ] =
+    area > IN_LINE_SQUARE_METRES * spread
+      ? [(centreX * spreadZ - centreZ * slant) / area, (centreZ * spreadX - centreX * slant) / area]
+      : [centreX / spread, centreZ / spread];
+  return axles.map((_, index) => 1 / count + leverX * x[index]! + leverZ * z[index]!);
 };
 
 /**

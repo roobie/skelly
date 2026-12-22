@@ -280,8 +280,9 @@ const notPlacedRow = (entry: NotPlaced): HTMLElement => {
 };
 
 /**
- * The asks the seed could not place, last in the list so nothing is silently missing: the refusal that stops the
- * site, then crowded cells and short rows as warnings, since the game still builds a site with those.
+ * The asks the seed does not stand, last in the list so nothing is silently missing: the refusal that stops the
+ * site, then crowded cells and short rows as warnings, since the game still builds a site with those, then the
+ * compounds the seed did not draw.
  */
 const notPlacedGroup = (entries: readonly NotPlaced[]): HTMLElement[] => {
   if (entries.length === 0) {
@@ -290,7 +291,8 @@ const notPlacedGroup = (entries: readonly NotPlaced[]): HTMLElement[] => {
   const heading = document.createElement('h3');
   heading.textContent = 'Not placed';
   const refusals = entries.filter(({ kind }) => kind === 'refused');
-  const warnings = entries.filter(({ kind }) => kind !== 'refused');
+  const absent = entries.filter(({ kind }) => kind === 'absent');
+  const warnings = entries.filter(({ kind }) => kind === 'crowded' || kind === 'short');
   const subheading = (text: string) => {
     const element = document.createElement('h4');
     element.textContent = text;
@@ -300,6 +302,7 @@ const notPlacedGroup = (entries: readonly NotPlaced[]): HTMLElement[] => {
     heading,
     ...(refusals.length > 0 ? [subheading('Refused'), ...refusals.map(notPlacedRow)] : []),
     ...(warnings.length > 0 ? [subheading('Warnings'), ...warnings.map(notPlacedRow)] : []),
+    ...(absent.length > 0 ? [subheading('Absent this run'), ...absent.map(notPlacedRow)] : []),
   ];
 };
 

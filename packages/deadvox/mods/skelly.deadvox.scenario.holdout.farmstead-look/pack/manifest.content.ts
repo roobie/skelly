@@ -6,7 +6,7 @@ export default packManifest({
   tier: 'scenario',
   debugOnly: true,
   optIn: true,
-  content: ['starts', 'templates'],
+  content: ['starts'],
   dependencies: dependencies([
     'skelly.deadvox.scenario.debug',
     'skelly.deadvox.scenario.holdout',

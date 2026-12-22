@@ -20,10 +20,6 @@
     {
       "kind": "content",
       "path": "starts.json"
-    },
-    {
-      "kind": "content",
-      "path": "templates.json"
     }
   ],
   "id": "skelly.deadvox.scenario.holdout.farmstead-look",

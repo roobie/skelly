@@ -22,13 +22,8 @@ const site = (id: string, briefId: string, tier: Tier, styles: string[]) => ({
 const worker = t.spawn('worker_shambler');
 const bench = t.thing('workbench', 2);
 const grinder = t.thing('grinding_wheel', 2);
-const sheets = t.thing('sheet_metal_stack', 1, null, {
-  items: [
-    { item: 'sheet_metal', count: 10 },
-    { item: 'sheet_metal_small', count: 8 },
-  ],
-});
-const boards = t.thing('board_stack', 1, 'n', { items: [{ item: 'wooden_plank', count: 30 }] });
+const sheets = t.thing('sheet_metal_stack', 1, null, { loot: 'sheet_stack_stock' });
+const boards = t.stocked('board_stack', 1, 'board_stack_stock');
 const pile = t.stocked('workshop_scrap_pile', 1, 'site_machine_stock');
 
 export const briefs: BuildingBrief[] = [

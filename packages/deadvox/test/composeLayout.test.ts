@@ -1563,6 +1563,18 @@ it('attributes a missing switch child to its start row', () => {
   );
 });
 
+it('refuses a start switch naming a compound with a chance, since a run may lack it', () => {
+  const sources = scenarioSources(withAsks([yardAsk({ chance: 0.5 })]));
+  const start = (sources[0]!.data as ContentFile).starts![0]!;
+  start.switches = [{ ask: 'yard', child: 'hut', furniture: 'fixture_crate', enabled: true }];
+  expect(buildRegistry(sources).issues).toContainEqual(
+    expect.objectContaining({
+      path: expect.stringContaining('.switches[0].ask'),
+      message: expect.stringContaining('has a chance'),
+    }),
+  );
+});
+
 it("stands a compound's plan whole in one cell in every quarter turn, a gate on the edge it opens out of", () => {
   const scenario = withAsks([yardAsk()], 'yard');
   const { registry, issues } = load(scenario);

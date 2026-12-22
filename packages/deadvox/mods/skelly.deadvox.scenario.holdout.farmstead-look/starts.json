@@ -1,1600 +1,4 @@
 {
-  "buildingBriefs": [
-    {
-      "cover": "Stacks screen a crouched walker in the wings but leave the drive exposed.",
-      "eligibility": {
-        "settlementKinds": ["rural"]
-      },
-      "facade": "Tall boarded front with an open bay framing the yard beyond.",
-      "id": "cross_barn",
-      "plot": {
-        "along": 40,
-        "depth": 28
-      },
-      "program": {
-        "passage": {
-          "purpose": "A high drive between two banks of bagged produce.",
-          "serves": ["storage"]
-        },
-        "stack_way": {
-          "purpose": "An open yard for loading from both sides of the drive."
-        }
-      },
-      "references": [
-        "National Park Service, Preservation Brief 20: the central passage between storage bays.",
-        "Weald & Downland Living Museum, Barn from Cowfold: separate cattle and stack yards."
-      ],
-      "setting": "modern_1980s",
-      "storeys": [1, 1],
-      "styles": ["work_site_timber"],
-      "tags": ["late_modern", "postwar", "central_european", "nordic"]
-    },
-    {
-      "cover": "Low rails divide the stalls without hiding the length of the passage.",
-      "eligibility": {
-        "settlementKinds": ["rural"]
-      },
-      "facade": "A low sheet roof over repeated open stalls.",
-      "id": "stock_barn",
-      "plot": {
-        "along": 36,
-        "depth": 16
-      },
-      "program": {
-        "cross_way": {
-          "purpose": "A feeding passage with sacks along the back wall.",
-          "serves": ["storage"]
-        },
-        "stall": {
-          "purpose": "A row of stalls opening onto the fold."
-        }
-      },
-      "references": [
-        "Weald & Downland Living Museum, Barn from Cowfold: open-sided cattle shelter.",
-        "FAO, Farm structures in tropical climates, chapter 8: livestock buildings grouped apart from the dwelling."
-      ],
-      "setting": "modern_1980s",
-      "storeys": [1, 1],
-      "styles": ["work_site_sheet"],
-      "tags": ["late_modern", "postwar", "central_european", "nordic"]
-    }
-  ],
-  "mapAssemblies": [
-    {
-      "anchors": {},
-      "id": "cross_barn_storey_ground",
-      "joins": [],
-      "lootContext": {
-        "lowerTiers": true,
-        "tier": "Tier1",
-        "usage": ["Residential"]
-      },
-      "ports": [],
-      "size": [40, 10, 28],
-      "slots": [
-        {
-          "at": [0, 0, 0],
-          "choices": [
-            {
-              "ref": {
-                "id": "cross_barn_shell",
-                "kind": "piece"
-              },
-              "weight": 1
-            }
-          ],
-          "id": "shell",
-          "size": [40, 10, 28],
-          "turn": 0
-        }
-      ]
-    },
-    {
-      "access": {
-        "entrance": [20, 1, 2],
-        "ground": "ground",
-        "stairs": [],
-        "storeys": [
-          {
-            "floor": 1,
-            "id": "ground"
-          }
-        ]
-      },
-      "anchors": {
-        "passage": {
-          "at": [20, 1, 9],
-          "kind": "standing"
-        },
-        "stack_way": {
-          "at": [20, 1, 25],
-          "kind": "standing"
-        }
-      },
-      "brief": "cross_barn",
-      "eligibility": {
-        "settlementKinds": ["rural"]
-      },
-      "id": "cross_barn",
-      "joins": [],
-      "lootContext": {
-        "lowerTiers": true,
-        "tier": "Tier1",
-        "usage": ["Residential"]
-      },
-      "ports": [],
-      "size": [40, 12, 28],
-      "slots": [
-        {
-          "at": [0, 0, 0],
-          "choices": [
-            {
-              "ref": {
-                "id": "cross_barn_storey_ground",
-                "kind": "assembly"
-              },
-              "weight": 1
-            }
-          ],
-          "id": "storey_ground",
-          "size": [40, 10, 28],
-          "turn": 0
-        },
-        {
-          "at": [0, 10, 0],
-          "choices": [
-            {
-              "ref": {
-                "id": "cross_barn_roof",
-                "kind": "piece"
-              },
-              "weight": 1
-            }
-          ],
-          "id": "roof",
-          "size": [40, 2, 28],
-          "turn": 0
-        }
-      ]
-    },
-    {
-      "anchors": {},
-      "id": "stock_barn_storey_ground",
-      "joins": [],
-      "lootContext": {
-        "lowerTiers": true,
-        "tier": "Tier1",
-        "usage": ["Residential"]
-      },
-      "ports": [],
-      "size": [36, 7, 16],
-      "slots": [
-        {
-          "at": [0, 0, 0],
-          "choices": [
-            {
-              "ref": {
-                "id": "stock_barn_shell",
-                "kind": "piece"
-              },
-              "weight": 1
-            }
-          ],
-          "id": "shell",
-          "size": [36, 7, 16],
-          "turn": 0
-        }
-      ]
-    },
-    {
-      "access": {
-        "entrance": [15, 1, 2],
-        "ground": "ground",
-        "stairs": [],
-        "storeys": [
-          {
-            "floor": 1,
-            "id": "ground"
-          }
-        ]
-      },
-      "anchors": {
-        "cross_way": {
-          "at": [21, 1, 8],
-          "kind": "standing"
-        },
-        "stall": {
-          "at": [15, 1, 4],
-          "kind": "standing"
-        }
-      },
-      "brief": "stock_barn",
-      "eligibility": {
-        "settlementKinds": ["rural"]
-      },
-      "id": "stock_barn",
-      "joins": [],
-      "lootContext": {
-        "lowerTiers": true,
-        "tier": "Tier1",
-        "usage": ["Residential"]
-      },
-      "ports": [],
-      "size": [36, 9, 16],
-      "slots": [
-        {
-          "at": [0, 0, 0],
-          "choices": [
-            {
-              "ref": {
-                "id": "stock_barn_storey_ground",
-                "kind": "assembly"
-              },
-              "weight": 1
-            }
-          ],
-          "id": "storey_ground",
-          "size": [36, 7, 16],
-          "turn": 0
-        },
-        {
-          "at": [0, 7, 0],
-          "choices": [
-            {
-              "ref": {
-                "id": "stock_barn_roof",
-                "kind": "piece"
-              },
-              "weight": 1
-            }
-          ],
-          "id": "roof",
-          "size": [36, 2, 16],
-          "turn": 0
-        }
-      ]
-    }
-  ],
-  "mapPieces": [
-    {
-      "anchors": {},
-      "id": "cross_barn_shell",
-      "layers": [
-        [
-          "========================================",
-          "========================================",
-          "========================================",
-          "========================================",
-          "========================================",
-          "========================================",
-          "========================================",
-          "========================================",
-          "========================================",
-          "========================================",
-          "========================================",
-          "========================================",
-          "========================================",
-          "========================================",
-          "========================================",
-          "========================================",
-          "========================================",
-          "========================================",
-          "========================================",
-          "========================================",
-          ",,,,,,,,,,,,,,,,========,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,========,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,========,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,========,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,========,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,========,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,========,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,========,,,,,,,,,,,,,,,,"
-        ],
-        [
-          "################________################",
-          "#...............________...............#",
-          "#..aaa..........________..........bbb..#",
-          "#..aaa..........________..........bbb..#",
-          "#...............________...............#",
-          "#......C.......C________C.......C......#",
-          "#...............________...............#",
-          "#...............________...............#",
-          "#.____________________________________.#",
-          "#.____________________________________.#",
-          "#......C.......C________C.......C......#",
-          "#...............________...............#",
-          "#.........cc....________...............#",
-          "#.........cc....________...............#",
-          "#...............________...............#",
-          "#......C.......C________C.......C......#",
-          "#...............________...............#",
-          "#...bbb.........________......aaa......#",
-          "#...bbb.........________......aaa......#",
-          "################________################",
-          ",,,,,,,,,,,,,,,,________,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,________,,,,,,,,,,,,,,,,",
-          ",,,ppp,,qqq,,,,,________,,,,,,,ppp,,,,,,",
-          ",,,ppp,,qqq,,,,,________,,,,,,,ppp,,,,,,",
-          ",,,,,,,,,,,,,,,,________,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,________,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,________,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,________,,,,,,,,,,,,,,,,"
-        ],
-        [
-          "################________################",
-          "#...............________...............#",
-          "#..aaa..........________..........bbb..#",
-          "#..aaa..........________..........bbb..#",
-          "#...............________...............#",
-          "#......C.......C________C.......C......#",
-          "#...............________...............#",
-          "#...............________...............#",
-          "#.____________________________________.#",
-          "#.____________________________________.#",
-          "#......C.......C________C.......C......#",
-          "#...............________...............#",
-          "#.........cc....________...............#",
-          "#.........cc....________...............#",
-          "#...............________...............#",
-          "#......C.......C________C.......C......#",
-          "#...............________...............#",
-          "#...bbb.........________......aaa......#",
-          "#...bbb.........________......aaa......#",
-          "################________################",
-          ",,,,,,,,,,,,,,,,________,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,________,,,,,,,,,,,,,,,,",
-          ",,,ppp,,qqq,,,,,________,,,,,,,ppp,,,,,,",
-          ",,,ppp,,qqq,,,,,________,,,,,,,ppp,,,,,,",
-          ",,,,,,,,,,,,,,,,________,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,________,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,________,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,________,,,,,,,,,,,,,,,,"
-        ],
-        [
-          "################________################",
-          "#...............________...............#",
-          "#..aaa..........________..........bbb..#",
-          "#..aaa..........________..........bbb..#",
-          "#...............________...............#",
-          "#......C.......C________C.......C......#",
-          "#...............________...............#",
-          "#...............________...............#",
-          "#.____________________________________.#",
-          "#.____________________________________.#",
-          "#......C.......C________C.......C......#",
-          "#...............________...............#",
-          "#...............________...............#",
-          "#...............________...............#",
-          "#...............________...............#",
-          "#......C.......C________C.......C......#",
-          "#...............________...............#",
-          "#...bbb.........________......aaa......#",
-          "#...bbb.........________......aaa......#",
-          "################________################",
-          ",,,,,,,,,,,,,,,,________,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,________,,,,,,,,,,,,,,,,",
-          ",,,ppp,,qqq,,,,,________,,,,,,,ppp,,,,,,",
-          ",,,ppp,,qqq,,,,,________,,,,,,,ppp,,,,,,",
-          ",,,,,,,,,,,,,,,,________,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,________,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,________,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,________,,,,,,,,,,,,,,,,"
-        ],
-        [
-          "################________################",
-          "#...............________...............#",
-          "#...............________...............#",
-          "#...............________...............#",
-          "#...............________...............#",
-          "#......C.......C________C.......C......#",
-          "#...............________...............#",
-          "#...............________...............#",
-          "#.____________________________________.#",
-          "#.____________________________________.#",
-          "#......C.......C________C.......C......#",
-          "#...............________...............#",
-          "#...............________...............#",
-          "#...............________...............#",
-          "#...............________...............#",
-          "#......C.......C________C.......C......#",
-          "#...............________...............#",
-          "#...............________...............#",
-          "#...............________...............#",
-          "################________################",
-          ",,,,,,,,,,,,,,,,________,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,________,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,________,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,________,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,________,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,________,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,________,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,________,,,,,,,,,,,,,,,,"
-        ],
-        [
-          "################........################",
-          "#......................................#",
-          "#......................................#",
-          "#......................................#",
-          "#......................................#",
-          "#......C.......C........C.......C......#",
-          "#......................................#",
-          "#......................................#",
-          "#......................................#",
-          "#......................................#",
-          "#......C.......C........C.......C......#",
-          "#......................................#",
-          "#......................................#",
-          "#......................................#",
-          "#......................................#",
-          "#......C.......C........C.......C......#",
-          "#......................................#",
-          "#......................................#",
-          "#......................................#",
-          "################........################",
-          ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,"
-        ],
-        [
-          "################........################",
-          "#......................................#",
-          "#......................................#",
-          "#......................................#",
-          "#......................................#",
-          "#......C.......C........C.......C......#",
-          "#......................................#",
-          "#......................................#",
-          "#......................................#",
-          "#......................................#",
-          "#......C.......C........C.......C......#",
-          "#......................................#",
-          "#......................................#",
-          "#......................................#",
-          "#......................................#",
-          "#......C.......C........C.......C......#",
-          "#......................................#",
-          "#......................................#",
-          "#......................................#",
-          "################........################",
-          ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,"
-        ],
-        [
-          "################........################",
-          "#......................................#",
-          "#......................................#",
-          "#......................................#",
-          "#......................................#",
-          "#......C.......C........C.......C......#",
-          "#......................................#",
-          "#......................................#",
-          "#......................................#",
-          "#......................................#",
-          "#......C.......C........C.......C......#",
-          "#......................................#",
-          "#......................................#",
-          "#......................................#",
-          "#......................................#",
-          "#......C.......C........C.......C......#",
-          "#......................................#",
-          "#......................................#",
-          "#......................................#",
-          "################........################",
-          ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,"
-        ],
-        [
-          "################........################",
-          "#......................................#",
-          "#......................................#",
-          "#......................................#",
-          "#......................................#",
-          "#......C.......C........C.......C......#",
-          "#......................................#",
-          "#......................................#",
-          "#......................................#",
-          "#......................................#",
-          "#......C.......C........C.......C......#",
-          "#......................................#",
-          "#......................................#",
-          "#......................................#",
-          "#......................................#",
-          "#......C.......C........C.......C......#",
-          "#......................................#",
-          "#......................................#",
-          "#......................................#",
-          "################........################",
-          ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,"
-        ],
-        [
-          "################........################",
-          "#......................................#",
-          "#......................................#",
-          "#......................................#",
-          "#......................................#",
-          "#......C.......C........C.......C......#",
-          "#......................................#",
-          "#......................................#",
-          "#......................................#",
-          "#......................................#",
-          "#......C.......C........C.......C......#",
-          "#......................................#",
-          "#......................................#",
-          "#......................................#",
-          "#......................................#",
-          "#......C.......C........C.......C......#",
-          "#......................................#",
-          "#......................................#",
-          "#......................................#",
-          "################........################",
-          ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,"
-        ]
-      ],
-      "lootContext": {
-        "lowerTiers": true,
-        "tier": "Tier1",
-        "usage": ["Residential"]
-      },
-      "ownership": {
-        "layers": [
-          [
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "................SSSSSSSS................",
-            "................SSSSSSSS................",
-            "................SSSSSSSS................",
-            "................SSSSSSSS................",
-            "................SSSSSSSS................",
-            "................SSSSSSSS................",
-            "................SSSSSSSS................",
-            "................SSSSSSSS................"
-          ],
-          [
-            "SSSSSSSSSSSSSSSSRRRRRRRRSSSSSSSSSSSSSSSS",
-            "SAAAAAAAAAAAAAAARRRRRRRRAAAAAAAAAAAAAAAS",
-            "SAASSSAAAAAAAAAARRRRRRRRAAAAAAAAAASSSAAS",
-            "SAASSSAAAAAAAAAARRRRRRRRAAAAAAAAAASSSAAS",
-            "SAAAAAAAAAAAAAAARRRRRRRRAAAAAAAAAAAAAAAS",
-            "SAAAAAASAAAAAAASRRRRRRRRSAAAAAAASAAAAAAS",
-            "SAAAAAAAAAAAAAAARRRRRRRRAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAARRRRRRRRAAAAAAAAAAAAAAAS",
-            "SARRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRAS",
-            "SARRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRAS",
-            "SAAAAAASAAAAAAASRRRRRRRRSAAAAAAASAAAAAAS",
-            "SAAAAAAAAAAAAAAARRRRRRRRAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAASSAAAARRRRRRRRAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAASSAAAARRRRRRRRAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAARRRRRRRRAAAAAAAAAAAAAAAS",
-            "SAAAAAASAAAAAAASRRRRRRRRSAAAAAAASAAAAAAS",
-            "SAAAAAAAAAAAAAAARRRRRRRRAAAAAAAAAAAAAAAS",
-            "SAAASSSAAAAAAAAARRRRRRRRAAAAAASSSAAAAAAS",
-            "SAAASSSAAAAAAAAARRRRRRRRAAAAAASSSAAAAAAS",
-            "SSSSSSSSSSSSSSSSRRRRRRRRSSSSSSSSSSSSSSSS",
-            "................RRRRRRRR................",
-            "................RRRRRRRR................",
-            "...SSS..SSS.....RRRRRRRR.......SSS......",
-            "...SSS..SSS.....RRRRRRRR.......SSS......",
-            "................RRRRRRRR................",
-            "................RRRRRRRR................",
-            "................RRRRRRRR................",
-            "................RRRRRRRR................"
-          ],
-          [
-            "SSSSSSSSSSSSSSSSRRRRRRRRSSSSSSSSSSSSSSSS",
-            "SAAAAAAAAAAAAAAARRRRRRRRAAAAAAAAAAAAAAAS",
-            "SAASSSAAAAAAAAAARRRRRRRRAAAAAAAAAASSSAAS",
-            "SAASSSAAAAAAAAAARRRRRRRRAAAAAAAAAASSSAAS",
-            "SAAAAAAAAAAAAAAARRRRRRRRAAAAAAAAAAAAAAAS",
-            "SAAAAAASAAAAAAASRRRRRRRRSAAAAAAASAAAAAAS",
-            "SAAAAAAAAAAAAAAARRRRRRRRAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAARRRRRRRRAAAAAAAAAAAAAAAS",
-            "SARRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRAS",
-            "SARRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRAS",
-            "SAAAAAASAAAAAAASRRRRRRRRSAAAAAAASAAAAAAS",
-            "SAAAAAAAAAAAAAAARRRRRRRRAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAASSAAAARRRRRRRRAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAASSAAAARRRRRRRRAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAARRRRRRRRAAAAAAAAAAAAAAAS",
-            "SAAAAAASAAAAAAASRRRRRRRRSAAAAAAASAAAAAAS",
-            "SAAAAAAAAAAAAAAARRRRRRRRAAAAAAAAAAAAAAAS",
-            "SAAASSSAAAAAAAAARRRRRRRRAAAAAASSSAAAAAAS",
-            "SAAASSSAAAAAAAAARRRRRRRRAAAAAASSSAAAAAAS",
-            "SSSSSSSSSSSSSSSSRRRRRRRRSSSSSSSSSSSSSSSS",
-            "................RRRRRRRR................",
-            "................RRRRRRRR................",
-            "...SSS..SSS.....RRRRRRRR.......SSS......",
-            "...SSS..SSS.....RRRRRRRR.......SSS......",
-            "................RRRRRRRR................",
-            "................RRRRRRRR................",
-            "................RRRRRRRR................",
-            "................RRRRRRRR................"
-          ],
-          [
-            "SSSSSSSSSSSSSSSSRRRRRRRRSSSSSSSSSSSSSSSS",
-            "SAAAAAAAAAAAAAAARRRRRRRRAAAAAAAAAAAAAAAS",
-            "SAASSSAAAAAAAAAARRRRRRRRAAAAAAAAAASSSAAS",
-            "SAASSSAAAAAAAAAARRRRRRRRAAAAAAAAAASSSAAS",
-            "SAAAAAAAAAAAAAAARRRRRRRRAAAAAAAAAAAAAAAS",
-            "SAAAAAASAAAAAAASRRRRRRRRSAAAAAAASAAAAAAS",
-            "SAAAAAAAAAAAAAAARRRRRRRRAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAARRRRRRRRAAAAAAAAAAAAAAAS",
-            "SARRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRAS",
-            "SARRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRAS",
-            "SAAAAAASAAAAAAASRRRRRRRRSAAAAAAASAAAAAAS",
-            "SAAAAAAAAAAAAAAARRRRRRRRAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAARRRRRRRRAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAARRRRRRRRAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAARRRRRRRRAAAAAAAAAAAAAAAS",
-            "SAAAAAASAAAAAAASRRRRRRRRSAAAAAAASAAAAAAS",
-            "SAAAAAAAAAAAAAAARRRRRRRRAAAAAAAAAAAAAAAS",
-            "SAAASSSAAAAAAAAARRRRRRRRAAAAAASSSAAAAAAS",
-            "SAAASSSAAAAAAAAARRRRRRRRAAAAAASSSAAAAAAS",
-            "SSSSSSSSSSSSSSSSRRRRRRRRSSSSSSSSSSSSSSSS",
-            "................RRRRRRRR................",
-            "................RRRRRRRR................",
-            "...SSS..SSS.....RRRRRRRR.......SSS......",
-            "...SSS..SSS.....RRRRRRRR.......SSS......",
-            "................RRRRRRRR................",
-            "................RRRRRRRR................",
-            "................RRRRRRRR................",
-            "................RRRRRRRR................"
-          ],
-          [
-            "SSSSSSSSSSSSSSSSRRRRRRRRSSSSSSSSSSSSSSSS",
-            "SAAAAAAAAAAAAAAARRRRRRRRAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAARRRRRRRRAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAARRRRRRRRAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAARRRRRRRRAAAAAAAAAAAAAAAS",
-            "SAAAAAASAAAAAAASRRRRRRRRSAAAAAAASAAAAAAS",
-            "SAAAAAAAAAAAAAAARRRRRRRRAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAARRRRRRRRAAAAAAAAAAAAAAAS",
-            "SARRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRAS",
-            "SARRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRAS",
-            "SAAAAAASAAAAAAASRRRRRRRRSAAAAAAASAAAAAAS",
-            "SAAAAAAAAAAAAAAARRRRRRRRAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAARRRRRRRRAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAARRRRRRRRAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAARRRRRRRRAAAAAAAAAAAAAAAS",
-            "SAAAAAASAAAAAAASRRRRRRRRSAAAAAAASAAAAAAS",
-            "SAAAAAAAAAAAAAAARRRRRRRRAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAARRRRRRRRAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAARRRRRRRRAAAAAAAAAAAAAAAS",
-            "SSSSSSSSSSSSSSSSRRRRRRRRSSSSSSSSSSSSSSSS",
-            "................RRRRRRRR................",
-            "................RRRRRRRR................",
-            "................RRRRRRRR................",
-            "................RRRRRRRR................",
-            "................RRRRRRRR................",
-            "................RRRRRRRR................",
-            "................RRRRRRRR................",
-            "................RRRRRRRR................"
-          ],
-          [
-            "SSSSSSSSSSSSSSSSAAAAAAAASSSSSSSSSSSSSSSS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAASAAAAAAASAAAAAAAASAAAAAAASAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAASAAAAAAASAAAAAAAASAAAAAAASAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAASAAAAAAASAAAAAAAASAAAAAAASAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SSSSSSSSSSSSSSSSAAAAAAAASSSSSSSSSSSSSSSS",
-            "........................................",
-            "........................................",
-            "........................................",
-            "........................................",
-            "........................................",
-            "........................................",
-            "........................................",
-            "........................................"
-          ],
-          [
-            "SSSSSSSSSSSSSSSSAAAAAAAASSSSSSSSSSSSSSSS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAASAAAAAAASAAAAAAAASAAAAAAASAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAASAAAAAAASAAAAAAAASAAAAAAASAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAASAAAAAAASAAAAAAAASAAAAAAASAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SSSSSSSSSSSSSSSSAAAAAAAASSSSSSSSSSSSSSSS",
-            "........................................",
-            "........................................",
-            "........................................",
-            "........................................",
-            "........................................",
-            "........................................",
-            "........................................",
-            "........................................"
-          ],
-          [
-            "SSSSSSSSSSSSSSSSAAAAAAAASSSSSSSSSSSSSSSS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAASAAAAAAASAAAAAAAASAAAAAAASAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAASAAAAAAASAAAAAAAASAAAAAAASAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAASAAAAAAASAAAAAAAASAAAAAAASAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SSSSSSSSSSSSSSSSAAAAAAAASSSSSSSSSSSSSSSS",
-            "........................................",
-            "........................................",
-            "........................................",
-            "........................................",
-            "........................................",
-            "........................................",
-            "........................................",
-            "........................................"
-          ],
-          [
-            "SSSSSSSSSSSSSSSSAAAAAAAASSSSSSSSSSSSSSSS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAASAAAAAAASAAAAAAAASAAAAAAASAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAASAAAAAAASAAAAAAAASAAAAAAASAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAASAAAAAAASAAAAAAAASAAAAAAASAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SSSSSSSSSSSSSSSSAAAAAAAASSSSSSSSSSSSSSSS",
-            "........................................",
-            "........................................",
-            "........................................",
-            "........................................",
-            "........................................",
-            "........................................",
-            "........................................",
-            "........................................"
-          ],
-          [
-            "SSSSSSSSSSSSSSSSAAAAAAAASSSSSSSSSSSSSSSS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAASAAAAAAASAAAAAAAASAAAAAAASAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAASAAAAAAASAAAAAAAASAAAAAAASAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAASAAAAAAASAAAAAAAASAAAAAAASAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SSSSSSSSSSSSSSSSAAAAAAAASSSSSSSSSSSSSSSS",
-            "........................................",
-            "........................................",
-            "........................................",
-            "........................................",
-            "........................................",
-            "........................................",
-            "........................................",
-            "........................................"
-          ]
-        ]
-      },
-      "palette": {
-        "#": {
-          "material": "walls",
-          "role": "shell"
-        },
-        "%": {
-          "material": "lintel",
-          "role": "support"
-        },
-        ",": {
-          "material": "opening",
-          "role": "opening"
-        },
-        "-": {
-          "material": "opening",
-          "role": "opening"
-        },
-        ".": {
-          "material": "opening",
-          "role": "opening"
-        },
-        "=": {
-          "material": "footing",
-          "role": "support"
-        },
-        "C": {
-          "material": "columns",
-          "role": "support"
-        },
-        "^": {
-          "material": "roof_deck",
-          "role": "interior_floor"
-        },
-        "_": {
-          "material": "opening",
-          "role": "opening"
-        },
-        "a": {
-          "furniture": "site_sack_stack"
-        },
-        "b": {
-          "furniture": "site_sack_stack"
-        },
-        "c": {
-          "furniture": "crate",
-          "loot": "junk"
-        },
-        "p": {
-          "furniture": "site_pallet_stack"
-        },
-        "q": {
-          "furniture": "site_sack_stack"
-        },
-        "~": {
-          "material": "roofing",
-          "role": "roof"
-        }
-      },
-      "ports": [],
-      "size": [40, 10, 28],
-      "style": "work_site_timber"
-    },
-    {
-      "anchors": {},
-      "id": "cross_barn_roof",
-      "layers": [
-        [
-          "################^^^^^^^^################",
-          "#^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^#",
-          "#^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^#",
-          "#^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^#",
-          "#^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^#",
-          "#^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^#",
-          "#^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^#",
-          "#^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^#",
-          "#^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^#",
-          "#^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^#",
-          "#^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^#",
-          "#^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^#",
-          "#^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^#",
-          "#^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^#",
-          "#^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^#",
-          "#^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^#",
-          "#^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^#",
-          "#^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^#",
-          "#^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^#",
-          "################^^^^^^^^################",
-          ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,"
-        ],
-        [
-          "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
-          "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
-          "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
-          "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
-          "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
-          "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
-          "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
-          "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
-          "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
-          "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
-          "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
-          "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
-          "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
-          "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
-          "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
-          "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
-          "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
-          "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
-          "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
-          "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
-          ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,"
-        ]
-      ],
-      "lootContext": {
-        "lowerTiers": true,
-        "tier": "Tier1",
-        "usage": ["Residential"]
-      },
-      "ownership": {
-        "layers": [
-          [
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "........................................",
-            "........................................",
-            "........................................",
-            "........................................",
-            "........................................",
-            "........................................",
-            "........................................",
-            "........................................"
-          ],
-          [
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "........................................",
-            "........................................",
-            "........................................",
-            "........................................",
-            "........................................",
-            "........................................",
-            "........................................",
-            "........................................"
-          ]
-        ]
-      },
-      "palette": {
-        "#": {
-          "material": "walls",
-          "role": "shell"
-        },
-        "%": {
-          "material": "lintel",
-          "role": "support"
-        },
-        ",": {
-          "material": "opening",
-          "role": "opening"
-        },
-        "-": {
-          "material": "opening",
-          "role": "opening"
-        },
-        ".": {
-          "material": "opening",
-          "role": "opening"
-        },
-        "=": {
-          "material": "footing",
-          "role": "support"
-        },
-        "C": {
-          "material": "columns",
-          "role": "support"
-        },
-        "^": {
-          "material": "roof_deck",
-          "role": "interior_floor"
-        },
-        "_": {
-          "material": "opening",
-          "role": "opening"
-        },
-        "a": {
-          "furniture": "site_sack_stack"
-        },
-        "b": {
-          "furniture": "site_sack_stack"
-        },
-        "c": {
-          "furniture": "crate",
-          "loot": "junk"
-        },
-        "p": {
-          "furniture": "site_pallet_stack"
-        },
-        "q": {
-          "furniture": "site_sack_stack"
-        },
-        "~": {
-          "material": "roofing",
-          "role": "roof"
-        }
-      },
-      "ports": [],
-      "size": [40, 2, 28],
-      "style": "work_site_timber"
-    },
-    {
-      "anchors": {},
-      "id": "stock_barn_shell",
-      "layers": [
-        [
-          "====================================",
-          "====================================",
-          "====================================",
-          "====================================",
-          "====================================",
-          "====================================",
-          "====================================",
-          "====================================",
-          "====================================",
-          "====================================",
-          "====================================",
-          "====================================",
-          "====================================",
-          "====================================",
-          "====================================",
-          "===================================="
-        ],
-        [
-          "C.....C.....C.__..C.....C.....C....C",
-          "#.....r.....r.__..r.....r.....r....#",
-          "#.....r.....r.__..r.....r.....r....#",
-          "#.....r.....r.__..r.....r.....r....#",
-          "#.....r.....r.__..r.....r.....r....#",
-          "#.....C.....C.__..C.....C.....C....#",
-          "____________________________________",
-          "____________________________________",
-          "____________________________________",
-          "____________________________________",
-          "#.....C.....C.....C.....C.....C....#",
-          "#..................................#",
-          "#..aaa..........cc..........aaa....#",
-          "#..aaa..........cc..........aaa....#",
-          "#..................................#",
-          "####################################"
-        ],
-        [
-          "C.....C.....C.__..C.....C.....C....C",
-          "#.....r.....r.__..r.....r.....r....#",
-          "#.....r.....r.__..r.....r.....r....#",
-          "#.....r.....r.__..r.....r.....r....#",
-          "#.....r.....r.__..r.....r.....r....#",
-          "#.....C.....C.__..C.....C.....C....#",
-          "____________________________________",
-          "____________________________________",
-          "____________________________________",
-          "____________________________________",
-          "#.....C.....C.....C.....C.....C....#",
-          "#..................................#",
-          "#..aaa..........cc..........aaa....#",
-          "#..aaa..........cc..........aaa....#",
-          "#..................................#",
-          "####################################"
-        ],
-        [
-          "C.....C.....C.__..C.....C.....C....C",
-          "#.............__...................#",
-          "#.............__...................#",
-          "#.............__...................#",
-          "#.............__...................#",
-          "#.....C.....C.__..C.....C.....C....#",
-          "____________________________________",
-          "____________________________________",
-          "____________________________________",
-          "____________________________________",
-          "#.....C.....C.....C.....C.....C....#",
-          "#..................................#",
-          "#..aaa......................aaa....#",
-          "#..aaa......................aaa....#",
-          "#..................................#",
-          "####################################"
-        ],
-        [
-          "C.....C.....C.__..C.....C.....C....C",
-          "#.............__...................#",
-          "#.............__...................#",
-          "#.............__...................#",
-          "#.............__...................#",
-          "#.....C.....C.__..C.....C.....C....#",
-          "____________________________________",
-          "____________________________________",
-          "____________________________________",
-          "____________________________________",
-          "#.....C.....C.....C.....C.....C....#",
-          "#..................................#",
-          "#..................................#",
-          "#..................................#",
-          "#..................................#",
-          "####################################"
-        ],
-        [
-          "C.....C.....C.....C.....C.....C....C",
-          "#..................................#",
-          "#..................................#",
-          "#..................................#",
-          "#..................................#",
-          "#.....C.....C.....C.....C.....C....#",
-          "....................................",
-          "....................................",
-          "....................................",
-          "....................................",
-          "#.....C.....C.....C.....C.....C....#",
-          "#..................................#",
-          "#..................................#",
-          "#..................................#",
-          "#..................................#",
-          "####################################"
-        ],
-        [
-          "C.....C.....C.....C.....C.....C....C",
-          "#..................................#",
-          "#..................................#",
-          "#..................................#",
-          "#..................................#",
-          "#.....C.....C.....C.....C.....C....#",
-          "....................................",
-          "....................................",
-          "....................................",
-          "....................................",
-          "#.....C.....C.....C.....C.....C....#",
-          "#..................................#",
-          "#..................................#",
-          "#..................................#",
-          "#..................................#",
-          "####################################"
-        ]
-      ],
-      "lootContext": {
-        "lowerTiers": true,
-        "tier": "Tier1",
-        "usage": ["Residential"]
-      },
-      "ownership": {
-        "layers": [
-          [
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS"
-          ],
-          [
-            "SAAAAASAAAAASARRAASAAAAASAAAAASAAAAS",
-            "SAAAAASAAAAASARRAASAAAAASAAAAASAAAAS",
-            "SAAAAASAAAAASARRAASAAAAASAAAAASAAAAS",
-            "SAAAAASAAAAASARRAASAAAAASAAAAASAAAAS",
-            "SAAAAASAAAAASARRAASAAAAASAAAAASAAAAS",
-            "SAAAAASAAAAASARRAASAAAAASAAAAASAAAAS",
-            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
-            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
-            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
-            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
-            "SAAAAASAAAAASAAAAASAAAAASAAAAASAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAASSSAAAAAAAAAASSAAAAAAAAAASSSAAAAS",
-            "SAASSSAAAAAAAAAASSAAAAAAAAAASSSAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS"
-          ],
-          [
-            "SAAAAASAAAAASARRAASAAAAASAAAAASAAAAS",
-            "SAAAAASAAAAASARRAASAAAAASAAAAASAAAAS",
-            "SAAAAASAAAAASARRAASAAAAASAAAAASAAAAS",
-            "SAAAAASAAAAASARRAASAAAAASAAAAASAAAAS",
-            "SAAAAASAAAAASARRAASAAAAASAAAAASAAAAS",
-            "SAAAAASAAAAASARRAASAAAAASAAAAASAAAAS",
-            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
-            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
-            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
-            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
-            "SAAAAASAAAAASAAAAASAAAAASAAAAASAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAASSSAAAAAAAAAASSAAAAAAAAAASSSAAAAS",
-            "SAASSSAAAAAAAAAASSAAAAAAAAAASSSAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS"
-          ],
-          [
-            "SAAAAASAAAAASARRAASAAAAASAAAAASAAAAS",
-            "SAAAAAAAAAAAAARRAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAARRAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAARRAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAARRAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAASAAAAASARRAASAAAAASAAAAASAAAAS",
-            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
-            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
-            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
-            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
-            "SAAAAASAAAAASAAAAASAAAAASAAAAASAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAASSSAAAAAAAAAAAAAAAAAAAAAASSSAAAAS",
-            "SAASSSAAAAAAAAAAAAAAAAAAAAAASSSAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS"
-          ],
-          [
-            "SAAAAASAAAAASARRAASAAAAASAAAAASAAAAS",
-            "SAAAAAAAAAAAAARRAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAARRAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAARRAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAARRAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAASAAAAASARRAASAAAAASAAAAASAAAAS",
-            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
-            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
-            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
-            "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
-            "SAAAAASAAAAASAAAAASAAAAASAAAAASAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS"
-          ],
-          [
-            "SAAAAASAAAAASAAAAASAAAAASAAAAASAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAASAAAAASAAAAASAAAAASAAAAASAAAAS",
-            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
-            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
-            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
-            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
-            "SAAAAASAAAAASAAAAASAAAAASAAAAASAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS"
-          ],
-          [
-            "SAAAAASAAAAASAAAAASAAAAASAAAAASAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAASAAAAASAAAAASAAAAASAAAAASAAAAS",
-            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
-            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
-            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
-            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
-            "SAAAAASAAAAASAAAAASAAAAASAAAAASAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS"
-          ]
-        ]
-      },
-      "palette": {
-        "#": {
-          "material": "walls",
-          "role": "shell"
-        },
-        "%": {
-          "material": "lintel",
-          "role": "support"
-        },
-        ",": {
-          "material": "opening",
-          "role": "opening"
-        },
-        "-": {
-          "material": "opening",
-          "role": "opening"
-        },
-        ".": {
-          "material": "opening",
-          "role": "opening"
-        },
-        "=": {
-          "material": "footing",
-          "role": "support"
-        },
-        "C": {
-          "material": "columns",
-          "role": "support"
-        },
-        "^": {
-          "material": "roof_deck",
-          "role": "interior_floor"
-        },
-        "_": {
-          "material": "opening",
-          "role": "opening"
-        },
-        "a": {
-          "furniture": "site_sack_stack"
-        },
-        "c": {
-          "furniture": "crate",
-          "loot": "junk"
-        },
-        "r": {
-          "material": "walls",
-          "role": "shell"
-        },
-        "~": {
-          "material": "roofing",
-          "role": "roof"
-        }
-      },
-      "ports": [],
-      "size": [36, 7, 16],
-      "style": "work_site_sheet"
-    },
-    {
-      "anchors": {},
-      "id": "stock_barn_roof",
-      "layers": [
-        [
-          "^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
-          "#^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^#",
-          "#^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^#",
-          "#^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^#",
-          "#^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^#",
-          "#^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^#",
-          "^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
-          "^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
-          "^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
-          "^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
-          "#^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^#",
-          "#^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^#",
-          "#^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^#",
-          "#^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^#",
-          "#^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^#",
-          "####################################"
-        ],
-        [
-          "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
-          "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
-          "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
-          "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
-          "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
-          "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
-          "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
-          "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
-          "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
-          "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
-          "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
-          "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
-          "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
-          "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
-          "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
-          "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~"
-        ]
-      ],
-      "lootContext": {
-        "lowerTiers": true,
-        "tier": "Tier1",
-        "usage": ["Residential"]
-      },
-      "ownership": {
-        "layers": [
-          [
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS"
-          ],
-          [
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS"
-          ]
-        ]
-      },
-      "palette": {
-        "#": {
-          "material": "walls",
-          "role": "shell"
-        },
-        "%": {
-          "material": "lintel",
-          "role": "support"
-        },
-        ",": {
-          "material": "opening",
-          "role": "opening"
-        },
-        "-": {
-          "material": "opening",
-          "role": "opening"
-        },
-        ".": {
-          "material": "opening",
-          "role": "opening"
-        },
-        "=": {
-          "material": "footing",
-          "role": "support"
-        },
-        "C": {
-          "material": "columns",
-          "role": "support"
-        },
-        "^": {
-          "material": "roof_deck",
-          "role": "interior_floor"
-        },
-        "_": {
-          "material": "opening",
-          "role": "opening"
-        },
-        "a": {
-          "furniture": "site_sack_stack"
-        },
-        "c": {
-          "furniture": "crate",
-          "loot": "junk"
-        },
-        "r": {
-          "material": "walls",
-          "role": "shell"
-        },
-        "~": {
-          "material": "roofing",
-          "role": "roof"
-        }
-      },
-      "ports": [],
-      "size": [36, 2, 16],
-      "style": "work_site_sheet"
-    }
-  ],
   "scenarios": [
     {
       "anchors": [
@@ -2802,6 +1206,403 @@
         },
         {
           "cellMetres": 100,
+          "chance": 0.5,
+          "children": [
+            {
+              "at": [12, 9],
+              "id": "freight",
+              "rotation": 180,
+              "style": "work_site_sheet",
+              "template": "industry_freight_warehouse_build"
+            },
+            {
+              "at": [46, 9],
+              "id": "works",
+              "rotation": 270,
+              "template": "estate_metalworks"
+            },
+            {
+              "at": [43, 46],
+              "id": "scrap",
+              "rotation": 0,
+              "style": "work_site_sheet",
+              "template": "industry_scrap_yard_build"
+            },
+            {
+              "at": [5, 42],
+              "id": "fuel",
+              "rotation": 90,
+              "style": "work_site_block",
+              "template": "industry_fuel_depot_build"
+            },
+            {
+              "at": [20, 62],
+              "id": "main_gate",
+              "part": "gate",
+              "rotation": 180,
+              "template": "perimeter_gate"
+            },
+            {
+              "at": [62, 36],
+              "id": "service_gate",
+              "part": "gate",
+              "rotation": 90,
+              "template": "perimeter_gate"
+            },
+            {
+              "at": [0, 0],
+              "id": "corner_nw",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_corner"
+            },
+            {
+              "at": [60, 0],
+              "id": "corner_ne",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_corner"
+            },
+            {
+              "at": [60, 60],
+              "id": "corner_se",
+              "part": "perimeter",
+              "rotation": 180,
+              "template": "chain_link_fence_corner"
+            },
+            {
+              "at": [0, 60],
+              "id": "corner_sw",
+              "part": "perimeter",
+              "rotation": 270,
+              "template": "chain_link_fence_corner"
+            },
+            {
+              "at": [4, 0],
+              "id": "north_1",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [12, 0],
+              "id": "north_2",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [20, 0],
+              "id": "north_3",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [28, 0],
+              "id": "north_4",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [36, 0],
+              "id": "north_5",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [44, 0],
+              "id": "north_6",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [52, 0],
+              "id": "north_7",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [4, 63.5],
+              "id": "south_1",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [12, 63.5],
+              "id": "south_2",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [28, 63.5],
+              "id": "south_4",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [36, 63.5],
+              "id": "south_5",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [44, 63.5],
+              "id": "south_6",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [52, 63.5],
+              "id": "south_7",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 4],
+              "id": "west_1",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 12],
+              "id": "west_2",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 20],
+              "id": "west_3",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 28],
+              "id": "west_4",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 36],
+              "id": "west_5",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 44],
+              "id": "west_6",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 52],
+              "id": "west_7",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [63.5, 4],
+              "id": "east_1",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [63.5, 12],
+              "id": "east_2",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [63.5, 20],
+              "id": "east_3",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [63.5, 28],
+              "id": "east_4",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [63.5, 44],
+              "id": "east_6",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [63.5, 52],
+              "id": "east_7",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [20, 34],
+              "id": "dispatch_gate",
+              "part": "perimeter",
+              "rotation": 180,
+              "template": "perimeter_gate"
+            },
+            {
+              "at": [39.5, 24],
+              "id": "dispatch_staff",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "concrete_wall_doorway"
+            },
+            {
+              "at": [8, 4],
+              "id": "dispatch_corner_nw",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_corner"
+            },
+            {
+              "at": [36, 4],
+              "id": "dispatch_corner_ne",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_corner"
+            },
+            {
+              "at": [36, 32],
+              "id": "dispatch_corner_se",
+              "part": "perimeter",
+              "rotation": 180,
+              "template": "chain_link_fence_corner"
+            },
+            {
+              "at": [8, 32],
+              "id": "dispatch_corner_sw",
+              "part": "perimeter",
+              "rotation": 270,
+              "template": "chain_link_fence_corner"
+            },
+            {
+              "at": [12, 4],
+              "id": "dispatch_north_1",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [20, 4],
+              "id": "dispatch_north_2",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [28, 4],
+              "id": "dispatch_north_3",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [12, 35.5],
+              "id": "dispatch_south_1",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [28, 35.5],
+              "id": "dispatch_south_3",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [8, 8],
+              "id": "dispatch_west_1",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [8, 16],
+              "id": "dispatch_west_2",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [8, 24],
+              "id": "dispatch_west_3",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [39.5, 8],
+              "id": "dispatch_east_1",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [39.5, 16],
+              "id": "dispatch_east_2",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            }
+          ],
+          "distance": {
+            "curve": [[250, 0], [350, 1], [800, 1]],
+            "from": "shelter"
+          },
+          "id": "industrial_estate",
+          "kind": "compound",
+          "occupants": {
+            "actors": [
+              {
+                "actor": "shambler",
+                "weight": 3
+              },
+              {
+                "actor": "runner",
+                "weight": 2
+              },
+              {
+                "actor": "crawler",
+                "weight": 1
+              },
+              {
+                "actor": "acid_zombie",
+                "weight": 1
+              }
+            ],
+            "count": [3, 7]
+          },
+          "size": [64, 64]
+        },
+        {
+          "cellMetres": 100,
           "children": [
             {
               "at": [4, 39],
@@ -2830,54 +1631,63 @@
             {
               "at": [24, 39],
               "id": "apron_24_39",
+              "part": "ground",
               "rotation": 0,
               "template": "farm_gravel_patch"
             },
             {
               "at": [24, 45],
               "id": "apron_24_45",
+              "part": "ground",
               "rotation": 0,
               "template": "farm_gravel_patch"
             },
             {
               "at": [24, 51],
               "id": "apron_24_51",
+              "part": "ground",
               "rotation": 0,
               "template": "farm_gravel_patch"
             },
             {
               "at": [30, 39],
               "id": "apron_30_39",
+              "part": "ground",
               "rotation": 0,
               "template": "farm_gravel_patch"
             },
             {
               "at": [30, 45],
               "id": "apron_30_45",
+              "part": "ground",
               "rotation": 0,
               "template": "farm_gravel_patch"
             },
             {
               "at": [30, 51],
               "id": "apron_30_51",
+              "part": "ground",
               "rotation": 0,
               "template": "farm_gravel_patch"
             },
             {
               "at": [16, 33],
               "id": "lane_16",
+              "part": "ground",
               "rotation": 0,
               "template": "farm_gravel_patch"
             },
             {
               "at": [22, 33],
               "id": "lane_22",
+              "part": "ground",
               "rotation": 0,
               "template": "farm_gravel_patch"
             },
             {
               "at": [28, 33],
               "id": "lane_28",
+              "part": "ground",
               "rotation": 0,
               "template": "farm_gravel_patch"
             },
@@ -3262,6 +2072,10 @@
                 },
                 {
                   "ask": "research_campus",
+                  "kind": "ask"
+                },
+                {
+                  "ask": "industrial_estate",
                   "kind": "ask"
                 },
                 {
