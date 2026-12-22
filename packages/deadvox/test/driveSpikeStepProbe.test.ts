@@ -90,14 +90,6 @@ const penetrationProbe = (spike: SpikeWorld, model: CarModel) => {
   };
 };
 
-/** The models that drive a car through its powertrain, and so through its ranges; the jointed one has none. */
-const POWERTRAIN_MODELS = ['arcade', 'raycast'] as const;
-type PowertrainModel = (typeof POWERTRAIN_MODELS)[number];
-
-/** The contact models that can drive a car in `range`. */
-const modelsIn = (range: DriveRange): readonly (keyof typeof CONTACT_MODELS)[] =>
-  range === 'low' ? POWERTRAIN_MODELS : CONTACT_MODEL_NAMES;
-
 /** The range the car's drive is in, which is the high one for a car with only the one. */
 const drivenRangeOf = (spike: SpikeWorld): DriveRange => spike.driveReading()?.range ?? 'high';
 
@@ -297,7 +289,7 @@ const throttleFor = (speed: number, target: number): number => Math.min(1, Math.
 
 interface HillRun {
   readonly surface: SurfaceKind;
-  readonly contact: PowertrainModel;
+  readonly contact: keyof typeof CONTACT_MODELS;
   readonly speed: number;
   readonly range: DriveRange;
 }
@@ -382,7 +374,7 @@ sweepGroup('hill crest probe', () => {
     ];
     const runs = cars.flatMap((car) =>
       rangesOf(car).flatMap((range) =>
-        POWERTRAIN_MODELS.flatMap((contact) =>
+        CONTACT_MODEL_NAMES.flatMap((contact) =>
           HILL_SURFACES.flatMap((surface) => HILL_SPEEDS.map((speed) => ({ car, range, contact, surface, speed }))),
         ),
       ),
@@ -408,7 +400,7 @@ sweepGroup('one-block step probe', () => {
       const radii = [...new Set(car.model.wheels.map(({ rollingRadiusMetres }) => rollingRadiusMetres.toFixed(2)))];
       report.push(`${car.blueprint} (wheel radius ${radii.join('/')} m, step ${BLOCK} m)`);
       const runs = rangesOf(car).flatMap((range) =>
-        modelsIn(range).flatMap((contact) => SURFACES.map((surface) => ({ range, contact, surface }))),
+        CONTACT_MODEL_NAMES.flatMap((contact) => SURFACES.map((surface) => ({ range, contact, surface }))),
       );
       for (const { range, contact, surface } of runs) {
         const { pose, drivenIn, line } = approach(car, surface, contact, range);

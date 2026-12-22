@@ -16,7 +16,7 @@ tags: [deadvox, adr, vehicles, driving, terrain, voxels]
 
 ## Context
 
-Arcade and jointed cars stop at a voxel step, and the raycast model climbs it only
+Arcade cars stop at a voxel step, and the raycast model climbs it only
 where the hull clears a block, so a contact model alone does not make voxel ground
 drivable. The spike compared voxels, a smoothed heightfield and ramp cells; see
 `docs/vehicle-feasibility.md`, "Drive spike physics world". A heightfield cannot show

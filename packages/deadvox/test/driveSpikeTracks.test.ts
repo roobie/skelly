@@ -4,7 +4,7 @@ import { Quaternion } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
 import { laidTrack } from '../src/debug/driveSpike/carModel.ts';
-import { CONTACT_MODELS, type ContactModelName } from '../src/debug/driveSpike/contactModels.ts';
+import { CONTACT_MODEL_NAMES, CONTACT_MODELS, type ContactModelName } from '../src/debug/driveSpike/contactModels.ts';
 import { type CarPose, SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
 import { FORWARD } from '../src/debug/driveSpike/vehicleFrame.ts';
 import {
@@ -80,10 +80,7 @@ describe('a build that steers by its tracks turns where it stands', () => {
     expect(noseOf(start).angleTo(noseOf(end))).toBeLessThan(turnedRadians / 10);
   });
 
-  // The jointed probe's rigid wheels scrub the build along as it turns, so it is not held to standing still.
-  const models: readonly ContactModelName[] = ['arcade', 'raycast'];
-
-  for (const contact of models) {
+  for (const contact of CONTACT_MODEL_NAMES) {
     it(`${contact}: steer alone runs the tracks against each other, and the build yaws without travelling`, () => {
       for (const steer of [1, -1]) {
         const { start, end } = drive({ car: tracked, contact, input: { steer }, seconds: turnSeconds });
@@ -151,15 +148,13 @@ describe('a track carries its build over a trench between its road wheels', () =
   });
 
   // The arcade model stands on rays and flies a trench this narrow on its wheels alone, so it cannot tell the two apart.
-  for (const contact of ['raycast', 'jointed'] as const) {
-    it(`${contact}: the belted build drives over a trench its wheels alone drop into and stop in`, () => {
-      const belted = crossing(sparse(tracked, true), contact);
-      const bare = crossing(sparse(tracked, false), contact);
-      expect(bare.over, 'on its wheels alone').toBe(false);
-      expect(belted.over, 'on its tracks').toBe(true);
-      expect(belted.lowest).toBeGreaterThan(bare.lowest);
-    });
-  }
+  it('raycast: the belted build drives over a trench its wheels alone drop into and stop in', () => {
+    const belted = crossing(sparse(tracked, true), 'raycast');
+    const bare = crossing(sparse(tracked, false), 'raycast');
+    expect(bare.over, 'on its wheels alone').toBe(false);
+    expect(belted.over, 'on its tracks').toBe(true);
+    expect(belted.lowest).toBeGreaterThan(bare.lowest);
+  });
 
   it('arcade: the belted build drives over the trench without sinking into it', () => {
     const { over, lowest } = crossing(sparse(tracked, true), 'arcade');

@@ -90,10 +90,6 @@ function inspect(baseline, driving) {
 function inspectReplays(replays) {
   for (const [cell, { movedMetres, gears, rangesWhenAsked, stalledAt, launch }] of Object.entries(replays)) {
     assert(movedMetres > REPLAY_MOVED_METRES, `${cell}: the replayed car moves (${movedMetres} m)`);
-    // The jointed model's wheels are motors that chase a speed, so it has no gears or ranges to change.
-    if (cell.includes(' jointed ')) {
-      continue;
-    }
     if (cell.startsWith('four-wheel gear change')) {
       assert(gears.length > 1, `${cell}: the replayed car changes gear (${gears})`);
     }

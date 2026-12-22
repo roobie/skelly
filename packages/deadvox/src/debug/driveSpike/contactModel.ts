@@ -4,8 +4,8 @@ import type { ArcadeState } from './arcadeModel.ts';
 import type { CarModel } from './carModel.ts';
 import type { RaycastState } from './raycastModel.ts';
 
-/** What the spike takes from the Rapier seam: the world, bodies, shapes, rays and joints a contact model builds with. */
-export type SpikeApi = Pick<RapierApi, 'World' | 'RigidBodyDesc' | 'ColliderDesc' | 'Ray' | 'JointData' | 'Cylinder'>;
+/** What the spike takes from the Rapier seam: the world, bodies, shapes and rays a contact model builds with. */
+export type SpikeApi = Pick<RapierApi, 'World' | 'RigidBodyDesc' | 'ColliderDesc' | 'Ray' | 'Cylinder'>;
 export type SpikeWorldHandle = InstanceType<SpikeApi['World']>;
 export type SpikeBody = ReturnType<SpikeWorldHandle['createRigidBody']>;
 
@@ -46,7 +46,7 @@ export const stateOfModel = <Name extends ContactState['model']>(
 
 /**
  * How a car meets the ground and answers the driver. The world calls `step` once before each Rapier step; the model
- * pushes on the body, or on bodies of its own, and the solver does the rest. Models are interchangeable on one body,
+ * pushes on the body and the solver does the rest. Models are interchangeable on one body,
  * so one drive can be compared across them.
  */
 export interface ContactModel {
@@ -60,12 +60,10 @@ export interface ContactModel {
    * see `Powertrain`, `roadSpeed`. None for a model whose wheels do not turn of their own, or a build with no drive.
    */
   roadSpeed?: () => number | undefined;
-  /** The model's state between two steps; none for a model that keeps bodies of its own, which cannot be saved. */
-  state?: () => ContactState;
+  /** The model's state between two steps. */
+  state: () => ContactState;
   /** Takes back what `state` gave, on a model just made for the same car and body. */
-  restore?: (state: ContactState) => void;
-  /** Takes back what the model added to the world, if it added anything; the car's body stays. */
-  dispose?: () => void;
+  restore: (state: ContactState) => void;
 }
 
 export type ContactModelFactory = (context: ContactContext) => ContactModel;

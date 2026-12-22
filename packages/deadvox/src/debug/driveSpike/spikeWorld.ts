@@ -291,9 +291,9 @@ export class SpikeWorld {
     return this.car?.powertrain;
   }
 
-  /** The plain data of the driven car between steps; none without a car under a contact model that gives its state. */
+  /** The plain data of the driven car between steps; none without a car under a contact model. */
   state(): SpikeState | undefined {
-    const contact = this.contact?.state?.();
+    const contact = this.contact?.state();
     return (
       this.body &&
       contact && { body: this.body.handle, surface: this.surfaceKind, terrain: this.terrain.state(), contact }
@@ -325,7 +325,7 @@ export class SpikeWorld {
     this.car = this.carOf(model, powertrain);
     this.body = this.world.getRigidBody(saved.body);
     this.takeOver(this.car, this.body, contact);
-    this.contact!.restore!(saved.contact);
+    this.contact!.restore(saved.contact);
     this.contactSteer = saved.contact.steer;
   }
 
@@ -462,7 +462,6 @@ export class SpikeWorld {
 
   /** Takes the car's body and contact model out of the world; the car itself, and so its powertrain, stays. */
   private removeBody(): void {
-    this.contact?.dispose?.();
     this.contact = undefined;
     this.contactSteer = 0;
     if (this.body) {

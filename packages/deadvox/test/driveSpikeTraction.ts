@@ -17,7 +17,6 @@ import { api, FLAT, settleInLow, sourceOf } from './driveSpikeSupport.ts';
  * (`tractionOf`). See `docs/vehicle-feasibility.md`, "Traction probe".
  */
 
-/** The contact models that drive a build through its powertrain; the jointed one chases a speed instead. */
 export const POWERTRAIN_MODELS = ['raycast', 'arcade'] as const;
 export type PowertrainModel = (typeof POWERTRAIN_MODELS)[number];
 

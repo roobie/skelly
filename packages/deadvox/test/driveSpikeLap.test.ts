@@ -87,8 +87,7 @@ describe('drive spike lap', () => {
 
       expect(loaded.steps).toEqual(steps);
 
-      // The jointed model drives no powertrain, so it has no engine to stall.
-      expect(recorded.stalled).toBe(contact !== 'jointed');
+      expect(recorded.stalled).toBe(true);
       const [x, , z] = car!.placement.position;
       expect(Math.hypot(recorded.pose.position.x - x, recorded.pose.position.z - z)).toBeGreaterThan(MOVED_METRES);
       expect(finishOf(replayed.pose)).toBe(loaded.recorded.finish);
