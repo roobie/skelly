@@ -699,9 +699,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       }
       putDown(world, car, { placement: car.parked, liftMetres: LIFT_METRES, running });
       const mode = DRIVE_CAMERA_MODES.find((known) => known === viewName);
-      if (showPart(car, viewName)) {
-        wireframe.shown = false;
-      } else if (mode) {
+      if (!showPart(car, viewName) && mode) {
         camera.show(mode);
       }
       const exit = label(EXIT_ACTION);

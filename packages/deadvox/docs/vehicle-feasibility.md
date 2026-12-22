@@ -139,7 +139,7 @@ The speedometer reads what the driven wheels turn the gearbox at, as a mechanica
 
 A look link can aim the view at the cab's pedals or its gauges, at the middle of the pivots they turn about (`src/debug/driveSpike/index.ts`, `showPart`). The gauges are seen through the driver's own eyes, as a driver reads them past the wheel. The pedals are seen from low beside the driver's legs, because the knees hide them from the seat; that look is not a view a driver has, so it leaves the cycled list and ends at the next view shown.
 
-The collider and terrain patch wireframes can be hidden from the debug panel (`packages/mods/skelly.controls/controls.jsonnet`, "debug.drive-spike-wireframe"), so the taken build's own look can be judged without the overlay. Hidden wireframes are not rebuilt either, so a performance recording without them measures none of their cost.
+The collider and terrain patch wireframes are hidden until the debug panel shows them (`packages/mods/skelly.controls/controls.jsonnet`, "debug.drive-spike-wireframe"), so the taken build's own look is judged without the overlay. Hidden wireframes are not rebuilt either, so a performance recording without them measures none of their cost.
 
 ### Drive spike measurements
 

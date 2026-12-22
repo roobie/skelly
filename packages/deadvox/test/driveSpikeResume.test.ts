@@ -6,7 +6,7 @@ import { carModelOf } from '@skelly/engine/vehicles';
 import { CHUNK } from '@skelly/engine/world';
 import type { DebugHooks } from '@skelly/presentation/debug';
 import type { VehicleCarry } from '@skelly/presentation/internal/render/vehicles.ts';
-import { Scene, Vector3 } from 'three';
+import { LineSegments, Scene, Vector3 } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
 import { bodyCarriedBy } from '../src/debug/driveSpike/carRest.ts';
@@ -45,8 +45,9 @@ const driven = (absent: readonly string[] = []) => {
   const id = parkHatchback('resume.car', ORIGIN, absent);
   const held = new Set<string>();
   let drawn: VehicleCarry | undefined;
+  const scene = new Scene();
   const hooks = {
-    engine: { scene: new Scene(), config: { scale, radiusChunks: 2 }, registry, world: runtime.world },
+    engine: { scene, config: { scale, radiusChunks: 2 }, registry, world: runtime.world },
     keyboard: { held: (code: string) => held.has(code), registry: { label: (action: string) => action } },
     sim: runtime.sim,
     seat: runtime.session.seat,
@@ -88,7 +89,7 @@ const driven = (absent: readonly string[] = []) => {
     runtime.session.seat.sit(vehicleId);
     await run(2);
   };
-  return { runtime, id, spike, run, held, parkHatchback, getIn, getOut, drawn: () => drawn };
+  return { runtime, id, spike, run, held, scene, parkHatchback, getIn, getOut, drawn: () => drawn };
 };
 
 it('puts the body of a tipped car where the build it carries is left', () => {
@@ -195,4 +196,21 @@ describe('a drive taken up in a car the driver gets into', () => {
 
     expect(runtime.inventory.vehicles.carried(id)).toEqual(stopped);
   });
+});
+
+it('draws no collision wireframe until it is asked for, then draws it at once', async () => {
+  const { id, spike, run, scene, getIn } = driven();
+  const shownLines = (): number[] =>
+    scene.children.flatMap((child) =>
+      child instanceof LineSegments && child.visible ? [child.geometry.drawRange.count] : [],
+    );
+  await getIn(id);
+
+  expect(spike.wireframe).toBe(false);
+  expect(shownLines()).toEqual([]);
+  spike.toggleWireframe();
+  await run(1);
+
+  expect(shownLines().length).toBeGreaterThan(0);
+  expect(shownLines().every((count) => count > 0 && Number.isFinite(count))).toBe(true);
 });
