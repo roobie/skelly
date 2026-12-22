@@ -1,20 +1,22 @@
-import type { DriveInput, DriveReading, Powertrain, WheelPose } from '@skelly/engine/vehicles';
-import type { RapierApi } from '../../core/rapier.ts';
+import { PHYSICS_RATE } from '@skelly/engine/session';
+import type { CarModel, DriveInput, DriveReading, Powertrain, WheelPose } from '@skelly/engine/vehicles';
+import type { RapierApi } from '../core/rapier.ts';
 import type { ArcadeState } from './arcadeModel.ts';
-import type { CarModel } from './carModel.ts';
 import type { RaycastState } from './raycastModel.ts';
 
-/** What the spike takes from the Rapier seam: the world, bodies, shapes, rays and joints a contact model builds with. */
-export type SpikeApi = Pick<RapierApi, 'World' | 'RigidBodyDesc' | 'ColliderDesc' | 'Ray' | 'JointData' | 'Cylinder'>;
-export type SpikeWorldHandle = InstanceType<SpikeApi['World']>;
-export type SpikeBody = ReturnType<SpikeWorldHandle['createRigidBody']>;
+/** What vehicle motion takes from the Rapier seam: the world, bodies, shapes and rays a contact model builds with. */
+export type MotionApi = Pick<RapierApi, 'World' | 'RigidBodyDesc' | 'ColliderDesc' | 'Ray' | 'Cylinder'>;
+export type MotionWorld = InstanceType<MotionApi['World']>;
+export type MotionBody = ReturnType<MotionWorld['createRigidBody']>;
 
 /** What a contact model is given when it takes over a car: the world, the car's body in it and the build it came from. */
 export interface ContactContext {
-  readonly api: SpikeApi;
-  readonly world: SpikeWorldHandle;
-  readonly body: SpikeBody;
+  readonly api: MotionApi;
+  readonly world: MotionWorld;
+  readonly body: MotionBody;
   readonly car: CarModel;
+  /** The downward acceleration of the world the car is in, whichever way a probe leans it. */
+  readonly gravity: number;
   /**
    * The car's gearbox and engine, for a build that has them. They are the car's and not the model's, so the gear and a
    * stopped engine outlast the model when the car is set down again.
@@ -23,6 +25,9 @@ export interface ContactContext {
   /** Whether the terrain built around the car reaches `point`; beyond it a ray that finds no ground proves nothing. */
   readonly groundKnownAt: (point: { readonly x: number; readonly y: number; readonly z: number }) => boolean;
 }
+
+/** The length of one physics step, which every model's push and every world's timestep share. */
+export const STEP_SECONDS = 1 / PHYSICS_RATE;
 
 /** How far the steered wheels turn at full lock. */
 export const MAX_STEER_RADIANS = 0.5;
@@ -46,7 +51,7 @@ export const stateOfModel = <Name extends ContactState['model']>(
 
 /**
  * How a car meets the ground and answers the driver. The world calls `step` once before each Rapier step; the model
- * pushes on the body, or on bodies of its own, and the solver does the rest. Models are interchangeable on one body,
+ * pushes on the body and the solver does the rest. Models are interchangeable on one body,
  * so one drive can be compared across them.
  */
 export interface ContactModel {
@@ -60,12 +65,10 @@ export interface ContactModel {
    * see `Powertrain`, `roadSpeed`. None for a model whose wheels do not turn of their own, or a build with no drive.
    */
   roadSpeed?: () => number | undefined;
-  /** The model's state between two steps; none for a model that keeps bodies of its own, which cannot be saved. */
-  state?: () => ContactState;
+  /** The model's state between two steps. */
+  state: () => ContactState;
   /** Takes back what `state` gave, on a model just made for the same car and body. */
-  restore?: (state: ContactState) => void;
-  /** Takes back what the model added to the world, if it added anything; the car's body stays. */
-  dispose?: () => void;
+  restore: (state: ContactState) => void;
 }
 
 export type ContactModelFactory = (context: ContactContext) => ContactModel;

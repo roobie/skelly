@@ -13,7 +13,7 @@ exitOnTimeout();
 
 /**
  * @import { Browser } from 'playwright'
- * @import * as ContactModels from '../../src/debug/driveSpike/contactModels.ts'
+ * @import * as ContactModels from '../../src/vehicleMotion/contactModels.ts'
  * @import * as Runner from '../../src/feasibility/runner.ts'
  * @import * as Trace from '../../src/feasibility/trace.ts'
  * @import * as Fingerprint from '../../tools/simulationFingerprint.ts'
@@ -71,7 +71,7 @@ try {
   if (selectedGroups.includes('driving') || contactGroups.length > 0) {
     const { runContactReplays, runDrivingProbes } = await import('./vehicle-driving.mjs');
     const { CONTACT_MODEL_NAMES } = /** @type {typeof ContactModels} */ (
-      await vite.ssrLoadModule('/src/debug/driveSpike/contactModels.ts')
+      await vite.ssrLoadModule('/src/vehicleMotion/contactModels.ts')
     );
     // A contact model without a group would never be compared across engines.
     assert.deepEqual(

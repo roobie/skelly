@@ -5,6 +5,7 @@ import {
   carriedPose,
   IDLE_INPUT,
   type ParkedPlacement,
+  parkedPlacementOf,
   VehicleOccupancy,
   type VehiclePartProjection,
   VehicleParts,
@@ -12,12 +13,12 @@ import {
 import { type Body, raycast, type Vec3, World, worldSolid } from '@skelly/engine/world';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
-import { parkedPlacementOf } from '../src/debug/driveSpike/carModel.ts';
 import { CarRest } from '../src/debug/driveSpike/carRest.ts';
-import { CONTACT_MODELS } from '../src/debug/driveSpike/contactModels.ts';
 import { PARKED_INPUT } from '../src/debug/driveSpike/driveInput.ts';
-import { type CarPose, SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
-import { api, FLAT, GROUND_BLOCK, sourceOf, wheeledCars } from './driveSpikeSupport.ts';
+import { type CarPose, SpikeWorld } from '../src/debug/driveSpike/spikeWorld.ts';
+import { STEP_SECONDS } from '../src/vehicleMotion/contactModel.ts';
+import { CONTACT_MODELS } from '../src/vehicleMotion/contactModels.ts';
+import { api, FLAT, GRAVITY, GROUND_BLOCK, sourceOf, wheeledCars } from './driveSpikeSupport.ts';
 import { registry, scale } from './snapshotTestSupport.ts';
 
 type Boxes = VehiclePartProjection['boxes'];
@@ -52,7 +53,7 @@ const takenBuild = () => {
   const parked: ParkedPlacement = parkedPlacementOf(vehicles.get(id)!, blockSize);
   const parts = VehicleParts.of(registry, vehicles, blockSize);
   const solid = worldSolid(new World(), registry, inventory.entities, { vehicles, blockSize });
-  const spike = new SpikeWorld({ api, source: sourceOf(FLAT), surface: 'voxels' });
+  const spike = new SpikeWorld({ api, source: sourceOf(FLAT), gravity: GRAVITY });
   spike.addCar(car.model, parked, LIFT_METRES, CONTACT_MODELS.raycast);
 
   const rest = new CarRest();

@@ -8,6 +8,7 @@ import {
   idleFor,
   passCommands,
   readingNow,
+  resistanceOf,
   restingLoadShares,
   STRAIGHT_AHEAD,
   standingAtRest,
@@ -17,10 +18,14 @@ import {
   wheelbaseOf,
 } from '@skelly/engine/vehicles';
 import { MathUtils, Quaternion, Vector3 } from 'three';
-import { type ContactContext, type ContactModel, MAX_STEER_RADIANS, stateOfModel } from './contactModel.ts';
-import { drivelineOf } from './driveline.ts';
-import { STEP_SECONDS } from './spikeWorld.ts';
-import { FORWARD, LEFT, UP } from './vehicleFrame.ts';
+import {
+  type ContactContext,
+  type ContactModel,
+  MAX_STEER_RADIANS,
+  STEP_SECONDS,
+  stateOfModel,
+} from './contactModel.ts';
+import { FORWARD, LEFT, UP } from './frameAxes.ts';
 
 const { clamp } = MathUtils;
 
@@ -142,12 +147,13 @@ export const createArcadeModel = ({
   world,
   body,
   car,
+  gravity,
   powertrain,
   groundKnownAt,
 }: ContactContext): ContactModel => {
   const { Ray } = api;
   const { massKg } = car;
-  const driveline = drivelineOf(car);
+  const resistance = resistanceOf(car, gravity);
   const byTracks = steersByTracks(car);
   const idle = idleFor(car);
   let reading: DriveReading | undefined;
@@ -207,8 +213,8 @@ export const createArcadeModel = ({
     const reach = lift + ARCADE_TUNING.dropLimitMetres + tallestWheel;
     const down = up.clone().negate();
     const from = probe.addScaledVector(up, lift);
-    // Rapier's heightfield can let a ray straight down slip through along one line of its grid nodes, so a miss is a
-    // drop only when a ray just off every grid line misses too.
+    // A ray straight down that lands exactly on a seam between terrain shapes can slip through, so a miss is a drop
+    // only when a ray just off every grid line misses too.
     return cast(from, down, reach) === undefined && cast(from.add(OFF_GRID_NUDGE), down, reach) === undefined;
   };
 
@@ -282,7 +288,7 @@ export const createArcadeModel = ({
   /** The change in speed along the nose from the tyres and the brakes. */
   const braking = (input: DriveInput, along: number): number => {
     const brakes = ARCADE_TUNING.brakeDecel * Math.max(input.brake, input.handbrake ? 1 : 0);
-    return slowing(along, driveline.rollingDecel + brakes);
+    return slowing(along, resistance.rollingDecel + brakes);
   };
 
   /** The extra braking that stops a car short of a drop it is moving towards. */
@@ -347,7 +353,7 @@ export const createArcadeModel = ({
       const velocity = vectorOf(body.linvel());
       const speed = velocity.length();
       if (speed > 0) {
-        velocity.multiplyScalar(1 - Math.min(1, (driveline.dragDecel(speed) * STEP_SECONDS) / speed));
+        velocity.multiplyScalar(1 - Math.min(1, (resistance.dragDecel(speed) * STEP_SECONDS) / speed));
         body.setLinvel(velocity, false);
       }
       const along = velocity.dot(frame.forward);

@@ -1,5 +1,5 @@
+import type { BodyPose } from '@skelly/engine/vehicles';
 import { Quaternion, Vector3 } from 'three';
-import type { CarPose } from './spikeWorld.ts';
 
 /** A body's place and turn, in metres in the world. */
 export interface Placement {
@@ -7,7 +7,7 @@ export interface Placement {
   readonly rotation: Quaternion;
 }
 
-export const placementOf = ({ position, rotation }: CarPose): Placement => ({
+export const placementOf = ({ position, rotation }: BodyPose): Placement => ({
   position: new Vector3(position.x, position.y, position.z),
   rotation: new Quaternion(rotation.x, rotation.y, rotation.z, rotation.w),
 });
@@ -23,7 +23,7 @@ export class PoseTrail {
   private after: Placement | undefined;
 
   /** Records the pose a step starts from; call before each step, and `clear` when the car is put down afresh. */
-  record(pose: CarPose): void {
+  record(pose: BodyPose): void {
     this.after = placementOf(pose);
   }
 
@@ -32,7 +32,7 @@ export class PoseTrail {
   }
 
   /** The pose `share` of the way, 0 to 1, from the start of the last step to `now`, where that step left the car. */
-  drawn(now: CarPose, share: number): Placement {
+  drawn(now: BodyPose, share: number): Placement {
     const end = placementOf(now);
     const { after: start } = this;
     if (!start) {

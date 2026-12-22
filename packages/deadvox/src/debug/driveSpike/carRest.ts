@@ -1,3 +1,4 @@
+import type { CarModel } from '@skelly/engine/vehicles';
 import {
   asksToStart,
   atRest,
@@ -9,8 +10,8 @@ import {
   restStep,
   steersByTracks,
 } from '@skelly/engine/vehicles';
-import type { CarModel } from './carModel.ts';
-import { type CarPose, STEP_SECONDS } from './spikeWorld.ts';
+import { STEP_SECONDS } from '../../vehicleMotion/contactModel.ts';
+import type { CarPose } from './spikeWorld.ts';
 
 /**
  * Reads the spike's car as the simulation is to carry its build. The car's body is the one owner of where the build

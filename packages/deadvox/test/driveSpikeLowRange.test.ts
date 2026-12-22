@@ -1,13 +1,14 @@
 import { readFileSync } from 'node:fs';
+import type { CarModel } from '@skelly/engine/vehicles';
 import { type DriveInput, type DriveRange, IDLE_INPUT } from '@skelly/engine/vehicles';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
-import type { CarModel } from '../src/debug/driveSpike/carModel.ts';
-import { CONTACT_MODELS } from '../src/debug/driveSpike/contactModels.ts';
 import { HAND_SHIFTED_CAR } from '../src/debug/driveSpike/contactReplay.ts';
 import { LAP_LIFT_METRES } from '../src/debug/driveSpike/lap.ts';
-import { SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
-import { api, FLAT, GROUND_BLOCK, sourceOf } from './driveSpikeSupport.ts';
+import { SpikeWorld } from '../src/debug/driveSpike/spikeWorld.ts';
+import { STEP_SECONDS } from '../src/vehicleMotion/contactModel.ts';
+import { CONTACT_MODELS } from '../src/vehicleMotion/contactModels.ts';
+import { api, FLAT, GRAVITY, GROUND_BLOCK, sourceOf } from './driveSpikeSupport.ts';
 import { scale } from './snapshotTestSupport.ts';
 
 /** On the brake while the car comes down: wheels in the air would spin up freely and read as a car at speed. */
@@ -17,12 +18,11 @@ const DRIVE_SECONDS = 4;
 /** The test's own build, shifted by hand, whose drive has a low range. */
 const TWO_RANGE_CAR: CarModel = { ...HAND_SHIFTED_CAR, drive: { ...HAND_SHIFTED_CAR.drive!, lowRange: 2.5 } };
 
-/** The models that drive the car through its powertrain; the jointed one has none. */
-const POWERTRAIN_MODELS = ['raycast', 'arcade'] as const;
+const MODELS = ['raycast', 'arcade'] as const;
 
 /** Stands the car on flat ground on the brake, in first gear with its driver shifting. */
-const stand = (contact: (typeof POWERTRAIN_MODELS)[number]) => {
-  const spike = new SpikeWorld({ api, source: sourceOf(FLAT), surface: 'ramps', handShifted: true });
+const stand = (contact: (typeof MODELS)[number]) => {
+  const spike = new SpikeWorld({ api, source: sourceOf(FLAT), gravity: GRAVITY, handShifted: true });
   const onTheGround = { position: [0, (GROUND_BLOCK + 1) * scale.blockSize, 0], yaw: 0 } as const;
   spike.addCar(TWO_RANGE_CAR, onTheGround, LAP_LIFT_METRES, CONTACT_MODELS[contact]);
   const start = spike.carPose()!.position;
@@ -49,7 +49,7 @@ beforeAll(async () => {
 });
 
 describe('a build with a low range in the drive spike', () => {
-  it.each(POWERTRAIN_MODELS)('changes range at rest and not at speed, %s', (contact) => {
+  it.each(MODELS)('changes range at rest and not at speed, %s', (contact) => {
     const run = stand(contact);
     const toRest = (): unknown => run({ brake: 1 }, DRIVE_SECONDS);
     run({ throttle: 1 }, DRIVE_SECONDS);
@@ -64,7 +64,7 @@ describe('a build with a low range in the drive spike', () => {
     expect(ranges).toEqual(['high', 'low', 'low', 'high']);
   });
 
-  it.each(POWERTRAIN_MODELS)('goes less far in first gear in low than in high, %s', (contact) => {
+  it.each(MODELS)('goes less far in first gear in low than in high, %s', (contact) => {
     const high = stand(contact)({ throttle: 1 }, DRIVE_SECONDS);
     const inLow = stand(contact);
     inLow({ brake: 1 }, SETTLE_SECONDS, ASK);

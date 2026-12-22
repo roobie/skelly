@@ -8,6 +8,7 @@ export {
   rollingRadius,
 } from './core/vehicleBlueprint.ts';
 export { brakesOf, brakeTorque, type WheelBrake } from './core/vehicleBrakes.ts';
+export { type CarModel, carModelOf, parkedPlacementOf, type WheelFitting } from './core/vehicleCarModel.ts';
 export { type DriveInput, IDLE_INPUT, STRAIGHT_AHEAD, type WheelPose } from './core/vehicleDriveInput.ts';
 export {
   couplingsOf,
@@ -62,6 +63,7 @@ export {
   yawForFacing,
 } from './core/vehicleProjection.ts';
 export { completeVehicleRemoval } from './core/vehicleRemoval.ts';
+export { resistanceOf } from './core/vehicleResistance.ts';
 export { asksToStart, atRest, type RestState, restStep, type StandingControls } from './core/vehicleRest.ts';
 export { type SeatRoute, seatRoute } from './core/vehicleRoute.ts';
 export { driverSeatOf, type SeatPlace, type VehicleSeat } from './core/vehicleSeat.ts';

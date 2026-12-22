@@ -1,22 +1,15 @@
-import { Euler, Matrix4, Quaternion, Spherical, Vector3 } from 'three';
-import { DriveLook } from './driveLook.ts';
-import { FACING_FORWARD } from './driverSeat.ts';
-import { forwardOf, type Placement } from './poseTrail.ts';
+import {
+  type CameraPose,
+  DriveLook,
+  firstPersonPose,
+  forwardOf,
+  lookOf,
+  type Placement,
+} from '@skelly/presentation/vehicles';
+import { Matrix4, Quaternion, Spherical, Vector3 } from 'three';
 
 type Vec3 = readonly [number, number, number];
 
-/** A camera pose in metres and the game's look angles; the caller converts it to the frame the view takes. */
-export interface CameraPose {
-  readonly position: Vector3;
-  readonly yaw: number;
-  readonly pitch: number;
-  readonly roll: number;
-  /** The camera stands at the driver's own eyes, so the view must not show the driver's head around it. */
-  readonly ownEyes?: true;
-}
-
-/** A seated adult's eyes stand this far above the hips. */
-const SEATED_EYE_METRES = 0.75;
 /**
  * The chase camera hangs back and high, looking down at about 35 degrees, so the road ahead shows over the car
  * instead of behind it.
@@ -51,15 +44,6 @@ export const pedalsVantage = ([x, y, z]: Vec3): Vec3 => [
   z - PEDALS_BACK_METRES,
 ];
 
-/** The driver's eye in the vehicle frame, above where the driver's hips rest. */
-export const driverEyeOf = ([x, y, z]: Vec3): Vec3 => [x, y + SEATED_EYE_METRES, z];
-
-/** The look that turns a camera by `rotation`, in the order the game's camera applies it. */
-const lookOf = (rotation: Quaternion): Pick<CameraPose, 'yaw' | 'pitch' | 'roll'> => {
-  const { x, y, z } = new Euler().setFromQuaternion(rotation, 'YXZ');
-  return { yaw: y, pitch: x, roll: z };
-};
-
 /** The look of a camera at `from` aimed at `to`, kept level as the game's camera is. */
 const lookAt = (from: Vector3, to: Vector3): Pick<CameraPose, 'yaw' | 'pitch' | 'roll'> =>
   lookOf(new Quaternion().setFromRotationMatrix(new Matrix4().lookAt(from, to, UP)));
@@ -80,20 +64,8 @@ interface DriveView {
   readonly snap?: () => void;
 }
 
-/** The driver's eye, turned by the look about the car's own axes, so it rolls and pitches with the car. */
 const SEAT_VIEW: DriveView = {
-  pose: ({ car, eye, look }) => {
-    if (!eye) {
-      return;
-    }
-    const turn = new Quaternion().setFromEuler(new Euler(look.pitch, look.yaw, 0, 'YXZ'));
-    const rotation = car.rotation.clone().multiply(FACING_FORWARD).multiply(turn);
-    return {
-      position: new Vector3(...eye).applyQuaternion(car.rotation).add(car.position),
-      ...lookOf(rotation),
-      ownEyes: true,
-    };
-  },
+  pose: ({ car, eye, look }) => (eye ? firstPersonPose(car, eye, look) : undefined),
 };
 
 /**

@@ -42,7 +42,7 @@ The sound pipeline plays recorded or rendered one-shots and loops of them; see
   with no tyre to slip, or one that leaves grip to the solver, states none and is heard gripping: a slip guessed
   from the car's motion and the pedals was the alternative, and it squeals for a tyre the model does not have and
   disagrees with the one beside it that does. The slip is read from the rim and the ground as a step leaves them
-  (`packages/deadvox/src/debug/driveSpike/raycastModel.ts`, `slipLeft`). The rim the tyre's push is worked out
+  (`packages/deadvox/src/vehicleMotion/raycastModel.ts`, `slipLeft`). The rim the tyre's push is worked out
   from carries the whole step's drive before the tyre has pushed back, so it reads as a spin on every pull, and
   the ground from before the push reads a rim brought to the ground's speed as still slipping.
 - **Data on the part that has the property**, as `0015-handling-on-parts.md` rules for handling. An engine part

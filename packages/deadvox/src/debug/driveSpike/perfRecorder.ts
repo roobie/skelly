@@ -1,7 +1,7 @@
 import { percentile } from '@skelly/engine/math';
+import type { RebuildCause } from '../../vehicleMotion/terrainColliders.ts';
 import type { skyRendererIdentity } from '../skyRouteObserver.ts';
 import type { RebuildTiming, StepTiming } from './spikeWorld.ts';
-import type { RebuildCause } from './terrainColliders.ts';
 
 /**
  * What a tester's machine did while driving the spike, one sample per drawn frame. All times are real time, read
@@ -52,7 +52,6 @@ export interface PerfRebuild {
 
 /** What makes two recordings comparable. */
 export interface PerfContext {
-  readonly surface: string;
   readonly contactModel: string;
   readonly car: string;
   /** The build's placement key, which names the car beside its display name. */
