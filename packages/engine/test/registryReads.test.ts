@@ -24,21 +24,44 @@ describe('registry read memo', () => {
   });
 
   it('reuses a read entry that holds equal data, and walks again when anything in it or its order differs', () => {
-    const memo = new RegistryReadMemo();
-    const rows = (registry: Registry) => JSON.stringify(registry.loot.get('fixture_desk'));
-    const run = (row: unknown) => {
-      const registry = registryWith([['fixture_desk', row]]);
-      return memo.run(registry, 'id', rows);
+    interface Row {
+      rolls?: number[];
+      tags?: string[];
+      weights?: [string, number][];
+    }
+    const equalWeights: [string, number][] = [
+      ['a', 1],
+      ['b', 2],
+    ];
+    const row = ({ rolls = [1, 2], tags = ['a', 'b'], weights = equalWeights }: Row = {}) => ({
+      rolls,
+      tags: new Set(tags),
+      weights: new Map(weights),
+    });
+    const walksOver = (...rows: object[]) => {
+      const memo = new RegistryReadMemo();
+      let walks = 0;
+      for (const held of rows) {
+        memo.run(registryWith([['fixture_desk', held]]), 'id', (registry) => {
+          walks += 1;
+          return registry.loot.get('fixture_desk') !== undefined;
+        });
+      }
+      return walks;
     };
-    const first = run({ rolls: [1, 2], tags: new Set(['a']), weights: new Map([['a', 1]]) });
-    expect(run({ rolls: [1, 2], tags: new Set(['a']), weights: new Map([['a', 1]]) })).toBe(first);
+    expect(walksOver(row(), row())).toBe(1);
+    const same = row();
     for (const changed of [
-      { rolls: [1, 3] },
-      { rolls: [2, 1] },
-      { rolls: [1, 3], name: 'fixture' },
-      { name: 'fixture', rolls: [1, 3] },
+      row({ rolls: [1, 3] }),
+      row({ rolls: [2, 1] }),
+      row({ tags: ['a', 'c'] }),
+      row({ tags: ['b', 'a'] }),
+      row({ weights: [equalWeights[0]!, ['b', 3]] }),
+      row({ weights: equalWeights.toReversed() }),
+      { tags: same.tags, weights: same.weights, rolls: same.rolls },
+      { ...same, name: 'fixture' },
     ]) {
-      expect(run(changed)).toBe(JSON.stringify(changed));
+      expect(walksOver(row(), changed), JSON.stringify(changed)).toBe(2);
     }
   });
 

@@ -171,11 +171,11 @@ what bounds the bundle build's validation step. A check is therefore reused agai
 recent result computed for it, and run again only where the selection changed a registry entry
 that result read, or added or removed one it looked for. A selection that changed what a check
 read replaces the kept result, so returning to the defaults afterwards runs it again. Sites and
-starts are checked one row at a time, so that a pack adding one does not pay for the rest. A run
-parses each file once: that costs less, and rows two selections share are then known alike without
-comparing their contents. Nothing is kept between runs, because a stale result would let an
-unvalidated bundle through. The stack's opt-ins are split across shard processes, and each warms
-its own reuse. The reads are recorded as the check makes them, so no list of its inputs can fall
+starts are checked one row at a time, so that a pack adding one does not pay for the rest. Selections
+share the content rows of one process: parsing them once costs less, and rows two selections share
+are then known alike without comparing their contents. Nothing is kept between runs, because a stale
+result would let an unvalidated bundle through. The stack's opt-ins are split across shard
+processes, and each warms its own reuse. The reads are recorded as the check makes them, so no list of its inputs can fall
 behind the code. A map kit compiles the pieces it places itself, because a cache shared between
 kits would hide the reads of the kit that filled it. See
 `packages/engine/src/core/registryReads.ts`, `RegistryReadMemo`;
