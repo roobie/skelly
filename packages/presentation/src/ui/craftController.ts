@@ -97,7 +97,7 @@ export const mountCraftPanel = (
     }
     return servicesParts(world) ? controls.sites.name(world.target) : session.inventory.entities.defOf(piece()).name;
   };
-  /** Whether the group of sites without work is open; a first open sets it, then only the player moves it. */
+  /** Whether the group of sites without work is open: when it holds the site the review picked, or as the player left it. */
   let othersOpen = false;
   /** Turn steps applied to the pinned target's view; a new target starts at the opening pose. */
   let turns = 0;
@@ -452,9 +452,9 @@ export const mountCraftPanel = (
   };
   /**
    * A pinned model's review by its sites, those with work ahead of the rest, with the command each service's Start
-   * sends. A first open shows the asked-for site, else the first needing attention, a faulted or an empty one, else the
-   * first; the group of sites without work opens if it holds that site or nothing stands ahead of it. A gone pick joins
-   * its site's services with no command, so it reads refused where the player left it.
+   * sends. A first open, or a shown site that is gone, shows the asked-for site, else the first needing attention, a
+   * faulted or an empty one, else the first; the group of sites without work opens if it holds that site. A gone pick
+   * joins its site's services with no command, so it reads refused where the player left it.
    */
   const partsView = ({ target, site }: WorldWork): CraftPartsView => {
     const sites = controls.sites.sites(target);
@@ -467,12 +467,14 @@ export const mountCraftPanel = (
       ),
     );
     if (!slots.some(({ id }) => id === shownSlot)) {
+      const firstOpen = shownSlot === undefined;
       shownSlot = (
         slots.find(({ id }) => id === site) ??
         slots.find((entry) => entry.fault !== undefined || entry.part === undefined) ??
         slots[0]!
       ).id;
-      othersOpen = workable.length === 0 || others.some(({ id }) => id === shownSlot);
+      pickedService = undefined;
+      othersOpen = (othersOpen && !firstOpen) || others.some(({ id }) => id === shownSlot);
     }
     const listed = slots.find(({ id }) => id === shownSlot)!;
     const service = shownService(listed);

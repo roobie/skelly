@@ -25,10 +25,13 @@ test('an optional housing type re-exported through a barrel reaches the screen',
   ]);
 });
 
-test('a vehicle module, or a vehicle type through a barrel, reaches the screen', () => {
+test('a vehicle module, or a vehicle type through a barrel or a shared module, reaches the screen', () => {
   const module = '../../packages/presentation/src/ui/vehicleActions.ts';
   const overlay = new Map([
-    [screen, `import '${module}';\nimport type { VehicleInstance } from '@skelly/engine/vehicles';\n`],
+    [
+      screen,
+      `import '${module}';\nimport type { VehicleInstance } from '@skelly/engine/vehicles';\nimport type { VehicleFittingDef } from '@skelly/engine/content';\n`,
+    ],
   ]);
   const reaches = screenReaches([screen], overlay);
   assert.deepEqual(
@@ -38,6 +41,10 @@ test('a vehicle module, or a vehicle type through a barrel, reaches the screen',
   assert.ok(
     reaches.some(({ line, name }) => line === 2 && name === 'VehicleInstance'),
     'the barrel does not hide the type',
+  );
+  assert.ok(
+    reaches.some(({ line, name }) => line === 3 && name === 'VehicleFittingDef'),
+    'a module that also declares other kinds does not hide the type',
   );
 });
 

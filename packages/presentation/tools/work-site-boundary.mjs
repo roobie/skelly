@@ -20,12 +20,17 @@ export const screenFiles = [
 const housing = new Set(
   ['schema/furniture.ts', 'housing.ts', 'partService.ts'].map((path) => join(engine, 'core', path)),
 );
-// Vehicle modules are known by name, so one added later is refused without joining a list.
+// Vehicle code is known by name, so what is added later is refused without joining a list: a module by its file's name,
+// a declaration in a module shared with other kinds by its own.
 const vehicleRoots = [engine, join(presentation, 'src')];
 const vehicleName = /vehicle/i;
-/** @param {string} file */
-const isVehicle = (file) =>
-  vehicleName.test(basename(file)) && vehicleRoots.some((root) => file.startsWith(`${root}/`));
+/**
+ * @param {string} file
+ * @param {string} [declared] the name of a declaration in it
+ */
+const isVehicle = (file, declared = '') =>
+  (vehicleName.test(basename(file)) || vehicleName.test(declared)) &&
+  vehicleRoots.some((root) => file.startsWith(`${root}/`));
 const startHandle = { file: join(engine, 'game/replayCommands.ts'), name: 'ReplayActionPayload' };
 /** @param {string} path */
 const shown = (path) => relative(repository, path);
@@ -72,8 +77,11 @@ export const screenReaches = (files, overlay = new Map()) => {
   const checker = program.getTypeChecker();
   /** @param {string} file */
   const realpath = (file) => host.realpath?.(file) ?? file;
-  /** @param {string} file */
-  const isRefused = (file) => housing.has(realpath(file)) || isVehicle(realpath(file));
+  /**
+   * @param {string} file
+   * @param {string} [declared] the name of a declaration in it
+   */
+  const isRefused = (file, declared) => housing.has(realpath(file)) || isVehicle(realpath(file), declared);
   /**
    * The controller forwards a site's Start without inspecting its kind, so the housing command among its members
    * stays opaque to the screen.
@@ -119,7 +127,7 @@ export const screenReaches = (files, overlay = new Map()) => {
       const file = declaration.getSourceFile().fileName;
       const derived =
         ts.isTypeAliasDeclaration(declaration) && !file.includes('/node_modules/') ? derivedFrom(declaration) : [];
-      found ??= isRefused(file) ? file : derived.map((used) => refusedSource(used, seen)).find(Boolean);
+      found ??= isRefused(file, resolved.name) ? file : derived.map((used) => refusedSource(used, seen)).find(Boolean);
     }
     return found;
   };

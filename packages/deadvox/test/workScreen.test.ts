@@ -48,7 +48,8 @@ afterEach(() => {
   }
 });
 
-const open = (sites: readonly WorkSite[], site?: string) => {
+const open = (initial: readonly WorkSite[], site?: string) => {
+  let sites = initial;
   const root = document.createElement('section');
   document.body.append(root);
   const producer: WorkSiteProducer = {
@@ -77,7 +78,8 @@ const open = (sites: readonly WorkSite[], site?: string) => {
     },
     pickSpot: vi.fn(),
   });
-  controller.update(true, { target, operation: 'take_apart', site });
+  const show = () => controller.update(true, { target, operation: 'take_apart', site });
+  show();
   closers.push(() => {
     controller.update(false);
     root.remove();
@@ -91,6 +93,13 @@ const open = (sites: readonly WorkSite[], site?: string) => {
     others: () => find<HTMLDetailsElement>('details.craft-others'),
     press: (selector: string) => find<HTMLButtonElement>(selector)!.click(),
     picks: () => [...root.querySelectorAll<HTMLElement>('[data-craft-socket]')].map((el) => el.dataset.craftSocket),
+    services: () =>
+      [...root.querySelectorAll<HTMLElement>('[data-craft-service]')].map((el) => el.dataset.craftService),
+    /** The model changes while its review is open. */
+    change: (next: readonly WorkSite[]) => {
+      sites = next;
+      show();
+    },
   };
 };
 
@@ -120,6 +129,23 @@ describe('a Work on review of sites with and without work', () => {
   it('opens at a named site, opening the group that holds it', () => {
     const screen = open([workable, readOnly], 'far');
     expect(screen.find('[data-craft-slot-section]')!.dataset.craftSlotSection).toBe('far');
+    expect(screen.others()!.open).toBe(true);
+  });
+
+  it('leaves the pick behind with a site that is gone, and keeps the group as the player left it', () => {
+    const empty = (id: string, spares: readonly string[]): WorkSite => ({
+      id,
+      name: id,
+      services: spares.map((spare) => ({ row: { ...row, id: spare, kind: 'fit_part' }, start: undefined })),
+    });
+    const right = empty('right', ['c']);
+    const screen = open([empty('left', ['a', 'b']), right, readOnly]);
+    screen.press('[data-craft-service="b"]');
+    screen.press('details.craft-others summary');
+
+    screen.change([right, readOnly]);
+    expect(screen.find('[data-craft-slot-section]')!.dataset.craftSlotSection).toBe('right');
+    expect(screen.services(), 'the site offers only its own spare').toEqual(['c']);
     expect(screen.others()!.open).toBe(true);
   });
 

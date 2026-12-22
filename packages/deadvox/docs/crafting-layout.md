@@ -70,10 +70,10 @@ binding choices (#1463) are not reopened by this layout.
   housing one, not a rewrite. A vehicle also has parts nothing can be done to. A
   site without work offers no Start and no pick on the model, so neither invites
   a press that cannot work; it is still listed, under one group that stays out of
-  the way of the work and starts open only when there is nothing else to show. A
+  the way of the work and opens by itself only when the site shown is in it. A
   boundary check refuses any import of the furniture schema, housing,
   part-service or vehicle modules into the screen, and any name that reaches
-  those modules through a re-export, alias or union. The one exception is the
+  their types through a re-export, alias or union. The one exception is the
   replay command a site service starts: the screen forwards it without
   inspecting its kind, so a command union that includes part service gives the
   screen no housing knowledge. Only producers stay outside the check. That makes
