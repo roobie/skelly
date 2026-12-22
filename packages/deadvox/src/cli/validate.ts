@@ -63,36 +63,44 @@ const presentationAssetIssues = (
 
 type DeclaredFileRead = (contentFile: string, file: string) => Buffer;
 
-/** A row's issues with the files it names, read in Node from the files its pack declares. */
+/**
+ * A row's issues with the files it names, read in Node from the files its pack declares. Parsing those files is dear
+ * and the selections of a run name the same ones, so a row's check is reused wherever the registry reads alike.
+ */
 const rowFileIssues =
-  (registry: Registry, read: DeclaredFileRead) =>
+  (registry: Registry, read: DeclaredFileRead, reuse: AuthoringReuse) =>
   (
     key: string,
     what: string,
-    issuesOf: (parse: (file: string) => unknown) => readonly { path: string; message: string }[],
+    files: readonly string[],
+    issuesOf: (reading: Registry, parse: (file: string) => unknown) => readonly { path: string; message: string }[],
   ): ContentIssue[] => {
     const origin = registry.contentOrigins.get(key)!;
-    let found: readonly { path: string; message: string }[];
-    try {
-      found = issuesOf((file) => JSON.parse(read(origin.source, file).toString('utf8')));
-    } catch (error) {
-      found = [{ path: '', message: `cannot read ${what}: ${error instanceof Error ? error.message : String(error)}` }];
-    }
+    // The row is read outside the reuse, so the file names it gives are part of what names the computation.
+    const found = reuse.run(registry, JSON.stringify([origin.source, key, ...files]), (reading) => {
+      try {
+        return issuesOf(reading, (file) => JSON.parse(read(origin.source, file).toString('utf8')));
+      } catch (error) {
+        return [
+          { path: '', message: `cannot read ${what}: ${error instanceof Error ? error.message : String(error)}` },
+        ];
+      }
+    });
     return found.map(({ path, message }) => ({ source: origin.source, path: origin.path + path, message }));
   };
 
 /** Each figure row's body and clips; the browser never reads them. */
-const figureFileIssues = (registry: Registry, read: DeclaredFileRead): ContentIssue[] =>
+export const figureFileIssues = (registry: Registry, read: DeclaredFileRead, reuse: AuthoringReuse): ContentIssue[] =>
   [...registry.actorFigures.values()].flatMap(({ id, body, clips }) =>
-    rowFileIssues(registry, read)(`actorFigures:${id}`, 'figure files', (parse) =>
-      actorFigureFileIssues(registry, id, parse(body), parse(clips)),
+    rowFileIssues(registry, read, reuse)(`actorFigures:${id}`, 'figure files', [body, clips], (reading, parse) =>
+      actorFigureFileIssues(reading, id, parse(body), parse(clips)),
     ),
   );
 
 /** Each wield motions row's rig and clips. */
-const wieldFileIssues = (registry: Registry, read: DeclaredFileRead): ContentIssue[] =>
+const wieldFileIssues = (registry: Registry, read: DeclaredFileRead, reuse: AuthoringReuse): ContentIssue[] =>
   [...registry.wieldMotions.values()].flatMap(({ id, rig, clips }) =>
-    rowFileIssues(registry, read)(`wieldMotions:${id}`, 'wield motion files', (parse) =>
+    rowFileIssues(registry, read, reuse)(`wieldMotions:${id}`, 'wield motion files', [rig, clips], (_, parse) =>
       wieldMotionFileIssues(parse(rig), parse(clips)),
     ),
   );
@@ -264,7 +272,7 @@ const checkSelection = (
   }
   issues.push(...presentationAssetIssues(registry, packFile));
   const declared = declaredFileReader(root, admitted.packs, packs);
-  issues.push(...figureFileIssues(registry, declared), ...wieldFileIssues(registry, declared));
+  issues.push(...figureFileIssues(registry, declared, reuse), ...wieldFileIssues(registry, declared, reuse));
   let assets = 0;
   for (const source of manifests) {
     const data = read(source);
