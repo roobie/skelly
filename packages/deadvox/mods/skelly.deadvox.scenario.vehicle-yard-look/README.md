@@ -22,8 +22,12 @@ truck's wreck in the depot's yard and the shed's bays. See `layouts.content.ts`.
 
 Try the wheels:
 
-- Swap a wheel between the saloon and the hatchback. Inspect a car, choose a wheel and take it off; it lands at your
-  feet. Then inspect the other car and fit it at the empty wheel. The worn wheel is the hatchback's.
+- Swap a wheel between the saloon and the hatchback. The dot beside a fitted wheel shows its condition: green on the
+  saloon's own, orange on the hatchback's.
+  1. Inspect the saloon and take a wheel off; it lands at your feet. Wield it, walk a good few steps clear of both
+     cars and drop it, so that it is not offered in the next steps.
+  2. Take a wheel off the hatchback and fit it at the saloon's empty wheel.
+  3. Fetch the saloon's wheel and fit it at the hatchback's empty wheel.
 - On a 4×4, take a wheel off, take the spare from the carrier into your hand, and fit it.
 
 The wrench has to be within reach while you work, so take it with you to the 4×4.
