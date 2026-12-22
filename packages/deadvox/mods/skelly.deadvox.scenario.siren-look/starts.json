@@ -558,8 +558,25 @@
             "kind": "hand",
             "role": "dominant"
           },
-          "id": "cable",
+          "id": "siren_cable",
           "item": "power_cable"
+        },
+        {
+          "destination": {
+            "kind": "hand",
+            "role": "off"
+          },
+          "id": "home_cable",
+          "item": "power_cable"
+        },
+        {
+          "destination": {
+            "kind": "pocket",
+            "parent": "jeans",
+            "pocket": 0
+          },
+          "id": "remote",
+          "item": "remote_control"
         }
       ],
       "recipes": [
@@ -704,19 +721,24 @@
   "templates": [
     {
       "id": "siren_look_decoy",
-      "layers": [["="], ["S"], ["S"], ["S"]],
+      "layers": [["=", "="], ["S", "X"], ["S", "."], ["S", "."]],
       "lootContext": {
         "tier": "Tier1",
         "usage": ["Residential"]
       },
       "palette": {
+        ".": "air",
         "=": "concrete",
         "S": {
           "fixed": true,
           "furniture": "siren"
+        },
+        "X": {
+          "fixed": true,
+          "furniture": "switch_box"
         }
       },
-      "size": [1, 4, 1]
+      "size": [1, 4, 2]
     },
     {
       "id": "siren_look_home",

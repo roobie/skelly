@@ -18,6 +18,7 @@ export {
   searchTime,
 } from './core/blockEntities.ts';
 export { clearBodyPoint } from './core/bodyPointClearance.ts';
+export { cablePartsOf } from './core/cableState.ts';
 export { CanonicalTerrain, installColumn } from './core/canonicalTerrain.ts';
 export { Chunk } from './core/chunk.ts';
 export { StressCity } from './core/city.ts';
@@ -56,6 +57,7 @@ export {
   tipCarried,
   turnCarried,
 } from './core/furnitureMove.ts';
+export { type CableParts, socketOf } from './core/furniturePick.ts';
 export { GENERATED_SITES } from './core/generatedSites.ts';
 export { climb, LadderHold } from './core/ladders.ts';
 export { type LampReach, LampReachCache, type LampReachTuning } from './core/lampReach.ts';
@@ -106,7 +108,6 @@ export { placementLootContext } from './core/site.ts';
 export { siteGenerationOf, sitePalette, terrainShapeOf } from './core/sitePalette.ts';
 export {
   type CableOperation,
-  type CableView,
   type ChargerReading,
   type ConsumerSupply,
   type PlacedPowerDevice,

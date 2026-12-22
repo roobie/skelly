@@ -140,7 +140,6 @@ export const targetForPackedFloorDrop = (
   return { kind: 'pile', pos };
 };
 
-import type { CableAction, CablePanel } from './cablePanel.ts';
 import type { ChargerPanel } from './chargerPanel.ts';
 import type { HousingFault } from './housingFaults.ts';
 import type { PowerControlPanel } from './powerControlPanel.ts';
@@ -155,8 +154,6 @@ export interface ScreenHooks {
   activeFind?: () => FindActions | undefined;
   charger?: (entity: BlockEntity) => ChargerPanel | undefined;
   powerControl?: (entity: BlockEntity) => PowerControlPanel | undefined;
-  /** Made once per pass over the pieces in view; see `src/ui/cablePanel.ts`, `cablePanels`. */
-  cablePanels?: () => (entity: BlockEntity) => CablePanel | undefined;
   housingFaults?: (entity: BlockEntity) => readonly HousingFault[];
   chargerRevision?: () => number;
   /** The vehicle the player opened by interacting with it, while it stays in reach. */
@@ -270,7 +267,6 @@ interface PileViewModel {
 interface FurnitureViewModel {
   readonly charger?: ChargerPanel | undefined;
   readonly powerControl?: PowerControlPanel | undefined;
-  readonly cable?: CablePanel | undefined;
   readonly housingFaults: readonly HousingFault[];
   readonly storage: boolean;
   readonly uid: number;
@@ -586,33 +582,12 @@ const powerControlTemplate = (
   <button type="button" class="inv-option" @click=${() => dispatch(panel.payload)}>${panel.label}</button>
 </div>`;
 
-const cableActionTemplate = (action: CableAction, dispatch: (payload: ReplayActionPayload) => void): TemplateResult =>
-  action.reason === undefined
-    ? html`<button type="button" class="inv-option" data-cable-action=${action.payload.kind} @click=${() => dispatch(action.payload)}>${action.label}</button>`
-    : html`<div class="inv-option inv-option-no" data-cable-action=${action.payload.kind}><span>${action.label}</span><span class="inv-reason">${action.reason}</span></div>`;
-
-const cableTemplate = (
-  uid: number,
-  panel: CablePanel,
-  dispatch: (payload: ReplayActionPayload) => void,
-): TemplateResult => html`<div class="inv-cable" data-cable=${uid}>
-  ${panel.lines.map(
-    (line) => html`<div data-cable-line>
-    ${line.label}
-    ${line.remote ? html`${line.remote.status} ${cableActionTemplate(line.remote, dispatch)}` : nothing}
-    ${cableActionTemplate(line.takeUp, dispatch)}
-  </div>`,
-  )}
-  ${panel.actions.map((action) => cableActionTemplate(action, dispatch))}
-</div>`;
-
-/** A piece's switch, cables and charger, each worked on its entry. */
+/** A piece's switch and charger, each worked on its entry. */
 const furniturePowerTemplate = (
   furniture: FurnitureViewModel,
   dispatch: (payload: ReplayActionPayload) => void,
 ): TemplateResult => html`
   ${furniture.powerControl ? powerControlTemplate(furniture.uid, furniture.powerControl, dispatch) : nothing}
-  ${furniture.cable ? cableTemplate(furniture.uid, furniture.cable, dispatch) : nothing}
   ${
     furniture.charger
       ? html`<div class="inv-charger" data-charger=${furniture.uid}>
@@ -1392,14 +1367,10 @@ export class InventoryScreen {
     document.body.classList.toggle('inventory-tab-repair', this.tabs.active === 'repair');
   }
 
-  /** What a piece's switch, supply and cable lines show, so a change to any redraws the screen. */
-  private powerControlSignature(
-    entity: BlockEntity,
-    cablePanel: ((entity: BlockEntity) => CablePanel | undefined) | undefined,
-  ): string {
+  /** What a piece's switch and supply lines show, so a change to either redraws the screen. */
+  private powerControlSignature(entity: BlockEntity): string {
     const panel = this.hooks.powerControl?.(entity);
-    const cable = cablePanel?.(entity);
-    return `${panel ? `${panel.label}|${panel.status ?? ''}` : ''}|${cable ? JSON.stringify(cable) : ''}`;
+    return panel ? `${panel.label}|${panel.status ?? ''}` : '';
   }
 
   private cellTargetLost(): boolean {
@@ -1441,12 +1412,11 @@ export class InventoryScreen {
       .nearby()
       .map((p) => p.pos.join(','))
       .join(';');
-    const cablePanel = this.hooks.cablePanels?.();
     const containers = this.hooks
       .containers()
       .map(
         (entity) =>
-          `${entity.uid}:${entity.searched ? 1 : 0}:${this.hooks.searching(entity) ? 1 : 0}:${conditionBand(this.inv.registry, this.inv.entities.conditionOf(entity)).from}:${this.powerControlSignature(entity, cablePanel)}`,
+          `${entity.uid}:${entity.searched ? 1 : 0}:${this.hooks.searching(entity) ? 1 : 0}:${conditionBand(this.inv.registry, this.inv.entities.conditionOf(entity)).from}:${this.powerControlSignature(entity)}`,
       )
       .join(',');
     const view = this.hooks.reach();
@@ -2160,7 +2130,6 @@ export class InventoryScreen {
     );
     const feet = this.hooks.feet();
     const hasFeetPile = this.hooks.nearby().some((pile) => pile.pos.join(',') === feet.join(','));
-    const cablePanel = this.hooks.cablePanels?.();
     const furniture = this.hooks.containers().map((entity): FurnitureViewModel => {
       this.entityByUid.set(entity.uid, entity);
       const key = `furniture:${entity.uid}`;
@@ -2185,7 +2154,6 @@ export class InventoryScreen {
         uid: entity.uid,
         charger: this.hooks.charger?.(entity),
         powerControl: this.hooks.powerControl?.(entity),
-        cable: cablePanel?.(entity),
         housingFaults: this.hooks.housingFaults?.(entity) ?? [],
         storage: def.container !== undefined,
         label: fillText(text.furniture, { name: def.name, distance: decimalText(this.hooks.entityDistance(entity)) }),

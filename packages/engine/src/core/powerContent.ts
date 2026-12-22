@@ -88,7 +88,6 @@ export const PowerDeviceSchema = variant('kind', [
     kind: literal('consumer'),
     demandWatts: Watts,
     hum,
-    cableControl: optional(literal(true)),
   }),
   strictObject({
     ...common,

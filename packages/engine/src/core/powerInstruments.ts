@@ -128,6 +128,27 @@ export const socketBoxes = (piece: Piece, furniture: FurnitureDef): WorldBox[] =
 export const socketPoints = (piece: Piece, furniture: FurnitureDef): Vec3[] =>
   socketBoxes(piece, furniture).map(({ min, max }) => min.map((value, axis) => (value + max[axis]!) / 2) as Vec3);
 
+/**
+ * The world box, in blocks, each socket's plug picks on: the socket's pick box carried out along the way the plug
+ * leaves, `length` long and at least `half` to each side of its middle, both in blocks.
+ */
+export const plugBoxes = (piece: Piece, furniture: FurnitureDef, length: number, half: number): WorldBox[] =>
+  (furniture.power?.sockets ?? []).map((socket) => {
+    const [low, high] = socketCorners(socket);
+    const { axis, sign } = socketOutward(socket);
+    for (const other of [0, 1, 2].filter((index) => index !== axis)) {
+      const middle = (low[other]! + high[other]!) / 2;
+      low[other] = Math.min(low[other]!, middle - half);
+      high[other] = Math.max(high[other]!, middle + half);
+    }
+    if (sign > 0) {
+      high[axis] += length;
+    } else {
+      low[axis] -= length;
+    }
+    return worldBox(piece, furniture, low, high);
+  });
+
 /** The world boxes, in blocks, a body shape fills in the piece's pose; the whole piece's box when there is no shape. */
 const bodyBoxes = (piece: Piece, furniture: FurnitureDef, shape: readonly Row[] | undefined): WorldBox[] =>
   (shape ?? [{ position: [0, 0, 0] as const, size: furniture.size }]).map(({ position, size }) =>

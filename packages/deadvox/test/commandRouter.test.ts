@@ -25,6 +25,12 @@ import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry, baseRegistryWith } from './baseRegistry.ts';
 import { fixtureSources } from './economyFixtures.ts';
 import { FIXTURE_WAND, fixtureMagicGrants, fixtureMagicSource } from './fixtures/magic.ts';
+import {
+  blockSize as CABLE_BLOCK_SIZE,
+  fixture as cableFixture,
+  registry as cableRegistry,
+  shedLamp,
+} from './powerCableFixture.ts';
 import { COMPRESSION_CAPS_FIXTURE, Simulation as SimulationFixture } from './simulationFixture.ts';
 
 const registry = baseRegistry();
@@ -375,6 +381,7 @@ describe('command router', () => {
       sim: { compression: { locksInput: false } },
       firearms: { isReady: () => true },
       castCharge: { active: false },
+      cables: { releaseUnheld: () => undefined },
     } as unknown as Session;
     const shots: number[] = [];
     const router = createCommandRouter(
@@ -429,6 +436,7 @@ describe('command router', () => {
       survival: { selectedItemAction: () => undefined },
       sharpening: { wheelMethod: () => undefined },
       castCharge: { active: false },
+      cables: { releaseUnheld: () => undefined },
       // The gun points at open air, so no grinding wheel takes the press.
       playerEye: () => [0.5, 0.5, 0.5],
       playerLookDirection: () => [0, 0, 1],
@@ -1094,5 +1102,95 @@ describe('a throw from the body pressed to a one-block wall', () => {
     const cleared = router.itemThrowFlight(item, 'right', 6);
     expect(releaseCell(cleared)).toBeGreaterThan(WallZ);
     expect(cleared.landing?.[2]).toBeGreaterThan(WallZ);
+  });
+});
+
+describe('command router cables', () => {
+  /** A live cable fixture driven through the router, with a cable in the off hand and the shed lamp aimed at. */
+  const cableRouter = () => {
+    const controls = new PlayerControls({ playing: () => true, viewerInputAllowed: () => true, held: () => false });
+    const nextTick = new PlayerTickActions();
+    let f: ReturnType<typeof cableFixture> | undefined;
+    const live = () => f!.session;
+    const router = createCommandRouter(
+      routerPorts({
+        registry: cableRegistry,
+        controls,
+        session: live,
+        inventory: () => live().inventory,
+        sim: () => live().sim,
+        worldReady: () => true,
+        inputContext: () => 'play',
+        recorder: () => ({ queueAction: () => undefined, recordTick: () => true }),
+        pendingPlayerTickActions: {
+          enqueue: (action) => nextTick.enqueue(action),
+          applyAtNextTick: () => nextTick.applyAtNextTick(),
+        },
+        scale: { blockSize: CABLE_BLOCK_SIZE, minCy: 0 },
+        pick: { worldSeed: 0, isSolid: (_x, y) => y === 0, isOpaque: () => false },
+        presentation: {
+          ...routerPorts({}).presentation,
+          notice: () => undefined,
+          spectatorAllows: () => true,
+          locomotionPressed: () => undefined,
+          modal: {
+            ...routerPorts({}).presentation.modal,
+            readingOpen: () => false,
+            screenOpen: () => false,
+            mainMenuOpen: () => false,
+          },
+          debugCommand: () => false,
+          debugRelease: () => false,
+          hintCommand: () => false,
+        },
+        liveGestures: { ...routerPorts({}).liveGestures, offHandUse: { keyDown: () => false, keyUp: () => undefined } },
+      }),
+    );
+    f = cableFixture(undefined, undefined, undefined, { input: router.controls });
+    const side = offSide(f.session.character);
+    f.holdCable(undefined, side);
+    const target = f.piece(shedLamp);
+    const eye = f.session.playerEye();
+    const [dx, dy, dz] = [0, 1, 2].map((axis) => target.pos[axis]! + target.size[axis]! / 2 - eye[axis]!);
+    controls.yaw = Math.atan2(-dx!, -dz!);
+    controls.pitch = Math.asin(dy! / Math.hypot(dx!, dy!, dz!));
+    const aimed = () => router.interactionTargetAt(live().playerEye(), live().playerLookDirection());
+    const frames = (count: number) => {
+      for (let frame = 0; frame < count; frame++) {
+        live().frame(1 / 60);
+      }
+    };
+    const command = (phase: 'down' | 'up') => router.dispatchInputCommand({ action: 'hand.use-off', phase, at: 0 });
+    return { f, router, target, aimed, command, frames };
+  };
+
+  it('starts the unplug a recorded command names', () => {
+    const { f, router, target: host, command, frames } = cableRouter();
+    command('down');
+    frames(1);
+    f.finish();
+    const { itemUid, socket } = f.session.entities.leadPiece()!.lead;
+    expect(
+      router.dispatchScreenCommand({ kind: 'cable.unplug', entityUid: host.uid, itemUid, socket }),
+    ).toBeUndefined();
+    f.finish();
+    expect(f.session.entities.leadPiece()).toBeUndefined();
+  });
+
+  it.each([
+    ['held to the end plugs the cable in', false, true],
+    ['released early plugs nothing', true, false],
+  ])("an off hand's use %s", (_, release, plugged) => {
+    const { f, target, aimed, command, frames } = cableRouter();
+    expect(aimed()).toMatchObject({ entity: target });
+    command('down');
+    frames(1);
+    expect(f.session.queue.jobs.length).toBe(1);
+    if (release) {
+      command('up');
+    }
+    frames(1);
+    f.finish();
+    expect(f.session.entities.leadPiece() !== undefined).toBe(plugged);
   });
 });

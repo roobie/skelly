@@ -37,7 +37,6 @@ export default {
       kind: 'consumer',
       priority: 1,
       demandWatts: 200,
-      cableControl: true,
       hum: { sound: 'siren_wail', radiusMetres: 100 },
     },
   ],

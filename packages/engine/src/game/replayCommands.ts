@@ -38,10 +38,7 @@ export type ReplayActionPayload =
   | { kind: 'power.set'; entityUid: number; enabled: boolean }
   | { kind: 'charger.start'; entityUid: number }
   | { kind: 'charger.stop'; entityUid: number }
-  | { kind: 'cable.pay-out'; entityUid: number; itemUid: number }
-  | { kind: 'cable.connect'; entityUid: number }
-  | { kind: 'cable.set'; entityUid: number; itemUid: number; farUid: number; enabled: boolean }
-  | { kind: 'cable.take-up'; entityUid: number; itemUid: number }
+  | { kind: 'cable.unplug'; entityUid: number; itemUid: number; socket: number }
   | { kind: 'furniture.turn' }
   | { kind: 'furniture.tip' }
   | { kind: 'body.search'; bodyId: number }
@@ -165,10 +162,7 @@ const PAYLOAD_KINDS = [
   'item.throw',
   'cast.cancel',
   'cast.commit',
-  'cable.pay-out',
-  'cable.connect',
-  'cable.set',
-  'cable.take-up',
+  'cable.unplug',
 ] as const satisfies readonly ReplayActionPayload['kind'][];
 type MissingPayloadKind = Exclude<ReplayActionPayload['kind'], (typeof PAYLOAD_KINDS)[number]>;
 export const REPLAY_PAYLOAD_KINDS: [MissingPayloadKind] extends [never] ? typeof PAYLOAD_KINDS : MissingPayloadKind =
@@ -487,21 +481,12 @@ const isCastCommitPayload = (payload: Record<string, unknown>): boolean =>
 
 const isFacePlacementPayload = (payload: Record<string, unknown>): boolean =>
   isUid(payload.itemUid) && validFaceAnchor(payload.anchor);
-const isCablePayload = (payload: Record<string, unknown>): boolean => {
-  const fields = Object.keys(payload).length;
-  if (!isUid(payload.entityUid)) {
-    return false;
-  }
-  if (payload.kind === 'cable.connect') {
-    return fields === 2;
-  }
-  if (!isUid(payload.itemUid)) {
-    return false;
-  }
-  return payload.kind === 'cable.set'
-    ? fields === 5 && isUid(payload.farUid) && typeof payload.enabled === 'boolean'
-    : fields === 3;
-};
+const isCablePayload = (payload: Record<string, unknown>): boolean =>
+  Object.keys(payload).length === 4 &&
+  isUid(payload.entityUid) &&
+  isUid(payload.itemUid) &&
+  Number.isSafeInteger(payload.socket) &&
+  (payload.socket as number) >= 0;
 
 export const isReplayActionPayload = (value: unknown): value is ReplayActionPayload => {
   if (!(value && typeof value === 'object' && !Array.isArray(value))) {
@@ -536,10 +521,7 @@ export const isReplayActionPayload = (value: unknown): value is ReplayActionPayl
     case 'inventory.search':
     case 'furniture.use':
       return isUid(payload.entityUid);
-    case 'cable.set':
-    case 'cable.connect':
-    case 'cable.pay-out':
-    case 'cable.take-up':
+    case 'cable.unplug':
       return isCablePayload(payload);
     case 'furniture.interact':
       return isInteractPayload(payload);
@@ -802,20 +784,13 @@ export const applyReplayActionPayload = (
     case 'charger.start':
     case 'charger.stop':
       return owners.charger?.(payload.entityUid, payload.kind === 'charger.start' ? 'start' : 'stop');
-    case 'cable.pay-out':
-      return owners.cable?.({ operation: 'payOut', entityUid: payload.entityUid, itemUid: payload.itemUid });
-    case 'cable.connect':
-      return owners.cable?.({ operation: 'connect', entityUid: payload.entityUid });
-    case 'cable.set':
+    case 'cable.unplug':
       return owners.cable?.({
-        operation: 'set',
+        operation: 'unplug',
         entityUid: payload.entityUid,
         itemUid: payload.itemUid,
-        farUid: payload.farUid,
-        enabled: payload.enabled,
+        socket: payload.socket,
       });
-    case 'cable.take-up':
-      return owners.cable?.({ operation: 'takeUp', entityUid: payload.entityUid, itemUid: payload.itemUid });
     case 'inventory.search':
       return owners.search(payload.entityUid);
     case 'inventory.work':

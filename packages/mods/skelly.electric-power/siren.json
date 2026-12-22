@@ -100,7 +100,6 @@
   ],
   "powerDevices": [
     {
-      "cableControl": true,
       "demandWatts": 200,
       "hum": {
         "radiusMetres": 100,

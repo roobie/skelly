@@ -22,10 +22,21 @@ export default {
   templates: [
     {
       id: 'siren_look_decoy',
-      size: [1, 4, 1],
+      size: [1, 4, 2],
       lootContext,
-      palette: { '=': 'concrete', S: { furniture: 'siren', fixed: true } },
-      layers: [['='], ['S'], ['S'], ['S']],
+      palette: {
+        '=': 'concrete',
+        '.': 'air',
+        S: { furniture: 'siren', fixed: true },
+        X: { furniture: 'switch_box', fixed: true },
+      },
+      // The box stands on the player's side of the siren.
+      layers: [
+        ['=', '='],
+        ['S', 'X'],
+        ['S', '.'],
+        ['S', '.'],
+      ],
     },
     {
       id: 'siren_look_home',
@@ -71,7 +82,10 @@ export default {
         startTimeGameTimeOfDay: day.noonGameTimeOfDay,
         kit: [
           ...fixtureBase.kit,
-          { id: 'cable', item: 'power_cable', destination: { kind: 'hand', role: 'dominant' } },
+          // One cable joins the box to the siren, the other runs home from the box.
+          { id: 'siren_cable', item: 'power_cable', destination: { kind: 'hand', role: 'dominant' } },
+          { id: 'home_cable', item: 'power_cable', destination: { kind: 'hand', role: 'off' } },
+          { id: 'remote', item: 'remote_control', destination: { kind: 'pocket', parent: 'jeans', pocket: 0 } },
         ],
       }),
     ),

@@ -1,4 +1,5 @@
 import { PILE_DISPLAY_KIND } from '@skelly/engine/content';
+import { cablePartsOf } from '@skelly/engine/internal/core/cableState.ts';
 import { pickInteractionTarget } from '@skelly/engine/internal/core/interactionPick.ts';
 import { Inventory, PILE_GRID } from '@skelly/engine/inventory';
 import { interactionAffordance } from '@skelly/engine/sim';
@@ -48,6 +49,22 @@ const options = (inventory: Inventory, origin: Vec3, direction: Vec3, isSolid: S
 });
 
 describe('F interaction target selection', () => {
+  it('names the socket aimed at on a piece with more than one', () => {
+    const inventory = new Inventory(registry);
+    const [type, { size }] = [...registry.furniture].find(([, def]) => (def.power?.sockets?.length ?? 0) > 1)!;
+    const piece = inventory.furnish({ type, pos: [2, 0, 2], size, facing: 'n' }, [])!;
+    const cableParts = cablePartsOf(inventory, 0.5);
+    const picked = [0, 1].map((socket) => {
+      // Sockets are authored on a piece's front, so look straight back in from just ahead of each.
+      const [x, y, z] = inventory.entities.socketPoint(piece, socket)!;
+      return pickInteractionTarget({ ...options(inventory, [x, y, z - 2], [0, 0, 1]), cableParts });
+    });
+    expect(picked).toMatchObject([
+      { entity: piece, part: 'socket:0' },
+      { entity: piece, part: 'socket:1' },
+    ]);
+  });
+
   it('blocks furniture interaction behind solid see-through wire and passable opaque foliage', () => {
     const world = new World();
     const inventory = new Inventory(registry);
@@ -92,6 +109,7 @@ describe('F interaction target selection', () => {
         furniture,
         piles,
         definition: (entity) => inventory.entities.defOf(entity),
+        cableParts: () => [],
         body: () => undefined,
         blockSize: 0.5,
       });
@@ -113,6 +131,7 @@ describe('F interaction target selection', () => {
       piles,
       blockSize: 0.5,
       definition: (entity) => inventory.entities.defOf(entity),
+      cableParts: () => [],
       body: () => undefined,
     });
     expect(furniture.group.children[0]!.visible).toBe(false);
@@ -152,6 +171,7 @@ describe('F interaction target selection', () => {
       blockSize: 0.5,
       definition: (entity: import('@skelly/engine/internal/core/blockEntities.ts').BlockEntity) =>
         inventory.entities.defOf(entity),
+      cableParts: () => [],
       body: () => undefined,
     };
     piles.sync(inventory);
@@ -229,6 +249,7 @@ describe('F interaction target selection', () => {
       piles,
       blockSize: 0.5,
       definition: (entity) => inventory.entities.defOf(entity),
+      cableParts: () => [],
       body: (id) => downedBodies.find((entry) => entry.id === id)?.body,
     });
     const marker = furniture.group.children[0]!;
@@ -350,6 +371,7 @@ describe('F interaction target selection', () => {
       piles,
       blockSize: 0.5,
       definition: (entity) => inventory.entities.defOf(entity),
+      cableParts: () => [],
       body: () => undefined,
     });
     const marker = furniture.group.children[0]!;
@@ -361,6 +383,7 @@ describe('F interaction target selection', () => {
       piles,
       blockSize: 0.5,
       definition: (entity) => inventory.entities.defOf(entity),
+      cableParts: () => [],
       body: () => undefined,
     });
     expect(marker.visible).toBe(false);
