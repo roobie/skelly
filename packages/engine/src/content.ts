@@ -40,6 +40,8 @@ export {
   type ItemDef,
   type MeleeClassDef,
   type ModelDef,
+  type ParsedFiles,
+  parsedFiles,
   type RecipeDef,
   type Registry,
   repairTargetName,

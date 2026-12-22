@@ -46,7 +46,7 @@ Kit array order must not change equipment eligibility: admission and application
 
 Validation and application have separate responsibilities:
 
-- **Pack admission** attributes unresolved references, conflicting site defaults and invalid kit ownership to their start row, using the same diagnostics as other content. See `packages/engine/src/core/startIssues.ts`, `startIssues`, and `packages/engine/src/core/content.ts`, `referenceIssues`.
+- **Pack admission** attributes unresolved references, conflicting site defaults and invalid kit ownership to their start row, using the same diagnostics as other content. See `packages/engine/src/core/startIssues.ts`, `startRowIssues`, and `packages/engine/src/core/content.ts`, `referenceIssues`.
 - **Playable-stack validation** checks each start's recipe, kit and skill roots separately so another start cannot conceal missing knowledge. World sources remain stack-wide: static type reachability is not proof that every recipe can be completed within each individual site. A lower-layer stack without starts needs no playable-world closure. See `packages/engine/src/core/reachability.ts`, `checkStartReachability`, and `src/cli/validate.ts`, `validate`.
 - **New game** must use ordinary inventory placement and fitting so content cannot bypass pocket size or slot certification. A refusal stops startup with source and entry attribution instead of silently dropping the item. See `packages/engine/src/core/startState.ts`, `applyStartState`; progression remains character-owned through `packages/engine/src/core/character.ts`, `initializeProgression`.
 
