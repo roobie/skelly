@@ -22,4 +22,42 @@ describe('registry read memo', () => {
     );
     expect(walks).toBe(2);
   });
+
+  it('reuses a read entry that holds equal data, and walks again when anything in it or its order differs', () => {
+    const memo = new RegistryReadMemo();
+    const rows = (registry: Registry) => JSON.stringify(registry.loot.get('fixture_desk'));
+    const run = (row: unknown) => {
+      const registry = registryWith([['fixture_desk', row]]);
+      return memo.run(registry, 'id', rows);
+    };
+    const first = run({ rolls: [1, 2], tags: new Set(['a']), weights: new Map([['a', 1]]) });
+    expect(run({ rolls: [1, 2], tags: new Set(['a']), weights: new Map([['a', 1]]) })).toBe(first);
+    for (const changed of [
+      { rolls: [1, 3] },
+      { rolls: [2, 1] },
+      { rolls: [1, 3], name: 'fixture' },
+      { name: 'fixture', rolls: [1, 3] },
+    ]) {
+      expect(run(changed)).toBe(JSON.stringify(changed));
+    }
+  });
+
+  it('never reuses a computation that read something other than data', () => {
+    const memo = new RegistryReadMemo();
+    let walks = 0;
+    const read = (registry: Registry) => {
+      walks += 1;
+      return registry.loot.get('fixture_desk') !== undefined;
+    };
+    class Held {
+      readonly id = 'fixture';
+    }
+    for (const row of [{ make: () => 1 }, new Held()]) {
+      walks = 0;
+      const registry = registryWith([['fixture_desk', row]]);
+      memo.run(registry, 'id', read);
+      memo.run(registry, 'id', read);
+      expect(walks).toBe(2);
+    }
+  });
 });
