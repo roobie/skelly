@@ -92,7 +92,7 @@ interface Footing {
 type Point = readonly [number, number, number];
 
 /** One wheel between steps. */
-export interface RaycastWheelState {
+interface RaycastWheelState {
   /** Radians a second. */
   readonly spinRate: number;
   readonly creep: TyreCreep;
