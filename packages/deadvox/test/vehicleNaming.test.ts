@@ -79,7 +79,10 @@ const stripped = (inventory: Inventory, registry: Registry, vehicleId: number) =
 };
 
 const inspection = (inventory: Inventory, vehicleId: number) =>
-  vehicleInspectionViewModel({ inventory, reach: { entries: [] }, refusal: () => undefined }, vehicleId);
+  vehicleInspectionViewModel(
+    { inventory, reach: { entries: [] }, refusal: () => undefined, pourRefusal: () => undefined },
+    vehicleId,
+  );
 
 describe('vehicle site and build names', () => {
   it('names sites from their providing part alike for factory and blueprint-less builds, coincident slots apart', () => {

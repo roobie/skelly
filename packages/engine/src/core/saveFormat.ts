@@ -159,6 +159,7 @@ interface WirePayload {
     vehiclesNextId: number;
     vehiclesEnded: string[];
     vehiclesUnsettled: number[];
+    vehiclesSwings: SaveSnapshot['world']['vehicles']['swings'];
     blockEntitiesNextUid: number;
     spawned: string[];
     actorSpawnEligibility: SaveSnapshot['world']['actorSpawnEligibility'];
@@ -720,6 +721,8 @@ const vehiclePlacementFields = {
   supportedBy: arr(str({ id: true })),
   behind: opt(str({ id: true })),
   drive: opt(obj({ from: str({ id: true }), output: opt(str({ id: true })) })),
+  openings: opt(record(nullable(arr(str({ id: true }), 1)))),
+  wayIn: opt(arr(obj({ owner: str({ id: true }), opening: str({ id: true }) }), 1)),
   service: opt(
     obj({
       mount: str({ id: true }),
@@ -738,11 +741,19 @@ const vehicleSchema = obj({
   sites: arr(obj(vehiclePlacementFields)),
   fittings: arr(obj({ ...vehiclePlacementFields, open: opt(enumeration([true])), item: lazy(() => itemSchema) })),
 });
+const partSwingsSchema = arr(
+  obj({
+    id: positiveInt,
+    fittingId: str({ nonEmpty: true }),
+    swing: obj({ from: finite, to: finite, startSimSeconds: finite, durationSimSeconds: positive }),
+  }),
+);
 const vehiclesStateSchema = obj({
   nextId: positiveInt,
   instances: arr(obj({ id: positiveInt, vehicle: vehicleSchema })),
   ended: arr(str({ nonEmpty: true })),
   unsettled: arr(positiveInt),
+  swings: partSwingsSchema,
 });
 const pileSchema = obj({ pos: tuple(safeInt, safeInt, safeInt), items: placedGrid });
 const entitiesState = obj({ nextUid: positiveInt, seed: opt(safeInt), entities: arr(blockEntitySchema) });
@@ -1163,6 +1174,7 @@ const wirePayloadSchema = obj({
     vehiclesNextId: positiveInt,
     vehiclesEnded: arr(str({ nonEmpty: true })),
     vehiclesUnsettled: arr(positiveInt),
+    vehiclesSwings: partSwingsSchema,
     blockEntitiesNextUid: positiveInt,
     spawned: arr(str({ nonEmpty: true })),
     actorSpawnEligibility,
@@ -1631,6 +1643,7 @@ function makeWirePayload(snapshot: SaveSnapshot, worldOptions: SaveWorldOptions,
       vehiclesNextId: snapshot.world.vehicles.nextId,
       vehiclesEnded: [...snapshot.world.vehicles.ended],
       vehiclesUnsettled: [...snapshot.world.vehicles.unsettled],
+      vehiclesSwings: structuredClone(snapshot.world.vehicles.swings),
       blockEntitiesNextUid: savedInventory.entities.nextUid,
       spawned: [...snapshot.world.spawned],
       actorSpawnEligibility: structuredClone(snapshot.world.actorSpawnEligibility),
@@ -1717,6 +1730,7 @@ function restoreWirePayload(wire: WirePayload): SaveSnapshot {
         ),
         ended: [...wire.world.vehiclesEnded],
         unsettled: [...wire.world.vehiclesUnsettled],
+        swings: structuredClone(wire.world.vehiclesSwings),
       },
       actors: { ...wire.world.actorSystem, actors: ordered(actors).map(({ order: _order, ...entry }) => entry) },
       spawned: [...wire.world.spawned],

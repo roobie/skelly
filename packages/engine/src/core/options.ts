@@ -300,24 +300,39 @@ const refuseUse = (inv: Inventory, reason: string): UseOption => ({
   plan: { ok: false, reason },
 });
 
+/** How fast a pour between two vessels goes: the source's rate, or the receiver's when the source is a fitted tank. */
+export const pourTuning = ({ registry }: Pick<Inventory, 'registry'>, source: Item, receiver: Item) =>
+  (defOf(registry, source.type).vessel!.pour ?? defOf(registry, receiver.type).vessel!.pour)!;
+
+/** Why the end of a pour that is not the vessel in hand can't be poured into or out of where it is. */
+const pourEndRefusal = (view: ReachSnapshot, item: Item): string | undefined => {
+  const inv = view.player.inventory;
+  const at = inv.locate(item);
+  if (at?.kind === 'vehicle') {
+    return inv.canReachVehicle(at.vehicleId, at.fittingId) ? undefined : inv.unreachedReason(at);
+  }
+  return view.entries.some((entry) => entry.item === item) &&
+    (at?.kind === 'hand' || at?.kind === 'pile' || at?.kind === 'furniture')
+    ? undefined
+    : coreMessage(inv.registry, 'liquidTransferRefused');
+};
+
 export const pourRefusal = (view: ReachSnapshot, sourceUid: number, receiverUid: number): string | undefined => {
   const inv = view.player.inventory;
   const source = inv.itemByUid(sourceUid);
   const receiver = inv.itemByUid(receiverUid);
-  const to = receiver && inv.locate(receiver);
-  if (!(source && receiver && defOf(inv.registry, source.type).vessel?.pour)) {
+  // A fitted tank stays where it is, so drawing from one is worked by the vessel that receives.
+  const fromFitted = source && inv.locate(source)?.kind === 'vehicle';
+  const held = fromFitted ? receiver : source;
+  if (!(source && receiver && held && defOf(inv.registry, held.type).vessel?.pour)) {
     return coreMessage(inv.registry, 'liquidTransferRefused');
   }
-  if (inv.locate(source)?.kind !== 'hand') {
-    return coreMessage(inv.registry, 'notInHands', { item: inv.name(source).toLowerCase() });
+  if (inv.locate(held)?.kind !== 'hand') {
+    return coreMessage(inv.registry, 'notInHands', { item: inv.name(held).toLowerCase() });
   }
-  if (
-    !(
-      view.entries.some((entry) => entry.item === receiver) &&
-      (to?.kind === 'hand' || to?.kind === 'pile' || to?.kind === 'furniture')
-    )
-  ) {
-    return coreMessage(inv.registry, 'liquidTransferRefused');
+  const far = pourEndRefusal(view, fromFitted ? source : receiver);
+  if (far) {
+    return far;
   }
   const plan = inv.planLiquidTransfer(sourceUid, receiverUid);
   if (plan.ok) {
@@ -325,6 +340,13 @@ export const pourRefusal = (view: ReachSnapshot, sourceUid: number, receiverUid:
   }
   if (plan.reason === 'unserviceable' && (source.on || receiver.on)) {
     return coreMessage(inv.registry, 'stillLit');
+  }
+  if (plan.reason === 'empty-source') {
+    return coreMessage(inv.registry, 'liquidSourceEmpty');
+  }
+  if (plan.reason === 'incompatible-liquid' && source.liquidContents?.kind === 'filled') {
+    const { name } = inv.registry.liquids.get(source.liquidContents.liquid)!;
+    return coreMessage(inv.registry, 'liquidWrongKind', { liquid: name.toLowerCase() });
   }
   return coreMessage(inv.registry, plan.reason === 'full-receiver' ? 'liquidReceiverFull' : 'liquidTransferRefused');
 };

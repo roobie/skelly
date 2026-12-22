@@ -1429,6 +1429,78 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.rural-substation/starts.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.seated-entry-blocked-look/assets/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.seated-entry-blocked-look/assets/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.seated-entry-blocked-look/layouts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.seated-entry-blocked-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.seated-entry-blocked-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.seated-entry-blocked-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.seated-entry-blocked-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.seated-entry-blocked-look/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.seated-entry-blocked-look/vehicles.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.seated-entry-blocked-look/vehicles.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.seated-entry-fixed-seat-look/layouts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.seated-entry-fixed-seat-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.seated-entry-fixed-seat-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.seated-entry-fixed-seat-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.seated-entry-fixed-seat-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.seated-entry-fixed-seat-look/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.seated-entry-open-look/layouts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.seated-entry-open-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.seated-entry-open-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.seated-entry-open-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.seated-entry-open-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.seated-entry-open-look/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.seated-entry-shut-look/layouts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.seated-entry-shut-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.seated-entry-shut-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.seated-entry-shut-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.seated-entry-shut-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.seated-entry-shut-look/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.seated-exit-blocked-look/layouts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.seated-exit-blocked-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.seated-exit-blocked-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.seated-exit-blocked-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.seated-exit-blocked-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.seated-exit-blocked-look/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.seated-exit-blocked-look/templates.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.seated-exit-blocked-look/templates.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.seated-exit-look/layouts.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.seated-exit-look/layouts.json"
     },
@@ -2487,6 +2559,18 @@
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.tutorial/tutorial.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.tutorial/tutorial.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-fuel-look/layouts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-fuel-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-fuel-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-fuel-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-fuel-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-fuel-look/starts.json"
     },
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-yard-look/layouts.content.ts",

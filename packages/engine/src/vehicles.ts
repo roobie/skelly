@@ -27,6 +27,8 @@ export {
   buildDrive,
   type CarriedVehicle,
   copyVehicleWorkPlacement,
+  type PartSwing,
+  swingClock,
   type VehicleInstance,
   VehicleInstances,
   type VehicleWorkPlacement,
@@ -51,7 +53,8 @@ export {
   yawForFacing,
 } from './core/vehicleProjection.ts';
 export { completeVehicleRemoval } from './core/vehicleRemoval.ts';
-export { driverSeatOf, type SeatPlace, seatDoorOf, type VehicleSeat } from './core/vehicleSeat.ts';
+export { type SeatRoute, seatRoute } from './core/vehicleRoute.ts';
+export { driverSeatOf, type SeatPlace, type VehicleSeat } from './core/vehicleSeat.ts';
 export { type Stance, stanceOf } from './core/vehicleStability.ts';
 export { type SteeredWheel, steeringOf, type WheelHeading } from './core/vehicleSteering.ts';
 export {
