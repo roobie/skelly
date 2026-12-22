@@ -431,10 +431,10 @@ cannot disagree about who is in the way (`packages/engine/src/core/blockEntities
 refused too when the swing meets terrain, a wall, another vehicle or a body, because only the end states are simulated
 and a door would otherwise open through a post it could never pass. The vehicle's own body never stops its parts, since
 a door is built to clear its own frame. A part is in the way only where its drawn pieces are, or another vehicle
-parked beside it could keep a door shut across a gap a player can see. The swing is looked at in poses a cell of travel
-apart, the world's own grain, so a shape thinner than that can be passed between two looks
-(`packages/engine/src/core/vehicleProjection.ts`, `vehiclePartSwingHulls`). Shutting is checked against bodies alone,
-as a building's door is, so the two families keep one rule for it.
+parked beside it could keep a door shut across a gap a player can see. Looks alone would pass a thin shape between
+them, so each stretch of the swing is judged with a margin covering all its travel and halved while anything comes within
+it (`packages/engine/src/core/vehicleProjection.ts`, `vehiclePartSweep`). Shutting is checked against bodies alone, as a
+building's door is, so the two families keep one rule for it.
 
 ### Wheels turn at their own rate
 

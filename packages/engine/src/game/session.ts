@@ -1271,8 +1271,8 @@ export const createSession = (options: SessionOptions) => {
   };
   const vehicleParts = VehicleParts.of(registry, inventory.vehicles, s);
   const reach = bindReach(reachPlayer);
-  const otherBuildOverlaps = (piece: ConvexPiece, vehicleId: number): boolean =>
-    vehicleOccupancy.piecesOverlap(piece, vehicleId);
+  const otherBuildOverlaps = (piece: ConvexPiece, vehicleId: number, margin?: number): boolean =>
+    vehicleOccupancy.piecesOverlap(piece, vehicleId, margin);
   const playerSeat = new PlayerSeat(
     {
       registry,

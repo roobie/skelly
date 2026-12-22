@@ -1,7 +1,7 @@
 import type { ModelBox } from '@skelly/thing-core/schema';
 import { actionText } from '../core/actionText.ts';
 import { bodyInTheWay } from '../core/blockEntities.ts';
-import { boxRelation, type ConvexPiece, type TurnedBox } from '../core/convexQuery.ts';
+import { boxWithin, type ConvexPiece, type TurnedBox } from '../core/convexQuery.ts';
 import type { Vec3 } from '../core/coords.ts';
 import type { HandlingQueue } from '../core/handling.ts';
 import type { Inventory } from '../core/inventory.ts';
@@ -10,7 +10,7 @@ import type { SolidAt } from '../core/raycast.ts';
 import type { VehicleInstances } from '../core/vehicleInstances.ts';
 import { type VehicleOpeningPlan, vehicleOpeningPlan } from '../core/vehicleOpening.ts';
 import type { VehicleParts } from '../core/vehicleParts.ts';
-import { vehiclePartHullsAt, vehiclePartSwingHulls } from '../core/vehicleProjection.ts';
+import { type Swing, vehiclePartHullsAt, vehiclePartSweep } from '../core/vehicleProjection.ts';
 import { type DoorActionOptions, heardSwing } from './doorAction.ts';
 
 export const VEHICLE_PART_ACTION = 'vehicle.part';
@@ -42,22 +42,23 @@ export interface VehiclePartActionOptions extends Pick<DoorActionOptions, 'playe
   readonly blockSize: number;
   /** What a swing meets: terrain, walls and furniture, whole cells in blocks... */
   readonly solid: SolidAt;
-  /** ...and whether a piece in metres overlaps a piece of any vehicle but the one whose part swings. */
-  readonly otherBuildOverlaps: (piece: ConvexPiece, exceptVehicleId: number) => boolean;
+  /** ...and whether a piece in metres comes within `margin` of a piece of any vehicle but the one whose part swings. */
+  readonly otherBuildOverlaps: (piece: ConvexPiece, exceptVehicleId: number, margin: number) => boolean;
 }
 
-/** Whether a piece in metres strictly overlaps a solid cell, in blocks of `blockSize`. */
-const touchesSolid = (piece: ConvexPiece, solid: SolidAt, blockSize: number): boolean => {
-  const [low, high] = [piece.bounds.min, piece.bounds.max].map((corner) => corner.map((value) => value / blockSize));
-  for (let x = Math.floor(low![0]!); x < Math.ceil(high![0]!); x++) {
-    for (let y = Math.floor(low![1]!); y < Math.ceil(high![1]!); y++) {
-      for (let z = Math.floor(low![2]!); z < Math.ceil(high![2]!); z++) {
+/** Whether a piece in metres strictly overlaps a solid cell, in blocks of `blockSize`, or comes within `margin` of it. */
+const touchesSolid = (piece: ConvexPiece, solid: SolidAt, blockSize: number, margin: number): boolean => {
+  const low = piece.bounds.min.map((value) => (value - margin) / blockSize);
+  const high = piece.bounds.max.map((value) => (value + margin) / blockSize);
+  for (let x = Math.floor(low[0]!); x < Math.ceil(high[0]!); x++) {
+    for (let y = Math.floor(low[1]!); y < Math.ceil(high[1]!); y++) {
+      for (let z = Math.floor(low[2]!); z < Math.ceil(high[2]!); z++) {
         const cell: TurnedBox = {
           centre: [x + 0.5, y + 0.5, z + 0.5].map((value) => value * blockSize) as Vec3,
           half: [blockSize / 2, blockSize / 2, blockSize / 2],
           yaw: 0,
         };
-        if (solid(x, y, z) && boxRelation(cell, piece) === 'penetrating') {
+        if (solid(x, y, z) && boxWithin(cell, piece, margin)) {
           return true;
         }
       }
@@ -99,13 +100,21 @@ export const judgeVehiclePart = (
   const { registry, vehicles } = inventory;
   // What a part is solid with is its pieces, the swing's as the shut part's, as for every body that meets them.
   const part = { vehicleId, fittingId };
-  const hulls = plan.opening
-    ? vehiclePartSwingHulls(registry, vehicles, blockSize, part)
-    : vehiclePartHullsAt(registry, vehicles, blockSize, { ...part, clock: 0 });
-  const body = bodyInTheWay((standing) => bodyOverlapsPieces(standing, hulls, blockSize), player(), others());
+  const shut = (): Swing => {
+    const pieces = vehiclePartHullsAt(registry, vehicles, blockSize, { ...part, clock: 0 });
+    return (meets) => pieces.some((piece) => meets(piece, 0));
+  };
+  const goes = plan.opening ? vehiclePartSweep(registry, vehicles, blockSize, part) : shut();
+  const body = bodyInTheWay(
+    (standing) => goes((piece, margin) => bodyOverlapsPieces(standing, [piece], blockSize, margin)),
+    player(),
+    others(),
+  );
   const met =
     plan.opening &&
-    hulls.some((piece) => touchesSolid(piece, solid, blockSize) || otherBuildOverlaps(piece, vehicleId));
+    goes(
+      (piece, margin) => touchesSolid(piece, solid, blockSize, margin) || otherBuildOverlaps(piece, vehicleId, margin),
+    );
   const blocker = body ?? (met ? 'other' : undefined);
   return blocker ? { ok: false, reason: actionText(registry).vehicleParts.inTheWay[blocker], struck: true } : plan;
 };

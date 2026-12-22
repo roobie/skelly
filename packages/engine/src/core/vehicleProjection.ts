@@ -528,18 +528,50 @@ export const vehiclePartHullsAt = (
   { vehicleId, fittingId, clock }: BuildPart & PartClock,
 ): readonly ConvexPiece[] => swungHulls(rigBuild(registry, vehicles, blockSize, vehicleId), fittingId, [clock]);
 
+/** Whether a piece in world metres comes within `margin` metres of what is asked after. */
+export type PieceMeets = (piece: ConvexPiece, margin: number) => boolean;
+
+/** Whether anything a part and what it carries pass through as it opens meets what `meets` asks after. */
+export type Swing = (meets: PieceMeets) => boolean;
+
+/** Travel in metres between two looks at which a swing that still comes near something is taken to meet it. */
+const SWING_GRAIN = 0.04;
+
 /**
- * The pieces a part and what it carries have as it opens from rest to its stop, looked at as often as
- * `vehiclePartSwing` looks at its cells, so no point of a piece moves more than a grain between two looks.
+ * The swing of a part's pieces from rest to its stop, the build where it is. A stretch of the swing is looked at in its
+ * middle, where no point of a piece is further than half the stretch's travel from anywhere it goes, so pieces that
+ * come no nearer than that pass nothing. A stretch that does come nearer is halved until it is short, so nothing is
+ * missed and a part is refused at most half a grain before its drawn shape would be.
  */
-export const vehiclePartSwingHulls = (
+export const vehiclePartSweep = (
   registry: Registry,
   vehicles: VehicleInstances,
   blockSize: number,
-  part: BuildPart,
-): readonly ConvexPiece[] => {
-  const rig = rigBuild(registry, vehicles, blockSize, part.vehicleId);
-  return swungHulls(rig, part.fittingId, swingClocks(rig, part.fittingId));
+  { vehicleId, fittingId }: BuildPart,
+): Swing => {
+  const rig = rigBuild(registry, vehicles, blockSize, vehicleId);
+  const clocks = swingClocks(rig, fittingId, (index) => heldPiecesOf(rig, index).flatMap(({ vertices }) => vertices));
+  const looks = new Map<number, readonly ConvexPiece[]>();
+  const lookAt = (clock: number): readonly ConvexPiece[] => {
+    let pieces = looks.get(clock);
+    if (!pieces) {
+      pieces = swungHulls(rig, fittingId, [clock]);
+      looks.set(clock, pieces);
+    }
+    return pieces;
+  };
+  const meetsBetween = (meets: PieceMeets, from: number, to: number, travel: number): boolean => {
+    const middle = (from + to) / 2;
+    const margin = travel / 2;
+    if (!lookAt(middle).some((piece) => meets(piece, margin))) {
+      return false;
+    }
+    return (
+      travel <= SWING_GRAIN || meetsBetween(meets, from, middle, margin) || meetsBetween(meets, middle, to, margin)
+    );
+  };
+  // `swingClocks` cuts the swing so that no point travels further than a block between two clocks.
+  return (meets) => clocks.slice(1).some((to, at) => meetsBetween(meets, clocks[at]!, to, rig.blockSize));
 };
 
 /**
@@ -565,25 +597,29 @@ export const vehiclePartSwing = (
   { vehicleId, fittingId }: BuildPart,
 ): readonly Vec3[] => {
   const rig = rigBuild(registry, vehicles, blockSize, vehicleId);
-  return swungCells(rig, fittingId, swingClocks(rig, fittingId));
+  const corners = (index: number): readonly Readonly<Vec3>[] => heldBy(rig, index).flatMap(boxCorners);
+  return swungCells(rig, fittingId, swingClocks(rig, fittingId, corners));
 };
 
-/** The clocks a part's opening is looked at, so no point of it moves more than a grain between two. */
-const swingClocks = (rig: VehicleRig, fittingId: string): readonly number[] => {
+/**
+ * The clocks a part's opening is looked at, so no point `pointsOf` gives of a swung fitting, in the vehicle frame with
+ * the part at rest, moves more than a block between two.
+ */
+const swingClocks = (
+  rig: VehicleRig,
+  fittingId: string,
+  pointsOf: (index: number) => readonly Readonly<Vec3>[],
+): readonly number[] => {
   const motion = rig.placed.find(({ id }) => id === fittingId)?.motion;
   if (!motion) {
     throw new Error(`Vehicle fitting ${fittingId} does not move`);
   }
-  // The swung corners where the motion's stages are given: shut, and without whatever carries the part.
+  // The swung points where the motion's stages are given: shut, and without whatever carries the part.
   const rest = posesOf(rig, heldAt({ fittingId, clock: 0 }));
   const uncarried = invertPose(rest.get(fittingId)!);
   const swung = carriedWith(rig.placed, fittingId);
   const points = rig.placed.flatMap(({ id }, index) =>
-    swung.has(id)
-      ? heldBy(rig, index).flatMap((box) =>
-          boxCorners(box).map((corner) => applyPose(composePoses(uncarried, rest.get(id)!), corner)),
-        )
-      : [],
+    swung.has(id) ? pointsOf(index).map((point) => applyPose(composePoses(uncarried, rest.get(id)!), point)) : [],
   );
   return sweepClocks(motion, points, rig.blockSize);
 };

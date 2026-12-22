@@ -289,8 +289,22 @@ export const boxRelation = (box: TurnedBox, piece: ConvexPiece): Relation => {
   return touching ? 'tangent' : 'penetrating';
 };
 
-/** Whether two pieces strictly overlap, by the faces of each and the edge pairs between them; touching does not. */
-export const piecesOverlap = (a: ConvexPiece, b: ConvexPiece): boolean => {
+/**
+ * Whether a box strictly overlaps a piece, or comes within `margin` metres of it. Near a corner a gap somewhat wider
+ * than the margin still counts, so this never misses what is that near.
+ */
+export const boxWithin = (box: TurnedBox, piece: ConvexPiece, margin: number): boolean =>
+  axesBetween(box, piece).every(({ direction }) => {
+    const [boxLow, boxHigh] = boxInterval(box, direction);
+    const [pieceLow, pieceHigh] = pieceInterval(piece, direction);
+    return Math.min(boxHigh, pieceHigh) - Math.max(boxLow, pieceLow) > CONTACT_EPSILON - margin;
+  });
+
+/**
+ * Whether two pieces strictly overlap, by the faces of each and the edge pairs between them; touching does not. With a
+ * `margin` in metres, coming that near counts too, as `boxWithin` judges it.
+ */
+export const piecesOverlap = (a: ConvexPiece, b: ConvexPiece, margin = 0): boolean => {
   const axes = [
     ...a.planes.map(({ normal }) => normal),
     ...b.planes.map(({ normal }) => normal),
@@ -305,7 +319,7 @@ export const piecesOverlap = (a: ConvexPiece, b: ConvexPiece): boolean => {
   return axes.every((direction) => {
     const [aLow, aHigh] = pieceInterval(a, direction);
     const [bLow, bHigh] = pieceInterval(b, direction);
-    return Math.min(aHigh, bHigh) - Math.max(aLow, bLow) > CONTACT_EPSILON;
+    return Math.min(aHigh, bHigh) - Math.max(aLow, bLow) > CONTACT_EPSILON - margin;
   });
 };
 

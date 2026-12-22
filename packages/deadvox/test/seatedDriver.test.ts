@@ -2,7 +2,7 @@ import { actionText } from '@skelly/engine/input';
 import { claimed } from '@skelly/engine/internal/core/capabilities.ts';
 import { bodyOverlapsBlock, bodyOverlapsVehicles } from '@skelly/engine/internal/core/physics.ts';
 import { VehicleOccupancy } from '@skelly/engine/internal/core/vehicleOccupancy.ts';
-import { vehiclePartSwing, vehiclePartSwingHulls } from '@skelly/engine/internal/core/vehicleProjection.ts';
+import { vehiclePartHullsAt, vehiclePartSwing } from '@skelly/engine/internal/core/vehicleProjection.ts';
 import { Inventory } from '@skelly/engine/inventory';
 import { decodeSave, type SaveSnapshot } from '@skelly/engine/save';
 import { createSession, IDLE, type LeaveOutcome } from '@skelly/engine/session';
@@ -1287,7 +1287,10 @@ describe('beside another vehicle, what a driver and a door meet is its drawn sha
     const { vehicles } = f.session.inventory;
     const outward = outwardOf(f);
     const swing = { vehicleId: f.id, fittingId: SEAT_DOOR };
-    const [outermost] = vehiclePartSwingHulls(registry, vehicles, blockSize, swing)
+    const [outermost] = Array.from({ length: 41 }, (_unused, at) =>
+      vehiclePartHullsAt(registry, vehicles, blockSize, { ...swing, clock: at / 40 }),
+    )
+      .flat()
       .flatMap(({ vertices }) => vertices)
       .toSorted((a, b) => along(outward, b) - along(outward, a));
     const cells = parkBeyond(f, SEAT_OBSTACLES.long, {

@@ -2,7 +2,7 @@
 // shape (`BodyShape`), which terrain and other bodies meet instead of its box. Slopes over the ground meet a
 // body's box, shaped or not.
 
-import { boxRelation, type ConvexPiece, type TurnedBox } from './convexQuery.ts';
+import { boxWithin, type ConvexPiece, type TurnedBox } from './convexQuery.ts';
 import type { Vec3 } from './coords.ts';
 import type { SlopeAt } from './rampGround.ts';
 import { highestRiseOver } from './rampSurface.ts';
@@ -218,15 +218,23 @@ const bodiesOverlap = (body: Body, other: Body, shapeOf: ShapeOf | undefined): b
   return theirs ? theirs.overlapsBox(other.pos, boxMin(body), boxMax(body)) : overlapsBody(body, other);
 };
 
-/** Whether a body's box strictly overlaps any of some convex pieces, which stand in metres where blocks are `blockSize`. */
-export const bodyOverlapsPieces = (body: Body, pieces: readonly ConvexPiece[], blockSize: number): boolean => {
+/**
+ * Whether a body's box strictly overlaps any of some convex pieces, or comes within `margin` metres of one; the pieces
+ * stand in metres where blocks are `blockSize`.
+ */
+export const bodyOverlapsPieces = (
+  body: Body,
+  pieces: readonly ConvexPiece[],
+  blockSize: number,
+  margin = 0,
+): boolean => {
   const [min, max] = [boxMin(body), boxMax(body)];
   const box: TurnedBox = {
     centre: min.map((low, axis) => ((low + max[axis]!) / 2) * blockSize) as Vec3,
     half: min.map((low, axis) => ((max[axis]! - low) / 2) * blockSize) as Vec3,
     yaw: 0,
   };
-  return pieces.some((piece) => boxRelation(box, piece) === 'penetrating');
+  return pieces.some((piece) => boxWithin(box, piece, margin));
 };
 
 /** Whether a body's box strictly overlaps a vehicle's piece, but of the build `except` names; touching is not overlap. */

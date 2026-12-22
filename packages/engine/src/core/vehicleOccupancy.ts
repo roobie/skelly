@@ -248,10 +248,10 @@ export class VehicleOccupancy {
   }
 
   /** Whether a standing build but `except` has a convex piece strictly overlapping `piece`, as a swinging part's. */
-  piecesOverlap(piece: ConvexPiece, except?: number): boolean {
-    return this.standingHulls(piece.bounds.min, piece.bounds.max, except).some((held) =>
-      piecesOverlap(held.piece, piece),
-    );
+  piecesOverlap(piece: ConvexPiece, except?: number, margin = 0): boolean {
+    const low = piece.bounds.min.map((value) => value - margin) as Vec3;
+    const high = piece.bounds.max.map((value) => value + margin) as Vec3;
+    return this.standingHulls(low, high, except).some((held) => piecesOverlap(held.piece, piece, margin));
   }
 
   /**
