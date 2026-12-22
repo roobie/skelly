@@ -90,6 +90,7 @@ export {
 } from './core/rampSurface.ts';
 export {
   type BoxesIn,
+  type BoxSolids,
   faceCell,
   type Obstacles,
   type RayAt,

@@ -32,7 +32,15 @@ local hook = {
   envelope: { min: [0, -1, -1], max: [1, 1, 1] },
   frame: { position: [0, 0, 0], normal: [0, 0, 1], up: [0, 1, 0] },
 };
-local partOf(box) = { kit: { node: 'sewing_kit', massKg: 0.22, centreOfMass: [0, 0, 0], collision: [box] } };
+// A stand-in bakes no convex pieces, and a part is solid only by its pieces, so each box is given as one too.
+local pieceOf(box) = {
+  local at(x, y, z) = [box[x][0], box[y][1], box[z][2]],
+  vertices: [at(x, y, z) for z in ['min', 'max'] for y in ['min', 'max'] for x in ['min', 'max']],
+  faces: [[0, 4, 6, 2], [1, 3, 7, 5], [0, 1, 5, 4], [2, 6, 7, 3], [0, 2, 3, 1], [4, 5, 7, 6]],
+};
+local partOf(box) = {
+  kit: { node: 'sewing_kit', massKg: 0.22, centreOfMass: [0, 0, 0], collision: [box], collisionPieces: [pieceOf(box)] },
+};
 local rackModel = standIn + { id: 'look_rack_model', parts: partOf(peg), stowage: { slots: [hook] } };
 local kitModel = standIn + { id: 'look_kit_model', parts: partOf(kitBox), stowage: { seats: [seat] } };
 

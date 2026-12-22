@@ -1,6 +1,7 @@
 ---
 read_if:
   - you review by eye or by play the classic 4×4 or the military cargo truck
+  - you check how a person stands against a parked vehicle
   - you check a vehicle seat that slides or tips, or the door a seat is entered by
   - you review the military supply depot's yard or the vehicle shed with the cargo truck's wreck
 ---
@@ -13,13 +14,14 @@ takes the nearest build in the named view; see `packages/deadvox/src/debug/index
 It stands with its engine off, so hold the starter before driving
 (`packages/mods/skelly.controls/controls.jsonnet`, "drive.starter").
 
-At noon on a hardstand, facing three builds parked side by side: the classic 4×4, a second 4×4 standing with its
-doors, tailgate halves, a front seat, a seat back and the rear squab open, and the military cargo truck. The military
-supply depot and the vehicle shed stand behind them, with the cargo truck's wreck in the depot's yard and the shed's
-bays. See `layouts.content.ts`.
+At noon on a hardstand, facing builds parked side by side, among them a shut 4×4, a 4×4 standing open to show its
+seats, a saloon and an armoured carrier. The military supply depot and the vehicle shed stand behind them, with the
+cargo truck's wreck in the depot's yard and the shed's bays. See `layouts.content.ts`.
 
 Judge these by eye and by play:
 
+- whether, walking up to the 4×4's side, the saloon and the carrier's sloped front, you stop close against what is
+  drawn, slide along a slanted face, and pass where the shape leaves a gap;
 - whether the rebuilt 4×4 reads right, outside and through its open doors;
 - whether a tap on a front seat slides it and a tap on a seat back or the rear squab tips it, and whether getting in
   still goes by the door, never by a tipped seat;

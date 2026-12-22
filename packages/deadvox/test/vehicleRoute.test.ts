@@ -1,6 +1,6 @@
 import { boundsOf, boxCorners } from '@skelly/engine/internal/core/vehiclePose.ts';
 import { livePartBoxes } from '@skelly/engine/internal/core/vehicleProjection.ts';
-import { openingBlocked } from '@skelly/engine/internal/core/vehicleRoute.ts';
+import { openingBlocked, openingStanding } from '@skelly/engine/internal/core/vehicleRoute.ts';
 import { clearOf } from '@skelly/engine/internal/game/playerSeat.ts';
 import type { Vec3 } from '@skelly/engine/world';
 import type { ModelBox } from '@skelly/thing-core/schema';
@@ -8,6 +8,9 @@ import { describe, expect, it } from 'vitest';
 import { createPlayerBody } from './playerFixture.ts';
 import { scale } from './snapshotTestSupport.ts';
 import { near, panel, parkedFixture, registry } from './stowedKitSupport.ts';
+import { bakeBoxPieces } from './vehicleHullSupport.ts';
+
+bakeBoxPieces(registry);
 
 /** The middle of `box`, a tenth of its size along each axis. */
 const core = ({ min, max }: ModelBox): ModelBox => {
@@ -21,25 +24,33 @@ const blockedAt = (
   box: ModelBox,
   clocks: ReadonlyMap<string, number> = new Map(),
 ): boolean =>
-  openingBlocked(registry, fixture.inventory.vehicles, scale.blockSize, {
-    vehicleId: fixture.id,
-    volume: {
-      origin: [0, 0, 0],
-      axes: [
-        [1, 0, 0],
-        [0, 1, 0],
-        [0, 0, 1],
-      ],
-      box,
-    },
-    clocks,
-    solidExceptVehicle: () => false,
-  });
+  openingBlocked(
+    openingStanding(registry, fixture.inventory.vehicles, scale.blockSize, {
+      vehicleId: fixture.id,
+      volume: {
+        origin: [0, 0, 0],
+        axes: [
+          [1, 0, 0],
+          [0, 1, 0],
+          [0, 0, 1],
+        ],
+        box,
+      },
+      clocks,
+    }),
+    { vehicleId: fixture.id, solid: () => false, otherBuildOverlaps: () => false },
+  );
 
-const doorBounds = (fixture: ReturnType<typeof parkedFixture>, clocks = new Map<string, number>()): ModelBox => {
-  const { corners, boxes } = livePartBoxes(registry, fixture.vehicle(), clocks).get(near.id)!;
-  return boundsOf(corners.slice(0, boxes.length).flat());
+/** The posed vertices of each of a part's own pieces, one for each of its boxes. */
+const posedPieces = (
+  fixture: ReturnType<typeof parkedFixture>,
+  clocks: ReadonlyMap<string, number> = new Map(),
+): (readonly Readonly<Vec3>[])[] => {
+  const { pieces, boxes } = livePartBoxes(registry, fixture.vehicle(), clocks).get(near.id)!;
+  return pieces.slice(0, boxes.length).map(({ vertices }) => vertices);
 };
+
+const doorBounds = (fixture: ReturnType<typeof parkedFixture>): ModelBox => boundsOf(posedPieces(fixture).flat());
 
 describe('an opening volume the build itself may obstruct', () => {
   it('is blocked by the door that stands in it shut, and clear once that door has swung away', () => {
@@ -54,9 +65,8 @@ describe('an opening volume the build itself may obstruct', () => {
   it('is blocked by a part partway along its swing where it stands neither shut nor open', () => {
     const fixture = parkedFixture();
     const halfway = new Map([[near.id, 0.5]]);
-    const { boxes, corners } = livePartBoxes(registry, fixture.vehicle(), halfway).get(near.id)!;
     // The middle of the door's largest box as it stands halfway, small enough to lie within it however it is turned.
-    const middles = corners.slice(0, boxes.length).map((posed) => ({
+    const middles = posedPieces(fixture, halfway).map((posed) => ({
       size: Math.hypot(...[0, 1, 2].map((axis) => posed[7]![axis]! - posed[0]![axis]!)),
       at: [0, 1, 2].map((axis) => posed.reduce((sum, corner) => sum + corner[axis]!, 0) / posed.length) as Vec3,
     }));
@@ -99,9 +109,14 @@ describe('an opening volume the build itself may obstruct', () => {
 
 describe('the way out of a seat', () => {
   const body = createPlayerBody(scale, 0, 1, 0);
-  const box = (from: number, to: number): { min: Vec3; max: Vec3 } => ({ min: [from, 0, -5], max: [to, 4, 5] });
-  const reached = (boxes: { min: Vec3; max: Vec3 }[], limit: number): number[] =>
-    [...clearOf(body, { from: [0, 0, 0], direction: [1, 0, 0] }, boxes, limit)].map(([x]) => x);
+  const box = (from: number, to: number): [number, number][] => [
+    [from, -5],
+    [to, -5],
+    [to, 5],
+    [from, 5],
+  ];
+  const reached = (plans: [number, number][][], limit: number): number[] =>
+    [...clearOf(body, { from: [0, 0, 0], direction: [1, 0, 0] }, plans, limit)].map(([x]) => x);
 
   it('goes no farther out than the limit, so a long obstruction is not stepped past to the ground beyond', () => {
     const obstruction = box(-1, 8);

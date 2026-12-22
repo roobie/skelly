@@ -110,6 +110,7 @@ import { OccluderBoundsView, type VehicleOccluders } from './occluderBounds.ts';
 import {
   type Body,
   type BodyShape,
+  bodyOverlapsVehicles,
   type ClearCells,
   CONTACT_SKIN,
   copyOverlapsTerrain,
@@ -120,6 +121,7 @@ import {
   separateBodyPair,
   stepBody,
   stepBodyHorizontal,
+  vehiclesBetween,
 } from './physics.ts';
 import { proneSearchBody } from './proneBody.ts';
 import { slopeRiseAt } from './rampSurface.ts';
@@ -133,6 +135,7 @@ import { type SolidBricks, testedBricks } from './solidBricks.ts';
 import type { SoundId } from './soundEvents.ts';
 import { humanBodyDimensions } from './spawnClearance.ts';
 import { updateStepOffset } from './stepOffset.ts';
+import type { VehicleSolids } from './vehicleSolids.ts';
 import { type LiquidAt, waterAtFeet } from './water.ts';
 
 export const BACKGROUND_ACTOR_RATE = 2;
@@ -364,6 +367,11 @@ export interface ActorSystemOptions {
   seed?: number;
   /** Whole-cell body blockers. */
   isSolid: SolidAt;
+  /**
+   * The terrain a body walks against, where `isSolid` also fills the cells parked vehicles stand in, which bodies meet
+   * by their convex pieces (`physics.vehicles`) instead. Absent, `isSolid`.
+   */
+  bodySolid?: SolidAt;
   /** Shot and aim blockers; isolated full-cube harnesses can use their body query. */
   rayCells?: RayAt;
   isSoundBlocking?: SolidAt;
@@ -641,13 +649,56 @@ interface JumpObstacleProbe {
   physics: PhysicsParams;
   jumpSpeed: number;
   blockSize: number;
+  vehicles: VehicleSolids | undefined;
 }
 
-const canJumpObstacle = ({ body, direction, isSolid, physics, jumpSpeed, blockSize }: JumpObstacleProbe): boolean => {
+/** How far ahead of a body's middle an obstacle to jump is looked for, in metres. */
+const JUMP_PROBE_METRES = 0.65;
+/** The rise between two tries at clearing a vehicle's piece, in blocks. */
+const JUMP_PROBE_RISE = 0.1;
+
+/**
+ * The least rise from `lowest`, in blocks, at which the body stands clear of vehicle pieces where its front reaches the
+ * probed point, and Infinity where no rise up to `highest` clears them.
+ */
+const riseOverVehicles = (
+  body: Body,
+  direction: Vec3,
+  {
+    vehicles,
+    blockSize,
+    lowest,
+    highest,
+  }: { vehicles: VehicleSolids | undefined; blockSize: number; lowest: number; highest: number },
+): number => {
+  if (!vehicles) {
+    return lowest;
+  }
+  const reach = JUMP_PROBE_METRES / blockSize - body.halfWidth;
+  const [x, y, z] = body.pos;
+  const ahead: Body = { ...body, pos: [x + direction[0] * reach, y, z + direction[2] * reach] };
+  for (let rise = lowest; rise <= highest; rise += JUMP_PROBE_RISE) {
+    ahead.pos[1] = y + rise;
+    if (!bodyOverlapsVehicles(ahead, vehicles)) {
+      return rise;
+    }
+  }
+  return Number.POSITIVE_INFINITY;
+};
+
+const canJumpObstacle = ({
+  body,
+  direction,
+  isSolid,
+  physics,
+  jumpSpeed,
+  blockSize,
+  vehicles,
+}: JumpObstacleProbe): boolean => {
   const maxJumpMetres = (jumpSpeed * jumpSpeed) / (2 * physics.gravity * blockSize);
   const [aheadX, aheadZ] = [
-    body.pos[0] + (direction[0] * 0.65) / blockSize,
-    body.pos[2] + (direction[2] * 0.65) / blockSize,
+    body.pos[0] + (direction[0] * JUMP_PROBE_METRES) / blockSize,
+    body.pos[2] + (direction[2] * JUMP_PROBE_METRES) / blockSize,
   ];
   const [probeX, probeZ] = [Math.floor(aheadX), Math.floor(aheadZ)];
   const footCell = Math.floor(body.pos[1] + 0.01);
@@ -656,12 +707,20 @@ const canJumpObstacle = ({ body, direction, isSolid, physics, jumpSpeed, blockSi
   while (top <= maxTop && isSolid(probeX, top, probeZ)) {
     top += 1;
   }
-  if (top === footCell) {
+  // The terrain's ground is its top block's, raised by any slope on it. The pieces are tried from that height up, since
+  // one clear of the body where it stands may still be in its way over the terrain.
+  const slope = physics.slopes?.(probeX, top, probeZ);
+  const onTerrain = top === footCell ? body.pos[1] : top + (slope ? slopeRiseAt(slope, aheadX, aheadZ) : 0);
+  const overPieces = riseOverVehicles(body, direction, {
+    vehicles,
+    blockSize,
+    lowest: onTerrain - body.pos[1],
+    highest: maxJumpMetres / blockSize,
+  });
+  if (top === footCell && overPieces === 0) {
     return false;
   }
-  // The obstacle's ground is its top block's, raised by any slope on it.
-  const slope = physics.slopes?.(probeX, top, probeZ);
-  const ground = top + (slope ? slopeRiseAt(slope, aheadX, aheadZ) : 0);
+  const ground = body.pos[1] + overPieces;
   const riseMetres = (ground - body.pos[1]) * blockSize;
   if (riseMetres <= physics.stepHeight * blockSize || riseMetres > maxJumpMetres) {
     return false;
@@ -815,6 +874,10 @@ export class ActorSystem {
       // What already stands when the system is built is no change, so a loaded save's waits survive the first sync.
       this.vehicleBoxes.record();
     }
+  }
+
+  private get bodySolid(): SolidAt {
+    return this.options.bodySolid ?? this.options.isSolid;
   }
 
   readonly shapeOf: ShapeOf = (body) =>
@@ -1576,9 +1639,10 @@ export class ActorSystem {
       scratch.actor = actor;
       scratch.pos = actor.body.pos;
       scratch.type = actor.type;
+      this.setProbes();
       const physics = { ...basePhysics, onGroundEntry: this.collectEntry(id) };
       if (!actor.agent) {
-        stepBody(actor.body, dt, isSolid, physics);
+        stepBody(actor.body, dt, this.bodySolid, physics);
         continue;
       }
       this.agent.prepareDecisionRng();
@@ -1599,11 +1663,11 @@ export class ActorSystem {
         stepBodyHorizontal(actor.body, {
           dx: actor.body.vel[0] * dt,
           dz: actor.body.vel[2] * dt,
-          isSolid,
+          isSolid: this.bodySolid,
           params: physics,
         });
       } else {
-        stepBody(actor.body, dt, isSolid, physics);
+        stepBody(actor.body, dt, this.bodySolid, physics);
       }
       const travelled = horizontalDistance(before, actor.body.pos) * blockSize;
       actor.gaitPhase += this.gaitPhaseGain(actor, travelled);
@@ -1620,7 +1684,7 @@ export class ActorSystem {
     actor.pounceSimSeconds = undefined;
     actor.body.vel[0] = 0;
     actor.body.vel[2] = 0;
-    stepBody(actor.body, dt, this.options.isSolid, { ...this.options.physics, obstacles: [], shapeOf: this.shapeOf });
+    stepBody(actor.body, dt, this.bodySolid, { ...this.options.physics, obstacles: [], shapeOf: this.shapeOf });
   }
 
   private updateActorTimers(): void {
@@ -1787,9 +1851,17 @@ export class ActorSystem {
     actor.horizontalSpeed = scratch.desiredSpeed;
   }
 
+  /** Point this actor's looks along its way at what its movement meets. */
+  private setProbes(): void {
+    const scratch = this.tickScratch;
+    const exact = this.shapeOf(scratch.actor.body) !== undefined;
+    scratch.probeSolid = exact ? scratch.isSolid : this.bodySolid;
+    scratch.probeVehicles = exact ? undefined : this.options.physics.vehicles;
+  }
+
   private stepActorBody(): void {
     const scratch = this.tickScratch;
-    const { actor, direction, blockSize, dt, isSolid, player, aimDirection } = scratch;
+    const { actor, direction, blockSize, dt, probeSolid, probeVehicles, player, aimDirection } = scratch;
     actor.body.vel[0] = (direction[0] * actor.horizontalSpeed) / blockSize;
     actor.body.vel[2] = (direction[2] * actor.horizontalSpeed) / blockSize;
     scratch.jumpAttempted =
@@ -1800,7 +1872,8 @@ export class ActorSystem {
       canJumpObstacle({
         body: actor.body,
         direction,
-        isSolid,
+        isSolid: probeSolid,
+        vehicles: probeVehicles,
         physics: this.options.physics,
         jumpSpeed: actor.type.jumpMetresPerSimSecond,
         blockSize,
@@ -1814,7 +1887,7 @@ export class ActorSystem {
     const clear: ClearCells = new Map();
     if (!this.restsStill(actor)) {
       const obstacles = playerObstacles(player);
-      stepBody(actor.body, dt, isSolid, {
+      stepBody(actor.body, dt, this.bodySolid, {
         ...this.options.physics,
         onGroundEntry: this.collectEntry(scratch.id),
         stepHeight: this.options.physics.stepHeight + CONTACT_SKIN * 2,
@@ -1838,17 +1911,22 @@ export class ActorSystem {
 
   /**
    * Whether a wall stands just ahead along `aim`. A box-sized body moves its box as far ahead and tests
-   * whether it meets terrain: a ray from its centre misses the block corner its body catches, so it would
-   * grind against that corner without ever registering the contact. A fused mass's flesh reaches metres past
+   * whether it meets terrain or a vehicle: a ray from its centre misses the block corner its body catches, so it
+   * would grind against that corner without ever registering the contact. A fused mass's flesh reaches metres past
    * its centre, so its shape is moved as far ahead instead.
    */
   private wallAhead(aim: Vec3, clear: ClearCells): boolean {
-    const { actor, isSolid } = this.tickScratch;
-    const shape = this.shapeOf(actor.body) ?? this.options.physics.terrainShapeOf?.(actor.body);
-    if (shape) {
-      return this.fleshMeets(shape, aim);
+    const { actor, probeSolid, probeVehicles } = this.tickScratch;
+    const exact = this.shapeOf(actor.body);
+    if (exact) {
+      return this.fleshMeets(exact, aim);
     }
-    return copyOverlapsTerrain(this.bodyAhead(aim), isSolid, clear, actor.body);
+    const ahead = this.bodyAhead(aim);
+    const passage = this.options.physics.terrainShapeOf?.(actor.body);
+    return (
+      (passage ? this.fleshMeets(passage, aim) : copyOverlapsTerrain(ahead, probeSolid, clear, actor.body)) ||
+      vehiclesBetween({ ...actor.body, pos: this.tickScratch.beforeStep }, ahead, probeVehicles)
+    );
   }
 
   /** The actor's box at its tick start, moved the obstacle lookahead along `aim`. */
@@ -2068,8 +2146,9 @@ export class ActorSystem {
   }
 
   private separateActorBodies(entries: readonly (readonly [EntityId, Actor])[], dt: number, player: PlayerSense): void {
-    const { blockSize, isSolid } = this.tickScratch;
-    const { shapeOf } = this;
+    const { blockSize } = this.tickScratch;
+    const { shapeOf, bodySolid: isSolid } = this;
+    const { terrainShapeOf, vehicles } = this.options.physics;
     const observers = new Map<Body, (() => void) | undefined>();
     if (this.options.onGroundEntry) {
       for (const [id, actor] of entries) {
@@ -2094,7 +2173,8 @@ export class ActorSystem {
       blockSize,
       obstacles: playerObstacles(player),
       shapeOf,
-      terrainShapeOf: this.options.physics.terrainShapeOf,
+      terrainShapeOf,
+      vehicles,
     });
     const [playerBody] = playerObstacles(player);
     if (!playerBody) {
@@ -2110,7 +2190,8 @@ export class ActorSystem {
           isSolid,
           blockSize,
           shapeOf,
-          terrainShapeOf: this.options.physics.terrainShapeOf,
+          terrainShapeOf,
+          vehicles,
         });
       }
     }
@@ -2230,7 +2311,7 @@ export class ActorSystem {
       scratch.pos = actor.body.pos;
       scratch.type = actor.type;
       if (!actor.agent) {
-        stepBody(actor.body, dt, isSolid, {
+        stepBody(actor.body, dt, this.bodySolid, {
           ...this.options.physics,
           onGroundEntry: this.collectEntry(id),
           obstacles: playerObstacles(player),
@@ -2240,6 +2321,7 @@ export class ActorSystem {
         this.finishActorTick();
         continue;
       }
+      this.setProbes();
       this.agent.prepareActiveMovement();
       this.agent.checkInvestigationArrival();
 
@@ -2583,7 +2665,7 @@ export class ActorSystem {
         const [, before] = record.body.pos;
         record.body.vel[0] = 0;
         record.body.vel[2] = 0;
-        stepBody(record.body, dt, this.options.isSolid, {
+        stepBody(record.body, dt, this.bodySolid, {
           ...this.options.physics,
           obstacles: [],
           shapeOf: this.shapeOf,

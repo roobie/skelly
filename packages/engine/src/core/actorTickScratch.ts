@@ -8,6 +8,7 @@ import type { LightSpot } from './lightMemory.ts';
 import type { Rng } from './random.ts';
 import type { RayAt, SolidAt } from './raycast.ts';
 import type { ActorDef } from './schema.ts';
+import type { VehicleSolids } from './vehicleSolids.ts';
 
 // Phases share this scratch to avoid per-actor allocation; it lives apart from body primitives so their
 // imports do not carry decision contracts. Write each per-actor field before its first read.
@@ -20,6 +21,12 @@ export interface ActorTickScratch {
   dayState: DayPhaseState;
   blockSize: number;
   isSolid: SolidAt;
+  /**
+   * What a look along the actor's way asks, as its movement does: terrain cells and vehicles' pieces, or for a body
+   * with an exact shape the cells vehicles fill and no pieces.
+   */
+  probeSolid: SolidAt;
+  probeVehicles: VehicleSolids | undefined;
   isOpaque: SolidAt;
   sightCells: RayAt;
   groundedAtTickStart: Map<Actor, boolean>;
@@ -64,6 +71,8 @@ export const createActorTickScratch = (): ActorTickScratch => ({
   dayState: undefined as unknown as DayPhaseState,
   blockSize: 0,
   isSolid: undefined as unknown as SolidAt,
+  probeSolid: undefined as unknown as SolidAt,
+  probeVehicles: undefined,
   isOpaque: undefined as unknown as SolidAt,
   sightCells: undefined as unknown as RayAt,
   groundedAtTickStart: undefined as unknown as Map<Actor, boolean>,
