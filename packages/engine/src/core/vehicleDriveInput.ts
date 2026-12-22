@@ -32,10 +32,6 @@ export const IDLE_INPUT: DriveInput = { throttle: 0, brake: 0, steer: 0, handbra
 /** A wheel turned neither way. */
 export const STRAIGHT_AHEAD: WheelHeading = { sin: 0, cos: 1 };
 
-/** Whether the driver asks nothing of the car, so a car at rest may sleep and a model may hold it. */
-export const isIdle = (input: DriveInput): boolean =>
-  input.throttle === 0 && input.brake === 0 && !input.handbrake && !input.starter;
-
 /** Where a contact model put one wheel this step and how it met the ground, for drawing and sounding it; indexed like the wheels it was given. */
 export interface WheelPose {
   /**

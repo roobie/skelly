@@ -39,7 +39,7 @@ const REST_SIM_SECONDS: SimSeconds = simSeconds(1);
 
 /** Plain data, so a save can hold it. */
 export interface RestState {
-  /** Where the car last strayed to or was asked to start, which is where it parks. */
+  /** Where the car last strayed to or was asked to start, which the slack is measured from. */
   readonly at: BodyPose;
   /** How many steps it has since kept within the slack around there, unasked. */
   readonly steps: number;
@@ -62,14 +62,12 @@ const held = ({ position, rotation }: BodyPose): BodyPose => ({
 });
 
 /**
- * The rest state after `steps` more steps have left the car at `pose`. `asked` is whether the driver asked anything of
- * it during them (`asksToStart`). No state means the car has only just been put there.
+ * The rest state after one physics step has left the car at `pose`. `asked` is whether the driver asked anything of it
+ * on that step (`asksToStart`). No state means the car has only just been put there.
  */
-export const restStep = (state: RestState | undefined, pose: BodyPose, asked: boolean, steps: number): RestState =>
-  !state || asked || strayed(state.at, pose)
-    ? { at: held(pose), steps: 0 }
-    : { at: state.at, steps: state.steps + steps };
+export const restStep = (state: RestState | undefined, pose: BodyPose, asked: boolean): RestState =>
+  !state || asked || strayed(state.at, pose) ? { at: held(pose), steps: 0 } : { at: state.at, steps: state.steps + 1 };
 
-/** Whether the car has come to rest, at `state.at`. */
+/** Whether the car has come to rest. It parks at its pose of the step on which this first holds. */
 export const atRest = ({ steps }: RestState, stepSimSeconds: number): boolean =>
   steps >= Math.round(REST_SIM_SECONDS / stepSimSeconds);

@@ -8,7 +8,7 @@ export {
   rollingRadius,
 } from './core/vehicleBlueprint.ts';
 export { brakesOf, brakeTorque, type WheelBrake } from './core/vehicleBrakes.ts';
-export { type DriveInput, IDLE_INPUT, isIdle, STRAIGHT_AHEAD, type WheelPose } from './core/vehicleDriveInput.ts';
+export { type DriveInput, IDLE_INPUT, STRAIGHT_AHEAD, type WheelPose } from './core/vehicleDriveInput.ts';
 export {
   couplingsOf,
   type DriveDemand,

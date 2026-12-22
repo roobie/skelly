@@ -21,28 +21,29 @@ import { type CarPose, STEP_SECONDS } from './spikeWorld.ts';
  */
 export class CarRest {
   private state: RestState | undefined;
-  private asked = false;
+  /** The car's pose on the step it came to rest, while it stays at rest. */
+  private parkedAt: CarPose | undefined;
   private handbrakeOn = false;
 
   /** Forgets where the car rested; call when the car is put down afresh. */
   clear(): void {
     this.state = undefined;
-    this.asked = false;
+    this.parkedAt = undefined;
     this.handbrakeOn = false;
   }
 
-  /** Hears one step's input, since a press asked on one step would be gone by the time the frame's steps are read. */
-  hear(input: DriveInput, car: Pick<CarModel, 'wheels'>): void {
-    this.asked ||= asksToStart(input, { handbrakeOn: this.handbrakeOn, steersByTracks: steersByTracks(car) });
+  /** Takes one physics step: what the driver asked on it, and the pose it left `car` at. */
+  step(input: DriveInput, car: Pick<CarModel, 'wheels'>, pose: CarPose): void {
+    const asked = asksToStart(input, { handbrakeOn: this.handbrakeOn, steersByTracks: steersByTracks(car) });
     this.handbrakeOn = input.handbrake;
+    this.state = restStep(this.state, pose, asked);
+    this.parkedAt = atRest(this.state, STEP_SECONDS) ? (this.parkedAt ?? pose) : undefined;
   }
 
-  /** How the build parked at `parked` is carried once `steps` more steps have left its car at `pose`. */
-  carried(parked: ParkedPlacement, pose: CarPose, steps: number): CarriedVehicle {
-    this.state = restStep(this.state, pose, this.asked, steps);
-    this.asked = false;
-    return atRest(this.state, STEP_SECONDS)
-      ? { pose: carriedPose(parked, this.state.at), moving: false }
+  /** How the build parked at `parked` is carried with its car at `pose`. */
+  carried(parked: ParkedPlacement, pose: CarPose): CarriedVehicle {
+    return this.parkedAt
+      ? { pose: carriedPose(parked, this.parkedAt), moving: false }
       : { pose: carriedPose(parked, pose), moving: true };
   }
 }

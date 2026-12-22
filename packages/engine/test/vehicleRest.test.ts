@@ -23,7 +23,7 @@ const run = (state: RestState | undefined, pose: (step: number) => BodyPose, fro
   let next = state;
   const rested: boolean[] = [];
   for (let step = from; step < from + count; step++) {
-    next = restStep(next, pose(step), false, 1);
+    next = restStep(next, pose(step), false);
     rested.push(atRest(next, STEP_SIM_SECONDS));
   }
   return { state: next!, rested };
@@ -73,7 +73,7 @@ describe('what asks a vehicle to start', () => {
   it.each(asks)('%s starts a car at rest', (_name, input, controls) => {
     const rested = run(undefined, () => poseAt(0), 0, 2 * STEPS_PER_SECOND).state;
 
-    const started = restStep(rested, poseAt(0), asksToStart(input, controls), 1);
+    const started = restStep(rested, poseAt(0), asksToStart(input, controls));
 
     expect(atRest(rested, STEP_SIM_SECONDS)).toBe(true);
     expect(atRest(started, STEP_SIM_SECONDS)).toBe(false);

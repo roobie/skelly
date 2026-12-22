@@ -190,6 +190,9 @@ export class SpikeWorld {
   /** Runs before each step that moves a car, so the driver's input changes on simulation steps, not drawn frames. */
   beforeStep: (() => void) | undefined;
 
+  /** Runs after each step that moves a car, for what counts in simulation steps where the car has got to. */
+  afterStep: (() => void) | undefined;
+
   /** Told after each step that moves a car, with what it cost; the perf recording listens here. */
   onStepTiming: ((timing: StepTiming) => void) | undefined;
 
@@ -423,6 +426,7 @@ export class SpikeWorld {
       this.solverRealMs.shift();
     }
     this.onStepTiming?.({ solverRealMs, contactRealMs: solverStarted - contactStarted });
+    this.afterStep?.();
     return update !== undefined;
   }
 

@@ -1,5 +1,5 @@
 import { clamp } from './boneMath.ts';
-import { type DriveInput, isIdle } from './vehicleDriveInput.ts';
+import type { DriveInput } from './vehicleDriveInput.ts';
 import type { DriveDemand, DriveReading, Powertrain } from './vehicleDriveline.ts';
 
 /** What the drive needs to know of one wheel to say how hard it is driven. */
@@ -95,10 +95,12 @@ export const tracksAsBody = (input: DriveInput, astern: boolean): { readonly ahe
 };
 
 /**
- * Whether the driver asks nothing of this build, so one at rest may sleep and a model may hold it. Steering a road
- * car that stands still only turns its wheels; on a build that steers by its tracks the steer alone drives them.
+ * When a contact model may hold a standing build or let its body sleep: with no pedal, handbrake or starter at work.
+ * A shift or a change of range does not count, as `passCommands` takes those on a held or sleeping body too. Steering
+ * a road car that stands still only turns its wheels; on a build that steers by its tracks the steer alone drives them.
  */
 export const idleFor = (car: Wheels): ((input: DriveInput) => boolean) => {
   const byTracks = steersByTracks(car);
-  return (input) => isIdle(input) && !(byTracks && input.steer !== 0);
+  return ({ throttle, brake, steer, handbrake, starter }) =>
+    throttle === 0 && brake === 0 && !handbrake && !starter && !(byTracks && steer !== 0);
 };

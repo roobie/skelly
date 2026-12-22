@@ -240,11 +240,11 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
     }
   };
 
-  /** Hands the simulation `car`'s build where `steps` more steps have left the car in `spike`. */
-  const carry = (spike: SpikeWorld, car: TakenCar, steps: number): void => {
+  /** Hands the simulation `car`'s build where the car is in `spike`, or where it came to rest. */
+  const carry = (spike: SpikeWorld, car: TakenCar): void => {
     const pose = spike.carPose();
     if (pose) {
-      carryBuild(car.id, rest.carried(car.parked, pose, steps));
+      carryBuild(car.id, rest.carried(car.parked, pose));
     }
   };
 
@@ -290,7 +290,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
   /** What follows the car starts over from wherever the car has been set down, the simulation's build with it. */
   const followAfresh = (spike: SpikeWorld, car: TakenCar): void => {
     rest.clear();
-    carry(spike, car, 0);
+    carry(spike, car);
     trail.clear();
     controls.reset();
     camera.snap();
@@ -349,11 +349,14 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
         trail.record(pose);
       }
       spike.driveInput = nextInput(spike);
-      if (taken) {
-        rest.hear(spike.driveInput, taken.model);
-      }
       if (recorder.kind === 'recording') {
         recorder.steps.push(spike.driveInput);
+      }
+    };
+    spike.afterStep = () => {
+      const pose = spike.carPose();
+      if (taken && pose) {
+        rest.step(spike.driveInput, taken.model, pose);
       }
     };
     return spike;
@@ -771,7 +774,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       perf?.begin(startedRealMs);
       const steps = world.advance(hooks.sim.time);
       if (taken && steps > 0) {
-        carry(world, taken, steps);
+        carry(world, taken);
       }
       if (taken && source) {
         draw(world, taken, simSeconds);
