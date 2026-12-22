@@ -63,6 +63,7 @@ export {
   yawForFacing,
 } from './core/vehicleProjection.ts';
 export { completeVehicleRemoval } from './core/vehicleRemoval.ts';
+export { resistanceOf } from './core/vehicleResistance.ts';
 export { asksToStart, atRest, type RestState, restStep, type StandingControls } from './core/vehicleRest.ts';
 export { type SeatRoute, seatRoute } from './core/vehicleRoute.ts';
 export { driverSeatOf, type SeatPlace, type VehicleSeat } from './core/vehicleSeat.ts';

@@ -1,3 +1,4 @@
+import { tractionWorldOf } from '@skelly/engine/internal/core/vehicleResistance.ts';
 import type { CarModel } from '@skelly/engine/vehicles';
 import {
   type DriveInput,
@@ -8,7 +9,6 @@ import {
   tractionOf,
 } from '@skelly/engine/vehicles';
 import { CONTACT_MODELS } from '../src/debug/driveSpike/contactModels.ts';
-import { tractionWorldOf } from '../src/debug/driveSpike/driveline.ts';
 import { SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
 import { api, FLAT, GRAVITY, settleInLow, sourceOf } from './driveSpikeSupport.ts';
 

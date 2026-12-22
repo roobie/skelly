@@ -1,4 +1,7 @@
-import type { CarModel, TractionWorld } from '@skelly/engine/vehicles';
+/** What holds a moving build back besides its brakes: the air and its tyres' rolling. */
+
+import type { CarModel } from './vehicleCarModel.ts';
+import type { TractionWorld } from './vehicleTraction.ts';
 
 /**
  * One body shape for every build, since no build states its own: a big car is held back more by the air than a small one.
@@ -21,7 +24,7 @@ export const tractionWorldOf = (gravity: number): TractionWorld => ({
 });
 
 /** How a build is held back, as accelerations of the whole car. */
-export interface Driveline {
+export interface Resistance {
   /** The air's pull against a car moving at `speed`, whichever way it points. */
   readonly dragDecel: (speed: number) => number;
   /** The tyres' pull on a car that carries its whole weight on the ground. */
@@ -35,7 +38,7 @@ const span = (boxes: CarModel['boxes'], axis: 0 | 1): number =>
  * What holds the car back; the top speed is where the engine's pull meets it. Plain arithmetic only, since the contact
  * models call it on every step and must give the same bits in every engine.
  */
-export const drivelineOf = ({ massKg, boxes }: Pick<CarModel, 'massKg' | 'boxes'>, gravity: number): Driveline => {
+export const resistanceOf = ({ massKg, boxes }: Pick<CarModel, 'massKg' | 'boxes'>, gravity: number): Resistance => {
   const frontalArea = span(boxes, 0) * span(boxes, 1);
   const dragPerSquareSpeed = (RESISTANCE.airDensity * RESISTANCE.dragCoefficient * frontalArea) / (2 * massKg);
   return {

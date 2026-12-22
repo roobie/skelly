@@ -9,6 +9,7 @@ import {
   IDLE_INPUT,
   NEUTRAL_GEAR,
   REVERSE_GEAR,
+  resistanceOf,
   staticLoadShares,
   steeringOf,
   type WheelBrake,
@@ -22,7 +23,6 @@ import { ARCADE_TUNING } from '../src/debug/driveSpike/arcadeModel.ts';
 import { type ContactContext, MAX_STEER_RADIANS } from '../src/debug/driveSpike/contactModel.ts';
 import { CONTACT_MODELS, type ContactModelName } from '../src/debug/driveSpike/contactModels.ts';
 import { PARKED_INPUT } from '../src/debug/driveSpike/driveInput.ts';
-import { drivelineOf } from '../src/debug/driveSpike/driveline.ts';
 import { type CarPose, SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
 import type { TerrainSource } from '../src/debug/driveSpike/terrainSurfaces.ts';
 import { FORWARD, LEFT } from '../src/debug/driveSpike/vehicleFrame.ts';
@@ -897,7 +897,7 @@ describe('a raycast tracked build under full throttle', () => {
     // wheels that each spun on their own would spin away where pulling unloads them, and the build would gain less than
     // the drive its spin then leaves.
     expect(spinning, 'every wheel on the ground rolls with the build').toBeLessThan(0.2);
-    const pulled = gained / movingShare(TRACKED) + drivelineOf(TRACKED.model, GRAVITY).rollingDecel * pullSeconds;
+    const pulled = gained / movingShare(TRACKED) + resistanceOf(TRACKED.model, GRAVITY).rollingDecel * pullSeconds;
     expect(pulled).toBeGreaterThan(driven * 0.95);
     expect(pulled).toBeLessThan(driven * 1.05);
   });

@@ -18,6 +18,7 @@ import {
   NO_CREEP,
   passCommands,
   readingNow,
+  resistanceOf,
   restingLoadShares,
   steeringOf,
   type TyreCreep,
@@ -36,7 +37,6 @@ import {
 } from '@skelly/engine/vehicles';
 import { MathUtils, Quaternion, Vector3 } from 'three';
 import { type ContactContext, type ContactModel, MAX_STEER_RADIANS, stateOfModel } from './contactModel.ts';
-import { drivelineOf } from './driveline.ts';
 import { LEFT, UP } from './vehicleFrame.ts';
 
 const { clamp } = MathUtils;
@@ -168,7 +168,7 @@ interface BodyFrame {
  */
 export const createRaycastModel = ({ api, world, body, car, gravity, powertrain }: ContactContext): ContactModel => {
   const shares = restingLoadShares(car.wheels, car.centreOfMass);
-  const driveline = drivelineOf(car, gravity);
+  const resistance = resistanceOf(car, gravity);
   const coupled =
     car.drive &&
     couplingsOf(
@@ -529,7 +529,7 @@ export const createRaycastModel = ({ api, world, body, car, gravity, powertrain 
    */
   const wheelTorques = (input: DriveInput, index: number, drive = torques[index] ?? 0): WheelTorques => {
     // Rolling resistance is a deceleration: a force on the car's whole weight at this wheel's share, held at the rim.
-    const rolling = driveline.rollingDecel * shares[index]! * car.massKg * radii[index]!;
+    const rolling = resistance.rollingDecel * shares[index]! * car.massKg * radii[index]!;
     return { drive, held: rolling + brakeTorque(car.brakes[index]!, input.brake, input.handbrake) };
   };
 
@@ -664,7 +664,7 @@ export const createRaycastModel = ({ api, world, body, car, gravity, powertrain 
     const velocity = new Vector3().copy(body.linvel());
     const speed = velocity.length();
     if (speed > 0) {
-      const slowed = driveline.dragDecel(speed) * car.massKg * world.timestep;
+      const slowed = resistance.dragDecel(speed) * car.massKg * world.timestep;
       body.applyImpulse(velocity.multiplyScalar(-slowed / speed), false);
     }
   };
