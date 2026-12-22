@@ -483,8 +483,8 @@ describe('crowd wear', () => {
     expect(Math.max(...radii!.map((r, i) => Math.abs(r - again![i]!)))).toBeLessThan(wrap.clearance / 10);
   });
 
-  // A brute's shoulders and a runner's hips are where cloth that is cut too coarsely, or wraps a profile that leaves
-  // voxels uncovered, first sinks.
+  // Either body alone catches both faults: cloth left uncut along the rays sinks into its jacket's trunk, and cloth on
+  // a profile left uncovered into a brute's shoulders and a runner's hips.
   it('keeps every flat face of outer cloth outside the voxels of the bones it wraps', async () => {
     const figures = stackActorFigureFiles(base);
     const items = ['jacket', 'jeans'];
