@@ -3,6 +3,7 @@ read_if:
   - you review by eye or by play the classic 4×4 or the military cargo truck
   - you check how a person stands against a parked vehicle
   - you check a vehicle seat that slides or tips, or the door a seat is entered by
+  - you try swapping a wheel between parked cars
   - you review the military supply depot's yard or the vehicle shed with the cargo truck's wreck
 ---
 
@@ -15,8 +16,17 @@ It stands with its engine off, so hold the starter before driving
 (`packages/mods/skelly.controls/controls.jsonnet`, "drive.starter").
 
 At noon on a hardstand, facing builds parked side by side, among them a shut 4×4, a 4×4 standing open to show its
-seats, a saloon and an armoured carrier. The military supply depot and the vehicle shed stand behind them, with the
-cargo truck's wreck in the depot's yard and the shed's bays. See `layouts.content.ts`.
+seats, a saloon, a hatchback with badly worn wheels beside it, and an armoured carrier. A wrench lies on the ground
+between the saloon and the hatchback. The military supply depot and the vehicle shed stand behind them, with the cargo
+truck's wreck in the depot's yard and the shed's bays. See `layouts.content.ts`.
+
+Try the wheels:
+
+- Swap a wheel between the saloon and the hatchback. Inspect a car, choose a wheel and take it off; it lands at your
+  feet. Then inspect the other car and fit it at the empty wheel. The worn wheel is the hatchback's.
+- On a 4×4, take a wheel off, take the spare from the carrier into your hand, and fit it.
+
+The wrench has to be within reach while you work, so take it with you to the 4×4.
 
 Judge these by eye and by play:
 
