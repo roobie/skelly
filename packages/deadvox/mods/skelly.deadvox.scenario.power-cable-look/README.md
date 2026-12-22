@@ -20,8 +20,8 @@ floodlights and a wrench lie on the pad's open floor, with a filler pile at its 
    grid, which has no source, so it reads no power.
 2. Cable: hold the cable, aim at the plant module and hold use until its plug is in. Walk to the near shed with the
    cable in hand, aim at its lamp and hold use again. The shed's lamps light, the moved lamp among them.
-3. Too short: hold the interaction key on either plug to unplug it, which puts the cable in your hand with the other
-   end still in. Walk toward the far shed: the lead pulls out before you reach its lamp.
+3. Too short: aim at either plug, hold the interaction key, pull to Unplug and let go, which puts the cable in your
+   hand with the other end still in. Walk toward the far shed: the lead pulls out before you reach its lamp.
    Plug both ends in again, at the plant module and the near shed's lamp.
 4. Moved end: with the cable laid to the near shed, lift the shed lamp the cable is connected to: the shed goes
    dark. Set it back where it stood: the shed lights again.
