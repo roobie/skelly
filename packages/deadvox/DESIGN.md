@@ -2555,7 +2555,8 @@ Measuring a body and splitting a garment are too slow for one frame, so a play f
 spends only a small share of its time on them; the loading screen finishes the actors
 already there. Meanwhile a garment never goes missing, since a body seen bare for even
 one frame reads as a glitch: a new wearer draws its plain box fit, which needs no
-measuring, and a part whose look changes keeps its old look until the new one is wrapped.
+measuring, from the frame its models arrive, since until then it has nothing to draw;
+and a part whose look changes keeps its old look until the new one is wrapped.
 See `packages/presentation/src/render/crowdWorn.ts`, `redress`.
 Cloth may stand off where a chain tapers, at hems and necklines, until #2680: the body
 profile takes the widest skin around each node so that wrapped vertices stand clear of

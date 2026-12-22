@@ -83,7 +83,7 @@ interface Batch {
 type Drawn = ReturnType<typeof wornEntries>[number];
 /**
  * A part to draw, with its finished fit, or without one while its wrap is still being worked out or, when `loading`,
- * while its models are.
+ * while its models load.
  */
 interface Part {
   readonly place: string;
