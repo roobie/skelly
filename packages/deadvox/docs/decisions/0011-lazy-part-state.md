@@ -27,8 +27,8 @@ part's condition from that seed; store a part only when a simulation action move
 away from the computed state, through removal, fitting, replacement or damage. This
 makes exploration cheap without losing the consequences of interaction.
 
-A vehicle is stored whole once a simulation action moves any of its parts away from what
-its blueprint builds, and as its blueprint and inputs until then. Its parts depend on each
+A vehicle is stored whole while any of its parts differs from what its blueprint and
+inputs build, or moves, and otherwise as its blueprint and inputs. Its parts depend on each
 other's order, support and identity, so storing single parts would need merge rules that
 could silently load a different car.
 
