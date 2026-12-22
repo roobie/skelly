@@ -21,6 +21,8 @@ import {
   MANIFEST_PATH,
   modelFileIssues,
   modelPresentationAssetIssues,
+  type ParsedFiles,
+  parsedFiles,
   type Registry,
   requiredContentIssues,
   soundFileIssues,
@@ -41,9 +43,38 @@ import { controlIssues } from './controlIssues.ts';
 
 const CATALOGUE = 'src/config/bundled-mods.json';
 
+/**
+ * What the selections of one run share. Every opt-in loads the defaults, so a document is read and parsed once, and a
+ * check is computed again only where a selection changed what it reads. Nothing outlives the run: a cache on disk
+ * could let an unvalidated bundle through.
+ */
+interface SharedChecks {
+  readonly reuse: AuthoringReuse;
+  readonly parsed: ParsedFiles;
+  /** JSON documents by path, and models' embedded JSON by file. */
+  readonly documents: Map<string, unknown>;
+  readonly models: Map<string, unknown>;
+}
+
+const sharedChecks = (): SharedChecks => ({
+  reuse: authoringReuse(),
+  parsed: parsedFiles(),
+  documents: new Map(),
+  models: new Map(),
+});
+
+/** What `read` found under this key before; a read that throws is tried again. */
+const once = (known: Map<string, unknown>, key: string, read: () => unknown): unknown => {
+  if (!known.has(key)) {
+    known.set(key, read());
+  }
+  return known.get(key);
+};
+
 const presentationAssetIssues = (
   registry: Registry,
   packFile: (contentFile: string, file: string) => string,
+  models: Map<string, unknown>,
 ): ContentIssue[] =>
   [...registry.models.values()].flatMap((model) => {
     const origin = registry.modelOrigins.get(model.id)!;
@@ -53,9 +84,11 @@ const presentationAssetIssues = (
     }
     let messages: string[];
     try {
-      const bytes = readFileSync(file);
-      const asset = JSON.parse(bytes.toString('utf8', 20, 20 + bytes.readUInt32LE(12)));
-      messages = modelPresentationAssetIssues(model, asset);
+      const asset = once(models, file, () => {
+        const bytes = readFileSync(file);
+        return JSON.parse(bytes.toString('utf8', 20, 20 + bytes.readUInt32LE(12)));
+      });
+      messages = modelPresentationAssetIssues(model, asset as Parameters<typeof modelPresentationAssetIssues>[1]);
     } catch (error) {
       messages = [`cannot read model presentation: ${error instanceof Error ? error.message : String(error)}`];
     }
@@ -201,15 +234,16 @@ interface SelectionCheck {
   readonly write: (line: string) => void;
   /** Starts whose reports an earlier check wrote. */
   readonly described: ReadonlySet<string>;
-  /** Checks the run's other selections computed, reused where this one reads alike. */
-  readonly reuse: AuthoringReuse;
+  /** What the run's other selections read and computed. */
+  readonly shared: SharedChecks;
 }
 
 /** Every CLI rule over one pack selection and the named fragments. */
 const checkSelection = (
   root: string,
-  { packs, fragments, write, described, reuse }: SelectionCheck,
+  { packs, fragments, write, described, shared }: SelectionCheck,
 ): SelectionReport => {
+  const { reuse, parsed, documents, models } = shared;
   const admitted = admitPacks(packs.map((pack) => ({ ...pack, source: join('src/product', pack.source) })));
   const base = admitted.sources.map(({ source }) => source);
   const isManifest = (f: string) => basename(f) === 'manifest.json';
@@ -256,7 +290,8 @@ const checkSelection = (
   const unreadable: string[] = [];
   const read = (source: string): unknown => {
     try {
-      return JSON.parse(readFileSync(resolve(root, source), 'utf8')) as unknown;
+      const path = resolve(root, source);
+      return once(documents, path, () => JSON.parse(readFileSync(path, 'utf8')));
     } catch (e) {
       unreadable.push(`FAIL  ${source}: ${e instanceof Error ? e.message : String(e)}`);
       return undefined;
@@ -269,7 +304,7 @@ const checkSelection = (
       sources.push({ source, data });
     }
   }
-  const { registry, issues, origins } = buildRegistry(sources, { reuse });
+  const { registry, issues, origins } = buildRegistry(sources, { reuse, parsed });
   issues.unshift(...admitted.issues, ...packStartIssues(admitted.packs, registry));
   issues.push(...playableStartIssues(registry, admitted.packs, write, described));
   issues.push(
@@ -281,7 +316,7 @@ const checkSelection = (
   if (catalogue !== undefined) {
     issues.push(...bundledModCatalogueIssues(catalogue).map((message) => ({ source: CATALOGUE, path: '', message })));
   }
-  issues.push(...presentationAssetIssues(registry, packFile));
+  issues.push(...presentationAssetIssues(registry, packFile, models));
   const declared = {
     read: declaredFileReader(root, admitted.packs, packs),
     ownerOf: declaredFileOwner(root, admitted.packs),
@@ -362,18 +397,17 @@ export const validate = (
     return 1;
   }
   const listDefaults = named.length === 0 || named.some(isDefault);
-  // Every opt-in loads the defaults, so their kit and building checks run once and are reused wherever an opt-in reads alike.
-  const reuse = authoringReuse();
+  const shared = sharedChecks();
   const base = checkSelection(root, {
     packs: defaults!.packs,
     fragments,
     write: listDefaults ? write : () => undefined,
     described: new Set(),
-    reuse,
+    shared,
   });
   const status = reportDefaults(base, listDefaults, write);
   const chosen = optIns.filter(({ optIn }) => named.includes(optIn!));
-  return checkOptIns(root, chosen, base, { fragments, write, reuse }) > 0 ? 1 : status;
+  return checkOptIns(root, chosen, base, { fragments, write, shared }) > 0 ? 1 : status;
 };
 
 /** Lists the defaults' issues, or only notes their count when just opt-ins were named; returns the defaults' status. */
@@ -398,12 +432,12 @@ const checkOptIns = (
   root: string,
   optIns: readonly PackSelection[],
   defaults: SelectionReport,
-  { fragments, write, reuse }: Pick<SelectionCheck, 'fragments' | 'write' | 'reuse'>,
+  { fragments, write, shared }: Pick<SelectionCheck, 'fragments' | 'write' | 'shared'>,
 ): number => {
   const known = new Set(defaults.failures);
   let added = 0;
   for (const { optIn, packs } of optIns) {
-    const report = checkSelection(root, { packs, fragments, write, described: defaults.starts, reuse });
+    const report = checkSelection(root, { packs, fragments, write, described: defaults.starts, shared });
     const own = report.failures.filter((line) => !known.has(line));
     for (const line of own) {
       write(line);

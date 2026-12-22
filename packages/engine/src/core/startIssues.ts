@@ -363,67 +363,75 @@ const unknownIds = (
   }
 };
 
+/** The starts that share a site with another default start. */
+export const rivalDefaultStarts = (registry: Registry): ReadonlySet<string> => {
+  const defaults = [...registry.starts.values()].filter((start) => start.defaultForSite);
+  return new Set(
+    defaults
+      .filter((start) => defaults.some((other) => other.id !== start.id && other.site === start.site))
+      .map(({ id }) => id),
+  );
+};
+
 export const startIssues = (registry: Registry): StartIssue[] => {
+  const rivals = rivalDefaultStarts(registry);
+  return [...registry.starts.values()].flatMap((start) => startRowIssues(registry, start, rivals.has(start.id)));
+};
+
+/**
+ * One start's issues. Whether another start claims its site's default is passed in, because reading every start to
+ * find out would let no start's check be reused where another start was added.
+ */
+export const startRowIssues = (registry: Registry, start: StartDef, rival: boolean): StartIssue[] => {
   const issues: StartIssue[] = [];
-  for (const start of registry.starts.values()) {
-    const fail: Fail = (path, message) => {
-      issues.push({ id: start.id, path, message });
-    };
-    const scenario = registry.scenarios.get(start.site);
-    if (!(scenario || registry.layouts.has(start.site) || GENERATED_SITES.has(start.site))) {
-      fail('.site', `no scenario or layout "${start.site}"`);
+  const fail: Fail = (path, message) => {
+    issues.push({ id: start.id, path, message });
+  };
+  const scenario = registry.scenarios.get(start.site);
+  if (!(scenario || registry.layouts.has(start.site) || GENERATED_SITES.has(start.site))) {
+    fail('.site', `no scenario or layout "${start.site}"`);
+  }
+  placementIssues(registry, start, scenario, fail);
+  switchesIssues(registry, start, fail);
+  if (rival) {
+    fail('.defaultForSite', `site "${start.site}" has more than one default start`);
+  }
+  const body = scenario ? registry.body.get(scenario.body) : claimed(registry.body, 'player');
+  const reentryFail: Fail = (path, message) => {
+    if (typeof path === 'string') {
+      fail(`.reentry${path}`, message);
+    } else {
+      const list = path.list as StartRowList;
+      const index = start.reentry[list].findIndex((row) => startRowKey(list, row) === path.element);
+      fail(`.reentry.${list}[${index}]${path.path}`, message);
     }
-    placementIssues(registry, start, scenario, fail);
-    switchesIssues(registry, start, fail);
-    if (
-      start.defaultForSite &&
-      [...registry.starts.values()].some(
-        (other) => other.id !== start.id && other.defaultForSite && other.site === start.site,
-      )
-    ) {
-      fail('.defaultForSite', `site "${start.site}" has more than one default start`);
+  };
+  start.reentry.kit.forEach((entry, index) => {
+    if (entry.destination.kind === 'pile') {
+      reentryFail(`.kit[${index}].destination`, 'reentry cannot grant world piles');
     }
-    const body = scenario ? registry.body.get(scenario.body) : claimed(registry.body, 'player');
-    const reentryFail: Fail = (path, message) => {
-      if (typeof path === 'string') {
-        fail(`.reentry${path}`, message);
-      } else {
-        const list = path.list as StartRowList;
-        const index = start.reentry[list].findIndex((row) => startRowKey(list, row) === path.element);
-        fail(`.reentry.${list}[${index}]${path.path}`, message);
-      }
-    };
-    start.reentry.kit.forEach((entry, index) => {
-      if (entry.destination.kind === 'pile') {
-        reentryFail(`.kit[${index}].destination`, 'reentry cannot grant world piles');
+  });
+  for (const [personal, personalFail] of [
+    [start, fail],
+    [start.reentry, reentryFail],
+  ] as const) {
+    kitIssues(registry, personal, personalFail);
+    magicIssues(registry, personal, personalFail);
+    unknownIds(registry, personal, 'skills', personalFail);
+    unknownIds(registry, personal, 'attributes', personalFail);
+    personal.recipes.forEach((id, index) => {
+      if (!registry.recipes.has(id)) {
+        personalFail(`.recipes[${index}]`, `no recipe "${id}"`);
       }
     });
-    for (const [personal, personalFail] of [
-      [start, fail],
-      [start.reentry, reentryFail],
-    ] as const) {
-      kitIssues(registry, personal, personalFail);
-      magicIssues(registry, personal, personalFail);
-      unknownIds(registry, personal, 'skills', personalFail);
-      unknownIds(registry, personal, 'attributes', personalFail);
-      personal.recipes.forEach((id, index) => {
-        if (!registry.recipes.has(id)) {
-          personalFail(`.recipes[${index}]`, `no recipe "${id}"`);
-        }
-      });
-      if (body && personal.pools.some(({ pool }) => pool === body.resources.exertion)) {
-        rowFail(
-          personalFail,
-          'pools',
-          body.resources.exertion,
-        )('.pool', 'body resource is already granted by the body');
-      }
-      personal.wounds.forEach((wound, index) => {
-        if (!body?.bleeding.tiers.some(({ id }) => id === wound.bleeding)) {
-          personalFail(`.wounds[${index}].bleeding`, `no bleeding tier "${wound.bleeding}" for this start's body`);
-        }
-      });
+    if (body && personal.pools.some(({ pool }) => pool === body.resources.exertion)) {
+      rowFail(personalFail, 'pools', body.resources.exertion)('.pool', 'body resource is already granted by the body');
     }
+    personal.wounds.forEach((wound, index) => {
+      if (!body?.bleeding.tiers.some(({ id }) => id === wound.bleeding)) {
+        personalFail(`.wounds[${index}].bleeding`, `no bleeding tier "${wound.bleeding}" for this start's body`);
+      }
+    });
   }
   return issues;
 };
