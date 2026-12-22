@@ -2,10 +2,17 @@ import { PHYSICS_RATE } from '@skelly/engine/session';
 import { type DriveInput, type DriveReading, Powertrain } from '@skelly/engine/vehicles';
 import { Quaternion, Vector3 } from 'three';
 import type { CarModel, ParkedPlacement } from './carModel.ts';
-import type { ContactModel, ContactModelFactory, SpikeApi, SpikeBody, SpikeWorldHandle } from './contactModel.ts';
+import type {
+  ContactModel,
+  ContactModelFactory,
+  ContactState,
+  SpikeApi,
+  SpikeBody,
+  SpikeWorldHandle,
+} from './contactModel.ts';
 import { IDLE_INPUT, type WheelPose } from './driveInput.ts';
 import { atan2Of, sinCosOf } from './exactTrig.ts';
-import { type RebuildCause, TerrainColliders, type TerrainUpdate } from './terrainColliders.ts';
+import { type RebuildCause, TerrainColliders, type TerrainState, type TerrainUpdate } from './terrainColliders.ts';
 import type { PatchReach, SurfaceKind, TerrainPatch, TerrainSource, WindowCentre } from './terrainSurfaces.ts';
 import { FORWARD, GRAVITY } from './vehicleFrame.ts';
 
@@ -87,6 +94,22 @@ const shiftedByBench = (model: CarModel): CarModel => {
   };
 };
 
+/**
+ * The driven car between two whole steps, as plain data. The build itself and its powertrain are not in it: they are
+ * the caller's to keep.
+ */
+export interface SpikeState {
+  /** The handle of the car's body in the solver's snapshot. */
+  readonly body: number;
+  readonly terrain: TerrainState;
+  readonly contact: ContactState;
+}
+
+export interface SpikeSnapshot extends SpikeState {
+  /** The solver's own snapshot: its contacts and warm start cannot be rebuilt from pose and velocity. */
+  readonly solver: Uint8Array;
+}
+
 /** The car being driven: the build, the build as its box is shifted here, and the powertrain that is its own. */
 interface SpikeCar {
   readonly model: CarModel;
@@ -103,8 +126,8 @@ interface SpikeCar {
 export class SpikeWorld {
   private readonly options: SpikeWorldOptions;
   private readonly reach: PatchReach;
-  private readonly world: SpikeWorldHandle;
-  private readonly terrain: TerrainColliders;
+  private world: SpikeWorldHandle;
+  private terrain: TerrainColliders;
   private surfaceKind: SurfaceKind;
   private car: SpikeCar | undefined;
   private body: SpikeBody | undefined;
@@ -223,16 +246,58 @@ export class SpikeWorld {
    * alone is the body's shape.
    */
   addCar(model: CarModel, placement: ParkedPlacement, liftMetres: number, contact?: ContactModelFactory): void {
-    const driven = this.options.handShifted ? model : shiftedByBench(model);
-    const powertrain =
-      driven.drive &&
-      new Powertrain(
-        driven.drive,
-        driven.wheels.map(({ leg }) => leg),
-        STEP_SECONDS,
-      );
-    this.car = { model, driven, powertrain };
+    this.car = this.carOf(model);
     this.setDown(this.car, placement, liftMetres, contact);
+  }
+
+  /** `model` as it is driven here, with `powertrain` or a new one of its own. */
+  private carOf(model: CarModel, powertrain?: Powertrain): SpikeCar {
+    const driven = this.options.handShifted ? model : shiftedByBench(model);
+    return {
+      model,
+      driven,
+      powertrain:
+        powertrain ??
+        (driven.drive &&
+          new Powertrain(
+            driven.drive,
+            driven.wheels.map(({ leg }) => leg),
+            STEP_SECONDS,
+          )),
+    };
+  }
+
+  /** The driven car's powertrain, which outlives the body and contact model that drive with it. */
+  get powertrain(): Powertrain | undefined {
+    return this.car?.powertrain;
+  }
+
+  /** The plain data of the driven car between steps; none without a car under a contact model that gives its state. */
+  state(): SpikeState | undefined {
+    const contact = this.contact?.state?.();
+    return this.body && contact && { body: this.body.handle, terrain: this.terrain.state(), contact };
+  }
+
+  /** What a save of the drive holds; call only between whole steps. */
+  snapshot(): SpikeSnapshot | undefined {
+    const state = this.state();
+    return state && { ...state, solver: this.world.takeSnapshot() };
+  }
+
+  /**
+   * Takes back `saved` into a fresh world over the same ground: the drive goes on as the one it was taken from, given
+   * the same `model`, the contact model it named and the powertrain as it was.
+   */
+  restoreCar(model: CarModel, saved: SpikeSnapshot, contact: ContactModelFactory, powertrain?: Powertrain): void {
+    this.terrain.dispose();
+    this.world.free();
+    this.world = this.options.api.World.restoreSnapshot(saved.solver);
+    this.terrain = new TerrainColliders(this.options.api, this.world, this.options.source, saved.terrain);
+    this.car = this.carOf(model, powertrain);
+    this.body = this.world.getRigidBody(saved.body);
+    this.takeOver(this.car, this.body, contact);
+    this.contact!.restore!(saved.contact);
+    this.contactSteer = saved.contact.steer;
   }
 
   /**
@@ -246,12 +311,13 @@ export class SpikeWorld {
   }
 
   private setDown(
-    { model, driven, powertrain }: SpikeCar,
+    car: SpikeCar,
     placement: ParkedPlacement,
     liftMetres: number,
     contact: ContactModelFactory | undefined,
   ): void {
     this.removeBody();
+    const { model } = car;
     const body = this.createBody(model, {
       boxes: contact ? model.hullBoxes : model.boxes,
       placement,
@@ -260,6 +326,10 @@ export class SpikeWorld {
     });
     this.body = body;
     this.updateTerrain('other');
+    this.takeOver(car, body, contact);
+  }
+
+  private takeOver({ driven, powertrain }: SpikeCar, body: SpikeBody, contact: ContactModelFactory | undefined): void {
     this.contact = contact?.({
       api: this.options.api,
       world: this.world,
