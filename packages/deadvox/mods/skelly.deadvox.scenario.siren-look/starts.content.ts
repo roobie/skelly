@@ -28,9 +28,9 @@ export default {
         '=': 'concrete',
         '.': 'air',
         S: { furniture: 'siren', fixed: true },
-        X: { furniture: 'switch_box', fixed: true },
+        X: { furniture: 'switch_box' },
       },
-      // The box stands on the player's side of the siren.
+      // The box stands on the player's side of the siren, and is loose so its carried end can be looked at.
       layers: [
         ['=', '='],
         ['S', 'X'],

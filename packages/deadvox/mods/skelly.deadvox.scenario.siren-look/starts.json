@@ -734,7 +734,6 @@
           "furniture": "siren"
         },
         "X": {
-          "fixed": true,
           "furniture": "switch_box"
         }
       },

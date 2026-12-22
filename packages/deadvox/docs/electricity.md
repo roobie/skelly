@@ -274,15 +274,24 @@ at a gone piece's origin does not inherit it. A piece with a plug in it cannot b
 the cable whole, once, however many of its ends go. See `packages/engine/src/core/blockEntities.ts`, `LaidCable`,
 `BlockEntities.planRelease`, and `packages/engine/src/core/cableState.ts`, `assertCableReferences`.
 
-The siren is a decoy, so the player must be able to start and stop it without standing where the noise draws
-attention. A switch box that only its cable joins to a grid is that switch, and it is worked from afar with a remote
-paired to it. The cable carries the power and the remote carries the choice, so neither alone turns a distant machine
-on, and pairing keeps a remote from working every appliance that shares a grid. A remote pairs one box and a box one
-remote. Out of range a press does nothing but click, which is why the held remote can show whether its box is in
-range. A press goes from the remote to its box, never along the cable, and needs no supply, so the switch can be set
-with the box unplugged or in a blackout. Only a supplied consumer sounds, so audio and horde hearing stop together on
-shedding or a power cut and resume if the switch was left on. See
-`packages/engine/src/core/sitePower.ts`, `SitePower.remoteTarget` and `SitePower.sounds`.
+The drawn cable follows the two ends and nothing else reads it: it stops no one, nothing sees it, and its hang is
+worked out from the length each time an end or the ground under it changes. That keeps saves and replays free of a shape
+the game never decides anything by. It rests on terrain only, so it can pass through a piece standing in its way. While
+one end's piece is carried the span is not drawn, since that end is dead and its place is wherever the hands are; the
+plug stays on the carried piece to show that the cable is still in it. An end that pulls out falls and lies there for a
+moment, because the loss gets no message, while one unplugged by hand just leaves with the coil. See
+`packages/presentation/src/render/cables.ts`, `CableMeshes`, and `packages/presentation/src/render/cableCurve.ts`,
+`cableCurve`.
+
+The siren is a decoy, so the player must be able to start and stop it without standing where the noise draws attention.
+A switch box that only its cable joins to a grid is that switch, and it is worked from afar with a remote paired to it.
+The cable carries the power and the remote carries the choice, so neither alone turns a distant machine on, and pairing
+keeps a remote from working every appliance that shares a grid. A remote pairs one box and a box one remote. Out of
+range a press does nothing but click, so the held remote's lamp glows only while its box is in range and flares when a
+press works; see `packages/presentation/src/render/remoteLamp.ts`, `createRemoteLamps`. A press goes from the remote to
+its box, never along the cable, and needs no supply, so the switch can be set with the box unplugged or in a blackout.
+Only a supplied consumer sounds, so audio and horde hearing stop together on shedding or a power cut and resume if the
+switch was left on. See `packages/engine/src/core/sitePower.ts`, `SitePower.remoteTarget` and `SitePower.sounds`.
 
 ## Links and state
 
