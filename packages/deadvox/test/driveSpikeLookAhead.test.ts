@@ -1,5 +1,4 @@
 import type { ViewShape } from '@skelly/engine/world';
-import { expect, it } from 'vitest';
 import {
   LEAD_SECONDS,
   type LookAheadBounds,
@@ -8,7 +7,8 @@ import {
   lookAheadLead,
   NEAR_CHUNKS,
   OFFSET_STEP,
-} from '../src/debug/driveSpike/lookAhead.ts';
+} from '@skelly/presentation/internal/vehicle/lookAhead.ts';
+import { expect, it } from 'vitest';
 
 const CHUNK_METRES = 16;
 /**

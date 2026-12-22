@@ -206,18 +206,6 @@ jobs:
         if: ${{ inputs.shard == 'stages' }}
         timeout-minutes: 1
         run: node test/browser/vehicle-feasibility.mjs contact-raycast webkit
-      - name: Vehicle jointed contact agreement (Node, Chromium)
-        if: ${{ inputs.shard == 'stages' }}
-        timeout-minutes: 1
-        run: node test/browser/vehicle-feasibility.mjs contact-jointed chromium
-      - name: Vehicle jointed contact agreement (Node, Firefox)
-        if: ${{ inputs.shard == 'stages' }}
-        timeout-minutes: 1
-        run: node test/browser/vehicle-feasibility.mjs contact-jointed firefox
-      - name: Vehicle jointed contact agreement (Node, WebKit)
-        if: ${{ inputs.shard == 'stages' }}
-        timeout-minutes: 1
-        run: node test/browser/vehicle-feasibility.mjs contact-jointed webkit
       - name: Vehicle f64 schedule and restore agreement (Node, Chromium)
         if: ${{ inputs.shard == 'stages' }}
         timeout-minutes: 1

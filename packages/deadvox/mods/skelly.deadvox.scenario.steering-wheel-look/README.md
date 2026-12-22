@@ -19,4 +19,4 @@ identical locks when they differ by whole turns.
 The inside and outside tyres steer through different angles. Neither alone can tell the driver
 how far they turned the wheel, so the drawing uses the last steering request the contact
 model applied and the control's own travel. See `packages/deadvox/src/debug/driveSpike/spikeWorld.ts`,
-`SpikeWorld.appliedSteer`, and `packages/deadvox/src/debug/driveSpike/carDrawing.ts`, `steeringMatrix`.
+`SpikeWorld.appliedSteer`, and `packages/presentation/src/vehicle/carDrawing.ts`, `steeringMatrix`.

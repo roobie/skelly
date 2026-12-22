@@ -18,6 +18,7 @@ import {
   NO_CREEP,
   passCommands,
   readingNow,
+  resistanceOf,
   restingLoadShares,
   steeringOf,
   type TyreCreep,
@@ -36,8 +37,7 @@ import {
 } from '@skelly/engine/vehicles';
 import { MathUtils, Quaternion, Vector3 } from 'three';
 import { type ContactContext, type ContactModel, MAX_STEER_RADIANS, stateOfModel } from './contactModel.ts';
-import { drivelineOf } from './driveline.ts';
-import { GRAVITY, LEFT, UP } from './vehicleFrame.ts';
+import { LEFT, UP } from './frameAxes.ts';
 
 const { clamp } = MathUtils;
 
@@ -166,9 +166,9 @@ interface BodyFrame {
  * stands on where the cylinder's sweep cannot: past a wall beside the wheel, which is not ground, and through a seam
  * the sweep slipped into.
  */
-export const createRaycastModel = ({ api, world, body, car, powertrain }: ContactContext): ContactModel => {
+export const createRaycastModel = ({ api, world, body, car, gravity, powertrain }: ContactContext): ContactModel => {
   const shares = restingLoadShares(car.wheels, car.centreOfMass);
-  const driveline = drivelineOf(car);
+  const resistance = resistanceOf(car, gravity);
   const coupled =
     car.drive &&
     couplingsOf(
@@ -197,7 +197,7 @@ export const createRaycastModel = ({ api, world, body, car, powertrain }: Contac
   const omega = 2 * Math.PI * RAYCAST_TUNING.suspensionHz;
   // A spring's length is its rest length less this sag under its share of the weight; the cast reaches no further than
   // the rest length, so a wheel can extend by the sag and no more before it leaves the ground.
-  const sag = GRAVITY / (omega * omega);
+  const sag = gravity / (omega * omega);
   const rest = sag + RAYCAST_TUNING.parkedLengthMetres;
   const reach = RAYCAST_TUNING.castHeadroomMetres;
   // Spring and damper are per unit of the car's mass, as the controller defines them.
@@ -223,7 +223,7 @@ export const createRaycastModel = ({ api, world, body, car, powertrain }: Contac
     beams: car.beams,
     bars: car.bars.map((bar) => ({ ...bar, stiffness: bar.stiffness / car.massKg })),
   };
-  const peakOf = (index: number): number => capShares[index]! * car.massKg * GRAVITY * RAYCAST_TUNING.peakForceFactor;
+  const peakOf = (index: number): number => capShares[index]! * car.massKg * gravity * RAYCAST_TUNING.peakForceFactor;
   const steering = steeringOf(car.wheels);
   /** A turn about the vehicle's up axis to `heading`, from its half angle's exactly rounded values. */
   const turnTo = ({ sin, cos }: WheelHeading): Quaternion => {
@@ -529,7 +529,7 @@ export const createRaycastModel = ({ api, world, body, car, powertrain }: Contac
    */
   const wheelTorques = (input: DriveInput, index: number, drive = torques[index] ?? 0): WheelTorques => {
     // Rolling resistance is a deceleration: a force on the car's whole weight at this wheel's share, held at the rim.
-    const rolling = driveline.rollingDecel * shares[index]! * car.massKg * radii[index]!;
+    const rolling = resistance.rollingDecel * shares[index]! * car.massKg * radii[index]!;
     return { drive, held: rolling + brakeTorque(car.brakes[index]!, input.brake, input.handbrake) };
   };
 
@@ -664,7 +664,7 @@ export const createRaycastModel = ({ api, world, body, car, powertrain }: Contac
     const velocity = new Vector3().copy(body.linvel());
     const speed = velocity.length();
     if (speed > 0) {
-      const slowed = driveline.dragDecel(speed) * car.massKg * world.timestep;
+      const slowed = resistance.dragDecel(speed) * car.massKg * world.timestep;
       body.applyImpulse(velocity.multiplyScalar(-slowed / speed), false);
     }
   };

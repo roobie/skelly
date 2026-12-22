@@ -16,7 +16,7 @@ const QUARANTINED_GROUP = 'driving firefox';
  */
 export const defaultGroups = [
   'driving',
-  ...['arcade', 'raycast', 'jointed'].map((model) => `${CONTACT_GROUP_PREFIX}${model}`),
+  ...['arcade', 'raycast'].map((model) => `${CONTACT_GROUP_PREFIX}${model}`),
   'f64',
   'moving-body',
 ]

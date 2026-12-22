@@ -115,7 +115,6 @@ it('reports what was not seen as null, which JSON keeps, when nothing hitched, r
 
 it('closes a frame at the next one, so a rebuild lands in the frame that ran it', () => {
   const context: PerfContext = {
-    surface: 'voxels',
     contactModel: 'arcade',
     car: 'car',
     carKey: 'key',

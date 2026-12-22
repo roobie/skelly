@@ -4,10 +4,9 @@ import { stowedBodies } from '@skelly/engine/internal/core/stowage.ts';
 import { assembledVehicle, type MassBody } from '@skelly/engine/internal/core/vehicleBlueprint.ts';
 import { applyPose } from '@skelly/engine/internal/core/vehiclePose.ts';
 import { weightOf } from '@skelly/engine/inventory';
-import { assembledBuild, seatedPose } from '@skelly/engine/vehicles';
+import { assembledBuild, carModelOf, seatedPose } from '@skelly/engine/vehicles';
 import type { Vec3 } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
-import { carModelOf } from '../src/debug/driveSpike/carModel.ts';
 import { baseContentSources } from './baseContentFiles.ts';
 import { far, kitModel, kitType, near, parkedFixture, registry, slot } from './stowedKitSupport.ts';
 

@@ -1,9 +1,8 @@
 import type { Registry } from '@skelly/engine/content';
 import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
 import { simSeconds } from '@skelly/engine/internal/core/time.ts';
-import { copyVehicleWorkPlacement } from '@skelly/engine/vehicles';
+import { carModelOf, copyVehicleWorkPlacement } from '@skelly/engine/vehicles';
 import { describe, expect, it } from 'vitest';
-import { carModelOf } from '../src/debug/driveSpike/carModel.ts';
 import { GROUND_BLOCK } from './driveSpikeSupport.ts';
 import { capture, createRuntime, registry } from './snapshotTestSupport.ts';
 

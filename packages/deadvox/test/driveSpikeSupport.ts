@@ -1,16 +1,20 @@
 import { buildRegistry, type Registry } from '@skelly/engine/content';
+import { worldGravity } from '@skelly/engine/sim';
 import {
+  type CarModel,
+  carModelOf,
   type DriveInput,
   type DriveRange,
   IDLE_INPUT,
   type ParkedPlacement,
+  parkedPlacementOf,
   type VehicleInstance,
 } from '@skelly/engine/vehicles';
 import { MESH_REACH } from '@skelly/engine/world';
-import { ColliderDesc, Cylinder, JointData, Ray, RigidBodyDesc, World } from '../src/core/rapier.ts';
-import { type CarModel, carModelOf, parkedPlacementOf } from '../src/debug/driveSpike/carModel.ts';
-import { type SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
-import { type TerrainSpec, windowRange, windowTiles } from '../src/debug/driveSpike/terrainColliders.ts';
+import { ColliderDesc, Cylinder, Ray, RigidBodyDesc, World } from '../src/core/rapier.ts';
+import type { SpikeWorld } from '../src/debug/driveSpike/spikeWorld.ts';
+import { STEP_SECONDS } from '../src/vehicleMotion/contactModel.ts';
+import { type TerrainSpec, windowRange, windowTiles } from '../src/vehicleMotion/terrainColliders.ts';
 import {
   type BlockWindow,
   patchOf,
@@ -18,12 +22,12 @@ import {
   type TerrainPatch,
   type TerrainSource,
   voxelColliderDesc,
-} from '../src/debug/driveSpike/terrainSurfaces.ts';
+} from '../src/vehicleMotion/terrainSurfaces.ts';
 import { driveSpikeSources } from './baseContentFiles.ts';
 import { createRuntime, registry, scale } from './snapshotTestSupport.ts';
 
 // biome-ignore-start lint/style/useNamingConvention: the seam's bindings are handed to the spike world under their own names.
-export const api = { World, RigidBodyDesc, ColliderDesc, Ray, JointData, Cylinder };
+export const api = { World, RigidBodyDesc, ColliderDesc, Ray, Cylinder };
 // biome-ignore-end lint/style/useNamingConvention: see above.
 
 export const GROUND_BLOCK = 10;
@@ -32,17 +36,19 @@ export type Ground = (x: number, z: number) => number;
 
 /** The fixture's ground block, by runtime id, which raises slopes as long as any block may. */
 export const SOIL = 1;
-/** The fixture's block types: open air, and the soil. */
-export const FIXTURE_BLOCKS = [{ solid: false }, { solid: true, rampLength: MESH_REACH }] as const;
+/** The fixture's block with a hard edge, whose one-block rises stay square steps. */
+export const HARD = 2;
+/** The fixture's block types: open air, the soil and the hard block. */
+export const FIXTURE_BLOCKS = [{ solid: false }, { solid: true, rampLength: MESH_REACH }, { solid: true }] as const;
 
-/** Terrain of soil reaching `ground(x, z)` in each column, from the bottom of the world up. */
-export const sourceOf = (ground: Ground): TerrainSource & { fire: (changed: BlockWindow) => void } => {
+/** Terrain of `block` reaching `ground(x, z)` in each column, from the bottom of the world up. */
+export const sourceOf = (ground: Ground, block = SOIL): TerrainSource & { fire: (changed: BlockWindow) => void } => {
   const watchers = new Set<(changed: BlockWindow) => void>();
   return {
     blockSize: scale.blockSize,
     minBlockY: 0,
     blocks: FIXTURE_BLOCKS,
-    blockAt: (x, y, z) => (y <= ground(x, z) ? SOIL : 0),
+    blockAt: (x, y, z) => (y <= ground(x, z) ? block : 0),
     watch: (changed) => {
       watchers.add(changed);
       return () => watchers.delete(changed);
@@ -56,12 +62,12 @@ export const sourceOf = (ground: Ground): TerrainSource & { fire: (changed: Bloc
 };
 
 /** Every piece of the window around `centre`, built afresh. */
-export const windowPatches = (source: TerrainSource, { kind, centre, reach }: TerrainSpec): TerrainPatch[] =>
-  windowTiles(kind, source, windowRange(source, centre, reach)).map((box) => patchOf(kind, source, box));
+export const windowPatches = (source: TerrainSource, { centre, reach }: TerrainSpec): TerrainPatch[] =>
+  windowTiles(source, windowRange(source, centre, reach)).map((box) => patchOf(source, box));
 
 /** The colliders `patches` make together, as the spike builds them: their voxel cells in one collider, and each piece's own. */
 export const colliderDescsOf = (patches: readonly TerrainPatch[]): InstanceType<typeof ColliderDesc>[] => {
-  const cells = patches.flatMap((patch) => (patch.kind === 'heightfield' ? [] : [...patch.cells]));
+  const cells = patches.flatMap((patch) => [...patch.cells]);
   const voxels = cells.length === 0 ? [] : [voxelColliderDesc(api, Int32Array.from(cells), scale.blockSize)];
   return [...voxels, ...patches.flatMap((patch) => pieceColliders(api, patch))];
 };
@@ -91,6 +97,9 @@ export const driveSpikeRegistry = (): Registry => {
   }
   return built;
 };
+
+/** The gravity content states, as the bench's world takes it. */
+export const GRAVITY = worldGravity(driveSpikeRegistry());
 
 /** Every parked build of `content`, read as a car; `filter` picks by property. */
 export const parkedCars = (content: Registry = registry): ParkedCar[] => {
