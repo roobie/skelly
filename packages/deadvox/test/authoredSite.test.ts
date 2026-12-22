@@ -196,11 +196,23 @@ it('takes parts from a parked vehicle only where a build can stand without them,
 
 it('keeps the room of the whole vehicle for one parked with parts gone', () => {
   const { subset, blueprint, opens } = openingFittings();
-  const whole = openParked(blueprint, [opens]);
-  const removed = subset.vehicleBlueprints.get(blueprint)!.fittings.map(({ id }) => id);
-  expect(parkedBoxes(subset, { ...whole, removed: removed.slice(1) } as typeof whole)).toEqual(
-    parkedBoxes(subset, whole),
-  );
+  const { fittings } = subset.vehicleBlueprints.get(blueprint)!;
+  const supports = new Set(fittings.flatMap(({ supportedBy }) => supportedBy));
+  const removed = fittings.filter(({ id }) => !supports.has(id) && id !== opens).map(({ id }) => id);
+  // Well inside the validation layout's bounds, so validation admits both placements.
+  const whole = { ...openParked(blueprint, [opens]), position: [5, 0.5, 2] as Vec3, facing: 'n' as const };
+  const stripped = { ...whole, removed };
+  const data = validationLayout('fixture_stripped_room');
+  const issuesFor = (vehicle: typeof whole) => {
+    data.vehicles = [vehicle];
+    return admitParked(data).issues;
+  };
+  expect(removed).not.toEqual([]);
+  expect(issuesFor(whole)).toEqual([]);
+  expect(issuesFor(stripped)).toEqual([]);
+  const room = parkedBoxes(subset, whole);
+  expect(room).not.toEqual([]);
+  expect(parkedBoxes(subset, stripped)).toEqual(room);
 });
 
 it('levels the ground under a parked vehicle to the floor its wheels stand on', () => {

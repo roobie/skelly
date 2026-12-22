@@ -282,14 +282,22 @@ describe('what a save holds of a vehicle', () => {
     const [stripped] = capture(runtime).world.vehicles.instances;
     expect(stripped!.vehicle).not.toHaveProperty('fittings');
 
+    const kept = registry.vehicleBlueprints
+      .get('hatchback')!
+      .fittings.map((fitting) => fitting.id)
+      .filter((fittingId) => fittingId !== 'front_wheel_near');
     const resumed = createRuntime(await load(capture(runtime)));
+    const restored = [...resumed.inventory.vehicles.records];
+    expect(restored).toHaveLength(1);
+    const [restoredId, restoredVehicle] = restored[0]!;
+    expect(restoredVehicle.fittings.map((fitting) => fitting.id).sort()).toEqual(kept.sort());
+
     registerLayoutVehicles(resumed.inventory, layout, scale.blockSize);
-    const vehicles = [...resumed.inventory.vehicles.records];
-    expect(vehicles).toHaveLength(1);
-    const fittingIds = vehicles[0]![1].fittings.map(({ id }) => id);
-    expect(fittingIds).not.toContain('front_wheel_near');
-    expect(fittingIds).toContain('front_wheel_far');
-    expect(savedOf(resumed, { id: vehicles[0]![0], first: 0, next: 0 })).not.toHaveProperty('fittings');
+    const registered = [...resumed.inventory.vehicles.records];
+    expect(registered).toHaveLength(1);
+    expect(registered[0]![0]).toBe(restoredId);
+    expect(registered[0]![1]).toBe(restoredVehicle);
+    expect(savedOf(resumed, { id: restoredId, first: 0, next: 0 })).not.toHaveProperty('fittings');
   });
 
   /** The one parked car's factory inputs as a save holds them, for a case to spoil. */
