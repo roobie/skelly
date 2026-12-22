@@ -505,11 +505,11 @@
           "id": "front_wheel_near",
           "part": "wheel_205_55r16",
           "service": {
-            "durationSimSeconds": 30,
             "mount": "hub_5x112",
             "qualities": {
               "wrenching": 1
-            }
+            },
+            "timeGameMinutes": 4
           },
           "site": {
             "key": "wheel",
@@ -526,11 +526,11 @@
           "mirror": true,
           "part": "wheel_205_55r16",
           "service": {
-            "durationSimSeconds": 30,
             "mount": "hub_5x112",
             "qualities": {
               "wrenching": 1
-            }
+            },
+            "timeGameMinutes": 4
           },
           "site": {
             "key": "wheel",
@@ -578,11 +578,11 @@
           "id": "rear_wheel_near",
           "part": "wheel_205_55r16",
           "service": {
-            "durationSimSeconds": 30,
             "mount": "hub_5x112",
             "qualities": {
               "wrenching": 1
-            }
+            },
+            "timeGameMinutes": 4
           },
           "site": {
             "key": "wheel",
@@ -599,11 +599,11 @@
           "mirror": true,
           "part": "wheel_205_55r16",
           "service": {
-            "durationSimSeconds": 30,
             "mount": "hub_5x112",
             "qualities": {
               "wrenching": 1
-            }
+            },
+            "timeGameMinutes": 4
           },
           "site": {
             "key": "wheel",

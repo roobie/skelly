@@ -207,7 +207,7 @@ export const copyVehiclePlacement = ({
     : {
         service: {
           mount: service.mount,
-          durationSimSeconds: service.durationSimSeconds,
+          timeGameMinutes: service.timeGameMinutes,
           qualities: { ...service.qualities },
         },
       }),
@@ -234,8 +234,8 @@ const validService = (service: VehiclePlacement['service']): boolean => {
   }
   return (
     Boolean(service.mount) &&
-    Number.isFinite(service.durationSimSeconds) &&
-    service.durationSimSeconds > 0 &&
+    Number.isFinite(service.timeGameMinutes) &&
+    service.timeGameMinutes > 0 &&
     Object.entries(service.qualities).every(
       ([quality, level]) => Boolean(quality) && Number.isInteger(level) && level >= 1,
     )

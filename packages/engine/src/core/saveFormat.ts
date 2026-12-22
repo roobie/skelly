@@ -199,7 +199,7 @@ interface Envelope {
 }
 
 const MAGIC = 'SKELLY_SAVE';
-export const SAVE_SCHEMA_VERSION = 100;
+export const SAVE_SCHEMA_VERSION = 101;
 export const DEFAULT_MAX_PAYLOAD_BYTES = 50 * 1024 * 1024;
 const ID = /^[a-z0-9_]+$/;
 const HASH = /^[0-9a-f]{64}$/;
@@ -726,7 +726,7 @@ const vehiclePlacementFields = {
   service: opt(
     obj({
       mount: str({ id: true }),
-      durationSimSeconds: positive,
+      timeGameMinutes: positive,
       qualities: record(positiveInt),
     }),
   ),

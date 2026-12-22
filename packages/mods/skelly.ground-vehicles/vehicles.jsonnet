@@ -22,9 +22,9 @@ local through = vehicles.through;
 local seatedBy(fitted, opening, owner='shell') = fitted + { wayIn: through(owner, opening) };
 // The two front seats a `pair` makes, near then far, each by the front door on its side.
 local seatedByFrontDoors(seats) = [seatedBy(seats[0], 'front_door_near'), seatedBy(seats[1], 'front_door_far')];
-local service(mount, durationSimSeconds, qualities={}) = {
+local service(mount, timeGameMinutes, qualities={}) = {
   mount: mount,
-  durationSimSeconds: durationSimSeconds,
+  timeGameMinutes: timeGameMinutes,
   qualities: qualities,
 };
 // Which part-provided site a fitting is. The providing part names it (its item's `vehicle.sites`); the blueprint
@@ -32,7 +32,7 @@ local service(mount, durationSimSeconds, qualities={}) = {
 local site(provider, key) = { provider: provider, key: key };
 local sided(site, side) = if site == null then null else site + { position: side };
 // A wheel fits wherever its hub does, so a mount is named for the hub's bolt pattern, never for a vehicle.
-local wheelService(hub) = service(hub, 30, { wrenching: 1 });
+local wheelService(hub) = service(hub, 4, { wrenching: 1 });
 local carHub = 'hub_5x112';
 local fieldHub = 'hub_5x165';
 // A near-side fitting and its far-side twin, reflected across the centre plane. `0 - x` rather than `-x`
@@ -117,7 +117,7 @@ local hatchback = [
   fitting('front_bumper', 'hatchback_front_bumper', origin, ['shell']),
   fitting('rear_bumper', 'hatchback_rear_bumper', origin, ['shell']),
   // The rear has no struts: one beam axle carries both wheels, so it is the rear's serviceable suspension part.
-  fitting('rear_axle', 'hatchback_rear_axle', origin, ['shell'], service('hatchback_rear_axle', 45, { wrenching: 1 }), site('hatchback_shell', 'rear_axle')),
+  fitting('rear_axle', 'hatchback_rear_axle', origin, ['shell'], service('hatchback_rear_axle', 6, { wrenching: 1 }), site('hatchback_shell', 'rear_axle')),
   fitting('engine', 'hatchback_engine', origin, ['shell']),
   fitting('gearbox', 'hatchback_gearbox', origin, ['engine']),
   fitting('radiator', 'hatchback_radiator', origin, ['shell']),
@@ -131,7 +131,7 @@ local hatchback = [
   + pair('rear_door', 'hatchback_rear_door', origin, on(['shell']))
   + pair('front_wing', 'hatchback_front_wing', origin, on(['shell']))
   + pair('tail_lamp', 'hatchback_tail_lamp', origin, on(['shell']))
-  + pair('front_strut', 'hatchback_front_strut', origin, on(['shell']), service('hatchback_front_strut', 30, { wrenching: 1 }), site('hatchback_shell', 'front_strut'))
+  + pair('front_strut', 'hatchback_front_strut', origin, on(['shell']), service('hatchback_front_strut', 4, { wrenching: 1 }), site('hatchback_shell', 'front_strut'))
   + rolling(pair('front_wheel', 'wheel_205_55r16', [-0.75, 0.316, 1.24], on(paired=['front_strut']), wheelService(carHub), site('hatchback_front_strut', 'wheel')))
   + rolling(pair('rear_wheel', 'wheel_205_55r16', [-0.75, 0.316, -1.27], on(['rear_axle']), wheelService(carHub), site('hatchback_rear_axle', 'wheel')))
   + seatedByFrontDoors(pair('front_seat', 'front_seat', [-0.37, 0.3, 0], on(['shell'])))
@@ -1162,7 +1162,7 @@ local cabOverBeam(wheel, arch) = {
     part('cargo_space', 'Cargo space', [1, 1], ['storage'], 'Room marked out on a load floor for what the vehicle carries.') + {
       vehicle+: {
         mount: 'cargo_space',
-        service: { mount: 'cargo_space', durationSimSeconds: 10, qualities: {} },
+        service: { mount: 'cargo_space', timeGameMinutes: 80 / 60, qualities: {} },
         addon: { requires: 'load_floor', openClearanceCells: 20 },
         cargoSpace: {
           handlingSimSeconds: 1.2,
@@ -1173,7 +1173,7 @@ local cabOverBeam(wheel, arch) = {
     part('mounting_plate', 'Mounting plate', [5, 5], ['structure', 'load_floor']) + {
       vehicle+: {
         mount: 'mounting_plate',
-        service: { mount: 'mounting_plate', durationSimSeconds: 10, qualities: {} },
+        service: { mount: 'mounting_plate', timeGameMinutes: 80 / 60, qualities: {} },
         addon: { requires: 'load_floor' },
       },
     },
