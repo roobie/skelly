@@ -1,8 +1,14 @@
-import { beamPose, type ParkedPlacement, type SuspensionBeam, type WheelPose } from '@skelly/engine/vehicles';
+import {
+  beamPose,
+  type CarModel,
+  type ParkedPlacement,
+  type SuspensionBeam,
+  type WheelPose,
+} from '@skelly/engine/vehicles';
 import { type Motion, poseAt, type Rigid } from '@skelly/motion/motion';
-import type { VehicleCarry } from '@skelly/presentation/debug';
 import { Matrix4, Quaternion, Vector3 } from 'three';
-import { type CarModel, type GaugeReading, gaugeClock, type PedalReading, pedalClock } from './carModel.ts';
+import type { VehicleCarry } from '../render/vehicles.ts';
+import { type CabModel, type GaugeReading, gaugeClock, type PedalReading, pedalClock } from './cab.ts';
 import type { Placement } from './poseTrail.ts';
 
 const UNIT = new Vector3(1, 1, 1);
@@ -10,7 +16,7 @@ const UP = new Vector3(0, 1, 0);
 const AXLE = new Vector3(1, 0, 0);
 const AXES = [new Vector3(1, 0, 0), new Vector3(0, 1, 0), new Vector3(0, 0, 1)] as const;
 
-const steeringMatrix = ({ turn }: CarModel['steeringWheels'][number], fromParked: Matrix4) => {
+const steeringMatrix = ({ turn }: CabModel['steeringWheels'][number], fromParked: Matrix4) => {
   const { from, to } = turn.axis;
   const axis = new Vector3(...to).sub(new Vector3(...from)).normalize();
   const fromColumn = fromParked.clone().multiply(new Matrix4().makeTranslation(...from));
@@ -121,13 +127,7 @@ export interface CabState {
  */
 export const carryOf = (
   parked: ParkedPlacement,
-  {
-    wheels,
-    beams,
-    steeringWheels,
-    pedals,
-    gauges,
-  }: Pick<CarModel, 'wheels' | 'beams' | 'steeringWheels' | 'pedals' | 'gauges'>,
+  { wheels, beams, steeringWheels, pedals, gauges }: Pick<CarModel, 'wheels' | 'beams'> & CabModel,
 ) => {
   const fromParked = parkedMatrix(parked);
   const toParked = fromParked.clone().invert();

@@ -790,7 +790,6 @@ interface ActionContext {
   driveSpike: Pick<
     DriveSpike,
     | 'takeNearestCar'
-    | 'cycleSurface'
     | 'cycleModel'
     | 'toggleRecording'
     | 'togglePerfRecording'
@@ -802,7 +801,6 @@ interface ActionContext {
     | 'wireframe'
     | 'toggleLookAhead'
     | 'lookAhead'
-    | 'surface'
     | 'model'
     | 'car'
     | 'lapState'
@@ -884,14 +882,6 @@ export const createDebugActions = ({
         group: 'drive',
         detail: () => driveSpike.car ?? 'none yet',
         run: () => takeNearestCar(driveSpike, hooks.showNotice),
-      },
-      {
-        id: 'debug.drive-spike-surface',
-        label: 'Terrain collider',
-        description: 'Cycle the terrain collider used by the driving spike.',
-        group: 'drive',
-        detail: () => driveSpike.surface,
-        run: driveSpike.cycleSurface,
       },
       {
         id: 'debug.drive-spike-model',

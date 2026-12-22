@@ -1,7 +1,7 @@
 import { compareCodeUnits } from '@skelly/engine/packs';
 import { MESH_REACH } from '@skelly/engine/world';
-import type { RapierApi } from '../../core/rapier.ts';
-import type { SpikeWorldHandle } from './contactModel.ts';
+import type { RapierApi } from '../core/rapier.ts';
+import type { MotionWorld } from './contactModel.ts';
 import {
   type BlockWindow,
   type PatchReach,
@@ -9,14 +9,13 @@ import {
   patchReads,
   pieceColliders,
   RAMP_CELL_FLOATS,
-  type SurfaceKind,
   type TerrainPatch,
   type TerrainSource,
   voxelColliderDesc,
   type WindowCentre,
 } from './terrainSurfaces.ts';
 
-type Collider = ReturnType<SpikeWorldHandle['createCollider']>;
+type Collider = ReturnType<MotionWorld['createCollider']>;
 
 /**
  * The side of a terrain piece in blocks. A piece is the unit an update gathers, so a smaller one spreads a crossing
@@ -41,8 +40,8 @@ const NEAR_TILES = [2, 1, 2] as const;
  * wait for later steps. A step that overspends, on one dear piece or on pieces the car needed at once, leaves the next
  * steps that much less, so the steps one slow frame carries together spend about this much each. It is a measure of
  * work rather than of pieces because a piece with ramps costs several of open air, so a count of pieces let a step
- * that met the ground cost several times one that did not. It keeps up with what a car faster than any the spike
- * drives brings into the window over ground stepped at nearly every column, so pieces near the car are not left to be
+ * that met the ground cost several times one that did not. It keeps up with what a car faster than any build is
+ * driven brings into the window over ground stepped at nearly every column, so pieces near the car are not left to be
  * built at once. A count rather than a time keeps the colliders a function of the steps alone, so a replay builds
  * them alike.
  *
@@ -67,13 +66,7 @@ const WORK_PER_RAMP_LEVEL = 1.5;
 
 /** What gathering `patch` and making its colliders cost, in pieces' worth of block reads. @internal Exported for tests. */
 export const workOf = (patch: TerrainPatch): number => {
-  if (patch.kind === 'heightfield') {
-    return 1 + patch.heights.length / CELLS_PER_WORK;
-  }
   const voxels = 1 + patch.cells.length / 3 / CELLS_PER_WORK;
-  if (patch.kind === 'voxels') {
-    return voxels;
-  }
   const field = patch.checkedLevels * WORK_PER_CHECKED_LEVEL + patch.levels * WORK_PER_RAMP_LEVEL;
   return voxels + field + patch.ramps.length / RAMP_CELL_FLOATS / RAMPS_PER_WORK;
 };
@@ -84,18 +77,25 @@ export const workOf = (patch: TerrainPatch): number => {
  */
 export type RebuildCause = 'travel' | 'edit' | 'other';
 
-/** What the colliders are built for: the surface and the window around the car. */
+/** What the colliders are built for: the window around the car. */
 export interface TerrainSpec {
-  readonly kind: SurfaceKind;
   readonly centre: WindowCentre;
   readonly reach: PatchReach;
 }
 
-/** One change to the terrain colliders and its real time, split between gathering the pieces and the colliders. */
+/**
+ * Told where an update's two halves begin and end, so a caller that measures them can read its own clock; the
+ * colliders read none. An update that changes nothing stops before the last call.
+ */
+export interface TerrainObserver {
+  readonly updateStarted: () => void;
+  readonly piecesCollected: () => void;
+  readonly collidersBuilt: () => void;
+}
+
+/** One change to the terrain colliders. */
 export interface TerrainUpdate {
   readonly cause: RebuildCause;
-  readonly collectRealMs: number;
-  readonly collidersRealMs: number;
   /** How many pieces were gathered, and how many dropped: one rebuilt for an edit counts in both. */
   readonly built: number;
   readonly dropped: number;
@@ -130,24 +130,20 @@ export const windowRange = (source: TerrainSource, centre: WindowCentre, reach: 
 };
 
 /**
- * The block boxes of the pieces in `range`, in a fixed order. A heightfield holds one height per column, so its
- * pieces are columns spanning the range's rows; the other surfaces' pieces are cubes. No piece reaches below the
- * world's floor.
+ * The block boxes of the pieces in `range`, in a fixed order: cubes, none reaching below the world's floor.
  *
  * @internal Exported for tests.
  */
-export const windowTiles = (kind: SurfaceKind, source: TerrainSource, range: BlockWindow): BlockWindow[] => {
+export const windowTiles = (source: TerrainSource, range: BlockWindow): BlockWindow[] => {
   const [tx0, ty0, tz0] = range.min;
   const [tx1, ty1, tz1] = range.max;
-  const layers: [number, number][] =
-    kind === 'heightfield' ? [[ty0, ty1]] : Array.from({ length: ty1 - ty0 }, (_, i) => [ty0 + i, ty0 + i + 1]);
   const boxes: BlockWindow[] = [];
-  for (const [low, high] of layers) {
+  for (let ty = ty0; ty < ty1; ty++) {
     for (let tz = tz0; tz < tz1; tz++) {
       for (let tx = tx0; tx < tx1; tx++) {
         boxes.push({
-          min: [tx * TILE_BLOCKS, Math.max(source.minBlockY, low * TILE_BLOCKS), tz * TILE_BLOCKS],
-          max: [(tx + 1) * TILE_BLOCKS, high * TILE_BLOCKS, (tz + 1) * TILE_BLOCKS],
+          min: [tx * TILE_BLOCKS, Math.max(source.minBlockY, ty * TILE_BLOCKS), tz * TILE_BLOCKS],
+          max: [(tx + 1) * TILE_BLOCKS, (ty + 1) * TILE_BLOCKS, (tz + 1) * TILE_BLOCKS],
         });
       }
     }
@@ -155,19 +151,15 @@ export const windowTiles = (kind: SurfaceKind, source: TerrainSource, range: Blo
   return boxes;
 };
 
-/**
- * A piece's identity: its box and what it was built as, so a change of surface replaces every piece.
- *
- * @internal Exported for tests.
- */
-export const pieceKey = (kind: SurfaceKind, { min, max }: BlockWindow): string => `${kind}:${min.join()}:${max.join()}`;
+/** A piece's identity, from its box. @internal Exported for tests. */
+export const pieceKey = ({ min, max }: BlockWindow): string => `${min.join()}:${max.join()}`;
 
 interface Piece {
   readonly box: BlockWindow;
   readonly patch: TerrainPatch;
   readonly colliders: readonly Collider[];
-  /** The tiles the piece fills, as `tileKey` names them. */
-  readonly tiles: readonly string[];
+  /** The tile the piece fills, as `tileKey` names it. */
+  readonly tile: string;
 }
 
 /**
@@ -179,7 +171,6 @@ export interface TerrainState {
   /** The handle of the voxel collider every piece's cells share. */
   readonly voxels: number;
   readonly pieces: readonly {
-    readonly kind: SurfaceKind;
     readonly box: BlockWindow;
     readonly colliders: readonly number[];
   }[];
@@ -208,11 +199,8 @@ const cellsIn = (voxels: Collider, { min, max }: BlockWindow): Int32Array => {
 
 const tileKey = (tx: number, ty: number, tz: number) => `${tx},${ty},${tz}`;
 
-/** The tiles a piece's box fills: one for a cube, a column of them for a heightfield. */
-const tilesOf = ({ min, max }: BlockWindow): string[] =>
-  Array.from({ length: tileOf(max[1] - 1) - tileOf(min[1]) + 1 }, (_, i) =>
-    tileKey(tileOf(min[0]), tileOf(min[1]) + i, tileOf(min[2])),
-  );
+/** The tile a piece's box fills. */
+const tileOfBox = ({ min }: BlockWindow): string => tileKey(tileOf(min[0]), tileOf(min[1]), tileOf(min[2]));
 
 /** How many tiles a piece's box lies from the tile at `car`, along each axis. */
 const tilesAway = ({ min, max }: BlockWindow, car: readonly [number, number, number]): number[] =>
@@ -221,14 +209,16 @@ const tilesAway = ({ min, max }: BlockWindow, car: readonly [number, number, num
 /**
  * The terrain colliders around a car, kept as pieces of a fixed grid of tiles so a move or an edit replaces only the
  * pieces it touches. Every piece's voxel cells live in one voxel collider, which Rapier updates cell by cell, so no
- * face between two pieces counts as open ground; a piece's heightfield or ramp prisms are colliders of its own. A
+ * face between two pieces counts as open ground; a piece's ramp prisms are colliders of its own. A
  * piece is a function of the world alone, so once every piece is built the colliders equal a fresh build of the same
  * window whatever order the changes came in. A piece an edit made stale stands until its replacement is built.
  */
 export class TerrainColliders {
   private readonly api: Pick<RapierApi, 'ColliderDesc'>;
-  private readonly world: SpikeWorldHandle;
+  private readonly world: MotionWorld;
   private readonly source: TerrainSource;
+  /** Told how far each update has got. */
+  observer: TerrainObserver | undefined;
   private readonly voxels: Collider;
   private readonly pieces = new Map<string, Piece>();
   private readonly dirty = new Set<string>();
@@ -243,12 +233,7 @@ export class TerrainColliders {
   private changes = 0;
 
   /** Starts empty, or takes back `saved` from a `world` restored from the snapshot taken with it. */
-  constructor(
-    api: Pick<RapierApi, 'ColliderDesc'>,
-    world: SpikeWorldHandle,
-    source: TerrainSource,
-    saved?: TerrainState,
-  ) {
+  constructor(api: Pick<RapierApi, 'ColliderDesc'>, world: MotionWorld, source: TerrainSource, saved?: TerrainState) {
     this.api = api;
     this.world = world;
     this.source = source;
@@ -274,8 +259,7 @@ export class TerrainColliders {
     }
     return {
       voxels: this.voxels.handle,
-      pieces: [...this.pieces.values()].map(({ box, patch, colliders }) => ({
-        kind: patch.kind,
+      pieces: [...this.pieces.values()].map(({ box, colliders }) => ({
         box,
         colliders: colliders.map(({ handle }) => handle),
       })),
@@ -289,16 +273,13 @@ export class TerrainColliders {
       this.dirty.add(key);
     }
     this.credit = credit;
-    for (const { kind, box, colliders } of pieces) {
-      const key = pieceKey(kind, box);
-      const built = patchOf(kind, this.source, box);
-      const patch =
-        this.dirty.has(key) && built.kind !== 'heightfield' ? { ...built, cells: cellsIn(this.voxels, box) } : built;
-      const tiles = tilesOf(box);
-      for (const tile of tiles) {
-        this.ready.add(tile);
-      }
-      this.pieces.set(key, { box, patch, colliders: colliders.map((handle) => this.world.getCollider(handle)), tiles });
+    for (const { box, colliders } of pieces) {
+      const key = pieceKey(box);
+      const built = patchOf(this.source, box);
+      const patch = this.dirty.has(key) ? { ...built, cells: cellsIn(this.voxels, box) } : built;
+      const tile = tileOfBox(box);
+      this.ready.add(tile);
+      this.pieces.set(key, { box, patch, colliders: colliders.map((handle) => this.world.getCollider(handle)), tile });
     }
   }
 
@@ -308,8 +289,8 @@ export class TerrainColliders {
   }
 
   /**
-   * The patches the colliders were built from, one per piece. After a restore a stale piece's ramps or heights are the
-   * new ground's until it is rebuilt, since a save keeps no drawing of the old ones.
+   * The patches the colliders were built from, one per piece. After a restore a stale piece's ramps are the new
+   * ground's until it is rebuilt, since a save keeps no drawing of the old ones.
    */
   patches(): TerrainPatch[] {
     return [...this.pieces.values()].map(({ patch }) => patch);
@@ -354,13 +335,13 @@ export class TerrainColliders {
    */
   update(spec: TerrainSpec, cause?: RebuildCause): TerrainUpdate | undefined {
     const range = windowRange(this.source, spec.centre, spec.reach);
-    const signature = pieceKey(spec.kind, range);
+    const signature = pieceKey(range);
     if (signature === this.built?.signature && this.dirty.size === 0 && this.built.waiting === 0) {
       return undefined;
     }
-    const started = performance.now();
+    this.observer?.updateStarted();
     const car = tileAt(this.source, spec.centre);
-    const wanted = new Map(windowTiles(spec.kind, this.source, range).map((box) => [pieceKey(spec.kind, box), box]));
+    const wanted = new Map(windowTiles(this.source, range).map((box) => [pieceKey(box), box]));
     const missing = [...wanted]
       .filter(([key]) => !this.pieces.has(key) || this.dirty.has(key))
       .map(([key, box]) => {
@@ -374,11 +355,11 @@ export class TerrainColliders {
       if (!needed && this.credit <= 0) {
         break;
       }
-      const patch = patchOf(spec.kind, this.source, box);
+      const patch = patchOf(this.source, box);
       this.credit -= workOf(patch);
       gathered.push({ key, box, patch });
     }
-    const collected = performance.now();
+    this.observer?.piecesCollected();
     const edited = gathered.some(({ key }) => this.dirty.has(key));
     const replaced = new Set(gathered.map(({ key }) => key));
     const dropped = [...this.pieces.keys()]
@@ -395,7 +376,7 @@ export class TerrainColliders {
     for (const { key, patch, box } of gathered) {
       this.add(key, patch, box);
     }
-    const finished = performance.now();
+    this.observer?.collidersBuilt();
     this.freshNear ||= near.length > 0;
     const window = {
       min: [range.min[0] * TILE_BLOCKS, range.min[1] * TILE_BLOCKS, range.min[2] * TILE_BLOCKS],
@@ -405,8 +386,6 @@ export class TerrainColliders {
     this.changes += 1;
     return {
       cause: cause ?? (edited ? 'edit' : 'travel'),
-      collectRealMs: collected - started,
-      collidersRealMs: finished - collected,
       built: gathered.length,
       dropped: dropped.length,
       near: near.length,
@@ -420,29 +399,21 @@ export class TerrainColliders {
   }
 
   private add(key: string, patch: TerrainPatch, box: BlockWindow): void {
-    if (patch.kind !== 'heightfield') {
-      this.setCells(patch.cells, true);
-    }
+    this.setCells(patch.cells, true);
     const colliders = pieceColliders(this.api, patch).map((desc) => this.world.createCollider(desc));
-    const tiles = tilesOf(box);
-    for (const tile of tiles) {
-      this.fresh.add(tile);
-    }
-    this.pieces.set(key, { box, patch, colliders, tiles });
+    const tile = tileOfBox(box);
+    this.fresh.add(tile);
+    this.pieces.set(key, { box, patch, colliders, tile });
   }
 
   private drop(key: string): void {
-    const { patch, colliders, tiles } = this.pieces.get(key)!;
+    const { patch, colliders, tile } = this.pieces.get(key)!;
     for (const collider of colliders) {
       this.world.removeCollider(collider, false);
     }
-    if (patch.kind !== 'heightfield') {
-      this.setCells(patch.cells, false);
-    }
-    for (const tile of tiles) {
-      this.ready.delete(tile);
-      this.fresh.delete(tile);
-    }
+    this.setCells(patch.cells, false);
+    this.ready.delete(tile);
+    this.fresh.delete(tile);
     this.dirty.delete(key);
     this.pieces.delete(key);
   }
