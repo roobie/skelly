@@ -155,15 +155,56 @@ export const windowTiles = (kind: SurfaceKind, source: TerrainSource, range: Blo
   return boxes;
 };
 
-/** A piece's identity: its box and what it was built as, so a change of surface replaces every piece. */
-const pieceKey = ({ kind }: TerrainSpec, { min, max }: BlockWindow): string => `${kind}:${min.join()}:${max.join()}`;
+/**
+ * A piece's identity: its box and what it was built as, so a change of surface replaces every piece.
+ *
+ * @internal Exported for tests.
+ */
+export const pieceKey = (kind: SurfaceKind, { min, max }: BlockWindow): string => `${kind}:${min.join()}:${max.join()}`;
 
 interface Piece {
+  readonly box: BlockWindow;
   readonly patch: TerrainPatch;
   readonly colliders: readonly Collider[];
   /** The tiles the piece fills, as `tileKey` names them. */
   readonly tiles: readonly string[];
 }
+
+/**
+ * The colliders between two whole steps, as plain data beside the solver's snapshot, which holds the colliders
+ * themselves. What a piece was built from is read back from the world, or from the voxel collider where an edit has
+ * since changed it.
+ */
+export interface TerrainState {
+  /** The handle of the voxel collider every piece's cells share. */
+  readonly voxels: number;
+  readonly pieces: readonly {
+    readonly kind: SurfaceKind;
+    readonly box: BlockWindow;
+    readonly colliders: readonly number[];
+  }[];
+  /** The keys of the pieces an edit has made stale, whose replacements are not yet built. */
+  readonly stale: readonly string[];
+  /** The work the next step may do; see `WORK_PER_STEP`. */
+  readonly credit: number;
+}
+
+/**
+ * The cells `voxels` holds within `box`, in the order a patch lists them, so that a piece read back is cleared cell for
+ * cell as the piece it was built from would be.
+ */
+const cellsIn = (voxels: Collider, { min, max }: BlockWindow): Int32Array => {
+  const { data } = voxels.shape as InstanceType<RapierApi['Voxels']>;
+  const found: [number, number, number][] = [];
+  for (let i = 0; i < data.length; i += 3) {
+    const cell = [data[i]!, data[i + 1]!, data[i + 2]!] as const;
+    if (cell.every((at, axis) => at >= min[axis]! && at < max[axis]!)) {
+      found.push([...cell]);
+    }
+  }
+  found.sort((a, b) => a[1] - b[1] || a[2] - b[2] || a[0] - b[0]);
+  return Int32Array.from(found.flat());
+};
 
 const tileKey = (tx: number, ty: number, tz: number) => `${tx},${ty},${tz}`;
 
@@ -201,11 +242,22 @@ export class TerrainColliders {
   private built: { readonly signature: string; readonly waiting: number } | undefined;
   private changes = 0;
 
-  constructor(api: Pick<RapierApi, 'ColliderDesc'>, world: SpikeWorldHandle, source: TerrainSource) {
+  /** Starts empty, or takes back `saved` from a `world` restored from the snapshot taken with it. */
+  constructor(
+    api: Pick<RapierApi, 'ColliderDesc'>,
+    world: SpikeWorldHandle,
+    source: TerrainSource,
+    saved?: TerrainState,
+  ) {
     this.api = api;
     this.world = world;
     this.source = source;
-    this.voxels = world.createCollider(voxelColliderDesc(api, new Int32Array(0), source.blockSize));
+    if (saved) {
+      this.voxels = world.getCollider(saved.voxels);
+      this.restore(saved);
+    } else {
+      this.voxels = world.createCollider(voxelColliderDesc(api, new Int32Array(0), source.blockSize));
+    }
     this.unwatch = source.watch((changed) => {
       for (const [key, { patch }] of this.pieces) {
         if (patchReads(patch, changed)) {
@@ -215,12 +267,50 @@ export class TerrainColliders {
     });
   }
 
+  /** Call only between whole steps: a piece built since the world last stepped has no saved form. */
+  state(): TerrainState {
+    if (this.fresh.size > 0) {
+      throw new Error('Terrain colliders built since the world last stepped cannot be saved');
+    }
+    return {
+      voxels: this.voxels.handle,
+      pieces: [...this.pieces.values()].map(({ box, patch, colliders }) => ({
+        kind: patch.kind,
+        box,
+        colliders: colliders.map(({ handle }) => handle),
+      })),
+      stale: [...this.dirty],
+      credit: this.credit,
+    };
+  }
+
+  private restore({ pieces, stale, credit }: TerrainState): void {
+    for (const key of stale) {
+      this.dirty.add(key);
+    }
+    this.credit = credit;
+    for (const { kind, box, colliders } of pieces) {
+      const key = pieceKey(kind, box);
+      const built = patchOf(kind, this.source, box);
+      const patch =
+        this.dirty.has(key) && built.kind !== 'heightfield' ? { ...built, cells: cellsIn(this.voxels, box) } : built;
+      const tiles = tilesOf(box);
+      for (const tile of tiles) {
+        this.ready.add(tile);
+      }
+      this.pieces.set(key, { box, patch, colliders: colliders.map((handle) => this.world.getCollider(handle)), tiles });
+    }
+  }
+
   /** Counts the changes, so a reader of `patches` knows when to read them again. */
   get revision(): number {
     return this.changes;
   }
 
-  /** The patches the colliders were built from, one per piece. */
+  /**
+   * The patches the colliders were built from, one per piece. After a restore a stale piece's ramps or heights are the
+   * new ground's until it is rebuilt, since a save keeps no drawing of the old ones.
+   */
   patches(): TerrainPatch[] {
     return [...this.pieces.values()].map(({ patch }) => patch);
   }
@@ -264,13 +354,13 @@ export class TerrainColliders {
    */
   update(spec: TerrainSpec, cause?: RebuildCause): TerrainUpdate | undefined {
     const range = windowRange(this.source, spec.centre, spec.reach);
-    const signature = pieceKey(spec, range);
+    const signature = pieceKey(spec.kind, range);
     if (signature === this.built?.signature && this.dirty.size === 0 && this.built.waiting === 0) {
       return undefined;
     }
     const started = performance.now();
     const car = tileAt(this.source, spec.centre);
-    const wanted = new Map(windowTiles(spec.kind, this.source, range).map((box) => [pieceKey(spec, box), box]));
+    const wanted = new Map(windowTiles(spec.kind, this.source, range).map((box) => [pieceKey(spec.kind, box), box]));
     const missing = [...wanted]
       .filter(([key]) => !this.pieces.has(key) || this.dirty.has(key))
       .map(([key, box]) => {
@@ -338,7 +428,7 @@ export class TerrainColliders {
     for (const tile of tiles) {
       this.fresh.add(tile);
     }
-    this.pieces.set(key, { patch, colliders, tiles });
+    this.pieces.set(key, { box, patch, colliders, tiles });
   }
 
   private drop(key: string): void {

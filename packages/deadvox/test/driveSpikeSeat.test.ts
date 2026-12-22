@@ -20,6 +20,7 @@ const poseAt = (position: Vector3, turn: Euler): CarPose => {
     velocity: { x: 0, y: 0, z: 0 },
     speed: 0,
     angularSpeed: 0,
+    angularVelocity: { x: 0, y: 0, z: 0 },
   };
 };
 

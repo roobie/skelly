@@ -1,6 +1,6 @@
 import { type DriveInput, type DriveReading, restingLoadShares, standingAtRest } from '@skelly/engine/vehicles';
 import { MathUtils, Quaternion, Vector3 } from 'three';
-import { type ContactContext, type ContactModel, MAX_STEER_RADIANS } from './contactModel.ts';
+import { type ContactContext, type ContactModel, MAX_STEER_RADIANS, stateOfModel } from './contactModel.ts';
 import { STRAIGHT_AHEAD, type WheelPose } from './driveInput.ts';
 import { drivelineOf } from './driveline.ts';
 import { sinCosOf } from './exactTrig.ts';
@@ -9,6 +9,18 @@ import { axlesOf, FORWARD, LEFT, UP, wheelbaseOf } from './vehicleFrame.ts';
 import { driveRequest, idleFor, passCommands, readingNow, steersByTracks, tracksAsBody } from './wheelDrive.ts';
 
 const { clamp } = MathUtils;
+
+/**
+ * The arcade model between steps. What moves the car is all in the body; this is what the last step left for drawing and
+ * reading. How far each wheel has turned is only drawn, so it is not kept.
+ */
+export interface ArcadeState {
+  readonly model: 'arcade';
+  /** What the last step was asked to steer. */
+  readonly steer: number;
+  readonly wheels: readonly { readonly offset: number; readonly grounded: boolean; readonly pressing: number }[];
+  readonly reading: DriveReading | null;
+}
 
 /** A step across both ground axes, far smaller than any cell, that takes a point off a line of grid nodes. */
 const OFF_GRID_NUDGE = new Vector3(0.01, 0, 0.01);
@@ -340,6 +352,28 @@ export const createArcadeModel = ({
       });
     },
     driveReading: () => readingNow(powertrain, reading),
+    state(): ArcadeState {
+      return {
+        model: 'arcade',
+        steer,
+        wheels: wheels.map((_, index) => ({
+          offset: offsets[index]!,
+          grounded: grounded[index]!,
+          pressing: pressings[index]!,
+        })),
+        reading: reading ?? null,
+      };
+    },
+    restore(state) {
+      const saved = stateOfModel(state, 'arcade');
+      ({ steer } = saved);
+      reading = saved.reading ?? undefined;
+      saved.wheels.forEach((wheel, index) => {
+        offsets[index] = wheel.offset;
+        grounded[index] = wheel.grounded;
+        pressings[index] = wheel.pressing;
+      });
+    },
     wheelPoses(): readonly WheelPose[] {
       return wheels.map(({ steered }, index) => ({
         steer: steered ? sinCosOf(-steer * MAX_STEER_RADIANS) : STRAIGHT_AHEAD,

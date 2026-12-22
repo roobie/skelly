@@ -29,7 +29,7 @@ import {
   wheelStep,
 } from '@skelly/engine/vehicles';
 import { MathUtils, Quaternion, Vector3 } from 'three';
-import { type ContactContext, type ContactModel, MAX_STEER_RADIANS } from './contactModel.ts';
+import { type ContactContext, type ContactModel, MAX_STEER_RADIANS, stateOfModel } from './contactModel.ts';
 import type { WheelPose } from './driveInput.ts';
 import { drivelineOf } from './driveline.ts';
 import { sinCosOf } from './exactTrig.ts';
@@ -87,6 +87,29 @@ interface WheelContact {
 interface Footing {
   readonly onBody: Vector3;
   readonly inWorld: Vector3;
+}
+
+type Point = readonly [number, number, number];
+
+/** One wheel between steps. */
+interface RaycastWheelState {
+  /** Radians a second. */
+  readonly spinRate: number;
+  readonly creep: TyreCreep;
+  readonly footing: { readonly onBody: Point; readonly inWorld: Point } | null;
+  readonly suspensionLength: number;
+  readonly load: number;
+  readonly slip: number;
+  readonly inContact: boolean;
+}
+
+/** The raycast model between steps. How far each wheel has turned is only drawn, so it is not kept. */
+export interface RaycastState {
+  readonly model: 'raycast';
+  /** What the last step that steered was asked. */
+  readonly steer: number;
+  readonly wheels: readonly RaycastWheelState[];
+  readonly reading: DriveReading | null;
 }
 
 /** What a band's step left one of its wheels on the ground: its tyre's push, and the band's speed it pushed from. */
@@ -204,9 +227,10 @@ export const createRaycastModel = ({ api, world, body, car, powertrain }: Contac
     const halfCos = Math.sqrt((1 + cos) / 2);
     return new Quaternion(0, sin / (2 * halfCos), 0, halfCos);
   };
-  /** Each wheel's heading this step, as the wheel is drawn, and the same as its turn about the vehicle's up axis. */
-  let headings = steering(0);
-  let steers = headings.map(turnTo);
+  /** What the last step that steered was asked, and each wheel's heading under it, as drawn and as a turn about up. */
+  let steer = 0;
+  let headings: readonly WheelHeading[] = [];
+  let steers: Quaternion[] = [];
   /** How far each standing tyre has crept; a wheel off the ground has none. */
   let creeps: readonly TyreCreep[] = car.wheels.map(() => NO_CREEP);
   /** Where each wheel's contact was on the last step, on the body and in the world; none for a wheel off the ground. */
@@ -258,11 +282,13 @@ export const createRaycastModel = ({ api, world, body, car, powertrain }: Contac
    * Turns the steered wheels to what the driver asks, each to its own angle about the build's turn centre
    * (`packages/engine/src/core/vehicleSteering.ts`, `steeringOf`).
    */
-  const steerTo = (steer: number): void => {
-    const asked = sinCosOf(-steer * MAX_STEER_RADIANS);
+  const steerTo = (to: number): void => {
+    steer = to;
+    const asked = sinCosOf(-to * MAX_STEER_RADIANS);
     headings = steering(asked.sin / asked.cos);
     steers = headings.map(turnTo);
   };
+  steerTo(0);
 
   /** The body's orientation turned by the wheel's steer, in which the wheel's axle is its own right-hand axis. */
   const steeredFrame = (frame: BodyFrame, index: number): Quaternion => frame.q.clone().multiply(steers[index]!);
@@ -733,6 +759,41 @@ export const createRaycastModel = ({ api, world, body, car, powertrain }: Contac
     },
     driveReading: () => readingNow(powertrain, reading),
     roadSpeed: () => powertrain?.roadSpeed(spinRates, radii),
+    state(): RaycastState {
+      return {
+        model: 'raycast',
+        steer,
+        wheels: car.wheels.map((_, index) => {
+          const footing = footings[index];
+          return {
+            spinRate: spinRates[index]!,
+            creep: creeps[index]!,
+            footing: footing ? { onBody: footing.onBody.toArray(), inWorld: footing.inWorld.toArray() } : null,
+            suspensionLength: lengths[index]!,
+            load: loads[index]!,
+            slip: slips[index]!,
+            inContact: touching[index]!,
+          };
+        }),
+        reading: reading ?? null,
+      };
+    },
+    restore(state) {
+      const saved = stateOfModel(state, 'raycast');
+      steerTo(saved.steer);
+      reading = saved.reading ?? undefined;
+      creeps = saved.wheels.map(({ creep }) => creep);
+      footings = saved.wheels.map(({ footing }) =>
+        footing ? { onBody: new Vector3(...footing.onBody), inWorld: new Vector3(...footing.inWorld) } : undefined,
+      );
+      saved.wheels.forEach((wheel, index) => {
+        spinRates[index] = wheel.spinRate;
+        lengths[index] = wheel.suspensionLength;
+        loads[index] = wheel.load;
+        slips[index] = wheel.slip;
+        touching[index] = wheel.inContact;
+      });
+    },
     wheelPoses(): readonly WheelPose[] {
       return car.wheels.map((_, index) => ({
         steer: headings[index]!,
