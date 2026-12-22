@@ -280,6 +280,30 @@ it('hands back a cancelled fit spare, and holds a module off while a service job
   expect(lit(runtime)).toBe(true);
 });
 
+it('keeps a finished remove on its piece while its part has nowhere to land, and finishes it on Continue', () => {
+  const { runtime, piece } = stage();
+  const { inventory } = runtime;
+  const { slot } = runtime.session.crafting
+    .partServiceOptions(piece.uid)
+    .find(({ operation, timeGameMinutes }) => operation === 'remove' && timeGameMinutes > 0)!;
+  const fitted = slotPart(runtime, piece, slot);
+  expect(
+    command(runtime, { kind: 'craft.service-part', target: pieceSite(piece, slot), operation: 'remove' }),
+  ).toBeUndefined();
+  const work = piece.work!;
+  const { landing } = inventory;
+  inventory.landing = () => undefined;
+  runFor(runtime, work, 1);
+  expect(piece.work, 'the job stays on its piece').toBe(work);
+  expect(slotPart(runtime, piece, slot), 'and the part stays in its slot').toEqual(fitted);
+
+  inventory.landing = landing;
+  expect(command(runtime, { kind: 'inventory.work', itemUid: work.uid, operation: 'continue' })).toBeUndefined();
+  runFor(runtime, work, 1);
+  expect(piece.work).toBeUndefined();
+  expect(slotPart(runtime, piece, slot)).toBeUndefined();
+});
+
 it('fits a spare held in hand, taking it from the hand at Start', () => {
   const { runtime, piece } = stage();
   const { inventory } = runtime;
