@@ -25,8 +25,8 @@ export default {
         },
       ],
       actors: [],
-      // Facing the driver's door, within reach of the seat.
-      player: { position: [1.4, top, 10.8], bearing: 180 },
+      // Facing the driver's door, within reach of the seat, past the wall's end and clear of the cells the 4x4 stands in.
+      player: { position: [1.4, top, 10.6], bearing: 180 },
     },
   ],
 };
