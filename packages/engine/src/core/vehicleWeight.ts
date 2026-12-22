@@ -10,18 +10,30 @@ type Vec3 = readonly [number, number, number];
 /** No wheel carries less than this fraction of the weight, so a lever rule never unloads a wheel entirely. */
 const MIN_LOAD_SHARE = 0.02;
 
-/** Each wheel's share of the weight before the floor: even, then tilted along each ground axis by the centre of mass. */
+/** What is left of a spread after rounding, as a share of it, when the wheels stand in one line. */
+const IN_LINE = 1e-12;
+
+const dot = (a: readonly number[], b: readonly number[]): number => a.reduce((sum, each, at) => sum + each * b[at]!, 0);
+
+/**
+ * Each wheel's share of the weight before the floor: even, then tilted across and along by the centre of mass. The tilt
+ * along uses only what the wheels' places along say beyond their places across, so a footprint that is no rectangle,
+ * such as one short of a wheel, balances on both axes at once.
+ */
 const leverShares = (axles: readonly Vec3[], centreOfMass: Vec3): number[] => {
   const count = axles.length;
-  const tilt = (axis: 0 | 2): number[] => {
-    const mean = axles.reduce((sum, axle) => sum + axle[axis], 0) / count;
-    const spread = axles.reduce((sum, axle) => sum + (axle[axis] - mean) * (axle[axis] - mean), 0);
-    const lever = spread > 0 ? (centreOfMass[axis] - mean) / spread : 0;
-    return axles.map((axle) => lever * (axle[axis] - mean));
-  };
-  const alongX = tilt(0);
-  const alongZ = tilt(2);
-  return axles.map((_, index) => 1 / count + alongX[index]! + alongZ[index]!);
+  const meanOf = (axis: 0 | 2): number => axles.reduce((sum, axle) => sum + axle[axis], 0) / count;
+  const [meanX, meanZ] = [meanOf(0), meanOf(2)];
+  const x = axles.map((axle) => axle[0] - meanX);
+  const z = axles.map((axle) => axle[2] - meanZ);
+  const [centreX, centreZ] = [centreOfMass[0] - meanX, centreOfMass[2] - meanZ];
+  const spreadX = dot(x, x);
+  const slant = spreadX > 0 ? dot(x, z) / spreadX : 0;
+  const beyond = z.map((each, index) => each - slant * x[index]!);
+  const spreadBeyond = dot(beyond, beyond);
+  const leverX = spreadX > 0 ? centreX / spreadX : 0;
+  const leverZ = spreadBeyond > IN_LINE * dot(z, z) ? (centreZ - slant * centreX) / spreadBeyond : 0;
+  return axles.map((_, index) => 1 / count + leverX * x[index]! + leverZ * beyond[index]!);
 };
 
 /**
