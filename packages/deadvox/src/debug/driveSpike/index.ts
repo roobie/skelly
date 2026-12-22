@@ -606,7 +606,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
     };
   };
 
-  /** Sounds the car while the player drives it, and nothing otherwise: a car left standing is switched off. */
+  /** Sounds the car while the player drives it, and mutes one nobody sits in. */
   const sound = (spike: SpikeWorld, car: TakenCar, terrain: TerrainSource): void => {
     const pose = spike.carPose();
     if (!(driving() && pose)) {
