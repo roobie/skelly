@@ -61,7 +61,10 @@ interface StartOverrides {
   readonly supportLoss?: readonly CellPosition[];
   readonly blockDamage?: readonly { readonly cell: CellPosition; readonly damage: number }[];
   readonly fires?: readonly { readonly cell: CellPosition; readonly strength: number }[];
-  readonly switches?: readonly { readonly furniture: string; readonly at: CellPosition; readonly enabled: boolean }[];
+  readonly switches?: readonly (
+    | { readonly furniture: string; readonly at: CellPosition; readonly enabled: boolean }
+    | { readonly furniture: string; readonly ask: string; readonly child: string; readonly enabled: boolean }
+  )[];
 }
 
 // Generic spreads infer intersections, but an optional override leaves the inherited value intact when absent.

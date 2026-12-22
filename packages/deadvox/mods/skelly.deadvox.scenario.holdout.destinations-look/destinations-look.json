@@ -133,7 +133,6 @@
           },
           "id": "plant_stores",
           "kind": "place",
-          "supplies": ["plant_spares"],
           "template": "holdout_plant_stores"
         },
         {
@@ -713,8 +712,7 @@
               "at": [76, 17],
               "id": "workshop",
               "rotation": 270,
-              "style": "work_site_block",
-              "template": "industry_machine_shop_build"
+              "template": "campus_machine_shop"
             },
             {
               "at": [70, 40],
@@ -1480,9 +1478,7 @@
       },
       "decalLimit": 48,
       "ground": 21,
-      "guarantee": {
-        "plant_spares": 1
-      },
+      "guarantee": {},
       "hordeCountBudget": 64,
       "id": "holdout",
       "kind": "composedSite",

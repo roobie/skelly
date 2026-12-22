@@ -3,16 +3,15 @@
 // The player starts just inside the answer's door, looking down the aisle under the two steel joists that carry its
 // slab; the baseline is a step back out of the door and to the east.
 local plant = import '../skelly.deadvox.scenario.holdout/holdout-plant.libsonnet';
-local supplies = plant.supplies;
 local room = ['########', '#SS..aa#', '#......#', '#cc....#', '#cc....#', '###DD###'];
 local top = ['########', '#SS..aa#', '#......#', '#......#', '#......#', '###DD###'];
 local baseline = plant.hall(
   'holdout_plant_stores_hand_drawn',
   [8, 6, 6],
   {
-    S: supplies.stocked.S + { facing: 's' },
-    a: supplies.stocked.a + { facing: 's' },
-    c: supplies.stocked.c,
+    S: plant.stocked.S + { facing: 's' },
+    a: plant.stocked.a + { facing: 's' },
+    c: plant.stocked.c,
   },
   ['########', '#kkkkkk#', '#kkkkkk#', '#kkkkkk#', '#kkkkkk#', '########'],
   [room, room, top],

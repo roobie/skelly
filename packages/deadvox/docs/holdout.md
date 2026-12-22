@@ -139,6 +139,10 @@ its own, and briefed buildings nest by design, as a rural plot holds its house; 
 prizes in them do, and the military complex, asked first, takes its cell first; see
 `mods/skelly.deadvox.scenario.holdout/holdout-site.libsonnet`, `scenario`.
 
+**PROVISIONAL (#2350).** Of the large sites, only the two that hold a great prize are owed to a run. An industrial
+estate or a farmstead may be absent from a run, either or both, and a run may have no construction site, large or small,
+so a large construction yard is never a permanent destination.
+
 Every large site's plan starts from references, real places and games alike, taken as patterns and
 never as a copy of one base or one level: references make a site plausible, and its play comes from
 choosing which patterns to keep. Each plan gives a sight line to its prize, cover on the way, and more
@@ -360,7 +364,7 @@ without requiring a special support rule for this building. See
 The buildings' fit proves room and fitting reach, not structural support or operational
 power. See `packages/engine/src/core/structureSupport.ts`, `createSupport`.
 
-Placement, supply guarantees and wave pacing remain scenario concerns in
+Placement, supply and wave pacing remain scenario concerns in
 `mods/skelly.deadvox.scenario.holdout/holdout-site.libsonnet`, `scenario`. The spawn uses
 the plot's entrance rather than preserving the old house's entrance. Visual review
 uses `mods/skelly.deadvox.scenario.holdout.condition-look/README.md`, "Shelter condition look",
@@ -372,8 +376,8 @@ The plant is the home: the shelter plot and the plant's hall stand together as o
 places as one building. A home apart from its most valuable installation would split what the player defends between
 two places a trip apart, and the waves the plant draws would come to a spot the player does not live in. One building
 is also one grid, so the plant powers the home's equipment with no cable, and nothing beyond the compound draws on it
-until the player carries power out. A powered piece set down elsewhere in the compound stays on its grid, and the
-plant's stores carry a cable for reaching beyond it; see `docs/electricity.md`, "Wiring", and `docs/electricity.md`, "Cable".
+until the player carries power out. A powered piece set down elsewhere in the compound stays on its grid, and reaching
+beyond it takes a cable; see `docs/electricity.md`, "Wiring", and `docs/electricity.md`, "Cable".
 
 The compound is its own assembly of the shared breached plot and the plant's hall, not a Holdout fork of the plot, so
 the plot stays the shared building the condition look compares with its intact twin. The hall stands beside the
@@ -398,12 +402,13 @@ defences require military or laboratory access. Separating bulk essentials from 
 specialities keeps excursions worthwhile as the home improves. Automated defences are
 part of that ambition, not a reason to turn every supply site into a universal stockroom.
 
-No supply but the plant's spares is guaranteed. Construction sites are drawn like any other
-destination, so a run may have no building materials near home or no construction site at
-all, and the rest comes from salvage and loot. A run short of planks is variation to play
-around, and a guaranteed pile would make every run's first days the same. The plant's
-stores are guaranteed because restoring the plant needs a reachable spare; see
-`mods/skelly.deadvox.scenario.holdout/holdout-site.libsonnet`, `scenario`.
+Supplies come from loot tables, and no place holds a promised one, so that runs differ and searching matters. A
+guaranteed pile would make every run's first days the same. Construction sites are drawn like any other destination, so
+a run may have no building materials near home or no construction site at all, and the rest comes from salvage and
+loot; a run short of planks is variation to play around. The plant's stores are stocked the same way: they make spares
+and their materials likely without promising them. A run may therefore offer no spare and not the materials to craft
+one, and then no way to restore the plant. That is accepted; widening how spares are crafted belongs to #2631. See
+`mods/skelly.deadvox.scenario.holdout/holdout-plant.libsonnet`, `stocked`.
 
 **PROVISIONAL (#2282).** Advanced-defence supplies come only from high-tier sites, so the
 far and dangerous trips are the route to the home's strongest defences.
@@ -516,14 +521,13 @@ use `packages/deadvox/mods/skelly.deadvox.scenario.test-house.housing-slots-look
 "Housing-slot look".
 
 Author the required initial failure, with the seed choosing among authored critical
-failures, and a reachable spare or crafting route. A non-critical part's seeded condition
+failures, and a crafting recipe for each such part's spare. A non-critical part's seeded condition
 range never falls below its requirement's minimum, and content validation refuses one that
 could, so the authored critical failures stay the only ones a world starts with; see
 `packages/engine/src/core/housing.ts`, `housingContentIssues`. Parts should be abundant
 across supply destinations, with recipes broad enough that ordinary loot-table items
-probably always permit repair. This is not a guarantee about every random loot roll, nor
-permission to hide a guaranteed spare in engine code or to prove the route with a full-map
-viability solver. The plant's failures, spares and recipes are content in
+probably permit repair. Nothing promises it: no engine code places a spare, and no
+full-map viability solver proves a route. The plant's failures, spares and recipes are content in
 `packages/mods/skelly.electric-power/thermal-plant.jsonnet`.
 
 The Holdout start grants the skill the plant's part service asks for; see

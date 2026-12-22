@@ -617,20 +617,6 @@
         "S": {
           "facing": "n",
           "furniture": "shelf",
-          "items": [
-            {
-              "condition": 1,
-              "item": "exciter_brush_set"
-            },
-            {
-              "condition": 1,
-              "item": "governor_linkage"
-            },
-            {
-              "count": 2,
-              "item": "field_fuse"
-            }
-          ],
           "loot": "plant_spares"
         },
         "_": {
@@ -640,45 +626,7 @@
         "a": {
           "facing": "n",
           "furniture": "shelf",
-          "items": [
-            {
-              "count": 2,
-              "item": "aa_battery"
-            },
-            {
-              "count": 2,
-              "item": "copper_wire"
-            },
-            {
-              "count": 2,
-              "item": "small_spring"
-            },
-            {
-              "count": 1,
-              "item": "fastener_pack"
-            },
-            {
-              "count": 2,
-              "item": "scrap_metal"
-            },
-            {
-              "count": 2,
-              "item": "fuse"
-            },
-            {
-              "count": 1,
-              "item": "power_cable"
-            },
-            {
-              "condition": 1,
-              "item": "screwdriver"
-            },
-            {
-              "condition": 1,
-              "item": "adjustable_pliers"
-            }
-          ],
-          "loot": "building_tools"
+          "loot": "hardware_store_stock"
         },
         "c": {
           "furniture": "crate",
@@ -1344,7 +1292,6 @@
           },
           "id": "plant_stores",
           "kind": "place",
-          "supplies": ["plant_spares"],
           "template": "holdout_plant_stores"
         },
         {
@@ -1924,8 +1871,7 @@
               "at": [76, 17],
               "id": "workshop",
               "rotation": 270,
-              "style": "work_site_block",
-              "template": "industry_machine_shop_build"
+              "template": "campus_machine_shop"
             },
             {
               "at": [70, 40],
@@ -2691,9 +2637,7 @@
       },
       "decalLimit": 48,
       "ground": 21,
-      "guarantee": {
-        "plant_spares": 1
-      },
+      "guarantee": {},
       "hordeCountBudget": 64,
       "id": "holdout",
       "kind": "composedSite",

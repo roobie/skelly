@@ -1494,6 +1494,75 @@ const withAsks = (asks: unknown[], start = 'home'): ComposedSiteDef =>
     asks: [...scenarioFixture().asks, ...asks],
   });
 
+it('starts at the turned entrance of the named compound child, not its twin or the gate', () => {
+  const scenario = withAsks(
+    [yardAsk({ children: [yardGate, { ...yardHut, id: 'twin', at: [3, 2] }, { ...yardHut, rotation: 90 }] })],
+    'yard',
+  );
+  scenario.start.child = 'hut';
+  const { registry, issues } = load(scenario);
+  expect(issues).toEqual([]);
+  const { layout, composition } = composeLayout(11, registry, scenario);
+  const index = composition.buildings.findIndex((origin) => origin.role === 'compound' && origin.child === 'hut');
+  const building = layout.buildings[index]!;
+  const placement = placementOf(registry, building, layout.lootContext, layoutBuildingSite(11, layout, index));
+  const local = localOf(placement, layout.player.position);
+  expect(local).toEqual(placement.template.access!.entrance);
+  expect(templateBodySpace(registry, placement.template).standing(local)).toBe(true);
+  expect(layout.player.bearing).toBe(building.rotation);
+});
+
+it.each([
+  ['missing', 'hut', 'door', '.start.ask'],
+  ['home', 'hut', 'door', '.start.ask'],
+  ['yard', 'missing', 'door', '.start.child'],
+  ['yard', 'gate', 'door', '.start.child'],
+] as const)('refuses a child start at %s/%s (%s)', (ask, child, stand, path) => {
+  const scenario = withAsks([yardAsk()], 'yard');
+  scenario.start = { ask, child, stand };
+  expect(load(scenario).issues).toContainEqual(expect.objectContaining({ path: expect.stringContaining(path) }));
+});
+
+it('refuses a child entrance together with an otherwise valid overlook', () => {
+  const scenario = hillYard(scenarioFixture().bounds, STEEP_HILL);
+  scenario.relief!.water.push({
+    id: 'lake',
+    count: [1, 1],
+    radiusMetres: [10, 10],
+    aspect: [1, 1],
+    depthMetres: [2, 2],
+    leastDepthMetres: 1,
+    freeboardMetres: 1,
+    shoreMetres: 1,
+  });
+  scenario.start.stand = 'overlook';
+  const { registry, issues } = load(scenario);
+  expect(issues).toEqual([]);
+  scenario.start.child = 'hut';
+  expect(composedSiteIssues(registry, scenario)).toContainEqual(['.start.stand', expect.any(String)]);
+});
+
+it('refuses a compound child entrance occupied by a closed hatch even though it opens', () => {
+  const scenario = withAsks([yardAsk()], 'yard');
+  scenario.start.child = 'hut';
+  const sources = scenarioSources(scenario);
+  const cabin = (sources[0]!.data as ContentFile).templates!.at(-1)!;
+  cabin.palette.H = { furniture: 'fixture_hatch' };
+  cabin.layers[2] = ['HH.', 'HH.', 'HH.', '...'];
+  expect(buildRegistry(sources).issues).toContainEqual(
+    expect.objectContaining({ path: expect.stringContaining('.start.child') }),
+  );
+});
+
+it('attributes a missing switch child to its start row', () => {
+  const sources = scenarioSources(withAsks([yardAsk()], 'yard'));
+  const start = (sources[0]!.data as ContentFile).starts![0]!;
+  start.switches = [{ ask: 'yard', child: 'missing', furniture: 'fixture_crate', enabled: true }];
+  expect(buildRegistry(sources).issues).toContainEqual(
+    expect.objectContaining({ path: expect.stringContaining('.switches[0].child') }),
+  );
+});
+
 it("stands a compound's plan whole in one cell in every quarter turn, a gate on the edge it opens out of", () => {
   const scenario = withAsks([yardAsk()], 'yard');
   const { registry, issues } = load(scenario);

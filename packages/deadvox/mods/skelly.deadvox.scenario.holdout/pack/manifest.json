@@ -30,6 +30,10 @@
     },
     {
       "kind": "content",
+      "path": "campus-workshop.json"
+    },
+    {
+      "kind": "content",
       "path": "wood-lot.json"
     }
   ],

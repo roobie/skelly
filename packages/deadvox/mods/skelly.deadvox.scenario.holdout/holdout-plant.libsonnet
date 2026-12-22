@@ -130,31 +130,13 @@ local plant = {
   ports: [],
   access: drawn.access,
 };
-// One of each failure's spare, what makes another and the tools that fit them, so a stores reached is a plant restored.
-local spares = [
-  { item: 'exciter_brush_set', condition: 1 },
-  { item: 'governor_linkage', condition: 1 },
-  { item: 'field_fuse', count: 2 },
-];
-local inputs = [
-  { item: 'aa_battery', count: 2 },
-  { item: 'copper_wire', count: 2 },
-  { item: 'small_spring', count: 2 },
-  { item: 'fastener_pack', count: 1 },
-  { item: 'scrap_metal', count: 2 },
-  { item: 'fuse', count: 2 },
-  { item: 'power_cable', count: 1 },
-];
-local tools = [
-  { item: 'screwdriver', condition: 1 },
-  { item: 'adjustable_pliers', condition: 1 },
-];
-// The plant's stores are the shared works stores, racked with the plant's own supplies: the spares on one shelf, the
-// inputs and tools on the other, a crate of spares beside the aisle.
+// The plant's stores are the shared works stores, racked for a power station: spares on one shelf and in a crate
+// beside the aisle, general workshop stock on the other shelf. Every piece is rolled, so a run promises none of it; see
+// `packages/deadvox/docs/holdout.md`, "Supplies and progression".
 local works = import '../skelly.deadvox.buildings/works-stores.libsonnet';
 local stocked = {
-  S: { furniture: 'shelf', facing: 'n', items: spares, loot: 'plant_spares' },
-  a: { furniture: 'shelf', facing: 'n', items: inputs + tools, loot: 'building_tools' },
+  S: { furniture: 'shelf', facing: 'n', loot: 'plant_spares' },
+  a: { furniture: 'shelf', facing: 'n', loot: 'hardware_store_stock' },
   c: { furniture: 'crate', loot: 'plant_spares' },
 };
 local rackingFloor = [
@@ -177,7 +159,13 @@ local rackingTop = [
   '.________.',
   '.SS....aa.',
 ];
-local racking = works.racking('holdout_plant_stores_racking', [rackingFloor, rackingFloor, rackingTop, rackingTop], stocked);
+// A stores answering the works stores brief with this racking's marks, so a look can stock its own.
+local storesOf(id, things) = {
+  local racking = works.racking(id + '_racking', [rackingFloor, rackingFloor, rackingTop, rackingTop], things),
+  racking: racking,
+  answer: works.answer(id, racking.id),
+};
+local stores = storesOf('holdout_plant_stores', stocked);
 {
   mapStyle: {
     id: style,
@@ -190,7 +178,8 @@ local racking = works.racking('holdout_plant_stores_racking', [rackingFloor, rac
   floodlightPad: floodlightPad,
   plant: plant,
   hall: hall,
-  supplies: { spares: spares, inputs: inputs, tools: tools, stocked: stocked },
-  storesRacking: racking,
-  stores: works.answer('holdout_plant_stores', racking.id),
+  stocked: stocked,
+  storesOf:: storesOf,
+  storesRacking: stores.racking,
+  stores: stores.answer,
 }

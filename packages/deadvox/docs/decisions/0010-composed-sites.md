@@ -3,7 +3,7 @@ read_if:
   - you add a composed-site ask, anchor, landscape cover or population mechanism
   - you change how a composed site draws its relief or water, or levels a building on it
   - you change how a fill ask claims cells, draws buildings, skips a crowded cell or stands occupants
-  - you add or change a compound ask, or how a large site's plan takes its cell
+  - you add or change a compound ask, how a large site's plan takes its cell or where a start stands in it
   - you change what happens when a place ask cannot be placed
   - you add or change a link that joins two asks with a road
   - you change how a roads ask routes a site's road network, or where a road may run
@@ -31,7 +31,7 @@ can express limits composition, and that limit is a growth path rather than a wa
 Incremental composition tolerates imperfect seeds because redundant affordances are
 cheaper to retune than per-seed correctness certificates. Where a scenario guarantees a
 supply, its source count is the hard rule; distance curves express preferences, which the
-engine samples without knowing what any band of them means. A scenario may leave a supply unguaranteed, as Holdout leaves building materials; see
+engine samples without knowing what any band of them means. A scenario may leave every supply unguaranteed, as Holdout does; see
 `packages/deadvox/docs/holdout.md`, "Supplies and progression". Do not introduce distance
 bands or route certificates as admission gates. See `packages/engine/src/core/composeLayout.ts`,
 `guaranteeIssues` and `composedSiteIssues`.
@@ -193,11 +193,11 @@ A compound's ways in are the road ports of its gate children, because a road joi
 docks on a port, as a link docks on a place ask's gate: authoring each gate once on its piece
 makes one value serve the road, the start and the review map, where a gate listed on the compound
 would be a second copy of the opening that could drift from the fence. A gate child is therefore an
-assembly, since only a kit piece carries ports. The compound records each gate where its child stands
-turned, so the review map draws it and a start may stand at one: a compound with a gate may be the
-start ask, and the player stands just outside its first gate's mouth facing in, by the same rule
-that stands a start at a link's gate facing out. See `packages/engine/src/core/composeLayout.ts`,
-`compoundStartPlayer` and `gatePlayer`, and `packages/engine/src/core/composeCompound.ts`,
+assembly, since only a kit piece carries ports. A compound start still needs a way in even when a
+look skips the walk from the gate by naming a child entrance. The entrance belongs to the building,
+not the plan: a fixed world point would miss it when either the building or the compound turns.
+See `packages/engine/src/core/composeLayout.ts`, `compoundStartPlayer` and `entrancePlayer`, and
+`packages/engine/src/core/composeCompound.ts`,
 `opensOutOfPlan`.
 
 The plan is owned ground: the layout carries it as a yard, and no tree grows there, since a compound's

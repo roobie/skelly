@@ -19,7 +19,9 @@ local fitting(id, part, at, supportedBy=[], service=null, site=null, openings=nu
 local doors(names) = { [name]: [name] for name in names };
 local through = vehicles.through;
 // The seats of a two-row car, each by the door beside it. A bench across the car takes the near door.
-local seatedBy(fitted, opening) = fitted + { wayIn: through('shell', opening) };
+local seatedBy(fitted, opening, owner='shell') = fitted + { wayIn: through(owner, opening) };
+// The two front seats a `pair` makes, near then far, each by the front door on its side.
+local seatedByFrontDoors(seats) = [seatedBy(seats[0], 'front_door_near'), seatedBy(seats[1], 'front_door_far')];
 local service(mount, timeGameMinutes, qualities={}) = {
   mount: mount,
   timeGameMinutes: timeGameMinutes,
@@ -108,7 +110,7 @@ local linked = vehicles.linked;
 local frontDriven = { gearbox: 'engine', front_strut_near: 'gearbox', front_strut_far: 'gearbox' };
 local rearDriven = { gearbox: 'engine', prop_shaft: 'gearbox', rear_axle: 'prop_shaft' };
 local hatchback = [
-  fitting('shell', 'hatchback_shell', origin),
+  fitting('shell', 'hatchback_shell', origin, openings=doors(['front_door_near', 'front_door_far', 'rear_door_near', 'rear_door_far'])),
   fitting('windscreen', 'hatchback_windscreen', origin, ['shell']),
   fitting('tailgate', 'hatchback_tailgate', origin, ['shell']),
   fitting('bonnet', 'hatchback_bonnet', origin, ['shell']),
@@ -124,7 +126,7 @@ local hatchback = [
   fitting('dashboard', 'hatchback_dashboard', origin, ['shell']),
   fitting('steering_wheel', 'steering_wheel', [-0.37, 0.78, 0.3], ['dashboard']),
   fitting('gear_lever', 'gear_lever', [0, 0.55, 0.3], ['dashboard']),
-  fitting('rear_seat', 'hatchback_rear_seat', origin, ['shell']),
+  seatedBy(fitting('rear_seat', 'hatchback_rear_seat', origin, ['shell']), 'rear_door_near'),
 ] + pair('front_door', 'hatchback_front_door', origin, on(['shell']))
   + pair('rear_door', 'hatchback_rear_door', origin, on(['shell']))
   + pair('front_wing', 'hatchback_front_wing', origin, on(['shell']))
@@ -132,7 +134,7 @@ local hatchback = [
   + pair('front_strut', 'hatchback_front_strut', origin, on(['shell']), service('hatchback_front_strut', 4, { wrenching: 1 }), site('hatchback_shell', 'front_strut'))
   + rolling(pair('front_wheel', 'wheel_205_55r16', [-0.75, 0.316, 1.24], on(paired=['front_strut']), wheelService(carHub), site('hatchback_front_strut', 'wheel')))
   + rolling(pair('rear_wheel', 'wheel_205_55r16', [-0.75, 0.316, -1.27], on(['rear_axle']), wheelService(carHub), site('hatchback_rear_axle', 'wheel')))
-  + pair('front_seat', 'front_seat', [-0.37, 0.3, 0], on(['shell']))
+  + seatedByFrontDoors(pair('front_seat', 'front_seat', [-0.37, 0.3, 0], on(['shell'])))
   + pair('door_mirror', 'door_mirror', [-0.8675, 0.98, 0.66], on(['shell']))
   + headlamps(-0.56, 0.64, 1.95, ['shell'])
   + batteryBay('battery_tray', [-0.42, 0.55, 1.54], ['shell']);
@@ -152,7 +154,7 @@ local hoist = pair('frame_rail', 'hoist_frame_rail', origin, on()) + [
   fitting('fuel_tank', 'hoist_fuel_tank', origin, ['frame_rail_far']),
   fitting('exhaust', 'hoist_exhaust', origin, ['frame_rail_near']),
   fitting('radiator', 'hoist_radiator', origin, ['crossmember_front']),
-  fitting('cab_floor', 'hoist_cab_floor', origin, rails),
+  fitting('cab_floor', 'hoist_cab_floor', origin, rails, openings=doors(['door_near', 'door_far'])),
   fitting('cab_back', 'hoist_cab_back', origin, ['cab_floor']),
   fitting('front_panel', 'hoist_front_panel', origin, ['cab_floor']),
   fitting('windscreen', 'hoist_windscreen', origin, ['a_post_near', 'a_post_far', 'front_panel']),
@@ -162,7 +164,7 @@ local hoist = pair('frame_rail', 'hoist_frame_rail', origin, on()) + [
   fitting('steering_wheel', 'steering_wheel', [-0.4375, 1.55, 2.51], ['dashboard']),
   fitting('engine_cover', 'hoist_engine_cover', origin, ['cab_floor']),
   fitting('gear_lever', 'gear_lever', [0, 1.25, 2.09375], ['engine_cover']),
-  fitting('bench', 'hoist_bench', origin, ['cab_floor']),
+  seatedBy(fitting('bench', 'hoist_bench', origin, ['cab_floor']), 'door_near', 'cab_floor'),
   fitting('deck_floor', 'hoist_deck_floor', origin, rails),
   fitting('headboard', 'hoist_headboard', origin, ['deck_floor']),
   fitting('rear_underrun', 'hoist_rear_underrun', origin, rails),
