@@ -289,6 +289,19 @@ describe('a laid cable and its pieces', () => {
     expect(places(await roundTrip(f), cable.uid)).toBe(1);
   });
 
+  it('is dead while an end is carried, through a save, and live again once set down within reach of it', async () => {
+    const f = fixture();
+    f.lay(generator, shedLamp);
+    const fed = f.supply(shedLamp);
+    arrange(f.session.liftFurniture(f.piece(shedLamp).uid), 'lift the piece');
+    const restored = await roundTrip(f);
+    const carried = restored.session.entities.carrying()!;
+    expect(restored.power.control(carried)?.supply).not.toBe(fed);
+    arrange(restored.session.placeFurniture(shedLamp.pos), 'set the piece down');
+    restored.session.sim.scheduler.advance(1);
+    expect(restored.supply(shedLamp)).toBe(fed);
+  });
+
   it('cannot be taken apart at any end', () => {
     const f = fixture();
     f.lay(generator, shedLamp);
@@ -476,6 +489,12 @@ describe('a saved cable', () => {
       'a laid cable whose far piece is missing',
       (s) => {
         find(s, 'cables').cables![0]!.to!.piece = s.character.inventory.entities.nextUid + 1;
+      },
+    ],
+    [
+      'a lead on a carried piece',
+      (s) => {
+        find(s, 'lead').carried = true;
       },
     ],
     [
