@@ -1,5 +1,5 @@
 import { compareCodeUnits } from '@skelly/engine/packs';
-import { type DriveInput, IDLE_INPUT } from '@skelly/engine/vehicles';
+import { type DriveInput, IDLE_INPUT, type PowertrainState } from '@skelly/engine/vehicles';
 import { CONTACT_MODELS, type ContactModelName } from '../src/debug/driveSpike/contactModels.ts';
 import {
   DEFAULT_REACH,
@@ -156,8 +156,8 @@ const stored = ({ solver, ...state }: SpikeSnapshot): SpikeSnapshot => ({
 });
 
 /**
- * The same drive from `saved` on, in a fresh world. The powertrain is carried over whole, from a second run of the
- * drive up to the save.
+ * The same drive from `saved` on, in a fresh world. The powertrain is made from its saved state, taken from a second
+ * run of the drive up to the save.
  */
 export const driveFrom = (
   drive: Drive,
@@ -170,7 +170,7 @@ export const driveFrom = (
     stepOf(drive, before, tick);
   }
   drive.act?.({ tick: savedAt, spike: before, ground });
-  const { powertrain } = before;
+  const powertrain: PowertrainState = JSON.parse(JSON.stringify(before.powertrain!.state()));
   before.dispose();
   const spike = new SpikeWorld({ api, source: ground.source, surface: 'ramps' });
   spike.restoreCar(car.model, stored(snapshot), CONTACT_MODELS[model], powertrain);

@@ -58,7 +58,7 @@ const drive = ({ model, placement }: ParkedCar, contact: ContactModelName, steps
   for (const input of steps) {
     spike.driveInput = input;
     spike.step();
-    stalled ||= spike.driveReading()?.stalled ?? false;
+    stalled ||= spike.driveReading()?.stopped ?? false;
   }
   const pose = spike.carPose()!;
   spike.dispose();

@@ -316,6 +316,10 @@ export const createArcadeModel = ({
     const across = velocity.dot(frame.left);
     // Not `Math.hypot` or `Math.exp`, which engines round differently; square roots and divisions are exactly rounded in every engine.
     if (input.throttle === 0 && Math.sqrt(along * along + across * across) < ARCADE_TUNING.holdSpeed) {
+      // The starter turns on a car held still too.
+      if (input.starter) {
+        driving(input, along, edge, 0);
+      }
       return velocity.clone().addScaledVector(frame.forward, -along).addScaledVector(frame.left, -across);
     }
     // The share of the slip lost in one step is 1 - exp(-x), here its [2/2] Pade approximant x / (1 + x/2 + x^2/12).

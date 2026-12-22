@@ -1219,7 +1219,7 @@ describe('a raycast car tapped off its line at speed on level block ground', () 
       return CONTACT_MODELS.raycast(context);
     });
     const controls = new DriveControls();
-    const keys = { throttle: false, brake: false, left: false, right: false, handbrake: false, starter: false };
+    const keys = { throttle: false, brake: false, left: false, right: false, starter: false };
     const drive = (right: boolean) => {
       const pose = spike.carPose()!;
       const { steer } = controls.step({ ...keys, right });

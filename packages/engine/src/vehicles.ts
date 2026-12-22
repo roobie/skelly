@@ -20,6 +20,7 @@ export {
   drivePlanOf,
   NEUTRAL_GEAR,
   Powertrain,
+  type PowertrainState,
   peakRevsOf,
   REVERSE_GEAR,
 } from './core/vehicleDriveline.ts';
