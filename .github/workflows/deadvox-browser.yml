@@ -309,7 +309,7 @@ jobs:
         if: ${{ !cancelled() && (inputs.shard == 'main-reference') }}
         timeout-minutes: 2
         run: node test/browser/primary-action-pixel.mjs downed-actor
-      # The pixel groups below are self-contained and kept off the input shard's critical path.
+      # The pixel groups below are self-contained, so each may run in whichever shard has room.
       - name: Saved-body traversal pixel contract
         if: ${{ !cancelled() && (inputs.shard == 'main-reference') }}
         timeout-minutes: 3
@@ -328,11 +328,11 @@ jobs:
         timeout-minutes: 2
         run: node test/browser/primary-action-pixel.mjs glowstick
       - name: Worn-head pixel contract
-        if: ${{ !cancelled() && (inputs.shard == 'main-reference') }}
+        if: ${{ !cancelled() && (inputs.shard == 'input') }}
         timeout-minutes: 2
         run: node test/browser/primary-action-pixel.mjs worn-head
       - name: Held compass pixel contract
-        if: ${{ !cancelled() && (inputs.shard == 'main-reference') }}
+        if: ${{ !cancelled() && (inputs.shard == 'input') }}
         timeout-minutes: 2
         run: node test/browser/primary-action-pixel.mjs held-compass
       - name: Reading consumer browser contract
