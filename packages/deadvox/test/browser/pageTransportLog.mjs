@@ -68,6 +68,14 @@ export const createPageTransportLog = () => {
     });
     page.on('domcontentloaded', () => record(label, 'domcontentloaded'));
     page.on('load', () => record(label, 'load'));
+    // Only Playwright reports the loads of the page's workers, which the protocol session below does not see. The
+    // cancelled ones are left to that session's counted entry.
+    page.on('requestfailed', (request) => {
+      const failure = request.failure()?.errorText;
+      if (failure !== 'net::ERR_ABORTED') {
+        record(label, 'request-failed', { url: request.url(), type: request.resourceType(), failure });
+      }
+    });
     // Playwright reports a socket when its handshake is sent, before the server answers; the protocol's handshake
     // response below is what shows it opened.
     page.on('websocket', (socket) => {

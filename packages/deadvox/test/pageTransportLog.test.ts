@@ -103,13 +103,19 @@ describe('page transport log', () => {
     }
     cdp.emit('Network.requestWillBeSent', { requestId: 'broken', request: { url: '/broken' } });
     cdp.emit('Network.loadingFailed', { requestId: 'broken', type: 'Script', errorText: 'reset', canceled: false });
-    page.emit('requestfailed', { url: () => '/broken', resourceType: () => 'script', failure: () => null });
+    // Playwright alone reports a worker's loads; its report of a cancelled load is already counted.
+    const reported = (url: string, errorText: string) =>
+      page.emit('requestfailed', { url: () => url, resourceType: () => 'script', failure: () => ({ errorText }) });
+    reported('/worker.ts', 'net::ERR_FAILED');
+    reported('/0', 'net::ERR_ABORTED');
     expect(events().map(({ event }) => event)).toEqual([
       'websocket-attempt',
       'navigation-requested',
       'loads-cancelled',
       'loading-failed',
+      'request-failed',
     ]);
+    expect(events().at(-1)?.url).toBe('/worker.ts');
     const burst = events()[2] as unknown as { count: number; urls: string[] };
     expect(burst.count).toBe(flood);
     expect(burst.urls[0]).toBe('/0');
