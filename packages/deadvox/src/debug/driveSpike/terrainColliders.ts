@@ -291,7 +291,6 @@ export class TerrainColliders {
     this.credit = credit;
     for (const { kind, box, colliders } of pieces) {
       const key = pieceKey(kind, box);
-      // A stale piece's ramps or heights, which only the wireframe reads, show the new ground until it is rebuilt.
       const built = patchOf(kind, this.source, box);
       const patch =
         this.dirty.has(key) && built.kind !== 'heightfield' ? { ...built, cells: cellsIn(this.voxels, box) } : built;
@@ -308,7 +307,10 @@ export class TerrainColliders {
     return this.changes;
   }
 
-  /** The patches the colliders were built from, one per piece. */
+  /**
+   * The patches the colliders were built from, one per piece. After a restore a stale piece's ramps or heights are the
+   * new ground's until it is rebuilt, since a save keeps no drawing of the old ones.
+   */
   patches(): TerrainPatch[] {
     return [...this.pieces.values()].map(({ patch }) => patch);
   }

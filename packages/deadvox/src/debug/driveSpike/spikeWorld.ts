@@ -164,7 +164,7 @@ export class SpikeWorld {
     return this.surfaceKind;
   }
 
-  /** The patches the terrain colliders were built from, one per piece. */
+  /** The terrain colliders' patches, one per piece; see `TerrainColliders.patches`. */
   terrainPatches(): TerrainPatch[] {
     return this.terrain.patches();
   }
