@@ -51,6 +51,7 @@ export const nextReplayInputSample = (
         useDominant: false,
         useDominantHeld: false,
         useOff: false,
+        useOffHeld: false,
       },
       yaw: look.yaw,
       pitch: look.pitch,

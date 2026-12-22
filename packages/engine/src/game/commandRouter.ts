@@ -587,8 +587,13 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
 
   // ---- cast ----
 
-  /** The off-hand use is held, from its recorded press and release, so a replay ends an off-hand cast alike. */
-  let offUseHeld = false;
+  /** A hand's use is held: the recorded sample's intent in a replay, the controls live, so both read one source. */
+  const handUseHeld = (hand: HandSide): boolean => {
+    const intent = ports.replaySample()?.intent;
+    return hand === dominantSide(ports.inventory().character)
+      ? (intent?.useDominantHeld ?? controls.dominantUseHeld)
+      : (intent?.useOffHeld ?? controls.offUseHeld);
+  };
   const dropCast = (): void => {
     ports.session().castCharge.cancel();
   };
@@ -618,11 +623,7 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
       charge.cancel();
       return;
     }
-    const held =
-      charge.hand === dominantSide(ports.inventory().character)
-        ? (ports.replaySample()?.intent.useDominantHeld ?? controls.dominantUseHeld)
-        : offUseHeld;
-    if (held) {
+    if (handUseHeld(charge.hand ?? offSide(ports.inventory().character))) {
       return;
     }
     if (ports.replaying()) {
@@ -1359,8 +1360,12 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
     if (!(fromReplay || isGestureAction(action) || payloadBackedScreenAction || walkToggleHandledByGameplay)) {
       ports.recorder()?.queueAction(action, phase, context);
     }
-    if (action === 'hand.use-off') {
-      offUseHeld = phase === 'down';
+    if (action === 'hand.use-off' && !fromReplay) {
+      if (phase === 'down') {
+        controls.holdOffUse();
+      } else {
+        controls.releaseOffUse();
+      }
     }
     const slot = quickbarSlotFor(action);
     if (context === 'inventory' && presentation.screenInputCommand({ action, phase, at })) {

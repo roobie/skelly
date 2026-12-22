@@ -82,6 +82,7 @@ const FRAME_FLAGS = {
   leanLeft: 1 << 10,
   leanRight: 1 << 11,
   freeLooking: 1 << 12,
+  useOffHeld: 1 << 13,
 } as const;
 
 export interface ReplayControlSample {
@@ -296,7 +297,8 @@ const flagOf = (sample: Omit<ReplayControlSample, 'compression'>): number =>
   (sample.worldReady ? FRAME_FLAGS.worldReady : 0) |
   ((sample.intent.lean ?? 0) < 0 ? FRAME_FLAGS.leanLeft : 0) |
   ((sample.intent.lean ?? 0) > 0 ? FRAME_FLAGS.leanRight : 0) |
-  (sample.freeLooking ? FRAME_FLAGS.freeLooking : 0);
+  (sample.freeLooking ? FRAME_FLAGS.freeLooking : 0) |
+  (sample.intent.useOffHeld ? FRAME_FLAGS.useOffHeld : 0);
 
 export const sampleFromReplayFrame = (frame: ReplayFrame): ReplayControlSample => {
   const [yaw, pitch, forward, right, flags] = frame;
@@ -315,6 +317,7 @@ export const sampleFromReplayFrame = (frame: ReplayFrame): ReplayControlSample =
       useDominant: Boolean(flags & FRAME_FLAGS.useDominant),
       useDominantHeld: Boolean(flags & FRAME_FLAGS.useDominantHeld),
       useOff: Boolean(flags & FRAME_FLAGS.useOff),
+      useOffHeld: Boolean(flags & FRAME_FLAGS.useOffHeld),
     },
     yaw,
     pitch,
