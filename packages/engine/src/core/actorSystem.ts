@@ -658,21 +658,26 @@ const JUMP_PROBE_METRES = 0.65;
 const JUMP_PROBE_RISE = 0.1;
 
 /**
- * How high the body must rise, in blocks, to stand clear of vehicle pieces where its front reaches the probed point: 0
- * where none is in the way, and Infinity where no rise up to `highest` clears them.
+ * The least rise from `lowest`, in blocks, at which the body stands clear of vehicle pieces where its front reaches the
+ * probed point, and Infinity where no rise up to `highest` clears them.
  */
 const riseOverVehicles = (
   body: Body,
   direction: Vec3,
-  { vehicles, blockSize, highest }: { vehicles: VehicleSolids | undefined; blockSize: number; highest: number },
+  {
+    vehicles,
+    blockSize,
+    lowest,
+    highest,
+  }: { vehicles: VehicleSolids | undefined; blockSize: number; lowest: number; highest: number },
 ): number => {
   if (!vehicles) {
-    return 0;
+    return lowest;
   }
   const reach = JUMP_PROBE_METRES / blockSize - body.halfWidth;
   const [x, y, z] = body.pos;
   const ahead: Body = { ...body, pos: [x + direction[0] * reach, y, z + direction[2] * reach] };
-  for (let rise = 0; rise <= highest; rise += JUMP_PROBE_RISE) {
+  for (let rise = lowest; rise <= highest; rise += JUMP_PROBE_RISE) {
     ahead.pos[1] = y + rise;
     if (!bodyOverlapsVehicles(ahead, vehicles)) {
       return rise;
@@ -702,14 +707,20 @@ const canJumpObstacle = ({
   while (top <= maxTop && isSolid(probeX, top, probeZ)) {
     top += 1;
   }
-  const overPieces = riseOverVehicles(body, direction, { vehicles, blockSize, highest: maxJumpMetres / blockSize });
+  // The terrain's ground is its top block's, raised by any slope on it. The pieces are tried from that height up, since
+  // one clear of the body where it stands may still be in its way over the terrain.
+  const slope = physics.slopes?.(probeX, top, probeZ);
+  const onTerrain = top === footCell ? body.pos[1] : top + (slope ? slopeRiseAt(slope, aheadX, aheadZ) : 0);
+  const overPieces = riseOverVehicles(body, direction, {
+    vehicles,
+    blockSize,
+    lowest: onTerrain - body.pos[1],
+    highest: maxJumpMetres / blockSize,
+  });
   if (top === footCell && overPieces === 0) {
     return false;
   }
-  // The obstacle's ground is its top block's, raised by any slope on it, or the top of a vehicle's piece.
-  const slope = physics.slopes?.(probeX, top, probeZ);
-  const onTerrain = top === footCell ? body.pos[1] : top + (slope ? slopeRiseAt(slope, aheadX, aheadZ) : 0);
-  const ground = Math.max(onTerrain, body.pos[1] + overPieces);
+  const ground = body.pos[1] + overPieces;
   const riseMetres = (ground - body.pos[1]) * blockSize;
   if (riseMetres <= physics.stepHeight * blockSize || riseMetres > maxJumpMetres) {
     return false;

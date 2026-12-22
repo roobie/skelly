@@ -40,11 +40,14 @@ interface Scene {
   /** The cells a vehicle fills, over the floor. */
   filled?: SolidAt;
   pieces?: readonly ConvexPiece[];
+  /** Terrain standing on the floor. */
+  ledge?: SolidAt;
   type?: ActorDef;
   seconds?: number;
 }
 
-const chase = ({ filled = () => false, pieces = [], type = CHASER, seconds = 6 }: Scene) => {
+const chase = ({ filled = () => false, pieces = [], ledge = () => false, type = CHASER, seconds = 6 }: Scene) => {
+  const ground: SolidAt = (x, y, z) => floor(x, y, z) || ledge(x, y, z);
   const bash = bashStrikeFixture(registry, { impulse: 5, damageKind: 'blunt' });
   const player: PlayerSense = {
     pos: [12, 0, 0.5],
@@ -61,8 +64,8 @@ const chase = ({ filled = () => false, pieces = [], type = CHASER, seconds = 6 }
     meleeClasses: bash.meleeClasses,
     damageKinds: bash.damageKinds,
     player: () => player,
-    isSolid: (x, y, z) => floor(x, y, z) || filled(x, y, z),
-    bodySolid: floor,
+    isSolid: (x, y, z) => ground(x, y, z) || filled(x, y, z),
+    bodySolid: ground,
     isOpaque: () => false,
     dayPhase: () => dayPhaseAt(requireDayCycle(registry), 12 * 3600),
     blockSize: SCALE.blockSize,
@@ -99,6 +102,12 @@ describe('what an actor finds ahead of it beside a vehicle', () => {
   it('jumps at a piece too high to step over', () => {
     const { rising } = chase({ type: jumper, pieces: [piece([3, 0, -4], [4, 1.6, 5])] });
     expect(rising).toBeGreaterThan(0);
+  });
+
+  it('does not jump at a ledge under a piece that hangs where the jump would take it', () => {
+    const ledge: SolidAt = (x, y) => x >= 3 && y >= 0 && y < 2;
+    expect(chase({ type: jumper, ledge }).rising, 'with nothing over the ledge').toBeGreaterThan(0);
+    expect(chase({ type: jumper, ledge, pieces: [piece([3, 4, -40], [5, 9, 41])] }).rising).toBe(0);
   });
 
   it('knows it is held by a piece that stands within cells it already stands clear in', () => {
