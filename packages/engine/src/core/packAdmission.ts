@@ -483,7 +483,7 @@ export const createPackAdmission = (): ((inputs: readonly PackInput[]) => Admiss
     }
     return issues.length > 0
       ? { packs: [], sources: [], issues }
-      : { packs, sources: packs.flatMap(facts.sources), issues };
+      : { packs, sources: packs.flatMap(packSources), issues };
   };
 };
 
