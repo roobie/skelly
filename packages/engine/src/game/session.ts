@@ -230,7 +230,7 @@ import { type SoundEmission, type SoundEmissionMeta, SoundPicker } from '../core
 import { applyPersonalStartState, applyStartState } from '../core/startState.ts';
 import { cascadeSupport, type StrikeOrigin, strikeTerrain, type TerrainStrikeResult } from '../core/terrainStrike.ts';
 import { gameSecondsOver, simSeconds, simTimestamp } from '../core/time.ts';
-import type { VehicleWorkTarget } from '../core/vehicleInstances.ts';
+import { assertSavedVehicleState, type VehicleWorkTarget } from '../core/vehicleInstances.ts';
 import { VehicleOccupancy } from '../core/vehicleOccupancy.ts';
 import { vehicleOpeningPlan } from '../core/vehicleOpening.ts';
 import { VehicleParts } from '../core/vehicleParts.ts';
@@ -998,6 +998,8 @@ const restoreInventory = (
   character: Character,
 ): Inventory => {
   try {
+    // What a save refuses, a session does not start from: the inventory alone keeps a moving build, for planning copies.
+    assertSavedVehicleState(restored.world.vehicles);
     const inventory = Inventory.restoreState(registry, restored.character.inventory, entities, {
       character,
       vehicles: restored.world.vehicles,
@@ -4320,7 +4322,7 @@ export const createSession = (options: SessionOptions) => {
           vehicleId,
           fittingId: target.id,
           itemUid,
-          durationSimSeconds: service?.durationSimSeconds ?? 0,
+          durationGameSeconds: service?.timeGameMinutes ?? 0,
           placement: target,
         })
       );

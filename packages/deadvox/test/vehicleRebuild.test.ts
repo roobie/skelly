@@ -9,10 +9,11 @@ import {
   SKY_ANCHOR_ATTRIBUTE,
 } from '@skelly/presentation/internal/render/skyAnchor.ts';
 import { VehicleMeshes } from '@skelly/presentation/internal/render/vehicles.ts';
-import { Mesh, type Vector3 } from 'three';
+import { Matrix4, Mesh, Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { driveSpikeRegistry } from './driveSpikeSupport.ts';
 import { landedModels } from './landedModels.ts';
+import { carriedAbout } from './parkedPoseSupport.ts';
 import { createRuntime, registry, scale } from './snapshotTestSupport.ts';
 
 // biome-ignore lint/style/noProcessEnv: the costs are timed only under the bench script.
@@ -106,6 +107,33 @@ it('neither projects nor redraws a parked build that stands unchanged, and redra
     signed.mockRestore();
     rendered.dispose();
   }
+});
+
+it('draws a build that nothing drives where the simulation has it, as a load leaves it', () => {
+  const { inventory, vehicles, ids } = parked(registry, [largestBlueprint()]);
+  const [id] = ids as [number];
+  const rendered = new VehicleMeshes(
+    registry,
+    { version: 0, has: () => true, part: () => undefined } as never,
+    scale.blockSize,
+  );
+  const drawnAt = () => {
+    rendered.sync(inventory, 0);
+    return rendered.groupFor(id)!.matrix.elements;
+  };
+  const still = [...drawnAt()];
+
+  vehicles.carry(id, { pose: carriedAbout([0, 0, 0], { yaw: 0.7, by: [3, 1, 2] }), moving: false });
+  const moved = new Matrix4().fromArray([...drawnAt()]);
+  const { rotation, translation } = vehicles.carried(id)!.pose;
+  expect(new Vector3(1, 0, 0).applyMatrix4(moved).toArray()).toEqual([
+    rotation[0] + translation[0],
+    rotation[3] + translation[1],
+    rotation[6] + translation[2],
+  ]);
+  vehicles.carry(id, undefined);
+  expect([...drawnAt()], 'put back').toEqual(still);
+  rendered.dispose();
 });
 
 /** How far along the ray it enters `box` ahead of it, as the anchor pass first measured it, or infinity. */

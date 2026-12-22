@@ -117,6 +117,7 @@ import { SKILL_LEVEL_LEGENDARY, SKILL_LEVEL_MIN } from './skillLevels.ts';
 import { freezeSnapshot } from './snapshotData.ts';
 import { humanBodyDimensions } from './spawnClearance.ts';
 import { slotRefusal } from './stowage.ts';
+import type { GameSeconds } from './time.ts';
 import { placeFitting } from './vehicleBlueprint.ts';
 import { admitDrive } from './vehicleDriveline.ts';
 import {
@@ -706,8 +707,6 @@ export class Inventory {
       character: this.character,
       vehicles: this.vehicles.snapshotState(),
     });
-    // A carry is not saved, and a plan has to meet each build where it is.
-    projected.vehicles.carryAs(this.vehicles);
     const foodAt = this.foodClock();
     projected.foodClock = () => foodAt;
     projected.foodRate = this.foodRate;
@@ -1134,7 +1133,7 @@ export class Inventory {
     vehicleId: number,
     fittingId: string,
     itemUid: number,
-  ): Readonly<{ durationSimSeconds: number; qualities: Readonly<Record<string, number>> }> | undefined {
+  ): Readonly<{ timeGameMinutes: GameSeconds; qualities: Readonly<Record<string, number>> }> | undefined {
     const vehicle = this.vehicles.get(vehicleId);
     const target =
       vehicle?.fittings.find(({ id }) => id === fittingId) ?? vehicle?.sites.find(({ id }) => id === fittingId);

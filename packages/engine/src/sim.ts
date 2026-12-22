@@ -137,6 +137,7 @@ export {
   gameSeconds,
   gameSecondsOver,
   gameSecondsToMinutes,
+  gameToSimSeconds,
   type RealSeconds,
   type RealTimestamp,
   realSeconds,

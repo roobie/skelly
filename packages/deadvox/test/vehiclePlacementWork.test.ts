@@ -14,7 +14,7 @@ import type { Vec3 } from '@skelly/engine/internal/core/coords.ts';
 import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
 import { savedItemTree } from '@skelly/engine/internal/core/itemTree.ts';
 import { bodyOverlapsBlock, bodyOverlapsPieces } from '@skelly/engine/internal/core/physics.ts';
-import { simSeconds } from '@skelly/engine/internal/core/time.ts';
+import { simSeconds, simToGameSeconds } from '@skelly/engine/internal/core/time.ts';
 import { legalAddonPlacements } from '@skelly/engine/internal/core/vehicleBlueprint.ts';
 import { IDENTITY_POSE } from '@skelly/engine/internal/core/vehiclePose.ts';
 import {
@@ -38,6 +38,7 @@ import {
 import { CHUNK } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
+import { BASE_CLOCK } from './dayPhaseFixture.ts';
 import { fixtureIds } from './fixtures/capabilityIds.ts';
 import {
   blockId,
@@ -51,9 +52,11 @@ import {
 } from './snapshotTestSupport.ts';
 
 const duration = 2;
+/** The game time of work that takes `seconds` to play. */
+const workTime = (seconds: number) => simToGameSeconds(BASE_CLOCK, simSeconds(seconds));
 const service = {
   mount: 'fixture_mount',
-  durationSimSeconds: simSeconds(duration),
+  timeGameMinutes: workTime(duration),
   qualities: {},
 };
 const placement: VehicleWorkPlacement = { at: [0.25, 0.5, 0.75], supportedBy: ['support'], mirror: true };
@@ -193,7 +196,7 @@ describe('placement-carrying vehicle commands', () => {
         ...plate.vehicle!,
         service: {
           mount: plate.vehicle!.mount!,
-          durationSimSeconds: simSeconds(duration),
+          timeGameMinutes: workTime(duration),
           qualities: {},
         },
       },
@@ -428,7 +431,7 @@ describe('placement-carrying vehicle commands', () => {
         ...wheel.vehicle!,
         service: {
           mount: service.mount,
-          durationSimSeconds: simSeconds(duration * 3),
+          timeGameMinutes: workTime(duration * 3),
           qualities: { wrenching: 5 },
         },
       },
@@ -436,7 +439,7 @@ describe('placement-carrying vehicle commands', () => {
     const { runtime, inventory, hatchback, part, payload } = fixture({ ...registry, items });
     expect(inventory.vehicleService(hatchback, 'part', part.uid)).toEqual({
       mount: service.mount,
-      durationSimSeconds: service.durationSimSeconds,
+      timeGameMinutes: service.timeGameMinutes,
       qualities: service.qualities,
     });
     expect(command(runtime, payload('remove', hatchback))).toBeUndefined();
@@ -554,7 +557,7 @@ const carPark = () => {
         ...blueprint,
         fittings: blueprint.fittings.map((fitting) =>
           fitting.service
-            ? { ...fitting, service: { ...fitting.service, durationSimSeconds: simSeconds(duration) } }
+            ? { ...fitting, service: { ...fitting.service, timeGameMinutes: workTime(duration) } }
             : fitting,
         ),
       },
@@ -867,8 +870,8 @@ describe('a build restored from a save', () => {
   const carriedMetres = 1000;
 
   /**
-   * A session resumed from a save made with the player in a cell of a build that had been carried off, and a second
-   * build parked clear of every body.
+   * A session resumed from a save made with the player in a cell of a build carried off and not yet standing, and a
+   * second build parked clear of every body.
    */
   const resumedOverBody = async () => {
     const registry = baseRegistry();
@@ -881,8 +884,9 @@ describe('a build restored from a save', () => {
       blueprint: 'hatchback',
       placementKey: 'fixture.parked',
     });
-    const [x, y, z] = VehicleOccupancy.of(registry, inventory.vehicles, scale.blockSize).cellsOf(taken)[0]!;
-    // A carry is not saved, so the load puts the build back where the player walked in after it was driven off.
+    const [x, y, placedZ] = VehicleOccupancy.of(registry, inventory.vehicles, scale.blockSize).cellsOf(taken)[0]!;
+    const z = placedZ + carriedMetres / scale.blockSize;
+    // Carried onto the player, and saved before a step could judge whether it stands.
     inventory.vehicles.carry(taken, {
       pose: { ...IDENTITY_POSE, translation: [0, 0, carriedMetres] },
       moving: false,
@@ -896,7 +900,7 @@ describe('a build restored from a save', () => {
     return { resumed, vehicles, parked, cell: [x, y, z] as const, blocks: () => occupancy.isSolid(x, y, z) };
   };
 
-  it('does not stand over a body where it is placed, and stands once the body has left', async () => {
+  it('does not stand over a body where it was left, and stands once the body has left', async () => {
     const { resumed, cell, blocks } = await resumedOverBody();
     expect(blocks(), 'around the body').toBe(false);
 

@@ -5,7 +5,7 @@ import { hullOf, type Point2, reachesInto } from '../core/passageClearance.ts';
 import { type Body, bodyOverlapsTerrain, bodyOverlapsVehicles, vehicleBears } from '../core/physics.ts';
 import { type RayAt, raycast, type SolidAt } from '../core/raycast.ts';
 import type { VehicleInstances } from '../core/vehicleInstances.ts';
-import { applyPose, boxCorners } from '../core/vehiclePose.ts';
+import { applyPose } from '../core/vehiclePose.ts';
 import { buildFramePose, livePartBoxes } from '../core/vehicleProjection.ts';
 import { openingBlocked, openingStanding, type SeatRoute, seatRoute } from '../core/vehicleRoute.ts';
 import { driverSeatOf, type SeatPlace, seatPlaceOf, type VehicleSeat } from '../core/vehicleSeat.ts';
@@ -104,9 +104,7 @@ function* stepsOut(
   // A body emerges within a step of the opening's outer face, counted from the opening itself and not from where the
   // build ends, so a fitting that projects far past the opening is not stepped around. From an opening facing up or down
   // the body crosses the build to its edge before that step.
-  const faces = route.overOrUnder
-    ? vertices
-    : boxCorners(route.passage).map((corner) => corner.map((v) => v / s) as Vec3);
+  const faces = route.overOrUnder ? vertices : route.passage.map((corner) => corner.map((v) => v / s) as Vec3);
   const sides = route.sides
     .map((side) => {
       const outwardOf = ([x, , z]: Readonly<Vec3>): number =>

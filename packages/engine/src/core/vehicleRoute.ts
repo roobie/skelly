@@ -1,6 +1,6 @@
 import type { ModelBox } from '@skelly/thing-core/schema';
 import type { Registry } from './content.ts';
-import { boxSource, type ConvexPiece, convexPiece, transformSource } from './convexQuery.ts';
+import { boxRelation, boxSource, type ConvexPiece, convexPiece, transformSource } from './convexQuery.ts';
 import type { Vec3 } from './coords.ts';
 import { coverOf, edgesOfFaces, reachesInto } from './passageClearance.ts';
 import type { SolidAt } from './raycast.ts';
@@ -50,8 +50,8 @@ export interface SeatRoute {
   readonly vehicleId: number;
   /** The openings passed, outermost first. */
   readonly openings: readonly RouteOpening[];
-  /** The outermost opening, in world metres. */
-  readonly passage: ModelBox;
+  /** The corners of the outermost opening, in world metres. */
+  readonly passage: readonly Readonly<Vec3>[];
   /** The middle of `passage`. */
   readonly centre: Readonly<Vec3>;
   /**
@@ -86,10 +86,6 @@ const volumeCorners = ({ origin, axes, box }: OpeningVolume): Vec3[] =>
     (corner) =>
       [0, 1, 2].map((i) => origin[i]! + corner.reduce((sum, along, a) => sum + along * axes[a]![i]!, 0)) as Vec3,
   );
-
-/** The bounds of a volume in world metres, where its build stands. */
-const volumeBounds = (frame: RigidPose, volume: OpeningVolume): ModelBox =>
-  boundsOf(volumeCorners(volume).map((corner) => applyPose(frame, corner)));
 
 interface PlacedOpening extends RouteOpening {
   /** The direction out of the vehicle a body leaves by, in the vehicle frame. */
@@ -163,8 +159,8 @@ export const seatRoute = (
     return 'noDoor';
   }
   const frame = buildFramePose(vehicles, blockSize, vehicleId);
-  const passage = volumeBounds(frame, outermost.volume);
-  const size = (axis: 0 | 2): number => passage.max[axis] - passage.min[axis];
+  const passage = volumeCorners(outermost.volume).map((corner) => applyPose(frame, corner));
+  const bounds = boundsOf(passage);
   const level = ([x, , z]: Readonly<Vec3>): Vec3 => {
     const length = Math.hypot(x, z);
     // A direction straight up or down has no horizontal part to leave by.
@@ -173,7 +169,8 @@ export const seatRoute = (
   const sideTowards = (toward: Readonly<Vec3>): RouteSide => {
     const outward = level(toward);
     const span: Vec3 = [outward[2], 0, -outward[0]];
-    return { outward, span, halfSpan: (Math.abs(span[0]) * size(0) + Math.abs(span[2]) * size(2)) / 2 };
+    const along = passage.map(([x, , z]) => x * span[0] + z * span[2]);
+    return { outward, span, halfSpan: (Math.max(...along) - Math.min(...along)) / 2 };
   };
   const leaveBy = turnedBy(frame, outermost.leaveBy);
   // Where the opening itself faces, which a hatch's step-off direction does not say.
@@ -190,7 +187,7 @@ export const seatRoute = (
     vehicleId,
     openings: (openings as PlacedOpening[]).map(({ volume, closures, hatch }) => ({ volume, closures, hatch })),
     passage,
-    centre: [0, 1, 2].map((axis) => (passage.min[axis]! + passage.max[axis]!) / 2) as unknown as Vec3,
+    centre: [0, 1, 2].map((axis) => (bounds.min[axis]! + bounds.max[axis]!) / 2) as unknown as Vec3,
     overOrUnder,
     sides: overOrUnder ? sidesOfSteep() : [sideTowards(facing!)],
     outward: level(leaveBy),
@@ -269,10 +266,15 @@ export const openingStanding = (
     }),
   );
   const frame = buildFramePose(vehicles, blockSize, vehicleId);
-  const { min, max } = volumeBounds(frame, volume);
-  const cells = [...cellsOfBox({ min: inset(min, 1), max: inset(max, -1) }, blockSize)];
   const inWorld = transformSource(boxSource({ min: low, max: high }), (corner) =>
     applyPose(frame, [0, 1, 2].map((i) => origin[i]! + dot(corner, [axes[0][i]!, axes[1][i]!, axes[2][i]!])) as Vec3),
   );
-  return { fitted, cells, piece: convexPiece(inWorld) };
+  const piece = convexPiece(inWorld);
+  const half = blockSize / 2;
+  // A turned volume fills only part of the box along the world's axes that holds it.
+  const cells = [...cellsOfBox(piece.bounds, blockSize)].filter(([x, y, z]) => {
+    const centre: Vec3 = [x * blockSize + half, y * blockSize + half, z * blockSize + half];
+    return boxRelation({ centre, half: [half, half, half], yaw: 0 }, piece) === 'penetrating';
+  });
+  return { fitted, cells, piece };
 };

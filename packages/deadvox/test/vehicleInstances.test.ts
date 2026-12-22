@@ -1,7 +1,7 @@
 import type { Registry } from '@skelly/engine/content';
 import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
 import { savedItemTree } from '@skelly/engine/internal/core/itemTree.ts';
-import { simSeconds } from '@skelly/engine/internal/core/time.ts';
+import { simSeconds, simToGameSeconds } from '@skelly/engine/internal/core/time.ts';
 import { terrainHeight } from '@skelly/engine/internal/core/worldgen.ts';
 import { layoutVehiclePlacements } from '@skelly/engine/internal/game/layoutVehicles.ts';
 import type { Inventory } from '@skelly/engine/inventory';
@@ -9,6 +9,7 @@ import { decodeSave, type SaveSnapshot } from '@skelly/engine/save';
 import { IDLE } from '@skelly/engine/session';
 import { registerLayoutVehicles, terrainShapeOf, toChunk } from '@skelly/engine/world';
 import { describe, expect, it, vi } from 'vitest';
+import { BASE_CLOCK } from './dayPhaseFixture.ts';
 import { terrainFor } from './fixtures/terrain.ts';
 import {
   advance,
@@ -74,7 +75,7 @@ const wheelWork = (runtime: ReturnType<typeof createRuntime>, placementKey: stri
     vehicleId: id,
     fittingId: fitting.id,
     itemUid: item.uid,
-    durationSimSeconds: service.durationSimSeconds,
+    durationGameSeconds: service.timeGameMinutes,
     placement: fitting,
   });
   if (refusal) {
@@ -93,7 +94,10 @@ const quickServiceRegistry: Registry = {
     ...factoryHatchback,
     fittings: factoryHatchback.fittings.map((fitting) =>
       fitting.service
-        ? { ...fitting, service: { ...fitting.service, durationSimSeconds: QUICK_SERVICE_SECONDS } }
+        ? {
+            ...fitting,
+            service: { ...fitting.service, timeGameMinutes: simToGameSeconds(BASE_CLOCK, QUICK_SERVICE_SECONDS) },
+          }
         : fitting,
     ),
   }),
@@ -482,6 +486,17 @@ describe('production vehicle ownership', () => {
     });
     const resumed = runtimeFor(saved.snapshot);
     expect(resumed.sim.actions.snapshotState()).toEqual(midwayAction);
+
+    // A job the load had started over would have no more done at its next tick than it had when saved.
+    const worked = () => {
+      const { job } = resumed.sim.actions;
+      return job?.jobType === 'vehicleWork' ? job.elapsed : Number.POSITIVE_INFINITY;
+    };
+    const savedWork = worked();
+    expect(savedWork).toBeGreaterThan(0);
+    uninterrupted.sim.scheduler.advance(QUICK_SERVICE_SECONDS / 2);
+    resumed.sim.scheduler.advance(QUICK_SERVICE_SECONDS / 2);
+    expect(worked()).toBeGreaterThan(savedWork);
 
     uninterrupted.sim.scheduler.advance(QUICK_SERVICE_SECONDS);
     resumed.sim.scheduler.advance(QUICK_SERVICE_SECONDS);

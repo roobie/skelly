@@ -3,6 +3,7 @@ import { copyVehicleWorkPlacement } from '@skelly/engine/vehicles';
 import { vehicleInspectionViewModel } from '@skelly/presentation/internal/ui/vehicleInspection.ts';
 import { expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
+import { BASE_CLOCK } from './dayPhaseFixture.ts';
 
 it('anchors service actions to the selected vehicle, site and part instances, offering only parts whose mount fits', () => {
   const registry = baseRegistry();
@@ -29,6 +30,7 @@ it('anchors service actions to the selected vehicle, site and part instances, of
     {
       inventory,
       reach: { entries: [part, unrelated].map((item: Item) => ({ item })) as never },
+      clock: BASE_CLOCK,
       pourRefusal: () => undefined,
       refusal: (...args) => {
         asked.push(args);
@@ -66,6 +68,14 @@ it('anchors service actions to the selected vehicle, site and part instances, of
     },
   ]);
   expect(occupied.actions[0]!.refusal).toBe('refused');
+  // A service counts game seconds, and the list shows the seconds they take to play.
+  for (const [{ actions }, site] of [
+    [empty, vacant!],
+    [occupied, fitted!],
+  ] as const) {
+    const { timeGameMinutes: gameSeconds } = site.service!;
+    expect(actions[0]!.durationSimSeconds).toBeCloseTo(gameSeconds / BASE_CLOCK.ratio, 9);
+  }
   expect(asked).toContainEqual(['remove', second, { id: fitted!.id, ...copyVehicleWorkPlacement(fitted!) }, fittedUid]);
   expect(asked.every(([, vehicleId]) => vehicleId === second)).toBe(true);
 });
