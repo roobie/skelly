@@ -22,6 +22,8 @@ export interface SweepRecord {
   cover?: CoverSample;
   /** Set when the game refuses the site: the place ask that did not fit. */
   refused?: { ask: string };
+  /** The compound asks the seed did not draw, which were never asked for on it. */
+  absent: string[];
   /** Set when building the site failed for any reason but a refusal: the message the map would show. */
   error?: string;
   destinations: {
@@ -55,6 +57,7 @@ export const sweepSeed = (seed: number, build: () => SiteMapSite): SweepRecord =
       seed,
       error: error instanceof Error ? error.message : String(error),
       destinations: [],
+      absent: [],
       rows: [],
       relief: [],
       unjoined: [],
@@ -72,6 +75,7 @@ export const siteRecord = (seed: number, site: SiteMapSite, buildRealMs?: number
   return {
     seed,
     ...(site.refusal ? { refused: { ask: site.refusal.ask } } : {}),
+    absent: [...(site.composition?.absent ?? [])],
     ...(site.inspection?.cover && { cover: sampleCover(site.inspection.cover) }),
     destinations: destinations(site).flatMap(({ group, pool, origin, ask, fromStart }) => {
       if (!fromStart) {
@@ -144,6 +148,8 @@ export interface SweepKey {
   crowdedSeeds: number;
   shortSeeds: number;
   refusedSeeds: number;
+  /** Built seeds that did not draw the key's compound; its counts, sectors and outliers leave them out. */
+  absentSeeds: number;
   /** In seed order. */
   outliers: SweepOutlier[];
 }
@@ -178,6 +184,8 @@ interface KeyReader {
   /** What the key asked for and placed on one built seed. */
   counts: (record: SweepRecord) => { asked: number; placed: number };
   refusedBy: (record: SweepRecord) => boolean;
+  /** The seed did not draw the key's compound, so nothing of it was asked for or is missing. */
+  absentFrom: (record: SweepRecord) => boolean;
 }
 
 /** The value at rank ⌈p·n⌉ of the sorted values. */
@@ -297,10 +305,11 @@ const summed = (records: readonly SweepRecord[], read: (record: SweepRecord) => 
 
 const keySummary = (
   records: readonly SweepRecord[],
-  built: readonly SweepRecord[],
+  everyBuilt: readonly SweepRecord[],
   reader: KeyReader,
   extra: readonly SweepOutlier[],
 ): SweepKey => {
+  const built = everyBuilt.filter((record) => !reader.absentFrom(record));
   const sectors = sectorsOf(built, reader);
   const rowsOf = (record: SweepRecord) => reader.rows(record);
   return {
@@ -317,6 +326,7 @@ const keySummary = (
     crowdedSeeds: built.filter((record) => rowsOf(record).some(({ crowded }) => crowded > 0)).length,
     shortSeeds: built.filter((record) => rowsOf(record).some((row) => shortOf(row) > 0)).length,
     refusedSeeds: records.filter(reader.refusedBy).length,
+    absentSeeds: everyBuilt.length - built.length,
     outliers: [
       ...failureOutliers(records, reader),
       ...distanceOutliers(built, reader),
@@ -335,8 +345,12 @@ const placeReader = (ask: string, child?: Destination['child']): KeyReader => {
     pool: undefined,
     matches,
     rows: () => [],
-    counts: (record) => ({ asked: 1, placed: record.destinations.some(matches) ? 1 : 0 }),
+    counts: (record) => ({
+      asked: record.absent.includes(ask) ? 0 : 1,
+      placed: record.destinations.some(matches) ? 1 : 0,
+    }),
     refusedBy: (record) => !child && record.refused?.ask === ask,
+    absentFrom: (record) => record.absent.includes(ask),
   };
 };
 
@@ -354,6 +368,7 @@ const classReader = (ask: string, pool: string): KeyReader => {
       placed: rows(record).reduce((sum, row) => sum + row.placed, 0),
     }),
     refusedBy: () => false,
+    absentFrom: () => false,
   };
 };
 
@@ -379,6 +394,9 @@ const readersOf = (records: readonly SweepRecord[]) => {
     }
     for (const { ask, pool } of record.rows) {
       add(`class:${ask}:${pool}`, () => classReader(ask, pool));
+    }
+    for (const ask of record.absent) {
+      add(`place:${ask}`, () => placeReader(ask));
     }
     if (record.refused) {
       const { ask } = record.refused;
@@ -433,6 +451,7 @@ export const sweepSummary = (unordered: readonly SweepRecord[]): SweepSummary =>
         { asked: 0, placed: 0 },
       ),
     refusedBy: () => false,
+    absentFrom: () => false,
   };
   const errors = records.flatMap(({ seed, error }): SweepOutlier[] =>
     error === undefined ? [] : [{ seed, reason: 'error', detail: error }],

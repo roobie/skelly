@@ -1,8 +1,10 @@
 import {
   array,
   check,
+  gtValue,
   type InferOutput,
   literal,
+  ltValue,
   maxLength,
   maxValue,
   minLength,
@@ -298,10 +300,11 @@ const CompoundChildSchema = strictObject({
   rotation: picklist([0, 90, 180, 270]),
   /**
    * What the child is to the compound: a building to walk into; a stretch of its perimeter, which closes the plan but
-   * is no destination; or a gate, a stretch of perimeter whose road ports on the plan's edge are the compound's ways
-   * in. A gate is an assembly, since only an assembly carries ports.
+   * is no destination; a gate, a stretch of perimeter whose road ports on the plan's edge are the compound's ways in;
+   * or ground, a surface laid in the open, which is no destination either. A gate is an assembly, since only an
+   * assembly carries ports.
    */
-  part: optional(picklist(['building', 'perimeter', 'gate']), 'building'),
+  part: optional(picklist(['building', 'perimeter', 'gate', 'ground']), 'building'),
 });
 
 /**
@@ -312,6 +315,9 @@ const CompoundChildSchema = strictObject({
 const CompoundAskSchema = strictObject({
   kind: literal('compound'),
   id: Id,
+  /** The chance a seed asks for it at all; absent, every seed does. Why only a compound has one:
+   * `packages/deadvox/docs/decisions/0010-composed-sites.md`, "Occasional compounds". */
+  chance: optional(pipe(number(), gtValue(0, 'must be more than 0'), ltValue(1, 'must be below 1'))),
   /** The cell edge of the grid whose one cell the compound takes, aligned to the bounds' minimum corner. */
   cellMetres: pipe(OnPlacementGrid, minValue(PLACEMENT_GRID_METRES)),
   /** Metres [x, z] the plan spans unturned; the compound stands centred in its cell. */

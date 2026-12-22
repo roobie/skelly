@@ -256,6 +256,7 @@ it('switches only the named compound child before streaming and keeps a player s
         roads: [],
         anchors: [],
         compounds: [],
+        absent: [],
         fills: [],
         relief: [],
       },

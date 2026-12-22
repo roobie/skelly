@@ -95,7 +95,7 @@ const fillOf = (origin: BuildingOrigin | undefined, colours: ReadonlyMap<string,
     case 'transition':
       return TRANSITION_COLOUR;
     case 'compound':
-      return origin.part === 'building' ? PLAIN_COLOUR : PERIMETER_COLOUR;
+      return origin.part === 'perimeter' || origin.part === 'gate' ? PERIMETER_COLOUR : PLAIN_COLOUR;
     default:
       return PLAIN_COLOUR;
   }
