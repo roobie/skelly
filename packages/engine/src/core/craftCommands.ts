@@ -63,7 +63,7 @@ export const jobName = (registry: Registry, work: NonNullable<Item['work']>): st
         work: coreLabel(registry, work.operation === 'fit' ? 'fittingPart' : 'removingPart', {
           item: registry.items.get(work.part)!.name,
         }),
-        slot: housingBlueprint(registry, work.furniture)!.slots.find(({ id }) => id === work.slot)!.name,
+        slot: housingBlueprint(registry, work.site.furniture)!.slots.find(({ id }) => id === work.site.slot)!.name,
       });
     default:
       throw new Error('Unknown work kind');
@@ -560,22 +560,19 @@ export class CraftCommands {
     });
   }
   /** The one service a request names, judged live; a fit's request names its spare. */
-  previewPartService(entityUid: number, request: PartServiceRequest): PartServiceOption | undefined {
-    return this.servicePlan(entityUid, request)?.option;
+  previewPartService(request: PartServiceRequest): PartServiceOption | undefined {
+    return this.servicePlan(request)?.option;
   }
-  servicePart(entityUid: number, request: PartServiceRequest): ActionRefusal | undefined {
-    const planned = this.servicePlan(entityUid, request);
+  servicePart(request: PartServiceRequest): ActionRefusal | undefined {
+    const planned = this.servicePlan(request);
     if (!planned) {
       return coreMessage(this.inventory.registry, 'gone');
     }
     return planned.option.refusal ?? this.sim.actions.beginCraft(planned.plan);
   }
-  private servicePlan(
-    entityUid: number,
-    request: PartServiceRequest,
-  ): { plan: PartServicePlan; option: PartServiceOption } | undefined {
-    const entity = this.inventory.entities.byUid(entityUid);
-    const slot = entity && serviceSlot(this.inventory.registry, entity.type, request.slot);
+  private servicePlan(request: PartServiceRequest): { plan: PartServicePlan; option: PartServiceOption } | undefined {
+    const entity = this.inventory.entities.byUid(request.target.entityUid);
+    const slot = entity && serviceSlot(this.inventory.registry, entity.type, request.target.slot);
     if (!(entity && slot)) {
       return undefined;
     }

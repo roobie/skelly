@@ -198,7 +198,7 @@ interface Envelope {
 }
 
 const MAGIC = 'SKELLY_SAVE';
-export const SAVE_SCHEMA_VERSION = 98;
+export const SAVE_SCHEMA_VERSION = 99;
 export const DEFAULT_MAX_PAYLOAD_BYTES = 50 * 1024 * 1024;
 const ID = /^[a-z0-9_]+$/;
 const HASH = /^[0-9a-f]{64}$/;
@@ -613,8 +613,7 @@ itemSchema = obj({
       }),
       obj({
         kind: enumeration(['partService']),
-        furniture: str({ id: true }),
-        slot: str({ id: true }),
+        site: obj({ kind: enumeration(['slot']), furniture: str({ id: true }), slot: str({ id: true }) }),
         operation: enumeration(['remove', 'fit']),
         part: str({ id: true }),
         ...workProgress,
@@ -2260,7 +2259,7 @@ function validateItemContentReferences(
         check('item', output.item, `${path}.work.outputs[${index}].item`);
       });
     } else if (item.work?.kind === 'partService') {
-      check('furniture', item.work.furniture, `${path}.work.furniture`);
+      check('furniture', item.work.site.furniture, `${path}.work.site.furniture`);
       check('item', item.work.part, `${path}.work.part`);
     }
   }
