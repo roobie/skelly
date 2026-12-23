@@ -493,7 +493,7 @@ The game's port solves a moving car as one body over the ground around it, among
   and an open one is its leaf. A build at rest has the shapes the moving car has, one envelope a part, at its resting
   pose.
 - **A box that shuts through the car is deepened away from it.** The solver pushes a shape out of a solid by the shortest
-  way, and through half a metre or less that is often out of the far side, which threw cars metres. Deepening keeps the
+  way, and through half a metre or less that is often out of the far side and can throw a car metres. Deepening keeps the
   face the car meets where it is. The colliders stay deep until the thing changes or leaves the window
   (`packages/deadvox/src/vehicleMotion/obstacleColliders.ts`, `DEEP`).
 - **Wheels stand on ground and builds, not on fixtures.** The suspension casts see builds at rest but pass through
