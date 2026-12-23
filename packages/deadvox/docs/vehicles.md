@@ -1,6 +1,7 @@
 ---
 read_if:
   - you add a vehicle part, capability or vehicle blueprint to content
+  - you add a mount, or change which parts fit a vehicle's place or why one is refused
   - you change vehicle exports, the content vehicle loader or saved vehicle state
   - you start the vehicle slice proper, such as driving, wheel roll, moving parts, wear or vehicle rendering
   - you derive vehicle behavior from its parts, such as noise, mass or storage
@@ -181,7 +182,7 @@ while kit is cargo. Its boxes travel with its holding part's projection, apart f
 them and occupancy, a build's bounds, reach, the sky field and removing the part read both
 (`packages/engine/src/core/vehicleProjection.ts`, `blockingBoxes`). A layout keeps clear the ground a parked
 vehicle's factory kit takes up as well as its parts' (`packages/engine/src/core/vehicleProjection.ts`, `parkedBoxes`).
-Kit is picked as itself, by its slot, and a tap on it inspects the build rather than working its holder's opening
+Kit is picked as itself, by its slot, and a press on it opens the inventory, where its holder is listed, rather than working its holder's opening
 (`packages/engine/src/core/interactionPick.ts`, `nearestVehiclePart`). Stowing or taking out kit is a change of its
 build, recorded in the store's journal, so only that build re-projects (`packages/engine/src/core/vehicleInstances.ts`,
 `restowed`). A pile resting on kit does not settle when the kit alone is taken out until #2551. Kit is not stowed
@@ -281,8 +282,33 @@ rule and the tank's contents stay on the fitted part: a removed tank takes its f
 figure can disagree. A fitted tank cannot be held, so one end of the pour must be the can, and the tank is in reach when
 its own part is; see `packages/engine/src/core/options.ts`, `pourRefusal`, and `packages/engine/src/core/inventory.ts`,
 `transferEndpointRefusal`. Crafting and recovery do not draw from a fitted tank, so work at a bench never quietly empties
-a parked vehicle. The vehicle's inspection offers each tank's pours because many tanks sit inside the body where no aim
-finds them; an exposed tank also offers them when aimed at.
+a parked vehicle. The vehicle's Work on screen offers each tank's pours at the tank's site because many tanks sit inside
+the body where no aim finds them; an exposed tank also offers them when aimed at, and so do a tank's item
+details.
+
+### A mount says what fits
+
+A part goes on a place that asks for its mount. A mount is named for the interface a part meets: a hub is a shared
+standard, so its mount names no vehicle and one wheel serves every build that has it. A structural part shaped to one
+body fits no other, so its mount carries that body's name.
+
+Geometry is not measured in play, so a mount promises what its parts do and the room they take. Content validation
+holds every part of a mount to the capability, and a wheel to having a tyre. Room is checked for wheels only: a wheel
+is built about its axle, so one wheel's reach can be held against another's. No rule says what room another kind of
+part takes, so whoever gives two such parts one mount must see that each fits wherever the other goes. Grip and wear
+may differ, since that is what makes one wheel better than another. A blueprint's work site asks for the mount of the
+part it parks there, or that part could not go back. See `packages/engine/src/core/schema/items.ts`,
+`VehicleMountSchema`, and `packages/engine/src/core/vehicleBlueprint.ts`, `mountRoomIssues` and `fittingIssues`.
+
+A refusal names both mounts, so a driver learns why a part that looks right does not go on; a taken place is refused
+in general, since no other part would go there either. See `packages/engine/src/core/inventory.ts`,
+`Inventory.vehicleMountRefusal`.
+
+An empty place also shows the near misses: loose parts in reach that do the same job on another mount, each with the
+refusal. One row for each type says enough. A mount that only holds things up shows none, since its parts share nothing
+a driver would take one for another by. The engine says which parts fit and why not, and the screen shows that answer,
+so a row never disagrees with the command. See `packages/engine/src/core/craftCommands.ts`,
+`CraftCommands.vehicleFitOptions`.
 
 ### Parked vehicles hold level ground
 
@@ -476,7 +502,7 @@ wheel or a mudflap does, is moved by what drives it, not opened by hand
 
 Whether a part stands open is kept on its fitting, through the same rebuild as any fitted change, so the vehicle's
 revision moves and every derived projection follows (`VehicleInstances.setOpen`). A tap of the use key opens or shuts
-it and a hold inspects, as a building's door taps open while its other options wait in the menu
+it and a hold opens the Work on screen at it, as a building's door taps open while its other options wait in the menu
 (`packages/presentation/src/presentation/play.ts`, `vehiclePartPayload`). Handling is replanned when it completes, and
 its outcome is heard and refused through the door's own `heardSwing`, so the two families of opening cannot drift apart
 (`packages/engine/src/game/vehiclePartAction.ts`). A parked vehicle has no locks, so reach, the part still being

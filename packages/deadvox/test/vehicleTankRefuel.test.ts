@@ -4,8 +4,8 @@ import { IDENTITY_POSE } from '@skelly/engine/internal/core/vehiclePose.ts';
 import type { Item } from '@skelly/engine/inventory';
 import { decodeSave } from '@skelly/engine/save';
 import type { Vec3 } from '@skelly/engine/world';
+import { tankPourActions } from '@skelly/presentation/internal/ui/tankPours.ts';
 import { tankPourMenu } from '@skelly/presentation/internal/ui/vehicleActions.ts';
-import { tankPourActions } from '@skelly/presentation/internal/ui/vehicleInspection.ts';
 import { describe, expect, it } from 'vitest';
 import {
   capture,
@@ -145,7 +145,11 @@ describe('pouring between a held can and a fitted tank', () => {
   it('sends the transfer a held choice was shown for, though another can has taken its hand since', () => {
     const { runtime, can, tank } = beside({ tankFuel: 'gasoline' });
     const { inventory, survival } = runtime;
-    const source = { inventory, pourRefusal: (from: number, to: number) => survival.pourRefusal(from, to) };
+    const source = {
+      inventory,
+      clock: runtime.sim.clock,
+      pourRefusal: (from: number, to: number) => survival.pourRefusal(from, to),
+    };
     const menu = tankPourMenu(() => tankPourActions(source, tank()));
     expect(inventory.consume(can)).toBe(true);
     expect(inventory.add(inventory.create(can.type), { kind: 'hand', side: 'right' })).toBe(true);
@@ -159,7 +163,7 @@ describe('pouring between a held can and a fitted tank', () => {
     const { inventory, survival } = runtime;
     expect(inventory.add(inventory.create(can.type), { kind: 'hand', side: 'left' })).toBe(true);
     const labels = tankPourActions(
-      { inventory, pourRefusal: (from, to) => survival.pourRefusal(from, to) },
+      { inventory, clock: runtime.sim.clock, pourRefusal: (from, to) => survival.pourRefusal(from, to) },
       tank(),
     ).map(({ label }) => label);
     expect(labels).toHaveLength(4);
@@ -180,12 +184,12 @@ describe('pouring between a held can and a fitted tank', () => {
     const { runtime, can, tank } = beside({ tankFuel: 'gasoline' });
     const { inventory, survival } = runtime;
     const [pourIn, drawOut] = tankPourActions(
-      { inventory, pourRefusal: (from, to) => survival.pourRefusal(from, to) },
+      { inventory, clock: runtime.sim.clock, pourRefusal: (from, to) => survival.pourRefusal(from, to) },
       tank(),
     );
     expect(pourIn!.payload).toEqual({ kind: 'liquid.pour', sourceUid: can.uid, receiverUid: tank().uid });
     expect(pourIn!.refusal).toBeUndefined();
-    expect(pourIn!.durationSimSeconds).toBeGreaterThan(0);
+    expect(pourIn!.span).toBeDefined();
     expect(drawOut!.payload).toEqual({ kind: 'liquid.pour', sourceUid: tank().uid, receiverUid: can.uid });
     expect(drawOut!.refusal).toBe(coreMessage(registry, 'liquidSourceEmpty'));
   });

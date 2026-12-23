@@ -2,7 +2,9 @@ import type { Registry } from '@skelly/engine/content';
 import type { Inventory, Item } from '@skelly/engine/inventory';
 import type { SkyBounds } from '@skelly/engine/sky';
 import {
+  applyPose,
   blockingBoxes,
+  invertPose,
   projectVehicleParts,
   type RigidPose,
   seatedPose,
@@ -69,6 +71,30 @@ interface RenderedVehicle {
   /** The simulation's pose the group is drawn at, when no mover draws it. */
   stood?: RigidPose | undefined;
 }
+
+/**
+ * A fitting as it is drawn: values only, so what draws it holds nothing it could change the build through.
+ */
+export interface DrawnPart {
+  readonly fittingId: string;
+  readonly model: string | undefined;
+  readonly finish: ReturnType<typeof itemFinishLook>;
+  readonly transform: VehiclePartProjection['transform'];
+  readonly pose: PartPose;
+  readonly kit: readonly { readonly look: ItemLook; readonly pose: PartPose }[];
+}
+
+const drawnPart = (registry: Registry, part: VehiclePartProjection, kit: readonly Kit[]): DrawnPart => ({
+  fittingId: part.fittingId,
+  model: part.model,
+  finish: itemFinishLook(registry, part.item),
+  transform: part.transform,
+  pose: part.pose,
+  kit: kit.map(({ slot, item, look }) => ({
+    look,
+    pose: seatedPose(registry, { owner: part.item.type, slot, item: item.type, mirror: part.transform.mirror }),
+  })),
+});
 
 const materialsOf = (mesh: Mesh): Material[] => (Array.isArray(mesh.material) ? mesh.material : [mesh.material]);
 
@@ -141,6 +167,28 @@ const kitOf = (registry: Registry, item: Item): Kit[] =>
 
 /** What a fitting's kit is drawn from, to tell it apart from the kit drawn. */
 const kitKey = (kit: readonly Kit[]): string => kit.map(({ slot, look }) => `${slot}=${look.key}`).join('|');
+
+/** A build's parts where it is placed, as they are drawn. */
+export const vehicleDrawing = (
+  registry: Registry,
+  vehicleId: number,
+  vehicle: Vehicle,
+  blockSize: number,
+): readonly DrawnPart[] =>
+  projectVehicleParts(registry, vehicleId, vehicle, blockSize).map((part) =>
+    drawnPart(registry, part, kitOf(registry, part.item)),
+  );
+
+/**
+ * The side of a drawn build a viewer at `viewer`, in world metres, stands at, as a yaw about the middle of its parts.
+ * The drawing stands where the build is placed, so the viewer of a build carried to `pose` is brought back with it.
+ */
+export const facingYaw = (drawn: readonly DrawnPart[], viewer: Readonly<Vec3>, pose: RigidPose | undefined): number => {
+  const [x, , z] = pose ? applyPose(invertPose(pose), viewer) : viewer;
+  const middle = (axis: 0 | 2) =>
+    drawn.reduce((sum, { transform }) => sum + transform.position[axis], 0) / drawn.length;
+  return Math.atan2(x - middle(0), z - middle(2));
+};
 
 /** A build drawn away from where it is parked, as world-metre transforms over how it is drawn parked. */
 export interface VehicleCarry {
@@ -293,7 +341,7 @@ export class VehicleMeshes {
     const posed = new Map<string, Group>();
     const group = new Group();
     for (const [index, part] of parts.entries()) {
-      const partPose = this.drawPart(part, kits[index]!);
+      const partPose = this.drawPart(drawnPart(this.registry, part, kits[index]!));
       if (partPose) {
         group.add(partPose);
         posed.set(part.fittingId, partPose);
@@ -329,8 +377,23 @@ export class VehicleMeshes {
     this.applyCarry(id, rendered);
   }
 
+  /**
+   * A build drawn by itself, away from the world and its sky, parked as `vehicleDrawing` gives it. Its models load as
+   * the world's do, so one drawn before they arrive lacks them until it is drawn again.
+   */
+  depict(parts: readonly DrawnPart[]): { readonly model: Group; readonly dispose: () => void } {
+    const model = new Group();
+    for (const part of parts) {
+      const partPose = this.drawPart(part);
+      if (partPose) {
+        model.add(partPose);
+      }
+    }
+    return { model, dispose: () => disposeItemStateMaterials(model) };
+  }
+
   /** A part's posing group, holding its placed model and its stowed kit; nothing until its model loads. */
-  private drawPart(part: VehiclePartProjection, kit: readonly Kit[]): Group | undefined {
+  private drawPart(part: DrawnPart): Group | undefined {
     const model = part.model === undefined ? undefined : this.models.part(part.model);
     if (!model) {
       return undefined;
@@ -347,7 +410,7 @@ export class VehicleMeshes {
     holder.add(model);
     const partPose = posedHolder(part.pose);
     partPose.add(holder);
-    const kitHolder = this.kitHolder(part, kit);
+    const kitHolder = this.kitHolder(part);
     if (kitHolder) {
       partPose.add(kitHolder);
     }
@@ -399,17 +462,16 @@ export class VehicleMeshes {
    * it, so leaving out kit behind a shut closure would take a second rebuild as each shutting swing ends; the cost is
    * the draws the closure hides.
    */
-  private kitHolder(part: VehiclePartProjection, kit: readonly Kit[]): Group | undefined {
+  private kitHolder({ transform, kit }: DrawnPart): Group | undefined {
     return kitSite(
-      part.transform,
-      kit.flatMap(({ slot, item, look }) => {
+      transform,
+      kit.flatMap(({ look, pose }) => {
         const model = this.models.partLook(look);
         if (!model) {
           return [];
         }
         applyItemStateLook(model, look, this.registry);
-        const { mirror } = part.transform;
-        return [{ pose: seatedPose(this.registry, { owner: part.item.type, slot, item: item.type, mirror }), model }];
+        return [{ pose, model }];
       }),
     );
   }
@@ -439,14 +501,9 @@ export class VehicleMeshes {
     rendered.swung = new Set(held.keys());
   }
 
-  private dress(model: Object3D, part: VehiclePartProjection): void {
-    const finish = itemFinishLook(this.registry, part.item);
-    if (finish && part.model !== undefined) {
-      applyItemStateLook(
-        model,
-        { model: part.model, state: { finish }, slots: [], hidden: [], key: '' },
-        this.registry,
-      );
+  private dress(model: Object3D, { finish, model: modelId }: DrawnPart): void {
+    if (finish && modelId !== undefined) {
+      applyItemStateLook(model, { model: modelId, state: { finish }, slots: [], hidden: [], key: '' }, this.registry);
     }
     // After the paint, which copies its material as a plain standard one and would drop a finished copy's coat.
     if (this.finishes?.enabled) {

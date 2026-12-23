@@ -80,6 +80,7 @@
     cableTooShort: "The cable won't reach",
     shutAway: "It's shut away",
     partDoesNotFit: "It doesn't fit there",
+    wrongMount: 'It fits a {part}, not a {place}',
     noFittingPart: 'I have nothing that fits there',
     partNeedsSupport: 'Nothing holds it there',
     partSupportsOthers: 'Another part rests on it',

@@ -4167,8 +4167,8 @@ holding an interaction closure; see `packages/engine/src/core/vehiclePartJob.ts`
 `vehiclePartHosts`, and `packages/engine/src/core/inventory.ts`, `Inventory.vehicleTransfer`.
 Admission must reject a supporting part before spending work time on its removal.
 
-Inspection needs the core's own refusal because geometry cannot show service
-requirements; see `packages/presentation/src/ui/vehicleInspection.ts`, `vehicleInspectionViewModel`.
+The Work on screen needs the core's own refusal because geometry cannot show service
+requirements; see `packages/presentation/src/ui/vehicleSites.ts`, `vehicleSites`.
 Reach uses occupied part boxes rather than the vehicle origin so a touchable part
 stays reachable, and a clear line prevents working through walls without letting the
 vehicle hide its own parts; see `packages/engine/src/core/reach.ts`, `vehicleInReach`, and

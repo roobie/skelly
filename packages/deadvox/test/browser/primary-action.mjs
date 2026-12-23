@@ -1998,7 +1998,7 @@ const vehicleServiceSample = ({ uid, owner }) => {
 };
 
 /**
- * Opens the testHouse hatchback with a hold of F, then removes and refits one wheel through its inspection surface.
+ * Opens the testHouse hatchback on the Work on screen, then removes and refits one of its parts there.
  * @param {Page} page
  */
 const verifyVehicleService = async (page) => {
@@ -2077,9 +2077,6 @@ const verifyVehicleService = async (page) => {
     if (!fitted) {
       throw new Error(`Vehicle site ${site.id} has no fitted part`);
     }
-    // With the part off, aiming at the part it rests on reopens the car.
-    const supportBox = parts.find(({ fittingId }) => fittingId === site.supportedBy[0])?.boxes[0] ?? box;
-    r.aimAtSupport = () => aim(boxCentre(supportBox));
     return { vehicleId, siteId: site.id, uid: fitted.uid, condition: fitted.condition };
   }, vehicleProjectionModule);
 
@@ -2106,38 +2103,82 @@ const verifyVehicleService = async (page) => {
     });
     await page.evaluate(dispatchMenuPointerClick, { canvasSelector });
   };
-  // A hold inspects whatever part is aimed; a tap would open or shut one that opens.
-  const openVehicle = async () => {
+  const screen = `[data-world-target="vehicle:${fixture.vehicleId}"]`;
+  const slot = `${screen} button[data-craft-slot="${fixture.siteId}"]`;
+  const openedScreen = () => page.locator(screen).waitFor({ state: 'visible', timeout: 5000 });
+  // A tap opens the screen at a part that doesn't open, a hold at any part with no held actions.
+  const holdOpen = async () => {
     const release = await holdAction(page, 'world.interact');
     try {
-      await page
-        .locator(`#inventory [data-around-section="vehicle"][data-vehicle-id="${fixture.vehicleId}"]`)
-        .waitFor({ state: 'visible', timeout: 5000 });
+      await openedScreen();
     } finally {
       await release();
     }
   };
-  /**
-   * @param {'remove' | 'install'} kind
-   * @param {Location['kind']} owner
-   */
-  const work = async (kind, owner) => {
-    await clickThroughMenuCursor(
-      `#inventory [data-vehicle-site="${fixture.siteId}"] button[data-vehicle-work="${kind}"][data-item-uid="${fixture.uid}"]`,
+  const tapOpen = async () => {
+    await tapAction(page, 'world.interact');
+    await openedScreen();
+  };
+  // Turns to a part a tap can't open or shut: the first one the crosshair really lands on.
+  const aimAtFixedPart = () =>
+    page.evaluate(
+      async ({ id, moduleUrl }) => {
+        const r = globalThis.primaryActionTest;
+        const { projectVehicleParts } = /** @type {typeof VehicleProjection} */ (await import(moduleUrl));
+        const s = r.scale.blockSize;
+        const vehicle = r.inventory.vehicles.get(id);
+        if (!vehicle) {
+          throw new Error(`The vehicle service fixture lost vehicle ${id}`);
+        }
+        const { pos } = r.session.body;
+        const eye = [pos[0], pos[1] + r.session.playerEyeHeightMetres / s, pos[2]];
+        const shut = projectVehicleParts(r.inventory.registry, id, vehicle, s)
+          .filter(({ item }) => !r.inventory.registry.items.get(item.type)?.vehicle?.opening)
+          .flatMap(({ fittingId, boxes }) => boxes.map((box) => ({ fittingId, box })));
+        const hit = shut.find(({ fittingId, box: { min, max } }) => {
+          const [dx = 0, dy = 0, dz = 0] = eye.map(
+            (from, axis) => ((min[axis] ?? 0) + (max[axis] ?? 0)) / 2 / s - from,
+          );
+          r.input.controls.yaw = Math.atan2(-dx, -dz);
+          r.input.controls.pitch = Math.atan2(dy, Math.hypot(dx, dz));
+          const target = r.interactionTargetAt();
+          return target?.kind === 'vehicle' && target.fittingId === fittingId;
+        });
+        if (!hit) {
+          throw new Error('No part that stays shut is under the crosshair from here');
+        }
+        return hit.fittingId;
+      },
+      { id: fixture.vehicleId, moduleUrl: vehicleProjectionModule },
     );
+  /** @param {Location['kind']} owner */
+  const startWork = async (owner) => {
+    await clickThroughMenuCursor(`${screen} .craft-start`);
     await waitForSimulation(
       page,
       vehicleServiceSample,
       { uid: fixture.uid, owner },
       {
         seconds: 120,
-        label: `vehicle ${kind} reaches its ${owner} owner`,
+        label: `vehicle part reaches its ${owner} owner`,
         record: (line) => process.stdout.write(`${line}\n`),
       },
     );
   };
 
-  await openVehicle();
+  const aimedSite = () =>
+    page.evaluate(() => {
+      const target = globalThis.primaryActionTest.interactionTargetAt();
+      return target?.kind === 'vehicle' ? target.fittingId : undefined;
+    });
+  const aimed = await aimedSite();
+  assert(aimed !== undefined, 'the fixture aims at a part of the car');
+  await holdOpen();
+  const chosen = page.locator(`${screen} button[data-craft-slot][aria-pressed="true"]`);
+  assert.equal(await chosen.getAttribute('data-craft-slot'), aimed, 'the screen opens at the aimed part');
+  if (aimed !== fixture.siteId) {
+    await clickThroughMenuCursor(slot);
+  }
   // A refused Cancel speaks through the prompt, so the prompt has to paint over the screen that holds the button.
   const promptOnTop = await page.evaluate(() => {
     const prompt = document.querySelector('#prompt');
@@ -2158,11 +2199,13 @@ const verifyVehicleService = async (page) => {
     }
     return onTop;
   });
-  assert.equal(promptOnTop, true, 'a notice shows over the open inventory screen');
-  await work('remove', 'pile');
-  await page.evaluate(() => globalThis.primaryActionTest.aimAtSupport());
-  await openVehicle();
-  await work('install', 'vehicle');
+  assert.equal(promptOnTop, true, 'a notice shows over the open Work on screen');
+  await startWork('pile');
+  const fixed = await aimAtFixedPart();
+  await tapOpen();
+  assert.equal(await chosen.getAttribute('data-craft-slot'), fixed, 'a tap opens the screen at a part that stays shut');
+  await clickThroughMenuCursor(slot);
+  await startWork('vehicle');
 
   // A read-only witness: the same UID, at the same site, in exactly one saved owner.
   // Placed entities number their UIDs apart from items, so a saved copy must match the item's type too.

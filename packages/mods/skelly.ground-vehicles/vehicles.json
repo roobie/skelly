@@ -183677,5 +183677,37 @@
       "id": "cab_over_field_car",
       "name": "Cab-over 4×4"
     }
+  ],
+  "vehicleMounts": [
+    {
+      "capability": "wheel",
+      "id": "hub_5x112",
+      "name": "car hub"
+    },
+    {
+      "capability": "wheel",
+      "id": "hub_5x165",
+      "name": "4×4 hub"
+    },
+    {
+      "capability": "structure",
+      "id": "hatchback_front_strut",
+      "name": "hatchback front strut mount"
+    },
+    {
+      "capability": "structure",
+      "id": "hatchback_rear_axle",
+      "name": "hatchback rear axle mount"
+    },
+    {
+      "capability": "storage",
+      "id": "cargo_space",
+      "name": "cargo space mount"
+    },
+    {
+      "capability": "structure",
+      "id": "mounting_plate",
+      "name": "mounting plate mount"
+    }
   ]
 }

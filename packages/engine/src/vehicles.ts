@@ -32,9 +32,12 @@ export {
   type CarriedVehicle,
   copyVehicleWorkPlacement,
   type PartSwing,
+  type ReadonlyView,
   swingClock,
+  underRemoval,
   type VehicleInstance,
   VehicleInstances,
+  type VehicleView,
   type VehicleWorkPlacement,
   type VehicleWorkTarget,
   validVehicleWorkPlacement,
@@ -52,6 +55,7 @@ export { VehicleOccupancy } from './core/vehicleOccupancy.ts';
 export { fittedOpening } from './core/vehicleOpening.ts';
 export { VehicleParts } from './core/vehicleParts.ts';
 export {
+  applyPose,
   type BodyPose,
   carriedPose,
   composePoses,
