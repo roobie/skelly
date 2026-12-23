@@ -6,5 +6,10 @@ export default packManifest({
   tier: 'scenario',
   optIn: true,
   content: ['starts'],
-  dependencies: dependencies(['skelly.electric-power', 'skelly.building-blocks', 'skelly.deadvox.actors']),
+  dependencies: dependencies([
+    'skelly.electric-power',
+    'skelly.building-blocks',
+    'skelly.deadvox.actors',
+    'skelly.hand-tools',
+  ]),
 });

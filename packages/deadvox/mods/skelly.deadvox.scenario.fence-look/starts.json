@@ -105,6 +105,30 @@
           },
           "id": "bandages",
           "item": "bandage"
+        },
+        {
+          "destination": {
+            "kind": "pile",
+            "pos": [-1, 43, -3]
+          },
+          "id": "repair_screwdriver",
+          "item": "screwdriver"
+        },
+        {
+          "destination": {
+            "kind": "pile",
+            "pos": [-1, 43, -3]
+          },
+          "id": "repair_scrap_metal",
+          "item": "scrap_metal"
+        },
+        {
+          "destination": {
+            "kind": "pile",
+            "pos": [-1, 43, -3]
+          },
+          "id": "repair_copper_wire",
+          "item": "copper_wire"
         }
       ],
       "recipes": [
@@ -240,7 +264,9 @@
       },
       "seed": 1,
       "site": "fence_look",
-      "skills": {},
+      "skills": {
+        "mechanics": 1
+      },
       "startTimeGameTimeOfDay": "12:00",
       "storeys": 1,
       "switches": [
@@ -279,7 +305,7 @@
         ],
         [
           ".........................",
-          "=EPPPPPPPPGGPPPPPPPPPPPPQ",
+          "=EPPPPWWWWGGPPPPPPPPPPPPQ",
           "=.......................Q",
           "=.......................Q",
           "=.......................Q",
@@ -299,7 +325,7 @@
         ],
         [
           ".........................",
-          "=EPPPPPPPPGGPPPPPPPPPPPPQ",
+          "=EPPPPWWWWGGPPPPPPPPPPPPQ",
           "=.......................Q",
           "=.......................Q",
           "=.......................Q",
@@ -319,7 +345,7 @@
         ],
         [
           ".........................",
-          "=EPPPPPPPPGGPPPPPPPPPPPPQ",
+          "=EPPPPWWWWGGPPPPPPPPPPPPQ",
           "=.......................Q",
           "=.......................Q",
           "=.......................Q",
@@ -339,7 +365,7 @@
         ],
         [
           ".........................",
-          "=.PPPPPPPPGGPPPPPPPPPPPPQ",
+          "=.PPPPWWWWGGPPPPPPPPPPPPQ",
           "=.......................Q",
           "=.......................Q",
           "=.......................Q",
@@ -391,6 +417,10 @@
         "Q": {
           "facing": "e",
           "furniture": "fence_panel"
+        },
+        "W": {
+          "furniture": "fence_panel",
+          "wear": 0.5
         }
       },
       "size": [25, 5, 18]

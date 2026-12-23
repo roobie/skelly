@@ -16,6 +16,9 @@ The group stands far out to the north and waits. Look round first:
 - Watch through the panels and the gate.
 - Aim at a panel close up: it reads live. The one beyond the missing panel reads dead.
 - Punch a live panel (hold the right mouse button and click): it shocks you.
+- Repair the worn panel just west of the gate, with the screwdriver, scrap metal and wire at your feet: hold **F** on
+  it, choose Work on and start the repair. Starting shocks you once, and the repair goes on. Stop it and continue: it
+  shocks you again. Take apart on any live piece, and carrying or dragging one, shock you the same way.
 - Repair the gap: hold **F** on the spare, choose Drag, aim at the floor where the panel is missing and tap **F**. The
   panel beyond it reads live. Drag it out again and it reads dead.
 
