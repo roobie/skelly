@@ -265,6 +265,28 @@ export const usableStations = (recipe: RecipeDef, snapshot: ReachSnapshot) =>
     (station) => stationMatches(recipe, station) && !snapshot.player.inventory.machineRefusal(station.entity),
   );
 
+/**
+ * The piece that would serve a recipe's station: the planned one, one in reach, or any; and a machine's watts. The Work
+ * screen asks here because it may not read a piece's definition itself.
+ */
+export const stationPiece = (
+  registry: Pick<Registry, 'furniture' | 'powerDevices'>,
+  station: string | null | undefined,
+  planned: string | undefined,
+  reach: ReachSnapshot,
+): { readonly name: string; readonly watts?: number } | null => {
+  if (!station) {
+    return null;
+  }
+  const provides = (piece: { workstation?: { id: string } | undefined }) => piece.workstation?.id === station;
+  const def =
+    registry.furniture.get(planned ?? '') ??
+    reach.workstations.map(({ entity }) => registry.furniture.get(entity.type)!).find(provides) ??
+    [...registry.furniture.values()].find(provides)!;
+  const device = def.power && registry.powerDevices.get(def.power.device);
+  return { name: def.name, ...(device?.kind === 'consumer' ? { watts: device.demandWatts } : {}) };
+};
+
 /** A missing station, with the nearest unusable one's reason where one of its kind is in reach. */
 const stationStatus = (
   recipe: RecipeDef,

@@ -1,4 +1,4 @@
-import type { FurnitureDef, RecipeDef, Registry, ScreenText } from '@skelly/engine/content';
+import type { RecipeDef, Registry, ScreenText } from '@skelly/engine/content';
 import { repairTargetName } from '@skelly/engine/content';
 import {
   type ConditionBand,
@@ -15,6 +15,7 @@ import {
   planCraft,
   repairCeiling,
   requirementStatus,
+  stationPiece,
 } from '@skelly/engine/inventory';
 import { compareCodeUnits } from '@skelly/engine/packs';
 import { type ClockSettings, type CraftCharacter, gameSecondsOver, type ReachSnapshot } from '@skelly/engine/sim';
@@ -295,25 +296,6 @@ const placementRow = (
   return { placement, reason: preview.crafting.previewPlacement(id, preview.destination, prefer, sources).refusal };
 };
 
-/** The station a recipe asks for, as the piece that would serve it: the planned one, one in reach, or any. */
-const stationLine = (
-  registry: Registry,
-  station: string | null | undefined,
-  planned: string | undefined,
-  reach: ReachSnapshot,
-): CraftRow['workstation'] => {
-  if (!station) {
-    return null;
-  }
-  const def =
-    registry.furniture.get(planned ?? '') ??
-    reach.workstations.map(({ entity }) => registry.furniture.get(entity.type)!).find((d) => provides(d, station)) ??
-    [...registry.furniture.values()].find((d) => provides(d, station))!;
-  const device = def.power && registry.powerDevices.get(def.power.device);
-  return { name: def.name, ...(device?.kind === 'consumer' ? { watts: device.demandWatts } : {}) };
-};
-const provides = (def: FurnitureDef, station: string): boolean => def.workstation?.id === station;
-
 export const craftRows = ({
   registry,
   character,
@@ -452,7 +434,7 @@ export const craftRows = ({
           required,
           available,
         })),
-        workstation: stationLine(
+        workstation: stationPiece(
           registry,
           recipe.workstation,
           'plan' in result ? result.plan.workstation?.type : undefined,
