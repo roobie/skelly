@@ -269,6 +269,17 @@ describe('vehicle export contract', () => {
       '.fittings[0].service.mount',
     ],
     [
+      'a site asking for another mount than that of the part parked there',
+      {
+        vehicleMounts: [fixtureMount],
+        ...blueprint({
+          ...fitting('cell', 'wheel_205_55r16'),
+          service: { mount: fixtureMount.id, timeGameMinutes: 1, qualities: {} },
+        }),
+      },
+      '.fittings[0].service.mount',
+    ],
+    [
       'a part without the capability its mount takes',
       {
         vehicleMounts: [fixtureMount],

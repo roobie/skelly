@@ -389,11 +389,19 @@ const fittingIssues = (registry: Registry, fittings: readonly VehicleFittingDef[
   ...fittings.flatMap(({ finish }, i): PathIssue[] =>
     finish === undefined || registry.finishes.has(finish) ? [] : [[`.fittings[${i}].finish`, `no finish "${finish}"`]],
   ),
-  ...fittings.flatMap(({ service }, i): PathIssue[] =>
-    service === undefined || registry.vehicleMounts.has(service.mount)
-      ? []
-      : [[`.fittings[${i}].service.mount`, `no vehicle mount "${service.mount}"`]],
-  ),
+  ...fittings.flatMap(({ part, service }, i): PathIssue[] => {
+    if (service === undefined) {
+      return [];
+    }
+    const path = `.fittings[${i}].service.mount`;
+    if (!registry.vehicleMounts.has(service.mount)) {
+      return [[path, `no vehicle mount "${service.mount}"`]];
+    }
+    const vehicle = registry.items.get(part)?.vehicle;
+    return vehicle && vehicle.mount !== service.mount
+      ? [[path, `"${part}" is not of mount "${service.mount}", so it could not be refitted here`]]
+      : [];
+  }),
   ...supportProblems(fittings).map((message): PathIssue => ['.fittings', message]),
   ...bracingIssue(registry, fittings),
   ...siteIssues(registry, fittings),
