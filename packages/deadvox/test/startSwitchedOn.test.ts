@@ -344,4 +344,22 @@ describe("a start's switched-on admission", () => {
   ])('refuses %s', (_, row, field) => {
     expect(issues([row()])).toEqual([expect.objectContaining({ path: `.switches[0]${field}` })]);
   });
+
+  it('refuses a generator with no fuel switched on, and admits it switched off', () => {
+    const generator = registry.furniture.get('fuel_generator')!;
+    const furniture = new Map(registry.furniture).set(generator.id, {
+      ...generator,
+      power: { ...generator.power!, fuelLitres: 0 },
+    });
+    const dry = (enabled: boolean) =>
+      startIssues({
+        ...registry,
+        furniture,
+        starts: new Map([
+          [start.id, { ...start, switches: [{ furniture: generator.id, at: at(generator.id), enabled }] }],
+        ]),
+      }).filter(({ path }) => String(path).startsWith('.switches'));
+    expect(dry(true)).toEqual([expect.objectContaining({ path: '.switches[0].furniture' })]);
+    expect(dry(false)).toEqual([]);
+  });
 });

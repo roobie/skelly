@@ -323,6 +323,11 @@ const placementIssues = (
  * literal templates, or the one such piece in a compound child of a composed site. An assembly's cells depend on the
  * run's seed, so no cell names a piece there.
  */
+const startsDry = (registry: Registry, furniture: string): boolean => {
+  const power = registry.furniture.get(furniture)?.power;
+  return power?.fuelLitres === 0 && registry.powerDevices.get(power.device)?.kind === 'generator';
+};
+
 const switchesIssues = (registry: Registry, start: StartDef, fail: (path: string, message: string) => void): void => {
   const rows = start.switches ?? [];
   if (rows.length === 0) {
@@ -352,6 +357,8 @@ const switchesIssues = (registry: Registry, start: StartDef, fail: (path: string
     }
     if (!hasSwitch(registry, furniture)) {
       fail(`${path}.furniture`, `"${furniture}" is no powered piece with a switch`);
+    } else if (row.enabled && startsDry(registry, furniture)) {
+      fail(`${path}.furniture`, `"${furniture}" is a generator with no fuel, which can't be switched on`);
     } else if (
       'at' in row &&
       !placed?.some(({ type, pos }) => type === furniture && pos.every((value, axis) => value === row.at[axis]))
