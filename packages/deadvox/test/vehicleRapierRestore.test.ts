@@ -16,15 +16,10 @@ import {
   type Driven,
   driveCar,
   flat,
-  furthest,
-  GROUND_TOP,
   loadSolver,
-  movedSpeed,
   poseOfPlacement,
   throwAt,
   unitOf,
-  WALL,
-  WALL_FACE,
   walled,
 } from './vehicleRapierSupport.ts';
 
@@ -214,30 +209,5 @@ describe('ground under a moving car', () => {
     restored.port.restore(saved.port);
     drive(restored, pose, seconds(3));
     restored.port.release();
-  });
-
-  it('eases out a car a wall is built into, gently and to its own side', () => {
-    const car = saloon();
-    let built = false;
-    const source = sourceOf((x) => (built && x >= WALL ? GROUND_BLOCK + 12 : GROUND_BLOCK), HARD);
-    const pose = againstWall(registry, car, { axis: 'x', overlap: 0.3 });
-    const driven = driveCar(car, source, { registry, pose });
-    const settled = driven.run(seconds(3));
-    expect(furthest(driven, settled.pose, 'x')).toBeGreaterThan(WALL_FACE + 0.2);
-    built = true;
-    source.fire({
-      min: [WALL, GROUND_BLOCK + 1, 0],
-      max: [WALL + 4, GROUND_BLOCK + 13, Math.ceil(GROUND_TOP * 40)],
-    });
-    let peak = 0;
-    let last = settled;
-    for (let tick = 0; tick < seconds(5); tick++) {
-      const next = driven.step();
-      peak = Math.max(peak, movedSpeed(last.pose, next.pose));
-      last = next;
-    }
-    expect(peak).toBeLessThanOrEqual(0.5);
-    expect(furthest(driven, last.pose, 'x') - WALL_FACE).toBeLessThan(0.01);
-    driven.port.release();
   });
 });

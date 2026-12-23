@@ -75,6 +75,8 @@ describe('an overlapped car', () => {
     const pose = againstWall(registry, car, { axis: 'x', overlap: 0.3 });
     const driven = driveCar(car, source, { registry, pose });
     let last = driven.run(Math.round(2 / STEP_SECONDS), { brake: 1 });
+    // The wall is built into the car, not beside it.
+    expect(furthest(driven, last.pose, 'x')).toBeGreaterThan(WALL_FACE + 0.2);
 
     built = true;
     source.fire({ min: [WALL, 0, -100], max: [WALL + 100, GROUND_BLOCK + 13, 100] });
