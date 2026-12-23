@@ -3930,6 +3930,16 @@ const checkGoreChunkModels = (registry: Registry, report: Report): void => {
   }
 };
 
+const checkShock = (registry: Registry, report: Report, device: PowerDeviceDef): void => {
+  const shock = device.kind === 'consumer' ? device.shock : undefined;
+  if (shock && !registry.sounds.has(shock.sound)) {
+    report('powerDevices', device.id, '.shock.sound', `no sound event "${shock.sound}"`);
+  }
+  if (shock && !registry.damageKinds.has(shock.kind)) {
+    report('powerDevices', device.id, '.shock.kind', `no damage kind "${shock.kind}"`);
+  }
+};
+
 const checkPowerDevices = (registry: Registry, report: Report): void => {
   for (const device of registry.powerDevices.values()) {
     const liquid = device.kind === 'generator' ? device.tank?.liquid : undefined;
@@ -3940,6 +3950,7 @@ const checkPowerDevices = (registry: Registry, report: Report): void => {
     if (sound !== undefined && !registry.sounds.has(sound)) {
       report('powerDevices', device.id, '.hum.sound', `no sound event "${sound}"`);
     }
+    checkShock(registry, report, device);
   }
 };
 

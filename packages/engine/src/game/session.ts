@@ -86,6 +86,7 @@ import {
   inSight,
 } from '../core/explosive.ts';
 import { type FacePosition, solidPiecesInCell } from '../core/faceAnchor.ts';
+import { fenceRun } from '../core/fenceRun.ts';
 import { isLongGun } from '../core/firearmFitting.ts';
 import {
   type FirearmsCombatTuning,
@@ -2144,17 +2145,39 @@ export const createSession = (options: SessionOptions) => {
     }
     return outcome;
   };
+  /** A powered device's shock. Power is asked at each blow, never kept with the run. */
+  const poweredShock = (piece: BlockEntity) => {
+    const id = registry.furniture.get(piece.type)!.power?.device;
+    const device = id === undefined ? undefined : registry.powerDevices.get(id);
+    return device?.kind === 'consumer' && power?.control(piece)?.supply === 'powered' ? device.shock : undefined;
+  };
+  /** The shock a blow on `target` takes, from a powered device in its fence run. */
+  const fenceShock = (target: BlockEntity) =>
+    fenceRun(entities, target)
+      .map(poweredShock)
+      .find((shock) => shock !== undefined);
   /**
    * A direct blow on a piece, the player's strike or an actor's bash: its damage, then apart from it a shove of the
-   * piece the damage left standing (`packages/deadvox/DESIGN.md`, "A blow shoves"). Blasts and tearing have no striker
-   * to shove away from, so they stay with `bashPiece`.
+   * piece the damage left standing (`packages/deadvox/DESIGN.md`, "A blow shoves"), and a live fence's shock to the
+   * striker. Blasts and tearing have no striker to shove away from or shock, so they stay with `bashPiece`.
    */
   const strikeStandingPiece = (target: BlockEntity, blow: Blow, striker: Body): ObstacleBlow | undefined => {
+    // Asked before the blow lands, so the blow that breaks the run is punished too.
+    const shock = fenceShock(target);
     const outcome = bashPiece(target, blow);
     if (!outcome) {
       return undefined;
     }
     const shoved = entities.byUid(target.uid) === target && shoveFurniture(furnitureMover(), target, blow, striker);
+    if (!shock) {
+      return { outcome, shoved };
+    }
+    playNoisyWorldSound(shock.sound, boxCentre(target.pos, target.size));
+    if (striker !== body) {
+      return { outcome, shoved, harm: { damage: shock.damage, kind: shock.kind } };
+    }
+    const arm = sim.rng(`fence-shock-arm:${sim.time}`).next() < 0.5 ? 'leftArm' : 'rightArm';
+    sim.hit(shock.damage, text.causes.fence, arm, { kind: shock.kind });
     return { outcome, shoved };
   };
   /** A climber a piece can't bear tears it off: the load decides it, so it ruins with no blow, as loud as one. */
