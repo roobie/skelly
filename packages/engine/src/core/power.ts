@@ -309,6 +309,12 @@ export class PowerNetwork {
     return this.devices.get(id)?.enabled;
   }
 
+  /** Whether a generator has nothing to burn, so it cannot be switched on. */
+  isDry(id: string): boolean {
+    const device = this.device(id);
+    return device.spec.kind === 'generator' && device.fuelUnits === 0;
+  }
+
   isPowered(id: string): boolean {
     return this.device(id).powered;
   }
@@ -534,9 +540,20 @@ export class PowerNetwork {
     }
   }
 
+  /** A dry generator switches itself off, so fuel added later cannot restart it. */
+  private switchOffDry(): void {
+    for (const device of this.devices.values()) {
+      if (device.spec.kind === 'generator' && device.fuelUnits === 0) {
+        device.enabled = false;
+      }
+    }
+  }
+
   private run(to: number): readonly PowerTransition[] {
     const changes: PowerTransition[] = [];
     for (;;) {
+      // Before the return below, so a span ending on the dry instant ends switched off, as a longer one passes it.
+      this.switchOffDry();
       const solar = this.solar();
       const transfers = this.balance(solar.phase, changes);
       if (this.atGameMilliseconds === to) {

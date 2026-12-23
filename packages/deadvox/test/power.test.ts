@@ -82,6 +82,40 @@ describe('PowerNetwork', () => {
     expect(completed.transitions.some((change) => change.at > rateChangeAt && change.powered)).toBe(true);
   });
 
+  it('switches a dry generator off at the dry instant, ticking or catching up, and leaves it off when refuelled', () => {
+    const defs: PowerDeviceDef[] = [
+      {
+        id: 'supply',
+        kind: 'generator',
+        priority: 0,
+        outputWatts: 10,
+        burnLitresPerGameHour: 1,
+      },
+    ];
+    const fuelUnits = POWER_UNITS.amount / 1000;
+    const state: PowerState = {
+      atGameMilliseconds: 0,
+      devices: [{ ...deviceState('source', 'supply'), fuelUnits }],
+      links: [],
+    };
+    // One millilitre at a litre per game hour lasts 3.6 game seconds.
+    const dry = 3.6 / powerClock.ratio;
+    const before = network(state, defs);
+    advance(before, dry - 0.001 / powerClock.ratio);
+    expect(before.enabled('source')).toBe(true);
+    const caught = network(state, defs);
+    advance(caught, dry);
+    const ticked = network(state, defs);
+    while (ticked.snapshot().atGameMilliseconds < caught.snapshot().atGameMilliseconds) {
+      ticked.tick();
+    }
+    expect([caught.enabled('source'), ticked.enabled('source')]).toEqual([false, false]);
+    caught.refuel(simTimestamp(dry), 'source', 0.001);
+    advance(caught, dry + 1);
+    expect(caught.enabled('source')).toBe(false);
+    expect(entry(caught.snapshot(), 'source').fuelUnits).toBe(fuelUnits);
+  });
+
   it('admits whole consumers by content priority and identity, independent of insertion order', () => {
     const defs: PowerDeviceDef[] = [
       { id: 'supply', kind: 'generator', priority: 0, outputWatts: 10, burnLitresPerGameHour: 1 },
