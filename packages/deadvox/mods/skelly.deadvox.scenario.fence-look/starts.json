@@ -264,9 +264,7 @@
       },
       "seed": 1,
       "site": "fence_look",
-      "skills": {
-        "mechanics": 1
-      },
+      "skills": {},
       "startTimeGameTimeOfDay": "12:00",
       "storeys": 1,
       "switches": [

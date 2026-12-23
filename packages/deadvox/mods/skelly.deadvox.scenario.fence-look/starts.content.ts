@@ -92,8 +92,7 @@ export default {
         id: site,
         site,
         startTimeGameTimeOfDay: day.noonGameTimeOfDay,
-        // What the fence recipes ask: the practice that knows them, their tool, and a repair's parts by the worn panel.
-        skills: { mechanics: 1 },
+        // A repair's tool and parts, by the worn panel.
         kit: [
           ...fixtureBase.kit,
           ...(['screwdriver', 'scrap_metal', 'copper_wire'] as const).map((item) => ({
