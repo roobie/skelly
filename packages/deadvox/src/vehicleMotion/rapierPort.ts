@@ -61,7 +61,7 @@ export interface RapierPortOptions {
   readonly reach?: PatchReach;
 }
 
-/** What the port gives a save: the solver's bytes and everything beside them that the next step reads. */
+/** What the port gives a save: the solver's bytes and everything beside them that the next step reads. @internal Exported for tests. */
 export interface RapierPortState {
   /** The car body's handle in the solver's snapshot. */
   readonly body: number;

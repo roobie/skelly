@@ -761,7 +761,11 @@ export interface PlayPage {
 const restoredDeathCheckpoint = (snapshot: Readonly<SaveSnapshot> | undefined): Readonly<SaveSnapshot> | undefined =>
   snapshot?.character.simulation.dead ? snapshot : undefined;
 
+/** The physics that drives a run's vehicles, as the product makes it for an engine; its binary is loaded already. */
+export type VehiclePhysics = (engine: Engine) => NonNullable<Parameters<typeof createSession>[0]['vehicleMotion']>;
+
 export interface StartPlayOptions {
+  readonly vehiclePhysics: VehiclePhysics;
   readonly assets: PresentationAssets;
   readonly page: PlayPage;
   /** The page's keyboard, which play drives and whose keys its hints show. */
@@ -1334,6 +1338,7 @@ const startPlayWith = (
   });
   const session = createSession({
     registry,
+    vehicleMotion: options.vehiclePhysics(engine),
     actorFigureFiles,
     aroundActorTick: framePhases.actorTick,
     ...(options.restore

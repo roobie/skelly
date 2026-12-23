@@ -22,8 +22,6 @@ type Collider = ReturnType<MotionWorld['createCollider']>;
  * into new ground more finely; but every ramp piece reads the columns the ramp surface reaches around it, so a smaller
  * one also reads more of its neighbours' ground over again. As wide as that reach, an edit dirties a piece and at most
  * its neighbours.
- *
- * @internal Exported for tests, which edit on tile lines.
  */
 export const TILE_BLOCKS = MESH_REACH;
 
@@ -119,7 +117,7 @@ const tileAt = (source: TerrainSource, { x, y, z }: WindowCentre): [number, numb
   tileOf(Math.floor(z / source.blockSize)),
 ];
 
-/** The pieces a window around `centre` needs, as a box of tile coordinates. @internal Exported for tests. */
+/** The pieces a window around `centre` needs, as a box of tile coordinates. */
 export const windowRange = (source: TerrainSource, centre: WindowCentre, reach: PatchReach): BlockWindow => {
   const s = source.blockSize;
   const half = Math.ceil(reach.halfMetres / s);
@@ -154,7 +152,7 @@ export const windowTiles = (source: TerrainSource, range: BlockWindow): BlockWin
   return boxes;
 };
 
-/** A piece's identity, from its box. @internal Exported for tests. */
+/** A piece's identity, from its box. */
 export const pieceKey = ({ min, max }: BlockWindow): string => `${min.join()}:${max.join()}`;
 
 interface Piece {
