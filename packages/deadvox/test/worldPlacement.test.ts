@@ -12,15 +12,21 @@ import { placementCells, type WorldDestination } from '@skelly/engine/internal/c
 import { createWorldPlacement } from '@skelly/engine/internal/core/worldPlacement.ts';
 import { isReplayActionPayload } from '@skelly/engine/internal/game/replayCommands.ts';
 import { CraftCommands, doorPlan, HandlingQueue, Inventory } from '@skelly/engine/inventory';
+import { decodeSave, type SaveSnapshot } from '@skelly/engine/save';
+import { createSession, IDLE } from '@skelly/engine/session';
 import { bindReach, Character } from '@skelly/engine/sim';
 import { World } from '@skelly/engine/world';
+import { contentLookup } from '@skelly/presentation/ui';
 import { expect, it } from 'vitest';
+import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
 import { fixtureBlockMaterial } from './blockMaterialFixture.ts';
 import { BASE_CLOCK } from './dayPhaseFixture.ts';
 import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { fixtureTerrain } from './fixtures/terrain.ts';
+import { bluntBlowLanding } from './pieceBlows.ts';
 import { Simulation } from './simulationFixture.ts';
+import { encodeFixture, formatVersion } from './snapshotTestSupport.ts';
 
 const STOCK = 'placement_stock';
 const BLOCK = 'placement_block';
@@ -856,4 +862,162 @@ it('records only finite explicit world destinations for replay', () => {
       destination: { ...SPOT, pos: [Number.NaN, 2, 0] },
     }),
   ).toBe(false);
+});
+
+/** The game's own session and save codec, which the hand-wired `make` above goes around. */
+const SESSION_SPAWN: Vec3 = [0, 1, 0];
+const sessionFixture = (restore?: Readonly<SaveSnapshot>) => {
+  const world = new World();
+  const terrain = new CanonicalTerrain(world, evaluator);
+  const session = createSession({
+    registry,
+    actorFigureFiles: stackActorFigureFiles(registry),
+    world,
+    scale,
+    seed: 17,
+    start: 43_200,
+    spawn: [...SESSION_SPAWN],
+    terrainDestruction: {
+      terrain,
+      source: { furnitureIn: () => [], lootPointsIn: () => [], supplySourcesIn: () => [], actorsIn: () => [] },
+    },
+    isSolid: (x, y, z) => registry.blocks[world.getBlock(x, y, z)]?.solid === true,
+    isOpaque: (x, y, z) => registry.blocks[world.getBlock(x, y, z)]?.solid === true,
+    ready: () => false,
+    controls: {
+      active: () => true,
+      intent: () => IDLE,
+      yaw: () => 0,
+      pitch: () => 0,
+      walking: () => false,
+      descending: () => false,
+    },
+    audio: { play: () => undefined },
+    notice: () => undefined,
+    onRead: () => undefined,
+    ...(restore ? { restore } : {}),
+  });
+  return { session, world, terrain };
+};
+/** A new session with the recipes known, stock at hand's reach and a door to board. */
+const sessionBuild = () => {
+  const f = sessionFixture();
+  f.session.character.initializeProgression({}, [CELL_RECIPE, ENTITY_RECIPE, BOARD_RECIPE, BEAM_RECIPE]);
+  const stock = f.session.inventory.create(STOCK, 4);
+  const door = f.session.entities.add({ type: DOOR, pos: [1, 1, 2], size: [2, 4, 1], facing: 's' });
+  if (!(door && f.session.inventory.add(stock, { kind: 'pile', pos: [...SESSION_SPAWN] }))) {
+    throw new Error('Fixture did not fit');
+  }
+  return { ...f, door };
+};
+const savedSnapshot = (f: ReturnType<typeof sessionFixture>) =>
+  f.session.snapshot({ worldId: 'placement-world', characterId: 'placement-character' });
+const loadSession = async (snapshot: SaveSnapshot) => {
+  const decoded = await decodeSave(await encodeFixture(snapshot), {
+    version: formatVersion,
+    contentLookup: (...query) => contentLookup(registry, ...query),
+  });
+  const loaded = sessionFixture(decoded.snapshot);
+  loaded.session.sim.paused = false;
+  return loaded;
+};
+/** Starts the build through the session's own command, works part of it and stops. */
+const workPartway = (f: ReturnType<typeof sessionBuild>, recipe: string, destination: WorldDestination) => {
+  const refusal = f.session.crafting.place(recipe, destination);
+  const item = f.session.inventory.hands.right;
+  if (refusal || !item?.work) {
+    throw new Error(`The build did not start: ${JSON.stringify(refusal)}`);
+  }
+  f.session.sim.paused = false;
+  f.session.sim.scheduler.advance(item.work!.duration / f.session.sim.clock.ratio / 3);
+  f.session.sim.actions.stop();
+  if (!(item.work.elapsed > 0 && item.work.elapsed < item.work.duration)) {
+    throw new Error('The build is not part-way');
+  }
+  return item;
+};
+const finishSession = (f: ReturnType<typeof sessionFixture>, uid: number) => {
+  const { work } = f.session.inventory.itemByUid(uid)!;
+  f.session.sim.scheduler.advance((work!.duration - work!.elapsed) / f.session.sim.clock.ratio + 1);
+};
+
+type SessionBuild = ReturnType<typeof sessionBuild>;
+const blocksAt = (f: ReturnType<typeof sessionFixture>, ...cells: Vec3[]) =>
+  cells.map((cell) => registry.blocks[f.world.getBlock(...cell)]?.id);
+it.each([
+  {
+    kind: 'cell',
+    recipe: CELL_RECIPE,
+    dropped: false,
+    destination: (): WorldDestination => ({ kind: 'cell', pos: [1, 1, 0] }),
+    built: (f: ReturnType<typeof sessionFixture>) => expect(blocksAt(f, [1, 1, 0])).toEqual([BLOCK]),
+  },
+  {
+    kind: 'run',
+    recipe: BEAM_RECIPE,
+    dropped: true,
+    destination: (): WorldDestination => ({ kind: 'run', pos: [1, 1, -2], axis: 'x', length: 2 }),
+    built: (f: ReturnType<typeof sessionFixture>) =>
+      expect(blocksAt(f, [1, 1, -2], [2, 1, -2])).toEqual([BEAM_X, BEAM_X]),
+  },
+  {
+    kind: 'entity',
+    recipe: ENTITY_RECIPE,
+    dropped: false,
+    destination: (): WorldDestination => ({ kind: 'entity', pos: [1.25, 1, 0.25], facing: 'e' }),
+    built: (f: ReturnType<typeof sessionFixture>) =>
+      expect([...f.session.entities.all].find((piece) => piece.type === PIECE)).toMatchObject({
+        pos: [1.25, 1, 0.25],
+        facing: 'e',
+      }),
+  },
+  {
+    kind: 'opening',
+    recipe: BOARD_RECIPE,
+    dropped: true,
+    destination: (f: SessionBuild): WorldDestination => ({ kind: 'opening', uid: f.door.uid, side: 'front' }),
+    built: (f: ReturnType<typeof sessionFixture>) =>
+      expect([...f.session.entities.all].find((piece) => piece.type === DOOR)!.boarding).toEqual({
+        side: 'front',
+        type: BOARDING,
+      }),
+  },
+])('saves an unfinished $kind build and finishes it in its place after load', async (row) => {
+  const f = sessionBuild();
+  // A run of beam bears at its ends, so it needs a post past each of them.
+  const posts: Vec3[] = [
+    [0, 1, -2],
+    [3, 1, -2],
+  ];
+  for (const post of posts) {
+    f.terrain.ensureCell(...post);
+    f.world.setBlock(...post, registry.blockIds.get(BLOCK)!);
+  }
+  const destination = row.destination(f);
+  const item = workPartway(f, row.recipe, destination);
+  if (row.dropped) {
+    expect(f.session.inventory.move(item, { kind: 'pile', pos: [...SESSION_SPAWN] }).ok).toBe(true);
+  }
+  const loaded = await loadSession(savedSnapshot(f));
+  expect(loaded.session.inventory.itemByUid(item.uid)!.work).toEqual(item.work);
+  if (row.dropped) {
+    const resumed = loaded.session.inventory.itemByUid(item.uid)!;
+    expect(loaded.session.inventory.move(resumed, { kind: 'hand', side: 'right' }).ok).toBe(true);
+  }
+  expect(loaded.session.crafting.act(item.uid, 'continue')).toBeUndefined();
+  finishSession(loaded, item.uid);
+  expect(loaded.session.inventory.itemByUid(item.uid)).toBeUndefined();
+  row.built(loaded);
+});
+
+it('loads unfinished boarding whose door was destroyed and refuses to continue it', async () => {
+  const f = sessionBuild();
+  const item = workPartway(f, BOARD_RECIPE, { kind: 'opening', uid: f.door.uid, side: 'front' });
+  const { durability } = registry.furniture.get(DOOR)!.breach;
+  expect(f.session.bashFurniture(f.door, bluntBlowLanding(registry, DOOR, durability))).toBe('broken');
+  const unsaved = f.session.crafting.act(item.uid, 'continue');
+  expect(unsaved).toBeTruthy();
+  const loaded = await loadSession(savedSnapshot(f));
+  expect(loaded.session.crafting.act(item.uid, 'continue')).toEqual(unsaved);
+  expect(loaded.session.inventory.itemByUid(item.uid)!.work).toEqual(item.work);
 });
