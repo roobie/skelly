@@ -680,6 +680,8 @@ const elapsedForPresentation = (
 interface HandlingPresentationOptions {
   readonly job: Readonly<LongJob> | undefined;
   readonly queue: HandlingPresentationSource;
+  /** The whole pour the head job is a step of, which the gauge shows in its place. */
+  readonly pour?: { readonly elapsed: number; readonly duration: number } | undefined;
   readonly inventory: Inventory;
   readonly simSeconds: number;
   readonly clock: ClockSettings;
@@ -694,6 +696,7 @@ const screenTextOf = (registry: Engine['registry']) => claimed(registry.ui, 'int
 const handlingPresentationFor = ({
   job,
   queue,
+  pour,
   inventory,
   simSeconds,
   clock,
@@ -709,8 +712,10 @@ const handlingPresentationFor = ({
     return { jobs: [], castCharge };
   }
   const { cancel } = actionText(inventory.registry).hints;
+  const [head, ...waiting] = queue.jobs;
   const inactive = {
     ...queue,
+    jobs: head && pour ? [{ ...head, ...pour }, ...waiting] : queue.jobs,
     cancelLabel: queue.cancelLabel ?? fillHint(cancel, { key: keyCap(keys, 'handling.stop') }),
   };
   const craft = runningCraftPresentation(inventory, job, { simSeconds, clock, compressionActive });
@@ -4485,6 +4490,7 @@ const startPlayWith = (
     const currentPresentation = handlingPresentationFor({
       job: sim.actions.job,
       queue,
+      pour: queue.jobs[0] && session.pours.progress(queue.jobs[0]),
       inventory,
       simSeconds: sim.time,
       clock: sim.clock,

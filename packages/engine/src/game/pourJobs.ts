@@ -3,7 +3,7 @@
 
 import type { BlockEntity } from '../core/blockEntities.ts';
 import { coreLabel, coreMessage } from '../core/coreText.ts';
-import type { HandlingQueue, JobParams } from '../core/handling.ts';
+import type { HandlingQueue, Job, JobParams } from '../core/handling.ts';
 import type { HandSide, Inventory } from '../core/inventory.ts';
 import { defOf, type Item } from '../core/items.ts';
 import type { LiquidEnd, LiquidTransferPlan } from '../core/liquids.ts';
@@ -35,6 +35,14 @@ const numberParam = (params: JobParams, name: string): number => {
   return value as number;
 };
 
+/** Seconds of the pour's finished steps, which only the chain of jobs remembers. */
+const beforeOf = ({ beforeSimSeconds }: JobParams): number => {
+  if (typeof beforeSimSeconds !== 'number') {
+    throw new Error('Invalid pour job beforeSimSeconds');
+  }
+  return beforeSimSeconds;
+};
+
 const roomOf = ({ capacityMicrolitres, contents }: LiquidEnd): number =>
   capacityMicrolitres - (contents.kind === 'empty' ? 0 : contents.volumeMicrolitres);
 
@@ -49,7 +57,12 @@ export const createPourJobs = ({ inventory, power, reach, now, bodyRefusal, hand
   const vesselRefusal = (sourceUid: number, receiverUid: number): string | undefined =>
     bodyRefusal() ?? pourRefusal(reach(), sourceUid, receiverUid);
 
-  const enqueueVessel = (sourceUid: number, receiverUid: number, position: 'last' | 'next'): void => {
+  const enqueueVessel = (
+    sourceUid: number,
+    receiverUid: number,
+    position: 'last' | 'next',
+    beforeSimSeconds: number,
+  ): void => {
     const tuning = pourTuning(inventory, inventory.itemByUid(sourceUid)!, inventory.itemByUid(receiverUid)!);
     const plan = inventory.planLiquidTransfer(sourceUid, receiverUid, tuning.incrementMicrolitres);
     if (!plan.ok) {
@@ -60,6 +73,7 @@ export const createPourJobs = ({ inventory, power, reach, now, bodyRefusal, hand
       sourceUid,
       receiverUid,
       limitMicrolitres: plan.volumeMicrolitres,
+      beforeSimSeconds,
     });
   };
 
@@ -101,7 +115,13 @@ export const createPourJobs = ({ inventory, power, reach, now, bodyRefusal, hand
     };
   };
 
-  const enqueueFiller = (hand: HandSide, item: Item, entity: BlockEntity, position: 'last' | 'next'): void => {
+  const enqueueFiller = (
+    hand: HandSide,
+    entity: BlockEntity,
+    position: 'last' | 'next',
+    beforeSimSeconds: number,
+  ): void => {
+    const item = inventory.hands[hand]!;
     const plan = fillerPlan(hand, item, entity);
     if (!plan.ok) {
       return;
@@ -112,6 +132,7 @@ export const createPourJobs = ({ inventory, power, reach, now, bodyRefusal, hand
       sourceUid: item.uid,
       hand,
       held: true,
+      beforeSimSeconds,
       // The step that reaches the brim is the last, or the sliver a running generator burns would be poured forever.
       tops: plan.volumeMicrolitres === roomOf(power!.tank(entity)!),
     });
@@ -121,7 +142,7 @@ export const createPourJobs = ({ inventory, power, reach, now, bodyRefusal, hand
   const pressFiller = (hand: HandSide, entity: BlockEntity): string | undefined => {
     const admission = fillerAdmission(hand, entity);
     if (admission && !admission.refusal) {
-      enqueueFiller(hand, inventory.hands[hand]!, entity, 'last');
+      enqueueFiller(hand, entity, 'last', 0);
     }
     return admission?.refusal;
   };
@@ -140,7 +161,9 @@ export const createPourJobs = ({ inventory, power, reach, now, bodyRefusal, hand
         return coreMessage(registry, 'liquidTransferRefused');
       }
       if (!vesselRefusal(sourceUid, receiverUid)) {
-        enqueueVessel(sourceUid, receiverUid, 'next');
+        const { microlitresPerSimSecond } = stepOf(inventory.itemByUid(sourceUid)!);
+        const before = beforeOf(params) + result.volumeMicrolitres / microlitresPerSimSecond;
+        enqueueVessel(sourceUid, receiverUid, 'next', before);
       }
       return undefined;
     });
@@ -164,13 +187,43 @@ export const createPourJobs = ({ inventory, power, reach, now, bodyRefusal, hand
       inventory.pourOut(item.uid, power.tank(entity)!, stepOf(item).incrementMicrolitres);
       power.refuel(at, entity, plan.volumeMicrolitres);
       if (params.tops !== true) {
-        enqueueFiller(hand, item, entity, 'next');
+        const before = beforeOf(params) + plan.volumeMicrolitres / stepOf(item).microlitresPerSimSecond;
+        enqueueFiller(hand, entity, 'next', before);
       }
       return undefined;
     });
   };
 
+  /** What is left to move before the source is empty or the receiving end full, whichever is first. */
+  const restOfPour = (jobType: string, params: JobParams): LiquidTransferPlan | undefined => {
+    const sourceUid = numberParam(params, 'sourceUid');
+    if (jobType === VESSEL_POUR) {
+      return inventory.planLiquidTransfer(sourceUid, numberParam(params, 'receiverUid'));
+    }
+    const entity = entities.byUid(numberParam(params, 'entityUid'));
+    const tank = entity && power?.tank(entity);
+    return tank && inventory.planPourOut(sourceUid, tank);
+  };
+
+  /** The whole pour `job` is a step of, in seconds, for the handling gauge; undefined for any other job. */
+  const progress = (job: Job): { elapsed: number; duration: number } | undefined => {
+    if (!(job.kind === 'action' && (job.jobType === VESSEL_POUR || job.jobType === GENERATOR_POUR))) {
+      return undefined;
+    }
+    const rest = restOfPour(job.jobType, job.params);
+    if (!rest?.ok) {
+      return undefined;
+    }
+    const source = inventory.itemByUid(numberParam(job.params, 'sourceUid'))!;
+    const before = beforeOf(job.params);
+    return {
+      elapsed: before + job.elapsed,
+      duration: before + rest.volumeMicrolitres / stepOf(source).microlitresPerSimSecond,
+    };
+  };
+
   return {
+    progress,
     /** Takes the queue the jobs run on, before any press. */
     bind,
     vesselRefusal,
@@ -178,7 +231,7 @@ export const createPourJobs = ({ inventory, power, reach, now, bodyRefusal, hand
     pour: (sourceUid: number, receiverUid: number): string | undefined => {
       const reason = vesselRefusal(sourceUid, receiverUid);
       if (!reason) {
-        enqueueVessel(sourceUid, receiverUid, 'last');
+        enqueueVessel(sourceUid, receiverUid, 'last', 0);
       }
       return reason;
     },

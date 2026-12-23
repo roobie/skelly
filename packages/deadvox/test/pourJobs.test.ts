@@ -25,6 +25,25 @@ describe('pouring a held can into a generator', () => {
     expect(filled.gained - idle.gained).toBe(filled.poured * UNITS_PER_MICROLITRE);
   });
 
+  it.each([
+    ['the tank is full', 20_000_000],
+    ['the can is empty', 3_000_000],
+  ])('gauges the whole pour into a generator, up to when %s', (_, held) => {
+    const f = pourFixture();
+    const can = f.holdCan();
+    can.liquidContents = { kind: 'filled', liquid: 'gasoline', volumeMicrolitres: held };
+    const room = f.session.power!.tank(f.generatorPiece())!.capacityMicrolitres - f.fuel();
+    const rate = base.items.get(can.type)!.vessel!.pour!.microlitresPerSimSecond;
+    const whole = Math.min(held, room) / rate;
+    arrange(f.press(), 'press at the filler');
+    for (const at of [0.05, 2.05]) {
+      f.seconds(at - (f.session.pours.progress(f.session.queue.jobs[0]!)?.elapsed ?? 0));
+      const gauge = f.session.pours.progress(f.session.queue.jobs[0]!)!;
+      expect(gauge.elapsed).toBeCloseTo(at);
+      expect(gauge.duration).toBeCloseTo(whole);
+    }
+  });
+
   it('keeps only the finished steps when the hand lets go in the middle of one', () => {
     const f = pourFixture();
     const can = f.holdCan();

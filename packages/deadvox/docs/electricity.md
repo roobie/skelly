@@ -59,7 +59,8 @@ stays its switch. A piece authors its filler's box exactly when its generator ha
 
 The press at the filler picks the tank, as a cable's picks its socket, so looking elsewhere while still holding goes
 on. Fuel moves in steps, each only when it is finished, so letting go or walking out of reach loses nothing and leaves
-nothing to undo. The pour checks the liquid itself, because the network counts fuel without a kind. A press
+nothing to undo. The handling gauge shows the whole pour, up to the empty can or the full tank, since one step is too
+short to read. The pour checks the liquid itself, because the network counts fuel without a kind. A press
 needs room for a whole step, but a pour already going fills to the brim and ends there: a running generator makes a
 sliver of room at once, which would otherwise be poured for ever. A pour is never saved, only what it has moved. The
 rate is authored on the can, as it is for every pour from it. See `packages/engine/src/game/pourJobs.ts`,
