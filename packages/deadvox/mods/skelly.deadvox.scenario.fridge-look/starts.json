@@ -1,0 +1,681 @@
+{
+  "furniture": [
+    {
+      "breach": {
+        "durability": 60,
+        "minimumStrength": 3.5
+      },
+      "color": "#79694b",
+      "id": "fridge_look_low_generator",
+      "massKg": 16,
+      "material": "steel",
+      "moveSounds": {
+        "drag": "furniture_drag",
+        "lift": "furniture_scrape"
+      },
+      "name": "Nearly empty generator",
+      "power": {
+        "device": "fuel_generator",
+        "enabled": false,
+        "filler": {
+          "position": [1.27, 1.85, 0.87],
+          "size": [0.26, 0.12, 0.26]
+        },
+        "fuelLitres": 1,
+        "sockets": [
+          {
+            "orientationDegrees": [0, 180, 0],
+            "pickSize": [0.3, 0.3, 0.1],
+            "position": [0.15000000000000002, 0.30000000000000004, -0.41000000000000003],
+            "shape": [
+              {
+                "color": "#26282a",
+                "position": [0.53, 0.68, 0.07999999999999999],
+                "size": [0.24, 0.24, 0.04]
+              },
+              {
+                "color": "#2f5f9e",
+                "position": [0.5700000000000001, 0.7200000000000001, 0.06],
+                "size": [0.16, 0.16, 0.019999999999999997]
+              },
+              {
+                "color": "#0e0f10",
+                "position": [0.6, 0.775, 0.05499999999999999],
+                "size": [0.03, 0.05, 0.0050000000000000044]
+              },
+              {
+                "color": "#0e0f10",
+                "position": [0.67, 0.775, 0.05499999999999999],
+                "size": [0.03, 0.05, 0.0050000000000000044]
+              }
+            ]
+          },
+          {
+            "orientationDegrees": [0, 180, 0],
+            "pickSize": [0.3, 0.3, 0.1],
+            "position": [0.8500000000000001, 0.30000000000000004, -0.41000000000000003],
+            "shape": [
+              {
+                "color": "#26282a",
+                "position": [1.23, 0.68, 0.07999999999999999],
+                "size": [0.24, 0.24, 0.04]
+              },
+              {
+                "color": "#2f5f9e",
+                "position": [1.27, 0.7200000000000001, 0.06],
+                "size": [0.16, 0.16, 0.019999999999999997]
+              },
+              {
+                "color": "#0e0f10",
+                "position": [1.3, 0.775, 0.05499999999999999],
+                "size": [0.03, 0.05, 0.0050000000000000044]
+              },
+              {
+                "color": "#0e0f10",
+                "position": [1.37, 0.775, 0.05499999999999999],
+                "size": [0.03, 0.05, 0.0050000000000000044]
+              }
+            ]
+          }
+        ]
+      },
+      "shape": [
+        {
+          "color": "#3a3a36",
+          "position": [0, 0, 0.05],
+          "size": [2, 0.15, 1.9]
+        },
+        {
+          "position": [0.1, 0.15, 0.15],
+          "size": [1.8, 1.25, 1.7]
+        },
+        {
+          "color": "#5a4e38",
+          "position": [0.3, 0.45, 0.12],
+          "size": [1.4, 0.7, 0.03]
+        },
+        {
+          "color": "#8f3a2a",
+          "position": [0.2, 1.4, 0.25],
+          "size": [1.6, 0.45, 1.5]
+        },
+        {
+          "color": "#1b1b1b",
+          "position": [1.3, 1.85, 0.9],
+          "size": [0.2, 0.08, 0.2]
+        }
+      ],
+      "size": [2, 2, 2],
+      "solidFill": 0.01
+    }
+  ],
+  "items": [
+    {
+      "category": "food",
+      "food": {
+        "calories": 95,
+        "consumeSimSeconds": 3,
+        "goingOffFraction": 0.275,
+        "poisonHealth": 5,
+        "rotsAfterGameHours": 48,
+        "water": 150
+      },
+      "id": "fridge_look_apple",
+      "model": "apple",
+      "name": "Soft apple",
+      "size": [1, 1],
+      "workInProgress": false
+    }
+  ],
+  "layouts": [
+    {
+      "actors": [],
+      "attemptPolicy": {
+        "compressionThreshold": 1,
+        "countHidden": false,
+        "countPaused": false,
+        "exportFormat": "metrics",
+        "limits": {
+          "history": 512,
+          "marks": 128,
+          "pockets": 128
+        },
+        "persist": true,
+        "persistIntervalRealMs": 5000,
+        "persistOnInterruption": true,
+        "resumeStored": true
+      },
+      "bounds": {
+        "x0": -32,
+        "x1": 32,
+        "z0": -32,
+        "z1": 32
+      },
+      "buildings": [
+        {
+          "grid": "fridge_look_bare",
+          "position": [-7, 21, -6],
+          "rotation": 0,
+          "template": "fridge_look_bare"
+        },
+        {
+          "grid": "fridge_look_powered",
+          "position": [-3, 21, -6],
+          "rotation": 0,
+          "template": "fridge_look_powered"
+        },
+        {
+          "grid": "fridge_look_dying",
+          "position": [4, 21, -6],
+          "rotation": 0,
+          "template": "fridge_look_dying"
+        }
+      ],
+      "ground": 21,
+      "id": "fridge_look",
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "player": {
+        "bearing": 0,
+        "position": [0, 21.5, 0]
+      },
+      "terrain": [],
+      "tracks": [],
+      "woodlands": []
+    }
+  ],
+  "starts": [
+    {
+      "allSkills": 10,
+      "debugOnly": true,
+      "density": null,
+      "id": "fridge_look",
+      "kit": [
+        {
+          "condition": 0.7,
+          "count": 1,
+          "destination": {
+            "kind": "worn"
+          },
+          "id": "jeans",
+          "item": "jeans"
+        },
+        {
+          "condition": 0.8,
+          "count": 1,
+          "destination": {
+            "kind": "worn"
+          },
+          "id": "sneakers",
+          "item": "sneakers"
+        },
+        {
+          "condition": 0.8,
+          "count": 1,
+          "destination": {
+            "kind": "worn"
+          },
+          "id": "hoodie",
+          "item": "hoodie"
+        },
+        {
+          "destination": {
+            "kind": "pocket",
+            "parent": "hoodie",
+            "pocket": 0
+          },
+          "id": "matches",
+          "item": "matches"
+        },
+        {
+          "count": 2,
+          "destination": {
+            "kind": "pocket",
+            "parent": "jeans",
+            "pocket": 2
+          },
+          "id": "bandages",
+          "item": "bandage"
+        },
+        {
+          "count": 1,
+          "destination": {
+            "kind": "pile",
+            "pos": [-4, 43, -3]
+          },
+          "id": "opener",
+          "item": "can_opener"
+        },
+        {
+          "count": 1,
+          "destination": {
+            "kind": "pile",
+            "pos": [-4, 43, -3]
+          },
+          "id": "tin",
+          "item": "canned_beans"
+        },
+        {
+          "count": 1,
+          "destination": {
+            "kind": "pile",
+            "pos": [-1, 43, -3]
+          },
+          "id": "screwdriver",
+          "item": "screwdriver"
+        },
+        {
+          "count": 1,
+          "destination": {
+            "kind": "pile",
+            "pos": [-1, 43, -3]
+          },
+          "id": "sheet",
+          "item": "sheet_metal"
+        },
+        {
+          "count": 10,
+          "destination": {
+            "kind": "pile",
+            "pos": [0, 43, -3]
+          },
+          "id": "small_sheets",
+          "item": "sheet_metal_small"
+        },
+        {
+          "count": 6,
+          "destination": {
+            "kind": "pile",
+            "pos": [0, 43, -3]
+          },
+          "id": "more_small_sheets",
+          "item": "sheet_metal_small"
+        },
+        {
+          "count": 1,
+          "destination": {
+            "kind": "pile",
+            "pos": [1, 43, -3]
+          },
+          "id": "motor",
+          "item": "starter_motor_light"
+        },
+        {
+          "count": 4,
+          "destination": {
+            "kind": "pile",
+            "pos": [1, 43, -3]
+          },
+          "id": "wire",
+          "item": "copper_wire"
+        },
+        {
+          "count": 1,
+          "destination": {
+            "kind": "pile",
+            "pos": [2, 43, -3]
+          },
+          "id": "fasteners",
+          "item": "fastener_pack"
+        }
+      ],
+      "recipes": [
+        "torch",
+        "candle",
+        "repair_kit",
+        "repair_crowbar",
+        "repair_brick",
+        "repair_planks",
+        "sawn_plank",
+        "door_bar",
+        "make_rope",
+        "assemble_fastener_pack",
+        "rag_to_cloth_strip",
+        "build_plank_wall",
+        "build_plank_floor",
+        "build_timber_beam",
+        "build_wood_door",
+        "build_wood_shelf",
+        "board_up_door",
+        "board_up_window",
+        "panel_window",
+        "hang_window_curtain",
+        "repair_plank_wall",
+        "repair_plank_floor",
+        "repair_improvised_wood_door",
+        "repair_wood_shelf",
+        "cut_sheet_metal_torch",
+        "cut_sheet_metal_saw",
+        "cut_small_sheet_torch",
+        "cut_small_sheet_saw",
+        "grind_kitchen_knife",
+        "hone_kitchen_knife",
+        "grind_kabar",
+        "hone_kabar",
+        "grind_machete",
+        "hone_machete"
+      ],
+      "reentry": {
+        "abilities": [],
+        "allSkills": 10,
+        "attributes": {},
+        "blockedSpawnRadiusMetres": 100,
+        "id": "debug_reentry",
+        "kit": [
+          {
+            "condition": 0.7,
+            "count": 1,
+            "destination": {
+              "kind": "worn"
+            },
+            "id": "jeans",
+            "item": "jeans"
+          },
+          {
+            "condition": 0.8,
+            "count": 1,
+            "destination": {
+              "kind": "worn"
+            },
+            "id": "sneakers",
+            "item": "sneakers"
+          },
+          {
+            "condition": 0.8,
+            "count": 1,
+            "destination": {
+              "kind": "worn"
+            },
+            "id": "hoodie",
+            "item": "hoodie"
+          },
+          {
+            "destination": {
+              "kind": "pocket",
+              "parent": "hoodie",
+              "pocket": 0
+            },
+            "id": "matches",
+            "item": "matches"
+          },
+          {
+            "count": 2,
+            "destination": {
+              "kind": "pocket",
+              "parent": "jeans",
+              "pocket": 2
+            },
+            "id": "bandages",
+            "item": "bandage"
+          }
+        ],
+        "pools": [],
+        "recipes": [
+          "torch",
+          "candle",
+          "repair_kit",
+          "repair_crowbar",
+          "repair_brick",
+          "repair_planks",
+          "sawn_plank",
+          "door_bar",
+          "make_rope",
+          "assemble_fastener_pack",
+          "rag_to_cloth_strip",
+          "build_plank_wall",
+          "build_plank_floor",
+          "build_timber_beam",
+          "build_wood_door",
+          "build_wood_shelf",
+          "board_up_door",
+          "board_up_window",
+          "panel_window",
+          "hang_window_curtain",
+          "repair_plank_wall",
+          "repair_plank_floor",
+          "repair_improvised_wood_door",
+          "repair_wood_shelf",
+          "cut_sheet_metal_torch",
+          "cut_sheet_metal_saw",
+          "cut_small_sheet_torch",
+          "cut_small_sheet_saw",
+          "grind_kitchen_knife",
+          "hone_kitchen_knife",
+          "grind_kabar",
+          "hone_kabar",
+          "grind_machete",
+          "hone_machete"
+        ],
+        "skills": {},
+        "spawnAttemptsPerFrame": 16,
+        "wounds": []
+      },
+      "seed": 1,
+      "site": "fridge_look",
+      "skills": {},
+      "startTimeGameTimeOfDay": "12:00",
+      "storeys": 1,
+      "switches": [
+        {
+          "at": [3, 43, -11],
+          "enabled": true,
+          "furniture": "fuel_generator"
+        },
+        {
+          "at": [13, 43, -11],
+          "enabled": true,
+          "furniture": "fridge_look_low_generator"
+        }
+      ],
+      "wounds": []
+    }
+  ],
+  "templates": [
+    {
+      "id": "fridge_look_bare",
+      "layers": [
+        ["======", "======", "======", "======", "======", "======", "======", "======"],
+        ["......", "..FF..", "..FF..", "......", "......", "......", "......", "......"],
+        ["......", "..FF..", "..FF..", "......", "......", "......", "......", "......"],
+        ["......", "..FF..", "..FF..", "......", "......", "......", "......", "......"],
+        ["......", "..FF..", "..FF..", "......", "......", "......", "......", "......"],
+        ["......", "......", "......", "......", "......", "......", "......", "......"]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "palette": {
+        ".": "air",
+        "=": "concrete",
+        "F": {
+          "facing": "s",
+          "fixed": true,
+          "furniture": "fridge",
+          "items": [
+            {
+              "item": "fridge_look_apple"
+            }
+          ]
+        },
+        "G": {
+          "facing": "s",
+          "fixed": true,
+          "furniture": "fuel_generator"
+        },
+        "L": {
+          "facing": "s",
+          "fixed": true,
+          "furniture": "fridge_look_low_generator"
+        },
+        "S": {
+          "facing": "s",
+          "fixed": true,
+          "furniture": "shelf",
+          "items": [
+            {
+              "item": "fridge_look_apple"
+            }
+          ]
+        }
+      },
+      "size": [6, 6, 8]
+    },
+    {
+      "id": "fridge_look_powered",
+      "layers": [
+        [
+          "============",
+          "============",
+          "============",
+          "============",
+          "============",
+          "============",
+          "============",
+          "============"
+        ],
+        [
+          "............",
+          ".SS..FF..GG.",
+          ".....FF..GG.",
+          "............",
+          "............",
+          "............",
+          "............",
+          "............"
+        ],
+        [
+          "............",
+          ".SS..FF..GG.",
+          ".....FF..GG.",
+          "............",
+          "............",
+          "............",
+          "............",
+          "............"
+        ],
+        [
+          "............",
+          ".SS..FF.....",
+          ".....FF.....",
+          "............",
+          "............",
+          "............",
+          "............",
+          "............"
+        ],
+        [
+          "............",
+          ".SS..FF.....",
+          ".....FF.....",
+          "............",
+          "............",
+          "............",
+          "............",
+          "............"
+        ],
+        [
+          "............",
+          "............",
+          "............",
+          "............",
+          "............",
+          "............",
+          "............",
+          "............"
+        ]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "palette": {
+        ".": "air",
+        "=": "concrete",
+        "F": {
+          "facing": "s",
+          "fixed": true,
+          "furniture": "fridge",
+          "items": [
+            {
+              "item": "fridge_look_apple"
+            }
+          ]
+        },
+        "G": {
+          "facing": "s",
+          "fixed": true,
+          "furniture": "fuel_generator"
+        },
+        "L": {
+          "facing": "s",
+          "fixed": true,
+          "furniture": "fridge_look_low_generator"
+        },
+        "S": {
+          "facing": "s",
+          "fixed": true,
+          "furniture": "shelf",
+          "items": [
+            {
+              "item": "fridge_look_apple"
+            }
+          ]
+        }
+      },
+      "size": [12, 6, 8]
+    },
+    {
+      "id": "fridge_look_dying",
+      "layers": [
+        ["========", "========", "========", "========", "========", "========", "========", "========"],
+        ["........", ".FF..LL.", ".FF..LL.", "........", "........", "........", "........", "........"],
+        ["........", ".FF..LL.", ".FF..LL.", "........", "........", "........", "........", "........"],
+        ["........", ".FF.....", ".FF.....", "........", "........", "........", "........", "........"],
+        ["........", ".FF.....", ".FF.....", "........", "........", "........", "........", "........"],
+        ["........", "........", "........", "........", "........", "........", "........", "........"]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "palette": {
+        ".": "air",
+        "=": "concrete",
+        "F": {
+          "facing": "s",
+          "fixed": true,
+          "furniture": "fridge",
+          "items": [
+            {
+              "item": "fridge_look_apple"
+            }
+          ]
+        },
+        "G": {
+          "facing": "s",
+          "fixed": true,
+          "furniture": "fuel_generator"
+        },
+        "L": {
+          "facing": "s",
+          "fixed": true,
+          "furniture": "fridge_look_low_generator"
+        },
+        "S": {
+          "facing": "s",
+          "fixed": true,
+          "furniture": "shelf",
+          "items": [
+            {
+              "item": "fridge_look_apple"
+            }
+          ]
+        }
+      },
+      "size": [8, 6, 8]
+    }
+  ]
+}
