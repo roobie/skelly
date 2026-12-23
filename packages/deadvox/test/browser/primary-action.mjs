@@ -2002,7 +2002,7 @@ const vehicleServiceSample = ({ uid, owner }) => {
  * @param {Page} page
  */
 const verifyVehicleService = async (page) => {
-  // The fixture stands the player beside a serviceable part nothing rests on; the start kit holds its tools.
+  // The fixture stands the player beside a serviceable part nothing rests on; the start kit brings its tools.
   const fixture = await page.evaluate(async (moduleUrl) => {
     const r = globalThis.primaryActionTest;
     const { projectVehicleParts } = /** @type {typeof VehicleProjection} */ (await import(moduleUrl));
@@ -2044,20 +2044,25 @@ const verifyVehicleService = async (page) => {
     if (!r.inventory.canReachVehicle(vehicleId)) {
       throw new Error('The vehicle service fixture stands out of the vehicle’s reach');
     }
-    const checkHeldTools = () => {
+    // A part job wants empty hands, so the tools go down at the feet, within reach.
+    const putToolsDown = () => {
       const needed = Object.entries(service.qualities);
       if (needed.length === 0) {
         throw new Error(`Vehicle site ${site.id} needs no tool quality`);
       }
-      const held = Object.values(r.inventory.hands).filter((item) => item !== undefined);
+      const tools = Object.values(r.inventory.hands).filter((item) => item !== undefined);
       const lacking = needed.filter(([quality, level]) =>
-        held.every(({ type }) => (r.inventory.registry.items.get(type)?.tool?.qualities[quality] ?? 0) < level),
+        tools.every(({ type }) => (r.inventory.registry.items.get(type)?.tool?.qualities[quality] ?? 0) < level),
       );
       if (lacking.length > 0) {
-        throw new Error(`The held kit tools lack ${JSON.stringify(Object.fromEntries(lacking))} for site ${site.id}`);
+        throw new Error(`The kit tools lack ${JSON.stringify(Object.fromEntries(lacking))} for site ${site.id}`);
+      }
+      const feet = r.inventory.dropFeet();
+      if (!feet || tools.some((tool) => !r.inventory.move(tool, { kind: 'pile', pos: feet }).ok)) {
+        throw new Error('The vehicle service fixture could not put its tools down');
       }
     };
-    checkHeldTools();
+    putToolsDown();
     /** @param {number[]} target */
     const aim = ([x = 0, y = 0, z = 0]) => {
       const { pos } = r.session.body;
