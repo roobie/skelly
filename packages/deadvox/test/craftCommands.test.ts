@@ -222,8 +222,12 @@ describe('live craft commands', () => {
       expect(r.commands.act(item.uid, 'continue')).toBeUndefined();
     },
   );
-  it('refuses an understocked door bar before starting, then completes it at a workbench', () => {
+  it('refuses a door bar at a workbench without a saw, then completes it with a hand saw and workbench speed bonus', () => {
     const r = make();
+    const benchDef = r.inventory.registry.furniture.get('workbench')!;
+    expect(benchDef.workstation?.qualities).toEqual({ clamping: 1 });
+    expect(benchDef.workstation?.workFactorBonus).toBeGreaterThan(0);
+
     r.inventory.entities.add({ type: 'workbench', pos: [0, 0, 0], size: [3, 2, 2], facing: 'n' });
     const recipe = r.inventory.registry.recipes.get('door_bar')!;
     const component = recipe.components[0]!.find((part) => 'item' in part)!;
@@ -235,8 +239,17 @@ describe('live craft commands', () => {
     expect(r.sim.actions.job).toBeUndefined();
 
     expect(r.inventory.add(r.inventory.create(component!.item), { kind: 'pile', pos: [0, 0, 0] })).toBe(true);
+    // A workbench supplies clamping and a speed bonus, not free sawing, so door_bar refuses until a saw is in reach.
+    expect(r.commands.start(recipe.id)).toMatchObject({
+      key: 'toolNotInReach',
+      slots: { quality: 'sawing' },
+    });
+    expect(r.sim.actions.job).toBeUndefined();
+
+    expect(r.inventory.add(r.inventory.create('hand_saw'), { kind: 'pile', pos: [0, 0, 0] })).toBe(true);
     expect(r.commands.start(recipe.id)).toBeUndefined();
     const work = workOf(r);
+    expect(work.duration).toBeLessThan(recipe.timeGameMinutes);
     r.sim.scheduler.advance(Math.ceil(work.duration / r.sim.clock.ratio) + 1);
 
     expect(r.sim.actions.job).toBeUndefined();

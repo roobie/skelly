@@ -44,6 +44,7 @@ const sawhorse = reversibleFurniture({
     name: 'Sawhorse',
     size: [2, 2, 1],
     color: '#8f6b44',
+    workstation: { id: 'sawhorse', qualities: { clamping: 1 }, workFactorBonus: 0.1 },
     shape: [
       { position: [0.05, 1.35, 0.3], size: [1.9, 0.2, 0.4] },
       { position: [0.15, 0, 0.12], size: [0.16, 1.35, 0.16] },

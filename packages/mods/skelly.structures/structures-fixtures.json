@@ -502,7 +502,30 @@
         }
       ],
       "size": [3, 2, 2],
-      "solidFill": 0.01
+      "solidFill": 0.01,
+      "takeApart": {
+        "yield": {
+          "qualities": {
+            "hammering": 1
+          },
+          "skill": "crafting",
+          "timeGameMinutes": 20,
+          "yields": [
+            {
+              "count": 4,
+              "fractions": [0.5, 0.59999999999999998, 0.69999999999999996, 0.80000000000000004, 0.90000000000000002, 1],
+              "item": "wooden_plank",
+              "rounding": "floor"
+            },
+            {
+              "count": 8,
+              "fractions": [0.5, 0.59999999999999998, 0.69999999999999996, 0.80000000000000004, 0.90000000000000002, 1],
+              "item": "nails",
+              "rounding": "floor"
+            }
+          ]
+        }
+      }
     },
     {
       "breach": {

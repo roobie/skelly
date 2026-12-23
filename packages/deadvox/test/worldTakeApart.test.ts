@@ -10,8 +10,13 @@ import { baseRegistry } from './baseRegistry.ts';
 import { capture, createRuntime, encodeFixture, formatVersion, type Runtime } from './snapshotTestSupport.ts';
 
 const registry = baseRegistry();
-const ROUTED = [...registry.furniture.values()].find((def) => def.takeApart?.yield && !def.container)!.id;
-const POCKETED = [...registry.furniture.values()].find((def) => def.takeApart?.yield && def.container)!.id;
+const ROUTED = [...registry.furniture.values()].find(
+  (def) => def.takeApart?.yield && !def.takeApart.yield.qualities && !def.container,
+)!.id;
+const POCKETED = [...registry.furniture.values()].find(
+  (def) => def.takeApart?.yield && !def.takeApart.yield.qualities && def.container,
+)!.id;
+const TOOL_GATED = [...registry.furniture.values()].find((def) => def.takeApart?.yield?.qualities)!.id;
 const UNROUTED = [...registry.furniture.values()].find((def) => !(def.takeApart || def.door))!.id;
 const DOOR = [...registry.furniture.values()].find((def) => def.door)!.id;
 const BOARDING = 'world_take_apart_boarding';
@@ -177,6 +182,29 @@ it.each(Object.keys(refusals) as (keyof typeof refusals)[])(
     expect(runtime.sim.actions.job && { ...runtime.sim.actions.job }).toEqual(job);
   },
 );
+
+it('refuses taking apart a tool-gated piece without its required tool and completes once the tool is in reach', () => {
+  const { runtime, piece } = site(TOOL_GATED);
+  const required = Object.entries(registry.furniture.get(TOOL_GATED)!.takeApart!.yield!.qualities!);
+  const [quality, level] = required[0]!;
+  const previewMissing = runtime.session.crafting.previewTakeApartEntity(piece.uid);
+  expect(previewMissing.refusal).toMatchObject({ key: 'toolNotInReach', slots: { quality } });
+  expect(runtime.session.crafting.takeApartEntity(piece.uid)).toEqual(previewMissing.refusal);
+  expect(runtime.sim.actions.job).toBeUndefined();
+
+  const toolDef = [...registry.items.values()].find((item) => (item.tool?.qualities?.[quality] ?? 0) >= level)!;
+  arrange(
+    runtime.inventory.add(runtime.inventory.create(toolDef.id), { kind: 'pile', pos: [0, 1, 0] }),
+    'drop the required tool in reach',
+  );
+  const previewReady = runtime.session.crafting.previewTakeApartEntity(piece.uid);
+  expect(previewReady.refusal).toBeUndefined();
+  const before = uids(runtime);
+  expect(runtime.session.crafting.takeApartEntity(piece.uid)).toBeUndefined();
+  finish(runtime, piece);
+  expect(runtime.entities.byUid(piece.uid)).toBeUndefined();
+  expect(landedYield(runtime, before)).toEqual({ totals: totals(previewReady.plan!.outputs), elsewhere: 0 });
+});
 
 it('pauses on the piece, holding it, and resumes from the piece to completion', () => {
   const { runtime, piece } = site();

@@ -180,6 +180,39 @@
       "components": [
         [
           {
+            "count": 6,
+            "item": "wooden_plank"
+          }
+        ],
+        [
+          {
+            "count": 12,
+            "item": "nails"
+          }
+        ]
+      ],
+      "id": "build_workbench",
+      "placementReviewOrder": "review-first",
+      "qualities": {
+        "hammering": 1,
+        "sawing": 1
+      },
+      "result": {
+        "count": 1,
+        "entity": "workbench"
+      },
+      "searchTerms": ["build", "fortify"],
+      "skills": {
+        "crafting": 0
+      },
+      "tags": ["wood"],
+      "timeGameMinutes": 45
+    },
+    {
+      "category": "fixtures",
+      "components": [
+        [
+          {
             "count": 3,
             "item": "wooden_plank"
           }

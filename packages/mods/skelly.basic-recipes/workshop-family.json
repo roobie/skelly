@@ -68,6 +68,13 @@
             }
           ]
         }
+      },
+      "workstation": {
+        "id": "sawhorse",
+        "qualities": {
+          "clamping": 1
+        },
+        "workFactorBonus": 0.1
       }
     }
   ],

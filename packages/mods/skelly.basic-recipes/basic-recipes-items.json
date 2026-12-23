@@ -831,32 +831,6 @@
       "components": [
         [
           {
-            "count": 2,
-            "item": "stick"
-          }
-        ]
-      ],
-      "id": "sawn_plank",
-      "qualities": {
-        "sawing": 1
-      },
-      "result": {
-        "count": 1,
-        "item": "wooden_plank"
-      },
-      "searchTerms": ["saw"],
-      "skills": {
-        "crafting": 0
-      },
-      "tags": ["wood"],
-      "timeGameMinutes": 4,
-      "workstation": "workbench"
-    },
-    {
-      "category": "materials",
-      "components": [
-        [
-          {
             "count": 1,
             "item": "sheet_metal"
           }

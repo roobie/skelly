@@ -44,7 +44,6 @@ const houseStart = {
     'candle',
     'repair_kit',
     'repair_crowbar',
-    'sawn_plank',
     'door_bar',
     'make_rope',
     'grind_kitchen_knife',

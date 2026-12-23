@@ -3,7 +3,7 @@ import { packManifest } from '../../../../../tools/content/lib/pack-manifest.ts'
 export default packManifest({
   id: 'skelly.deadvox.loot',
   tier: 'product',
-  content: ['medical-stock', 'item-economy', 'loot-armoury', 'loot-workshop', 'loot-policy', 'loot'],
+  content: ['medical-stock', 'item-economy', 'item-economy-ts', 'loot-armoury', 'loot-workshop', 'loot-policy', 'loot'],
   dependencies: [
     'skelly.basic-foods',
     'skelly.basic-recipes',
