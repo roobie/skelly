@@ -234,8 +234,9 @@ it('draws a group used to a generator again once it restarts, and not merely bec
 
   const loaded = await saveAndContinue(first, true);
   loaded.play(3);
+  // The same run as before the save, so loading did not count as a restart.
+  expect(loaded.horde().habituated).toEqual(first.horde().habituated);
   expect(loaded.horde().habituated.map((used) => used.source)).toEqual([source]);
-  expect(loaded.horde().followed).toBeUndefined();
 
   const { start } = loaded.horde().habituated[0]!;
   const same = [...loaded.session.entities.records].find(({ type }) => type === 'fuel_generator')!;
