@@ -12,7 +12,7 @@ import type { DriveKeys } from '@skelly/engine/internal/game/driverControls.ts';
 import { Inventory } from '@skelly/engine/inventory';
 import { decodeSave, type SaveSnapshot } from '@skelly/engine/save';
 import { createSession, IDLE } from '@skelly/engine/session';
-import { copyVehicleWorkPlacement, driverSeatOf } from '@skelly/engine/vehicles';
+import { carModelOf, copyVehicleWorkPlacement, driverSeatOf } from '@skelly/engine/vehicles';
 import { BlockEntities, CHUNK, Chunk, makeScale, type Vec3, World } from '@skelly/engine/world';
 import { contentLookup } from '@skelly/presentation/ui';
 import { describe, expect, it } from 'vitest';
@@ -53,6 +53,14 @@ const STOWED_BUILD = [...registry.vehicleBlueprints.keys()].find((blueprint) => 
   return driverSeatOf(registry, probe.vehicles.get(id)!) && openingOf(probe, id) && slottedKit(probe, id);
 })!;
 
+/** A build a driver can sit in that has a low range, which one key press changes into and another out of. */
+const LOW_RANGE_BUILD = [...registry.vehicleBlueprints.keys()].find((blueprint) => {
+  const probe = new Inventory(registry, undefined, new BlockEntities(registry, 1));
+  const id = probe.registerVehicle({ blueprint, placementKey: 'motion.probe', origin: ORIGIN, facing: 'n' });
+  const vehicle = probe.vehicles.get(id)!;
+  return driverSeatOf(registry, vehicle) && carModelOf(registry, vehicle).drive?.lowRange !== undefined;
+})!;
+
 /**
  * Stands in for the physics: a car that runs along -z, pulled by the throttle and stopped by the brakes. What a case
  * scripts is in `script`; what the owner did with the port is in the logs.
@@ -68,7 +76,7 @@ const scriptedPort = () => {
     onStep: (_request: MotionStepRequest): void => undefined,
   };
   const activations: { build: MovingBuild; pose: BodyPose }[] = [];
-  const steps: { request: MotionStepRequest; pose: BodyPose; heldUp: boolean }[] = [];
+  const steps: { request: MotionStepRequest; pose: BodyPose; heldUp: boolean; low: boolean | undefined }[] = [];
   let car: { pose: BodyPose; speed: number; steps: number; wheels: number } | undefined;
   const port: VehicleMotionPort = {
     contactModel: 'scripted',
@@ -90,7 +98,7 @@ const scriptedPort = () => {
       at.pose = { rotation, position: { ...position, z: position.z + velocity.z * stepSimSeconds } };
       const pose = { rotation, position: { ...at.pose.position, z: at.pose.position.z + shake } };
       const heldUp = script.heldUp(pose);
-      steps.push({ request, pose, heldUp });
+      steps.push({ request, pose, heldUp, low: request.powertrain?.state().low });
       return { pose, velocity, heldUp, wheels: [] };
     },
     wheelSpeeds: () => new Array<number>(car!.wheels).fill(0),
@@ -384,6 +392,17 @@ describe('when a car starts and when it rests', () => {
 
     expect(f.steps.slice(taken).filter(({ request }) => request.input.starter)).toHaveLength(1);
     expect(steppedAt! - sampledAt!).toBeGreaterThan(STEP / 2);
+  });
+
+  it('takes one press of a command once', () => {
+    const f = fixture({ blueprint: LOW_RANGE_BUILD });
+    f.seat();
+    f.session.drive.press('drive.range');
+
+    f.run(0.5);
+
+    expect(f.steps.length).toBeGreaterThan(1);
+    expect(f.steps.filter(({ low }) => !low)).toEqual([]);
   });
 });
 
