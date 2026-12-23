@@ -48,9 +48,11 @@ const wheelWork = (runtime: ReturnType<typeof createRuntime>, placementKey: stri
     .get(id)!
     .fittings.find(({ id: fittingId }) => fittingId === 'front_wheel_near')!;
   const backpack = runtime.inventory.hands.right;
-  const wrench = runtime.inventory.create('wrench');
-  if (!(backpack && runtime.inventory.add(wrench, { kind: 'pocket', owner: backpack, pocket: 0 }))) {
-    throw new Error('Could not pack fixture wrench');
+  for (const type of ['wrench', 'scissor_jack']) {
+    const tool = runtime.inventory.create(type);
+    if (!(backpack && runtime.inventory.add(tool, { kind: 'pocket', owner: backpack, pocket: 0 }))) {
+      throw new Error(`Could not pack fixture ${type}`);
+    }
   }
   if (kind === 'install') {
     const removal = runtime.inventory.vehicleTransfer({

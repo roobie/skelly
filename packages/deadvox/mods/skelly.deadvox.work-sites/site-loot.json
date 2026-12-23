@@ -102,6 +102,18 @@
           "weight": 1
         },
         {
+          "condition": [0.5, 1],
+          "id": "scissor_jack",
+          "item": "scissor_jack",
+          "weight": 1
+        },
+        {
+          "condition": [0.5, 1],
+          "id": "bottle_jack",
+          "item": "bottle_jack",
+          "weight": 0.5
+        },
+        {
           "id": "whetstone",
           "item": "whetstone",
           "weight": 1
