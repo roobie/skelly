@@ -19,7 +19,12 @@ export default {
       vehicles: [
         { blueprint: 'hatchback', placementKey: 'vehicleDriveLook.car', position: [0, top, 0], facing: 'n' },
         // Its driver's side, the far one, faces the tester.
-        { blueprint: 'military_cargo_truck', placementKey: 'vehicleDriveLook.truck', position: [0, top, 8], facing: 'n' },
+        {
+          blueprint: 'military_cargo_truck',
+          placementKey: 'vehicleDriveLook.truck',
+          position: [0, top, 8],
+          facing: 'n',
+        },
       ],
       actors: [],
       // Beside the driver's door, clear of its swing, facing it: a car facing north has its driver's side towards +z.
