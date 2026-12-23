@@ -1,3 +1,5 @@
+import { calendarAt } from '@skelly/engine/internal/core/clock.ts';
+import { foodMillisecondsAt } from '@skelly/engine/internal/core/food.ts';
 import {
   PowerNetwork,
   type PowerState,
@@ -76,6 +78,16 @@ const at = (milliseconds: number) => simTimestamp(milliseconds / 1000);
 const store = (power: PowerNetwork) => power.snapshot().devices.find((device) => device.id === 'store')!;
 
 describe('coupled power work', () => {
+  it('counts time on the food clock, so both round a half millisecond the same way', () => {
+    const clock = { start: 43_200, ratio: 1 };
+    const power = new PowerNetwork({ ...environment(), clock }, initial(), new Batches());
+    const half = simTimestamp(0.5005);
+    power.advance(half);
+    expect(foodMillisecondsAt(clock.start) + power.snapshot().atGameMilliseconds).toBe(
+      foodMillisecondsAt(calendarAt(clock, half)),
+    );
+  });
+
   it('releases completed demand at its deadline, serving the competitor and then charging storage', () => {
     const work = new Batches();
     const power = new PowerNetwork(environment(), initial(), work);

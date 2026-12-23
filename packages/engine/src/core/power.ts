@@ -11,9 +11,10 @@ import {
   strictObject,
   string,
 } from 'valibot';
-import { type ClockSettings, SECONDS_PER_DAY } from './clock.ts';
+import { type ClockSettings, calendarAt, SECONDS_PER_DAY } from './clock.ts';
 import type { Registry } from './content.ts';
 import { type DayCycle, type DayPhase, dayPhaseAt } from './dayPhase.ts';
+import { foodMillisecondsAt } from './food.ts';
 import type { LiquidEnd } from './liquids.ts';
 import {
   exactUnits,
@@ -25,7 +26,7 @@ import {
   unitCount,
 } from './powerContent.ts';
 import { PowerGraph } from './powerGraph.ts';
-import { elapsedGameSeconds, type SimTimestamp, simTimeAtElapsed, simTimestamp } from './time.ts';
+import { type SimTimestamp, simTimeAtElapsed, simTimestamp } from './time.ts';
 
 const Units = pipe(number(), safeInteger(), minValue(0));
 const Identity = pipe(string(), nonEmpty());
@@ -115,9 +116,13 @@ interface Transfer {
 
 const DAY_MILLISECONDS = SECONDS_PER_DAY * POWER_UNITS.gameMillisecondsPerGameSecond;
 
-/** The game millisecond since simulation time 0 nearest a simulation time. */
+/**
+ * Game milliseconds since simulation time 0, taken on the food clock: the start plus this is the food timestamp of the
+ * same instant. Rounding the elapsed time by itself can differ from that by one at a half millisecond, which would let
+ * food be settled later than the power change that follows it.
+ */
 export const gameMillisecondsAt = (clock: ClockSettings, at: number): number =>
-  Math.round(elapsedGameSeconds(clock, at) * POWER_UNITS.gameMillisecondsPerGameSecond);
+  foodMillisecondsAt(calendarAt(clock, at)) - foodMillisecondsAt(clock.start);
 
 const specOf = (def: PowerDeviceDef): Spec => {
   const { rate, amount, efficiency } = POWER_UNITS;
