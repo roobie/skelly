@@ -7,20 +7,32 @@ read_if:
 # Machine look
 
 Start with `/?start-mod=skelly.deadvox.scenario.machine-look#{debug:true,save:true}`; no debug key is needed. You stand in
-a yard at noon between a saw bench and a furnace, with their materials on the floor in front of you. Two generators on
-your left feed both. A third generator beside the far saw bench, on your right, is off.
+a yard at noon between a saw bench and a furnace, with their materials on the floor in front of you. On your left are a
+running generator, a generator with no fuel that has a filled jerry can beside it, and behind the saw bench a worn
+battery that holds a little charge. A third generator beside the far saw bench, on your right, is off.
 
-Tap **F** to change a switch. Craft from the inventory's Crafting tab.
+Every finished batch leaves something in your hands. Before the next job, open the inventory (**Tab**), click what you
+hold and press **D** to put it down. Leave the two workshop generators and the can alone until the furnace job stops.
 
-- Aim at the saw bench and the furnace: both are idle and make no sound.
-- Walk to the far saw bench: it has no power. Tap its generator on and it is idle; tap it off again.
-- Saw a plank batch at the near bench. Listen for the bench while it runs and after it stops.
-- Make nails at the furnace from the scrap. Listen again.
-- Put the nails away to free your hands. Start nails again, then tap one generator off while it runs. The job stops and says why; aim at the furnace. One
-  generator carries the saw but not the furnace.
-- With one generator off, try to start nails: it is refused. Saw a batch: the saw still runs.
-- Tap the second generator on and continue the nails from the work item.
-- Tap both generators off during a job: it stops. Turn one or both on and continue.
+1. Step up to the saw bench and aim at it, then do the same with the furnace: both are idle and make no sound.
+2. Walk to the far saw bench: it has no power. Tap **F** on its generator and the bench is idle; tap **F** again. Walk
+   back to stand between the two machines.
+3. Saw a batch: in the inventory's Crafting tab, type `saw` in Find, pick the Wooden plank recipe that takes sticks at
+   the saw bench and craft it. Listen to the bench while it runs and after it stops. Put the plank down.
+4. Make nails: type `furnace` in Find, pick Nails and craft it. The furnace needs more than one generator gives, and the
+   battery makes up the rest. About halfway the battery is flat: the job stops and a notice at the bottom left says why.
+   Aim at the furnace and read its state.
+5. Open the inventory, click Nails in progress and press **F** to continue: it is refused. Close the inventory to read
+   why. Then open it, click the work and press **D** to put it down.
+6. With your hands empty, craft the Wooden plank recipe that takes offcuts at the
+   saw bench: it still runs on one generator. Put the plank
+   down. Now try Nails: a new batch is refused.
+7. Walk to the generator with the can. Aim at the can and hold **F** to take it in your hand. Aim at the black cap on top
+   of the empty generator and hold the left mouse button to pour; a few seconds are plenty. Tap **F** to switch the
+   generator on. Open the inventory, click the can and press **D**.
+8. Walk back to stand between the two machines; the furnace is idle again. Open the inventory, click Nails in progress
+   among the things around you (scroll down if you need to), press **W** to pick it up and then **F** to continue. It
+   finishes from where it stopped.
 
 To save and continue, switch to another browser tab for a moment (hiding the page saves), come back, reload and choose
 Continue.

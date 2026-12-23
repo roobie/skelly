@@ -1,9 +1,33 @@
 import type { Vec3 } from '../../../../tools/content/lib/map-types.ts';
 import persistent from '../../../../tools/content/lib/persistent-attempt-policy.json' with { type: 'json' };
 import { day, fixture, fixtureBase, notSiteDefault } from '../../../../tools/content/lib/start-kit.ts';
+import power from '../../../mods/skelly.electric-power/electric-power-furniture.json' with { type: 'json' };
 
 const site = 'machine_look';
 const lootContext = { usage: ['Residential'], tier: 'Tier1' };
+const piece = (wanted: string) => power.furniture.find(({ id }) => id === wanted)!;
+const generator = piece('fuel_generator');
+const battery = piece('storage_battery');
+const emptyGenerator = {
+  ...generator,
+  id: 'machine_look_empty_generator',
+  power: { ...generator.power, fuelLitres: 0 },
+};
+// Takes no charge from a running generator, so only a furnace job drains it, however long the player takes to start one.
+const wornDevice = {
+  id: 'machine_look_worn_battery',
+  kind: 'battery',
+  priority: 0,
+  capacityWh: 1000,
+  chargeEfficiency: 0.000001,
+  dischargeEfficiency: 0.9,
+};
+const wornBattery = {
+  ...battery,
+  id: 'machine_look_worn_battery',
+  name: 'Worn storage battery',
+  power: { ...battery.power, device: wornDevice.id },
+};
 
 const palette: Record<string, unknown> = {
   '=': 'concrete',
@@ -11,6 +35,9 @@ const palette: Record<string, unknown> = {
   S: { furniture: 'site_saw_bench', facing: 's' },
   F: { furniture: 'site_furnace', facing: 's' },
   G: { furniture: 'fuel_generator', fixed: true, facing: 's' },
+  E: { furniture: emptyGenerator.id, fixed: true, facing: 's' },
+  // Holds about half of what one furnace job takes beyond the one generator.
+  B: { furniture: wornBattery.id, fixed: true, facing: 's', stored: 0.025 },
 };
 
 /** A floor slab, in blocks, with each piece filling the cells it takes. */
@@ -54,6 +81,8 @@ const pile = (id: string, item: string, count: number, x: number) => ({
 });
 
 export default {
+  powerDevices: [wornDevice],
+  furniture: [emptyGenerator, wornBattery],
   templates: [
     yard(
       'machine_look_workshop',
@@ -62,7 +91,8 @@ export default {
         ['S', [5, 4], sawSize],
         ['F', [11, 3], furnaceSize],
         ['G', [0, 3], generatorSize],
-        ['G', [0, 7], generatorSize],
+        ['E', [0, 7], generatorSize],
+        ['B', [3, 2], [1, 2, 1]],
       ],
     ),
     yard(
@@ -98,22 +128,20 @@ export default {
         id: site,
         site,
         startTimeGameTimeOfDay: day.noonGameTimeOfDay,
-        // The shed's generator stays off.
-        switches: [
-          { furniture: 'fuel_generator', at: block(workshop, 0, 3), enabled: true },
-          { furniture: 'fuel_generator', at: block(workshop, 0, 7), enabled: true },
-        ],
+        // The empty generator and the shed's stay off.
+        switches: [{ furniture: 'fuel_generator', at: block(workshop, 0, 3), enabled: true }],
         kit: [
           ...fixtureBase.kit,
-          pile('sticks', 'stick', 6, -4),
-          pile('more_sticks', 'stick', 6, -4),
-          pile('offcuts', 'wood_offcut', 4, -3),
-          pile('more_offcuts', 'wood_offcut', 2, -3),
-          pile('nails', 'nails', 4, -2),
-          pile('scrap', 'scrap_metal', 5, 2),
-          pile('more_scrap', 'scrap_metal', 5, 2),
-          pile('spare_scrap', 'scrap_metal', 5, 3),
-          pile('last_scrap', 'scrap_metal', 5, 3),
+          pile('sticks', 'stick', 6, -3),
+          pile('more_sticks', 'stick', 6, -3),
+          pile('offcuts', 'wood_offcut', 4, -2),
+          pile('more_offcuts', 'wood_offcut', 2, -2),
+          pile('nails', 'nails', 4, -1),
+          pile('scrap', 'scrap_metal', 5, 1),
+          pile('more_scrap', 'scrap_metal', 5, 1),
+          pile('spare_scrap', 'scrap_metal', 5, 2),
+          pile('last_scrap', 'scrap_metal', 5, 2),
+          { id: 'spare_fuel', item: 'jerry_can', destination: { kind: 'pile', pos: [-8, workshop[1] * 2 + 1, -4] } },
         ],
       }),
     ),
