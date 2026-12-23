@@ -57,7 +57,7 @@
         "position": [-6, 21, -1.5]
       },
       "showroom": {
-        "capacity": 7,
+        "capacity": 6,
         "facing": "s",
         "focusDistance": 1,
         "grid": "test_house",
@@ -97,18 +97,10 @@
           },
           {
             "fixed": true,
-            "furniture": "instrument_fixture_empty",
-            "placement": {
-              "facing": "n",
-              "position": [-3.5, 21, 0]
-            }
-          },
-          {
-            "fixed": true,
             "furniture": "instrument_fixture_ruined",
             "placement": {
               "facing": "n",
-              "position": [-2, 21, 0]
+              "position": [-3.5, 21, 0]
             },
             "wear": 1
           },
@@ -216,7 +208,7 @@
         "position": [7.5, 21, 1]
       },
       "showroom": {
-        "capacity": 7,
+        "capacity": 6,
         "facing": "s",
         "focusDistance": 1,
         "grid": "test_house",
