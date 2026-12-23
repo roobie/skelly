@@ -1,8 +1,7 @@
 import { coreMessage } from '@skelly/engine/text';
-import { decodeSave } from '@skelly/engine/save';
 import { describe, expect, it } from 'vitest';
-import { arrange, base } from './powerCableFixture.ts';
 import { DIESEL_CAN, GASOLINE_CAN, pourFixture, volumeOf } from './pourFixture.ts';
+import { arrange, base } from './powerCableFixture.ts';
 
 const UNITS_PER_MICROLITRE = 3600;
 const capacity = () => pourFixture().session.power!.tank(pourFixture().generatorPiece())!.capacityMicrolitres;
@@ -111,7 +110,7 @@ describe('pouring a held can into a generator', () => {
     expect(volumeOf(can)).toBeGreaterThan(0);
   });
 
-  it('loads a save made mid-pour with every finished step and no pour still running', async () => {
+  it('loads a save made mid-pour with every finished step and no pour still running', () => {
     const f = pourFixture();
     const can = f.holdCan();
     arrange(f.press(), 'press at the filler');

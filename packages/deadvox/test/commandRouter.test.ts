@@ -43,7 +43,7 @@ import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry, baseRegistryWith } from './baseRegistry.ts';
 import { fixtureSources } from './economyFixtures.ts';
 import { FIXTURE_WAND, fixtureMagicGrants, fixtureMagicSource } from './fixtures/magic.ts';
-import { GENERATOR, placements as pourPlacements, pourFixture, volumeOf } from './pourFixture.ts';
+import { GENERATOR, pourFixture, placements as pourPlacements, volumeOf } from './pourFixture.ts';
 import {
   arrange,
   authoredBox,
@@ -1347,14 +1347,18 @@ describe('command router cables', () => {
       live.frames(1);
       live.look(filler(live.f));
       live.frames(1);
-      expect(live.aimed()?.part).toBe(FILLER_PART);
+      const part = () => {
+        const target = live.aimed();
+        return target?.kind === 'furniture' ? target.part : undefined;
+      };
+      expect(part()).toBe(FILLER_PART);
       press('down');
       live.frames(60);
       const afterHold = volumeOf(can());
       expect(afterHold).toBeLessThan(full);
       live.look(filler(live.f, 0.6));
       live.frames(2);
-      expect(live.aimed()?.part).not.toBe(FILLER_PART);
+      expect(part()).not.toBe(FILLER_PART);
       expect(live.f.session.queue.busy).toBe(false);
       live.frames(60);
       expect(volumeOf(can())).toBe(afterHold);

@@ -1,6 +1,6 @@
 // The wired plant and shed the cable cases share.
 
-import type { FurnitureDef } from '@skelly/engine/content';
+import type { FurnitureDef, Registry } from '@skelly/engine/content';
 import type { BlockEntities } from '@skelly/engine/internal/core/blockEntities.ts';
 import { CanonicalTerrain } from '@skelly/engine/internal/core/canonicalTerrain.ts';
 import type { PlacedPowerDevice } from '@skelly/engine/internal/core/sitePower.ts';
@@ -240,7 +240,7 @@ export const fixture = (
     /** A router's controls, for a case that drives the hands through input. */
     input?: Parameters<typeof createSession>[0]['controls'];
     /** Content other than the cable cases', for a case that needs pieces at their real size. */
-    content?: typeof registry;
+    content?: Registry;
   } = {},
 ) => {
   const world = new World();

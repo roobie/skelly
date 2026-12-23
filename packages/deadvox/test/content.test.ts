@@ -2472,7 +2472,9 @@ describe('content references', () => {
     const other = [...baseRegistry.powerDevices.values()].find((entry) => entry.kind === 'battery')!;
     const source = 'stray-filler-fixture.json';
     const data = {
-      furniture: [{ ...piece, id: 'fixture_stray_filler', power: { ...piece.power!, device: other.id, fuelLitres: 0 } }],
+      furniture: [
+        { ...piece, id: 'fixture_stray_filler', power: { ...piece.power!, device: other.id, fuelLitres: 0 } },
+      ],
     };
     expect(buildRegistry([...base, { source, data }]).issues.filter((issue) => issue.source === source)).toEqual([
       expect.objectContaining({ path: 'furniture[0].power.filler' }),
