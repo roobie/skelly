@@ -23,6 +23,10 @@
     {
       "entry": "actors:shambler",
       "pack": "skelly.deadvox.actors"
+    },
+    {
+      "entry": "body:player",
+      "pack": "skelly.body"
     }
   ],
   "product": false,

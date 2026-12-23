@@ -3982,7 +3982,9 @@ Bashing follows what the actor attends to. Prey means it bashes on every attack
 cooldown; a place it heard or was sent to means it bashes intermittently, because
 interest without visible prey is less urgent; nothing means it never bashes.
 Members gathering on another member's chase, horde release, a group drawn by a light
-it sees and lone investigation all attend to a place, so they bash intermittently. This is one rule, and each
+it sees and lone investigation all attend to a place, so they bash intermittently. A source that provokes an
+attack is prey in this sense while it sounds, so the group strikes it at the prey interval (`docs/holdout.md`,
+"Waves and height"). This is one rule, and each
 mode's interval is a content field, so changing one needs no mechanism change. See
 `mods/skelly.deadvox.actors/enemies.jsonnet`, `agent`; and
 `packages/engine/src/core/agent.ts`, `AgentController.bashObstacle`.
@@ -4006,7 +4008,7 @@ restart the hunt. See `packages/engine/src/core/agentHorde.ts`,
 The piece decides what a blow does (`DESIGN.md`, "Base building and electricity").
 Bashing comes from a bash strike, not movement or silhouette. An actor must leave
 passable clutter alone rather than wrecking it: only an obstruction with no local
-way past warrants a blow. A landed blow commits it to the piece instead of sliding
+way past warrants a blow, unless the piece is itself what its group attacks. A landed blow commits it to the piece instead of sliding
 away. The bash interval must survive loading so a save cannot restart noise blows.
 See `packages/engine/src/core/agent.ts`, `AgentController.bashObstacle`; and
 `packages/engine/src/core/agentSave.ts`, `snapshotAgent`.
