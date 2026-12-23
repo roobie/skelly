@@ -46,7 +46,7 @@ export const vehiclePartHintLine = ({
   held,
 }: VehiclePartPresses):
   | { readonly line: 'operate' | 'operateSeat'; readonly action: string }
-  | { readonly line: 'seat' | 'tank' | 'inspect' } => {
+  | { readonly line: 'seat' | 'tank' | 'work' } => {
   const getsIn = held.some(({ id }) => id === 'get_in');
   if (verbs) {
     return { line: getsIn ? 'operateSeat' : 'operate', action: (open ? verbs.close : verbs.open).toLowerCase() };
@@ -54,7 +54,7 @@ export const vehiclePartHintLine = ({
   if (getsIn) {
     return { line: 'seat' };
   }
-  return { line: held.length > 0 ? 'tank' : 'inspect' };
+  return { line: held.length > 0 ? 'tank' : 'work' };
 };
 
 /** What a press of the use key on a vehicle part does. */
