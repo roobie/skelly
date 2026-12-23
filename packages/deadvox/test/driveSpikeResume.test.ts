@@ -113,9 +113,13 @@ const driveOff = async ({ spike, run, held }: ReturnType<typeof driven>, frames:
   await run(frames);
 };
 
-/** How far, in metres, the car as drawn has any of three points of its build from where `pose` puts them. */
-const strayOf = ({ body }: VehicleCarry, pose: RigidPose): number => {
+/**
+ * How far, in metres, the car as drawn has any of three points of its build, on its hull or on a part drawn apart from
+ * it such as a wheel, from where `pose` puts them.
+ */
+const strayOf = ({ body, parts }: VehicleCarry, pose: RigidPose): number => {
   const [x, y, z] = ORIGIN.map((value) => value * scale.blockSize) as [number, number, number];
+  const moves = [body, ...Array.from(parts.values(), (part) => body.clone().multiply(part))];
   return Math.max(
     ...(
       [
@@ -123,7 +127,9 @@ const strayOf = ({ body }: VehicleCarry, pose: RigidPose): number => {
         [x + 2, y, z],
         [x, y, z + 2],
       ] as const
-    ).map((point) => new Vector3(...point).applyMatrix4(body).distanceTo(new Vector3(...applyPose(pose, point)))),
+    ).flatMap((point) =>
+      moves.map((move) => new Vector3(...point).applyMatrix4(move).distanceTo(new Vector3(...applyPose(pose, point)))),
+    ),
   );
 };
 

@@ -256,7 +256,10 @@ export class SpikeWorld {
 
   /** The wheels as the contact model left them; empty while the car has none. */
   wheelPoses(): readonly WheelPose[] {
-    return this.contact?.wheelPoses() ?? [];
+    const poses = this.contact?.wheelPoses() ?? [];
+    // A held body does not ride its springs, so its wheels hang as the standing build has them, not as the model's
+    // springs would, which have felt no ground on the first steps and see a gap under a car held off its balance.
+    return this.held ? poses.map((pose) => ({ ...pose, suspensionMetres: 0 })) : poses;
   }
 
   /** The car's gear and engine speed as the contact model left them; none while the car has no powertrain. */
