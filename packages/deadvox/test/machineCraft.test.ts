@@ -1,4 +1,5 @@
 import { decodeSave } from '@skelly/engine/save';
+import { runningCraftPresentation } from '@skelly/presentation/internal/ui/craftReadout.ts';
 import { contentLookup as lookupSaveContent } from '@skelly/presentation/ui';
 import { describe, expect, it } from 'vitest';
 import { baseContentSources } from './baseContentFiles.ts';
@@ -206,6 +207,22 @@ describe('a job on a powered workstation', () => {
     expect(heard().length).toBe(generatorHum + 1);
     f.session.sim.actions.stop();
     expect(heard().length).toBe(generatorHum);
+  });
+
+  it('shows a progress bar no further on than the power has taken the work', () => {
+    const f = started();
+    run(f, 1000, 30);
+    const { inventory, sim } = f.session;
+    const shown = runningCraftPresentation(inventory, sim.actions.job, {
+      simSeconds: sim.time,
+      clock: sim.clock,
+      compressionActive: true,
+    });
+    if (shown?.kind !== 'craft') {
+      throw new Error('The running job has no progress to show');
+    }
+    inventory.settleMachines();
+    expect(shown.elapsedGameSeconds).toBeLessThanOrEqual(elapsed(f) + 1e-6);
   });
 
   it('continues on another machine in reach when its own has no power, and records it', () => {

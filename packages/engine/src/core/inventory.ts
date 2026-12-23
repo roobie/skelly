@@ -652,6 +652,8 @@ export class Inventory {
   machineRefusal: (entity: BlockEntity) => Refusal | undefined = () => undefined;
   /** Brings the machines' power, and the work it moves, to now; the game binds it with `machineRefusal`. */
   settleMachines: () => void = () => undefined;
+  /** The simulation time machines' work stands at, which can be later than the job's last tick. */
+  machinesSettledAt: () => number = () => 0;
   /** The world's say over clearing a rubble cell; the game binds it to its world, so cell work refuses without it. */
   rubble: RubbleClearing | undefined;
   burial: import('./rubble.ts').Rubble | undefined;

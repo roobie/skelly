@@ -1,4 +1,4 @@
-import type { RecipeDef, Registry, ScreenText } from '@skelly/engine/content';
+import type { FurnitureDef, RecipeDef, Registry, ScreenText } from '@skelly/engine/content';
 import { repairTargetName } from '@skelly/engine/content';
 import {
   type ConditionBand,
@@ -92,12 +92,17 @@ export const runningCraftPresentation = (
           }),
         )
       : [];
+  // Power moves a machine's job between the job's own ticks, so its progress is only ahead of the later of the two.
+  const settled =
+    item.work.kind === 'craft' && item.work.machine !== undefined
+      ? Math.max(job.last, inventory.machinesSettledAt())
+      : job.last;
   return {
     durationGameSeconds: item.work.duration,
     elapsedGameSeconds: Math.min(
       item.work.duration,
       item.work.elapsed +
-        (compressionActive ? gameSecondsOver(clock, Math.max(0, simSeconds - job.last), simSeconds) : 0),
+        (compressionActive ? gameSecondsOver(clock, Math.max(0, simSeconds - settled), simSeconds) : 0),
     ),
     kind: 'craft',
     label: [workName(inventory.registry, item), ...draws].join(' · '),
@@ -138,7 +143,8 @@ export interface CraftRow {
   }[];
   qualities: { name: string; required: number; best: number }[];
   skills: { name: string; required: number; available: number }[];
-  workstation: string | null;
+  /** The piece that serves as the station, and what it draws if it is a machine. */
+  workstation: { readonly name: string; readonly watts?: number } | null;
 }
 /** An activation or world repair recipe never starts from the catalogue; the all-known view says where it does. */
 const startsElsewhere = (recipe: RecipeDef, text: ScreenText['crafting'], allKnown: boolean): string | undefined => {
@@ -289,6 +295,25 @@ const placementRow = (
   return { placement, reason: preview.crafting.previewPlacement(id, preview.destination, prefer, sources).refusal };
 };
 
+/** The station a recipe asks for, as the piece that would serve it: the planned one, one in reach, or any. */
+const stationLine = (
+  registry: Registry,
+  station: string | null | undefined,
+  planned: string | undefined,
+  reach: ReachSnapshot,
+): CraftRow['workstation'] => {
+  if (!station) {
+    return null;
+  }
+  const def =
+    registry.furniture.get(planned ?? '') ??
+    reach.workstations.map(({ entity }) => registry.furniture.get(entity.type)!).find((d) => provides(d, station)) ??
+    [...registry.furniture.values()].find((d) => provides(d, station))!;
+  const device = def.power && registry.powerDevices.get(def.power.device);
+  return { name: def.name, ...(device?.kind === 'consumer' ? { watts: device.demandWatts } : {}) };
+};
+const provides = (def: FurnitureDef, station: string): boolean => def.workstation?.id === station;
+
 export const craftRows = ({
   registry,
   character,
@@ -427,7 +452,12 @@ export const craftRows = ({
           required,
           available,
         })),
-        workstation: recipe.workstation ?? null,
+        workstation: stationLine(
+          registry,
+          recipe.workstation,
+          'plan' in result ? result.plan.workstation?.type : undefined,
+          reach,
+        ),
       };
     });
 };

@@ -369,6 +369,11 @@ export class PowerNetwork {
     return { demand, production: output, stored };
   }
 
+  /** The time the network's state, and the work it moves, stands at. */
+  get time(): SimTimestamp {
+    return this.simAt(this.atGameMilliseconds);
+  }
+
   tick(): readonly PowerTransition[] {
     return this.run(safe(this.atGameMilliseconds + this.tickGameMilliseconds));
   }

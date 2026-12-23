@@ -964,6 +964,7 @@ const createSessionPower = (
   inventory.entities.aroundPartsChange = (entity, change) => power.aroundChange(simTimestamp(sim.time), entity, change);
   inventory.machineRefusal = (entity) => power.machineRefusal(entity);
   inventory.settleMachines = () => power.advance(simTimestamp(sim.time));
+  inventory.machinesSettledAt = () => power.network.time;
   power.bindMachineJob(() => {
     const { job } = sim.actions;
     if (job?.jobType !== 'craft' || job.stopped || !(sim.compression.active || sim.actions.runsUncompressed('craft'))) {

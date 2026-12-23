@@ -690,6 +690,7 @@
           "pagePosition": "{first}–{last} / {total}",
           "pickSpot": "Pick a spot: {item}",
           "pickedSpareGone": "That part is out of reach",
+          "poweredStation": "Station: {station} · {watts} W",
           "previousPage": "Previous page",
           "quality": "{quality}: best {best} / needs {required}",
           "remaining": "{span} game time left",
