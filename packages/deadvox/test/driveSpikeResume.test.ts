@@ -6,7 +6,7 @@ import { carModelOf } from '@skelly/engine/vehicles';
 import { CHUNK } from '@skelly/engine/world';
 import type { DebugHooks } from '@skelly/presentation/debug';
 import type { VehicleCarry } from '@skelly/presentation/internal/render/vehicles.ts';
-import { LineSegments, Scene, Vector3 } from 'three';
+import { LineSegments, Quaternion, Scene, Vector3 } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
 import { bodyCarriedBy } from '../src/debug/driveSpike/carRest.ts';
@@ -133,11 +133,98 @@ const strayOf = ({ body, parts }: VehicleCarry, pose: RigidPose): number => {
   );
 };
 
+/** The car as drawn without its parts, for a drive on which its wheels have turned. */
+const hullOf = ({ body }: VehicleCarry): VehicleCarry => ({ body, parts: new Map() });
+
 const frontWheel = (): string => {
   const { runtime, id } = driven();
   const { wheels } = carModelOf(registry, runtime.inventory.vehicles.get(id)!);
   return wheels.find(({ axle }) => axle[2] > 0)!.fittingId!;
 };
+
+/** Takes the part in `fittingId` off build `id`, or fits back the one so taken, as finished work on it does. */
+const takeOff = ({ runtime, id }: ReturnType<typeof driven>, fittingId: string) => {
+  const fitting = runtime.inventory.vehicles.get(id)!.fittings.find((candidate) => candidate.id === fittingId)!;
+  const target = { vehicleId: id, fittingId, itemUid: fitting.item.uid, placement: fitting };
+  const [x, y, z] = ORIGIN.map(Math.floor) as [number, number, number];
+  const removed = runtime.inventory.vehicleTransfer({
+    ...target,
+    kind: 'remove',
+    output: { kind: 'pile', pos: [x - 6, y, z] },
+  });
+  return {
+    removed,
+    fitBack: () => runtime.inventory.vehicleTransfer({ ...target, kind: 'install' }),
+  };
+};
+
+const wheelAt = (side: 'front' | 'rear'): [string, string] => {
+  const { runtime, id } = driven();
+  const { wheels } = carModelOf(registry, runtime.inventory.vehicles.get(id)!);
+  const [one, other] = wheels.filter(({ axle }) => axle[2] > 0 === (side === 'front'));
+  return [one!.fittingId!, other!.fittingId!];
+};
+
+/** How far the drawn car leans from level, in radians. */
+const leanOf = ({ body }: VehicleCarry): number =>
+  new Vector3(0, 1, 0).transformDirection(body).angleTo(new Vector3(0, 1, 0));
+
+/** How far the part `fittingId` turns over `frames`, in radians. */
+const turnOf = async ({ run, drawn }: ReturnType<typeof driven>, fittingIds: readonly string[], frames: number) => {
+  const read = () => fittingIds.map((id) => new Quaternion().setFromRotationMatrix(drawn()!.parts.get(id)!));
+  const from = read();
+  await run(frames);
+  return read().map((to, at) => to.angleTo(from[at]!));
+};
+
+describe('a car the drive holds, whose parts have changed', () => {
+  it('rolls on and stands on a wheel fitted since the driver sat in it, without moving for it', async () => {
+    const [wheel, other] = wheelAt('front');
+    const fixture = driven();
+    const { run, drawn, getIn, getOut, id } = fixture;
+    const work = takeOff(fixture, wheel);
+    expect(work.removed).toBeUndefined();
+    await getIn(id);
+    expect(await getOut()).toBe(true);
+    expect(work.fitBack()).toBeUndefined();
+    await getIn(id);
+    await run(REST_FRAMES);
+    expect(strayOf(drawn()!, IDENTITY_POSE)).toBeLessThan(UNMOVED);
+
+    await driveOff(fixture, REST_FRAMES);
+
+    expect(drawn()!.parts.has(wheel)).toBe(true);
+    const [fitted, stayed] = await turnOf(fixture, [wheel, other], 12);
+    expect(stayed).toBeGreaterThan(0.1);
+    expect(fitted).toBeCloseTo(stayed!, 1);
+    // Short of the wheel the car sags onto that corner by several times this.
+    expect(leanOf(drawn()!)).toBeLessThan(0.05);
+  });
+
+  it('drives on without a wheel taken off while the driver sits, its engine still running', async () => {
+    const [wheel] = wheelAt('rear');
+    const fixture = driven();
+    const { run, held, drawn, getIn, id, runtime } = fixture;
+    await getIn(id);
+    await driveOff(fixture, 60);
+    held.delete(DRIVE_KEYS.throttle);
+    held.add(DRIVE_KEYS.brake);
+    await run(REST_FRAMES * 2);
+    held.delete(DRIVE_KEYS.brake);
+    const stopped = strayOf(hullOf(drawn()!), IDENTITY_POSE);
+
+    expect(takeOff(fixture, wheel).removed).toBeUndefined();
+    await run(2);
+    expect(drawn()!.parts.has(wheel)).toBe(false);
+    expect(strayOf(hullOf(drawn()!), IDENTITY_POSE)).toBeCloseTo(stopped, 1);
+
+    // No starter: the engine that was running still is.
+    held.add(DRIVE_KEYS.throttle);
+    await run(REST_FRAMES);
+    expect(runtime.inventory.vehicles.carried(id)?.moving).toBe(true);
+    expect(strayOf(hullOf(drawn()!), IDENTITY_POSE) - stopped).toBeGreaterThan(1);
+  });
+});
 
 describe('a drive taken up in a car the driver gets into', () => {
   const placed = ORIGIN.map((value) => value * scale.blockSize) as [number, number, number];

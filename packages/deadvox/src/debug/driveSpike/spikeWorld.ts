@@ -316,6 +316,26 @@ export class SpikeWorld {
     this.lock(true);
   }
 
+  /**
+   * The driven car's build has changed under it: the same car as `model` now has it, where it is and moving as it was,
+   * its powertrain carrying on. `hold` locks it there, as `addHeldCar` does.
+   */
+  refit(model: CarModel, hold: boolean, contact?: ContactModelFactory): void {
+    const pose = this.carPose();
+    if (!(this.car && pose)) {
+      return;
+    }
+    // An engine fitted where none was stands stopped.
+    this.car = this.carOf(model, this.car.powertrain?.state() ?? { running: false });
+    this.setDown(this.car, pose, contact);
+    if (hold) {
+      this.lock(true);
+    } else {
+      this.body!.setLinvel(pose.velocity, true);
+      this.body!.setAngvel(pose.angularVelocity, true);
+    }
+  }
+
   /** Lets a held car move; nothing for any other. */
   release(): void {
     if (this.held) {

@@ -86,6 +86,8 @@ const uprightAt = (source: TerrainSource, { position, rotation }: Placement): Pa
 /** The car the spike drives: its build as parked, read as a body, and where its driver sits. */
 interface TakenCar {
   readonly id: number;
+  /** The build as it was read; another instance says it has changed since. */
+  readonly vehicle: VehicleInstance;
   /** The build's placement key, which a recorded lap names its car by. */
   readonly key: string;
   readonly name: string;
@@ -295,11 +297,18 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
         controls.press('drive.handbrake');
       }
     }
+    taken = readBuild({ id, vehicle }, driverSeat.hips);
+    return taken;
+  };
+
+  /** What the spike reads off build `id` as it is now, its driver's hips at `hips`. */
+  const readBuild = ({ id, vehicle }: { id: number; vehicle: VehicleInstance }, hips: TakenCar['hips']): TakenCar => {
     const model = carModelOf(registry, vehicle);
     const parked = parkedPlacementOf(vehicle, blockSize);
     const cab = cabModelOf(registry, vehicle);
-    taken = {
+    return {
       id,
+      vehicle,
       key: vehicle.placementKey,
       name: vehicleName(registry, vehicle),
       parked,
@@ -307,10 +316,37 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       cab,
       carry: carryOf(parked, { ...model, ...cab }),
       voices: voicesOfCar(registry, vehicle, model),
-      eye: driverEyeOf(driverSeat.hips),
-      hips: driverSeat.hips,
+      eye: driverEyeOf(hips),
+      hips,
     };
-    return taken;
+  };
+
+  /**
+   * Reads the held car again once its build has changed, as when a part is fitted or taken off: everything the spike
+   * reads off a build is read once, and the simulation gives a changed build a new instance.
+   */
+  const followBuild = (spike: SpikeWorld): void => {
+    const vehicle = taken && hooks.inventory.vehicles.get(taken.id);
+    if (!(taken && vehicle) || vehicle === taken.vehicle) {
+      return;
+    }
+    const old = taken.model;
+    taken = readBuild({ id: taken.id, vehicle }, driverSeatOf(registry, vehicle)?.hips ?? taken.hips);
+    // A swung door changes the build but not the car, whose contact with the ground goes on undisturbed.
+    if (JSON.stringify(taken.model) === JSON.stringify(old)) {
+      return;
+    }
+    interrupt();
+    const carried = hooks.inventory.vehicles.carried(taken.id);
+    const stands = carried?.pose ?? IDENTITY_POSE;
+    const hold = !carried?.moving;
+    spike.refit(taken.model, hold, CONTACT_MODELS[contact]);
+    rest.clear();
+    if (hold) {
+      rest.keep(stands);
+    }
+    carry(spike, taken);
+    trail.clear();
   };
 
   const heldKeys = (): DriveKeys => ({
@@ -811,6 +847,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       if (!world) {
         return;
       }
+      followBuild(world);
       const simSeconds = hooks.sim.time - (clock ?? hooks.sim.time);
       clock = hooks.sim.time;
       const startedRealMs = performance.now();
