@@ -1832,7 +1832,7 @@ const startPlayWith = (
       housingSites(session),
       vehicleSites(
         vehicleSiteSource(
-          { inventory, reach: session.reach, crafting: session.crafting },
+          { inventory, crafting: session.crafting },
           { blockSize: s, pours: (tank) => tankPourActions(tankPourSource(), tank) },
         ),
       ),

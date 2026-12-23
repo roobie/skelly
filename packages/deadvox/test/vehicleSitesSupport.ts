@@ -9,6 +9,7 @@ type Source = Parameters<typeof vehicleSiteSource>[0];
 const noService: Source['crafting'] = {
   previewPartService: () => undefined,
   previewVehicleWork: () => undefined,
+  vehicleFitOptions: () => ({ fits: [], nearMisses: [] }),
   options: () => [],
 };
 
@@ -18,17 +19,13 @@ export const listedVehicle = (
   vehicleId: number,
   {
     crafting = noService,
-    reach = () => ({ entries: [] }) as unknown as ReturnType<Source['reach']>,
     pours = () => [] as TankPourAction[],
   }: {
     crafting?: Source['crafting'];
-    reach?: Source['reach'];
     pours?: (tank: Item) => readonly TankPourAction[];
   } = {},
 ) => {
-  const producer = vehicleSites(
-    vehicleSiteSource({ inventory, reach, crafting }, { blockSize: scale.blockSize, pours }),
-  );
+  const producer = vehicleSites(vehicleSiteSource({ inventory, crafting }, { blockSize: scale.blockSize, pours }));
   const target = { kind: 'vehicle' as const, id: vehicleId };
   return { name: producer.name(target), sites: producer.sites(target) };
 };

@@ -1,6 +1,7 @@
 ---
 read_if:
   - you add a vehicle part, capability or vehicle blueprint to content
+  - you add a mount, or change which parts fit a vehicle's place or why one is refused
   - you change vehicle exports, the content vehicle loader or saved vehicle state
   - you start the vehicle slice proper, such as driving, wheel roll, moving parts, wear or vehicle rendering
   - you derive vehicle behavior from its parts, such as noise, mass or storage
@@ -283,6 +284,30 @@ its own part is; see `packages/engine/src/core/options.ts`, `pourRefusal`, and `
 a parked vehicle. The vehicle's Work on screen offers each tank's pours at the tank's site because many tanks sit inside
 the body where no aim finds them; an exposed tank also offers them when aimed at, and so do a tank's item
 details.
+
+### A mount says what fits
+
+A part goes on a place that asks for its mount. A mount is named for the interface a part meets: a hub is a shared
+standard, so its mount names no vehicle and one wheel serves every build that has it. A structural part shaped to one
+body fits no other, so its mount carries that body's name.
+
+Geometry is not measured in play, so a mount promises what its parts do and the room they take. Content validation
+holds every part of a mount to the capability, and a wheel to having a tyre. Room is checked for wheels only: a wheel
+is built about its axle, so one wheel's reach can be held against another's. No rule says what room another kind of
+part takes, so whoever gives two such parts one mount must see that each fits wherever the other goes. Grip and wear
+may differ, since that is what makes one wheel better than another. A blueprint's work site asks for the mount of the
+part it parks there, or that part could not go back. See `packages/engine/src/core/schema/items.ts`,
+`VehicleMountSchema`, and `packages/engine/src/core/vehicleBlueprint.ts`, `mountRoomIssues` and `fittingIssues`.
+
+A refusal names both mounts, so a driver learns why a part that looks right does not go on; a taken place is refused
+in general, since no other part would go there either. See `packages/engine/src/core/inventory.ts`,
+`Inventory.vehicleMountRefusal`.
+
+An empty place also shows the near misses: loose parts in reach that do the same job on another mount, each with the
+refusal. One row for each type says enough. A mount that only holds things up shows none, since its parts share nothing
+a driver would take one for another by. The engine says which parts fit and why not, and the screen shows that answer,
+so a row never disagrees with the command. See `packages/engine/src/core/craftCommands.ts`,
+`CraftCommands.vehicleFitOptions`.
 
 ### Parked vehicles hold level ground
 

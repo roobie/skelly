@@ -123,17 +123,27 @@ export const serviceStatus = (
   character: CraftCharacter,
 ): Pick<CraftRequirements, 'skills' | 'qualities'> => toolSkillStatus(slot.service, reach, character);
 
-/** Every spare of a type in reach that fits the slot: highest condition, then lowest uid, so the order is stable. */
+/**
+ * The items in reach a part service can take as a spare: none that is work or can't leave where it is. Highest
+ * condition first, then lowest uid, so the order is stable.
+ */
+export const looseSpares = (
+  reach: ReachSnapshot,
+  takes: (item: Item) => boolean,
+  free: (item: Item) => boolean,
+): Item[] =>
+  reach.entries
+    .map(({ item }) => item)
+    .filter((item) => !item.work && takes(item) && free(item))
+    .sort((a, b) => b.condition - a.condition || a.uid - b.uid);
+
+/** Every spare of a type in reach that fits the slot, in that order. */
 export const fittingSpares = (
   slot: ServiceSlot,
   type: string,
   reach: ReachSnapshot,
   free: (item: Item) => boolean,
-): Item[] =>
-  reach.entries
-    .map(({ item }) => item)
-    .filter((item) => item.type === type && !item.work && slotAccepts(slot, item) && free(item))
-    .sort((a, b) => b.condition - a.condition || a.uid - b.uid);
+): Item[] => looseSpares(reach, (item) => item.type === type && slotAccepts(slot, item), free);
 
 /** Where a spare lies, as data a screen words; `in` names its immediate holder. */
 export type SpareWhere = { kind: 'hand' } | { kind: 'worn' } | { kind: 'ground' } | { kind: 'in'; container: string };

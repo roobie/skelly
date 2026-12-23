@@ -3,6 +3,7 @@ import type { Registry } from '@skelly/engine/content';
 import { simSeconds, simToGameSeconds } from '@skelly/engine/internal/core/time.ts';
 import { legalAddonPlacements } from '@skelly/engine/internal/core/vehicleBlueprint.ts';
 import type { Item } from '@skelly/engine/inventory';
+import { coreMessage } from '@skelly/engine/text';
 import { copyVehicleWorkPlacement, type VehicleWorkPlacement } from '@skelly/engine/vehicles';
 import { CHUNK } from '@skelly/engine/world';
 import { tankPourActions } from '@skelly/presentation/internal/ui/tankPours.ts';
@@ -91,14 +92,15 @@ const poursFor = ({ inventory, session, sim }: Runtime, tank: Item) =>
 const listed = (runtime: Runtime, id: number) =>
   listedVehicle(runtime.inventory, id, {
     crafting: runtime.session.crafting,
-    reach: runtime.session.reach,
     pours: (tank) => poursFor(runtime, tank),
   }).sites;
 const siteOf = (runtime: Runtime, id: number, fittingId: string) =>
   listed(runtime, id).find((site) => site.id === fittingId)!;
-const placed = (runtime: Runtime, type: string): Item => {
-  const item = runtime.inventory.create(type);
-  if (!runtime.inventory.add(item, { kind: 'pile', pos: runtime.inventory.dropFeet()! })) {
+const placed = (runtime: Runtime, type: string, condition = 1): Item => {
+  const item = runtime.inventory.create(type, 1, condition);
+  const [x, y, z] = runtime.inventory.dropFeet()!;
+  // A pile holds only so much, so a second large part goes down on the next cell.
+  if (![0, -1, -2].some((dz) => runtime.inventory.add(item, { kind: 'pile', pos: [x, y, z + dz] }))) {
     throw new Error(`Fixture ${type} did not fit`);
   }
   return item;
@@ -158,6 +160,66 @@ describe("a vehicle's work sites", () => {
     expect(services).toHaveLength(1);
     expect(services[0]!.start).toBeUndefined();
     expect(services[0]!.row.reason).toBeDefined();
+  });
+
+  it('list after the spares that fit one near miss of each type that does the same job, with its refusal', () => {
+    const { runtime, id } = stage(['front_wheel_near']);
+    const worn = placed(runtime, 'wheel_205_55r16', 0.2);
+    const sound = placed(runtime, 'wheel_205_55r16');
+    placed(runtime, 'wheel_205r16', 0.2);
+    const foreign = placed(runtime, 'wheel_205r16');
+    placed(runtime, 'car_battery');
+    placed(runtime, 'scissor_jack');
+    placed(runtime, 'wrench');
+
+    const site = siteOf(runtime, id, 'front_wheel_near');
+    expect(site.services.map(({ start }) => start?.kind === 'craft.service-part' && start)).toMatchObject(
+      [sound, worn, foreign].map(({ uid }) => ({ itemUid: uid })),
+    );
+    const [first, second, near] = site.services.map(({ row }) => row);
+    expect(first!.reason).toBeUndefined();
+    expect(second!.reason).toBeUndefined();
+    expect(first!.part!.condition).not.toEqual(second!.part!.condition);
+    const mount = (mountId: string) => registry.vehicleMounts.get(mountId)!.name;
+    expect(near!.reason).toBe(
+      coreMessage(registry, 'wrongMount', { part: mount('hub_5x165'), place: mount('hub_5x112') }),
+    );
+    // What the row refuses, the command refuses.
+    const request = {
+      target: serviceAt(
+        id,
+        'front_wheel_near',
+        vehicleOf(runtime, id).sites.find((entry) => entry.id === 'front_wheel_near')!,
+      ),
+      operation: 'fit' as const,
+      itemUid: foreign.uid,
+    };
+    expect(runtime.session.crafting.servicePart(request)).toBe(near!.reason);
+  });
+
+  it('give the wrong mount ahead of a refusal the player could change', () => {
+    const { runtime, id } = stage(['front_wheel_near']);
+    placed(runtime, 'wheel_205_55r16');
+    placed(runtime, 'wheel_205r16');
+    const held = runtime.inventory.create('wrench');
+    expect(runtime.inventory.add(held, { kind: 'hand', side: 'right' })).toBe(true);
+
+    const [fit, near] = siteOf(runtime, id, 'front_wheel_near').services.map(({ row }) => row);
+    const handsFull = runtime.session.crafting.handsReason();
+    expect(handsFull).toBeDefined();
+    expect(fit!.reason).toEqual(handsFull);
+    const mount = (mountId: string) => registry.vehicleMounts.get(mountId)!.name;
+    expect(near!.reason).toBe(
+      coreMessage(registry, 'wrongMount', { part: mount('hub_5x165'), place: mount('hub_5x112') }),
+    );
+  });
+
+  it('list no near miss where the mount only holds things up', () => {
+    const { runtime, id } = stage(['front_wheel_near', 'front_strut_near']);
+    placed(runtime, 'hatchback_rear_axle');
+    placed(runtime, plateType);
+    const { services } = siteOf(runtime, id, 'front_strut_near');
+    expect(services.map(({ start }) => start)).toEqual([undefined]);
   });
 
   it('list a fitted add-on, which no authored site covers, with its removal', () => {

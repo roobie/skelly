@@ -1236,6 +1236,26 @@ export class Inventory {
     );
   }
 
+  /**
+   * Why a part can never go on a vacant place: the two mounts differ, and both have a name to say. Undefined where the
+   * place is taken or either has none.
+   */
+  vehicleMountRefusal(vehicleId: number, target: VehicleWorkTarget, itemUid: number): string | undefined {
+    const vehicle = this.vehicles.get(vehicleId);
+    const item = this.itemByUid(itemUid);
+    const part = item && this.registry.items.get(item.type)?.vehicle;
+    const service = vehicle?.sites.find(({ id }) => id === target.id)?.service ?? part?.service;
+    if (!(part?.mount && service) || part.mount === service.mount) {
+      return undefined;
+    }
+    if (vehicle!.fittings.some(({ id }) => id === target.id)) {
+      return undefined;
+    }
+    const theirs = this.registry.vehicleMounts.get(part.mount);
+    const ours = this.registry.vehicleMounts.get(service.mount);
+    return theirs && ours && coreMessage(this.registry, 'wrongMount', { part: theirs.name, place: ours.name });
+  }
+
   vehiclePlacementRefusal(vehicleId: number, target: VehicleWorkTarget, itemUid: number): string | undefined {
     const vehicle = this.vehicles.get(vehicleId);
     const item = this.itemByUid(itemUid);
@@ -1252,30 +1272,25 @@ export class Inventory {
     if (
       !validVehicleWorkPlacement(target) ||
       item.count !== 1 ||
-      part?.mount !== service.mount ||
       vehicle.fittings.some(({ id, item: owned }) => id === target.id && owned.uid !== itemUid) ||
       (site?.service && !sameVehiclePlacement(site, target))
     ) {
       return coreMessage(this.registry, 'partDoesNotFit');
     }
+    if (part?.mount !== service.mount) {
+      return this.vehicleMountRefusal(vehicleId, target, itemUid) ?? coreMessage(this.registry, 'partDoesNotFit');
+    }
     if (!this.supportsVehiclePlacement(vehicle, target, part)) {
       return coreMessage(this.registry, 'partNeedsSupport');
     }
-    const fitted = vehicle.fittings.find(({ item: owned }) => owned.uid === itemUid);
-    if (fitted && (fitted.id !== target.id || !sameVehiclePlacement(fitted, target))) {
-      return coreMessage(this.registry, 'partDoesNotFit');
-    }
-    if (!(site?.service || part.addon)) {
-      return coreMessage(this.registry, 'partDoesNotFit');
-    }
-    return this.fitsAmongParts(vehicle, target, item, site?.drive)
-      ? undefined
-      : coreMessage(this.registry, 'partDoesNotFit');
+    const stands = Boolean(site?.service || part.addon) && this.fitsAmongParts(vehicle, target, item, site?.drive);
+    return stands ? undefined : coreMessage(this.registry, 'partDoesNotFit');
   }
 
   /**
-   * Whether `item` fits at `target` beside the build's other parts: clear of their cargo spaces, and able to carry the
-   * drive link `drive` its site is wired with and the links of the sites it feeds, as `vehicleTransfer` fits it.
+   * Whether `item` fits at `target` beside the build's other parts: on it nowhere else, clear of their cargo spaces,
+   * and able to carry the drive link `drive` its site is wired with and the links of the sites it feeds, as
+   * `vehicleTransfer` fits it.
    */
   private fitsAmongParts(
     vehicle: VehicleInstance,
@@ -1283,6 +1298,10 @@ export class Inventory {
     item: Item,
     drive: VehicleInstance['sites'][number]['drive'],
   ): boolean {
+    const fitted = vehicle.fittings.find(({ item: owned }) => owned.uid === item.uid);
+    if (fitted && (fitted.id !== target.id || !sameVehiclePlacement(fitted, target))) {
+      return false;
+    }
     const present = vehicle.fittings
       .filter(({ item: owned }) => owned.uid !== item.uid)
       .map((entry) =>
