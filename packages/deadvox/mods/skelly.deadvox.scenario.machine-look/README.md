@@ -6,10 +6,10 @@ read_if:
 
 # Machine look
 
-Start with `/?start-mod=skelly.deadvox.scenario.machine-look#{debug:true,save:true}`; no debug key is needed. You stand in
-a yard at noon between a saw bench and a furnace, with their materials on the floor in front of you. On your left are a
-running generator, a generator with no fuel that has a filled jerry can beside it, and behind the saw bench a worn
-battery that holds a little charge. A third generator beside the far saw bench, on your right, is off.
+Start with `/?start-mod=skelly.deadvox.scenario.machine-look#{debug:true,save:true}`; no debug key is needed. You
+stand in a yard at noon between a saw bench and a furnace, with their materials on the floor in front of you. On your
+left are a running generator, a generator with no fuel that has a filled jerry can beside it, and behind the saw bench a
+worn battery that holds a little charge. A third generator beside the far saw bench, on your right, is off.
 
 Every finished batch leaves something in your hands. Before the next job, open the inventory (**Tab**), click what you
 hold and press **D** to put it down. Leave the two workshop generators and the can alone until the furnace job stops.
@@ -24,12 +24,11 @@ hold and press **D** to put it down. Leave the two workshop generators and the c
    Aim at the furnace and read its state.
 5. Open the inventory, click Nails in progress and press **F** to continue: it is refused. Close the inventory to read
    why. Then open it, click the work and press **D** to put it down.
-6. With your hands empty, craft the Wooden plank recipe that takes offcuts at the
-   saw bench: it still runs on one generator. Put the plank
-   down. Now try Nails: a new batch is refused.
-7. Walk to the generator with the can. Aim at the can and hold **F** to take it in your hand. Aim at the black cap on top
-   of the empty generator and hold the left mouse button to pour; a few seconds are plenty. Tap **F** to switch the
-   generator on. Open the inventory, click the can and press **D**.
+6. With your hands empty, craft the Wooden plank recipe that takes offcuts at the saw bench: it still runs on one
+   generator. Put the plank down. Now try Nails: a new batch is refused.
+7. Walk to the generator with the can. Aim at the can and hold **F** to take it in your hand. Aim at the black cap
+   on top of the empty generator and hold the left mouse button to pour; a few seconds are plenty. Tap **F** to switch
+   the generator on. Open the inventory, click the can and press **D**.
 8. Walk back to stand between the two machines; the furnace is idle again. Open the inventory, click Nails in progress
    among the things around you (scroll down if you need to), press **W** to pick it up and then **F** to continue. It
    finishes from where it stopped.
