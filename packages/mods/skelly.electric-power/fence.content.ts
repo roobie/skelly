@@ -13,6 +13,45 @@ const breach = { durability: 120, minimumStrength: 1.5 };
 
 const wireHeights = Array.from({ length: 8 }, (_, i) => 0.2 + i * 0.5);
 
+// Taking a piece apart recovers a skill-rolled share, always of less than it cost to build.
+const recovered = [0.5, 0.6, 0.7, 0.8, 0.9, 1];
+const takeApart = (timeGameMinutes: number, yields: Record<string, number>) => ({
+  yield: {
+    timeGameMinutes,
+    skill: 'mechanics',
+    yields: Object.entries(yields).map(([item, count]) => ({ item, count, fractions: recovered, rounding: 'floor' })),
+  },
+});
+
+const parts = (counts: Record<string, number>) => Object.entries(counts).map(([item, count]) => [{ item, count }]);
+
+// Any hand with some mechanical practice knows the fence, as the siren.
+const work = (id: string, timeGameMinutes: number, components: Record<string, number>) => ({
+  id,
+  category: 'fixtures',
+  tags: ['electrical', 'metal'],
+  searchTerms: ['fence'],
+  timeGameMinutes,
+  skillUnlock: { skill: 'mechanics', level: 1 },
+  skills: { mechanics: 1 },
+  qualities: { screwing: 1 },
+  components: parts(components),
+});
+
+const build = (entity: string, timeGameMinutes: number, components: Record<string, number>) => ({
+  ...work(`build_${entity}`, timeGameMinutes, components),
+  result: { entity, count: 1 },
+  placementReviewOrder: 'review-first',
+});
+
+const repair = (entity: string, timeGameMinutes: number, components: Record<string, number>) => ({
+  ...work(`repair_${entity}`, timeGameMinutes, components),
+  category: 'repair_electrical',
+  kind: 'repair',
+  result: { item: 'scrap_metal', count: 1 },
+  repair: { entity, skill: 'mechanics', amount: 20, perSkill: 10 },
+});
+
 const jfxr = (name: string, overrides: Record<string, number | string | boolean>) => ({
   _version: 1,
   _name: name,
@@ -69,6 +108,7 @@ export default {
       upright: true,
       moveSounds: { drag: 'furniture_drag', lift: 'furniture_scrape' },
       ruin: { debris: [{ item: 'scrap_metal', count: 1 }] },
+      takeApart: takeApart(10, { scrap_metal: 2, copper_wire: 1 }),
       solidFill: 0.001,
       shape: [
         ...[0, 3.88].map((x) => ({ position: [x, 0, 0.44], size: [0.12, 4, 0.12] })),
@@ -89,6 +129,7 @@ export default {
       fence: true,
       seeThrough: true,
       door: { methods: {}, handlingSimSeconds: 1 },
+      takeApart: takeApart(15, { scrap_metal: 2 }),
       // The leaf is its bars: a frame, five uprights and a pull by the free edge.
       shape: [
         ...[0, 1.9].map((x) => ({ position: [x, 0.1, 0.45], size: [0.1, 3.8, 0.1] })),
@@ -113,6 +154,7 @@ export default {
       fence: true,
       upright: true,
       moveSounds: { drag: 'furniture_drag', lift: 'furniture_scrape' },
+      takeApart: takeApart(15, { scrap_metal: 1, copper_wire: 1 }),
       power: {
         device: 'fence_energiser',
         fuelLitres: 0,
@@ -140,6 +182,14 @@ export default {
       hum: { sound: 'fence_tick', radiusMetres: 4 },
       shock: { damage: 5, kind: 'heat', sound: 'fence_zap' },
     },
+  ],
+  recipes: [
+    build('fence_panel', 30, { scrap_metal: 3, copper_wire: 2, fastener_pack: 1 }),
+    build('fence_gate', 40, { scrap_metal: 3, fastener_pack: 2 }),
+    build('fence_energiser', 40, { circuit_board: 1, scrap_metal: 2, copper_wire: 2, fastener_pack: 1 }),
+    repair('fence_panel', 10, { scrap_metal: 1, copper_wire: 1 }),
+    repair('fence_gate', 10, { scrap_metal: 1, fastener_pack: 1 }),
+    repair('fence_energiser', 15, { circuit_board: 1, copper_wire: 1 }),
   ],
   sounds: [
     {
