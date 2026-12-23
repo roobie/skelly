@@ -38,8 +38,7 @@
     remove: 'Remove',
     install: 'Fit {part}',
     noPart: 'No part in reach fits',
-    removing: 'Removing {part}',
-    installing: 'Fitting {part}',
+    cancel: 'Cancel',
   },
   attachmentSlot: {
     'rail-top': 'Top rail {number}',

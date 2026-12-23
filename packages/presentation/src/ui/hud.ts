@@ -153,7 +153,7 @@ export type TimedActionPresentation = {
       readonly durationGameSeconds: number;
     }
   | {
-      readonly kind: 'forceDoor' | 'treatment' | 'vehicleWork';
+      readonly kind: 'forceDoor' | 'treatment';
       readonly elapsedSimSeconds: number;
       readonly durationSimSeconds: number;
     }

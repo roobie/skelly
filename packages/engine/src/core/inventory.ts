@@ -1172,10 +1172,6 @@ export class Inventory {
       return coreMessage(this.registry, 'partSupportsOthers');
     }
     const kept = vehicle.fittings.filter((entry) => entry !== fitted);
-    // A part under removal leaves only as its job's, and the last part can't take another job's spare with the build.
-    if (!finishes && vehicle.work && (kept.length === 0 || underRemoval(vehicle, fittingId))) {
-      return coreMessage(this.registry, 'inWork');
-    }
     const placement = this.planAdd(item, output);
     if (!placement.ok) {
       return placement.reason;

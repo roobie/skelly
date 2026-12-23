@@ -86,8 +86,7 @@ const UiScreenTextSchema = strictObject({
     remove: [],
     install: ['part'],
     noPart: [],
-    removing: ['part'],
-    installing: ['part'],
+    cancel: [],
   }),
   /**
    * Firearm slot names: one per exported mount kind, numbered in export order among slots of that kind, plus the

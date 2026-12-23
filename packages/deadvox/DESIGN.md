@@ -4158,10 +4158,13 @@ belongs with add-ons because it proves support chains without bringing scratch-b
 forward. See `packages/mods/skelly.ground-vehicles/vehicles.jsonnet`, `mounting_plate`, and
 `packages/skelly-assets/models/kits/vehicle-parts.libsonnet`, `mounting_plate`.
 
-A stopped or refused action must not orphan or duplicate the selected item; see
-`packages/engine/src/core/inventory.ts`, `Inventory.vehicleTransfer`, and `packages/engine/src/core/vehicleWork.ts`,
-`vehicleWorkHooks`. Saved work describes the target rather than copying the part or
-an interaction closure; see `packages/engine/src/core/longAction.ts`, `LongActions.beginVehicleWork`.
+A stopped or refused job must not orphan or duplicate the selected part, so vehicle work is the
+part job a housing has, held by the vehicle: a fit takes its spare at Start, one job runs per
+vehicle, and progress stays with the vehicle until Continue or Cancel. One job, because two could
+each be valid alone and break each other's support. The job closes only its own part to other use:
+locking a whole car over one wheel would shut its owner out. Saved work names the site rather than
+holding an interaction closure; see `packages/engine/src/core/vehiclePartJob.ts`,
+`vehiclePartHosts`, and `packages/engine/src/core/inventory.ts`, `Inventory.vehicleTransfer`.
 Admission must reject a supporting part before spending work time on its removal.
 
 Inspection needs the core's own refusal because geometry cannot show service
@@ -4238,7 +4241,7 @@ See `packages/engine/src/core/vehicleInstances.ts`, `VehicleInstances.end`.
    identity or erase earned state. Parts are unhanded to keep recovered parts
    reusable across sides, without closing later handed content. See
    `packages/engine/src/core/inventory.ts`, `Inventory.vehicleTransfer`, and
-   `packages/engine/src/core/vehicleWork.ts`, `vehicleWorkHooks`.
+   `packages/engine/src/core/vehiclePartJob.ts`, `vehiclePartHosts`.
    Heavy recovery uses a heavy-part-hoist vehicle built and driven through the vehicle
    systems, not an equipment exception or an engine carried in a pocket.
 7. **Data-driven and moddable.** VAT assembles things whose shapes the thing tool

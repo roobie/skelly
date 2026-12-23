@@ -291,6 +291,8 @@ interface VehicleOptionViewModel {
   readonly span?: string;
   readonly reason?: string;
   readonly payload: VehicleServiceAction['payload'];
+  readonly work?: VehicleServiceAction['work'];
+  readonly itemUid?: number;
 }
 
 interface VehicleSiteViewModel {
@@ -300,6 +302,8 @@ interface VehicleSiteViewModel {
   readonly site?: string | undefined;
   readonly condition?: ConditionBand | undefined;
   readonly options: readonly VehicleOptionViewModel[];
+  /** The held job's progress line. */
+  readonly progress?: string | undefined;
   readonly noPart?: string | undefined;
 }
 
@@ -562,20 +566,18 @@ const optionTemplate = (
 const vehicleOptionTemplate = (
   option: VehicleOptionViewModel,
   dispatch: (payload: ReplayActionPayload) => void,
-): TemplateResult => {
-  const work = option.payload.kind === 'vehicle.work' ? option.payload : undefined;
-  return option.reason === undefined
+): TemplateResult =>
+  option.reason === undefined
     ? html`
-        <button class="inv-option" type="button" data-vehicle-work=${work?.work ?? nothing} data-item-uid=${work?.itemUid ?? nothing} @click=${() => dispatch(option.payload)}>
-          <span>${option.label}</span><span class="inv-time">${option.span}</span>
+        <button class="inv-option" type="button" data-vehicle-work=${option.work ?? nothing} data-item-uid=${option.itemUid ?? nothing} @click=${() => dispatch(option.payload)}>
+          <span>${option.label}</span><span class="inv-time">${option.span ?? nothing}</span>
         </button>
       `
     : html`
-        <div class="inv-option inv-option-no" data-vehicle-work=${work?.work ?? nothing} data-item-uid=${work?.itemUid ?? nothing}>
+        <div class="inv-option inv-option-no" data-vehicle-work=${option.work ?? nothing} data-item-uid=${option.itemUid ?? nothing}>
           <span>${option.label}</span><span class="inv-reason">${option.reason}</span>
         </div>
       `;
-};
 
 const powerControlTemplate = (
   uid: number,
@@ -629,6 +631,7 @@ const vehicleTemplate = (
           ${site.item ? itemTemplate(site.item) : html`<span class="inv-muted">${site.label}</span>`}
           ${site.site ? html`<span class="inv-muted">${site.site}</span>` : nothing}
           ${site.condition ? html`<span class="inv-condition">${conditionMark(site.condition)}</span>` : nothing}
+          ${site.progress ? html`<span class="inv-muted" data-vehicle-progress>${site.progress}</span>` : nothing}
           ${site.options.map((option) => vehicleOptionTemplate(option, dispatch))}
           ${site.noPart ? html`<span class="inv-muted">${site.noPart}</span>` : nothing}
         </div>
@@ -1077,10 +1080,14 @@ const openedVehicleKey = (opened: ReturnType<NonNullable<ScreenHooks['openedVehi
         .join(';')}`
     : '';
 
-const vehicleOptionViewModel = (action: VehicleServiceAction, text: InventoryText): VehicleOptionViewModel =>
-  action.refusal === undefined
-    ? { label: action.label, span: secs(text, action.durationSimSeconds), payload: action.payload }
-    : { label: action.label, reason: action.refusal.toLowerCase(), payload: action.payload };
+const vehicleOptionViewModel = (action: VehicleServiceAction, text: InventoryText): VehicleOptionViewModel => {
+  const { label, payload, work, itemUid, refusal, durationSimSeconds } = action;
+  const shared = { label, payload, ...(work ? { work } : {}), ...(itemUid === undefined ? {} : { itemUid }) };
+  if (refusal !== undefined) {
+    return { ...shared, reason: refusal.toLowerCase() };
+  }
+  return { ...shared, ...(durationSimSeconds === undefined ? {} : { span: secs(text, durationSimSeconds) }) };
+};
 
 const scrollbarWidth = (root: HTMLElement): number | undefined => {
   const probe = root.querySelector<HTMLElement>('.inv-gutter-probe');
@@ -2293,6 +2300,12 @@ export class InventoryScreen {
           site: site.site,
           condition: site.condition,
           options: siteOptions,
+          progress:
+            site.progress &&
+            fillText(craftingText(this.inv.registry).workDone, {
+              done: secs(text, site.progress.doneSimSeconds),
+              total: secs(text, site.progress.totalSimSeconds),
+            }),
           noPart: site.noPart,
         };
       }),

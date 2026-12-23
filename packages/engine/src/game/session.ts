@@ -233,7 +233,7 @@ import { applyPersonalStartState, applyStartState } from '../core/startState.ts'
 import { type Placement, placedPieces } from '../core/templates.ts';
 import { cascadeSupport, type StrikeOrigin, strikeTerrain, type TerrainStrikeResult } from '../core/terrainStrike.ts';
 import { gameSecondsOver, simSeconds, simTimestamp } from '../core/time.ts';
-import { assertSavedVehicleState, type VehicleWorkTarget } from '../core/vehicleInstances.ts';
+import { assertSavedVehicleState } from '../core/vehicleInstances.ts';
 import { VehicleOccupancy } from '../core/vehicleOccupancy.ts';
 import { vehicleOpeningPlan } from '../core/vehicleOpening.ts';
 import { vehiclePartHosts } from '../core/vehiclePartJob.ts';
@@ -242,7 +242,6 @@ import { applyPose } from '../core/vehiclePose.ts';
 import { buildFramePose, seatedKitHulls } from '../core/vehicleProjection.ts';
 import { completeVehicleRemoval } from '../core/vehicleRemoval.ts';
 import { vehicleRays, vehicleSolids } from '../core/vehicleSolids.ts';
-import { vehicleWorkHooks } from '../core/vehicleWork.ts';
 import { deepWater, type LiquidAt, waterAtFeet, waterMotion } from '../core/water.ts';
 import { playerWearHooks, wearMeleeWeaponOnHit } from '../core/wear.ts';
 import { blowLandsOnPane, strikeWindowPane } from '../core/windowImpact.ts';
@@ -1723,12 +1722,6 @@ export const createSession = (options: SessionOptions) => {
     });
     sim.actions.reading = bookReadingHooks(inventory, character, () => readingLight());
     sim.actions.treatment = playerTreatmentHooks(inventory, sim);
-    sim.actions.vehicleWork = vehicleWorkHooks(inventory, {
-      transfer: transferVehiclePart,
-      output: () => ({ kind: 'pile', pos: feet() }),
-      quality: (quality) =>
-        Math.max(0, ...reach().entries.map(({ item }) => registry.items.get(item.type)?.tool?.qualities[quality] ?? 0)),
-    });
   };
   bindPersonalActions();
   const makeRest = () =>
@@ -4340,24 +4333,6 @@ export const createSession = (options: SessionOptions) => {
     vehicleParts,
     /** Metres from the chest to the vehicle's nearest part, the distance its reach is judged by. */
     vehicleDistance: (vehicleId: number) => vehicleDistance(reachPlayer, vehicleParts.boxesOf(vehicleId)),
-    /** Why the selected part can't be fitted at or removed from the selected site now. */
-    vehicleWorkRefusal: (kind: 'install' | 'remove', vehicleId: number, target: VehicleWorkTarget, itemUid: number) =>
-      sim.actions.vehicleWork?.validate(kind, vehicleId, target, itemUid),
-    /** Starts, or resumes, service work on one selected site and part; returns why not. */
-    beginVehicleWork: (kind: 'install' | 'remove', vehicleId: number, target: VehicleWorkTarget, itemUid: number) => {
-      const service = inventory.vehiclePlacementService(vehicleId, target, itemUid);
-      return (
-        sim.actions.vehicleWork?.validate(kind, vehicleId, target, itemUid) ??
-        sim.actions.beginVehicleWork({
-          kind,
-          vehicleId,
-          fittingId: target.id,
-          itemUid,
-          durationGameSeconds: service?.timeGameMinutes ?? 0,
-          placement: target,
-        })
-      );
-    },
     operateVehiclePart,
     /** The player's noise state; saved with the character. */
     playerAudio,
