@@ -77,8 +77,8 @@ export const SIMULATION_ENTRIES = [
   // The Rapier f64 supply decides physics results; its only permitted importer, the supply seam, carries the
   // binaries into simulation identity until a consumer's import reaches them on its own.
   'src/core/rapier.ts',
-  // The shapes the vehicle physics is given, which no entry above imports.
-  'engine/core/vehicleEnvelopes.ts',
+  // The vehicle physics behind the motion owner's port, which only the presentation constructs.
+  'src/vehicleMotion/rapierPort.ts',
 ] as const;
 
 export const SIMULATION_EXCLUSIONS = [

@@ -227,6 +227,13 @@ describe('simulation source fingerprint', () => {
     expect(mutation.value).not.toBe(await actualSimulationFingerprint());
   });
 
+  it('fingerprints the vehicle physics the motion owner is given', async () => {
+    const host = await actualSimulationHost();
+    const mutation = await mutateSimulationSource(host, 'src/vehicleMotion/rapierPort.ts');
+    expect(mutation.included).toBe(true);
+    expect(mutation.value).not.toBe(await actualSimulationFingerprint());
+  });
+
   it('keeps excluded runtime edges and presentation libraries out of the actual Vite-resolved graph', async () => {
     const graph = await actualSimulationGraph();
     expect(graph.sources.has('presentation/worker/mesh.worker.ts')).toBe(false);
