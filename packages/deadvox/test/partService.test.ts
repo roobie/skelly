@@ -16,6 +16,7 @@ import { AuthoredSite, BlockEntities, type BlockEntity, makeScale, type Vec3 } f
 import { mountCraftPanel } from '@skelly/presentation/internal/ui/craftController.ts';
 import { pieceWorkRow } from '@skelly/presentation/internal/ui/craftReadout.ts';
 import { housingSites } from '@skelly/presentation/internal/ui/housingSites.ts';
+import type { WorkTarget } from '@skelly/presentation/internal/ui/workSite.ts';
 import { contentLookup } from '@skelly/presentation/ui';
 import { BoxGeometry, Group, Matrix4, Mesh, Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
@@ -67,7 +68,6 @@ const command = (runtime: Runtime, payload: ReplayActionPayload) => {
     quickbar: runtime.quickbar,
     work: (uid, operation, choices) => runtime.session.crafting.act(uid, operation, choices),
     craftServicePart: (request) => runtime.session.crafting.servicePart(request),
-    vehicleWork: unexpected,
     craftTakeApartCell: unexpected,
     cutCell: unexpected,
     search: unexpected,
@@ -97,6 +97,7 @@ const command = (runtime: Runtime, payload: ReplayActionPayload) => {
     commitCast: unexpected,
     operateVehiclePart: unexpected,
     enterSeat: unexpected,
+    moveSeat: unexpected,
   });
 };
 
@@ -426,7 +427,7 @@ it('names a paused fit by its blueprint slot, so two slots taking the same part 
     runFor(runtime, piece.work!, 1 / 3);
     runtime.sim.actions.stop();
     const continued = furnitureActionsFor(runtime.inventory, piece).find((action) => action.id === 'continue')!.label;
-    const reviewed = pieceWorkRow(registry, piece, crafting)!.row.name;
+    const reviewed = pieceWorkRow(registry, piece.uid, crafting)!.row.name;
     expect(continued.toLowerCase(), 'the Continue label names the slot').toContain(name.toLowerCase());
     expect(reviewed, 'the paused review names the slot').toContain(name);
     expect(command(runtime, { kind: 'inventory.work', itemUid: piece.work!.uid, operation: 'apart' })).toBeUndefined();
@@ -450,7 +451,7 @@ it('keeps a picked spare that leaves reach refused instead of starting another',
     details: vi.fn(),
     pickSpot: vi.fn(),
   });
-  const work = { target: piece, operation: 'take_apart' as const };
+  const work = { target: pieceTarget(piece), operation: 'take_apart' as const };
   const selectedService = () => root.querySelector<HTMLElement>('[data-craft-service][aria-pressed="true"]');
   try {
     controller.update(true, work);
@@ -494,6 +495,15 @@ it('keeps a picked spare that leaves reach refused instead of starting another',
   }
 });
 
+const pieceTarget = (piece: BlockEntity): WorkTarget => ({
+  kind: 'piece',
+  id: piece.uid,
+  piece,
+  get work() {
+    return piece.work;
+  },
+});
+
 type TargetView = NonNullable<Parameters<typeof mountCraftPanel>[2]['targetView']>;
 
 /**
@@ -518,7 +528,7 @@ const review = (runtime: Runtime, piece: BlockEntity, view: Partial<TargetView> 
     targetView,
     pickSpot: vi.fn(),
   });
-  const update = () => controller.update(true, { target: piece, operation: 'take_apart' });
+  const update = () => controller.update(true, { target: pieceTarget(piece), operation: 'take_apart' });
   update();
   return {
     root,

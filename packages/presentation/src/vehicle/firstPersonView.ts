@@ -11,15 +11,15 @@ export interface CameraPose {
   readonly yaw: number;
   readonly pitch: number;
   readonly roll: number;
-  /** The camera stands at the driver's own eyes, so the view must not show the driver's head around it. */
+  /** The camera stands at the seated player's own eyes, so the view must not show their head around it. */
   readonly ownEyes?: true;
 }
 
 /** A seated adult's eyes stand this far above the hips. */
 const SEATED_EYE_METRES = 0.75;
 
-/** The driver's eye in the vehicle frame, above where the driver's hips rest. */
-export const driverEyeOf = ([x, y, z]: Vec3): Vec3 => [x, y + SEATED_EYE_METRES, z];
+/** A seated player's eye in the vehicle frame, above where their hips rest. */
+export const seatedEyeOf = ([x, y, z]: Vec3): Vec3 => [x, y + SEATED_EYE_METRES, z];
 
 /** The look that turns a camera by `rotation`, in the order the game's camera applies it. */
 export const lookOf = (rotation: Quaternion): Pick<CameraPose, 'yaw' | 'pitch' | 'roll'> => {
@@ -28,7 +28,7 @@ export const lookOf = (rotation: Quaternion): Pick<CameraPose, 'yaw' | 'pitch' |
 };
 
 /**
- * The driver's eye at `eye` in the vehicle frame of a car drawn at `car`, turned by the look about the car's own axes,
+ * A seated player's eye at `eye` in the vehicle frame of a car drawn at `car`, turned by the look about the car's own axes,
  * so it rolls and pitches with the car.
  */
 export const firstPersonPose = (car: Placement, eye: Vec3, look: Pick<DriveLook, 'yaw' | 'pitch'>): CameraPose => {

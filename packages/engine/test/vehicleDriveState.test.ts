@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { VehicleEngine, VehicleGearbox } from '../src/core/schema.ts';
 import { simSeconds } from '../src/core/time.ts';
+import type { DriveControlsState } from '../src/core/vehicleDriveInput.ts';
 import { type DrivePlan, Powertrain, type PowertrainState } from '../src/core/vehicleDriveline.ts';
 import { passCommands } from '../src/core/vehicleWheelDrive.ts';
-import { DriveControls, type DriveControlsState, type DriveKeys } from '../src/game/driverControls.ts';
+import { DriveControls, type DriveKeys } from '../src/game/driverControls.ts';
 import { STEP_SECONDS } from '../src/game/throttlePedal.ts';
 
 const ENGINE: VehicleEngine = {

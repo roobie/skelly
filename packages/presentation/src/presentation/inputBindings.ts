@@ -339,11 +339,12 @@ export class KeyboardInput {
       // Movement remains valid across the reading-to-play transition, so its initiating key must pass through. A
       // world-interaction hold itself moves between play, picking and carrying, so cancelling it there would drop the
       // hold that keeps its choice list open.
-      // A debug gate held into or out of driving is dropped with the rest: the driver's keys must not wait on a gate
+      // A debug gate held into or out of a car is dropped with the rest: the car's keys must not wait on a gate
       // taken before the car, nor the gate outlive it.
-      const crossesDriving = (next.context === 'driving') !== (this.state.context === 'driving');
+      const inCar = (context: InputContext): boolean => context === 'driving' || context === 'seated';
+      const crossesCar = inCar(next.context) !== inCar(this.state.context);
       const continues = (action: string): boolean =>
-        (!crossesDriving && keepsGate(action)) ||
+        (!crossesCar && keepsGate(action)) ||
         ((action.startsWith('movement.') || action === 'world.interact') &&
           this.registry.binding(action)?.contexts.includes(next.context) === true);
       this.cancel(continues, false, 'context-change');

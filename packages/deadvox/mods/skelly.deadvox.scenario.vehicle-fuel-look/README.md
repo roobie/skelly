@@ -12,8 +12,9 @@ diesel and the hatchback behind you burns petrol, so each can is also the other 
 
 - **The truck.** Aim at the tank under the near side and hold the world-interaction key
   (`packages/mods/skelly.controls/controls.jsonnet`, "world.interact") to pour in or draw out.
-- **The hatchback.** Its tank is inside the body, out of aim. Hold the key on the car to inspect it; the tank's
-  actions are with its fitted parts, and a held can also drags onto the tank's liquid line.
+- **The hatchback.** Its tank is inside the body, out of aim. Hold the key on the car near its back to open the
+  Work on screen; the tank's site lists the pours. The tank's name there opens its details, which offer the same
+  pours and take a held can dragged onto the liquid line.
 - **What to check.** The diesel can is refused by the hatchback and the petrol can by the truck, each saying why.
   An empty tank gives nothing to draw, and a full can takes nothing. The litres in the tank and the can add up to
   what you started with.

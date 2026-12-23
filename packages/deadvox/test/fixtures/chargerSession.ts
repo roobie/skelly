@@ -40,6 +40,8 @@ interface ChargerSessionOptions {
   readonly at?: Vec3;
   /** Whether a loaded cell stands over the controls, as a tall cell would: its look fills the housing above the deck. */
   readonly tallCell?: boolean;
+  /** What the supply generator starts holding. */
+  readonly fuelLitres?: number;
 }
 
 /** The charger's stock look with its loaded step drawn as a block standing over the whole deck, within its housing. */
@@ -87,6 +89,7 @@ export const createChargerSession = (
     found = false,
     at = [1, 1, 0],
     tallCell = false,
+    fuelLitres = 10,
   }: ChargerSessionOptions = {},
 ) => {
   const real = [...base.furniture.values()].find((entry) => entry.charger)!;
@@ -115,7 +118,7 @@ export const createChargerSession = (
           ...charger,
           id: 'test_charger_supply',
           charger: undefined,
-          power: { device: 'test_charger_supply', fuelLitres: 10, enabled: true },
+          power: { device: 'test_charger_supply', fuelLitres, enabled: true },
         },
       ],
       [

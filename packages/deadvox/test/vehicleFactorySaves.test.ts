@@ -6,10 +6,11 @@ import { foodMillisecondsAt } from '@skelly/engine/internal/core/food.ts';
 import { savedItemTree } from '@skelly/engine/internal/core/itemTree.ts';
 import { IDENTITY_POSE } from '@skelly/engine/internal/core/vehiclePose.ts';
 import { replayStateFingerprint } from '@skelly/engine/internal/game/inputReplay.ts';
+import { registerLayoutVehicles } from '@skelly/engine/internal/game/layoutVehicles.ts';
 import { Inventory } from '@skelly/engine/inventory';
 import { decodeSave } from '@skelly/engine/save';
 import { SessionRestoreError } from '@skelly/engine/session';
-import { VehicleParts } from '@skelly/engine/vehicles';
+import { copyVehicleWorkPlacement, VehicleParts } from '@skelly/engine/vehicles';
 import { CHUNK } from '@skelly/engine/world';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { carriedAbout } from './parkedPoseSupport.ts';
@@ -84,6 +85,9 @@ const must = (refusal: string | undefined) => {
   }
 };
 
+/** A refusal of either form as `must` reads it. */
+const said = (refusal: unknown) => (refusal === undefined ? undefined : JSON.stringify(refusal));
+
 const takeOff = (runtime: Runtime, vehicle: Parked, fittingId: string) => {
   const fitting = fitted(runtime, vehicle, fittingId);
   must(
@@ -146,6 +150,34 @@ const reachAll = (runtime: Runtime) => {
   runtime.inventory.canReachVehicle = () => true;
 };
 
+const workedSimSeconds = 30;
+
+/** Starts the job moving `fitting`, a fit of the part just taken off or a removal, works at it, and leaves it paused. */
+const leavePaused = (
+  runtime: Runtime,
+  vehicle: Parked,
+  fitting: ReturnType<typeof takeOff>,
+  operation: 'fit' | 'remove',
+) => {
+  const { inventory } = runtime;
+  const target = { id: fitting.id, ...copyVehicleWorkPlacement(fitting) };
+  const { timeGameMinutes } = inventory.vehiclePlacementService(vehicle.id, target, fitting.item.uid)!;
+  must(
+    said(
+      runtime.sim.actions.beginCraft({
+        kind: 'partService',
+        site: { kind: 'vehicle', vehicleId: vehicle.id, target },
+        operation,
+        part: fitting.item.type,
+        ...(operation === 'fit' && { spare: fitting.item }),
+        timeGameMinutes,
+      }),
+    ),
+  );
+  advance(runtime, workedSimSeconds);
+  runtime.sim.actions.stop();
+};
+
 const stage = (runtime: Runtime) => {
   reachAll(runtime);
   // An alternator sits early in the blueprint, so every uid after it moves if it is not left out the same way.
@@ -190,6 +222,29 @@ const stage = (runtime: Runtime) => {
 
   putOn(runtime, refitted, takeOff(runtime, refitted, 'front_wheel_near'));
 
+  const serviced = park(runtime, 'hatchback', 80);
+  const laden = park(runtime, 'pickup', 88);
+  const cargo = fitted(runtime, laden, 'bed_cargo').item;
+  must(
+    runtime.inventory.add(runtime.inventory.create('rag'), { kind: 'pocket', owner: cargo, pocket: 0 })
+      ? undefined
+      : 'load',
+  );
+  const taken = takeOff(runtime, laden, 'bed_cargo');
+  // Both jobs want the hands free and, for the wheel, a wrench and a jack in reach.
+  for (const held of Object.values(runtime.inventory.hands)) {
+    must(runtime.inventory.move(held!, { kind: 'pile', pos: runtime.session.reach().feet }).ok ? undefined : 'hands');
+  }
+  for (const needed of ['wrench', 'scissor_jack']) {
+    const added = runtime.inventory.add(runtime.inventory.create(needed), {
+      kind: 'pile',
+      pos: runtime.session.reach().feet,
+    });
+    must(added ? undefined : needed);
+  }
+  leavePaused(runtime, serviced, fitted(runtime, serviced, 'front_wheel_near'), 'remove');
+  leavePaused(runtime, laden, taken, 'fit');
+
   swing(runtime, opened, 'front_door_near', true);
   swing(runtime, swinging, 'front_door_near', true);
   advance(runtime, 60 * SWING_SECONDS);
@@ -197,7 +252,21 @@ const stage = (runtime: Runtime) => {
   swing(runtime, swinging, 'front_door_near', false);
   runtime.session.seat.sit(sat.id);
 
-  return { kit, donor, taker, looted, refitted, opened, swinging, sat, moved, slanted, tool: tool.uid };
+  return {
+    kit,
+    donor,
+    taker,
+    looted,
+    refitted,
+    serviced,
+    laden,
+    opened,
+    swinging,
+    sat,
+    moved,
+    slanted,
+    tool: tool.uid,
+  };
 };
 type World = ReturnType<typeof stage>;
 
@@ -216,6 +285,9 @@ const carryOn = (runtime: Runtime, world: World) => {
     must(runtime.inventory.move(tool, { kind: 'pocket', owner: locker, pocket }).ok ? undefined : 'stow'),
   );
   takeOff(runtime, world.refitted, 'front_wheel_near');
+  const held = runtime.inventory.vehicles.get(world.laden.id)!.work!;
+  must(said(runtime.session.crafting.act(held.uid, 'continue')));
+  advance(runtime, 60 * 60);
   swing(runtime, world.opened, 'front_door_near', false);
   swing(runtime, world.swinging, 'front_door_near', true);
   advance(runtime, 60 * SWING_SECONDS);
@@ -284,6 +356,39 @@ describe('what a save holds of a vehicle', () => {
     expect(savedOf(runtime, car)).toHaveProperty('fittings');
     use(false);
     expect(savedOf(runtime, car)).not.toHaveProperty('fittings');
+  });
+
+  it('holds a car parked with a wheel gone short, and neither a load nor the world made again grows it back', async () => {
+    const runtime = build();
+    const layout = [
+      {
+        placementKey: 'proof.stripped',
+        blueprint: 'hatchback',
+        facing: 'n' as const,
+        position: [spawn[0] + 1, spawn[1], spawn[2] + 2].map((value) => value * scale.blockSize) as typeof spawn,
+        removed: ['front_wheel_near'],
+      },
+    ];
+    registerLayoutVehicles(runtime.inventory, layout, scale.blockSize);
+    const [stripped] = capture(runtime).world.vehicles.instances;
+    expect(stripped!.vehicle).not.toHaveProperty('fittings');
+
+    const kept = registry.vehicleBlueprints
+      .get('hatchback')!
+      .fittings.map((fitting) => fitting.id)
+      .filter((fittingId) => fittingId !== 'front_wheel_near');
+    const resumed = createRuntime(await load(capture(runtime)));
+    const restored = [...resumed.inventory.vehicles.records];
+    expect(restored).toHaveLength(1);
+    const [restoredId, restoredVehicle] = restored[0]!;
+    expect(restoredVehicle.fittings.map((fitting) => fitting.id).sort()).toEqual(kept.sort());
+
+    registerLayoutVehicles(resumed.inventory, layout, scale.blockSize);
+    const registered = [...resumed.inventory.vehicles.records];
+    expect(registered).toHaveLength(1);
+    expect(registered[0]![0]).toBe(restoredId);
+    expect(registered[0]![1]).toBe(restoredVehicle);
+    expect(savedOf(resumed, { id: restoredId, first: 0, next: 0 })).not.toHaveProperty('fittings');
   });
 
   /** The one parked car's factory inputs as a save holds them, for a case to spoil. */
@@ -497,6 +602,19 @@ describe('a session that saved and loaded against one that never did', () => {
   it('keeps the order of the fittings after a wheel is taken off and refitted', () => {
     expect(short.saved).not.toContain('refitted');
     expect(held(1, world.refitted)).toEqual(held(0, world.refitted));
+  });
+
+  it('keeps a paused removal and a paused fit holding loaded cargo, and finishes the one continued', () => {
+    expect(short.saved).not.toContain('serviced');
+    expect(short.saved).not.toContain('laden');
+    const paused = seen.restored[0]!.vehicles;
+    for (const { id } of [world.serviced, world.laden]) {
+      expect(paused.get(id)!.vehicle.work?.work?.elapsed).toBeGreaterThan(0);
+    }
+    const [cargo] = paused.get(world.laden.id)!.vehicle.work!.work!.components;
+    expect(cargo!.pockets!.flat()).not.toEqual([]);
+    expect(seen.carried[0]!.vehicles.get(world.laden.id)!.vehicle.work).toBeUndefined();
+    expect(held(1, world.serviced, world.laden)).toEqual(held(0, world.serviced, world.laden));
   });
 
   it('keeps a door that was open at the save and shut after it', () => {

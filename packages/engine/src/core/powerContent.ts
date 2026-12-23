@@ -22,6 +22,8 @@ export const POWER_UNITS = {
   rate: 1000,
   /** Watt-hours to microjoules; litres to fuel units. */
   amount: 3_600_000_000,
+  /** Fuel units in a microlitre, the unit a vessel holds liquid in. */
+  fuelUnitsPerMicrolitre: 3600,
   /** Efficiency to parts per million. */
   efficiency: 1_000_000,
   gameMillisecondsPerGameSecond: 1000,
@@ -59,6 +61,8 @@ export const PowerDeviceSchema = variant('kind', [
     kind: literal('generator'),
     outputWatts: Watts,
     burnLitresPerGameHour: pipe(Positive, exact(POWER_UNITS.rate)),
+    /** What it can be refilled with and how much it holds; without one it only ever has its starting fill. */
+    tank: optional(strictObject({ liquid: Id, capacityLitres: pipe(Positive, exact(POWER_UNITS.amount)) })),
     hum,
   }),
   strictObject({

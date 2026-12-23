@@ -9,7 +9,7 @@ import {
 import { ActorSpawner } from '@skelly/engine/internal/core/actorSpawns.ts';
 import { lethalRegion, pickActorHitRegion, pickActorMove } from '@skelly/engine/internal/core/actorSystem.ts';
 import { HORDE_ARRIVAL_METRES } from '@skelly/engine/internal/core/agentHorde.ts';
-import { hearPlayer, hearVocalNoise, perceivePlayer } from '@skelly/engine/internal/core/agentPerception.ts';
+import { hearPlayer, hearSound, perceivePlayer } from '@skelly/engine/internal/core/agentPerception.ts';
 import { resolveSpawnTime, SECONDS_PER_DAY } from '@skelly/engine/internal/core/clock.ts';
 import { MapEntityStore } from '@skelly/engine/internal/core/entities.ts';
 import { HUMANOID_REGION_NAMES } from '@skelly/engine/internal/core/humanoidRegionNames.ts';
@@ -537,11 +537,10 @@ describe('shambler perception', () => {
     };
     expect(perceivePlayer(perception)).toBe(false);
     expect(
-      hearVocalNoise({
+      hearSound({
         def: type,
         from: perception.from,
-        noise: { id: 1, pos: distant, radiusMetres: 5, expiresAt: 1 },
-        time: 0,
+        source: { pos: distant, radiusMetres: 5 },
         blockSize: 1,
         isSolid: clear,
         rng: Rng.stream(1, 'sense-bounds'),
@@ -920,7 +919,7 @@ describe('shambler scenarios', () => {
   it('alerts when a searching shambler spots the player after its cry cooldown', () => {
     let sensed: PlayerSense = {
       ...player([100, 1, 100]),
-      vocalNoise: { id: 1, pos: [20, 1, 0], radiusMetres: 30, expiresAt: 1 },
+      noises: [{ id: 1, pos: [20, 1, 0], radiusMetres: 30, expiresAt: 1 }],
     };
     const alerts: string[] = [];
     const type = { ...SHAMBLER, agent: { ...SHAMBLER.agent!, sight: 8, nightSight: 0.01 } };
@@ -964,7 +963,7 @@ describe('shambler scenarios', () => {
     const lightTarget: Vec3 = [8, 1, 0];
     const sensed = (): PlayerSense => ({
       ...player([100, 1, 100]),
-      vocalNoise: { id: 1, pos: noiseTarget, radiusMetres: 10, expiresAt: 1 },
+      noises: [{ id: 1, pos: noiseTarget, radiusMetres: 10, expiresAt: 1 }],
       lightSources: [{ pos: lightTarget, seenFrom: 20, carried: false, heightMetres: 0.15 }],
     });
     const system = new ActorSystem(senses(sensed, FLOOR, () => 0));
@@ -3517,15 +3516,14 @@ describe('two-tier shambler hearing', () => {
     expect(outsideFarLimit).toBeUndefined();
   });
 
-  it('hears player vocal noise within its radius, demotes through a wall, and uses the configured far tier', () => {
+  it('hears a player noise within its radius, demotes through a wall, and uses the configured far tier', () => {
     const from: Vec3 = [0, 1, 0];
     const noise = { id: 1, pos: [10, 1, 0] as Vec3, radiusMetres: 6, expiresAt: 1 };
     const hear = (pos: Vec3, isSolid: SolidAt = () => false) =>
-      hearVocalNoise({
+      hearSound({
         def: SHAMBLER,
         from,
-        noise: { ...noise, pos },
-        time: 0.5,
+        source: { ...noise, pos },
         blockSize: BLOCK_SIZE,
         isSolid,
         rng: Rng.stream(9, 'voice-test'),
@@ -3541,7 +3539,7 @@ describe('two-tier shambler hearing', () => {
     expect(hear(noise.pos, wall)?.target).not.toEqual(noise.pos);
   });
 
-  it('makes a loud still-player vocalization alert and investigate once', () => {
+  it('makes a loud still-player noise alert and investigate once', () => {
     const noise = { id: 44, pos: [12, 1, 0] as Vec3, radiusMetres: 6, expiresAt: 1 };
     const type = {
       ...SHAMBLER,
@@ -3552,7 +3550,7 @@ describe('two-tier shambler hearing', () => {
         hearingModel: { ...SHAMBLER.agent!.hearingModel, loudNoiseRadiusMetres: noise.radiusMetres },
       },
     };
-    const target = { ...player(noise.pos), vocalNoise: noise };
+    const target = { ...player(noise.pos), noises: [noise] };
     const heard: string[] = [];
     const system = new ActorSystem({
       ...senses(() => target),
@@ -3571,7 +3569,7 @@ describe('two-tier shambler hearing', () => {
     expect(heard.filter((event) => event === 'shambler_alert')).toHaveLength(1);
 
     const distantNoise = { ...noise, id: 45, pos: [26, 1, 0] as Vec3 };
-    const distantPlayer = { ...player(distantNoise.pos), vocalNoise: distantNoise };
+    const distantPlayer = { ...player(distantNoise.pos), noises: [distantNoise] };
     const distantSystem = new ActorSystem(senses(() => distantPlayer));
     const distantId = distantSystem.add(
       { ...SHAMBLER, agent: { ...SHAMBLER.agent!, sight: 0.01, nightSight: 0.01 } },
@@ -3581,14 +3579,14 @@ describe('two-tier shambler hearing', () => {
     expect(distantSystem.store.get(distantId)!.agent!.mode).toBe('idle');
   });
 
-  it('does not leak a heard vocal noise into the next actor pass', function vocalNoiseDoesNotLeakBetweenActorPasses() {
+  it('does not leak a heard noise into the next actor pass', function noiseDoesNotLeakBetweenActorPasses() {
     const noise = { id: 46, pos: [12, 1, 0] as Vec3, radiusMetres: 6, expiresAt: 1 };
-    const target = { ...player([1000, 1, 0]), vocalNoise: noise };
+    const target = { ...player([1000, 1, 0]), noises: [noise] };
     const system = new ActorSystem(senses(() => target));
     const secondId = system.add(SHAMBLER, [80, 1, 0]);
     const second = system.store.get(secondId)!;
     system.tick(1 / 20, 0.05);
-    expect(second.agent!.lastVocalNoiseId).toBe(noise.id);
+    expect(second.agent!.lastNoiseId).toBe(noise.id);
     expect(second.agent!.mode).toBe('idle');
 
     const firstId = system.add(SHAMBLER, [8, 1, 0]);
@@ -3606,6 +3604,50 @@ describe('two-tier shambler hearing', () => {
     expect(first.agent!.lastPerceived).toBeDefined();
     expect(second.agent!.mode).toBe('idle');
     expect(second.agent!.lastPerceived).toBeUndefined();
+  });
+
+  const HearingOnly = { ...SHAMBLER, agent: { ...SHAMBLER.agent!, sight: 0.01, nightSight: 0.01 } };
+
+  it.each(['a lone shambler', 'a horde'] as const)(
+    '%s follows the surest noise since it last listened, hearing each once',
+    (listener) => {
+      const nearer = { id: 1, pos: [20, 1, 0] as Vec3, radiusMetres: 30, expiresAt: 10 };
+      const later = { id: 2, pos: [30, 1, 0] as Vec3, radiusMetres: 30, expiresAt: 10 };
+      const target = { ...player([1000, 1, 0]), noises: [nearer, later] };
+      const system = new ActorSystem(senses(() => target));
+      if (listener === 'a horde') {
+        system.addHorde('two-noises', HearingOnly, [0, 1, 0], 1);
+      } else {
+        system.add(HearingOnly, [0, 1, 0]);
+      }
+      const followed = () =>
+        listener === 'a horde'
+          ? system.snapshotState().hordes[0]!.target
+          : [...system.store.entries()][0]![1].agent!.lastPerceived;
+
+      for (let tick = 1; tick <= 40; tick++) {
+        // Hordes listen on the background pass, lone actors on either.
+        system.tickBackground(1 / 20, tick / 20);
+        if (followed()?.[0] === later.pos[0]) {
+          break;
+        }
+      }
+
+      expect(followed()).toEqual(nearer.pos);
+    },
+  );
+
+  it('does not hesitate over a quiet noise when a loud one came just before it', () => {
+    const loudMetres = SHAMBLER.agent!.hearingModel.loudNoiseRadiusMetres;
+    const shot = { id: 1, pos: [12, 1, 0] as Vec3, radiusMetres: loudMetres, expiresAt: 1 };
+    const rattle = { id: 2, pos: [10, 1, 0] as Vec3, radiusMetres: loudMetres / 2, expiresAt: 1 };
+    const target = { ...player([1000, 1, 0]), noises: [shot, rattle] };
+    const system = new ActorSystem(senses(() => target));
+    const id = system.add(HearingOnly, [0, 1, 0]);
+
+    system.tick(1 / 20, 0.05);
+
+    expect(system.store.get(id)!.agent).toMatchObject({ mode: 'investigate', lastPerceived: rattle.pos });
   });
 
   it('applies one coarse wall step that demotes a near noise to far', () => {
@@ -3787,7 +3829,7 @@ describe('background actor tier', () => {
     const chase = (crossesWater: boolean) => {
       const start = tier === 'active' ? 22 : 200;
       const noise = { id: 1, pos: [0, 1, 0] as Vec3, radiusMetres: 300, expiresAt: 60 };
-      const target = { ...player(noise.pos), vocalNoise: noise };
+      const target = { ...player(noise.pos), noises: [noise] };
       const system = new ActorSystem({
         ...senses(() => target),
         isLoaded: () => true,
@@ -3826,7 +3868,7 @@ describe('background actor tier', () => {
   it('a silent background crawler still contacts ground and takes creature-resistant damage on one live leg', () => {
     const target = {
       ...player([0, 1, 0]),
-      vocalNoise: { id: 1, pos: [0, 1, 0] as Vec3, radiusMetres: 300, expiresAt: 60 },
+      noises: [{ id: 1, pos: [0, 1, 0] as Vec3, radiusMetres: 300, expiresAt: 60 }],
     };
     const contacts: Vec3[] = [];
     const system = new ActorSystem({
@@ -3855,13 +3897,13 @@ describe('background actor tier', () => {
   it('takes reduced-rate beeline steps toward a heard shot without crossing a wall', () => {
     const wall: SolidAt = (x, y) => y === 0 || (x === 100 && y > 0 && y < 5);
     const noise = { id: 1, pos: [0, 1, 0] as Vec3, radiusMetres: 300, expiresAt: 60 };
-    const target = { ...player([0, 1, 0]), vocalNoise: noise };
+    const target = { ...player([0, 1, 0]), noises: [noise] };
     const system = new ActorSystem({ ...senses(() => target, wall), isLoaded: () => true });
     const id = system.add(SHAMBLER, [200, 1, 0]);
     const actor = system.store.get(id)!;
     system.tickBackground(0.5, 0.5);
     expect(actor.tier).toBe('background');
-    expect(actor.agent!.lastVocalNoiseId).toBe(noise.id);
+    expect(actor.agent!.lastNoiseId).toBe(noise.id);
     const startDistance = metres(actor.body.pos, target.pos);
     for (let step = 1; step < 60; step++) {
       system.tickBackground(0.5, (step + 1) * 0.5);
@@ -3928,11 +3970,11 @@ describe('background actor tier', () => {
     const system = new ActorSystem(senses(() => source));
     const type = { ...SHAMBLER, agent: { ...SHAMBLER.agent!, stimulusMemorySimSeconds: simSeconds(2) } };
     const watcher = system.store.get(system.add(type, [200, 1, 0]))!.agent!;
-    source.vocalNoise = { id: 1, pos: [240, 1, 0], radiusMetres: 60, expiresAt: 0.5 };
+    source.noises = [{ id: 1, pos: [240, 1, 0], radiusMetres: 60, expiresAt: 0.5 }];
     system.tickBackground(0.5, 0.5);
     expect(watcher.mode).toBe('investigate');
-    expect(watcher.lastPerceived).toEqual(source.vocalNoise.pos);
-    source.vocalNoise = undefined;
+    expect(watcher.lastPerceived).toEqual(source.noises![0]!.pos);
+    source.noises = undefined;
     for (let step = 2; step <= 5; step++) {
       const time = step / 2;
       source.glassPulses = [
@@ -4061,12 +4103,12 @@ describe('background actor tier', () => {
 
   it('hears a distant gunshot through the existing player-noise stimulus', () => {
     const noise = { id: 1, pos: [0, 1, 0] as Vec3, radiusMetres: 80, expiresAt: 0.5 };
-    const target = { ...player([0, 1, 0]), vocalNoise: noise };
+    const target = { ...player([0, 1, 0]), noises: [noise] };
     const system = new ActorSystem({ ...senses(() => target), isLoaded: () => true });
     const id = system.add(SHAMBLER, [100, 1, 0]);
     system.tickBackground(0.5, 0.5);
     expect(system.store.get(id)?.tier).toBe('background');
-    expect(system.store.get(id)?.agent?.lastVocalNoiseId).toBe(noise.id);
+    expect(system.store.get(id)?.agent?.lastNoiseId).toBe(noise.id);
     expect(system.store.get(id)?.agent?.lastPerceived).toBeDefined();
   });
 
@@ -4408,7 +4450,7 @@ describe('attack windup', () => {
     expect(restored.store.get(id)!.hitFlinchTime).toBeUndefined();
   });
 
-  it('does not replay a live far vocal pulse after a searching actor is restored', () => {
+  it('does not replay a live far noise after a searching actor is restored', () => {
     const { hearing, hearingModel } = SHAMBLER.agent!;
     const { farMultiplier, investigationDistanceMetres } = hearingModel;
     const hearingRadius = (4 * investigationDistanceMetres) / (farMultiplier - 1);
@@ -4421,7 +4463,7 @@ describe('attack windup', () => {
       radiusMetres,
       expiresAt: 30,
     };
-    const makeSystem = () => new ActorSystem(senses(() => ({ ...player([100, 2, 0]), vocalNoise: noise }), FLOOR));
+    const makeSystem = () => new ActorSystem(senses(() => ({ ...player([100, 2, 0]), noises: [noise] }), FLOOR));
     const uninterrupted = makeSystem();
     const id = uninterrupted.add(SHAMBLER, [0.5, 1, 0]);
     const dt = 1 / 60;
@@ -4429,7 +4471,7 @@ describe('attack windup', () => {
     uninterrupted.tick(dt, frame * dt);
     expect(uninterrupted.store.get(id)!.agent!.mode).toBe('investigate');
     expect(uninterrupted.store.get(id)!.agent!.investigationTier).toBe('far');
-    expect(uninterrupted.store.get(id)!.agent!.lastVocalNoiseId).toBe(noise.id);
+    expect(uninterrupted.store.get(id)!.agent!.lastNoiseId).toBe(noise.id);
 
     while (uninterrupted.store.get(id)!.agent!.mode !== 'search' && frame < 1800) {
       frame += 1;

@@ -6,6 +6,7 @@ import type { Vec3 } from './coords.ts';
 import { MapEntityStore } from './entities.ts';
 import { type Item, type ItemState, restoreItem, snapshotItem } from './items.ts';
 import type { LiquidAmount } from './liquids.ts';
+import { ID_PATTERN } from './schema/primitives.ts';
 import type { VehicleFittingDef } from './schema.ts';
 import { freezeSnapshot } from './snapshotData.ts';
 import type { Facing } from './templates.ts';
@@ -16,7 +17,7 @@ import {
   supportProblems,
   vehicleSitesIssues,
 } from './vehicleBlueprint.ts';
-import { admitDrive, type DriveTopology } from './vehicleDriveline.ts';
+import { admitDrive, type DriveTopology, type PowertrainState } from './vehicleDriveline.ts';
 import { carriedIssues, copyPose, isRigidPose, type RigidPose } from './vehiclePose.ts';
 
 /** A site's saved service rules: the work an authored site asks for in place of its part's own. */
@@ -48,7 +49,27 @@ export const validVehicleWorkPlacement = (value: unknown): value is VehicleWorkP
   );
 };
 
-export const copyVehicleWorkPlacement = ({ at, mirror, supportedBy }: VehicleWorkPlacement): VehicleWorkPlacement => ({
+const WORK_TARGET_KEYS: ReadonlySet<string> = new Set(['id', 'at', 'mirror', 'supportedBy']);
+
+/** Whether a site from outside the game can go into a held job: a save takes these fields, ids in its form, and no more. */
+export const validVehicleWorkTarget = (value: unknown): value is VehicleWorkTarget => {
+  if (!validVehicleWorkPlacement(value)) {
+    return false;
+  }
+  const { id } = value as Partial<VehicleWorkTarget>;
+  return (
+    typeof id === 'string' &&
+    [id, ...value.supportedBy].every((named) => ID_PATTERN.test(named)) &&
+    !('mirror' in value && value.mirror === undefined) &&
+    Object.keys(value).every((key) => WORK_TARGET_KEYS.has(key))
+  );
+};
+
+export const copyVehicleWorkPlacement = ({
+  at,
+  mirror,
+  supportedBy,
+}: ReadonlyView<VehicleWorkPlacement>): VehicleWorkPlacement => ({
   at: [...at],
   supportedBy: [...supportedBy],
   ...(mirror === undefined ? {} : { mirror }),
@@ -56,7 +77,7 @@ export const copyVehicleWorkPlacement = ({ at, mirror, supportedBy }: VehicleWor
 
 export type VehiclePlacement = Pick<
   VehicleFittingDef,
-  'id' | 'at' | 'mirror' | 'supportedBy' | 'behind' | 'drive' | 'openings' | 'wayIn'
+  'id' | 'at' | 'mirror' | 'supportedBy' | 'behind' | 'drive' | 'openings' | 'fillers' | 'wayIn'
 > & {
   service?: VehicleService | undefined;
   site?: VehicleSiteRef | undefined;
@@ -94,7 +115,7 @@ export const vehicleName = (
     fittings,
   }: {
     readonly blueprint?: string | undefined;
-    readonly fittings: readonly Readonly<VehiclePlacement & { readonly item: Pick<Item, 'type'> }>[];
+    readonly fittings: readonly { readonly supportedBy: readonly string[]; readonly item: Pick<Item, 'type'> }[];
   },
 ): string => {
   if (blueprint !== undefined) {
@@ -117,6 +138,8 @@ interface VehicleBuild<Node> {
   readonly facing: Facing;
   readonly sites: VehiclePlacement[];
   readonly fittings: VehicleFitting<Node>[];
+  /** The one part job on this build, running or paused; a fit's spare is inside it, weighing and blocking nothing. */
+  readonly work?: Node;
 }
 /**
  * An occupied site: its part, and whether that part stands open. Open is the fitting's, not the item's, because it is
@@ -142,9 +165,35 @@ export interface KeptFactory {
 /** A carried build's `CarriedVehicle` as a state holds it, beside the `origin` and `facing` it was placed by. */
 interface CarryState {
   readonly pose?: RigidPose;
-  /** A planning copy keeps a moving build moving; a save refuses one. */
+  /** A save keeps a moving build only as the one its session's motion record names. */
   readonly moving?: true;
+  readonly driven?: DrivenState;
 }
+
+/** What a build that has been driven keeps of its driving, wherever it is. */
+export interface DrivenState {
+  /** The handbrake lever, which stays as the last driver left it. */
+  readonly handbrake: boolean;
+  /** Absent for a build nothing drives, or whose engine nobody has touched. */
+  readonly powertrain?: PowertrainState;
+}
+
+const copyDriven = ({ handbrake, powertrain }: DrivenState): DrivenState => ({
+  handbrake,
+  ...(powertrain && { powertrain: { ...powertrain } }),
+});
+
+const validDriven = ({ handbrake, powertrain }: DrivenState): boolean => {
+  if (typeof handbrake !== 'boolean' || !powertrain) {
+    return typeof handbrake === 'boolean';
+  }
+  const { running, starterHeld = 0, gear, low, shifting, slipLeft, pullingAway, engagement } = powertrain;
+  return (
+    [running, low, pullingAway].every((flag) => typeof flag === 'boolean') &&
+    [starterHeld, shifting, slipLeft, engagement].every(Number.isFinite) &&
+    Number.isInteger(gear)
+  );
+};
 
 /**
  * A build as it is saved. A build from a blueprint leaves its sites to the blueprint, and one that still equals what
@@ -176,6 +225,12 @@ export type SavedVehiclesState = Omit<VehicleInstancesState, 'instances'> & {
 };
 export type VehicleInstance = VehicleBuild<Item>;
 
+/** A value with no write path by type, which a screen that only reads a build is given. */
+export type ReadonlyView<T> = T extends string | number | boolean | undefined
+  ? T
+  : { readonly [K in keyof T]: ReadonlyView<T[K]> };
+export type VehicleView = ReadonlyView<VehicleInstance>;
+
 export const copyVehiclePlacement = ({
   id,
   at,
@@ -186,6 +241,7 @@ export const copyVehiclePlacement = ({
   behind,
   drive,
   openings,
+  fillers,
   wayIn,
 }: VehiclePlacement): VehiclePlacement => ({
   id,
@@ -200,6 +256,7 @@ export const copyVehiclePlacement = ({
           Object.entries(openings).map(([port, closures]) => [port, closures === null ? null : [...closures]]),
         ),
       }),
+  ...(fillers === undefined ? {} : { fillers: { ...fillers } }),
   ...(wayIn === undefined ? {} : { wayIn: wayIn.map((step) => ({ ...step })) }),
   ...(drive === undefined ? {} : { drive: { ...drive } }),
   ...(service === undefined
@@ -255,29 +312,33 @@ const validPlacement = (value: VehiclePlacement, ids: Set<string>): boolean =>
   Object.entries(value.openings ?? {}).every(
     ([port, closures]) => Boolean(port) && (closures === null || (closures.length > 0 && closures.every(Boolean))),
   ) &&
+  Object.entries(value.fillers ?? {}).every(([port, tank]) => Boolean(port) && (tank === null || Boolean(tank))) &&
   (value.wayIn ?? []).every(({ owner, opening }) => Boolean(owner) && Boolean(opening)) &&
   validService(value.service);
 
 /**
  * What a site is wired to, which is the site's own and not the work's: a refit keeps it, so a panel taken off and put
- * back shuts its openings again.
+ * back shuts its openings and fills its tank again.
  */
 export const siteWiring = ({
   behind,
   drive,
   openings,
+  fillers,
   wayIn,
-}: VehiclePlacement): Pick<VehiclePlacement, 'behind' | 'drive' | 'openings' | 'wayIn'> => ({
+}: VehiclePlacement): Pick<VehiclePlacement, 'behind' | 'drive' | 'openings' | 'fillers' | 'wayIn'> => ({
   ...(behind === undefined ? {} : { behind }),
   ...(drive === undefined ? {} : { drive }),
   ...(openings === undefined ? {} : { openings }),
+  ...(fillers === undefined ? {} : { fillers }),
   ...(wayIn === undefined ? {} : { wayIn }),
 });
 
 /** The fittings a site's own fields name, which must be sites of its build. */
-const namedSites = ({ behind, openings, wayIn }: VehiclePlacement): readonly string[] => [
+const namedSites = ({ behind, openings, fillers, wayIn }: VehiclePlacement): readonly string[] => [
   ...(behind === undefined ? [] : [behind]),
   ...Object.values(openings ?? {}).flatMap((closures) => closures ?? []),
+  ...Object.values(fillers ?? {}).flatMap((tank) => tank ?? []),
   ...(wayIn ?? []).map(({ owner }) => owner),
 ];
 
@@ -315,7 +376,11 @@ const assertSwings = (
 };
 
 /** A saved record holds what its form calls for, which the checks on a whole state then read. */
-const assertSavedForm = ({ blueprint, factory, sites, fittings }: SavedVehicle): void => {
+const assertSavedForm = ({ blueprint, factory, sites, fittings, work }: SavedVehicle): void => {
+  // A build holding a job is changed, so it is never one a load builds again.
+  if (work && !fittings) {
+    throw new Error('Invalid saved vehicle form');
+  }
   const whole =
     blueprint === undefined
       ? factory === undefined && sites !== undefined && fittings !== undefined
@@ -354,7 +419,8 @@ export const assertVehicleState = (state: VehicleInstancesState | SavedVehiclesS
       vehicle.origin.length !== 3 ||
       vehicle.origin.some((v) => !Number.isFinite(v)) ||
       !['n', 'e', 's', 'w'].includes(vehicle.facing) ||
-      (vehicle.pose !== undefined && !isRigidPose(vehicle.pose))
+      (vehicle.pose !== undefined && !isRigidPose(vehicle.pose)) ||
+      (vehicle.driven !== undefined && !validDriven(vehicle.driven))
     ) {
       throw new Error('Invalid vehicle identity or pose');
     }
@@ -379,12 +445,16 @@ const assertBuildPlacements = ({ sites, fittings }: Pick<SavedVehicle, 'sites' |
   }
 };
 
-export const assertSavedVehicleState = (state: SavedVehiclesState): void => {
-  for (const { vehicle } of state.instances) {
+/** `movingId` is the build a save's motion record names, which must be the one moving build the save holds. */
+export const assertSavedVehicleState = (state: SavedVehiclesState, movingId?: number): void => {
+  for (const { id, vehicle } of state.instances) {
     assertSavedForm(vehicle);
-    if (vehicle.moving) {
-      throw new Error('A moving vehicle cannot be saved');
+    if (vehicle.moving && id !== movingId) {
+      throw new Error('A moving vehicle cannot be saved without its motion');
     }
+  }
+  if (movingId !== undefined && !state.instances.some(({ id, vehicle }) => id === movingId && vehicle.moving)) {
+    throw new Error('The saved motion names no moving vehicle');
   }
   assertVehicleState(state);
 };
@@ -415,8 +485,43 @@ const sameFields = (live: Record<string, unknown>, kept: Record<string, unknown>
   );
 };
 
+/** Whether a job on the build is taking out the part at `fittingId`, which stays fitted until the job ends. */
+export const underRemoval = (vehicle: Pick<VehicleInstance, 'work'> | undefined, fittingId: string): boolean => {
+  const job = vehicle?.work?.work;
+  return (
+    job?.kind === 'partService' &&
+    job.operation === 'remove' &&
+    job.site.kind === 'vehicle' &&
+    job.site.target.id === fittingId
+  );
+};
+
+/**
+ * Whether the job a build holds is one it can hold: part work on a site it has, or on the add-on its placement names,
+ * for a part and time that site takes; a removal's part is still fitted there.
+ */
+export const holdsOwnJob = (registry: Registry, { sites, fittings, work }: VehicleBuild<ItemState>): boolean => {
+  const job = work?.work;
+  if (!(job?.kind === 'partService' && job.site.kind === 'vehicle')) {
+    return false;
+  }
+  const { target } = job.site;
+  const part = registry.items.get(job.part)?.vehicle;
+  const site = sites.find(({ id }) => id === target.id);
+  const service = site?.service ?? part?.service;
+  if (!(part && service && part.mount === service.mount && job.duration === service.timeGameMinutes)) {
+    return false;
+  }
+  if (site?.service ? !sameVehiclePlacement(site, target) : !part.addon) {
+    return false;
+  }
+  const fitted = fittings.find(({ id }) => id === target.id);
+  return job.operation === 'fit' || (fitted?.item.type === job.part && sameVehiclePlacement(fitted, target));
+};
+
 /** A plain copy of a build, its items settled to `foodAt` when given. */
 const copyBuild = (vehicle: VehicleInstance, foodAt?: number): VehicleBuild<ItemState> => ({
+  ...(vehicle.work && { work: snapshotItem(vehicle.work, foodAt) as ItemState }),
   ...(vehicle.blueprint === undefined ? {} : { blueprint: vehicle.blueprint }),
   placementKey: vehicle.placementKey,
   origin: [...vehicle.origin],
@@ -551,6 +656,7 @@ export class VehicleInstances {
   /** The factory self of each build that has one, by build id. */
   private readonly factories = new Map<number, KeptFactory>();
   private readonly carries = new Map<number, CarriedVehicle>();
+  private readonly drives = new Map<number, DrivenState>();
   /** The builds that stopped, or were put back where they are placed, and have not come to stand yet. */
   private readonly waiting = new Set<number>();
   /**
@@ -637,6 +743,19 @@ export class VehicleInstances {
     this.changed(id);
   }
 
+  /** What build `id` keeps of having been driven; undefined while nobody has. */
+  driven(id: number): DrivenState | undefined {
+    return this.drives.get(id);
+  }
+
+  /** Keeps the driving state of build `id`. It changes nothing derived from the build, so `revision` stays. */
+  keepDriven(id: number, state: DrivenState): void {
+    if (!this.store.get(id)) {
+      throw new Error(`Unknown vehicle ${id}`);
+    }
+    this.drives.set(id, copyDriven(state));
+  }
+
   /**
    * Records that kit came into, left or changed in a stowage slot of the fitted part `part`, if a build holds it. Kit
    * blocks and is picked with its build, but a part's pockets are the inventory's to change in place, so the inventory
@@ -694,6 +813,17 @@ export class VehicleInstances {
     }
     this.changed(id);
     return id;
+  }
+
+  /** Puts a part job's work item on build `id`, or takes it off. */
+  hostWork(id: number, work: Item | undefined): void {
+    const vehicle = this.store.get(id);
+    if (!vehicle) {
+      throw new Error(`Unknown vehicle ${id}`);
+    }
+    const { work: _held, ...build } = vehicle;
+    this.store.replace(id, { ...build, ...(work && { work }) });
+    this.changed(id);
   }
 
   /** Replaces one validated build without disturbing other instance identities or projections. */
@@ -817,6 +947,10 @@ export class VehicleInstances {
    * vehicle. This holds for every build, whatever it started from. Its id is never reused, because the store's next
    * id only rises, and part state seeded from an assembly id (ADR 0011) must not pass to a later build. Its placement
    * key is kept, so registering the placement again does not rebuild it.
+   *
+   * A part job ends with its build. A caller that destroys a build outright must first put a held spare down where the
+   * build stood, since nothing else holds it (#2301); `Inventory.vehicleTransfer` refuses to take the last part out
+   * from under one.
    */
   end(id: number): void {
     const vehicle = this.store.get(id);
@@ -827,6 +961,7 @@ export class VehicleInstances {
     this.swings.delete(id);
     this.factories.delete(id);
     this.carries.delete(id);
+    this.drives.delete(id);
     this.waiting.delete(id);
     this.changed(id);
   }
@@ -912,23 +1047,34 @@ export class VehicleInstances {
     if (kept && still && sameValue(vehicle, kept.build)) {
       return record;
     }
-    return { ...record, fittings: copyBuild(vehicle, foodAt).fittings };
+    const { fittings, work } = copyBuild(vehicle, foodAt);
+    return { ...record, fittings, ...(work && { work }) };
   }
 
   private carryState(id: number): CarryState {
     const carried = this.carries.get(id);
-    return carried ? { pose: copyPose(carried.pose), ...(carried.moving && { moving: true }) } : {};
+    const driven = this.drives.get(id);
+    return {
+      ...(carried && { pose: copyPose(carried.pose), ...(carried.moving && { moving: true }) }),
+      ...(driven && { driven: copyDriven(driven) }),
+    };
   }
 
   restoreState(registry: Registry, state: VehicleInstancesState): void {
     assertVehicleState(state);
     const carries = new Map<number, CarriedVehicle>();
-    const entries = state.instances.map(({ id, vehicle: { pose, moving, ...vehicle } }): [number, VehicleInstance] => {
+    const drives = new Map<number, DrivenState>();
+    const entries = state.instances.map(({ id, vehicle: saved }): [number, VehicleInstance] => {
+      const { pose, moving, driven, work, ...vehicle } = saved;
+      if (driven) {
+        drives.set(id, copyDriven(driven));
+      }
       if (pose) {
         carries.set(id, { pose: copyPose(pose), moving: moving === true });
       }
       const build = {
         ...vehicle,
+        ...(work && { work: restoreItem(registry, work) }),
         origin: [...vehicle.origin] as Vec3,
         sites: vehicle.sites.map(copyVehiclePlacement),
         fittings: vehicle.fittings.map((fitting) => copyVehicleFitting(fitting, restoreItem(registry, fitting.item))),
@@ -942,6 +1088,10 @@ export class VehicleInstances {
     this.carries.clear();
     for (const [id, carried] of carries) {
       this.carries.set(id, carried);
+    }
+    this.drives.clear();
+    for (const [id, driven] of drives) {
+      this.drives.set(id, driven);
     }
     this.waiting.clear();
     for (const id of state.unsettled) {

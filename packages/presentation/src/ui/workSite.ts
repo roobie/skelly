@@ -1,5 +1,6 @@
 import type { ReplayActionPayload } from '@skelly/engine/input';
 import type { ConditionBand, Item } from '@skelly/engine/inventory';
+import type { BlockEntity } from '@skelly/engine/world';
 import type { Triple } from '../render/slotSockets.ts';
 import type { CraftRow } from './craftReadout.ts';
 
@@ -25,13 +26,16 @@ export interface SiteFault {
 }
 
 /**
- * What a Work on review is pinned to, a piece or another worked model. The screen reads only its identity and the job
- * it holds; whatever else a kind of model is, its producer knows.
+ * What a Work on review is pinned to: a piece or another worked model, saying which, so no other model's number reaches
+ * a piece lookup. The screen reads only its identity and the job it holds; whatever else a kind of model is, its
+ * producer knows.
  */
-export interface WorkTarget {
-  readonly uid: number;
-  readonly work?: Item | undefined;
-}
+export type WorkTarget =
+  | { readonly kind: 'piece'; readonly id: number; readonly piece: BlockEntity; readonly work?: Item | undefined }
+  | { readonly kind: 'vehicle'; readonly id: number; readonly work?: Item | undefined };
+
+/** Tells targets apart across kinds, whose numbers are each their own. */
+export const workTargetKey = ({ kind, id }: WorkTarget): string => (kind === 'piece' ? String(id) : `${kind}:${id}`);
 
 /**
  * One site of a worked model as the Work on screen lists, picks and services it. A producer per kind of model fills it,
@@ -50,7 +54,9 @@ export interface WorkSite {
     readonly itemUid?: number;
   };
   readonly fault?: SiteFault;
-  /** A filled site's one remove, or an empty site's fit per spare in reach; none where the site offers no work. */
+  /** Lists a site that offers no work now with those that do, and numbers it on the model. */
+  readonly kept?: boolean;
+  /** What the player can do at the site; none where it offers no work. */
   readonly services: readonly SiteService[];
 }
 
@@ -64,3 +70,17 @@ export interface WorkSiteProducer {
   /** What the target's sites show beyond the screen's own choices, so a change to it redraws the review. */
   readonly drawState: (target: WorkTarget) => unknown;
 }
+
+/**
+ * One producer for several kinds of model, each target served by the first that serves it. A target none serves has no
+ * name, sites or state of theirs: the screen reviews it whole and still asks what redraws it.
+ */
+export const eitherSites = (...producers: readonly WorkSiteProducer[]): WorkSiteProducer => {
+  const serving = (target: WorkTarget) => producers.find((producer) => producer.serves(target));
+  return {
+    serves: (target) => serving(target) !== undefined,
+    name: (target) => serving(target)?.name(target) ?? '',
+    sites: (target) => serving(target)?.sites(target) ?? [],
+    drawState: (target) => serving(target)?.drawState(target),
+  };
+};

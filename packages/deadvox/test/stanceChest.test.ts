@@ -223,7 +223,7 @@ describe('the player sounds from the stance-aware chest', () => {
       if (!open.session.playPlayerSound(noisy.id)) {
         throw new Error(`The fixture sound ${noisy.id} was not admitted`);
       }
-      return open.session.playerAudio.vocalNoise!.pos[1];
+      return open.session.playerAudio.noises.at(-1)!.pos[1];
     };
     const standing = noiseHeight();
     expect(standing).toBe(open.bodyChest());

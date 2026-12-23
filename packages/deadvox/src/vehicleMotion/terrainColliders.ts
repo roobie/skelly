@@ -22,8 +22,6 @@ type Collider = ReturnType<MotionWorld['createCollider']>;
  * into new ground more finely; but every ramp piece reads the columns the ramp surface reaches around it, so a smaller
  * one also reads more of its neighbours' ground over again. As wide as that reach, an edit dirties a piece and at most
  * its neighbours.
- *
- * @internal Exported for tests, which edit on tile lines.
  */
 export const TILE_BLOCKS = MESH_REACH;
 
@@ -51,7 +49,7 @@ export const WORK_PER_STEP = 35;
 
 /**
  * How many exposed cells, and how many ramp cells, cost as much as reading a piece's blocks. A ramp cell costs its
- * share of the ramp field and two convex hulls.
+ * share of the ramp field and its triangles.
  */
 const CELLS_PER_WORK = 32;
 const RAMPS_PER_WORK = 8;
@@ -76,6 +74,9 @@ export const workOf = (patch: TerrainPatch): number => {
  * built from (edit), or the world was set up or changed under the car (other).
  */
 export type RebuildCause = 'travel' | 'edit' | 'other';
+
+/** How far the terrain colliders reach around a car, which they follow piece by piece. */
+export const DEFAULT_REACH: PatchReach = { halfMetres: 12, belowMetres: 6, aboveMetres: 8 };
 
 /** What the colliders are built for: the window around the car. */
 export interface TerrainSpec {
@@ -116,7 +117,7 @@ const tileAt = (source: TerrainSource, { x, y, z }: WindowCentre): [number, numb
   tileOf(Math.floor(z / source.blockSize)),
 ];
 
-/** The pieces a window around `centre` needs, as a box of tile coordinates. @internal Exported for tests. */
+/** The pieces a window around `centre` needs, as a box of tile coordinates. */
 export const windowRange = (source: TerrainSource, centre: WindowCentre, reach: PatchReach): BlockWindow => {
   const s = source.blockSize;
   const half = Math.ceil(reach.halfMetres / s);
@@ -151,7 +152,7 @@ export const windowTiles = (source: TerrainSource, range: BlockWindow): BlockWin
   return boxes;
 };
 
-/** A piece's identity, from its box. @internal Exported for tests. */
+/** A piece's identity, from its box. */
 export const pieceKey = ({ min, max }: BlockWindow): string => `${min.join()}:${max.join()}`;
 
 interface Piece {
@@ -209,12 +210,12 @@ const tilesAway = ({ min, max }: BlockWindow, car: readonly [number, number, num
 /**
  * The terrain colliders around a car, kept as pieces of a fixed grid of tiles so a move or an edit replaces only the
  * pieces it touches. Every piece's voxel cells live in one voxel collider, which Rapier updates cell by cell, so no
- * face between two pieces counts as open ground; a piece's ramp prisms are colliders of its own. A
+ * face between two pieces counts as open ground; a piece's slopes are a mesh of its own. A
  * piece is a function of the world alone, so once every piece is built the colliders equal a fresh build of the same
  * window whatever order the changes came in. A piece an edit made stale stands until its replacement is built.
  */
 export class TerrainColliders {
-  private readonly api: Pick<RapierApi, 'ColliderDesc'>;
+  private readonly api: Pick<RapierApi, 'ColliderDesc' | 'TriMeshFlags'>;
   private readonly world: MotionWorld;
   private readonly source: TerrainSource;
   /** Told how far each update has got. */
@@ -233,7 +234,12 @@ export class TerrainColliders {
   private changes = 0;
 
   /** Starts empty, or takes back `saved` from a `world` restored from the snapshot taken with it. */
-  constructor(api: Pick<RapierApi, 'ColliderDesc'>, world: MotionWorld, source: TerrainSource, saved?: TerrainState) {
+  constructor(
+    api: Pick<RapierApi, 'ColliderDesc' | 'TriMeshFlags'>,
+    world: MotionWorld,
+    source: TerrainSource,
+    saved?: TerrainState,
+  ) {
     this.api = api;
     this.world = world;
     this.source = source;

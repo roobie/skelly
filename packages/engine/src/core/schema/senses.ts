@@ -27,8 +27,8 @@ export const SenseSchema = strictObject({
     sprintingStepMetres: Positive,
     hardLandingMetres: Positive,
   }),
-  /** How long a player vocal noise stays audible to actors after it is emitted. */
-  vocalNoiseLifetimeSimSeconds: PositiveSimSeconds,
+  /** How long a noise stays audible to actors after it is emitted. */
+  noiseLifetimeSimSeconds: PositiveSimSeconds,
   /**
    * The actor voice-pitch law (`packages/deadvox/DESIGN.md`, "Audio"), as multiples of the old law's pitch √(reference height ÷ body
    * height) at the smallest pooled body. One law covers the whole figure pool, so it lives here, not on an actor type.

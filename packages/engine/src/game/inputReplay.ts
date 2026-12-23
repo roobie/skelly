@@ -9,13 +9,14 @@ import {
   type SaveWorldOptions,
 } from '../core/saveFormat.ts';
 import type { SaveSnapshot } from '../core/saveState.ts';
+import { PHYSICS_RATE } from '../core/time.ts';
+import type { DriveKeys } from './driverControls.ts';
 import type { MoveIntent } from './player.ts';
 import { QUICKBAR_SLOTS } from './quickbar.ts';
 import { isReplayActionPayload, REPLAY_PAYLOAD_KINDS, type ReplayActionPayload } from './replayCommands.ts';
-import { PHYSICS_RATE } from './session.ts';
 
 // Recordings from older schemas don't resolve identically.
-export const INPUT_REPLAY_SCHEMA_VERSION = 27;
+export const INPUT_REPLAY_SCHEMA_VERSION = 29;
 
 export const withReplayExportGuard = <T>(hasOverrides: boolean, exportReplay: () => T): T => {
   if (hasOverrides) {
@@ -82,8 +83,21 @@ const FRAME_FLAGS = {
   leanLeft: 1 << 10,
   leanRight: 1 << 11,
   freeLooking: 1 << 12,
-  useOffHeld: 1 << 13,
+  driveThrottle: 1 << 13,
+  driveBrake: 1 << 14,
+  driveLeft: 1 << 15,
+  driveRight: 1 << 16,
+  driveStarter: 1 << 17,
+  useOffHeld: 1 << 18,
 } as const;
+
+const DRIVE_FLAGS = [
+  ['throttle', FRAME_FLAGS.driveThrottle],
+  ['brake', FRAME_FLAGS.driveBrake],
+  ['left', FRAME_FLAGS.driveLeft],
+  ['right', FRAME_FLAGS.driveRight],
+  ['starter', FRAME_FLAGS.driveStarter],
+] as const satisfies readonly (readonly [keyof DriveKeys, number])[];
 
 export interface ReplayControlSample {
   readonly active: boolean;
@@ -98,6 +112,7 @@ export interface ReplayControlSample {
   readonly headYaw?: number;
   readonly headPitch?: number;
   readonly freeLooking?: boolean;
+  readonly drive?: DriveKeys;
 }
 
 export interface ReplayAction {
@@ -301,6 +316,11 @@ const flagOf = (sample: Omit<ReplayControlSample, 'compression'>): number => {
     leanRight: (intent.lean ?? 0) > 0,
     freeLooking: sample.freeLooking,
     useOffHeld: intent.useOffHeld,
+    driveThrottle: sample.drive?.throttle,
+    driveBrake: sample.drive?.brake,
+    driveLeft: sample.drive?.left,
+    driveRight: sample.drive?.right,
+    driveStarter: sample.drive?.starter,
   };
   return (Object.keys(set) as (keyof typeof FRAME_FLAGS)[]).reduce(
     (flags, name) => (set[name] ? flags | FRAME_FLAGS[name] : flags),
@@ -336,6 +356,13 @@ export const sampleFromReplayFrame = (frame: ReplayFrame): ReplayControlSample =
     headYaw: frame[6],
     headPitch: frame[7],
     freeLooking: Boolean(flags & FRAME_FLAGS.freeLooking),
+    ...(DRIVE_FLAGS.some(([, flag]) => flags & flag)
+      ? {
+          drive: Object.fromEntries(
+            DRIVE_FLAGS.map(([key, flag]) => [key, Boolean(flags & flag)]),
+          ) as unknown as DriveKeys,
+        }
+      : {}),
   };
 };
 
@@ -361,7 +388,7 @@ export class InputReplayRecorder {
   private readonly yawPitch: Float64Array;
   private readonly compression: Float64Array;
   private readonly movement: Int8Array;
-  private readonly flags: Uint16Array;
+  private readonly flags: Uint32Array;
   private readonly bufferTicks: number;
   readonly ticksPerWindow: number;
   readonly columnChangeEventLimit: number;
@@ -428,7 +455,7 @@ export class InputReplayRecorder {
     this.yawPitch = new Float64Array(this.bufferTicks * 4);
     this.compression = new Float64Array(this.bufferTicks);
     this.movement = new Int8Array(this.bufferTicks * 2);
-    this.flags = new Uint16Array(this.bufferTicks);
+    this.flags = new Uint32Array(this.bufferTicks);
     if (generatedColumns.length > INPUT_REPLAY_MAX_GENERATED_COLUMNS) {
       throw new Error('Input replay has too many initially generated columns');
     }

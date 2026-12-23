@@ -49,7 +49,7 @@ const senseTuning = {
   prone: registry.senses.get('player')!.prone,
   wall: soundTuning,
   footsteps: registry.senses.get('player')!.footsteps,
-  vocalNoiseLifetimeSimSeconds: registry.senses.get('player')!.vocalNoiseLifetimeSimSeconds,
+  noiseLifetimeSimSeconds: registry.senses.get('player')!.noiseLifetimeSimSeconds,
   actorVoice: registry.senses.get('player')!.actorVoice,
   light: {
     playerDaySightScale: 0,
@@ -341,7 +341,7 @@ describe('passable but opaque vegetation', () => {
     expect(rustleEvent).toBeDefined();
     const rustleSound = registry.sounds.get(rustleEvent!);
     expect(rustleSound?.noise.enabled).toBe(true);
-    expect(session.playerAudio.vocalNoise?.radiusMetres).toBe(rustleSound?.noise.radiusMetres);
+    expect(session.playerAudio.noises.at(-1)?.radiusMetres).toBe(rustleSound?.noise.radiusMetres);
   });
 
   it('admits paired rustle and hearing when a real session falls vertically through leaves without horizontal input', () => {

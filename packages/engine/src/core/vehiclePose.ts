@@ -126,6 +126,27 @@ const bodyMove = ({ position, rotation: { x, y, z, w } }: BodyPose): RigidPose =
 export const carriedPose = (parked: ParkedPlacement, body: BodyPose): RigidPose =>
   composePoses(bodyMove(body), invertPose(parkedPose(parked)));
 
+/** The body pose that carries a build parked at `parked` by `carried`: the undoing of `carriedPose`. */
+export const bodyPoseOf = (parked: ParkedPlacement, carried: RigidPose): BodyPose => {
+  const {
+    rotation: [m00, m01, m02, m10, m11, m12, m20, m21, m22],
+    translation: [x, y, z],
+  } = composePoses(carried, parkedPose(parked));
+  // Worked from the largest of the four, so no part is divided by one near zero.
+  const squared = [1 + m00 - m11 - m22, 1 - m00 + m11 - m22, 1 - m00 - m11 + m22, 1 + m00 + m11 + m22];
+  const largest = squared.indexOf(Math.max(...squared));
+  const root = Math.sqrt(squared[largest]!) * 2;
+  const quarter = root / 4;
+  const rows = [
+    [quarter, (m01 + m10) / root, (m02 + m20) / root, (m21 - m12) / root],
+    [(m01 + m10) / root, quarter, (m12 + m21) / root, (m02 - m20) / root],
+    [(m02 + m20) / root, (m12 + m21) / root, quarter, (m10 - m01) / root],
+    [(m21 - m12) / root, (m02 - m20) / root, (m10 - m01) / root, quarter],
+  ];
+  const [qx, qy, qz, qw] = rows[largest] as [number, number, number, number];
+  return { position: { x, y, z }, rotation: { x: qx, y: qy, z: qz, w: qw } };
+};
+
 /**
  * A motion at `clock` as one rigid move, read off where it carries the origin and the unit axes. `posePoint` stays the
  * one definition of how stages compose, so this cannot drift from what content tools and validation pose.

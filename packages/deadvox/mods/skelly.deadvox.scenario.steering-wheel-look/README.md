@@ -7,7 +7,7 @@ read_if:
 
 Open the [classic 4×4](/?start-mod=skelly.deadvox.scenario.steering-wheel-look#{debug:true,radius:32,exposure:2,drive:wheel})
 or the [cargo truck](/?start-mod=skelly.deadvox.scenario.steering-wheel-look#{debug:true,radius:32,exposure:2,at:[-6,4.5],drive:wheel}).
-`drive:wheel` aims the seat view at the steering column and hides the wireframe.
+`drive:wheel` aims the seat view at the steering column.
 See `packages/deadvox/src/debug/driveSpike/driveCamera.ts`, `DriveCamera.showWheel`.
 The links also lift the exposure so the dark spokes stand out inside the cab.
 

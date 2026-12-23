@@ -188,6 +188,9 @@
       "fittings": [
         {
           "at": [0, 0, 0],
+          "fillers": {
+            "filler": "fuel_tank"
+          },
           "finish": "paint-silver",
           "id": "shell",
           "openings": {
@@ -507,6 +510,7 @@
           "service": {
             "mount": "hub_5x112",
             "qualities": {
+              "jacking": 1,
               "wrenching": 1
             },
             "timeGameMinutes": 4
@@ -528,6 +532,7 @@
           "service": {
             "mount": "hub_5x112",
             "qualities": {
+              "jacking": 1,
               "wrenching": 1
             },
             "timeGameMinutes": 4
@@ -580,6 +585,7 @@
           "service": {
             "mount": "hub_5x112",
             "qualities": {
+              "jacking": 1,
               "wrenching": 1
             },
             "timeGameMinutes": 4
@@ -601,6 +607,7 @@
           "service": {
             "mount": "hub_5x112",
             "qualities": {
+              "jacking": 1,
               "wrenching": 1
             },
             "timeGameMinutes": 4

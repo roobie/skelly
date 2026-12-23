@@ -20,6 +20,7 @@ export default packManifest({
     'skelly.body',
     'skelly.crafting',
     'skelly.electronics',
+    'skelly.fuel',
     'skelly.inventory',
     'skelly.light-sources',
     'skelly.materials',

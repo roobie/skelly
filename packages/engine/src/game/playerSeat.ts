@@ -4,7 +4,7 @@ import type { Vec3 } from '../core/coords.ts';
 import { hullOf, type Point2, reachesInto } from '../core/passageClearance.ts';
 import { type Body, bodyOverlapsTerrain, bodyOverlapsVehicles, vehicleBears } from '../core/physics.ts';
 import { type RayAt, raycast, type SolidAt } from '../core/raycast.ts';
-import type { VehicleInstances } from '../core/vehicleInstances.ts';
+import { underRemoval, type VehicleInstances } from '../core/vehicleInstances.ts';
 import { applyPose } from '../core/vehiclePose.ts';
 import { buildFramePose, livePartBoxes } from '../core/vehicleProjection.ts';
 import { openingBlocked, openingStanding, type SeatRoute, seatRoute } from '../core/vehicleRoute.ts';
@@ -15,7 +15,11 @@ import type { EntryRefusal, RouteRefusal } from './seatAdmission.ts';
 /** Why a body did or did not take a build's seat; one already seated takes no other seat without getting out. */
 export type SitOutcome = 'seated' | 'noSeat' | 'alreadySeated' | EntryRefusal;
 /** Why a seated body did or did not get out. */
-export type LeaveOutcome = 'left' | 'noRoom' | RouteRefusal;
+export type LeaveOutcome = 'left' | 'noRoom' | 'stillMoving' | RouteRefusal;
+/** Why a seated body cannot move to another seat, reach aside. */
+export type MoveRefusal = 'noSeat' | 'alreadySeated' | 'stillMoving' | 'inWork';
+/** Why a seated body did or did not move to another seat. */
+export type MoveOutcome = 'moved' | MoveRefusal;
 /** Whether the door by a seat began to open or shut, the seat has none, or why it was refused. */
 export type DoorOutcome = 'operating' | 'noDoor' | { readonly refusal: string };
 
@@ -153,6 +157,11 @@ export class PlayerSeat {
     return this.seat;
   }
 
+  /** Where the occupied seat is in its build's frame, as the build stands; undefined on foot. */
+  get occupiedPlace(): SeatPlace | undefined {
+    return this.seat && this.placeOf(this.seat);
+  }
+
   /** Build `vehicleId`'s driver's seat as it stands; undefined for a build with none, and for an unknown one. */
   driverSeat(vehicleId: number): SeatPlace | undefined {
     const { registry, vehicles } = this.options;
@@ -181,7 +190,9 @@ export class PlayerSeat {
     if (!seat) {
       return 'noSeat';
     }
-    return this.seatAt({ vehicleId, fittingId: seat.fittingId }, seat, body);
+    return underRemoval(this.options.vehicles.get(vehicleId), seat.fittingId)
+      ? 'inWork'
+      : this.seatAt({ vehicleId, fittingId: seat.fittingId }, seat, body);
   }
 
   /**
@@ -205,6 +216,9 @@ export class PlayerSeat {
    * acts on.
    */
   entryRefusal(vehicleId: number, fittingId: string, body: Body): EntryRefusal | 'noSeat' | undefined {
+    if (underRemoval(this.options.vehicles.get(vehicleId), fittingId)) {
+      return 'inWork';
+    }
     const route = this.routeTo({ vehicleId, fittingId });
     if (typeof route === 'string') {
       return route;
@@ -251,6 +265,9 @@ export class PlayerSeat {
       this.end();
       return 'left';
     }
+    if (this.moving(seat.vehicleId)) {
+      return 'stillMoving';
+    }
     const { outcome } = this.wayOut(body, seat, at);
     if (typeof outcome === 'string') {
       return outcome;
@@ -264,6 +281,42 @@ export class PlayerSeat {
     body.onGround = false;
     this.end();
     return 'left';
+  }
+
+  /**
+   * Why the seated body cannot move from seat `from` of build `vehicleId`, which it must still occupy, to seat `to` of
+   * the same build, or undefined when it can. Reach is its caller's to judge. Only the driver's seat is held while the
+   * build moves, so a passenger in reach of it can get back to the brake.
+   */
+  moveRefusal(vehicleId: number, from: string, to: string): MoveRefusal | undefined {
+    const { seat } = this;
+    const at = seat && this.placeOf(seat);
+    const { registry, vehicles } = this.options;
+    const vehicle = vehicles.get(vehicleId);
+    if (!(at && vehicle && seat?.vehicleId === vehicleId && seat.fittingId === from)) {
+      return 'noSeat';
+    }
+    if (to === from) {
+      return 'alreadySeated';
+    }
+    if (!seatPlaceOf(registry, vehicle, to)) {
+      return 'noSeat';
+    }
+    if (underRemoval(vehicle, to)) {
+      return 'inWork';
+    }
+    return this.driverSeat(vehicleId)?.fittingId === from && this.moving(vehicleId) ? 'stillMoving' : undefined;
+  }
+
+  /** Moves the seated body from seat `from` to seat `to` of its build and places `body` there, if not refused. */
+  move(vehicleId: number, from: string, to: string, body: Body): MoveOutcome {
+    const refusal = this.moveRefusal(vehicleId, from, to);
+    if (refusal !== undefined) {
+      return refusal;
+    }
+    const at = seatPlaceOf(this.options.registry, this.options.vehicles.get(vehicleId)!, to)!;
+    this.seatAt({ vehicleId, fittingId: to }, at, body);
+    return 'moved';
   }
 
   /**
@@ -353,8 +406,8 @@ export class PlayerSeat {
   }
 
   /**
-   * The way a seated body gets out by: the driver's own while it can be used, otherwise the nearest other door of the
-   * cab that can. With none, the driver's own, whose reason the body is told.
+   * The way a seated body gets out by: the seat's own while it can be used, otherwise the nearest other door of the
+   * cab that can. With none, the seat's own, whose reason the body is told.
    */
   private wayOut(body: Body, seat: VehicleSeat, at: SeatPlace): WayOut {
     const own = this.tryWay(body, seat, at, seat.fittingId);
@@ -421,6 +474,14 @@ export class PlayerSeat {
             opens(vehicleId, closure),
         )
     );
+  }
+
+  /**
+   * The mark stays until the build rests, however slowly it rolls or while its driver holds the brake, so nobody
+   * leaves a car that can still roll away from them.
+   */
+  private moving(vehicleId: number): boolean {
+    return this.options.vehicles.carried(vehicleId)?.moving === true;
   }
 
   private placeOf(seat: VehicleSeat): SeatPlace | undefined {

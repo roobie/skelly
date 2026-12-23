@@ -65,8 +65,8 @@
       "elapsed": 1
     },
     "core/longAction.ts": {
-      "duration": 5,
-      "elapsed": 7,
+      "duration": 4,
+      "elapsed": 6,
       "strikeInterval": 1
     },
     "core/meleePose.ts": {
@@ -107,9 +107,6 @@
       "swayDuration": 1,
       "swayElapsed": 1,
       "time": 4
-    },
-    "core/saveState.ts": {
-      "expiresAt": 2
     },
     "core/scheduler.ts": {
       "time": 3

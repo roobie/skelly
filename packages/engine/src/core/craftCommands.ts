@@ -1,10 +1,18 @@
 // Craft intents revalidate live ownership; views never execute a previously displayed plan.
 import type { BlockEntity } from './blockEntities.ts';
 import { type CraftCharacter, dominantSide } from './character.ts';
-import { blockId, type RecipeDef, type Registry, repairTargetName } from './content.ts';
+import { blockId, type ItemDef, type RecipeDef, type Registry, repairTargetName } from './content.ts';
 import type { Vec3 } from './coords.ts';
 import { type ActionRefusal, coreLabel, coreMessage, coreRefusal, type Refusal, refusalText } from './coreText.ts';
-import { type CraftPreference, type CraftResult, type CraftSources, planCraft, requirementStatus } from './crafting.ts';
+import {
+  type CraftPreference,
+  type CraftRequirements,
+  type CraftResult,
+  type CraftSources,
+  planCraft,
+  requirementStatus,
+  toolSkillStatus,
+} from './crafting.ts';
 import { cellRepairRefusal, cellTakeApartRefusal, entityRepairRefusal, placementRefusal } from './craftWork.ts';
 import {
   type PieceDisassemblyPlan,
@@ -19,9 +27,13 @@ import { type ConditionBand, conditionBand, type Item, type PartServiceOperation
 import type { LiquidAmount, LiquidRecoveryChoices } from './liquids.ts';
 import {
   fittingSpares,
+  looseSpares,
   type PartServicePlan,
   type PartServiceRequest,
+  type PartServiceTarget,
+  type PartServiceWork,
   planPartService,
+  planVehiclePartService,
   type ServiceSlot,
   type SpareWhere,
   serviceSlot,
@@ -45,6 +57,18 @@ export const hasRepairTarget = (registry: Registry, reach: ReachSnapshot, recipe
   'item' in recipe.result &&
   reachableRepairTarget(reach, recipe.result.item, repairCeiling(registry, recipe)) !== undefined;
 
+const partServiceName = (registry: Registry, { operation, part, site }: PartServiceWork): string => {
+  const doing = coreLabel(registry, operation === 'fit' ? 'fittingPart' : 'removingPart', {
+    item: registry.items.get(part)!.name,
+  });
+  return site.kind === 'slot'
+    ? coreLabel(registry, 'servicingSlot', {
+        work: doing,
+        slot: housingBlueprint(registry, site.furniture)!.slots.find(({ id }) => id === site.slot)!.name,
+      })
+    : doing;
+};
+
 /** What a job makes or works on, as its Continue label and running caption name it. */
 export const jobName = (registry: Registry, work: NonNullable<Item['work']>): string => {
   switch (work.kind) {
@@ -59,12 +83,7 @@ export const jobName = (registry: Registry, work: NonNullable<Item['work']>): st
     case 'cellDisassembly':
       return registry.blocks[registry.blockIds.get(work.block)!]!.name;
     case 'partService':
-      return coreLabel(registry, 'servicingSlot', {
-        work: coreLabel(registry, work.operation === 'fit' ? 'fittingPart' : 'removingPart', {
-          item: registry.items.get(work.part)!.name,
-        }),
-        slot: housingBlueprint(registry, work.site.furniture)!.slots.find(({ id }) => id === work.site.slot)!.name,
-      });
+      return partServiceName(registry, work);
     default:
       throw new Error('Unknown work kind');
   }
@@ -96,8 +115,9 @@ export interface WorkOption {
   duration?: number;
 }
 
-/** One remove or fit a housing slot offers now, with what it needs and why it can't start. */
+/** One remove or fit a housing slot or vehicle site offers now, with what it needs and why it can't start. */
 export interface PartServiceOption {
+  /** The slot's id, or the vehicle site's. */
   slot: string;
   operation: PartServiceOperation;
   /** The part leaving the slot, or the type going in; a fit's condition is its spare's. */
@@ -144,6 +164,12 @@ export interface CellRepairProjection {
   targetName: string | undefined;
   requirements: ReturnType<typeof requirementStatus> | undefined;
   refusal: ActionRefusal | undefined;
+}
+
+/** A service as asked about, with the plan its Start begins. */
+interface PlannedService {
+  plan: PartServicePlan;
+  option: PartServiceOption;
 }
 
 export class CraftCommands {
@@ -559,6 +585,42 @@ export class CraftCommands {
       });
     });
   }
+  /**
+   * The fits a vehicle's vacant site offers from the loose parts in reach: one for each part of its mount, and near
+   * misses, which do the same job on another mount and say why they don't go on, one for each type.
+   */
+  vehicleFitOptions(target: Extract<PartServiceTarget, { kind: 'vehicle' }>): {
+    fits: PartServiceOption[];
+    nearMisses: PartServiceOption[];
+  } {
+    const { registry, vehicles } = this.inventory;
+    const mount = vehicles.get(target.vehicleId)?.sites.find(({ id }) => id === target.site.id)?.service?.mount;
+    if (mount === undefined) {
+      return { fits: [], nearMisses: [] };
+    }
+    const snapshot = this.reach();
+    const spares = (takes: (part: NonNullable<ItemDef['vehicle']>) => boolean) =>
+      looseSpares(
+        snapshot,
+        ({ type }) => {
+          const part = registry.items.get(type)?.vehicle;
+          return part !== undefined && takes(part);
+        },
+        (item) => !this.inventory.fittingSourceRefusal(item),
+      );
+    const job = registry.vehicleMounts.get(mount)?.capability;
+    // Everything that holds something up is structure, so one part of it is no likelier to be meant than another.
+    const near =
+      job === undefined || job === 'structure'
+        ? []
+        : spares((part) => part.mount !== undefined && part.mount !== mount && part.capabilities.includes(job));
+    const options = (items: readonly Item[]) =>
+      items.map(({ uid }) => this.vehiclePlan(target, { target, operation: 'fit', itemUid: uid })!.option);
+    return {
+      fits: options(spares((part) => part.mount === mount)),
+      nearMisses: options(near.filter(({ type }, index) => near.findIndex((item) => item.type === type) === index)),
+    };
+  }
   /** The one service a request names, judged live; a fit's request names its spare. */
   previewPartService(request: PartServiceRequest): PartServiceOption | undefined {
     return this.servicePlan(request)?.option;
@@ -570,9 +632,16 @@ export class CraftCommands {
     }
     return planned.option.refusal ?? this.sim.actions.beginCraft(planned.plan);
   }
-  private servicePlan(request: PartServiceRequest): { plan: PartServicePlan; option: PartServiceOption } | undefined {
-    const entity = this.inventory.entities.byUid(request.target.entityUid);
-    const slot = entity && serviceSlot(this.inventory.registry, entity.type, request.target.slot);
+  private servicePlan(request: PartServiceRequest): PlannedService | undefined {
+    const { target } = request;
+    return target.kind === 'piece' ? this.slotPlan(target, request) : this.vehiclePlan(target, request);
+  }
+  private slotPlan(
+    target: Extract<PartServiceTarget, { kind: 'piece' }>,
+    request: PartServiceRequest,
+  ): PlannedService | undefined {
+    const entity = this.inventory.entities.byUid(target.entityUid);
+    const slot = entity && serviceSlot(this.inventory.registry, entity.type, target.slot);
     if (!(entity && slot)) {
       return undefined;
     }
@@ -584,39 +653,77 @@ export class CraftCommands {
     const spare = this.inventory.itemByUid(request.itemUid);
     return spare && this.serviceOption(entity, slot, { operation: 'fit', part: spare.type, spare }, snapshot);
   }
+  private vehiclePlan(
+    target: Extract<PartServiceTarget, { kind: 'vehicle' }>,
+    request: PartServiceRequest,
+  ): PlannedService | undefined {
+    const { vehicleId, site } = target;
+    const spare = request.operation === 'fit' ? this.inventory.itemByUid(request.itemUid) : undefined;
+    const moved =
+      request.operation === 'fit'
+        ? spare
+        : this.inventory.vehicles.get(vehicleId)?.fittings.find(({ id }) => id === site.id)?.item;
+    if (!moved) {
+      return undefined;
+    }
+    // A part the site refuses has no service there, and the row still shows what the site's own work takes.
+    const service =
+      this.inventory.vehiclePlacementService(vehicleId, site, moved.uid) ??
+      this.inventory.vehicles.get(vehicleId)?.sites.find(({ id }) => id === site.id)?.service;
+    const job = { operation: request.operation, part: moved.type, ...(spare ? { spare } : {}) };
+    const plan = planVehiclePartService(target, job, service?.timeGameMinutes ?? 0);
+    const status = toolSkillStatus({ skills: {}, qualities: { ...service?.qualities } }, this.reach(), this.character);
+    // A wrong mount stays wrong, so it is said ahead of anything the player could change.
+    const never = spare && this.inventory.vehicleMountRefusal(vehicleId, site, spare.uid);
+    return this.servicePlanned(plan, status, { slot: site.id, housed: moved, never });
+  }
   private serviceOption(
     entity: BlockEntity,
     slot: ServiceSlot,
     job: Pick<PartServicePlan, 'operation' | 'part' | 'spare'>,
     snapshot: ReachSnapshot,
-  ): { plan: PartServicePlan; option: PartServiceOption } {
-    const plan = planPartService(entity, slot, job);
-    const status = serviceStatus(slot, snapshot, this.character);
+  ): PlannedService {
     const housed =
       job.operation === 'remove'
         ? this.inventory.entities.housingView(entity).find((view) => view.slot === slot.id)?.part
         : job.spare;
-    const location = job.spare && this.inventory.locate(job.spare);
+    return this.servicePlanned(planPartService(entity, slot, job), serviceStatus(slot, snapshot, this.character), {
+      slot: slot.id,
+      housed,
+    });
+  }
+  private servicePlanned(
+    plan: PartServicePlan,
+    status: Pick<CraftRequirements, 'skills' | 'qualities'>,
+    { slot, housed, never }: { slot: string; housed: { condition: number } | undefined; never?: string | undefined },
+  ): PlannedService {
+    const location = plan.spare && this.inventory.locate(plan.spare);
     const where = location && spareWhere(this.inventory.registry, location);
     const { craft } = this.sim.actions;
     return {
       plan,
       option: {
-        slot: slot.id,
-        operation: job.operation,
-        part: { type: job.part, ...(housed ? { condition: housed.condition } : {}) },
-        ...(job.spare ? { itemUid: job.spare.uid } : {}),
+        slot,
+        operation: plan.operation,
+        part: { type: plan.part, ...(housed ? { condition: housed.condition } : {}) },
+        ...(plan.spare ? { itemUid: plan.spare.uid } : {}),
         ...(where ? { where } : {}),
         timeGameMinutes: plan.timeGameMinutes,
         qualities: status.qualities.map(({ quality, required, available }) => ({ quality, required, best: available })),
         skills: status.skills.map(({ skill, required, available }) => ({ skill, required, available })),
-        refusal: this.startReason(job.spare) ?? (craft ? craft.admit(plan) : 'Missing craft action owner'),
+        refusal: never ?? this.startReason(plan.spare) ?? (craft ? craft.admit(plan) : 'Missing craft action owner'),
       },
     };
   }
   /** The job a piece hosts, with the refusal its Continue would give now; undefined when the piece hosts none. */
   previewPieceWork(entityUid: number): PieceWorkProjection | undefined {
-    const item = this.inventory.entities.byUid(entityUid)?.work;
+    return this.hostedWork(this.inventory.entities.byUid(entityUid)?.work);
+  }
+  /** The same for the job a vehicle hosts. */
+  previewVehicleWork(vehicleId: number): PieceWorkProjection | undefined {
+    return this.hostedWork(this.inventory.vehicles.get(vehicleId)?.work);
+  }
+  private hostedWork(item: Item | undefined): PieceWorkProjection | undefined {
     const work = item?.work;
     if (!(item && work)) {
       return undefined;
@@ -642,11 +749,17 @@ export class CraftCommands {
       return coreMessage(registry, 'gone');
     }
     const at = this.inventory.locate(item);
-    const reachable =
-      at?.kind === 'pieceWork'
-        ? this.inventory.canReachEntity(at.entity)
-        : this.reach().entries.some((entry) => entry.item === item);
-    return reachable ? undefined : coreMessage(registry, 'outOfReach');
+    const reachable = (): boolean => {
+      switch (at?.kind) {
+        case 'pieceWork':
+          return this.inventory.canReachEntity(at.entity);
+        case 'vehicleWork':
+          return this.inventory.canReachVehicle(at.vehicleId);
+        default:
+          return this.reach().entries.some((entry) => entry.item === item);
+      }
+    };
+    return reachable() ? undefined : coreMessage(registry, 'outOfReach');
   }
   private disassemblyOption(item: Item, choices: RecoveryChoices): WorkOption[] {
     const { registry } = this.inventory;

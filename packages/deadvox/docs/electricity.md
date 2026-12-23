@@ -12,7 +12,7 @@ read_if:
   - you're deciding which placements have wiring or share a grid, including unfurnished buildings
   - you're gating a source on its housing parts or service job
   - you're changing charger status, endpoint binding or powered furniture arrival
-  - you're changing whether a found generator starts running
+  - you're changing whether a found generator starts running, or what a dry one does
   - you're changing whether a running generator makes noise, or how far it is heard
 ---
 
@@ -36,6 +36,11 @@ rather than charging the same loss twice. See `packages/engine/src/core/power.ts
 A running generator burns at its full authored rate even without useful demand.
 This avoids an automatic dispatch controller; demand-following control, startup
 costs and minimum running loads remain open. See `packages/engine/src/core/power.ts`, `production`.
+
+A generator can be refilled only when its content gives it a tank, which holds one liquid up to a capacity, so a
+scenario that means a supply to end leaves the tank out. A fill takes no more than the whole microlitres the tank has
+room for and leaves the rest in the vessel: a generator burns in finer units than a vessel holds, and rounding up
+would overfill it. See `packages/engine/src/core/power.ts`, `PowerNetwork.refuel`.
 
 A consumer shed for insufficient energy must wait for full participating batteries
 before restarting from storage. Waiting for full stores avoids instantaneous
@@ -154,7 +159,10 @@ or furnished by a column, so the noise and fuel a running one spends are always 
 `docs/holdout.md`, "Waves and attention". A start that needs one running switches it on through that same control;
 see `docs/url-mods.md`, "Start state in mods", and `packages/mods/skelly.electric-power/electric-power-furniture.jsonnet`,
 `fuel_generator`. A switch is the player's intent: a breaker opening, a shed load, a save or moving the piece leaves
-it as set, so restoring supply does not undo a deliberate choice. Containers keep their ordinary open/search use;
+it as set, so restoring supply does not undo a deliberate choice. The one exception is a fuel generator running dry:
+it switches itself off at that instant, so fuel added later cannot restart it, and its noise and burn stay the
+player's choice; an empty one refuses to be switched on. See `packages/engine/src/core/power.ts`,
+`PowerNetwork.switchOffDry`. Containers keep their ordinary open/search use;
 their switch belongs on the opened inventory surface so power control cannot make their contents inaccessible.
 
 The switch shows intent, not supply. A consumer needs one status from the grid's own admission decision so a shed

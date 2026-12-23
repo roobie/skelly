@@ -5,7 +5,7 @@ read_if:
 
 # Truck controls look
 
-Both links seat you at the cargo truck's wheel with the wireframe hidden, and the raised exposure lifts the cab out of
+Both links seat you at the cargo truck's wheel, and the raised exposure lifts the cab out of
 its own shade.
 
 - [Pedals](/?start-mod=skelly.deadvox.scenario.truck-controls-look#{debug:true,radius:32,exposure:2,at:[-6,4.5],drive:pedals}):

@@ -9,7 +9,7 @@ import type {
   SensedLightSource,
   SoundHearing,
   SoundSource,
-  VocalNoise,
+  WorldNoise,
 } from './actorSense.ts';
 import { copy } from './actorState.ts';
 import type { ActorDef } from './content.ts';
@@ -19,6 +19,7 @@ import { type GlassMemory, type GlassPulse, heardGlass } from './glassHearing.ts
 import { reaches } from './illumination.ts';
 import { type LightSpot, lightSpotOf } from './lightMemory.ts';
 import { lightSenseRangeScale, lightSkyPoint } from './lights.ts';
+import { liveNoises, surestNoise } from './noise.ts';
 import type { PlayerStance } from './playerStance.ts';
 import type { Rng } from './random.ts';
 import { raycast, type SolidAt } from './raycast.ts';
@@ -124,17 +125,6 @@ export const hearPlayer = (input: HearingInput): HeardNoise | undefined => {
   };
 };
 
-export interface VocalNoiseInput {
-  def: ActorDef;
-  from: Vec3;
-  noise: VocalNoise;
-  time: number;
-  blockSize: number;
-  isSolid: SolidAt;
-  rng: Rng;
-  tuning: SenseDef;
-}
-
 export interface SoundInput {
   def: ActorDef;
   from: Vec3;
@@ -203,23 +193,35 @@ export const surerTier = (a: HearingTier, b: HearingTier): boolean => tierRank[a
 export const surerHearing = (a: SoundHearing, b: SoundHearing): number =>
   tierRank[a.tier] - tierRank[b.tier] || a.distanceMetres - b.distanceMetres;
 
+export interface NoiseListening {
+  def: ActorDef;
+  from: Vec3;
+  time: number;
+  blockSize: number;
+  isSolid: SolidAt;
+  rng: Rng;
+  tuning: SenseDef;
+}
+
+/**
+ * Follows the surest of the new noises and glass pulses. A loud noise among the new ones keeps the listener from
+ * hesitating even when a quieter one is followed, so the quieter one cannot hide it.
+ */
 export const hearPulses = (
-  input: Omit<VocalNoiseInput, 'noise'>,
+  input: NoiseListening,
   { listener, memory }: { listener: number; memory: GlassMemory },
   pulses: readonly GlassPulse[] | undefined,
-  voice: VocalNoise | undefined,
+  noises: readonly WorldNoise[],
 ) => {
-  if ((pulses?.length ?? 0) === 0 && memory.places.length === 0) {
-    if (!voice) {
-      return;
-    }
-    const heard = hearVocalNoise({ ...input, noise: voice });
-    return heard && { ...heard, radiusMetres: voice.radiusMetres, glass: undefined };
+  if (noises.length === 0 && (pulses?.length ?? 0) === 0 && memory.places.length === 0) {
+    return;
   }
   const hears = (source: SoundSource) => soundTier({ ...input, source });
-  const hearing = voice && voice.expiresAt >= input.time ? hears(voice) : undefined;
-  let best: { source: VocalNoise; hearing: SoundHearing; glass: GlassPulse | undefined } | undefined =
-    voice && hearing ? { source: voice, hearing, glass: undefined } : undefined;
+  const noise = surestNoise(noises, { from: input.from, nowSimSeconds: input.time }, hears);
+  let best: { source: WorldNoise; hearing: SoundHearing; glass: GlassPulse | undefined } | undefined = noise && {
+    ...noise,
+    glass: undefined,
+  };
   for (const candidate of heardGlass(memory, pulses, { nowSimSeconds: input.time, listener }, hears)) {
     if (!best || surerHearing(candidate.hearing, best.hearing) < 0) {
       best = { ...candidate, glass: candidate.source };
@@ -229,17 +231,18 @@ export const hearPulses = (
     return;
   }
   const { tier } = best.hearing;
+  const loudMetres = input.def.agent!.hearingModel.loudNoiseRadiusMetres;
+  const loud =
+    best.glass || best.source.radiusMetres >= loudMetres
+      ? undefined
+      : liveNoises(noises, input.time).find((other) => other.radiusMetres >= loudMetres && hears(other));
   return {
     tier,
     target: heardTarget({ ...input, source: best.source, tier }),
-    radiusMetres: best.source.radiusMetres,
+    radiusMetres: (loud ?? best.source).radiusMetres,
     glass: best.glass,
   };
 };
-
-/** A player sound is heard like any world sound until it expires. */
-export const hearVocalNoise = ({ noise, time, ...input }: VocalNoiseInput): HeardNoise | undefined =>
-  time > noise.expiresAt ? undefined : hearSound({ ...input, source: noise });
 
 export const seesPlayer = ({
   def: actor,

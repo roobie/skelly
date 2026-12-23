@@ -128,6 +128,7 @@ export class SpikeWireframe {
 
   constructor(scene: Scene) {
     this.scene = scene;
+    this.shown = false;
     scene.add(this.car, this.ground);
   }
 

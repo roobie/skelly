@@ -1,0 +1,19 @@
+/**
+ * What collides with what in the solver: the moving car meets terrain and builds, and its suspension casts see only
+ * those, so what people later touch can stand on the wheels without the springs standing on it.
+ */
+
+const TERRAIN = 0b001;
+const BUILD = 0b010;
+const CAR = 0b100;
+const ALL = 0xff_ff;
+
+/** Rapier's interaction groups: the groups a collider is in, and the groups it meets. */
+const groups = (memberships: number, meets: number): number => memberships * 0x1_00_00 + meets;
+
+/** Ground and structures, which meet anything. */
+export const TERRAIN_GROUPS = groups(TERRAIN, ALL);
+/** The moving car's envelopes, which meet ground and builds alone. */
+export const CAR_GROUPS = groups(CAR, TERRAIN | BUILD);
+/** A suspension cast, which finds ground and builds alone. */
+export const SUSPENSION_GROUPS = groups(ALL, TERRAIN | BUILD);

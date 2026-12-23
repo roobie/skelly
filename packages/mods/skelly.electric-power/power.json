@@ -49,7 +49,11 @@
       "id": "fuel_generator",
       "kind": "generator",
       "outputWatts": 1000,
-      "priority": 0
+      "priority": 0,
+      "tank": {
+        "capacityLitres": 35,
+        "liquid": "gasoline"
+      }
     },
     {
       "id": "solar_panel",

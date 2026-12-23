@@ -5,7 +5,7 @@ import type { Registry } from './content.ts';
 import { type ConvexSource, piecesOf, transformSource } from './convexQuery.ts';
 import type { Vec3 } from './coords.ts';
 import { type Item, weightOf } from './items.ts';
-import { massCentre, modelBodyParts } from './modelMass.ts';
+import { type ModelPartShape, massCentre, modelBodyParts, modelPartShapes } from './modelMass.ts';
 import { cross } from './spatial.ts';
 import type { MassBody } from './vehicleBlueprint.ts';
 import type { VehicleFitting } from './vehicleInstances.ts';
@@ -101,6 +101,8 @@ export const stowedKit = (registry: Registry, owner: Item): { readonly slot: str
 export interface StowedBody extends MassBody {
   /** The convex pieces inside `collision`, seated with it. */
   readonly pieces: readonly ConvexSource[];
+  /** Which of `collision` and `pieces` each of the item's model parts gave. */
+  readonly modelParts: readonly ModelPartShape[];
   readonly slot: string;
   readonly item: Item;
 }
@@ -123,10 +125,12 @@ const seatedModel = (registry: Registry, { at, mirror, item: owner }: SeatOwner,
   }
   const seated = seatedPose(registry, { owner: owner.type, slot, item: type, mirror: mirror === true });
   const pose = { ...seated, translation: seated.translation.map((value, axis) => value + at[axis]!) as Vec3 };
-  const body = Object.values(modelBodyParts(model));
+  const named = modelBodyParts(model);
+  const body = Object.values(named);
   return {
     pose,
     body,
+    modelParts: modelPartShapes(named),
     collision: body.flatMap(({ collision }) => (collision ?? []).map((box) => poseBox(pose, box))),
     pieces: body.flatMap((part) =>
       piecesOf(part).map((piece) => transformSource(piece, (vertex) => applyPose(pose, vertex))),
@@ -159,7 +163,7 @@ export const seatedPieces = (
  */
 export const stowedBodies = (registry: Registry, fitting: SeatingFitting): StowedBody[] =>
   stowedKit(registry, fitting.item).map(({ slot, item }) => {
-    const { pose, body, collision, pieces } = seatedModel(registry, fitting, slot, item.type);
+    const { pose, body, collision, pieces, modelParts } = seatedModel(registry, fitting, slot, item.type);
     return {
       slot,
       item,
@@ -167,6 +171,7 @@ export const stowedBodies = (registry: Registry, fitting: SeatingFitting): Stowe
       centreOfMass: applyPose(pose, massCentre(body)),
       collision,
       pieces,
+      modelParts,
     };
   });
 
