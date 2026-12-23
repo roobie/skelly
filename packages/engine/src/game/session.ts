@@ -2116,7 +2116,9 @@ export const createSession = (options: SessionOptions) => {
       sunlit: isSunExposedAt(playerLightHeight, hour),
       lightSources,
       lightPlace: lightPlaceQuery(lightSources),
-      soundSources: power?.sounds().map(({ key, pos, radiusMetres }) => ({ key, pos, radiusMetres })),
+      soundSources: power
+        ?.sounds()
+        .map(({ key, pos, radiusMetres, start, attack }) => ({ key, pos, radiusMetres, start, attack })),
     };
   };
   // A spawn batch and its active actor step read the same inputs; outside that step commands read live state.
@@ -2633,6 +2635,10 @@ export const createSession = (options: SessionOptions) => {
       const outcome = applyTerrainStrike(cell, blow, 'force')?.outcome;
       // A refused terrain break leaves the obstacle intact without a landed blow, so the actor keeps looking for a way.
       return outcome === undefined || outcome === 'refused' ? undefined : { outcome, shoved: false };
+    },
+    strikePiece: (cell, blow, striker) => {
+      const piece = entities.at(...cell);
+      return piece && strikeStandingPiece(piece, blow, striker);
     },
     bashableAhead: (ahead) => entities.pieceTouching(ahead) !== undefined || terrainCellTouching(ahead) !== undefined,
     standingChanges: {

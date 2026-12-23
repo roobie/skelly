@@ -1,4 +1,5 @@
 import {
+  boolean,
   check,
   finite,
   type InferOutput,
@@ -51,9 +52,10 @@ const Identity = pipe(string(), nonEmpty());
 const common = { id: Identity, priority: pipe(number(), finite()) };
 /**
  * What a running device sounds like and how far an actor of hearing 1 hears it; without one it is silent.
- * Its output never scales it (`packages/deadvox/docs/holdout.md`, "Waves and attention").
+ * Its output never scales it (`packages/deadvox/docs/holdout.md`, "Waves and attention"). A group that reaches a hum
+ * with `provokesAttack` strikes the piece making it (same doc and section).
  */
-const hum = optional(strictObject({ sound: Id, radiusMetres: Positive }));
+const hum = optional(strictObject({ sound: Id, radiusMetres: Positive, provokesAttack: optional(boolean()) }));
 
 export const PowerDeviceSchema = variant('kind', [
   strictObject({

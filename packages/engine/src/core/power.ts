@@ -37,6 +37,10 @@ const DeviceStateSchema = strictObject({
   storedMicrojoules: Units,
   powered: boolean(),
   restartBlocked: boolean(),
+  /** Whether the device was last balanced as working: a consumer served, or a source with a hum producing. */
+  running: boolean(),
+  /** How often it has started working, so what senses it can tell a new run from the one it knows. */
+  starts: Units,
 });
 const LinkSchema = strictObject({ from: Identity, to: Identity });
 const PowerStateSchema = strictObject({
@@ -77,7 +81,7 @@ export interface PowerEnvironment {
 }
 
 /** A device definition in integer units: power per game millisecond, stored amounts, parts per million. */
-type Spec = { readonly priority: number } & (
+type Spec = { readonly priority: number; readonly hums: boolean } & (
   | {
       readonly kind: 'generator';
       readonly output: number;
@@ -110,10 +114,12 @@ export const gameMillisecondsAt = (clock: ClockSettings, at: number): number =>
 
 const specOf = (def: PowerDeviceDef): Spec => {
   const { rate, amount, efficiency } = POWER_UNITS;
+  const hums = 'hum' in def && def.hum !== undefined;
   switch (def.kind) {
     case 'generator':
       return {
         kind: def.kind,
+        hums,
         priority: def.priority,
         output: exactUnits(def.outputWatts, rate),
         burn: exactUnits(def.burnLitresPerGameHour, rate),
@@ -121,27 +127,28 @@ const specOf = (def: PowerDeviceDef): Spec => {
         liquid: def.tank?.liquid,
       };
     case 'inexhaustible':
-      return { kind: def.kind, priority: def.priority, output: exactUnits(def.outputWatts, rate) };
+      return { kind: def.kind, hums, priority: def.priority, output: exactUnits(def.outputWatts, rate) };
     case 'solar': {
       const { night, dawn, day, dusk } = def.outputWatts;
       const output = { night, dawn, day, dusk };
       for (const phase of Object.keys(output) as DayPhase[]) {
         output[phase] = exactUnits(output[phase], rate);
       }
-      return { kind: def.kind, priority: def.priority, output };
+      return { kind: def.kind, hums, priority: def.priority, output };
     }
     case 'battery':
       return {
         kind: def.kind,
+        hums,
         priority: def.priority,
         capacity: exactUnits(def.capacityWh, amount),
         charge: exactUnits(def.chargeEfficiency, efficiency),
         discharge: exactUnits(def.dischargeEfficiency, efficiency),
       };
     case 'consumer':
-      return { kind: def.kind, priority: def.priority, demand: exactUnits(def.demandWatts, rate) };
+      return { kind: def.kind, hums, priority: def.priority, demand: exactUnits(def.demandWatts, rate) };
     case 'switch':
-      return { kind: def.kind, priority: def.priority };
+      return { kind: def.kind, hums, priority: def.priority };
     default:
       throw new Error('Unknown power device kind');
   }
@@ -327,6 +334,11 @@ export class PowerNetwork {
 
   isPowered(id: string): boolean {
     return this.device(id).powered;
+  }
+
+  /** How often a device has started working; 0 for one that never did. */
+  starts(id: string): number {
+    return this.device(id).starts;
   }
 
   isProducing(id: string): boolean {
@@ -576,6 +588,20 @@ export class PowerNetwork {
     }
   }
 
+  /**
+   * Counts each device that begins working at a balance. Every stop and start passes a balance, so none falls between
+   * two looks of whatever senses the device.
+   */
+  private countStarts(phase: DayPhase): void {
+    for (const device of this.devices.values()) {
+      const running = device.powered || (device.spec.hums && production(device, phase, this.available) > 0);
+      if (running && !device.running) {
+        device.starts = safe(device.starts + 1);
+      }
+      device.running = running;
+    }
+  }
+
   /** A dry generator switches itself off, so fuel added later cannot restart it. */
   private switchOffDry(): void {
     for (const device of this.devices.values()) {
@@ -592,6 +618,7 @@ export class PowerNetwork {
       this.switchOffDry();
       const solar = this.solar();
       const transfers = this.balance(solar.phase, changes);
+      this.countStarts(solar.phase);
       if (this.atGameMilliseconds === to) {
         return changes;
       }
