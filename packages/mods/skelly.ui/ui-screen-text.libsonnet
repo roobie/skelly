@@ -25,6 +25,7 @@
   vehicle: {
     assembly: 'Vehicle',
     work: '{key}: work on the {part} ({vehicle})',
+    stowed: '{key}: open the inventory for the {part} ({vehicle})',
     operate: '{key}: {action} the {part} ({vehicle}) · {key} (hold): work on it',
     operateSeat: '{key}: {action} the {part} ({vehicle}) · {key} (hold): get in',
     seat: '{key}: work on the {part} ({vehicle}) · {key} (hold): get in',

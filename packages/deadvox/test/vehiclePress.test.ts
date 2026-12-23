@@ -1,4 +1,4 @@
-import { vehiclePress } from '@skelly/presentation/internal/ui/vehicleActions.ts';
+import { vehiclePartHintLine, vehiclePress } from '@skelly/presentation/internal/ui/vehicleActions.ts';
 import { describe, expect, it } from 'vitest';
 
 /** A hold on a part with nothing else to it, which each case changes. */
@@ -13,6 +13,13 @@ describe('a press on a vehicle part', () => {
 
   it.each(['pocket', 'wield'] as const)('opens the inventory on stowed kit at a %s press', (mode) => {
     expect(vehiclePress({ ...busy, mode })).toBe('inventory');
+  });
+
+  it('names the inventory on stowed kit, as its presses open it, whatever else the part has', () => {
+    const verbs = { open: 'Open', close: 'Close' };
+    const held = [{ id: 'get_in' }] as never;
+    expect(vehiclePress({ ...busy, mode: 'pocket' })).toBe('inventory');
+    expect(vehiclePartHintLine({ stowed: true, verbs, open: false, held }).line).toBe('stowed');
   });
 
   it('works a part that opens at a tap, ahead of what a hold offers', () => {

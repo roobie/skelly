@@ -32,6 +32,8 @@ export const vehicleHeldEntries = (
   radialEntries([...(admission === 'admitted' ? [{ id: 'get_in', label }] : []), ...pours], directions);
 
 interface VehiclePartPresses {
+  /** The presses are on stowed kit, whose own uses are none of the part's. */
+  readonly stowed: boolean;
   /** The verbs of a part that opens, which its tap works; undefined for any other. */
   readonly verbs: { readonly open: string; readonly close: string } | undefined;
   readonly open: boolean;
@@ -41,12 +43,16 @@ interface VehiclePartPresses {
 
 /** The line that names the presses, and the verb of the tap on a part that opens. */
 export const vehiclePartHintLine = ({
+  stowed,
   verbs,
   open,
   held,
 }: VehiclePartPresses):
   | { readonly line: 'operate' | 'operateSeat'; readonly action: string }
-  | { readonly line: 'seat' | 'tank' | 'work' } => {
+  | { readonly line: 'stowed' | 'seat' | 'tank' | 'work' } => {
+  if (stowed) {
+    return { line: 'stowed' };
+  }
   const getsIn = held.some(({ id }) => id === 'get_in');
   if (verbs) {
     return { line: getsIn ? 'operateSeat' : 'operate', action: (open ? verbs.close : verbs.open).toLowerCase() };

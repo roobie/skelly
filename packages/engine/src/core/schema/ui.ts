@@ -67,6 +67,8 @@ const UiScreenTextSchema = strictObject({
     /** The name of a build with several roots, beneath a future player-given name. */
     assembly: [],
     work: ['key', 'part', 'vehicle'],
+    /** Stowed kit: a tap or a hold opens the inventory, which lists it under what holds it. */
+    stowed: ['key', 'part', 'vehicle'],
     /** A part that opens: a tap opens or shuts it with its own verb, a hold still opens the Work on screen. */
     operate: ['key', 'action', 'part', 'vehicle'],
     /** A seat that opens and that the player can get into: a tap works it, a hold gets in. */

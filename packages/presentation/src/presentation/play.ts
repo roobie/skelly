@@ -2780,10 +2780,7 @@ const startPlayWith = (
     );
   };
 
-  /**
-   * A part that opens names its own verb for the tap, and any other part, and stowed kit, inspects on it; the hold gets
-   * into a seat the player can get into, and inspects otherwise.
-   */
+  /** What a tap and a hold on the aimed part or stowed kit do; see `vehiclePartHintLine`. */
   const vehiclePartHint = (
     key: HintText,
     target: Extract<InteractionTarget, { kind: 'vehicle' }>,
@@ -2797,7 +2794,8 @@ const startPlayWith = (
       return undefined;
     }
     const presses = vehiclePartHintLine({
-      verbs: slot === undefined ? fitted.opening?.verbs : undefined,
+      stowed: slot !== undefined,
+      verbs: fitted.opening?.verbs,
       open: fitted.open,
       held: vehicleMenuEntries(target),
     });
