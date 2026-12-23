@@ -126,7 +126,7 @@ import { housingPartHosts } from '../core/housingPartJob.ts';
 import { type IlluminationScene, illuminationAt, readingLightRefusal } from '../core/illumination.ts';
 import type { VehicleTransfer } from '../core/inventory.ts';
 import { dropSpots, type HandSide, Inventory, type Location } from '../core/inventory.ts';
-import { defOf, type Item } from '../core/items.ts';
+import { defOf, type Item, type PartJobSite } from '../core/items.ts';
 import { settleCell } from '../core/itemThrow.ts';
 import { climb, LadderHold } from '../core/ladders.ts';
 import { LampReachCache } from '../core/lampReach.ts';
@@ -238,7 +238,8 @@ import { VehicleOccupancy } from '../core/vehicleOccupancy.ts';
 import { vehicleOpeningPlan } from '../core/vehicleOpening.ts';
 import { vehiclePartHosts } from '../core/vehiclePartJob.ts';
 import { VehicleParts } from '../core/vehicleParts.ts';
-import { seatedKitHulls } from '../core/vehicleProjection.ts';
+import { applyPose } from '../core/vehiclePose.ts';
+import { buildFramePose, seatedKitHulls } from '../core/vehicleProjection.ts';
 import { completeVehicleRemoval } from '../core/vehicleRemoval.ts';
 import { vehicleRays, vehicleSolids } from '../core/vehicleSolids.ts';
 import { vehicleWorkHooks } from '../core/vehicleWork.ts';
@@ -2716,7 +2717,7 @@ export const createSession = (options: SessionOptions) => {
   };
   /**
    * Where an explosive goes off, in blocks: its support face, its pile, its dead body or waiting kit, its standing
-   * furniture, or the player carrying it or its piece.
+   * furniture, its vehicle part's place, or the player carrying it or its piece.
    */
   const detonationPoint = (item: Item): Vec3 | undefined => {
     let location = inventory.locate(item);
@@ -2725,6 +2726,9 @@ export const createSession = (options: SessionOptions) => {
     }
     return location && rootDetonationPoint(location);
   };
+  /** A point of a vehicle's own frame, in blocks, wherever the vehicle is. */
+  const vehiclePoint = (vehicleId: number, at: Vec3): Vec3 =>
+    applyPose(buildFramePose(inventory.vehicles, s, vehicleId), at).map((value) => value / s) as Vec3;
   const rootDetonationPoint = (location: Location): Vec3 | undefined => {
     switch (location.kind) {
       case 'face': {
@@ -2740,6 +2744,19 @@ export const createSession = (options: SessionOptions) => {
       case 'pile': {
         const [x, y, z] = location.pile.pos;
         return [x + 0.5, y + 0.25, z + 0.5];
+      }
+      case 'vehicle': {
+        const fitting = inventory.vehicles
+          .get(location.vehicleId)!
+          .fittings.find(({ id }) => id === location.fittingId);
+        return vehiclePoint(location.vehicleId, fitting!.at);
+      }
+      case 'vehicleWork': {
+        // What a vehicle job holds is at the site it works on, fitted there or not.
+        const { site } = inventory.vehicles.get(location.vehicleId)!.work!.work as {
+          site: Extract<PartJobSite, { kind: 'vehicle' }>;
+        };
+        return vehiclePoint(location.vehicleId, site.target.at);
       }
       case 'furniture':
       case 'pieceWork':
@@ -2827,7 +2844,7 @@ export const createSession = (options: SessionOptions) => {
     const directions = fragmentDirections(sim.rng(`fragments:${item.uid}`), spec.fragments.count);
     const { damage, impulse, rangeMetres } = spec.fragments;
     const terrainTargets = explosiveTerrainTargets(at, spec, directions, support);
-    const consumed = inventory.consume(item);
+    const consumed = inventory.useUp(item);
     if (!consumed) {
       return;
     }

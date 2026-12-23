@@ -132,6 +132,7 @@ export function createRuntime(
       compression: number,
     ) => PlayerInputSample;
     onOpaque?: () => void;
+    onDetonation?: Parameters<typeof createSession>[0]['onDetonation'];
     registry?: Registry;
     /**
      * The world seed housing baselines and the simulation derive from, for a start whose own seed stages what the test
@@ -196,6 +197,7 @@ export function createRuntime(
     ...(!snapshot && options.startState ? { startState: options.startState } : {}),
     actorFigureFiles: withFixtureFigures(stackActorFigureFiles(contentRegistry), options.fixtureFigures ?? {}),
     ...(options.powerDevices ? { powerDevices: options.powerDevices } : {}),
+    ...(options.onDetonation ? { onDetonation: options.onDetonation } : {}),
     ...(options.skyBoxes
       ? {
           skyFields: new SkyFields(

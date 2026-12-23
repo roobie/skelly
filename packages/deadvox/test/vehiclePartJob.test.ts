@@ -4,7 +4,8 @@ import type { Registry } from '@skelly/engine/content';
 import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
 import { dropSpots } from '@skelly/engine/internal/core/inventory.ts';
 import { simSeconds, simToGameSeconds } from '@skelly/engine/internal/core/time.ts';
-import { IDENTITY_POSE } from '@skelly/engine/internal/core/vehiclePose.ts';
+import { boundsOf, boxCorners, IDENTITY_POSE } from '@skelly/engine/internal/core/vehiclePose.ts';
+import { projectBuild } from '@skelly/engine/internal/core/vehicleProjection.ts';
 import type { Item } from '@skelly/engine/inventory';
 import { decodeSave } from '@skelly/engine/save';
 import { copyVehicleWorkPlacement } from '@skelly/engine/vehicles';
@@ -171,8 +172,11 @@ const decode = async (snapshot: ReturnType<typeof capture>) =>
     version: formatVersion,
     contentLookup: (...query) => contentLookup(registry, ...query),
   });
-const load = async (snapshot: ReturnType<typeof capture>) => {
-  const runtime = createRuntime((await decode(snapshot)).snapshot, false, undefined, { registry });
+const load = async (
+  snapshot: ReturnType<typeof capture>,
+  onDetonation?: NonNullable<Parameters<typeof createRuntime>[3]>['onDetonation'],
+) => {
+  const runtime = createRuntime((await decode(snapshot)).snapshot, false, undefined, { registry, onDetonation });
   placeFloor(runtime);
   return runtime;
 };
@@ -469,6 +473,44 @@ describe('the part under work', () => {
     const target = { kind: 'pocket' as const, ownerUid: box.uid, pocket: 0 };
     expect(runtime.session.survival.unloadConsumableTo(light.uid, target)).toBe(inWork);
     expect(light.slots?.consumable).toBe(battery);
+  });
+
+  it.each([
+    { where: 'a box held for a fit', operation: 'fit' },
+    { where: 'a box under removal', operation: 'remove' },
+    { where: 'a fitted box no job holds', operation: undefined },
+  ] as const)('sets off a charge lit in $where on time and at the vehicle, through a save', async ({ operation }) => {
+    const { runtime, id } = stage(operation === 'fit' ? { absent: ['box'] } : {});
+    const box = operation === 'fit' ? made(runtime, boxType) : fitted(runtime, id, 'box')!;
+    const charge = made(runtime, 'frag_grenade', pocketOf(box));
+    const rag = made(runtime, 'rag', pocketOf(box));
+    if (operation) {
+      started(runtime, id, 'box', operation === 'fit' ? box : undefined);
+      runtime.sim.actions.stop();
+    }
+    const { min, max } = boundsOf(
+      projectBuild(registry, runtime.inventory.vehicles, scale.blockSize, id).flatMap(({ boxes }) =>
+        boxes.flatMap(boxCorners),
+      ),
+    );
+    const fuse = registry.items.get('frag_grenade')!.explosive!.fuseSimSeconds;
+    runtime.session.fuses.pullInPlace(charge);
+    runtime.sim.scheduler.advance(fuse / 2);
+
+    const blasts: (readonly number[])[] = [];
+    const loaded = await load(capture(runtime), (at) => blasts.push(at));
+    loaded.sim.scheduler.advance(fuse / 4);
+    expect(loaded.inventory.itemByUid(charge.uid), 'still burning').toBeDefined();
+    loaded.sim.scheduler.advance(fuse / 2);
+
+    expect(loaded.inventory.itemByUid(charge.uid)).toBeUndefined();
+    expect(loaded.inventory.itemByUid(rag.uid), 'only the charge is used up').toBeDefined();
+    expect(Boolean(jobOn(loaded, id))).toBe(operation !== undefined);
+    expect(blasts).toHaveLength(1);
+    for (const [axis, value] of blasts[0]!.entries()) {
+      expect(value, `axis ${axis}`).toBeGreaterThanOrEqual(min[axis]!);
+      expect(value, `axis ${axis}`).toBeLessThanOrEqual(max[axis]!);
+    }
   });
 
   it('refuses the old vehicle job taking it', () => {

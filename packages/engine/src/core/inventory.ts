@@ -4071,14 +4071,22 @@ export class Inventory {
     this.version += 1;
   }
 
-  /** Uses up `count` of an item wherever it is: eaten, burnt, loaded into something. */
+  /** Uses up `count` of an item wherever it is, for a command: eaten, burnt, loaded into something. */
   consume(item: Item, count = 1): boolean {
+    const at = this.locate(item);
+    return !(at && this.inJobPart(this.rootOf(at))) && this.useUp(item, count);
+  }
+
+  /**
+   * As `consume`, for what an item does of its own accord, as a charge going off: a job holding what contains it is no
+   * shelter, since it would leave the charge spent and still there.
+   */
+  useUp(item: Item, count = 1): boolean {
     const at = this.locate(item);
     if (
       !at ||
       item.work ||
       at.kind === 'work' ||
-      this.inJobPart(this.rootOf(at)) ||
       at.kind === 'slot' ||
       at.kind === 'vehicle' ||
       at.kind === 'housing' ||
