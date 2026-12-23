@@ -84,6 +84,60 @@ describe('static reachability', () => {
     expect(placed.has(gone!.part)).toBe(false);
   });
 
+  /** A composed site whose one ask stands a building holding furniture that looks like a vehicle, and parks `parked`. */
+  const carSite = (parked: boolean) => {
+    const registry = knowledgeFixture([]);
+    const blueprint = baseline.vehicleBlueprints.values().next().value!;
+    const [template, piece] = [...baseline.templates.values()]
+      .flatMap((candidate) =>
+        Object.values(candidate.palette).flatMap((entry) =>
+          typeof entry === 'object' && 'furniture' in entry ? [[candidate, entry.furniture] as const] : [],
+        ),
+      )
+      .at(0)!;
+    registry.furniture.set(piece, {
+      ...baseline.furniture.get(piece)!,
+      vehicle: { blueprint: blueprint.id, removed: [] },
+    });
+    const scenario = [...baseline.scenarios.values()].find((candidate) => candidate.kind === 'composedSite')!;
+    const [kept, gone] = blueprint.fittings.filter(
+      (fitting, at, all) => all.findIndex(({ part }) => part === fitting.part) === at,
+    );
+    const removed = blueprint.fittings.filter(({ part }) => part === gone!.part).map(({ id }) => id);
+    registry.layouts.clear();
+    registry.scenarios.set(scenario.id, {
+      ...structuredClone(scenario),
+      asks: [
+        {
+          kind: 'place',
+          id: 'fixture_yard',
+          template: template.id,
+          supplies: [],
+          ...(parked
+            ? {
+                vehicles: [
+                  { blueprint: blueprint.id, placementKey: 'fixture.parked', at: [0, 0], facing: 'n', removed },
+                ],
+              }
+            : {}),
+        },
+      ],
+    });
+    const { placed } = checkReachability(registry, new Set(), { sites: new Set([scenario.id]), starts: [] });
+    return { placed, kept: kept!.part, gone: gone!.part };
+  };
+
+  it('gets no part from furniture that only looks like a vehicle', () => {
+    const { placed, kept } = carSite(false);
+    expect(placed.has(kept)).toBe(false);
+  });
+
+  it("takes the parts fitted to a vehicle a scenario's ask parks, and not one it lacks", () => {
+    const { placed, kept, gone } = carSite(true);
+    expect(placed.has(kept)).toBe(true);
+    expect(placed.has(gone)).toBe(false);
+  });
+
   it('keeps a start recipe and kit root out of another start in the same stack', () => {
     const registry = knowledgeFixture([{ id: 'fixture_recipe', skills: {} }]);
     registry.items.set('fixture_stock', { ...registry.items.get('fixture_recipe_result')!, id: 'fixture_stock' });
