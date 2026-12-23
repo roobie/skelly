@@ -1278,6 +1278,73 @@ describe('content', () => {
     expect(neitherRoute.registry.furniture.has('fixture_piece')).toBe(false);
   });
 
+  it('validates mandatory recovery tool qualities on items, furniture and boardings against tools and workstations', () => {
+    const source = 'recovery-qualities-fixture.json';
+    const baseData = {
+      items: [
+        { id: 'fixture_part', name: 'Part', category: 'material', weight: 1, size: [1, 1] },
+        {
+          id: 'fixture_tool',
+          name: 'Tool',
+          category: 'tool',
+          weight: 1,
+          size: [1, 1],
+          tool: { qualities: { screwing: 1 } },
+        },
+        {
+          id: 'fixture_device',
+          name: 'Device',
+          category: 'misc',
+          weight: 1,
+          size: [1, 1],
+          disassembly: {
+            timeGameMinutes: 2,
+            skill: 'crafting',
+            qualities: { screwing: 1, clamping: 1 },
+            yields: [{ item: 'fixture_part', count: 1, fractions: [0.5, 1], rounding: 'floor' }],
+          },
+        },
+      ],
+      furniture: [
+        {
+          id: 'fixture_bench',
+          name: 'Bench',
+          size: [1, 1, 1],
+          color: '#123456',
+          massKg: 5,
+          breach: fixtureBreach(),
+          material: FIXTURE_MATERIAL,
+          workstation: { id: 'fixture_bench', qualities: { clamping: 1 }, workFactorBonus: 0.1 },
+          takeApart: {
+            yield: {
+              timeGameMinutes: 2,
+              skill: 'crafting',
+              qualities: { screwing: 1 },
+              yields: [{ item: 'fixture_part', count: 1, fractions: [0.5, 1], rounding: 'floor' }],
+            },
+          },
+        },
+      ],
+    };
+    expect(buildRegistry([{ source, data: baseData }]).issues).toEqual([]);
+
+    const badItem = structuredClone(baseData);
+    badItem.items[2]!.disassembly!.qualities = { welding: 1 } as never;
+    expect(buildRegistry([{ source, data: badItem }]).issues).toContainEqual({
+      source,
+      path: 'items[2].disassembly.qualities.welding',
+      message: 'no tool quality "welding"',
+    });
+
+    const badPiece = structuredClone(baseData);
+    badPiece.furniture[0]!.takeApart!.yield!.qualities = { milling: 1 } as never;
+    expect(buildRegistry([{ source, data: badPiece }]).issues).toContainEqual({
+      source,
+      path: 'furniture[0].takeApart.yield.qualities.milling',
+      message: 'no tool quality "milling"',
+    });
+  });
+
   it('keeps every sleep surface that is carried like a rug poorer than every fixed one', () => {
     const sleepers = [...baseRegistry.furniture.values()].filter((def) => def.rest?.sleep === true);
     const carried = sleepers.filter((def) => def.cover === true);

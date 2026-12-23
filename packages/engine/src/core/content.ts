@@ -668,10 +668,29 @@ const checkRecoveryYields = (
   });
 };
 
+const checkRecoveryWork = (
+  {
+    section,
+    id,
+    path,
+    work,
+  }: { section: 'items' | 'furniture' | 'boardings'; id: string; path: string; work: RecoveryWork },
+  registry: Registry,
+  qualities: ReadonlySet<string>,
+  report: Report,
+) => {
+  for (const quality of Object.keys(work.qualities ?? {})) {
+    if (!qualities.has(quality)) {
+      report(section, id, `${path}.qualities.${quality}`, `no tool quality "${quality}"`);
+    }
+  }
+  checkRecoveryYields({ section, id, path: `${path}.yields`, yields: work.yields }, registry, qualities, report);
+};
+
 const checkDisassembly = (item: ItemDef, registry: Registry, qualities: ReadonlySet<string>, report: Report) => {
   if (item.disassembly) {
-    checkRecoveryYields(
-      { section: 'items', id: item.id, path: '.disassembly.yields', yields: item.disassembly.yields },
+    checkRecoveryWork(
+      { section: 'items', id: item.id, path: '.disassembly', work: item.disassembly },
       registry,
       qualities,
       report,
@@ -1507,7 +1526,10 @@ const checkItems = (registry: Registry, report: Report) => {
   checkInventoryNameCollisions(items, report);
   checkDebugStartKits(items, report);
   const obtainable = obtainableItems(registry);
-  const qualities = new Set(items.flatMap((item) => Object.keys(item.tool?.qualities ?? {})));
+  const qualities = new Set([
+    ...items.flatMap((item) => Object.keys(item.tool?.qualities ?? {})),
+    ...[...registry.furniture.values()].flatMap((furniture) => Object.keys(furniture.workstation?.qualities ?? {})),
+  ]);
   const hasIgniter = items.some((item) => item.igniter !== undefined);
   const cellMetres = claimed(registry.inventory, 'player')?.cellMetres;
   for (const item of items) {
@@ -1851,8 +1873,8 @@ const checkFurniturePower = (registry: Registry, furniture: FurnitureDef, report
 const checkBoardingRecovery = (registry: Registry, qualities: ReadonlySet<string>, report: Report) => {
   for (const boarding of registry.boardings.values()) {
     if (boarding.takeApart) {
-      checkRecoveryYields(
-        { section: 'boardings', id: boarding.id, path: '.takeApart.yields', yields: boarding.takeApart.yields },
+      checkRecoveryWork(
+        { section: 'boardings', id: boarding.id, path: '.takeApart', work: boarding.takeApart },
         registry,
         qualities,
         report,
@@ -1864,7 +1886,10 @@ const checkBoardingRecovery = (registry: Registry, qualities: ReadonlySet<string
 const checkFurniture = (registry: Registry, report: Report) => {
   const cellMetres = claimed(registry.inventory, 'player')?.cellMetres;
   checkBlowSounds(registry, report, 'furnitureMaterials');
-  const qualities = new Set([...registry.items.values()].flatMap((item) => Object.keys(item.tool?.qualities ?? {})));
+  const qualities = new Set([
+    ...[...registry.items.values()].flatMap((item) => Object.keys(item.tool?.qualities ?? {})),
+    ...[...registry.furniture.values()].flatMap((furniture) => Object.keys(furniture.workstation?.qualities ?? {})),
+  ]);
   for (const furniture of registry.furniture.values()) {
     if (liftableFurniture(furniture) && furniture.massKg === undefined) {
       report('furniture', furniture.id, '.massKg', 'liftable furniture needs an estimated mass');
@@ -1892,8 +1917,8 @@ const checkFurniture = (registry: Registry, report: Report) => {
     checkFurnitureVehicle(registry, furniture, report);
     const takeApart = furniture.takeApart?.yield;
     if (takeApart) {
-      checkRecoveryYields(
-        { section: 'furniture', id: furniture.id, path: '.takeApart.yield.yields', yields: takeApart.yields },
+      checkRecoveryWork(
+        { section: 'furniture', id: furniture.id, path: '.takeApart.yield', work: takeApart },
         registry,
         qualities,
         report,
