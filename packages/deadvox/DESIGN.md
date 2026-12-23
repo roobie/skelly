@@ -2929,7 +2929,7 @@ its bodily cues should remain diegetic. See `Body.pain` in `packages/engine/src/
   standing. See
   `packages/skelly-assets/tools/packages/gun-authoring-tool/src/gun/attachments.ts`, `suppressors`;
   `packages/engine/src/core/firearmAttachments.ts`, `firearmAttachmentResponse` and
-  `wearFirearmAttachments`; `packages/engine/src/core/agentPerception.ts`, `hearVocalNoise`;
+  `wearFirearmAttachments`; `packages/engine/src/core/agentPerception.ts`, `soundTier`;
   `packages/engine/src/game/audioPresentation.ts`, `firearmShotSound`; and
   `packages/engine/src/game/session.ts`, `createSession`.
 - **Player-owned sound playback:** Character- and held-item sounds have the
@@ -3544,7 +3544,7 @@ coefficient stands in for shape and tumbling. See
 
 ## Hand grenade
 
-A grenade thrown into the horde is meant to be the playtest's climax: the one moment the player can answer a whole crowd at once, with the gore to show it. The FOB armoury holds the grenades, and the horde outside the FOB's west wall stands within earshot of prying the armoury lock through the compound's walls, so forcing the armoury brings the crowd the grenades are for, while the key leaves the horde where it stands. It stands on the west side so the crouch passage through the east wall stays a quiet way in, away from the crowd. See `packages/mods/skelly.explosives/explosives-items.jsonnet`, `frag_grenade`; `mods/skelly.deadvox.scenario.playtest/layouts-playtest.json`, `fob_west`; and `packages/engine/src/core/agentPerception.ts`, `hearVocalNoise`, for how far a horde hears.
+A grenade thrown into the horde is meant to be the playtest's climax: the one moment the player can answer a whole crowd at once, with the gore to show it. The FOB armoury holds the grenades, and the horde outside the FOB's west wall stands within earshot of prying the armoury lock through the compound's walls, so forcing the armoury brings the crowd the grenades are for, while the key leaves the horde where it stands. It stands on the west side so the crouch passage through the east wall stays a quiet way in, away from the crowd. See `packages/mods/skelly.explosives/explosives-items.jsonnet`, `frag_grenade`; `mods/skelly.deadvox.scenario.playtest/layouts-playtest.json`, `fob_west`; and `packages/engine/src/core/agentPerception.ts`, `soundTier`, for how far a horde hears.
 
 - **Pulling the pin is an action.** The held grenade's primary action pulls the pin, or puts it back, and says which; the item's details show the pin, or a burning fuse. Arming takes a deliberate act, so a grenade is never live by accident. See `packages/engine/src/core/explosive.ts`, `Fuses.togglePin`, and `packages/engine/src/game/handUse.ts`, `togglePin`.
 - **The fuse lights when the hand lets go.** Nothing holds the lever once the grip opens; there is no cooking and a lit fuse cannot be stopped. Burial cannot pause or reset that internal burn. Fuse tracking resolves the item's current owner by UID because collapse and clearing transfer its representation: retaining the old object would burn a detached copy and resurrect the charge on clearing. Rubble remains the burial owner, not a second timer. An internal burn changes no terrain geometry, so it must not invalidate terrain caches. The fuse shares the actors system's step because the scheduler's set of systems is part of the save. See `packages/engine/src/core/explosive.ts`, `Fuses.advance`; `packages/engine/src/core/itemTree.ts`, `itemRoots`; and `packages/engine/src/game/session.ts`, `detonate`.
@@ -3872,8 +3872,15 @@ Occlusion cannot make a target beyond the maximum detection range detectable.
 Reject those targets before querying terrain, rather than reducing AI cadence or
 changing attention rules to handle dense crowds. The bound must include far
 hearing and carried-light reach; nearer targets still use ordinary occlusion and
-crouch rules. See `packages/engine/src/core/agentPerception.ts`, `hearingTier`, `hearVocalNoise` and
+crouch rules. See `packages/engine/src/core/agentPerception.ts`, `hearingTier`, `soundTier` and
 `seesPlayer`.
+
+- **Noises between two listens:** Listeners look only now and then, so every
+  running noise stays listed and a later quiet one cannot replace an earlier loud
+  one before anybody has listened. Each listener takes each noise once, follows
+  the surest of the new ones, and does not hesitate if a loud one was among them.
+  See `packages/engine/src/core/noise.ts`, `addNoise` and `surestNoise`, and
+  `packages/engine/src/core/agentPerception.ts`, `hearPulses`.
 
 - **Senses:** The base pack's late-June, mid-latitude day cycle gives long daylight;
   the opt-in winter pack gives short daylight. Neither models seasonal change within

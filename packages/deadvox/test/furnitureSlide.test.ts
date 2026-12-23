@@ -566,7 +566,7 @@ describe('floor furniture steps', () => {
       advance(tuning.stepSimSeconds / 2);
       expect(entity.pos).toEqual([6, 1, 5]);
       expect(session.sim.body.exertion.amount).toBeLessThan(before);
-      expect(session.playerAudio.vocalNoise?.radiusMetres).toBeGreaterThan(
+      expect(session.playerAudio.noises.at(-1)?.radiusMetres).toBeGreaterThan(
         registry.sounds.get('furniture_scrape')!.noise.radiusMetres,
       );
       expect(session.entities.carrying()).toBeUndefined();
@@ -583,7 +583,7 @@ describe('floor furniture steps', () => {
     world.setBlock(9, 1, 5, registry.blockIds.get('stone')!);
     advance(tuning.stepSimSeconds);
     expect(entity.pos).toEqual(spec.pos);
-    expect(session.playerAudio.vocalNoise).toBeUndefined();
+    expect(session.playerAudio.noises).toEqual([]);
     expect(session.slideFurniture(entity.uid, 'push')).toBe(messages.taken);
     expect(session.queue.busy).toBe(false);
   });

@@ -109,7 +109,7 @@ it('saves pending crunches alongside an ordinary voice until background listener
     advance(1);
   }
   expect(session.playerAudio.glassPulses.length).toBeGreaterThan(0);
-  expect(session.playerAudio.vocalNoise).toBeDefined();
+  expect(session.playerAudio.noises).not.toEqual([]);
   const snapshot = session.snapshot({ worldId: 'glass-world', characterId: 'glass-walker' });
   const saved = await decodeSave(await encodeFixture(snapshot), {
     version: formatVersion,

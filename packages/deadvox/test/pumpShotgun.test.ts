@@ -809,8 +809,8 @@ describe('real pump ammunition', () => {
       ['noise', shotSound],
       ['sound', shotBodySound],
     ]);
-    expect(s.playerAudio.vocalNoise?.radiusMetres).toBe(registry.sounds.get(shotSound)!.noise.radiusMetres);
-    expect(s.playerAudio.vocalNoise?.radiusMetres).toBeGreaterThan(0);
+    expect(s.playerAudio.noises.at(-1)?.radiusMetres).toBe(registry.sounds.get(shotSound)!.noise.radiusMetres);
+    expect(s.playerAudio.noises.at(-1)?.radiusMetres).toBeGreaterThan(0);
     expect(s.audioState().events.find((event) => event.event === shotSound)?.lastPlayedAt).toBe(shotAt);
     expect(gun.firearm?.chamber).toBe('case');
   });

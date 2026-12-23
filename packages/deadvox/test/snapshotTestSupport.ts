@@ -443,8 +443,8 @@ export const inspect = (runtime: Runtime): unknown => {
     },
     playerCombat: runtime.session.playerCombat.snapshotState(),
     audio: {
-      vocalNoiseId: runtime.playerAudio.vocalNoiseId,
-      vocalNoise: runtime.playerAudio.vocalNoise,
+      noiseId: runtime.playerAudio.noiseId,
+      noises: runtime.playerAudio.noises,
       soundPicker: runtime.session.audioState(),
     },
     spawned: [...spawns].sort(),
@@ -501,8 +501,8 @@ export const prepareAudioContinuation = (runtime: Runtime): Runtime => {
     throw new Error('Snapshot continuation requires a live shambler');
   }
   const playerNoise = runtime.emitPlayerSound('player_strain', runtime.sim.time);
-  if (!(playerNoise && runtime.playerAudio.vocalNoise)) {
-    throw new Error('Could not seed player vocal noise');
+  if (!(playerNoise && runtime.playerAudio.noises.length > 0)) {
+    throw new Error('Could not seed a player noise');
   }
   const groaner = runtime.actors.add(registry.actors.get('shambler')!, [
     playerPos[0] + IDLE_GROANER_DISTANCE,
@@ -520,15 +520,15 @@ export const prepareAudioContinuation = (runtime: Runtime): Runtime => {
   listener.chaseStance = false;
   listener.agent!.modeTimer = 100;
   listener.agent!.idleSoundTimer = 100;
-  listener.agent!.lastVocalNoiseId = 0;
-  saved.character.playerAudio.vocalNoise!.expiresAt = runtime.sim.time + 0.25;
+  listener.agent!.lastNoiseId = 0;
+  saved.character.playerAudio.noises[0]!.expiresAt = runtime.sim.time + 0.25;
   const idle = saved.world.actors.actors.find(({ id }) => id === groaner)!.actor;
   idle.body.onGround = true;
   idle.agent!.mode = 'idle';
   idle.chaseStance = false;
   idle.agent!.modeTimer = 100;
   idle.agent!.idleSoundTimer = 0.02;
-  idle.agent!.lastVocalNoiseId = saved.character.playerAudio.vocalNoiseId;
+  idle.agent!.lastNoiseId = saved.character.playerAudio.noiseId;
   return createRuntime(saved, runtime.restAnchorUid !== undefined, runtime.columns);
 };
 
