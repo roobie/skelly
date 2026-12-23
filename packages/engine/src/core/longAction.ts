@@ -246,6 +246,11 @@ export interface CraftActionHooks {
   advance: (uid: number, gameSeconds: number) => boolean;
   finish: (uid: number) => ActionRefusal | undefined;
   cancel: (uid: number) => void;
+  /**
+   * The player takes up a job that has passed every check: a new one, or a paused one by its work item. Returns why
+   * they can't go on after laying hands on its piece.
+   */
+  handle: (job: number | { plan: WorkPlan; repair?: CraftRepair | undefined }) => ActionRefusal | undefined;
 }
 const validateRest = (job: Extract<LongJob, { jobType: RestKind }>): void => {
   const { rest, elapsed } = job;
@@ -575,6 +580,17 @@ export class LongActions {
     };
     return undefined;
   }
+  /** Hands on a craft job, after every check, so a refused start leaves the player untouched. */
+  private takeUp(job: Parameters<CraftActionHooks['handle']>[0]): ActionRefusal | undefined {
+    const reason = this.craft!.handle(job);
+    if (reason) {
+      this.sim.compression.stop();
+      this.sim.compression.snap();
+      return reason;
+    }
+    // What the hands met may have opened a wound, which refuses compression.
+    return this.startTiming('craft');
+  }
   /** Admit and secure compression before any structural escrow effect. */
   beginCraft(plan: WorkPlan, repair?: CraftRepair): ActionRefusal | undefined {
     const actionRefusal = this.bodyActionRefusal();
@@ -601,7 +617,7 @@ export class LongActions {
     if (reason) {
       return reason;
     }
-    const refusal = this.startTiming('craft');
+    const refusal = this.startTiming('craft') ?? this.takeUp({ plan, repair });
     if (refusal) {
       return refusal;
     }
@@ -883,7 +899,9 @@ export class LongActions {
     if (this.current && this.current.jobType === 'craft' && !this.current.stopped && this.current.workUid !== workUid) {
       return coreMessage(this.sim.registry, 'otherCraft');
     }
-    const refusal = this.startTiming('craft');
+    // Going on with a job that never paused is no new start.
+    const running = this.current?.jobType === 'craft' && !this.current.stopped;
+    const refusal = this.startTiming('craft') ?? (running ? undefined : this.takeUp(workUid));
     if (refusal) {
       return refusal;
     }
@@ -909,7 +927,8 @@ export class LongActions {
     if (reason) {
       return reason;
     }
-    const refusal = this.startTiming(job.jobType);
+    const refusal =
+      this.startTiming(job.jobType) ?? (job.jobType === 'craft' && job.stopped ? this.takeUp(job.workUid) : undefined);
     if (refusal) {
       return refusal;
     }

@@ -1,6 +1,6 @@
 import type { Vec3 } from '../../../../tools/content/lib/map-types.ts';
 import persistent from '../../../../tools/content/lib/persistent-attempt-policy.json' with { type: 'json' };
-import { day, fixture, notSiteDefault } from '../../../../tools/content/lib/start-kit.ts';
+import { day, fixture, fixtureBase, notSiteDefault } from '../../../../tools/content/lib/start-kit.ts';
 
 const site = 'fence_look';
 const lootContext = { usage: ['Residential'], tier: 'Tier1' };
@@ -12,6 +12,8 @@ const palette: Record<string, unknown> = {
   '.': 'air',
   E: { furniture: 'fence_energiser', facing: 's' },
   P: { furniture: 'fence_panel' },
+  // Worn enough to repair, and still live.
+  W: { furniture: 'fence_panel', wear: 0.5 },
   G: { furniture: 'fence_gate', fixed: true },
   // Turned along the east side; the loose one is the spare.
   Q: { furniture: 'fence_panel', facing: 'e' },
@@ -38,9 +40,10 @@ stand('=', [0, 1], [1, 4, 17]);
 stand('=', [1, 17], [24, 4, 1]);
 // The north side, from the energiser to the corner, with the gate in the middle.
 stand('E', [1, 1], [1, 3, 1]);
-for (const x of [2, 6, 12, 16, 20]) {
+for (const x of [2, 12, 16, 20]) {
   stand('P', [x, 1], [4, 4, 1]);
 }
+stand('W', [6, 1], [4, 4, 1]);
 stand('G', [10, 1], [2, 4, 1]);
 // The east side. The third panel is missing, so the one beyond it is dead.
 for (const z of [1, 5, 13]) {
@@ -89,6 +92,15 @@ export default {
         id: site,
         site,
         startTimeGameTimeOfDay: day.noonGameTimeOfDay,
+        // A repair's tool and parts, by the worn panel.
+        kit: [
+          ...fixtureBase.kit,
+          ...(['screwdriver', 'scrap_metal', 'copper_wire'] as const).map((item) => ({
+            id: `repair_${item}`,
+            item,
+            destination: { kind: 'pile' as const, pos: block(8, 1, 3) },
+          })),
+        ],
         switches: [{ furniture: 'fence_energiser', at: block(1, 1, 1), enabled: true }],
       }),
     ),

@@ -1256,5 +1256,36 @@
       "size": [3, 3, 1],
       "style": "work_site_brick"
     }
+  ],
+  "templates": [
+    {
+      "id": "estate_fence_stock",
+      "layers": [
+        ["gggggggggggg", "gggggggggggg", "gggggggggggg", "gggggggggggg"],
+        ["EPPPPPPPP...", "............", "............", "PPPP..GG...."],
+        ["EPPPPPPPP...", "............", "............", "PPPP..GG...."],
+        ["EPPPPPPPP...", "............", "............", "PPPP..GG...."],
+        [".PPPPPPPP...", "............", "............", "PPPP..GG...."]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "palette": {
+        ".": "air",
+        "E": {
+          "facing": "s",
+          "furniture": "fence_energiser"
+        },
+        "G": {
+          "furniture": "fence_gate"
+        },
+        "P": {
+          "furniture": "fence_panel"
+        },
+        "g": "gravel"
+      },
+      "size": [12, 5, 4]
+    }
   ]
 }

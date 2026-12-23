@@ -160,6 +160,26 @@
       ],
       "size": [4, 4, 1],
       "solidFill": 0.001,
+      "takeApart": {
+        "yield": {
+          "skill": "mechanics",
+          "timeGameMinutes": 10,
+          "yields": [
+            {
+              "count": 2,
+              "fractions": [0.5, 0.6, 0.7, 0.8, 0.9, 1],
+              "item": "scrap_metal",
+              "rounding": "floor"
+            },
+            {
+              "count": 1,
+              "fractions": [0.5, 0.6, 0.7, 0.8, 0.9, 1],
+              "item": "copper_wire",
+              "rounding": "floor"
+            }
+          ]
+        }
+      },
       "upright": true
     },
     {
@@ -229,7 +249,21 @@
           "size": [0.14, 0.3, 0.2]
         }
       ],
-      "size": [2, 4, 1]
+      "size": [2, 4, 1],
+      "takeApart": {
+        "yield": {
+          "skill": "mechanics",
+          "timeGameMinutes": 15,
+          "yields": [
+            {
+              "count": 2,
+              "fractions": [0.5, 0.6, 0.7, 0.8, 0.9, 1],
+              "item": "scrap_metal",
+              "rounding": "floor"
+            }
+          ]
+        }
+      }
     },
     {
       "breach": {
@@ -318,6 +352,26 @@
       ],
       "size": [1, 3, 1],
       "solidFill": 0.01,
+      "takeApart": {
+        "yield": {
+          "skill": "mechanics",
+          "timeGameMinutes": 15,
+          "yields": [
+            {
+              "count": 1,
+              "fractions": [0.5, 0.6, 0.7, 0.8, 0.9, 1],
+              "item": "scrap_metal",
+              "rounding": "floor"
+            },
+            {
+              "count": 1,
+              "fractions": [0.5, 0.6, 0.7, 0.8, 0.9, 1],
+              "item": "copper_wire",
+              "rounding": "floor"
+            }
+          ]
+        }
+      },
       "upright": true
     }
   ],
@@ -336,6 +390,260 @@
         "kind": "heat",
         "sound": "fence_zap"
       }
+    }
+  ],
+  "recipes": [
+    {
+      "category": "fixtures",
+      "components": [
+        [
+          {
+            "count": 3,
+            "item": "scrap_metal"
+          }
+        ],
+        [
+          {
+            "count": 2,
+            "item": "copper_wire"
+          }
+        ],
+        [
+          {
+            "count": 1,
+            "item": "fastener_pack"
+          }
+        ]
+      ],
+      "id": "build_fence_panel",
+      "placementReviewOrder": "review-first",
+      "qualities": {
+        "screwing": 1
+      },
+      "result": {
+        "count": 1,
+        "entity": "fence_panel"
+      },
+      "searchTerms": ["fence"],
+      "skillUnlock": {
+        "level": 1,
+        "skill": "mechanics"
+      },
+      "skills": {
+        "mechanics": 1
+      },
+      "tags": ["electrical", "metal"],
+      "timeGameMinutes": 30
+    },
+    {
+      "category": "fixtures",
+      "components": [
+        [
+          {
+            "count": 3,
+            "item": "scrap_metal"
+          }
+        ],
+        [
+          {
+            "count": 2,
+            "item": "fastener_pack"
+          }
+        ]
+      ],
+      "id": "build_fence_gate",
+      "placementReviewOrder": "review-first",
+      "qualities": {
+        "screwing": 1
+      },
+      "result": {
+        "count": 1,
+        "entity": "fence_gate"
+      },
+      "searchTerms": ["fence"],
+      "skillUnlock": {
+        "level": 1,
+        "skill": "mechanics"
+      },
+      "skills": {
+        "mechanics": 1
+      },
+      "tags": ["electrical", "metal"],
+      "timeGameMinutes": 40
+    },
+    {
+      "category": "fixtures",
+      "components": [
+        [
+          {
+            "count": 1,
+            "item": "circuit_board"
+          }
+        ],
+        [
+          {
+            "count": 2,
+            "item": "scrap_metal"
+          }
+        ],
+        [
+          {
+            "count": 2,
+            "item": "copper_wire"
+          }
+        ],
+        [
+          {
+            "count": 1,
+            "item": "fastener_pack"
+          }
+        ]
+      ],
+      "id": "build_fence_energiser",
+      "placementReviewOrder": "review-first",
+      "qualities": {
+        "screwing": 1
+      },
+      "result": {
+        "count": 1,
+        "entity": "fence_energiser"
+      },
+      "searchTerms": ["fence"],
+      "skillUnlock": {
+        "level": 1,
+        "skill": "mechanics"
+      },
+      "skills": {
+        "mechanics": 1
+      },
+      "tags": ["electrical", "metal"],
+      "timeGameMinutes": 40
+    },
+    {
+      "category": "repair_electrical",
+      "components": [
+        [
+          {
+            "count": 1,
+            "item": "scrap_metal"
+          }
+        ],
+        [
+          {
+            "count": 1,
+            "item": "copper_wire"
+          }
+        ]
+      ],
+      "id": "repair_fence_panel",
+      "kind": "repair",
+      "qualities": {
+        "screwing": 1
+      },
+      "repair": {
+        "amount": 20,
+        "entity": "fence_panel",
+        "perSkill": 10,
+        "skill": "mechanics"
+      },
+      "result": {
+        "count": 1,
+        "item": "scrap_metal"
+      },
+      "searchTerms": ["fence"],
+      "skillUnlock": {
+        "level": 1,
+        "skill": "mechanics"
+      },
+      "skills": {
+        "mechanics": 1
+      },
+      "tags": ["electrical", "metal"],
+      "timeGameMinutes": 10
+    },
+    {
+      "category": "repair_electrical",
+      "components": [
+        [
+          {
+            "count": 1,
+            "item": "scrap_metal"
+          }
+        ],
+        [
+          {
+            "count": 1,
+            "item": "fastener_pack"
+          }
+        ]
+      ],
+      "id": "repair_fence_gate",
+      "kind": "repair",
+      "qualities": {
+        "screwing": 1
+      },
+      "repair": {
+        "amount": 20,
+        "entity": "fence_gate",
+        "perSkill": 10,
+        "skill": "mechanics"
+      },
+      "result": {
+        "count": 1,
+        "item": "scrap_metal"
+      },
+      "searchTerms": ["fence"],
+      "skillUnlock": {
+        "level": 1,
+        "skill": "mechanics"
+      },
+      "skills": {
+        "mechanics": 1
+      },
+      "tags": ["electrical", "metal"],
+      "timeGameMinutes": 10
+    },
+    {
+      "category": "repair_electrical",
+      "components": [
+        [
+          {
+            "count": 1,
+            "item": "circuit_board"
+          }
+        ],
+        [
+          {
+            "count": 1,
+            "item": "copper_wire"
+          }
+        ]
+      ],
+      "id": "repair_fence_energiser",
+      "kind": "repair",
+      "qualities": {
+        "screwing": 1
+      },
+      "repair": {
+        "amount": 20,
+        "entity": "fence_energiser",
+        "perSkill": 10,
+        "skill": "mechanics"
+      },
+      "result": {
+        "count": 1,
+        "item": "scrap_metal"
+      },
+      "searchTerms": ["fence"],
+      "skillUnlock": {
+        "level": 1,
+        "skill": "mechanics"
+      },
+      "skills": {
+        "mechanics": 1
+      },
+      "tags": ["electrical", "metal"],
+      "timeGameMinutes": 15
     }
   ],
   "sounds": [

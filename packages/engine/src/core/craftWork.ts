@@ -468,6 +468,23 @@ const heldWorkRefusal = (
   );
 };
 
+/** The standing piece a job works on, if it works on one. */
+const jobPiece = (inventory: Inventory, job: Parameters<CraftActionHooks['handle']>[0]): BlockEntity | undefined => {
+  if (typeof job === 'number') {
+    const item = inventory.itemByUid(job);
+    const at = item && inventory.locate(item);
+    return at?.kind === 'pieceWork' ? at.entity : undefined;
+  }
+  const { plan, repair } = job;
+  if (plan.kind === 'pieceDisassembly') {
+    return plan.entity;
+  }
+  if (plan.kind === 'partService') {
+    return plan.site.host;
+  }
+  return repair?.target.kind === 'entity' ? inventory.entities.byUid(repair.target.uid) : undefined;
+};
+
 export const craftActionHooks = (
   inventory: Inventory,
   character: Character,
@@ -478,6 +495,7 @@ export const craftActionHooks = (
     pieces,
     parts,
     rubble,
+    handle,
   }: {
     feet: () => Vec3;
     calendar: () => number;
@@ -485,8 +503,14 @@ export const craftActionHooks = (
     parts?: PartHosts;
     /** The world's clear for a finished rubble take-apart; it rechecks the episode and clears the cell. */
     rubble?: { clear: (cell: Readonly<Vec3>, epoch: number) => string | undefined };
+    /** The player lays hands on a standing piece to work on it; returns why they can't go on. */
+    handle?: (piece: BlockEntity) => ActionRefusal | undefined;
   },
 ): CraftActionHooks => ({
+  handle: (job) => {
+    const piece = jobPiece(inventory, job);
+    return piece && handle?.(piece);
+  },
   admit: (plan, repair) => {
     const snapshot = reach();
     if (plan.kind === 'craft') {
