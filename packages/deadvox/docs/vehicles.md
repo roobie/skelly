@@ -9,6 +9,7 @@ read_if:
   - you change the crane truck, its lifting rule or the troop carrier's crew space or stowage
   - you pick a real vehicle as the reference for a new one
   - you change what a fuel tank holds, or fill a parked vehicle's tank
+  - you fit a part that draws a fuel cap, or change which tank a cap fills
   - you stow a vessel in a vehicle's load-out, or change how full a stowed vessel comes
   - you park a vehicle in a layout, change the ground a parked vehicle stands on or park one with parts open
   - you change how a vehicle's stowed kit is drawn, where it sits in its slot, what it blocks or how it is picked
@@ -284,6 +285,13 @@ its own part is; see `packages/engine/src/core/options.ts`, `pourRefusal`, and `
 a parked vehicle. The vehicle's Work on screen offers each tank's pours at the tank's site because many tanks sit inside
 the body where no aim finds them; an exposed tank also offers them when aimed at, and so do a tank's item
 details.
+
+A tank's cap is often on another part than the tank, such as a body panel, because a tank under a floor or a body has no
+face a standing player reaches. The model that draws a cap declares its place, and the fitting of that part binds it to
+the tank it fills, or to null where it leads to none. The binding belongs to the site, as an opening's does, and
+validation refuses a drawn cap left unbound, so a tank is not lost by omission
+(`packages/skelly-assets/docs/decisions/0030-vehicle-fillers.md`, "Decision";
+`packages/engine/src/core/vehicleBlueprint.ts`, `fillerIssues`).
 
 ### A mount says what fits
 
