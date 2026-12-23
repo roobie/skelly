@@ -2353,6 +2353,7 @@ describe('shambler scenarios', () => {
         key,
         pos: [x / BLOCK_SIZE, 1, z / BLOCK_SIZE],
         radiusMetres: hearingRadiusMetres / hearing,
+        start: 1,
       }),
       hear: (sounds: readonly ContinuousSound[]) => {
         soundSources = sounds;
@@ -2540,29 +2541,26 @@ describe('shambler scenarios', () => {
     expect(f.horde()).toMatchObject({ mode: 'noise', target: moved.pos, habituated: [] });
   });
 
-  it('forgets a hum it got used to once the hum has been silent for the cool-off, and is drawn by it again', () => {
-    const { hordeHabituationCoolOffSimSeconds } = SHAMBLER.agent!;
+  it('ignores a hum it got used to while the same run goes on, and is drawn by the next', () => {
     const f = hordeSoundFixture();
     const hum = f.soundAt('fixture-plant', [f.nearMetres, 0]);
     f.hear([hum]);
     expect(f.walkUntil(f.nearMetres, () => f.horde().habituated.length > 0)).toBe(true);
-
-    // A silence shorter than the cool-off leaves the hum ignored when it starts again.
-    f.hear([]);
-    f.tickAt(f.nowSimSeconds() + hordeHabituationCoolOffSimSeconds / 2);
-    f.hear([hum]);
     f.tick();
     expect(f.horde()).toMatchObject({ mode: 'stray', habituated: [{ source: hum.key }] });
 
-    f.hear([]);
-    f.tickAt(f.nowSimSeconds() + hordeHabituationCoolOffSimSeconds);
-    expect(f.horde().habituated).toEqual([]);
-    f.hear([hum]);
+    // Somewhere else, so that following it shows: the same run is old news, and a new one is not.
+    const elsewhere = { ...f.soundAt(hum.key, [-f.nearMetres, 0]), start: hum.start };
+    f.hear([elsewhere]);
     f.tick();
-    // A restarted source within arrival range can be heard and settled in the same pass.
-    expect(f.horde().followed?.source ?? f.horde().habituated.find(({ source }) => source === hum.key)?.source).toBe(
-      hum.key,
-    );
+    expect(f.horde().followed).toBeUndefined();
+    f.hear([{ ...elsewhere, start: hum.start + 1 }]);
+    f.tick();
+    expect(f.horde()).toMatchObject({ mode: 'noise', target: elsewhere.pos, followed: { source: hum.key } });
+
+    f.hear([]);
+    f.tick();
+    expect(f.horde().habituated).toEqual([]);
   });
 
   it("makes a sighting the horde's last attention, so losing sight leaves it straying there, not at the hum", () => {
@@ -2572,6 +2570,7 @@ describe('shambler scenarios', () => {
       key: 'fixture-plant',
       pos: [hearingRadiusMetres / 2 / BLOCK_SIZE, 1, 0],
       radiusMetres: hearingRadiusMetres / hearing,
+      start: 1,
     };
     let target = player([1000, 1, 1000]);
     const system = new ActorSystem(senses(() => ({ ...target, soundSources: [hum] })));
@@ -2612,59 +2611,6 @@ describe('shambler scenarios', () => {
     background();
     expect(horde().attention).toEqual(lastSeen);
     expect(metres(horde().target, lastSeen)).toBeLessThanOrEqual(hordeStrayRadiusMetres);
-  });
-
-  it('counts a hum heard all through a chase longer than the cool-off as heard, so a short pause after it is ignored', () => {
-    const { hearing, sight, hordeHabituationCoolOffSimSeconds } = SHAMBLER.agent!;
-    const hum: ContinuousSound = {
-      key: 'fixture-plant',
-      pos: [hordeHearingRadiusMetres / 2 / BLOCK_SIZE, 1, 0],
-      radiusMetres: hordeHearingRadiusMetres / hearing,
-    };
-    let target = player([1000, 1, 1000]);
-    let soundSources = [hum];
-    const system = new ActorSystem(senses(() => ({ ...target, soundSources })));
-    system.addHorde('chase-fixture', SHAMBLER, [0, 1, 0], 1);
-    const [id, member] = [...system.store.entries()][0]!;
-    const horde = () => system.snapshotState().hordes.find((state) => state.id === 'chase-fixture')!;
-    const dt = 0.5;
-    let nowSimSeconds = 0;
-    const backgroundAt = (atSimSeconds: number) => {
-      nowSimSeconds = atSimSeconds;
-      system.tickBackground(dt, nowSimSeconds);
-    };
-    for (let step = 0; step < 400 && horde().habituated.length === 0; step++) {
-      backgroundAt(nowSimSeconds + dt);
-    }
-    expect(horde().habituated.map(({ source }) => source)).toEqual([hum.key]);
-
-    // In sight through horde updates spanning more than the cool-off, while the hum never stops.
-    const seenAt: Vec3 = [
-      member.body.pos[0] + (member.facing[0] * sight) / 2 / BLOCK_SIZE,
-      1,
-      member.body.pos[2] + (member.facing[2] * sight) / 2 / BLOCK_SIZE,
-    ];
-    target = player(seenAt, [1, 0, 0]);
-    const chaseStart = nowSimSeconds;
-    for (const at of [chaseStart + dt, chaseStart + hordeHabituationCoolOffSimSeconds + dt]) {
-      system.tick(1 / 60);
-      expect(system.store.get(id)!.agent!.mode).toBe('chase');
-      backgroundAt(at);
-    }
-
-    const lastSeen = [...system.store.get(id)!.agent!.lastPerceived!] as Vec3;
-    expect(lastSeen).not.toEqual(hum.pos);
-
-    // The hum pauses as sight is lost, far shorter than the cool-off since it was last heard in the chase.
-    target = player([1000, 1, 1000]);
-    soundSources = [];
-    system.tick(1 / 60);
-    expect(system.store.get(id)!.agent!.mode).not.toBe('chase');
-    backgroundAt(nowSimSeconds + dt);
-    // A hum forgotten here would draw the horde back when it restarts and become its attention in place of the sighting.
-    soundSources = [hum];
-    backgroundAt(nowSimSeconds + dt);
-    expect(horde()).toMatchObject({ mode: 'stray', attention: lastSeen, habituated: [{ source: hum.key }] });
   });
 
   it('keeps a far heard target through silence until the horde reaches it', () => {

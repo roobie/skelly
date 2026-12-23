@@ -30,6 +30,8 @@ export const deviceState = (id: string, type = id): PowerDeviceState => ({
   storedMicrojoules: 0,
   powered: false,
   restartBlocked: false,
+  running: false,
+  starts: 0,
 });
 
 export const powerState = (): PowerState => ({
