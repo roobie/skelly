@@ -102,6 +102,7 @@ import {
   planLiquidReceive,
   planLiquidTransfer,
   validLiquidRecoveryChoices,
+  vesselEnds,
 } from './liquids.ts';
 import type { Rolled } from './loot.ts';
 import { knownItemSlot, slotsReason } from './magazine.ts';
@@ -2103,7 +2104,11 @@ export class Inventory {
   ): LiquidTransferPlan {
     const source = this.itemByUid(sourceUid);
     const receiver = receiverUid === undefined ? undefined : this.itemByUid(receiverUid);
-    const plan = planLiquidTransfer(this.registry, source, receiver, limitMicrolitres);
+    const ends = vesselEnds(this.registry, source, receiver);
+    if (!ends.ok) {
+      return ends;
+    }
+    const plan = planLiquidTransfer(ends.source, ends.receiver, limitMicrolitres);
     if (!plan.ok) {
       return plan;
     }

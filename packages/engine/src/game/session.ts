@@ -4080,7 +4080,7 @@ export const createSession = (options: SessionOptions) => {
       if (!(entity && control && power && inventory.canReachEntity(entity))) {
         return coreMessage(registry, 'tooFar');
       }
-      const refusal = entities.useRefusal(entity) ?? sim.body.actionRefusal;
+      const refusal = entities.useRefusal(entity) ?? sim.body.actionRefusal ?? (enabled ? control.refusal : undefined);
       if (refusal) {
         return refusal;
       }
@@ -4662,6 +4662,9 @@ export const createSession = (options: SessionOptions) => {
         }
         const control = power?.placedControl({ type: furniture, pos: at });
         if (power && control) {
+          if (enabled && control.refusal) {
+            return `"${furniture}" has no fuel to switch on`;
+          }
           throwSwitch(power, control, enabled);
           return;
         }

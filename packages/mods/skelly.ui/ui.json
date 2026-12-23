@@ -464,6 +464,7 @@
         "noConsumable": "There's no {item} in it",
         "noCurtain": "There's no curtain",
         "noFittingPart": "I have nothing that fits there",
+        "noFuel": "No fuel",
         "noGroundRoom": "There's no room on the ground",
         "noHeldDoorBar": "I'm not holding a door bar",
         "noKey": "I'm not holding a key",

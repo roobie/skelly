@@ -1102,7 +1102,7 @@
       "name": "Out of fuel module",
       "power": {
         "device": "instrument_fixture_generator",
-        "enabled": true,
+        "enabled": false,
         "fuelLitres": 0,
         "instruments": {
           "dial": {
