@@ -839,11 +839,14 @@ export class SitePower {
 
   /** A machine counts as a station only switched on, wired, and served now or able to be if it asked. */
   machineRefusal(entity: BlockEntity): Refusal | undefined {
-    if (!isMachine(this.registry.furniture.get(entity.type)!)) {
+    const def = this.registry.furniture.get(entity.type)!;
+    if (!isMachine(def)) {
       return undefined;
     }
     const supply = this.control(entity)?.supply ?? 'unwired';
-    return supply === 'powered' || supply === 'idle' ? undefined : coreRefusal(this.registry, MACHINE_REFUSALS[supply]);
+    return supply === 'powered' || supply === 'idle'
+      ? undefined
+      : coreRefusal(this.registry, MACHINE_REFUSALS[supply], { piece: def.name.toLowerCase() });
   }
 
   private supply(id: string, enabled: boolean): ConsumerSupply {

@@ -29,10 +29,11 @@ describe('a powered workstation as a crafting station', () => {
     expect(f.session.crafting.start(MILL)).toBeUndefined();
   });
 
-  it('says it is switched off', () => {
+  it('says which piece is switched off', () => {
     const f = machineSession();
     f.press(machine, false);
-    expect(f.session.crafting.start(MILL)).toMatchObject({ key: 'machineOff' });
+    const { name } = machineContent.furniture.get(machine.type)!;
+    expect(f.session.crafting.start(MILL)).toMatchObject({ key: 'machineOff', slots: { piece: name } });
   });
 
   it('refuses a start the grid cannot carry, taking no inputs and leaving the other consumers powered', () => {
