@@ -51,8 +51,8 @@ export const validActorEventState = (actor: ActorState): boolean =>
     (actor.agent.refusedAt === undefined || (Number.isFinite(actor.agent.refusedAt) && actor.agent.refusedAt >= 0)) &&
     (actor.agent.leanTarget === undefined || validVec3State(actor.agent.leanTarget)) &&
     validGlassMemory(actor.agent.glass) &&
-    (actor.agent.lastVocalNoiseId === null ||
-      (Number.isSafeInteger(actor.agent.lastVocalNoiseId) && actor.agent.lastVocalNoiseId >= 0)) &&
+    (actor.agent.lastNoiseId === null ||
+      (Number.isSafeInteger(actor.agent.lastNoiseId) && actor.agent.lastNoiseId >= 0)) &&
     validLightMemory(actor.agent) &&
     validLightWorkState(actor) &&
     (actor.agent.stimulusAt === undefined ||
@@ -77,7 +77,7 @@ const agentSnapshotProjectors = {
   soundRng: (actor) => [...actor.soundRng.state()] as RngState,
   idleSoundTimer: (actor) => actor.idleSoundTimer,
   glass: (actor) => copyGlassMemory(actor.glass),
-  lastVocalNoiseId: (actor) => actor.lastVocalNoiseId ?? null,
+  lastNoiseId: (actor) => actor.lastNoiseId ?? null,
   modeTimer: (actor) => actor.modeTimer,
   hesitationFrom: (actor) => actor.hesitationFrom,
   refusedAt: (actor) => actor.refusedAt,

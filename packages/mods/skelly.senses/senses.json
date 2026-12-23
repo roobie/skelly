@@ -77,6 +77,7 @@
         "throwStanceDropHoldRealSeconds": 0.5,
         "wornLightToggleHoldRealSeconds": 0.5
       },
+      "noiseLifetimeSimSeconds": 0.5,
       "prone": {
         "hearingRangeScale": 0.5,
         "sightRangeScale": 0.5
@@ -85,7 +86,6 @@
         "hearingRangeScale": 1,
         "sightRangeScale": 1
       },
-      "vocalNoiseLifetimeSimSeconds": 0.5,
       "wall": {
         "clearCutoffHz": 18000,
         "clearGain": 1,
