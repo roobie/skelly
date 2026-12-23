@@ -433,12 +433,19 @@ const isCraftCommandPayload = (payload: Record<string, unknown>): boolean => {
 
 const isPartServiceTarget = (value: unknown): boolean => {
   const target = value as Record<string, unknown> | null | undefined;
+  if (!target || Object.keys(target).length !== 3) {
+    return false;
+  }
+  if (target.kind === 'piece') {
+    return isUid(target.entityUid) && typeof target.slot === 'string' && target.slot !== '';
+  }
+  const site = target.site as Record<string, unknown> | null | undefined;
   return (
-    target?.kind === 'piece' &&
-    isUid(target.entityUid) &&
-    typeof target.slot === 'string' &&
-    target.slot !== '' &&
-    Object.keys(target).length === 3
+    target.kind === 'vehicle' &&
+    isUid(target.vehicleId) &&
+    typeof site?.id === 'string' &&
+    site.id !== '' &&
+    validVehicleWorkPlacement(site)
   );
 };
 
