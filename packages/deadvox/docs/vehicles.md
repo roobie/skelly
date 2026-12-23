@@ -180,7 +180,7 @@ while kit is cargo. Its boxes travel with its holding part's projection, apart f
 them and occupancy, a build's bounds, reach, the sky field and removing the part read both
 (`packages/engine/src/core/vehicleProjection.ts`, `blockingBoxes`). A layout keeps clear the ground a parked
 vehicle's factory kit takes up as well as its parts' (`packages/engine/src/core/vehicleProjection.ts`, `parkedBoxes`).
-Kit is picked as itself, by its slot, and a tap on it inspects the build rather than working its holder's opening
+Kit is picked as itself, by its slot, and a press on it opens the inventory, where its holder is listed, rather than working its holder's opening
 (`packages/engine/src/core/interactionPick.ts`, `nearestVehiclePart`). Stowing or taking out kit is a change of its
 build, recorded in the store's journal, so only that build re-projects (`packages/engine/src/core/vehicleInstances.ts`,
 `restowed`). A pile resting on kit does not settle when the kit alone is taken out until #2551. Kit is not stowed
@@ -280,8 +280,9 @@ rule and the tank's contents stay on the fitted part: a removed tank takes its f
 figure can disagree. A fitted tank cannot be held, so one end of the pour must be the can, and the tank is in reach when
 its own part is; see `packages/engine/src/core/options.ts`, `pourRefusal`, and `packages/engine/src/core/inventory.ts`,
 `transferEndpointRefusal`. Crafting and recovery do not draw from a fitted tank, so work at a bench never quietly empties
-a parked vehicle. The vehicle's inspection offers each tank's pours because many tanks sit inside the body where no aim
-finds them; an exposed tank also offers them when aimed at.
+a parked vehicle. The vehicle's Work on screen offers each tank's pours at the tank's site because many tanks sit inside
+the body where no aim finds them; an exposed tank also offers them when aimed at, and so do a tank's item
+details.
 
 ### Parked vehicles hold level ground
 
@@ -451,7 +452,7 @@ wheel or a mudflap does, is moved by what drives it, not opened by hand
 
 Whether a part stands open is kept on its fitting, through the same rebuild as any fitted change, so the vehicle's
 revision moves and every derived projection follows (`VehicleInstances.setOpen`). A tap of the use key opens or shuts
-it and a hold inspects, as a building's door taps open while its other options wait in the menu
+it and a hold opens the Work on screen at it, as a building's door taps open while its other options wait in the menu
 (`packages/presentation/src/presentation/play.ts`, `vehiclePartPayload`). Handling is replanned when it completes, and
 its outcome is heard and refused through the door's own `heardSwing`, so the two families of opening cannot drift apart
 (`packages/engine/src/game/vehiclePartAction.ts`). A parked vehicle has no locks, so reach, the part still being
