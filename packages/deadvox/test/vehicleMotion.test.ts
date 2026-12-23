@@ -400,6 +400,29 @@ describe('a car never reads ground that is not there', () => {
 
     expect(drive((frame) => frame % 7 > 3)).toEqual(drive(() => true));
   });
+
+  // A replay has no ground check of its own: it plays back ground the recorded run had already waited for.
+  it('replays the same trace without asking for ground', () => {
+    const drive = (advance: 'frame' | 'frameReplay') => {
+      const f = fixture();
+      f.seat();
+      f.hold({ throttle: true });
+      let asked = 0;
+      f.hands.published = () => {
+        asked += 1;
+        return advance === 'frame';
+      };
+      while (f.steps.length < 90) {
+        f.session[advance](STEP);
+      }
+      return { asked, trace: f.steps.slice(0, 90).map(({ request, pose }) => ({ input: request.input, pose })) };
+    };
+    const live = drive('frame');
+    const replayed = drive('frameReplay');
+
+    expect(live.asked).toBeGreaterThan(0);
+    expect(replayed).toEqual({ asked: 0, trace: live.trace });
+  });
 });
 
 describe('when a car starts and when it rests', () => {
@@ -537,6 +560,34 @@ describe('a moving car does not change', () => {
     f.run(2);
     expect(f.moving()).toBe(false);
     expect(refusals()).not.toContain(stillMoving);
+  });
+
+  it('starts with a door still swinging as it does with the door shut, and the door swings on', async () => {
+    await loadSolver();
+    const drive = (swinging: boolean) => {
+      const f = fixture({ solver: true });
+      f.seat();
+      const door = openingOf(f.inventory, f.id)!;
+      const { vehicles } = f.inventory;
+      if (swinging) {
+        vehicles.swingOpen(registry, f.id, { fittingId: door.id, open: true }, f.session.sim.time);
+      }
+      f.hold({ throttle: true });
+      f.run(STEP * 2);
+      const stillSwinging = vehicles.swingingAt(f.id, door.id, f.session.sim.time);
+      f.run(2);
+      return {
+        stillSwinging,
+        settled: !vehicles.swingingAt(f.id, door.id, f.session.sim.time),
+        moving: f.moving(),
+        pose: f.carried().pose,
+      };
+    };
+    const shut = drive(false);
+    const swung = drive(true);
+
+    expect(swung).toMatchObject({ stillSwinging: true, settled: true, moving: true });
+    expect(swung.pose).toEqual(shut.pose);
   });
 
   it('refuses to compress time while it moves, and starts no car while time is compressed', () => {
