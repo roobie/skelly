@@ -41,6 +41,7 @@ import type { EntityId, EntityStore } from './entities.ts';
 import { acceptGlass, type GlassOrigin, suppressGlass } from './glassHearing.ts';
 import { isSpentLight, renewSpentLights, sameLightPlace, spendActiveLight } from './lightMemory.ts';
 import { resolveBodyStrike } from './meleeStrike.ts';
+import { newNoises } from './noise.ts';
 import { type Body, CONTACT_SKIN, type PhysicsParams, stepBody } from './physics.ts';
 import type { SolidAt } from './raycast.ts';
 
@@ -154,22 +155,20 @@ export class AgentController {
     hearing.isSolid = soundBlocking;
     hearing.rng = rng;
     hearing.tuning = this.options.tuning;
-    const voice = player.vocalNoise?.id === actor.agent!.lastVocalNoiseId ? undefined : player.vocalNoise;
-    if (voice) {
-      actor.agent!.lastVocalNoiseId = voice.id;
-    }
-    scratch.vocal = hearPulses(
+    const noises = newNoises(player.noises, actor.agent!.lastNoiseId);
+    actor.agent!.lastNoiseId = noises.at(-1)?.id ?? actor.agent!.lastNoiseId;
+    scratch.heard = hearPulses(
       { def: type, from: pos, time, blockSize, isSolid: soundBlocking, rng, tuning: this.options.tuning },
       { listener: scratch.id, memory: actor.agent!.glass },
       player.glassPulses,
-      voice,
+      noises,
     );
-    scratch.tier = scratch.sees ? undefined : (scratch.vocal?.tier ?? hearingTier(hearing));
+    scratch.tier = scratch.sees ? undefined : (scratch.heard?.tier ?? hearingTier(hearing));
   }
 
   private tickHesitation(): boolean {
-    const { actor, time, sees, lightTarget, dt, vocal } = this.tickScratch;
-    const loud = vocal && vocal.radiusMetres >= actor.type.agent!.hearingModel.loudNoiseRadiusMetres;
+    const { actor, time, sees, lightTarget, dt, heard } = this.tickScratch;
+    const loud = heard && heard.radiusMetres >= actor.type.agent!.hearingModel.loudNoiseRadiusMetres;
     if (sees || loud || lightTarget || actor.agent!.hordeId !== undefined) {
       return false;
     }
@@ -206,12 +205,12 @@ export class AgentController {
       (previous === 'idle' || previous === 'stroll') &&
       actor.agent!.mode === 'investigate' &&
       tier &&
-      this.tickScratch.vocal &&
+      this.tickScratch.heard &&
       !sees &&
       !lightTarget &&
       actor.agent!.hordeId === undefined &&
       !suspicious &&
-      this.tickScratch.vocal.radiusMetres < actor.type.agent!.hearingModel.loudNoiseRadiusMetres
+      this.tickScratch.heard.radiusMetres < actor.type.agent!.hearingModel.loudNoiseRadiusMetres
     ) {
       actor.agent!.hesitationFrom = previous;
       this.setMode(actor, 'hesitate');
@@ -287,9 +286,9 @@ export class AgentController {
   // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: Preserve precedence between sight, near/far noise, prior chase, and horde attention.
   private resolveAttention(): void {
     const scratch = this.tickScratch;
-    const { actor, player, pos, tier, sees, vocal, blockSize, lightTarget } = scratch;
+    const { actor, player, pos, tier, sees, heard, blockSize, lightTarget } = scratch;
     // A passing crunch must not keep an unrelated search alive when its bearing was refused.
-    let refreshSound = tier !== undefined && !vocal?.glass;
+    let refreshSound = tier !== undefined && !heard?.glass;
     const { activeLight } = actor.agent!;
     const sameLightTarget = lightTarget && activeLight && sameLightPlace(activeLight.pos, lightTarget.pos);
     if (sees) {
@@ -304,14 +303,14 @@ export class AgentController {
       this.agentHorde.attendSighting(actor, player.pos, scratch.dayState.phase);
     } else if (tier === 'near') {
       refreshSound = true;
-      acceptGlass(actor.agent!.glass, vocal?.glass);
+      acceptGlass(actor.agent!.glass, heard?.glass);
       actor.agent!.activeLight = undefined;
       this.setMode(actor, 'investigate');
       actor.agent!.investigationTier = 'near';
       actor.agent!.searchAnchor = undefined;
       actor.agent!.searchTimer = 0;
       actor.agent!.searchStrolling = false;
-      actor.agent!.lastPerceived = copy(vocal?.tier === 'near' ? vocal.target : player.pos);
+      actor.agent!.lastPerceived = copy(heard?.tier === 'near' ? heard.target : player.pos);
     } else if (lightTarget) {
       actor.agent!.glass.interest = null;
       if (!sameLightTarget || actor.agent!.mode === 'chase') {
@@ -331,7 +330,7 @@ export class AgentController {
         actor.agent!.mode === 'hesitate')
     ) {
       refreshSound = true;
-      acceptGlass(actor.agent!.glass, vocal?.glass);
+      acceptGlass(actor.agent!.glass, heard?.glass);
       actor.agent!.activeLight = undefined;
       this.setMode(actor, 'investigate');
       actor.agent!.investigationTier = 'far';
@@ -339,8 +338,8 @@ export class AgentController {
       actor.agent!.searchTimer = 0;
       actor.agent!.searchStrolling = false;
       actor.agent!.lastPerceived =
-        vocal?.tier === 'far'
-          ? vocal.target
+        heard?.tier === 'far'
+          ? heard.target
           : farBearingTarget({ def: actor.type, from: pos, source: player.pos, rng: scratch.rng, blockSize });
       const { terrainFloor } = this.options;
       const footprint = {

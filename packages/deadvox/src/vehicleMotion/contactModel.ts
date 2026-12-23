@@ -5,7 +5,10 @@ import type { ArcadeState } from './arcadeModel.ts';
 import type { RaycastState } from './raycastModel.ts';
 
 /** What vehicle motion takes from the Rapier seam: the world, bodies, shapes and rays a contact model builds with. */
-export type MotionApi = Pick<RapierApi, 'World' | 'RigidBodyDesc' | 'ColliderDesc' | 'Ray' | 'Cylinder'>;
+export type MotionApi = Pick<
+  RapierApi,
+  'World' | 'RigidBodyDesc' | 'ColliderDesc' | 'TriMeshFlags' | 'Ray' | 'Cylinder'
+>;
 export type MotionWorld = InstanceType<MotionApi['World']>;
 export type MotionBody = ReturnType<MotionWorld['createRigidBody']>;
 
@@ -56,6 +59,8 @@ export const stateOfModel = <Name extends ContactState['model']>(
  */
 export interface ContactModel {
   step: (input: DriveInput) => void;
+  /** Whether a loaded wheel's ground on the last step pushed the car more up than sideways. */
+  bearing?: () => boolean;
   /** Where each wheel is drawn, indexed like `CarModel.wheels`. */
   wheelPoses: () => readonly WheelPose[];
   /** The gear and engine speed of the last step, for a model whose build has a powertrain. */

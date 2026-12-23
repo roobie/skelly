@@ -1,3 +1,4 @@
+import type { DriveKeys } from '@skelly/engine/input';
 import type { Inventory } from '@skelly/engine/inventory';
 import type { DebugNoclipStep, RealFrameObserver, Session } from '@skelly/engine/session';
 import type {
@@ -107,6 +108,7 @@ export interface DebugHooks {
   readonly thirdPerson: { enabled: () => boolean; toggle: () => void };
   /** The seat the player's body rides in; the drive spike seats it in the build it takes and gets it out again. */
   readonly seat: Session['seat'];
+  readonly drive: Session['drive'];
   /** The parked builds as drawn, which the drive spike carries to its car's physics pose. */
   readonly vehicleMeshes: Pick<VehicleMeshes, 'carry'>;
   /** The voices of the vehicles the debug tools drive, set each frame; the game's audio sounds them as it does its own. */
@@ -253,6 +255,8 @@ export interface DebugRuntime {
    * being taken up has none.
    */
   readonly carContext: CarContext | undefined;
+  /** The driving keys the tools ask the player tick to drive by; undefined for none. */
+  readonly driveKeys: DriveKeys | undefined;
   /** The camera while a debug tool holds the view away from the avatar, which silences the avatar; undefined otherwise. */
   readonly detachedView: DetachedView | undefined;
   /** The seat a debug tool draws the avatar in while it carries the avatar about; undefined otherwise. */

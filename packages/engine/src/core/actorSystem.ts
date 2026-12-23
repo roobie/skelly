@@ -1298,7 +1298,7 @@ export class ActorSystem {
                   behaviorRng: new Rng(actor.agent.behaviorRng),
                   soundRng: new Rng(actor.agent.soundRng),
                   glass: copyGlassMemory(actor.agent.glass),
-                  lastVocalNoiseId: actor.agent.lastVocalNoiseId ?? undefined,
+                  lastNoiseId: actor.agent.lastNoiseId ?? undefined,
                   home: [...actor.agent.home],
                   ...(actor.agent.searchAnchor === undefined ? {} : { searchAnchor: [...actor.agent.searchAnchor] }),
                   searchHeading: [...actor.agent.searchHeading],

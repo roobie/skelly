@@ -1,7 +1,7 @@
+import { PHYSICS_RATE } from '../core/time.ts';
 import type { ReplayColumnChange, ReplayControlSample } from './inputReplay.ts';
 import type { InputReplayPlayer } from './inputReplayPlayer.ts';
 import { applyReplayLook } from './inputReplayPlayer.ts';
-import { PHYSICS_RATE } from './session.ts';
 
 export interface InputReplayDriverPorts {
   readonly player: Pick<InputReplayPlayer, 'finished' | 'inputs' | 'peek' | 'takePreparedColumnChanges'>;

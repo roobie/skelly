@@ -14,13 +14,6 @@ import type { CompressionCaps } from './schema.ts';
 import type { Simulation } from './sim.ts';
 import { freezeSnapshot } from './snapshotData.ts';
 import { type ClockConversion, gameSecondsOver } from './time.ts';
-import {
-  copyVehicleWorkPlacement,
-  sameVehiclePlacement,
-  type VehicleWorkPlacement,
-  type VehicleWorkTarget,
-  validVehicleWorkPlacement,
-} from './vehicleInstances.ts';
 
 export type RestKind = 'rest' | 'sleep';
 /**
@@ -75,18 +68,6 @@ export type LongJob =
       strikeGameSeconds: number;
     }
   | {
-      jobType: 'vehicleWork';
-      placement: VehicleWorkPlacement;
-      kind: 'install' | 'remove';
-      vehicleId: number;
-      fittingId: string;
-      itemUid: number;
-      elapsed: number;
-      duration: number;
-      stopped: boolean;
-      last: number;
-    }
-  | {
       jobType: 'treatment';
       stopped: boolean;
       last: number;
@@ -115,7 +96,7 @@ const ONE_X_JOBS: ReadonlySet<LongJob['jobType']> = new Set<OneXJobType>(['force
 export const alwaysRunsAt1x = (jobType: LongJob['jobType']): jobType is OneXJobType => ONE_X_JOBS.has(jobType);
 /** Jobs without a cap of their own share crafting's, as they are hands-on work of the same pace. */
 const compressionCapOf = (jobType: Exclude<LongJob['jobType'], OneXJobType>): keyof CompressionCaps =>
-  jobType === 'vehicleWork' || jobType === 'cutCell' ? 'craft' : jobType;
+  jobType === 'cutCell' ? 'craft' : jobType;
 /** Why a running strike job keeps the body from other work. */
 export const strikeJobRefusal = (registry: Pick<Registry, 'ui'>, job: LongJob | undefined): string | undefined => {
   if (!job || job.stopped) {
@@ -198,30 +179,6 @@ export interface CellCuttingHooks {
 export interface TreatmentActionHooks {
   validate: (region: BodyRegion, itemUid: number, itemType: string) => string | undefined;
   finish: (region: BodyRegion, itemUid: number, itemType: string) => string | true;
-}
-/** Vehicle work saves only stable owner references; the effect owner retains destination policy. */
-export interface VehicleWorkHooks {
-  validate: (
-    kind: 'install' | 'remove',
-    vehicleId: number,
-    target: VehicleWorkTarget,
-    itemUid: number,
-  ) => string | undefined;
-  finish: (
-    kind: 'install' | 'remove',
-    vehicleId: number,
-    target: VehicleWorkTarget,
-    itemUid: number,
-  ) => string | undefined;
-}
-
-export interface VehicleWorkStart {
-  placement: VehicleWorkPlacement;
-  kind: 'install' | 'remove';
-  vehicleId: number;
-  fittingId: string;
-  itemUid: number;
-  durationGameSeconds: number;
 }
 export interface LongActionState {
   job: LongJob | null;
@@ -317,25 +274,6 @@ const validateCutting = (job: Extract<LongJob, { jobType: 'cutCell' }>): void =>
   }
 };
 
-const validateVehicleWork = (job: Extract<LongJob, { jobType: 'vehicleWork' }>): void => {
-  if (
-    (job.kind !== 'install' && job.kind !== 'remove') ||
-    !Number.isSafeInteger(job.vehicleId) ||
-    job.vehicleId < 1 ||
-    !job.fittingId ||
-    !validVehicleWorkPlacement(job.placement) ||
-    !Number.isSafeInteger(job.itemUid) ||
-    job.itemUid < 1 ||
-    !Number.isFinite(job.elapsed) ||
-    job.elapsed < 0 ||
-    !Number.isFinite(job.duration) ||
-    job.duration <= 0 ||
-    job.elapsed > job.duration
-  ) {
-    throw new Error('Invalid vehicle work descriptor');
-  }
-};
-
 const validateTreatment = (job: Extract<LongJob, { jobType: 'treatment' }>): void => {
   if (
     !(BODY_REGIONS.includes(job.region) && Number.isSafeInteger(job.itemUid)) ||
@@ -403,9 +341,6 @@ export const validateLongJob = (job: LongJob | null, time: number): void => {
     case 'treatment':
       validateTreatment(job);
       return;
-    case 'vehicleWork':
-      validateVehicleWork(job);
-      return;
     case 'rest':
     case 'sleep':
       validateRest(job);
@@ -428,7 +363,6 @@ export class LongActions {
   forcing: DoorForcingHooks | undefined;
   cutting: CellCuttingHooks | undefined;
   treatment: TreatmentActionHooks | undefined;
-  vehicleWork: VehicleWorkHooks | undefined;
   notice: (refusal: ActionRefusal) => void = () => undefined;
   /**
    * The hour of day (0–23) the player set to wake at, or undefined to sleep until rested. It is
@@ -512,9 +446,7 @@ export class LongActions {
       return 'Missing reading book';
     }
     // A cut's cell may stand in a column that streams in after the restore, so its first tick asks instead.
-    return job?.jobType === 'forceDoor' || job?.jobType === 'vehicleWork' || job?.jobType === 'treatment'
-      ? this.validateOwner(job)
-      : undefined;
+    return job?.jobType === 'forceDoor' || job?.jobType === 'treatment' ? this.validateOwner(job) : undefined;
   }
   /** A restored running action compresses up to its own cap, not the default. */
   private restoreCompressionCap(): void {
@@ -738,67 +670,6 @@ export class LongActions {
       strikeIntervalSimSeconds,
       sinceStrike: progress?.simSeconds ?? 0,
       strikeGameSeconds: progress?.gameSeconds ?? 0,
-    };
-    return undefined;
-  }
-  beginVehicleWork({
-    kind,
-    vehicleId,
-    fittingId,
-    itemUid,
-    durationGameSeconds: duration,
-    placement,
-  }: VehicleWorkStart): string | undefined {
-    const actionRefusal = this.bodyActionRefusal();
-    if (actionRefusal) {
-      return actionRefusal;
-    }
-    if (!this.vehicleWork) {
-      return 'Missing vehicle work owner';
-    }
-    if (this.current && !this.current.stopped) {
-      return coreMessage(this.sim.registry, 'busy');
-    }
-    if (!validVehicleWorkPlacement(placement)) {
-      return coreMessage(this.sim.registry, 'partDoesNotFit');
-    }
-    const reason = this.vehicleWork.validate(
-      kind,
-      vehicleId,
-      { id: fittingId, ...copyVehicleWorkPlacement(placement) },
-      itemUid,
-    );
-    if (reason) {
-      return reason;
-    }
-    if (!Number.isFinite(duration) || duration <= 0) {
-      return 'Invalid vehicle work time';
-    }
-    const refusal = this.startTiming('vehicleWork');
-    if (refusal) {
-      return refusal;
-    }
-    const previous = this.current;
-    const elapsed =
-      previous?.jobType === 'vehicleWork' &&
-      previous.kind === kind &&
-      previous.vehicleId === vehicleId &&
-      previous.fittingId === fittingId &&
-      previous.itemUid === itemUid &&
-      sameVehiclePlacement(previous.placement, placement)
-        ? previous.elapsed
-        : 0;
-    this.current = {
-      jobType: 'vehicleWork',
-      placement: copyVehicleWorkPlacement(placement),
-      kind,
-      vehicleId,
-      fittingId,
-      itemUid,
-      elapsed,
-      duration,
-      stopped: false,
-      last: this.sim.time,
     };
     return undefined;
   }
@@ -1070,15 +941,6 @@ export class LongActions {
         return this.treatment
           ? this.treatment.validate(job.region, job.itemUid, job.itemType)
           : 'Missing treatment action owner';
-      case 'vehicleWork':
-        return this.vehicleWork
-          ? this.vehicleWork.validate(
-              job.kind,
-              job.vehicleId,
-              { id: job.fittingId, ...copyVehicleWorkPlacement(job.placement) },
-              job.itemUid,
-            )
-          : 'Missing vehicle work owner';
       default:
         return undefined;
     }
@@ -1100,7 +962,7 @@ export class LongActions {
     if (job.jobType === 'craft') {
       return this.craft!.advance(job.workUid, seconds);
     }
-    if (job.jobType === 'reading' || job.jobType === 'treatment' || job.jobType === 'vehicleWork') {
+    if (job.jobType === 'reading' || job.jobType === 'treatment') {
       job.elapsed = Math.min(job.duration, job.elapsed + seconds);
       return job.elapsed === job.duration;
     }
@@ -1186,16 +1048,6 @@ export class LongActions {
         this.reading!.finish(job.bookUid);
       } else if (job.jobType === 'forceDoor') {
         const reason = this.forcing!.finish(job.entityUid, job.toolUid, job.method);
-        if (reason) {
-          throw new Error(reason);
-        }
-      } else if (job.jobType === 'vehicleWork') {
-        const reason = this.vehicleWork!.finish(
-          job.kind,
-          job.vehicleId,
-          { id: job.fittingId, ...copyVehicleWorkPlacement(job.placement) },
-          job.itemUid,
-        );
         if (reason) {
           throw new Error(reason);
         }

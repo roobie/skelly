@@ -1183,18 +1183,6 @@ body:not(.menu-pointer-locked) #inventory .inv-body[data-tab-panel="items"] .inv
   min-width: min(100%, var(--inv-around-container-width-cap, 100%));
   max-width: min(100%, var(--inv-around-container-width-cap, 100%));
 }
-#inventory .inv-around-section[data-around-section="vehicle"] {
-  flex: 1 1 100%;
-  min-width: 0;
-}
-/* One row per vehicle site: the fitted part (or the empty site), its condition and its service work. */
-.inv-vehicle-site {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: calc(var(--ui-spacing) * 0.25rem) calc(var(--ui-spacing) * 0.5rem);
-  min-width: 0;
-}
 #inventory .inv-pocket {
   min-width: 0;
   max-width: 100%;
@@ -1423,6 +1411,10 @@ body:not(.menu-pointer-locked) #inventory .inv-body[data-tab-panel="items"] .inv
   font-size: 0.8125rem;
   text-align: left;
 }
+/* A pour's game time goes under its label where one line can't hold both. */
+button[data-tank-pour] {
+  flex-wrap: wrap;
+}
 .inv-wake {
   display: contents;
 }
@@ -1649,7 +1641,8 @@ body.inventory-open #quickbar,
 body.inventory-open #crosshair {
   display: none;
 }
-body.inventory-open #prompt {
+body.inventory-open #bottom-hud {
+  /* The prompt's fixed host is its own stacking context, so the host is raised, not the prompt. */
   z-index: var(--ui-layer-inventory-feedback);
 }
 /* The rest screen (1.8) covers the play HUD too, and carries its own prompt. */
@@ -2142,6 +2135,10 @@ body.inventory-open:is(.inventory-tab-crafting, .inventory-tab-repair) #crafting
 .craft-alternatives {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+/* A refused service's reason takes its own line under the service. */
+[data-craft-service] small {
+  display: block;
 }
 .craft-components small {
   display: block;

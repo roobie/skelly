@@ -156,10 +156,10 @@ part is not an ordinary inventory repair target. Revalidate reach, supports,
 resources and destination on completion. The hoist's lifted load must participate
 in the same single-owner transfer contract, not bypass it.
 
-Structural completeness and ability to run are different questions. Inspection
+Structural completeness and ability to run are different questions. The Work on screen
 must distinguish missing support, unusable drive, steering, fuel and charge without
 pretending that a finished silhouette means a running car. Player-visible details
-belong on the opened inspection surface under `INTERFACE.md`, "Text"; control
+belong on that screen and in a part's item details under `INTERFACE.md`, "Text"; control
 labels come from bindings.
 
 ### Access, glass and obstruction

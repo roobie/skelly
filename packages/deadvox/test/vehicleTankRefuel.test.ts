@@ -1,12 +1,16 @@
+import type { Registry } from '@skelly/engine/content';
 import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
 import { weightOf } from '@skelly/engine/internal/core/items.ts';
+import { simSeconds, simToGameSeconds } from '@skelly/engine/internal/core/time.ts';
 import { IDENTITY_POSE } from '@skelly/engine/internal/core/vehiclePose.ts';
 import type { Item } from '@skelly/engine/inventory';
 import { decodeSave } from '@skelly/engine/save';
+import { copyVehicleWorkPlacement } from '@skelly/engine/vehicles';
 import type { Vec3 } from '@skelly/engine/world';
+import { tankPourActions } from '@skelly/presentation/internal/ui/tankPours.ts';
 import { tankPourMenu } from '@skelly/presentation/internal/ui/vehicleActions.ts';
-import { tankPourActions } from '@skelly/presentation/internal/ui/vehicleInspection.ts';
 import { describe, expect, it } from 'vitest';
+import { BASE_CLOCK } from './dayPhaseFixture.ts';
 import {
   capture,
   contentLookup,
@@ -17,13 +21,16 @@ import {
   registry,
 } from './snapshotTestSupport.ts';
 
-/** The first factory build with a fitted tank that takes `fuel`, and that tank's fitting. */
-const tankOf = (fuel: string) =>
+/**
+ * The first factory build with a fitted tank that takes `fuel`, and that tank's fitting; with `capped`, a tank that
+ * draws its own cap, so taking it off takes the cap binding's owner off.
+ */
+const tankOf = (fuel: string, capped = false) =>
   [...registry.vehicleBlueprints.values()].flatMap((blueprint) =>
     blueprint.fittings
-      .filter(({ part }) => {
+      .filter(({ part, fillers }) => {
         const accepts = registry.items.get(part)?.vessel?.accepts;
-        return accepts !== undefined && accepts !== 'any' && accepts.includes(fuel);
+        return accepts !== undefined && accepts !== 'any' && accepts.includes(fuel) && (!capped || fillers);
       })
       .map((fitting) => ({ blueprint: blueprint.id, fittingId: fitting.id })),
   )[0]!;
@@ -38,9 +45,34 @@ const canTypeOf = (liquid: string): string =>
 const volume = (item: Item): number =>
   item.liquidContents?.kind === 'filled' ? item.liquidContents.volumeMicrolitres : 0;
 
+/**
+ * The content with the tank at `fittingId` of `blueprint` able to be worked off and back on, which no shipped tank is.
+ * It becomes a root, since a worked site resting on a part must be one that part provides.
+ */
+const serviceable = (blueprint: string, fittingId: string): Registry => {
+  const build = registry.vehicleBlueprints.get(blueprint)!;
+  const { part } = build.fittings.find(({ id }) => id === fittingId)!;
+  const item = registry.items.get(part)!;
+  const service = {
+    mount: 'fixture_tank_mount',
+    timeGameMinutes: simToGameSeconds(BASE_CLOCK, simSeconds(1)),
+    qualities: {},
+  };
+  const fittings = build.fittings.map((fitting) =>
+    fitting.id === fittingId ? { ...fitting, supportedBy: [], service } : fitting,
+  );
+  return {
+    ...registry,
+    items: new Map(registry.items).set(part, { ...item, vehicle: { ...item.vehicle!, mount: service.mount } }),
+    vehicleBlueprints: new Map(registry.vehicleBlueprints).set(blueprint, { ...build, fittings }),
+  };
+};
+
 /** A player beside a parked vehicle, holding one can of `canFuel`, with the vehicle's tank holding `inTank`. */
-const beside = ({ tankFuel, canFuel = tankFuel, inTank = 0 }: Setup) => {
-  const runtime = createRuntime();
+const beside = ({ tankFuel, canFuel = tankFuel, inTank = 0, capped }: Setup) => {
+  const { blueprint, fittingId } = tankOf(tankFuel, capped);
+  const content = capped ? serviceable(blueprint, fittingId) : registry;
+  const runtime = createRuntime(undefined, false, undefined, { registry: content });
   const { inventory } = runtime;
   const put = (ok: boolean) => {
     if (!ok) {
@@ -50,7 +82,6 @@ const beside = ({ tankFuel, canFuel = tankFuel, inTank = 0 }: Setup) => {
   for (const item of Object.values(inventory.hands)) {
     put(inventory.move(item!, { kind: 'pile', pos: runtime.session.reach().feet }).ok);
   }
-  const { blueprint, fittingId } = tankOf(tankFuel);
   const vehicleId = inventory.registerVehicle(
     { blueprint, placementKey: 'fixture.refuel', origin: [...runtime.player.body.pos] as Vec3, facing: 'n' },
     [],
@@ -59,12 +90,13 @@ const beside = ({ tankFuel, canFuel = tankFuel, inTank = 0 }: Setup) => {
   const can = inventory.create(canTypeOf(canFuel));
   put(inventory.add(can, { kind: 'hand', side: 'right' }));
   const tank = () => inventory.vehicles.get(vehicleId)!.fittings.find(({ id }) => id === fittingId)!.item;
-  return { runtime, vehicleId, fittingId, can, tank };
+  return { runtime, content, vehicleId, fittingId, can, tank };
 };
 interface Setup {
   tankFuel: string;
   canFuel?: string;
   inTank?: number;
+  capped?: boolean;
 }
 
 const finish = ({ handling }: Runtime) => {
@@ -139,11 +171,15 @@ describe('pouring between a held can and a fitted tank', () => {
     expect(volume(tank())).toBe(moved);
   });
 
-  it('keeps a drawn tank across a save, rather than what its placement parked it with, and weighs what it holds', async () => {
-    const { runtime, vehicleId, fittingId, can, tank } = beside({ tankFuel: 'gasoline', inTank: 5_000_000 });
+  it('keeps a drawn tank and its cap across a save and a refit, and weighs what the tank holds', async () => {
+    const { runtime, content, vehicleId, fittingId, can, tank } = beside({
+      tankFuel: 'diesel',
+      inTank: 5_000_000,
+      capped: true,
+    });
     const { inventory } = runtime;
     // Room for part of the tank only, so the load can be told from an empty tank and from the parked one.
-    expect(inventory.drawLiquids([{ uid: can.uid, liquid: 'gasoline', volumeMicrolitres: 1_000_000 }]).ok).toBe(true);
+    expect(inventory.drawLiquids([{ uid: can.uid, liquid: 'diesel', volumeMicrolitres: 1_000_000 }]).ok).toBe(true);
     const parkedWeight = weightOf(registry, tank());
     expect(runtime.session.pours.pour(tank().uid, can.uid)).toBeUndefined();
     expect(finish(runtime)).toEqual([]);
@@ -151,12 +187,29 @@ describe('pouring between a held can and a fitted tank', () => {
     expect(left).toBeGreaterThan(0);
     expect(left).toBeLessThan(5_000_000);
     expect(weightOf(registry, tank())).toBeLessThan(parkedWeight);
-    const decoded = await decodeSave(await encodeFixture(capture(runtime)), { version: formatVersion, contentLookup });
-    const loaded = createRuntime(decoded.snapshot).inventory;
-    const kept = loaded.vehicles.get(vehicleId)!.fittings.find(({ id }) => id === fittingId)!.item;
+    const reload = async (from: Runtime) => {
+      const saved = await decodeSave(await encodeFixture(capture(from)), { version: formatVersion, contentLookup });
+      return createRuntime(saved.snapshot, false, undefined, { registry: content });
+    };
+    const fittedIn = ({ inventory: held }: Runtime) =>
+      held.vehicles.get(vehicleId)!.fittings.find(({ id }) => id === fittingId)!;
+    const loaded = await reload(runtime);
+    const kept = fittedIn(loaded).item;
     expect(volume(kept)).toBe(left);
     expect(weightOf(registry, kept)).toBe(weightOf(registry, tank()));
-    expect(volume(loaded.itemByUid(can.uid)!)).toBe(volume(can));
+    expect(volume(loaded.inventory.itemByUid(can.uid)!)).toBe(volume(can));
+
+    const fitted = fittedIn(loaded);
+    const { fillers } = fitted;
+    expect(Object.values(fillers ?? {})).toContain(fittingId);
+    const request = { vehicleId, fittingId, itemUid: kept.uid, placement: copyVehicleWorkPlacement(fitted) };
+    // A tank does not share the pile the player's things were put down in.
+    const [x, y, z] = loaded.session.reach().feet;
+    const output = { kind: 'pile' as const, pos: [x + 2, y, z] as Vec3 };
+    expect(loaded.inventory.vehicleTransfer({ ...request, kind: 'remove', output })).toBeUndefined();
+    const resumed = await reload(loaded);
+    expect(resumed.inventory.vehicleTransfer({ ...request, kind: 'install' })).toBeUndefined();
+    expect(fittedIn(await reload(resumed)).fillers).toEqual(fillers);
   });
 
   it('sends the transfer a held choice was shown for, though another can has taken its hand since', () => {
@@ -164,6 +217,7 @@ describe('pouring between a held can and a fitted tank', () => {
     const { inventory } = runtime;
     const source = {
       inventory,
+      clock: runtime.sim.clock,
       pourRefusal: (from: number, to: number) => runtime.session.pours.vesselRefusal(from, to),
     };
     const menu = tankPourMenu(() => tankPourActions(source, tank()));
@@ -179,7 +233,7 @@ describe('pouring between a held can and a fitted tank', () => {
     const { inventory } = runtime;
     expect(inventory.add(inventory.create(can.type), { kind: 'hand', side: 'left' })).toBe(true);
     const labels = tankPourActions(
-      { inventory, pourRefusal: (from, to) => runtime.session.pours.vesselRefusal(from, to) },
+      { inventory, clock: runtime.sim.clock, pourRefusal: (from, to) => runtime.session.pours.vesselRefusal(from, to) },
       tank(),
     ).map(({ label }) => label);
     expect(labels).toHaveLength(4);
@@ -200,12 +254,12 @@ describe('pouring between a held can and a fitted tank', () => {
     const { runtime, can, tank } = beside({ tankFuel: 'gasoline' });
     const { inventory } = runtime;
     const [pourIn, drawOut] = tankPourActions(
-      { inventory, pourRefusal: (from, to) => runtime.session.pours.vesselRefusal(from, to) },
+      { inventory, clock: runtime.sim.clock, pourRefusal: (from, to) => runtime.session.pours.vesselRefusal(from, to) },
       tank(),
     );
     expect(pourIn!.payload).toEqual({ kind: 'liquid.pour', sourceUid: can.uid, receiverUid: tank().uid });
     expect(pourIn!.refusal).toBeUndefined();
-    expect(pourIn!.durationSimSeconds).toBeGreaterThan(0);
+    expect(pourIn!.span).toBeDefined();
     expect(drawOut!.payload).toEqual({ kind: 'liquid.pour', sourceUid: tank().uid, receiverUid: can.uid });
     expect(drawOut!.refusal).toBe(coreMessage(registry, 'liquidSourceEmpty'));
   });

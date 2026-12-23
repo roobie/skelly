@@ -8,6 +8,7 @@ import { cellsOfBox, projectBuild, seatedKitCells } from '@skelly/engine/interna
 import { HandlingQueue, type Item, PILE_GRID } from '@skelly/engine/inventory';
 import { createSession, IDLE } from '@skelly/engine/session';
 import { handlingMoveCompleteCue } from '@skelly/engine/sound';
+import { copyVehicleWorkPlacement } from '@skelly/engine/vehicles';
 import { CHUNK, generateColumn, makeScale, type Terrain, type Vec3, World } from '@skelly/engine/world';
 import { expect, it } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
@@ -189,7 +190,17 @@ const fixture = ({
   if (!inventory.add(load, { kind: 'pile', pos: top })) {
     throw new Error('Could not place the fixture load');
   }
-  const remove = () => session.sim.actions.vehicleWork!.finish('remove', vehicleId, fitting, fitting.item.uid);
+  // The removal is begun and paused, so that a case runs its completion against the ground it then lays out.
+  const refusal = session.crafting.servicePart({
+    target: { kind: 'vehicle', vehicleId, site: { id: fitting.id, ...copyVehicleWorkPlacement(fitting) } },
+    operation: 'remove',
+  });
+  if (refusal !== undefined) {
+    throw new Error(`Fixture removal did not start: ${JSON.stringify(refusal)}`);
+  }
+  session.sim.actions.stop();
+  const work = inventory.vehicles.get(vehicleId)!.work!;
+  const remove = () => session.sim.actions.craft!.finish(work.uid);
   const posOf = (item: Item): Vec3 => {
     const location = inventory.locate(item);
     if (location?.kind !== 'pile') {
@@ -231,6 +242,7 @@ const fixture = ({
     vehicleId,
     top,
     remove,
+    work,
     posOf,
     moveOntoLoad,
     solid,
@@ -359,23 +371,20 @@ it('spreads the no-floor load and removed part together when the feet pile is fu
 
 it('checks no-ground removal only at completion and retains the fitted part, load and completed work', () => {
   const f = fixture({ floor: false, platform: false, playerX: 1.5 });
-  const { session, inventory, vehicleId, fitting } = f;
-  const before = inventory.snapshotState();
-  const vehicles = inventory.vehicles.snapshotState();
-  expect(session.vehicleWorkRefusal('remove', vehicleId, fitting, fitting.item.uid)).toBeUndefined();
-  expect(session.beginVehicleWork('remove', vehicleId, fitting, fitting.item.uid)).toBeUndefined();
-  const { job } = session.sim.actions;
-  if (job?.jobType !== 'vehicleWork') {
-    throw new Error('Fixture removal did not start');
-  }
-  session.sim.scheduler.advance(job.duration + 1);
+  const { session, inventory, vehicleId, fitting, load, work } = f;
+  const at = f.posOf(load);
+  const resume = () => session.crafting.act(work.uid, 'continue');
+  const elapsed = () => inventory.vehicles.get(vehicleId)!.work!.work!.elapsed;
+  expect(resume()).toBeUndefined();
+  session.sim.scheduler.advance(work.work!.duration / session.sim.clock.ratio + 1);
   expect(session.sim.compression.interruption).toBe(coreMessage(inventory.registry, 'noLanding'));
-  expect(session.sim.actions.job).toMatchObject({ jobType: 'vehicleWork', stopped: true, elapsed: job.duration });
-  expect(inventory.snapshotState()).toEqual(before);
-  expect(inventory.vehicles.snapshotState()).toEqual(vehicles);
+  expect(session.sim.actions.job).toMatchObject({ jobType: 'craft', stopped: true });
+  expect(elapsed()).toBe(work.work!.duration);
+  expect(inventory.locate(fitting.item)?.kind).toBe('vehicle');
+  expect(f.posOf(load)).toEqual(at);
 
-  expect(session.beginVehicleWork('remove', vehicleId, fitting, fitting.item.uid)).toBeUndefined();
-  expect(session.sim.actions.job).toMatchObject({ jobType: 'vehicleWork', elapsed: job.duration });
+  expect(resume()).toBeUndefined();
+  expect(elapsed()).toBe(work.work!.duration);
 });
 
 it('keeps the noRoom refusal when every supported part landing is full', () => {
@@ -387,7 +396,7 @@ it('keeps the noRoom refusal when every supported part landing is full', () => {
   }
   const before = f.inventory.snapshotState();
   const vehicles = f.inventory.vehicles.snapshotState();
-  expect(f.remove()).toBe(coreMessage(f.inventory.registry, 'noRoom'));
+  expect(f.remove).toThrow(coreMessage(f.inventory.registry, 'noRoom'));
   expect(f.inventory.snapshotState()).toEqual(before);
   expect(f.inventory.vehicles.snapshotState()).toEqual(vehicles);
 });
@@ -403,7 +412,7 @@ it.each([false, true])('classifies a blocked load independently of part landing 
   }
   const before = f.inventory.snapshotState();
   const vehicles = f.inventory.vehicles.snapshotState();
-  expect(f.remove()).toBe(coreMessage(f.inventory.registry, ground ? 'noRoom' : 'noLanding'));
+  expect(f.remove).toThrow(coreMessage(f.inventory.registry, ground ? 'noRoom' : 'noLanding'));
   expect(f.inventory.snapshotState()).toEqual(before);
   expect(f.inventory.vehicles.snapshotState()).toEqual(vehicles);
 });

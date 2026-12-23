@@ -73,6 +73,7 @@ import { productModIntake } from './product/mods.ts';
 import { playPage, tutorialHash } from './product/page.ts';
 import { ragdollConfig, ragdollSweepViewer } from './product/ragdoll.ts';
 import { saveTestHandle } from './saveTestHandle.ts';
+import { loadVehiclePhysics } from './vehicleMotion/vehiclePhysics.ts';
 
 const entryModuleReady = markLoad('entry module ready');
 performance.measure('deadvox load: document to entry module', { start: 0, end: entryModuleReady });
@@ -299,6 +300,12 @@ if (bench === 'report') {
   const skyRoute = params.get('skyRoute') === '1' ? await debugModule?.loadSkyRoute() : undefined;
   const practiceMod = practiceModId(productModIntake, content.registry);
   const page = playPage();
+  const loadPhysics = async () => {
+    const start = loadTiming.mark('physics load start');
+    const physics = await loadVehiclePhysics();
+    loadTiming.measure('physics load', start, loadTiming.mark('physics load end'));
+    return physics;
+  };
   const buildEngine = (run: typeof config) => {
     const engineBuildStart = loadTiming.mark('engine setup start');
     const engine = createEngine(run, view, undefined, { render: !renderFree });
@@ -316,6 +323,7 @@ if (bench === 'report') {
       publishPlayTest(
         await startPlay(engine, debugModule!, {
           assets,
+          vehiclePhysics: await loadPhysics(),
           page,
           keyboard: keyboardInput,
           ragdoll: ragdollConfig,
@@ -341,6 +349,7 @@ if (bench === 'report') {
       publishPlayTest(
         await startPlay(engine, debugModule, {
           assets,
+          vehiclePhysics: await loadPhysics(),
           page,
           keyboard: keyboardInput,
           ragdoll: ragdollConfig,
@@ -421,6 +430,7 @@ if (bench === 'report') {
         publishPlayTest(
           await startPlay(engine, debugModule, {
             assets,
+            vehiclePhysics: await loadPhysics(),
             page,
             keyboard: keyboardInput,
             ragdoll: ragdollConfig,
@@ -459,6 +469,7 @@ if (bench === 'report') {
           entry = publishPlayTest(
             await startPlay(engine, debugModule, {
               assets,
+              vehiclePhysics: await loadPhysics(),
               page,
               keyboard: keyboardInput,
               ragdoll: ragdollConfig,

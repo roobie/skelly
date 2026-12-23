@@ -1,4 +1,4 @@
-import type { SoundHearing, SoundSource, VocalNoise } from './actorSense.ts';
+import type { SoundHearing, SoundSource, WorldNoise } from './actorSense.ts';
 import type { Vec3 } from './coords.ts';
 import type { EntityId } from './entities.ts';
 
@@ -8,7 +8,7 @@ export interface GlassOrigin {
   group: string | null;
   quietUntilSimSeconds: number;
 }
-export interface GlassPulse extends GlassOrigin, VocalNoise {}
+export interface GlassPulse extends GlassOrigin, WorldNoise {}
 export interface GlassMemory {
   cursor: number;
   places: { pos: Vec3; quietUntilSimSeconds: number }[];

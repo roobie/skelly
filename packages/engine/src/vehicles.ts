@@ -25,25 +25,37 @@ export {
   peakRevsOf,
   REVERSE_GEAR,
 } from './core/vehicleDriveline.ts';
+export { envelopesOf, type VehicleEnvelope } from './core/vehicleEnvelopes.ts';
 export { axlesOf, wheelbaseOf } from './core/vehicleFrame.ts';
 export {
   buildDrive,
   type CarriedVehicle,
   copyVehicleWorkPlacement,
   type PartSwing,
+  type ReadonlyView,
   swingClock,
+  underRemoval,
   type VehicleInstance,
   VehicleInstances,
+  type VehicleView,
   type VehicleWorkPlacement,
   type VehicleWorkTarget,
   validVehicleWorkPlacement,
   vehicleName,
   vehicleSiteName,
 } from './core/vehicleInstances.ts';
+export type {
+  MotionStep,
+  MotionStepRequest,
+  MovingBuild,
+  VehicleMotionPort,
+  Velocity,
+} from './core/vehicleMotionPort.ts';
 export { VehicleOccupancy } from './core/vehicleOccupancy.ts';
 export { fittedOpening } from './core/vehicleOpening.ts';
 export { VehicleParts } from './core/vehicleParts.ts';
 export {
+  applyPose,
   type BodyPose,
   carriedPose,
   composePoses,
@@ -125,4 +137,3 @@ export {
   steersByTracks,
   tracksAsBody,
 } from './core/vehicleWheelDrive.ts';
-export { vehicleWorkHooks } from './core/vehicleWork.ts';

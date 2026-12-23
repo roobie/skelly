@@ -856,8 +856,7 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
       sim.actions.job?.jobType === 'reading' ||
       sim.actions.job?.jobType === 'forceDoor' ||
       sim.actions.job?.jobType === 'cutCell' ||
-      sim.actions.job?.jobType === 'treatment' ||
-      sim.actions.job?.jobType === 'vehicleWork'
+      sim.actions.job?.jobType === 'treatment'
     ) {
       sim.actions.stop();
     } else if (rest.action) {
@@ -1413,7 +1412,6 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
         }
       },
       work: actOnWork,
-      vehicleWork: (work, vehicleId, target, itemUid) => session.beginVehicleWork(work, vehicleId, target, itemUid),
       operateVehiclePart: session.operateVehiclePart,
       enterSeat: (vehicleId, fittingId) => session.seat.enter(vehicleId, fittingId),
       moveSeat: (vehicleId, from, to) => session.seat.move(vehicleId, from, to),
@@ -1521,15 +1519,6 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
       commitCast: (attempt) => castRefused(session.commitCast(attempt), attempt.abilityId),
     };
   };
-  /** Resuming a piece's job is world work, which ends the screen like its Start (`packages/deadvox/INTERFACE.md`, "Layout"). */
-  const resumesPieceWork = (payload: ReplayActionPayload): boolean => {
-    if (payload.kind !== 'inventory.work' || payload.operation !== 'continue') {
-      return false;
-    }
-    const { inventory } = ports.session();
-    const work = inventory.itemByUid(payload.itemUid);
-    return work !== undefined && inventory.locate(work)?.kind === 'pieceWork';
-  };
   const applyScreenCommand = (payload: ReplayActionPayload): ActionRefusal | undefined => {
     replayCommandOwners ??= ownersFor(ports.session());
     const reason = applyReplayActionPayload(payload, replayCommandOwners);
@@ -1537,7 +1526,6 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
       return reason;
     }
     if (
-      resumesPieceWork(payload) ||
       payload.kind === 'craft.start' ||
       payload.kind === 'craft.place' ||
       payload.kind === 'craft.repair-entity' ||
@@ -1545,8 +1533,7 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
       payload.kind === 'craft.take-apart-entity' ||
       payload.kind === 'craft.take-apart-cell' ||
       payload.kind === 'craft.service-part' ||
-      payload.kind === 'action.wait' ||
-      payload.kind === 'vehicle.work'
+      payload.kind === 'action.wait'
     ) {
       presentation.closeInventoryScreen();
       presentation.syncMenuState();

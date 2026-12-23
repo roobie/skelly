@@ -1,4 +1,4 @@
-import type { VocalNoise } from '@skelly/engine/internal/core/actorSense.ts';
+import type { WorldNoise } from '@skelly/engine/internal/core/actorSense.ts';
 import { canonicalJsonBytes } from '@skelly/engine/internal/core/canonicalJson.ts';
 import type { PlayerSense } from '@skelly/engine/sim';
 import { makeScale, type SolidAt, type Vec3 } from '@skelly/engine/world';
@@ -37,7 +37,7 @@ const senses = (playerFn: () => PlayerSense, isSolid: SolidAt = FLOOR, hour = 12
   hurtPlayer: () => undefined,
   actorFigureFiles: stackActorFigureFiles(registry),
 });
-const noiseAtPlayer = (id: number, expiresAt: number): VocalNoise => ({
+const noiseAtPlayer = (id: number, expiresAt: number): WorldNoise => ({
   id,
   pos: [0, 1, 0],
   radiusMetres: 500,
@@ -47,7 +47,7 @@ const noiseAtPlayer = (id: number, expiresAt: number): VocalNoise => ({
 describe('stimulus memory', () => {
   it('returns a blocked active investigator to its home behavior after stimulus memory expires', () => {
     const noise = noiseAtPlayer(1, 1);
-    const target = () => ({ ...player([0, 1, 0]), vocalNoise: noise });
+    const target = () => ({ ...player([0, 1, 0]), noises: [noise] });
     const type = { ...SHAMBLER, agent: { ...SHAMBLER.agent!, sight: 0.01, nightSight: 0.01 } };
     const wall: SolidAt = (x, y) => y === 0 || (x === 10 && y > 0 && y < 5);
     const system = new ActorSystem({ ...senses(target, wall), seed: 113 });
@@ -80,7 +80,7 @@ describe('stimulus memory', () => {
 
   it('round-trips a forgotten actor and a following horde with a fresh actor', () => {
     const noise = noiseAtPlayer(1, 1);
-    const target = () => ({ ...player([0, 1, 0]), vocalNoise: noise });
+    const target = () => ({ ...player([0, 1, 0]), noises: [noise] });
     const type = { ...SHAMBLER, agent: { ...SHAMBLER.agent!, sight: 0.01, nightSight: 0.01 } };
     const wall: SolidAt = (x, y) => y === 0 || (x === 10 && y > 0 && y < 5);
     const options = { ...senses(target, wall), seed: 113 };
