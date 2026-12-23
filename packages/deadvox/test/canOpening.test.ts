@@ -65,6 +65,7 @@ const fixture = (side: HandSide = 'right', quality = 2) => {
     }),
     feet: () => ({ kind: 'pile', pos: [0, 0, 0] }),
     notice: vi.fn(),
+    pour: () => undefined,
     readingLight: () => undefined,
     read: vi.fn(),
   });

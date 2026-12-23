@@ -318,6 +318,17 @@ const placementIssues = (
   }
 };
 
+/** Why a start can't set this piece's switch to `enabled`, whichever one of them it names. */
+const switchedPieceIssue = (registry: Registry, furniture: string, enabled: boolean): string | undefined => {
+  if (!hasSwitch(registry, furniture)) {
+    return `"${furniture}" is no powered piece with a switch`;
+  }
+  const power = registry.furniture.get(furniture)!.power!;
+  return enabled && power.fuelLitres === 0 && registry.powerDevices.get(power.device)?.kind === 'generator'
+    ? `"${furniture}" is a generator with no fuel, which can't be switched on`
+    : undefined;
+};
+
 /**
  * Each piece a start switches must have a switch and a name every run resolves: its origin in one of its layout's
  * literal templates, or the one such piece in a compound child of a composed site. An assembly's cells depend on the
@@ -350,8 +361,9 @@ const switchesIssues = (registry: Registry, start: StartDef, fail: (path: string
         fail(field, message);
       }
     }
-    if (!hasSwitch(registry, furniture)) {
-      fail(`${path}.furniture`, `"${furniture}" is no powered piece with a switch`);
+    const refused = switchedPieceIssue(registry, furniture, row.enabled);
+    if (refused) {
+      fail(`${path}.furniture`, refused);
     } else if (
       'at' in row &&
       !placed?.some(({ type, pos }) => type === furniture && pos.every((value, axis) => value === row.at[axis]))

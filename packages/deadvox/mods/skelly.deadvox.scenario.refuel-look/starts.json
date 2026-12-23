@@ -1,0 +1,460 @@
+{
+  "furniture": [
+    {
+      "breach": {
+        "durability": 60,
+        "minimumStrength": 3.5
+      },
+      "color": "#79694b",
+      "id": "refuel_look_nearly_dry_generator",
+      "massKg": 16,
+      "material": "steel",
+      "moveSounds": {
+        "drag": "furniture_drag",
+        "lift": "furniture_scrape"
+      },
+      "name": "Generator",
+      "power": {
+        "device": "fuel_generator",
+        "enabled": false,
+        "filler": {
+          "position": [1.27, 1.85, 0.87],
+          "size": [0.26, 0.12, 0.26]
+        },
+        "fuelLitres": 0.1,
+        "sockets": [
+          {
+            "orientationDegrees": [0, 180, 0],
+            "pickSize": [0.3, 0.3, 0.1],
+            "position": [0.15000000000000002, 0.30000000000000004, -0.41000000000000003],
+            "shape": [
+              {
+                "color": "#26282a",
+                "position": [0.53, 0.68, 0.07999999999999999],
+                "size": [0.24, 0.24, 0.04]
+              },
+              {
+                "color": "#2f5f9e",
+                "position": [0.5700000000000001, 0.7200000000000001, 0.06],
+                "size": [0.16, 0.16, 0.019999999999999997]
+              },
+              {
+                "color": "#0e0f10",
+                "position": [0.6, 0.775, 0.05499999999999999],
+                "size": [0.03, 0.05, 0.0050000000000000044]
+              },
+              {
+                "color": "#0e0f10",
+                "position": [0.67, 0.775, 0.05499999999999999],
+                "size": [0.03, 0.05, 0.0050000000000000044]
+              }
+            ]
+          },
+          {
+            "orientationDegrees": [0, 180, 0],
+            "pickSize": [0.3, 0.3, 0.1],
+            "position": [0.8500000000000001, 0.30000000000000004, -0.41000000000000003],
+            "shape": [
+              {
+                "color": "#26282a",
+                "position": [1.23, 0.68, 0.07999999999999999],
+                "size": [0.24, 0.24, 0.04]
+              },
+              {
+                "color": "#2f5f9e",
+                "position": [1.27, 0.7200000000000001, 0.06],
+                "size": [0.16, 0.16, 0.019999999999999997]
+              },
+              {
+                "color": "#0e0f10",
+                "position": [1.3, 0.775, 0.05499999999999999],
+                "size": [0.03, 0.05, 0.0050000000000000044]
+              },
+              {
+                "color": "#0e0f10",
+                "position": [1.37, 0.775, 0.05499999999999999],
+                "size": [0.03, 0.05, 0.0050000000000000044]
+              }
+            ]
+          }
+        ]
+      },
+      "shape": [
+        {
+          "color": "#3a3a36",
+          "position": [0, 0, 0.05],
+          "size": [2, 0.15, 1.9]
+        },
+        {
+          "position": [0.1, 0.15, 0.15],
+          "size": [1.8, 1.25, 1.7]
+        },
+        {
+          "color": "#5a4e38",
+          "position": [0.3, 0.45, 0.12],
+          "size": [1.4, 0.7, 0.03]
+        },
+        {
+          "color": "#8f3a2a",
+          "position": [0.2, 1.4, 0.25],
+          "size": [1.6, 0.45, 1.5]
+        },
+        {
+          "color": "#1b1b1b",
+          "position": [1.3, 1.85, 0.9],
+          "size": [0.2, 0.08, 0.2]
+        }
+      ],
+      "size": [2, 2, 2],
+      "solidFill": 0.01
+    }
+  ],
+  "layouts": [
+    {
+      "actors": [],
+      "attemptPolicy": {
+        "compressionThreshold": 1,
+        "countHidden": false,
+        "countPaused": false,
+        "exportFormat": "metrics",
+        "limits": {
+          "history": 512,
+          "marks": 128,
+          "pockets": 128
+        },
+        "persist": true,
+        "persistIntervalRealMs": 5000,
+        "persistOnInterruption": true,
+        "resumeStored": true
+      },
+      "bounds": {
+        "x0": -32,
+        "x1": 32,
+        "z0": -32,
+        "z1": 32
+      },
+      "buildings": [
+        {
+          "grid": "refuel_look_off",
+          "position": [-5, 21, -5],
+          "rotation": 0,
+          "template": "refuel_look_station"
+        },
+        {
+          "grid": "refuel_look_running",
+          "position": [-1, 21, -5],
+          "rotation": 0,
+          "template": "refuel_look_station"
+        },
+        {
+          "grid": "refuel_look_dry",
+          "position": [3, 21, -5],
+          "rotation": 0,
+          "template": "refuel_look_nearly_dry_station"
+        }
+      ],
+      "ground": 21,
+      "id": "refuel_look",
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "player": {
+        "bearing": 0,
+        "position": [0, 21.5, -2]
+      },
+      "terrain": [],
+      "tracks": [],
+      "woodlands": []
+    }
+  ],
+  "starts": [
+    {
+      "density": null,
+      "id": "refuel_look",
+      "kit": [
+        {
+          "condition": 0.7,
+          "count": 1,
+          "destination": {
+            "kind": "worn"
+          },
+          "id": "jeans",
+          "item": "jeans"
+        },
+        {
+          "condition": 0.8,
+          "count": 1,
+          "destination": {
+            "kind": "worn"
+          },
+          "id": "sneakers",
+          "item": "sneakers"
+        },
+        {
+          "condition": 0.8,
+          "count": 1,
+          "destination": {
+            "kind": "worn"
+          },
+          "id": "hoodie",
+          "item": "hoodie"
+        },
+        {
+          "destination": {
+            "kind": "pocket",
+            "parent": "hoodie",
+            "pocket": 0
+          },
+          "id": "beans",
+          "item": "canned_beans"
+        },
+        {
+          "destination": {
+            "kind": "pocket",
+            "parent": "hoodie",
+            "pocket": 0
+          },
+          "id": "matches",
+          "item": "matches"
+        },
+        {
+          "count": 2,
+          "destination": {
+            "kind": "pocket",
+            "parent": "jeans",
+            "pocket": 2
+          },
+          "id": "bandages",
+          "item": "bandage"
+        },
+        {
+          "destination": {
+            "kind": "hand",
+            "role": "dominant"
+          },
+          "id": "gasoline_can",
+          "item": "jerry_can"
+        },
+        {
+          "destination": {
+            "kind": "hand",
+            "role": "off"
+          },
+          "id": "diesel_can",
+          "item": "diesel_can"
+        },
+        {
+          "destination": {
+            "kind": "pile",
+            "pos": [0, 43, -6]
+          },
+          "fill": 0,
+          "id": "empty_can",
+          "item": "jerry_can"
+        }
+      ],
+      "recipes": [
+        "torch",
+        "candle",
+        "repair_kit",
+        "repair_crowbar",
+        "repair_brick",
+        "repair_planks",
+        "sawn_plank",
+        "door_bar",
+        "make_rope",
+        "assemble_fastener_pack",
+        "rag_to_cloth_strip",
+        "build_plank_wall",
+        "build_plank_floor",
+        "build_timber_beam",
+        "build_wood_door",
+        "build_wood_shelf",
+        "board_up_door",
+        "board_up_window",
+        "panel_window",
+        "hang_window_curtain",
+        "repair_plank_wall",
+        "repair_plank_floor",
+        "repair_improvised_wood_door",
+        "repair_wood_shelf",
+        "cut_sheet_metal_torch",
+        "cut_sheet_metal_saw",
+        "cut_small_sheet_torch",
+        "cut_small_sheet_saw",
+        "grind_kitchen_knife",
+        "hone_kitchen_knife",
+        "grind_kabar",
+        "hone_kabar",
+        "grind_machete",
+        "hone_machete"
+      ],
+      "reentry": {
+        "abilities": [],
+        "attributes": {},
+        "blockedSpawnRadiusMetres": 100,
+        "id": "ordinary_reentry",
+        "kit": [
+          {
+            "condition": 0.7,
+            "count": 1,
+            "destination": {
+              "kind": "worn"
+            },
+            "id": "jeans",
+            "item": "jeans"
+          },
+          {
+            "condition": 0.8,
+            "count": 1,
+            "destination": {
+              "kind": "worn"
+            },
+            "id": "sneakers",
+            "item": "sneakers"
+          },
+          {
+            "condition": 0.8,
+            "count": 1,
+            "destination": {
+              "kind": "worn"
+            },
+            "id": "hoodie",
+            "item": "hoodie"
+          },
+          {
+            "destination": {
+              "kind": "pocket",
+              "parent": "hoodie",
+              "pocket": 0
+            },
+            "id": "beans",
+            "item": "canned_beans"
+          },
+          {
+            "destination": {
+              "kind": "pocket",
+              "parent": "hoodie",
+              "pocket": 0
+            },
+            "id": "matches",
+            "item": "matches"
+          },
+          {
+            "count": 2,
+            "destination": {
+              "kind": "pocket",
+              "parent": "jeans",
+              "pocket": 2
+            },
+            "id": "bandages",
+            "item": "bandage"
+          }
+        ],
+        "pools": [],
+        "recipes": [
+          "torch",
+          "candle",
+          "repair_kit",
+          "repair_crowbar",
+          "repair_brick",
+          "repair_planks",
+          "sawn_plank",
+          "door_bar",
+          "make_rope",
+          "assemble_fastener_pack",
+          "rag_to_cloth_strip",
+          "build_plank_wall",
+          "build_plank_floor",
+          "build_timber_beam",
+          "build_wood_door",
+          "build_wood_shelf",
+          "board_up_door",
+          "board_up_window",
+          "panel_window",
+          "hang_window_curtain",
+          "repair_plank_wall",
+          "repair_plank_floor",
+          "repair_improvised_wood_door",
+          "repair_wood_shelf",
+          "cut_sheet_metal_torch",
+          "cut_sheet_metal_saw",
+          "cut_small_sheet_torch",
+          "cut_small_sheet_saw",
+          "grind_kitchen_knife",
+          "hone_kitchen_knife",
+          "grind_kabar",
+          "hone_kabar",
+          "grind_machete",
+          "hone_machete"
+        ],
+        "skills": {},
+        "spawnAttemptsPerFrame": 16,
+        "wounds": []
+      },
+      "seed": 1,
+      "site": "refuel_look",
+      "skills": {},
+      "startTimeGameTimeOfDay": "12:00",
+      "storeys": 1,
+      "switches": [
+        {
+          "at": [-2, 43, -10],
+          "enabled": true,
+          "furniture": "fuel_generator"
+        },
+        {
+          "at": [6, 43, -10],
+          "enabled": true,
+          "furniture": "refuel_look_nearly_dry_generator"
+        }
+      ],
+      "wounds": []
+    }
+  ],
+  "templates": [
+    {
+      "id": "refuel_look_station",
+      "layers": [["====", "===="], ["GG.L", "GG.."], ["GG.L", "GG.."], ["...L", "...."]],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "palette": {
+        ".": "air",
+        "=": "concrete",
+        "G": {
+          "fixed": true,
+          "furniture": "fuel_generator"
+        },
+        "L": {
+          "fixed": true,
+          "furniture": "electric_lamp"
+        }
+      },
+      "size": [4, 4, 2]
+    },
+    {
+      "id": "refuel_look_nearly_dry_station",
+      "layers": [["====", "===="], ["GG.L", "GG.."], ["GG.L", "GG.."], ["...L", "...."]],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "palette": {
+        ".": "air",
+        "=": "concrete",
+        "G": {
+          "fixed": true,
+          "furniture": "refuel_look_nearly_dry_generator"
+        },
+        "L": {
+          "fixed": true,
+          "furniture": "electric_lamp"
+        }
+      },
+      "size": [4, 4, 2]
+    }
+  ]
+}

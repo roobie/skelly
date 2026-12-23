@@ -118,7 +118,7 @@ export const createChargerSession = (
           ...charger,
           id: 'test_charger_supply',
           charger: undefined,
-          power: { device: 'test_charger_supply', fuelLitres, enabled: true },
+          power: { device: 'test_charger_supply', fuelLitres, enabled: fuelLitres > 0 },
         },
       ],
       [

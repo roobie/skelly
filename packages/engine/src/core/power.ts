@@ -14,6 +14,7 @@ import {
 import { type ClockSettings, SECONDS_PER_DAY } from './clock.ts';
 import type { Registry } from './content.ts';
 import { type DayCycle, type DayPhase, dayPhaseAt } from './dayPhase.ts';
+import type { LiquidEnd } from './liquids.ts';
 import {
   exactUnits,
   POWER_UNITS,
@@ -86,6 +87,7 @@ type Spec = { readonly priority: number; readonly hums: boolean } & (
       readonly output: number;
       readonly burn: number;
       readonly capacity: number | undefined;
+      readonly liquid: string | undefined;
     }
   | { readonly kind: 'inexhaustible'; readonly output: number }
   | { readonly kind: 'solar'; readonly output: Readonly<Record<DayPhase, number>> }
@@ -122,6 +124,7 @@ const specOf = (def: PowerDeviceDef): Spec => {
         output: exactUnits(def.outputWatts, rate),
         burn: exactUnits(def.burnLitresPerGameHour, rate),
         capacity: def.tank && exactUnits(def.tank.capacityLitres, amount),
+        liquid: def.tank?.liquid,
       };
     case 'inexhaustible':
       return { kind: def.kind, hums, priority: def.priority, output: exactUnits(def.outputWatts, rate) };
@@ -380,6 +383,25 @@ export class PowerNetwork {
     return changes;
   }
 
+  /**
+   * A generator's tank as one end of a pour; undefined for a device that takes no fuel. Its volume rounds up, so the
+   * room left never overstates what fits: a generator burns in finer units than a vessel holds.
+   */
+  tank(id: string): LiquidEnd | undefined {
+    const device = this.device(id);
+    if (device.spec.kind !== 'generator' || device.spec.capacity === undefined) {
+      return undefined;
+    }
+    const { capacity, liquid } = device.spec;
+    const { fuelUnitsPerMicrolitre } = POWER_UNITS;
+    const volumeMicrolitres = ceilDiv(device.fuelUnits, fuelUnitsPerMicrolitre);
+    return {
+      accepts: [liquid!],
+      capacityMicrolitres: floorDiv(capacity, fuelUnitsPerMicrolitre),
+      contents: volumeMicrolitres === 0 ? { kind: 'empty' } : { kind: 'filled', liquid: liquid!, volumeMicrolitres },
+    };
+  }
+
   /** Pours fuel into a generator's tank at `at`, and returns how much of the offer it had room for. */
   refuel(
     at: SimTimestamp,
@@ -397,7 +419,7 @@ export class PowerNetwork {
     }
     const transitions = [...this.advance(at)];
     const { fuelUnitsPerMicrolitre } = POWER_UNITS;
-    // Room rounds down: a generator burns in finer units than a vessel holds, and must never pass its capacity.
+    // Room rounds down, as `tank` rounds the volume up, so a generator never passes its capacity.
     const taken = Math.min(microlitres, floorDiv(device.spec.capacity - device.fuelUnits, fuelUnitsPerMicrolitre));
     device.fuelUnits += taken * fuelUnitsPerMicrolitre;
     transitions.push(...this.advance(at));

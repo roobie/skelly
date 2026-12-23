@@ -17,7 +17,7 @@
         },
         "pour": {
           "incrementMicrolitres": 100000,
-          "microlitresPerSimSecond": 100000
+          "microlitresPerSimSecond": 1000000
         }
       },
       "workInProgress": false
@@ -39,7 +39,7 @@
         },
         "pour": {
           "incrementMicrolitres": 100000,
-          "microlitresPerSimSecond": 100000
+          "microlitresPerSimSecond": 1000000
         }
       },
       "workInProgress": false

@@ -5,6 +5,8 @@ import {
   CHARGER_START_PART,
   casingBoxes,
   chargerStartBoxes,
+  FILLER_PART,
+  fillerBoxes,
   POWER_SWITCH_PART,
   powerSwitchBoxes,
   type WorldBox,
@@ -14,7 +16,12 @@ import type { FurnitureDef } from './schema.ts';
 import { type WindowPart, windowParts } from './windowParts.ts';
 
 /** A part of a piece picked by its own boxes, so a use can name it. */
-export type FurniturePart = WindowPart['kind'] | typeof POWER_SWITCH_PART | typeof CHARGER_START_PART | CablePart;
+export type FurniturePart =
+  | WindowPart['kind']
+  | typeof POWER_SWITCH_PART
+  | typeof CHARGER_START_PART
+  | typeof FILLER_PART
+  | CablePart;
 
 /** A powered piece's socket, or the plug standing in it. */
 export type CablePart = `socket:${number}` | `plug:${number}`;
@@ -122,7 +129,7 @@ interface PanelRay {
 }
 
 /**
- * How far a ray travels to one of a housing's controls (its power switch or a charger's START button), unless the
+ * How far a ray travels to one of a housing's controls (its power switch, a charger's START button or a filler), unless the
  * housing's casing comes first. A control can stand inside the housing's own cells, so only the drawn casing tells a ray
  * at its face from one through the housing.
  */
@@ -182,6 +189,7 @@ const nearestPanelHit = ({
         part: POWER_SWITCH_PART,
         distance: controlDistance(entity, definition, powerSwitchBoxes(entity, definition), ray),
       },
+      { part: FILLER_PART, distance: controlDistance(entity, definition, fillerBoxes(entity, definition), ray) },
       {
         part: CHARGER_START_PART,
         distance: controlDistance(entity, definition, chargerStartBoxes(entity, definition), ray),

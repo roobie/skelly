@@ -424,6 +424,16 @@ export const FurnitureSchema = pipe(
           check((value) => unitCount(value, POWER_UNITS.amount) !== undefined, 'fuel must be exact in power units'),
         ),
         enabled: vBoolean(),
+        /**
+         * The box a held vessel pours a generator's fuel into, in the piece's cell coordinates like `shape`, which
+         * draws the cap. It stands proud of the casing, so the casing never wins the pick.
+         */
+        filler: optional(
+          strictObject({
+            position: tuple([NonNegative, NonNegative, NonNegative]),
+            size: tuple([Positive, Positive, Positive]),
+          }),
+        ),
         /** Where a power cable plugs in; each socket takes one plug. */
         sockets: optional(pipe(array(PowerSocketSchema), nonEmpty('a piece with sockets needs at least one'))),
         instruments: optional(PowerInstrumentsSchema),
@@ -527,6 +537,10 @@ export const FurnitureSchema = pipe(
         );
       }),
     (issue) => `socket boxes of "${(issue.input as { id: string }).id}" must stay within furniture size`,
+  ),
+  check(
+    ({ size, power }) => !power?.filler || boxesWithin([power.filler], size),
+    (issue) => `filler box of "${(issue.input as { id: string }).id}" must stay within furniture size`,
   ),
   check(
     ({ shape, power }) => shape !== undefined || power?.sockets === undefined,

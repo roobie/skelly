@@ -1,6 +1,6 @@
 // The wired plant and shed the cable cases share.
 
-import type { FurnitureDef } from '@skelly/engine/content';
+import type { FurnitureDef, Registry } from '@skelly/engine/content';
 import type { BlockEntities } from '@skelly/engine/internal/core/blockEntities.ts';
 import { CanonicalTerrain } from '@skelly/engine/internal/core/canonicalTerrain.ts';
 import type { PlacedPowerDevice } from '@skelly/engine/internal/core/sitePower.ts';
@@ -233,11 +233,14 @@ export const fixture = (
     powerRegions = regions,
     furniture = placements.map(({ entitySpec }) => entitySpec!),
     input,
+    content = registry,
   }: {
     powerRegions?: typeof regions;
     furniture?: NonNullable<PlacedPowerDevice['entitySpec']>[];
     /** A router's controls, for a case that drives the hands through input. */
     input?: Parameters<typeof createSession>[0]['controls'];
+    /** Content other than the cable cases', for a case that needs pieces at their real size. */
+    content?: Registry;
   } = {},
 ) => {
   const world = new World();
@@ -265,8 +268,8 @@ export const fixture = (
     }
   };
   const session = createSession({
-    registry: { ...registry, dayCycle: BASE_DAY_CYCLE },
-    actorFigureFiles: stackActorFigureFiles(registry),
+    registry: { ...content, dayCycle: BASE_DAY_CYCLE },
+    actorFigureFiles: stackActorFigureFiles(content),
     world,
     scale,
     terrainDestruction: { terrain: new CanonicalTerrain(world, fixtureTerrain({ scale })), source },
@@ -355,7 +358,8 @@ export const fixture = (
   };
   // The generator is found off, so a fresh fixture switches it on as the player would.
   if (!restore) {
-    arrange(session.powerControl(piece(generator).uid, true), 'switch the generator on');
+    const found = placements.find(({ type }) => type === generatorType) ?? generator;
+    arrange(session.powerControl(piece(found).uid, true), 'switch the generator on');
   }
   return {
     session,

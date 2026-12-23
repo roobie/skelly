@@ -152,6 +152,7 @@ const setup = (
     reach,
     feet: () => ({ kind: 'pile', pos: [0, 0, 0] }),
     notice: (text) => notices.push(text),
+    pour: () => undefined,
     readingLight: () => undefined,
     read: readHook,
   });

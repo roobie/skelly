@@ -6,6 +6,8 @@ import {
   type CableParts,
   CHARGER_START_PART,
   chargerStartBoxes,
+  FILLER_PART,
+  fillerBoxes,
   POWER_SWITCH_PART,
   powerSwitchBoxes,
   type WorldBox,
@@ -48,6 +50,9 @@ export const markInteractionTarget = (
     }
     if (target.part === CHARGER_START_PART) {
       return chargerStartBoxes(target.entity, definition);
+    }
+    if (target.part === FILLER_PART) {
+      return fillerBoxes(target.entity, definition);
     }
     return services
       .cableParts(target.entity)

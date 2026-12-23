@@ -1405,6 +1405,14 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.ramps-look/templates.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.refuel-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.refuel-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.refuel-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.refuel-look/starts.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.roads-look/pack/manifest.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.roads-look/pack/manifest.json"
     },

@@ -135,6 +135,8 @@ interface CastChargePresentation {
 
 export interface HandlingPresentationSource {
   readonly jobs: readonly { readonly label: string; readonly duration: number; readonly elapsed: number }[];
+  /** The whole pour the head job is one step of, shown in the step's place. */
+  readonly pour?: { readonly elapsedSimSeconds: number; readonly durationSimSeconds: number } | undefined;
   readonly longAction?: TimedActionPresentation;
   readonly throwCharge?: ThrowChargePresentation;
   readonly castCharge?: CastChargePresentation;
@@ -246,11 +248,14 @@ export const handlingViewModel = (queue: HandlingPresentationSource, text: Handl
   if (!job) {
     return { visible: false, label: '', simSecondsLabel: '', percent: 0, next: '', cancelLabel: '', movementLabel: '' };
   }
+  const [elapsedSimSeconds, durationSimSeconds] = queue.pour
+    ? [queue.pour.elapsedSimSeconds, queue.pour.durationSimSeconds]
+    : [job.elapsed, job.duration];
   return {
     visible: true,
     label: job.label,
-    simSecondsLabel: progressLabel(text, job.elapsed, job.duration),
-    percent: progressPercent(job.elapsed, job.duration),
+    simSecondsLabel: progressLabel(text, elapsedSimSeconds, durationSimSeconds),
+    percent: progressPercent(elapsedSimSeconds, durationSimSeconds),
     next: next ? fillText(text.next, { job: next.label }) : '',
     cancelLabel: queue.cancelLabel ?? '',
     movementLabel: queue.movementLabel ?? '',

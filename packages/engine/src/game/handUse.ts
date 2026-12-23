@@ -14,6 +14,7 @@ import type { Item } from '../core/items.ts';
 import type { MeleeProfile } from '../core/meleePose.ts';
 import { isSwungMeleeClass } from '../core/meleeStrike.ts';
 import { doorPlan } from '../core/options.ts';
+import { FILLER_PART } from '../core/powerInstruments.ts';
 import type { RayAt, SolidAt } from '../core/raycast.ts';
 import { reachTuning } from '../core/reach.ts';
 import type { Simulation } from '../core/sim.ts';
@@ -168,6 +169,25 @@ export function createHandUse(deps: HandUseDeps): HandUse {
     if (reason) {
       showRefusal(reason, deps.sim().time);
     }
+  };
+
+  // ---- pouring ----
+
+  /** True when the press was spent on a generator's filler; `pours` says whose press it is. */
+  const pressFiller = (hand: HandSide, item: Item): boolean => {
+    const target = registry.items.get(item.type)?.vessel?.pour && lookedAtPart();
+    if (!(target && target.part === FILLER_PART)) {
+      return false;
+    }
+    const { pours } = deps.session();
+    if (!pours.fillerAdmission(hand, target.entity)) {
+      return false;
+    }
+    const reason = pours.pressFiller(hand, target.entity);
+    if (reason) {
+      showRefusal(reason, deps.sim().time);
+    }
+    return true;
   };
 
   // ---- cable and remote ----
@@ -358,7 +378,7 @@ export function createHandUse(deps: HandUseDeps): HandUse {
     const inventory = deps.inventory();
     const held = inventory.hands[hand];
     const action = selectPrimaryAction(inventory, hand, held && survival.selectedItemAction(held)?.id);
-    if (useHeldBack(hand, action.kind)) {
+    if (useHeldBack(hand, action.kind) || (held && pressFiller(hand, held))) {
       return;
     }
     switch (action.kind) {
@@ -453,5 +473,11 @@ export function createHandUse(deps: HandUseDeps): HandUse {
     }
   };
 
-  return { activateHeld, perform, interactionTargetAt, refusePrimaryUseWhileHandling, meleeSelection };
+  return {
+    activateHeld,
+    perform,
+    interactionTargetAt,
+    refusePrimaryUseWhileHandling,
+    meleeSelection,
+  };
 }
