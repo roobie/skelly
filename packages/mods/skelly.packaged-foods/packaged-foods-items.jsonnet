@@ -6,6 +6,8 @@ local sodaShellGrams = 15;
 local sodaDrinkGrams = 345;
 local beansGrams = 350;
 local soupGrams = 330;
+// A sealed tin keeps; what is in it ages from the opening, by the serving's own time. Juice has no sealed state.
+local rots(hours) = { rotsAfterGameHours: hours, goingOffFraction: 0.5, poisonHealth: 15 };
 
 (import 'tools/jsonnet/lib/item-policy.libsonnet').itemPack({
   items: [
@@ -39,7 +41,7 @@ local soupGrams = 330;
       model: 'beans',
       weight: beansGrams,
       size: [1, 2],
-      food: eats(350, 100),
+      food: eats(350, 100) + rots(72),
     },
     {
       id: 'canned_soup',
@@ -57,7 +59,7 @@ local soupGrams = 330;
       model: 'soup',
       weight: soupGrams,
       size: [1, 2],
-      food: eats(200, 250),
+      food: eats(200, 250) + rots(48),
     },
     {
       id: 'crackers',
@@ -124,7 +126,7 @@ local soupGrams = 330;
       category: 'drink',
       model: 'juice_carton',
       size: [1, 3],
-      food: drinks(450, 900),
+      food: drinks(450, 900) + rots(480),
     },
   ],
 })

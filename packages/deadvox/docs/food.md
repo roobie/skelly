@@ -25,6 +25,13 @@ Repackaging an existing perishable serving must preserve its history, while an
 empty vessel must not retain it. See `packages/engine/src/core/inventory.ts`, `Inventory.transform`,
 `packages/engine/src/core/craftWork.ts`, `craftActionHooks`, and `packages/engine/src/game/unpacking.ts`, `Unpacking`.
 
+## What goes bad
+
+Fruit, juice and what an opened tin holds go bad, each by its own time, so a fridge has more to keep than fruit. A
+sealed tin keeps, and what it holds starts ageing when it is opened. Which food spoils, and how soon, is content; see
+`packages/mods/skelly.packaged-foods/packaged-foods-items.jsonnet` and `packages/engine/src/core/schema/items.ts`,
+`FoodSchema`.
+
 ## Environments
 
 An environment is a rate of aging, and it belongs to the root of the item tree. Every
