@@ -329,6 +329,7 @@ function setup(contentRegistry = registry, handedness: 'left' | 'right' = 'right
     vehicleWork: () => undefined,
     operateVehiclePart: () => undefined,
     enterSeat: () => undefined,
+    moveSeat: () => undefined,
     craftTakeApartCell: () => undefined,
     cutCell: () => undefined,
     search: (uid) => {
@@ -1606,6 +1607,7 @@ describe('inventory screen Lit rendering', () => {
         vehicleWork: () => undefined,
         operateVehiclePart: () => undefined,
         enterSeat: () => undefined,
+        moveSeat: () => undefined,
         loadConsumable: () => undefined,
         unloadConsumable: () => undefined,
         toHands: () => undefined,

@@ -1,5 +1,5 @@
 import { driverSeatOf } from '@skelly/engine/vehicles';
-import { carryOf, driverSeatAt, PoseTrail } from '@skelly/presentation/vehicles';
+import { carryOf, PoseTrail, seatedFigureAt } from '@skelly/presentation/vehicles';
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import type { CarPose } from '../src/debug/driveSpike/spikeWorld.ts';
@@ -46,7 +46,7 @@ describe('the driver seat of a driven car', () => {
       const carry = carryOf(placement, { ...model, steeringWheels: [], pedals: [], gauges: [] });
       for (const share of [0, 0.5, 1]) {
         const drawn = trail.drawn(stepEnd, share);
-        const seat = driverSeatAt(hips, drawn);
+        const seat = seatedFigureAt(hips, drawn);
         const carried = parkedHips
           .clone()
           .applyMatrix4(

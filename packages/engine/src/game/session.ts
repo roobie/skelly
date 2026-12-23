@@ -1128,8 +1128,9 @@ export const createSession = (options: SessionOptions) => {
     inventory.canReachVehicle(vehicleId, fittingId);
   /**
    * Whether the player may get into seat `fittingId` of build `vehicleId` from where they stand: the one answer the
-   * offer, the held choices and the command read, so they cannot disagree. Only the build's driver's seat is a target;
-   * it is admitted when the player is on foot, within reach of the seat itself, and the way in is open and clear.
+   * offer, the held choices and the command read, so they cannot disagree. Only the driver's seat and a seat with a way
+   * in are targets; it is admitted when the player is on foot, within reach of the seat itself, and the way in is open
+   * and clear.
    */
   const seatRefusal = (vehicleId: number, fittingId: string): SeatRefusal | undefined => {
     if (playerSeat.occupied) {
@@ -1141,8 +1142,10 @@ export const createSession = (options: SessionOptions) => {
     return playerSeat.entryRefusal(vehicleId, fittingId, body);
   };
   const seatAdmission = (vehicleId: number, fittingId: string): SeatAdmission => {
-    if (playerSeat.driverSeat(vehicleId)?.fittingId !== fittingId) {
-      return { kind: 'notDriverSeat' };
+    const fitting = inventory.vehicles.get(vehicleId)?.fittings.find(({ id }) => id === fittingId);
+    // The driver's seat is a target without one too, so that it says why it cannot be got into.
+    if (!fitting?.wayIn?.length && playerSeat.driverSeat(vehicleId)?.fittingId !== fittingId) {
+      return { kind: 'noWayIn' };
     }
     const cause = seatRefusal(vehicleId, fittingId);
     return cause === undefined
@@ -3642,6 +3645,7 @@ export const createSession = (options: SessionOptions) => {
       lastPlayerStep = time;
       const tuning = claimed(registry.supportTuning, 'support');
       playerSeat.follow(body);
+      playerSeat.trackTravel(time);
       if (refreshBurial(body, collapseSolid)) {
         sim.hurt(tuning!.suffocationDamagePerSimSecond * dt, tuning!.suffocationCause, true);
       }
@@ -4455,13 +4459,17 @@ export const createSession = (options: SessionOptions) => {
       get occupied() {
         return playerSeat.occupied;
       },
+      /** Where the occupied seat is in its build's frame; undefined on foot. */
+      get place() {
+        return playerSeat.occupiedPlace;
+      },
       /** Seats the player in build `vehicleId`'s driver's seat, with no door to pass: the debug take. */
       sit: (vehicleId: number): SitOutcome => uprightIfSeated(playerSeat.sit(vehicleId, body)),
       /** Whether the player may get into seat `fittingId` of build `vehicleId` from where they stand, or why not. */
       admission: seatAdmission,
       /**
        * Seats the player in seat `fittingId` of build `vehicleId` from where they stand, if admitted again now; why
-       * not, when refused. A seat that is not the build's driver's is not one a player gets into.
+       * not, when refused. A seat with no way in is not one a player gets into from outside.
        */
       enter: (vehicleId: number, fittingId: string): string | undefined => {
         const admission = seatAdmission(vehicleId, fittingId);
@@ -4471,6 +4479,21 @@ export const createSession = (options: SessionOptions) => {
         const outcome = uprightIfSeated(playerSeat.enter(vehicleId, fittingId, body));
         return outcome === 'seated' ? undefined : seatRefusalText(registry, outcome);
       },
+      /**
+       * Moves the seated player from seat `from` of build `vehicleId` to seat `to` of the same build, if `from` is still
+       * theirs and `to` is in reach; why not, when refused.
+       */
+      move: (vehicleId: number, from: string, to: string): string | undefined => {
+        const refusal =
+          playerSeat.moveRefusal(vehicleId, from, to) ?? (seatInReach(vehicleId, to) ? undefined : 'tooFar');
+        if (refusal !== undefined) {
+          return seatRefusalText(registry, refusal);
+        }
+        const outcome = playerSeat.move(vehicleId, from, to, body);
+        return outcome === 'moved' ? undefined : seatRefusalText(registry, outcome);
+      },
+      /** Forgets where the seat's build has been, for a caller that puts it down somewhere else at once. */
+      forgetTravel: (): void => playerSeat.forgetTravel(),
       /** Gets the player out beside the seat's build. */
       leave: (): LeaveOutcome => playerSeat.leave(body),
       /** Starts opening or shutting the door by the seat, as a tap on it does. */

@@ -7,15 +7,15 @@ export type RouteRefusal = 'noDoor' | 'doorMoving' | 'doorShut' | 'blocked';
 /** Why a body outside is not let through the opening by a seat: the way is shut, or it is on the wrong side of it. */
 export type EntryRefusal = RouteRefusal | 'wrongSide';
 
-/** Why a body was not let into a seat, or out of it. */
-export type SeatRefusal = EntryRefusal | 'noSeat' | 'alreadySeated' | 'tooFar' | 'noRoom';
+/** Why a body was not let into a seat, out of it, or from it to another. */
+export type SeatRefusal = EntryRefusal | 'noSeat' | 'alreadySeated' | 'tooFar' | 'noRoom' | 'stillMoving';
 
 /**
- * Whether a player may get into a seat from where they stand: it is not a driver's seat at all, it is one and is
- * admitted, or it is one and refused for `cause`, which `reason` says in words.
+ * Whether a player may get into a seat from where they stand: it is neither the driver's seat nor one with a way in, it
+ * is admitted, or it is refused for `cause`, which `reason` says in words.
  */
 export type SeatAdmission =
-  | { readonly kind: 'notDriverSeat' }
+  | { readonly kind: 'noWayIn' }
   | { readonly kind: 'admitted' }
   | { readonly kind: 'refused'; readonly cause: SeatRefusal; readonly reason: string };
 
@@ -32,6 +32,7 @@ export const seatRefusalText = (registry: Registry, cause: SeatRefusal): string 
     blocked: vehicleParts.inTheWay.other,
     wrongSide: vehicleParts.wrongSide,
     noRoom: vehicleParts.noRoom,
+    stillMoving: vehicleParts.stillMoving,
   };
   return lines[cause];
 };

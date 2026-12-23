@@ -56,6 +56,7 @@
     noRoom: 'No room to get out here',
     wrongSide: "The door's on the other side",
     seated: "I'm already sitting",
+    stillMoving: "It's still moving",
   },
   hints: {
     cancel: 'Cancel ({key})',

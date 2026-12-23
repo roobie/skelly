@@ -293,6 +293,7 @@
           "noRoom": "No room to get out here",
           "operate": "{action} the {part}",
           "seated": "I'm already sitting",
+          "stillMoving": "It's still moving",
           "wrongSide": "The door's on the other side"
         }
       },
