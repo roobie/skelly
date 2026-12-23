@@ -51,14 +51,32 @@ const TOTAL_SIM_SECONDS = 10 + hordeResistedBashHoldSimSeconds + 3 * hordeArriva
  * One shambler drawn by a hum beyond a door it bashes, every blow ending as `outcome`, until `TOTAL_SIM_SECONDS`:
  * where it stands, how many blows it landed and when its horde first left the sound, if it did.
  */
-const bashAtDoor = (outcome: BashOutcome, { restoreAfterFirstBlow = false, seconds = TOTAL_SIM_SECONDS } = {}) => {
+const bashAtDoor = (
+  outcome: BashOutcome,
+  {
+    restoreAfterFirstBlow = false,
+    seconds = TOTAL_SIM_SECONDS,
+    attack,
+  }: {
+    restoreAfterFirstBlow?: boolean;
+    seconds?: number;
+    /** A source that content says is attacked: where it sounds and the box struck. */
+    attack?: { pos: Vec3; min: Vec3; max: Vec3 };
+  } = {},
+) => {
   // A wall along z = 0 whose only gap, x = 4 to x = 5, a door fills; the hum sounds beyond it.
   const entities = new BlockEntities(registry);
   entities.add({ type: 'bash_door', pos: [4, 1, 0], size: [2, 4, 1], facing: 'n' });
   const solid: SolidAt = (x, y, z) =>
     FLOOR(x, y, z) || (z === 0 && y >= 1 && y <= 4 && (x < 4 || x > 5)) || entities.isSolid(x, y, z);
   const home: Vec3 = [5, 1, 6];
-  const hum = { key: 'fixture-plant', pos: [5, 1, -14] as Vec3, radiusMetres: 20 / SHAMBLER.agent!.hearing, start: 1 };
+  const hum = {
+    key: 'fixture-plant',
+    pos: attack?.pos ?? ([5, 1, -14] as Vec3),
+    radiusMetres: 20 / SHAMBLER.agent!.hearing,
+    start: 1,
+    ...(attack ? { attack: { min: attack.min, max: attack.max } } : {}),
+  };
   // Exercise harmful blows outside the radius and the resisted cap inside it.
   const hordeArrivalRadiusMetres = outcome === 'damaged' ? 2 : (home[2] - hum.pos[2]) * SCALE.blockSize;
   const type = { ...SHAMBLER, agent: { ...SHAMBLER.agent!, hordeArrivalRadiusMetres } };
@@ -75,6 +93,7 @@ const bashAtDoor = (outcome: BashOutcome, { restoreAfterFirstBlow = false, secon
   });
   let blows = 0;
   let elapsed = 0;
+  let strikes = 0;
   const blowTimes: number[] = [];
   const createSystem = () =>
     new ActorSystem({
@@ -96,6 +115,10 @@ const bashAtDoor = (outcome: BashOutcome, { restoreAfterFirstBlow = false, secon
         return { outcome, shoved: false };
       },
       bashableAhead: (ahead) => entities.pieceTouching(ahead) !== undefined,
+      strikePiece: () => {
+        strikes += 1;
+        return { outcome, shoved: false };
+      },
     });
   let system = createSystem();
   system.addHorde('bash-fixture', type, home, 1);
@@ -103,6 +126,7 @@ const bashAtDoor = (outcome: BashOutcome, { restoreAfterFirstBlow = false, secon
   const framesPerBackground = Math.round(BACKGROUND_SIM_SECONDS * 60);
   let nowSimSeconds = 0;
   let leftSoundAt: number | undefined;
+  let heard = false;
   let restored = false;
   for (let frame = 0; frame < seconds * 60; frame++) {
     elapsed = frame / 60;
@@ -116,7 +140,8 @@ const bashAtDoor = (outcome: BashOutcome, { restoreAfterFirstBlow = false, secon
     if (frame % framesPerBackground === 0) {
       nowSimSeconds += BACKGROUND_SIM_SECONDS;
       system.tickBackground(BACKGROUND_SIM_SECONDS, nowSimSeconds);
-      if (leftSoundAt === undefined && blows > 0 && horde().mode !== 'noise') {
+      heard ||= horde().mode === 'noise';
+      if (leftSoundAt === undefined && heard && horde().mode !== 'noise') {
         leftSoundAt = nowSimSeconds;
         break;
       }
@@ -124,7 +149,7 @@ const bashAtDoor = (outcome: BashOutcome, { restoreAfterFirstBlow = false, secon
   }
   const [[, member]] = [...system.store.entries()] as [[number, Actor]];
   const metres = Math.hypot(member!.body.pos[0] - hum.pos[0], member!.body.pos[2] - hum.pos[2]) * SCALE.blockSize;
-  return { member: member!, metres, hordeArrivalRadiusMetres, blows, blowTimes, leftSoundAt, horde: horde() };
+  return { member: member!, metres, hordeArrivalRadiusMetres, blows, strikes, blowTimes, leftSoundAt, horde: horde() };
 };
 
 it('keeps a horde committed to a hum while a member damages the door that holds it from the source', () => {
@@ -154,6 +179,34 @@ it('lets a horde give up a hum once blows that do the door no harm have held it 
   expect(metres).toBeLessThanOrEqual(hordeArrivalRadiusMetres);
   expect(leftSoundAt).toBeDefined();
   expect(leftSoundAt).toBeGreaterThanOrEqual(hordeResistedBashHoldSimSeconds);
+});
+
+/** The door's own cells, sounding, as something a group attacks. */
+const soundingDoor = { pos: [5, 1, 0.5] as Vec3, min: [4, 1, 0] as Vec3, max: [6, 5, 1] as Vec3 };
+
+it('keeps a group striking what it attacks while the blows tell, though it has arrived', () => {
+  const { strikes, leftSoundAt, horde } = bashAtDoor('damaged', { attack: soundingDoor });
+
+  expect(strikes).toBeGreaterThan(1);
+  expect(leftSoundAt).toBeUndefined();
+  expect(horde).toMatchObject({ mode: 'noise', habituated: [] });
+});
+
+it('gets used to what it attacks once blows that do it no harm have held it past the resisted hold', () => {
+  const { strikes, leftSoundAt, horde } = bashAtDoor('resisted', { attack: soundingDoor });
+
+  expect(strikes).toBeGreaterThan(1);
+  expect(leftSoundAt).toBeGreaterThanOrEqual(hordeResistedBashHoldSimSeconds);
+  expect(horde.habituated.map(({ source }) => source)).toEqual(['fixture-plant']);
+});
+
+it('gets used to what it attacks but cannot reach, without striking it', () => {
+  const roof = { pos: [5, 1, 3] as Vec3, min: [5, 20, 3] as Vec3, max: [6, 23, 4] as Vec3 };
+  const { strikes, leftSoundAt, horde } = bashAtDoor('damaged', { attack: roof });
+
+  expect(strikes).toBe(0);
+  expect(leftSoundAt).toBeDefined();
+  expect(horde.habituated.map(({ source }) => source)).toEqual(['fixture-plant']);
 });
 
 const BASH_STRIKE = 'horde_bash_strike';

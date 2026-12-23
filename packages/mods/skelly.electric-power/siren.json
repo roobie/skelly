@@ -2,7 +2,7 @@
   "furniture": [
     {
       "breach": {
-        "durability": 600,
+        "durability": 1300,
         "minimumStrength": 2
       },
       "color": "#81878b",

@@ -754,7 +754,7 @@ export class AgentController {
       actor.agent!.mode === 'chase' && reachableActorMoves(actor, pos, scratch.target, this.options).length > 0;
     const toward = unit([scratch.target[0] - pos[0], 0, scratch.target[2] - pos[2]]);
     scratch.direction = obstacleDirection ?? toward;
-    scratch.moving = scratch.seeking ? !scratch.inReach : scratch.returnArrived || scratch.metresToTarget > 0.25;
+    scratch.moving = this.travels();
     this.holdSpitGround(scratch, toward, actor.agent!.mode === 'chase');
     if (scratch.moving) {
       scratch.aimDirection = scratch.direction;
@@ -936,14 +936,13 @@ export class AgentController {
    * for, since the piece is the target and not something in the way. True when the blow landed.
    */
   private strikeAttacked(source: ContinuousSound | undefined): boolean {
-    const { actor, type, blockSize } = this.tickScratch;
+    const { actor, type } = this.tickScratch;
     const { strikePiece } = this.options;
     const interval = type.agent!.obstacleBashIntervalSimSeconds.chase;
     if (
-      !(source && strikePiece) ||
+      !(source && strikePiece && this.canStrike(source)) ||
       interval === null ||
-      (interval > 0 && actor.agent!.obstacleBashWait > 0) ||
-      !withinReach(actor.body, source.attack!, STRIKE_REACH_METRES / blockSize)
+      (interval > 0 && actor.agent!.obstacleBashWait > 0)
     ) {
       return false;
     }
@@ -954,6 +953,23 @@ export class AgentController {
     }
     this.commitBlow(landed, interval);
     return true;
+  }
+
+  private travels(): boolean {
+    const { actor, player, seeking, inReach, returnArrived, metresToTarget } = this.tickScratch;
+    if (!seeking) {
+      return returnArrived || metresToTarget > 0.25;
+    }
+    // A member that can strike what its group attacks holds there, instead of sliding off along it.
+    const attacked =
+      actor.agent!.mode === 'investigate' ? this.agentHorde.attackedBy(actor, player.soundSources) : undefined;
+    return !(inReach || (attacked && this.canStrike(attacked)));
+  }
+
+  /** Whether a member stands where its bash strike reaches an attacked source. */
+  private canStrike(source: ContinuousSound): boolean {
+    const { actor, type, blockSize } = this.tickScratch;
+    return type.bashStrike !== undefined && withinReach(actor.body, source.attack!, STRIKE_REACH_METRES / blockSize);
   }
 
   private commitBlow(landed: ObstacleBlow, interval: number): void {
