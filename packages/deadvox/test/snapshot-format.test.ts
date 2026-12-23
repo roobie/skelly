@@ -2,7 +2,7 @@ import process from 'node:process';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { posedHumanoidRegionBoxes } from '@skelly/engine/internal/core/actorRegions.ts';
 import type { MeleeWeapon } from '@skelly/engine/internal/core/actorSystem.ts';
-import { NEGATIVE_ZERO_TAG } from '@skelly/engine/internal/core/canonicalJson.ts';
+import { canonicalJson, NEGATIVE_ZERO_TAG } from '@skelly/engine/internal/core/canonicalJson.ts';
 import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
 import type { InventoryState } from '@skelly/engine/internal/core/inventory.ts';
 import { restoreItem } from '@skelly/engine/internal/core/items.ts';
@@ -28,7 +28,7 @@ import {
   contentLookup,
   createRuntime,
   encodeFixture,
-  fixtureZombieColumn,
+  fixtureActorColumn,
   formatVersion,
   formatWorldOptions,
   inspect,
@@ -67,6 +67,12 @@ it('round-trips an authored saved body and its nested kit through the save envel
   expect(restored.deadBodies.get(corpse.id)!.worn).toEqual(corpse.worn);
   expect(restored.itemByUid(garment.uid)).toEqual(garment);
   expect(restored.snapshotState()).toEqual(saved.character.inventory);
+});
+
+// The envelope is put together from the payload's text rather than written over again.
+it('writes a save file that is the canonical JSON of what it holds', async () => {
+  const written = gunzipSync(await encodeFixture(capture(createRuntime()))).toString('utf8');
+  expect(written).toBe(canonicalJson(JSON.parse(written), { acceptTaggedNegativeZero: true }));
 });
 
 // Bounds the decompressed envelope, which tracks saved-state growth; compression would hide it.
@@ -152,7 +158,7 @@ const touchBudgetFurnitureAndActors = (runtime: ReturnType<typeof createRuntime>
   return {
     touchedContainers: touchedContainers.length,
     spawned: runtime.spawner.snapshotState().length,
-    alive: runtime.zombies.store.size,
+    alive: runtime.actors.store.size,
   };
 };
 
@@ -644,7 +650,7 @@ const assertNumbersObjectIs = (expected: unknown, actual: unknown, path = '$'): 
 };
 
 describe('canonical save format', () => {
-  it('round-trips a hesitating and refused zombie through the save envelope', async () => {
+  it('round-trips a hesitating and refused actor through the save envelope', async () => {
     const source = capture(createRuntime());
     const hesitation = structuredClone(source);
     const hesitating = hesitation.world.actors.actors[0]!.actor;
@@ -695,16 +701,16 @@ describe('canonical save format', () => {
     const source = createRuntime();
     source.sim.frame(0.049);
     expect(source.sim.time).toBeCloseTo(0.049);
-    for (const [id] of [...source.zombies.store.entries()]) {
-      source.zombies.store.remove(id);
+    for (const [id] of [...source.actors.store.entries()]) {
+      source.actors.store.remove(id);
     }
-    const id = source.zombies.add(
+    const id = source.actors.add(
       registry.actors.get('shambler')!,
       [source.player.body.pos[0] + 1, source.player.body.pos[1], source.player.body.pos[2]],
       [0, 0, 1],
     );
-    const actor = source.zombies.store.get(id)!;
-    source.zombies.setFrozen(true);
+    const actor = source.actors.store.get(id)!;
+    source.actors.setFrozen(true);
     const posed = posedHumanoidRegionBoxes(
       actorPoseInputFor(actor, id, { blockSize: scale.blockSize, actorFigureFiles: stackActorFigureFiles(registry) }),
     );
@@ -729,7 +735,7 @@ describe('canonical save format', () => {
       cooldownSimSeconds: weapon.cooldown,
       wearPerHit: 0.1,
     };
-    expect(source.zombies.aimAt(origin, direction, weapon)?.inReach).toBe(true);
+    expect(source.actors.aimAt(origin, direction, weapon)?.inReach).toBe(true);
     const hands = {
       right: source.inventory.hands.right?.uid ?? null,
       left: source.inventory.hands.left?.uid ?? null,
@@ -761,7 +767,7 @@ describe('canonical save format', () => {
     const decoded = await decodeSave(bytes, { version: formatVersion, contentLookup });
     expect(decoded.snapshot.character.playerCombat.meleeAction).toEqual(snapshot.character.playerCombat.meleeAction);
     const loaded = createRuntime(decoded.snapshot);
-    loaded.zombies.setFrozen(true);
+    loaded.actors.setFrozen(true);
     expect(loaded.session.playerCombat.activeMeleeAction?.elapsed).toBe(0);
     expect(loaded.session.playerCombat.activeMeleeAction?.weapon).toEqual(weapon);
 
@@ -773,12 +779,12 @@ describe('canonical save format', () => {
       };
       for (let tick = 1; tick < contactTick; tick++) {
         runtime.session.playerCombat.tick(step, held);
-        runtime.zombies.tick(step, tick * step, held);
-        expect(runtime.zombies.store.get(id)?.regions.head).toBe(initialHealth);
+        runtime.actors.tick(step, tick * step, held);
+        expect(runtime.actors.store.get(id)?.regions.head).toBe(initialHealth);
       }
       runtime.session.playerCombat.tick(step, held);
-      runtime.zombies.tick(step, contactTick * step, held);
-      const contactHealth = runtime.zombies.store.get(id)?.regions.head;
+      runtime.actors.tick(step, contactTick * step, held);
+      const contactHealth = runtime.actors.store.get(id)?.regions.head;
       expect(contactHealth).toBeDefined();
       expect(contactHealth!).toBeLessThan(initialHealth);
       if (restoredContactHealth === undefined) {
@@ -788,29 +794,29 @@ describe('canonical save format', () => {
       }
       for (let tick = contactTick + 1; tick <= endTick; tick++) {
         runtime.session.playerCombat.tick(step, held);
-        runtime.zombies.tick(step, tick * step, held);
+        runtime.actors.tick(step, tick * step, held);
       }
-      expect(runtime.zombies.store.get(id)?.regions.head).toBe(restoredContactHealth);
+      expect(runtime.actors.store.get(id)?.regions.head).toBe(restoredContactHealth);
     }
   });
 
-  it('persists severed and damaged zombie regions through encode, decode, and restore', async () => {
+  it('persists severed and damaged actor regions through encode, decode, and restore', async () => {
     const initial = createRuntime();
-    const id = initial.zombies.add(registry.actors.get('shambler')!, [3, 4, 5]);
+    const id = initial.actors.add(registry.actors.get('shambler')!, [3, 4, 5]);
     const damaged = structuredClone(capture(initial));
     const { regions } = damaged.world.actors.actors.find((entry) => entry.id === id)!.actor;
     regions.leftArm = 0;
     regions.head! /= 2;
     regions.torso! /= 2;
     const source = createRuntime(damaged);
-    const actor = source.zombies.store.get(id)!;
+    const actor = source.actors.store.get(id)!;
     expect(actor.regions).toEqual(regions);
 
     const snapshot = capture(source);
     const bytes = await encodeFixture(snapshot);
     const decoded = await decodeSave(bytes, { version: formatVersion, contentLookup });
     const loaded = createRuntime(decoded.snapshot);
-    const restored = loaded.zombies.store.get(id)!;
+    const restored = loaded.actors.store.get(id)!;
 
     expect(restored.regions).not.toBe(actor.regions);
     expect(restored.regions).toEqual(actor.regions);
@@ -822,7 +828,7 @@ describe('canonical save format', () => {
     const bytes = await encodeSave(snapshot, {
       generation: 1,
       version: formatVersion,
-      worldOptions: { ...formatWorldOptions, site: 'lone_house' },
+      worldOptions: { ...formatWorldOptions, startId: 'lone_house', site: 'lone_house' },
     });
     const decoded = await decodeSave(bytes, { version: formatVersion, contentLookup });
     expect(decoded.worldOptions.site).toBe('lone_house');
@@ -830,11 +836,11 @@ describe('canonical save format', () => {
 
   // An edited fixture column is encoded, restored, continued and canonically re-encoded.
   it('round-trips an edited fixture column byte-exactly and continues deterministically from restored bytes', async () => {
-    const columns = [fixtureZombieColumn] as const;
+    const columns = [fixtureActorColumn] as const;
     let source = createRuntime(undefined, true, columns);
     expect(startRest(source, 'rest')).toBeUndefined();
     advance(source, 2);
-    source.zombies.add(registry.actors.get('shambler')!, source.player.body.pos);
+    source.actors.add(registry.actors.get('shambler')!, source.player.body.pos);
     source = prepareAudioContinuation(source);
     const snapshot = capture(source);
     const bytes = await encodeFixture(snapshot);
@@ -1185,6 +1191,9 @@ describe('canonical save format', () => {
     getObject(getObject(invalidInventory.hands).right).uid = 0;
     malformed.push({ name: 'invalid item ID range', bytes: sealEnvelope(invalidRange), message: 'Invalid number' });
 
+    const unknownStart = parseEnvelope(valid);
+    getObject(getObject(getObject(unknownStart.payload).world).options).startId = 'missing_fixture_start';
+    malformed.push({ name: 'unknown start', bytes: sealEnvelope(unknownStart), message: 'Unknown start content id' });
     const unknownId = parseEnvelope(valid);
     const unknownIdPayload = getObject(unknownId.payload);
     const unknownIdCharacter = getObject(unknownIdPayload.character);

@@ -7,7 +7,7 @@
 import type { StartDef } from '../content.ts';
 import { actionText, fillText } from '../core/actionText.ts';
 import { type ActorFigureFiles, actorFigure } from '../core/actorFigureFiles.ts';
-import type { LightPlace, LightPlaceQuery, PlayerMovement, VocalNoise } from '../core/actorSense.ts';
+import type { LightPlace, LightPlaceQuery, PlayerMovement, WorldNoise } from '../core/actorSense.ts';
 import { ActorSpawner } from '../core/actorSpawns.ts';
 import { type Actor, PLAYER_ARM_REACH_M } from '../core/actorState.ts';
 import {
@@ -55,14 +55,17 @@ import { type ClockSettings, continueClock, hourOfDay } from '../core/clock.ts';
 import { collapseBlockingCells, reachableCollapseExit, refreshBurial } from '../core/collapse.ts';
 import {
   type LightBlocking,
+  lineSolid,
   terrainSolid,
   withLightVehicles,
+  withWindowBoxes,
   worldMeleeBlocker,
   worldSoundBlocking,
 } from '../core/collision.ts';
 import { createColumnSupply } from '../core/columnSupply.ts';
 import { consumableCovers, consumableRefusal, spendConsumable } from '../core/consumableSlot.ts';
 import { type RecipeDef, type Registry, requireDayCycle } from '../core/content.ts';
+import type { ConvexPiece } from '../core/convexQuery.ts';
 import { boxCentre, CHUNK, toChunk, type Vec3 } from '../core/coords.ts';
 import { type ActionRefusal, coreMessage } from '../core/coreText.ts';
 import { CraftCommands } from '../core/craftCommands.ts';
@@ -116,11 +119,14 @@ import {
   turnCarried,
 } from '../core/furnitureMove.ts';
 import { type FurniturePart, pickFurniture, pickFurnitureHit } from '../core/furniturePick.ts';
+import type { GlassPulse } from '../core/glassHearing.ts';
 import { type GroundLie, groundLie, LEVEL_LIE } from '../core/groundLie.ts';
 import { HandlingQueue, type Job, type MoveStart, type TickResult } from '../core/handling.ts';
+import { housingPartHosts } from '../core/housingPartJob.ts';
 import { type IlluminationScene, illuminationAt, readingLightRefusal } from '../core/illumination.ts';
+import type { VehicleTransfer } from '../core/inventory.ts';
 import { dropSpots, type HandSide, Inventory, type Location } from '../core/inventory.ts';
-import { defOf, type Item } from '../core/items.ts';
+import { defOf, type Item, type PartJobSite } from '../core/items.ts';
 import { settleCell } from '../core/itemThrow.ts';
 import { climb, LadderHold } from '../core/ladders.ts';
 import { LampReachCache } from '../core/lampReach.ts';
@@ -136,11 +142,14 @@ import {
 import { corpseLootPoint, rollLoot } from '../core/loot.ts';
 import { type BlockJolt, blockJolt, meleeBlock } from '../core/meleeCombat.ts';
 import { type Modifier, modified, type SkilledActor } from '../core/modifiers.ts';
+import { addNoise, liveNoises } from '../core/noise.ts';
 import { freshDropTarget } from '../core/options.ts';
+import { partHostsBySite } from '../core/partService.ts';
 import {
   type Body,
-  bodyOverlapsBlock,
+  bodyOverlapsPieces,
   bodyOverlapsTerrain,
+  bodyOverlapsVehicles,
   CONTACT_SKIN,
   type PhysicsParams,
   stepBody,
@@ -161,7 +170,15 @@ import { playerTuning } from '../core/playerTuning.ts';
 import { pryPlan } from '../core/prying.ts';
 import { RampGround, slopeRays } from '../core/rampGround.ts';
 import { Rng } from '../core/random.ts';
-import { faceCell, type RayAt, raycast, type SolidAt } from '../core/raycast.ts';
+import {
+  type BoxesIn,
+  faceCell,
+  nearerRays,
+  type Obstacles,
+  type RayAt,
+  raycast,
+  type SolidAt,
+} from '../core/raycast.ts';
 import {
   bindReach,
   pileDistance as distanceToPile,
@@ -173,7 +190,12 @@ import {
 } from '../core/reach.ts';
 import type { ReadRequest } from '../core/readable.ts';
 import { standingRubble, worldRubbleClearing } from '../core/rubble.ts';
-import { restorePlayerAudioState, type SaveSnapshot, snapshotSession } from '../core/saveState.ts';
+import {
+  assertLivePartReferences,
+  restorePlayerAudioState,
+  type SaveSnapshot,
+  snapshotSession,
+} from '../core/saveState.ts';
 import type { Scale } from '../core/scale.ts';
 import { nearDiscoveryBox, type ScenarioDiscovery } from '../core/scenarioDiscovery.ts';
 import { ScenarioRun } from '../core/scenarioRun.ts';
@@ -181,12 +203,20 @@ import type { ActorBody } from '../core/schema/actors.ts';
 import type { BlowSounds } from '../core/schema/blowSounds.ts';
 import type { EventRuleDef } from '../core/schema.ts';
 import { severedItem } from '../core/severedItem.ts';
+import { sharpGroundContact, soleLeg } from '../core/sharpGround.ts';
 import { type ShotTrace, traceShot } from '../core/shotTrace.ts';
 import { type SimEvent, Simulation, type Timed } from '../core/sim.ts';
 import type { SimulationWorld } from '../core/simulationTerrain.ts';
 import type { ColumnSource } from '../core/site.ts';
 import { siteGenerationOf } from '../core/sitePalette.ts';
-import { type CableOperation, type PlacedPowerDevice, type PowerControl, SitePower } from '../core/sitePower.ts';
+import {
+  type CableOperation,
+  type PlacedPowerDevice,
+  type PowerControl,
+  type PowerRegion,
+  SitePower,
+} from '../core/sitePower.ts';
+import { onOriginalFloor, type SiteSpill } from '../core/siteSpill.ts';
 import {
   firearmShotPracticeSkill,
   firearmSteadinessSkill,
@@ -201,16 +231,26 @@ import { type SolidBricks, worldBricks } from '../core/solidBricks.ts';
 import type { SoundId } from '../core/soundEvents.ts';
 import { type SoundEmission, type SoundEmissionMeta, SoundPicker } from '../core/soundPicker.ts';
 import { applyPersonalStartState, applyStartState } from '../core/startState.ts';
-import { cascadeSupport, type StrikeOrigin, strikeTerrain, type TerrainStrikeResult } from '../core/terrainStrike.ts';
-import { gameSecondsOver, simSeconds, simTimestamp } from '../core/time.ts';
-import type { VehicleWorkTarget } from '../core/vehicleInstances.ts';
+import { type Placement, placedPieces } from '../core/templates.ts';
+import {
+  cascadeSupport,
+  releaseRestingOn,
+  type StrikeOrigin,
+  strikeTerrain,
+  type TerrainStrikeResult,
+} from '../core/terrainStrike.ts';
+import { gameSecondsOver, PHYSICS_RATE, simSeconds, simTimestamp } from '../core/time.ts';
+import { assertSavedVehicleState } from '../core/vehicleInstances.ts';
+import type { VehicleMotionPort } from '../core/vehicleMotionPort.ts';
 import { VehicleOccupancy } from '../core/vehicleOccupancy.ts';
 import { vehicleOpeningPlan } from '../core/vehicleOpening.ts';
+import { vehiclePartHosts } from '../core/vehiclePartJob.ts';
 import { VehicleParts } from '../core/vehicleParts.ts';
-import { seatedKitCells } from '../core/vehicleProjection.ts';
+import { applyPose } from '../core/vehiclePose.ts';
+import { buildFramePose, seatedKitHulls } from '../core/vehicleProjection.ts';
 import { completeVehicleRemoval } from '../core/vehicleRemoval.ts';
-import { driverSeatOf, seatDoorOf } from '../core/vehicleSeat.ts';
-import { vehicleWorkHooks } from '../core/vehicleWork.ts';
+import { vehicleRays, vehicleSolids } from '../core/vehicleSolids.ts';
+import { deepWater, type LiquidAt, waterAtFeet, waterMotion } from '../core/water.ts';
 import { playerWearHooks, wearMeleeWeaponOnHit } from '../core/wear.ts';
 import { blowLandsOnPane, strikeWindowPane } from '../core/windowImpact.ts';
 import { createWorldPlacement } from '../core/worldPlacement.ts';
@@ -239,6 +279,7 @@ import {
   queueDownedSearch,
   registerDownedBodyAction,
 } from './downedBody.ts';
+import type { DriveKeys } from './driverControls.ts';
 import { createFacePlacement, createPlacedPin } from './facePlacement.ts';
 import { FirearmAttachmentHandling, isAttachmentWorkAction } from './firearmAttachmentHandling.ts';
 import {
@@ -269,17 +310,26 @@ import { type DoorOutcome, type LeaveOutcome, PlayerSeat, type SitOutcome } from
 import { selectPrimaryAction } from './primaryAction.ts';
 import { Quickbar } from './quickbar.ts';
 import { RestController } from './rest.ts';
+import { type SeatAdmission, type SeatRefusal, seatRefusalText } from './seatAdmission.ts';
 import { Sharpening } from './sharpening.ts';
 import { ACTIVE_ACTOR_RATE } from './simulationRates.ts';
 import { StanceController } from './stance.ts';
 import { Survival } from './survival.ts';
 import { ThrowCharge } from './throwCharge.ts';
 import { UNPACK_ACTION, Unpacking } from './unpacking.ts';
-import { registerVehiclePartAction, VEHICLE_PART_ACTION } from './vehiclePartAction.ts';
+import { VehicleMotion } from './vehicleMotion.ts';
+import {
+  judgeVehiclePart,
+  partOperating,
+  registerVehiclePartAction,
+  VEHICLE_PART_ACTION,
+  type VehiclePartWorld,
+} from './vehiclePartAction.ts';
 import { vehicleStanding } from './vehicleStanding.ts';
 import { registerWindowAction } from './windowAction.ts';
 
-export const PHYSICS_RATE = 60;
+/** Absorbs the rounding of step times when an advance is cut at them. */
+const FRAME_SLACK_SIM_SECONDS = 1e-9;
 export const HANDLING_RATE = 20;
 const sessionFirearmsTuning = (
   mechanics: FirearmMechanics,
@@ -514,6 +564,8 @@ export interface PlayerInputSample {
   readonly walking: boolean;
   readonly descending: boolean;
   readonly worldReady: boolean;
+  /** The driving keys held, which a player at a wheel drives by; none held when absent. */
+  readonly drive?: DriveKeys;
 }
 
 export interface SessionControls {
@@ -523,6 +575,8 @@ export interface SessionControls {
   intent: () => MoveIntent;
   /** Recording and replay meet at the fixed player-tick boundary, never at a DOM timestamp. */
   sampleAtPlayerTick?: (tick: number, live: PlayerInputSample, time: number, compression: number) => PlayerInputSample;
+  /** The driving keys held, which a player at a wheel drives by. */
+  drive?: () => DriveKeys | undefined;
   /** Clears edge-triggered intents after the player tick samples them. */
   consumeDominantUse?: () => void;
   consumeOffUse?: () => void;
@@ -554,11 +608,16 @@ export interface SessionControls {
   descending: () => boolean;
 }
 
+const heldDrive = (controls: SessionControls): { drive?: DriveKeys } => {
+  const drive = controls.drive?.();
+  return drive ? { drive } : {};
+};
+
 /** Sound output. Positions are in blocks; the game converts to metres for playback. */
 export interface SessionAudio {
   /** One-way playback of an admitted choice; unavailable output cannot undo hearing or picker state. */
   play: (sound: Readonly<SoundEmission>) => void;
-  /** Presentation cue selectors; selected cues use the session picker without adding vocal noise. */
+  /** Presentation cue selectors; selected cues use the session picker without adding a noise actors hear. */
   onMoveStart?: (move: MoveStart, ownerLocation: Location | undefined, chest: Vec3, time: number) => void;
   onMoveComplete?: (move: MoveStart, time: number) => void;
 }
@@ -574,13 +633,25 @@ export interface ResolvedFirearmTrajectory extends FirearmTrajectory {
   readonly traces: readonly ShotTrace[];
 }
 
+/** The two actor ticks the session schedules: the near actors every step, and a slice of the far ones. */
+export type ActorTickPhase = 'active' | 'background';
+
 export interface SessionOptions {
+  /** The physics that moves a driven vehicle; without it no vehicle starts. */
+  vehicleMotion?: {
+    readonly port: VehicleMotionPort;
+    /** Whether the chunk column is there to be read, which a vehicle's step waits for. */
+    readonly columnPublished: (cx: number, cz: number) => boolean;
+  };
   startState?: {
     def: StartDef;
+    compoundChild?: (ask: string, child: string) => Placement | undefined;
     debugStartKit?: boolean;
     loseSupport?: (cell: Vec3) => void;
   };
   powerDevices?: readonly PlacedPowerDevice[];
+  powerRegions?: readonly PowerRegion[];
+  siteSpills?: readonly SiteSpill[];
   registry: Registry;
   /** The registry's figure rows decoded, every one resolved before the first tick. */
   actorFigureFiles: ActorFigureFiles;
@@ -647,6 +718,14 @@ export interface SessionOptions {
   onTerrainEdited?: (chunks: Vec3[], source: TerrainEditSource) => void;
   /** Presentation-only: an explosive went off here, with this blast radius, both in metres. */
   onDetonation?: (at: Vec3, radiusMetres: number) => void;
+  /**
+   * Output only: called just before and after each actor tick, for its caller to time. The simulation reads no clock
+   * and allocates nothing for it, so it runs the tick the same way whether or not anyone times it.
+   */
+  aroundActorTick?: {
+    readonly begin: (phase: ActorTickPhase) => void;
+    readonly end: (phase: ActorTickPhase) => void;
+  };
   /** Presentation-only: a released explosive's fuse lit, so it sheds its lever (`packages/deadvox/DESIGN.md`, "Hand grenade"). */
   onFuseLit?: (item: Item) => void;
   /** Presentation-only: a melee block absorbed damage. */
@@ -749,8 +828,12 @@ const playerTreatmentHooks = (
     const text = actionText(inventory.registry).treatment;
     const item = inventory.itemByUid(itemUid);
     const treatment = item?.type === itemType ? defOf(inventory.registry, itemType).treatment : undefined;
-    if (!treatment) {
+    if (!(item && treatment)) {
       return text.gone;
+    }
+    const stowed = inventory.stowedMovingRefusal(item);
+    if (stowed) {
+      return stowed;
     }
     return sim.body.canTreat(region, treatment) ? undefined : text.doesNotApply;
   },
@@ -778,7 +861,11 @@ const playerTreatmentHooks = (
 const restoreSessionAudio = (restored: Readonly<SaveSnapshot> | undefined, soundPicker: SoundPicker) => {
   if (!restored) {
     return {
-      playerAudio: { vocalNoiseId: 0, vocalNoise: undefined as VocalNoise | undefined },
+      playerAudio: {
+        glassPulses: [] as GlassPulse[],
+        noiseId: 0,
+        noises: [] as WorldNoise[],
+      },
       footstepClock: initialFootstepClock(),
       rustleClock: initialRustleClock(),
       airbornePeakY: undefined as number | undefined,
@@ -788,9 +875,9 @@ const restoreSessionAudio = (restored: Readonly<SaveSnapshot> | undefined, sound
   soundPicker.restoreState(structuredClone(saved.soundPicker));
   return {
     playerAudio: {
-      vocalNoiseId: saved.vocalNoiseId,
-      vocalNoise:
-        saved.vocalNoise === null ? undefined : { ...saved.vocalNoise, pos: [...saved.vocalNoise.pos] as Vec3 },
+      glassPulses: structuredClone(saved.glassPulses),
+      noiseId: saved.noiseId,
+      noises: structuredClone(saved.noises),
     },
     footstepClock: saved.footstepClock,
     rustleClock: { cells: new Set(saved.rustleClock.cells), nextSimTimestamp: saved.rustleClock.nextSimTimestamp },
@@ -890,7 +977,7 @@ const createSessionPower = (
   options: SessionOptions,
   sim: Simulation,
   inventory: Inventory,
-  arrived: (origin: Readonly<Vec3>) => boolean,
+  columnSupply: ReturnType<typeof createColumnSupply>,
 ): SitePower | undefined => {
   const saved = options.restore?.world.power;
   // A site without authored power still has it where its content has powered pieces, since the player can build one.
@@ -906,8 +993,9 @@ const createSessionPower = (
   const power = new SitePower({
     registry: options.registry,
     inventory,
-    arrived,
+    arrived: columnSupply.arrived,
     devices: options.powerDevices ?? [],
+    regions: options.powerRegions ?? [],
     clock: sim.clock,
     blockSize: options.scale.blockSize,
     cycle: requireDayCycle(options.registry),
@@ -919,6 +1007,10 @@ const createSessionPower = (
     tick: (_dt, time) => power.advance(simTimestamp(time)),
   });
   inventory.entities.aroundPartsChange = (entity, change) => power.aroundChange(simTimestamp(sim.time), entity, change);
+  columnSupply.bindFound({
+    job: (entity) => power.startFoundJob(simTimestamp(sim.time), entity),
+    stored: (spec, share) => power.expectStored(spec, share),
+  });
   return power;
 };
 
@@ -928,6 +1020,45 @@ const sessionSkyFields = (shared: SkyFields | undefined, owner: SkyFieldOwner, s
 /** Housing baselines derive from the world seed, so a new game's entities carry it. */
 const newGameEntities = ({ entities, registry, seed }: SessionOptions): BlockEntities =>
   entities ?? new BlockEntities(registry, seed);
+
+/** A save that decoded but cannot be restored, apart from a session that fails to start for any other reason. */
+export class SessionRestoreError extends Error {
+  override name = 'SessionRestoreError';
+}
+
+const restoreRefused = (error: unknown): SessionRestoreError =>
+  new SessionRestoreError(error instanceof Error ? error.message : String(error), { cause: error });
+
+const restoreInventory = (
+  restored: Readonly<SaveSnapshot>,
+  { registry, entities }: SessionOptions,
+  character: Character,
+): Inventory => {
+  try {
+    // What a save refuses, a session does not start from: the inventory alone keeps a moving build, for planning copies.
+    assertSavedVehicleState(restored.world.vehicles, restored.world.vehicleMotion?.vehicleId);
+    const inventory = Inventory.restoreState(registry, restored.character.inventory, entities, {
+      character,
+      vehicles: restored.world.vehicles,
+      actors: restored.world.actors.actors,
+    });
+    // Only now are the parts the save left out there to be checked.
+    assertLivePartReferences(restored, inventory.vehicles);
+    return inventory;
+  } catch (error) {
+    throw restoreRefused(error);
+  }
+};
+
+/** A moving build the physics cannot take up again refuses its save, and holds nothing of the solver's. */
+const resumeVehicleMotion = (...args: ConstructorParameters<typeof VehicleMotion>): VehicleMotion => {
+  try {
+    return new VehicleMotion(...args);
+  } catch (error) {
+    args[0].port?.release();
+    throw restoreRefused(error);
+  }
+};
 
 const prepareSessionResources = (
   inventory: Inventory,
@@ -1000,7 +1131,10 @@ export const createSession = (options: SessionOptions) => {
         clear: (height) => {
           const candidate = { ...body, height };
           const shape = physics.shapeOf?.(candidate) ?? physics.terrainShapeOf?.(candidate);
-          return !(shape?.overlapsTerrain(candidate.pos) ?? bodyOverlapsTerrain(candidate, physicalSolid));
+          return !(
+            (shape?.overlapsTerrain(candidate.pos) ?? bodyOverlapsTerrain(candidate, isSolid)) ||
+            bodyOverlapsVehicles(candidate, physics.vehicles)
+          );
         },
         apply: (height, at) => {
           body.height = height;
@@ -1037,6 +1171,32 @@ export const createSession = (options: SessionOptions) => {
   /** A seat is reached by itself, not by way of a nearer part of its build. */
   const seatInReach = (vehicleId: number, fittingId: string): boolean =>
     inventory.canReachVehicle(vehicleId, fittingId);
+  /**
+   * Whether the player may get into seat `fittingId` of build `vehicleId` from where they stand: the one answer the
+   * offer, the held choices and the command read, so they cannot disagree. Only the driver's seat and a seat with a way
+   * in are targets; it is admitted when the player is on foot, within reach of the seat itself, and the way in is open
+   * and clear.
+   */
+  const seatRefusal = (vehicleId: number, fittingId: string): SeatRefusal | undefined => {
+    if (playerSeat.occupied) {
+      return 'alreadySeated';
+    }
+    if (!seatInReach(vehicleId, fittingId)) {
+      return 'tooFar';
+    }
+    return playerSeat.entryRefusal(vehicleId, fittingId, body);
+  };
+  const seatAdmission = (vehicleId: number, fittingId: string): SeatAdmission => {
+    const fitting = inventory.vehicles.get(vehicleId)?.fittings.find(({ id }) => id === fittingId);
+    // The driver's seat is a target without one too, so that it says why it cannot be got into.
+    if (!fitting?.wayIn?.length && playerSeat.driverSeat(vehicleId)?.fittingId !== fittingId) {
+      return { kind: 'noWayIn' };
+    }
+    const cause = seatRefusal(vehicleId, fittingId);
+    return cause === undefined
+      ? { kind: 'admitted' }
+      : { kind: 'refused', cause, reason: seatRefusalText(registry, cause) };
+  };
   const advanceStance = (dt: number): void => {
     stanceController.advance(dt, traps.holds(undefined) || ladderHold.on);
     playerStance = stanceController.settled;
@@ -1066,26 +1226,25 @@ export const createSession = (options: SessionOptions) => {
   const meleeSkillId = claimed(registry.skills, 'meleeCombat')?.id;
   const inventorySkillId = claimed(registry.skills, 'inventoryManagement')?.id;
   const inventory = restored
-    ? Inventory.restoreState(registry, restored.character.inventory, options.entities, {
-        character,
-        vehicles: restored.world.vehicles,
-        actors: restored.world.actors.actors,
-      })
+    ? restoreInventory(restored, options, character)
     : new Inventory(registry, undefined, newGameEntities(options), character);
   options.registerVehicles?.(inventory);
   const vehicleOccupancy = VehicleOccupancy.of(registry, inventory.vehicles, s);
   const vehicleSight = VehicleOccupancy.of(registry, inventory.vehicles, s, 'sight');
   const vehicleLight = VehicleOccupancy.of(registry, inventory.vehicles, s, 'light');
+  // Bodies meet vehicles by their convex pieces, so what they walk against is the terrain alone; `physicalSolid` stays
+  // the conservative cells every other reader of the physical channel uses.
+  const vehicleBodies = vehicleSolids(vehicleOccupancy, s, Player.walkableSlopeDegrees);
+  physics.vehicles = vehicleBodies;
   physicalSolid = (x, y, z) => isSolid(x, y, z) || vehicleOccupancy.isSolid(x, y, z);
   // Everything that touches the ground meets its slopes; grid systems stay on its blocks.
   const ground = new RampGround(world, registry.blocks);
   physics.slopes = ground.slopeAt;
-  const groundRays = (occupied: SolidAt): RayAt =>
-    slopeRays(
-      blockRayQuery(registry, (x, y, z) => world.getBlock(x, y, z), occupied),
-      ground,
-    );
-  const rayCells = groundRays(physicalSolid);
+  const groundRays = (occupied: SolidAt, partial?: BoxesIn): RayAt => {
+    const cells = blockRayQuery(registry, (x, y, z) => world.getBlock(x, y, z), occupied);
+    const surfaced = slopeRays(cells, ground);
+    return partial ? withWindowBoxes(surfaced, partial) : surfaced;
+  };
   const meleeRays = new Map<Parameters<typeof meleeBlocker>[0]['motion'], RayAt>();
   const meleeRayCells = (motion: Parameters<typeof meleeBlocker>[0]['motion']) => {
     let query = meleeRays.get(motion);
@@ -1099,19 +1258,30 @@ export const createSession = (options: SessionOptions) => {
   const apertureTerrain = terrainSolid(world, registry);
   inventory.faceEnvironment = { blockSize: s, isTerrain: apertureTerrain };
   const apertureRay = groundRays(apertureTerrain);
-  physics.terrainShapeOf = apertureShapes(
-    inventory.entities,
-    (x, y, z) =>
-      (!inventory.entities.isSolid(x, y, z) && isSolid(x, y, z)) ||
-      apertureTerrain(x, y, z) ||
-      inventory.entities.nonWindowSolid(x, y, z) ||
-      vehicleOccupancy.isSolid(x, y, z),
-    s,
+  const terrainWithoutWindows: SolidAt = (x, y, z) =>
+    (!inventory.entities.isSolid(x, y, z) && isSolid(x, y, z)) ||
+    apertureTerrain(x, y, z) ||
+    inventory.entities.nonWindowSolid(x, y, z);
+  physics.terrainShapeOf = apertureShapes(inventory.entities, terrainWithoutWindows, s);
+  // What keeps a point, the camera or a lean off a wall: terrain and furniture here, vehicles by their pieces.
+  const lineBlocked = lineSolid(isSolid, inventory.entities, terrainWithoutWindows);
+  const windowBoxes: BoxesIn = (low, high) => inventory.entities.windowBoxesIn(low, high);
+  // A shot meets a vehicle where its convex pieces are, not in the cells they fill.
+  const vehicleHulls = vehicleRays(vehicleOccupancy, s);
+  const rayCells = nearerRays(
+    groundRays(lineSolid(isSolid, inventory.entities, terrainWithoutWindows), windowBoxes),
+    vehicleHulls,
   );
   const isOpaque = (x: number, y: number, z: number) => options.isOpaque(x, y, z) || vehicleSight.isSolid(x, y, z);
   const { isLightBlocking: furnitureLight = options.isOpaque } = options;
   const isLightBlocking = withLightVehicles(furnitureLight, vehicleLight);
-  const columnSupply = createColumnSupply(inventory, rolledColumns, seed, scale.blockSize);
+  const columnSupply = createColumnSupply({
+    inventory,
+    consumed: rolledColumns,
+    seed,
+    blockSize: scale.blockSize,
+    kind: 'live',
+  });
   inventory.burial = world.rubble;
   const fuses = new Fuses(
     registry,
@@ -1167,9 +1337,9 @@ export const createSession = (options: SessionOptions) => {
       return playerChestMetres;
     },
     obstacles: {
-      isSolid: (x: number, y: number, z: number) => physicalSolid(x, y, z),
-      isSolidExceptVehicle: (vehicleId: number, x: number, y: number, z: number) =>
-        isSolid(x, y, z) || vehicleOccupancy.isSolidExcept(vehicleId, x, y, z),
+      isSolid: (x: number, y: number, z: number) => isSolid(x, y, z),
+      hulls: vehicleHulls,
+      hullsExcept: (vehicleId: number) => vehicleRays(vehicleOccupancy, s, vehicleId),
       get version() {
         return world.version + vehicleOccupancy.version;
       },
@@ -1177,19 +1347,81 @@ export const createSession = (options: SessionOptions) => {
   };
   const vehicleParts = VehicleParts.of(registry, inventory.vehicles, s);
   const reach = bindReach(reachPlayer);
+  const otherBuildOverlaps = (piece: ConvexPiece, vehicleId: number, margin?: number): boolean =>
+    vehicleOccupancy.piecesOverlap(piece, vehicleId, margin);
   const playerSeat = new PlayerSeat(
     {
       registry,
       vehicles: inventory.vehicles,
       blockSize: s,
       hipHeightMetres: claimed(registry.figures, 'player')!.hipHeightMetres,
-      solid: physicalSolid,
-      solidExceptVehicle: reachPlayer.obstacles.isSolidExceptVehicle,
+      solid: isSolid,
+      vehicleBodies,
+      vehicleRays: (vehicleId) => vehicleRays(vehicleOccupancy, s, vehicleId),
+      otherBuildOverlaps,
+      operating: (vehicleId, fittingId) =>
+        partOperating({ queue, vehicles: inventory.vehicles }, vehicleId, fittingId, sim.time),
+      opens: (vehicleId, fittingId) => judgeVehiclePart(vehiclePartWorld(), vehicleId, fittingId).ok,
+      swingClocks: (vehicleId) => inventory.vehicles.swingClocks(vehicleId, sim.time),
+      stepMetres: reachTuning(registry).reachMetres,
     },
     restoredPlayer?.seat,
   );
+  const vehicleMotion = resumeVehicleMotion(
+    {
+      registry,
+      vehicles: inventory.vehicles,
+      blockSize: s,
+      stepSimSeconds: 1 / PHYSICS_RATE,
+      seat: playerSeat,
+      body: () => body,
+      port: options.vehicleMotion?.port,
+      dead: () => sim.dead !== undefined,
+      unconscious: () => sim.body.unconscious,
+      compressed: () => compression.active || compression.c > 1,
+      cellsOf: (vehicleId) => vehicleOccupancy.cellsOf(vehicleId),
+      vacated: (cells) => {
+        world.support.lostTogether(registry, cells, s);
+        releaseRestingOn(furnitureMover(), cells);
+      },
+    },
+    { motion: restored?.world.vehicleMotion, driver: restoredPlayer?.driver },
+  );
+  /** Whether the columns the next step of a vehicle may read have all been published. */
+  const vehicleGroundPublished = (): boolean =>
+    vehicleMotion.groundNeeded().every(([cx, cz]) => options.vehicleMotion!.columnPublished(cx, cz));
+  /**
+   * Advances by `dt`, or to `until`, one vehicle step at a time, so a car never reads ground that is not there yet: a
+   * step waiting on a column holds the simulation, and what is left of the advance is dropped.
+   */
+  const advanceOnPublishedGround = (dt: number, until?: number): void => {
+    if (!options.vehicleMotion) {
+      rest.frame(dt, until);
+      return;
+    }
+    const end = Math.min(sim.time + Math.min(dt, compression.limits.maxSimPerFrame), until ?? Number.POSITIVE_INFINITY);
+    while (!sim.paused && end - sim.time > FRAME_SLACK_SIM_SECONDS && vehicleGroundPublished()) {
+      // A halt can leave a step due now: it runs alone, so that the one after it has its own ground check.
+      const due = Math.max(sim.scheduler.nextTickEnd('vehicle-motion', compression.c), sim.time);
+      const target = Math.min(end, due);
+      rest.frame(target - sim.time, target);
+      // A death or an interruption drops the rest of a frame.
+      if (sim.halted) {
+        return;
+      }
+    }
+  };
   /** The player's body as other bodies and shutting parts meet it: none while it rides a seat inside its build. */
   const bodyAmongBodies = (): Body | undefined => (playerSeat.occupied ? undefined : body);
+  /** What a vehicle part's swing is judged against, for its operation and for a seated driver's choice of door. */
+  const vehiclePartWorld = (): VehiclePartWorld => ({
+    inventory,
+    blockSize: s,
+    solid: isSolid,
+    otherBuildOverlaps,
+    player: bodyAmongBodies,
+    others: standingActorBodies,
+  });
   inventory.landing = (pos) => settleCell(pos, s, scale.minCy * CHUNK, physicalSolid);
   inventory.dropFeet = feet;
   inventory.foodClock = () => foodMillisecondsAt(sim.calendar);
@@ -1249,6 +1481,8 @@ export const createSession = (options: SessionOptions) => {
     ...playerWearHooks(inventory, bodyTuning),
     analgesics: (item) => registry.items.get(item)?.analgesic,
     compressionCaps: playerCompressionCaps(registry, options.scenario?.compression),
+    compressionHold: () =>
+      vehicleMotion.movingId === undefined ? undefined : actionText(registry).vehicleParts.stillMoving,
     clock: sessionClock(options, dayCycle.clockRatio),
   });
   const sim = new Simulation(simulationOptions());
@@ -1266,6 +1500,14 @@ export const createSession = (options: SessionOptions) => {
     airbornePeakY: restoredAirbornePeakY,
   } = restoreSessionAudio(restored, soundPicker);
 
+  const makeNoise = (position: Vec3, radiusMetres: number, nowSimSeconds: number): WorldNoise => {
+    playerAudio.noiseId += 1;
+    const expiresAt = nowSimSeconds + senseTuning.noiseLifetimeSimSeconds;
+    return { id: playerAudio.noiseId, pos: [...position], radiusMetres, expiresAt };
+  };
+  const emitNoise = (event: SoundId, time: number, { id, pos, radiusMetres, expiresAt }: WorldNoise): void => {
+    sim.events.emit({ kind: 'noise', event, position: [...pos], time, id, radiusMetres, expiresAt });
+  };
   const admitSound = (
     event: SoundId,
     position: Vec3,
@@ -1279,7 +1521,9 @@ export const createSession = (options: SessionOptions) => {
       noiseRadiusMetres,
       soundPitchMultiplier,
       minimumIntervalSimSeconds,
+      glassPulse,
     }: SoundEmissionMeta & {
+      glassPulse?: GlassPulse;
       player: boolean;
       body?: ActorBody;
       minimumIntervalSimSeconds?: number;
@@ -1301,37 +1545,18 @@ export const createSession = (options: SessionOptions) => {
       position: [...position] as Vec3,
       time,
       pick,
-      emittedAsNoise,
+      emittedAsNoise: emittedAsNoise || glassPulse !== undefined,
       sourceLabel,
       listenerRelative,
     });
     // Commit gameplay before calling the output adapter, regardless of device/assets/volume.
-    let noiseId: number | undefined;
-    if (emittedAsNoise) {
-      playerAudio.vocalNoiseId += 1;
-      noiseId = playerAudio.vocalNoiseId;
-    }
-    const noisePosition = [...position] as Vec3;
-    const expiresAt = time + senseTuning.vocalNoiseLifetimeSimSeconds;
-    if (emittedAsNoise) {
-      playerAudio.vocalNoise = {
-        id: noiseId!,
-        pos: noisePosition,
-        radiusMetres: emittedNoiseRadius,
-        expiresAt,
-      };
+    const noise = emittedAsNoise ? makeNoise(position, emittedNoiseRadius, time) : undefined;
+    if (noise) {
+      playerAudio.noises = addNoise(playerAudio.noises, noise, time);
     }
     sim.events.emit({ kind: 'sound', ...sound });
-    if (emittedAsNoise) {
-      sim.events.emit({
-        kind: 'noise',
-        event,
-        position: noisePosition,
-        time,
-        id: noiseId!,
-        radiusMetres: emittedNoiseRadius,
-        expiresAt,
-      });
+    if (noise) {
+      emitNoise(event, time, noise);
     }
     audio.play(sound);
     return true;
@@ -1441,6 +1666,7 @@ export const createSession = (options: SessionOptions) => {
     new FirearmMechanics(inventory, queue, {
       blockSize: s,
       isSolid: physicalSolid,
+      rays: rayCells,
       clearMuzzle: (muzzle) => clearPlayerPoint(muzzle, 'held'),
       pose: (uid) => firearmPose(uid),
       shotInput: (uid, atSimSeconds) => firearmShotInput(uid, atSimSeconds),
@@ -1553,6 +1779,21 @@ export const createSession = (options: SessionOptions) => {
       clockRatio: sim.clock.ratio,
     });
   let sharpening = makeSharpening();
+  /** A player's finished vehicle work moves its part, settling what a removal disturbs. */
+  const transferVehiclePart = (request: VehicleTransfer): string | undefined => {
+    const context = options.terrainDestruction;
+    return request.kind === 'remove' && context
+      ? completeVehicleRemoval(
+          {
+            terrain: context.terrain,
+            supply: columnSupply.project(context.source),
+            blockSize: s,
+            feet: inventory.dropFeet()!,
+          },
+          request,
+        )
+      : inventory.vehicleTransfer(request);
+  };
   const bindPersonalActions = () => {
     sim.actions.craft = craftActionHooks(inventory, character, reach, {
       feet,
@@ -1561,29 +1802,14 @@ export const createSession = (options: SessionOptions) => {
         removalRefusal: (entity) => removalRefusal(furnitureMover(), entity),
         remove: (entity) => removePiece(entity),
       },
+      parts: partHostsBySite({
+        slot: housingPartHosts(inventory),
+        vehicle: vehiclePartHosts(inventory, transferVehiclePart),
+      }),
       rubble: { clear: clearRubbleCell },
     });
     sim.actions.reading = bookReadingHooks(inventory, character, () => readingLight());
     sim.actions.treatment = playerTreatmentHooks(inventory, sim);
-    sim.actions.vehicleWork = vehicleWorkHooks(inventory, {
-      transfer: (request) => {
-        const context = options.terrainDestruction;
-        return request.kind === 'remove' && context
-          ? completeVehicleRemoval(
-              {
-                terrain: context.terrain,
-                supply: columnSupply.project(context.source),
-                blockSize: s,
-                feet: inventory.dropFeet()!,
-              },
-              request,
-            )
-          : inventory.vehicleTransfer(request);
-      },
-      output: () => ({ kind: 'pile', pos: feet() }),
-      quality: (quality) =>
-        Math.max(0, ...reach().entries.map(({ item }) => registry.items.get(item.type)?.tool?.qualities[quality] ?? 0)),
-    });
   };
   bindPersonalActions();
   const makeRest = () =>
@@ -1645,7 +1871,9 @@ export const createSession = (options: SessionOptions) => {
           body,
           point,
           marginBlocks: claimed(registry.figures, 'player')!.clearanceMetres[role] / s,
-          isSolid: physicalSolid,
+          isSolid: lineBlocked,
+          partial: windowBoxes,
+          vehicles: physics.vehicles,
           slopes: ground.slopeAt,
         });
   /**
@@ -1846,6 +2074,8 @@ export const createSession = (options: SessionOptions) => {
     };
   };
   const playerSense = () => {
+    playerAudio.glassPulses = playerAudio.glassPulses.filter((pulse) => pulse.expiresAt >= sim.time);
+    playerAudio.noises = liveNoises(playerAudio.noises, sim.time);
     const { yaw } = sampledInput();
     const eyeHeightMetres = playerEyeHeightMetres();
     const hour = hourOfDay(sim.calendar);
@@ -1887,8 +2117,8 @@ export const createSession = (options: SessionOptions) => {
           (stance) => (loweredStanceTuning(senseTuning, stance) ?? senseTuning.standing).sightRangeScale,
         ),
       },
-      vocalNoise:
-        playerAudio.vocalNoise && sim.time <= playerAudio.vocalNoise.expiresAt ? playerAudio.vocalNoise : undefined,
+      glassPulses: playerAudio.glassPulses.slice(),
+      noises: playerAudio.noises,
       lit: carriedLight !== undefined,
       lightSeenFrom: carriedLight?.seenFrom ?? 40,
       eyeHeightMetres,
@@ -2292,12 +2522,56 @@ export const createSession = (options: SessionOptions) => {
     }
     return 'discarded';
   };
+  const liquid: LiquidAt = (x, y, z) => {
+    const id = world.getBlock(x, y, z);
+    return typeof id === 'number' ? registry.blocks[id]?.liquid : undefined;
+  };
+  const enterGround = (cell: Vec3, actor?: EntityId): void => {
+    if (!actorReady(cell[0], cell[2]) || (actor === undefined && sim.dead)) {
+      return;
+    }
+    const { damage, kind, cause, crunch } = bodyTuning.sharpGround;
+    const roll = sharpGroundContact({
+      inventory,
+      tuning: bodyTuning,
+      cell,
+      seed: sim.seed,
+      entry: playerAudio.noiseId + 1,
+      actor,
+      crunch: (position) => {
+        const pulse: GlassPulse = {
+          ...makeNoise(position, registry.sounds.get(crunch)!.noise.radiusMetres, sim.time),
+          emitter: actor ?? null,
+          group: actor === undefined ? null : (actorSystem.store.get(actor)?.agent?.hordeId ?? null),
+          quietUntilSimSeconds: sim.time + bodyTuning.sharpGround.quietSimSeconds,
+        };
+        playerAudio.glassPulses.push(pulse);
+        emitNoise(crunch, sim.time, pulse);
+        admitSound(crunch, position, sim.time, {
+          player: false,
+          glassPulse: pulse,
+          listenerRelative: actor === undefined,
+        });
+      },
+    });
+    if (roll === undefined) {
+      return;
+    }
+    if (actor === undefined) {
+      sim.hit(damage, cause, soleLeg(roll), { kind, touch: 'sole' });
+    } else {
+      actorSystem.cutFoot(actor, damage, kind, roll);
+    }
+  };
   const actorSystem = new ActorSystem({
+    liquid,
     attributes: registry.attributes,
     inventory,
     rayCells,
     meleeClasses: registry.meleeClasses,
     damageKinds: registry.damageKinds,
+    siteSpills: options.siteSpills ?? [],
+    spillSupported: (spill) => onOriginalFloor(spill, world, registry),
     activeActorRadiusMetres: siteGenerationOf(registry).activeActorRadiusMetres,
     actorFigureFiles,
     store: actorStore,
@@ -2306,6 +2580,7 @@ export const createSession = (options: SessionOptions) => {
     isLoaded: actorReady,
     terrainFloor: options.terrainFloor,
     isSolid: physicalSolid,
+    bodySolid: isSolid,
     solidBricks: solidBricksFor(world, registry, inventory, s),
     isOpaque,
     sightCells: slopeRays(isOpaque, ground),
@@ -2393,6 +2668,7 @@ export const createSession = (options: SessionOptions) => {
           : {},
       );
     },
+    onGroundEntry: enterGround,
     onFootstep: (position, id, actor) => {
       const family = actor.type.footstepSound;
       if (family === undefined) {
@@ -2522,7 +2798,7 @@ export const createSession = (options: SessionOptions) => {
   };
   /**
    * Where an explosive goes off, in blocks: its support face, its pile, its dead body or waiting kit, its standing
-   * furniture, or the player carrying it or its piece.
+   * furniture, its vehicle part's place, or the player carrying it or its piece.
    */
   const detonationPoint = (item: Item): Vec3 | undefined => {
     let location = inventory.locate(item);
@@ -2531,6 +2807,9 @@ export const createSession = (options: SessionOptions) => {
     }
     return location && rootDetonationPoint(location);
   };
+  /** A point of a vehicle's own frame, in blocks, wherever the vehicle is. */
+  const vehiclePoint = (vehicleId: number, at: Vec3): Vec3 =>
+    applyPose(buildFramePose(inventory.vehicles, s, vehicleId), at).map((value) => value / s) as Vec3;
   const rootDetonationPoint = (location: Location): Vec3 | undefined => {
     switch (location.kind) {
       case 'face': {
@@ -2546,6 +2825,19 @@ export const createSession = (options: SessionOptions) => {
       case 'pile': {
         const [x, y, z] = location.pile.pos;
         return [x + 0.5, y + 0.25, z + 0.5];
+      }
+      case 'vehicle': {
+        const fitting = inventory.vehicles
+          .get(location.vehicleId)!
+          .fittings.find(({ id }) => id === location.fittingId);
+        return vehiclePoint(location.vehicleId, fitting!.at);
+      }
+      case 'vehicleWork': {
+        // What a vehicle job holds is at the site it works on, fitted there or not.
+        const { site } = inventory.vehicles.get(location.vehicleId)!.work!.work as {
+          site: Extract<PartJobSite, { kind: 'vehicle' }>;
+        };
+        return vehiclePoint(location.vehicleId, site.target.at);
       }
       case 'furniture':
       case 'pieceWork':
@@ -2633,7 +2925,7 @@ export const createSession = (options: SessionOptions) => {
     const directions = fragmentDirections(sim.rng(`fragments:${item.uid}`), spec.fragments.count);
     const { damage, impulse, rangeMetres } = spec.fragments;
     const terrainTargets = explosiveTerrainTargets(at, spec, directions, support);
-    const consumed = inventory.consume(item);
+    const consumed = inventory.useUp(item);
     if (!consumed) {
       return;
     }
@@ -2699,7 +2991,9 @@ export const createSession = (options: SessionOptions) => {
           });
         }
         inventory.rotDeadBodies(time, (cell) => actorReady(cell[0], cell[2]), placeActorDrop);
+        options.aroundActorTick?.begin('active');
         actorSystem.tickActive(dt, time, heldItemUids());
+        options.aroundActorTick?.end('active');
       } finally {
         actorTickPlayerSense = undefined;
       }
@@ -2721,7 +3015,9 @@ export const createSession = (options: SessionOptions) => {
     tick: (_dt, time) => {
       const sliceIndex = backgroundSliceIndex;
       backgroundSliceIndex = (backgroundSliceIndex + 1) % BACKGROUND_ACTOR_SLICE_COUNT;
+      options.aroundActorTick?.begin('background');
       actorSystem.tickBackground(1 / BACKGROUND_ACTOR_RATE, time, sliceIndex, BACKGROUND_ACTOR_SLICE_COUNT);
+      options.aroundActorTick?.end('background');
       if (sliceIndex === 0) {
         lastBackgroundStep = time;
       }
@@ -2737,14 +3033,18 @@ export const createSession = (options: SessionOptions) => {
     if (!inventory.vehicles.stands(vehicleId)) {
       return;
     }
-    const cells = seatedKitCells(registry, inventory.vehicles, s, { vehicleId, ...seating });
+    const pieces = seatedKitHulls(registry, inventory.vehicles, s, { vehicleId, ...seating });
     const blocker = bodyInTheWay(
-      (standing) => cells.some((cell) => bodyOverlapsBlock(standing, cell)),
+      (standing) => bodyOverlapsPieces(standing, pieces, s),
       bodyAmongBodies(),
       standingActorBodies(),
     );
     return blocker && actionText(registry).vehicleParts.inTheWay[blocker];
   };
+
+  // Before `vehicle-standing`, which finds a build parked on this step clear or waiting, and before `player`, so a
+  // step is driven by what the step before sampled.
+  sim.scheduler.register({ id: 'vehicle-motion', rate: PHYSICS_RATE, tick: () => vehicleMotion.tick() });
 
   sim.scheduler.register({
     id: 'vehicle-standing',
@@ -3020,7 +3320,31 @@ export const createSession = (options: SessionOptions) => {
     return torn ? undefined : held;
   };
 
-  const advancePlayerBody = (dt: number, time: number, pacedIntent: MoveIntent): void => {
+  const resolvePlayerContacts = (contacts: Vec3[]): void => {
+    for (const cell of contacts) {
+      enterGround(cell);
+    }
+  };
+
+  const canSwim = (): boolean =>
+    !(sim.body.unconscious || entities.carrying()) && -inventory.carriedLift() <= Player.swim.pullLimitGrams;
+
+  const supportMotion = (climbing: boolean, water: ReturnType<typeof waterAtFeet>, dt: number) => {
+    if (climbing) {
+      // A descent would otherwise step back onto the roof edge it is leaving.
+      return { gravity: 0, braced: body.vel[1] >= 0 };
+    }
+    return water
+      ? waterMotion(body, water, { swim: canSwim(), eyeHeight: playerEyeHeightMetres(), dt, blockSize: s })
+      : {};
+  };
+
+  const advancePlayerBody = (
+    dt: number,
+    time: number,
+    pacedIntent: MoveIntent,
+    water: ReturnType<typeof waterAtFeet>,
+  ): void => {
     const wasGrounded = body.onGround;
     const previousPosition: Vec3 = [...body.pos];
     const jumpStarted = pacedIntent.jump && wasGrounded;
@@ -3051,14 +3375,16 @@ export const createSession = (options: SessionOptions) => {
         dt,
         strafing: steered.right !== 0,
       });
-    const landingSpeed = stepBody(body, dt, physicalSolid, {
+    const contacts: Vec3[] = [];
+    const landingSpeed = stepBody(body, dt, isSolid, {
       ...physics,
-      // Only a climb up steps up a ledge: one down would step back onto the roof edge it is leaving.
-      ...(climbing ? { gravity: 0, braced: body.vel[1] >= 0 } : {}),
+      onGroundEntry: (cell) => contacts.push(cell),
+      ...supportMotion(climbing, water, dt),
       obstacles: standingActorBodies(),
       shapeOf: actorSystem.shapeOf,
     });
     sim.land(landingSpeed * s);
+    resolvePlayerContacts(contacts);
     observeScenarioMovement(scenarioRun, {
       before: previousPosition,
       after: body.pos,
@@ -3068,8 +3394,8 @@ export const createSession = (options: SessionOptions) => {
     });
     observeDiscovery(climbing, previousPosition);
     updatePlayerSounds(wasGrounded, previousPosition, time);
-    if (climbing) {
-      // A climb down is not a fall: a drop is measured from where the ladder was let go.
+    if (climbing || water) {
+      // Neither a climb down nor a descent through water is a fall.
       [, airbornePeakY] = body.pos;
     }
     const rustle = foliageRustle(rustleClock, {
@@ -3217,20 +3543,34 @@ export const createSession = (options: SessionOptions) => {
           progress: (uid) => firearms.readyProgress(uid),
           loweredPitchRadians,
         }),
-      isSolid: physicalSolid,
+      isSolid: lineBlocked,
+      partial: windowBoxes,
+      vehicles: physics.vehicles,
       marginBlocks: Player.lean.wallMarginMetres / s,
     });
   };
 
-  const updateSprinting = (intent: MoveIntent, handling: boolean, readyGait: boolean): void => {
+  const updateSprinting = (intent: MoveIntent, handling: boolean, readyGait: boolean, wet: boolean): void => {
     const carrying = entities.carrying() !== undefined;
     sprinting =
-      !(stanceController.transition || playerStance !== 'standing' || ladderHold.on || carrying) &&
+      !(wet || stanceController.transition || playerStance !== 'standing' || ladderHold.on || carrying) &&
       intent.sprint &&
       (intent.forward !== 0 || intent.right !== 0) &&
       !handling &&
       !readyGait &&
       sim.body.canExert(sprinting);
+  };
+
+  let warnedAboutLoad = false;
+  const playerWater = () => {
+    const water = playerSeat.occupied || debug?.()?.noclip ? undefined : waterAtFeet(body, liquid);
+    if (!water || canSwim()) {
+      warnedAboutLoad = false;
+    } else if (!(warnedAboutLoad || deepWater(water.depth) || sim.body.unconscious)) {
+      options.notice(coreMessage(registry, 'tooHeavyToSwim'));
+      warnedAboutLoad = true;
+    }
+    return water;
   };
 
   const preparePlayerStep = (dt: number, time: number) => {
@@ -3244,6 +3584,7 @@ export const createSession = (options: SessionOptions) => {
       walking: controls.walking(),
       descending: controls.descending(),
       worldReady: options.ready(body.pos[0], body.pos[2]),
+      ...heldDrive(controls),
     };
     const tick = playerTick;
     playerTick += 1;
@@ -3268,7 +3609,8 @@ export const createSession = (options: SessionOptions) => {
     const handling = queue.busy || firearms.busy;
     const readyGait = advancePlayerReadiness(dt, intent, moving);
     advanceStance(dt);
-    updateSprinting(intent, handling, readyGait);
+    const water = playerWater();
+    updateSprinting(intent, handling, readyGait, Boolean(water));
     controls.consumeDominantUse?.();
     controls.consumeOffUse?.();
     updateAim(dt, moving && Boolean(controls.automaticFireHeld?.()), breathHoldWanted(intent, readyGait));
@@ -3303,7 +3645,7 @@ export const createSession = (options: SessionOptions) => {
       },
     });
     dispatchPlayerActions(moving, intent);
-    return { intent, moving, handling, readyGait };
+    return { intent, moving, handling, readyGait, water };
   };
 
   const advanceCarriedFurnitureStamina = (dt: number, intent: MoveIntent): void => {
@@ -3317,13 +3659,18 @@ export const createSession = (options: SessionOptions) => {
     }
   };
 
-  const stanceAllowsJump = (intent: MoveIntent): boolean =>
-    intent.jump && !stanceController.transition && playerStance !== 'prone';
+  const stanceAllowsJump = (intent: MoveIntent, water: ReturnType<typeof waterAtFeet>): boolean =>
+    intent.jump && !water && !stanceController.transition && playerStance !== 'prone';
+
+  const movementFactor = (water: ReturnType<typeof waterAtFeet>) =>
+    (water?.pace ?? 1) *
+    sim.body.consequences.movementSpeed *
+    (1 - Math.abs(leanAmount) * (1 - Player.lean.movementSpeedScale));
 
   const advancePlayerMovement = (
     dt: number,
     time: number,
-    { intent, handling, readyGait }: ReturnType<typeof preparePlayerStep>,
+    { intent, handling, readyGait, water }: ReturnType<typeof preparePlayerStep>,
   ): void => {
     const carrying = entities.carrying() !== undefined;
     survival.setSprinting(sprinting);
@@ -3344,13 +3691,12 @@ export const createSession = (options: SessionOptions) => {
     const readyMovementFactor =
       readyGait && readyFirearm ? firearms.stanceEffectsFor(readyFirearm.uid).readyMovementFactor : 1;
     const pacedIntent = movementPace(
-      { ...intent, sprint: sprinting, jump: stanceAllowsJump(intent) },
+      { ...intent, sprint: sprinting, jump: stanceAllowsJump(intent, water), inWater: Boolean(water) },
       {
         grams: inventory.carriedWeight(),
         handling,
         readyMovementFactor,
-        movementSpeed:
-          sim.body.consequences.movementSpeed * (1 - Math.abs(leanAmount) * (1 - Player.lean.movementSpeedScale)),
+        movementSpeed: movementFactor(water),
         stanceSpeed:
           stanceController.transition || playerStance !== 'standing'
             ? stanceController.value(
@@ -3367,7 +3713,7 @@ export const createSession = (options: SessionOptions) => {
       Player,
     );
     if (!moveBodyOffFoot(dt, pacedIntent)) {
-      advancePlayerBody(dt, time, pacedIntent);
+      advancePlayerBody(dt, time, pacedIntent, water);
       leanAmount = limitLean(leanAmount);
     }
     advanceFloorLockedDrag();
@@ -3414,6 +3760,10 @@ export const createSession = (options: SessionOptions) => {
         sim.hurt(tuning!.suffocationDamagePerSimSecond * dt, tuning!.suffocationCause, true);
       }
       const step = preparePlayerStep(dt, time);
+      const sampled = sampledInput();
+      vehicleMotion.sample(
+        sampled.active && !sampled.inputLocked && !sim.body.actionRefusal ? sampled.drive : undefined,
+      );
       applyAimViewPitchShift();
       if (!playerInput?.worldReady || body.buried) {
         sim.body.recoverResources(gameSecondsOver(sim.clock, dt, time), simSeconds(dt), sim.needs, false);
@@ -3566,13 +3916,9 @@ export const createSession = (options: SessionOptions) => {
       closeBlockedMessages: claimed(registry.ui, 'interface')!.doorCloseBlockedMessages,
     });
     registerVehiclePartAction({
+      ...vehiclePartWorld(),
       queue,
-      inventory,
       parts: vehicleParts,
-      blockSize: s,
-      solidExceptVehicle: reachPlayer.obstacles.isSolidExceptVehicle,
-      player: bodyAmongBodies,
-      others: standingActorBodies,
       playWorldSound: playNoisyWorldSound,
     });
     registerDownedBodyAction({ queue, player: reachPlayer, actors: actorSystem });
@@ -3670,8 +4016,8 @@ export const createSession = (options: SessionOptions) => {
     sim.actions.cutting = cutting;
   };
   bindCutting();
-  const power = createSessionPower(options, sim, inventory, columnSupply.arrived);
-  /** Throws a piece's switch now; the player's control and a start's `switchedOn` both switch through it. */
+  const power = createSessionPower(options, sim, inventory, columnSupply);
+  /** Throws a piece's switch now; the player's control and a start's `switches` both switch through it. */
   const throwSwitch = (site: SitePower, control: PowerControl, enabled: boolean): void => {
     site.network.setEnabled(simTimestamp(sim.time), control.id, enabled);
   };
@@ -3759,8 +4105,10 @@ export const createSession = (options: SessionOptions) => {
   const retiredCharacters: { body: Body; health: Simulation['body']; character: Character }[] = [];
   const session = {
     /** Whether a new character's standing body fits at `position` without overlapping the world. */
-    characterFitsAt: (position: Readonly<Vec3>): boolean =>
-      !bodyOverlapsTerrain(createPlayerBody(scale, [...position], Player), physicalSolid),
+    characterFitsAt: (position: Readonly<Vec3>): boolean => {
+      const candidate = createPlayerBody(scale, [...position], Player);
+      return !(bodyOverlapsTerrain(candidate, isSolid) || bodyOverlapsVehicles(candidate, physics.vehicles));
+    },
     /** Admits a new character in place of the dead one; the world, its owners and its history carry on. */
     replaceControlledCharacter: ({
       handedness,
@@ -3790,11 +4138,12 @@ export const createSession = (options: SessionOptions) => {
       sim.replaceCharacter(simulationOptions());
       audioEvents.read();
       trapInterrupts.read();
-      playerAudio.vocalNoise = undefined;
+      playerAudio.noises = [];
       footstepClock = initialFootstepClock();
       rustleClock = initialRustleClock();
       airbornePeakY = undefined;
       playerInput = undefined;
+      warnedAboutLoad = false;
       sprinting = false;
       firearmReadyWalking = false;
       snipingAdsUid = undefined;
@@ -3849,7 +4198,7 @@ export const createSession = (options: SessionOptions) => {
       if (!(entity && control && power && inventory.canReachEntity(entity))) {
         return coreMessage(registry, 'tooFar');
       }
-      const refusal = entities.useRefusal(entity) ?? sim.body.actionRefusal;
+      const refusal = entities.useRefusal(entity) ?? sim.body.actionRefusal ?? (enabled ? control.refusal : undefined);
       if (refusal) {
         return refusal;
       }
@@ -3889,7 +4238,7 @@ export const createSession = (options: SessionOptions) => {
       }
       const battery = entity.pockets?.[spec.pocket]?.[0]?.item;
       if (!battery) {
-        return coreMessage(registry, 'wrongBattery');
+        return coreMessage(registry, 'chargerEmpty');
       }
       const result = power.chargers.start(simTimestamp(sim.time), id, battery);
       return result.ok ? undefined : result.reason;
@@ -3941,11 +4290,19 @@ export const createSession = (options: SessionOptions) => {
     sim,
     /** Derived vehicle-aware world queries for presentation and input consumers. */
     physicalSolid,
+    /** What keeps a point or the camera off a wall, with the boxes that fill only part of a cell. */
+    pointSolids: { isSolid: lineBlocked, partial: windowBoxes, vehicles: physics.vehicles } satisfies Obstacles,
     slopes: ground.slopeAt,
     pileFloor: ground.pileFloor,
     /** The slopes, for a drawing that rests on them and is drawn again when `restingGroundVersion` moves. */
     restingSlopes: ground.restingSlopeAt,
     restingGroundVersion: () => ground.restingVersion,
+    /**
+     * Moves whenever a solid `physicalSolid` reads (terrain, block entities, vehicle occupancy) or a resting slope
+     * changes, so a body lying on them is laid again then and only then. Derived: not saved, read by no rule.
+     */
+    lieSupportVersion: () =>
+      world.version + inventory.entities.version + vehicleOccupancy.version + ground.restingVersion,
     /** Builds the slopes a column of arrived terrain still lacks, for a streamer's `warmColumn`. */
     warmGround: (cx: number, cz: number): number => ground.warmColumn(cx, cz, [scale.minCy, scale.maxCy]),
     /** Stops the session's ground following its world, for a session done with while its world lives on. */
@@ -4072,24 +4429,6 @@ export const createSession = (options: SessionOptions) => {
     vehicleParts,
     /** Metres from the chest to the vehicle's nearest part, the distance its reach is judged by. */
     vehicleDistance: (vehicleId: number) => vehicleDistance(reachPlayer, vehicleParts.boxesOf(vehicleId)),
-    /** Why the selected part can't be fitted at or removed from the selected site now. */
-    vehicleWorkRefusal: (kind: 'install' | 'remove', vehicleId: number, target: VehicleWorkTarget, itemUid: number) =>
-      sim.actions.vehicleWork?.validate(kind, vehicleId, target, itemUid),
-    /** Starts, or resumes, service work on one selected site and part; returns why not. */
-    beginVehicleWork: (kind: 'install' | 'remove', vehicleId: number, target: VehicleWorkTarget, itemUid: number) => {
-      const service = inventory.vehiclePlacementService(vehicleId, target, itemUid);
-      return (
-        sim.actions.vehicleWork?.validate(kind, vehicleId, target, itemUid) ??
-        sim.actions.beginVehicleWork({
-          kind,
-          vehicleId,
-          fittingId: target.id,
-          itemUid,
-          durationSimSeconds: service?.durationSimSeconds ?? 0,
-          placement: target,
-        })
-      );
-    },
     operateVehiclePart,
     /** The player's noise state; saved with the character. */
     playerAudio,
@@ -4208,6 +4547,11 @@ export const createSession = (options: SessionOptions) => {
       refuseCastForLadder();
       return refusal;
     },
+    /** The driving keys pressed at a wheel; held ones are sampled with the player's other input. */
+    drive: {
+      press: (action: string): boolean => vehicleMotion.press(action),
+      release: (action: string): boolean => vehicleMotion.release(action),
+    },
     /**
      * The vehicle seat the player rides in. While seated the body follows the seat wherever its build is carried, and
      * stands among no other bodies.
@@ -4216,45 +4560,55 @@ export const createSession = (options: SessionOptions) => {
       get occupied() {
         return playerSeat.occupied;
       },
+      /** Where the occupied seat is in its build's frame; undefined on foot. */
+      get place() {
+        return playerSeat.occupiedPlace;
+      },
       /** Seats the player in build `vehicleId`'s driver's seat, with no door to pass: the debug take. */
       sit: (vehicleId: number): SitOutcome => uprightIfSeated(playerSeat.sit(vehicleId, body)),
+      /** Whether the player may get into seat `fittingId` of build `vehicleId` from where they stand, or why not. */
+      admission: seatAdmission,
       /**
-       * Whether seat `fittingId` of build `vehicleId` is offered to get into from where the player stands: the build's
-       * driver's seat, within the reach `enter` checks, so the offer and the action cannot disagree.
+       * Seats the player in seat `fittingId` of build `vehicleId` from where they stand, if admitted again now; why
+       * not, when refused. A seat with no way in is not one a player gets into from outside.
        */
-      offered: (vehicleId: number, fittingId: string): boolean => {
-        const vehicle = inventory.vehicles.get(vehicleId);
-        return (
-          vehicle !== undefined &&
-          driverSeatOf(registry, vehicle)?.fittingId === fittingId &&
-          seatInReach(vehicleId, fittingId)
-        );
-      },
-      /** Seats the player in seat `fittingId` of build `vehicleId` from where they stand; why not, when refused. */
       enter: (vehicleId: number, fittingId: string): string | undefined => {
-        if (!seatInReach(vehicleId, fittingId)) {
-          return text.common.tooFar;
+        const admission = seatAdmission(vehicleId, fittingId);
+        if (admission.kind !== 'admitted') {
+          return admission.kind === 'refused' ? admission.reason : seatRefusalText(registry, 'noSeat');
         }
-        const refusals: Record<Exclude<SitOutcome, 'seated'>, string> = {
-          noSeat: text.common.gone,
-          doorShut: text.vehicleParts.doorShut,
-          alreadySeated: text.vehicleParts.seated,
-        };
         const outcome = uprightIfSeated(playerSeat.enter(vehicleId, fittingId, body));
-        return outcome === 'seated' ? undefined : refusals[outcome];
+        return outcome === 'seated' ? undefined : seatRefusalText(registry, outcome);
+      },
+      /**
+       * Moves the seated player from seat `from` of build `vehicleId` to seat `to` of the same build, if `from` is still
+       * theirs and `to` is in reach; why not, when refused.
+       */
+      move: (vehicleId: number, from: string, to: string): string | undefined => {
+        const refusal =
+          playerSeat.moveRefusal(vehicleId, from, to) ?? (seatInReach(vehicleId, to) ? undefined : 'tooFar');
+        if (refusal !== undefined) {
+          return seatRefusalText(registry, refusal);
+        }
+        const outcome = playerSeat.move(vehicleId, from, to, body);
+        return outcome === 'moved' ? undefined : seatRefusalText(registry, outcome);
       },
       /** Gets the player out beside the seat's build. */
       leave: (): LeaveOutcome => playerSeat.leave(body),
       /** Starts opening or shutting the door by the seat, as a tap on it does. */
       door: (): DoorOutcome => {
         const { occupied } = playerSeat;
-        const vehicle = occupied && inventory.vehicles.get(occupied.vehicleId);
-        const door = vehicle && seatDoorOf(registry, vehicle, occupied.fittingId);
-        if (!door) {
+        const parts = playerSeat.doorParts(body);
+        if (!occupied || parts.length === 0) {
           return 'noDoor';
         }
-        const refusal = operateVehiclePart(occupied.vehicleId, door);
-        return refusal === undefined ? 'operating' : { refusal };
+        for (const part of parts) {
+          const refusal = operateVehiclePart(occupied.vehicleId, part);
+          if (refusal !== undefined) {
+            return { refusal };
+          }
+        }
+        return 'operating';
       },
     },
     get playerEyeHeightMetres() {
@@ -4345,7 +4699,7 @@ export const createSession = (options: SessionOptions) => {
       if (wonByControlledCharacter) {
         return;
       }
-      rest.frame(dt, until);
+      advanceOnPublishedGround(dt, until);
       for (const event of audioEvents.read()) {
         if (event.kind === 'damage') {
           playDamageSound(event);
@@ -4364,8 +4718,10 @@ export const createSession = (options: SessionOptions) => {
       }
     },
     /** Isolated plain-data copy of everything a save keeps. */
-    snapshot: ({ worldId, characterId }: SessionSnapshotIds): Readonly<SaveSnapshot> =>
-      snapshotSession({
+    snapshot: ({ worldId, characterId }: SessionSnapshotIds): Readonly<SaveSnapshot> => {
+      const { motion, driver } = vehicleMotion.snapshotState();
+      return snapshotSession({
+        ...(motion && { vehicleMotion: motion }),
         worldId,
         characterId,
         ...(power ? { power } : {}),
@@ -4387,6 +4743,7 @@ export const createSession = (options: SessionOptions) => {
           handlingPausedForKnockout,
           ladder: ladderHold.snapshotState(),
           seat: playerSeat.snapshotState(),
+          ...(driver && { driver }),
         }),
         aim,
         survival,
@@ -4396,13 +4753,15 @@ export const createSession = (options: SessionOptions) => {
         spawner,
         rolledColumns,
         handling: queue,
-        vocalNoiseId: playerAudio.vocalNoiseId,
-        vocalNoise: playerAudio.vocalNoise,
+        glassPulses: playerAudio.glassPulses,
+        noiseId: playerAudio.noiseId,
+        noises: playerAudio.noises,
         footstepClock,
         airbornePeakY,
         rustleClock,
         audio: soundPicker,
-      }),
+      });
+    },
   };
   prepareSessionResources(
     inventory,
@@ -4414,10 +4773,25 @@ export const createSession = (options: SessionOptions) => {
       body: sim.body,
       damageCell: (cell, damage) => session.damageTerrainCell(cell, damage),
       igniteCell: (cell, strength) => session.igniteTerrainCell(cell, strength),
-      switchOn: (furniture, at) => {
+      setSwitch: (row) => {
+        const { furniture, enabled } = row;
+        let at: Vec3;
+        if ('at' in row) {
+          at = [...row.at];
+        } else {
+          const child = options.startState?.compoundChild?.(row.ask, row.child);
+          const matches = child && placedPieces(child).filter((piece) => piece.furniture === furniture);
+          if (matches?.length !== 1) {
+            return `expected one "${furniture}" in ${row.ask}/${row.child}`;
+          }
+          at = matches[0]!.pos;
+        }
         const control = power?.placedControl({ type: furniture, pos: at });
         if (power && control) {
-          throwSwitch(power, control, true);
+          if (enabled && control.refusal) {
+            return `"${furniture}" has no fuel to switch on`;
+          }
+          throwSwitch(power, control, enabled);
           return;
         }
         return `no piece with a switch stands placed as "${furniture}" at ${at.join(',')}`;

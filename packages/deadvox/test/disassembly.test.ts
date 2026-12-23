@@ -88,6 +88,10 @@ const fixtureBuild = buildRegistry([
     data: JSON.parse(readFileSync('../mods/skelly.inventory/item-wear.json', 'utf8')) as unknown,
   },
   {
+    source: 'buoyancy.json',
+    data: JSON.parse(readFileSync('../mods/skelly.inventory/buoyancy.json', 'utf8')) as unknown,
+  },
+  {
     source: 'models-household.json',
     data: JSON.parse(readFileSync('../mods/skelly.household/models-household.json', 'utf8')) as unknown,
   },

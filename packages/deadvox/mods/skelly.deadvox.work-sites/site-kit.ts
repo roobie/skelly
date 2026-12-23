@@ -172,6 +172,7 @@ const cell = <T>(grid: readonly (readonly (readonly T[])[])[], i: number, x: num
 
 const windowSizes: Record<WindowKind, [number, number]> = { casement: [3, 3], hinged: [4, 5] };
 const doorTall = 4;
+const deckRise = 1;
 // The standing body validate walks, `packages/engine/src/core/stairFlight.ts`, `STAIR_BODY_HEIGHT`: the cells it spans
 // each side of the point it stands on, the courses it fills and the rows of a flight's foot its width spans.
 const reach = Math.ceil(standingBody.halfWidth);
@@ -234,6 +235,7 @@ interface PlanCell {
   entry: LegendEntry;
   kind: CellKind;
   covered: boolean;
+  deckGap: boolean;
 }
 
 // The mark an unroofed cell shows on course `y`, where `h` is the room's clear height.
@@ -248,7 +250,7 @@ function openMarkAt({ mark, entry, kind }: PlanCell, y: number, h: number): stri
     return ',';
   }
   if (kind === 'deck') {
-    if (y === 1) {
+    if (y <= deckRise) {
       return '~';
     }
     return y <= h ? '.' : ',';
@@ -258,7 +260,7 @@ function openMarkAt({ mark, entry, kind }: PlanCell, y: number, h: number): stri
 
 // The mark a roofed cell in a wall's line shows on course `y`: a wall, a door, a doorway, a window bay or a thing set
 // in the wall. Null for a cell in a room.
-function wallMarkAt({ mark, entry, kind }: PlanCell, y: number): string | null {
+function wallMarkAt({ mark, entry, kind, deckGap }: PlanCell, y: number): string | null {
   if (kind === 'wall') {
     return '#';
   }
@@ -266,7 +268,7 @@ function wallMarkAt({ mark, entry, kind }: PlanCell, y: number): string | null {
     return y <= doorTall ? '-' : '#';
   }
   if (kind === 'gap') {
-    return y <= doorTall ? '_' : '#';
+    return y <= (deckGap ? courses + deckRise : doorTall) ? '_' : '#';
   }
   return insetMarkAt(mark, entry, y);
 }
@@ -843,10 +845,19 @@ export function site(spec: SiteSpec): Site {
     `site "${spec.id}": storey ${strayMarkers.join(', ')} has a spawn marker whose body reaches past the plan`,
   );
   const cellMark = (i: number, x: number, z: number, y: number): string => {
+    const kind = kindAt(i, x, z);
+    const deckGap = kind === 'gap' && neighbours(x, z).some(([nx, nz]) => kindAt(i, nx, nz) === 'deck');
+    if (deckGap) {
+      check(
+        get(heights, i) >= courses + deckRise,
+        `site "${spec.id}": storey ${get(storeys, i).id} is too low for a deck gap at ${x},${z}`,
+      );
+    }
     const planCell = {
       mark: at(i, x, z),
       entry: entryAt(i, x, z),
-      kind: cell(kinds, i, x, z),
+      kind,
+      deckGap,
       covered: cell(covered, i, x, z),
     };
     const mark = markAt(planCell, y, get(heights, i));

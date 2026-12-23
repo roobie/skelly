@@ -63,6 +63,10 @@ export const swapConsumable = (
   spent: (item: Item) => Target | undefined,
 ): string | undefined => {
   const { registry } = inventory;
+  const stowed = inventory.stowedMovingRefusal(device) ?? inventory.stowedMovingRefusal(consumable);
+  if (stowed) {
+    return stowed;
+  }
   if (!fitsDevice(registry, device, consumable)) {
     return coreMessage(registry, 'wrongConsumable', { item: inventory.name(consumable).toLowerCase() });
   }
@@ -106,6 +110,10 @@ export const unloadConsumable = (
   stow: (item: Item) => Target | undefined,
 ): string | undefined => {
   const { registry } = inventory;
+  const stowed = inventory.stowedMovingRefusal(device);
+  if (stowed) {
+    return stowed;
+  }
   const removed = inventory.fitSlot(device, CONSUMABLE_SLOT, undefined);
   if (!removed) {
     return coreMessage(registry, 'gone');

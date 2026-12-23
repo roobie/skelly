@@ -3,14 +3,16 @@ import type { Actor } from './actorState.ts';
 import type { Vec3 } from './coords.ts';
 import type { DayPhaseState } from './dayPhase.ts';
 import type { EntityId } from './entities.ts';
+import type { GlassOrigin } from './glassHearing.ts';
 import type { LightSpot } from './lightMemory.ts';
 import type { Rng } from './random.ts';
 import type { RayAt, SolidAt } from './raycast.ts';
 import type { ActorDef } from './schema.ts';
+import type { VehicleSolids } from './vehicleSolids.ts';
 
 // Phases share this scratch to avoid per-actor allocation; it lives apart from body primitives so their
 // imports do not carry decision contracts. Write each per-actor field before its first read.
-// `packages/deadvox/test/actorSystem.test.ts`, `vocalNoiseDoesNotLeakBetweenActorPasses`, guards the cross-pass case.
+// `packages/deadvox/test/actorSystem.test.ts`, `noiseDoesNotLeakBetweenActorPasses`, guards the cross-pass case.
 
 export interface ActorTickScratch {
   dt: number;
@@ -19,6 +21,12 @@ export interface ActorTickScratch {
   dayState: DayPhaseState;
   blockSize: number;
   isSolid: SolidAt;
+  /**
+   * What a look along the actor's way asks, as its movement does: terrain cells and vehicles' pieces, or for a body
+   * with an exact shape the cells vehicles fill and no pieces.
+   */
+  probeSolid: SolidAt;
+  probeVehicles: VehicleSolids | undefined;
   isOpaque: SolidAt;
   sightCells: RayAt;
   groundedAtTickStart: Map<Actor, boolean>;
@@ -31,7 +39,7 @@ export interface ActorTickScratch {
   hearingInput: HearingInput;
   sees: boolean;
   lightTarget?: LightSpot | undefined;
-  vocal?: HeardNoise | undefined;
+  heard?: (HeardNoise & { radiusMetres: number; glass: GlassOrigin | undefined }) | undefined;
   tier?: HearingTier | undefined;
   target: Vec3;
   direction: Vec3;
@@ -63,6 +71,8 @@ export const createActorTickScratch = (): ActorTickScratch => ({
   dayState: undefined as unknown as DayPhaseState,
   blockSize: 0,
   isSolid: undefined as unknown as SolidAt,
+  probeSolid: undefined as unknown as SolidAt,
+  probeVehicles: undefined,
   isOpaque: undefined as unknown as SolidAt,
   sightCells: undefined as unknown as RayAt,
   groundedAtTickStart: undefined as unknown as Map<Actor, boolean>,
@@ -75,7 +85,7 @@ export const createActorTickScratch = (): ActorTickScratch => ({
   hearingInput: {} as HearingInput,
   sees: false,
   lightTarget: undefined,
-  vocal: undefined,
+  heard: undefined,
   tier: undefined,
   target: [0, 0, 0],
   direction: [0, 0, 0],

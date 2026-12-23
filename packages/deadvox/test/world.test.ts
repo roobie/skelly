@@ -7,9 +7,15 @@ import { CHUNK, Chunk, toChunk, toLocal, type Vec3, World } from '@skelly/engine
 import { describe, expect, it } from 'vitest';
 import { unitFaces } from './meshFaces.ts';
 
-/** Chunks whose shell (the chunk plus OCCLUSION_RADIUS on every side) holds the cell, by brute force. */
+/**
+ * How far past a chunk's faces an edit makes its mesh stale: the occlusion radius, and one column more because a soft
+ * border asks whether the neighbouring cell is eased by a ramp, which reads that far from the neighbour.
+ */
+const STALE_REACH = MESH_REACH + 1;
+
+/** Chunks whose shell (the chunk plus STALE_REACH on every side) holds the cell, by brute force. */
 const chunksWithShellAround = (cell: Vec3): Set<string> => {
-  const inShell = (v: number, c: number) => v >= c * CHUNK - OCCLUSION_RADIUS && v < (c + 1) * CHUNK + OCCLUSION_RADIUS;
+  const inShell = (v: number, c: number) => v >= c * CHUNK - STALE_REACH && v < (c + 1) * CHUNK + STALE_REACH;
   const found = new Set<string>();
   for (let dx = -1; dx <= 1; dx++) {
     for (let dy = -1; dy <= 1; dy++) {
@@ -180,6 +186,34 @@ describe('World', () => {
       expect(restored.snapshotColumns(contentId)).toEqual(saved);
     });
 
+    it('reports a column touched right after an edit or a touch there, even when it was just reported untouched', () => {
+      const world = new World();
+      generatedColumn(world, 0, 0);
+      generatedColumn(world, 1, 0);
+      expect(world.isTouched(0, 0)).toBe(false);
+      world.setBlock(1, 2, 3, 2);
+      expect(world.isTouched(0, 0)).toBe(true);
+      expect(world.isTouched(1, 0)).toBe(false);
+      world.touchColumn(1, 0);
+      expect(world.isTouched(1, 0)).toBe(true);
+    });
+
+    it('reports every restored column touched, even when it was just reported untouched', () => {
+      const source = new World();
+      generatedColumn(source, 0, 0);
+      generatedColumn(source, 1, 0);
+      source.setBlock(1, 2, 3, 2);
+      source.setBlock(CHUNK + 1, 2, 3, 2);
+      const saved = structuredClone(source.snapshotColumns(contentId));
+      const restored = new World();
+      generatedColumn(restored, 0, 0);
+      generatedColumn(restored, 1, 0);
+      expect(restored.isTouched(1, 0)).toBe(false);
+      restored.restoreColumns(saved, blockId);
+      // The column asked about last is checked first, so a surviving answer for it would show.
+      expect([restored.isTouched(1, 0), restored.isTouched(0, 0)]).toEqual([true, true]);
+    });
+
     it('re-encodes only the columns changed since the last snapshot', () => {
       const world = new World();
       generatedColumn(world, 0, 0);
@@ -199,14 +233,14 @@ describe('World', () => {
     expect(MESH_REACH).toBe(OCCLUSION_RADIUS);
   });
 
-  it('reports every chunk within the occlusion radius of an edited block as stale', () => {
+  it('reports every chunk within the stale reach of an edited block as stale', () => {
     const mid = CHUNK >> 1;
     expect(affectedChunks(mid, mid, mid)).toEqual([[0, 0, 0]]);
-    expect(affectedChunks(OCCLUSION_RADIUS - 1 + CHUNK, mid, mid)).toEqual([
+    expect(affectedChunks(STALE_REACH - 1 + CHUNK, mid, mid)).toEqual([
       [1, 0, 0],
       [0, 0, 0],
     ]);
-    expect(affectedChunks(OCCLUSION_RADIUS + CHUNK, mid, mid)).toEqual([[1, 0, 0]]);
+    expect(affectedChunks(STALE_REACH + CHUNK, mid, mid)).toEqual([[1, 0, 0]]);
     expect(affectedChunks(0, 0, 0)).toHaveLength(8); // a chunk corner: every neighbour touching it, diagonals too
     for (let i = 0; i < 200; i++) {
       const cell = [0, 1, 2].map((k) => Math.floor(hash3(11, i, k, 0) * 4 * CHUNK) - 2 * CHUNK) as Vec3;

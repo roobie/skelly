@@ -1,4 +1,5 @@
 export { VIEW_RADIUS_BOUNDS_M } from './core/schema/graphics.ts';
+export { PHYSICS_RATE } from './core/time.ts';
 export { createCommandRouter } from './game/commandRouter.ts';
 export {
   type ActorRenderMode,
@@ -12,6 +13,7 @@ export {
   isReviewSite,
   makeConfig,
   randomSeed,
+  restoreConfig,
   type SiteName,
   savingEnabledFromUrl,
   startConfigFromUrl,
@@ -19,7 +21,15 @@ export {
 export type { DebugNoclipStep } from './game/debugNoclipStep.ts';
 export { observeRealFrame, type RealFrameObserver } from './game/frameDriver.ts';
 export type { DoorOutcome, LeaveOutcome, SitOutcome } from './game/playerSeat.ts';
-export { createSession, IDLE, PHYSICS_RATE, type Session, type SessionControls } from './game/session.ts';
+export { type SeatAdmission, type SeatRefusal, seatRefusalText } from './game/seatAdmission.ts';
+export {
+  type ActorTickPhase,
+  createSession,
+  IDLE,
+  type Session,
+  type SessionControls,
+  SessionRestoreError,
+} from './game/session.ts';
 export {
   createSimulationStepper,
   type InputRecording,

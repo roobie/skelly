@@ -3,6 +3,7 @@ import {
   check,
   integer,
   literal,
+  maxValue,
   minLength,
   minValue,
   number,
@@ -55,6 +56,55 @@ const TreesSchema = strictObject({
 
 import { capabilityField } from './capability.ts';
 
+/**
+ * A class whose ground is a mosaic of surfaces rather than one: each layer shows its surface where its own noise field
+ * stands above a cut that falls from `edgeAbove` at the class edge to `coreAbove` `reachMetres` inside it, so the first
+ * layer to hold wins and ground no layer holds shows `fallback`. Heights never change, and a mixed surface eases rises
+ * as the class's own surface does, so a mix never changes where the ground can be walked; content validation holds
+ * every mixed surface to that.
+ * See `packages/engine/src/core/coverMix.ts`, `createCoverMix`.
+ */
+const CoverMixSchema = strictObject({
+  reachMetres: PositiveMetres,
+  fallback: Id,
+  layers: pipe(
+    array(
+      strictObject({
+        surface: Id,
+        wavelengthMetres: PositiveMetres,
+        seedSalt: Count,
+        octaves: pipe(number(), integer('must be a whole number'), minValue(1), maxValue(4)),
+        edgeAbove: Fraction,
+        coreAbove: Fraction,
+      }),
+    ),
+    minLength(1),
+  ),
+});
+
+/** Rock knobs a class stands, and the shapes they draw from; see `packages/engine/src/core/vegetation.ts`, `knobPlacements`. */
+const KnobsSchema = strictObject({
+  /** The chance a knob cell holds a knob where the class lies; its cover share thins towards the class edge. */
+  density: Fraction,
+  shapes: pipe(array(Id), minLength(1)),
+});
+
+const KnobShapeSchema = strictObject({
+  /**
+   * Boxes in whole blocks from the knob's centre column, `y` 0 being the first block above its ground and `max` exclusive;
+   * a negative `y` buries the foot, so a knob on a slope has no gap under it.
+   */
+  boxes: pipe(
+    array(
+      strictObject({
+        min: tuple([pipe(number(), integer()), pipe(number(), integer()), pipe(number(), integer())]),
+        max: tuple([pipe(number(), integer()), pipe(number(), integer()), pipe(number(), integer())]),
+      }),
+    ),
+    minLength(1),
+  ),
+});
+
 export const SiteGenerationSchema = strictObject({
   id: Id,
   capability: capabilityField('siteGeneration'),
@@ -83,6 +133,9 @@ export const SiteGenerationSchema = strictObject({
       Id,
       strictObject({
         density: Fraction,
+        surface: optional(Id),
+        mix: optional(CoverMixSchema),
+        knobs: optional(KnobsSchema),
         /** How a woodland region's outline wanders; without it a region keeps its polygon's exact outline. */
         edge: optional(strictObject({ wavelengthMetres: PositiveMetres, variationMetres: NonNegative })),
         treeMix: pipe(array(picklist(TREE_SHAPES)), minLength(1)),
@@ -96,6 +149,14 @@ export const SiteGenerationSchema = strictObject({
     /** How far a tree may stray from its cell's centre on each axis. */
     treeJitterMetres: NonNegative,
     trees: TreesSchema,
+    /** Cells of `cellMetres` each hold at most one knob, off its centre by up to `jitterMetres`. */
+    knobs: optional(
+      strictObject({
+        cellMetres: PositiveMetres,
+        jitterMetres: NonNegative,
+        shapes: record(Id, KnobShapeSchema),
+      }),
+    ),
     forestHalfExtentMetres: PositiveMetres,
     forestTreeMix: pipe(array(picklist(TREE_SHAPES)), minLength(1)),
     forestDensityField: strictObject({

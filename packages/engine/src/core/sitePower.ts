@@ -3,8 +3,10 @@ import { BatteryChargers, type ChargerEndpoint } from './batteryChargers.ts';
 import type { BlockEntity, EntitySpec } from './blockEntities.ts';
 import { claimed } from './capabilities.ts';
 import type { ClockSettings } from './clock.ts';
+import { ColumnIndex, envelopeColumns } from './columnIndex.ts';
+import { batteryCharge } from './consumable.ts';
 import type { Registry } from './content.ts';
-import type { Vec3 } from './coords.ts';
+import { toChunk, type Vec3 } from './coords.ts';
 import { coreMessage } from './coreText.ts';
 import type { DayCycle } from './dayPhase.ts';
 import type { FurniturePart } from './furniturePick.ts';
@@ -13,9 +15,9 @@ import type { Inventory, Target } from './inventory.ts';
 import { type ConditionBand, conditionBand, type Item } from './items.ts';
 import { takeBackTarget } from './options.ts';
 import { type Rotation, rotatedPoint, rotatedSize, rotationOf } from './orientation.ts';
-import { POWER_SWITCH_PART } from './plantInstruments.ts';
 import { type PowerDeviceState, type PowerLink, PowerNetwork, type PowerState } from './power.ts';
 import { exactUnits, POWER_UNITS, type PowerDeviceDef } from './powerContent.ts';
+import { CHARGER_START_PART, facePoint, POWER_SWITCH_PART } from './powerInstruments.ts';
 import type { SoundId } from './soundEvents.ts';
 import { type Placement, placedPieces, placementBounds } from './templates.ts';
 import type { SimTimestamp } from './time.ts';
@@ -23,14 +25,13 @@ import type { SimTimestamp } from './time.ts';
 export interface PlacedPowerDevice {
   readonly type: string;
   readonly pos: Vec3;
-  /** The grid the device is wired into; devices of different grids never share power. */
+  /** The originating grid, even when another placement encloses the piece. */
   readonly grid: string;
-  /**
-   * The box of the placement whose wiring the device belongs to, in blocks. A powered piece moved into it joins
-   * `grid`; a device without one wires no building beyond itself.
-   */
-  readonly site?: Box;
   readonly entitySpec?: EntitySpec;
+  /** A battery's stored energy when a new game starts, as a share of its capacity. */
+  readonly stored?: number;
+  /** Its placement is not wired, so no grid reaches it while it stands as placed. */
+  readonly unwired?: true;
 }
 
 interface Box {
@@ -103,10 +104,41 @@ interface Placed {
 }
 
 /** A grid's wired area: a placement box, joined by a piece moved into it. */
-interface Region extends Box {
+export interface PowerRegion extends Box {
   readonly grid: string;
+}
+
+interface Region extends PowerRegion {
   readonly volume: number;
 }
+
+/** What a housing's instruments show of a source: the switch intent apart from production, and its parts and grid. */
+export interface PlantReading {
+  readonly kind: 'plant';
+  /** The switch intent, which a switch's pose shows; apart from whether the source produces. */
+  readonly enabled: boolean;
+  readonly producing: boolean;
+  readonly band: ConditionBand | undefined;
+  readonly failures: ReturnType<typeof requirementFailures>;
+  /** The grid's load, as `gridLoad` reads it. */
+  readonly load: number;
+}
+
+/** What a charger's instruments show: its switch intent, its job's progress, its wiring, its cell and its latch. */
+export interface ChargerReading {
+  readonly kind: 'charger';
+  readonly enabled: boolean;
+  /** Whether the job advances now, as `SitePower.working` answers it. */
+  readonly charging: boolean;
+  /** Whether wiring reaches it, whatever its switch says. */
+  readonly wired: boolean;
+  /** The held cell's energy as a share of its capacity; undefined with no chargeable cell. */
+  readonly cell: number | undefined;
+  /** Whether a job is set, which the START button latches in. */
+  readonly job: boolean;
+}
+
+export type PowerReading = PlantReading | ChargerReading;
 
 /** A cable as one of its two pieces sees it (`src/core/blockEntities.ts`, `LaidCable`). */
 export interface CableView {
@@ -145,19 +177,34 @@ const contains = ({ min, max }: Box, cell: Readonly<Vec3>): boolean =>
 /** An unkeyed placement's grid; it cannot match an authored key, which is an id. */
 const placementGrid = (placement: Placement, index: number): string => placement.grid ?? `#${index}`;
 
-/** Each placement is its own grid unless it names a key that other placements share. */
+const devicesIn = (registry: Registry, placement: Placement, grid: string): PlacedPowerDevice[] =>
+  placedPieces(placement)
+    .filter(({ furniture }) => registry.furniture.get(furniture)?.power !== undefined)
+    .map(({ furniture, pos, size, facing, fixed, stored }) => ({
+      type: furniture,
+      pos,
+      grid,
+      entitySpec: { type: furniture, pos, size, facing, ...(fixed ? { fixed } : {}) },
+      ...(stored === undefined ? {} : { stored }),
+      ...(placement.wired === false ? { unwired: true as const } : {}),
+    }));
+
 export const placedPowerDevices = (registry: Registry, placements: readonly Placement[]): PlacedPowerDevice[] =>
-  placements.flatMap((placement, index) =>
-    placedPieces(placement)
-      .filter(({ furniture }) => registry.furniture.get(furniture)?.power !== undefined)
-      .map(({ furniture, pos, size, facing, fixed }) => ({
-        type: furniture,
-        pos,
-        grid: placementGrid(placement, index),
-        site: placementBounds(placement),
-        entitySpec: { type: furniture, pos, size, facing, ...(fixed ? { fixed } : {}) },
-      })),
-  );
+  placements.flatMap((placement, index) => devicesIn(registry, placement, placementGrid(placement, index)));
+
+/** Generated city furniture arrives by column, but its buildings have wiring even before they are furnished. */
+export const placementPower = (registry: Registry, placements: readonly Placement[], authored = placements) => {
+  const powerDevices: PlacedPowerDevice[] = [];
+  const eager = authored === placements ? undefined : new Set(authored);
+  const powerRegions = placements.map((placement, index) => {
+    const grid = placementGrid(placement, index);
+    if (!eager || eager.has(placement)) {
+      powerDevices.push(...devicesIn(registry, placement, grid));
+    }
+    return placement.wired === false ? undefined : { grid, ...placementBounds(placement) };
+  });
+  return { powerRegions: powerRegions.filter((region) => region !== undefined), powerDevices };
+};
 
 /** A piece in a grid's wiring; an absent one is a placement's own switch that no longer stands in its grid. */
 interface Wired {
@@ -227,6 +274,8 @@ export interface PowerControl {
   readonly enabled: boolean;
   /** A consumer's actual supply; a source or switch has none. */
   readonly supply?: ConsumerSupply;
+  /** Why it cannot be switched on, in the character's words. */
+  readonly refusal?: string;
 }
 
 /**
@@ -256,9 +305,11 @@ export class SitePower {
   private readonly chargerEndpoints = new Map<string, ChargerEndpoint>();
   /** Every powered piece the network knows, by device id: the authored ones first, in placement order. */
   private readonly members = new Map<string, Member>();
+  /** The share of its capacity a furnished battery starts holding, by the identity of the piece about to arrive. */
+  private readonly foundStored = new Map<string, number>();
   /** The id of each piece built in play, by its uid. */
   private readonly built = new Map<number, string>();
-  private readonly regions: readonly Region[];
+  private readonly regions: ColumnIndex<Region>;
   private readonly lamps = new Map<string, Lamp[]>();
   private readonly hums = new Map<string, Hum>();
   /** Every lamp where it shines from now, by its emitter's place, lit or not; rebuilt with the links. */
@@ -278,6 +329,7 @@ export class SitePower {
   constructor({
     registry,
     devices,
+    regions = [],
     clock,
     cycle,
     blockSize,
@@ -287,6 +339,7 @@ export class SitePower {
   }: {
     registry: Registry;
     devices: readonly PlacedPowerDevice[];
+    regions?: readonly PowerRegion[];
     clock: ClockSettings;
     cycle: DayCycle;
     /** Metres per block, which measure a cable's span. */
@@ -300,14 +353,15 @@ export class SitePower {
     this.inventory = inventory;
     this.arrived = arrived;
     this.blockSize = blockSize;
-    const regions = new Map<string, Region>();
-    for (const { grid, site } of devices) {
-      if (site) {
-        const volume = site.max.reduce((product, value, axis) => product * (value - site.min[axis]!), 1);
-        regions.set(`${grid}|${site.min.join()}|${site.max.join()}`, { grid, ...site, volume });
-      }
-    }
-    this.regions = [...regions.values()];
+    this.regions = new ColumnIndex<Region>(
+      regions.map(({ grid, min, max }) => ({
+        grid,
+        min,
+        max,
+        volume: max.reduce((product, value, axis) => product * (value - min[axis]!), 1),
+      })),
+      ({ min, max }) => envelopeColumns({ x0: min[0], z0: min[2], x1: max[0], z1: max[2] }),
+    );
     for (const device of devices) {
       this.enrol({ id: identity(device), type: device.type, authored: device });
     }
@@ -372,10 +426,16 @@ export class SitePower {
       this.modules.add(id);
     }
     const lamps: Lamp[] = [];
-    if (spec.instruments) {
-      const { position, color, intensity, radius } = spec.instruments.run;
-      const offset = position.map((value, axis) => value + spec.instruments!.offset[axis]!) as Vec3;
-      lamps.push({ id, member, offset, shine: { color, intensity, radius }, lit: () => this.network.isProducing(id) });
+    const look = spec.instruments;
+    if (look) {
+      const { position, color, intensity, radius } = look.kind === 'plant' ? look.run : look.lamp;
+      lamps.push({
+        id,
+        member,
+        offset: facePoint(look, position),
+        shine: { color, intensity, radius },
+        lit: () => this.working(id),
+      });
     }
     if (spec.light) {
       const { offset, ...shine } = spec.light;
@@ -402,14 +462,19 @@ export class SitePower {
   }
 
   /** Every piece starts with its type's content fuel, found or built (`src/core/schema/furniture.ts`, `fuelLitres`). */
-  private initialState({ id, type }: Member): PowerDeviceState {
+  private initialState({ id, type, authored }: Member, share = authored?.stored): PowerDeviceState {
     const spec = this.registry.furniture.get(type)!.power!;
+    const device = this.registry.powerDevices.get(spec.device)!;
+    const stored =
+      device.kind === 'battery' && share !== undefined
+        ? Math.floor(share * exactUnits(device.capacityWh, POWER_UNITS.amount))
+        : 0;
     return {
       id,
       type: spec.device,
       enabled: spec.enabled,
       fuelUnits: exactUnits(spec.fuelLitres, POWER_UNITS.amount),
-      storedMicrojoules: 0,
+      storedMicrojoules: stored,
       powered: false,
       restartBlocked: false,
     };
@@ -509,12 +574,12 @@ export class SitePower {
     const { authored } = member;
     const entity = this.entityOf(member);
     if (authored && (!entity || this.standsAsPlaced(authored, entity))) {
-      return authored.grid;
+      return authored.unwired ? undefined : authored.grid;
     }
     const { min, max } = this.boxOf(member.type, placed);
     const cell = [Math.floor((min[0] + max[0]) / 2), min[1], Math.floor((min[2] + max[2]) / 2)] as Vec3;
     let best: Region | undefined;
-    for (const region of this.regions) {
+    for (const region of this.regions.in(toChunk(cell[0]), toChunk(cell[2]))) {
       if (contains(region, cell) && (!best || region.volume < best.volume)) {
         best = region;
       }
@@ -590,7 +655,7 @@ export class SitePower {
       if (grid !== undefined) {
         pieces.push({ id: member.id, kind, grid, present: true });
       }
-      if (kind === 'switch' && member.authored && grid !== member.authored.grid) {
+      if (kind === 'switch' && member.authored && !member.authored.unwired && grid !== member.authored.grid) {
         pieces.push({ id: member.id, kind, grid: member.authored.grid, present: false });
       }
     }
@@ -703,7 +768,9 @@ export class SitePower {
       if (this.registry.furniture.get(entity.type)!.charger) {
         this.chargers!.bind(this.bindCharger(member));
       }
-      return { join: [this.initialState(member)] };
+      const share = this.foundStored.get(this.authoredId(entity));
+      this.foundStored.delete(this.authoredId(entity));
+      return { join: [this.initialState(member, share)] };
     }
     const member = id === undefined ? undefined : this.members.get(id)!;
     if (member?.uid !== undefined && !live) {
@@ -730,11 +797,14 @@ export class SitePower {
       return undefined;
     }
     const { kind } = this.registry.powerDevices.get(this.registry.furniture.get(type)!.power!.device)!;
-    return kind === 'consumer' ? { id, enabled, supply: this.supply(id, enabled) } : { id, enabled };
+    if (kind === 'consumer') {
+      return { id, enabled, supply: this.supply(id, enabled) };
+    }
+    return this.network.isDry(id) ? { id, enabled, refusal: coreMessage(this.registry, 'noFuel') } : { id, enabled };
   }
 
   private supply(id: string, enabled: boolean): ConsumerSupply {
-    if (this.network.isPowered(id)) {
+    if (this.working(id)) {
       return 'powered';
     }
     if (!enabled) {
@@ -767,34 +837,51 @@ export class SitePower {
   }
 
   /**
-   * The control a use aimed at `part` of a piece works. A piece whose instruments carry a switch is worked only at the
-   * switch, because the switch is the thing the player operates (`packages/deadvox/docs/holdout.md`, "Plant instruments").
-   * A consumer with pockets is opened by a use, and switched on its opened surface instead.
+   * Whether a device does its work now, from the one answer the simulation advances by: a source produces, and a
+   * consumer is served, which is exactly the set `PowerWork.settle` advances (`src/core/power.ts`, `PowerNetwork.run`).
+   * Every lamp and reading that says "working" reads it, so none rebuilds a predicate from switch, wiring and job.
    */
-  controlAt(entity: BlockEntity, part: FurniturePart | undefined): PowerControl | undefined {
-    const switched = this.registry.furniture.get(entity.type)?.power?.instruments?.switch !== undefined;
-    const control = this.control(entity);
-    if ((control?.supply !== undefined && entity.pockets) || (switched && part !== POWER_SWITCH_PART)) {
-      return undefined;
-    }
-    return control;
+  private working(id: string): boolean {
+    const { type } = this.members.get(id)!;
+    const { kind } = this.registry.powerDevices.get(this.registry.furniture.get(type)!.power!.device)!;
+    return kind === 'consumer' ? this.network.isPowered(id) : this.network.isProducing(id);
   }
 
-  instruments(entity: BlockEntity):
-    | {
-        /** The switch intent, which a switch's pose shows; apart from whether the source produces. */
-        readonly enabled: boolean;
-        readonly producing: boolean;
-        readonly band: ConditionBand | undefined;
-        readonly failures: ReturnType<typeof requirementFailures>;
-        /** The grid's load, as `gridLoad` reads it. */
-        readonly load: number;
-      }
-    | undefined {
+  /**
+   * The control a use aimed at `part` of a piece works. A piece whose instruments carry a switch is worked only at the
+   * switch, because the switch is the thing the player operates (`packages/deadvox/docs/electricity.md`,
+   * "Instruments"); any other part of it, a charger's body included, keeps the ordinary use, which opens what holds
+   * pockets. A switchless consumer with pockets is switched on its opened surface instead.
+   */
+  controlAt(entity: BlockEntity, part: FurniturePart | undefined): PowerControl | undefined {
+    const control = this.control(entity);
+    if (this.registry.furniture.get(entity.type)?.power?.instruments?.switch !== undefined) {
+      return part === POWER_SWITCH_PART ? control : undefined;
+    }
+    return control?.supply !== undefined && entity.pockets ? undefined : control;
+  }
+
+  /**
+   * What a use aimed at a charger's START button does: `stop` while a job is set, so the latching button is worked like
+   * it sits, `start` when its cell can begin one, and undefined when it can do neither or the aim is elsewhere.
+   */
+  startAt(entity: BlockEntity, part: FurniturePart | undefined): 'start' | 'stop' | undefined {
+    if (part !== CHARGER_START_PART || this.chargerId(entity) === undefined) {
+      return undefined;
+    }
+    return this.chargers!.pressAdmission(entity);
+  }
+
+  /** Reads what a power piece's instruments draw; the kind of the piece's look picks the reading. */
+  instruments(entity: BlockEntity): PowerReading | undefined {
     const id = this.idOf(entity);
     const enabled = id === undefined ? undefined : this.network.enabled(id);
     if (id === undefined || enabled === undefined) {
       return undefined;
+    }
+    const look = this.registry.furniture.get(entity.type)?.power?.instruments;
+    if (look?.kind === 'charger') {
+      return this.chargerReading(entity, id, enabled);
     }
     const requires = this.registry.furniture.get(entity.type)?.power?.requires ?? [];
     const view = this.inventory?.entities.housingView(entity) ?? [];
@@ -807,13 +894,50 @@ export class SitePower {
             Math.min(...requires.map(({ slot }) => view.find((entry) => entry.slot === slot)!.part!.condition)),
           )
         : undefined;
-    return { enabled, producing, band, failures, load: this.gridLoad(entity)! };
+    return { kind: 'plant', enabled, producing, band, failures, load: this.gridLoad(entity)! };
+  }
+
+  private chargerReading(entity: BlockEntity, id: string, enabled: boolean): ChargerReading {
+    const spec = this.registry.furniture.get(entity.type)!.charger!;
+    const item = entity.pockets?.[spec.pocket]?.[0]?.item;
+    const charge = item && batteryCharge(this.registry, item);
+    return {
+      kind: 'charger',
+      enabled,
+      charging: this.working(id),
+      wired: this.wired.has(id) && this.available(id),
+      cell: charge && charge.energy / charge.capacity,
+      job: entity.charging !== undefined,
+    };
   }
 
   chargerId(entity: BlockEntity): string | undefined {
     const id = this.idOf(entity);
     const endpoint = id === undefined ? undefined : this.chargerEndpoints.get(id);
     return endpoint?.entityUid === entity.uid ? endpoint.consumerId : undefined;
+  }
+
+  /**
+   * Records what a battery of a generated placement starts holding, as a share of its capacity, for the piece that is
+   * about to be furnished at that origin; authored batteries carry theirs from the start.
+   */
+  expectStored({ type, pos }: Pick<EntitySpec, 'type' | 'pos'>, share: number): void {
+    const id = identity({ type, pos });
+    if (!this.members.has(id)) {
+      this.foundStored.set(id, share);
+    }
+  }
+
+  /**
+   * Starts the job a furnished charger was authored with. Content validation admits only a cell the job accepts, so a
+   * refusal is a broken invariant and not a game state.
+   */
+  startFoundJob(at: SimTimestamp, entity: BlockEntity): void {
+    const id = this.chargerId(entity);
+    const result = id === undefined ? { ok: false as const, reason: 'not a charger' } : this.chargers!.preload(at, id);
+    if (!result.ok) {
+      throw new Error(`Found charger job refused: ${result.reason}`);
+    }
   }
 
   /**

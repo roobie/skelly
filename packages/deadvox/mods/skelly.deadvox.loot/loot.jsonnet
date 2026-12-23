@@ -248,11 +248,33 @@ local pills(weight, least, parts, of) =
         item('cargo_pants', 1, condition=[0.3, 0.9]),
         item('hammer', 1, condition=[0.4, 1]),
         item('wrench', 1, condition=[0.4, 1]),
+        item('scissor_jack', 0.5, condition=[0.4, 1]),
+        item('bottle_jack', 0.25, condition=[0.4, 1]),
         item('crowbar', 0.5, condition=[0.4, 1]),
         item('nails', 1.5, count=[3, 12]),
         item('headlamp', 0.5),
         item('duct_tape', 1),
         item('soda_can', 1),
+      ],
+    },
+    {
+      id: 'surveyor_pockets',
+      rolls: [1, 1],
+      entries: [nothing(3), table('surveyor_kit', 2)],
+    },
+    {
+      id: 'surveyor_kit',
+      rolls: [1, 3],
+      entries: [
+        item('utility_vest', 1, condition=[0.3, 0.9]),
+        item('cargo_pants', 1, condition=[0.3, 0.9]),
+        item('rubber_boots', 1, condition=[0.3, 0.9]),
+        item('baseball_cap', 0.5, condition=[0.3, 0.9]),
+        item('regional_map', 1.5),
+        item('compass', 1.5),
+        item('field_manual', 0.5),
+        item('headlamp', 0.5),
+        item('water_bottle', 1),
       ],
     },
     {
@@ -309,6 +331,8 @@ local pills(weight, least, parts, of) =
         item('repair_kit', 2, condition=[0.4, 1]),
         item('screwdriver', 2, condition=[0.4, 1]),
         item('wrench', 2, condition=[0.4, 1]),
+        item('scissor_jack', 1, condition=[0.4, 1]),
+        item('bottle_jack', 0.5, condition=[0.4, 1]),
         item('adjustable_pliers', 1, condition=[0.4, 1]),
         item('wire_strippers', 1, condition=[0.4, 1]),
         item('whetstone', 1),
@@ -340,6 +364,23 @@ local pills(weight, least, parts, of) =
         item('hinge_set', 1),
         nothing(1),
       ],
+    },
+    // What a stack or a nail crate in a yard or a shop still holds. The piece draws its fill from the count, and the
+    // most one roll can give stays within what the piece holds.
+    {
+      id: 'board_stack_stock',
+      rolls: [1, 1],
+      entries: [item('wooden_plank', 9, count=[18, 36]), nothing(1)],
+    },
+    {
+      id: 'sheet_stack_stock',
+      rolls: [2, 2],
+      entries: [item('sheet_metal', 6, count=[10, 15]), item('sheet_metal_small', 3, count=[7, 12]), nothing(1)],
+    },
+    {
+      id: 'nail_crate_stock',
+      rolls: [0, 2],
+      entries: [item('nail_box', 1)],
     },
     {
       id: 'building_parts',

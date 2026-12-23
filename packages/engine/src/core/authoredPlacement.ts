@@ -24,7 +24,10 @@ export type BuildingSource =
   | { readonly kind: 'assembly'; readonly definition: MapAssemblyDef };
 
 /** The seed and stable identity an assembly's slot alternatives resolve from, and who hears each draw. */
-export type BuildingSite = Pick<AssemblyContext, 'seed' | 'siteId' | 'onDraw' | 'pieceCache' | 'aftermathOdds'>;
+export type BuildingSite = Pick<
+  AssemblyContext,
+  'seed' | 'siteId' | 'onDraw' | 'onVariants' | 'pieceCache' | 'aftermathOdds'
+>;
 
 export const blocks = (position: readonly number[]): Vec3 =>
   position.map((value) => value / TEMPLATE_BLOCK_SIZE) as Vec3;
@@ -122,5 +125,6 @@ export const placementOf = (
     turn: (building.rotation / 90) as Turn,
     lootContext,
     ...(building.grid ? { grid: building.grid } : {}),
+    ...(building.wired === false ? { wired: false as const } : {}),
   };
 };

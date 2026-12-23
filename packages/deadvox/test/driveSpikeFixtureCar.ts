@@ -1,6 +1,6 @@
+import { laidTrack } from '@skelly/engine/internal/core/vehicleCarModel.ts';
 import { simSeconds } from '@skelly/engine/sim';
-import { brakesOf, type DrivePlan, type WheelBrake } from '@skelly/engine/vehicles';
-import { type CarModel, laidTrack, type WheelFitting } from '../src/debug/driveSpike/carModel.ts';
+import { brakesOf, type CarModel, type DrivePlan, type WheelBrake, type WheelFitting } from '@skelly/engine/vehicles';
 import type { ParkedCar } from './driveSpikeSupport.ts';
 import { GROUND_BLOCK } from './driveSpikeSupport.ts';
 import { scale } from './snapshotTestSupport.ts';
@@ -66,7 +66,6 @@ const hullOf = (massKg: number, zs: readonly number[], reachMetres: number, cent
     hullBoxes: hull,
     boxes: hull,
     beams: [],
-    steeringWheels: [],
     bars: [],
   } satisfies Partial<CarModel>;
 };
@@ -152,7 +151,7 @@ const TRACKED_FINAL_DRIVE = 15;
  * A build on two tracks, one each side, each driven by its own sprocket, its mass and inertia spread over a high hull,
  * parked on the flat ground of `GROUND_BLOCK`. Each band runs under five road wheels on the ground and rises to a
  * sprocket ahead and an idler behind, smaller and raised clear of it, so the band rests on only some of the wheels it
- * runs under (`packages/deadvox/src/debug/driveSpike/carModel.ts`, `laidTrack`). The sprocket's brakes hold the band as
+ * runs under (`packages/engine/src/core/vehicleCarModel.ts`, `laidTrack`). The sprocket's brakes hold the band as
  * one, shared among its wheels as a build's are (`packages/engine/src/core/vehicleBrakes.ts`, `brakesOf`).
  */
 export const fixtureTracked = (

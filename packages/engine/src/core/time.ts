@@ -123,3 +123,5 @@ export const simToGameTimestamp = (clock: ClockConversion, instant: SimTimestamp
   finiteNonNegative(clock.start + elapsedGameSeconds(clock, instant), 'GameTimestamp') as GameTimestamp;
 export const gameToSimTimestamp = (clock: ClockConversion, instant: GameTimestamp): SimTimestamp =>
   simTimestamp(simTimeAtElapsed(clock, instant - clock.start));
+/** Physics steps in a simulated second. */
+export const PHYSICS_RATE = 60;

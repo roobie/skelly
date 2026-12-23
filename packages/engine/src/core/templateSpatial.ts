@@ -8,10 +8,19 @@ import { Inventory } from './inventory.ts';
 import { pileInReach, reachTuning, standingChestMetres } from './reach.ts';
 import type { StairDef } from './schema.ts';
 import { TEMPLATE_BLOCK_SIZE } from './settlementSpawns.ts';
+import { spillAt } from './siteSpill.ts';
 import { actorBodyDimensions, spawnOverlappingSolidBlock } from './spawnClearance.ts';
 import { type FlightPlan, planFlight, STAIR_BODY_HALF_WIDTH, STAIR_BODY_HEIGHT } from './stairFlight.ts';
 import { ownershipCell } from './templateOwnership.ts';
-import { type CompiledTemplate, cellsOf, type Facing, type Placement, placedPieces, placedPoint } from './templates.ts';
+import {
+  type CompiledTemplate,
+  cellsOf,
+  type Facing,
+  type Placement,
+  placedBlockAt,
+  placedPieces,
+  placedPoint,
+} from './templates.ts';
 
 const BODY_HEIGHT = STAIR_BODY_HEIGHT;
 const BODY_HALF_WIDTH = STAIR_BODY_HALF_WIDTH;
@@ -30,6 +39,14 @@ export type SpatialIssue = [string, string];
 export const templateBodySpace = (registry: Registry, template: CompiledTemplate) => {
   const space = new TemplateSpace(registry, template);
   return { standing: (position: Vec3) => space.standing(position), clear: (position: Vec3) => space.clear(position) };
+};
+export const clearStartEntrance = (registry: Registry, template: CompiledTemplate): boolean => {
+  const entrance = template.access?.entrance;
+  if (!(entrance && new TemplateSpace(registry, { ...template, pieces: [] }).standing(entrance))) {
+    return false;
+  }
+  const space = new TemplateSpace(registry, template);
+  return [...bodyCells(entrance)].every(([x, y, z]) => !space.occupied(x, y, z, false));
 };
 const key = (pos: Vec3): string => pos.join(',');
 const FLOOD_STEPS: readonly (readonly [number, number])[] = [
@@ -372,6 +389,42 @@ export const templateDoorIssues = (registry: Registry, template: CompiledTemplat
     const blocked = [-1, thickness].some((offset) => solidDoorFace(template, solids, piece, face + offset));
     return blocked ? [[`.pieces[${index}]`, 'opens onto solid cells on one side'] as SpatialIssue] : [];
   });
+};
+
+export const templateSpillIssues = (registry: Registry, template: CompiledTemplate): SpatialIssue[] => {
+  if (!template.pieces.some((piece) => piece.spill)) {
+    return [];
+  }
+  const space = new TemplateSpace(registry, template);
+  const [sx, , sz] = template.size;
+  const issues: SpatialIssue[] = [];
+  for (const piece of template.pieces) {
+    if (!piece.spill) {
+      continue;
+    }
+    const path = `.pieces[${piece.pos.join(',')}].spill`;
+    const { damageKind, radiusMetres } = piece.spill;
+    if (!registry.damageKinds.has(damageKind)) {
+      issues.push([path, `unknown damage kind "${damageKind}"`]);
+    }
+    if (2 * radiusMetres > Math.min(sx, sz) * TEMPLATE_BLOCK_SIZE) {
+      issues.push([path, 'spill exceeds template']);
+      continue;
+    }
+    const { pos, floor } = spillAt(piece, piece.spill, TEMPLATE_BLOCK_SIZE, (cell) =>
+      placedBlockAt({ template, origin: [0, 0, 0], turn: 0 }, cell),
+    );
+    if (
+      !space.standing(pos) ||
+      floor.some(
+        ({ cell: [x, y, z], original }) =>
+          original === undefined || !space.solids.has(original) || space.occupied(x, y + 1, z, false),
+      )
+    ) {
+      issues.push([path, 'spill needs clear space on a solid floor']);
+    }
+  }
+  return issues;
 };
 
 export const templateSpawnClearanceIssues = (registry: Registry, template: CompiledTemplate): SpatialIssue[] => {

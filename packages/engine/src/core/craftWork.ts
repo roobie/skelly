@@ -7,7 +7,7 @@ import { spendConsumable } from './consumableSlot.ts';
 import type { RecipeDef } from './content.ts';
 import type { Vec3 } from './coords.ts';
 import { type ActionRefusal, coreMessage, coreRefusal, type Refusal, RefusalError } from './coreText.ts';
-import { admissionRefusal, craftFuel, equipmentRefusal, type WorkPlan } from './crafting.ts';
+import { admissionRefusal, craftFuel, type WorkPlan } from './crafting.ts';
 import {
   type DisassemblyPlan,
   planDisassembly,
@@ -15,11 +15,10 @@ import {
   sameDisassemblyOutputs,
   samePieceDisassembly,
 } from './disassembly.ts';
-import { slotAccepts } from './housing.ts';
 import { type Inventory, validateWorkItem } from './inventory.ts';
 import { type Item, repairCeiling } from './items.ts';
 import type { CraftActionHooks, CraftRepair } from './longAction.ts';
-import { type PartServicePlan, serviceSlot, serviceStatus } from './partService.ts';
+import type { PartHosts, PartJob, PartServiceWork } from './partService.ts';
 import type { ReachSnapshot } from './reach.ts';
 import { recipeSkillRequirements } from './recipeSkills.ts';
 import { type CellDisassemblyPlan, rubbleClearWork } from './rubble.ts';
@@ -231,7 +230,7 @@ export const pieceTakeApartRefusal = (
  * escrows from them, no other job holds it and it is in reach. `work` is the job's own work item once begun, which the
  * piece's reservation admits.
  */
-const pieceJobRefusal = (
+export const pieceJobRefusal = (
   inventory: Inventory,
   entity: BlockEntity | undefined,
   { work, taken }: { work?: Item | undefined; taken?: Item | undefined } = {},
@@ -248,76 +247,27 @@ const pieceJobRefusal = (
   );
 };
 
-/**
- * Why a part service can't run now, at Start, at each resume and at completion alike: the piece as for any job on
- * it, then the slot still in the state the job needs, then the spare before Start, then the slot's tools and skills.
- * A fit's spare may be in hand at Start, which escrows it. Once begun, the spare is the job's own component, so only
- * the slot and the piece can change under it.
- */
-export const partServiceRefusal = (
+/** Why a part job can't run now, as its host says; with no host to ask, or none its work lies on, it is gone. */
+const partJobRefusal = (
   inventory: Inventory,
-  job: Pick<PartServicePlan, 'entity' | 'slot' | 'operation' | 'part' | 'spare'>,
+  parts: PartHosts | undefined,
+  job: PartJob | undefined,
   context: { snapshot: ReachSnapshot; character: Character; work?: Item },
-): string | undefined => {
-  const { registry } = inventory;
-  const blocked = pieceJobRefusal(inventory, job.entity, { work: context.work, taken: job.spare });
-  if (blocked) {
-    return blocked;
-  }
-  const slot = serviceSlot(registry, job.entity.type, job.slot);
-  const part = inventory.entities.housingView(job.entity).find((view) => view.slot === job.slot)?.part;
-  if (!slot || (job.operation === 'remove' ? part?.type !== job.part : part !== undefined)) {
-    return coreMessage(registry, 'gone');
-  }
-  if (!slot.accepts.includes(job.part)) {
-    return coreMessage(registry, 'partDoesNotFit');
-  }
-  if (job.operation === 'fit' && !context.work) {
-    const { spare } = job;
-    const reachable = spare && context.snapshot.entries.some(({ item }) => item === spare);
-    if (!(spare && reachable && spare.type === job.part && slotAccepts(slot, spare))) {
-      return coreMessage(registry, 'noFittingPart');
-    }
-    const held = inventory.fittingSourceRefusal(spare);
-    if (held) {
-      return held;
-    }
-  }
-  const refusal = equipmentRefusal(registry, serviceStatus(slot, context.snapshot, context.character));
-  return refusal?.reason;
-};
+): string | undefined => (parts && job ? parts.refusal(job, context) : coreMessage(inventory.registry, 'gone'));
 
-type PartServiceWork = Extract<NonNullable<Item['work']>, { kind: 'partService' }>;
-
-/** A begun part service, judged on the piece that hosts it. */
-const partServiceWorkRefusal = (
-  inventory: Inventory,
-  item: Item,
-  work: PartServiceWork,
-  context: { snapshot: ReachSnapshot; character: Character },
-): string | undefined => {
-  const entity = hostOf(inventory, item);
-  return entity
-    ? partServiceRefusal(
-        inventory,
-        { entity, slot: work.slot, operation: work.operation, part: work.part },
-        { ...context, work: item },
-      )
-    : coreMessage(inventory.registry, 'gone');
-};
-
-/** A finished part service: a blocker at the last moment keeps the job on its piece, paused, to finish once it clears. */
+/** A finished part service: a blocker at the last moment keeps the job on its host, paused, to finish once it clears. */
 const finishPartService = (
   inventory: Inventory,
-  item: Item,
-  work: PartServiceWork,
-  context: { snapshot: ReachSnapshot; character: Character; feet: () => Vec3; calendar: () => number },
+  parts: PartHosts | undefined,
+  { item, work }: { item: Item; work: PartServiceWork },
+  context: { snapshot: ReachSnapshot; character: Character; feet: () => Vec3 },
 ): void => {
-  const blocked = partServiceWorkRefusal(inventory, item, work, context);
-  if (blocked) {
+  const { snapshot, character } = context;
+  const blocked = partJobRefusal(inventory, parts, parts?.hosted(item, work), { snapshot, character, work: item });
+  if (blocked || !parts) {
     throw new Error(blocked);
   }
-  inventory.releaseWork(item, true, { feet: context.feet(), calendar: context.calendar() });
+  parts.finish(item, work, context.feet());
 };
 
 const hostOf = (inventory: Inventory, item: Item): BlockEntity | undefined => {
@@ -491,6 +441,20 @@ const worldWorkRefusal = (inventory: Inventory, item: Item): Refusal | undefined
   return work.kind === 'craft' ? placementRefusal(inventory, work.recipe, work.destination, item) : undefined;
 };
 
+/** The items a plan takes from where they are. */
+const plannedItems = (plan: WorkPlan): readonly Item[] => {
+  switch (plan.kind) {
+    case 'craft':
+      return plan.components.map(({ item }) => item);
+    case 'disassembly':
+      return [plan.source];
+    case 'partService':
+      return plan.spare ? [plan.spare] : [];
+    default:
+      return [];
+  }
+};
+
 export const craftActionHooks = (
   inventory: Inventory,
   character: Character,
@@ -499,16 +463,24 @@ export const craftActionHooks = (
     feet,
     calendar,
     pieces,
+    parts,
     rubble,
   }: {
     feet: () => Vec3;
     calendar: () => number;
     pieces?: PieceRemoval;
+    parts?: PartHosts;
     /** The world's clear for a finished rubble take-apart; it rechecks the episode and clears the cell. */
     rubble?: { clear: (cell: Readonly<Vec3>, epoch: number) => string | undefined };
   },
 ): CraftActionHooks => ({
   admit: (plan, repair) => {
+    const stowed = plannedItems(plan)
+      .map((item) => inventory.stowedMovingRefusal(item))
+      .find(Boolean);
+    if (stowed) {
+      return stowed;
+    }
     const snapshot = reach();
     if (plan.kind === 'craft') {
       return craftAdmission(inventory, plan, snapshot, { character, repair });
@@ -524,11 +496,11 @@ export const craftActionHooks = (
       return cellDisassemblyAdmission(inventory, plan);
     }
     if (plan.kind === 'partService') {
-      return partServiceRefusal(inventory, plan, { snapshot, character });
+      return partJobRefusal(inventory, parts, plan, { snapshot, character });
     }
     return disassemblyAdmission(inventory, plan, snapshot, character);
   },
-  begin: (plan, repair) => inventory.beginWork(plan, repair)?.uid,
+  begin: (plan, repair) => inventory.beginWork(plan, repair, parts)?.uid,
   owns: (uid) => inventory.itemByUid(uid)?.work !== undefined,
   validate: (uid) => {
     const item = inventory.itemByUid(uid);
@@ -544,7 +516,8 @@ export const craftActionHooks = (
       return pieceTakeApartRefusal(inventory, host, pieces, { work: item, boarding: work.boarding });
     }
     if (work.kind === 'partService') {
-      return partServiceWorkRefusal(inventory, item, work, { snapshot: reach(), character });
+      const context = { snapshot: reach(), character, work: item };
+      return partJobRefusal(inventory, parts, parts?.hosted(item, work), context);
     }
     if (!handsReady(inventory, item, host !== undefined)) {
       return coreMessage(inventory.registry, 'workNeedsBothHands');
@@ -572,7 +545,7 @@ export const craftActionHooks = (
       return undefined;
     }
     if (work.kind === 'partService') {
-      finishPartService(inventory, item, work, { snapshot: reach(), character, feet, calendar });
+      finishPartService(inventory, parts, { item, work }, { snapshot: reach(), character, feet });
       return undefined;
     }
     if (work.kind === 'cellDisassembly') {

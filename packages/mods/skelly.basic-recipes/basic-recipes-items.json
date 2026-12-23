@@ -1,6 +1,7 @@
 {
   "items": [
     {
+      "buoyancy": "wood",
       "category": "tool",
       "description": "A length of timber that drops across a shut door and bars it from the other side.",
       "disassembly": {

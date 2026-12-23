@@ -26,6 +26,7 @@ import { decodeSave } from '@skelly/engine/save';
 import { type ActorBlow, actorAttackReachMetres, PLAYER_CHEST_METRES, type PlayerSense } from '@skelly/engine/sim';
 import { BlockEntities, makeScale, type Vec3, World } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
+import { ActorSystem } from './actorSystemFixture.ts';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
 import { dayStateAtHour } from './dayPhaseFixture.ts';
@@ -34,7 +35,6 @@ import { FISTS_MELEE } from './fixtures/unarmed.ts';
 import { PLAYER, physicsFor } from './playerFixture.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
 import { capture, contentLookup, createRuntime, encodeFixture, formatVersion } from './snapshotTestSupport.ts';
-import { ActorSystem } from './zombieSystemFixture.ts';
 
 const registry = baseRegistry();
 const FIGURES = stackActorFigureFiles(registry);
@@ -513,12 +513,14 @@ describe('fused-mass body and combat seam', () => {
     const noisyPlayer: PlayerSense = {
       ...player(),
       pos: [1000, 1, 1000],
-      vocalNoise: {
-        id: 1,
-        pos: [4, 1, 0],
-        radiusMetres: type.agent!.hearingModel.loudNoiseRadiusMetres,
-        expiresAt: 10,
-      },
+      noises: [
+        {
+          id: 1,
+          pos: [4, 1, 0],
+          radiusMetres: type.agent!.hearingModel.loudNoiseRadiusMetres,
+          expiresAt: 10,
+        },
+      ],
     };
     let heardBody = false;
     const hearingSystem = new ActorSystem({
@@ -890,8 +892,8 @@ describe('fused-mass body and combat seam', () => {
 
   it('round-trips a fused-mass seed, dynamic regions and rectangular envelope through the save codec', async () => {
     const runtime = createRuntime();
-    const id = runtime.zombies.add(registry.actors.get('amalgam')!, [0, 1, 0]);
-    const original = runtime.zombies.store.get(id)!;
+    const id = runtime.actors.add(registry.actors.get('amalgam')!, [0, 1, 0]);
+    const original = runtime.actors.store.get(id)!;
     const decoded = await decodeSave(await encodeFixture(capture(runtime)), {
       contentLookup,
       version: formatVersion,
@@ -1098,7 +1100,7 @@ describe('fused-mass flesh carving', () => {
 
   it('keeps its holes through the save codec and a restore', async () => {
     const runtime = createRuntime();
-    const target = coreTarget(runtime.zombies);
+    const target = coreTarget(runtime.actors);
     target.pellets(buck.pellets, buck.damage);
     expect(target.actor.carved.length).toBeGreaterThan(0);
     const decoded = await decodeSave(await encodeFixture(capture(runtime)), { contentLookup, version: formatVersion });
@@ -1106,7 +1108,7 @@ describe('fused-mass flesh carving', () => {
       target.actor.carved,
     );
     const restored = system();
-    restored.restoreState(runtime.zombies.snapshotState(), (typeId) => registry.actors.get(typeId));
+    restored.restoreState(runtime.actors.snapshotState(), (typeId) => registry.actors.get(typeId));
     expect(restored.store.get(target.id)!.carved).toEqual(target.actor.carved);
   });
 

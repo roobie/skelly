@@ -20,6 +20,7 @@ import { bodySoundIds } from './bodySounds.ts';
 import { fixtureIds } from './capabilityIds.ts';
 import { fixtureDamageContent } from './damageKinds.ts';
 import { fixtureReentry } from './debugStarts.ts';
+import { fixtureLiquid } from './liquidBlock.ts';
 import { playerInventorySource } from './playerInventory.ts';
 
 export const fixtureScenario = (): CityScenarioDef => ({
@@ -288,7 +289,7 @@ export const fixtureScenarioSources = (
             name: 'Fixture water',
             solid: false,
             opaque: false,
-            liquid: true,
+            liquid: fixtureLiquid,
             color: '#3b6e8f',
           },
         ],

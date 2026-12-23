@@ -16,6 +16,7 @@ import { AuthoredSite, BlockEntities, type BlockEntity, makeScale, type Vec3 } f
 import { mountCraftPanel } from '@skelly/presentation/internal/ui/craftController.ts';
 import { pieceWorkRow } from '@skelly/presentation/internal/ui/craftReadout.ts';
 import { housingSites } from '@skelly/presentation/internal/ui/housingSites.ts';
+import type { WorkTarget } from '@skelly/presentation/internal/ui/workSite.ts';
 import { contentLookup } from '@skelly/presentation/ui';
 import { BoxGeometry, Group, Matrix4, Mesh, Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
@@ -52,6 +53,8 @@ const placeFloor = (runtime: Runtime) => {
   }
 };
 
+const pieceSite = (piece: BlockEntity, slot: string) => ({ kind: 'piece', entityUid: piece.uid, slot }) as const;
+
 const command = (runtime: Runtime, payload: ReplayActionPayload) => {
   if (!isReplayActionPayload(payload)) {
     throw new Error('A payload the recorder cannot carry');
@@ -64,8 +67,7 @@ const command = (runtime: Runtime, payload: ReplayActionPayload) => {
     queue: runtime.handling,
     quickbar: runtime.quickbar,
     work: (uid, operation, choices) => runtime.session.crafting.act(uid, operation, choices),
-    craftServicePart: (entityUid, request) => runtime.session.crafting.servicePart(entityUid, request),
-    vehicleWork: unexpected,
+    craftServicePart: (request) => runtime.session.crafting.servicePart(request),
     craftTakeApartCell: unexpected,
     cutCell: unexpected,
     search: unexpected,
@@ -95,6 +97,7 @@ const command = (runtime: Runtime, payload: ReplayActionPayload) => {
     commitCast: unexpected,
     operateVehiclePart: unexpected,
     enterSeat: unexpected,
+    moveSeat: unexpected,
   });
 };
 
@@ -194,14 +197,14 @@ it('restores a failed module with a crafted spare by a timed fit that pauses, su
   expect(fit.qualities.length + fit.skills.length).toBeGreaterThan(0);
   expect(fit.qualities.every(({ required, best }) => best >= required)).toBe(true);
   expect(fit.skills.every(({ required, available }) => available >= required)).toBe(true);
-  expect(crafting.previewPartService(piece.uid, { slot: fit.slot, operation: 'fit', itemUid: spare.uid })).toEqual(fit);
+  const asked = { target: pieceSite(piece, fit.slot), operation: 'fit', itemUid: spare.uid } as const;
+  expect(crafting.previewPartService(asked)).toEqual(fit);
   const fitted = { uid: spare.uid, type: spare.type, condition: spare.condition };
 
   expect(
     command(runtime, {
       kind: 'craft.service-part',
-      entityUid: piece.uid,
-      slot: fit.slot,
+      target: pieceSite(piece, fit.slot),
       operation: 'fit',
       itemUid: fit.itemUid!,
     }),
@@ -242,8 +245,7 @@ it('hands back a cancelled fit spare, and holds a module off while a service job
   const { slot: failed } = crafting.partServiceOptions(piece.uid).find(({ operation }) => operation === 'fit')!;
   const fit: ReplayActionPayload = {
     kind: 'craft.service-part',
-    entityUid: piece.uid,
-    slot: failed,
+    target: pieceSite(piece, failed),
     operation: 'fit',
     itemUid: spare.uid,
   };
@@ -266,7 +268,7 @@ it('hands back a cancelled fit spare, and holds a module off while a service job
     .find(({ operation, slot, timeGameMinutes }) => operation === 'remove' && slot !== failed && timeGameMinutes > 0)!;
   const fitted = slotPart(runtime, piece, remove.slot);
   expect(
-    command(runtime, { kind: 'craft.service-part', entityUid: piece.uid, slot: remove.slot, operation: 'remove' }),
+    command(runtime, { kind: 'craft.service-part', target: pieceSite(piece, remove.slot), operation: 'remove' }),
   ).toBeUndefined();
   const work = piece.work!;
   runFor(runtime, work, 1 / 3);
@@ -277,6 +279,31 @@ it('hands back a cancelled fit spare, and holds a module off while a service job
   expect(command(runtime, { kind: 'inventory.work', itemUid: work.uid, operation: 'apart' })).toBeUndefined();
   expect(piece.work).toBeUndefined();
   expect(lit(runtime)).toBe(true);
+});
+
+it('keeps a finished remove on its piece while its part has nowhere to land, and finishes it on Continue', () => {
+  const { runtime, piece } = stage();
+  const { inventory } = runtime;
+  const { slot } = runtime.session.crafting
+    .partServiceOptions(piece.uid)
+    .find(({ operation, timeGameMinutes }) => operation === 'remove' && timeGameMinutes > 0)!;
+  const fitted = slotPart(runtime, piece, slot);
+  expect(
+    command(runtime, { kind: 'craft.service-part', target: pieceSite(piece, slot), operation: 'remove' }),
+  ).toBeUndefined();
+  const work = piece.work!;
+  const { landing } = inventory;
+  inventory.landing = () => undefined;
+  runFor(runtime, work, 1);
+  expect(piece.work, 'the job stays on its piece').toBe(work);
+  expect(work.work!.elapsed, 'with all its work done').toBe(work.work!.duration);
+  expect(slotPart(runtime, piece, slot), 'and the part stays in its slot').toEqual(fitted);
+
+  inventory.landing = landing;
+  expect(command(runtime, { kind: 'inventory.work', itemUid: work.uid, operation: 'continue' })).toBeUndefined();
+  runFor(runtime, work, 1);
+  expect(piece.work).toBeUndefined();
+  expect(slotPart(runtime, piece, slot)).toBeUndefined();
 });
 
 it('fits a spare held in hand, taking it from the hand at Start', () => {
@@ -291,8 +318,7 @@ it('fits a spare held in hand, taking it from the hand at Start', () => {
   expect(
     command(runtime, {
       kind: 'craft.service-part',
-      entityUid: piece.uid,
-      slot: fit!.slot,
+      target: pieceSite(piece, fit!.slot),
       operation: 'fit',
       itemUid: spare.uid,
     }),
@@ -318,10 +344,10 @@ it('refuses a fit while a hand holds anything but its spare', () => {
   advance(runtime, 120);
   expect(inventory.hands.left).toBe(bat);
   const { slot } = crafting.partServiceOptions(piece.uid).find(({ itemUid }) => itemUid === spare.uid)!;
-  const request = { slot, operation: 'fit', itemUid: spare.uid } as const;
-  const refusal = crafting.previewPartService(piece.uid, request)?.refusal;
+  const request = { target: pieceSite(piece, slot), operation: 'fit', itemUid: spare.uid } as const;
+  const refusal = crafting.previewPartService(request)?.refusal;
   expect(refusal, 'the review refuses the fit for full hands').toMatchObject({ key: 'handsFull' });
-  expect(crafting.servicePart(piece.uid, request), 'and so does Start').toEqual(refusal);
+  expect(crafting.servicePart(request), 'and so does Start').toEqual(refusal);
   expect(piece.work).toBeUndefined();
   expect(inventory.hands.left).toBe(bat);
 });
@@ -334,7 +360,8 @@ const twoSpares = (runtime: Runtime, piece: BlockEntity) => {
     .partServiceOptions(piece.uid)
     .find((option) => option.operation === 'remove' && option.slot !== failed && option.timeGameMinutes > 0)!;
   const part = slotPart(runtime, piece, slot)!;
-  const refusal = command(runtime, { kind: 'craft.service-part', entityUid: piece.uid, slot, operation: 'remove' });
+  const target = pieceSite(piece, slot);
+  const refusal = command(runtime, { kind: 'craft.service-part', target, operation: 'remove' });
   if (refusal) {
     throw new Error(`Fixture remove did not start: ${refusal}`);
   }
@@ -372,8 +399,7 @@ it('fits the spare the player picks when two fit the slot', () => {
   expect(
     command(runtime, {
       kind: 'craft.service-part',
-      entityUid: piece.uid,
-      slot: emptied,
+      target: pieceSite(piece, emptied),
       operation: 'fit',
       itemUid: picked.itemUid!,
     }),
@@ -393,8 +419,7 @@ it('names a paused fit by its blueprint slot, so two slots taking the same part 
   const captions = slots.map(({ id, name }) => {
     const refusal = command(runtime, {
       kind: 'craft.service-part',
-      entityUid: piece.uid,
-      slot: id,
+      target: pieceSite(piece, id),
       operation: 'fit',
       itemUid: spare.uid,
     });
@@ -402,7 +427,7 @@ it('names a paused fit by its blueprint slot, so two slots taking the same part 
     runFor(runtime, piece.work!, 1 / 3);
     runtime.sim.actions.stop();
     const continued = furnitureActionsFor(runtime.inventory, piece).find((action) => action.id === 'continue')!.label;
-    const reviewed = pieceWorkRow(registry, piece, crafting)!.row.name;
+    const reviewed = pieceWorkRow(registry, piece.uid, crafting)!.row.name;
     expect(continued.toLowerCase(), 'the Continue label names the slot').toContain(name.toLowerCase());
     expect(reviewed, 'the paused review names the slot').toContain(name);
     expect(command(runtime, { kind: 'inventory.work', itemUid: piece.work!.uid, operation: 'apart' })).toBeUndefined();
@@ -423,9 +448,10 @@ it('keeps a picked spare that leaves reach refused instead of starting another',
     dispatch,
     notice: vi.fn(),
     sites: housingSites(runtime.session),
+    details: vi.fn(),
     pickSpot: vi.fn(),
   });
-  const work = { target: piece, operation: 'take_apart' as const };
+  const work = { target: pieceTarget(piece), operation: 'take_apart' as const };
   const selectedService = () => root.querySelector<HTMLElement>('[data-craft-service][aria-pressed="true"]');
   try {
     controller.update(true, work);
@@ -469,6 +495,15 @@ it('keeps a picked spare that leaves reach refused instead of starting another',
   }
 });
 
+const pieceTarget = (piece: BlockEntity): WorkTarget => ({
+  kind: 'piece',
+  id: piece.uid,
+  piece,
+  get work() {
+    return piece.work;
+  },
+});
+
 type TargetView = NonNullable<Parameters<typeof mountCraftPanel>[2]['targetView']>;
 
 /**
@@ -489,10 +524,11 @@ const review = (runtime: Runtime, piece: BlockEntity, view: Partial<TargetView> 
     dispatch,
     notice: vi.fn(),
     sites: housingSites(runtime.session),
+    details: vi.fn(),
     targetView,
     pickSpot: vi.fn(),
   });
-  const update = () => controller.update(true, { target: piece, operation: 'take_apart' });
+  const update = () => controller.update(true, { target: pieceTarget(piece), operation: 'take_apart' });
   update();
   return {
     root,
@@ -548,14 +584,12 @@ it('reviews every slot by its named list, anchored or not, removing a fitted par
     const filled = housing.find(({ part }) => part)!.slot;
     expect(startSlot(filled)).toEqual({
       kind: 'craft.service-part',
-      entityUid: piece.uid,
-      slot: filled,
+      target: pieceSite(piece, filled),
       operation: 'remove',
     });
     expect(startSlot(empty)).toEqual({
       kind: 'craft.service-part',
-      entityUid: piece.uid,
-      slot: empty,
+      target: pieceSite(piece, empty),
       operation: 'fit',
       itemUid: spare.uid,
     });
@@ -644,14 +678,20 @@ it('redraws the open review when its housing stops producing and reach stands st
   const spare = craftSpare(runtime);
   const { slot } = runtime.session.crafting.partServiceOptions(piece.uid).find(({ operation }) => operation === 'fit')!;
   expect(
-    command(runtime, { kind: 'craft.service-part', entityUid: piece.uid, slot, operation: 'fit', itemUid: spare.uid }),
+    command(runtime, {
+      kind: 'craft.service-part',
+      target: pieceSite(piece, slot),
+      operation: 'fit',
+      itemUid: spare.uid,
+    }),
   ).toBeUndefined();
   runFor(runtime, piece.work!, 1);
   expect(lit(runtime), 'the restored module produces').toBe(true);
   const drawn: (boolean | undefined)[] = [];
   const { update, close } = review(runtime, piece, {
-    depiction: (entity) => {
-      drawn.push(runtime.session.power!.instruments(entity)?.producing);
+    depiction: () => {
+      const reading = runtime.session.power!.instruments(piece);
+      drawn.push(reading?.kind === 'plant' ? reading.producing : undefined);
       return { model: new Group(), dispose: () => undefined };
     },
   });
@@ -676,7 +716,7 @@ it('runs an instant service through the same review and Start, done at Start as 
   expect(instant.refusal).toBeUndefined();
   const part = slotPart(runtime, piece, instant.slot)!;
   expect(
-    command(runtime, { kind: 'craft.service-part', entityUid: piece.uid, slot: instant.slot, operation: 'remove' }),
+    command(runtime, { kind: 'craft.service-part', target: pieceSite(piece, instant.slot), operation: 'remove' }),
   ).toBeUndefined();
   expect(runtime.sim.actions.job, 'no job runs on past the zero time the review shows').toBeUndefined();
   expect(piece.work).toBeUndefined();

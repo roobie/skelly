@@ -1,7 +1,7 @@
 export type { AcidGlobState } from './core/acidGlob.ts';
-export type { AcidPuddleState } from './core/acidPuddle.ts';
+export type { AcidDisk, AcidPuddleState } from './core/acidPuddle.ts';
 export { approach, PLAYER_CHEST_METRES } from './core/actorMotion.ts';
-export type { ContinuousSound, PlayerMovement, PlayerSense, VocalNoise } from './core/actorSense.ts';
+export type { ContinuousSound, PlayerMovement, PlayerSense, WorldNoise } from './core/actorSense.ts';
 export { ActorSpawner } from './core/actorSpawns.ts';
 export {
   type Actor,
@@ -128,7 +128,7 @@ export {
   skillActivityPracticeRate,
 } from './core/skillTraining.ts';
 export { insideStageArea, stageMarkArea, stageMarksAt } from './core/stageMarks.ts';
-export { applyStartState } from './core/startState.ts';
+export { applyStartState, startKitByOwner } from './core/startState.ts';
 export { type StorageStats, storageStats } from './core/storage.ts';
 export { strikeTerrain } from './core/terrainStrike.ts';
 export {
@@ -137,6 +137,7 @@ export {
   gameSeconds,
   gameSecondsOver,
   gameSecondsToMinutes,
+  gameToSimSeconds,
   type RealSeconds,
   type RealTimestamp,
   realSeconds,

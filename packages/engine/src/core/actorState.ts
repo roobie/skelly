@@ -4,6 +4,7 @@ import type { Vec3 } from './coords.ts';
 import type { ActorFootstepClock } from './footsteps.ts';
 import { protectedCoreCell } from './fusedMassCarving.ts';
 import type { FusedMassFigure } from './fusedMassFigure.ts';
+import type { GlassMemory } from './glassHearing.ts';
 import { type Item, type ItemState, snapshotItem } from './items.ts';
 import type { WornItems } from './itemTree.ts';
 import type { LightSpot, SpentLight } from './lightMemory.ts';
@@ -62,7 +63,8 @@ export interface AgentState {
   /** Separate seeded stream keeps ambient sound timing from changing movement decisions. */
   soundRng: Rng;
   idleSoundTimer: number;
-  lastVocalNoiseId?: number | undefined;
+  glass: GlassMemory;
+  lastNoiseId?: number | undefined;
   modeTimer: number;
   hesitationFrom?: 'idle' | 'stroll' | undefined;
   refusedAt?: number | undefined;
@@ -204,10 +206,10 @@ export const actorAttackReachMetres = (actor: Pick<Actor, 'type' | 'severed'>, b
   return actorAttackReachForDef(actor.type, body);
 };
 
-export type SavedAgentState = Omit<AgentState, 'behaviorRng' | 'soundRng' | 'lastVocalNoiseId'> & {
+export type SavedAgentState = Omit<AgentState, 'behaviorRng' | 'soundRng' | 'lastNoiseId'> & {
   behaviorRng: RngState;
   soundRng: RngState;
-  lastVocalNoiseId: number | null;
+  lastNoiseId: number | null;
 };
 export type ActorState = Omit<
   Actor,

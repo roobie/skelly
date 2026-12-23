@@ -64,7 +64,11 @@ Six rules give it its shape.
 - **Ask the question the body's collision asks.** The anchor is only guaranteed clear
   against the solidity the box was stepped against. A body standing in a window opening
   is the case where a cell-level answer differs; see
-  `packages/engine/src/core/apertureCollision.ts`, `apertureShapes`. A sweep that finds its
+  `packages/engine/src/core/apertureCollision.ts`, `apertureShapes`. A window's frame fills
+  a sliver of each rim cell, so a sweep, a shot and the lean guard take a window that is not
+  shut as its own boxes, never as whole cells, which would wall off the glass area that a
+  body, and so a muzzle or an eye, can reach through; see
+  `packages/engine/src/core/collision.ts`, `lineSolid` and `withWindowBoxes`. A sweep that finds its
   own start blocked returns the anchor, never the posed point: failing closed puts the
   point on the centre line, where the worst case is a dull view rather than an open wall.
   Debug noclip switches the clamp off with the rest of the body's rules. See

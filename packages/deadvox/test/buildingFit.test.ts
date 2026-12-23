@@ -1,6 +1,6 @@
 import {
   authoringIssues,
-  buildingFits,
+  authoringReuse,
   buildRegistry,
   type ContentIssue,
   type ContentSource,
@@ -616,7 +616,7 @@ describe('building doorway contract', () => {
 
 describe('building fits across selections', () => {
   it('walks an assembly again in a selection whose opt-in overrides a piece the assembly places', () => {
-    const fits = buildingFits();
+    const reuse = authoringReuse();
     // Parsed again for each registry, as validate parses every file again for each selection.
     const defaults = () => ({
       source: 'fit-fixture.json',
@@ -628,7 +628,7 @@ describe('building fits across selections', () => {
     });
     const fitOf = (sources: ContentSource[]) => {
       const { registry } = buildRegistry(sources);
-      return authoringIssues(registry, { fits }).filter(({ message }) => message.includes('brief "fixture_brief"'));
+      return authoringIssues(registry, { reuse }).filter(({ message }) => message.includes('brief "fixture_brief"'));
     };
     expect(fitOf([defaults()])).toEqual([]);
     const bare = { source: 'opt-in.json', data: { mapPieces: [serviceRoom('fitted_room', false)] } };

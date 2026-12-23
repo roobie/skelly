@@ -1,6 +1,7 @@
 import { buildingSource, placementOf } from './authoredPlacement.ts';
 import { claimed } from './capabilities.ts';
 import { startReservationIssues } from './cityPlan.ts';
+import { compoundTargetIssues } from './composeLayout.ts';
 import type { ElementPath, Registry } from './content.ts';
 import { setInitialFill } from './fill.ts';
 import { GENERATED_SITES } from './generatedSites.ts';
@@ -318,33 +319,44 @@ const placementIssues = (
 };
 
 /**
- * Each piece a start switches on must have a switch and stand at its origin in one of its layout's literal templates.
- * An assembly's pieces depend on the run's seed, so only a literal template names a piece every run places.
+ * Each piece a start switches must have a switch and a name every run resolves: its origin in one of its layout's
+ * literal templates, or the one such piece in a compound child of a composed site. An assembly's cells depend on the
+ * run's seed, so no cell names a piece there.
  */
-const switchedOnIssues = (registry: Registry, start: StartDef, fail: (path: string, message: string) => void): void => {
-  const rows = start.switchedOn ?? [];
+const switchesIssues = (registry: Registry, start: StartDef, fail: (path: string, message: string) => void): void => {
+  const rows = start.switches ?? [];
   if (rows.length === 0) {
     return;
   }
   const layout = registry.layouts.get(start.site);
-  if (!layout) {
-    fail('.switchedOn', `site "${start.site}" is not a layout, so the start can name no placed piece`);
-    return;
-  }
-  const placed = placedPowerDevices(
-    registry,
-    layout.buildings
-      .filter((building) => buildingSource(registry, building)?.kind === 'template')
-      .map((building) => placementOf(registry, building, layout.lootContext)),
-  );
-  rows.forEach(({ furniture, at }, index) => {
+  const scenario = registry.scenarios.get(start.site);
+  const placed = layout
+    ? placedPowerDevices(
+        registry,
+        layout.buildings
+          .filter((building) => buildingSource(registry, building)?.kind === 'template')
+          .map((building) => placementOf(registry, building, layout.lootContext)),
+      )
+    : undefined;
+  rows.forEach((row, index) => {
+    const path = `.switches[${index}]`;
+    const { furniture } = row;
+    if ('ask' in row) {
+      if (scenario?.kind !== 'composedSite') {
+        fail(`${path}.ask`, `site "${start.site}" is not a composed site`);
+        return;
+      }
+      for (const [field, message] of compoundTargetIssues(registry, scenario, row, path)) {
+        fail(field, message);
+      }
+    }
     if (!hasSwitch(registry, furniture)) {
-      fail(`.switchedOn[${index}].furniture`, `"${furniture}" is no powered piece with a switch`);
-    } else if (!placed.some(({ type, pos }) => type === furniture && pos.every((value, axis) => value === at[axis]))) {
-      fail(
-        `.switchedOn[${index}].at`,
-        `no "${furniture}" stands placed at ${at.join(',')} in a template of "${layout.id}"`,
-      );
+      fail(`${path}.furniture`, `"${furniture}" is no powered piece with a switch`);
+    } else if (
+      'at' in row &&
+      !placed?.some(({ type, pos }) => type === furniture && pos.every((value, axis) => value === row.at[axis]))
+    ) {
+      fail(`${path}.at`, `no "${furniture}" stands placed at ${row.at.join(',')} in a template of "${start.site}"`);
     }
   });
 };
@@ -363,67 +375,75 @@ const unknownIds = (
   }
 };
 
+/** The starts that share a site with another default start. */
+export const rivalDefaultStarts = (registry: Registry): ReadonlySet<string> => {
+  const defaults = [...registry.starts.values()].filter((start) => start.defaultForSite);
+  return new Set(
+    defaults
+      .filter((start) => defaults.some((other) => other.id !== start.id && other.site === start.site))
+      .map(({ id }) => id),
+  );
+};
+
 export const startIssues = (registry: Registry): StartIssue[] => {
+  const rivals = rivalDefaultStarts(registry);
+  return [...registry.starts.values()].flatMap((start) => startRowIssues(registry, start, rivals.has(start.id)));
+};
+
+/**
+ * One start's issues. Whether another start claims its site's default is passed in, because reading every start to
+ * find out would let no start's check be reused where another start was added.
+ */
+export const startRowIssues = (registry: Registry, start: StartDef, rival: boolean): StartIssue[] => {
   const issues: StartIssue[] = [];
-  for (const start of registry.starts.values()) {
-    const fail: Fail = (path, message) => {
-      issues.push({ id: start.id, path, message });
-    };
-    const scenario = registry.scenarios.get(start.site);
-    if (!(scenario || registry.layouts.has(start.site) || GENERATED_SITES.has(start.site))) {
-      fail('.site', `no scenario or layout "${start.site}"`);
+  const fail: Fail = (path, message) => {
+    issues.push({ id: start.id, path, message });
+  };
+  const scenario = registry.scenarios.get(start.site);
+  if (!(scenario || registry.layouts.has(start.site) || GENERATED_SITES.has(start.site))) {
+    fail('.site', `no scenario or layout "${start.site}"`);
+  }
+  placementIssues(registry, start, scenario, fail);
+  switchesIssues(registry, start, fail);
+  if (rival) {
+    fail('.defaultForSite', `site "${start.site}" has more than one default start`);
+  }
+  const body = scenario ? registry.body.get(scenario.body) : claimed(registry.body, 'player');
+  const reentryFail: Fail = (path, message) => {
+    if (typeof path === 'string') {
+      fail(`.reentry${path}`, message);
+    } else {
+      const list = path.list as StartRowList;
+      const index = start.reentry[list].findIndex((row) => startRowKey(list, row) === path.element);
+      fail(`.reentry.${list}[${index}]${path.path}`, message);
     }
-    placementIssues(registry, start, scenario, fail);
-    switchedOnIssues(registry, start, fail);
-    if (
-      start.defaultForSite &&
-      [...registry.starts.values()].some(
-        (other) => other.id !== start.id && other.defaultForSite && other.site === start.site,
-      )
-    ) {
-      fail('.defaultForSite', `site "${start.site}" has more than one default start`);
+  };
+  start.reentry.kit.forEach((entry, index) => {
+    if (entry.destination.kind === 'pile') {
+      reentryFail(`.kit[${index}].destination`, 'reentry cannot grant world piles');
     }
-    const body = scenario ? registry.body.get(scenario.body) : claimed(registry.body, 'player');
-    const reentryFail: Fail = (path, message) => {
-      if (typeof path === 'string') {
-        fail(`.reentry${path}`, message);
-      } else {
-        const list = path.list as StartRowList;
-        const index = start.reentry[list].findIndex((row) => startRowKey(list, row) === path.element);
-        fail(`.reentry.${list}[${index}]${path.path}`, message);
-      }
-    };
-    start.reentry.kit.forEach((entry, index) => {
-      if (entry.destination.kind === 'pile') {
-        reentryFail(`.kit[${index}].destination`, 'reentry cannot grant world piles');
+  });
+  for (const [personal, personalFail] of [
+    [start, fail],
+    [start.reentry, reentryFail],
+  ] as const) {
+    kitIssues(registry, personal, personalFail);
+    magicIssues(registry, personal, personalFail);
+    unknownIds(registry, personal, 'skills', personalFail);
+    unknownIds(registry, personal, 'attributes', personalFail);
+    personal.recipes.forEach((id, index) => {
+      if (!registry.recipes.has(id)) {
+        personalFail(`.recipes[${index}]`, `no recipe "${id}"`);
       }
     });
-    for (const [personal, personalFail] of [
-      [start, fail],
-      [start.reentry, reentryFail],
-    ] as const) {
-      kitIssues(registry, personal, personalFail);
-      magicIssues(registry, personal, personalFail);
-      unknownIds(registry, personal, 'skills', personalFail);
-      unknownIds(registry, personal, 'attributes', personalFail);
-      personal.recipes.forEach((id, index) => {
-        if (!registry.recipes.has(id)) {
-          personalFail(`.recipes[${index}]`, `no recipe "${id}"`);
-        }
-      });
-      if (body && personal.pools.some(({ pool }) => pool === body.resources.exertion)) {
-        rowFail(
-          personalFail,
-          'pools',
-          body.resources.exertion,
-        )('.pool', 'body resource is already granted by the body');
-      }
-      personal.wounds.forEach((wound, index) => {
-        if (!body?.bleeding.tiers.some(({ id }) => id === wound.bleeding)) {
-          personalFail(`.wounds[${index}].bleeding`, `no bleeding tier "${wound.bleeding}" for this start's body`);
-        }
-      });
+    if (body && personal.pools.some(({ pool }) => pool === body.resources.exertion)) {
+      rowFail(personalFail, 'pools', body.resources.exertion)('.pool', 'body resource is already granted by the body');
     }
+    personal.wounds.forEach((wound, index) => {
+      if (!body?.bleeding.tiers.some(({ id }) => id === wound.bleeding)) {
+        personalFail(`.wounds[${index}].bleeding`, `no bleeding tier "${wound.bleeding}" for this start's body`);
+      }
+    });
   }
   return issues;
 };

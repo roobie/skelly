@@ -38,6 +38,9 @@ local occupants = {
 local beyond(near, full) = { from: 'shelter', curve: [[near, 0], [full, 1], [800, 1]] };
 {
   beyond:: beyond,
+  // The crowd of the fill's row that draws from `from`, as a compound's yard takes it.
+  yardOf(from):: local crowd = [row.occupants for row in $.fill.mix if row.pool == from][0];
+    { count: crowd.count, actors: crowd.actors },
   pools: [
     // The land's two great prizes, the one armoury and the one closed laboratory, stand in its large sites, so this
     // pool holds neither.
@@ -70,6 +73,7 @@ local beyond(near, full) = { from: 'shelter', curve: [[near, 0], [full, 1], [800
       { ref: site('military_checkpoint'), weight: 2, atMost: 3 },
       { ref: site('medical_aid_post'), weight: 2, atMost: 3 },
       { ref: site('industry_goods_shed'), weight: 2, atMost: 3 },
+      { ref: site('laboratory_survey_office'), weight: 1, atMost: 2 },
     ]),
     pool('holdout_small_finds', [
       { ref: ref('template', 'forest_shack'), weight: 2 },
@@ -90,7 +94,7 @@ local beyond(near, full) = { from: 'shelter', curve: [[near, 0], [full, 1], [800
     mix: [
       { pool: 'holdout_very_high_value', count: 3, distance: beyond(250, 350), occupants: occupants.intense },
       { pool: 'holdout_high_value', count: 10, distance: beyond(150, 250), occupants: occupants.busy },
-      { pool: 'holdout_small_works', count: 9, occupants: occupants.posts },
+      { pool: 'holdout_small_works', count: 10, occupants: occupants.posts },
       { pool: 'rural_plots', count: 16, occupants: occupants.moderate },
     ],
     rest: { pool: 'holdout_small_finds', emptyShare: 0.1, occupants: occupants.quiet },

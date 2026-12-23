@@ -53,7 +53,9 @@
             "torso": 180
           },
           "vehicle": {
-            "get_in": 0
+            "drawOut": 270,
+            "get_in": 0,
+            "pourIn": 90
           }
         },
         "entryCap": 8,
@@ -89,7 +91,7 @@
           "unprepared": "The spell wasn't ready"
         },
         "causes": {
-          "actor": "a zombie",
+          "actor": "an attacker",
           "bearTrap": "a bear trap",
           "foodPoisoning": "food poisoning",
           "grenade": "a grenade"
@@ -281,13 +283,18 @@
           "unpack": "Unpack {item}"
         },
         "vehicleParts": {
+          "doorMoving": "The door's still moving",
           "doorShut": "The door's shut",
           "inTheWay": {
             "other": "Something's in the way",
             "player": "I'm in the way"
           },
+          "noDoor": "There's no door to get through",
+          "noRoom": "No room to get out here",
           "operate": "{action} the {part}",
-          "seated": "I'm already sitting"
+          "seated": "I'm already sitting",
+          "stillMoving": "It's still moving",
+          "wrongSide": "The door's on the other side"
         }
       },
       "audioVolumes": {
@@ -347,6 +354,7 @@
         "read": "Read",
         "removingPart": "Removing {item}",
         "reservoir": "Reservoir: {volume} / {capacity} ml",
+        "reservoirHolding": "{liquid}: {volume} / {capacity} ml",
         "rightHand": "Right hand",
         "servicingSlot": "{work} · {slot}",
         "setTrap": "Set it",
@@ -379,6 +387,7 @@
         "attachOne": "I'm holding several items together",
         "barDoorOpen": "I can't bar an open door",
         "barredOtherSide": "It's barred from the other side",
+        "batteryFull": "It's already charged",
         "beamSpanDetail": "Gap at least {length} m. This beam spans {span} m.",
         "beamTooLong": "The gap is too wide for this beam",
         "beamUnsupported": "The {part} has nothing to rest on",
@@ -414,6 +423,7 @@
         "causeInjuries": "your injuries",
         "causeThirst": "thirst",
         "causeThirstAndHunger": "thirst and hunger",
+        "chargerEmpty": "There's no battery in it",
         "componentsCompete": "Components compete for the same stock or would consume a required tool",
         "componentsShort": "Needs {count} {item} ({found} found)",
         "consumableLow": "There isn't enough left in the {item} for that",
@@ -442,7 +452,9 @@
         "leftHandOnLadder": "My left hand is holding the ladder",
         "liftBarFirst": "I need to lift the bar first",
         "liquidReceiverFull": "It's already full",
+        "liquidSourceEmpty": "It's empty",
         "liquidTransferRefused": "I can't pour between those containers",
+        "liquidWrongKind": "It doesn't take {liquid}",
         "loadedInHardCase": "I can't put a loaded container inside a hard case",
         "locked": "It's locked",
         "materialsChanged": "My materials have changed",
@@ -453,6 +465,7 @@
         "noConsumable": "There's no {item} in it",
         "noCurtain": "There's no curtain",
         "noFittingPart": "I have nothing that fits there",
+        "noFuel": "No fuel",
         "noGroundRoom": "There's no room on the ground",
         "noHeldDoorBar": "I'm not holding a door bar",
         "noKey": "I'm not holding a key",
@@ -520,6 +533,7 @@
         "tooBig": "It's too big for that",
         "tooDarkToRead": "It's too dark to read",
         "tooFar": "Too far away",
+        "tooHeavyToSwim": "I can't swim with this load",
         "toolNotInReach": "Required {quality} tool is not in reach",
         "trapSet": "It's set",
         "trapShut": "It's shut on a leg",
@@ -533,10 +547,12 @@
         "wokenBy": "I wake up: {reason}",
         "workHand": "It stays in my working hand",
         "workNeedsBothHands": "I need both hands for this",
+        "workUnfinished": "There's unfinished work on it",
         "workstationNotInReach": "Required workstation not in reach",
         "wrongBattery": "It doesn't take that battery",
         "wrongConsumable": "It doesn't take the {item}",
         "wrongKey": "The key doesn't fit",
+        "wrongMount": "It fits a {part}, not a {place}",
         "yieldChanged": "The item or its yield changed"
       },
       "crafting": {
@@ -619,12 +635,13 @@
           "collect": "Collect",
           "idle": "Idle",
           "load": "Load {name}",
-          "noPower": "No power",
           "ready": "Ready",
           "remaining": "{gameSeconds} powered seconds remaining",
           "running": "Charging",
           "start": "Start",
-          "stop": "Stop"
+          "startHint": "{key}: start {name}",
+          "stop": "Stop",
+          "stopHint": "{key}: stop {name}"
         },
         "consumerSupply": {
           "idle": "Idle",
@@ -666,6 +683,7 @@
           "noPlan": "Automatic · no plan",
           "noRepairTarget": "No damaged repair target in reach",
           "noSpotPicked": "No spot picked",
+          "otherParts": "Other parts",
           "pagePosition": "{first}–{last} / {total}",
           "pickSpot": "Pick a spot: {item}",
           "pickedSpareGone": "That part is out of reach",
@@ -818,6 +836,7 @@
           "furniture": "{name} · {distance} m",
           "heading": "Inventory",
           "headingFact": "The world continues while inventory is open.",
+          "holds": "Holds",
           "infection": "{infection} infection",
           "inspect": "Inspect",
           "itemTitle": "{item}",
@@ -1082,17 +1101,19 @@
         },
         "vehicle": {
           "assembly": "Vehicle",
+          "cancel": "Cancel",
+          "drawOut": "Draw into {item}",
           "empty": "{site}: empty",
           "getIn": "Get in",
-          "heading": "{vehicle} · {distance} m",
-          "inspect": "{key}: inspect the {part} ({vehicle})",
-          "install": "Fit {part}",
-          "installing": "Fitting {part}",
           "noPart": "No part in reach fits",
-          "operate": "{key}: {action} the {part} ({vehicle}) · {key} (hold): inspect",
-          "remove": "Remove",
-          "removing": "Removing {part}",
-          "seat": "{key}: inspect the {part} ({vehicle}) · {key} (hold): get in"
+          "operate": "{key}: {action} the {part} ({vehicle}) · {key} (hold): work on it",
+          "operateSeat": "{key}: {action} the {part} ({vehicle}) · {key} (hold): get in",
+          "pourIn": "Pour from {item}",
+          "seat": "{key}: work on the {part} ({vehicle}) · {key} (hold): get in",
+          "stowed": "{key}: open the inventory for the {part} ({vehicle})",
+          "tank": "{key}: work on the {part} ({vehicle}) · {key} (hold): pour fuel",
+          "vesselInHand": "{item} {hand}",
+          "work": "{key}: work on the {part} ({vehicle})"
         },
         "win": {
           "export": "Export attempt",

@@ -1,10 +1,9 @@
 import type { Registry } from '@skelly/engine/content';
 import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
-import { simSeconds } from '@skelly/engine/internal/core/time.ts';
-import type { SaveSnapshot } from '@skelly/engine/save';
-import { copyVehicleWorkPlacement } from '@skelly/engine/vehicles';
+import { simSeconds, simToGameSeconds } from '@skelly/engine/internal/core/time.ts';
+import { type CarModel, carModelOf, copyVehicleWorkPlacement } from '@skelly/engine/vehicles';
 import { describe, expect, it } from 'vitest';
-import { carModelOf } from '../src/debug/driveSpike/carModel.ts';
+import { BASE_CLOCK } from './dayPhaseFixture.ts';
 import { GROUND_BLOCK } from './driveSpikeSupport.ts';
 import { capture, createRuntime, registry } from './snapshotTestSupport.ts';
 
@@ -59,7 +58,70 @@ describe('refitting a drive part', () => {
     }
     expect(drivenWheels(registry, inventory, id)).toBe(driven);
   });
+
+  it('models the car as it was once every wheel taken off is fitted back', () => {
+    const { inventory } = createRuntime(undefined, false, undefined, { registry });
+    const id = inventory.registerVehicle({
+      placementKey: 'refit.wheels',
+      blueprint: 'hatchback',
+      origin: [0, GROUND_BLOCK + 1, 0],
+      facing: 'n',
+    });
+    const model = () => carModelOf(registry, inventory.vehicles.get(id)!);
+    const before = model();
+    expect(before.wheels).not.toEqual([]);
+    const fitted = before.wheels.map(
+      ({ fittingId }) => inventory.vehicles.get(id)!.fittings.find((fitting) => fitting.id === fittingId)!,
+    );
+    const requests = fitted.map((fitting) => ({
+      vehicleId: id,
+      fittingId: fitting.id,
+      itemUid: fitting.item.uid,
+      placement: copyVehicleWorkPlacement(fitting),
+    }));
+    for (const [index, request] of requests.entries()) {
+      // A pile has no room for two wheels.
+      const output = { ...pile, pos: [index, GROUND_BLOCK + 1, 0] as [number, number, number] };
+      expect(inventory.vehicleTransfer({ ...request, kind: 'remove', output })).toBeUndefined();
+    }
+    expect(model().wheels).toEqual([]);
+    for (const request of requests.toReversed()) {
+      expect(inventory.vehicleTransfer({ ...request, kind: 'install' })).toBeUndefined();
+    }
+    expect(differences(byFittingId(model()), byFittingId(before), 'car')).toEqual([]);
+  });
 });
+
+/** What a car weighs and rolls on, with each wheel read by its fitting's id rather than its place in a list. */
+const byFittingId = ({ massKg, centreOfMass, inertiaDiagonal, wheels, brakes, beams, bars }: CarModel) => {
+  const idAt = (index: number) => wheels[index]!.fittingId!;
+  return {
+    massKg,
+    centreOfMass,
+    inertiaDiagonal,
+    wheels: Object.fromEntries(wheels.map((wheel, index) => [wheel.fittingId, { wheel, brake: brakes[index] }])),
+    beams: beams.map((beam) => ({ ...beam, ends: beam.ends.map(idAt) })),
+    bars: bars.map((bar) => ({ ...bar, ends: bar.ends.map(idAt) })),
+  };
+};
+
+/** Where the two differ in shape or in a value, a number by more than 1e-9 of its own size. */
+const differences = (actual: unknown, expected: unknown, path: string): string[] => {
+  if (typeof actual === 'number' && typeof expected === 'number') {
+    return Math.abs(actual - expected) <= 1e-9 * Math.max(1, Math.abs(expected)) ? [] : [path];
+  }
+  if (typeof actual === 'object' && typeof expected === 'object' && actual !== null && expected !== null) {
+    const keys = new Set([...Object.keys(actual), ...Object.keys(expected)]);
+    return [...keys].flatMap((key) =>
+      differences(
+        (actual as Record<string, unknown>)[key],
+        (expected as Record<string, unknown>)[key],
+        `${path}.${key}`,
+      ),
+    );
+  }
+  return Object.is(actual, expected) ? [] : [path];
+};
 
 /**
  * Content with a four-wheel-drive hatchback. Its gearbox is a serviceable part that divides the drive: the front
@@ -71,7 +133,11 @@ const PLAIN_BOX = 'fixture_plain_gearbox';
 const SHAFT = 'fixture_rear_shaft';
 const LOW_SHAFT = 'fixture_low_rear_shaft';
 const fourWheelRegistry = (): Registry => {
-  const service = (mount: string) => ({ mount, durationSimSeconds: simSeconds(1), qualities: {} });
+  const service = (mount: string) => ({
+    mount,
+    timeGameMinutes: simToGameSeconds(BASE_CLOCK, simSeconds(1)),
+    qualities: {},
+  });
   const serviced = (base: string, id: string, mount: string, data: object = {}) => {
     const item = registry.items.get(base)!;
     return { ...item, id, vehicle: { ...item.vehicle!, mount, ...data } };
@@ -216,50 +282,59 @@ describe('swapping a drive part', () => {
 
   it('refuses a save whose part has a low range only some driven axles go through', () => {
     const content = fourWheelRegistry();
-    const saved = structuredClone(capture(fourWheelBuild(content).runtime));
+    const { runtime } = fourWheelBuild(content);
+    // An open door changes the car, so the save holds its parts.
+    const { vehicles } = runtime.inventory;
+    vehicles.setOpen(content, vehicles.idForPlacementKey('swap.4wd')!, 'front_door_near', true);
+    const saved = structuredClone(capture(runtime));
     const { vehicle } = saved.world.vehicles.instances[0]!;
-    vehicle.fittings.find((fitting) => fitting.id === 'rear_shaft')!.item.type = LOW_SHAFT;
+    vehicle.fittings!.find((fitting) => fitting.id === 'rear_shaft')!.item.type = LOW_SHAFT;
     expect(() => fourWheelBuild(content, saved)).toThrow('Invalid vehicle drive');
   });
 });
 
 describe('restoring a saved drive', () => {
-  const saved = () => {
+  const parked = () => {
     const runtime = createRuntime();
-    runtime.inventory.registerVehicle({
+    const id = runtime.inventory.registerVehicle({
       placementKey: 'restore.hatchback',
       blueprint: 'hatchback',
       origin: [0, GROUND_BLOCK + 1, 0],
       facing: 'n',
     });
-    return structuredClone(capture(runtime));
+    return { runtime, id };
   };
-  /** Wires the saved build's front struts, site and fitting alike, by `drive`. */
-  const rewired = (snapshot: SaveSnapshot, drive: (id: string) => { from: string; output?: string }) => {
-    const { vehicle } = snapshot.world.vehicles.instances[0]!;
-    for (const placement of [...vehicle.sites, ...vehicle.fittings]) {
-      if (placement.id.startsWith('front_strut_')) {
-        placement.drive = drive(placement.id);
-      }
-    }
+  /** Content whose hatchback wires its front struts by `drive`, which an untouched saved car is built again from. */
+  const rewired = (drive: (id: string) => { from: string; output?: string }): Registry => {
+    const hatchback = registry.vehicleBlueprints.get('hatchback')!;
+    const fittings = hatchback.fittings.map((fitting) =>
+      fitting.id.startsWith('front_strut_') ? { ...fitting, drive: drive(fitting.id) } : fitting,
+    );
+    return {
+      ...registry,
+      vehicleBlueprints: new Map(registry.vehicleBlueprints).set('hatchback', { ...hatchback, fittings }),
+    };
   };
+  const load = (content: Registry) =>
+    createRuntime(structuredClone(capture(parked().runtime)), false, undefined, { registry: content });
 
-  it('refuses a save whose drive links run round a loop', () => {
-    const looped = saved();
-    rewired(looped, (id) => ({ from: id === 'front_strut_near' ? 'front_strut_far' : 'front_strut_near' }));
-    expect(() => createRuntime(looped)).toThrow('Invalid vehicle drive');
+  it('refuses a saved car whose drive links run round a loop', () => {
+    const looped = rewired((id) => ({ from: id === 'front_strut_near' ? 'front_strut_far' : 'front_strut_near' }));
+    expect(() => load(looped)).toThrow('Invalid vehicle drive');
   });
 
-  it('refuses a save whose drive link names an output its part does not have', () => {
-    const unsplit = saved();
-    rewired(unsplit, () => ({ from: 'gearbox', output: 'front' }));
-    expect(() => createRuntime(unsplit)).toThrow('Invalid vehicle drive');
+  it('refuses a saved car whose drive link names an output its part does not have', () => {
+    const unsplit = rewired(() => ({ from: 'gearbox', output: 'front' }));
+    expect(() => load(unsplit)).toThrow('Invalid vehicle drive');
   });
 
   it('refuses a save whose part is wired other than its site', () => {
-    const miswired = saved();
+    const { runtime, id } = parked();
+    // An open door changes the car, so the save holds its parts.
+    runtime.inventory.vehicles.setOpen(registry, id, 'front_door_near', true);
+    const miswired = structuredClone(capture(runtime));
     const { vehicle } = miswired.world.vehicles.instances[0]!;
-    vehicle.fittings.find((fitting) => fitting.id === 'front_strut_near')!.drive = { from: 'engine' };
+    vehicle.fittings!.find((fitting) => fitting.id === 'front_strut_near')!.drive = { from: 'engine' };
     expect(() => createRuntime(miswired)).toThrow('Invalid vehicle drive');
   });
 });

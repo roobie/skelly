@@ -25,8 +25,10 @@ import { TEMPLATE_BLOCK_SIZE } from '../core/settlementSpawns.ts';
 import { SimulationTerrain } from '../core/simulationTerrain.ts';
 import type { ColumnSource, Site } from '../core/site.ts';
 import { sitePalette, terrainShapeOf } from '../core/sitePalette.ts';
-import { type PlacedPowerDevice, placedPowerDevices } from '../core/sitePower.ts';
+import { type PlacedPowerDevice, type PowerRegion, placementPower } from '../core/sitePower.ts';
+import { placedSpills, type SiteSpill } from '../core/siteSpill.ts';
 import { authoredSkyBoxes, SkyFields } from '../core/skyField.ts';
+import { blendClasses } from '../core/softEdge.ts';
 import { templateDamageSource } from '../core/templateDamage.ts';
 import { createTerrainEvaluator, type TerrainEvaluator } from '../core/terrainEvaluator.ts';
 import type { DebugStart, GameConfig } from './config.ts';
@@ -48,6 +50,8 @@ export interface WorldSetup extends ColumnSource {
     | undefined;
   readonly attemptPolicy?: AttemptPolicyDef | undefined;
   powerDevices: readonly PlacedPowerDevice[];
+  powerRegions: readonly PowerRegion[];
+  siteSpills: readonly SiteSpill[];
   world: RenderWorld;
   simulationWorld: SimulationTerrain;
   canonicalTerrain: CanonicalTerrain;
@@ -151,6 +155,7 @@ export function createWorldSetup(
   const contentErrors = issues.map((i) => `${i.source} ${i.path}: ${i.message}`).join('\n');
   const { seed, scale } = config;
   const built = buildRunSite(config, registry);
+  const authoredPlacements = built?.authoredPlacements ?? [];
   const row =
     built instanceof DebugWeatheringTestSite
       ? undefined
@@ -208,6 +213,7 @@ export function createWorldSetup(
     playerWork: (chunk) => playerWorkIn(simulationWorld, chunk),
     patterns: blockPatterns(registry),
     weatherable: blockWeatherability(registry),
+    blend: blendClasses(registry).of,
     scale,
     radius: config.radiusChunks,
     preloadRings: tuning.skyPreloadRings,
@@ -238,7 +244,8 @@ export function createWorldSetup(
           }
         : undefined,
     attemptPolicy: row?.attemptPolicy,
-    powerDevices: placedPowerDevices(registry, built?.authoredPlacements ?? []),
+    ...placementPower(registry, built?.placements ?? [], authoredPlacements),
+    siteSpills: placedSpills(seed, authoredPlacements, scale.blockSize),
     world,
     simulationWorld,
     canonicalTerrain,
@@ -247,7 +254,7 @@ export function createWorldSetup(
       { world, entities, registry },
       { bottom: scale.minCy * CHUNK, top: (scale.maxCy + 1) * CHUNK - 1 },
       [
-        ...authoredSkyBoxes(built?.authoredPlacements ?? []),
+        ...authoredSkyBoxes(authoredPlacements),
         ...layoutVehicleSkyBoxes(registry, built?.vehicles ?? [], scale.blockSize, seed),
       ],
     ),

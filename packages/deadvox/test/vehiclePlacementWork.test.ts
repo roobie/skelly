@@ -1,25 +1,44 @@
 import type { Registry } from '@skelly/engine/content';
 import type { ReplayActionPayload } from '@skelly/engine/input';
 import { actionText } from '@skelly/engine/internal/core/actionText.ts';
+import {
+  boxRelation,
+  boxSource,
+  boxWithin,
+  type ConvexPiece,
+  convexPiece,
+  piecesOverlap,
+  type TurnedBox,
+} from '@skelly/engine/internal/core/convexQuery.ts';
+import type { Vec3 } from '@skelly/engine/internal/core/coords.ts';
 import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
 import { savedItemTree } from '@skelly/engine/internal/core/itemTree.ts';
-import { bodyOverlapsBlock } from '@skelly/engine/internal/core/physics.ts';
-import { simSeconds } from '@skelly/engine/internal/core/time.ts';
+import { bodyOverlapsBlock, bodyOverlapsPieces } from '@skelly/engine/internal/core/physics.ts';
+import { simSeconds, simToGameSeconds } from '@skelly/engine/internal/core/time.ts';
 import { legalAddonPlacements } from '@skelly/engine/internal/core/vehicleBlueprint.ts';
 import { IDENTITY_POSE } from '@skelly/engine/internal/core/vehiclePose.ts';
-import { vehiclePartCellsAt } from '@skelly/engine/internal/core/vehicleProjection.ts';
+import {
+  vehiclePartCellsAt,
+  vehiclePartHullsAt,
+  vehiclePartSweep,
+  vehiclePartSwing,
+} from '@skelly/engine/internal/core/vehicleProjection.ts';
 import { applyReplayActionPayload, isReplayActionPayload } from '@skelly/engine/internal/game/replayCommands.ts';
+import { judgeVehiclePart } from '@skelly/engine/internal/game/vehiclePartAction.ts';
 import type { Item } from '@skelly/engine/inventory';
 import { decodeSave } from '@skelly/engine/save';
 import {
+  assembledBuild,
   copyVehicleWorkPlacement,
   VehicleOccupancy,
+  VehicleParts,
   type VehicleWorkPlacement,
   type VehicleWorkTarget,
 } from '@skelly/engine/vehicles';
 import { CHUNK } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
+import { BASE_CLOCK } from './dayPhaseFixture.ts';
 import { fixtureIds } from './fixtures/capabilityIds.ts';
 import {
   blockId,
@@ -27,15 +46,17 @@ import {
   contentLookup,
   createRuntime,
   encodeFixture,
-  fixtureZombieColumn,
+  fixtureActorColumn,
   formatVersion,
   scale,
 } from './snapshotTestSupport.ts';
 
 const duration = 2;
+/** The game time of work that takes `seconds` to play. */
+const workTime = (seconds: number) => simToGameSeconds(BASE_CLOCK, simSeconds(seconds));
 const service = {
   mount: 'fixture_mount',
-  durationSimSeconds: simSeconds(duration),
+  timeGameMinutes: workTime(duration),
   qualities: {},
 };
 const placement: VehicleWorkPlacement = { at: [0.25, 0.5, 0.75], supportedBy: ['support'], mirror: true };
@@ -71,6 +92,26 @@ const fixtureRegistry = (): Registry => {
   return { ...base, items, vehicleBlueprints };
 };
 
+/** The command the inspection list sends to fit the item at a vehicle site, or to remove the part there. */
+const servicePayload = (
+  work: 'install' | 'remove',
+  vehicleId: number,
+  site: VehicleWorkTarget,
+  itemUid: number,
+): Extract<ReplayActionPayload, { kind: 'craft.service-part' }> => ({
+  kind: 'craft.service-part',
+  target: { kind: 'vehicle', vehicleId, site },
+  ...(work === 'install' ? { operation: 'fit', itemUid } : { operation: 'remove' }),
+});
+
+/** The refusal the inspection list shows for that command. */
+const refusalFor = (runtime: ReturnType<typeof createRuntime>, payload: ReplayActionPayload) => {
+  if (payload.kind !== 'craft.service-part') {
+    throw new Error('Not a service command');
+  }
+  return runtime.session.crafting.previewPartService(payload)?.refusal;
+};
+
 const command = (runtime: ReturnType<typeof createRuntime>, payload: ReplayActionPayload) => {
   if (!isReplayActionPayload(payload)) {
     throw new Error('Malformed fixture command');
@@ -82,9 +123,9 @@ const command = (runtime: ReturnType<typeof createRuntime>, payload: ReplayActio
     inventory: runtime.inventory,
     queue: runtime.handling,
     quickbar: runtime.quickbar,
-    vehicleWork: runtime.session.beginVehicleWork,
     operateVehiclePart: runtime.session.operateVehiclePart,
     enterSeat: runtime.session.seat.enter,
+    moveSeat: runtime.session.seat.move,
     craftTakeApartCell: unexpected,
     cutCell: unexpected,
     search: unexpected,
@@ -105,7 +146,7 @@ const command = (runtime: ReturnType<typeof createRuntime>, payload: ReplayActio
     craftRepairEntity: unexpected,
     craftRepairCell: unexpected,
     craftTakeApartEntity: unexpected,
-    craftServicePart: unexpected,
+    craftServicePart: (request) => runtime.session.crafting.servicePart(request),
     craftContinue: unexpected,
     craftStop: unexpected,
     wait: unexpected,
@@ -120,9 +161,9 @@ const command = (runtime: ReturnType<typeof createRuntime>, payload: ReplayActio
 /** A runtime with the player standing on a floor, and where a vehicle beside them is parked. */
 const standing = (registry: Registry) => {
   const spawn: [number, number, number] = [
-    fixtureZombieColumn[0] * CHUNK + 8.5,
+    fixtureActorColumn[0] * CHUNK + 8.5,
     (scale.maxCy - 1) * CHUNK + 1.0001,
-    fixtureZombieColumn[1] * CHUNK + 8.5,
+    fixtureActorColumn[1] * CHUNK + 8.5,
   ];
   const runtime = createRuntime(undefined, false, undefined, { registry, spawn });
   for (let dx = -3; dx <= 3; dx++) {
@@ -133,6 +174,14 @@ const standing = (registry: Registry) => {
         Math.floor(spawn[2]) + dz,
         blockId('planks'),
       );
+    }
+  }
+  // A part job wants empty hands apart from the spare. Their load goes aside, to leave the feet clear for parts.
+  const { inventory } = runtime;
+  const [x, y, z] = inventory.dropFeet()!;
+  for (const held of [inventory.hands.left, inventory.hands.right]) {
+    if (held && !inventory.move(held, { kind: 'pile', pos: [x, y, z - 2] }).ok) {
+      throw new Error('Fixture hand did not empty');
     }
   }
   const spec = { origin: [spawn[0] + 1, spawn[1], spawn[2]] as [number, number, number], facing: 'n' as const };
@@ -148,18 +197,8 @@ const fixture = (registry = fixtureRegistry()) => {
     ['part'],
   );
   const part = inventory.vehicles.get(hatchback)!.fittings.find(({ id }) => id === 'part')!.item;
-  const payload = (
-    work: 'install' | 'remove',
-    vehicleId: number,
-    chosen = placement,
-  ): Extract<ReplayActionPayload, { kind: 'vehicle.work' }> => ({
-    kind: 'vehicle.work',
-    work,
-    vehicleId,
-    fittingId: 'part',
-    itemUid: part.uid,
-    ...copyVehicleWorkPlacement(chosen),
-  });
+  const payload = (work: 'install' | 'remove', vehicleId: number, chosen = placement, itemUid = part.uid) =>
+    servicePayload(work, vehicleId, { id: 'part', ...copyVehicleWorkPlacement(chosen) }, itemUid);
   return { runtime, registry, inventory, hatchback, pickup, part, payload };
 };
 
@@ -175,7 +214,7 @@ describe('placement-carrying vehicle commands', () => {
         ...plate.vehicle!,
         service: {
           mount: plate.vehicle!.mount!,
-          durationSimSeconds: simSeconds(duration),
+          timeGameMinutes: workTime(duration),
           qualities: {},
         },
       },
@@ -230,14 +269,8 @@ describe('placement-carrying vehicle commands', () => {
       expect(target).toBeDefined();
       return { id, ...target! };
     };
-    const payload = (kind: 'install' | 'remove', item: Item, target: VehicleWorkTarget): ReplayActionPayload => ({
-      kind: 'vehicle.work',
-      work: kind,
-      vehicleId: hatchback,
-      fittingId: target.id,
-      itemUid: item.uid,
-      ...copyVehicleWorkPlacement(target),
-    });
+    const payload = (kind: 'install' | 'remove', item: Item, target: VehicleWorkTarget) =>
+      servicePayload(kind, hatchback, target, item.uid);
     const work = (kind: 'install' | 'remove', item: Item, target: VehicleWorkTarget) => {
       expect(command(runtime, payload(kind, item, target))).toBeUndefined();
       singleOwners();
@@ -330,15 +363,18 @@ describe('placement-carrying vehicle commands', () => {
     const listed = legalAddonPlacements(inventory.registry, part, inventory.vehicles.get(hatchback)!);
     const chosen = listed.flatMap(({ cells }) => cells).find(({ at }) => at[0] !== original.at[0])!;
     expect(chosen).toBeDefined();
-    const refusals: [VehicleWorkTarget, 'partDoesNotFit' | 'partNeedsSupport'][] = [
-      [{ ...chosen, id: 'support' }, 'partDoesNotFit'],
-      [{ ...chosen, id: 'part', supportedBy: ['structure'] }, 'partNeedsSupport'],
-      [{ ...chosen, id: 'part', supportedBy: ['part'] }, 'partNeedsSupport'],
+    type Reason = 'gone' | 'partDoesNotFit' | 'partNeedsSupport';
+    // The command finds a filled site gone before the transfer can judge the part for it.
+    const refusals: [VehicleWorkTarget, command: Reason, transfer: Reason][] = [
+      [{ ...chosen, id: 'support' }, 'gone', 'partDoesNotFit'],
+      [{ ...chosen, id: 'part', supportedBy: ['structure'] }, 'partNeedsSupport', 'partNeedsSupport'],
+      [{ ...chosen, id: 'part', supportedBy: ['part'] }, 'partNeedsSupport', 'partNeedsSupport'],
     ];
-    for (const [target, reason] of refusals) {
+    for (const [target, reason, transferReason] of refusals) {
       const refusal = coreMessage(inventory.registry, reason);
-      expect(runtime.session.vehicleWorkRefusal('install', hatchback, target, part.uid)).toBe(refusal);
-      expect(command(runtime, { ...payload('install', hatchback, target), fittingId: target.id })).toBe(refusal);
+      const sent = servicePayload('install', hatchback, target, part.uid);
+      expect(refusalFor(runtime, sent)).toBe(refusal);
+      expect(command(runtime, sent)).toBe(refusal);
       expect(
         inventory.vehicleTransfer({
           kind: 'install',
@@ -347,7 +383,7 @@ describe('placement-carrying vehicle commands', () => {
           itemUid: part.uid,
           placement: target,
         }),
-      ).toBe(refusal);
+      ).toBe(coreMessage(inventory.registry, transferReason));
       expect(runtime.sim.actions.snapshotState().job).toBeNull();
       expect(inventory.locate(part)?.kind).toBe('pile');
     }
@@ -364,9 +400,10 @@ describe('placement-carrying vehicle commands', () => {
   });
   it('moves one service UID hatchback to inventory to pickup with exactly one owner, retaining placement through save', async () => {
     const { runtime, registry, inventory, hatchback, pickup, part, payload } = fixture();
-    const owner = (expected: 'vehicle' | 'pile', vehicleId?: number) => {
+    const owner = (expected: 'vehicle' | 'pile' | 'work', vehicleId?: number) => {
       const state = capture(runtime);
-      const matches = [...savedItemTree(state.character.inventory, state.world.vehicles)].filter(
+      // Read from the live builds, since an untouched one is saved without its parts.
+      const matches = [...savedItemTree(state.character.inventory, inventory.vehicles.snapshotState())].filter(
         ({ item }) => item.uid === part.uid,
       );
       expect(matches).toHaveLength(1);
@@ -381,11 +418,12 @@ describe('placement-carrying vehicle commands', () => {
     runtime.sim.scheduler.advance(duration + 1);
     owner('pile');
     expect(command(runtime, payload('install', pickup))).toBeUndefined();
-    owner('pile');
+    owner('work');
     runtime.sim.scheduler.advance(0.5);
     const saved = await decodeSave(await encodeFixture(capture(runtime)), { version: formatVersion, contentLookup });
     const resumed = createRuntime(saved.snapshot, false, undefined, { registry });
-    expect(resumed.sim.actions.job).toMatchObject({ jobType: 'vehicleWork', placement });
+    expect(resumed.sim.actions.job).toMatchObject({ jobType: 'craft' });
+    expect(resumed.inventory.vehicles.get(pickup)!.work).toBeDefined();
     runtime.sim.scheduler.advance(duration + 1);
     resumed.sim.scheduler.advance(duration + 1);
     owner('vehicle', pickup);
@@ -409,7 +447,7 @@ describe('placement-carrying vehicle commands', () => {
         ...wheel.vehicle!,
         service: {
           mount: service.mount,
-          durationSimSeconds: simSeconds(duration * 3),
+          timeGameMinutes: workTime(duration * 3),
           qualities: { wrenching: 5 },
         },
       },
@@ -417,7 +455,7 @@ describe('placement-carrying vehicle commands', () => {
     const { runtime, inventory, hatchback, part, payload } = fixture({ ...registry, items });
     expect(inventory.vehicleService(hatchback, 'part', part.uid)).toEqual({
       mount: service.mount,
-      durationSimSeconds: service.durationSimSeconds,
+      timeGameMinutes: service.timeGameMinutes,
       qualities: service.qualities,
     });
     expect(command(runtime, payload('remove', hatchback))).toBeUndefined();
@@ -436,7 +474,7 @@ describe('placement-carrying vehicle commands', () => {
       { ...placement, mirror: undefined },
     ];
     for (const chosen of invalid) {
-      const refusal = runtime.session.vehicleWorkRefusal('install', pickup, { id: 'part', ...chosen }, part.uid);
+      const refusal = refusalFor(runtime, payload('install', pickup, chosen));
       expect(refusal).toBe(coreMessage(inventory.registry, 'partDoesNotFit'));
       expect(command(runtime, payload('install', pickup, chosen))).toBe(refusal);
       expect(
@@ -453,13 +491,8 @@ describe('placement-carrying vehicle commands', () => {
     expect(
       inventory.add(wrong, { kind: 'pile', pos: runtime.player.body.pos.map(Math.floor) as [number, number, number] }),
     ).toBe(true);
-    const wrongCommand: ReplayActionPayload = {
-      ...payload('install', pickup),
-      itemUid: wrong.uid,
-    } as ReplayActionPayload;
-    expect(command(runtime, wrongCommand)).toBe(
-      runtime.session.vehicleWorkRefusal('install', pickup, { id: 'part', ...placement }, wrong.uid),
-    );
+    const wrongCommand = payload('install', pickup, placement, wrong.uid);
+    expect(command(runtime, wrongCommand)).toBe(refusalFor(runtime, wrongCommand));
     expect(command(runtime, wrongCommand)).toBe(coreMessage(inventory.registry, 'partDoesNotFit'));
     expect(runtime.sim.actions.snapshotState().job).toBeNull();
     expect(inventory.vehicles.snapshotState()).toEqual(before);
@@ -470,49 +503,202 @@ describe('placement-carrying vehicle commands', () => {
     const { runtime, inventory, hatchback, part } = fixture();
     const fitted = inventory.vehicles.get(hatchback)!.fittings.find(({ id }) => id === 'support')!;
     expect(
-      command(runtime, {
-        kind: 'vehicle.work',
-        work: 'remove',
-        vehicleId: hatchback,
-        fittingId: fitted.id,
-        itemUid: fitted.item.uid,
-        ...copyVehicleWorkPlacement(fitted),
-      }),
+      command(
+        runtime,
+        servicePayload('remove', hatchback, { id: fitted.id, ...copyVehicleWorkPlacement(fitted) }, fitted.item.uid),
+      ),
     ).toBe(coreMessage(inventory.registry, 'partSupportsOthers'));
     expect(runtime.sim.actions.snapshotState().job).toBeNull();
-    expect(inventory.vehiclePlacementService(hatchback, { id: 'free', ...placement }, part.uid)).toBeUndefined();
+    const loose = inventory.create(part.type);
+    expect(inventory.add(loose, { kind: 'pile', pos: inventory.dropFeet()! })).toBe(true);
+    expect(inventory.vehiclePlacementService(hatchback, { id: 'free', ...placement }, loose.uid)).toBeUndefined();
     expect(
-      command(runtime, {
-        kind: 'vehicle.work',
-        work: 'install',
-        vehicleId: hatchback,
-        fittingId: 'free',
-        itemUid: part.uid,
-        ...placement,
-      }),
-    ).toBe(coreMessage(inventory.registry, 'gone'));
+      command(runtime, servicePayload('install', hatchback, { id: 'free', ...placement }, loose.uid)),
+    ).toBeDefined();
+    expect(runtime.sim.actions.snapshotState().job).toBeNull();
   });
 
   it('rejects malformed placement payloads before dispatch', () => {
-    const payload = {
-      kind: 'vehicle.work',
-      work: 'install',
-      vehicleId: 1,
-      fittingId: 'fixture',
-      itemUid: 2,
-      ...placement,
-    };
+    const site = { id: 'fixture', ...placement };
+    const payload = servicePayload('install', 1, site, 2);
     expect(isReplayActionPayload(payload)).toBe(true);
     for (const invalid of [
       { at: [1, 2] },
       { at: [0, Number.NaN, 0] },
       { supportedBy: ['a', 'a'] },
       { supportedBy: [1] },
+      { supportedBy: ['not an id!'] },
       { mirror: false },
+      { mirror: undefined },
       { at: undefined },
+      { id: '' },
+      { id: 'not an id!' },
+      { extra: 1 },
     ]) {
-      expect(isReplayActionPayload({ ...payload, ...invalid })).toBe(false);
+      const target = { kind: 'vehicle', vehicleId: 1, site: { ...site, ...invalid } };
+      expect(isReplayActionPayload({ ...payload, target })).toBe(false);
     }
+  });
+});
+
+/** Feet positions on a tenth-block grid within a block of `centre`, level with it. */
+const spotsAround = ([x, y, z]: Vec3): Vec3[] =>
+  Array.from({ length: 21 }, (_, dx) =>
+    Array.from({ length: 21 }, (__, dz): Vec3 => [x + (dx - 10) / 10, y, z + (dz - 10) / 10]),
+  ).flat();
+
+/**
+ * The shipped cars parked round the player, with a wrench and a jack at their feet and every wheel service cut to the
+ * fixture's duration, since the content's own time is not under test.
+ */
+const carPark = ({ withJack = true } = {}) => {
+  const shipped = baseRegistry();
+  const vehicleBlueprints = new Map(
+    [...shipped.vehicleBlueprints].map(([id, blueprint]) => [
+      id,
+      {
+        ...blueprint,
+        fittings: blueprint.fittings.map((fitting) =>
+          fitting.service
+            ? { ...fitting, service: { ...fitting.service, timeGameMinutes: workTime(duration) } }
+            : fitting,
+        ),
+      },
+    ]),
+  );
+  const { runtime, spawn, spec } = standing({ ...shipped, vehicleBlueprints });
+  const { inventory } = runtime;
+  const feet = { kind: 'pile' as const, pos: spawn.map(Math.floor) as [number, number, number] };
+  inventory.add(inventory.create('wrench'), feet);
+  if (withJack) {
+    inventory.add(inventory.create('scissor_jack'), feet);
+  }
+  // Side by side with the player between them, so neither build stands on the player or the tools.
+  const park = (blueprint: string, dz: number, absent: readonly string[] = []) =>
+    inventory.registerVehicle(
+      { ...spec, origin: [spawn[0], spawn[1], spawn[2] + dz], blueprint, placementKey: `fixture.${blueprint}` },
+      absent,
+    );
+  const fitted = (vehicleId: number, fittingId: string) =>
+    inventory.vehicles.get(vehicleId)!.fittings.find(({ id }) => id === fittingId)!;
+  /** One wheel service by command, at the placement its site holds while filled, worked through to its end. */
+  const work = (
+    kind: 'install' | 'remove',
+    vehicleId: number,
+    fittingId: string,
+    { uid }: Item,
+  ): ReturnType<typeof command> => {
+    const site = inventory.vehicles.get(vehicleId)!.sites.find(({ id }) => id === fittingId)!;
+    const target = { id: fittingId, ...copyVehicleWorkPlacement(site) };
+    const refusal = command(runtime, servicePayload(kind, vehicleId, target, uid));
+    runtime.sim.scheduler.advance(duration + 1);
+    return refusal;
+  };
+  // A wheel fills much of a pile, so each one taken off is laid aside before the next lands at the feet.
+  let aside = 0;
+  const takeOff = (vehicleId: number, fittingId: string): Item => {
+    const { item } = fitted(vehicleId, fittingId);
+    const refusal = work('remove', vehicleId, fittingId, item);
+    // Checked before the move aside, which would otherwise lift a wheel that never came off.
+    if (refusal !== undefined || inventory.locate(item)?.kind !== 'pile') {
+      throw new Error(`${fittingId} did not come off: ${String(refusal)}`);
+    }
+    aside += 1;
+    inventory.move(item, { kind: 'pile', pos: [feet.pos[0] + aside, feet.pos[1], feet.pos[2]] });
+    return item;
+  };
+  return { runtime, inventory, feet, park, fitted, work, takeOff };
+};
+
+/** The largest component difference, relative to the size of the whole value. */
+const relativeError = (actual: readonly number[], expected: readonly number[]) =>
+  Math.max(...expected.map((value, i) => Math.abs(actual[i]! - value))) / Math.hypot(...expected);
+
+describe('swapping wheels between shipped cars', () => {
+  it('refuses to take off or fit a wheel without a jack in reach, though the wrench is there', () => {
+    const { inventory, feet, park, fitted, work } = carPark({ withJack: false });
+    const saloon = park('saloon', -4, ['front_wheel_far']);
+    const noJack = coreMessage(inventory.registry, 'toolNotInReach', { quality: 'jacking' });
+    const { item } = fitted(saloon, 'front_wheel_near');
+    const loose = inventory.create('wheel_205_55r16');
+    expect(inventory.add(loose, { kind: 'pile', pos: [feet.pos[0] + 1, feet.pos[1], feet.pos[2]] })).toBe(true);
+
+    expect(work('remove', saloon, 'front_wheel_near', item)).toBe(noJack);
+    expect(inventory.locate(item)?.kind).toBe('vehicle');
+    expect(work('install', saloon, 'front_wheel_far', loose)).toBe(noJack);
+    expect(inventory.locate(loose)?.kind).toBe('pile');
+
+    expect(inventory.add(inventory.create('scissor_jack'), feet)).toBe(true);
+    expect(work('install', saloon, 'front_wheel_far', loose)).toBeUndefined();
+  });
+
+  it('moves a wheel onto another car with its hub, under one owner, leaving that car the physics it had', () => {
+    const { runtime, inventory, park, fitted, work, takeOff } = carPark();
+    const donor = park('hatchback', 4);
+    const saloon = park('saloon', -4);
+    const before = assembledBuild(runtime.inventory.registry, inventory.vehicles.get(saloon)!);
+
+    takeOff(saloon, 'front_wheel_near');
+    const wheel = takeOff(donor, 'front_wheel_near');
+    expect(work('install', saloon, 'front_wheel_near', wheel)).toBeUndefined();
+
+    expect(fitted(saloon, 'front_wheel_near').item.uid).toBe(wheel.uid);
+    const state = capture(runtime);
+    const owners = [...savedItemTree(state.character.inventory, state.world.vehicles)].filter(
+      ({ item }) => item.uid === wheel.uid,
+    );
+    expect(owners).toHaveLength(1);
+    expect(inventory.locate(wheel)).toMatchObject({ kind: 'vehicle', vehicleId: saloon });
+
+    const after = assembledBuild(runtime.inventory.registry, inventory.vehicles.get(saloon)!);
+    // 1e-9 allows for the order of a sum and nothing else.
+    expect(relativeError([after.massKg], [before.massKg])).toBeLessThanOrEqual(1e-9);
+    expect(relativeError(after.centreOfMass, before.centreOfMass)).toBeLessThanOrEqual(1e-9);
+    expect(relativeError(after.inertiaDiagonal, before.inertiaDiagonal)).toBeLessThanOrEqual(1e-9);
+    expect(after.fittings).toHaveLength(before.fittings.length);
+    for (const old of before.fittings) {
+      const now = after.fittings.find(({ id }) => id === old.id)!;
+      expect(now.part).toBe(old.part);
+      expect(relativeError([now.massKg], [old.massKg])).toBeLessThanOrEqual(1e-9);
+      expect(relativeError(now.centreOfMass, old.centreOfMass)).toBeLessThanOrEqual(1e-9);
+    }
+  });
+
+  it('completes a car parked with a wheel gone with a wheel from another car', () => {
+    const { inventory, park, fitted, work, takeOff } = carPark();
+    const donor = park('hatchback', 4);
+    const saloon = park('saloon', -4, ['front_wheel_far']);
+
+    const wheel = takeOff(donor, 'front_wheel_near');
+    expect(work('install', saloon, 'front_wheel_far', wheel)).toBeUndefined();
+
+    expect(fitted(saloon, 'front_wheel_far').item.uid).toBe(wheel.uid);
+    expect(inventory.locate(wheel)).toMatchObject({ kind: 'vehicle', vehicleId: saloon });
+  });
+
+  it('refuses a wheel of another hub by both mounts, and fits that car its own spare from the hand', () => {
+    const { inventory, park, fitted, work, takeOff } = carPark();
+    const fieldCar = park('classic_4x4', 4);
+    const saloon = park('saloon', -4);
+    const own = takeOff(saloon, 'front_wheel_near');
+    const foreign = takeOff(fieldCar, 'front_wheel_near');
+
+    const mount = (mountId: string) => inventory.registry.vehicleMounts.get(mountId)!.name;
+    expect(work('install', saloon, 'front_wheel_near', foreign)).toBe(
+      coreMessage(inventory.registry, 'wrongMount', { part: mount('hub_5x165'), place: mount('hub_5x112') }),
+    );
+    // A taken place is refused as taken, whatever goes at it.
+    const taken = inventory.vehicles.get(saloon)!.sites.find(({ id }) => id === 'front_wheel_far')!;
+    expect(inventory.vehiclePlacementRefusal(saloon, taken, foreign.uid)).toBe(
+      coreMessage(inventory.registry, 'partDoesNotFit'),
+    );
+    expect(inventory.locate(foreign)?.kind).toBe('pile');
+    expect(work('install', saloon, 'front_wheel_near', own)).toBeUndefined();
+
+    const spare = fitted(fieldCar, 'spare_wheel').item.pockets!.flat()[0]!.item;
+    expect(inventory.move(spare, { kind: 'hand', side: 'left' }).ok).toBe(true);
+    expect(work('install', fieldCar, 'front_wheel_near', spare)).toBeUndefined();
+    expect(fitted(fieldCar, 'front_wheel_near').item.uid).toBe(spare.uid);
   });
 });
 
@@ -597,6 +783,55 @@ describe('vehicle part opening command', () => {
     expect(isOpen()).toBe(true);
   });
 
+  it('refuses to open a part whose swing passes through something between two looks a cell of travel apart', () => {
+    const { registry, runtime, vehicleId, fittingId } = door();
+    const { inventory, player } = runtime;
+    const hullsAt = (clock: number) =>
+      vehiclePartHullsAt(registry, inventory.vehicles, scale.blockSize, { vehicleId, fittingId, clock });
+    // The vertex that travels furthest from shut to open, and how far it goes along its arc.
+    const poses = Array.from({ length: 21 }, (_, at) => hullsAt(at / 20));
+    const paths = poses[0]!.flatMap(({ vertices }, index) =>
+      vertices.map((_, corner) => {
+        const points = poses.map((hulls) => hulls[index]!.vertices[corner]!);
+        const length = points
+          .slice(1)
+          .reduce((sum, point, at) => sum + Math.hypot(...point.map((v, axis) => v - points[at]![axis]!)), 0);
+        return { piece: index, vertex: corner, travel: length };
+      }),
+    );
+    const { piece, vertex, travel } = paths.toSorted((a, b) => b.travel - a.travel)[0]!;
+    const looks = Math.ceil(travel / scale.blockSize);
+    const between = (Math.floor(looks / 2) + 0.5) / looks;
+    const [x, y, z] = hullsAt(between)[piece]!.vertices[vertex]!;
+    const pin = convexPiece(
+      boxSource({ min: [x - 0.005, y - 0.005, z - 0.005], max: [x + 0.005, y + 0.005, z + 0.005] }),
+    );
+    for (const clock of [0, between - 0.5 / looks, between + 0.5 / looks, 1]) {
+      expect(
+        hullsAt(clock).some((hull) => piecesOverlap(hull, pin)),
+        `the pose at ${clock} misses it`,
+      ).toBe(false);
+    }
+    const opens = (otherBuildOverlaps: (hull: ConvexPiece, _except: number, margin: number) => boolean): boolean =>
+      judgeVehiclePart(
+        {
+          inventory,
+          blockSize: scale.blockSize,
+          solid: () => false,
+          otherBuildOverlaps,
+          player: () => player.body,
+          others: () => [],
+        },
+        vehicleId,
+        fittingId,
+      ).ok;
+    expect(
+      opens(() => false),
+      'with nothing in the way',
+    ).toBe(true);
+    expect(opens((hull, _except, margin) => piecesOverlap(hull, pin, margin))).toBe(false);
+  });
+
   it('refuses to shut a part on the player standing where it shuts', () => {
     const { registry, runtime, vehicleId, fittingId, cellsAt, isOpen, operate, inTheWay } = door();
     runtime.inventory.vehicles.setOpen(registry, vehicleId, fittingId, true);
@@ -609,6 +844,57 @@ describe('vehicle part opening command', () => {
     expect(operate()).toEqual({ refused: undefined, failed: [inTheWay.player] });
     expect(isOpen()).toBe(true);
   });
+
+  it('shuts a part on a player who stands in its cells but clear of its pieces', () => {
+    const { registry, runtime, vehicleId, fittingId, cellsAt, isOpen, operate } = door();
+    const { vehicles } = runtime.inventory;
+    vehicles.setOpen(registry, vehicleId, fittingId, true);
+    const shut = vehiclePartHullsAt(registry, vehicles, scale.blockSize, { vehicleId, fittingId, clock: 0 });
+    const build = VehicleParts.of(registry, vehicles, scale.blockSize).hullsOf(vehicleId);
+    const cells = cellsAt(0);
+    const { body } = runtime.player;
+    const beside = cells
+      .flatMap(([x, y, z]) => spotsAround([x + 0.5, y, z + 0.5]))
+      .find((pos) => {
+        body.pos = pos;
+        return (
+          !(bodyOverlapsPieces(body, shut, scale.blockSize) || bodyOverlapsPieces(body, build, scale.blockSize)) &&
+          cells.some((cell) => bodyOverlapsBlock(body, cell))
+        );
+      });
+    expect(beside, "a spot in the shut part's cells that its pieces leave clear").toBeDefined();
+    body.pos = beside!;
+
+    expect(operate()).toEqual({ refused: undefined, failed: [] });
+    expect(isOpen()).toBe(false);
+  });
+
+  it('opens a part whose swept cells hold a block its pieces never reach', () => {
+    const { registry, runtime, vehicleId, fittingId, isOpen, operate } = door();
+    const { vehicles } = runtime.inventory;
+    const sweep = vehiclePartSweep(registry, vehicles, scale.blockSize, { vehicleId, fittingId });
+    const build = VehicleParts.of(registry, vehicles, scale.blockSize).hullsOf(vehicleId);
+    const cube = ([x, y, z]: Vec3): TurnedBox => {
+      const half = scale.blockSize / 2;
+      return {
+        centre: [(x + 0.5) * scale.blockSize, (y + 0.5) * scale.blockSize, (z + 0.5) * scale.blockSize],
+        half: [half, half, half],
+        yaw: 0,
+      };
+    };
+    const touched = (cell: Vec3) =>
+      sweep((piece, margin) => boxWithin(cube(cell), piece, margin)) ||
+      build.some((piece) => boxRelation(cube(cell), piece) !== 'separate');
+    const spared = vehiclePartSwing(registry, vehicles, scale.blockSize, { vehicleId, fittingId }).find(
+      (cell) =>
+        !(touched(cell) || bodyOverlapsBlock(runtime.player.body, cell)) && runtime.world.getBlock(...cell) === 0,
+    );
+    expect(spared, 'a swept cell no piece of the swing or the build reaches').toBeDefined();
+
+    runtime.world.setBlock(...spared!, blockId('planks'));
+    expect(operate()).toEqual({ refused: undefined, failed: [] });
+    expect(isOpen()).toBe(true);
+  });
 });
 
 describe('a build restored from a save', () => {
@@ -616,8 +902,8 @@ describe('a build restored from a save', () => {
   const carriedMetres = 1000;
 
   /**
-   * A session resumed from a save made with the player in a cell of a build that had been carried off, and a second
-   * build parked clear of every body.
+   * A session resumed from a save made with the player in a cell of a build carried off and not yet standing, and a
+   * second build parked clear of every body.
    */
   const resumedOverBody = async () => {
     const registry = baseRegistry();
@@ -630,8 +916,9 @@ describe('a build restored from a save', () => {
       blueprint: 'hatchback',
       placementKey: 'fixture.parked',
     });
-    const [x, y, z] = VehicleOccupancy.of(registry, inventory.vehicles, scale.blockSize).cellsOf(taken)[0]!;
-    // A carry is not saved, so the load puts the build back where the player walked in after it was driven off.
+    const [x, y, placedZ] = VehicleOccupancy.of(registry, inventory.vehicles, scale.blockSize).cellsOf(taken)[0]!;
+    const z = placedZ + carriedMetres / scale.blockSize;
+    // Carried onto the player, and saved before a step could judge whether it stands.
     inventory.vehicles.carry(taken, {
       pose: { ...IDENTITY_POSE, translation: [0, 0, carriedMetres] },
       moving: false,
@@ -645,7 +932,7 @@ describe('a build restored from a save', () => {
     return { resumed, vehicles, parked, cell: [x, y, z] as const, blocks: () => occupancy.isSolid(x, y, z) };
   };
 
-  it('does not stand over a body where it is placed, and stands once the body has left', async () => {
+  it('does not stand over a body where it was left, and stands once the body has left', async () => {
     const { resumed, cell, blocks } = await resumedOverBody();
     expect(blocks(), 'around the body').toBe(false);
 

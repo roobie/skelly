@@ -156,10 +156,10 @@ part is not an ordinary inventory repair target. Revalidate reach, supports,
 resources and destination on completion. The hoist's lifted load must participate
 in the same single-owner transfer contract, not bypass it.
 
-Structural completeness and ability to run are different questions. Inspection
+Structural completeness and ability to run are different questions. The Work on screen
 must distinguish missing support, unusable drive, steering, fuel and charge without
 pretending that a finished silhouette means a running car. Player-visible details
-belong on the opened inspection surface under `INTERFACE.md`, "Text"; control
+belong on that screen and in a part's item details under `INTERFACE.md`, "Text"; control
 labels come from bindings.
 
 ### Access, glass and obstruction
@@ -216,8 +216,8 @@ The driving surface is eased ramps over voxel steps, with the run set per block 
 see `docs/decisions/0013-ramps-over-voxel-steps.md`, "Decision". A driven car's
 terrain colliders are kept in tiles, built as they enter the window within a step
 budget and rebuilt piece by piece for an edit, because every whole-window rebuild
-showed as a hitch on the reference hardware. The drive spike's
-`src/debug/driveSpike/terrainColliders.ts`, `TerrainColliders`, is the shape to lift;
+showed as a hitch on the reference hardware
+(`src/vehicleMotion/terrainColliders.ts`, `TerrainColliders`);
 see `docs/vehicle-feasibility.md`, "Drive spike physics world".
 A parked street's cost follows its collider count, so parked builds need a coarse
 collision proxy. The chase camera is never base-game; see `DESIGN.md`, "First person only". Jointed wheels are not built; see the same ADR.

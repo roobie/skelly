@@ -11,6 +11,7 @@ const HASH_KEYS = {
   seed: 'number',
   radius: 'number',
   actors: 'string',
+  crowdWear: 'boolean',
   decals: 'boolean',
   ramps: 'boolean',
   at: 'numbers',
@@ -69,6 +70,7 @@ const HASH_KEYS = {
   quick: 'boolean',
   shamblers: 'numbers',
   rampCost: 'boolean',
+  renderScale: 'numbers',
 } as const satisfies Record<string, HashKind>;
 
 type HashKeys = typeof HASH_KEYS;

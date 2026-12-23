@@ -9,6 +9,24 @@ import type { MapLayer } from './siteMapUrl.ts';
 export const LABEL_PX = 20;
 export const labelFont = `${LABEL_PX}px system-ui, sans-serif`;
 
+/** The map's metre grid: a line every minor step, drawn stronger every major step. */
+export const GRID_MINOR_METRES = 10;
+export const GRID_MAJOR_METRES = 50;
+
+/**
+ * The grid's axis labels stand in gutters left of and above the map, beside a tick on their line, so no label covers
+ * the map's edges.
+ */
+export const AXIS_LABEL_COLOUR = '#202822';
+export const AXIS_TICK_PX = 6;
+export const AXIS_PAD_PX = 6;
+/** Label spacings the axes step through as the map zooms out, each a multiple of the major grid step. */
+const AXIS_STEPS_METRES = [50, 100, 250, 500, 1000, 2500, 5000];
+
+/** The finest label spacing at which axis labels `labelPx` long clear their neighbours by a label's height. */
+export const axisLabelStep = (scale: number, labelPx: number): number =>
+  AXIS_STEPS_METRES.find((step) => step * scale >= labelPx + LABEL_PX) ?? AXIS_STEPS_METRES.at(-1)!;
+
 /** Where the map stands on screen: its zoom in pixels per metre, and a metre point's screen point. */
 export interface OverlayView {
   scale: number;
@@ -77,7 +95,7 @@ const fillOf = (origin: BuildingOrigin | undefined, colours: ReadonlyMap<string,
     case 'transition':
       return TRANSITION_COLOUR;
     case 'compound':
-      return origin.part === 'building' ? PLAIN_COLOUR : PERIMETER_COLOUR;
+      return origin.part === 'perimeter' || origin.part === 'gate' ? PERIMETER_COLOUR : PLAIN_COLOUR;
     default:
       return PLAIN_COLOUR;
   }
@@ -215,6 +233,21 @@ export const drawPicked = (ctx: CanvasRenderingContext2D, rect: MapBuilding['rec
   ctx.strokeRect(x - 3, y - 3, (rect.x1 - rect.x0) * view.scale + 6, (rect.z1 - rect.z0) * view.scale + 6);
 };
 
+const FOUND_COLOUR = '#e8a317';
+
+/** Rings every destination a search found and numbers it by its rank from the start, nearest first. */
+export const drawFound = (ctx: CanvasRenderingContext2D, rects: readonly MapBuilding['rect'][], view: OverlayView) => {
+  ctx.lineWidth = 3;
+  rects.forEach((rect, rank) => {
+    const [x, y] = view.point(rect.x0, rect.z0);
+    ctx.strokeStyle = FOUND_COLOUR;
+    ctx.strokeRect(x - 2, y - 2, (rect.x1 - rect.x0) * view.scale + 4, (rect.z1 - rect.z0) * view.scale + 4);
+    ctx.font = labelFont;
+    ctx.fillStyle = '#17201d';
+    ctx.fillText(String(rank + 1), x + 4, y + 14);
+  });
+};
+
 type FillOutcome = SiteComposition['fills'][number]['cells'][number]['outcome'];
 
 const OUTCOME_COLOURS: Record<FillOutcome, string> = {
@@ -235,6 +268,7 @@ const RING_METRES = 100;
 
 /** What each layer draws, named once for its switch and its legend swatches. */
 export const LAYER_LEGEND: Record<MapLayer, { label: string; swatches: LegendEntry[] }> = {
+  cover: { label: 'Baseline cover', swatches: [] },
   grid: {
     label: 'Fill cells',
     swatches: [

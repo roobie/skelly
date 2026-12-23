@@ -5,11 +5,11 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:pat
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import {
+  type AuthoringReuse,
   actorFigureFileIssues,
   assetFileIssues,
   authoringIssues,
-  type BuildingFits,
-  buildingFits,
+  authoringReuse,
   buildRegistry,
   CONTENT_SECTION_KEYS,
   CONTENT_SECTIONS,
@@ -21,6 +21,8 @@ import {
   MANIFEST_PATH,
   modelFileIssues,
   modelPresentationAssetIssues,
+  type ParsedFiles,
+  parsedFiles,
   type Registry,
   requiredContentIssues,
   soundFileIssues,
@@ -29,16 +31,50 @@ import {
 } from '@skelly/engine/content';
 import { bundledModCatalogueIssues } from '@skelly/engine/modCatalogue';
 import { admitPacks, type PackInput, packStartIssues } from '@skelly/engine/packs';
-import { declaredFileReader, type PackSelection, readPackSelections } from '../../tools/readBundledPacks.ts';
+import {
+  declaredFileOwner,
+  declaredFileReader,
+  type PackSelection,
+  readPackSelections,
+} from '../../tools/readBundledPacks.ts';
 import { EXTERNAL_ASSET_ROOT } from '../product/externalRoot.ts';
 import { PRODUCT_ENTRY_PACK } from '../product/packSelection.ts';
 import { controlIssues } from './controlIssues.ts';
 
 const CATALOGUE = 'src/config/bundled-mods.json';
 
+/**
+ * What the selections of one run share. Every opt-in loads the defaults, so a document is read and parsed once, and a
+ * check is computed again only where a selection changed what it reads. Nothing outlives the run: a cache on disk
+ * could let an unvalidated bundle through.
+ */
+interface SharedChecks {
+  readonly reuse: AuthoringReuse;
+  readonly parsed: ParsedFiles;
+  /** JSON documents by path, and models' embedded JSON by file. */
+  readonly documents: Map<string, unknown>;
+  readonly models: Map<string, unknown>;
+}
+
+const sharedChecks = (): SharedChecks => ({
+  reuse: authoringReuse(),
+  parsed: parsedFiles(),
+  documents: new Map(),
+  models: new Map(),
+});
+
+/** What `read` found under this key before; a read that throws is tried again. */
+const once = (known: Map<string, unknown>, key: string, read: () => unknown): unknown => {
+  if (!known.has(key)) {
+    known.set(key, read());
+  }
+  return known.get(key);
+};
+
 const presentationAssetIssues = (
   registry: Registry,
   packFile: (contentFile: string, file: string) => string,
+  models: Map<string, unknown>,
 ): ContentIssue[] =>
   [...registry.models.values()].flatMap((model) => {
     const origin = registry.modelOrigins.get(model.id)!;
@@ -48,9 +84,11 @@ const presentationAssetIssues = (
     }
     let messages: string[];
     try {
-      const bytes = readFileSync(file);
-      const asset = JSON.parse(bytes.toString('utf8', 20, 20 + bytes.readUInt32LE(12)));
-      messages = modelPresentationAssetIssues(model, asset);
+      const asset = once(models, file, () => {
+        const bytes = readFileSync(file);
+        return JSON.parse(bytes.toString('utf8', 20, 20 + bytes.readUInt32LE(12)));
+      });
+      messages = modelPresentationAssetIssues(model, asset as Parameters<typeof modelPresentationAssetIssues>[1]);
     } catch (error) {
       messages = [`cannot read model presentation: ${error instanceof Error ? error.message : String(error)}`];
     }
@@ -61,38 +99,52 @@ const presentationAssetIssues = (
     }));
   });
 
-type DeclaredFileRead = (contentFile: string, file: string) => Buffer;
+/** How a selection reads the files a content file's rows name, and which of its packs that content file belongs to. */
+interface DeclaredFiles {
+  readonly read: (contentFile: string, file: string) => Buffer;
+  readonly ownerOf: (contentFile: string) => string | undefined;
+}
 
-/** A row's issues with the files it names, read in Node from the files its pack declares. */
+/**
+ * A row's issues with the files it names, read in Node from the files its pack declares. Parsing those files is dear
+ * and the selections of a run name the same ones, so a row's check is reused wherever the registry reads alike.
+ */
 const rowFileIssues =
-  (registry: Registry, read: DeclaredFileRead) =>
+  (registry: Registry, { read, ownerOf }: DeclaredFiles, reuse: AuthoringReuse) =>
   (
     key: string,
     what: string,
-    issuesOf: (parse: (file: string) => unknown) => readonly { path: string; message: string }[],
+    files: readonly string[],
+    issuesOf: (reading: Registry, parse: (file: string) => unknown) => readonly { path: string; message: string }[],
   ): ContentIssue[] => {
     const origin = registry.contentOrigins.get(key)!;
-    let found: readonly { path: string; message: string }[];
-    try {
-      found = issuesOf((file) => JSON.parse(read(origin.source, file).toString('utf8')));
-    } catch (error) {
-      found = [{ path: '', message: `cannot read ${what}: ${error instanceof Error ? error.message : String(error)}` }];
-    }
+    // The reuse sees only registry reads, so what else decides the result names the computation: the row's file names,
+    // and the owning pack, which a selection without it cannot tell.
+    const id = JSON.stringify([ownerOf(origin.source) ?? null, origin.source, key, ...files]);
+    const found = reuse.run(registry, id, (reading) => {
+      try {
+        return issuesOf(reading, (file) => JSON.parse(read(origin.source, file).toString('utf8')));
+      } catch (error) {
+        return [
+          { path: '', message: `cannot read ${what}: ${error instanceof Error ? error.message : String(error)}` },
+        ];
+      }
+    });
     return found.map(({ path, message }) => ({ source: origin.source, path: origin.path + path, message }));
   };
 
 /** Each figure row's body and clips; the browser never reads them. */
-const figureFileIssues = (registry: Registry, read: DeclaredFileRead): ContentIssue[] =>
+export const figureFileIssues = (registry: Registry, files: DeclaredFiles, reuse: AuthoringReuse): ContentIssue[] =>
   [...registry.actorFigures.values()].flatMap(({ id, body, clips }) =>
-    rowFileIssues(registry, read)(`actorFigures:${id}`, 'figure files', (parse) =>
-      actorFigureFileIssues(registry, id, parse(body), parse(clips)),
+    rowFileIssues(registry, files, reuse)(`actorFigures:${id}`, 'figure files', [body, clips], (reading, parse) =>
+      actorFigureFileIssues(reading, id, parse(body), parse(clips)),
     ),
   );
 
 /** Each wield motions row's rig and clips. */
-const wieldFileIssues = (registry: Registry, read: DeclaredFileRead): ContentIssue[] =>
+const wieldFileIssues = (registry: Registry, files: DeclaredFiles, reuse: AuthoringReuse): ContentIssue[] =>
   [...registry.wieldMotions.values()].flatMap(({ id, rig, clips }) =>
-    rowFileIssues(registry, read)(`wieldMotions:${id}`, 'wield motion files', (parse) =>
+    rowFileIssues(registry, files, reuse)(`wieldMotions:${id}`, 'wield motion files', [rig, clips], (_, parse) =>
       wieldMotionFileIssues(parse(rig), parse(clips)),
     ),
   );
@@ -182,15 +234,16 @@ interface SelectionCheck {
   readonly write: (line: string) => void;
   /** Starts whose reports an earlier check wrote. */
   readonly described: ReadonlySet<string>;
-  /** Building fits the run's other selections computed, reused where this one reads alike. */
-  readonly fits: BuildingFits;
+  /** What the run's other selections read and computed. */
+  readonly shared: SharedChecks;
 }
 
 /** Every CLI rule over one pack selection and the named fragments. */
 const checkSelection = (
   root: string,
-  { packs, fragments, write, described, fits }: SelectionCheck,
+  { packs, fragments, write, described, shared }: SelectionCheck,
 ): SelectionReport => {
+  const { reuse, parsed, documents, models } = shared;
   const admitted = admitPacks(packs.map((pack) => ({ ...pack, source: join('src/product', pack.source) })));
   const base = admitted.sources.map(({ source }) => source);
   const isManifest = (f: string) => basename(f) === 'manifest.json';
@@ -237,7 +290,8 @@ const checkSelection = (
   const unreadable: string[] = [];
   const read = (source: string): unknown => {
     try {
-      return JSON.parse(readFileSync(resolve(root, source), 'utf8')) as unknown;
+      const path = resolve(root, source);
+      return once(documents, path, () => JSON.parse(readFileSync(path, 'utf8')));
     } catch (e) {
       unreadable.push(`FAIL  ${source}: ${e instanceof Error ? e.message : String(e)}`);
       return undefined;
@@ -250,21 +304,24 @@ const checkSelection = (
       sources.push({ source, data });
     }
   }
-  const { registry, issues, origins } = buildRegistry(sources);
+  const { registry, issues, origins } = buildRegistry(sources, { reuse, parsed });
   issues.unshift(...admitted.issues, ...packStartIssues(admitted.packs, registry));
   issues.push(...playableStartIssues(registry, admitted.packs, write, described));
   issues.push(
     ...requiredContentIssues(registry),
-    ...authoringIssues(registry, { fits }),
+    ...authoringIssues(registry, { reuse }),
     ...controlIssues(registry, origins, new Set(base)),
   );
   const catalogue = read(CATALOGUE);
   if (catalogue !== undefined) {
     issues.push(...bundledModCatalogueIssues(catalogue).map((message) => ({ source: CATALOGUE, path: '', message })));
   }
-  issues.push(...presentationAssetIssues(registry, packFile));
-  const declared = declaredFileReader(root, admitted.packs, packs);
-  issues.push(...figureFileIssues(registry, declared), ...wieldFileIssues(registry, declared));
+  issues.push(...presentationAssetIssues(registry, packFile, models));
+  const declared = {
+    read: declaredFileReader(root, admitted.packs, packs),
+    ownerOf: declaredFileOwner(root, admitted.packs),
+  };
+  issues.push(...figureFileIssues(registry, declared, reuse), ...wieldFileIssues(registry, declared, reuse));
   let assets = 0;
   for (const source of manifests) {
     const data = read(source);
@@ -340,18 +397,17 @@ export const validate = (
     return 1;
   }
   const listDefaults = named.length === 0 || named.some(isDefault);
-  // Every opt-in loads the defaults, so their building fits are walked once and reused wherever an opt-in reads alike.
-  const fits = buildingFits();
+  const shared = sharedChecks();
   const base = checkSelection(root, {
     packs: defaults!.packs,
     fragments,
     write: listDefaults ? write : () => undefined,
     described: new Set(),
-    fits,
+    shared,
   });
   const status = reportDefaults(base, listDefaults, write);
   const chosen = optIns.filter(({ optIn }) => named.includes(optIn!));
-  return checkOptIns(root, chosen, base, { fragments, write, fits }) > 0 ? 1 : status;
+  return checkOptIns(root, chosen, base, { fragments, write, shared }) > 0 ? 1 : status;
 };
 
 /** Lists the defaults' issues, or only notes their count when just opt-ins were named; returns the defaults' status. */
@@ -376,12 +432,12 @@ const checkOptIns = (
   root: string,
   optIns: readonly PackSelection[],
   defaults: SelectionReport,
-  { fragments, write, fits }: Pick<SelectionCheck, 'fragments' | 'write' | 'fits'>,
+  { fragments, write, shared }: Pick<SelectionCheck, 'fragments' | 'write' | 'shared'>,
 ): number => {
   const known = new Set(defaults.failures);
   let added = 0;
   for (const { optIn, packs } of optIns) {
-    const report = checkSelection(root, { packs, fragments, write, described: defaults.starts, fits });
+    const report = checkSelection(root, { packs, fragments, write, described: defaults.starts, shared });
     const own = report.failures.filter((line) => !known.has(line));
     for (const line of own) {
       write(line);
@@ -427,12 +483,12 @@ const validateEverySelection = async (args: readonly string[]): Promise<number> 
   }
   const count = Math.min(availableParallelism(), MAX_OPT_IN_SHARDS, ids.length);
   const size = Math.ceil(ids.length / count);
-  const shards = await Promise.all(
-    Array.from({ length: count }, (_, shard) =>
-      runShard([...args, ...ids.slice(shard * size, (shard + 1) * size).flatMap((id) => ['--pack', id])]),
-    ),
+  const running = Array.from({ length: count }, (_, shard) =>
+    runShard([...args, ...ids.slice(shard * size, (shard + 1) * size).flatMap((id) => ['--pack', id])]),
   );
+  // The defaults' own check runs here while the shards run, so it adds no wait after them.
   const status = validate(args);
+  const shards = await Promise.all(running);
   for (const { output } of shards) {
     process.stdout.write(output);
   }

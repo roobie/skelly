@@ -1,3 +1,4 @@
+import type { CarModel } from '@skelly/engine/vehicles';
 import {
   BufferAttribute,
   BufferGeometry,
@@ -7,22 +8,11 @@ import {
   type Scene,
   Vector3,
 } from 'three';
-import type { CarModel } from './carModel.ts';
+import { RAMP_CELL_FLOATS, rampTriangles, type TerrainPatch } from '../../vehicleMotion/terrainSurfaces.ts';
 import type { CarPose, SpikeWorld } from './spikeWorld.ts';
-import {
-  type HeightfieldPatch,
-  RAMP_CELL_FLOATS,
-  type RampPatch,
-  rampTriangles,
-  type SurfaceKind,
-  type TerrainPatch,
-  type VoxelPatch,
-} from './terrainSurfaces.ts';
 
 const CAR_COLOUR = 0xff_d0_30;
-const VOXEL_COLOUR = 0x30_d0_ff;
-const HEIGHTFIELD_COLOUR = 0xff_50_d0;
-const RAMP_COLOUR = 0x70_ff_40;
+const GROUND_COLOUR = 0x70_ff_40;
 
 /** Where lines are drawn above the surface they mark, so they do not sink into the terrain's own faces. */
 const LIFT_METRES = 0.02;
@@ -56,38 +46,8 @@ const toWorld = ({ position, rotation: q }: CarPose, local: readonly [number, nu
     .add(new Vector3(position.x, position.y, position.z))
     .toArray();
 
-const gridSegments = ({
-  heights,
-  rows,
-  columns,
-  spacingMetres: step,
-  originX,
-  originZ,
-}: HeightfieldPatch): number[] => {
-  const out: number[] = [];
-  const at = (column: number, row: number) => [
-    originX + column * step,
-    heights[column * (rows + 1) + row]! + LIFT_METRES,
-    originZ + row * step,
-  ];
-  for (let column = 0; column <= columns; column++) {
-    for (let row = 0; row <= rows; row++) {
-      if (column < columns) {
-        out.push(...at(column, row), ...at(column + 1, row));
-      }
-      if (row < rows) {
-        out.push(...at(column, row), ...at(column, row + 1));
-      }
-    }
-  }
-  return out;
-};
-
 /** The open top face of each voxel of `patch`; `present` holds every piece's cells, so a cell under another piece's is closed. */
-const openTopSegments = (
-  { cells, cellMetres: size }: VoxelPatch | RampPatch,
-  present: ReadonlySet<string>,
-): number[] => {
+const openTopSegments = ({ cells, cellMetres: size }: TerrainPatch, present: ReadonlySet<string>): number[] => {
   const out: number[] = [];
   for (let i = 0; i < cells.length; i += 3) {
     const [x, y, z] = [cells[i]!, cells[i + 1]!, cells[i + 2]!];
@@ -102,7 +62,7 @@ const openTopSegments = (
 };
 
 /** The sloped face of each ramp cell, its two triangles outlined above the surface like the voxel tops. */
-const rampSegments = (patch: RampPatch): number[] => {
+const rampSegments = (patch: TerrainPatch): number[] => {
   const out: number[] = [];
   for (let at = 0; at < patch.ramps.length; at += RAMP_CELL_FLOATS) {
     for (const triangle of rampTriangles(patch, at)) {
@@ -122,31 +82,18 @@ const rampSegments = (patch: RampPatch): number[] => {
 const cellsOf = (patches: readonly TerrainPatch[]): Set<string> => {
   const present = new Set<string>();
   for (const patch of patches) {
-    if (patch.kind !== 'heightfield') {
-      for (let i = 0; i < patch.cells.length; i += 3) {
-        present.add(`${patch.cells[i]},${patch.cells[i + 1]},${patch.cells[i + 2]}`);
-      }
+    for (let i = 0; i < patch.cells.length; i += 3) {
+      present.add(`${patch.cells[i]},${patch.cells[i + 1]},${patch.cells[i + 2]}`);
     }
   }
   return present;
 };
 
-/** The outlines of the patches' top surface: heightfield grid lines, the open top face of each voxel, and each ramp cell's slope. */
+/** The outlines of the patches' top surface: the open top face of each voxel, and each ramp cell's slope. */
 const patchSegments = (patches: readonly TerrainPatch[]): Float32Array => {
   const present = cellsOf(patches);
-  return Float32Array.from(
-    patches.flatMap((patch) => {
-      if (patch.kind === 'heightfield') {
-        return gridSegments(patch);
-      }
-      const tops = openTopSegments(patch, present);
-      return patch.kind === 'ramps' ? [...tops, ...rampSegments(patch)] : tops;
-    }),
-  );
+  return Float32Array.from(patches.flatMap((patch) => [...openTopSegments(patch, present), ...rampSegments(patch)]));
 };
-
-const colourOf = (kind: SurfaceKind) =>
-  ({ voxels: VOXEL_COLOUR, heightfield: HEIGHTFIELD_COLOUR, ramps: RAMP_COLOUR })[kind];
 
 const lines = (colour: number) => {
   const geometry = new BufferGeometry();
@@ -173,7 +120,7 @@ const setPositions = (object: LineSegments, positions: Float32Array): void => {
 /** The car's collider boxes and the terrain under it, drawn as lines in the game's scene. */
 export class SpikeWireframe {
   private readonly car = lines(CAR_COLOUR);
-  private readonly ground = lines(VOXEL_COLOUR);
+  private readonly ground = lines(GROUND_COLOUR);
   private drawn: SpikeWorld | undefined;
   private drawnRevision: number | undefined;
 
@@ -181,6 +128,7 @@ export class SpikeWireframe {
 
   constructor(scene: Scene) {
     this.scene = scene;
+    this.shown = false;
     scene.add(this.car, this.ground);
   }
 
@@ -202,7 +150,6 @@ export class SpikeWireframe {
       this.drawn = world;
       this.drawnRevision = world?.terrainRevision;
       setPositions(this.ground, world ? patchSegments(world.terrainPatches()) : new Float32Array());
-      (this.ground.material as LineBasicMaterial).color.set(world ? colourOf(world.surface) : VOXEL_COLOUR);
     }
     if (!(model && pose)) {
       setPositions(this.car, new Float32Array());

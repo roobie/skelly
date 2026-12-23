@@ -1,7 +1,7 @@
 // Step 1's in-memory boundary: immutable plain data rooted at a world, with its
 // one bound character nested underneath. Storage/version identity arrive later.
 
-import type { VocalNoise } from './actorSense.ts';
+import type { WorldNoise } from './actorSense.ts';
 import type { ActorSpawner } from './actorSpawns.ts';
 import type { ActorSystem, ActorSystemState } from './actorSystem.ts';
 import type { AimSnapshotState } from './aim.ts';
@@ -12,12 +12,15 @@ import type { SavedFire } from './fire.ts';
 import type { RustleClock } from './foliageRustle.ts';
 import { assertFoodExposure, foodMillisecondsAt } from './food.ts';
 import type { FootstepClock } from './footsteps.ts';
+import { type GlassPulse, validGlassOrigin } from './glassHearing.ts';
 import type { HandlingQueue, HandlingQueueState } from './handling.ts';
 import type { Inventory, InventoryState } from './inventory.ts';
 import type { LongActionState } from './longAction.ts';
+import { liveNoises } from './noise.ts';
 import type { PlayerCombat, PlayerCombatState } from './playerCombat.ts';
 import type { PlayerState } from './playerState.ts';
 import type { SavedRubble } from './rubble.ts';
+import { assertPartReferences } from './saveFormat.ts';
 import type { ScenarioRunState } from './scenarioRun.ts';
 import type { Simulation, SimulationState } from './sim.ts';
 import type { SimulationWorld } from './simulationTerrain.ts';
@@ -25,7 +28,8 @@ import type { SavedSitePower, SitePower } from './sitePower.ts';
 import { freezeSnapshot } from './snapshotData.ts';
 import type { SoundPickerState } from './soundPicker.ts';
 import type { SavedSupport } from './structureSupport.ts';
-import type { VehicleInstancesState } from './vehicleInstances.ts';
+import type { SavedVehiclesState, VehicleInstances } from './vehicleInstances.ts';
+import type { VehicleMotionState } from './vehicleMotionPort.ts';
 import type { SavedColumn } from './world.ts';
 
 export interface SaveSnapshot {
@@ -38,7 +42,9 @@ export interface SaveSnapshot {
     rubble: SavedRubble;
     support: SavedSupport;
     dug: SavedDug;
-    vehicles: VehicleInstancesState;
+    vehicles: SavedVehiclesState;
+    /** The one moving vehicle's motion; present only while one is moving. */
+    vehicleMotion?: VehicleMotionState;
     power?: SavedSitePower;
     actors: ActorSystemState;
     spawned: readonly string[];
@@ -63,8 +69,9 @@ export interface SaveSnapshot {
 }
 
 export interface PlayerAudioSnapshot {
-  vocalNoiseId: number;
-  vocalNoise: VocalNoise | null;
+  glassPulses: GlassPulse[];
+  noiseId: number;
+  noises: WorldNoise[];
   footstepClock: FootstepClock;
   airbornePeakY: number | null;
   rustleClock: { cells: readonly string[]; nextSimTimestamp: number };
@@ -72,6 +79,7 @@ export interface PlayerAudioSnapshot {
 }
 
 export interface SnapshotSessionInput {
+  vehicleMotion?: VehicleMotionState;
   worldId: string;
   power?: SitePower;
   characterId: string;
@@ -91,8 +99,9 @@ export interface SnapshotSessionInput {
   spawner: ActorSpawner;
   rolledColumns: ReadonlySet<string>;
   handling: HandlingQueue;
-  vocalNoiseId: number;
-  vocalNoise?: VocalNoise | undefined;
+  noiseId: number;
+  noises?: readonly WorldNoise[] | undefined;
+  glassPulses?: GlassPulse[];
   footstepClock: FootstepClock;
   airbornePeakY?: number | undefined;
   rustleClock: RustleClock;
@@ -106,6 +115,7 @@ export interface SnapshotSessionInput {
 export const snapshotSession = ({
   worldId,
   power,
+  vehicleMotion,
   characterId,
   scenarioRun,
   world,
@@ -122,8 +132,9 @@ export const snapshotSession = ({
   spawner,
   rolledColumns,
   handling,
-  vocalNoiseId,
-  vocalNoise,
+  noiseId,
+  glassPulses = [],
+  noises = [],
   footstepClock,
   airbornePeakY,
   rustleClock,
@@ -140,7 +151,7 @@ export const snapshotSession = ({
       throw new Error(`Snapshot contains dangling item UID ${uid}`);
     }
   }
-  return freezeSnapshot({
+  const snapshot: SaveSnapshot = {
     world: {
       id: worldId,
       ...(power ? { power: power.snapshot() } : {}),
@@ -150,7 +161,8 @@ export const snapshotSession = ({
       rubble: world.rubble.snapshotState() as SavedRubble,
       support: world.support.snapshotState() as SavedSupport,
       dug: world.dug.snapshotState() as SavedDug,
-      vehicles: inventory.vehicles.snapshotState(foodTimestamp) as VehicleInstancesState,
+      vehicles: inventory.vehicles.saveState(simulation.time, foodTimestamp) as SavedVehiclesState,
+      ...(vehicleMotion && { vehicleMotion: structuredClone(vehicleMotion) }),
       actors: actors.snapshotState(foodTimestamp) as ActorSystemState,
       spawned: [...spawner.snapshotState()],
       actorSpawnEligibility: spawner.snapshotEligibility(),
@@ -170,29 +182,31 @@ export const snapshotSession = ({
       quickbar: [...quickbar],
       handling: handling.snapshotCancelled() as HandlingQueueState,
       playerAudio: {
-        vocalNoiseId,
-        vocalNoise:
-          vocalNoise === undefined || simulation.time > vocalNoise.expiresAt
-            ? null
-            : {
-                id: vocalNoise.id,
-                pos: [...vocalNoise.pos],
-                radiusMetres: vocalNoise.radiusMetres,
-                expiresAt: vocalNoise.expiresAt,
-              },
+        glassPulses: structuredClone(glassPulses.filter((pulse) => pulse.expiresAt >= simulation.time)),
+        noiseId,
+        noises: structuredClone(liveNoises(noises, simulation.time)),
         footstepClock: structuredClone(footstepClock),
         airbornePeakY: airbornePeakY ?? null,
         rustleClock: { cells: [...rustleClock.cells].sort(), nextSimTimestamp: rustleClock.nextSimTimestamp },
         soundPicker: audio.snapshotState() as SoundPickerState,
       },
     },
-  });
+  };
+  // The save worker has no content to build left-out parts from, so what reads them is checked here.
+  assertLivePartReferences(snapshot, inventory.vehicles);
+  return freezeSnapshot(snapshot);
+};
+
+/** The checks that read vehicle parts, over a snapshot with what it leaves out taken from the builds it stands for. */
+export const assertLivePartReferences = (snapshot: SaveSnapshot, live: VehicleInstances): void => {
+  const vehicles = live.completed(snapshot.world.vehicles);
+  assertPartReferences({ ...snapshot, world: { ...snapshot.world, vehicles } });
 };
 
 export const restorePlayerAudioState = (state: PlayerAudioSnapshot): Readonly<PlayerAudioSnapshot> => {
   if (
-    !(state && Number.isSafeInteger(state.vocalNoiseId)) ||
-    state.vocalNoiseId < 0 ||
+    !(state && Number.isSafeInteger(state.noiseId)) ||
+    state.noiseId < 0 ||
     !state.soundPicker ||
     !Array.isArray(state.soundPicker.events) ||
     !state.footstepClock ||
@@ -212,32 +226,47 @@ export const restorePlayerAudioState = (state: PlayerAudioSnapshot): Readonly<Pl
   ) {
     throw new Error('Invalid player audio state');
   }
-  const noise = state.vocalNoise;
   if (
-    noise !== null &&
-    (!(noise && Number.isSafeInteger(noise.id)) ||
-      noise.id < 1 ||
-      noise.id > state.vocalNoiseId ||
-      !Array.isArray(noise.pos) ||
-      noise.pos.length !== 3 ||
-      noise.pos.some((value) => !Number.isFinite(value)) ||
-      !Number.isFinite(noise.radiusMetres) ||
-      noise.radiusMetres <= 0 ||
-      !Number.isFinite(noise.expiresAt))
+    !(
+      Array.isArray(state.glassPulses) &&
+      state.glassPulses.every(
+        (pulse, i, pulses) =>
+          validGlassOrigin(pulse) &&
+          Number.isSafeInteger(pulse.id) &&
+          pulse.id > (pulses[i - 1]?.id ?? 0) &&
+          pulse.id <= state.noiseId &&
+          Number.isFinite(pulse.radiusMetres) &&
+          pulse.radiusMetres > 0 &&
+          Number.isFinite(pulse.expiresAt),
+      )
+    )
   ) {
-    throw new Error('Invalid active vocal noise');
+    throw new Error('Invalid glass pulses');
+  }
+  if (
+    !(
+      Array.isArray(state.noises) &&
+      state.noises.every(
+        (noise, i, noises) =>
+          noise &&
+          Number.isSafeInteger(noise.id) &&
+          noise.id > (noises[i - 1]?.id ?? 0) &&
+          noise.id <= state.noiseId &&
+          Array.isArray(noise.pos) &&
+          noise.pos.length === 3 &&
+          noise.pos.every(Number.isFinite) &&
+          Number.isFinite(noise.radiusMetres) &&
+          noise.radiusMetres > 0 &&
+          Number.isFinite(noise.expiresAt),
+      )
+    )
+  ) {
+    throw new Error('Invalid active noises');
   }
   return freezeSnapshot({
-    vocalNoiseId: state.vocalNoiseId,
-    vocalNoise:
-      noise === null
-        ? null
-        : {
-            id: noise.id,
-            pos: [...noise.pos],
-            radiusMetres: noise.radiusMetres,
-            expiresAt: noise.expiresAt,
-          },
+    glassPulses: structuredClone(state.glassPulses),
+    noiseId: state.noiseId,
+    noises: structuredClone(state.noises),
     footstepClock: { ...state.footstepClock },
     airbornePeakY: state.airbornePeakY,
     rustleClock: { cells: [...state.rustleClock.cells], nextSimTimestamp: state.rustleClock.nextSimTimestamp },

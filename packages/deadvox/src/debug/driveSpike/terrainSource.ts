@@ -1,6 +1,6 @@
 import { CHUNK, toChunk, toLocal, type Vec3 } from '@skelly/engine/world';
 import type { DebugHooks } from '@skelly/presentation/debug';
-import type { BlockWindow, TerrainSource } from './terrainSurfaces.ts';
+import type { BlockWindow, TerrainSource } from '../../vehicleMotion/terrainSurfaces.ts';
 
 type SourceEngine = Pick<DebugHooks['engine'], 'world' | 'registry'> & {
   readonly config: Pick<DebugHooks['engine']['config'], 'scale'>;

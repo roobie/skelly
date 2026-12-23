@@ -3,7 +3,8 @@ read_if:
   - you add a composed-site ask, anchor, landscape cover or population mechanism
   - you change how a composed site draws its relief or water, or levels a building on it
   - you change how a fill ask claims cells, draws buildings, skips a crowded cell or stands occupants
-  - you add or change a compound ask, or how a large site's plan takes its cell
+  - you add or change a compound ask, how a large site's plan takes its cell or where a start stands in it
+  - you make an ask present on some seeds only, or name an ask from somewhere that needs it to stand
   - you change what happens when a place ask cannot be placed
   - you add or change a link that joins two asks with a road
   - you change how a roads ask routes a site's road network, or where a road may run
@@ -31,7 +32,7 @@ can express limits composition, and that limit is a growth path rather than a wa
 Incremental composition tolerates imperfect seeds because redundant affordances are
 cheaper to retune than per-seed correctness certificates. Where a scenario guarantees a
 supply, its source count is the hard rule; distance curves express preferences, which the
-engine samples without knowing what any band of them means. A scenario may leave a supply unguaranteed, as Holdout leaves building materials; see
+engine samples without knowing what any band of them means. A scenario may leave every supply unguaranteed, as Holdout does; see
 `packages/deadvox/docs/holdout.md`, "Supplies and progression". Do not introduce distance
 bands or route certificates as admission gates. See `packages/engine/src/core/composeLayout.ts`,
 `guaranteeIssues` and `composedSiteIssues`.
@@ -165,8 +166,8 @@ Each child is its own layout building at a literal spot on the plan, so each kee
 lot: a fence panel or a hall levels only its own ground, where one assembly of the whole plan would be
 one flat pad a cell wide that no cell of a relief could level. A child names its building as a place
 ask does, a template, an assembly with a style or a pool, and is admitted as a place ask's building
-is. A child is a building to walk into, a stretch of perimeter or a gate, so the review map lists
-the first and draws the others as the compound's outline.
+is. A child is a building to walk into, a stretch of perimeter, a gate or ground laid in the open, so the
+review map lists only the first and draws the perimeter and gates as the compound's outline.
 
 The plan takes a whole cell that no earlier reservation reaches into, centred in it, in a seeded
 quarter turn, and its cell is drawn by a distance curve as a fill row's cells are. Taking whole cells
@@ -193,11 +194,11 @@ A compound's ways in are the road ports of its gate children, because a road joi
 docks on a port, as a link docks on a place ask's gate: authoring each gate once on its piece
 makes one value serve the road, the start and the review map, where a gate listed on the compound
 would be a second copy of the opening that could drift from the fence. A gate child is therefore an
-assembly, since only a kit piece carries ports. The compound records each gate where its child stands
-turned, so the review map draws it and a start may stand at one: a compound with a gate may be the
-start ask, and the player stands just outside its first gate's mouth facing in, by the same rule
-that stands a start at a link's gate facing out. See `packages/engine/src/core/composeLayout.ts`,
-`compoundStartPlayer` and `gatePlayer`, and `packages/engine/src/core/composeCompound.ts`,
+assembly, since only a kit piece carries ports. A compound start still needs a way in even when a
+look skips the walk from the gate by naming a child entrance. The entrance belongs to the building,
+not the plan: a fixed world point would miss it when either the building or the compound turns.
+See `packages/engine/src/core/composeLayout.ts`, `compoundStartPlayer` and `entrancePlayer`, and
+`packages/engine/src/core/composeCompound.ts`,
 `opensOutOfPlan`.
 
 The plan is owned ground: the layout carries it as a yard, and no tree grows there, since a compound's
@@ -205,6 +206,23 @@ open ground is its parade square and its vehicle park, not woodland. See
 `packages/engine/src/core/schema/layouts.ts`, `SiteLayoutSchema`, `yards`. Its occupants stand
 anywhere on that open ground between its children; markers in the children's own buildings stay the
 way to put occupants inside.
+
+## Occasional compounds
+
+A compound ask may carry a chance, so that the seed decides whether the run has it at all. The land a player learns
+then holds some landmarks always and others only sometimes. An ask the seed does not draw places nothing and reserves
+nothing, so its cell goes to the fill like any other, and the composition records it as absent. Each ask draws from a
+stream of its own, so adding, removing or reordering asks never changes which others a seed has. A drawn compound is
+asked for like any other: land that cannot take it refuses the site, as "Refused asks" says. Absence is therefore never
+how a failure looks, and the review map and its sweep list the two apart.
+
+Whatever needs a compound to stand may not name one with a chance: validation refuses it as the start and as the
+target of a start's switch. A road join may name one, because a join reaches only what was placed. A place ask has no
+chance, because it is the start, a unique landmark or a guaranteed supply. A look that reviews an occasional site takes
+the chance off, so it shows the site on every seed. See
+`packages/engine/src/core/schema/scenarios.ts`, `CompoundAskSchema`,
+`packages/engine/src/core/composeLayout.ts`, `compoundDrawn` and `compoundTargetIssues`, and
+`mods/skelly.deadvox.scenario.holdout/holdout-looks.ts`, `alwaysThere`.
 
 ## Road networks
 

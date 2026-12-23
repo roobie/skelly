@@ -36,6 +36,8 @@ interface BenchSceneRenderStats {
 
 export interface BenchDrawOptions {
   readonly post: boolean;
+  /** The post chain's scene render scale, set as a player's choice is; absent keeps the content's. */
+  readonly renderScale?: number;
   readonly skyAngle: number;
   readonly reportSceneRender?: (stats: BenchSceneRenderStats) => void;
 }
@@ -59,6 +61,9 @@ export const benchDraw = (engine: RenderedEngine, options: BenchDrawOptions): ((
   }
   applyLook(renderer, engine.meshes, BENCH_LOOK);
   mood.restore(BENCH_MOOD);
+  if (options.renderScale !== undefined) {
+    mood.setRenderScale(options.renderScale);
+  }
   shadows.restore(defaultShadows(graphicsTuningOf(engine.registry).sunShadow));
   const dayCycle = requireDayCycle(engine.registry);
   const sky = skyInWeather(skyAt(options.skyAngle, dayCycle), dayCycle.weather.defaults, dayCycle.weather);

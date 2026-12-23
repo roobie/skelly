@@ -7,15 +7,15 @@ import { availableParallelism, loadavg } from 'node:os';
 import process from 'node:process';
 import { percentile } from '@skelly/engine/math';
 import { countText, decimalText, hundredthsText } from '@skelly/engine/text';
-import type { Stance } from '@skelly/engine/vehicles';
+import { axlesOf, IDLE_INPUT, type Stance, type WheelPose } from '@skelly/engine/vehicles';
 import { Vector3 } from 'three';
 import { beforeAll, expect, it } from 'vitest';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
-import { CONTACT_MODELS } from '../src/debug/driveSpike/contactModels.ts';
-import { IDLE_INPUT, PARKED_INPUT, type WheelPose } from '../src/debug/driveSpike/driveInput.ts';
-import { type CarPose, SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
-import type { SurfaceKind } from '../src/debug/driveSpike/terrainSurfaces.ts';
-import { axlesOf, GRAVITY } from '../src/debug/driveSpike/vehicleFrame.ts';
+import { PARKED_INPUT } from '../src/debug/driveSpike/driveInput.ts';
+import { type CarPose, SpikeWorld } from '../src/debug/driveSpike/spikeWorld.ts';
+import { STEP_SECONDS } from '../src/vehicleMotion/contactModel.ts';
+import { CONTACT_MODELS } from '../src/vehicleMotion/contactModels.ts';
+
 import { forwardOf, RideLog, rightOf, upOf } from './driveSpikeRide.ts';
 import { stanceOfCar } from './driveSpikeRollover.ts';
 import {
@@ -23,6 +23,7 @@ import {
   cruise,
   driveSpikeRegistry,
   FLAT,
+  GRAVITY,
   GROUND_BLOCK,
   type Ground,
   type ParkedCar,
@@ -35,8 +36,6 @@ import { sweepGroup } from './sweeps.ts';
 const BLOCK = scale.blockSize;
 const DEGREES = 180 / Math.PI;
 const LIFT_METRES = 0.2;
-/** The shipped ground surface, whose ramps ease a one-block rise where the block has a ramp length. */
-const SURFACE: SurfaceKind = 'ramps';
 const CONTACT = CONTACT_MODELS.raycast;
 /** The tail of a run is read this long after the manoeuvre, so a car that rolls over late still shows. */
 const AFTERMATH_STEPS = Math.ceil(3 / STEP_SECONDS);
@@ -62,7 +61,7 @@ const carOf = (cars: ReadonlyMap<string, ParkedCar>, blueprint: string): ParkedC
 
 /** A car set `runUpMetres` before z = 0 at lateral offset `x`, facing +z. */
 const spikeFor = (car: ParkedCar, ground: Ground, x: number, runUpMetres: number): SpikeWorld => {
-  const spike = new SpikeWorld({ api, source: sourceOf(ground), surface: SURFACE });
+  const spike = new SpikeWorld({ api, source: sourceOf(ground), gravity: GRAVITY });
   spike.addCar(car.model, { position: [x, car.placement.position[1], -runUpMetres], yaw: 0 }, LIFT_METRES, CONTACT);
   return spike;
 };
@@ -153,7 +152,7 @@ sweepGroup('crossed ground probe', () => {
   it('reports which axles hang and what each wheel carries on diagonally rising ground, over a set of approach offsets', () => {
     const cars = carsByBlueprint();
     const report = [
-      `Cells of ${CROSS_CELL_BLOCKS * BLOCK} m alternate sides one block up, driven at ${CROSS_SPEED} m/s on ${SURFACE}`,
+      `Cells of ${CROSS_CELL_BLOCKS * BLOCK} m alternate sides one block up, driven at ${CROSS_SPEED} m/s on ramps`,
       '| Build | Offset m | End | Most wheels off at once | Steps an axle had a wheel off, front first | Steps an axle hung wholly | Per wheel |',
       '|---|---|---|---|---|---|---|',
     ];
@@ -532,7 +531,7 @@ sweepGroup('overturn at speed probe', () => {
       groupReport('Loads on the roof: a top-heavy stress case, apart from the others', pairs.filter(onTheRoof)),
     ];
     const report = [
-      `Target ${FAST_SPEED} m/s on ${SURFACE}; tilt is the most the body's up axis leant from upright, roll the steepest ` +
+      `Target ${FAST_SPEED} m/s on ramps; tilt is the most the body's up axis leant from upright, roll the steepest ` +
         `side lean. Peak lateral g is the hardest turn over ${LATERAL_WINDOW_STEPS} steps on at least half the wheels ` +
         'before the body first leant past its tip angle. Airborne is ' +
         'the share of steps before the tip with no wheel down, wheels off the share of wheel-steps off the ground. An ' +
@@ -586,7 +585,7 @@ sweepGroup('braking probe', () => {
     const pairs = loadedPairs(carsByBlueprint());
     expect(pairs.length, 'a build with a loaded twin').toBeGreaterThan(0);
     const report = [
-      `Full throttle to each speed on flat ${SURFACE}, then the pedal down to rest. Brakes is the force the parts' brakes ` +
+      `Full throttle to each speed on flat ramps, then the pedal down to rest. Brakes is the force the parts' brakes ` +
         "hold at the rims as a share of the build's weight; each stop gives the speed it began at, its length and its " +
         'mean deceleration.',
       `| Build | Mass kg | Brakes g | ${BRAKE_SPEEDS.map((speed) => `From ${speed} m/s | Metres | Mean g`).join(' | ')} |`,
@@ -650,7 +649,7 @@ const stepCost = (car: ParkedCar) => {
 
 /** The same, for a parked car beside `street` once the street has settled and slept. */
 const streetCost = (car: ParkedCar, street: readonly ParkedCar[]) => {
-  const spike = new SpikeWorld({ api, source: sourceOf(FLAT), surface: SURFACE, reach: STREET_REACH });
+  const spike = new SpikeWorld({ api, source: sourceOf(FLAT), gravity: GRAVITY, reach: STREET_REACH });
   const [, ground] = car.placement.position;
   spike.addCar(car.model, { position: [0, ground, 0], yaw: 0 }, LIFT_METRES, CONTACT);
   for (const [index, build] of street.entries()) {

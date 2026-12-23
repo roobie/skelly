@@ -7,7 +7,9 @@
 import { type Blow, strengthPast } from './blow.ts';
 import { claimed } from './capabilities.ts';
 import { ChangeJournal } from './changeJournal.ts';
+import { ChunkOccupancy } from './chunkOccupancy.ts';
 import { boxColumns, ColumnIndex, envelopeColumns } from './columnIndex.ts';
+import { chargerCells } from './consumable.ts';
 import type { FurnitureDef, Registry } from './content.ts';
 import { CHUNK, type Vec3 } from './coords.ts';
 import { coreMessage, coreRefusal, type Refusal } from './coreText.ts';
@@ -37,6 +39,7 @@ import {
 } from './items.ts';
 import { type Pose, rotatedSize, rotationOf, type Tip } from './orientation.ts';
 import { type Body, bodyOverlapsBlock } from './physics.ts';
+import type { WorldBox } from './powerInstruments.ts';
 import { BLOCK_SIZE } from './scale.ts';
 import type { BoardingDef, DoorLockDef, InventoryTuningDef, PartBlueprintDef } from './schema.ts';
 import { shapeBlocks } from './shapeSolid.ts';
@@ -338,6 +341,7 @@ export const boardingFits = (def: FurnitureDef, boarding: BoardingDef): boolean 
   boarding.fits === 'door' ? boardableDoor(def) : def.window !== undefined;
 
 const key = (x: number, y: number, z: number) => `${x},${y},${z}`;
+const cellOf = (cell: string): Vec3 => cell.split(',').map(Number) as Vec3;
 /** The columns a piece's cells reach into. */
 const pieceColumns = ({ pos, size }: Pick<BlockEntity, 'pos' | 'size'>) =>
   envelopeColumns({ x0: pos[0], z0: pos[2], x1: pos[0] + size[0], z1: pos[2] + size[2] });
@@ -443,6 +447,8 @@ export class BlockEntities {
   private readonly cells = new Map<string, BlockEntity>();
   /** Doorway cells, kept apart so a piece can stand in an open door's cells while the door stays there. */
   private readonly doorways = new Map<string, BlockEntity>();
+  /** Derived, never saved: where `cells` and `doorways` hold anything, so a lookup elsewhere skips their key. */
+  private readonly occupied = new ChunkOccupancy();
   private readonly masks = new WeakMap<FurnitureDef, ReadonlySet<string>>();
   private readonly boxes = new WeakMap<BlockEntity, { pose: string; boxes: readonly BlockingBox[] }>();
   /**
@@ -459,8 +465,12 @@ export class BlockEntities {
   private held: BlockEntity | undefined;
   private nextUid = 1;
   private worldSeed: number | undefined;
+  private swing: number | undefined;
+  /** Derived, never saved: a window's boxes as of the `version` that drew them. */
+  private readonly windowSolids = new WeakMap<BlockEntity, { version: number; boxes: readonly WorldBox[] }>();
   private windowLightAt = -1;
   private readonly windowLightCells = new Set<string>();
+  private readonly windowLightOccupied = new ChunkOccupancy();
   /** Derived, never saved: the standing windows under each world column, so `windowNear` need not scan cells. */
   private windowIndexAt = -1;
   private windowColumns = new ColumnIndex<BlockEntity>([], pieceColumns);
@@ -643,14 +653,15 @@ export class BlockEntities {
     this.byOrigin.clear();
     this.cells.clear();
     this.doorways.clear();
+    this.occupied.clear();
     for (const [origin, entity] of restored.byOrigin) {
       this.byOrigin.set(origin, entity);
     }
     for (const [cell, entity] of restored.cells) {
-      this.cells.set(cell, entity);
+      this.hold(this.cells, cell, entity);
     }
     for (const [cell, entity] of restored.doorways) {
-      this.doorways.set(cell, entity);
+      this.hold(this.doorways, cell, entity);
     }
     this.reindex();
     this.nextUid = restored.nextUid;
@@ -982,7 +993,7 @@ export class BlockEntities {
       grid.length !== 1 ||
       grid[0]!.item.uid !== charging.batteryUid ||
       grid[0]!.item.count !== 1 ||
-      !spec.batteries.includes(grid[0]!.item.type) ||
+      !chargerCells(this.registry.furniture.get(entity.type)!).includes(grid[0]!.item.type) ||
       !Number.isSafeInteger(charging.atGameMilliseconds) ||
       charging.atGameMilliseconds < 0 ||
       entity.carried
@@ -1128,12 +1139,21 @@ export class BlockEntities {
     for (const pos of placementCells(entity)) {
       const cell = key(...pos);
       if (filled) {
-        cells.set(cell, entity);
+        this.hold(cells, cell, entity);
       } else if (cells.get(cell) === entity) {
         cells.delete(cell);
+        this.occupied.remove(...pos);
       }
     }
     this.index(entity, filled);
+  }
+
+  /** Stores an entity under a cell of `cells` or `doorways`, keeping `occupied` to what the two hold. */
+  private hold(stored: Map<string, BlockEntity>, cell: string, entity: BlockEntity): void {
+    if (!stored.has(cell)) {
+      this.occupied.add(...cellOf(cell));
+    }
+    stored.set(cell, entity);
   }
 
   /**
@@ -1352,6 +1372,10 @@ export class BlockEntities {
   }
 
   isSolid(x: number, y: number, z: number): boolean {
+    return this.occupied.mayHold(x, y, z) && this.solidInCell(x, y, z);
+  }
+
+  private solidInCell(x: number, y: number, z: number): boolean {
     const cell = key(x, y, z);
     const opening = this.doorways.get(cell);
     const entity = this.cells.get(cell) ?? opening;
@@ -1447,13 +1471,84 @@ export class BlockEntities {
     const width = entity.size[alongX ? 0 : 2];
     const rim = spec.frameWidthBlocks + (state.open ? 0 : spec.sashWidthBlocks);
     return (
-      this.boardedUp(entity) ||
-      across < rim ||
-      across + 1 > width - rim ||
-      up < rim ||
-      up + 1 > entity.size[1] - rim ||
-      (!state.open && state.pane === 'intact')
+      this.windowShut(entity) || across < rim || across + 1 > width - rim || up < rim || up + 1 > entity.size[1] - rim
     );
+  }
+
+  /** Whether nothing passes a window's aperture: boards cover it, or its sash is closed over an unbroken pane. */
+  private windowShut(entity: BlockEntity): boolean {
+    return this.boardedUp(entity) || (entity.window?.open === false && entity.window.pane === 'intact');
+  }
+
+  /**
+   * Whether a cell lies in a window whose aperture is not shut. `isSolid` still counts the frame's whole cells for
+   * bodies, which `apertureShapes` measure against the real frame; a line or a point is stopped by that frame's own
+   * boxes (`windowBoxesIn`), not by the cells around them.
+   */
+  windowOpenAt(x: number, y: number, z: number): boolean {
+    const entity = this.doorways.get(key(x, y, z));
+    return entity?.window !== undefined && !this.windowShut(entity);
+  }
+
+  /**
+   * The boxes, in blocks, that a window not shut fills where it is drawn: its frame, its sash and a swung pane, which
+   * reaches out of the window's own cells. A shut window is solid whole cells instead (`isSolid`), and a curtain stops
+   * sight and light, never a body or a shot. A turned box is bounded by its axis-aligned envelope.
+   */
+  windowBoxesIn(low: Readonly<Vec3>, high: Readonly<Vec3>): readonly WorldBox[] {
+    if (this.windowIndexAt !== this.standing) {
+      this.rebuildWindowColumns();
+    }
+    const found: WorldBox[] = [];
+    const reach = this.windowReach();
+    const grown = (point: Readonly<Vec3>, by: number) => point.map((value) => value + by) as Vec3;
+    for (const entity of this.windowColumns.across(boxColumns(grown(low, -reach), grown(high, reach), CHUNK))) {
+      for (const box of this.windowSolidBoxes(entity)) {
+        if (box.min.every((value, axis) => value < high[axis]! && box.max[axis]! > low[axis]!)) {
+          found.push(box);
+        }
+      }
+    }
+    return found;
+  }
+
+  /** The furthest, in blocks, that any window's swung pane reaches past its own cells. */
+  private windowReach(): number {
+    this.swing ??= Math.max(0, ...[...this.registry.furniture.values()].flatMap((def) => (def.window ? def.size : [])));
+    return this.swing;
+  }
+
+  private windowSolidBoxes(entity: BlockEntity): readonly WorldBox[] {
+    if (this.windowShut(entity)) {
+      return [];
+    }
+    const cached = this.windowSolids.get(entity);
+    if (cached?.version === this.version) {
+      return cached.boxes;
+    }
+    const definition = this.defOf(entity);
+    const boxes = windowParts(entity, definition, 1, this.boardingOf(entity))
+      .filter(({ kind }) => kind !== 'curtain')
+      .map(({ box }): WorldBox => {
+        const c = Math.cos(box.rotationY);
+        const s = Math.sin(box.rotationY);
+        const center: Vec3 = [
+          box.pivot[0] + c * box.center[0] + s * box.center[2],
+          box.pivot[1] + box.center[1],
+          box.pivot[2] - s * box.center[0] + c * box.center[2],
+        ];
+        const half: Vec3 = [
+          (Math.abs(c) * box.size[0] + Math.abs(s) * box.size[2]) / 2,
+          box.size[1] / 2,
+          (Math.abs(s) * box.size[0] + Math.abs(c) * box.size[2]) / 2,
+        ];
+        return {
+          min: center.map((value, axis) => value - half[axis]!) as Vec3,
+          max: center.map((value, axis) => value + half[axis]!) as Vec3,
+        };
+      });
+    this.windowSolids.set(entity, { version: this.version, boxes });
+    return boxes;
   }
 
   private nonWindowBlocks(entity: BlockEntity | undefined): boolean {
@@ -1461,18 +1556,33 @@ export class BlockEntities {
   }
 
   obstructs(x: number, y: number, z: number, _channel: 'sight' | 'light'): boolean {
-    const cell = key(x, y, z);
     if (this.windowLightAt !== this.standing) {
-      this.windowLightCells.clear();
-      for (const entity of this.all) {
-        if (entity.window) {
-          for (const { pos } of this.lightBlockingBoxes(entity)) {
-            this.windowLightCells.add(key(...pos));
+      this.rebuildWindowLight();
+    }
+    return (
+      (this.windowLightOccupied.mayHold(x, y, z) || this.occupied.mayHold(x, y, z)) && this.obstructsInCell(x, y, z)
+    );
+  }
+
+  private rebuildWindowLight(): void {
+    this.windowLightCells.clear();
+    this.windowLightOccupied.clear();
+    for (const entity of this.all) {
+      if (entity.window) {
+        for (const { pos } of this.lightBlockingBoxes(entity)) {
+          const cell = key(...pos);
+          if (!this.windowLightCells.has(cell)) {
+            this.windowLightCells.add(cell);
+            this.windowLightOccupied.add(...pos);
           }
         }
       }
-      this.windowLightAt = this.standing;
     }
+    this.windowLightAt = this.standing;
+  }
+
+  private obstructsInCell(x: number, y: number, z: number): boolean {
+    const cell = key(x, y, z);
     if (this.windowLightCells.has(cell)) {
       return true;
     }

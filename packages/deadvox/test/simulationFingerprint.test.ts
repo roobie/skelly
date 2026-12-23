@@ -79,9 +79,16 @@ const NON_RUNTIME_SOURCE_RULES: Record<string, string> = {
   'engine/core/massProperties.ts':
     'Voxel mass and bounds of built bodies for ragdolls and severed parts; no simulation module imports it.',
   'engine/core/actorClips.ts': 'Baked clip composer that no runtime module imports; its tests read it over a fixture.',
+  'engine/core/stockProjection.ts':
+    'Review-map stock projection that no runtime module imports; the map and its tests read it.',
+  'engine/core/vehicleResistance.ts':
+    'Air and rolling resistance for the contact models, which only the drive spike drives; no simulation module imports it.',
   'engine/core/vehicleWheel.ts': 'Wheel spin step read only by the drive spike; no simulation module imports it.',
   'engine/core/vehicleTyres.ts': 'Tyre force law read only by the drive spike; no simulation module imports it.',
-  'engine/core/vehicleBrakes.ts': 'Part brakes read only by the drive spike; no simulation module imports it.',
+  'engine/core/vehicleFrame.ts':
+    'Axle grouping and wheelbase read only by the drive spike; no simulation module imports it.',
+  'engine/game/driverExitKey.ts':
+    'Live-input tap-or-hold of the exit key; the spike applies the door or exit it triggers, not the press.',
   'engine/core/vehicleSteering.ts': 'Steering geometry read only by the drive spike; no simulation module imports it.',
   'engine/core/vehicleWeight.ts': 'Wheel load shares read only by the drive spike; no simulation module imports it.',
   'engine/core/vehicleTraction.ts':
@@ -100,6 +107,7 @@ const NON_RUNTIME_SOURCE_RULES: Record<string, string> = {
     'Presentation-only hand-pose projection; it does not alter simulation or save identity.',
   'engine/core/percentile.ts': 'Timing summary for the debug frame readout and the benchmark, not game runtime.',
   'engine/core/playerState.ts': 'Type-only contract; the imported interface erases from runtime code.',
+  'engine/core/vehicleMotionPort.ts': 'Type-only contract; the imported interfaces erase from runtime code.',
   'engine/game/debugNoclipStep.ts': 'Type-only contract; the imported interface erases from runtime code.',
   'engine/game/mesherProtocol.ts': 'Type-only mesher messages; the imported types erase from runtime code.',
   'engine/game/storageContract.ts':
@@ -217,6 +225,20 @@ describe('simulation source fingerprint', () => {
     const mutation = await mutateSimulationSource(host, path);
     expect(mutation.included).toBe(true);
     expect(mutation.value).not.toBe(await actualSimulationFingerprint());
+  });
+
+  it('fingerprints the vehicle physics the motion owner is given', async () => {
+    const host = await actualSimulationHost();
+    const original = await actualSimulationFingerprint();
+    // The solver's port, and what hands it the ground it reads.
+    const paths = ['rapierPort', 'terrainSource', 'vehiclePhysics'];
+    const mutations = await Promise.all(
+      paths.map((path) => mutateSimulationSource(host, `src/vehicleMotion/${path}.ts`)),
+    );
+    expect(mutations.map(({ included }) => included)).toEqual(paths.map(() => true));
+    for (const { value } of mutations) {
+      expect(value).not.toBe(original);
+    }
   });
 
   it('keeps excluded runtime edges and presentation libraries out of the actual Vite-resolved graph', async () => {

@@ -1,5 +1,6 @@
 import { type Motion, type MotionStage, posePoint, sweptDegrees } from '@skelly/motion/motion';
 import type { ModelBox } from '@skelly/thing-core/schema';
+import { sinCosOf } from './exactTrig.ts';
 
 /** A point in metres, read-only as thing-core poses it. */
 type Vec3 = readonly [number, number, number];
@@ -27,6 +28,35 @@ export interface RigidPose {
 
 export const IDENTITY_POSE: RigidPose = { rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], translation: [0, 0, 0] };
 
+/** Whether two poses are the same to the bit, so anything posed by one is what the other would give. */
+export const samePose = (a: RigidPose, b: RigidPose): boolean =>
+  a === b ||
+  (a.rotation.every((value, at) => Object.is(value, b.rotation[at])) &&
+    a.translation.every((value, at) => Object.is(value, b.translation[at])));
+
+/** `pose` in arrays of its own, so whoever keeps it shares nothing with whoever gave it. */
+export const copyPose = ({ rotation, translation }: RigidPose): RigidPose => ({
+  rotation: [...rotation],
+  translation: [...translation],
+});
+
+/** How far a rotation may be from orthonormal and still be one: well above composing's rounding, far below sight. */
+const RIGID_TOLERANCE = 1e-6;
+
+/** Whether `pose` is finite and moves a shape without stretching, shearing or mirroring it. */
+export const isRigidPose = ({ rotation: r, translation }: RigidPose): boolean => {
+  if (r.length !== 9 || translation.length !== 3 || ![...r, ...translation].every(Number.isFinite)) {
+    return false;
+  }
+  const rows = [0, 1, 2].map((row) => r.slice(row * 3, row * 3 + 3));
+  const orthonormal = rows.every((a, i) =>
+    rows.every((b, j) => Math.abs(a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]! - Number(i === j)) <= RIGID_TOLERANCE),
+  );
+  const determinant =
+    r[0] * (r[4] * r[8] - r[5] * r[7]) - r[1] * (r[3] * r[8] - r[5] * r[6]) + r[2] * (r[3] * r[7] - r[4] * r[6]);
+  return orthonormal && determinant > 0;
+};
+
 export const applyPose = ({ rotation: r, translation: t }: RigidPose, [x, y, z]: Vec3): Vec3 => [
   r[0] * x + r[1] * y + r[2] * z + t[0],
   r[3] * x + r[4] * y + r[5] * z + t[1],
@@ -53,6 +83,68 @@ export const invertPose = ({ rotation: r, translation: t }: RigidPose): RigidPos
   const rotation: RigidPose['rotation'] = [r[0], r[3], r[6], r[1], r[4], r[7], r[2], r[5], r[8]];
   const back = applyPose({ rotation, translation: [0, 0, 0] }, t);
   return { rotation, translation: [-back[0], -back[1], -back[2]] };
+};
+
+/** Where a build is placed, in world metres, and its turn about up. */
+export interface ParkedPlacement {
+  readonly position: Vec3;
+  readonly yaw: number;
+}
+
+/** A moving body's place and turn, in world metres, as a physics body states them. */
+export interface BodyPose {
+  readonly position: { readonly x: number; readonly y: number; readonly z: number };
+  readonly rotation: { readonly x: number; readonly y: number; readonly z: number; readonly w: number };
+}
+
+/**
+ * The simulation claims cells and picks by these poses, so they are built from arithmetic every engine rounds alike
+ * and never from a drawing's trigonometry; see `packages/deadvox/docs/decisions/0008-deterministic-world.md`,
+ * "Decision".
+ */
+const parkedPose = ({ position, yaw }: ParkedPlacement): RigidPose => {
+  const { sin, cos } = sinCosOf(yaw);
+  return { rotation: [cos, 0, sin, 0, 1, 0, -sin, 0, cos], translation: position };
+};
+
+const bodyMove = ({ position, rotation: { x, y, z, w } }: BodyPose): RigidPose => ({
+  rotation: [
+    1 - 2 * (y * y + z * z),
+    2 * (x * y - z * w),
+    2 * (x * z + y * w),
+    2 * (x * y + z * w),
+    1 - 2 * (x * x + z * z),
+    2 * (y * z - x * w),
+    2 * (x * z - y * w),
+    2 * (y * z + x * w),
+    1 - 2 * (x * x + y * y),
+  ],
+  translation: [position.x, position.y, position.z],
+});
+
+/** The move from where a build is parked to `body`, as the simulation carries the build. */
+export const carriedPose = (parked: ParkedPlacement, body: BodyPose): RigidPose =>
+  composePoses(bodyMove(body), invertPose(parkedPose(parked)));
+
+/** The body pose that carries a build parked at `parked` by `carried`: the undoing of `carriedPose`. */
+export const bodyPoseOf = (parked: ParkedPlacement, carried: RigidPose): BodyPose => {
+  const {
+    rotation: [m00, m01, m02, m10, m11, m12, m20, m21, m22],
+    translation: [x, y, z],
+  } = composePoses(carried, parkedPose(parked));
+  // Worked from the largest of the four, so no part is divided by one near zero.
+  const squared = [1 + m00 - m11 - m22, 1 - m00 + m11 - m22, 1 - m00 - m11 + m22, 1 + m00 + m11 + m22];
+  const largest = squared.indexOf(Math.max(...squared));
+  const root = Math.sqrt(squared[largest]!) * 2;
+  const quarter = root / 4;
+  const rows = [
+    [quarter, (m01 + m10) / root, (m02 + m20) / root, (m21 - m12) / root],
+    [(m01 + m10) / root, quarter, (m12 + m21) / root, (m02 - m20) / root],
+    [(m02 + m20) / root, (m12 + m21) / root, quarter, (m10 - m01) / root],
+    [(m21 - m12) / root, (m02 - m20) / root, (m10 - m01) / root, quarter],
+  ];
+  const [qx, qy, qz, qw] = rows[largest] as [number, number, number, number];
+  return { position: { x, y, z }, rotation: { x: qx, y: qy, z: qz, w: qw } };
 };
 
 /**

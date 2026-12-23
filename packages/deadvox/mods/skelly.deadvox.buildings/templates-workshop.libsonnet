@@ -232,9 +232,9 @@
         "D": { "furniture": "wood_door", "facing": "w" },
         "S": { "furniture": "shelf", "loot": "workshop_filler" },
         "B": { "furniture": "crate", "loot": "workshop_filler" },
-        "b": { "furniture": "board_stack", "facing": "w", "items": [{ "item": "wooden_plank", "count": 36 }] },
-        "f": { "furniture": "crate", "items": [{ "item": "nail_box", "placement": "surface" }] },
-        "m": { "furniture": "sheet_metal_stack", "items": [{ "item": "sheet_metal", "count": 24 }, { "item": "sheet_metal_small", "count": 7 }] }
+        "b": { "furniture": "board_stack", "facing": "w", "loot": "board_stack_stock" },
+        "f": { "furniture": "crate", "loot": "nail_crate_stock" },
+        "m": { "furniture": "sheet_metal_stack", "loot": "sheet_stack_stock" }
       },
       "layers": [
         [

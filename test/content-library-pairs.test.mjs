@@ -43,39 +43,6 @@ const BAYS = [
   ['window_e', [9, 2, 3], 'e'],
 ];
 
-// Two packs' releases, with credits in more than one hand, a sound with variants, a model sidecar and a file no
-// content names, so `consumed` filters, credits and orders.
-const RELEASE = {
-  packs: {
-    'skelly.guns': {
-      files: [
-        'assets/models/rifle.glb',
-        'assets/models/rifle.model.json',
-        'assets/models/spare.glb',
-        'sounds/shot/1.ogg',
-        'sounds/shot/2.ogg',
-      ],
-    },
-    'skelly.other': { files: ['assets/models/other.glb'] },
-  },
-  models: [
-    { pack: 'skelly.guns', path: 'assets/models/rifle.glb', credits: { author: 'Zoë', licence: 'CC0-1.0' } },
-    { pack: 'skelly.guns', path: 'assets/models/spare.glb', credits: { author: 'Ann', licence: 'CC0-1.0' } },
-    { pack: 'skelly.other', path: 'assets/models/other.glb', credits: { author: 'Ann', licence: 'CC0-1.0' } },
-  ],
-  sounds: [
-    {
-      pack: 'skelly.guns',
-      credits: { author: 'Ann', licence: 'CC-BY-4.0' },
-      variants: [{ path: 'sounds/shot/2.ogg' }, { path: 'sounds/shot/1.ogg' }],
-    },
-  ],
-};
-const CONSUMERS = [
-  { models: [{ id: 'rifle', mesh: 'assets/models/rifle.glb' }] },
-  { sounds: { shot: { takes: ['sounds/shot/2.ogg', 'sounds/shot/1.ogg'] } }, count: 2 },
-];
-
 const CUSTOM_KIT_ROW = {
   id: 'scenario_start',
   site: 'scenarioSite',
@@ -197,6 +164,28 @@ const calls = (name, typescript, cases) => ({
 
 /** @type {Pair[]} */
 const PAIRS = [
+  {
+    jsonnet: 'packages/deadvox/mods/skelly.deadvox.scenario.holdout/holdout-perimeter.libsonnet',
+    typescript: () => import('../packages/deadvox/mods/skelly.deadvox.scenario.holdout/holdout-perimeter.ts'),
+    cases: [
+      [[1, 3], [24, 32], 'chainLink'],
+      [[1, 3], [24, 32], 'woodFence'],
+    ],
+    jsonnetCall: ([at, size, barrier]) => `local wood = ${barrier} == 'woodFence';
+      local gate = if wood then lib.woodGate else lib.gate;
+      lib.ring('yard_', if wood then lib.woodFence else lib.chainLink, ${at}, ${size}, [
+        lib.gateAt('entry', 's', 2, 'gate', gate), lib.gateAt('rear', 'n', 1, 'perimeter', gate),
+        lib.doorwayAt('staff', 'e', 3)])`,
+    typescriptCall: (lib, [at, size, barrier]) => {
+      const wood = barrier === 'woodFence';
+      const gate = wood ? 'wood_gate' : 'perimeter_gate';
+      return (wood ? lib.woodFenceRing : lib.chainLinkRing)('yard_', at, size, [
+        lib.gateAt('entry', 's', 2, 'gate', gate),
+        lib.gateAt('rear', 'n', 1, 'perimeter', gate),
+        lib.doorwayAt('staff', 'e', 3),
+      ]);
+    },
+  },
   {
     jsonnet: 'tools/jsonnet/lib/furniture-shape.libsonnet',
     typescript: () => import('../tools/content/lib/furniture-shape.ts'),
@@ -398,25 +387,6 @@ const PAIRS = [
     ],
   },
   {
-    jsonnet: 'tools/jsonnet/lib/used-models.libsonnet',
-    typescript: () => import('../tools/content/lib/used-models.ts'),
-    cases: [
-      [
-        [{ id: 'coat' }, { id: 'spare' }, { id: 'bag', file: 'bag.glb' }],
-        [
-          { items: [{ worn: { model: 'bag', overTorso: { jacket: 'coat' } } }], mapPieces: [{ model: 'spare' }] },
-          { items: [{ model: 'bag' }] },
-        ],
-      ],
-      [
-        [{ id: 'leaf' }, { id: 'branch' }, { id: 'tree' }],
-        [{ models: [{ id: 'tree', model: 'branch' }] }, { graphics: [{ chunks: { models: ['leaf', 'other'] } }] }],
-      ],
-    ],
-    jsonnetCall: ([index, consumers]) => `lib(${index}, ${consumers})`,
-    typescriptCall: (library, [index, consumers]) => library.usedModels(index, consumers),
-  },
-  {
     jsonnet: 'tools/jsonnet/lib/item-presentation.libsonnet',
     typescript: () => import('../tools/content/lib/item-presentation.ts'),
     cases: [
@@ -515,17 +485,6 @@ const PAIRS = [
       }
       return entry.typescript(values);
     },
-  },
-  {
-    jsonnet: 'tools/jsonnet/lib/built-pack.libsonnet',
-    typescript: () => import('../tools/content/lib/built-pack.ts'),
-    cases: [
-      ['skelly.guns', CONSUMERS, RELEASE],
-      ['skelly.other', CONSUMERS, RELEASE],
-      ['skelly.none', CONSUMERS, RELEASE],
-    ],
-    jsonnetCall: ([id, consumers, release]) => `lib.consumed(${id}, ${consumers}, ${release})`,
-    typescriptCall: (library, [id, consumers, release]) => library.consumed(id, consumers, release),
   },
 ];
 

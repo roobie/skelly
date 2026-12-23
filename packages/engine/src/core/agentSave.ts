@@ -8,6 +8,7 @@ import {
   validVec3State,
 } from './actorState.ts';
 import type { Vec3 } from './coords.ts';
+import { copyGlassMemory, validGlassMemory } from './glassHearing.ts';
 import { copySpentLights, lightSpotOf, sameLightPlace, validLightMemory } from './lightMemory.ts';
 import type { RngState } from './random.ts';
 
@@ -49,8 +50,9 @@ export const validActorEventState = (actor: ActorState): boolean =>
         validVec3State(actor.agent.lastPerceived!))) &&
     (actor.agent.refusedAt === undefined || (Number.isFinite(actor.agent.refusedAt) && actor.agent.refusedAt >= 0)) &&
     (actor.agent.leanTarget === undefined || validVec3State(actor.agent.leanTarget)) &&
-    (actor.agent.lastVocalNoiseId === null ||
-      (Number.isSafeInteger(actor.agent.lastVocalNoiseId) && actor.agent.lastVocalNoiseId >= 0)) &&
+    validGlassMemory(actor.agent.glass) &&
+    (actor.agent.lastNoiseId === null ||
+      (Number.isSafeInteger(actor.agent.lastNoiseId) && actor.agent.lastNoiseId >= 0)) &&
     validLightMemory(actor.agent) &&
     validLightWorkState(actor) &&
     (actor.agent.stimulusAt === undefined ||
@@ -74,7 +76,8 @@ const agentSnapshotProjectors = {
   behaviorRng: (actor) => [...actor.behaviorRng.state()] as RngState,
   soundRng: (actor) => [...actor.soundRng.state()] as RngState,
   idleSoundTimer: (actor) => actor.idleSoundTimer,
-  lastVocalNoiseId: (actor) => actor.lastVocalNoiseId ?? null,
+  glass: (actor) => copyGlassMemory(actor.glass),
+  lastNoiseId: (actor) => actor.lastNoiseId ?? null,
   modeTimer: (actor) => actor.modeTimer,
   hesitationFrom: (actor) => actor.hesitationFrom,
   refusedAt: (actor) => actor.refusedAt,

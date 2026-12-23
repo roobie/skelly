@@ -1,23 +1,62 @@
-local slot(id, label, frames, order, capability=[], visibility='always', selfView='frame') = {
+local rig = import 'packages/skelly-assets/built/skelly.body/motions/doll.rig.json';
+local doll = import 'doll.libsonnet';
+local xyz = [0, 1, 2];
+local plus(a, b) = [a[i] + b[i] for i in xyz];
+local zero = [0, 0, 0];
+// Reference the naked doll, not the garment exterior: pockets and clearance must survive the fit.
+local source(part) = [b.bind for b in rig.bones if b.bind.part == part && b.bind.side != 'left'][0];
+local bounds(parts, origin, bones, axis='up') =
+  local boxes = [std.get(source(p), 'bound', source(p)).box for p in parts];
+  local lo = [std.minArray([box.min[i] for box in boxes]) for i in xyz];
+  local hi = [std.maxArray([box.max[i] for box in boxes]) for i in xyz];
+  {
+    centre: [(hi[i] + lo[i]) / 2 - origin[i] for i in xyz],
+    size: [hi[i] - lo[i] for i in xyz],
+    bones: bones,
+    axis: axis,
+  };
+local bust = doll.bust.anchors;
+local leg = doll.leg.anchors;
+local trunk(at=zero) = bounds(['pelvis', 'torso'], at, ['pelvis', 'spine', 'chest']) + {
+  byPlan: { acid: ['hips', 'belly', 'chest'] },
+};
+local head = bounds(['head'], bust.head_frame, ['head']) + { reverse: true, byPlan: { acid: ['skull'] } };
+local sides = { left: '.L', right: '.R' };
+local pair(name, build) = { [side + '_' + name]: build(side, sides[side]) for side in std.objectFields(sides) };
+local clavicles = pair('clavicle', function(side, suffix)
+  trunk(bust['clavicle_' + side]) + { mirror: side == 'left', carrier: { acid: 'shoulder' + suffix } });
+local arms(frame, part, bone, acid) = pair(frame, function(_, suffix)
+  bounds([part], source(part).bound.about, [bone + suffix], 'down') + { byPlan: { acid: [acid + suffix] } });
+local legs(frame, part, joint) = pair(frame, function(_, suffix)
+  bounds([part], plus(bust.hip_right, leg[joint]), [part + suffix], 'down'));
+local feet(frame, joint, bone) = pair(frame, function(_, suffix)
+  bounds(['foot', 'ball'], plus(bust.hip_right, leg[joint]), ['foot' + suffix], 'sole') + {
+    byPlan: { acid: ['foot' + suffix, 'toe' + suffix] },
+    carrier: { acid: bone + suffix },
+  });
+local slot(id, label, fits, order, capability=[], visibility='always', selfView='frame') = {
   id: id,
   label: label,
-  attachmentFrames: frames,
+  attachmentFrames: std.objectFields(fits),
+  crowdFit: fits,
   inventory: { visibility: visibility, order: order },
   selfView: selfView,
 } + if std.length(capability) == 0 then {} else { capability: capability };
 {
   wearSlots: [
-    slot('head', 'Head', ['head'], -3, ['headEquipment'], 'occupied'),
-    slot('eyes', 'Eyes', ['head'], -2, visibility='occupied', selfView='hidden'),
-    slot('shoulder', 'Shoulder', ['torso'], 0, ['slungLongGun']),
-    slot('torso', 'Torso', [
-      'clothing_body', 'left_clavicle', 'right_clavicle', 'left_sleeve', 'right_sleeve', 'left_cuff', 'right_cuff',
-    ], 1, ['underLayerFit']),
-    slot('vest', 'Vest', ['torso'], 2),
-    slot('hands', 'Hands', ['left_hand', 'right_hand'], 3),
-    slot('legs', 'Legs', ['clothing_body', 'left_trouser', 'right_trouser', 'left_hem', 'right_hem'], 4),
-    slot('feet', 'Feet', ['left_boot', 'right_boot', 'left_toes', 'right_toes', 'left_hem', 'right_hem'], 5),
-    slot('back', 'Back', ['torso'], 6, ['preferredCarry']),
-    slot('waist', 'Waist', ['torso'], 7),
+    slot('head', 'Head', { head: head }, -3, ['headEquipment'], 'occupied'),
+    slot('eyes', 'Eyes', { head: head }, -2, visibility='occupied', selfView='hidden'),
+    slot('shoulder', 'Shoulder', { torso: trunk() + { rigidAt: [0, 0.5, -0.5] } }, 0, ['slungLongGun']),
+    slot('torso', 'Torso', { clothing_body: trunk() } + clavicles
+                           + arms('sleeve', 'upper', 'upperArm', 'arm') + arms('cuff', 'fore', 'forearm', 'fore'),
+         1, ['underLayerFit']),
+    slot('vest', 'Vest', { torso: trunk() }, 2),
+    slot('hands', 'Hands', arms('hand', 'palm', 'hand', 'hand'), 3),
+    slot('legs', 'Legs', {
+      clothing_body: bounds(['pelvis'], zero, ['pelvis']) + { byPlan: { acid: ['hips'] } },
+    } + legs('trouser', 'thigh', 'hip') + legs('hem', 'shin', 'knee'), 4),
+    slot('feet', 'Feet', feet('boot', 'ankle', 'foot') + feet('toes', 'ball', 'toe') + legs('hem', 'shin', 'knee'), 5),
+    slot('back', 'Back', { torso: trunk() + { rigidAt: [0, 0.5, -0.5] } }, 6, ['preferredCarry']),
+    slot('waist', 'Waist', { torso: trunk() + { rigidAt: [0, -0.25, 0.5] } }, 7),
   ],
 }

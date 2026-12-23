@@ -1,6 +1,6 @@
 import type { Vec3 } from './coords.ts';
 import type { PlayerStance } from './playerStance.ts';
-import type { SolidAt } from './raycast.ts';
+import type { BoxesIn, BoxSolids, SolidAt } from './raycast.ts';
 import type { PlayerDef } from './schema.ts';
 
 export interface LeanFrame {
@@ -47,7 +47,12 @@ const clearBox = (
   box: LeanBox,
   base: LeanBox,
   padding: number,
-  { offset, isSolid }: { offset: Vec3; isSolid: SolidAt },
+  {
+    offset,
+    isSolid,
+    partial,
+    vehicles,
+  }: { offset: Vec3; isSolid: SolidAt; partial: BoxesIn | undefined; vehicles: BoxSolids | undefined },
 ): boolean => {
   const minX = Math.floor(Math.min(box.min[0], base.min[0]) + offset[0] - padding);
   const minY = Math.floor(Math.min(box.min[1], base.min[1]) + offset[1] - padding);
@@ -64,7 +69,10 @@ const clearBox = (
       }
     }
   }
-  return true;
+  const reach = (side: 'min' | 'max', pick: (a: number, b: number) => number, sign: number): Vec3 =>
+    [0, 1, 2].map((axis) => pick(box[side][axis]!, base[side][axis]!) + offset[axis]! + sign * padding) as Vec3;
+  const [low, high] = [reach('min', Math.min, -1), reach('max', Math.max, 1)];
+  return (partial?.(low, high).length ?? 0) === 0 && vehicles?.overlaps(low, high) !== true;
 };
 
 interface LeanGuardInput {
@@ -72,6 +80,10 @@ interface LeanGuardInput {
   rollRadians: number;
   boxesAt: (amount: number) => readonly LeanBox[];
   isSolid: SolidAt;
+  /** What fills only part of a cell, tested against the same swept boxes. */
+  partial?: BoxesIn;
+  /** Convex solids, tested against the same swept boxes. */
+  vehicles?: BoxSolids | undefined;
   marginBlocks: number;
   offset?: Vec3;
 }
@@ -82,6 +94,8 @@ export const guardLean = ({
   rollRadians,
   boxesAt,
   isSolid,
+  partial,
+  vehicles,
   marginBlocks,
   offset = [0, 0, 0],
 }: LeanGuardInput): number => {
@@ -89,7 +103,7 @@ export const guardLean = ({
     return 0;
   }
   const rest = boxesAt(0);
-  const space = { offset, isSolid };
+  const space = { offset, isSolid, partial, vehicles };
   const clear = (fraction: number): boolean =>
     (fraction === 0 ? rest : boxesAt(amount * fraction)).every((box, index) => {
       const base = rest[index]!;

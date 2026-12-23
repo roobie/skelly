@@ -30,7 +30,7 @@ import type { AgentHorde } from './agentHorde.ts';
 import {
   farBearingTarget,
   hearingTier,
-  hearVocalNoise,
+  hearPulses,
   sameInvestigationFloor,
   seesPlayer,
   seesSpotDark,
@@ -38,8 +38,10 @@ import {
 } from './agentPerception.ts';
 import type { Vec3 } from './coords.ts';
 import type { EntityStore } from './entities.ts';
+import { acceptGlass, type GlassOrigin, suppressGlass } from './glassHearing.ts';
 import { isSpentLight, renewSpentLights, sameLightPlace, spendActiveLight } from './lightMemory.ts';
 import { resolveBodyStrike } from './meleeStrike.ts';
+import { newNoises } from './noise.ts';
 import { type Body, CONTACT_SKIN, type PhysicsParams, stepBody } from './physics.ts';
 import type { SolidAt } from './raycast.ts';
 
@@ -88,7 +90,7 @@ export class AgentController {
     this.holdSpitGround = holdSpitGround;
   }
 
-  private readonly chainStimuli: { caller: Actor; origin: Vec3; target: Vec3 }[] = [];
+  private readonly chainStimuli: { caller: Actor; origin: Vec3; target: Vec3; glass: GlassOrigin | null }[] = [];
 
   prepareDecisionRng(): void {
     this.tickScratch.rng = this.tickScratch.actor.agent!.behaviorRng;
@@ -149,26 +151,20 @@ export class AgentController {
     hearing.isSolid = soundBlocking;
     hearing.rng = rng;
     hearing.tuning = this.options.tuning;
-    scratch.vocal = undefined;
-    if (player.vocalNoise && actor.agent!.lastVocalNoiseId !== player.vocalNoise.id) {
-      actor.agent!.lastVocalNoiseId = player.vocalNoise.id;
-      scratch.vocal = hearVocalNoise({
-        def: type,
-        from: pos,
-        noise: player.vocalNoise,
-        time,
-        blockSize,
-        isSolid: soundBlocking,
-        rng,
-        tuning: this.options.tuning,
-      });
-    }
-    scratch.tier = scratch.sees ? undefined : (scratch.vocal?.tier ?? hearingTier(hearing));
+    const noises = newNoises(player.noises, actor.agent!.lastNoiseId);
+    actor.agent!.lastNoiseId = noises.at(-1)?.id ?? actor.agent!.lastNoiseId;
+    scratch.heard = hearPulses(
+      { def: type, from: pos, time, blockSize, isSolid: soundBlocking, rng, tuning: this.options.tuning },
+      { listener: scratch.id, memory: actor.agent!.glass },
+      player.glassPulses,
+      noises,
+    );
+    scratch.tier = scratch.sees ? undefined : (scratch.heard?.tier ?? hearingTier(hearing));
   }
 
   private tickHesitation(): boolean {
-    const { actor, time, sees, player, lightTarget, dt, vocal } = this.tickScratch;
-    const loud = vocal && player.vocalNoise!.radiusMetres >= actor.type.agent!.hearingModel.loudNoiseRadiusMetres;
+    const { actor, time, sees, lightTarget, dt, heard } = this.tickScratch;
+    const loud = heard && heard.radiusMetres >= actor.type.agent!.hearingModel.loudNoiseRadiusMetres;
     if (sees || loud || lightTarget || actor.agent!.hordeId !== undefined) {
       return false;
     }
@@ -192,7 +188,7 @@ export class AgentController {
   }
 
   updateAttention(): void {
-    const { actor, time, sees, tier, player, lightTarget } = this.tickScratch;
+    const { actor, time, sees, tier, lightTarget } = this.tickScratch;
     const previous = actor.agent!.mode;
     if (previous === 'hesitate' && this.tickHesitation()) {
       return;
@@ -205,12 +201,12 @@ export class AgentController {
       (previous === 'idle' || previous === 'stroll') &&
       actor.agent!.mode === 'investigate' &&
       tier &&
-      this.tickScratch.vocal &&
+      this.tickScratch.heard &&
       !sees &&
       !lightTarget &&
       actor.agent!.hordeId === undefined &&
       !suspicious &&
-      player.vocalNoise!.radiusMetres < actor.type.agent!.hearingModel.loudNoiseRadiusMetres
+      this.tickScratch.heard.radiusMetres < actor.type.agent!.hearingModel.loudNoiseRadiusMetres
     ) {
       actor.agent!.hesitationFrom = previous;
       this.setMode(actor, 'hesitate');
@@ -243,23 +239,31 @@ export class AgentController {
     }
     actor.agent!.lastAlertAt = time;
     this.options.onSound?.(actor.type.sounds.alert, copy(actor.body.pos), actor);
-    this.chainStimuli.push({ caller: actor, origin: copy(actor.body.pos), target: copy(actor.agent!.lastPerceived!) });
+    this.chainStimuli.push({
+      glass: actor.agent!.glass.interest,
+      caller: actor,
+      origin: copy(actor.body.pos),
+      target: copy(actor.agent!.lastPerceived!),
+    });
   }
 
   processChainStimuli(time: number): void {
     // Drain to closure before movement so entity iteration cannot delay a later caller's listeners.
     for (const stimulus of this.chainStimuli) {
       const { chainRadiusMetres, chainChance } = stimulus.caller.type.agent!.hearingModel;
-      for (const [, actor] of this.store.entries()) {
+      for (const [id, actor] of this.store.entries()) {
         if (
           actor.incapacitated ||
           !actor.agent ||
           (actor.agent.mode !== 'idle' && actor.agent.mode !== 'stroll' && actor.agent.mode !== 'hesitate') ||
           horizontalDistance(actor.body.pos, stimulus.origin) * this.options.blockSize > chainRadiusMetres ||
+          (stimulus.glass &&
+            (stimulus.glass.emitter === id || suppressGlass(actor.agent.glass, stimulus.glass, time))) ||
           actor.agent.soundRng.next() >= chainChance
         ) {
           continue;
         }
+        acceptGlass(actor.agent.glass, stimulus.glass ?? undefined);
         this.setMode(actor, 'investigate');
         actor.agent.hesitationFrom = undefined;
         actor.agent.investigationTier = 'far';
@@ -278,10 +282,13 @@ export class AgentController {
   // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: Preserve precedence between sight, near/far noise, prior chase, and horde attention.
   private resolveAttention(): void {
     const scratch = this.tickScratch;
-    const { actor, player, pos, tier, sees, vocal, blockSize, lightTarget } = scratch;
+    const { actor, player, pos, tier, sees, heard, blockSize, lightTarget } = scratch;
+    // A passing crunch must not keep an unrelated search alive when its bearing was refused.
+    let refreshSound = tier !== undefined && !heard?.glass;
     const { activeLight } = actor.agent!;
     const sameLightTarget = lightTarget && activeLight && sameLightPlace(activeLight.pos, lightTarget.pos);
     if (sees) {
+      actor.agent!.glass.interest = null;
       actor.agent!.activeLight = undefined;
       this.setMode(actor, 'chase');
       actor.agent!.investigationTier = undefined;
@@ -291,14 +298,17 @@ export class AgentController {
       actor.agent!.lastPerceived = copy(player.pos);
       this.agentHorde.attendSighting(actor, player.pos, scratch.dayState.phase);
     } else if (tier === 'near') {
+      refreshSound = true;
+      acceptGlass(actor.agent!.glass, heard?.glass);
       actor.agent!.activeLight = undefined;
       this.setMode(actor, 'investigate');
       actor.agent!.investigationTier = 'near';
       actor.agent!.searchAnchor = undefined;
       actor.agent!.searchTimer = 0;
       actor.agent!.searchStrolling = false;
-      actor.agent!.lastPerceived = copy(vocal?.tier === 'near' ? vocal.target : player.pos);
+      actor.agent!.lastPerceived = copy(heard?.tier === 'near' ? heard.target : player.pos);
     } else if (lightTarget) {
+      actor.agent!.glass.interest = null;
       if (!sameLightTarget || actor.agent!.mode === 'chase') {
         this.setMode(actor, 'investigate');
         actor.agent!.investigationTier = 'near';
@@ -315,6 +325,8 @@ export class AgentController {
         actor.agent!.mode === 'search' ||
         actor.agent!.mode === 'hesitate')
     ) {
+      refreshSound = true;
+      acceptGlass(actor.agent!.glass, heard?.glass);
       actor.agent!.activeLight = undefined;
       this.setMode(actor, 'investigate');
       actor.agent!.investigationTier = 'far';
@@ -322,8 +334,8 @@ export class AgentController {
       actor.agent!.searchTimer = 0;
       actor.agent!.searchStrolling = false;
       actor.agent!.lastPerceived =
-        vocal?.tier === 'far'
-          ? vocal.target
+        heard?.tier === 'far'
+          ? heard.target
           : farBearingTarget({ def: actor.type, from: pos, source: player.pos, rng: scratch.rng, blockSize });
       const { terrainFloor } = this.options;
       const footprint = {
@@ -342,12 +354,13 @@ export class AgentController {
       this.setMode(actor, 'investigate');
       actor.agent!.investigationTier = 'near';
     }
-    if (sees || tier || (lightTarget && !sameLightTarget)) {
+    if (sees || refreshSound || (lightTarget && !sameLightTarget)) {
       actor.agent!.stimulusAt = scratch.time;
     }
     const liveLightWork =
       actor.agent!.activeLight !== undefined && (actor.agent!.mode === 'investigate' || actor.agent!.mode === 'search');
-    const groupTarget = sees || tier || lightTarget || liveLightWork ? undefined : this.agentHorde.hordeTarget(actor);
+    const groupTarget =
+      sees || refreshSound || lightTarget || liveLightWork ? undefined : this.agentHorde.hordeTarget(actor);
     const wanderHome = groupTarget && this.agentHorde.wanderHome(actor);
     if (wanderHome) {
       actor.agent!.home = wanderHome;
@@ -357,6 +370,7 @@ export class AgentController {
         this.beginIdle(actor);
       }
     } else if (groupTarget) {
+      actor.agent!.glass.interest = this.agentHorde.hordes.get(actor.agent!.hordeId!)?.state.glass.interest ?? null;
       this.setMode(actor, 'investigate');
       actor.agent!.investigationTier = 'far';
       actor.agent!.searchAnchor = undefined;
@@ -774,12 +788,11 @@ export class AgentController {
       aimDirection &&
       rng.chance(actor.type.agent!.wander.obstacleWanderChance)
     ) {
-      const physics = { ...this.options.physics, stepHeight: this.options.physics.stepHeight + CONTACT_SKIN * 2 };
       const headings = openWanderHeadings({
         body: actor.body,
         intent: aimDirection,
-        isSolid: scratch.isSolid,
-        physics,
+        isSolid: scratch.probeSolid,
+        physics: probePhysics(this.options.physics, scratch),
         blockSize: scratch.blockSize,
       });
       if (headings.length > 0) {
@@ -873,8 +886,8 @@ export class AgentController {
     const around = {
       body: actor.body,
       intent: aimDirection,
-      isSolid: scratch.isSolid,
-      physics: { ...this.options.physics, stepHeight: this.options.physics.stepHeight + CONTACT_SKIN * 2 },
+      isSolid: scratch.probeSolid,
+      physics: probePhysics(this.options.physics, scratch),
       blockSize: scratch.blockSize,
     };
     if (actor.agent!.wayAroundProbeWait <= 0) {
@@ -1007,6 +1020,13 @@ const OBSTACLE_WANDER_ANGLES = [
 /** The slanted headings that still gain ground toward an intent, which an actor held up tries to get past a piece. */
 const OBSTACLE_BYPASS_ANGLES = [Math.PI / 4, -Math.PI / 4] as const;
 const WAY_AROUND_STEPS = 8;
+/** The physics a look along an actor's way moves by: its own step, against what its movement meets. */
+const probePhysics = (physics: PhysicsParams, { probeVehicles }: ActorTickScratch): PhysicsParams => ({
+  ...physics,
+  stepHeight: physics.stepHeight + CONTACT_SKIN * 2,
+  vehicles: probeVehicles,
+});
+
 interface ObstacleProbe {
   body: Body;
   intent: Vec3;

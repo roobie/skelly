@@ -27,6 +27,22 @@
     {
       "kind": "content",
       "path": "holdout.json"
+    },
+    {
+      "kind": "content",
+      "path": "campus-workshop.json"
+    },
+    {
+      "kind": "content",
+      "path": "wood-lot.json"
+    },
+    {
+      "kind": "content",
+      "path": "industrial-estate.json"
+    },
+    {
+      "kind": "content",
+      "path": "farmstead.json"
     }
   ],
   "id": "skelly.deadvox.scenario.holdout",

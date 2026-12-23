@@ -1,8 +1,12 @@
 import { startForSite } from '@skelly/engine/session';
 import { buildRunSite } from '@skelly/engine/world';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { coverPercent, sampleCover } from '../src/siteMapCoverShare.ts';
+import { compassPoint, destinations as mapDestinations } from '../src/siteMapInspect.ts';
 import { drawnSite } from '../src/siteMapModel.ts';
-import { type SweepRecord, sweepSeed, sweepSummary } from '../src/siteMapSweep.ts';
+import { type SweepRecord, siteRecord, sweepSeed, sweepSummary } from '../src/siteMapSweep.ts';
+import { runSweep } from '../src/siteMapSweepRun.ts';
+import { readSiteMapUrl } from '../src/siteMapUrl.ts';
 import { fill, load, nearHuts, scenarioWith } from './fixtures/fillSite.ts';
 import { makeConfig } from './fixtures/startupContent.ts';
 
@@ -17,6 +21,7 @@ const record = (
 ): SweepRecord => ({
   seed,
   destinations,
+  absent: [],
   rows,
   relief: drawn.relief ?? [],
   unjoined: drawn.unjoined ?? [],
@@ -42,7 +47,171 @@ const key = (records: SweepRecord[], label: string) => sweepSummary(records).key
 const coverage = (records: SweepRecord[], label: string) =>
   Object.fromEntries(key(records, label).sectors.map(({ point, coverage: share }) => [point, share]));
 
+describe('the sweep worker pool', () => {
+  const workers: TestWorker[] = [];
+  class TestWorker {
+    onmessage?: (event: { data: { type: 'loaded' | 'ready' } | { type: 'seed'; record: SweepRecord } }) => void;
+    seeds: number[] = [];
+    constructor() {
+      workers.push(this);
+    }
+    postMessage(message: { type: string; seed?: number }) {
+      if (message.type === 'seed') {
+        this.seeds.push(message.seed!);
+      }
+    }
+    terminate = vi.fn();
+  }
+  const sweep = (from: number, to: number, known: SweepRecord[] = []) =>
+    runSweep(readSiteMapUrl(new URLSearchParams()), { from, to }, vi.fn(), known);
+  beforeEach(() => {
+    workers.length = 0;
+    vi.stubGlobal('navigator', { hardwareConcurrency: 16 });
+    vi.stubGlobal('Worker', TestWorker);
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('loads the next worker once the last one has its imports, while it still selects content', () => {
+    const run = sweep(1, 2);
+    expect(workers).toHaveLength(1);
+    workers[0]!.onmessage!({ data: { type: 'loaded' } });
+    expect(workers).toHaveLength(2);
+    workers[0]!.onmessage!({ data: { type: 'ready' } });
+    workers[1]!.onmessage!({ data: { type: 'ready' } });
+    expect(workers.map(({ seeds }) => seeds)).toEqual([[1], [2]]);
+    run.stop();
+  });
+
+  it('builds no seed the page has already read', () => {
+    const run = sweep(1, 3, [record(2, [])]);
+    workers[0]!.onmessage!({ data: { type: 'loaded' } });
+    expect(workers).toHaveLength(2);
+    workers[0]!.onmessage!({ data: { type: 'ready' } });
+    workers[1]!.onmessage!({ data: { type: 'ready' } });
+    expect(workers.flatMap(({ seeds }) => seeds)).toEqual([1, 3]);
+    run.stop();
+  });
+
+  it('is done at once, with no worker, when the page has read every seed', () => {
+    const report = vi.fn();
+    runSweep(readSiteMapUrl(new URLSearchParams()), { from: 2, to: 2 }, report, [record(2, [])]);
+    expect(workers).toHaveLength(0);
+    expect(report).toHaveBeenCalledWith(expect.objectContaining({ state: 'done', total: 1 }));
+  });
+
+  it('terminates every worker on stop and reports nothing after', () => {
+    const report = vi.fn();
+    const run = runSweep(readSiteMapUrl(new URLSearchParams()), { from: 1, to: 4 }, report);
+    workers[0]!.onmessage!({ data: { type: 'loaded' } });
+    run.stop();
+    expect(workers.map(({ terminate }) => terminate.mock.calls.length)).toEqual([1, 1]);
+    const reports = report.mock.calls.length;
+    workers[0]!.onmessage!({ data: { type: 'seed', record: record(1, []) } });
+    workers[1]!.onmessage!({ data: { type: 'loaded' } });
+    expect(workers).toHaveLength(2);
+    expect(report).toHaveBeenCalledTimes(reports);
+  });
+});
+
 describe('the seed sweep summary', () => {
+  it('measures each compound building under its parent without counting another ask or refusal', () => {
+    const yard = (id: string) => ({
+      kind: 'compound',
+      id,
+      cellMetres: 40,
+      size: [20, 20],
+      children: [
+        { id: 'wall', template: 'fixture_hut', at: [0, 0], rotation: 0, part: 'perimeter' },
+        { id: 'hut', pool: 'huts', at: [5, 5], rotation: 0 },
+        { id: 'hut_2', template: 'fixture_hut', at: [14, 14], rotation: 0 },
+      ],
+    });
+    const scenario = scenarioWith([yard('yard'), yard('yard_2')]);
+    const content = load(scenario);
+    expect(content.issues).toEqual([]);
+    const seed = 11;
+    const config = {
+      ...makeConfig(seed, 64),
+      content,
+      site: scenario.id,
+      startId: startForSite(content, scenario.id, true).id,
+    };
+    const site = {
+      content,
+      config,
+      start: undefined,
+      ...drawnSite(buildRunSite(config, content.registry), content.registry),
+    };
+    const list = mapDestinations(site);
+    const swept = sweepSeed(seed, () => site);
+    const refused = { ...record(1, []), refused: { ask: 'yard' } };
+    const { keys } = sweepSummary([swept, refused]);
+    const [all, ...places] = keys;
+    expect(all).toMatchObject({ asked: 3, placed: 3, distances: { count: 5 } });
+    expect(places).toHaveLength(7);
+    expect(new Set(places.map(({ label }) => label)).size).toBe(places.length);
+    for (const group of ['yard', 'yard_2']) {
+      const buildings = list.filter((one) => one.group === group);
+      expect(buildings).toHaveLength(2);
+      const index = places.findIndex(({ label }) => label === group);
+      const parent = places[index]!;
+      const distances = buildings.map(({ fromStart }) => fromStart!.distance);
+      expect(parent).toMatchObject({
+        asked: 1,
+        placed: 1,
+        distances: { count: 2, min: Math.min(...distances), max: Math.max(...distances) },
+      });
+      expect(parent.outliers).toEqual(group === 'yard' ? [{ seed: 1, reason: 'refused' }] : []);
+      buildings.forEach(({ ask, fromStart }, i) => {
+        const child = places[index + 1 + i]!;
+        expect(child).toMatchObject({
+          kind: 'place',
+          label: ask,
+          asked: 1,
+          placed: 1,
+          refusedSeeds: 0,
+          outliers: [],
+          distances: { count: 1, median: fromStart!.distance },
+        });
+        expect(child.sectors.filter(({ coverage: share }) => share > 0).map(({ point }) => point)).toEqual([
+          compassPoint(fromStart!.bearing),
+        ]);
+      });
+    }
+  });
+
+  it('distinguishes a single hit or miss from no hits or no misses in a large sample', () => {
+    const total = 25_000;
+    expect.soft(coverPercent(1, total)).not.toBe(coverPercent(0, total));
+    expect.soft(coverPercent(total - 1, total)).not.toBe(coverPercent(total, total));
+  });
+
+  it('estimates baseline area across the whole layout and reports only successful seeds in seed order', () => {
+    const cover = sampleCover({
+      bounds: { x0: -15, x1: 15, z0: 2, z1: 5 },
+      profiles: ['wood', 'dry', undefined],
+      classAt: (x, z) => {
+        if (x <= -15 || x >= 15 || z <= 2 || z >= 5) {
+          throw new Error('Sample outside layout');
+        }
+        return x < 0 ? 'wood' : undefined;
+      },
+    });
+    const complete = (seed: number) => ({ ...record(seed, []), cover });
+    const summary = sweepSummary([
+      complete(4),
+      { ...complete(3), refused: { ask: 'home' } },
+      { ...complete(1), error: 'failed' },
+      complete(2),
+    ]);
+    expect(summary.cover.map(({ seed }) => seed)).toEqual([2, 4]);
+    expect(summary.cover[0]!.counts.map(({ profile, count }) => [profile, count / cover.total])).toEqual([
+      ['wood', 0.5],
+      ['dry', 0],
+      [undefined, 0.5],
+    ]);
+  });
+
   it('rates a value class by the asks of every row drawing from it, summed over the built seeds', () => {
     // A mix row and the rest row draw from one pool; cells no row claimed are no asks, so only the rows count.
     const shops = key(
@@ -97,8 +266,8 @@ describe('the seed sweep summary', () => {
   it('counts refused and errored seeds apart, keeping them out of the rates and sectors', () => {
     const records: SweepRecord[] = [
       record(1, [home(0)]),
-      { seed: 2, refused: { ask: 'home' }, destinations: [], rows: [], relief: [], unjoined: [] },
-      { seed: 3, error: 'no such start', destinations: [], rows: [], relief: [], unjoined: [] },
+      { seed: 2, refused: { ask: 'home' }, destinations: [], absent: [], rows: [], relief: [], unjoined: [] },
+      { seed: 3, error: 'no such start', destinations: [], absent: [], rows: [], relief: [], unjoined: [] },
     ];
     const summary = sweepSummary(records);
     expect([summary.seeds, summary.built, summary.refused, summary.errored]).toEqual([3, 1, [2], [3]]);
@@ -106,6 +275,25 @@ describe('the seed sweep summary', () => {
     expect([homeKey.asked, homeKey.placed, homeKey.refusedSeeds, coverage(records, 'home').N]).toEqual([1, 1, 1, 1]);
     expect(homeKey.outliers).toEqual([{ seed: 2, reason: 'refused' }]);
     expect(summary.keys[0]!.outliers).toEqual([{ seed: 3, reason: 'error', detail: 'no such start' }]);
+  });
+
+  it('counts a seed that left a compound out as absent, not as one that failed to place it', () => {
+    const yard: Destination = { group: 'yard', pool: undefined, distance: 100, bearing: 0 };
+    const records: SweepRecord[] = [
+      record(1, [yard]),
+      record(2, [yard]),
+      record(3, [yard]),
+      record(4, [yard]),
+      { ...record(5, []), absent: ['yard'] },
+      { seed: 6, refused: { ask: 'yard' }, destinations: [], absent: [], rows: [], relief: [], unjoined: [] },
+    ];
+    const found = key(records, 'yard');
+    expect([found.asked, found.placed, found.absentSeeds, found.refusedSeeds]).toEqual([4, 4, 1, 1]);
+    // Neither a sector share nor an outlier reads the seed that never asked for it.
+    expect(coverage(records, 'yard').N).toBe(1);
+    expect(found.outliers).toEqual([{ seed: 6, reason: 'refused' }]);
+    // A compound no seed drew still has its row.
+    expect(key([{ ...record(1, []), absent: ['yard'] }], 'yard').absentSeeds).toBe(1);
   });
 
   it('flags on the every-row a built seed whose relief left a row short, naming the row', () => {
@@ -178,10 +366,11 @@ describe('the seed sweep summary', () => {
       site: scenario.id,
       startId: startForSite(content, scenario.id, true).id,
     };
-    const swept = sweepSeed(seed, () => {
+    const builtSite = () => {
       const built = buildRunSite(config, content.registry);
       return { content, config, start: undefined, ...drawnSite(built, content.registry) };
-    });
+    };
+    const swept = sweepSeed(seed, builtSite);
     expect(swept.error).toBeUndefined();
     const [mix] = swept.rows;
     expect(mix!.unclaimed).toBeGreaterThan(0);
@@ -189,5 +378,7 @@ describe('the seed sweep summary', () => {
     const land = key([swept], 'land · huts');
     expect(land.shortSeeds).toBe(1);
     expect(land.outliers).toContainEqual(expect.objectContaining({ seed, reason: 'short' }));
+    const { buildRealMs: _built, ...built } = swept;
+    expect(siteRecord(seed, builtSite())).toEqual(built);
   });
 });

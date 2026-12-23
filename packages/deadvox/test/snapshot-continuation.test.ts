@@ -17,9 +17,9 @@ import {
   contentLookup,
   createRuntime,
   encodeFixture,
+  fixtureActorColumn,
   fixtureColumns,
   fixtureSite,
-  fixtureZombieColumn,
   formatVersion,
   frozenTree,
   inspect,
@@ -31,17 +31,17 @@ import {
   startRest,
 } from './snapshotTestSupport.ts';
 
-describe('zombie attack causes', () => {
-  it('attributes player damage to the attacking zombie type', () => {
+describe('actor attack causes', () => {
+  it('attributes player damage to the attacking actor type', () => {
     const runtime = createRuntime();
-    for (const [id] of runtime.zombies.store.entries()) {
-      runtime.zombies.store.remove(id);
+    for (const [id] of runtime.actors.store.entries()) {
+      runtime.actors.store.remove(id);
     }
 
     const events = runtime.sim.events.reader();
     const runner = registry.actors.get('runner')!;
     const playerPos = runtime.session.body.pos;
-    runtime.zombies.add(runner, [playerPos[0] + 0.5, playerPos[1], playerPos[2]], [-1, 0, 0]);
+    runtime.actors.add(runner, [playerPos[0] + 0.5, playerPos[1], playerPos[2]], [-1, 0, 0]);
     advance(runtime, 300);
 
     expect(
@@ -69,7 +69,7 @@ it('Character debits the body-bound pool through the same actual-paid exertion e
 });
 
 describe('fixture save/load continuation', () => {
-  const oneColumn = [fixtureZombieColumn] as const;
+  const oneColumn = [fixtureActorColumn] as const;
   const soundColumn = fixtureColumns.find(([cx, cz]) =>
     fixtureSite.actorsIn(cx, cz).some(({ type }) => type === 'shambler'),
   );
@@ -86,7 +86,7 @@ describe('fixture save/load continuation', () => {
   const continuationColumns = [containerColumn] as const;
 
   it('continues horde noise response and night drift deterministically through a save', async () => {
-    const [cx, cz] = fixtureZombieColumn;
+    const [cx, cz] = fixtureActorColumn;
     const center = fixtureSite.actorsIn(cx, cz)[0]?.pos;
     if (!center) {
       throw new Error('Horde save fixture has no nearby terrain spawn');
@@ -94,13 +94,13 @@ describe('fixture save/load continuation', () => {
     const playerSpawn: [number, number, number] = [center[0] - 180, center[1], center[2]];
     const start = 23 * 3600;
     const source = createRuntime(undefined, false, oneColumn, { start, spawn: playerSpawn });
-    source.zombies.addHorde('save-fixture', registry.actors.get('shambler')!, center, BACKGROUND_ACTOR_SLICE_COUNT);
-    expect(source.zombies.snapshotState().hordes.length).toBeGreaterThan(0);
+    source.actors.addHorde('save-fixture', registry.actors.get('shambler')!, center, BACKGROUND_ACTOR_SLICE_COUNT);
+    expect(source.actors.snapshotState().hordes.length).toBeGreaterThan(0);
     advance(source, 60);
-    expect(source.zombies.snapshotState().hordes[0]?.mode).toBe('roam');
+    expect(source.actors.snapshotState().hordes[0]?.mode).toBe('roam');
     source.emitPlayerSound('shotgun_blast', source.sim.time);
     advance(source, 97);
-    const state = source.zombies.snapshotState();
+    const state = source.actors.snapshotState();
     expect(state.hordes[0]?.mode).toBe('noise');
     expect(state.hordes[0]?.followed).toBeDefined();
     expect(state.hordes[0]?.lastNoiseId).toBeGreaterThan(0);
@@ -113,7 +113,7 @@ describe('fixture save/load continuation', () => {
     const continuationFrames = BACKGROUND_ACTOR_SLICE_COUNT + 1;
     advance(source, continuationFrames);
     advance(loaded, continuationFrames);
-    expect(loaded.zombies.snapshotState()).toEqual(source.zombies.snapshotState());
+    expect(loaded.actors.snapshotState()).toEqual(source.actors.snapshotState());
     expect(loaded.sim.scheduler.snapshotState()).toEqual(source.sim.scheduler.snapshotState());
   });
 
@@ -121,7 +121,7 @@ describe('fixture save/load continuation', () => {
     const dusk = resolveSpawnTime(registry.dayCycle!, 'dusk');
     // Sunset falls between milliseconds, which no authored start does and the site's power clock refuses.
     const start = Math.floor(dusk) - 60;
-    const [cx, cz] = fixtureZombieColumn;
+    const [cx, cz] = fixtureActorColumn;
     const pos: [number, number, number] = [cx * 32 + 20, 1, cz * 32 + 20];
     const marker = { type: 'shambler', pos, window: { fromGameTimeOfDay: dusk } };
     const timedSite: Site = {
@@ -132,15 +132,15 @@ describe('fixture save/load continuation', () => {
       furnitureIn: () => [],
       actorsIn: () => [marker],
     };
-    const original = createRuntime(undefined, false, [fixtureZombieColumn], { start });
+    const original = createRuntime(undefined, false, [fixtureActorColumn], { start });
     original.session.onColumn(cx, cz, timedSite);
     const key = `shambler:${pos.join(',')}`;
     expect(original.spawner.snapshotState()).not.toContain(key);
 
-    const loaded = createRuntime(capture(original), false, [fixtureZombieColumn], { start });
+    const loaded = createRuntime(capture(original), false, [fixtureActorColumn], { start });
     loaded.session.onColumn(cx, cz, timedSite);
     const atHome = () =>
-      [...loaded.zombies.store.entries()].filter(([, actor]) => actor.agent!.home.every((v, i) => v === pos[i]));
+      [...loaded.actors.store.entries()].filter(([, actor]) => actor.agent!.home.every((v, i) => v === pos[i]));
     expect(atHome()).toHaveLength(0);
     advance(loaded, 456);
     expect(loaded.sim.calendar).toBeGreaterThan(dusk);
@@ -397,7 +397,7 @@ describe('fixture save/load continuation', () => {
     expect(loaded.sim.needs).toEqual(source.sim.needs);
     expect(loaded.sim.needs).not.toEqual(savedNeeds);
     expect(loaded.sim.actions.snapshotState()).toEqual(source.sim.actions.snapshotState());
-    expect(loaded.zombies.snapshotState()).toEqual(source.zombies.snapshotState());
+    expect(loaded.actors.snapshotState()).toEqual(source.actors.snapshotState());
   });
 
   // Two one-column runtimes are compared across active-rest save/load, including full world bytes.
@@ -415,7 +415,7 @@ describe('fixture save/load continuation', () => {
     advance(uninterrupted, 4);
     advance(split, 4);
     for (const runtime of [uninterrupted, split]) {
-      runtime.zombies.add(registry.actors.get('shambler')!, [...runtime.player.body.pos]);
+      runtime.actors.add(registry.actors.get('shambler')!, [...runtime.player.body.pos]);
     }
     expect(split.player.body.onGround).toBe(false);
     uninterrupted = prepareAudioContinuation(uninterrupted);
@@ -424,13 +424,14 @@ describe('fixture save/load continuation', () => {
     expect(Object.keys(snapshot.character.playerAudio).sort()).toEqual([
       'airbornePeakY',
       'footstepClock',
+      'glassPulses',
+      'noiseId',
+      'noises',
       'rustleClock',
       'soundPicker',
-      'vocalNoise',
-      'vocalNoiseId',
     ]);
-    expect(snapshot.character.playerAudio.vocalNoise).not.toBeNull();
-    expect(snapshot.character.playerAudio.vocalNoise!.expiresAt - split.sim.time).toBeCloseTo(0.25);
+    expect(snapshot.character.playerAudio.noises).toHaveLength(1);
+    expect(snapshot.character.playerAudio.noises[0]!.expiresAt - split.sim.time).toBeCloseTo(0.25);
     expect(snapshot.world.actors.actors[0]!.actor).toHaveProperty('footstepClock');
     expect(snapshot.character.playerAudio.soundPicker.events).toContainEqual(
       expect.objectContaining({ event: 'player_strain', lastPlayedAt: split.sim.time }),
@@ -446,6 +447,22 @@ describe('fixture save/load continuation', () => {
     expect(loaded.heardSounds).toEqual(continuedSounds);
     expect(continuedSounds.some(({ event }) => event === 'shambler_idle')).toBe(true);
     expect(inspect(loaded)).toEqual(inspect(uninterrupted));
+  });
+
+  it('hears after a load a noise still running at the save, under a later one out of its reach', () => {
+    const runtime = createRuntime(undefined, true, oneColumn);
+    const [x, y, z] = runtime.player.body.pos;
+    const id = runtime.actors.add(registry.actors.get('shambler')!, [x + 24, y, z], [1, 0, 0]);
+    const events = runtime.sim.events.reader();
+    expect(runtime.emitPlayerSound('shotgun_blast', runtime.sim.time)).toBe(true);
+    const shot = events.read().find((event) => event.kind === 'noise')!;
+    expect(runtime.emitPlayerSound('player_strain', runtime.sim.time)).toBe(true);
+
+    const loaded = createRuntime(capture(runtime), true, oneColumn);
+    advance(loaded, 20);
+
+    const agent = loaded.actors.store.get(id)!.agent!;
+    expect(agent.lastPerceived).toEqual(shot.kind === 'noise' ? shot.position : 'no shot');
   });
 
   it('preserves an active-sleep interruption emitted between frames across save/load', () => {
@@ -474,7 +491,7 @@ describe('fixture save/load continuation', () => {
     let original = runtimeFrom();
     expect(startRest(original, 'rest')).toBeUndefined();
     advance(original, 2);
-    original.zombies.add(registry.actors.get('shambler')!, original.player.body.pos);
+    original.actors.add(registry.actors.get('shambler')!, original.player.body.pos);
     original = prepareAudioContinuation(original);
     const saved = capture(original);
     expect(saved.world.columns.length).toBeGreaterThan(0);
@@ -512,21 +529,21 @@ describe('fixture save/load continuation', () => {
     expect(() => runtimeFrom(noIdleSoundTimer)).toThrow('Invalid actor state');
 
     const noLastNoiseId = structuredClone(saved) as import('@skelly/engine/internal/core/saveState.ts').SaveSnapshot;
-    Reflect.deleteProperty(noLastNoiseId.world.actors.actors[0]!.actor.agent!, 'lastVocalNoiseId');
+    Reflect.deleteProperty(noLastNoiseId.world.actors.actors[0]!.actor.agent!, 'lastNoiseId');
     expect(() => runtimeFrom(noLastNoiseId)).toThrow('Invalid actor state');
 
-    const noVocalNoiseId = structuredClone(saved) as import('@skelly/engine/internal/core/saveState.ts').SaveSnapshot;
-    Reflect.deleteProperty(noVocalNoiseId.character.playerAudio, 'vocalNoiseId');
-    expect(() => restorePlayerAudioState(noVocalNoiseId.character.playerAudio)).toThrow('Invalid player audio state');
+    const noNoiseCounter = structuredClone(saved) as import('@skelly/engine/internal/core/saveState.ts').SaveSnapshot;
+    Reflect.deleteProperty(noNoiseCounter.character.playerAudio, 'noiseId');
+    expect(() => restorePlayerAudioState(noNoiseCounter.character.playerAudio)).toThrow('Invalid player audio state');
 
-    const noVocalNoise = structuredClone(saved) as import('@skelly/engine/internal/core/saveState.ts').SaveSnapshot;
-    Reflect.deleteProperty(noVocalNoise.character.playerAudio, 'vocalNoise');
-    expect(() => restorePlayerAudioState(noVocalNoise.character.playerAudio)).toThrow('Invalid active vocal noise');
+    const noNoiseList = structuredClone(saved) as import('@skelly/engine/internal/core/saveState.ts').SaveSnapshot;
+    Reflect.deleteProperty(noNoiseList.character.playerAudio, 'noises');
+    expect(() => restorePlayerAudioState(noNoiseList.character.playerAudio)).toThrow('Invalid active noises');
 
     for (const field of ['id', 'pos', 'radiusMetres', 'expiresAt'] as const) {
       const noNoiseField = structuredClone(saved) as import('@skelly/engine/internal/core/saveState.ts').SaveSnapshot;
-      Reflect.deleteProperty(noNoiseField.character.playerAudio.vocalNoise!, field);
-      expect(() => restorePlayerAudioState(noNoiseField.character.playerAudio)).toThrow('Invalid active vocal noise');
+      Reflect.deleteProperty(noNoiseField.character.playerAudio.noises[0]!, field);
+      expect(() => restorePlayerAudioState(noNoiseField.character.playerAudio)).toThrow('Invalid active noises');
     }
 
     const noPickerState = structuredClone(saved) as import('@skelly/engine/internal/core/saveState.ts').SaveSnapshot;

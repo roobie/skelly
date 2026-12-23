@@ -1,0 +1,36 @@
+{
+  "debugOnly": true,
+  "dependencies": [
+    "skelly.basic-recipes",
+    "skelly.containers",
+    "skelly.deadvox.buildings",
+    "skelly.deadvox.scenario.debug",
+    "skelly.deadvox.scenario.holdout",
+    "skelly.deadvox.work-sites",
+    "skelly.hand-tools",
+    "skelly.light-sources",
+    "skelly.medicine",
+    "skelly.melee",
+    "skelly.natural-world",
+    "skelly.packaged-foods",
+    "skelly.readables",
+    "skelly.wearables"
+  ],
+  "files": [
+    {
+      "kind": "content",
+      "path": "starts.json"
+    }
+  ],
+  "id": "skelly.deadvox.scenario.holdout.farmstead-look",
+  "optIn": true,
+  "overrides": [
+    {
+      "entry": "scenarios:holdout",
+      "pack": "skelly.deadvox.scenario.holdout"
+    }
+  ],
+  "product": false,
+  "tier": "scenario",
+  "version": "1"
+}

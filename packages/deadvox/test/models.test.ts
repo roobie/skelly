@@ -25,6 +25,7 @@ import { HeldItems, ModelLibrary, PileMeshes } from '@skelly/presentation/render
 import {
   Box3,
   BoxGeometry,
+  BufferAttribute,
   type CircleGeometry,
   Group,
   InstancedMesh,
@@ -644,6 +645,22 @@ describe('model forms', () => {
     const groundBounds = new Box3().setFromObject(ground);
     expect(bounds.min.distanceTo(groundBounds.min)).toBeLessThan(1e-8);
     expect(bounds.max.distanceTo(groundBounds.max)).toBeLessThan(1e-8);
+  });
+
+  it('draws a painted primitive in its unclamped shade rather than its clamped vertex colour', async () => {
+    const bytes = readFileSync('test/fixtures/packs/lamp/assets/models/lamp.glb');
+    const { scene } = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '');
+    const meshes: Mesh[] = [];
+    scene.traverse((object) => {
+      if (object instanceof Mesh) {
+        meshes.push(object);
+      }
+    });
+    const [painted] = meshes;
+    const { count } = painted!.geometry.getAttribute('position');
+    painted!.geometry.setAttribute('_shade', new BufferAttribute(new Float32Array(count).fill(1.2), 1));
+    prepareModel(registry.models.get('lamp')!, scene);
+    expect([...painted!.geometry.getAttribute('color').array]).toEqual(new Array(count * 3).fill(Math.fround(1.2)));
   });
 
   it('is held at its grip, pointing forward', async () => {

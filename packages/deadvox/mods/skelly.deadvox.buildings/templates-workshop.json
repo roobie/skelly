@@ -669,34 +669,15 @@
         "b": {
           "facing": "w",
           "furniture": "board_stack",
-          "items": [
-            {
-              "count": 36,
-              "item": "wooden_plank"
-            }
-          ]
+          "loot": "board_stack_stock"
         },
         "f": {
           "furniture": "crate",
-          "items": [
-            {
-              "item": "nail_box",
-              "placement": "surface"
-            }
-          ]
+          "loot": "nail_crate_stock"
         },
         "m": {
           "furniture": "sheet_metal_stack",
-          "items": [
-            {
-              "count": 24,
-              "item": "sheet_metal"
-            },
-            {
-              "count": 7,
-              "item": "sheet_metal_small"
-            }
-          ]
+          "loot": "sheet_stack_stock"
         }
       },
       "size": [10, 8, 10]

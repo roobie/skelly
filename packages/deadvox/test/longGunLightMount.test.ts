@@ -218,7 +218,8 @@ describe('a light mount on a long gun', () => {
     body.pos = [4, 2, 3];
     sync();
     beam.update({ registry, inventory, held, camera, lit: mount });
-    expect(beam.light.position.clone().sub(start).toArray()).toEqual(body.pos);
+    // The beam moves with the body to rounding: the figure's offsets are sums of content floats.
+    expect(beam.light.position.clone().sub(start).toArray()).toEqual(body.pos.map((c) => expect.closeTo(c, 12)));
     expect(inventoryLightSources(inventory, [4, 2, 3], 1).some((source) => source.carried)).toBe(true);
     const bag = inventory.create('fixture_bag');
     expect(inventory.add(bag, { kind: 'worn' })).toBe(true);

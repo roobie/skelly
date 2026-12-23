@@ -4,39 +4,40 @@ import type { Registry } from './content.ts';
 const WHOLE = Symbol('whole field');
 type ReadKey = unknown;
 
-/** What a read found: an entry's print, or only whether the entry exists. */
-type Read = { readonly print: string } | { readonly present: boolean };
+/** What a read found: the value itself, or only whether the entry exists. */
+type Read = { readonly value: unknown } | { readonly present: boolean };
 
 /** Each read, by field and key: what a reuse must find again. */
 type Reads = Map<string, Map<ReadKey, Read>>;
 
-interface Entry<T> {
+interface Entry {
   readonly reads: Reads;
-  readonly value: T;
+  readonly value: unknown;
 }
 
 /**
- * Reuses a computation over a registry when every registry entry it read prints the same in the registry it is asked
- * of. The reads are recorded as the computation makes them, through a view of the registry, so its inputs are never
- * listed by hand. Two registries built from the same content print alike, so a selection that loads a pack on top of
- * another reuses what the other computed wherever the pack changed nothing it read. A reuse needs the computation to
- * depend on its registry only through what it reads, and on nothing else that can differ between calls.
+ * Reuses a computation over a registry when every registry entry it read holds the same data in the registry it is
+ * asked of. The reads are recorded as the computation makes them, through a view of the registry, so its inputs are
+ * never listed by hand. Two registries built from the same content hold the same data, so a selection that loads a
+ * pack on top of another reuses what the other computed wherever the pack changed nothing it read. A reuse needs the
+ * computation to depend on its registry only through what it reads, and on nothing else that can differ between calls.
  *
- * A value prints by its data. A function or an instance of a class prints as a new token each time, so a computation
- * that read one is never reused. A `has` notes only whether the entry exists, so a change to an entry the computation
- * only looked for does not stop a reuse. Whether a value is reused never depends on which registry first filled
- * the memo, so results do not depend on the order registries are asked of. Prints are kept by value object, so no
- * registry may change while the memo holds it.
+ * Values are compared by their data, order included, and never written out: registries that share their parsed rows
+ * are then compared by identity. A value holding a function or an instance of a class is never the same as any other,
+ * so a computation that read one is never reused. A `has` notes only whether the entry exists, so a change to an entry
+ * the computation only looked for does not stop a reuse. Whether a value is reused never depends on which registry
+ * first filled the memo, so results do not depend on the order registries are asked of. The memo keeps the values it
+ * was shown, so no registry may change while it holds them.
  */
-export class RegistryReadMemo<T> {
-  private readonly entries = new Map<string, Entry<T>>();
-  private readonly prints = new WeakMap<object, string>();
-  private opaque = 0;
+export class RegistryReadMemo {
+  private readonly entries = new Map<string, Entry>();
+  private readonly plain = new WeakMap<object, boolean>();
 
-  run(registry: Registry, id: string, compute: (registry: Registry) => T): T {
+  /** `id` names one computation, whose result type the caller keeps the same on every call. */
+  run<T>(registry: Registry, id: string, compute: (registry: Registry) => T): T {
     const entry = this.entries.get(id);
     if (entry && this.unchanged(registry, entry.reads)) {
-      return entry.value;
+      return entry.value as T;
     }
     const reads: Reads = new Map();
     const value = compute(this.recording(registry, reads));
@@ -60,7 +61,9 @@ export class RegistryReadMemo<T> {
     if ('present' in read) {
       return 'map' in at && at.map.has(at.key) === read.present;
     }
-    return this.printOf('map' in at ? at.map.get(at.key) : at.value) === read.print;
+    const now = 'map' in at ? at.map.get(at.key) : at.value;
+    // Only the value read is tested for being data: what matches it holds data too, so the new one is never walked twice.
+    return this.isData(read.value) && sameData(read.value, now);
   }
 
   /**
@@ -76,12 +79,12 @@ export class RegistryReadMemo<T> {
       }
       return keys;
     };
-    // A print says whether the entry exists too, so it replaces an existence read and is never replaced by one.
+    // A value says whether the entry exists too, so it replaces an existence read and is never replaced by one.
     const note = (field: string, key: ReadKey, value: unknown) => {
       const keys = keysOf(field);
       const known = keys.get(key);
-      if (!(known && 'print' in known)) {
-        keys.set(key, { print: this.printOf(value) });
+      if (!(known && 'value' in known)) {
+        keys.set(key, { value });
       }
     };
     const notePresence = (field: string, key: ReadKey, present: boolean) => {
@@ -116,58 +119,98 @@ export class RegistryReadMemo<T> {
     });
   }
 
-  /** The print of a value: its data in order, or a token of its own when it is not plain data. */
-  private printOf(value: unknown): string {
-    if (value === undefined) {
-      return 'u';
+  /** Whether a value is plain data all the way down, kept by object so shared rows are walked once. */
+  private isData(value: unknown): boolean {
+    if (typeof value !== 'object' || value === null) {
+      return value === null || ['undefined', 'boolean', 'number', 'string'].includes(typeof value);
     }
-    if (value === null || typeof value === 'boolean' || typeof value === 'string') {
-      return JSON.stringify(value);
+    let known = this.plain.get(value);
+    if (known === undefined) {
+      // A value under test is marked first, so a cycle counts as not data instead of recursing.
+      this.plain.set(value, false);
+      known = this.holdsData(value);
+      this.plain.set(value, known);
     }
-    if (typeof value === 'number') {
-      return Object.is(value, -0) ? '-0' : String(value);
-    }
-    if (typeof value !== 'object') {
-      return this.token();
-    }
-    const known = this.prints.get(value);
-    if (known !== undefined) {
-      return known;
-    }
-    // A value under print is marked first, so a cycle prints as a token instead of recursing.
-    this.prints.set(value, this.token());
-    const print = this.printData(value);
-    this.prints.set(value, print);
-    return print;
+    return known;
   }
 
-  private printData(value: object): string {
-    if (Array.isArray(value)) {
-      return `[${value.map((item) => this.printOf(item)).join(',')}]`;
-    }
+  private holdsData(value: object): boolean {
     if (value instanceof Map) {
-      return `M{${[...value].map(([key, item]) => `${this.printOf(key)}:${this.printOf(item)}`).join(',')}}`;
+      return [...value].every(([key, item]) => this.isData(key) && this.isData(item));
     }
-    if (value instanceof Set) {
-      return `S{${[...value].map((item) => this.printOf(item)).join(',')}}`;
+    if (Array.isArray(value) || value instanceof Set) {
+      return [...value].every((item) => this.isData(item));
     }
     if (ArrayBuffer.isView(value) && !(value instanceof DataView)) {
-      return `${value.constructor.name}[${Array.from(value as unknown as ArrayLike<number>).join(',')}]`;
+      return true;
     }
     const prototype: unknown = Object.getPrototypeOf(value);
-    if (prototype !== Object.prototype && prototype !== null) {
-      return this.token();
-    }
-    return `{${Object.entries(value)
-      .map(([key, item]) => `${JSON.stringify(key)}:${this.printOf(item)}`)
-      .join(',')}}`;
-  }
-
-  private token(): string {
-    this.opaque += 1;
-    return `#${this.opaque}`;
+    return (
+      (prototype === Object.prototype || prototype === null) && Object.values(value).every((item) => this.isData(item))
+    );
   }
 }
+
+/** Whether two plain data values hold the same data in the same order. */
+const sameData = (was: unknown, now: unknown): boolean => {
+  if (Object.is(was, now)) {
+    return true;
+  }
+  if (typeof was !== 'object' || typeof now !== 'object' || was === null || now === null) {
+    return false;
+  }
+  if (Array.isArray(was)) {
+    return Array.isArray(now) && sameItems(was, now);
+  }
+  if (was instanceof Map) {
+    return now instanceof Map && sameEntries(was, now);
+  }
+  if (was instanceof Set) {
+    return now instanceof Set && sameItems([...was], [...now]);
+  }
+  if (ArrayBuffer.isView(was)) {
+    return (
+      ArrayBuffer.isView(now) &&
+      was.constructor === now.constructor &&
+      sameItems(was as unknown as ArrayLike<unknown>, now as unknown as ArrayLike<unknown>)
+    );
+  }
+  const prototype: unknown = Object.getPrototypeOf(now);
+  if (prototype !== Object.prototype && prototype !== null) {
+    return false;
+  }
+  const keys = Object.keys(was);
+  return (
+    sameItems(keys, Object.keys(now)) &&
+    keys.every((key) => sameData((was as Record<string, unknown>)[key], (now as Record<string, unknown>)[key]))
+  );
+};
+
+const sameEntries = (was: ReadonlyMap<unknown, unknown>, now: ReadonlyMap<unknown, unknown>): boolean => {
+  if (was.size !== now.size) {
+    return false;
+  }
+  const others = now.entries();
+  for (const [key, value] of was) {
+    const [otherKey, otherValue] = others.next().value!;
+    if (!(sameData(key, otherKey) && sameData(value, otherValue))) {
+      return false;
+    }
+  }
+  return true;
+};
+
+const sameItems = (was: ArrayLike<unknown>, now: ArrayLike<unknown>): boolean => {
+  if (was.length !== now.length) {
+    return false;
+  }
+  for (let index = 0; index < was.length; index += 1) {
+    if (!sameData(was[index], now[index])) {
+      return false;
+    }
+  }
+  return true;
+};
 
 /** A map whose `get` notes the entry it looks up, whose `has` notes whether it exists, and whose every other use notes the whole map. */
 const mapView = <K, V>(

@@ -2,6 +2,7 @@ import { claimed, claimedId } from '../core/capabilities.ts';
 import { type Registry, requireDayCycle } from '../core/content.ts';
 import { CHUNK } from '../core/coords.ts';
 import { GENERATED_SITES } from '../core/generatedSites.ts';
+import type { SaveWorldIdentity } from '../core/saveFormat.ts';
 import { BLOCK_SIZE, chunksFor, makeScale, type Scale } from '../core/scale.ts';
 import { VIEW_RADIUS_BOUNDS_M } from '../core/schema/graphics.ts';
 import type { StartDef } from '../core/schema/starts.ts';
@@ -10,7 +11,14 @@ import { resolveWeatheringUrl, type WeatheringTuning } from '../core/weatheringU
 import type { VoicePitchOverrides } from './actorAudio.ts';
 import type { StartupContent } from './bundledContent.ts';
 import { sweepFromUrl } from './ragdollConfig.ts';
-import { requireStart, runStartId, type StartRefusal, selectStart, startRefusal } from './startSelection.ts';
+import {
+  isPracticeStart,
+  requireStart,
+  runStartId,
+  type StartRefusal,
+  selectStart,
+  startRefusal,
+} from './startSelection.ts';
 
 export interface GameConfig {
   content: StartupContent;
@@ -71,6 +79,7 @@ export interface GameConfig {
   /** Actors are drawn as full built figures (`packages/presentation/src/render/mobActors.ts`) by default; hash
    * `actors:boxes` draws ActorMeshes' six boxes instead. */
   actors: ActorRenderMode;
+  hideCrowdWear?: boolean;
 }
 
 /**
@@ -84,6 +93,7 @@ export type DeveloperState = WeatheringTuning & {
   readonly seed?: number;
   readonly radius?: number;
   readonly actors?: string;
+  readonly crowdWear?: boolean;
   readonly decals?: boolean;
   readonly ramps?: boolean;
   readonly at?: readonly number[];
@@ -246,6 +256,32 @@ export const applyWeatheringConfig = (
   config.weathering = weathering?.settings;
 };
 
+/** Saves and replays supply world identity, not the viewer's drawing choices, which the startup config keeps. */
+export const restoreConfig = (
+  identity: SaveWorldIdentity,
+  { content, radiusM, debug, actors, hideCrowdWear }: GameConfig,
+  hash: DeveloperState,
+  intent: 'continue' | 'replay',
+): GameConfig => {
+  const selectedStart = requireStart(content, identity.startId, debug);
+  if (selectedStart.site !== identity.site) {
+    throw new Error(`Start "${identity.startId}" does not start on site "${identity.site}"`);
+  }
+  if (intent === 'continue' && isPracticeStart(content.registry, selectedStart.id)) {
+    throw new Error('Practice cannot bind a save or restore a world');
+  }
+  const { seed, blockSize, storeys, density, clock } = identity;
+  const config = configForStart({ seed, blockSize, radiusM, content, selectedStart });
+  config.start = clock.start;
+  config.storeys = storeys;
+  config.density = density;
+  config.debug = debug;
+  config.actors = actors;
+  config.hideCrowdWear = hideCrowdWear === true;
+  applyWeatheringConfig(config, hash);
+  return config;
+};
+
 const validHashRadius = ({ radius }: DeveloperState): number | undefined =>
   radius !== undefined && radius >= VIEW_RADIUS_BOUNDS_M.min && radius <= VIEW_RADIUS_BOUNDS_M.max ? radius : undefined;
 
@@ -306,6 +342,7 @@ export const startConfigFromUrl = (
     config.debugVoicePitch = { voicePitch: hash.voicePitch, voicePitchLarge: hash.voicePitchLarge };
   }
   config.actors = actorRendererFromUrl(hash.actors);
+  config.hideCrowdWear = debug && hash.crowdWear === false;
   return config;
 };
 

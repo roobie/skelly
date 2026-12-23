@@ -1,5 +1,6 @@
 import type { Vec3 } from '@skelly/engine/internal/core/coords.ts';
-import { createSupport, type SupportView } from '@skelly/engine/internal/core/structureSupport.ts';
+import { createSupport, SupportState, type SupportView } from '@skelly/engine/internal/core/structureSupport.ts';
+import { World } from '@skelly/engine/internal/core/world.ts';
 import { describe, expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
 import { fixtureBlockMaterial } from './blockMaterialFixture.ts';
@@ -149,5 +150,28 @@ describe('structure support', () => {
 
   it('holds a cell on any held solid cell, whatever its material', () => {
     expect(world([...column(0, 1), [[0, 2, 0], BEAM], [[0, 3, 0], POST]]).holds([0, 3, 0])).toBe(true);
+  });
+});
+
+describe('cells lost at once', () => {
+  it('queues for judgement what losing them one at a time queues, in the same order', () => {
+    const together = new SupportState(new World());
+    const apart = new SupportState(new World());
+    // A body with cells beside, above and apart from one another, and one named twice.
+    const cells: Vec3[] = [
+      [-1, 5, 3],
+      [0, 5, 3],
+      [1, 5, 3],
+      [0, 6, 3],
+      [0, 4, 3],
+      [6, 4, -2],
+      [0, 5, 3],
+    ];
+    together.lostTogether(registry, cells, 0.5);
+    for (const cell of cells) {
+      apart.lost(registry, cell, 0.5);
+    }
+    expect(together.cascading).toBe(true);
+    expect(together.snapshotState()).toEqual(apart.snapshotState());
   });
 });

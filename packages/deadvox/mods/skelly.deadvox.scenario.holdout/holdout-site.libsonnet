@@ -25,6 +25,8 @@ local destinations = import 'holdout-destinations.libsonnet';
 local perimeter = import 'holdout-perimeter.libsonnet';
 local militaryComplex = import 'holdout-military-complex.libsonnet';
 local researchCampus = import 'holdout-research-campus.libsonnet';
+local industrialEstate = import 'holdout-industrial-estate.libsonnet';
+local farmstead = import 'holdout-farmstead.libsonnet';
 local roads = import 'holdout-roads.libsonnet';
 // A few small groups walk the land between destinations, so the open ground is not safe by default.
 local roamers = ['roamers_%d' % index for index in std.range(1, 4)];
@@ -107,18 +109,23 @@ local waves = (import 'holdout-waves.libsonnet')(start.startTimeGameTimeOfDay);
       // The shelter ask places the whole home compound, the plant with it.
       { kind: 'place', id: 'shelter', template: home.id, at: shelterAt, vehicles: [worn4x4] },
       {
-        kind: 'place', id: 'plant_stores', template: plant.stores.id, supplies: ['plant_spares'],
+        kind: 'place', id: 'plant_stores', template: plant.stores.id,
         distance: { from: 'shelter', curve: [[0, 0], [20, 2], [80, 2], [150, 0]] },
       },
       // The large sites take their whole cells before the fill draws the rest, in the order asked, and lean to the far
       // cells as the great prizes in them do; see `packages/deadvox/docs/holdout.md`, "Large sites".
       militaryComplex.ask(destinations.beyond(250, 350), destinations.cellMetres),
       researchCampus.ask(destinations.beyond(250, 350), destinations.cellMetres),
-      roads.main('shelter', ['military_complex', 'research_campus']),
+      industrialEstate.ask(
+        destinations.beyond(250, 350), destinations.cellMetres, destinations.yardOf('holdout_high_value')
+      ),
+      farmstead.ask(destinations.beyond(250, 350), destinations.cellMetres, destinations.yardOf('rural_plots')),
+      // A road to a compound the seed left out reaches nothing.
+      roads.main('shelter', ['military_complex', 'research_campus', 'industrial_estate', 'farmstead']),
       destinations.fill,
       roads.tracks(destinations.fill.id),
     ],
-    guarantee: { plant_spares: 1 },
+    guarantee: {},
     population: {
       authoredMarkers: true,
       roaming: [{ id: id, at: id, members: [3, 6] } for id in roamers],

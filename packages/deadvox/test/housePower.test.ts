@@ -7,7 +7,7 @@ import {
   isReplayActionPayload,
   type ReplayCommandOwners,
 } from '@skelly/engine/internal/game/replayCommands.ts';
-import { Inventory } from '@skelly/engine/inventory';
+import { chargerCells, Inventory } from '@skelly/engine/inventory';
 import { decodeSave, type SaveSnapshot } from '@skelly/engine/save';
 import { createSession, IDLE, makeConfig } from '@skelly/engine/session';
 import { CHUNK, Chunk, createWorldSetup, makeScale, SitePower, toChunk, type Vec3, World } from '@skelly/engine/world';
@@ -155,8 +155,9 @@ const fixture = (
   const loadCharger = () => {
     const entity = [...session.entities.records].find((piece) => base.furniture.get(piece.type)!.charger)!;
     session.entities.markSearched(entity);
-    const spec = base.furniture.get(entity.type)!.charger!;
-    const cell = session.inventory.create(spec.batteries[0]!);
+    const def = base.furniture.get(entity.type)!;
+    const spec = def.charger!;
+    const cell = session.inventory.create(chargerCells(def)[0]!);
     cell.charges = 0;
     if (!session.inventory.add(cell, { kind: 'hand', side: 'right' })) {
       throw new Error('Could not hold fixture cell');

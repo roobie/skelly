@@ -133,7 +133,6 @@
           },
           "id": "plant_stores",
           "kind": "place",
-          "supplies": ["plant_spares"],
           "template": "holdout_plant_stores"
         },
         {
@@ -713,8 +712,7 @@
               "at": [76, 17],
               "id": "workshop",
               "rotation": 270,
-              "style": "work_site_block",
-              "template": "industry_machine_shop_build"
+              "template": "campus_machine_shop"
             },
             {
               "at": [70, 40],
@@ -1207,6 +1205,846 @@
           "size": [88, 96]
         },
         {
+          "cellMetres": 100,
+          "chance": 0.5,
+          "children": [
+            {
+              "at": [12, 9],
+              "id": "freight",
+              "rotation": 180,
+              "style": "work_site_sheet",
+              "template": "industry_freight_warehouse_build"
+            },
+            {
+              "at": [46, 9],
+              "id": "works",
+              "rotation": 270,
+              "template": "estate_metalworks"
+            },
+            {
+              "at": [43, 46],
+              "id": "scrap",
+              "rotation": 0,
+              "style": "work_site_sheet",
+              "template": "industry_scrap_yard_build"
+            },
+            {
+              "at": [5, 42],
+              "id": "fuel",
+              "rotation": 90,
+              "style": "work_site_block",
+              "template": "industry_fuel_depot_build"
+            },
+            {
+              "at": [20, 62],
+              "id": "main_gate",
+              "part": "gate",
+              "rotation": 180,
+              "template": "perimeter_gate"
+            },
+            {
+              "at": [62, 36],
+              "id": "service_gate",
+              "part": "gate",
+              "rotation": 90,
+              "template": "perimeter_gate"
+            },
+            {
+              "at": [0, 0],
+              "id": "corner_nw",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_corner"
+            },
+            {
+              "at": [60, 0],
+              "id": "corner_ne",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_corner"
+            },
+            {
+              "at": [60, 60],
+              "id": "corner_se",
+              "part": "perimeter",
+              "rotation": 180,
+              "template": "chain_link_fence_corner"
+            },
+            {
+              "at": [0, 60],
+              "id": "corner_sw",
+              "part": "perimeter",
+              "rotation": 270,
+              "template": "chain_link_fence_corner"
+            },
+            {
+              "at": [4, 0],
+              "id": "north_1",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [12, 0],
+              "id": "north_2",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [20, 0],
+              "id": "north_3",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [28, 0],
+              "id": "north_4",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [36, 0],
+              "id": "north_5",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [44, 0],
+              "id": "north_6",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [52, 0],
+              "id": "north_7",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [4, 63.5],
+              "id": "south_1",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [12, 63.5],
+              "id": "south_2",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [28, 63.5],
+              "id": "south_4",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [36, 63.5],
+              "id": "south_5",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [44, 63.5],
+              "id": "south_6",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [52, 63.5],
+              "id": "south_7",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 4],
+              "id": "west_1",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 12],
+              "id": "west_2",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 20],
+              "id": "west_3",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 28],
+              "id": "west_4",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 36],
+              "id": "west_5",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 44],
+              "id": "west_6",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 52],
+              "id": "west_7",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [63.5, 4],
+              "id": "east_1",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [63.5, 12],
+              "id": "east_2",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [63.5, 20],
+              "id": "east_3",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [63.5, 28],
+              "id": "east_4",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [63.5, 44],
+              "id": "east_6",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [63.5, 52],
+              "id": "east_7",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [20, 34],
+              "id": "dispatch_gate",
+              "part": "perimeter",
+              "rotation": 180,
+              "template": "perimeter_gate"
+            },
+            {
+              "at": [39.5, 24],
+              "id": "dispatch_staff",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "concrete_wall_doorway"
+            },
+            {
+              "at": [8, 4],
+              "id": "dispatch_corner_nw",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_corner"
+            },
+            {
+              "at": [36, 4],
+              "id": "dispatch_corner_ne",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_corner"
+            },
+            {
+              "at": [36, 32],
+              "id": "dispatch_corner_se",
+              "part": "perimeter",
+              "rotation": 180,
+              "template": "chain_link_fence_corner"
+            },
+            {
+              "at": [8, 32],
+              "id": "dispatch_corner_sw",
+              "part": "perimeter",
+              "rotation": 270,
+              "template": "chain_link_fence_corner"
+            },
+            {
+              "at": [12, 4],
+              "id": "dispatch_north_1",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [20, 4],
+              "id": "dispatch_north_2",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [28, 4],
+              "id": "dispatch_north_3",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [12, 35.5],
+              "id": "dispatch_south_1",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [28, 35.5],
+              "id": "dispatch_south_3",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [8, 8],
+              "id": "dispatch_west_1",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [8, 16],
+              "id": "dispatch_west_2",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [8, 24],
+              "id": "dispatch_west_3",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [39.5, 8],
+              "id": "dispatch_east_1",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [39.5, 16],
+              "id": "dispatch_east_2",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            }
+          ],
+          "distance": {
+            "curve": [[250, 0], [350, 1], [800, 1]],
+            "from": "shelter"
+          },
+          "id": "industrial_estate",
+          "kind": "compound",
+          "occupants": {
+            "actors": [
+              {
+                "actor": "shambler",
+                "weight": 3
+              },
+              {
+                "actor": "runner",
+                "weight": 2
+              },
+              {
+                "actor": "crawler",
+                "weight": 1
+              },
+              {
+                "actor": "acid_zombie",
+                "weight": 1
+              }
+            ],
+            "count": [3, 7]
+          },
+          "size": [64, 64]
+        },
+        {
+          "cellMetres": 100,
+          "chance": 0.5,
+          "children": [
+            {
+              "at": [4, 39],
+              "id": "plot",
+              "rotation": 90,
+              "template": "rural_plot_privy"
+            },
+            {
+              "at": [41, 50],
+              "id": "cart",
+              "rotation": 0,
+              "template": "rural_garage"
+            },
+            {
+              "at": [14, 18],
+              "id": "cross",
+              "rotation": 180,
+              "template": "cross_barn"
+            },
+            {
+              "at": [48, 15],
+              "id": "stock",
+              "rotation": 270,
+              "template": "stock_barn"
+            },
+            {
+              "at": [24, 39],
+              "id": "apron_24_39",
+              "part": "ground",
+              "rotation": 0,
+              "template": "farm_gravel_patch"
+            },
+            {
+              "at": [24, 45],
+              "id": "apron_24_45",
+              "part": "ground",
+              "rotation": 0,
+              "template": "farm_gravel_patch"
+            },
+            {
+              "at": [24, 51],
+              "id": "apron_24_51",
+              "part": "ground",
+              "rotation": 0,
+              "template": "farm_gravel_patch"
+            },
+            {
+              "at": [30, 39],
+              "id": "apron_30_39",
+              "part": "ground",
+              "rotation": 0,
+              "template": "farm_gravel_patch"
+            },
+            {
+              "at": [30, 45],
+              "id": "apron_30_45",
+              "part": "ground",
+              "rotation": 0,
+              "template": "farm_gravel_patch"
+            },
+            {
+              "at": [30, 51],
+              "id": "apron_30_51",
+              "part": "ground",
+              "rotation": 0,
+              "template": "farm_gravel_patch"
+            },
+            {
+              "at": [16, 33],
+              "id": "lane_16",
+              "part": "ground",
+              "rotation": 0,
+              "template": "farm_gravel_patch"
+            },
+            {
+              "at": [22, 33],
+              "id": "lane_22",
+              "part": "ground",
+              "rotation": 0,
+              "template": "farm_gravel_patch"
+            },
+            {
+              "at": [28, 33],
+              "id": "lane_28",
+              "part": "ground",
+              "rotation": 0,
+              "template": "farm_gravel_patch"
+            },
+            {
+              "at": [20, 62],
+              "id": "house_gate",
+              "part": "gate",
+              "rotation": 180,
+              "template": "wood_gate"
+            },
+            {
+              "at": [36, 0],
+              "id": "drove_gate",
+              "part": "gate",
+              "rotation": 0,
+              "template": "wood_gate"
+            },
+            {
+              "at": [0, 0],
+              "id": "corner_nw",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "wood_fence_corner"
+            },
+            {
+              "at": [60, 0],
+              "id": "corner_ne",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "wood_fence_corner"
+            },
+            {
+              "at": [60, 60],
+              "id": "corner_se",
+              "part": "perimeter",
+              "rotation": 180,
+              "template": "wood_fence_corner"
+            },
+            {
+              "at": [0, 60],
+              "id": "corner_sw",
+              "part": "perimeter",
+              "rotation": 270,
+              "template": "wood_fence_corner"
+            },
+            {
+              "at": [4, 0],
+              "id": "north_1",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "wood_fence_panel"
+            },
+            {
+              "at": [12, 0],
+              "id": "north_2",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "wood_fence_panel"
+            },
+            {
+              "at": [20, 0],
+              "id": "north_3",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "wood_fence_panel"
+            },
+            {
+              "at": [28, 0],
+              "id": "north_4",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "wood_fence_panel"
+            },
+            {
+              "at": [44, 0],
+              "id": "north_6",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "wood_fence_panel"
+            },
+            {
+              "at": [52, 0],
+              "id": "north_7",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "wood_fence_panel"
+            },
+            {
+              "at": [4, 63.5],
+              "id": "south_1",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "wood_fence_panel"
+            },
+            {
+              "at": [12, 63.5],
+              "id": "south_2",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "wood_fence_panel"
+            },
+            {
+              "at": [28, 63.5],
+              "id": "south_4",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "wood_fence_panel"
+            },
+            {
+              "at": [36, 63.5],
+              "id": "south_5",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "wood_fence_panel"
+            },
+            {
+              "at": [44, 63.5],
+              "id": "south_6",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "wood_fence_panel"
+            },
+            {
+              "at": [52, 63.5],
+              "id": "south_7",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "wood_fence_panel"
+            },
+            {
+              "at": [0, 4],
+              "id": "west_1",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "wood_fence_panel"
+            },
+            {
+              "at": [0, 12],
+              "id": "west_2",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "wood_fence_panel"
+            },
+            {
+              "at": [0, 20],
+              "id": "west_3",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "wood_fence_panel"
+            },
+            {
+              "at": [0, 28],
+              "id": "west_4",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "wood_fence_panel"
+            },
+            {
+              "at": [0, 36],
+              "id": "west_5",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "wood_fence_panel"
+            },
+            {
+              "at": [0, 44],
+              "id": "west_6",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "wood_fence_panel"
+            },
+            {
+              "at": [0, 52],
+              "id": "west_7",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "wood_fence_panel"
+            },
+            {
+              "at": [63.5, 4],
+              "id": "east_1",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "wood_fence_panel"
+            },
+            {
+              "at": [63.5, 12],
+              "id": "east_2",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "wood_fence_panel"
+            },
+            {
+              "at": [63.5, 20],
+              "id": "east_3",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "wood_fence_panel"
+            },
+            {
+              "at": [63.5, 28],
+              "id": "east_4",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "wood_fence_panel"
+            },
+            {
+              "at": [63.5, 36],
+              "id": "east_5",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "wood_fence_panel"
+            },
+            {
+              "at": [63.5, 44],
+              "id": "east_6",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "wood_fence_panel"
+            },
+            {
+              "at": [63.5, 52],
+              "id": "east_7",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "wood_fence_panel"
+            },
+            {
+              "at": [40, 8],
+              "id": "fold_head",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "wood_gate"
+            },
+            {
+              "at": [48, 38],
+              "id": "fold_foot",
+              "part": "perimeter",
+              "rotation": 180,
+              "template": "wood_gate"
+            },
+            {
+              "at": [36, 8],
+              "id": "fold_corner_nw",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "wood_fence_corner"
+            },
+            {
+              "at": [56, 8],
+              "id": "fold_corner_ne",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "wood_fence_corner"
+            },
+            {
+              "at": [56, 36],
+              "id": "fold_corner_se",
+              "part": "perimeter",
+              "rotation": 180,
+              "template": "wood_fence_corner"
+            },
+            {
+              "at": [36, 36],
+              "id": "fold_corner_sw",
+              "part": "perimeter",
+              "rotation": 270,
+              "template": "wood_fence_corner"
+            },
+            {
+              "at": [48, 8],
+              "id": "fold_north_2",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "wood_fence_panel"
+            },
+            {
+              "at": [40, 39.5],
+              "id": "fold_south_1",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "wood_fence_panel"
+            },
+            {
+              "at": [36, 12],
+              "id": "fold_west_1",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "wood_fence_panel"
+            },
+            {
+              "at": [36, 20],
+              "id": "fold_west_2",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "wood_fence_panel"
+            },
+            {
+              "at": [36, 28],
+              "id": "fold_west_3",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "wood_fence_panel"
+            },
+            {
+              "at": [59.5, 12],
+              "id": "fold_east_1",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "wood_fence_panel"
+            },
+            {
+              "at": [59.5, 20],
+              "id": "fold_east_2",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "wood_fence_panel"
+            },
+            {
+              "at": [59.5, 28],
+              "id": "fold_east_3",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "wood_fence_panel"
+            }
+          ],
+          "distance": {
+            "curve": [[250, 0], [350, 1], [800, 1]],
+            "from": "shelter"
+          },
+          "id": "farmstead",
+          "kind": "compound",
+          "occupants": {
+            "actors": [
+              {
+                "actor": "shambler",
+                "weight": 4
+              },
+              {
+                "actor": "farmer_shambler",
+                "weight": 2
+              },
+              {
+                "actor": "crawler",
+                "weight": 1
+              },
+              {
+                "actor": "runner",
+                "weight": 1
+              }
+            ],
+            "count": [1, 4]
+          },
+          "size": [64, 64]
+        },
+        {
           "gridMetres": 4,
           "id": "roads",
           "kind": "roads",
@@ -1235,6 +2073,14 @@
                 },
                 {
                   "ask": "research_campus",
+                  "kind": "ask"
+                },
+                {
+                  "ask": "industrial_estate",
+                  "kind": "ask"
+                },
+                {
+                  "ask": "farmstead",
                   "kind": "ask"
                 }
               ],
@@ -1309,7 +2155,7 @@
               "pool": "holdout_high_value"
             },
             {
-              "count": 9,
+              "count": 10,
               "occupants": {
                 "actors": [
                   {
@@ -1481,9 +2327,7 @@
       "decalLimit": 48,
       "eventRules": [],
       "ground": 21,
-      "guarantee": {
-        "plant_spares": 1
-      },
+      "guarantee": {},
       "hordeCountBudget": 64,
       "id": "holdout",
       "kind": "composedSite",
@@ -1579,7 +2423,8 @@
       },
       "settlementKind": "rural",
       "start": {
-        "ask": "military_complex"
+        "ask": "military_complex",
+        "child": "command_post"
       }
     }
   ],
@@ -1795,6 +2640,14 @@
       "skills": {},
       "startTimeGameTimeOfDay": "12:00",
       "storeys": 1,
+      "switches": [
+        {
+          "ask": "military_complex",
+          "child": "command_post",
+          "enabled": true,
+          "furniture": "fuel_generator"
+        }
+      ],
       "wounds": []
     }
   ]

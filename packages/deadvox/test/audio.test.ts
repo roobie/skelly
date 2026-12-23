@@ -17,7 +17,7 @@ const senseTuning = {
   prone: BASE_SENSE_TUNING.prone,
   wall: { hearingRangeScale: 0.5, gain: 0.5, cutoffHz: 1200, clearGain: 1, clearCutoffHz: 18_000 },
   footsteps: BASE_SENSE_TUNING.footsteps,
-  vocalNoiseLifetimeSimSeconds: BASE_SENSE_TUNING.vocalNoiseLifetimeSimSeconds,
+  noiseLifetimeSimSeconds: BASE_SENSE_TUNING.noiseLifetimeSimSeconds,
   actorVoice: BASE_SENSE_TUNING.actorVoice,
   light: {
     playerDaySightScale: 0,

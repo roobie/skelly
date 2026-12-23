@@ -6,5 +6,5 @@ export default packManifest({
   tier: 'scenario',
   optIn: true,
   content: ['layouts', 'starts'],
-  dependencies: dependencies(['skelly.deadvox.small-finds']),
+  dependencies: dependencies(['skelly.deadvox.small-finds', 'skelly.deadvox.scenario.holdout']),
 });

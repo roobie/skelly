@@ -104,7 +104,7 @@ export const FixedLootOverride = strictObject({
   lootTier: optional(LootTierSchema),
   /** Template-local furniture anchor in half-metre block cells. */
   at: tuple([Count, Count, Count]),
-  items: pipe(array(FixedLootItem), nonEmpty('needs at least one fixed item')),
+  items: pipe(array(omit(FixedLootItem, ['charging'])), nonEmpty('needs at least one fixed item')),
 });
 
 const LayoutBuilding = strictObject({
@@ -126,6 +126,8 @@ const LayoutBuilding = strictObject({
    * "Wiring".
    */
   grid: optional(Id),
+  /** No wiring reaches the building's powered pieces while they stand as placed, as in a yard no one connected. */
+  wired: optional(literal(false)),
   /** The lot stands in water on purpose, so the flooded-lot check skips it. */
   overWater: optional(vBoolean()),
 });
@@ -166,6 +168,8 @@ export const ParkedVehicleFields = {
   liquids: optional(record(Id, LiquidAmountSchema)),
   /** Fitted parts that open, such as a locker's shutter, that stand open in place of shut. */
   open: optional(array(Id)),
+  /** Parts that are gone: their sites stand empty, and the room kept for the vehicle stays that of the whole one. */
+  removed: optional(array(Id)),
 };
 
 /** Authored feature slots and an optional floor that shows every loaded catalogue row. */
@@ -188,7 +192,7 @@ const ShowroomSchema = strictObject({
       /** A full share starts a retained standing ruin, so a fixture can inspect its surviving internals. */
       wear: optional(Fraction),
       /** The slot's fixture stock. */
-      items: optional(pipe(array(omit(FixedLootItem, ['key'])), nonEmpty())),
+      items: optional(pipe(array(omit(FixedLootItem, ['key', 'charging'])), nonEmpty())),
     }),
   ),
   /** How far in front of a prop a focus spawn stands. */
@@ -320,6 +324,7 @@ export const SiteLayoutSchema = strictObject({
       strictObject({
         id: Id,
         position: MetrePosition,
+        type: optional(Id),
         releaseTarget: optional(MetrePosition),
         /** Fewest and most members; a horde without it takes the settlement horde's size. */
         members: optional(tuple([pipe(Count, minValue(1)), pipe(Count, minValue(1))])),
@@ -329,6 +334,8 @@ export const SiteLayoutSchema = strictObject({
   woodlands: array(strictObject({ polygon: pipe(array(LayoutPoint), minLength(3)), profile: Id })),
   /** Cover read from the relief where no woodland region holds. */
   cover: optional(CoverSchema),
+  /** Whether the classes whose profile declares knobs stand them here; off when left out, so a look can compare both. */
+  knobs: optional(vBoolean()),
   /** Standing water: wherever a column inside the polygon has its bed below the level, water fills up to it. */
   water: optional(
     array(

@@ -1,12 +1,12 @@
 local site = import '../skelly.deadvox.scenario.holdout/holdout-site.libsonnet';
 local kit = import 'tools/jsonnet/lib/start-kit.libsonnet';
-// The Holdout land with the player at the military complex's main gate at noon and no wave due, so the eyeball goes to
-// the complex. The scenario entry replaces the Holdout pack's own, so the complex stays the one authored value.
+local post = { ask: 'military_complex', child: 'command_post' };
 {
-  scenarios: [site.scenario(null) + { eventRules: [], start: { ask: 'military_complex' } }],
+  scenarios: [site.scenario(null) + { eventRules: [], start: post }],
   starts: [kit.fixture + kit.notSiteDefault + {
     id: 'holdout_military_complex_look',
     site: 'holdout',
+    switches: [post + { furniture: 'fuel_generator', enabled: true }],
     startTimeGameTimeOfDay: kit.day.noonGameTimeOfDay,
     // The bunker and the magazine are underground and the fixture carries only matches, so a flashlight, its battery
     // fitted, lights the cellars to be judged.

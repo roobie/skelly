@@ -21,7 +21,7 @@ describe('screen command routing', () => {
       'powerControl',
       'cablePanels',
       'chargerRevision',
-      'openedVehicle',
+      'tankPours',
       'housingFaults',
       'reach',
       'feet',
@@ -54,7 +54,8 @@ describe('screen command routing', () => {
     }
     const craftCallbacks = callbackNames(craftControls);
     expect(craftCallbacks).toContain('dispatch');
-    // Picking changes the view only; the reviewed destination enters simulation through dispatch's craft.place.
-    expect(craftCallbacks.filter((name) => !['dispatch', 'notice', 'pickSpot'].includes(name))).toEqual([]);
+    // Picking and opening details change the view only; the reviewed destination enters simulation through
+    // dispatch's craft.place, and a part's details through the inventory screen's own dispatch.
+    expect(craftCallbacks.filter((name) => !['dispatch', 'notice', 'pickSpot', 'details'].includes(name))).toEqual([]);
   });
 });

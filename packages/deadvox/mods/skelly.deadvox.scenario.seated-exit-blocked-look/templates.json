@@ -1,0 +1,16 @@
+{
+  "templates": [
+    {
+      "id": "seated_exit_blocked_look_wall",
+      "layers": [["ddddd"], ["ddddd"], ["ddddd"], ["ddddd"], ["ddddd"], ["ddddd"]],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "palette": {
+        "d": "dirt"
+      },
+      "size": [5, 6, 1]
+    }
+  ]
+}

@@ -1,7 +1,7 @@
 import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
+import { stockShapeStep } from '@skelly/engine/internal/core/stockShape.ts';
 import { Inventory } from '@skelly/engine/inventory';
 import { FurnitureMeshes } from '@skelly/presentation/internal/render/furniture.ts';
-import { stockShapeStep } from '@skelly/presentation/internal/render/stockShape.ts';
 import { InstancedMesh, Mesh } from 'three';
 import { expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';

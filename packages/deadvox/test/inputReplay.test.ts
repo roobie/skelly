@@ -1,4 +1,4 @@
-import type { Registry } from '@skelly/engine/content';
+import { buildRegistry, type Registry } from '@skelly/engine/content';
 import {
   clearPendingInputReplay,
   createReplayPlayStateBinding,
@@ -47,7 +47,13 @@ import {
 } from '@skelly/engine/internal/game/replayCommands.ts';
 import { type Item, SLING_SLOT } from '@skelly/engine/inventory';
 import { encodeSave, type SaveSnapshot } from '@skelly/engine/save';
-import { createSimulationStepper, type InputRecording, PHYSICS_RATE } from '@skelly/engine/session';
+import {
+  configFromUrl,
+  createSimulationStepper,
+  type InputRecording,
+  PHYSICS_RATE,
+  restoreConfig,
+} from '@skelly/engine/session';
 import {
   BACKGROUND_ACTOR_SLICE_COUNT,
   dominantSide,
@@ -55,29 +61,36 @@ import {
   practiceForNextLevel,
   realSeconds as realDuration,
 } from '@skelly/engine/sim';
+import { copyVehicleWorkPlacement, driverSeatOf, seatRoute } from '@skelly/engine/vehicles';
 import { CHUNK, toChunk, type Vec3 } from '@skelly/engine/world';
 import { inputReplayStatus, restartInputRecording } from '@skelly/presentation/internal/presentation/play.ts';
 import { contentLookup as lookupSaveContent } from '@skelly/presentation/ui';
 import { describe, expect, it, type MockInstance, vi } from 'vitest';
+import { baseSources } from '../src/product/content.ts';
 import { INPUT_BINDINGS } from '../src/product/controls.ts';
-import { baseRegistryWith } from './baseRegistry.ts';
+import { ragdollSweepViewer } from '../src/product/ragdoll.ts';
+import { baseRegistryWith, startupContent } from './baseRegistry.ts';
 import { BASE_CLOCK } from './dayPhaseFixture.ts';
+import { makeAttemptLayout } from './fixtures/attemptPolicy.ts';
+import { fixtureStart } from './fixtures/debugStarts.ts';
 import { levelSite } from './fixtures/levelSite.ts';
 import { FIXTURE_ABILITY, FIXTURE_WAND, fixtureMagicGrants, fixtureMagicSource } from './fixtures/magic.ts';
 import { rifleAmmunition } from './rifleFixture.ts';
 import {
   addFixtureColumn,
   advance,
+  blockId,
   capture,
   contentLookup,
   createRuntime,
+  fixtureActorColumn,
   fixtureColumns,
   fixtureSite,
-  fixtureZombieColumn,
   formatVersion,
   formatWorldOptions,
   registry,
   removeFixtureColumn,
+  scale,
 } from './snapshotTestSupport.ts';
 
 const INCOMPATIBLE_SAVE = /incompatible|version|identity/i;
@@ -147,9 +160,9 @@ const applyCommand = (
     inventory: runtime.inventory,
     queue: runtime.handling,
     quickbar: runtime.quickbar,
-    vehicleWork: runtime.session.beginVehicleWork,
     operateVehiclePart: runtime.session.operateVehiclePart,
     enterSeat: runtime.session.seat.enter,
+    moveSeat: runtime.session.seat.move,
     craftTakeApartCell: () => undefined,
     cutCell: (cell) => runtime.session.cutCell(cell),
     search: (uid) => {
@@ -189,7 +202,7 @@ const applyCommand = (
     craftRepairCell: (recipeId, cell, expected, options) =>
       runtime.session.crafting.repairCell(recipeId, cell, expected, options),
     craftTakeApartEntity: (entityUid) => runtime.session.crafting.takeApartEntity(entityUid),
-    craftServicePart: (entityUid, request) => runtime.session.crafting.servicePart(entityUid, request),
+    craftServicePart: (request) => runtime.session.crafting.servicePart(request),
     craftContinue: () => {
       const uid = runtime.session.crafting.currentUid;
       return uid === undefined ? undefined : runtime.session.crafting.act(uid, 'continue');
@@ -277,7 +290,7 @@ const recordActiveSession = (
       ...(ready ? { ready } : {}),
       ...(columns
         ? {
-            zombieReady: (x, z) => generatedColumnsReady(generatedColumns, x, z),
+            actorReady: (x, z) => generatedColumnsReady(generatedColumns, x, z),
           }
         : {}),
       useDominant: () => useDominant(source),
@@ -395,7 +408,7 @@ const playSession = (
     options.initialColumns?.map(([cx, cz]) => [cx, cz] as [number, number]),
     {
       ...(options.registry ? { registry: options.registry } : {}),
-      zombieReady:
+      actorReady:
         inputs.generatedColumns.length > 0 || inputs.columnChanges.length > 0
           ? (x, z) => player.isReady(x, z)
           : () => true,
@@ -744,6 +757,58 @@ describe('input replay', () => {
     }
   });
 
+  it('replays getting into a passenger seat and moving to the wheel of a standing vehicle', async () => {
+    const origin: Vec3 = [
+      fixtureActorColumn[0] * CHUNK + 9,
+      (scale.maxCy - 1) * CHUNK + 1,
+      fixtureActorColumn[1] * CHUNK + 9,
+    ];
+    const parked = { blueprint: 'hatchback', placementKey: 'replay.seats', origin, facing: 'n' } as const;
+    const probe = createRuntime();
+    const probed = probe.inventory.registerVehicle(parked);
+    const driver = driverSeatOf(registry, probe.inventory.vehicles.get(probed)!)!.fittingId;
+    const [passenger, route] = probe.inventory.vehicles.get(probed)!.fittings.flatMap(({ id, wayIn }) => {
+      const found =
+        id !== driver && wayIn
+          ? seatRoute(registry, probe.inventory.vehicles, scale.blockSize, { vehicleId: probed, fittingId: id })
+          : undefined;
+      return typeof found === 'object' ? [[id, found] as const] : [];
+    })[0]!;
+    const beside = [0, 1, 2].map((axis) =>
+      axis === 1
+        ? origin[1] + 0.0001
+        : // Clear of the door's swing.
+          route.centre[axis]! / scale.blockSize + route.outward[axis]! * 3,
+    ) as Vec3;
+    const runtime = createRuntime(undefined, false, undefined, { spawn: beside });
+    for (let dx = -8; dx <= 8; dx++) {
+      for (let dz = -8; dz <= 8; dz++) {
+        runtime.world.setBlock(origin[0] + dx, origin[1] - 1, origin[2] + dz, blockId('planks'));
+      }
+    }
+    const vehicleId = runtime.inventory.registerVehicle(parked);
+    runtime.sim.paused = false;
+    expect(runtime.session.operateVehiclePart(vehicleId, route.openings[0]!.closures[0]!)).toBeUndefined();
+    advance(runtime, 180);
+    const start = capture(runtime);
+    const recorder = new InputReplayRecorder(start, undefined, [], { contentLookup });
+    const source = recordActiveSession(start, recorder, {
+      forward: 0,
+      commands: [
+        { tick: 20, context: 'play', payload: { kind: 'vehicle.seat', vehicleId, fittingId: passenger } },
+        { tick: 40, context: 'play', payload: { kind: 'vehicle.move', vehicleId, from: passenger, to: driver } },
+      ],
+    });
+
+    const sourceEnd = capture(source);
+    const bytes = await encodeInputReplay(start, recorder.copyInputs(), formatWorldOptions, sourceEnd);
+    const decoded = await decodeInputReplay(bytes, { contentLookup });
+    const replay = playSession(start, decoded.inputs, { endSimTimestamp: sourceEnd.character.simulation.time });
+
+    expect(replay.session.seat.occupied).toEqual({ vehicleId, fittingId: driver });
+    expect(replay.inventory.vehicles.carried(vehicleId)).toBeUndefined();
+  });
+
   it('records and decodes every screen command dispatched from the inventory, world work included', async () => {
     // Keyed by every payload kind, so a new kind without a row fails typecheck here.
     const commands: { [K in ReplayActionPayload['kind']]: Extract<ReplayActionPayload, { kind: K }> } = {
@@ -784,17 +849,9 @@ describe('input replay', () => {
       'inventory.cancel-handling': { kind: 'inventory.cancel-handling' },
       'firearm.attachment.fit': { kind: 'firearm.attachment.fit', firearmUid: 1, slotId: 'fixture', attachmentUid: 2 },
       'firearm.attachment.remove': { kind: 'firearm.attachment.remove', firearmUid: 1, slotId: 'fixture' },
-      'vehicle.work': {
-        kind: 'vehicle.work',
-        work: 'install',
-        vehicleId: 1,
-        fittingId: 'fixture',
-        itemUid: 1,
-        at: [0, 0, 0],
-        supportedBy: [],
-      },
       'vehicle.part': { kind: 'vehicle.part', vehicleId: 1, fittingId: 'fixture' },
       'vehicle.seat': { kind: 'vehicle.seat', vehicleId: 1, fittingId: 'fixture' },
+      'vehicle.move': { kind: 'vehicle.move', vehicleId: 1, from: 'fixture', to: 'other' },
       'consumable.load': { kind: 'consumable.load', deviceUid: 1, consumableUid: 2 },
       'consumable.unload': { kind: 'consumable.unload', deviceUid: 1, target: { kind: 'hand', side: 'left' } },
       'craft.start': { kind: 'craft.start', recipeId: 'fixture' },
@@ -817,7 +874,11 @@ describe('input replay', () => {
         cell: [0, 0, 0],
         expected: { block: 'fixture', epoch: 0 },
       },
-      'craft.service-part': { kind: 'craft.service-part', entityUid: 1, slot: 'fixture', operation: 'remove' },
+      'craft.service-part': {
+        kind: 'craft.service-part',
+        target: { kind: 'piece', entityUid: 1, slot: 'fixture' },
+        operation: 'remove',
+      },
       'craft.continue': { kind: 'craft.continue' },
       'craft.stop': { kind: 'craft.stop' },
       'action.wait': { kind: 'action.wait' },
@@ -853,6 +914,37 @@ describe('input replay', () => {
     expect(decoded.inputs.actions.map(({ action, context, payload }) => ({ action, context, payload }))).toEqual(
       sent.map((payload) => ({ action: payload.kind, context: 'inventory', payload })),
     );
+  });
+
+  it('admits an unguided practice start for replay but refuses it for Continue', async () => {
+    const exitMark = 'fixture_exit';
+    const layout = makeAttemptLayout({
+      player: { position: [0, 0.5, 0], bearing: 0 },
+      practice: { exitMark },
+      beats: [{ id: exitMark, area: { x0: 0, z0: 0, x1: 1, z1: 1 } }],
+    });
+    const start = fixtureStart([], layout.id);
+    const built = buildRegistry([
+      ...baseSources,
+      { source: 'practice.json', data: { layouts: [layout], starts: [start] } },
+    ]);
+    expect(built.issues).toEqual([]);
+    const current = configFromUrl(
+      new URLSearchParams(),
+      { debug: true },
+      { ...startupContent(), registry: built.registry },
+      ragdollSweepViewer,
+    );
+    const snapshot = capture(createRuntime());
+    const recorder = new InputReplayRecorder(snapshot);
+    recorder.recordTick(replaySample);
+    const options = { ...formatWorldOptions, site: layout.id, startId: start.id };
+    const bytes = await encodeInputReplay(snapshot, recorder.copyInputs(), options, snapshot);
+    const { worldOptions } = await decodeInputReplay(bytes, {
+      contentLookup: (...query) => lookupSaveContent(built.registry, ...query),
+    });
+    expect(restoreConfig(worldOptions, current, {}, 'replay').startId).toBe(start.id);
+    expect(() => restoreConfig(worldOptions, current, {}, 'continue')).toThrow('Practice cannot bind a save');
   });
 
   it('validates the starting save worn occupant through the replay lookup adapter', async () => {
@@ -1078,7 +1170,7 @@ describe('input replay', () => {
   });
 
   it('replays a breath held through the sights from a standalone segment start', async () => {
-    const site = levelSite(createRuntime().world, fixtureZombieColumn, 1, 3);
+    const site = levelSite(createRuntime().world, fixtureActorColumn, 1, 3);
     const initial = createRuntime(undefined, false, undefined, { spawn: [site.x + 0.5, site.ground, site.z + 0.5] });
     const backpack = initial.inventory.hands.right;
     const pile = { kind: 'pile' as const, pos: [site.x, site.ground, site.z] as Vec3 };
@@ -1407,7 +1499,7 @@ describe('input replay', () => {
   });
 
   it('replays a windowed marker from an initially generated column when its window opens', async () => {
-    const [cx, cz] = fixtureZombieColumn;
+    const [cx, cz] = fixtureActorColumn;
     const initialColumns: ReplayGeneratedColumn[] = [];
     for (let dz = -1; dz <= 1; dz++) {
       for (let dx = -1; dx <= 1; dx++) {
@@ -1466,9 +1558,9 @@ describe('input replay', () => {
 
   it("replays a recorded column load's spawn and furniture under compression", async () => {
     const runtime = createRuntime();
-    const firstActorEntry = runtime.zombies.store.entries().next().value;
+    const firstActorEntry = runtime.actors.store.entries().next().value;
     if (!firstActorEntry) {
-      throw new Error('Replay fixture has no zombie');
+      throw new Error('Replay fixture has no actor');
     }
     const [actorId, firstActor] = firstActorEntry;
     const restRefusal = runtime.sim.actions.startRest('sleep', -10, 1);
@@ -1504,7 +1596,7 @@ describe('input replay', () => {
       frameDts: [1 / 60],
     });
     expect(
-      [...source.zombies.store.entries()].some(
+      [...source.actors.store.entries()].some(
         ([, actor]) =>
           spawnColumn &&
           toChunk(Math.floor(actor.body.pos[0])) === spawnColumn[0] &&
@@ -1720,25 +1812,14 @@ describe('input replay', () => {
   it('round-trips vehicle service commands from the opened vehicle', async () => {
     const start = capture(createRuntime());
     const recorder = new InputReplayRecorder(start);
+    const target = {
+      kind: 'vehicle' as const,
+      vehicleId: 1,
+      site: { id: 'site', at: [1, 2, 3] as [number, number, number], supportedBy: ['frame'], mirror: true as const },
+    };
     const commands = [
-      {
-        kind: 'vehicle.work',
-        work: 'remove',
-        vehicleId: 1,
-        fittingId: 'site',
-        itemUid: 2,
-        at: [1, 2, 3],
-        supportedBy: ['frame'],
-      },
-      {
-        kind: 'vehicle.work',
-        work: 'install',
-        vehicleId: 1,
-        fittingId: 'site',
-        itemUid: 2,
-        at: [1, 2, 3],
-        supportedBy: ['frame'],
-      },
+      { kind: 'craft.service-part', target, operation: 'remove' },
+      { kind: 'craft.service-part', target, operation: 'fit', itemUid: 2 },
     ] satisfies ReplayActionPayload[];
     for (const command of commands) {
       recorder.queueAction(command.kind, 'down', 'inventory', { payload: command });
@@ -1748,6 +1829,75 @@ describe('input replay', () => {
     const bytes = await encodeInputReplay(recorder.startSnapshot, recorder.copyInputs(), formatWorldOptions, start);
     const decoded = await decodeInputReplay(bytes, { contentLookup });
     expect(decoded.inputs.actions.map(({ payload }) => payload)).toEqual(commands);
+  });
+
+  it('replays a vehicle part job that is started, paused and continued', async () => {
+    const origin: Vec3 = [
+      fixtureActorColumn[0] * CHUNK + 9,
+      (scale.maxCy - 1) * CHUNK + 1,
+      fixtureActorColumn[1] * CHUNK + 9,
+    ];
+    const runtime = createRuntime(undefined, false, undefined, {
+      spawn: [origin[0] - 0.5, origin[1] + 0.0001, origin[2] + 0.5],
+    });
+    for (let dx = -6; dx <= 6; dx++) {
+      for (let dz = -6; dz <= 6; dz++) {
+        runtime.world.setBlock(origin[0] + dx, origin[1] - 1, origin[2] + dz, blockId('planks'));
+      }
+    }
+    const { inventory } = runtime;
+    const feet = inventory.dropFeet()!;
+    for (const held of [inventory.hands.left, inventory.hands.right]) {
+      expect(held && inventory.move(held, { kind: 'pile', pos: [feet[0] - 1, feet[1], feet[2]] }).ok).not.toBe(false);
+    }
+    for (const type of ['wrench', 'scissor_jack']) {
+      expect(inventory.add(inventory.create(type), { kind: 'pile', pos: feet })).toBe(true);
+    }
+    const vehicleId = inventory.registerVehicle({
+      blueprint: 'hatchback',
+      placementKey: 'replay.wheel',
+      // Beside the player and clear of the feet.
+      origin: [origin[0] + 0.5, origin[1], origin[2] + 3],
+      facing: 'n',
+    });
+    const { id, at, supportedBy, mirror } = inventory.vehicles
+      .get(vehicleId)!
+      .sites.find((entry) => entry.id === 'front_wheel_near')!;
+    const site = { id, ...copyVehicleWorkPlacement({ at, supportedBy, mirror }) };
+    const start = capture(runtime);
+    const recorder = new InputReplayRecorder(start, undefined, [], { contentLookup });
+    // The job item's uid is the first the start save leaves free, so a dry run names it for Continue.
+    const dry = createRuntime(start);
+    expect(
+      applyCommand(dry, {
+        kind: 'craft.service-part',
+        target: { kind: 'vehicle', vehicleId, site },
+        operation: 'remove',
+      }),
+    ).toBeUndefined();
+    const itemUid = dry.inventory.vehicles.get(vehicleId)!.work!.uid;
+    const source = recordActiveSession(start, recorder, {
+      forward: 0,
+      commands: [
+        {
+          tick: 20,
+          context: 'inventory',
+          payload: { kind: 'craft.service-part', target: { kind: 'vehicle', vehicleId, site }, operation: 'remove' },
+        },
+        { tick: 40, context: 'play', payload: { kind: 'craft.stop' } },
+        { tick: 60, context: 'inventory', payload: { kind: 'inventory.work', itemUid, operation: 'continue' } },
+      ],
+    });
+    expect(source.inventory.vehicles.get(vehicleId)!.work!.uid).toBe(itemUid);
+    expect(source.sim.actions.job).toMatchObject({ jobType: 'craft', stopped: false });
+
+    const sourceEnd = capture(source);
+    const bytes = await encodeInputReplay(start, recorder.copyInputs(), formatWorldOptions, sourceEnd);
+    const decoded = await decodeInputReplay(bytes, { contentLookup });
+    const replay = playSession(start, decoded.inputs, { endSimTimestamp: sourceEnd.character.simulation.time });
+
+    expect(replay.inventory.vehicles.get(vehicleId)!.work).toEqual(source.inventory.vehicles.get(vehicleId)!.work);
+    expect(await replayStateFingerprint(capture(replay))).toBe(await replayStateFingerprint(sourceEnd));
   });
 
   it('round-trips the Actions tab commands: Wait and the alarm wake hour', async () => {
@@ -2082,7 +2232,7 @@ describe('input replay', () => {
   });
 
   it('replays scaled unpacking and a furniture search in real reach with their completed practice awards', async () => {
-    const [actorCx, actorCz] = fixtureZombieColumn;
+    const [actorCx, actorCz] = fixtureActorColumn;
     const column: [number, number] = [actorCx + 10, actorCz + 10];
     const probe = createRuntime(undefined, false, [column]);
     const cupboardDef = probe.inventory.registry.furniture.get('kitchen_cupboard')!;
@@ -2151,7 +2301,7 @@ describe('input replay', () => {
   });
 
   it('replays a furniture lift and put-down to the same piece, place and fingerprint', async () => {
-    const [actorCx, actorCz] = fixtureZombieColumn;
+    const [actorCx, actorCz] = fixtureActorColumn;
     const column: [number, number] = [actorCx + 10, actorCz + 10];
     const probe = createRuntime(undefined, false, [column]);
     const crate = probe.inventory.registry.furniture.get('crate')!;

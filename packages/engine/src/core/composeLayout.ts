@@ -28,7 +28,14 @@ import {
   occupantIssues,
   occupantSpawns,
 } from './composeFill.ts';
-import { composeRelief, overlookStand, type Relief, type ReliefRowRecord, reliefIssues } from './composeRelief.ts';
+import {
+  type CrestKind,
+  composeRelief,
+  overlookStand,
+  type Relief,
+  type ReliefRowRecord,
+  reliefIssues,
+} from './composeRelief.ts';
 import {
   drawThrough,
   joinNetwork,
@@ -62,6 +69,7 @@ import { TEMPLATE_BLOCK_SIZE } from './settlementSpawns.ts';
 import type { Rect } from './site.ts';
 import { boundingRect, grow, rectContains, rectsOverlap, segmentEntersRect } from './site.ts';
 import { layoutGround, layoutPieces } from './siteGround.ts';
+import { clearStartEntrance } from './templateSpatial.ts';
 import {
   type CompiledTemplate,
   compileAssembly,
@@ -201,6 +209,8 @@ export const promisedJoin = (kind: RoadRecord['joins'][number]['kind']): boolean
 export interface SiteComposition {
   buildings: BuildingOrigin[];
   compounds: CompoundRecord[];
+  /** The compound asks this seed did not draw: nothing stands for them, which is no failure. */
+  absent: string[];
   fills: FillRecord[];
   anchors: { id: string; kind: ComposedSiteDef['anchors'][number]['kind']; at: [number, number, number] }[];
   /** Each relief row's draws, so a review sees which forms and bodies a seed left out. */
@@ -369,13 +379,13 @@ const placeAskIssues = (registry: Registry, site: AskSite): Issue[] => {
 };
 
 /** Every draw an ask can place, with the row that names it, so a link endpoint checks each one it can draw. */
-const askDraws = (registry: Registry, ask: Ask): { source: ReturnType<typeof buildingSource>; row: string }[] => {
+const askDraws = (registry: Registry, ask: Ask) => {
   if (ask.template !== undefined) {
-    return [{ source: buildingSource(registry, { template: ask.template }), row: ask.template }];
+    return [{ source: buildingSource(registry, { template: ask.template }), row: ask.template, style: ask.style }];
   }
   return (registry.mapPools.get(ask.pool!)?.choices ?? [])
     .filter(({ weight }) => weight > 0)
-    .map(({ ref }) => ({ source: buildingSource(registry, { template: ref.id }), row: ref.id }));
+    .map(({ ref }) => ({ source: buildingSource(registry, { template: ref.id }), row: ref.id, style: ref.style }));
 };
 
 /** A compound's child as the place ask it answers like, so a child is admitted as any placed building is. */
@@ -386,6 +396,83 @@ const childAsk = (ask: CompoundAskDef, child: CompoundAskDef['children'][number]
   ...(child.style === undefined ? {} : { style: child.style }),
   supplies: [],
 });
+
+/** Why nothing that needs a compound to stand in every run may name one that a seed can leave out. */
+const absentCompoundIssue = (ask: string): string => `compound "${ask}" has a chance, so a run may lack it`;
+
+interface CompoundTarget {
+  ask: string;
+  child: string;
+  furniture?: string;
+}
+
+const childDrawIssue = (
+  registry: Registry,
+  scenario: ComposedSiteDef,
+  draw: ReturnType<typeof askDraws>[number],
+  furniture: string | undefined,
+): string | undefined => {
+  const { row, style } = draw;
+  const alternatives: CompiledTemplate['pieces'][number][] = [];
+  const count = (pieces: CompiledTemplate['pieces']) => pieces.filter((piece) => piece.furniture === furniture).length;
+  let varies = false;
+  const { template } = placementOf(
+    registry,
+    { template: row, style, rotation: 0, position: [0, 0, 0] },
+    scenario.lootContext,
+    {
+      ...layoutBuildingSite(0, scenario, 0),
+      onVariants: (_, variants) => {
+        // Independent slots add their counts. Agreement at each nested choice makes the root count seed-independent.
+        if (furniture === undefined) {
+          alternatives.push(...variants.flat());
+        } else {
+          varies ||= new Set(variants.map(count)).size > 1;
+        }
+      },
+    },
+  );
+  if (furniture !== undefined) {
+    return varies || count(template.pieces) !== 1
+      ? `"${row}" must place exactly one "${furniture}" in every draw`
+      : undefined;
+  }
+  return clearStartEntrance(registry, { ...template, pieces: [...template.pieces, ...alternatives] })
+    ? undefined
+    : `"${row}" needs a supported entrance clear with doors closed in every draw`;
+};
+
+export const compoundTargetIssues = (
+  registry: Registry,
+  scenario: ComposedSiteDef,
+  target: CompoundTarget,
+  path: string,
+): Issue[] => {
+  const ask = scenario.asks.find((candidate) => candidate.id === target.ask);
+  if (ask?.kind !== 'compound') {
+    return [[`${path}.ask`, `no compound ask "${target.ask}"`]];
+  }
+  if (ask.chance !== undefined) {
+    return [[`${path}.ask`, absentCompoundIssue(ask.id)]];
+  }
+  const child = ask.children.find((candidate) => candidate.id === target.child);
+  if (!child) {
+    return [[`${path}.child`, `no child "${target.child}" in "${ask.id}"`]];
+  }
+  const draws = askDraws(registry, childAsk(ask, child));
+  if (draws.length === 0) {
+    return [[`${path}.child`, `no drawable building for "${child.id}"`]];
+  }
+  const field = target.furniture === undefined ? 'child' : 'furniture';
+  return draws.flatMap((draw): Issue[] => {
+    try {
+      const issue = childDrawIssue(registry, scenario, draw, target.furniture);
+      return issue ? [[`${path}.${field}`, issue]] : [];
+    } catch (error) {
+      return [[`${path}.child`, error instanceof Error ? error.message : String(error)]];
+    }
+  });
+};
 
 /** Its footprint on the unturned plan, at the child's spot and in its own turn. */
 const planFootprint = (registry: Registry, child: CompoundAskDef['children'][number], template: string): Rect =>
@@ -864,11 +951,23 @@ const askListIssues = (context: Pick<LinkContext, 'registry' | 'compile'>, scena
   });
   const start = scenario.asks.find(({ id }) => id === scenario.start.ask);
   const gated = start?.kind === 'compound' && start.children.some(({ part }) => part === 'gate');
+  const { ask: startAsk, child } = scenario.start;
   if (!(start?.kind === 'place' || gated)) {
-    issues.push(['.start.ask', `no start ask "${scenario.start.ask}": a place ask, or a compound ask with a gate`]);
+    issues.push(['.start.ask', `no start ask "${startAsk}": a place ask, or a compound ask with a gate`]);
+  } else if (start.kind === 'compound' && start.chance !== undefined) {
+    issues.push(['.start.ask', absentCompoundIssue(startAsk)]);
+  } else if (child !== undefined) {
+    issues.push(...compoundTargetIssues(context.registry, scenario, { ask: startAsk, child }, '.start'));
   }
   return issues;
 };
+
+/** Whether the start stands on a relief crest rather than at a door. */
+const startsOnCrest = ({ start }: ComposedSiteDef): boolean => start.stand !== 'door';
+
+/** The one kind of crest a start names, none when it takes any. */
+const crestKindOf = ({ start }: ComposedSiteDef): CrestKind | undefined =>
+  start.stand === 'ridge' || start.stand === 'hill' ? start.stand : undefined;
 
 export const composedSiteIssues = (registry: Registry, scenario: ComposedSiteDef): Issue[] => {
   const issues = guaranteeIssues(scenario);
@@ -884,14 +983,18 @@ export const composedSiteIssues = (registry: Registry, scenario: ComposedSiteDef
       }
     });
   }
-  if (
-    scenario.start.stand === 'overlook' &&
+  const named = crestKindOf(scenario);
+  const crestKinds: string[] = named ? [named] : ['ridge', 'hill'];
+  if (startsOnCrest(scenario) && scenario.start.child !== undefined) {
+    issues.push(['.start.stand', 'a child entrance cannot be an overlook']);
+  } else if (
+    startsOnCrest(scenario) &&
     !(
-      scenario.relief?.forms.some((row) => row.kind !== 'valley' && row.count[1] > 0) &&
+      scenario.relief?.forms.some((row) => crestKinds.includes(row.kind) && row.count[1] > 0) &&
       scenario.relief.water.some((row) => row.count[1] > 0)
     )
   ) {
-    issues.push(['.start.stand', 'an overlook needs a relief that can draw a ridge or a hill, and water']);
+    issues.push(['.start.stand', `an overlook needs a relief that can draw a ${crestKinds.join(' or a ')}, and water`]);
   }
   issues.push(...askVehiclesIssues(registry, scenario));
   const anchors = new Set<string>();
@@ -1200,7 +1303,7 @@ function settleOnGround({
   const settled: SiteLayoutDef = {
     ...standing,
     actors: [...layout.actors, ...occupants.map(({ type, at }) => ({ type, position: stood(...at) }))],
-    ...(scenario.start.stand === 'overlook'
+    ...(startsOnCrest(scenario)
       ? { player: { ...layout.player, position: stood(layout.player.position[0], layout.player.position[2]) } }
       : {}),
     ...(hordes.length > 0
@@ -1775,6 +1878,7 @@ interface PlacementState {
   readonly tracks: SiteLayoutDef['tracks'];
   readonly vehicles: LayoutVehicle[];
   readonly compounds: CompoundRecord[];
+  readonly absent: string[];
   /** The land's raw shape, which every foundation is levelled against. */
   readonly profile: GroundProfile;
   /** The level ground every building, transition and parked vehicle placed so far holds. */
@@ -2335,22 +2439,24 @@ const placeCompound = (
   };
 };
 
-/** The start at a compound's first gate: just outside its port's mouth, facing in through it. */
+export const compoundIndex = (origins: readonly BuildingOrigin[], ask: string, child: string): number =>
+  origins.findIndex((origin) => origin.role === 'compound' && origin.ask === ask && origin.child === child);
+
 const compoundStartPlayer = (
   { seed, registry, scenario, buildings, origins }: PlacementState,
   compound: CompoundRecord,
 ): SiteLayoutDef['player'] => {
   const gate = compound.gates[0]!;
-  const index = origins.findIndex(
-    (origin) => origin.role === 'compound' && origin.ask === compound.ask && origin.child === gate.child,
-  );
+  const index = compoundIndex(origins, compound.ask, scenario.start.child ?? gate.child);
   const placement = placementOf(
     registry,
     buildings[index]!,
     scenario.lootContext,
     layoutBuildingSite(seed, scenario, index),
   );
-  return gatePlayer(placement, gate.port, 'in')!;
+  return scenario.start.child === undefined
+    ? gatePlayer(placement, gate.port, 'in')!
+    : entrancePlayer(placement, buildings[index]!);
 };
 
 const directedWaves = (
@@ -2444,6 +2550,7 @@ const roadTargets = (
         })
     );
   }
+  // A compound the seed left out has no record here and no building below, so a join naming it reaches nothing.
   const compound = state.compounds.find(({ ask }) => ask === join.ask);
   if (compound) {
     return [
@@ -2602,7 +2709,7 @@ const layRoads = (state: PlacementState, ask: RoadsAskDef): RefusedAsk | undefin
 
 /** Refuses the site over an ask that could not stand, with what was placed before it. */
 const refuseSite = (state: PlacementState, refused: RefusedAsk, message: string): never => {
-  const { scenario, buildings, tracks, origins, compounds, relief, roads } = state;
+  const { scenario, buildings, tracks, origins, compounds, absent, relief, roads } = state;
   throw new ComposedSiteRefusal(`Composed site "${scenario.id}": ${message}`, refused, {
     bounds: scenario.bounds,
     buildings: [...buildings],
@@ -2611,6 +2718,7 @@ const refuseSite = (state: PlacementState, refused: RefusedAsk, message: string)
     composition: {
       buildings: [...origins],
       compounds: [...compounds],
+      absent: [...absent],
       fills: [],
       anchors: [],
       relief: [...relief],
@@ -2640,6 +2748,13 @@ const layRoadsOrRefuse = (state: PlacementState, ask: RoadsAskDef) => {
   }
 };
 
+/**
+ * Whether the seed asks for a compound. Each ask draws from a stream of its own, so no other ask, added or removed,
+ * changes the answer.
+ */
+const compoundDrawn = (seed: number, scenario: ComposedSiteDef, { id, chance }: CompoundAskDef): boolean =>
+  chance === undefined || Rng.stream(seed, `site:${scenario.id}:ask:${id}:drawn`).next() < chance;
+
 /** Places a compound ask, or refuses the site with what was placed before it. */
 const placeCompoundOrRefuse = (state: PlacementState, ask: CompoundAskDef, occupied: OccupantSpot[]) => {
   const refused = placeCompound(state, ask, occupied);
@@ -2657,7 +2772,11 @@ const placeAsksInOrder = (state: PlacementState, occupants: OccupantSpot[]): Fil
     } else if (ask.kind === 'fill') {
       fills.push(placeFill(state, ask, occupants));
     } else if (ask.kind === 'compound') {
-      placeCompoundOrRefuse(state, ask, occupants);
+      if (compoundDrawn(state.seed, state.scenario, ask)) {
+        placeCompoundOrRefuse(state, ask, occupants);
+      } else {
+        state.absent.push(ask.id);
+      }
     } else {
       placeAskOrRefuse(state, ask);
     }
@@ -2713,6 +2832,7 @@ const overlookPlayer = (
   const stand = overlookStand(relief, reservations, {
     land: grow(scenario.bounds, -(scenario.relief?.edgeMetres ?? 0)),
     profile,
+    only: crestKindOf(scenario),
   });
   if (!stand) {
     throw new Error(`Composed site "${scenario.id}": its reservations leave no open land to stand an overlook on`);
@@ -2720,10 +2840,9 @@ const overlookPlayer = (
   return { position: [stand.at[0], scenario.ground, stand.at[1]] as [number, number, number], bearing: stand.bearing };
 };
 
-/** Where the start stands: on an overlook when it asks for one, else at its compound's first gate or its ask's door. */
 const sitePlayer = (state: PlacementState, relief: Relief): SiteLayoutDef['player'] => {
   const { seed, registry, scenario, buildings, placements, reservations, profile, compounds } = state;
-  if (scenario.start.stand === 'overlook') {
+  if (startsOnCrest(scenario)) {
     return overlookPlayer(scenario, relief, reservations, profile);
   }
   const startCompound = compounds.find(({ ask }) => ask === scenario.start.ask);
@@ -2758,6 +2877,7 @@ export const composeLayout = (
   const tracks: SiteLayoutDef['tracks'] = [];
   const vehicles: LayoutVehicle[] = [];
   const compounds: CompoundRecord[] = [];
+  const absent: string[] = [];
   const relief = drawRelief(seed, registry, scenario);
   for (const { row, reserved } of relief.water) {
     // Ids hold no colon, so no ask, anchor or link can share this name.
@@ -2776,6 +2896,7 @@ export const composeLayout = (
     tracks,
     vehicles,
     compounds,
+    absent,
     profile: groundIndex(
       { bounds: scenario.bounds, ground: scenario.ground, terrain: relief.terrain },
       [],
@@ -2802,6 +2923,7 @@ export const composeLayout = (
     actors: [],
     woodlands: scenario.woodlands,
     ...(scenario.cover ? { cover: scenario.cover } : {}),
+    ...(scenario.knobs ? { knobs: scenario.knobs } : {}),
     tracks,
     ...(compounds.length > 0 ? { yards: compounds.map(({ rect }) => rect) } : {}),
     ...(vehicles.length > 0 ? { vehicles } : {}),
@@ -2835,6 +2957,7 @@ export const composeLayout = (
     composition: {
       buildings: origins,
       compounds,
+      absent,
       fills,
       anchors: scenario.anchors.map(({ id, kind }) => ({ id, kind, at: [...anchors[id]!] })),
       relief: relief.rows,

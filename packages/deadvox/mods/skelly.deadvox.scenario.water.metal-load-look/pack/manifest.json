@@ -1,0 +1,26 @@
+{
+  "dependencies": [
+    "skelly.basic-recipes",
+    "skelly.containers",
+    "skelly.deadvox.scenario.water",
+    "skelly.hand-tools",
+    "skelly.light-sources",
+    "skelly.materials",
+    "skelly.medicine",
+    "skelly.melee",
+    "skelly.packaged-foods",
+    "skelly.wearables"
+  ],
+  "files": [
+    {
+      "kind": "content",
+      "path": "starts.json"
+    }
+  ],
+  "id": "skelly.deadvox.scenario.water.metal-load-look",
+  "optIn": true,
+  "overrides": [],
+  "product": false,
+  "tier": "scenario",
+  "version": "1"
+}

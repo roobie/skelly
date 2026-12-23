@@ -53,32 +53,39 @@ const UiScreenTextSchema = strictObject({
   charger: slottedTable({
     idle: [],
     running: [],
-    noPower: [],
     ready: [],
     start: [],
     stop: [],
     collect: [],
     load: ['name'],
     remaining: ['gameSeconds'],
+    startHint: ['key', 'name'],
+    stopHint: ['key', 'name'],
   }),
   /** The opened vehicle: its parts, empty service sites and service work. */
   vehicle: slottedTable({
     /** The name of a build with several roots, beneath a future player-given name. */
     assembly: [],
-    inspect: ['key', 'part', 'vehicle'],
-    /** A part that opens: a tap opens or shuts it with its own verb, a hold still inspects the vehicle. */
+    work: ['key', 'part', 'vehicle'],
+    /** Stowed kit: a tap or a hold opens the inventory, which lists it under what holds it. */
+    stowed: ['key', 'part', 'vehicle'],
+    /** A part that opens: a tap opens or shuts it with its own verb, a hold still opens the Work on screen. */
     operate: ['key', 'action', 'part', 'vehicle'],
-    /** A seat the player can get into: a tap inspects the vehicle, a hold gets in. */
+    /** A seat that opens and that the player can get into: a tap works it, a hold gets in. */
+    operateSeat: ['key', 'action', 'part', 'vehicle'],
+    /** A seat the player can get into: a tap opens the Work on screen, a hold gets in. */
     seat: ['key', 'part', 'vehicle'],
     /** Getting into the seat looked at, as the hold's choice. */
     getIn: [],
-    heading: ['vehicle', 'distance'],
+    /** A fuel tank with a vessel in hand: a tap opens the Work on screen, a hold pours. */
+    tank: ['key', 'part', 'vehicle'],
+    pourIn: ['item'],
+    drawOut: ['item'],
+    /** A vessel in one hand while the other holds one too, as the item of a pour. */
+    vesselInHand: ['item', 'hand'],
     empty: ['site'],
-    remove: [],
-    install: ['part'],
     noPart: [],
-    removing: ['part'],
-    installing: ['part'],
+    cancel: [],
   }),
   /**
    * Firearm slot names: one per exported mount kind, numbered in export order among slots of that kind, plus the
@@ -241,6 +248,7 @@ const UiScreenTextSchema = strictObject({
     removePart: ['item'],
     fitPart: ['item'],
     slots: [],
+    otherParts: [],
     emptySlot: [],
     slotFault: [],
     slotPart: ['condition', 'item'],
@@ -490,6 +498,8 @@ const UiScreenTextSchema = strictObject({
     recoveryAction: ['action', 'spill'],
     inspect: [],
     whereItCanGo: [],
+    /** A fitted part's stowed kit, each a way into its own details. */
+    holds: [],
     firearmSlots: [],
     slot: ['slot', 'item'],
     open: [],

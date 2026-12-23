@@ -22,7 +22,7 @@ import { fixtureIds } from './fixtures/capabilityIds.ts';
 import { SUN_SHADOW_FIXTURE } from './lookFixture.ts';
 import { WORLD_GRAVITY } from './playerFixture.ts';
 
-const scale = (label: string) => ({ label, min: 0.2, max: 0.9, default: 0.6 });
+const scale = (label: string) => ({ label, min: 0.2, max: 0.9, default: 0.6, step: 0.1 });
 const toggle = (label: string) => ({ label, default: true, options: [false, true] });
 const fixtureGraphics = {
   nearPlaneMetres: 0.01,
@@ -36,7 +36,7 @@ const tuning: GraphicsOptions = {
     adaptive: { enabled: true, targetRealMs: 10, min: 0.2, max: 0.9, step: 0.1, hysteresisRealMs: 1, sampleWindow: 4 },
   },
   bloomScale: scale('Fixture bloom'),
-  drugVignette: { label: 'Fixture drug vignette', min: 0, max: 1, default: 1 },
+  drugVignette: { label: 'Fixture drug vignette', min: 0, max: 1, default: 1, step: 0.1 },
   smallSunMap: toggle('Fixture shadow'),
   fastCamo: toggle('Fixture camo'),
   coarseWeathering: toggle('Fixture weather'),
@@ -79,6 +79,7 @@ const source = (options: GraphicsOptions) => ({
           coatGrazing: 0.25,
         },
         sunShadow: SUN_SHADOW_FIXTURE,
+        perfRecording: { frameCap: 4 },
         debugCameraUrl: { settleRealSeconds: 1, positionWriteThresholdMetres: 5, rotationWriteThresholdDegrees: 45 },
         skyJobsInFlight: 2,
         skyPreloadRings: 1,
@@ -142,6 +143,9 @@ it('validates graphics ranges, defaults and allowed toggle choices before admitt
     { ...tuning, renderScale: { ...tuning.renderScale, min: 0.8, max: 0.3 } },
     { ...tuning, bloomScale: { ...tuning.bloomScale, default: 1 } },
     { ...tuning, bloomScale: { ...tuning.bloomScale, min: 0 } },
+    { ...tuning, bloomScale: { ...tuning.bloomScale, step: 0.3 } },
+    { ...tuning, bloomScale: { ...tuning.bloomScale, step: 0 } },
+    { ...tuning, renderScale: { ...tuning.renderScale, step: 0.3 } },
     {
       ...tuning,
       renderScale: {
@@ -247,6 +251,33 @@ it('applies all resolved knobs on startup and player changes', () => {
   expect(readGraphicsSettings(tuning, storage)).toEqual({ fastCamo: false });
   expect(() => controls.set('bloomScale', tuning.bloomScale.max + 1)).toThrow(RangeError);
   expect(readGraphicsSettings(tuning, storage)).toEqual({ fastCamo: false });
+});
+
+it('tells a listener each setting whose resolved value a change flipped, and none for a change that resolves the same', () => {
+  const targets = {
+    mood: { setRenderScale: vi.fn(), setBloomScale: vi.fn(), setDrugVignetteScale: vi.fn() },
+    shadows: { setSmallSunMap: vi.fn() },
+    meshes: { setFastCamo: vi.fn(), setCoarseWeathering: vi.fn(), setCachedSurfaceNoise: vi.fn() },
+    vehicleFinishes: { setEnabled: vi.fn() },
+  };
+  const controls = new GraphicsControls(tuning, targets, {
+    storage: { getItem: () => null, setItem: () => undefined },
+  });
+  const heard: unknown[][] = [];
+  controls.onChange = (...change) => heard.push(change);
+  const original = tuning.fastCamo.default;
+  controls.set('fastCamo', !original);
+  controls.set('fastCamo', original);
+  controls.set('fastCamo', original);
+  controls.clear('fastCamo');
+  controls.set('fastCamo', !original);
+  controls.clear('fastCamo');
+  expect(heard).toEqual([
+    ['fastCamo', original, !original],
+    ['fastCamo', !original, original],
+    ['fastCamo', original, !original],
+    ['fastCamo', !original, original],
+  ]);
 });
 
 it('mood scale setters enforce content bounds without the former URL trial floors', () => {

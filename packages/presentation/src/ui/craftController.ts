@@ -10,17 +10,17 @@ import {
 } from '@skelly/engine/inventory';
 import type { Session } from '@skelly/engine/session';
 import { type ActionRefusal, fillText, refusalText } from '@skelly/engine/text';
-import type { BlockEntity, WorldDestination } from '@skelly/engine/world';
+import type { WorldDestination } from '@skelly/engine/world';
 import { Group, type Matrix4, type Object3D, Vector3 } from 'three';
 import { type ItemPictures, type ReferencePose, surfaceRect, viewCamera } from '../render/itemPictures.ts';
-import type { Depiction } from '../render/plantInstruments.ts';
+import type { Depiction } from '../render/powerInstruments.ts';
 import { siteMarks, socketBoxes } from '../render/slotSockets.ts';
 import { cataloguePage, categoryPath, craftCatalogue, initialCraftCatalogue } from './craftCatalogue.ts';
 import { type CraftCatalogueView, type CraftPanelActions, type CraftPartsView, renderCrafting } from './crafting.ts';
 import { type CraftRow, craftingText, craftRows, pieceWorkRow, takeApartRow } from './craftReadout.ts';
 import type { FindActions } from './findField.ts';
 import type { WorldOperation } from './inventoryTabs.ts';
-import type { WorkSite, WorkSiteProducer } from './workSite.ts';
+import { type WorkSite, type WorkSiteProducer, type WorkTarget, workTargetKey } from './workSite.ts';
 
 const RADIANS_PER_DEGREE = Math.PI / 180;
 /** A piece's front in its own frame (`packages/engine/src/core/orientation.ts`, `Tip`). */
@@ -32,16 +32,27 @@ const frontYaw = (frame: Matrix4): number => {
   return Math.atan2(front.x, front.z);
 };
 
-/** Draws the pinned piece with the item pictures' renderer and reference lighting. */
+/** Draws the pinned target with the item pictures' renderer and reference lighting. */
 interface TargetView {
   pictures: Pick<ItemPictures, 'view'>;
-  /** A fresh depiction per draw, disposed once drawn. */
-  depiction: (entity: BlockEntity) => Depiction;
+  /** A depiction per draw, disposed once drawn. */
+  depiction: (target: WorkTarget) => Depiction;
+  /** Changes when a depiction of the target would look different, beyond what the screen itself knows of it. */
+  version?: (target: WorkTarget) => unknown;
+  /** The yaw the view opens at in place of the target's front, such as the side the player stands at. */
+  openingYaw?: (target: WorkTarget) => number | undefined;
   /**
    * Where the target's own frame, in which its sites' anchors stand, lies in the frame its depiction stands in. The
    * view opens on the front that frame turns.
    */
-  frame: (entity: BlockEntity) => Matrix4;
+  frame: (target: WorkTarget) => Matrix4;
+}
+
+/** The pinned target and what is done to it, with the site the review was asked to open at. */
+interface WorldWork {
+  target: WorkTarget;
+  operation: WorldOperation;
+  site?: string | undefined;
 }
 
 export const mountCraftPanel = (
@@ -62,6 +73,8 @@ export const mountCraftPanel = (
     notice: (text: string) => void;
     dispatch: (payload: ReplayActionPayload) => ActionRefusal | undefined;
     sites: WorkSiteProducer;
+    /** Opens the ordinary details of a site's part, from the site that shows it. */
+    details: (itemUid: number, site: string) => void;
     /** Absent in render-free play. */
     targetView?: TargetView | undefined;
     /** Enters spot picking for a placement recipe; the screen closes while the crosshair picks. */
@@ -75,16 +88,31 @@ export const mountCraftPanel = (
   const text = craftingText(registry);
   const tuning = claimed(registry.ui, 'interface')!.crafting;
   const { itemViewer: viewTuning, siteMark } = claimed(registry.graphics, 'graphics')!;
-  let world: { target: BlockEntity; operation: WorldOperation } | undefined;
+  let world: WorldWork | undefined;
   let cellWorld: import('./cellWork.ts').CellWorldWork | undefined;
+  /** The pinned piece, for the reviews of a whole piece, which no other model has. */
+  const piece = () => {
+    const { target } = world!;
+    if (target.kind !== 'piece') {
+      throw new Error('This review takes a piece');
+    }
+    return target.piece;
+  };
   const targetName = () => {
     if (cellWorld) {
       return registry.blocks[registry.blockIds.get(cellWorld.block)!]!.name;
     }
-    return world ? session.inventory.entities.defOf(world.target).name : text.heading;
+    if (!world) {
+      return text.heading;
+    }
+    return servicesParts(world) ? controls.sites.name(world.target) : session.inventory.entities.defOf(piece()).name;
   };
+  /** Whether the group of sites without work is open: when it holds the site the review picked, or as the player left it. */
+  let othersOpen = false;
   /** Turn steps applied to the pinned target's view; a new target starts at the opening pose. */
   let turns = 0;
+  /** The yaw the pinned target's view opened at, kept while it is pinned. */
+  let openingYaw: number | undefined;
   let openGroup: number | undefined;
   /** The site the parts review shows; a first open sets it, then only the player's pick moves it. */
   let shownSlot: string | undefined;
@@ -108,22 +136,19 @@ export const mountCraftPanel = (
   /** The command behind each drawn row the engine projected, so Start sends what the player reviewed. */
   let requests = new Map<string, ReplayActionPayload>();
   /** The command behind a world review's Start; a parts service without a projected request sends nothing. */
-  const worldStart = (
-    work: { target: BlockEntity; operation: WorldOperation },
-    id: string,
-  ): ReplayActionPayload | undefined => {
+  const worldStart = (work: WorldWork, id: string): ReplayActionPayload | undefined => {
     const request = requests.get(id);
     if (request || servicesParts(work)) {
       return request;
     }
     const { target, operation } = work;
     if (operation === 'take_apart') {
-      return { kind: 'craft.take-apart-entity', entityUid: target.uid };
+      return { kind: 'craft.take-apart-entity', entityUid: target.id };
     }
     return {
       kind: 'craft.repair-entity',
       recipeId: id,
-      entityUid: target.uid,
+      entityUid: target.id,
       preference: preferences[id] ?? {},
       ...(sources[id] ? { sources: sources[id] } : {}),
     };
@@ -264,10 +289,16 @@ export const mountCraftPanel = (
       revision += 1;
       refresh();
     },
+    toggleOthers: () => {
+      othersOpen = !othersOpen;
+      revision += 1;
+      refresh();
+    },
+    details: (itemUid) => controls.details(itemUid, shownSlot!),
   };
-  /** Whether the pinned piece's take apart offers its parts as options of one review. */
-  const servicesParts = (target: { target: BlockEntity; operation: WorldOperation } | undefined) =>
-    target?.operation === 'take_apart' && controls.sites.serves(target.target);
+  /** Whether the pinned target's take apart offers its parts as options of one review. */
+  const servicesParts = (work: WorldWork | undefined) =>
+    (work?.operation === 'take_apart' || work?.operation === 'work_on') && controls.sites.serves(work.target);
   const drawTarget = (): void => {
     const canvas = panel.querySelector<HTMLCanvasElement>('.craft-target-canvas');
     if (!(world && controls.targetView && canvas)) {
@@ -281,12 +312,14 @@ export const mountCraftPanel = (
       canvas.height = height;
     }
     const frame = controls.targetView.frame(world.target);
+    openingYaw ??= controls.targetView.openingYaw?.(world.target) ?? frontYaw(frame);
     const pose = {
-      yaw: frontYaw(frame) + (viewTuning.startYawDegrees + turns * viewTuning.turnStepDegrees) * RADIANS_PER_DEGREE,
+      yaw: openingYaw + (viewTuning.startYawDegrees + turns * viewTuning.turnStepDegrees) * RADIANS_PER_DEGREE,
       pitch: viewTuning.startPitchDegrees * RADIANS_PER_DEGREE,
       framing: viewTuning.framing,
     };
-    const sites = shownParts?.slots ?? [];
+    // A site without work has no pick on the model, so no mark either.
+    const sites = shownParts?.workable ?? [];
     const depiction = controls.targetView.depiction(world.target);
     const marks = siteMarks(sites, frame, siteMark);
     const model = new Group().add(depiction.model, marks.model);
@@ -349,11 +382,11 @@ export const mountCraftPanel = (
     }
   };
   /** The pinned operation as the heading names it; a continued job is the repair or take apart that began it. */
-  const headingOperation = ({ target, operation }: { target: BlockEntity; operation: WorldOperation }) => {
+  const headingOperation = ({ target, operation }: WorldWork) => {
     if (operation === 'continue') {
       return target.work?.work?.kind === 'craft' ? text.repairName : text.takeApartName;
     }
-    return operation === 'take_apart' ? text.takeApartName : text.repairName;
+    return operation === 'repair' ? text.repairName : text.takeApartName;
   };
   const reviewHeading = () => {
     if (cellWorld) {
@@ -366,7 +399,7 @@ export const mountCraftPanel = (
       return { cellRepair: { target: cellWorld, crafting: session.crafting } };
     }
     return world
-      ? { entityRepair: { target: world.target, crafting: session.crafting } }
+      ? { entityRepair: { target: piece(), crafting: session.crafting } }
       : { recipeIds: state.selected ? [state.selected] : [], allKnown: state.allKnown };
   };
   const reviewOptions = () => ({
@@ -388,7 +421,7 @@ export const mountCraftPanel = (
       return [takeApartRow(registry, cellWorld, session.crafting)];
     }
     if (world?.operation === 'continue') {
-      const owned = pieceWorkRow(registry, world.target, session.crafting);
+      const owned = pieceWorkRow(registry, piece().uid, session.crafting);
       if (!owned) {
         return [];
       }
@@ -396,7 +429,7 @@ export const mountCraftPanel = (
       return [owned.row];
     }
     if (world?.operation === 'take_apart') {
-      return [takeApartRow(registry, world.target, session.crafting)];
+      return [takeApartRow(registry, piece(), session.crafting)];
     }
     return craftRows({
       registry,
@@ -416,7 +449,7 @@ export const mountCraftPanel = (
    * still takes a fit, kept as last drawn but refused and no longer saying where it lay; otherwise the slot's first
    * service, as a finished service leaves nothing picked.
    */
-  const shownService = (slot: WorkSite): { row: CraftRow; gone?: true } => {
+  const shownService = (slot: WorkSite): { row: CraftRow | undefined; gone?: true } => {
     const picked = pickedService;
     const live = picked && slot.services.find(({ row }) => row.id === picked.id)?.row;
     if (live) {
@@ -428,28 +461,47 @@ export const mountCraftPanel = (
       return { row: { ...lastDrawn, reason: text.pickedSpareGone }, gone: true };
     }
     pickedService = undefined;
-    return { row: slot.services[0]!.row };
+    return { row: slot.services[0]?.row };
   };
   /**
-   * A pinned model's review by its sites, with the command each service's Start sends. A first open shows the first
-   * site needing attention, a faulted or an empty one, else the first site. A gone pick joins its site's services with
-   * no command, so it reads refused where the player left it.
+   * A pinned model's review by its sites, those with work ahead of the rest, with the command each service's Start
+   * sends. A first open, or a shown site that is gone, shows the asked-for site, else the first needing attention, a
+   * faulted or an empty one, else the first; the group of sites without work opens if it holds that site. A gone pick
+   * joins its site's services with no command, so it reads refused where the player left it.
    */
-  const partsView = (target: BlockEntity): CraftPartsView => {
-    const slots = controls.sites.sites(target);
+  const partsView = ({ target, site }: WorldWork): CraftPartsView => {
+    const sites = controls.sites.sites(target);
+    const withWork = ({ services, kept }: WorkSite) => services.length > 0 || kept === true;
+    const workable = sites.filter(withWork);
+    const others = sites.filter((entry) => !withWork(entry));
+    const slots = [...workable, ...others];
     requests = new Map(
       slots.flatMap(({ services }) =>
         services.flatMap(({ row, start }): [string, ReplayActionPayload][] => (start ? [[row.id, start]] : [])),
       ),
     );
-    shownSlot ??= (slots.find((entry) => entry.fault !== undefined || entry.part === undefined) ?? slots[0]!).id;
+    if (!slots.some(({ id }) => id === shownSlot)) {
+      const firstOpen = shownSlot === undefined;
+      shownSlot = (
+        slots.find(({ id }) => id === site) ??
+        slots.find((entry) => entry.fault !== undefined || entry.part === undefined) ??
+        slots[0]!
+      ).id;
+      pickedService = undefined;
+      // With nothing to work on, the other parts are all there is to see.
+      othersOpen =
+        (othersOpen && !firstOpen) || (firstOpen && workable.length === 0) || others.some(({ id }) => id === shownSlot);
+    }
     const listed = slots.find(({ id }) => id === shownSlot)!;
     const service = shownService(listed);
     const slot = service.gone
-      ? { ...listed, services: [...listed.services, { row: service.row, start: undefined }] }
+      ? { ...listed, services: [...listed.services, { row: service.row!, start: undefined }] }
       : listed;
+    const withShown = (entry: WorkSite) => (entry === listed ? slot : entry);
     return {
-      slots: slots.map((entry) => (entry === listed ? slot : entry)),
+      workable: workable.map(withShown),
+      others: others.map(withShown),
+      othersOpen,
       slot,
       service: service.row,
     };
@@ -465,7 +517,8 @@ export const mountCraftPanel = (
       knowledge,
       skills,
       revision,
-      world?.target.uid,
+      world && workTargetKey(world.target),
+      world && controls.targetView?.version?.(world.target),
       cellWorld,
       cellWorld &&
         (cellWorld.operation === 'repair'
@@ -480,7 +533,7 @@ export const mountCraftPanel = (
       surface(),
     ]);
   const render = (reach: ReturnType<Session['reach']>): void => {
-    shownParts = world && servicesParts(world) ? partsView(world.target) : undefined;
+    shownParts = world && servicesParts(world) ? partsView(world) : undefined;
     renderCrafting(panel, shownParts ? [] : rows(reach), actions, {
       ...reviewOptions(),
       ...(shownParts ? { parts: shownParts } : {}),
@@ -511,7 +564,7 @@ export const mountCraftPanel = (
   };
   const updateWorldData = () => {
     if (world || cellWorld) {
-      panel.dataset.worldTarget = cellWorld ? cellWorld.cell.join(',') : String(world!.target.uid);
+      panel.dataset.worldTarget = cellWorld ? cellWorld.cell.join(',') : workTargetKey(world!.target);
       panel.dataset.worldOperation = cellWorld?.operation ?? world!.operation;
     } else {
       Reflect.deleteProperty(panel.dataset, 'worldTarget');
@@ -535,17 +588,18 @@ export const mountCraftPanel = (
         refresh();
       }
     },
-    update: (
-      isOpen: boolean,
-      work?: { target: BlockEntity; operation: WorldOperation },
-      cellWork?: import('./cellWork.ts').CellWorldWork,
-    ) => {
+    update: (isOpen: boolean, work?: WorldWork, cellWork?: import('./cellWork.ts').CellWorldWork) => {
       open = isOpen;
-      if (cellWork !== cellWorld || work?.target.uid !== world?.target.uid || work?.operation !== world?.operation) {
+      const repinned =
+        (work && workTargetKey(work.target)) !== (world && workTargetKey(world.target)) ||
+        work?.operation !== world?.operation ||
+        work?.site !== world?.site;
+      if (cellWork !== cellWorld || repinned) {
         openGroup = undefined;
         shownSlot = undefined;
         pickedService = undefined;
         turns = 0;
+        openingYaw = undefined;
         drawn = '';
         focusStart = open && (cellWork !== undefined || (work !== undefined && work.operation !== 'repair'));
       }

@@ -320,12 +320,12 @@ export const anchorCardLines = ({ id, kind, waveEntry, releases }: MapAnchor): s
 ];
 
 /**
- * What the seed asked for and did not get: a place ask the game refuses, a fill cell whose building found no room, or
- * a fill row that placed fewer buildings than it asked for. `rect` is where the map zooms: the refused candidate, or
- * the bounds of a row's cells that stand empty.
+ * What the site's asks name and the seed does not stand: a place ask the game refuses, a fill cell whose building found
+ * no room, a fill row that placed fewer buildings than it asked for, or a compound the seed did not draw, which is no
+ * failure. `rect` is where the map zooms: the refused candidate, or the bounds of a row's cells that stand empty.
  */
 export interface NotPlaced {
-  kind: 'refused' | 'crowded' | 'short';
+  kind: 'refused' | 'crowded' | 'short' | 'absent';
   label: string;
   lines: string[];
   rect: Rect | undefined;
@@ -384,7 +384,10 @@ const rowNotPlaced = ({ ask, cells }: FillRecord, row: FillRowRecord): NotPlaced
   };
 };
 
-/** The "Not placed" list: the refused ask first, since it stops the site, then each fill's crowded cells and rows. */
+/**
+ * The "Not placed" list: the refused ask first, since it stops the site, then each fill's crowded cells and rows, then
+ * the compounds the seed did not draw.
+ */
 export const notPlaced = (model: Pick<SiteMapModel, 'composition' | 'refusal'>): NotPlaced[] => {
   const { refusal } = model;
   const refused: NotPlaced[] = refusal
@@ -416,5 +419,13 @@ export const notPlaced = (model: Pick<SiteMapModel, 'composition' | 'refusal'>):
       ),
     ...fill.rows.filter(({ asked, placed }) => placed < asked).map((row) => rowNotPlaced(fill, row)),
   ]);
-  return [...refused, ...fills];
+  const absent = (model.composition?.absent ?? []).map(
+    (ask): NotPlaced => ({
+      kind: 'absent',
+      label: `${ask} · absent this run`,
+      lines: ['The seed did not draw this compound, so its cell is left to the fill.'],
+      rect: undefined,
+    }),
+  );
+  return [...refused, ...fills, ...absent];
 };

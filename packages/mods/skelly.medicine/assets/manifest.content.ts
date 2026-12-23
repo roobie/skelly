@@ -1,5 +1,5 @@
 import { consumed } from '../../../../tools/content/lib/built-pack.ts';
-import modelsMedicine from '../models-medicine.json' with { type: 'json' };
+import modelsMedicine from '../models-medicine.content.ts';
 
 const release = consumed('skelly.medicine', [modelsMedicine]);
 

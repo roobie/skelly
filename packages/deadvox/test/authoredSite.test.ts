@@ -27,7 +27,7 @@ import { templateSpawnClearanceIssues } from '@skelly/engine/internal/core/templ
 import { compileTemplate, placedBlockAt, placedSpawns } from '@skelly/engine/internal/core/templates.ts';
 // biome-ignore lint/performance/noNamespaceImport: spyOn must observe the real placement entry point.
 import * as vegetation from '@skelly/engine/internal/core/vegetation.ts';
-import { parkedOutline } from '@skelly/engine/internal/core/vehicleProjection.ts';
+import { parkedBoxes, parkedOutline } from '@skelly/engine/internal/core/vehicleProjection.ts';
 import { registerLayoutVehicles } from '@skelly/engine/internal/game/layoutVehicles.ts';
 import { claimedId, Inventory, ItemFactory } from '@skelly/engine/inventory';
 import { buildingBounds, defaultFoundation, lotOf, standingHeight } from '@skelly/engine/terrain';
@@ -50,6 +50,7 @@ import { baseRegistry } from './baseRegistry.ts';
 import { vehicleLockerStart } from './browser/vehicle-locker-flow.mjs';
 import { buildFixtureRegistry as buildRegistry } from './economyFixtures.ts';
 import { fixtureActorFigures } from './fixtures/actorFigures.ts';
+import { fixtureLiquid } from './fixtures/liquidBlock.ts';
 import { parkedVehicleSources } from './fixtures/parkedVehicles.ts';
 import { terrainFor } from './fixtures/terrain.ts';
 import { sweepGroup } from './sweeps.ts';
@@ -163,6 +164,55 @@ it('registers a parked vehicle with the parts its layout stands open open, and n
   registerLayoutVehicles(inventory, [openParked(blueprint, [opens])], 0.5);
   const vehicle = inventory.vehicles.get(inventory.vehicles.idForPlacementKey('fixture.opened')!);
   expect(vehicle!.fittings.filter(({ open }) => open).map(({ id }) => id)).toEqual([opens]);
+});
+
+it('takes parts from a parked vehicle only where a build can stand without them, naming the fitting', () => {
+  const { subset, blueprint, opens } = openingFittings();
+  const { fittings } = subset.vehicleBlueprints.get(blueprint)!;
+  const supports = new Set(fittings.flatMap(({ supportedBy }) => supportedBy));
+  const spare = fittings.find(({ id }) => !supports.has(id) && id !== opens)!.id;
+  const rests = fittings.find(({ supportedBy }) => supportedBy.length > 0)!;
+  const data = validationLayout('fixture_stripped');
+  const removedIssues = (removed: string[], state: object = {}) => {
+    data.vehicles = [
+      { blueprint, placementKey: 'fixture.stripped', position: [1, 0.5, 1], facing: 'e', removed, ...state },
+    ];
+    return admitParked(data)
+      .issues.filter(({ path }) => path.includes('.removed'))
+      .map(({ path, message }) => `${path.slice(path.indexOf('.removed'))} ${message}`);
+  };
+  const names = (path: string, fitting: string) => expect.stringMatching(`^\\.removed${path} .*\\b${fitting}\\b`);
+
+  expect(removedIssues([spare])).toEqual([]);
+  expect(removedIssues(['fixture_missing_fitting'])).toEqual([names('\\[0\\]', 'fixture_missing_fitting')]);
+  expect(removedIssues([spare, spare])).toEqual([names('\\[1\\]', spare)]);
+  expect(removedIssues([spare], { wear: { [spare]: 0.5 } })).toEqual([names('\\[0\\]', spare)]);
+  const fill = { liquid: 'gasoline', volumeMicrolitres: 1 };
+  expect(removedIssues([spare], { liquids: { [spare]: fill } })).toEqual([names('\\[0\\]', spare)]);
+  expect(removedIssues([opens], { open: [opens] })).toContainEqual(names('\\[0\\]', opens));
+  expect(removedIssues(fittings.map(({ id }) => id))).toEqual([names('', blueprint)]);
+  expect(removedIssues([rests.supportedBy[0]!])).toContainEqual(names('', rests.id));
+});
+
+it('keeps the room of the whole vehicle for one parked with parts gone', () => {
+  const { subset, blueprint, opens } = openingFittings();
+  const { fittings } = subset.vehicleBlueprints.get(blueprint)!;
+  const supports = new Set(fittings.flatMap(({ supportedBy }) => supportedBy));
+  const removed = fittings.filter(({ id }) => !supports.has(id) && id !== opens).map(({ id }) => id);
+  // Well inside the validation layout's bounds, so validation admits both placements.
+  const whole = { ...openParked(blueprint, [opens]), position: [5, 0.5, 2] as Vec3, facing: 'n' as const };
+  const stripped = { ...whole, removed };
+  const data = validationLayout('fixture_stripped_room');
+  const issuesFor = (vehicle: typeof whole) => {
+    data.vehicles = [vehicle];
+    return admitParked(data).issues;
+  };
+  expect(removed).not.toEqual([]);
+  expect(issuesFor(whole)).toEqual([]);
+  expect(issuesFor(stripped)).toEqual([]);
+  const room = parkedBoxes(subset, whole);
+  expect(room).not.toEqual([]);
+  expect(parkedBoxes(subset, stripped)).toEqual(room);
 });
 
 it('levels the ground under a parked vehicle to the floor its wheels stand on', () => {
@@ -282,6 +332,10 @@ it('refuses unsupported parking bays', () => {
 
 const layoutTemplateIds = new Set(layout.buildings.map(({ template }) => template));
 const layoutActorIds = new Set(layout.actors.map(({ type }) => type));
+const layoutSurfaces = new Set([
+  ...layout.tracks.map(({ surface }) => surface),
+  ...Object.values(siteGenerationOf(registry).vegetation.regionProfiles).map(({ surface }) => surface),
+]);
 const layoutValidationBase = [
   // Named spawn windows resolve against a day cycle.
   base.find(({ source }) => source === 'dayCycle.json')!,
@@ -293,6 +347,15 @@ const layoutValidationBase = [
       siteGeneration: [
         {
           ...siteGenerationOf(registry),
+          // The support content has no ground blocks beyond the track surface, so no class mixes or stands any.
+          vegetation: {
+            ...siteGenerationOf(registry).vegetation,
+            regionProfiles: Object.fromEntries(
+              Object.entries(siteGenerationOf(registry).vegetation.regionProfiles).map(
+                ([id, { mix: _mix, knobs: _knobs, ...profile }]) => [id, profile],
+              ),
+            ),
+          },
           palette: {
             terrain: {
               grass: layout.tracks[0]!.surface,
@@ -327,7 +390,7 @@ const layoutValidationBase = [
         return actor;
       }),
       actorFigures: fixtureActorFigures(...[...layoutActorIds].map((id) => registry.actors.get(id)!)),
-      // The zombies' blows and bashes name the strikes that own their damage.
+      // The actors' blows and bashes name the strikes that own their damage.
       meleeClasses: [
         ...new Set(
           [...layoutActorIds].flatMap((id) => {
@@ -337,7 +400,7 @@ const layoutValidationBase = [
           }),
         ),
       ].map((id) => structuredClone(registry.meleeClasses.get(id)!)),
-      // The zombies name the tool quality that dismembers them, so one tool has to have it.
+      // The actors name the tool quality that dismembers them, so one tool has to have it.
       items: [
         {
           id: 'layout_blade',
@@ -358,12 +421,12 @@ const layoutValidationBase = [
       sounds: [...new Set([...layoutActorIds].flatMap((id) => Object.values(registry.actors.get(id)!.sounds)))].map(
         (id) => structuredClone(registry.sounds.get(id)!),
       ),
-      // The track surfaces are real blocks, minus the footstep sounds this fixture does not carry.
+      // The track and cover surfaces are real blocks, minus the footstep sounds this fixture does not carry.
       blocks: [
         ...base
           .filter(({ source }) => source === 'manufactured-blocks.json' || source === 'natural-blocks.json')
           .flatMap(({ data }) => (data as { blocks: { id: string }[] }).blocks)
-          .filter(({ id }) => layout.tracks.some(({ surface }) => surface === id))
+          .filter(({ id }) => layoutSurfaces.has(id))
           .map(
             ({
               footsteps: _,
@@ -375,7 +438,7 @@ const layoutValidationBase = [
               material?: unknown;
             }) => block,
           ),
-        { id: 'validation_water', name: 'Water', color: '#123456', solid: false, opaque: false, liquid: true },
+        { id: 'validation_water', name: 'Water', color: '#123456', solid: false, opaque: false, liquid: fixtureLiquid },
       ],
       layouts: baseLayoutIds.map(validationLayout),
     },
@@ -1678,6 +1741,18 @@ it('lets a later low-density field override woodland and the open-ground floor',
   );
 });
 
+it('changes surface at the covering region’s metre edge, falling back where its profile names no block', () => {
+  const { local, plot, tuning } = coverFixture();
+  tuning.vegetation.regionProfiles.forest!.surface = tuning.palette.terrain.dirt;
+  tuning.vegetation.regionProfiles.forest!.density = 0;
+  tuning.vegetation.regionProfiles.pasture!.density = 0;
+  const terrain = terrainFor(new AuthoredSite(7, local, scale, plot), local, scale, 7);
+  const edge = plot.woodlands[1]!.polygon[0]![0] / scale.blockSize;
+  const z = 44 / scale.blockSize;
+  expect(terrain.top(edge - 1, z)).toBe(terrain.plan.blocks.dirt);
+  expect(terrain.top(edge, z)).toBeUndefined();
+});
+
 it('uses the vegetation density query for cloneable baseline cover and mandatory clearances', () => {
   const { local, plot } = coverFixture();
   const spy = vi.spyOn(vegetation, 'vegetationPlacements');
@@ -1708,10 +1783,65 @@ it('uses the vegetation density query for cloneable baseline cover and mandatory
 // to the road, all read off the site the layout builds. Nothing pins the fixture's numbers; the hall's own
 // position and the road the terrain draws carry the case.
 describe('a building type declares its local way from the road connection to its door', () => {
-  const local = buildRegistry(doorTrailLookSources()).registry;
-  const plot = local.layouts.get('doorTrailLook')!;
+  const source = buildRegistry(doorTrailLookSources()).registry;
+  const tuning = structuredClone(siteGenerationOf(source));
+  tuning.vegetation.regionProfiles.test = { density: 0, treeMix: ['young'], surface: tuning.palette.terrain.rock };
+  const local = { ...source, siteGeneration: new Map([[tuning.id, tuning]]) };
+  const plot: SiteLayoutDef = {
+    ...local.layouts.get('doorTrailLook')!,
+    yards: [{ x0: -12, x1: -10, z0: 0, z1: 2 }],
+    cover: {
+      slopeStepMetres: 2,
+      breakup: { wavelengthMetres: 40, heightMetres: 0, slope: 0, waterMetres: 0 },
+      rules: [{ id: 'rest', classes: ['test'] }],
+    },
+  };
   const site = new AuthoredSite(1, local, scale, plot);
-  const terrain = terrainFor(site, local, scale, site.seed).surface!;
+  const terrain = terrainFor(site, local, scale, site.seed);
+
+  it('covers the blend but leaves square aprons, plots, yards and off-site ground alone across plan transfer', () => {
+    const { blockSize: s } = scale;
+    const [left, , back] = plot.buildings[0]!.position;
+    const { grass, rock } = terrain.plan.blocks;
+    const transfer = structuredClone(terrain.plan);
+    if (transfer.site.kind !== 'authored') {
+      throw new Error('Expected hall placements');
+    }
+    const retained = createTerrainEvaluator({
+      ...transfer,
+      site: {
+        ...transfer.site,
+        placements: transfer.site.placements.map(({ template, ...placement }) => ({
+          ...placement,
+          template: { ...template, ground: new Uint8Array(template.blocks.length).fill(1) },
+        })),
+      },
+    });
+    for (const evaluator of [terrain, retained]) {
+      for (const [xm, zm, expected] of [
+        [left - LOT_APRON_M - s, back - LOT_APRON_M, rock],
+        [left - LOT_APRON_M, back - LOT_APRON_M, grass],
+        [left, back, grass],
+        [-11, 1, grass],
+        [-10, 1, rock],
+        [plot.bounds.x1, 0, grass],
+      ] as const) {
+        const x = xm / s;
+        const z = zm / s;
+        const y = evaluator.height(x, z);
+        const chunk = evaluator.generateBaseChunk([toChunk(x), toChunk(y), toChunk(z)]);
+        expect(chunk.get(x - chunk.cx * CHUNK, y - chunk.cy * CHUNK, z - chunk.cz * CHUNK)).toBe(expected);
+        expect(evaluator.top(x, z) ?? grass).toBe(expected);
+      }
+      const x = left / s;
+      const z = back / s;
+      const y = evaluator.height(x, z);
+      const floor = evaluator.generateChunk([toChunk(x), toChunk(y), toChunk(z)]);
+      expect(floor.get(x - floor.cx * CHUNK, y - floor.cy * CHUNK, z - floor.cz * CHUNK)).toBe(
+        evaluator === retained ? grass : local.blockIds.get('concrete'),
+      );
+    }
+  });
 
   /** The doorway's x and the columns from the doorstep out along the hall's front, until past the layout's bound;
    * `out` names the front's outward direction in columns, so a turned hall marches its own way. */
@@ -1749,7 +1879,7 @@ describe('a building type declares its local way from the road connection to its
     const building = plot.buildings.find((candidate) => candidate.template === 'door_steps_hall')!;
     const { doorX, columns } = frontLine('door_steps_hall', -1);
     const tops = columns.map((z) => terrain.top(doorX, z));
-    const heights = columns.map((z) => terrain.height(doorX, z, plot.ground));
+    const heights = columns.map((z) => terrain.height(doorX, z));
     const roadAt = tops.indexOf(asphalt);
     expect(roadAt).toBeGreaterThan(0);
     expect(tops.slice(0, roadAt).every((top) => top === stone)).toBe(true);

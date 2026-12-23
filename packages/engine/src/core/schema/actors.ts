@@ -194,7 +194,7 @@ const AgentSchema = strictObject({
   }),
   /** How near a horde of this type must come to a source it follows to have arrived; arrival is near the source, not at it. */
   hordeArrivalRadiusMetres: Positive,
-  /** How long a horde within its arrival radius may gain no ground before it has arrived. */
+  /** How long a horde may gain no ground before giving up a source at any distance. */
   hordeArrivalStallSimSeconds: Positive,
   /** The least gain toward a followed source that counts as progress, so shuffling in place is no approach. */
   hordeArrivalProgressMetres: Positive,
@@ -285,6 +285,8 @@ const SeveredItemSchema = strictObject({
   item: Id,
 });
 
+const OutfitBagCount = pipe(Count, minValue(1), maxValue(5));
+
 export const ActorSchema = strictObject({
   id: Id,
   capability: capabilityClaimsField('actors'),
@@ -298,6 +300,12 @@ export const ActorSchema = strictObject({
   wearSlots: pipe(
     array(Id),
     check((slots) => new Set(slots).size === slots.length, 'wear slots must be distinct'),
+  ),
+  outfitBag: optional(
+    pipe(
+      strictObject({ min: OutfitBagCount, max: OutfitBagCount }),
+      check(({ min, max }) => min <= max, 'minimum outfit count must not exceed maximum'),
+    ),
   ),
   /** Bone-space capsule radii; endpoints follow the rig's head and tail through its drawn pose. */
   shadowCapsules: optional(array(strictObject({ bone: pipe(string(), nonEmpty()), radius: Positive })), []),
@@ -626,6 +634,8 @@ export const ActorBodySchema = pipe(
     anchors: record(string(), strictObject({ bone: BoneName, position: Vec3Schema })),
     regions: optional(record(string(), array(BoneName))),
     paintable: optional(array(string())),
+    /** The regions a garment may hide, in the order whose one-based index the mesh's wear-region attribute holds. */
+    wearRegions: optional(array(string())),
     boxes: optional(record(string(), array(BoneVoxelBoxSchema))),
     severableParts: optional(record(string(), array(BoneName))),
     burstBones: array(BoneName),

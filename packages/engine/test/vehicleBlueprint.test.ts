@@ -1,3 +1,4 @@
+import { INDICATION_STOPS } from '@skelly/motion/indication';
 import { describe, expect, it } from 'vitest';
 import { buildRegistry, type ContentIssue } from '../src/content.ts';
 
@@ -129,5 +130,227 @@ describe('the brakes of a build', () => {
   it('counts no brake behind the wheels a track runs round, which turn with the band', () => {
     expect(brakeIssues(tracked(undefined))).toHaveLength(2);
     expect(brakeIssues(tracked(HANDBRAKE))).toEqual([]);
+  });
+});
+
+describe('a pedal part', () => {
+  const hinge = { kind: 'hinge', axis: { from: [0, 0, 0], to: [1, 0, 0] }, angle: 20, share: 1 };
+  const moving = (id: string, stops: readonly string[]) => ({
+    ...MODEL,
+    id,
+    motion: { stages: [hinge], stops: stops.map((name, index) => ({ name, clock: index })) },
+  });
+  /** Every issue of a pedal part with `capabilities` drawn from `model`, bar the drop sounds the fixture has no pack for. */
+  const issues = (capabilities: readonly string[], model: { readonly id: string }) =>
+    buildRegistry([
+      {
+        source: 'fixture.json',
+        data: { models: [MODEL, model], items: [{ ...part('fixture_pedal', capabilities), model: model.id }] },
+      },
+    ]).issues.filter(({ path }) => !path.endsWith('.vehicle.drops.default'));
+  const pedalIssues = (...args: Parameters<typeof issues>) =>
+    issues(...args).filter(({ path }) => path === 'items[0].vehicle.capabilities');
+
+  it('is taken when its model moves from rest to pressed, and refused when it cannot be pressed', () => {
+    expect(issues(['brake_control'], moving('fixture_pressed', ['rest', 'pressed']))).toEqual([]);
+    expect(pedalIssues(['brake_control'], { ...MODEL, id: 'fixture_still' })).toHaveLength(1);
+    expect(pedalIssues(['throttle_control'], moving('fixture_flap', ['rest', 'full_scale']))).toHaveLength(1);
+  });
+
+  it('works one control', () => {
+    expect(
+      pedalIssues(['brake_control', 'clutch_control'], moving('fixture_pressed', ['rest', 'pressed'])),
+    ).toHaveLength(1);
+  });
+});
+
+describe('a gauge model', () => {
+  const indicates = {
+    quantity: 'speed',
+    unit: 'km/h',
+    scale: [
+      { value: 0, clock: 0 },
+      { value: 120, clock: 1 },
+    ],
+  };
+  const dial = (stage: object) => ({
+    ...MODEL,
+    id: 'fixture_dial',
+    indicates,
+    motion: { stages: [{ ...stage, share: 1 }], stops: [...INDICATION_STOPS] },
+  });
+  const axis = { from: [0, 0, 0], to: [0, 0, 1] };
+  /** Every issue of a part drawn from `model`, bar the drop sounds the fixture has no pack for. */
+  const issues = (model: { readonly id: string }) =>
+    buildRegistry([
+      {
+        source: 'fixture.json',
+        data: { models: [MODEL, model], items: [{ ...part('fixture_gauge', ['structure']), model: model.id }] },
+      },
+    ]).issues.filter(({ path }) => !path.endsWith('.vehicle.drops.default'));
+
+  it('is taken when it turns about one pivot, and refused on its motion when it slides', () => {
+    expect(issues(dial({ kind: 'hinge', axis, angle: 160 }))).toEqual([]);
+    const slid = issues(dial({ kind: 'slide', direction: [0, 0, 1], travel: 0.1 }));
+    expect(slid.map(({ path }) => path)).toEqual(['models[1].motion']);
+  });
+});
+
+const OPENING_PATH = /^vehicleBlueprints\[0\]\.fittings\[\d+\]\.openings/;
+
+const doorway = (id: string) => ({
+  id,
+  frame: { position: [0.1, 0, 0], normal: [1, 0, 0], up: [0, 1, 0] },
+  envelope: { min: [-0.05, -0.1, -0.1], max: [0, 0.1, 0.1] },
+});
+
+describe('the openings of a build', () => {
+  const Shell = { ...MODEL, id: 'fixture_shell', openings: [doorway('front'), doorway('rear')] };
+  const Door = {
+    ...MODEL,
+    id: 'fixture_door',
+    motion: {
+      stages: [{ kind: 'hinge', share: 1, angle: -65, axis: { from: [0, 0.1, 0], to: [0, -0.1, 0] } }],
+      stops: [
+        { name: 'rest', clock: 0 },
+        { name: 'open', clock: 1 },
+      ],
+    },
+  };
+
+  /**
+   * A shell with two doorways and doors that open, the shell binding `openings` as given; `shellModel` is the model the
+   * shell is drawn from, and `closure` the part the fittings bound to it are.
+   */
+  const build = (
+    openings: Record<string, string[] | null>,
+    shellModel: { readonly id: string } = Shell,
+    closure = 'fixture_door',
+  ) => ({
+    models: [shellModel, Door],
+    items: [
+      { ...part('fixture_shell', ['structure']), model: shellModel.id },
+      {
+        ...part('fixture_door', ['structure'], {
+          opening: { handlingSimSeconds: 1, verbs: { open: 'Open', close: 'Close' } },
+        }),
+        model: Door.id,
+      },
+      part('fixture_plate', ['structure']),
+    ],
+    vehicleBlueprints: [
+      {
+        id: 'fixture_build',
+        name: 'Fixture build',
+        fittings: [
+          { id: 'shell', part: 'fixture_shell', at: [0, 0.5, 0], supportedBy: [], openings },
+          { id: 'door_a', part: closure, at: [0, 0.5, 0], supportedBy: ['shell'] },
+          { id: 'door_b', part: closure, at: [0, 0.5, 0], supportedBy: ['shell'] },
+        ],
+      },
+    ],
+  });
+  /** Every issue of the build, bar the drop sounds the fixture has no sound pack for. */
+  const issues = (...args: Parameters<typeof build>) => {
+    const { models, ...data } = build(...args);
+    return buildRegistry([
+      { source: 'fixture.json', data: { models: [...new Set([...models, MODEL])], ...data } },
+    ]).issues.filter(({ path }) => !path.endsWith('.vehicle.drops.default'));
+  };
+  const messages = (...args: Parameters<typeof build>) =>
+    issues(...args)
+      .filter(({ path }) => OPENING_PATH.test(path))
+      .map(({ message }) => message);
+
+  it('takes a binding for every doorway, to a closure or to null for a side open by design', () => {
+    expect(issues({ front: ['door_a'], rear: null })).toEqual([]);
+  });
+
+  it('takes a doorway shut by several closures moving together', () => {
+    expect(issues({ front: ['door_a', 'door_b'], rear: null })).toEqual([]);
+  });
+
+  it('refuses a binding on a part whose model declares no opening', () => {
+    expect(messages({ front: ['door_a'] }, MODEL)).toEqual([expect.stringContaining('has no opening "front"')]);
+  });
+
+  it('refuses a binding to a closure that cannot open', () => {
+    expect(messages({ front: ['door_a'], rear: null }, Shell, 'fixture_plate')).toEqual([
+      expect.stringContaining('that opens'),
+    ]);
+  });
+
+  it('refuses a doorway the shell leaves unbound', () => {
+    expect(messages({ front: ['door_a'] })).toEqual([expect.stringContaining('"rear"')]);
+  });
+
+  it('refuses a binding for a doorway the part does not have', () => {
+    expect(messages({ front: ['door_a'], rear: null, boot: ['door_b'] })).toEqual([expect.stringContaining('"boot"')]);
+  });
+
+  it('refuses one closure shut over two doorways', () => {
+    expect(messages({ front: ['door_a'], rear: ['door_a'] })).toEqual([expect.stringContaining('already shuts')]);
+  });
+
+  it('refuses a closure listed twice for one doorway as a repeat', () => {
+    expect(messages({ front: ['door_a', 'door_a'], rear: null })).toEqual([expect.stringContaining('listed twice')]);
+  });
+
+  it('lets two doorways stay open by design', () => {
+    expect(issues({ front: null, rear: null })).toEqual([]);
+  });
+});
+
+describe('the fuel caps of a build', () => {
+  const Shell = {
+    ...MODEL,
+    id: 'fixture_capped_shell',
+    fillers: [{ ...doorway('filler'), envelope: { min: [0, -0.1, -0.1], max: [0.25, 0.1, 0.1] } }],
+  };
+
+  /** The fuel cap issues of a shell that draws one cap, bound as `fillers` says, beside a plate and maybe a tank. */
+  const issues = (fillers: Record<string, string | null>, { tank = true } = {}) =>
+    buildRegistry([
+      {
+        source: 'fixture.json',
+        data: {
+          models: [MODEL, Shell],
+          items: [
+            { ...part('fixture_capped_shell', ['structure']), model: Shell.id },
+            part('fixture_tank', ['fuel']),
+            part('fixture_plate', ['structure']),
+          ],
+          vehicleBlueprints: [
+            {
+              id: 'fixture_build',
+              name: 'Fixture build',
+              fittings: [
+                { id: 'shell', part: 'fixture_capped_shell', at: [0, 0.5, 0], supportedBy: [], fillers },
+                ...(tank ? [{ id: 'tank', part: 'fixture_tank', at: [0, 0.5, 0], supportedBy: ['shell'] }] : []),
+                { id: 'plate', part: 'fixture_plate', at: [0, 0.5, 0], supportedBy: ['shell'] },
+              ],
+            },
+          ],
+        },
+      },
+    ])
+      .issues.filter(({ path, message }) => path.includes('.fillers') || message.includes('filler'))
+      .map(({ message }) => message);
+
+  it('takes a cap bound to a fuel tank, or to null where there is none to lead to', () => {
+    expect(issues({ filler: 'tank' })).toEqual([]);
+    expect(issues({ filler: null }, { tank: false })).toEqual([]);
+  });
+
+  it('refuses a fuel tank that no cap fills, in a build that draws one', () => {
+    expect(issues({ filler: null })).toEqual([expect.stringContaining('"tank"')]);
+  });
+
+  it('refuses a cap that is left unbound', () => {
+    expect(issues({}, { tank: false })).toEqual([expect.stringContaining('bound to no tank')]);
+  });
+
+  it.each(['plate', 'missing'])('refuses a cap bound to "%s", which is no tank of the build', (tank) => {
+    expect(issues({ filler: tank }, { tank: false })).toEqual([expect.stringContaining('no fuel tank fitting')]);
   });
 });

@@ -27,6 +27,12 @@ part's condition from that seed; store a part only when a simulation action move
 away from the computed state, through removal, fitting, replacement or damage. This
 makes exploration cheap without losing the consequences of interaction.
 
+A vehicle is stored whole while any of its parts differs from what its blueprint and
+inputs build, or swings, and otherwise as its blueprint and inputs. Its parts depend on each
+other's order, support and identity, so storing single parts would need merge rules that
+could silently load a different car. Where a build has been carried to is one value of the
+whole build, saved beside either form, so moving a car does not grow its parts' cost.
+
 The lockstep contract in `0008-deterministic-world.md`, "Decision", requires:
 
 - Derive a part's seed from its identity: world seed, assembly id and slot id. Never
@@ -45,13 +51,9 @@ its parts. A structural housing is itself a part, not an exception that restores
 assembly health. One rule keeps repair and failure tied to the same physical causes;
 no second condition model remains permanently beside it.
 
-Adoption is phased by kind. P1 implements the plant; guns move when work next touches
-their kind. Vehicles move with #1949, together with the vehicle producer for the Work on
-screen and the retirement of vehicle inspection into it, because that is when Start's
-promise for a vehicle is settled: vehicle work holds its part from Start, as a housing
-job does. Moving them together puts the screen, the job rule and lazy state under one
-ruling. This keeps the playable slice small without making temporary mixed semantics a
-permanent design. The plant boundary belongs to `../holdout.md`,
+Adoption is phased by kind. The plant and vehicles follow this rule; guns move when work next
+touches their kind. A vehicle's work holds its part from Start, as a housing job does, so the
+kinds that have moved share one job rule rather than temporary mixed semantics. The plant boundary belongs to `../holdout.md`,
 "Supplies and progression". Lazy part constraints are engine-wide, not a plant-specific
 persistence system, but do not require column supplies to move to difference-only
 storage. That separate conversion must not silently expand P1.

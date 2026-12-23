@@ -1,6 +1,7 @@
 {
   "items": [
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "ballast_weight",
       "model": "gearbox_truck",
@@ -22,6 +23,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "classic_4x4_front_axle_crossmember",
       "model": "classic_4x4_front_axle",
@@ -42,11 +44,18 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "wheel": {
+            "far": "Far front wheel",
+            "near": "Near front wheel"
+          }
         }
       },
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "classic_4x4_rear_axle_crossmember",
       "model": "classic_4x4_rear_axle",
@@ -67,11 +76,18 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "wheel": {
+            "far": "Far rear wheel",
+            "near": "Near rear wheel"
+          }
         }
       },
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "twin_front_strut",
       "model": "front_strut",
@@ -92,11 +108,18 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "wheel": {
+            "far": "Far front wheel",
+            "near": "Near front wheel"
+          }
         }
       },
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
       "category": "misc",
       "id": "rear_strut",
       "model": "front_strut",
@@ -118,6 +141,12 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "wheel": {
+            "far": "Far front wheel",
+            "near": "Near front wheel"
+          }
         }
       },
       "workInProgress": false
@@ -128,7 +157,16 @@
       "fittings": [
         {
           "at": [0, 0, 0],
+          "fillers": {
+            "filler": "fuel_tank"
+          },
           "id": "shell",
+          "openings": {
+            "front_door_far": ["front_door_far"],
+            "front_door_near": ["front_door_near"],
+            "rear_door_far": ["rear_door_far"],
+            "rear_door_near": ["rear_door_near"]
+          },
           "part": "hatchback_shell",
           "supportedBy": []
         },
@@ -167,11 +205,11 @@
           "id": "rear_axle",
           "part": "hatchback_rear_axle",
           "service": {
-            "durationSimSeconds": 45,
             "mount": "hatchback_rear_axle",
             "qualities": {
               "wrenching": 1
-            }
+            },
+            "timeGameMinutes": 6
           },
           "site": {
             "key": "rear_axle",
@@ -234,7 +272,13 @@
           "at": [0, 0, 0],
           "id": "rear_seat",
           "part": "hatchback_rear_seat",
-          "supportedBy": ["shell"]
+          "supportedBy": ["shell"],
+          "wayIn": [
+            {
+              "opening": "rear_door_near",
+              "owner": "shell"
+            }
+          ]
         },
         {
           "at": [0, 0, 0],
@@ -296,11 +340,11 @@
           "id": "front_strut_near",
           "part": "hatchback_front_strut",
           "service": {
-            "durationSimSeconds": 30,
             "mount": "hatchback_front_strut",
             "qualities": {
               "wrenching": 1
-            }
+            },
+            "timeGameMinutes": 4
           },
           "site": {
             "key": "front_strut",
@@ -318,11 +362,11 @@
           "mirror": true,
           "part": "hatchback_front_strut",
           "service": {
-            "durationSimSeconds": 30,
             "mount": "hatchback_front_strut",
             "qualities": {
               "wrenching": 1
-            }
+            },
+            "timeGameMinutes": 4
           },
           "site": {
             "key": "front_strut",
@@ -336,11 +380,12 @@
           "id": "front_wheel_near",
           "part": "wheel_205_55r16",
           "service": {
-            "durationSimSeconds": 30,
-            "mount": "hatchback_wheel",
+            "mount": "hub_5x112",
             "qualities": {
+              "jacking": 1,
               "wrenching": 1
-            }
+            },
+            "timeGameMinutes": 4
           },
           "site": {
             "key": "wheel",
@@ -356,11 +401,12 @@
           "mirror": true,
           "part": "wheel_205_55r16",
           "service": {
-            "durationSimSeconds": 30,
-            "mount": "hatchback_wheel",
+            "mount": "hub_5x112",
             "qualities": {
+              "jacking": 1,
               "wrenching": 1
-            }
+            },
+            "timeGameMinutes": 4
           },
           "site": {
             "key": "wheel",
@@ -375,11 +421,12 @@
           "id": "rear_wheel_near",
           "part": "wheel_205_55r16",
           "service": {
-            "durationSimSeconds": 30,
-            "mount": "hatchback_wheel",
+            "mount": "hub_5x112",
             "qualities": {
+              "jacking": 1,
               "wrenching": 1
-            }
+            },
+            "timeGameMinutes": 4
           },
           "site": {
             "key": "wheel",
@@ -395,11 +442,12 @@
           "mirror": true,
           "part": "wheel_205_55r16",
           "service": {
-            "durationSimSeconds": 30,
-            "mount": "hatchback_wheel",
+            "mount": "hub_5x112",
             "qualities": {
+              "jacking": 1,
               "wrenching": 1
-            }
+            },
+            "timeGameMinutes": 4
           },
           "site": {
             "key": "wheel",
@@ -413,14 +461,26 @@
           "at": [-0.37, 0.29999999999999999, 0],
           "id": "front_seat_near",
           "part": "front_seat",
-          "supportedBy": ["shell"]
+          "supportedBy": ["shell"],
+          "wayIn": [
+            {
+              "opening": "front_door_near",
+              "owner": "shell"
+            }
+          ]
         },
         {
           "at": [0.37, 0.29999999999999999, 0],
           "id": "front_seat_far",
           "mirror": true,
           "part": "front_seat",
-          "supportedBy": ["shell"]
+          "supportedBy": ["shell"],
+          "wayIn": [
+            {
+              "opening": "front_door_far",
+              "owner": "shell"
+            }
+          ]
         },
         {
           "at": [-0.86750000000000005, 0.97999999999999998, 0.66000000000000003],
@@ -474,7 +534,16 @@
       "fittings": [
         {
           "at": [0, 0, 0],
+          "fillers": {
+            "filler": "fuel_tank"
+          },
           "id": "shell",
+          "openings": {
+            "front_door_far": ["front_door_far"],
+            "front_door_near": ["front_door_near"],
+            "rear_door_far": ["rear_door_far"],
+            "rear_door_near": ["rear_door_near"]
+          },
           "part": "hatchback_shell",
           "supportedBy": []
         },
@@ -513,11 +582,11 @@
           "id": "rear_axle",
           "part": "hatchback_rear_axle",
           "service": {
-            "durationSimSeconds": 45,
             "mount": "hatchback_rear_axle",
             "qualities": {
               "wrenching": 1
-            }
+            },
+            "timeGameMinutes": 6
           },
           "site": {
             "key": "rear_axle",
@@ -580,7 +649,13 @@
           "at": [0, 0, 0],
           "id": "rear_seat",
           "part": "hatchback_rear_seat",
-          "supportedBy": ["shell"]
+          "supportedBy": ["shell"],
+          "wayIn": [
+            {
+              "opening": "rear_door_near",
+              "owner": "shell"
+            }
+          ]
         },
         {
           "at": [0, 0, 0],
@@ -642,11 +717,11 @@
           "id": "front_strut_near",
           "part": "hatchback_front_strut",
           "service": {
-            "durationSimSeconds": 30,
             "mount": "hatchback_front_strut",
             "qualities": {
               "wrenching": 1
-            }
+            },
+            "timeGameMinutes": 4
           },
           "site": {
             "key": "front_strut",
@@ -664,11 +739,11 @@
           "mirror": true,
           "part": "hatchback_front_strut",
           "service": {
-            "durationSimSeconds": 30,
             "mount": "hatchback_front_strut",
             "qualities": {
               "wrenching": 1
-            }
+            },
+            "timeGameMinutes": 4
           },
           "site": {
             "key": "front_strut",
@@ -682,11 +757,12 @@
           "id": "front_wheel_near",
           "part": "wheel_205_55r16",
           "service": {
-            "durationSimSeconds": 30,
-            "mount": "hatchback_wheel",
+            "mount": "hub_5x112",
             "qualities": {
+              "jacking": 1,
               "wrenching": 1
-            }
+            },
+            "timeGameMinutes": 4
           },
           "site": {
             "key": "wheel",
@@ -702,11 +778,12 @@
           "mirror": true,
           "part": "wheel_205_55r16",
           "service": {
-            "durationSimSeconds": 30,
-            "mount": "hatchback_wheel",
+            "mount": "hub_5x112",
             "qualities": {
+              "jacking": 1,
               "wrenching": 1
-            }
+            },
+            "timeGameMinutes": 4
           },
           "site": {
             "key": "wheel",
@@ -721,11 +798,12 @@
           "id": "rear_wheel_near",
           "part": "wheel_205_55r16",
           "service": {
-            "durationSimSeconds": 30,
-            "mount": "hatchback_wheel",
+            "mount": "hub_5x112",
             "qualities": {
+              "jacking": 1,
               "wrenching": 1
-            }
+            },
+            "timeGameMinutes": 4
           },
           "site": {
             "key": "wheel",
@@ -741,11 +819,12 @@
           "mirror": true,
           "part": "wheel_205_55r16",
           "service": {
-            "durationSimSeconds": 30,
-            "mount": "hatchback_wheel",
+            "mount": "hub_5x112",
             "qualities": {
+              "jacking": 1,
               "wrenching": 1
-            }
+            },
+            "timeGameMinutes": 4
           },
           "site": {
             "key": "wheel",
@@ -759,14 +838,26 @@
           "at": [-0.37, 0.29999999999999999, 0],
           "id": "front_seat_near",
           "part": "front_seat",
-          "supportedBy": ["shell"]
+          "supportedBy": ["shell"],
+          "wayIn": [
+            {
+              "opening": "front_door_near",
+              "owner": "shell"
+            }
+          ]
         },
         {
           "at": [0.37, 0.29999999999999999, 0],
           "id": "front_seat_far",
           "mirror": true,
           "part": "front_seat",
-          "supportedBy": ["shell"]
+          "supportedBy": ["shell"],
+          "wayIn": [
+            {
+              "opening": "front_door_far",
+              "owner": "shell"
+            }
+          ]
         },
         {
           "at": [-0.86750000000000005, 0.97999999999999998, 0.66000000000000003],
@@ -820,8 +911,15 @@
       "fittings": [
         {
           "at": [0, 0, 0],
+          "fillers": {
+            "filler": "fuel_tank"
+          },
           "finish": "paint-sand",
           "id": "shell",
+          "openings": {
+            "front_door_far": ["front_door_far"],
+            "front_door_near": ["front_door_near"]
+          },
           "part": "classic_4x4_shell",
           "supportedBy": ["chassis"]
         },
@@ -1078,6 +1176,13 @@
           "supportedBy": ["dashboard"]
         },
         {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "interior_mirror",
+          "part": "classic_4x4_interior_mirror",
+          "supportedBy": ["shell"]
+        },
+        {
           "at": [0, 0.75, 0.38],
           "finish": "paint-sand",
           "id": "levers",
@@ -1266,7 +1371,13 @@
           "finish": "paint-sand",
           "id": "front_seat_near",
           "part": "classic_4x4_front_seat",
-          "supportedBy": ["shell"]
+          "supportedBy": ["shell"],
+          "wayIn": [
+            {
+              "opening": "front_door_near",
+              "owner": "shell"
+            }
+          ]
         },
         {
           "at": [0.37, 0.52000000000000002, -0.050000000000000003],
@@ -1274,7 +1385,13 @@
           "id": "front_seat_far",
           "mirror": true,
           "part": "classic_4x4_front_seat",
-          "supportedBy": ["shell"]
+          "supportedBy": ["shell"],
+          "wayIn": [
+            {
+              "opening": "front_door_far",
+              "owner": "shell"
+            }
+          ]
         },
         {
           "at": [-0.37, 0.52000000000000002, -0.050000000000000003],
@@ -1292,19 +1409,34 @@
           "supportedBy": ["front_seat_far"]
         },
         {
-          "at": [-0.86875000000000002, 1.125, 0.375],
+          "at": [-0.86875000000000002, 1.125, 0.5],
           "finish": "paint-sand",
           "id": "door_mirror_near",
           "part": "door_mirror",
           "supportedBy": ["front_door_near"]
         },
         {
-          "at": [0.86875000000000002, 1.125, 0.375],
+          "at": [0.86875000000000002, 1.125, 0.5],
           "finish": "paint-sand",
           "id": "door_mirror_far",
           "mirror": true,
           "part": "door_mirror",
           "supportedBy": ["front_door_far"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "sun_visor_near",
+          "part": "classic_4x4_sun_visor",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "sun_visor_far",
+          "mirror": true,
+          "part": "classic_4x4_sun_visor",
+          "supportedBy": ["shell"]
         },
         {
           "at": [0, 0, 0],
@@ -1400,7 +1532,16 @@
       "fittings": [
         {
           "at": [0, 0, 0],
+          "fillers": {
+            "filler": "fuel_tank"
+          },
           "id": "shell",
+          "openings": {
+            "front_door_far": ["front_door_far"],
+            "front_door_near": ["front_door_near"],
+            "rear_door_far": ["rear_door_far"],
+            "rear_door_near": ["rear_door_near"]
+          },
           "part": "hatchback_shell",
           "supportedBy": []
         },
@@ -1439,11 +1580,11 @@
           "id": "rear_axle",
           "part": "hatchback_rear_axle",
           "service": {
-            "durationSimSeconds": 45,
             "mount": "hatchback_rear_axle",
             "qualities": {
               "wrenching": 1
-            }
+            },
+            "timeGameMinutes": 6
           },
           "site": {
             "key": "rear_axle",
@@ -1506,7 +1647,13 @@
           "at": [0, 0, 0],
           "id": "rear_seat",
           "part": "hatchback_rear_seat",
-          "supportedBy": ["shell"]
+          "supportedBy": ["shell"],
+          "wayIn": [
+            {
+              "opening": "rear_door_near",
+              "owner": "shell"
+            }
+          ]
         },
         {
           "at": [0, 0, 0],
@@ -1568,11 +1715,11 @@
           "id": "front_strut_near",
           "part": "hatchback_front_strut",
           "service": {
-            "durationSimSeconds": 30,
             "mount": "hatchback_front_strut",
             "qualities": {
               "wrenching": 1
-            }
+            },
+            "timeGameMinutes": 4
           },
           "site": {
             "key": "front_strut",
@@ -1590,11 +1737,11 @@
           "mirror": true,
           "part": "hatchback_front_strut",
           "service": {
-            "durationSimSeconds": 30,
             "mount": "hatchback_front_strut",
             "qualities": {
               "wrenching": 1
-            }
+            },
+            "timeGameMinutes": 4
           },
           "site": {
             "key": "front_strut",
@@ -1608,11 +1755,12 @@
           "id": "front_wheel_near",
           "part": "wheel_205_55r16",
           "service": {
-            "durationSimSeconds": 30,
-            "mount": "hatchback_wheel",
+            "mount": "hub_5x112",
             "qualities": {
+              "jacking": 1,
               "wrenching": 1
-            }
+            },
+            "timeGameMinutes": 4
           },
           "site": {
             "key": "wheel",
@@ -1628,11 +1776,12 @@
           "mirror": true,
           "part": "wheel_205_55r16",
           "service": {
-            "durationSimSeconds": 30,
-            "mount": "hatchback_wheel",
+            "mount": "hub_5x112",
             "qualities": {
+              "jacking": 1,
               "wrenching": 1
-            }
+            },
+            "timeGameMinutes": 4
           },
           "site": {
             "key": "wheel",
@@ -1647,11 +1796,12 @@
           "id": "rear_wheel_near",
           "part": "wheel_205_55r16",
           "service": {
-            "durationSimSeconds": 30,
-            "mount": "hatchback_wheel",
+            "mount": "hub_5x112",
             "qualities": {
+              "jacking": 1,
               "wrenching": 1
-            }
+            },
+            "timeGameMinutes": 4
           },
           "site": {
             "key": "wheel",
@@ -1667,11 +1817,12 @@
           "mirror": true,
           "part": "wheel_205_55r16",
           "service": {
-            "durationSimSeconds": 30,
-            "mount": "hatchback_wheel",
+            "mount": "hub_5x112",
             "qualities": {
+              "jacking": 1,
               "wrenching": 1
-            }
+            },
+            "timeGameMinutes": 4
           },
           "site": {
             "key": "wheel",
@@ -1685,14 +1836,26 @@
           "at": [-0.37, 0.29999999999999999, 0],
           "id": "front_seat_near",
           "part": "front_seat",
-          "supportedBy": ["shell"]
+          "supportedBy": ["shell"],
+          "wayIn": [
+            {
+              "opening": "front_door_near",
+              "owner": "shell"
+            }
+          ]
         },
         {
           "at": [0.37, 0.29999999999999999, 0],
           "id": "front_seat_far",
           "mirror": true,
           "part": "front_seat",
-          "supportedBy": ["shell"]
+          "supportedBy": ["shell"],
+          "wayIn": [
+            {
+              "opening": "front_door_far",
+              "owner": "shell"
+            }
+          ]
         },
         {
           "at": [-0.86750000000000005, 0.97999999999999998, 0.66000000000000003],
@@ -1770,7 +1933,16 @@
       "fittings": [
         {
           "at": [0, 0, 0],
+          "fillers": {
+            "filler": "fuel_tank"
+          },
           "id": "shell",
+          "openings": {
+            "front_door_far": ["front_door_far"],
+            "front_door_near": ["front_door_near"],
+            "rear_door_far": ["rear_door_far"],
+            "rear_door_near": ["rear_door_near"]
+          },
           "part": "hatchback_shell",
           "supportedBy": []
         },
@@ -1809,11 +1981,11 @@
           "id": "rear_axle",
           "part": "hatchback_rear_axle",
           "service": {
-            "durationSimSeconds": 45,
             "mount": "hatchback_rear_axle",
             "qualities": {
               "wrenching": 1
-            }
+            },
+            "timeGameMinutes": 6
           },
           "site": {
             "key": "rear_axle",
@@ -1876,7 +2048,13 @@
           "at": [0, 0, 0],
           "id": "rear_seat",
           "part": "hatchback_rear_seat",
-          "supportedBy": ["shell"]
+          "supportedBy": ["shell"],
+          "wayIn": [
+            {
+              "opening": "rear_door_near",
+              "owner": "shell"
+            }
+          ]
         },
         {
           "at": [0, 0, 0],
@@ -1938,11 +2116,11 @@
           "id": "front_strut_near",
           "part": "hatchback_front_strut",
           "service": {
-            "durationSimSeconds": 30,
             "mount": "hatchback_front_strut",
             "qualities": {
               "wrenching": 1
-            }
+            },
+            "timeGameMinutes": 4
           },
           "site": {
             "key": "front_strut",
@@ -1960,11 +2138,11 @@
           "mirror": true,
           "part": "hatchback_front_strut",
           "service": {
-            "durationSimSeconds": 30,
             "mount": "hatchback_front_strut",
             "qualities": {
               "wrenching": 1
-            }
+            },
+            "timeGameMinutes": 4
           },
           "site": {
             "key": "front_strut",
@@ -1978,11 +2156,12 @@
           "id": "front_wheel_near",
           "part": "wheel_205_55r16",
           "service": {
-            "durationSimSeconds": 30,
-            "mount": "hatchback_wheel",
+            "mount": "hub_5x112",
             "qualities": {
+              "jacking": 1,
               "wrenching": 1
-            }
+            },
+            "timeGameMinutes": 4
           },
           "site": {
             "key": "wheel",
@@ -1998,11 +2177,12 @@
           "mirror": true,
           "part": "wheel_205_55r16",
           "service": {
-            "durationSimSeconds": 30,
-            "mount": "hatchback_wheel",
+            "mount": "hub_5x112",
             "qualities": {
+              "jacking": 1,
               "wrenching": 1
-            }
+            },
+            "timeGameMinutes": 4
           },
           "site": {
             "key": "wheel",
@@ -2017,11 +2197,12 @@
           "id": "rear_wheel_near",
           "part": "wheel_205_55r16",
           "service": {
-            "durationSimSeconds": 30,
-            "mount": "hatchback_wheel",
+            "mount": "hub_5x112",
             "qualities": {
+              "jacking": 1,
               "wrenching": 1
-            }
+            },
+            "timeGameMinutes": 4
           },
           "site": {
             "key": "wheel",
@@ -2037,11 +2218,12 @@
           "mirror": true,
           "part": "wheel_205_55r16",
           "service": {
-            "durationSimSeconds": 30,
-            "mount": "hatchback_wheel",
+            "mount": "hub_5x112",
             "qualities": {
+              "jacking": 1,
               "wrenching": 1
-            }
+            },
+            "timeGameMinutes": 4
           },
           "site": {
             "key": "wheel",
@@ -2055,14 +2237,26 @@
           "at": [-0.37, 0.29999999999999999, 0],
           "id": "front_seat_near",
           "part": "front_seat",
-          "supportedBy": ["shell"]
+          "supportedBy": ["shell"],
+          "wayIn": [
+            {
+              "opening": "front_door_near",
+              "owner": "shell"
+            }
+          ]
         },
         {
           "at": [0.37, 0.29999999999999999, 0],
           "id": "front_seat_far",
           "mirror": true,
           "part": "front_seat",
-          "supportedBy": ["shell"]
+          "supportedBy": ["shell"],
+          "wayIn": [
+            {
+              "opening": "front_door_far",
+              "owner": "shell"
+            }
+          ]
         },
         {
           "at": [-0.86750000000000005, 0.97999999999999998, 0.66000000000000003],
@@ -2140,8 +2334,15 @@
       "fittings": [
         {
           "at": [0, 0, 0],
+          "fillers": {
+            "filler": "fuel_tank"
+          },
           "finish": "paint-sand",
           "id": "shell",
+          "openings": {
+            "front_door_far": ["front_door_far"],
+            "front_door_near": ["front_door_near"]
+          },
           "part": "classic_4x4_shell",
           "supportedBy": ["chassis"]
         },
@@ -2404,6 +2605,13 @@
           "supportedBy": ["dashboard"]
         },
         {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "interior_mirror",
+          "part": "classic_4x4_interior_mirror",
+          "supportedBy": ["shell"]
+        },
+        {
           "at": [0, 0.75, 0.38],
           "finish": "paint-sand",
           "id": "levers",
@@ -2558,6 +2766,19 @@
           "finish": "paint-sand",
           "id": "front_wheel_near",
           "part": "wheel_205r16",
+          "service": {
+            "mount": "hub_5x165",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "wheel",
+            "position": "near",
+            "provider": "classic_4x4_front_axle"
+          },
           "spin": true,
           "supportedBy": ["front_axle"]
         },
@@ -2567,6 +2788,19 @@
           "id": "front_wheel_far",
           "mirror": true,
           "part": "wheel_205r16",
+          "service": {
+            "mount": "hub_5x165",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "wheel",
+            "position": "far",
+            "provider": "classic_4x4_front_axle"
+          },
           "spin": true,
           "supportedBy": ["front_axle"]
         },
@@ -2575,6 +2809,19 @@
           "finish": "paint-sand",
           "id": "rear_wheel_near",
           "part": "wheel_205r16",
+          "service": {
+            "mount": "hub_5x165",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "wheel",
+            "position": "near",
+            "provider": "classic_4x4_rear_axle"
+          },
           "spin": true,
           "supportedBy": ["rear_axle"]
         },
@@ -2584,6 +2831,19 @@
           "id": "rear_wheel_far",
           "mirror": true,
           "part": "wheel_205r16",
+          "service": {
+            "mount": "hub_5x165",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "wheel",
+            "position": "far",
+            "provider": "classic_4x4_rear_axle"
+          },
           "spin": true,
           "supportedBy": ["rear_axle"]
         },
@@ -2592,7 +2852,13 @@
           "finish": "paint-sand",
           "id": "front_seat_near",
           "part": "classic_4x4_front_seat",
-          "supportedBy": ["shell"]
+          "supportedBy": ["shell"],
+          "wayIn": [
+            {
+              "opening": "front_door_near",
+              "owner": "shell"
+            }
+          ]
         },
         {
           "at": [0.37, 0.52000000000000002, -0.050000000000000003],
@@ -2600,7 +2866,13 @@
           "id": "front_seat_far",
           "mirror": true,
           "part": "classic_4x4_front_seat",
-          "supportedBy": ["shell"]
+          "supportedBy": ["shell"],
+          "wayIn": [
+            {
+              "opening": "front_door_far",
+              "owner": "shell"
+            }
+          ]
         },
         {
           "at": [-0.37, 0.52000000000000002, -0.050000000000000003],
@@ -2618,19 +2890,34 @@
           "supportedBy": ["front_seat_far"]
         },
         {
-          "at": [-0.86875000000000002, 1.125, 0.375],
+          "at": [-0.86875000000000002, 1.125, 0.5],
           "finish": "paint-sand",
           "id": "door_mirror_near",
           "part": "door_mirror",
           "supportedBy": ["front_door_near"]
         },
         {
-          "at": [0.86875000000000002, 1.125, 0.375],
+          "at": [0.86875000000000002, 1.125, 0.5],
           "finish": "paint-sand",
           "id": "door_mirror_far",
           "mirror": true,
           "part": "door_mirror",
           "supportedBy": ["front_door_far"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "sun_visor_near",
+          "part": "classic_4x4_sun_visor",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "sun_visor_far",
+          "mirror": true,
+          "part": "classic_4x4_sun_visor",
+          "supportedBy": ["shell"]
         },
         {
           "at": [0, 0, 0],
@@ -2708,8 +2995,15 @@
       "fittings": [
         {
           "at": [0, 0, 0],
+          "fillers": {
+            "filler": "fuel_tank"
+          },
           "finish": "paint-sand",
           "id": "shell",
+          "openings": {
+            "front_door_far": ["front_door_far"],
+            "front_door_near": ["front_door_near"]
+          },
           "part": "classic_4x4_shell",
           "supportedBy": ["chassis"]
         },
@@ -2966,6 +3260,13 @@
           "supportedBy": ["dashboard"]
         },
         {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "interior_mirror",
+          "part": "classic_4x4_interior_mirror",
+          "supportedBy": ["shell"]
+        },
+        {
           "at": [0, 0.75, 0.38],
           "finish": "paint-sand",
           "id": "levers",
@@ -3154,7 +3455,13 @@
           "finish": "paint-sand",
           "id": "front_seat_near",
           "part": "classic_4x4_front_seat",
-          "supportedBy": ["shell"]
+          "supportedBy": ["shell"],
+          "wayIn": [
+            {
+              "opening": "front_door_near",
+              "owner": "shell"
+            }
+          ]
         },
         {
           "at": [0.37, 0.52000000000000002, -0.050000000000000003],
@@ -3162,7 +3469,13 @@
           "id": "front_seat_far",
           "mirror": true,
           "part": "classic_4x4_front_seat",
-          "supportedBy": ["shell"]
+          "supportedBy": ["shell"],
+          "wayIn": [
+            {
+              "opening": "front_door_far",
+              "owner": "shell"
+            }
+          ]
         },
         {
           "at": [-0.37, 0.52000000000000002, -0.050000000000000003],
@@ -3180,19 +3493,34 @@
           "supportedBy": ["front_seat_far"]
         },
         {
-          "at": [-0.86875000000000002, 1.125, 0.375],
+          "at": [-0.86875000000000002, 1.125, 0.5],
           "finish": "paint-sand",
           "id": "door_mirror_near",
           "part": "door_mirror",
           "supportedBy": ["front_door_near"]
         },
         {
-          "at": [0.86875000000000002, 1.125, 0.375],
+          "at": [0.86875000000000002, 1.125, 0.5],
           "finish": "paint-sand",
           "id": "door_mirror_far",
           "mirror": true,
           "part": "door_mirror",
           "supportedBy": ["front_door_far"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "sun_visor_near",
+          "part": "classic_4x4_sun_visor",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "sun_visor_far",
+          "mirror": true,
+          "part": "classic_4x4_sun_visor",
+          "supportedBy": ["shell"]
         },
         {
           "at": [0, 0, 0],
@@ -3319,8 +3647,17 @@
         },
         {
           "at": [0, 0, 0],
+          "fillers": {
+            "filler": "fuel_tank"
+          },
           "finish": "paint-fde",
           "id": "hull",
+          "openings": {
+            "front_door_far": ["front_door_far"],
+            "front_door_near": ["front_door_near"],
+            "rear_door_far": ["rear_door_far"],
+            "rear_door_near": ["rear_door_near"]
+          },
           "part": "light_tactical_vehicle_hull",
           "supportedBy": ["frame"]
         },
@@ -3550,7 +3887,13 @@
           "finish": "paint-fde",
           "id": "front_seat_near",
           "part": "front_seat",
-          "supportedBy": ["hull"]
+          "supportedBy": ["hull"],
+          "wayIn": [
+            {
+              "opening": "front_door_near",
+              "owner": "hull"
+            }
+          ]
         },
         {
           "at": [0.57999999999999996, 0.66000000000000003, 0.20000000000000001],
@@ -3558,14 +3901,26 @@
           "id": "front_seat_far",
           "mirror": true,
           "part": "front_seat",
-          "supportedBy": ["hull"]
+          "supportedBy": ["hull"],
+          "wayIn": [
+            {
+              "opening": "front_door_far",
+              "owner": "hull"
+            }
+          ]
         },
         {
           "at": [-0.57999999999999996, 0.66000000000000003, -0.88],
           "finish": "paint-fde",
           "id": "rear_seat_near",
           "part": "front_seat",
-          "supportedBy": ["hull"]
+          "supportedBy": ["hull"],
+          "wayIn": [
+            {
+              "opening": "rear_door_near",
+              "owner": "hull"
+            }
+          ]
         },
         {
           "at": [0.57999999999999996, 0.66000000000000003, -0.88],
@@ -3573,7 +3928,13 @@
           "id": "rear_seat_far",
           "mirror": true,
           "part": "front_seat",
-          "supportedBy": ["hull"]
+          "supportedBy": ["hull"],
+          "wayIn": [
+            {
+              "opening": "rear_door_far",
+              "owner": "hull"
+            }
+          ]
         },
         {
           "at": [-0.93000000000000005, 1.28, 0.66000000000000003],
@@ -3684,6 +4045,10 @@
           "at": [0, 0, 0],
           "finish": "paint-olive",
           "id": "cab",
+          "openings": {
+            "door_far": ["door_far"],
+            "door_near": ["door_near"]
+          },
           "part": "military_truck_cab",
           "supportedBy": ["chassis"]
         },
@@ -3835,6 +4200,9 @@
         },
         {
           "at": [-0.76000000000000001, 0.55249999999999999, -0.13],
+          "fillers": {
+            "filler": "fuel_tank"
+          },
           "finish": "paint-olive",
           "id": "fuel_tank",
           "part": "military_truck_fuel_tank",
@@ -3864,9 +4232,37 @@
         {
           "at": [0, 0, 0],
           "finish": "paint-olive",
+          "id": "speedometer_needle",
+          "part": "military_truck_speedometer_needle",
+          "supportedBy": ["instruments"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
           "id": "steering_wheel",
           "part": "military_truck_steering_wheel",
           "supportedBy": ["dashboard"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "clutch_pedal",
+          "part": "military_truck_clutch_pedal",
+          "supportedBy": ["dashboard"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "brake_pedal",
+          "part": "military_truck_brake_pedal",
+          "supportedBy": ["dashboard"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "accelerator_pedal",
+          "part": "military_truck_accelerator_pedal",
+          "supportedBy": ["cab"]
         },
         {
           "at": [0, 0, 0],
@@ -3880,14 +4276,26 @@
           "finish": "paint-olive",
           "id": "driver_seat",
           "part": "military_truck_driver_seat",
-          "supportedBy": ["cab"]
+          "supportedBy": ["cab"],
+          "wayIn": [
+            {
+              "opening": "door_far",
+              "owner": "cab"
+            }
+          ]
         },
         {
           "at": [-0.51000000000000001, 1.2825, 0.80000000000000004],
           "finish": "paint-olive",
           "id": "bench",
           "part": "military_truck_bench",
-          "supportedBy": ["cab"]
+          "supportedBy": ["cab"],
+          "wayIn": [
+            {
+              "opening": "door_near",
+              "owner": "cab"
+            }
+          ]
         },
         {
           "at": [0, 1.0225, -0.31150000000000033],
@@ -4215,6 +4623,10 @@
           "at": [0, 0, 0],
           "finish": "paint-olive",
           "id": "cab",
+          "openings": {
+            "door_far": ["door_far"],
+            "door_near": ["door_near"]
+          },
           "part": "military_truck_cab",
           "supportedBy": ["chassis"]
         },
@@ -4366,6 +4778,9 @@
         },
         {
           "at": [-0.76000000000000001, 0.55249999999999999, -0.13],
+          "fillers": {
+            "filler": "fuel_tank"
+          },
           "finish": "paint-olive",
           "id": "fuel_tank",
           "part": "military_truck_fuel_tank",
@@ -4395,9 +4810,37 @@
         {
           "at": [0, 0, 0],
           "finish": "paint-olive",
+          "id": "speedometer_needle",
+          "part": "military_truck_speedometer_needle",
+          "supportedBy": ["instruments"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
           "id": "steering_wheel",
           "part": "military_truck_steering_wheel",
           "supportedBy": ["dashboard"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "clutch_pedal",
+          "part": "military_truck_clutch_pedal",
+          "supportedBy": ["dashboard"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "brake_pedal",
+          "part": "military_truck_brake_pedal",
+          "supportedBy": ["dashboard"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "accelerator_pedal",
+          "part": "military_truck_accelerator_pedal",
+          "supportedBy": ["cab"]
         },
         {
           "at": [0, 0, 0],
@@ -4411,14 +4854,26 @@
           "finish": "paint-olive",
           "id": "driver_seat",
           "part": "military_truck_driver_seat",
-          "supportedBy": ["cab"]
+          "supportedBy": ["cab"],
+          "wayIn": [
+            {
+              "opening": "door_far",
+              "owner": "cab"
+            }
+          ]
         },
         {
           "at": [-0.51000000000000001, 1.2825, 0.80000000000000004],
           "finish": "paint-olive",
           "id": "bench",
           "part": "military_truck_bench",
-          "supportedBy": ["cab"]
+          "supportedBy": ["cab"],
+          "wayIn": [
+            {
+              "opening": "door_near",
+              "owner": "cab"
+            }
+          ]
         },
         {
           "at": [0, 1.0225, -0.31150000000000033],
@@ -4759,6 +5214,10 @@
           "at": [0, 0, 0],
           "finish": "paint-olive",
           "id": "roof",
+          "openings": {
+            "driver_hatch": ["driver_hatch"],
+            "troop_hatch": ["troop_hatch"]
+          },
           "part": "cv9040_hull_roof",
           "supportedBy": ["side_near", "side_far"]
         },
@@ -4780,6 +5239,10 @@
           "at": [0, 1.7, -0.20000000000000001],
           "finish": "paint-olive",
           "id": "turret",
+          "openings": {
+            "commander_hatch": ["commander_hatch"],
+            "gunner_hatch": ["gunner_hatch"]
+          },
           "part": "cv9040_turret_core",
           "supportedBy": ["turret_ring"]
         },
@@ -4941,7 +5404,7 @@
           "supportedBy": ["belly"]
         },
         {
-          "at": [0.54000000000000004, 1.6509999999999998, 1.3600000000000001],
+          "at": [0.54000000000000004, 1.6509999999999998, 1.24],
           "finish": "paint-olive",
           "id": "driver_hatch",
           "part": "cv9040_driver_hatch",
@@ -4952,7 +5415,13 @@
           "finish": "paint-olive",
           "id": "driver_seat",
           "part": "front_seat",
-          "supportedBy": ["belly"]
+          "supportedBy": ["belly"],
+          "wayIn": [
+            {
+              "opening": "driver_hatch",
+              "owner": "roof"
+            }
+          ]
         },
         {
           "at": [0, 0, 0],
@@ -5283,6 +5752,9 @@
         },
         {
           "at": [0, 0, 0],
+          "fillers": {
+            "filler": "fuel_tank_near"
+          },
           "finish": "paint-olive",
           "id": "side_near",
           "part": "cv9040_hull_side",
@@ -5290,6 +5762,9 @@
         },
         {
           "at": [0, 0, 0],
+          "fillers": {
+            "filler": "fuel_tank_far"
+          },
           "finish": "paint-olive",
           "id": "side_far",
           "mirror": true,
@@ -5359,6 +5834,9 @@
           "at": [0, 0, 0],
           "finish": "paint-olive",
           "id": "rear",
+          "openings": {
+            "rear_door": ["rear_door"]
+          },
           "part": "cv9040_hull_rear",
           "supportedBy": ["belly"]
         },
@@ -5396,7 +5874,13 @@
           "finish": "paint-olive",
           "id": "troop_seat_0_near",
           "part": "cv9040_troop_seat",
-          "supportedBy": ["belly"]
+          "supportedBy": ["belly"],
+          "wayIn": [
+            {
+              "opening": "rear_door",
+              "owner": "rear"
+            }
+          ]
         },
         {
           "at": [0.78999999999999992, 0.55000000000000004, -2.7999999999999998],
@@ -5404,14 +5888,26 @@
           "id": "troop_seat_0_far",
           "mirror": true,
           "part": "cv9040_troop_seat",
-          "supportedBy": ["belly"]
+          "supportedBy": ["belly"],
+          "wayIn": [
+            {
+              "opening": "rear_door",
+              "owner": "rear"
+            }
+          ]
         },
         {
           "at": [-0.78999999999999992, 0.55000000000000004, -2.2999999999999998],
           "finish": "paint-olive",
           "id": "troop_seat_1_near",
           "part": "cv9040_troop_seat",
-          "supportedBy": ["belly"]
+          "supportedBy": ["belly"],
+          "wayIn": [
+            {
+              "opening": "rear_door",
+              "owner": "rear"
+            }
+          ]
         },
         {
           "at": [0.78999999999999992, 0.55000000000000004, -2.2999999999999998],
@@ -5419,14 +5915,26 @@
           "id": "troop_seat_1_far",
           "mirror": true,
           "part": "cv9040_troop_seat",
-          "supportedBy": ["belly"]
+          "supportedBy": ["belly"],
+          "wayIn": [
+            {
+              "opening": "rear_door",
+              "owner": "rear"
+            }
+          ]
         },
         {
           "at": [-0.78999999999999992, 0.55000000000000004, -1.7999999999999998],
           "finish": "paint-olive",
           "id": "troop_seat_2_near",
           "part": "cv9040_troop_seat",
-          "supportedBy": ["belly"]
+          "supportedBy": ["belly"],
+          "wayIn": [
+            {
+              "opening": "rear_door",
+              "owner": "rear"
+            }
+          ]
         },
         {
           "at": [0.78999999999999992, 0.55000000000000004, -1.7999999999999998],
@@ -5434,14 +5942,26 @@
           "id": "troop_seat_2_far",
           "mirror": true,
           "part": "cv9040_troop_seat",
-          "supportedBy": ["belly"]
+          "supportedBy": ["belly"],
+          "wayIn": [
+            {
+              "opening": "rear_door",
+              "owner": "rear"
+            }
+          ]
         },
         {
           "at": [-0.78999999999999992, 0.55000000000000004, -1.2999999999999998],
           "finish": "paint-olive",
           "id": "troop_seat_3_near",
           "part": "cv9040_troop_seat",
-          "supportedBy": ["belly"]
+          "supportedBy": ["belly"],
+          "wayIn": [
+            {
+              "opening": "rear_door",
+              "owner": "rear"
+            }
+          ]
         },
         {
           "at": [0.78999999999999992, 0.55000000000000004, -1.2999999999999998],
@@ -5449,7 +5969,13 @@
           "id": "troop_seat_3_far",
           "mirror": true,
           "part": "cv9040_troop_seat",
-          "supportedBy": ["belly"]
+          "supportedBy": ["belly"],
+          "wayIn": [
+            {
+              "opening": "rear_door",
+              "owner": "rear"
+            }
+          ]
         },
         {
           "at": [-0.5, 1.05, -0.69999999999999996],
@@ -5508,6 +6034,487 @@
       ],
       "id": "cv9040_loaded",
       "name": "Tracked fighting vehicle, loaded"
+    },
+    {
+      "fittings": [
+        {
+          "at": [0, 0.56000000000000005, 0.62],
+          "finish": "paint-olive",
+          "id": "engine",
+          "part": "engine_i6_petrol_core",
+          "supportedBy": ["frame"]
+        },
+        {
+          "at": [-0.32000000000000001, 0.69200000000000006, 0.93500000000000005],
+          "finish": "paint-olive",
+          "id": "alternator",
+          "part": "alternator_light",
+          "supportedBy": ["engine"]
+        },
+        {
+          "at": [-0.26500000000000001, 0.7370000000000001, 0.37],
+          "finish": "paint-olive",
+          "id": "starter_motor",
+          "part": "starter_motor_light",
+          "supportedBy": ["engine"]
+        },
+        {
+          "at": [-0.066000000000000003, 1.1012, 0.25340000000000001],
+          "finish": "paint-olive",
+          "id": "fuel_pump",
+          "part": "fuel_pump_light",
+          "supportedBy": ["engine"]
+        },
+        {
+          "at": [0, 0.69200000000000006, 1.01],
+          "finish": "paint-olive",
+          "id": "drive_belt",
+          "part": "drive_belt_light",
+          "supportedBy": ["engine"]
+        },
+        {
+          "at": [0, 0.76000000000000001, 1.3200000000000001],
+          "finish": "paint-olive",
+          "id": "forward_air_box",
+          "part": "air_box_light",
+          "supportedBy": ["frame"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "frame",
+          "part": "cab_over_field_car_frame",
+          "supportedBy": []
+        },
+        {
+          "at": [0, 0, 0],
+          "fillers": {
+            "filler": "fuel_tank"
+          },
+          "finish": "paint-olive",
+          "id": "hull",
+          "openings": {
+            "cab_door_far": ["cab_door_far"],
+            "cab_door_near": ["cab_door_near"],
+            "rear_door": ["rear_door"],
+            "side_door_far": ["side_door_far"],
+            "side_door_near": ["side_door_near"]
+          },
+          "part": "cab_over_field_car_hull",
+          "supportedBy": ["frame"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "front_bumper",
+          "part": "cab_over_field_car_front_bumper",
+          "supportedBy": ["frame"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "rear_bumper",
+          "part": "cab_over_field_car_rear_bumper",
+          "supportedBy": ["frame"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "grille",
+          "part": "cab_over_field_car_grille",
+          "supportedBy": ["hull"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "windscreen",
+          "part": "cab_over_field_car_windscreen",
+          "supportedBy": ["hull"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "dashboard",
+          "part": "cab_over_field_car_dashboard",
+          "supportedBy": ["hull"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "engine_cover",
+          "part": "cab_over_field_car_engine_cover",
+          "supportedBy": ["hull"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "rear_door",
+          "part": "cab_over_field_car_rear_door",
+          "supportedBy": ["hull"]
+        },
+        {
+          "at": [0, 1.3300000000000001, -1.8600000000000001],
+          "finish": "paint-olive",
+          "id": "spare_wheel",
+          "part": "cab_over_field_car_spare_wheel_carrier",
+          "stowed": {
+            "wheel": "cab_over_field_car_wheel"
+          },
+          "supportedBy": ["rear_door"]
+        },
+        {
+          "at": [-0.71999999999999997, 1.1499999999999999, -1.8600000000000001],
+          "finish": "paint-olive",
+          "id": "jerry_can",
+          "part": "cab_over_field_car_jerry_can_bracket",
+          "stowed": {
+            "can": "jerry_can"
+          },
+          "stowedFill": {
+            "can": [0, 1]
+          },
+          "supportedBy": ["hull"]
+        },
+        {
+          "at": [-0.63, 1.49, 1.9398387096774194],
+          "finish": "paint-olive",
+          "id": "blackout_lamp",
+          "part": "cab_over_field_car_blackout_lamp",
+          "supportedBy": ["hull"]
+        },
+        {
+          "at": [0, 0, 1.165],
+          "drive": {
+            "from": "front_prop_shaft"
+          },
+          "finish": "paint-olive",
+          "id": "front_axle",
+          "part": "cab_over_field_car_front_axle",
+          "supportedBy": ["frame"]
+        },
+        {
+          "at": [0, 0, -1.135],
+          "drive": {
+            "from": "rear_prop_shaft"
+          },
+          "finish": "paint-olive",
+          "id": "rear_axle",
+          "part": "cab_over_field_car_rear_axle",
+          "supportedBy": ["frame"]
+        },
+        {
+          "at": [0, 0.54200000000000004, -0.080000000000000016],
+          "drive": {
+            "from": "engine"
+          },
+          "finish": "paint-olive",
+          "id": "gearbox",
+          "part": "gearbox_inline",
+          "supportedBy": ["engine"]
+        },
+        {
+          "at": [0, 0.44, -0.59000000000000008],
+          "drive": {
+            "from": "gearbox"
+          },
+          "finish": "paint-olive",
+          "id": "transfer_case",
+          "part": "cab_over_field_car_transfer_case",
+          "supportedBy": ["frame"]
+        },
+        {
+          "at": [0, 0.5, 0.3274999999999999],
+          "drive": {
+            "from": "transfer_case",
+            "output": "front"
+          },
+          "finish": "paint-olive",
+          "id": "front_prop_shaft",
+          "part": "cab_over_field_car_front_prop_shaft",
+          "supportedBy": ["transfer_case", "front_axle"]
+        },
+        {
+          "at": [0, 0.5, -0.90250000000000008],
+          "drive": {
+            "from": "transfer_case",
+            "output": "rear"
+          },
+          "finish": "paint-olive",
+          "id": "rear_prop_shaft",
+          "part": "cab_over_field_car_rear_prop_shaft",
+          "supportedBy": ["transfer_case", "rear_axle"]
+        },
+        {
+          "at": [0, 0.98499999999999999, 1.97],
+          "finish": "paint-olive",
+          "id": "radiator",
+          "part": "radiator_small",
+          "supportedBy": ["frame"]
+        },
+        {
+          "at": [-0.02, 0.53000000000000003, -1.6000000000000001],
+          "finish": "paint-olive",
+          "id": "fuel_tank",
+          "part": "cab_over_field_car_fuel_tank",
+          "supportedBy": ["frame"]
+        },
+        {
+          "at": [0.54000000000000004, 0.59999999999999998, -0.38],
+          "finish": "paint-olive",
+          "id": "exhaust",
+          "part": "exhaust_military",
+          "supportedBy": ["downpipe", "frame"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "downpipe",
+          "part": "cab_over_field_car_downpipe",
+          "supportedBy": ["engine"]
+        },
+        {
+          "at": [0.58999999999999997, 1.5, 1.24],
+          "finish": "paint-olive",
+          "id": "steering_wheel",
+          "part": "steering_wheel",
+          "supportedBy": ["dashboard"]
+        },
+        {
+          "at": [0, 1.3200000000000001, 0.94999999999999996],
+          "finish": "paint-olive",
+          "id": "gear_lever",
+          "part": "gear_lever",
+          "supportedBy": ["engine_cover"]
+        },
+        {
+          "at": [-0.12, 1.3200000000000001, 0.80000000000000004],
+          "finish": "paint-olive",
+          "id": "transfer_lever",
+          "part": "gear_lever",
+          "supportedBy": ["engine_cover"]
+        },
+        {
+          "at": [-0.77500000000000002, 0.43099999999999999, 1.165],
+          "finish": "paint-olive",
+          "id": "front_wheel_near",
+          "part": "cab_over_field_car_wheel",
+          "spin": true,
+          "supportedBy": ["front_axle"]
+        },
+        {
+          "at": [0.77500000000000002, 0.43099999999999999, 1.165],
+          "finish": "paint-olive",
+          "id": "front_wheel_far",
+          "mirror": true,
+          "part": "cab_over_field_car_wheel",
+          "spin": true,
+          "supportedBy": ["front_axle"]
+        },
+        {
+          "at": [-0.77500000000000002, 0.43099999999999999, -1.135],
+          "finish": "paint-olive",
+          "id": "rear_wheel_near",
+          "part": "cab_over_field_car_wheel",
+          "spin": true,
+          "supportedBy": ["rear_axle"]
+        },
+        {
+          "at": [0.77500000000000002, 0.43099999999999999, -1.135],
+          "finish": "paint-olive",
+          "id": "rear_wheel_far",
+          "mirror": true,
+          "part": "cab_over_field_car_wheel",
+          "spin": true,
+          "supportedBy": ["rear_axle"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "cab_door_near",
+          "part": "cab_over_field_car_cab_door",
+          "supportedBy": ["hull"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "cab_door_far",
+          "mirror": true,
+          "part": "cab_over_field_car_cab_door",
+          "supportedBy": ["hull"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "side_door_near",
+          "part": "cab_over_field_car_side_door",
+          "supportedBy": ["hull"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "side_door_far",
+          "mirror": true,
+          "part": "cab_over_field_car_side_door",
+          "supportedBy": ["hull"]
+        },
+        {
+          "at": [-0.58999999999999997, 0.97999999999999998, 0.62],
+          "finish": "paint-olive",
+          "id": "front_seat_near",
+          "part": "front_seat",
+          "supportedBy": ["hull"],
+          "wayIn": [
+            {
+              "opening": "cab_door_near",
+              "owner": "hull"
+            }
+          ]
+        },
+        {
+          "at": [0.58999999999999997, 0.97999999999999998, 0.62],
+          "finish": "paint-olive",
+          "id": "front_seat_far",
+          "mirror": true,
+          "part": "front_seat",
+          "supportedBy": ["hull"],
+          "wayIn": [
+            {
+              "opening": "cab_door_far",
+              "owner": "hull"
+            }
+          ]
+        },
+        {
+          "at": [-0.64000000000000001, 1.1500000000000001, -1.1499999999999999],
+          "finish": "paint-olive",
+          "id": "crew_seat_near",
+          "part": "cab_over_field_car_crew_seat",
+          "supportedBy": ["hull"],
+          "wayIn": [
+            {
+              "opening": "side_door_near",
+              "owner": "hull"
+            }
+          ]
+        },
+        {
+          "at": [0.64000000000000001, 1.1500000000000001, -1.1499999999999999],
+          "finish": "paint-olive",
+          "id": "crew_seat_far",
+          "mirror": true,
+          "part": "cab_over_field_car_crew_seat",
+          "supportedBy": ["hull"],
+          "wayIn": [
+            {
+              "opening": "side_door_far",
+              "owner": "hull"
+            }
+          ]
+        },
+        {
+          "at": [-0.69999999999999996, 1.0800000000000001, 2.0950000000000002],
+          "finish": "paint-olive",
+          "id": "headlamp_near",
+          "part": "cab_over_field_car_headlamp",
+          "supportedBy": ["hull"]
+        },
+        {
+          "at": [0.69999999999999996, 1.0800000000000001, 2.0950000000000002],
+          "finish": "paint-olive",
+          "id": "headlamp_far",
+          "mirror": true,
+          "part": "cab_over_field_car_headlamp",
+          "supportedBy": ["hull"]
+        },
+        {
+          "at": [-0.69999999999999996, 1.27, 2.1150000000000002],
+          "finish": "paint-olive",
+          "id": "indicator_near",
+          "part": "marker_lamp",
+          "supportedBy": ["hull"]
+        },
+        {
+          "at": [0.69999999999999996, 1.27, 2.1150000000000002],
+          "finish": "paint-olive",
+          "id": "indicator_far",
+          "mirror": true,
+          "part": "marker_lamp",
+          "supportedBy": ["hull"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "wiper_near",
+          "part": "cab_over_field_car_wiper",
+          "supportedBy": ["hull"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "wiper_far",
+          "mirror": true,
+          "part": "cab_over_field_car_wiper",
+          "supportedBy": ["hull"]
+        },
+        {
+          "at": [-0.92000000000000004, 1.46, 1.9299999999999999],
+          "finish": "paint-olive",
+          "id": "door_mirror_near",
+          "part": "cab_over_field_car_door_mirror",
+          "supportedBy": ["hull"]
+        },
+        {
+          "at": [0.92000000000000004, 1.46, 1.9299999999999999],
+          "finish": "paint-olive",
+          "id": "door_mirror_far",
+          "mirror": true,
+          "part": "cab_over_field_car_door_mirror",
+          "supportedBy": ["hull"]
+        },
+        {
+          "at": [-0.79000000000000004, 0.89000000000000001, -1.9200000000000002],
+          "finish": "paint-olive",
+          "id": "tail_lamp_near",
+          "part": "cab_over_field_car_tail_lamp",
+          "supportedBy": ["rear_bumper"]
+        },
+        {
+          "at": [0.79000000000000004, 0.89000000000000001, -1.9200000000000002],
+          "finish": "paint-olive",
+          "id": "tail_lamp_far",
+          "mirror": true,
+          "part": "cab_over_field_car_tail_lamp",
+          "supportedBy": ["rear_bumper"]
+        },
+        {
+          "at": [0, 0.97999999999999998, 1.4199999999999999],
+          "finish": "paint-olive",
+          "id": "battery_tray",
+          "part": "battery_tray",
+          "supportedBy": ["hull"]
+        },
+        {
+          "at": [0, 1.01, 1.4199999999999999],
+          "finish": "paint-olive",
+          "id": "battery",
+          "part": "car_battery",
+          "supportedBy": ["battery_tray"]
+        },
+        {
+          "at": [0, 0.91000000000000003, -0.30000000000000004],
+          "id": "load_0_0",
+          "part": "ballast_weight",
+          "supportedBy": ["hull"]
+        },
+        {
+          "at": [0, 0.91000000000000003, -1.1000000000000001],
+          "id": "load_0_1",
+          "part": "ballast_weight",
+          "supportedBy": ["hull"]
+        }
+      ],
+      "id": "cab_over_field_car_loaded",
+      "name": "Cab-over 4×4, loaded"
     }
   ]
 }

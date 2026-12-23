@@ -19,6 +19,7 @@ import { modelBodyMassKg } from './modelMass.ts';
 import { assertPaperMapItem, type PaperMapCoverage } from './paperMap.ts';
 import type { InventoryTuningDef, LiquidContents } from './schema.ts';
 import { freezeSnapshot } from './snapshotData.ts';
+import type { VehicleWorkTarget } from './vehicleInstances.ts';
 import { copyWorldDestination, type WorldDestination } from './worldDestination.ts';
 
 export type WorkTarget =
@@ -86,7 +87,7 @@ const workFields = <Node>(work: CraftWork<Node>): CraftWork<Node> => {
         outputs: work.outputs.map((output) => ({ ...output })),
       };
     case 'partService':
-      return { ...work };
+      return { ...work, site: { ...work.site } };
     default:
       throw new Error('Unknown work kind');
   }
@@ -132,18 +133,25 @@ type CraftWork<Node> =
       outputs: { item: string; count: number }[];
     })
   /**
-   * Removing or fitting the part in one slot of the housing that hosts this work. A fit holds its spare as the one
-   * component until it goes in; a remove has none, since the part leaves the slot only when the job finishes.
+   * Removing or fitting the part at one site of what hosts this work. A fit holds its spare as the one component until
+   * it goes in; a remove has none, since the part leaves its site only when the job finishes.
    */
   | (WorkProgress<Node> & {
       kind: 'partService';
-      furniture: string;
-      slot: string;
+      site: PartJobSite;
       operation: PartServiceOperation;
       part: string;
     });
 
 export type PartServiceOperation = 'remove' | 'fit';
+
+/**
+ * Where a part job works, told apart by `kind`, one for each kind of host: one slot of a housing, or one site of a
+ * vehicle. A vehicle site carries the placement too, since an add-on goes where the player puts it.
+ */
+export type PartJobSite =
+  | { kind: 'slot'; furniture: string; slot: string }
+  | { kind: 'vehicle'; target: VehicleWorkTarget };
 
 /** Scalar and pocket fields are shared by live items and their saved tree. */
 export interface ItemFields<Node> {
@@ -1110,6 +1118,36 @@ export const weightOf = (registry: Registry, item: Item): number =>
   Object.values(item.slots ?? {}).reduce((sum, child) => sum + (child ? weightOf(registry, child) : 0), 0) +
   (item.pockets ?? []).flat().reduce((sum, p) => sum + weightOf(registry, p.item), 0) +
   (item.work?.components ?? []).reduce((sum, component) => sum + weightOf(registry, component), 0);
+
+/** The buoyancy class an item type swims with: its own, or the one claiming its category. */
+export const buoyancyClassOf = (registry: Registry, type: string) => {
+  const def = defOf(registry, type);
+  return def.buoyancy === undefined
+    ? [...registry.buoyancyClasses.values()].find((kind) => kind.categories?.includes(def.category))
+    : registry.buoyancyClasses.get(def.buoyancy);
+};
+
+const nestedItems = (item: Item): Item[] => [
+  ...Object.values(item.slots ?? {}).flatMap((child) => (child ? [child] : [])),
+  ...(item.pockets ?? []).flat().map((placed) => placed.item),
+  ...(item.work?.components ?? []),
+];
+
+/**
+ * Net grams of lift in water, negative for a pull down: the item's own mass at its class's lift, and everything
+ * inside it at theirs. What an item holds without being an item, such as liquid or rounds, swims with its holder.
+ * Gear no class covers neither pulls nor lifts, so a stack that authors no classes leaves swimming to the body alone.
+ */
+export const liftOf = (registry: Registry, item: Item): number => {
+  const nested = nestedItems(item);
+  const inside = nested.reduce((sum, child) => sum + liftOf(registry, child), 0);
+  const kind = buoyancyClassOf(registry, item.type);
+  if (!kind) {
+    return inside;
+  }
+  const own = weightOf(registry, item) - nested.reduce((sum, child) => sum + weightOf(registry, child), 0);
+  return own * kind.liftPerGram + inside;
+};
 
 const liquidWeightGrams = (registry: Registry, item: Item): number => {
   const contents = item.liquidContents;

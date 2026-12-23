@@ -62,24 +62,26 @@ binding choices (#1463) are not reopened by this layout.
   clean while the names stay in the list. Without anchors the screen is the same,
   list only. The model stays beside the rows at every width. See
   `packages/presentation/src/ui/craftController.ts`, `mountCraftPanel`.
-- **The screen takes sites, not housings.** The review and its socket picks read
-  each slot as a site value: its name, an optional anchor in the model's frame,
-  its fitted part or Empty, and its services. A scratch-built vehicle has no
-  authored anchors, so a screen that read the housing's furniture content could
-  never serve it; with sites, a vehicle producer filling them from the build is a
-  new producer beside the housing one, not a rewrite. The site value and the
-  screen, its readout and socket projection included, hold no housing type. A
-  boundary check refuses any import of the furniture schema, housing or
-  part-service modules into them, and any name that reaches those modules
-  through a re-export, alias or union. The one exception is the replay command
-  a site service starts: the screen forwards it without inspecting its kind, so
-  a command union that includes part service gives the screen no housing
-  knowledge. Only the housing producer stays outside the check. That makes drift
-  between housing and vehicle screens impossible rather than a review item, and
-  stops the screen growing anchor logic that works only for housings. The vehicle
-  producer arrives with #1949; see `decisions/0011-lazy-part-state.md`, "Scope".
+- **The screen takes sites, not housings.** The screen knows a work target only
+  by what a piece and a vehicle share, and each slot as a site value from the
+  target's producer. A scratch-built vehicle has no authored anchors, so a screen
+  that read the housing's furniture content could never serve it; with sites, a
+  vehicle producer filling them from the build is a new producer beside the
+  housing one, not a rewrite. A vehicle also has parts nothing can be done to. A
+  site without work offers no Start and no pick on the model, so neither invites
+  a press that cannot work; it is still listed, under one group that stays out of
+  the way of the work and opens by itself only when the site shown is in it. A
+  boundary check refuses any import of the furniture schema, housing,
+  part-service or vehicle modules into the screen, and any name that reaches
+  their types through a re-export, alias or union. The one exception is the
+  replay command a site service starts: the screen forwards it without
+  inspecting its kind, so a command union that includes part service gives the
+  screen no housing knowledge. Only producers stay outside the check. That makes
+  drift between housing and vehicle screens impossible rather than a review item,
+  and stops the screen growing logic that works only for one of them.
   See `packages/presentation/src/ui/workSite.ts`, `WorkSiteProducer`;
-  `packages/presentation/src/ui/housingSites.ts`, `housingSites`; and
+  `packages/presentation/src/ui/housingSites.ts`, `housingSites`;
+  `packages/presentation/src/ui/vehicleSites.ts`, `vehicleSites`; and
   `packages/presentation/tools/work-site-boundary.mjs`.
 - **Hold and tap.** Every piece with a hold action, including building parts,
   offers the ring; tap retains ordinary use and directions remain stable. See

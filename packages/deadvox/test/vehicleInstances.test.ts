@@ -1,14 +1,16 @@
 import type { Registry } from '@skelly/engine/content';
 import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
 import { savedItemTree } from '@skelly/engine/internal/core/itemTree.ts';
-import { simSeconds } from '@skelly/engine/internal/core/time.ts';
+import { simSeconds, simToGameSeconds } from '@skelly/engine/internal/core/time.ts';
 import { terrainHeight } from '@skelly/engine/internal/core/worldgen.ts';
 import { layoutVehiclePlacements } from '@skelly/engine/internal/game/layoutVehicles.ts';
 import type { Inventory } from '@skelly/engine/inventory';
 import { decodeSave, type SaveSnapshot } from '@skelly/engine/save';
 import { IDLE } from '@skelly/engine/session';
+import { copyVehicleWorkPlacement } from '@skelly/engine/vehicles';
 import { registerLayoutVehicles, terrainShapeOf, toChunk } from '@skelly/engine/world';
 import { describe, expect, it, vi } from 'vitest';
+import { BASE_CLOCK } from './dayPhaseFixture.ts';
 import { terrainFor } from './fixtures/terrain.ts';
 import {
   advance,
@@ -29,58 +31,32 @@ const spec = (placementKey: string) => ({
   origin: [-1100.25, 7, 2100.5] as [number, number, number],
   facing: 'w' as const,
 });
-const wheelWork = (runtime: ReturnType<typeof createRuntime>, placementKey: string, kind: 'install' | 'remove') => {
-  const pos: [number, number, number] = [
-    runtime.player.body.pos[0] + 1,
-    runtime.player.body.pos[1],
-    runtime.player.body.pos[2],
-  ];
-  const output: [number, number, number] = [
-    Math.floor(runtime.player.body.pos[0]),
-    Math.floor(runtime.player.body.pos[1]),
-    Math.floor(runtime.player.body.pos[2]),
-  ];
-  runtime.inventory.canReach = () => true;
-  runtime.inventory.canReachVehicle = () => true;
-  const id = runtime.inventory.registerVehicle({ placementKey, blueprint: 'hatchback', origin: pos, facing: 'n' });
-  const fitting = runtime.inventory.vehicles
-    .get(id)!
-    .fittings.find(({ id: fittingId }) => fittingId === 'front_wheel_near')!;
-  const backpack = runtime.inventory.hands.right;
-  const wrench = runtime.inventory.create('wrench');
-  if (!(backpack && runtime.inventory.add(wrench, { kind: 'pocket', owner: backpack, pocket: 0 }))) {
-    throw new Error('Could not pack fixture wrench');
-  }
-  if (kind === 'install') {
-    const removal = runtime.inventory.vehicleTransfer({
-      kind: 'remove',
-      vehicleId: id,
-      fittingId: fitting.id,
-      itemUid: fitting.item.uid,
-      placement: fitting,
-      output: { kind: 'pile', pos: output },
-    });
-    if (removal) {
-      throw new Error(removal);
+/** Starts taking the front wheel off a hatchback parked beside the player, with the tools at their feet. */
+const wheelRemoval = (runtime: ReturnType<typeof createRuntime>, placementKey: string) => {
+  const { inventory, player } = runtime;
+  const [x, y, z] = player.body.pos;
+  const feet = inventory.dropFeet()!;
+  // A part job wants empty hands. Their load goes behind, to leave the feet clear for the wheel.
+  for (const held of [inventory.hands.left, inventory.hands.right]) {
+    if (held && !inventory.move(held, { kind: 'pile', pos: [feet[0], feet[1], feet[2] + 1] }).ok) {
+      throw new Error('Fixture hand did not empty');
     }
   }
-  const item = kind === 'install' ? runtime.inventory.itemByUid(fitting.item.uid)! : fitting.item;
-  const service = runtime.inventory.vehicleService(id, fitting.id, item.uid);
-  if (!service) {
-    throw new Error('Missing fixture wheel service');
+  for (const type of ['wrench', 'scissor_jack']) {
+    if (!inventory.add(inventory.create(type), { kind: 'pile', pos: feet })) {
+      throw new Error(`Could not set down fixture ${type}`);
+    }
   }
-  const refusal = runtime.sim.actions.beginVehicleWork({
-    kind,
-    vehicleId: id,
-    fittingId: fitting.id,
-    itemUid: item.uid,
-    durationSimSeconds: service.durationSimSeconds,
-    placement: fitting,
+  const id = inventory.registerVehicle({ placementKey, blueprint: 'hatchback', origin: [x + 1, y, z], facing: 'n' });
+  const fitting = inventory.vehicles.get(id)!.fittings.find(({ id: fittingId }) => fittingId === 'front_wheel_near')!;
+  const refusal = runtime.session.crafting.servicePart({
+    target: { kind: 'vehicle', vehicleId: id, site: { id: fitting.id, ...copyVehicleWorkPlacement(fitting) } },
+    operation: 'remove',
   });
   if (refusal) {
-    throw new Error(refusal);
+    throw new Error(`Fixture removal did not start: ${JSON.stringify(refusal)}`);
   }
-  return { id, fitting, item, output };
+  return { id, item: fitting.item };
 };
 
 // Content whose hatchback services take two seconds. A case that works through a whole service steps physics
@@ -93,7 +69,10 @@ const quickServiceRegistry: Registry = {
     ...factoryHatchback,
     fittings: factoryHatchback.fittings.map((fitting) =>
       fitting.service
-        ? { ...fitting, service: { ...fitting.service, durationSimSeconds: QUICK_SERVICE_SECONDS } }
+        ? {
+            ...fitting,
+            service: { ...fitting.service, timeGameMinutes: simToGameSeconds(BASE_CLOCK, QUICK_SERVICE_SECONDS) },
+          }
         : fitting,
     ),
   }),
@@ -136,9 +115,11 @@ describe('production vehicle ownership', () => {
       [
         ...savedItemTree(snapshot.character.inventory, {
           nextId: snapshot.world.vehicles.nextId,
-          instances: snapshot.world.vehicles.instances.filter((entry) => entry.id === vehicleId),
+          // Read from the live builds, since an untouched one is saved without its parts.
+          instances: inventory.vehicles.snapshotState().instances.filter((entry) => entry.id === vehicleId),
           ended: [],
           unsettled: [],
+          swings: [],
         }),
       ]
         .filter(({ path }) => path.startsWith('world.vehicles'))
@@ -170,7 +151,7 @@ describe('production vehicle ownership', () => {
     expect(build.fittings.some((entry) => entry.id === absent)).toBe(false);
     expect(build.sites.some((entry) => entry.id === absent)).toBe(true);
     expect(capture(restored).world.vehicles).toEqual(before.world.vehicles);
-    expect(inventory.vehicles.snapshotState()).toEqual(before.world.vehicles);
+    expect(restored.inventory.vehicles.snapshotState()).toEqual(inventory.vehicles.snapshotState());
   });
 
   it('round-trips a build with no blueprint on its own sites and fittings', async () => {
@@ -255,7 +236,7 @@ describe('production vehicle ownership', () => {
 
     const corrupt = structuredClone(before);
     const saved = corrupt.world.vehicles.instances.find((entry) => entry.id === id)!.vehicle;
-    Object.assign(saved.fittings.find((fitting) => fitting.id === still.id)!, { open: true });
+    Object.assign(saved.fittings!.find((fitting) => fitting.id === still.id)!, { open: true });
     expect(() => createRuntime(corrupt)).toThrow();
   });
 
@@ -273,18 +254,21 @@ describe('production vehicle ownership', () => {
   it('rejects cross-owner duplicate UIDs before restoring any live owners', async () => {
     const { runtime } = fixture();
     const invalid = structuredClone(capture(runtime));
-    const root = invalid.world.vehicles.instances[0]!.vehicle.fittings[0]!.item;
+    const root = invalid.world.vehicles.instances[0]!.vehicle.fittings![0]!.item;
     invalid.character.inventory.hands.right = structuredClone(root);
     await expect(encodeFixture(invalid)).rejects.toThrow('Duplicate item id');
     expect(() => createRuntime(invalid)).toThrow('Duplicate item id');
   });
 
   it('rejects allocator, identity, pose and support corruption in saved builds', async () => {
-    const { runtime } = fixture();
+    const { runtime, inventory, id } = fixture();
+    // A build with no blueprint is the one a save holds sites for.
+    const { blueprint: _blueprint, ...scratch } = inventory.vehicles.get(id)!;
+    inventory.vehicles.replace(registry, id, scratch);
     const saved = capture(runtime);
     const changes: ((state: SaveSnapshot) => void)[] = [
       (state) => {
-        state.character.inventory.nextItemUid = state.world.vehicles.instances[0]!.vehicle.fittings[0]!.item.uid;
+        state.character.inventory.nextItemUid = state.world.vehicles.instances[0]!.vehicle.fittings![0]!.item.uid;
       },
       (state) => {
         state.world.vehicles.nextId = state.world.vehicles.instances[0]!.id;
@@ -293,21 +277,21 @@ describe('production vehicle ownership', () => {
         state.world.vehicles.instances.push(structuredClone(state.world.vehicles.instances[0]!));
       },
       (state) => {
-        const { sites } = state.world.vehicles.instances[0]!.vehicle;
+        const sites = state.world.vehicles.instances[0]!.vehicle.sites!;
         sites.push(structuredClone(sites[0]!));
       },
       (state) => {
-        const { fittings } = state.world.vehicles.instances[0]!.vehicle;
+        const fittings = state.world.vehicles.instances[0]!.vehicle.fittings!;
         fittings[1]!.id = fittings[0]!.id;
       },
       (state) => {
         state.world.vehicles.instances[0]!.vehicle.origin[0] = Number.NaN;
       },
       (state) => {
-        state.world.vehicles.instances[0]!.vehicle.fittings[0]!.supportedBy = ['absent'];
+        state.world.vehicles.instances[0]!.vehicle.fittings![0]!.supportedBy = ['absent'];
       },
       (state) => {
-        const root = state.world.vehicles.instances[0]!.vehicle.fittings[0]!;
+        const root = state.world.vehicles.instances[0]!.vehicle.fittings![0]!;
         root.supportedBy = [root.id];
       },
     ];
@@ -325,15 +309,15 @@ describe('production vehicle ownership', () => {
     const { runtime } = fixture();
     for (const type of ['fixture_missing_item', 'rag']) {
       const invalid = structuredClone(capture(runtime));
-      invalid.world.vehicles.instances[0]!.vehicle.fittings[0]!.item.type = type;
+      invalid.world.vehicles.instances[0]!.vehicle.fittings![0]!.item.type = type;
       expect(() => createRuntime(invalid)).toThrow();
     }
     const invalid = structuredClone(capture(runtime));
-    const cargo = invalid.world.vehicles.instances[0]!.vehicle.fittings.find(({ item }) => item.cargo)!;
+    const cargo = invalid.world.vehicles.instances[0]!.vehicle.fittings!.find(({ item }) => item.cargo)!;
     cargo.item.pockets![0]![0]!.x = cargo.item.cargo![2];
     expect(() => createRuntime(invalid)).toThrow('Invalid item placement');
     const floating = structuredClone(capture(runtime));
-    floating.world.vehicles.instances[0]!.vehicle.fittings.find(({ item }) => item.cargo)!.at[1] += 1;
+    floating.world.vehicles.instances[0]!.vehicle.fittings!.find(({ item }) => item.cargo)!.at[1] += 1;
     expect(() => createRuntime(floating)).toThrow('Invalid vehicle cargo containment');
   });
 
@@ -467,7 +451,7 @@ describe('production vehicle ownership', () => {
     advance(uninterrupted, 60);
     intent.forward = 0;
     expect(uninterrupted.player.body.pos.map(Math.floor)).not.toEqual(startedAt);
-    const original = wheelWork(uninterrupted, 'fixture.saved-wheel.uninterrupted', 'remove');
+    const original = wheelRemoval(uninterrupted, 'fixture.saved-wheel.uninterrupted');
     uninterrupted.sim.scheduler.advance(QUICK_SERVICE_SECONDS / 2);
     const midwayAction = uninterrupted.sim.actions.snapshotState();
 
@@ -478,6 +462,14 @@ describe('production vehicle ownership', () => {
     const resumed = runtimeFor(saved.snapshot);
     expect(resumed.sim.actions.snapshotState()).toEqual(midwayAction);
 
+    // A job the load had started over would have no more done at its next tick than it had when saved.
+    const worked = () => resumed.inventory.vehicles.get(original.id)!.work?.work?.elapsed ?? Number.POSITIVE_INFINITY;
+    const savedWork = worked();
+    expect(savedWork).toBeGreaterThan(0);
+    uninterrupted.sim.scheduler.advance(QUICK_SERVICE_SECONDS / 2);
+    resumed.sim.scheduler.advance(QUICK_SERVICE_SECONDS / 2);
+    expect(worked()).toBeGreaterThan(savedWork);
+
     uninterrupted.sim.scheduler.advance(QUICK_SERVICE_SECONDS);
     resumed.sim.scheduler.advance(QUICK_SERVICE_SECONDS);
     expect(capture(resumed)).toEqual(capture(uninterrupted));
@@ -485,32 +477,6 @@ describe('production vehicle ownership', () => {
       kind: 'pile',
       pile: { pos: resumed.player.body.pos.map(Math.floor) },
     });
-  });
-
-  it('stops installation when removing its supporting fitting keeps the selected UID at one owner', () => {
-    const runtime = createRuntime();
-    const work = wheelWork(runtime, 'fixture.changed-wheel-support', 'install');
-    runtime.sim.scheduler.advance(10);
-    const strut = runtime.inventory.vehicles.get(work.id)!.fittings.find(({ id }) => id === 'front_strut_near')!;
-    expect(
-      runtime.inventory.vehicleTransfer({
-        kind: 'remove',
-        vehicleId: work.id,
-        fittingId: strut.id,
-        itemUid: strut.item.uid,
-        placement: strut,
-        output: { kind: 'pile', pos: work.output },
-      }),
-    ).toBeUndefined();
-
-    runtime.sim.scheduler.advance(1);
-    expect(runtime.sim.actions.snapshotState().job).toMatchObject({ jobType: 'vehicleWork', stopped: true });
-    expect(runtime.inventory.locate(work.item)).toMatchObject({ kind: 'pile' });
-    expect(
-      [...savedItemTree(capture(runtime).character.inventory, capture(runtime).world.vehicles)].filter(
-        ({ item }) => item.uid === work.item.uid,
-      ),
-    ).toHaveLength(1);
   });
 
   it('repeated testHouse registration after restore preserves saved missing parts and placement identity', async () => {
@@ -534,6 +500,6 @@ describe('production vehicle ownership', () => {
     const equivalent = createRuntime();
     equivalent.inventory.registerVehicle(placement, [absent]);
     registerLayoutVehicles(equivalent.inventory, parked, 0.5);
-    expect(equivalent.inventory.vehicles.snapshotState()).toEqual(initial.world.vehicles);
+    expect(capture(equivalent).world.vehicles).toEqual(initial.world.vehicles);
   });
 });

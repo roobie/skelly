@@ -14,6 +14,7 @@ import { CHUNK, type Vec3 } from './coords.ts';
 import { type LootContext, type LootDepth, lootDepthOf } from './loot.ts';
 import type { Tip } from './orientation.ts';
 import { pickWeighted, Rng } from './random.ts';
+import type { SpillDef } from './schema/templates.ts';
 import type {
   DecalDef,
   DoorLockDef,
@@ -158,8 +159,11 @@ interface Piece {
   boarding?: PieceBoarding;
   fixed?: true;
   items?: readonly FixedLootItemDef[];
+  spill?: SpillDef;
   /** An authored worn share that replaces the furniture's seeded wear roll. */
   wear?: number;
+  /** A battery piece's stored energy at the start, as a share of its capacity. */
+  stored?: number;
   furniture: string;
   /** The palette's loot table. */
   loot?: string | undefined;
@@ -283,7 +287,9 @@ const compileMarkers = (registry: Registry, template: TemplateDef) => {
         ...(entry.lock ? { lock: entry.lock } : {}),
         ...(entry.boarding ? { boarding: { ...entry.boarding } } : {}),
         ...(entry.fixed ? { fixed: true as const } : {}),
+        ...(entry.spill ? { spill: entry.spill } : {}),
         ...(entry.wear === undefined ? {} : { wear: entry.wear }),
+        ...(entry.stored === undefined ? {} : { stored: entry.stored }),
         ...(entry.items ? { items: entry.items } : {}),
       });
     }
@@ -361,6 +367,8 @@ export interface Placement {
   readonly turn: Turn;
   /** The power grid the placement's powered pieces join with other placements of the same key; unkeyed, its own. */
   readonly grid?: string;
+  /** No wiring reaches its powered pieces while they stand as placed; it has no power region either. */
+  readonly wired?: false;
 }
 
 /** Width along x and depth along z once turned; reads any template or definition shape that carries a size. */
@@ -465,6 +473,8 @@ export interface AssemblyContext {
    * that draws a chosen one; a nested slot is told only from the alternative its parent slot drew.
    */
   readonly onDraw?: (slotPath: string, drawn: KitRef) => void;
+  /** Admission needs every drawable alternative in root coordinates, not only the seeded draw. */
+  readonly onVariants?: ((size: Vec3, variants: PlacedPiece[][]) => void) | undefined;
 }
 
 export const contentPointer = (registry: Registry, section: string, id: string): string => {
@@ -604,6 +614,22 @@ export const kitSlotChoices = (registry: Registry, slot: TemplateSlot): { ref: K
   });
 };
 
+const nestedVariants = (
+  visit: AssemblyContext['onVariants'],
+  assembly: TemplateAssembly,
+  slot: TemplateSlot,
+  weight: number,
+): AssemblyContext['onVariants'] => {
+  if (!visit || weight <= 0) {
+    return undefined;
+  }
+  return (size, variants) =>
+    visit(
+      assembly.size,
+      variants.map((pieces) => placedPieces({ template: { size, pieces }, origin: slot.at, turn: slot.turn })),
+    );
+};
+
 const resolveSlot = (
   registry: Registry,
   assembly: TemplateAssembly,
@@ -630,6 +656,7 @@ const resolveSlot = (
     if (!(Number.isFinite(choice.weight) && choice.weight > 0)) {
       throw new Error(`${label} variant=${refKey(choice.ref)}: weight must be finite and positive`);
     }
+    const weight = aftermathWeight(registry, choice, context.aftermathOdds);
     let template: CompiledTemplate;
     // Every alternative compiles, so its nested draws wait until the pick says which alternative is shown.
     const nestedDraws: [string, KitRef][] = [];
@@ -638,6 +665,7 @@ const resolveSlot = (
         ...context,
         slotPath: `${context.slotPath ?? assembly.id}/${slot.id}`,
         ...(context.onDraw ? { onDraw: (path: string, ref: KitRef) => nestedDraws.push([path, ref]) } : {}),
+        onVariants: nestedVariants(context.onVariants, assembly, slot, weight),
       });
     } catch (error) {
       throw new Error(
@@ -651,7 +679,7 @@ const resolveSlot = (
       throw new Error(`${label} variant=${template.id}: piece must equal its delegated slot`);
     }
     return {
-      weight: aftermathWeight(registry, choice, context.aftermathOdds),
+      weight,
       ref: choice.ref,
       placement,
       nestedDraws,
@@ -686,6 +714,12 @@ const resolveSlot = (
   );
   if (!drawn) {
     throw new Error(`${label}: aftermath odds leave no alternative`);
+  }
+  if (context.onVariants && candidates.length > 1) {
+    context.onVariants(
+      assembly.size,
+      candidates.filter(({ weight }) => weight > 0).map(({ placement }) => placedPieces(placement)),
+    );
   }
   context.onDraw?.(`${context.slotPath ?? assembly.id}/${slot.id}`, drawn.ref);
   for (const [path, ref] of drawn.nestedDraws) {
@@ -1026,6 +1060,8 @@ export interface PlacedPiece {
   fixed?: true;
   items?: readonly FixedLootItemDef[];
   wear?: number;
+  stored?: number;
+  spill?: SpillDef;
   furniture: string;
   loot?: string | undefined;
   facing: Facing;
@@ -1040,6 +1076,12 @@ export interface PlacedPiece {
 const doorFittings = (piece: Piece): Pick<PlacedPiece, 'lock' | 'boarding'> => ({
   ...(piece.lock ? { lock: piece.lock } : {}),
   ...(piece.boarding ? { boarding: piece.boarding } : {}),
+});
+
+/** What a piece is authored to start with beyond its stock: a worn share and a battery's stored energy. */
+const startingState = ({ wear, stored }: Piece): Pick<PlacedPiece, 'wear' | 'stored'> => ({
+  ...(wear === undefined ? {} : { wear }),
+  ...(stored === undefined ? {} : { stored }),
 });
 
 /** Every piece of furniture of a placed template, in world coordinates. */
@@ -1060,7 +1102,8 @@ export const placedPieces = ({
       ...doorFittings(piece),
       ...(piece.fixed ? { fixed: true as const } : {}),
       ...(piece.items ? { items: piece.items } : {}),
-      ...(piece.wear === undefined ? {} : { wear: piece.wear }),
+      ...(piece.spill ? { spill: piece.spill } : {}),
+      ...startingState(piece),
       loot: piece.loot,
       ...(piece.lootUsage === undefined ? {} : { lootUsage: piece.lootUsage }),
       ...(piece.lootDepth === undefined ? {} : { lootDepth: piece.lootDepth }),

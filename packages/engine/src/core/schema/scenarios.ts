@@ -1,8 +1,10 @@
 import {
   array,
   check,
+  gtValue,
   type InferOutput,
   literal,
+  ltValue,
   maxLength,
   maxValue,
   minLength,
@@ -298,10 +300,11 @@ const CompoundChildSchema = strictObject({
   rotation: picklist([0, 90, 180, 270]),
   /**
    * What the child is to the compound: a building to walk into; a stretch of its perimeter, which closes the plan but
-   * is no destination; or a gate, a stretch of perimeter whose road ports on the plan's edge are the compound's ways
-   * in. A gate is an assembly, since only an assembly carries ports.
+   * is no destination; a gate, a stretch of perimeter whose road ports on the plan's edge are the compound's ways in;
+   * or ground, a surface laid in the open, which is no destination either. A gate is an assembly, since only an
+   * assembly carries ports.
    */
-  part: optional(picklist(['building', 'perimeter', 'gate']), 'building'),
+  part: optional(picklist(['building', 'perimeter', 'gate', 'ground']), 'building'),
 });
 
 /**
@@ -312,6 +315,9 @@ const CompoundChildSchema = strictObject({
 const CompoundAskSchema = strictObject({
   kind: literal('compound'),
   id: Id,
+  /** The chance a seed asks for it at all; absent, every seed does. Why only a compound has one:
+   * `packages/deadvox/docs/decisions/0010-composed-sites.md`, "Occasional compounds". */
+  chance: optional(pipe(number(), gtValue(0, 'must be more than 0'), ltValue(1, 'must be below 1'))),
   /** The cell edge of the grid whose one cell the compound takes, aligned to the bounds' minimum corner. */
   cellMetres: pipe(OnPlacementGrid, minValue(PLACEMENT_GRID_METRES)),
   /** Metres [x, z] the plan spans unturned; the compound stands centred in its cell. */
@@ -612,11 +618,16 @@ export const ComposedSiteSchema = strictObject({
   settlementKind: Id,
   woodlands: optional(SiteLayoutSchema.entries.woodlands, []),
   cover: SiteLayoutSchema.entries.cover,
+  knobs: SiteLayoutSchema.entries.knobs,
   relief: optional(ReliefSchema),
   start: strictObject({
     ask: Id,
-    /** Where the player starts: at the start ask's door, or on the relief's crest nearest its water, looking at it. */
-    stand: optional(picklist(['door', 'overlook']), 'door'),
+    child: optional(Id),
+    /**
+     * Where the player starts: at the start ask's door, or on the relief's crest nearest its water, looking at it; `ridge`
+     * and `hill` take only that kind of landform for crests.
+     */
+    stand: optional(picklist(['door', 'overlook', 'ridge', 'hill']), 'door'),
   }),
   placement: strictObject({
     apronMetres: NonnegativeFinite,

@@ -35,6 +35,7 @@ import { type HashState, writeHash } from '../hashState.ts';
 import { pageUrl, replacePageUrl } from '../pageUrl.ts';
 import { linkStartMod } from '../product/page.ts';
 import { ragdollConfig } from '../product/ragdoll.ts';
+import { frameStats, mean, sampleStats } from '../timingStats.ts';
 import { createBenchLightFixture } from './lightFixture.ts';
 import { withLayoutVehicles } from './placementWorld.ts';
 import {
@@ -45,16 +46,21 @@ import {
   loadRecord,
   type MovingStats,
   parsePlan,
+  parseRenderScales,
   parseShamblerCounts,
+  type RenderScaleRefusal,
+  type Resolution,
   type RunResult,
   rampCostPlan,
+  renderScalePlan,
+  renderScaleRefusal,
+  renderScaleRefusalText,
   saveRecord,
 } from './plan.ts';
 import { applyBenchWeathering, benchDraw } from './post.ts';
 import { syncClock } from './renderClock.ts';
 import { findShamblerBenchPlayer } from './shamblerPlacement.ts';
 import { spawnShamblerRing } from './shamblerSpawn.ts';
-import { frameStats, mean, sampleStats } from './stats.ts';
 
 export interface BenchRun {
   plan: BenchConfig[];
@@ -65,6 +71,8 @@ export interface BenchRun {
   post: boolean;
   /** Detailed shambler population to keep active through every phase; undefined rejects a malformed URL. */
   shamblers: number | undefined;
+  /** The scene render scales each plan entry runs at (hash `renderScale`); empty keeps the content's, undefined rejects a malformed URL. */
+  renderScales: readonly number[] | undefined;
 }
 
 /** Seconds per phase. Quick mode is for checking the benchmark itself, not for results. */
@@ -83,13 +91,16 @@ const parseBenchShamblers = (values: readonly number[]): number[] | undefined =>
 
 /**
  * The hash's plan, else the default. A slope-cost run (hash `rampCost`) without a plan measures the game's own block
- * size at `viewRadiusM` alone, since the slope cost players pay is the one at the view radius they get.
+ * size at `viewRadiusM` alone, since the slope cost players pay is the one at the view radius they get. Each entry
+ * then runs at each scale of `renderScales`.
  */
-const planFromUrl = (hash: HashState, viewRadiusM: number): BenchConfig[] => {
+const planFromUrl = (hash: HashState, viewRadiusM: number, renderScales: readonly number[]): BenchConfig[] => {
   const written = parsePlan(hash.plan ?? []);
-  return hash.rampCost === true
-    ? rampCostPlan(written ?? [{ blockSize: BLOCK_SIZE, radiusM: viewRadiusM }])
-    : (written ?? [...DEFAULT_PLAN]);
+  const plan =
+    hash.rampCost === true
+      ? rampCostPlan(written ?? [{ blockSize: BLOCK_SIZE, radiusM: viewRadiusM }])
+      : (written ?? [...DEFAULT_PLAN]);
+  return renderScales.length > 0 ? renderScalePlan(plan, renderScales) : plan;
 };
 
 /**
@@ -97,11 +108,13 @@ const planFromUrl = (hash: HashState, viewRadiusM: number): BenchConfig[] => {
  * `viewRadiusM` is the content's view radius.
  */
 export const benchRunFromUrl = (hash: HashState, viewRadiusM: number): BenchRun => {
-  const plan = planFromUrl(hash, viewRadiusM);
+  const renderScales = hash.renderScale === undefined ? [] : parseRenderScales(hash.renderScale);
+  const plan = planFromUrl(hash, viewRadiusM, renderScales ?? []);
   const index = hash.i ?? 0;
   const shamblerValues = parseBenchShamblers(hash.shamblers ?? [0]);
   return {
     plan,
+    renderScales,
     index: Number.isInteger(index) && index >= 0 && index < plan.length ? index : 0,
     quick: hash.quick === true,
     seed: (hash.seed ?? 1) | 0,
@@ -249,6 +262,44 @@ export const benchSiteLabel = (config: Pick<GameConfig, 'site' | 'storeys' | 'de
     testHouse: 'test house',
   })[config.site] ?? `authored site ${config.site}`;
 
+type BenchRefusal = { readonly reason: 'shamblers' } | RenderScaleRefusal;
+
+/**
+ * Why the world bench cannot run this link, or undefined when it can.
+ * @internal Exported for tests.
+ */
+export const benchRefusal = (
+  run: BenchRun,
+  bounds: { readonly min: number; readonly max: number },
+): BenchRefusal | undefined =>
+  run.shamblers === undefined ? { reason: 'shamblers' } : renderScaleRefusal(run.renderScales, run.post, bounds);
+
+/** The HUD's text in place of the run. */
+const benchRefusalText = (refusal: BenchRefusal): string =>
+  refusal.reason === 'shamblers'
+    ? 'Set the hash shamblers to a single valid detailed population, as in #{shamblers:[60]}.'
+    : renderScaleRefusalText(refusal);
+
+/** What the run draws at now: the buffer and ratios of the canvas, and the scene target on the post path. */
+const resolutionNow = (engine: RenderedEngine, post: boolean): Omit<Resolution, 'changed'> => {
+  const { renderer, mood } = engine;
+  const gl = renderer.getContext();
+  const target = post ? mood.sceneTargetSize : undefined;
+  return {
+    buffer: { width: gl.drawingBufferWidth, height: gl.drawingBufferHeight },
+    rendererRatio: renderer.getPixelRatio(),
+    devicePixelRatio: globalThis.devicePixelRatio,
+    ...(target ? { target } : {}),
+  };
+};
+
+const sameResolution = (a: Omit<Resolution, 'changed'>, b: Omit<Resolution, 'changed'>): boolean =>
+  a.buffer.width === b.buffer.width &&
+  a.buffer.height === b.buffer.height &&
+  a.rendererRatio === b.rendererRatio &&
+  a.target?.width === b.target?.width &&
+  a.target?.height === b.target?.height;
+
 export const startBench = (
   engine: RenderedEngine,
   run: BenchRun,
@@ -260,11 +311,12 @@ export const startBench = (
   const s = config.scale.blockSize;
   const durations = run.quick ? DURATIONS.quick : DURATIONS.full;
   const hud = document.getElementById('hud')!;
-  if (run.shamblers === undefined) {
-    hud.textContent = 'Set the hash shamblers to a single valid detailed population, as in #{shamblers:[60]}.';
+  const refusal = benchRefusal(run, graphicsTuningOf(engine.registry).renderScale);
+  const shamblerCount = run.shamblers;
+  if (refusal !== undefined || shamblerCount === undefined) {
+    hud.textContent = refusal === undefined ? '' : benchRefusalText(refusal);
     return;
   }
-  const shamblerCount = run.shamblers;
   document.body.classList.add('bench');
   document.getElementById('overlay')!.hidden = true;
   const startTime = config.start;
@@ -282,11 +334,25 @@ export const startBench = (
       sceneRender = counted;
     },
     post: run.post,
+    ...(currentConfig(run).renderScale === undefined ? {} : { renderScale: currentConfig(run).renderScale }),
     skyAngle: hour,
   });
+  // The first measured draw builds the scene target; any later change of buffer, ratio or target means the
+  // timings span more than one resolution. Loading and settling are not timed, so a resize there costs nothing.
+  let drawnAt: Omit<Resolution, 'changed'> | undefined;
+  let resolutionChanged = false;
+  const observeResolution = (): Omit<Resolution, 'changed'> => {
+    const now = resolutionNow(engine, run.post);
+    drawnAt ??= now;
+    resolutionChanged ||= !sameResolution(drawnAt, now);
+    return now;
+  };
   const draw = () => {
     lightFixture.update(camera, daylightScale);
     drawScene();
+    if (phase !== 'load' && phase !== 'settle') {
+      observeResolution();
+    }
   };
 
   const record: BenchRecord | undefined =
@@ -497,6 +563,8 @@ export const startBench = (
       blockSize: s,
       radiusM: config.radiusM,
       radiusChunks: config.radiusChunks,
+      ...(run.post ? { renderScale: engine.mood.renderScale } : {}),
+      resolution: { ...observeResolution(), changed: resolutionChanged },
       ramps: config.ramps,
       load: { realSeconds: loadSeconds, timedOut },
       terrainTriangles,

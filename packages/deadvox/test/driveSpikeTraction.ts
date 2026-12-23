@@ -1,17 +1,23 @@
-import { type GearTraction, peakRevsOf, tractionOf } from '@skelly/engine/vehicles';
-import type { CarModel, ParkedPlacement } from '../src/debug/driveSpike/carModel.ts';
-import { CONTACT_MODELS } from '../src/debug/driveSpike/contactModels.ts';
-import { type DriveInput, IDLE_INPUT } from '../src/debug/driveSpike/driveInput.ts';
-import { TRACTION_WORLD } from '../src/debug/driveSpike/driveline.ts';
-import { SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
-import { api, FLAT, settleInLow, sourceOf } from './driveSpikeSupport.ts';
+import { tractionWorldOf } from '@skelly/engine/internal/core/vehicleResistance.ts';
+import type { CarModel } from '@skelly/engine/vehicles';
+import {
+  type DriveInput,
+  type GearTraction,
+  IDLE_INPUT,
+  type ParkedPlacement,
+  peakRevsOf,
+  tractionOf,
+} from '@skelly/engine/vehicles';
+import { SpikeWorld } from '../src/debug/driveSpike/spikeWorld.ts';
+import { STEP_SECONDS } from '../src/vehicleMotion/contactModel.ts';
+import { CONTACT_MODELS } from '../src/vehicleMotion/contactModels.ts';
+import { api, FLAT, GRAVITY, settleInLow, sourceOf } from './driveSpikeSupport.ts';
 
 /**
  * The traction probe: a build's drive in one range and gear on the bench, against what its parts say it should do
  * (`tractionOf`). See `docs/vehicle-feasibility.md`, "Traction probe".
  */
 
-/** The contact models that drive a build through its powertrain; the jointed one chases a speed instead. */
 export const POWERTRAIN_MODELS = ['raycast', 'arcade'] as const;
 export type PowertrainModel = (typeof POWERTRAIN_MODELS)[number];
 
@@ -25,7 +31,7 @@ export interface ProbedCar {
 
 /** The prediction for every range and gear of a build that drives its wheels. */
 export const predictionOf = ({ model }: Pick<ProbedCar, 'model'>): GearTraction[] =>
-  model.drive ? tractionOf({ ...model, drive: model.drive }, TRACTION_WORLD) : [];
+  model.drive ? tractionOf({ ...model, drive: model.drive }, tractionWorldOf(GRAVITY)) : [];
 
 /**
  * How far a measured launch may stray from the predicted one, as a share of it. The prediction leaves out only what the
@@ -99,7 +105,7 @@ const pullingAway = (
   { range, gear }: Pick<GearTraction, 'range' | 'gear'>,
   grade = 0,
 ): SpikeWorld => {
-  const spike = new SpikeWorld({ api, source: sourceOf(FLAT), surface: 'ramps', handShifted: true });
+  const spike = new SpikeWorld({ api, source: sourceOf(FLAT), gravity: GRAVITY, handShifted: true });
   spike.addCar(car.model, { ...car.placement, yaw: 0 }, car.liftMetres, CONTACT_MODELS[contact]);
   const braked: DriveInput = { ...IDLE_INPUT, brake: 1 };
   // The car comes down first: a wheel still in the air spins as at speed, and a box refuses a gear it would overrev.
@@ -192,7 +198,7 @@ export const climbs = (car: ProbedCar, contact: PowertrainModel, traction: GearT
   let stalled = false;
   for (let tick = 0; tick < CLIMB_SECONDS / STEP_SECONDS; tick++) {
     spike.step();
-    stalled ||= spike.driveReading()?.stalled ?? false;
+    stalled ||= spike.driveReading()?.stopped ?? false;
   }
   const { position, velocity } = spike.carPose()!;
   spike.dispose();

@@ -448,6 +448,12 @@ try {
           '/test/browser/surface-pattern-math.ts',
         ),
       );
+      await timePhase('soft-edge-junctions', () =>
+        page.evaluate(
+          async (path) => (await import(path)).softEdgeJunctionProof(),
+          '/test/browser/soft-edge-junction.ts',
+        ),
+      );
       // The owned GL proof must not contend with an unrelated full-size game render loop.
       selectionEvidence = await timePhase('owned-sky-selection', () => skySelectionProof(page));
     }
@@ -853,7 +859,7 @@ try {
         noclip,
         locked: input.locked,
         contentErrors: engine.contentErrors,
-        zombies: [...session.actorStore.entries()].map(([id, z]) => ({
+        actors: [...session.actorStore.entries()].map(([id, z]) => ({
           id,
           pos: copy(z.body.pos),
           mode: z.agent?.mode,
@@ -1832,14 +1838,14 @@ try {
     assert.equal(wrongKey.locked, false, 'wrong-key refusal leaves the door unlocked');
     await stage([112, 43, 115]);
     const houseLower = await state('house lower landing');
-    const residentId = houseLower.zombies[0]?.id;
+    const residentId = houseLower.actors[0]?.id;
     assert.ok(
       residentId !== undefined && Number.isSafeInteger(residentId),
       'stairs_house streams its authored resident',
     );
     await walk('movement.forward', 121, true, 51);
     const houseUpper = await state('house upstairs walked');
-    const residentAtUpper = houseUpper.zombies.find(({ id }) => id === residentId);
+    const residentAtUpper = houseUpper.actors.find(({ id }) => id === residentId);
     assert.ok(residentAtUpper && residentAtUpper.pos[1] > houseLower.position[1]);
     const upperAnchorStart = await page.evaluate(() => globalThis.skellyPlayTest.session.sim.time);
     const upperAnchor = await waitForSimulation(
@@ -1986,7 +1992,7 @@ try {
         await waitForWorldLoaded(page);
         await page.waitForFunction(
           () =>
-            (globalThis.skellyPlayTest?.engine.scene.getObjectByName('plant-instruments')?.children.length ?? 0) > 0,
+            (globalThis.skellyPlayTest?.engine.scene.getObjectByName('power-instruments')?.children.length ?? 0) > 0,
         );
         /** @type {ReturnType<typeof import('./plant-instruments.ts').plantInstrumentFixtureProof>} */
         const rows = await page.evaluate(

@@ -23,12 +23,12 @@ import {
 import { PileMeshes } from '@skelly/presentation/render';
 import { Box3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
+import { ActorSystem } from './actorSystemFixture.ts';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
 import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { createPlayerBody, physicsFor } from './playerFixture.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
-import { ActorSystem } from './zombieSystemFixture.ts';
 
 const registry = baseRegistry();
 const NOON = dayPhaseAt(requireDayCycle(registry), 12 * 3600);
@@ -37,7 +37,7 @@ const PHYSICS = physicsFor(SCALE);
 const FRAME = 1 / 60;
 const figure = registry.actors.get('shambler')!;
 /**
- * The shambler's figure as a zombie that sees the player across the bank by day, chases at a steady walk and could
+ * The shambler's figure as an actor that sees the player across the bank by day, chases at a steady walk and could
  * jump a block, so a climb without a jump shows the slope carried it.
  */
 const CLIMBER: ActorDef = {
@@ -181,6 +181,19 @@ const walk = (
 };
 
 describe('feet on the ramp surface', () => {
+  it('counts each ramp pile row once when descending from the upper floor', () => {
+    const bank = bankedWorld();
+    const body = createPlayerBody(SCALE, -2, 2, 0.5);
+    const entries: number[][] = [];
+    bank.physics.onGroundEntry = (cell) => entries.push(cell);
+    walk(body, bank, { speed: WALK, done: () => body.pos[0] > MESH_REACH + 2 });
+    const onSlope = entries.filter(([x]) => bank.ground.slopeAt(x!, 1, 0));
+    const crossed = Array.from({ length: MESH_REACH + 2 }, (_, x) => x).filter((x) => bank.ground.slopeAt(x, 1, 0));
+    expect(crossed.length).toBeGreaterThan(1);
+    expect(onSlope.every(([, y]) => y === 1)).toBe(true);
+    expect(onSlope.map(([x]) => x)).toEqual(crossed);
+  });
+
   it('rests a body walked onto a slope at the drawn height mid-slope', () => {
     const bank = bankedWorld();
     const body = createPlayerBody(SCALE, 2 * MESH_REACH, 1, 0.5);
@@ -452,7 +465,7 @@ describe('the ramp surface beyond feet', () => {
     expect(sees(true)).toBe(true);
   });
 
-  it('walks a zombie up a one-block bank on its slope, without jumping', () => {
+  it('walks an actor up a one-block bank on its slope, without jumping', () => {
     const bank = bankedWorld();
     const { ground } = bank;
     const system = chasers(bank, [-2 * MESH_REACH, 2, 0.5]);
@@ -471,9 +484,9 @@ describe('the ramp surface beyond feet', () => {
     expect(offSurface).toBeLessThan(0.01);
   });
 
-  it('lets a zombie jump onto a ledge under a ceiling only where its head clears it from the slope on the ledge', () => {
+  it('lets an actor jump onto a ledge under a ceiling only where its head clears it from the slope on the ledge', () => {
     /**
-     * A zombie's fastest rise while it presses at the ledge, close beside the bank, so the ledge where it would land
+     * An actor's fastest rise while it presses at the ledge, close beside the bank, so the ledge where it would land
      * slopes up most of a block. The ceiling over the ledge is `spare` rows above the lowest that clears a body
      * standing on the ledge's block.
      */

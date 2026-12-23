@@ -1,39 +1,91 @@
-import type { BlockEntity } from './blockEntities.ts';
+import type { BlockEntity, EntitySpec } from './blockEntities.ts';
 import { CHUNK, toChunk, type Vec3 } from './coords.ts';
 import { furnitureSurfacePosition } from './furnitureSurface.ts';
-import type { Inventory } from './inventory.ts';
+import type { FurnishOutcome, Inventory } from './inventory.ts';
 import type { Item } from './items.ts';
-import { lootPointStream, type Rolled, rollLoot } from './loot.ts';
+import { lootPointStream, type Rolled, rollLootParts } from './loot.ts';
 import { type ColumnSource, columnArea, type FurnitureSpawn, type Rect } from './site.ts';
 
-type Column = readonly [number, number];
-interface Supply {
+export type Column = readonly [number, number];
+/** A ground pile's stock: the fixed items it must hold lead `loot`, then what its table rolled. */
+export interface GroundSupply {
+  /** The loot point's id, which names the pile across the roll and the report. */
+  id: string;
+  pos: Vec3;
+  loot: Rolled[];
+  fixedCount: number;
+}
+export interface Supply {
   column: Column;
   furniture: FurnitureSpawn[];
-  ground: { pos: Vec3; loot: Rolled[] }[];
+  ground: GroundSupply[];
 }
-interface SupplyOwner {
+/**
+ * What a supply furnishes for: a `live` one belongs to a running game, whose power owner starts the jobs the stock was
+ * authored with; an `inventory` one only fills an inventory, as a stock report does, and starts nothing.
+ */
+export type SupplyKind = 'live' | 'inventory';
+/** What the power owner does with the state a furnished piece was authored holding. */
+export interface FoundState {
+  /** Starts the job a furnished charger was authored with. */
+  job: (entity: BlockEntity) => void;
+  /** Learns, before its piece is furnished, the share of its capacity a battery starts holding. */
+  stored: (spec: EntitySpec, share: number) => void;
+}
+export interface SupplyOwner {
   inventory: Inventory;
   consumed: Set<string>;
   seed: number;
   blockSize: number;
+  kind: SupplyKind;
+  /** Bound by the game's power owner, which is created after its supply. */
+  found?: FoundState;
 }
 const keyOf = ([cx, cz]: Column) => `${cx},${cz}`;
-const ordered = (columns: Iterable<Column>): Column[] => [...columns].sort(([ax, az], [bx, bz]) => ax - bx || az - bz);
+export const ordered = (columns: Iterable<Column>): Column[] =>
+  [...columns].sort(([ax, az], [bx, bz]) => ax - bx || az - bz);
 
-const furnish = (inventory: Inventory, supply: Supply): (BlockEntity | undefined)[] => {
-  const pieces = supply.furniture.map((spawn) => inventory.furnishSpawn(spawn));
-  for (const { pos, loot } of supply.ground) {
-    for (const rolled of loot) {
-      if (!inventory.add(inventory.createRolled(rolled), { kind: 'pile', pos })) {
-        throw new Error(`ground item "${rolled.type}" does not fit in its pile`);
-      }
+/** A pile takes every item it is handed or throws, so a ground item that fits nowhere is an error, not a drop. */
+export const furnishPile = (inventory: Inventory, { pos, loot }: GroundSupply, outcomes: FurnishOutcome[] = []) => {
+  for (const [index, rolled] of loot.entries()) {
+    const placed = inventory.add(inventory.createRolled(rolled), { kind: 'pile', pos });
+    outcomes.push({ store: 'ground', index, placed });
+    if (!placed) {
+      throw new Error(`ground item "${rolled.type}" does not fit in its pile`);
+    }
+  }
+};
+
+/** Told how each piece and pile met its items, also when furnishing it threw, so a failed column still shows how far it got. */
+export interface FurnishObserver {
+  piece: (spawn: FurnitureSpawn, outcomes: readonly FurnishOutcome[], entity: BlockEntity | undefined) => void;
+  pile: (pile: GroundSupply, outcomes: readonly FurnishOutcome[]) => void;
+}
+
+const furnish = (inventory: Inventory, supply: Supply, observer?: FurnishObserver): (BlockEntity | undefined)[] => {
+  const pieces = supply.furniture.map((spawn) => {
+    const outcomes: FurnishOutcome[] = [];
+    let entity: BlockEntity | undefined;
+    try {
+      entity = inventory.furnishSpawn(spawn, outcomes);
+      return entity;
+    } finally {
+      observer?.piece(spawn, outcomes, entity);
+    }
+  });
+  for (const pile of supply.ground) {
+    const outcomes: FurnishOutcome[] = [];
+    try {
+      furnishPile(inventory, pile, outcomes);
+    } finally {
+      observer?.pile(pile, outcomes);
     }
   }
   return pieces;
 };
 
-const authoredSupply = (owner: SupplyOwner, source: ColumnSource, column: Column): Supply => {
+/** What the game furnishes a column with: its furniture and ground piles, their loot rolled from each point's stream. */
+export const authoredSupply = (owner: SupplyOwner, source: ColumnSource, column: Column): Supply => {
   const [cx, cz] = column;
   return {
     column,
@@ -41,11 +93,53 @@ const authoredSupply = (owner: SupplyOwner, source: ColumnSource, column: Column
     ground: source
       .lootPointsIn(cx, cz)
       .filter((point) => point.channel === 'ground')
-      .map((point) => ({
-        pos: [...point.destination],
-        loot: rollLoot(owner.inventory.registry, point, lootPointStream(owner.seed, point), owner.blockSize),
-      })),
+      .map((point) => {
+        const { fixed, rolled } = rollLootParts(
+          owner.inventory.registry,
+          point,
+          lootPointStream(owner.seed, point),
+          owner.blockSize,
+        );
+        return { id: point.id, pos: [...point.destination], loot: [...fixed, ...rolled], fixedCount: fixed.length };
+      }),
   };
+};
+
+const asksForJob = ({ loot }: FurnitureSpawn): boolean => loot.some(({ charging }) => charging);
+
+const holdsFoundState = (spawn: FurnitureSpawn): boolean => asksForJob(spawn) || spawn.stored !== undefined;
+
+/**
+ * A live supply that holds found state needs its owner before it changes anything: a column furnished without one
+ * would stand with a cell sitting idle in its cradle, or a battery empty, and could not be furnished again.
+ */
+const assertFoundOwned = ({ kind, found }: SupplyOwner, supplies: readonly Supply[]): void => {
+  if (kind === 'live' && !found && supplies.some(({ furniture }) => furniture.some(holdsFoundState))) {
+    throw new Error('Found charger or battery state has no owner bound to apply it');
+  }
+};
+
+/**
+ * Furnishes the live inventory, with the power owner told what its batteries start holding before they stand, then
+ * letting it start the jobs its chargers were authored with.
+ */
+const furnishLive = (owner: SupplyOwner, supply: Supply): void => {
+  if (owner.kind === 'live') {
+    for (const { spec, stored } of supply.furniture) {
+      if (stored !== undefined) {
+        owner.found!.stored(spec, stored);
+      }
+    }
+  }
+  const pieces = furnish(owner.inventory, supply);
+  if (owner.kind !== 'live') {
+    return;
+  }
+  for (const [index, entity] of pieces.entries()) {
+    if (entity && asksForJob(supply.furniture[index]!)) {
+      owner.found!.job(entity);
+    }
+  }
 };
 
 /** Every block where furnishing a supply can meet an existing owner: its pieces' origins and its piles. */
@@ -77,11 +171,16 @@ const ownerState = (inventory: Inventory): string =>
   ]);
 
 /** Arrival and event planning share the same complete furnishing program. */
-export const createColumnSupply = (inventory: Inventory, consumed: Set<string>, seed: number, blockSize: number) => {
-  const owner: SupplyOwner = { inventory, consumed, seed, blockSize };
+export const createColumnSupply = (stock: Omit<SupplyOwner, 'found'>) => {
+  const owner: SupplyOwner = { ...stock };
+  const { consumed, inventory } = owner;
   // Arrival is never undone, so a block once furnished stays furnished.
   const furnished = new Set<string>();
   return {
+    /** Gives a live supply the owner that applies the state its stock was authored with. */
+    bindFound(found: FoundState): void {
+      owner.found = found;
+    },
     /** Whether every column that supplies anything to the block's vertical line has been furnished. */
     furnishedAt(x: number, z: number, source: ColumnSource): boolean {
       const column: Column = [Math.floor(x), Math.floor(z)];
@@ -103,16 +202,18 @@ export const createColumnSupply = (inventory: Inventory, consumed: Set<string>, 
     arrived: (origin: Readonly<Vec3>): boolean => consumed.has(keyOf([toChunk(origin[0]), toChunk(origin[2])])),
     /**
      * Validates on the owners this column's supply can meet, then publishes, so a supply that throws publishes
-     * nothing and the cost follows the column, not the world.
+     * nothing and the cost follows the column, not the world. An observer sees the validating pass, so a column that
+     * does not publish still reports how far its furnishing got.
      */
-    arrive(cx: number, cz: number, source: ColumnSource): void {
+    arrive(cx: number, cz: number, source: ColumnSource, observer?: FurnishObserver): void {
       const column: Column = [cx, cz];
       if (consumed.has(keyOf(column))) {
         return;
       }
       const supply = authoredSupply(owner, source, column);
-      furnish(inventory.projectAt(touchedBlocks(supply)), supply);
-      furnish(inventory, supply);
+      furnish(inventory.projectAt(touchedBlocks(supply)), supply, observer);
+      assertFoundOwned(owner, [supply]);
+      furnishLive(owner, supply);
       consumed.add(keyOf(column));
     },
   };
@@ -251,11 +352,12 @@ class SupplyProjection {
         }
       }
     }
+    assertFoundOwned(this.owner, this.supplies);
     for (const [cx, cz] of ordered(install.values())) {
       ensureColumn(cx, cz);
     }
     for (const supply of this.supplies) {
-      furnish(this.owner.inventory, supply);
+      furnishLive(this.owner, supply);
     }
     apply(this.owner.inventory);
     for (const column of this.columns.values()) {

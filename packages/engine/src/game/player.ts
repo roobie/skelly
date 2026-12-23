@@ -69,6 +69,7 @@ export const restorePlayer = (state: PlayerState): PlayerState => ({
   handlingPausedForKnockout: state.handlingPausedForKnockout,
   ladder: state.ladder && { ...state.ladder },
   seat: state.seat && { ...state.seat },
+  ...(state.driver && { driver: structuredClone(state.driver) }),
 });
 
 export interface MoveIntent {
@@ -94,6 +95,7 @@ export interface MoveIntent {
   pace?: number;
   /** On a ladder: not airborne, and `climb` reads the steered velocity. */
   onLadder?: boolean;
+  inWater?: boolean;
 }
 
 const paceFactor = (grams: number, handling: boolean, tuning: PlayerDef['load']): number => {
@@ -137,7 +139,7 @@ export const steer = (
   { yaw, intent, actor = UNSKILLED }: { yaw: number; intent: MoveIntent; actor?: EffectActor },
   tuning: PlayerDef,
 ): void => {
-  if (!(body.onGround || intent.onLadder)) {
+  if (!(body.onGround || intent.onLadder || intent.inWater)) {
     return;
   }
   let { forward, right } = intent;

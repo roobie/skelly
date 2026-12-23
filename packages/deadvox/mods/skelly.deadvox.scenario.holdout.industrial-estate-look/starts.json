@@ -1,0 +1,2748 @@
+{
+  "scenarios": [
+    {
+      "anchors": [
+        {
+          "clearOf": [],
+          "end": 0,
+          "id": "road_in",
+          "kind": "exit",
+          "minDistance": 100,
+          "road": "paved",
+          "spawnMarginMetres": 4,
+          "woodlandDensityFloor": 0.1
+        },
+        {
+          "clearOf": [],
+          "end": 1,
+          "id": "road_out",
+          "kind": "exit",
+          "minDistance": 100,
+          "road": "paved",
+          "spawnMarginMetres": 4,
+          "woodlandDensityFloor": 0.1
+        },
+        {
+          "clearOf": ["woodland", "building"],
+          "id": "roamers_1",
+          "kind": "open",
+          "minDistance": 200,
+          "spawnMarginMetres": 2,
+          "woodlandDensityFloor": 0.1
+        },
+        {
+          "clearOf": ["woodland", "building"],
+          "id": "roamers_2",
+          "kind": "open",
+          "minDistance": 200,
+          "spawnMarginMetres": 2,
+          "woodlandDensityFloor": 0.1
+        },
+        {
+          "clearOf": ["woodland", "building"],
+          "id": "roamers_3",
+          "kind": "open",
+          "minDistance": 200,
+          "spawnMarginMetres": 2,
+          "woodlandDensityFloor": 0.1
+        },
+        {
+          "clearOf": ["woodland", "building"],
+          "id": "roamers_4",
+          "kind": "open",
+          "minDistance": 200,
+          "spawnMarginMetres": 2,
+          "woodlandDensityFloor": 0.1
+        },
+        {
+          "clearOf": ["woodland", "building"],
+          "id": "north_side",
+          "kind": "edge",
+          "minDistance": 100,
+          "side": "n",
+          "spawnMarginMetres": 40,
+          "woodlandDensityFloor": 0.1
+        },
+        {
+          "clearOf": ["woodland", "building"],
+          "id": "east_side",
+          "kind": "edge",
+          "minDistance": 100,
+          "side": "e",
+          "spawnMarginMetres": 40,
+          "woodlandDensityFloor": 0.1
+        },
+        {
+          "clearOf": ["woodland", "building"],
+          "id": "south_side",
+          "kind": "edge",
+          "minDistance": 100,
+          "side": "s",
+          "spawnMarginMetres": 40,
+          "woodlandDensityFloor": 0.1
+        },
+        {
+          "clearOf": ["woodland", "building"],
+          "id": "west_side",
+          "kind": "edge",
+          "minDistance": 100,
+          "side": "w",
+          "spawnMarginMetres": 40,
+          "woodlandDensityFloor": 0.1
+        }
+      ],
+      "asks": [
+        {
+          "at": [256, 256],
+          "id": "shelter",
+          "kind": "place",
+          "template": "holdout_home",
+          "vehicles": [
+            {
+              "at": [-3.5, 9],
+              "blueprint": "classic_4x4",
+              "facing": "e",
+              "liquids": {
+                "fuel_tank": {
+                  "liquid": "gasoline",
+                  "volumeMicrolitres": 4000000
+                }
+              },
+              "placementKey": "holdout.worn-4x4",
+              "wear": {
+                "battery": 0.7,
+                "drive_belt": 0.8,
+                "engine": 0.85,
+                "front_axle": 0.7,
+                "front_wheel_far": 0.65,
+                "front_wheel_near": 0.7,
+                "fuel_pump": 0.75,
+                "gearbox": 0.8,
+                "radiator": 0.8,
+                "rear_axle": 0.7,
+                "rear_wheel_far": 0.8,
+                "rear_wheel_near": 0.7
+              }
+            }
+          ]
+        },
+        {
+          "distance": {
+            "curve": [[0, 0], [20, 2], [80, 2], [150, 0]],
+            "from": "shelter"
+          },
+          "id": "plant_stores",
+          "kind": "place",
+          "template": "holdout_plant_stores"
+        },
+        {
+          "cellMetres": 100,
+          "children": [
+            {
+              "at": [36, 82],
+              "id": "guardhouse",
+              "rotation": 90,
+              "style": "work_site_block",
+              "template": "military_checkpoint_build"
+            },
+            {
+              "at": [84, 82],
+              "id": "watch_post",
+              "rotation": 270,
+              "style": "work_site_block",
+              "template": "military_checkpoint_build"
+            },
+            {
+              "at": [16, 48],
+              "id": "barrack_west",
+              "rotation": 90,
+              "style": "work_site_block",
+              "template": "military_barrack_block_build"
+            },
+            {
+              "at": [72.5, 48],
+              "id": "barrack_east",
+              "rotation": 270,
+              "style": "work_site_block",
+              "template": "military_barrack_block_build"
+            },
+            {
+              "at": [42, 34],
+              "id": "command_post",
+              "rotation": 180,
+              "template": "military_command_post"
+            },
+            {
+              "at": [5, 5],
+              "id": "vehicle_shed",
+              "rotation": 90,
+              "template": "military_vehicle_shed"
+            },
+            {
+              "at": [24, 6],
+              "id": "vehicle_park",
+              "rotation": 0,
+              "template": "military_vehicle_park"
+            },
+            {
+              "at": [5, 35],
+              "id": "fuel_point",
+              "rotation": 90,
+              "style": "work_site_block",
+              "template": "industry_fuel_store_build"
+            },
+            {
+              "at": [42, 6],
+              "id": "supply_depot",
+              "rotation": 180,
+              "style": "work_site_block",
+              "template": "military_supply_depot_build"
+            },
+            {
+              "at": [70, 9.5],
+              "id": "armoury",
+              "rotation": 180,
+              "template": "military_armoury"
+            },
+            {
+              "at": [71, 27],
+              "id": "arms_gate",
+              "part": "perimeter",
+              "rotation": 180,
+              "template": "perimeter_gate"
+            },
+            {
+              "at": [67, 5],
+              "id": "arms_corner_nw",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_corner"
+            },
+            {
+              "at": [87, 5],
+              "id": "arms_corner_ne",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_corner"
+            },
+            {
+              "at": [87, 25],
+              "id": "arms_corner_se",
+              "part": "perimeter",
+              "rotation": 180,
+              "template": "chain_link_fence_corner"
+            },
+            {
+              "at": [67, 25],
+              "id": "arms_corner_sw",
+              "part": "perimeter",
+              "rotation": 270,
+              "template": "chain_link_fence_corner"
+            },
+            {
+              "at": [71, 5],
+              "id": "arms_north_1",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [79, 5],
+              "id": "arms_north_2",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [79, 28.5],
+              "id": "arms_south_2",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [67, 9],
+              "id": "arms_west_1",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [67, 17],
+              "id": "arms_west_2",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [90.5, 9],
+              "id": "arms_east_1",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [90.5, 17],
+              "id": "arms_east_2",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [44, 94],
+              "id": "main_gate",
+              "part": "gate",
+              "rotation": 180,
+              "template": "perimeter_gate"
+            },
+            {
+              "at": [28, 0],
+              "id": "motor_pool_gate",
+              "part": "gate",
+              "rotation": 0,
+              "template": "perimeter_gate"
+            },
+            {
+              "at": [0, 0],
+              "id": "corner_nw",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_corner"
+            },
+            {
+              "at": [92, 0],
+              "id": "corner_ne",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_corner"
+            },
+            {
+              "at": [92, 92],
+              "id": "corner_se",
+              "part": "perimeter",
+              "rotation": 180,
+              "template": "chain_link_fence_corner"
+            },
+            {
+              "at": [0, 92],
+              "id": "corner_sw",
+              "part": "perimeter",
+              "rotation": 270,
+              "template": "chain_link_fence_corner"
+            },
+            {
+              "at": [4, 0],
+              "id": "north_1",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [12, 0],
+              "id": "north_2",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [20, 0],
+              "id": "north_3",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [36, 0],
+              "id": "north_5",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [44, 0],
+              "id": "north_6",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [52, 0],
+              "id": "north_7",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [60, 0],
+              "id": "north_8",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [68, 0],
+              "id": "north_9",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [76, 0],
+              "id": "north_10",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [84, 0],
+              "id": "north_11",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [4, 95.5],
+              "id": "south_1",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [12, 95.5],
+              "id": "south_2",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [20, 95.5],
+              "id": "south_3",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [28, 95.5],
+              "id": "south_4",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [36, 95.5],
+              "id": "south_5",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [52, 95.5],
+              "id": "south_7",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [60, 95.5],
+              "id": "south_8",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [68, 95.5],
+              "id": "south_9",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [76, 95.5],
+              "id": "south_10",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [84, 95.5],
+              "id": "south_11",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 4],
+              "id": "west_1",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 12],
+              "id": "west_2",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 20],
+              "id": "west_3",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 28],
+              "id": "west_4",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 36],
+              "id": "west_5",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 44],
+              "id": "west_6",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 52],
+              "id": "west_7",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 60],
+              "id": "west_8",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 68],
+              "id": "west_9",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 76],
+              "id": "west_10",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 84],
+              "id": "west_11",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [95.5, 4],
+              "id": "east_1",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [95.5, 12],
+              "id": "east_2",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [95.5, 20],
+              "id": "east_3",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [95.5, 28],
+              "id": "east_4",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [95.5, 36],
+              "id": "east_5",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [95.5, 44],
+              "id": "east_6",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [95.5, 52],
+              "id": "east_7",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [95.5, 60],
+              "id": "east_8",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [95.5, 68],
+              "id": "east_9",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [95.5, 76],
+              "id": "east_10",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [95.5, 84],
+              "id": "east_11",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            }
+          ],
+          "distance": {
+            "curve": [[250, 0], [350, 1], [800, 1]],
+            "from": "shelter"
+          },
+          "id": "military_complex",
+          "kind": "compound",
+          "occupants": {
+            "actors": [
+              {
+                "actor": "military_shambler",
+                "weight": 4
+              },
+              {
+                "actor": "shambler",
+                "weight": 2
+              },
+              {
+                "actor": "runner",
+                "weight": 2
+              },
+              {
+                "actor": "acid_zombie",
+                "weight": 1
+              },
+              {
+                "actor": "brute_shambler",
+                "weight": 1
+              }
+            ],
+            "count": [8, 14]
+          },
+          "size": [96, 96]
+        },
+        {
+          "cellMetres": 100,
+          "children": [
+            {
+              "at": [35, 82],
+              "id": "lodge",
+              "rotation": 90,
+              "style": "work_site_block",
+              "template": "military_checkpoint_build"
+            },
+            {
+              "at": [6, 74],
+              "id": "staff_house_south",
+              "pool": "campus_staff_houses",
+              "rotation": 90
+            },
+            {
+              "at": [6, 60],
+              "id": "staff_house_north",
+              "pool": "campus_staff_houses",
+              "rotation": 90
+            },
+            {
+              "at": [66, 66],
+              "id": "clinic",
+              "rotation": 270,
+              "style": "work_site_render",
+              "template": "medical_clinic_build"
+            },
+            {
+              "at": [30, 46],
+              "id": "laboratory_west",
+              "rotation": 90,
+              "style": "work_site_render",
+              "template": "laboratory_field_station_build"
+            },
+            {
+              "at": [60, 46],
+              "id": "laboratory_east",
+              "rotation": 270,
+              "style": "work_site_render",
+              "template": "laboratory_field_station_build"
+            },
+            {
+              "at": [76, 6],
+              "id": "generator",
+              "rotation": 270,
+              "style": "work_site_block",
+              "template": "industry_fuel_store_build"
+            },
+            {
+              "at": [76, 17],
+              "id": "workshop",
+              "rotation": 270,
+              "template": "campus_machine_shop"
+            },
+            {
+              "at": [70, 40],
+              "id": "stores",
+              "rotation": 0,
+              "style": "work_site_block",
+              "template": "industry_goods_shed_build"
+            },
+            {
+              "at": [2, 4],
+              "id": "holding_pen",
+              "rotation": 0,
+              "template": "campus_holding_pen"
+            },
+            {
+              "at": [10, 33],
+              "id": "specimen_pens",
+              "rotation": 90,
+              "template": "campus_specimen_pens"
+            },
+            {
+              "at": [38, 10],
+              "id": "closed_laboratory",
+              "rotation": 180,
+              "style": "work_site_render",
+              "template": "laboratory_research_block_build"
+            },
+            {
+              "at": [44, 35],
+              "id": "laboratory_gate",
+              "part": "perimeter",
+              "rotation": 180,
+              "template": "perimeter_gate"
+            },
+            {
+              "at": [63.5, 17],
+              "id": "laboratory_service_door",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "concrete_wall_doorway"
+            },
+            {
+              "at": [32, 5],
+              "id": "laboratory_corner_nw",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "concrete_wall_corner"
+            },
+            {
+              "at": [60, 5],
+              "id": "laboratory_corner_ne",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "concrete_wall_corner"
+            },
+            {
+              "at": [60, 33],
+              "id": "laboratory_corner_se",
+              "part": "perimeter",
+              "rotation": 180,
+              "template": "concrete_wall_corner"
+            },
+            {
+              "at": [32, 33],
+              "id": "laboratory_corner_sw",
+              "part": "perimeter",
+              "rotation": 270,
+              "template": "concrete_wall_corner"
+            },
+            {
+              "at": [36, 5],
+              "id": "laboratory_north_1",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "concrete_wall_panel"
+            },
+            {
+              "at": [44, 5],
+              "id": "laboratory_north_2",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "concrete_wall_panel"
+            },
+            {
+              "at": [52, 5],
+              "id": "laboratory_north_3",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "concrete_wall_panel"
+            },
+            {
+              "at": [36, 36.5],
+              "id": "laboratory_south_1",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "concrete_wall_panel"
+            },
+            {
+              "at": [52, 36.5],
+              "id": "laboratory_south_3",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "concrete_wall_panel"
+            },
+            {
+              "at": [32, 9],
+              "id": "laboratory_west_1",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "concrete_wall_panel"
+            },
+            {
+              "at": [32, 17],
+              "id": "laboratory_west_2",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "concrete_wall_panel"
+            },
+            {
+              "at": [32, 25],
+              "id": "laboratory_west_3",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "concrete_wall_panel"
+            },
+            {
+              "at": [63.5, 9],
+              "id": "laboratory_east_1",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "concrete_wall_panel"
+            },
+            {
+              "at": [63.5, 25],
+              "id": "laboratory_east_3",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "concrete_wall_panel"
+            },
+            {
+              "at": [44, 94],
+              "id": "main_gate",
+              "part": "gate",
+              "rotation": 180,
+              "template": "perimeter_gate"
+            },
+            {
+              "at": [86, 28],
+              "id": "service_gate",
+              "part": "gate",
+              "rotation": 90,
+              "template": "perimeter_gate"
+            },
+            {
+              "at": [0, 0],
+              "id": "corner_nw",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_corner"
+            },
+            {
+              "at": [84, 0],
+              "id": "corner_ne",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_corner"
+            },
+            {
+              "at": [84, 92],
+              "id": "corner_se",
+              "part": "perimeter",
+              "rotation": 180,
+              "template": "chain_link_fence_corner"
+            },
+            {
+              "at": [0, 92],
+              "id": "corner_sw",
+              "part": "perimeter",
+              "rotation": 270,
+              "template": "chain_link_fence_corner"
+            },
+            {
+              "at": [4, 0],
+              "id": "north_1",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [12, 0],
+              "id": "north_2",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [20, 0],
+              "id": "north_3",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [28, 0],
+              "id": "north_4",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [36, 0],
+              "id": "north_5",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [44, 0],
+              "id": "north_6",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [52, 0],
+              "id": "north_7",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [60, 0],
+              "id": "north_8",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [68, 0],
+              "id": "north_9",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [76, 0],
+              "id": "north_10",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [4, 95.5],
+              "id": "south_1",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [12, 95.5],
+              "id": "south_2",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [20, 95.5],
+              "id": "south_3",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [28, 95.5],
+              "id": "south_4",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [36, 95.5],
+              "id": "south_5",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [52, 95.5],
+              "id": "south_7",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [60, 95.5],
+              "id": "south_8",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [68, 95.5],
+              "id": "south_9",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [76, 95.5],
+              "id": "south_10",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 4],
+              "id": "west_1",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 12],
+              "id": "west_2",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 20],
+              "id": "west_3",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 28],
+              "id": "west_4",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 36],
+              "id": "west_5",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 44],
+              "id": "west_6",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 52],
+              "id": "west_7",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 60],
+              "id": "west_8",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 68],
+              "id": "west_9",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 76],
+              "id": "west_10",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 84],
+              "id": "west_11",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [87.5, 4],
+              "id": "east_1",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [87.5, 12],
+              "id": "east_2",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [87.5, 20],
+              "id": "east_3",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [87.5, 36],
+              "id": "east_5",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [87.5, 44],
+              "id": "east_6",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [87.5, 52],
+              "id": "east_7",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [87.5, 60],
+              "id": "east_8",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [87.5, 68],
+              "id": "east_9",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [87.5, 76],
+              "id": "east_10",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [87.5, 84],
+              "id": "east_11",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            }
+          ],
+          "distance": {
+            "curve": [[250, 0], [350, 1], [800, 1]],
+            "from": "shelter"
+          },
+          "id": "research_campus",
+          "kind": "compound",
+          "occupants": {
+            "actors": [
+              {
+                "actor": "medic_shambler",
+                "weight": 4
+              },
+              {
+                "actor": "crawler",
+                "weight": 2
+              },
+              {
+                "actor": "shambler",
+                "weight": 1
+              },
+              {
+                "actor": "acid_zombie",
+                "weight": 1
+              }
+            ],
+            "count": [4, 8]
+          },
+          "size": [88, 96]
+        },
+        {
+          "cellMetres": 100,
+          "children": [
+            {
+              "at": [12, 9],
+              "id": "freight",
+              "rotation": 180,
+              "style": "work_site_sheet",
+              "template": "industry_freight_warehouse_build"
+            },
+            {
+              "at": [46, 9],
+              "id": "works",
+              "rotation": 270,
+              "template": "estate_metalworks"
+            },
+            {
+              "at": [43, 46],
+              "id": "scrap",
+              "rotation": 0,
+              "style": "work_site_sheet",
+              "template": "industry_scrap_yard_build"
+            },
+            {
+              "at": [5, 42],
+              "id": "fuel",
+              "rotation": 90,
+              "style": "work_site_block",
+              "template": "industry_fuel_depot_build"
+            },
+            {
+              "at": [20, 62],
+              "id": "main_gate",
+              "part": "gate",
+              "rotation": 180,
+              "template": "perimeter_gate"
+            },
+            {
+              "at": [62, 36],
+              "id": "service_gate",
+              "part": "gate",
+              "rotation": 90,
+              "template": "perimeter_gate"
+            },
+            {
+              "at": [0, 0],
+              "id": "corner_nw",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_corner"
+            },
+            {
+              "at": [60, 0],
+              "id": "corner_ne",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_corner"
+            },
+            {
+              "at": [60, 60],
+              "id": "corner_se",
+              "part": "perimeter",
+              "rotation": 180,
+              "template": "chain_link_fence_corner"
+            },
+            {
+              "at": [0, 60],
+              "id": "corner_sw",
+              "part": "perimeter",
+              "rotation": 270,
+              "template": "chain_link_fence_corner"
+            },
+            {
+              "at": [4, 0],
+              "id": "north_1",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [12, 0],
+              "id": "north_2",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [20, 0],
+              "id": "north_3",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [28, 0],
+              "id": "north_4",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [36, 0],
+              "id": "north_5",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [44, 0],
+              "id": "north_6",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [52, 0],
+              "id": "north_7",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [4, 63.5],
+              "id": "south_1",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [12, 63.5],
+              "id": "south_2",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [28, 63.5],
+              "id": "south_4",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [36, 63.5],
+              "id": "south_5",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [44, 63.5],
+              "id": "south_6",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [52, 63.5],
+              "id": "south_7",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 4],
+              "id": "west_1",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 12],
+              "id": "west_2",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 20],
+              "id": "west_3",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 28],
+              "id": "west_4",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 36],
+              "id": "west_5",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 44],
+              "id": "west_6",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [0, 52],
+              "id": "west_7",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [63.5, 4],
+              "id": "east_1",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [63.5, 12],
+              "id": "east_2",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [63.5, 20],
+              "id": "east_3",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [63.5, 28],
+              "id": "east_4",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [63.5, 44],
+              "id": "east_6",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [63.5, 52],
+              "id": "east_7",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [20, 34],
+              "id": "dispatch_gate",
+              "part": "perimeter",
+              "rotation": 180,
+              "template": "perimeter_gate"
+            },
+            {
+              "at": [39.5, 24],
+              "id": "dispatch_staff",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "concrete_wall_doorway"
+            },
+            {
+              "at": [8, 4],
+              "id": "dispatch_corner_nw",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_corner"
+            },
+            {
+              "at": [36, 4],
+              "id": "dispatch_corner_ne",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_corner"
+            },
+            {
+              "at": [36, 32],
+              "id": "dispatch_corner_se",
+              "part": "perimeter",
+              "rotation": 180,
+              "template": "chain_link_fence_corner"
+            },
+            {
+              "at": [8, 32],
+              "id": "dispatch_corner_sw",
+              "part": "perimeter",
+              "rotation": 270,
+              "template": "chain_link_fence_corner"
+            },
+            {
+              "at": [12, 4],
+              "id": "dispatch_north_1",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [20, 4],
+              "id": "dispatch_north_2",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [28, 4],
+              "id": "dispatch_north_3",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [12, 35.5],
+              "id": "dispatch_south_1",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [28, 35.5],
+              "id": "dispatch_south_3",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [8, 8],
+              "id": "dispatch_west_1",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [8, 16],
+              "id": "dispatch_west_2",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [8, 24],
+              "id": "dispatch_west_3",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [39.5, 8],
+              "id": "dispatch_east_1",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            },
+            {
+              "at": [39.5, 16],
+              "id": "dispatch_east_2",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "chain_link_fence_panel"
+            }
+          ],
+          "distance": {
+            "curve": [[250, 0], [350, 1], [800, 1]],
+            "from": "shelter"
+          },
+          "id": "industrial_estate",
+          "kind": "compound",
+          "occupants": {
+            "actors": [
+              {
+                "actor": "shambler",
+                "weight": 3
+              },
+              {
+                "actor": "runner",
+                "weight": 2
+              },
+              {
+                "actor": "crawler",
+                "weight": 1
+              },
+              {
+                "actor": "acid_zombie",
+                "weight": 1
+              }
+            ],
+            "count": [3, 7]
+          },
+          "size": [64, 64]
+        },
+        {
+          "cellMetres": 100,
+          "chance": 0.5,
+          "children": [
+            {
+              "at": [4, 39],
+              "id": "plot",
+              "rotation": 90,
+              "template": "rural_plot_privy"
+            },
+            {
+              "at": [41, 50],
+              "id": "cart",
+              "rotation": 0,
+              "template": "rural_garage"
+            },
+            {
+              "at": [14, 18],
+              "id": "cross",
+              "rotation": 180,
+              "template": "cross_barn"
+            },
+            {
+              "at": [48, 15],
+              "id": "stock",
+              "rotation": 270,
+              "template": "stock_barn"
+            },
+            {
+              "at": [24, 39],
+              "id": "apron_24_39",
+              "part": "ground",
+              "rotation": 0,
+              "template": "farm_gravel_patch"
+            },
+            {
+              "at": [24, 45],
+              "id": "apron_24_45",
+              "part": "ground",
+              "rotation": 0,
+              "template": "farm_gravel_patch"
+            },
+            {
+              "at": [24, 51],
+              "id": "apron_24_51",
+              "part": "ground",
+              "rotation": 0,
+              "template": "farm_gravel_patch"
+            },
+            {
+              "at": [30, 39],
+              "id": "apron_30_39",
+              "part": "ground",
+              "rotation": 0,
+              "template": "farm_gravel_patch"
+            },
+            {
+              "at": [30, 45],
+              "id": "apron_30_45",
+              "part": "ground",
+              "rotation": 0,
+              "template": "farm_gravel_patch"
+            },
+            {
+              "at": [30, 51],
+              "id": "apron_30_51",
+              "part": "ground",
+              "rotation": 0,
+              "template": "farm_gravel_patch"
+            },
+            {
+              "at": [16, 33],
+              "id": "lane_16",
+              "part": "ground",
+              "rotation": 0,
+              "template": "farm_gravel_patch"
+            },
+            {
+              "at": [22, 33],
+              "id": "lane_22",
+              "part": "ground",
+              "rotation": 0,
+              "template": "farm_gravel_patch"
+            },
+            {
+              "at": [28, 33],
+              "id": "lane_28",
+              "part": "ground",
+              "rotation": 0,
+              "template": "farm_gravel_patch"
+            },
+            {
+              "at": [20, 62],
+              "id": "house_gate",
+              "part": "gate",
+              "rotation": 180,
+              "template": "wood_gate"
+            },
+            {
+              "at": [36, 0],
+              "id": "drove_gate",
+              "part": "gate",
+              "rotation": 0,
+              "template": "wood_gate"
+            },
+            {
+              "at": [0, 0],
+              "id": "corner_nw",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "wood_fence_corner"
+            },
+            {
+              "at": [60, 0],
+              "id": "corner_ne",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "wood_fence_corner"
+            },
+            {
+              "at": [60, 60],
+              "id": "corner_se",
+              "part": "perimeter",
+              "rotation": 180,
+              "template": "wood_fence_corner"
+            },
+            {
+              "at": [0, 60],
+              "id": "corner_sw",
+              "part": "perimeter",
+              "rotation": 270,
+              "template": "wood_fence_corner"
+            },
+            {
+              "at": [4, 0],
+              "id": "north_1",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "wood_fence_panel"
+            },
+            {
+              "at": [12, 0],
+              "id": "north_2",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "wood_fence_panel"
+            },
+            {
+              "at": [20, 0],
+              "id": "north_3",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "wood_fence_panel"
+            },
+            {
+              "at": [28, 0],
+              "id": "north_4",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "wood_fence_panel"
+            },
+            {
+              "at": [44, 0],
+              "id": "north_6",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "wood_fence_panel"
+            },
+            {
+              "at": [52, 0],
+              "id": "north_7",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "wood_fence_panel"
+            },
+            {
+              "at": [4, 63.5],
+              "id": "south_1",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "wood_fence_panel"
+            },
+            {
+              "at": [12, 63.5],
+              "id": "south_2",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "wood_fence_panel"
+            },
+            {
+              "at": [28, 63.5],
+              "id": "south_4",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "wood_fence_panel"
+            },
+            {
+              "at": [36, 63.5],
+              "id": "south_5",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "wood_fence_panel"
+            },
+            {
+              "at": [44, 63.5],
+              "id": "south_6",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "wood_fence_panel"
+            },
+            {
+              "at": [52, 63.5],
+              "id": "south_7",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "wood_fence_panel"
+            },
+            {
+              "at": [0, 4],
+              "id": "west_1",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "wood_fence_panel"
+            },
+            {
+              "at": [0, 12],
+              "id": "west_2",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "wood_fence_panel"
+            },
+            {
+              "at": [0, 20],
+              "id": "west_3",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "wood_fence_panel"
+            },
+            {
+              "at": [0, 28],
+              "id": "west_4",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "wood_fence_panel"
+            },
+            {
+              "at": [0, 36],
+              "id": "west_5",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "wood_fence_panel"
+            },
+            {
+              "at": [0, 44],
+              "id": "west_6",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "wood_fence_panel"
+            },
+            {
+              "at": [0, 52],
+              "id": "west_7",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "wood_fence_panel"
+            },
+            {
+              "at": [63.5, 4],
+              "id": "east_1",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "wood_fence_panel"
+            },
+            {
+              "at": [63.5, 12],
+              "id": "east_2",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "wood_fence_panel"
+            },
+            {
+              "at": [63.5, 20],
+              "id": "east_3",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "wood_fence_panel"
+            },
+            {
+              "at": [63.5, 28],
+              "id": "east_4",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "wood_fence_panel"
+            },
+            {
+              "at": [63.5, 36],
+              "id": "east_5",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "wood_fence_panel"
+            },
+            {
+              "at": [63.5, 44],
+              "id": "east_6",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "wood_fence_panel"
+            },
+            {
+              "at": [63.5, 52],
+              "id": "east_7",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "wood_fence_panel"
+            },
+            {
+              "at": [40, 8],
+              "id": "fold_head",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "wood_gate"
+            },
+            {
+              "at": [48, 38],
+              "id": "fold_foot",
+              "part": "perimeter",
+              "rotation": 180,
+              "template": "wood_gate"
+            },
+            {
+              "at": [36, 8],
+              "id": "fold_corner_nw",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "wood_fence_corner"
+            },
+            {
+              "at": [56, 8],
+              "id": "fold_corner_ne",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "wood_fence_corner"
+            },
+            {
+              "at": [56, 36],
+              "id": "fold_corner_se",
+              "part": "perimeter",
+              "rotation": 180,
+              "template": "wood_fence_corner"
+            },
+            {
+              "at": [36, 36],
+              "id": "fold_corner_sw",
+              "part": "perimeter",
+              "rotation": 270,
+              "template": "wood_fence_corner"
+            },
+            {
+              "at": [48, 8],
+              "id": "fold_north_2",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "wood_fence_panel"
+            },
+            {
+              "at": [40, 39.5],
+              "id": "fold_south_1",
+              "part": "perimeter",
+              "rotation": 0,
+              "template": "wood_fence_panel"
+            },
+            {
+              "at": [36, 12],
+              "id": "fold_west_1",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "wood_fence_panel"
+            },
+            {
+              "at": [36, 20],
+              "id": "fold_west_2",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "wood_fence_panel"
+            },
+            {
+              "at": [36, 28],
+              "id": "fold_west_3",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "wood_fence_panel"
+            },
+            {
+              "at": [59.5, 12],
+              "id": "fold_east_1",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "wood_fence_panel"
+            },
+            {
+              "at": [59.5, 20],
+              "id": "fold_east_2",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "wood_fence_panel"
+            },
+            {
+              "at": [59.5, 28],
+              "id": "fold_east_3",
+              "part": "perimeter",
+              "rotation": 90,
+              "template": "wood_fence_panel"
+            }
+          ],
+          "distance": {
+            "curve": [[250, 0], [350, 1], [800, 1]],
+            "from": "shelter"
+          },
+          "id": "farmstead",
+          "kind": "compound",
+          "occupants": {
+            "actors": [
+              {
+                "actor": "shambler",
+                "weight": 4
+              },
+              {
+                "actor": "farmer_shambler",
+                "weight": 2
+              },
+              {
+                "actor": "crawler",
+                "weight": 1
+              },
+              {
+                "actor": "runner",
+                "weight": 1
+              }
+            ],
+            "count": [1, 4]
+          },
+          "size": [64, 64]
+        },
+        {
+          "gridMetres": 4,
+          "id": "roads",
+          "kind": "roads",
+          "roads": [
+            {
+              "id": "paved",
+              "joins": [
+                {
+                  "along": [0.25, 0.75],
+                  "kind": "through"
+                }
+              ],
+              "maxGrade": 0.1,
+              "profile": "holdout_paved_road"
+            },
+            {
+              "id": "dirt",
+              "joins": [
+                {
+                  "ask": "shelter",
+                  "kind": "ask"
+                },
+                {
+                  "ask": "military_complex",
+                  "kind": "ask"
+                },
+                {
+                  "ask": "research_campus",
+                  "kind": "ask"
+                },
+                {
+                  "ask": "industrial_estate",
+                  "kind": "ask"
+                },
+                {
+                  "ask": "farmstead",
+                  "kind": "ask"
+                }
+              ],
+              "maxGrade": 0.16,
+              "profile": "holdout_dirt_road"
+            }
+          ]
+        },
+        {
+          "cellMetres": 100,
+          "id": "land",
+          "kind": "fill",
+          "mix": [
+            {
+              "count": 3,
+              "distance": {
+                "curve": [[250, 0], [350, 1], [800, 1]],
+                "from": "shelter"
+              },
+              "occupants": {
+                "actors": [
+                  {
+                    "actor": "shambler",
+                    "weight": 4
+                  },
+                  {
+                    "actor": "runner",
+                    "weight": 2
+                  },
+                  {
+                    "actor": "acid_zombie",
+                    "weight": 1
+                  },
+                  {
+                    "actor": "brute_shambler",
+                    "weight": 1
+                  }
+                ],
+                "count": [6, 12],
+                "withinMetres": 8
+              },
+              "pool": "holdout_very_high_value"
+            },
+            {
+              "count": 10,
+              "distance": {
+                "curve": [[150, 0], [250, 1], [800, 1]],
+                "from": "shelter"
+              },
+              "occupants": {
+                "actors": [
+                  {
+                    "actor": "shambler",
+                    "weight": 3
+                  },
+                  {
+                    "actor": "runner",
+                    "weight": 2
+                  },
+                  {
+                    "actor": "crawler",
+                    "weight": 1
+                  },
+                  {
+                    "actor": "acid_zombie",
+                    "weight": 1
+                  }
+                ],
+                "count": [3, 7],
+                "withinMetres": 8
+              },
+              "pool": "holdout_high_value"
+            },
+            {
+              "count": 10,
+              "occupants": {
+                "actors": [
+                  {
+                    "actor": "shambler",
+                    "weight": 4
+                  },
+                  {
+                    "actor": "crawler",
+                    "weight": 1
+                  },
+                  {
+                    "actor": "runner",
+                    "weight": 1
+                  }
+                ],
+                "count": [1, 4],
+                "withinMetres": 8
+              },
+              "pool": "holdout_small_works"
+            },
+            {
+              "count": 16,
+              "occupants": {
+                "actors": [
+                  {
+                    "actor": "shambler",
+                    "weight": 4
+                  },
+                  {
+                    "actor": "farmer_shambler",
+                    "weight": 2
+                  },
+                  {
+                    "actor": "crawler",
+                    "weight": 1
+                  },
+                  {
+                    "actor": "runner",
+                    "weight": 1
+                  }
+                ],
+                "count": [1, 4],
+                "withinMetres": 8
+              },
+              "pool": "rural_plots"
+            }
+          ],
+          "rest": {
+            "emptyShare": 0.1,
+            "occupants": {
+              "actors": [
+                {
+                  "actor": "shambler",
+                  "weight": 4
+                },
+                {
+                  "actor": "crawler",
+                  "weight": 1
+                }
+              ],
+              "count": [0, 2],
+              "withinMetres": 8
+            },
+            "pool": "holdout_small_finds"
+          }
+        },
+        {
+          "gridMetres": 4,
+          "id": "tracks",
+          "kind": "roads",
+          "roads": [
+            {
+              "id": "tracks",
+              "joins": [
+                {
+                  "ask": "land",
+                  "kind": "fill",
+                  "share": 0.3
+                }
+              ],
+              "maxGrade": 0.25,
+              "profile": "holdout_track"
+            }
+          ]
+        }
+      ],
+      "body": "player",
+      "bounds": {
+        "x0": -244,
+        "x1": 756,
+        "z0": -244,
+        "z1": 756
+      },
+      "compression": "player",
+      "cover": {
+        "breakup": {
+          "heightMetres": 1.5,
+          "slope": 0.02,
+          "waterMetres": 4,
+          "wavelengthMetres": 60
+        },
+        "rules": [
+          {
+            "classes": ["wetland"],
+            "id": "shore",
+            "when": {
+              "waterMetres": {
+                "below": 12
+              }
+            }
+          },
+          {
+            "classes": ["rock"],
+            "id": "crests",
+            "when": {
+              "heightMetres": {
+                "atLeast": 9
+              }
+            }
+          },
+          {
+            "classes": ["rock"],
+            "id": "cliffs",
+            "when": {
+              "slope": {
+                "atLeast": 0.2
+              }
+            }
+          },
+          {
+            "classes": ["forest"],
+            "id": "upland",
+            "when": {
+              "heightMetres": {
+                "atLeast": 4
+              },
+              "slope": {
+                "atLeast": 0.1
+              }
+            }
+          },
+          {
+            "classes": ["scrub", "heath"],
+            "id": "shoulders",
+            "splitWavelengthMetres": 70,
+            "when": {
+              "heightMetres": {
+                "atLeast": 4
+              }
+            }
+          },
+          {
+            "classes": ["mixed_woodland"],
+            "id": "slopes",
+            "when": {
+              "slope": {
+                "atLeast": 0.04
+              }
+            }
+          },
+          {
+            "classes": ["pasture", "fallow"],
+            "id": "floors",
+            "splitWavelengthMetres": 90
+          }
+        ],
+        "slopeStepMetres": 4
+      },
+      "decalLimit": 48,
+      "eventRules": [],
+      "ground": 21,
+      "guarantee": {},
+      "hordeCountBudget": 64,
+      "id": "holdout",
+      "kind": "composedSite",
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "outbreakAgeGameHours": 2880,
+      "placement": {
+        "apronMetres": 2,
+        "attempts": 1000
+      },
+      "population": {
+        "authoredMarkers": true,
+        "roaming": [
+          {
+            "at": "roamers_1",
+            "id": "roamers_1",
+            "members": [3, 6]
+          },
+          {
+            "at": "roamers_2",
+            "id": "roamers_2",
+            "members": [3, 6]
+          },
+          {
+            "at": "roamers_3",
+            "id": "roamers_3",
+            "members": [3, 6]
+          },
+          {
+            "at": "roamers_4",
+            "id": "roamers_4",
+            "members": [3, 6]
+          }
+        ]
+      },
+      "relief": {
+        "aroundFixedMetres": 30,
+        "attempts": 64,
+        "edgeMetres": 40,
+        "forms": [
+          {
+            "bendMetres": 80,
+            "count": [1, 2],
+            "id": "ridges",
+            "kind": "ridge",
+            "lengthMetres": [350, 600],
+            "riseMetres": [8, 12],
+            "widthMetres": [80, 110]
+          },
+          {
+            "bendMetres": 120,
+            "count": [1, 2],
+            "depthMetres": [4, 7],
+            "id": "valleys",
+            "kind": "valley",
+            "lengthMetres": [450, 750],
+            "widthMetres": [60, 90]
+          },
+          {
+            "aspect": [1, 1.6],
+            "count": [4, 7],
+            "id": "hills",
+            "kind": "hill",
+            "radiusMetres": [60, 120],
+            "riseMetres": [4, 9]
+          }
+        ],
+        "maxGrade": 0.45,
+        "water": [
+          {
+            "aspect": [1, 1.4],
+            "count": [2, 3],
+            "depthMetres": [4, 5],
+            "freeboardMetres": 0.25,
+            "id": "ponds",
+            "leastDepthMetres": 0.5,
+            "radiusMetres": [28, 36],
+            "shoreMetres": 3
+          },
+          {
+            "aspect": [1, 1.5],
+            "count": [1, 1],
+            "depthMetres": [5, 6.5],
+            "freeboardMetres": 0.25,
+            "id": "lake",
+            "leastDepthMetres": 1,
+            "radiusMetres": [50, 65],
+            "shoreMetres": 4
+          }
+        ]
+      },
+      "settlementKind": "rural",
+      "start": {
+        "ask": "industrial_estate"
+      }
+    }
+  ],
+  "starts": [
+    {
+      "allSkills": 10,
+      "debugOnly": true,
+      "density": null,
+      "id": "holdout_industrial_estate_look",
+      "kit": [
+        {
+          "condition": 0.7,
+          "count": 1,
+          "destination": {
+            "kind": "worn"
+          },
+          "id": "jeans",
+          "item": "jeans"
+        },
+        {
+          "condition": 0.8,
+          "count": 1,
+          "destination": {
+            "kind": "worn"
+          },
+          "id": "sneakers",
+          "item": "sneakers"
+        },
+        {
+          "condition": 0.8,
+          "count": 1,
+          "destination": {
+            "kind": "worn"
+          },
+          "id": "hoodie",
+          "item": "hoodie"
+        },
+        {
+          "destination": {
+            "kind": "pocket",
+            "parent": "hoodie",
+            "pocket": 0
+          },
+          "id": "matches",
+          "item": "matches"
+        },
+        {
+          "count": 2,
+          "destination": {
+            "kind": "pocket",
+            "parent": "jeans",
+            "pocket": 2
+          },
+          "id": "bandages",
+          "item": "bandage"
+        },
+        {
+          "destination": {
+            "kind": "pocket",
+            "parent": "jeans",
+            "pocket": 0
+          },
+          "id": "compass",
+          "item": "compass"
+        },
+        {
+          "destination": {
+            "kind": "pocket",
+            "parent": "jeans",
+            "pocket": 1
+          },
+          "id": "regional_map",
+          "item": "regional_map",
+          "paperMap": {
+            "x": 0,
+            "z": 0
+          }
+        },
+        {
+          "destination": {
+            "kind": "pocket",
+            "parent": "debug_start_kit",
+            "pocket": 0
+          },
+          "id": "map_xm1_zm1",
+          "item": "regional_map",
+          "paperMap": {
+            "x": -1,
+            "z": -1
+          }
+        },
+        {
+          "destination": {
+            "kind": "pocket",
+            "parent": "debug_start_kit",
+            "pocket": 0
+          },
+          "id": "map_xm1_zp0",
+          "item": "regional_map",
+          "paperMap": {
+            "x": -1,
+            "z": 0
+          }
+        },
+        {
+          "destination": {
+            "kind": "pocket",
+            "parent": "debug_start_kit",
+            "pocket": 0
+          },
+          "id": "map_xm1_zp1",
+          "item": "regional_map",
+          "paperMap": {
+            "x": -1,
+            "z": 1
+          }
+        },
+        {
+          "destination": {
+            "kind": "pocket",
+            "parent": "debug_start_kit",
+            "pocket": 0
+          },
+          "id": "map_xp0_zm1",
+          "item": "regional_map",
+          "paperMap": {
+            "x": 0,
+            "z": -1
+          }
+        },
+        {
+          "destination": {
+            "kind": "pocket",
+            "parent": "debug_start_kit",
+            "pocket": 0
+          },
+          "id": "map_xp0_zp1",
+          "item": "regional_map",
+          "paperMap": {
+            "x": 0,
+            "z": 1
+          }
+        },
+        {
+          "destination": {
+            "kind": "pocket",
+            "parent": "debug_start_kit",
+            "pocket": 0
+          },
+          "id": "map_xp1_zm1",
+          "item": "regional_map",
+          "paperMap": {
+            "x": 1,
+            "z": -1
+          }
+        },
+        {
+          "destination": {
+            "kind": "pocket",
+            "parent": "debug_start_kit",
+            "pocket": 0
+          },
+          "id": "map_xp1_zp0",
+          "item": "regional_map",
+          "paperMap": {
+            "x": 1,
+            "z": 0
+          }
+        },
+        {
+          "destination": {
+            "kind": "pocket",
+            "parent": "debug_start_kit",
+            "pocket": 0
+          },
+          "id": "map_xp1_zp1",
+          "item": "regional_map",
+          "paperMap": {
+            "x": 1,
+            "z": 1
+          }
+        }
+      ],
+      "recipes": [
+        "torch",
+        "candle",
+        "repair_kit",
+        "repair_crowbar",
+        "repair_brick",
+        "repair_planks",
+        "sawn_plank",
+        "door_bar",
+        "make_rope",
+        "assemble_fastener_pack",
+        "rag_to_cloth_strip",
+        "build_plank_wall",
+        "build_plank_floor",
+        "build_timber_beam",
+        "build_wood_door",
+        "build_wood_shelf",
+        "board_up_door",
+        "board_up_window",
+        "panel_window",
+        "hang_window_curtain",
+        "repair_plank_wall",
+        "repair_plank_floor",
+        "repair_improvised_wood_door",
+        "repair_wood_shelf",
+        "cut_sheet_metal_torch",
+        "cut_sheet_metal_saw",
+        "cut_small_sheet_torch",
+        "cut_small_sheet_saw",
+        "grind_kitchen_knife",
+        "hone_kitchen_knife",
+        "grind_kabar",
+        "hone_kabar",
+        "grind_machete",
+        "hone_machete"
+      ],
+      "reentry": {
+        "abilities": [],
+        "allSkills": 10,
+        "attributes": {},
+        "blockedSpawnRadiusMetres": 100,
+        "id": "debug_reentry",
+        "kit": [
+          {
+            "condition": 0.7,
+            "count": 1,
+            "destination": {
+              "kind": "worn"
+            },
+            "id": "jeans",
+            "item": "jeans"
+          },
+          {
+            "condition": 0.8,
+            "count": 1,
+            "destination": {
+              "kind": "worn"
+            },
+            "id": "sneakers",
+            "item": "sneakers"
+          },
+          {
+            "condition": 0.8,
+            "count": 1,
+            "destination": {
+              "kind": "worn"
+            },
+            "id": "hoodie",
+            "item": "hoodie"
+          },
+          {
+            "destination": {
+              "kind": "pocket",
+              "parent": "hoodie",
+              "pocket": 0
+            },
+            "id": "matches",
+            "item": "matches"
+          },
+          {
+            "count": 2,
+            "destination": {
+              "kind": "pocket",
+              "parent": "jeans",
+              "pocket": 2
+            },
+            "id": "bandages",
+            "item": "bandage"
+          }
+        ],
+        "pools": [],
+        "recipes": [
+          "torch",
+          "candle",
+          "repair_kit",
+          "repair_crowbar",
+          "repair_brick",
+          "repair_planks",
+          "sawn_plank",
+          "door_bar",
+          "make_rope",
+          "assemble_fastener_pack",
+          "rag_to_cloth_strip",
+          "build_plank_wall",
+          "build_plank_floor",
+          "build_timber_beam",
+          "build_wood_door",
+          "build_wood_shelf",
+          "board_up_door",
+          "board_up_window",
+          "panel_window",
+          "hang_window_curtain",
+          "repair_plank_wall",
+          "repair_plank_floor",
+          "repair_improvised_wood_door",
+          "repair_wood_shelf",
+          "cut_sheet_metal_torch",
+          "cut_sheet_metal_saw",
+          "cut_small_sheet_torch",
+          "cut_small_sheet_saw",
+          "grind_kitchen_knife",
+          "hone_kitchen_knife",
+          "grind_kabar",
+          "hone_kabar",
+          "grind_machete",
+          "hone_machete"
+        ],
+        "skills": {},
+        "spawnAttemptsPerFrame": 16,
+        "wounds": []
+      },
+      "seed": 1,
+      "site": "holdout",
+      "skills": {},
+      "startTimeGameTimeOfDay": "12:00",
+      "storeys": 1,
+      "wounds": []
+    }
+  ]
+}

@@ -1,0 +1,182 @@
+{
+  "loot": [
+    {
+      "entries": [
+        {
+          "condition": [0.4, 1],
+          "id": "hammer",
+          "item": "hammer",
+          "weight": 3
+        },
+        {
+          "condition": [0.4, 1],
+          "id": "crowbar",
+          "item": "crowbar",
+          "weight": 3
+        },
+        {
+          "condition": [0.4, 1],
+          "id": "hand_saw",
+          "item": "hand_saw",
+          "weight": 3
+        },
+        {
+          "condition": [0.4, 1],
+          "id": "screwdriver",
+          "item": "screwdriver",
+          "weight": 3
+        },
+        {
+          "condition": [0.4, 1],
+          "id": "wrench",
+          "item": "wrench",
+          "weight": 3
+        },
+        {
+          "condition": [0.4, 1],
+          "id": "sledgehammer",
+          "item": "sledgehammer",
+          "weight": 2
+        },
+        {
+          "condition": [0.4, 1],
+          "id": "hacksaw",
+          "item": "hacksaw",
+          "weight": 2
+        },
+        {
+          "condition": [0.4, 1],
+          "id": "adjustable_pliers",
+          "item": "adjustable_pliers",
+          "weight": 2
+        },
+        {
+          "condition": [0.4, 1],
+          "id": "repair_kit",
+          "item": "repair_kit",
+          "weight": 2
+        },
+        {
+          "condition": [0.4, 1],
+          "id": "wire_strippers",
+          "item": "wire_strippers",
+          "weight": 2
+        },
+        {
+          "id": "whetstone",
+          "item": "whetstone",
+          "weight": 2
+        },
+        {
+          "id": "gas_canister",
+          "item": "gas_canister",
+          "weight": 1
+        },
+        {
+          "condition": [0.4, 1],
+          "id": "scissor_jack",
+          "item": "scissor_jack",
+          "weight": 1
+        },
+        {
+          "condition": [0.4, 1],
+          "id": "bottle_jack",
+          "item": "bottle_jack",
+          "weight": 0.5
+        },
+        {
+          "condition": [0.4, 1],
+          "id": "baseball_bat",
+          "item": "baseball_bat",
+          "weight": 1
+        },
+        {
+          "condition": [0.4, 1],
+          "id": "kitchen_knife",
+          "item": "kitchen_knife",
+          "weight": 1
+        },
+        {
+          "condition": [0.4, 1],
+          "id": "machete",
+          "item": "machete",
+          "weight": 1
+        },
+        {
+          "condition": [0.4, 1],
+          "id": "kabar",
+          "item": "kabar",
+          "weight": 1
+        }
+      ],
+      "id": "construction_laydown_tools",
+      "rolls": [3, 5]
+    },
+    {
+      "entries": [
+        {
+          "count": [4, 12],
+          "id": "wooden_plank",
+          "item": "wooden_plank",
+          "weight": 3
+        },
+        {
+          "count": [2, 5],
+          "id": "sheet_metal",
+          "item": "sheet_metal",
+          "weight": 2
+        },
+        {
+          "count": [2, 6],
+          "id": "sheet_metal_small",
+          "item": "sheet_metal_small",
+          "weight": 2
+        },
+        {
+          "id": "nail_box",
+          "item": "nail_box",
+          "weight": 3
+        },
+        {
+          "count": [10, 30],
+          "id": "nails",
+          "item": "nails",
+          "weight": 3
+        },
+        {
+          "id": "fastener_pack",
+          "item": "fastener_pack",
+          "weight": 3
+        },
+        {
+          "id": "hinge_set",
+          "item": "hinge_set",
+          "weight": 2
+        },
+        {
+          "id": "door_bar",
+          "item": "door_bar",
+          "weight": 2
+        },
+        {
+          "id": "rope",
+          "item": "rope",
+          "weight": 2
+        },
+        {
+          "id": "duct_tape",
+          "item": "duct_tape",
+          "weight": 1
+        },
+        {
+          "count": [2, 5],
+          "id": "scrap_metal",
+          "item": "scrap_metal",
+          "weight": 2
+        }
+      ],
+      "id": "construction_laydown_supplies",
+      "rolls": [6, 10]
+    }
+  ]
+}

@@ -5,9 +5,9 @@ import { foodMillisecondsAt, projectFoodExposure } from '@skelly/engine/internal
 import { SAVE_SCHEMA_VERSION } from '@skelly/engine/internal/core/saveFormat.ts';
 import type { snapshotSession } from '@skelly/engine/internal/core/saveState.ts';
 import type { PlayerInputSample } from '@skelly/engine/internal/game/session.ts';
-import { compareCodeUnits } from '@skelly/engine/packs';
+import { compareCodeUnits, type StartupContent } from '@skelly/engine/packs';
 import { encodeSave, type SaveContentQuery, type SaveSnapshot, type SaveVersionComponents } from '@skelly/engine/save';
-import { createSession, IDLE } from '@skelly/engine/session';
+import { createSession, IDLE, startForSite } from '@skelly/engine/session';
 import { SkyFields } from '@skelly/engine/sky';
 import { BlockEntities, CHUNK, Chunk, makeScale, toChunk, type Vec3, World, worldSolid } from '@skelly/engine/world';
 import { contentLookup as lookupSaveContent } from '@skelly/presentation/ui';
@@ -48,9 +48,9 @@ for (let cz = toChunk(fixtureSite.bounds.z0); cz <= toChunk(fixtureSite.bounds.z
 const fixtureTerrain = terrainFor(fixtureSite, registry, scale, seed);
 const foundActorColumn = fixtureColumns.find(([cx, cz]) => fixtureSite.actorsIn(cx, cz).length > 0);
 if (!foundActorColumn) {
-  throw new Error('Snapshot fixture has no zombie column');
+  throw new Error('Snapshot fixture has no actor column');
 }
-export const fixtureZombieColumn: [number, number] = foundActorColumn;
+export const fixtureActorColumn: [number, number] = foundActorColumn;
 const chunksByColumn = new Map<string, Chunk[]>();
 const fixtureChunksFor = (columns: readonly [number, number][]): Chunk[] =>
   columns.flatMap(([cx, cz]) => {
@@ -119,7 +119,7 @@ export function createRuntime(
     active?: boolean;
     intent?: () => MoveIntent;
     ready?: (x: number, z: number) => boolean;
-    zombieReady?: (x: number, z: number) => boolean;
+    actorReady?: (x: number, z: number) => boolean;
     readyHeld?: () => boolean;
     aimingDownSights?: () => boolean;
     useDominant?: () => void;
@@ -132,6 +132,7 @@ export function createRuntime(
       compression: number,
     ) => PlayerInputSample;
     onOpaque?: () => void;
+    onDetonation?: Parameters<typeof createSession>[0]['onDetonation'];
     registry?: Registry;
     /**
      * The world seed housing baselines and the simulation derive from, for a start whose own seed stages what the test
@@ -149,7 +150,7 @@ export function createRuntime(
   const restFixture = fixture === true;
   const handedness = typeof fixture === 'string' ? fixture : undefined;
   const site = fixtureSite;
-  const columns = columnsOverride ?? (restFixture ? fixtureColumns : [fixtureZombieColumn]);
+  const columns = columnsOverride ?? (restFixture ? fixtureColumns : [fixtureActorColumn]);
   const { x1 } = site.bounds;
   const world = new World();
   const worldSeed = options.seed ?? seed;
@@ -196,6 +197,7 @@ export function createRuntime(
     ...(!snapshot && options.startState ? { startState: options.startState } : {}),
     actorFigureFiles: withFixtureFigures(stackActorFigureFiles(contentRegistry), options.fixtureFigures ?? {}),
     ...(options.powerDevices ? { powerDevices: options.powerDevices } : {}),
+    ...(options.onDetonation ? { onDetonation: options.onDetonation } : {}),
     ...(options.skyBoxes
       ? {
           skyFields: new SkyFields(
@@ -219,7 +221,7 @@ export function createRuntime(
     wobbleFlatOverride: options.wobbleFlatOverride,
     wobbleNoiseScaleOverride: options.wobbleNoiseScaleOverride,
     ready: options.ready ?? (() => true),
-    ...(options.zombieReady ? { actorReady: options.zombieReady } : {}),
+    ...(options.actorReady ? { actorReady: options.actorReady } : {}),
     controls: {
       active: () => options.active ?? Boolean(sampleAtPlayerTick),
       intent: options.intent ?? (() => view.intent),
@@ -320,7 +322,7 @@ export function createRuntime(
     entities,
     sharedEntities,
     handling: session.queue,
-    zombies: actors,
+    actors,
     spawner,
     rest,
     survival,
@@ -423,10 +425,10 @@ export const inspect = (runtime: Runtime): unknown => {
       })),
       looted: [...runtime.inventory.looted.entries()],
     },
-    zombies: {
-      nextId: (runtime.zombies.store as MapEntityStore<unknown>).nextId,
-      hordes: runtime.zombies.snapshotState().hordes,
-      entries: [...runtime.zombies.store.entries()].map(([id, actor]) => {
+    actors: {
+      nextId: (runtime.actors.store as MapEntityStore<unknown>).nextId,
+      hordes: runtime.actors.snapshotState().hordes,
+      entries: [...runtime.actors.store.entries()].map(([id, actor]) => {
         const { type, agent: _agent, renderPrevious: _renderPrevious, tier: _tier, ...fields } = actor;
         const { behaviorRng, soundRng, ...agentFields } = actor.agent!;
         return [
@@ -441,8 +443,8 @@ export const inspect = (runtime: Runtime): unknown => {
     },
     playerCombat: runtime.session.playerCombat.snapshotState(),
     audio: {
-      vocalNoiseId: runtime.playerAudio.vocalNoiseId,
-      vocalNoise: runtime.playerAudio.vocalNoise,
+      noiseId: runtime.playerAudio.noiseId,
+      noises: runtime.playerAudio.noises,
       soundPicker: runtime.session.audioState(),
     },
     spawned: [...spawns].sort(),
@@ -492,17 +494,17 @@ export const advance = (runtime: Runtime, frames: number, interruptAt = -1) => {
 const IDLE_GROANER_DISTANCE = 20;
 export const prepareAudioContinuation = (runtime: Runtime): Runtime => {
   const playerPos = [...runtime.player.body.pos] as [number, number, number];
-  const firstActor = runtime.zombies.store.entries().next().value as
+  const firstActor = runtime.actors.store.entries().next().value as
     | [number, import('@skelly/engine/internal/core/actorState.ts').Actor]
     | undefined;
   if (!firstActor) {
     throw new Error('Snapshot continuation requires a live shambler');
   }
   const playerNoise = runtime.emitPlayerSound('player_strain', runtime.sim.time);
-  if (!(playerNoise && runtime.playerAudio.vocalNoise)) {
-    throw new Error('Could not seed player vocal noise');
+  if (!(playerNoise && runtime.playerAudio.noises.length > 0)) {
+    throw new Error('Could not seed a player noise');
   }
-  const groaner = runtime.zombies.add(registry.actors.get('shambler')!, [
+  const groaner = runtime.actors.add(registry.actors.get('shambler')!, [
     playerPos[0] + IDLE_GROANER_DISTANCE,
     playerPos[1],
     playerPos[2],
@@ -518,15 +520,15 @@ export const prepareAudioContinuation = (runtime: Runtime): Runtime => {
   listener.chaseStance = false;
   listener.agent!.modeTimer = 100;
   listener.agent!.idleSoundTimer = 100;
-  listener.agent!.lastVocalNoiseId = 0;
-  saved.character.playerAudio.vocalNoise!.expiresAt = runtime.sim.time + 0.25;
+  listener.agent!.lastNoiseId = 0;
+  saved.character.playerAudio.noises[0]!.expiresAt = runtime.sim.time + 0.25;
   const idle = saved.world.actors.actors.find(({ id }) => id === groaner)!.actor;
   idle.body.onGround = true;
   idle.agent!.mode = 'idle';
   idle.chaseStance = false;
   idle.agent!.modeTimer = 100;
   idle.agent!.idleSoundTimer = 0.02;
-  idle.agent!.lastVocalNoiseId = saved.character.playerAudio.vocalNoiseId;
+  idle.agent!.lastNoiseId = saved.character.playerAudio.noiseId;
   return createRuntime(saved, runtime.restAnchorUid !== undefined, runtime.columns);
 };
 
@@ -540,7 +542,13 @@ export const formatVersion: SaveVersionComponents = {
   },
   contentPacks: [{ id: 'deadvox.base', version: '1', canonicalHash: '0'.repeat(64) }],
 };
-export const formatWorldOptions = { blockSize: 0.5, site: 'forest' as const, storeys: 1, density: 0.75 };
+export const formatWorldOptions = { blockSize: 0.5, startId: 'forest', site: 'forest', storeys: 1, density: 0.75 };
+export const fixtureWorldOptions = (content: StartupContent, site: string, density: number | null = null) => ({
+  ...formatWorldOptions,
+  startId: startForSite(content, site).id,
+  site,
+  density,
+});
 export const contentLookup = (...query: SaveContentQuery): boolean => lookupSaveContent(registry, ...query);
 export const encodeFixture = (snapshot: SaveSnapshot, generation = 7) =>
   encodeSave(snapshot, { generation, version: formatVersion, worldOptions: formatWorldOptions, savedAtRealMs: 0 });

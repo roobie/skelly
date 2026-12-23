@@ -24,6 +24,7 @@ import {
 import type { PublicCartographicFeature } from './publicCartography.ts';
 import { Rng } from './random.ts';
 import type { FixedLootItemDef, FixedLootOverrideDef, LayoutVehicle } from './schema.ts';
+import { spillWear } from './siteSpill.ts';
 import type { StageMark } from './stageMarks.ts';
 import { type PlacedPiece, type Placement, placedGroundLoot, placedPieces } from './templates.ts';
 import type { SiteTerrainPlan } from './terrainPlan.ts';
@@ -63,8 +64,12 @@ export interface FurnitureSpawn {
   fixedCount?: number;
   /** Fixed items laid out as a visible pile on the furniture's top surface. */
   surfaceLoot?: Rolled[];
+  /** How many leading `surfaceLoot` items are the surface point's fixed stock; the rest its table rolled. */
+  surfaceFixedCount?: number;
   /** The share of its durability the piece is placed already worn by; absent places it intact. */
   wear?: number;
+  /** A battery's stored energy when it is furnished, as a share of its capacity; absent places it empty. */
+  stored?: number;
 }
 
 /** The wear a piece is placed with, drawn from its content's range and the placement seed; undefined when intact. */
@@ -102,6 +107,8 @@ export interface Site {
   readonly eventRules?: readonly import('./schema/scenarios.ts').EventRuleDef[];
   readonly practiceExitMark?: string;
   readonly guidance?: import('./schema/guidance.ts').GuidanceDef | undefined;
+  /** All buildings in placement order, including those furnished only on column arrival. */
+  readonly placements?: readonly Placement[];
   /** Finished authored footprints eligible for world-derived sky transport. */
   readonly authoredPlacements?: readonly Placement[];
   /** An authored site's playtest beats and key fixed loot. */
@@ -276,6 +283,7 @@ export const furnitureSpawns = (
     seed,
     furniture.map(({ placement, piece, local }) => {
       const condition = conditionAt(placement.template, local);
+      const wear = spillWear(seed, piece);
       return {
         spec: {
           type: piece.furniture,
@@ -295,7 +303,8 @@ export const furnitureSpawns = (
               }
             : {}),
         },
-        ...(piece.wear === undefined ? {} : { wear: piece.wear }),
+        ...(wear === undefined ? {} : { wear }),
+        ...(piece.stored === undefined ? {} : { stored: piece.stored }),
         loot: [],
       };
     }),
@@ -315,14 +324,17 @@ export const fillFurnitureLoot = (
         .filter((point) => point.channel === channel)
         .map((point) => rollLootParts(registry, point, lootPointStream(seed, point)));
     const container = items('container');
+    const surface = items('surface');
     const fixed = container.flatMap((part) => part.fixed);
+    const surfaceFixed = surface.flatMap((part) => part.fixed);
     const wear = spawn.spec.initialCondition ? undefined : (spawn.wear ?? rollWear(registry, seed, spawn.spec));
     return {
       ...spawn,
       ...(wear === undefined ? {} : { wear }),
       loot: [...fixed, ...container.flatMap((part) => part.rolled)],
       ...(fixed.length > 0 ? { fixedCount: fixed.length } : {}),
-      surfaceLoot: items('surface').flatMap((part) => [...part.fixed, ...part.rolled]),
+      surfaceLoot: [...surfaceFixed, ...surface.flatMap((part) => part.rolled)],
+      ...(surfaceFixed.length > 0 ? { surfaceFixedCount: surfaceFixed.length } : {}),
     };
   });
 

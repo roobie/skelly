@@ -1,0 +1,48 @@
+{
+  "templates": [
+    {
+      "id": "map_search_look_larder",
+      "layers": [["kkkk", "kkkk", "kkkk", "kkkk"], [".CC.", ".CC.", "....", "...."], [".CC.", ".CC.", "....", "...."]],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "palette": {
+        ".": "air",
+        "C": {
+          "furniture": "crate",
+          "items": [
+            {
+              "count": 2,
+              "item": "canned_beans"
+            }
+          ]
+        },
+        "k": "concrete"
+      },
+      "size": [4, 3, 4]
+    },
+    {
+      "id": "map_search_look_clinic",
+      "layers": [["kkkk", "kkkk", "kkkk", "kkkk"], [".CC.", ".CC.", "....", "...."], [".CC.", ".CC.", "....", "...."]],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "palette": {
+        ".": "air",
+        "C": {
+          "furniture": "crate",
+          "items": [
+            {
+              "count": 1,
+              "item": "bandage"
+            }
+          ]
+        },
+        "k": "concrete"
+      },
+      "size": [4, 3, 4]
+    }
+  ]
+}
