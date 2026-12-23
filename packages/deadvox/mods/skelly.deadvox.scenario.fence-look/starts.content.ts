@@ -99,7 +99,7 @@ export default {
           ...(['screwdriver', 'scrap_metal', 'copper_wire'] as const).map((item) => ({
             id: `repair_${item}`,
             item,
-            destination: { kind: 'pile', pos: block(8, 1, 3) },
+            destination: { kind: 'pile' as const, pos: block(8, 1, 3) },
           })),
         ],
         switches: [{ furniture: 'fence_energiser', at: block(1, 1, 1), enabled: true }],
