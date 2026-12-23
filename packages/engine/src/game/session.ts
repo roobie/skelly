@@ -4607,10 +4607,17 @@ export const createSession = (options: SessionOptions) => {
         const outcome = playerSeat.move(vehicleId, from, to, body);
         return outcome === 'moved' ? undefined : seatRefusalText(registry, outcome);
       },
-      /** Gets the player out beside the seat's build. */
-      leave: (): LeaveOutcome => playerSeat.leave(body),
+      /** Gets the player out beside the seat's build, unless they cannot act. */
+      leave: (): LeaveOutcome => {
+        const refusal = sim.body.actionRefusal;
+        return refusal ? { refusal } : playerSeat.leave(body);
+      },
       /** Starts opening or shutting the door by the seat, as a tap on it does. */
       door: (): DoorOutcome => {
+        // The driver's keys come here past the router's own refusal of input, as a replay's and the spike's do.
+        if (sim.body.actionRefusal) {
+          return { refusal: sim.body.actionRefusal };
+        }
         const { occupied } = playerSeat;
         const parts = playerSeat.doorParts(body);
         if (!occupied || parts.length === 0) {

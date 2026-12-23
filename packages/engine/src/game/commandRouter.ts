@@ -1409,7 +1409,10 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
       moveSeat: (vehicleId, from, to) => session.seat.move(vehicleId, from, to),
       leaveSeat: () => {
         const outcome = session.seat.leave();
-        return outcome === 'left' ? undefined : seatRefusalText(registry, outcome);
+        if (outcome === 'left') {
+          return;
+        }
+        return typeof outcome === 'string' ? seatRefusalText(registry, outcome) : outcome.refusal;
       },
       seatDoor: () => {
         const outcome = session.seat.door();

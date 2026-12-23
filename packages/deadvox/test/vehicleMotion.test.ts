@@ -829,6 +829,23 @@ describe('a car whose driver is gone', () => {
     expect(after.filter(({ request }) => request.input.throttle > 0 || request.input.brake > 0)).toEqual([]);
     expect(lead(f)).toBeCloseTo(seated, 6);
     const parked = f.carried().pose.translation;
+  it('works no door and gets out of no car while passed out, and a door job from before waits', () => {
+    const f = fixture();
+    f.seat();
+    expect(f.session.seat.door()).toBe('operating');
+    f.session.sim.body.impact(30, 'torso', { kind: 'blunt' });
+    f.session.sim.body.impact(30, 'torso', { kind: 'blunt' });
+    const reason = f.session.sim.body.actionRefusal;
+    expect(reason).toBeDefined();
+    f.run(2);
+    expect(f.session.queue.jobs).toHaveLength(1);
+
+    expect(f.session.seat.door()).toEqual({ refusal: reason });
+    expect(f.session.seat.leave()).toEqual({ refusal: reason });
+    expect(f.session.seat.occupied).toBeDefined();
+    expect(f.session.queue.jobs).toHaveLength(1);
+  });
+
     f.run(1);
     expect(f.carried().pose.translation).toEqual(parked);
   });

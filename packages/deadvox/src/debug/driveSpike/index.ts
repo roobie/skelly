@@ -540,7 +540,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
     if (outcome === 'left') {
       letGo();
     } else {
-      hooks.showNotice(seatRefusalText(registry, outcome));
+      hooks.showNotice(typeof outcome === 'string' ? seatRefusalText(registry, outcome) : outcome.refusal);
     }
   };
 
