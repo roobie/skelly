@@ -101,8 +101,8 @@ describe('coupled power work', () => {
     const dryAt = 36_000;
     const quarter = foodRateParts(0.25);
     let food: FoodExposure = { gameMilliseconds: 0, remainder: 0, settledAtGameMilliseconds: 0 };
-    const cold: ColdStorage = new ColdStorage((_uid, before, rate) => {
-      food = projectFoodExposure(food, power.gameMilliseconds - before, rate);
+    const cold: ColdStorage = new ColdStorage((_uid, rate) => {
+      food = projectFoodExposure(food, power.gameMilliseconds, rate);
     });
     cold.bind('a', () => 1, quarter);
     const state = initial(exactUnits(dryAt / 3_600_000, POWER_UNITS.amount));

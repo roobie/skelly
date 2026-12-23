@@ -376,10 +376,10 @@ export class SitePower {
       }
     });
     const startFood = foodMillisecondsAt(clock.start);
-    this.cold = new ColdStorage((uid, before, rate) => {
+    this.cold = new ColdStorage((uid, rate) => {
       const entity = inventory?.entities.byUid(uid);
       if (entity) {
-        inventory!.ageFurnitureFood(entity, startFood + this.network.gameMilliseconds - before, rate);
+        inventory!.ageFurnitureFood(entity, startFood + this.network.gameMilliseconds, rate);
       }
     });
     this.arrived = arrived;

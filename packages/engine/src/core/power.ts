@@ -61,6 +61,8 @@ export interface PowerWork {
   remainingGameMilliseconds: (consumerId: string) => number | undefined;
   /** Settle every owner over the same interval, applying tied completions together before returning. */
   settle: (elapsedGameMilliseconds: number, servedConsumerIds: readonly string[]) => void;
+  /** Service as it stands from the network's time on, told at every balance, even one that no time follows. */
+  balanced?: (servedConsumerIds: readonly string[]) => void;
 }
 
 /** Several owners' work as one: each consumer belongs to the first that knows it, and all settle together. */
@@ -70,6 +72,11 @@ export const combinedWork = (...owners: readonly PowerWork[]): PowerWork => ({
   settle: (elapsed, served) => {
     for (const owner of owners) {
       owner.settle(elapsed, served);
+    }
+  },
+  balanced: (served) => {
+    for (const owner of owners) {
+      owner.balanced?.(served);
     }
   },
 });
@@ -668,6 +675,11 @@ export class PowerNetwork {
       this.switchOffDry();
       const solar = this.solar();
       const transfers = this.balance(solar.phase, changes);
+      const served = [...this.devices.values()]
+        .filter((device) => device.powered)
+        .map((device) => device.id)
+        .sort(compareId);
+      this.work?.balanced?.(served);
       if (this.atGameMilliseconds === to) {
         return changes;
       }
@@ -675,10 +687,6 @@ export class PowerNetwork {
       for (const transfer of transfers) {
         elapsed = Math.min(elapsed, transferDuration(transfer));
       }
-      const served = [...this.devices.values()]
-        .filter((device) => device.powered)
-        .map((device) => device.id)
-        .sort(compareId);
       for (const id of served) {
         const remaining = this.remainingWork(id);
         if (remaining !== undefined) {
