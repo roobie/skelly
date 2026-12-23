@@ -2945,6 +2945,10 @@
       "output": "packages/mods/skelly.basic-recipes/pack/manifest.json"
     },
     {
+      "source": "packages/mods/skelly.basic-recipes/workshop-family.content.ts",
+      "output": "packages/mods/skelly.basic-recipes/workshop-family.json"
+    },
+    {
       "source": "packages/mods/skelly.body/assets/manifest.content.ts",
       "output": "packages/mods/skelly.body/assets/manifest.json"
     },

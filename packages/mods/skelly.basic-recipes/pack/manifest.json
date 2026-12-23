@@ -26,6 +26,10 @@
     {
       "kind": "content",
       "path": "basic-recipes-construction.json"
+    },
+    {
+      "kind": "content",
+      "path": "workshop-family.json"
     }
   ],
   "id": "skelly.basic-recipes",
