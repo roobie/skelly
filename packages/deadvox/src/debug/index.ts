@@ -48,6 +48,7 @@ import { BuildMode } from './build.ts';
 import { type CamPose, CamWriteTracker, camValue, parseCamParam } from './camUrl.ts';
 import { createDriveSpike, type DriveSpike } from './driveSpike/index.ts';
 import { fixtureShadowMeasurement } from './fixtureShadowMeasurement.ts';
+import { createGameDrive, GAME_DRIVE } from './gameDrive.ts';
 import { actionsByGroup, type GroupedAction, type GroupId, readClosedGroups, writeClosedGroups } from './groups.ts';
 import { KeyTrace } from './keyTrace.ts';
 import { KitOverlay } from './kitOverlay.ts';
@@ -1471,7 +1472,17 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
   );
   // A look that judges a driven car opens at its wheel: the hash names the view to start driving in.
   let startingDriveView = pageUrl().hash.drive;
+  // That drive leaves the spike's bench alone, which would otherwise take up any seat it finds occupied.
+  const gameDrive = startingDriveView === GAME_DRIVE ? createGameDrive(hooks) : undefined;
   const afterSimulationStep = (): void => {
+    if (gameDrive) {
+      if (startingDriveView !== undefined && !hooks.seat.occupied) {
+        gameDrive.takeNearestCar();
+      }
+      startingDriveView = undefined;
+      gameDrive.advance();
+      return;
+    }
     if (startingDriveView !== undefined) {
       takeNearestCar(driveSpike, hooks.showNotice, startingDriveView);
       startingDriveView = undefined;
@@ -2474,7 +2485,7 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
       drawShell();
       return true;
     }
-    if (driveSpike.handleAction(action)) {
+    if (gameDrive?.handleAction(action) || driveSpike.handleAction(action)) {
       return true;
     }
     const built = handleBuildAction(action);
@@ -2566,7 +2577,10 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
       return hooks.spectatorCamera.enabled();
     },
     get carContext() {
-      return driveSpike.carContext;
+      return gameDrive ? gameDrive.carContext : driveSpike.carContext;
+    },
+    get driveKeys() {
+      return gameDrive?.driveKeys;
     },
     get detachedView() {
       return driveSpike.view;
@@ -2588,7 +2602,7 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
       return revealActors;
     },
     handleAction,
-    handleRelease: (action) => driveSpike.handleRelease(action),
+    handleRelease: (action) => (gameDrive ?? driveSpike).handleRelease(action),
     closeMenus() {
       panelOpen = false;
       spawnMenu.close();

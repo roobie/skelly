@@ -575,6 +575,8 @@ export interface SessionControls {
   /** Recording and replay meet at the fixed player-tick boundary, never at a DOM timestamp. */
   sampleAtPlayerTick?: (tick: number, live: PlayerInputSample, time: number, compression: number) => PlayerInputSample;
   /** Clears edge-triggered intents after the player tick samples them. */
+  /** The driving keys held, which a player at a wheel drives by. */
+  drive?: () => DriveKeys | undefined;
   consumeDominantUse?: () => void;
   consumeOffUse?: () => void;
   consumeStanceToggle?: () => StanceToggle | undefined;
@@ -604,6 +606,11 @@ export interface SessionControls {
   /** R held: descend while in noclip. */
   descending: () => boolean;
 }
+
+const heldDrive = (controls: SessionControls): { drive?: DriveKeys } => {
+  const drive = controls.drive?.();
+  return drive ? { drive } : {};
+};
 
 /** Sound output. Positions are in blocks; the game converts to metres for playback. */
 export interface SessionAudio {
@@ -3566,6 +3573,7 @@ export const createSession = (options: SessionOptions) => {
       walking: controls.walking(),
       descending: controls.descending(),
       worldReady: options.ready(body.pos[0], body.pos[2]),
+      ...heldDrive(controls),
     };
     const tick = playerTick;
     playerTick += 1;

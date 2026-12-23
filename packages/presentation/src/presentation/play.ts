@@ -1380,7 +1380,10 @@ const startPlayWith = (
     ...(options.restore ? { restore: options.restore } : {}),
     ready: (x, z) => engine.simulationWorld.ready(x, z),
     actorReady: (x, z) => engine.simulationWorld.ready(x, z),
-    controls: debugGunPose.guard(silenceAvatar(spectator.guard(router.controls), cameraDetached)),
+    // The game samples no driving keys until the player has them; a debug drive hands its own over.
+    controls: Object.assign(debugGunPose.guard(silenceAvatar(spectator.guard(router.controls), cameraDetached)), {
+      drive: () => debugTools?.driveKeys,
+    }),
     // The session works in blocks; playback is in metres.
     audio: {
       play: playSessionSound,
@@ -2098,6 +2101,7 @@ const startPlayWith = (
     actors: () => actorSystem,
     actorRenderer: actorMeshes,
     seat: session.seat,
+    drive: session.drive,
     vehicleMeshes: view.vehicles,
     vehicleAudio: {
       feed: (feeds) => {
