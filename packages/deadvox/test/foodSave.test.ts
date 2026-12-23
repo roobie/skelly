@@ -103,7 +103,8 @@ describe('saving food in a powered cold store', () => {
     for (const each of [unsaved, played, restored]) {
       each.run(later);
     }
-    const exposure = (f: typeof played) => f.session.inventory.currentFood(f.session.inventory.itemByUid(foods[1]!.uid)!);
+    const exposure = (f: typeof played) =>
+      f.session.inventory.currentFood(f.session.inventory.itemByUid(foods[1]!.uid)!);
     expect(foods[0]!.uid).toBe(foods[1]!.uid);
     expect(exposure(played)).toEqual(exposure(unsaved));
     expect(exposure(restored)).toEqual(exposure(unsaved));
@@ -139,7 +140,7 @@ describe('saving food in a powered cold store', () => {
         expect(inventory.add(food, onShelf)).toBe(true);
       } else {
         // A rigid one: a loaded soft bag can't be packed into anything.
-        const rigid = [...content.items.values()].find((def) => def.container?.rigid && !def.container.accepts)!;
+        const rigid = [...content.items.values()].find((item) => item.container?.rigid && !item.container.accepts)!;
         const bag = inventory.create(rigid.id);
         expect(inventory.add(bag, onShelf)).toBe(true);
         expect(bag.pockets!.some((_, pocket) => inventory.add(food, { kind: 'pocket', owner: bag, pocket }))).toBe(

@@ -311,9 +311,9 @@ describe('food moved between two power ticks, in one of which its store lost pow
   it('takes another spot for warmer food stacked onto it, and joins again what was split from it', () => {
     // Made together, so only their ages can keep them apart.
     let warm!: Item;
-    const f = between(2, ({ inventory, sim }) => {
-      warm = inventory.create(keepingFood.id, 1, 1, sim.calendar);
-      expect(inventory.add(warm, { kind: 'pile', pos: [0, 1, 1] })).toBe(true);
+    const f = between(2, (session) => {
+      warm = session.inventory.create(keepingFood.id, 1, 1, session.sim.calendar);
+      expect(session.inventory.add(warm, { kind: 'pile', pos: [0, 1, 1] })).toBe(true);
     });
     const { inventory } = f.session;
     const at = (x: number) => ({

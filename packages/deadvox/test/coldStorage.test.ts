@@ -81,7 +81,9 @@ const dryBetweenTicks = () => {
   const food = f.stock();
   // Made with the stored food, so only their ages can keep the two apart.
   const loose = f.session.inventory.create(keepingFood.id, 1, 1, f.session.sim.calendar);
-  expect(f.session.inventory.add(loose, { kind: 'pile', pos: [0, 1, 1] })).toBe(true);
+  if (!f.session.inventory.add(loose, { kind: 'pile', pos: [0, 1, 1] })) {
+    throw new Error('Loose fixture food did not fit');
+  }
   f.run(f.simAt(DRY_AT_MS) - 0.1);
   f.run(f.simAt(DRY_AT_MS) + 0.2, 0.3);
   return { ...f, food, loose };

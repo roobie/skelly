@@ -124,7 +124,10 @@ export const coldSession = ({ fuelMs = 36_000_000, watts = 1000, load, restore, 
   }
   const terrainDestruction = placement
     ? {
-        terrain: new CanonicalTerrain(world, fixtureTerrain({ scale: { blockSize: 0.5, minCy: 0, maxCy: 0 }, floor: 0 })),
+        terrain: new CanonicalTerrain(
+          world,
+          fixtureTerrain({ scale: { blockSize: 0.5, minCy: 0, maxCy: 0 }, floor: 0 }),
+        ),
         source: { furnitureIn: () => [], lootPointsIn: () => [], supplySourcesIn: () => [], actorsIn: () => [] },
       }
     : undefined;

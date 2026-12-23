@@ -1896,9 +1896,7 @@ export class Inventory {
 
   /** A question, asked by plans and previews alike: a command has brought power to now before it plans. */
   private readonly sameFood = (a: Item, b: Item): boolean =>
-    this.foodClock() === undefined
-      ? equalFoodExposure(a, b)
-      : sameFoodExposure(this.shownFood(a), this.shownFood(b));
+    this.foodClock() === undefined ? equalFoodExposure(a, b) : sameFoodExposure(this.shownFood(a), this.shownFood(b));
 
   /**
    * Delivers the old environment's aging to a subtree before its ownership changes, so the new environment affects
