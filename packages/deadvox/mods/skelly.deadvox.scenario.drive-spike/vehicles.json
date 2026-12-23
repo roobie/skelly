@@ -379,6 +379,7 @@
           "service": {
             "mount": "hub_5x112",
             "qualities": {
+              "jacking": 1,
               "wrenching": 1
             },
             "timeGameMinutes": 4
@@ -399,6 +400,7 @@
           "service": {
             "mount": "hub_5x112",
             "qualities": {
+              "jacking": 1,
               "wrenching": 1
             },
             "timeGameMinutes": 4
@@ -418,6 +420,7 @@
           "service": {
             "mount": "hub_5x112",
             "qualities": {
+              "jacking": 1,
               "wrenching": 1
             },
             "timeGameMinutes": 4
@@ -438,6 +441,7 @@
           "service": {
             "mount": "hub_5x112",
             "qualities": {
+              "jacking": 1,
               "wrenching": 1
             },
             "timeGameMinutes": 4
@@ -749,6 +753,7 @@
           "service": {
             "mount": "hub_5x112",
             "qualities": {
+              "jacking": 1,
               "wrenching": 1
             },
             "timeGameMinutes": 4
@@ -769,6 +774,7 @@
           "service": {
             "mount": "hub_5x112",
             "qualities": {
+              "jacking": 1,
               "wrenching": 1
             },
             "timeGameMinutes": 4
@@ -788,6 +794,7 @@
           "service": {
             "mount": "hub_5x112",
             "qualities": {
+              "jacking": 1,
               "wrenching": 1
             },
             "timeGameMinutes": 4
@@ -808,6 +815,7 @@
           "service": {
             "mount": "hub_5x112",
             "qualities": {
+              "jacking": 1,
               "wrenching": 1
             },
             "timeGameMinutes": 4
@@ -1737,6 +1745,7 @@
           "service": {
             "mount": "hub_5x112",
             "qualities": {
+              "jacking": 1,
               "wrenching": 1
             },
             "timeGameMinutes": 4
@@ -1757,6 +1766,7 @@
           "service": {
             "mount": "hub_5x112",
             "qualities": {
+              "jacking": 1,
               "wrenching": 1
             },
             "timeGameMinutes": 4
@@ -1776,6 +1786,7 @@
           "service": {
             "mount": "hub_5x112",
             "qualities": {
+              "jacking": 1,
               "wrenching": 1
             },
             "timeGameMinutes": 4
@@ -1796,6 +1807,7 @@
           "service": {
             "mount": "hub_5x112",
             "qualities": {
+              "jacking": 1,
               "wrenching": 1
             },
             "timeGameMinutes": 4
@@ -2131,6 +2143,7 @@
           "service": {
             "mount": "hub_5x112",
             "qualities": {
+              "jacking": 1,
               "wrenching": 1
             },
             "timeGameMinutes": 4
@@ -2151,6 +2164,7 @@
           "service": {
             "mount": "hub_5x112",
             "qualities": {
+              "jacking": 1,
               "wrenching": 1
             },
             "timeGameMinutes": 4
@@ -2170,6 +2184,7 @@
           "service": {
             "mount": "hub_5x112",
             "qualities": {
+              "jacking": 1,
               "wrenching": 1
             },
             "timeGameMinutes": 4
@@ -2190,6 +2205,7 @@
           "service": {
             "mount": "hub_5x112",
             "qualities": {
+              "jacking": 1,
               "wrenching": 1
             },
             "timeGameMinutes": 4
@@ -2735,6 +2751,7 @@
           "service": {
             "mount": "hub_5x165",
             "qualities": {
+              "jacking": 1,
               "wrenching": 1
             },
             "timeGameMinutes": 4
@@ -2756,6 +2773,7 @@
           "service": {
             "mount": "hub_5x165",
             "qualities": {
+              "jacking": 1,
               "wrenching": 1
             },
             "timeGameMinutes": 4
@@ -2776,6 +2794,7 @@
           "service": {
             "mount": "hub_5x165",
             "qualities": {
+              "jacking": 1,
               "wrenching": 1
             },
             "timeGameMinutes": 4
@@ -2797,6 +2816,7 @@
           "service": {
             "mount": "hub_5x165",
             "qualities": {
+              "jacking": 1,
               "wrenching": 1
             },
             "timeGameMinutes": 4
