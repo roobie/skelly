@@ -1,4 +1,3 @@
-import { foodRateParts } from './food.ts';
 // Game content is data: JSON files with sections of definitions (schema.ts). Files
 // are applied in order, so a mod loaded after the base pack can add new ids or
 // override existing ones. Each file's shape is checked on its own; references
@@ -23,6 +22,7 @@ import { checkDamageKinds } from './damageContent.ts';
 import { checkDropSounds } from './dropSounds.ts';
 import { hordeMemberIssues } from './eventRules.ts';
 import { isBoltAction } from './firearmAction.ts';
+import { foodRateParts } from './food.ts';
 import { BLOCK_FOOTSTEP_FAMILY, footstepEventForBlock } from './footsteps.ts';
 import { liftableFurniture } from './furnitureMove.ts';
 import { FUSED_MASS_FIGURE_SEED, fusedMassCollisionEnvelope } from './fusedMassFigure.ts';

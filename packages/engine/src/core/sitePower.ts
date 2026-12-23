@@ -1184,12 +1184,12 @@ export class SitePower {
     this.network.catchUp(at);
   }
 
-  /** Binds the running craft job, which says which machine asks for power. */
   /** The rate food in a piece ages at, cold only while its device is served; see `ColdStorage`. */
   foodRate(uid: number): number {
     return this.cold.rate(uid);
   }
 
+  /** Binds the running craft job, which says which machine asks for power. */
   bindMachineJob(job: MachineWork['job']): void {
     this.machines.job = job;
   }

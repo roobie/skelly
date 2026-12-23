@@ -57,14 +57,14 @@ export const assertFoodExposure = (registry: Registry, item: Item | ItemState, a
   }
 };
 
+/** A content rate, a fraction of the usual one, in whole parts of the denominator. */
+export const foodRateParts = (fraction: number): number => Math.round(fraction * FOOD_EXPOSURE_DENOMINATOR);
+
 /**
  * Pure projection over one span at one rate, in parts of `FOOD_EXPOSURE_DENOMINATOR` per elapsed millisecond; the
  * whole denominator is ordinary ambient aging. Absence from the loaded world does not pause aging. The product is
  * exact so partitioned spans sum to one span.
  */
-/** A content rate, a fraction of the usual one, in whole parts of the denominator. */
-export const foodRateParts = (fraction: number): number => Math.round(fraction * FOOD_EXPOSURE_DENOMINATOR);
-
 export const projectFoodExposure = (
   state: FoodExposure,
   at: number,
