@@ -2106,6 +2106,24 @@ describe('inventory screen Lit rendering', () => {
     expect(sent).toContainEqual(payload);
   });
 
+  it('opens the details of the kit a fitted part holds from that part', () => {
+    const t = setup();
+    const vehicleId = t.inv.registerVehicle({
+      blueprint: 'classic_4x4',
+      placementKey: 'fixture.screen',
+      origin: [0, 0, 0],
+      facing: 'n',
+    });
+    const holder = t.inv.vehicles
+      .get(vehicleId)!
+      .fittings.find(({ item }) => item.pockets?.some((pocket) => pocket.length > 0))!.item;
+    const kit = holder.pockets!.flat()[0]!.item;
+    t.screen.showDetails(holder.uid);
+    t.screen.update();
+    t.root.querySelector<HTMLButtonElement>(`.inv-details [data-holds="${kit.uid}"]`)!.click();
+    expect(t.screen.selected).toBe(kit);
+  });
+
   it('heads no list of destinations on a fitted part that has none', () => {
     const t = setup();
     const vehicleId = t.inv.registerVehicle({

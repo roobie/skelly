@@ -429,6 +429,7 @@
     recoveryAction: '{action} — {spill}',
     inspect: 'Inspect',
     whereItCanGo: 'Where it can go',
+    holds: 'Holds',
     firearmSlots: 'Firearm slots',
     slot: '{slot}: {item}',
     open: 'Open',

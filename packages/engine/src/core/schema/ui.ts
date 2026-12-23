@@ -498,6 +498,8 @@ const UiScreenTextSchema = strictObject({
     recoveryAction: ['action', 'spill'],
     inspect: [],
     whereItCanGo: [],
+    /** A fitted part's stowed kit, each a way into its own details. */
+    holds: [],
     firearmSlots: [],
     slot: ['slot', 'item'],
     open: [],

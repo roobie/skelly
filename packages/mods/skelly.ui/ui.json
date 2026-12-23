@@ -835,6 +835,7 @@
           "furniture": "{name} · {distance} m",
           "heading": "Inventory",
           "headingFact": "The world continues while inventory is open.",
+          "holds": "Holds",
           "infection": "{infection} infection",
           "inspect": "Inspect",
           "itemTitle": "{item}",

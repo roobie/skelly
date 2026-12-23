@@ -331,6 +331,8 @@ interface DetailsViewModel {
   readonly options: readonly OptionViewModel[];
   /** A fitted vehicle part moves only by its service work, so its details offer only its pours. */
   readonly pourOptions?: readonly PourOptionViewModel[];
+  /** A fitted part's stowed kit. */
+  readonly holds?: readonly { readonly uid: number; readonly name: string }[];
   readonly attachmentSlots?: readonly AttachmentSlotViewModel[];
   readonly consumable?: ConsumableSlotViewModel;
   readonly recovery?: RecoveryProjection;
@@ -658,10 +660,12 @@ const detailsTemplate = (
     queue,
     attachmentAction,
     changeRecovery,
+    openDetails,
   }: {
     queue: (item: Item, target?: Target, operation?: WorkOperation) => void;
     attachmentAction: (payload: ReplayActionPayload) => void;
     changeRecovery: (choices: RecoveryChoices) => void;
+    openDetails: (itemUid: number) => void;
   },
   text: InventoryText,
 ): TemplateResult => {
@@ -685,6 +689,11 @@ const detailsTemplate = (
       ${vm.reservoir ? html`<div class="inv-line inv-service-target" data-target=${`reservoir:${item.uid}`}>${vm.reservoir}</div>` : nothing}
       ${vm.pour ? html`<button class="inv-pour" ?disabled=${vm.pour.reason !== undefined || vm.pour.receiverUid === undefined} title=${vm.pour.reason ?? ''} @click=${() => attachmentAction({ kind: 'liquid.pour', sourceUid: item.uid, receiverUid: vm.pour!.receiverUid! })}>${vm.pour.label}</button>` : nothing}
       ${vm.recovery ? recoveryTemplate(vm.recovery, changeRecovery, text) : nothing}
+      ${
+        vm.holds?.length
+          ? html`<div class="inv-kicker">${text.holds}</div>${vm.holds.map(({ uid, name }) => html`<button type="button" class="inv-option" data-holds=${uid} @click=${() => openDetails(uid)}>${name}</button>`)}`
+          : nothing
+      }
       ${destinations.length > 0 ? html`<div class="inv-kicker">${text.whereItCanGo}</div>${destinations}` : nothing}
       ${
         vm.attachmentSlots?.length
@@ -770,6 +779,7 @@ const inventoryTemplate = (
     chooseTarget,
     attachmentAction,
     changeRecovery,
+    openDetails,
     wait,
   }: {
     find: { query: string; change: (query: string) => void; field: (field: HTMLInputElement | undefined) => void };
@@ -778,6 +788,7 @@ const inventoryTemplate = (
     chooseTarget: (key: string) => void;
     attachmentAction: (payload: ReplayActionPayload) => void;
     changeRecovery: (choices: RecoveryChoices) => void;
+    openDetails: (itemUid: number) => void;
     wait: () => void;
   },
 ): TemplateResult => html`
@@ -898,7 +909,7 @@ const inventoryTemplate = (
         ${vm.vehicleContainers.map((bag) => bagTemplate(bag, chooseTarget))}
       </div>
     </section>
-    ${detailsTemplate(vm.details, { queue, attachmentAction, changeRecovery }, text)}
+    ${detailsTemplate(vm.details, { queue, attachmentAction, changeRecovery, openDetails }, text)}
   </div>
   <div class="inv-body inv-skills" data-tab-panel="skills" ?hidden=${tab !== 'skills'}>
     <section class="inv-pane inv-body-panel" data-pane="body">
@@ -1971,6 +1982,7 @@ export class InventoryScreen {
               this.report(this.hooks.dispatch({ kind: 'inventory.search', entityUid: entity.uid }));
             }
           },
+          openDetails: (uid) => this.showDetails(uid),
           attachmentAction: (payload) => {
             const refusal = this.hooks.actionRefusal?.();
             if (refusal) {
@@ -2392,7 +2404,14 @@ export class InventoryScreen {
       description: def.description,
       lines: this.inspect(item),
       ...(attachmentSlots.length > 0 ? { attachmentSlots } : {}),
-      ...(this.inv.locate(item)?.kind === 'vehicle' ? { pourOptions: this.pourOptions(item) } : {}),
+      ...(this.inv.locate(item)?.kind === 'vehicle'
+        ? {
+            pourOptions: this.pourOptions(item),
+            holds: (item.pockets ?? [])
+              .flat()
+              .map(({ item: kit }) => ({ uid: kit.uid, name: workName(this.inv.registry, kit) })),
+          }
+        : {}),
       options: [
         ...options(item, this.hooks.reach()).filter((option) => option.kind !== 'use'),
         ...this.hooks.workOptions(item.uid),
