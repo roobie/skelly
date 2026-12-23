@@ -30,6 +30,10 @@
   "files": [
     {
       "kind": "content",
+      "path": "saw-bench.json"
+    },
+    {
+      "kind": "content",
       "path": "site-furniture.json"
     },
     {

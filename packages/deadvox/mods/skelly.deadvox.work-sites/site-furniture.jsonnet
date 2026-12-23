@@ -3,6 +3,7 @@
 // see `tools/jsonnet/lib/furniture-breach.libsonnet`, `kindOf`.
 local shape = import 'tools/jsonnet/lib/furniture-shape.libsonnet';
 local breach = import 'tools/jsonnet/lib/furniture-breach.libsonnet';
+local socket = import 'tools/jsonnet/lib/power-socket.libsonnet';
 local vehicles = import 'packages/mods/skelly.ground-vehicles/vehicles.libsonnet';
 local steel = '#6f777b';
 local timber = '#8a6a48';
@@ -136,6 +137,10 @@ breach.breaking(shape.colliding({
       name: 'Saw bench',
       size: [4, 2, 2],
       color: timber,
+      // The blade's motor is the station, so it serves only the recipes that name it (`saw-bench.jsonnet`).
+      workstation: { id: 'saw_bench', qualities: {}, workFactorBonus: 0 },
+      // The inlet is on the motor casing's face.
+      power: { device: 'saw_bench', fuelLitres: 0, enabled: true, sockets: [socket.mount([2, 0.9, 0.4], '-z')] },
       shape: [
         { position: [x, 0, z], size: [0.2, 1.6, 0.2] }
         for x in [0.1, 3.7]
