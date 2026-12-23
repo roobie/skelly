@@ -514,24 +514,70 @@ export class PowerNetwork {
     return consumer.enabled && this.available(consumer.id) && this.remainingWork(consumer.id) !== 0;
   }
 
+  /**
+   * Whether a consumer would be served if it asked now. Equal priorities go by identity, so it answers no where asking
+   * would take the place of one that is served.
+   */
+  wouldServe(id: string): boolean {
+    const asked = this.device(id);
+    if (!(asked.spec.kind === 'consumer' && asked.enabled && this.available(id))) {
+      return false;
+    }
+    const devices = this.graph.components
+      .find((members) => members.includes(id))!
+      .map((member) => this.device(member))
+      .sort(priorityOrder);
+    const { phase } = this.solar();
+    const supply = devices.reduce((sum, device) => sum + production(device, phase, this.available), 0);
+    const { served } = this.admission(
+      devices,
+      storesOf(devices, this.available),
+      supply,
+      (consumer) => consumer === asked || this.requesting(consumer),
+    );
+    return (
+      served.has(asked) &&
+      devices.every((other) => !(other.powered && this.requesting(other)) || served.has(other))
+    );
+  }
+
+  /** The admission rule: which asking consumers are served, in order, by the supply and then by storage. */
+  private admission(
+    devices: readonly Device[],
+    stores: readonly Store[],
+    supply: number,
+    asks: (consumer: Device) => boolean,
+  ): { readonly served: ReadonlySet<Device>; readonly remaining: number } {
+    let remaining = supply;
+    const served = new Set<Device>();
+    for (const consumer of devices) {
+      if (consumer.spec.kind !== 'consumer' || !asks(consumer)) {
+        continue;
+      }
+      const { demand } = consumer.spec;
+      if (demand <= remaining || this.storageAllowed(consumer, stores)) {
+        remaining -= demand;
+        served.add(consumer);
+      }
+    }
+    return { served, remaining };
+  }
+
   private admit(
     devices: readonly Device[],
     stores: readonly Store[],
     supply: number,
     changes: PowerTransition[],
   ): number {
-    let remaining = supply;
+    const { served, remaining } = this.admission(devices, stores, supply, (consumer) => this.requesting(consumer));
     for (const consumer of devices) {
       if (consumer.spec.kind !== 'consumer') {
         continue;
       }
-      const { demand } = consumer.spec;
-      const requests = this.requesting(consumer);
-      const powered = requests && (demand <= remaining || this.storageAllowed(consumer, stores));
+      const powered = served.has(consumer);
       if (powered) {
-        remaining -= demand;
         consumer.restartBlocked = false;
-      } else if (requests) {
+      } else if (this.requesting(consumer)) {
         consumer.restartBlocked = true;
       }
       if (powered !== consumer.powered) {
