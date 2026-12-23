@@ -10,7 +10,7 @@ const size: Vec3 = [25, 5, 18];
 const palette: Record<string, unknown> = {
   '=': 'concrete',
   '.': 'air',
-  E: { furniture: 'fence_energiser', facing: 's', fixed: true },
+  E: { furniture: 'fence_energiser', facing: 's' },
   P: { furniture: 'fence_panel' },
   G: { furniture: 'fence_gate', fixed: true },
   // Turned along the east side; the loose one is the spare.

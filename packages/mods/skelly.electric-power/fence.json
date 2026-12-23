@@ -239,7 +239,7 @@
       "color": "#6f767a",
       "fence": true,
       "id": "fence_energiser",
-      "massKg": 9,
+      "massKg": 28,
       "material": "steel",
       "moveSounds": {
         "drag": "furniture_drag",

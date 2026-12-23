@@ -107,7 +107,8 @@ export default {
       size: [1, 3, 1],
       color: post,
       material: 'steel',
-      massKg: 9,
+      // As heavy as a panel: a blow that shoved it out of the run would leave the whole fence dead.
+      massKg: 28,
       breach: { durability: 60, minimumStrength: 1.5 },
       fence: true,
       upright: true,

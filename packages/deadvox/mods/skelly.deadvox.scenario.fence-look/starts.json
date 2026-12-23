@@ -371,7 +371,6 @@
         },
         "E": {
           "facing": "s",
-          "fixed": true,
           "furniture": "fence_energiser"
         },
         "G": {
