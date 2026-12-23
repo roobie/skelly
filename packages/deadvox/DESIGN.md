@@ -3984,7 +3984,7 @@ interest without visible prey is less urgent; nothing means it never bashes.
 Members gathering on another member's chase, horde release, a group drawn by a light
 it sees and lone investigation all attend to a place, so they bash intermittently. A source that provokes an
 attack is prey in this sense while it sounds, so the group strikes it at the prey interval (`docs/holdout.md`,
-"Waves and height"). This is one rule, and each
+"Waves and attention"). This is one rule, and each
 mode's interval is a content field, so changing one needs no mechanism change. See
 `mods/skelly.deadvox.actors/enemies.jsonnet`, `agent`; and
 `packages/engine/src/core/agent.ts`, `AgentController.bashObstacle`.
