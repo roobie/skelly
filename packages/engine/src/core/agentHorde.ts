@@ -32,10 +32,10 @@ export interface HordeApproach {
   stalledSimSeconds: number;
   resistedSimSeconds: number;
 }
-/** A world source the horde got used to, and when it was last present, so one absent long enough is forgotten. */
+/** A world source the horde got used to, and the run of it, so one that stops is new when it starts again. */
 export interface HordeHabituation {
   source: string;
-  presentAt: number;
+  start: number;
 }
 export const HORDE_MODES = ['stray', 'roam', 'noise', 'light', 'release'] as const;
 export interface HordeState {
@@ -73,7 +73,7 @@ const validFollowed = (horde: HordeState): boolean =>
       horde.approach.resistedSimSeconds >= 0;
 const validHabituated = (habituated: readonly HordeHabituation[]): boolean =>
   Array.isArray(habituated) &&
-  habituated.every(({ source, presentAt }) => source.length > 0 && Number.isFinite(presentAt)) &&
+  habituated.every(({ source, start }) => source.length > 0 && Number.isSafeInteger(start) && start >= 0) &&
   new Set(habituated.map(({ source }) => source)).size === habituated.length;
 export const validHordeSnapshotState = (
   horde: HordeState,
@@ -157,21 +157,6 @@ const settle = (horde: Omit<HordeState, 'rng'>, night: boolean): void => {
   horde.approach = undefined;
   horde.mode = night ? 'roam' : 'stray';
   horde.roamTimer = 0;
-};
-
-/** Habituation fades once its source has been absent long enough, so restarting it can catch attention again. */
-const forgetAbsent = (
-  horde: Omit<HordeState, 'rng'>,
-  present: readonly Pick<ContinuousSound, 'key'>[],
-  time: number,
-  coolOffSimSeconds: number,
-): void => {
-  for (const habituation of horde.habituated) {
-    if (present.some(({ key }) => key === habituation.source)) {
-      habituation.presentAt = time;
-    }
-  }
-  horde.habituated = horde.habituated.filter(({ presentAt }) => time - presentAt < coolOffSimSeconds);
 };
 
 /** Equal-certainty sources cannot keep diverting a commitment; an exact re-observation can refine its own target. */
@@ -314,9 +299,32 @@ export class AgentHorde {
     );
   }
 
-  hordeTarget(actor: Actor): Vec3 | undefined {
+  /**
+   * The sounding source a horde is attacking: the one it follows, heard near, that content says provokes an attack.
+   * Derived from what is saved and what sounds now, so falling silent ends it and loading resumes it.
+   */
+  private attacked(horde: Omit<HordeState, 'rng'>, sounds: PlayerSense['soundSources']): ContinuousSound | undefined {
+    const { followed, mode } = horde;
+    if (mode !== 'noise' || followed?.tier !== 'near' || this.chasing(horde.id)) {
+      return undefined;
+    }
+    return sounds?.find(({ key, attack }) => attack && key === followed.source);
+  }
+
+  /** The source a member's horde is attacking. */
+  attackedBy(actor: Actor, sounds: PlayerSense['soundSources']): ContinuousSound | undefined {
+    const horde = actor.agent?.hordeId === undefined ? undefined : this.hordes.get(actor.agent.hordeId)?.state;
+    return horde && this.attacked(horde, sounds);
+  }
+
+  /** Where a member heads with its horde: its place in the formation, or the source itself while the horde attacks it. */
+  hordeTarget(actor: Actor, sounds?: PlayerSense['soundSources']): Vec3 | undefined {
     if (!actor.agent || actor.agent.hordeId === undefined || actor.agent.hordeOffset === undefined) {
       return undefined;
+    }
+    const attacked = this.attackedBy(actor, sounds);
+    if (attacked) {
+      return copy(attacked.pos);
     }
     const horde = this.hordes.get(actor.agent.hordeId)?.state;
     return horde
@@ -373,16 +381,20 @@ export class AgentHorde {
     center,
     dt,
     agent,
+    attacking,
   }: {
     horde: Omit<HordeState, 'rng'>;
     center: Vec3;
     dt: number;
     agent: NonNullable<ActorDef['agent']>;
+    /** Being there does not end it: only giving up does, by stall or by blows that do no harm. */
+    attacking: boolean;
   }): boolean {
     const approach = horde.approach!;
     const metres = horizontalDistance(center, horde.target) * this.options.blockSize;
     const bash = this.bash(horde);
-    if (bash === 'unloaded') {
+    // Only the active tier strikes, so a group waiting at what it attacks has not found it out of reach.
+    if (bash === 'unloaded' || (attacking && metres <= HORDE_ARRIVAL_METRES && !this.active(horde))) {
       return false;
     }
     const progressed = metres < approach.closestMetres - agent.hordeArrivalProgressMetres;
@@ -401,9 +413,13 @@ export class AgentHorde {
     approach.stalledSimSeconds = progressed || held ? 0 : approach.stalledSimSeconds + dt;
     return (
       !held &&
-      ((metres <= agent.hordeArrivalRadiusMetres && metres <= HORDE_ARRIVAL_METRES) ||
+      ((!attacking && metres <= agent.hordeArrivalRadiusMetres && metres <= HORDE_ARRIVAL_METRES) ||
         approach.stalledSimSeconds >= agent.hordeArrivalStallSimSeconds)
     );
+  }
+
+  private active(horde: Omit<HordeState, 'rng'>): boolean {
+    return [...this.members(horde.id)].some(([, actor]) => actor.tier === 'active');
   }
 
   /** The pause between intermittent noise blows must not look like abandonment of the piece in the way. */
@@ -539,7 +555,10 @@ export class AgentHorde {
     const { blockSize } = this.options;
     // Carried light already exposes the player through sight; a group draws only to lights left in the world.
     const worldLights = (player.lightSources ?? []).filter(({ carried }) => !carried);
-    const sources = [...(player.soundSources ?? []), ...worldLights.map(({ pos }) => ({ key: lightKey(pos) }))];
+    const sources = [
+      ...(player.soundSources ?? []),
+      ...worldLights.map(({ pos, start = 0 }) => ({ key: lightKey(pos), start })),
+    ];
     for (const { state: horde, rng } of this.hordes.values()) {
       const center = this.hordeCenter(horde.id);
       const member = this.members(horde.id).next().value?.[1];
@@ -548,8 +567,10 @@ export class AgentHorde {
       }
       const def = member.type;
       const agent = def.agent!;
-      // What the horde got used to keeps fading or refreshing through a chase, which only holds where it heads.
-      forgetAbsent(horde, sources, time, agent.hordeHabituationCoolOffSimSeconds);
+      // A source is familiar only for the run the horde got used to: once it stops, even between two looks, it is new.
+      horde.habituated = horde.habituated.filter((used) =>
+        sources.some(({ key, start }) => key === used.source && start === used.start),
+      );
       const night = dayPhase !== 'day';
       if (horde.riledUntilSimSeconds !== undefined) {
         if (time < horde.riledUntilSimSeconds) {
@@ -590,7 +611,11 @@ export class AgentHorde {
         horde.attention = copy(noticed.target);
       }
       const arrived = reached(center, horde.target, blockSize);
-      if ((horde.mode === 'noise' || horde.mode === 'light') && this.arrivedAtSource({ horde, center, dt, agent })) {
+      const attacking = this.attacked(horde, player.soundSources) !== undefined;
+      if (
+        (horde.mode === 'noise' || horde.mode === 'light') &&
+        this.arrivedAtSource({ horde, center, dt, agent, attacking })
+      ) {
         const { tier, source } = horde.followed!;
         // Only a located source was found to hold nothing; a bearing waypoint must hear the source again.
         if (
@@ -599,7 +624,10 @@ export class AgentHorde {
           !source.startsWith(GLASS_SOURCE) &&
           !horde.habituated.some((used) => used.source === source)
         ) {
-          horde.habituated.push({ source, presentAt: time });
+          const present = sources.find(({ key }) => key === source);
+          if (present) {
+            horde.habituated.push({ source, start: present.start });
+          }
         }
         settle(horde, night);
       } else if (horde.mode === 'release' && arrived) {

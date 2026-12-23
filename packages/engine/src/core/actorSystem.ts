@@ -441,6 +441,8 @@ export interface ActorSystemOptions {
    * piece owner resolves it and makes its noise; the outcome when the obstacle took the blow.
    */
   bashObstacle?: (ahead: Body, blow: Blow, striker: Body) => ObstacleBlow | undefined;
+  /** One blow on the piece at a cell, which an actor attacks by name rather than as what stands in its way. */
+  strikePiece?: (cell: Vec3, blow: Blow, striker: Body) => ObstacleBlow | undefined;
   /**
    * Whether a bashable terrain cell or piece stands in the box moved the obstacle lookahead along an aim. A held-up
    * actor asks this before probing for a way past (#1957), so open air never starts a probe.

@@ -317,7 +317,7 @@ it.each([{ restored: false }, { restored: true }])(
     }
     expect(hordeMode()).not.toBe('noise');
     const center = system.horde.hordeCenter('pack')!;
-    player.soundSources = [{ key: 'radio', pos: [center[0] + 10, 1, center[2]], radiusMetres: 40 }];
+    player.soundSources = [{ key: 'radio', pos: [center[0] + 10, 1, center[2]], radiusMetres: 40, start: 1 }];
     tick();
     expect(hordeMode()).toBe('noise');
   },

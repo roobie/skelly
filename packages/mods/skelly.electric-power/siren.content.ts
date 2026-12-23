@@ -12,7 +12,7 @@ export default {
       color: '#81878b',
       material: 'steel',
       massKg: 16,
-      breach: { durability: 60, minimumStrength: 3.5 },
+      breach: { durability: 600, minimumStrength: 2 },
       moveSounds: { drag: 'furniture_drag', lift: 'furniture_scrape' },
       // The inlet is on the control box's face.
       power: { device: 'siren', fuelLitres: 0, enabled: false, sockets: [mountSocket([0.5, 1.12, 0.21], '-z')] },
@@ -37,7 +37,7 @@ export default {
       kind: 'consumer',
       priority: 1,
       demandWatts: 200,
-      hum: { sound: 'siren_wail', radiusMetres: 100 },
+      hum: { sound: 'siren_wail', radiusMetres: 100, provokesAttack: true },
     },
   ],
   recipes: [

@@ -22,9 +22,9 @@ import {
   unit,
   WalkingSpeedOwner,
 } from './actorMotion.ts';
-import type { PlayerSense } from './actorSense.ts';
+import type { ContinuousSound, PlayerSense } from './actorSense.ts';
 import { type Actor, type AgentMode, copy } from './actorState.ts';
-import type { ActorSystemOptions } from './actorSystem.ts';
+import type { ActorSystemOptions, ObstacleBlow } from './actorSystem.ts';
 import type { ActorTickScratch } from './actorTickScratch.ts';
 import type { AgentHorde } from './agentHorde.ts';
 import {
@@ -45,6 +45,22 @@ import { newNoises } from './noise.ts';
 import { type Body, CONTACT_SKIN, type PhysicsParams, stepBody } from './physics.ts';
 import type { SolidAt } from './raycast.ts';
 
+/** How far past its own box a body strikes a piece it attacks: less than any wall, so never through one. */
+const STRIKE_REACH_METRES = 0.25;
+
+const withinReach = (body: Body, { min, max }: NonNullable<ContinuousSound['attack']>, reach: number): boolean => {
+  const halfDepth = body.halfDepth ?? body.halfWidth;
+  const [x, y, z] = body.pos;
+  return (
+    x - body.halfWidth - reach < max[0] &&
+    x + body.halfWidth + reach > min[0] &&
+    z - halfDepth - reach < max[2] &&
+    z + halfDepth + reach > min[2] &&
+    y < max[1] &&
+    y + body.height > min[1]
+  );
+};
+
 export class AgentController {
   private readonly walking: WalkingSpeedOwner;
 
@@ -58,6 +74,7 @@ export class AgentController {
     | 'terrainFloor'
     | 'physics'
     | 'bashObstacle'
+    | 'strikePiece'
     | 'meleeClasses'
     | 'damageKinds'
     | 'bashableAhead'
@@ -360,7 +377,9 @@ export class AgentController {
     const liveLightWork =
       actor.agent!.activeLight !== undefined && (actor.agent!.mode === 'investigate' || actor.agent!.mode === 'search');
     const groupTarget =
-      sees || refreshSound || lightTarget || liveLightWork ? undefined : this.agentHorde.hordeTarget(actor);
+      sees || refreshSound || lightTarget || liveLightWork
+        ? undefined
+        : this.agentHorde.hordeTarget(actor, player.soundSources);
     const wanderHome = groupTarget && this.agentHorde.wanderHome(actor);
     if (wanderHome) {
       actor.agent!.home = wanderHome;
@@ -402,7 +421,8 @@ export class AgentController {
   checkInvestigationArrival(): void {
     const scratch = this.tickScratch;
     const { actor, pos } = scratch;
-    if (actor.agent!.mode !== 'investigate') {
+    // A member at what its group attacks keeps at it instead of searching around the spot.
+    if (actor.agent!.mode !== 'investigate' || this.agentHorde.attackedBy(actor, scratch.player.soundSources)) {
       return;
     }
     const target = actor.agent!.lastPerceived ?? actor.agent!.home;
@@ -782,7 +802,7 @@ export class AgentController {
     const scratch = this.tickScratch;
     const { actor, sees, wanderingAtTickStart, obstacleContact, wasObstacleContact, aimDirection, rng } = scratch;
     if (
-      !(sees || wanderingAtTickStart) &&
+      !(sees || wanderingAtTickStart || this.agentHorde.attackedBy(actor, scratch.player.soundSources)) &&
       obstacleContact &&
       !wasObstacleContact &&
       aimDirection &&
@@ -864,15 +884,18 @@ export class AgentController {
    */
   private bashObstacle(bodyAhead: (aim: Vec3) => Body): void {
     const scratch = this.tickScratch;
-    const { actor, type, obstacleContact, aimDirection } = scratch;
+    const { actor, type, obstacleContact, aimDirection, player } = scratch;
     const { bashObstacle, bashableAhead } = this.options;
     if (
-      !(bashObstacle && bashableAhead && obstacleContact && aimDirection) ||
       type.bashStrike === undefined ||
       (actor.agent!.mode !== 'chase' && actor.agent!.mode !== 'investigate') ||
       actor.attackWait > 0 ||
-      actor.attackWindup > 0
+      actor.attackWindup > 0 ||
+      this.strikeAttacked(this.agentHorde.attackedBy(actor, player.soundSources))
     ) {
+      return;
+    }
+    if (!(bashObstacle && bashableAhead && obstacleContact && aimDirection)) {
       return;
     }
     const interval = this.obstacleBashInterval(actor);
@@ -903,9 +926,38 @@ export class AgentController {
     }
     const strike = resolveBodyStrike(this.options, type.bashStrike, actor);
     const landed = bashObstacle(ahead, { strength: strike.impulse, kind: strike.kind }, actor.body);
-    if (!landed) {
-      return;
+    if (landed) {
+      this.commitBlow(landed, interval);
     }
+  }
+
+  /**
+   * A member within reach of what its group attacks strikes it, as urgently as it would prey. No way past is looked
+   * for, since the piece is the target and not something in the way. True when the blow landed.
+   */
+  private strikeAttacked(source: ContinuousSound | undefined): boolean {
+    const { actor, type, blockSize } = this.tickScratch;
+    const { strikePiece } = this.options;
+    const interval = type.agent!.obstacleBashIntervalSimSeconds.chase;
+    if (
+      !(source && strikePiece) ||
+      interval === null ||
+      (interval > 0 && actor.agent!.obstacleBashWait > 0) ||
+      !withinReach(actor.body, source.attack!, STRIKE_REACH_METRES / blockSize)
+    ) {
+      return false;
+    }
+    const strike = resolveBodyStrike(this.options, type.bashStrike!, actor);
+    const landed = strikePiece(source.attack!.min, { strength: strike.impulse, kind: strike.kind }, actor.body);
+    if (!landed) {
+      return false;
+    }
+    this.commitBlow(landed, interval);
+    return true;
+  }
+
+  private commitBlow(landed: ObstacleBlow, interval: number): void {
+    const { actor, type } = this.tickScratch;
     actor.agent!.bashResisted = landed.outcome === 'resisted' && !landed.shoved;
     actor.agent!.obstacleBashWait = interval;
     setActorAttackWait(actor, type.attack!.cooldownSimSeconds);
@@ -963,7 +1015,7 @@ export class AgentController {
     let target =
       actor.agent!.mode === 'hesitate' || calm
         ? undefined
-        : (this.agentHorde.hordeTarget(actor) ?? actor.agent!.lastPerceived);
+        : (this.agentHorde.hordeTarget(actor, player.soundSources) ?? actor.agent!.lastPerceived);
     scratch.sees = actor.agent!.mode === 'chase';
     if (scratch.sees) {
       target = player.pos;
