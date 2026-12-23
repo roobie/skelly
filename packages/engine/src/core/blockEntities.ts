@@ -1830,6 +1830,10 @@ export class BlockEntities {
     return entity !== undefined && !entity.window && this.blocks(entity);
   }
 
+  private stopsSight(entity: BlockEntity | undefined): boolean {
+    return this.nonWindowBlocks(entity) && !this.defOf(entity!).seeThrough;
+  }
+
   obstructs(x: number, y: number, z: number, _channel: 'sight' | 'light'): boolean {
     if (this.windowLightAt !== this.standing) {
       this.rebuildWindowLight();
@@ -1866,13 +1870,16 @@ export class BlockEntities {
     const entity = piece ?? doorway;
     // The covering piece owns the shape test even when the doorway behind it supplies the obstruction.
     return (
-      (this.nonWindowBlocks(piece) || this.nonWindowBlocks(doorway)) &&
+      (this.stopsSight(piece) || this.stopsSight(doorway)) &&
       entity !== undefined &&
       this.partAt(entity, x, y, z)
     );
   }
 
   lightBlockingBoxes(entity: BlockEntity): readonly BlockingBox[] {
+    if (this.defOf(entity).seeThrough) {
+      return [];
+    }
     if (!entity.window) {
       return this.blockingBoxes(entity);
     }
