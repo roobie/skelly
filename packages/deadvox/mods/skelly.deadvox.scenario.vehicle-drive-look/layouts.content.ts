@@ -1,0 +1,24 @@
+// The vehicle drive look's fixture site: one petrol hatchback on open ground, the tester at its driver's door.
+const ground = 20.5;
+const top = ground + 0.5;
+
+export default {
+  layouts: [
+    {
+      id: 'vehicleDriveLook',
+      demo: true,
+      lootContext: { usage: [], tier: 'Tier1' },
+      bounds: { x0: -100, z0: -100, x1: 100, z1: 100 },
+      ground,
+      terrain: [],
+      buildings: [],
+      tracks: [],
+      woodlands: [],
+      // Facing north puts the nose along world +x, with the whole site ahead of it to turn in.
+      vehicles: [{ blueprint: 'hatchback', placementKey: 'vehicleDriveLook.car', position: [0, top, 0], facing: 'n' }],
+      actors: [],
+      // Beside the driver's door, clear of its swing, facing it: a car facing north has its driver's side towards +z.
+      player: { position: [0, top, 2.25], bearing: 0 },
+    },
+  ],
+};
