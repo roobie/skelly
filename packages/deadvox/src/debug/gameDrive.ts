@@ -54,22 +54,23 @@ export function createGameDrive(hooks: DebugHooks): GameDrive {
     },
   });
 
+  const keysHeld = (): DriveKeys => {
+    const held = (action: string) => hooks.keyboard.held(action);
+    return {
+      throttle: held(DRIVE_KEYS.throttle),
+      brake: held(DRIVE_KEYS.brake),
+      left: held(DRIVE_KEYS.left),
+      right: held(DRIVE_KEYS.right),
+      starter: held(DRIVE_KEYS.starter),
+    };
+  };
+
   return {
     get carContext() {
       return carContext();
     },
     get driveKeys() {
-      if (carContext() !== 'driving') {
-        return;
-      }
-      const held = (action: string) => hooks.keyboard.held(action);
-      return {
-        throttle: held(DRIVE_KEYS.throttle),
-        brake: held(DRIVE_KEYS.brake),
-        left: held(DRIVE_KEYS.left),
-        right: held(DRIVE_KEYS.right),
-        starter: held(DRIVE_KEYS.starter),
-      };
+      return carContext() === 'driving' ? keysHeld() : undefined;
     },
     takeNearestCar() {
       const [px, , pz] = hooks.body.pos;
