@@ -14,6 +14,7 @@ export const obstacleScene = (registry: Registry, blueprint = 'saloon') => {
   const { inventory } = createRuntime(undefined, false, undefined, { registry });
   const park = (of: string, origin: Vec3): number =>
     inventory.registerVehicle({ placementKey: `obstacle.${of}.${origin.join()}`, blueprint: of, origin, facing: 'n' });
+  let left = 0;
   const carOf = (id: number): ParkedCar => {
     const vehicle = inventory.vehicles.get(id)!;
     return {
@@ -48,7 +49,8 @@ export const obstacleScene = (registry: Registry, blueprint = 'saloon') => {
     },
     /** A second build left at rest at `pose`, standing or, when `passable`, not yet. */
     leave: (of: string, pose: BodyPose, { passable = false } = {}): number => {
-      const id = park(of, [0, FLOOR, 40]);
+      left += 1;
+      const id = park(of, [0, FLOOR, 40 * left]);
       const carried = carriedPose(parkedPlacementOf(inventory.vehicles.get(id)!, scale.blockSize), pose);
       inventory.vehicles.carry(id, { pose: carried, moving: false });
       if (!passable) {
