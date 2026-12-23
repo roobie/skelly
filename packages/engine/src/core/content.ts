@@ -1849,6 +1849,9 @@ const checkFurniturePower = (registry: Registry, furniture: FurnitureDef, report
   if (power.light && device?.kind !== 'consumer') {
     report('furniture', furniture.id, '.power.light', 'a light must be a consumer');
   }
+  if (device?.kind === 'consumer' && device.shock && !furniture.fence) {
+    report('furniture', furniture.id, '.power.device', `"${device.id}" shocks only from a piece marked fence`);
+  }
 };
 
 const checkBoardingRecovery = (registry: Registry, qualities: ReadonlySet<string>, report: Report) => {
@@ -1861,6 +1864,12 @@ const checkBoardingRecovery = (registry: Registry, qualities: ReadonlySet<string
         report,
       );
     }
+  }
+};
+
+const checkSeeThroughDoor = ({ id, seeThrough, door, shape }: FurnitureDef, report: Report) => {
+  if (seeThrough && door && !shape && !door.detail) {
+    report('furniture', id, '.shape', 'a see-through door draws only its shape or door detail');
   }
 };
 
@@ -1886,6 +1895,7 @@ const checkFurniture = (registry: Registry, report: Report) => {
     checkSearchNoise(registry, furniture, report);
     checkMaterial(registry, furniture, report);
     checkDoorForcing(registry, furniture, report);
+    checkSeeThroughDoor(furniture, report);
     if (furniture.window) {
       const shards = registry.items.get(furniture.window.shards.item);
       if (shards?.groundHazard !== 'sharp') {

@@ -1,6 +1,8 @@
 import type { Vec3 } from '@skelly/engine/world';
 import { expect, it } from 'vitest';
+import { baseContentSources } from './baseContentFiles.ts';
 import { overlayContent } from './baseRegistry.ts';
+import { buildFixtureRegistry } from './economyFixtures.ts';
 import { FISTS_MELEE } from './fixtures/unarmed.ts';
 import { breaker, devices, fixture, generator, registry } from './powerCableFixture.ts';
 
@@ -135,4 +137,31 @@ it('hurts a zombie bashing a live panel, and not once the breaker is open, with 
   expect(nextBash()).toEqual({ hurt: false, zapped: false });
   expect(session.powerControl(placed(breaker).uid, true)).toBeUndefined();
   expect(nextBash()).toEqual({ hurt: true, zapped: true });
+});
+
+it('reports a shocking device on a piece that is not marked fence', () => {
+  const unmarked = piece('bare_energiser', {
+    fence: undefined,
+    power: { device: 'fixture_energiser', fuelLitres: 0, enabled: true },
+  });
+  const { issues } = buildFixtureRegistry([
+    ...baseContentSources(),
+    {
+      source: 'bare-energiser-fixture',
+      data: {
+        powerDevices: [
+          {
+            id: 'fixture_energiser',
+            kind: 'consumer',
+            priority: 1,
+            demandWatts: 1,
+            shock: { damage: 5, kind: 'heat', sound: ZAP },
+          },
+        ],
+        furniture: [unmarked],
+      },
+    },
+  ]);
+
+  expect(issues.map(({ message }) => message)).toContain('"fixture_energiser" shocks only from a piece marked fence');
 });

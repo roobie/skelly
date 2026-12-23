@@ -72,3 +72,18 @@ it('stops sight and light at a see-through door while boards close it', () => {
   expect(pieces.unboard(entity, 'bar_boards')).toBe(true);
   expect(hides()).toEqual([false, false, false]);
 });
+
+it('reports a see-through door with nothing to draw it by', () => {
+  const { issues } = buildFixtureRegistry([
+    {
+      source: 'blank-gate-fixture',
+      data: {
+        furnitureMaterials: [{ ...fixtureMaterials()[0], id: 'bars_fixture' }],
+        sounds: fixtureSounds(),
+        furniture: [piece('blank_gate', { seeThrough: true, door })],
+      },
+    },
+  ]);
+
+  expect(issues.map(({ message }) => message)).toContain('a see-through door draws only its shape or door detail');
+});
