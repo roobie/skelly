@@ -212,30 +212,35 @@ export const createRapierPort = ({
   const activate = (build: MovingBuild, pose: BodyPose): void => {
     release();
     const world = newWorld();
-    const body = world.createRigidBody(carBodyDesc(api, build.car, pose).setCcdEnabled(true).setCanSleep(false));
-    const envelopes = envelopesOf(registry, build.vehicle, build.car);
-    const colliders = envelopes.map(({ fittingId, slot, part, points }) => {
-      const desc = api.ColliderDesc.convexHull(Float64Array.from(points.flat()));
-      if (!desc) {
-        throw new Error(`Vehicle ${build.vehicleId} ${fittingId}/${slot ?? ''}/${part} has a flat shape`);
-      }
-      return world.createCollider(desc.setDensity(0).setCollisionGroups(CAR_GROUPS), body).handle;
-    });
-    const context = contextOf(world, body, build);
-    active = {
-      build,
-      envelopes,
-      context,
-      world,
-      body,
-      colliders,
-      contact: contactOf(context),
-      terrain: new TerrainColliders(api, world, source),
-      saved: undefined,
-      edits: [],
-      unwatch: NOT_WATCHING,
-      bearing: false,
-    };
+    try {
+      const body = world.createRigidBody(carBodyDesc(api, build.car, pose).setCcdEnabled(true).setCanSleep(false));
+      const envelopes = envelopesOf(registry, build.vehicle, build.car);
+      const colliders = envelopes.map(({ fittingId, slot, part, points }) => {
+        const desc = api.ColliderDesc.convexHull(Float64Array.from(points.flat()));
+        if (!desc) {
+          throw new Error(`Vehicle ${build.vehicleId} ${fittingId}/${slot ?? ''}/${part} has a flat shape`);
+        }
+        return world.createCollider(desc.setDensity(0).setCollisionGroups(CAR_GROUPS), body).handle;
+      });
+      const context = contextOf(world, body, build);
+      active = {
+        build,
+        envelopes,
+        context,
+        world,
+        body,
+        colliders,
+        contact: contactOf(context),
+        terrain: new TerrainColliders(api, world, source),
+        saved: undefined,
+        edits: [],
+        unwatch: NOT_WATCHING,
+        bearing: false,
+      };
+    } catch (error) {
+      world.free();
+      throw error;
+    }
   };
 
   /** The saved pieces as they are now: those an edit since the restore reads are stale too. */

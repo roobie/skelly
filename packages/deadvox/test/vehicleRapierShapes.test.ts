@@ -7,13 +7,24 @@ import type { MotionStep, VehicleEnvelope } from '@skelly/engine/vehicles';
 import { Quaternion, Vector3 } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { STEP_SECONDS } from '../src/vehicleMotion/contactModel.ts';
-import { driveSpikeRegistry, GROUND_BLOCK, HARD, type ParkedCar, parkedCars, sourceOf } from './driveSpikeSupport.ts';
+import { createRapierPort } from '../src/vehicleMotion/rapierPort.ts';
+import {
+  api,
+  driveSpikeRegistry,
+  GRAVITY,
+  GROUND_BLOCK,
+  HARD,
+  type ParkedCar,
+  parkedCars,
+  sourceOf,
+} from './driveSpikeSupport.ts';
 import { sweepGroup } from './sweeps.ts';
 import {
   againstWall,
   buildCar,
   type Driven,
   driveCar,
+  flat,
   furthest,
   loadSolver,
   movedSpeed,
@@ -66,6 +77,33 @@ const easedOut = (car: ParkedCar) => {
   driven.port.release();
   return { peak, past, moved: last.pose.position.x - pose.position.x };
 };
+
+const FLAT_SHAPE = /flat shape/;
+
+describe('a build the solver cannot shape', () => {
+  it('is refused, keeping no world of it', () => {
+    let made = 0;
+    let freed = 0;
+    class World extends api.World {
+      constructor(gravity: { x: number; y: number; z: number }) {
+        super(gravity);
+        made += 1;
+      }
+      override free(): void {
+        freed += 1;
+        super.free();
+      }
+    }
+    const ColliderDesc = Object.assign(Object.create(api.ColliderDesc), { convexHull: () => null });
+    const source = flat();
+    // biome-ignore lint/style/useNamingConvention: these stand in for classes under Rapier's own names.
+    const counted = { ...api, World, ColliderDesc };
+    const port = createRapierPort({ api: counted, registry, source, gravity: GRAVITY });
+    expect(() => driveCar(wheeled()[0]!, source, { registry, port })).toThrow(FLAT_SHAPE);
+    expect([made, freed]).toEqual([1, 1]);
+    expect(port.world()).toBeUndefined();
+  });
+});
 
 describe('an overlapped car', () => {
   it('is eased out of a wall built into it while it moves', () => {
