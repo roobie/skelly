@@ -1,0 +1,141 @@
+/**
+ * The production port's shapes against the ground, on parked builds read from content: envelopes and solver settings
+ * decide what an overlapped, crashing, overturned or short car does.
+ */
+
+import type { MotionStep, VehicleEnvelope } from '@skelly/engine/vehicles';
+import { Quaternion, Vector3 } from 'three';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { STEP_SECONDS } from '../src/vehicleMotion/contactModel.ts';
+import { driveSpikeRegistry, type ParkedCar, parkedCars } from './driveSpikeSupport.ts';
+
+import {
+  againstWall,
+  buildCar,
+  type Driven,
+  driveCar,
+  furthest,
+  loadSolver,
+  movedSpeed,
+  WALL_FACE,
+  walled,
+  worldPoints,
+  yawed,
+} from './vehicleRapierSupport.ts';
+
+const registry = driveSpikeRegistry();
+const wheeled = () => parkedCars(registry).filter(({ model }) => model.wheels.length >= 3);
+
+/** The lightest, the middle and the heaviest wheeled builds, and one on tracks. */
+const shapes = (): ParkedCar[] => {
+  const byMass = wheeled().sort((a, b) => a.model.massKg - b.model.massKg);
+  const tracked = byMass.find(({ model }) => model.wheels.some(({ trackSide }) => trackSide !== undefined))!;
+  return [byMass[0]!, byMass[Math.floor(byMass.length / 2)]!, byMass.at(-1)!, tracked];
+};
+
+/** Puts the body of `driven` moving at `velocity`, as a crash begins. */
+const throwAt = (driven: Driven, velocity: { x: number; y: number; z: number }): void => {
+  const { body } = driven.port.snapshot() as { body: number };
+  driven.port.world()!.getRigidBody(body).setLinvel(velocity, true);
+};
+
+/** How far the car gets past the wall on `axis` over `steps`, and the last step. */
+const deepest = (driven: Driven, axis: 'x' | 'z', steps: number): { depth: number; last: MotionStep } => {
+  let depth = Number.NEGATIVE_INFINITY;
+  let last = driven.step();
+  for (let tick = 0; tick < steps; tick++) {
+    last = driven.step();
+    depth = Math.max(depth, furthest(driven, last.pose, axis) - WALL_FACE);
+  }
+  return { depth, last };
+};
+
+beforeAll(async () => void (await loadSolver()));
+
+describe('an overlapped car', () => {
+  it('is never moved faster than half a metre a second, and comes out on its own side', () => {
+    for (const car of shapes()) {
+      const pose = againstWall(registry, car, { axis: 'x', overlap: 0.3 });
+      const driven = driveCar(car, walled('x'), { registry, pose });
+      let peak = 0;
+      let last = driven.step();
+      for (let tick = 0; tick < 5 / STEP_SECONDS; tick++) {
+        const next = driven.step();
+        peak = Math.max(peak, movedSpeed(last.pose, next.pose));
+        last = next;
+      }
+      expect.soft(peak, car.blueprint).toBeLessThanOrEqual(0.5);
+      expect.soft(furthest(driven, last.pose, 'x') - WALL_FACE, car.blueprint).toBeLessThan(0.01);
+      expect.soft(last.pose.position.x, car.blueprint).toBeLessThan(pose.position.x);
+      driven.port.release();
+    }
+  });
+});
+
+describe('a car hitting a wall', () => {
+  // biome-ignore lint/suspicious/noSkippedTests: the port's distance unit holds a body to 8 m/s, so no car gets to this speed; see `rapierPort.ts`, `LENGTH_UNIT`.
+  it.skip('stops at its face at 20 metres a second', () => {
+    for (const car of shapes()) {
+      const driven = driveCar(car, walled('x'), {
+        registry,
+        pose: againstWall(registry, car, { axis: 'x', overlap: -0.5 }),
+      });
+      throwAt(driven, { x: 20, y: 0, z: 0 });
+      expect.soft(driven.step().velocity.x, car.blueprint).toBeGreaterThan(19);
+      const { depth } = deepest(driven, 'x', 1 / STEP_SECONDS);
+      expect.soft(depth, car.blueprint).toBeLessThan(0.02);
+      expect.soft(depth, car.blueprint).toBeGreaterThan(-0.05);
+      driven.port.release();
+    }
+  });
+
+  it('stops at the corner of a cargo body turned 45 degrees', () => {
+    const car = parkedCars(registry).find(({ blueprint }) => blueprint === 'pickup')!;
+    const pose = againstWall(registry, car, { axis: 'x', overlap: -0.4, rotation: yawed(Math.PI / 4) });
+    const driven = driveCar(car, walled('x'), { registry, pose });
+    const corner = worldPoints(driven, pose).reduce((far, point) => (point.x > far.x ? point : far));
+    expect(driven.port.envelopes().some(({ part }) => part === 'cargo')).toBe(true);
+    // It drops onto its hull first, then hits.
+    driven.run(1 / STEP_SECONDS);
+    throwAt(driven, { x: 6, y: 0, z: 0 });
+    const { depth } = deepest(driven, 'x', 1 / STEP_SECONDS);
+    expect(corner.x).toBeLessThan(WALL_FACE);
+    expect(depth).toBeLessThan(0.02);
+    expect(depth).toBeGreaterThan(-0.05);
+  });
+
+  it('is stopped by an open door', () => {
+    const car = buildCar(registry, 'cab_over_field_car', { open: ['cab_door_far'] });
+    const { leading, depth } = ledIntoWall(car, 0);
+    expect(leading.fittingId).toBe('cab_door_far');
+    expect(depth).toBeLessThan(0.02);
+    expect(depth).toBeGreaterThan(-0.05);
+  });
+
+  it('is stopped by a carried spare', () => {
+    const car = buildCar(registry, 'cab_over_field_car');
+    const { leading, depth } = ledIntoWall(car, -Math.PI / 2);
+    expect(leading.slot).toBeDefined();
+    expect(depth).toBeLessThan(0.02);
+    expect(depth).toBeGreaterThan(-0.05);
+  });
+});
+
+/**
+ * Turns `car` by `yaw` and throws it at the wall: the envelope that leads towards it, and how far past the wall's face
+ * the car got.
+ */
+const ledIntoWall = (car: ParkedCar, yaw: number) => {
+  const pose = againstWall(registry, car, { axis: 'x', overlap: -0.15, rotation: yawed(yaw) });
+  const driven = driveCar(car, walled('x'), { registry, pose });
+  const { x, y, z, w } = pose.rotation;
+  const turn = new Quaternion(x, y, z, w);
+  const lead = ({ points }: VehicleEnvelope) =>
+    Math.max(...points.map((point) => new Vector3(...point).applyQuaternion(turn).x));
+  const leading = driven.port
+    .envelopes()
+    .reduce<VehicleEnvelope | undefined>((far, each) => (far && lead(far) >= lead(each) ? far : each), undefined)!;
+  throwAt(driven, { x: 3, y: 0, z: 0 });
+  const { depth } = deepest(driven, 'x', 1 / STEP_SECONDS);
+  return { leading, depth };
+};

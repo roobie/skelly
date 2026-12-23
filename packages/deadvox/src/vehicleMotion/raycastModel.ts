@@ -36,6 +36,7 @@ import {
   wheelStep,
 } from '@skelly/engine/vehicles';
 import { MathUtils, Quaternion, Vector3 } from 'three';
+import { SUSPENSION_GROUPS } from './collisionGroups.ts';
 import { type ContactContext, type ContactModel, MAX_STEER_RADIANS, stateOfModel } from './contactModel.ts';
 import { LEFT, UP } from './frameAxes.ts';
 
@@ -166,7 +167,8 @@ interface BodyFrame {
  * stands on where the cylinder's sweep cannot: past a wall beside the wheel, which is not ground, and through a seam
  * the sweep slipped into.
  */
-export const createRaycastModel = ({ api, world, body, car, gravity, powertrain }: ContactContext): ContactModel => {
+export const createRaycastModel = (context: ContactContext): ContactModel => {
+  const { api, world, body, car, gravity } = context;
   const shares = restingLoadShares(car.wheels, car.centreOfMass);
   const resistance = resistanceOf(car, gravity);
   const coupled =
@@ -243,6 +245,8 @@ export const createRaycastModel = ({ api, world, body, car, gravity, powertrain 
   const spinRates = car.wheels.map(() => 0);
   /** How far each wheel has turned, as it is drawn. */
   const spins = car.wheels.map(() => 0);
+  /** Whether the last step's wheels held the car up. */
+  let bearing = false;
   const touching = car.wheels.map(() => false);
   const loads = car.wheels.map(() => 0);
   /** How far each tyre slipped on the last step, as `WheelPose.slip` states it; a wheel off the ground slips on nothing. */
@@ -313,7 +317,7 @@ export const createRaycastModel = ({ api, world, body, car, gravity, powertrain 
       reach + rest + droop[index]!,
       true,
       undefined,
-      undefined,
+      SUSPENSION_GROUPS,
       undefined,
       body,
     );
@@ -345,7 +349,7 @@ export const createRaycastModel = ({ api, world, body, car, gravity, powertrain 
       reach + rest + droop[index]! + radius,
       true,
       undefined,
-      undefined,
+      SUSPENSION_GROUPS,
       undefined,
       body,
     );
@@ -671,7 +675,7 @@ export const createRaycastModel = ({ api, world, body, car, gravity, powertrain 
 
   return {
     step(input: DriveInput) {
-      passCommands(powertrain, input, () => spinRates);
+      passCommands(context.powertrain, input, () => spinRates);
       const frame = frameOf();
       // An impulse applied to a body that slept while parked does not wake it.
       if (!idle(input)) {
@@ -702,6 +706,10 @@ export const createRaycastModel = ({ api, world, body, car, gravity, powertrain 
         compressing[contact.index] = -extendingAt(frame, contact);
       }
       const pressings = contacts.map((contact) => suspend(frame, contact, hung[contact.index]!.press));
+      // A loaded wheel on ground that pushes more up than sideways holds the car up; a wall beside a falling car does not.
+      bearing = contacts.some(
+        ({ normal }, at) => pressings[at]! > 0 && normal.y > Math.sqrt(normal.x * normal.x + normal.z * normal.z),
+      );
       contacts.forEach((contact, at) => {
         pushOff(contact, pressings[at]!);
       });
@@ -724,7 +732,7 @@ export const createRaycastModel = ({ api, world, body, car, gravity, powertrain 
       const motions = contacts.map((contact) => motionAt(frame, contact));
       creepOver(frame, contacts);
       const slides = contacts.map((contact, at) => slideOf(frame, contact, motions[at]!, pressings[at]!));
-      const { demand, weights } = driveRequest(car, input, powertrain?.astern ?? false);
+      const { demand, weights } = driveRequest(car, input, context.powertrain?.astern ?? false);
       const isGrounded = (index: number) => contacts.some((contact) => contact.index === index);
       // A wheel the belt holds is on the ground as far as the gearbox is concerned: the belt is.
       const onBelt = (index: number) => beltHeld(trackSides, index, isGrounded);
@@ -739,7 +747,7 @@ export const createRaycastModel = ({ api, world, body, car, gravity, powertrain 
       });
       const turned = answerUnder(input, grounds);
       const dealt = (driven: readonly number[]) => (coupled ? coupled(driven, turned) : driven);
-      reading = powertrain?.step(demand, {
+      reading = context.powertrain?.step(demand, {
         speeds: spinRates,
         weights,
         answer: (driven) => dealt(driven).map((drive, index) => turned(index, drive)),
@@ -760,8 +768,9 @@ export const createRaycastModel = ({ api, world, body, car, gravity, powertrain 
         slips[contact.index] = slipLeft(frame, contact, motions[at]!.across);
       });
     },
-    driveReading: () => readingNow(powertrain, reading),
-    roadSpeed: () => powertrain?.roadSpeed(spinRates, radii),
+    bearing: () => bearing,
+    driveReading: () => readingNow(context.powertrain, reading),
+    roadSpeed: () => context.powertrain?.roadSpeed(spinRates, radii),
     state(): RaycastState {
       return {
         model: 'raycast',

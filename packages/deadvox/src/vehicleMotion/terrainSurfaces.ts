@@ -8,6 +8,7 @@ import {
 } from '@skelly/engine/world';
 
 import type { RapierApi } from '../core/rapier.ts';
+import { TERRAIN_GROUPS } from './collisionGroups.ts';
 
 /** A box of blocks: `min` inclusive, `max` exclusive. */
 export interface BlockWindow {
@@ -126,11 +127,7 @@ const exposedCells = (source: TerrainSource, box: BlockWindow) => {
       }
     }
   }
-  const reads: BlockWindow = {
-    min: [x0 - 1, y0 - 1, z0 - 1],
-    max: [box.max[0] + 1, box.max[1] + 1, box.max[2] + 1],
-  };
-  return { cells: Int32Array.from(cells), reads, topped: toppedRows(grid, box) };
+  return { cells: Int32Array.from(cells), topped: toppedRows(grid, box) };
 };
 
 /** The first and past-the-last rows of `box` holding a solid cell of `grid` under one that is not solid. */
@@ -161,6 +158,15 @@ const toppedRows = (
 const NO_HARD_CELLS = (): boolean => false;
 
 /**
+ * Every block the patch of `box` is built from: its own cells and their neighbours, and the columns within reach of a
+ * slope on them.
+ */
+export const readsOf = ({ min, max }: BlockWindow): BlockWindow => ({
+  min: [min[0] - MESH_REACH, min[1] - 1, min[2] - MESH_REACH],
+  max: [max[0] + MESH_REACH, max[1] + RAMP_READ_ABOVE_BLOCKS, max[2] + MESH_REACH],
+});
+
+/**
  * The ground of `box`: its voxel cells plus the slopes of the game's own ramp surface over them, so the car drives the
  * surface the game draws and walks; see `packages/engine/src/core/rampSurface.ts`, `rampField`. Each slope reads the
  * columns within `MESH_REACH` of its cell, which therefore count as inside what the patch was built from. The field
@@ -168,7 +174,7 @@ const NO_HARD_CELLS = (): boolean => false;
  * on, so a buried or open-air piece costs no more than its voxels.
  */
 export const patchOf = (source: TerrainSource, box: BlockWindow): TerrainPatch => {
-  const { cells, reads, topped } = exposedCells(source, box);
+  const { cells, topped } = exposedCells(source, box);
   const read = { blocks: source.blocks, blockAt: source.blockAt, hard: NO_HARD_CELLS };
   const field =
     topped && rampField(read, { min: [box.min[0], topped[0], box.min[2]], max: [box.max[0], topped[1], box.max[2]] });
@@ -182,10 +188,7 @@ export const patchOf = (source: TerrainSource, box: BlockWindow): TerrainPatch =
     ramps: Float64Array.from(ramps),
     checkedLevels: topped ? topped[1] - topped[0] : 0,
     levels: field?.levels ?? 0,
-    reads: {
-      min: [box.min[0] - MESH_REACH, reads.min[1], box.min[2] - MESH_REACH],
-      max: [box.max[0] + MESH_REACH, box.max[1] + RAMP_READ_ABOVE_BLOCKS, box.max[2] + MESH_REACH],
-    },
+    reads: readsOf(box),
   };
 };
 
@@ -221,7 +224,7 @@ export const rampTriangles = (patch: TerrainPatch, at: number): [Float64Array, F
  * `[i * size, (i + 1) * size]`, as blocks are.
  */
 export const voxelColliderDesc = (api: Pick<RapierApi, 'ColliderDesc'>, cells: Int32Array, cellMetres: number) =>
-  api.ColliderDesc.voxels(cells, { x: cellMetres, y: cellMetres, z: cellMetres });
+  api.ColliderDesc.voxels(cells, { x: cellMetres, y: cellMetres, z: cellMetres }).setCollisionGroups(TERRAIN_GROUPS);
 
 /** The static colliders a patch adds besides its voxel cells, which all patches share in one voxel collider. */
 export const pieceColliders = (
@@ -232,7 +235,11 @@ export const pieceColliders = (
   for (let at = 0; at < patch.ramps.length; at += RAMP_CELL_FLOATS) {
     const cell = rampCellOf(patch, at);
     for (const points of rampPrisms(cell, patch.cellMetres)) {
-      prisms.push(api.ColliderDesc.convexHull(points)!.setTranslation(...cell.origin));
+      prisms.push(
+        api.ColliderDesc.convexHull(points)!
+          .setTranslation(...cell.origin)
+          .setCollisionGroups(TERRAIN_GROUPS),
+      );
     }
   }
   return prisms;

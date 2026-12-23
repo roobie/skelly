@@ -41,6 +41,13 @@ export {
   vehicleName,
   vehicleSiteName,
 } from './core/vehicleInstances.ts';
+export type {
+  MotionStep,
+  MotionStepRequest,
+  MovingBuild,
+  VehicleMotionPort,
+  Velocity,
+} from './core/vehicleMotionPort.ts';
 export { VehicleOccupancy } from './core/vehicleOccupancy.ts';
 export { fittedOpening } from './core/vehicleOpening.ts';
 export { VehicleParts } from './core/vehicleParts.ts';

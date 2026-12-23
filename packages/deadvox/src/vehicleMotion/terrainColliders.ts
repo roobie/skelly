@@ -77,6 +77,9 @@ export const workOf = (patch: TerrainPatch): number => {
  */
 export type RebuildCause = 'travel' | 'edit' | 'other';
 
+/** How far the terrain colliders reach around a car, which they follow piece by piece. */
+export const DEFAULT_REACH: PatchReach = { halfMetres: 12, belowMetres: 6, aboveMetres: 8 };
+
 /** What the colliders are built for: the window around the car. */
 export interface TerrainSpec {
   readonly centre: WindowCentre;

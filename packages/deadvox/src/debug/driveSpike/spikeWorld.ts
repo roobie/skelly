@@ -12,6 +12,7 @@ import {
   type WheelPose,
 } from '@skelly/engine/vehicles';
 import { Quaternion, Vector3 } from 'three';
+import { carBodyDesc } from '../../vehicleMotion/carBody.ts';
 import {
   type ContactModel,
   type ContactModelFactory,
@@ -23,6 +24,7 @@ import {
 } from '../../vehicleMotion/contactModel.ts';
 import { FORWARD } from '../../vehicleMotion/frameAxes.ts';
 import {
+  DEFAULT_REACH,
   type RebuildCause,
   TerrainColliders,
   type TerrainObserver,
@@ -45,13 +47,6 @@ const MAX_STEPS_PER_ADVANCE = 8;
 
 /** Float error in a sum of simulation ticks must not cost a step. */
 const STEP_TOLERANCE = 1e-9;
-
-/**
- * How far the terrain colliders reach around the car, which they follow piece by piece.
- *
- * @internal Exported for tests, which generate the ground it reaches before they measure.
- */
-export const DEFAULT_REACH: PatchReach = { halfMetres: 12, belowMetres: 6, aboveMetres: 8 };
 
 /** The solver's cost is averaged over a second of steps, so one slow step does not hide the rest. */
 const SOLVER_WINDOW_STEPS = PHYSICS_RATE;
@@ -542,22 +537,8 @@ export class SpikeWorld {
     model: CarModel,
     { boxes, at, ccd }: { boxes: CarModel['boxes']; at: BodyPose; ccd: boolean },
   ): MotionBody {
-    const { RigidBodyDesc, ColliderDesc } = this.options.api;
-    const { x, y, z } = at.position;
-    const [mx, my, mz] = model.centreOfMass;
-    const [ix, iy, iz] = model.inertiaDiagonal;
-    const body = this.world.createRigidBody(
-      RigidBodyDesc.dynamic()
-        .setTranslation(x, y, z)
-        .setRotation(at.rotation)
-        .setCcdEnabled(ccd)
-        .setAdditionalMassProperties(
-          model.massKg,
-          { x: mx, y: my, z: mz },
-          { x: ix, y: iy, z: iz },
-          { x: 0, y: 0, z: 0, w: 1 },
-        ),
-    );
+    const { ColliderDesc } = this.options.api;
+    const body = this.world.createRigidBody(carBodyDesc(this.options.api, model, at).setCcdEnabled(ccd));
     for (const { min, max } of boxes) {
       // Mass comes from the body, so the shapes weigh nothing of their own.
       this.world.createCollider(

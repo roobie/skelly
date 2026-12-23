@@ -56,6 +56,8 @@ export const stateOfModel = <Name extends ContactState['model']>(
  */
 export interface ContactModel {
   step: (input: DriveInput) => void;
+  /** Whether a loaded wheel's ground on the last step pushed the car more up than sideways. */
+  bearing?: () => boolean;
   /** Where each wheel is drawn, indexed like `CarModel.wheels`. */
   wheelPoses: () => readonly WheelPose[];
   /** The gear and engine speed of the last step, for a model whose build has a powertrain. */
