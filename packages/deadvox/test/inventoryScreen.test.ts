@@ -5,6 +5,7 @@ import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
 import { toHands, wieldOrPocket } from '@skelly/engine/internal/core/options.ts';
 import { worldRubbleClearing } from '@skelly/engine/internal/core/rubble.ts';
 import { SKILL_LEVEL_LEGENDARY } from '@skelly/engine/internal/core/skillLevels.ts';
+import { simTimestamp } from '@skelly/engine/internal/core/time.ts';
 import {
   attachmentWorkSkill,
   FirearmAttachmentHandling,
@@ -1410,8 +1411,11 @@ describe('inventory screen Lit rendering', () => {
     expect(t.inv.add(receiver, { kind: 'hand', side: 'right' })).toBe(true);
     const jobs = createPourJobs({
       inventory: t.inv,
+      power: undefined,
       reach: t.hooks.reach,
+      now: () => simTimestamp(0),
       bodyRefusal: () => undefined,
+      handRefusal: () => undefined,
     });
     jobs.bind(t.queue);
     const survival = new Survival(new Simulation({ seed: 1 }), t.inv, t.queue, {

@@ -173,6 +173,26 @@ export type VesselEnds =
   | { ok: false; reason: LiquidTransferRefusal }
   | { ok: true; source: LiquidEnd; receiver: LiquidEnd };
 
+export type VesselEnd = { ok: false; reason: LiquidTransferRefusal } | { ok: true; end: LiquidEnd };
+
+/** A vessel item as one end of a transfer, or why it cannot be one. */
+export const vesselEnd = (registry: Registry, item: Item | undefined): VesselEnd => {
+  if (!item) {
+    return { ok: false, reason: 'missing-endpoint' };
+  }
+  const vessel = registry.items.get(item.type)?.vessel;
+  if (!vessel) {
+    return { ok: false, reason: 'not-vessel' };
+  }
+  if (!serviceable(item)) {
+    return { ok: false, reason: 'unserviceable' };
+  }
+  if (!validContents(registry, item)) {
+    return { ok: false, reason: 'invalid-contents' };
+  }
+  return { ok: true, end: { ...vessel, contents: item.liquidContents! } };
+};
+
 /** The two ends of a transfer between vessel items, or why one of the items cannot be one. */
 export const vesselEnds = (registry: Registry, source: Item | undefined, receiver: Item | undefined): VesselEnds => {
   if (!(source && receiver)) {

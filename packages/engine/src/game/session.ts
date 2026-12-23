@@ -3920,8 +3920,11 @@ export const createSession = (options: SessionOptions) => {
   bindCables();
   const pours = createPourJobs({
     inventory,
+    power,
     reach,
+    now: () => simTimestamp(sim.time),
     bodyRefusal: () => sim.body.actionRefusal,
+    handRefusal: (hand) => ladderHold.refusal(hand),
   });
   const bindPours = () => pours.bind(queue);
   bindPours();

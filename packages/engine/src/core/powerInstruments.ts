@@ -117,6 +117,16 @@ export const chargerStartBoxes = (piece: Piece, furniture: FurnitureDef): WorldB
     : [];
 };
 
+export const FILLER_PART = 'filler';
+
+/** The world box, in blocks, a generator's filler picks on; a piece without a tank has none. */
+export const fillerBoxes = (piece: Piece, furniture: FurnitureDef): WorldBox[] => {
+  const filler = furniture.power?.filler;
+  return filler
+    ? [worldBox(piece, furniture, [...filler.position], filler.position.map((v, i) => v + filler.size[i]!) as Vec3)]
+    : [];
+};
+
 /**
  * The world boxes, in blocks, the piece's sockets pick on, by socket index, in either pose. They come from content and
  * the pose alone, as `powerSwitchBoxes` does, so what is picked never depends on what is drawn.

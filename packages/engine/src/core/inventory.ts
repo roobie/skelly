@@ -95,6 +95,7 @@ import {
 } from './itemTree.ts';
 import {
   type LiquidAmount,
+  type LiquidEnd,
   type LiquidRecoveryChoices,
   type LiquidTransferPlan,
   type LiquidTransferRefusal,
@@ -102,6 +103,7 @@ import {
   planLiquidReceive,
   planLiquidTransfer,
   validLiquidRecoveryChoices,
+  vesselEnd,
   vesselEnds,
 } from './liquids.ts';
 import type { Rolled } from './loot.ts';
@@ -2157,6 +2159,27 @@ export class Inventory {
     this.itemByUid(sourceUid)!.liquidContents = { ...plan.sourceContents };
     this.itemByUid(receiverUid!)!.liquidContents = { ...plan.receiverContents };
     this.version += 1;
+    return plan;
+  }
+
+  /** Plans a pour from a vessel into an end kept elsewhere, such as a generator's tank. */
+  planPourOut(sourceUid: number, receiver: LiquidEnd, limitMicrolitres?: number): LiquidTransferPlan {
+    const source = this.itemByUid(sourceUid);
+    const end = vesselEnd(this.registry, source);
+    if (!end.ok) {
+      return end;
+    }
+    const reason = this.transferEndpointRefusal(source!);
+    return reason ? { ok: false, reason } : planLiquidTransfer(end.end, receiver, limitMicrolitres);
+  }
+
+  /** Takes a planned pour's volume out of the vessel; the caller owns the receiving end and must add the same. */
+  pourOut(sourceUid: number, receiver: LiquidEnd, limitMicrolitres?: number): LiquidTransferPlan {
+    const plan = this.planPourOut(sourceUid, receiver, limitMicrolitres);
+    if (plan.ok) {
+      this.itemByUid(sourceUid)!.liquidContents = { ...plan.sourceContents };
+      this.version += 1;
+    }
     return plan;
   }
 

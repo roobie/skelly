@@ -2451,6 +2451,7 @@ describe('content references', () => {
     ['an unknown liquid', { liquid: 'fixture_absent' }, {}],
     ['a fill past its capacity', { capacityLitres: 1 }, { fuelLitres: 2 }],
     ['no fuel while switched on', {}, { fuelLitres: 0, enabled: true }],
+    ['a tank and no filler to pour into', {}, { filler: undefined }],
   ])('refuses a generator with %s', (_label, tank, power) => {
     const device = [...baseRegistry.powerDevices.values()].find((entry) => entry.kind === 'generator' && entry.tank)!;
     const fuelled = [...baseRegistry.furniture.values()].find((entry) => entry.power?.device === device.id)!;
@@ -2464,6 +2465,18 @@ describe('content references', () => {
     expect(buildRegistry([...base, { source, data }]).issues.filter((issue) => issue.source === source)).toHaveLength(
       1,
     );
+  });
+
+  it('refuses a filler on a piece that has no tank', () => {
+    const piece = [...baseRegistry.furniture.values()].find((entry) => entry.power?.filler)!;
+    const other = [...baseRegistry.powerDevices.values()].find((entry) => entry.kind === 'battery')!;
+    const source = 'stray-filler-fixture.json';
+    const data = {
+      furniture: [{ ...piece, id: 'fixture_stray_filler', power: { ...piece.power!, device: other.id, fuelLitres: 0 } }],
+    };
+    expect(buildRegistry([...base, { source, data }]).issues.filter((issue) => issue.source === source)).toEqual([
+      expect.objectContaining({ path: 'furniture[0].power.filler' }),
+    ]);
   });
 
   it('refuses a recipe that builds a powered type which starts with fuel, so building never makes fuel', () => {

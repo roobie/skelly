@@ -1,6 +1,6 @@
 import { decodeInputReplay, encodeInputReplay, InputReplayRecorder } from '@skelly/engine/input';
 import { snapshotItem } from '@skelly/engine/internal/core/items.ts';
-import { gameSeconds, gameToSimSeconds } from '@skelly/engine/internal/core/time.ts';
+import { gameSeconds, gameToSimSeconds, simTimestamp } from '@skelly/engine/internal/core/time.ts';
 import { createPourJobs } from '@skelly/engine/internal/game/pourJobs.ts';
 import {
   applyReplayActionPayload,
@@ -94,8 +94,11 @@ const fixture = (receiverType = 'fixture_receiver', held = true) => {
   });
   const pours = createPourJobs({
     inventory,
+    power: undefined,
     reach,
+    now: () => simTimestamp(sim.time),
     bodyRefusal: () => sim.body.actionRefusal,
+    handRefusal: () => undefined,
   });
   pours.bind(queue);
   const survival = new Survival(sim, inventory, queue, {

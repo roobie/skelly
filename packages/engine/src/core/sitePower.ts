@@ -13,6 +13,7 @@ import type { FurniturePart } from './furniturePick.ts';
 import { requirementFailures } from './housing.ts';
 import type { HandSide, Inventory } from './inventory.ts';
 import { type ConditionBand, conditionBand, type Item } from './items.ts';
+import type { LiquidEnd } from './liquids.ts';
 import { type Rotation, rotatedPoint, rotatedSize, rotationOf } from './orientation.ts';
 import { type PowerDeviceState, type PowerLink, PowerNetwork, type PowerState } from './power.ts';
 import { exactUnits, POWER_UNITS, type PowerDeviceDef } from './powerContent.ts';
@@ -279,7 +280,7 @@ export type ConsumerSupply = 'powered' | 'off' | 'unwired' | 'idle' | 'overloade
 
 export interface PowerControl {
   readonly id: string;
-  /** The player's switch intent, kept apart from whether power arrives. */
+  /** The player's switch intent, kept apart from whether power arrives, except that a dry generator goes off. */
   readonly enabled: boolean;
   /** A consumer's actual supply; a source or switch has none. */
   readonly supply?: ConsumerSupply;
@@ -771,6 +772,26 @@ export class SitePower {
       return { leave: [member.id] };
     }
     return {};
+  }
+
+  /** The device id of a standing piece that the network holds. */
+  private standingId(entity: BlockEntity): string | undefined {
+    const id = entity.carried ? undefined : this.idOf(entity);
+    return id === undefined || this.network.enabled(id) === undefined ? undefined : id;
+  }
+
+  /** A standing generator's tank as one end of a pour (`src/core/power.ts`, `PowerNetwork.tank`). */
+  tank(entity: BlockEntity): LiquidEnd | undefined {
+    const id = this.standingId(entity);
+    return id === undefined ? undefined : this.network.tank(id);
+  }
+
+  /** Pours `microlitres`, planned against `tank` at `at`, into a generator. */
+  refuel(at: SimTimestamp, entity: BlockEntity, microlitres: number): void {
+    const taken = this.network.refuel(at, this.standingId(entity)!, microlitres).microlitres;
+    if (taken !== microlitres) {
+      throw new Error("A pour was planned past the tank's room");
+    }
   }
 
   /** A standing piece's on/off control, if its type has one (`hasSwitch`). */
