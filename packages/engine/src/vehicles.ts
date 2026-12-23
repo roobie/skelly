@@ -47,6 +47,7 @@ export { VehicleOccupancy } from './core/vehicleOccupancy.ts';
 export { fittedOpening } from './core/vehicleOpening.ts';
 export { VehicleParts } from './core/vehicleParts.ts';
 export {
+  applyPose,
   type BodyPose,
   carriedPose,
   composePoses,

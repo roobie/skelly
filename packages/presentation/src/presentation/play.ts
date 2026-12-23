@@ -185,7 +185,7 @@ import {
 import { housingFrame } from '../render/powerInstruments.ts';
 import type { RagdollConfig } from '../render/ragdoll.ts';
 import { SignLettering } from '../render/signLettering.ts';
-import { vehicleDrawing } from '../render/vehicles.ts';
+import { facingYaw, vehicleDrawing } from '../render/vehicles.ts';
 import { mountActionRadial } from '../ui/actionRadial.ts';
 import { renderAudioOptions } from '../ui/audioOptions.ts';
 import { cablePanels } from '../ui/cablePanel.ts';
@@ -1801,13 +1801,9 @@ const startPlayWith = (
 
   const vehicleDrawn = (vehicleId: number) =>
     vehicleDrawing(registry, vehicleId, inventory.vehicles.get(vehicleId)!, s);
-  /** The side of a vehicle the player stands at, as a yaw about the middle of its parts. */
   const sideFacingPlayer = (vehicleId: number): number => {
-    const parts = vehicleDrawn(vehicleId);
-    const middle = (axis: 0 | 2) =>
-      parts.reduce((sum, { transform }) => sum + transform.position[axis], 0) / parts.length;
-    const [x, , z] = feet();
-    return Math.atan2(x * s - middle(0), z * s - middle(2));
+    const [x, y, z] = feet();
+    return facingYaw(vehicleDrawn(vehicleId), [x * s, y * s, z * s], inventory.vehicles.carried(vehicleId)?.pose);
   };
   // Render-free play has no pictures, so the target keeps its name and rows without a second rendering path.
   const worldTargetView = () => {

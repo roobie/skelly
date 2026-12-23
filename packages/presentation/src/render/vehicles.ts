@@ -2,7 +2,9 @@ import type { Registry } from '@skelly/engine/content';
 import type { Inventory, Item } from '@skelly/engine/inventory';
 import type { SkyBounds } from '@skelly/engine/sky';
 import {
+  applyPose,
   blockingBoxes,
+  invertPose,
   projectVehicleParts,
   type RigidPose,
   seatedPose,
@@ -176,6 +178,17 @@ export const vehicleDrawing = (
   projectVehicleParts(registry, vehicleId, vehicle, blockSize).map((part) =>
     drawnPart(registry, part, kitOf(registry, part.item)),
   );
+
+/**
+ * The side of a drawn build a viewer at `viewer`, in world metres, stands at, as a yaw about the middle of its parts.
+ * The drawing stands where the build is placed, so the viewer of a build carried to `pose` is brought back with it.
+ */
+export const facingYaw = (drawn: readonly DrawnPart[], viewer: Readonly<Vec3>, pose: RigidPose | undefined): number => {
+  const [x, , z] = pose ? applyPose(invertPose(pose), viewer) : viewer;
+  const middle = (axis: 0 | 2) =>
+    drawn.reduce((sum, { transform }) => sum + transform.position[axis], 0) / drawn.length;
+  return Math.atan2(x - middle(0), z - middle(2));
+};
 
 /** A build drawn away from where it is parked, as world-metre transforms over how it is drawn parked. */
 export interface VehicleCarry {
