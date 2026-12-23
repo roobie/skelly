@@ -2132,23 +2132,22 @@ const verifyVehicleService = async (page) => {
         }
         const { pos } = r.session.body;
         const eye = [pos[0], pos[1] + r.session.playerEyeHeightMetres / s, pos[2]];
-        for (const part of projectVehicleParts(r.inventory.registry, id, vehicle, s)) {
-          if (r.inventory.registry.items.get(part.item.type)?.vehicle?.opening) {
-            continue;
-          }
-          for (const { min, max } of part.boxes) {
-            const [dx = 0, dy = 0, dz = 0] = eye.map(
-              (from, axis) => ((min[axis] ?? 0) + (max[axis] ?? 0)) / 2 / s - from,
-            );
-            r.input.controls.yaw = Math.atan2(-dx, -dz);
-            r.input.controls.pitch = Math.atan2(dy, Math.hypot(dx, dz));
-            const target = r.interactionTargetAt();
-            if (target?.kind === 'vehicle' && target.fittingId === part.fittingId) {
-              return part.fittingId;
-            }
-          }
+        const shut = projectVehicleParts(r.inventory.registry, id, vehicle, s)
+          .filter(({ item }) => !r.inventory.registry.items.get(item.type)?.vehicle?.opening)
+          .flatMap(({ fittingId, boxes }) => boxes.map((box) => ({ fittingId, box })));
+        const hit = shut.find(({ fittingId, box: { min, max } }) => {
+          const [dx = 0, dy = 0, dz = 0] = eye.map(
+            (from, axis) => ((min[axis] ?? 0) + (max[axis] ?? 0)) / 2 / s - from,
+          );
+          r.input.controls.yaw = Math.atan2(-dx, -dz);
+          r.input.controls.pitch = Math.atan2(dy, Math.hypot(dx, dz));
+          const target = r.interactionTargetAt();
+          return target?.kind === 'vehicle' && target.fittingId === fittingId;
+        });
+        if (!hit) {
+          throw new Error('No part that stays shut is under the crosshair from here');
         }
-        throw new Error('No part that stays shut is under the crosshair from here');
+        return hit.fittingId;
       },
       { id: fixture.vehicleId, moduleUrl: vehicleProjectionModule },
     );
