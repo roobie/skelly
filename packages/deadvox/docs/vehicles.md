@@ -407,24 +407,6 @@ so one in reach of the driver's seat can get back to the brake (`packages/engine
 a door opens: stepping out of a slowly rolling car would leave it moving with nobody in it. A car trembling in place
 comes to rest, so nobody is held in a stopped one for good (`packages/engine/src/core/vehicleRest.ts`, `restStep`).
 
-## A moving build
-
-A build at rest is a saved pose whose cells block; a moving one is a body in the physics that moves it and blocks none.
-One engine owner holds which it is and reaches the physics through a port, so the engine depends on no solver and a
-test can script what the car does (`packages/engine/src/core/vehicleMotionPort.ts`, `VehicleMotionPort`;
-`packages/engine/src/game/vehicleMotion.ts`, `VehicleMotion`).
-
-- **It never reads ground that is not there.** The simulation waits before a vehicle step until the columns it may read
-  are published, and takes one step at a time so a car seated and throttled within one frame waits too. A slow stream
-  then slows the game rather than changing where the car goes (`packages/engine/src/game/session.ts`,
-  `advanceOnPublishedGround`).
-- **It does not change.** Its doors, parts and slotted kit are its shape and its weight, so changing them waits for rest.
-  The world around it may change, and what it held up as it stood falls when it leaves.
-- **It always parks.** A dead driver's car gets a bounded time to come to rest, then parks, falling back to the last pose
-  something held it up, so no save carries an endless fall and a new character's arrival is not put off for good. A
-  living driver has no limit (`packages/engine/src/game/vehicleMotion.ts`, `DEAD_DRIVER_SIM_SECONDS`).
-- **Time is not compressed**, and no car starts while it is: a long step would drive the car with nobody at the wheel.
-
 A driver stopped against a wall, or lying on their own door, would be stuck for good with only that door, so another
 door of the cab serves when it cannot. A door that is only shut is still the driver's: opening it costs a tap, and a
 tap that went elsewhere would surprise. The cab is the part that holds the driver's doorway, so nobody crosses into a
@@ -438,6 +420,24 @@ body in by itself. From an opening facing sideways the search is counted from th
 ends, and walks one run of free ground: a body never steps over a part that projects beyond the opening to the ground
 behind it. The body clears the build's plan and only ground other than the build counts as floor, or a driver would be
 put down on the build's own roof or sill.
+
+### A moving build
+
+A build at rest is a saved pose whose cells block; a moving one is a body in the physics that moves it and blocks none.
+One engine owner holds which it is and reaches the physics through a port, so the engine depends on no solver and a
+test can script what the car does (`packages/engine/src/core/vehicleMotionPort.ts`, `VehicleMotionPort`;
+`packages/engine/src/game/vehicleMotion.ts`, `VehicleMotion`).
+
+- **It never reads ground that is not there.** The simulation waits before a vehicle step until the columns it may read
+  are published, and takes one step at a time so a car seated and throttled within one frame waits too. A slow stream
+  then slows the game rather than changing where the car goes (`packages/engine/src/game/session.ts`,
+  `advanceOnPublishedGround`).
+- **It does not change.** Its doors, parts and slotted kit are its shape and its weight, so changing them waits for rest,
+  and so does pouring, taking or using up anything in that kit. The world around it may change, and what it held up as it stood falls when it leaves.
+- **It always parks.** A dead driver's car gets a bounded time to come to rest, then parks, falling back to the last pose
+  something held it up, so no save carries an endless fall and a new character's arrival is not put off for good. A
+  living driver has no limit (`packages/engine/src/game/vehicleMotion.ts`, `DEAD_DRIVER_SIM_SECONDS`).
+- **Time is not compressed**, and no car starts while it is: a long step would drive the car with nobody at the wheel.
 
 ### Opening parts
 

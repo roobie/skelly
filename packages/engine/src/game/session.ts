@@ -4528,15 +4528,15 @@ export const createSession = (options: SessionOptions) => {
       refuseCastForLadder();
       return refusal;
     },
-    /**
-     * The vehicle seat the player rides in. While seated the body follows the seat wherever its build is carried, and
-     * stands among no other bodies.
-     */
     /** The driving keys pressed at a wheel; held ones are sampled with the player's other input. */
     drive: {
       press: (action: string): boolean => vehicleMotion.press(action),
       release: (action: string): boolean => vehicleMotion.release(action),
     },
+    /**
+     * The vehicle seat the player rides in. While seated the body follows the seat wherever its build is carried, and
+     * stands among no other bodies.
+     */
     seat: {
       get occupied() {
         return playerSeat.occupied;

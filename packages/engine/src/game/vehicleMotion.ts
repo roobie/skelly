@@ -89,9 +89,10 @@ export class VehicleMotion {
     }
   }
 
-  /** Takes a driving key's press; false unless the player is at a wheel and the action is a driving one. */
+  /** Takes a driving key's press; false unless an awake player is at a wheel and the action is a driving one. */
   press(action: string): boolean {
-    return this.sync() !== undefined && this.controls.press(action);
+    const { dead, unconscious } = this.options;
+    return !(dead() || unconscious()) && this.sync() !== undefined && this.controls.press(action);
   }
 
   release(action: string): boolean {
@@ -103,7 +104,6 @@ export class VehicleMotion {
     const at = this.sync();
     const { seat, body, dead, unconscious, compressed, vehicles } = this.options;
     const sampled = dead() || unconscious() || compressed() ? undefined : this.pending;
-    this.pending = undefined;
     if (this.moving) {
       this.advance(this.moving, at === this.moving.vehicleId ? sampled : undefined);
     } else if (at !== undefined && !vehicles.carried(at)?.moving) {
