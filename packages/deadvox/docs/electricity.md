@@ -14,7 +14,7 @@ read_if:
   - you're changing charger status, endpoint binding or powered furniture arrival
   - you're changing whether a found generator starts running, or what a dry one does
   - you're changing whether a running generator makes noise, or how far it is heard
-  - you're changing the electric fence: what joins a run, who it shocks and when, or what its pieces cost
+  - you're changing the electric fence, what joins its runs, who it shocks and when, or what its pieces cost
 ---
 
 # Electricity
