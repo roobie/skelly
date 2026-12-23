@@ -14,14 +14,14 @@ export const handParam = (params: JobParams): HandSide => {
 export const releaseHeldJobs = (
   queue: HandlingQueue,
   types: readonly string[],
-  kept: (hand: HandSide, params: JobParams) => boolean,
+  kept: (hand: HandSide) => boolean,
 ): void => {
   for (const job of [...queue.jobs]) {
     if (
       job.kind === 'action' &&
       types.includes(job.jobType) &&
       job.params.held === true &&
-      !kept(handParam(job.params), job.params)
+      !kept(handParam(job.params))
     ) {
       queue.cancelJob(job);
     }

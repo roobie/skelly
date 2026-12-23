@@ -201,22 +201,12 @@ export const vesselEnds = (registry: Registry, source: Item | undefined, receive
   if (source.uid === receiver.uid) {
     return { ok: false, reason: 'same-endpoint' };
   }
-  const sourceVessel = registry.items.get(source.type)?.vessel;
-  const receiverVessel = registry.items.get(receiver.type)?.vessel;
-  if (!(sourceVessel && receiverVessel)) {
-    return { ok: false, reason: 'not-vessel' };
+  const from = vesselEnd(registry, source);
+  if (!from.ok) {
+    return from;
   }
-  if (!(serviceable(source) && serviceable(receiver))) {
-    return { ok: false, reason: 'unserviceable' };
-  }
-  if (!(validContents(registry, source) && validContents(registry, receiver))) {
-    return { ok: false, reason: 'invalid-contents' };
-  }
-  return {
-    ok: true,
-    source: { ...sourceVessel, contents: source.liquidContents! },
-    receiver: { ...receiverVessel, contents: receiver.liquidContents! },
-  };
+  const to = vesselEnd(registry, receiver);
+  return to.ok ? { ok: true, source: from.end, receiver: to.end } : to;
 };
 
 export const planLiquidTransfer = (
