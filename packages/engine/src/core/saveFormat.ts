@@ -36,6 +36,7 @@ import { freezeSnapshot } from './snapshotData.ts';
 import { assertSavedVehicleState, type SavedVehiclesState } from './vehicleInstances.ts';
 import { applyPose } from './vehiclePose.ts';
 import type { SavedChunk, SavedColumn } from './world.ts';
+import type { WorldDestination } from './worldDestination.ts';
 import { regionIndex, WORLD_REGION_METRES } from './worldRegion.ts';
 
 /** Disk-format API. The implementation is data-only and safe to use in Node, workers, and browsers. */
@@ -449,6 +450,44 @@ const simulationWithoutWorldIdentity = obj(simulationFields);
  * can pause and save it, so a zero length is valid.
  */
 const workProgress = { elapsed: nonNegative, duration: nonNegative };
+const facing = enumeration(['n', 'e', 's', 'w']);
+const doorSide = enumeration(['front', 'back']);
+/**
+ * Schemas are strict, so a field the live type gains and they lack makes every save holding it fail. These names tie
+ * the two together at compile time; the values are still the schema's own.
+ */
+type FieldsOf<Union, Kind, Omitted extends string = never> = Record<
+  Exclude<keyof Extract<Union, { kind: Kind }>, Omitted>,
+  Schema
+>;
+type Work = NonNullable<ItemState['work']>;
+/** Only craft work repairs, so the other kinds never set the repair fields their shared type allows. */
+type WorkFields<Kind extends Work['kind']> = FieldsOf<
+  Work,
+  Kind,
+  Kind extends 'craft' ? never : 'repairTarget' | 'repairAmount'
+>;
+/** Block placements lie on whole cells; a furniture piece may sit between them. */
+const cellPos = tuple(safeInt, safeInt, safeInt);
+const destinationSchemas = {
+  cell: obj({ kind: enumeration(['cell']), pos: cellPos } satisfies FieldsOf<WorldDestination, 'cell'>),
+  run: obj({
+    kind: enumeration(['run']),
+    pos: cellPos,
+    axis: enumeration(['x', 'z']),
+    length: positiveInt,
+  } satisfies FieldsOf<WorldDestination, 'run'>),
+  entity: obj({
+    kind: enumeration(['entity']),
+    pos: vec3,
+    facing,
+  } satisfies FieldsOf<WorldDestination, 'entity'>),
+  opening: obj({
+    kind: enumeration(['opening']),
+    uid: positiveInt,
+    side: doorSide,
+  } satisfies FieldsOf<WorldDestination, 'opening'>),
+} satisfies Record<WorldDestination['kind'], Schema>;
 let itemSchema: Schema;
 let placedSchema: Schema;
 const pocketEntrySchema = union(
@@ -553,89 +592,90 @@ itemSchema = obj({
       ),
     }),
   ),
-  work: opt(
-    union(
+  work: opt(lazy(() => workSchema)),
+});
+const workSchemas = {
+  craft: obj({
+    kind: enumeration(['craft']),
+    recipe: str({ id: true }),
+    liquids: opt(
+      arr(
+        obj({
+          group: nonNegativeInt,
+          liquid: str({ id: true }),
+          volumeMicrolitres: positiveInt,
+          sources: arr(obj({ uid: positiveInt, volumeMicrolitres: positiveInt }), 1),
+        }),
+      ),
+    ),
+    ...workProgress,
+    destination: opt(union(...Object.values(destinationSchemas))),
+    repairTarget: opt(
+      union(
+        obj({ kind: enumeration(['item', 'entity']), uid: positiveInt }),
+        obj({ kind: enumeration(['cell']), cell: tuple(safeInt, safeInt, safeInt), epoch: nonNegativeInt }),
+      ),
+    ),
+    repairAmount: opt(positive),
+    components: arr(lazy(() => itemSchema)),
+  } satisfies WorkFields<'craft'>),
+  disassembly: obj({
+    kind: enumeration(['disassembly']),
+    source: str({ id: true }),
+    operation: enumeration(['salvage', 'disassembly']),
+    liquids: arr(obj({ liquid: str({ id: true }), volumeMicrolitres: positiveInt })),
+    receivers: arr(obj({ liquid: str({ id: true }), uid: positiveInt })),
+    spillApproval: arr(obj({ liquid: str({ id: true }), volumeMicrolitres: nonNegativeInt })),
+    skillLevel,
+    toolLevels: record(num({ integer: true, safe: true, min: 0, max: 5 })),
+    outputs: arr(obj({ item: str({ id: true }), count: positiveInt })),
+    gather: nonNegative,
+    ...workProgress,
+    components: arr(
+      lazy(() => itemSchema),
+      1,
+    ),
+  } satisfies WorkFields<'disassembly'>),
+  pieceDisassembly: obj({
+    kind: enumeration(['pieceDisassembly']),
+    furniture: str({ id: true }),
+    boarding: opt(str({ id: true })),
+    skillLevel,
+    toolLevels: record(num({ integer: true, safe: true, min: 0, max: 5 })),
+    outputs: arr(obj({ item: str({ id: true }), count: positiveInt })),
+    ...workProgress,
+    components: arr(lazy(() => itemSchema)),
+  } satisfies WorkFields<'pieceDisassembly'>),
+  cellDisassembly: obj({
+    kind: enumeration(['cellDisassembly']),
+    cell: tuple(safeInt, safeInt, safeInt),
+    block: str({ id: true }),
+    epoch: positiveInt,
+    outputs: arr(obj({ item: str({ id: true }), count: positiveInt })),
+    ...workProgress,
+    components: arr(lazy(() => itemSchema)),
+  } satisfies WorkFields<'cellDisassembly'>),
+  partService: obj({
+    kind: enumeration(['partService']),
+    site: union(
+      obj({ kind: enumeration(['slot']), furniture: str({ id: true }), slot: str({ id: true }) }),
       obj({
-        kind: enumeration(['craft']),
-        recipe: str({ id: true }),
-        liquids: opt(
-          arr(
-            obj({
-              group: nonNegativeInt,
-              liquid: str({ id: true }),
-              volumeMicrolitres: positiveInt,
-              sources: arr(obj({ uid: positiveInt, volumeMicrolitres: positiveInt }), 1),
-            }),
-          ),
-        ),
-        ...workProgress,
-        repairTarget: opt(
-          union(
-            obj({ kind: enumeration(['item', 'entity']), uid: positiveInt }),
-            obj({ kind: enumeration(['cell']), cell: tuple(safeInt, safeInt, safeInt), epoch: nonNegativeInt }),
-          ),
-        ),
-        repairAmount: opt(positive),
-        components: arr(lazy(() => itemSchema)),
-      }),
-      obj({
-        kind: enumeration(['disassembly']),
-        source: str({ id: true }),
-        operation: enumeration(['salvage', 'disassembly']),
-        liquids: arr(obj({ liquid: str({ id: true }), volumeMicrolitres: positiveInt })),
-        receivers: arr(obj({ liquid: str({ id: true }), uid: positiveInt })),
-        spillApproval: arr(obj({ liquid: str({ id: true }), volumeMicrolitres: nonNegativeInt })),
-        skillLevel,
-        toolLevels: record(num({ integer: true, safe: true, min: 0, max: 5 })),
-        outputs: arr(obj({ item: str({ id: true }), count: positiveInt })),
-        gather: nonNegative,
-        ...workProgress,
-        components: arr(
-          lazy(() => itemSchema),
-          1,
-        ),
-      }),
-      obj({
-        kind: enumeration(['pieceDisassembly']),
-        furniture: str({ id: true }),
-        boarding: opt(str({ id: true })),
-        skillLevel,
-        toolLevels: record(num({ integer: true, safe: true, min: 0, max: 5 })),
-        outputs: arr(obj({ item: str({ id: true }), count: positiveInt })),
-        ...workProgress,
-        components: arr(lazy(() => itemSchema)),
-      }),
-      obj({
-        kind: enumeration(['cellDisassembly']),
-        cell: tuple(safeInt, safeInt, safeInt),
-        block: str({ id: true }),
-        epoch: positiveInt,
-        outputs: arr(obj({ item: str({ id: true }), count: positiveInt })),
-        ...workProgress,
-        components: arr(lazy(() => itemSchema)),
-      }),
-      obj({
-        kind: enumeration(['partService']),
-        site: union(
-          obj({ kind: enumeration(['slot']), furniture: str({ id: true }), slot: str({ id: true }) }),
-          obj({
-            kind: enumeration(['vehicle']),
-            target: obj({
-              id: str({ id: true }),
-              at: vec3,
-              mirror: opt(enumeration([true])),
-              supportedBy: arr(str({ id: true })),
-            }),
-          }),
-        ),
-        operation: enumeration(['remove', 'fit']),
-        part: str({ id: true }),
-        ...workProgress,
-        components: arr(lazy(() => itemSchema)),
+        kind: enumeration(['vehicle']),
+        target: obj({
+          id: str({ id: true }),
+          at: vec3,
+          mirror: opt(enumeration([true])),
+          supportedBy: arr(str({ id: true })),
+        }),
       }),
     ),
-  ),
-});
+    operation: enumeration(['remove', 'fit']),
+    part: str({ id: true }),
+    ...workProgress,
+    components: arr(lazy(() => itemSchema)),
+  } satisfies WorkFields<'partService'>),
+} satisfies Record<Work['kind'], Schema>;
+const workSchema = union(...Object.values(workSchemas));
 placedSchema = obj({ item: lazy(() => itemSchema), x: nonNegativeInt, y: nonNegativeInt, rotated: bool });
 const placedGrid = arr(lazy(() => placedSchema));
 const faceAnchorSchema = union(
@@ -700,7 +740,7 @@ const blockEntitySchema = obj({
   origin: tuple(safeInt, safeInt, safeInt),
   pos: tuple(safeInt, safeInt, safeInt),
   size: tuple(positiveInt, positiveInt, positiveInt),
-  facing: enumeration(['n', 'e', 's', 'w']),
+  facing,
   tip: opt(enumeration(['back', 'front', 'left', 'right', 'top'])),
   carried: opt(enumeration([true])),
   floorLocked: opt(enumeration([true])),
@@ -719,8 +759,8 @@ const blockEntitySchema = obj({
   damage: opt(positive),
   broken: opt(enumeration([true])),
   lock: opt(obj({ id: str({ id: true }), locked: bool })),
-  bar: opt(obj({ side: enumeration(['front', 'back']), item: str({ id: true }) })),
-  boarding: opt(obj({ side: enumeration(['front', 'back']), type: str({ id: true }), open: opt(enumeration([true])) })),
+  bar: opt(obj({ side: doorSide, item: str({ id: true }) })),
+  boarding: opt(obj({ side: doorSide, type: str({ id: true }), open: opt(enumeration([true])) })),
   pockets: opt(arr(arr(pocketEntrySchema))),
   work: opt(lazy(() => itemSchema)),
   housing: opt(arr(obj({ slot: str({ id: true }), item: opt(lazy(() => itemSchema)) }))),
@@ -822,7 +862,7 @@ const vehicleSchema = obj({
   blueprint: opt(str({ id: true })),
   placementKey: str({ nonEmpty: true }),
   origin: vec3,
-  facing: enumeration(['n', 'e', 's', 'w']),
+  facing,
   pose: opt(
     obj({
       rotation: tuple(finite, finite, finite, finite, finite, finite, finite, finite, finite),
