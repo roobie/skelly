@@ -1484,7 +1484,7 @@ export const createSession = (options: SessionOptions) => {
 
   const makeNoise = (position: Vec3, radiusMetres: number, nowSimSeconds: number): VocalNoise => {
     playerAudio.vocalNoiseId += 1;
-    const expiresAt = nowSimSeconds + senseTuning.vocalNoiseLifetimeSimSeconds;
+    const expiresAt = nowSimSeconds + senseTuning.noiseLifetimeSimSeconds;
     return { id: playerAudio.vocalNoiseId, pos: [...position], radiusMetres, expiresAt };
   };
   const emitNoise = (event: SoundId, time: number, { id, pos, radiusMetres, expiresAt }: VocalNoise): void => {

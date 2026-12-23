@@ -30,7 +30,7 @@ local crouch = {
         sprintingStepMetres: 1.6,
         hardLandingMetres: 2.5,
       },
-      vocalNoiseLifetimeSimSeconds: 0.5,
+      noiseLifetimeSimSeconds: 0.5,
       // The tiny end is pitched above the old law and the large end keeps its old-law pitch.
       actorVoice: {
         oldLawReferenceHeightMetres: 1.7,

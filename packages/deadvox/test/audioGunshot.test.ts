@@ -34,7 +34,7 @@ const senseTuning = {
   prone: baseRegistry.senses.get('player')!.prone,
   wall: { hearingRangeScale: 0.5, gain: 0.5, cutoffHz: 1200, clearGain: 1, clearCutoffHz: 18_000 },
   footsteps: baseRegistry.senses.get('player')!.footsteps,
-  vocalNoiseLifetimeSimSeconds: baseRegistry.senses.get('player')!.vocalNoiseLifetimeSimSeconds,
+  noiseLifetimeSimSeconds: baseRegistry.senses.get('player')!.noiseLifetimeSimSeconds,
   actorVoice: baseRegistry.senses.get('player')!.actorVoice,
   light: {
     playerDaySightScale: 0,
