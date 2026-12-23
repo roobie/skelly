@@ -1,8 +1,9 @@
 import type { FurnitureDef, ItemDef, Registry } from '@skelly/engine/content';
+import { CanonicalTerrain } from '@skelly/engine/internal/core/canonicalTerrain.ts';
 import { foodMillisecondsAt } from '@skelly/engine/internal/core/food.ts';
 import type { PowerDeviceDef } from '@skelly/engine/internal/core/powerContent.ts';
 import type { PlacedPowerDevice } from '@skelly/engine/internal/core/sitePower.ts';
-import { gameSeconds, simSeconds } from '@skelly/engine/internal/core/time.ts';
+import { gameMinutes, gameSeconds, simSeconds } from '@skelly/engine/internal/core/time.ts';
 import type { Item } from '@skelly/engine/inventory';
 import { decodeSave, type SaveSnapshot } from '@skelly/engine/save';
 import { createSession, IDLE } from '@skelly/engine/session';
@@ -10,6 +11,7 @@ import { type BlockEntity, CHUNK, Chunk, makeScale, type Vec3, World } from '@sk
 import { contentLookup } from '@skelly/presentation/ui';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
+import { fixtureTerrain } from './fixtures/terrain.ts';
 import { fixtureFood, foodFixtureRegistry } from './foodFixture.ts';
 import { encodeFixture, formatVersion } from './snapshotTestSupport.ts';
 
@@ -47,13 +49,18 @@ interface Options {
   /** A device besides the fridge on the first grid. */
   readonly load?: string;
   readonly restore?: SaveSnapshot;
+  /** Terrain the game can change, which placement needs before it looks at a spot. */
+  readonly placement?: boolean;
 }
+
+/** A test-owned recipe that places a block, so a placement preview reaches the world's own admission. */
+export const PLACEMENT_RECIPE = 'fixture_placement';
 
 /** Where the fixture's pieces stand: a grid either side of the player, each with its own generator. */
 const FRIDGE: Vec3 = [-2, 1, 0];
 export const OTHER_GRID_CELL: Vec3 = [2, 1, 0];
 
-export const coldSession = ({ fuelMs = 36_000_000, watts = 1000, load, restore }: Options = {}) => {
+export const coldSession = ({ fuelMs = 36_000_000, watts = 1000, load, restore, placement }: Options = {}) => {
   const generator: PowerDeviceDef = {
     id: 'fixture_generator',
     kind: 'generator',
@@ -64,6 +71,17 @@ export const coldSession = ({ fuelMs = 36_000_000, watts = 1000, load, restore }
   const registry: Registry = {
     ...base,
     items: new Map(base.items).set(keepingFood.id, keepingFood),
+    recipes: new Map(base.recipes).set(PLACEMENT_RECIPE, {
+      id: PLACEMENT_RECIPE,
+      category: 'repair_structures',
+      tags: [],
+      searchTerms: [],
+      result: { block: 'stone', count: 1 },
+      timeGameMinutes: gameMinutes(1),
+      skills: {},
+      qualities: {},
+      components: [[{ item: fixtureFood.id, count: 1 }]],
+    }),
     powerDevices: new Map(base.powerDevices).set(generator.id, generator),
     furniture: new Map(base.furniture)
       .set('fixture_fridge', piece('fixture_fridge', 'fridge', 'house_fridge', { coldFoodRate: COLD_FRACTION }))
@@ -104,7 +122,14 @@ export const coldSession = ({ fuelMs = 36_000_000, watts = 1000, load, restore }
     }
     world.addChunk(chunk);
   }
+  const terrainDestruction = placement
+    ? {
+        terrain: new CanonicalTerrain(world, fixtureTerrain({ scale: { blockSize: 0.5, minCy: 0, maxCy: 0 }, floor: 0 })),
+        source: { furnitureIn: () => [], lootPointsIn: () => [], supplySourcesIn: () => [], actorsIn: () => [] },
+      }
+    : undefined;
   const session = createSession({
+    ...(terrainDestruction ? { terrainDestruction } : {}),
     registry,
     actorFigureFiles: stackActorFigureFiles(registry),
     world,
@@ -170,6 +195,7 @@ export const coldSession = ({ fuelMs = 36_000_000, watts = 1000, load, restore }
   const simAt = (gameMilliseconds: number) => gameMilliseconds / (sim.clock.ratio * 1000);
   return {
     session,
+    world,
     fridge,
     now,
     stock,

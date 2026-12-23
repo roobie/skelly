@@ -70,6 +70,8 @@ export type SaveContentKind =
   | 'block'
   | 'item'
   | 'furniture'
+  /** A furniture type that keeps food cold. */
+  | 'coldStore'
   | 'boarding'
   | 'climbable'
   | 'actor'
@@ -2034,7 +2036,7 @@ function validateWire(wire: WirePayload, lookup?: SaveContentLookup): SaveSnapsh
   assertAimState(snapshot.character.aim);
   assertAimWobbleNoiseState(snapshot.character.aim.wobbleNoise);
   assertBreathHoldState(snapshot.character.aim.breath);
-  validateActionReferences(snapshot);
+  validateActionReferences(snapshot, lookup);
   assertCastState(snapshot);
   collectItemIds(savedForest(snapshot), snapshot.character.inventory.nextItemUid);
   for (const { item, path } of savedForest(snapshot)) {
@@ -2133,15 +2135,30 @@ function ownsLongActionItem(
   return true;
 }
 
-/** What furniture holds; a cold store's food is saved as power last settled it, so never later than the save. */
-const IN_FURNITURE_PATH = /\.entities\[\d+\]\.pockets\[/;
+/** What furniture holds, capturing the piece's index among the saved ones. */
+const IN_FURNITURE_PATH = /\.entities\[(\d+)\]\.pockets\[/;
 
-function validateFoodWatermarks(snapshot: SaveSnapshot, tree: readonly { item: ItemState; path: string }[]): void {
+/**
+ * A cold store's food is saved as power last settled it, so it may trail the save; everything else is settled by the
+ * capture. Which pieces are cold stores is content, so without `lookup` any piece's food may trail.
+ */
+function validateFoodWatermarks(
+  snapshot: SaveSnapshot,
+  tree: readonly { item: ItemState; path: string }[],
+  lookup?: SaveContentLookup,
+): void {
   const { clock: savedClock, time } = snapshot.character.simulation;
   const foodTimestamp = foodMillisecondsAt(calendarAt(savedClock, time));
+  const mayTrail = (path: string): boolean => {
+    const piece = IN_FURNITURE_PATH.exec(path);
+    if (!piece) {
+      return false;
+    }
+    return !lookup || lookup('coldStore', snapshot.character.inventory.entities.entities[Number(piece[1])]!.type);
+  };
   for (const { item, path } of tree) {
     const behind = item.foodExposure && foodTimestamp - item.foodExposure.settledAtGameMilliseconds;
-    if (behind !== undefined && (behind < 0 || (behind > 0 && !IN_FURNITURE_PATH.test(path)))) {
+    if (behind !== undefined && (behind < 0 || (behind > 0 && !mayTrail(path)))) {
       throw new Error('Food exposure watermark differs from snapshot');
     }
   }
@@ -2178,7 +2195,7 @@ function missingJobItem(job: SaveSnapshot['character']['longAction']['job']): st
   return job?.jobType === 'treatment' ? 'Missing treatment item' : 'Missing craft work item';
 }
 
-function validateActionReferences(snapshot: SaveSnapshot): void {
+function validateActionReferences(snapshot: SaveSnapshot, lookup?: SaveContentLookup): void {
   validateSnipingAcquisition(snapshot);
   const { job } = snapshot.character.longAction;
   validateLongJob(job, snapshot.character.simulation.time);
@@ -2191,7 +2208,7 @@ function validateActionReferences(snapshot: SaveSnapshot): void {
     throw new Error('Running forcing action cannot use compression');
   }
   const tree = [...savedForest(snapshot)];
-  validateFoodWatermarks(snapshot, tree);
+  validateFoodWatermarks(snapshot, tree, lookup);
   const itemsByUid = new Map(tree.map(({ item }) => [item.uid, item]));
   const hidden = partsHidden(snapshot);
   validateWorkItems(tree, itemsByUid, hidden);
