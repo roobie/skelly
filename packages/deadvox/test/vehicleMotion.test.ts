@@ -903,11 +903,11 @@ describe('a car on the game’s own physics', () => {
     }
   };
   /** Ahead of the car's nose, which this build's facing puts towards +x. */
-  const Kerb = ORIGIN[0] + 10;
+  const kerbX = ORIGIN[0] + 10;
   /** Starts the engine, drives the car up to a kerb and lets it come to rest against it. */
   const againstKerb = () => {
     const f = fixture({ solver: true });
-    kerbAt(f.world, Kerb);
+    kerbAt(f.world, kerbX);
     f.seat();
     f.hold({ starter: true });
     f.run(2);
@@ -970,11 +970,11 @@ describe('a car on the game’s own physics', () => {
     const cells = carCells(f);
     // The car's nose is at the kerb, not short of it or past it.
     const nose = Math.max(...cells.map(([x]) => x));
-    expect(nose).toBeGreaterThanOrEqual(Kerb - 1);
-    expect(nose).toBeLessThanOrEqual(Kerb);
+    expect(nose).toBeGreaterThanOrEqual(kerbX - 1);
+    expect(nose).toBeLessThanOrEqual(kerbX);
 
     const loaded = fixture({ solver: true, restore: await reload(f.snapshot()) });
-    kerbAt(loaded.world, Kerb);
+    kerbAt(loaded.world, kerbX);
     loaded.run(STEP);
 
     expect(loaded.moving()).toBe(false);

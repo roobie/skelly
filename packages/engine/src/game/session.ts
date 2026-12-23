@@ -574,9 +574,9 @@ export interface SessionControls {
   intent: () => MoveIntent;
   /** Recording and replay meet at the fixed player-tick boundary, never at a DOM timestamp. */
   sampleAtPlayerTick?: (tick: number, live: PlayerInputSample, time: number, compression: number) => PlayerInputSample;
-  /** Clears edge-triggered intents after the player tick samples them. */
   /** The driving keys held, which a player at a wheel drives by. */
   drive?: () => DriveKeys | undefined;
+  /** Clears edge-triggered intents after the player tick samples them. */
   consumeDominantUse?: () => void;
   consumeOffUse?: () => void;
   consumeStanceToggle?: () => StanceToggle | undefined;
