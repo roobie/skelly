@@ -27,7 +27,18 @@ import {
 
 const mount = 'held_mount';
 const jobSeconds = 2;
-const worked = ['front_wheel_near', 'front_door_near', 'front_door_far', 'front_seat_near', 'front_seat_far', 'box'];
+const worked = [
+  'front_strut_near',
+  'front_wheel_near',
+  'rear_wheel_near',
+  'front_door_near',
+  'front_door_far',
+  'front_seat_near',
+  'front_seat_far',
+  'box',
+];
+/** The one site whose work asks for a tool. */
+const tooled = 'rear_wheel_near';
 /** A part with a space to load, which no factory build has as a part of its own. */
 const boxType = 'held_box';
 /** Takes one cell of a pile. */
@@ -42,11 +53,11 @@ const fixtureRegistry = (): Registry => {
   const filler = { id: fillerType, name: 'Filler', category: 'misc' as const, weight: 1, workInProgress: false };
   items.set(fillerType, { ...filler, size: [1, 1] });
   items.set(boxType, { ...donor, id: boxType, container: { pockets: [{ ...pocket, grid: [8, 8] }] } });
-  const serviced = (part: string) => {
+  const serviced = (part: string, qualities: Record<string, number> = {}) => {
     const def = items.get(part)!;
     const at = def.vehicle!.mount ?? mount;
     items.set(part, { ...def, vehicle: { ...def.vehicle!, mount: at } });
-    return { mount: at, timeGameMinutes: simToGameSeconds(BASE_CLOCK, simSeconds(jobSeconds)), qualities: {} };
+    return { mount: at, timeGameMinutes: simToGameSeconds(BASE_CLOCK, simSeconds(jobSeconds)), qualities };
   };
   const vehicleBlueprints = new Map(base.vehicleBlueprints);
   const hatchback = vehicleBlueprints.get('hatchback')!;
@@ -65,7 +76,8 @@ const fixtureRegistry = (): Registry => {
         vehicle: { ...def.vehicle!, sites: { ...def.vehicle!.sites, [fitting.id]: 'Fixture site' } },
       });
     }
-    return { ...fitting, service: serviced(fitting.part), site: fitting.site ?? { provider, key: fitting.id } };
+    const service = serviced(fitting.part, fitting.id === tooled ? { wrenching: 1 } : {});
+    return { ...fitting, service, site: fitting.site ?? { provider, key: fitting.id } };
   };
   vehicleBlueprints.set('hatchback', { ...hatchback, fittings: [...hatchback.fittings, box].map(workable) });
   vehicleBlueprints.set('held_lone', {
@@ -73,11 +85,23 @@ const fixtureRegistry = (): Registry => {
     name: 'Fixture vehicle',
     fittings: [{ id: 'box', part: boxType, at: [0, 0, 0], supportedBy: [], service: serviced(boxType) }],
   });
+  vehicleBlueprints.set('held_pair', {
+    id: 'held_pair',
+    name: 'Fixture vehicle',
+    fittings: ['box', 'other'].map((id, index) => ({
+      id,
+      part: boxType,
+      at: [index, 0, 0] as [number, number, number],
+      supportedBy: [],
+      service: serviced(boxType),
+    })),
+  });
   return { ...base, items, vehicleBlueprints };
 };
 
 const registry = fixtureRegistry();
 const inWork = coreMessage(registry, 'inWork');
+const outOfReach = coreMessage(registry, 'outOfReach');
 
 const spawn: [number, number, number] = [
   fixtureActorColumn[0] * CHUNK + 8.5,
@@ -162,6 +186,18 @@ const started = (runtime: Runtime, id: number, fittingId: string, spare?: Item):
 const runFor = (runtime: Runtime, work: Item, share: number) => {
   const { duration, elapsed } = work.work!;
   runtime.sim.scheduler.advance(((duration - elapsed) * share) / runtime.sim.clock.ratio + (share === 1 ? 1 : 0));
+};
+/** The old vehicle job's move of the part at `fittingId`, out to the feet or back in: no job names it. */
+const oldJob = (runtime: Runtime, id: number, fittingId: string) => {
+  const { id: at, ...placement } = planFor(runtime, id, fittingId).site.target;
+  const move = { vehicleId: id, fittingId: at, placement };
+  const part = fitted(runtime, id, fittingId)!;
+  return {
+    part,
+    remove: () =>
+      runtime.inventory.vehicleTransfer({ ...move, kind: 'remove', itemUid: part.uid, output: feetPile(runtime) }),
+    install: () => runtime.inventory.vehicleTransfer({ ...move, kind: 'install', itemUid: part.uid }),
+  };
 };
 const resume = (runtime: Runtime, work: Item) => runtime.session.crafting.act(work.uid, 'continue');
 const cancel = (runtime: Runtime, work: Item) => runtime.session.crafting.act(work.uid, 'apart');
@@ -281,6 +317,85 @@ it('keeps a paused job, its progress and its spare while another starts elsewher
   expect(resume(runtime, work)).toBeUndefined();
   runFor(runtime, work, 1);
   expect(fitted(runtime, id, 'front_wheel_near')).toBe(spare);
+});
+
+it('refuses to remove a part the others rest on', () => {
+  const { runtime, id } = stage();
+
+  expect(start(runtime, id, 'front_strut_near')).toBe(coreMessage(registry, 'partSupportsOthers'));
+  expect(jobOn(runtime, id)).toBeUndefined();
+});
+
+it('keeps the job and its spare while the old job takes the support away, pausing until it is back', () => {
+  const { runtime, id } = stage({ absent: ['front_wheel_near'] });
+  const spare = made(runtime, 'wheel_205_55r16');
+  const work = started(runtime, id, 'front_wheel_near', spare);
+  const strut = oldJob(runtime, id, 'front_strut_near');
+
+  expect(strut.remove()).toBeUndefined();
+  expect(jobOn(runtime, id)).toBe(work);
+  expect(work.work!.components).toEqual([spare]);
+  runFor(runtime, work, 1);
+  expect(stopped(runtime)).toBe(true);
+  expect(resume(runtime, work)).toBe(coreMessage(registry, 'partNeedsSupport'));
+
+  expect(strut.install()).toBeUndefined();
+  expect(resume(runtime, work)).toBeUndefined();
+  runFor(runtime, work, 1);
+  expect(fitted(runtime, id, 'front_wheel_near')).toBe(spare);
+});
+
+it('keeps the old job from taking the last fitted part, and the held spare with the build', () => {
+  const { runtime, id } = stage({ blueprint: 'held_pair', absent: ['other'] });
+  const spare = made(runtime, boxType);
+  const work = started(runtime, id, 'other', spare);
+  runtime.sim.actions.stop();
+
+  expect(oldJob(runtime, id, 'box').remove()).toBe(inWork);
+  expect(jobOn(runtime, id)).toBe(work);
+});
+
+it('finishes a held fit with its own spare and no other', () => {
+  const { runtime, id } = stage({ absent: ['front_wheel_near'] });
+  const spare = made(runtime, 'wheel_205_55r16');
+  const work = started(runtime, id, 'front_wheel_near', spare);
+  runtime.sim.actions.stop();
+  const other = made(runtime, 'wheel_205_55r16');
+  const { id: fittingId, ...placement } = planFor(runtime, id, 'front_wheel_near', spare).site.target;
+
+  const move = { kind: 'install' as const, vehicleId: id, fittingId, placement, workUid: work.uid };
+  expect(runtime.inventory.vehicleTransfer({ ...move, itemUid: other.uid })).toBe(coreMessage(registry, 'gone'));
+  expect(fitted(runtime, id, 'front_wheel_near')).toBeUndefined();
+  expect(jobOn(runtime, id)).toBe(work);
+});
+
+it("asks for the site's tool at Start, and pauses when it is gone", () => {
+  const { runtime, id } = stage();
+  expect(start(runtime, id, tooled)).toBeDefined();
+  const wrench = made(runtime, 'wrench');
+  const work = started(runtime, id, tooled);
+  runFor(runtime, work, 0.5);
+  expect(runtime.inventory.consume(wrench)).toBe(true);
+  runFor(runtime, work, 1);
+
+  expect(stopped(runtime)).toBe(true);
+  expect(jobOn(runtime, id)).toBe(work);
+  expect(resume(runtime, work)).toBeDefined();
+  made(runtime, 'wrench');
+  expect(resume(runtime, work)).toBeUndefined();
+});
+
+it('neither continues nor cancels a job from out of reach', () => {
+  const { runtime, id } = stage({ absent: ['front_wheel_near'] });
+  const spare = made(runtime, 'wheel_205_55r16');
+  const work = started(runtime, id, 'front_wheel_near', spare);
+  runtime.sim.actions.stop();
+  runtime.inventory.canReachVehicle = () => false;
+
+  expect(resume(runtime, work)).toBe(outOfReach);
+  expect(cancel(runtime, work)).toBe(outOfReach);
+  expect(jobOn(runtime, id)).toBe(work);
+  expect(work.work!.components).toEqual([spare]);
 });
 
 /** Ways the work stops being possible while it runs, each with its undoing. */
@@ -518,19 +633,8 @@ describe('the part under work', () => {
     const part = fitted(runtime, id, 'front_wheel_near')!;
     started(runtime, id, 'front_wheel_near');
     runtime.sim.actions.stop();
-    const { target } = planFor(runtime, id, 'front_wheel_near').site;
-    const { id: fittingId, ...placement } = target;
 
-    expect(
-      runtime.inventory.vehicleTransfer({
-        kind: 'remove',
-        vehicleId: id,
-        fittingId,
-        placement,
-        itemUid: part.uid,
-        output: feetPile(runtime),
-      }),
-    ).toBe(inWork);
+    expect(oldJob(runtime, id, 'front_wheel_near').remove()).toBe(inWork);
     expect(fitted(runtime, id, 'front_wheel_near')).toBe(part);
   });
 
@@ -546,10 +650,13 @@ describe('the part under work', () => {
   it.each(['front_seat_near', 'front_seat_far'])('lets nobody into %s under removal, and into the other', (seat) => {
     const { runtime, id } = stage();
     const other = seat === 'front_seat_near' ? 'front_seat_far' : 'front_seat_near';
+    const free = stage();
     started(runtime, id, seat);
     runtime.sim.actions.stop();
     expect(runtime.session.seat.enter(id, seat)).toBe(inWork);
-    expect(runtime.session.seat.enter(id, other)).not.toBe(inWork);
+    expect(runtime.session.seat.enter(id, other), 'as with no job').toBe(
+      free.runtime.session.seat.enter(free.id, other),
+    );
   });
 
   it('lets nobody sit or move into a seat under removal from inside', () => {
@@ -589,7 +696,8 @@ it('saves a paused job on its vehicle with its progress and part, and finishes i
 });
 
 const OWN_JOB = /holds only its own part job/;
-const ANY_REASON = /./;
+const TWICE = /Duplicate item id/;
+const NO_PARTS = /Invalid saved vehicle form/;
 
 describe('a malformed save', () => {
   type Saved = ReturnType<typeof capture>;
@@ -618,14 +726,14 @@ describe('a malformed save', () => {
         const pile = snapshot.character.inventory.piles[0]!;
         pile.items.push({ ...pile.items[0]!, item: structuredClone(component!) });
       },
-      ANY_REASON,
+      TWICE,
     ],
     [
       'puts a job on a vehicle with no part to hold it',
       ({ vehicle }) => {
-        Object.assign(vehicle, { fittings: [] });
+        Reflect.deleteProperty(vehicle, 'fittings');
       },
-      ANY_REASON,
+      NO_PARTS,
     ],
   ];
 
