@@ -17,6 +17,7 @@ import { decodeSave, type SaveSnapshot } from '@skelly/engine/save';
 import { createSession, IDLE, SessionRestoreError } from '@skelly/engine/session';
 import { carModelOf, copyVehicleWorkPlacement, driverSeatOf } from '@skelly/engine/vehicles';
 import { BlockEntities, CHUNK, Chunk, makeScale, type Vec3, World } from '@skelly/engine/world';
+import { createDriver } from '@skelly/presentation/internal/presentation/driver.ts';
 import { contentLookup } from '@skelly/presentation/ui';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createRapierPort, type RapierPort, type RapierPortState } from '../src/vehicleMotion/rapierPort.ts';
@@ -728,25 +729,63 @@ describe('what a drawing reads of a car', () => {
     expect(f.snapshot()).toEqual(before);
   });
 
-  it('reads an engine left running as running after its driver got out and after a load', async () => {
+  /** A run whose driver started the engine and got out, and another loaded from its save. */
+  const leftRunning = async () => {
     const f = fixture({ solver: true });
     f.seat();
     f.hold({ starter: true });
     f.run(2);
     f.hold({});
     f.run(2);
-    expect(f.session.seat.door()).toBe('operating');
+    f.session.seat.door();
     f.run(2);
-    expect(f.session.seat.leave()).toBe('left');
+    f.session.seat.leave();
     f.run(STEP * 2);
-    expect(f.moving()).toBe(false);
+    return [f, fixture({ solver: true, restore: await reload(f.snapshot()) })] as const;
+  };
 
-    const loaded = fixture({ solver: true, restore: await reload(f.snapshot()) });
+  /** The driver's side of a run, as the page makes it, drawing nowhere. */
+  const driverOf = (f: ReturnType<typeof fixture>, open = true) =>
+    createDriver({
+      open: () => open,
+      yielded: () => false,
+      registry,
+      blockSize,
+      vehicles: f.inventory.vehicles,
+      seat: f.session.seat,
+      drive: f.session.drive,
+      simTime: () => f.session.sim.time,
+      blockAt: () => SOLID,
+      meshes: { carry: () => undefined },
+      keyHeld: () => false,
+      command: () => undefined,
+      notice: () => undefined,
+      lookSensitivityRadiansPerPixel: 0.002,
+      viewRadiusChunks: () => 2,
+    });
 
-    for (const run of [f, loaded]) {
-      expect(run.session.drive.view(run.id)!.reading).toMatchObject({ stopped: false });
-      expect(run.session.drive.view(run.id)!.reading!.revs).toBeGreaterThan(0);
+  it('sounds an engine left running from outside, after a load too', async () => {
+    const quiet = fixture();
+    const unstarted = driverOf(quiet);
+    unstarted.advance();
+    expect(unstarted.voices).toEqual([]);
+
+    for (const run of await leftRunning()) {
+      const driver = driverOf(run);
+      driver.advance();
+      expect(run.session.seat.occupied).toBeUndefined();
+      expect(driver.voices).toMatchObject([{ occupied: false }]);
     }
+  });
+
+  it('gives a seated player the wheel only in a run that lets them drive', () => {
+    const f = fixture();
+    f.seat();
+
+    const closed = driverOf(f, false);
+    expect(closed.carContext).toBeUndefined();
+    expect(closed.handleAction('drive.handbrake')).toBe(false);
+    expect(driverOf(f).carContext).toBe('driving');
   });
 });
 

@@ -1104,6 +1104,8 @@
           "cancel": "Cancel",
           "drawOut": "Draw into {item}",
           "empty": "{site}: empty",
+          "engineOff": "{starter} (hold): start the engine · {leave} (hold): get out",
+          "engineRunning": "{leave}: door · {leave} (hold): get out",
           "getIn": "Get in",
           "noPart": "No part in reach fits",
           "operate": "{key}: {action} the {part} ({vehicle}) · {key} (hold): work on it",
