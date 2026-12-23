@@ -49,6 +49,13 @@ describe('placed charger session', () => {
     expect(panel.actions.map(({ payload }) => payload.kind)).toEqual(['inventory.to-hands']);
   });
 
+  it('refuses to switch on a generator with no fuel and says why', () => {
+    const runtime = createChargerSession(base, figures, { fuelLitres: 0 });
+    const supply = [...runtime.session.entities.records].find(({ type }) => type === 'test_charger_supply')!;
+    expect(runtime.session.powerControl(supply.uid, true)).toBe(coreMessage(runtime.registry, 'noFuel'));
+    expect(runtime.session.power!.control(supply)!.enabled).toBe(false);
+  });
+
   it('admits only one rechargeable cell to the pocket', () => {
     const { session, entity, batteryType } = createChargerSession(base, figures);
     const into = { kind: 'furniture' as const, entity: entity!, pocket: 0 };

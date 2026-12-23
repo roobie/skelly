@@ -12,6 +12,7 @@
     { id: 'lab_machine', kind: 'consumer', priority: 2, demandWatts: 100 },
     {
       id: 'fuel_generator', kind: 'generator', priority: 0, outputWatts: 1000, burnLitresPerGameHour: 1,
+      tank: { liquid: 'gasoline', capacityLitres: 35 },
       hum: { sound: 'fuel_generator_hum', radiusMetres: 40 },
     },
     {

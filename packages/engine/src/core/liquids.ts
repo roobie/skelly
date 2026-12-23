@@ -162,12 +162,19 @@ export const planLiquidReceive = (
   };
 };
 
-export const planLiquidTransfer = (
-  registry: Registry,
-  source: Item | undefined,
-  receiver: Item | undefined,
-  limitMicrolitres?: number,
-): LiquidTransferPlan => {
+/** One side of a transfer: what it holds, how much it can hold and what it takes, wherever that is kept. */
+export interface LiquidEnd {
+  readonly contents: LiquidContents;
+  readonly capacityMicrolitres: number;
+  readonly accepts: 'any' | readonly string[];
+}
+
+export type VesselEnds =
+  | { ok: false; reason: LiquidTransferRefusal }
+  | { ok: true; source: LiquidEnd; receiver: LiquidEnd };
+
+/** The two ends of a transfer between vessel items, or why one of the items cannot be one. */
+export const vesselEnds = (registry: Registry, source: Item | undefined, receiver: Item | undefined): VesselEnds => {
   if (!(source && receiver)) {
     return { ok: false, reason: 'missing-endpoint' };
   }
@@ -185,19 +192,31 @@ export const planLiquidTransfer = (
   if (!(validContents(registry, source) && validContents(registry, receiver))) {
     return { ok: false, reason: 'invalid-contents' };
   }
+  return {
+    ok: true,
+    source: { ...sourceVessel, contents: source.liquidContents! },
+    receiver: { ...receiverVessel, contents: receiver.liquidContents! },
+  };
+};
+
+export const planLiquidTransfer = (
+  source: LiquidEnd,
+  receiver: LiquidEnd,
+  limitMicrolitres?: number,
+): LiquidTransferPlan => {
   if (!validLimit(limitMicrolitres)) {
     return { ok: false, reason: 'invalid-limit' };
   }
-  const contents = source.liquidContents!;
-  const destination = receiver.liquidContents!;
+  const { contents } = source;
+  const destination = receiver.contents;
   if (contents.kind === 'empty') {
     return { ok: false, reason: 'empty-source' };
   }
-  if (!(vesselAccepts(receiverVessel, contents.liquid) && sameKind(destination, contents.liquid))) {
+  if (!(vesselAccepts(receiver, contents.liquid) && sameKind(destination, contents.liquid))) {
     return { ok: false, reason: 'incompatible-liquid' };
   }
   const receiverVolume = volumeOf(destination);
-  const room = receiverVessel.capacityMicrolitres - receiverVolume;
+  const room = receiver.capacityMicrolitres - receiverVolume;
   if (room === 0) {
     return { ok: false, reason: 'full-receiver' };
   }
