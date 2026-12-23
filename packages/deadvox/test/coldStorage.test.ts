@@ -1,7 +1,9 @@
 import { realSeconds } from '@skelly/engine/internal/core/time.ts';
 import { advanceLiveFrame } from '@skelly/engine/internal/game/frameDriver.ts';
+import { countText } from '@skelly/engine/text';
+import { powerControlPanel } from '@skelly/presentation/internal/ui/powerControlPanel.ts';
 import { describe, expect, it } from 'vitest';
-import { coldAge, coldSession, OTHER_GRID_CELL } from './coldStorageFixture.ts';
+import { COLD_FRACTION, coldAge, coldSession, OTHER_GRID_CELL } from './coldStorageFixture.ts';
 
 /** Mid-way between two power ticks. */
 const DRY_AT_MS = 90_000;
@@ -56,5 +58,11 @@ describe('food in a powered cold store', () => {
     const defence = [...f.session.entities.records].find(({ type }) => type === 'fixture_load')!;
     expect(f.session.power!.control(defence)?.supply).toBe('powered');
     expect(f.age(food)).toBe(f.now() - stocked);
+  });
+
+  it('tells its food rate on its status, from content', () => {
+    const f = coldSession();
+    const panel = powerControlPanel(f.fridge(), f.session.power, f.session.inventory)!;
+    expect(panel.detail).toContain(countText(COLD_FRACTION * 100));
   });
 });

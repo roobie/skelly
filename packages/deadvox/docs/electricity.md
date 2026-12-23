@@ -79,7 +79,8 @@ machine: a stopped job keeps its progress, while food never gets its freshness b
 `packages/engine/src/core/coldStorage.ts`, `ColdStorage`, is told of every stretch of service by the network and
 settles the contents to its end, so no history of rates is kept or saved. A piece whose column has
 not arrived cools nothing. What furniture may be a cold store is content: its `coldFoodRate` needs storage and a
-consumer. See `food.md`, "Environments".
+consumer. The opened piece's status carries the rate in a detail, read from that content; see
+`packages/presentation/src/ui/powerControlPanel.ts`, `powerControlPanel`. See `food.md`, "Environments".
 
 ## Refuelling
 

@@ -1,5 +1,6 @@
 import type { ReplayActionPayload } from '@skelly/engine/input';
 import { claimed, type Inventory } from '@skelly/engine/inventory';
+import { countText, fillText } from '@skelly/engine/text';
 import type { BlockEntity, SitePower } from '@skelly/engine/world';
 
 export interface PowerControlPanel {
@@ -10,6 +11,8 @@ export interface PowerControlPanel {
    * piece's own panel owns its status, as a charger's does, so its surface reads one status.
    */
   readonly status?: string;
+  /** What the status means for what the piece holds, on hover or focus. */
+  readonly detail?: string;
   readonly label: string;
   readonly payload: ReplayActionPayload;
 }
@@ -24,11 +27,15 @@ export const powerControlPanel = (
   if (!(entity.searched && control?.supply)) {
     return undefined;
   }
-  const { powerControl, consumerSupply } = claimed(inventory.registry.ui, 'interface')!.screenText;
-  const ownStatus = inventory.registry.furniture.get(entity.type)?.charger !== undefined;
+  const { powerControl, consumerSupply, coldStore } = claimed(inventory.registry.ui, 'interface')!.screenText;
+  const def = inventory.registry.furniture.get(entity.type);
+  const ownStatus = def?.charger !== undefined;
   return {
     kind: 'meta',
     ...(ownStatus ? {} : { status: consumerSupply[control.supply] }),
+    ...(def?.coldFoodRate === undefined
+      ? {}
+      : { detail: fillText(coldStore.detail, { percent: countText(def.coldFoodRate * 100) }) }),
     label: control.enabled ? powerControl.off : powerControl.on,
     payload: { kind: 'power.set', entityUid: entity.uid, enabled: !control.enabled },
   };
