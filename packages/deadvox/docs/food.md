@@ -2,7 +2,7 @@
 read_if:
   - you're changing food creation, serving transformations or exposure ownership
   - you're changing food freshness queries, stack compatibility or saved food history
-  - you're changing how transfers, relocation or storage environments settle food aging
+  - you're changing how transfers, relocation or storage environments, a fridge's included, settle food aging
 ---
 
 # Food ownership
@@ -34,11 +34,14 @@ means no item stores its parent or environment, so a move cannot leave a stale c
 behind. Rates are whole parts of one fixed denominator, so spans split at any
 boundary sum to the same exposure. See `packages/engine/src/core/inventory.ts`, `Inventory.foodRate`.
 
+The game's cold environment is a powered cold store's pockets; a carried or unpowered one is as warm as any
+other place. See `electricity.md`, "Cold stores".
+
 Each ownership change settles the leaving subtree under its old environment first,
 so only later aging changes; `INTERACTIONS.md`, "Ownership", owns that boundary.
 
-A place's rate can change between power's ticks, so every read of food time first brings
-power to now. No command can then stack or settle food on a rate that power has already
+A place's rate can change between power's ticks, so a command first brings power to now
+when it reads food time, planning included. No command can then stack or settle food on a rate that power has already
 left, which would date a later change of rate before the food's own settlement. Power
 splits a span without changing its result, so reading early changes nothing. See
 `packages/engine/src/core/inventory.ts`, `Inventory.settlePower`.
@@ -46,17 +49,18 @@ splits a span without changing its result, so reading early changes nothing. See
 ## Queries and saves
 
 Queries project exposure at the rate of the food's place without mutating owners, so
-looking at food cannot change simulation results, and what is read or eaten is the age
-the food has really reached. Consumption resolves the actual serving, not its vessel shell.
-See `packages/engine/src/core/inventory.ts`, `Inventory.currentFood`,
+looking at food cannot change simulation results. A description reads it without bringing
+power forward; what is eaten is the age the food has really reached. Consumption resolves the actual serving, not its vessel shell.
+See `packages/engine/src/core/inventory.ts`, `Inventory.currentFood` and `Inventory.shownFood`,
 `packages/engine/src/core/food.ts`, `servingDef` and `spoilage`, and `packages/engine/src/game/survival.ts`,
 `Survival.finishConsuming`.
 
-Snapshots settle the entire inventory forest at one absolute calendar boundary, each
-item at the rate of its place, so restoring needs neither a service journal nor inferred
-history. They settle the copy, not the live owner, because neither looking at food nor
-capturing it may change what a later command finds; bringing power to now does only early
-what its next tick would do. See `packages/engine/src/core/items.ts`, `snapshotItem`. The clock origin
+Snapshots settle the inventory forest at one absolute calendar boundary, so restoring needs
+neither a service journal nor inferred history. A cold store's contents are the exception:
+power's own stretches keep them settled, and a snapshot copies them as they stand, because
+how long they have been cold is power's to say and capturing must not advance power or
+change live state. See `packages/engine/src/core/blockEntities.ts`, `BlockEntities.snapshotState`,
+and `packages/engine/src/core/coldStorage.ts`, `ColdStorage`. The clock origin
 belongs at the conversion boundary, not in elapsed-time integration. Closing the
 application adds no simulated time. Missing or corrupt history is refused rather
 than repaired; see `packages/engine/src/core/saveState.ts`, `snapshotSession`, `packages/engine/src/core/saveFormat.ts`,

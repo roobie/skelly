@@ -97,7 +97,7 @@ import {
   sameFirearmsSkillZeroHandling,
 } from '../core/firearmsSkill.ts';
 import { foliageRustle, initialRustleClock } from '../core/foliageRustle.ts';
-import { foodMillisecondsAt } from '../core/food.ts';
+import { FOOD_EXPOSURE_DENOMINATOR, foodMillisecondsAt } from '../core/food.ts';
 import { advanceFootsteps, footstepEventAt, initialFootstepClock, isHardLanding } from '../core/footsteps.ts';
 import {
   advanceFloorLockedPlacement,
@@ -965,6 +965,8 @@ const createSessionPower = (
   inventory.machineRefusal = (entity) => power.machineRefusal(entity);
   inventory.settleMachines = () => power.advance(simTimestamp(sim.time));
   inventory.settlePower = () => power.catchUp(simTimestamp(sim.time));
+  inventory.foodRate = (root) =>
+    root.kind === 'furniture' ? power.foodRate(root.entity.uid) : FOOD_EXPOSURE_DENOMINATOR;
   inventory.machinesSettledAt = () => power.network.time;
   power.bindMachineJob(() => {
     const { job } = sim.actions;
@@ -4700,10 +4702,8 @@ export const createSession = (options: SessionOptions) => {
       }
     },
     /** Isolated plain-data copy of everything a save keeps. */
-    snapshot: ({ worldId, characterId }: SessionSnapshotIds): Readonly<SaveSnapshot> => {
-      // Food in a cold place is saved at its rate, which is only known once power has reached the save's own time.
-      inventory.settlePower();
-      return snapshotSession({
+    snapshot: ({ worldId, characterId }: SessionSnapshotIds): Readonly<SaveSnapshot> =>
+      snapshotSession({
         worldId,
         characterId,
         ...(power ? { power } : {}),
@@ -4741,8 +4741,7 @@ export const createSession = (options: SessionOptions) => {
         airbornePeakY,
         rustleClock,
         audio: soundPicker,
-      });
-    },
+      }),
   };
   prepareSessionResources(
     inventory,

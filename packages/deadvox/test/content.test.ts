@@ -4095,3 +4095,18 @@ describe('content', () => {
     }
   });
 });
+
+describe('a furniture kind that keeps food cold', () => {
+  const { container, ...withoutStorage } = baseRegistry.furniture.get('fridge')!;
+  const reports = (def: Record<string, unknown>) =>
+    buildRegistry([
+      ...base,
+      { source: 'cold-store-fixture', data: { furniture: [{ ...def, id: 'fixture_cold_store' }] } },
+    ]).issues.map(({ message }) => message);
+
+  it('is refused without storage, or without a device that draws power', () => {
+    expect(reports({ ...withoutStorage, container })).toEqual([]);
+    expect(reports(withoutStorage)).toEqual(['a cold store needs a container']);
+    expect(reports({ ...withoutStorage, container, power: undefined })).toEqual(['a cold store draws on a consumer']);
+  });
+});

@@ -238,11 +238,10 @@ const finishField = (finish: string | undefined): { finish?: string } => (finish
 const foodExposureField = (
   exposure: FoodExposure | undefined,
   foodAt: number | undefined,
-  rate?: number,
 ): { foodExposure?: FoodExposure } =>
   exposure === undefined
     ? {}
-    : { foodExposure: foodAt === undefined ? { ...exposure } : projectFoodExposure(exposure, foodAt, rate) };
+    : { foodExposure: foodAt === undefined ? { ...exposure } : projectFoodExposure(exposure, foodAt) };
 
 const liquidContentsField = (contents: LiquidContents | undefined): { liquidContents?: LiquidContents } =>
   contents === undefined ? {} : { liquidContents: { ...contents } };
@@ -257,10 +256,7 @@ const paperMapField = (paperMap: PaperMapCoverage | undefined): { paperMap?: Pap
  * Immutable, isolated item tree suitable for a save snapshot. With `foodAt`, the copy carries exposure settled at
  * that game millisecond while the live item keeps its own watermark, so capturing never changes live state.
  */
-/** The exposure rate of each food in a tree that is settled for a copy; see `inventory.ts`, `Inventory.foodRate`. */
-export type FoodRates = (food: Item) => number;
-
-export const snapshotItem = (item: Item, foodAt?: number, rates?: FoodRates): Readonly<ItemState> =>
+export const snapshotItem = (item: Item, foodAt?: number): Readonly<ItemState> =>
   freezeSnapshot({
     uid: item.uid,
     type: item.type,
@@ -275,7 +271,7 @@ export const snapshotItem = (item: Item, foodAt?: number, rates?: FoodRates): Re
     ...(item.fuseRemainingSimSeconds === undefined ? {} : { fuseRemainingSimSeconds: item.fuseRemainingSimSeconds }),
     ...trapField(item.trap),
     ...(item.madeAtGameTimestamp === undefined ? {} : { madeAtGameTimestamp: item.madeAtGameTimestamp }),
-    ...foodExposureField(item.foodExposure, foodAt, rates?.(item)),
+    ...foodExposureField(item.foodExposure, foodAt),
     ...(item.firearm === undefined ? {} : { firearm: snapshotFirearm(item.firearm) }),
     ...(item.cartridges === undefined ? {} : { cartridges: [...item.cartridges] }),
     ...cargoField(item.cargo),
@@ -290,31 +286,24 @@ export const snapshotItem = (item: Item, foodAt?: number, rates?: FoodRates): Re
           slots: Object.fromEntries(
             Object.entries(item.slots)
               .filter((entry): entry is [string, Item] => entry[1] !== undefined)
-              .map(([slot, child]) => [slot, snapshotItem(child, foodAt, rates) as ItemState]),
+              .map(([slot, child]) => [slot, snapshotItem(child, foodAt) as ItemState]),
           ),
         }),
     ...(item.pockets === undefined
       ? {}
-      : { pockets: item.pockets.map((grid) => grid.map((placed) => snapshotPlaced(placed, foodAt, rates))) }),
+      : { pockets: item.pockets.map((grid) => grid.map((placed) => snapshotPlaced(placed, foodAt))) }),
     ...(item.work === undefined
       ? {}
       : {
           work: {
             ...workFields(item.work),
-            components: item.work.components.map((component) => snapshotItem(component, foodAt, rates) as ItemState),
+            components: item.work.components.map((component) => snapshotItem(component, foodAt) as ItemState),
           },
         }),
   });
 
-export const snapshotPlaced = (
-  { item, x, y, rotated }: Placed,
-  foodAt?: number,
-  rates?: FoodRates,
-): Readonly<PlacedState> =>
-  freezeSnapshot({
-    item: snapshotItem(item, foodAt, rates) as ItemState,
-    ...(x === undefined ? {} : { x, y, rotated }),
-  });
+export const snapshotPlaced = ({ item, x, y, rotated }: Placed, foodAt?: number): Readonly<PlacedState> =>
+  freezeSnapshot({ item: snapshotItem(item, foodAt) as ItemState, ...(x === undefined ? {} : { x, y, rotated }) });
 
 const assertSavedBurnState = (def: ItemDef, state: ItemState): void => {
   const burnTime = def.light?.burnTimeGameHours;

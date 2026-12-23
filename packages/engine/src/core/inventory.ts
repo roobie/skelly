@@ -686,7 +686,7 @@ export class Inventory {
   /**
    * Exposure rate, in parts of `FOOD_EXPOSURE_DENOMINATOR`, for food in the tree rooted at a location; the whole
    * denominator is ambient. Every descendant shares its root's rate, so a bag inside a cold pocket is not a second
-   * environment. A save settles only what furniture holds at this rate, so no other root may age at another one.
+   * environment. A save settles food at the usual rate everywhere but in a cold store, so no other root may age at another one.
    */
   foodRate: (root: Location, food: Item) => number = () => FOOD_EXPOSURE_DENOMINATOR;
 
@@ -713,10 +713,7 @@ export class Inventory {
       })),
       looted: [...this.looted.entries()].map(([type, count]) => [type, count]),
       quickbarOrigins: [...this.quickbarOrigins.entries()].map(([uid, target]) => [uid, structuredClone(target)]),
-      entities: this.entities.snapshotState(
-        foodAt,
-        (entity, pocket, placed) => (food) => this.foodRate({ kind: 'furniture', entity, pocket, placed }, food),
-      ),
+      entities: this.entities.snapshotState(foodAt),
     });
   }
 
@@ -1872,9 +1869,20 @@ export class Inventory {
     return at;
   }
 
-  /** Food's exposure at the command time where it now is, without settling it; a pure query. */
+  /**
+   * Food's exposure for a description: no power is brought forward, so looking changes nothing. A change of rate since
+   * power's last tick is not in it yet; a command reads `currentFood`.
+   */
+  shownFood(item: Item): FoodExposure | undefined {
+    return this.foodAsAt(item, this.foodClock());
+  }
+
+  /** Food's exposure at the command time where it now is, without settling it. */
   currentFood(item: Item): FoodExposure | undefined {
-    const at = this.foodTime();
+    return this.foodAsAt(item, this.foodTime());
+  }
+
+  private foodAsAt(item: Item, at: number | undefined): FoodExposure | undefined {
     if (!item.foodExposure || at === undefined) {
       return item.foodExposure && { ...item.foodExposure };
     }
@@ -1903,6 +1911,24 @@ export class Inventory {
     const root = from && this.rootOf(from);
     for (const node of food) {
       node.foodExposure = projectFoodExposure(node.foodExposure!, at, this.foodRateAt(root, node));
+    }
+  }
+
+  /**
+   * Settles what a piece's pockets hold up to `at` at `rate`, for a place whose rate changed at that time. The time is
+   * given, and power is not brought to now, because power's own work calls this. Food already settled later stays as it
+   * is: only a debug calendar jump puts the food clock ahead of power's.
+   */
+  ageFurnitureFood(entity: BlockEntity, at: number, rate: number): void {
+    for (const grid of entity.pockets ?? []) {
+      for (const placed of grid) {
+        for (const node of subtreeItems(placed.item)) {
+          if (node.foodExposure) {
+            const to = Math.max(at, node.foodExposure.settledAtGameMilliseconds);
+            node.foodExposure = projectFoodExposure(node.foodExposure, to, rate);
+          }
+        }
+      }
     }
   }
 

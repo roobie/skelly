@@ -487,7 +487,7 @@ export class Survival {
     const def = defOf(registry, item.type);
     const text = this.text.survival;
     const lines: string[] = [];
-    const fresh = freshnessWord(servingDef(registry, def), this.inventory.currentFood(item));
+    const fresh = freshnessWord(servingDef(registry, def), this.inventory.shownFood(item));
     if (fresh) {
       lines.push(fillText(text.freshnessDetail, { freshness: fresh }));
     }

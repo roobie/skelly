@@ -2133,11 +2133,15 @@ function ownsLongActionItem(
   return true;
 }
 
-function validateFoodWatermarks(snapshot: SaveSnapshot, tree: readonly { item: ItemState }[]): void {
+/** What furniture holds; a cold store's food is saved as power last settled it, so never later than the save. */
+const IN_FURNITURE_PATH = /\.entities\[\d+\]\.pockets\[/;
+
+function validateFoodWatermarks(snapshot: SaveSnapshot, tree: readonly { item: ItemState; path: string }[]): void {
   const { clock: savedClock, time } = snapshot.character.simulation;
   const foodTimestamp = foodMillisecondsAt(calendarAt(savedClock, time));
-  for (const { item } of tree) {
-    if (item.foodExposure && item.foodExposure.settledAtGameMilliseconds !== foodTimestamp) {
+  for (const { item, path } of tree) {
+    const behind = item.foodExposure && foodTimestamp - item.foodExposure.settledAtGameMilliseconds;
+    if (behind !== undefined && (behind < 0 || (behind > 0 && !IN_FURNITURE_PATH.test(path)))) {
       throw new Error('Food exposure watermark differs from snapshot');
     }
   }

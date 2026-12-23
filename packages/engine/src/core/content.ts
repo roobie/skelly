@@ -1,3 +1,4 @@
+import { foodRateParts } from './food.ts';
 // Game content is data: JSON files with sections of definitions (schema.ts). Files
 // are applied in order, so a mod loaded after the base pack can add new ids or
 // override existing ones. Each file's shape is checked on its own; references
@@ -1843,8 +1844,25 @@ const checkFurnitureMachine = (registry: Registry, furniture: FurnitureDef, repo
   }
 };
 
+/** A cold store holds food, and a served device is what keeps it cold. */
+const checkFurnitureColdStore = (registry: Registry, furniture: FurnitureDef, report: Report) => {
+  if (furniture.coldFoodRate === undefined) {
+    return;
+  }
+  if (!furniture.container) {
+    report('furniture', furniture.id, '.coldFoodRate', 'a cold store needs a container');
+  }
+  if (registry.powerDevices.get(furniture.power?.device ?? '')?.kind !== 'consumer') {
+    report('furniture', furniture.id, '.coldFoodRate', 'a cold store draws on a consumer');
+  }
+  if (foodRateParts(furniture.coldFoodRate) === 0) {
+    report('furniture', furniture.id, '.coldFoodRate', 'the rate is below the smallest food rate');
+  }
+};
+
 const checkFurniturePower = (registry: Registry, furniture: FurnitureDef, report: Report) => {
   checkFurnitureMachine(registry, furniture, report);
+  checkFurnitureColdStore(registry, furniture, report);
   checkFurnitureCharger(registry, furniture, report);
   for (const { path, message } of powerInstrumentIssues(registry, furniture)) {
     report('furniture', furniture.id, path, message);

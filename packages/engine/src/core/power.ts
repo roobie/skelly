@@ -374,6 +374,11 @@ export class PowerNetwork {
     return { demand, production: output, stored };
   }
 
+  /** `time` in game milliseconds since simulation time 0, as the work it moves counts it. */
+  get gameMilliseconds(): number {
+    return this.atGameMilliseconds;
+  }
+
   /** The time the network's state, and the work it moves, stands at. */
   get time(): SimTimestamp {
     return this.simAt(this.atGameMilliseconds);
