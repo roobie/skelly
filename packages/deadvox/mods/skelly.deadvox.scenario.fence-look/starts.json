@@ -109,7 +109,7 @@
         {
           "destination": {
             "kind": "pile",
-            "pos": [-1, 43, -3]
+            "pos": [-4, 43, -9]
           },
           "id": "repair_screwdriver",
           "item": "screwdriver"
@@ -117,7 +117,7 @@
         {
           "destination": {
             "kind": "pile",
-            "pos": [-1, 43, -3]
+            "pos": [-4, 43, -9]
           },
           "id": "repair_scrap_metal",
           "item": "scrap_metal"
@@ -125,7 +125,7 @@
         {
           "destination": {
             "kind": "pile",
-            "pos": [-1, 43, -3]
+            "pos": [-4, 43, -9]
           },
           "id": "repair_copper_wire",
           "item": "copper_wire"
