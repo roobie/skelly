@@ -657,6 +657,14 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.drive-spike/vehicles.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.fence-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.fence-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.fence-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.fence-look/starts.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.floodlights-look/pack/manifest.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.floodlights-look/pack/manifest.json"
     },
