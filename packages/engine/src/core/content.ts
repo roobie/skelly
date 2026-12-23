@@ -3042,27 +3042,21 @@ const materialTransformations = (registry: Registry): MaterialOperation[] => {
     if (solidGroups.some((group) => group.length === 0)) {
       continue;
     }
-    let balances = [new Map<string, bigint>()];
-    for (const group of solidGroups) {
-      balances = balances.flatMap((balance) =>
-        group.map(({ item, count }) => {
-          const next = new Map(balance);
-          addMaterialBalance(next, item, -count);
-          return next;
-        }),
-      );
-    }
     const { result } = recipe;
     const outputs =
       'block' in result && recipe.facingBlocks
         ? [...new Set([result.block, recipe.facingBlocks.x, recipe.facingBlocks.z])].map((id) => `@block:${id}`)
         : [materialOutput(result)];
     for (const output of outputs) {
-      for (const balance of balances) {
-        const next = new Map(balance);
-        addMaterialBalance(next, output, result.count);
-        transformations.push({ balance: next, section: 'recipes', id: recipe.id, path: '.components' });
-      }
+      const balance = new Map<string, bigint>();
+      addMaterialBalance(balance, output, result.count);
+      transformations.push({
+        balance,
+        groups: solidGroups,
+        section: 'recipes',
+        id: recipe.id,
+        path: '.components',
+      });
     }
     transformations.push(...worldMaterialTransformations(registry, recipe, worldResults));
   }

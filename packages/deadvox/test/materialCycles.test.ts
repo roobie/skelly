@@ -1,0 +1,346 @@
+import {
+  type MaterialChoice,
+  type MaterialOperation,
+  materialCycle,
+} from '@skelly/engine/internal/core/materialCycles.ts';
+import { describe, expect, it } from 'vitest';
+
+const op = (
+  id: string,
+  balance: Record<string, number>,
+  groups?: readonly (readonly MaterialChoice[])[],
+): MaterialOperation => ({
+  balance: new Map(Object.entries(balance).map(([item, count]) => [item, BigInt(count)])),
+  ...(groups ? { groups } : {}),
+  section: 'recipes',
+  id,
+  path: '.components',
+});
+
+const gcd = (left: bigint, right: bigint): bigint => {
+  let a = left < 0n ? -left : left;
+  let b = right < 0n ? -right : right;
+  while (b !== 0n) {
+    [a, b] = [b, a % b];
+  }
+  return a;
+};
+
+const expandCartesian = (all: readonly MaterialOperation[]): Map<string, bigint>[] => {
+  const expanded: Map<string, bigint>[] = [];
+  for (const entry of all) {
+    let balances = [new Map(entry.balance)];
+    for (const group of entry.groups ?? []) {
+      balances = balances.flatMap((balance) =>
+        group.map(({ item, count }) => {
+          const next = new Map(balance);
+          const total = (next.get(item) ?? 0n) - BigInt(count);
+          if (total === 0n) {
+            next.delete(item);
+          } else {
+            next.set(item, total);
+          }
+          return next;
+        }),
+      );
+    }
+    expanded.push(...balances);
+  }
+  return expanded;
+};
+
+const pruneDense = (expanded: readonly Map<string, bigint>[]): Map<string, bigint>[] => {
+  let operations = expanded.filter((balance) => balance.size > 0);
+  while (true) {
+    const produced = new Set(operations.flatMap((balance) => [...balance].filter(([, n]) => n > 0n).map(([id]) => id)));
+    const retained = operations.filter((balance) => [...balance].every(([id, n]) => n >= 0n || produced.has(id)));
+    if (retained.length === operations.length) {
+      return retained;
+    }
+    operations = retained;
+  }
+};
+
+const reduceDenseRow = (row: bigint[]): void => {
+  let divisor = 0n;
+  for (const value of row) {
+    divisor = gcd(divisor, value);
+    if (divisor === 1n) {
+      return;
+    }
+  }
+  if (divisor > 1n) {
+    for (let column = 0; column < row.length; column++) {
+      row[column] = row[column]! / divisor;
+    }
+  }
+};
+
+interface DenseState {
+  rows: bigint[][];
+  objective: bigint[];
+  basis: number[];
+  columns: number;
+}
+
+const buildDenseState = (operations: readonly Map<string, bigint>[]): DenseState => {
+  const items = [...new Set(operations.flatMap((balance) => [...balance.keys()]))];
+  const constraints = items.length + 1;
+  const columns = operations.length + constraints;
+  const rows = items.map((item) => operations.map((balance) => -(balance.get(item) ?? 0n)));
+  rows.push(operations.map(() => 1n));
+  for (let index = 0; index < constraints; index++) {
+    rows[index]!.push(...Array.from({ length: constraints }, (_, slack) => (slack === index ? 1n : 0n)));
+    rows[index]!.push(index === constraints - 1 ? 1n : 0n);
+  }
+  const objective = operations.map((balance) => -[...balance.values()].reduce((sum, value) => sum + value, 0n));
+  objective.push(...new Array<bigint>(constraints + 1).fill(0n));
+  return {
+    rows,
+    objective,
+    basis: Array.from({ length: constraints }, (_, index) => operations.length + index),
+    columns,
+  };
+};
+
+const denseLeavingRow = ({ rows, basis, columns }: DenseState, entering: number): number => {
+  let leaving = -1;
+  for (let index = 0; index < rows.length; index++) {
+    const row = rows[index]!;
+    if (row[entering]! <= 0n) {
+      continue;
+    }
+    const previous = rows[leaving];
+    const difference = previous ? row[columns]! * previous[entering]! - previous[columns]! * row[entering]! : -1n;
+    if (difference < 0n || (difference === 0n && basis[index]! < basis[leaving]!)) {
+      leaving = index;
+    }
+  }
+  return leaving;
+};
+
+const densePivot = ({ rows, objective, basis, columns }: DenseState, entering: number, leaving: number): void => {
+  const pivotRow = rows[leaving]!;
+  const divisor = pivotRow[entering]!;
+  for (const row of [...rows, objective]) {
+    if (row === pivotRow || row[entering] === 0n) {
+      continue;
+    }
+    const multiplier = row[entering]!;
+    for (let column = 0; column <= columns; column++) {
+      row[column] = row[column]! * divisor - pivotRow[column]! * multiplier;
+    }
+    reduceDenseRow(row);
+  }
+  basis[leaving] = entering;
+};
+
+// Baseline dense BigInt simplex with Cartesian alternative expansion, kept as the exact reference oracle.
+const baselineDecision = (all: readonly MaterialOperation[]): 'balanced' | 'gain' | 'limit' => {
+  const operations = pruneDense(expandCartesian(all));
+  if (operations.length === 0) {
+    return 'balanced';
+  }
+  const state = buildDenseState(operations);
+  for (let iteration = 0; iteration < 10_000; iteration++) {
+    const entering = state.objective.findIndex((value, index) => index < state.columns && value < 0n);
+    if (entering < 0) {
+      return state.objective[state.columns]! > 0n ? 'gain' : 'balanced';
+    }
+    const leaving = denseLeavingRow(state, entering);
+    if (leaving < 0) {
+      return 'limit';
+    }
+    densePivot(state, entering, leaving);
+  }
+  return 'limit';
+};
+
+const seededRng = (seed: number) => {
+  let state = seed >>> 0;
+  return () => {
+    state = (Math.imul(state, 1_664_525) + 1_013_904_223) >>> 0;
+    return state / 0x1_00_00_00_00;
+  };
+};
+
+const randomGraph = (rng: () => number, items: readonly string[]): MaterialOperation[] => {
+  const ops: MaterialOperation[] = [];
+  const count = 4 + Math.floor(rng() * 5);
+  for (let idx = 0; idx < count; idx++) {
+    const resultItem = items[Math.floor(rng() * items.length)]!;
+    const resultCount = 1 + Math.floor(rng() * 3);
+    const groupCount = 1 + Math.floor(rng() * 3);
+    const groups: MaterialChoice[][] = Array.from({ length: groupCount }, () =>
+      Array.from({ length: 1 + Math.floor(rng() * 2) }, () => ({
+        item: items[Math.floor(rng() * items.length)]!,
+        count: 1 + Math.floor(rng() * 3),
+      })),
+    );
+    ops.push(op(`r${idx}`, { [resultItem]: resultCount }, groups));
+  }
+  return ops;
+};
+
+describe('exact material cycle solver', () => {
+  it('matches the baseline dense simplex decision across crafted multi-alternative and catalyst witnesses', () => {
+    const witnesses: { name: string; ops: MaterialOperation[]; expected: 'balanced' | 'gain' }[] = [
+      {
+        name: 'bounded multi-item exchange (fastener pack pattern)',
+        ops: [
+          op('pack', { fastenerPack: 2 }, [[{ item: 'nails', count: 5 }], [{ item: 'scrap', count: 1 }]]),
+          op('unpack', { fastenerPack: -1, nails: 2, scrap: 1 }),
+        ],
+        expected: 'balanced',
+      },
+      {
+        name: 'gainful multi-item exchange when pack costs too few nails',
+        ops: [
+          op('pack', { fastenerPack: 2 }, [[{ item: 'nails', count: 4 }], [{ item: 'scrap', count: 1 }]]),
+          op('unpack', { fastenerPack: -1, nails: 2, scrap: 1 }),
+        ],
+        expected: 'gain',
+      },
+      {
+        name: 'zero-net catalyst loop with no net gain',
+        ops: [
+          op('craftWithCatalyst', { product: 1, catalyst: 1 }, [
+            [{ item: 'catalyst', count: 1 }],
+            [{ item: 'raw', count: 1 }],
+          ]),
+          op('teardown', { product: -1, raw: 1 }),
+        ],
+        expected: 'balanced',
+      },
+      {
+        name: 'catalyst gain hidden behind a multi-alternative group',
+        ops: [
+          op('craftAlt', { product: 1 }, [
+            [
+              { item: 'wood', count: 2 },
+              { item: 'steel', count: 1 },
+            ],
+            [
+              { item: 'glue', count: 1 },
+              { item: 'bolt', count: 1 },
+            ],
+          ]),
+          op('teardown', { product: -1, steel: 1, bolt: 2 }),
+        ],
+        expected: 'gain',
+      },
+      {
+        name: 'coupled multi-input two-way balanced exchange requiring simplex',
+        ops: [op('forward', { a: -2, b: -1, c: 1, d: 1 }), op('backward', { c: -1, d: -1, a: 1, b: 2 })],
+        expected: 'balanced',
+      },
+      {
+        name: 'coupled multi-input two-way gainful exchange',
+        ops: [op('forward', { a: -2, b: -1, c: 1, d: 1 }), op('backward', { c: -1, d: -1, a: 2, b: 2 })],
+        expected: 'gain',
+      },
+      {
+        name: 'self-referential alternative recipe that returns net surplus',
+        ops: [
+          op('selfGain', { widget: 2 }, [
+            [
+              { item: 'widget', count: 1 },
+              { item: 'unproducedOre', count: 1 },
+            ],
+          ]),
+        ],
+        expected: 'gain',
+      },
+      {
+        name: 'disconnected balanced component beside a gainful component',
+        ops: [
+          op('balMake', { plank: -2, bench: 1 }),
+          op('balBreak', { bench: -1, plank: 2 }),
+          op('gainMake', { wire: -1, coil: 1 }),
+          op('gainBreak', { coil: -1, wire: 2 }),
+        ],
+        expected: 'gain',
+      },
+    ];
+
+    for (const witness of witnesses) {
+      expect(baselineDecision(witness.ops), `baseline: ${witness.name}`).toBe(witness.expected);
+      expect(materialCycle(witness.ops).kind, `solver: ${witness.name}`).toBe(witness.expected);
+    }
+  });
+
+  it('matches the baseline dense simplex across randomized multi-alternative graphs', () => {
+    const rng = seededRng(2631);
+    const items = ['i0', 'i1', 'i2', 'i3', 'i4', 'i5'];
+    for (let trial = 0; trial < 80; trial++) {
+      const ops = randomGraph(rng, items);
+      const expected = baselineDecision(ops);
+      if (expected === 'limit') {
+        continue;
+      }
+      expect(materialCycle(ops).kind, `trial ${trial}`).toBe(expected);
+    }
+  });
+
+  it('pre-prunes unproduced multi-alternative recipes before allocating virtual stocks', () => {
+    // 10 groups of 8 alternatives = 8^10 Cartesian combinations, with unproduced stocks in every group.
+    const groups: MaterialChoice[][] = Array.from({ length: 10 }, (_, g) =>
+      Array.from({ length: 8 }, (__, a) => ({ item: `raw_${g}_${a}`, count: 1 })),
+    );
+    const result = materialCycle([op('giantDeadRecipe', { finalItem: 1 }, groups)], { maxOperations: 64 });
+    expect(result).toEqual({ kind: 'balanced' });
+  });
+
+  it('solves surviving high-alternative recipes without Cartesian blowup', () => {
+    // 8 groups of 4 produced alternatives = 4^8 = 65,536 Cartesian combinations, linear in extended form.
+    const ops: MaterialOperation[] = [];
+    const groups: MaterialChoice[][] = [];
+    for (let g = 0; g < 8; g++) {
+      const group: MaterialChoice[] = [];
+      for (let a = 0; a < 4; a++) {
+        const name = `stock_${g}_${a}`;
+        group.push({ item: name, count: 1 });
+        ops.push(op(`revMake_${name}`, { base: -1, [name]: 1 }));
+        ops.push(op(`revBreak_${name}`, { [name]: -1, base: 1 }));
+      }
+      groups.push(group);
+    }
+    ops.push(op('highAltBalanced', { assembly: 1 }, groups));
+    ops.push(op('assemblyTeardown', { assembly: -1, base: 8 }));
+    expect(materialCycle(ops)).toEqual({ kind: 'balanced' });
+
+    const gainful = [...ops, op('assemblyOverYield', { assembly: -1, base: 9 })];
+    expect(materialCycle(gainful).kind).toBe('gain');
+  });
+
+  it('fails closed with limit rather than balanced or gain when explicit work limits are exceeded', () => {
+    const coupled: MaterialOperation[] = [
+      op('f1', { a: -2, b: -1, c: 1, d: 1 }),
+      op('b1', { c: -1, d: -1, a: 2, b: 2 }),
+    ];
+    expect(materialCycle(coupled, { maxOperations: 1 })).toEqual({ kind: 'limit' });
+    expect(materialCycle(coupled, { maxStocks: 2 })).toEqual({ kind: 'limit' });
+    expect(materialCycle(coupled, { maxPivots: 0 })).toEqual({ kind: 'limit' });
+    expect(materialCycle(coupled, { maxNonZeros: 4 })).toEqual({ kind: 'limit' });
+  });
+
+  it('scales to retained reversible 500-recipe graphs and catches an injected single-unit gain', () => {
+    const ops: MaterialOperation[] = [];
+    for (let i = 1; i <= 500; i++) {
+      const parent = i === 1 ? 'rootStock' : `tier${i - 1}`;
+      const child = `tier${i}`;
+      ops.push(
+        op(`craft_${i}`, { [child]: 1 }, [[{ item: parent, count: 1 }], [{ item: `fastener${i % 5}`, count: 1 }]]),
+      );
+      ops.push(op(`teardown_${i}`, { [child]: -1, [parent]: 1, [`fastener${i % 5}`]: 1 }));
+    }
+    for (let f = 0; f < 5; f++) {
+      ops.push(op(`packF_${f}`, { [`fastener${f}`]: 1 }, [[{ item: 'rootStock', count: 1 }]]));
+      ops.push(op(`unpackF_${f}`, { [`fastener${f}`]: -1, rootStock: 1 }));
+    }
+    expect(materialCycle(ops)).toEqual({ kind: 'balanced' });
+
+    const withLeak = [...ops, op('leak500', { tier500: -1, tier499: 1, fastener0: 2 })];
+    expect(materialCycle(withLeak).kind).toBe('gain');
+  });
+});
