@@ -1395,7 +1395,7 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
   const ownersFor = (session: Session): ReplayCommandOwners => {
     const { inventory, entities, queue, quickbar, survival, rest, sim } = session;
     return {
-      pour: (sourceUid, receiverUid) => survival.pour(sourceUid, receiverUid),
+      pour: (sourceUid, receiverUid) => session.pours.pour(sourceUid, receiverUid),
       charger: session.chargerControl,
       power: session.powerControl,
       cable: session.cableControl,
@@ -1720,6 +1720,7 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
     heldDominantUse: (atSimSeconds, pressed, triggerHeld) => {
       advanceCast();
       ports.session().cables.releaseUnheld(handUseHeld);
+      ports.session().pours.releaseUnheld(handUseHeld);
       if (throwingStance) {
         ports.advanceHeldStrip(undefined, atSimSeconds, false);
         if (!triggerHeld) {

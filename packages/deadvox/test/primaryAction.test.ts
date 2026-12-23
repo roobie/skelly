@@ -194,6 +194,7 @@ const survivalFor = (inventory: Inventory) => {
     reach: bindReach(player),
     feet: () => ({ kind: 'pile', pos: [0, 0, 0] }),
     notice: () => undefined,
+    pour: () => undefined,
     readingLight: () => undefined,
     read: () => {
       throw new Error('Unexpected reading in primary-action fixture');
@@ -295,6 +296,7 @@ describe('held-item hand action', () => {
       notice: () => {
         throw new Error('Unexpected use notice in primary-action fixture');
       },
+      pour: () => undefined,
       readingLight: () => undefined,
       read: () => {
         throw new Error('Unexpected reading in primary-action fixture');
@@ -347,6 +349,7 @@ describe('held-item hand action', () => {
       reach: bindReach(player),
       feet: () => ({ kind: 'pile', pos: [0, 0, 0] }),
       notice: () => undefined,
+      pour: () => undefined,
       readingLight: () => light,
       read: (request) => reads.push(request),
     });

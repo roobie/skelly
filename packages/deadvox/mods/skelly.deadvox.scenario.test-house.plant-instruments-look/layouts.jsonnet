@@ -38,7 +38,7 @@ local templates = [
 ];
 local row = [
   { id: 'fresh', x: -11 }, { id: 'worn', x: -9.5 }, { id: 'badly_damaged', x: -8 },
-  { id: 'off', x: -5 }, { id: 'empty', x: -3.5 }, { id: 'ruined', x: -2 }, { id: 'failed', x: -6.5 },
+  { id: 'off', x: -5 }, { id: 'ruined', x: -3.5 }, { id: 'failed', x: -6.5 },
 ];
 local layout = base + {
   id: 'plantInstrumentsLook',
@@ -49,7 +49,7 @@ local layout = base + {
     { template: 'instrument_fixture_dark_room', position: [6, 20.5, -3], rotation: 0 },
   ],
   showroom: base.showroom + {
-    capacity: 7,
+    capacity: 6,
     slots: [
       {
         furniture: 'instrument_fixture_' + entry.id, fixed: true,

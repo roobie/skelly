@@ -24,8 +24,6 @@ import {
   consumableSlotRefusal,
   consumableSlotUnloadRefusal,
   consumption,
-  pourRefusal,
-  pourTuning,
   stowTarget,
   useOption,
 } from '../core/options.ts';
@@ -71,6 +69,8 @@ export interface SurvivalHooks {
   /** Whether the book has already taught every recipe it owns. */
   bookRead?: (bookUid: number) => boolean;
   consumed?: ((type: string) => void) | undefined;
+  /** Starts a pour between two vessels (`src/game/pourJobs.ts`). */
+  pour: (sourceUid: number, receiverUid: number) => string | undefined;
   /** A consumable went into a device of this type. */
   consumableSwapped?: ((deviceType: string) => void) | undefined;
 }
@@ -171,22 +171,6 @@ export class Survival {
       }
       return device ? reason : coreMessage(this.inventory.registry, 'gone');
     });
-    this.queue.registerAction('survival.pour', (params): string | undefined => {
-      const sourceUid = numberParam(params, 'sourceUid');
-      const receiverUid = numberParam(params, 'receiverUid');
-      const reason = this.pourRefusal(sourceUid, receiverUid);
-      if (reason) {
-        return reason;
-      }
-      const result = this.inventory.transferLiquid(sourceUid, receiverUid, numberParam(params, 'limitMicrolitres'));
-      if (!result.ok) {
-        return coreMessage(this.inventory.registry, 'liquidTransferRefused');
-      }
-      if (!this.pourRefusal(sourceUid, receiverUid)) {
-        this.enqueuePour(sourceUid, receiverUid, 'next');
-      }
-      return undefined;
-    });
     const tickLights = this.tickLights.bind(this);
     if (hooks.scheduleLights) {
       hooks.scheduleLights(tickLights);
@@ -198,41 +182,6 @@ export class Survival {
         tick: (dt, time) => tickLights(gameSecondsOver(sim.clock, dt, time)),
       });
     }
-  }
-
-  pourRefusal(sourceUid: number, receiverUid: number): string | undefined {
-    if (this.sim.body.actionRefusal) {
-      return this.sim.body.actionRefusal;
-    }
-    return pourRefusal(this.hooks.reach(), sourceUid, receiverUid);
-  }
-
-  pour(sourceUid: number, receiverUid: number): string | undefined {
-    const reason = this.pourRefusal(sourceUid, receiverUid);
-    if (reason) {
-      return reason;
-    }
-    this.enqueuePour(sourceUid, receiverUid, 'last');
-    return undefined;
-  }
-
-  private enqueuePour(sourceUid: number, receiverUid: number, position: 'last' | 'next'): void {
-    const tuning = pourTuning(
-      this.inventory,
-      this.inventory.itemByUid(sourceUid)!,
-      this.inventory.itemByUid(receiverUid)!,
-    );
-    const plan = this.inventory.planLiquidTransfer(sourceUid, receiverUid, tuning.incrementMicrolitres);
-    if (!plan.ok) {
-      return;
-    }
-    const enqueue = position === 'next' ? 'enqueueNextAction' : 'enqueueAction';
-    this.queue[enqueue](
-      'survival.pour',
-      coreLabel(this.inventory.registry, 'pour'),
-      plan.volumeMicrolitres / tuning.microlitresPerSimSecond,
-      { sourceUid, receiverUid, limitMicrolitres: plan.volumeMicrolitres },
-    );
   }
 
   snapshotState(): Readonly<{ litUid?: number }> {
@@ -434,7 +383,7 @@ export class Survival {
         });
         return undefined;
       case 'pour':
-        return this.pour(item.uid, option.receiver!.uid);
+        return this.hooks.pour(item.uid, option.receiver!.uid);
       case 'consumable':
         return this.enqueueConsumable(option);
       case 'switch':

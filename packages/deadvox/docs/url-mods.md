@@ -57,7 +57,8 @@ state play would give rather than power state written by hand. A literal layout 
 cell, the identity site power keys a device by; the piece must stand in one of the layout's literal templates, because
 an assembly's pieces vary with the run's seed. On a composed site the seed moves that cell, so name the compound ask,
 child and furniture instead. Every draw must place exactly one such piece in the child, so a change of seed cannot miss
-the switch or pick the wrong one. Admission refuses a piece without a switch, and a name where no such piece stands. See
+the switch or pick the wrong one. Admission refuses a piece without a switch, a generator with no fuel switched on,
+and a name where no such piece stands. See
 `packages/engine/src/core/schema/starts.ts`, `StartSchema`, `packages/engine/src/core/startIssues.ts`,
 `switchesIssues`, and `packages/engine/src/game/session.ts`, `throwSwitch`.
 

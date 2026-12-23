@@ -76,7 +76,9 @@ export {
 export {
   CHARGER_START_PART,
   chargerStartBoxes,
+  FILLER_PART,
   faceAxes,
+  fillerBoxes,
   POWER_SWITCH_PART,
   powerSwitchBoxes,
   socketBoxes,

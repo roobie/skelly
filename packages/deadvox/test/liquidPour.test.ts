@@ -1,6 +1,7 @@
 import { decodeInputReplay, encodeInputReplay, InputReplayRecorder } from '@skelly/engine/input';
 import { snapshotItem } from '@skelly/engine/internal/core/items.ts';
-import { gameSeconds, gameToSimSeconds } from '@skelly/engine/internal/core/time.ts';
+import { gameSeconds, gameToSimSeconds, simTimestamp } from '@skelly/engine/internal/core/time.ts';
+import { createPourJobs } from '@skelly/engine/internal/game/pourJobs.ts';
 import {
   applyReplayActionPayload,
   isReplayActionPayload,
@@ -84,22 +85,33 @@ const fixture = (receiverType = 'fixture_receiver', held = true) => {
   const inventory = new Inventory(registry);
   const queue = new HandlingQueue(inventory);
   const sim = new Simulation({ seed: 1 });
+  const reach = bindReach({
+    chestHeightMetres: FIXTURE_CHEST_METRES,
+    inventory,
+    position: [0, 0, 0],
+    blockSize: 1,
+    clock: BASE_CLOCK,
+  });
+  const pours = createPourJobs({
+    inventory,
+    power: undefined,
+    reach,
+    now: () => simTimestamp(sim.time),
+    bodyRefusal: () => sim.body.actionRefusal,
+    handRefusal: () => undefined,
+  });
+  pours.bind(queue);
   const survival = new Survival(sim, inventory, queue, {
-    reach: bindReach({
-      chestHeightMetres: FIXTURE_CHEST_METRES,
-      inventory,
-      position: [0, 0, 0],
-      blockSize: 1,
-      clock: BASE_CLOCK,
-    }),
+    reach,
     feet: () => ({ kind: 'pile', pos: [0, 0, 0] }),
+    pour: pours.pour,
     notice: () => undefined,
     read: () => undefined,
     readingLight: () => undefined,
   });
   const source = admit(inventory, 'fixture_source', 'right');
   const receiver = admit(inventory, receiverType, held ? 'left' : undefined);
-  return { inventory, queue, sim, survival, source, receiver };
+  return { inventory, queue, sim, survival, pours, source, receiver };
 };
 const increment = (queue: HandlingQueue) => {
   if (!queue.busy) {
@@ -118,12 +130,12 @@ const finish = (queue: HandlingQueue) => {
 
 describe('progressive explicit pouring', () => {
   it.each([true, false])('keeps exactly the selected endpoints and their owners (held receiver: %s)', (held) => {
-    const { inventory, queue, survival, source, receiver } = fixture('fixture_receiver', held);
+    const { inventory, queue, survival, source, receiver, pours } = fixture('fixture_receiver', held);
     const spare = admit(inventory, 'fixture_source');
     const spareBefore = structuredClone(spare.liquidContents);
     const locations = [inventory.locate(source), inventory.locate(receiver)];
     const total = volume(source) + volume(receiver);
-    expect(held ? survival.use(source) : survival.pour(source.uid, receiver.uid)).toBeUndefined();
+    expect(held ? survival.use(source) : pours.pour(source.uid, receiver.uid)).toBeUndefined();
     increment(queue);
     expect(volume(receiver)).toBeGreaterThan(0);
     expect(volume(source)).toBeGreaterThan(0);
@@ -133,7 +145,7 @@ describe('progressive explicit pouring', () => {
     expect(volume(receiver)).toBe(total);
     expect(spare.liquidContents).toEqual(spareBefore);
     expect([inventory.locate(source), inventory.locate(receiver)]).toEqual(locations);
-    expect(survival.pour(receiver.uid, source.uid)).toEqual(held ? undefined : expect.any(String));
+    expect(pours.pour(receiver.uid, source.uid)).toEqual(held ? undefined : expect.any(String));
     if (held) {
       finish(queue);
       expect(volume(source)).toBe(total);
@@ -142,8 +154,8 @@ describe('progressive explicit pouring', () => {
   });
 
   it('cancellation and the save-copy boundary retain only committed increments', () => {
-    const { inventory, queue, survival, source, receiver } = fixture();
-    expect(survival.pour(source.uid, receiver.uid)).toBeUndefined();
+    const { inventory, queue, source, receiver, pours } = fixture();
+    expect(pours.pour(source.uid, receiver.uid)).toBeUndefined();
     increment(queue);
     const before = inventory.snapshotState();
     expect(queue.snapshotCancelled().jobs).toEqual([]);
@@ -159,9 +171,9 @@ describe('progressive explicit pouring', () => {
   it.each(['reach', 'ignition', 'full', 'moved'] as const)(
     'revalidates %s after admission and preserves committed liquid without substituting stock',
     (change) => {
-      const { inventory, queue, survival, source, receiver } = fixture('fixture_lamp', false);
+      const { inventory, queue, source, receiver, pours } = fixture('fixture_lamp', false);
       const spare = admit(inventory, 'fixture_source');
-      expect(survival.pour(source.uid, receiver.uid)).toBeUndefined();
+      expect(pours.pour(source.uid, receiver.uid)).toBeUndefined();
       increment(queue);
       expect(volume(receiver)).toBeGreaterThan(1);
       if (change === 'reach') {
@@ -184,13 +196,13 @@ describe('progressive explicit pouring', () => {
   );
 
   it('bounds the final increment by receiver room and leaves later queued handling in order', () => {
-    const { inventory, queue, survival, source, receiver } = fixture('fixture_small');
+    const { inventory, queue, source, receiver, pours } = fixture('fixture_small');
     const total = volume(source);
     let observed = 0;
     queue.registerAction('fixture.after', () => {
       observed = volume(receiver);
     });
-    expect(survival.pour(source.uid, receiver.uid)).toBeUndefined();
+    expect(pours.pour(source.uid, receiver.uid)).toBeUndefined();
     queue.enqueueAction('fixture.after', 'After', 1);
     finish(queue);
     expect(observed).toBe(registry.items.get(receiver.type)!.vessel!.capacityMicrolitres);
@@ -244,7 +256,7 @@ describe('progressive explicit pouring', () => {
     expect(lamp.on).toBe(false);
     const remainingOil = volume(lamp) + volume(bottle);
     expect(inventory.move(bottle, ground).ok).toBe(true);
-    expect(survival.pour(lamp.uid, bottle.uid)).toBeUndefined();
+    expect(session.pours.pour(lamp.uid, bottle.uid)).toBeUndefined();
     finish(session.queue);
     expect(lamp.liquidContents).toEqual({ kind: 'empty' });
     expect(volume(bottle)).toBe(remainingOil);
@@ -298,7 +310,7 @@ describe('progressive explicit pouring', () => {
       descending: false,
       worldReady: true,
     });
-    expect(live.survival.pour(source.uid, receiver.uid)).toBeUndefined();
+    expect(live.session.pours.pour(source.uid, receiver.uid)).toBeUndefined();
     finish(live.session.queue);
     const bytes = await encodeInputReplay(start, recorder.copyInputs(), formatWorldOptions, capture(live));
     const decoded = await decodeInputReplay(bytes, {
@@ -310,7 +322,7 @@ describe('progressive explicit pouring', () => {
     expect(actions[0]!.payload).toEqual(payload);
     expect(
       applyReplayActionPayload(actions[0]!.payload!, {
-        pour: (from, to) => replay.survival.pour(from, to),
+        pour: (from, to) => replay.session.pours.pour(from, to),
       } as ReplayCommandOwners),
     ).toBeUndefined();
     finish(replay.session.queue);
