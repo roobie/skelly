@@ -143,6 +143,25 @@ describe('PowerNetwork', () => {
     expect(after).toBeLessThanOrEqual(capacity);
   });
 
+  it('refuses a saved fill above the tank’s capacity', () => {
+    const defs: PowerDeviceDef[] = [
+      {
+        id: 'supply',
+        kind: 'generator',
+        priority: 0,
+        outputWatts: 10,
+        burnLitresPerGameHour: 1,
+        tank: { liquid: 'fixture_fuel', capacityLitres: 1 },
+      },
+    ];
+    const filled = (fuelUnits: number) =>
+      network({ atGameMilliseconds: 0, devices: [{ ...deviceState('source', 'supply'), fuelUnits }], links: [] }, defs);
+    // One litre is one tank here, counted in the network's own units.
+    const brim = 1_000_000 * POWER_UNITS.fuelUnitsPerMicrolitre;
+    expect(() => filled(brim)).not.toThrow();
+    expect(() => filled(brim + 1)).toThrow();
+  });
+
   it('admits whole consumers by content priority and identity, independent of insertion order', () => {
     const defs: PowerDeviceDef[] = [
       { id: 'supply', kind: 'generator', priority: 0, outputWatts: 10, burnLitresPerGameHour: 1 },

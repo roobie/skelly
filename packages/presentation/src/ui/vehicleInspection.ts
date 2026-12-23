@@ -57,7 +57,7 @@ export interface VehicleInspectionViewModel {
 
 export interface TankPourSource {
   readonly inventory: Pick<Inventory, 'registry' | 'name' | 'hands' | 'character' | 'planLiquidTransfer'>;
-  /** The core admission for one pour; see `packages/engine/src/game/survival.ts`, `Survival.pourRefusal`. */
+  /** The core admission for one pour; see `packages/engine/src/game/pourJobs.ts`, `createPourJobs`. */
   readonly pourRefusal: (sourceUid: number, receiverUid: number) => string | undefined;
 }
 

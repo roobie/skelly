@@ -3,6 +3,7 @@
 import { actionText, fillText } from '../core/actionText.ts';
 import type { MeleeWeapon } from '../core/actorSystem.ts';
 import type { BlockEntity } from '../core/blockEntities.ts';
+import { cablePartsOf } from '../core/cableState.ts';
 import { claimed } from '../core/capabilities.ts';
 import { dominantSide, offSide } from '../core/character.ts';
 import type { Registry } from '../core/content.ts';
@@ -13,6 +14,7 @@ import type { Item } from '../core/items.ts';
 import type { MeleeProfile } from '../core/meleePose.ts';
 import { isSwungMeleeClass } from '../core/meleeStrike.ts';
 import { doorPlan } from '../core/options.ts';
+import { FILLER_PART } from '../core/powerInstruments.ts';
 import type { RayAt, SolidAt } from '../core/raycast.ts';
 import { reachTuning } from '../core/reach.ts';
 import type { Simulation } from '../core/sim.ts';
@@ -105,6 +107,7 @@ export function createHandUse(deps: HandUseDeps): HandUse {
     return pickInteractionTarget({
       inventory: deps.inventory(),
       entities: session.entities,
+      cableParts: cablePartsOf(deps.inventory(), s),
       origin,
       direction,
       maxDistance,
@@ -129,11 +132,12 @@ export function createHandUse(deps: HandUseDeps): HandUse {
     });
   };
   /** The furniture in the crosshair from the session's eye, if the pick found furniture. */
-  const lookedAt = (): BlockEntity | undefined => {
+  const lookedAtPart = () => {
     const session = deps.session();
     const target = interactionTargetAt(session.playerEye(), session.playerLookDirection());
-    return target?.kind === 'furniture' ? target.entity : undefined;
+    return target?.kind === 'furniture' ? target : undefined;
   };
+  const lookedAt = (): BlockEntity | undefined => lookedAtPart()?.entity;
 
   // ---- doors ----
 
@@ -162,6 +166,41 @@ export function createHandUse(deps: HandUseDeps): HandUse {
   const activateBar = () => {
     const entity = lookedAt();
     const reason = entity && deps.session().entities.defOf(entity).door ? deps.enqueueDoorBar(entity, true) : undefined;
+    if (reason) {
+      showRefusal(reason, deps.sim().time);
+    }
+  };
+
+  // ---- pouring ----
+
+  /** True when the press was spent on a generator's filler; `pours` says whose press it is. */
+  const pressFiller = (hand: HandSide, item: Item): boolean => {
+    const target = registry.items.get(item.type)?.vessel?.pour && lookedAtPart();
+    if (!(target && target.part === FILLER_PART)) {
+      return false;
+    }
+    const { pours } = deps.session();
+    if (!pours.fillerAdmission(hand, target.entity)) {
+      return false;
+    }
+    const reason = pours.pressFiller(hand, target.entity);
+    if (reason) {
+      showRefusal(reason, deps.sim().time);
+    }
+    return true;
+  };
+
+  // ---- cable and remote ----
+
+  const activateCable = (hand: HandSide, item: Item) => {
+    const target = lookedAtPart();
+    const reason = target && deps.session().cables.pressCable(hand, item, target.entity, target.part);
+    if (reason) {
+      showRefusal(reason, deps.sim().time);
+    }
+  };
+  const activateRemote = (hand: HandSide, item: Item) => {
+    const reason = deps.session().cables.pressRemote(hand, item, lookedAt());
     if (reason) {
       showRefusal(reason, deps.sim().time);
     }
@@ -339,7 +378,7 @@ export function createHandUse(deps: HandUseDeps): HandUse {
     const inventory = deps.inventory();
     const held = inventory.hands[hand];
     const action = selectPrimaryAction(inventory, hand, held && survival.selectedItemAction(held)?.id);
-    if (useHeldBack(hand, action.kind)) {
+    if (useHeldBack(hand, action.kind) || (held && pressFiller(hand, held))) {
       return;
     }
     switch (action.kind) {
@@ -391,6 +430,12 @@ export function createHandUse(deps: HandUseDeps): HandUse {
         return;
       case 'noop':
         return;
+      case 'cable':
+        activateCable(action.hand, action.item);
+        return;
+      case 'remote':
+        activateRemote(action.hand, action.item);
+        return;
       case 'key':
         activateKey(action.item);
         return;
@@ -428,5 +473,11 @@ export function createHandUse(deps: HandUseDeps): HandUse {
     }
   };
 
-  return { activateHeld, perform, interactionTargetAt, refusePrimaryUseWhileHandling, meleeSelection };
+  return {
+    activateHeld,
+    perform,
+    interactionTargetAt,
+    refusePrimaryUseWhileHandling,
+    meleeSelection,
+  };
 }

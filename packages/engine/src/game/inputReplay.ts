@@ -82,6 +82,7 @@ const FRAME_FLAGS = {
   leanLeft: 1 << 10,
   leanRight: 1 << 11,
   freeLooking: 1 << 12,
+  useOffHeld: 1 << 13,
 } as const;
 
 export interface ReplayControlSample {
@@ -283,20 +284,29 @@ const isReplayActionRecord = (
   );
 };
 
-const flagOf = (sample: Omit<ReplayControlSample, 'compression'>): number =>
-  (sample.active ? FRAME_FLAGS.active : 0) |
-  (sample.inputLocked ? FRAME_FLAGS.inputLocked : 0) |
-  (sample.intent.jump ? FRAME_FLAGS.jump : 0) |
-  (sample.intent.sprint ? FRAME_FLAGS.sprint : 0) |
-  (sample.intent.walk ? FRAME_FLAGS.walk : 0) |
-  (sample.intent.useDominant ? FRAME_FLAGS.useDominant : 0) |
-  (sample.intent.useDominantHeld ? FRAME_FLAGS.useDominantHeld : 0) |
-  (sample.intent.useOff ? FRAME_FLAGS.useOff : 0) |
-  (sample.descending ? FRAME_FLAGS.descending : 0) |
-  (sample.worldReady ? FRAME_FLAGS.worldReady : 0) |
-  ((sample.intent.lean ?? 0) < 0 ? FRAME_FLAGS.leanLeft : 0) |
-  ((sample.intent.lean ?? 0) > 0 ? FRAME_FLAGS.leanRight : 0) |
-  (sample.freeLooking ? FRAME_FLAGS.freeLooking : 0);
+const flagOf = (sample: Omit<ReplayControlSample, 'compression'>): number => {
+  const { intent } = sample;
+  const set: Record<keyof typeof FRAME_FLAGS, boolean | undefined> = {
+    active: sample.active,
+    inputLocked: sample.inputLocked,
+    jump: intent.jump,
+    sprint: intent.sprint,
+    walk: intent.walk,
+    useDominant: intent.useDominant,
+    useDominantHeld: intent.useDominantHeld,
+    useOff: intent.useOff,
+    descending: sample.descending,
+    worldReady: sample.worldReady,
+    leanLeft: (intent.lean ?? 0) < 0,
+    leanRight: (intent.lean ?? 0) > 0,
+    freeLooking: sample.freeLooking,
+    useOffHeld: intent.useOffHeld,
+  };
+  return (Object.keys(set) as (keyof typeof FRAME_FLAGS)[]).reduce(
+    (flags, name) => (set[name] ? flags | FRAME_FLAGS[name] : flags),
+    0,
+  );
+};
 
 export const sampleFromReplayFrame = (frame: ReplayFrame): ReplayControlSample => {
   const [yaw, pitch, forward, right, flags] = frame;
@@ -315,6 +325,7 @@ export const sampleFromReplayFrame = (frame: ReplayFrame): ReplayControlSample =
       useDominant: Boolean(flags & FRAME_FLAGS.useDominant),
       useDominantHeld: Boolean(flags & FRAME_FLAGS.useDominantHeld),
       useOff: Boolean(flags & FRAME_FLAGS.useOff),
+      useOffHeld: Boolean(flags & FRAME_FLAGS.useOffHeld),
     },
     yaw,
     pitch,

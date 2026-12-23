@@ -9,6 +9,7 @@ export const INPUT_CONTEXTS = {
   build: true,
   noclip: true,
   driving: false,
+  seated: false,
   play: false,
   carrying: false,
   picking: false,
@@ -44,6 +45,8 @@ export const contextsForRun = (binding: Binding, debugRun: boolean): readonly In
   debugRun ? binding.contexts : binding.contexts.filter((context) => !DEBUG_ONLY_CONTEXTS.has(context));
 const world: readonly InputContext[] = ['play', 'carrying', 'picking', 'noclip'];
 const driving: readonly InputContext[] = ['driving'];
+/** A seat in a car: at the wheel, or in any other seat of it. */
+const inCar: readonly InputContext[] = ['driving', 'seated'];
 const moving: readonly InputContext[] = [...world, 'build'];
 const movingWhileReading: readonly InputContext[] = [...moving, 'reading'];
 const entered: readonly InputContext[] = [
@@ -53,14 +56,14 @@ const entered: readonly InputContext[] = [
   'spawn',
   'debug-panel',
   ...moving,
-  'driving',
+  ...inCar,
   'interrupted',
 ];
 /**
  * Where the gated debug tools that act on the avatar's own body and aim work: not in a car, where the bench's ungated
  * debug rows hold the same two chords, which the registry keeps from meaning two things.
  */
-const enteredOnFoot: readonly InputContext[] = entered.filter((context) => context !== 'driving');
+const enteredOnFoot: readonly InputContext[] = entered.filter((context) => !inCar.includes(context));
 const all: readonly InputContext[] = ['title', ...entered];
 /** The ways into the inventory, which stay live over a waiting interruption prompt; see `PROMPT_ADMITTED_COMMANDS`. */
 const intoInventory: readonly InputContext[] = [...moving, 'inventory', 'interrupted'];
@@ -169,11 +172,11 @@ export const INPUT_ACTIONS: readonly Action[] = [
   row('drive.gear-neutral', 'Drive: neutral', driving),
   row('drive.range', 'Drive: change between high and low range', driving),
   row('drive.starter', 'Drive: hold to start or stop the engine', driving, 'held-state'),
-  row('drive.leave', 'Drive: tap to open or shut the door by the seat; hold to get out', driving, 'tap-or-hold'),
+  row('drive.leave', 'Drive: tap to open or shut the door by the seat; hold to get out', inCar, 'tap-or-hold'),
   // Only the drive bench rights a car or cycles its camera, so a player run neither lists nor binds them. They take no
   // gate: pressing the gate cancels the held pedal and steering keys, which a driver must keep while switching view.
-  row('debug.drive-reset', 'Drive: set the car upright where it is', driving, 'press', { debug: true }),
-  row('debug.drive-camera', 'Drive: cycle the camera view', driving, 'press', { debug: true }),
+  row('debug.drive-reset', 'Drive: set the car upright where it is', inCar, 'press', { debug: true }),
+  row('debug.drive-camera', 'Drive: cycle the camera view', inCar, 'press', { debug: true }),
   row('hand.use-off', 'Use off hand', world, 'tap-or-hold'),
   row('light.worn-toggle', 'Hold to switch worn lights on or off', world, 'hold'),
   row(

@@ -381,7 +381,7 @@ second lacks a fitting its opening is bound to, and the third names no way in
 (`packages/skelly-assets/docs/decisions/0028-vehicle-openings.md`; `packages/engine/src/core/vehicleRoute.ts`,
 `seatRoute`). The links belong to the site, so a refit keeps them.
 
-Getting in takes the driver's own route. The door gesture from the seat and getting out share one choice among the
+Each seat is got into by its own route. From a seat, the door gesture and getting out share one choice among the
 cab's routes, so a tap cannot open one door and a hold ask for another. One rule says whether any route can be passed,
 so the way in and the way out cannot disagree about it. Every part that shuts an opening must be settled open, not
 opening or closing, because a door's state flips when its handling finishes while the panel still swings. The whole
@@ -391,16 +391,28 @@ a turned volume takes in ground beside the opening, and a block there would shut
 Nothing is exempt, because the asset build proves that only the shut closure stands in the volume. No body size is
 judged against it: the volume says only what is clear.
 
-Getting in is one question with three answers (not a driver's seat, admitted, or refused for a reason), so the hint,
-the held choices and the command itself cannot disagree, and the command asks again as it acts
-(`packages/engine/src/game/session.ts`, `seatAdmission`). It needs the seat itself in reach, not some nearer part of
+Getting in is one question with three answers (no target, admitted, or refused for a reason), so the hint, the held
+choices and the command itself cannot disagree, and the command asks again as it acts
+(`packages/engine/src/game/session.ts`, `seatAdmission`). A passenger seat no way is authored for is no target; the
+driver's seat is one even then, so that it says why. Getting in needs the seat itself in reach, not some nearer part of
 the build, or a long build would seat a player standing at its far end. It needs the player on the side the outermost
 opening leaves by, or a body at the far window would be seated through the car.
+
+A seated player moves to another seat of the build that is empty and in reach, way in or not, since no opening is passed
+(`packages/engine/src/game/playerSeat.ts`, `PlayerSeat.move`).
+
+While the build really moves, nobody gets out and the driver does not leave the wheel; a passenger still changes seats,
+so one in reach of the driver's seat can get back to the brake. Really moving means the occupied seat has travelled further than a small
+distance in the last moment of simulated time. A build's own moving mark would not do, because it stays while a driver
+holds the brake at a standstill, nor would its speed, because a car trembling on its side or roof has speed and goes
+nowhere: a driver could be held in a stopped car for good. The distance is measured over the build's own past poses at
+the seat now occupied, so changing seats neither reads as travel nor forgets it
+(`packages/engine/src/game/playerSeat.ts`, `TRAVEL_METRES`).
 
 A driver stopped against a wall, or lying on their own door, would be stuck for good with only that door, so another
 door of the cab serves when it cannot. A door that is only shut is still the driver's: opening it costs a tap, and a
 tap that went elsewhere would surprise. The cab is the part that holds the driver's doorway, so nobody crosses into a
-troop bay to reach its ramp. Squeezing past a shut door, kicking out glass and moving between seats are not offered.
+troop bay to reach its ramp. Squeezing past a shut door and kicking out glass are not offered.
 
 A body gets out only onto free floor seen from the seat past nothing but the build, so it never gets out through a
 wall. Which way it goes follows where the opening faces where the build stands, not where it was authored to face,

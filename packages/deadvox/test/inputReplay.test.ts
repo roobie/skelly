@@ -61,6 +61,7 @@ import {
   practiceForNextLevel,
   realSeconds as realDuration,
 } from '@skelly/engine/sim';
+import { driverSeatOf, seatRoute } from '@skelly/engine/vehicles';
 import { CHUNK, toChunk, type Vec3 } from '@skelly/engine/world';
 import { inputReplayStatus, restartInputRecording } from '@skelly/presentation/internal/presentation/play.ts';
 import { contentLookup as lookupSaveContent } from '@skelly/presentation/ui';
@@ -78,6 +79,7 @@ import { rifleAmmunition } from './rifleFixture.ts';
 import {
   addFixtureColumn,
   advance,
+  blockId,
   capture,
   contentLookup,
   createRuntime,
@@ -88,6 +90,7 @@ import {
   formatWorldOptions,
   registry,
   removeFixtureColumn,
+  scale,
 } from './snapshotTestSupport.ts';
 
 const INCOMPATIBLE_SAVE = /incompatible|version|identity/i;
@@ -160,6 +163,7 @@ const applyCommand = (
     vehicleWork: runtime.session.beginVehicleWork,
     operateVehiclePart: runtime.session.operateVehiclePart,
     enterSeat: runtime.session.seat.enter,
+    moveSeat: runtime.session.seat.move,
     craftTakeApartCell: () => undefined,
     cutCell: (cell) => runtime.session.cutCell(cell),
     search: (uid) => {
@@ -754,6 +758,58 @@ describe('input replay', () => {
     }
   });
 
+  it('replays getting into a passenger seat and moving to the wheel of a standing vehicle', async () => {
+    const origin: Vec3 = [
+      fixtureActorColumn[0] * CHUNK + 9,
+      (scale.maxCy - 1) * CHUNK + 1,
+      fixtureActorColumn[1] * CHUNK + 9,
+    ];
+    const parked = { blueprint: 'hatchback', placementKey: 'replay.seats', origin, facing: 'n' } as const;
+    const probe = createRuntime();
+    const probed = probe.inventory.registerVehicle(parked);
+    const driver = driverSeatOf(registry, probe.inventory.vehicles.get(probed)!)!.fittingId;
+    const [passenger, route] = probe.inventory.vehicles.get(probed)!.fittings.flatMap(({ id, wayIn }) => {
+      const found =
+        id !== driver && wayIn
+          ? seatRoute(registry, probe.inventory.vehicles, scale.blockSize, { vehicleId: probed, fittingId: id })
+          : undefined;
+      return typeof found === 'object' ? [[id, found] as const] : [];
+    })[0]!;
+    const beside = [0, 1, 2].map((axis) =>
+      axis === 1
+        ? origin[1] + 0.0001
+        : // Clear of the door's swing.
+          route.centre[axis]! / scale.blockSize + route.outward[axis]! * 3,
+    ) as Vec3;
+    const runtime = createRuntime(undefined, false, undefined, { spawn: beside });
+    for (let dx = -8; dx <= 8; dx++) {
+      for (let dz = -8; dz <= 8; dz++) {
+        runtime.world.setBlock(origin[0] + dx, origin[1] - 1, origin[2] + dz, blockId('planks'));
+      }
+    }
+    const vehicleId = runtime.inventory.registerVehicle(parked);
+    runtime.sim.paused = false;
+    expect(runtime.session.operateVehiclePart(vehicleId, route.openings[0]!.closures[0]!)).toBeUndefined();
+    advance(runtime, 180);
+    const start = capture(runtime);
+    const recorder = new InputReplayRecorder(start, undefined, [], { contentLookup });
+    const source = recordActiveSession(start, recorder, {
+      forward: 0,
+      commands: [
+        { tick: 20, context: 'play', payload: { kind: 'vehicle.seat', vehicleId, fittingId: passenger } },
+        { tick: 40, context: 'play', payload: { kind: 'vehicle.move', vehicleId, from: passenger, to: driver } },
+      ],
+    });
+
+    const sourceEnd = capture(source);
+    const bytes = await encodeInputReplay(start, recorder.copyInputs(), formatWorldOptions, sourceEnd);
+    const decoded = await decodeInputReplay(bytes, { contentLookup });
+    const replay = playSession(start, decoded.inputs, { endSimTimestamp: sourceEnd.character.simulation.time });
+
+    expect(replay.session.seat.occupied).toEqual({ vehicleId, fittingId: driver });
+    expect(replay.inventory.vehicles.carried(vehicleId)).toBeUndefined();
+  });
+
   it('records and decodes every screen command dispatched from the inventory, world work included', async () => {
     // Keyed by every payload kind, so a new kind without a row fails typecheck here.
     const commands: { [K in ReplayActionPayload['kind']]: Extract<ReplayActionPayload, { kind: K }> } = {
@@ -781,9 +837,7 @@ describe('input replay', () => {
       'power.set': { kind: 'power.set', entityUid: 1, enabled: true },
       'charger.start': { kind: 'charger.start', entityUid: 1 },
       'charger.stop': { kind: 'charger.stop', entityUid: 1 },
-      'cable.pay-out': { kind: 'cable.pay-out', entityUid: 1, itemUid: 2 },
-      'cable.connect': { kind: 'cable.connect', entityUid: 1 },
-      'cable.take-up': { kind: 'cable.take-up', entityUid: 1, itemUid: 2 },
+      'cable.unplug': { kind: 'cable.unplug', entityUid: 1, itemUid: 2, socket: 0 },
       'furniture.turn': { kind: 'furniture.turn' },
       'furniture.tip': { kind: 'furniture.tip' },
       'actor.downed': { kind: 'actor.downed', actorId: 1, way: 'finish-off' },
@@ -805,6 +859,7 @@ describe('input replay', () => {
       },
       'vehicle.part': { kind: 'vehicle.part', vehicleId: 1, fittingId: 'fixture' },
       'vehicle.seat': { kind: 'vehicle.seat', vehicleId: 1, fittingId: 'fixture' },
+      'vehicle.move': { kind: 'vehicle.move', vehicleId: 1, from: 'fixture', to: 'other' },
       'consumable.load': { kind: 'consumable.load', deviceUid: 1, consumableUid: 2 },
       'consumable.unload': { kind: 'consumable.unload', deviceUid: 1, target: { kind: 'hand', side: 'left' } },
       'craft.start': { kind: 'craft.start', recipeId: 'fixture' },
@@ -1852,6 +1907,16 @@ describe('input replay', () => {
     ['an extra field', { volleys: 1 }],
   ])('refuses a cast commit with %s', (_case, change) => {
     expect(isReplayActionPayload({ ...castCommit, ...change })).toBe(false);
+  });
+
+  it.each([
+    ['no coil', { itemUid: 0 }],
+    ['a socket before the first', { socket: -1 }],
+    ['an extra field', { farUid: 3 }],
+  ])('refuses an unplug with %s', (_case, change) => {
+    const unplug = { kind: 'cable.unplug', entityUid: 1, itemUid: 2, socket: 0 };
+    expect(isReplayActionPayload(unplug)).toBe(true);
+    expect(isReplayActionPayload({ ...unplug, ...change })).toBe(false);
   });
 
   it('rejects an invalid inventory payload while decoding a replay', async () => {

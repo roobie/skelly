@@ -22,6 +22,8 @@ local body = [
   { position: [0.672, 0.062, 0.49], size: [0.008, 0.01, 0.02], color: brass },
   { position: [0.53, 0.06, 0.45], size: [0.02, 0.012, 0.1] },
   { position: [0.68, 0.06, 0.45], size: [0.02, 0.012, 0.1] },
+  // A power cable's inlet block on the side away from the cradle, clear of the controls.
+  { position: [0.17, 0, 0.42], size: [0.08, 0.17, 0.16] },
 ];
 // The one rechargeable cell, sleeved and capped, lying in the well.
 local cell = [

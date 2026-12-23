@@ -24,6 +24,7 @@ import { BlowSoundsSchema } from './blowSounds.ts';
 import { capabilitySelection } from './capability.ts';
 import { ContainerSchema, ReadableSchema, RecoveryWorkSchema } from './items.ts';
 import { PowerInstrumentsSchema } from './powerInstruments.ts';
+import { PowerSocketSchema, socketCorners } from './powerSockets.ts';
 import {
   Color,
   Count,
@@ -40,6 +41,7 @@ import {
   Size,
   SkillLevel,
 } from './primitives.ts';
+import { boxesWithin, FurnitureShapeBoxSchema, ShapeBoxes } from './shapeBoxes.ts';
 import { skillFeeds } from './skillFeeds.ts';
 
 const FiniteBlocks = pipe(number(), finite());
@@ -209,22 +211,6 @@ const DoorDetailSchema = strictObject({
   }),
 });
 
-const FurnitureShapeBoxSchema = strictObject({
-  /** Lower corner in the furniture's cell coordinates. */
-  position: tuple([NonNegative, NonNegative, NonNegative]),
-  /** Extent in cell coordinates. */
-  size: tuple([Positive, Positive, Positive]),
-  /** Paints this box instead of the furniture's colour, so a heap can mix materials. */
-  color: optional(Color),
-});
-
-const ShapeBoxes = pipe(array(FurnitureShapeBoxSchema), nonEmpty('needs at least one box'));
-
-const boxesWithin = (
-  boxes: readonly { position: readonly number[]; size: readonly number[] }[],
-  size: readonly number[],
-) => boxes.every(({ position, size: extent }) => position.every((at, axis) => at + extent[axis]! <= size[axis]!));
-
 const HousingPoint = tuple([FiniteBlocks, FiniteBlocks, FiniteBlocks]);
 const FiniteDegrees = pipe(number(), finite());
 /** Degrees about the housing's X, then Y, then Z axis. */
@@ -375,7 +361,7 @@ export const FurnitureSchema = pipe(
     ),
     appearance: optional(
       strictObject({
-        kind: picklist(['cabinet', 'drawers', 'fridge', 'door', 'lid', 'rack']),
+        kind: picklist(['cabinet', 'drawers', 'door', 'lid', 'rack']),
         surface: picklist(['wood', 'painted-metal', 'plastic']),
       }),
     ),
@@ -440,6 +426,18 @@ export const FurnitureSchema = pipe(
           check((value) => unitCount(value, POWER_UNITS.amount) !== undefined, 'fuel must be exact in power units'),
         ),
         enabled: vBoolean(),
+        /**
+         * The box a held vessel pours a generator's fuel into, in the piece's cell coordinates like `shape`, which
+         * draws the cap. It stands proud of the casing, so the casing never wins the pick.
+         */
+        filler: optional(
+          strictObject({
+            position: tuple([NonNegative, NonNegative, NonNegative]),
+            size: tuple([Positive, Positive, Positive]),
+          }),
+        ),
+        /** Where a power cable plugs in; each socket takes one plug. */
+        sockets: optional(pipe(array(PowerSocketSchema), nonEmpty('a piece with sockets needs at least one'))),
         instruments: optional(PowerInstrumentsSchema),
         /**
          * The housing parts a source needs to produce, each in a slot of the piece's parts blueprint
@@ -529,6 +527,26 @@ export const FurnitureSchema = pipe(
   check(
     ({ shape, slotAnchors }) => shape !== undefined || !slotAnchors?.some(({ socketShape }) => socketShape),
     'sockets are drawn on the piece as more of its shape, so a piece with socket shapes needs a shape',
+  ),
+  check(
+    ({ size, power }) =>
+      (power?.sockets ?? []).every((socket) => {
+        const [low, high] = socketCorners(socket);
+        return (
+          low.every((value) => value >= 0) &&
+          high.every((value, axis) => value <= size[axis]!) &&
+          boxesWithin(socket.shape ?? [], size)
+        );
+      }),
+    (issue) => `socket boxes of "${(issue.input as { id: string }).id}" must stay within furniture size`,
+  ),
+  check(
+    ({ size, power }) => !power?.filler || boxesWithin([power.filler], size),
+    (issue) => `filler box of "${(issue.input as { id: string }).id}" must stay within furniture size`,
+  ),
+  check(
+    ({ shape, power }) => shape !== undefined || power?.sockets === undefined,
+    'sockets are drawn on the piece as part of its shape, so a piece with sockets needs a shape',
   ),
   check(
     ({ shape, solid, door, solidFill }) =>

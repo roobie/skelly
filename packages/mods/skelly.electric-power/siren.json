@@ -1,0 +1,217 @@
+{
+  "furniture": [
+    {
+      "breach": {
+        "durability": 60,
+        "minimumStrength": 3.5
+      },
+      "color": "#81878b",
+      "id": "siren",
+      "massKg": 16,
+      "material": "steel",
+      "moveSounds": {
+        "drag": "furniture_drag",
+        "lift": "furniture_scrape"
+      },
+      "name": "Siren",
+      "power": {
+        "device": "siren",
+        "enabled": false,
+        "fuelLitres": 0,
+        "sockets": [
+          {
+            "orientationDegrees": [0, 180, 0],
+            "pickSize": [0.3, 0.3, 0.1],
+            "position": [0, 0.6200000000000001, -0.32],
+            "shape": [
+              {
+                "color": "#26282a",
+                "position": [0.38, 1, 0.16999999999999998],
+                "size": [0.24, 0.24, 0.04]
+              },
+              {
+                "color": "#2f5f9e",
+                "position": [0.42, 1.04, 0.15],
+                "size": [0.16, 0.16, 0.019999999999999997]
+              },
+              {
+                "color": "#0e0f10",
+                "position": [0.45, 1.0950000000000002, 0.145],
+                "size": [0.03, 0.05, 0.0050000000000000044]
+              },
+              {
+                "color": "#0e0f10",
+                "position": [0.52, 1.0950000000000002, 0.145],
+                "size": [0.03, 0.05, 0.0050000000000000044]
+              }
+            ]
+          }
+        ]
+      },
+      "shape": [
+        {
+          "color": "#252b33",
+          "position": [0.05, 0, 0.05],
+          "size": [0.9, 0.1, 0.9]
+        },
+        {
+          "position": [0.4, 0.1, 0.4],
+          "size": [0.2, 1.9, 0.2]
+        },
+        {
+          "color": "#bf3621",
+          "position": [0.3, 0.9, 0.21],
+          "size": [0.4, 0.55, 0.19]
+        },
+        {
+          "color": "#252b33",
+          "position": [0.22, 2, 0.22],
+          "size": [0.56, 0.85, 0.56]
+        },
+        {
+          "color": "#bf3621",
+          "position": [0.1, 2.04, 0.1],
+          "size": [0.8, 0.09, 0.8]
+        },
+        {
+          "color": "#bf3621",
+          "position": [0.1, 2.2800000000000002, 0.1],
+          "size": [0.8, 0.09, 0.8]
+        },
+        {
+          "color": "#bf3621",
+          "position": [0.1, 2.52, 0.1],
+          "size": [0.8, 0.09, 0.8]
+        },
+        {
+          "color": "#bf3621",
+          "position": [0.1, 2.76, 0.1],
+          "size": [0.8, 0.09, 0.8]
+        },
+        {
+          "color": "#bf3621",
+          "position": [0.25, 2.85, 0.25],
+          "size": [0.5, 0.12, 0.5]
+        }
+      ],
+      "size": [1, 3, 1],
+      "solidFill": 0.01
+    }
+  ],
+  "powerDevices": [
+    {
+      "demandWatts": 200,
+      "hum": {
+        "radiusMetres": 100,
+        "sound": "siren_wail"
+      },
+      "id": "siren",
+      "kind": "consumer",
+      "priority": 1
+    }
+  ],
+  "recipes": [
+    {
+      "category": "fixtures",
+      "components": [
+        [
+          {
+            "count": 2,
+            "item": "scrap_metal"
+          }
+        ],
+        [
+          {
+            "count": 1,
+            "item": "copper_wire"
+          }
+        ],
+        [
+          {
+            "count": 1,
+            "item": "fastener_pack"
+          }
+        ]
+      ],
+      "id": "build_siren",
+      "placementReviewOrder": "review-first",
+      "qualities": {
+        "screwing": 1
+      },
+      "result": {
+        "count": 1,
+        "entity": "siren"
+      },
+      "searchTerms": ["build", "decoy"],
+      "skillUnlock": {
+        "level": 1,
+        "skill": "mechanics"
+      },
+      "skills": {
+        "mechanics": 1
+      },
+      "tags": ["electrical", "metal"],
+      "timeGameMinutes": 30
+    }
+  ],
+  "sounds": [
+    {
+      "category": "world",
+      "description": "A powered siren sounds continuously.",
+      "gain": 0.35,
+      "gainJitter": [1, 1],
+      "id": "siren_wail",
+      "minIntervalSimSeconds": 0,
+      "noise": {
+        "enabled": false,
+        "radiusMetres": 1
+      },
+      "pitchJitter": [1, 1],
+      "referenceMetres": 6,
+      "variants": [
+        {
+          "jfxr": {
+            "_locked": [],
+            "_name": "Siren",
+            "_version": 1,
+            "amplification": 100,
+            "attack": 0,
+            "bitCrush": 16,
+            "bitCrushSweep": 0,
+            "compression": 1,
+            "decay": 0,
+            "flangerOffset": 0,
+            "flangerOffsetSweep": 0,
+            "frequency": 700,
+            "frequencyDeltaSweep": 0,
+            "frequencyJump1Amount": 0,
+            "frequencyJump1Onset": 33,
+            "frequencyJump2Amount": 0,
+            "frequencyJump2Onset": 66,
+            "frequencySweep": 0,
+            "harmonics": 0,
+            "harmonicsFalloff": 0.5,
+            "highPassCutoff": 0,
+            "highPassCutoffSweep": 0,
+            "interpolateNoise": true,
+            "lowPassCutoff": 2500,
+            "lowPassCutoffSweep": 0,
+            "normalization": true,
+            "repeatFrequency": 0,
+            "sampleRate": 44100,
+            "squareDuty": 30,
+            "squareDutySweep": 0,
+            "sustain": 5,
+            "sustainPunch": 0,
+            "tremoloDepth": 0,
+            "tremoloFrequency": 2,
+            "vibratoDepth": 350,
+            "vibratoFrequency": 0.2,
+            "waveform": "square"
+          },
+          "recipe": "hum"
+        }
+      ]
+    }
+  ]
+}

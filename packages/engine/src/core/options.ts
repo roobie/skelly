@@ -14,6 +14,7 @@ import { usedItem } from './holders.ts';
 import { dropSpots, type HandSide, Inventory, type Plan, type Target } from './inventory.ts';
 import { defOf, type Item } from './items.ts';
 import { chargeOf, darkLightReason } from './lights.ts';
+import type { LiquidTransferRefusal } from './liquids.ts';
 import type { ReachSnapshot } from './reach.ts';
 import type { Readable } from './readable.ts';
 import { wornSlotOf } from './wornState.ts';
@@ -147,16 +148,6 @@ export const playerPockets = (
         : inv.name(owner),
     })),
   );
-
-/** Where an item taken back onto the player goes: the first pocket with room, else a hand, dominant first. */
-export const takeBackTarget = (
-  inv: Pick<Inventory, 'carried' | 'registry' | 'name' | 'planAdd' | 'character'>,
-  item: Item,
-) =>
-  [
-    ...playerPockets(inv).map(({ owner, pocket }): Target => ({ kind: 'pocket', owner, pocket })),
-    ...[dominantSide(inv.character), offSide(inv.character)].map((side): Target => ({ kind: 'hand', side })),
-  ].find((target) => inv.planAdd(item, target).ok);
 
 type DropInventory = Pick<Inventory, 'locate' | 'planAdd' | 'plan' | 'landing' | 'registry'>;
 
@@ -317,6 +308,26 @@ const pourEndRefusal = (view: ReachSnapshot, item: Item): string | undefined => 
     : coreMessage(inv.registry, 'liquidTransferRefused');
 };
 
+/** What the player is told when a transfer out of `source` can't be planned. */
+export const liquidPlanRefusal = (
+  inv: Inventory,
+  reason: LiquidTransferRefusal,
+  source: Item,
+  lit: boolean,
+): string => {
+  if (reason === 'unserviceable' && lit) {
+    return coreMessage(inv.registry, 'stillLit');
+  }
+  if (reason === 'empty-source') {
+    return coreMessage(inv.registry, 'liquidSourceEmpty');
+  }
+  if (reason === 'incompatible-liquid' && source.liquidContents?.kind === 'filled') {
+    const { name } = inv.registry.liquids.get(source.liquidContents.liquid)!;
+    return coreMessage(inv.registry, 'liquidWrongKind', { liquid: name.toLowerCase() });
+  }
+  return coreMessage(inv.registry, reason === 'full-receiver' ? 'liquidReceiverFull' : 'liquidTransferRefused');
+};
+
 export const pourRefusal = (view: ReachSnapshot, sourceUid: number, receiverUid: number): string | undefined => {
   const inv = view.player.inventory;
   const source = inv.itemByUid(sourceUid);
@@ -335,20 +346,7 @@ export const pourRefusal = (view: ReachSnapshot, sourceUid: number, receiverUid:
     return far;
   }
   const plan = inv.planLiquidTransfer(sourceUid, receiverUid);
-  if (plan.ok) {
-    return undefined;
-  }
-  if (plan.reason === 'unserviceable' && (source.on || receiver.on)) {
-    return coreMessage(inv.registry, 'stillLit');
-  }
-  if (plan.reason === 'empty-source') {
-    return coreMessage(inv.registry, 'liquidSourceEmpty');
-  }
-  if (plan.reason === 'incompatible-liquid' && source.liquidContents?.kind === 'filled') {
-    const { name } = inv.registry.liquids.get(source.liquidContents.liquid)!;
-    return coreMessage(inv.registry, 'liquidWrongKind', { liquid: name.toLowerCase() });
-  }
-  return coreMessage(inv.registry, plan.reason === 'full-receiver' ? 'liquidReceiverFull' : 'liquidTransferRefused');
+  return plan.ok ? undefined : liquidPlanRefusal(inv, plan.reason, source, Boolean(source.on || receiver.on));
 };
 
 export const otherHandPour = (item: Item, view: ReachSnapshot): UseOption => {

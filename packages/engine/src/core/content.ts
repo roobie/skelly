@@ -1423,6 +1423,13 @@ const checkModelPieces = (registry: Registry, report: Report): void => {
 };
 
 const checkStockpileStack = (item: ItemDef, report: Report): void => {
+  if (item.cable) {
+    for (const field of ['stack', 'stockpileStack'] as const) {
+      if (item[field] !== undefined) {
+        report('items', item.id, `.${field}`, 'a cable\u2019s length and plugs belong to one coil, so it cannot stack');
+      }
+    }
+  }
   if (item.vessel || item.explosive) {
     for (const field of ['stack', 'stockpileStack'] as const) {
       if (item[field] !== undefined) {
@@ -1835,6 +1842,9 @@ const checkFurniturePower = (registry: Registry, furniture: FurnitureDef, report
   }
   if (device?.kind === 'generator') {
     checkGeneratorStart(furniture.id, power, device, report);
+  }
+  if (device && (device.kind === 'generator' && device.tank !== undefined) !== (power.filler !== undefined)) {
+    report('furniture', furniture.id, '.power.filler', 'a generator tank and a filler come together');
   }
   if (power.light && device?.kind !== 'consumer') {
     report('furniture', furniture.id, '.power.light', 'a light must be a consumer');
@@ -3987,9 +3997,20 @@ const checkActionSounds = (registry: Registry, report: Report): void => {
       group('meleeClasses', meleeClass.id, '.unarmed', { swingSound, hitSound });
     }
   }
+  const checkCableSounds = ({ id, cable, remote }: ItemDef): void => {
+    if (cable) {
+      const { plugSound, unplugSound, snapSound } = cable;
+      group('items', id, '.cable', { plugSound, unplugSound, snapSound });
+    }
+    if (remote) {
+      const { clickSound, relaySound } = remote;
+      group('items', id, '.remote', { clickSound, relaySound });
+    }
+  };
   const checkItem = (item: ItemDef): void => {
     selected('items', item.id, '.container.takeSound', item.container?.takeSound);
     selected('items', item.id, '.explosive.sound', item.explosive?.sound);
+    checkCableSounds(item);
     if (item.ammo) {
       const { loadSound, stripSound } = item.ammo;
       group('items', item.id, '.ammo', { loadSound, stripSound });

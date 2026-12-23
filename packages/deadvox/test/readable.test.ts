@@ -108,6 +108,7 @@ describe('authored readable text', () => {
       reach,
       feet: () => ({ kind: 'pile', pos: [0, 0, 0] }),
       notice: () => undefined,
+      pour: () => undefined,
       readingLight: () => undefined,
       read: (value) => shown.push(value),
     });
@@ -148,6 +149,7 @@ describe('authored readable text', () => {
       reach,
       feet: () => ({ kind: 'pile', pos: [0, 0, 0] }),
       notice: () => undefined,
+      pour: () => undefined,
       readingLight: () => undefined,
       read: (request) => shown.push(request),
     });
@@ -178,6 +180,7 @@ describe('authored readable text', () => {
       }),
       feet: () => ({ kind: 'pile', pos: [0, 0, 0] }),
       notice: () => undefined,
+      pour: () => undefined,
       readingLight: () => 'fixture darkness',
       read: (value) => shown.push(value),
     });

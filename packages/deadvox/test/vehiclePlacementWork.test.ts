@@ -106,6 +106,7 @@ const command = (runtime: ReturnType<typeof createRuntime>, payload: ReplayActio
     vehicleWork: runtime.session.beginVehicleWork,
     operateVehiclePart: runtime.session.operateVehiclePart,
     enterSeat: runtime.session.seat.enter,
+    moveSeat: runtime.session.seat.move,
     craftTakeApartCell: unexpected,
     cutCell: unexpected,
     search: unexpected,
@@ -545,10 +546,10 @@ const spotsAround = ([x, y, z]: Vec3): Vec3[] =>
   ).flat();
 
 /**
- * The shipped cars parked round the player, with a wrench at their feet and every wheel service cut to the fixture's
- * duration, since the content's own time is not under test.
+ * The shipped cars parked round the player, with a wrench and a jack at their feet and every wheel service cut to the
+ * fixture's duration, since the content's own time is not under test.
  */
-const carPark = () => {
+const carPark = ({ withJack = true } = {}) => {
   const shipped = baseRegistry();
   const vehicleBlueprints = new Map(
     [...shipped.vehicleBlueprints].map(([id, blueprint]) => [
@@ -567,7 +568,10 @@ const carPark = () => {
   const { inventory } = runtime;
   const feet = { kind: 'pile' as const, pos: spawn.map(Math.floor) as [number, number, number] };
   inventory.add(inventory.create('wrench'), feet);
-  // Side by side with the player between them, so neither build stands on the player or the wrench.
+  if (withJack) {
+    inventory.add(inventory.create('scissor_jack'), feet);
+  }
+  // Side by side with the player between them, so neither build stands on the player or the tools.
   const park = (blueprint: string, dz: number, absent: readonly string[] = []) =>
     inventory.registerVehicle(
       { ...spec, origin: [spawn[0], spawn[1], spawn[2] + dz], blueprint, placementKey: `fixture.${blueprint}` },
@@ -615,6 +619,23 @@ const relativeError = (actual: readonly number[], expected: readonly number[]) =
   Math.max(...expected.map((value, i) => Math.abs(actual[i]! - value))) / Math.hypot(...expected);
 
 describe('swapping wheels between shipped cars', () => {
+  it('refuses to take off or fit a wheel without a jack in reach, though the wrench is there', () => {
+    const { inventory, feet, park, fitted, work } = carPark({ withJack: false });
+    const saloon = park('saloon', -4, ['front_wheel_far']);
+    const noJack = coreMessage(inventory.registry, 'toolNotInReach', { quality: 'jacking' });
+    const { item } = fitted(saloon, 'front_wheel_near');
+    const loose = inventory.create('wheel_205_55r16');
+    expect(inventory.add(loose, { kind: 'pile', pos: [feet.pos[0] + 1, feet.pos[1], feet.pos[2]] })).toBe(true);
+
+    expect(work('remove', saloon, 'front_wheel_near', item)).toBe(noJack);
+    expect(inventory.locate(item)?.kind).toBe('vehicle');
+    expect(work('install', saloon, 'front_wheel_far', loose)).toBe(noJack);
+    expect(inventory.locate(loose)?.kind).toBe('pile');
+
+    expect(inventory.add(inventory.create('scissor_jack'), feet)).toBe(true);
+    expect(work('install', saloon, 'front_wheel_far', loose)).toBeUndefined();
+  });
+
   it('moves a wheel onto another car with its hub, under one owner, leaving that car the physics it had', () => {
     const { runtime, inventory, park, fitted, work, takeOff } = carPark();
     const donor = park('hatchback', 4);

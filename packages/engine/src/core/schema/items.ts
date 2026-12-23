@@ -61,6 +61,8 @@ import { EngineVoiceSchema, TyreVoiceSchema } from './vehicleVoices.ts';
 
 // ---- items ----
 
+const FiniteMetres = pipe(number(), finite());
+
 const ITEM_CATEGORIES = [
   'food',
   'drink',
@@ -1165,10 +1167,57 @@ export const ItemSchema = strictObject({
     }),
   ),
   /**
-   * A power cable: paid out from one powered piece and connected at another whose straight-line gap it spans
-   * (`packages/deadvox/docs/electricity.md`, "Cable").
+   * A power cable: a held coil, plugged into a socket of one powered piece and then of another, whose length spans the
+   * straight line between the two sockets (`packages/deadvox/docs/electricity.md`, "Cable"). A plug or unplug is a
+   * timed job; the sounds play at the socket.
    */
-  cable: optional(strictObject({ lengthMetres: Positive })),
+  cable: optional(
+    strictObject({
+      lengthMetres: Positive,
+      plugSimSeconds: PositiveSimSeconds,
+      unplugSimSeconds: PositiveSimSeconds,
+      plugSound: Id,
+      unplugSound: Id,
+      /** Played when the plug pulls out at the length limit, quieter than the unplug. */
+      snapSound: Id,
+      look: strictObject({
+        color: Color,
+        /** The drawn cable's width, in metres. */
+        thickness: Positive,
+        /** The plug's boxes in metres, in its own frame: its tip at the origin and its body along +Z, away from the socket. */
+        plug: pipe(
+          array(
+            strictObject({
+              position: tuple([FiniteMetres, FiniteMetres, FiniteMetres]),
+              size: tuple([Positive, Positive, Positive]),
+              color: optional(Color),
+            }),
+          ),
+          nonEmpty('a plug needs at least one box'),
+        ),
+      }),
+    }),
+  ),
+  /**
+   * A remote control: held, it works the switch box it is paired to from within `rangeMetres`. Pairing is a timed job
+   * at the box; the click plays at the remote on every press, the relay at the box when it flips.
+   */
+  remote: optional(
+    strictObject({
+      rangeMetres: Positive,
+      pairSimSeconds: PositiveSimSeconds,
+      clickSound: Id,
+      relaySound: Id,
+      look: strictObject({
+        /** The lamp that blinks when a press reaches the box, as a box centred on `position` in the held item's own frame, in metres. */
+        lamp: strictObject({
+          position: tuple([FiniteMetres, FiniteMetres, FiniteMetres]),
+          size: tuple([Positive, Positive, Positive]),
+          color: Color,
+        }),
+      }),
+    }),
+  ),
   /** Its model (the `models` section); without one it's a bundle in a pile and a box in the hand. */
   model: optional(Id),
   /** A vehicle part: blueprints may fit it, and its model must export parts with baked collision. */

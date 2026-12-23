@@ -712,7 +712,17 @@ const blockEntitySchema = obj({
   work: opt(lazy(() => itemSchema)),
   housing: opt(arr(obj({ slot: str({ id: true }), item: opt(lazy(() => itemSchema)) }))),
   charging: opt(obj({ batteryUid: positiveInt, atGameMilliseconds: nonNegativeInt })),
-  cables: opt(arr(obj({ item: lazy(() => itemSchema), to: opt(safeInt) }))),
+  cables: opt(
+    arr(
+      obj({
+        item: lazy(() => itemSchema),
+        socket: nonNegativeInt,
+        to: opt(obj({ piece: positiveInt, socket: nonNegativeInt })),
+      }),
+    ),
+  ),
+  lead: opt(obj({ socket: nonNegativeInt, itemUid: positiveInt })),
+  pairedRemote: opt(positiveInt),
 });
 const vehiclePlacementFields = {
   id: str({ id: true }),

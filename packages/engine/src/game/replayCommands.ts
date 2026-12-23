@@ -38,9 +38,7 @@ export type ReplayActionPayload =
   | { kind: 'power.set'; entityUid: number; enabled: boolean }
   | { kind: 'charger.start'; entityUid: number }
   | { kind: 'charger.stop'; entityUid: number }
-  | { kind: 'cable.pay-out'; entityUid: number; itemUid: number }
-  | { kind: 'cable.connect'; entityUid: number }
-  | { kind: 'cable.take-up'; entityUid: number; itemUid: number }
+  | { kind: 'cable.unplug'; entityUid: number; itemUid: number; socket: number }
   | { kind: 'furniture.turn' }
   | { kind: 'furniture.tip' }
   | { kind: 'body.search'; bodyId: number }
@@ -61,6 +59,7 @@ export type ReplayActionPayload =
     } & VehicleWorkPlacement)
   | { kind: 'vehicle.part'; vehicleId: number; fittingId: string }
   | { kind: 'vehicle.seat'; vehicleId: number; fittingId: string }
+  | { kind: 'vehicle.move'; vehicleId: number; from: string; to: string }
   | { kind: 'consumable.load'; deviceUid: number; consumableUid: number }
   | { kind: 'consumable.unload'; deviceUid: number; target: TargetState }
   | { kind: 'craft.start'; recipeId: string; preference?: CraftPreference; sources?: CraftSources }
@@ -147,6 +146,7 @@ const PAYLOAD_KINDS = [
   'vehicle.work',
   'vehicle.part',
   'vehicle.seat',
+  'vehicle.move',
   'consumable.load',
   'consumable.unload',
   'craft.start',
@@ -164,9 +164,7 @@ const PAYLOAD_KINDS = [
   'item.throw',
   'cast.cancel',
   'cast.commit',
-  'cable.pay-out',
-  'cable.connect',
-  'cable.take-up',
+  'cable.unplug',
 ] as const satisfies readonly ReplayActionPayload['kind'][];
 type MissingPayloadKind = Exclude<ReplayActionPayload['kind'], (typeof PAYLOAD_KINDS)[number]>;
 export const REPLAY_PAYLOAD_KINDS: [MissingPayloadKind] extends [never] ? typeof PAYLOAD_KINDS : MissingPayloadKind =
@@ -299,6 +297,11 @@ const isVehiclePartPayload = (payload: Record<string, unknown>): boolean =>
   typeof payload.fittingId === 'string' &&
   payload.fittingId !== '' &&
   Object.keys(payload).length === 3;
+
+const isVehicleMovePayload = (payload: Record<string, unknown>): boolean =>
+  isUid(payload.vehicleId) &&
+  [payload.from, payload.to].every((seat) => typeof seat === 'string' && seat !== '') &&
+  Object.keys(payload).length === 4;
 
 /** An hour of the day, or null to sleep until rested. */
 const isWakeGameHour = (value: unknown): boolean =>
@@ -485,11 +488,12 @@ const isCastCommitPayload = (payload: Record<string, unknown>): boolean =>
 
 const isFacePlacementPayload = (payload: Record<string, unknown>): boolean =>
   isUid(payload.itemUid) && validFaceAnchor(payload.anchor);
-/** A connect names only its piece; paying out and taking up also name the cable. */
 const isCablePayload = (payload: Record<string, unknown>): boolean =>
-  payload.kind === 'cable.connect'
-    ? isUid(payload.entityUid) && Object.keys(payload).length === 2
-    : isUid(payload.entityUid) && isUid(payload.itemUid) && Object.keys(payload).length === 3;
+  Object.keys(payload).length === 4 &&
+  isUid(payload.entityUid) &&
+  isUid(payload.itemUid) &&
+  Number.isSafeInteger(payload.socket) &&
+  (payload.socket as number) >= 0;
 
 export const isReplayActionPayload = (value: unknown): value is ReplayActionPayload => {
   if (!(value && typeof value === 'object' && !Array.isArray(value))) {
@@ -524,9 +528,7 @@ export const isReplayActionPayload = (value: unknown): value is ReplayActionPayl
     case 'inventory.search':
     case 'furniture.use':
       return isUid(payload.entityUid);
-    case 'cable.connect':
-    case 'cable.pay-out':
-    case 'cable.take-up':
+    case 'cable.unplug':
       return isCablePayload(payload);
     case 'furniture.interact':
       return isInteractPayload(payload);
@@ -569,6 +571,8 @@ export const isReplayActionPayload = (value: unknown): value is ReplayActionPayl
     case 'vehicle.part':
     case 'vehicle.seat':
       return isVehiclePartPayload(payload);
+    case 'vehicle.move':
+      return isVehicleMovePayload(payload);
     case 'consumable.load':
       return isUid(payload.deviceUid) && isUid(payload.consumableUid);
     case 'consumable.unload':
@@ -639,6 +643,8 @@ export interface ReplayCommandOwners {
   operateVehiclePart: (vehicleId: number, fittingId: string) => string | undefined;
   /** Seats the player in a vehicle seat from outside, through the door by it. */
   enterSeat: (vehicleId: number, fittingId: string) => string | undefined;
+  /** Moves the seated player to another seat of the same vehicle. */
+  moveSeat: (vehicleId: number, from: string, to: string) => string | undefined;
   /** Puts a consumable into a device from the device's consumable slot on its item card. */
   loadConsumable: (deviceUid: number, consumableUid: number) => string | undefined;
   /** Takes a device's consumable out of its item-card slot to the chosen place. */
@@ -789,12 +795,13 @@ export const applyReplayActionPayload = (
     case 'charger.start':
     case 'charger.stop':
       return owners.charger?.(payload.entityUid, payload.kind === 'charger.start' ? 'start' : 'stop');
-    case 'cable.pay-out':
-      return owners.cable?.({ operation: 'payOut', entityUid: payload.entityUid, itemUid: payload.itemUid });
-    case 'cable.connect':
-      return owners.cable?.({ operation: 'connect', entityUid: payload.entityUid });
-    case 'cable.take-up':
-      return owners.cable?.({ operation: 'takeUp', entityUid: payload.entityUid, itemUid: payload.itemUid });
+    case 'cable.unplug':
+      return owners.cable?.({
+        operation: 'unplug',
+        entityUid: payload.entityUid,
+        itemUid: payload.itemUid,
+        socket: payload.socket,
+      });
     case 'inventory.search':
       return owners.search(payload.entityUid);
     case 'inventory.work':
@@ -826,6 +833,8 @@ export const applyReplayActionPayload = (
       return owners.operateVehiclePart(payload.vehicleId, payload.fittingId);
     case 'vehicle.seat':
       return owners.enterSeat(payload.vehicleId, payload.fittingId);
+    case 'vehicle.move':
+      return owners.moveSeat(payload.vehicleId, payload.from, payload.to);
     case 'consumable.load':
       return owners.loadConsumable(payload.deviceUid, payload.consumableUid);
     case 'consumable.unload':

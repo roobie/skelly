@@ -35,6 +35,12 @@
     search: 'Search the {furniture}',
     focusUnknown: 'No showroom prop "{focus}"',
   },
+  cables: {
+    plug: 'Plug in',
+    unplug: 'Unplug',
+    pair: 'Pair',
+    untie: 'Untie',
+  },
   doors: {
     operate: '{action} the {door}',
     lock: 'Lock the {door}',
@@ -56,6 +62,7 @@
     noRoom: 'No room to get out here',
     wrongSide: "The door's on the other side",
     seated: "I'm already sitting",
+    stillMoving: "It's still moving",
   },
   hints: {
     cancel: 'Cancel ({key})',

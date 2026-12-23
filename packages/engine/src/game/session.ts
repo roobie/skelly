@@ -46,6 +46,7 @@ import type { Blow } from '../core/blow.ts';
 import { type BodyPointRole, clearBodyPoint } from '../core/bodyPointClearance.ts';
 import { bodySkeleton } from '../core/bones.ts';
 import { bookReadingHooks } from '../core/bookReading.ts';
+import { assertCableReferences } from '../core/cableState.ts';
 import type { CanonicalTerrain } from '../core/canonicalTerrain.ts';
 import { claimed, claimedId } from '../core/capabilities.ts';
 import type { CastShotEnd } from '../core/castVolleys.ts';
@@ -106,6 +107,7 @@ import {
   liftFurniture,
   placeFurniture,
   placement,
+  releaseEndpoints,
   releaseFaceSupports,
   releaseFurniture,
   removalRefusal,
@@ -248,6 +250,8 @@ import { actorVoiceLaw, type VoicePitchOverrides } from './actorAudio.ts';
 import { applyActorPlayerHit } from './actorPlayerHit.ts';
 import { firearmShotSound } from './audioPresentation.ts';
 import { interruptDisarm, registerTrapActions } from './bearTrapActions.ts';
+import { createCableJobs } from './cableJobs.ts';
+import { createCableSpans } from './cableSpans.ts';
 import { CastCharge, type CastStart } from './castCharge.ts';
 import {
   type CastAttempt,
@@ -295,6 +299,7 @@ import {
   steer,
 } from './player.ts';
 import { type DoorOutcome, type LeaveOutcome, PlayerSeat, type SitOutcome } from './playerSeat.ts';
+import { createPourJobs } from './pourJobs.ts';
 import { selectPrimaryAction } from './primaryAction.ts';
 import { Quickbar } from './quickbar.ts';
 import { RestController } from './rest.ts';
@@ -922,25 +927,6 @@ const sessionClock = ({ restore, start }: SessionOptions, ratio: number): ClockS
   return saved ? continueClock(saved.clock, saved.time, ratio) : { ratio, start };
 };
 
-/** A cable operation at a piece the player reaches and may use. */
-const workCable = (
-  power: SitePower,
-  inventory: Inventory,
-  entity: BlockEntity,
-  operation: CableOperation,
-): string | undefined => {
-  const { registry } = inventory;
-  if (operation.operation === 'connect') {
-    return power.connectCable(entity);
-  }
-  if (operation.operation === 'payOut') {
-    // The cable is paid out from what the player carries, never from a pile or another piece.
-    const item = inventory.carriedByUid(operation.itemUid);
-    return item ? power.payOutCable(entity, item) : coreMessage(registry, 'gone');
-  }
-  return power.takeUpCable(entity, operation.itemUid);
-};
-
 const createSessionPower = (
   options: SessionOptions,
   sim: Simulation,
@@ -1009,6 +995,7 @@ const restoreInventory = (
     });
     // Only now are the parts the save left out there to be checked.
     assertLivePartReferences(restored, inventory.vehicles);
+    assertCableReferences(inventory, restored);
     return inventory;
   } catch (error) {
     throw new SessionRestoreError(error instanceof Error ? error.message : String(error), { cause: error });
@@ -1128,8 +1115,9 @@ export const createSession = (options: SessionOptions) => {
     inventory.canReachVehicle(vehicleId, fittingId);
   /**
    * Whether the player may get into seat `fittingId` of build `vehicleId` from where they stand: the one answer the
-   * offer, the held choices and the command read, so they cannot disagree. Only the build's driver's seat is a target;
-   * it is admitted when the player is on foot, within reach of the seat itself, and the way in is open and clear.
+   * offer, the held choices and the command read, so they cannot disagree. Only the driver's seat and a seat with a way
+   * in are targets; it is admitted when the player is on foot, within reach of the seat itself, and the way in is open
+   * and clear.
    */
   const seatRefusal = (vehicleId: number, fittingId: string): SeatRefusal | undefined => {
     if (playerSeat.occupied) {
@@ -1141,8 +1129,10 @@ export const createSession = (options: SessionOptions) => {
     return playerSeat.entryRefusal(vehicleId, fittingId, body);
   };
   const seatAdmission = (vehicleId: number, fittingId: string): SeatAdmission => {
-    if (playerSeat.driverSeat(vehicleId)?.fittingId !== fittingId) {
-      return { kind: 'notDriverSeat' };
+    const fitting = inventory.vehicles.get(vehicleId)?.fittings.find(({ id }) => id === fittingId);
+    // The driver's seat is a target without one too, so that it says why it cannot be got into.
+    if (!fitting?.wayIn?.length && playerSeat.driverSeat(vehicleId)?.fittingId !== fittingId) {
+      return { kind: 'noWayIn' };
     }
     const cause = seatRefusal(vehicleId, fittingId);
     return cause === undefined
@@ -1653,6 +1643,7 @@ export const createSession = (options: SessionOptions) => {
       },
       reach,
       feet: (item) => freshDropTarget(inventory, item, feet()),
+      pour: (sourceUid, receiverUid) => pours.pour(sourceUid, receiverUid),
       notice: options.notice,
       read: options.onRead,
       readingLight: () => readingLight(),
@@ -3083,6 +3074,7 @@ export const createSession = (options: SessionOptions) => {
       attempts,
     );
     if (!found) {
+      releaseEndpoints(inventory, entities.planRelease(new Set([carried])));
       forgetPiece(carried);
       entities.destroy(carried);
     }
@@ -3093,6 +3085,12 @@ export const createSession = (options: SessionOptions) => {
    */
   const releaseDeadCharacterHolds = (dead: NonNullable<Simulation['dead']>): void => {
     traps.releasePlayer();
+    // The coil leaves the world with the dead character's hands, so its lead ends first.
+    const plugged = entities.leadPiece();
+    if (plugged) {
+      entities.clearLead(plugged.entity);
+      entities.emitCable('unplug', plugged.entity, plugged.lead.socket, inventory.itemByUid(plugged.lead.itemUid)!);
+    }
     const carried = entities.carrying();
     if (!carried || (!carried.floorLocked && setCarriedDownBeside())) {
       return;
@@ -3642,6 +3640,7 @@ export const createSession = (options: SessionOptions) => {
       lastPlayerStep = time;
       const tuning = claimed(registry.supportTuning, 'support');
       playerSeat.follow(body);
+      playerSeat.trackTravel(time);
       if (refreshBurial(body, collapseSolid)) {
         sim.hurt(tuning!.suffocationDamagePerSimSecond * dt, tuning!.suffocationCause, true);
       }
@@ -3688,6 +3687,14 @@ export const createSession = (options: SessionOptions) => {
       (options.refusal ?? options.notice)(`${job.label}: ${reason.toLowerCase()}`);
     }
   };
+  // Set once the power it measures with exists. After the player's movement, before a queued plug can complete.
+  let cableSpans: (() => void) | undefined;
+  sim.scheduler.register({
+    id: 'cable-spans',
+    enabled: () => !sim.dead,
+    rate: PHYSICS_RATE,
+    tick: () => cableSpans?.(),
+  });
   sim.scheduler.register({ id: 'handling', enabled: () => !sim.dead, rate: HANDLING_RATE, tick: tickHandling });
 
   sim.scheduler.register({
@@ -3903,6 +3910,36 @@ export const createSession = (options: SessionOptions) => {
   const throwSwitch = (site: SitePower, control: PowerControl, enabled: boolean): void => {
     site.network.setEnabled(simTimestamp(sim.time), control.id, enabled);
   };
+  const cables = createCableJobs({
+    inventory,
+    power,
+    blockSize: s,
+    feet: () => body.pos,
+    handRefusal: (hand) => sim.body.actionRefusal ?? ladderHold.refusal(hand),
+    playOwnSound: (event) => playPlayerSound(event),
+    playWorldSound: (event, pos) => playNoisyWorldSound(event, pos),
+    setSwitch: (control, enabled) => throwSwitch(power!, control, enabled),
+  });
+  const bindCables = () => cables.bind(queue);
+  bindCables();
+  const pours = createPourJobs({
+    inventory,
+    power,
+    reach,
+    now: () => simTimestamp(sim.time),
+    bodyRefusal: () => sim.body.actionRefusal,
+    handRefusal: (hand) => ladderHold.refusal(hand),
+  });
+  const bindPours = () => pours.bind(queue);
+  bindPours();
+  cableSpans = createCableSpans({
+    power,
+    mover: () => {
+      const mover = furnitureMover();
+      return { ...mover, terrainSolid: (x, y, z) => !options.ready(x, z) || mover.terrainSolid(x, y, z) };
+    },
+    anchor: () => cables.anchor(),
+  });
   const lampReach = new LampReachCache(
     { world, entities, occluders: vehicleLight, isSightBlocking: isOpaque },
     isLightBlocking,
@@ -4053,6 +4090,8 @@ export const createSession = (options: SessionOptions) => {
       bindWorldActions();
       bindForcing();
       bindCutting();
+      bindCables();
+      bindPours();
       crafting = new CraftCommands({ inventory, character, sim, queue, reach });
       applyPersonalStartState(inventory, start, { character, body: sim.body, calendar: sim.calendar, debugStartKit });
       aim = makeAim();
@@ -4087,22 +4126,10 @@ export const createSession = (options: SessionOptions) => {
       throwSwitch(power, control, enabled);
       return undefined;
     },
-    /**
-     * Pays a cable out from a piece, connects the one being paid out at another, or takes one up at either end; each
-     * at a piece the player reaches, so connecting needs both. A cable taken up goes to the first pocket with room,
-     * else a free hand.
-     */
-    cableControl: (operation: CableOperation): string | undefined => {
-      const entity = entities.byUid(operation.entityUid);
-      if (!(entity && power && inventory.canReachEntity(entity))) {
-        return coreMessage(registry, 'tooFar');
-      }
-      const refusal = entities.useRefusal(entity) ?? sim.body.actionRefusal;
-      if (refusal) {
-        return refusal;
-      }
-      return workCable(power, inventory, entity, operation);
-    },
+    /** Queues the unplug a plug's ring picked. */
+    cableControl: (operation: CableOperation): string | undefined => cables.unplug(operation),
+    cables,
+    pours,
     chargerControl: (uid: number, operation: 'start' | 'stop'): string | undefined => {
       const entity = entities.byUid(uid);
       const id = entity && power?.chargerId(entity);
@@ -4455,13 +4482,17 @@ export const createSession = (options: SessionOptions) => {
       get occupied() {
         return playerSeat.occupied;
       },
+      /** Where the occupied seat is in its build's frame; undefined on foot. */
+      get place() {
+        return playerSeat.occupiedPlace;
+      },
       /** Seats the player in build `vehicleId`'s driver's seat, with no door to pass: the debug take. */
       sit: (vehicleId: number): SitOutcome => uprightIfSeated(playerSeat.sit(vehicleId, body)),
       /** Whether the player may get into seat `fittingId` of build `vehicleId` from where they stand, or why not. */
       admission: seatAdmission,
       /**
        * Seats the player in seat `fittingId` of build `vehicleId` from where they stand, if admitted again now; why
-       * not, when refused. A seat that is not the build's driver's is not one a player gets into.
+       * not, when refused. A seat with no way in is not one a player gets into from outside.
        */
       enter: (vehicleId: number, fittingId: string): string | undefined => {
         const admission = seatAdmission(vehicleId, fittingId);
@@ -4471,6 +4502,21 @@ export const createSession = (options: SessionOptions) => {
         const outcome = uprightIfSeated(playerSeat.enter(vehicleId, fittingId, body));
         return outcome === 'seated' ? undefined : seatRefusalText(registry, outcome);
       },
+      /**
+       * Moves the seated player from seat `from` of build `vehicleId` to seat `to` of the same build, if `from` is still
+       * theirs and `to` is in reach; why not, when refused.
+       */
+      move: (vehicleId: number, from: string, to: string): string | undefined => {
+        const refusal =
+          playerSeat.moveRefusal(vehicleId, from, to) ?? (seatInReach(vehicleId, to) ? undefined : 'tooFar');
+        if (refusal !== undefined) {
+          return seatRefusalText(registry, refusal);
+        }
+        const outcome = playerSeat.move(vehicleId, from, to, body);
+        return outcome === 'moved' ? undefined : seatRefusalText(registry, outcome);
+      },
+      /** Forgets where the seat's build has been, for a caller that puts it down somewhere else at once. */
+      forgetTravel: (): void => playerSeat.forgetTravel(),
       /** Gets the player out beside the seat's build. */
       leave: (): LeaveOutcome => playerSeat.leave(body),
       /** Starts opening or shutting the door by the seat, as a tap on it does. */

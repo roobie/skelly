@@ -33,6 +33,7 @@ import {
 import { dominantSide, firearmsCombatTuning } from '@skelly/engine/sim';
 import type { Vec3 } from '@skelly/engine/world';
 import { Box3, Euler, Group, MathUtils, Matrix4, type Mesh, Object3D, Quaternion, Vector3 } from 'three';
+import { type CableReach, createReachMotion, type ReachPose } from './cableReach.ts';
 import { createCompass } from './compass.ts';
 import {
   type ActionPose,
@@ -67,6 +68,7 @@ import {
 } from './magazineLoadPose.ts';
 import { ModelFlames } from './modelFlame.ts';
 import { type ComposedHeld, heldModelFrame, LENS, type ModelLibrary } from './models.ts';
+import type { RemoteLamps } from './remoteLamp.ts';
 import { rummageFrame, rummageGrip } from './rummagePose.ts';
 import { shellLoadPose } from './shellLoadPose.ts';
 
@@ -116,7 +118,11 @@ export interface HeldHandlingFrame extends HeldPresentationFrame {
   readonly throwing?: { readonly chargeProgress: number };
   readonly job?: Readonly<Job> | undefined;
   readonly grab?: { readonly progress: number };
-  /** The frame's real seconds, used only to raise and lower a magazine being loaded. */
+  /** The cable or pairing job a hand reaches out for. */
+  readonly reach?: CableReach | undefined;
+  readonly reachPose?: ReachPose | undefined;
+  readonly remoteLamps?: RemoteLamps | undefined;
+  /** The frame's real seconds, for the motions that outlast their job: a loading magazine's raise, a reach's return. */
   readonly dt?: number;
   /** Metres the arms and held item are raised, to show a blow deflected. */
   readonly lift?: number;
@@ -127,11 +133,16 @@ export interface HeldHandlingFrame extends HeldPresentationFrame {
 export const createHeldAnimation = () => {
   const raise = createMagazineRaise();
   const magazine = createMagazineLoadFrame();
+  const reachMotion = createReachMotion();
   return {
     advance(inventory: Inventory, handling: HeldHandlingFrame): HeldHandlingFrame {
       const running = readMagazineLoadFrame(inventory, handling.job, magazine) ? magazine : undefined;
       stepMagazineRaise(raise, running, handling.dt ?? 0);
-      return { ...handling, magazineRaise: { ...raise } };
+      return {
+        ...handling,
+        magazineRaise: { ...raise },
+        reachPose: reachMotion(handling.reach, handling.dt ?? 0),
+      };
     },
   };
 };
@@ -311,6 +322,7 @@ export class ActorAnimator {
           handling.grab ||
           handling.job ||
           handling.throwing ||
+          handling.reachPose ||
           firearmPoses.length > 0,
       );
     this.sync(activeEmpty);
@@ -341,8 +353,9 @@ export class ActorAnimator {
     this.view.position.copy(main.position);
     this.view.quaternion.copy(baseCameraQuaternion);
     this.view.updateMatrixWorld(true);
-    if (clearHeldPoint && !poseSource) {
-      this.pullHeldClear(clearHeldPoint);
+    this.presentation.lightLamps(handling.remoteLamps);
+    if (!poseSource) {
+      this.moveHeld(handling.reachPose, clearHeldPoint);
     }
     // After the pull-back, so the support hand reaches for where the gun is drawn.
     if (aimOffHand?.mode === 'support') {
@@ -366,6 +379,30 @@ export class ActorAnimator {
       this.presentation.copyPose(poseSource);
     }
     this.poseArms(firearmPoses, poseSource);
+    this.view.updateMatrixWorld(true);
+  }
+
+  /** Moves the hands off their pose with what they hold: out to a job's point, then back from any wall. */
+  private moveHeld(reach: ReachPose | undefined, clearHeldPoint: ((point: Vec3) => Vec3) | undefined): void {
+    if (reach) {
+      this.reachOut(reach);
+    }
+    if (clearHeldPoint) {
+      this.pullHeldClear(clearHeldPoint);
+    }
+  }
+
+  /** Carries a hand, and what it holds, towards a socket or box, as far as the arm goes. */
+  private reachOut({ hand, point, amount }: ReachPose): void {
+    const arm = this.arms.get(hand);
+    const reach = this.presentation.armReach(hand);
+    if (!(arm && reach)) {
+      return;
+    }
+    const shoulder = this.view.localToWorld(this.shoulderOf(hand).clone());
+    const target = new Vector3(...point).sub(shoulder).clampLength(0, reach).add(shoulder);
+    const eased = amount * amount * (3 - 2 * amount);
+    this.presentation.shiftHeld(hand, target.sub(arm.getWorldPosition(new Vector3())).multiplyScalar(eased));
     this.view.updateMatrixWorld(true);
   }
 

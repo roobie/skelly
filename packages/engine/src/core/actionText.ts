@@ -47,6 +47,8 @@ export const ActionTextSchema = strictObject({
   }),
   /** Refusals many actions share. */
   common: strictObject({ tooFar: Line, busy: Line, gone: Line, notHeld: Line, notCarried: Line }),
+  /** The names of the cable and remote jobs. */
+  cables: strictObject({ plug: Line, unplug: Line, pair: Line, untie: Line }),
   /** What the death screen names as the cause, for harm the game deals without a weapon of its own. */
   causes: strictObject({
     foodPoisoning: Line,
@@ -107,6 +109,8 @@ export const ActionTextSchema = strictObject({
     noRoom: Line,
     /** Why the player will not get into a seat: they already sit in one. */
     seated: Line,
+    /** Why the player will not get out of a seat, or leave the driver's: the vehicle is moving. */
+    stillMoving: Line,
   }),
   /** Interaction hints; `{key}` is drawn as the bound key's cap. */
   hints: strictObject({

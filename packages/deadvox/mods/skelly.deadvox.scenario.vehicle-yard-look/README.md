@@ -16,7 +16,7 @@ It stands with its engine off, so hold the starter before driving
 (`packages/mods/skelly.controls/controls.jsonnet`, "drive.starter").
 
 At noon on a hardstand, facing builds parked side by side, among them a shut 4×4, a 4×4 standing open to show its
-seats, a saloon short a front wheel, a hatchback with worn wheels beside it, and an armoured carrier. A wrench lies on the ground
+seats, a saloon short a front wheel, a hatchback with worn wheels beside it, and an armoured carrier. A wrench and a scissor jack lie on the ground
 between the saloon and the hatchback. The military supply depot and the vehicle shed stand behind them, with the cargo
 truck's wreck in the depot's yard and the shed's bays. See `layouts.content.ts`.
 
@@ -26,7 +26,7 @@ Try the wheels:
   wheel.
 - On a 4×4, take a wheel off, take the spare from the carrier into your hand, and fit it.
 
-The wrench has to be within reach while you work, so take it with you to the 4×4.
+Both have to be within reach while you work, so take them with you to the 4×4.
 
 Judge these by eye and by play:
 

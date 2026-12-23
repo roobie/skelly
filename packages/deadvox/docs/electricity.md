@@ -5,7 +5,7 @@ read_if:
   - you're checking the reasons for electricity priorities, storage losses or restart behaviour
   - you're designing better solar panels and panel damage
   - you're wiring authored building devices into session power or changing player power controls
-  - you're changing how a moved or built powered piece joins a grid, or power cable
+  - you're changing how a moved or built powered piece joins a grid, power cable or remote switching
   - you're changing consumer switches, what a consumer shows of its supply, or the plant load gauge
   - you're authoring or changing a power piece's instruments, such as a charger's dial, lamp, START button or flex
   - you're authoring a world found part-way through its work, such as a charger already charging or an unwired building
@@ -37,17 +37,34 @@ A running generator burns at its full authored rate even without useful demand.
 This avoids an automatic dispatch controller; demand-following control, startup
 costs and minimum running loads remain open. See `packages/engine/src/core/power.ts`, `production`.
 
-A generator can be refilled only when its content gives it a tank, which holds one liquid up to a capacity, so a
-scenario that means a supply to end leaves the tank out. A fill takes no more than the whole microlitres the tank has
-room for and leaves the rest in the vessel: a generator burns in finer units than a vessel holds, and rounding up
-would overfill it. See `packages/engine/src/core/power.ts`, `PowerNetwork.refuel`.
-
 A consumer shed for insufficient energy must wait for full participating batteries
 before restarting from storage. Waiting for full stores avoids instantaneous
 charge/restart/drain oscillation without a separately tuned reserve threshold.
 Direct generation can serve a whole consumer without drawing from storage.
 A different reserve rule remains an explicit gameplay change, isolated at
 `packages/engine/src/core/power.ts`, `PowerNetwork.storageAllowed`.
+
+## Refuelling
+
+A generator can be refilled only when its content gives it a tank, which holds one liquid up to a capacity, so a
+scenario that means a supply to end leaves the tank out. A fill takes no more than the whole microlitres the tank has
+room for and leaves the rest in the vessel: a generator burns in finer units than a vessel holds, and rounding up
+would overfill it. See `packages/engine/src/core/power.ts`, `PowerNetwork.refuel`.
+
+The player pours by holding the use of the hand that holds the can, aimed at the generator's filler, so fuel costs
+time spent beside the machine and the player decides how much of it to spend. A tap of the use key on the generator
+stays its switch. A piece authors its filler's box exactly when its generator has a tank; see
+`packages/engine/src/core/schema/furniture.ts`, `FurnitureSchema`, and `packages/engine/src/core/content.ts`,
+`checkFurniturePower`.
+
+The press at the filler picks the tank, as a cable's picks its socket, so looking elsewhere while still holding goes
+on. Fuel moves in steps, each only when it is finished, so letting go or walking out of reach loses nothing and leaves
+nothing to undo. The handling gauge shows the whole pour, up to the empty can or the full tank, since one step is too
+short to read. The pour checks the liquid itself, because the network counts fuel without a kind. A press
+needs room for a whole step, because a running generator makes a sliver of room at once; a pour already going fills to
+the brim and ends there, since its next step is planned at the instant the tank is full. A held vessel with a use of its
+own, such as a lamp, keeps that use at a filler. A pour is never saved, only what it has moved. The rate is authored on
+the can, as it is for every pour from it. See `packages/engine/src/game/pourJobs.ts`, `createPourJobs`.
 
 ## Solar and elapsed time
 
@@ -257,28 +274,49 @@ the rocker hides it. See `packages/engine/src/core/furniturePick.ts`, `controlDi
 
 ## Cable
 
-A cable carries power between pieces no building wires together. The player pays it out from one standing powered
-piece, walks the route, and connects it at another; each step needs the player to reach the piece it works at, so
-connecting needs both. The straight-line gap between the two pieces' boxes, at their closest points, uses up the
-cable's length: detours don't count and no route is stored, because a stored route would ask for routing gameplay
-the game does not have. One cable is paid out at a time. See `packages/engine/src/core/sitePower.ts`,
-`SitePower.connectRefusal`, and `packages/engine/src/core/schema/items.ts`, `cable`.
+A cable carries power between pieces no building wires together, plugged in by hand. A piece takes a plug only where
+its content authors a socket, a socket holds one plug, and validation keeps each socket where it can be aimed at; see
+`packages/engine/src/core/powerContent.ts`, `PowerDeviceSchema`, and `packages/engine/src/core/powerInstruments.ts`,
+`socketExposureIssues`. Aiming at a socket or a plug is the choice of it, picked by its own box as a switch is.
 
-A laid cable is held by the piece it was paid out from, which names the far piece by its identity rather than where
-it stands, so a moved far piece keeps the link, a later piece at a gone piece's origin does not inherit it, and a
-save keeps the link with the pieces and nothing else needs saving. The link carries power only while both pieces
-stand within the cable's length, so lifting either end breaks it without losing the cable, and setting it down within
-the length restores it. Taking a cable up gives back the same item, at the piece holding it or at the far piece while
-the cable still reaches between them, so a cable never jumps back across a gap longer than itself. It goes onto the
-player, and with no room there the take-up is refused; see `packages/engine/src/core/options.ts`, `takeBackTarget`.
-The take-up's refusals, a gone cable, one that no longer reaches and no room, show before the player tries, as every
-cable action's does. A piece holding a cable cannot be taken apart, and a ruined one drops it whole. See `packages/engine/src/core/blockEntities.ts`,
-`LaidCable`, `packages/engine/src/core/sitePower.ts`, `SitePower.laidCables` and `SitePower.takeUpCable`, and
-`packages/engine/src/core/furnitureMove.ts`, `planRuin`.
+Plugging in is a held use of the coil, so letting go early changes nothing and costs no undo. The first end makes a
+lead: the coil stays in the hand with the cable paid out behind it, and the lead ends when the coil leaves the hands.
+One cable is paid out at a time. The second end lays the cable and takes the coil out of the hand. Unplugging a lead
+gives the coil nothing back to carry, since it never left; unplugging one end of a laid cable puts the coil in a hand
+with the other end as the lead, so the cable is moved rather than taken up whole. See
+`packages/engine/src/game/cableJobs.ts`, `createCableJobs`, and `packages/engine/src/core/sitePower.ts`,
+`SitePower.plugPlan` and `SitePower.unplugPlan`.
 
-Cable is worked on the piece's entry on the inventory screen, because the furniture action ring is full, so a
-powered piece in reach is listed there whenever it has cable to show or the player has cable to work on it. See
-`packages/presentation/src/ui/cablePanel.ts`, `cablePanels`.
+Length is the straight line between the two ends, socket to socket or socket to hand: detours don't count and no route
+is stored, because a stored route would ask for routing gameplay the game does not have. A lead that is walked too far
+pulls out. A laid cable whose pieces are moved too far apart comes out of both sockets and its coil drops beside its
+first piece; with no floor to take it, it waits there as a pending coil rather than vanishing or passing through a
+wall. A carried or gone end is dead and keeps its cable. See `packages/engine/src/game/cableSpans.ts`,
+`createCableSpans`, and `packages/engine/src/core/furnitureMove.ts`, `coilDrop`.
+
+A plug names its piece by identity rather than by where it stands, so a moved piece keeps its cable and a later piece
+at a gone piece's origin does not inherit it. A piece with a plug in it cannot be taken apart, and a ruined one drops
+the cable whole, once, however many of its ends go. See `packages/engine/src/core/blockEntities.ts`, `LaidCable`,
+`BlockEntities.planRelease`, and `packages/engine/src/core/cableState.ts`, `assertCableReferences`.
+
+The drawn cable follows the two ends and nothing else reads it: it stops no one, nothing sees it, and its hang is
+worked out from the length each time an end or the ground under it changes. That keeps saves and replays free of a shape
+the game never decides anything by. It rests on terrain only, so it can pass through a piece standing in its way. While
+one end's piece is carried the span is not drawn, since that end is dead and its place is wherever the hands are; the
+plug stays on the carried piece to show that the cable is still in it. An end that pulls out falls and lies there for a
+moment, because the loss gets no message, while one unplugged by hand just leaves with the coil. See
+`packages/presentation/src/render/cables.ts`, `CableMeshes`, and `packages/presentation/src/render/cableCurve.ts`,
+`cableCurve`.
+
+The siren is a decoy, so the player must be able to start and stop it without standing where the noise draws attention.
+A switch box that only its cable joins to a grid is that switch, and it is worked from afar with a remote paired to it.
+The cable carries the power and the remote carries the choice, so neither alone turns a distant machine on, and pairing
+keeps a remote from working every appliance that shares a grid. A remote pairs one box and a box one remote. Out of
+range a press does nothing but click, so the held remote's lamp glows only while its box is in range and flares when a
+press works; see `packages/presentation/src/render/remoteLamp.ts`, `createRemoteLamps`. A press goes from the remote to
+its box, never along the cable, and needs no supply, so the switch can be set with the box unplugged or in a blackout.
+Only a supplied consumer sounds, so audio and horde hearing stop together on shedding or a power cut and resume if the
+switch was left on. See `packages/engine/src/core/sitePower.ts`, `SitePower.remoteTarget` and `SitePower.sounds`.
 
 ## Links and state
 

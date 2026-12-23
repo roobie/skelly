@@ -941,6 +941,20 @@ export class PlayerMeshes {
     return true;
   }
 
+  /**
+   * Where a held item is drawn in the world, one place for every viewpoint: the first-person view draws these same
+   * models. False while it is in neither hand's drawn model.
+   */
+  heldPositionOf(item: Item, out: Vector3): boolean {
+    const model = this.animator?.modelOf(item);
+    if (!model) {
+      return false;
+    }
+    model.updateWorldMatrix(true, false);
+    model.getWorldPosition(out);
+    return true;
+  }
+
   lightPositionOf(item: Item, out: Vector3): boolean {
     const model = this.shownModelOf(item);
     if (!model) {

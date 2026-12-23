@@ -1,4 +1,11 @@
-import { PlayerControls, RELOAD_GESTURE_MS, type ReplayControlSample } from '@skelly/engine/input';
+import {
+  InputReplayPlayer,
+  InputReplayRecorder,
+  PlayerControls,
+  RELOAD_GESTURE_MS,
+  type ReplayControlSample,
+  type ReplayInputData,
+} from '@skelly/engine/input';
 import { actionText } from '@skelly/engine/internal/core/actionText.ts';
 import { Compression, longActionLimits } from '@skelly/engine/internal/core/compression.ts';
 import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
@@ -8,6 +15,7 @@ import type { CommandRouterPorts } from '@skelly/engine/internal/game/commandRou
 import { registerDoorAction } from '@skelly/engine/internal/game/doorAction.ts';
 import { FirearmMechanics, type FirearmShotInput } from '@skelly/engine/internal/game/firearmHandling.ts';
 import { planRealFrame } from '@skelly/engine/internal/game/frameDriver.ts';
+import { replayStateFingerprint } from '@skelly/engine/internal/game/inputReplay.ts';
 import { registerWindowAction } from '@skelly/engine/internal/game/windowAction.ts';
 import {
   firearmHandlingFor,
@@ -17,14 +25,37 @@ import {
   PILE_GRID,
   repairCeiling,
 } from '@skelly/engine/inventory';
+import type { SaveSnapshot } from '@skelly/engine/save';
 import { createCommandRouter, createSession, type Session } from '@skelly/engine/session';
 import { Character, dominantSide, offSide, PlayerTickActions, realSeconds, type Simulation } from '@skelly/engine/sim';
-import { BlockEntities, boardableDoor, boardingFits, makeScale, type Vec3, World } from '@skelly/engine/world';
+import {
+  BlockEntities,
+  boardableDoor,
+  boardingFits,
+  FILLER_PART,
+  fillerBoxes,
+  makeScale,
+  type Vec3,
+  World,
+} from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry, baseRegistryWith } from './baseRegistry.ts';
 import { fixtureSources } from './economyFixtures.ts';
 import { FIXTURE_WAND, fixtureMagicGrants, fixtureMagicSource } from './fixtures/magic.ts';
+import { GENERATOR, pourFixture, placements as pourPlacements, volumeOf } from './pourFixture.ts';
+import {
+  arrange,
+  authoredBox,
+  base,
+  blockSize as CABLE_BLOCK_SIZE,
+  fixture as cableFixture,
+  registry as cableRegistry,
+  devices,
+  JOB_SECONDS,
+  REMOTE,
+  shedLamp,
+} from './powerCableFixture.ts';
 import { COMPRESSION_CAPS_FIXTURE, Simulation as SimulationFixture } from './simulationFixture.ts';
 
 const registry = baseRegistry();
@@ -375,6 +406,8 @@ describe('command router', () => {
       sim: { compression: { locksInput: false } },
       firearms: { isReady: () => true },
       castCharge: { active: false },
+      cables: { releaseUnheld: () => undefined },
+      pours: { releaseUnheld: () => undefined },
     } as unknown as Session;
     const shots: number[] = [];
     const router = createCommandRouter(
@@ -429,6 +462,8 @@ describe('command router', () => {
       survival: { selectedItemAction: () => undefined },
       sharpening: { wheelMethod: () => undefined },
       castCharge: { active: false },
+      cables: { releaseUnheld: () => undefined },
+      pours: { releaseUnheld: () => undefined },
       // The gun points at open air, so no grinding wheel takes the press.
       playerEye: () => [0.5, 0.5, 0.5],
       playerLookDirection: () => [0, 0, 1],
@@ -1095,4 +1130,314 @@ describe('a throw from the body pressed to a one-block wall', () => {
     expect(releaseCell(cleared)).toBeGreaterThan(WallZ);
     expect(cleared.landing?.[2]).toBeGreaterThan(WallZ);
   });
+});
+
+describe('command router cables', () => {
+  /** Frames enough to run a fixture's plug or unplug job to its end. */
+  const PlugFrames = (JOB_SECONDS + 1) * 60;
+  /** A live cable fixture driven through the router, with a cable in the off hand and the shed lamp aimed at. */
+  const cableRouter = ({
+    coilHand,
+    restore,
+    recorder,
+    replay,
+    placements,
+    build = cableFixture,
+    held = () => false,
+    lookAt = (f) => {
+      const target = f.piece(shedLamp);
+      return [0, 1, 2].map((axis) => target.pos[axis]! + target.size[axis]! / 2) as [number, number, number];
+    },
+  }: {
+    coilHand?: 'left' | 'right';
+    restore?: SaveSnapshot;
+    recorder?: InputReplayRecorder;
+    replay?: ReplayInputData;
+    placements?: Parameters<typeof cableFixture>[2];
+    build?: typeof cableFixture;
+    held?: ConstructorParameters<typeof PlayerControls>[0]['held'];
+    /** Where the player first looks, in blocks. */
+    lookAt?: (f: ReturnType<typeof cableFixture>) => readonly [number, number, number];
+  } = {}) => {
+    const controls = new PlayerControls({ playing: () => true, viewerInputAllowed: () => true, held });
+    const nextTick = new PlayerTickActions();
+    let f: ReturnType<typeof cableFixture> | undefined;
+    let replaySample: ReplayControlSample | undefined;
+    const live = () => f!.session;
+    const router = createCommandRouter(
+      routerPorts({
+        registry: cableRegistry,
+        controls,
+        session: live,
+        inventory: () => live().inventory,
+        sim: () => live().sim,
+        worldReady: () => true,
+        inputContext: () => 'play',
+        recorder: () => recorder ?? { queueAction: () => undefined, recordTick: () => true },
+        replaying: () => replay !== undefined,
+        replayPlayer: () => player,
+        replaySample: () => replaySample,
+        setReplaySample: (sample) => {
+          replaySample = sample;
+        },
+        pendingPlayerTickActions: {
+          enqueue: (action) => nextTick.enqueue(action),
+          applyAtNextTick: () => nextTick.applyAtNextTick(),
+        },
+        scale: { blockSize: CABLE_BLOCK_SIZE, minCy: 0 },
+        pick: { worldSeed: 0, isSolid: (_x, y) => y === 0, isOpaque: () => false },
+        presentation: {
+          ...routerPorts({}).presentation,
+          notice: () => undefined,
+          spectatorAllows: () => true,
+          noPrimaryAction: () => undefined,
+          locomotionPressed: () => undefined,
+          modal: {
+            ...routerPorts({}).presentation.modal,
+            readingOpen: () => false,
+            screenOpen: () => false,
+            mainMenuOpen: () => false,
+          },
+          debugCommand: () => false,
+          debugRelease: () => false,
+          hintCommand: () => false,
+        },
+        liveGestures: { ...routerPorts({}).liveGestures, offHandUse: { keyDown: () => false, keyUp: () => undefined } },
+      }),
+    );
+    const player =
+      replay && new InputReplayPlayer(replay, (action, sample) => router.dispatchReplayAction(action, sample));
+    f = build(restore, undefined, placements, { input: router.controls });
+    const side = coilHand ?? offSide(f.session.character);
+    if (!restore) {
+      f.holdCable(undefined, side);
+    }
+    const look = (point: readonly [number, number, number]) => {
+      const eye = f!.session.playerEye();
+      const [dx, dy, dz] = [0, 1, 2].map((axis) => point[axis]! - eye[axis]!);
+      controls.yaw = Math.atan2(-dx!, -dz!);
+      controls.pitch = Math.asin(dy! / Math.hypot(dx!, dy!, dz!));
+    };
+    look(lookAt(f));
+    const aimed = () => router.interactionTargetAt(live().playerEye(), live().playerLookDirection());
+    const frames = (count: number) => {
+      for (let frame = 0; frame < count; frame++) {
+        live().frame(1 / 60);
+      }
+    };
+    const command = (phase: 'down' | 'up') => router.dispatchInputCommand({ action: 'hand.use-off', phase, at: 0 });
+    return { f, router, controls, target: f.piece(shedLamp), aimed, command, frames, look, player };
+  };
+
+  it.each(['left', 'right'] as const)(
+    'replays a released and a held plug from the %s hand, a remote press and an unplug to the same state',
+    async (coilHand) => {
+      // The box is authored and already paired, so the other hand's remote only has to be pressed.
+      const boxed = [...devices, authoredBox];
+      const setup = cableFixture(undefined, undefined, boxed);
+      const remoteHand = coilHand === 'left' ? 'right' : 'left';
+      const remote = setup.holdCable(REMOTE, remoteHand);
+      arrange(setup.session.cables.pressRemote(remoteHand, remote, setup.piece(authoredBox)), 'pair');
+      setup.finish();
+      setup.holdCable(undefined, coilHand);
+      const start = setup.snapshot();
+      const recorder = new InputReplayRecorder(start);
+      const live = cableRouter({ coilHand, restore: structuredClone(start), recorder, placements: boxed });
+      // The off hand is a bound key; the dominant hand is the pointer, which drives the controls directly.
+      const press = (hand: 'left' | 'right', phase: 'down' | 'up') => {
+        if (hand === offSide(live.f.session.character)) {
+          live.router.dispatchInputCommand({ action: 'hand.use-off', phase, at: 0 });
+        } else if (phase === 'down') {
+          live.controls.pressDominantUse();
+        } else {
+          live.controls.releaseDominantUse();
+        }
+      };
+      const box = () => live.f.power.control(live.f.piece(authoredBox))!.enabled;
+      const before = box();
+      live.frames(1);
+      press(coilHand, 'down');
+      live.frames(2);
+      press(coilHand, 'up');
+      live.frames(2);
+      expect(live.f.session.entities.leadPiece()).toBeUndefined();
+      press(coilHand, 'down');
+      live.frames(PlugFrames);
+      press(coilHand, 'up');
+      const lead = live.f.session.entities.leadPiece()!;
+      press(remoteHand, 'down');
+      live.frames(2);
+      press(remoteHand, 'up');
+      live.frames(2);
+      expect(box()).toBe(!before);
+      const { itemUid, socket } = lead.lead;
+      live.router.dispatchScreenCommand({ kind: 'cable.unplug', entityUid: lead.entity.uid, itemUid, socket });
+      live.frames(PlugFrames);
+      expect(live.f.session.entities.leadPiece()).toBeUndefined();
+
+      const again = cableRouter({ restore: structuredClone(start), replay: recorder.copyInputs(), placements: boxed });
+      for (let frame = 0; !again.player!.finished && frame < PlugFrames * 4; frame++) {
+        again.frames(1);
+      }
+      expect(again.player!.finished).toBe(true);
+      expect(await replayStateFingerprint(again.f.snapshot())).toBe(await replayStateFingerprint(live.f.snapshot()));
+    },
+  );
+
+  it('starts the unplug a recorded command names', () => {
+    const { f, router, target: host, command, frames } = cableRouter();
+    command('down');
+    frames(1);
+    f.finish();
+    const { itemUid, socket } = f.session.entities.leadPiece()!.lead;
+    expect(
+      router.dispatchScreenCommand({ kind: 'cable.unplug', entityUid: host.uid, itemUid, socket }),
+    ).toBeUndefined();
+    f.finish();
+    expect(f.session.entities.leadPiece()).toBeUndefined();
+  });
+
+  it.each([
+    ['held to the end plugs the cable in', false, true],
+    ['released early plugs nothing', true, false],
+  ])("an off hand's use %s", (_, release, plugged) => {
+    const { f, target, aimed, command, frames } = cableRouter();
+    expect(aimed()).toMatchObject({ entity: target });
+    command('down');
+    frames(1);
+    expect(f.session.queue.jobs.length).toBe(1);
+    if (release) {
+      command('up');
+    }
+    frames(1);
+    f.finish();
+    expect(f.session.entities.leadPiece() !== undefined).toBe(plugged);
+  });
+
+  /** The middle of the generator's filler box, and a point on its top beside the box. */
+  const filler = (f: ReturnType<typeof cableFixture>, aside = 0): [number, number, number] => {
+    const piece = f.piece(pourPlacements[0]!);
+    const { min, max } = fillerBoxes(piece, base.furniture.get(GENERATOR)!)[0]!;
+    return [(min[0] + max[0]) / 2 - aside, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2];
+  };
+  const pourRouter = (options: Parameters<typeof cableRouter>[0] = {}) =>
+    cableRouter({
+      ...options,
+      placements: pourPlacements,
+      build: (restore, _start, _placements, extra) => pourFixture({ restore, ...extra }),
+      lookAt: filler,
+    });
+
+  it.each([
+    ['lit', true],
+    ['unlit', false],
+  ])('leaves the use of a held oil lamp, %s, to the lamp at a filler', (_, lit) => {
+    const setup = pourFixture();
+    const lampHand = offSide(setup.session.character);
+    const lamp = setup.holdCan('oil_lamp', lampHand);
+    setup.holdCan('lighter', lampHand === 'left' ? 'right' : 'left');
+    lamp.on = lit;
+    if (lit) {
+      lamp.litAtGameTimestamp = setup.session.sim.calendar;
+    }
+    const live = pourRouter({ coilHand: lampHand, restore: structuredClone(setup.snapshot()) });
+    const held = () => live.f.session.inventory.hands[lampHand]!;
+    live.frames(1);
+    live.look(filler(live.f));
+    live.frames(1);
+    expect(live.aimed()).toMatchObject({ part: FILLER_PART });
+    expect(live.f.session.pours.fillerAdmission(lampHand, live.f.piece(pourPlacements[0]!))).toBeUndefined();
+    live.command('down');
+    live.frames(1);
+    expect(Boolean(held().on)).toBe(!lit);
+  });
+
+  it.each(['left', 'right'] as const)(
+    'pours from the %s hand while its use is held, through turning round until walking out of reach, and replays',
+    async (side) => {
+      const setup = pourFixture();
+      setup.holdCan(undefined, side);
+      const start = setup.snapshot();
+      const recorder = new InputReplayRecorder(start);
+      let back = false;
+      const live = pourRouter({
+        coilHand: side,
+        restore: structuredClone(start),
+        recorder,
+        held: (action) => back && action === 'movement.back',
+      });
+      const press = (phase: 'down' | 'up') => {
+        if (side === offSide(live.f.session.character)) {
+          live.router.dispatchInputCommand({ action: 'hand.use-off', phase, at: 0 });
+        } else if (phase === 'down') {
+          live.controls.pressDominantUse();
+        } else {
+          live.controls.releaseDominantUse();
+        }
+      };
+      const can = () => live.f.session.inventory.hands[side]!;
+      const piece = () => live.f.piece(pourPlacements[0]!);
+      const full = volumeOf(can());
+      const part = () => {
+        const target = live.aimed();
+        return target?.kind === 'furniture' ? target.part : undefined;
+      };
+      live.frames(1);
+      // The generator's own body takes no pour, only its filler.
+      live.look(filler(live.f, 0.6));
+      live.frames(1);
+      expect(live.aimed()).toMatchObject({ kind: 'furniture', entity: piece() });
+      expect(part()).not.toBe(FILLER_PART);
+      press('down');
+      live.frames(60);
+      expect(live.f.session.queue.busy).toBe(false);
+      expect(volumeOf(can())).toBe(full);
+      press('up');
+      live.frames(1);
+      live.look(filler(live.f));
+      live.frames(1);
+      expect(part()).toBe(FILLER_PART);
+      press('down');
+      live.frames(60);
+      expect(volumeOf(can())).toBeLessThan(full);
+      // Letting go in reach stops the pour.
+      press('up');
+      live.frames(2);
+      const letGo = volumeOf(can());
+      live.frames(60);
+      expect(volumeOf(can())).toBe(letGo);
+      expect(live.f.session.queue.busy).toBe(false);
+      press('down');
+      live.frames(60);
+      const afterAim = volumeOf(can());
+      expect(afterAim).toBeLessThan(letGo);
+      live.controls.yaw += Math.PI;
+      live.frames(60);
+      expect(part()).not.toBe(FILLER_PART);
+      expect(volumeOf(can())).toBeLessThan(afterAim);
+      // Facing the generator again, so that stepping back walks straight away from it.
+      live.controls.yaw -= Math.PI;
+      back = true;
+      for (let frame = 0; live.f.session.inventory.canReachEntity(piece()) && frame < 600; frame++) {
+        live.frames(1);
+      }
+      back = false;
+      expect(live.f.session.inventory.canReachEntity(piece())).toBe(false);
+      // The step that was running ends here, and moves nothing.
+      const outOfReach = volumeOf(can());
+      live.frames(60);
+      expect(volumeOf(can())).toBe(outOfReach);
+      expect(outOfReach).toBeGreaterThan(0);
+      expect(live.f.session.queue.busy).toBe(false);
+      press('up');
+      live.frames(2);
+
+      const again = pourRouter({ restore: structuredClone(start), replay: recorder.copyInputs() });
+      for (let frame = 0; !again.player!.finished && frame < 900; frame++) {
+        again.frames(1);
+      }
+      expect(again.player!.finished).toBe(true);
+      expect(await replayStateFingerprint(again.f.snapshot())).toBe(await replayStateFingerprint(live.f.snapshot()));
+    },
+  );
 });
