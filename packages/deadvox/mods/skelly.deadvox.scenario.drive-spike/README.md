@@ -14,7 +14,7 @@ To judge a driven car and its driver with no setup, open the start [at the wheel
 The build you take stands with its engine off, so hold the starter before driving (`packages/mods/skelly.controls/controls.jsonnet`, "drive.starter"). The handbrake key sets the lever and the next press lets it off (`packages/mods/skelly.controls/controls.jsonnet`, "drive.handbrake").
 
 The same start drives through the game's own physics, with no spike world, as
-[the 4×4 on the game's physics](/?start-mod=skelly.deadvox.scenario.drive-spike#{debug:true,at:[3.5,14],drive:game}):
+[the 4×4 on the game's physics](/?start-mod=skelly.deadvox.scenario.drive-spike#{debug:true,at:[3.5,14],drive:game,save:true}):
 the throttle, brake and steering keys drive, the starter starts the engine and the handbrake key holds the car. The
 view is the driver's own, and a save taken on the way goes on where it was.
 

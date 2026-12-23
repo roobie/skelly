@@ -49,6 +49,8 @@ const NOT_WATCHING = (): void => undefined;
  * serves both: gentle easing needs a small one, the fastest builds a large one. The two never matter at once, so a car
  * slower than `fromSpeed` m/s gets `slow`, whose limit is far above that speed, and a faster one `fast`. A car that
  * falls faster than the `fast` limit is held to it.
+ *
+ * @internal Exported for tests.
  */
 export interface SolverUnits {
   readonly slow: number;
