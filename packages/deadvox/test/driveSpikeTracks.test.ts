@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { laidTrack } from '@skelly/engine/internal/core/vehicleCarModel.ts';
 import { type DriveInput, IDLE_INPUT, steersByTracks } from '@skelly/engine/vehicles';
-import { Quaternion } from 'three';
+import { Quaternion, Vector3 } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
 import { type CarPose, SpikeWorld } from '../src/debug/driveSpike/spikeWorld.ts';
@@ -37,7 +37,8 @@ beforeAll(async () => {
   tracked = found;
 });
 
-const noseOf = ({ rotation: q }: CarPose) => FORWARD.clone().applyQuaternion(new Quaternion(q.x, q.y, q.z, q.w));
+const noseOf = ({ rotation: q }: CarPose) =>
+  new Vector3(...FORWARD).applyQuaternion(new Quaternion(q.x, q.y, q.z, q.w));
 
 interface Trial {
   readonly car: ParkedCar;

@@ -274,7 +274,7 @@ export class SpikeWorld {
       return driven ?? 0;
     }
     const { x, y, z, w } = this.body.rotation();
-    const nose = SCRATCH_NOSE.copy(FORWARD).applyQuaternion(SCRATCH_TURN.set(x, y, z, w));
+    const nose = SCRATCH_NOSE.set(...FORWARD).applyQuaternion(SCRATCH_TURN.set(x, y, z, w));
     return SCRATCH_VELOCITY.copy(this.body.linvel()).dot(nose);
   }
 
