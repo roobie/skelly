@@ -289,7 +289,8 @@ details.
 A tank's cap is often on another part than the tank, such as a body panel, because a tank under a floor or a body has no
 face a standing player reaches. The model that draws a cap declares its place, and the fitting of that part binds it to
 the tank it fills, or to null where it leads to none. The binding belongs to the site, as an opening's does, and
-validation refuses a drawn cap left unbound, so a tank is not lost by omission
+validation refuses a drawn cap left unbound. So that a tank is not lost by omission, it also refuses a build that draws
+a cap and leaves any of its fuel tanks with none filling it; a build that draws no cap at all passes
 (`packages/skelly-assets/docs/decisions/0030-vehicle-fillers.md`, "Decision";
 `packages/engine/src/core/vehicleBlueprint.ts`, `fillerIssues`).
 

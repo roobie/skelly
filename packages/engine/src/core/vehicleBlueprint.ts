@@ -493,13 +493,16 @@ const openingIssues = (registry: Registry, fittings: readonly VehicleFittingDef[
 
 /**
  * A fitting binds exactly the fillers its part's model draws, each to a fuel tank fitting, its own included, or to null
- * for a cap that leads to no tank, and no tank is filled by two caps; see
- * `packages/skelly-assets/docs/decisions/0030-vehicle-fillers.md`.
+ * for a cap that leads to no tank, and no tank is filled by two caps. A build that draws any cap leaves no fuel tank
+ * unfilled; see `packages/skelly-assets/docs/decisions/0030-vehicle-fillers.md`.
  */
 const fillerIssues = (registry: Registry, fittings: readonly VehicleFittingDef[]): PathIssue[] => {
   const filled = new Set<string>();
-  return fittings.flatMap(({ part, fillers = {} }, i): PathIssue[] => {
-    const drawn = (registry.models.get(registry.items.get(part)?.model ?? '')?.fillers ?? []).map(({ id }) => id);
+  const holdsFuel = (part: string) => registry.items.get(part)?.vehicle?.capabilities.includes('fuel') ?? false;
+  const drawnBy = (part: string) =>
+    (registry.models.get(registry.items.get(part)?.model ?? '')?.fillers ?? []).map(({ id }) => id);
+  const bindings = fittings.flatMap(({ part, fillers = {} }, i): PathIssue[] => {
+    const drawn = drawnBy(part);
     const path = `.fittings[${i}].fillers`;
     return [
       ...drawn
@@ -513,7 +516,7 @@ const fillerIssues = (registry: Registry, fittings: readonly VehicleFittingDef[]
           return [];
         }
         const tank = fittings.find((other) => other.id === tankId);
-        if (!registry.items.get(tank?.part ?? '')?.vehicle?.capabilities.includes('fuel')) {
+        if (!(tank && holdsFuel(tank.part))) {
           return [[`${path}.${port}`, `no fuel tank fitting "${tankId}"`]];
         }
         if (filled.has(tankId)) {
@@ -524,6 +527,13 @@ const fillerIssues = (registry: Registry, fittings: readonly VehicleFittingDef[]
       }),
     ];
   });
+  if (!fittings.some(({ part }) => drawnBy(part).length > 0)) {
+    return bindings;
+  }
+  const unfilled = fittings.flatMap(({ id, part }, i): PathIssue[] =>
+    holdsFuel(part) && !filled.has(id) ? [[`.fittings[${i}]`, `no filler fills fuel tank "${id}"`]] : [],
+  );
+  return [...bindings, ...unfilled];
 };
 
 /** A load-out names slot pockets of the part's container, each with an item that slot seats and the container admits. */
