@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { DRIVE_KEYS } from '@skelly/engine/input';
 import { applyPose, carriedPose, IDENTITY_POSE, type RigidPose } from '@skelly/engine/internal/core/vehiclePose.ts';
-import { carModelOf } from '@skelly/engine/vehicles';
+import { carModelOf, IDLE_INPUT } from '@skelly/engine/vehicles';
 import { CHUNK } from '@skelly/engine/world';
 import type { DebugHooks } from '@skelly/presentation/debug';
 import type { VehicleCarry } from '@skelly/presentation/internal/render/vehicles.ts';
@@ -11,6 +11,10 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
 import { bodyCarriedBy } from '../src/debug/driveSpike/carRest.ts';
 import { createDriveSpike } from '../src/debug/driveSpike/index.ts';
+import { SpikeWorld } from '../src/debug/driveSpike/spikeWorld.ts';
+import { CONTACT_MODELS } from '../src/vehicleMotion/contactModels.ts';
+import { fixtureHatch } from './driveSpikeFixtureCar.ts';
+import { api, FLAT, GRAVITY, sourceOf } from './driveSpikeSupport.ts';
 import { carriedAbout } from './parkedPoseSupport.ts';
 import { advance, blockId, createRuntime, fixtureActorColumn, registry, scale } from './snapshotTestSupport.ts';
 
@@ -178,6 +182,23 @@ const turnOf = async ({ run, drawn }: ReturnType<typeof driven>, fittingIds: rea
 };
 
 describe('a car the drive holds, whose parts have changed', () => {
+  it('is read again turning as it was, when it is moving', () => {
+    const car = fixtureHatch(1200);
+    const spike = new SpikeWorld({ api, source: sourceOf(FLAT), gravity: GRAVITY });
+    spike.addCar(car.model, car.placement, 0, CONTACT_MODELS.raycast);
+    spike.driveInput = { ...IDLE_INPUT, throttle: 1, steer: 1 };
+    for (let step = 0; step < 120; step++) {
+      spike.step();
+    }
+    const { angularSpeed, angularVelocity } = spike.carPose()!;
+    expect(angularSpeed).toBeGreaterThan(0.1);
+
+    spike.refit(car.model, false, CONTACT_MODELS.raycast);
+
+    expect(spike.carPose()!.angularVelocity).toEqual(angularVelocity);
+    spike.dispose();
+  });
+
   it('rolls on and stands on a wheel fitted since the driver sat in it, without moving for it', async () => {
     const [wheel, other] = wheelAt('front');
     const fixture = driven();
@@ -187,6 +208,9 @@ describe('a car the drive holds, whose parts have changed', () => {
     await getIn(id);
     expect(await getOut()).toBe(true);
     expect(work.fitBack()).toBeUndefined();
+    await run(2);
+    // Read again where it stands, it stands at once: a build counted as moving blocks nothing and takes no one in.
+    expect(fixture.runtime.inventory.vehicles.carried(id)).toEqual({ pose: IDENTITY_POSE, moving: false });
     await getIn(id);
     await run(REST_FRAMES);
     expect(strayOf(drawn()!, IDENTITY_POSE)).toBeLessThan(UNMOVED);
@@ -204,7 +228,7 @@ describe('a car the drive holds, whose parts have changed', () => {
   it('drives on without a wheel taken off while the driver sits, its engine still running', async () => {
     const [wheel] = wheelAt('rear');
     const fixture = driven();
-    const { run, held, drawn, getIn, id, runtime } = fixture;
+    const { spike, run, held, drawn, getIn, id, runtime } = fixture;
     await getIn(id);
     await driveOff(fixture, 60);
     held.delete(DRIVE_KEYS.throttle);
@@ -213,16 +237,30 @@ describe('a car the drive holds, whose parts have changed', () => {
     held.delete(DRIVE_KEYS.brake);
     const stopped = strayOf(hullOf(drawn()!), IDENTITY_POSE);
 
-    expect(takeOff(fixture, wheel).removed).toBeUndefined();
+    const work = takeOff(fixture, wheel);
+    expect(work.removed).toBeUndefined();
     await run(2);
     expect(drawn()!.parts.has(wheel)).toBe(false);
     expect(strayOf(hullOf(drawn()!), IDENTITY_POSE)).toBeCloseTo(stopped, 1);
 
     // No starter: the engine that was running still is.
     held.add(DRIVE_KEYS.throttle);
-    await run(REST_FRAMES);
+    // Far enough to show it drives, and short of the edge of the floor.
+    await run(90);
     expect(runtime.inventory.vehicles.carried(id)?.moving).toBe(true);
     expect(strayOf(hullOf(drawn()!), IDENTITY_POSE) - stopped).toBeGreaterThan(1);
+
+    // Coasting in neutral, so only the speed it already has carries it past the refit.
+    spike.handleAction('drive.gear-neutral');
+    held.delete(DRIVE_KEYS.throttle);
+    const rolled = async () => {
+      const from = strayOf(hullOf(drawn()!), IDENTITY_POSE);
+      await run(12);
+      return strayOf(hullOf(drawn()!), IDENTITY_POSE) - from;
+    };
+    const before = await rolled();
+    expect(work.fitBack()).toBeUndefined();
+    expect(await rolled()).toBeGreaterThan(before / 2);
   });
 });
 
@@ -265,7 +303,7 @@ describe('a drive taken up in a car the driver gets into', () => {
     await driveOff(fixture, REST_FRAMES);
 
     expect(runtime.inventory.vehicles.carried(id)?.moving).toBe(true);
-    expect(strayOf(drawn()!, IDENTITY_POSE)).toBeGreaterThan(1);
+    expect(strayOf(hullOf(drawn()!), IDENTITY_POSE)).toBeGreaterThan(1);
   });
 
   it('leaves a driven car where it stopped when the driver gets into another', async () => {
