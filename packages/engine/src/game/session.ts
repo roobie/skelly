@@ -1368,9 +1368,7 @@ export const createSession = (options: SessionOptions) => {
       compressed: () => compression.active || compression.c > 1,
       cellsOf: (vehicleId) => vehicleOccupancy.cellsOf(vehicleId),
       vacated: (cells) => {
-        for (const cell of cells) {
-          world.support.lost(registry, [...cell], s);
-        }
+        world.support.lostTogether(registry, cells, s);
         releaseRestingOn(furnitureMover(), cells);
       },
     },
