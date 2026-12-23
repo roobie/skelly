@@ -39,9 +39,11 @@ so only later aging changes; `INTERACTIONS.md`, "Ownership", owns that boundary.
 
 ## Queries and saves
 
-Queries project exposure without mutating owners, so looking at food cannot change
-simulation results. Consumption resolves the actual serving, not its vessel shell.
-See `packages/engine/src/core/food.ts`, `servingDef` and `spoilage`, and `packages/engine/src/game/survival.ts`,
+Queries project exposure at the rate of the food's place without mutating owners, so
+looking at food cannot change simulation results, and what is read or eaten is the age
+the food has really reached. Consumption resolves the actual serving, not its vessel shell.
+See `packages/engine/src/core/inventory.ts`, `Inventory.currentFood`,
+`packages/engine/src/core/food.ts`, `servingDef` and `spoilage`, and `packages/engine/src/game/survival.ts`,
 `Survival.finishConsuming`.
 
 Snapshots settle the entire inventory forest at one absolute calendar boundary so

@@ -4,7 +4,7 @@ import { savedItemTree } from '@skelly/engine/internal/core/itemTree.ts';
 import { decodeSave, type SaveContentQuery, type SaveSnapshot } from '@skelly/engine/save';
 import { contentLookup } from '@skelly/presentation/ui';
 import { describe, expect, it } from 'vitest';
-import { fixtureFood, foodFixtureRegistry } from './foodFixture.ts';
+import { agedTo, fixtureFood, foodFixtureRegistry } from './foodFixture.ts';
 import { registry as base, capture, createRuntime, encodeFixture, formatVersion } from './snapshotTestSupport.ts';
 
 const registry = foodFixtureRegistry(base);
@@ -47,8 +47,8 @@ describe('saved food exposure', () => {
     });
     const food = restored.inventory.itemByUid(item.uid)!;
     expect(food.foodExposure).toEqual(saved.foodExposure);
-    expect(spoilage(fixtureFood, food, restored.sim.calendar + 1)).toBe(
-      spoilage(fixtureFood, item, runtime.sim.calendar + 1),
+    expect(spoilage(fixtureFood, agedTo(food, restored.sim.calendar + 1))).toBe(
+      spoilage(fixtureFood, agedTo(item, runtime.sim.calendar + 1)),
     );
     expect(savedFood(capture(restored)).foodExposure).toEqual(saved.foodExposure);
   });

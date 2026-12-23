@@ -11,7 +11,7 @@ import { freshDropTarget, Inventory, type Item, ItemFactory, type Target, toggle
 import { Body, type Needs } from '@skelly/engine/sim';
 import { describe, expect, it } from 'vitest';
 import { BASE_CLOCK } from './dayPhaseFixture.ts';
-import { fixtureFood, foodFixtureRegistry } from './foodFixture.ts';
+import { agedTo, fixtureFood, foodFixtureRegistry } from './foodFixture.ts';
 import { BODY_TUNING_FIXTURE, EXERTION_POOL_FIXTURE, resourceBody, Simulation } from './simulationFixture.ts';
 
 const HOUR = simSecondsPerHour(BASE_CLOCK); // 450 simulation seconds
@@ -195,14 +195,14 @@ describe('food', () => {
   it('projects freshness purely across the fixture shelf-life boundaries', () => {
     const item = new ItemFactory().create(foods, fixtureFood.id, 1, { madeAt: 100 });
     const before = structuredClone(item);
-    expect(freshnessWord(fixtureFood, item, 109)).toBe('fresh');
-    expect(freshnessWord(fixtureFood, item, 110)).toBe('going off');
-    expect(isRotten(fixtureFood, item, 119.999)).toBe(false);
-    expect(isRotten(fixtureFood, item, 120)).toBe(true);
-    expect(spoilage(fixtureFood, item, 140)).toBeGreaterThan(1);
+    expect(freshnessWord(fixtureFood, agedTo(item, 109))).toBe('fresh');
+    expect(freshnessWord(fixtureFood, agedTo(item, 110))).toBe('going off');
+    expect(isRotten(fixtureFood, agedTo(item, 119.999))).toBe(false);
+    expect(isRotten(fixtureFood, agedTo(item, 120))).toBe(true);
+    expect(spoilage(fixtureFood, agedTo(item, 140))).toBeGreaterThan(1);
     expect(item).toEqual(before);
     const keeps = new ItemFactory().create(foods, beans.id);
-    expect(spoilage(beans, keeps, 1e9)).toBeUndefined();
+    expect(spoilage(beans, agedTo(keeps, 1e9))).toBeUndefined();
     expect(keeps.foodExposure).toBeUndefined();
   });
 
