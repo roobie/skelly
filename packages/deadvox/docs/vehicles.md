@@ -287,11 +287,17 @@ details.
 
 ### A mount says what fits
 
-A part goes on a place that asks for its mount. A mount is named for the interface, such as a hub, and never for a
-vehicle, so one part serves every build that has the interface. Geometry is not measured in play: the mount promises
-what its parts do and the room they take, and content validation holds every part to that promise. Grip and wear may
-differ, since that is what makes one wheel better than another. See `packages/engine/src/core/schema/items.ts`,
-`VehicleMountSchema`, and `packages/engine/src/core/vehicleBlueprint.ts`, `mountRoomIssues`.
+A part goes on a place that asks for its mount. A mount is named for the interface a part meets: a hub is a shared
+standard, so its mount names no vehicle and one wheel serves every build that has it. A structural part shaped to one
+body fits no other, so its mount carries that body's name.
+
+Geometry is not measured in play, so a mount promises what its parts do and the room they take. Content validation
+holds every part of a mount to the capability, and a wheel to having a tyre. Room is checked for wheels only: a wheel
+is built about its axle, so one wheel's reach can be held against another's. No rule says what room another kind of
+part takes, so whoever gives two such parts one mount must see that each fits wherever the other goes. Grip and wear
+may differ, since that is what makes one wheel better than another. A blueprint's work site asks for the mount of the
+part it parks there, or that part could not go back. See `packages/engine/src/core/schema/items.ts`,
+`VehicleMountSchema`, and `packages/engine/src/core/vehicleBlueprint.ts`, `mountRoomIssues` and `fittingIssues`.
 
 A refusal names both mounts, so a driver learns why a part that looks right does not go on; a taken place is refused
 in general, since no other part would go there either. See `packages/engine/src/core/inventory.ts`,
