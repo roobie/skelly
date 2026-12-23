@@ -4153,6 +4153,8 @@ export const createSession = (options: SessionOptions) => {
     cableControl: (operation: CableOperation): string | undefined => cables.unplug(operation),
     cables,
     pours,
+    /** Whether a blow on this piece would be shocked. */
+    fenceLive: (entity: BlockEntity): boolean => fenceShock(entity) !== undefined,
     chargerControl: (uid: number, operation: 'start' | 'stop'): string | undefined => {
       const entity = entities.byUid(uid);
       const id = entity && power?.chargerId(entity);

@@ -747,6 +747,10 @@
           "press-check": "Press-check",
           "shut-cover": "Shut cover"
         },
+        "fence": {
+          "dead": "Dead",
+          "live": "Live"
+        },
         "handling": {
           "castPreparing": "Preparing {spell}",
           "castReady": "Ready to cast {spell}",

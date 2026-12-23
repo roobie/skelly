@@ -3653,7 +3653,12 @@ const startPlayWith = (
     const held =
       pourHint({ ...sources, pours: session.pours }, target, piece) ??
       cableHint({ ...sources, cables: session.cables }, target, piece);
-    return held ?? powerControlHint(target) ?? furnitureInteractionHint(target.entity, target.part);
+    const hint = held ?? powerControlHint(target) ?? furnitureInteractionHint(target.entity, target.part);
+    const { fence, power } = entities.defOf(target.entity);
+    // The energiser's hint says what its power does; every other piece of a fence says whether a blow would bite.
+    return fence && !power
+      ? html`${hint} · ${screenText.fence[session.fenceLive(target.entity) ? 'live' : 'dead']}`
+      : hint;
   };
   const interactionHintFor = (
     target: InteractionTarget | undefined,
