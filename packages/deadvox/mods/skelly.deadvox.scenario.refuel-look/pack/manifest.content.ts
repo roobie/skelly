@@ -11,5 +11,7 @@ export default packManifest({
     'skelly.household-electrical',
     'skelly.building-blocks',
     'skelly.containers',
+    'skelly.deadvox.site-generation',
+    'skelly.ground-vehicles',
   ]),
 });
