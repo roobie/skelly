@@ -61,7 +61,7 @@ const open = (initial: readonly WorkSite[], site?: string) => {
   const session = {
     inventory: { registry },
     character: { knownRecipes: new Set<string>(), skills: {} },
-    reach: () => ({}),
+    reach: () => ({ workstations: [] }),
     crafting: { startReason: () => undefined },
   } as unknown as Session;
   const dispatch = vi.fn(() => undefined);
