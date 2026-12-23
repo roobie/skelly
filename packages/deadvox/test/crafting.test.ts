@@ -602,9 +602,7 @@ describe('pure craft planner', () => {
       return planned;
     });
     if (benchmarking) {
-      process.stdout.write(
-        `CRAFT_PLANNER_200 ${JSON.stringify({ items, indexMs, timings })}\n`,
-      );
+      process.stdout.write(`CRAFT_PLANNER_200 ${JSON.stringify({ items, indexMs, timings })}\n`);
     }
   });
 });

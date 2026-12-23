@@ -19,7 +19,7 @@ const wornDevice = {
   kind: 'battery',
   priority: 0,
   capacityWh: 1000,
-  chargeEfficiency: 0.000001,
+  chargeEfficiency: 0.000_001,
   dischargeEfficiency: 0.9,
 };
 const wornBattery = {
