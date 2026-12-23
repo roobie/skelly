@@ -9,6 +9,7 @@ import { BODY_REGIONS, TOUCHES } from './body.ts';
 import { getBuildRevision } from './buildInfo.ts';
 import {
   canonicalJsonBytes as canonicalBytes,
+  canonicalJsonObject,
   canonicalJsonAt as canonicalStringify,
   decodeCanonicalNumbers as decodeNumberTags,
 } from './canonicalJson.ts';
@@ -2693,7 +2694,8 @@ export async function encodeSave(snapshot: SaveSnapshot, options: EncodeSaveOpti
   const payload = packPayload(snapshotCopy, worldOptions, options.savedAtRealMs ?? 0);
   validateSchema(wirePayloadSchema, payload, 'payload');
   validateWire(payload);
-  const payloadBytes = canonicalBytes(payload);
+  const payloadText = canonicalStringify(payload);
+  const payloadBytes = new TextEncoder().encode(payloadText);
   if (payloadBytes.byteLength > maxPayloadBytes) {
     throw new Error(`Payload exceeds configured limit (${payloadBytes.byteLength} > ${maxPayloadBytes} bytes)`);
   }
@@ -2702,16 +2704,16 @@ export async function encodeSave(snapshot: SaveSnapshot, options: EncodeSaveOpti
     components: structuredClone(version),
     buildRevision: requestedBuildRevision ?? getBuildRevision(),
   };
-  const envelope: Envelope = {
+  const envelope: Omit<Envelope, 'payload'> = {
     magic: MAGIC,
     schemaVersion: SAVE_SCHEMA_VERSION,
     versionIdentity: identity,
     generation,
     payloadByteLength: payloadBytes.byteLength,
     checksum: await sha256(payloadBytes),
-    payload,
   };
-  return gzip(canonicalBytes(envelope));
+  const members = Object.entries(envelope).map(([key, value]) => [key, canonicalStringify(value)]);
+  return gzip(new TextEncoder().encode(canonicalJsonObject({ ...Object.fromEntries(members), payload: payloadText })));
 }
 
 /** Unchecked version metadata of a save this build may refuse, for describing it to the player. */
