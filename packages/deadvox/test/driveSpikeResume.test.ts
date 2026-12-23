@@ -341,7 +341,10 @@ describe('a car the player sits in but does not drive', () => {
           registry.items.get(fitting.item.type)!.vehicle!.capabilities.includes('seat') &&
           runtime.inventory.canReachVehicle(id, fitting.id),
       )!.id;
-    expect(runtime.session.seat.move(id, from, to)).toBeUndefined();
+    const refused = runtime.session.seat.move(id, from, to);
+    if (refused !== undefined) {
+      throw new Error(`The move was refused: ${refused}`);
+    }
     return to;
   };
 

@@ -160,7 +160,9 @@ export class PlayerSeat {
    * Where the occupied build was at each physics step of the travel span, oldest first. It is the build's own poses, so
    * changing seats neither reads as travel nor forgets it. A save is refused while a build moves, so none is saved.
    */
-  private travel: { readonly vehicleId: number; readonly poses: { time: number; pose: RigidPose }[] } | undefined;
+  private travel:
+    | { readonly vehicleId: number; readonly poses: { atSimSeconds: number; pose: RigidPose }[] }
+    | undefined;
 
   constructor(options: PlayerSeatOptions, restored: VehicleSeat | null = null) {
     this.options = options;
@@ -338,8 +340,8 @@ export class PlayerSeat {
       this.travel = { vehicleId: seat.vehicleId, poses: [] };
     }
     const { poses } = this.travel;
-    poses.push({ time, pose: buildFramePose(vehicles, blockSize, seat.vehicleId) });
-    while (poses[0]!.time < time - TRAVEL_SIM_SECONDS - TIME_SLACK_SIM_SECONDS) {
+    poses.push({ atSimSeconds: time, pose: buildFramePose(vehicles, blockSize, seat.vehicleId) });
+    while (poses[0]!.atSimSeconds < time - TRAVEL_SIM_SECONDS - TIME_SLACK_SIM_SECONDS) {
       poses.shift();
     }
   }
