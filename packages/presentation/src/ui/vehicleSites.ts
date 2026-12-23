@@ -282,7 +282,12 @@ const filledSite = (
 /** An empty place that takes parts: a fit for each spare in reach, else one that says there is none. */
 const vacantSite = (
   context: Context,
-  { placement, name, mount, minutes }: { placement: Placement; name: string; mount: string; minutes: number },
+  {
+    placement,
+    name,
+    mount,
+    timeGameMinutes,
+  }: { placement: Placement; name: string; mount: string; timeGameMinutes: number },
 ): WorkSite => {
   const { source } = context;
   const spares = source.spares(mount);
@@ -294,7 +299,7 @@ const vacantSite = (
         id: `part:${placement.id}:fit`,
         itemName: name,
         kind: 'fit_part',
-        length: craftTime(minutes, craftingText(registry)),
+        length: craftTime(timeGameMinutes, craftingText(registry)),
         reason: claimed(registry.ui, 'interface')!.screenText.vehicle.noPart,
       }),
       start: undefined,
@@ -339,7 +344,9 @@ const sitesOf = (context: Context): WorkSite[] => {
         },
       ];
     }
-    return [vacantSite(context, { placement: site, name, mount: service.mount, minutes: service.timeGameMinutes })];
+    return [
+      vacantSite(context, { placement: site, name, mount: service.mount, timeGameMinutes: service.timeGameMinutes }),
+    ];
   });
   const sited = new Set(vehicle.sites.map(({ id }) => id));
   const addOns = vehicle.fittings
