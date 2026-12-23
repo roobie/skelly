@@ -5,10 +5,11 @@ import type { BlockEntity } from './blockEntities.ts';
 import type { Character, CraftCharacter } from './character.ts';
 import type { Registry } from './content.ts';
 import type { Vec3 } from './coords.ts';
+import { coreMessage } from './coreText.ts';
 import { type CraftRequirements, toolSkillStatus } from './crafting.ts';
 import { instanceName } from './holders.ts';
 import { housingBlueprint, slotAccepts } from './housing.ts';
-import type { Location } from './inventory.ts';
+import type { Inventory, Location } from './inventory.ts';
 import type { Item, PartJobSite, PartServiceOperation } from './items.ts';
 import type { ReachSnapshot } from './reach.ts';
 import type { PartBlueprintDef } from './schema.ts';
@@ -24,8 +25,17 @@ export type PartServiceRequest =
   | { target: PartServiceTarget; operation: 'remove' }
   | { target: PartServiceTarget; operation: 'fit'; itemUid: number };
 
+type SiteOf<Kind extends PartJobSite['kind']> = Extract<PartJobSite, { kind: Kind }>;
+
+export type PlannedSlotSite = SiteOf<'slot'> & { host: BlockEntity };
+export type PlannedVehicleSite = SiteOf<'vehicle'> & { vehicleId: number };
 /** A site with its live host. The host stays out of the saved job, since where the job lies says which it is. */
-export type PlannedPartSite = PartJobSite & { host: BlockEntity };
+export type PlannedPartSite = PlannedSlotSite | PlannedVehicleSite;
+
+export const savedSite = (site: PlannedPartSite): PartJobSite =>
+  site.kind === 'slot'
+    ? { kind: 'slot', furniture: site.furniture, slot: site.slot }
+    : { kind: 'vehicle', target: structuredClone(site.target) };
 
 export interface PartServicePlan {
   kind: 'partService';
@@ -40,7 +50,10 @@ export interface PartServicePlan {
 }
 
 /** A planned or begun job as its host is asked about it. */
-export type PartJob = Pick<PartServicePlan, 'site' | 'operation' | 'part' | 'spare'>;
+export type PartJob<Site extends PlannedPartSite = PlannedPartSite> = Pick<
+  PartServicePlan,
+  'operation' | 'part' | 'spare'
+> & { site: Site };
 
 export type PartServiceWork = Extract<NonNullable<Item['work']>, { kind: 'partService' }>;
 
@@ -48,21 +61,54 @@ export type PartServiceWork = Extract<NonNullable<Item['work']>, { kind: 'partSe
  * The one way the job path asks whatever holds a part job. The path owns the job itself: its spare, progress, clock,
  * cancellation and what a refusal does to it.
  */
-export interface PartHosts {
+export interface PartHosts<Site extends PlannedPartSite = PlannedPartSite> {
   /** Whether the host can take the job now: it stands, holds no other job and is in reach. Asked before anything moves. */
-  takes: (site: PlannedPartSite) => boolean;
+  takes: (site: Site) => boolean;
   /** Puts the new job's work item on its host. */
-  hold: (site: PlannedPartSite, work: Item) => void;
+  hold: (site: Site, work: Item) => void;
   /** The begun job with the host its work item lies on; undefined once it lies on none. */
-  hosted: (work: Item, payload: PartServiceWork) => PartJob | undefined;
+  hosted: (work: Item, payload: PartServiceWork) => PartJob<Site> | undefined;
   /** Why the job can't run now; `work` is its own item once begun, which the host's reservation admits. */
   refusal: (
-    job: PartJob,
+    job: PartJob<Site>,
     context: { snapshot: ReachSnapshot; character: Character; work?: Item },
   ) => string | undefined;
   /** Moves the part and ends the job in one change, or throws leaving both as they were. */
   finish: (work: Item, payload: PartServiceWork, feet: Vec3) => void;
 }
+
+/** The host that owns each kind of site, picked by the site's `kind`. */
+export const partHostsBySite = (bySite: {
+  slot: PartHosts<PlannedSlotSite>;
+  vehicle: PartHosts<PlannedVehicleSite>;
+}): PartHosts => {
+  // Each call hands a host only sites of its own kind, which the types of a lookup by kind cannot say.
+  const host = (kind: PartJobSite['kind']) => bySite[kind] as unknown as PartHosts;
+  return {
+    takes: (site) => host(site.kind).takes(site),
+    hold: (site, work) => host(site.kind).hold(site, work),
+    hosted: (work, payload) => host(payload.site.kind).hosted(work, payload),
+    refusal: (job, context) => host(job.site.kind).refusal(job, context),
+    finish: (work, payload, feet) => host(payload.site.kind).finish(work, payload, feet),
+  };
+};
+
+/**
+ * Why a fit can't start with its spare: it is in reach, of the job's type, one the site takes and free to leave where
+ * it is. Once begun, the spare is the job's own component and is not asked about again.
+ */
+export const startSpareRefusal = (
+  inventory: Inventory,
+  { part, spare }: Pick<PartJob, 'part' | 'spare'>,
+  snapshot: ReachSnapshot,
+  takes: (spare: Item) => boolean = () => true,
+): string | undefined => {
+  const reachable = spare && snapshot.entries.some(({ item }) => item === spare);
+  if (!(spare && reachable && spare.type === part && takes(spare))) {
+    return coreMessage(inventory.registry, 'noFittingPart');
+  }
+  return inventory.fittingSourceRefusal(spare);
+};
 
 export type ServiceSlot = PartBlueprintDef['slots'][number];
 

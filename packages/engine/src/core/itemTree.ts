@@ -29,6 +29,8 @@ interface VehicleShape<Node> {
   readonly origin: Vec3;
   /** Absent from a saved build nobody changed, whose parts a load builds again. */
   readonly fittings?: readonly { readonly id: string; readonly item: Node }[] | undefined;
+  /** The part job on this vehicle, running or paused. */
+  readonly work?: Node | undefined;
 }
 
 function* vehicleRoots<Node, Pile, Entity>(
@@ -40,6 +42,13 @@ function* vehicleRoots<Node, Pile, Entity>(
         item: fitting.item,
         location: { kind: 'vehicle', vehicleId, fittingId: fitting.id, origin: vehicle.origin },
         path: `world.vehicles.${vehicleId}.fittings.${fitting.id}.item`,
+      };
+    }
+    if (vehicle.work) {
+      yield {
+        item: vehicle.work,
+        location: { kind: 'vehicleWork', vehicleId, origin: vehicle.origin },
+        path: `world.vehicles.${vehicleId}.work`,
       };
     }
   }
@@ -61,6 +70,7 @@ export type TreeLocation<Node, Pile, Entity> =
   | { kind: 'pile'; pile: Pile; placed: PlacedItem<Node> }
   | { kind: 'furniture'; entity: Entity; pocket: number; placed: PlacedItem<Node> }
   | { kind: 'pieceWork'; entity: Entity }
+  | { kind: 'vehicleWork'; vehicleId: number; origin: Vec3 }
   | { kind: 'housing'; entity: Entity; slot: string }
   | { kind: 'cable'; entity: Entity };
 

@@ -124,6 +124,7 @@ import { type GroundLie, groundLie, LEVEL_LIE } from '../core/groundLie.ts';
 import { HandlingQueue, type Job, type MoveStart, type TickResult } from '../core/handling.ts';
 import { housingPartHosts } from '../core/housingPartJob.ts';
 import { type IlluminationScene, illuminationAt, readingLightRefusal } from '../core/illumination.ts';
+import type { VehicleTransfer } from '../core/inventory.ts';
 import { dropSpots, type HandSide, Inventory, type Location } from '../core/inventory.ts';
 import { defOf, type Item } from '../core/items.ts';
 import { settleCell } from '../core/itemThrow.ts';
@@ -142,6 +143,7 @@ import { corpseLootPoint, rollLoot } from '../core/loot.ts';
 import { type BlockJolt, blockJolt, meleeBlock } from '../core/meleeCombat.ts';
 import { type Modifier, modified, type SkilledActor } from '../core/modifiers.ts';
 import { freshDropTarget } from '../core/options.ts';
+import { partHostsBySite } from '../core/partService.ts';
 import {
   type Body,
   bodyOverlapsPieces,
@@ -234,6 +236,7 @@ import { gameSecondsOver, simSeconds, simTimestamp } from '../core/time.ts';
 import { assertSavedVehicleState, type VehicleWorkTarget } from '../core/vehicleInstances.ts';
 import { VehicleOccupancy } from '../core/vehicleOccupancy.ts';
 import { vehicleOpeningPlan } from '../core/vehicleOpening.ts';
+import { vehiclePartHosts } from '../core/vehiclePartJob.ts';
 import { VehicleParts } from '../core/vehicleParts.ts';
 import { seatedKitHulls } from '../core/vehicleProjection.ts';
 import { completeVehicleRemoval } from '../core/vehicleRemoval.ts';
@@ -1688,6 +1691,21 @@ export const createSession = (options: SessionOptions) => {
       clockRatio: sim.clock.ratio,
     });
   let sharpening = makeSharpening();
+  /** A player's finished vehicle work moves its part, settling what a removal disturbs. */
+  const transferVehiclePart = (request: VehicleTransfer): string | undefined => {
+    const context = options.terrainDestruction;
+    return request.kind === 'remove' && context
+      ? completeVehicleRemoval(
+          {
+            terrain: context.terrain,
+            supply: columnSupply.project(context.source),
+            blockSize: s,
+            feet: inventory.dropFeet()!,
+          },
+          request,
+        )
+      : inventory.vehicleTransfer(request);
+  };
   const bindPersonalActions = () => {
     sim.actions.craft = craftActionHooks(inventory, character, reach, {
       feet,
@@ -1696,26 +1714,16 @@ export const createSession = (options: SessionOptions) => {
         removalRefusal: (entity) => removalRefusal(furnitureMover(), entity),
         remove: (entity) => removePiece(entity),
       },
-      parts: housingPartHosts(inventory),
+      parts: partHostsBySite({
+        slot: housingPartHosts(inventory),
+        vehicle: vehiclePartHosts(inventory, transferVehiclePart),
+      }),
       rubble: { clear: clearRubbleCell },
     });
     sim.actions.reading = bookReadingHooks(inventory, character, () => readingLight());
     sim.actions.treatment = playerTreatmentHooks(inventory, sim);
     sim.actions.vehicleWork = vehicleWorkHooks(inventory, {
-      transfer: (request) => {
-        const context = options.terrainDestruction;
-        return request.kind === 'remove' && context
-          ? completeVehicleRemoval(
-              {
-                terrain: context.terrain,
-                supply: columnSupply.project(context.source),
-                blockSize: s,
-                feet: inventory.dropFeet()!,
-              },
-              request,
-            )
-          : inventory.vehicleTransfer(request);
-      },
+      transfer: transferVehiclePart,
       output: () => ({ kind: 'pile', pos: feet() }),
       quality: (quality) =>
         Math.max(0, ...reach().entries.map(({ item }) => registry.items.get(item.type)?.tool?.qualities[quality] ?? 0)),

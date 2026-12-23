@@ -80,7 +80,7 @@ export interface MoveStart {
 
 /** Why an item can't be moved from where it is held: in a job, fitted, or plugged in as a laid cable. */
 const heldMessage = ({ kind }: Location): 'inWork' | 'fitted' | 'cablePluggedIn' | undefined => {
-  if (kind === 'work' || kind === 'pieceWork') {
+  if (kind === 'work' || kind === 'pieceWork' || kind === 'vehicleWork') {
     return 'inWork';
   }
   if (kind === 'slot' || kind === 'vehicle' || kind === 'housing') {
