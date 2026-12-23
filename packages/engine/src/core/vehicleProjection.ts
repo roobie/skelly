@@ -203,8 +203,11 @@ const vehicleFittingTransform = (
   };
 };
 
-/** The vehicle frame in world metres, as a rigid move, so a pose in the vehicle frame can be carried into the world. */
-const vehicleFramePose = (frame: VehicleFittingTransform): RigidPose => {
+/**
+ * A placement in the world as a rigid move, mirroring apart, so a pose in the vehicle or a fitting frame can be carried
+ * into the world.
+ */
+export const transformPose = (frame: VehicleFittingTransform): RigidPose => {
   const [cos, sin] = [Math.round(Math.cos(frame.yaw)), Math.round(Math.sin(frame.yaw))];
   return { rotation: [cos, 0, sin, 0, 1, 0, -sin, 0, cos], translation: frame.position };
 };
@@ -225,7 +228,7 @@ export const buildFramePose = (vehicles: VehicleInstances, blockSize: number, ve
   if (!vehicle) {
     throw new Error(`Unknown vehicle ${vehicleId}`);
   }
-  const placed = vehicleFramePose(placedFrame(vehicle, blockSize));
+  const placed = transformPose(placedFrame(vehicle, blockSize));
   const carried = vehicles.carried(vehicleId)?.pose;
   return carried ? composePoses(carried, placed) : placed;
 };
@@ -489,7 +492,7 @@ const rigBuild = (registry: Registry, vehicles: VehicleInstances, blockSize: num
 /** Projects only occupied fittings: vacant service sites have neither a model nor a part pick shape. */
 const partsOfRig = (registry: Registry, vehicleId: number, rig: VehicleRig): readonly VehiclePartProjection[] => {
   const { vehicle, blockSize, carried } = rig;
-  const toWorld = vehicleFramePose(rig.frame);
+  const toWorld = transformPose(rig.frame);
   const poses = posesOf(rig);
   return vehicle.fittings.map((fitting, index) => {
     const pose = poses.get(fitting.id)!;
@@ -552,7 +555,7 @@ export const vehiclePartPoses = (
   held: ReadonlyMap<string, number>,
 ): ReadonlyMap<string, RigidPose> => {
   const rig = rigVehicle(registry, vehicle, blockSize);
-  const toWorld = vehicleFramePose(rig.frame);
+  const toWorld = transformPose(rig.frame);
   return new Map([...posesOf(rig, held)].map(([id, pose]) => [id, inWorld(toWorld, pose)]));
 };
 

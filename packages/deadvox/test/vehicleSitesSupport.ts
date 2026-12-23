@@ -1,5 +1,4 @@
-import type { Inventory, Item } from '@skelly/engine/inventory';
-import type { TankPourAction } from '@skelly/presentation/internal/ui/tankPours.ts';
+import type { Inventory } from '@skelly/engine/inventory';
 import { vehicleSiteSource, vehicleSites } from '@skelly/presentation/internal/ui/vehicleSites.ts';
 import { scale } from './snapshotTestSupport.ts';
 
@@ -17,15 +16,9 @@ const noService: Source['crafting'] = {
 export const listedVehicle = (
   inventory: Inventory,
   vehicleId: number,
-  {
-    crafting = noService,
-    pours = () => [] as TankPourAction[],
-  }: {
-    crafting?: Source['crafting'];
-    pours?: (tank: Item) => readonly TankPourAction[];
-  } = {},
+  { crafting = noService }: { crafting?: Source['crafting'] } = {},
 ) => {
-  const producer = vehicleSites(vehicleSiteSource({ inventory, crafting }, { blockSize: scale.blockSize, pours }));
+  const producer = vehicleSites(vehicleSiteSource({ inventory, crafting }, { blockSize: scale.blockSize }));
   const target = { kind: 'vehicle' as const, id: vehicleId };
   return { name: producer.name(target), sites: producer.sites(target) };
 };

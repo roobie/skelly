@@ -20,6 +20,7 @@ import { PLAYER_STANCES, type PlayerStance } from './playerStance.ts';
 import { playerTuning } from './playerTuning.ts';
 import { type RayAt, raycast, type SolidAt } from './raycast.ts';
 import type { InventoryTuningDef } from './schema.ts';
+import { fillerBounds, vehicleFillers } from './vehicleFillers.ts';
 import { shutAway, underRemoval } from './vehicleInstances.ts';
 import { VehicleParts } from './vehicleParts.ts';
 
@@ -307,6 +308,17 @@ const partInReach = (player: ReachGeometry, vehicleId: number, fittingId: string
       .flatMap(({ boxes }) => boxes),
   );
 
+/** A fitted tank is reached at the cap that fills it, wherever on the build that is. */
+const fillerInReach = (player: ReachGeometry, vehicleId: number, tankId: string): boolean => {
+  const vehicle = player.inventory.vehicles.get(vehicleId);
+  return (
+    vehicle !== undefined &&
+    vehicleFillers(player.inventory.registry, vehicle, vehiclePartsOf(player).partsOf(vehicleId))
+      .filter((filler) => filler.tankId === tankId)
+      .some((filler) => vehicleInReach(player, vehicleId, [fillerBounds(filler)]))
+  );
+};
+
 /** Wire the existing move validator to this same live core policy. */
 export const bindReach = (player: ReachPlayer): (() => ReachSnapshot) => {
   player.inventory.canReach = (position) => pileInReach(player, position);
@@ -319,6 +331,7 @@ export const bindReach = (player: ReachPlayer): (() => ReachSnapshot) => {
   player.inventory.cellDistance = (cell) => cellDistance(player, cell);
   player.inventory.canReachVehicle = (vehicleId, fittingId) =>
     fittingId === undefined ? buildInReach(player, vehicleId) : partInReach(player, vehicleId, fittingId);
+  player.inventory.canReachFiller = (vehicleId, tankId) => fillerInReach(player, vehicleId, tankId);
   player.inventory.actorPosition = () => player.position;
   return () => reach(player);
 };

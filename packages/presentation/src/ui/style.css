@@ -1411,10 +1411,6 @@ body:not(.menu-pointer-locked) #inventory .inv-body[data-tab-panel="items"] .inv
   font-size: 0.8125rem;
   text-align: left;
 }
-/* A pour's game time goes under its label where one line can't hold both. */
-button[data-tank-pour] {
-  flex-wrap: wrap;
-}
 .inv-wake {
   display: contents;
 }

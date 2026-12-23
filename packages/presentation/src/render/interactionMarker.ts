@@ -30,6 +30,8 @@ export const markInteractionTarget = (
      * A fitted part's pick boxes in world metres, or the kit's in its `slot`: the same boxes the pick used.
      */
     readonly vehiclePart?: (vehicleId: number, fittingId: string, slot?: string) => readonly ModelBox[] | undefined;
+    /** The bounds of a filler cap in world metres. */
+    readonly vehicleFiller?: (vehicleId: number, fittingId: string, port: string) => ModelBox | undefined;
     /** The sockets and plugs of a piece, as the pick saw them. */
     readonly cableParts: CableParts;
     readonly blockSize: number;
@@ -82,6 +84,13 @@ export const markInteractionTarget = (
     const width = body.halfWidth * 2 * s;
     furniture.markBounds(`body:${id}`, [x * s, (y + body.height / 2) * s, z * s], [width, body.height * s, width]);
     return;
+  }
+  if (target?.kind === 'vehicle' && target.filler) {
+    const cap = services.vehicleFiller?.(target.vehicleId, target.fittingId, target.filler.port);
+    if (cap) {
+      markBoxes(furniture, `filler:${target.vehicleId}:${target.fittingId}:${target.filler.port}`, [cap], 1);
+      return;
+    }
   }
   const boxes =
     target?.kind === 'vehicle' ? services.vehiclePart?.(target.vehicleId, target.fittingId, target.slot) : undefined;

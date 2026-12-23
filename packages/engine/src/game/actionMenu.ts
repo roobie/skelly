@@ -24,13 +24,15 @@ const radians = (degrees: number): number => (degrees * Math.PI) / 180;
 /**
  * Whether a menu's lone entry acts at once instead of opening a ring. The emote menu has no ordinary action a lone
  * entry could stand for, so it always shows its ring, a mode's lone emote still opens the mode's ring, and a release
- * at the centre performs nothing. A plug shows its ring too, so holding on it never pulls it unasked.
+ * at the centre performs nothing. A plug and a filler cap show their rings too, so holding on one never pulls the plug
+ * or drains the tank unasked.
  */
 const LONE_ENTRY_ACTS: Readonly<Record<ActionMenuSource, boolean>> = {
   furniture: true,
   cell: true,
   body: true,
   vehicle: true,
+  filler: false,
   item: true,
   plug: false,
   held: true,

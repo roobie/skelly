@@ -52,6 +52,7 @@ export type {
   Velocity,
 } from './core/vehicleMotionPort.ts';
 export { VehicleOccupancy } from './core/vehicleOccupancy.ts';
+export { fillerBounds, vehicleFillers } from './core/vehicleFillers.ts';
 export { fittedOpening } from './core/vehicleOpening.ts';
 export { VehicleParts } from './core/vehicleParts.ts';
 export {

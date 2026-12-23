@@ -89,6 +89,7 @@
     stillLit: "It's still lit",
     liquidTransferRefused: "I can't pour between those containers",
     liquidReceiverFull: "It's already full",
+    noTank: "There's no tank",
     liquidSourceEmpty: "It's empty",
     liquidWrongKind: "It doesn't take {liquid}",
     needsSling: 'It needs a sling to go on my shoulder',

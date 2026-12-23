@@ -6,7 +6,6 @@ import type { Item } from '@skelly/engine/inventory';
 import { coreMessage } from '@skelly/engine/text';
 import { copyVehicleWorkPlacement, type VehicleWorkPlacement } from '@skelly/engine/vehicles';
 import { CHUNK } from '@skelly/engine/world';
-import { tankPourActions } from '@skelly/presentation/internal/ui/tankPours.ts';
 import { describe, expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
 import { BASE_CLOCK } from './dayPhaseFixture.ts';
@@ -83,17 +82,8 @@ const stage = (absent: string[] = [], blueprint = 'hatchback') => {
   return { runtime, id };
 };
 
-/** The pours as the hold menu and an item's details ask for them, as well as a tank's site. */
-const poursFor = ({ inventory, session, sim }: Runtime, tank: Item) =>
-  tankPourActions(
-    { inventory, clock: sim.clock, pourRefusal: (from, to) => session.pours.vesselRefusal(from, to) },
-    tank,
-  );
 const listed = (runtime: Runtime, id: number) =>
-  listedVehicle(runtime.inventory, id, {
-    crafting: runtime.session.crafting,
-    pours: (tank) => poursFor(runtime, tank),
-  }).sites;
+  listedVehicle(runtime.inventory, id, { crafting: runtime.session.crafting }).sites;
 const siteOf = (runtime: Runtime, id: number, fittingId: string) =>
   listed(runtime, id).find((site) => site.id === fittingId)!;
 const placed = (runtime: Runtime, type: string, condition = 1): Item => {
@@ -252,7 +242,7 @@ describe("a vehicle's work sites", () => {
     );
   });
 
-  it('offer a tank its pours, and only Continue and Cancel while its removal is held', () => {
+  it('offer a tank no pour with a can in hand, and only Continue and Cancel while its removal is held', () => {
     const { runtime, id } = stage();
     const { inventory } = runtime;
     const can = inventory.create('jerry_can');
@@ -267,18 +257,9 @@ describe("a vehicle's work sites", () => {
     expect(inventory.add(can, { kind: 'hand', side: 'right' })).toBe(true);
 
     expect(tankSite().services.map(({ row }) => row.kind)).toEqual(['continue', 'cancel']);
-    const fitted = vehicleOf(runtime, id).fittings.find(({ id: fitting }) => fitting === 'fuel_tank')!.item;
-    expect(poursFor(runtime, fitted)).toEqual([]);
 
     expect(runtime.session.crafting.act(vehicleOf(runtime, id).work!.uid, 'apart')).toBeUndefined();
-    // The site shows each pour's own time, as its details do; a refused pour has none.
-    const times = poursFor(runtime, fitted).map(({ span }) => span);
-    expect(times.filter(Boolean)).not.toEqual([]);
-    expect(
-      tankSite()
-        .services.filter(({ start }) => start?.kind === 'liquid.pour')
-        .map(({ row }) => row.length),
-    ).toEqual(times);
+    expect(tankSite().services.filter(({ start }) => start?.kind === 'liquid.pour')).toEqual([]);
     expect(tankSite().kept).toBe(true);
   });
 });

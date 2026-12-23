@@ -44,7 +44,14 @@ import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry, baseRegistryWith } from './baseRegistry.ts';
 import { fixtureSources } from './economyFixtures.ts';
 import { FIXTURE_WAND, fixtureMagicGrants, fixtureMagicSource } from './fixtures/magic.ts';
-import { GENERATOR, pourFixture, placements as pourPlacements, volumeOf } from './pourFixture.ts';
+import {
+  DIESEL_CAN,
+  GENERATOR,
+  parkAtFiller,
+  pourFixture,
+  placements as pourPlacements,
+  volumeOf,
+} from './pourFixture.ts';
 import {
   arrange,
   authoredBox,
@@ -1401,7 +1408,8 @@ describe('command router cables', () => {
     live.look(filler(live.f));
     live.frames(1);
     expect(live.aimed()).toMatchObject({ part: FILLER_PART });
-    expect(live.f.session.pours.fillerAdmission(lampHand, live.f.piece(pourPlacements[0]!))).toBeUndefined();
+    const atFiller = { kind: 'generator', entity: live.f.piece(pourPlacements[0]!) } as const;
+    expect(live.f.session.pours.fillerAdmission(lampHand, atFiller)).toBeUndefined();
     live.command('down');
     live.frames(1);
     expect(Boolean(held().on)).toBe(!lit);
@@ -1495,4 +1503,40 @@ describe('command router cables', () => {
       expect(await replayStateFingerprint(again.f.snapshot())).toBe(await replayStateFingerprint(live.f.snapshot()));
     },
   );
+
+  it("replays a held pour at a vehicle's filler cap to the same contents", async () => {
+    const setup = pourFixture();
+    const side = offSide(setup.session.character);
+    setup.holdCan(DIESEL_CAN, side);
+    const parked = parkAtFiller(setup);
+    const start = setup.snapshot();
+    const recorder = new InputReplayRecorder(start);
+    const options = { coilHand: side, lookAt: () => parked.cap } as const;
+    const live = pourRouter({ ...options, restore: structuredClone(start), recorder });
+    const contents = (f: ReturnType<typeof cableFixture>) => {
+      const { inventory } = f.session;
+      const fitted = inventory.vehicles.get(parked.vehicleId)!.fittings.map(({ item }) => item);
+      return [volumeOf(inventory.hands[side]!), ...fitted.map(volumeOf)];
+    };
+    live.frames(1);
+    // The eye moves in the first frame, so aim again from where it settles.
+    for (let settle = 0; settle < 2; settle++) {
+      live.look(parked.cap);
+      live.frames(1);
+    }
+    expect(live.aimed()).toMatchObject({ kind: 'vehicle', filler: {} });
+    const before = contents(live.f);
+    live.command('down');
+    live.frames(60);
+    live.command('up');
+    live.frames(2);
+    expect(contents(live.f)).not.toEqual(before);
+
+    const again = pourRouter({ ...options, restore: structuredClone(start), replay: recorder.copyInputs() });
+    for (let frame = 0; !again.player!.finished && frame < 900; frame++) {
+      again.frames(1);
+    }
+    expect(again.player!.finished).toBe(true);
+    expect(contents(again.f)).toEqual(contents(live.f));
+  });
 });

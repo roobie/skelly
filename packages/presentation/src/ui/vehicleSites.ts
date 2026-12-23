@@ -22,7 +22,6 @@ import {
 import type { Triple } from '../render/slotSockets.ts';
 import { type CraftRow, craftingText, craftTime, heldWorkRow } from './craftReadout.ts';
 import { partServiceRow } from './partServiceRow.ts';
-import type { TankPourAction } from './tankPours.ts';
 import type { SiteAnchor, SiteService, WorkSite, WorkSiteProducer, WorkTarget } from './workSite.ts';
 
 /** A place on a build: an authored site, a fitted part's own placement, or a held job's target. */
@@ -46,7 +45,6 @@ export interface VehicleSiteSource {
   readonly job: (vehicleId: number) => PieceWorkProjection | undefined;
   /** Why a held job can't be cancelled now. */
   readonly cancelRefusal: (workUid: number) => string | undefined;
-  readonly pours: (tankUid: number) => readonly TankPourAction[];
   /**
    * The box, in world metres where the build is placed, that a part takes up at a place: the one fitted there, else
    * the given spare or part type would.
@@ -67,13 +65,7 @@ type SiteSession = Pick<Session, 'inventory'> & {
 /** The questions of `VehicleSiteSource` as a live session answers them. */
 export const vehicleSiteSource = (
   { inventory, crafting }: SiteSession,
-  {
-    blockSize,
-    pours,
-  }: {
-    blockSize: number;
-    pours: (tank: Item) => readonly TankPourAction[];
-  },
+  { blockSize }: { blockSize: number },
 ): VehicleSiteSource => {
   const { registry } = inventory;
   /** A stand-in part, which only has a shape to take up. */
@@ -102,7 +94,6 @@ export const vehicleSiteSource = (
       const { plan } = crafting.options(workUid).find(({ operation }) => operation === 'apart')!;
       return plan.ok ? undefined : plan.reason;
     },
-    pours: (tankUid) => pours(inventory.itemByUid(tankUid)!),
     box: (vehicleId, placement, part) => {
       const vehicle = inventory.vehicles.get(vehicleId)!;
       const fitted = vehicle.fittings.find(({ id }) => id === placement.id);
@@ -137,7 +128,7 @@ export const vehicleSiteSource = (
   };
 };
 
-/** A row with nothing to weigh: a refused stand-in, a cancel or a pour. */
+/** A row with nothing to weigh: a refused stand-in or a cancel. */
 const plainRow = (row: Pick<CraftRow, 'id' | 'itemName' | 'kind'> & Partial<CraftRow>): CraftRow => ({
   name: row.itemName,
   reason: undefined,
@@ -212,19 +203,6 @@ const heldServices = ({ source, vehicleId }: Context): SiteService[] => {
   ];
 };
 
-const pourServices = ({ source }: Context, tankUid: number): SiteService[] =>
-  source.pours(tankUid).map(({ direction, label, span, payload, refusal }) => ({
-    row: plainRow({
-      id: `pour:${direction}:${payload.sourceUid}:${payload.receiverUid}`,
-      itemName: label,
-      kind: 'pour',
-      commit: label,
-      reason: refusal,
-      ...(span === undefined ? {} : { length: span }),
-    }),
-    start: payload,
-  }));
-
 type Fitting = VehicleView['fittings'][number];
 /** The part a site holds, as the site shows it. */
 const shownPart = ({ source }: Context, { item }: Fitting): NonNullable<WorkSite['part']> => ({
@@ -247,12 +225,8 @@ const filledSite = (
   const { registry } = context.source;
   const part = shownPart(context, fitted);
   const { uid: itemUid, type } = fitted.item;
-  let services: SiteService[];
-  if (held) {
-    services = heldServices(context);
-  } else {
-    services = [...pourServices(context, itemUid), ...(workable ? [removal(context, placement, itemUid)] : [])];
-  }
+  const own = workable ? [removal(context, placement, itemUid)] : [];
+  const services = held ? heldServices(context) : own;
   return {
     id: placement.id,
     name: name ?? part.name,
