@@ -24,6 +24,8 @@ export default {
         item('wire_strippers', 2, null, worn),
         item('whetstone', 2),
         item('gas_canister', 1),
+        item('scissor_jack', 1, null, worn),
+        item('bottle_jack', 0.5, null, worn),
         item('baseball_bat', 1, null, worn),
         item('kitchen_knife', 1, null, worn),
         item('machete', 1, null, worn),
