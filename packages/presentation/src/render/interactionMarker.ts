@@ -3,6 +3,7 @@ import type { InteractionTarget } from '@skelly/engine/sim';
 import {
   type BlockEntity,
   type Body,
+  type CableParts,
   CHARGER_START_PART,
   chargerStartBoxes,
   POWER_SWITCH_PART,
@@ -27,6 +28,8 @@ export const markInteractionTarget = (
      * A fitted part's pick boxes in world metres, or the kit's in its `slot`: the same boxes the pick used.
      */
     readonly vehiclePart?: (vehicleId: number, fittingId: string, slot?: string) => readonly ModelBox[] | undefined;
+    /** The sockets and plugs of a piece, as the pick saw them. */
+    readonly cableParts: CableParts;
     readonly blockSize: number;
   },
 ): void => {
@@ -43,7 +46,13 @@ export const markInteractionTarget = (
     if (target.part === POWER_SWITCH_PART) {
       return powerSwitchBoxes(target.entity, definition);
     }
-    return target.part === CHARGER_START_PART ? chargerStartBoxes(target.entity, definition) : [];
+    if (target.part === CHARGER_START_PART) {
+      return chargerStartBoxes(target.entity, definition);
+    }
+    return services
+      .cableParts(target.entity)
+      .filter(({ part }) => part === target.part)
+      .map(({ box }) => box);
   };
   const boxesOfControl = controlBoxes();
   if (target?.kind === 'furniture' && boxesOfControl.length > 0) {

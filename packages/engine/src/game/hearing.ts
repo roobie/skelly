@@ -33,6 +33,8 @@ export interface Audibility {
   readonly cutoffHz: number;
   readonly distanceMetres: number;
   readonly distanceGain: number;
+  /** The distance out to which the source keeps its level. */
+  readonly referenceMetres: number;
 }
 
 export interface HeardStart {
@@ -80,7 +82,11 @@ export class Hearing {
     return [...this.recentSounds];
   }
 
-  audibility(sound: Pick<SoundDef, 'category' | 'wall'>, positionMetres: Vec3, listenerRelative: boolean): Audibility {
+  audibility(
+    sound: Pick<SoundDef, 'category' | 'wall' | 'referenceMetres'>,
+    positionMetres: Vec3,
+    listenerRelative: boolean,
+  ): Audibility {
     const headLocked = listenerRelative || sound.category === 'ui';
     if (headLocked) {
       return {
@@ -90,6 +96,7 @@ export class Hearing {
         cutoffHz: Number.POSITIVE_INFINITY,
         distanceMetres: 0,
         distanceGain: 1,
+        referenceMetres: 1,
       };
     }
     const listenerBlocks: Vec3 = this.listenerPosition.map((v) => v / this.blockSize) as Vec3;
@@ -106,13 +113,16 @@ export class Hearing {
       positionMetres[1] - this.listenerPosition[1],
       positionMetres[2] - this.listenerPosition[2],
     );
+    const referenceMetres = sound.referenceMetres ?? 1;
     return {
       headLocked,
       occluded: occlusion.occluded,
       gain: occlusion.gain,
       cutoffHz: occlusion.cutoffHz,
       distanceMetres,
-      distanceGain: 1 / Math.max(1, Math.min(64, distanceMetres)),
+      // The panner's inverse model with a rolloff of one, so the record states what is played.
+      distanceGain: referenceMetres / Math.max(referenceMetres, distanceMetres),
+      referenceMetres,
     };
   }
 

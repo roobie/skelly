@@ -35,6 +35,12 @@
     search: 'Search the {furniture}',
     focusUnknown: 'No showroom prop "{focus}"',
   },
+  cables: {
+    plug: 'Plug in',
+    unplug: 'Unplug',
+    pair: 'Pair',
+    untie: 'Untie',
+  },
   doors: {
     operate: '{action} the {door}',
     lock: 'Lock the {door}',

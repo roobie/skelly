@@ -202,7 +202,7 @@ interface Envelope {
 }
 
 const MAGIC = 'SKELLY_SAVE';
-export const SAVE_SCHEMA_VERSION = 103;
+export const SAVE_SCHEMA_VERSION = 104;
 export const DEFAULT_MAX_PAYLOAD_BYTES = 50 * 1024 * 1024;
 const ID = /^[a-z0-9_]+$/;
 const HASH = /^[0-9a-f]{64}$/;
@@ -765,7 +765,17 @@ const blockEntitySchema = obj({
   work: opt(lazy(() => itemSchema)),
   housing: opt(arr(obj({ slot: str({ id: true }), item: opt(lazy(() => itemSchema)) }))),
   charging: opt(obj({ batteryUid: positiveInt, atGameMilliseconds: nonNegativeInt })),
-  cables: opt(arr(obj({ item: lazy(() => itemSchema), to: opt(safeInt) }))),
+  cables: opt(
+    arr(
+      obj({
+        item: lazy(() => itemSchema),
+        socket: nonNegativeInt,
+        to: opt(obj({ piece: positiveInt, socket: nonNegativeInt })),
+      }),
+    ),
+  ),
+  lead: opt(obj({ socket: nonNegativeInt, itemUid: positiveInt })),
+  pairedRemote: opt(positiveInt),
 });
 const vehiclePlacementFields = {
   id: str({ id: true }),

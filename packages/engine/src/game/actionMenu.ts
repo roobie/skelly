@@ -24,7 +24,7 @@ const radians = (degrees: number): number => (degrees * Math.PI) / 180;
 /**
  * Whether a menu's lone entry acts at once instead of opening a ring. The emote menu has no ordinary action a lone
  * entry could stand for, so it always shows its ring, a mode's lone emote still opens the mode's ring, and a release
- * at the centre performs nothing.
+ * at the centre performs nothing. A plug shows its ring too, so holding on it never pulls it unasked.
  */
 const LONE_ENTRY_ACTS: Readonly<Record<ActionMenuSource, boolean>> = {
   furniture: true,
@@ -32,6 +32,7 @@ const LONE_ENTRY_ACTS: Readonly<Record<ActionMenuSource, boolean>> = {
   body: true,
   vehicle: true,
   item: true,
+  plug: false,
   held: true,
   emote: false,
 };
@@ -159,7 +160,7 @@ export class ActionMenu {
   ): RadialAction | undefined {
     this.close();
     if (!LONE_ENTRY_ACTS[source]) {
-      this.target = actions.length > 0 ? { source, uid: undefined } : undefined;
+      this.target = actions.length > 0 ? { source, uid: target?.uid } : undefined;
       return undefined;
     }
     const sole = actions.length === 1 ? actions[0] : undefined;

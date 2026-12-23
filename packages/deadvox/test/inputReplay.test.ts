@@ -838,9 +838,7 @@ describe('input replay', () => {
       'power.set': { kind: 'power.set', entityUid: 1, enabled: true },
       'charger.start': { kind: 'charger.start', entityUid: 1 },
       'charger.stop': { kind: 'charger.stop', entityUid: 1 },
-      'cable.pay-out': { kind: 'cable.pay-out', entityUid: 1, itemUid: 2 },
-      'cable.connect': { kind: 'cable.connect', entityUid: 1 },
-      'cable.take-up': { kind: 'cable.take-up', entityUid: 1, itemUid: 2 },
+      'cable.unplug': { kind: 'cable.unplug', entityUid: 1, itemUid: 2, socket: 0 },
       'furniture.turn': { kind: 'furniture.turn' },
       'furniture.tip': { kind: 'furniture.tip' },
       'actor.downed': { kind: 'actor.downed', actorId: 1, way: 'finish-off' },
@@ -1961,6 +1959,16 @@ describe('input replay', () => {
     ['an extra field', { volleys: 1 }],
   ])('refuses a cast commit with %s', (_case, change) => {
     expect(isReplayActionPayload({ ...castCommit, ...change })).toBe(false);
+  });
+
+  it.each([
+    ['no coil', { itemUid: 0 }],
+    ['a socket before the first', { socket: -1 }],
+    ['an extra field', { farUid: 3 }],
+  ])('refuses an unplug with %s', (_case, change) => {
+    const unplug = { kind: 'cable.unplug', entityUid: 1, itemUid: 2, socket: 0 };
+    expect(isReplayActionPayload(unplug)).toBe(true);
+    expect(isReplayActionPayload({ ...unplug, ...change })).toBe(false);
   });
 
   it('rejects an invalid inventory payload while decoding a replay', async () => {

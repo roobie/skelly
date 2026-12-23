@@ -45,6 +45,7 @@ describe('HUD options', () => {
       furniture,
       piles,
       blockSize: 0.5,
+      cableParts: () => [],
       definition: () => {
         throw new Error('Not a furniture target');
       },

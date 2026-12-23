@@ -5,6 +5,7 @@ import { furnitureMoveStamina } from '@skelly/engine/internal/core/furnitureMove
 import { pickFurniture } from '@skelly/engine/internal/core/furniturePick.ts';
 import { handlingWeights } from '@skelly/engine/internal/core/inventory.ts';
 import { couldFit } from '@skelly/engine/internal/core/items.ts';
+import { shapeBlocks } from '@skelly/engine/internal/core/shapeSolid.ts';
 import {
   cellsOf,
   compileTemplate,
@@ -343,6 +344,25 @@ describe('furniture', () => {
     expect(count).toBe(3);
     expect(geometry.groups).toEqual([]);
     expect(Array.isArray(material)).toBe(false);
+  });
+
+  // A one-cell-wide lamp drawn as a stem between a base and a shade must still stand in the way at every height, as the
+  // plain box it replaced did: a stem too thin for `solidFill` would let bodies and shots through its middle.
+  it('blocks every cell a one-cell-wide standing lamp fills', () => {
+    const lamps = [...registry.furniture.values()].filter(
+      ({ power, shape, solidFill, size: [width, height, depth] }) =>
+        power?.light !== undefined &&
+        shape !== undefined &&
+        solidFill !== undefined &&
+        width === 1 &&
+        depth === 1 &&
+        height > 1,
+    );
+    expect(lamps.length).toBeGreaterThan(0);
+    for (const { id, shape, solidFill, size } of lamps) {
+      const layers = shapeBlocks(shape!, solidFill!).map(([, y]) => y);
+      expect([id, [...new Set(layers)].sort((a, b) => a - b)]).toEqual([id, [...new Array(size[1]).keys()]]);
+    }
   });
 
   it('renders wall-mount shapes flush with the back face in every facing', () => {

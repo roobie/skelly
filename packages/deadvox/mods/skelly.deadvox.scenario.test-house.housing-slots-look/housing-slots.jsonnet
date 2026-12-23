@@ -1,6 +1,8 @@
 // Fixture parts and housings, so the check exercises slot rules rather than any production assembly's content.
 local breach = import 'tools/jsonnet/lib/furniture-breach.libsonnet';
 local itemPolicy = import 'tools/jsonnet/lib/item-policy.libsonnet';
+local furnitureShape = import 'tools/jsonnet/lib/furniture-shape.libsonnet';
+local socket = import 'tools/jsonnet/lib/power-socket.libsonnet';
 local part(id, name) = { id: id, name: name, category: 'material', size: [1, 1], weight: 200 };
 // A slot whose remove and fit are instant, needing no tool or skill.
 local instant = { service: { timeGameMinutes: 0 } };
@@ -16,8 +18,14 @@ local module(id, name, core, critical) = {
   furniture: {
     id: id, name: name, size: [2, 2, 2], color: '#5d6b73', material: 'steel',
     takeApart: { parts: id },
+    // The casing is set back on its +X side, so the two outlets there stand proud of it.
+    local piece = self,
+    local edge = piece.size[0] - 0.12,
+    shape: [{ position: [0, 0, 0], size: [edge, piece.size[1], piece.size[2]] }],
+    solidFill: furnitureShape.solidFill,
     power: {
       device: 'fixture_plant_module', fuelLitres: 0, enabled: true,
+      sockets: [socket.mount([edge, y, piece.size[2] / 2], '+x') for y in [0.7, 1.3]],
       requires: [{ slot: 'core', parts: ['fixture_plant_core'], minimum: 0.5 } + (if critical then {
         critical: true,
       } else {})],

@@ -15,6 +15,8 @@ export const ACTION_MENU_ACTIONS = {
   vehicle: ['get_in', 'pourIn', 'drawOut'],
   /** What a hold offers on an item in the world with more than wielding to it, such as pulling a placed charge's pin; a tap pockets it. */
   item: ['wield', 'pull-pin'],
+  /** A plug's one held action: the part's own ring, so it takes no place on the piece's ring. */
+  plug: ['unplug'],
   held: ['own', 'sharpen', 'open-can', 'magazine:strip', 'consumable:unload', 'continue-work', 'treat', 'place'],
   /** The emote ring's modes, each opening a child ring of the emotes content places under it. */
   emote: ['gun'],
@@ -52,6 +54,7 @@ export const ActionMenuTuningSchema = strictObject({
     body: directionsFor(ACTION_MENU_ACTIONS.body),
     vehicle: directionsFor(ACTION_MENU_ACTIONS.vehicle),
     item: directionsFor(ACTION_MENU_ACTIONS.item),
+    plug: directionsFor(ACTION_MENU_ACTIONS.plug),
     held: directionsFor(ACTION_MENU_ACTIONS.held),
     /** The emote ring's modes: one left out is never offered. */
     emote: partial(directionsFor(ACTION_MENU_ACTIONS.emote)),

@@ -44,6 +44,9 @@
             "pull-pin": 180,
             "wield": 0
           },
+          "plug": {
+            "unplug": 0
+          },
           "treat": {
             "head": 0,
             "leftArm": 300,
@@ -81,6 +84,12 @@
           "slotTaken": "That slot is occupied",
           "unsupportedView": "This optic has no supported view",
           "viewUnavailable": "This thermal optic has no view yet"
+        },
+        "cables": {
+          "pair": "Pair",
+          "plug": "Plug in",
+          "unplug": "Unplug",
+          "untie": "Untie"
         },
         "cast": {
           "fizzled": "The spell fizzles",
@@ -461,10 +470,10 @@
         "needsBothHands": "It needs both hands",
         "needsSling": "It needs a sling to go on my shoulder",
         "noActivation": "There's nothing to activate on the {item}",
-        "noCablePaidOut": "I'm not paying out a cable",
         "noConsumable": "There's no {item} in it",
         "noCurtain": "There's no curtain",
         "noFittingPart": "I have nothing that fits there",
+        "noFreeSocket": "No free socket",
         "noFuel": "No fuel",
         "noGroundRoom": "There's no room on the ground",
         "noHeldDoorBar": "I'm not holding a door bar",
@@ -621,15 +630,6 @@
           "master": "Master",
           "ui": "UI",
           "world": "World"
-        },
-        "cable": {
-          "connect": "Connect cable",
-          "loose": "Cable: loose end",
-          "paidOut": "Cable: paid out",
-          "payOut": "Pay out {item}",
-          "short": "Cable: {piece}, won't reach",
-          "takeUp": "Take up cable",
-          "to": "Cable: {piece}"
         },
         "charger": {
           "collect": "Collect",

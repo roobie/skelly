@@ -47,6 +47,8 @@ export const ActionTextSchema = strictObject({
   }),
   /** Refusals many actions share. */
   common: strictObject({ tooFar: Line, busy: Line, gone: Line, notHeld: Line, notCarried: Line }),
+  /** The names of the cable and remote jobs. */
+  cables: strictObject({ plug: Line, unplug: Line, pair: Line, untie: Line }),
   /** What the death screen names as the cause, for harm the game deals without a weapon of its own. */
   causes: strictObject({
     foodPoisoning: Line,

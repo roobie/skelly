@@ -1525,6 +1525,14 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.seated-exit-look/templates.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.siren-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.siren-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.siren-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.siren-look/starts.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.stairs/layouts-stairs.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.stairs/layouts-stairs.json"
     },
@@ -3087,6 +3095,14 @@
     {
       "source": "packages/mods/skelly.electric-power/power.jsonnet",
       "output": "packages/mods/skelly.electric-power/power.json"
+    },
+    {
+      "source": "packages/mods/skelly.electric-power/remote-switching.content.ts",
+      "output": "packages/mods/skelly.electric-power/remote-switching.json"
+    },
+    {
+      "source": "packages/mods/skelly.electric-power/siren.content.ts",
+      "output": "packages/mods/skelly.electric-power/siren.json"
     },
     {
       "source": "packages/mods/skelly.electric-power/thermal-plant.jsonnet",
