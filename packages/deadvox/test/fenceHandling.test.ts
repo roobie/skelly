@@ -1,4 +1,5 @@
 // Taking hold of a live fence piece to repair, move or take it apart (#2317).
+import type { SaveSnapshot } from '@skelly/engine/save';
 import type { Vec3 } from '@skelly/engine/world';
 import { expect, it } from 'vitest';
 import { overlayContent } from './baseRegistry.ts';
@@ -87,13 +88,13 @@ const row = [
 ];
 
 /** The wired yard with its live row and stock at the feet; every zap is counted. */
-const fencedYard = (shock: typeof SHOCK = SHOCK) => {
+const fencedYard = (shock: typeof SHOCK = SHOCK, restore?: SaveSnapshot) => {
   let zaps = 0;
   const energiser = row[0]!;
   const placements = [...devices, { type: energiser.type, pos: energiser.pos, grid: 'plant', entitySpec: energiser }];
   const [start] = [...registry.starts.values()];
   const yard = fixture(
-    undefined,
+    restore,
     {
       ...start!,
       recipes: [REPAIR],
@@ -221,7 +222,7 @@ it('leaves the job it starts running, even when the shock opens a wound', () => 
 
 it('ends in the same state when the same handling is played again', () => {
   const play = () => {
-    const { session, at, damaged } = fencedYard();
+    const { session, at, damaged, zaps } = fencedYard();
     arrange(session.crafting.repairEntity(REPAIR, damaged(HEAVY)), 'start the repair');
     for (let frame = 0; frame < 20; frame++) {
       session.frame(0.1);
@@ -229,8 +230,40 @@ it('ends in the same state when the same handling is played again', () => {
     session.sim.actions.stop();
     arrange(session.liftFurniture(at(LIGHT).uid), 'lift the light piece');
     session.frame(0.1);
-    return session.snapshot({ worldId: 'w', characterId: 'c' });
+    return { zaps: zaps(), state: session.snapshot({ worldId: 'w', characterId: 'c' }) };
   };
 
-  expect(play()).toEqual(play());
+  const first = play();
+  expect(first.zaps).toBe(2);
+  expect(play()).toEqual(first);
+});
+
+it('gives no shock for loading a job, and one for continuing a job loaded paused', () => {
+  const { session, at, damaged } = fencedYard();
+  arrange(session.crafting.repairEntity(REPAIR, damaged(HEAVY)), 'start the repair');
+  const play = (played: Yard['session']) => {
+    for (let frame = 0; frame < 20; frame++) {
+      played.frame(0.1);
+    }
+  };
+  play(session);
+  const workUid = at(HEAVY).work!.uid;
+  const save = () => session.snapshot({ worldId: 'w', characterId: 'c' });
+  const running = save();
+  session.sim.actions.stop();
+  const paused = save();
+
+  const on = fencedYard(SHOCK, running);
+  const before = on.at(HEAVY).work!.work!.elapsed;
+  on.session.sim.paused = false;
+  play(on.session);
+  expect(on.at(HEAVY).work!.work!.elapsed).toBeGreaterThan(before);
+  expect(on.zaps()).toBe(0);
+
+  const taken = fencedYard(SHOCK, paused);
+  expect(taken.zaps()).toBe(0);
+  arrange(taken.session.crafting.act(workUid, 'continue'), 'continue the loaded job');
+  play(taken.session);
+  expect(taken.session.sim.actions.job).toMatchObject({ jobType: 'craft', stopped: false });
+  expect(taken.zaps()).toBe(1);
 });

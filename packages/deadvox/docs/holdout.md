@@ -437,8 +437,9 @@ turrets remain to build.
 
 Ready-made fence pieces stand only at large sites a run may lack, farms among them, and never
 where every run has a site, so a fence found whole is luck and building one is the sure way. They
-stand unpowered, a defence to carry home rather than one already working, and clear of each site's
-ways in and vehicle routes. See `mods/skelly.deadvox.scenario.holdout/farmstead.content.ts`,
+stand unpowered, a defence to salvage rather than one already working: panels and the energiser can be
+carried home, and a gate is used where it stands or taken apart. They are clear of each site's ways in and
+vehicle routes. See `mods/skelly.deadvox.scenario.holdout/farmstead.content.ts`,
 `farm_fence_pen`, and `mods/skelly.deadvox.scenario.holdout/industrial-estate.content.ts`,
 `estate_fence_stock`.
 
