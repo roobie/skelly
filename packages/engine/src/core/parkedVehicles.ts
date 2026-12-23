@@ -1,8 +1,9 @@
 import type { Registry } from './content.ts';
 import { vesselAccepts } from './liquids.ts';
-import type { LayoutVehicle } from './schema.ts';
+import type { LayoutVehicle, VehicleFittingDef } from './schema.ts';
+import { supportProblems } from './vehicleBlueprint.ts';
 
-type ParkedVehicle = Pick<LayoutVehicle, 'blueprint' | 'placementKey' | 'wear' | 'liquids' | 'open'>;
+type ParkedVehicle = Pick<LayoutVehicle, 'blueprint' | 'placementKey' | 'wear' | 'liquids' | 'open' | 'removed'>;
 
 /** Why a parked vehicle's fitted vessel cannot hold what its placement fills it with, if it cannot. */
 const liquidIssue = (
@@ -24,8 +25,41 @@ const liquidIssue = (
 };
 
 /**
- * What is wrong with one parked vehicle's own state: a blueprint content lacks, a fitting it lacks, a fill it refuses or
- * a part stood open that does not open.
+ * What is wrong with the parts a parked vehicle says are gone: one the blueprint lacks or names twice, one also given a
+ * state only a fitted part has, none left, or one a kept part rests on.
+ */
+const removedIssues = (
+  vehicle: ParkedVehicle,
+  blueprint: { readonly id: string; readonly fittings: readonly VehicleFittingDef[] },
+): [path: string, message: string][] => {
+  const removed = vehicle.removed ?? [];
+  const states = [
+    ['worn', Object.keys(vehicle.wear ?? {})],
+    ['filled', Object.keys(vehicle.liquids ?? {})],
+    ['open', vehicle.open ?? []],
+  ] as const;
+  const issues = removed.flatMap((fittingId, index): [string, string][] => {
+    const path = `.removed[${index}]`;
+    if (!blueprint.fittings.some(({ id }) => id === fittingId)) {
+      return [[path, `no fitting "${fittingId}" on the blueprint`]];
+    }
+    if (removed.indexOf(fittingId) !== index) {
+      return [[path, `"${fittingId}" is named twice`]];
+    }
+    return states.flatMap(([state, ids]): [string, string][] =>
+      ids.includes(fittingId) ? [[path, `"${fittingId}" is gone, so it cannot also stand ${state}`]] : [],
+    );
+  });
+  const kept = blueprint.fittings.filter(({ id }) => !removed.includes(id));
+  if (kept.length === 0) {
+    return [...issues, ['.removed', `takes every part of "${blueprint.id}", so no vehicle is left`]];
+  }
+  return [...issues, ...supportProblems(kept).map((message): [string, string] => ['.removed', message])];
+};
+
+/**
+ * What is wrong with one parked vehicle's own state: a blueprint content lacks, a fitting it lacks, a fill it refuses, a
+ * part stood open that does not open, or parts gone that cannot be.
  */
 const vehicleIssues = (registry: Registry, vehicle: ParkedVehicle): [path: string, message: string][] => {
   const blueprint = registry.vehicleBlueprints.get(vehicle.blueprint);
@@ -50,6 +84,7 @@ const vehicleIssues = (registry: Registry, vehicle: ParkedVehicle): [path: strin
       }
       return registry.items.get(part)?.vehicle?.opening ? [] : [[`.open[${index}]`, `"${part}" does not open`]];
     }),
+    ...removedIssues(vehicle, blueprint),
   ];
 };
 

@@ -168,6 +168,8 @@ export const ParkedVehicleFields = {
   liquids: optional(record(Id, LiquidAmountSchema)),
   /** Fitted parts that open, such as a locker's shutter, that stand open in place of shut. */
   open: optional(array(Id)),
+  /** Parts that are gone: their sites stand empty, and the room kept for the vehicle stays that of the whole one. */
+  removed: optional(array(Id)),
 };
 
 /** Authored feature slots and an optional floor that shows every loaded catalogue row. */
