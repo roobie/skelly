@@ -1869,11 +1869,7 @@ export class BlockEntities {
     const doorway = this.doorways.get(cell);
     const entity = piece ?? doorway;
     // The covering piece owns the shape test even when the doorway behind it supplies the obstruction.
-    return (
-      (this.stopsSight(piece) || this.stopsSight(doorway)) &&
-      entity !== undefined &&
-      this.partAt(entity, x, y, z)
-    );
+    return (this.stopsSight(piece) || this.stopsSight(doorway)) && entity !== undefined && this.partAt(entity, x, y, z);
   }
 
   lightBlockingBoxes(entity: BlockEntity): readonly BlockingBox[] {
