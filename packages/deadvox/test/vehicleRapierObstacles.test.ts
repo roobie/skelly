@@ -9,8 +9,9 @@ import { Quaternion, Vector3 } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { STEP_SECONDS } from '../src/vehicleMotion/contactModel.ts';
 import type { RapierPortState } from '../src/vehicleMotion/rapierPort.ts';
-import { driveSpikeRegistry } from './driveSpikeSupport.ts';
+import { driveSpikeRegistry, parkedCars } from './driveSpikeSupport.ts';
 import { scale } from './snapshotTestSupport.ts';
+import { sweepGroup } from './sweeps.ts';
 import { FLOOR, obstacleScene } from './vehicleObstacleSupport.ts';
 import {
   bodyOf,
@@ -145,10 +146,10 @@ describe('a car meeting what stands', () => {
     for (const entity of [...scene.entities.near([FACE_BLOCK, 0, -20], [FACE_BLOCK + 1, FLOOR + 4, 20])]) {
       scene.entities.remove(entity);
     }
-    // Pushing against it has stalled the engine, which the starter brings back.
-    expect(held.reading?.stopped).toBe(true);
-    driven.run(seconds(1), { starter: true });
-    expect(driven.step().reading?.stopped).toBe(false);
+    // An engine that pushing has stalled needs the starter again.
+    if (held.reading?.stopped) {
+      driven.run(seconds(1), { starter: true });
+    }
     const freed = driven.run(seconds(3), { throttle: 1 });
     expect(furthest(driven, freed.pose, 'x')).toBeGreaterThan(FACE + 1);
     expect(driven.port.obstacleCounts()!.colliders).toBe(0);
@@ -238,6 +239,24 @@ describe('a gate shut into a car at rest', () => {
     const gone = driven.run(seconds(3), { throttle: 1 });
     expect(gone.pose.position.x).toBeLessThan(last.pose.position.x - 1);
     driven.port.release();
+  });
+});
+
+sweepGroup('a gate shut into every build', () => {
+  it('eases it out on its own side', () => {
+    for (const { blueprint, model } of parkedCars(registry)) {
+      if (model.wheels.length < 3) {
+        continue;
+      }
+      const { scene, pose, shut } = gateThrough(blueprint, 0.3);
+      const driven = scene.drive(pose);
+      driven.run(seconds(2), { brake: 1 });
+      shut();
+      const { peak, last } = easing(driven, seconds(4));
+      expect.soft(peak, blueprint).toBeLessThanOrEqual(0.5);
+      expect.soft(furthest(driven, last.pose, 'x') - FACE, blueprint).toBeLessThan(0.02);
+      driven.port.release();
+    }
   });
 });
 

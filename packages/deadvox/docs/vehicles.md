@@ -502,6 +502,8 @@ The game's port solves a moving car as one body over the ground around it, among
 - **Only the window round the car holds colliders**, the one the ground uses, so their number does not grow with the
   distance driven. A save keeps each obstacle's colliders in the solver's state and names them in the order of their
   keys, so a drive restored while it touches something goes on as the one never saved.
+- **Parked builds dominate a moving car's save.** The solver's state holds every hull whole, and a build at rest has one
+  a part, so a save taken among many parked builds is far larger than one on open ground.
 
 - **Two solver units.** The solver scales by one length unit both how hard it pushes a car out of what it overlaps and
   how fast any body may move. A unit small enough to ease a car gently out of a wall caps speed below the fastest
