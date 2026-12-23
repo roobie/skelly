@@ -37,7 +37,7 @@ import {
   visibleLightTarget,
 } from './agentPerception.ts';
 import type { Vec3 } from './coords.ts';
-import type { EntityStore } from './entities.ts';
+import type { EntityId, EntityStore } from './entities.ts';
 import { acceptGlass, type GlassOrigin, suppressGlass } from './glassHearing.ts';
 import { isSpentLight, renewSpentLights, sameLightPlace, spendActiveLight } from './lightMemory.ts';
 import { resolveBodyStrike } from './meleeStrike.ts';
@@ -86,18 +86,21 @@ export class AgentController {
   private readonly store: EntityStore<Actor>;
   private readonly agentHorde: AgentHorde;
   private readonly holdSpitGround: (scratch: ActorTickScratch, toward: Vec3, chasing: boolean) => void;
+  private readonly queueHarm: (id: EntityId, harm: NonNullable<ObstacleBlow['harm']>) => void;
   constructor({
     options,
     tickScratch,
     store,
     agentHorde,
     holdSpitGround,
+    queueHarm,
   }: {
     options: AgentController['options'];
     tickScratch: ActorTickScratch;
     store: EntityStore<Actor>;
     agentHorde: AgentHorde;
     holdSpitGround: AgentController['holdSpitGround'];
+    queueHarm: AgentController['queueHarm'];
   }) {
     this.options = options;
     this.walking = new WalkingSpeedOwner(options);
@@ -105,6 +108,7 @@ export class AgentController {
     this.store = store;
     this.agentHorde = agentHorde;
     this.holdSpitGround = holdSpitGround;
+    this.queueHarm = queueHarm;
   }
 
   private readonly chainStimuli: { caller: Actor; origin: Vec3; target: Vec3; glass: GlassOrigin | null }[] = [];
@@ -1005,7 +1009,10 @@ export class AgentController {
   }
 
   private commitBlow(landed: ObstacleBlow, interval: number): void {
-    const { actor, type } = this.tickScratch;
+    const { id, actor, type } = this.tickScratch;
+    if (landed.harm) {
+      this.queueHarm(id, landed.harm);
+    }
     actor.agent!.bashResisted = landed.outcome === 'resisted' && !landed.shoved;
     actor.agent!.obstacleBashWait = interval;
     setActorAttackWait(actor, type.attack!.cooldownSimSeconds);

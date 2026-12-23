@@ -441,6 +441,23 @@ const worldWorkRefusal = (inventory: Inventory, item: Item): Refusal | undefined
   return work.kind === 'craft' ? placementRefusal(inventory, work.recipe, work.destination, item) : undefined;
 };
 
+/** The standing piece a job works on, if it works on one. */
+const jobPiece = (inventory: Inventory, job: Parameters<CraftActionHooks['handle']>[0]): BlockEntity | undefined => {
+  if (typeof job === 'number') {
+    const item = inventory.itemByUid(job);
+    const at = item && inventory.locate(item);
+    return at?.kind === 'pieceWork' ? at.entity : undefined;
+  }
+  const { plan, repair } = job;
+  if (plan.kind === 'pieceDisassembly') {
+    return plan.entity;
+  }
+  if (plan.kind === 'partService') {
+    return plan.site.kind === 'slot' ? plan.site.host : undefined;
+  }
+  return repair?.target.kind === 'entity' ? inventory.entities.byUid(repair.target.uid) : undefined;
+};
+
 /** The items a plan takes from where they are. */
 const plannedItems = (plan: WorkPlan): readonly Item[] => {
   switch (plan.kind) {
@@ -465,6 +482,7 @@ export const craftActionHooks = (
     pieces,
     parts,
     rubble,
+    handle,
   }: {
     feet: () => Vec3;
     calendar: () => number;
@@ -472,8 +490,14 @@ export const craftActionHooks = (
     parts?: PartHosts;
     /** The world's clear for a finished rubble take-apart; it rechecks the episode and clears the cell. */
     rubble?: { clear: (cell: Readonly<Vec3>, epoch: number) => string | undefined };
+    /** The player lays hands on a standing piece to work on it; returns why they can't go on. */
+    handle?: (piece: BlockEntity) => ActionRefusal | undefined;
   },
 ): CraftActionHooks => ({
+  handle: (job) => {
+    const piece = jobPiece(inventory, job);
+    return piece && handle?.(piece);
+  },
   admit: (plan, repair) => {
     const stowed = plannedItems(plan)
       .map((item) => inventory.stowedMovingRefusal(item))

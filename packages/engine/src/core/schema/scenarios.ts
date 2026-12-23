@@ -301,10 +301,10 @@ const CompoundChildSchema = strictObject({
   /**
    * What the child is to the compound: a building to walk into; a stretch of its perimeter, which closes the plan but
    * is no destination; a gate, a stretch of perimeter whose road ports on the plan's edge are the compound's ways in;
-   * or ground, a surface laid in the open, which is no destination either. A gate is an assembly, since only an
-   * assembly carries ports.
+   * ground, a surface laid in the open, which is no destination either; or a feature, things left standing in the
+   * open, no destination either. A gate is an assembly, since only an assembly carries ports.
    */
-  part: optional(picklist(['building', 'perimeter', 'gate', 'ground']), 'building'),
+  part: optional(picklist(['building', 'perimeter', 'gate', 'ground', 'feature']), 'building'),
 });
 
 /**

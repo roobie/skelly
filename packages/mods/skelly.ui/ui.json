@@ -102,6 +102,7 @@
         "causes": {
           "actor": "an attacker",
           "bearTrap": "a bear trap",
+          "fence": "an electric fence",
           "foodPoisoning": "food poisoning",
           "grenade": "a grenade"
         },
@@ -747,6 +748,10 @@
           "gun": "Gun",
           "press-check": "Press-check",
           "shut-cover": "Shut cover"
+        },
+        "fence": {
+          "dead": "Dead",
+          "live": "Live"
         },
         "handling": {
           "castPreparing": "Preparing {spell}",
