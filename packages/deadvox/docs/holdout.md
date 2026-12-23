@@ -433,7 +433,11 @@ one the player can obtain in play and run from the plant, so restoring the plant
 how the player defends and lives. The compound has a floodlight, the player can build a
 siren, and a found fridge moved into the compound runs on its grid; see `holdout.md`,
 "Home compound", and `packages/mods/skelly.electric-power/siren.content.ts`, `build_siren`.
-The fence, workshop machines and turrets remain to build.
+The fence and turrets remain to build.
+
+Workshop machines give restored power something to build with. The plant ends power shortage on purpose: a player who
+has restored it can turn to crafting and defences instead of rationing watts. Only fuel generators make them choose what
+runs, and there a machine gives way to every defence; see `docs/electricity.md`, "Workshop machines".
 
 Restoration means finding or crafting a spare part and fitting it, rather than repairing
 an independent plant health value. The plant reports only its housings and slotted parts.
