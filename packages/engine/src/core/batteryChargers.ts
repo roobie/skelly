@@ -27,6 +27,7 @@ export class BatteryChargers implements PowerWork {
     environment: PowerEnvironment,
     state: PowerState,
     endpoints: readonly ChargerEndpoint[],
+    combine: (own: PowerWork) => PowerWork = (own) => own,
   ) {
     this.inventory = inventory;
     this.atGameMilliseconds = state.atGameMilliseconds;
@@ -55,7 +56,7 @@ export class BatteryChargers implements PowerWork {
         throw new Error('Saved charger and power must share an active settlement boundary');
       }
     }
-    this.network = new PowerNetwork(environment, state, this);
+    this.network = new PowerNetwork(environment, state, combine(this));
   }
 
   /** Binds a charger built in play; its device joins the network in the rewire that follows. */

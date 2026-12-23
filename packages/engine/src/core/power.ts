@@ -62,6 +62,24 @@ export interface PowerWork {
   settle: (elapsedGameMilliseconds: number, servedConsumerIds: readonly string[]) => void;
 }
 
+/** Several owners' work as one: each consumer belongs to the first that knows it, and all settle together. */
+export const combinedWork = (...owners: readonly PowerWork[]): PowerWork => ({
+  remainingGameMilliseconds: (consumerId) => {
+    for (const owner of owners) {
+      const remaining = owner.remainingGameMilliseconds(consumerId);
+      if (remaining !== undefined) {
+        return remaining;
+      }
+    }
+    return undefined;
+  },
+  settle: (elapsed, served) => {
+    for (const owner of owners) {
+      owner.settle(elapsed, served);
+    }
+  },
+});
+
 export interface PowerEnvironment {
   readonly registry: Pick<Registry, 'powerDevices'>;
   readonly tuning: PowerTuningDef;

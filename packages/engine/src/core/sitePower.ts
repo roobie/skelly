@@ -14,8 +14,9 @@ import { requirementFailures } from './housing.ts';
 import type { HandSide, Inventory } from './inventory.ts';
 import { type ConditionBand, conditionBand, type Item } from './items.ts';
 import type { LiquidEnd } from './liquids.ts';
+import { isMachine, MachineWork } from './machineWork.ts';
 import { type Rotation, rotatedPoint, rotatedSize, rotationOf } from './orientation.ts';
-import { type PowerDeviceState, type PowerLink, PowerNetwork, type PowerState } from './power.ts';
+import { combinedWork, type PowerDeviceState, type PowerLink, PowerNetwork, type PowerState } from './power.ts';
 import { exactUnits, POWER_UNITS, type PowerDeviceDef } from './powerContent.ts';
 import { CHARGER_START_PART, facePoint, POWER_SWITCH_PART } from './powerInstruments.ts';
 import { reachTuning } from './reach.ts';
@@ -313,6 +314,7 @@ export class SitePower {
   readonly network: PowerNetwork;
   readonly chargers: BatteryChargers | undefined;
   private readonly chargerEndpoints = new Map<string, ChargerEndpoint>();
+  private readonly machines = new MachineWork();
   /** Every powered piece the network knows, by device id: the authored ones first, in placement order. */
   private readonly members = new Map<string, Member>();
   /** The share of its capacity a furnished battery starts holding, by the identity of the piece about to arrive. */
@@ -403,8 +405,10 @@ export class SitePower {
       tuning: claimed(registry.powerTuning, 'power')!,
       available: (id: string) => this.available(id),
     };
-    this.chargers = inventory ? new BatteryChargers(inventory, environment, state, endpoints) : undefined;
-    this.network = this.chargers?.network ?? new PowerNetwork(environment, state);
+    this.chargers = inventory
+      ? new BatteryChargers(inventory, environment, state, endpoints, (own) => combinedWork(own, this.machines))
+      : undefined;
+    this.network = this.chargers?.network ?? new PowerNetwork(environment, state, this.machines);
     // Service follows from the wiring, so it is balanced as soon as the wiring is built, before the first tick.
     this.network.rebalance();
   }
@@ -423,6 +427,9 @@ export class SitePower {
     const spec = this.registry.furniture.get(member.type)!.power!;
     const { id } = member;
     this.members.set(id, member);
+    if (isMachine(this.registry.furniture.get(member.type)!)) {
+      this.machines.bind(id);
+    }
     if (member.uid !== undefined) {
       this.built.set(member.uid, id);
     }
@@ -463,6 +470,7 @@ export class SitePower {
     this.modules.delete(member.id);
     this.lamps.delete(member.id);
     this.hums.delete(member.id);
+    this.machines.unbind(member.id);
     if (this.chargerEndpoints.delete(member.id)) {
       this.chargers!.unbind(member.id);
     }
