@@ -39,7 +39,8 @@ const wearablesWithoutArmourInputs = (): ContentSource => {
 const electricItemsWithoutCrafting = (): ContentSource => {
   const source = 'skelly.electric-power/electric-power-items.json';
   const data = JSON.parse(readFileSync(`../mods/${source}`, 'utf8'));
-  data.items = data.items.filter((item: { id: string }) => item.id !== 'headlamp');
+  // The cable's sounds live with remote switching, which this partial registry does not load.
+  data.items = data.items.filter((item: { id: string; cable?: object }) => item.id !== 'headlamp' && !item.cable);
   data.recipes = [];
   return { source, data };
 };

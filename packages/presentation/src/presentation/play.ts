@@ -146,6 +146,7 @@ import {
   type BlockEntity,
   boardingFits,
   CitySite,
+  cablePartsOf,
   cellCondition,
   columnArrival,
   type DoorSide,
@@ -162,12 +163,14 @@ import {
   registerLayoutVehicles,
   rotatedSize,
   rotationOf,
+  socketOf,
   standingPosition,
   type Vec3,
   type WorldDestination,
   windowParts,
 } from '@skelly/engine/world';
 import { Matrix4 } from 'three';
+import { cableReach } from '../render/cableReach.ts';
 import { FrameTimes } from '../render/frameTimes.ts';
 import { programsByName } from '../render/gpuPrograms.ts';
 import { worldGrabProgress } from '../render/grabPose.ts';
@@ -184,11 +187,12 @@ import {
 } from '../render/playView.ts';
 import { housingFrame } from '../render/powerInstruments.ts';
 import type { RagdollConfig } from '../render/ragdoll.ts';
+import { createRemoteLamps } from '../render/remoteLamp.ts';
 import { SignLettering } from '../render/signLettering.ts';
 import { facingYaw, vehicleDrawing } from '../render/vehicles.ts';
 import { mountActionRadial } from '../ui/actionRadial.ts';
 import { renderAudioOptions } from '../ui/audioOptions.ts';
-import { cablePanels } from '../ui/cablePanel.ts';
+import { cableHint } from '../ui/cableHint.ts';
 import { type CharacterCreation, characterCreation } from '../ui/characterCreation.ts';
 import { chargerPanel } from '../ui/chargerPanel.ts';
 import { mountCraftPanel } from '../ui/craftController.ts';
@@ -1121,6 +1125,24 @@ const startPlayWith = (
       pours.entries,
     );
   };
+  /** A plug's one held action, greyed out with the reason when the unplug is refused. */
+  const plugMenuEntries = ({ entityUid, socket }: { entityUid: number; socket: number }): RadialAction[] => {
+    const entity = entities.byUid(entityUid);
+    if (!(entity && entities.plugAt(entity, socket))) {
+      return [];
+    }
+    const work = session.cables.unplugAdmission(entity, socket);
+    const label = actionText(registry).cables.unplug;
+    const action =
+      'refusal' in work
+        ? fillScreenText(screenText.interaction.blocked, { action: label, reason: work.refusal })
+        : label;
+    return radialEntries([{ id: 'unplug', label: action }], actionMenuTuning.directions.plug).map((entry) =>
+      'refusal' in work ? { ...entry, unavailable: true as const } : entry,
+    );
+  };
+  /** The plug whose ring is open. */
+  let plugMenu: { entityUid: number; socket: number } | undefined;
   /** The part whose held actions the open vehicle menu offers, and the pours as it shows them. */
   let vehicleMenu: { part: Extract<InteractionTarget, { kind: 'vehicle' }>; pours: TankPourMenu } | undefined;
   /**
@@ -1142,7 +1164,7 @@ const startPlayWith = (
     entries: emoteMenuEntries,
     perform: (emote) => router.emotes.perform(emote),
   });
-  const openTarget = (source: 'furniture' | 'held' | 'body' | 'vehicle' | 'item'): number | undefined => {
+  const openTarget = (source: 'furniture' | 'held' | 'body' | 'vehicle' | 'item' | 'plug'): number | undefined => {
     const { opened } = actionMenu;
     return opened?.source === source ? opened.uid : undefined;
   };
@@ -1156,12 +1178,16 @@ const startPlayWith = (
       return emoteMenuEntries();
     }
     const item = openHeldItem();
-    if (item) {
-      return heldMenuEntries(item);
-    }
+    return item ? heldMenuEntries(item) : targetMenuEntries();
+  };
+  /** The entries of a menu on something aimed at. */
+  const targetMenuEntries = (): RadialAction[] | undefined => {
     const bodyId = openTarget('body');
     if (bodyId !== undefined) {
       return downedBodyMenuEntries(bodyId);
+    }
+    if (openTarget('plug') !== undefined) {
+      return plugMenu && plugMenuEntries(plugMenu);
     }
     if (openTarget('vehicle') !== undefined) {
       return vehicleMenu && vehicleMenuEntries(vehicleMenu.part, vehicleMenu.pours);
@@ -1311,6 +1337,7 @@ const startPlayWith = (
           actionMenu.sync('body', undefined);
           actionMenu.sync('vehicle', undefined);
           actionMenu.sync('item', undefined);
+          actionMenu.sync('plug', undefined);
           interactionPressTarget = interactionTargetAt();
           interactInput.keyDown(action, at);
         },
@@ -1320,7 +1347,8 @@ const startPlayWith = (
             openTarget('furniture') !== undefined ||
             openTarget('body') !== undefined ||
             openTarget('vehicle') !== undefined ||
-            openTarget('item') !== undefined;
+            openTarget('item') !== undefined ||
+            openTarget('plug') !== undefined;
           interactInput.keyUp(action, at);
           if (confirming) {
             interactionPressTarget = interactionTargetAt();
@@ -1760,7 +1788,6 @@ const startPlayWith = (
     activeFind: () => (screen.activeTab === 'crafting' ? craftPanel.find() : undefined),
     charger: (entity) => chargerPanel(entity, session.power, session.reach()),
     powerControl: (entity) => powerControlPanel(entity, session.power, inventory),
-    cablePanels: () => cablePanels(session.power, inventory),
     housingFaults: (entity) => housingFaults(registry, entity, session.power),
     chargerRevision: () => Math.floor(sim.time),
     tankPours: (tank) => tankPourActions(tankPourSource(), tank),
@@ -1770,18 +1797,13 @@ const startPlayWith = (
     reach: session.reach,
     nearby: () => session.reach().piles,
     distance: (pile: Pile) => pileDistance(pile.pos),
-    // A pocketless powered piece earns an entry only for its instruments or while it has cable work.
-    containers: () => {
-      const cablePanel = cablePanels(session.power, inventory);
-      return session
+    // A pocketless powered piece earns an entry only for its instruments.
+    containers: () =>
+      session
         .reach()
         .furniture.filter(
-          (entity) =>
-            entity.pockets !== undefined ||
-            inventory.entities.defOf(entity).power?.instruments !== undefined ||
-            cablePanel(entity) !== undefined,
-        );
-    },
+          (entity) => entity.pockets !== undefined || inventory.entities.defOf(entity).power?.instruments !== undefined,
+        ),
     entityDistance,
     vehicleDistance: session.vehicleDistance,
     dispatch: router.dispatchScreenCommand,
@@ -2869,10 +2891,33 @@ const startPlayWith = (
     ...(mode === 'wield' ? { alternatives: true } : {}),
     ...(part === 'curtain' ? { part } : {}),
   });
+  /** A hold on a plug opens its ring, and the release confirms it; a tap on a plug is the piece's tap. */
+  const plugPayload = (entity: BlockEntity, socket: number): ReplayActionPayload | undefined => {
+    if (!actionMenu.isOpen('plug', entity.uid)) {
+      plugMenu = { entityUid: entity.uid, socket };
+      actionMenu.open('plug', entity, plugMenuEntries(plugMenu));
+      return undefined;
+    }
+    const open = plugMenu!;
+    if (actionMenu.confirm(plugMenuEntries(open))?.id !== 'unplug') {
+      return undefined;
+    }
+    const plug = entities.plugAt(entity, open.socket)!;
+    const itemUid = plug.kind === 'lead' ? plug.itemUid : plug.cable.item.uid;
+    return { kind: 'cable.unplug', entityUid: entity.uid, itemUid, socket: open.socket };
+  };
+  const heldPlug = (
+    part: Extract<InteractionTarget, { kind: 'furniture' }>['part'],
+    mode: 'pocket' | 'wield',
+  ): number | undefined => (mode === 'wield' && part?.startsWith('plug:') ? socketOf(part) : undefined);
   const furniturePayload = (
     { entity, part }: Extract<InteractionTarget, { kind: 'furniture' }>,
     mode: 'pocket' | 'wield',
   ): ReplayActionPayload | undefined => {
+    const socket = actionMenu.isOpen('plug', entity.uid) ? plugMenu!.socket : heldPlug(part, mode);
+    if (socket !== undefined) {
+      return plugPayload(entity, socket);
+    }
     if (entity.window) {
       return windowPayload(entity, part, mode);
     }
@@ -3613,6 +3658,14 @@ const startPlayWith = (
       key,
       item: inventory.name(item),
     });
+  const furnitureHint = (target: Extract<InteractionTarget, { kind: 'furniture' }>): HintText => {
+    const cable = cableHint(
+      { cables: session.cables, inventory, text: screenText.interaction, keys: inputBindings },
+      target,
+      { name: () => pieceName(target.entity), switchHint: () => powerControlHint(target) },
+    );
+    return cable ?? powerControlHint(target) ?? furnitureInteractionHint(target.entity, target.part);
+  };
   const interactionHintFor = (
     target: InteractionTarget | undefined,
     carry: ReturnType<typeof carryPreview>,
@@ -3635,7 +3688,7 @@ const startPlayWith = (
       case 'item':
         return groundItemHint(target.item, key);
       case 'furniture':
-        return powerControlHint(target) ?? furnitureInteractionHint(target.entity, target.part);
+        return furnitureHint(target);
       case 'deadBody':
         return deadBodyHint(target.id, key);
       case 'body':
@@ -3655,6 +3708,38 @@ const startPlayWith = (
         return blockHint();
     }
   };
+  /** The things aimed at that may hold a menu open; a carried piece leaves only a body's. */
+  type TargetMenu = 'furniture' | 'plug' | 'body' | 'vehicle' | 'item';
+  const menuAims = (
+    target: InteractionTarget | undefined,
+    carrying: boolean,
+  ): Partial<Record<TargetMenu, number | undefined>> => {
+    const downed = target?.kind === 'body' ? target.id : undefined;
+    if (carrying) {
+      return { body: downed };
+    }
+    switch (target?.kind) {
+      case 'furniture':
+        return { furniture: target.entity.window ? undefined : target.entity.uid, plug: target.entity.uid };
+      case 'vehicle':
+        return { vehicle: target.vehicleId };
+      case 'item':
+        return { item: target.item.uid };
+      default:
+        return { body: downed };
+    }
+  };
+  /**
+   * A furniture, plug, body, vehicle or item menu lasts only as long as the press that opened it; picking owns the use
+   * key, so it opens no ring.
+   */
+  const syncTargetMenus = (target: InteractionTarget | undefined, unpicked: boolean, carrying: boolean): void => {
+    const pressed = unpicked && (replayPlayer !== undefined || keyboardInput.held('world.interact'));
+    const aims = pressed ? menuAims(target, carrying) : {};
+    for (const source of ['furniture', 'plug', 'body', 'vehicle', 'item'] as const) {
+      actionMenu.sync(source, aims[source], sim.paused);
+    }
+  };
   const promptText = (
     now: number,
     visible: Readonly<HudOptionsState>,
@@ -3665,20 +3750,7 @@ const startPlayWith = (
     },
   ) => {
     const { target, carry, pick } = seen;
-    // A furniture, body or vehicle menu lasts only as long as the press that opened it; picking owns the use key, so it opens no ring.
-    const pressing = replayPlayer !== undefined || keyboardInput.held('world.interact');
-    const choosingFurniture =
-      pick === undefined && target?.kind === 'furniture' && !target.entity.window && !carry && pressing;
-    actionMenu.sync('furniture', choosingFurniture ? target.entity.uid : undefined, sim.paused);
-    actionMenu.sync(
-      'body',
-      pick === undefined && target?.kind === 'body' && pressing ? target.id : undefined,
-      sim.paused,
-    );
-    const choosingVehicle = pick === undefined && target?.kind === 'vehicle' && !carry && pressing;
-    actionMenu.sync('vehicle', choosingVehicle ? target.vehicleId : undefined, sim.paused);
-    const choosingItem = pick === undefined && target?.kind === 'item' && !carry && pressing;
-    actionMenu.sync('item', choosingItem ? target.item.uid : undefined, sim.paused);
+    syncTargetMenus(target, pick === undefined, carry !== undefined);
     syncHeldActionMenu(sim.paused);
     const interactionHint = interactionHintFor(target, carry, pick);
     drawActionMenu(visible.interaction && input.locked && !debugTools?.buildOn);
@@ -3843,9 +3915,10 @@ const startPlayWith = (
     };
   };
 
+  const remoteLamps = createRemoteLamps(inventory, session.cables.remoteInRange);
   const handlingPresentation = () => {
     const [job] = queue.jobs;
-    return { job, progress: worldGrabProgress(inventory, job) };
+    return { job, progress: worldGrabProgress(inventory, job), reach: cableReach(job, entities, s) };
   };
 
   const throwingPresentation = () => {
@@ -3873,7 +3946,7 @@ const startPlayWith = (
       leading: dominantSide(inventory.character),
       holds: claimed(registry.figures, 'player')!.holds,
     });
-    const { job: handlingJob, progress: grabProgress } = handlingPresentation();
+    const { job: handlingJob, progress: grabProgress, reach } = handlingPresentation();
     return {
       pose,
       light: spectator.enabled ? undefined : survival.lit,
@@ -3886,6 +3959,8 @@ const startPlayWith = (
         job: handlingJob,
         ...(grabProgress === undefined ? {} : { grab: { progress: grabProgress } }),
         ...throwingPresentation(),
+        reach,
+        remoteLamps: remoteLamps(dt),
         dt,
       },
     };
@@ -4205,6 +4280,7 @@ const startPlayWith = (
       Boolean(debugTools?.buildOn),
     );
   const markerServices = {
+    cableParts: cablePartsOf(inventory, s),
     furniture: view.furniture,
     piles: view.piles,
     definition: (entity: BlockEntity) => entities.defOf(entity),

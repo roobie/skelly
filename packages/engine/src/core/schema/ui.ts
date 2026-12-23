@@ -40,16 +40,6 @@ const UiScreenTextSchema = strictObject({
   /** A consumer's supply, by `packages/engine/src/core/sitePower.ts`, `ConsumerSupply`. */
   consumerSupply: slottedTable({ powered: [], off: [], unwired: [], idle: [], overloaded: [], noSupply: [] }),
   housingFault: slottedTable({ absent: [], incompatible: [], insufficient: [], minimum: ['minimum'] }),
-  /** A powered piece's cables, by `packages/engine/src/core/sitePower.ts`, `CableView`, and their actions. */
-  cable: slottedTable({
-    to: ['piece'],
-    short: ['piece'],
-    paidOut: [],
-    loose: [],
-    payOut: ['item'],
-    connect: [],
-    takeUp: [],
-  }),
   charger: slottedTable({
     idle: [],
     running: [],

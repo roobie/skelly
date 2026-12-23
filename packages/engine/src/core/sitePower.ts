@@ -11,13 +11,13 @@ import { coreMessage } from './coreText.ts';
 import type { DayCycle } from './dayPhase.ts';
 import type { FurniturePart } from './furniturePick.ts';
 import { requirementFailures } from './housing.ts';
-import type { Inventory, Target } from './inventory.ts';
+import type { HandSide, Inventory } from './inventory.ts';
 import { type ConditionBand, conditionBand, type Item } from './items.ts';
-import { takeBackTarget } from './options.ts';
 import { type Rotation, rotatedPoint, rotatedSize, rotationOf } from './orientation.ts';
 import { type PowerDeviceState, type PowerLink, PowerNetwork, type PowerState } from './power.ts';
 import { exactUnits, POWER_UNITS, type PowerDeviceDef } from './powerContent.ts';
 import { CHARGER_START_PART, facePoint, POWER_SWITCH_PART } from './powerInstruments.ts';
+import { reachTuning } from './reach.ts';
 import type { SoundId } from './soundEvents.ts';
 import { type Placement, placedPieces, placementBounds } from './templates.ts';
 import type { SimTimestamp } from './time.ts';
@@ -58,7 +58,7 @@ export interface PoweredLight {
   readonly body?: { readonly min: Vec3; readonly max: Vec3 };
 }
 
-/** A producing source's hum, standing at its piece's footprint centre: what actors hear and what audio loops. */
+/** A running device's sound, standing at its piece's footprint centre: what actors hear and what audio loops. */
 export interface PoweredSound extends ContinuousSound {
   readonly sound: SoundId;
 }
@@ -140,24 +140,37 @@ export interface ChargerReading {
 
 export type PowerReading = PlantReading | ChargerReading;
 
-/** A cable as one of its two pieces sees it (`src/core/blockEntities.ts`, `LaidCable`). */
-export interface CableView {
-  readonly item: Item;
-  /** The piece it was paid out from, which holds it. */
-  readonly host: BlockEntity;
-  /** Whether its other end was connected; the piece there may since be gone. */
-  readonly connected: boolean;
-  /** The piece its other end is connected at, while that piece is in the world. */
-  readonly other?: BlockEntity | undefined;
-  /** Whether it carries power now: both pieces stand within its length of each other. */
-  readonly live: boolean;
+/** Unplugging one plug at a powered piece's socket (`SitePower.unplug`). */
+export interface CableOperation {
+  readonly operation: 'unplug';
+  readonly entityUid: number;
+  readonly itemUid: number;
+  readonly socket: number;
 }
 
-/** What the player does with a cable at a powered piece; each works at a piece the player reaches. */
-export type CableOperation =
-  | { readonly operation: 'payOut'; readonly entityUid: number; readonly itemUid: number }
-  | { readonly operation: 'connect'; readonly entityUid: number }
-  | { readonly operation: 'takeUp'; readonly entityUid: number; readonly itemUid: number };
+/** Why a plug cannot go in, or the socket it would take. */
+export type PlugPlan = { readonly socket: number } | { readonly refusal: string };
+
+/** What unplugging one socket would do: give the lead's end back to its hand, or turn a laid cable into a lead. */
+export type UnplugPlan =
+  | { readonly kind: 'lead'; readonly itemUid: number }
+  | {
+      readonly kind: 'laid';
+      readonly itemUid: number;
+      readonly hand: HandSide;
+      /** The piece that holds the record. */
+      readonly host: BlockEntity;
+      /** The end that stays plugged in, which the lead takes. */
+      readonly remaining: { readonly entity: BlockEntity; readonly socket: number };
+    }
+  | { readonly refusal: string };
+
+/** Where the lead's coil end is measured from: the hand, at a content-tuned height above the feet. In blocks. */
+export const leadAnchor = (registry: Registry, feet: Readonly<Vec3>, blockSize: number): Vec3 => [
+  feet[0],
+  feet[1] + reachTuning(registry).leadAnchorHeightMetres / blockSize,
+  feet[2],
+];
 
 const identity = ({ type, pos }: Pick<PlacedPowerDevice, 'type' | 'pos'>): string => `${type}:${pos.join(',')}`;
 
@@ -166,10 +179,6 @@ const emitterOf = ({ pos, rotation }: Placed, size: Readonly<Vec3>, [x, y, z]: R
   const local: Vec3 = [x + 0.5, y + 0.5, z + 0.5];
   return rotatedPoint(local, size, rotation).map((value, axis) => value + pos[axis]!) as Vec3;
 };
-
-/** The gap between two boxes at their closest points, in blocks; 0 when they touch or overlap. */
-const gapBetween = (a: Box, b: Box): number =>
-  Math.hypot(...[0, 1, 2].map((axis) => Math.max(0, a.min[axis]! - b.max[axis]!, b.min[axis]! - a.max[axis]!)));
 
 const contains = ({ min, max }: Box, cell: Readonly<Vec3>): boolean =>
   cell.every((value, axis) => value >= min[axis]! && value < max[axis]!);
@@ -317,9 +326,6 @@ export class SitePower {
   private placedHums: PoweredSound[] = [];
   /** The devices some wiring or live cable reaches; rebuilt with the links. */
   private wired = new Set<string>();
-  /** Every laid cable, and those at each piece by its uid; rebuilt with the links, so a frame reads them for free. */
-  private cables: readonly CableView[] = [];
-  private cablesByPiece = new Map<number, CableView[]>();
   private readonly inventory: Inventory | undefined;
   private readonly arrived: ((origin: Readonly<Vec3>) => boolean) | undefined;
   private readonly blockSize: number;
@@ -587,36 +593,6 @@ export class SitePower {
     return best?.grid;
   }
 
-  /** The metres a cable spans between two pieces at the closest points of their boxes. */
-  private spanMetres(a: BlockEntity, b: BlockEntity): number | undefined {
-    const [first, second] = [a, b].map((entity) => {
-      const member = this.memberOf(entity);
-      const placed = member && this.placed(member);
-      return placed && this.boxOf(member.type, placed);
-    });
-    return first && second ? gapBetween(first, second) * this.blockSize : undefined;
-  }
-
-  private reaches(item: Item, a: BlockEntity, b: BlockEntity): boolean {
-    const span = this.spanMetres(a, b);
-    return span !== undefined && span <= this.registry.items.get(item.type)!.cable!.lengthMetres;
-  }
-
-  /** Every cable paid out from a powered piece, with the pieces at its ends. */
-  private laidCables(): CableView[] {
-    const entities = this.inventory?.entities;
-    const views: CableView[] = [];
-    for (const member of entities ? this.members.values() : []) {
-      const host = this.entityOf(member);
-      for (const { item, to } of host?.cables ?? []) {
-        const other = to === undefined ? undefined : entities!.byUid(to);
-        const live = other !== undefined && this.reaches(item, host!, other);
-        views.push({ item, host: host!, connected: to !== undefined, other, live });
-      }
-    }
-    return views;
-  }
-
   /**
    * Derives the links from where the pieces stand and the live cables between them, and places the lamps, hums and
    * cables that follow the pieces. Every change to a powered piece rebuilds them, so a moved piece never carries its
@@ -624,7 +600,7 @@ export class SitePower {
    */
   private relink(): PowerLink[] {
     const pieces = this.wiredPieces();
-    const cableLinks = this.indexCables().filter(({ from, to }) =>
+    const cableLinks = this.cableLinks().filter(({ from, to }) =>
       [from, to].every((id) => this.intact(this.members.get(id)!)),
     );
     this.wired = new Set(pieces.filter(({ present }) => present).map(({ id }) => id));
@@ -645,12 +621,16 @@ export class SitePower {
 
   /**
    * Each `intact` member in the grid it stands in, and each placement's own switch that does not stand intact in its
-   * grid.
+   * grid. A cable-only switch is in neither: its cable links alone join it (`cableLinks`).
    */
   private wiredPieces(): Wired[] {
     const pieces: Wired[] = [];
     for (const member of this.members.values()) {
-      const { kind } = this.registry.powerDevices.get(this.registry.furniture.get(member.type)!.power!.device)!;
+      const device = this.registry.powerDevices.get(this.registry.furniture.get(member.type)!.power!.device)!;
+      if (device.kind === 'switch' && device.cableOnly) {
+        continue;
+      }
+      const { kind } = device;
       const grid = this.intact(member) ? this.gridOf(member) : undefined;
       if (grid !== undefined) {
         pieces.push({ id: member.id, kind, grid, present: true });
@@ -662,18 +642,31 @@ export class SitePower {
     return pieces;
   }
 
-  /** Lays out the cables by the pieces at their ends, and returns the live ones' links. */
-  private indexCables(): PowerLink[] {
-    this.cables = this.laidCables();
-    const ends = this.cables.flatMap((cable) =>
-      [cable.host, ...(cable.other ? [cable.other] : [])].map((piece) => ({ uid: piece.uid, cable })),
-    );
-    this.cablesByPiece = new Map(
-      [...groupedBy(ends, ({ uid }) => uid)].map(([uid, atPiece]) => [uid, atPiece.map(({ cable }) => cable)]),
-    );
-    return this.cables
-      .filter(({ live }) => live)
-      .map(({ host, other }) => ({ from: this.idOf(host)!, to: this.idOf(other!)! }));
+  /** Metres between two socket points. */
+  private span(a: Readonly<Vec3>, b: Readonly<Vec3>): number {
+    return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) * this.blockSize;
+  }
+
+  /** Whether a cable's length covers two points, equality included. */
+  cableSpans(type: string, a: Readonly<Vec3>, b: Readonly<Vec3>): boolean {
+    return this.span(a, b) <= this.registry.items.get(type)!.cable!.lengthMetres;
+  }
+
+  /** The links of the laid cables whose two ends stand within their length of each other. */
+  private cableLinks(): PowerLink[] {
+    const entities = this.inventory?.entities;
+    const links: PowerLink[] = [];
+    for (const host of entities?.cabled() ?? []) {
+      for (const { item, socket, to } of host.cables ?? []) {
+        const far = to && entities!.byUid(to.piece);
+        const near = entities!.socketPoint(host, socket);
+        const other = far && entities!.socketPoint(far, to.socket);
+        if (near && other && this.cableSpans(item.type, near, other)) {
+          links.push({ from: this.idOf(host)!, to: this.idOf(far!)! });
+        }
+      }
+    }
+    return links;
   }
 
   private placeLamps(): void {
@@ -953,16 +946,6 @@ export class SitePower {
     }
   }
 
-  /** The cables at a piece: those paid out from it and those connected at it. */
-  cablesAt(entity: BlockEntity): readonly CableView[] {
-    return this.cablesByPiece.get(entity.uid) ?? [];
-  }
-
-  /** The cable being paid out, whose free end is with the player; one at a time. */
-  payingOut(): CableView | undefined {
-    return this.cables.find(({ connected }) => !connected);
-  }
-
   /** Why a piece can't be one end of a cable: it is not in the world, or takes no power. */
   private endRefusal(entity: BlockEntity): string | undefined {
     if (!this.inventory?.entities.stands(entity)) {
@@ -971,73 +954,151 @@ export class SitePower {
     return this.idOf(entity) === undefined ? coreMessage(this.registry, 'notPowered') : undefined;
   }
 
-  /** Why a cable can't be paid out from this piece now, before reach, which is its caller's. */
-  payOutRefusal(entity: BlockEntity): string | undefined {
-    return this.endRefusal(entity) ?? (this.payingOut() ? coreMessage(this.registry, 'cablePaidOut') : undefined);
-  }
-
-  /** Plugs a loose cable into a standing powered piece, its free end with the player. */
-  payOutCable(entity: BlockEntity, item: Item): string | undefined {
-    if (!this.registry.items.get(item.type)?.cable) {
-      return coreMessage(this.registry, 'cantUse', { item: this.registry.items.get(item.type)!.name.toLowerCase() });
+  /** The free socket nearest the lead anchor, the lowest index on a tie; the aimed one while it is free. */
+  private freeSocket(entity: BlockEntity, aimed: number | undefined, anchor: Readonly<Vec3>): number | undefined {
+    const { entities } = this.inventory!;
+    const free = Array.from({ length: entities.socketCount(entity) }, (_, socket) => socket).filter(
+      (socket) => !entities.plugAt(entity, socket),
+    );
+    if (aimed !== undefined && free.includes(aimed)) {
+      return aimed;
     }
-    return this.payOutRefusal(entity) ?? this.inventory!.plugCable(entity, item);
+    const away = (socket: number): number => this.span(entities.socketPoint(entity, socket)!, anchor);
+    return free.sort((a, b) => away(a) - away(b) || a - b)[0];
   }
 
-  /** Why the cable being paid out can't be connected at this piece: none is, it starts here, or it won't reach. */
-  connectRefusal(entity: BlockEntity): string | undefined {
+  private heldCable(itemUid: number): Item | undefined {
+    return Object.values(this.inventory!.hands).find(
+      (item) => item?.uid === itemUid && this.registry.items.get(item.type)!.cable !== undefined,
+    );
+  }
+
+  /**
+   * Why the held coil can't plug into a piece, or the socket it takes there. The hint and the command share it, so
+   * neither offers what the other refuses. Reach and the body's say are the caller's.
+   */
+  plugPlan(itemUid: number, entity: BlockEntity, aimed: number | undefined, anchor: Readonly<Vec3>): PlugPlan {
+    const refuse = (key: 'gone' | 'cablePaidOut' | 'cableStartsHere' | 'noFreeSocket' | 'cableTooShort') => ({
+      refusal: coreMessage(this.registry, key),
+    });
     const refusal = this.endRefusal(entity);
     if (refusal) {
-      return refusal;
+      return { refusal };
     }
-    const cable = this.payingOut();
-    if (!cable) {
-      return coreMessage(this.registry, 'noCablePaidOut');
+    const item = this.heldCable(itemUid);
+    if (!item) {
+      return refuse('gone');
     }
-    if (cable.host === entity) {
-      return coreMessage(this.registry, 'cableStartsHere');
+    const lead = this.inventory!.entities.leadPiece();
+    if (lead && lead.lead.itemUid !== itemUid) {
+      return refuse('cablePaidOut');
     }
-    return this.reaches(cable.item, cable.host, entity) ? undefined : coreMessage(this.registry, 'cableTooShort');
+    if (lead?.entity === entity) {
+      return refuse('cableStartsHere');
+    }
+    const socket = this.freeSocket(entity, aimed, anchor);
+    if (socket === undefined) {
+      return refuse('noFreeSocket');
+    }
+    const { entities } = this.inventory!;
+    const from = lead ? entities.socketPoint(lead.entity, lead.lead.socket) : anchor;
+    if (!from) {
+      return refuse('gone');
+    }
+    return this.cableSpans(item.type, from, entities.socketPoint(entity, socket)!)
+      ? { socket }
+      : refuse('cableTooShort');
   }
 
-  /** Connects the cable being paid out at a second standing powered piece within its length. */
-  connectCable(entity: BlockEntity): string | undefined {
-    const refusal = this.connectRefusal(entity);
-    if (refusal) {
-      return refusal;
+  /** Plugs the held coil's end into `socket`: the first end makes the lead, the second lays the cable. */
+  plug(itemUid: number, entity: BlockEntity, socket: number, anchor: Readonly<Vec3>): string | undefined {
+    const plan = this.plugPlan(itemUid, entity, socket, anchor);
+    if ('refusal' in plan) {
+      return plan.refusal;
     }
-    const { host, item } = this.payingOut()!;
-    this.inventory!.entities.connectCable(host, item.uid, entity.uid);
+    if (plan.socket !== socket) {
+      return coreMessage(this.registry, 'noFreeSocket');
+    }
+    const inventory = this.inventory!;
+    const lead = inventory.entities.leadPiece();
+    if (lead) {
+      inventory.layCable(lead.entity, this.heldCable(itemUid)!, entity, socket);
+    } else {
+      inventory.entities.setLead(entity, { socket, itemUid });
+    }
+    inventory.entities.emitCable('plug', entity, socket, inventory.itemByUid(itemUid)!);
     return undefined;
   }
 
   /**
-   * A cable at this piece and where it would go on the player, or why it cannot be taken up here. At the far end the
-   * cable must still stretch from its host to the piece the player reaches, so it is never pulled in from beyond its
-   * length.
+   * Why a plug can't come out, or what taking it out does. One end of a laid cable leaves its coil in a hand with the
+   * other end as the lead, so that end must stand within the cable's length of the hand.
    */
-  private takeUp(entity: BlockEntity, uid: number): { host: BlockEntity; output: Target } | { refusal: string } {
-    const cable = this.cablesAt(entity).find(({ item }) => item.uid === uid);
-    if (!cable) {
-      return { refusal: coreMessage(this.registry, 'gone') };
+  unplugPlan(entity: BlockEntity, socket: number, anchor: Readonly<Vec3>): UnplugPlan {
+    const refuse = (key: 'gone' | 'cablePaidOut' | 'cableTooShort') => ({ refusal: coreMessage(this.registry, key) });
+    const refusal = this.endRefusal(entity);
+    if (refusal) {
+      return { refusal };
     }
-    if (cable.host !== entity && !this.reaches(cable.item, cable.host, entity)) {
-      return { refusal: coreMessage(this.registry, 'cableTooShort') };
+    const inventory = this.inventory!;
+    const plug = inventory.entities.plugAt(entity, socket);
+    if (!plug) {
+      return refuse('gone');
     }
-    const output = takeBackTarget(this.inventory!, cable.item);
-    return output ? { host: cable.host, output } : { refusal: coreMessage(this.registry, 'noRoomOnMe') };
+    if (plug.kind === 'lead') {
+      return { kind: 'lead', itemUid: plug.itemUid };
+    }
+    if (inventory.entities.leadPiece()) {
+      return refuse('cablePaidOut');
+    }
+    const { host, cable, end } = plug;
+    const remaining =
+      end === 'host'
+        ? { entity: inventory.entities.byUid(cable.to.piece)!, socket: cable.to.socket }
+        : { entity: host, socket: cable.socket };
+    const point = inventory.entities.socketPoint(remaining.entity, remaining.socket);
+    if (!(point && this.cableSpans(cable.item.type, point, anchor))) {
+      return refuse('cableTooShort');
+    }
+    const admitted = inventory.cableHand(cable.item);
+    return 'refusal' in admitted
+      ? admitted
+      : { kind: 'laid', itemUid: cable.item.uid, hand: admitted.hand, host, remaining };
   }
 
-  /** Why a cable cannot be taken up at this end, asked before the player tries. */
-  takeUpRefusal(entity: BlockEntity, uid: number): string | undefined {
-    const taken = this.takeUp(entity, uid);
-    return 'refusal' in taken ? taken.refusal : undefined;
+  unplug(entity: BlockEntity, socket: number, anchor: Readonly<Vec3>): string | undefined {
+    const plan = this.unplugPlan(entity, socket, anchor);
+    if ('refusal' in plan) {
+      return plan.refusal;
+    }
+    const inventory = this.inventory!;
+    const item = inventory.itemByUid(plan.itemUid)!;
+    if (plan.kind === 'lead') {
+      inventory.entities.clearLead(entity);
+    } else {
+      inventory.takeCableToHand(plan);
+    }
+    inventory.entities.emitCable('unplug', entity, socket, item);
+    return undefined;
   }
 
-  /** Takes a cable up at either of its ends onto the player; it comes back as the same item. */
-  takeUpCable(entity: BlockEntity, uid: number): string | undefined {
-    const taken = this.takeUp(entity, uid);
-    return 'refusal' in taken ? taken.refusal : this.inventory!.unplugCable(taken.host, uid, taken.output);
+  /** The switch box a remote reaches from the lead anchor, and its switch; undefined when the remote does nothing. */
+  remoteTarget(itemUid: number, anchor: Readonly<Vec3>): { box: BlockEntity; control: PowerControl } | undefined {
+    const { inventory } = this;
+    const item = inventory?.itemByUid(itemUid);
+    const range = item && this.registry.items.get(item.type)?.remote?.rangeMetres;
+    const box = range === undefined ? undefined : inventory!.entities.boxPairedTo(itemUid);
+    if (!(box && inventory!.entities.stands(box))) {
+      return undefined;
+    }
+    const member = this.memberOf(box);
+    const control = this.control(box);
+    return member &&
+      control &&
+      this.intact(member) &&
+      inventory!.entities.distance(box, [...anchor]) * this.blockSize <= range!
+      ? { box, control }
+      : undefined;
   }
 
   advance(at: SimTimestamp): void {
@@ -1095,11 +1156,8 @@ export class SitePower {
     return { kind: 'dark', body: lamps[0]?.light.body };
   }
 
-  /**
-   * One hum per source that produces now, where its piece stands, so a switched-off, dry, carried, ruined, serviced or
-   * failed source is silent at that boundary.
-   */
+  /** Both hearing and audio follow delivered power, not switch intent. */
   sounds(): PoweredSound[] {
-    return this.placedHums.filter(({ key }) => this.network.isProducing(key));
+    return this.placedHums.filter(({ key }) => this.network.isPowered(key) || this.network.isProducing(key));
   }
 }

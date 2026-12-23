@@ -1,5 +1,7 @@
 local breach = import 'tools/jsonnet/lib/furniture-breach.libsonnet';
 local policy = import 'tools/jsonnet/lib/item-policy.libsonnet';
+local furnitureShape = import 'tools/jsonnet/lib/furniture-shape.libsonnet';
+local socket = import 'tools/jsonnet/lib/power-socket.libsonnet';
 local plant = import 'packages/mods/skelly.electric-power/plant-instruments.libsonnet';
 // No slot anchors, so the flags stand on the panel above their slots' labels.
 local slots = [
@@ -46,7 +48,11 @@ breach.breaking(policy.itemPack({
     {
       id: id(state), name: state.name, size: [2, 4, 2], color: '#29483f', material: 'steel',
       takeApart: { parts: id(state) },
+      // The housing is set back on its +X side, so the outlets there stand proud of it, away from the panel.
+      shape: [{ position: [0, 0, 0], size: [1.88, 4, 2] }],
+      solidFill: furnitureShape.solidFill,
       power: {
+        sockets: [socket.mount([1.88, 1, z], '+x') for z in [0.7, 1.3]],
         device: if std.objectHas(state, 'device') then state.device else 'instrument_fixture_source',
         fuelLitres: 0,
         enabled: if std.objectHas(state, 'enabled') then state.enabled else true,

@@ -284,6 +284,20 @@ const PAIRS = [
     ['nothing', 4],
     ['nothing', 1, 'empty'],
   ]),
+  {
+    jsonnet: 'tools/jsonnet/lib/power-socket.libsonnet',
+    typescript: () => import('../tools/content/lib/power-socket.ts'),
+    cases: [
+      [[0.5, 0.25, 0.12], '+x'],
+      [[0.5, 0.25, 0.12], '-x'],
+      [[0.3, 1, 0.5], '+y'],
+      [[0.3, 1, 0.5], '-y'],
+      [[0.7, 0.4, 0.9], '+z'],
+      [[0.7, 0.4, 0.1], '-z', 0.55],
+    ],
+    jsonnetCall: ([at, face, scale]) => `lib.mount(${at}, ${face}${scale ? `, ${scale}` : ''})`,
+    typescriptCall: (lib, [at, face, scale]) => lib.mountSocket(at, face, scale),
+  },
   calls('skill-curve', () => import('../tools/content/lib/skill-curve.ts'), [
     ['between', 0.1, 0.37, 4],
     ['between', 1, 0.42, 5],

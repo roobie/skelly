@@ -46,6 +46,7 @@ import type { Blow } from '../core/blow.ts';
 import { type BodyPointRole, clearBodyPoint } from '../core/bodyPointClearance.ts';
 import { bodySkeleton } from '../core/bones.ts';
 import { bookReadingHooks } from '../core/bookReading.ts';
+import { assertCableReferences } from '../core/cableState.ts';
 import type { CanonicalTerrain } from '../core/canonicalTerrain.ts';
 import { claimed, claimedId } from '../core/capabilities.ts';
 import type { CastShotEnd } from '../core/castVolleys.ts';
@@ -106,6 +107,7 @@ import {
   liftFurniture,
   placeFurniture,
   placement,
+  releaseEndpoints,
   releaseFaceSupports,
   releaseFurniture,
   removalRefusal,
@@ -259,6 +261,8 @@ import { actorVoiceLaw, type VoicePitchOverrides } from './actorAudio.ts';
 import { applyActorPlayerHit } from './actorPlayerHit.ts';
 import { firearmShotSound } from './audioPresentation.ts';
 import { interruptDisarm, registerTrapActions } from './bearTrapActions.ts';
+import { createCableJobs } from './cableJobs.ts';
+import { createCableSpans } from './cableSpans.ts';
 import { CastCharge, type CastStart } from './castCharge.ts';
 import {
   type CastAttempt,
@@ -954,25 +958,6 @@ const sessionClock = ({ restore, start }: SessionOptions, ratio: number): ClockS
   return saved ? continueClock(saved.clock, saved.time, ratio) : { ratio, start };
 };
 
-/** A cable operation at a piece the player reaches and may use. */
-const workCable = (
-  power: SitePower,
-  inventory: Inventory,
-  entity: BlockEntity,
-  operation: CableOperation,
-): string | undefined => {
-  const { registry } = inventory;
-  if (operation.operation === 'connect') {
-    return power.connectCable(entity);
-  }
-  if (operation.operation === 'payOut') {
-    // The cable is paid out from what the player carries, never from a pile or another piece.
-    const item = inventory.carriedByUid(operation.itemUid);
-    return item ? power.payOutCable(entity, item) : coreMessage(registry, 'gone');
-  }
-  return power.takeUpCable(entity, operation.itemUid);
-};
-
 const createSessionPower = (
   options: SessionOptions,
   sim: Simulation,
@@ -1044,6 +1029,7 @@ const restoreInventory = (
     });
     // Only now are the parts the save left out there to be checked.
     assertLivePartReferences(restored, inventory.vehicles);
+    assertCableReferences(inventory, restored);
     return inventory;
   } catch (error) {
     throw restoreRefused(error);
@@ -3196,6 +3182,7 @@ export const createSession = (options: SessionOptions) => {
       attempts,
     );
     if (!found) {
+      releaseEndpoints(inventory, entities.planRelease(new Set([carried])));
       forgetPiece(carried);
       entities.destroy(carried);
     }
@@ -3206,6 +3193,12 @@ export const createSession = (options: SessionOptions) => {
    */
   const releaseDeadCharacterHolds = (dead: NonNullable<Simulation['dead']>): void => {
     traps.releasePlayer();
+    // The coil leaves the world with the dead character's hands, so its lead ends first.
+    const plugged = entities.leadPiece();
+    if (plugged) {
+      entities.clearLead(plugged.entity);
+      entities.emitCable('unplug', plugged.entity, plugged.lead.socket, inventory.itemByUid(plugged.lead.itemUid)!);
+    }
     const carried = entities.carrying();
     if (!carried || (!carried.floorLocked && setCarriedDownBeside())) {
       return;
@@ -3806,6 +3799,14 @@ export const createSession = (options: SessionOptions) => {
       (options.refusal ?? options.notice)(`${job.label}: ${reason.toLowerCase()}`);
     }
   };
+  // Set once the power it measures with exists. After the player's movement, before a queued plug can complete.
+  let cableSpans: (() => void) | undefined;
+  sim.scheduler.register({
+    id: 'cable-spans',
+    enabled: () => !sim.dead,
+    rate: PHYSICS_RATE,
+    tick: () => cableSpans?.(),
+  });
   sim.scheduler.register({ id: 'handling', enabled: () => !sim.dead, rate: HANDLING_RATE, tick: tickHandling });
 
   sim.scheduler.register({
@@ -4021,6 +4022,26 @@ export const createSession = (options: SessionOptions) => {
   const throwSwitch = (site: SitePower, control: PowerControl, enabled: boolean): void => {
     site.network.setEnabled(simTimestamp(sim.time), control.id, enabled);
   };
+  const cables = createCableJobs({
+    inventory,
+    power,
+    blockSize: s,
+    feet: () => body.pos,
+    handRefusal: (hand) => sim.body.actionRefusal ?? ladderHold.refusal(hand),
+    playOwnSound: (event) => playPlayerSound(event),
+    playWorldSound: (event, pos) => playNoisyWorldSound(event, pos),
+    setSwitch: (control, enabled) => throwSwitch(power!, control, enabled),
+  });
+  const bindCables = () => cables.bind(queue);
+  bindCables();
+  cableSpans = createCableSpans({
+    power,
+    mover: () => {
+      const mover = furnitureMover();
+      return { ...mover, terrainSolid: (x, y, z) => !options.ready(x, z) || mover.terrainSolid(x, y, z) };
+    },
+    anchor: () => cables.anchor(),
+  });
   const lampReach = new LampReachCache(
     { world, entities, occluders: vehicleLight, isSightBlocking: isOpaque },
     isLightBlocking,
@@ -4171,6 +4192,7 @@ export const createSession = (options: SessionOptions) => {
       bindWorldActions();
       bindForcing();
       bindCutting();
+      bindCables();
       crafting = new CraftCommands({ inventory, character, sim, queue, reach });
       applyPersonalStartState(inventory, start, { character, body: sim.body, calendar: sim.calendar, debugStartKit });
       aim = makeAim();
@@ -4205,22 +4227,9 @@ export const createSession = (options: SessionOptions) => {
       throwSwitch(power, control, enabled);
       return undefined;
     },
-    /**
-     * Pays a cable out from a piece, connects the one being paid out at another, or takes one up at either end; each
-     * at a piece the player reaches, so connecting needs both. A cable taken up goes to the first pocket with room,
-     * else a free hand.
-     */
-    cableControl: (operation: CableOperation): string | undefined => {
-      const entity = entities.byUid(operation.entityUid);
-      if (!(entity && power && inventory.canReachEntity(entity))) {
-        return coreMessage(registry, 'tooFar');
-      }
-      const refusal = entities.useRefusal(entity) ?? sim.body.actionRefusal;
-      if (refusal) {
-        return refusal;
-      }
-      return workCable(power, inventory, entity, operation);
-    },
+    /** Queues the unplug a plug's ring picked. */
+    cableControl: (operation: CableOperation): string | undefined => cables.unplug(operation),
+    cables,
     chargerControl: (uid: number, operation: 'start' | 'stop'): string | undefined => {
       const entity = entities.byUid(uid);
       const id = entity && power?.chargerId(entity);

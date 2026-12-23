@@ -3,6 +3,7 @@
 import { actionText, fillText } from '../core/actionText.ts';
 import type { MeleeWeapon } from '../core/actorSystem.ts';
 import type { BlockEntity } from '../core/blockEntities.ts';
+import { cablePartsOf } from '../core/cableState.ts';
 import { claimed } from '../core/capabilities.ts';
 import { dominantSide, offSide } from '../core/character.ts';
 import type { Registry } from '../core/content.ts';
@@ -105,6 +106,7 @@ export function createHandUse(deps: HandUseDeps): HandUse {
     return pickInteractionTarget({
       inventory: deps.inventory(),
       entities: session.entities,
+      cableParts: cablePartsOf(deps.inventory(), s),
       origin,
       direction,
       maxDistance,
@@ -129,11 +131,12 @@ export function createHandUse(deps: HandUseDeps): HandUse {
     });
   };
   /** The furniture in the crosshair from the session's eye, if the pick found furniture. */
-  const lookedAt = (): BlockEntity | undefined => {
+  const lookedAtPart = () => {
     const session = deps.session();
     const target = interactionTargetAt(session.playerEye(), session.playerLookDirection());
-    return target?.kind === 'furniture' ? target.entity : undefined;
+    return target?.kind === 'furniture' ? target : undefined;
   };
+  const lookedAt = (): BlockEntity | undefined => lookedAtPart()?.entity;
 
   // ---- doors ----
 
@@ -162,6 +165,22 @@ export function createHandUse(deps: HandUseDeps): HandUse {
   const activateBar = () => {
     const entity = lookedAt();
     const reason = entity && deps.session().entities.defOf(entity).door ? deps.enqueueDoorBar(entity, true) : undefined;
+    if (reason) {
+      showRefusal(reason, deps.sim().time);
+    }
+  };
+
+  // ---- cable and remote ----
+
+  const activateCable = (hand: HandSide, item: Item) => {
+    const target = lookedAtPart();
+    const reason = target && deps.session().cables.pressCable(hand, item, target.entity, target.part);
+    if (reason) {
+      showRefusal(reason, deps.sim().time);
+    }
+  };
+  const activateRemote = (hand: HandSide, item: Item) => {
+    const reason = deps.session().cables.pressRemote(hand, item, lookedAt());
     if (reason) {
       showRefusal(reason, deps.sim().time);
     }
@@ -390,6 +409,12 @@ export function createHandUse(deps: HandUseDeps): HandUse {
         startPrimaryMelee(action);
         return;
       case 'noop':
+        return;
+      case 'cable':
+        activateCable(action.hand, action.item);
+        return;
+      case 'remote':
+        activateRemote(action.hand, action.item);
         return;
       case 'key':
         activateKey(action.item);

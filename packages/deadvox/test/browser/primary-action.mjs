@@ -128,6 +128,9 @@ const vehicleServiceMod = houseNoonKitMod('vehicle-service', [
   { id: 'service_tool', item: 'wrench', destination: { kind: 'hand', role: 'dominant' } },
   { id: 'service_jack', item: 'scissor_jack', destination: { kind: 'hand', role: 'off' } },
 ]);
+const plugRingMod = houseNoonKitMod('plug-ring', [
+  { id: 'coil', item: 'power_cable', destination: { kind: 'hand', role: 'dominant' } },
+]);
 // A cell light offers a choice, so its battery comes out only through the ring.
 const forwardButtonMod = houseNoonKitMod('forward-button', [
   { id: 'torch', item: 'flashlight', destination: { kind: 'hand', role: 'dominant' } },
@@ -1978,6 +1981,157 @@ const verifyGroundPickup = async (browserInstance, port, renderOverride) => {
         .actions.filter(({ payload }) => payload?.kind === 'furniture.lift' && payload.entityUid === uid).length;
     }, smallUid);
     assert.equal(singleLifts, 1, 'one hold dispatches the sole furniture action once');
+    assert.deepEqual(pageErrors, []);
+  } finally {
+    await page.close();
+  }
+};
+
+/**
+ * Turns the player's look onto a placed floodlight's socket, or onto its lamp head. The eye moves as the head tips, so
+ * the aim is taken again from where it comes to rest.
+ * @param {Page} page
+ * @param {{ uid: number, part: 'socket' | 'body' }} aim
+ */
+const aimAtFloodlight = async (page, aim) => {
+  await page.waitForFunction(() => !globalThis.primaryActionTest.queue.busy);
+  await page.evaluate(async ({ uid, part }) => {
+    const r = globalThis.primaryActionTest;
+    const piece = r.inventory.entities.byUid(uid);
+    const point =
+      piece &&
+      (part === 'socket'
+        ? r.inventory.entities.socketPoint(piece, 0)
+        : // The lamp head, the one solid stretch of a floodlight's casing above its stand.
+          [piece.pos[0] + 1, piece.pos[1] + 3.1, piece.pos[2] + 1]);
+    if (!point) {
+      throw new Error('The floodlight fixture is gone');
+    }
+    const [x = 0, y = 0, z = 0] = point;
+    for (let settle = 0; settle < 30; settle++) {
+      const eye = r.session.playerEye();
+      const dx = x - eye[0];
+      const dy = y - eye[1];
+      const dz = z - eye[2];
+      r.input.controls.yaw = Math.atan2(-dx, -dz);
+      r.input.controls.pitch = Math.atan2(dy, Math.hypot(dx, dz));
+      await new Promise((frame) => requestAnimationFrame(frame));
+    }
+  }, aim);
+};
+
+/** @param {Page} page */
+const ringEntries = (page) =>
+  page
+    .locator('#action-radial .radial-entry')
+    .evaluateAll((entries) => entries.map((entry) => entry.getAttribute('data-action')));
+
+/**
+ * A plug is a part of its own on a piece: a hold of F on it opens the ring that unplugs it, while a tap on it and a
+ * hold on the piece's casing do what they do without a plug.
+ * @type {StageCase}
+ */
+const verifyPlugRing = async (browserInstance, port, renderOverride) => {
+  const { page, pageErrors } = await openStagePage(browserInstance, flowViewport);
+  try {
+    await loadStartScreen(page, primaryActionUrl(port, renderOverride, plugRingMod, { seed: 73, radius: 32 }));
+    await enterLoadedWorld(page);
+    const uid = await page.evaluate(() => {
+      const r = globalThis.primaryActionTest;
+      const def = r.inventory.registry.furniture.get('floodlight');
+      if (!def) {
+        throw new Error('The floodlight furniture is missing');
+      }
+      const floor = r.feet();
+      // Ahead to the north and turned about, so its sockets face the player.
+      for (const away of [3, 4, 5]) {
+        const piece = r.inventory.furnish({
+          type: def.id,
+          pos: [floor[0], floor[1], floor[2] - away],
+          size: def.size,
+          facing: 's',
+        });
+        if (piece) {
+          return piece.uid;
+        }
+      }
+      throw new Error('Could not place the floodlight for the plug ring');
+    });
+    const taps = () =>
+      page.evaluate(
+        (pieceUid) =>
+          (globalThis.primaryActionTest.inputRecorder?.copyInputs().actions ?? []).flatMap(({ payload }) =>
+            payload !== undefined && 'entityUid' in payload && payload.entityUid === pieceUid ? [payload] : [],
+          ),
+        uid,
+      );
+    /** Taps F and returns what it recorded on the floodlight. */
+    const tapRecords = async () => {
+      const before = (await taps()).length;
+      await tapAction(page, 'world.interact');
+      await page.waitForFunction(
+        ({ pieceUid, count }) =>
+          (globalThis.primaryActionTest.inputRecorder?.copyInputs().actions ?? []).filter(
+            ({ payload }) => payload !== undefined && 'entityUid' in payload && payload.entityUid === pieceUid,
+          ).length > count,
+        { pieceUid: uid, count: before },
+      );
+      return (await taps()).slice(before);
+    };
+    /** Holds F until its ring opens, then releases with nothing chosen, and returns what the ring offered. */
+    const offered = async () => {
+      const release = await holdAction(page, 'world.interact');
+      try {
+        await waitForActionRing(page);
+        return await ringEntries(page);
+      } finally {
+        await release();
+        await waitForActionRing(page, false);
+      }
+    };
+
+    await aimAtFloodlight(page, { uid, part: 'body' });
+    const bareRing = await offered();
+    /** The parts of cables drawn in the next frame, in order. */
+    const drawnCables = () =>
+      page.evaluate(async () => {
+        await new Promise((frame) => requestAnimationFrame(() => requestAnimationFrame(frame)));
+        const { children } = globalThis.primaryActionTest.view.cables.group;
+        return children.flatMap(({ visible, name }) => (visible ? [name] : [])).sort();
+      });
+    assert.deepEqual(await drawnCables(), []);
+
+    await aimAtFloodlight(page, { uid, part: 'socket' });
+    await page.mouse.down();
+    try {
+      await page.waitForFunction(() => globalThis.primaryActionTest.inventory.entities.leadPiece() !== undefined);
+    } finally {
+      await page.mouse.up();
+    }
+    assert.deepEqual(await drawnCables(), ['cable-line', 'cable-plug'], 'a lead runs from its plug to the hand');
+
+    await aimAtFloodlight(page, { uid, part: 'body' });
+    const bodyTap = await tapRecords();
+    assert.deepEqual(await offered(), bareRing, "a hold on the casing opens the piece's own ring");
+
+    await aimAtFloodlight(page, { uid, part: 'socket' });
+    // The tap throws the piece's switch, so only what it asks for differs between the two taps.
+    const kinds = (/** @type {{ kind: string }[]} */ records) => records.map(({ kind }) => kind);
+    assert.deepEqual(kinds(await tapRecords()), kinds(bodyTap), "a tap on a plug is the piece's tap");
+    assert.deepEqual(await offered(), ['unplug'], 'a hold on a plug offers only to unplug it');
+    assert.ok(
+      await page.evaluate(() => globalThis.primaryActionTest.inventory.entities.leadPiece()),
+      'releasing with nothing chosen leaves the plug in',
+    );
+    const release = await holdAction(page, 'world.interact');
+    try {
+      await waitForActionRing(page);
+      await stepActionMenuTo(page, 'unplug', () => page.mouse.wheel(0, 100));
+    } finally {
+      await release();
+    }
+    await page.waitForFunction(() => globalThis.primaryActionTest.inventory.entities.leadPiece() === undefined);
+    assert.deepEqual(await drawnCables(), [], 'an unplugged cable is drawn no more');
     assert.deepEqual(pageErrors, []);
   } finally {
     await page.close();
@@ -4951,6 +5105,7 @@ try {
     await page.close();
     // Keep door-input cases together so the motion/fire replay step has room.
     await timePhase('lift-bar-ring-case', () => verifyLiftBarRing(stageBrowser, port, renderOverride));
+    await timePhase('plug-ring-case', () => verifyPlugRing(stageBrowser, port, renderOverride));
     }
 
     // biome-ignore format: The interaction replay flow retains its established linear contract body.

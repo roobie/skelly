@@ -30,6 +30,7 @@ export class PlayerControls {
   private dominantUsePressed = false;
   private dominantUseDown = false;
   private offUsePressed = false;
+  private offUseDown = false;
   private stanceTogglePressed: StanceToggle | undefined;
   private readonly ports: PlayerControlPorts;
   constructor(ports: PlayerControlPorts) {
@@ -47,6 +48,7 @@ export class PlayerControls {
     this.dominantUseDown = false;
     this.dominantUsePressed = false;
     this.offUsePressed = false;
+    this.offUseDown = false;
     this.stanceTogglePressed = undefined;
   }
   pressRightMouse(): void {
@@ -111,6 +113,18 @@ export class PlayerControls {
       this.offUsePressed = true;
     }
   }
+  /** The off hand's use key went down; the router reports it from the command's phase, apart from the press. */
+  holdOffUse(): void {
+    if (this.ports.playing()) {
+      this.offUseDown = true;
+    }
+  }
+  releaseOffUse(): void {
+    this.offUseDown = false;
+  }
+  get offUseHeld(): boolean {
+    return this.offUseDown;
+  }
   get rightMouseActionHeld(): boolean {
     return this.rightMouseHeld && !this.rightMouseSuppressed;
   }
@@ -154,6 +168,7 @@ export class PlayerControls {
       useDominant: this.dominantUsePressed,
       useDominantHeld: this.dominantUseDown,
       useOff: this.offUsePressed,
+      useOffHeld: this.offUseDown,
     };
   }
   consumeDominantUse(): void {
