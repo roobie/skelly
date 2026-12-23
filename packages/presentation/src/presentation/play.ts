@@ -4127,7 +4127,8 @@ const startPlayWith = (
   const prepareStreaming = (now: RealTimestamp): void => {
     keyboardInput.reconcileFocus();
     // A new character's spot streams in before the character stands there.
-    const [x, , z] = reentry?.search.candidate ?? body.pos;
+    // A dead character still riding keeps the world streamed around it, so its vehicle can finish.
+    const [x, , z] = (session.seat.occupied ? undefined : reentry?.search.candidate) ?? body.pos;
     streamer.update(x, z, viewCentre(), detachedViewOf()?.meshShape);
     if (!worldLoading.ready && replayDriver && !replayDriver.initializeColumns()) {
       worldLoading.fail('Recorded terrain could not be initialized. Reload and choose another replay.');
@@ -4543,7 +4544,8 @@ const startPlayWith = (
 
   /** Tries the new character's spot each frame; admits the character once a body fits there. */
   const advanceReentry = (): void => {
-    if (!reentry) {
+    // The search waits until the dead character's vehicle has come to rest and its seat has ended.
+    if (!reentry || session.seat.occupied) {
       return;
     }
     const { baseline, search, handedness } = reentry;

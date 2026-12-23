@@ -547,6 +547,7 @@
         "wokenBy": "I wake up: {reason}",
         "workHand": "It stays in my working hand",
         "workNeedsBothHands": "I need both hands for this",
+        "workUnfinished": "There's unfinished work on it",
         "workstationNotInReach": "Required workstation not in reach",
         "wrongBattery": "It doesn't take that battery",
         "wrongConsumable": "It doesn't take the {item}",

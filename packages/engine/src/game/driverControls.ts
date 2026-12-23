@@ -1,7 +1,7 @@
 import { approach } from '../core/actorMotion.ts';
-import type { DriveInput } from '../core/vehicleDriveInput.ts';
+import type { DriveControlsState, DriveInput } from '../core/vehicleDriveInput.ts';
 import { NEUTRAL_GEAR, REVERSE_GEAR } from '../core/vehicleDriveline.ts';
-import { STEP_SECONDS, ThrottlePedal, type ThrottlePedalState } from './throttlePedal.ts';
+import { STEP_SECONDS, ThrottlePedal } from './throttlePedal.ts';
 
 /** The drive keys held on one physics step. */
 export interface DriveKeys {
@@ -19,17 +19,6 @@ export const DRIVE_KEYS = {
   right: 'drive.steer-right',
   starter: 'drive.starter',
 } as const satisfies Record<keyof DriveKeys, string>;
-
-/** The whole of `DriveControls`' state between two steps, as plain data: what a save holds of them. */
-export interface DriveControlsState {
-  readonly steer: number;
-  /** A gear asked for and not yet passed to a step. */
-  readonly asked?: number;
-  readonly rangeAsked: boolean;
-  readonly handbrake: boolean;
-  readonly raiseArmed: boolean;
-  readonly pedal: ThrottlePedalState;
-}
 
 const HANDBRAKE_ACTION = 'drive.handbrake';
 const THROTTLE_UP_ACTION = 'drive.throttle-up';
@@ -88,6 +77,11 @@ export class DriveControls {
       raiseArmed,
       pedal: this.pedal.state(),
     };
+  }
+
+  /** Puts the lever where a build's was left, as a driver taking its wheel finds it. */
+  setHandbrake(on: boolean): void {
+    this.handbrake = on;
   }
 
   get throttleSettingPercent(): number {

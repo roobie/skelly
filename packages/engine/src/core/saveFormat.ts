@@ -147,6 +147,7 @@ interface WirePayload {
     name?: string;
     options: SaveWorldIdentity;
     power?: SaveSnapshot['world']['power'];
+    vehicleMotion?: SaveSnapshot['world']['vehicleMotion'];
     regions: Record<string, Region>;
     actorSystem: {
       nextEntityId: number;
@@ -199,7 +200,7 @@ interface Envelope {
 }
 
 const MAGIC = 'SKELLY_SAVE';
-export const SAVE_SCHEMA_VERSION = 101;
+export const SAVE_SCHEMA_VERSION = 102;
 export const DEFAULT_MAX_PAYLOAD_BYTES = 50 * 1024 * 1024;
 const ID = /^[a-z0-9_]+$/;
 const HASH = /^[0-9a-f]{64}$/;
@@ -744,6 +745,77 @@ const vehiclePlacementFields = {
   // A reference to the part-provided site, never the text it resolves to, so a reworded pack relabels the save.
   site: opt(obj({ provider: str({ id: true }), key: str({ id: true }), position: opt(str({ id: true })) })),
 };
+const powertrainSchema = obj({
+  running: bool,
+  starterHeld: opt(nonNegative),
+  gear: safeInt,
+  low: bool,
+  shifting: finite,
+  slipLeft: finite,
+  pullingAway: bool,
+  engagement: finite,
+});
+const signedUnit = num({ min: -1, max: 1 });
+const unit = num({ min: 0, max: 1 });
+const driveInputSchema = obj({
+  throttle: unit,
+  brake: unit,
+  steer: signedUnit,
+  handbrake: bool,
+  shift: opt(safeInt),
+  changeRange: opt(enumeration([true])),
+  starter: bool,
+});
+const driverSchema = obj({
+  controls: obj({
+    steer: signedUnit,
+    asked: opt(safeInt),
+    rangeAsked: bool,
+    handbrake: bool,
+    raiseArmed: bool,
+    pedal: obj({
+      percent: num({ integer: true, min: 0, max: 100 }),
+      applied: unit,
+      full: bool,
+      presses: nonNegativeInt,
+      sinceLastPress: opt(nonNegativeInt),
+    }),
+  }),
+  atWheel: opt(positiveInt),
+  pending: opt(driveInputSchema),
+});
+const xyz = { x: finite, y: finite, z: finite };
+const bodyPoseSchema = obj({ position: obj(xyz), rotation: obj({ ...xyz, w: finite }) });
+const vehicleMotionSchema = obj({
+  vehicleId: positiveInt,
+  contactModel: str({ nonEmpty: true }),
+  // The port reads its own state and refuses what it cannot.
+  port: anyJson,
+  pose: bodyPoseSchema,
+  velocity: obj(xyz),
+  rest: opt(obj({ at: bodyPoseSchema, steps: nonNegativeInt })),
+  lastHeldUp: bodyPoseSchema,
+  deadSteps: nonNegativeInt,
+});
+/** How far a saved quaternion may be from one of unit length, as composing rotations rounds it. */
+const UNIT_TOLERANCE = 1e-6;
+
+/** The motion record must name the moving build its occupant sits in, at poses whose turns are turns. */
+const assertVehicleMotion = ({ world: { vehicleMotion }, character }: SaveSnapshot): void => {
+  if (!vehicleMotion) {
+    return;
+  }
+  const { pose, lastHeldUp, rest, vehicleId } = vehicleMotion;
+  for (const { rotation: q } of [pose, lastHeldUp, ...(rest ? [rest.at] : [])]) {
+    if (Math.abs(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w - 1) > UNIT_TOLERANCE) {
+      throw new Error('Invalid moving vehicle rotation');
+    }
+  }
+  if (character.player.seat?.vehicleId !== vehicleId) {
+    throw new Error('Nobody sits in the moving vehicle');
+  }
+};
+
 const vehicleSchema = obj({
   blueprint: opt(str({ id: true })),
   placementKey: str({ nonEmpty: true }),
@@ -755,8 +827,9 @@ const vehicleSchema = obj({
       translation: tuple(finite, finite, finite),
     }),
   ),
-  // In the schema only so that `assertSavedVehicleState` can refuse it by name.
+  // `assertSavedVehicleState` admits it only on the build the motion record names.
   moving: opt(enumeration([true])),
+  driven: opt(obj({ handbrake: bool, powertrain: opt(lazy(() => powertrainSchema)) })),
   factory: opt(
     obj({
       firstUid: positiveInt,
@@ -1001,6 +1074,7 @@ const playerState = obj({
   ladder: nullable(union(obj({ on: enumeration([true]) }), obj({ on: enumeration([false]), grabbedUid: positiveInt }))),
   // The build and seat fitting the player sits in; see `src/core/vehicleSeat.ts`, `VehicleSeat`.
   seat: nullable(obj({ vehicleId: positiveInt, fittingId: str({ id: true }) })),
+  driver: opt(driverSchema),
 });
 const meleeAction = nullable(
   obj({
@@ -1174,6 +1248,7 @@ const wirePayloadSchema = obj({
     name: opt(str()),
     options: worldIdentitySchema,
     power: opt(powerState),
+    vehicleMotion: opt(vehicleMotionSchema),
     regions: record(
       obj({
         chunks: arr(
@@ -1666,6 +1741,7 @@ function makeWirePayload(snapshot: SaveSnapshot, worldOptions: SaveWorldOptions,
       id: snapshot.world.id,
       ...(snapshot.world.name === undefined ? {} : { name: snapshot.world.name }),
       ...(snapshot.world.power ? { power: structuredClone(snapshot.world.power) } : {}),
+      ...(snapshot.world.vehicleMotion ? { vehicleMotion: structuredClone(snapshot.world.vehicleMotion) } : {}),
       options: {
         ...worldOptions,
         seed: snapshot.character.simulation.seed,
@@ -1763,6 +1839,7 @@ function restoreWirePayload(wire: WirePayload): SaveSnapshot {
       id: wire.world.id,
       ...(wire.world.name === undefined ? {} : { name: wire.world.name }),
       ...(wire.world.power ? { power: structuredClone(wire.world.power) } : {}),
+      ...(wire.world.vehicleMotion ? { vehicleMotion: structuredClone(wire.world.vehicleMotion) } : {}),
       columns,
       vehicles: {
         nextId: wire.world.vehiclesNextId,
@@ -2030,7 +2107,8 @@ function validateWire(wire: WirePayload, lookup?: SaveContentLookup): SaveSnapsh
   for (const { actor: savedActor } of snapshot.world.actors.actors) {
     assertMemberKeys(savedActor.attributeMembers, Object.keys(savedActor.attributes), 'actor attributes');
   }
-  assertSavedVehicleState(snapshot.world.vehicles);
+  assertSavedVehicleState(snapshot.world.vehicles, snapshot.world.vehicleMotion?.vehicleId);
+  assertVehicleMotion(snapshot);
   validateSavedColumns(snapshot.world.columns);
   assertAimState(snapshot.character.aim);
   assertAimWobbleNoiseState(snapshot.character.aim.wobbleNoise);
@@ -2499,6 +2577,7 @@ function assertSnapshot(snapshot: SaveSnapshot): void {
         name: opt(str()),
         vehicles: vehiclesStateSchema,
         power: opt(powerState),
+        vehicleMotion: opt(vehicleMotionSchema),
         columns: arr(
           obj({
             cx: safeInt,
@@ -2570,7 +2649,8 @@ function assertSnapshot(snapshot: SaveSnapshot): void {
       }
     }
   }
-  assertSavedVehicleState(snapshot.world.vehicles);
+  assertSavedVehicleState(snapshot.world.vehicles, snapshot.world.vehicleMotion?.vehicleId);
+  assertVehicleMotion(snapshot);
   collectItemIds(savedForest(snapshot), snapshot.character.inventory.nextItemUid);
   const blockEntities = snapshot.character.inventory.entities;
   if (blockEntities.nextUid <= Math.max(0, ...blockEntities.entities.map(({ uid }) => uid))) {

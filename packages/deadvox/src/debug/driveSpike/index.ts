@@ -376,8 +376,6 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       rest.keep(keptAt);
     }
     carry(spike, car);
-    // The car was put down, not driven here.
-    hooks.seat.forgetTravel();
     trail.clear();
     controls.reset();
     camera.snap();

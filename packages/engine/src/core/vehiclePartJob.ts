@@ -29,7 +29,7 @@ const vehicleRefusal = (
   }
   // One job per vehicle: before Start none, and once begun its own.
   if (vehicle.work !== work) {
-    return coreMessage(registry, 'inWork');
+    return coreMessage(registry, 'workUnfinished');
   }
   return inventory.canReachVehicle(site.vehicleId) ? undefined : coreMessage(registry, 'tooFar');
 };
