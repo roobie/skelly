@@ -117,8 +117,8 @@ const fixtureMount = { id: 'fixture_hub', name: 'fixture hub', capability: 'whee
 
 /** Two wheels of one mount: the second takes the room of `box`, and may grip as it likes. */
 const wheelPair = (box: { min: number[]; max: number[] }, grip = tyre) => {
-  const wheel = (id: string, model: object, its: object) =>
-    modPart(id, ['wheel'], model, { mount: fixtureMount.id, tyre: its });
+  const wheel = (id: string, shape: object, its: object) =>
+    modPart(id, ['wheel'], shape, { mount: fixtureMount.id, tyre: its });
   const first = wheel('fixture_cell', hubModel('fixture_cell'), tyre);
   const model = hubModel('fixture_wheel');
   const second = wheel('fixture_wheel', { ...model, parts: { body: { ...model.parts.body, collision: [box] } } }, grip);
@@ -270,7 +270,10 @@ describe('vehicle export contract', () => {
     ],
     [
       'a part without the capability its mount takes',
-      { vehicleMounts: [fixtureMount], ...modPart('fixture_cell', ['structure'], undefined, { mount: fixtureMount.id }) },
+      {
+        vehicleMounts: [fixtureMount],
+        ...modPart('fixture_cell', ['structure'], undefined, { mount: fixtureMount.id }),
+      },
       '.vehicle.capabilities',
     ],
     [
