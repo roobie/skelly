@@ -433,7 +433,10 @@ test can script what the car does (`packages/engine/src/core/vehicleMotionPort.t
   then slows the game rather than changing where the car goes (`packages/engine/src/game/session.ts`,
   `advanceOnPublishedGround`).
 - **It does not change.** Its doors, parts and slotted kit are its shape and its weight, so changing them waits for rest,
-  and so does pouring, taking or using up anything in that kit. The world around it may change, and what it held up as it stood falls when it leaves.
+  and so does pouring, taking or using up anything in that kit. A light burning liquid fuel in a slot is the exception
+  and goes on using it, which is accepted because a start reads the shape and weight once, and the fuel one drive burns
+  weighs too little to change how the car goes. The world around it may change, and what it held up as it stood falls
+  when it leaves.
 - **It always parks.** A dead driver's car gets a bounded time to come to rest, then parks, falling back to the last pose
   something held it up, so no save carries an endless fall and a new character's arrival is not put off for good. A
   living driver has no limit (`packages/engine/src/game/vehicleMotion.ts`, `DEAD_DRIVER_SIM_SECONDS`).

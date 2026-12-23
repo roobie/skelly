@@ -7,7 +7,7 @@ import type { MotionStep, VehicleEnvelope } from '@skelly/engine/vehicles';
 import { Quaternion, Vector3 } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { STEP_SECONDS } from '../src/vehicleMotion/contactModel.ts';
-import { driveSpikeRegistry, type ParkedCar, parkedCars } from './driveSpikeSupport.ts';
+import { driveSpikeRegistry, GROUND_BLOCK, HARD, type ParkedCar, parkedCars, sourceOf } from './driveSpikeSupport.ts';
 import { sweepGroup } from './sweeps.ts';
 import {
   againstWall,
@@ -18,6 +18,7 @@ import {
   loadSolver,
   movedSpeed,
   throwAt,
+  WALL,
   WALL_FACE,
   walled,
   worldPoints,
@@ -67,6 +68,29 @@ const easedOut = (car: ParkedCar) => {
 };
 
 describe('an overlapped car', () => {
+  it('is eased out of a wall built into it while it moves', () => {
+    const car = shapes()[0]!;
+    let built = false;
+    const source = sourceOf((x) => (built && x >= WALL ? GROUND_BLOCK + 12 : GROUND_BLOCK), HARD);
+    const pose = againstWall(registry, car, { axis: 'x', overlap: 0.3 });
+    const driven = driveCar(car, source, { registry, pose });
+    let last = driven.run(Math.round(2 / STEP_SECONDS), { brake: 1 });
+
+    built = true;
+    source.fire({ min: [WALL, 0, -100], max: [WALL + 100, GROUND_BLOCK + 13, 100] });
+    let peak = 0;
+    for (let tick = 0; tick < 5 / STEP_SECONDS; tick++) {
+      const next = driven.step({ brake: 1 });
+      peak = Math.max(peak, movedSpeed(last.pose, next.pose));
+      last = next;
+    }
+
+    expect(peak).toBeGreaterThan(0);
+    expect(peak).toBeLessThanOrEqual(0.5);
+    expect(furthest(driven, last.pose, 'x') - WALL_FACE).toBeLessThan(0.01);
+    driven.port.release();
+  });
+
   it('is never moved faster than half a metre a second, and comes out on its own side', () => {
     for (const car of shapes()) {
       const { peak, past, moved } = easedOut(car);
