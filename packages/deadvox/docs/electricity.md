@@ -183,8 +183,9 @@ player's choice; an empty one refuses to be switched on. See `packages/engine/sr
 their switch belongs on the opened inventory surface so power control cannot make their contents inaccessible.
 
 The switch shows intent, not supply. A consumer needs one status from the grid's own admission decision so a shed
-load cannot look like a blackout. A charger uses that status even without a job: moving it stops the job, but the
-player still needs to know when the new spot lacks wiring. Switching it off instead pauses the job, so remaining
+load cannot look like a blackout. An idle appliance reads idle only where asking would get it served, so a dead or
+full grid shows before the player commits work to it. A charger uses that status even without a job: moving it stops
+the job, but the player still needs to know when the new spot lacks wiring. Switching it off instead pauses the job, so remaining
 work and Stop belong to the job rather than to the supply. See `packages/engine/src/core/sitePower.ts`,
 `SitePower.control`, `packages/presentation/src/ui/powerControlPanel.ts`, `powerControlPanel`, and
 `packages/presentation/src/ui/chargerPanel.ts`, `chargerPanel`.

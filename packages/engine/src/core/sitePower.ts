@@ -273,8 +273,8 @@ const chainGrid = (grid: readonly Wired[], wires: PowerLink[]): void => {
 
 /**
  * What a consumer receives, or why it receives nothing: switched off, standing where no wiring or live cable reaches it,
- * on but asking for nothing (a charger without a job), shed by a grid whose sources cannot carry its load, or a grid
- * with nothing to give.
+ * on and asking for nothing (a charger without a job) where it would be served if it asked, too much for a grid whose
+ * sources cannot carry its load, or a grid with nothing to give.
  */
 export type ConsumerSupply = 'powered' | 'off' | 'unwired' | 'idle' | 'overloaded' | 'noSupply';
 
@@ -827,7 +827,7 @@ export class SitePower {
     if (!(this.wired.has(id) && this.available(id))) {
       return 'unwired';
     }
-    if (!this.network.requests(id)) {
+    if (!this.network.requests(id) && this.network.wouldServe(id)) {
       return 'idle';
     }
     return nothingToGive(this.network.load(id)) ? 'noSupply' : 'overloaded';
