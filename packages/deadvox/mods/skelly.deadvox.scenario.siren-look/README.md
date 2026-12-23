@@ -1,13 +1,15 @@
 ---
 read_if:
   - you're checking the siren's sound, power cuts or remote control by eye and ear
+  - you're checking how a group attacks the siren and is drawn by it again
   - you're changing the siren look's hearing geometry
 ---
 
 # Siren look
 
 Start with `/?start-mod=skelly.deadvox.scenario.siren-look#{debug:true,save:true}`. The group ignores sight and footsteps
-so the trip home doesn't spoil the check. The solar panel supplies power without competing for attention.
+so the trip home doesn't spoil the check, and a jump here is a breath nobody hears. The solar panel supplies power
+without competing for attention.
 
 You start beside the silent red siren and its switch box. The short cable is in your right hand, the long one in your
 left, and the remote is in your jeans. Tap **F** to change a switch; hold a hand's use key to plug its cable in. The
@@ -25,11 +27,18 @@ another browser tab for a moment (hiding the page saves), come back, reload and 
   the cable tighten behind you. On the way, save and continue: the cable is still in the box and in your hand.
 - Hold use at **the breaker**, not the panel. Turn back to watch the siren and the group around it.
 - Press the remote. The lamp flares: listen for a continuous wail and watch the group approach the siren, not the
-  breaker. Leave it on to see the group lose interest after it reaches the sound.
-- Cut power with a tap on the breaker. The sound stops but the siren stays switched on. Press the remote twice: the box
-  goes off and on in silence. Close the breaker to hear the siren again. A brief interruption shouldn't renew interest.
-- Save and continue to check that the laid cables, the switches and the pairing persist. Press the remote again: the
-  siren falls silent, though a group already on its way can still investigate its last target.
+  breaker. Those that get to it strike it and the rest crowd round.
+- While they strike, press the remote twice, as fast as you like: the siren stops and starts again, and they go back to
+  it. Press it once: the siren falls silent, they stop striking and stray. Press it again to draw them back.
+- Cut power with a tap on the breaker. The sound stops but the siren stays switched on. Close the breaker to hear it
+  again, and watch the group come back.
+- Save and continue while they strike: they carry on, and the laid cables, the switches and the pairing persist. Press
+  the remote to silence the siren before it breaks.
+- Press the remote once more and watch from a distance until the group has broken the siren: the wail stops, and the
+  cable that was plugged into it comes loose.
+
+The cable checks below don't need the siren.
+
 - Aim at the plug in the breaker, hold **F**, pull to Unplug and let go: the coil comes back to your left hand. Step to
   your right, past the breaker, and walk on until the plug pulls out of the box. Hear the snap and watch the end drop.
 - Walk back, plug the long cable into the box, walk home and plug it into the breaker again.

@@ -18,6 +18,7 @@ import {
   type SitePower,
 } from '../core/sitePower.ts';
 import type { SoundId } from '../core/soundEvents.ts';
+import { handParam, releaseHeldJobs } from './heldJobs.ts';
 
 export const CABLE_PLUG = 'cable.plug';
 export const CABLE_UNPLUG = 'cable.unplug';
@@ -42,13 +43,6 @@ const numberParam = (params: JobParams, name: string): number => {
     throw new Error(`Invalid cable job ${name}`);
   }
   return value as number;
-};
-
-const handParam = (params: JobParams): HandSide => {
-  if (params.hand !== 'left' && params.hand !== 'right') {
-    throw new Error('Invalid cable job hand');
-  }
-  return params.hand;
 };
 
 /** The sound content gives a cable transition; a pairing is silent beyond the remote's own click. */
@@ -287,11 +281,7 @@ export const createCableJobs = ({
     remoteInRange: (remoteUid: number): boolean => power?.remoteTarget(remoteUid, anchor()) !== undefined,
     /** Drops each held job whose hand let go of its use, with nothing changed. */
     releaseUnheld: (held: (hand: HandSide) => boolean): void => {
-      for (const job of [...queue.jobs]) {
-        if (job.kind === 'action' && job.params.held === true && !held(handParam(job.params))) {
-          queue.cancelJob(job);
-        }
-      }
+      releaseHeldJobs(queue, [CABLE_PLUG, CABLE_UNPLUG, REMOTE_PAIR], held);
     },
   };
 };

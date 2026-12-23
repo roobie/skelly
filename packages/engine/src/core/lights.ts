@@ -88,6 +88,8 @@ export interface LightSenseSource {
   seenFrom: number;
   heightMetres: number;
   carried: boolean;
+  /** As `PoweredLight.start`. */
+  start?: number;
   /** The fixture's own body, whose cells never stop the sense ray to its emitter. */
   body?: { readonly min: Vec3; readonly max: Vec3 };
 }
@@ -200,6 +202,7 @@ export const fixedLightSenseSourceFor = (light: PoweredLight): LightSenseSource 
         seenFrom: light.seenFrom,
         heightMetres: 0,
         carried: false,
+        ...(light.start === undefined ? {} : { start: light.start }),
         ...(light.body ? { body: light.body } : {}),
       };
 

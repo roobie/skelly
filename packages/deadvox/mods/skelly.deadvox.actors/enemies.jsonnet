@@ -26,7 +26,6 @@ local agent = {
   hordeArrivalStallSimSeconds: 10,
   hordeArrivalProgressMetres: 0.5,
   hordeResistedBashHoldSimSeconds: 30,
-  hordeHabituationCoolOffSimSeconds: 300,
   speed: { backgroundStepMetres: 1 },
   idleSound: {
     intervalSimSeconds: { min: 60, max: 180 },

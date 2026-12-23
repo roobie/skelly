@@ -243,6 +243,7 @@ import {
   renderPlayHud,
 } from '../ui/playHud.ts';
 import { playReadout } from '../ui/playReadout.ts';
+import { pourHint } from '../ui/pourHint.ts';
 import { powerControlPanel } from '../ui/powerControlPanel.ts';
 import { primaryActionHint } from '../ui/primaryActionHint.ts';
 import { mountReading } from '../ui/reading.ts';
@@ -676,6 +677,7 @@ const elapsedForPresentation = (
 interface HandlingPresentationOptions {
   readonly job: Readonly<LongJob> | undefined;
   readonly queue: HandlingPresentationSource;
+  readonly pour?: HandlingPresentationSource['pour'];
   readonly inventory: Inventory;
   readonly simSeconds: number;
   readonly clock: ClockSettings;
@@ -690,6 +692,7 @@ const screenTextOf = (registry: Engine['registry']) => claimed(registry.ui, 'int
 const handlingPresentationFor = ({
   job,
   queue,
+  pour,
   inventory,
   simSeconds,
   clock,
@@ -707,6 +710,7 @@ const handlingPresentationFor = ({
   const { cancel } = actionText(inventory.registry).hints;
   const inactive = {
     ...queue,
+    pour,
     cancelLabel: queue.cancelLabel ?? fillHint(cancel, { key: keyCap(keys, 'handling.stop') }),
   };
   const craft = runningCraftPresentation(inventory, job, { simSeconds, clock, compressionActive });
@@ -1094,7 +1098,7 @@ const startPlayWith = (
   const tankPourSource = (): TankPourSource => ({
     inventory,
     clock: sim.clock,
-    pourRefusal: (sourceUid, receiverUid) => survival.pourRefusal(sourceUid, receiverUid),
+    pourRefusal: (sourceUid, receiverUid) => session.pours.vesselRefusal(sourceUid, receiverUid),
   });
   const aimedTankPours = ({
     vehicleId,
@@ -3612,7 +3616,7 @@ const startPlayWith = (
     }
     const use = html`${keyCap(inputBindings, 'world.interact')}: ${screenText.powerControl[control.enabled ? 'off' : 'on']} ${pieceName(entity)}`;
     if (control.refusal) {
-      return html`${use} — ${control.refusal.toLowerCase()}`;
+      return fillHint(screenText.interaction.blocked, { action: use, reason: control.refusal });
     }
     // A switched-on consumer that draws nothing says why, so it cannot look switched off.
     return control.enabled && control.supply && control.supply !== 'powered'
@@ -3659,12 +3663,12 @@ const startPlayWith = (
       item: inventory.name(item),
     });
   const furnitureHint = (target: Extract<InteractionTarget, { kind: 'furniture' }>): HintText => {
-    const cable = cableHint(
-      { cables: session.cables, inventory, text: screenText.interaction, keys: inputBindings },
-      target,
-      { name: () => pieceName(target.entity), switchHint: () => powerControlHint(target) },
-    );
-    return cable ?? powerControlHint(target) ?? furnitureInteractionHint(target.entity, target.part);
+    const sources = { inventory, text: screenText.interaction, keys: inputBindings };
+    const piece = { name: () => pieceName(target.entity), switchHint: () => powerControlHint(target) };
+    const held =
+      pourHint({ ...sources, pours: session.pours }, target, piece) ??
+      cableHint({ ...sources, cables: session.cables }, target, piece);
+    return held ?? powerControlHint(target) ?? furnitureInteractionHint(target.entity, target.part);
   };
   const interactionHintFor = (
     target: InteractionTarget | undefined,
@@ -4500,6 +4504,7 @@ const startPlayWith = (
     const currentPresentation = handlingPresentationFor({
       job: sim.actions.job,
       queue,
+      pour: queue.jobs[0] && session.pours.progress(queue.jobs[0]),
       inventory,
       simSeconds: sim.time,
       clock: sim.clock,

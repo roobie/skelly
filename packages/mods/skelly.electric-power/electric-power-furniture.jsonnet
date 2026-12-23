@@ -7,12 +7,14 @@ breach.breaking(shape.colliding({
     {
       id: 'fuel_generator', name: 'Generator', size: [2, 2, 2], color: '#79694b', material: 'steel',
       power: { device: 'fuel_generator', fuelLitres: 20, enabled: false,
+        filler: { position: [1.27, 1.85, 0.87], size: [0.26, 0.12, 0.26] },
         sockets: [socket.mount([x, 0.8, 0.12], '-z') for x in [0.65, 1.35]] },
       shape: [
         { position: [0, 0, 0.05], size: [2, 0.15, 1.9], color: '#3a3a36' },
         { position: [0.1, 0.15, 0.15], size: [1.8, 1.25, 1.7] },
         { position: [0.3, 0.45, 0.12], size: [1.4, 0.7, 0.03], color: '#5a4e38' },
         { position: [0.2, 1.4, 0.25], size: [1.6, 0.45, 1.5], color: '#8f3a2a' },
+        // The filler cap, inside its `filler` pick box.
         { position: [1.3, 1.85, 0.9], size: [0.2, 0.08, 0.2], color: '#1b1b1b' },
       ],
     },

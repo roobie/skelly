@@ -36,7 +36,6 @@
         "hordeArrivalProgressMetres": 0.5,
         "hordeArrivalRadiusMetres": 30,
         "hordeArrivalStallSimSeconds": 10,
-        "hordeHabituationCoolOffSimSeconds": 300,
         "hordeResistedBashHoldSimSeconds": 30,
         "hordeRiledNearMetres": 20,
         "hordeRiledSimSeconds": 180,

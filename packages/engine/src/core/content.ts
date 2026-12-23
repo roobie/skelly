@@ -1865,6 +1865,9 @@ const checkFurniturePower = (registry: Registry, furniture: FurnitureDef, report
   if (device?.kind === 'generator') {
     checkGeneratorStart(furniture.id, power, device, report);
   }
+  if (device && (device.kind === 'generator' && device.tank !== undefined) !== (power.filler !== undefined)) {
+    report('furniture', furniture.id, '.power.filler', 'a generator tank and a filler come together');
+  }
   if (power.light && device?.kind !== 'consumer') {
     report('furniture', furniture.id, '.power.light', 'a light must be a consumer');
   }

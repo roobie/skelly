@@ -20,7 +20,6 @@ local states = [
   { id: 'badly_damaged', name: 'Badly damaged running module', condition: 0.2 },
   { id: 'failed', name: 'Failed part', condition: 0.1, critical: true },
   { id: 'off', name: 'Switched off module', condition: 1, enabled: false },
-  { id: 'empty', name: 'Out of fuel module', condition: 1, device: 'instrument_fixture_generator', enabled: false },
   { id: 'ruined', name: 'Ruined housing', condition: 1 },
 ];
 local id(state) = 'instrument_fixture_' + state.id;
@@ -32,7 +31,6 @@ breach.breaking(policy.itemPack({
   ],
   powerDevices: [
     { id: 'instrument_fixture_source', kind: 'inexhaustible', priority: 0, outputWatts: 100 },
-    { id: 'instrument_fixture_generator', kind: 'generator', priority: 0, outputWatts: 100, burnLitresPerGameHour: 1 },
   ],
   partBlueprints: [
     {
@@ -53,7 +51,7 @@ breach.breaking(policy.itemPack({
       solidFill: furnitureShape.solidFill,
       power: {
         sockets: [socket.mount([1.88, 1, z], '+x') for z in [0.7, 1.3]],
-        device: if std.objectHas(state, 'device') then state.device else 'instrument_fixture_source',
+        device: 'instrument_fixture_source',
         fuelLitres: 0,
         enabled: if std.objectHas(state, 'enabled') then state.enabled else true,
         instruments: instrument,

@@ -86,7 +86,7 @@ const stage = (absent: string[] = [], blueprint = 'hatchback') => {
 /** The pours as the hold menu and an item's details ask for them, as well as a tank's site. */
 const poursFor = ({ inventory, session, sim }: Runtime, tank: Item) =>
   tankPourActions(
-    { inventory, clock: sim.clock, pourRefusal: (from, to) => session.survival.pourRefusal(from, to) },
+    { inventory, clock: sim.clock, pourRefusal: (from, to) => session.pours.vesselRefusal(from, to) },
     tank,
   );
 const listed = (runtime: Runtime, id: number) =>
