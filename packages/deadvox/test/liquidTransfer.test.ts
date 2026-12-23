@@ -1,4 +1,4 @@
-import { planLiquidReceive, planLiquidTransfer } from '@skelly/engine/internal/core/liquids.ts';
+import { planLiquidReceive } from '@skelly/engine/internal/core/liquids.ts';
 import type { LiquidContents } from '@skelly/engine/internal/core/schema.ts';
 import { assertSavedLiquidContents, Inventory, type Item, type ItemState } from '@skelly/engine/inventory';
 import { describe, expect, it } from 'vitest';
@@ -92,10 +92,10 @@ describe('any-liquid vessel', () => {
     expect(inventory.transferLiquid(oil.uid, can.uid).ok).toBe(true);
     expect(can.liquidContents).toEqual(filled(3));
     const water = admit(inventory, 'fixture_water_source');
-    expect(planLiquidTransfer(inventory.registry, water, can)).toEqual({ ok: false, reason: 'incompatible-liquid' });
+    expect(inventory.planLiquidTransfer(water.uid, can.uid)).toEqual({ ok: false, reason: 'incompatible-liquid' });
     expect(inventory.transferLiquid(can.uid, oil.uid).ok).toBe(true);
     expect(can.liquidContents).toEqual({ kind: 'empty' });
-    expect(planLiquidTransfer(inventory.registry, water, can)).toMatchObject({ ok: true });
+    expect(inventory.planLiquidTransfer(water.uid, can.uid)).toMatchObject({ ok: true });
   });
 
   it('restores saved contents of any loaded liquid and refuses one the stack does not load', () => {
@@ -158,9 +158,6 @@ describe('liquid transfer', () => {
     const original = structuredClone(balances(source, receiver));
     const { version } = inventory;
     expect(inventory.planLiquidTransfer(source.uid, receiver.uid, 4)).toMatchObject({ ok: true, volumeMicrolitres: 4 });
-    expect(planLiquidTransfer(inventory.registry, source, receiver, 4)).toEqual(
-      inventory.planLiquidTransfer(source.uid, receiver.uid, 4),
-    );
     expect(balances(source, receiver)).toEqual(original);
     expect(inventory.version).toBe(version);
     expect(inventory.transferLiquid(source.uid, receiver.uid, 4)).toMatchObject({ ok: true, volumeMicrolitres: 4 });

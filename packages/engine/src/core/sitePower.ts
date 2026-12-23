@@ -283,6 +283,8 @@ export interface PowerControl {
   readonly enabled: boolean;
   /** A consumer's actual supply; a source or switch has none. */
   readonly supply?: ConsumerSupply;
+  /** Why it cannot be switched on, in the character's words. */
+  readonly refusal?: string;
 }
 
 /**
@@ -788,7 +790,10 @@ export class SitePower {
       return undefined;
     }
     const { kind } = this.registry.powerDevices.get(this.registry.furniture.get(type)!.power!.device)!;
-    return kind === 'consumer' ? { id, enabled, supply: this.supply(id, enabled) } : { id, enabled };
+    if (kind === 'consumer') {
+      return { id, enabled, supply: this.supply(id, enabled) };
+    }
+    return this.network.isDry(id) ? { id, enabled, refusal: coreMessage(this.registry, 'noFuel') } : { id, enabled };
   }
 
   private supply(id: string, enabled: boolean): ConsumerSupply {

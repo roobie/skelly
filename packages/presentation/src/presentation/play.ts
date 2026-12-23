@@ -3596,6 +3596,9 @@ const startPlayWith = (
       );
     }
     const use = html`${keyCap(inputBindings, 'world.interact')}: ${screenText.powerControl[control.enabled ? 'off' : 'on']} ${pieceName(entity)}`;
+    if (control.refusal) {
+      return html`${use} — ${control.refusal.toLowerCase()}`;
+    }
     // A switched-on consumer that draws nothing says why, so it cannot look switched off.
     return control.enabled && control.supply && control.supply !== 'powered'
       ? html`${use} · ${screenText.consumerSupply[control.supply]}`

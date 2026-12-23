@@ -6,6 +6,7 @@ import { foodMillisecondsAt } from '@skelly/engine/internal/core/food.ts';
 import { savedItemTree } from '@skelly/engine/internal/core/itemTree.ts';
 import { IDENTITY_POSE } from '@skelly/engine/internal/core/vehiclePose.ts';
 import { replayStateFingerprint } from '@skelly/engine/internal/game/inputReplay.ts';
+import { registerLayoutVehicles } from '@skelly/engine/internal/game/layoutVehicles.ts';
 import { Inventory } from '@skelly/engine/inventory';
 import { decodeSave } from '@skelly/engine/save';
 import { SessionRestoreError } from '@skelly/engine/session';
@@ -284,6 +285,39 @@ describe('what a save holds of a vehicle', () => {
     expect(savedOf(runtime, car)).toHaveProperty('fittings');
     use(false);
     expect(savedOf(runtime, car)).not.toHaveProperty('fittings');
+  });
+
+  it('holds a car parked with a wheel gone short, and neither a load nor the world made again grows it back', async () => {
+    const runtime = build();
+    const layout = [
+      {
+        placementKey: 'proof.stripped',
+        blueprint: 'hatchback',
+        facing: 'n' as const,
+        position: [spawn[0] + 1, spawn[1], spawn[2] + 2].map((value) => value * scale.blockSize) as typeof spawn,
+        removed: ['front_wheel_near'],
+      },
+    ];
+    registerLayoutVehicles(runtime.inventory, layout, scale.blockSize);
+    const [stripped] = capture(runtime).world.vehicles.instances;
+    expect(stripped!.vehicle).not.toHaveProperty('fittings');
+
+    const kept = registry.vehicleBlueprints
+      .get('hatchback')!
+      .fittings.map((fitting) => fitting.id)
+      .filter((fittingId) => fittingId !== 'front_wheel_near');
+    const resumed = createRuntime(await load(capture(runtime)));
+    const restored = [...resumed.inventory.vehicles.records];
+    expect(restored).toHaveLength(1);
+    const [restoredId, restoredVehicle] = restored[0]!;
+    expect(restoredVehicle.fittings.map((fitting) => fitting.id).sort()).toEqual(kept.sort());
+
+    registerLayoutVehicles(resumed.inventory, layout, scale.blockSize);
+    const registered = [...resumed.inventory.vehicles.records];
+    expect(registered).toHaveLength(1);
+    expect(registered[0]![0]).toBe(restoredId);
+    expect(registered[0]![1]).toBe(restoredVehicle);
+    expect(savedOf(resumed, { id: restoredId, first: 0, next: 0 })).not.toHaveProperty('fittings');
   });
 
   /** The one parked car's factory inputs as a save holds them, for a case to spoil. */

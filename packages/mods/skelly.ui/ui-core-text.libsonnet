@@ -13,6 +13,7 @@
     trapShut: "It's shut on a leg",
     nothingToFit: "I'm not holding anything it fits",
     outOfFuel: "It's out of fuel",
+    noFuel: 'No fuel',
     consumableSpent: 'The {item} is spent',
     noConsumable: "There's no {item} in it",
     headlampOnHead: "I can't change its battery on my head",

@@ -21,6 +21,7 @@ export const CORE_MESSAGE_SLOTS = {
   trapShut: [],
   nothingToFit: [],
   outOfFuel: [],
+  noFuel: [],
   consumableSpent: ['item'],
   noConsumable: ['item'],
   headlampOnHead: [],

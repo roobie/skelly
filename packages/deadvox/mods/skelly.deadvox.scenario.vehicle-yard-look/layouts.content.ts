@@ -1,6 +1,6 @@
 // The vehicle yard look's fixture site: the classic 4×4 and the military cargo truck parked side by side in front of
 // the player, a second 4×4 standing open to show its seats, a saloon and an armoured carrier for walking up to their
-// slanted shapes, a hatchback beside the saloon to swap wheels with, and the military supply depot and vehicle shed
+// slanted shapes, a hatchback to give the saloon the wheel it lacks, and the military supply depot and vehicle shed
 // behind them, whose plans hold the cargo truck's wreck.
 import { sites } from '../skelly.deadvox.work-sites/military.ts';
 
@@ -25,9 +25,10 @@ const parked = (blueprint: string, key: string, z: number, open: string[] = []) 
   ...(open.length > 0 ? { open } : {}),
 });
 const sitesX = 20;
-// A wheel's condition is what tells which car it came from, so the donor's are far below the saloon's factory ones.
+// The donor's wheels read as used but sound: worth taking, and still not the saloon's factory ones by the dot beside
+// each.
 const donorWheelWear = Object.fromEntries(
-  ['front_wheel_near', 'front_wheel_far', 'rear_wheel_near', 'rear_wheel_far'].map((wheel) => [wheel, 0.75]),
+  ['front_wheel_near', 'front_wheel_far', 'rear_wheel_near', 'rear_wheel_far'].map((wheel) => [wheel, 0.35]),
 );
 
 export default {
@@ -92,7 +93,8 @@ export default {
           'tailgate_lower',
         ]),
         parked('military_cargo_truck', 'militaryCargoTruck', 4.5),
-        parked('saloon', 'saloon', -8.5),
+        // Short the front wheel on the hatchback's side.
+        { ...parked('saloon', 'saloon', -8.5), removed: ['front_wheel_far'] },
         { ...parked('hatchback', 'hatchback', -12.5), wear: donorWheelWear },
         parked('cv9040', 'cv9040', 10),
       ],

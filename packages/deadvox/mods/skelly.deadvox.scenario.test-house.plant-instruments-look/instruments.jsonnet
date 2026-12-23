@@ -20,7 +20,7 @@ local states = [
   { id: 'badly_damaged', name: 'Badly damaged running module', condition: 0.2 },
   { id: 'failed', name: 'Failed part', condition: 0.1, critical: true },
   { id: 'off', name: 'Switched off module', condition: 1, enabled: false },
-  { id: 'empty', name: 'Out of fuel module', condition: 1, device: 'instrument_fixture_generator' },
+  { id: 'empty', name: 'Out of fuel module', condition: 1, device: 'instrument_fixture_generator', enabled: false },
   { id: 'ruined', name: 'Ruined housing', condition: 1 },
 ];
 local id(state) = 'instrument_fixture_' + state.id;
