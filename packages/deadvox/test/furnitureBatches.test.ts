@@ -337,6 +337,7 @@ describe('furniture batches', () => {
         part: partId(each),
         stowed: undefined,
         openings: undefined,
+        fillers: undefined,
         supportedBy: [],
       })),
     });
@@ -350,7 +351,12 @@ describe('furniture batches', () => {
       {
         source: 'wreck-looks-fixture.json',
         data: {
-          models: kinds.map((kind) => ({ ...shippedModel, id: modelId(kind), openings: undefined })),
+          models: kinds.map((kind) => ({
+            ...shippedModel,
+            id: modelId(kind),
+            openings: undefined,
+            fillers: undefined,
+          })),
           items: kinds.map((kind) => ({
             ...shippedItem,
             id: partId(kind),

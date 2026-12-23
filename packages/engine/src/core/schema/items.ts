@@ -1316,6 +1316,12 @@ const VehicleFittingSchema = strictObject({
    */
   openings: optional(record(Id, nullable(pipe(array(Id), nonEmpty('needs at least one closure fitting'))))),
   /**
+   * Each fuel filler cap or flap the part draws, by its filler port id, bound to the fitting of the tank it fills, which
+   * may be this one, or to null for a cap that leads to no tank here
+   * (`packages/skelly-assets/docs/decisions/0030-vehicle-fillers.md`).
+   */
+  fillers: optional(record(Id, nullable(Id))),
+  /**
    * On a seat, how a body gets to it from outside: the openings it passes, outermost first, each the port `opening` of
    * the fitting `owner`; an open cab's is one bound open by design. A seat without one has no way in.
    */

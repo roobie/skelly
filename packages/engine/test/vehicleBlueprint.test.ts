@@ -300,3 +300,57 @@ describe('the openings of a build', () => {
     expect(issues({ front: null, rear: null })).toEqual([]);
   });
 });
+
+describe('the fuel caps of a build', () => {
+  const Shell = {
+    ...MODEL,
+    id: 'fixture_capped_shell',
+    fillers: [{ ...doorway('filler'), envelope: { min: [0, -0.1, -0.1], max: [0.25, 0.1, 0.1] } }],
+  };
+
+  /** The fuel cap issues of a shell that draws one cap, bound as `fillers` says, beside a plate and maybe a tank. */
+  const issues = (fillers: Record<string, string | null>, { tank = true } = {}) =>
+    buildRegistry([
+      {
+        source: 'fixture.json',
+        data: {
+          models: [MODEL, Shell],
+          items: [
+            { ...part('fixture_capped_shell', ['structure']), model: Shell.id },
+            part('fixture_tank', ['fuel']),
+            part('fixture_plate', ['structure']),
+          ],
+          vehicleBlueprints: [
+            {
+              id: 'fixture_build',
+              name: 'Fixture build',
+              fittings: [
+                { id: 'shell', part: 'fixture_capped_shell', at: [0, 0.5, 0], supportedBy: [], fillers },
+                ...(tank ? [{ id: 'tank', part: 'fixture_tank', at: [0, 0.5, 0], supportedBy: ['shell'] }] : []),
+                { id: 'plate', part: 'fixture_plate', at: [0, 0.5, 0], supportedBy: ['shell'] },
+              ],
+            },
+          ],
+        },
+      },
+    ])
+      .issues.filter(({ path, message }) => path.includes('.fillers') || message.includes('filler'))
+      .map(({ message }) => message);
+
+  it('takes a cap bound to a fuel tank, or to null where there is none to lead to', () => {
+    expect(issues({ filler: 'tank' })).toEqual([]);
+    expect(issues({ filler: null }, { tank: false })).toEqual([]);
+  });
+
+  it('refuses a fuel tank that no cap fills, in a build that draws one', () => {
+    expect(issues({ filler: null })).toEqual([expect.stringContaining('"tank"')]);
+  });
+
+  it('refuses a cap that is left unbound', () => {
+    expect(issues({}, { tank: false })).toEqual([expect.stringContaining('bound to no tank')]);
+  });
+
+  it.each(['plate', 'missing'])('refuses a cap bound to "%s", which is no tank of the build', (tank) => {
+    expect(issues({ filler: tank }, { tank: false })).toEqual([expect.stringContaining('no fuel tank fitting')]);
+  });
+});

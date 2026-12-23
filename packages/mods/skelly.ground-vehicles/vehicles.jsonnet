@@ -10,13 +10,16 @@ local tyres = vehicles.tyres;
 local tyred = vehicles.tyred;
 local braked = vehicles.braked;
 local releasedFittings = vehicles.releasedFittings;
-local fitting(id, part, at, supportedBy=[], service=null, site=null, openings=null) =
+local fitting(id, part, at, supportedBy=[], service=null, site=null, openings=null, fillers=null) =
   { id: id, part: part, at: at, supportedBy: supportedBy } +
   (if service == null then {} else { service: service }) +
   (if site == null then {} else { site: site }) +
-  (if openings == null then {} else { openings: openings });
+  (if openings == null then {} else { openings: openings }) +
+  (if fillers == null then {} else { fillers: fillers });
 // A part's doorways, each shut by the door of the same name.
 local doors(names) = { [name]: [name] for name in names };
+// A part's fuel cap, filling the tank at `tank`.
+local cap(tank='fuel_tank') = { filler: tank };
 local through = vehicles.through;
 // The seats of a two-row car, each by the door beside it. A bench across the car takes the near door.
 local seatedBy(fitted, opening, owner='shell') = fitted + { wayIn: through(owner, opening) };
@@ -112,7 +115,7 @@ local linked = vehicles.linked;
 local frontDriven = { gearbox: 'engine', front_strut_near: 'gearbox', front_strut_far: 'gearbox' };
 local rearDriven = { gearbox: 'engine', prop_shaft: 'gearbox', rear_axle: 'prop_shaft' };
 local hatchback = [
-  fitting('shell', 'hatchback_shell', origin, openings=doors(['front_door_near', 'front_door_far', 'rear_door_near', 'rear_door_far'])),
+  fitting('shell', 'hatchback_shell', origin, openings=doors(['front_door_near', 'front_door_far', 'rear_door_near', 'rear_door_far']), fillers=cap()),
   fitting('windscreen', 'hatchback_windscreen', origin, ['shell']),
   fitting('tailgate', 'hatchback_tailgate', origin, ['shell']),
   fitting('bonnet', 'hatchback_bonnet', origin, ['shell']),
@@ -153,7 +156,7 @@ local hoist = pair('frame_rail', 'hoist_frame_rail', origin, on()) + [
   fitting('engine', 'hoist_engine', origin, rails),
   fitting('gearbox', 'hoist_gearbox', origin, ['engine', 'crossmember_gearbox']),
   fitting('prop_shaft', 'hoist_prop_shaft', origin, ['gearbox', 'rear_axle']),
-  fitting('fuel_tank', 'hoist_fuel_tank', origin, ['frame_rail_far']),
+  fitting('fuel_tank', 'hoist_fuel_tank', origin, ['frame_rail_far'], fillers=cap()),
   fitting('exhaust', 'hoist_exhaust', origin, ['frame_rail_near']),
   fitting('radiator', 'hoist_radiator', origin, ['crossmember_front']),
   fitting('cab_floor', 'hoist_cab_floor', origin, rails, openings=doors(['door_near', 'door_far'])),
@@ -211,7 +214,7 @@ local reflectFar(fittings) = [
 // built release): the panels sit where they are pressed, the shared parts at their own frames. The near and far
 // sides are separate authored sites there, so they stay plain fittings rather than a `pair`.
 local policeCar = [
-  fitting('shell', 'police_car_shell', origin, openings=doors(['front_door_near', 'front_door_far', 'rear_door_near', 'rear_door_far'])),
+  fitting('shell', 'police_car_shell', origin, openings=doors(['front_door_near', 'front_door_far', 'rear_door_near', 'rear_door_far']), fillers=cap()),
   fitting('windscreen', 'saloon_windscreen', origin, ['shell']),
   fitting('bonnet', 'saloon_bonnet', origin, ['shell']) + { finish: 'paint-police-blue' },
   fitting('front_bumper', 'police_car_front_bumper', origin, ['shell']),
@@ -256,7 +259,7 @@ local policeCar = [
   fitting('battery', 'car_battery', [0.44, 0.53, 1.17], ['battery_tray']),
 ];
 local taxi = [
-  fitting('shell', 'saloon_shell', origin, openings=doors(['front_door_near', 'front_door_far', 'rear_door_near', 'rear_door_far'])) + { finish: 'paint-signal-yellow' },
+  fitting('shell', 'saloon_shell', origin, openings=doors(['front_door_near', 'front_door_far', 'rear_door_near', 'rear_door_far']), fillers=cap()) + { finish: 'paint-signal-yellow' },
   fitting('windscreen', 'saloon_windscreen', origin, ['shell']),
   fitting('bonnet', 'saloon_bonnet', origin, ['shell']) + { finish: 'paint-signal-yellow' },
   fitting('front_bumper', 'taxi_front_bumper', origin, ['shell']),
@@ -302,7 +305,7 @@ local taxi = [
   fitting('battery', 'car_battery', [0.44, 0.53, 1.17], ['battery_tray']),
 ];
 local muscleCar = [
-  fitting('shell', 'muscle_car_shell', origin, openings=doors(['front_door_near', 'front_door_far'])),
+  fitting('shell', 'muscle_car_shell', origin, openings=doors(['front_door_near', 'front_door_far']), fillers=cap()),
   fitting('windscreen', 'muscle_car_windscreen', origin, ['shell']),
   fitting('bonnet', 'muscle_car_bonnet', origin, ['shell']),
   fitting('front_bumper', 'muscle_car_front_bumper', origin, ['shell']),

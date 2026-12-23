@@ -188,6 +188,9 @@
       "fittings": [
         {
           "at": [0, 0, 0],
+          "fillers": {
+            "filler": "fuel_tank"
+          },
           "finish": "paint-silver",
           "id": "shell",
           "openings": {
