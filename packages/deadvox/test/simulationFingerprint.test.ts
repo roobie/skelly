@@ -74,6 +74,8 @@ const NON_RUNTIME_SOURCE_RULES: Record<string, string> = {
   'engine/core/soundEvents.ts': 'Erased sound-id type contracts; selections and validation stay in the runtime graph.',
   'engine/core/actorSense.ts': 'Erased player-sense contracts; perception and motion remain in the runtime graph.',
   'engine/core/bones.ts': 'Erased skeleton type contracts; posing and dismemberment remain in the runtime graph.',
+  'engine/core/fenceRun.ts':
+    'Walk of a fence run; no simulation module imports it until a run shocks whoever strikes it (#2317).',
   'engine/core/fall.ts':
     'Erased fall-record type contract; gravity moves and event emission remain in the runtime graph.',
   'engine/core/massProperties.ts':

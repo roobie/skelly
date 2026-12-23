@@ -503,8 +503,8 @@ export class BlockEntities {
   }
 
   /**
-   * Goes up when the standing pieces' cells, poses or blocking change. Turning the carried piece, searching or a
-   * lock leaves it, so collision and sky light don't rebuild for what can't change them.
+   * Goes up when the standing pieces' cells, poses or blocking change, and when one is ruined. Turning the carried
+   * piece, searching or a lock leaves it, so collision and sky light don't rebuild for what can't change them.
    */
   get standing(): number {
     return this.journal.stamp;
@@ -2176,14 +2176,12 @@ export class BlockEntities {
     }
     this.version += 1;
     if (!this.breachable(entity)) {
-      const worn = this.wearOf(entity);
       // A ruined housing produces nothing, even while its drops have no room and it stands.
       this.changeParts(entity, () => {
         entity.damage = this.defOf(entity).breach.durability;
       });
-      if (this.wearOf(entity) !== worn) {
-        this.standingChanged(entity);
-      }
+      // A `standing` step even if its look holds: a ruined piece stops conducting (`src/core/fenceRun.ts`).
+      this.standingChanged(entity);
       return 'ruined';
     }
     entity.damage = undefined;
