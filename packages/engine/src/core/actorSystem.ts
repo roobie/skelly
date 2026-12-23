@@ -1648,6 +1648,8 @@ export class ActorSystem {
         continue;
       }
       this.agent.prepareDecisionRng();
+      // A blow wound up near cannot land from out here; kept, it would land on the player's return without warning.
+      actor.attackWindup = 0;
       let { direction, speed } = this.agent.backgroundIntent(scratch);
       if (this.hobbled(actor)) {
         speed = Math.min(speed, actor.type.speed.crawlMetresPerSimSecond);

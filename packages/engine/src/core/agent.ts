@@ -43,7 +43,7 @@ import { isSpentLight, renewSpentLights, sameLightPlace, spendActiveLight } from
 import { resolveBodyStrike } from './meleeStrike.ts';
 import { newNoises } from './noise.ts';
 import { type Body, CONTACT_SKIN, type PhysicsParams, stepBody } from './physics.ts';
-import type { SolidAt } from './raycast.ts';
+import { rayBox, type SolidAt } from './raycast.ts';
 
 /** How far past its own box a body strikes a piece it attacks: less than any wall, so never through one. */
 const STRIKE_REACH_METRES = 0.25;
@@ -951,15 +951,15 @@ export class AgentController {
   }
 
   /**
-   * A member within reach of what its group attacks strikes it, as urgently as it would prey. No way past is looked
-   * for, since the piece is the target and not something in the way. True when the blow landed.
+   * A member within reach of what its group attacks strikes it, once it faces it, as urgently as it would prey. No way
+   * past is looked for, since the piece is the target and not something in the way. True when the blow landed.
    */
   private strikeAttacked(source: ContinuousSound | undefined): boolean {
     const { actor, type } = this.tickScratch;
     const { strikePiece } = this.options;
     const interval = type.agent!.obstacleBashIntervalSimSeconds.chase;
     if (
-      !(source && strikePiece && this.canStrike(source)) ||
+      !(source && strikePiece && this.canStrike(source) && this.faces(source)) ||
       interval === null ||
       (interval > 0 && actor.agent!.obstacleBashWait > 0)
     ) {
@@ -991,6 +991,17 @@ export class AgentController {
   private canStrike(source: ContinuousSound): boolean {
     const { actor, type, blockSize } = this.tickScratch;
     return type.bashStrike !== undefined && withinReach(actor.body, source.attack!, STRIKE_REACH_METRES / blockSize);
+  }
+
+  /**
+   * A blow is thrown along the facing, so it lands only where the line a member faces along meets what is struck.
+   * Turning toward the source's middle always gets there.
+   */
+  private faces(source: ContinuousSound): boolean {
+    const { body, facing } = this.tickScratch.actor;
+    const { min, max } = source.attack!;
+    const level: Vec3 = [body.pos[0], (min[1] + max[1]) / 2, body.pos[2]];
+    return rayBox(source.attack!, level, [facing[0], 0, facing[2]], Number.POSITIVE_INFINITY) !== undefined;
   }
 
   private commitBlow(landed: ObstacleBlow, interval: number): void {
@@ -1092,7 +1103,7 @@ export class AgentController {
   private holdBackgroundStrike(actor: Actor, struck: ContinuousSound): void {
     const direction = unit([struck.pos[0] - actor.body.pos[0], 0, struck.pos[2] - actor.body.pos[2]]);
     faceActorDirection(actor, direction);
-    if (actor.attackWait <= 0 && actor.attackWindup <= 0) {
+    if (actor.attackWait <= 0) {
       this.strikeAttacked(struck);
     }
   }

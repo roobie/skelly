@@ -1,4 +1,5 @@
 import { buildRegistry, requireDayCycle } from '@skelly/engine/content';
+import { rayBox } from '@skelly/engine/internal/core/raycast.ts';
 import { createSession, IDLE } from '@skelly/engine/session';
 import { type Actor, dayPhaseAt, type PlayerSense } from '@skelly/engine/sim';
 import type { SoundEmission } from '@skelly/engine/sound';
@@ -58,6 +59,7 @@ const bashAtDoor = (
     seconds = TOTAL_SIM_SECONDS,
     attack,
     distant = false,
+    leaveMidWindup = false,
   }: {
     restoreAfterFirstBlow?: boolean;
     seconds?: number;
@@ -65,6 +67,8 @@ const bashAtDoor = (
     attack?: { pos: Vec3; min: Vec3; max: Vec3 };
     /** The player is so far off that the member is only stepped by the distant tier. */
     distant?: boolean;
+    /** The player stands in front of the member, and is far off from the moment it winds up a blow at them. */
+    leaveMidWindup?: boolean;
   } = {},
 ) => {
   // A wall along z = 0 whose only gap, x = 4 to x = 5, a door fills; the hum sounds beyond it.
@@ -83,8 +87,10 @@ const bashAtDoor = (
   // Exercise harmful blows outside the radius and the resisted cap inside it.
   const hordeArrivalRadiusMetres = outcome === 'damaged' ? 2 : (home[2] - hum.pos[2]) * SCALE.blockSize;
   const type = { ...SHAMBLER, agent: { ...SHAMBLER.agent!, hordeArrivalRadiusMetres } };
+  let playerNear = leaveMidWindup;
+  let leftMidWindup = false;
   const sense = (): PlayerSense => ({
-    pos: [1000, 1, 1000],
+    pos: playerNear ? [home[0], home[1], home[2] - 1] : [1000, 1, 1000],
     facing: [0, 0, 1],
     movement: 'still',
     lit: false,
@@ -99,6 +105,8 @@ const bashAtDoor = (
   let strikes = 0;
   const blowTimes: number[] = [];
   const strikeTimes: number[] = [];
+  /** For each blow on the source, whether the line the member faced along met what it struck. */
+  const strikesFaced: boolean[] = [];
   const createSystem = () =>
     new ActorSystem({
       player: sense,
@@ -122,6 +130,12 @@ const bashAtDoor = (
       strikePiece: () => {
         strikes += 1;
         strikeTimes.push(elapsed);
+        const [[, { body, facing }]] = [...system.store.entries()] as [[number, Actor]];
+        const { min, max } = attack!;
+        const level: Vec3 = [body.pos[0], (min[1] + max[1]) / 2, body.pos[2]];
+        strikesFaced.push(
+          rayBox({ min, max }, level, [facing[0], 0, facing[2]], Number.POSITIVE_INFINITY) !== undefined,
+        );
         return { outcome, shoved: false };
       },
     });
@@ -140,6 +154,10 @@ const bashAtDoor = (
       system.tickActive(1 / 60);
     } else {
       system.tick(1 / 60);
+    }
+    if (playerNear && [...system.store.entries()].some(([, actor]) => (actor as Actor).attackWindup > 0)) {
+      playerNear = false;
+      leftMidWindup = true;
     }
     if (restoreAfterFirstBlow && blows === 1 && !restored) {
       const snapshot = system.snapshotState();
@@ -167,6 +185,8 @@ const bashAtDoor = (
     strikes,
     blowTimes,
     strikeTimes,
+    strikesFaced,
+    leftMidWindup,
     leftSoundAt,
     horde: horde(),
   };
@@ -249,16 +269,35 @@ it('gives up what it cannot reach with the player far off, without striking it',
   expect(horde.habituated.map(({ source }) => source)).toEqual(['fixture-plant']);
 });
 
+/** A source beside where the member starts, on the side `side` of it along z. */
+const besideHome = (side: number) => {
+  const z = 6 + side * 0.9;
+  return { pos: [5, 1, z] as Vec3, min: [4, 1, z - 0.2] as Vec3, max: [6, 5, z + 0.2] as Vec3 };
+};
+
+it('strikes a source though the player left the near tier with a blow at them still winding up', () => {
+  const { member, strikes, leftMidWindup } = bashAtDoor('damaged', {
+    attack: besideHome(1),
+    distant: true,
+    leaveMidWindup: true,
+  });
+
+  expect(leftMidWindup).toBe(true);
+  expect(member.tier).toBe('background');
+  expect(member.attackWindup).toBe(0);
+  expect(strikes).toBeGreaterThan(0);
+});
+
 // The member starts within reach, so nothing but the hold itself can turn it; the two sides rule out a lucky facing.
 it.each([
   ['ahead of', 1],
   ['behind', -1],
-])('turns to what it strikes when that sounds %s where it was looking', (_, side) => {
-  const z = 6 + side * 0.9;
-  const beside = { pos: [5, 1, z] as Vec3, min: [4, 1, z - 0.2] as Vec3, max: [6, 5, z + 0.2] as Vec3 };
-  const { member, strikes } = bashAtDoor('damaged', { attack: beside, seconds: 8 });
+])('strikes only once it has turned to what sounds %s where it was looking', (_, side) => {
+  const beside = besideHome(side);
+  const { member, strikes, strikesFaced } = bashAtDoor('damaged', { attack: beside, seconds: 8 });
 
   expect(strikes).toBeGreaterThan(0);
+  expect(strikesFaced).not.toContain(false);
   const toward = [beside.pos[0] - member.body.pos[0], beside.pos[2] - member.body.pos[2]];
   expect((member.facing[0] * toward[0]! + member.facing[2] * toward[1]!) / Math.hypot(...toward)).toBeGreaterThan(0.95);
 });
