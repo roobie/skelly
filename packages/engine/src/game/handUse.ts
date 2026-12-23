@@ -87,8 +87,6 @@ export interface HandUse {
   /** Refuses a primary use while handling is busy; true when it refused. */
   refusePrimaryUseWhileHandling: () => boolean;
   meleeSelection: (preferredHand?: 'right' | 'left') => MeleeSelection;
-  /** The piece whose filler the crosshair is on within use reach. */
-  aimedFiller: () => number | undefined;
 }
 
 export function createHandUse(deps: HandUseDeps): HandUse {
@@ -175,10 +173,6 @@ export function createHandUse(deps: HandUseDeps): HandUse {
 
   // ---- pouring ----
 
-  const aimedFiller = (): number | undefined => {
-    const target = lookedAtPart();
-    return target?.part === FILLER_PART ? target.entity.uid : undefined;
-  };
   /** A press at a generator's filler pours whatever else the held vessel does; true when it was spent there. */
   const pressFiller = (hand: HandSide, item: Item): boolean => {
     const target = registry.items.get(item.type)?.vessel?.pour && lookedAtPart();
@@ -485,6 +479,5 @@ export function createHandUse(deps: HandUseDeps): HandUse {
     interactionTargetAt,
     refusePrimaryUseWhileHandling,
     meleeSelection,
-    aimedFiller,
   };
 }

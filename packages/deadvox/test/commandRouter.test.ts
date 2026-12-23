@@ -407,7 +407,7 @@ describe('command router', () => {
       firearms: { isReady: () => true },
       castCharge: { active: false },
       cables: { releaseUnheld: () => undefined },
-      pours: { releaseLost: () => undefined },
+      pours: { releaseUnheld: () => undefined },
     } as unknown as Session;
     const shots: number[] = [];
     const router = createCommandRouter(
@@ -463,7 +463,7 @@ describe('command router', () => {
       sharpening: { wheelMethod: () => undefined },
       castCharge: { active: false },
       cables: { releaseUnheld: () => undefined },
-      pours: { releaseLost: () => undefined },
+      pours: { releaseUnheld: () => undefined },
       // The gun points at open air, so no grinding wheel takes the press.
       playerEye: () => [0.5, 0.5, 0.5],
       playerLookDirection: () => [0, 0, 1],
@@ -1143,6 +1143,7 @@ describe('command router cables', () => {
     replay,
     placements,
     build = cableFixture,
+    held = () => false,
     lookAt = (f) => {
       const target = f.piece(shedLamp);
       return [0, 1, 2].map((axis) => target.pos[axis]! + target.size[axis]! / 2) as [number, number, number];
@@ -1154,10 +1155,11 @@ describe('command router cables', () => {
     replay?: ReplayInputData;
     placements?: Parameters<typeof cableFixture>[2];
     build?: typeof cableFixture;
+    held?: ConstructorParameters<typeof PlayerControls>[0]['held'];
     /** Where the player first looks, in blocks. */
     lookAt?: (f: ReturnType<typeof cableFixture>) => readonly [number, number, number];
   } = {}) => {
-    const controls = new PlayerControls({ playing: () => true, viewerInputAllowed: () => true, held: () => false });
+    const controls = new PlayerControls({ playing: () => true, viewerInputAllowed: () => true, held });
     const nextTick = new PlayerTickActions();
     let f: ReturnType<typeof cableFixture> | undefined;
     let replaySample: ReplayControlSample | undefined;
@@ -1326,13 +1328,19 @@ describe('command router cables', () => {
     });
 
   it.each(['left', 'right'] as const)(
-    'pours from the %s hand while its use is held at the filler, stops on looking away, and replays',
+    'pours from the %s hand while its use is held, through turning round until walking out of reach, and replays',
     async (side) => {
       const setup = pourFixture();
       setup.holdCan(undefined, side);
       const start = setup.snapshot();
       const recorder = new InputReplayRecorder(start);
-      const live = pourRouter({ coilHand: side, restore: structuredClone(start), recorder });
+      let back = false;
+      const live = pourRouter({
+        coilHand: side,
+        restore: structuredClone(start),
+        recorder,
+        held: (action) => back && action === 'movement.back',
+      });
       const press = (phase: 'down' | 'up') => {
         if (side === offSide(live.f.session.character)) {
           live.router.dispatchInputCommand({ action: 'hand.use-off', phase, at: 0 });
@@ -1343,6 +1351,7 @@ describe('command router cables', () => {
         }
       };
       const can = () => live.f.session.inventory.hands[side]!;
+      const piece = () => live.f.piece(pourPlacements[0]!);
       const full = volumeOf(can());
       live.frames(1);
       live.look(filler(live.f));
@@ -1354,19 +1363,31 @@ describe('command router cables', () => {
       expect(part()).toBe(FILLER_PART);
       press('down');
       live.frames(60);
-      const afterHold = volumeOf(can());
-      expect(afterHold).toBeLessThan(full);
-      live.look(filler(live.f, 0.6));
-      live.frames(2);
-      expect(part()).not.toBe(FILLER_PART);
-      expect(live.f.session.queue.busy).toBe(false);
+      const afterAim = volumeOf(can());
+      expect(afterAim).toBeLessThan(full);
+      live.controls.yaw += Math.PI;
       live.frames(60);
-      expect(volumeOf(can())).toBe(afterHold);
+      expect(part()).not.toBe(FILLER_PART);
+      expect(volumeOf(can())).toBeLessThan(afterAim);
+      // Facing the generator again, so that stepping back walks straight away from it.
+      live.controls.yaw -= Math.PI;
+      back = true;
+      for (let frame = 0; live.f.session.inventory.canReachEntity(piece()) && frame < 600; frame++) {
+        live.frames(1);
+      }
+      back = false;
+      expect(live.f.session.inventory.canReachEntity(piece())).toBe(false);
+      // The step that was running ends here, and moves nothing.
+      const outOfReach = volumeOf(can());
+      live.frames(60);
+      expect(volumeOf(can())).toBe(outOfReach);
+      expect(outOfReach).toBeGreaterThan(0);
+      expect(live.f.session.queue.busy).toBe(false);
       press('up');
       live.frames(2);
 
       const again = pourRouter({ restore: structuredClone(start), replay: recorder.copyInputs() });
-      for (let frame = 0; !again.player!.finished && frame < 600; frame++) {
+      for (let frame = 0; !again.player!.finished && frame < 900; frame++) {
         again.frames(1);
       }
       expect(again.player!.finished).toBe(true);

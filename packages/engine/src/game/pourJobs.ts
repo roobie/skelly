@@ -1,5 +1,5 @@
 // Pouring as handling jobs, a step at a time: between two vessels, or from a held one into a generator's tank while
-// the hand's use is held on its filler (`packages/deadvox/docs/electricity.md`, "Refuelling").
+// the hand's use is held, pressed at its filler (`packages/deadvox/docs/electricity.md`, "Refuelling").
 
 import type { BlockEntity } from '../core/blockEntities.ts';
 import { coreLabel, coreMessage } from '../core/coreText.ts';
@@ -185,11 +185,11 @@ export const createPourJobs = ({ inventory, power, reach, now, bodyRefusal, hand
     fillerAdmission,
     pressFiller,
     /**
-     * Stops each pour into a generator whose hand let go of its use or whose filler is no longer aimed at, keeping the
-     * finished steps. `aimed` is the generator whose filler the crosshair is on within reach, so walking off stops it.
+     * Stops each pour into a generator whose hand let go of its use, keeping the finished steps. The press picked the
+     * tank, so looking elsewhere goes on; each step asks reach again.
      */
-    releaseLost: (held: (hand: HandSide) => boolean, aimed: () => number | undefined): void => {
-      releaseHeldJobs(queue, [GENERATOR_POUR], (hand, params) => held(hand) && aimed() === params.entityUid);
+    releaseUnheld: (held: (hand: HandSide) => boolean): void => {
+      releaseHeldJobs(queue, [GENERATOR_POUR], held);
     },
   };
 };

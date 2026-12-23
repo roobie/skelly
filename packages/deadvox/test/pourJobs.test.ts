@@ -35,10 +35,7 @@ describe('pouring a held can into a generator', () => {
     const held = { can: volumeOf(can), fuel: f.fuel() };
     expect(held.fuel).toBeGreaterThan(0);
     expect(f.session.queue.jobs[0]!.elapsed).toBeGreaterThan(0);
-    f.session.pours.releaseLost(
-      () => false,
-      () => f.generatorPiece().uid,
-    );
+    f.session.pours.releaseUnheld(() => false);
     f.seconds(2);
     expect({ can: volumeOf(can), fuel: f.fuel() }).toEqual(held);
     expect(total()).toBe(before);

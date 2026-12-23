@@ -1713,7 +1713,7 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
     heldDominantUse: (atSimSeconds, pressed, triggerHeld) => {
       advanceCast();
       ports.session().cables.releaseUnheld(handUseHeld);
-      ports.session().pours.releaseLost(handUseHeld, handUse.aimedFiller);
+      ports.session().pours.releaseUnheld(handUseHeld);
       if (throwingStance) {
         ports.advanceHeldStrip(undefined, atSimSeconds, false);
         if (!triggerHeld) {
