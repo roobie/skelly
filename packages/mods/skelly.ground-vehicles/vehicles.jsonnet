@@ -35,6 +35,8 @@ local sided(site, side) = if site == null then null else site + { position: side
 local wheelService(hub) = service(hub, 4, { wrenching: 1, jacking: 1 });
 local carHub = 'hub_5x112';
 local fieldHub = 'hub_5x165';
+// A refusal reads each name inside a sentence.
+local mount(id, name, capability) = { id: id, name: name, capability: capability };
 // A near-side fitting and its far-side twin, reflected across the centre plane. `0 - x` rather than `-x`
 // keeps a centred twin at 0: -0 doesn't survive a JSON round trip, so the admitted registry would differ.
 local pair(id, part, at, supportedBy, service=null, site=null) = [
@@ -1062,6 +1064,14 @@ local cabOverBeam(wheel, arch) = {
     import 'packages/skelly-assets/built/skelly.ground-vehicles/things/cab_over_field_car_wheel.model.json',
     import 'packages/skelly-assets/built/skelly.ground-vehicles/things/engine_i6_petrol_core.model.json',
     import 'packages/skelly-assets/built/skelly.ground-vehicles/things/radiator_small.model.json',
+  ],
+  vehicleMounts: [
+    mount(carHub, 'car hub', 'wheel'),
+    mount(fieldHub, '4×4 hub', 'wheel'),
+    mount('hatchback_front_strut', 'hatchback front strut mount', 'structure'),
+    mount('hatchback_rear_axle', 'hatchback rear axle mount', 'structure'),
+    mount('cargo_space', 'cargo space mount', 'storage'),
+    mount('mounting_plate', 'mounting plate mount', 'structure'),
   ],
   items: [
     part('car_battery', 'Car battery', [3, 2], ['electricity'], 'Twelve volts, if it still holds a charge.'),

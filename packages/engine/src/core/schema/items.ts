@@ -119,6 +119,15 @@ const VEHICLE_CAPABILITIES = [
 
 export type VehicleCapability = (typeof VEHICLE_CAPABILITIES)[number];
 
+/** A named interface between a part and the places that take it. */
+export const VehicleMountSchema = strictObject({
+  id: Id,
+  /** What a refusal calls it. */
+  name: Name,
+  /** What every part of this mount does. */
+  capability: picklist(VEHICLE_CAPABILITIES),
+});
+
 export type WearSlot = string;
 
 export const Cells = pipe(Count, minValue(1, 'must be at least 1'));

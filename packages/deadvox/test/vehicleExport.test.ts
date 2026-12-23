@@ -109,6 +109,27 @@ const barredAxle = (...wheelsX: number[]) => {
   };
 };
 
+const tyre = {
+  longitudinal: { friction: 1, peakSlip: 0.1, relaxationMetres: 0.3 },
+  lateral: { friction: 1, peakSlip: 0.1, relaxationMetres: 0.3 },
+};
+const fixtureMount = { id: 'fixture_hub', name: 'fixture hub', capability: 'wheel' };
+
+/** Two wheels of one mount: the second takes the room of `box`, and may grip as it likes. */
+const wheelPair = (box: { min: number[]; max: number[] }, grip = tyre) => {
+  const wheel = (id: string, model: object, its: object) =>
+    modPart(id, ['wheel'], model, { mount: fixtureMount.id, tyre: its });
+  const first = wheel('fixture_cell', hubModel('fixture_cell'), tyre);
+  const model = hubModel('fixture_wheel');
+  const second = wheel('fixture_wheel', { ...model, parts: { body: { ...model.parts.body, collision: [box] } } }, grip);
+  return {
+    vehicleMounts: [fixtureMount],
+    models: [...first.models, ...second.models],
+    items: [...first.items, ...second.items.map((item) => ({ ...item, name: 'Fixture wheel' }))],
+  };
+};
+const hubBox = { min: [-0.1, -0.1, -0.1], max: [0.1, 0.1, 0.1] };
+
 /** A fixture engine burning `fuel`. */
 const fixtureEngine = (fuel: string) =>
   modPart('fixture_engine', ['power'], undefined, {
@@ -237,6 +258,25 @@ describe('vehicle export contract', () => {
         service: { mount: 'other_mount', timeGameMinutes: 1, qualities: {} },
       }),
       '.vehicle.service.mount',
+    ],
+    ['a mount no pack names', modPart('fixture_cell', [], undefined, { mount: 'fixture_no_mount' }), '.vehicle.mount'],
+    [
+      'a site asking for a mount no pack names',
+      blueprint({
+        ...fitting('cell', 'car_battery'),
+        service: { mount: 'fixture_no_mount', timeGameMinutes: 1, qualities: {} },
+      }),
+      '.fittings[0].service.mount',
+    ],
+    [
+      'a part without the capability its mount takes',
+      { vehicleMounts: [fixtureMount], ...modPart('fixture_cell', ['structure'], undefined, { mount: fixtureMount.id }) },
+      '.vehicle.capabilities',
+    ],
+    [
+      'a mounted wheel with no tyre',
+      { vehicleMounts: [fixtureMount], ...modPart('fixture_cell', ['wheel'], undefined, { mount: fixtureMount.id }) },
+      '.vehicle.tyre',
     ],
     [
       'an unsupported add-on face word',
@@ -371,6 +411,20 @@ describe('vehicle export contract', () => {
       'fuel tank "fixture_tank" does not take "diesel", which engine "fixture_engine" burns',
     ]);
   });
+  it.each([
+    ['rolling radius', { ...hubBox, min: [-0.1, -0.12, -0.1] }],
+    ['outer side', { ...hubBox, min: [-0.12, -0.1, -0.1] }],
+    ['inner side', { ...hubBox, max: [0.12, 0.1, 0.1] }],
+  ])('refuses two wheels of one mount that differ in %s', (what, box) => {
+    const { issues } = withMod(wheelPair(box));
+    expect(issues.map(({ message }) => message)).toEqual([expect.stringContaining(what)]);
+  });
+
+  it('takes two wheels of one mount that differ only in grip', () => {
+    const slick = { ...tyre, lateral: { ...tyre.lateral, friction: 0.5 } };
+    expect(withMod(wheelPair(hubBox, slick)).issues).toEqual([]);
+  });
+
   it('takes an anti-roll bar with a wheel on each side', () => {
     expect(withMod(barredAxle(0.5, -0.5)).issues).toEqual([]);
   });

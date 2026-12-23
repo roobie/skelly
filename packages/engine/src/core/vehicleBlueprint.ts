@@ -231,6 +231,63 @@ const partMetadataIssues = (
   return issues;
 };
 
+/** A part's mount is a known one, and the part does what the mount promises. */
+const mountIssues = (part: NonNullable<ItemDef['vehicle']>, { vehicleMounts }: Registry): PathIssue[] => {
+  if (part.mount === undefined) {
+    return [];
+  }
+  const mount = vehicleMounts.get(part.mount);
+  if (!mount) {
+    return [['.vehicle.mount', `no vehicle mount "${part.mount}"`]];
+  }
+  if (!part.capabilities.includes(mount.capability)) {
+    return [['.vehicle.capabilities', `mount "${mount.id}" takes parts with "${mount.capability}"`]];
+  }
+  return mount.capability === 'wheel' && !part.tyre
+    ? [['.vehicle.tyre', `a wheel of mount "${mount.id}" needs a tyre`]]
+    : [];
+};
+
+/** The room a wheel takes about its axle, in its own frame: how far it reaches below, and to either side. */
+const wheelRoom = (registry: Registry, part: string) => {
+  const at: VehicleFittingDef['at'] = [0, 0, 0];
+  const { collision } = placeFitting(registry, { id: part, part, at, supportedBy: [] });
+  return [
+    { what: 'rolling radius', metres: rollingRadius(at, collision) },
+    // A wheel is drawn as the near side's, which faces out towards -x.
+    { what: 'outer side', metres: Math.min(...collision.map((box) => box.min[0])) },
+    { what: 'inner side', metres: Math.max(...collision.map((box) => box.max[0])) },
+  ];
+};
+
+/**
+ * Wheels of one mount that take different room, so one that goes on in another's place could foul the build or meet
+ * the ground elsewhere. Grip and wear may differ.
+ */
+const mountRoomIssues = (registry: Registry, unsound: ReadonlySet<string>): VehicleIssue[] => {
+  const first = new Map<string, { id: string; room: ReturnType<typeof wheelRoom> }>();
+  return [...registry.items.values()].flatMap(({ id, vehicle }): VehicleIssue[] => {
+    const mount = vehicle?.mount;
+    if (mount === undefined || unsound.has(id) || registry.vehicleMounts.get(mount)?.capability !== 'wheel') {
+      return [];
+    }
+    const room = wheelRoom(registry, id);
+    const other = first.get(mount);
+    if (!other) {
+      first.set(mount, { id, room });
+      return [];
+    }
+    return room
+      .filter(({ metres }, i) => Math.abs(metres - other.room[i]!.metres) > 1e-6)
+      .map(({ what }) => ({
+        section: 'items' as const,
+        id,
+        path: '.model',
+        message: `wheels of mount "${mount}" differ in ${what}: "${other.id}" and "${id}"`,
+      }));
+  });
+};
+
 /**
  * Why a site reference does not name a part-provided site: its provider is no vehicle part, provides no site under
  * that key, or the position is missing, unknown or given to a site that takes none. Content and saved builds share it.
@@ -331,6 +388,11 @@ const fittingIssues = (registry: Registry, fittings: readonly VehicleFittingDef[
   }),
   ...fittings.flatMap(({ finish }, i): PathIssue[] =>
     finish === undefined || registry.finishes.has(finish) ? [] : [[`.fittings[${i}].finish`, `no finish "${finish}"`]],
+  ),
+  ...fittings.flatMap(({ service }, i): PathIssue[] =>
+    service === undefined || registry.vehicleMounts.has(service.mount)
+      ? []
+      : [[`.fittings[${i}].service.mount`, `no vehicle mount "${service.mount}"`]],
   ),
   ...supportProblems(fittings).map((message): PathIssue => ['.fittings', message]),
   ...bracingIssue(registry, fittings),
@@ -624,18 +686,15 @@ export const vehicleContentIssues = (registry: Registry): VehicleIssue[] => {
     }
     if (item.vehicle) {
       issues.push(
-        ...[...motionIssues(registry, item.id), ...partMetadataIssues(item.vehicle, registry)].map(
-          ([path, problem]) => ({
-            section: 'items' as const,
-            id: item.id,
-            path,
-            message: problem,
-          }),
-        ),
+        ...[
+          ...motionIssues(registry, item.id),
+          ...partMetadataIssues(item.vehicle, registry),
+          ...mountIssues(item.vehicle, registry),
+        ].map(([path, problem]) => ({ section: 'items' as const, id: item.id, path, message: problem })),
       );
     }
   }
-  issues.push(...gaugeIssues(registry));
+  issues.push(...gaugeIssues(registry), ...mountRoomIssues(registry, unsound));
   const cellMetres = claimed(registry.inventory, 'player')?.cellMetres;
   for (const blueprint of registry.vehicleBlueprints.values()) {
     const { id } = blueprint;
