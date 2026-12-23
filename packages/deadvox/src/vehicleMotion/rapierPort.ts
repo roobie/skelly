@@ -105,15 +105,35 @@ interface Active {
 
 const BASE64_CHUNK = 0x80_00;
 
-const toBase64 = (bytes: Uint8Array): string => {
+/** Base64 as newer engines build it in, which the ES2023 library types do not declare. */
+type Base64Bytes = Uint8Array & { readonly toBase64?: () => string };
+type Base64Constructor = Uint8ArrayConstructor & { readonly fromBase64?: (text: string) => Uint8Array };
+
+// The solver's bytes run to megabytes and are encoded on the frame that saves, so the engine's own codec where it has
+// one, and otherwise `apply`, which is several times faster here than spreading each chunk into arguments.
+const toBase64 = (bytes: Base64Bytes): string => {
+  if (bytes.toBase64) {
+    return bytes.toBase64();
+  }
   let text = '';
   for (let at = 0; at < bytes.length; at += BASE64_CHUNK) {
-    text += String.fromCharCode(...bytes.subarray(at, at + BASE64_CHUNK));
+    text += String.fromCharCode.apply(null, bytes.subarray(at, at + BASE64_CHUNK) as unknown as number[]);
   }
   return btoa(text);
 };
 
-const fromBase64 = (text: string): Uint8Array => Uint8Array.from(atob(text), (char) => char.charCodeAt(0));
+const fromBase64 = (text: string): Uint8Array => {
+  const native = (Uint8Array as Base64Constructor).fromBase64;
+  if (native) {
+    return native(text);
+  }
+  const binary = atob(text);
+  const bytes = new Uint8Array(binary.length);
+  for (let at = 0; at < binary.length; at++) {
+    bytes[at] = binary.charCodeAt(at);
+  }
+  return bytes;
+};
 
 const speedOf = ({ x, y, z }: Velocity): number => Math.sqrt(x * x + y * y + z * z);
 
