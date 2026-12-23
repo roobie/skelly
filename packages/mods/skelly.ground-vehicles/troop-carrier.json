@@ -998,6 +998,9 @@
         },
         {
           "at": [-0.93999999999999995, 0.85999999999999999, -3.3900000000000001],
+          "fillers": {
+            "filler": "fuel_tank_near"
+          },
           "finish": "paint-olive",
           "id": "fuel_tank_near",
           "part": "apc_fuel_tank",
@@ -1005,6 +1008,9 @@
         },
         {
           "at": [0.93999999999999995, 0.85999999999999999, -3.3900000000000001],
+          "fillers": {
+            "filler": "fuel_tank_far"
+          },
           "finish": "paint-olive",
           "id": "fuel_tank_far",
           "mirror": true,

@@ -835,7 +835,12 @@ describe('a driver who takes the wheel and drives off', () => {
         screenText.vehicle.getIn,
         actionMenu.directions.vehicle,
       );
-      const { line } = vehiclePartHintLine({ verbs: { open: 'Forward', close: 'Back' }, open: false, held });
+      const { line } = vehiclePartHintLine({
+        stowed: false,
+        verbs: { open: 'Forward', close: 'Back' },
+        open: false,
+        held,
+      });
       return { line, held: held.length > 0 };
     };
 
@@ -1438,9 +1443,6 @@ describe('the footing of a driver getting out', () => {
 
 describe('a seated player who changes seats, in a parked build or a moving one', () => {
   const Here: Vec3 = [0, 0, 0];
-  /** The build's metres along the floor in one frame of steady travel. */
-  const StepMetres = 3 / 60;
-
   /** Seated at the wheel of the build of four doors, with the door by the wheel open. */
   const atWheel = () => {
     const f = fixture(undefined, SEAT_BUILDS.twoASide);
@@ -1460,22 +1462,6 @@ describe('a seated player who changes seats, in a parked build or a moving one',
     }
     return { f, wheel, beside };
   };
-
-  /** Carries the build where `poseAt` puts it, frame by frame, marked moving as a drive marks it. */
-  const travel = (
-    f: ReturnType<typeof fixture>,
-    frames: number,
-    poseAt: (frame: number) => CarriedVehicle['pose'],
-  ): void => {
-    for (let frame = 0; frame < frames; frame++) {
-      f.session.inventory.vehicles.carry(f.id, { pose: poseAt(frame), moving: true });
-      f.run(1);
-    }
-  };
-  const steadily = (frame: number): CarriedVehicle['pose'] => ({
-    rotation: UNTURNED,
-    translation: [0, 0, -frame * StepMetres],
-  });
 
   it('moves to another seat of the build and sits there', () => {
     const { f, wheel, beside } = atWheel();
@@ -1532,61 +1518,33 @@ describe('a seated player who changes seats, in a parked build or a moving one',
     expect(f.session.seat.occupied?.fittingId).toBe(wheel);
   });
 
-  it('keeps a driver in a travelling build at the wheel, and lets them out once it stops', () => {
+  /** Marks the build as a drive does, moving or come to rest where it stands. */
+  const mark = (f: ReturnType<typeof fixture>, moving: boolean): void => {
+    f.session.inventory.vehicles.carry(f.id, { pose: { rotation: UNTURNED, translation: Here }, moving });
+    f.run(1);
+  };
+
+  it('keeps a driver in a moving build at the wheel, and lets them out once it rests', () => {
     const { f, wheel, beside } = atWheel();
     const { stillMoving } = actionText(registry).vehicleParts;
-    travel(f, 60, steadily);
+    mark(f, true);
 
     expect(f.session.seat.leave()).toBe('stillMoving');
     expect(f.session.seat.move(f.id, wheel, beside)).toBe(stillMoving);
     expect(f.session.seat.occupied).toEqual({ vehicleId: f.id, fittingId: wheel });
 
-    travel(f, 60, () => steadily(59));
+    mark(f, false);
     expect(f.session.seat.leave()).toBe('left');
   });
 
-  it('lets a driver holding the brake at a standstill out of a build still marked moving', () => {
-    const { f } = atWheel();
-    travel(f, 60, () => ({ rotation: UNTURNED, translation: Here }));
-
-    expect(f.session.inventory.vehicles.carried(f.id)?.moving).toBe(true);
-    expect(f.session.seat.leave()).toBe('left');
-  });
-
-  it('does not take a build trembling on its side for a moving one', () => {
-    const { f } = atWheel();
-    // Rolled a quarter turn about its length, shaking to and fro far further in all than the rule's distance.
-    travel(f, 60, (frame) => ({
-      rotation: [0, -1, 0, 1, 0, 0, 0, 0, 1],
-      translation: [8, -3, frame % 2 === 0 ? 0 : 0.05],
-    }));
-
-    expect(f.session.seat.leave()).not.toBe('stillMoving');
-  });
-
-  it('lets a passenger back to the wheel of a travelling build, and still keeps them in it just after', () => {
+  it('lets a passenger back to the wheel of a moving build, and keeps them in it either way', () => {
     const { f, wheel, beside } = atWheel();
     expect(f.session.seat.move(f.id, wheel, beside)).toBeUndefined();
-    travel(f, 60, steadily);
+    mark(f, true);
     expect(f.session.seat.leave(), 'a passenger, out').toBe('stillMoving');
 
     expect(f.session.seat.move(f.id, beside, wheel)).toBeUndefined();
 
     expect(f.session.seat.leave()).toBe('stillMoving');
-  });
-
-  it('gets out of a parked build just after changing seats', () => {
-    const { f, wheel, beside } = atWheel();
-    expect(f.session.seat.move(f.id, wheel, beside)).toBeUndefined();
-    f.run();
-    const passenger = [...f.session.body.pos] as Vec3;
-    expect(f.session.seat.move(f.id, beside, wheel)).toBeUndefined();
-    expect(
-      f.near(f.session.body.pos, passenger) * blockSize,
-      'seats apart by more than the rule allows',
-    ).toBeGreaterThan(0.5);
-    f.run(1);
-
-    expect(f.session.seat.leave()).toBe('left');
   });
 });

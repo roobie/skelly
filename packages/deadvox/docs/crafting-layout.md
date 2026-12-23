@@ -78,11 +78,10 @@ binding choices (#1463) are not reopened by this layout.
   inspecting its kind, so a command union that includes part service gives the
   screen no housing knowledge. Only producers stay outside the check. That makes
   drift between housing and vehicle screens impossible rather than a review item,
-  and stops the screen growing logic that works only for one of them. The
-  vehicle producer arrives with #1949; see `decisions/0011-lazy-part-state.md`,
-  "Scope".
+  and stops the screen growing logic that works only for one of them.
   See `packages/presentation/src/ui/workSite.ts`, `WorkSiteProducer`;
-  `packages/presentation/src/ui/housingSites.ts`, `housingSites`; and
+  `packages/presentation/src/ui/housingSites.ts`, `housingSites`;
+  `packages/presentation/src/ui/vehicleSites.ts`, `vehicleSites`; and
   `packages/presentation/tools/work-site-boundary.mjs`.
 - **Hold and tap.** Every piece with a hold action, including building parts,
   offers the ring; tap retains ordinary use and directions remain stable. See

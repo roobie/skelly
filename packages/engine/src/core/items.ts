@@ -19,6 +19,7 @@ import { modelBodyMassKg } from './modelMass.ts';
 import { assertPaperMapItem, type PaperMapCoverage } from './paperMap.ts';
 import type { InventoryTuningDef, LiquidContents } from './schema.ts';
 import { freezeSnapshot } from './snapshotData.ts';
+import type { VehicleWorkTarget } from './vehicleInstances.ts';
 import { copyWorldDestination, type WorldDestination } from './worldDestination.ts';
 
 export type WorkTarget =
@@ -144,12 +145,13 @@ type CraftWork<Node> =
 
 export type PartServiceOperation = 'remove' | 'fit';
 
-/** Where a part job works, told apart by `kind`, one for each kind of host: here, one slot of a housing. */
-export interface PartJobSite {
-  kind: 'slot';
-  furniture: string;
-  slot: string;
-}
+/**
+ * Where a part job works, told apart by `kind`, one for each kind of host: one slot of a housing, or one site of a
+ * vehicle. A vehicle site carries the placement too, since an add-on goes where the player puts it.
+ */
+export type PartJobSite =
+  | { kind: 'slot'; furniture: string; slot: string }
+  | { kind: 'vehicle'; target: VehicleWorkTarget };
 
 /** Scalar and pocket fields are shared by live items and their saved tree. */
 export interface ItemFields<Node> {

@@ -105,7 +105,7 @@ import { createSkyEnvironment, type SkyEnvironment } from './skyEnvironment.ts';
 import { StepOffset } from './stepOffset.ts';
 import { TerrainCracks } from './terrainCracks.ts';
 import { TerrainFire } from './terrainFire.ts';
-import { VehicleMeshes } from './vehicles.ts';
+import { type DrawnPart, VehicleMeshes } from './vehicles.ts';
 
 const corpseBudget = (
   ragdoll: RagdollConfig,
@@ -406,6 +406,8 @@ export const createPlayView = (
   const playerFigure = claimed(registry.figures, 'player')!;
   const piles = new PileMeshes(s, models, config.seed, meshes);
   const vehicles = new VehicleMeshes(registry, models, s, engine.vehicleFinishes);
+  /** The vehicle the Work on screen last depicted, and what it was drawn from. */
+  let depicted: { drawnFrom: readonly unknown[]; depiction: ReturnType<VehicleMeshes['depict']> } | undefined;
   const caseEffects = new CaseEffects(s, gravityMetresPerSimSecondSquared, models);
   const gore = new Gore(s, gravityMetresPerSimSecondSquared, graphics.gore, { seed: config.seed, models });
   const decals =
@@ -481,6 +483,7 @@ export const createPlayView = (
     placementGhost.dispose();
     instruments.dispose();
     corpses.dispose();
+    depicted?.depiction.dispose();
     vehicles.dispose();
     caseEffects.dispose();
     gore.dispose();
@@ -765,6 +768,18 @@ export const createPlayView = (
     /** A piece drawn away from the world as it stands, with its instruments as the world shows them; its drawer disposes it. */
     pieceDepiction: (entity: BlockEntity, def: FurnitureDef) =>
       instruments.depicted(entity, furniture.pieceMesh(entity, def)),
+    /**
+     * A vehicle drawn away from the world, drawn again only once `drawnFrom` differs, as a build has many parts and
+     * the screen draws it on every redraw. The view keeps and frees it, so its drawer's disposal does nothing.
+     */
+    vehicleDepiction: (drawnFrom: readonly unknown[], parts: () => readonly DrawnPart[]) => {
+      if (!depicted?.drawnFrom.every((value, at) => value === drawnFrom[at])) {
+        depicted?.depiction.dispose();
+        depicted = { drawnFrom, depiction: vehicles.depict(parts()) };
+      }
+      return { model: depicted.depiction.model, dispose: () => undefined };
+    },
+    modelsVersion: () => models.version,
     playerMeshes,
     avatarMannequin,
     held,

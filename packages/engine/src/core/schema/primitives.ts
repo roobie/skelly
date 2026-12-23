@@ -27,7 +27,7 @@ import {
   simSeconds,
 } from '../time.ts';
 
-const ID_PATTERN = /^[a-z0-9_]+$/;
+export const ID_PATTERN = /^[a-z0-9_]+$/;
 
 const CALIBRE_ID_PATTERN = /^[a-z0-9]+(?:[._-][a-z0-9]+)*$/;
 

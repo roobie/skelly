@@ -4,7 +4,6 @@ import { craftActionHooks } from '@skelly/engine/internal/core/craftWork.ts';
 import { dropSpots } from '@skelly/engine/internal/core/inventory.ts';
 import { repairCeiling, repairedCondition } from '@skelly/engine/internal/core/items.ts';
 import { craftingActivityTier } from '@skelly/engine/internal/core/skillTraining.ts';
-import { simSeconds, simToGameSeconds } from '@skelly/engine/internal/core/time.ts';
 import { advanceLiveFrame } from '@skelly/engine/internal/game/frameDriver.ts';
 import { stopReadingOnClose } from '@skelly/engine/internal/game/readingClose.ts';
 import { defOf, footprint, Inventory, planCraft } from '@skelly/engine/inventory';
@@ -146,45 +145,6 @@ const startRepair = () => {
 };
 
 describe('core long actions', () => {
-  it('saves a native vehicle-work descriptor and revalidates it before finishing', () => {
-    const { sim } = make();
-    let reachable = true;
-    let finished = 0;
-    sim.actions.vehicleWork = {
-      validate: () => (reachable ? undefined : 'Vehicle service target is unavailable'),
-      finish: () => {
-        finished += 1;
-      },
-    };
-    expect(
-      sim.actions.beginVehicleWork({
-        kind: 'install',
-        vehicleId: 1,
-        fittingId: 'fixture_site',
-        placement: { at: [0, 0, 0], supportedBy: [] },
-        itemUid: 7,
-        durationGameSeconds: simToGameSeconds(sim.clock, simSeconds(10)),
-      }),
-    ).toBeUndefined();
-    sim.scheduler.advance(4);
-    const state = sim.actions.snapshotState();
-    expect(state.job).toMatchObject({
-      jobType: 'vehicleWork',
-      kind: 'install',
-      vehicleId: 1,
-      fittingId: 'fixture_site',
-      itemUid: 7,
-    });
-    const restored = new Simulation({ seed: 1 });
-    restored.actions.vehicleWork = sim.actions.vehicleWork;
-    restored.restoreState(sim.snapshotState());
-    restored.actions.restoreState(state);
-    reachable = false;
-    restored.scheduler.advance(20);
-    expect(restored.actions.job).toMatchObject({ jobType: 'vehicleWork', stopped: true });
-    expect(finished).toBe(0);
-  });
-
   it('wait advances the simulation, saves its progress, and stops cleanly', () => {
     const runtime = make();
     const startTime = runtime.sim.time;

@@ -5,10 +5,10 @@ import { vehicleContentIssues } from '@skelly/engine/internal/core/vehicleBluepr
 import { registerLayoutVehicles } from '@skelly/engine/internal/game/layoutVehicles.ts';
 import { Inventory } from '@skelly/engine/inventory';
 import { VehicleInstances, vehicleName, vehicleSiteName } from '@skelly/engine/vehicles';
-import { vehicleInspectionViewModel } from '@skelly/presentation/internal/ui/vehicleInspection.ts';
 import { describe, expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
 import { BASE_CLOCK } from './dayPhaseFixture.ts';
+import { listedVehicle } from './vehicleSitesSupport.ts';
 
 type Fitting = NonNullable<ReturnType<Registry['vehicleBlueprints']['get']>>['fittings'][number];
 
@@ -83,12 +83,6 @@ const stripped = (inventory: Inventory, registry: Registry, vehicleId: number) =
   inventory.vehicles.replace(registry, vehicleId, scratch);
 };
 
-const inspection = (inventory: Inventory, vehicleId: number) =>
-  vehicleInspectionViewModel(
-    { inventory, reach: { entries: [] }, clock: BASE_CLOCK, refusal: () => undefined, pourRefusal: () => undefined },
-    vehicleId,
-  );
-
 describe('vehicle site and build names', () => {
   it('names sites from their providing part alike for factory and blueprint-less builds, coincident slots apart', () => {
     const registry = fixtureRegistry();
@@ -98,7 +92,7 @@ describe('vehicle site and build names', () => {
     stripped(inventory, registry, vehicleId);
     expect(siteNames(registry, inventory, vehicleId)).toEqual(factory);
     expect(vehicleName(registry, inventory.vehicles.get(vehicleId)!)).toBe('Fixture frame');
-    expect(inspection(inventory, vehicleId)?.name).toBe('Fixture frame');
+    expect(listedVehicle(inventory, vehicleId).name).toBe('Fixture frame');
   });
 
   it('keeps a site’s name when its occupant leaves and another fills it', () => {
@@ -108,15 +102,15 @@ describe('vehicle site and build names', () => {
     const output = { kind: 'pile' as const, pos: [0, 0, 0] as [number, number, number] };
     const request = { vehicleId, fittingId: 'left', placement: fitted };
     expect(inventory.vehicleTransfer({ ...request, kind: 'remove', itemUid: fitted.item.uid, output })).toBeUndefined();
-    const vacant = inspection(inventory, vehicleId)!.sites.find(({ id }) => id === 'left')!;
-    expect(vacant.item).toBeUndefined();
-    expect(vacant.label).toContain(frameNames.slot.left);
+    const vacant = listedVehicle(inventory, vehicleId).sites.find(({ id }) => id === 'left')!;
+    expect(vacant.part).toBeUndefined();
+    expect(vacant.name).toBe(frameNames.slot.left);
     const replacement = inventory.create(wheel.id);
     expect(inventory.add(replacement, { kind: 'pile', pos: [0, 0, 0] })).toBe(true);
     expect(inventory.vehicleTransfer({ ...request, kind: 'install', itemUid: replacement.uid })).toBeUndefined();
-    const refitted = inspection(inventory, vehicleId)!.sites.find(({ id }) => id === 'left')!;
-    expect(refitted.item?.uid).toBe(replacement.uid);
-    expect(refitted.site).toBe(frameNames.slot.left);
+    const refitted = listedVehicle(inventory, vehicleId).sites.find(({ id }) => id === 'left')!;
+    expect(refitted.part?.itemUid).toBe(replacement.uid);
+    expect(refitted.name).toBe(frameNames.slot.left);
     expect(siteNames(registry, inventory, vehicleId)).toEqual([frameNames.slot.left, frameNames.slot.right]);
   });
 
@@ -145,10 +139,10 @@ describe('vehicle site and build names', () => {
     stripped(several.inventory, registry, several.vehicleId);
     const generic = claimed(registry.ui, 'interface')!.screenText.vehicle.assembly;
     expect(vehicleName(registry, several.inventory.vehicles.get(several.vehicleId)!)).toBe(generic);
-    expect(inspection(several.inventory, several.vehicleId)?.name).toBe(generic);
+    expect(listedVehicle(several.inventory, several.vehicleId).name).toBe(generic);
   });
 
-  it('reads build and site names and the inspection without changing the build or allocating', () => {
+  it('reads build and site names and the work sites without changing the build or allocating', () => {
     const registry = fixtureRegistry();
     const { inventory, vehicleId } = registered(registry, 'fixture_named');
     stripped(inventory, registry, vehicleId);
@@ -162,7 +156,7 @@ describe('vehicle site and build names', () => {
     for (const read of [
       () => vehicleName(registry, inventory.vehicles.get(vehicleId)!),
       () => siteNames(registry, inventory, vehicleId),
-      () => inspection(inventory, vehicleId),
+      () => listedVehicle(inventory, vehicleId),
     ]) {
       read();
       expect(now()).toEqual(before);

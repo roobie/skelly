@@ -350,12 +350,14 @@ const finishedLightFixture = (group: 'lone' | 'calm' | 'riled', seed = 1, blocke
         ...player,
         pos,
         lightSources: [],
-        vocalNoise: {
-          id: 2,
-          pos,
-          radiusMetres: type.agent!.hearingModel.loudNoiseRadiusMetres * 2,
-          expiresAt: (ticks + 2) / ACTIVE_ACTOR_RATE,
-        },
+        noises: [
+          {
+            id: 2,
+            pos,
+            radiusMetres: type.agent!.hearingModel.loudNoiseRadiusMetres * 2,
+            expiresAt: (ticks + 2) / ACTIVE_ACTOR_RATE,
+          },
+        ],
       };
     },
     player: () => player,
@@ -363,7 +365,7 @@ const finishedLightFixture = (group: 'lone' | 'calm' | 'riled', seed = 1, blocke
       const radiusMetres = fixtureType.agent.hearingModel.loudNoiseRadiusMetres * (loud ? 2 : 0.5);
       const distance = (radiusMetres * (1 + fixtureType.agent.hearingModel.farMultiplier)) / 2;
       const pos: PlayerSense['pos'] = [member().body.pos[0] + distance / scale.blockSize, 1, 0];
-      player = { ...player, pos, vocalNoise: { id: 1, pos, radiusMetres, expiresAt: (ticks + 2) / ACTIVE_ACTOR_RATE } };
+      player = { ...player, pos, noises: [{ id: 1, pos, radiusMetres, expiresAt: (ticks + 2) / ACTIVE_ACTOR_RATE }] };
     },
     restore: (change: Partial<SavedAgentState> = {}) => {
       const saved = JSON.parse(JSON.stringify(system.snapshotState()));

@@ -425,13 +425,13 @@ describe('fixture save/load continuation', () => {
       'airbornePeakY',
       'footstepClock',
       'glassPulses',
+      'noiseId',
+      'noises',
       'rustleClock',
       'soundPicker',
-      'vocalNoise',
-      'vocalNoiseId',
     ]);
-    expect(snapshot.character.playerAudio.vocalNoise).not.toBeNull();
-    expect(snapshot.character.playerAudio.vocalNoise!.expiresAt - split.sim.time).toBeCloseTo(0.25);
+    expect(snapshot.character.playerAudio.noises).toHaveLength(1);
+    expect(snapshot.character.playerAudio.noises[0]!.expiresAt - split.sim.time).toBeCloseTo(0.25);
     expect(snapshot.world.actors.actors[0]!.actor).toHaveProperty('footstepClock');
     expect(snapshot.character.playerAudio.soundPicker.events).toContainEqual(
       expect.objectContaining({ event: 'player_strain', lastPlayedAt: split.sim.time }),
@@ -447,6 +447,22 @@ describe('fixture save/load continuation', () => {
     expect(loaded.heardSounds).toEqual(continuedSounds);
     expect(continuedSounds.some(({ event }) => event === 'shambler_idle')).toBe(true);
     expect(inspect(loaded)).toEqual(inspect(uninterrupted));
+  });
+
+  it('hears after a load a noise still running at the save, under a later one out of its reach', () => {
+    const runtime = createRuntime(undefined, true, oneColumn);
+    const [x, y, z] = runtime.player.body.pos;
+    const id = runtime.actors.add(registry.actors.get('shambler')!, [x + 24, y, z], [1, 0, 0]);
+    const events = runtime.sim.events.reader();
+    expect(runtime.emitPlayerSound('shotgun_blast', runtime.sim.time)).toBe(true);
+    const shot = events.read().find((event) => event.kind === 'noise')!;
+    expect(runtime.emitPlayerSound('player_strain', runtime.sim.time)).toBe(true);
+
+    const loaded = createRuntime(capture(runtime), true, oneColumn);
+    advance(loaded, 20);
+
+    const agent = loaded.actors.store.get(id)!.agent!;
+    expect(agent.lastPerceived).toEqual(shot.kind === 'noise' ? shot.position : 'no shot');
   });
 
   it('preserves an active-sleep interruption emitted between frames across save/load', () => {
@@ -513,21 +529,21 @@ describe('fixture save/load continuation', () => {
     expect(() => runtimeFrom(noIdleSoundTimer)).toThrow('Invalid actor state');
 
     const noLastNoiseId = structuredClone(saved) as import('@skelly/engine/internal/core/saveState.ts').SaveSnapshot;
-    Reflect.deleteProperty(noLastNoiseId.world.actors.actors[0]!.actor.agent!, 'lastVocalNoiseId');
+    Reflect.deleteProperty(noLastNoiseId.world.actors.actors[0]!.actor.agent!, 'lastNoiseId');
     expect(() => runtimeFrom(noLastNoiseId)).toThrow('Invalid actor state');
 
-    const noVocalNoiseId = structuredClone(saved) as import('@skelly/engine/internal/core/saveState.ts').SaveSnapshot;
-    Reflect.deleteProperty(noVocalNoiseId.character.playerAudio, 'vocalNoiseId');
-    expect(() => restorePlayerAudioState(noVocalNoiseId.character.playerAudio)).toThrow('Invalid player audio state');
+    const noNoiseCounter = structuredClone(saved) as import('@skelly/engine/internal/core/saveState.ts').SaveSnapshot;
+    Reflect.deleteProperty(noNoiseCounter.character.playerAudio, 'noiseId');
+    expect(() => restorePlayerAudioState(noNoiseCounter.character.playerAudio)).toThrow('Invalid player audio state');
 
-    const noVocalNoise = structuredClone(saved) as import('@skelly/engine/internal/core/saveState.ts').SaveSnapshot;
-    Reflect.deleteProperty(noVocalNoise.character.playerAudio, 'vocalNoise');
-    expect(() => restorePlayerAudioState(noVocalNoise.character.playerAudio)).toThrow('Invalid active vocal noise');
+    const noNoiseList = structuredClone(saved) as import('@skelly/engine/internal/core/saveState.ts').SaveSnapshot;
+    Reflect.deleteProperty(noNoiseList.character.playerAudio, 'noises');
+    expect(() => restorePlayerAudioState(noNoiseList.character.playerAudio)).toThrow('Invalid active noises');
 
     for (const field of ['id', 'pos', 'radiusMetres', 'expiresAt'] as const) {
       const noNoiseField = structuredClone(saved) as import('@skelly/engine/internal/core/saveState.ts').SaveSnapshot;
-      Reflect.deleteProperty(noNoiseField.character.playerAudio.vocalNoise!, field);
-      expect(() => restorePlayerAudioState(noNoiseField.character.playerAudio)).toThrow('Invalid active vocal noise');
+      Reflect.deleteProperty(noNoiseField.character.playerAudio.noises[0]!, field);
+      expect(() => restorePlayerAudioState(noNoiseField.character.playerAudio)).toThrow('Invalid active noises');
     }
 
     const noPickerState = structuredClone(saved) as import('@skelly/engine/internal/core/saveState.ts').SaveSnapshot;

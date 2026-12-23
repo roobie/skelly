@@ -7,7 +7,14 @@ import { pieceJobRefusal } from './craftWork.ts';
 import { slotAccepts } from './housing.ts';
 import type { Inventory } from './inventory.ts';
 import type { Item } from './items.ts';
-import { type PartHosts, type PartJob, serviceSlot, serviceStatus } from './partService.ts';
+import {
+  type PartHosts,
+  type PartJob,
+  type PlannedSlotSite,
+  serviceSlot,
+  serviceStatus,
+  startSpareRefusal,
+} from './partService.ts';
 import type { ReachSnapshot } from './reach.ts';
 
 /**
@@ -18,7 +25,7 @@ import type { ReachSnapshot } from './reach.ts';
  */
 const partServiceRefusal = (
   inventory: Inventory,
-  job: PartJob,
+  job: PartJob<PlannedSlotSite>,
   context: { snapshot: ReachSnapshot; character: Character; work?: Item },
 ): string | undefined => {
   const { registry } = inventory;
@@ -36,12 +43,7 @@ const partServiceRefusal = (
     return coreMessage(registry, 'partDoesNotFit');
   }
   if (job.operation === 'fit' && !context.work) {
-    const { spare } = job;
-    const reachable = spare && context.snapshot.entries.some(({ item }) => item === spare);
-    if (!(spare && reachable && spare.type === job.part && slotAccepts(slot, spare))) {
-      return coreMessage(registry, 'noFittingPart');
-    }
-    const held = inventory.fittingSourceRefusal(spare);
+    const held = startSpareRefusal(inventory, job, context.snapshot, (spare) => slotAccepts(slot, spare));
     if (held) {
       return held;
     }
@@ -50,13 +52,15 @@ const partServiceRefusal = (
   return refusal?.reason;
 };
 
-export const housingPartHosts = (inventory: Inventory): PartHosts => ({
+export const housingPartHosts = (inventory: Inventory): PartHosts<PlannedSlotSite> => ({
   takes: ({ host }) =>
     inventory.entities.stands(host) && !inventory.entities.useRefusal(host) && inventory.canReachEntity(host),
   hold: ({ host }, work) => inventory.entities.hostWork(host, work),
   hosted: (work, { site, operation, part }) => {
     const at = inventory.locate(work);
-    return at?.kind === 'pieceWork' ? { site: { ...site, host: at.entity }, operation, part } : undefined;
+    return at?.kind === 'pieceWork' && site.kind === 'slot'
+      ? { site: { ...site, host: at.entity }, operation, part }
+      : undefined;
   },
   refusal: (job, context) => partServiceRefusal(inventory, job, context),
   finish: (work, _payload, feet) => inventory.finishHousingPartJob(work, feet),

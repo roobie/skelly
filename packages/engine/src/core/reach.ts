@@ -20,7 +20,7 @@ import { PLAYER_STANCES, type PlayerStance } from './playerStance.ts';
 import { playerTuning } from './playerTuning.ts';
 import { type RayAt, raycast, type SolidAt } from './raycast.ts';
 import type { InventoryTuningDef } from './schema.ts';
-import { shutAway } from './vehicleInstances.ts';
+import { shutAway, underRemoval } from './vehicleInstances.ts';
 import { VehicleParts } from './vehicleParts.ts';
 
 /** The reach distances, in metres; required core content guarantees the row. */
@@ -338,7 +338,9 @@ const reachableVehicleContainers = (player: ReachPlayer): ReachVehicleContainer[
       const vehicle = inventory.vehicles.get(vehicleId)!;
       return buildInReach(player, vehicleId)
         ? vehicle.fittings
-            .filter(({ id, item }) => item.pockets !== undefined && !shutAway(vehicle, id))
+            .filter(
+              ({ id, item }) => item.pockets !== undefined && !shutAway(vehicle, id) && !underRemoval(vehicle, id),
+            )
             .map(({ id, item }) => ({ vehicleId, fittingId: id, item }))
         : [];
     });
@@ -415,6 +417,7 @@ export const reach = (player: ReachPlayer): ReachSnapshot => {
       location.kind === 'vehicle' ||
       location.kind === 'work' ||
       location.kind === 'pieceWork' ||
+      location.kind === 'vehicleWork' ||
       location.kind === 'slot' ||
       location.kind === 'housing' ||
       location.kind === 'cable' ||
