@@ -26,6 +26,7 @@ import { api, GRAVITY } from './driveSpikeSupport.ts';
 import { fixtureTerrain } from './fixtures/terrain.ts';
 import { registry, SEAT_BUILDS } from './seatBuildFixtures.ts';
 import { encodeFixture, formatVersion } from './snapshotTestSupport.ts';
+import { sweepGroup } from './sweeps.ts';
 import { loadSolver } from './vehicleRapierSupport.ts';
 
 const scale = { ...makeScale(0.5), minCy: 0, maxCy: 1 };
@@ -892,5 +893,45 @@ describe('a car on the game’s own physics', () => {
     expect(f.moving()).toBe(true);
     const position = standsAt(f);
     expect(Math.hypot(position.x - parked.x, position.y - parked.y, position.z - parked.z)).toBeLessThan(0.02);
+  });
+
+  /** Starts the seated car from rest, drives it a short way and brakes it, then answers where it started from. */
+  const driveAndStop = (f: ReturnType<typeof fixture>): number => {
+    // Holding the starter on a running engine would stop it.
+    if (!f.inventory.vehicles.driven(f.id)?.powertrain?.running) {
+      f.hold({ starter: true });
+      f.run(2);
+    }
+    f.hold({});
+    f.session.drive.press('drive.gear.1');
+    // A build never yet moved carries no pose, and stands at its placement.
+    const from = f.carried()?.pose ? standsAt(f).x : ORIGIN[0] * blockSize;
+    f.hold({ throttle: true });
+    f.run(1.5);
+    f.hold({ brake: true });
+    f.run(5);
+    f.hold({});
+    f.run(8);
+    return from;
+  };
+
+  sweepGroup('every build a driver can sit in', () => {
+    it('starts again from where the solver parked it, and parks again', () => {
+      let drivenTwice = 0;
+      for (const blueprint of registry.vehicleBlueprints.keys()) {
+        const f = fixture({ blueprint, solver: true });
+        if (f.session.seat.sit(f.id) !== 'seated') {
+          continue;
+        }
+        f.run(STEP * 2);
+        for (const drive of ['first', 'second']) {
+          const from = driveAndStop(f);
+          expect(f.moving(), `${blueprint}, ${drive} drive`).toBe(false);
+          expect(standsAt(f).x, `${blueprint}, ${drive} drive`).toBeGreaterThan(from + 1);
+        }
+        drivenTwice += 1;
+      }
+      expect(drivenTwice).toBeGreaterThan(0);
+    });
   });
 });
