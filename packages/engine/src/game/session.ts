@@ -3645,7 +3645,6 @@ export const createSession = (options: SessionOptions) => {
       lastPlayerStep = time;
       const tuning = claimed(registry.supportTuning, 'support');
       playerSeat.follow(body);
-      playerSeat.trackTravel(time);
       if (refreshBurial(body, collapseSolid)) {
         sim.hurt(tuning!.suffocationDamagePerSimSecond * dt, tuning!.suffocationCause, true);
       }
@@ -4492,8 +4491,6 @@ export const createSession = (options: SessionOptions) => {
         const outcome = playerSeat.move(vehicleId, from, to, body);
         return outcome === 'moved' ? undefined : seatRefusalText(registry, outcome);
       },
-      /** Forgets where the seat's build has been, for a caller that puts it down somewhere else at once. */
-      forgetTravel: (): void => playerSeat.forgetTravel(),
       /** Gets the player out beside the seat's build. */
       leave: (): LeaveOutcome => playerSeat.leave(body),
       /** Starts opening or shutting the door by the seat, as a tap on it does. */
