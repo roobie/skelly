@@ -1489,14 +1489,20 @@ describe('a seated player who changes seats, in a parked build or a moving one',
 
   it.each([
     { why: 'a seat no longer occupied', say: 'gone', ask: { from: 'beside', to: 'wheel' } },
-    { why: 'another build', say: 'gone', ask: { from: 'wheel', to: 'beside', build: 1 } },
+    { why: 'another build', say: 'gone', ask: { from: 'wheel', to: 'beside', build: 'other' } },
     { why: 'a fitting that is no seat', say: 'gone', ask: { from: 'wheel', to: 'door' } },
     { why: 'the seat already occupied', say: 'seated', ask: { from: 'wheel', to: 'wheel' } },
   ] as const)('refuses a move naming $why', ({ say, ask }) => {
     const { f, wheel, beside } = atWheel();
     const { common, vehicleParts } = actionText(registry);
     const fittings = { wheel, beside, door: doorOf(f.session.inventory.vehicles, f.id, wheel) };
-    const build = f.id + ('build' in ask ? ask.build : 0);
+    const other = f.session.inventory.registerVehicle({
+      blueprint: SEAT_BUILDS.twoASide,
+      placementKey: 'seated.other',
+      origin: [ORIGIN[0] + 20, ORIGIN[1], ORIGIN[2]],
+      facing: 'n',
+    });
+    const build = 'build' in ask ? other : f.id;
 
     expect(f.session.seat.move(build, fittings[ask.from], fittings[ask.to])).toBe(
       say === 'gone' ? common.gone : vehicleParts.seated,

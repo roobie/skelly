@@ -1132,8 +1132,8 @@ export const createSession = (options: SessionOptions) => {
   /**
    * Whether the player may get into seat `fittingId` of build `vehicleId` from where they stand: the one answer the
    * offer, the held choices and the command read, so they cannot disagree. Only the driver's seat and a seat with a way
-   * in are targets;
-   * it is admitted when the player is on foot, within reach of the seat itself, and the way in is open and clear.
+   * in are targets; it is admitted when the player is on foot, within reach of the seat itself, and the way in is open
+   * and clear.
    */
   const seatRefusal = (vehicleId: number, fittingId: string): SeatRefusal | undefined => {
     if (playerSeat.occupied) {

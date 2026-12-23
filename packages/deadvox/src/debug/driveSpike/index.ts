@@ -570,7 +570,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
     }
   };
 
-  /** Opens or shuts the door by the driver's seat, as a tap on it from outside does. */
+  /** Opens or shuts the door by the occupied seat, as a tap on it from outside does. */
   const door = (): void => {
     const outcome = hooks.seat.door();
     if (outcome === 'noDoor') {
