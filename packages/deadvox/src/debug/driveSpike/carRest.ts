@@ -15,6 +15,7 @@ import {
 } from '@skelly/engine/vehicles';
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { STEP_SECONDS } from '../../vehicleMotion/contactModel.ts';
+import { PARKED_INPUT } from './driveInput.ts';
 import type { CarPose } from './spikeWorld.ts';
 
 /** Where the car of the build parked at `parked` has its body when the build is carried by `carry`. */
@@ -60,16 +61,23 @@ export class CarRest {
     this.kept = pose;
   }
 
-  /** Takes one physics step: what the driver asked on it, and the pose it left `car` at. */
-  step(input: DriveInput, car: Pick<CarModel, 'wheels'>, pose: CarPose): void {
-    const asked = asksToStart(input, { handbrakeOn: this.handbrakeOn, steersByTracks: steersByTracks(car) });
-    this.handbrakeOn = input.handbrake;
+  /**
+   * Takes one physics step: what the driver asked on it, and the pose it left `car` at. Returns whether the driver
+   * asked the car to start. The hold on a car nobody drives is not the driver's, so neither it nor its release is.
+   */
+  step(input: DriveInput, car: Pick<CarModel, 'wheels'>, pose: CarPose): boolean {
+    const driven = input !== PARKED_INPUT;
+    const asked = driven && asksToStart(input, { handbrakeOn: this.handbrakeOn, steersByTracks: steersByTracks(car) });
+    if (driven) {
+      this.handbrakeOn = input.handbrake;
+    }
     const next = restStep(this.state, pose, asked);
     if (asked || (this.state && next.steps === 0)) {
       this.kept = undefined;
     }
     this.state = next;
     this.parkedAt = atRest(this.state, STEP_SECONDS) ? (this.parkedAt ?? pose) : undefined;
+    return asked;
   }
 
   /** How the build parked at `parked` is carried with its car at `pose`. */

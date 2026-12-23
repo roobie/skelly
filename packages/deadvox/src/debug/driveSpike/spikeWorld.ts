@@ -129,6 +129,8 @@ export interface SpikeState {
   readonly body: number;
   readonly terrain: TerrainState;
   readonly contact: ContactState;
+  /** The solver's snapshot keeps the body's locked axes, but not that they are a hold `release` may lift. */
+  readonly held: boolean;
 }
 
 export interface SpikeSnapshot extends SpikeState {
@@ -172,6 +174,8 @@ export class SpikeWorld {
   private readonly parked: MotionBody[] = [];
   private contact: ContactModel | undefined;
   private contactSteer = 0;
+  /** The car's body is locked where it was found; see `addHeldCar`. */
+  private held = false;
   private readonly solverRealMs: number[] = [];
   private clock: number | undefined;
   private owed = 0;
@@ -254,7 +258,10 @@ export class SpikeWorld {
 
   /** The wheels as the contact model left them; empty while the car has none. */
   wheelPoses(): readonly WheelPose[] {
-    return this.contact?.wheelPoses() ?? [];
+    const poses = this.contact?.wheelPoses() ?? [];
+    // A held body does not ride its springs, so its wheels hang as the standing build has them, not as the model's
+    // springs would, which have felt no ground on the first steps and see a gap under a car held off its balance.
+    return this.held ? poses.map((pose) => ({ ...pose, suspensionMetres: 0 })) : poses;
   }
 
   /** The car's gear and engine speed as the contact model left them; none while the car has no powertrain. */
@@ -296,13 +303,52 @@ export class SpikeWorld {
 
   /** `addCar` for a car as its driver finds it, its engine stopped. */
   addStoppedCar(model: CarModel, placement: ParkedPlacement, liftMetres: number, contact?: ContactModelFactory): void {
-    this.addStoppedCarAt(model, setOn(placement, liftMetres), contact);
+    this.car = this.carOf(model, { running: false });
+    this.setDown(this.car, setOn(placement, liftMetres), contact);
   }
 
-  /** `addStoppedCar` at rest in the very pose `at`, tipped as it may be. */
-  addStoppedCarAt(model: CarModel, at: BodyPose, contact?: ContactModelFactory): void {
+  /**
+   * `addStoppedCar` for a car its driver gets into where it stands: locked in the very pose `at` until `release`. A
+   * standing build need not be in balance on its springs (one short of a wheel is drawn level), so a free body would
+   * move under a driver who has asked nothing of it.
+   */
+  addHeldCar(model: CarModel, at: BodyPose, contact?: ContactModelFactory): void {
     this.car = this.carOf(model, { running: false });
     this.setDown(this.car, at, contact);
+    this.lock(true);
+  }
+
+  /**
+   * The driven car's build has changed under it: the same car as `model` now has it, where it is and moving as it was,
+   * its powertrain carrying on. `hold` locks it there, as `addHeldCar` does.
+   */
+  refit(model: CarModel, hold: boolean, contact?: ContactModelFactory): void {
+    const pose = this.carPose();
+    if (!(this.car && pose)) {
+      return;
+    }
+    // An engine fitted where none was stands stopped.
+    this.car = this.carOf(model, this.car.powertrain?.state() ?? { running: false });
+    this.setDown(this.car, pose, contact);
+    if (hold) {
+      this.lock(true);
+    } else {
+      this.body!.setLinvel(pose.velocity, true);
+      this.body!.setAngvel(pose.angularVelocity, true);
+    }
+  }
+
+  /** Lets a held car move; nothing for any other. */
+  release(): void {
+    if (this.held) {
+      this.lock(false);
+    }
+  }
+
+  private lock(held: boolean): void {
+    this.held = held;
+    this.body?.lockTranslations(held, true);
+    this.body?.lockRotations(held, true);
   }
 
   /** `model` as it is driven here, with its powertrain made from `from`. */
@@ -330,7 +376,7 @@ export class SpikeWorld {
   /** The plain data of the driven car between steps; none without a car under a contact model. */
   state(): SpikeState | undefined {
     const contact = this.contact?.state();
-    return this.body && contact && { body: this.body.handle, terrain: this.terrain.state(), contact };
+    return this.body && contact && { body: this.body.handle, terrain: this.terrain.state(), contact, held: this.held };
   }
 
   /** What a save of the drive holds; call only between whole steps. It is one car's: parked cars are refused. */
@@ -359,6 +405,7 @@ export class SpikeWorld {
     this.takeOver(this.car, this.body, contact);
     this.contact!.restore(saved.contact);
     this.contactSteer = saved.contact.steer;
+    this.held = saved.held;
   }
 
   /**
@@ -482,6 +529,7 @@ export class SpikeWorld {
 
   /** Takes the car's body and contact model out of the world; the car itself, and so its powertrain, stays. */
   private removeBody(): void {
+    this.held = false;
     this.contact = undefined;
     this.contactSteer = 0;
     if (this.body) {

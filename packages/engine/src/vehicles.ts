@@ -47,6 +47,7 @@ export {
   type BodyPose,
   carriedPose,
   composePoses,
+  IDENTITY_POSE,
   invertPose,
   type ParkedPlacement,
   type RigidPose,
