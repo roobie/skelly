@@ -62,6 +62,28 @@ const knowledgeFixture = (
 const noWorldSources = { sites: new Set<string>() };
 
 describe('static reachability', () => {
+  it('takes a part fitted to a placed vehicle as a source, and not one the vehicle lacks', () => {
+    const registry = knowledgeFixture([{ id: 'fixture_from_vehicle', skills: {} }]);
+    const blueprint = baseline.vehicleBlueprints.values().next().value!;
+    const [kept, gone] = blueprint.fittings.filter(
+      (fitting, at, all) => all.findIndex(({ part }) => part === fitting.part) === at,
+    );
+    const removed = blueprint.fittings.filter(({ part }) => part === gone!.part).map(({ id }) => id);
+    const home = structuredClone(baseline.layouts.values().next().value!);
+    registry.layouts.clear();
+    registry.layouts.set(home.id, {
+      ...home,
+      demo: false,
+      buildings: [],
+      vehicles: [
+        { blueprint: blueprint.id, placementKey: 'fixture.parked', position: [0, 0, 0], facing: 'n', removed },
+      ],
+    });
+    const { placed } = checkReachability(registry, new Set(), { sites: new Set([home.id]) });
+    expect(placed.has(kept!.part)).toBe(true);
+    expect(placed.has(gone!.part)).toBe(false);
+  });
+
   it('keeps a start recipe and kit root out of another start in the same stack', () => {
     const registry = knowledgeFixture([{ id: 'fixture_recipe', skills: {} }]);
     registry.items.set('fixture_stock', { ...registry.items.get('fixture_recipe_result')!, id: 'fixture_stock' });

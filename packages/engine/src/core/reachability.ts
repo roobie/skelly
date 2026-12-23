@@ -317,6 +317,19 @@ interface WorldSourceAccumulator {
   actorTypes: Set<string>;
 }
 
+/** A vehicle's fitted parts are a source of their items, since each can be taken off it. */
+const addVehicleSources = (
+  registry: Registry,
+  vehicle: { readonly blueprint: string; readonly removed?: readonly string[] | undefined },
+  sources: WorldSourceAccumulator,
+): void => {
+  for (const fitting of registry.vehicleBlueprints.get(vehicle.blueprint)?.fittings ?? []) {
+    if (!vehicle.removed?.includes(fitting.id)) {
+      sources.placed.add(fitting.part);
+    }
+  }
+};
+
 const addPieceSources = (registry: Registry, template: CompiledTemplate, sources: WorldSourceAccumulator): void => {
   for (const piece of template.pieces) {
     if (piece.loot !== undefined) {
@@ -325,11 +338,11 @@ const addPieceSources = (registry: Registry, template: CompiledTemplate, sources
     for (const item of piece.items ?? []) {
       sources.placed.add(item.item);
     }
-    addWorkstationSource(
-      registry.furniture.get(piece.furniture)?.workstation,
-      sources.workstations,
-      sources.workstationQualities,
-    );
+    const def = registry.furniture.get(piece.furniture);
+    addWorkstationSource(def?.workstation, sources.workstations, sources.workstationQualities);
+    if (def?.vehicle) {
+      addVehicleSources(registry, def.vehicle, sources);
+    }
   }
 };
 
@@ -419,6 +432,9 @@ const worldSources = (registry: Registry, scope: ReachabilityScope = {}) => {
   }
   for (const fixed of scenarioContent.fixedLoot.flatMap((source) => source.items)) {
     placed.add(fixed.item);
+  }
+  for (const vehicle of layouts.flatMap((layout) => layout.vehicles ?? [])) {
+    addVehicleSources(registry, vehicle, sources);
   }
   for (const layout of homeLayouts) {
     addShowroomSources(registry, layout, sources);
