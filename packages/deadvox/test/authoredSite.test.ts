@@ -27,7 +27,7 @@ import { templateSpawnClearanceIssues } from '@skelly/engine/internal/core/templ
 import { compileTemplate, placedBlockAt, placedSpawns } from '@skelly/engine/internal/core/templates.ts';
 // biome-ignore lint/performance/noNamespaceImport: spyOn must observe the real placement entry point.
 import * as vegetation from '@skelly/engine/internal/core/vegetation.ts';
-import { parkedOutline } from '@skelly/engine/internal/core/vehicleProjection.ts';
+import { parkedBoxes, parkedOutline } from '@skelly/engine/internal/core/vehicleProjection.ts';
 import { registerLayoutVehicles } from '@skelly/engine/internal/game/layoutVehicles.ts';
 import { claimedId, Inventory, ItemFactory } from '@skelly/engine/inventory';
 import { buildingBounds, defaultFoundation, lotOf, standingHeight } from '@skelly/engine/terrain';
@@ -164,6 +164,55 @@ it('registers a parked vehicle with the parts its layout stands open open, and n
   registerLayoutVehicles(inventory, [openParked(blueprint, [opens])], 0.5);
   const vehicle = inventory.vehicles.get(inventory.vehicles.idForPlacementKey('fixture.opened')!);
   expect(vehicle!.fittings.filter(({ open }) => open).map(({ id }) => id)).toEqual([opens]);
+});
+
+it('takes parts from a parked vehicle only where a build can stand without them, naming the fitting', () => {
+  const { subset, blueprint, opens } = openingFittings();
+  const { fittings } = subset.vehicleBlueprints.get(blueprint)!;
+  const supports = new Set(fittings.flatMap(({ supportedBy }) => supportedBy));
+  const spare = fittings.find(({ id }) => !supports.has(id) && id !== opens)!.id;
+  const rests = fittings.find(({ supportedBy }) => supportedBy.length > 0)!;
+  const data = validationLayout('fixture_stripped');
+  const removedIssues = (removed: string[], state: object = {}) => {
+    data.vehicles = [
+      { blueprint, placementKey: 'fixture.stripped', position: [1, 0.5, 1], facing: 'e', removed, ...state },
+    ];
+    return admitParked(data)
+      .issues.filter(({ path }) => path.includes('.removed'))
+      .map(({ path, message }) => `${path.slice(path.indexOf('.removed'))} ${message}`);
+  };
+  const names = (path: string, fitting: string) => expect.stringMatching(`^\\.removed${path} .*\\b${fitting}\\b`);
+
+  expect(removedIssues([spare])).toEqual([]);
+  expect(removedIssues(['fixture_missing_fitting'])).toEqual([names('\\[0\\]', 'fixture_missing_fitting')]);
+  expect(removedIssues([spare, spare])).toEqual([names('\\[1\\]', spare)]);
+  expect(removedIssues([spare], { wear: { [spare]: 0.5 } })).toEqual([names('\\[0\\]', spare)]);
+  const fill = { liquid: 'gasoline', volumeMicrolitres: 1 };
+  expect(removedIssues([spare], { liquids: { [spare]: fill } })).toEqual([names('\\[0\\]', spare)]);
+  expect(removedIssues([opens], { open: [opens] })).toContainEqual(names('\\[0\\]', opens));
+  expect(removedIssues(fittings.map(({ id }) => id))).toEqual([names('', blueprint)]);
+  expect(removedIssues([rests.supportedBy[0]!])).toContainEqual(names('', rests.id));
+});
+
+it('keeps the room of the whole vehicle for one parked with parts gone', () => {
+  const { subset, blueprint, opens } = openingFittings();
+  const { fittings } = subset.vehicleBlueprints.get(blueprint)!;
+  const supports = new Set(fittings.flatMap(({ supportedBy }) => supportedBy));
+  const removed = fittings.filter(({ id }) => !supports.has(id) && id !== opens).map(({ id }) => id);
+  // Well inside the validation layout's bounds, so validation admits both placements.
+  const whole = { ...openParked(blueprint, [opens]), position: [5, 0.5, 2] as Vec3, facing: 'n' as const };
+  const stripped = { ...whole, removed };
+  const data = validationLayout('fixture_stripped_room');
+  const issuesFor = (vehicle: typeof whole) => {
+    data.vehicles = [vehicle];
+    return admitParked(data).issues;
+  };
+  expect(removed).not.toEqual([]);
+  expect(issuesFor(whole)).toEqual([]);
+  expect(issuesFor(stripped)).toEqual([]);
+  const room = parkedBoxes(subset, whole);
+  expect(room).not.toEqual([]);
+  expect(parkedBoxes(subset, stripped)).toEqual(room);
 });
 
 it('levels the ground under a parked vehicle to the floor its wheels stand on', () => {
