@@ -817,8 +817,12 @@ const playerTreatmentHooks = (
     const text = actionText(inventory.registry).treatment;
     const item = inventory.itemByUid(itemUid);
     const treatment = item?.type === itemType ? defOf(inventory.registry, itemType).treatment : undefined;
-    if (!treatment) {
+    if (!(item && treatment)) {
       return text.gone;
+    }
+    const stowed = inventory.stowedMovingRefusal(item);
+    if (stowed) {
+      return stowed;
     }
     return sim.body.canTreat(region, treatment) ? undefined : text.doesNotApply;
   },

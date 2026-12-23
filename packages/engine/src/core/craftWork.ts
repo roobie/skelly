@@ -441,6 +441,20 @@ const worldWorkRefusal = (inventory: Inventory, item: Item): Refusal | undefined
   return work.kind === 'craft' ? placementRefusal(inventory, work.recipe, work.destination, item) : undefined;
 };
 
+/** The items a plan takes from where they are. */
+const plannedItems = (plan: WorkPlan): readonly Item[] => {
+  switch (plan.kind) {
+    case 'craft':
+      return plan.components.map(({ item }) => item);
+    case 'disassembly':
+      return [plan.source];
+    case 'partService':
+      return plan.spare ? [plan.spare] : [];
+    default:
+      return [];
+  }
+};
+
 export const craftActionHooks = (
   inventory: Inventory,
   character: Character,
@@ -461,6 +475,12 @@ export const craftActionHooks = (
   },
 ): CraftActionHooks => ({
   admit: (plan, repair) => {
+    const stowed = plannedItems(plan)
+      .map((item) => inventory.stowedMovingRefusal(item))
+      .find(Boolean);
+    if (stowed) {
+      return stowed;
+    }
     const snapshot = reach();
     if (plan.kind === 'craft') {
       return craftAdmission(inventory, plan, snapshot, { character, repair });

@@ -1931,6 +1931,9 @@ export class Inventory {
     if (!this.reachable(place)) {
       return 'unreachable';
     }
+    if (this.stowedMovingRefusal(item)) {
+      return 'still-moving';
+    }
     if (heldInPlace(this.registry, item, at, this.rootOf(at)) || this.accessRefusal(place, undefined)) {
       return 'inaccessible';
     }
@@ -2061,6 +2064,9 @@ export class Inventory {
           }),
         )
         .join('; ');
+    }
+    if (plan.reason === 'still-moving') {
+      return actionText(this.registry).vehicleParts.stillMoving;
     }
     return plan.liquid
       ? coreMessage(this.registry, 'recoveryReceiverUnavailable', {
@@ -3293,20 +3299,30 @@ export class Inventory {
     return this.vehicles.carried(vehicleId)?.moving ? actionText(this.registry).vehicleParts.stillMoving : undefined;
   }
 
+  /** `movingRefusal` for an item at or inside a slot pocket. */
+  stowedMovingRefusal(item: Item): string | undefined {
+    return this.locationKitRefusal(this.locate(item));
+  }
+
+  private locationKitRefusal(from: Location | undefined): string | undefined {
+    let at = from;
+    while (at && (at.kind === 'pocket' || at.kind === 'slot' || at.kind === 'work')) {
+      const refusal = at.kind === 'pocket' ? this.slottedRefusal(at.owner, at.pocket) : undefined;
+      if (refusal) {
+        return refusal;
+      }
+      at = this.locate(at.owner);
+    }
+    return undefined;
+  }
+
   /** `movingRefusal` for kit at or inside a slot pocket, at either end of a move. */
   private movingKitRefusal(from: Location, target: Target): string | undefined {
-    const into = target.kind === 'pocket' ? this.slottedRefusal(target.owner, target.pocket) : undefined;
-    const ends = [from, target.kind === 'pocket' ? this.locate(target.owner) : undefined];
-    for (let at of ends) {
-      while (at && (at.kind === 'pocket' || at.kind === 'slot' || at.kind === 'work')) {
-        const refusal = at.kind === 'pocket' ? this.slottedRefusal(at.owner, at.pocket) : undefined;
-        if (refusal) {
-          return refusal;
-        }
-        at = this.locate(at.owner);
-      }
-    }
-    return into;
+    const into =
+      target.kind === 'pocket'
+        ? (this.slottedRefusal(target.owner, target.pocket) ?? this.stowedMovingRefusal(target.owner))
+        : undefined;
+    return this.locationKitRefusal(from) ?? into;
   }
 
   /** Why the move's ends can't be reached into, or a moving build's slot holds what is in it. */
