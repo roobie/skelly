@@ -806,7 +806,6 @@ describe('what a drawing reads of a car', () => {
       },
       command: ({ kind }) => {
         commands.push(kind);
-        return undefined;
       },
     });
     driver.handleAction('drive.leave');
