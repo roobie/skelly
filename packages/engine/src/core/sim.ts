@@ -72,6 +72,8 @@ export interface SimOptions {
   onSleepingRecovery?: ((before: Readonly<Needs>, after: Readonly<Needs>) => void) | undefined;
   /** Whose attributes and modifiers the body's numbers resolve against; without it they read as average. */
   effects?: EffectActor;
+  /** Why time may not be compressed now, such as a vehicle that has to be driven through every step. */
+  compressionHold?: () => string | undefined;
   /** The painkillers content defines, by item type; without it nothing can be taken. */
   analgesics?: AnalgesicLookup;
   /** The content cap of each compressing long action. */
@@ -112,6 +114,7 @@ export class Simulation {
   private readonly interrupts: EventReader<Timed<SimEvent>>;
   private pendingInterrupt: string | undefined;
   private readonly compressionCaps: CompressionCaps;
+  private readonly compressionHold: () => string | undefined;
 
   constructor(options: SimOptions) {
     this.seed = options.seed;
@@ -136,6 +139,7 @@ export class Simulation {
     this.needs = this.body.spawnNeeds;
     this.body.bindExertionNeeds(this.needs);
     this.compressionCaps = options.compressionCaps;
+    this.compressionHold = options.compressionHold ?? (() => undefined);
     // A start without its own limits (debug compression, a restored skip) passes time like a wait.
     this.compression = new Compression(longActionLimits(options.compressionCaps.wait));
     this.interrupts = this.events.reader();
@@ -560,8 +564,9 @@ export class Simulation {
   compress(limits?: CompressionLimits): { ok: true } | { ok: false; reason: string } {
     const { job } = this.actions;
     const striking = job && alwaysRunsAt1x(job.jobType) ? strikeJobRefusal(this.registry, job) : undefined;
-    if (striking) {
-      return { ok: false, reason: striking };
+    const refusal = striking ?? this.compressionHold();
+    if (refusal) {
+      return { ok: false, reason: refusal };
     }
     return this.compression.start(undefined, 'debug', limits);
   }
@@ -571,7 +576,7 @@ export class Simulation {
    * too fast; emitted interruptions still stop it.
    */
   compressLongAction(jobType: keyof CompressionCaps): { ok: true } | { ok: false; reason: string } {
-    const refusal = this.exposureRefusal;
+    const refusal = this.exposureRefusal ?? this.compressionHold();
     if (refusal) {
       return { ok: false, reason: refusal };
     }

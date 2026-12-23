@@ -1,4 +1,5 @@
 import { approach } from '../core/actorMotion.ts';
+import type { ThrottlePedalState } from '../core/vehicleDriveInput.ts';
 import { PHYSICS_RATE } from './session.ts';
 
 /** One physics step, which the pedal's and the wheel's ramps are counted in so they do not depend on frame rate. */
@@ -23,17 +24,6 @@ const CLOSE_PER_SECOND = 4;
  * @internal Exported for tests.
  */
 export const DOUBLE_PRESS_STEPS = Math.round(0.3 / STEP_SECONDS);
-
-/** The whole of a `ThrottlePedal`'s state between two steps, as plain data. */
-export interface ThrottlePedalState {
-  readonly percent: number;
-  readonly applied: number;
-  readonly full: boolean;
-  /** Presses no step has counted yet. */
-  readonly presses: number;
-  /** Steps since the last throttle press; absent before the first. */
-  readonly sinceLastPress?: number;
-}
 
 /**
  * The throttle key as a pedal: holding the key eases the pedal open to the setting, and a second press soon after the

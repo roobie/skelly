@@ -16,7 +16,7 @@ import {
   supportProblems,
   vehicleSitesIssues,
 } from './vehicleBlueprint.ts';
-import { admitDrive, type DriveTopology } from './vehicleDriveline.ts';
+import { admitDrive, type DriveTopology, type PowertrainState } from './vehicleDriveline.ts';
 import { carriedIssues, copyPose, isRigidPose, type RigidPose } from './vehiclePose.ts';
 
 /** A site's saved service rules: the work an authored site asks for in place of its part's own. */
@@ -142,9 +142,35 @@ export interface KeptFactory {
 /** A carried build's `CarriedVehicle` as a state holds it, beside the `origin` and `facing` it was placed by. */
 interface CarryState {
   readonly pose?: RigidPose;
-  /** A planning copy keeps a moving build moving; a save refuses one. */
+  /** A save keeps a moving build only as the one its session's motion record names. */
   readonly moving?: true;
+  readonly driven?: DrivenState;
 }
+
+/** What a build that has been driven keeps of its driving, wherever it is. */
+export interface DrivenState {
+  /** The handbrake lever, which stays as the last driver left it. */
+  readonly handbrake: boolean;
+  /** Absent for a build nothing drives, or whose engine nobody has touched. */
+  readonly powertrain?: PowertrainState;
+}
+
+const copyDriven = ({ handbrake, powertrain }: DrivenState): DrivenState => ({
+  handbrake,
+  ...(powertrain && { powertrain: { ...powertrain } }),
+});
+
+const validDriven = ({ handbrake, powertrain }: DrivenState): boolean => {
+  if (typeof handbrake !== 'boolean' || !powertrain) {
+    return typeof handbrake === 'boolean';
+  }
+  const { running, starterHeld = 0, gear, low, shifting, slipLeft, pullingAway, engagement } = powertrain;
+  return (
+    [running, low, pullingAway].every((flag) => typeof flag === 'boolean') &&
+    [starterHeld, shifting, slipLeft, engagement].every(Number.isFinite) &&
+    Number.isInteger(gear)
+  );
+};
 
 /**
  * A build as it is saved. A build from a blueprint leaves its sites to the blueprint, and one that still equals what
@@ -354,7 +380,8 @@ export const assertVehicleState = (state: VehicleInstancesState | SavedVehiclesS
       vehicle.origin.length !== 3 ||
       vehicle.origin.some((v) => !Number.isFinite(v)) ||
       !['n', 'e', 's', 'w'].includes(vehicle.facing) ||
-      (vehicle.pose !== undefined && !isRigidPose(vehicle.pose))
+      (vehicle.pose !== undefined && !isRigidPose(vehicle.pose)) ||
+      (vehicle.driven !== undefined && !validDriven(vehicle.driven))
     ) {
       throw new Error('Invalid vehicle identity or pose');
     }
@@ -379,12 +406,16 @@ const assertBuildPlacements = ({ sites, fittings }: Pick<SavedVehicle, 'sites' |
   }
 };
 
-export const assertSavedVehicleState = (state: SavedVehiclesState): void => {
-  for (const { vehicle } of state.instances) {
+/** `movingId` is the build a save's motion record names, which must be the one moving build the save holds. */
+export const assertSavedVehicleState = (state: SavedVehiclesState, movingId?: number): void => {
+  for (const { id, vehicle } of state.instances) {
     assertSavedForm(vehicle);
-    if (vehicle.moving) {
-      throw new Error('A moving vehicle cannot be saved');
+    if (vehicle.moving && id !== movingId) {
+      throw new Error('A moving vehicle cannot be saved without its motion');
     }
+  }
+  if (movingId !== undefined && !state.instances.some(({ id, vehicle }) => id === movingId && vehicle.moving)) {
+    throw new Error('The saved motion names no moving vehicle');
   }
   assertVehicleState(state);
 };
@@ -551,6 +582,7 @@ export class VehicleInstances {
   /** The factory self of each build that has one, by build id. */
   private readonly factories = new Map<number, KeptFactory>();
   private readonly carries = new Map<number, CarriedVehicle>();
+  private readonly drives = new Map<number, DrivenState>();
   /** The builds that stopped, or were put back where they are placed, and have not come to stand yet. */
   private readonly waiting = new Set<number>();
   /**
@@ -635,6 +667,19 @@ export class VehicleInstances {
       this.waiting.add(id);
     }
     this.changed(id);
+  }
+
+  /** What build `id` keeps of having been driven; undefined while nobody has. */
+  driven(id: number): DrivenState | undefined {
+    return this.drives.get(id);
+  }
+
+  /** Keeps the driving state of build `id`. It changes nothing derived from the build, so `revision` stays. */
+  keepDriven(id: number, state: DrivenState): void {
+    if (!this.store.get(id)) {
+      throw new Error(`Unknown vehicle ${id}`);
+    }
+    this.drives.set(id, copyDriven(state));
   }
 
   /**
@@ -827,6 +872,7 @@ export class VehicleInstances {
     this.swings.delete(id);
     this.factories.delete(id);
     this.carries.delete(id);
+    this.drives.delete(id);
     this.waiting.delete(id);
     this.changed(id);
   }
@@ -917,13 +963,22 @@ export class VehicleInstances {
 
   private carryState(id: number): CarryState {
     const carried = this.carries.get(id);
-    return carried ? { pose: copyPose(carried.pose), ...(carried.moving && { moving: true }) } : {};
+    const driven = this.drives.get(id);
+    return {
+      ...(carried && { pose: copyPose(carried.pose), ...(carried.moving && { moving: true }) }),
+      ...(driven && { driven: copyDriven(driven) }),
+    };
   }
 
   restoreState(registry: Registry, state: VehicleInstancesState): void {
     assertVehicleState(state);
     const carries = new Map<number, CarriedVehicle>();
-    const entries = state.instances.map(({ id, vehicle: { pose, moving, ...vehicle } }): [number, VehicleInstance] => {
+    const drives = new Map<number, DrivenState>();
+    const entries = state.instances.map(({ id, vehicle: saved }): [number, VehicleInstance] => {
+      const { pose, moving, driven, ...vehicle } = saved;
+      if (driven) {
+        drives.set(id, copyDriven(driven));
+      }
       if (pose) {
         carries.set(id, { pose: copyPose(pose), moving: moving === true });
       }
@@ -942,6 +997,10 @@ export class VehicleInstances {
     this.carries.clear();
     for (const [id, carried] of carries) {
       this.carries.set(id, carried);
+    }
+    this.drives.clear();
+    for (const [id, driven] of drives) {
+      this.drives.set(id, driven);
     }
     this.waiting.clear();
     for (const id of state.unsettled) {

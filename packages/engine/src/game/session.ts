@@ -4,6 +4,9 @@
 // captures is what the game runs. Sounds, notices and debug tools reach in through
 // callbacks; nothing here draws or listens.
 
+import { releaseRestingOn } from '../core/terrainStrike.ts';
+import type { DriveKeys } from './driverControls.ts';
+import { VehicleMotion } from './vehicleMotion.ts';
 import type { StartDef } from '../content.ts';
 import { actionText, fillText } from '../core/actionText.ts';
 import { type ActorFigureFiles, actorFigure } from '../core/actorFigureFiles.ts';
@@ -231,6 +234,7 @@ import { applyPersonalStartState, applyStartState } from '../core/startState.ts'
 import { type Placement, placedPieces } from '../core/templates.ts';
 import { cascadeSupport, type StrikeOrigin, strikeTerrain, type TerrainStrikeResult } from '../core/terrainStrike.ts';
 import { gameSecondsOver, simSeconds, simTimestamp } from '../core/time.ts';
+import type { VehicleMotionPort } from '../core/vehicleMotionPort.ts';
 import { assertSavedVehicleState, type VehicleWorkTarget } from '../core/vehicleInstances.ts';
 import { VehicleOccupancy } from '../core/vehicleOccupancy.ts';
 import { vehicleOpeningPlan } from '../core/vehicleOpening.ts';
@@ -315,6 +319,8 @@ import {
 import { vehicleStanding } from './vehicleStanding.ts';
 import { registerWindowAction } from './windowAction.ts';
 
+/** Absorbs the rounding of step times when an advance is cut at them. */
+const FRAME_SLACK_SIM_SECONDS = 1e-9;
 export const PHYSICS_RATE = 60;
 export const HANDLING_RATE = 20;
 const sessionFirearmsTuning = (
@@ -550,6 +556,8 @@ export interface PlayerInputSample {
   readonly walking: boolean;
   readonly descending: boolean;
   readonly worldReady: boolean;
+  /** The driving keys held, which a player at a wheel drives by; none held when absent. */
+  readonly drive?: DriveKeys;
 }
 
 export interface SessionControls {
@@ -614,6 +622,12 @@ export interface ResolvedFirearmTrajectory extends FirearmTrajectory {
 export type ActorTickPhase = 'active' | 'background';
 
 export interface SessionOptions {
+  /** The physics that moves a driven vehicle; without it no vehicle starts. */
+  vehicleMotion?: {
+    readonly port: VehicleMotionPort;
+    /** Whether the chunk column is there to be read, which a vehicle's step waits for. */
+    readonly columnPublished: (cx: number, cz: number) => boolean;
+  };
   startState?: {
     def: StartDef;
     compoundChild?: (ask: string, child: string) => Placement | undefined;
@@ -1001,7 +1015,7 @@ const restoreInventory = (
 ): Inventory => {
   try {
     // What a save refuses, a session does not start from: the inventory alone keeps a moving build, for planning copies.
-    assertSavedVehicleState(restored.world.vehicles);
+    assertSavedVehicleState(restored.world.vehicles, restored.world.vehicleMotion?.vehicleId);
     const inventory = Inventory.restoreState(registry, restored.character.inventory, entities, {
       character,
       vehicles: restored.world.vehicles,
@@ -1322,6 +1336,55 @@ export const createSession = (options: SessionOptions) => {
     },
     restoredPlayer?.seat,
   );
+  const vehicleMotion = new VehicleMotion(
+    {
+      registry,
+      vehicles: inventory.vehicles,
+      blockSize: s,
+      stepSimSeconds: 1 / PHYSICS_RATE,
+      seat: playerSeat,
+      body: () => body,
+      port: options.vehicleMotion?.port,
+      dead: () => sim.dead !== undefined,
+      unconscious: () => sim.body.unconscious,
+      compressed: () => compression.active || compression.c > 1,
+      cellsOf: (vehicleId) => vehicleOccupancy.cellsOf(vehicleId),
+      vacated: (cells) => {
+        for (const cell of cells) {
+          world.support.lost(registry, [...cell], s);
+        }
+        releaseRestingOn(furnitureMover(), cells);
+      },
+    },
+    {
+      ...(restored?.world.vehicleMotion && { motion: restored.world.vehicleMotion }),
+      ...(restoredPlayer?.driver && { driver: restoredPlayer.driver }),
+    },
+  );
+  /** Whether the columns the next step of a vehicle may read have all been published. */
+  const vehicleGroundPublished = (): boolean =>
+    vehicleMotion.groundNeeded().every(([cx, cz]) => options.vehicleMotion!.columnPublished(cx, cz));
+  /**
+   * Advances by `dt`, or to `until`, one vehicle step at a time, so a car never reads ground that is not there yet: a
+   * step waiting on a column holds the simulation, and what is left of the advance is dropped.
+   */
+  const advanceOnPublishedGround = (dt: number, until?: number): void => {
+    if (!options.vehicleMotion) {
+      rest.frame(dt, until);
+      return;
+    }
+    const end = Math.min(sim.time + Math.min(dt, compression.limits.maxSimPerFrame), until ?? Number.POSITIVE_INFINITY);
+    while (end - sim.time > FRAME_SLACK_SIM_SECONDS && vehicleGroundPublished()) {
+      const due = sim.scheduler.nextTickEnd('vehicle-motion', compression.c);
+      const next = due - sim.time > FRAME_SLACK_SIM_SECONDS ? due : sim.time + 1 / PHYSICS_RATE;
+      const target = Math.min(end, next);
+      rest.frame(target - sim.time, target);
+      // Paused, or halted by a death or an interruption, which drops the rest of a frame.
+      if (target - sim.time > FRAME_SLACK_SIM_SECONDS) {
+        return;
+      }
+    }
+  };
   /** The player's body as other bodies and shutting parts meet it: none while it rides a seat inside its build. */
   const bodyAmongBodies = (): Body | undefined => (playerSeat.occupied ? undefined : body);
   /** What a vehicle part's swing is judged against, for its operation and for a seated driver's choice of door. */
@@ -1392,6 +1455,8 @@ export const createSession = (options: SessionOptions) => {
     ...playerWearHooks(inventory, bodyTuning),
     analgesics: (item) => registry.items.get(item)?.analgesic,
     compressionCaps: playerCompressionCaps(registry, options.scenario?.compression),
+    compressionHold: () =>
+      vehicleMotion.movingId === undefined ? undefined : actionText(registry).vehicleParts.stillMoving,
     clock: sessionClock(options, dayCycle.clockRatio),
   });
   const sim = new Simulation(simulationOptions());
@@ -2936,6 +3001,10 @@ export const createSession = (options: SessionOptions) => {
     return blocker && actionText(registry).vehicleParts.inTheWay[blocker];
   };
 
+  // Before `vehicle-standing`, which finds a build parked on this step clear or waiting, and before `player`, so a
+  // step is driven by what the step before sampled.
+  sim.scheduler.register({ id: 'vehicle-motion', rate: PHYSICS_RATE, tick: () => vehicleMotion.tick() });
+
   sim.scheduler.register({
     id: 'vehicle-standing',
     rate: PHYSICS_RATE,
@@ -3649,6 +3718,10 @@ export const createSession = (options: SessionOptions) => {
         sim.hurt(tuning!.suffocationDamagePerSimSecond * dt, tuning!.suffocationCause, true);
       }
       const step = preparePlayerStep(dt, time);
+      const sampled = sampledInput();
+      vehicleMotion.sample(
+        sampled.active && !sampled.inputLocked && !sim.body.actionRefusal ? sampled.drive : undefined,
+      );
       applyAimViewPitchShift();
       if (!playerInput?.worldReady || body.buried) {
         sim.body.recoverResources(gameSecondsOver(sim.clock, dt, time), simSeconds(dt), sim.needs, false);
@@ -4454,6 +4527,11 @@ export const createSession = (options: SessionOptions) => {
      * The vehicle seat the player rides in. While seated the body follows the seat wherever its build is carried, and
      * stands among no other bodies.
      */
+    /** The driving keys pressed at a wheel; held ones are sampled with the player's other input. */
+    drive: {
+      press: (action: string): boolean => vehicleMotion.press(action),
+      release: (action: string): boolean => vehicleMotion.release(action),
+    },
     seat: {
       get occupied() {
         return playerSeat.occupied;
@@ -4597,7 +4675,7 @@ export const createSession = (options: SessionOptions) => {
       if (wonByControlledCharacter) {
         return;
       }
-      rest.frame(dt, until);
+      advanceOnPublishedGround(dt, until);
       for (const event of audioEvents.read()) {
         if (event.kind === 'damage') {
           playDamageSound(event);
@@ -4616,8 +4694,10 @@ export const createSession = (options: SessionOptions) => {
       }
     },
     /** Isolated plain-data copy of everything a save keeps. */
-    snapshot: ({ worldId, characterId }: SessionSnapshotIds): Readonly<SaveSnapshot> =>
-      snapshotSession({
+    snapshot: ({ worldId, characterId }: SessionSnapshotIds): Readonly<SaveSnapshot> => {
+      const { motion, driver } = vehicleMotion.snapshotState();
+      return snapshotSession({
+        ...(motion && { vehicleMotion: motion }),
         worldId,
         characterId,
         ...(power ? { power } : {}),
@@ -4639,6 +4719,7 @@ export const createSession = (options: SessionOptions) => {
           handlingPausedForKnockout,
           ladder: ladderHold.snapshotState(),
           seat: playerSeat.snapshotState(),
+          ...(driver && { driver }),
         }),
         aim,
         survival,
@@ -4655,7 +4736,8 @@ export const createSession = (options: SessionOptions) => {
         airbornePeakY,
         rustleClock,
         audio: soundPicker,
-      }),
+      });
+    },
   };
   prepareSessionResources(
     inventory,

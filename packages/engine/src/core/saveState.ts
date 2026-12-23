@@ -1,6 +1,7 @@
 // Step 1's in-memory boundary: immutable plain data rooted at a world, with its
 // one bound character nested underneath. Storage/version identity arrive later.
 
+import type { VehicleMotionState } from './vehicleMotionPort.ts';
 import type { VocalNoise } from './actorSense.ts';
 import type { ActorSpawner } from './actorSpawns.ts';
 import type { ActorSystem, ActorSystemState } from './actorSystem.ts';
@@ -41,6 +42,8 @@ export interface SaveSnapshot {
     support: SavedSupport;
     dug: SavedDug;
     vehicles: SavedVehiclesState;
+    /** The one moving vehicle's motion; present only while one is moving. */
+    vehicleMotion?: VehicleMotionState;
     power?: SavedSitePower;
     actors: ActorSystemState;
     spawned: readonly string[];
@@ -75,6 +78,7 @@ export interface PlayerAudioSnapshot {
 }
 
 export interface SnapshotSessionInput {
+  vehicleMotion?: VehicleMotionState;
   worldId: string;
   power?: SitePower;
   characterId: string;
@@ -110,6 +114,7 @@ export interface SnapshotSessionInput {
 export const snapshotSession = ({
   worldId,
   power,
+  vehicleMotion,
   characterId,
   scenarioRun,
   world,
@@ -156,6 +161,7 @@ export const snapshotSession = ({
       support: world.support.snapshotState() as SavedSupport,
       dug: world.dug.snapshotState() as SavedDug,
       vehicles: inventory.vehicles.saveState(simulation.time, foodTimestamp) as SavedVehiclesState,
+      ...(vehicleMotion && { vehicleMotion: structuredClone(vehicleMotion) }),
       actors: actors.snapshotState(foodTimestamp) as ActorSystemState,
       spawned: [...spawner.snapshotState()],
       actorSpawnEligibility: spawner.snapshotEligibility(),

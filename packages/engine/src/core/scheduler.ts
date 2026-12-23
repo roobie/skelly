@@ -139,6 +139,15 @@ export class Scheduler {
     return this.stepFor(entry, c);
   }
 
+  /** The sim second at which a system's next tick ends at compression c. */
+  nextTickEnd(id: string, c: number): number {
+    const entry = this.entries.find((e) => e.spec.id === id);
+    if (!entry) {
+      throw new Error(`No system ${id}`);
+    }
+    return entry.done + this.stepFor(entry, c);
+  }
+
   /** Ticks each system has run, by id. */
   tickCounts(): Map<string, number> {
     return new Map(this.entries.map((e) => [e.spec.id, e.ticks]));

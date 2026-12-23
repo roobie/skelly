@@ -1,3 +1,4 @@
+import type { DriverState } from './vehicleMotionPort.ts';
 import type { LadderHoldState } from './ladders.ts';
 import type { Body } from './physics.ts';
 import type { PlayerStance } from './playerStance.ts';
@@ -26,4 +27,6 @@ export interface PlayerState {
   ladder: LadderHoldState | null;
   /** The vehicle seat the player sits in; null on foot. */
   seat: VehicleSeat | null;
+  /** The driver's hands and feet; absent for a player who has never driven. */
+  driver?: DriverState;
 }
