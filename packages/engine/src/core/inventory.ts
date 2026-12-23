@@ -717,10 +717,12 @@ export class Inventory {
     });
   }
 
-  /** Planning gets independent owners and allocators, including vehicle-owned item trees. */
+  /**
+   * Planning gets independent owners and allocators, including vehicle-owned item trees. Taking one is a question: a
+   * command that commits what it planned on the copy brings power to now before taking it.
+   */
   project(): Inventory {
-    // Before the copy: catching power up can settle the food being copied.
-    const foodAt = this.foodTime();
+    const foodAt = this.foodClock();
     const projected = Inventory.restoreState(this.registry, this.snapshotState(), undefined, {
       character: this.character,
       vehicles: this.vehicles.snapshotState(),
@@ -737,7 +739,7 @@ export class Inventory {
    * a slice of valid owners may hold one end of a cross-owner reference.
    */
   projectAt(blocks: readonly Readonly<Vec3>[]): Inventory {
-    const foodAt = this.foodTime();
+    const foodAt = this.foodClock();
     const projected = new Inventory(
       this.registry,
       new ItemFactory(this.factory.next),
@@ -911,6 +913,7 @@ export class Inventory {
    */
   vehicleTransfer(request: VehicleTransfer): string | undefined {
     const { kind, vehicleId, fittingId, itemUid, placement } = request;
+    this.settlePower();
     const refusal = this.vehiclePlacementRefusal(vehicleId, { id: fittingId, ...placement }, itemUid);
     if (refusal) {
       return refusal;
@@ -934,6 +937,7 @@ export class Inventory {
    * owner changes, so a refusal changes neither and allocates nothing.
    */
   housingTransfer(request: HousingTransfer): string | undefined {
+    this.settlePower();
     const entity = this.entities.byUid(request.entityUid);
     const view =
       entity && this.entities.stands(entity)
@@ -1858,8 +1862,8 @@ export class Inventory {
   }
 
   /**
-   * The command's food time, with power brought to it. Every read of the clock for ageing comes through here, so no
-   * command can plan, stack or settle food on a rate that power has already left behind.
+   * The command's food time, with power brought to it, for what settles or reads food to act on it. A question reads
+   * `foodClock` alone, so that looking advances nothing.
    */
   private foodTime(): number | undefined {
     const at = this.foodClock();
@@ -1890,10 +1894,11 @@ export class Inventory {
     return projectFoodExposure(item.foodExposure, at, this.foodRateAt(from && this.rootOf(from), item));
   }
 
+  /** A question, asked by plans and previews alike: a command has brought power to now before it plans. */
   private readonly sameFood = (a: Item, b: Item): boolean =>
-    this.foodTime() === undefined
+    this.foodClock() === undefined
       ? equalFoodExposure(a, b)
-      : sameFoodExposure(this.currentFood(a), this.currentFood(b));
+      : sameFoodExposure(this.shownFood(a), this.shownFood(b));
 
   /**
    * Delivers the old environment's aging to a subtree before its ownership changes, so the new environment affects
@@ -1981,6 +1986,7 @@ export class Inventory {
     if (this.hands[side] !== item) {
       return { ok: false, reason: coreMessage(this.registry, 'leftHand') };
     }
+    this.settlePower();
     const placement = this.planAdd(item, target);
     if (!placement.ok) {
       return placement;
@@ -2320,6 +2326,7 @@ export class Inventory {
 
   /** Makes a move now if it's possible. Returns the plan it followed, or why not. */
   move(item: Item, target: Target, wanted = item.count): Plan {
+    this.settlePower();
     const plan = this.moveHeld(item, target, wanted);
     this.settleLead();
     return plan;
@@ -2385,6 +2392,7 @@ export class Inventory {
 
   /** Places a new item that isn't anywhere yet (spawning, loot). Returns false when it doesn't fit. */
   add(item: Item, target: Target): boolean {
+    this.settlePower();
     const placement = this.planAdd(item, target);
     if (!placement.ok) {
       return false;
@@ -2825,6 +2833,7 @@ export class Inventory {
    * `reserved`, so a spot taken meanwhile fails the move instead of swapping out what took it.
    */
   planBatch(moves: readonly { item: Item; targets: readonly Target[] }[]): { item: Item; target: Target }[] {
+    this.settlePower();
     const shadow = new Map<string, Placed[]>();
     const joined = new Map<Item, number>();
     const admitted = new Map<string, Item[]>();

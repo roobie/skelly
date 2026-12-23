@@ -211,6 +211,8 @@ export const createColumnSupply = (stock: Omit<SupplyOwner, 'found'>) => {
         return;
       }
       const supply = authoredSupply(owner, source, column);
+      // Stock can join a pile already here, so the validating and the live pass must see one food rate.
+      inventory.settlePower();
       furnish(inventory.projectAt(touchedBlocks(supply)), supply, observer);
       assertFoundOwned(owner, [supply]);
       furnishLive(owner, supply);
@@ -236,7 +238,6 @@ class SupplyProjection {
   constructor(owner: SupplyOwner, source: ColumnSource) {
     this.owner = owner;
     this.source = source;
-    // The copy first: taking it brings power to now, which may move the live owner's work.
     this.view = owner.inventory.project();
     this.baseline = ownerState(owner.inventory);
     this.consumedBaseline = JSON.stringify([...owner.consumed].sort());

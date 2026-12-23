@@ -1,12 +1,20 @@
-import { realSeconds } from '@skelly/engine/internal/core/time.ts';
+import { realSeconds, simSeconds } from '@skelly/engine/internal/core/time.ts';
 import { advanceLiveFrame } from '@skelly/engine/internal/game/frameDriver.ts';
 import { countText } from '@skelly/engine/text';
 import { powerControlPanel } from '@skelly/presentation/internal/ui/powerControlPanel.ts';
 import { describe, expect, it } from 'vitest';
-import { COLD_FRACTION, coldAge, coldSession, OTHER_GRID_CELL } from './coldStorageFixture.ts';
+import {
+  COLD_FRACTION,
+  coldAge,
+  coldSession,
+  keepingFood,
+  OTHER_GRID_CELL,
+  PLACEMENT_RECIPE,
+} from './coldStorageFixture.ts';
 
 /** Mid-way between two power ticks. */
 const DRY_AT_MS = 90_000;
+const CORNER = { x: 0, y: 0, rotated: false };
 
 describe('food in a powered cold store', () => {
   it.each(['at normal speed', 'in compressed time'])('ages cold until its generator runs dry, %s', (pace) => {
@@ -64,5 +72,82 @@ describe('food in a powered cold store', () => {
     const f = coldSession();
     const panel = powerControlPanel(f.fridge(), f.session.power, f.session.inventory)!;
     expect(panel.detail).toContain(countText(COLD_FRACTION * 100));
+  });
+});
+
+/** A moment past the dry instant that no power tick has reached, so power still stands before it. */
+const dryBetweenTicks = () => {
+  const f = coldSession({ fuelMs: DRY_AT_MS, placement: true });
+  const food = f.stock();
+  // Made with the stored food, so only their ages can keep the two apart.
+  const loose = f.session.inventory.create(keepingFood.id, 1, 1, f.session.sim.calendar);
+  expect(f.session.inventory.add(loose, { kind: 'pile', pos: [0, 1, 1] })).toBe(true);
+  f.run(f.simAt(DRY_AT_MS) - 0.1);
+  f.run(f.simAt(DRY_AT_MS) + 0.2, 0.3);
+  return { ...f, food, loose };
+};
+
+describe('looking at food when its store is about to lose power', () => {
+  const world = (f: ReturnType<typeof dryBetweenTicks>) => ({
+    // The network's time, fuel and service.
+    power: f.session.power!.network.snapshot(),
+    // Items and the work they and their pieces hold.
+    inventory: f.session.inventory.snapshotState(),
+  });
+
+  it.each([
+    [
+      'a placement preview',
+      (f: ReturnType<typeof dryBetweenTicks>) => {
+        f.session.crafting.previewPlacement(PLACEMENT_RECIPE, { kind: 'cell', pos: [1, 1, 1] });
+      },
+    ],
+    [
+      'a drag over a stack',
+      (f: ReturnType<typeof dryBetweenTicks>) => {
+        f.session.inventory.plan(f.loose, { kind: 'furniture', entity: f.fridge(), pocket: 0, at: CORNER });
+      },
+    ],
+  ])('advances nothing: %s', (_name, look) => {
+    const f = dryBetweenTicks();
+    expect(f.session.power!.network.time).toBeLessThan(f.simAt(DRY_AT_MS));
+    expect(f.session.sim.time).toBeGreaterThan(f.simAt(DRY_AT_MS));
+    const before = world(f);
+    look(f);
+    expect(world(f)).toEqual(before);
+  });
+});
+
+describe('the age a question shows', () => {
+  /** Between two power ticks, so the rate alone decides what the time since the last one counts for. */
+  const between = () => {
+    const f = coldSession();
+    const food = f.stock();
+    f.run(10.3, 0.3);
+    return { ...f, food };
+  };
+  const shown = (f: Pick<ReturnType<typeof between>, 'session' | 'food'>) => {
+    const item = f.session.inventory.itemByUid(f.food.uid)!;
+    return { age: f.session.inventory.shownFood(item), description: f.session.survival.describe(item) };
+  };
+
+  it('is the same just before saving and just after loading', async () => {
+    const played = between();
+    const restored = coldSession({ restore: await played.saved() });
+    expect(shown({ ...restored, food: played.food })).toEqual(shown(played));
+  });
+
+  it.each(['played on', 'loaded'])('runs warm from the instant its store is switched off, %s', async (how) => {
+    const played = between();
+    const f = how === 'loaded' ? coldSession({ restore: await played.saved() }) : played;
+    expect(f.session.powerControl(f.fridge().uid, false)).toBeUndefined();
+    const stood = f.session.power!.network.time;
+    const item = f.session.inventory.itemByUid(played.food.uid)!;
+    const at = f.now();
+    const before = f.session.inventory.shownFood(item)!.gameMilliseconds;
+    f.session.frame(0.05, simSeconds(f.session.sim.time + 0.05));
+    expect(f.session.power!.network.time).toBe(stood);
+    expect(f.now()).toBeGreaterThan(at);
+    expect(f.session.inventory.shownFood(item)!.gameMilliseconds - before).toBe(f.now() - at);
   });
 });

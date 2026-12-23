@@ -115,7 +115,10 @@ describe('saving food in a powered cold store', () => {
       const f = coldSession();
       const { inventory, sim } = f.session;
       const { registry: content } = inventory;
-      const room = (piece: FurnitureDef) => piece.container!.pockets[0]!.grid[0] * piece.container!.pockets[0]!.grid[1];
+      const room = (piece: FurnitureDef) => {
+        const [width, height] = piece.container!.pockets[0]!.grid!;
+        return width * height;
+      };
       // The roomiest plain store, so a whole bag fits.
       const [type, def] = [...content.furniture.entries()]
         .filter(
