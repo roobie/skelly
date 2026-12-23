@@ -942,10 +942,10 @@ describe('a car on the game’s own physics', () => {
         terrain: { ...terrain, pieces: terrain.pieces.map(({ box }) => ({ box, colliders: [nothing] })) },
       }),
     ];
+    const saved = await reload(snapshot);
+    const motion = saved.world.vehicleMotion!;
+    const state = motion.port as RapierPortState;
     for (const change of damage) {
-      const saved = await reload(snapshot);
-      const motion = saved.world.vehicleMotion!;
-      const state = motion.port as RapierPortState;
       const damaged: SaveSnapshot = {
         ...saved,
         world: { ...saved.world, vehicleMotion: { ...motion, port: { ...state, ...change(state) } } },
