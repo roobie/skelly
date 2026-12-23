@@ -2132,6 +2132,10 @@ body.inventory-open:is(.inventory-tab-crafting, .inventory-tab-repair) #crafting
   min-width: 0;
   overflow-wrap: anywhere;
 }
+/* A refused service's reason takes its own line under the service. */
+[data-craft-service] small {
+  display: block;
+}
 .craft-components small {
   display: block;
   color: var(--muted);
