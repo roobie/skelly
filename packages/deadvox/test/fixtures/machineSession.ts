@@ -6,7 +6,7 @@ import { gameSeconds } from '@skelly/engine/internal/core/time.ts';
 import type { SaveSnapshot } from '@skelly/engine/save';
 import type { Vec3 } from '@skelly/engine/world';
 import { overlayContent } from '../baseRegistry.ts';
-import { arrange, base, device, devices, fixture, generator, registry } from '../powerCableFixture.ts';
+import { arrange, base, device, devices, fixture, generator, generatorType, registry } from '../powerCableFixture.ts';
 
 export const MACHINE = 'fixture_machine';
 /** A consumer too big to run beside the machine, admitted before it. */
@@ -74,16 +74,38 @@ export const machineContent: Registry = overlayContent(
 
 export const machine = device(MACHINE, [4, 1, 5], 'plant');
 export const hog = device(HOG, [4, 1, 4], 'plant');
+/** A second machine of the same kind within reach. */
+export const spare = device(MACHINE, [4, 1, 6], 'plant');
+
+/** The content with the generator's tank holding only `fuelLitres`, so it runs dry at a known time. */
+export const fuelled = (fuelLitres: number): Registry => {
+  const supplier = machineContent.furniture.get(generatorType)!;
+  return {
+    ...machineContent,
+    furniture: new Map(machineContent.furniture).set(generatorType, {
+      ...supplier,
+      power: { ...supplier.power!, fuelLitres },
+    }),
+  };
+};
 
 /** A player at the machine knowing its recipe, with stock at the feet. */
-export const machineSession = (restore?: SaveSnapshot, extra: readonly PlacedPowerDevice[] = []) => {
+export const machineSession = ({
+  restore,
+  extra = [],
+  content = machineContent,
+}: {
+  restore?: SaveSnapshot;
+  extra?: readonly PlacedPowerDevice[];
+  content?: Registry;
+} = {}) => {
   const start = {
     ...[...base.starts.values()][0]!,
     recipes: [MILL],
     skills: {},
     kit: [{ id: 'stock', item: 'stick', count: STICKS, destination: { kind: 'pile' as const, pos: FEET } }],
   };
-  const made = fixture(restore, start, [...devices, machine, hog, ...extra], { content: machineContent });
+  const made = fixture(restore, start, [...devices, machine, hog, ...extra], { content });
   const { session, piece: pieceAt } = made;
   const press = (placed: PlacedPowerDevice, on: boolean) =>
     arrange(session.powerControl(pieceAt(placed).uid, on), `switch ${placed.type}`);

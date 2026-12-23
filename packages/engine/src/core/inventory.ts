@@ -107,6 +107,7 @@ import {
   vesselEnds,
 } from './liquids.ts';
 import type { Rolled } from './loot.ts';
+import { isMachine, isMachineStation } from './machineWork.ts';
 import { knownItemSlot, slotsReason } from './magazine.ts';
 import { type Modifier, modified } from './modifiers.ts';
 import { countText, volumeText } from './numberText.ts';
@@ -649,6 +650,8 @@ export class Inventory {
   worldPlacement: WorldPlacement | undefined;
   /** Why a powered workstation can't serve a job now, asked live; the game binds it to its power. */
   machineRefusal: (entity: BlockEntity) => Refusal | undefined = () => undefined;
+  /** Brings the machines' power, and the work it moves, to now; the game binds it with `machineRefusal`. */
+  settleMachines: () => void = () => undefined;
   /** The world's say over clearing a rubble cell; the game binds it to its world, so cell work refuses without it. */
   rubble: RubbleClearing | undefined;
   burial: import('./rubble.ts').Rubble | undefined;
@@ -2593,9 +2596,11 @@ export class Inventory {
         components,
       };
     }
+    const station = plan.workstation;
     return {
       kind: 'craft',
       recipe: plan.recipe,
+      ...(station && isMachine(this.registry.furniture.get(station.type)!) ? { machine: station.uid } : {}),
       ...(plan.destination ? { destination: copyWorldDestination(plan.destination) } : {}),
       liquids: plan.liquids.map((draw) => ({
         group: draw.group,
@@ -4654,6 +4659,7 @@ const validateCraftWorkItem = (
   const recipe = sourceRecipe && recipeForDestination(sourceRecipe, work.destination);
   if (
     !(recipe && validWorldDestination(work.destination, recipe)) ||
+    (work.machine !== undefined) !== isMachineStation(registry, recipe.workstation) ||
     (recipe.kind === 'repair') !== (work.repairTarget !== undefined && work.repairAmount !== undefined) ||
     (work.repairTarget === undefined) !== (work.repairAmount === undefined) ||
     !validWorkTarget(work.repairTarget, recipe) ||

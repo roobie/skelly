@@ -42,7 +42,7 @@ import { buoyancyClassOf, ItemFactory } from './items.ts';
 import { crawlsAfterLegLoss } from './legLoss.ts';
 import { vesselAccepts } from './liquids.ts';
 import { lootTypeIssue, militaryLootItems } from './loot.ts';
-import { isMachine } from './machineWork.ts';
+import { isMachine, isMachineStation } from './machineWork.ts';
 import { magazineWellCalibre } from './magazine.ts';
 import { mapKitFitIssues, mapKitIssues } from './mapKit.ts';
 import { type MaterialOperation, materialCycle } from './materialCycles.ts';
@@ -1829,6 +1829,10 @@ const checkGeneratorStart = (
 /** A powered workstation serves the recipes that name it and nothing else, so its power gates no tool quality. */
 const checkFurnitureMachine = (registry: Registry, furniture: FurnitureDef, report: Report) => {
   if (!isMachine(furniture)) {
+    const station = furniture.workstation?.id;
+    if (isMachineStation(registry, station)) {
+      report('furniture', furniture.id, '.workstation.id', `"${station}" is powered elsewhere, so it needs power here`);
+    }
     return;
   }
   if (registry.powerDevices.get(furniture.power!.device)?.kind !== 'consumer') {

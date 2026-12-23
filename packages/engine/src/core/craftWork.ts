@@ -7,7 +7,7 @@ import { spendConsumable } from './consumableSlot.ts';
 import type { RecipeDef } from './content.ts';
 import type { Vec3 } from './coords.ts';
 import { type ActionRefusal, coreMessage, coreRefusal, type Refusal, RefusalError } from './coreText.ts';
-import { admissionRefusal, craftFuel, type WorkPlan } from './crafting.ts';
+import { admissionRefusal, craftFuel, usableStations, type WorkPlan } from './crafting.ts';
 import {
   type DisassemblyPlan,
   planDisassembly,
@@ -404,7 +404,19 @@ const craftWorkRefusal = (
   character: Character,
 ): ActionRefusal | undefined => {
   const recipe = inventory.registry.recipes.get(work.recipe)!;
-  return admissionRefusal(recipe, snapshot, character) ?? fuelShortage(recipe, snapshot, work.duration);
+  // A machine that has done its work is no longer needed to hand it over.
+  const { workstation: _, ...handed } = recipe;
+  const needed = work.machine !== undefined && work.elapsed === work.duration ? handed : recipe;
+  return admissionRefusal(needed, snapshot, character) ?? fuelShortage(recipe, snapshot, work.duration);
+};
+
+/** Why the machine a job runs on can't move it now: out of reach, gone or without power. */
+const runningMachineRefusal = (inventory: Inventory, work: Item['work'], reach: ReachSnapshot): Refusal | undefined => {
+  if (work?.kind !== 'craft' || work.machine === undefined || work.elapsed === work.duration) {
+    return undefined;
+  }
+  const station = reach.workstations.find(({ entity }) => entity.uid === work.machine);
+  return station ? inventory.machineRefusal(station.entity) : coreRefusal(inventory.registry, 'workstationNotInReach');
 };
 
 /**
@@ -439,6 +451,21 @@ const worldWorkRefusal = (inventory: Inventory, item: Item): Refusal | undefined
     return cellTakeApartRefusal(inventory, { cell: work.cell, epoch: work.epoch });
   }
   return work.kind === 'craft' ? placementRefusal(inventory, work.recipe, work.destination, item) : undefined;
+};
+
+/** Why a job held in the hand can't go on: its place in the world, what it repairs and, for a craft, its admission. */
+const heldWorkRefusal = (
+  inventory: Inventory,
+  item: Item,
+  snapshot: ReachSnapshot,
+  character: Character,
+): ActionRefusal | undefined => {
+  const work = item.work!;
+  return (
+    worldWorkRefusal(inventory, item) ??
+    repairTargetRefusal(inventory, item, snapshot) ??
+    (work.kind === 'craft' ? craftWorkRefusal(inventory, work, snapshot, character) : undefined)
+  );
 };
 
 export const craftActionHooks = (
@@ -482,7 +509,20 @@ export const craftActionHooks = (
   },
   begin: (plan, repair) => inventory.beginWork(plan, repair, parts)?.uid,
   owns: (uid) => inventory.itemByUid(uid)?.work !== undefined,
-  validate: (uid) => {
+  settle: () => inventory.settleMachines(),
+  resume: (uid) => {
+    const work = inventory.itemByUid(uid)?.work;
+    const snapshot = reach();
+    if (work?.kind !== 'craft' || !runningMachineRefusal(inventory, work, snapshot)) {
+      return;
+    }
+    const [other] = usableStations(inventory.registry.recipes.get(work.recipe)!, snapshot);
+    if (other) {
+      work.machine = other.entity.uid;
+      inventory.version += 1;
+    }
+  },
+  validate: (uid, running) => {
     const item = inventory.itemByUid(uid);
     const work = item?.work;
     if (!(item && work)) {
@@ -503,15 +543,17 @@ export const craftActionHooks = (
       return coreMessage(inventory.registry, 'workNeedsBothHands');
     }
     return (
-      worldWorkRefusal(inventory, item) ??
-      repairTargetRefusal(inventory, item, reach()) ??
-      (work.kind === 'craft' ? craftWorkRefusal(inventory, work, reach(), character) : undefined)
+      runningMachineRefusal(inventory, running ? work : undefined, reach()) ??
+      heldWorkRefusal(inventory, item, reach(), character)
     );
   },
   advance: (uid, seconds) => {
     const work = inventory.itemByUid(uid)!.work!;
-    work.elapsed = Math.min(work.duration, work.elapsed + seconds);
-    inventory.version += 1;
+    // A machine's job moves by the power it is served (`src/core/machineWork.ts`, `MachineWork`), not by this.
+    if (!(work.kind === 'craft' && work.machine !== undefined)) {
+      work.elapsed = Math.min(work.duration, work.elapsed + seconds);
+      inventory.version += 1;
+    }
     return work.elapsed === work.duration;
   },
   finish: (uid): ActionRefusal | undefined => {

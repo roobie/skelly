@@ -260,7 +260,7 @@ const equipmentStatus = (recipe: RecipeDef, snapshot: ReachSnapshot, character: 
 });
 
 /** The stations in reach a recipe can use now: of its kind, and powered where the kind needs power. */
-const usableStations = (recipe: RecipeDef, snapshot: ReachSnapshot) =>
+export const usableStations = (recipe: RecipeDef, snapshot: ReachSnapshot) =>
   snapshot.workstations.filter(
     (station) => stationMatches(recipe, station) && !snapshot.player.inventory.machineRefusal(station.entity),
   );

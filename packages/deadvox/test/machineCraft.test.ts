@@ -1,8 +1,21 @@
+import { decodeSave } from '@skelly/engine/save';
+import { contentLookup as lookupSaveContent } from '@skelly/presentation/ui';
 import { describe, expect, it } from 'vitest';
 import { baseContentSources } from './baseContentFiles.ts';
 import { buildFixtureRegistry } from './economyFixtures.ts';
-import { HOG, hog, MILL, machine, machineSession } from './fixtures/machineSession.ts';
+import {
+  fuelled,
+  HOG,
+  HUM_METRES,
+  hog,
+  MILL,
+  machine,
+  machineContent,
+  machineSession,
+  spare,
+} from './fixtures/machineSession.ts';
 import { generator } from './powerCableFixture.ts';
+import { encodeFixture, formatVersion } from './snapshotTestSupport.ts';
 
 describe('a powered workstation as a crafting station', () => {
   it('counts only while it has power, though the player has not moved', () => {
@@ -66,4 +79,145 @@ it('reports a powered workstation that is not a consumer or that lends tool qual
       'a powered workstation lends no tool qualities',
     ]),
   );
+});
+
+type Session = ReturnType<typeof machineSession>;
+
+/** Runs `gameSeconds` of the world, in frames of `c` simulation seconds as compression `c` steps them. */
+const run = (f: Session, gameSeconds: number, c = 1) => {
+  f.session.sim.scheduler.advance(gameSeconds / f.session.sim.clock.ratio, c);
+};
+const started = (f: Session = machineSession()) => {
+  const refused = f.session.crafting.start(MILL);
+  if (refused !== undefined) {
+    throw new Error(`The fixture's job did not start: ${JSON.stringify(refused)}`);
+  }
+  return f;
+};
+const elapsed = (f: Session) => f.work()!.work!.elapsed;
+const stopped = (f: Session) => f.session.sim.actions.job!.stopped;
+const continueWork = (f: Session) => f.session.crafting.act(f.work()!.uid, 'continue');
+const demand = (f: Session) => {
+  const { id } = f.session.power!.control(f.piece(machine))!;
+  return f.session.power!.network.load(id).demand;
+};
+const planks = (f: Session) => [...f.session.inventory.items()].some(({ item }) => item.type === 'wooden_plank');
+
+describe('a job on a powered workstation', () => {
+  it('draws only while the job runs', () => {
+    const f = machineSession();
+    const idle = demand(f);
+    started(f);
+    const busy = demand(f);
+    expect(busy).toBeGreaterThan(idle);
+
+    run(f, 300);
+    f.session.sim.actions.stop();
+    expect(demand(f), 'paused').toBe(idle);
+    expect(continueWork(f)).toBeUndefined();
+    expect(demand(f)).toBe(busy);
+    run(f, 3600);
+    expect(planks(f)).toBe(true);
+    expect(demand(f), 'finished').toBe(idle);
+
+    const cancelled = started(machineSession());
+    cancelled.session.sim.actions.cancel();
+    expect(demand(cancelled), 'cancelled').toBe(idle);
+  });
+
+  it('stops when the power goes, keeps its progress and inputs, and continues only when asked', () => {
+    const f = started();
+    const loose = f.sticks();
+    run(f, 600);
+    f.press(generator, false);
+    run(f, 600);
+    expect(stopped(f)).toBe(true);
+    const done = elapsed(f);
+    expect(done).toBeGreaterThan(0);
+    expect(f.work()!.work!.components.length).toBeGreaterThan(0);
+    expect(f.sticks()).toBe(loose);
+    expect(continueWork(f)).toMatchObject({ key: 'machineNoPower' });
+
+    f.press(generator, true);
+    run(f, 600);
+    expect(stopped(f), 'power coming back restarts nothing').toBe(true);
+    expect(elapsed(f)).toBe(done);
+
+    expect(continueWork(f)).toBeUndefined();
+    run(f, 3600);
+    expect(planks(f)).toBe(true);
+  });
+
+  it.each(['paused', 'running'] as const)('comes back from a save made while %s', async (state) => {
+    const f = started();
+    run(f, 600);
+    if (state === 'paused') {
+      f.session.sim.actions.stop();
+    }
+    const snapshot = f.session.snapshot({ worldId: 'machine-world', characterId: 'miller' });
+    const { snapshot: saved } = await decodeSave(await encodeFixture(snapshot), {
+      version: formatVersion,
+      contentLookup: (...query) => lookupSaveContent(machineContent, ...query),
+    });
+    const restored = machineSession({ restore: saved });
+    expect(elapsed(restored)).toBe(elapsed(f));
+    expect(demand(restored)).toBe(demand(f));
+    expect(stopped(restored)).toBe(state === 'paused');
+
+    if (state === 'paused') {
+      expect(continueWork(restored)).toBeUndefined();
+    }
+    run(restored, 3600);
+    expect(planks(restored)).toBe(true);
+  });
+
+  it('gets the same progress from a generator running dry inside a long step as inside short ones', () => {
+    const dry = (c: number) => {
+      const f = started(machineSession({ content: fuelled(0.25) }));
+      run(f, 3600, c);
+      expect(stopped(f)).toBe(true);
+      return elapsed(f);
+    };
+    const short = dry(1);
+    // A quarter of a litre at a litre an hour is a quarter of an hour's work.
+    expect(short).toBeCloseTo(900, 0);
+    expect(dry(30)).toBeCloseTo(short, 0);
+  });
+
+  it('is the one consumer shed when a load joins the grid', () => {
+    const f = started();
+    const powered = () =>
+      [...f.session.entities.records]
+        .filter((entity) => f.session.power!.control(entity)?.supply === 'powered')
+        .map((entity) => entity.uid);
+    const others = powered().filter((uid) => uid !== f.piece(machine).uid);
+    f.press(hog, true);
+    run(f, 600);
+
+    expect(stopped(f)).toBe(true);
+    expect(new Set(powered())).toEqual(new Set([...others, f.piece(hog).uid]));
+  });
+
+  it('hums for the horde only while it works', () => {
+    const f = machineSession();
+    const heard = () => f.session.power!.sounds().filter(({ radiusMetres }) => radiusMetres === HUM_METRES);
+    const generatorHum = heard().length;
+    started(f);
+    expect(heard().length).toBe(generatorHum + 1);
+    f.session.sim.actions.stop();
+    expect(heard().length).toBe(generatorHum);
+  });
+
+  it('continues on another machine in reach when its own has no power, and records it', () => {
+    const f = started(machineSession({ extra: [spare] }));
+    const own = f.work()!.work!;
+    expect(own.kind === 'craft' && own.machine).toBe(f.piece(machine).uid);
+    f.press(machine, false);
+    run(f, 600);
+    expect(stopped(f)).toBe(true);
+
+    expect(continueWork(f)).toBeUndefined();
+    const moved = f.work()!.work!;
+    expect(moved.kind === 'craft' && moved.machine).toBe(f.piece(spare).uid);
+  });
 });

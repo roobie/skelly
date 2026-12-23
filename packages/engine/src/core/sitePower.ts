@@ -321,7 +321,7 @@ export class SitePower {
   readonly network: PowerNetwork;
   readonly chargers: BatteryChargers | undefined;
   private readonly chargerEndpoints = new Map<string, ChargerEndpoint>();
-  private readonly machines = new MachineWork();
+  private readonly machines: MachineWork;
   /** Every powered piece the network knows, by device id: the authored ones first, in placement order. */
   private readonly members = new Map<string, Member>();
   /** The share of its capacity a furnished battery starts holding, by the identity of the piece about to arrive. */
@@ -367,6 +367,11 @@ export class SitePower {
   }) {
     this.registry = registry;
     this.inventory = inventory;
+    this.machines = new MachineWork(() => {
+      if (inventory) {
+        inventory.version += 1;
+      }
+    });
     this.arrived = arrived;
     this.blockSize = blockSize;
     this.regions = new ColumnIndex<Region>(
@@ -435,7 +440,7 @@ export class SitePower {
     const { id } = member;
     this.members.set(id, member);
     if (isMachine(this.registry.furniture.get(member.type)!)) {
-      this.machines.bind(id);
+      this.machines.bind(id, () => this.entityOf(member)?.uid);
     }
     if (member.uid !== undefined) {
       this.built.set(member.uid, id);
@@ -1148,6 +1153,11 @@ export class SitePower {
 
   advance(at: SimTimestamp): void {
     this.network.advance(at);
+  }
+
+  /** Binds the running craft job, which says which machine asks for power. */
+  bindMachineJob(job: MachineWork['job']): void {
+    this.machines.job = job;
   }
 
   /**
