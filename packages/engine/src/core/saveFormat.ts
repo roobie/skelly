@@ -902,7 +902,7 @@ const longJob = (jobType: Schema, extra: Record<string, Schema> = {}) =>
 const longAction = obj({
   job: nullable(
     union(
-      longJob(enumeration(['rest', 'sleep', 'craft', 'reading', 'treatment', 'wait', 'vehicleWork'])),
+      longJob(enumeration(['rest', 'sleep', 'craft', 'reading', 'treatment', 'wait'])),
       longJob(enumeration(['forceDoor']), { method: str({ id: true }) }),
       longJob(enumeration(['cutCell']), {
         cell: tuple(safeInt, safeInt, safeInt),
@@ -2189,7 +2189,6 @@ function validateWorkItems(
 function ownsLongActionItem(
   job: SaveSnapshot['character']['longAction']['job'],
   tree: readonly { item: ItemState }[],
-  vehicles: SavedVehiclesState,
 ): boolean {
   if (job?.jobType === 'craft') {
     return tree.some(({ item }) => item.uid === job.workUid && item.work !== undefined);
@@ -2202,12 +2201,6 @@ function ownsLongActionItem(
   }
   if (job?.jobType === 'treatment') {
     return tree.some(({ item }) => item.uid === job.itemUid && item.type === job.itemType);
-  }
-  if (job?.jobType === 'vehicleWork') {
-    const vehicle = vehicles.instances.find(({ id }) => id === job.vehicleId)?.vehicle;
-    const fitting = vehicle?.fittings?.find(({ id }) => id === job.fittingId);
-    const item = tree.find(({ item: candidate }) => candidate.uid === job.itemUid)?.item;
-    return job.kind === 'remove' ? fitting?.item.uid === job.itemUid : item !== undefined && fitting === undefined;
   }
   return true;
 }
@@ -2270,7 +2263,7 @@ function validateActionReferences(snapshot: SaveSnapshot): void {
   const itemsByUid = new Map(tree.map(({ item }) => [item.uid, item]));
   const hidden = partsHidden(snapshot);
   validateWorkItems(tree, itemsByUid, hidden);
-  if (!(ownsLongActionItem(job, tree, snapshot.world.vehicles) || hidden)) {
+  if (!(ownsLongActionItem(job, tree) || hidden)) {
     throw new Error(missingJobItem(job));
   }
   if (

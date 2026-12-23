@@ -7,12 +7,7 @@ import type { HandlingQueue } from '../core/handling.ts';
 import type { Inventory, TargetState } from '../core/inventory.ts';
 import type { PartServiceRequest } from '../core/partService.ts';
 import type { CableOperation } from '../core/sitePower.ts';
-import {
-  copyVehicleWorkPlacement,
-  type VehicleWorkPlacement,
-  type VehicleWorkTarget,
-  validVehicleWorkPlacement,
-} from '../core/vehicleInstances.ts';
+import { validVehicleWorkTarget } from '../core/vehicleInstances.ts';
 import type { WorldDestination } from '../core/worldDestination.ts';
 import { type CastAttempt, PLAYER_CASTER_ID } from './castCommit.ts';
 import { type DownedBodyWay, isDownedBodyWay } from './downedBody.ts';
@@ -52,13 +47,6 @@ export type ReplayActionPayload =
   | { kind: 'inventory.cancel-handling' }
   | { kind: 'firearm.attachment.fit'; firearmUid: number; slotId: string; attachmentUid: number }
   | { kind: 'firearm.attachment.remove'; firearmUid: number; slotId: string }
-  | ({
-      kind: 'vehicle.work';
-      work: 'install' | 'remove';
-      vehicleId: number;
-      fittingId: string;
-      itemUid: number;
-    } & VehicleWorkPlacement)
   | { kind: 'vehicle.part'; vehicleId: number; fittingId: string }
   | { kind: 'vehicle.seat'; vehicleId: number; fittingId: string }
   | { kind: 'vehicle.move'; vehicleId: number; from: string; to: string }
@@ -145,7 +133,6 @@ const PAYLOAD_KINDS = [
   'inventory.cancel-handling',
   'firearm.attachment.fit',
   'firearm.attachment.remove',
-  'vehicle.work',
   'vehicle.part',
   'vehicle.seat',
   'vehicle.move',
@@ -288,14 +275,6 @@ const isInteractPayload = (payload: Record<string, unknown>): boolean =>
 const isLiftPayload = (payload: Record<string, unknown>): boolean =>
   isUid(payload.entityUid) && (payload.floorLocked === undefined || typeof payload.floorLocked === 'boolean');
 
-const isVehicleWorkPayload = (payload: Record<string, unknown>): boolean =>
-  (payload.work === 'install' || payload.work === 'remove') &&
-  isUid(payload.vehicleId) &&
-  typeof payload.fittingId === 'string' &&
-  payload.fittingId !== '' &&
-  isUid(payload.itemUid) &&
-  validVehicleWorkPlacement(payload);
-
 const isVehiclePartPayload = (payload: Record<string, unknown>): boolean =>
   isUid(payload.vehicleId) &&
   typeof payload.fittingId === 'string' &&
@@ -433,13 +412,13 @@ const isCraftCommandPayload = (payload: Record<string, unknown>): boolean => {
 
 const isPartServiceTarget = (value: unknown): boolean => {
   const target = value as Record<string, unknown> | null | undefined;
-  return (
-    target?.kind === 'piece' &&
-    isUid(target.entityUid) &&
-    typeof target.slot === 'string' &&
-    target.slot !== '' &&
-    Object.keys(target).length === 3
-  );
+  if (!target || Object.keys(target).length !== 3) {
+    return false;
+  }
+  if (target.kind === 'piece') {
+    return isUid(target.entityUid) && typeof target.slot === 'string' && target.slot !== '';
+  }
+  return target.kind === 'vehicle' && isUid(target.vehicleId) && validVehicleWorkTarget(target.site);
 };
 
 const isServicePartPayload = (payload: Record<string, unknown>): boolean =>
@@ -571,8 +550,6 @@ export const isReplayActionPayload = (value: unknown): value is ReplayActionPayl
     case 'firearm.attachment.fit':
     case 'firearm.attachment.remove':
       return isAttachmentPayload(payload);
-    case 'vehicle.work':
-      return isVehicleWorkPayload(payload);
     case 'vehicle.part':
     case 'vehicle.seat':
       return isVehiclePartPayload(payload);
@@ -638,12 +615,6 @@ export interface ReplayCommandOwners {
   pour?: (sourceUid: number, receiverUid: number) => string | undefined;
   fitAttachment?: (firearmUid: number, slotId: string, attachmentUid: number) => string | undefined;
   removeAttachment?: (firearmUid: number, slotId: string) => string | undefined;
-  vehicleWork: (
-    work: 'install' | 'remove',
-    vehicleId: number,
-    target: VehicleWorkTarget,
-    itemUid: number,
-  ) => string | undefined;
   /** Opens a shut vehicle part or shuts an open one, as handling. */
   operateVehiclePart: (vehicleId: number, fittingId: string) => string | undefined;
   /** Seats the player in a vehicle seat from outside, through the door by it. */
@@ -826,13 +797,6 @@ export const applyReplayActionPayload = (
       return owners.removeAttachment
         ? owners.removeAttachment(payload.firearmUid, payload.slotId)
         : 'Attachment handling is unavailable';
-    case 'vehicle.work':
-      return owners.vehicleWork(
-        payload.work,
-        payload.vehicleId,
-        { id: payload.fittingId, ...copyVehicleWorkPlacement(payload) },
-        payload.itemUid,
-      );
     case 'vehicle.part':
       return owners.operateVehiclePart(payload.vehicleId, payload.fittingId);
     case 'vehicle.seat':

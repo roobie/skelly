@@ -77,6 +77,7 @@ export const CORE_MESSAGE_SLOTS = {
   chargerEmpty: [],
   wrongConsumable: ['item'],
   inWork: [],
+  workUnfinished: [],
   fitted: [],
   fittedToVehicle: [],
   cablePluggedIn: [],

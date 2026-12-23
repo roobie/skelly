@@ -13,13 +13,15 @@ import type { Inventory, Location } from './inventory.ts';
 import type { Item, PartJobSite, PartServiceOperation } from './items.ts';
 import type { ReachSnapshot } from './reach.ts';
 import type { PartBlueprintDef } from './schema.ts';
+import type { VehicleWorkTarget } from './vehicleInstances.ts';
 
-/** What a request works on; it says which kind of host it names. */
-export interface PartServiceTarget {
-  kind: 'piece';
-  entityUid: number;
-  slot: string;
-}
+/**
+ * What a request works on; it says which kind of host it names. A vehicle's site is named with its placement, since an
+ * add-on goes where the request puts it.
+ */
+export type PartServiceTarget =
+  | { kind: 'piece'; entityUid: number; slot: string }
+  | { kind: 'vehicle'; vehicleId: number; site: VehicleWorkTarget };
 
 export type PartServiceRequest =
   | { target: PartServiceTarget; operation: 'remove' }
@@ -164,4 +166,17 @@ export const planPartService = (
   part: job.part,
   ...(job.spare ? { spare: job.spare } : {}),
   timeGameMinutes: slot.service.timeGameMinutes,
+});
+
+export const planVehiclePartService = (
+  { vehicleId, site }: Extract<PartServiceTarget, { kind: 'vehicle' }>,
+  job: Pick<PartServicePlan, 'operation' | 'part' | 'spare'>,
+  timeGameMinutes: number,
+): PartServicePlan => ({
+  kind: 'partService',
+  site: { kind: 'vehicle', vehicleId, target: structuredClone(site) },
+  operation: job.operation,
+  part: job.part,
+  ...(job.spare ? { spare: job.spare } : {}),
+  timeGameMinutes,
 });
