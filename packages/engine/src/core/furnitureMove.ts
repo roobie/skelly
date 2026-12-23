@@ -993,11 +993,8 @@ export const releaseFaceSupports = (mover: FurnitureMover, loss: FaceSupportLoss
   return true;
 };
 
-/**
- * Lifts a piece into both hands, letting what stood on it settle; returns why not,
- * leaving everything as it was. The caller charges the stamina.
- */
-export const liftFurniture = (mover: FurnitureMover, entity: BlockEntity, floorLocked = false): string | undefined => {
+/** Why this piece can't be taken up as it stands, before anything is worked out about what would settle. */
+const liftCheck = (mover: FurnitureMover, entity: BlockEntity, floorLocked: boolean): string | undefined => {
   const { inventory } = mover;
   const messages = messagesOf(inventory);
   const refusal =
@@ -1021,9 +1018,25 @@ export const liftFurniture = (mover: FurnitureMover, entity: BlockEntity, floorL
   if (mover.stamina < furnitureMoveStamina(inventory, entity, floorLocked ? 'drag' : 'lift')) {
     return messages.tired;
   }
-  const supported = supportRefusal(mover, entity, true);
-  if (supported) {
-    return supported;
+  return supportRefusal(mover, entity, true);
+};
+
+/**
+ * Lifts a piece into both hands, letting what stood on it settle; returns why not,
+ * leaving everything as it was. The caller charges the stamina.
+ */
+export const liftFurniture = (
+  mover: FurnitureMover,
+  entity: BlockEntity,
+  floorLocked = false,
+  /** Asked once every check has passed, with the piece still standing: why the hands can't go through with it. */
+  admitted?: () => string | undefined,
+): string | undefined => {
+  const { inventory } = mover;
+  const messages = messagesOf(inventory);
+  const blocked = liftCheck(mover, entity, floorLocked);
+  if (blocked) {
+    return blocked;
   }
   const shadow = new Shadow(mover.terrainSolid, inventory.entities);
   const settled = settle(mover, shadow, entity);
@@ -1039,6 +1052,10 @@ export const liftFurniture = (mover: FurnitureMover, entity: BlockEntity, floorL
   const moves = resettlePiles(mover, shadow, pilesOver(inventory, [...left, ...landed]));
   if (!moves) {
     return messages.nowhereToLand;
+  }
+  const stopped = admitted?.();
+  if (stopped) {
+    return stopped;
   }
   beforeRelocating(mover, [entity, ...falls.map((fall) => fall.entity)]);
   inventory.entities.lift(entity, floorLocked);

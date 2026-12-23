@@ -205,7 +205,7 @@ import type { EventRuleDef } from '../core/schema.ts';
 import { severedItem } from '../core/severedItem.ts';
 import { sharpGroundContact, soleLeg } from '../core/sharpGround.ts';
 import { type ShotTrace, traceShot } from '../core/shotTrace.ts';
-import { type SimEvent, Simulation, type Timed } from '../core/sim.ts';
+import { type HitEffects, type SimEvent, Simulation, type Timed } from '../core/sim.ts';
 import type { SimulationWorld } from '../core/simulationTerrain.ts';
 import type { ColumnSource } from '../core/site.ts';
 import { siteGenerationOf } from '../core/sitePalette.ts';
@@ -1687,6 +1687,7 @@ export const createSession = (options: SessionOptions) => {
       },
       parts: housingPartHosts(inventory),
       rubble: { clear: clearRubbleCell },
+      handle: (piece) => handlePiece(piece),
     });
     sim.actions.reading = bookReadingHooks(inventory, character, () => readingLight());
     sim.actions.treatment = playerTreatmentHooks(inventory, sim);
@@ -2151,11 +2152,30 @@ export const createSession = (options: SessionOptions) => {
     const device = id === undefined ? undefined : registry.powerDevices.get(id);
     return device?.kind === 'consumer' && power?.control(piece)?.supply === 'powered' ? device.shock : undefined;
   };
-  /** The shock a blow on `target` takes, from a powered device in its fence run. */
+  /** The shock a blow on `target`, or the player's hands on it, takes from a powered device in its fence run. */
   const fenceShock = (target: BlockEntity) =>
     fenceRun(entities, target)
       .map(poweredShock)
       .find((shock) => shock !== undefined);
+  /** A live fence's shock to the player, on either arm. */
+  const shockPlayer = (shock: NonNullable<ReturnType<typeof fenceShock>>, effects: HitEffects = {}): void => {
+    const arm = sim.rng(`fence-shock-arm:${sim.time}`).next() < 0.5 ? 'leftArm' : 'rightArm';
+    sim.hit(shock.damage, text.causes.fence, arm, { ...effects, kind: shock.kind });
+  };
+  /**
+   * The player takes hold of a piece to repair, move or take it apart, which a live one shocks once. Returns why they
+   * can't go on: the shock killed them or knocked them out.
+   */
+  const handlePiece = (piece: BlockEntity): string | undefined => {
+    const shock = fenceShock(piece);
+    if (!shock) {
+      return undefined;
+    }
+    playNoisyWorldSound(shock.sound, boxCentre(piece.pos, piece.size));
+    // An interrupt would pause the very job taken up, and Continue would shock again, without end.
+    shockPlayer(shock, { interrupts: false });
+    return sim.dead?.cause ?? sim.body.actionRefusal;
+  };
   /**
    * A direct blow on a piece, the player's strike or an actor's bash: its damage, then apart from it a shove of the
    * piece the damage left standing (`packages/deadvox/DESIGN.md`, "A blow shoves"), and a live fence's shock to the
@@ -2176,8 +2196,7 @@ export const createSession = (options: SessionOptions) => {
     if (striker !== body) {
       return { outcome, shoved, harm: { damage: shock.damage, kind: shock.kind } };
     }
-    const arm = sim.rng(`fence-shock-arm:${sim.time}`).next() < 0.5 ? 'leftArm' : 'rightArm';
-    sim.hit(shock.damage, text.causes.fence, arm, { kind: shock.kind });
+    shockPlayer(shock);
     return { outcome, shoved };
   };
   /** A climber a piece can't bear tears it off: the load decides it, so it ruins with no blow, as loud as one. */
@@ -2991,7 +3010,7 @@ export const createSession = (options: SessionOptions) => {
       return text.common.gone;
     }
     const centre = boxCentre(entity.pos, entity.size);
-    const reason = liftFurniture(furnitureMover(), entity, floorLocked);
+    const reason = liftFurniture(furnitureMover(), entity, floorLocked, () => handlePiece(entity));
     if (reason) {
       return reason;
     }
@@ -3035,7 +3054,7 @@ export const createSession = (options: SessionOptions) => {
     if (queue.busy) {
       return coreMessage(registry, 'handsBusy');
     }
-    const reason = slideFurniture(furnitureMover(), entity, way, { commit: false });
+    const reason = slideFurniture(furnitureMover(), entity, way, { commit: false }) ?? handlePiece(entity);
     if (reason) {
       return reason;
     }
@@ -4153,7 +4172,7 @@ export const createSession = (options: SessionOptions) => {
     cableControl: (operation: CableOperation): string | undefined => cables.unplug(operation),
     cables,
     pours,
-    /** Whether a blow on this piece would be shocked. */
+    /** Whether this piece would shock a blow or the player's hands. */
     fenceLive: (entity: BlockEntity): boolean => fenceShock(entity) !== undefined,
     chargerControl: (uid: number, operation: 'start' | 'stop'): string | undefined => {
       const entity = entities.byUid(uid);

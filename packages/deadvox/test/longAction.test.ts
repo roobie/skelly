@@ -233,6 +233,7 @@ describe('core long actions', () => {
           (sim) => {
             sim.actions.craft = {
               admit: () => undefined,
+              handle: () => undefined,
               begin: () => 1,
               owns: () => true,
               validate: () => undefined,
