@@ -71,13 +71,16 @@ export interface WorkSiteProducer {
   readonly drawState: (target: WorkTarget) => unknown;
 }
 
-/** One producer for several kinds of model, each target served by the first that serves it. */
+/**
+ * One producer for several kinds of model, each target served by the first that serves it. A target none serves has no
+ * name, sites or state of theirs: the screen reviews it whole and still asks what redraws it.
+ */
 export const eitherSites = (...producers: readonly WorkSiteProducer[]): WorkSiteProducer => {
-  const serving = (target: WorkTarget) => producers.find((producer) => producer.serves(target))!;
+  const serving = (target: WorkTarget) => producers.find((producer) => producer.serves(target));
   return {
-    serves: (target) => producers.some((producer) => producer.serves(target)),
-    name: (target) => serving(target).name(target),
-    sites: (target) => serving(target).sites(target),
-    drawState: (target) => serving(target).drawState(target),
+    serves: (target) => serving(target) !== undefined,
+    name: (target) => serving(target)?.name(target) ?? '',
+    sites: (target) => serving(target)?.sites(target) ?? [],
+    drawState: (target) => serving(target)?.drawState(target),
   };
 };

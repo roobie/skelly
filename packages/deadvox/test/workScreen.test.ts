@@ -5,7 +5,12 @@ import { conditionBand } from '@skelly/engine/inventory';
 import type { Session } from '@skelly/engine/session';
 import { mountCraftPanel } from '@skelly/presentation/internal/ui/craftController.ts';
 import type { CraftRow } from '@skelly/presentation/internal/ui/craftReadout.ts';
-import type { WorkSite, WorkSiteProducer, WorkTarget } from '@skelly/presentation/internal/ui/workSite.ts';
+import {
+  eitherSites,
+  type WorkSite,
+  type WorkSiteProducer,
+  type WorkTarget,
+} from '@skelly/presentation/internal/ui/workSite.ts';
 import { Group, Matrix4 } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
@@ -191,5 +196,40 @@ describe('a Work on review of another model', () => {
     controller.update(true, { target, operation: 'take_apart' });
 
     expect(root.textContent).not.toBe(reviewed);
+  });
+});
+
+describe('a Work on review of a piece no producer serves', () => {
+  it('reviews the whole piece, asking the producers nothing about it', () => {
+    const root = document.createElement('section');
+    document.body.append(root);
+    const type = [...registry.furniture.values()].find(({ takeApart }) => takeApart && !takeApart.parts)!;
+    const session = {
+      inventory: { registry, entities: { defOf: () => type } },
+      character: { knownRecipes: new Set<string>(), skills: {} },
+      reach: () => ({}),
+      crafting: {
+        startReason: () => undefined,
+        previewTakeApartEntity: () => ({ plan: undefined, refusal: undefined }),
+      },
+    } as unknown as Session;
+    const unasked = () => {
+      throw new Error('A producer was asked about a target it does not serve');
+    };
+    const controller = mountCraftPanel(root, session, {
+      dispatch: vi.fn(() => undefined),
+      notice: vi.fn(),
+      sites: eitherSites({ serves: () => false, name: unasked, sites: unasked, drawState: unasked }),
+      details: vi.fn(),
+      pickSpot: vi.fn(),
+    });
+    closers.push(() => {
+      controller.update(false);
+      root.remove();
+    });
+    const piece = { kind: 'piece', id: 7, piece: { uid: 7, type: type.id } } as unknown as WorkTarget;
+    controller.update(true, { target: piece, operation: 'take_apart' });
+
+    expect(root.querySelector('.craft-start')).not.toBeNull();
   });
 });
