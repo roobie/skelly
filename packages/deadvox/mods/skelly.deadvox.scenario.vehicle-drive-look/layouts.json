@@ -28,6 +28,12 @@
           "facing": "n",
           "placementKey": "vehicleDriveLook.car",
           "position": [0, 21, 0]
+        },
+        {
+          "blueprint": "military_cargo_truck",
+          "facing": "n",
+          "placementKey": "vehicleDriveLook.truck",
+          "position": [0, 21, 8]
         }
       ],
       "woodlands": []
