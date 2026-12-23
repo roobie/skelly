@@ -66,9 +66,15 @@ export const driveCar = (
     registry = driveSpikeRegistry(),
     reach,
     from = { running: true },
-  }: { pose?: BodyPose; registry?: Registry; reach?: PatchReach; from?: PowertrainState | { running: boolean } } = {},
+    port = createRapierPort({ api, registry, source, gravity: GRAVITY, ...(reach && { reach }) }),
+  }: {
+    pose?: BodyPose;
+    registry?: Registry;
+    reach?: PatchReach;
+    from?: PowertrainState | { running: boolean };
+    port?: RapierPort;
+  } = {},
 ): Driven => {
-  const port = createRapierPort({ api, registry, source, gravity: GRAVITY, ...(reach && { reach }) });
   const { vehicle, model } = car;
   port.activate({ vehicleId: 1, vehicle, car: model, parked: parkedPlacementOf(vehicle, source.blockSize) }, pose);
   const powertrain =
@@ -95,6 +101,20 @@ export const driveCar = (
     },
   };
 };
+
+/** The moving car's body, for a test that puts it somewhere or sends it somewhere. */
+export const bodyOf = (driven: Driven) => {
+  const { body } = driven.port.snapshot() as { body: number };
+  return driven.port.world()!.getRigidBody(body);
+};
+
+/** Puts the body of `driven` moving at `velocity`, as a crash begins. */
+export const throwAt = (driven: Driven, velocity: { x: number; y: number; z: number }): void => {
+  bodyOf(driven).setLinvel(velocity, true);
+};
+
+/** The solver's distance unit on the last step. */
+export const unitOf = (driven: Driven): number => driven.port.world()!.integrationParameters.lengthUnit;
 
 /** The corners of every envelope of the car at `pose`, in world metres. */
 export const worldPoints = (driven: Driven, pose: BodyPose): Vector3[] => {

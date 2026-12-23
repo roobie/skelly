@@ -103,7 +103,8 @@ const setOn = ({ position: [x, y, z], yaw }: ParkedPlacement, liftMetres: number
 };
 
 /** `model` with a manual gearbox turned into an automatic one of the same gears. */
-const shiftedByBench = (model: CarModel): CarModel => {
+/** @internal Exported for tests. */
+export const shiftedByBench = (model: CarModel): CarModel => {
   const gearbox = model.drive?.gearbox;
   if (!(model.drive && gearbox?.shift === 'manual')) {
     return model;

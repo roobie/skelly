@@ -44,10 +44,20 @@ import { type BlockWindow, type PatchReach, readsOf, type TerrainSource } from '
 const NOT_WATCHING = (): void => undefined;
 
 /**
- * The solver's distance unit: a fiftieth of a metre limits how fast it pushes a car out of what it overlaps. The unit
- * also limits how fast a body may move at all, to 400 of them a second, so no car moves faster than 8 m/s on it.
+ * The solver's distance unit, chosen before each step from the body's speed alone. Rapier scales both how fast it pushes
+ * a car out of what it overlaps and how fast any body may move (400 units a second) with the unit, and no one value
+ * serves both: gentle easing needs a small one, the fastest builds a large one. The two never matter at once, so a car
+ * slower than `fromSpeed` m/s gets `slow`, whose limit is far above that speed, and a faster one `fast`. A car that
+ * falls faster than the `fast` limit is held to it.
  */
-const LENGTH_UNIT = 0.02;
+export interface SolverUnits {
+  readonly slow: number;
+  readonly fast: number;
+  readonly fromSpeed: number;
+}
+
+/** @internal Exported for tests. */
+export const SOLVER_UNITS: SolverUnits = { slow: 0.1, fast: 0.22, fromSpeed: 20 };
 /** Above this speed the body also predicts its contacts ahead, so a single large shape stops at a wall's face. */
 const SOFT_CCD_SPEED = 6;
 const SOFT_CCD_METRES = 0.6;
@@ -59,6 +69,8 @@ export interface RapierPortOptions {
   /** The downward acceleration content states; see `worldGravity`. */
   readonly gravity: number;
   readonly reach?: PatchReach;
+  /** @internal For tests, which hold the choice against the solver's own unit. */
+  readonly units?: SolverUnits;
 }
 
 /** What the port gives a save: the solver's bytes and everything beside them that the next step reads. @internal Exported for tests. */
@@ -122,8 +134,11 @@ export const createRapierPort = ({
   source,
   gravity,
   reach = DEFAULT_REACH,
+  units = SOLVER_UNITS,
 }: RapierPortOptions): RapierPort => {
   let active: Active | undefined;
+  /** The solver's own settings, which a restored world no longer holds, read from the first world made. */
+  let stock: { readonly unit: number; readonly allowed: number; readonly prediction: number } | undefined;
 
   const required = (): Active => {
     if (!active) {
@@ -135,15 +150,19 @@ export const createRapierPort = ({
   const newWorld = (): MotionWorld => {
     const world = new api.World({ x: 0, y: -gravity, z: 0 });
     world.timestep = STEP_SECONDS;
+    const { lengthUnit, normalizedAllowedLinearError, normalizedPredictionDistance } = world.integrationParameters;
+    stock ??= { unit: lengthUnit, allowed: normalizedAllowedLinearError, prediction: normalizedPredictionDistance };
+    return world;
+  };
+
+  /** Sets the unit for the next step. */
+  const measureIn = (world: MotionWorld, unit: number): void => {
     const parameters = world.integrationParameters;
     // The allowed error and the prediction distance are stated in length units, so scale them back to their metres.
-    const scale = parameters.lengthUnit / LENGTH_UNIT;
-    const allowed = parameters.normalizedAllowedLinearError * scale;
-    const prediction = parameters.normalizedPredictionDistance * scale;
-    parameters.lengthUnit = LENGTH_UNIT;
-    parameters.normalizedAllowedLinearError = allowed;
-    parameters.normalizedPredictionDistance = prediction;
-    return world;
+    const scale = stock!.unit / unit;
+    parameters.lengthUnit = unit;
+    parameters.normalizedAllowedLinearError = stock!.allowed * scale;
+    parameters.normalizedPredictionDistance = stock!.prediction * scale;
   };
 
   const release = (): void => {
@@ -297,6 +316,7 @@ export const createRapierPort = ({
     const { world, body, contact } = current;
     current.context.powertrain = powertrain;
     const terrain = terrainOf(current);
+    measureIn(world, speedOf(body.linvel()) < units.fromSpeed ? units.slow : units.fast);
     terrain.update({ centre: body.translation(), reach });
     // A collider joins the query structures at the next step, so a ray cast now would miss ground just built.
     if (terrain.settledNearCar) {

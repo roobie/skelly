@@ -8,7 +8,7 @@ import { Quaternion, Vector3 } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { STEP_SECONDS } from '../src/vehicleMotion/contactModel.ts';
 import { driveSpikeRegistry, type ParkedCar, parkedCars } from './driveSpikeSupport.ts';
-
+import { sweepGroup } from './sweeps.ts';
 import {
   againstWall,
   buildCar,
@@ -17,6 +17,7 @@ import {
   furthest,
   loadSolver,
   movedSpeed,
+  throwAt,
   WALL_FACE,
   walled,
   worldPoints,
@@ -33,12 +34,6 @@ const shapes = (): ParkedCar[] => {
   return [byMass[0]!, byMass[Math.floor(byMass.length / 2)]!, byMass.at(-1)!, tracked];
 };
 
-/** Puts the body of `driven` moving at `velocity`, as a crash begins. */
-const throwAt = (driven: Driven, velocity: { x: number; y: number; z: number }): void => {
-  const { body } = driven.port.snapshot() as { body: number };
-  driven.port.world()!.getRigidBody(body).setLinvel(velocity, true);
-};
-
 /** How far the car gets past the wall on `axis` over `steps`, and the last step. */
 const deepest = (driven: Driven, axis: 'x' | 'z', steps: number): { depth: number; last: MotionStep } => {
   let depth = Number.NEGATIVE_INFINITY;
@@ -52,29 +47,49 @@ const deepest = (driven: Driven, axis: 'x' | 'z', steps: number): { depth: numbe
 
 beforeAll(async () => void (await loadSolver()));
 
+/**
+ * Starts `car` at rest 30 cm into a wall: the fastest the solver moves it out, and where it is left, past the wall's face
+ * and along the wall's axis.
+ */
+const easedOut = (car: ParkedCar) => {
+  const pose = againstWall(registry, car, { axis: 'x', overlap: 0.3 });
+  const driven = driveCar(car, walled('x'), { registry, pose });
+  let peak = 0;
+  let last = driven.step();
+  for (let tick = 0; tick < 5 / STEP_SECONDS; tick++) {
+    const next = driven.step();
+    peak = Math.max(peak, movedSpeed(last.pose, next.pose));
+    last = next;
+  }
+  const past = furthest(driven, last.pose, 'x') - WALL_FACE;
+  driven.port.release();
+  return { peak, past, moved: last.pose.position.x - pose.position.x };
+};
+
 describe('an overlapped car', () => {
   it('is never moved faster than half a metre a second, and comes out on its own side', () => {
     for (const car of shapes()) {
-      const pose = againstWall(registry, car, { axis: 'x', overlap: 0.3 });
-      const driven = driveCar(car, walled('x'), { registry, pose });
-      let peak = 0;
-      let last = driven.step();
-      for (let tick = 0; tick < 5 / STEP_SECONDS; tick++) {
-        const next = driven.step();
-        peak = Math.max(peak, movedSpeed(last.pose, next.pose));
-        last = next;
-      }
+      const { peak, past, moved } = easedOut(car);
       expect.soft(peak, car.blueprint).toBeLessThanOrEqual(0.5);
-      expect.soft(furthest(driven, last.pose, 'x') - WALL_FACE, car.blueprint).toBeLessThan(0.01);
-      expect.soft(last.pose.position.x, car.blueprint).toBeLessThan(pose.position.x);
-      driven.port.release();
+      expect.soft(past, car.blueprint).toBeLessThan(0.01);
+      expect.soft(moved, car.blueprint).toBeLessThan(0);
+    }
+  });
+});
+
+sweepGroup('every build overlapped', () => {
+  it('is eased out gently and to its own side', () => {
+    for (const car of wheeled()) {
+      const { peak, past, moved } = easedOut(car);
+      expect.soft(peak, car.blueprint).toBeLessThanOrEqual(0.5);
+      expect.soft(past, car.blueprint).toBeLessThan(0.01);
+      expect.soft(moved, car.blueprint).toBeLessThan(0);
     }
   });
 });
 
 describe('a car hitting a wall', () => {
-  // biome-ignore lint/suspicious/noSkippedTests: the port's distance unit holds a body to 8 m/s, so no car gets to this speed; see `rapierPort.ts`, `LENGTH_UNIT`.
-  it.skip('stops at its face at 20 metres a second', () => {
+  it('stops at its face at 20 metres a second', () => {
     for (const car of shapes()) {
       const driven = driveCar(car, walled('x'), {
         registry,

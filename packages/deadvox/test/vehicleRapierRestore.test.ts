@@ -5,9 +5,10 @@
 
 import type { DriveInput, MotionStep } from '@skelly/engine/vehicles';
 import { toChunk } from '@skelly/engine/world';
+import { Quaternion, Vector3 } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { STEP_SECONDS } from '../src/vehicleMotion/contactModel.ts';
-import type { RapierPortState } from '../src/vehicleMotion/rapierPort.ts';
+import { type RapierPortState, SOLVER_UNITS } from '../src/vehicleMotion/rapierPort.ts';
 import { driveSpikeRegistry, GROUND_BLOCK, HARD, parkedCars, sourceOf } from './driveSpikeSupport.ts';
 import { scale } from './snapshotTestSupport.ts';
 import {
@@ -20,6 +21,8 @@ import {
   loadSolver,
   movedSpeed,
   poseOfPlacement,
+  throwAt,
+  unitOf,
   WALL,
   WALL_FACE,
   walled,
@@ -91,6 +94,32 @@ describe('a restored drive', () => {
     expect(trace(restored, {}, seconds(2))).toEqual(expected);
     restored.port.release();
   });
+
+  it.each([-0.001, 0, 0.001])(
+    'goes on as it would have from %f m/s off the speed the solver unit changes at',
+    (off) => {
+      const car = saloon();
+      const source = flat();
+      const original = driveCar(car, source, { registry });
+      original.run(seconds(2));
+      const { x, y, z, w } = original.step().pose.rotation;
+      const nose = new Vector3(0, 0, 1)
+        .applyQuaternion(new Quaternion(x, y, z, w))
+        .setY(0)
+        .normalize();
+      throwAt(original, nose.multiplyScalar(SOLVER_UNITS.fromSpeed + off));
+      const saved = saveOf(original);
+      const expected = trace(original, TURNING, seconds(2));
+      original.port.release();
+
+      const restored = driveCar(car, source, { registry, from: saved.powertrain });
+      restored.port.restore(saved.port);
+      const first = trace(restored, TURNING, 1);
+      expect(unitOf(restored)).toBe(off < 0 ? SOLVER_UNITS.slow : SOLVER_UNITS.fast);
+      expect([...first, ...trace(restored, TURNING, seconds(2) - 1)]).toEqual(expected);
+      restored.port.release();
+    },
+  );
 
   it('takes in ground edited before its first step', () => {
     const car = saloon();
