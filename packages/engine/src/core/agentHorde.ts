@@ -393,8 +393,7 @@ export class AgentHorde {
     const approach = horde.approach!;
     const metres = horizontalDistance(center, horde.target) * this.options.blockSize;
     const bash = this.bash(horde);
-    // Only the active tier strikes, so a group waiting at what it attacks has not found it out of reach.
-    if (bash === 'unloaded' || (attacking && metres <= HORDE_ARRIVAL_METRES && !this.active(horde))) {
+    if (bash === 'unloaded') {
       return false;
     }
     const progressed = metres < approach.closestMetres - agent.hordeArrivalProgressMetres;
@@ -416,10 +415,6 @@ export class AgentHorde {
       ((!attacking && metres <= agent.hordeArrivalRadiusMetres && metres <= HORDE_ARRIVAL_METRES) ||
         approach.stalledSimSeconds >= agent.hordeArrivalStallSimSeconds)
     );
-  }
-
-  private active(horde: Omit<HordeState, 'rng'>): boolean {
-    return [...this.members(horde.id)].some(([, actor]) => actor.tier === 'active');
   }
 
   /** The pause between intermittent noise blows must not look like abandonment of the piece in the way. */

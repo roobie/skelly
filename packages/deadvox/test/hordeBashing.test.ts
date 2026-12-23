@@ -57,11 +57,14 @@ const bashAtDoor = (
     restoreAfterFirstBlow = false,
     seconds = TOTAL_SIM_SECONDS,
     attack,
+    distant = false,
   }: {
     restoreAfterFirstBlow?: boolean;
     seconds?: number;
     /** A source that content says is attacked: where it sounds and the box struck. */
     attack?: { pos: Vec3; min: Vec3; max: Vec3 };
+    /** The player is so far off that the member is only stepped by the distant tier. */
+    distant?: boolean;
   } = {},
 ) => {
   // A wall along z = 0 whose only gap, x = 4 to x = 5, a door fills; the hum sounds beyond it.
@@ -95,6 +98,7 @@ const bashAtDoor = (
   let elapsed = 0;
   let strikes = 0;
   const blowTimes: number[] = [];
+  const strikeTimes: number[] = [];
   const createSystem = () =>
     new ActorSystem({
       player: sense,
@@ -106,8 +110,8 @@ const bashAtDoor = (
       physics: physicsFor(SCALE),
       tuning: TEST_SENSE_TUNING,
       actorFigureFiles: stackActorFigureFiles(registry),
-      // Every member stays on the active tier, where bashing happens, though the player is far out of sense.
-      activeActorRadiusMetres: 10_000,
+      // Near, the member stays on the active tier though the player is far out of sense.
+      activeActorRadiusMetres: distant ? 40 : 10_000,
       hurtPlayer: () => undefined,
       bashObstacle: () => {
         blows += 1;
@@ -117,6 +121,7 @@ const bashAtDoor = (
       bashableAhead: (ahead) => entities.pieceTouching(ahead) !== undefined,
       strikePiece: () => {
         strikes += 1;
+        strikeTimes.push(elapsed);
         return { outcome, shoved: false };
       },
     });
@@ -130,7 +135,12 @@ const bashAtDoor = (
   let restored = false;
   for (let frame = 0; frame < seconds * 60; frame++) {
     elapsed = frame / 60;
-    system.tick(1 / 60);
+    // As in play: a whole step would also walk a distant member at the near tier's rate.
+    if (distant) {
+      system.tickActive(1 / 60);
+    } else {
+      system.tick(1 / 60);
+    }
     if (restoreAfterFirstBlow && blows === 1 && !restored) {
       const snapshot = system.snapshotState();
       system = createSystem();
@@ -149,7 +159,17 @@ const bashAtDoor = (
   }
   const [[, member]] = [...system.store.entries()] as [[number, Actor]];
   const metres = Math.hypot(member!.body.pos[0] - hum.pos[0], member!.body.pos[2] - hum.pos[2]) * SCALE.blockSize;
-  return { member: member!, metres, hordeArrivalRadiusMetres, blows, strikes, blowTimes, leftSoundAt, horde: horde() };
+  return {
+    member: member!,
+    metres,
+    hordeArrivalRadiusMetres,
+    blows,
+    strikes,
+    blowTimes,
+    strikeTimes,
+    leftSoundAt,
+    horde: horde(),
+  };
 };
 
 it('keeps a horde committed to a hum while a member damages the door that holds it from the source', () => {
@@ -207,6 +227,40 @@ it('gets used to what it attacks but cannot reach, without striking it', () => {
   expect(strikes).toBe(0);
   expect(leftSoundAt).toBeDefined();
   expect(horde.habituated.map(({ source }) => source)).toEqual(['fixture-plant']);
+});
+
+it('strikes what it attacks as often with the player far off as near', () => {
+  const gaps = (distant: boolean) => {
+    const { strikeTimes, member } = bashAtDoor('damaged', { attack: soundingDoor, distant });
+    expect(member.tier).toBe(distant ? 'background' : 'active');
+    expect(strikeTimes.length).toBeGreaterThan(2);
+    return (strikeTimes.at(-1)! - strikeTimes[0]!) / (strikeTimes.length - 1);
+  };
+  expect(gaps(true)).toBeCloseTo(gaps(false), 1);
+});
+
+it('gives up what it cannot reach with the player far off, without striking it', () => {
+  const roof = { pos: [5, 1, 3] as Vec3, min: [5, 20, 3] as Vec3, max: [6, 23, 4] as Vec3 };
+  const { member, strikes, leftSoundAt, horde } = bashAtDoor('damaged', { attack: roof, distant: true });
+
+  expect(member.tier).toBe('background');
+  expect(strikes).toBe(0);
+  expect(leftSoundAt).toBeDefined();
+  expect(horde.habituated.map(({ source }) => source)).toEqual(['fixture-plant']);
+});
+
+// The member starts within reach, so nothing but the hold itself can turn it; the two sides rule out a lucky facing.
+it.each([
+  ['ahead of', 1],
+  ['behind', -1],
+])('turns to what it strikes when that sounds %s where it was looking', (_, side) => {
+  const z = 6 + side * 0.9;
+  const beside = { pos: [5, 1, z] as Vec3, min: [4, 1, z - 0.2] as Vec3, max: [6, 5, z + 0.2] as Vec3 };
+  const { member, strikes } = bashAtDoor('damaged', { attack: beside, seconds: 8 });
+
+  expect(strikes).toBeGreaterThan(0);
+  const toward = [beside.pos[0] - member.body.pos[0], beside.pos[2] - member.body.pos[2]];
+  expect((member.facing[0] * toward[0]! + member.facing[2] * toward[1]!) / Math.hypot(...toward)).toBeGreaterThan(0.95);
 });
 
 const BASH_STRIKE = 'horde_bash_strike';

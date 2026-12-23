@@ -28,7 +28,7 @@ vi.mock('@skelly/engine/internal/game/streamer.ts', () => {
 /** The test's floor in the world, where a set-down looks for ground; a save carries its own. */
 const layFloor = (world: World, under: number, block: number) => {
   for (let x = -CHUNK; x < CHUNK; x++) {
-    for (let z = -2 * CHUNK; z < CHUNK; z++) {
+    for (let z = -2 * CHUNK; z < 3 * CHUNK; z++) {
       const at: Vec3 = [Math.floor(x / CHUNK), Math.floor(under / CHUNK), Math.floor(z / CHUNK)];
       if (!world.getChunk(...at)) {
         world.addChunk(new Chunk(...at));
@@ -42,7 +42,16 @@ const layFloor = (world: World, under: number, block: number) => {
  * The look's start as a session on a flat floor, with its pieces furnished and its group placed. `generator` stands one
  * in the player's reach; `restore` continues a save of such a session.
  */
-const lookSession = ({ generator = false, restore }: { generator?: boolean; restore?: SaveSnapshot } = {}) => {
+const lookSession = ({
+  generator = false,
+  lamp = false,
+  restore,
+}: {
+  generator?: boolean;
+  /** At night, a floodlight a few metres beside the siren, and a generator beside the spawn to power both. */
+  lamp?: boolean;
+  restore?: SaveSnapshot;
+} = {}) => {
   const selected = withReusedBuilds(() => selectBundledMods(productModIntake, ['skelly.deadvox.scenario.siren-look']));
   if (selected.issues.length > 0) {
     throw new Error(JSON.stringify(selected.issues));
@@ -61,7 +70,17 @@ const lookSession = ({ generator = false, restore }: { generator?: boolean; rest
     grid: 'fixture',
     entitySpec: { type: 'fuel_generator', pos, size, facing: 'n', fixed: true },
   };
-  const devices = [...placedPowerDevices(registry, site.authoredPlacements), ...(generator ? [added] : [])];
+  const placed = placedPowerDevices(registry, site.authoredPlacements);
+  const extra = (type: string, at: Vec3): PlacedPowerDevice => ({
+    type,
+    pos: at,
+    // The site's own grid: its panel gives nothing at night, so the generator feeds the siren as well as the lamp.
+    grid: placed.find((entry) => entry.type === 'main_breaker')!.grid,
+    entitySpec: { type, pos: at, size: [...registry.furniture.get(type)!.size] as Vec3, facing: 'n', fixed: true },
+  });
+  const [sx, sy, sz] = placed.find(({ type }) => type === 'siren')!.pos;
+  const night = lamp ? [extra('floodlight', [sx + 16, sy, sz]), extra('fuel_generator', pos)] : [];
+  const devices = [...placed, ...(generator ? [added] : []), ...night];
   const floor = (_x: number, y: number) => y < spawn[1];
   const world = new World();
   if (!restore) {
@@ -74,7 +93,8 @@ const lookSession = ({ generator = false, restore }: { generator?: boolean; rest
     world,
     scale,
     seed: start.seed!,
-    start: start.startTimeGameTimeOfDay!,
+    // Calendar zero is midnight.
+    start: lamp ? 0 : start.startTimeGameTimeOfDay!,
     spawn: [...spawn],
     startState: { def: start },
     powerDevices: devices,
@@ -157,7 +177,7 @@ const lookSession = ({ generator = false, restore }: { generator?: boolean; rest
     walk({ forward: 1 }, () => inventory.canReachEntity(home));
     must(plug('left', home));
     must(press());
-    if (session.power!.sounds().length !== 1) {
+    if (!session.power!.sounds().some(({ attack }) => attack)) {
       throw new Error('The siren never sounded');
     }
   };
@@ -199,6 +219,27 @@ it('has the group that reaches the wailing siren smash it, though the map fixed 
   expect(play(600, () => session.power!.sounds().length === 0)).toBe(true);
   expect(standing()?.type).not.toBe(siren.type);
   expect(box.cables?.some(({ to }) => to?.piece === siren.uid) ?? false).toBe(false);
+  play(5);
+  expect(horde().mode).not.toBe('noise');
+});
+
+it('has the group smash the siren at night though a lit floodlight stands a few metres from it', () => {
+  const { session, siren, standing, play, sound } = lookSession({ lamp: true });
+  const generator = [...session.entities.records].find(({ type }) => type === 'fuel_generator')!;
+  expect(session.powerControl(generator.uid, true)).toBeUndefined();
+  sound();
+  expect(session.power!.lights()).toHaveLength(1);
+  expect(play(600, () => standing()?.type !== siren.type)).toBe(true);
+});
+
+it('has the group smash the siren with the player too far off to see it done', () => {
+  const { session, siren, horde, standing, play, sound, walk } = lookSession();
+  sound();
+  // Clear of the breaker, then on until the group is past the radius within which actors are fully simulated.
+  walk({ right: 1 }, () => session.body.pos[0] < -4);
+  walk({ forward: 1 }, () => session.body.pos[2] > 64);
+  expect([...session.actors.store.entries()].map(([, actor]) => actor.tier)).not.toContain('active');
+  expect(play(600, () => standing()?.type !== siren.type)).toBe(true);
   play(5);
   expect(horde().mode).not.toBe('noise');
 });

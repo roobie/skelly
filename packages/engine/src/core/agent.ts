@@ -210,6 +210,7 @@ export class AgentController {
     if (previous === 'hesitate' && this.tickHesitation()) {
       return;
     }
+    this.ignoreLightsWhileAttacking();
     this.resolveAttention();
     const suspicious =
       actor.agent!.refusedAt !== undefined &&
@@ -233,6 +234,19 @@ export class AgentController {
       actor.agent!.hesitationFrom = undefined;
     }
     this.announcePursuit(previous);
+  }
+
+  /**
+   * A member's own light outranks its group's target, so a lamp beside what the group attacks would draw members off
+   * it and leave the group to give up without a blow. Only the player in sight takes them away.
+   */
+  private ignoreLightsWhileAttacking(): void {
+    const scratch = this.tickScratch;
+    const { actor, player, sees } = scratch;
+    if (!sees && this.agentHorde.attackedBy(actor, player.soundSources)) {
+      scratch.lightTarget = undefined;
+      actor.agent!.activeLight = undefined;
+    }
   }
 
   private announcePursuit(previous: AgentMode): void {
@@ -754,7 +768,12 @@ export class AgentController {
       actor.agent!.mode === 'chase' && reachableActorMoves(actor, pos, scratch.target, this.options).length > 0;
     const toward = unit([scratch.target[0] - pos[0], 0, scratch.target[2] - pos[2]]);
     scratch.direction = obstacleDirection ?? toward;
-    scratch.moving = this.travels();
+    const struck = this.strikingPlace();
+    if (struck) {
+      // A member that came within reach sideways must not hold with its back to what it strikes.
+      turnActorBodyLook(actor, type, dt, angleOf(unit([struck.pos[0] - pos[0], 0, struck.pos[2] - pos[2]])));
+    }
+    scratch.moving = !struck && this.travels();
     this.holdSpitGround(scratch, toward, actor.agent!.mode === 'chase');
     if (scratch.moving) {
       scratch.aimDirection = scratch.direction;
@@ -956,14 +975,16 @@ export class AgentController {
   }
 
   private travels(): boolean {
-    const { actor, player, seeking, inReach, returnArrived, metresToTarget } = this.tickScratch;
-    if (!seeking) {
-      return returnArrived || metresToTarget > 0.25;
-    }
-    // A member that can strike what its group attacks holds there, instead of sliding off along it.
+    const { seeking, inReach, returnArrived, metresToTarget } = this.tickScratch;
+    return seeking ? !inReach : returnArrived || metresToTarget > 0.25;
+  }
+
+  /** What a member holds still to strike, instead of sliding off along it: its group's target, once within reach. */
+  private strikingPlace(): ContinuousSound | undefined {
+    const { actor, player } = this.tickScratch;
     const attacked =
       actor.agent!.mode === 'investigate' ? this.agentHorde.attackedBy(actor, player.soundSources) : undefined;
-    return !(inReach || (attacked && this.canStrike(attacked)));
+    return attacked && this.canStrike(attacked) ? attacked : undefined;
   }
 
   /** Whether a member stands where its bash strike reaches an attacked source. */
@@ -1025,8 +1046,14 @@ export class AgentController {
     }
   }
 
+  /** The distant tier's whole walking and striking decision; it strikes with the active tier's blow and waits. */
   backgroundIntent(scratch: ActorTickScratch): { direction: Vec3; speed: number } {
     const { actor, player, blockSize, dt } = scratch;
+    const struck = this.strikingPlace();
+    if (struck) {
+      this.holdBackgroundStrike(actor, struck);
+      return { direction: [0, 0, 0], speed: 0 };
+    }
     const calm = actor.agent!.mode === 'idle' || actor.agent!.mode === 'stroll';
     let target =
       actor.agent!.mode === 'hesitate' || calm
@@ -1061,6 +1088,15 @@ export class AgentController {
     }
     return { direction, speed };
   }
+
+  private holdBackgroundStrike(actor: Actor, struck: ContinuousSound): void {
+    const direction = unit([struck.pos[0] - actor.body.pos[0], 0, struck.pos[2] - actor.body.pos[2]]);
+    faceActorDirection(actor, direction);
+    if (actor.attackWait <= 0 && actor.attackWindup <= 0) {
+      this.strikeAttacked(struck);
+    }
+  }
+
   finishBackgroundStroll(actor: Actor): void {
     if (actor.agent!.mode === 'stroll' && actor.agent!.modeTimer <= 0 && actor.horizontalSpeed <= 0.01) {
       this.beginIdle(actor);

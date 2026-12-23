@@ -676,7 +676,8 @@ up, and switching it is how the player spends it. The group stops when the wail 
 resisted-blow rules when it cannot get to the siren or its blows do no harm. Which sources provoke this is content,
 not the siren's name; a hum is only something to get used to. The siren is tough enough that a group needs a while to
 wreck it, which leaves the player time to act, and it is tuned by the piece's own breach so zombies stay as they are.
-Only members close enough to the player to be simulated in full strike, so a distant group crowds without doing harm.
+Members far from the player strike with the same blow and waits, because the player usually switches a siren on from
+home. A lamp does not draw a member away from what its group attacks: at night any lamp nearby would end the attack.
 See `packages/engine/src/core/agentHorde.ts`, `AgentHorde.attackedBy`;
 `packages/engine/src/core/agent.ts`, `AgentController.strikeAttacked`; and
 `packages/mods/skelly.electric-power/siren.content.ts`, `build_siren`.
@@ -732,15 +733,16 @@ by the bashing rule in `packages/deadvox/DESIGN.md`, "Senses and AI". See
 `packages/engine/src/core/agentHorde.ts`, `AgentHorde.updateHordes`; and
 `packages/engine/src/core/agentPerception.ts`, `surerHearing`.
 
-A group follows a source until it reaches it or gains no ground for the stall time,
-even if it stalls beyond its arrival radius. Noticing a source inside the radius still
-draws the group in. A long walk is not a stall, and time with every member unloaded
-does not count because none can move. Reaching an attacked source ends nothing, so only giving up does. A member breaking through an obstacle keeps the
-group committed: the pause between blows is no sign the way is shut. Blows that do no
-harm count as progress only for a limited time, renewed by a harmful blow or real
-ground gained. A bash draws groups like any one-off noise the player makes. See
-`packages/engine/src/core/agentHorde.ts`, `AgentHorde.arrivedAtSource`; and
-`packages/engine/src/game/session.ts`, `playNoisyWorldSound`.
+A group follows a source until it reaches it or gains no ground for the stall time, even if
+it stalls beyond its arrival radius. Noticing a source inside the radius still draws the
+group in. A long walk is not a stall, and time with every member unloaded does not count
+because none can move. Reaching an attacked source ends nothing, so only giving up does. A
+member breaking through an obstacle keeps the group committed: the pause between blows is no
+sign the way is shut. Blows that do no harm count as progress only for a limited time,
+renewed by a harmful blow or real ground gained. A bash draws groups like any one-off noise
+the player makes. See `packages/engine/src/core/agentHorde.ts`,
+`AgentHorde.arrivedAtSource`; and `packages/engine/src/game/session.ts`,
+`playNoisyWorldSound`.
 
 Whether it arrives or gives up, a group gets used to a hum it heard near or a light
 it saw. A constant hum or a lamp left on no longer holds the group in place. It strays

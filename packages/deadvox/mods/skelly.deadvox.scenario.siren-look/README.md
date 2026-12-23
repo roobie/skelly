@@ -36,6 +36,7 @@ another browser tab for a moment (hiding the page saves), come back, reload and 
   the remote to silence the siren before it breaks.
 - Press the remote once more and watch from a distance until the group has broken the siren: the wail stops, and the
   cable that was plugged into it comes loose.
+
 The cable checks below don't need the siren.
 
 - Aim at the plug in the breaker, hold **F**, pull to Unplug and let go: the coil comes back to your left hand. Step to
