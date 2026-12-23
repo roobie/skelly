@@ -6,7 +6,6 @@ import { SKILL_LEVEL_LEGENDARY } from '@skelly/engine/internal/core/skillLevels.
 import { gameMinutes, simSeconds } from '@skelly/engine/internal/core/time.ts';
 import { Inventory, indexCraftReach, planCraft, requirementStatus } from '@skelly/engine/inventory';
 import { bindReach, Character, practiceForNextLevel, type ReachSnapshot } from '@skelly/engine/sim';
-import type { Vec3 } from '@skelly/engine/world';
 import { getDotPath, safeParse } from 'valibot';
 import { describe, expect, it } from 'vitest';
 import { baseRegistry, baseRegistryWith } from './baseRegistry.ts';
@@ -520,7 +519,7 @@ describe('pure craft planner', () => {
     expect(trained.plan.work).toBeLessThan(novice.plan.work);
   });
 
-  it('plans every base recipe under full stock in one indexed reach snapshot', () => {
+  it('plans every base recipe under full stock from indexed reach snapshots', () => {
     const benchmarkRegistry = { ...registry, items: new Map(registry.items) };
     const entries = benchmarkEntries(registry);
     const baseBag = [...registry.items.values()].find((item) => item.container && item.wearable)!;
@@ -546,27 +545,14 @@ describe('pure craft planner', () => {
         }),
       ).toBe(true);
     });
-    // Stations stand on different sides of the player, so that each is in reach whatever its depth.
-    const stations = [...registry.furniture.values()].filter((def) => def.workstation);
-    stations.forEach(({ id, size: [width, , depth] }, station) => {
-      const sides: Vec3[] = [
-        [0, 0, -depth],
-        [0, 0, 1],
-        [-width, 0, 0],
-        [1, 0, 0],
-      ];
-      expect(
-        inventory.entities.add({ type: id, pos: sides[station]!, size: registry.furniture.get(id)!.size, facing: 'n' }),
-      ).toBeDefined();
-    });
-    const snapshot = bindReach({
-      chestHeightMetres: FIXTURE_CHEST_METRES,
-      inventory,
-      position: [0, 0, 0],
-      blockSize: 0.5,
-      clock: BASE_CLOCK,
-    })();
-    expect(snapshot.entries).toHaveLength(entries.length + 1);
+    const reachSnapshot = () =>
+      bindReach({
+        chestHeightMetres: FIXTURE_CHEST_METRES,
+        inventory,
+        position: [0, 0, 0],
+        blockSize: 0.5,
+        clock: BASE_CLOCK,
+      })();
     const actor = new Character(benchmarkRegistry);
     actor.learnRecipes([...benchmarkRegistry.recipes.keys()]); // Isolate planning cost from reachable knowledge admission.
     const skillGates = new Map<string, number>();
@@ -584,20 +570,40 @@ describe('pure craft planner', () => {
         );
       }
     } // Timings exercise successful plans, including skill-gated recipes.
-    const started = performance.now();
-    const index = indexCraftReach(snapshot);
-    const indexMs = performance.now() - started;
-    expect(indexCraftReach(snapshot)).toBe(index);
-    const timings = [...registry.recipes.values()].map((definition) => {
-      const began = performance.now();
-      const result = planCraft(definition, snapshot, actor);
-      const elapsedMs = performance.now() - began;
-      expect('plan' in result ? '' : result.missing.reason, definition.id).toBe('');
-      return { recipe: definition.id, elapsedMs };
+    // Each workstation's recipes are planned with only that station placed, so any number of stations is in reach.
+    const stations = [undefined, ...new Set([...registry.recipes.values()].flatMap((r) => r.workstation ?? []))];
+    let items = 0;
+    let indexMs = 0;
+    const timings = stations.flatMap((station) => {
+      const def = [...registry.furniture.values()].find((furniture) => furniture.workstation?.id === station);
+      const placed =
+        station === undefined
+          ? undefined
+          : inventory.entities.add({ type: def!.id, pos: [0, 0, -def!.size[2]], size: def!.size, facing: 'n' })!;
+      const snapshot = reachSnapshot();
+      expect(snapshot.entries).toHaveLength(entries.length + 1);
+      const started = performance.now();
+      const index = indexCraftReach(snapshot);
+      indexMs += performance.now() - started;
+      expect(indexCraftReach(snapshot)).toBe(index);
+      items = snapshot.entries.length;
+      const planned = [...registry.recipes.values()]
+        .filter((definition) => definition.workstation === station)
+        .map((definition) => {
+          const began = performance.now();
+          const result = planCraft(definition, snapshot, actor);
+          const elapsedMs = performance.now() - began;
+          expect('plan' in result ? '' : result.missing.reason, definition.id).toBe('');
+          return { recipe: definition.id, elapsedMs };
+        });
+      if (placed) {
+        inventory.entities.remove(placed);
+      }
+      return planned;
     });
     if (benchmarking) {
       process.stdout.write(
-        `CRAFT_PLANNER_200 ${JSON.stringify({ items: snapshot.entries.length, indexMs, timings })}\n`,
+        `CRAFT_PLANNER_200 ${JSON.stringify({ items, indexMs, timings })}\n`,
       );
     }
   });
