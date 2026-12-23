@@ -316,7 +316,7 @@ import { StanceController } from './stance.ts';
 import { Survival } from './survival.ts';
 import { ThrowCharge } from './throwCharge.ts';
 import { UNPACK_ACTION, Unpacking } from './unpacking.ts';
-import { VehicleMotion } from './vehicleMotion.ts';
+import { type DriveView, VehicleMotion } from './vehicleMotion.ts';
 import {
   judgeVehiclePart,
   partOperating,
@@ -4551,6 +4551,20 @@ export const createSession = (options: SessionOptions) => {
     drive: {
       press: (action: string): boolean => vehicleMotion.press(action),
       release: (action: string): boolean => vehicleMotion.release(action),
+      /**
+       * What a drawing reads of build `vehicleId`, with the `share` of the physics step the clock is through, from 0 to 1,
+       * to draw a moving build between its last two steps.
+       */
+      view: (vehicleId: number): (DriveView & { readonly share: number }) | undefined => {
+        const view = vehicleMotion.driveView(vehicleId);
+        if (!view) {
+          return undefined;
+        }
+        const { c } = sim.compression;
+        const left = sim.scheduler.nextTickEnd('vehicle-motion', c) - sim.time;
+        const share = 1 - left / sim.scheduler.stepOf('vehicle-motion', c);
+        return { ...view, share: Math.min(1, Math.max(0, share)) };
+      },
     },
     /**
      * The vehicle seat the player rides in. While seated the body follows the seat wherever its build is carried, and

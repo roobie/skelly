@@ -57,6 +57,7 @@ import {
 } from './replayCommands.ts';
 import { restKindForFurniture } from './rest.ts';
 import { createScreenCommandDispatcher } from './screenCommandDispatcher.ts';
+import { seatRefusalText } from './seatAdmission.ts';
 import type { PlayerInputSample, Session, SessionControls } from './session.ts';
 import { WINDOW_ACTION, windowHandlingSimSeconds, windowOperation } from './windowAction.ts';
 
@@ -77,6 +78,8 @@ const isGestureAction = (action: string): boolean =>
   action === 'light.worn-toggle' ||
   action === 'world.interact' ||
   action === 'emote.menu' ||
+  // Its tap or hold comes to a seat door or getting out, which is recorded as that command.
+  action === 'drive.leave' ||
   action.startsWith('quickbar.use.');
 
 const isPayloadBackedScreenAction = (context: InputContext, action: string): boolean =>
@@ -1404,6 +1407,17 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
       operateVehiclePart: session.operateVehiclePart,
       enterSeat: (vehicleId, fittingId) => session.seat.enter(vehicleId, fittingId),
       moveSeat: (vehicleId, from, to) => session.seat.move(vehicleId, from, to),
+      leaveSeat: () => {
+        const outcome = session.seat.leave();
+        return outcome === 'left' ? undefined : seatRefusalText(registry, outcome);
+      },
+      seatDoor: () => {
+        const outcome = session.seat.door();
+        if (outcome === 'operating') {
+          return;
+        }
+        return outcome === 'noDoor' ? lines.vehicleParts.noDoor : outcome.refusal;
+      },
       fitAttachment: (firearmUid, slotId, attachmentUid) =>
         session.firearmAttachments.fit(firearmUid, slotId, attachmentUid),
       removeAttachment: (firearmUid, slotId) => session.firearmAttachments.remove(firearmUid, slotId),

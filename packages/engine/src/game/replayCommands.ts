@@ -49,6 +49,8 @@ export type ReplayActionPayload =
   | { kind: 'firearm.attachment.remove'; firearmUid: number; slotId: string }
   | { kind: 'vehicle.part'; vehicleId: number; fittingId: string }
   | { kind: 'vehicle.seat'; vehicleId: number; fittingId: string }
+  | { kind: 'vehicle.seat-door' }
+  | { kind: 'vehicle.leave' }
   | { kind: 'vehicle.move'; vehicleId: number; from: string; to: string }
   | { kind: 'consumable.load'; deviceUid: number; consumableUid: number }
   | { kind: 'consumable.unload'; deviceUid: number; target: TargetState }
@@ -135,6 +137,8 @@ const PAYLOAD_KINDS = [
   'firearm.attachment.remove',
   'vehicle.part',
   'vehicle.seat',
+  'vehicle.seat-door',
+  'vehicle.leave',
   'vehicle.move',
   'consumable.load',
   'consumable.unload',
@@ -553,6 +557,9 @@ export const isReplayActionPayload = (value: unknown): value is ReplayActionPayl
     case 'vehicle.part':
     case 'vehicle.seat':
       return isVehiclePartPayload(payload);
+    case 'vehicle.seat-door':
+    case 'vehicle.leave':
+      return true;
     case 'vehicle.move':
       return isVehicleMovePayload(payload);
     case 'consumable.load':
@@ -619,6 +626,10 @@ export interface ReplayCommandOwners {
   operateVehiclePart: (vehicleId: number, fittingId: string) => string | undefined;
   /** Seats the player in a vehicle seat from outside, through the door by it. */
   enterSeat: (vehicleId: number, fittingId: string) => string | undefined;
+  /** Opens or shuts the door by the occupied seat. */
+  seatDoor: () => string | undefined;
+  /** Gets the seated player out beside the vehicle. */
+  leaveSeat: () => string | undefined;
   /** Moves the seated player to another seat of the same vehicle. */
   moveSeat: (vehicleId: number, from: string, to: string) => string | undefined;
   /** Puts a consumable into a device from the device's consumable slot on its item card. */
@@ -801,6 +812,10 @@ export const applyReplayActionPayload = (
       return owners.operateVehiclePart(payload.vehicleId, payload.fittingId);
     case 'vehicle.seat':
       return owners.enterSeat(payload.vehicleId, payload.fittingId);
+    case 'vehicle.seat-door':
+      return owners.seatDoor();
+    case 'vehicle.leave':
+      return owners.leaveSeat();
     case 'vehicle.move':
       return owners.moveSeat(payload.vehicleId, payload.from, payload.to);
     case 'consumable.load':

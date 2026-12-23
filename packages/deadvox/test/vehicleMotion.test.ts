@@ -710,6 +710,46 @@ describe('a moving car does not change', () => {
   });
 });
 
+describe('what a drawing reads of a car', () => {
+  beforeAll(async () => void (await loadSolver()));
+
+  it('gives the pose at both ends of the last step and changes nothing', () => {
+    const f = fixture();
+    f.driveOff();
+    f.run(STEP);
+    const before = f.snapshot();
+
+    const view = f.session.drive.view(f.id)!;
+
+    expect(view.from.position.z).toBeGreaterThan(view.pose.position.z);
+    expect(view.pose).toEqual(f.steps.at(-1)!.pose);
+    expect(view.share).toBeGreaterThanOrEqual(0);
+    expect(view.share).toBeLessThanOrEqual(1);
+    expect(f.snapshot()).toEqual(before);
+  });
+
+  it('reads an engine left running as running after its driver got out and after a load', async () => {
+    const f = fixture({ solver: true });
+    f.seat();
+    f.hold({ starter: true });
+    f.run(2);
+    f.hold({});
+    f.run(2);
+    expect(f.session.seat.door()).toBe('operating');
+    f.run(2);
+    expect(f.session.seat.leave()).toBe('left');
+    f.run(STEP * 2);
+    expect(f.moving()).toBe(false);
+
+    const loaded = fixture({ solver: true, restore: await reload(f.snapshot()) });
+
+    for (const run of [f, loaded]) {
+      expect(run.session.drive.view(run.id)!.reading).toMatchObject({ stopped: false });
+      expect(run.session.drive.view(run.id)!.reading!.revs).toBeGreaterThan(0);
+    }
+  });
+});
+
 describe('a driver who cannot act', () => {
   it('takes no key press while passed out or dead', () => {
     const f = fixture();
