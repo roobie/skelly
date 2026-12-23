@@ -300,3 +300,53 @@ describe('the openings of a build', () => {
     expect(issues({ front: null, rear: null })).toEqual([]);
   });
 });
+
+describe('the fuel caps of a build', () => {
+  const Shell = {
+    ...MODEL,
+    id: 'fixture_capped_shell',
+    fillers: [{ ...doorway('filler'), envelope: { min: [0, -0.1, -0.1], max: [0.25, 0.1, 0.1] } }],
+  };
+
+  /** The fuel cap issues of a shell that draws one cap, bound as `fillers` says, beside a tank and a plate. */
+  const issues = (fillers: Record<string, string | null>) =>
+    buildRegistry([
+      {
+        source: 'fixture.json',
+        data: {
+          models: [MODEL, Shell],
+          items: [
+            { ...part('fixture_capped_shell', ['structure']), model: Shell.id },
+            part('fixture_tank', ['fuel']),
+            part('fixture_plate', ['structure']),
+          ],
+          vehicleBlueprints: [
+            {
+              id: 'fixture_build',
+              name: 'Fixture build',
+              fittings: [
+                { id: 'shell', part: 'fixture_capped_shell', at: [0, 0.5, 0], supportedBy: [], fillers },
+                { id: 'tank', part: 'fixture_tank', at: [0, 0.5, 0], supportedBy: ['shell'] },
+                { id: 'plate', part: 'fixture_plate', at: [0, 0.5, 0], supportedBy: ['shell'] },
+              ],
+            },
+          ],
+        },
+      },
+    ])
+      .issues.filter(({ path }) => path.includes('.fillers'))
+      .map(({ message }) => message);
+
+  it('takes a cap bound to a fuel tank, or to null where it leads to none', () => {
+    expect(issues({ filler: 'tank' })).toEqual([]);
+    expect(issues({ filler: null })).toEqual([]);
+  });
+
+  it('refuses a cap that is left unbound', () => {
+    expect(issues({})).toEqual([expect.stringContaining('bound to no tank')]);
+  });
+
+  it.each(['plate', 'missing'])('refuses a cap bound to "%s", which is no tank of the build', (tank) => {
+    expect(issues({ filler: tank })).toEqual([expect.stringContaining('no fuel tank fitting')]);
+  });
+});
