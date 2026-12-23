@@ -35,7 +35,7 @@ export interface DriverPorts {
   readonly vehicles: VehicleInstances;
   readonly seat: Session['seat'];
   readonly drive: Session['drive'];
-  readonly simTime: () => number;
+  readonly nowSimSeconds: () => number;
   /** The blocks under a car, in block coordinates, which its tyres are heard on. */
   readonly blockAt: (x: number, y: number, z: number) => number;
   readonly meshes: Pick<VehicleMeshes, 'carry'>;
@@ -132,12 +132,12 @@ export const createDriver = (ports: DriverPorts): Driver => {
     return car;
   };
 
-  const lookAhead = (heading: number, speed: number, seconds: number): ViewShape | undefined => {
+  const lookAhead = (heading: number, speed: number, elapsedSimSeconds: number): ViewShape | undefined => {
     const radiusChunks = ports.viewRadiusChunks();
     if (circles?.radiusChunks !== radiusChunks) {
       circles = { circles: new LookAheadCircles({ radiusChunks, chunkMetres: CHUNK * blockSize }), radiusChunks };
     }
-    return circles.circles.at({ heading, speed }, seconds);
+    return circles.circles.at({ heading, speed }, elapsedSimSeconds);
   };
 
   type State = NonNullable<ReturnType<Session['drive']['view']>>;
@@ -182,16 +182,16 @@ export const createDriver = (ports: DriverPorts): Driver => {
   };
 
   /** Takes the view and the body's place from the driver's seat of a car drawn at `drawn`. */
-  const sitAtWheel = (state: State, drawn: Placement, seconds: number): void => {
+  const sitAtWheel = (state: State, drawn: Placement, elapsedSimSeconds: number): void => {
     const at = seat.place;
     if (!at) {
       return;
     }
     const speed = speedOf(state);
-    look.settle(speed, seconds);
+    look.settle(speed, elapsedSimSeconds);
     figure = seatedFigureAt(at.hips, drawn);
     const camera = firstPersonPose(drawn, seatedEyeOf(at.hips), look);
-    const shape = lookAhead(Math.atan2(state.velocity.x, state.velocity.z), speed, seconds);
+    const shape = lookAhead(Math.atan2(state.velocity.x, state.velocity.z), speed, elapsedSimSeconds);
     view = {
       position: [camera.position.x / blockSize, camera.position.y / blockSize, camera.position.z / blockSize],
       yaw: camera.yaw,
@@ -206,7 +206,7 @@ export const createDriver = (ports: DriverPorts): Driver => {
   };
 
   /** Draws build `id` if it moves or is at the wheel, and sounds it if it runs or holds the player. */
-  const show = (id: number, { atWheel, seconds }: { atWheel: boolean; seconds: number }): void => {
+  const show = (id: number, { atWheel, elapsedSimSeconds }: { atWheel: boolean; elapsedSimSeconds: number }): void => {
     const car = carOf(id);
     const state = car && ports.drive.view(id);
     if (!(car && state)) {
@@ -220,7 +220,7 @@ export const createDriver = (ports: DriverPorts): Driver => {
       voices.push(voiceOf(id, car, state, drawn));
     }
     if (atWheel) {
-      sitAtWheel(state, drawn, seconds);
+      sitAtWheel(state, drawn, elapsedSimSeconds);
     }
   };
 
@@ -242,14 +242,14 @@ export const createDriver = (ports: DriverPorts): Driver => {
     }
   };
 
-  const showCars = (wheel: number | undefined, seconds: number): void => {
+  const showCars = (wheel: number | undefined, elapsedSimSeconds: number): void => {
     const before = carried;
     carried = new Set();
     voices = [];
     prompt = undefined;
     const ids = ports.open() ? [...vehicles.records].map(([id]) => id) : [];
     for (const id of ids.filter((each) => lively(each) && !theirs(each))) {
-      show(id, { atWheel: id === wheel, seconds });
+      show(id, { atWheel: id === wheel, elapsedSimSeconds });
     }
     standRest(before);
   };
@@ -296,8 +296,8 @@ export const createDriver = (ports: DriverPorts): Driver => {
       } else {
         exitKey.update(performance.now());
       }
-      const now = ports.simTime();
-      const seconds = now - (clock ?? now);
+      const now = ports.nowSimSeconds();
+      const elapsedSimSeconds = now - (clock ?? now);
       clock = now;
       // Asked again, since the exit key may just have got the player out.
       const wheel = carContext() === 'driving' ? seat.occupied?.vehicleId : undefined;
@@ -306,7 +306,7 @@ export const createDriver = (ports: DriverPorts): Driver => {
         figure = undefined;
         look.reset();
       }
-      showCars(wheel, seconds);
+      showCars(wheel, elapsedSimSeconds);
     },
     get detachedView() {
       return view;

@@ -2123,7 +2123,7 @@ const startPlayWith = (
     vehicles: inventory.vehicles,
     seat: session.seat,
     drive: session.drive,
-    simTime: () => sim.time,
+    nowSimSeconds: () => sim.time,
     // Ground not published is heard as none.
     blockAt: (x, y, z) => {
       const block = engine.simulationWorld.getBlock(x, y, z);

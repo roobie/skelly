@@ -754,7 +754,7 @@ describe('what a drawing reads of a car', () => {
       vehicles: f.inventory.vehicles,
       seat: f.session.seat,
       drive: f.session.drive,
-      simTime: () => f.session.sim.time,
+      nowSimSeconds: () => f.session.sim.time,
       blockAt: () => SOLID,
       meshes: { carry: () => undefined },
       keyHeld: () => false,
