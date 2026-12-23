@@ -2138,6 +2138,27 @@ const verifyVehicleService = async (page) => {
   };
 
   await openVehicle();
+  // A refused Cancel speaks through the prompt, so the prompt has to paint over the screen that holds the button.
+  const promptOnTop = await page.evaluate(() => {
+    const prompt = document.querySelector('#prompt');
+    if (!(prompt instanceof HTMLElement)) {
+      return false;
+    }
+    const before = { hidden: prompt.hidden, style: prompt.getAttribute('style') };
+    prompt.hidden = false;
+    // Hit testing skips a box that takes no pointer events, and the prompt takes none.
+    prompt.style.pointerEvents = 'auto';
+    const box = prompt.getBoundingClientRect();
+    const onTop = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2) === prompt;
+    prompt.hidden = before.hidden;
+    if (before.style === null) {
+      prompt.removeAttribute('style');
+    } else {
+      prompt.setAttribute('style', before.style);
+    }
+    return onTop;
+  });
+  assert.equal(promptOnTop, true, 'a notice shows over the open inventory screen');
   await work('remove', 'pile');
   await page.evaluate(() => globalThis.primaryActionTest.aimAtSupport());
   await openVehicle();

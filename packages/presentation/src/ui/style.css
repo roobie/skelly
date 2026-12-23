@@ -1649,7 +1649,8 @@ body.inventory-open #quickbar,
 body.inventory-open #crosshair {
   display: none;
 }
-body.inventory-open #prompt {
+body.inventory-open #bottom-hud {
+  /* The prompt's fixed host is its own stacking context, so the host is raised, not the prompt. */
   z-index: var(--ui-layer-inventory-feedback);
 }
 /* The rest screen (1.8) covers the play HUD too, and carries its own prompt. */
