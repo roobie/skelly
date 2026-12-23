@@ -12,6 +12,8 @@ export const MACHINE = 'fixture_machine';
 /** A consumer too big to run beside the machine, admitted before it. */
 export const HOG = 'fixture_hog';
 export const MILL = 'fixture_mill';
+/** Another kind of the same station, which works it better. */
+const BETTER = 'fixture_better_machine';
 /** Game minutes the recipe takes, long enough to interrupt. */
 export const MILL_MINUTES = 30;
 export const MACHINE_HUM = 'fuel_generator_hum';
@@ -65,6 +67,10 @@ export const machineContent: Registry = overlayContent(
             workstation: { id: MACHINE, qualities: {}, workFactorBonus: 0 },
             power: { device: MACHINE, fuelLitres: 0, enabled: true },
           }),
+          piece(BETTER, {
+            workstation: { id: MACHINE, qualities: {}, workFactorBonus: 0.5 },
+            power: { device: MACHINE, fuelLitres: 0, enabled: true },
+          }),
           piece(HOG, { power: { device: HOG, fuelLitres: 0, enabled: false } }),
         ],
       },
@@ -76,6 +82,7 @@ export const machine = device(MACHINE, [4, 1, 5], 'plant');
 export const hog = device(HOG, [4, 1, 4], 'plant');
 /** A second machine of the same kind within reach. */
 export const spare = device(MACHINE, [4, 1, 6], 'plant');
+export const better = device(BETTER, [4, 1, 3], 'plant');
 
 /** The content with the generator's tank holding only `fuelLitres`, so it runs dry at a known time. */
 export const fuelled = (fuelLitres: number): Registry => {

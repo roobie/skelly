@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { baseContentSources } from './baseContentFiles.ts';
 import { buildFixtureRegistry } from './economyFixtures.ts';
 import {
+  better,
   fuelled,
   HOG,
   HUM_METRES,
@@ -244,6 +245,23 @@ describe('a job on a powered workstation', () => {
     }
     inventory.settleMachines();
     expect(shown.elapsedGameSeconds).toBeLessThanOrEqual(elapsed(f) + 1e-6);
+  });
+
+  it('continues on the best of the other machines, as a start would choose', () => {
+    // Only its own machine works when the job starts, so the choice is made again at Continue.
+    const f = machineSession({ extra: [spare, better] });
+    f.press(spare, false);
+    f.press(better, false);
+    started(f);
+    f.press(spare, true);
+    f.press(better, true);
+    f.press(machine, false);
+    run(f, 600);
+    expect(stopped(f)).toBe(true);
+
+    expect(continueWork(f)).toBeUndefined();
+    const moved = f.work()!.work!;
+    expect(moved.kind === 'craft' && moved.machine).toBe(f.piece(better).uid);
   });
 
   it('continues on another machine in reach when its own has no power, and records it', () => {

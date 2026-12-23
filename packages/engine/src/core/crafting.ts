@@ -259,11 +259,11 @@ const equipmentStatus = (recipe: RecipeDef, snapshot: ReachSnapshot, character: 
   components: [],
 });
 
-/** The stations in reach a recipe can use now: of its kind, and powered where the kind needs power. */
+/** The stations in reach a recipe can use now, of its kind and powered where the kind needs it, the best first. */
 export const usableStations = (recipe: RecipeDef, snapshot: ReachSnapshot) =>
-  snapshot.workstations.filter(
-    (station) => stationMatches(recipe, station) && !snapshot.player.inventory.machineRefusal(station.entity),
-  );
+  snapshot.workstations
+    .filter((station) => stationMatches(recipe, station) && !snapshot.player.inventory.machineRefusal(station.entity))
+    .sort((a, b) => b.workFactorBonus - a.workFactorBonus || a.entity.uid - b.entity.uid);
 
 /**
  * The piece that would serve a recipe's station: the planned one, one in reach, or any; and a machine's watts. The Work
@@ -491,9 +491,7 @@ const craftPlan = (
     selected,
   }: { allocation: Allocation; tools: CraftPlan['tools']; character: CraftCharacter; selected: CraftPreference },
 ): CraftPlan => {
-  const [workstation] = usableStations(recipe, snapshot).sort(
-    (a, b) => b.workFactorBonus - a.workFactorBonus || a.entity.uid - b.entity.uid,
-  );
+  const [workstation] = usableStations(recipe, snapshot);
   const work = craftWorkDuration(snapshot.player.inventory.registry, recipe, character, workstation?.workFactorBonus);
   return {
     kind: 'craft',
