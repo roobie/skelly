@@ -30,7 +30,7 @@
   "files": [
     {
       "kind": "content",
-      "path": "saw-bench.json"
+      "path": "machines.json"
     },
     {
       "kind": "content",

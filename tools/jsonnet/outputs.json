@@ -2809,12 +2809,12 @@
       "output": "packages/deadvox/mods/skelly.deadvox.woods/templates.json"
     },
     {
-      "source": "packages/deadvox/mods/skelly.deadvox.work-sites/pack/manifest.content.ts",
-      "output": "packages/deadvox/mods/skelly.deadvox.work-sites/pack/manifest.json"
+      "source": "packages/deadvox/mods/skelly.deadvox.work-sites/machines.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.work-sites/machines.json"
     },
     {
-      "source": "packages/deadvox/mods/skelly.deadvox.work-sites/saw-bench.jsonnet",
-      "output": "packages/deadvox/mods/skelly.deadvox.work-sites/saw-bench.json"
+      "source": "packages/deadvox/mods/skelly.deadvox.work-sites/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.work-sites/pack/manifest.json"
     },
     {
       "source": "packages/deadvox/mods/skelly.deadvox.work-sites/site-furniture.jsonnet",
