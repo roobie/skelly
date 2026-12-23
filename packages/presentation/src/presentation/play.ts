@@ -245,7 +245,13 @@ import { mountReading } from '../ui/reading.ts';
 import { renderRest, type WaitViewAction } from '../ui/rest.ts';
 import { contentLookup, type SaveController } from '../ui/saveController.ts';
 import { type TankPourSource, tankPourActions } from '../ui/tankPours.ts';
-import { type TankPourMenu, tankPourMenu, vehicleHeldEntries, vehiclePartHintLine } from '../ui/vehicleActions.ts';
+import {
+  type TankPourMenu,
+  tankPourMenu,
+  vehicleHeldEntries,
+  vehiclePartHintLine,
+  vehiclePress,
+} from '../ui/vehicleActions.ts';
 import { vehicleSiteSource, vehicleSites } from '../ui/vehicleSites.ts';
 import { showWin } from '../ui/win.ts';
 import { eitherSites, type WorkTarget } from '../ui/workSite.ts';
@@ -2993,25 +2999,32 @@ const startPlayWith = (
     mode: 'pocket' | 'wield',
   ): ReplayActionPayload | undefined {
     const { vehicleId, fittingId, slot } = target;
-    if (actionMenu.isOpen('vehicle', vehicleId) && vehicleMenu) {
-      const { part, pours } = vehicleMenu;
-      return vehicleChoicePayload(part, pours, actionMenu.confirm(vehicleMenuEntries(part, pours)));
-    }
-    if (slot !== undefined) {
-      openInventory('items');
-      return undefined;
-    }
-    if (mode === 'pocket' && fittedOpening(inventory, vehicleId, fittingId)?.opening) {
-      return { kind: 'vehicle.part', vehicleId, fittingId };
-    }
     const pours = aimedTankPours(target);
-    const held = mode === 'wield' ? vehicleMenuEntries(target, pours) : [];
-    if (held.length === 0) {
-      openVehicle(vehicleId, fittingId);
-      return undefined;
+    const held = vehicleMenuEntries(target, pours);
+    const press = vehiclePress({
+      menuOpen: actionMenu.isOpen('vehicle', vehicleId) && vehicleMenu !== undefined,
+      stowed: slot !== undefined,
+      mode,
+      opens: fittedOpening(inventory, vehicleId, fittingId)?.opening !== undefined,
+      held: held.length > 0,
+    });
+    switch (press) {
+      case 'confirm': {
+        const { part, pours: shown } = vehicleMenu!;
+        return vehicleChoicePayload(part, shown, actionMenu.confirm(vehicleMenuEntries(part, shown)));
+      }
+      case 'inventory':
+        openInventory('items');
+        return undefined;
+      case 'operate':
+        return { kind: 'vehicle.part', vehicleId, fittingId };
+      case 'menu':
+        vehicleMenu = { part: target, pours };
+        return vehicleChoicePayload(target, pours, actionMenu.open('vehicle', { uid: vehicleId }, held));
+      default:
+        openVehicle(vehicleId, fittingId);
+        return undefined;
     }
-    vehicleMenu = { part: target, pours };
-    return vehicleChoicePayload(target, pours, actionMenu.open('vehicle', { uid: vehicleId }, held));
   }
 
   /**

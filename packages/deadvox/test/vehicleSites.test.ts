@@ -82,12 +82,14 @@ const stage = (absent: string[] = [], blueprint = 'hatchback') => {
   return { runtime, id };
 };
 
-const listed = ({ inventory, session }: Runtime, id: number) =>
-  listedVehicle(inventory, id, {
-    crafting: session.crafting,
-    reach: session.reach,
-    pours: (tank) =>
-      tankPourActions({ inventory, pourRefusal: (from, to) => session.survival.pourRefusal(from, to) }, tank),
+/** The pours as the hold menu and an item's details ask for them, as well as a tank's site. */
+const poursFor = ({ inventory, session }: Runtime, tank: Item) =>
+  tankPourActions({ inventory, pourRefusal: (from, to) => session.survival.pourRefusal(from, to) }, tank);
+const listed = (runtime: Runtime, id: number) =>
+  listedVehicle(runtime.inventory, id, {
+    crafting: runtime.session.crafting,
+    reach: runtime.session.reach,
+    pours: (tank) => poursFor(runtime, tank),
   }).sites;
 const siteOf = (runtime: Runtime, id: number, fittingId: string) =>
   listed(runtime, id).find((site) => site.id === fittingId)!;
@@ -200,6 +202,8 @@ describe("a vehicle's work sites", () => {
     expect(inventory.add(can, { kind: 'hand', side: 'right' })).toBe(true);
 
     expect(tankSite().services.map(({ row }) => row.kind)).toEqual(['continue', 'cancel']);
+    const fitted = vehicleOf(runtime, id).fittings.find(({ id: fitting }) => fitting === 'fuel_tank')!.item;
+    expect(poursFor(runtime, fitted)).toEqual([]);
 
     expect(runtime.session.crafting.act(vehicleOf(runtime, id).work!.uid, 'apart')).toBeUndefined();
     expect(tankSite().services.filter(({ start }) => start?.kind === 'liquid.pour')).not.toEqual([]);

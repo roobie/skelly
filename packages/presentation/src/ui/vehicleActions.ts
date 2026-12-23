@@ -56,3 +56,37 @@ export const vehiclePartHintLine = ({
   }
   return { line: held.length > 0 ? 'tank' : 'inspect' };
 };
+
+/** What a press of the use key on a vehicle part does. */
+export type VehiclePress = 'confirm' | 'inventory' | 'operate' | 'menu' | 'work';
+
+/** Which of a part's uses a press takes: the first that applies, the Work on screen at the part when none does. */
+export const vehiclePress = ({
+  menuOpen,
+  stowed,
+  mode,
+  opens,
+  held,
+}: {
+  /** The vehicle's action menu is open. */
+  readonly menuOpen: boolean;
+  /** The press is on stowed kit, which the inventory lists under what holds it. */
+  readonly stowed: boolean;
+  /** A tap pockets and a hold wields. */
+  readonly mode: 'pocket' | 'wield';
+  /** The part opens and shuts. */
+  readonly opens: boolean;
+  /** The part has held actions to offer, such as getting into a seat or pouring into a tank. */
+  readonly held: boolean;
+}): VehiclePress => {
+  if (menuOpen) {
+    return 'confirm';
+  }
+  if (stowed) {
+    return 'inventory';
+  }
+  if (mode === 'pocket' && opens) {
+    return 'operate';
+  }
+  return mode === 'wield' && held ? 'menu' : 'work';
+};
