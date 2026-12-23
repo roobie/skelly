@@ -480,10 +480,28 @@ test can script what the car does (`packages/engine/src/core/vehicleMotionPort.t
 
 ### The game's vehicle physics
 
-The game's port solves a moving car as one body over the ground around it
-(`packages/deadvox/src/vehicleMotion/rapierPort.ts`, `createRapierPort`). Furniture, doors and parked cars are no
-obstacles to it: a car passes through them. Only a debug start reaches it
+The game's port solves a moving car as one body over the ground around it, among what stands there
+(`packages/deadvox/src/vehicleMotion/rapierPort.ts`, `createRapierPort`). Only a debug start reaches it
 (`packages/deadvox/src/debug/gameDrive.ts`, `createGameDrive`).
+
+- **What stands is solid and immovable.** Furniture, doors, windows and builds at rest, passable ones too, stop the car;
+  actors, loose items, traps and bodies have no effect on it. A passable build is solid because only a body on foot can
+  be caught inside one. Obstacles are derived from the world and take in every change before the next step, so the moving
+  car itself never changes while the world around it may (`packages/engine/src/core/vehicleObstacles.ts`,
+  `VehicleObstacles`).
+- **A piece is as solid to a car as to a body on foot.** A shut door fills its cells rather than the thin panel drawn,
+  and an open one is its leaf. A build at rest has the shapes the moving car has, one envelope a part, at its resting
+  pose.
+- **A box that shuts through the car is deepened away from it.** The solver pushes a shape out of a solid by the shortest
+  way, and through half a metre or less that is often out of the far side, which threw cars metres. Deepening keeps the
+  face the car meets where it is. The colliders stay deep until the thing changes or leaves the window
+  (`packages/deadvox/src/vehicleMotion/obstacleColliders.ts`, `DEEP`).
+- **Wheels stand on ground and builds, not on fixtures.** The suspension casts see builds at rest but pass through
+  furniture, doors and windows, so a car is stopped by a barricade rather than lifted onto it
+  (`packages/deadvox/src/vehicleMotion/collisionGroups.ts`).
+- **Only the window round the car holds colliders**, the one the ground uses, so their number does not grow with the
+  distance driven. A save keeps each obstacle's colliders in the solver's state and names them in the order of their
+  keys, so a drive restored while it touches something goes on as the one never saved.
 
 - **Two solver units.** The solver scales by one length unit both how hard it pushes a car out of what it overlaps and
   how fast any body may move. A unit small enough to ease a car gently out of a wall caps speed below the fastest

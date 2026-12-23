@@ -1,7 +1,8 @@
 /**
  * The motion owner's port on a Rapier world: one moving car made of envelopes over terrain colliders that follow it,
- * driven by the raycast contact model. A step is a function of the world, the car and the input alone, and a save
- * takes the solver's own bytes, so a restored drive goes on as the one it was taken from.
+ * among fixed colliders for what stands in its window, driven by the raycast contact model. A step is a function of the
+ * world, the car and the input alone, and a save takes the solver's own bytes, so a restored drive goes on as the one it
+ * was taken from.
  */
 
 import type { Registry } from '@skelly/engine/content';
@@ -12,6 +13,7 @@ import {
   type MotionStep,
   type MotionStepRequest,
   type MovingBuild,
+  type ObstacleSource,
   type Powertrain,
   type VehicleEnvelope,
   type VehicleMotionPort,
@@ -29,6 +31,12 @@ import {
   type MotionWorld,
   STEP_SECONDS,
 } from './contactModel.ts';
+import {
+  ObstacleColliders,
+  type ObstacleCounts,
+  type ObstacleWindow,
+  type SavedObstacle,
+} from './obstacleColliders.ts';
 import { createRaycastModel } from './raycastModel.ts';
 import {
   DEFAULT_REACH,
@@ -83,6 +91,8 @@ export interface RapierPortState {
   /** The car's colliders, in the order of its envelopes. */
   readonly colliders: readonly number[];
   readonly terrain: TerrainState;
+  /** The fixed colliders of what stood in the car's window, ordered by key. */
+  readonly obstacles: readonly SavedObstacle[];
   readonly contact: ContactState;
   readonly bearing: boolean;
 }
@@ -95,6 +105,8 @@ interface Active {
   world: MotionWorld;
   body: MotionBody;
   colliders: number[];
+  readonly source: ObstacleSource;
+  obstacles: ObstacleColliders;
   contact: ContactModel;
   /** None between a restore and the first step, when the ground the save read may not be published yet. */
   terrain: TerrainColliders | undefined;
@@ -148,6 +160,10 @@ export interface RapierPort extends VehicleMotionPort {
   readonly world: () => MotionWorld | undefined;
   /** The moving car's colliders by the envelope each covers. */
   readonly envelopes: () => readonly (VehicleEnvelope & { readonly collider: number })[];
+  /** What the obstacle colliders cost, or nothing without a moving car. */
+  readonly obstacleCounts: () => ObstacleCounts | undefined;
+  /** The handles of the obstacle colliders, in the save's order. */
+  readonly obstacleHandles: () => readonly number[];
 }
 
 /** The chunk columns read by the pieces a car at `centre` needs, and by those filling `boxes`. */
@@ -233,7 +249,14 @@ export const createRapierPort = ({
     groundKnownAt: (point) => active?.terrain?.covers(point) ?? false,
   });
 
-  const activate = (build: MovingBuild, pose: BodyPose): void => {
+  const obstaclesOf = (
+    world: MotionWorld,
+    obstacles: ObstacleSource,
+    build: MovingBuild,
+    saved?: readonly SavedObstacle[],
+  ): ObstacleColliders => new ObstacleColliders({ api, world, source: obstacles, moving: build.vehicleId }, saved);
+
+  const activate = (build: MovingBuild, pose: BodyPose, obstacles: ObstacleSource): void => {
     release();
     const world = newWorld();
     try {
@@ -254,6 +277,8 @@ export const createRapierPort = ({
         world,
         body,
         colliders,
+        source: obstacles,
+        obstacles: obstaclesOf(world, obstacles, build),
         contact: contactOf(context),
         terrain: new TerrainColliders(api, world, source),
         saved: undefined,
@@ -280,12 +305,13 @@ export const createRapierPort = ({
 
   const snapshot = (): RapierPortState => {
     const current = required();
-    const { world, body, colliders, terrain, contact, bearing } = current;
+    const { world, body, colliders, terrain, obstacles, contact, bearing } = current;
     return {
       body: body.handle,
       solver: toBase64(world.takeSnapshot()),
       colliders: [...colliders],
       terrain: terrain ? terrain.state() : pendingTerrain(current),
+      obstacles: obstacles.state(),
       contact: contact.state(),
       bearing,
     };
@@ -306,6 +332,7 @@ export const createRapierPort = ({
           ...saved.colliders,
           saved.terrain.voxels,
           ...saved.terrain.pieces.flatMap((piece) => piece.colliders),
+          ...saved.obstacles.flatMap((obstacle) => obstacle.colliders),
         ];
         if (world.getRigidBody(saved.body) && colliders.every((handle) => world.getCollider(handle))) {
           refusal = undefined;
@@ -326,7 +353,14 @@ export const createRapierPort = ({
     const current = required();
     const saved = state as RapierPortState;
     if (
-      !(saved && typeof saved.solver === 'string' && saved.terrain && saved.contact && Array.isArray(saved.colliders))
+      !(
+        saved &&
+        typeof saved.solver === 'string' &&
+        saved.terrain &&
+        saved.contact &&
+        Array.isArray(saved.colliders) &&
+        Array.isArray(saved.obstacles)
+      )
     ) {
       throw new Error('A save of a moving vehicle does not hold the solver state');
     }
@@ -341,6 +375,8 @@ export const createRapierPort = ({
     current.world = world;
     current.body = body;
     current.colliders = [...saved.colliders];
+    // What has changed since the save is found at the first step, since a saved obstacle names what it was made of.
+    current.obstacles = obstaclesOf(world, current.source, current.build, saved.obstacles);
     const context = contextOf(world, body, current.build);
     Object.assign(current.context, context);
     current.contact = contactOf(current.context);
@@ -392,6 +428,16 @@ export const createRapierPort = ({
     return held;
   };
 
+  /** The blocks of the terrain window about `centre`, in metres. */
+  const obstacleWindow = (centre: BodyPose['position']): ObstacleWindow => {
+    const { min, max } = windowRange(source, centre, reach);
+    const metres = (tiles: number) => tiles * TILE_BLOCKS * source.blockSize;
+    return {
+      min: [metres(min[0]), metres(min[1]), metres(min[2])],
+      max: [metres(max[0]), metres(max[1]), metres(max[2])],
+    };
+  };
+
   const step = ({ input, powertrain, stepSimSeconds }: MotionStepRequest): MotionStep => {
     const current = required();
     if (Math.abs(stepSimSeconds - STEP_SECONDS) > 1e-12) {
@@ -402,6 +448,10 @@ export const createRapierPort = ({
     const terrain = terrainOf(current);
     measureIn(world, speedOf(body.linvel()) < units.fromSpeed ? units.slow : units.fast);
     terrain.update({ centre: body.translation(), reach });
+    current.obstacles.update(obstacleWindow(body.translation()), () => ({
+      car: current.colliders.map((handle) => world.getCollider(handle)),
+      from: body.worldCom(),
+    }));
     // A collider joins the query structures at the next step, so a ray cast now would miss ground just built.
     if (terrain.settledNearCar) {
       contact.step(input);
@@ -446,5 +496,7 @@ export const createRapierPort = ({
     world: () => active?.world,
     envelopes: () =>
       (active?.envelopes ?? []).map((envelope, index) => ({ ...envelope, collider: active!.colliders[index]! })),
+    obstacleCounts: () => active?.obstacles.counts(),
+    obstacleHandles: () => active?.obstacles.handles() ?? [],
   };
 };
