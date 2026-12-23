@@ -24,7 +24,7 @@ import {
 } from './actorMotion.ts';
 import type { PlayerSense } from './actorSense.ts';
 import { type Actor, type AgentMode, copy } from './actorState.ts';
-import type { ActorSystemOptions } from './actorSystem.ts';
+import type { ActorSystemOptions, ObstacleBlow } from './actorSystem.ts';
 import type { ActorTickScratch } from './actorTickScratch.ts';
 import type { AgentHorde } from './agentHorde.ts';
 import {
@@ -37,7 +37,7 @@ import {
   visibleLightTarget,
 } from './agentPerception.ts';
 import type { Vec3 } from './coords.ts';
-import type { EntityStore } from './entities.ts';
+import type { EntityId, EntityStore } from './entities.ts';
 import { acceptGlass, type GlassOrigin, suppressGlass } from './glassHearing.ts';
 import { isSpentLight, renewSpentLights, sameLightPlace, spendActiveLight } from './lightMemory.ts';
 import { resolveBodyStrike } from './meleeStrike.ts';
@@ -68,18 +68,21 @@ export class AgentController {
   private readonly store: EntityStore<Actor>;
   private readonly agentHorde: AgentHorde;
   private readonly holdSpitGround: (scratch: ActorTickScratch, toward: Vec3, chasing: boolean) => void;
+  private readonly queueHarm: (id: EntityId, harm: NonNullable<ObstacleBlow['harm']>) => void;
   constructor({
     options,
     tickScratch,
     store,
     agentHorde,
     holdSpitGround,
+    queueHarm,
   }: {
     options: AgentController['options'];
     tickScratch: ActorTickScratch;
     store: EntityStore<Actor>;
     agentHorde: AgentHorde;
     holdSpitGround: AgentController['holdSpitGround'];
+    queueHarm: AgentController['queueHarm'];
   }) {
     this.options = options;
     this.walking = new WalkingSpeedOwner(options);
@@ -87,6 +90,7 @@ export class AgentController {
     this.store = store;
     this.agentHorde = agentHorde;
     this.holdSpitGround = holdSpitGround;
+    this.queueHarm = queueHarm;
   }
 
   private readonly chainStimuli: { caller: Actor; origin: Vec3; target: Vec3; glass: GlassOrigin | null }[] = [];
@@ -906,6 +910,9 @@ export class AgentController {
     const landed = bashObstacle(ahead, { strength: strike.impulse, kind: strike.kind }, actor.body);
     if (!landed) {
       return;
+    }
+    if (landed.harm) {
+      this.queueHarm(scratch.id, landed.harm);
     }
     actor.agent!.bashResisted = landed.outcome === 'resisted' && !landed.shoved;
     actor.agent!.obstacleBashWait = interval;
