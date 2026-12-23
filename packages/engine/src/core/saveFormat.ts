@@ -620,7 +620,7 @@ itemSchema = obj({
             kind: enumeration(['vehicle']),
             target: obj({
               id: str({ id: true }),
-              at: tuple(safeInt, safeInt, safeInt),
+              at: vec3,
               mirror: opt(enumeration([true])),
               supportedBy: arr(str({ id: true })),
             }),
