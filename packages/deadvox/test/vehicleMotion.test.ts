@@ -1,10 +1,13 @@
 import { actionText } from '@skelly/engine/input';
 import { CanonicalTerrain } from '@skelly/engine/internal/core/canonicalTerrain.ts';
+import { CONSUMABLE_SLOT } from '@skelly/engine/internal/core/consumable.ts';
+import { swapConsumable, unloadConsumable } from '@skelly/engine/internal/core/consumableSlot.ts';
 import type { Item } from '@skelly/engine/internal/core/items.ts';
 import type {
   MotionStepRequest,
   MovingBuild,
   VehicleMotionPort,
+  Velocity,
 } from '@skelly/engine/internal/core/vehicleMotionPort.ts';
 import { vehicleOpeningPlan } from '@skelly/engine/internal/core/vehicleOpening.ts';
 import type { BodyPose } from '@skelly/engine/internal/core/vehiclePose.ts';
@@ -26,22 +29,26 @@ const { blockSize } = scale;
 const SOLID = registry.blocks.findIndex((block) => block.solid);
 const ORIGIN: Vec3 = [8, 1, 8];
 const STEP = 1 / 60;
+const DAMAGE_MESSAGES = [/without its motion/, /Invalid moving vehicle rotation/];
 const { stillMoving } = actionText(registry).vehicleParts;
 const NONE: DriveKeys = { throttle: false, brake: false, left: false, right: false, starter: false };
 /** The scripted car's pull and braking, in metres a second a second. */
 const PULL = 6;
 const BRAKING = 10;
 
-/** A build's kit stowed in a slot of one of its parts, in reach from outside. */
-const slottedKit = (inventory: Inventory, id: number): Item | undefined =>
-  inventory.vehicles
+/** A build's kit stowed in a slot of one of its parts, in reach from outside; a filled vessel first. */
+const slottedKit = (inventory: Inventory, id: number): Item | undefined => {
+  const stowed = inventory.vehicles
     .get(id)!
     .fittings.filter(({ behind }) => behind === undefined)
     .flatMap(({ item }) =>
       (item.pockets ?? []).flatMap((pocket, index) =>
         registry.items.get(item.type)?.container?.pockets[index]?.slot === undefined ? [] : pocket,
       ),
-    )[0]?.item;
+    )
+    .map(({ item }) => item);
+  return stowed.find(({ liquidContents }) => liquidContents?.kind === 'filled') ?? stowed[0];
+};
 
 const openingOf = (inventory: Inventory, id: number) =>
   inventory.vehicles.get(id)!.fittings.find(({ item }) => registry.items.get(item.type)?.vehicle?.opening);
@@ -51,6 +58,24 @@ const STOWED_BUILD = [...registry.vehicleBlueprints.keys()].find((blueprint) => 
   const probe = new Inventory(registry, undefined, new BlockEntities(registry, 1));
   const id = probe.registerVehicle({ blueprint, placementKey: 'motion.probe', origin: ORIGIN, facing: 'n' });
   return driverSeatOf(registry, probe.vehicles.get(id)!) && openingOf(probe, id) && slottedKit(probe, id);
+})!;
+
+const slottedType = (() => {
+  const probe = new Inventory(registry, undefined, new BlockEntities(registry, 1));
+  const id = probe.registerVehicle({
+    blueprint: STOWED_BUILD,
+    placementKey: 'motion.probe',
+    origin: ORIGIN,
+    facing: 'n',
+  });
+  return slottedKit(probe, id)!.type;
+})();
+
+/** A build a driver can sit in that carries liquid in a slot. */
+const CAN_BUILD = [...registry.vehicleBlueprints.keys()].find((blueprint) => {
+  const probe = new Inventory(registry, undefined, new BlockEntities(registry, 1));
+  const id = probe.registerVehicle({ blueprint, placementKey: 'motion.probe', origin: ORIGIN, facing: 'n' });
+  return driverSeatOf(registry, probe.vehicles.get(id)!) && slottedKit(probe, id)?.liquidContents?.kind === 'filled';
 })!;
 
 /** A build a driver can sit in that has a low range, which one key press changes into and another out of. */
@@ -77,6 +102,7 @@ const scriptedPort = () => {
   };
   const activations: { build: MovingBuild; pose: BodyPose }[] = [];
   const steps: { request: MotionStepRequest; pose: BodyPose; heldUp: boolean; low: boolean | undefined }[] = [];
+  const asked: Velocity[] = [];
   let car: { pose: BodyPose; speed: number; steps: number; wheels: number } | undefined;
   const port: VehicleMotionPort = {
     contactModel: 'scripted',
@@ -106,7 +132,8 @@ const scriptedPort = () => {
     restore(state) {
       car = { ...car!, ...(state as { pose: BodyPose; speed: number; steps: number }) };
     },
-    groundNeeded({ position }) {
+    groundNeeded({ position }, velocity) {
+      asked.push(velocity);
       const column = (metres: number) => Math.floor(metres / blockSize / CHUNK);
       return [[column(position.x), column(position.z)]];
     },
@@ -114,7 +141,7 @@ const scriptedPort = () => {
       car = undefined;
     },
   };
-  return { port, script, activations, steps };
+  return { port, script, activations, steps, asked };
 };
 
 const floorWorld = (): World => {
@@ -134,18 +161,29 @@ const floorWorld = (): World => {
   return world;
 };
 
-const fixture = ({ restore, blueprint = SEAT_BUILDS.doored }: { restore?: SaveSnapshot; blueprint?: string } = {}) => {
+const fixture = ({
+  restore,
+  blueprint = SEAT_BUILDS.doored,
+  content = registry,
+}: {
+  restore?: SaveSnapshot;
+  blueprint?: string;
+  content?: typeof registry;
+} = {}) => {
   const scripted = scriptedPort();
   const world = floorWorld();
   const hands = {
     keys: NONE,
     /** Run on each player tick, before what it samples is read. */
     onPlayerTick: (): void => undefined,
+    /** Run on each actor tick, which comes before the vehicle's step at the same moment. */
+    onActorTick: (): void => undefined,
     published: (_cx: number, _cz: number): boolean => true,
   };
   const session = createSession({
-    registry,
-    actorFigureFiles: stackActorFigureFiles(registry),
+    registry: content,
+    actorFigureFiles: stackActorFigureFiles(content),
+    aroundActorTick: { begin: () => hands.onActorTick(), end: () => undefined },
     world,
     scale,
     seed: 3,
@@ -285,6 +323,48 @@ describe('a car never reads ground that is not there', () => {
     f.hands.published = () => true;
     f.run(0.5);
     expect(f.steps.length).toBeGreaterThan(taken);
+  });
+
+  it('takes one step for each ground check when a halt leaves a step due', () => {
+    const f = fixture();
+    f.driveOff();
+    const log: ('check' | 'step')[] = [];
+    f.hands.published = () => {
+      log.push('check');
+      return true;
+    };
+    f.script.onStep = () => log.push('step');
+    f.hands.onActorTick = () => {
+      if (!f.session.sim.dead) {
+        f.die();
+      }
+    };
+
+    f.run(0.25);
+
+    expect(f.session.sim.dead).toBeDefined();
+    expect(log).toContain('step');
+    expect(log.join()).not.toContain('step,step');
+  });
+
+  it.each(['onPlayerTick', 'onActorTick'] as const)('drops the rest of a compressed frame hurt in %s', (tick) => {
+    const f = fixture();
+    expect(f.session.sim.compress()).toEqual({ ok: true });
+    f.session.sim.compression.c = f.session.sim.compression.limits.cap;
+    const began = f.session.sim.time;
+    let hurtAt: number | undefined;
+    f.hands[tick] = () => {
+      if (hurtAt === undefined && f.session.sim.time - began >= 0.5) {
+        hurtAt = f.session.sim.time;
+        f.session.sim.hurt(5, 'fixture');
+      }
+    };
+
+    f.session.frame(6);
+
+    expect(hurtAt).toBeDefined();
+    expect(f.session.sim.compression.active).toBe(false);
+    expect(f.session.sim.time - hurtAt!).toBeLessThan(STEP * 2);
   });
 
   it('runs the same trace whenever its columns are published', () => {
@@ -456,6 +536,89 @@ describe('a moving car does not change', () => {
     expect(f.session.sim.compress()).toEqual({ ok: false, reason: stillMoving });
   });
 
+  it('drops the furniture and the pile resting on a parked car once it drives off', () => {
+    const f = fixture();
+    const [x, y, z] = highestSolid(f.session.physicalSolid);
+    const roof: Vec3 = [x, y + 1, z];
+    const crate = [...registry.furniture.values()].find(({ size }) => size.every((cells) => cells === 1))!;
+    const piece = f.session.entities.add({ type: crate.id, pos: roof, size: [1, 1, 1], facing: 'n' });
+    const item = f.inventory.create(slottedType, 1);
+    const pileAt: Vec3 = [x, y + 2, z];
+    expect(f.inventory.add(item, { kind: 'pile', pos: pileAt })).toBe(true);
+    f.run(1);
+    expect(f.session.entities.filling(...roof)).toBe(piece);
+    expect(f.inventory.pileAt(pileAt)).toBeDefined();
+
+    f.driveOff(2);
+    f.run(1);
+
+    expect(f.session.entities.filling(...roof)).toBeUndefined();
+    expect(f.inventory.pileAt(pileAt)).toBeUndefined();
+  });
+
+  it('asks for ground by the way it is moving', () => {
+    const f = fixture();
+    f.driveOff();
+    f.script.roll = 1;
+    f.run(STEP * 2);
+
+    expect(f.asked.at(-1)!.z).toBeLessThan(-1);
+  });
+
+  it('refuses to pour, take or draw anything in its slotted kit', () => {
+    const f = fixture({ blueprint: CAN_BUILD });
+    const { inventory, id } = f;
+    const stowed = slottedKit(inventory, id)!;
+    const held = inventory.create(stowed.type, 1);
+    held.liquidContents = { kind: 'empty' };
+    expect(inventory.add(held, { kind: 'hand', side: 'left' })).toBe(true);
+    const { liquid } = stowed.liquidContents as { liquid: string };
+    const reasons = () => {
+      const plans = [
+        inventory.planLiquidTransfer(stowed.uid, held.uid),
+        inventory.planLiquidDraws([{ uid: stowed.uid, liquid, volumeMicrolitres: 1 }]),
+        inventory.planLiquidReceipts([{ liquid, volumeMicrolitres: 1 }], {
+          receivers: [{ liquid, uid: stowed.uid }],
+        }),
+      ];
+      return plans.map((plan) => (plan.ok ? 'ok' : plan.reason));
+    };
+    f.seat();
+    expect(reasons()).not.toContain('still-moving');
+
+    f.hold({ throttle: true });
+    f.run(1);
+
+    expect(reasons()).toEqual(['still-moving', 'still-moving', 'still-moving']);
+  });
+
+  it('refuses whatever changes the weight of kit nested in its slotted kit', () => {
+    // No shipped kit holds other items, so this content gives the build's stowed tool a pocket.
+    const slotted = {
+      ...registry.items.get(slottedType)!,
+      container: { rigid: true, pockets: [{ grid: [8, 8], ripSimSeconds: 0 }] },
+    };
+    const content = { ...registry, items: new Map(registry.items).set(slottedType, slotted as never) };
+    const f = fixture({ blueprint: STOWED_BUILD, content });
+    const { inventory, id, session } = f;
+    const owner = slottedKit(inventory, id)!;
+    const device = inventory.create('flashlight', 1);
+    const bandage = inventory.create('bandage', 1);
+    inventory.fitSlot(device, CONSUMABLE_SLOT, inventory.create('aa_battery', 1));
+    for (const item of [device, bandage]) {
+      expect(inventory.add(item, { kind: 'pocket', owner, pocket: 0 })).toBe(true);
+    }
+    f.driveOff();
+
+    const move = inventory.plan(bandage, { kind: 'hand', side: 'left' });
+    expect(move.ok ? undefined : move.reason).toBe(stillMoving);
+    expect(swapConsumable(inventory, device, device.slots![CONSUMABLE_SLOT]!, () => undefined)).toBe(stillMoving);
+    expect(unloadConsumable(inventory, device, () => undefined)).toBe(stillMoving);
+    expect(session.sim.actions.treatment!.validate('torso', bandage.uid, bandage.type)).toBe(stillMoving);
+    const craft = session.sim.actions.craft!;
+    expect(craft.admit({ kind: 'disassembly', source: bandage } as never, undefined as never)).toBe(stillMoving);
+  });
+
   it('drops the wall a parked car held up once it drives off', () => {
     const f = fixture();
     const [x, y, z] = highestSolid(f.session.physicalSolid);
@@ -472,6 +635,21 @@ describe('a moving car does not change', () => {
     f.run(1);
 
     expect(standing()).toBe(0);
+  });
+});
+
+describe('a driver who cannot act', () => {
+  it('takes no key press while passed out or dead', () => {
+    const f = fixture();
+    f.seat();
+    f.session.sim.body.impact(30, 'torso', { kind: 'blunt' });
+    f.session.sim.body.impact(30, 'torso', { kind: 'blunt' });
+    expect(f.session.sim.body.unconscious).toBe(true);
+
+    expect(f.session.drive.press('drive.handbrake')).toBe(false);
+    f.die();
+    expect(f.session.drive.press('drive.handbrake')).toBe(false);
+    expect(f.inventory.vehicles.driven(f.id)?.handbrake ?? false).toBe(false);
   });
 });
 
@@ -530,6 +708,18 @@ describe('a car whose driver is gone', () => {
   });
 });
 
+const stepsUntilParked = (f: ReturnType<typeof fixture>): number => {
+  let steps = 0;
+  while (f.moving()) {
+    if (steps > 60 / STEP) {
+      throw new Error('The fixture car never parked');
+    }
+    f.session.frame(STEP);
+    steps += 1;
+  }
+  return steps;
+};
+
 describe('a save taken while a car moves', () => {
   it('continues as the run it was taken from', async () => {
     const f = fixture();
@@ -546,6 +736,39 @@ describe('a save taken while a car moves', () => {
     expect(loaded.steps.length).toBeGreaterThan(0);
     expect(trace(loaded.steps)).toEqual(trace(f.steps.slice(taken)));
     expect(loaded.session.body.pos).toEqual(f.session.body.pos);
+    expect(loaded.carried()).toEqual(f.carried());
+  });
+
+  it('keeps the steps of rest already counted', async () => {
+    const f = fixture();
+    f.driveOff();
+    f.hold({ brake: true });
+    f.run(1);
+    f.hold({});
+    f.run(0.5);
+    expect(f.moving()).toBe(true);
+    const loaded = fixture({ restore: await reload(f.snapshot()) });
+
+    expect(stepsUntilParked(loaded)).toBe(stepsUntilParked(f));
+  });
+
+  it('keeps a dead driver’s time used and the last pose something held the car up', async () => {
+    const falling = ({ script, session }: ReturnType<typeof fixture>) => {
+      script.roll = 1;
+      script.heldUp = () => session.sim.dead === undefined;
+    };
+    const f = fixture();
+    f.driveOff();
+    falling(f);
+    f.run(STEP);
+    f.die();
+    f.run(4);
+    const loaded = fixture({ restore: await reload(f.snapshot()) });
+    falling(loaded);
+    // The restored character is dead too.
+    loaded.script.heldUp = () => false;
+
+    expect(stepsUntilParked(loaded)).toBe(stepsUntilParked(f));
     expect(loaded.carried()).toEqual(f.carried());
   });
 
@@ -567,7 +790,9 @@ describe('a save taken while a car moves', () => {
     ];
 
     await Promise.all(
-      damaged.map((snapshot) => expect(async () => fixture({ restore: await reload(snapshot) })).rejects.toThrow()),
+      damaged.map((snapshot, index) =>
+        expect(async () => fixture({ restore: await reload(snapshot) })).rejects.toThrow(DAMAGE_MESSAGES[index]),
+      ),
     );
   });
 });
