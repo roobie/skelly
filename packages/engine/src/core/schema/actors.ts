@@ -200,8 +200,6 @@ const AgentSchema = strictObject({
   hordeArrivalProgressMetres: Positive,
   /** How long blows that do a piece in the way no harm still hold a horde at it before stall time runs. */
   hordeResistedBashHoldSimSeconds: Positive,
-  /** How long a source the horde got used to must stay silent or dark before the horde forgets it. */
-  hordeHabituationCoolOffSimSeconds: Positive,
   wander: strictObject({
     obstacleWanderChance: Fraction,
     obstacleWanderDistanceMetres: Positive,

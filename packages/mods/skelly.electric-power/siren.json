@@ -2,8 +2,8 @@
   "furniture": [
     {
       "breach": {
-        "durability": 60,
-        "minimumStrength": 3.5
+        "durability": 1300,
+        "minimumStrength": 2
       },
       "color": "#81878b",
       "id": "siren",
@@ -102,6 +102,7 @@
     {
       "demandWatts": 200,
       "hum": {
+        "provokesAttack": true,
         "radiusMetres": 100,
         "sound": "siren_wail"
       },

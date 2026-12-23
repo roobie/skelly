@@ -17,7 +17,9 @@ export interface CableHintSources {
 type Hand = 'left' | 'right';
 type FurniturePart = Extract<InteractionTarget, { kind: 'furniture' }>['part'];
 
-const heldHands = ({ inventory }: CableHintSources): { hand: Hand; item: Item; key: string }[] =>
+export const heldHands = ({
+  inventory,
+}: Pick<CableHintSources, 'inventory'>): { hand: Hand; item: Item; key: string }[] =>
   [
     { hand: dominantSide(inventory.character), key: 'hand.use-dominant' },
     { hand: offSide(inventory.character), key: 'hand.use-off' },
@@ -27,8 +29,8 @@ const heldHands = ({ inventory }: CableHintSources): { hand: Hand; item: Item; k
   });
 
 /** A held key on the piece, or why it would be refused. */
-const heldLine = (
-  { text, keys }: CableHintSources,
+export const heldLine = (
+  { text, keys }: Pick<CableHintSources, 'text' | 'keys'>,
   binding: string,
   action: string,
   refusal: string | undefined,

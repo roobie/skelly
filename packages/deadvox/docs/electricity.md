@@ -37,17 +37,34 @@ A running generator burns at its full authored rate even without useful demand.
 This avoids an automatic dispatch controller; demand-following control, startup
 costs and minimum running loads remain open. See `packages/engine/src/core/power.ts`, `production`.
 
-A generator can be refilled only when its content gives it a tank, which holds one liquid up to a capacity, so a
-scenario that means a supply to end leaves the tank out. A fill takes no more than the whole microlitres the tank has
-room for and leaves the rest in the vessel: a generator burns in finer units than a vessel holds, and rounding up
-would overfill it. See `packages/engine/src/core/power.ts`, `PowerNetwork.refuel`.
-
 A consumer shed for insufficient energy must wait for full participating batteries
 before restarting from storage. Waiting for full stores avoids instantaneous
 charge/restart/drain oscillation without a separately tuned reserve threshold.
 Direct generation can serve a whole consumer without drawing from storage.
 A different reserve rule remains an explicit gameplay change, isolated at
 `packages/engine/src/core/power.ts`, `PowerNetwork.storageAllowed`.
+
+## Refuelling
+
+A generator can be refilled only when its content gives it a tank, which holds one liquid up to a capacity, so a
+scenario that means a supply to end leaves the tank out. A fill takes no more than the whole microlitres the tank has
+room for and leaves the rest in the vessel: a generator burns in finer units than a vessel holds, and rounding up
+would overfill it. See `packages/engine/src/core/power.ts`, `PowerNetwork.refuel`.
+
+The player pours by holding the use of the hand that holds the can, aimed at the generator's filler, so fuel costs
+time spent beside the machine and the player decides how much of it to spend. A tap of the use key on the generator
+stays its switch. A piece authors its filler's box exactly when its generator has a tank; see
+`packages/engine/src/core/schema/furniture.ts`, `FurnitureSchema`, and `packages/engine/src/core/content.ts`,
+`checkFurniturePower`.
+
+The press at the filler picks the tank, as a cable's picks its socket, so looking elsewhere while still holding goes
+on. Fuel moves in steps, each only when it is finished, so letting go or walking out of reach loses nothing and leaves
+nothing to undo. The handling gauge shows the whole pour, up to the empty can or the full tank, since one step is too
+short to read. The pour checks the liquid itself, because the network counts fuel without a kind. A press
+needs room for a whole step, because a running generator makes a sliver of room at once; a pour already going fills to
+the brim and ends there, since its next step is planned at the instant the tank is full. A held vessel with a use of its
+own, such as a lamp, keeps that use at a filler. A pour is never saved, only what it has moved. The rate is authored on
+the can, as it is for every pour from it. See `packages/engine/src/game/pourJobs.ts`, `createPourJobs`.
 
 ## Solar and elapsed time
 
