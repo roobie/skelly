@@ -143,6 +143,32 @@ describe('a restored drive', () => {
     expect(last.pose.position.y).toBeLessThan(at.y - scale.blockSize);
     restored.port.release();
   });
+
+  it('goes on as it would have when saved between an edit and the pieces being rebuilt', () => {
+    const car = saloon();
+    let dug = false;
+    const source = sourceOf((x, z) => GROUND_BLOCK + Math.floor(x / 8) + Math.floor(z / 10) - (dug ? 1 : 0));
+    const original = driveCar(car, source, { registry });
+    original.run(seconds(2));
+    original.run(seconds(1), TURNING);
+    dug = true;
+    const at = original.step(TURNING).pose.position;
+    const column = (metres: number) => Math.floor(metres / scale.blockSize);
+    source.fire({
+      min: [column(at.x) - 40, 0, column(at.z) - 40],
+      max: [column(at.x) + 40, GROUND_BLOCK + 40, column(at.z) + 40],
+    });
+    original.step(TURNING);
+    const saved = saveOf(original);
+    expect(saved.port.terrain.stale.length).toBeGreaterThan(0);
+    const expected = trace(original, TURNING, seconds(2));
+    original.port.release();
+
+    const restored = driveCar(car, source, { registry, from: saved.powertrain });
+    restored.port.restore(saved.port);
+    expect(trace(restored, TURNING, seconds(2))).toEqual(expected);
+    restored.port.release();
+  });
 });
 
 describe('ground under a moving car', () => {

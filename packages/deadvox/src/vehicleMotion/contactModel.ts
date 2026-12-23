@@ -5,7 +5,10 @@ import type { ArcadeState } from './arcadeModel.ts';
 import type { RaycastState } from './raycastModel.ts';
 
 /** What vehicle motion takes from the Rapier seam: the world, bodies, shapes and rays a contact model builds with. */
-export type MotionApi = Pick<RapierApi, 'World' | 'RigidBodyDesc' | 'ColliderDesc' | 'Ray' | 'Cylinder'>;
+export type MotionApi = Pick<
+  RapierApi,
+  'World' | 'RigidBodyDesc' | 'ColliderDesc' | 'TriMeshFlags' | 'Ray' | 'Cylinder'
+>;
 export type MotionWorld = InstanceType<MotionApi['World']>;
 export type MotionBody = ReturnType<MotionWorld['createRigidBody']>;
 

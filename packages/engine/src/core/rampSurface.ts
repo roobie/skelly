@@ -689,8 +689,8 @@ const risingTriangles = (cell: Pick<RampCell, 'rises' | 'diagonal'>, size: numbe
 /**
  * A slope's solid for a physics world, as the corner points of one convex hull per rising triangle, measured as
  * `rampTriangles` measures: the triangle's corners and a point under each on the bottom of the ground block. The block
- * fills that depth already, so reaching into it only keeps a hull's low edge from being a knife blade. Every collider
- * world builds its slopes from these, so a rigid body rests on the surface the field's heights describe.
+ * fills that depth already, so reaching into it only keeps a hull's low edge from being a knife blade. A rigid body on them
+ * rests on the surface the field's heights describe.
  */
 export const rampPrisms = (cell: Pick<RampCell, 'rises' | 'diagonal'>, size: number): Float64Array[] =>
   risingTriangles(cell, size).map((triangle) =>

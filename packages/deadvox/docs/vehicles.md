@@ -12,6 +12,7 @@ read_if:
   - you park a vehicle in a layout, change the ground a parked vehicle stands on or park one with parts open
   - you change how a vehicle's stowed kit is drawn, where it sits in its slot, what it blocks or how it is picked
   - you change how the player gets in, rides in or gets out of a vehicle
+  - you change the physics of a moving vehicle, or the terrain colliders under it
 ---
 
 # Content vehicles
@@ -441,6 +442,26 @@ test can script what the car does (`packages/engine/src/core/vehicleMotionPort.t
   something held it up, so no save carries an endless fall and a new character's arrival is not put off for good. A
   living driver has no limit (`packages/engine/src/game/vehicleMotion.ts`, `DEAD_DRIVER_SIM_SECONDS`).
 - **Time is not compressed**, and no car starts while it is: a long step would drive the car with nobody at the wheel.
+
+### The game's vehicle physics
+
+The game's port solves a moving car as one body over the ground around it
+(`packages/deadvox/src/vehicleMotion/rapierPort.ts`, `createRapierPort`). Furniture, doors and parked cars are no
+obstacles to it: a car passes through them. Only a debug start reaches it
+(`packages/deadvox/src/debug/gameDrive.ts`, `createGameDrive`).
+
+- **Two solver units.** The solver scales by one length unit both how hard it pushes a car out of what it overlaps and
+  how fast any body may move. A unit small enough to ease a car gently out of a wall caps speed below the fastest
+  builds, and one large enough for them shoves an overlapped car. The two never matter at once, so the port picks the
+  unit before every step from the body's speed (`packages/deadvox/src/vehicleMotion/rapierPort.ts`, `SOLVER_UNITS`).
+  The units also differ in how they settle contacts at speed, so the game's handling is not the drive spike's to the
+  step.
+- **Each piece of ground has one mesh for its slopes.** A save holds the solver's state, every collider in it whole. A
+  solid hull for each slope triangle made up nearly all of a moving car's save and stalled the game at each autosave
+  (`packages/deadvox/src/vehicleMotion/terrainSurfaces.ts`, `pieceColliders`). The mesh is the slope's surface with
+  nothing solid behind it, so a body thrown at a slope can dip into it before it is pushed out, and a heavy one can
+  come to rest slightly sunk; the ground's voxel cells under it stop anything going further. Without the solver's
+  internal-edge fix a body would catch on the edges between triangles.
 
 ### Opening parts
 

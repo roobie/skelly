@@ -49,7 +49,7 @@ export const WORK_PER_STEP = 35;
 
 /**
  * How many exposed cells, and how many ramp cells, cost as much as reading a piece's blocks. A ramp cell costs its
- * share of the ramp field and two convex hulls.
+ * share of the ramp field and its triangles.
  */
 const CELLS_PER_WORK = 32;
 const RAMPS_PER_WORK = 8;
@@ -210,12 +210,12 @@ const tilesAway = ({ min, max }: BlockWindow, car: readonly [number, number, num
 /**
  * The terrain colliders around a car, kept as pieces of a fixed grid of tiles so a move or an edit replaces only the
  * pieces it touches. Every piece's voxel cells live in one voxel collider, which Rapier updates cell by cell, so no
- * face between two pieces counts as open ground; a piece's ramp prisms are colliders of its own. A
+ * face between two pieces counts as open ground; a piece's slopes are a mesh of its own. A
  * piece is a function of the world alone, so once every piece is built the colliders equal a fresh build of the same
  * window whatever order the changes came in. A piece an edit made stale stands until its replacement is built.
  */
 export class TerrainColliders {
-  private readonly api: Pick<RapierApi, 'ColliderDesc'>;
+  private readonly api: Pick<RapierApi, 'ColliderDesc' | 'TriMeshFlags'>;
   private readonly world: MotionWorld;
   private readonly source: TerrainSource;
   /** Told how far each update has got. */
@@ -234,7 +234,12 @@ export class TerrainColliders {
   private changes = 0;
 
   /** Starts empty, or takes back `saved` from a `world` restored from the snapshot taken with it. */
-  constructor(api: Pick<RapierApi, 'ColliderDesc'>, world: MotionWorld, source: TerrainSource, saved?: TerrainState) {
+  constructor(
+    api: Pick<RapierApi, 'ColliderDesc' | 'TriMeshFlags'>,
+    world: MotionWorld,
+    source: TerrainSource,
+    saved?: TerrainState,
+  ) {
     this.api = api;
     this.world = world;
     this.source = source;

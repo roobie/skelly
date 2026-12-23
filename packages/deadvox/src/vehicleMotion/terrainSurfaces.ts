@@ -1,11 +1,4 @@
-import {
-  MESH_REACH,
-  type RampRead,
-  rampField,
-  rampPrisms,
-  solidAt,
-  rampTriangles as surfaceTriangles,
-} from '@skelly/engine/world';
+import { MESH_REACH, type RampRead, rampField, solidAt, rampTriangles as surfaceTriangles } from '@skelly/engine/world';
 
 import type { RapierApi } from '../core/rapier.ts';
 import { TERRAIN_GROUPS } from './collisionGroups.ts';
@@ -226,23 +219,38 @@ export const rampTriangles = (patch: TerrainPatch, at: number): [Float64Array, F
 export const voxelColliderDesc = (api: Pick<RapierApi, 'ColliderDesc'>, cells: Int32Array, cellMetres: number) =>
   api.ColliderDesc.voxels(cells, { x: cellMetres, y: cellMetres, z: cellMetres }).setCollisionGroups(TERRAIN_GROUPS);
 
-/** The static colliders a patch adds besides its voxel cells, which all patches share in one voxel collider. */
+/**
+ * The static colliders a patch adds besides its voxel cells, which all patches share in one voxel collider: the surface
+ * of its slopes as one triangle mesh, or none where it has no slope. One mesh, because the solver's saved state holds
+ * every collider whole, and a solid hull per slope triangle made a moving car's save too large; see
+ * `packages/deadvox/docs/vehicles.md`, "The game's vehicle physics".
+ */
 export const pieceColliders = (
-  api: Pick<RapierApi, 'ColliderDesc'>,
+  api: Pick<RapierApi, 'ColliderDesc' | 'TriMeshFlags'>,
   patch: TerrainPatch,
 ): InstanceType<RapierApi['ColliderDesc']>[] => {
-  const prisms: InstanceType<RapierApi['ColliderDesc']>[] = [];
+  const corners: number[] = [];
   for (let at = 0; at < patch.ramps.length; at += RAMP_CELL_FLOATS) {
-    const cell = rampCellOf(patch, at);
-    for (const points of rampPrisms(cell, patch.cellMetres)) {
-      prisms.push(
-        api.ColliderDesc.convexHull(points)!
-          .setTranslation(...cell.origin)
-          .setCollisionGroups(TERRAIN_GROUPS),
-      );
+    const [, top] = rampCellOf(patch, at).origin;
+    for (const triangle of rampTriangles(patch, at)) {
+      // A flat one lies on its ground block's top, which the voxels already are.
+      if (Math.max(triangle[1]!, triangle[4]!, triangle[7]!) > top) {
+        corners.push(...triangle);
+      }
     }
   }
-  return prisms;
+  if (corners.length === 0) {
+    return [];
+  }
+  const indices = Uint32Array.from({ length: corners.length / 3 }, (_, corner) => corner);
+  return [
+    api.ColliderDesc.trimesh(
+      Float64Array.from(corners),
+      indices,
+      // Without it a body catches on the edges between the triangles; it also joins their shared corners.
+      api.TriMeshFlags.FIX_INTERNAL_EDGES,
+    ).setCollisionGroups(TERRAIN_GROUPS),
+  ];
 };
 
 /** Whether an edit to `changed` could alter what `patch` was built from. */
