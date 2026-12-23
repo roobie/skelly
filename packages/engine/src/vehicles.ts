@@ -25,6 +25,7 @@ export {
   peakRevsOf,
   REVERSE_GEAR,
 } from './core/vehicleDriveline.ts';
+export { envelopesOf, type VehicleEnvelope } from './core/vehicleEnvelopes.ts';
 export { axlesOf, wheelbaseOf } from './core/vehicleFrame.ts';
 export {
   buildDrive,
