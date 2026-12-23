@@ -1496,9 +1496,8 @@ describe('a seated player who changes seats, in a parked build or a moving one',
     const { f, wheel, beside } = atWheel();
     const { common, vehicleParts } = actionText(registry);
     const fittings = { wheel, beside, door: doorOf(f.session.inventory.vehicles, f.id, wheel) };
-    const { blueprint } = f.session.inventory.vehicles.get(f.id)!;
     const other = f.session.inventory.registerVehicle({
-      blueprint,
+      blueprint: SEAT_BUILDS.twoASide,
       placementKey: 'seated.other',
       origin: [ORIGIN[0] + 20, ORIGIN[1], ORIGIN[2]],
       facing: 'n',
