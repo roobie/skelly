@@ -2106,6 +2106,30 @@ describe('inventory screen Lit rendering', () => {
     expect(sent).toContainEqual(payload);
   });
 
+  it('heads no list of destinations on a fitted part that has none', () => {
+    const t = setup();
+    const vehicleId = t.inv.registerVehicle({
+      blueprint: 'hatchback',
+      placementKey: 'fixture.screen',
+      origin: [0, 0, 0],
+      facing: 'n',
+    });
+    const { item } = t.inv.vehicles.get(vehicleId)!.fittings.find(({ id }) => id === 'fuel_tank')!;
+    const headings = () => t.root.querySelectorAll('.inv-details .inv-kicker').length;
+    Object.assign(t.hooks, { tankPours: () => [] });
+    t.screen.showDetails(item.uid);
+    t.screen.update();
+    const bare = headings();
+    Object.assign(t.hooks, {
+      tankPours: () => [
+        { direction: 'pourIn' as const, label: 'Pour', span: 'a while', payload: {}, refusal: undefined },
+      ],
+    });
+    t.screen.showDetails(item.uid);
+    t.screen.update();
+    expect(headings()).toBe(bare + 1);
+  });
+
   it("shows a band word only in the selected item's card, and a container title's condition as its blip alone", () => {
     const t = setup();
     t.inv.entities.wear(t.entity, 0.5);

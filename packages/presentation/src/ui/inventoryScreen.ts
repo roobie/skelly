@@ -669,6 +669,10 @@ const detailsTemplate = (
     return html`<aside class="inv-details" data-pane="details" data-selected-uid=""><p class="inv-muted">${text.noSelection}</p></aside>`;
   }
   const item = vm.item!;
+  // A fitted part's ways are its pours, which only a tank has.
+  const destinations = vm.pourOptions
+    ? vm.pourOptions.map((option) => pourOptionTemplate(option, attachmentAction))
+    : vm.options.map((option) => optionTemplate(option, item, queue));
   return html`
     <aside class="inv-details" data-pane="details" data-selected-uid=${item.uid}>
       <div class="inv-kicker">${vm.category}</div>
@@ -681,12 +685,7 @@ const detailsTemplate = (
       ${vm.reservoir ? html`<div class="inv-line inv-service-target" data-target=${`reservoir:${item.uid}`}>${vm.reservoir}</div>` : nothing}
       ${vm.pour ? html`<button class="inv-pour" ?disabled=${vm.pour.reason !== undefined || vm.pour.receiverUid === undefined} title=${vm.pour.reason ?? ''} @click=${() => attachmentAction({ kind: 'liquid.pour', sourceUid: item.uid, receiverUid: vm.pour!.receiverUid! })}>${vm.pour.label}</button>` : nothing}
       ${vm.recovery ? recoveryTemplate(vm.recovery, changeRecovery, text) : nothing}
-      <div class="inv-kicker">${text.whereItCanGo}</div>
-      ${
-        vm.pourOptions
-          ? vm.pourOptions.map((option) => pourOptionTemplate(option, attachmentAction))
-          : vm.options.map((option) => optionTemplate(option, item, queue))
-      }
+      ${destinations.length > 0 ? html`<div class="inv-kicker">${text.whereItCanGo}</div>${destinations}` : nothing}
       ${
         vm.attachmentSlots?.length
           ? html`<div class="inv-kicker">${text.firearmSlots}</div>${vm.attachmentSlots.map((slot) => attachmentSlotTemplate(item, slot, attachmentAction, text))}`
