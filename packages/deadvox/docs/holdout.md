@@ -443,8 +443,9 @@ vehicle routes. See `mods/skelly.deadvox.scenario.holdout/farmstead.content.ts`,
 `estate_fence_stock`.
 
 Workshop machines give restored power something to build with. The plant ends power shortage on purpose: a player who
-has restored it can turn to crafting and defences instead of rationing watts. Only fuel generators make them choose what
-runs, and there a machine gives way to every defence; see `docs/electricity.md`, "Workshop machines".
+has restored it can turn to crafting and defences instead of rationing watts. Where supply is limited, as with fuel
+generators, solar panels and batteries, the player chooses what runs, and a machine gives way to every defence; see
+`docs/electricity.md`, "Workshop machines".
 
 Restoration means finding or crafting a spare part and fitting it, rather than repairing
 an independent plant health value. The plant reports only its housings and slotted parts.
