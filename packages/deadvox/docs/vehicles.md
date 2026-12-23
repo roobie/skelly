@@ -297,6 +297,12 @@ A refusal names both mounts, so a driver learns why a part that looks right does
 in general, since no other part would go there either. See `packages/engine/src/core/inventory.ts`,
 `Inventory.vehicleMountRefusal`.
 
+An empty place also shows the near misses: loose parts in reach that do the same job on another mount, each with the
+refusal. One row for each type says enough. A mount that only holds things up shows none, since its parts share nothing
+a driver would take one for another by. The engine says which parts fit and why not, and the screen shows that answer,
+so a row never disagrees with the command. See `packages/engine/src/core/craftCommands.ts`,
+`CraftCommands.vehicleFitOptions`.
+
 ### Parked vehicles hold level ground
 
 A parked vehicle holds a lot of its own, as a building does: its outline at the floor its wheels stand on, blended into

@@ -1,7 +1,7 @@
 // Craft intents revalidate live ownership; views never execute a previously displayed plan.
 import type { BlockEntity } from './blockEntities.ts';
 import { type CraftCharacter, dominantSide } from './character.ts';
-import { blockId, type RecipeDef, type Registry, repairTargetName } from './content.ts';
+import { blockId, type ItemDef, type RecipeDef, type Registry, repairTargetName } from './content.ts';
 import type { Vec3 } from './coords.ts';
 import { type ActionRefusal, coreLabel, coreMessage, coreRefusal, type Refusal, refusalText } from './coreText.ts';
 import {
@@ -27,6 +27,7 @@ import { type ConditionBand, conditionBand, type Item, type PartServiceOperation
 import type { LiquidAmount, LiquidRecoveryChoices } from './liquids.ts';
 import {
   fittingSpares,
+  looseSpares,
   type PartServicePlan,
   type PartServiceRequest,
   type PartServiceTarget,
@@ -584,6 +585,42 @@ export class CraftCommands {
       });
     });
   }
+  /**
+   * The fits a vehicle's vacant site offers from the loose parts in reach: one for each part of its mount, and near
+   * misses, which do the same job on another mount and say why they don't go on, one for each type.
+   */
+  vehicleFitOptions(target: Extract<PartServiceTarget, { kind: 'vehicle' }>): {
+    fits: PartServiceOption[];
+    nearMisses: PartServiceOption[];
+  } {
+    const { registry, vehicles } = this.inventory;
+    const mount = vehicles.get(target.vehicleId)?.sites.find(({ id }) => id === target.site.id)?.service?.mount;
+    if (mount === undefined) {
+      return { fits: [], nearMisses: [] };
+    }
+    const snapshot = this.reach();
+    const spares = (takes: (part: NonNullable<ItemDef['vehicle']>) => boolean) =>
+      looseSpares(
+        snapshot,
+        ({ type }) => {
+          const part = registry.items.get(type)?.vehicle;
+          return part !== undefined && takes(part);
+        },
+        (item) => !this.inventory.fittingSourceRefusal(item),
+      );
+    const job = registry.vehicleMounts.get(mount)?.capability;
+    // Everything that holds something up is structure, so one part of it is no likelier to be meant than another.
+    const near =
+      job === undefined || job === 'structure'
+        ? []
+        : spares((part) => part.mount !== undefined && part.mount !== mount && part.capabilities.includes(job));
+    const options = (items: readonly Item[]) =>
+      items.map(({ uid }) => this.vehiclePlan(target, { target, operation: 'fit', itemUid: uid })!.option);
+    return {
+      fits: options(spares((part) => part.mount === mount)),
+      nearMisses: options(near.filter(({ type }, index) => near.findIndex((item) => item.type === type) === index)),
+    };
+  }
   /** The one service a request names, judged live; a fit's request names its spare. */
   previewPartService(request: PartServiceRequest): PartServiceOption | undefined {
     return this.servicePlan(request)?.option;
@@ -629,12 +666,16 @@ export class CraftCommands {
     if (!moved) {
       return undefined;
     }
-    // A part the site refuses has no service there; the host's refusal then says why.
-    const service = this.inventory.vehiclePlacementService(vehicleId, site, moved.uid);
+    // A part the site refuses has no service there, and the row still shows what the site's own work takes.
+    const service =
+      this.inventory.vehiclePlacementService(vehicleId, site, moved.uid) ??
+      this.inventory.vehicles.get(vehicleId)?.sites.find(({ id }) => id === site.id)?.service;
     const job = { operation: request.operation, part: moved.type, ...(spare ? { spare } : {}) };
     const plan = planVehiclePartService(target, job, service?.timeGameMinutes ?? 0);
     const status = toolSkillStatus({ skills: {}, qualities: { ...service?.qualities } }, this.reach(), this.character);
-    return this.servicePlanned(plan, status, { slot: site.id, housed: moved });
+    // A wrong mount stays wrong, so it is said ahead of anything the player could change.
+    const never = spare && this.inventory.vehicleMountRefusal(vehicleId, site, spare.uid);
+    return this.servicePlanned(plan, status, { slot: site.id, housed: moved, never });
   }
   private serviceOption(
     entity: BlockEntity,
@@ -654,7 +695,7 @@ export class CraftCommands {
   private servicePlanned(
     plan: PartServicePlan,
     status: Pick<CraftRequirements, 'skills' | 'qualities'>,
-    { slot, housed }: { slot: string; housed: { condition: number } | undefined },
+    { slot, housed, never }: { slot: string; housed: { condition: number } | undefined; never?: string | undefined },
   ): PlannedService {
     const location = plan.spare && this.inventory.locate(plan.spare);
     const where = location && spareWhere(this.inventory.registry, location);
@@ -670,7 +711,7 @@ export class CraftCommands {
         timeGameMinutes: plan.timeGameMinutes,
         qualities: status.qualities.map(({ quality, required, available }) => ({ quality, required, best: available })),
         skills: status.skills.map(({ skill, required, available }) => ({ skill, required, available })),
-        refusal: this.startReason(plan.spare) ?? (craft ? craft.admit(plan) : 'Missing craft action owner'),
+        refusal: never ?? this.startReason(plan.spare) ?? (craft ? craft.admit(plan) : 'Missing craft action owner'),
       },
     };
   }

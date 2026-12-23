@@ -28,6 +28,8 @@ import type { SiteAnchor, SiteService, WorkSite, WorkSiteProducer, WorkTarget } 
 /** A place on a build: an authored site, a fitted part's own placement, or a held job's target. */
 type Placement = ReadonlyView<VehicleWorkPlacement & { id: string }>;
 
+type FitTarget = Parameters<Session['crafting']['vehicleFitOptions']>[0];
+
 /**
  * What a vehicle's sites are read from. The build comes as a view with no write path, and whatever else its sites need
  * comes from these questions, so neither the inventory nor the vehicle store reaches the producer.
@@ -36,8 +38,8 @@ export interface VehicleSiteSource {
   readonly registry: Registry;
   readonly vehicle: (vehicleId: number) => VehicleView | undefined;
   readonly partName: (itemUid: number) => string;
-  /** The loose parts in reach that go on a mount. */
-  readonly spares: (mount: string) => readonly number[];
+  /** The command owner's fits for a vacant site, and the parts that nearly fit. */
+  readonly fits: Session['crafting']['vehicleFitOptions'];
   /** The command owner's judgement of one part service. */
   readonly service: (request: PartServiceRequest) => PartServiceOption | undefined;
   /** The job a vehicle holds. */
@@ -58,13 +60,13 @@ export interface VehicleSiteSource {
   readonly version: () => unknown;
 }
 
-type SiteSession = Pick<Session, 'inventory' | 'reach'> & {
-  crafting: Pick<Session['crafting'], 'previewPartService' | 'previewVehicleWork' | 'options'>;
+type SiteSession = Pick<Session, 'inventory'> & {
+  crafting: Pick<Session['crafting'], 'previewPartService' | 'previewVehicleWork' | 'vehicleFitOptions' | 'options'>;
 };
 
 /** The questions of `VehicleSiteSource` as a live session answers them. */
 export const vehicleSiteSource = (
-  { inventory, reach, crafting }: SiteSession,
+  { inventory, crafting }: SiteSession,
   {
     blockSize,
     pours,
@@ -74,7 +76,6 @@ export const vehicleSiteSource = (
   },
 ): VehicleSiteSource => {
   const { registry } = inventory;
-  const mountOf = (type: string) => registry.items.get(type)?.vehicle?.mount;
   /** A stand-in part, which only has a shape to take up. */
   const shaped = (type: string): Item => ({ uid: 0, type, condition: 1, count: 1 }) as Item;
   /** What gives an empty place its shape: the spare or part type named, else any part that goes on the mount. */
@@ -94,10 +95,7 @@ export const vehicleSiteSource = (
     registry,
     vehicle: (vehicleId) => inventory.vehicles.get(vehicleId),
     partName: (itemUid) => inventory.name(inventory.itemByUid(itemUid)!),
-    spares: (mount) =>
-      reach()
-        .entries.filter(({ item }) => mountOf(item.type) === mount)
-        .map(({ item }) => item.uid),
+    fits: (target) => crafting.vehicleFitOptions(target),
     service: (request) => crafting.previewPartService(request),
     job: (vehicleId) => crafting.previewVehicleWork(vehicleId),
     cancelRefusal: (workUid) => {
@@ -165,27 +163,25 @@ const anchorAt = (
   return box ? { anchor: { position: box.position, pickSize: box.size, socketArt: false } } : {};
 };
 
-/** A fit or a removal at a place, judged as the command would judge it. */
-const partService = (
-  { source, vehicleId }: Context,
-  placement: Placement,
-  { operation, itemUid }: { operation: 'remove' | 'fit'; itemUid: number },
-): SiteService => {
-  const target = {
-    kind: 'vehicle' as const,
-    vehicleId,
-    site: { id: placement.id, ...copyVehicleWorkPlacement(placement) },
-  };
-  const request: PartServiceRequest = operation === 'fit' ? { target, operation, itemUid } : { target, operation };
+const targetAt = ({ vehicleId }: Context, placement: Placement): FitTarget => ({
+  kind: 'vehicle',
+  vehicleId,
+  site: { id: placement.id, ...copyVehicleWorkPlacement(placement) },
+});
+
+/** A removal of the part at a place, judged as the command would judge it. */
+const removal = (context: Context, placement: Placement, itemUid: number): SiteService => {
+  const { source } = context;
+  const request: PartServiceRequest = { target: targetAt(context, placement), operation: 'remove' };
   const option = source.service(request);
   const { registry } = source;
   return {
     row: option
       ? partServiceRow(registry, option)
       : plainRow({
-          id: `part:${placement.id}:${operation}:${itemUid}`,
+          id: `part:${placement.id}:remove:${itemUid}`,
           itemName: source.partName(itemUid),
-          kind: operation === 'fit' ? 'fit_part' : 'remove_part',
+          kind: 'remove_part',
           reason: coreMessage(registry, 'gone'),
         }),
     start: { kind: 'craft.service-part', ...request },
@@ -255,10 +251,7 @@ const filledSite = (
   if (held) {
     services = heldServices(context);
   } else {
-    services = [
-      ...pourServices(context, itemUid),
-      ...(workable ? [partService(context, placement, { operation: 'remove', itemUid })] : []),
-    ];
+    services = [...pourServices(context, itemUid), ...(workable ? [removal(context, placement, itemUid)] : [])];
   }
   return {
     id: placement.id,
@@ -270,7 +263,7 @@ const filledSite = (
   };
 };
 
-/** An empty place that takes parts: a fit for each spare in reach, else one that says there is none. */
+/** An empty place that takes parts: what the command owner offers there, else one that says there is nothing. */
 const vacantSite = (
   context: Context,
   {
@@ -281,8 +274,15 @@ const vacantSite = (
   }: { placement: Placement; name: string; mount: string; timeGameMinutes: number },
 ): WorkSite => {
   const { source } = context;
-  const spares = source.spares(mount);
-  const services = spares.map((itemUid) => partService(context, placement, { operation: 'fit', itemUid }));
+  const target = targetAt(context, placement);
+  const { fits, nearMisses } = source.fits(target);
+  const services = [...fits, ...nearMisses].map(
+    (option): SiteService => ({
+      row: partServiceRow(source.registry, option),
+      start: { kind: 'craft.service-part', target, operation: 'fit', itemUid: option.itemUid! },
+    }),
+  );
+  const first = fits[0]?.itemUid;
   if (services.length === 0) {
     const { registry } = source;
     services.push({
@@ -299,7 +299,8 @@ const vacantSite = (
   return {
     id: placement.id,
     name,
-    ...anchorAt(context, placement, spares[0] === undefined ? { mount } : { itemUid: spares[0] }),
+    // A near miss has another part's shape, so it never marks the place.
+    ...anchorAt(context, placement, first === undefined ? { mount } : { itemUid: first }),
     services,
   };
 };
