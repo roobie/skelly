@@ -402,7 +402,7 @@ A seated player moves to another seat of the build that is empty and in reach, w
 (`packages/engine/src/game/playerSeat.ts`, `PlayerSeat.move`).
 
 While the build really moves, nobody gets out and the driver does not leave the wheel; a passenger still changes seats,
-so someone can always get back to the brake. Really moving means the occupied seat has travelled further than a small
+so one in reach of the driver's seat can get back to the brake. Really moving means the occupied seat has travelled further than a small
 distance in the last moment of simulated time. A build's own moving mark would not do, because it stays while a driver
 holds the brake at a standstill, nor would its speed, because a car trembling on its side or roof has speed and goes
 nowhere: a driver could be held in a stopped car for good. The distance is measured over the build's own past poses at

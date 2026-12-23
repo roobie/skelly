@@ -298,7 +298,7 @@ export class PlayerSeat {
   /**
    * Why the seated body cannot move from seat `from` of build `vehicleId`, which it must still occupy, to seat `to` of
    * the same build, or undefined when it can. Reach is its caller's to judge. Only the driver's seat is held while the
-   * build moves, so a passenger can always get back to the brake.
+   * build moves, so a passenger in reach of it can get back to the brake.
    */
   moveRefusal(vehicleId: number, from: string, to: string): MoveRefusal | undefined {
     const { seat } = this;
@@ -439,8 +439,8 @@ export class PlayerSeat {
   }
 
   /**
-   * The way a seated body gets out by: the driver's own while it can be used, otherwise the nearest other door of the
-   * cab that can. With none, the driver's own, whose reason the body is told.
+   * The way a seated body gets out by: the seat's own while it can be used, otherwise the nearest other door of the
+   * cab that can. With none, the seat's own, whose reason the body is told.
    */
   private wayOut(body: Body, seat: VehicleSeat, at: SeatPlace): WayOut {
     const own = this.tryWay(body, seat, at, seat.fittingId);
