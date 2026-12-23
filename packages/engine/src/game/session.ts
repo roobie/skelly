@@ -1375,13 +1375,13 @@ export const createSession = (options: SessionOptions) => {
       return;
     }
     const end = Math.min(sim.time + Math.min(dt, compression.limits.maxSimPerFrame), until ?? Number.POSITIVE_INFINITY);
-    while (end - sim.time > FRAME_SLACK_SIM_SECONDS && vehicleGroundPublished()) {
-      const due = sim.scheduler.nextTickEnd('vehicle-motion', compression.c);
-      const next = due - sim.time > FRAME_SLACK_SIM_SECONDS ? due : sim.time + 1 / PHYSICS_RATE;
-      const target = Math.min(end, next);
+    while (!sim.paused && end - sim.time > FRAME_SLACK_SIM_SECONDS && vehicleGroundPublished()) {
+      // A halt can leave a step due now: it runs alone, so that the one after it has its own ground check.
+      const due = Math.max(sim.scheduler.nextTickEnd('vehicle-motion', compression.c), sim.time);
+      const target = Math.min(end, due);
       rest.frame(target - sim.time, target);
-      // Paused, or halted by a death or an interruption, which drops the rest of a frame.
-      if (target - sim.time > FRAME_SLACK_SIM_SECONDS) {
+      // A death or an interruption drops the rest of a frame.
+      if (sim.halted) {
         return;
       }
     }

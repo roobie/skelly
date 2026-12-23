@@ -592,8 +592,15 @@ export class Simulation {
     this.checkInterruptions();
   }
 
+  /**
+   * Whether the last `frame` was stopped short, which drops the rest of its step. The time reached does not tell: a
+   * halt can fall on the step's last tick.
+   */
+  halted = false;
+
   /** Advances by an already-planned Sim-time step. Real-time conversion belongs to the outer frame driver. */
   frame(simDt: SimSeconds, until?: number): number {
+    this.halted = false;
     if (this.paused) {
       return 0;
     }
@@ -604,14 +611,13 @@ export class Simulation {
     const dt = until === undefined ? wanted : Math.min(wanted, Math.max(0, until - this.time));
     const wasDead = this.dead !== undefined;
     const hadAction = !wasDead && this.actions.job !== undefined;
-    const advanced = this.scheduler.advance(
-      dt,
-      c,
-      () =>
+    const advanced = this.scheduler.advance(dt, c, () => {
+      this.halted =
         (!wasDead && this.dead !== undefined) ||
         this.checkInterruptions() ||
-        (hadAction && this.actions.job === undefined),
-    );
+        (hadAction && this.actions.job === undefined);
+      return this.halted;
+    });
     this.actions.syncInterruption();
     return advanced;
   }
