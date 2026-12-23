@@ -4,7 +4,7 @@ import type { Vec3 } from '../core/coords.ts';
 import { hullOf, type Point2, reachesInto } from '../core/passageClearance.ts';
 import { type Body, bodyOverlapsTerrain, bodyOverlapsVehicles, vehicleBears } from '../core/physics.ts';
 import { type RayAt, raycast, type SolidAt } from '../core/raycast.ts';
-import type { VehicleInstances } from '../core/vehicleInstances.ts';
+import { underRemoval, type VehicleInstances } from '../core/vehicleInstances.ts';
 import { applyPose, type RigidPose } from '../core/vehiclePose.ts';
 import { buildFramePose, livePartBoxes } from '../core/vehicleProjection.ts';
 import { openingBlocked, openingStanding, type SeatRoute, seatRoute } from '../core/vehicleRoute.ts';
@@ -17,7 +17,7 @@ export type SitOutcome = 'seated' | 'noSeat' | 'alreadySeated' | EntryRefusal;
 /** Why a seated body did or did not get out. */
 export type LeaveOutcome = 'left' | 'noRoom' | 'stillMoving' | RouteRefusal;
 /** Why a seated body cannot move to another seat, reach aside. */
-export type MoveRefusal = 'noSeat' | 'alreadySeated' | 'stillMoving';
+export type MoveRefusal = 'noSeat' | 'alreadySeated' | 'stillMoving' | 'inWork';
 /** Why a seated body did or did not move to another seat. */
 export type MoveOutcome = 'moved' | MoveRefusal;
 /** Whether the door by a seat began to open or shut, the seat has none, or why it was refused. */
@@ -207,7 +207,9 @@ export class PlayerSeat {
     if (!seat) {
       return 'noSeat';
     }
-    return this.seatAt({ vehicleId, fittingId: seat.fittingId }, seat, body);
+    return underRemoval(this.options.vehicles.get(vehicleId), seat.fittingId)
+      ? 'inWork'
+      : this.seatAt({ vehicleId, fittingId: seat.fittingId }, seat, body);
   }
 
   /**
@@ -231,6 +233,9 @@ export class PlayerSeat {
    * acts on.
    */
   entryRefusal(vehicleId: number, fittingId: string, body: Body): EntryRefusal | 'noSeat' | undefined {
+    if (underRemoval(this.options.vehicles.get(vehicleId), fittingId)) {
+      return 'inWork';
+    }
     const route = this.routeTo({ vehicleId, fittingId });
     if (typeof route === 'string') {
       return route;
@@ -313,6 +318,9 @@ export class PlayerSeat {
     }
     if (!seatPlaceOf(registry, vehicle, to)) {
       return 'noSeat';
+    }
+    if (underRemoval(vehicle, to)) {
+      return 'inWork';
     }
     return this.driverSeat(vehicleId)?.fittingId === from && this.travelling(seat, at) ? 'stillMoving' : undefined;
   }
