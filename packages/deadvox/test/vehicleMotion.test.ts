@@ -14,15 +14,20 @@ import type { BodyPose } from '@skelly/engine/internal/core/vehiclePose.ts';
 import type { DriveKeys } from '@skelly/engine/internal/game/driverControls.ts';
 import { Inventory } from '@skelly/engine/inventory';
 import { decodeSave, type SaveSnapshot } from '@skelly/engine/save';
-import { createSession, IDLE } from '@skelly/engine/session';
+import { createSession, IDLE, SessionRestoreError } from '@skelly/engine/session';
 import { carModelOf, copyVehicleWorkPlacement, driverSeatOf } from '@skelly/engine/vehicles';
 import { BlockEntities, CHUNK, Chunk, makeScale, type Vec3, World } from '@skelly/engine/world';
 import { contentLookup } from '@skelly/presentation/ui';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { createRapierPort, type RapierPort, type RapierPortState } from '../src/vehicleMotion/rapierPort.ts';
+import { simulationTerrainSource } from '../src/vehicleMotion/terrainSource.ts';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
+import { api, GRAVITY } from './driveSpikeSupport.ts';
 import { fixtureTerrain } from './fixtures/terrain.ts';
 import { registry, SEAT_BUILDS } from './seatBuildFixtures.ts';
 import { encodeFixture, formatVersion } from './snapshotTestSupport.ts';
+import { sweepGroup } from './sweeps.ts';
+import { loadSolver } from './vehicleRapierSupport.ts';
 
 const scale = { ...makeScale(0.5), minCy: 0, maxCy: 1 };
 const { blockSize } = scale;
@@ -165,13 +170,28 @@ const fixture = ({
   restore,
   blueprint = SEAT_BUILDS.doored,
   content = registry,
+  solver = false,
+  onPort,
 }: {
   restore?: SaveSnapshot;
   blueprint?: string;
   content?: typeof registry;
+  /** The game's own physics in place of the scripted port. */
+  solver?: boolean;
+  /** Told the port before the session is made, which a session that refuses its save never returns. */
+  onPort?: (port: VehicleMotionPort) => void;
 } = {}) => {
   const scripted = scriptedPort();
   const world = floorWorld();
+  const port = solver
+    ? createRapierPort({
+        api,
+        registry: content,
+        source: simulationTerrainSource({ terrain: world, blocks: content.blocks, blockSize, minCy: 0 }),
+        gravity: GRAVITY,
+      })
+    : scripted.port;
+  onPort?.(port);
   const hands = {
     keys: NONE,
     /** Run on each player tick, before what it samples is read. */
@@ -196,7 +216,7 @@ const fixture = ({
       terrain: new CanonicalTerrain(world, fixtureTerrain({ scale })),
       source: { furnitureIn: () => [], lootPointsIn: () => [], supplySourcesIn: () => [], actorsIn: () => [] },
     },
-    vehicleMotion: { port: scripted.port, columnPublished: (cx, cz) => hands.published(cx, cz) },
+    vehicleMotion: { port, columnPublished: (cx, cz) => hands.published(cx, cz) },
     controls: {
       active: () => true,
       intent: () => IDLE,
@@ -217,7 +237,8 @@ const fixture = ({
   session.sim.paused = false;
   const { inventory } = session;
   const id = restore
-    ? restore.world.vehicleMotion!.vehicleId
+    ? // A parked build saves no motion, and the fixture registers only the one.
+      (restore.world.vehicleMotion?.vehicleId ?? [...inventory.vehicles.records][0]![0])
     : inventory.registerVehicle({ blueprint, placementKey: 'motion', origin: ORIGIN, facing: 'n' });
   const run = (seconds: number, eachStep?: () => void): void => {
     for (let step = 0; step < Math.round(seconds / STEP); step++) {
@@ -383,6 +404,29 @@ describe('a car never reads ground that is not there', () => {
 
     expect(drive((frame) => frame % 7 > 3)).toEqual(drive(() => true));
   });
+
+  // A replay has no ground check of its own: it plays back ground the recorded run had already waited for.
+  it('replays the same trace without asking for ground', () => {
+    const drive = (advance: 'frame' | 'frameReplay') => {
+      const f = fixture();
+      f.seat();
+      f.hold({ throttle: true });
+      let asked = 0;
+      f.hands.published = () => {
+        asked += 1;
+        return advance === 'frame';
+      };
+      while (f.steps.length < 90) {
+        f.session[advance](STEP);
+      }
+      return { asked, trace: f.steps.slice(0, 90).map(({ request, pose }) => ({ input: request.input, pose })) };
+    };
+    const live = drive('frame');
+    const replayed = drive('frameReplay');
+
+    expect(live.asked).toBeGreaterThan(0);
+    expect(replayed).toEqual({ asked: 0, trace: live.trace });
+  });
 });
 
 describe('when a car starts and when it rests', () => {
@@ -520,6 +564,34 @@ describe('a moving car does not change', () => {
     f.run(2);
     expect(f.moving()).toBe(false);
     expect(refusals()).not.toContain(stillMoving);
+  });
+
+  it('starts with a door still swinging as it does with the door shut, and the door swings on', async () => {
+    await loadSolver();
+    const drive = (swinging: boolean) => {
+      const f = fixture({ solver: true });
+      f.seat();
+      const door = openingOf(f.inventory, f.id)!;
+      const { vehicles } = f.inventory;
+      if (swinging) {
+        vehicles.swingOpen(registry, f.id, { fittingId: door.id, open: true }, f.session.sim.time);
+      }
+      f.hold({ throttle: true });
+      f.run(STEP * 2);
+      const stillSwinging = vehicles.swingingAt(f.id, door.id, f.session.sim.time);
+      f.run(2);
+      return {
+        stillSwinging,
+        settled: !vehicles.swingingAt(f.id, door.id, f.session.sim.time),
+        moving: f.moving(),
+        pose: f.carried().pose,
+      };
+    };
+    const shut = drive(false);
+    const swung = drive(true);
+
+    expect(swung).toMatchObject({ stillSwinging: true, settled: true, moving: true });
+    expect(swung.pose).toEqual(shut.pose);
   });
 
   it('refuses to compress time while it moves, and starts no car while time is compressed', () => {
@@ -794,5 +866,171 @@ describe('a save taken while a car moves', () => {
         expect(async () => fixture({ restore: await reload(snapshot) })).rejects.toThrow(DAMAGE_MESSAGES[index]),
       ),
     );
+  });
+});
+
+describe('a car on the game’s own physics', () => {
+  beforeAll(async () => void (await loadSolver()));
+
+  /** Where the point of the build that was parked at its origin now is, in metres. */
+  const standsAt = (f: ReturnType<typeof fixture>) => {
+    const { rotation: r, translation } = f.carried().pose;
+    const from = ORIGIN.map((cell) => cell * blockSize);
+    const axis = (row: number) =>
+      r[row * 3]! * from[0]! + r[row * 3 + 1]! * from[1]! + r[row * 3 + 2]! * from[2]! + translation[row]!;
+    return { x: axis(0), y: axis(1), z: axis(2) };
+  };
+
+  /** The cells the car itself blocks: solid to a body where the ground is not. */
+  const carCells = (f: ReturnType<typeof fixture>): Vec3[] => {
+    const cells: Vec3[] = [];
+    const { x, z } = standsAt(f);
+    const at = [Math.round(x / blockSize), Math.round(z / blockSize)] as const;
+    for (let cx = at[0] - 10; cx <= at[0] + 10; cx++) {
+      for (let cz = at[1] - 10; cz <= at[1] + 10; cz++) {
+        for (let cy = 1; cy < 8; cy++) {
+          if (f.session.physicalSolid(cx, cy, cz) && f.world.getBlock(cx, cy, cz) !== SOLID) {
+            cells.push([cx, cy, cz]);
+          }
+        }
+      }
+    }
+    return cells;
+  };
+  const kerbAt = (world: World, x: number): void => {
+    for (let z = ORIGIN[2] - 4; z <= ORIGIN[2] + 8; z++) {
+      world.setBlock(x, 1, z, SOLID);
+    }
+  };
+  /** Ahead of the car's nose, which this build's facing puts towards +x. */
+  const kerbX = ORIGIN[0] + 10;
+  /** Starts the engine, drives the car up to a kerb and lets it come to rest against it. */
+  const againstKerb = () => {
+    const f = fixture({ solver: true });
+    kerbAt(f.world, kerbX);
+    f.seat();
+    f.hold({ starter: true });
+    f.run(2);
+    f.hold({});
+    f.session.drive.press('drive.gear.1');
+    f.hold({ throttle: true });
+    f.run(1.5);
+    f.hold({});
+    f.run(8);
+    return f;
+  };
+
+  it('refuses a save whose solver state cannot be restored, keeping no world of it', async () => {
+    const f = fixture({ solver: true });
+    f.seat();
+    f.hold({ starter: true });
+    f.run(2);
+    f.hold({});
+    f.session.drive.press('drive.gear.1');
+    f.hold({ throttle: true });
+    f.run(1);
+    expect(f.moving()).toBe(true);
+    const snapshot = f.snapshot();
+    // A handle of nothing: the solver's handles number what it holds from the smallest float up.
+    const nothing = 100_000 * Number.MIN_VALUE;
+    const damage: ((state: RapierPortState) => Partial<RapierPortState>)[] = [
+      () => ({ solver: 'AAAA' }),
+      () => ({ body: nothing }),
+      ({ colliders }) => ({ colliders: colliders.map(() => nothing) }),
+      ({ terrain }) => ({ terrain: { ...terrain, voxels: nothing } }),
+      ({ terrain }) => ({
+        terrain: { ...terrain, pieces: terrain.pieces.map(({ box }) => ({ box, colliders: [nothing] })) },
+      }),
+    ];
+    const saved = await reload(snapshot);
+    const motion = saved.world.vehicleMotion!;
+    const state = motion.port as RapierPortState;
+    for (const change of damage) {
+      const damaged: SaveSnapshot = {
+        ...saved,
+        world: { ...saved.world, vehicleMotion: { ...motion, port: { ...state, ...change(state) } } },
+      };
+      let port: RapierPort | undefined;
+      expect(() =>
+        fixture({
+          solver: true,
+          restore: damaged,
+          onPort: (made) => {
+            port = made as RapierPort;
+          },
+        }),
+      ).toThrow(SessionRestoreError);
+      expect(port!.world()).toBeUndefined();
+    }
+  });
+
+  it('turns solid with a tyre against a low kerb, before and after a save', async () => {
+    const f = againstKerb();
+    expect(f.moving()).toBe(false);
+    const cells = carCells(f);
+    // The car's nose is at the kerb, not short of it or past it.
+    const nose = Math.max(...cells.map(([x]) => x));
+    expect(nose).toBeGreaterThanOrEqual(kerbX - 1);
+    expect(nose).toBeLessThanOrEqual(kerbX);
+
+    const loaded = fixture({ solver: true, restore: await reload(f.snapshot()) });
+    kerbAt(loaded.world, kerbX);
+    loaded.run(STEP);
+
+    expect(loaded.moving()).toBe(false);
+    expect(carCells(loaded)).toEqual(cells);
+  });
+
+  it('starts again from where the solver parked it', () => {
+    const f = againstKerb();
+    const parked = standsAt(f);
+
+    f.seat();
+    f.hold({ brake: true });
+    f.run(STEP * 2);
+
+    expect(f.moving()).toBe(true);
+    const position = standsAt(f);
+    expect(Math.hypot(position.x - parked.x, position.y - parked.y, position.z - parked.z)).toBeLessThan(0.02);
+  });
+
+  /** Starts the seated car from rest, drives it a short way and brakes it, then answers where it started from. */
+  const driveAndStop = (f: ReturnType<typeof fixture>): number => {
+    // Holding the starter on a running engine would stop it.
+    if (!f.inventory.vehicles.driven(f.id)?.powertrain?.running) {
+      f.hold({ starter: true });
+      f.run(2);
+    }
+    f.hold({});
+    f.session.drive.press('drive.gear.1');
+    // A build never yet moved carries no pose, and stands at its placement.
+    const from = f.carried()?.pose ? standsAt(f).x : ORIGIN[0] * blockSize;
+    f.hold({ throttle: true });
+    f.run(1.5);
+    f.hold({ brake: true });
+    f.run(5);
+    f.hold({});
+    f.run(8);
+    return from;
+  };
+
+  sweepGroup('every build a driver can sit in', () => {
+    it('starts again from where the solver parked it, and parks again', () => {
+      let drivenTwice = 0;
+      for (const blueprint of registry.vehicleBlueprints.keys()) {
+        const f = fixture({ blueprint, solver: true });
+        if (f.session.seat.sit(f.id) !== 'seated') {
+          continue;
+        }
+        f.run(STEP * 2);
+        for (const drive of ['first', 'second']) {
+          const from = driveAndStop(f);
+          expect(f.moving(), `${blueprint}, ${drive} drive`).toBe(false);
+          expect(standsAt(f).x, `${blueprint}, ${drive} drive`).toBeGreaterThan(from + 1);
+        }
+        drivenTwice += 1;
+      }
+      expect(drivenTwice).toBeGreaterThan(0);
+    });
   });
 });

@@ -574,6 +574,8 @@ export interface SessionControls {
   intent: () => MoveIntent;
   /** Recording and replay meet at the fixed player-tick boundary, never at a DOM timestamp. */
   sampleAtPlayerTick?: (tick: number, live: PlayerInputSample, time: number, compression: number) => PlayerInputSample;
+  /** The driving keys held, which a player at a wheel drives by. */
+  drive?: () => DriveKeys | undefined;
   /** Clears edge-triggered intents after the player tick samples them. */
   consumeDominantUse?: () => void;
   consumeOffUse?: () => void;
@@ -604,6 +606,11 @@ export interface SessionControls {
   /** R held: descend while in noclip. */
   descending: () => boolean;
 }
+
+const heldDrive = (controls: SessionControls): { drive?: DriveKeys } => {
+  const drive = controls.drive?.();
+  return drive ? { drive } : {};
+};
 
 /** Sound output. Positions are in blocks; the game converts to metres for playback. */
 export interface SessionAudio {
@@ -1019,6 +1026,9 @@ export class SessionRestoreError extends Error {
   override name = 'SessionRestoreError';
 }
 
+const restoreRefused = (error: unknown): SessionRestoreError =>
+  new SessionRestoreError(error instanceof Error ? error.message : String(error), { cause: error });
+
 const restoreInventory = (
   restored: Readonly<SaveSnapshot>,
   { registry, entities }: SessionOptions,
@@ -1036,7 +1046,17 @@ const restoreInventory = (
     assertLivePartReferences(restored, inventory.vehicles);
     return inventory;
   } catch (error) {
-    throw new SessionRestoreError(error instanceof Error ? error.message : String(error), { cause: error });
+    throw restoreRefused(error);
+  }
+};
+
+/** A moving build the physics cannot take up again refuses its save, and holds nothing of the solver's. */
+const resumeVehicleMotion = (...args: ConstructorParameters<typeof VehicleMotion>): VehicleMotion => {
+  try {
+    return new VehicleMotion(...args);
+  } catch (error) {
+    args[0].port?.release();
+    throw restoreRefused(error);
   }
 };
 
@@ -1347,7 +1367,7 @@ export const createSession = (options: SessionOptions) => {
     },
     restoredPlayer?.seat,
   );
-  const vehicleMotion = new VehicleMotion(
+  const vehicleMotion = resumeVehicleMotion(
     {
       registry,
       vehicles: inventory.vehicles,
@@ -1361,9 +1381,7 @@ export const createSession = (options: SessionOptions) => {
       compressed: () => compression.active || compression.c > 1,
       cellsOf: (vehicleId) => vehicleOccupancy.cellsOf(vehicleId),
       vacated: (cells) => {
-        for (const cell of cells) {
-          world.support.lost(registry, [...cell], s);
-        }
+        world.support.lostTogether(registry, cells, s);
         releaseRestingOn(furnitureMover(), cells);
       },
     },
@@ -3566,6 +3584,7 @@ export const createSession = (options: SessionOptions) => {
       walking: controls.walking(),
       descending: controls.descending(),
       worldReady: options.ready(body.pos[0], body.pos[2]),
+      ...heldDrive(controls),
     };
     const tick = playerTick;
     playerTick += 1;

@@ -770,7 +770,11 @@ export interface PlayPage {
 const restoredDeathCheckpoint = (snapshot: Readonly<SaveSnapshot> | undefined): Readonly<SaveSnapshot> | undefined =>
   snapshot?.character.simulation.dead ? snapshot : undefined;
 
+/** The physics that drives a run's vehicles, as the product makes it for an engine; its binary is loaded already. */
+export type VehiclePhysics = (engine: Engine) => NonNullable<Parameters<typeof createSession>[0]['vehicleMotion']>;
+
 export interface StartPlayOptions {
+  readonly vehiclePhysics: VehiclePhysics;
   readonly assets: PresentationAssets;
   readonly page: PlayPage;
   /** The page's keyboard, which play drives and whose keys its hints show. */
@@ -1342,6 +1346,7 @@ const startPlayWith = (
   });
   const session = createSession({
     registry,
+    vehicleMotion: options.vehiclePhysics(engine),
     actorFigureFiles,
     aroundActorTick: framePhases.actorTick,
     ...(options.restore
@@ -1383,7 +1388,10 @@ const startPlayWith = (
     ...(options.restore ? { restore: options.restore } : {}),
     ready: (x, z) => engine.simulationWorld.ready(x, z),
     actorReady: (x, z) => engine.simulationWorld.ready(x, z),
-    controls: debugGunPose.guard(silenceAvatar(spectator.guard(router.controls), cameraDetached)),
+    // The game samples no driving keys until the player has them; a debug drive hands its own over.
+    controls: Object.assign(debugGunPose.guard(silenceAvatar(spectator.guard(router.controls), cameraDetached)), {
+      drive: () => debugTools?.driveKeys,
+    }),
     // The session works in blocks; playback is in metres.
     audio: {
       play: playSessionSound,
@@ -2121,6 +2129,7 @@ const startPlayWith = (
     actors: () => actorSystem,
     actorRenderer: actorMeshes,
     seat: session.seat,
+    drive: session.drive,
     vehicleMeshes: view.vehicles,
     vehicleAudio: {
       feed: (feeds) => {

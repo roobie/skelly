@@ -14,6 +14,7 @@ read_if:
   - you park a vehicle in a layout, change the ground a parked vehicle stands on or park one with parts open
   - you change how a vehicle's stowed kit is drawn, where it sits in its slot, what it blocks or how it is picked
   - you change how the player gets in, rides in or gets out of a vehicle
+  - you change the physics of a moving vehicle, or the terrain colliders under it
 ---
 
 # Content vehicles
@@ -468,11 +469,35 @@ test can script what the car does (`packages/engine/src/core/vehicleMotionPort.t
   then slows the game rather than changing where the car goes (`packages/engine/src/game/session.ts`,
   `advanceOnPublishedGround`).
 - **It does not change.** Its doors, parts and slotted kit are its shape and its weight, so changing them waits for rest,
-  and so does pouring, taking or using up anything in that kit. The world around it may change, and what it held up as it stood falls when it leaves.
+  and so does pouring, taking or using up anything in that kit. A light burning liquid fuel in a slot is the exception
+  and goes on using it, which is accepted because a start reads the shape and weight once, and the fuel one drive burns
+  weighs too little to change how the car goes. The world around it may change, and what it held up as it stood falls
+  when it leaves.
 - **It always parks.** A dead driver's car gets a bounded time to come to rest, then parks, falling back to the last pose
   something held it up, so no save carries an endless fall and a new character's arrival is not put off for good. A
   living driver has no limit (`packages/engine/src/game/vehicleMotion.ts`, `DEAD_DRIVER_SIM_SECONDS`).
 - **Time is not compressed**, and no car starts while it is: a long step would drive the car with nobody at the wheel.
+
+### The game's vehicle physics
+
+The game's port solves a moving car as one body over the ground around it
+(`packages/deadvox/src/vehicleMotion/rapierPort.ts`, `createRapierPort`). Furniture, doors and parked cars are no
+obstacles to it: a car passes through them. Only a debug start reaches it
+(`packages/deadvox/src/debug/gameDrive.ts`, `createGameDrive`).
+
+- **Two solver units.** The solver scales by one length unit both how hard it pushes a car out of what it overlaps and
+  how fast any body may move. A unit small enough to ease a car gently out of a wall caps speed below the fastest
+  builds, and one large enough for them shoves an overlapped car. The two never matter at once, so the port picks the
+  unit before every step from the body's speed (`packages/deadvox/src/vehicleMotion/rapierPort.ts`, `SOLVER_UNITS`).
+  On open flat ground the game handles as the drive spike does. It parts from the spike where a body meets the ground:
+  the smaller unit settles a contact a little differently, and the port's envelopes and the spike's boxes do not touch
+  the same edges.
+- **Each piece of ground has one mesh for its slopes.** A save holds the solver's state, every collider in it whole. A
+  solid hull for each slope triangle made up nearly all of a moving car's save and stalled the game at each autosave
+  (`packages/deadvox/src/vehicleMotion/terrainSurfaces.ts`, `pieceColliders`). The mesh is the slope's surface with
+  nothing solid behind it, so a body thrown at a slope can dip into it before it is pushed out, and a heavy one can
+  come to rest slightly sunk; the ground's voxel cells under it stop anything going further. Without the solver's
+  internal-edge fix a body would catch on the edges between triangles.
 
 ### Opening parts
 
