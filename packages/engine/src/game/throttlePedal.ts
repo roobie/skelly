@@ -1,6 +1,6 @@
 import { approach } from '../core/actorMotion.ts';
+import { PHYSICS_RATE } from '../core/time.ts';
 import type { ThrottlePedalState } from '../core/vehicleDriveInput.ts';
-import { PHYSICS_RATE } from './session.ts';
 
 /** One physics step, which the pedal's and the wheel's ramps are counted in so they do not depend on frame rate. */
 export const STEP_SECONDS = 1 / PHYSICS_RATE;

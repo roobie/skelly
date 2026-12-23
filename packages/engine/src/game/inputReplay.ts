@@ -1,4 +1,3 @@
-import type { DriveKeys } from './driverControls.ts';
 import { canonicalJsonBytes, isPlainRecord, SHA256_HEX } from '../core/canonicalJson.ts';
 import { SKIP_COMPRESSION } from '../core/compression.ts';
 import { debugSpawnActorType, INPUT_ACTIONS, type InputContext, POINTER_ACTIONS } from '../core/inputActions.ts';
@@ -10,10 +9,11 @@ import {
   type SaveWorldOptions,
 } from '../core/saveFormat.ts';
 import type { SaveSnapshot } from '../core/saveState.ts';
+import { PHYSICS_RATE } from '../core/time.ts';
+import type { DriveKeys } from './driverControls.ts';
 import type { MoveIntent } from './player.ts';
 import { QUICKBAR_SLOTS } from './quickbar.ts';
 import { isReplayActionPayload, REPLAY_PAYLOAD_KINDS, type ReplayActionPayload } from './replayCommands.ts';
-import { PHYSICS_RATE } from './session.ts';
 
 // Recordings from older schemas don't resolve identically.
 export const INPUT_REPLAY_SCHEMA_VERSION = 28;
@@ -342,7 +342,11 @@ export const sampleFromReplayFrame = (frame: ReplayFrame): ReplayControlSample =
     headPitch: frame[7],
     freeLooking: Boolean(flags & FRAME_FLAGS.freeLooking),
     ...(DRIVE_FLAGS.some(([, flag]) => flags & flag)
-      ? { drive: Object.fromEntries(DRIVE_FLAGS.map(([key, flag]) => [key, Boolean(flags & flag)])) as unknown as DriveKeys }
+      ? {
+          drive: Object.fromEntries(
+            DRIVE_FLAGS.map(([key, flag]) => [key, Boolean(flags & flag)]),
+          ) as unknown as DriveKeys,
+        }
       : {}),
   };
 };

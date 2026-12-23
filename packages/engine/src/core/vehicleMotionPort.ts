@@ -48,22 +48,22 @@ export interface VehicleMotionPort {
   /** Names the model, so a save is continued only by the model that took it. */
   readonly contactModel: string;
   /** Builds the body at rest at `pose`. */
-  activate(build: MovingBuild, pose: BodyPose): void;
+  readonly activate: (build: MovingBuild, pose: BodyPose) => void;
   /** Moves the active build by one physics step. */
-  step(request: MotionStepRequest): MotionStep;
+  readonly step: (request: MotionStepRequest) => MotionStep;
   /** How fast each wheel of the active build turns, indexed like its car model's, which a shift is judged by. */
-  wheelSpeeds(): readonly number[];
+  readonly wheelSpeeds: () => readonly number[];
   /** Everything the active build needs to continue exactly, as plain JSON. */
-  snapshot(): unknown;
+  readonly snapshot: () => unknown;
   /** Puts back what `snapshot` gave, after `activate`; throws on a state it cannot read. */
-  restore(state: unknown): void;
+  readonly restore: (state: unknown) => void;
   /**
    * The columns, by chunk column, that the next step of a build at `pose` may read. It is also asked of a build not yet
    * activated, at its parked pose.
    */
-  groundNeeded(pose: BodyPose, velocity: Velocity): readonly (readonly [number, number])[];
+  readonly groundNeeded: (pose: BodyPose, velocity: Velocity) => readonly (readonly [number, number])[];
   /** Drops the active build. */
-  release(): void;
+  readonly release: () => void;
 }
 
 /** What a save holds of the one build that is moving, besides what the build itself carries. */

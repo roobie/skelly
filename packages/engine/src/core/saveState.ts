@@ -1,7 +1,6 @@
 // Step 1's in-memory boundary: immutable plain data rooted at a world, with its
 // one bound character nested underneath. Storage/version identity arrive later.
 
-import type { VehicleMotionState } from './vehicleMotionPort.ts';
 import type { VocalNoise } from './actorSense.ts';
 import type { ActorSpawner } from './actorSpawns.ts';
 import type { ActorSystem, ActorSystemState } from './actorSystem.ts';
@@ -29,6 +28,7 @@ import { freezeSnapshot } from './snapshotData.ts';
 import type { SoundPickerState } from './soundPicker.ts';
 import type { SavedSupport } from './structureSupport.ts';
 import type { SavedVehiclesState, VehicleInstances } from './vehicleInstances.ts';
+import type { VehicleMotionState } from './vehicleMotionPort.ts';
 import type { SavedColumn } from './world.ts';
 
 export interface SaveSnapshot {

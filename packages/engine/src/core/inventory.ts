@@ -2208,7 +2208,7 @@ export class Inventory {
     if (!(this.reachable(source) && (this.reachable(destination) || this.dropLanding(target)))) {
       return coreRefusal(this.registry, 'tooFar');
     }
-    const access = this.movingKitRefusal(from, target) ?? this.accessRefusal(source, destination);
+    const access = this.moveAccessRefusal(from, target);
     if (access) {
       return refuse(access);
     }
@@ -3307,6 +3307,11 @@ export class Inventory {
       }
     }
     return into;
+  }
+
+  /** Why the move's ends can't be reached into, or a moving build's slot holds what is in it. */
+  private moveAccessRefusal(from: Location, target: Target): string | undefined {
+    return this.movingKitRefusal(from, target) ?? this.accessRefusal(this.placeOf(from), this.targetPlace(target));
   }
 
   private slottedRefusal(owner: Item, pocket: number): string | undefined {

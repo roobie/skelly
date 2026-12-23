@@ -2,14 +2,21 @@
  * The one owner of where a moving build is. A build at rest is a saved pose; a moving one is a body in the port's solver
  * that blocks no cells, and the owner carries the build by it each physics step.
  */
-import type { Body } from '../core/physics.ts';
+
 import type { Registry } from '../core/content.ts';
 import type { Vec3 } from '../core/coords.ts';
+import type { Body } from '../core/physics.ts';
 import { type CarModel, carModelOf, parkedPlacementOf } from '../core/vehicleCarModel.ts';
 import { type DriveInput, IDLE_INPUT } from '../core/vehicleDriveInput.ts';
 import { Powertrain, type PowertrainState } from '../core/vehicleDriveline.ts';
 import type { VehicleInstances } from '../core/vehicleInstances.ts';
-import type { DriverState, MovingBuild, Velocity, VehicleMotionPort, VehicleMotionState } from '../core/vehicleMotionPort.ts';
+import type {
+  DriverState,
+  MovingBuild,
+  VehicleMotionPort,
+  VehicleMotionState,
+  Velocity,
+} from '../core/vehicleMotionPort.ts';
 import { type BodyPose, bodyPoseOf, carriedPose, IDENTITY_POSE } from '../core/vehiclePose.ts';
 import { asksToStart, atRest, type RestState, restStep } from '../core/vehicleRest.ts';
 import { passCommands, steersByTracks } from '../core/vehicleWheelDrive.ts';
@@ -56,7 +63,10 @@ export class VehicleMotion {
   private pending: DriveInput | undefined;
   private moving: Moving | undefined;
 
-  constructor(options: VehicleMotionOptions, saved: { motion?: VehicleMotionState; driver?: DriverState } = {}) {
+  constructor(
+    options: VehicleMotionOptions,
+    saved: { motion?: VehicleMotionState | undefined; driver?: DriverState | undefined } = {},
+  ) {
     this.options = options;
     const { motion, driver } = saved;
     this.controls = new DriveControls(driver?.controls);
@@ -100,7 +110,7 @@ export class VehicleMotion {
       // A build something else is moving, as the debug drive does, is left to it.
       this.stand(at, sampled);
     }
-    const occupied = seat.occupied;
+    const { occupied } = seat;
     if (!occupied) {
       return;
     }

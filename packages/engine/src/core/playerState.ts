@@ -1,7 +1,7 @@
-import type { DriverState } from './vehicleMotionPort.ts';
 import type { LadderHoldState } from './ladders.ts';
 import type { Body } from './physics.ts';
 import type { PlayerStance } from './playerStance.ts';
+import type { DriverState } from './vehicleMotionPort.ts';
 import type { VehicleSeat } from './vehicleSeat.ts';
 
 export interface StanceTransitionState {

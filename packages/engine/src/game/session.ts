@@ -4,9 +4,6 @@
 // captures is what the game runs. Sounds, notices and debug tools reach in through
 // callbacks; nothing here draws or listens.
 
-import { releaseRestingOn } from '../core/terrainStrike.ts';
-import type { DriveKeys } from './driverControls.ts';
-import { VehicleMotion } from './vehicleMotion.ts';
 import type { StartDef } from '../content.ts';
 import { actionText, fillText } from '../core/actionText.ts';
 import { type ActorFigureFiles, actorFigure } from '../core/actorFigureFiles.ts';
@@ -232,10 +229,16 @@ import type { SoundId } from '../core/soundEvents.ts';
 import { type SoundEmission, type SoundEmissionMeta, SoundPicker } from '../core/soundPicker.ts';
 import { applyPersonalStartState, applyStartState } from '../core/startState.ts';
 import { type Placement, placedPieces } from '../core/templates.ts';
-import { cascadeSupport, type StrikeOrigin, strikeTerrain, type TerrainStrikeResult } from '../core/terrainStrike.ts';
-import { gameSecondsOver, simSeconds, simTimestamp } from '../core/time.ts';
-import type { VehicleMotionPort } from '../core/vehicleMotionPort.ts';
+import {
+  cascadeSupport,
+  releaseRestingOn,
+  type StrikeOrigin,
+  strikeTerrain,
+  type TerrainStrikeResult,
+} from '../core/terrainStrike.ts';
+import { gameSecondsOver, PHYSICS_RATE, simSeconds, simTimestamp } from '../core/time.ts';
 import { assertSavedVehicleState, type VehicleWorkTarget } from '../core/vehicleInstances.ts';
+import type { VehicleMotionPort } from '../core/vehicleMotionPort.ts';
 import { VehicleOccupancy } from '../core/vehicleOccupancy.ts';
 import { vehicleOpeningPlan } from '../core/vehicleOpening.ts';
 import { VehicleParts } from '../core/vehicleParts.ts';
@@ -272,6 +275,7 @@ import {
   queueDownedSearch,
   registerDownedBodyAction,
 } from './downedBody.ts';
+import type { DriveKeys } from './driverControls.ts';
 import { createFacePlacement, createPlacedPin } from './facePlacement.ts';
 import { FirearmAttachmentHandling, isAttachmentWorkAction } from './firearmAttachmentHandling.ts';
 import {
@@ -309,6 +313,7 @@ import { StanceController } from './stance.ts';
 import { Survival } from './survival.ts';
 import { ThrowCharge } from './throwCharge.ts';
 import { UNPACK_ACTION, Unpacking } from './unpacking.ts';
+import { VehicleMotion } from './vehicleMotion.ts';
 import {
   judgeVehiclePart,
   partOperating,
@@ -321,7 +326,6 @@ import { registerWindowAction } from './windowAction.ts';
 
 /** Absorbs the rounding of step times when an advance is cut at them. */
 const FRAME_SLACK_SIM_SECONDS = 1e-9;
-export const PHYSICS_RATE = 60;
 export const HANDLING_RATE = 20;
 const sessionFirearmsTuning = (
   mechanics: FirearmMechanics,
@@ -1356,10 +1360,7 @@ export const createSession = (options: SessionOptions) => {
         releaseRestingOn(furnitureMover(), cells);
       },
     },
-    {
-      ...(restored?.world.vehicleMotion && { motion: restored.world.vehicleMotion }),
-      ...(restoredPlayer?.driver && { driver: restoredPlayer.driver }),
-    },
+    { motion: restored?.world.vehicleMotion, driver: restoredPlayer?.driver },
   );
   /** Whether the columns the next step of a vehicle may read have all been published. */
   const vehicleGroundPublished = (): boolean =>
