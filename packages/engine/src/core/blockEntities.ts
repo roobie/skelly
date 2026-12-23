@@ -1830,13 +1830,8 @@ export class BlockEntities {
     return entity !== undefined && !entity.window && this.blocks(entity);
   }
 
-  /** Bars and wire hide nothing, until boards close them. */
-  private seenThrough(entity: BlockEntity): boolean {
-    return this.defOf(entity).seeThrough === true && !this.boardedUp(entity);
-  }
-
   private stopsSight(entity: BlockEntity | undefined): boolean {
-    return this.nonWindowBlocks(entity) && !this.seenThrough(entity!);
+    return this.nonWindowBlocks(entity) && !this.defOf(entity!).seeThrough;
   }
 
   obstructs(x: number, y: number, z: number, _channel: 'sight' | 'light'): boolean {
@@ -1878,7 +1873,7 @@ export class BlockEntities {
   }
 
   lightBlockingBoxes(entity: BlockEntity): readonly BlockingBox[] {
-    if (this.seenThrough(entity)) {
+    if (this.defOf(entity).seeThrough) {
       return [];
     }
     if (!entity.window) {
