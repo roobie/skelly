@@ -91,13 +91,13 @@ describe('static reachability', () => {
     const [template, piece] = [...baseline.templates.values()]
       .flatMap((candidate) =>
         Object.values(candidate.palette).flatMap((entry) =>
-          typeof entry === 'object' && 'furniture' in entry ? [[candidate, entry.furniture] as const] : [],
+          typeof entry === 'object' && 'furniture' in entry ? [[candidate, entry.furniture!] as const] : [],
         ),
       )
       .at(0)!;
     registry.furniture.set(piece, {
       ...baseline.furniture.get(piece)!,
-      vehicle: { blueprint: blueprint.id, removed: [] },
+      vehicle: { blueprint: blueprint.id, removed: [], solidFill: 1 },
     });
     const scenario = [...baseline.scenarios.values()].find((candidate) => candidate.kind === 'composedSite')!;
     const [kept, gone] = blueprint.fittings.filter(
