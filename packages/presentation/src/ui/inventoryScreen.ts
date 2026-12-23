@@ -331,7 +331,7 @@ interface DetailsViewModel {
   readonly options: readonly OptionViewModel[];
   /** A fitted vehicle part moves only by its service work, so its details offer only its pours. */
   readonly pourOptions?: readonly PourOptionViewModel[];
-  /** A fitted part's stowed kit. */
+  /** The stowed kit in reach of a fitted part: none of a part shut away. */
   readonly holds?: readonly { readonly uid: number; readonly name: string }[];
   readonly attachmentSlots?: readonly AttachmentSlotViewModel[];
   readonly consumable?: ConsumableSlotViewModel;
@@ -2407,8 +2407,10 @@ export class InventoryScreen {
       ...(this.inv.locate(item)?.kind === 'vehicle'
         ? {
             pourOptions: this.pourOptions(item),
-            holds: (item.pockets ?? [])
-              .flat()
+            holds: this.hooks
+              .reach()
+              .vehicleContainers.filter(({ item: container }) => container === item)
+              .flatMap(({ item: container }) => container.pockets!.flat())
               .map(({ item: kit }) => ({ uid: kit.uid, name: workName(this.inv.registry, kit) })),
           }
         : {}),

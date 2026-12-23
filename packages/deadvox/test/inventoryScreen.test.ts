@@ -2106,21 +2106,26 @@ describe('inventory screen Lit rendering', () => {
     expect(sent).toContainEqual(payload);
   });
 
-  it('opens the details of the kit a fitted part holds from that part', () => {
+  it('lists the kit a fitted part holds only once nothing shuts it away, and opens its details', () => {
     const t = setup();
+    const [blueprint, locker] = [...t.inv.registry.vehicleBlueprints.values()].flatMap((candidate) =>
+      candidate.fittings.filter(({ stowed, behind }) => stowed && behind).map((def) => [candidate, def] as const),
+    )[0]!;
     const vehicleId = t.inv.registerVehicle({
-      blueprint: 'classic_4x4',
+      blueprint: blueprint.id,
       placementKey: 'fixture.screen',
       origin: [0, 0, 0],
       facing: 'n',
     });
-    const holder = t.inv.vehicles
-      .get(vehicleId)!
-      .fittings.find(({ item }) => item.pockets?.some((pocket) => pocket.length > 0))!.item;
+    const holder = t.inv.vehicles.get(vehicleId)!.fittings.find(({ id }) => id === locker.id)!.item;
     const kit = holder.pockets!.flat()[0]!.item;
+    const link = () => t.root.querySelector<HTMLButtonElement>(`.inv-details [data-holds="${kit.uid}"]`);
     t.screen.showDetails(holder.uid);
     t.screen.update();
-    t.root.querySelector<HTMLButtonElement>(`.inv-details [data-holds="${kit.uid}"]`)!.click();
+    expect(link()).toBeNull();
+    t.inv.vehicles.setOpen(t.inv.registry, vehicleId, locker.behind!, true);
+    t.screen.update();
+    link()!.click();
     expect(t.screen.selected).toBe(kit);
   });
 
