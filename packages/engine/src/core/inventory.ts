@@ -11,7 +11,7 @@ import { DEFAULT_HANDED_CHARACTER, dominantSide, type HandedCharacter, offSide }
 import { compareCodeUnits } from './codeUnitOrder.ts';
 import type { ItemDef, RecipeDef, Registry } from './content.ts';
 import type { Vec3 } from './coords.ts';
-import { type CoreMessageKey, coreLabel, coreMessage, coreRefusal, RefusalError } from './coreText.ts';
+import { type CoreMessageKey, coreLabel, coreMessage, coreRefusal, type Refusal, RefusalError } from './coreText.ts';
 import type { WorkPlan } from './crafting.ts';
 import {
   authoredBodyPos,
@@ -647,6 +647,8 @@ export class Inventory {
   cellRepair: CellRepair | undefined;
   buried: () => boolean = () => false;
   worldPlacement: WorldPlacement | undefined;
+  /** Why a powered workstation can't serve a job now, asked live; the game binds it to its power. */
+  machineRefusal: (entity: BlockEntity) => Refusal | undefined = () => undefined;
   /** The world's say over clearing a rubble cell; the game binds it to its world, so cell work refuses without it. */
   rubble: RubbleClearing | undefined;
   burial: import('./rubble.ts').Rubble | undefined;

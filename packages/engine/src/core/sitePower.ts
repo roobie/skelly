@@ -7,7 +7,7 @@ import { ColumnIndex, envelopeColumns } from './columnIndex.ts';
 import { batteryCharge } from './consumable.ts';
 import type { Registry } from './content.ts';
 import { toChunk, type Vec3 } from './coords.ts';
-import { coreMessage } from './coreText.ts';
+import { coreMessage, coreRefusal, type Refusal } from './coreText.ts';
 import type { DayCycle } from './dayPhase.ts';
 import type { FurniturePart } from './furniturePick.ts';
 import { requirementFailures } from './housing.ts';
@@ -16,7 +16,7 @@ import { type ConditionBand, conditionBand, type Item } from './items.ts';
 import type { LiquidEnd } from './liquids.ts';
 import { isMachine, MachineWork } from './machineWork.ts';
 import { type Rotation, rotatedPoint, rotatedSize, rotationOf } from './orientation.ts';
-import { combinedWork, type PowerDeviceState, type PowerLink, PowerNetwork, type PowerState } from './power.ts';
+import { type PowerDeviceState, type PowerLink, PowerNetwork, type PowerState } from './power.ts';
 import { exactUnits, POWER_UNITS, type PowerDeviceDef } from './powerContent.ts';
 import { CHARGER_START_PART, facePoint, POWER_SWITCH_PART } from './powerInstruments.ts';
 import { reachTuning } from './reach.ts';
@@ -279,6 +279,13 @@ const chainGrid = (grid: readonly Wired[], wires: PowerLink[]): void => {
  */
 export type ConsumerSupply = 'powered' | 'off' | 'unwired' | 'idle' | 'overloaded' | 'noSupply';
 
+const MACHINE_REFUSALS = {
+  off: 'machineOff',
+  unwired: 'machineNotWired',
+  noSupply: 'machineNoPower',
+  overloaded: 'machineOverloaded',
+} as const;
+
 export interface PowerControl {
   readonly id: string;
   /** The player's switch intent, kept apart from whether power arrives, except that a dry generator goes off. */
@@ -406,7 +413,7 @@ export class SitePower {
       available: (id: string) => this.available(id),
     };
     this.chargers = inventory
-      ? new BatteryChargers(inventory, environment, state, endpoints, (own) => combinedWork(own, this.machines))
+      ? new BatteryChargers(inventory, { ...environment, otherWork: this.machines }, state, endpoints)
       : undefined;
     this.network = this.chargers?.network ?? new PowerNetwork(environment, state, this.machines);
     // Service follows from the wiring, so it is balanced as soon as the wiring is built, before the first tick.
@@ -823,6 +830,15 @@ export class SitePower {
       return { id, enabled, supply: this.supply(id, enabled) };
     }
     return this.network.isDry(id) ? { id, enabled, refusal: coreMessage(this.registry, 'noFuel') } : { id, enabled };
+  }
+
+  /** A machine counts as a station only switched on, wired, and served now or able to be if it asked. */
+  machineRefusal(entity: BlockEntity): Refusal | undefined {
+    if (!isMachine(this.registry.furniture.get(entity.type)!)) {
+      return undefined;
+    }
+    const supply = this.control(entity)?.supply ?? 'unwired';
+    return supply === 'powered' || supply === 'idle' ? undefined : coreRefusal(this.registry, MACHINE_REFUSALS[supply]);
   }
 
   private supply(id: string, enabled: boolean): ConsumerSupply {

@@ -962,6 +962,7 @@ const createSessionPower = (
     tick: (_dt, time) => power.advance(simTimestamp(time)),
   });
   inventory.entities.aroundPartsChange = (entity, change) => power.aroundChange(simTimestamp(sim.time), entity, change);
+  inventory.machineRefusal = (entity) => power.machineRefusal(entity);
   columnSupply.bindFound({
     job: (entity) => power.startFoundJob(simTimestamp(sim.time), entity),
     stored: (spec, share) => power.expectStored(spec, share),

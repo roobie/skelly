@@ -64,15 +64,8 @@ export interface PowerWork {
 
 /** Several owners' work as one: each consumer belongs to the first that knows it, and all settle together. */
 export const combinedWork = (...owners: readonly PowerWork[]): PowerWork => ({
-  remainingGameMilliseconds: (consumerId) => {
-    for (const owner of owners) {
-      const remaining = owner.remainingGameMilliseconds(consumerId);
-      if (remaining !== undefined) {
-        return remaining;
-      }
-    }
-    return undefined;
-  },
+  remainingGameMilliseconds: (consumerId) =>
+    owners.map((owner) => owner.remainingGameMilliseconds(consumerId)).find((remaining) => remaining !== undefined),
   settle: (elapsed, served) => {
     for (const owner of owners) {
       owner.settle(elapsed, served);
@@ -554,8 +547,7 @@ export class PowerNetwork {
       (consumer) => consumer === asked || this.requesting(consumer),
     );
     return (
-      served.has(asked) &&
-      devices.every((other) => !(other.powered && this.requesting(other)) || served.has(other))
+      served.has(asked) && devices.every((other) => !(other.powered && this.requesting(other)) || served.has(other))
     );
   }
 

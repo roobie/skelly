@@ -43,6 +43,8 @@ interface CraftMissing {
   skills: { skill: string; required: number; available: number }[];
   qualities: { quality: string; required: number; available: number }[];
   workstation?: string;
+  /** Why the station in reach can't serve, where there is one. */
+  stationRefusal?: Refusal;
   /** Raw stock per alternative; groups and tools may compete for it. */
   components: { group: number; alternatives: (AlternativeRef & { needed: number; available: number })[] }[];
 }
@@ -253,11 +255,28 @@ export const equipmentRefusal = (
 const equipmentStatus = (recipe: RecipeDef, snapshot: ReachSnapshot, character: CraftCharacter): CraftRequirements => ({
   knowledge: !character.knownRecipes.has(recipe.id),
   ...toolSkillStatus(recipe, snapshot, character, recipe.consumeFitted),
-  ...(recipe.workstation && !snapshot.workstations.some((station) => stationMatches(recipe, station))
-    ? { workstation: recipe.workstation }
-    : {}),
+  ...stationStatus(recipe, snapshot),
   components: [],
 });
+
+/** The stations in reach a recipe can use now: of its kind, and powered where the kind needs power. */
+const usableStations = (recipe: RecipeDef, snapshot: ReachSnapshot) =>
+  snapshot.workstations.filter(
+    (station) => stationMatches(recipe, station) && !snapshot.player.inventory.machineRefusal(station.entity),
+  );
+
+/** A missing station, with the nearest unusable one's reason where one of its kind is in reach. */
+const stationStatus = (
+  recipe: RecipeDef,
+  snapshot: ReachSnapshot,
+): Pick<CraftRequirements, 'workstation' | 'stationRefusal'> => {
+  if (!recipe.workstation || usableStations(recipe, snapshot).length > 0) {
+    return {};
+  }
+  const nearest = snapshot.workstations.find((station) => stationMatches(recipe, station));
+  const stationRefusal = nearest && snapshot.player.inventory.machineRefusal(nearest.entity);
+  return { workstation: recipe.workstation, ...(stationRefusal ? { stationRefusal } : {}) };
+};
 
 /** Raw requirement status shared by planning and readouts, before filtering shortages. */
 export const requirementStatus = (
@@ -450,11 +469,9 @@ const craftPlan = (
     selected,
   }: { allocation: Allocation; tools: CraftPlan['tools']; character: CraftCharacter; selected: CraftPreference },
 ): CraftPlan => {
-  const workstation = recipe.workstation
-    ? snapshot.workstations
-        .filter((station) => stationMatches(recipe, station))
-        .sort((a, b) => b.workFactorBonus - a.workFactorBonus || a.entity.uid - b.entity.uid)[0]
-    : undefined;
+  const [workstation] = usableStations(recipe, snapshot).sort(
+    (a, b) => b.workFactorBonus - a.workFactorBonus || a.entity.uid - b.entity.uid,
+  );
   const work = craftWorkDuration(snapshot.player.inventory.registry, recipe, character, workstation?.workFactorBonus);
   return {
     kind: 'craft',
@@ -487,7 +504,7 @@ const refusalReason = (
     return equipment;
   }
   if (missing.workstation) {
-    return coreRefusal(registry, 'workstationNotInReach');
+    return missing.stationRefusal ?? coreRefusal(registry, 'workstationNotInReach');
   }
   return undefined;
 };
@@ -597,6 +614,8 @@ export const planCraft = (
     Object.entries(prefer).sort(([a], [b]) => Number(a) - Number(b)),
     Object.entries(sources).sort(([a], [b]) => Number(a) - Number(b)),
     skillKey,
+    // Power comes and goes without the snapshot changing.
+    usableStations(recipe, snapshot).map(({ entity }) => entity.uid),
   ]);
   const componentReason = componentRefusal(snapshot, status, prefer);
   const componentFailure = (): CraftResult => {
