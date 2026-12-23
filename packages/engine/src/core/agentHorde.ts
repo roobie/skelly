@@ -14,6 +14,7 @@ import {
   heardGlass,
   validGlassMemory,
 } from './glassHearing.ts';
+import { newNoises, surestNoise } from './noise.ts';
 import type { Rng, RngState } from './random.ts';
 import type { ActorDef } from './schema.ts';
 
@@ -138,8 +139,8 @@ const hordeSnapshotProjectors = {
 export const snapshotHorde = (horde: Omit<HordeState, 'rng'>, rng: Rng): HordeSnapshot =>
   projectSnapshot({ horde, rng }, hordeSnapshotProjectors) as HordeSnapshot;
 
-/** Player vocal noises share one source, so a newer shout heard near again refines the target like a hum does. */
-const PLAYER_VOICE_SOURCE = 'player-voice';
+/** The player's noises share one source, so a newer one heard near again refines the target like a hum does. */
+const PLAYER_NOISE_SOURCE = 'player-noise';
 const GLASS_SOURCE = 'glass:';
 const lightKey = (pos: Readonly<Vec3>): string => `world-light:${pos.join(',')}`;
 /** A wander or release point is a place to walk to, so it is reached close by; a followed source uses its arrival radius. */
@@ -425,7 +426,7 @@ export class AgentHorde {
   }
 
   /**
-   * The target of the surest sound that moves a horde: the player's vocal noise once per id, or any listed world sound
+   * The target of the surest sound that moves a horde: each of the player's noises once, or any listed world sound
    * the horde has not got used to.
    */
   private surestSound({
@@ -444,21 +445,22 @@ export class AgentHorde {
     player: PlayerSense;
   }): { target: Vec3; followed: HordeFollowed; glass: GlassPulse | undefined } | undefined {
     const { blockSize } = this.options;
-    const sounds: { source: SoundSource; key: string }[] = [];
-    const noise = player.vocalNoise;
-    if (noise && noise.id !== horde.lastNoiseId) {
-      horde.lastNoiseId = noise.id;
-      if (nowSimSeconds <= noise.expiresAt) {
-        sounds.push({ source: noise, key: PLAYER_VOICE_SOURCE });
-      }
+    const candidates: { source: SoundSource; key: string; hearing: SoundHearing | undefined; glass?: GlassPulse }[] =
+      [];
+    const noises = newNoises(player.noises, horde.lastNoiseId);
+    horde.lastNoiseId = noises.at(-1)?.id ?? horde.lastNoiseId;
+    const noise = surestNoise(noises, { from, nowSimSeconds }, (source) => {
+      const hearing = this.hears(def, from, source);
+      return hearing && movesHorde({ horde, tier: hearing.tier, source: PLAYER_NOISE_SOURCE }) ? hearing : undefined;
+    });
+    if (noise) {
+      candidates.push({ ...noise, key: PLAYER_NOISE_SOURCE });
     }
     for (const source of player.soundSources ?? []) {
       if (!horde.habituated.some(({ source: used }) => used === source.key)) {
-        sounds.push({ source, key: source.key });
+        candidates.push({ source, key: source.key, hearing: this.hears(def, from, source) });
       }
     }
-    const candidates: { source: SoundSource; key: string; hearing: SoundHearing | undefined; glass?: GlassPulse }[] =
-      sounds.map(({ source, key }) => ({ source, key, hearing: this.hears(def, from, source) }));
     for (const candidate of heardGlass(
       horde.glass,
       player.glassPulses,
@@ -593,7 +595,7 @@ export class AgentHorde {
         // Only a located source was found to hold nothing; a bearing waypoint must hear the source again.
         if (
           tier === 'near' &&
-          source !== PLAYER_VOICE_SOURCE &&
+          source !== PLAYER_NOISE_SOURCE &&
           !source.startsWith(GLASS_SOURCE) &&
           !horde.habituated.some((used) => used.source === source)
         ) {

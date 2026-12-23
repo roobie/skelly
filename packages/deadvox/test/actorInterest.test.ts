@@ -36,7 +36,7 @@ const fixture = (radiusMetres = 4) => {
     lightSeenFrom: 0,
     eyeHeightMetres: 1.3,
     chestHeightMetres: FIXTURE_CHEST_METRES,
-    vocalNoise: { id: 1, pos: [6, 1, 0], radiusMetres, expiresAt: 0.1 },
+    noises: [{ id: 1, pos: [6, 1, 0], radiusMetres, expiresAt: 0.1 }],
   };
   const cries: Actor[] = [];
   const options = {
@@ -89,7 +89,7 @@ describe('shambler interest', () => {
     const actor = f.add();
     f.step();
     expect(actor.agent!.mode).toBe('hesitate');
-    f.player.vocalNoise = { id: 2, pos: [30, 1, 0], radiusMetres: 10, expiresAt: 2 };
+    f.player.noises = [{ id: 2, pos: [30, 1, 0], radiusMetres: 10, expiresAt: 2 }];
     f.step();
     expect(actor.agent!.mode).toBe('investigate');
     expect(actor.agent!.investigationTier).toBe('far');
@@ -104,23 +104,23 @@ describe('shambler interest', () => {
     f.step(0.06);
     expect(actor.agent!.mode).toBe('idle');
     expect(actor.agent!.refusedAt).toBeDefined();
-    expect(actor.agent!.leanTarget).toEqual(f.player.vocalNoise!.pos);
+    expect(actor.agent!.leanTarget).toEqual(f.player.noises![0]!.pos);
     f.step(0.11);
     expect(actor.agent!.mode).toBe('stroll');
     expect(actor.agent!.strollHeading[0]).toBeGreaterThan(0);
     expect(actor.agent!.leanTarget).toBeUndefined();
-    f.player.vocalNoise = { ...f.player.vocalNoise!, id: 2, expiresAt: 2 };
+    f.player.noises = [{ ...f.player.noises![0]!, id: 2, expiresAt: 2 }];
     f.step();
     expect(actor.agent!.mode).toBe('investigate');
   });
 
   it('a strolling listener pursues after the pause rather than refusing', () => {
     const f = fixture();
-    f.player.vocalNoise = undefined;
+    f.player.noises = undefined;
     const actor = f.add();
     f.step(0.11);
     expect(actor.agent!.mode).toBe('stroll');
-    f.player.vocalNoise = { id: 2, pos: [6, 1, 0], radiusMetres: 4, expiresAt: 2 };
+    f.player.noises = [{ id: 2, pos: [6, 1, 0], radiusMetres: 4, expiresAt: 2 }];
     f.step();
     expect(actor.agent!.mode).toBe('hesitate');
     f.step(0.21);
@@ -138,7 +138,7 @@ describe('shambler interest', () => {
 
   it('chains within the caller radius, cascades, and preserves the caller target point', () => {
     const f = fixture(2);
-    f.player.vocalNoise!.pos = [0, 1, 4];
+    f.player.noises![0]!.pos = [0, 1, 4];
     const callerType = {
       ...type,
       agent: {
@@ -169,7 +169,7 @@ describe('shambler interest', () => {
 
   it.each(['search', 'return'] as const)('does not re-recruit a body already in %s', (mode) => {
     const f = fixture(2);
-    f.player.vocalNoise!.pos = [0, 1, 4];
+    f.player.noises![0]!.pos = [0, 1, 4];
     const def: ActorDef = {
       ...type,
       speed: { ...type.speed, chaseMetresPerSimSecond: simRate(1), wanderMetresPerSimSecond: simRate(1) },
@@ -189,7 +189,7 @@ describe('shambler interest', () => {
     const listener = f.add([0, 1, 0], def);
     f.step();
     expect(listener.agent!.mode).toBe('investigate');
-    f.player.vocalNoise = undefined;
+    f.player.noises = undefined;
     for (let tick = 0; tick < 200 && listener.agent!.mode !== mode; tick++) {
       f.step();
     }
@@ -197,12 +197,14 @@ describe('shambler interest', () => {
     const rememberedAt = listener.agent!.stimulusAt;
     const callerPos: Vec3 = [listener.body.pos[0] + 8, 1, listener.body.pos[2]];
     const caller = f.add(callerPos, def);
-    f.player.vocalNoise = {
-      id: 2,
-      pos: [callerPos[0] + 4, 1, callerPos[2]],
-      radiusMetres: 2,
-      expiresAt: 30,
-    };
+    f.player.noises = [
+      {
+        id: 2,
+        pos: [callerPos[0] + 4, 1, callerPos[2]],
+        radiusMetres: 2,
+        expiresAt: 30,
+      },
+    ];
     f.step();
     expect(caller.agent!.mode).toBe('investigate');
     expect(listener.agent!.mode).toBe(mode);
@@ -211,7 +213,7 @@ describe('shambler interest', () => {
 
   it('a listener before its caller in entity order moves on the same tick as the chain', () => {
     const f = fixture(2);
-    f.player.vocalNoise!.pos = [0, 1, 4];
+    f.player.noises![0]!.pos = [0, 1, 4];
     const def = {
       ...type,
       agent: {
@@ -234,7 +236,7 @@ describe('shambler interest', () => {
 
   it('a zero chain chance leaves a listener outside player hearing asleep', () => {
     const f = fixture(2);
-    f.player.vocalNoise!.pos = [0, 1, 4];
+    f.player.noises![0]!.pos = [0, 1, 4];
     const def = {
       ...type,
       agent: {
@@ -256,7 +258,7 @@ describe('shambler interest', () => {
 
   it('settles mutual-earshot alerts, suppresses repeat cries, and cries again after the cooldown', () => {
     const f = fixture(0.5);
-    f.player.vocalNoise!.pos = [0.5, 1, 0];
+    f.player.noises![0]!.pos = [0.5, 1, 0];
     const def: ActorDef = {
       ...type,
       agent: {
@@ -275,19 +277,21 @@ describe('shambler interest', () => {
     const crowd = [f.add([0, 1, 0], def), f.add([6, 1, 0], def), f.add([12, 1, 0], def)];
     const counts = () => crowd.map((actor) => f.cries.filter((caller) => caller === actor).length);
     const settle = () => {
-      f.player.vocalNoise = undefined;
+      f.player.noises = undefined;
       for (let tick = 0; tick < 200; tick++) {
         f.step();
       }
       expect(crowd.every((actor) => actor.agent!.mode === 'idle' || actor.agent!.mode === 'stroll')).toBe(true);
     };
     const stimulate = (id: number) => {
-      f.player.vocalNoise = {
-        id,
-        pos: [...crowd[0]!.body.pos],
-        radiusMetres: 0.5,
-        expiresAt: f.time() + 0.1,
-      };
+      f.player.noises = [
+        {
+          id,
+          pos: [...crowd[0]!.body.pos],
+          radiusMetres: 0.5,
+          expiresAt: f.time() + 0.1,
+        },
+      ];
       f.step();
     };
     f.step();
@@ -298,7 +302,7 @@ describe('shambler interest', () => {
     stimulate(2);
     expect(crowd[0]!.agent!.stimulusAt).toBe(f.time());
     expect(counts()).toEqual(crowd.map(() => 1));
-    f.player.vocalNoise = undefined;
+    f.player.noises = undefined;
     while (f.time() - firstCryAt < base.agent!.hearingModel.alertCooldownSimSeconds) {
       f.step();
     }
@@ -309,7 +313,7 @@ describe('shambler interest', () => {
 
   it('preserves a recruited listener cooldown through saves without blocking recruitment', () => {
     const f = fixture(0.5);
-    f.player.vocalNoise!.pos = [0.5, 1, 0];
+    f.player.noises![0]!.pos = [0.5, 1, 0];
     const def: ActorDef = {
       ...type,
       agent: {
@@ -328,7 +332,7 @@ describe('shambler interest', () => {
     const listener = f.add([0, 1, 0], def);
     f.step();
     const firstCryAt = f.time();
-    f.player.vocalNoise = undefined;
+    f.player.noises = undefined;
     for (let tick = 0; tick < 100; tick++) {
       f.step();
     }
@@ -341,7 +345,7 @@ describe('shambler interest', () => {
     expect(savedListener.agent!.lastAlertAt).toBe(firstCryAt);
     const pos: Vec3 = [savedListener.body.pos[0] + 8, 1, savedListener.body.pos[2]];
     restored.add(def, pos);
-    f.player.vocalNoise = { id: 2, pos, radiusMetres: 0.5, expiresAt: f.time() + 1 };
+    f.player.noises = [{ id: 2, pos, radiusMetres: 0.5, expiresAt: f.time() + 1 }];
     const before = f.cries.length;
     restored.tick(0.05, f.time() + 0.05);
     expect(f.cries.length - before).toBe(1);

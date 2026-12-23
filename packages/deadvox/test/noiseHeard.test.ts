@@ -1,8 +1,9 @@
 import type { ActorDef } from '@skelly/engine/content';
-import { hearVocalNoise } from '@skelly/engine/internal/core/agentPerception.ts';
+import { hearSound } from '@skelly/engine/internal/core/agentPerception.ts';
 import { firearmAttachmentResponse } from '@skelly/engine/internal/core/firearmAttachments.ts';
 import { footstepEventForBlock, type PlayerGait } from '@skelly/engine/internal/core/footsteps.ts';
 import { slidableFurniture } from '@skelly/engine/internal/core/furnitureMove.ts';
+import { addNoise } from '@skelly/engine/internal/core/noise.ts';
 import type { SimEvent, Timed } from '@skelly/engine/internal/core/sim.ts';
 import { simRate } from '@skelly/engine/internal/core/time.ts';
 import { firearmShotEmission, firearmShotSoundEvents } from '@skelly/engine/internal/game/audioPresentation.ts';
@@ -373,6 +374,7 @@ it('pairs emitted hearing stimuli with one positioned sound across movement, doo
     })!;
     const rollerCenter: Vec3 = [rollerOrigin[0] + 3, rollerOrigin[1] + 2.5, rollerOrigin[2] + 0.5];
     state.doorPosition = rollerCenter;
+    const rollerEvents = session.sim.events.reader();
     session.queue.enqueueAction(
       DOOR_ACTION,
       'Open roller door',
@@ -380,11 +382,11 @@ it('pairs emitted hearing stimuli with one positioned sound across movement, doo
       { entityUid: rollerDoor.uid, closing: false },
     );
     advance(120);
-    const rollerNoise = session.playerAudio.vocalNoise;
+    const rollerNoise = rollerEvents.read().find((event) => event.kind === 'noise');
     observe(
       scenario,
       'roller-door opening enters the positioned noise path',
-      rollerNoise?.pos.every((value, i) => value === rollerCenter[i]) ?? false,
+      rollerNoise?.position.every((value, i) => value === rollerCenter[i]) ?? false,
     );
     for (const event of ['door_open', 'door_roller_open', 'door_blocked_close', 'door_close']) {
       observe(
@@ -803,18 +805,19 @@ it('lets a roller-door noise wake a nearby shambler through hearing', () => {
   expect(listener.agent!.mode).toBe('idle');
   const handling = registry.furniture.get('workshop_roller_door')!.door!.handlingSimSeconds;
   session.queue.enqueueAction(DOOR_ACTION, 'Open roller door', handling, { entityUid: door.uid, closing: false });
+  const events = session.sim.events.reader();
   for (let frame = 0; frame < 120; frame++) {
     session.frame(1 / 60);
   }
-  const noise = session.playerAudio.vocalNoise;
+  const noise = events.read().find((event) => event.kind === 'noise');
   expect(noise).toBeDefined();
-  if (!noise) {
+  if (noise?.kind !== 'noise') {
     throw new Error('Roller-door opening did not commit its noise stimulus');
   }
-  expect(listener.agent!.lastVocalNoiseId).toBe(noise.id);
+  expect(listener.agent!.lastNoiseId).toBe(noise.id);
   expect(listener.agent!.mode).toBe('investigate');
   expect(listener.agent!.investigationTier).toBe('near');
-  expect(listener.agent!.lastPerceived).toEqual(noise.pos);
+  expect(listener.agent!.lastPerceived).toEqual(noise.position);
 });
 
 it('debug test noise reaches a shambler behind a wall and starts its hearing gaze', () => {
@@ -875,7 +878,7 @@ it('debug test noise reaches a shambler behind a wall and starts its hearing gaz
     true,
   );
   const emitted = events.read();
-  const noise = session.playerAudio.vocalNoise;
+  const noise = session.playerAudio.noises.at(-1);
   expect(emitted.some((event) => event.kind === 'noise' && event.event === 'player_hurt_light')).toBe(true);
   expect(noise).toBeDefined();
   if (!noise) {
@@ -906,7 +909,10 @@ it('debug test noise reaches a shambler behind a wall and starts its hearing gaz
   }
 });
 
-it('keeps a daytime background horde converging after a session shotgun blast', () => {
+it.each([
+  ['alone', []],
+  ['followed at once by a quieter noise out of its reach', ['player_strain']],
+] as const)('a horde and a lone shambler investigate a session shotgun blast %s', (_case, after) => {
   const scale = makeScale(0.5);
   const world = new World();
   const session = createSession({
@@ -940,7 +946,12 @@ it('keeps a daytime background horde converging after a session shotgun blast', 
     throw new Error('Missing shambler fixture');
   }
   session.actors.addHorde('noise-fixture', shambler, [150, 1, 0], 5);
+  const loneId = session.actors.add(
+    { ...shambler, agent: { ...shambler.agent!, sight: Number.MIN_VALUE, nightSight: Number.MIN_VALUE } },
+    [40, 1, 0],
+  );
   session.frame(0.5);
+  const lone = session.actorStore.get(loneId)!;
   const members = () =>
     [...session.actorStore.entries()].filter(([, actor]) => actor.agent!.hordeId === 'noise-fixture');
   const meanX = () => {
@@ -960,10 +971,22 @@ it('keeps a daytime background horde converging after a session shotgun blast', 
   );
   expect(groupDistance).toBeLessThan(shotgunRadius);
 
+  const loneDistance =
+    Math.hypot(lone.body.pos[0] - session.body.pos[0], lone.body.pos[2] - session.body.pos[2]) * scale.blockSize;
+  for (const event of after) {
+    const { radiusMetres } = registry.sounds.get(event)!.noise;
+    expect(radiusMetres * shambler.agent!.hearing * shambler.agent!.hearingModel.farMultiplier).toBeLessThan(
+      loneDistance,
+    );
+  }
+
+  const events = session.sim.events.reader();
   expect(session.playPlayerSound('shotgun_blast')).toBe(true);
-  const noise = session.playerAudio.vocalNoise;
-  expect(noise).toBeDefined();
-  if (!noise) {
+  for (const event of after) {
+    expect(session.playPlayerSound(event)).toBe(true);
+  }
+  const noise = events.read().find((event) => event.kind === 'noise');
+  if (noise?.kind !== 'noise') {
     throw new Error('Session shotgun blast did not commit a player-noise event');
   }
   for (let frame = 0; frame < 180; frame++) {
@@ -971,11 +994,22 @@ it('keeps a daytime background horde converging after a session shotgun blast', 
   }
 
   const horde = session.actors.snapshotState().hordes.find(({ id }) => id === 'noise-fixture');
-  expect(members().every(([, actor]) => actor.agent!.lastVocalNoiseId === noise.id)).toBe(true);
-  expect(horde?.lastNoiseId).toBe(noise.id);
   expect(horde?.mode).toBe('noise');
   expect(horde?.target[0]).toBeLessThan(before);
   expect(meanX()).toBeLessThan(before);
+  expect(lone.agent!.lastPerceived).toEqual(noise.position);
+});
+
+it('lists repeated shots from one spot once and keeps a quieter later noise beside them', () => {
+  const at = (id: number, radiusMetres: number, x = 0) => ({ id, pos: [x, 1, 0] as Vec3, radiusMetres, expiresAt: 10 });
+  const burst = [at(1, 100), at(2, 100), at(3, 100)].reduce<ReturnType<typeof addNoise>>(
+    (noises, shot) => addNoise(noises, shot, 0),
+    [],
+  );
+
+  expect(burst.map(({ id }) => id)).toEqual([3]);
+  expect(addNoise(burst, at(4, 5), 0).map(({ id }) => id)).toEqual([3, 4]);
+  expect(addNoise(burst, at(4, 100, 1), 0).map(({ id }) => id)).toEqual([3, 4]);
 });
 
 it('applies attachment noise factors and far-tier cutoffs to suppressed AR shots', () => {
@@ -1052,7 +1086,7 @@ it('applies attachment noise factors and far-tier cutoffs to suppressed AR shots
     expect(session.playPlayerSound(shot.event, session.sim.time, { noiseRadiusScale, sourceLabel: item.type })).toBe(
       true,
     );
-    const noise = session.playerAudio.vocalNoise;
+    const noise = session.playerAudio.noises.at(-1);
     expect(noise).toBeDefined();
     if (!noise) {
       throw new Error(`${label} did not commit player noise`);
@@ -1067,11 +1101,10 @@ it('applies attachment noise factors and far-tier cutoffs to suppressed AR shots
 
     const farReachMetres = noise.radiusMetres * shambler.agent!.hearing * shambler.agent!.hearingModel.farMultiplier;
     const hearAtDistance = (distanceMetres: number) =>
-      hearVocalNoise({
+      hearSound({
         def: shambler,
         from: [noise.pos[0] + distanceMetres / scale.blockSize, noise.pos[1], noise.pos[2]],
-        noise,
-        time: session.sim.time,
+        source: noise,
         blockSize: scale.blockSize,
         isSolid: (_x, y) => y === 0,
         rng: Rng.stream(73, 'm4-hearing-range'),

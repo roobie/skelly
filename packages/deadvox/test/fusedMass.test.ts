@@ -513,12 +513,14 @@ describe('fused-mass body and combat seam', () => {
     const noisyPlayer: PlayerSense = {
       ...player(),
       pos: [1000, 1, 1000],
-      vocalNoise: {
-        id: 1,
-        pos: [4, 1, 0],
-        radiusMetres: type.agent!.hearingModel.loudNoiseRadiusMetres,
-        expiresAt: 10,
-      },
+      noises: [
+        {
+          id: 1,
+          pos: [4, 1, 0],
+          radiusMetres: type.agent!.hearingModel.loudNoiseRadiusMetres,
+          expiresAt: 10,
+        },
+      ],
     };
     let heardBody = false;
     const hearingSystem = new ActorSystem({

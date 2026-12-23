@@ -13,7 +13,7 @@ export interface SoundSource {
   pos: Vec3;
   radiusMetres: number;
 }
-export interface VocalNoise extends SoundSource {
+export interface WorldNoise extends SoundSource {
   id: number;
   expiresAt: number;
 }
@@ -54,9 +54,9 @@ export interface PlayerSense {
   lightSources?: readonly SensedLightSource[] | undefined;
   /** Omitted by isolated perception fixtures, where no place is known to be dark. */
   lightPlace?: LightPlaceQuery | undefined;
-  /** World sounds the session lets actors hear, beside the player's own vocal noise. */
+  /** World sounds the session lets actors hear, beside the player's noises. */
   soundSources?: readonly ContinuousSound[] | undefined;
-  vocalNoise?: VocalNoise | undefined;
+  noises?: readonly WorldNoise[] | undefined;
   glassPulses?: readonly GlassPulse[] | undefined;
 }
 interface LightBody {
