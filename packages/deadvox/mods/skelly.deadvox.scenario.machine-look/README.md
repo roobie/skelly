@@ -16,7 +16,7 @@ Tap **F** to change a switch. Craft from the inventory's Crafting tab.
 - Walk to the far saw bench: it has no power. Tap its generator on and it is idle; tap it off again.
 - Saw a plank batch at the near bench. Listen for the bench while it runs and after it stops.
 - Make nails at the furnace from the scrap. Listen again.
-- Start nails again, then tap one generator off while it runs. The job stops and says why; aim at the furnace. One
+- Put the nails away to free your hands. Start nails again, then tap one generator off while it runs. The job stops and says why; aim at the furnace. One
   generator carries the saw but not the furnace.
 - With one generator off, try to start nails: it is refused. Saw a batch: the saw still runs.
 - Tap the second generator on and continue the nails from the work item.
