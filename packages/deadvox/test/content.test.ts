@@ -2447,6 +2447,25 @@ describe('content references', () => {
     ]);
   });
 
+  it.each([
+    ['an unknown liquid', { liquid: 'fixture_absent' }, {}],
+    ['a fill past its capacity', { capacityLitres: 1 }, { fuelLitres: 2 }],
+    ['no fuel while switched on', {}, { fuelLitres: 0, enabled: true }],
+  ])('refuses a generator with %s', (_label, tank, power) => {
+    const device = [...baseRegistry.powerDevices.values()].find((entry) => entry.kind === 'generator' && entry.tank)!;
+    const fuelled = [...baseRegistry.furniture.values()].find((entry) => entry.power?.device === device.id)!;
+    const source = 'generator-tank-fixture.json';
+    const data = {
+      powerDevices: [{ ...device, id: 'fixture_tanked', tank: { ...(device as { tank: object }).tank, ...tank } }],
+      furniture: [
+        { ...fuelled, id: 'fixture_tanked_piece', power: { ...fuelled.power!, device: 'fixture_tanked', ...power } },
+      ],
+    };
+    expect(buildRegistry([...base, { source, data }]).issues.filter((issue) => issue.source === source)).toHaveLength(
+      1,
+    );
+  });
+
   it('refuses a recipe that builds a powered type which starts with fuel, so building never makes fuel', () => {
     const fuelled = [...baseRegistry.furniture.values()].find(({ power }) => (power?.fuelLitres ?? 0) > 0)!.id;
     const floodlight = base

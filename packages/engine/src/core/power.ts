@@ -77,7 +77,12 @@ export interface PowerEnvironment {
 
 /** A device definition in integer units: power per game millisecond, stored amounts, parts per million. */
 type Spec = { readonly priority: number } & (
-  | { readonly kind: 'generator'; readonly output: number; readonly burn: number }
+  | {
+      readonly kind: 'generator';
+      readonly output: number;
+      readonly burn: number;
+      readonly capacity: number | undefined;
+    }
   | { readonly kind: 'inexhaustible'; readonly output: number }
   | { readonly kind: 'solar'; readonly output: Readonly<Record<DayPhase, number>> }
   | { readonly kind: 'battery'; readonly capacity: number; readonly charge: number; readonly discharge: number }
@@ -110,6 +115,7 @@ const specOf = (def: PowerDeviceDef): Spec => {
         priority: def.priority,
         output: exactUnits(def.outputWatts, rate),
         burn: exactUnits(def.burnLitresPerGameHour, rate),
+        capacity: def.tank && exactUnits(def.tank.capacityLitres, amount),
       };
     case 'inexhaustible':
       return { kind: def.kind, priority: def.priority, output: exactUnits(def.outputWatts, rate) };
@@ -173,6 +179,7 @@ const storesOf = (devices: readonly Device[], available: (deviceId: string) => b
 const validateResources = (entry: PowerDeviceState, spec: Spec): void => {
   if (
     (spec.kind !== 'generator' && entry.fuelUnits !== 0) ||
+    (spec.kind === 'generator' && spec.capacity !== undefined && entry.fuelUnits > spec.capacity) ||
     (spec.kind !== 'battery' && entry.storedMicrojoules !== 0) ||
     (spec.kind === 'battery' && entry.storedMicrojoules > spec.capacity) ||
     (spec.kind !== 'consumer' && (entry.powered || entry.restartBlocked))
@@ -361,21 +368,28 @@ export class PowerNetwork {
     return changes;
   }
 
-  refuel(at: SimTimestamp, id: string, litres: number): readonly PowerTransition[] {
+  /** Pours fuel into a generator's tank at `at`, and returns how much of the offer it had room for. */
+  refuel(
+    at: SimTimestamp,
+    id: string,
+    microlitres: number,
+  ): { readonly microlitres: number; readonly transitions: readonly PowerTransition[] } {
     const device = this.device(id);
-    const units = unitCount(litres, POWER_UNITS.amount);
     if (
       device.spec.kind !== 'generator' ||
-      units === undefined ||
-      units < 0 ||
-      !Number.isSafeInteger(device.fuelUnits + units)
+      device.spec.capacity === undefined ||
+      !Number.isSafeInteger(microlitres) ||
+      microlitres < 0
     ) {
       throw new Error('Invalid generator refuelling');
     }
-    const changes = [...this.advance(at)];
-    device.fuelUnits += units;
-    changes.push(...this.advance(at));
-    return changes;
+    const transitions = [...this.advance(at)];
+    const { fuelUnitsPerMicrolitre } = POWER_UNITS;
+    // Room rounds down: a generator burns in finer units than a vessel holds, and must never pass its capacity.
+    const taken = Math.min(microlitres, floorDiv(device.spec.capacity - device.fuelUnits, fuelUnitsPerMicrolitre));
+    device.fuelUnits += taken * fuelUnitsPerMicrolitre;
+    transitions.push(...this.advance(at));
+    return { microlitres: taken, transitions };
   }
 
   /**

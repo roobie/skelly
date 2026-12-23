@@ -90,6 +90,7 @@ describe('PowerNetwork', () => {
         priority: 0,
         outputWatts: 10,
         burnLitresPerGameHour: 1,
+        tank: { liquid: 'fixture_fuel', capacityLitres: 1 },
       },
     ];
     const fuelUnits = POWER_UNITS.amount / 1000;
@@ -110,10 +111,36 @@ describe('PowerNetwork', () => {
       ticked.tick();
     }
     expect([caught.enabled('source'), ticked.enabled('source')]).toEqual([false, false]);
-    caught.refuel(simTimestamp(dry), 'source', 0.001);
+    caught.refuel(simTimestamp(dry), 'source', 1000);
     advance(caught, dry + 1);
     expect(caught.enabled('source')).toBe(false);
     expect(entry(caught.snapshot(), 'source').fuelUnits).toBe(fuelUnits);
+  });
+
+  it('takes only the whole microlitres a tank has room for at a fractional level', () => {
+    const capacity = POWER_UNITS.amount;
+    const defs: PowerDeviceDef[] = [
+      {
+        id: 'supply',
+        kind: 'generator',
+        priority: 0,
+        outputWatts: 10,
+        burnLitresPerGameHour: 1,
+        tank: { liquid: 'fixture_fuel', capacityLitres: 1 },
+      },
+    ];
+    const power = network(
+      { atGameMilliseconds: 0, devices: [{ ...deviceState('source', 'supply'), fuelUnits: capacity }], links: [] },
+      defs,
+    );
+    // Five game milliseconds leave room for one microlitre and part of another.
+    const at = simTimestamp(0.005 / powerClock.ratio);
+    advance(power, at);
+    const before = entry(power.snapshot(), 'source').fuelUnits;
+    expect(power.refuel(at, 'source', 1_000_000).microlitres).toBe(1);
+    const after = entry(power.snapshot(), 'source').fuelUnits;
+    expect(after - before).toBe(POWER_UNITS.fuelUnitsPerMicrolitre);
+    expect(after).toBeLessThanOrEqual(capacity);
   });
 
   it('admits whole consumers by content priority and identity, independent of insertion order', () => {
@@ -352,8 +379,8 @@ describe('PowerNetwork', () => {
     const state = JSON.parse(JSON.stringify(original.snapshot())) as PowerState;
     const restored = network(state);
     expect(restored.snapshot()).toEqual(original.snapshot());
-    expect(restored.refuel(simTimestamp(100), 'generator', 0.3)).toEqual(
-      original.refuel(simTimestamp(100), 'generator', 0.3),
+    expect(restored.refuel(simTimestamp(100), 'generator', 300_000)).toEqual(
+      original.refuel(simTimestamp(100), 'generator', 300_000),
     );
     expect(advance(restored, 1900.7)).toEqual(advance(original, 1900.7));
     expect(restored.snapshot()).toEqual(original.snapshot());

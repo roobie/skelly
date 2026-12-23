@@ -48,7 +48,7 @@ import { type MaterialOperation, materialCycle } from './materialCycles.ts';
 import { modelBodyMassKg } from './modelMass.ts';
 import { parkedVehicleIssues } from './parkedVehicles.ts';
 import { templateStockIssues } from './placementLoot.ts';
-import { POWER_UNITS } from './powerContent.ts';
+import { POWER_UNITS, type PowerDeviceDef } from './powerContent.ts';
 import { powerInstrumentIssues } from './powerInstruments.ts';
 import { RegistryReadMemo } from './registryReads.ts';
 import { BLOCK_SIZE } from './scale.ts';
@@ -1804,6 +1804,20 @@ const checkChargerCradle = (furniture: FurnitureDef, report: Report) => {
   }
 };
 
+const checkGeneratorStart = (
+  furniture: string,
+  { fuelLitres, enabled }: NonNullable<FurnitureDef['power']>,
+  { tank }: Extract<PowerDeviceDef, { kind: 'generator' }>,
+  report: Report,
+): void => {
+  if (tank && fuelLitres > tank.capacityLitres) {
+    report('furniture', furniture, '.power.fuelLitres', 'the starting fill is more than the tank holds');
+  }
+  if (enabled && fuelLitres === 0) {
+    report('furniture', furniture, '.power.enabled', 'a generator with no fuel cannot start switched on');
+  }
+};
+
 const checkFurniturePower = (registry: Registry, furniture: FurnitureDef, report: Report) => {
   checkFurnitureCharger(registry, furniture, report);
   for (const { path, message } of powerInstrumentIssues(registry, furniture)) {
@@ -1818,6 +1832,9 @@ const checkFurniturePower = (registry: Registry, furniture: FurnitureDef, report
     report('furniture', furniture.id, '.power.device', `no power device "${power.device}"`);
   } else if (device.kind !== 'generator' && power.fuelLitres !== 0) {
     report('furniture', furniture.id, '.power.fuelLitres', 'only a generator holds fuel');
+  }
+  if (device?.kind === 'generator') {
+    checkGeneratorStart(furniture.id, power, device, report);
   }
   if (power.light && device?.kind !== 'consumer') {
     report('furniture', furniture.id, '.power.light', 'a light must be a consumer');
@@ -3876,7 +3893,7 @@ const referenceIssues = (registry: Registry, origins: Map<string, Origin>, reuse
   checkSkillAndUiReferences(registry, report);
   checkHeartbeatSounds(registry, report);
   checkActionSounds(registry, report);
-  checkHumSounds(registry, report);
+  checkPowerDevices(registry, report);
   checkCatalogueRows(registry, report);
   checkSites(registry, reused);
   checkCoverSurfaces(registry, report);
@@ -3903,8 +3920,12 @@ const checkGoreChunkModels = (registry: Registry, report: Report): void => {
   }
 };
 
-const checkHumSounds = (registry: Registry, report: Report): void => {
+const checkPowerDevices = (registry: Registry, report: Report): void => {
   for (const device of registry.powerDevices.values()) {
+    const liquid = device.kind === 'generator' ? device.tank?.liquid : undefined;
+    if (liquid !== undefined && !registry.liquids.has(liquid)) {
+      report('powerDevices', device.id, '.tank.liquid', `no liquid "${liquid}"`);
+    }
     const sound = 'hum' in device ? device.hum?.sound : undefined;
     if (sound !== undefined && !registry.sounds.has(sound)) {
       report('powerDevices', device.id, '.hum.sound', `no sound event "${sound}"`);

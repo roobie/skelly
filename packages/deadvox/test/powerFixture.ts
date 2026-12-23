@@ -3,7 +3,14 @@ import { exactUnits, POWER_UNITS, type PowerDeviceDef } from '@skelly/engine/int
 import { simTimestamp } from '@skelly/engine/internal/core/time.ts';
 
 export const powerDefinitions: PowerDeviceDef[] = [
-  { id: 'generator', kind: 'generator', priority: 0, outputWatts: 47, burnLitresPerGameHour: 1.3 },
+  {
+    id: 'generator',
+    kind: 'generator',
+    priority: 0,
+    outputWatts: 47,
+    burnLitresPerGameHour: 1.3,
+    tank: { liquid: 'fixture_fuel', capacityLitres: 2 },
+  },
   { id: 'panel', kind: 'solar', priority: 0, outputWatts: { night: 0, dawn: 9, day: 28, dusk: 9 } },
   { id: 'first', kind: 'battery', priority: 0, capacityWh: 17, chargeEfficiency: 0.83, dischargeEfficiency: 0.91 },
   { id: 'second', kind: 'battery', priority: 1, capacityWh: 23, chargeEfficiency: 0.87, dischargeEfficiency: 0.89 },

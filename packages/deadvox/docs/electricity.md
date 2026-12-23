@@ -37,6 +37,11 @@ A running generator burns at its full authored rate even without useful demand.
 This avoids an automatic dispatch controller; demand-following control, startup
 costs and minimum running loads remain open. See `packages/engine/src/core/power.ts`, `production`.
 
+A generator can be refilled only when its content gives it a tank, which holds one liquid up to a capacity, so a
+scenario that means a supply to end leaves the tank out. A fill takes no more than the whole microlitres the tank has
+room for and leaves the rest in the vessel: a generator burns in finer units than a vessel holds, and rounding up
+would overfill it. See `packages/engine/src/core/power.ts`, `PowerNetwork.refuel`.
+
 A consumer shed for insufficient energy must wait for full participating batteries
 before restarting from storage. Waiting for full stores avoids instantaneous
 charge/restart/drain oscillation without a separately tuned reserve threshold.
