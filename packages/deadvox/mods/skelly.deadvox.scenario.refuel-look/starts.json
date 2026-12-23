@@ -170,8 +170,6 @@
   ],
   "starts": [
     {
-      "allSkills": 10,
-      "debugOnly": true,
       "density": null,
       "id": "refuel_look",
       "kit": [
@@ -201,6 +199,15 @@
           },
           "id": "hoodie",
           "item": "hoodie"
+        },
+        {
+          "destination": {
+            "kind": "pocket",
+            "parent": "hoodie",
+            "pocket": 0
+          },
+          "id": "beans",
+          "item": "canned_beans"
         },
         {
           "destination": {
@@ -285,10 +292,9 @@
       ],
       "reentry": {
         "abilities": [],
-        "allSkills": 10,
         "attributes": {},
         "blockedSpawnRadiusMetres": 100,
-        "id": "debug_reentry",
+        "id": "ordinary_reentry",
         "kit": [
           {
             "condition": 0.7,
@@ -316,6 +322,15 @@
             },
             "id": "hoodie",
             "item": "hoodie"
+          },
+          {
+            "destination": {
+              "kind": "pocket",
+              "parent": "hoodie",
+              "pocket": 0
+            },
+            "id": "beans",
+            "item": "canned_beans"
           },
           {
             "destination": {
@@ -381,7 +396,7 @@
       "seed": 1,
       "site": "refuel_look",
       "skills": {},
-      "startTimeGameTimeOfDay": "00:00",
+      "startTimeGameTimeOfDay": "12:00",
       "storeys": 1,
       "switches": [
         {

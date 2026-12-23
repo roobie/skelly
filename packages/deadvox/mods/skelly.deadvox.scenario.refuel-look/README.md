@@ -8,7 +8,7 @@ read_if:
 
 Start with `/?start-mod=skelly.deadvox.scenario.refuel-look`.
 
-It is night. A gasoline can is in your dominant hand and a diesel can in your other hand, and an empty can lies ahead.
+A gasoline can is in your dominant hand and a diesel can in your other hand, and an empty can lies ahead.
 Three generators stand ahead, each with a lamp of its own: from the left, one that is off, one that is running and one
 that is nearly out of fuel. Aim at the dark cap on top of a generator to pour, and at its body to work its switch.
 

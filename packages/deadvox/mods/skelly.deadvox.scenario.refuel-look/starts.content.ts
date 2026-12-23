@@ -1,5 +1,5 @@
 import persistent from '../../../../tools/content/lib/persistent-attempt-policy.json' with { type: 'json' };
-import { day, fixture, fixtureBase, notSiteDefault } from '../../../../tools/content/lib/start-kit.ts';
+import { common, day, notSiteDefault } from '../../../../tools/content/lib/start-kit.ts';
 import power from '../../../mods/skelly.electric-power/electric-power-furniture.json' with { type: 'json' };
 
 const site = 'refuel_look';
@@ -57,23 +57,22 @@ export default {
     },
   ],
   starts: [
-    notSiteDefault(
-      fixture({
-        id: site,
-        site,
-        // Dark, so a lamp going out shows.
-        startTimeGameTimeOfDay: day.midnightGameTimeOfDay,
-        switches: [
-          { furniture: 'fuel_generator', at: [-2, 43, -10], enabled: true },
-          { furniture: nearlyDry.id, at: [6, 43, -10], enabled: true },
-        ],
-        kit: [
-          ...fixtureBase.kit,
-          { id: 'gasoline_can', item: 'jerry_can', destination: { kind: 'hand', role: 'dominant' } },
-          { id: 'diesel_can', item: 'diesel_can', destination: { kind: 'hand', role: 'off' } },
-          { id: 'empty_can', item: 'jerry_can', fill: 0, destination: { kind: 'pile', pos: [0, 43, -6] } },
-        ],
-      }),
-    ),
+    // Not a `fixture`, so the pour is judged with debug off.
+    notSiteDefault({
+      ...common,
+      id: site,
+      site,
+      startTimeGameTimeOfDay: day.noonGameTimeOfDay,
+      switches: [
+        { furniture: 'fuel_generator', at: [-2, 43, -10], enabled: true },
+        { furniture: nearlyDry.id, at: [6, 43, -10], enabled: true },
+      ],
+      kit: [
+        ...common.kit,
+        { id: 'gasoline_can', item: 'jerry_can', destination: { kind: 'hand', role: 'dominant' } },
+        { id: 'diesel_can', item: 'diesel_can', destination: { kind: 'hand', role: 'off' } },
+        { id: 'empty_can', item: 'jerry_can', fill: 0, destination: { kind: 'pile', pos: [0, 43, -6] } },
+      ],
+    }),
   ],
 };
