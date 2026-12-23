@@ -238,7 +238,10 @@ it('has the group smash the siren with the player too far off to see it done', (
   // Clear of the breaker, then on until the group is past the radius within which actors are fully simulated.
   walk({ right: 1 }, () => session.body.pos[0] < -4);
   walk({ forward: 1 }, () => session.body.pos[2] > 64);
-  expect([...session.actors.store.entries()].map(([, actor]) => actor.tier)).not.toContain('active');
+  const tiers = [...session.actors.store.entries()].map(([, actor]) => actor.tier);
+  expect(tiers.length).toBeGreaterThan(0);
+  expect(new Set(tiers)).toEqual(new Set(['background']));
+  expect(standing()?.type).toBe(siren.type);
   expect(play(600, () => standing()?.type !== siren.type)).toBe(true);
   play(5);
   expect(horde().mode).not.toBe('noise');
