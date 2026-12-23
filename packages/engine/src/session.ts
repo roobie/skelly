@@ -1,4 +1,5 @@
 export { VIEW_RADIUS_BOUNDS_M } from './core/schema/graphics.ts';
+export { PHYSICS_RATE } from './core/time.ts';
 export { createCommandRouter } from './game/commandRouter.ts';
 export {
   type ActorRenderMode,
@@ -25,7 +26,6 @@ export {
   type ActorTickPhase,
   createSession,
   IDLE,
-  PHYSICS_RATE,
   type Session,
   type SessionControls,
   SessionRestoreError,

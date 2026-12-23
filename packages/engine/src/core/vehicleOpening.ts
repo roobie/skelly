@@ -47,6 +47,9 @@ export const vehicleOpeningPlan = (inventory: Inventory, vehicleId: number, fitt
     // Only a part whose content says how it opens is offered, and a site takes one family of part.
     throw new Error(`Vehicle fitting ${vehicleId}/${fittingId} does not open`);
   }
+  if (inventory.vehicles.carried(vehicleId)?.moving) {
+    return { ok: false, reason: text.vehicleParts.stillMoving };
+  }
   if (!inventory.canReachVehicle(vehicleId)) {
     return { ok: false, reason: coreMessage(inventory.registry, 'tooFar') };
   }

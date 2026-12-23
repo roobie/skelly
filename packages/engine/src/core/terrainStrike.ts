@@ -129,6 +129,21 @@ const floorLossRoots = (mover: FurnitureMover, above: Vec3): BlockEntity[] => {
   return [piece];
 };
 
+/** What stood on cells that have stopped holding anything, as under a vehicle that has driven off, falls. */
+export const releaseRestingOn = (mover: FurnitureMover, cells: readonly Readonly<Vec3>[]): void => {
+  const above = cells.map(([x, y, z]): Vec3 => [x, y + 1, z]);
+  const roots = [...new Set(above.flatMap((cell) => floorLossRoots(mover, cell)))];
+  const piles = above.flatMap((cell) => mover.inventory.pileAt(cell) ?? []);
+  if (roots.length === 0 && piles.length === 0) {
+    return;
+  }
+  // With no room for what would fall, it stays where it is, as with a block that cannot be broken.
+  const plan = planRuin(mover, roots, piles);
+  if (plan) {
+    commitRuin(mover, plan);
+  }
+};
+
 /** A piece hung from the broken block, such as a ceiling lamp, has lost what holds it up, so it goes with the block. */
 const hostLossRoots = (mover: FurnitureMover, under: Vec3): BlockEntity[] => {
   const { entities } = mover.inventory;

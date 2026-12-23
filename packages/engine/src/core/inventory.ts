@@ -2,6 +2,7 @@
 // Moves are planned first (does it fit, how long does it take) and applied when the
 // handling time is up (handling.ts). `packages/deadvox/DESIGN.md`, "Items and inventory"; `packages/deadvox/DESIGN.md`, "Hands".
 
+import { actionText } from './actionText.ts';
 import type { Actor, ActorState } from './actorState.ts';
 import type { CellRepair } from './blockDamage.ts';
 import { BlockEntities, type BlockEntity, type EntitySpec } from './blockEntities.ts';
@@ -1248,6 +1249,10 @@ export class Inventory {
     if (!(vehicle && item && service)) {
       return coreMessage(this.registry, 'gone');
     }
+    const moving = this.movingRefusal(vehicleId);
+    if (moving) {
+      return moving;
+    }
     if (
       !validVehicleWorkPlacement(target) ||
       item.count !== 1 ||
@@ -1995,6 +2000,9 @@ export class Inventory {
     if (!this.reachable(place)) {
       return 'unreachable';
     }
+    if (this.stowedMovingRefusal(item)) {
+      return 'still-moving';
+    }
     if (this.heldRefusal(item, at) || this.accessRefusal(place, undefined)) {
       return 'inaccessible';
     }
@@ -2125,6 +2133,9 @@ export class Inventory {
           }),
         )
         .join('; ');
+    }
+    if (plan.reason === 'still-moving') {
+      return actionText(this.registry).vehicleParts.stillMoving;
     }
     return plan.liquid
       ? coreMessage(this.registry, 'recoveryReceiverUnavailable', {
@@ -2272,7 +2283,7 @@ export class Inventory {
     if (!(this.reachable(source) && (this.reachable(destination) || this.dropLanding(target)))) {
       return coreRefusal(this.registry, 'tooFar');
     }
-    const access = this.accessRefusal(source, destination);
+    const access = this.moveAccessRefusal(from, target);
     if (access) {
       return refuse(access);
     }
@@ -3358,6 +3369,48 @@ export class Inventory {
       (place?.kind !== 'deadBody' || place.body?.searched) &&
       (place?.kind !== 'furniture' || place.entity.searched)
     );
+  }
+
+  /** A moving build's parts and slotted kit stay as they are until it rests: they are its shape and its weight. */
+  private movingRefusal(vehicleId: number): string | undefined {
+    return this.vehicles.carried(vehicleId)?.moving ? actionText(this.registry).vehicleParts.stillMoving : undefined;
+  }
+
+  /** `movingRefusal` for an item at or inside a slot pocket. */
+  stowedMovingRefusal(item: Item): string | undefined {
+    return this.locationKitRefusal(this.locate(item));
+  }
+
+  private locationKitRefusal(from: Location | undefined): string | undefined {
+    let at = from;
+    while (at && (at.kind === 'pocket' || at.kind === 'slot' || at.kind === 'work')) {
+      const refusal = at.kind === 'pocket' ? this.slottedRefusal(at.owner, at.pocket) : undefined;
+      if (refusal) {
+        return refusal;
+      }
+      at = this.locate(at.owner);
+    }
+    return undefined;
+  }
+
+  /** `movingRefusal` for kit at or inside a slot pocket, at either end of a move. */
+  private movingKitRefusal(from: Location, target: Target): string | undefined {
+    const into =
+      target.kind === 'pocket'
+        ? (this.slottedRefusal(target.owner, target.pocket) ?? this.stowedMovingRefusal(target.owner))
+        : undefined;
+    return this.locationKitRefusal(from) ?? into;
+  }
+
+  /** Why the move's ends can't be reached into, or a moving build's slot holds what is in it. */
+  private moveAccessRefusal(from: Location, target: Target): string | undefined {
+    return this.movingKitRefusal(from, target) ?? this.accessRefusal(this.placeOf(from), this.targetPlace(target));
+  }
+
+  private slottedRefusal(owner: Item, pocket: number): string | undefined {
+    const slotted = defOf(this.registry, owner.type).container?.pockets[pocket]?.slot !== undefined;
+    const fitted = slotted ? this.vehicles.fittingOf(owner) : undefined;
+    return fitted && this.movingRefusal(fitted.vehicleId);
   }
 
   private shutAway(place: Place | undefined): boolean {

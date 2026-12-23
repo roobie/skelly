@@ -42,6 +42,7 @@ export type LiquidTransferRefusal =
   | 'full-receiver'
   | 'unreachable'
   | 'inaccessible'
+  | 'still-moving'
   | 'short';
 
 export type LiquidTransferPlan =
