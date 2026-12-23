@@ -231,10 +231,13 @@ describe('simulation source fingerprint', () => {
     const host = await actualSimulationHost();
     const original = await actualSimulationFingerprint();
     // The solver's port, and what hands it the ground it reads.
-    for (const path of ['rapierPort', 'terrainSource', 'vehiclePhysics']) {
-      const mutation = await mutateSimulationSource(host, `src/vehicleMotion/${path}.ts`);
-      expect(mutation.included, path).toBe(true);
-      expect(mutation.value, path).not.toBe(original);
+    const paths = ['rapierPort', 'terrainSource', 'vehiclePhysics'];
+    const mutations = await Promise.all(
+      paths.map((path) => mutateSimulationSource(host, `src/vehicleMotion/${path}.ts`)),
+    );
+    expect(mutations.map(({ included }) => included)).toEqual(paths.map(() => true));
+    for (const { value } of mutations) {
+      expect(value).not.toBe(original);
     }
   });
 
