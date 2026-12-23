@@ -6,6 +6,7 @@ import type { Vec3 } from './coords.ts';
 import { MapEntityStore } from './entities.ts';
 import { type Item, type ItemState, restoreItem, snapshotItem } from './items.ts';
 import type { LiquidAmount } from './liquids.ts';
+import { ID_PATTERN } from './schema/primitives.ts';
 import type { VehicleFittingDef } from './schema.ts';
 import { freezeSnapshot } from './snapshotData.ts';
 import type { Facing } from './templates.ts';
@@ -45,6 +46,22 @@ export const validVehicleWorkPlacement = (value: unknown): value is VehicleWorkP
     Array.isArray(placement.supportedBy) &&
     placement.supportedBy.every((id) => typeof id === 'string' && id !== '') &&
     new Set(placement.supportedBy).size === placement.supportedBy.length
+  );
+};
+
+const WORK_TARGET_KEYS: ReadonlySet<string> = new Set(['id', 'at', 'mirror', 'supportedBy']);
+
+/** Whether a site from outside the game can go into a held job: a save takes these fields, ids in its form, and no more. */
+export const validVehicleWorkTarget = (value: unknown): value is VehicleWorkTarget => {
+  if (!validVehicleWorkPlacement(value)) {
+    return false;
+  }
+  const { id } = value as Partial<VehicleWorkTarget>;
+  return (
+    typeof id === 'string' &&
+    [id, ...value.supportedBy].every((named) => ID_PATTERN.test(named)) &&
+    !('mirror' in value && value.mirror === undefined) &&
+    Object.keys(value).every((key) => WORK_TARGET_KEYS.has(key))
   );
 };
 

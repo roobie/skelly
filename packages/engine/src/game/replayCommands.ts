@@ -7,7 +7,7 @@ import type { HandlingQueue } from '../core/handling.ts';
 import type { Inventory, TargetState } from '../core/inventory.ts';
 import type { PartServiceRequest } from '../core/partService.ts';
 import type { CableOperation } from '../core/sitePower.ts';
-import { validVehicleWorkPlacement } from '../core/vehicleInstances.ts';
+import { validVehicleWorkTarget } from '../core/vehicleInstances.ts';
 import type { WorldDestination } from '../core/worldDestination.ts';
 import { type CastAttempt, PLAYER_CASTER_ID } from './castCommit.ts';
 import { type DownedBodyWay, isDownedBodyWay } from './downedBody.ts';
@@ -418,14 +418,7 @@ const isPartServiceTarget = (value: unknown): boolean => {
   if (target.kind === 'piece') {
     return isUid(target.entityUid) && typeof target.slot === 'string' && target.slot !== '';
   }
-  const site = target.site as Record<string, unknown> | null | undefined;
-  return (
-    target.kind === 'vehicle' &&
-    isUid(target.vehicleId) &&
-    typeof site?.id === 'string' &&
-    site.id !== '' &&
-    validVehicleWorkPlacement(site)
-  );
+  return target.kind === 'vehicle' && isUid(target.vehicleId) && validVehicleWorkTarget(target.site);
 };
 
 const isServicePartPayload = (payload: Record<string, unknown>): boolean =>

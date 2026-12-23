@@ -527,9 +527,13 @@ describe('placement-carrying vehicle commands', () => {
       { at: [0, Number.NaN, 0] },
       { supportedBy: ['a', 'a'] },
       { supportedBy: [1] },
+      { supportedBy: ['not an id!'] },
       { mirror: false },
+      { mirror: undefined },
       { at: undefined },
       { id: '' },
+      { id: 'not an id!' },
+      { extra: 1 },
     ]) {
       const target = { kind: 'vehicle', vehicleId: 1, site: { ...site, ...invalid } };
       expect(isReplayActionPayload({ ...payload, target })).toBe(false);
