@@ -8,7 +8,7 @@
       size: [2, 1],
       model: 'hinge_set',
       salvageTimeGameMinutes: 5,
-      salvage: [{ item: 'scrap_metal', count: 1 }, { item: 'fastener_pack', count: 1 }],
+      salvage: [{ item: 'scrap_steel', count: 1 }, { item: 'fastener_pack', count: 1 }],
     },
   ],
 })

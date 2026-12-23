@@ -12,8 +12,8 @@ local inputs = [
   { item: 'copper_wire', count: 2 },
   { item: 'small_spring', count: 2 },
   { item: 'fastener_pack', count: 1 },
-  { item: 'scrap_metal', count: 2 },
-  { item: 'sheet_metal_small', count: 1 },
+  { item: 'scrap_steel', count: 2 },
+  { item: 'sheet_steel_small', count: 1 },
   { item: 'electrical_tape', count: 1 },
   { item: 'fuse', count: 2 },
 ];

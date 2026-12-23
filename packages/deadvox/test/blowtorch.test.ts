@@ -706,7 +706,7 @@ const craftFixture = (recipeId: string, content: Registry = registry) => {
 
 describe('crafting with a fuelled tool', () => {
   it('refuses a torch craft on an empty cartridge', () => {
-    const r = craftFixture('cut_sheet_metal_torch');
+    const r = craftFixture('cut_sheet_steel_torch');
     r.stock(fuelledTorch(r.inventory, 0));
 
     expect(r.commands.start(r.recipe.id)).toBeTypeOf('string');
@@ -714,7 +714,7 @@ describe('crafting with a fuelled tool', () => {
   });
 
   it('spends the gas the craft burns when it finishes', () => {
-    const r = craftFixture('cut_sheet_metal_torch');
+    const r = craftFixture('cut_sheet_steel_torch');
     const torch = fuelledTorch(r.inventory, canisterCapacity);
     r.stock(torch);
 
@@ -729,7 +729,7 @@ describe('crafting with a fuelled tool', () => {
   });
 
   it('spends no gas on a saw craft with a fuelled torch to hand', () => {
-    const r = craftFixture('cut_sheet_metal_saw');
+    const r = craftFixture('cut_sheet_steel_saw');
     const torch = fuelledTorch(r.inventory, canisterCapacity);
     r.stock(torch);
     r.stock(r.inventory.create('hacksaw'));
@@ -743,7 +743,7 @@ describe('crafting with a fuelled tool', () => {
   });
 
   it('charges a torch that serves two of the craft qualities one burn', () => {
-    const torchCraft = registry.recipes.get('cut_sheet_metal_torch')!;
+    const torchCraft = registry.recipes.get('cut_sheet_steel_torch')!;
     const twin = { ...registry, items: new Map(registry.items), recipes: new Map(registry.recipes) };
     twin.items.set('blowtorch', {
       ...registry.items.get('blowtorch')!,

@@ -703,7 +703,7 @@
       },
       "color": "#aab4b8",
       "container": {
-        "accepts": ["sheet_metal", "sheet_metal_small"],
+        "accepts": ["sheet_steel", "sheet_steel_small"],
         "maxCount": 31,
         "pockets": [
           {

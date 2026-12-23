@@ -199,7 +199,7 @@ breach.breaking(shape.colliding({
       // pack; the shallow curve keeps light wear harmless, so only a segment worn deep into its range tears under a
       // light climber, while the steel's first darker look already warns off a full kit.
       climbable: { speedMetresPerSimSecond: 0.75, load: { limitKg: 100, conditionExponent: 0.25 } },
-      ruin: { debris: [{ item: 'scrap_metal', count: 1 }] },
+      ruin: { debris: [{ item: 'scrap_steel', count: 1 }] },
       shape: [
         box([0.4, 0, 0.7], [0.2, 1, 0.2]),
         box([0.37, 0.48, 0.67], [0.26, 0.04, 0.33]) + { color: bracket },

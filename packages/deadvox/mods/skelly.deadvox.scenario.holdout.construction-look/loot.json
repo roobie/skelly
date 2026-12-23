@@ -122,14 +122,14 @@
         },
         {
           "count": [2, 5],
-          "id": "sheet_metal",
-          "item": "sheet_metal",
+          "id": "sheet_steel",
+          "item": "sheet_steel",
           "weight": 2
         },
         {
           "count": [2, 6],
-          "id": "sheet_metal_small",
-          "item": "sheet_metal_small",
+          "id": "sheet_steel_small",
+          "item": "sheet_steel_small",
           "weight": 2
         },
         {
@@ -170,8 +170,8 @@
         },
         {
           "count": [2, 5],
-          "id": "scrap_metal",
-          "item": "scrap_metal",
+          "id": "scrap_steel",
+          "item": "scrap_steel",
           "weight": 2
         }
       ],

@@ -46,7 +46,7 @@ it('lays out thousands of planks and some sheet, each piece within its container
     }
   }
   expect(counts.get('wooden_plank') ?? 0).toBeGreaterThanOrEqual(2000);
-  expect(counts.get('sheet_metal') ?? 0).toBeGreaterThan(0);
+  expect(counts.get('sheet_steel') ?? 0).toBeGreaterThan(0);
 });
 
 it('lets the yard shelves roll every tool of the ordinary builders table', () => {

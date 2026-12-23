@@ -53,7 +53,7 @@ export default {
       skills: { mechanics: 1 },
       qualities: { screwing: 1 },
       components: [
-        [{ item: 'scrap_metal', count: 2 }],
+        [{ item: 'scrap_steel', count: 2 }],
         [{ item: 'copper_wire', count: 1 }],
         [{ item: 'fastener_pack', count: 1 }],
       ],

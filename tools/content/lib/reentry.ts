@@ -95,10 +95,10 @@ export const reentry: Reentry = {
     'assemble_fastener_pack',
     'rag_to_cloth_strip',
     ...constructionRecipes.recipes.map((recipe) => recipe.id),
-    'cut_sheet_metal_torch',
-    'cut_sheet_metal_saw',
-    'cut_small_sheet_torch',
-    'cut_small_sheet_saw',
+    'cut_sheet_steel_torch',
+    'cut_sheet_steel_saw',
+    'cut_small_sheet_steel_torch',
+    'cut_small_sheet_steel_saw',
     ...[...itemRecipes.recipes, ...meleeItems.recipes]
       .filter((recipe) => 'activation' in recipe && recipe.activation === 'sharpen')
       .map((recipe) => recipe.id),

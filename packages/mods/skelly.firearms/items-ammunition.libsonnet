@@ -23,7 +23,7 @@
     },
     {
       id: 'spent_case_308_h_winchester', name: 'Spent .308 Winchester case',
-      category: 'misc', buoyancy: 'metal', weight: 10, size: [1, 1], stack: 50,
+      category: 'material', buoyancy: 'metal', weight: 10, size: [1, 1], stack: 50,
       model: 'case_308_h_winchester', soundsLike: 'brass_case',
     },
     {

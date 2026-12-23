@@ -27,7 +27,7 @@ local materials = [
     structural: true,
     flammability: { ignitionStrength: 10, burnDurationGameMinutes: 2, burnsTo: 'charred_remains' },
   },
-  material('metal', 9, 400, 180, 2, resistance(0.4, 0.7, 0.6, 0.2, 0.6, 0, 0.3, 0.6, 0.1), '#6e6965', 'scrap_metal', 12) + { structural: true },
+  material('metal', 9, 400, 180, 2, resistance(0.4, 0.7, 0.6, 0.2, 0.6, 0, 0.3, 0.6, 0.1), '#6e6965', 'scrap_steel', 12) + { structural: true },
   material('textile', 0, 15, 8, 0.5, resistance(0.5, 0, 0.1, 0, 0.1, 0, 0, 0, 1), '#68604e', 'cloth_strip', 2),
   material('liquid', 0, 1, 125, 0, resistance(1, 1, 1, 1, 1, 1, 1, 1, 1), '#52616b', 'rubble_stone', 3) + { fallsTo: { block: 'soil_rubble' }, breakable: false, rubble: [], cracks+: { steps: [] } },
   // Non-beam bending reach is independent of the calibrated beam clear span.

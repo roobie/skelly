@@ -114,7 +114,7 @@
           {
             "count": 1,
             "fractions": [0.5, 1],
-            "item": "scrap_metal",
+            "item": "scrap_steel",
             "rounding": "floor"
           },
           {
@@ -188,7 +188,7 @@
           {
             "count": 1,
             "fractions": [0.5, 1],
-            "item": "scrap_metal",
+            "item": "scrap_steel",
             "rounding": "floor"
           }
         ]
@@ -295,7 +295,7 @@
         [
           {
             "count": 1,
-            "item": "scrap_metal"
+            "item": "scrap_steel"
           }
         ],
         [

@@ -34,7 +34,7 @@ export default {
           },
           {
             id: 'bag_scrap',
-            item: 'scrap_metal',
+            item: 'scrap_steel',
             count: 6,
             destination: { kind: 'pocket', parent: 'debug_start_kit', pocket: 0 },
           },

@@ -22,7 +22,7 @@ local repair(item, tag, minutes, qualities, components) = {
   qualities: qualities,
   components: components,
 };
-local patched = [[{ item: 'scrap_metal', count: 1 }], [{ item: 'duct_tape', count: 1 }]];
+local patched = [[{ item: 'scrap_steel', count: 1 }], [{ item: 'duct_tape', count: 1 }]];
 
 local items = [
   {

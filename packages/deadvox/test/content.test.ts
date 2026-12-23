@@ -4079,4 +4079,12 @@ describe('content', () => {
       expect(patternOf(`fixture_${pattern}`)).toBe(pattern);
     }
   });
+
+  it('keeps every spent case in the material category', () => {
+    const spentCases = [...baseRegistry.items.values()].filter(({ id }) => id.startsWith('spent_case_'));
+    expect(spentCases.length).toBeGreaterThan(0);
+    for (const item of spentCases) {
+      expect(item.category, item.id).toBe('material');
+    }
+  });
 });

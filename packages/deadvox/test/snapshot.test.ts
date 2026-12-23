@@ -866,7 +866,7 @@ describe('craft job codec and ownership', () => {
     expect(runtime.inventory.add(target, { kind: 'pile', pos })).toBe(true);
     for (const [type, offset] of [
       ['repair_kit', 1],
-      ['scrap_metal', 2],
+      ['scrap_steel', 2],
       ['duct_tape', 3],
     ] as const) {
       expect(
