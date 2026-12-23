@@ -53,7 +53,6 @@ export const SIMULATION_ENTRIES = [
   'engine/core/saveFormat.ts',
   // Fingerprint new-game initialization independently of startup caller wiring.
   'engine/core/startState.ts',
-  'engine/core/vehicleWork.ts',
   'engine/core/storage.ts',
   'engine/core/soundPicker.ts',
   // The ground surface for bodies, rays and cars, so it decides movement and hits.
@@ -156,7 +155,7 @@ export const SIMULATION_EXCLUSIONS = [
   'presentation/ui/inventoryScreen.ts',
   // Read-only appliance projection; command admission and effects stay in session and core.
   'presentation/ui/chargerPanel.ts',
-  // Read-only vehicle service projection; work admission and transfer stay in core/vehicleWork and session.
+  // Read-only vehicle service projection; job admission and transfer stay in core and session.
   'presentation/ui/vehicleInspection.ts',
   // Craft views/readouts and UI preference/event forwarding only. Native intents/admission
   // remain fingerprinted through session -> core/craftCommands and core/longAction.

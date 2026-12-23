@@ -5,5 +5,4 @@ export const continueActionResumesJob = (jobType: LongJob['jobType'] | undefined
   jobType === 'reading' ||
   jobType === 'forceDoor' ||
   jobType === 'cutCell' ||
-  jobType === 'treatment' ||
-  jobType === 'vehicleWork';
+  jobType === 'treatment';

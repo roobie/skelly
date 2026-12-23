@@ -83,9 +83,11 @@ const stripped = (inventory: Inventory, registry: Registry, vehicleId: number) =
   inventory.vehicles.replace(registry, vehicleId, scratch);
 };
 
+const noService = { previewPartService: () => undefined, previewVehicleWork: () => undefined, options: () => [] };
+
 const inspection = (inventory: Inventory, vehicleId: number) =>
   vehicleInspectionViewModel(
-    { inventory, reach: { entries: [] }, clock: BASE_CLOCK, refusal: () => undefined, pourRefusal: () => undefined },
+    { inventory, reach: { entries: [] }, clock: BASE_CLOCK, crafting: noService, pourRefusal: () => undefined },
     vehicleId,
   );
 

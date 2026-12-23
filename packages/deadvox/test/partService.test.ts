@@ -67,7 +67,6 @@ const command = (runtime: Runtime, payload: ReplayActionPayload) => {
     quickbar: runtime.quickbar,
     work: (uid, operation, choices) => runtime.session.crafting.act(uid, operation, choices),
     craftServicePart: (request) => runtime.session.crafting.servicePart(request),
-    vehicleWork: unexpected,
     craftTakeApartCell: unexpected,
     cutCell: unexpected,
     search: unexpected,

@@ -133,4 +133,3 @@ export {
   steersByTracks,
   tracksAsBody,
 } from './core/vehicleWheelDrive.ts';
-export { vehicleWorkHooks } from './core/vehicleWork.ts';

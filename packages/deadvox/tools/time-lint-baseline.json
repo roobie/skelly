@@ -65,8 +65,8 @@
       "elapsed": 1
     },
     "core/longAction.ts": {
-      "duration": 5,
-      "elapsed": 7,
+      "duration": 4,
+      "elapsed": 6,
       "strikeInterval": 1
     },
     "core/meleePose.ts": {

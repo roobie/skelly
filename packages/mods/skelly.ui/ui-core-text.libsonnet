@@ -69,6 +69,7 @@
     chargerEmpty: "There's no battery in it",
     wrongConsumable: "It doesn't take the {item}",
     inWork: "It's part of the work",
+    workUnfinished: "There's unfinished work on it",
     fitted: "It's fitted to the firearm",
     fittedToVehicle: "It's fitted to the vehicle",
     cablePluggedIn: "It's plugged in",

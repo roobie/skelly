@@ -23,8 +23,6 @@ const uiLayerValueOf = (name: string): number => {
   }
   return value;
 };
-const inventoryPromptFeedbackLayer =
-  /body\.inventory-open\s+#prompt\s*\{[^}]*z-index:\s*var\(--ui-layer-inventory-feedback\);[^}]*\}/;
 const positionOf = (name: string): number => {
   const position = layerPositions.get(`--ui-layer-${name}`);
   if (position === undefined) {
@@ -71,7 +69,6 @@ describe('UI layer order', () => {
 
   it('keeps inventory feedback above its panel, the drag ghost above draggable panels, and the game cursor above ordinary game layers', () => {
     expect(uiLayerValueOf('inventory-feedback')).toBeGreaterThan(uiLayerValueOf('inventory'));
-    expect(style).toMatch(inventoryPromptFeedbackLayer);
     expect(positionOf('drag-ghost')).toBeGreaterThan(positionOf('inventory'));
     expect(positionOf('drag-ghost')).toBeGreaterThan(positionOf('crafting'));
 

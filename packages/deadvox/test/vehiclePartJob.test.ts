@@ -1,5 +1,5 @@
-// A part job held by a vehicle, begun through the craft action as a building piece's is. No command starts one, so the
-// cases hand the plan to the action owner and drive the rest through what a player and a save do.
+// A part job held by a vehicle, begun through the craft action as a building piece's is. The cases hand the plan to the
+// action owner, which is where `craft.service-part` ends, and drive the rest through what a player and a save do.
 import type { Registry } from '@skelly/engine/content';
 import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
 import { dropSpots } from '@skelly/engine/internal/core/inventory.ts';
@@ -10,6 +10,7 @@ import type { Item } from '@skelly/engine/inventory';
 import { decodeSave } from '@skelly/engine/save';
 import { copyVehicleWorkPlacement } from '@skelly/engine/vehicles';
 import { CHUNK } from '@skelly/engine/world';
+import { vehicleInspectionViewModel } from '@skelly/presentation/internal/ui/vehicleInspection.ts';
 import { contentLookup } from '@skelly/presentation/ui';
 import { describe, expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
@@ -187,18 +188,6 @@ const runFor = (runtime: Runtime, work: Item, share: number) => {
   const { duration, elapsed } = work.work!;
   runtime.sim.scheduler.advance(((duration - elapsed) * share) / runtime.sim.clock.ratio + (share === 1 ? 1 : 0));
 };
-/** The old vehicle job's move of the part at `fittingId`, out to the feet or back in: no job names it. */
-const oldJob = (runtime: Runtime, id: number, fittingId: string) => {
-  const { id: at, ...placement } = planFor(runtime, id, fittingId).site.target;
-  const move = { vehicleId: id, fittingId: at, placement };
-  const part = fitted(runtime, id, fittingId)!;
-  return {
-    part,
-    remove: () =>
-      runtime.inventory.vehicleTransfer({ ...move, kind: 'remove', itemUid: part.uid, output: feetPile(runtime) }),
-    install: () => runtime.inventory.vehicleTransfer({ ...move, kind: 'install', itemUid: part.uid }),
-  };
-};
 const resume = (runtime: Runtime, work: Item) => runtime.session.crafting.act(work.uid, 'continue');
 const cancel = (runtime: Runtime, work: Item) => runtime.session.crafting.act(work.uid, 'apart');
 const stopped = (runtime: Runtime) => runtime.sim.actions.job?.stopped ?? true;
@@ -324,35 +313,6 @@ it('refuses to remove a part the others rest on', () => {
 
   expect(start(runtime, id, 'front_strut_near')).toBe(coreMessage(registry, 'partSupportsOthers'));
   expect(jobOn(runtime, id)).toBeUndefined();
-});
-
-it('keeps the job and its spare while the old job takes the support away, pausing until it is back', () => {
-  const { runtime, id } = stage({ absent: ['front_wheel_near'] });
-  const spare = made(runtime, 'wheel_205_55r16');
-  const work = started(runtime, id, 'front_wheel_near', spare);
-  const strut = oldJob(runtime, id, 'front_strut_near');
-
-  expect(strut.remove()).toBeUndefined();
-  expect(jobOn(runtime, id)).toBe(work);
-  expect(work.work!.components).toEqual([spare]);
-  runFor(runtime, work, 1);
-  expect(stopped(runtime)).toBe(true);
-  expect(resume(runtime, work)).toBe(coreMessage(registry, 'partNeedsSupport'));
-
-  expect(strut.install()).toBeUndefined();
-  expect(resume(runtime, work)).toBeUndefined();
-  runFor(runtime, work, 1);
-  expect(fitted(runtime, id, 'front_wheel_near')).toBe(spare);
-});
-
-it('keeps the old job from taking the last fitted part, and the held spare with the build', () => {
-  const { runtime, id } = stage({ blueprint: 'held_pair', absent: ['other'] });
-  const spare = made(runtime, boxType);
-  const work = started(runtime, id, 'other', spare);
-  runtime.sim.actions.stop();
-
-  expect(oldJob(runtime, id, 'box').remove()).toBe(inWork);
-  expect(jobOn(runtime, id)).toBe(work);
 });
 
 it('finishes a held fit with its own spare and no other', () => {
@@ -628,16 +588,6 @@ describe('the part under work', () => {
     }
   });
 
-  it('refuses the old vehicle job taking it', () => {
-    const { runtime, id } = stage();
-    const part = fitted(runtime, id, 'front_wheel_near')!;
-    started(runtime, id, 'front_wheel_near');
-    runtime.sim.actions.stop();
-
-    expect(oldJob(runtime, id, 'front_wheel_near').remove()).toBe(inWork);
-    expect(fitted(runtime, id, 'front_wheel_near')).toBe(part);
-  });
-
   it('keeps a door under removal shut while another opens', () => {
     const { runtime, id } = stage();
     started(runtime, id, 'front_door_near');
@@ -675,6 +625,62 @@ describe('the part under work', () => {
     started(taken.runtime, taken.id, driver);
     taken.runtime.sim.actions.stop();
     expect(taken.runtime.session.seat.sit(taken.id)).toBe('inWork');
+  });
+});
+
+describe('the inspection list over a paused job', () => {
+  const listed = (runtime: Runtime, id: number) =>
+    vehicleInspectionViewModel(
+      {
+        inventory: runtime.inventory,
+        reach: { entries: [] },
+        clock: BASE_CLOCK,
+        crafting: runtime.session.crafting,
+        pourRefusal: () => undefined,
+      },
+      id,
+    )!;
+
+  it.each(['fit', 'remove'])(
+    'leads with the site of a held %s, offering its progress, Continue and Cancel',
+    async (operation) => {
+      const { runtime, id } = stage({ absent: operation === 'fit' ? ['front_wheel_near'] : [] });
+      const spare = operation === 'fit' ? made(runtime, 'wheel_205_55r16') : undefined;
+      const work = started(runtime, id, 'front_wheel_near', spare);
+      runFor(runtime, work, 0.5);
+      runtime.sim.actions.stop();
+
+      const loaded = await load(capture(runtime));
+      const [first] = listed(loaded, id).sites;
+      expect(first!.id).toBe('front_wheel_near');
+      expect(first!.progress!.doneSimSeconds).toBeGreaterThan(0);
+      expect(first!.progress!.doneSimSeconds).toBeLessThan(first!.progress!.totalSimSeconds);
+      expect(first!.actions.map(({ payload, refusal }) => ({ payload, refusal }))).toEqual(
+        ['continue', 'apart'].map((op) => ({
+          payload: { kind: 'inventory.work', itemUid: work.uid, operation: op },
+          refusal: undefined,
+        })),
+      );
+    },
+  );
+
+  it('refuses Cancel with its reason when the held spare has nowhere to go, keeping the job', () => {
+    const { runtime, id } = stage({ absent: ['front_wheel_near'] });
+    const spare = made(runtime, 'wheel_205_55r16');
+    const work = started(runtime, id, 'front_wheel_near', spare);
+    runtime.sim.actions.stop();
+    for (const spot of dropSpots(runtime.inventory.dropFeet()!)) {
+      let filled = true;
+      while (filled) {
+        filled = runtime.inventory.add(runtime.inventory.create('wheel_205_55r16'), { kind: 'pile', pos: spot });
+      }
+    }
+
+    const { payload } = listed(runtime, id).sites[0]!.actions.at(-1)!;
+    expect(payload).toMatchObject({ kind: 'inventory.work', operation: 'apart' });
+    expect(cancel(runtime, work)).toBe(coreMessage(registry, 'noGroundRoom'));
+    expect(jobOn(runtime, id)).toBe(work);
+    expect(work.work!.components).toEqual([spare]);
   });
 });
 

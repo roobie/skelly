@@ -4,7 +4,15 @@ import { type CraftCharacter, dominantSide } from './character.ts';
 import { blockId, type RecipeDef, type Registry, repairTargetName } from './content.ts';
 import type { Vec3 } from './coords.ts';
 import { type ActionRefusal, coreLabel, coreMessage, coreRefusal, type Refusal, refusalText } from './coreText.ts';
-import { type CraftPreference, type CraftResult, type CraftSources, planCraft, requirementStatus } from './crafting.ts';
+import {
+  type CraftPreference,
+  type CraftRequirements,
+  type CraftResult,
+  type CraftSources,
+  planCraft,
+  requirementStatus,
+  toolSkillStatus,
+} from './crafting.ts';
 import { cellRepairRefusal, cellTakeApartRefusal, entityRepairRefusal, placementRefusal } from './craftWork.ts';
 import {
   type PieceDisassemblyPlan,
@@ -21,8 +29,10 @@ import {
   fittingSpares,
   type PartServicePlan,
   type PartServiceRequest,
+  type PartServiceTarget,
   type PartServiceWork,
   planPartService,
+  planVehiclePartService,
   type ServiceSlot,
   type SpareWhere,
   serviceSlot,
@@ -104,8 +114,9 @@ export interface WorkOption {
   duration?: number;
 }
 
-/** One remove or fit a housing slot offers now, with what it needs and why it can't start. */
+/** One remove or fit a housing slot or vehicle site offers now, with what it needs and why it can't start. */
 export interface PartServiceOption {
+  /** The slot's id, or the vehicle site's. */
   slot: string;
   operation: PartServiceOperation;
   /** The part leaving the slot, or the type going in; a fit's condition is its spare's. */
@@ -152,6 +163,12 @@ export interface CellRepairProjection {
   targetName: string | undefined;
   requirements: ReturnType<typeof requirementStatus> | undefined;
   refusal: ActionRefusal | undefined;
+}
+
+/** A service as asked about, with the plan its Start begins. */
+interface PlannedService {
+  plan: PartServicePlan;
+  option: PartServiceOption;
 }
 
 export class CraftCommands {
@@ -578,9 +595,16 @@ export class CraftCommands {
     }
     return planned.option.refusal ?? this.sim.actions.beginCraft(planned.plan);
   }
-  private servicePlan(request: PartServiceRequest): { plan: PartServicePlan; option: PartServiceOption } | undefined {
-    const entity = this.inventory.entities.byUid(request.target.entityUid);
-    const slot = entity && serviceSlot(this.inventory.registry, entity.type, request.target.slot);
+  private servicePlan(request: PartServiceRequest): PlannedService | undefined {
+    const { target } = request;
+    return target.kind === 'piece' ? this.slotPlan(target, request) : this.vehiclePlan(target, request);
+  }
+  private slotPlan(
+    target: Extract<PartServiceTarget, { kind: 'piece' }>,
+    request: PartServiceRequest,
+  ): PlannedService | undefined {
+    const entity = this.inventory.entities.byUid(target.entityUid);
+    const slot = entity && serviceSlot(this.inventory.registry, entity.type, target.slot);
     if (!(entity && slot)) {
       return undefined;
     }
@@ -592,39 +616,73 @@ export class CraftCommands {
     const spare = this.inventory.itemByUid(request.itemUid);
     return spare && this.serviceOption(entity, slot, { operation: 'fit', part: spare.type, spare }, snapshot);
   }
+  private vehiclePlan(
+    target: Extract<PartServiceTarget, { kind: 'vehicle' }>,
+    request: PartServiceRequest,
+  ): PlannedService | undefined {
+    const { vehicleId, site } = target;
+    const spare = request.operation === 'fit' ? this.inventory.itemByUid(request.itemUid) : undefined;
+    const moved =
+      request.operation === 'fit'
+        ? spare
+        : this.inventory.vehicles.get(vehicleId)?.fittings.find(({ id }) => id === site.id)?.item;
+    if (!moved) {
+      return undefined;
+    }
+    // A part the site refuses has no service there; the host's refusal then says why.
+    const service = this.inventory.vehiclePlacementService(vehicleId, site, moved.uid);
+    const job = { operation: request.operation, part: moved.type, ...(spare ? { spare } : {}) };
+    const plan = planVehiclePartService(target, job, service?.timeGameMinutes ?? 0);
+    const status = toolSkillStatus({ skills: {}, qualities: { ...service?.qualities } }, this.reach(), this.character);
+    return this.servicePlanned(plan, status, { slot: site.id, housed: moved });
+  }
   private serviceOption(
     entity: BlockEntity,
     slot: ServiceSlot,
     job: Pick<PartServicePlan, 'operation' | 'part' | 'spare'>,
     snapshot: ReachSnapshot,
-  ): { plan: PartServicePlan; option: PartServiceOption } {
-    const plan = planPartService(entity, slot, job);
-    const status = serviceStatus(slot, snapshot, this.character);
+  ): PlannedService {
     const housed =
       job.operation === 'remove'
         ? this.inventory.entities.housingView(entity).find((view) => view.slot === slot.id)?.part
         : job.spare;
-    const location = job.spare && this.inventory.locate(job.spare);
+    return this.servicePlanned(planPartService(entity, slot, job), serviceStatus(slot, snapshot, this.character), {
+      slot: slot.id,
+      housed,
+    });
+  }
+  private servicePlanned(
+    plan: PartServicePlan,
+    status: Pick<CraftRequirements, 'skills' | 'qualities'>,
+    { slot, housed }: { slot: string; housed: { condition: number } | undefined },
+  ): PlannedService {
+    const location = plan.spare && this.inventory.locate(plan.spare);
     const where = location && spareWhere(this.inventory.registry, location);
     const { craft } = this.sim.actions;
     return {
       plan,
       option: {
-        slot: slot.id,
-        operation: job.operation,
-        part: { type: job.part, ...(housed ? { condition: housed.condition } : {}) },
-        ...(job.spare ? { itemUid: job.spare.uid } : {}),
+        slot,
+        operation: plan.operation,
+        part: { type: plan.part, ...(housed ? { condition: housed.condition } : {}) },
+        ...(plan.spare ? { itemUid: plan.spare.uid } : {}),
         ...(where ? { where } : {}),
         timeGameMinutes: plan.timeGameMinutes,
         qualities: status.qualities.map(({ quality, required, available }) => ({ quality, required, best: available })),
         skills: status.skills.map(({ skill, required, available }) => ({ skill, required, available })),
-        refusal: this.startReason(job.spare) ?? (craft ? craft.admit(plan) : 'Missing craft action owner'),
+        refusal: this.startReason(plan.spare) ?? (craft ? craft.admit(plan) : 'Missing craft action owner'),
       },
     };
   }
   /** The job a piece hosts, with the refusal its Continue would give now; undefined when the piece hosts none. */
   previewPieceWork(entityUid: number): PieceWorkProjection | undefined {
-    const item = this.inventory.entities.byUid(entityUid)?.work;
+    return this.hostedWork(this.inventory.entities.byUid(entityUid)?.work);
+  }
+  /** The same for the job a vehicle hosts. */
+  previewVehicleWork(vehicleId: number): PieceWorkProjection | undefined {
+    return this.hostedWork(this.inventory.vehicles.get(vehicleId)?.work);
+  }
+  private hostedWork(item: Item | undefined): PieceWorkProjection | undefined {
     const work = item?.work;
     if (!(item && work)) {
       return undefined;
