@@ -1,5 +1,12 @@
 // The worn bag models are authored in the bust's frame, so they sit on the torso frame as drawn.
 local onTorso(model) = [{ model: model, overTorso: { jacket: model + '_jacket' }, frame: 'torso', pivot: [0, 0, 0], at: [0, 0, 0], turn: [0, 0, 0] }];
+// How long a full 20 L fuel can takes to empty, the use button held the whole way.
+local canEmptiesSimSeconds = 20;
+local canLitres = 20;
+local canPour = {
+  incrementMicrolitres: 100000,
+  microlitresPerSimSecond: std.floor(canLitres * 1000000 / canEmptiesSimSeconds),
+};
 (import 'tools/jsonnet/lib/item-policy.libsonnet').itemPack({
   items: [
     {
@@ -10,8 +17,8 @@ local onTorso(model) = [{ model: model, overTorso: { jacket: model + '_jacket' }
       size: [4, 5],
       description: 'A fuel-filled can.',
       vessel: {
-        capacityMicrolitres: 20000000,
-        pour: { incrementMicrolitres: 100000, microlitresPerSimSecond: 100000 },
+        capacityMicrolitres: canLitres * 1000000,
+        pour: canPour,
         accepts: 'any',
         initialContents: { kind: 'filled', liquid: 'gasoline', volumeMicrolitres: 20000000 },
       },
@@ -24,8 +31,8 @@ local onTorso(model) = [{ model: model, overTorso: { jacket: model + '_jacket' }
       size: [4, 5],
       description: 'A fuel-filled can.',
       vessel: {
-        capacityMicrolitres: 20000000,
-        pour: { incrementMicrolitres: 100000, microlitresPerSimSecond: 100000 },
+        capacityMicrolitres: canLitres * 1000000,
+        pour: canPour,
         accepts: 'any',
         initialContents: { kind: 'filled', liquid: 'diesel', volumeMicrolitres: 20000000 },
       },

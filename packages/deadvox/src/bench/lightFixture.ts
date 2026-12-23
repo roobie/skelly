@@ -70,6 +70,7 @@ export const createBenchLightFixture = (engine: RenderedEngine, calendar: number
     }),
     feet: () => ({ kind: 'pile', pos: [0, 0, 0] }),
     notice: () => undefined,
+    pour: () => undefined,
     readingLight: () => undefined,
     read: () => {
       throw new Error('Unexpected reading in light benchmark fixture');

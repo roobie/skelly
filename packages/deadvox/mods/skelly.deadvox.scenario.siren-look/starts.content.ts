@@ -1,5 +1,6 @@
 import persistent from '../../../../tools/content/lib/persistent-attempt-policy.json' with { type: 'json' };
 import { day, fixture, fixtureBase, notSiteDefault } from '../../../../tools/content/lib/start-kit.ts';
+import body from '../../../mods/skelly.body/body.json' with { type: 'json' };
 import power from '../../../mods/skelly.electric-power/electric-power-items.json' with { type: 'json' };
 import switching from '../../../mods/skelly.electric-power/remote-switching.content.ts';
 import enemies from '../skelly.deadvox.actors/enemies.json' with { type: 'json' };
@@ -10,6 +11,7 @@ const shambler = enemies.actors.find(({ id }) => id === 'shambler')!;
 
 const powerCable = power.items.find(({ id }) => id === 'power_cable')!;
 const remote = switching.items.find(({ id }) => id === 'remote_control')!;
+const playerBody = body.body.find(({ id }) => id === 'player')!;
 // Each cable only just reaches what the check walks, so the long one tightens on the way home and pulls out a step
 // past the breaker; the remote reaches from home to the switch box.
 const cable = (id: string, name: string, lengthMetres: number) => ({
@@ -40,6 +42,8 @@ export default {
       },
     },
   ],
+  // A jump's grunt is a noise everyone hears, which would show the group noticing the player it otherwise ignores.
+  body: [{ ...playerBody, sounds: { ...playerBody.sounds, strain: 'breath_exhale' } }],
   items: [linkCable, homeCable, homeRemote],
   templates: [
     {

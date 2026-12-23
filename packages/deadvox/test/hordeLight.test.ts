@@ -99,7 +99,7 @@ it.each([{ blocked: true }, { sunlit: true }, { carried: true }])(
   },
 );
 
-it('retains light habituation through save and renews attraction only after the source goes away', () => {
+it('retains light habituation through save and renews attraction once the light goes out or is relit', () => {
   const f = fixture({ near: true });
   f.system.tickBackground(0.1, 0.1);
   expect(f.horde().habituated).toHaveLength(1);
@@ -108,17 +108,23 @@ it('retains light habituation through save and renews attraction only after the 
   const restored = new ActorSystem(f.options);
   restored.restoreState(saved, (id) => (id === type.id ? type : registry.actors.get(id)));
   const horde = () => restored.snapshotState().hordes[0]!;
-  const coolOff = type.agent.hordeHabituationCoolOffSimSeconds;
-  restored.tickBackground(0.1, coolOff * 2);
+  let now = 1000;
+  const look = () => {
+    now += 1;
+    restored.tickBackground(0.1, now);
+  };
+  look();
   expect(horde().habituated.map((entry) => entry.source)).toEqual([source]);
-  expect(horde().target).toEqual(saved.hordes[0].target);
   expect(horde().followed).toBeUndefined();
+
+  // Off and on again between two looks: the light is there at both, on a new run.
+  f.player.lightSources = [{ ...f.light, start: 2 }];
+  look();
+  expect(horde().habituated).toEqual([{ source, start: 2 }]);
+
   f.player.lightSources = [];
-  restored.tickBackground(0.1, coolOff * 4);
+  look();
   expect(horde().habituated).toEqual([]);
-  f.player.lightSources = [f.light];
-  restored.tickBackground(0.1, coolOff * 4 + 0.1);
-  expect(horde().habituated.map((entry) => entry.source)).toEqual([source]);
 });
 
 it('resumes night roaming after resisted blows leave a visible light beyond the arrival radius', () => {
@@ -148,7 +154,12 @@ it('lets a released wave rile at its prey instead of following a light it sees',
 
 it('follows a near sound over a light seen on the same update', () => {
   const f = fixture();
-  const sound = { key: 'fixture-hum', pos: [-f.light.pos[0], 1, 0] as Vec3, radiusMetres: 40 / type.agent.hearing };
+  const sound = {
+    key: 'fixture-hum',
+    pos: [-f.light.pos[0], 1, 0] as Vec3,
+    radiusMetres: 40 / type.agent.hearing,
+    start: 1,
+  };
   f.player.soundSources = [sound];
   f.system.tickBackground(0.1, 0.1);
   expect(f.horde()).toMatchObject({ mode: 'noise', target: sound.pos, followed: { tier: 'near', source: sound.key } });
