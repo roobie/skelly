@@ -1,0 +1,475 @@
+{
+  "layouts": [
+    {
+      "actors": [],
+      "attemptPolicy": {
+        "compressionThreshold": 1,
+        "countHidden": false,
+        "countPaused": false,
+        "exportFormat": "metrics",
+        "limits": {
+          "history": 512,
+          "marks": 128,
+          "pockets": 128
+        },
+        "persist": true,
+        "persistIntervalRealMs": 5000,
+        "persistOnInterruption": true,
+        "resumeStored": true
+      },
+      "bounds": {
+        "x0": -32,
+        "x1": 32,
+        "z0": -32,
+        "z1": 32
+      },
+      "buildings": [
+        {
+          "grid": "machine_look_workshop",
+          "position": [-5, 21, -6],
+          "rotation": 0,
+          "template": "machine_look_workshop"
+        },
+        {
+          "grid": "machine_look_shed",
+          "position": [6, 21, -5],
+          "rotation": 0,
+          "template": "machine_look_shed"
+        }
+      ],
+      "ground": 21,
+      "id": "machine_look",
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "player": {
+        "bearing": 0,
+        "position": [0, 21.5, -1.5]
+      },
+      "terrain": [],
+      "tracks": [],
+      "woodlands": []
+    }
+  ],
+  "starts": [
+    {
+      "allSkills": 10,
+      "debugOnly": true,
+      "density": null,
+      "id": "machine_look",
+      "kit": [
+        {
+          "condition": 0.7,
+          "count": 1,
+          "destination": {
+            "kind": "worn"
+          },
+          "id": "jeans",
+          "item": "jeans"
+        },
+        {
+          "condition": 0.8,
+          "count": 1,
+          "destination": {
+            "kind": "worn"
+          },
+          "id": "sneakers",
+          "item": "sneakers"
+        },
+        {
+          "condition": 0.8,
+          "count": 1,
+          "destination": {
+            "kind": "worn"
+          },
+          "id": "hoodie",
+          "item": "hoodie"
+        },
+        {
+          "destination": {
+            "kind": "pocket",
+            "parent": "hoodie",
+            "pocket": 0
+          },
+          "id": "matches",
+          "item": "matches"
+        },
+        {
+          "count": 2,
+          "destination": {
+            "kind": "pocket",
+            "parent": "jeans",
+            "pocket": 2
+          },
+          "id": "bandages",
+          "item": "bandage"
+        },
+        {
+          "count": 6,
+          "destination": {
+            "kind": "pile",
+            "pos": [-4, 43, -5]
+          },
+          "id": "sticks",
+          "item": "stick"
+        },
+        {
+          "count": 6,
+          "destination": {
+            "kind": "pile",
+            "pos": [-4, 43, -5]
+          },
+          "id": "more_sticks",
+          "item": "stick"
+        },
+        {
+          "count": 4,
+          "destination": {
+            "kind": "pile",
+            "pos": [-3, 43, -5]
+          },
+          "id": "offcuts",
+          "item": "wood_offcut"
+        },
+        {
+          "count": 2,
+          "destination": {
+            "kind": "pile",
+            "pos": [-3, 43, -5]
+          },
+          "id": "more_offcuts",
+          "item": "wood_offcut"
+        },
+        {
+          "count": 4,
+          "destination": {
+            "kind": "pile",
+            "pos": [-2, 43, -5]
+          },
+          "id": "nails",
+          "item": "nails"
+        },
+        {
+          "count": 5,
+          "destination": {
+            "kind": "pile",
+            "pos": [2, 43, -5]
+          },
+          "id": "scrap",
+          "item": "scrap_metal"
+        },
+        {
+          "count": 5,
+          "destination": {
+            "kind": "pile",
+            "pos": [2, 43, -5]
+          },
+          "id": "more_scrap",
+          "item": "scrap_metal"
+        },
+        {
+          "count": 5,
+          "destination": {
+            "kind": "pile",
+            "pos": [3, 43, -5]
+          },
+          "id": "spare_scrap",
+          "item": "scrap_metal"
+        },
+        {
+          "count": 5,
+          "destination": {
+            "kind": "pile",
+            "pos": [3, 43, -5]
+          },
+          "id": "last_scrap",
+          "item": "scrap_metal"
+        }
+      ],
+      "recipes": [
+        "torch",
+        "candle",
+        "repair_kit",
+        "repair_crowbar",
+        "repair_brick",
+        "repair_planks",
+        "sawn_plank",
+        "door_bar",
+        "make_rope",
+        "assemble_fastener_pack",
+        "rag_to_cloth_strip",
+        "build_plank_wall",
+        "build_plank_floor",
+        "build_timber_beam",
+        "build_wood_door",
+        "build_wood_shelf",
+        "board_up_door",
+        "board_up_window",
+        "panel_window",
+        "hang_window_curtain",
+        "repair_plank_wall",
+        "repair_plank_floor",
+        "repair_improvised_wood_door",
+        "repair_wood_shelf",
+        "cut_sheet_metal_torch",
+        "cut_sheet_metal_saw",
+        "cut_small_sheet_torch",
+        "cut_small_sheet_saw",
+        "grind_kitchen_knife",
+        "hone_kitchen_knife",
+        "grind_kabar",
+        "hone_kabar",
+        "grind_machete",
+        "hone_machete"
+      ],
+      "reentry": {
+        "abilities": [],
+        "allSkills": 10,
+        "attributes": {},
+        "blockedSpawnRadiusMetres": 100,
+        "id": "debug_reentry",
+        "kit": [
+          {
+            "condition": 0.7,
+            "count": 1,
+            "destination": {
+              "kind": "worn"
+            },
+            "id": "jeans",
+            "item": "jeans"
+          },
+          {
+            "condition": 0.8,
+            "count": 1,
+            "destination": {
+              "kind": "worn"
+            },
+            "id": "sneakers",
+            "item": "sneakers"
+          },
+          {
+            "condition": 0.8,
+            "count": 1,
+            "destination": {
+              "kind": "worn"
+            },
+            "id": "hoodie",
+            "item": "hoodie"
+          },
+          {
+            "destination": {
+              "kind": "pocket",
+              "parent": "hoodie",
+              "pocket": 0
+            },
+            "id": "matches",
+            "item": "matches"
+          },
+          {
+            "count": 2,
+            "destination": {
+              "kind": "pocket",
+              "parent": "jeans",
+              "pocket": 2
+            },
+            "id": "bandages",
+            "item": "bandage"
+          }
+        ],
+        "pools": [],
+        "recipes": [
+          "torch",
+          "candle",
+          "repair_kit",
+          "repair_crowbar",
+          "repair_brick",
+          "repair_planks",
+          "sawn_plank",
+          "door_bar",
+          "make_rope",
+          "assemble_fastener_pack",
+          "rag_to_cloth_strip",
+          "build_plank_wall",
+          "build_plank_floor",
+          "build_timber_beam",
+          "build_wood_door",
+          "build_wood_shelf",
+          "board_up_door",
+          "board_up_window",
+          "panel_window",
+          "hang_window_curtain",
+          "repair_plank_wall",
+          "repair_plank_floor",
+          "repair_improvised_wood_door",
+          "repair_wood_shelf",
+          "cut_sheet_metal_torch",
+          "cut_sheet_metal_saw",
+          "cut_small_sheet_torch",
+          "cut_small_sheet_saw",
+          "grind_kitchen_knife",
+          "hone_kitchen_knife",
+          "grind_kabar",
+          "hone_kabar",
+          "grind_machete",
+          "hone_machete"
+        ],
+        "skills": {},
+        "spawnAttemptsPerFrame": 16,
+        "wounds": []
+      },
+      "seed": 1,
+      "site": "machine_look",
+      "skills": {},
+      "startTimeGameTimeOfDay": "12:00",
+      "storeys": 1,
+      "switches": [
+        {
+          "at": [-10, 43, -9],
+          "enabled": true,
+          "furniture": "fuel_generator"
+        },
+        {
+          "at": [-10, 43, -5],
+          "enabled": true,
+          "furniture": "fuel_generator"
+        }
+      ],
+      "wounds": []
+    }
+  ],
+  "templates": [
+    {
+      "id": "machine_look_workshop",
+      "layers": [
+        [
+          "====================",
+          "====================",
+          "====================",
+          "====================",
+          "====================",
+          "====================",
+          "====================",
+          "====================",
+          "====================",
+          "===================="
+        ],
+        [
+          "....................",
+          "....................",
+          "....................",
+          "GG.........FFF......",
+          "GG...SSSS..FFF......",
+          ".....SSSS..FFF......",
+          "....................",
+          "GG..................",
+          "GG..................",
+          "...................."
+        ],
+        [
+          "....................",
+          "....................",
+          "....................",
+          "GG.........FFF......",
+          "GG...SSSS..FFF......",
+          ".....SSSS..FFF......",
+          "....................",
+          "GG..................",
+          "GG..................",
+          "...................."
+        ],
+        [
+          "....................",
+          "....................",
+          "....................",
+          "...........FFF......",
+          "...........FFF......",
+          "...........FFF......",
+          "....................",
+          "....................",
+          "....................",
+          "...................."
+        ],
+        [
+          "....................",
+          "....................",
+          "....................",
+          "...........FFF......",
+          "...........FFF......",
+          "...........FFF......",
+          "....................",
+          "....................",
+          "....................",
+          "...................."
+        ],
+        [
+          "....................",
+          "....................",
+          "....................",
+          "...........FFF......",
+          "...........FFF......",
+          "...........FFF......",
+          "....................",
+          "....................",
+          "....................",
+          "...................."
+        ]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "palette": {
+        ".": "air",
+        "=": "concrete",
+        "F": {
+          "facing": "s",
+          "furniture": "site_furnace"
+        },
+        "G": {
+          "facing": "s",
+          "fixed": true,
+          "furniture": "fuel_generator"
+        },
+        "S": {
+          "facing": "s",
+          "furniture": "site_saw_bench"
+        }
+      },
+      "size": [20, 6, 10]
+    },
+    {
+      "id": "machine_look_shed",
+      "layers": [
+        ["========", "========", "========", "========", "========", "========"],
+        ["........", "..SSSS..", "..SSSS..", "......GG", "......GG", "........"],
+        ["........", "..SSSS..", "..SSSS..", "......GG", "......GG", "........"],
+        ["........", "........", "........", "........", "........", "........"],
+        ["........", "........", "........", "........", "........", "........"],
+        ["........", "........", "........", "........", "........", "........"]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "palette": {
+        ".": "air",
+        "=": "concrete",
+        "F": {
+          "facing": "s",
+          "furniture": "site_furnace"
+        },
+        "G": {
+          "facing": "s",
+          "fixed": true,
+          "furniture": "fuel_generator"
+        },
+        "S": {
+          "facing": "s",
+          "furniture": "site_saw_bench"
+        }
+      },
+      "size": [8, 6, 6]
+    }
+  ]
+}
