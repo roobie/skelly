@@ -6,6 +6,7 @@
 import type { Registry } from '../core/content.ts';
 import type { Vec3 } from '../core/coords.ts';
 import type { Body } from '../core/physics.ts';
+import { playerTuning } from '../core/playerTuning.ts';
 import { type CarModel, carModelOf, parkedPlacementOf } from '../core/vehicleCarModel.ts';
 import { type DriveInput, IDLE_INPUT, type WheelPose } from '../core/vehicleDriveInput.ts';
 import { type DriveReading, Powertrain, type PowertrainState } from '../core/vehicleDriveline.ts';
@@ -95,7 +96,7 @@ export class VehicleMotion {
   ) {
     this.options = options;
     const { motion, driver } = saved;
-    this.controls = new DriveControls(driver?.controls);
+    this.controls = new DriveControls(playerTuning(options.registry).driveSteering, driver?.controls);
     this.atWheel = driver?.atWheel;
     this.pending = driver?.pending && { ...driver.pending };
     if (motion) {
@@ -207,7 +208,10 @@ export class VehicleMotion {
     const { moving, atWheel, pending } = this;
     const controls = this.controls.state();
     const untouched =
-      atWheel === undefined && !pending && JSON.stringify(controls) === JSON.stringify(new DriveControls().state());
+      atWheel === undefined &&
+      !pending &&
+      JSON.stringify(controls) ===
+        JSON.stringify(new DriveControls(playerTuning(this.options.registry).driveSteering).state());
     return {
       ...(moving && {
         motion: {

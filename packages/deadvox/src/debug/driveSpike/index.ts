@@ -198,11 +198,11 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
   /** The look-ahead circles for the view radius they were made for. */
   let circles: { readonly circles: LookAheadCircles; readonly radiusChunks: number } | undefined;
   const wireframe = new SpikeWireframe(hooks.engine.scene);
-  const controls = new DriveControls();
   const trail = new PoseTrail();
   const rest = new CarRest();
   const { blockSize } = hooks.engine.config.scale;
   const { registry } = hooks.engine;
+  const controls = new DriveControls(playerTuning(registry).driveSteering);
   const camera = new DriveCamera(playerTuning(registry).aim.lookSensitivityRadiansPerPixel);
 
   const label = (action: string): string => hooks.keyboard.registry.label(action);

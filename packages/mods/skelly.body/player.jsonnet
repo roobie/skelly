@@ -30,6 +30,7 @@ local doll = import 'doll.libsonnet';
       movementSpeedScale: 0.65,
       wallMarginMetres: 0.02,
     },
+    driveSteering: { turnPerSimSecond: 2.5, centrePerSimSecond: 4 },
     stanceChange: {
       standing: { crouching: 0.3, prone: 0.45 },
       crouching: { standing: 0.24, prone: 0.35 },

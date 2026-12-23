@@ -1,10 +1,10 @@
 import { DriveControls, EXIT_ACTION, type ExitKey } from '@skelly/engine/input';
 import { describe, expect, it } from 'vitest';
 import { createDriverRoute } from '../src/debug/driveSpike/driverRoute.ts';
-import { NO_KEYS } from './driveSpikeKeys.ts';
+import { NO_KEYS, STEERING } from './driveSpikeKeys.ts';
 
 const rig = () => {
-  const controls = new DriveControls();
+  const controls = new DriveControls(STEERING);
   const calls: string[] = [];
   const state = { replaying: false };
   const exitKey: ExitKey = {
