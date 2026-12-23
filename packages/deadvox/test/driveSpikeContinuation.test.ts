@@ -67,6 +67,29 @@ describe('a save of the drive', () => {
     from.dispose();
   });
 
+  it('brings a held car back held, so that it can still be let go', () => {
+    const from = world();
+    const [x, y, z] = car.placement.position;
+    // In the air, where only the hold keeps it.
+    from.addHeldCar(
+      car.model,
+      { position: { x, y: y + 2, z }, rotation: { x: 0, y: 0, z: 0, w: 1 } },
+      CONTACT_MODELS.raycast,
+    );
+    from.step();
+    const into = world();
+    into.restoreCar(car.model, from.snapshot()!, CONTACT_MODELS.raycast);
+    from.dispose();
+
+    into.release();
+    for (let step = 0; step < 30; step++) {
+      into.step();
+    }
+
+    expect(into.carPose()!.position.y).toBeLessThan(y + 1.5);
+    into.dispose();
+  });
+
   it('holds a steer of -0 as the 0 it comes back from JSON as', () => {
     const spike = driven();
     spike.driveInput = { ...IDLE_INPUT, steer: -0 };

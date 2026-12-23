@@ -129,6 +129,8 @@ export interface SpikeState {
   readonly body: number;
   readonly terrain: TerrainState;
   readonly contact: ContactState;
+  /** The solver's snapshot keeps the body's locked axes, but not that they are a hold `release` may lift. */
+  readonly held: boolean;
 }
 
 export interface SpikeSnapshot extends SpikeState {
@@ -374,7 +376,7 @@ export class SpikeWorld {
   /** The plain data of the driven car between steps; none without a car under a contact model. */
   state(): SpikeState | undefined {
     const contact = this.contact?.state();
-    return this.body && contact && { body: this.body.handle, terrain: this.terrain.state(), contact };
+    return this.body && contact && { body: this.body.handle, terrain: this.terrain.state(), contact, held: this.held };
   }
 
   /** What a save of the drive holds; call only between whole steps. It is one car's: parked cars are refused. */
@@ -403,6 +405,7 @@ export class SpikeWorld {
     this.takeOver(this.car, this.body, contact);
     this.contact!.restore(saved.contact);
     this.contactSteer = saved.contact.steer;
+    this.held = saved.held;
   }
 
   /**
