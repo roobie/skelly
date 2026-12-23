@@ -157,6 +157,9 @@
       "fittings": [
         {
           "at": [0, 0, 0],
+          "fillers": {
+            "filler": "fuel_tank"
+          },
           "id": "shell",
           "openings": {
             "front_door_far": ["front_door_far"],
@@ -531,6 +534,9 @@
       "fittings": [
         {
           "at": [0, 0, 0],
+          "fillers": {
+            "filler": "fuel_tank"
+          },
           "id": "shell",
           "openings": {
             "front_door_far": ["front_door_far"],
@@ -905,6 +911,9 @@
       "fittings": [
         {
           "at": [0, 0, 0],
+          "fillers": {
+            "filler": "fuel_tank"
+          },
           "finish": "paint-sand",
           "id": "shell",
           "openings": {
@@ -1523,6 +1532,9 @@
       "fittings": [
         {
           "at": [0, 0, 0],
+          "fillers": {
+            "filler": "fuel_tank"
+          },
           "id": "shell",
           "openings": {
             "front_door_far": ["front_door_far"],
@@ -1921,6 +1933,9 @@
       "fittings": [
         {
           "at": [0, 0, 0],
+          "fillers": {
+            "filler": "fuel_tank"
+          },
           "id": "shell",
           "openings": {
             "front_door_far": ["front_door_far"],
@@ -2319,6 +2334,9 @@
       "fittings": [
         {
           "at": [0, 0, 0],
+          "fillers": {
+            "filler": "fuel_tank"
+          },
           "finish": "paint-sand",
           "id": "shell",
           "openings": {
@@ -2977,6 +2995,9 @@
       "fittings": [
         {
           "at": [0, 0, 0],
+          "fillers": {
+            "filler": "fuel_tank"
+          },
           "finish": "paint-sand",
           "id": "shell",
           "openings": {
@@ -3626,6 +3647,9 @@
         },
         {
           "at": [0, 0, 0],
+          "fillers": {
+            "filler": "fuel_tank"
+          },
           "finish": "paint-fde",
           "id": "hull",
           "openings": {
@@ -4176,6 +4200,9 @@
         },
         {
           "at": [-0.76000000000000001, 0.55249999999999999, -0.13],
+          "fillers": {
+            "filler": "fuel_tank"
+          },
           "finish": "paint-olive",
           "id": "fuel_tank",
           "part": "military_truck_fuel_tank",
@@ -4751,6 +4778,9 @@
         },
         {
           "at": [-0.76000000000000001, 0.55249999999999999, -0.13],
+          "fillers": {
+            "filler": "fuel_tank"
+          },
           "finish": "paint-olive",
           "id": "fuel_tank",
           "part": "military_truck_fuel_tank",
@@ -5722,6 +5752,9 @@
         },
         {
           "at": [0, 0, 0],
+          "fillers": {
+            "filler": "fuel_tank_near"
+          },
           "finish": "paint-olive",
           "id": "side_near",
           "part": "cv9040_hull_side",
@@ -5729,6 +5762,9 @@
         },
         {
           "at": [0, 0, 0],
+          "fillers": {
+            "filler": "fuel_tank_far"
+          },
           "finish": "paint-olive",
           "id": "side_far",
           "mirror": true,
@@ -6052,6 +6088,9 @@
         },
         {
           "at": [0, 0, 0],
+          "fillers": {
+            "filler": "fuel_tank"
+          },
           "finish": "paint-olive",
           "id": "hull",
           "openings": {

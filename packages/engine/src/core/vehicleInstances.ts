@@ -77,7 +77,7 @@ export const copyVehicleWorkPlacement = ({
 
 export type VehiclePlacement = Pick<
   VehicleFittingDef,
-  'id' | 'at' | 'mirror' | 'supportedBy' | 'behind' | 'drive' | 'openings' | 'wayIn'
+  'id' | 'at' | 'mirror' | 'supportedBy' | 'behind' | 'drive' | 'openings' | 'fillers' | 'wayIn'
 > & {
   service?: VehicleService | undefined;
   site?: VehicleSiteRef | undefined;
@@ -241,6 +241,7 @@ export const copyVehiclePlacement = ({
   behind,
   drive,
   openings,
+  fillers,
   wayIn,
 }: VehiclePlacement): VehiclePlacement => ({
   id,
@@ -255,6 +256,7 @@ export const copyVehiclePlacement = ({
           Object.entries(openings).map(([port, closures]) => [port, closures === null ? null : [...closures]]),
         ),
       }),
+  ...(fillers === undefined ? {} : { fillers: { ...fillers } }),
   ...(wayIn === undefined ? {} : { wayIn: wayIn.map((step) => ({ ...step })) }),
   ...(drive === undefined ? {} : { drive: { ...drive } }),
   ...(service === undefined
@@ -310,29 +312,33 @@ const validPlacement = (value: VehiclePlacement, ids: Set<string>): boolean =>
   Object.entries(value.openings ?? {}).every(
     ([port, closures]) => Boolean(port) && (closures === null || (closures.length > 0 && closures.every(Boolean))),
   ) &&
+  Object.entries(value.fillers ?? {}).every(([port, tank]) => Boolean(port) && (tank === null || Boolean(tank))) &&
   (value.wayIn ?? []).every(({ owner, opening }) => Boolean(owner) && Boolean(opening)) &&
   validService(value.service);
 
 /**
  * What a site is wired to, which is the site's own and not the work's: a refit keeps it, so a panel taken off and put
- * back shuts its openings again.
+ * back shuts its openings and fills its tank again.
  */
 export const siteWiring = ({
   behind,
   drive,
   openings,
+  fillers,
   wayIn,
-}: VehiclePlacement): Pick<VehiclePlacement, 'behind' | 'drive' | 'openings' | 'wayIn'> => ({
+}: VehiclePlacement): Pick<VehiclePlacement, 'behind' | 'drive' | 'openings' | 'fillers' | 'wayIn'> => ({
   ...(behind === undefined ? {} : { behind }),
   ...(drive === undefined ? {} : { drive }),
   ...(openings === undefined ? {} : { openings }),
+  ...(fillers === undefined ? {} : { fillers }),
   ...(wayIn === undefined ? {} : { wayIn }),
 });
 
 /** The fittings a site's own fields name, which must be sites of its build. */
-const namedSites = ({ behind, openings, wayIn }: VehiclePlacement): readonly string[] => [
+const namedSites = ({ behind, openings, fillers, wayIn }: VehiclePlacement): readonly string[] => [
   ...(behind === undefined ? [] : [behind]),
   ...Object.values(openings ?? {}).flatMap((closures) => closures ?? []),
+  ...Object.values(fillers ?? {}).flatMap((tank) => tank ?? []),
   ...(wayIn ?? []).map(({ owner }) => owner),
 ];
 
