@@ -96,7 +96,7 @@ export default itemPack({
       size: [1, 1],
       weight: 200,
       remote: {
-        rangeMetres: 150,
+        rangeMetres: 100,
         pairSimSeconds: 1,
         clickSound: 'remote_click',
         relaySound: 'switch_box_relay',

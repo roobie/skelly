@@ -116,7 +116,7 @@
           }
         },
         "pairSimSeconds": 1,
-        "rangeMetres": 150,
+        "rangeMetres": 100,
         "relaySound": "switch_box_relay"
       },
       "size": [1, 1],
