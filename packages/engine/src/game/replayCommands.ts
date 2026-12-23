@@ -557,9 +557,6 @@ export const isReplayActionPayload = (value: unknown): value is ReplayActionPayl
     case 'vehicle.part':
     case 'vehicle.seat':
       return isVehiclePartPayload(payload);
-    case 'vehicle.seat-door':
-    case 'vehicle.leave':
-      return true;
     case 'vehicle.move':
       return isVehicleMovePayload(payload);
     case 'consumable.load':
@@ -574,6 +571,8 @@ export const isReplayActionPayload = (value: unknown): value is ReplayActionPayl
     case 'action.wait':
     case 'item.throw.cancel':
     case 'cast.cancel':
+    case 'vehicle.seat-door':
+    case 'vehicle.leave':
       return Object.keys(payload).length === 1;
     case 'action.wake-hour':
       return isWakeGameHour(payload.gameHour);

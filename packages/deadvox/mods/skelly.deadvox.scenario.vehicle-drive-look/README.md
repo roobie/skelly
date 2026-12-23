@@ -23,4 +23,5 @@ you, its driver's door towards you. The start opens driving for itself; see
   (`packages/mods/skelly.controls/controls.jsonnet`, "drive.leave"); it is refused while the door is shut or the car
   still moves. An engine left running is heard from outside.
 - **What to judge.** Whether the car moves smoothly, the view from the seat, the engine and road sound, the truck's
-  wheel, pedals and speedometer (the hatchback's wheel is built fixed and its cab has no pedals or gauges), and the prompts while the car stands. Save on the way and load: the car is where you left it.
+  wheel, pedals and speedometer (the hatchback's wheel is built fixed and its cab has no pedals or gauges), and the
+  prompts while the car stands. Save on the way and load: the car is where you left it.

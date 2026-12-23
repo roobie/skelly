@@ -1032,12 +1032,12 @@ const startPlayWith = (
   let debugTools: DebugRuntime | undefined;
   const framePhases = new FramePhases(() => realNow());
   const spectator = new SpectatorCamera();
+  /** The player's own drive; made once the session and the view are. */
+  let driver: Driver | undefined;
   /**
    * Whether the camera has left the player's eyes: the avatar stands whole where it was left, and every input that
    * would act for it, through the session's controls or straight from the page, is silenced.
    */
-  /** The player's own drive; made once the session and the view are. */
-  let driver: Driver | undefined;
   const cameraDetached = (): boolean =>
     spectator.enabled || debugTools?.detachedView !== undefined || driver?.detachedView !== undefined;
   let replayPlayer: InputReplayPlayer | undefined;
