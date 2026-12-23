@@ -3,12 +3,14 @@
  * from, and the ground under a moving car may change.
  */
 
+import { VIEW_RADIUS_BOUNDS_M } from '@skelly/engine/session';
 import type { DriveInput, MotionStep } from '@skelly/engine/vehicles';
-import { toChunk } from '@skelly/engine/world';
+import { chunksFor, toChunk, World } from '@skelly/engine/world';
 import { Quaternion, Vector3 } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { STEP_SECONDS } from '../src/vehicleMotion/contactModel.ts';
 import { type RapierPortState, SOLVER_UNITS } from '../src/vehicleMotion/rapierPort.ts';
+import { loadVehiclePhysics } from '../src/vehicleMotion/vehiclePhysics.ts';
 import { driveSpikeRegistry, GROUND_BLOCK, HARD, parkedCars, sourceOf } from './driveSpikeSupport.ts';
 import { scale } from './snapshotTestSupport.ts';
 import {
@@ -209,5 +211,12 @@ describe('ground under a moving car', () => {
     restored.port.restore(saved.port);
     drive(restored, pose, seconds(3));
     restored.port.release();
+  });
+
+  it('lies within the smallest view radius a run accepts', async () => {
+    const physics = await loadVehiclePhysics();
+    const radiusChunks = chunksFor(scale, VIEW_RADIUS_BOUNDS_M.min);
+    const engine = { simulationWorld: new World(), registry, config: { scale, radiusChunks } };
+    expect(() => physics(engine as unknown as Parameters<typeof physics>[0])).not.toThrow();
   });
 });

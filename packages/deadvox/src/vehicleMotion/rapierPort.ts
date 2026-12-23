@@ -150,6 +150,30 @@ export interface RapierPort extends VehicleMotionPort {
   readonly envelopes: () => readonly (VehicleEnvelope & { readonly collider: number })[];
 }
 
+/** The chunk columns read by the pieces a car at `centre` needs, and by those filling `boxes`. */
+export const groundColumns = (
+  source: TerrainSource,
+  centre: BodyPose['position'],
+  reach: PatchReach,
+  boxes: readonly BlockWindow[] = [],
+): (readonly [number, number])[] => {
+  const { min, max } = windowRange(source, centre, reach);
+  const window: BlockWindow = {
+    min: [min[0] * TILE_BLOCKS, Math.max(source.minBlockY, min[1] * TILE_BLOCKS), min[2] * TILE_BLOCKS],
+    max: [max[0] * TILE_BLOCKS, max[1] * TILE_BLOCKS, max[2] * TILE_BLOCKS],
+  };
+  const columns = new Map<string, readonly [number, number]>();
+  for (const box of [window, ...boxes]) {
+    const read = readsOf(box);
+    for (let cz = toChunk(read.min[2]); cz <= toChunk(read.max[2] - 1); cz++) {
+      for (let cx = toChunk(read.min[0]); cx <= toChunk(read.max[0] - 1); cx++) {
+        columns.set(`${cx},${cz}`, [cx, cz]);
+      }
+    }
+  }
+  return [...columns.values()];
+};
+
 export const createRapierPort = ({
   api,
   registry,
@@ -399,28 +423,13 @@ export const createRapierPort = ({
     };
   };
 
-  /** The chunk columns the pieces filling `boxes` read. */
-  const columnsOf = (boxes: readonly BlockWindow[]): (readonly [number, number])[] => {
-    const columns = new Map<string, readonly [number, number]>();
-    for (const box of boxes) {
-      const { min, max } = readsOf(box);
-      for (let cz = toChunk(min[2]); cz <= toChunk(max[2] - 1); cz++) {
-        for (let cx = toChunk(min[0]); cx <= toChunk(max[0] - 1); cx++) {
-          columns.set(`${cx},${cz}`, [cx, cz]);
-        }
-      }
-    }
-    return [...columns.values()];
-  };
-
-  const groundNeeded = (pose: BodyPose): readonly (readonly [number, number])[] => {
-    const { min, max } = windowRange(source, pose.position, reach);
-    const window: BlockWindow = {
-      min: [min[0] * TILE_BLOCKS, Math.max(source.minBlockY, min[1] * TILE_BLOCKS), min[2] * TILE_BLOCKS],
-      max: [max[0] * TILE_BLOCKS, max[1] * TILE_BLOCKS, max[2] * TILE_BLOCKS],
-    };
-    return columnsOf([window, ...(active?.saved?.pieces.map(({ box }) => box) ?? [])]);
-  };
+  const groundNeeded = (pose: BodyPose): readonly (readonly [number, number])[] =>
+    groundColumns(
+      source,
+      pose.position,
+      reach,
+      active?.saved?.pieces.map(({ box }) => box),
+    );
 
   return {
     contactModel: 'raycast',
