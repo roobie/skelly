@@ -231,15 +231,17 @@ const stage = (runtime: Runtime) => {
       : 'load',
   );
   const taken = takeOff(runtime, laden, 'bed_cargo');
-  // Both jobs want the hands free and a wrench in reach.
+  // Both jobs want the hands free and, for the wheel, a wrench and a jack in reach.
   for (const held of Object.values(runtime.inventory.hands)) {
     must(runtime.inventory.move(held!, { kind: 'pile', pos: runtime.session.reach().feet }).ok ? undefined : 'hands');
   }
-  must(
-    runtime.inventory.add(runtime.inventory.create('wrench'), { kind: 'pile', pos: runtime.session.reach().feet })
-      ? undefined
-      : 'wrench',
-  );
+  for (const needed of ['wrench', 'scissor_jack']) {
+    const added = runtime.inventory.add(runtime.inventory.create(needed), {
+      kind: 'pile',
+      pos: runtime.session.reach().feet,
+    });
+    must(added ? undefined : needed);
+  }
   leavePaused(runtime, serviced, fitted(runtime, serviced, 'front_wheel_near'), 'remove');
   leavePaused(runtime, laden, taken, 'fit');
 
