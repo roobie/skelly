@@ -1,10 +1,11 @@
 import { coreMessage } from '@skelly/engine/text';
 import { describe, expect, it } from 'vitest';
-import { DIESEL_CAN, GASOLINE_CAN, pourFixture, volumeOf } from './pourFixture.ts';
+import { CAN_POUR, DIESEL_CAN, GASOLINE_CAN, pourFixture, STEP_SECONDS, volumeOf } from './pourFixture.ts';
 import { arrange, base } from './powerCableFixture.ts';
 
 const UNITS_PER_MICROLITRE = 3600;
-const capacity = () => pourFixture().session.power!.tank(pourFixture().generatorPiece())!.capacityMicrolitres;
+/** Twenty finished steps and half of the next. */
+const MID_POUR_SECONDS = 20.5 * STEP_SECONDS;
 
 describe('pouring a held can into a generator', () => {
   it('gives a running generator exactly what the can loses, apart from what it burns meanwhile', () => {
@@ -16,7 +17,7 @@ describe('pouring a held can into a generator', () => {
       if (pouring) {
         arrange(f.press(), 'press at the filler');
       }
-      f.seconds(5);
+      f.seconds(50 * STEP_SECONDS);
       return { poured: before.can - volumeOf(can), gained: f.units() - before.units };
     };
     const [idle, filled] = [run(false), run(true)];
@@ -33,10 +34,9 @@ describe('pouring a held can into a generator', () => {
     const can = f.holdCan();
     can.liquidContents = { kind: 'filled', liquid: 'gasoline', volumeMicrolitres: held };
     const room = f.session.power!.tank(f.generatorPiece())!.capacityMicrolitres - f.fuel();
-    const rate = base.items.get(can.type)!.vessel!.pour!.microlitresPerSimSecond;
-    const whole = Math.min(held, room) / rate;
+    const whole = Math.min(held, room) / CAN_POUR.microlitresPerSimSecond;
     arrange(f.press(), 'press at the filler');
-    for (const at of [0.05, 2.05]) {
+    for (const at of [0.5 * STEP_SECONDS, MID_POUR_SECONDS]) {
       f.seconds(at - (f.session.pours.progress(f.session.queue.jobs[0]!)?.elapsedSimSeconds ?? 0));
       const gauge = f.session.pours.progress(f.session.queue.jobs[0]!)!;
       expect(gauge.elapsedSimSeconds).toBeCloseTo(at);
@@ -50,12 +50,12 @@ describe('pouring a held can into a generator', () => {
     const total = () => volumeOf(can) + f.fuel();
     const before = total();
     arrange(f.press(), 'press at the filler');
-    f.seconds(2.05);
+    f.seconds(MID_POUR_SECONDS);
     const held = { can: volumeOf(can), fuel: f.fuel() };
     expect(held.fuel).toBeGreaterThan(0);
     expect(f.session.queue.jobs[0]!.elapsed).toBeGreaterThan(0);
     f.session.pours.releaseUnheld(() => false);
-    f.seconds(2);
+    f.seconds(2 * STEP_SECONDS);
     expect({ can: volumeOf(can), fuel: f.fuel() }).toEqual(held);
     expect(total()).toBe(before);
   });
@@ -67,7 +67,7 @@ describe('pouring a held can into a generator', () => {
     expect(f.session.inventory.consume(can)).toBe(true);
     const twin = f.holdCan();
     const before = { twin: volumeOf(twin), fuel: f.fuel() };
-    f.seconds(2);
+    f.seconds(2 * STEP_SECONDS);
     expect({ twin: volumeOf(twin), fuel: f.fuel() }).toEqual(before);
     expect(f.session.queue.busy).toBe(false);
   });
@@ -76,13 +76,15 @@ describe('pouring a held can into a generator', () => {
     const f = pourFixture();
     f.holdCan();
     arrange(f.session.powerControl(f.generatorPiece().uid, true), 'start the generator');
+    const { capacityMicrolitres } = f.session.power!.tank(f.generatorPiece())!;
     arrange(f.press(), 'press at the filler');
-    // The room left of a 35 L tank takes under half a minute of a 1 L/s pour.
-    f.seconds(30);
-    expect(capacity() - f.fuel()).toBeLessThan(100_000);
+    for (let step = 0; f.session.queue.busy && step < capacityMicrolitres / CAN_POUR.incrementMicrolitres; step++) {
+      f.seconds(STEP_SECONDS);
+    }
+    expect(capacityMicrolitres - f.fuel()).toBeLessThan(CAN_POUR.incrementMicrolitres);
     expect(f.session.queue.busy).toBe(false);
     // Its burn has made a sliver of room, which a press does not take.
-    f.seconds(30);
+    f.seconds(5 * STEP_SECONDS);
     expect(f.press()).toBe(coreMessage(base, 'liquidReceiverFull'));
   });
 
@@ -113,24 +115,11 @@ describe('pouring a held can into a generator', () => {
     expect({ can: volumeOf(can), units: f.units() }).toEqual({ can: before, units: 0 });
   });
 
-  it('stops without moving more when the generator is beyond reach at the end of a step', () => {
-    const f = pourFixture();
-    const can = f.holdCan();
-    arrange(f.press(), 'press at the filler');
-    f.seconds(1);
-    const moved = f.fuel();
-    f.session.inventory.canReachEntity = () => false;
-    f.seconds(1);
-    expect(f.fuel() - moved).toBe(0);
-    expect(f.session.queue.busy).toBe(false);
-    expect(volumeOf(can)).toBeGreaterThan(0);
-  });
-
   it('loads a save made mid-pour with every finished step and no pour still running', () => {
     const f = pourFixture();
     const can = f.holdCan();
     arrange(f.press(), 'press at the filler');
-    f.seconds(2.05);
+    f.seconds(MID_POUR_SECONDS);
     const kept = { can: volumeOf(can), units: f.units() };
     const loaded = pourFixture({ restore: structuredClone(f.snapshot()) });
     expect({ can: volumeOf(loaded.session.inventory.itemByUid(can.uid)!), units: loaded.units() }).toEqual(kept);

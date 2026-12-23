@@ -61,8 +61,9 @@ The press at the filler picks the tank, as a cable's picks its socket, so lookin
 on. Fuel moves in steps, each only when it is finished, so letting go or walking out of reach loses nothing and leaves
 nothing to undo. The handling gauge shows the whole pour, up to the empty can or the full tank, since one step is too
 short to read. The pour checks the liquid itself, because the network counts fuel without a kind. A press
-needs room for a whole step, but a pour already going fills to the brim and ends there: a running generator makes a
-sliver of room at once, which would otherwise be poured for ever. A pour is never saved, only what it has moved. The
+needs room for a whole step, because a running generator makes a sliver of room at once; a pour already going fills to
+the brim and ends there, since its next step is planned at the instant the tank is full. A held vessel with a use of its
+own, such as a lamp, keeps that use at a filler unless what it holds suits the tank. A pour is never saved, only what it has moved. The
 rate is authored on the can, as it is for every pour from it. See `packages/engine/src/game/pourJobs.ts`,
 `createPourJobs`.
 

@@ -6,12 +6,13 @@ import { coreLabel, coreMessage } from '../core/coreText.ts';
 import type { HandlingQueue, Job, JobParams } from '../core/handling.ts';
 import type { HandSide, Inventory } from '../core/inventory.ts';
 import { defOf, type Item } from '../core/items.ts';
-import type { LiquidEnd, LiquidTransferPlan } from '../core/liquids.ts';
+import { type LiquidEnd, type LiquidTransferPlan, vesselAccepts } from '../core/liquids.ts';
 import { liquidPlanRefusal, pourRefusal, pourTuning } from '../core/options.ts';
 import type { ReachSnapshot } from '../core/reach.ts';
 import type { SitePower } from '../core/sitePower.ts';
 import type { SimTimestamp } from '../core/time.ts';
 import { handParam, releaseHeldJobs } from './heldJobs.ts';
+import { selectPrimaryAction } from './primaryAction.ts';
 
 export const VESSEL_POUR = 'pour.vessel';
 export const GENERATOR_POUR = 'pour.generator';
@@ -98,14 +99,20 @@ export const createPourJobs = ({ inventory, power, reach, now, bodyRefusal, hand
     return plan.ok ? plan : refused(liquidPlanRefusal(inventory, plan.reason, item, item.on === true));
   };
 
+  /** A vessel with another use keeps it, unless what it holds suits the tank. */
+  const takesPress = (hand: HandSide, { liquidContents }: Item, tank: LiquidEnd): boolean =>
+    (liquidContents?.kind === 'filled' && vesselAccepts(tank, liquidContents.liquid)) ||
+    selectPrimaryAction(inventory, hand).kind === 'none';
+
   /**
-   * What a press of this hand's use at a generator's filler would do; undefined when the hand holds no pouring vessel
-   * or the piece has no tank. A press needs room for a whole step: a running generator makes a sliver of room at once.
+   * What a press of this hand's use at a generator's filler would do; undefined when the press is not the pour's: the
+   * hand holds no pouring vessel, the piece has no tank, or the vessel's own use comes first. A press needs room for a
+   * whole step: a running generator makes a sliver of room at once.
    */
   const fillerAdmission = (hand: HandSide, entity: BlockEntity): { refusal: string | undefined } | undefined => {
     const item = inventory.hands[hand];
     const tank = power?.tank(entity);
-    if (!(item && tank && defOf(registry, item.type).vessel?.pour)) {
+    if (!(item && tank && defOf(registry, item.type).vessel?.pour && takesPress(hand, item, tank))) {
       return undefined;
     }
     const plan = fillerPlan(hand, item, entity);
@@ -136,8 +143,6 @@ export const createPourJobs = ({ inventory, power, reach, now, bodyRefusal, hand
       hand,
       held: true,
       beforeSimSeconds,
-      // The step that reaches the brim is the last, or the sliver a running generator burns would be poured forever.
-      tops: plan.volumeMicrolitres === roomOf(power!.tank(entity)!),
     });
   };
 
@@ -189,10 +194,9 @@ export const createPourJobs = ({ inventory, power, reach, now, bodyRefusal, hand
       }
       inventory.pourOut(item.uid, power.tank(entity)!, stepOf(item).incrementMicrolitres);
       power.refuel(at, entity, plan.volumeMicrolitres);
-      if (params.tops !== true) {
-        const before = beforeOf(params) + plan.volumeMicrolitres / stepOf(item).microlitresPerSimSecond;
-        enqueueFiller(hand, entity, 'next', before);
-      }
+      // Planned at the instant the step ends, so a tank it filled has no room for another.
+      const before = beforeOf(params) + plan.volumeMicrolitres / stepOf(item).microlitresPerSimSecond;
+      enqueueFiller(hand, entity, 'next', before);
       return undefined;
     });
   };

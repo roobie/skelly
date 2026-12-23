@@ -6,8 +6,17 @@ import { arrange, base, device, fixture, registry } from './powerCableFixture.ts
 export const GENERATOR = 'fuel_generator';
 export const GASOLINE_CAN = 'jerry_can';
 export const DIESEL_CAN = 'diesel_can';
-/** A lamp that draws on the generator, so a running one has a load. */
-const content = { ...registry, furniture: base.furniture };
+/** The fixture's own can, so no case rides on the rate the content authors. */
+export const CAN_POUR = { incrementMicrolitres: 100_000, microlitresPerSimSecond: 500_000 };
+export const STEP_SECONDS = CAN_POUR.incrementMicrolitres / CAN_POUR.microlitresPerSimSecond;
+const items = new Map(
+  [...registry.items].map(([id, def]) => [
+    id,
+    id === GASOLINE_CAN || id === DIESEL_CAN ? { ...def, vessel: { ...def.vessel!, pour: CAN_POUR } } : def,
+  ]),
+);
+/** The content's own furniture, so the generator is the real one. */
+const content = { ...registry, items, furniture: base.furniture };
 const { size } = base.furniture.get(GENERATOR)!;
 // Clear of the spawn, so the player stands beside it rather than in it.
 const placed = device(GENERATOR, [2, 1, 4], 'plant');

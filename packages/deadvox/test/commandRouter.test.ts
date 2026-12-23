@@ -1190,6 +1190,7 @@ describe('command router cables', () => {
           ...routerPorts({}).presentation,
           notice: () => undefined,
           spectatorAllows: () => true,
+          noPrimaryAction: () => undefined,
           locomotionPressed: () => undefined,
           modal: {
             ...routerPorts({}).presentation.modal,
@@ -1327,6 +1328,30 @@ describe('command router cables', () => {
       lookAt: filler,
     });
 
+  it.each([
+    ['lit', true],
+    ['unlit', false],
+  ])('leaves the use of a held oil lamp, %s, to the lamp at a filler', (_, lit) => {
+    const setup = pourFixture();
+    const lampHand = offSide(setup.session.character);
+    const lamp = setup.holdCan('oil_lamp', lampHand);
+    setup.holdCan('lighter', lampHand === 'left' ? 'right' : 'left');
+    lamp.on = lit;
+    if (lit) {
+      lamp.litAtGameTimestamp = setup.session.sim.calendar;
+    }
+    const live = pourRouter({ coilHand: lampHand, restore: structuredClone(setup.snapshot()) });
+    const held = () => live.f.session.inventory.hands[lampHand]!;
+    live.frames(1);
+    live.look(filler(live.f));
+    live.frames(1);
+    expect(live.aimed()).toMatchObject({ part: FILLER_PART });
+    expect(live.f.session.pours.fillerAdmission(lampHand, live.f.piece(pourPlacements[0]!))).toBeUndefined();
+    live.command('down');
+    live.frames(1);
+    expect(Boolean(held().on)).toBe(!lit);
+  });
+
   it.each(['left', 'right'] as const)(
     'pours from the %s hand while its use is held, through turning round until walking out of reach, and replays',
     async (side) => {
@@ -1353,18 +1378,39 @@ describe('command router cables', () => {
       const can = () => live.f.session.inventory.hands[side]!;
       const piece = () => live.f.piece(pourPlacements[0]!);
       const full = volumeOf(can());
-      live.frames(1);
-      live.look(filler(live.f));
-      live.frames(1);
       const part = () => {
         const target = live.aimed();
         return target?.kind === 'furniture' ? target.part : undefined;
       };
+      live.frames(1);
+      // The generator's own body takes no pour, only its filler.
+      live.look(filler(live.f, 0.6));
+      live.frames(1);
+      expect(live.aimed()).toMatchObject({ kind: 'furniture', entity: piece() });
+      expect(part()).not.toBe(FILLER_PART);
+      press('down');
+      live.frames(60);
+      expect(live.f.session.queue.busy).toBe(false);
+      expect(volumeOf(can())).toBe(full);
+      press('up');
+      live.frames(1);
+      live.look(filler(live.f));
+      live.frames(1);
       expect(part()).toBe(FILLER_PART);
       press('down');
       live.frames(60);
+      expect(volumeOf(can())).toBeLessThan(full);
+      // Letting go in reach stops the pour.
+      press('up');
+      live.frames(2);
+      const letGo = volumeOf(can());
+      live.frames(60);
+      expect(volumeOf(can())).toBe(letGo);
+      expect(live.f.session.queue.busy).toBe(false);
+      press('down');
+      live.frames(60);
       const afterAim = volumeOf(can());
-      expect(afterAim).toBeLessThan(full);
+      expect(afterAim).toBeLessThan(letGo);
       live.controls.yaw += Math.PI;
       live.frames(60);
       expect(part()).not.toBe(FILLER_PART);

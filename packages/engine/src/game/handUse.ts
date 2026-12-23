@@ -173,7 +173,7 @@ export function createHandUse(deps: HandUseDeps): HandUse {
 
   // ---- pouring ----
 
-  /** A press at a generator's filler pours whatever else the held vessel does; true when it was spent there. */
+  /** True when the press was spent on a generator's filler; `pours` says whose press it is. */
   const pressFiller = (hand: HandSide, item: Item): boolean => {
     const target = registry.items.get(item.type)?.vessel?.pour && lookedAtPart();
     if (!(target && target.part === FILLER_PART)) {
