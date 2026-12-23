@@ -238,13 +238,25 @@ export const createRapierPort = ({
     };
   };
 
+  /** The saved pieces as they are now: those an edit since the restore reads are stale too. */
+  const pendingTerrain = ({ saved, edits }: Active): TerrainState => {
+    const stale = new Set(saved!.stale);
+    for (const { box } of saved!.pieces) {
+      if (edits.some((edit) => overlaps(edit, readsOf(box)))) {
+        stale.add(pieceKey(box));
+      }
+    }
+    return { ...saved!, stale: [...stale] };
+  };
+
   const snapshot = (): RapierPortState => {
-    const { world, body, colliders, terrain, saved, contact, bearing } = required();
+    const current = required();
+    const { world, body, colliders, terrain, contact, bearing } = current;
     return {
       body: body.handle,
       solver: toBase64(world.takeSnapshot()),
       colliders: [...colliders],
-      terrain: terrain ? terrain.state() : saved!,
+      terrain: terrain ? terrain.state() : pendingTerrain(current),
       contact: contact.state(),
       bearing,
     };
@@ -292,18 +304,12 @@ export const createRapierPort = ({
     if (current.terrain) {
       return current.terrain;
     }
-    const saved = current.saved!;
-    const stale = new Set(saved.stale);
-    for (const { box } of saved.pieces) {
-      if (current.edits.some((edit) => overlaps(edit, readsOf(box)))) {
-        stale.add(pieceKey(box));
-      }
-    }
+    const pending = pendingTerrain(current);
     current.unwatch();
     current.unwatch = NOT_WATCHING;
     current.edits = [];
     current.saved = undefined;
-    current.terrain = new TerrainColliders(api, current.world, source, { ...saved, stale: [...stale] });
+    current.terrain = new TerrainColliders(api, current.world, source, pending);
     return current.terrain;
   };
 

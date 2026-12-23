@@ -121,17 +121,16 @@ describe('a restored drive', () => {
     },
   );
 
-  it('takes in ground edited before its first step', () => {
+  it('takes in ground edited before its first step, also through a second save taken before it', () => {
     const car = saloon();
     let dug = false;
     const source = sourceOf(() => (dug ? GROUND_BLOCK - 4 : GROUND_BLOCK), HARD);
     const original = driveCar(car, source, { registry });
     const settled = original.run(seconds(3));
     const saved = saveOf(original);
-    original.port.release();
-
     const restored = driveCar(car, source, { registry, from: saved.powertrain });
     restored.port.restore(saved.port);
+
     dug = true;
     const at = settled.pose.position;
     const column = (metres: number) => Math.floor(metres / scale.blockSize);
@@ -139,9 +138,17 @@ describe('a restored drive', () => {
       min: [column(at.x) - 10, 0, column(at.z) - 10],
       max: [column(at.x) + 10, GROUND_BLOCK + 1, column(at.z) + 10],
     });
-    const last = restored.run(seconds(2));
-    expect(last.pose.position.y).toBeLessThan(at.y - scale.blockSize);
+    const again = saveOf(restored);
+    const reloaded = driveCar(car, source, { registry, from: again.powertrain });
+    reloaded.port.restore(again.port);
+
+    const expected = trace(original, {}, seconds(2));
+    expect(expected.at(-1)!.pose.position.y).toBeLessThan(at.y - scale.blockSize);
+    expect(trace(restored, {}, seconds(2))).toEqual(expected);
+    expect(trace(reloaded, {}, seconds(2))).toEqual(expected);
+    original.port.release();
     restored.port.release();
+    reloaded.port.release();
   });
 
   it('goes on as it would have when saved between an edit and the pieces being rebuilt', () => {
