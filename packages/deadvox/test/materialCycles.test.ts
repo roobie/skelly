@@ -272,14 +272,15 @@ describe('exact material cycle solver', () => {
   it('matches the baseline dense simplex across randomized multi-alternative graphs', () => {
     const rng = seededRng(2631);
     const items = ['i0', 'i1', 'i2', 'i3', 'i4', 'i5'];
+    let compared = 0;
     for (let trial = 0; trial < 80; trial++) {
       const ops = randomGraph(rng, items);
       const expected = baselineDecision(ops);
-      if (expected === 'limit') {
-        continue;
-      }
+      expect(expected, `baseline trial ${trial}`).not.toBe('limit');
       expect(materialCycle(ops).kind, `trial ${trial}`).toBe(expected);
+      compared += 1;
     }
+    expect(compared).toBe(80);
   });
 
   it('pre-prunes unproduced multi-alternative recipes before allocating virtual stocks', () => {
@@ -322,6 +323,12 @@ describe('exact material cycle solver', () => {
     expect(materialCycle(coupled, { maxStocks: 2 })).toEqual({ kind: 'limit' });
     expect(materialCycle(coupled, { maxPivots: 0 })).toEqual({ kind: 'limit' });
     expect(materialCycle(coupled, { maxNonZeros: 4 })).toEqual({ kind: 'limit' });
+    const largeCoeff: MaterialOperation[] = [
+      op('f1', { a: -13, b: -17, c: 11, d: 7 }),
+      op('b1', { c: -11, d: -7, a: 19, b: 23 }),
+    ];
+    expect(materialCycle(largeCoeff).kind).toBe('gain');
+    expect(materialCycle(largeCoeff, { maxBigIntBits: 4 })).toEqual({ kind: 'limit' });
   });
 
   it('scales to retained reversible 500-recipe graphs and catches an injected single-unit gain', () => {

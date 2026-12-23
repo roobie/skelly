@@ -80,6 +80,7 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "provisions",
       "category": "light",
       "consumableSlot": {
         "accepts": ["aa_battery", "rechargeable_aa_battery"],
@@ -92,12 +93,6 @@
         "skill": "crafting",
         "timeGameMinutes": 5,
         "yields": [
-          {
-            "count": 1,
-            "fractions": [0.5, 0.59999999999999998, 0.69999999999999996, 0.80000000000000004, 0.90000000000000002, 1],
-            "item": "flashlight",
-            "rounding": "floor"
-          },
           {
             "count": 1,
             "fractions": [0.5, 0.59999999999999998, 0.69999999999999996, 0.80000000000000004, 0.90000000000000002, 1],

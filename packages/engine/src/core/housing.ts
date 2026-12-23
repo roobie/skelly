@@ -80,6 +80,18 @@ export const housingBlueprint = (registry: Registry, furniture: string): PartBlu
   return id === undefined ? undefined : registry.partBlueprints.get(id);
 };
 
+/** Every seeded baseline part multiset a freshly placed housing can roll (excluding player-fitted replacements). */
+export const seededHousingPartOutcomes = (blueprint: PartBlueprintDef): { item: string; count: number }[][] => {
+  const among = blueprint.failure?.among;
+  const cases = among && among.length > 0 ? among : [undefined];
+  return cases.map((failedId) =>
+    blueprint.slots.flatMap((slot) => {
+      const seeded = slot.id === failedId ? slot.failed : slot.initial;
+      return seeded ? [{ item: seeded.item, count: 1 }] : [];
+    }),
+  );
+};
+
 interface Assembly {
   readonly type: string;
   readonly origin: Readonly<Vec3>;

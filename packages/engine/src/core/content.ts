@@ -19,6 +19,7 @@ import { resolveSpawnTime, type SpawnTimeWindow } from './clock.ts';
 import { composedSiteIssues } from './composeLayout.ts';
 import { chargerCells } from './consumable.ts';
 import { checkDamageKinds } from './damageContent.ts';
+import { maxAttainableToolLevels, maxRecoveryOutputs } from './disassembly.ts';
 import { checkDropSounds } from './dropSounds.ts';
 import { hordeMemberIssues } from './eventRules.ts';
 import { isBoltAction } from './firearmAction.ts';
@@ -27,7 +28,7 @@ import { liftableFurniture } from './furnitureMove.ts';
 import { FUSED_MASS_FIGURE_SEED, fusedMassCollisionEnvelope } from './fusedMassFigure.ts';
 import { guidanceIssues } from './guidance.ts';
 import { admitsType, packingRefusal } from './holders.ts';
-import { housingContentIssues } from './housing.ts';
+import { housingBlueprint, housingContentIssues, seededHousingPartOutcomes } from './housing.ts';
 import { visibleGridName } from './inventoryGridName.ts';
 import {
   footprintScaleIssue,
@@ -52,6 +53,7 @@ import { POWER_UNITS, type PowerDeviceDef } from './powerContent.ts';
 import { powerInstrumentIssues } from './powerInstruments.ts';
 import { RegistryReadMemo } from './registryReads.ts';
 import { reversibleFamilyIssues } from './reversibleFamilies.ts';
+import { blockBreakYields, blockFallResult, rubbleBlockIds } from './rubble.ts';
 import { BLOCK_SIZE } from './scale.ts';
 import { scenarioSources } from './scenarioComposition.ts';
 import {
@@ -71,6 +73,7 @@ import {
   ARM_SEGMENTS,
   type ArmSegment,
   type BlockDef,
+  type BlockMaterialDef,
   CONTENT_SECTION_KEYS,
   type ContentFile,
   ContentFileSchema,
@@ -2879,23 +2882,60 @@ const addMaterialBalance = (balance: Map<string, bigint>, item: string, count: n
   }
 };
 
-const itemMaterialTransformations = (item: ItemDef): MaterialOperation[] => {
+const addCreatedItem = (registry: Registry, balance: Map<string, bigint>, item: string, count: number): void => {
+  if (count === 0) {
+    return;
+  }
+  const walk = (id: string, seen: ReadonlySet<string>): void => {
+    addMaterialBalance(balance, id, count);
+    if (seen.has(id)) {
+      return;
+    }
+    const comesWith = registry.items.get(id)?.consumableSlot?.comesWith;
+    if (comesWith) {
+      const nextSeen = new Set(seen);
+      nextSeen.add(id);
+      walk(comesWith, nextSeen);
+    }
+  };
+  walk(item, new Set());
+};
+
+const itemMaterialTransformations = (
+  registry: Registry,
+  item: ItemDef,
+  toolLevels: ReadonlyMap<string, number>,
+): MaterialOperation[] => {
   const transformations: MaterialOperation[] = [];
-  for (const [path, yields] of [
-    ['.disassembly.yields', item.disassembly?.yields],
+  const freshRoutes: readonly (readonly [string, readonly { item: string; count: number }[] | undefined])[] = [
+    ['.disassembly.yields', item.disassembly ? maxRecoveryOutputs(registry, item.disassembly, toolLevels) : undefined],
     ['.salvage', item.salvage],
-    ['.unpack', item.unpack ? [item.unpack] : undefined],
-  ] as const) {
-    if (!yields) {
+    ['.unpack', item.unpack && !item.unpack.inPlace ? [item.unpack] : undefined],
+  ];
+  for (const [path, yields] of freshRoutes) {
+    if (!yields?.length) {
       continue;
     }
     const balance = new Map([[item.id, -1n]]);
     for (const output of yields) {
-      addMaterialBalance(balance, output.item, output.count);
+      addCreatedItem(registry, balance, output.item, output.count);
     }
     transformations.push({ balance, section: 'items', id: item.id, path });
   }
+  if (item.unpack?.inPlace) {
+    // In-place opening transforms the held instance rather than minting fresh fitted components.
+    const balance = new Map([[item.id, -1n]]);
+    addMaterialBalance(balance, item.unpack.item, item.unpack.count);
+    transformations.push({ balance, section: 'items', id: item.id, path: '.unpack' });
+  }
   return transformations;
+};
+
+const placedBlockIds = (recipe: RecipeDef): string[] => {
+  if (!('block' in recipe.result)) {
+    return [];
+  }
+  return recipe.facingBlocks ? [...new Set([recipe.facingBlocks.x, recipe.facingBlocks.z])] : [recipe.result.block];
 };
 
 const materialOutput = (result: RecipeDef['result']): string => {
@@ -2909,6 +2949,7 @@ const materialOutput = (result: RecipeDef['result']): string => {
 };
 
 const yieldOperation = (
+  registry: Registry,
   source: string,
   yields: readonly { item: string; count: number }[] | undefined,
   origin: Pick<MaterialOperation, 'section' | 'id' | 'path'>,
@@ -2918,50 +2959,101 @@ const yieldOperation = (
   }
   const balance = new Map([[source, -1n]]);
   for (const row of yields) {
-    addMaterialBalance(balance, row.item, row.count);
+    addCreatedItem(registry, balance, row.item, row.count);
   }
   return { balance, ...origin };
+};
+
+interface BlockTransformStep {
+  readonly operations: MaterialOperation[];
+  readonly nextBlocks: string[];
+}
+
+const blockTransitionOp = (
+  sourceKey: string,
+  targetBlockId: string,
+  origin: Pick<MaterialOperation, 'section' | 'id' | 'path'>,
+): MaterialOperation => ({
+  balance: new Map([
+    [sourceKey, -1n],
+    [`@block:${targetBlockId}`, 1n],
+  ]),
+  ...origin,
+});
+
+const blockFallStep = (
+  registry: Registry,
+  block: BlockDef,
+  isRubble: boolean,
+  origin: Pick<MaterialOperation, 'section' | 'id' | 'path'>,
+): BlockTransformStep => {
+  if (!block.solid) {
+    return { operations: [], nextBlocks: [] };
+  }
+  const key = `@block:${block.id}`;
+  const fallsTo = blockFallResult(registry, block);
+  if ('yields' in fallsTo) {
+    const fallsOp = isRubble ? yieldOperation(registry, key, fallsTo.yields, origin) : undefined;
+    return { operations: fallsOp ? [fallsOp] : [], nextBlocks: [] };
+  }
+  if (fallsTo.block !== block.id && registry.blockIds.has(fallsTo.block)) {
+    return { operations: [blockTransitionOp(key, fallsTo.block, origin)], nextBlocks: [fallsTo.block] };
+  }
+  return { operations: [], nextBlocks: [] };
+};
+
+const blockBurnStep = (
+  registry: Registry,
+  block: BlockDef,
+  material: BlockMaterialDef,
+  origin: Pick<MaterialOperation, 'section' | 'id' | 'path'>,
+): BlockTransformStep => {
+  if (!material.flammability) {
+    return { operations: [], nextBlocks: [] };
+  }
+  const burnTarget = block.burnsTo ?? material.flammability.burnsTo;
+  if (burnTarget !== block.id && registry.blockIds.has(burnTarget)) {
+    return { operations: [blockTransitionOp(`@block:${block.id}`, burnTarget, origin)], nextBlocks: [burnTarget] };
+  }
+  return { operations: [], nextBlocks: [] };
 };
 
 const singleBlockTransformations = (
   registry: Registry,
   id: string,
+  rubbleIds: ReadonlySet<string>,
   origin: Pick<MaterialOperation, 'section' | 'id' | 'path'>,
-): { operations: MaterialOperation[]; nextBlock?: string } => {
+): BlockTransformStep => {
   const key = `@block:${id}`;
   const block = registry.blocks[registry.blockIds.get(id) ?? -1];
   const material = registry.blockMaterials.get(block?.material ?? '');
-  const operations: MaterialOperation[] = [];
-  const rubbleOp = yieldOperation(key, material?.rubble, origin);
-  if (rubbleOp) {
-    operations.push(rubbleOp);
+  if (!(block && material)) {
+    return { operations: [], nextBlocks: [] };
   }
-  const fallsTo = block?.fallsTo ?? material?.fallsTo;
-  if (!fallsTo) {
-    return { operations };
+  const isRubble = rubbleIds.has(id);
+  let directYields: readonly { item: string; count: number }[] | undefined = material.rubble;
+  if (!isRubble) {
+    directYields = block.solid ? blockBreakYields(registry, block) : undefined;
   }
-  if ('yields' in fallsTo) {
-    const fallsOp = yieldOperation(key, fallsTo.yields, origin);
-    if (fallsOp) {
-      operations.push(fallsOp);
-    }
-    return { operations };
-  }
-  if (fallsTo.block === id) {
-    return { operations };
-  }
-  const balance = new Map([
-    [key, -1n],
-    [`@block:${fallsTo.block}`, 1n],
-  ]);
-  operations.push({ balance, ...origin });
-  return { operations, nextBlock: fallsTo.block };
+  const directOp = yieldOperation(registry, key, directYields, origin);
+  const fall = blockFallStep(registry, block, isRubble, origin);
+  const burn = blockBurnStep(registry, block, material, origin);
+  return {
+    operations: [...(directOp ? [directOp] : []), ...fall.operations, ...burn.operations],
+    nextBlocks: [...fall.nextBlocks, ...burn.nextBlocks],
+  };
 };
+
+interface WorldTransformContext {
+  readonly seenWorld: Set<string>;
+  readonly toolLevels: ReadonlyMap<string, number>;
+  readonly rubbleIds: ReadonlySet<string>;
+}
 
 const blockMaterialTransformations = (
   registry: Registry,
   startId: string,
-  seenBlocks: Set<string>,
+  context: Pick<WorldTransformContext, 'seenWorld' | 'rubbleIds'>,
   origin: Pick<MaterialOperation, 'section' | 'id' | 'path'>,
 ): MaterialOperation[] => {
   const operations: MaterialOperation[] = [];
@@ -2969,14 +3061,56 @@ const blockMaterialTransformations = (
   while (queue.length > 0) {
     const id = queue.pop()!;
     const key = `@block:${id}`;
-    if (seenBlocks.has(key)) {
+    if (context.seenWorld.has(key)) {
       continue;
     }
-    seenBlocks.add(key);
-    const step = singleBlockTransformations(registry, id, origin);
+    context.seenWorld.add(key);
+    const step = singleBlockTransformations(registry, id, context.rubbleIds, origin);
     operations.push(...step.operations);
-    if (step.nextBlock !== undefined) {
-      queue.push(step.nextBlock);
+    queue.push(...step.nextBlocks);
+  }
+  return operations;
+};
+
+const seededEntityRoutes = (
+  seeded: readonly { item: string; count: number }[],
+  takeApart: readonly { item: string; count: number }[] | undefined,
+  debris: readonly { item: string; count: number }[] | undefined,
+): readonly (readonly { item: string; count: number }[])[] => {
+  const routes: (readonly { item: string; count: number }[])[] = [];
+  if (takeApart) {
+    routes.push([...seeded, ...takeApart]);
+  }
+  if (debris) {
+    routes.push([...seeded, ...debris]);
+  }
+  if (routes.length === 0 && seeded.length > 0) {
+    routes.push(seeded);
+  }
+  return routes;
+};
+
+const entityMaterialTransformations = (
+  registry: Registry,
+  entityId: string,
+  toolLevels: ReadonlyMap<string, number>,
+  origin: Pick<MaterialOperation, 'section' | 'id' | 'path'>,
+): MaterialOperation[] => {
+  const key = `@entity:${entityId}`;
+  const furniture = registry.furniture.get(entityId);
+  const blueprint = housingBlueprint(registry, entityId);
+  const seededOutcomes = blueprint ? seededHousingPartOutcomes(blueprint) : [[]];
+  const takeApart = furniture?.takeApart?.yield
+    ? maxRecoveryOutputs(registry, furniture.takeApart.yield, toolLevels)
+    : undefined;
+  const debris = furniture?.ruin?.debris;
+  const operations: MaterialOperation[] = [];
+  for (const seeded of seededOutcomes) {
+    for (const yields of seededEntityRoutes(seeded, takeApart, debris)) {
+      const op = yieldOperation(registry, key, yields, origin);
+      if (op) {
+        operations.push(op);
+      }
     }
   }
   return operations;
@@ -2989,7 +3123,7 @@ const blockMaterialTransformations = (
 const worldMaterialTransformations = (
   registry: Registry,
   recipe: RecipeDef,
-  seenWorld: Set<string>,
+  context: WorldTransformContext,
 ): MaterialOperation[] => {
   const { result } = recipe;
   if ('item' in result) {
@@ -3002,40 +3136,36 @@ const worldMaterialTransformations = (
   };
   if ('boarding' in result) {
     const key = `@boarding:${result.boarding}`;
-    if (seenWorld.has(key)) {
+    if (context.seenWorld.has(key)) {
       return [];
     }
-    seenWorld.add(key);
-    const takeApartOp = yieldOperation(key, registry.boardings.get(result.boarding)?.takeApart?.yields, origin);
+    context.seenWorld.add(key);
+    const takeApart = registry.boardings.get(result.boarding)?.takeApart;
+    const takeApartOp = takeApart
+      ? yieldOperation(registry, key, maxRecoveryOutputs(registry, takeApart, context.toolLevels), origin)
+      : undefined;
     return takeApartOp ? [takeApartOp] : [];
   }
   if ('block' in result) {
-    const ids = recipe.facingBlocks
-      ? [...new Set([result.block, recipe.facingBlocks.x, recipe.facingBlocks.z])]
-      : [result.block];
-    return ids.flatMap((id) => blockMaterialTransformations(registry, id, seenWorld, origin));
+    return placedBlockIds(recipe).flatMap((id) => blockMaterialTransformations(registry, id, context, origin));
   }
   const key = `@entity:${result.entity}`;
-  if (seenWorld.has(key)) {
+  if (context.seenWorld.has(key)) {
     return [];
   }
-  seenWorld.add(key);
-  const furniture = registry.furniture.get(result.entity);
-  const operations: MaterialOperation[] = [];
-  const takeApartOp = yieldOperation(key, furniture?.takeApart?.yield?.yields, origin);
-  if (takeApartOp) {
-    operations.push(takeApartOp);
-  }
-  const ruinOp = yieldOperation(key, furniture?.ruin?.debris, origin);
-  if (ruinOp) {
-    operations.push(ruinOp);
-  }
-  return operations;
+  context.seenWorld.add(key);
+  return entityMaterialTransformations(registry, result.entity, context.toolLevels, origin);
 };
 
 const materialTransformations = (registry: Registry): MaterialOperation[] => {
-  const transformations = [...registry.items.values()].flatMap(itemMaterialTransformations);
-  const worldResults = new Set<string>();
+  const worldContext: WorldTransformContext = {
+    seenWorld: new Set<string>(),
+    toolLevels: maxAttainableToolLevels(registry),
+    rubbleIds: rubbleBlockIds(registry),
+  };
+  const transformations = [...registry.items.values()].flatMap((item) =>
+    itemMaterialTransformations(registry, item, worldContext.toolLevels),
+  );
   for (const recipe of registry.recipes.values()) {
     if (recipe.kind === 'repair') {
       continue;
@@ -3047,10 +3177,19 @@ const materialTransformations = (registry: Registry): MaterialOperation[] => {
       continue;
     }
     const { result } = recipe;
-    const outputs =
-      'block' in result && recipe.facingBlocks
-        ? [...new Set([result.block, recipe.facingBlocks.x, recipe.facingBlocks.z])].map((id) => `@block:${id}`)
-        : [materialOutput(result)];
+    if ('item' in result) {
+      const balance = new Map<string, bigint>();
+      addCreatedItem(registry, balance, result.item, result.count);
+      transformations.push({
+        balance,
+        groups: solidGroups,
+        section: 'recipes',
+        id: recipe.id,
+        path: '.components',
+      });
+      continue;
+    }
+    const outputs = 'block' in result ? placedBlockIds(recipe).map((id) => `@block:${id}`) : [materialOutput(result)];
     for (const output of outputs) {
       const balance = new Map<string, bigint>();
       addMaterialBalance(balance, output, result.count);
@@ -3062,7 +3201,7 @@ const materialTransformations = (registry: Registry): MaterialOperation[] => {
         path: '.components',
       });
     }
-    transformations.push(...worldMaterialTransformations(registry, recipe, worldResults));
+    transformations.push(...worldMaterialTransformations(registry, recipe, worldContext));
   }
   return transformations;
 };

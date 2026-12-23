@@ -2603,6 +2603,367 @@ describe('content references', () => {
     expect(buildRegistry([{ source: harvestSource, data: harvestData }]).issues).toEqual([]);
   });
 
+  it('uses maximum rounded recovery at attainable skill and tool levels in cycle validation', () => {
+    const boardingSource = 'rounded-boarding-fixture.json';
+    const boardingData = {
+      items: [{ id: 'fixture_plank', name: 'Fixture plank', category: 'material', weight: 1, size: [1, 1] }],
+      skills: [
+        { id: 'fixture_crafting', capability: 'crafting', name: 'Crafting', training: { craftingTierOffset: 1 } },
+      ],
+      recipeCategories: [{ id: 'fixture_fixtures', label: 'Fixtures', order: 1 }],
+      boardings: [
+        {
+          id: 'fixture_rounded_boarding',
+          name: 'Fixture rounded boarding',
+          fits: 'door',
+          color: '#7a5534',
+          thicknessBlocks: 0.12,
+          boards: [{ from: 0.15, height: 0.1 }],
+          takeApart: {
+            timeGameMinutes: 5,
+            skill: 'crafting',
+            // Max rounded recovery is floor(3 * 0.5) = 1 < 2 input planks, so this is strictly lossy.
+            yields: [{ item: 'fixture_plank', count: 3, fractions: [0.25, 0.5], rounding: 'floor' }],
+          },
+        },
+      ],
+      recipes: [
+        {
+          id: 'fixture_board_rounded',
+          category: 'fixture_fixtures',
+          tags: [],
+          searchTerms: [],
+          result: { boarding: 'fixture_rounded_boarding', count: 1 },
+          placementReviewOrder: 'spot-first',
+          timeGameMinutes: 5,
+          skills: {},
+          qualities: {},
+          components: [[{ item: 'fixture_plank', count: 2 }]],
+        },
+      ],
+    };
+    expect(buildRegistry([{ source: boardingSource, data: boardingData }]).issues).toEqual([]);
+
+    const toolBonusData = (toolLevel: number) => ({
+      items: [
+        { id: 'fixture_plank', name: 'Fixture plank', category: 'material', weight: 1, size: [1, 1] },
+        {
+          id: 'fixture_lever',
+          name: 'Fixture lever',
+          category: 'tool',
+          weight: 1,
+          size: [1, 1],
+          tool: { qualities: { prying: toolLevel } },
+        },
+        {
+          id: 'fixture_crate',
+          name: 'Fixture crate',
+          category: 'misc',
+          weight: 1,
+          size: [1, 1],
+          disassembly: {
+            timeGameMinutes: 5,
+            skill: 'crafting',
+            yields: [
+              {
+                item: 'fixture_plank',
+                count: 4,
+                fractions: [0.25, 0.5],
+                rounding: 'floor',
+                // Level 1 bonus -> floor(4 * 0.5) = 2 (balanced); level 3 bonus -> floor(4 * 1.0) = 4 (gain).
+                toolModifier: { quality: 'prying', bonusByLevel: [0, 0.25, 0.5] },
+              },
+            ],
+          },
+        },
+      ],
+      skills: [
+        { id: 'fixture_crafting', capability: 'crafting', name: 'Crafting', training: { craftingTierOffset: 1 } },
+      ],
+      recipeCategories: [{ id: 'fixture_materials', label: 'Materials', order: 1 }],
+      recipes: [
+        {
+          id: 'fixture_make_crate',
+          category: 'fixture_materials',
+          tags: [],
+          searchTerms: [],
+          result: { item: 'fixture_crate', count: 1 },
+          timeGameMinutes: 5,
+          skills: {},
+          qualities: {},
+          components: [[{ item: 'fixture_plank', count: 2 }]],
+        },
+      ],
+    });
+    expect(buildRegistry([{ source: 'tool-bonus-bounded.json', data: toolBonusData(1) }]).issues).toEqual([]);
+    expect(buildRegistry([{ source: 'tool-bonus-gain.json', data: toolBonusData(3) }]).issues).toContainEqual(
+      expect.objectContaining({
+        source: 'tool-bonus-gain.json',
+        message: expect.stringContaining('craft-and-take-apart cycle returns more material than it consumes:'),
+      }),
+    );
+  });
+
+  it('follows runtime block break yields and facingBlocks placement outputs without impossible ops', () => {
+    const material = baseRegistry.blockMaterials.values().next().value!;
+    // Non-rubble block with fallsTo.yields (1 plank) never yields material.rubble (3 planks) on direct break.
+    const standingSource = 'standing-falls-yields-fixture.json';
+    const standingData = {
+      items: [{ id: 'fixture_wood', name: 'Fixture wood', category: 'material', weight: 1, size: [1, 1] }],
+      blockMaterials: [
+        {
+          ...material,
+          id: 'fixture_nonrubble_material',
+          fallsTo: { yields: [{ item: 'fixture_wood', count: 1 }] },
+          rubble: [{ item: 'fixture_wood', count: 3 }],
+          flammability: undefined,
+        },
+      ],
+      blocks: [
+        {
+          id: 'fixture_standing_wall',
+          name: 'Fixture standing wall',
+          color: '#7a5534',
+          solid: true,
+          opaque: true,
+          material: 'fixture_nonrubble_material',
+        },
+      ],
+      recipeCategories: [{ id: 'fixture_fixtures', label: 'Fixtures', order: 1 }],
+      recipes: [
+        {
+          id: 'fixture_build_standing_wall',
+          category: 'fixture_fixtures',
+          tags: [],
+          searchTerms: [],
+          result: { block: 'fixture_standing_wall', count: 1 },
+          placementReviewOrder: 'spot-first',
+          timeGameMinutes: 5,
+          skills: {},
+          qualities: {},
+          components: [[{ item: 'fixture_wood', count: 2 }]],
+        },
+      ],
+    };
+    expect(
+      buildRegistry([...base, { source: standingSource, data: standingData }]).issues.filter(
+        (issue) => issue.source === standingSource,
+      ),
+    ).toEqual([]);
+
+    // With facingBlocks, runtime only places facingBlocks.x or facingBlocks.z, never result.block.
+    const facingSource = 'facing-blocks-fixture.json';
+    const facingData = {
+      items: [{ id: 'fixture_wood', name: 'Fixture wood', category: 'material', weight: 1, size: [1, 1] }],
+      blockMaterials: [
+        {
+          ...material,
+          id: 'fixture_heavy_material',
+          structural: true,
+          fallsTo: { yields: [{ item: 'fixture_wood', count: 5 }] },
+          rubble: [{ item: 'fixture_wood', count: 5 }],
+          flammability: undefined,
+        },
+        {
+          ...material,
+          id: 'fixture_beam_material',
+          structural: true,
+          fallsTo: { yields: [{ item: 'fixture_wood', count: 1 }] },
+          rubble: [{ item: 'fixture_wood', count: 1 }],
+          flammability: undefined,
+        },
+      ],
+      blocks: [
+        {
+          id: 'fixture_unused_result',
+          name: 'Fixture unused result',
+          color: '#7a5534',
+          solid: true,
+          opaque: true,
+          material: 'fixture_heavy_material',
+          loadPath: { kind: 'beam', axis: 'x', span: 4 },
+        },
+        {
+          id: 'fixture_beam_x',
+          name: 'Fixture beam X',
+          color: '#7a5534',
+          solid: true,
+          opaque: true,
+          material: 'fixture_beam_material',
+          loadPath: { kind: 'beam', axis: 'x', span: 4 },
+        },
+        {
+          id: 'fixture_beam_z',
+          name: 'Fixture beam Z',
+          color: '#7a5534',
+          solid: true,
+          opaque: true,
+          material: 'fixture_beam_material',
+          loadPath: { kind: 'beam', axis: 'z', span: 4 },
+        },
+      ],
+      recipeCategories: [{ id: 'fixture_fixtures', label: 'Fixtures', order: 1 }],
+      recipes: [
+        {
+          id: 'fixture_build_beam',
+          category: 'fixture_fixtures',
+          tags: [],
+          searchTerms: [],
+          result: { block: 'fixture_unused_result', count: 1 },
+          facingBlocks: { x: 'fixture_beam_x', z: 'fixture_beam_z' },
+          placementReviewOrder: 'spot-first',
+          timeGameMinutes: 5,
+          skills: {},
+          qualities: {},
+          components: [[{ item: 'fixture_wood', count: 2 }]],
+        },
+      ],
+    };
+    expect(
+      buildRegistry([...base, { source: facingSource, data: facingData }]).issues.filter(
+        (issue) => issue.source === facingSource,
+      ),
+    ).toEqual([]);
+  });
+
+  it('accounts for seeded housing parts and factory-installed comesWith components in cycle validation', () => {
+    const housingCase = (
+      slots: readonly Record<string, unknown>[],
+      inputCount: number,
+      debris?: readonly { item: string; count: number }[],
+    ) => ({
+      items: [{ id: 'fixture_coil', name: 'Fixture coil', category: 'material', weight: 1, size: [1, 1] }],
+      partBlueprints: [{ id: 'fixture_blueprint', slots }],
+      furniture: [
+        {
+          id: 'fixture_housing',
+          name: 'Fixture housing',
+          size: [1, 1, 1],
+          color: '#808080',
+          massKg: 5,
+          breach: fixtureBreach(),
+          material: FIXTURE_MATERIAL,
+          takeApart: { parts: 'fixture_blueprint' },
+          ...(debris ? { ruin: { debris } } : {}),
+        },
+      ],
+      recipeCategories: [{ id: 'fixture_fixtures', label: 'Fixtures', order: 1 }],
+      recipes: [
+        {
+          id: 'fixture_build_housing',
+          category: 'fixture_fixtures',
+          tags: [],
+          searchTerms: [],
+          result: { entity: 'fixture_housing', count: 1 },
+          placementReviewOrder: 'review-first',
+          timeGameMinutes: 5,
+          skills: {},
+          qualities: {},
+          components: [[{ item: 'fixture_coil', count: inputCount }]],
+        },
+      ],
+    });
+    const seededSlot = (id: string) => ({
+      id,
+      name: id,
+      accepts: ['fixture_coil'],
+      initial: { item: 'fixture_coil', condition: [0.8, 1] },
+      service: { timeGameMinutes: 2 },
+    });
+    const emptySlot = (id: string) => ({
+      id,
+      name: id,
+      accepts: ['fixture_coil'],
+      service: { timeGameMinutes: 2 },
+    });
+
+    // Two seeded slots on a housing crafted from one coil gain stock.
+    expect(
+      buildRegistry([{ source: 'seeded-gain.json', data: housingCase([seededSlot('a'), seededSlot('b')], 1) }]).issues,
+    ).toContainEqual(
+      expect.objectContaining({
+        source: 'seeded-gain.json',
+        message: expect.stringContaining('craft-and-take-apart cycle returns more material than it consumes:'),
+      }),
+    );
+
+    // One seeded slot coexisting with two debris coils on a housing crafted from two coils gains stock.
+    expect(
+      buildRegistry([
+        {
+          source: 'seeded-plus-debris.json',
+          data: housingCase([seededSlot('a')], 2, [{ item: 'fixture_coil', count: 2 }]),
+        },
+      ]).issues,
+    ).toContainEqual(
+      expect.objectContaining({
+        source: 'seeded-plus-debris.json',
+        message: expect.stringContaining('craft-and-take-apart cycle returns more material than it consumes:'),
+      }),
+    );
+
+    // Empty slots accepting player-fitted replacements never count as generated stock.
+    expect(
+      buildRegistry([{ source: 'empty-housing.json', data: housingCase([emptySlot('a'), emptySlot('b')], 1) }]).issues,
+    ).toEqual([]);
+
+    // Crafting a device that comes with a removable cell and disassembling it back to its casing mints cells.
+    const comesWithGain = {
+      items: [
+        { id: 'fixture_casing', name: 'Casing', category: 'material', weight: 1, size: [1, 1] },
+        {
+          id: 'fixture_cell',
+          name: 'Cell',
+          category: 'material',
+          weight: 1,
+          size: [1, 1],
+          consumable: { capacity: 1 },
+        },
+        {
+          id: 'fixture_lamp',
+          name: 'Lamp',
+          category: 'light',
+          weight: 1,
+          size: [1, 1],
+          consumableSlot: {
+            accepts: ['fixture_cell'],
+            comesWith: 'fixture_cell',
+            swapSimSeconds: 1,
+            drainPerGameHour: 1,
+          },
+          disassembly: {
+            timeGameMinutes: 2,
+            skill: 'crafting',
+            yields: [{ item: 'fixture_casing', count: 1, fractions: [0.5, 1], rounding: 'floor' }],
+          },
+        },
+      ],
+      skills: [
+        { id: 'fixture_crafting', capability: 'crafting', name: 'Crafting', training: { craftingTierOffset: 1 } },
+      ],
+      recipeCategories: [{ id: 'fixture_materials', label: 'Materials', order: 1 }],
+      recipes: [
+        {
+          id: 'fixture_make_lamp',
+          category: 'fixture_materials',
+          tags: [],
+          searchTerms: [],
+          result: { item: 'fixture_lamp', count: 1 },
+          timeGameMinutes: 2,
+          skills: {},
+          qualities: {},
+          components: [[{ item: 'fixture_casing', count: 1 }]],
+        },
+      ],
+    };
+    expect(buildRegistry([{ source: 'comes-with-gain.json', data: comesWithGain }]).issues).toContainEqual(
+      expect.objectContaining({
+        source: 'comes-with-gain.json',
+        message: expect.stringContaining('craft-and-take-apart cycle returns more material than it consumes:'),
+      }),
+    );
+  });
+
   it('keeps liquid-only component recipes outside the solid stock-dominance rule', () => {
     const source = 'liquid-only-cycle-fixture.json';
     const data = {
@@ -4613,7 +4974,7 @@ describe('reversible family authoring checks', () => {
     expect(losslessBoarding.authoring.length).toBeGreaterThan(0);
   });
 
-  it('admits bounded exchanges such as assemble_fastener_pack and passes on base content', () => {
+  it('admits bounded exchanges and passes on base content', () => {
     const bounded = check({
       items: [
         {
@@ -4648,7 +5009,270 @@ describe('reversible family authoring checks', () => {
     });
     expect(bounded.buildIssues).toEqual([]);
     expect(bounded.authoring).toEqual([]);
-    expect(baseRegistry.recipes.has('assemble_fastener_pack')).toBe(true);
     expect(reversibleFamilyIssues(baseRegistry)).toEqual([]);
+  });
+
+  it('catches degradable input wear resets, factory-installed comesWith resets, and non-in-place unpack resets', () => {
+    // Plain non-degradable wrapper around a worn knife returns a fresh knife at condition 1.
+    const degradableInput = check({
+      items: [
+        {
+          id: 'fixture_knife',
+          name: 'Fixture knife',
+          category: 'tool',
+          weight: 100,
+          size: [1, 2],
+          tool: { qualities: { cutting: 1 } },
+        },
+        {
+          id: 'fixture_plain_bundle',
+          name: 'Fixture plain bundle',
+          category: 'material',
+          weight: 100,
+          size: [1, 2],
+          disassembly: {
+            timeGameMinutes: 2,
+            skill: 'crafting',
+            yields: [{ item: 'fixture_knife', count: 1, fractions: [0.5, 1], rounding: 'floor' }],
+          },
+        },
+      ],
+      recipes: [
+        {
+          id: 'wrap_fixture_knife',
+          category: 'materials',
+          tags: [],
+          searchTerms: [],
+          result: { item: 'fixture_plain_bundle', count: 1 },
+          timeGameMinutes: 2,
+          skills: { crafting: 0 },
+          qualities: {},
+          components: [[{ item: 'fixture_knife', count: 1 }]],
+        },
+      ],
+    });
+    expect(degradableInput.buildIssues).toEqual([]);
+    expect(degradableInput.authoring.map(({ message }) => message)).toEqual([expect.stringContaining('lossless')]);
+
+    // Consuming an empty comesWith device and regenerating it via disassembly mints a fresh fitted cell.
+    const comesWithRegen = check({
+      items: [
+        {
+          id: 'fixture_device',
+          name: 'Fixture device',
+          category: 'light',
+          weight: 100,
+          size: [1, 2],
+          consumableSlot: { accepts: ['cell'], comesWith: 'cell', swapSimSeconds: 1, drainPerGameHour: 1 },
+        },
+        {
+          id: 'fixture_rig',
+          name: 'Fixture rig',
+          category: 'misc',
+          weight: 120,
+          size: [1, 2],
+          disassembly: {
+            timeGameMinutes: 3,
+            skill: 'crafting',
+            yields: [{ item: 'fixture_device', count: 1, fractions: [0.5, 1], rounding: 'floor' }],
+          },
+        },
+      ],
+      recipes: [
+        {
+          id: 'make_fixture_rig',
+          category: 'materials',
+          tags: [],
+          searchTerms: [],
+          result: { item: 'fixture_rig', count: 1 },
+          timeGameMinutes: 3,
+          skills: { crafting: 0 },
+          qualities: {},
+          components: [[{ item: 'fixture_device', count: 1 }], [{ item: 'fastener', count: 1 }]],
+        },
+      ],
+    });
+    expect(comesWithRegen.buildIssues).toEqual([]);
+    expect(comesWithRegen.authoring.map(({ message }) => message)).toEqual([expect.stringContaining('replenishable')]);
+
+    // Packaging a depleted cell and unpacking it non-in-place creates a fresh full cell.
+    const unpackCellReset = check({
+      items: [
+        {
+          id: 'fixture_cell_box',
+          name: 'Fixture cell box',
+          category: 'misc',
+          weight: 50,
+          size: [1, 1],
+          unpack: { item: 'cell', count: 1, simSeconds: 1 },
+        },
+      ],
+      recipes: [
+        {
+          id: 'pack_fixture_cell',
+          category: 'materials',
+          tags: [],
+          searchTerms: [],
+          result: { item: 'fixture_cell_box', count: 1 },
+          timeGameMinutes: 2,
+          skills: { crafting: 0 },
+          qualities: {},
+          components: [[{ item: 'cell', count: 1 }], [{ item: 'fastener', count: 1 }]],
+        },
+      ],
+    });
+    expect(unpackCellReset.buildIssues).toEqual([]);
+    expect(unpackCellReset.authoring.map(({ message }) => message)).toEqual([expect.stringContaining('replenishable')]);
+  });
+
+  it('catches mixed-batch route splits across distinct output units and respects attainable tool bonuses', () => {
+    // 1 part_a + 1 part_b -> 2 degradable tools; disassembly gives 1 part_a, salvage gives 1 part_b.
+    // Neither route alone covers both inputs and neither dominates the other, but 1 disassembly + 1 salvage resets wear.
+    const mixedBatch = check({
+      items: [
+        {
+          id: 'fixture_split_tool',
+          name: 'Fixture split tool',
+          category: 'tool',
+          weight: 100,
+          size: [1, 1],
+          tool: { qualities: { wrenching: 1 } },
+          disassembly: {
+            timeGameMinutes: 3,
+            skill: 'crafting',
+            yields: [{ item: 'part_a', count: 1, fractions: [0.5, 1], rounding: 'floor' }],
+          },
+          salvageTimeGameMinutes: 3,
+          salvage: [{ item: 'part_b', count: 1 }],
+        },
+      ],
+      recipes: [
+        {
+          id: 'make_fixture_split_tool',
+          category: 'materials',
+          tags: [],
+          searchTerms: [],
+          result: { item: 'fixture_split_tool', count: 2 },
+          timeGameMinutes: 5,
+          skills: { crafting: 0 },
+          qualities: {},
+          components: [[{ item: 'part_a', count: 1 }], [{ item: 'part_b', count: 1 }]],
+        },
+      ],
+    });
+    expect(mixedBatch.buildIssues).toEqual([]);
+    expect(mixedBatch.authoring.map(({ message }) => message)).toEqual([
+      expect.stringContaining('disassembly + salvage'),
+    ]);
+
+    // Tool bonus requiring level 3 does not flag when only a level-1 provider exists, and flags once level 3 exists.
+    const bonusCase = (providerLevel: number) =>
+      check({
+        items: [
+          {
+            id: 'fixture_driver',
+            name: 'Fixture driver',
+            category: 'tool',
+            weight: 100,
+            size: [1, 1],
+            tool: { qualities: { screwing: providerLevel } },
+          },
+          {
+            id: 'fixture_gizmo',
+            name: 'Fixture gizmo',
+            category: 'tool',
+            weight: 100,
+            size: [1, 1],
+            tool: { qualities: { wrenching: 1 } },
+            disassembly: {
+              timeGameMinutes: 3,
+              skill: 'crafting',
+              yields: [
+                {
+                  item: 'part_a',
+                  count: 2,
+                  fractions: [0.25, 0.5],
+                  rounding: 'floor',
+                  toolModifier: { quality: 'screwing', bonusByLevel: [0, 0.25, 0.5] },
+                },
+              ],
+            },
+          },
+        ],
+        recipes: [
+          {
+            id: 'make_fixture_gizmo',
+            category: 'materials',
+            tags: [],
+            searchTerms: [],
+            result: { item: 'fixture_gizmo', count: 1 },
+            timeGameMinutes: 3,
+            skills: { crafting: 0 },
+            qualities: {},
+            components: [[{ item: 'part_a', count: 2 }]],
+          },
+        ],
+      });
+    expect(bonusCase(1).buildIssues).toEqual([]);
+    expect(bonusCase(1).authoring).toEqual([]);
+    expect(bonusCase(3).buildIssues).toEqual([]);
+    expect(bonusCase(3).authoring.length).toBeGreaterThan(0);
+  });
+
+  it('catches cross-recipe alternative substitution across a producing family while admitting shared intact outputs', () => {
+    const familyCase = (intactYieldItem: 'part_a' | 'fastener') =>
+      check({
+        items: [
+          {
+            id: 'fixture_family_strap',
+            name: 'Fixture family strap',
+            category: 'misc',
+            weight: 50,
+            size: [1, 1],
+            disassembly: {
+              timeGameMinutes: 3,
+              skill: 'crafting',
+              yields: [{ item: intactYieldItem, count: 1, fractions: [0.5, 1], rounding: 'floor' }],
+            },
+          },
+        ],
+        recipes: [
+          {
+            id: 'make_strap_from_a',
+            category: 'materials',
+            tags: [],
+            searchTerms: [],
+            result: { item: 'fixture_family_strap', count: 1 },
+            timeGameMinutes: 3,
+            skills: { crafting: 0 },
+            qualities: {},
+            components: [[{ item: 'part_a', count: 1 }], [{ item: 'fastener', count: 1 }]],
+          },
+          {
+            id: 'make_strap_from_b',
+            category: 'materials',
+            tags: [],
+            searchTerms: [],
+            result: { item: 'fixture_family_strap', count: 1 },
+            timeGameMinutes: 3,
+            skills: { crafting: 0 },
+            qualities: {},
+            components: [[{ item: 'part_b', count: 1 }], [{ item: 'fastener', count: 1 }]],
+          },
+        ],
+      });
+
+    const crossSub = familyCase('part_a');
+    expect(crossSub.buildIssues).toEqual([]);
+    expect(crossSub.authoring).toEqual([
+      expect.objectContaining({
+        path: 'recipes[1].components',
+        message: expect.stringContaining('alternative'),
+      }),
+    ]);
+
+    const sharedOutput = familyCase('fastener');
+    expect(sharedOutput.buildIssues).toEqual([]);
+    expect(sharedOutput.authoring).toEqual([]);
   });
 });

@@ -503,6 +503,13 @@ const reduceSparseRow = (
 const buildSparseTableau = (component: IndexedComponent, limits: MaterialCycleLimits): SparseTableau | undefined => {
   const opCount = component.ops.length;
   const constraints = component.stockCount + 1;
+  let initialNonZeros = constraints;
+  for (const op of component.ops) {
+    initialNonZeros += op.neg.length + op.pos.length + 1;
+    if (initialNonZeros > limits.maxNonZeros) {
+      return undefined;
+    }
+  }
   const columns = opCount + constraints;
   const rows = Array.from({ length: constraints }, () => new Map<number, bigint>());
   const rhs = new Array<bigint>(constraints).fill(0n);
@@ -528,15 +535,21 @@ const buildSparseTableau = (component: IndexedComponent, limits: MaterialCycleLi
       setTableauCell(state, stock, opIdx, -count);
     }
     setTableauCell(state, component.stockCount, opIdx, 1n);
+    if (state.nonZeros > limits.maxNonZeros) {
+      return undefined;
+    }
     if (op.realSum !== 0n) {
       objective.set(opIdx, -op.realSum);
     }
   }
   for (let index = 0; index < constraints; index++) {
     setTableauCell(state, index, opCount + index, 1n);
+    if (state.nonZeros > limits.maxNonZeros) {
+      return undefined;
+    }
   }
   rhs[component.stockCount] = 1n;
-  return state.nonZeros <= limits.maxNonZeros ? state : undefined;
+  return state;
 };
 
 const sparseEnteringColumn = (objective: ReadonlyMap<number, bigint>): number => {
