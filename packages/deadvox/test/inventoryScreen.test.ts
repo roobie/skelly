@@ -10,6 +10,7 @@ import {
   FirearmAttachmentHandling,
 } from '@skelly/engine/internal/game/firearmAttachmentHandling.ts';
 import { routeModalCommand } from '@skelly/engine/internal/game/modalCommand.ts';
+import { createPourJobs } from '@skelly/engine/internal/game/pourJobs.ts';
 import {
   applyReplayActionPayload,
   isReplayActionPayload,
@@ -1407,14 +1408,21 @@ describe('inventory screen Lit rendering', () => {
     expect(t.inv.consume(t.beans)).toBe(true);
     expect(t.inv.add(source, { kind: 'hand', side: 'left' })).toBe(true);
     expect(t.inv.add(receiver, { kind: 'hand', side: 'right' })).toBe(true);
+    const jobs = createPourJobs({
+      inventory: t.inv,
+      reach: t.hooks.reach,
+      bodyRefusal: () => undefined,
+    });
+    jobs.bind(t.queue);
     const survival = new Survival(new Simulation({ seed: 1 }), t.inv, t.queue, {
       reach: t.hooks.reach,
       feet: () => ({ kind: 'pile', pos: [0, 0, 0] }),
+      pour: jobs.pour,
       notice: () => undefined,
       read: () => undefined,
       readingLight: () => undefined,
     });
-    const pours = vi.fn((from: number, to: number) => survival.pour(from, to));
+    const pours = vi.fn(jobs.pour);
     t.commandOwners.pour = pours;
     const owners = [t.inv.locate(source), t.inv.locate(receiver)];
     const finish = () => {

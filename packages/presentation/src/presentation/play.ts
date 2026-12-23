@@ -1096,7 +1096,7 @@ const startPlayWith = (
   };
   const tankPourSource = (): TankPourSource => ({
     inventory,
-    pourRefusal: (sourceUid, receiverUid) => survival.pourRefusal(sourceUid, receiverUid),
+    pourRefusal: (sourceUid, receiverUid) => session.pours.vesselRefusal(sourceUid, receiverUid),
   });
   const aimedTankPours = ({
     vehicleId,

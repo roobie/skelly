@@ -1391,7 +1391,7 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
   const ownersFor = (session: Session): ReplayCommandOwners => {
     const { inventory, entities, queue, quickbar, survival, rest, sim } = session;
     return {
-      pour: (sourceUid, receiverUid) => survival.pour(sourceUid, receiverUid),
+      pour: (sourceUid, receiverUid) => session.pours.pour(sourceUid, receiverUid),
       charger: session.chargerControl,
       power: session.powerControl,
       cable: session.cableControl,

@@ -299,6 +299,7 @@ import {
   steer,
 } from './player.ts';
 import { type DoorOutcome, type LeaveOutcome, PlayerSeat, type SitOutcome } from './playerSeat.ts';
+import { createPourJobs } from './pourJobs.ts';
 import { selectPrimaryAction } from './primaryAction.ts';
 import { Quickbar } from './quickbar.ts';
 import { RestController } from './rest.ts';
@@ -1639,6 +1640,7 @@ export const createSession = (options: SessionOptions) => {
       },
       reach,
       feet: (item) => freshDropTarget(inventory, item, feet()),
+      pour: (sourceUid, receiverUid) => pours.pour(sourceUid, receiverUid),
       notice: options.notice,
       read: options.onRead,
       readingLight: () => readingLight(),
@@ -3916,6 +3918,13 @@ export const createSession = (options: SessionOptions) => {
   });
   const bindCables = () => cables.bind(queue);
   bindCables();
+  const pours = createPourJobs({
+    inventory,
+    reach,
+    bodyRefusal: () => sim.body.actionRefusal,
+  });
+  const bindPours = () => pours.bind(queue);
+  bindPours();
   cableSpans = createCableSpans({
     power,
     mover: () => {
@@ -4075,6 +4084,7 @@ export const createSession = (options: SessionOptions) => {
       bindForcing();
       bindCutting();
       bindCables();
+      bindPours();
       crafting = new CraftCommands({ inventory, character, sim, queue, reach });
       applyPersonalStartState(inventory, start, { character, body: sim.body, calendar: sim.calendar, debugStartKit });
       aim = makeAim();
@@ -4112,6 +4122,7 @@ export const createSession = (options: SessionOptions) => {
     /** Queues the unplug a plug's ring picked. */
     cableControl: (operation: CableOperation): string | undefined => cables.unplug(operation),
     cables,
+    pours,
     chargerControl: (uid: number, operation: 'start' | 'stop'): string | undefined => {
       const entity = entities.byUid(uid);
       const id = entity && power?.chargerId(entity);

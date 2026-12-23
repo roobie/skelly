@@ -81,14 +81,14 @@ const finish = ({ handling }: Runtime) => {
 describe('pouring between a held can and a fitted tank', () => {
   it.each(['gasoline', 'diesel'])('pours %s in and draws it back, keeping the volume and the tank fitted', (fuel) => {
     const { runtime, can, tank } = beside({ tankFuel: fuel });
-    const { inventory, survival } = runtime;
+    const { inventory } = runtime;
     const total = volume(can);
-    expect(survival.pour(can.uid, tank().uid)).toBeUndefined();
+    expect(runtime.session.pours.pour(can.uid, tank().uid)).toBeUndefined();
     expect(finish(runtime)).toEqual([]);
     expect(volume(tank())).toBeGreaterThan(0);
     expect(volume(can) + volume(tank())).toBe(total);
     const fitted = volume(tank());
-    expect(survival.pour(tank().uid, can.uid)).toBeUndefined();
+    expect(runtime.session.pours.pour(tank().uid, can.uid)).toBeUndefined();
     expect(finish(runtime)).toEqual([]);
     expect(volume(tank())).toBeLessThan(fitted);
     expect(volume(can) + volume(tank())).toBe(total);
@@ -97,20 +97,22 @@ describe('pouring between a held can and a fitted tank', () => {
 
   it('refuses the wrong fuel, a full receiver and an empty source, each with its own reason', () => {
     const wrong = beside({ tankFuel: 'gasoline', canFuel: 'diesel' });
-    expect(wrong.runtime.survival.pour(wrong.can.uid, wrong.tank().uid)).toBe(
+    expect(wrong.runtime.session.pours.pour(wrong.can.uid, wrong.tank().uid)).toBe(
       coreMessage(registry, 'liquidWrongKind', { liquid: registry.liquids.get('diesel')!.name.toLowerCase() }),
     );
     const { runtime, can, tank } = beside({ tankFuel: 'gasoline' });
-    expect(runtime.survival.pour(tank().uid, can.uid)).toBe(coreMessage(registry, 'liquidSourceEmpty'));
+    expect(runtime.session.pours.pour(tank().uid, can.uid)).toBe(coreMessage(registry, 'liquidSourceEmpty'));
     const { capacityMicrolitres } = registry.items.get(tank().type)!.vessel!;
     const full = beside({ tankFuel: 'gasoline', inTank: capacityMicrolitres });
-    expect(full.runtime.survival.pour(full.can.uid, full.tank().uid)).toBe(coreMessage(registry, 'liquidReceiverFull'));
+    expect(full.runtime.session.pours.pour(full.can.uid, full.tank().uid)).toBe(
+      coreMessage(registry, 'liquidReceiverFull'),
+    );
     expect(wrong.runtime.handling.busy || runtime.handling.busy || full.runtime.handling.busy).toBe(false);
   });
 
   it('stops without moving more when the vehicle leaves reach mid-pour', () => {
     const { runtime, vehicleId, can, tank } = beside({ tankFuel: 'gasoline' });
-    expect(runtime.survival.pour(can.uid, tank().uid)).toBeUndefined();
+    expect(runtime.session.pours.pour(can.uid, tank().uid)).toBeUndefined();
     runtime.handling.tick(runtime.handling.jobs[0]!.duration);
     const moved = volume(tank());
     expect(moved).toBeGreaterThan(0);
@@ -124,11 +126,11 @@ describe('pouring between a held can and a fitted tank', () => {
 
   it('keeps a drawn tank across a save, rather than what its placement parked it with, and weighs what it holds', async () => {
     const { runtime, vehicleId, fittingId, can, tank } = beside({ tankFuel: 'gasoline', inTank: 5_000_000 });
-    const { inventory, survival } = runtime;
+    const { inventory } = runtime;
     // Room for part of the tank only, so the load can be told from an empty tank and from the parked one.
     expect(inventory.drawLiquids([{ uid: can.uid, liquid: 'gasoline', volumeMicrolitres: 1_000_000 }]).ok).toBe(true);
     const parkedWeight = weightOf(registry, tank());
-    expect(survival.pour(tank().uid, can.uid)).toBeUndefined();
+    expect(runtime.session.pours.pour(tank().uid, can.uid)).toBeUndefined();
     expect(finish(runtime)).toEqual([]);
     const left = volume(tank());
     expect(left).toBeGreaterThan(0);
@@ -144,22 +146,25 @@ describe('pouring between a held can and a fitted tank', () => {
 
   it('sends the transfer a held choice was shown for, though another can has taken its hand since', () => {
     const { runtime, can, tank } = beside({ tankFuel: 'gasoline' });
-    const { inventory, survival } = runtime;
-    const source = { inventory, pourRefusal: (from: number, to: number) => survival.pourRefusal(from, to) };
+    const { inventory } = runtime;
+    const source = {
+      inventory,
+      pourRefusal: (from: number, to: number) => runtime.session.pours.vesselRefusal(from, to),
+    };
     const menu = tankPourMenu(() => tankPourActions(source, tank()));
     expect(inventory.consume(can)).toBe(true);
     expect(inventory.add(inventory.create(can.type), { kind: 'hand', side: 'right' })).toBe(true);
     const sent = menu.payload('pourIn')!;
     expect(sent).toEqual({ kind: 'liquid.pour', sourceUid: can.uid, receiverUid: tank().uid });
-    expect(survival.pour(sent.sourceUid, sent.receiverUid)).toBeDefined();
+    expect(runtime.session.pours.pour(sent.sourceUid, sent.receiverUid)).toBeDefined();
   });
 
   it('tells two cans of one type apart by label', () => {
     const { runtime, can, tank } = beside({ tankFuel: 'gasoline' });
-    const { inventory, survival } = runtime;
+    const { inventory } = runtime;
     expect(inventory.add(inventory.create(can.type), { kind: 'hand', side: 'left' })).toBe(true);
     const labels = tankPourActions(
-      { inventory, pourRefusal: (from, to) => survival.pourRefusal(from, to) },
+      { inventory, pourRefusal: (from, to) => runtime.session.pours.vesselRefusal(from, to) },
       tank(),
     ).map(({ label }) => label);
     expect(labels).toHaveLength(4);
@@ -178,9 +183,9 @@ describe('pouring between a held can and a fitted tank', () => {
 
   it('lists a fitted tank both ways by the vessel in hand, as commands the core admits or refuses', () => {
     const { runtime, can, tank } = beside({ tankFuel: 'gasoline' });
-    const { inventory, survival } = runtime;
+    const { inventory } = runtime;
     const [pourIn, drawOut] = tankPourActions(
-      { inventory, pourRefusal: (from, to) => survival.pourRefusal(from, to) },
+      { inventory, pourRefusal: (from, to) => runtime.session.pours.vesselRefusal(from, to) },
       tank(),
     );
     expect(pourIn!.payload).toEqual({ kind: 'liquid.pour', sourceUid: can.uid, receiverUid: tank().uid });

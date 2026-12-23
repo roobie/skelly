@@ -96,6 +96,7 @@ const runtime = (handedness?: Character['handedness']) => {
     }),
     feet: () => ({ kind: 'pile', pos: [0, 0, 0] }),
     notice: (text) => notices.push(text),
+    pour: () => undefined,
     readingLight: () => undefined,
     read: () => {
       throw new Error('Unexpected reading in quickbar fixture');
