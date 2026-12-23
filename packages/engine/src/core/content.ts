@@ -51,6 +51,7 @@ import { templateStockIssues } from './placementLoot.ts';
 import { POWER_UNITS, type PowerDeviceDef } from './powerContent.ts';
 import { powerInstrumentIssues } from './powerInstruments.ts';
 import { RegistryReadMemo } from './registryReads.ts';
+import { reversibleFamilyIssues } from './reversibleFamilies.ts';
 import { BLOCK_SIZE } from './scale.ts';
 import { scenarioSources } from './scenarioComposition.ts';
 import {
@@ -4187,6 +4188,7 @@ export const authoringIssues = (registry: Registry, { reuse }: { reuse?: Authori
       ),
     ),
     ...reused('excludedPoolChoice', excludedPoolChoiceIssues),
+    ...reused('reversibleFamilies', reversibleFamilyIssues),
     ...buildingBriefIssues(registry, reuse),
   ].map(({ section, id, path, message }) => {
     const origin = registry.contentOrigins.get(`${section}:${id}`)!;

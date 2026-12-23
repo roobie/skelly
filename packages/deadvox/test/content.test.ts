@@ -16,6 +16,7 @@ import { corpseLootPoint, lootTypeIssue, militaryLootItems } from '@skelly/engin
 import { resolveBodyStrike } from '@skelly/engine/internal/core/meleeStrike.ts';
 import { blockPatterns, blockWeatherability } from '@skelly/engine/internal/core/meshInput.ts';
 import { checkReachability } from '@skelly/engine/internal/core/reachability.ts';
+import { reversibleFamilyIssues } from '@skelly/engine/internal/core/reversibleFamilies.ts';
 import {
   ARM_SEGMENTS,
   type ContentFile,
@@ -4282,5 +4283,358 @@ describe('content', () => {
     for (const pattern of authored) {
       expect(patternOf(`fixture_${pattern}`)).toBe(pattern);
     }
+  });
+});
+
+describe('reversible family authoring checks', () => {
+  const baseSupport = {
+    source: 'reversible-support.json',
+    data: {
+      recipeCategories: [{ id: 'materials', label: 'Materials', order: 0 }],
+      skills: [
+        {
+          id: 'crafting',
+          capability: 'crafting',
+          name: 'Crafting',
+          training: { craftingTierOffset: 0, activities: {} },
+        },
+      ],
+      items: [
+        { id: 'part_a', name: 'Part A', category: 'material', weight: 50, size: [1, 1] },
+        { id: 'part_b', name: 'Part B', category: 'material', weight: 50, size: [1, 1] },
+        { id: 'fastener', name: 'Fastener', category: 'material', weight: 10, size: [1, 1] },
+        {
+          id: 'cell',
+          name: 'Cell',
+          category: 'material',
+          weight: 30,
+          size: [1, 1],
+          consumable: { capacity: 10, rechargeable: { microjoulesPerCharge: 100 } },
+        },
+      ],
+    },
+  };
+  const check = (data: Record<string, unknown>) => {
+    const built = buildRegistry([baseSupport, { source: 'reversible-fixture.json', data }]);
+    return { buildIssues: built.issues, authoring: authoringIssues(built.registry) };
+  };
+
+  it('keeps reversible-family checks in authoringIssues, not buildRegistry, and rejects lossless wear/burn reset', () => {
+    const toolLoop = check({
+      items: [
+        {
+          id: 'fixture_kit',
+          name: 'Fixture kit',
+          category: 'tool',
+          weight: 200,
+          size: [1, 1],
+          tool: { qualities: { wrenching: 1 } },
+          disassembly: {
+            timeGameMinutes: 5,
+            skill: 'crafting',
+            yields: [
+              { item: 'part_a', count: 1, fractions: [0.5, 1], rounding: 'floor' },
+              { item: 'fastener', count: 2, fractions: [0.5, 1], rounding: 'floor' },
+            ],
+          },
+        },
+      ],
+      recipes: [
+        {
+          id: 'make_fixture_kit',
+          category: 'materials',
+          tags: [],
+          searchTerms: [],
+          result: { item: 'fixture_kit', count: 1 },
+          timeGameMinutes: 5,
+          skills: { crafting: 0 },
+          qualities: {},
+          components: [[{ item: 'part_a', count: 1 }], [{ item: 'fastener', count: 2 }]],
+        },
+      ],
+    });
+    expect(toolLoop.buildIssues).toEqual([]);
+    expect(toolLoop.authoring.map(({ path, message }) => `${path}: ${message}`)).toEqual([
+      expect.stringContaining('recipes[0].result'),
+    ]);
+
+    const burnLoop = check({
+      items: [
+        {
+          id: 'fixture_flare',
+          name: 'Fixture flare',
+          category: 'light',
+          weight: 100,
+          size: [1, 1],
+          light: { radius: 4, seenFrom: 20, color: '#ffffff', intensity: 1, burnTimeGameHours: 2 },
+          disassembly: {
+            timeGameMinutes: 5,
+            skill: 'crafting',
+            yields: [{ item: 'part_a', count: 1, fractions: [0.5, 1], rounding: 'floor' }],
+          },
+        },
+      ],
+      recipes: [
+        {
+          id: 'make_fixture_flare',
+          category: 'materials',
+          tags: [],
+          searchTerms: [],
+          result: { item: 'fixture_flare', count: 1 },
+          timeGameMinutes: 5,
+          skills: { crafting: 0 },
+          qualities: {},
+          components: [[{ item: 'part_a', count: 1 }]],
+        },
+      ],
+    });
+    expect(burnLoop.buildIssues).toEqual([]);
+    expect(burnLoop.authoring.length).toBeGreaterThan(0);
+
+    const lossyTool = check({
+      items: [
+        {
+          id: 'fixture_lossy_kit',
+          name: 'Fixture lossy kit',
+          category: 'tool',
+          weight: 200,
+          size: [1, 1],
+          tool: { qualities: { wrenching: 1 } },
+          disassembly: {
+            timeGameMinutes: 5,
+            skill: 'crafting',
+            yields: [
+              { item: 'part_a', count: 1, fractions: [0.5, 1], rounding: 'floor' },
+              { item: 'fastener', count: 1, fractions: [0.5, 1], rounding: 'floor' },
+            ],
+          },
+        },
+      ],
+      recipes: [
+        {
+          id: 'make_fixture_lossy_kit',
+          category: 'materials',
+          tags: [],
+          searchTerms: [],
+          result: { item: 'fixture_lossy_kit', count: 1 },
+          timeGameMinutes: 5,
+          skills: { crafting: 0 },
+          qualities: {},
+          components: [[{ item: 'part_a', count: 1 }], [{ item: 'fastener', count: 2 }]],
+        },
+      ],
+    });
+    expect(lossyTool.buildIssues).toEqual([]);
+    expect(lossyTool.authoring).toEqual([]);
+  });
+
+  it('catches batch per-unit rounding inflation that turns a degradable batch lossless', () => {
+    const batchInflation = check({
+      items: [
+        {
+          id: 'fixture_paired_tool',
+          name: 'Fixture paired tool',
+          category: 'tool',
+          weight: 100,
+          size: [1, 1],
+          tool: { qualities: { wrenching: 1 } },
+          disassembly: {
+            timeGameMinutes: 5,
+            skill: 'crafting',
+            yields: [
+              // Per unit: ceil(2 * 0.6) = 2; across batch count 2 => 4 === 4 fasteners, and 2 * 1 = 2 === 2 part_a.
+              { item: 'part_a', count: 1, fractions: [0.5, 1], rounding: 'floor' },
+              { item: 'fastener', count: 2, fractions: [0.5, 0.6], rounding: 'ceil' },
+            ],
+          },
+        },
+      ],
+      recipes: [
+        {
+          id: 'make_fixture_paired_tool',
+          category: 'materials',
+          tags: [],
+          searchTerms: [],
+          result: { item: 'fixture_paired_tool', count: 2 },
+          timeGameMinutes: 5,
+          skills: { crafting: 0 },
+          qualities: {},
+          components: [[{ item: 'part_a', count: 2 }], [{ item: 'fastener', count: 4 }]],
+        },
+      ],
+    });
+    expect(batchInflation.buildIssues).toEqual([]);
+    expect(batchInflation.authoring.length).toBeGreaterThan(0);
+  });
+
+  it('catches alternative-substitution loops and replenishable-input resets', () => {
+    const altSub = check({
+      items: [
+        {
+          id: 'fixture_strap',
+          name: 'Fixture strap',
+          category: 'misc',
+          weight: 50,
+          size: [1, 1],
+          disassembly: {
+            timeGameMinutes: 5,
+            skill: 'crafting',
+            yields: [{ item: 'part_b', count: 1, fractions: [0.5, 1], rounding: 'floor' }],
+          },
+        },
+      ],
+      recipes: [
+        {
+          id: 'make_fixture_strap',
+          category: 'materials',
+          tags: [],
+          searchTerms: [],
+          result: { item: 'fixture_strap', count: 1 },
+          timeGameMinutes: 5,
+          skills: { crafting: 0 },
+          qualities: {},
+          components: [
+            [
+              { item: 'part_a', count: 1 },
+              { item: 'part_b', count: 1 },
+            ],
+            [{ item: 'fastener', count: 1 }],
+          ],
+        },
+      ],
+    });
+    expect(altSub.buildIssues).toEqual([]);
+    expect(altSub.authoring.map(({ message }) => message)).toEqual([expect.stringContaining('alternative')]);
+
+    const cellReset = check({
+      items: [
+        {
+          id: 'fixture_pack',
+          name: 'Fixture pack',
+          category: 'misc',
+          weight: 100,
+          size: [1, 1],
+          disassembly: {
+            timeGameMinutes: 5,
+            skill: 'crafting',
+            yields: [{ item: 'cell', count: 1, fractions: [0.5, 1], rounding: 'floor' }],
+          },
+        },
+      ],
+      recipes: [
+        {
+          id: 'make_fixture_pack',
+          category: 'materials',
+          tags: [],
+          searchTerms: [],
+          result: { item: 'fixture_pack', count: 1 },
+          timeGameMinutes: 5,
+          skills: { crafting: 0 },
+          qualities: {},
+          components: [[{ item: 'cell', count: 1 }], [{ item: 'fastener', count: 1 }]],
+        },
+      ],
+    });
+    expect(cellReset.buildIssues).toEqual([]);
+    expect(cellReset.authoring.map(({ message }) => message)).toEqual([expect.stringContaining('replenishable')]);
+  });
+
+  it('catches destructive recovery routes that dominate intact recovery and lossless furniture or boarding round-trips', () => {
+    const salvageBeatsDisassembly = check({
+      items: [
+        {
+          id: 'fixture_dual',
+          name: 'Fixture dual',
+          category: 'misc',
+          weight: 100,
+          size: [1, 1],
+          disassembly: {
+            timeGameMinutes: 5,
+            skill: 'crafting',
+            yields: [{ item: 'part_a', count: 1, fractions: [0.5, 1], rounding: 'floor' }],
+          },
+          salvageTimeGameMinutes: 5,
+          salvage: [{ item: 'part_a', count: 1 }],
+        },
+      ],
+    });
+    expect(salvageBeatsDisassembly.buildIssues).toEqual([]);
+    expect(salvageBeatsDisassembly.authoring.map(({ path }) => path)).toEqual(['items[0].salvage']);
+
+    const losslessBoarding = check({
+      boardings: [
+        {
+          id: 'fixture_boarding',
+          name: 'Fixture boarding',
+          fits: 'door',
+          color: '#aa8855',
+          thicknessBlocks: 0.1,
+          boards: [{ from: 0.2, height: 0.2 }],
+          takeApart: {
+            timeGameMinutes: 5,
+            skill: 'crafting',
+            yields: [
+              { item: 'part_a', count: 2, fractions: [0.5, 1], rounding: 'floor' },
+              { item: 'fastener', count: 4, fractions: [0.5, 1], rounding: 'floor' },
+            ],
+          },
+        },
+      ],
+      recipes: [
+        {
+          id: 'place_fixture_boarding',
+          category: 'materials',
+          tags: [],
+          searchTerms: [],
+          placementReviewOrder: 'spot-first',
+          result: { boarding: 'fixture_boarding', count: 1 },
+          timeGameMinutes: 5,
+          skills: { crafting: 0 },
+          qualities: {},
+          components: [[{ item: 'part_a', count: 2 }], [{ item: 'fastener', count: 4 }]],
+        },
+      ],
+    });
+    expect(losslessBoarding.buildIssues).toEqual([]);
+    expect(losslessBoarding.authoring.length).toBeGreaterThan(0);
+  });
+
+  it('admits bounded exchanges such as assemble_fastener_pack and passes on base content', () => {
+    const bounded = check({
+      items: [
+        {
+          id: 'fixture_bundle',
+          name: 'Fixture bundle',
+          category: 'material',
+          weight: 50,
+          size: [1, 1],
+          disassembly: {
+            timeGameMinutes: 5,
+            skill: 'crafting',
+            yields: [
+              { item: 'fastener', count: 2, fractions: [0.5, 1], rounding: 'floor' },
+              { item: 'part_a', count: 1, fractions: [0.5, 1], rounding: 'floor' },
+            ],
+          },
+        },
+      ],
+      recipes: [
+        {
+          id: 'assemble_fixture_bundle',
+          category: 'materials',
+          tags: [],
+          searchTerms: [],
+          result: { item: 'fixture_bundle', count: 2 },
+          timeGameMinutes: 5,
+          skills: { crafting: 0 },
+          qualities: {},
+          components: [[{ item: 'fastener', count: 5 }], [{ item: 'part_a', count: 1 }]],
+        },
+      ],
+    });
+    expect(bounded.buildIssues).toEqual([]);
+    expect(bounded.authoring).toEqual([]);
+    expect(baseRegistry.recipes.has('assemble_fastener_pack')).toBe(true);
+    expect(reversibleFamilyIssues(baseRegistry)).toEqual([]);
   });
 });

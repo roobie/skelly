@@ -159,7 +159,6 @@ local opticZoom = { step: 1, rememberPerWeapon: true };
         "timeGameMinutes": 4,
         "skill": "crafting",
         "yields": [
-          { "item": "rope", "count": 1, "fractions": [0.5, 1], "rounding": "floor" },
           { "item": "fastener_pack", "count": 1, "fractions": [0.5, 1], "rounding": "floor" }
         ]
       }

@@ -23,7 +23,7 @@ local burns(ignition, douse, sprint, stow, drop, relight) = {
       size: [1, 4],
       description: 'Rags and wax wrapped tightly around a stick.',
       model: 'torch',
-      disassembly: disassembly(10, [yield('stick', 1), yield('rag', 2), yield('wax', 1)]),
+      disassembly: disassembly(10, [yield('stick', 1), yield('rag', 2)]),
       light: {
         radius: 6,
         seenFrom: 60,
@@ -43,7 +43,7 @@ local burns(ignition, douse, sprint, stow, drop, relight) = {
       size: [1, 1],
       description: 'A wax candle with a rag wick.',
       model: 'candle',
-      disassembly: disassembly(5, [yield('wax', 2), yield('rag', 1)]),
+      disassembly: disassembly(5, [yield('wax', 1)]),
       light: {
         radius: 3,
         seenFrom: 15,

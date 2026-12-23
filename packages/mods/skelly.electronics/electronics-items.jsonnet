@@ -145,7 +145,7 @@ local yield(item) = { item: item, count: 1, fractions: halfOrWhole, rounding: 'f
       disassembly: {
         timeGameMinutes: 10,
         skill: 'mechanics',
-        yields: [yield('copper_wire'), yield('fuse'), yield('electrical_tape')],
+        yields: [yield('copper_wire'), yield('fuse')],
       },
     },
   ],
