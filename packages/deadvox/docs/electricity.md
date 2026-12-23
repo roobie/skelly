@@ -82,6 +82,9 @@ not arrived cools nothing. What furniture may be a cold store is content: its `c
 consumer. The opened piece's status carries the rate in a detail, read from that content; see
 `packages/presentation/src/ui/powerControlPanel.ts`, `powerControlPanel`. See `food.md`, "Environments".
 
+The fridge is built at home from parts, as the furnace is, and its take-apart gives back no more than went into it; see
+`packages/deadvox/mods/skelly.deadvox.work-sites/machines.jsonnet`, `build_fridge`.
+
 ## Refuelling
 
 A generator can be refilled only when its content gives it a tank, which holds one liquid up to a capacity, so a

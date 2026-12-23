@@ -431,8 +431,8 @@ worthwhile.
 a siren decoy, an electric fence, powered workshop machines, a fridge and turrets. Each is
 one the player can obtain in play and run from the plant, so restoring the plant changes
 how the player defends and lives. The compound has a floodlight, the player can build a
-siren and an electric fence, and a found fridge moved into the compound runs on its grid and keeps food longer
-there; see `holdout.md`, "Home compound", `electricity.md`, "Electric fence", and `electricity.md`, "Cold stores".
+siren, an electric fence and a fridge, and a fridge in the compound runs on its grid and keeps food longer there; see
+`holdout.md`, "Home compound", `electricity.md`, "Electric fence", and `electricity.md`, "Cold stores".
 Turrets remain to build.
 
 Ready-made fence pieces stand only at large sites a run may lack, farms among them, and never
