@@ -835,7 +835,12 @@ describe('a driver who takes the wheel and drives off', () => {
         screenText.vehicle.getIn,
         actionMenu.directions.vehicle,
       );
-      const { line } = vehiclePartHintLine({ verbs: { open: 'Forward', close: 'Back' }, open: false, held });
+      const { line } = vehiclePartHintLine({
+        stowed: false,
+        verbs: { open: 'Forward', close: 'Back' },
+        open: false,
+        held,
+      });
       return { line, held: held.length > 0 };
     };
 

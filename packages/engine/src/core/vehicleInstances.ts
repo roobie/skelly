@@ -65,7 +65,11 @@ export const validVehicleWorkTarget = (value: unknown): value is VehicleWorkTarg
   );
 };
 
-export const copyVehicleWorkPlacement = ({ at, mirror, supportedBy }: VehicleWorkPlacement): VehicleWorkPlacement => ({
+export const copyVehicleWorkPlacement = ({
+  at,
+  mirror,
+  supportedBy,
+}: ReadonlyView<VehicleWorkPlacement>): VehicleWorkPlacement => ({
   at: [...at],
   supportedBy: [...supportedBy],
   ...(mirror === undefined ? {} : { mirror }),
@@ -111,7 +115,7 @@ export const vehicleName = (
     fittings,
   }: {
     readonly blueprint?: string | undefined;
-    readonly fittings: readonly Readonly<VehiclePlacement & { readonly item: Pick<Item, 'type'> }>[];
+    readonly fittings: readonly { readonly supportedBy: readonly string[]; readonly item: Pick<Item, 'type'> }[];
   },
 ): string => {
   if (blueprint !== undefined) {
@@ -220,6 +224,12 @@ export type SavedVehiclesState = Omit<VehicleInstancesState, 'instances'> & {
   instances: { id: number; vehicle: SavedVehicle }[];
 };
 export type VehicleInstance = VehicleBuild<Item>;
+
+/** A value with no write path by type, which a screen that only reads a build is given. */
+export type ReadonlyView<T> = T extends string | number | boolean | undefined
+  ? T
+  : { readonly [K in keyof T]: ReadonlyView<T[K]> };
+export type VehicleView = ReadonlyView<VehicleInstance>;
 
 export const copyVehiclePlacement = ({
   id,
