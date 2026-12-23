@@ -12,6 +12,7 @@ import {
   type WheelPose,
 } from '@skelly/engine/vehicles';
 import { Quaternion, Vector3 } from 'three';
+import { carBodyDesc } from '../../vehicleMotion/carBody.ts';
 import {
   type ContactModel,
   type ContactModelFactory,
@@ -23,6 +24,7 @@ import {
 } from '../../vehicleMotion/contactModel.ts';
 import { FORWARD } from '../../vehicleMotion/frameAxes.ts';
 import {
+  DEFAULT_REACH,
   type RebuildCause,
   TerrainColliders,
   type TerrainObserver,
@@ -45,13 +47,6 @@ const MAX_STEPS_PER_ADVANCE = 8;
 
 /** Float error in a sum of simulation ticks must not cost a step. */
 const STEP_TOLERANCE = 1e-9;
-
-/**
- * How far the terrain colliders reach around the car, which they follow piece by piece.
- *
- * @internal Exported for tests, which generate the ground it reaches before they measure.
- */
-export const DEFAULT_REACH: PatchReach = { halfMetres: 12, belowMetres: 6, aboveMetres: 8 };
 
 /** The solver's cost is averaged over a second of steps, so one slow step does not hide the rest. */
 const SOLVER_WINDOW_STEPS = PHYSICS_RATE;
@@ -108,7 +103,8 @@ const setOn = ({ position: [x, y, z], yaw }: ParkedPlacement, liftMetres: number
 };
 
 /** `model` with a manual gearbox turned into an automatic one of the same gears. */
-const shiftedByBench = (model: CarModel): CarModel => {
+/** @internal Exported for tests. */
+export const shiftedByBench = (model: CarModel): CarModel => {
   const gearbox = model.drive?.gearbox;
   if (!(model.drive && gearbox?.shift === 'manual')) {
     return model;
@@ -279,7 +275,7 @@ export class SpikeWorld {
       return driven ?? 0;
     }
     const { x, y, z, w } = this.body.rotation();
-    const nose = SCRATCH_NOSE.copy(FORWARD).applyQuaternion(SCRATCH_TURN.set(x, y, z, w));
+    const nose = SCRATCH_NOSE.set(...FORWARD).applyQuaternion(SCRATCH_TURN.set(x, y, z, w));
     return SCRATCH_VELOCITY.copy(this.body.linvel()).dot(nose);
   }
 
@@ -542,22 +538,8 @@ export class SpikeWorld {
     model: CarModel,
     { boxes, at, ccd }: { boxes: CarModel['boxes']; at: BodyPose; ccd: boolean },
   ): MotionBody {
-    const { RigidBodyDesc, ColliderDesc } = this.options.api;
-    const { x, y, z } = at.position;
-    const [mx, my, mz] = model.centreOfMass;
-    const [ix, iy, iz] = model.inertiaDiagonal;
-    const body = this.world.createRigidBody(
-      RigidBodyDesc.dynamic()
-        .setTranslation(x, y, z)
-        .setRotation(at.rotation)
-        .setCcdEnabled(ccd)
-        .setAdditionalMassProperties(
-          model.massKg,
-          { x: mx, y: my, z: mz },
-          { x: ix, y: iy, z: iz },
-          { x: 0, y: 0, z: 0, w: 1 },
-        ),
-    );
+    const { ColliderDesc } = this.options.api;
+    const body = this.world.createRigidBody(carBodyDesc(this.options.api, model, at).setCcdEnabled(ccd));
     for (const { min, max } of boxes) {
       // Mass comes from the body, so the shapes weigh nothing of their own.
       this.world.createCollider(

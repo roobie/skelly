@@ -39,7 +39,7 @@ const FLATTENED_FIELDS = [
   'dismemberRng',
   'spitRng',
   'idleSoundTimer',
-  'lastVocalNoiseId',
+  'lastNoiseId',
   'modeTimer',
   'hesitationFrom',
   'refusedAt',

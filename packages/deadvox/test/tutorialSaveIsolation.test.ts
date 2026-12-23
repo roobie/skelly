@@ -27,6 +27,9 @@ const guidedStart = (options: { saveController?: SaveController; restore?: objec
   });
   return startPlay(engine, undefined, {
     assets,
+    vehiclePhysics: () => {
+      throw new Error('Physics built before save-isolation admission');
+    },
     page: unusedPage,
     keyboard,
     ragdoll: ragdollConfig,

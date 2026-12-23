@@ -2,7 +2,7 @@ import process from 'node:process';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { posedHumanoidRegionBoxes } from '@skelly/engine/internal/core/actorRegions.ts';
 import type { MeleeWeapon } from '@skelly/engine/internal/core/actorSystem.ts';
-import { NEGATIVE_ZERO_TAG } from '@skelly/engine/internal/core/canonicalJson.ts';
+import { canonicalJson, NEGATIVE_ZERO_TAG } from '@skelly/engine/internal/core/canonicalJson.ts';
 import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
 import type { InventoryState } from '@skelly/engine/internal/core/inventory.ts';
 import { restoreItem } from '@skelly/engine/internal/core/items.ts';
@@ -67,6 +67,12 @@ it('round-trips an authored saved body and its nested kit through the save envel
   expect(restored.deadBodies.get(corpse.id)!.worn).toEqual(corpse.worn);
   expect(restored.itemByUid(garment.uid)).toEqual(garment);
   expect(restored.snapshotState()).toEqual(saved.character.inventory);
+});
+
+// The envelope is put together from the payload's text rather than written over again.
+it('writes a save file that is the canonical JSON of what it holds', async () => {
+  const written = gunzipSync(await encodeFixture(capture(createRuntime()))).toString('utf8');
+  expect(written).toBe(canonicalJson(JSON.parse(written), { acceptTaggedNegativeZero: true }));
 });
 
 // Bounds the decompressed envelope, which tracks saved-state growth; compression would hide it.

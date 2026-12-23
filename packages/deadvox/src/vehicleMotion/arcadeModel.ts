@@ -137,9 +137,9 @@ const frameOf = (body: ContactContext['body']): Frame => {
   return {
     q,
     position: vectorOf(body.translation()),
-    up: UP.clone().applyQuaternion(q),
-    forward: FORWARD.clone().applyQuaternion(q),
-    left: LEFT.clone().applyQuaternion(q),
+    up: new Vector3(...UP).applyQuaternion(q),
+    forward: new Vector3(...FORWARD).applyQuaternion(q),
+    left: new Vector3(...LEFT).applyQuaternion(q),
   };
 };
 

@@ -81,7 +81,7 @@ interface Outcome {
 
 const quaternionOf = ({ rotation: q }: CarPose) => new Quaternion(q.x, q.y, q.z, q.w);
 const positionOf = ({ position: p }: CarPose) => new Vector3(p.x, p.y, p.z);
-const noseOf = (pose: CarPose) => FORWARD.clone().applyQuaternion(quaternionOf(pose));
+const noseOf = (pose: CarPose) => new Vector3(...FORWARD).applyQuaternion(quaternionOf(pose));
 
 /** Parks the car on `ground`, level with its start and settled, in the spike world. */
 const park = ({
@@ -519,7 +519,7 @@ describe('the raycast model on more than four wheels', () => {
     for (let tick = 0; tick < SETTLE_SECONDS / STEP_SECONDS; tick++) {
       spike.step();
     }
-    const left = LEFT.clone().applyQuaternion(quaternionOf(spike.carPose()!));
+    const left = new Vector3(...LEFT).applyQuaternion(quaternionOf(spike.carPose()!));
     body!.setLinvel(left.clone().multiplyScalar(sideSpeed), true);
     const across: number[] = [];
     for (let tick = 0; tick < watchedSteps; tick++) {
@@ -984,7 +984,7 @@ describe('the raycast model steers about one turn centre', () => {
             .add(positionOf(pose));
         return {
           ends: [at(unsteered[0]!), at(unsteered.at(-1)!)],
-          left: LEFT.clone().applyQuaternion(quaternionOf(pose)),
+          left: new Vector3(...LEFT).applyQuaternion(quaternionOf(pose)),
         };
       };
       let before = stations();

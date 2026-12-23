@@ -3,7 +3,7 @@ read_if:
   - you review by eye or by play the classic 4×4 or the military cargo truck
   - you check how a person stands against a parked vehicle
   - you check a vehicle seat that slides or tips, or the door a seat is entered by
-  - you try completing a parked car short of a wheel
+  - you try completing a parked car short of a wheel, or see why a part is refused there
   - you review the military supply depot's yard or the vehicle shed with the cargo truck's wreck
 ---
 
@@ -25,6 +25,7 @@ Try the wheels:
 - Complete the saloon: take a wheel off the hatchback, which lands at your feet, and fit it at the saloon's empty
   wheel.
 - On a 4×4, take a wheel off, take the spare from the carrier into your hand, and fit it.
+- Bring a 4×4 wheel to the saloon: its empty wheel lists it after any wheel that fits, refused by naming both hubs.
 
 Both have to be within reach while you work, so take them with you to the 4×4.
 

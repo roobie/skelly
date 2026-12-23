@@ -7,6 +7,7 @@ import { layoutVehiclePlacements } from '@skelly/engine/internal/game/layoutVehi
 import type { Inventory } from '@skelly/engine/inventory';
 import { decodeSave, type SaveSnapshot } from '@skelly/engine/save';
 import { IDLE } from '@skelly/engine/session';
+import { copyVehicleWorkPlacement } from '@skelly/engine/vehicles';
 import { registerLayoutVehicles, terrainShapeOf, toChunk } from '@skelly/engine/world';
 import { describe, expect, it, vi } from 'vitest';
 import { BASE_CLOCK } from './dayPhaseFixture.ts';
@@ -30,60 +31,32 @@ const spec = (placementKey: string) => ({
   origin: [-1100.25, 7, 2100.5] as [number, number, number],
   facing: 'w' as const,
 });
-const wheelWork = (runtime: ReturnType<typeof createRuntime>, placementKey: string, kind: 'install' | 'remove') => {
-  const pos: [number, number, number] = [
-    runtime.player.body.pos[0] + 1,
-    runtime.player.body.pos[1],
-    runtime.player.body.pos[2],
-  ];
-  const output: [number, number, number] = [
-    Math.floor(runtime.player.body.pos[0]),
-    Math.floor(runtime.player.body.pos[1]),
-    Math.floor(runtime.player.body.pos[2]),
-  ];
-  runtime.inventory.canReach = () => true;
-  runtime.inventory.canReachVehicle = () => true;
-  const id = runtime.inventory.registerVehicle({ placementKey, blueprint: 'hatchback', origin: pos, facing: 'n' });
-  const fitting = runtime.inventory.vehicles
-    .get(id)!
-    .fittings.find(({ id: fittingId }) => fittingId === 'front_wheel_near')!;
-  const backpack = runtime.inventory.hands.right;
+/** Starts taking the front wheel off a hatchback parked beside the player, with the tools at their feet. */
+const wheelRemoval = (runtime: ReturnType<typeof createRuntime>, placementKey: string) => {
+  const { inventory, player } = runtime;
+  const [x, y, z] = player.body.pos;
+  const feet = inventory.dropFeet()!;
+  // A part job wants empty hands. Their load goes behind, to leave the feet clear for the wheel.
+  for (const held of [inventory.hands.left, inventory.hands.right]) {
+    if (held && !inventory.move(held, { kind: 'pile', pos: [feet[0], feet[1], feet[2] + 1] }).ok) {
+      throw new Error('Fixture hand did not empty');
+    }
+  }
   for (const type of ['wrench', 'scissor_jack']) {
-    const tool = runtime.inventory.create(type);
-    if (!(backpack && runtime.inventory.add(tool, { kind: 'pocket', owner: backpack, pocket: 0 }))) {
-      throw new Error(`Could not pack fixture ${type}`);
+    if (!inventory.add(inventory.create(type), { kind: 'pile', pos: feet })) {
+      throw new Error(`Could not set down fixture ${type}`);
     }
   }
-  if (kind === 'install') {
-    const removal = runtime.inventory.vehicleTransfer({
-      kind: 'remove',
-      vehicleId: id,
-      fittingId: fitting.id,
-      itemUid: fitting.item.uid,
-      placement: fitting,
-      output: { kind: 'pile', pos: output },
-    });
-    if (removal) {
-      throw new Error(removal);
-    }
-  }
-  const item = kind === 'install' ? runtime.inventory.itemByUid(fitting.item.uid)! : fitting.item;
-  const service = runtime.inventory.vehicleService(id, fitting.id, item.uid);
-  if (!service) {
-    throw new Error('Missing fixture wheel service');
-  }
-  const refusal = runtime.sim.actions.beginVehicleWork({
-    kind,
-    vehicleId: id,
-    fittingId: fitting.id,
-    itemUid: item.uid,
-    durationGameSeconds: service.timeGameMinutes,
-    placement: fitting,
+  const id = inventory.registerVehicle({ placementKey, blueprint: 'hatchback', origin: [x + 1, y, z], facing: 'n' });
+  const fitting = inventory.vehicles.get(id)!.fittings.find(({ id: fittingId }) => fittingId === 'front_wheel_near')!;
+  const refusal = runtime.session.crafting.servicePart({
+    target: { kind: 'vehicle', vehicleId: id, site: { id: fitting.id, ...copyVehicleWorkPlacement(fitting) } },
+    operation: 'remove',
   });
   if (refusal) {
-    throw new Error(refusal);
+    throw new Error(`Fixture removal did not start: ${JSON.stringify(refusal)}`);
   }
-  return { id, fitting, item, output };
+  return { id, item: fitting.item };
 };
 
 // Content whose hatchback services take two seconds. A case that works through a whole service steps physics
@@ -478,7 +451,7 @@ describe('production vehicle ownership', () => {
     advance(uninterrupted, 60);
     intent.forward = 0;
     expect(uninterrupted.player.body.pos.map(Math.floor)).not.toEqual(startedAt);
-    const original = wheelWork(uninterrupted, 'fixture.saved-wheel.uninterrupted', 'remove');
+    const original = wheelRemoval(uninterrupted, 'fixture.saved-wheel.uninterrupted');
     uninterrupted.sim.scheduler.advance(QUICK_SERVICE_SECONDS / 2);
     const midwayAction = uninterrupted.sim.actions.snapshotState();
 
@@ -490,10 +463,7 @@ describe('production vehicle ownership', () => {
     expect(resumed.sim.actions.snapshotState()).toEqual(midwayAction);
 
     // A job the load had started over would have no more done at its next tick than it had when saved.
-    const worked = () => {
-      const { job } = resumed.sim.actions;
-      return job?.jobType === 'vehicleWork' ? job.elapsed : Number.POSITIVE_INFINITY;
-    };
+    const worked = () => resumed.inventory.vehicles.get(original.id)!.work?.work?.elapsed ?? Number.POSITIVE_INFINITY;
     const savedWork = worked();
     expect(savedWork).toBeGreaterThan(0);
     uninterrupted.sim.scheduler.advance(QUICK_SERVICE_SECONDS / 2);
@@ -507,32 +477,6 @@ describe('production vehicle ownership', () => {
       kind: 'pile',
       pile: { pos: resumed.player.body.pos.map(Math.floor) },
     });
-  });
-
-  it('stops installation when removing its supporting fitting keeps the selected UID at one owner', () => {
-    const runtime = createRuntime();
-    const work = wheelWork(runtime, 'fixture.changed-wheel-support', 'install');
-    runtime.sim.scheduler.advance(10);
-    const strut = runtime.inventory.vehicles.get(work.id)!.fittings.find(({ id }) => id === 'front_strut_near')!;
-    expect(
-      runtime.inventory.vehicleTransfer({
-        kind: 'remove',
-        vehicleId: work.id,
-        fittingId: strut.id,
-        itemUid: strut.item.uid,
-        placement: strut,
-        output: { kind: 'pile', pos: work.output },
-      }),
-    ).toBeUndefined();
-
-    runtime.sim.scheduler.advance(1);
-    expect(runtime.sim.actions.snapshotState().job).toMatchObject({ jobType: 'vehicleWork', stopped: true });
-    expect(runtime.inventory.locate(work.item)).toMatchObject({ kind: 'pile' });
-    expect(
-      [...savedItemTree(capture(runtime).character.inventory, capture(runtime).world.vehicles)].filter(
-        ({ item }) => item.uid === work.item.uid,
-      ),
-    ).toHaveLength(1);
   });
 
   it('repeated testHouse registration after restore preserves saved missing parts and placement identity', async () => {

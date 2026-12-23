@@ -1,4 +1,18 @@
-import { sinCosOf } from '@skelly/engine/math';
+import {
+  add,
+  clamp,
+  cross,
+  dot,
+  inverseRotation,
+  lengthOf,
+  multiplyRotation,
+  normalize,
+  type Quaternion,
+  rotateVector,
+  scale,
+  sinCosOf,
+  sub,
+} from '@skelly/engine/math';
 import {
   type BandForces,
   type BandSpin,
@@ -35,11 +49,10 @@ import {
   type WheelTorques,
   wheelStep,
 } from '@skelly/engine/vehicles';
-import { MathUtils, Quaternion, Vector3 } from 'three';
+import type { Vec3 } from '@skelly/engine/world';
+import { SUSPENSION_GROUPS } from './collisionGroups.ts';
 import { type ContactContext, type ContactModel, MAX_STEER_RADIANS, stateOfModel } from './contactModel.ts';
 import { LEFT, UP } from './frameAxes.ts';
-
-const { clamp } = MathUtils;
 
 /** The suspension's own choices; what a car weighs, where its weight sits and how hard it brakes come from the build. */
 const RAYCAST_TUNING = {
@@ -62,9 +75,9 @@ const RAYCAST_TUNING = {
 } as const;
 
 /** Rapier's cylinders stand along y; the wheel's axle is the vehicle's x axis. */
-const QUARTER_TURN_ABOUT_Z = new Quaternion(0, 0, Math.SQRT1_2, Math.SQRT1_2);
+const QUARTER_TURN_ABOUT_Z: Quaternion = [0, 0, Math.SQRT1_2, Math.SQRT1_2];
 /** A wheel's own right-hand axis is -x, since the vehicle frame has its left on +x. */
-const RIGHT = LEFT.clone().negate();
+const RIGHT = scale(LEFT, -1);
 /** Ground whose normal leans further from the suspension axis than this is a wall, not support. */
 const MIN_NORMAL_ALIGNMENT = 0.1;
 /**
@@ -76,20 +89,25 @@ const MIN_NORMAL_ALIGNMENT = 0.1;
  */
 const SIDE_SLIP_SHARE = 0.8;
 
+/** The solver's vectors and rotations as the engine's maths takes them, and back. */
+const tupleOf = ({ x, y, z }: { x: number; y: number; z: number }): Vec3 => [x, y, z];
+const vectorOf = ([x, y, z]: Readonly<Vec3>) => ({ x, y, z });
+const rotationOf = ([x, y, z, w]: Quaternion) => ({ x, y, z, w });
+
 interface WheelContact {
   /** The wheel it belongs to, indexed like `CarModel.wheels`. */
   readonly index: number;
   /** On the wheel's mid-plane, where the tyre meets the ground. */
-  readonly point: Vector3;
-  readonly normal: Vector3;
+  readonly point: Vec3;
+  readonly normal: Vec3;
   /** From the wheel's mount to its hub, so negative when the hub is pushed above its mount. */
   readonly length: number;
 }
 
 /** One point of the body and where in the world it was. */
 interface Footing {
-  readonly onBody: Vector3;
-  readonly inWorld: Vector3;
+  readonly onBody: Vec3;
+  readonly inWorld: Vec3;
 }
 
 type Point = readonly [number, number, number];
@@ -141,9 +159,9 @@ interface TyreGrab {
 /** The body's pose for one step, read once. */
 interface BodyFrame {
   readonly q: Quaternion;
-  readonly position: Vector3;
-  readonly centre: Vector3;
-  readonly up: Vector3;
+  readonly position: Vec3;
+  readonly centre: Vec3;
+  readonly up: Vec3;
 }
 
 /**
@@ -166,7 +184,8 @@ interface BodyFrame {
  * stands on where the cylinder's sweep cannot: past a wall beside the wheel, which is not ground, and through a seam
  * the sweep slipped into.
  */
-export const createRaycastModel = ({ api, world, body, car, gravity, powertrain }: ContactContext): ContactModel => {
+export const createRaycastModel = (context: ContactContext): ContactModel => {
+  const { api, world, body, car, gravity } = context;
   const shares = restingLoadShares(car.wheels, car.centreOfMass);
   const resistance = resistanceOf(car, gravity);
   const coupled =
@@ -228,7 +247,7 @@ export const createRaycastModel = ({ api, world, body, car, gravity, powertrain 
   /** A turn about the vehicle's up axis to `heading`, from its half angle's exactly rounded values. */
   const turnTo = ({ sin, cos }: WheelHeading): Quaternion => {
     const halfCos = Math.sqrt((1 + cos) / 2);
-    return new Quaternion(0, sin / (2 * halfCos), 0, halfCos);
+    return [0, sin / (2 * halfCos), 0, halfCos];
   };
   /** What the last step that steered was asked, and each wheel's heading under it, as drawn and as a turn about up. */
   let steer = 0;
@@ -243,6 +262,8 @@ export const createRaycastModel = ({ api, world, body, car, gravity, powertrain 
   const spinRates = car.wheels.map(() => 0);
   /** How far each wheel has turned, as it is drawn. */
   const spins = car.wheels.map(() => 0);
+  /** Whether the last step's wheels held the car up. */
+  let bearing = false;
   const touching = car.wheels.map(() => false);
   const loads = car.wheels.map(() => 0);
   /** How far each tyre slipped on the last step, as `WheelPose.slip` states it; a wheel off the ground slips on nothing. */
@@ -258,28 +279,22 @@ export const createRaycastModel = ({ api, world, body, car, gravity, powertrain 
 
   const frameOf = (): BodyFrame => {
     const { x, y, z, w } = body.rotation();
-    const q = new Quaternion(x, y, z, w);
-    return {
-      q,
-      position: new Vector3().copy(body.translation()),
-      centre: new Vector3().copy(body.worldCom()),
-      up: UP.clone().applyQuaternion(q),
-    };
+    const q: Quaternion = [x, y, z, w];
+    return { q, position: tupleOf(body.translation()), centre: tupleOf(body.worldCom()), up: rotateVector(q, UP) };
   };
 
   /** How much impulse along `direction` at `point` moves the body one unit of speed there. */
-  const effectiveMass = (frame: BodyFrame, point: Vector3, direction: Vector3): number => {
-    const arm = new Vector3().copy(point).sub(frame.centre).cross(direction);
-    const local = arm.clone().applyQuaternion(frame.q.clone().invert());
+  const effectiveMass = (frame: BodyFrame, point: Vec3, direction: Vec3): number => {
+    const local = rotateVector(inverseRotation(frame.q), cross(sub(point, frame.centre), direction));
     const rotational =
-      local.x * local.x * inverseInertia[0]! +
-      local.y * local.y * inverseInertia[1]! +
-      local.z * local.z * inverseInertia[2]!;
+      local[0] * local[0] * inverseInertia[0]! +
+      local[1] * local[1] * inverseInertia[1]! +
+      local[2] * local[2] * inverseInertia[2]!;
     return 1 / (body.invMass() + rotational);
   };
 
-  const speedAt = (point: Vector3, direction: Vector3): number =>
-    new Vector3().copy(body.velocityAtPoint(point)).dot(direction);
+  const speedAt = (point: Vec3, direction: Vec3): number =>
+    dot(tupleOf(body.velocityAtPoint(vectorOf(point))), direction);
 
   /**
    * Turns the steered wheels to what the driver asks, each to its own angle about the build's turn centre
@@ -294,26 +309,26 @@ export const createRaycastModel = ({ api, world, body, car, gravity, powertrain 
   steerTo(0);
 
   /** The body's orientation turned by the wheel's steer, in which the wheel's axle is its own right-hand axis. */
-  const steeredFrame = (frame: BodyFrame, index: number): Quaternion => frame.q.clone().multiply(steers[index]!);
+  const steeredFrame = (frame: BodyFrame, index: number): Quaternion => multiplyRotation(frame.q, steers[index]!);
 
   /** The tyre's mid-plane touching point for a hub at `hub`, wherever along its touching line the witness is. */
-  const midPlane = (frame: BodyFrame, index: number, hub: Vector3, witness: Vector3): Vector3 => {
-    const axis = RIGHT.clone().applyQuaternion(steeredFrame(frame, index));
-    return witness.clone().addScaledVector(axis, -witness.clone().sub(hub).dot(axis));
+  const midPlane = (frame: BodyFrame, index: number, hub: Vec3, witness: Vec3): Vec3 => {
+    const axis = rotateVector(steeredFrame(frame, index), RIGHT);
+    return sub(witness, scale(axis, dot(sub(witness, hub), axis)));
   };
 
   /** The wheel's cylinder swept down from `start`, to the first thing it meets. */
-  const sweepTyre = (frame: BodyFrame, index: number, start: Vector3) =>
+  const sweepTyre = (frame: BodyFrame, index: number, start: Vec3) =>
     world.castShape(
-      start,
-      steeredFrame(frame, index).multiply(QUARTER_TURN_ABOUT_Z),
-      frame.up.clone().negate(),
+      vectorOf(start),
+      rotationOf(multiplyRotation(steeredFrame(frame, index), QUARTER_TURN_ABOUT_Z)),
+      vectorOf(scale(frame.up, -1)),
       shapes[index]!,
       0,
       reach + rest + droop[index]!,
       true,
       undefined,
-      undefined,
+      SUSPENSION_GROUPS,
       undefined,
       body,
     );
@@ -325,35 +340,35 @@ export const createRaycastModel = ({ api, world, body, car, gravity, powertrain 
   const groundOf = (
     frame: BodyFrame,
     index: number,
-    start: Vector3,
+    start: Vec3,
     hit: NonNullable<ReturnType<typeof sweepTyre>>,
   ): WheelContact | undefined => {
-    const normal = new Vector3().copy(hit.normal1);
-    if (hit.time_of_impact <= 0 || normal.dot(frame.up) < MIN_NORMAL_ALIGNMENT) {
+    const normal = tupleOf(hit.normal1);
+    if (hit.time_of_impact <= 0 || dot(normal, frame.up) < MIN_NORMAL_ALIGNMENT) {
       return undefined;
     }
-    const hub = start.clone().addScaledVector(frame.up, -hit.time_of_impact);
-    const point = midPlane(frame, index, hub, new Vector3().copy(hit.witness1));
+    const hub = sub(start, scale(frame.up, hit.time_of_impact));
+    const point = midPlane(frame, index, hub, tupleOf(hit.witness1));
     return { index, point, normal, length: hit.time_of_impact - reach };
   };
 
   /** A ray down the wheel's mid-plane from `start`: the ground under the hub, measured as the cylinder's sweep is. */
-  const castUnderHub = (frame: BodyFrame, index: number, start: Vector3): WheelContact | undefined => {
+  const castUnderHub = (frame: BodyFrame, index: number, start: Vec3): WheelContact | undefined => {
     const radius = Math.max(car.wheels[index]!.rollingRadiusMetres, RAYCAST_TUNING.thinnestWheelMetres);
     const hit = world.castRayAndGetNormal(
-      new api.Ray(start, frame.up.clone().negate()),
+      new api.Ray(vectorOf(start), vectorOf(scale(frame.up, -1))),
       reach + rest + droop[index]! + radius,
       true,
       undefined,
-      undefined,
+      SUSPENSION_GROUPS,
       undefined,
       body,
     );
-    const normal = hit && new Vector3().copy(hit.normal);
-    if (!(hit && normal && normal.dot(frame.up) >= MIN_NORMAL_ALIGNMENT)) {
+    const normal = hit && tupleOf(hit.normal);
+    if (!(hit && normal && dot(normal, frame.up) >= MIN_NORMAL_ALIGNMENT)) {
       return undefined;
     }
-    const point = start.clone().addScaledVector(frame.up, -hit.timeOfImpact);
+    const point = sub(start, scale(frame.up, hit.timeOfImpact));
     return { index, point, normal, length: hit.timeOfImpact - radius - reach };
   };
 
@@ -366,10 +381,11 @@ export const createRaycastModel = ({ api, world, body, car, gravity, powertrain 
    */
   const cast = (frame: BodyFrame, index: number): WheelContact | undefined => {
     const { axle } = car.wheels[index]!;
-    const mount = new Vector3(axle[0], axle[1] + RAYCAST_TUNING.parkedLengthMetres, axle[2])
-      .applyQuaternion(frame.q)
-      .add(frame.position);
-    const start = mount.addScaledVector(frame.up, reach);
+    const mount = add(
+      rotateVector(frame.q, [axle[0], axle[1] + RAYCAST_TUNING.parkedLengthMetres, axle[2]]),
+      frame.position,
+    );
+    const start = add(mount, scale(frame.up, reach));
     const hit = sweepTyre(frame, index, start);
     const swept = hit && groundOf(frame, index, start, hit);
     const under = castUnderHub(frame, index, start);
@@ -381,7 +397,7 @@ export const createRaycastModel = ({ api, world, body, car, gravity, powertrain 
    * whether the contact is ground at all rather than a wall's face.
    */
   const slantOf = (frame: BodyFrame, { normal }: WheelContact) => {
-    const alignment = normal.dot(frame.up);
+    const alignment = dot(normal, frame.up);
     const flat = alignment >= MIN_NORMAL_ALIGNMENT;
     return { flat, slant: flat ? 1 / alignment : 1 / MIN_NORMAL_ALIGNMENT };
   };
@@ -406,7 +422,8 @@ export const createRaycastModel = ({ api, world, body, car, gravity, powertrain 
 
   /** Pushes the car off one wheel's ground along its normal by `force`, which pulls when negative. */
   const pushOff = (contact: WheelContact, force: number): void => {
-    body.applyImpulseAtPoint(contact.normal.clone().multiplyScalar(force * world.timestep), contact.point, false);
+    const impulse = scale(contact.normal, force * world.timestep);
+    body.applyImpulseAtPoint(vectorOf(impulse), vectorOf(contact.point), false);
   };
 
   const wheelOf = (index: number): WheelSpin => ({
@@ -535,9 +552,9 @@ export const createRaycastModel = ({ api, world, body, car, gravity, powertrain 
 
   /** A tyre's directions on the ground: along its axle, flattened onto the surface, and the way it rolls. */
   const tyreAxes = (frame: BodyFrame, { index, normal }: WheelContact) => {
-    const axle = RIGHT.clone().applyQuaternion(steeredFrame(frame, index));
-    axle.addScaledVector(normal, -axle.dot(normal)).normalize();
-    return { axle, forward: normal.clone().cross(axle).normalize() };
+    const across = rotateVector(steeredFrame(frame, index), RIGHT);
+    const axle = normalize(sub(across, scale(normal, dot(across, normal))));
+    return { axle, forward: normalize(cross(normal, axle)) };
   };
 
   /** How a tyre and the ground under its contact move, as the body and the wheel move now. */
@@ -554,10 +571,10 @@ export const createRaycastModel = ({ api, world, body, car, gravity, powertrain 
    */
   const movedSince = (frame: BodyFrame, contact: WheelContact, { onBody, inWorld }: Footing): TyreMotion => {
     const { axle, forward } = tyreAxes(frame, contact);
-    const moved = onBody.clone().applyQuaternion(frame.q).add(frame.position).sub(inWorld);
+    const moved = sub(add(rotateVector(frame.q, onBody), frame.position), inWorld);
     return {
-      along: moved.dot(forward) / world.timestep,
-      across: moved.dot(axle) / world.timestep,
+      along: dot(moved, forward) / world.timestep,
+      across: dot(moved, axle) / world.timestep,
       surface: spinRates[contact.index]! * radii[contact.index]!,
     };
   };
@@ -566,7 +583,7 @@ export const createRaycastModel = ({ api, world, body, car, gravity, powertrain 
   const creepOver = (frame: BodyFrame, contacts: readonly WheelContact[]): void => {
     const crept = car.wheels.map(() => NO_CREEP);
     const stood = car.wheels.map((): Footing | undefined => undefined);
-    const toBody = frame.q.clone().invert();
+    const toBody = inverseRotation(frame.q);
     for (const contact of contacts) {
       const { index, point } = contact;
       const footing = footings[index];
@@ -574,7 +591,7 @@ export const createRaycastModel = ({ api, world, body, car, gravity, powertrain 
         const moved = movedSince(frame, contact, footing);
         crept[index] = tyreCreep(car.wheels[index]!.tyre, creeps[index]!, moved, world.timestep);
       }
-      stood[index] = { onBody: point.clone().sub(frame.position).applyQuaternion(toBody), inWorld: point.clone() };
+      stood[index] = { onBody: rotateVector(toBody, sub(point, frame.position)), inWorld: point };
     }
     creeps = crept;
     footings = stood;
@@ -642,8 +659,8 @@ export const createRaycastModel = ({ api, world, body, car, gravity, powertrain 
     );
     const impulse = band?.impulse ?? spinWheel(index, groundUnder(frame, contact, load), applied).impulse;
     return () => {
-      body.applyImpulseAtPoint(forward.clone().multiplyScalar(impulse), point, false);
-      body.applyImpulseAtPoint(axle.multiplyScalar(sliding), point, false);
+      body.applyImpulseAtPoint(vectorOf(scale(forward, impulse)), vectorOf(point), false);
+      body.applyImpulseAtPoint(vectorOf(scale(axle, sliding)), vectorOf(point), false);
     };
   };
 
@@ -661,17 +678,17 @@ export const createRaycastModel = ({ api, world, body, car, gravity, powertrain 
 
   /** The air's drag, at the centre of mass; it holds the car back in the air too. */
   const dragThrough = () => {
-    const velocity = new Vector3().copy(body.linvel());
-    const speed = velocity.length();
+    const velocity = tupleOf(body.linvel());
+    const speed = lengthOf(...velocity);
     if (speed > 0) {
       const slowed = resistance.dragDecel(speed) * car.massKg * world.timestep;
-      body.applyImpulse(velocity.multiplyScalar(-slowed / speed), false);
+      body.applyImpulse(vectorOf(scale(velocity, -slowed / speed)), false);
     }
   };
 
   return {
     step(input: DriveInput) {
-      passCommands(powertrain, input, () => spinRates);
+      passCommands(context.powertrain, input, () => spinRates);
       const frame = frameOf();
       // An impulse applied to a body that slept while parked does not wake it.
       if (!idle(input)) {
@@ -702,6 +719,8 @@ export const createRaycastModel = ({ api, world, body, car, gravity, powertrain 
         compressing[contact.index] = -extendingAt(frame, contact);
       }
       const pressings = contacts.map((contact) => suspend(frame, contact, hung[contact.index]!.press));
+      // A loaded wheel on ground that pushes more up than sideways holds the car up; a wall beside a falling car does not.
+      bearing = contacts.some(({ normal }, at) => pressings[at]! > 0 && normal[1] > lengthOf(normal[0], normal[2]));
       contacts.forEach((contact, at) => {
         pushOff(contact, pressings[at]!);
       });
@@ -724,7 +743,7 @@ export const createRaycastModel = ({ api, world, body, car, gravity, powertrain 
       const motions = contacts.map((contact) => motionAt(frame, contact));
       creepOver(frame, contacts);
       const slides = contacts.map((contact, at) => slideOf(frame, contact, motions[at]!, pressings[at]!));
-      const { demand, weights } = driveRequest(car, input, powertrain?.astern ?? false);
+      const { demand, weights } = driveRequest(car, input, context.powertrain?.astern ?? false);
       const isGrounded = (index: number) => contacts.some((contact) => contact.index === index);
       // A wheel the belt holds is on the ground as far as the gearbox is concerned: the belt is.
       const onBelt = (index: number) => beltHeld(trackSides, index, isGrounded);
@@ -739,7 +758,7 @@ export const createRaycastModel = ({ api, world, body, car, gravity, powertrain 
       });
       const turned = answerUnder(input, grounds);
       const dealt = (driven: readonly number[]) => (coupled ? coupled(driven, turned) : driven);
-      reading = powertrain?.step(demand, {
+      reading = context.powertrain?.step(demand, {
         speeds: spinRates,
         weights,
         answer: (driven) => dealt(driven).map((drive, index) => turned(index, drive)),
@@ -760,8 +779,9 @@ export const createRaycastModel = ({ api, world, body, car, gravity, powertrain 
         slips[contact.index] = slipLeft(frame, contact, motions[at]!.across);
       });
     },
-    driveReading: () => readingNow(powertrain, reading),
-    roadSpeed: () => powertrain?.roadSpeed(spinRates, radii),
+    bearing: () => bearing,
+    driveReading: () => readingNow(context.powertrain, reading),
+    roadSpeed: () => context.powertrain?.roadSpeed(spinRates, radii),
     state(): RaycastState {
       return {
         model: 'raycast',
@@ -771,7 +791,7 @@ export const createRaycastModel = ({ api, world, body, car, gravity, powertrain 
           return {
             spinRate: spinRates[index]!,
             creep: creeps[index]!,
-            footing: footing ? { onBody: footing.onBody.toArray(), inWorld: footing.inWorld.toArray() } : null,
+            footing: footing ?? null,
             suspensionLength: lengths[index]!,
             load: loads[index]!,
             slip: slips[index]!,
@@ -787,7 +807,7 @@ export const createRaycastModel = ({ api, world, body, car, gravity, powertrain 
       reading = saved.reading ?? undefined;
       creeps = saved.wheels.map(({ creep }) => creep);
       footings = saved.wheels.map(({ footing }) =>
-        footing ? { onBody: new Vector3(...footing.onBody), inWorld: new Vector3(...footing.inWorld) } : undefined,
+        footing ? { onBody: [...footing.onBody], inWorld: [...footing.inWorld] } : undefined,
       );
       saved.wheels.forEach((wheel, index) => {
         spinRates[index] = wheel.spinRate;

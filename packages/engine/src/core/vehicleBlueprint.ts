@@ -15,7 +15,7 @@ import { holdsFactoryLiquid } from './fill.ts';
 import { admitsType } from './holders.ts';
 import type { Item } from './items.ts';
 import { vesselAccepts } from './liquids.ts';
-import { massCentre } from './modelMass.ts';
+import { type ModelPartShape, massCentre, modelPartShapes } from './modelMass.ts';
 import type {
   ContentSection,
   ItemDef,
@@ -231,6 +231,63 @@ const partMetadataIssues = (
   return issues;
 };
 
+/** A part's mount is a known one, and the part does what the mount promises. */
+const mountIssues = (part: NonNullable<ItemDef['vehicle']>, { vehicleMounts }: Registry): PathIssue[] => {
+  if (part.mount === undefined) {
+    return [];
+  }
+  const mount = vehicleMounts.get(part.mount);
+  if (!mount) {
+    return [['.vehicle.mount', `no vehicle mount "${part.mount}"`]];
+  }
+  if (!part.capabilities.includes(mount.capability)) {
+    return [['.vehicle.capabilities', `mount "${mount.id}" takes parts with "${mount.capability}"`]];
+  }
+  return mount.capability === 'wheel' && !part.tyre
+    ? [['.vehicle.tyre', `a wheel of mount "${mount.id}" needs a tyre`]]
+    : [];
+};
+
+/** The room a wheel takes about its axle, in its own frame: how far it reaches below, and to either side. */
+const wheelRoom = (registry: Registry, part: string) => {
+  const at: VehicleFittingDef['at'] = [0, 0, 0];
+  const { collision } = placeFitting(registry, { id: part, part, at, supportedBy: [] });
+  return [
+    { what: 'rolling radius', metres: rollingRadius(at, collision) },
+    // A wheel is drawn as the near side's, which faces out towards -x.
+    { what: 'outer side', metres: Math.min(...collision.map((box) => box.min[0])) },
+    { what: 'inner side', metres: Math.max(...collision.map((box) => box.max[0])) },
+  ];
+};
+
+/**
+ * Wheels of one mount that take different room, so one that goes on in another's place could foul the build or meet
+ * the ground elsewhere. Grip and wear may differ.
+ */
+const mountRoomIssues = (registry: Registry, unsound: ReadonlySet<string>): VehicleIssue[] => {
+  const first = new Map<string, { id: string; room: ReturnType<typeof wheelRoom> }>();
+  return [...registry.items.values()].flatMap(({ id, vehicle }): VehicleIssue[] => {
+    const mount = vehicle?.mount;
+    if (mount === undefined || unsound.has(id) || registry.vehicleMounts.get(mount)?.capability !== 'wheel') {
+      return [];
+    }
+    const room = wheelRoom(registry, id);
+    const other = first.get(mount);
+    if (!other) {
+      first.set(mount, { id, room });
+      return [];
+    }
+    return room
+      .filter(({ metres }, i) => Math.abs(metres - other.room[i]!.metres) > 1e-6)
+      .map(({ what }) => ({
+        section: 'items' as const,
+        id,
+        path: '.model',
+        message: `wheels of mount "${mount}" differ in ${what}: "${other.id}" and "${id}"`,
+      }));
+  });
+};
+
 /**
  * Why a site reference does not name a part-provided site: its provider is no vehicle part, provides no site under
  * that key, or the position is missing, unknown or given to a site that takes none. Content and saved builds share it.
@@ -332,6 +389,19 @@ const fittingIssues = (registry: Registry, fittings: readonly VehicleFittingDef[
   ...fittings.flatMap(({ finish }, i): PathIssue[] =>
     finish === undefined || registry.finishes.has(finish) ? [] : [[`.fittings[${i}].finish`, `no finish "${finish}"`]],
   ),
+  ...fittings.flatMap(({ part, service }, i): PathIssue[] => {
+    if (service === undefined) {
+      return [];
+    }
+    const path = `.fittings[${i}].service.mount`;
+    if (!registry.vehicleMounts.has(service.mount)) {
+      return [[path, `no vehicle mount "${service.mount}"`]];
+    }
+    const vehicle = registry.items.get(part)?.vehicle;
+    return vehicle && vehicle.mount !== service.mount
+      ? [[path, `"${part}" is not of mount "${service.mount}", so it could not be refitted here`]]
+      : [];
+  }),
   ...supportProblems(fittings).map((message): PathIssue => ['.fittings', message]),
   ...bracingIssue(registry, fittings),
   ...siteIssues(registry, fittings),
@@ -345,6 +415,7 @@ const fittingIssues = (registry: Registry, fittings: readonly VehicleFittingDef[
     return [[`.fittings[${i}].behind`, `no other fitting "${behind}" that opens`]];
   }),
   ...openingIssues(registry, fittings),
+  ...fillerIssues(registry, fittings),
   ...wayInIssues(registry, fittings),
 ];
 
@@ -418,6 +489,51 @@ const openingIssues = (registry: Registry, fittings: readonly VehicleFittingDef[
       }),
     ];
   });
+};
+
+/**
+ * A fitting binds exactly the fillers its part's model draws, each to a fuel tank fitting, its own included, or to null
+ * for a cap that leads to no tank, and no tank is filled by two caps. A build that draws any cap leaves no fuel tank
+ * unfilled; see `packages/skelly-assets/docs/decisions/0030-vehicle-fillers.md`.
+ */
+const fillerIssues = (registry: Registry, fittings: readonly VehicleFittingDef[]): PathIssue[] => {
+  const filled = new Set<string>();
+  const holdsFuel = (part: string) => registry.items.get(part)?.vehicle?.capabilities.includes('fuel') ?? false;
+  const drawnBy = (part: string) =>
+    (registry.models.get(registry.items.get(part)?.model ?? '')?.fillers ?? []).map(({ id }) => id);
+  const bindings = fittings.flatMap(({ part, fillers = {} }, i): PathIssue[] => {
+    const drawn = drawnBy(part);
+    const path = `.fittings[${i}].fillers`;
+    return [
+      ...drawn
+        .filter((port) => !(port in fillers))
+        .map((port): PathIssue => [path, `filler "${port}" of part "${part}" is bound to no tank`]),
+      ...Object.entries(fillers).flatMap(([port, tankId]): PathIssue[] => {
+        if (!drawn.includes(port)) {
+          return [[`${path}.${port}`, `part "${part}" has no filler "${port}"`]];
+        }
+        if (tankId === null) {
+          return [];
+        }
+        const tank = fittings.find((other) => other.id === tankId);
+        if (!(tank && holdsFuel(tank.part))) {
+          return [[`${path}.${port}`, `no fuel tank fitting "${tankId}"`]];
+        }
+        if (filled.has(tankId)) {
+          return [[`${path}.${port}`, `tank "${tankId}" is already filled by another filler`]];
+        }
+        filled.add(tankId);
+        return [];
+      }),
+    ];
+  });
+  if (!fittings.some(({ part }) => drawnBy(part).length > 0)) {
+    return bindings;
+  }
+  const unfilled = fittings.flatMap(({ id, part }, i): PathIssue[] =>
+    holdsFuel(part) && !filled.has(id) ? [[`.fittings[${i}]`, `no filler fills fuel tank "${id}"`]] : [],
+  );
+  return [...bindings, ...unfilled];
 };
 
 /** A load-out names slot pockets of the part's container, each with an item that slot seats and the container admits. */
@@ -624,18 +740,15 @@ export const vehicleContentIssues = (registry: Registry): VehicleIssue[] => {
     }
     if (item.vehicle) {
       issues.push(
-        ...[...motionIssues(registry, item.id), ...partMetadataIssues(item.vehicle, registry)].map(
-          ([path, problem]) => ({
-            section: 'items' as const,
-            id: item.id,
-            path,
-            message: problem,
-          }),
-        ),
+        ...[
+          ...motionIssues(registry, item.id),
+          ...partMetadataIssues(item.vehicle, registry),
+          ...mountIssues(item.vehicle, registry),
+        ].map(([path, problem]) => ({ section: 'items' as const, id: item.id, path, message: problem })),
       );
     }
   }
-  issues.push(...gaugeIssues(registry));
+  issues.push(...gaugeIssues(registry), ...mountRoomIssues(registry, unsound));
   const cellMetres = claimed(registry.inventory, 'player')?.cellMetres;
   for (const blueprint of registry.vehicleBlueprints.values()) {
     const { id } = blueprint;
@@ -657,6 +770,8 @@ export interface PlacedFitting {
   readonly collision: readonly ModelBox[];
   /** The convex pieces its export bakes inside `collision`, none for a part exported without them. */
   readonly pieces: readonly ConvexSource[];
+  /** Which of `collision` and `pieces`, both listed in model part order, each model part gave. */
+  readonly modelParts: readonly ModelPartShape[];
   readonly datums: Readonly<Record<string, Vec3>>;
   /** How it moves from rest to its stop, in the vehicle frame; absent for a fitting that stays put. */
   readonly motion?: Motion;
@@ -736,15 +851,15 @@ const sharedGrain = (parts: readonly { readonly voxelGrain?: number | undefined 
   return rest.every((grain) => grain === first) ? first : undefined;
 };
 
-type Body = Pick<PlacedFitting, 'centreOfMass' | 'collision' | 'pieces' | 'lattice'>;
-type ModelPart = ModelParts[string];
+type Body = Pick<PlacedFitting, 'centreOfMass' | 'collision' | 'pieces' | 'modelParts' | 'lattice'>;
 
 /** A piece placed on a fitting: moved to where it is built, and wound the other way where mirroring reflects it. */
 const placePiece = (fitting: VehicleFittingDef, source: ConvexSource): ConvexSource =>
   transformSource(source, (vertex) => place(fitting, vertex), fitting.mirror === true);
 
 /** A part's exported body, placed: its parts' collision, mass centre and the lattice they are drawn on. */
-const partBody = (fitting: VehicleFittingDef, parts: readonly ModelPart[]): Body => {
+const partBody = (fitting: VehicleFittingDef, named: Readonly<ModelParts>): Body => {
+  const parts = Object.values(named);
   const grain = sharedGrain(parts);
   return {
     centreOfMass:
@@ -753,6 +868,7 @@ const partBody = (fitting: VehicleFittingDef, parts: readonly ModelPart[]): Body
         : place(fitting, [0, 0, 0]),
     collision: parts.flatMap((part) => (part.collision ?? []).map((box) => placeBox(fitting, box))),
     pieces: parts.flatMap((part) => piecesOf(part).map((piece) => placePiece(fitting, piece))),
+    modelParts: modelPartShapes(named),
     ...(grain === undefined ? {} : { lattice: { grain, origin: fitting.at } }),
   };
 };
@@ -774,6 +890,7 @@ const cargoBody = (registry: Registry, fitting: VehicleFittingDef, [x, y, z]: Ca
     centreOfMass: place(fitting, [0, (y * cell) / 2, 0]),
     collision: [volume],
     pieces: [boxSource(volume)],
+    modelParts: [{ part: 'cargo', boxes: 1, pieces: 1 }],
   };
 };
 
@@ -827,7 +944,7 @@ export const placeFitting = (registry: Registry, fitting: VehicleFittingDef): Pl
     ...placeDrive(item.vehicle, fitting),
     supportedBy: fitting.supportedBy,
     massKg: modelMassKg({ parts: model.parts }),
-    ...(cells ? cargoBody(registry, fitting, cells) : partBody(fitting, Object.values(model.parts))),
+    ...(cells ? cargoBody(registry, fitting, cells) : partBody(fitting, model.parts)),
     datums: Object.fromEntries(
       Object.entries(model.anchors ?? {}).map(([id, point]) => [id, place(fitting, grow(point))]),
     ),

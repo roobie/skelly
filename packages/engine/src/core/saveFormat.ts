@@ -9,6 +9,7 @@ import { BODY_REGIONS, TOUCHES } from './body.ts';
 import { getBuildRevision } from './buildInfo.ts';
 import {
   canonicalJsonBytes as canonicalBytes,
+  canonicalJsonObject,
   canonicalJsonAt as canonicalStringify,
   decodeCanonicalNumbers as decodeNumberTags,
 } from './canonicalJson.ts';
@@ -35,6 +36,7 @@ import { freezeSnapshot } from './snapshotData.ts';
 import { assertSavedVehicleState, type SavedVehiclesState } from './vehicleInstances.ts';
 import { applyPose } from './vehiclePose.ts';
 import type { SavedChunk, SavedColumn } from './world.ts';
+import type { WorldDestination } from './worldDestination.ts';
 import { regionIndex, WORLD_REGION_METRES } from './worldRegion.ts';
 
 /** Disk-format API. The implementation is data-only and safe to use in Node, workers, and browsers. */
@@ -147,6 +149,7 @@ interface WirePayload {
     name?: string;
     options: SaveWorldIdentity;
     power?: SaveSnapshot['world']['power'];
+    vehicleMotion?: SaveSnapshot['world']['vehicleMotion'];
     regions: Record<string, Region>;
     actorSystem: {
       nextEntityId: number;
@@ -199,7 +202,7 @@ interface Envelope {
 }
 
 const MAGIC = 'SKELLY_SAVE';
-export const SAVE_SCHEMA_VERSION = 103;
+export const SAVE_SCHEMA_VERSION = 106;
 export const DEFAULT_MAX_PAYLOAD_BYTES = 50 * 1024 * 1024;
 const ID = /^[a-z0-9_]+$/;
 const HASH = /^[0-9a-f]{64}$/;
@@ -447,6 +450,44 @@ const simulationWithoutWorldIdentity = obj(simulationFields);
  * can pause and save it, so a zero length is valid.
  */
 const workProgress = { elapsed: nonNegative, duration: nonNegative };
+const facing = enumeration(['n', 'e', 's', 'w']);
+const doorSide = enumeration(['front', 'back']);
+/**
+ * Schemas are strict, so a field the live type gains and they lack makes every save holding it fail. These names tie
+ * the two together at compile time; the values are still the schema's own.
+ */
+type FieldsOf<Union, Kind, Omitted extends string = never> = Record<
+  Exclude<keyof Extract<Union, { kind: Kind }>, Omitted>,
+  Schema
+>;
+type Work = NonNullable<ItemState['work']>;
+/** Only craft work repairs, so the other kinds never set the repair fields their shared type allows. */
+type WorkFields<Kind extends Work['kind']> = FieldsOf<
+  Work,
+  Kind,
+  Kind extends 'craft' ? never : 'repairTarget' | 'repairAmount'
+>;
+/** Block placements lie on whole cells; a furniture piece may sit between them. */
+const cellPos = tuple(safeInt, safeInt, safeInt);
+const destinationSchemas = {
+  cell: obj({ kind: enumeration(['cell']), pos: cellPos } satisfies FieldsOf<WorldDestination, 'cell'>),
+  run: obj({
+    kind: enumeration(['run']),
+    pos: cellPos,
+    axis: enumeration(['x', 'z']),
+    length: positiveInt,
+  } satisfies FieldsOf<WorldDestination, 'run'>),
+  entity: obj({
+    kind: enumeration(['entity']),
+    pos: vec3,
+    facing,
+  } satisfies FieldsOf<WorldDestination, 'entity'>),
+  opening: obj({
+    kind: enumeration(['opening']),
+    uid: positiveInt,
+    side: doorSide,
+  } satisfies FieldsOf<WorldDestination, 'opening'>),
+} satisfies Record<WorldDestination['kind'], Schema>;
 let itemSchema: Schema;
 let placedSchema: Schema;
 const pocketEntrySchema = union(
@@ -551,79 +592,91 @@ itemSchema = obj({
       ),
     }),
   ),
-  work: opt(
-    union(
+  work: opt(lazy(() => workSchema)),
+});
+const workSchemas = {
+  craft: obj({
+    kind: enumeration(['craft']),
+    recipe: str({ id: true }),
+    liquids: opt(
+      arr(
+        obj({
+          group: nonNegativeInt,
+          liquid: str({ id: true }),
+          volumeMicrolitres: positiveInt,
+          sources: arr(obj({ uid: positiveInt, volumeMicrolitres: positiveInt }), 1),
+        }),
+      ),
+    ),
+    ...workProgress,
+    destination: opt(union(...Object.values(destinationSchemas))),
+    machine: opt(positiveInt),
+    repairTarget: opt(
+      union(
+        obj({ kind: enumeration(['item', 'entity']), uid: positiveInt }),
+        obj({ kind: enumeration(['cell']), cell: tuple(safeInt, safeInt, safeInt), epoch: nonNegativeInt }),
+      ),
+    ),
+    repairAmount: opt(positive),
+    components: arr(lazy(() => itemSchema)),
+  } satisfies WorkFields<'craft'>),
+  disassembly: obj({
+    kind: enumeration(['disassembly']),
+    source: str({ id: true }),
+    operation: enumeration(['salvage', 'disassembly']),
+    liquids: arr(obj({ liquid: str({ id: true }), volumeMicrolitres: positiveInt })),
+    receivers: arr(obj({ liquid: str({ id: true }), uid: positiveInt })),
+    spillApproval: arr(obj({ liquid: str({ id: true }), volumeMicrolitres: nonNegativeInt })),
+    skillLevel,
+    toolLevels: record(num({ integer: true, safe: true, min: 0, max: 5 })),
+    outputs: arr(obj({ item: str({ id: true }), count: positiveInt })),
+    gather: nonNegative,
+    ...workProgress,
+    components: arr(
+      lazy(() => itemSchema),
+      1,
+    ),
+  } satisfies WorkFields<'disassembly'>),
+  pieceDisassembly: obj({
+    kind: enumeration(['pieceDisassembly']),
+    furniture: str({ id: true }),
+    boarding: opt(str({ id: true })),
+    skillLevel,
+    toolLevels: record(num({ integer: true, safe: true, min: 0, max: 5 })),
+    outputs: arr(obj({ item: str({ id: true }), count: positiveInt })),
+    ...workProgress,
+    components: arr(lazy(() => itemSchema)),
+  } satisfies WorkFields<'pieceDisassembly'>),
+  cellDisassembly: obj({
+    kind: enumeration(['cellDisassembly']),
+    cell: tuple(safeInt, safeInt, safeInt),
+    block: str({ id: true }),
+    epoch: positiveInt,
+    outputs: arr(obj({ item: str({ id: true }), count: positiveInt })),
+    ...workProgress,
+    components: arr(lazy(() => itemSchema)),
+  } satisfies WorkFields<'cellDisassembly'>),
+  partService: obj({
+    kind: enumeration(['partService']),
+    site: union(
+      obj({ kind: enumeration(['slot']), furniture: str({ id: true }), slot: str({ id: true }) }),
       obj({
-        kind: enumeration(['craft']),
-        recipe: str({ id: true }),
-        liquids: opt(
-          arr(
-            obj({
-              group: nonNegativeInt,
-              liquid: str({ id: true }),
-              volumeMicrolitres: positiveInt,
-              sources: arr(obj({ uid: positiveInt, volumeMicrolitres: positiveInt }), 1),
-            }),
-          ),
-        ),
-        ...workProgress,
-        machine: opt(positiveInt),
-        repairTarget: opt(
-          union(
-            obj({ kind: enumeration(['item', 'entity']), uid: positiveInt }),
-            obj({ kind: enumeration(['cell']), cell: tuple(safeInt, safeInt, safeInt), epoch: nonNegativeInt }),
-          ),
-        ),
-        repairAmount: opt(positive),
-        components: arr(lazy(() => itemSchema)),
-      }),
-      obj({
-        kind: enumeration(['disassembly']),
-        source: str({ id: true }),
-        operation: enumeration(['salvage', 'disassembly']),
-        liquids: arr(obj({ liquid: str({ id: true }), volumeMicrolitres: positiveInt })),
-        receivers: arr(obj({ liquid: str({ id: true }), uid: positiveInt })),
-        spillApproval: arr(obj({ liquid: str({ id: true }), volumeMicrolitres: nonNegativeInt })),
-        skillLevel,
-        toolLevels: record(num({ integer: true, safe: true, min: 0, max: 5 })),
-        outputs: arr(obj({ item: str({ id: true }), count: positiveInt })),
-        gather: nonNegative,
-        ...workProgress,
-        components: arr(
-          lazy(() => itemSchema),
-          1,
-        ),
-      }),
-      obj({
-        kind: enumeration(['pieceDisassembly']),
-        furniture: str({ id: true }),
-        boarding: opt(str({ id: true })),
-        skillLevel,
-        toolLevels: record(num({ integer: true, safe: true, min: 0, max: 5 })),
-        outputs: arr(obj({ item: str({ id: true }), count: positiveInt })),
-        ...workProgress,
-        components: arr(lazy(() => itemSchema)),
-      }),
-      obj({
-        kind: enumeration(['cellDisassembly']),
-        cell: tuple(safeInt, safeInt, safeInt),
-        block: str({ id: true }),
-        epoch: positiveInt,
-        outputs: arr(obj({ item: str({ id: true }), count: positiveInt })),
-        ...workProgress,
-        components: arr(lazy(() => itemSchema)),
-      }),
-      obj({
-        kind: enumeration(['partService']),
-        site: obj({ kind: enumeration(['slot']), furniture: str({ id: true }), slot: str({ id: true }) }),
-        operation: enumeration(['remove', 'fit']),
-        part: str({ id: true }),
-        ...workProgress,
-        components: arr(lazy(() => itemSchema)),
+        kind: enumeration(['vehicle']),
+        target: obj({
+          id: str({ id: true }),
+          at: vec3,
+          mirror: opt(enumeration([true])),
+          supportedBy: arr(str({ id: true })),
+        }),
       }),
     ),
-  ),
-});
+    operation: enumeration(['remove', 'fit']),
+    part: str({ id: true }),
+    ...workProgress,
+    components: arr(lazy(() => itemSchema)),
+  } satisfies WorkFields<'partService'>),
+} satisfies Record<Work['kind'], Schema>;
+const workSchema = union(...Object.values(workSchemas));
 placedSchema = obj({ item: lazy(() => itemSchema), x: nonNegativeInt, y: nonNegativeInt, rotated: bool });
 const placedGrid = arr(lazy(() => placedSchema));
 const faceAnchorSchema = union(
@@ -688,7 +741,7 @@ const blockEntitySchema = obj({
   origin: tuple(safeInt, safeInt, safeInt),
   pos: tuple(safeInt, safeInt, safeInt),
   size: tuple(positiveInt, positiveInt, positiveInt),
-  facing: enumeration(['n', 'e', 's', 'w']),
+  facing,
   tip: opt(enumeration(['back', 'front', 'left', 'right', 'top'])),
   carried: opt(enumeration([true])),
   floorLocked: opt(enumeration([true])),
@@ -707,8 +760,8 @@ const blockEntitySchema = obj({
   damage: opt(positive),
   broken: opt(enumeration([true])),
   lock: opt(obj({ id: str({ id: true }), locked: bool })),
-  bar: opt(obj({ side: enumeration(['front', 'back']), item: str({ id: true }) })),
-  boarding: opt(obj({ side: enumeration(['front', 'back']), type: str({ id: true }), open: opt(enumeration([true])) })),
+  bar: opt(obj({ side: doorSide, item: str({ id: true }) })),
+  boarding: opt(obj({ side: doorSide, type: str({ id: true }), open: opt(enumeration([true])) })),
   pockets: opt(arr(arr(pocketEntrySchema))),
   work: opt(lazy(() => itemSchema)),
   housing: opt(arr(obj({ slot: str({ id: true }), item: opt(lazy(() => itemSchema)) }))),
@@ -733,6 +786,7 @@ const vehiclePlacementFields = {
   behind: opt(str({ id: true })),
   drive: opt(obj({ from: str({ id: true }), output: opt(str({ id: true })) })),
   openings: opt(record(nullable(arr(str({ id: true }), 1)))),
+  fillers: opt(record(nullable(str({ id: true })))),
   wayIn: opt(arr(obj({ owner: str({ id: true }), opening: str({ id: true }) }), 1)),
   service: opt(
     obj({
@@ -744,19 +798,91 @@ const vehiclePlacementFields = {
   // A reference to the part-provided site, never the text it resolves to, so a reworded pack relabels the save.
   site: opt(obj({ provider: str({ id: true }), key: str({ id: true }), position: opt(str({ id: true })) })),
 };
+const powertrainSchema = obj({
+  running: bool,
+  starterHeld: opt(nonNegative),
+  gear: safeInt,
+  low: bool,
+  shifting: finite,
+  slipLeft: finite,
+  pullingAway: bool,
+  engagement: finite,
+});
+const signedUnit = num({ min: -1, max: 1 });
+const unit = num({ min: 0, max: 1 });
+const driveInputSchema = obj({
+  throttle: unit,
+  brake: unit,
+  steer: signedUnit,
+  handbrake: bool,
+  shift: opt(safeInt),
+  changeRange: opt(enumeration([true])),
+  starter: bool,
+});
+const driverSchema = obj({
+  controls: obj({
+    steer: signedUnit,
+    asked: opt(safeInt),
+    rangeAsked: bool,
+    handbrake: bool,
+    raiseArmed: bool,
+    pedal: obj({
+      percent: num({ integer: true, min: 0, max: 100 }),
+      applied: unit,
+      full: bool,
+      presses: nonNegativeInt,
+      sinceLastPress: opt(nonNegativeInt),
+    }),
+  }),
+  atWheel: opt(positiveInt),
+  pending: opt(driveInputSchema),
+});
+const xyz = { x: finite, y: finite, z: finite };
+const bodyPoseSchema = obj({ position: obj(xyz), rotation: obj({ ...xyz, w: finite }) });
+const vehicleMotionSchema = obj({
+  vehicleId: positiveInt,
+  contactModel: str({ nonEmpty: true }),
+  // The port reads its own state and refuses what it cannot.
+  port: anyJson,
+  pose: bodyPoseSchema,
+  velocity: obj(xyz),
+  rest: opt(obj({ at: bodyPoseSchema, steps: nonNegativeInt })),
+  lastHeldUp: bodyPoseSchema,
+  deadSteps: nonNegativeInt,
+});
+/** How far a saved quaternion may be from one of unit length, as composing rotations rounds it. */
+const UNIT_TOLERANCE = 1e-6;
+
+/** The motion record must name the moving build its occupant sits in, at poses whose turns are turns. */
+const assertVehicleMotion = ({ world: { vehicleMotion }, character }: SaveSnapshot): void => {
+  if (!vehicleMotion) {
+    return;
+  }
+  const { pose, lastHeldUp, rest, vehicleId } = vehicleMotion;
+  for (const { rotation: q } of [pose, lastHeldUp, ...(rest ? [rest.at] : [])]) {
+    if (Math.abs(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w - 1) > UNIT_TOLERANCE) {
+      throw new Error('Invalid moving vehicle rotation');
+    }
+  }
+  if (character.player.seat?.vehicleId !== vehicleId) {
+    throw new Error('Nobody sits in the moving vehicle');
+  }
+};
+
 const vehicleSchema = obj({
   blueprint: opt(str({ id: true })),
   placementKey: str({ nonEmpty: true }),
   origin: vec3,
-  facing: enumeration(['n', 'e', 's', 'w']),
+  facing,
   pose: opt(
     obj({
       rotation: tuple(finite, finite, finite, finite, finite, finite, finite, finite, finite),
       translation: tuple(finite, finite, finite),
     }),
   ),
-  // In the schema only so that `assertSavedVehicleState` can refuse it by name.
+  // `assertSavedVehicleState` admits it only on the build the motion record names.
   moving: opt(enumeration([true])),
+  driven: opt(obj({ handbrake: bool, powertrain: opt(lazy(() => powertrainSchema)) })),
   factory: opt(
     obj({
       firstUid: positiveInt,
@@ -767,6 +893,7 @@ const vehicleSchema = obj({
       open: opt(arr(str({ id: true }))),
     }),
   ),
+  work: opt(lazy(() => itemSchema)),
   // Which of these two a build carries follows its form, which `assertSavedVehicleState` checks.
   sites: opt(arr(obj(vehiclePlacementFields))),
   fittings: opt(arr(obj({ ...vehiclePlacementFields, open: opt(enumeration([true])), item: lazy(() => itemSchema) }))),
@@ -828,7 +955,7 @@ const longJob = (jobType: Schema, extra: Record<string, Schema> = {}) =>
 const longAction = obj({
   job: nullable(
     union(
-      longJob(enumeration(['rest', 'sleep', 'craft', 'reading', 'treatment', 'wait', 'vehicleWork'])),
+      longJob(enumeration(['rest', 'sleep', 'craft', 'reading', 'treatment', 'wait'])),
       longJob(enumeration(['forceDoor']), { method: str({ id: true }) }),
       longJob(enumeration(['cutCell']), {
         cell: tuple(safeInt, safeInt, safeInt),
@@ -841,7 +968,7 @@ const longAction = obj({
   wakeGameHour: opt(num({ integer: true, safe: true, min: 0, max: 23 })),
 });
 const noiseFields = { id: positiveInt, radiusMetres: positive, expiresAt: finite };
-const vocalNoise = obj({ pos: vec3, ...noiseFields });
+const worldNoise = obj({ pos: vec3, ...noiseFields });
 const soundPicker = obj({
   events: arr(
     obj({
@@ -857,8 +984,8 @@ const glassOrigin = { ...glassPlace, emitter: nullable(nonNegativeInt), group: n
 const glassMemory = obj({ cursor: nonNegativeInt, places: arr(obj(glassPlace)), interest: nullable(obj(glassOrigin)) });
 const playerAudio = obj({
   glassPulses: arr(obj({ ...glassOrigin, ...noiseFields })),
-  vocalNoiseId: nonNegativeInt,
-  vocalNoise: nullable(vocalNoise),
+  noiseId: nonNegativeInt,
+  noises: arr(worldNoise),
   footstepClock: obj({
     gait: enumeration(['still', 'walking', 'jogging', 'sprinting']),
     distanceUntilStep: nonNegative,
@@ -880,7 +1007,7 @@ const horde = obj({
   riledUntilSimSeconds: opt(nonNegative),
   followed: opt(obj({ tier: enumeration(['near', 'far']), source: str({ nonEmpty: true }) })),
   approach: opt(obj({ closestMetres: nonNegative, stalledSimSeconds: nonNegative, resistedSimSeconds: nonNegative })),
-  habituated: arr(obj({ source: str({ nonEmpty: true }), presentAt: finite })),
+  habituated: arr(obj({ source: str({ nonEmpty: true }), start: nonNegativeInt })),
   glass: glassMemory,
   lastNoiseId: nonNegativeInt,
   rng: tuple(safeInt, safeInt, safeInt, safeInt),
@@ -906,7 +1033,7 @@ const actor = obj({
       behaviorRng: tuple(safeInt, safeInt, safeInt, safeInt),
       soundRng: tuple(safeInt, safeInt, safeInt, safeInt),
       glass: glassMemory,
-      lastVocalNoiseId: nullable(nonNegativeInt),
+      lastNoiseId: nullable(nonNegativeInt),
       lastAlertAt: opt(nonNegative),
       idleSoundTimer: nonNegative,
       modeTimer: finite,
@@ -1000,6 +1127,7 @@ const playerState = obj({
   ladder: nullable(union(obj({ on: enumeration([true]) }), obj({ on: enumeration([false]), grabbedUid: positiveInt }))),
   // The build and seat fitting the player sits in; see `src/core/vehicleSeat.ts`, `VehicleSeat`.
   seat: nullable(obj({ vehicleId: positiveInt, fittingId: str({ id: true }) })),
+  driver: opt(driverSchema),
 });
 const meleeAction = nullable(
   obj({
@@ -1121,6 +1249,8 @@ const powerState = obj({
       storedMicrojoules: nonNegativeInt,
       powered: bool,
       restartBlocked: bool,
+      running: bool,
+      starts: nonNegativeInt,
     }),
   ),
 });
@@ -1173,6 +1303,7 @@ const wirePayloadSchema = obj({
     name: opt(str()),
     options: worldIdentitySchema,
     power: opt(powerState),
+    vehicleMotion: opt(vehicleMotionSchema),
     regions: record(
       obj({
         chunks: arr(
@@ -1665,6 +1796,7 @@ function makeWirePayload(snapshot: SaveSnapshot, worldOptions: SaveWorldOptions,
       id: snapshot.world.id,
       ...(snapshot.world.name === undefined ? {} : { name: snapshot.world.name }),
       ...(snapshot.world.power ? { power: structuredClone(snapshot.world.power) } : {}),
+      ...(snapshot.world.vehicleMotion ? { vehicleMotion: structuredClone(snapshot.world.vehicleMotion) } : {}),
       options: {
         ...worldOptions,
         seed: snapshot.character.simulation.seed,
@@ -1762,6 +1894,7 @@ function restoreWirePayload(wire: WirePayload): SaveSnapshot {
       id: wire.world.id,
       ...(wire.world.name === undefined ? {} : { name: wire.world.name }),
       ...(wire.world.power ? { power: structuredClone(wire.world.power) } : {}),
+      ...(wire.world.vehicleMotion ? { vehicleMotion: structuredClone(wire.world.vehicleMotion) } : {}),
       columns,
       vehicles: {
         nextId: wire.world.vehiclesNextId,
@@ -2029,7 +2162,8 @@ function validateWire(wire: WirePayload, lookup?: SaveContentLookup): SaveSnapsh
   for (const { actor: savedActor } of snapshot.world.actors.actors) {
     assertMemberKeys(savedActor.attributeMembers, Object.keys(savedActor.attributes), 'actor attributes');
   }
-  assertSavedVehicleState(snapshot.world.vehicles);
+  assertSavedVehicleState(snapshot.world.vehicles, snapshot.world.vehicleMotion?.vehicleId);
+  assertVehicleMotion(snapshot);
   validateSavedColumns(snapshot.world.columns);
   assertAimState(snapshot.character.aim);
   assertAimWobbleNoiseState(snapshot.character.aim.wobbleNoise);
@@ -2110,7 +2244,6 @@ function validateWorkItems(
 function ownsLongActionItem(
   job: SaveSnapshot['character']['longAction']['job'],
   tree: readonly { item: ItemState }[],
-  vehicles: SavedVehiclesState,
 ): boolean {
   if (job?.jobType === 'craft') {
     return tree.some(({ item }) => item.uid === job.workUid && item.work !== undefined);
@@ -2123,12 +2256,6 @@ function ownsLongActionItem(
   }
   if (job?.jobType === 'treatment') {
     return tree.some(({ item }) => item.uid === job.itemUid && item.type === job.itemType);
-  }
-  if (job?.jobType === 'vehicleWork') {
-    const vehicle = vehicles.instances.find(({ id }) => id === job.vehicleId)?.vehicle;
-    const fitting = vehicle?.fittings?.find(({ id }) => id === job.fittingId);
-    const item = tree.find(({ item: candidate }) => candidate.uid === job.itemUid)?.item;
-    return job.kind === 'remove' ? fitting?.item.uid === job.itemUid : item !== undefined && fitting === undefined;
   }
   return true;
 }
@@ -2191,7 +2318,7 @@ function validateActionReferences(snapshot: SaveSnapshot): void {
   const itemsByUid = new Map(tree.map(({ item }) => [item.uid, item]));
   const hidden = partsHidden(snapshot);
   validateWorkItems(tree, itemsByUid, hidden);
-  if (!(ownsLongActionItem(job, tree, snapshot.world.vehicles) || hidden)) {
+  if (!(ownsLongActionItem(job, tree) || hidden)) {
     throw new Error(missingJobItem(job));
   }
   if (
@@ -2246,6 +2373,17 @@ export function assertPartReferences(snapshot: SaveSnapshot): void {
   validateActionReferences(snapshot);
 }
 
+function validatePartServiceReferences(
+  { site, part }: Extract<NonNullable<ItemState['work']>, { kind: 'partService' }>,
+  path: string,
+  check: (kind: 'furniture' | 'item', id: string, path: string) => void,
+): void {
+  if (site.kind === 'slot') {
+    check('furniture', site.furniture, `${path}.site.furniture`);
+  }
+  check('item', part, `${path}.part`);
+}
+
 function validateItemContentReferences(
   snapshot: SaveSnapshot,
   check: (kind: Exclude<SaveContentKind, 'wearSlot'>, id: string, path: string, item?: ItemState) => void,
@@ -2287,8 +2425,7 @@ function validateItemContentReferences(
         check('item', output.item, `${path}.work.outputs[${index}].item`);
       });
     } else if (item.work?.kind === 'partService') {
-      check('furniture', item.work.site.furniture, `${path}.work.site.furniture`);
-      check('item', item.work.part, `${path}.work.part`);
+      validatePartServiceReferences(item.work, `${path}.work`, check);
     }
   }
 }
@@ -2495,6 +2632,7 @@ function assertSnapshot(snapshot: SaveSnapshot): void {
         name: opt(str()),
         vehicles: vehiclesStateSchema,
         power: opt(powerState),
+        vehicleMotion: opt(vehicleMotionSchema),
         columns: arr(
           obj({
             cx: safeInt,
@@ -2566,7 +2704,8 @@ function assertSnapshot(snapshot: SaveSnapshot): void {
       }
     }
   }
-  assertSavedVehicleState(snapshot.world.vehicles);
+  assertSavedVehicleState(snapshot.world.vehicles, snapshot.world.vehicleMotion?.vehicleId);
+  assertVehicleMotion(snapshot);
   collectItemIds(savedForest(snapshot), snapshot.character.inventory.nextItemUid);
   const blockEntities = snapshot.character.inventory.entities;
   if (blockEntities.nextUid <= Math.max(0, ...blockEntities.entities.map(({ uid }) => uid))) {
@@ -2609,7 +2748,8 @@ export async function encodeSave(snapshot: SaveSnapshot, options: EncodeSaveOpti
   const payload = packPayload(snapshotCopy, worldOptions, options.savedAtRealMs ?? 0);
   validateSchema(wirePayloadSchema, payload, 'payload');
   validateWire(payload);
-  const payloadBytes = canonicalBytes(payload);
+  const payloadText = canonicalStringify(payload);
+  const payloadBytes = new TextEncoder().encode(payloadText);
   if (payloadBytes.byteLength > maxPayloadBytes) {
     throw new Error(`Payload exceeds configured limit (${payloadBytes.byteLength} > ${maxPayloadBytes} bytes)`);
   }
@@ -2618,16 +2758,16 @@ export async function encodeSave(snapshot: SaveSnapshot, options: EncodeSaveOpti
     components: structuredClone(version),
     buildRevision: requestedBuildRevision ?? getBuildRevision(),
   };
-  const envelope: Envelope = {
+  const envelope: Omit<Envelope, 'payload'> = {
     magic: MAGIC,
     schemaVersion: SAVE_SCHEMA_VERSION,
     versionIdentity: identity,
     generation,
     payloadByteLength: payloadBytes.byteLength,
     checksum: await sha256(payloadBytes),
-    payload,
   };
-  return gzip(canonicalBytes(envelope));
+  const members = Object.entries(envelope).map(([key, value]) => [key, canonicalStringify(value)]);
+  return gzip(new TextEncoder().encode(canonicalJsonObject({ ...Object.fromEntries(members), payload: payloadText })));
 }
 
 /** Unchecked version metadata of a save this build may refuse, for describing it to the player. */

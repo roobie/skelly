@@ -1,11 +1,15 @@
 import { actionText } from '../core/actionText.ts';
 import type { Registry } from '../core/content.ts';
+import { coreMessage } from '../core/coreText.ts';
 
 /** Why a body cannot pass through the opening by a seat, in the order the route is checked. */
 export type RouteRefusal = 'noDoor' | 'doorMoving' | 'doorShut' | 'blocked';
 
-/** Why a body outside is not let through the opening by a seat: the way is shut, or it is on the wrong side of it. */
-export type EntryRefusal = RouteRefusal | 'wrongSide';
+/**
+ * Why a body outside is not let into a seat: the seat is being taken out, the way is shut, or the body is on the wrong
+ * side of it.
+ */
+export type EntryRefusal = RouteRefusal | 'wrongSide' | 'inWork';
 
 /** Why a body was not let into a seat, out of it, or from it to another. */
 export type SeatRefusal = EntryRefusal | 'noSeat' | 'alreadySeated' | 'tooFar' | 'noRoom' | 'stillMoving';
@@ -31,6 +35,7 @@ export const seatRefusalText = (registry: Registry, cause: SeatRefusal): string 
     doorShut: vehicleParts.doorShut,
     blocked: vehicleParts.inTheWay.other,
     wrongSide: vehicleParts.wrongSide,
+    inWork: coreMessage(registry, 'inWork'),
     noRoom: vehicleParts.noRoom,
     stillMoving: vehicleParts.stillMoving,
   };

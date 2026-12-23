@@ -13,7 +13,7 @@ export interface SoundSource {
   pos: Vec3;
   radiusMetres: number;
 }
-export interface VocalNoise extends SoundSource {
+export interface WorldNoise extends SoundSource {
   id: number;
   expiresAt: number;
 }
@@ -30,6 +30,10 @@ export type LightPlaceQuery = (place: { readonly pos: Readonly<Vec3>; readonly h
 /** A sound heard on every tick while it is listed; `key` names it stably across ticks. */
 export interface ContinuousSound extends SoundSource {
   key: string;
+  /** Which run of the source this is: one that stopped and started again carries a new number. */
+  start: number;
+  /** The box, in blocks, of the piece making a sound that provokes an attack on it. */
+  attack?: { readonly min: Vec3; readonly max: Vec3 } | undefined;
 }
 export interface PlayerSense {
   pos: Vec3;
@@ -54,9 +58,9 @@ export interface PlayerSense {
   lightSources?: readonly SensedLightSource[] | undefined;
   /** Omitted by isolated perception fixtures, where no place is known to be dark. */
   lightPlace?: LightPlaceQuery | undefined;
-  /** World sounds the session lets actors hear, beside the player's own vocal noise. */
+  /** World sounds the session lets actors hear, beside the player's noises. */
   soundSources?: readonly ContinuousSound[] | undefined;
-  vocalNoise?: VocalNoise | undefined;
+  noises?: readonly WorldNoise[] | undefined;
   glassPulses?: readonly GlassPulse[] | undefined;
 }
 interface LightBody {
@@ -71,6 +75,8 @@ export interface SensedLightSource {
   sunlit?: boolean | undefined;
   /** Player-carried light uses the darkness gate; independent sources use lure tuning. */
   carried: boolean;
+  /** A powered fixture's run, as `ContinuousSound.start`; a light without one is new only where it was not before. */
+  start?: number | undefined;
   /** The fixture's own body, whose cells never stop the sense ray to its emitter. */
   body?: LightBody | undefined;
 }

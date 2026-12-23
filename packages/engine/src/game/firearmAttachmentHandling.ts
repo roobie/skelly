@@ -45,6 +45,7 @@ const availableAt = (
     case 'slot':
     case 'work':
     case 'pieceWork':
+    case 'vehicleWork':
     case 'housing':
     case 'cable':
       return false;

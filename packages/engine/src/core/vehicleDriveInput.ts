@@ -29,6 +29,28 @@ export interface DriveInput {
 
 export const IDLE_INPUT: DriveInput = { throttle: 0, brake: 0, steer: 0, handbrake: false, starter: false };
 
+/** The whole state of `packages/engine/src/game/throttlePedal.ts`, `ThrottlePedal`, between two steps, as plain data. */
+export interface ThrottlePedalState {
+  readonly percent: number;
+  readonly applied: number;
+  readonly full: boolean;
+  /** Presses no step has counted yet. */
+  readonly presses: number;
+  /** Steps since the last throttle press; absent before the first. */
+  readonly sinceLastPress?: number;
+}
+
+/** The whole state of `packages/engine/src/game/driverControls.ts`, `DriveControls`, between two steps, as plain data: what a save holds of them. */
+export interface DriveControlsState {
+  readonly steer: number;
+  /** A gear asked for and not yet passed to a step. */
+  readonly asked?: number;
+  readonly rangeAsked: boolean;
+  readonly handbrake: boolean;
+  readonly raiseArmed: boolean;
+  readonly pedal: ThrottlePedalState;
+}
+
 /** A wheel turned neither way. */
 export const STRAIGHT_AHEAD: WheelHeading = { sin: 0, cos: 1 };
 
