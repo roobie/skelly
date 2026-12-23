@@ -57,13 +57,16 @@ export const createPourJobs = ({ inventory, power, reach, now, bodyRefusal, hand
   const vesselRefusal = (sourceUid: number, receiverUid: number): string | undefined =>
     bodyRefusal() ?? pourRefusal(reach(), sourceUid, receiverUid);
 
+  const vesselTuning = (sourceUid: number, receiverUid: number) =>
+    pourTuning(inventory, inventory.itemByUid(sourceUid)!, inventory.itemByUid(receiverUid)!);
+
   const enqueueVessel = (
     sourceUid: number,
     receiverUid: number,
     position: 'last' | 'next',
     beforeSimSeconds: number,
   ): void => {
-    const tuning = pourTuning(inventory, inventory.itemByUid(sourceUid)!, inventory.itemByUid(receiverUid)!);
+    const tuning = vesselTuning(sourceUid, receiverUid);
     const plan = inventory.planLiquidTransfer(sourceUid, receiverUid, tuning.incrementMicrolitres);
     if (!plan.ok) {
       return;
@@ -156,12 +159,12 @@ export const createPourJobs = ({ inventory, power, reach, now, bodyRefusal, hand
       if (reason) {
         return reason;
       }
+      const { microlitresPerSimSecond } = vesselTuning(sourceUid, receiverUid);
       const result = inventory.transferLiquid(sourceUid, receiverUid, numberParam(params, 'limitMicrolitres'));
       if (!result.ok) {
         return coreMessage(registry, 'liquidTransferRefused');
       }
       if (!vesselRefusal(sourceUid, receiverUid)) {
-        const { microlitresPerSimSecond } = stepOf(inventory.itemByUid(sourceUid)!);
         const before = beforeOf(params) + result.volumeMicrolitres / microlitresPerSimSecond;
         enqueueVessel(sourceUid, receiverUid, 'next', before);
       }
@@ -206,7 +209,7 @@ export const createPourJobs = ({ inventory, power, reach, now, bodyRefusal, hand
   };
 
   /** The whole pour `job` is a step of, in seconds, for the handling gauge; undefined for any other job. */
-  const progress = (job: Job): { elapsed: number; duration: number } | undefined => {
+  const progress = (job: Job): { elapsedSimSeconds: number; durationSimSeconds: number } | undefined => {
     if (!(job.kind === 'action' && (job.jobType === VESSEL_POUR || job.jobType === GENERATOR_POUR))) {
       return undefined;
     }
@@ -214,11 +217,15 @@ export const createPourJobs = ({ inventory, power, reach, now, bodyRefusal, hand
     if (!rest?.ok) {
       return undefined;
     }
-    const source = inventory.itemByUid(numberParam(job.params, 'sourceUid'))!;
+    const sourceUid = numberParam(job.params, 'sourceUid');
+    const { microlitresPerSimSecond } =
+      job.jobType === VESSEL_POUR
+        ? vesselTuning(sourceUid, numberParam(job.params, 'receiverUid'))
+        : stepOf(inventory.itemByUid(sourceUid)!);
     const before = beforeOf(job.params);
     return {
-      elapsed: before + job.elapsed,
-      duration: before + rest.volumeMicrolitres / stepOf(source).microlitresPerSimSecond,
+      elapsedSimSeconds: before + job.elapsed,
+      durationSimSeconds: before + rest.volumeMicrolitres / microlitresPerSimSecond,
     };
   };
 

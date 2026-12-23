@@ -95,6 +95,21 @@ describe('pouring between a held can and a fitted tank', () => {
     expect(inventory.locate(tank())?.kind).toBe('vehicle');
   });
 
+  it('gauges a draw from a fitted tank as one pour, not a step at a time', () => {
+    const { runtime, can, tank } = beside({ tankFuel: 'gasoline', inTank: 5_000_000 });
+    const { handling, inventory, session } = runtime;
+    expect(inventory.drawLiquids([{ uid: can.uid, liquid: 'gasoline', volumeMicrolitres: 1_000_000 }]).ok).toBe(true);
+    expect(session.pours.pour(tank().uid, can.uid)).toBeUndefined();
+    const gauge = () => session.pours.progress(handling.jobs[0]!)!;
+    const step = handling.jobs[0]!.duration;
+    const atStart = gauge();
+    expect(atStart.elapsedSimSeconds).toBe(0);
+    expect(atStart.durationSimSeconds).toBeGreaterThan(step);
+    handling.tick(step);
+    expect(gauge().elapsedSimSeconds).toBeCloseTo(step);
+    expect(gauge().durationSimSeconds).toBeCloseTo(atStart.durationSimSeconds);
+  });
+
   it('refuses the wrong fuel, a full receiver and an empty source, each with its own reason', () => {
     const wrong = beside({ tankFuel: 'gasoline', canFuel: 'diesel' });
     expect(wrong.runtime.session.pours.pour(wrong.can.uid, wrong.tank().uid)).toBe(

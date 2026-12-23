@@ -37,10 +37,10 @@ describe('pouring a held can into a generator', () => {
     const whole = Math.min(held, room) / rate;
     arrange(f.press(), 'press at the filler');
     for (const at of [0.05, 2.05]) {
-      f.seconds(at - (f.session.pours.progress(f.session.queue.jobs[0]!)?.elapsed ?? 0));
+      f.seconds(at - (f.session.pours.progress(f.session.queue.jobs[0]!)?.elapsedSimSeconds ?? 0));
       const gauge = f.session.pours.progress(f.session.queue.jobs[0]!)!;
-      expect(gauge.elapsed).toBeCloseTo(at);
-      expect(gauge.duration).toBeCloseTo(whole);
+      expect(gauge.elapsedSimSeconds).toBeCloseTo(at);
+      expect(gauge.durationSimSeconds).toBeCloseTo(whole);
     }
   });
 
