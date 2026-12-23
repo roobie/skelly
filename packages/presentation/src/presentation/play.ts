@@ -2131,6 +2131,7 @@ const startPlayWith = (
     },
     meshes: view.vehicles,
     keyHeld: (action) => keyboardInput.held(action),
+    admitted: () => router.keyAdmitted(),
     command: (payload) => router.dispatchScreenCommand(payload),
     notice: showNotice,
     lookSensitivityRadiansPerPixel: playerTuning(registry).aim.lookSensitivityRadiansPerPixel,

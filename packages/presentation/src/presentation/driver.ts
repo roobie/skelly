@@ -40,6 +40,8 @@ export interface DriverPorts {
   readonly blockAt: (x: number, y: number, z: number) => number;
   readonly meshes: Pick<VehicleMeshes, 'carry'>;
   readonly keyHeld: (action: string) => boolean;
+  /** Whether a key press may act now: none may while time runs compressed or a prompt waits. */
+  readonly admitted: () => boolean;
   /** Runs a command as the player's screen does, so a replay repeats it; why not, when refused. */
   readonly command: (payload: ReplayActionPayload) => ActionRefusal | undefined;
   readonly notice: (refusal: ActionRefusal) => void;
@@ -102,10 +104,16 @@ export const createDriver = (ports: DriverPorts): Driver => {
       ports.notice(refusal);
     }
   };
+  /** A tap or hold may end after the keys that began it were refused. */
+  const exitCommand = (kind: 'vehicle.seat-door' | 'vehicle.leave'): void => {
+    if (ports.admitted()) {
+      refused(ports.command({ kind }));
+    }
+  };
   const exitKey = createExitKey({
     held: () => ports.keyHeld(EXIT_ACTION),
-    door: () => refused(ports.command({ kind: 'vehicle.seat-door' })),
-    leave: () => refused(ports.command({ kind: 'vehicle.leave' })),
+    door: () => exitCommand('vehicle.seat-door'),
+    leave: () => exitCommand('vehicle.leave'),
   });
 
   const heldDriveKeys = (): DriveKeys => {
@@ -264,6 +272,10 @@ export const createDriver = (ports: DriverPorts): Driver => {
     handleAction(action) {
       if (carContext() === undefined || !action.startsWith('drive.')) {
         return false;
+      }
+      // A refused press is still the seat's: it must not reach the game on foot.
+      if (!ports.admitted()) {
+        return true;
       }
       if (action === EXIT_ACTION) {
         exitKey.press(performance.now());

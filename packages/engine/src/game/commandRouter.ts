@@ -240,6 +240,8 @@ export interface CommandRouterPorts {
 export interface CommandRouter {
   /** The session's controls, before any presentation guard wraps them. */
   readonly controls: SessionControls;
+  /** Whether a key press may act now; one that may ends a ramp-down of compressed time. */
+  keyAdmitted: (action?: string) => boolean;
   fireWeapon: (item: Item, atSimSeconds: number) => boolean;
   cancelItemThrow: () => void;
   /** Cancels a held cast at the next player tick, as a replay of this recording does too. */
@@ -1768,6 +1770,7 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
   };
   return {
     controls: sessionControls,
+    keyAdmitted,
     fireWeapon,
     cancelItemThrow,
     cancelCast,

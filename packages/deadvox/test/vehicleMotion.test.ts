@@ -745,9 +745,9 @@ describe('what a drawing reads of a car', () => {
   };
 
   /** The driver's side of a run, as the page makes it, drawing nowhere. */
-  const driverOf = (f: ReturnType<typeof fixture>, open = true) =>
+  const driverOf = (f: ReturnType<typeof fixture>, ports: Partial<Parameters<typeof createDriver>[0]> = {}) =>
     createDriver({
-      open: () => open,
+      open: () => true,
       yielded: () => false,
       registry,
       blockSize,
@@ -762,6 +762,8 @@ describe('what a drawing reads of a car', () => {
       notice: () => undefined,
       lookSensitivityRadiansPerPixel: 0.002,
       viewRadiusChunks: () => 2,
+      admitted: () => true,
+      ...ports,
     });
 
   it('sounds an engine left running from outside, after a load too', async () => {
@@ -782,14 +784,68 @@ describe('what a drawing reads of a car', () => {
     const f = fixture();
     f.seat();
 
-    const closed = driverOf(f, false);
+    const closed = driverOf(f, { open: () => false });
     expect(closed.carContext).toBeUndefined();
     expect(closed.handleAction('drive.handbrake')).toBe(false);
     expect(driverOf(f).carContext).toBe('driving');
   });
+
+  it('works nothing from the seat while keys are refused, and still lets held keys up', () => {
+    const f = fixture();
+    f.seat();
+    const pressed: string[] = [];
+    const released: string[] = [];
+    const commands: string[] = [];
+    let admitted = true;
+    const driver = driverOf(f, {
+      admitted: () => admitted,
+      drive: {
+        ...f.session.drive,
+        press: (action) => pressed.push(action) > 0,
+        release: (action) => released.push(action) > 0,
+      },
+      command: ({ kind }) => {
+        commands.push(kind);
+        return undefined;
+      },
+    });
+    driver.handleAction('drive.leave');
+    driver.handleRelease('drive.leave');
+    expect(commands).toEqual(['vehicle.seat-door']);
+
+    // A tap begun before the keys were refused.
+    driver.handleAction('drive.leave');
+    admitted = false;
+    driver.handleRelease('drive.leave');
+    driver.handleAction('drive.leave');
+    driver.handleRelease('drive.leave');
+    expect(driver.handleAction('drive.handbrake')).toBe(true);
+    driver.handleRelease('drive.throttle');
+
+    expect(commands).toEqual(['vehicle.seat-door']);
+    expect(pressed).toEqual([]);
+    expect(released).toContain('drive.throttle');
+  });
 });
 
 describe('a driver who cannot act', () => {
+  it('works no door and gets out of no car while passed out, and a door job from before waits', () => {
+    const f = fixture();
+    f.seat();
+    expect(f.session.seat.door()).toBe('operating');
+    f.session.sim.body.impact(30, 'torso', { kind: 'blunt' });
+    f.session.sim.body.impact(30, 'torso', { kind: 'blunt' });
+    const reason = f.session.sim.body.actionRefusal;
+    expect(reason).toBeDefined();
+    f.run(2);
+    expect(f.session.queue.jobs).toHaveLength(1);
+
+    expect(f.session.seat.door()).toEqual({ refusal: reason });
+    expect(f.session.seat.leave()).toEqual({ refusal: reason });
+    expect(f.session.seat.occupied).toBeDefined();
+    expect(f.session.queue.jobs).toHaveLength(1);
+  });
+
   it('takes no key press while passed out or dead', () => {
     const f = fixture();
     f.seat();
@@ -829,23 +885,6 @@ describe('a car whose driver is gone', () => {
     expect(after.filter(({ request }) => request.input.throttle > 0 || request.input.brake > 0)).toEqual([]);
     expect(lead(f)).toBeCloseTo(seated, 6);
     const parked = f.carried().pose.translation;
-  it('works no door and gets out of no car while passed out, and a door job from before waits', () => {
-    const f = fixture();
-    f.seat();
-    expect(f.session.seat.door()).toBe('operating');
-    f.session.sim.body.impact(30, 'torso', { kind: 'blunt' });
-    f.session.sim.body.impact(30, 'torso', { kind: 'blunt' });
-    const reason = f.session.sim.body.actionRefusal;
-    expect(reason).toBeDefined();
-    f.run(2);
-    expect(f.session.queue.jobs).toHaveLength(1);
-
-    expect(f.session.seat.door()).toEqual({ refusal: reason });
-    expect(f.session.seat.leave()).toEqual({ refusal: reason });
-    expect(f.session.seat.occupied).toBeDefined();
-    expect(f.session.queue.jobs).toHaveLength(1);
-  });
-
     f.run(1);
     expect(f.carried().pose.translation).toEqual(parked);
   });
