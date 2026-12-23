@@ -39,14 +39,26 @@ export interface ObstacleQuery {
   readonly examined: number;
 }
 
+/** A box in world metres. */
+export interface WorldBox {
+  readonly min: Readonly<Vec3>;
+  readonly max: Readonly<Vec3>;
+}
+
+/** Where obstacles are wanted, for each kind on its own since the two cost a solver very differently. */
+export interface ObstacleReach {
+  readonly pieces: WorldBox;
+  readonly builds: WorldBox;
+}
+
 export interface ObstacleSource {
   /**
    * Whether any obstacle may have come, gone or changed since this was last asked, build `except`, the moving one,
    * aside. Ask it every step, so no change is past the reach of the collections' journals.
    */
   readonly changed: (except: number) => boolean;
-  /** The obstacles whose bounds meet a box in world metres, build `except` aside. */
-  readonly near: (low: Readonly<Vec3>, high: Readonly<Vec3>, except: number) => ObstacleQuery;
+  /** The obstacles whose bounds meet the box of their kind, build `except` aside. */
+  readonly near: (reach: ObstacleReach, except: number) => ObstacleQuery;
 }
 
 /** Nothing stands in the way. */
@@ -290,27 +302,27 @@ export class VehicleObstacles implements ObstacleSource {
     return changed;
   }
 
-  near(low: Readonly<Vec3>, high: Readonly<Vec3>, except: number): ObstacleQuery {
+  near(reach: ObstacleReach, except: number): ObstacleQuery {
     const { registry, entities, vehicles, blockSize } = this.options;
     const obstacles: VehicleObstacle[] = [];
-    const keep = ({ obstacle, bounds }: Made): void => {
-      if (bounds && meets(bounds, low, high)) {
+    const keep = ({ obstacle, bounds }: Made, box: WorldBox): void => {
+      if (bounds && meets(bounds, box.min, box.max)) {
         obstacles.push(obstacle);
       }
     };
     const pieces = entities.near(
-      low.map((value) => value / blockSize - this.swing) as Vec3,
-      high.map((value) => value / blockSize + this.swing) as Vec3,
+      reach.pieces.min.map((value) => value / blockSize - this.swing) as Vec3,
+      reach.pieces.max.map((value) => value / blockSize + this.swing) as Vec3,
     );
     for (const entity of pieces) {
-      keep(this.pieceOf(entity));
+      keep(this.pieceOf(entity), reach.pieces);
     }
     const parts = VehicleParts.of(registry, vehicles, blockSize);
-    const builds = parts.near(low, high);
+    const builds = parts.near(reach.builds.min, reach.builds.max);
     for (const id of builds) {
       // One that something else is moving blocks nothing until it stops.
       if (id !== except && !vehicles.carried(id)?.moving) {
-        keep(this.buildOf(id, parts.partsOf(id)));
+        keep(this.buildOf(id, parts.partsOf(id)), reach.builds);
       }
     }
     obstacles.sort((a, b) => compareCodeUnits(a.key, b.key));

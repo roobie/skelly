@@ -53,10 +53,12 @@ export type {
 } from './core/vehicleMotionPort.ts';
 export {
   NO_OBSTACLES,
+  type ObstacleReach,
   type ObstacleShape,
   type ObstacleSource,
   type VehicleObstacle,
   VehicleObstacles,
+  type WorldBox,
 } from './core/vehicleObstacles.ts';
 export { VehicleOccupancy } from './core/vehicleOccupancy.ts';
 export { fittedOpening } from './core/vehicleOpening.ts';

@@ -32,8 +32,11 @@ export const obstacleScene = (registry: Registry, blueprint = 'saloon') => {
     vehicles: inventory.vehicles,
     blockSize: scale.blockSize,
   });
+  const everywhere = { min: [-50, -10, -50] as Vec3, max: [60, 20, 60] as Vec3 };
   return {
     inventory,
+    /** The shapes of everything that would be in the way. */
+    standing: () => obstacles.near({ pieces: everywhere, builds: everywhere }, 1).obstacles,
     entities: inventory.entities,
     car,
     obstacles,

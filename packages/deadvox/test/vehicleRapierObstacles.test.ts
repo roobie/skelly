@@ -7,6 +7,7 @@ import { type ObstacleShape, type ObstacleSource, REVERSE_GEAR } from '@skelly/e
 import type { Vec3 } from '@skelly/engine/world';
 import { Quaternion, Vector3 } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { type ConvexPolyhedron, Cuboid } from '../src/core/rapier.ts';
 import { STEP_SECONDS } from '../src/vehicleMotion/contactModel.ts';
 import type { RapierPortState } from '../src/vehicleMotion/rapierPort.ts';
 import { driveSpikeRegistry, parkedCars } from './driveSpikeSupport.ts';
@@ -81,22 +82,28 @@ const cornersOf = (shapes: readonly ObstacleShape[]): Vec3[] =>
     });
   });
 
-/** Saloons side on to the way, nose to tail across it, the nearest corner of each on the face. */
-const parkedRow = (scene: Scene, passable: boolean): void => {
+/** A saloon side on to the way: what leaves one with its nearest corner on the face, and how long it lies across. */
+const sideOn = (scene: Scene) => {
   // Unturned, a saloon heads along +z.
   const turn = yawed(0);
   const rotation = { x: turn.x, y: turn.y, z: turn.z, w: turn.w };
   const { y } = poseOfPlacement(scene.car.placement).position;
   const measure = obstacleScene(registry);
   const probe = measure.leave('saloon', { position: { x: 0, y, z: 0 }, rotation });
-  const own = cornersOf(
-    measure.obstacles.near([-20, -5, -20], [20, 10, 20], 1).obstacles.find(({ key }) => key === `build:${probe}`)!
-      .shapes,
-  );
-  const [minX, minZ] = [Math.min(...own.map(([x]) => x)), Math.min(...own.map(([, , z]) => z))];
-  const length = Math.max(...own.map(([, , z]) => z)) - minZ;
+  const own = cornersOf(measure.standing().find(({ key }) => key === `build:${probe}`)!.shapes);
+  const minX = Math.min(...own.map(([x]) => x));
+  return {
+    length: Math.max(...own.map(([, , z]) => z)) - Math.min(...own.map(([, , z]) => z)),
+    leave: (z: number, { passable = false } = {}) =>
+      scene.leave('saloon', { position: { x: FACE - minX, y, z }, rotation }, { passable }),
+  };
+};
+
+/** Saloons side on to the way, nose to tail across it. */
+const parkedRow = (scene: Scene, passable: boolean): void => {
+  const saloon = sideOn(scene);
   for (const at of [-1.5, -0.5, 0.5]) {
-    scene.leave('saloon', { position: { x: FACE - minX, y, z: at * (length + 0.05) }, rotation }, { passable });
+    saloon.leave(at * (saloon.length + 0.05), { passable });
   }
 };
 
@@ -193,12 +200,54 @@ describe('a car meeting what stands', () => {
   });
 });
 
-/** A shut gate across the car's nose, `overlap` metres into it. */
-const gateThrough = (blueprint: string, overlap: number) => {
+/** How far into a car's furthest corner a thing is put: the overlap a car at rest is eased out of gently. */
+const OVERLAP = 0.3;
+
+type Thing = 'gate' | 'door' | 'parked car';
+
+/**
+ * A thing to be put `OVERLAP` into the furthest corner of a car turned by `yaw`, the car standing `z` metres along the
+ * face: a wide box, a narrow one or a build.
+ */
+const through = (thing: Thing, { blueprint = 'saloon', yaw = 0, z = 0 } = {}) => {
   const scene = obstacleScene(registry, blueprint);
-  const pose = facing(scene, 0, -overlap);
-  const shut = () => scene.add('camp_gate_leaf', [FACE_BLOCK, FLOOR, -3], 'w');
-  return { scene, pose, shut };
+  const flush = facing(scene, yaw, -OVERLAP);
+  const pose = { ...flush, position: { ...flush.position, z } };
+  const put = {
+    gate: () => scene.add('camp_gate_leaf', [FACE_BLOCK, FLOOR, -3], 'w'),
+    door: () => scene.add('wood_door', [FACE_BLOCK, FLOOR, -1], 'w'),
+    'parked car': () => sideOn(scene).leave(0),
+  }[thing];
+  return { scene, pose, shut: () => void put() };
+};
+
+/** Which of the obstacle colliders hold a stand-in, as a save names them. */
+const standingIn = (driven: Driven): number[] =>
+  (driven.port.snapshot() as RapierPortState).obstacles.flatMap((obstacle) => obstacle.standingIn);
+
+/** How far across `points` reach along each axis. */
+const extent = (points: ArrayLike<number>): number[] =>
+  [0, 1, 2].map((axis) => {
+    const along = Array.from({ length: points.length / 3 }, (_, at) => points[at * 3 + axis]!);
+    return Math.max(...along) - Math.min(...along);
+  });
+
+/** The furthest any obstacle collider is from the size of the shape it is for. */
+const offTrueSize = (driven: Driven, scene: Scene): number => {
+  const shapes = new Map(scene.standing().map(({ key, shapes: of }) => [key, of]));
+  const off = (driven.port.snapshot() as RapierPortState).obstacles.flatMap(({ key, colliders }) =>
+    colliders.flatMap((handle, index) => {
+      const shape = shapes.get(key)![index]!;
+      const { shape: held } = driven.port.world()!.getCollider(handle);
+      const size =
+        held instanceof Cuboid
+          ? [held.halfExtents.x, held.halfExtents.y, held.halfExtents.z].map((half) => half * 2)
+          : extent((held as ConvexPolyhedron).vertices);
+      const asked = shape.kind === 'box' ? shape.half.map((half) => half * 2) : extent(shape.points.flat());
+      return size.map((value, axis) => Math.abs(value - asked[axis]!));
+    }),
+  );
+  return Math.max(...off);
 };
 
 /** The fastest the solver moves `driven` over `steps`, and where it is left. */
@@ -213,23 +262,40 @@ const easing = (driven: Driven, steps: number) => {
   return { peak, last };
 };
 
-describe('a gate shut into a car at rest', () => {
-  // These two were thrown out of the far side of a gate no deeper than it is drawn solid.
-  it.each(['pickup', 'classic_4x4', 'saloon'])('eases %s out on its own side', (blueprint) => {
-    const { scene, pose, shut } = gateThrough(blueprint, 0.3);
+describe('a thing that appears through a car at rest', () => {
+  it.each<[Thing, string, number, number]>([
+    // These two were thrown out of the far side of a gate no deeper than it is drawn solid.
+    ['gate', 'pickup', 0, 0],
+    ['gate', 'classic_4x4', 0, 0],
+    ['gate', 'saloon', 0, 0],
+    ['gate', 'saloon', Math.PI / 6, 0],
+    // A box narrower than the car has ends within its reach.
+    ['door', 'saloon', 0, 0],
+    ['door', 'saloon', -Math.PI / 2, 1.2],
+    ['door', 'saloon', Math.PI, 0],
+    ['parked car', 'saloon', 0, 0],
+    ['parked car', 'saloon', Math.PI / 4, 0],
+    ['parked car', 'saloon', Math.PI / 2, 0],
+  ])('%s: eases %s turned %f out on its own side, then is its true size', (thing, blueprint, yaw, z) => {
+    const { scene, pose, shut } = through(thing, { blueprint, yaw, z });
     const driven = scene.drive(pose);
-    const rest = driven.run(seconds(2), { brake: 1 });
-    expect(furthest(driven, rest.pose, 'x')).toBeGreaterThan(FACE + 0.2);
+    driven.run(seconds(2), { brake: 1 });
     shut();
+    driven.step();
+    expect(standingIn(driven).length).toBeGreaterThan(0);
     const { peak, last } = easing(driven, seconds(4));
     expect(peak).toBeGreaterThan(0);
     expect(peak).toBeLessThanOrEqual(0.5);
-    expect(furthest(driven, last.pose, 'x')).toBeLessThan(FACE + 0.02);
+    // A car may stand past a narrow or uneven thing's face beside it, but its middle never gets to the other side.
+    expect(thing === 'gate' ? furthest(driven, last.pose, 'x') - 0.02 : last.pose.position.x).toBeLessThan(FACE);
+    // Nothing of the car cuts it any more.
+    expect(standingIn(driven)).toEqual([]);
+    expect(offTrueSize(driven, scene)).toBeLessThan(1e-6);
     driven.port.release();
   });
 
   it('eases out a car that then starts, which drives away from it', () => {
-    const { scene, pose, shut } = gateThrough('saloon', 0.3);
+    const { scene, pose, shut } = through('gate');
     shut();
     const driven = scene.drive(pose);
     const { peak, last } = easing(driven, seconds(4));
@@ -248,7 +314,7 @@ sweepGroup('a gate shut into every build', () => {
       if (model.wheels.length < 3) {
         continue;
       }
-      const { scene, pose, shut } = gateThrough(blueprint, 0.3);
+      const { scene, pose, shut } = through('gate', { blueprint });
       const driven = scene.drive(pose);
       driven.run(seconds(2), { brake: 1 });
       shut();
@@ -273,9 +339,9 @@ const trace = (driven: Driven, steps: number) =>
     return step;
   });
 
-/** A car saved while being eased out of a gate shut into it, and what it then did. */
-const savedAgainstGate = () => {
-  const { scene, pose, shut } = gateThrough('saloon', 0.3);
+/** A car saved while being eased out of a thing that appeared through it. */
+const savedAgainst = (thing: Thing) => {
+  const { scene, pose, shut } = through(thing);
   const driven = scene.drive(pose);
   driven.run(seconds(1));
   shut();
@@ -295,20 +361,21 @@ const savedAgainstGate = () => {
 };
 
 describe('a drive saved against an obstacle', () => {
-  it('goes on as the one never saved', () => {
-    const { driven, saved, restore } = savedAgainstGate();
-    const expected = trace(driven, seconds(2));
-    // It was still on its way out when saved.
-    expect(expected.at(-1)!.pose.position.x).toBeLessThan(expected[0]!.pose.position.x);
+  it.each<Thing>(['gate', 'parked car'])('goes on as the one never saved, out of a %s', (thing) => {
+    const { driven, saved, restore } = savedAgainst(thing);
+    // Saved on its way out, with the true size still to be given back.
+    expect(saved.port.obstacles.flatMap((obstacle) => obstacle.standingIn).length).toBeGreaterThan(0);
+    const expected = trace(driven, seconds(3));
+    expect(standingIn(driven)).toEqual([]);
     driven.port.release();
     const restored = restore();
     expect(restored.port.obstacleHandles()).toEqual(saved.port.obstacles.flatMap(({ colliders }) => colliders));
-    expect(trace(restored, seconds(2))).toEqual(expected);
+    expect(trace(restored, seconds(3))).toEqual(expected);
     restored.port.release();
   });
 
   it('takes in what changed between the load and the first step, through a save taken there', () => {
-    const { scene, driven, restore } = savedAgainstGate();
+    const { scene, driven, restore } = savedAgainst('gate');
     driven.port.release();
     const loaded = restore();
     for (const entity of [...scene.entities.near([FACE_BLOCK, 0, -20], [FACE_BLOCK + 1, FLOOR + 6, 20])]) {
@@ -324,22 +391,52 @@ describe('a drive saved against an obstacle', () => {
     again.port.release();
   });
 
-  it('is refused when an obstacle it names is not in the solver state', () => {
-    const { scene, driven, saved } = savedAgainstGate();
+  type Damage = (port: RapierPortState) => RapierPortState;
+  const obstacleNames = (port: RapierPortState, colliders: number[]): RapierPortState => ({
+    ...port,
+    obstacles: [{ ...port.obstacles[0]!, colliders }],
+  });
+
+  it.each<[string, Damage]>([
+    ['an obstacle that is not in the solver state', (port) => obstacleNames(port, [1_000_000 * Number.MIN_VALUE])],
+    [
+      'a collider twice',
+      (port) => obstacleNames(port, [port.obstacles[0]!.colliders[0]!, port.obstacles[0]!.colliders[0]!]),
+    ],
+    [
+      'one of the car’s colliders for an obstacle’s, and that one for the car’s',
+      (port) => ({
+        ...obstacleNames(port, [port.colliders[0]!]),
+        colliders: [port.obstacles[0]!.colliders[0]!, ...port.colliders.slice(1)],
+      }),
+    ],
+    ['the ground’s collider for an obstacle’s', (port) => obstacleNames(port, [port.terrain.voxels])],
+  ])('is refused when it names %s', (_, damage) => {
+    const { scene, driven, saved } = savedAgainst('gate');
     driven.port.release();
     const restored = driveCar(scene.car, flat(), { registry, obstacles: scene.obstacles });
-    const [first, ...others] = saved.port.obstacles;
-    expect(() =>
-      restored.port.restore({
-        ...saved.port,
-        obstacles: [{ ...first!, colliders: [1_000_000 * Number.MIN_VALUE] }, ...others],
-      }),
-    ).toThrow('does not hold what the save names');
+    expect(() => restored.port.restore(damage(saved.port))).toThrow('does not hold what the save names');
     restored.port.release();
   });
 });
 
 describe('the obstacles of a long street', () => {
+  it('hold a parked car only once the moving one can come to it, in time to stop at it', () => {
+    const scene = obstacleScene(registry);
+    // Within the terrain window, further off than the car gets in one step.
+    sideOn(scene).leave(0);
+    const driven = scene.drive(facing(scene, 0, 8));
+    driven.step();
+    expect(driven.port.obstacleCounts()!.obstacles).toBe(0);
+    throwAt(driven, { x: 30, y: 0, z: 0 });
+    const { depth, last } = past(driven, seconds(2));
+    expect(driven.port.obstacleCounts()!.obstacles).toBe(1);
+    expect(depth).toBeGreaterThan(-0.1);
+    expect(depth).toBeLessThan(1);
+    expect(last.velocity.x).toBeLessThan(1);
+    driven.port.release();
+  });
+
   it('are only those round the car, found again only when its window or the world changes', () => {
     const scene = obstacleScene(registry);
     const total = 100;

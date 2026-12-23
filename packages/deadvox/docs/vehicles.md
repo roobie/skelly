@@ -492,18 +492,26 @@ The game's port solves a moving car as one body over the ground around it, among
 - **A piece is as solid to a car as to a body on foot.** A shut door fills its cells rather than the thin panel drawn,
   and an open one is its leaf. A build at rest has the shapes the moving car has, one envelope a part, at its resting
   pose.
-- **A box that shuts through the car is deepened away from it.** The solver pushes a shape out of a solid by the shortest
-  way, and through half a metre or less that is often out of the far side and can throw a car metres. Deepening keeps the
-  face the car meets where it is. The colliders stay deep until the thing changes or leaves the window
-  (`packages/deadvox/src/vehicleMotion/obstacleColliders.ts`, `DEEP`).
+- **A thing that appears through the car has one way out while the car is in it.** The solver pushes a shape out of a
+  solid by the shortest way, which out of a thin or narrow one is often through its far side or past an end, and throws
+  the car. So each shape the car cuts is drawn out behind one face and to every side of it, far enough that the car can
+  only leave by that face: the one, on the car's side of the thing, that the car lies least deep behind. What it shows
+  that face stays where it was, and a box or a parked build is treated alike. Once nothing of the car cuts the true
+  shape, the collider takes it back, so no unseen wall is left, and the swap never makes a new overlap. A save names the
+  colliders still drawn out; their shapes are in the solver's state, so a drive restored on its way out goes on as the
+  one never saved (`packages/deadvox/src/vehicleMotion/obstacleColliders.ts`, `drawnOut`).
 - **Wheels stand on ground and builds, not on fixtures.** The suspension casts see builds at rest but pass through
   furniture, doors and windows, so a car is stopped by a barricade rather than lifted onto it
   (`packages/deadvox/src/vehicleMotion/collisionGroups.ts`).
-- **Only the window round the car holds colliders**, the one the ground uses, so their number does not grow with the
-  distance driven. A save keeps each obstacle's colliders in the solver's state and names them in the order of their
-  keys, so a drive restored while it touches something goes on as the one never saved.
-- **Parked builds dominate a moving car's save.** The solver's state holds every hull whole, and a build at rest has one
-  a part, so a save taken among many parked builds is far larger than one on open ground.
+- **Only a window round the car holds colliders**, so their number does not grow with the distance driven. A save keeps
+  each obstacle's colliders in the solver's state and names them in the order of their keys, so a drive restored while it
+  touches something goes on as the one never saved. A save that names a collider twice, or gives the car's body other
+  colliders than it has, is refused, since it would go wrong only later.
+- **Parked builds are held closer than the ground and furniture.** The solver's state holds every hull whole, and a build
+  at rest has one a part, so parked builds dominate the save of a car among them. They are wanted only round the terrain
+  tile holding the car, as far past it as the car reaches from its body's origin and then one step at the solver's speed
+  limit: the window is asked before each step, so none the car could meet is missing. Furniture is a few boxes a piece
+  and keeps the ground's window (`packages/deadvox/src/vehicleMotion/rapierPort.ts`, `obstacleWindow`).
 
 - **Two solver units.** The solver scales by one length unit both how hard it pushes a car out of what it overlaps and
   how fast any body may move. A unit small enough to ease a car gently out of a wall caps speed below the fastest
