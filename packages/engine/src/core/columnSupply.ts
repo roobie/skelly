@@ -236,9 +236,10 @@ class SupplyProjection {
   constructor(owner: SupplyOwner, source: ColumnSource) {
     this.owner = owner;
     this.source = source;
+    // The copy first: taking it brings power to now, which may move the live owner's work.
+    this.view = owner.inventory.project();
     this.baseline = ownerState(owner.inventory);
     this.consumedBaseline = JSON.stringify([...owner.consumed].sort());
-    this.view = owner.inventory.project();
   }
 
   get revision(): number {

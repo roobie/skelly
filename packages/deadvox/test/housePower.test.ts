@@ -429,12 +429,13 @@ describe('house supply and player controls', () => {
     expect(restored.powered().every(Boolean)).toBe(true);
   });
 
-  it('neither drains nor supplies when the day length changes across a save, and settles the open tick at its own pace', async () => {
+  it('neither drains nor supplies when the day length changes across a save, and settles the open tick before it saves', async () => {
     const pace = 3;
     const f = fixture();
     f.loadCharger();
-    // Between two power ticks, so the save holds an interval the network has not settled.
+    // Between two power ticks, so the save has an open interval to settle, at the pace it was played at.
     f.session.frame(0.13);
+    const { atGameMilliseconds: ticked } = f.session.power!.network.snapshot();
     const saved = f.snapshot();
     const decoded = await decodeSave(await encodeFixture(saved), { version: formatVersion, contentLookup });
     const restored = fixture(0, decoded.snapshot, { pace });
@@ -445,7 +446,8 @@ describe('house supply and player controls', () => {
     network.advance(boundary);
     const settled = network.snapshot();
     expect(settled).toEqual(f.session.power!.network.snapshot());
-    expect(settled.atGameMilliseconds).toBeGreaterThan(saved.world.power!.atGameMilliseconds);
+    expect(saved.world.power!.atGameMilliseconds).toBeGreaterThan(ticked);
+    expect(settled.atGameMilliseconds).toBe(saved.world.power!.atGameMilliseconds);
     const simSpan = 3;
     network.advance(simTimestamp(boundary + simSpan));
     const later = network.snapshot();

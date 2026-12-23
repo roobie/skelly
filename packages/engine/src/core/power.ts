@@ -475,6 +475,11 @@ export class PowerNetwork {
     return this.run(this.atGameMilliseconds);
   }
 
+  /** `advance`, but nothing at all where no time would pass, so it is safe while the wiring is being changed. */
+  catchUp(to: SimTimestamp): readonly PowerTransition[] {
+    return gameMillisecondsAt(this.clock, to) > this.atGameMilliseconds ? this.advance(to) : [];
+  }
+
   advance(to: SimTimestamp): readonly PowerTransition[] {
     const target = gameMillisecondsAt(this.clock, to);
     if (!Number.isSafeInteger(target) || target < this.atGameMilliseconds) {

@@ -679,6 +679,11 @@ export class Inventory {
   /** The command's absolute food-calendar milliseconds; the game sets it. Undefined leaves aging to lazy projection. */
   foodClock: () => number | undefined = () => undefined;
   /**
+   * Brings power to now, so that a place's rate is the one in force and no later change to it is dated before food
+   * settled here; does nothing once power stands there. The game binds it to its power.
+   */
+  settlePower: () => void = () => undefined;
+  /**
    * Exposure rate, in parts of `FOOD_EXPOSURE_DENOMINATOR`, for food in the tree rooted at a location; the whole
    * denominator is ambient. Every descendant shares its root's rate, so a bag inside a cold pocket is not a second
    * environment. A save settles only what furniture holds at this rate, so no other root may age at another one.
@@ -717,11 +722,12 @@ export class Inventory {
 
   /** Planning gets independent owners and allocators, including vehicle-owned item trees. */
   project(): Inventory {
+    // Before the copy: catching power up can settle the food being copied.
+    const foodAt = this.foodTime();
     const projected = Inventory.restoreState(this.registry, this.snapshotState(), undefined, {
       character: this.character,
       vehicles: this.vehicles.snapshotState(),
     });
-    const foodAt = this.foodClock();
     projected.foodClock = () => foodAt;
     projected.foodRate = this.foodRate;
     projected.faceEnvironment = this.faceEnvironment;
@@ -734,6 +740,7 @@ export class Inventory {
    * a slice of valid owners may hold one end of a cross-owner reference.
    */
   projectAt(blocks: readonly Readonly<Vec3>[]): Inventory {
+    const foodAt = this.foodTime();
     const projected = new Inventory(
       this.registry,
       new ItemFactory(this.factory.next),
@@ -761,7 +768,6 @@ export class Inventory {
         });
       }
     }
-    const foodAt = this.foodClock();
     projected.foodClock = () => foodAt;
     projected.foodRate = this.foodRate;
     projected.faceEnvironment = this.faceEnvironment;
@@ -1770,7 +1776,7 @@ export class Inventory {
     if (!pile) {
       return [];
     }
-    const buried = pile.items.map((placed) => snapshotPlaced(placed, this.foodClock()));
+    const buried = pile.items.map((placed) => snapshotPlaced(placed, this.foodTime()));
     for (const placed of [...pile.items]) {
       this.remove({ kind: 'pile', pile, placed });
     }
@@ -1854,9 +1860,21 @@ export class Inventory {
     return root ? this.foodRate(root, food) : FOOD_EXPOSURE_DENOMINATOR;
   }
 
+  /**
+   * The command's food time, with power brought to it. Every read of the clock for ageing comes through here, so no
+   * command can plan, stack or settle food on a rate that power has already left behind.
+   */
+  private foodTime(): number | undefined {
+    const at = this.foodClock();
+    if (at !== undefined) {
+      this.settlePower();
+    }
+    return at;
+  }
+
   /** Food's exposure at the command time where it now is, without settling it; a pure query. */
   currentFood(item: Item): FoodExposure | undefined {
-    const at = this.foodClock();
+    const at = this.foodTime();
     if (!item.foodExposure || at === undefined) {
       return item.foodExposure && { ...item.foodExposure };
     }
@@ -1865,7 +1883,7 @@ export class Inventory {
   }
 
   private readonly sameFood = (a: Item, b: Item): boolean =>
-    this.foodClock() === undefined
+    this.foodTime() === undefined
       ? equalFoodExposure(a, b)
       : sameFoodExposure(this.currentFood(a), this.currentFood(b));
 
@@ -1874,7 +1892,7 @@ export class Inventory {
    * only later aging. `from` is where the subtree is, or undefined while it is in no place.
    */
   private settleFood(item: Item, from: Location | undefined): void {
-    const at = this.foodClock();
+    const at = this.foodTime();
     if (at === undefined) {
       return;
     }

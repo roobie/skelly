@@ -1158,6 +1158,11 @@ export class SitePower {
     this.network.advance(at);
   }
 
+  /** `advance` where time has passed since the network stood, and otherwise nothing; see `power.ts`, `catchUp`. */
+  catchUp(at: SimTimestamp): void {
+    this.network.catchUp(at);
+  }
+
   /** Binds the running craft job, which says which machine asks for power. */
   bindMachineJob(job: MachineWork['job']): void {
     this.machines.job = job;

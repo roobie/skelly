@@ -37,6 +37,12 @@ boundary sum to the same exposure. See `packages/engine/src/core/inventory.ts`, 
 Each ownership change settles the leaving subtree under its old environment first,
 so only later aging changes; `INTERACTIONS.md`, "Ownership", owns that boundary.
 
+A place's rate can change between power's ticks, so every read of food time first brings
+power to now. No command can then stack or settle food on a rate that power has already
+left, which would date a later change of rate before the food's own settlement. Power
+splits a span without changing its result, so reading early changes nothing. See
+`packages/engine/src/core/inventory.ts`, `Inventory.settlePower`.
+
 ## Queries and saves
 
 Queries project exposure at the rate of the food's place without mutating owners, so
@@ -48,8 +54,9 @@ See `packages/engine/src/core/inventory.ts`, `Inventory.currentFood`,
 
 Snapshots settle the entire inventory forest at one absolute calendar boundary, each
 item at the rate of its place, so restoring needs neither a service journal nor inferred
-history. They settle the copy, not the live owner, because capturing must not change live
-state; see `packages/engine/src/core/items.ts`, `snapshotItem`. The clock origin
+history. They settle the copy, not the live owner, because neither looking at food nor
+capturing it may change what a later command finds; bringing power to now does only early
+what its next tick would do. See `packages/engine/src/core/items.ts`, `snapshotItem`. The clock origin
 belongs at the conversion boundary, not in elapsed-time integration. Closing the
 application adds no simulated time. Missing or corrupt history is refused rather
 than repaired; see `packages/engine/src/core/saveState.ts`, `snapshotSession`, `packages/engine/src/core/saveFormat.ts`,

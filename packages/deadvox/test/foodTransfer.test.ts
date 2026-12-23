@@ -133,6 +133,37 @@ describe('food exposure across ownership changes', () => {
     expect(inventory.pileAt(COLD)!.items.map(({ item }) => item.count)).toEqual([1, 1]);
   });
 
+  it('has power brought to now before it reads the rate a place ages food at', () => {
+    const { inventory, clock, put } = world();
+    let poweredUntil = 0;
+    let reads = 0;
+    inventory.settlePower = () => {
+      poweredUntil = clock.now;
+    };
+    inventory.foodRate = () => {
+      expect(poweredUntil).toBe(clock.now);
+      reads += 1;
+      return AMBIENT_RATE;
+    };
+    const stack = put(fixtureFood.id, pile(COLD), 3);
+    const commands = [
+      () => inventory.move(stack, pile(COLD_2), 1),
+      () => inventory.plan(stack, pile(COLD_2)),
+      () => inventory.currentFood(stack),
+      () => put(fixtureFood.id, pile(COLD), 1, 0),
+      () => {
+        const planned = inventory.project();
+        planned.currentFood(planned.itemByUid(stack.uid)!);
+      },
+    ];
+    for (const command of commands) {
+      clock.now += 1000;
+      const before = reads;
+      command();
+      expect(reads).toBeGreaterThan(before);
+    }
+  });
+
   it('a queued merge revalidates at completion; a refused or cancelled move keeps ownership and aging', () => {
     const { inventory, clock, put, exposure } = world();
     const pouch = put('transfer_pouch', pile(COLD));

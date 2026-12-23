@@ -964,6 +964,7 @@ const createSessionPower = (
   inventory.entities.aroundPartsChange = (entity, change) => power.aroundChange(simTimestamp(sim.time), entity, change);
   inventory.machineRefusal = (entity) => power.machineRefusal(entity);
   inventory.settleMachines = () => power.advance(simTimestamp(sim.time));
+  inventory.settlePower = () => power.catchUp(simTimestamp(sim.time));
   inventory.machinesSettledAt = () => power.network.time;
   power.bindMachineJob(() => {
     const { job } = sim.actions;
@@ -4701,7 +4702,7 @@ export const createSession = (options: SessionOptions) => {
     /** Isolated plain-data copy of everything a save keeps. */
     snapshot: ({ worldId, characterId }: SessionSnapshotIds): Readonly<SaveSnapshot> => {
       // Food in a cold place is saved at its rate, which is only known once power has reached the save's own time.
-      inventory.settleMachines();
+      inventory.settlePower();
       return snapshotSession({
         worldId,
         characterId,
