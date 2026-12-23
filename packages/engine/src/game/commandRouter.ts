@@ -1405,6 +1405,7 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
       vehicleWork: (work, vehicleId, target, itemUid) => session.beginVehicleWork(work, vehicleId, target, itemUid),
       operateVehiclePart: session.operateVehiclePart,
       enterSeat: (vehicleId, fittingId) => session.seat.enter(vehicleId, fittingId),
+      moveSeat: (vehicleId, from, to) => session.seat.move(vehicleId, from, to),
       fitAttachment: (firearmUid, slotId, attachmentUid) =>
         session.firearmAttachments.fit(firearmUid, slotId, attachmentUid),
       removeAttachment: (firearmUid, slotId) => session.firearmAttachments.remove(firearmUid, slotId),

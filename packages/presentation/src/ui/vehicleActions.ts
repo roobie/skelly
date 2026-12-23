@@ -22,7 +22,7 @@ export const tankPourMenu = (pours: () => readonly TankPourAction[]) => {
 };
 export type TankPourMenu = ReturnType<typeof tankPourMenu>;
 
-/** The held actions besides inspecting: a driver's seat that admits offers getting in, a fuel tank its pours. */
+/** The held actions besides inspecting: a seat that admits offers getting in, a fuel tank its pours. */
 export const vehicleHeldEntries = (
   admission: SeatAdmission['kind'] | undefined,
   label: string,

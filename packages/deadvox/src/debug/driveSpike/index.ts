@@ -376,6 +376,8 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       rest.keep(keptAt);
     }
     carry(spike, car);
+    // The car was put down, not driven here.
+    hooks.seat.forgetTravel();
     trail.clear();
     controls.reset();
     camera.snap();
@@ -556,8 +558,8 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
   };
 
   /**
-   * Gets the player out beside the car, which stays held where it stopped; refused while the door by the seat is shut
-   * and where there is no room to.
+   * Gets the player out beside the car, which stays held where it stopped; refused while the car moves, while the door
+   * by the seat is shut and where there is no room to.
    */
   const leave = (): void => {
     const outcome = hooks.seat.leave();

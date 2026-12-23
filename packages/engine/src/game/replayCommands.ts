@@ -61,6 +61,7 @@ export type ReplayActionPayload =
     } & VehicleWorkPlacement)
   | { kind: 'vehicle.part'; vehicleId: number; fittingId: string }
   | { kind: 'vehicle.seat'; vehicleId: number; fittingId: string }
+  | { kind: 'vehicle.move'; vehicleId: number; from: string; to: string }
   | { kind: 'consumable.load'; deviceUid: number; consumableUid: number }
   | { kind: 'consumable.unload'; deviceUid: number; target: TargetState }
   | { kind: 'craft.start'; recipeId: string; preference?: CraftPreference; sources?: CraftSources }
@@ -147,6 +148,7 @@ const PAYLOAD_KINDS = [
   'vehicle.work',
   'vehicle.part',
   'vehicle.seat',
+  'vehicle.move',
   'consumable.load',
   'consumable.unload',
   'craft.start',
@@ -299,6 +301,11 @@ const isVehiclePartPayload = (payload: Record<string, unknown>): boolean =>
   typeof payload.fittingId === 'string' &&
   payload.fittingId !== '' &&
   Object.keys(payload).length === 3;
+
+const isVehicleMovePayload = (payload: Record<string, unknown>): boolean =>
+  isUid(payload.vehicleId) &&
+  [payload.from, payload.to].every((seat) => typeof seat === 'string' && seat !== '') &&
+  Object.keys(payload).length === 4;
 
 /** An hour of the day, or null to sleep until rested. */
 const isWakeGameHour = (value: unknown): boolean =>
@@ -569,6 +576,8 @@ export const isReplayActionPayload = (value: unknown): value is ReplayActionPayl
     case 'vehicle.part':
     case 'vehicle.seat':
       return isVehiclePartPayload(payload);
+    case 'vehicle.move':
+      return isVehicleMovePayload(payload);
     case 'consumable.load':
       return isUid(payload.deviceUid) && isUid(payload.consumableUid);
     case 'consumable.unload':
@@ -639,6 +648,8 @@ export interface ReplayCommandOwners {
   operateVehiclePart: (vehicleId: number, fittingId: string) => string | undefined;
   /** Seats the player in a vehicle seat from outside, through the door by it. */
   enterSeat: (vehicleId: number, fittingId: string) => string | undefined;
+  /** Moves the seated player to another seat of the same vehicle. */
+  moveSeat: (vehicleId: number, from: string, to: string) => string | undefined;
   /** Puts a consumable into a device from the device's consumable slot on its item card. */
   loadConsumable: (deviceUid: number, consumableUid: number) => string | undefined;
   /** Takes a device's consumable out of its item-card slot to the chosen place. */
@@ -826,6 +837,8 @@ export const applyReplayActionPayload = (
       return owners.operateVehiclePart(payload.vehicleId, payload.fittingId);
     case 'vehicle.seat':
       return owners.enterSeat(payload.vehicleId, payload.fittingId);
+    case 'vehicle.move':
+      return owners.moveSeat(payload.vehicleId, payload.from, payload.to);
     case 'consumable.load':
       return owners.loadConsumable(payload.deviceUid, payload.consumableUid);
     case 'consumable.unload':
