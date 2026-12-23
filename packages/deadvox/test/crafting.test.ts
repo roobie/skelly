@@ -6,6 +6,7 @@ import { SKILL_LEVEL_LEGENDARY } from '@skelly/engine/internal/core/skillLevels.
 import { gameMinutes, simSeconds } from '@skelly/engine/internal/core/time.ts';
 import { Inventory, indexCraftReach, planCraft, requirementStatus } from '@skelly/engine/inventory';
 import { bindReach, Character, practiceForNextLevel, type ReachSnapshot } from '@skelly/engine/sim';
+import type { Vec3 } from '@skelly/engine/world';
 import { getDotPath, safeParse } from 'valibot';
 import { describe, expect, it } from 'vitest';
 import { baseRegistry, baseRegistryWith } from './baseRegistry.ts';
@@ -545,13 +546,19 @@ describe('pure craft planner', () => {
         }),
       ).toBe(true);
     });
-    let stationZ = 0;
-    for (const station of [...registry.furniture.values()].filter((def) => def.workstation)) {
-      stationZ -= station.size[2];
+    // Stations stand on different sides of the player, so that each is in reach whatever its depth.
+    const stations = [...registry.furniture.values()].filter((def) => def.workstation);
+    stations.forEach(({ id, size: [width, , depth] }, station) => {
+      const sides: Vec3[] = [
+        [0, 0, -depth],
+        [0, 0, 1],
+        [-width, 0, 0],
+        [1, 0, 0],
+      ];
       expect(
-        inventory.entities.add({ type: station.id, pos: [0, 0, stationZ], size: station.size, facing: 'n' }),
+        inventory.entities.add({ type: id, pos: sides[station]!, size: registry.furniture.get(id)!.size, facing: 'n' }),
       ).toBeDefined();
-    }
+    });
     const snapshot = bindReach({
       chestHeightMetres: FIXTURE_CHEST_METRES,
       inventory,

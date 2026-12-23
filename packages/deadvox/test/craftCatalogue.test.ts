@@ -351,6 +351,8 @@ describe('craft catalogue', () => {
     };
     try {
       controller.update(true);
+      // Other known recipes may sort first and take the review.
+      root.querySelector<HTMLButtonElement>(`[data-craft-result="${MILL}"]`)!.click();
       expect(startRefused()).toBe(false);
       power(false);
       expect(startRefused()).toBe(true);
