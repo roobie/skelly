@@ -675,6 +675,9 @@ export class Simulation {
       return false;
     }
     if (compression.active) {
+      // The job stops without another tick, and what served it is credited only while it still counts as running.
+      // The interruption's moment is now: it is stamped on emission, and the scheduler halts before its next step.
+      this.actions.settleRunning();
       compression.interrupt(reason);
     } else {
       compression.snap();

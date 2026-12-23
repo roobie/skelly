@@ -951,6 +951,11 @@ export class LongActions {
       this.settlePower(this.current);
     }
   }
+  settleRunning(): void {
+    if (this.current) {
+      this.settlePower(this.current);
+    }
+  }
   interruptExposure(reason: string): void {
     const job = this.current;
     if (job && !job.stopped) {

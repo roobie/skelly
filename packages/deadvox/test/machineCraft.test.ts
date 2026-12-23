@@ -1,3 +1,4 @@
+import { simSeconds } from '@skelly/engine/internal/core/time.ts';
 import { decodeSave } from '@skelly/engine/save';
 import { runningCraftPresentation } from '@skelly/presentation/internal/ui/craftReadout.ts';
 import { contentLookup as lookupSaveContent } from '@skelly/presentation/ui';
@@ -170,6 +171,26 @@ describe('a job on a powered workstation', () => {
     }
     run(restored, 3600);
     expect(planks(restored)).toBe(true);
+  });
+
+  it('credits an interrupted job with the power served up to the interruption, as a stop does', () => {
+    const broken = (interrupt: (f: Session) => void) => {
+      const f = started();
+      // Frames that end between the power system's ticks.
+      for (let frame = 0; frame < 7; frame += 1) {
+        f.session.sim.frame(simSeconds(0.13));
+      }
+      interrupt(f);
+      expect(stopped(f)).toBe(true);
+      return elapsed(f);
+    };
+    const stop = broken((f) => f.session.sim.actions.stop());
+    const hurt = broken((f) => {
+      f.session.sim.hurt(1, 'test');
+      f.session.sim.frame(simSeconds(0));
+    });
+    expect(stop).toBeGreaterThan(0);
+    expect(hurt).toBeCloseTo(stop, 6);
   });
 
   it('gets the same progress from a generator running dry inside a long step as inside short ones', () => {
