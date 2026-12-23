@@ -9,7 +9,6 @@ import {
   type PieceWorkProjection,
 } from '@skelly/engine/inventory';
 import type { Session } from '@skelly/engine/session';
-import { type ClockSettings, simSeconds, simToGameSeconds } from '@skelly/engine/sim';
 import { coreMessage, fillText } from '@skelly/engine/text';
 import {
   copyVehicleWorkPlacement,
@@ -35,8 +34,6 @@ type Placement = ReadonlyView<VehicleWorkPlacement & { id: string }>;
  */
 export interface VehicleSiteSource {
   readonly registry: Registry;
-  /** Vehicle work and pours show the game time they take. */
-  readonly clock: ClockSettings;
   readonly vehicle: (vehicleId: number) => VehicleView | undefined;
   readonly partName: (itemUid: number) => string;
   /** The loose parts in reach that go on a mount. */
@@ -62,13 +59,12 @@ export interface VehicleSiteSource {
 }
 
 type SiteSession = Pick<Session, 'inventory' | 'reach'> & {
-  clock: ClockSettings;
   crafting: Pick<Session['crafting'], 'previewPartService' | 'previewVehicleWork' | 'options'>;
 };
 
 /** The questions of `VehicleSiteSource` as a live session answers them. */
 export const vehicleSiteSource = (
-  { inventory, reach, clock, crafting }: SiteSession,
+  { inventory, reach, crafting }: SiteSession,
   {
     blockSize,
     pours,
@@ -96,7 +92,6 @@ export const vehicleSiteSource = (
   };
   return {
     registry,
-    clock,
     vehicle: (vehicleId) => inventory.vehicles.get(vehicleId),
     partName: (itemUid) => inventory.name(inventory.itemByUid(itemUid)!),
     spares: (mount) =>
@@ -221,22 +216,18 @@ const heldServices = ({ source, vehicleId }: Context): SiteService[] => {
   ];
 };
 
-const pourServices = ({ source }: Context, tankUid: number): SiteService[] => {
-  const text = craftingText(source.registry);
-  return source.pours(tankUid).map(({ direction, label, durationSimSeconds, payload, refusal }) => ({
+const pourServices = ({ source }: Context, tankUid: number): SiteService[] =>
+  source.pours(tankUid).map(({ direction, label, span, payload, refusal }) => ({
     row: plainRow({
       id: `pour:${direction}:${payload.sourceUid}:${payload.receiverUid}`,
       itemName: label,
       kind: 'pour',
       commit: label,
       reason: refusal,
-      ...(refusal === undefined
-        ? { length: craftTime(simToGameSeconds(source.clock, simSeconds(durationSimSeconds)), text) }
-        : {}),
+      ...(span === undefined ? {} : { length: span }),
     }),
     start: payload,
   }));
-};
 
 type Fitting = VehicleView['fittings'][number];
 /** The part a site holds, as the site shows it. */

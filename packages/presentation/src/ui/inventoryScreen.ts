@@ -2422,10 +2422,10 @@ export class InventoryScreen {
   }
 
   private pourOptions(tank: Item): PourOptionViewModel[] {
-    const text = this.text();
-    return (this.hooks.tankPours?.(tank) ?? []).map(({ label, payload, refusal, durationSimSeconds }) =>
+    const { length } = craftingText(this.inv.registry);
+    return (this.hooks.tankPours?.(tank) ?? []).map(({ label, payload, refusal, span }) =>
       refusal === undefined
-        ? { label, payload, span: secs(text, durationSimSeconds) }
+        ? { label, payload, span: fillText(length, { span: span! }) }
         : { label, payload, reason: refusal.toLowerCase() },
     );
   }

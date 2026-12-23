@@ -1,7 +1,6 @@
 import type { Inventory, Item } from '@skelly/engine/inventory';
 import type { TankPourAction } from '@skelly/presentation/internal/ui/tankPours.ts';
 import { vehicleSiteSource, vehicleSites } from '@skelly/presentation/internal/ui/vehicleSites.ts';
-import { BASE_CLOCK } from './dayPhaseFixture.ts';
 import { scale } from './snapshotTestSupport.ts';
 
 type Source = Parameters<typeof vehicleSiteSource>[0];
@@ -28,7 +27,7 @@ export const listedVehicle = (
   } = {},
 ) => {
   const producer = vehicleSites(
-    vehicleSiteSource({ inventory, reach, clock: BASE_CLOCK, crafting }, { blockSize: scale.blockSize, pours }),
+    vehicleSiteSource({ inventory, reach, crafting }, { blockSize: scale.blockSize, pours }),
   );
   const target = { kind: 'vehicle' as const, id: vehicleId };
   return { name: producer.name(target), sites: producer.sites(target) };

@@ -1085,6 +1085,7 @@ const startPlayWith = (
   };
   const tankPourSource = (): TankPourSource => ({
     inventory,
+    clock: sim.clock,
     pourRefusal: (sourceUid, receiverUid) => survival.pourRefusal(sourceUid, receiverUid),
   });
   const aimedTankPours = ({
@@ -1835,7 +1836,7 @@ const startPlayWith = (
       housingSites(session),
       vehicleSites(
         vehicleSiteSource(
-          { inventory, reach: session.reach, clock: sim.clock, crafting: session.crafting },
+          { inventory, reach: session.reach, crafting: session.crafting },
           { blockSize: s, pours: (tank) => tankPourActions(tankPourSource(), tank) },
         ),
       ),

@@ -83,8 +83,11 @@ const stage = (absent: string[] = [], blueprint = 'hatchback') => {
 };
 
 /** The pours as the hold menu and an item's details ask for them, as well as a tank's site. */
-const poursFor = ({ inventory, session }: Runtime, tank: Item) =>
-  tankPourActions({ inventory, pourRefusal: (from, to) => session.survival.pourRefusal(from, to) }, tank);
+const poursFor = ({ inventory, session, sim }: Runtime, tank: Item) =>
+  tankPourActions(
+    { inventory, clock: sim.clock, pourRefusal: (from, to) => session.survival.pourRefusal(from, to) },
+    tank,
+  );
 const listed = (runtime: Runtime, id: number) =>
   listedVehicle(runtime.inventory, id, {
     crafting: runtime.session.crafting,
@@ -206,7 +209,14 @@ describe("a vehicle's work sites", () => {
     expect(poursFor(runtime, fitted)).toEqual([]);
 
     expect(runtime.session.crafting.act(vehicleOf(runtime, id).work!.uid, 'apart')).toBeUndefined();
-    expect(tankSite().services.filter(({ start }) => start?.kind === 'liquid.pour')).not.toEqual([]);
+    // The site shows each pour's own time, as its details do; a refused pour has none.
+    const times = poursFor(runtime, fitted).map(({ span }) => span);
+    expect(times.filter(Boolean)).not.toEqual([]);
+    expect(
+      tankSite()
+        .services.filter(({ start }) => start?.kind === 'liquid.pour')
+        .map(({ row }) => row.length),
+    ).toEqual(times);
     expect(tankSite().kept).toBe(true);
   });
 });

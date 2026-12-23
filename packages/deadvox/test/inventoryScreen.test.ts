@@ -2093,13 +2093,16 @@ describe('inventory screen Lit rendering', () => {
       dispatch: (command: ReplayActionPayload) => sent.push(command),
       tankPours: (item: { uid: number }) => {
         asked.push(item.uid);
-        return [{ direction: 'pourIn' as const, label: 'Pour', durationSimSeconds: 1, payload, refusal: undefined }];
+        return [{ direction: 'pourIn' as const, label: 'Pour', span: 'a while', payload, refusal: undefined }];
       },
     });
     t.screen.showDetails(tank.uid);
     t.screen.update();
     expect(asked).toContain(tank.uid);
-    t.root.querySelector<HTMLButtonElement>('.inv-details button[data-tank-pour]')!.click();
+    const pour = t.root.querySelector<HTMLButtonElement>('.inv-details button[data-tank-pour]')!;
+    // The pour's own time, as its tank's site shows it, not one worked out again here.
+    expect(pour.textContent).toContain('a while');
+    pour.click();
     expect(sent).toContainEqual(payload);
   });
 
