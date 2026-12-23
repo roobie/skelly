@@ -250,7 +250,6 @@ describe('a car the drive holds, whose parts have changed', () => {
     await run(90);
     expect(runtime.inventory.vehicles.carried(id)?.moving).toBe(true);
     expect(strayOf(hullOf(drawn()!), IDENTITY_POSE) - stopped).toBeGreaterThan(1);
-
   });
 });
 
