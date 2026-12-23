@@ -117,6 +117,8 @@ interface VehicleBuild<Node> {
   readonly facing: Facing;
   readonly sites: VehiclePlacement[];
   readonly fittings: VehicleFitting<Node>[];
+  /** The one part job on this build, running or paused; a fit's spare is inside it, weighing and blocking nothing. */
+  readonly work?: Node;
 }
 /**
  * An occupied site: its part, and whether that part stands open. Open is the fitting's, not the item's, because it is
@@ -341,7 +343,11 @@ const assertSwings = (
 };
 
 /** A saved record holds what its form calls for, which the checks on a whole state then read. */
-const assertSavedForm = ({ blueprint, factory, sites, fittings }: SavedVehicle): void => {
+const assertSavedForm = ({ blueprint, factory, sites, fittings, work }: SavedVehicle): void => {
+  // A build holding a job is changed, so it is never one a load builds again.
+  if (work && !fittings) {
+    throw new Error('Invalid saved vehicle form');
+  }
   const whole =
     blueprint === undefined
       ? factory === undefined && sites !== undefined && fittings !== undefined
@@ -446,8 +452,43 @@ const sameFields = (live: Record<string, unknown>, kept: Record<string, unknown>
   );
 };
 
+/** Whether a job on the build is taking out the part at `fittingId`, which stays fitted until the job ends. */
+export const underRemoval = (vehicle: Pick<VehicleInstance, 'work'> | undefined, fittingId: string): boolean => {
+  const job = vehicle?.work?.work;
+  return (
+    job?.kind === 'partService' &&
+    job.operation === 'remove' &&
+    job.site.kind === 'vehicle' &&
+    job.site.target.id === fittingId
+  );
+};
+
+/**
+ * Whether the job a build holds is one it can hold: part work on a site it has, or on the add-on its placement names,
+ * for a part and time that site takes; a removal's part is still fitted there.
+ */
+export const holdsOwnJob = (registry: Registry, { sites, fittings, work }: VehicleBuild<ItemState>): boolean => {
+  const job = work?.work;
+  if (!(job?.kind === 'partService' && job.site.kind === 'vehicle')) {
+    return false;
+  }
+  const { target } = job.site;
+  const part = registry.items.get(job.part)?.vehicle;
+  const site = sites.find(({ id }) => id === target.id);
+  const service = site?.service ?? part?.service;
+  if (!(part && service && part.mount === service.mount && job.duration === service.timeGameMinutes)) {
+    return false;
+  }
+  if (site?.service ? !sameVehiclePlacement(site, target) : !part.addon) {
+    return false;
+  }
+  const fitted = fittings.find(({ id }) => id === target.id);
+  return job.operation === 'fit' || (fitted?.item.type === job.part && sameVehiclePlacement(fitted, target));
+};
+
 /** A plain copy of a build, its items settled to `foodAt` when given. */
 const copyBuild = (vehicle: VehicleInstance, foodAt?: number): VehicleBuild<ItemState> => ({
+  ...(vehicle.work && { work: snapshotItem(vehicle.work, foodAt) as ItemState }),
   ...(vehicle.blueprint === undefined ? {} : { blueprint: vehicle.blueprint }),
   placementKey: vehicle.placementKey,
   origin: [...vehicle.origin],
@@ -741,6 +782,17 @@ export class VehicleInstances {
     return id;
   }
 
+  /** Puts a part job's work item on build `id`, or takes it off. */
+  hostWork(id: number, work: Item | undefined): void {
+    const vehicle = this.store.get(id);
+    if (!vehicle) {
+      throw new Error(`Unknown vehicle ${id}`);
+    }
+    const { work: _held, ...build } = vehicle;
+    this.store.replace(id, { ...build, ...(work && { work }) });
+    this.changed(id);
+  }
+
   /** Replaces one validated build without disturbing other instance identities or projections. */
   replace(registry: Registry, id: number, vehicle: VehicleInstance): void {
     if (!this.store.get(id)) {
@@ -862,6 +914,10 @@ export class VehicleInstances {
    * vehicle. This holds for every build, whatever it started from. Its id is never reused, because the store's next
    * id only rises, and part state seeded from an assembly id (ADR 0011) must not pass to a later build. Its placement
    * key is kept, so registering the placement again does not rebuild it.
+   *
+   * A part job ends with its build. A caller that destroys a build outright must first put a held spare down where the
+   * build stood, since nothing else holds it (#2301); `Inventory.vehicleTransfer` refuses to take the last part out
+   * from under one.
    */
   end(id: number): void {
     const vehicle = this.store.get(id);
@@ -958,7 +1014,8 @@ export class VehicleInstances {
     if (kept && still && sameValue(vehicle, kept.build)) {
       return record;
     }
-    return { ...record, fittings: copyBuild(vehicle, foodAt).fittings };
+    const { fittings, work } = copyBuild(vehicle, foodAt);
+    return { ...record, fittings, ...(work && { work }) };
   }
 
   private carryState(id: number): CarryState {
@@ -975,7 +1032,7 @@ export class VehicleInstances {
     const carries = new Map<number, CarriedVehicle>();
     const drives = new Map<number, DrivenState>();
     const entries = state.instances.map(({ id, vehicle: saved }): [number, VehicleInstance] => {
-      const { pose, moving, driven, ...vehicle } = saved;
+      const { pose, moving, driven, work, ...vehicle } = saved;
       if (driven) {
         drives.set(id, copyDriven(driven));
       }
@@ -984,6 +1041,7 @@ export class VehicleInstances {
       }
       const build = {
         ...vehicle,
+        ...(work && { work: restoreItem(registry, work) }),
         origin: [...vehicle.origin] as Vec3,
         sites: vehicle.sites.map(copyVehiclePlacement),
         fittings: vehicle.fittings.map((fitting) => copyVehicleFitting(fitting, restoreItem(registry, fitting.item))),

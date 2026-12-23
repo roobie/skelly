@@ -21,6 +21,7 @@ import {
   fittingSpares,
   type PartServicePlan,
   type PartServiceRequest,
+  type PartServiceWork,
   planPartService,
   type ServiceSlot,
   type SpareWhere,
@@ -45,6 +46,18 @@ export const hasRepairTarget = (registry: Registry, reach: ReachSnapshot, recipe
   'item' in recipe.result &&
   reachableRepairTarget(reach, recipe.result.item, repairCeiling(registry, recipe)) !== undefined;
 
+const partServiceName = (registry: Registry, { operation, part, site }: PartServiceWork): string => {
+  const doing = coreLabel(registry, operation === 'fit' ? 'fittingPart' : 'removingPart', {
+    item: registry.items.get(part)!.name,
+  });
+  return site.kind === 'slot'
+    ? coreLabel(registry, 'servicingSlot', {
+        work: doing,
+        slot: housingBlueprint(registry, site.furniture)!.slots.find(({ id }) => id === site.slot)!.name,
+      })
+    : doing;
+};
+
 /** What a job makes or works on, as its Continue label and running caption name it. */
 export const jobName = (registry: Registry, work: NonNullable<Item['work']>): string => {
   switch (work.kind) {
@@ -59,12 +72,7 @@ export const jobName = (registry: Registry, work: NonNullable<Item['work']>): st
     case 'cellDisassembly':
       return registry.blocks[registry.blockIds.get(work.block)!]!.name;
     case 'partService':
-      return coreLabel(registry, 'servicingSlot', {
-        work: coreLabel(registry, work.operation === 'fit' ? 'fittingPart' : 'removingPart', {
-          item: registry.items.get(work.part)!.name,
-        }),
-        slot: housingBlueprint(registry, work.site.furniture)!.slots.find(({ id }) => id === work.site.slot)!.name,
-      });
+      return partServiceName(registry, work);
     default:
       throw new Error('Unknown work kind');
   }
@@ -642,11 +650,17 @@ export class CraftCommands {
       return coreMessage(registry, 'gone');
     }
     const at = this.inventory.locate(item);
-    const reachable =
-      at?.kind === 'pieceWork'
-        ? this.inventory.canReachEntity(at.entity)
-        : this.reach().entries.some((entry) => entry.item === item);
-    return reachable ? undefined : coreMessage(registry, 'outOfReach');
+    const reachable = (): boolean => {
+      switch (at?.kind) {
+        case 'pieceWork':
+          return this.inventory.canReachEntity(at.entity);
+        case 'vehicleWork':
+          return this.inventory.canReachVehicle(at.vehicleId);
+        default:
+          return this.reach().entries.some((entry) => entry.item === item);
+      }
+    };
+    return reachable() ? undefined : coreMessage(registry, 'outOfReach');
   }
   private disassemblyOption(item: Item, choices: RecoveryChoices): WorkOption[] {
     const { registry } = this.inventory;

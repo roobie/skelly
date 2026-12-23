@@ -3,6 +3,7 @@ import type { ItemDef } from './content.ts';
 import { coreMessage } from './coreText.ts';
 import type { Inventory } from './inventory.ts';
 import type { Item } from './items.ts';
+import { underRemoval } from './vehicleInstances.ts';
 
 /** How a part opens, as its content says (`vehicle.opening`). */
 export type VehicleOpening = NonNullable<NonNullable<ItemDef['vehicle']>['opening']>;
@@ -51,6 +52,9 @@ export const vehicleOpeningPlan = (inventory: Inventory, vehicleId: number, fitt
   }
   if (!inventory.canReachVehicle(vehicleId)) {
     return { ok: false, reason: coreMessage(inventory.registry, 'tooFar') };
+  }
+  if (underRemoval(inventory.vehicles.get(vehicleId), fittingId)) {
+    return { ok: false, reason: coreMessage(inventory.registry, 'inWork') };
   }
   const { verbs, handlingSimSeconds, openSound, closeSound } = fitted.opening;
   return {
