@@ -3081,6 +3081,10 @@
       "output": "packages/mods/skelly.electric-power/electric-power-sounds.json"
     },
     {
+      "source": "packages/mods/skelly.electric-power/fence.content.ts",
+      "output": "packages/mods/skelly.electric-power/fence.json"
+    },
+    {
       "source": "packages/mods/skelly.electric-power/models-electric-power.content.ts",
       "output": "packages/mods/skelly.electric-power/models-electric-power.json"
     },
