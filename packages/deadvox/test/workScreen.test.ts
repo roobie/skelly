@@ -156,3 +156,40 @@ describe('a Work on review of sites with and without work', () => {
     expect(screen.dispatch).not.toHaveBeenCalled();
   });
 });
+
+describe('a Work on review of another model', () => {
+  it('redraws for a vehicle that has the number of the piece it was reviewing', () => {
+    const root = document.createElement('section');
+    document.body.append(root);
+    // One reach throughout, so only the target can ask for the redraw.
+    const reach = {};
+    const session = {
+      inventory: { registry },
+      character: { knownRecipes: new Set<string>(), skills: {} },
+      reach: () => reach,
+      crafting: { startReason: () => undefined },
+    } as unknown as Session;
+    const controller = mountCraftPanel(root, session, {
+      dispatch: vi.fn(() => undefined),
+      notice: vi.fn(),
+      sites: {
+        serves: () => true,
+        name: ({ kind }) => kind,
+        sites: () => [readOnly],
+        drawState: () => 0,
+      },
+      details: vi.fn(),
+      pickSpot: vi.fn(),
+    });
+    closers.push(() => {
+      controller.update(false);
+      root.remove();
+    });
+    const piece = { kind: 'piece', id: 900, piece: {} } as unknown as WorkTarget;
+    controller.update(true, { target: piece, operation: 'take_apart' });
+    const reviewed = root.textContent;
+    controller.update(true, { target, operation: 'take_apart' });
+
+    expect(root.textContent).not.toBe(reviewed);
+  });
+});
