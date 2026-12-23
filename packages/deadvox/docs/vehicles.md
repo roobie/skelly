@@ -454,8 +454,9 @@ obstacles to it: a car passes through them. Only a debug start reaches it
   how fast any body may move. A unit small enough to ease a car gently out of a wall caps speed below the fastest
   builds, and one large enough for them shoves an overlapped car. The two never matter at once, so the port picks the
   unit before every step from the body's speed (`packages/deadvox/src/vehicleMotion/rapierPort.ts`, `SOLVER_UNITS`).
-  The units also differ in how they settle contacts at speed, so the game's handling is not the drive spike's to the
-  step.
+  On open flat ground the game handles as the drive spike does. It parts from the spike where a body meets the ground:
+  the smaller unit settles a contact a little differently, and the port's envelopes and the spike's boxes do not touch
+  the same edges.
 - **Each piece of ground has one mesh for its slopes.** A save holds the solver's state, every collider in it whole. A
   solid hull for each slope triangle made up nearly all of a moving car's save and stalled the game at each autosave
   (`packages/deadvox/src/vehicleMotion/terrainSurfaces.ts`, `pieceColliders`). The mesh is the slope's surface with
