@@ -10,6 +10,7 @@ export type {
   SkyRouteAttachment,
   WorldCounts,
 } from './presentation/debugInterface.ts';
+export type { CarContext } from './presentation/driverConsumer.ts';
 export {
   replayFile,
   type SnapshotMeasurement,

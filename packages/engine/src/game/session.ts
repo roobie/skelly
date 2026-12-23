@@ -4455,6 +4455,10 @@ export const createSession = (options: SessionOptions) => {
       get occupied() {
         return playerSeat.occupied;
       },
+      /** Where the occupied seat is in its build's frame; undefined on foot. */
+      get place() {
+        return playerSeat.occupiedPlace;
+      },
       /** Seats the player in build `vehicleId`'s driver's seat, with no door to pass: the debug take. */
       sit: (vehicleId: number): SitOutcome => uprightIfSeated(playerSeat.sit(vehicleId, body)),
       /** Whether the player may get into seat `fittingId` of build `vehicleId` from where they stand, or why not. */

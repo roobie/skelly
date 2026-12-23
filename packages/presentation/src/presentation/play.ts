@@ -263,7 +263,7 @@ import type {
 } from './debugInterface.ts';
 import { debugTargetRay } from './debugTargetRay.ts';
 import { drawnFirearm } from './drawnFirearm.ts';
-import { drivingContextFor, isDriverCommandFor } from './driverConsumer.ts';
+import { isDriverCommandFor } from './driverConsumer.ts';
 import type { Engine } from './engine.ts';
 import { FrameObserver } from './frameObserver.ts';
 import { FramePhases } from './framePhases.ts';
@@ -2486,9 +2486,9 @@ const startPlayWith = (
     if (compression.interruption !== undefined) {
       return 'interrupted';
     }
-    const driver = drivingContextFor(debugTools);
-    if (driver) {
-      return driver;
+    const carContext = debugTools?.carContext;
+    if (carContext) {
+      return carContext;
     }
     if (debugTools?.buildOn) {
       return 'build';

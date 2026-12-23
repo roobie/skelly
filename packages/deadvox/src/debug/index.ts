@@ -2565,8 +2565,8 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
     get spectatorCamera() {
       return hooks.spectatorCamera.enabled();
     },
-    get drivesAvatar() {
-      return driveSpike.driving;
+    get carContext() {
+      return driveSpike.carContext;
     },
     get detachedView() {
       return driveSpike.view;

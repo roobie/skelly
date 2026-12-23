@@ -153,6 +153,11 @@ export class PlayerSeat {
     return this.seat;
   }
 
+  /** Where the occupied seat is in its build's frame, as the build stands; undefined on foot. */
+  get occupiedPlace(): SeatPlace | undefined {
+    return this.seat && this.placeOf(this.seat);
+  }
+
   /** Build `vehicleId`'s driver's seat as it stands; undefined for a build with none, and for an unknown one. */
   driverSeat(vehicleId: number): SeatPlace | undefined {
     const { registry, vehicles } = this.options;

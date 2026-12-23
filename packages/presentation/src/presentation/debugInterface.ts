@@ -25,6 +25,7 @@ import type { ShadowFrameTimes } from '../render/shadowFrameTimes.ts';
 import type { VehicleMeshes } from '../render/vehicles.ts';
 import type { VehicleVoiceFeed } from './audio.ts';
 import type { DebugGunPoseMode } from './debugGunPose.ts';
+import type { CarContext } from './driverConsumer.ts';
 import type { Engine } from './engine.ts';
 import type { FramePhaseTimes } from './framePhases.ts';
 import type { KeyboardInput } from './inputBindings.ts';
@@ -247,11 +248,11 @@ export interface DebugRuntime {
   readonly noclip: boolean;
   readonly spectatorCamera: boolean;
   /**
-   * Whether a debug tool drives the car the avatar sits in, right now. It is the one answer both for routing `drive.*`
-   * commands to the tool and for putting input in the driving context, so no driving key shows without a consumer; a seat
-   * still being taken up is not driven.
+   * How the avatar sits in a car a debug tool holds, right now. It is the one answer both for routing `drive.*`
+   * commands to the tool and for choosing the input context, so no car key shows without a consumer; a seat still
+   * being taken up has none.
    */
-  readonly drivesAvatar: boolean;
+  readonly carContext: CarContext | undefined;
   /** The camera while a debug tool holds the view away from the avatar, which silences the avatar; undefined otherwise. */
   readonly detachedView: DetachedView | undefined;
   /** The seat a debug tool draws the avatar in while it carries the avatar about; undefined otherwise. */
