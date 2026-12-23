@@ -197,6 +197,23 @@ describe("a vehicle's work sites", () => {
     expect(runtime.session.crafting.servicePart(request)).toBe(near!.reason);
   });
 
+  it('give the wrong mount ahead of a refusal the player could change', () => {
+    const { runtime, id } = stage(['front_wheel_near']);
+    placed(runtime, 'wheel_205_55r16');
+    placed(runtime, 'wheel_205r16');
+    const held = runtime.inventory.create('wrench');
+    expect(runtime.inventory.add(held, { kind: 'hand', side: 'right' })).toBe(true);
+
+    const [fit, near] = siteOf(runtime, id, 'front_wheel_near').services.map(({ row }) => row);
+    const handsFull = runtime.session.crafting.handsReason();
+    expect(handsFull).toBeDefined();
+    expect(fit!.reason).toEqual(handsFull);
+    const mount = (mountId: string) => registry.vehicleMounts.get(mountId)!.name;
+    expect(near!.reason).toBe(
+      coreMessage(registry, 'wrongMount', { part: mount('hub_5x165'), place: mount('hub_5x112') }),
+    );
+  });
+
   it('list no near miss where the mount only holds things up', () => {
     const { runtime, id } = stage(['front_wheel_near', 'front_strut_near']);
     placed(runtime, 'hatchback_rear_axle');
