@@ -2447,6 +2447,210 @@ describe('content references', () => {
     ]);
   });
 
+  it('rejects a gainful cycle through removable boarding take-apart', () => {
+    const source = 'boarding-cycle-fixture.json';
+    const data = {
+      items: [{ id: 'fixture_plank', name: 'Fixture plank', category: 'material', weight: 1, size: [1, 1] }],
+      skills: [
+        { id: 'fixture_crafting', capability: 'crafting', name: 'Crafting', training: { craftingTierOffset: 1 } },
+      ],
+      recipeCategories: [{ id: 'fixture_fixtures', label: 'Fixtures', order: 1 }],
+      boardings: [
+        {
+          id: 'fixture_boarding',
+          name: 'Fixture boarding',
+          fits: 'door',
+          color: '#7a5534',
+          thicknessBlocks: 0.12,
+          boards: [{ from: 0.15, height: 0.1 }],
+          takeApart: {
+            timeGameMinutes: 5,
+            skill: 'crafting',
+            yields: [{ item: 'fixture_plank', count: 3, fractions: [0.5, 1], rounding: 'floor' }],
+          },
+        },
+      ],
+      recipes: [
+        {
+          id: 'fixture_board_door',
+          category: 'fixture_fixtures',
+          tags: [],
+          searchTerms: [],
+          result: { boarding: 'fixture_boarding', count: 1 },
+          placementReviewOrder: 'spot-first',
+          timeGameMinutes: 5,
+          skills: {},
+          qualities: {},
+          components: [[{ item: 'fixture_plank', count: 2 }]],
+        },
+      ],
+    };
+    expect(buildRegistry([{ source, data }]).issues).toContainEqual(
+      expect.objectContaining({
+        source,
+        message: expect.stringContaining('craft-and-take-apart cycle returns more material than it consumes:'),
+      }),
+    );
+  });
+
+  it('rejects a gainful cycle through block fallsTo.yields and furniture ruin.debris', () => {
+    const material = baseRegistry.blockMaterials.values().next().value!;
+    const blockSource = 'block-falls-cycle-fixture.json';
+    const blockData = {
+      items: [{ id: 'fixture_wood', name: 'Fixture wood', category: 'material', weight: 1, size: [1, 1] }],
+      blockMaterials: [
+        {
+          ...material,
+          id: 'fixture_fall_material',
+          fallsTo: { yields: [{ item: 'fixture_wood', count: 3 }] },
+          rubble: [{ item: 'fixture_wood', count: 1 }],
+          flammability: undefined,
+        },
+      ],
+      blocks: [
+        {
+          id: 'fixture_fall_block',
+          name: 'Fixture fall block',
+          color: '#7a5534',
+          solid: true,
+          opaque: true,
+          material: 'fixture_fall_material',
+        },
+      ],
+      recipeCategories: [{ id: 'fixture_fixtures', label: 'Fixtures', order: 1 }],
+      recipes: [
+        {
+          id: 'fixture_build_fall_block',
+          category: 'fixture_fixtures',
+          tags: [],
+          searchTerms: [],
+          result: { block: 'fixture_fall_block', count: 1 },
+          placementReviewOrder: 'spot-first',
+          timeGameMinutes: 5,
+          skills: {},
+          qualities: {},
+          components: [[{ item: 'fixture_wood', count: 2 }]],
+        },
+      ],
+    };
+    expect(
+      buildRegistry([...base, { source: blockSource, data: blockData }]).issues.filter(
+        (issue) => issue.source === blockSource,
+      ),
+    ).toContainEqual(
+      expect.objectContaining({
+        source: blockSource,
+        message: expect.stringContaining('craft-and-take-apart cycle returns more material than it consumes:'),
+      }),
+    );
+
+    const ruinSource = 'furniture-ruin-cycle-fixture.json';
+    const ruinData = {
+      items: [{ id: 'fixture_metal', name: 'Fixture metal', category: 'material', weight: 1, size: [1, 1] }],
+      furniture: [
+        {
+          id: 'fixture_ruin_piece',
+          name: 'Fixture ruin piece',
+          size: [1, 1, 1],
+          color: '#808080',
+          massKg: 5,
+          breach: fixtureBreach(),
+          material: FIXTURE_MATERIAL,
+          ruin: { debris: [{ item: 'fixture_metal', count: 3 }] },
+        },
+      ],
+      recipeCategories: [{ id: 'fixture_fixtures', label: 'Fixtures', order: 1 }],
+      recipes: [
+        {
+          id: 'fixture_build_ruin_piece',
+          category: 'fixture_fixtures',
+          tags: [],
+          searchTerms: [],
+          result: { entity: 'fixture_ruin_piece', count: 1 },
+          placementReviewOrder: 'review-first',
+          timeGameMinutes: 5,
+          skills: {},
+          qualities: {},
+          components: [[{ item: 'fixture_metal', count: 2 }]],
+        },
+      ],
+    };
+    expect(buildRegistry([{ source: ruinSource, data: ruinData }]).issues).toContainEqual(
+      expect.objectContaining({
+        source: ruinSource,
+        message: expect.stringContaining('craft-and-take-apart cycle returns more material than it consumes:'),
+      }),
+    );
+
+    // Uncraftable world fixtures are finite harvests and do not enter the repeatable operation graph.
+    const harvestSource = 'finite-world-harvest-fixture.json';
+    const harvestData = {
+      items: [{ id: 'fixture_metal', name: 'Fixture metal', category: 'material', weight: 1, size: [1, 1] }],
+      furniture: [
+        {
+          id: 'fixture_uncraftable_wreck',
+          name: 'Fixture uncraftable wreck',
+          size: [1, 1, 1],
+          color: '#808080',
+          massKg: 5,
+          breach: fixtureBreach(),
+          material: FIXTURE_MATERIAL,
+          ruin: { debris: [{ item: 'fixture_metal', count: 99 }] },
+        },
+      ],
+    };
+    expect(buildRegistry([{ source: harvestSource, data: harvestData }]).issues).toEqual([]);
+  });
+
+  it('keeps liquid-only component recipes outside the solid stock-dominance rule', () => {
+    const source = 'liquid-only-cycle-fixture.json';
+    const data = {
+      liquids: [{ id: 'fixture_oil', name: 'Fixture oil', densityGramsPerMillilitre: 1 }],
+      items: [
+        {
+          id: 'fixture_bottle',
+          name: 'Fixture bottle',
+          category: 'tool',
+          weight: 1,
+          size: [1, 1],
+          vessel: { capacityMicrolitres: 100, accepts: ['fixture_oil'], initialContents: { kind: 'empty' } },
+        },
+        { id: 'fixture_wick', name: 'Fixture wick', category: 'material', weight: 1, size: [1, 1] },
+        {
+          id: 'fixture_lantern',
+          name: 'Fixture lantern',
+          category: 'misc',
+          weight: 1,
+          size: [1, 1],
+          disassembly: {
+            timeGameMinutes: 2,
+            skill: 'crafting',
+            yields: [{ item: 'fixture_wick', count: 2, fractions: [0.5, 1], rounding: 'floor' }],
+            liquidRecovery: { fractions: [0.5, 1], rounding: 'floor' },
+          },
+        },
+      ],
+      skills: [
+        { id: 'fixture_crafting', capability: 'crafting', name: 'Crafting', training: { craftingTierOffset: 1 } },
+      ],
+      recipeCategories: [{ id: 'fixture_supplies', label: 'Supplies', order: 1 }],
+      recipes: [
+        {
+          id: 'fixture_make_lantern',
+          category: 'fixture_supplies',
+          tags: [],
+          searchTerms: [],
+          result: { item: 'fixture_lantern', count: 1 },
+          timeGameMinutes: 2,
+          skills: {},
+          qualities: {},
+          components: [[{ item: 'fixture_wick', count: 1 }], [{ liquid: 'fixture_oil', volumeMicrolitres: 50 }]],
+        },
+      ],
+    };
+    expect(buildRegistry([{ source, data }]).issues).toEqual([]);
+  });
+
   it.each([
     ['an unknown liquid', { liquid: 'fixture_absent' }, {}],
     ['a fill past its capacity', { capacityLitres: 1 }, { fuelLitres: 2 }],

@@ -2903,24 +2903,130 @@ const materialOutput = (result: RecipeDef['result']): string => {
   }
   return 'block' in result ? `@block:${result.block}` : `@entity:${result.entity}`;
 };
-const worldMaterialTransformation = (registry: Registry, recipe: RecipeDef): MaterialOperation | undefined => {
-  const { result } = recipe;
-  // A cover stays on its opening and yields nothing back, so it converts no material.
-  if ('item' in result || 'boarding' in result) {
-    return undefined;
-  }
-  const yields =
-    'block' in result
-      ? registry.blockMaterials.get(registry.blocks[registry.blockIds.get(result.block) ?? -1]?.material ?? '')?.rubble
-      : registry.furniture.get(result.entity)?.takeApart?.yield?.yields;
+
+const yieldOperation = (
+  source: string,
+  yields: readonly { item: string; count: number }[] | undefined,
+  origin: Pick<MaterialOperation, 'section' | 'id' | 'path'>,
+): MaterialOperation | undefined => {
   if (!yields?.length) {
     return undefined;
   }
-  const balance = new Map([[materialOutput(result), -1n]]);
+  const balance = new Map([[source, -1n]]);
   for (const row of yields) {
     addMaterialBalance(balance, row.item, row.count);
   }
-  return { balance, section: 'recipes', id: recipe.id, path: '.result' };
+  return { balance, ...origin };
+};
+
+const singleBlockTransformations = (
+  registry: Registry,
+  id: string,
+  origin: Pick<MaterialOperation, 'section' | 'id' | 'path'>,
+): { operations: MaterialOperation[]; nextBlock?: string } => {
+  const key = `@block:${id}`;
+  const block = registry.blocks[registry.blockIds.get(id) ?? -1];
+  const material = registry.blockMaterials.get(block?.material ?? '');
+  const operations: MaterialOperation[] = [];
+  const rubbleOp = yieldOperation(key, material?.rubble, origin);
+  if (rubbleOp) {
+    operations.push(rubbleOp);
+  }
+  const fallsTo = block?.fallsTo ?? material?.fallsTo;
+  if (!fallsTo) {
+    return { operations };
+  }
+  if ('yields' in fallsTo) {
+    const fallsOp = yieldOperation(key, fallsTo.yields, origin);
+    if (fallsOp) {
+      operations.push(fallsOp);
+    }
+    return { operations };
+  }
+  if (fallsTo.block === id) {
+    return { operations };
+  }
+  const balance = new Map([
+    [key, -1n],
+    [`@block:${fallsTo.block}`, 1n],
+  ]);
+  operations.push({ balance, ...origin });
+  return { operations, nextBlock: fallsTo.block };
+};
+
+const blockMaterialTransformations = (
+  registry: Registry,
+  startId: string,
+  seenBlocks: Set<string>,
+  origin: Pick<MaterialOperation, 'section' | 'id' | 'path'>,
+): MaterialOperation[] => {
+  const operations: MaterialOperation[] = [];
+  const queue = [startId];
+  while (queue.length > 0) {
+    const id = queue.pop()!;
+    const key = `@block:${id}`;
+    if (seenBlocks.has(key)) {
+      continue;
+    }
+    seenBlocks.add(key);
+    const step = singleBlockTransformations(registry, id, origin);
+    operations.push(...step.operations);
+    if (step.nextBlock !== undefined) {
+      queue.push(step.nextBlock);
+    }
+  }
+  return operations;
+};
+
+/**
+ * Repeatable conversions from a crafted world placement back into items. Uncraftable world blocks, furniture and
+ * boardings are finite harvests rather than craftable results, so they stay out of the repeatable graph.
+ */
+const worldMaterialTransformations = (
+  registry: Registry,
+  recipe: RecipeDef,
+  seenWorld: Set<string>,
+): MaterialOperation[] => {
+  const { result } = recipe;
+  if ('item' in result) {
+    return [];
+  }
+  const origin: Pick<MaterialOperation, 'section' | 'id' | 'path'> = {
+    section: 'recipes',
+    id: recipe.id,
+    path: '.result',
+  };
+  if ('boarding' in result) {
+    const key = `@boarding:${result.boarding}`;
+    if (seenWorld.has(key)) {
+      return [];
+    }
+    seenWorld.add(key);
+    const takeApartOp = yieldOperation(key, registry.boardings.get(result.boarding)?.takeApart?.yields, origin);
+    return takeApartOp ? [takeApartOp] : [];
+  }
+  if ('block' in result) {
+    const ids = recipe.facingBlocks
+      ? [...new Set([result.block, recipe.facingBlocks.x, recipe.facingBlocks.z])]
+      : [result.block];
+    return ids.flatMap((id) => blockMaterialTransformations(registry, id, seenWorld, origin));
+  }
+  const key = `@entity:${result.entity}`;
+  if (seenWorld.has(key)) {
+    return [];
+  }
+  seenWorld.add(key);
+  const furniture = registry.furniture.get(result.entity);
+  const operations: MaterialOperation[] = [];
+  const takeApartOp = yieldOperation(key, furniture?.takeApart?.yield?.yields, origin);
+  if (takeApartOp) {
+    operations.push(takeApartOp);
+  }
+  const ruinOp = yieldOperation(key, furniture?.ruin?.debris, origin);
+  if (ruinOp) {
+    operations.push(ruinOp);
+  }
+  return operations;
 };
 
 const materialTransformations = (registry: Registry): MaterialOperation[] => {
@@ -2930,6 +3036,8 @@ const materialTransformations = (registry: Registry): MaterialOperation[] => {
     if (recipe.kind === 'repair') {
       continue;
     }
+    // Recipes requiring a liquid-only component group stay outside the solid stock-dominance rule
+    // (`packages/deadvox/DESIGN.md`, "Crafting").
     const solidGroups = recipe.components.map((group) => group.filter((input) => 'item' in input));
     if (solidGroups.some((group) => group.length === 0)) {
       continue;
@@ -2945,18 +3053,18 @@ const materialTransformations = (registry: Registry): MaterialOperation[] => {
       );
     }
     const { result } = recipe;
-    const output = materialOutput(result);
-    for (const balance of balances) {
-      addMaterialBalance(balance, output, result.count);
-      transformations.push({ balance, section: 'recipes', id: recipe.id, path: '.components' });
-    }
-    if (!('item' in result || worldResults.has(output))) {
-      worldResults.add(output);
-      const transformation = worldMaterialTransformation(registry, recipe);
-      if (transformation) {
-        transformations.push(transformation);
+    const outputs =
+      'block' in result && recipe.facingBlocks
+        ? [...new Set([result.block, recipe.facingBlocks.x, recipe.facingBlocks.z])].map((id) => `@block:${id}`)
+        : [materialOutput(result)];
+    for (const output of outputs) {
+      for (const balance of balances) {
+        const next = new Map(balance);
+        addMaterialBalance(next, output, result.count);
+        transformations.push({ balance: next, section: 'recipes', id: recipe.id, path: '.components' });
       }
     }
+    transformations.push(...worldMaterialTransformations(registry, recipe, worldResults));
   }
   return transformations;
 };
