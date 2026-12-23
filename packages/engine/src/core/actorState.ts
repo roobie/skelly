@@ -64,7 +64,7 @@ export interface AgentState {
   soundRng: Rng;
   idleSoundTimer: number;
   glass: GlassMemory;
-  lastVocalNoiseId?: number | undefined;
+  lastNoiseId?: number | undefined;
   modeTimer: number;
   hesitationFrom?: 'idle' | 'stroll' | undefined;
   refusedAt?: number | undefined;
@@ -206,10 +206,10 @@ export const actorAttackReachMetres = (actor: Pick<Actor, 'type' | 'severed'>, b
   return actorAttackReachForDef(actor.type, body);
 };
 
-export type SavedAgentState = Omit<AgentState, 'behaviorRng' | 'soundRng' | 'lastVocalNoiseId'> & {
+export type SavedAgentState = Omit<AgentState, 'behaviorRng' | 'soundRng' | 'lastNoiseId'> & {
   behaviorRng: RngState;
   soundRng: RngState;
-  lastVocalNoiseId: number | null;
+  lastNoiseId: number | null;
 };
 export type ActorState = Omit<
   Actor,

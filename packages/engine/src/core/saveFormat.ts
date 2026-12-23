@@ -200,7 +200,7 @@ interface Envelope {
 }
 
 const MAGIC = 'SKELLY_SAVE';
-export const SAVE_SCHEMA_VERSION = 102;
+export const SAVE_SCHEMA_VERSION = 103;
 export const DEFAULT_MAX_PAYLOAD_BYTES = 50 * 1024 * 1024;
 const ID = /^[a-z0-9_]+$/;
 const HASH = /^[0-9a-f]{64}$/;
@@ -915,7 +915,7 @@ const longAction = obj({
   wakeGameHour: opt(num({ integer: true, safe: true, min: 0, max: 23 })),
 });
 const noiseFields = { id: positiveInt, radiusMetres: positive, expiresAt: finite };
-const vocalNoise = obj({ pos: vec3, ...noiseFields });
+const worldNoise = obj({ pos: vec3, ...noiseFields });
 const soundPicker = obj({
   events: arr(
     obj({
@@ -931,8 +931,8 @@ const glassOrigin = { ...glassPlace, emitter: nullable(nonNegativeInt), group: n
 const glassMemory = obj({ cursor: nonNegativeInt, places: arr(obj(glassPlace)), interest: nullable(obj(glassOrigin)) });
 const playerAudio = obj({
   glassPulses: arr(obj({ ...glassOrigin, ...noiseFields })),
-  vocalNoiseId: nonNegativeInt,
-  vocalNoise: nullable(vocalNoise),
+  noiseId: nonNegativeInt,
+  noises: arr(worldNoise),
   footstepClock: obj({
     gait: enumeration(['still', 'walking', 'jogging', 'sprinting']),
     distanceUntilStep: nonNegative,
@@ -980,7 +980,7 @@ const actor = obj({
       behaviorRng: tuple(safeInt, safeInt, safeInt, safeInt),
       soundRng: tuple(safeInt, safeInt, safeInt, safeInt),
       glass: glassMemory,
-      lastVocalNoiseId: nullable(nonNegativeInt),
+      lastNoiseId: nullable(nonNegativeInt),
       lastAlertAt: opt(nonNegative),
       idleSoundTimer: nonNegative,
       modeTimer: finite,

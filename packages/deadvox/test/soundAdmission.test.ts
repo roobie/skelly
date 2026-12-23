@@ -74,7 +74,7 @@ describe('simulation sound admission', () => {
     const expectedRadius = registry.sounds.get(event)!.noise.radiusMetres * radiusScale;
 
     expect(session.playPlayerSound(event, 0, { noiseRadiusScale: radiusScale })).toBe(true);
-    expect(session.playerAudio.vocalNoise?.radiusMetres).toBe(expectedRadius);
+    expect(session.playerAudio.noises.at(-1)?.radiusMetres).toBe(expectedRadius);
     expect(emissions.read().find((emission) => emission.kind === 'noise')?.radiusMetres).toBe(expectedRadius);
   });
 
@@ -82,7 +82,7 @@ describe('simulation sound admission', () => {
     const selected: Readonly<SoundEmission>[] = [];
     const audible = makeSession((sound) => {
       selected.push(sound);
-      expect(audible.playerAudio.vocalNoiseId).toBe(selected.length);
+      expect(audible.playerAudio.noiseId).toBe(selected.length);
       expect(audible.audioState().events.find(({ event }) => event === sound.event)?.lastPlayedAt).toBe(sound.time);
     });
     // A rejected-output control catches the old boolean-veto boundary; void deliberately ignores the return.
@@ -106,7 +106,7 @@ describe('simulation sound admission', () => {
       }
     }
     expect(silent.playerAudio).toEqual(audible.playerAudio);
-    expect(silent.playerAudio.vocalNoiseId).toBe(expected.length);
+    expect(silent.playerAudio.noiseId).toBe(expected.length);
     expect(silent.audioState()).toEqual(reference.snapshotState());
     expect(audible.audioState()).toEqual(reference.snapshotState());
     expect(selected.map(({ event, pick, time }) => ({ event, file: pick.file, time }))).toEqual(expected);
@@ -168,8 +168,8 @@ describe('simulation sound admission', () => {
       content,
     );
     expect(session.playPlayerSound('player_strain')).toBe(true);
-    expect(session.playerAudio.vocalNoiseId).toBe(1);
-    expect(session.playerAudio.vocalNoise?.radiusMetres).toBe(definition.noise.radiusMetres);
+    expect(session.playerAudio.noiseId).toBe(1);
+    expect(session.playerAudio.noises.at(-1)?.radiusMetres).toBe(definition.noise.radiusMetres);
     expect(session.audioState().events).toHaveLength(1);
     expect(report).toHaveBeenCalledExactlyOnceWith(
       'sound file "assets/audio/not-bundled.ogg" is not bundled for "player_strain"',

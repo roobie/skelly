@@ -7,7 +7,7 @@
 import type { StartDef } from '../content.ts';
 import { actionText, fillText } from '../core/actionText.ts';
 import { type ActorFigureFiles, actorFigure } from '../core/actorFigureFiles.ts';
-import type { LightPlace, LightPlaceQuery, PlayerMovement, VocalNoise } from '../core/actorSense.ts';
+import type { LightPlace, LightPlaceQuery, PlayerMovement, WorldNoise } from '../core/actorSense.ts';
 import { ActorSpawner } from '../core/actorSpawns.ts';
 import { type Actor, PLAYER_ARM_REACH_M } from '../core/actorState.ts';
 import {
@@ -142,6 +142,7 @@ import {
 import { corpseLootPoint, rollLoot } from '../core/loot.ts';
 import { type BlockJolt, blockJolt, meleeBlock } from '../core/meleeCombat.ts';
 import { type Modifier, modified, type SkilledActor } from '../core/modifiers.ts';
+import { addNoise, liveNoises } from '../core/noise.ts';
 import { freshDropTarget } from '../core/options.ts';
 import { partHostsBySite } from '../core/partService.ts';
 import {
@@ -609,7 +610,7 @@ export interface SessionControls {
 export interface SessionAudio {
   /** One-way playback of an admitted choice; unavailable output cannot undo hearing or picker state. */
   play: (sound: Readonly<SoundEmission>) => void;
-  /** Presentation cue selectors; selected cues use the session picker without adding vocal noise. */
+  /** Presentation cue selectors; selected cues use the session picker without adding a noise actors hear. */
   onMoveStart?: (move: MoveStart, ownerLocation: Location | undefined, chest: Vec3, time: number) => void;
   onMoveComplete?: (move: MoveStart, time: number) => void;
 }
@@ -855,8 +856,8 @@ const restoreSessionAudio = (restored: Readonly<SaveSnapshot> | undefined, sound
     return {
       playerAudio: {
         glassPulses: [] as GlassPulse[],
-        vocalNoiseId: 0,
-        vocalNoise: undefined as VocalNoise | undefined,
+        noiseId: 0,
+        noises: [] as WorldNoise[],
       },
       footstepClock: initialFootstepClock(),
       rustleClock: initialRustleClock(),
@@ -868,9 +869,8 @@ const restoreSessionAudio = (restored: Readonly<SaveSnapshot> | undefined, sound
   return {
     playerAudio: {
       glassPulses: structuredClone(saved.glassPulses),
-      vocalNoiseId: saved.vocalNoiseId,
-      vocalNoise:
-        saved.vocalNoise === null ? undefined : { ...saved.vocalNoise, pos: [...saved.vocalNoise.pos] as Vec3 },
+      noiseId: saved.noiseId,
+      noises: structuredClone(saved.noises),
     },
     footstepClock: saved.footstepClock,
     rustleClock: { cells: new Set(saved.rustleClock.cells), nextSimTimestamp: saved.rustleClock.nextSimTimestamp },
@@ -1482,12 +1482,12 @@ export const createSession = (options: SessionOptions) => {
     airbornePeakY: restoredAirbornePeakY,
   } = restoreSessionAudio(restored, soundPicker);
 
-  const makeNoise = (position: Vec3, radiusMetres: number, nowSimSeconds: number): VocalNoise => {
-    playerAudio.vocalNoiseId += 1;
+  const makeNoise = (position: Vec3, radiusMetres: number, nowSimSeconds: number): WorldNoise => {
+    playerAudio.noiseId += 1;
     const expiresAt = nowSimSeconds + senseTuning.noiseLifetimeSimSeconds;
-    return { id: playerAudio.vocalNoiseId, pos: [...position], radiusMetres, expiresAt };
+    return { id: playerAudio.noiseId, pos: [...position], radiusMetres, expiresAt };
   };
-  const emitNoise = (event: SoundId, time: number, { id, pos, radiusMetres, expiresAt }: VocalNoise): void => {
+  const emitNoise = (event: SoundId, time: number, { id, pos, radiusMetres, expiresAt }: WorldNoise): void => {
     sim.events.emit({ kind: 'noise', event, position: [...pos], time, id, radiusMetres, expiresAt });
   };
   const admitSound = (
@@ -1534,7 +1534,7 @@ export const createSession = (options: SessionOptions) => {
     // Commit gameplay before calling the output adapter, regardless of device/assets/volume.
     const noise = emittedAsNoise ? makeNoise(position, emittedNoiseRadius, time) : undefined;
     if (noise) {
-      playerAudio.vocalNoise = noise;
+      playerAudio.noises = addNoise(playerAudio.noises, noise, time);
     }
     sim.events.emit({ kind: 'sound', ...sound });
     if (noise) {
@@ -2057,6 +2057,7 @@ export const createSession = (options: SessionOptions) => {
   };
   const playerSense = () => {
     playerAudio.glassPulses = playerAudio.glassPulses.filter((pulse) => pulse.expiresAt >= sim.time);
+    playerAudio.noises = liveNoises(playerAudio.noises, sim.time);
     const { yaw } = sampledInput();
     const eyeHeightMetres = playerEyeHeightMetres();
     const hour = hourOfDay(sim.calendar);
@@ -2099,8 +2100,7 @@ export const createSession = (options: SessionOptions) => {
         ),
       },
       glassPulses: playerAudio.glassPulses.slice(),
-      vocalNoise:
-        playerAudio.vocalNoise && sim.time <= playerAudio.vocalNoise.expiresAt ? playerAudio.vocalNoise : undefined,
+      noises: playerAudio.noises,
       lit: carriedLight !== undefined,
       lightSeenFrom: carriedLight?.seenFrom ?? 40,
       eyeHeightMetres,
@@ -2518,7 +2518,7 @@ export const createSession = (options: SessionOptions) => {
       tuning: bodyTuning,
       cell,
       seed: sim.seed,
-      entry: playerAudio.vocalNoiseId + 1,
+      entry: playerAudio.noiseId + 1,
       actor,
       crunch: (position) => {
         const pulse: GlassPulse = {
@@ -4119,7 +4119,7 @@ export const createSession = (options: SessionOptions) => {
       sim.replaceCharacter(simulationOptions());
       audioEvents.read();
       trapInterrupts.read();
-      playerAudio.vocalNoise = undefined;
+      playerAudio.noises = [];
       footstepClock = initialFootstepClock();
       rustleClock = initialRustleClock();
       airbornePeakY = undefined;
@@ -4735,8 +4735,8 @@ export const createSession = (options: SessionOptions) => {
         rolledColumns,
         handling: queue,
         glassPulses: playerAudio.glassPulses,
-        vocalNoiseId: playerAudio.vocalNoiseId,
-        vocalNoise: playerAudio.vocalNoise,
+        noiseId: playerAudio.noiseId,
+        noises: playerAudio.noises,
         footstepClock,
         airbornePeakY,
         rustleClock,

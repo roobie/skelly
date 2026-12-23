@@ -12,7 +12,7 @@ import type { VehicleSolids } from './vehicleSolids.ts';
 
 // Phases share this scratch to avoid per-actor allocation; it lives apart from body primitives so their
 // imports do not carry decision contracts. Write each per-actor field before its first read.
-// `packages/deadvox/test/actorSystem.test.ts`, `vocalNoiseDoesNotLeakBetweenActorPasses`, guards the cross-pass case.
+// `packages/deadvox/test/actorSystem.test.ts`, `noiseDoesNotLeakBetweenActorPasses`, guards the cross-pass case.
 
 export interface ActorTickScratch {
   dt: number;
@@ -39,7 +39,7 @@ export interface ActorTickScratch {
   hearingInput: HearingInput;
   sees: boolean;
   lightTarget?: LightSpot | undefined;
-  vocal?: (HeardNoise & { radiusMetres: number; glass: GlassOrigin | undefined }) | undefined;
+  heard?: (HeardNoise & { radiusMetres: number; glass: GlassOrigin | undefined }) | undefined;
   tier?: HearingTier | undefined;
   target: Vec3;
   direction: Vec3;
@@ -85,7 +85,7 @@ export const createActorTickScratch = (): ActorTickScratch => ({
   hearingInput: {} as HearingInput,
   sees: false,
   lightTarget: undefined,
-  vocal: undefined,
+  heard: undefined,
   tier: undefined,
   target: [0, 0, 0],
   direction: [0, 0, 0],

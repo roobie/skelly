@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { setImmediate } from 'node:timers/promises';
 import { buildRegistry, type Registry } from '@skelly/engine/content';
-import { hearVocalNoise } from '@skelly/engine/internal/core/agentPerception.ts';
+import { hearSound } from '@skelly/engine/internal/core/agentPerception.ts';
 import { type SoundEmissionMeta, SoundPicker } from '@skelly/engine/internal/core/soundPicker.ts';
 import { simSeconds } from '@skelly/engine/internal/core/time.ts';
 import { firearmShotEmission } from '@skelly/engine/internal/game/audioPresentation.ts';
@@ -546,13 +546,12 @@ describe('game audio playback', () => {
     const radiusMetres = 12;
     const distanceMetres = (radiusMetres * shambler.agent!.hearing * (1 + senseTuning.wall.hearingRangeScale)) / 2;
     const source: Vec3 = [listener[0] + distanceMetres, listener[1], listener[2]];
-    const noise = { id: 1, pos: [source[0], actor[1], source[2]] as Vec3, radiusMetres, expiresAt: 2 };
+    const noise = { pos: [source[0], actor[1], source[2]] as Vec3, radiusMetres };
     const hear = (seed: number) =>
-      hearVocalNoise({
+      hearSound({
         def: shambler,
         from: actor,
-        noise,
-        time: 1,
+        source: noise,
         blockSize: 1,
         isSolid: isSolid as SolidAt,
         rng: Rng.stream(seed, 'shared-wall-test'),

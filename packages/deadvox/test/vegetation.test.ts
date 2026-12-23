@@ -341,7 +341,7 @@ describe('passable but opaque vegetation', () => {
     expect(rustleEvent).toBeDefined();
     const rustleSound = registry.sounds.get(rustleEvent!);
     expect(rustleSound?.noise.enabled).toBe(true);
-    expect(session.playerAudio.vocalNoise?.radiusMetres).toBe(rustleSound?.noise.radiusMetres);
+    expect(session.playerAudio.noises.at(-1)?.radiusMetres).toBe(rustleSound?.noise.radiusMetres);
   });
 
   it('admits paired rustle and hearing when a real session falls vertically through leaves without horizontal input', () => {
