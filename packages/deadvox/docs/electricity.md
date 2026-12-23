@@ -76,9 +76,9 @@ rate from the instant service stops, with no warm-up. The grid gives all or noth
 for a difference nobody sees. It draws whether full or empty and yields to every defence, but not to a workshop
 machine: a stopped job keeps its progress, while food never gets its freshness back.
 
-`packages/engine/src/core/coldStorage.ts`, `ColdStorage`, is told of every stretch of service by the network and
-settles the contents to its end, so no history of rates is kept or saved. A piece whose column has
-not arrived cools nothing. What furniture may be a cold store is content: its `coldFoodRate` needs storage and a
+The network tells `packages/engine/src/core/coldStorage.ts`, `ColdStorage`, when service changes and how long each
+stretch of it lasts, and the contents are settled at both, so no history of rates is kept or saved. A piece whose column
+has not arrived cools nothing. What furniture may be a cold store is content: its `coldFoodRate` needs storage and a
 consumer. The opened piece's status carries the rate in a detail, read from that content; see
 `packages/presentation/src/ui/powerControlPanel.ts`, `powerControlPanel`. See `food.md`, "Environments".
 
