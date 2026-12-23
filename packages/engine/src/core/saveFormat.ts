@@ -614,7 +614,18 @@ itemSchema = obj({
       }),
       obj({
         kind: enumeration(['partService']),
-        site: obj({ kind: enumeration(['slot']), furniture: str({ id: true }), slot: str({ id: true }) }),
+        site: union(
+          obj({ kind: enumeration(['slot']), furniture: str({ id: true }), slot: str({ id: true }) }),
+          obj({
+            kind: enumeration(['vehicle']),
+            target: obj({
+              id: str({ id: true }),
+              at: vec3,
+              mirror: opt(enumeration([true])),
+              supportedBy: arr(str({ id: true })),
+            }),
+          }),
+        ),
         operation: enumeration(['remove', 'fit']),
         part: str({ id: true }),
         ...workProgress,
@@ -756,6 +767,7 @@ const vehicleSchema = obj({
       open: opt(arr(str({ id: true }))),
     }),
   ),
+  work: opt(lazy(() => itemSchema)),
   // Which of these two a build carries follows its form, which `assertSavedVehicleState` checks.
   sites: opt(arr(obj(vehiclePlacementFields))),
   fittings: opt(arr(obj({ ...vehiclePlacementFields, open: opt(enumeration([true])), item: lazy(() => itemSchema) }))),
@@ -2235,6 +2247,17 @@ export function assertPartReferences(snapshot: SaveSnapshot): void {
   validateActionReferences(snapshot);
 }
 
+function validatePartServiceReferences(
+  { site, part }: Extract<NonNullable<ItemState['work']>, { kind: 'partService' }>,
+  path: string,
+  check: (kind: 'furniture' | 'item', id: string, path: string) => void,
+): void {
+  if (site.kind === 'slot') {
+    check('furniture', site.furniture, `${path}.site.furniture`);
+  }
+  check('item', part, `${path}.part`);
+}
+
 function validateItemContentReferences(
   snapshot: SaveSnapshot,
   check: (kind: Exclude<SaveContentKind, 'wearSlot'>, id: string, path: string, item?: ItemState) => void,
@@ -2276,8 +2299,7 @@ function validateItemContentReferences(
         check('item', output.item, `${path}.work.outputs[${index}].item`);
       });
     } else if (item.work?.kind === 'partService') {
-      check('furniture', item.work.site.furniture, `${path}.work.site.furniture`);
-      check('item', item.work.part, `${path}.work.part`);
+      validatePartServiceReferences(item.work, `${path}.work`, check);
     }
   }
 }

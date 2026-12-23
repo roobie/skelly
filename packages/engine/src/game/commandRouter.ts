@@ -1517,7 +1517,8 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
     }
     const { inventory } = ports.session();
     const work = inventory.itemByUid(payload.itemUid);
-    return work !== undefined && inventory.locate(work)?.kind === 'pieceWork';
+    const at = work && inventory.locate(work)?.kind;
+    return at === 'pieceWork' || at === 'vehicleWork';
   };
   const applyScreenCommand = (payload: ReplayActionPayload): ActionRefusal | undefined => {
     replayCommandOwners ??= ownersFor(ports.session());
