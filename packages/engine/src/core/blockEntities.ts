@@ -26,6 +26,7 @@ import {
 } from './housing.ts';
 import {
   damageAtCondition,
+  type FoodRates,
   type Item,
   type ItemFactory,
   type ItemState,
@@ -460,6 +461,9 @@ const drawnBlocks = (
 export const boxIntersectsBody = (pos: Readonly<Vec3>, size: Readonly<Vec3>, body: Body): boolean =>
   [...cellsOf(size)].some(([x, y, z]) => bodyOverlapsBlock(body, [pos[0] + x, pos[1] + y, pos[2] + z]));
 
+/** What the food in one entry of a piece's pocket ages at, asked for a copy that settles it. */
+type PocketFoodRates = (entity: BlockEntity, pocket: number, placed: Placed) => FoodRates;
+
 /**
  * Who stands where something would shut or swing: the player first, as a refusal names them, then any other body.
  * Building doors and vehicle parts share it, so a body stops both alike. A player whose body stands among no bodies,
@@ -662,8 +666,9 @@ export class BlockEntities {
     return this.uids.get(entity.uid) === entity && entity !== this.held;
   }
 
-  snapshotState(foodAt?: number): Readonly<BlockEntitiesState> {
-    return this.stateOf([...this.byOrigin.values()], foodAt);
+  /** `rates` gives what the food in a piece's pockets ages at; without it, the usual rate. */
+  snapshotState(foodAt?: number, rates?: PocketFoodRates): Readonly<BlockEntitiesState> {
+    return this.stateOf([...this.byOrigin.values()], foodAt, rates);
   }
 
   /**
@@ -686,7 +691,11 @@ export class BlockEntities {
     return entity.window ? { window: { ...entity.window } } : {};
   }
 
-  private stateOf(entities: readonly BlockEntity[], foodAt?: number): Readonly<BlockEntitiesState> {
+  private stateOf(
+    entities: readonly BlockEntity[],
+    foodAt?: number,
+    rates?: PocketFoodRates,
+  ): Readonly<BlockEntitiesState> {
     return freezeSnapshot({
       nextUid: this.nextUid,
       ...(this.worldSeed === undefined ? {} : { seed: this.worldSeed }),
@@ -708,7 +717,11 @@ export class BlockEntities {
         ...(entity.charging ? { charging: { ...entity.charging } } : {}),
         ...(entity.pockets === undefined
           ? {}
-          : { pockets: entity.pockets.map((grid) => grid.map((placed) => snapshotPlaced(placed, foodAt))) }),
+          : {
+              pockets: entity.pockets.map((grid, pocket) =>
+                grid.map((placed) => snapshotPlaced(placed, foodAt, rates?.(entity, pocket, placed))),
+              ),
+            }),
         ...(entity.work === undefined ? {} : { work: snapshotItem(entity.work, foodAt) as ItemState }),
         ...this.housingSnapshot(entity, foodAt),
         ...cablesSnapshot(entity, foodAt),

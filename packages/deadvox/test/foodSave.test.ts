@@ -1,4 +1,4 @@
-import { foodMillisecondsAt, spoilage } from '@skelly/engine/internal/core/food.ts';
+import { FOOD_EXPOSURE_DENOMINATOR, foodMillisecondsAt, spoilage } from '@skelly/engine/internal/core/food.ts';
 import { restoreItem, snapshotItem } from '@skelly/engine/internal/core/items.ts';
 import { savedItemTree } from '@skelly/engine/internal/core/itemTree.ts';
 import { decodeSave, type SaveContentQuery, type SaveSnapshot } from '@skelly/engine/save';
@@ -51,6 +51,27 @@ describe('saved food exposure', () => {
       spoilage(fixtureFood, agedTo(item, runtime.sim.calendar + 1)),
     );
     expect(savedFood(capture(restored)).foodExposure).toEqual(saved.foodExposure);
+  });
+
+  it('settles food in a cold piece at its rate, leaving the live food alone', () => {
+    const { runtime } = fixture();
+    const { inventory, sim } = runtime;
+    inventory.foodRate = (root) =>
+      root.kind === 'furniture' ? FOOD_EXPOSURE_DENOMINATOR / 4 : FOOD_EXPOSURE_DENOMINATOR;
+    const [type, def] = [...registry.furniture.entries()].find(
+      ([, f]) => f.container && !f.container.accepts && !f.door,
+    )!;
+    const entity = inventory.furnish({ type, pos: [0, 40, 0], size: [...def.size], facing: 'n' })!;
+    const cold = inventory.create(fixtureFood.id, 2, 1, sim.calendar);
+    expect(inventory.add(cold, { kind: 'furniture', entity, pocket: 0 })).toBe(true);
+    const live = structuredClone(cold.foodExposure!);
+    sim.setDebugCalendarTime(sim.calendar + 8);
+    const saved = [...savedItemTree(capture(runtime).character.inventory)].find(
+      ({ item }) => item.uid === cold.uid,
+    )!.item;
+    expect(saved.foodExposure).toEqual(inventory.currentFood(cold));
+    expect(saved.foodExposure!.gameMilliseconds).toBe(live.gameMilliseconds + 2000);
+    expect(cold.foodExposure).toEqual(live);
   });
 
   it('refuses a missing age or an age on an empty vessel at decode content validation', async () => {

@@ -681,7 +681,7 @@ export class Inventory {
   /**
    * Exposure rate, in parts of `FOOD_EXPOSURE_DENOMINATOR`, for food in the tree rooted at a location; the whole
    * denominator is ambient. Every descendant shares its root's rate, so a bag inside a cold pocket is not a second
-   * environment.
+   * environment. A save settles only what furniture holds at this rate, so no other root may age at another one.
    */
   foodRate: (root: Location, food: Item) => number = () => FOOD_EXPOSURE_DENOMINATOR;
 
@@ -708,7 +708,10 @@ export class Inventory {
       })),
       looted: [...this.looted.entries()].map(([type, count]) => [type, count]),
       quickbarOrigins: [...this.quickbarOrigins.entries()].map(([uid, target]) => [uid, structuredClone(target)]),
-      entities: this.entities.snapshotState(foodAt),
+      entities: this.entities.snapshotState(
+        foodAt,
+        (entity, pocket, placed) => (food) => this.foodRate({ kind: 'furniture', entity, pocket, placed }, food),
+      ),
     });
   }
 
