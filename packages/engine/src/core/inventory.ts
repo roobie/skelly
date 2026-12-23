@@ -4764,8 +4764,11 @@ const validateCraftWorkItem = (
 ): void => {
   const sourceRecipe = registry.recipes.get(work.recipe);
   const recipe = sourceRecipe && recipeForDestination(sourceRecipe, work.destination);
+  if (recipe && !validWorldDestination(work.destination, recipe)) {
+    throw new Error(`Craft work destination does not suit recipe "${work.recipe}"`);
+  }
   if (
-    !(recipe && validWorldDestination(work.destination, recipe)) ||
+    !recipe ||
     (recipe.kind === 'repair') !== (work.repairTarget !== undefined && work.repairAmount !== undefined) ||
     (work.repairTarget === undefined) !== (work.repairAmount === undefined) ||
     !validWorkTarget(work.repairTarget, recipe) ||

@@ -42,6 +42,7 @@ const BOARDING = 'placement_boarding';
 const BEAM_X = 'placement_beam_x';
 const BEAM_Z = 'placement_beam_z';
 const BEAM_RECIPE = 'placement_beam_recipe';
+const ITEM_RECIPE = 'placement_item_recipe';
 /** On the fixture ground, whose top row is y = 0, so the placed cell stands on natural terrain. */
 const CELL: WorldDestination = { kind: 'cell', pos: [1, 1, 0] };
 const SPOT: WorldDestination = { kind: 'entity', pos: [1.25, 2, 0.25], facing: 'e' };
@@ -142,6 +143,7 @@ for (const [id, result] of [
   [BOARD_RECIPE, { boarding: BOARDING, count: 1 }],
   [WINDOW_BOARD_RECIPE, { boarding: coverOf('window', false), count: 1 }],
   [CURTAIN_RECIPE, { boarding: coverOf('window', true), count: 1 }],
+  [ITEM_RECIPE, { item: STOCK, count: 1 }],
 ] as const) {
   registry.recipes.set(id, {
     id,
@@ -1020,4 +1022,22 @@ it('loads unfinished boarding whose door was destroyed and refuses to continue i
   const loaded = await loadSession(savedSnapshot(f));
   expect(loaded.session.crafting.act(item.uid, 'continue')).toEqual(unsaved);
   expect(loaded.session.inventory.itemByUid(item.uid)!.work).toEqual(item.work);
+});
+
+it.each([
+  { label: 'a placed build without a destination', recipe: CELL_RECIPE, destination: undefined },
+  {
+    label: 'a destination of the wrong kind for its recipe',
+    recipe: CELL_RECIPE,
+    destination: { kind: 'opening', uid: 1, side: 'front' } as const,
+  },
+  { label: 'an item recipe with a destination', recipe: ITEM_RECIPE, destination: CELL },
+])('refuses to load $label', async ({ recipe, destination }) => {
+  const f = sessionBuild();
+  workPartway(f, CELL_RECIPE, CELL);
+  const snapshot = structuredClone(savedSnapshot(f)) as SaveSnapshot;
+  const { right } = snapshot.character.inventory.hands;
+  const { destination: _, ...work } = right!.work as { destination?: WorldDestination };
+  right!.work = { ...work, recipe, ...(destination ? { destination } : {}) } as NonNullable<typeof right>['work'];
+  await expect(loadSession(snapshot)).rejects.toThrow(recipe);
 });
