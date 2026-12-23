@@ -262,6 +262,37 @@ export const createRapierPort = ({
     };
   };
 
+  /** The world `saved` holds, with everything it names there to be read; nothing is left of one that is refused. */
+  const readWorld = (saved: RapierPortState): MotionWorld => {
+    const world = api.World.restoreSnapshot(fromBase64(saved.solver)) as MotionWorld | null;
+    if (!world) {
+      throw new Error('The solver state of a moving vehicle cannot be read');
+    }
+    let refusal: string | undefined = 'The solver state of a moving vehicle does not hold what the save names';
+    try {
+      if (world.gravity.x !== 0 || world.gravity.y !== -gravity || world.gravity.z !== 0) {
+        refusal = 'A moving vehicle was saved under another gravity';
+      } else {
+        const colliders = [
+          ...saved.colliders,
+          saved.terrain.voxels,
+          ...saved.terrain.pieces.flatMap((piece) => piece.colliders),
+        ];
+        if (world.getRigidBody(saved.body) && colliders.every((handle) => world.getCollider(handle))) {
+          refusal = undefined;
+        }
+      }
+    } finally {
+      if (refusal) {
+        world.free();
+      }
+    }
+    if (refusal) {
+      throw new Error(refusal);
+    }
+    return world;
+  };
+
   const restore = (state: unknown): void => {
     const current = required();
     const saved = state as RapierPortState;
@@ -273,11 +304,7 @@ export const createRapierPort = ({
     if (saved.colliders.length !== current.envelopes.length) {
       throw new Error('A save of a moving vehicle holds another shape than the vehicle has');
     }
-    const world = api.World.restoreSnapshot(fromBase64(saved.solver));
-    if (world.gravity.x !== 0 || world.gravity.y !== -gravity || world.gravity.z !== 0) {
-      world.free();
-      throw new Error('A moving vehicle was saved under another gravity');
-    }
+    const world = readWorld(saved);
     current.unwatch();
     current.terrain?.dispose();
     current.world.free();

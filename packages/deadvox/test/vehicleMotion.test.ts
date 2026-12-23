@@ -14,12 +14,12 @@ import type { BodyPose } from '@skelly/engine/internal/core/vehiclePose.ts';
 import type { DriveKeys } from '@skelly/engine/internal/game/driverControls.ts';
 import { Inventory } from '@skelly/engine/inventory';
 import { decodeSave, type SaveSnapshot } from '@skelly/engine/save';
-import { createSession, IDLE } from '@skelly/engine/session';
+import { createSession, IDLE, SessionRestoreError } from '@skelly/engine/session';
 import { carModelOf, copyVehicleWorkPlacement, driverSeatOf } from '@skelly/engine/vehicles';
 import { BlockEntities, CHUNK, Chunk, makeScale, type Vec3, World } from '@skelly/engine/world';
 import { contentLookup } from '@skelly/presentation/ui';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { createRapierPort } from '../src/vehicleMotion/rapierPort.ts';
+import { createRapierPort, type RapierPort, type RapierPortState } from '../src/vehicleMotion/rapierPort.ts';
 import { simulationTerrainSource } from '../src/vehicleMotion/terrainSource.ts';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { api, GRAVITY } from './driveSpikeSupport.ts';
@@ -171,12 +171,15 @@ const fixture = ({
   blueprint = SEAT_BUILDS.doored,
   content = registry,
   solver = false,
+  onPort,
 }: {
   restore?: SaveSnapshot;
   blueprint?: string;
   content?: typeof registry;
   /** The game's own physics in place of the scripted port. */
   solver?: boolean;
+  /** Told the port before the session is made, which a session that refuses its save never returns. */
+  onPort?: (port: VehicleMotionPort) => void;
 } = {}) => {
   const scripted = scriptedPort();
   const world = floorWorld();
@@ -188,6 +191,7 @@ const fixture = ({
         gravity: GRAVITY,
       })
     : scripted.port;
+  onPort?.(port);
   const hands = {
     keys: NONE,
     /** Run on each player tick, before what it samples is read. */
@@ -915,6 +919,50 @@ describe('a car on the game’s own physics', () => {
     f.run(8);
     return f;
   };
+
+  it('refuses a save whose solver state cannot be restored, keeping no world of it', async () => {
+    const f = fixture({ solver: true });
+    f.seat();
+    f.hold({ starter: true });
+    f.run(2);
+    f.hold({});
+    f.session.drive.press('drive.gear.1');
+    f.hold({ throttle: true });
+    f.run(1);
+    expect(f.moving()).toBe(true);
+    const snapshot = f.snapshot();
+    // A handle of nothing: the solver's handles number what it holds from the smallest float up.
+    const nothing = 100_000 * Number.MIN_VALUE;
+    const damage: ((state: RapierPortState) => Partial<RapierPortState>)[] = [
+      () => ({ solver: 'AAAA' }),
+      () => ({ body: nothing }),
+      ({ colliders }) => ({ colliders: colliders.map(() => nothing) }),
+      ({ terrain }) => ({ terrain: { ...terrain, voxels: nothing } }),
+      ({ terrain }) => ({
+        terrain: { ...terrain, pieces: terrain.pieces.map(({ box }) => ({ box, colliders: [nothing] })) },
+      }),
+    ];
+    for (const change of damage) {
+      const saved = await reload(snapshot);
+      const motion = saved.world.vehicleMotion!;
+      const state = motion.port as RapierPortState;
+      const damaged: SaveSnapshot = {
+        ...saved,
+        world: { ...saved.world, vehicleMotion: { ...motion, port: { ...state, ...change(state) } } },
+      };
+      let port: RapierPort | undefined;
+      expect(() =>
+        fixture({
+          solver: true,
+          restore: damaged,
+          onPort: (made) => {
+            port = made as RapierPort;
+          },
+        }),
+      ).toThrow(SessionRestoreError);
+      expect(port!.world()).toBeUndefined();
+    }
+  });
 
   it('turns solid with a tyre against a low kerb, before and after a save', async () => {
     const f = againstKerb();

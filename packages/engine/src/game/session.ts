@@ -1026,6 +1026,9 @@ export class SessionRestoreError extends Error {
   override name = 'SessionRestoreError';
 }
 
+const restoreRefused = (error: unknown): SessionRestoreError =>
+  new SessionRestoreError(error instanceof Error ? error.message : String(error), { cause: error });
+
 const restoreInventory = (
   restored: Readonly<SaveSnapshot>,
   { registry, entities }: SessionOptions,
@@ -1043,7 +1046,17 @@ const restoreInventory = (
     assertLivePartReferences(restored, inventory.vehicles);
     return inventory;
   } catch (error) {
-    throw new SessionRestoreError(error instanceof Error ? error.message : String(error), { cause: error });
+    throw restoreRefused(error);
+  }
+};
+
+/** A moving build the physics cannot take up again refuses its save, and holds nothing of the solver's. */
+const resumeVehicleMotion = (...args: ConstructorParameters<typeof VehicleMotion>): VehicleMotion => {
+  try {
+    return new VehicleMotion(...args);
+  } catch (error) {
+    args[0].port?.release();
+    throw restoreRefused(error);
   }
 };
 
@@ -1354,7 +1367,7 @@ export const createSession = (options: SessionOptions) => {
     },
     restoredPlayer?.seat,
   );
-  const vehicleMotion = new VehicleMotion(
+  const vehicleMotion = resumeVehicleMotion(
     {
       registry,
       vehicles: inventory.vehicles,
