@@ -1107,7 +1107,7 @@ const startPlayWith = (
       return tank ? tankPourActions(tankPourSource(), tank) : [];
     });
   /**
-   * A vehicle part's held actions besides its tap's: a fuel tank pours with a vessel in hand, and a driver's seat that
+   * A vehicle part's held actions besides its tap's: a fuel tank pours with a vessel in hand, and a seat that
    * admits offers getting in. Only the debug drive spike drives a seated player or gets them out until #2402, so a page
    * without it offers no seat.
    */
