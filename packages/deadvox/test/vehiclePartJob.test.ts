@@ -10,7 +10,6 @@ import type { Item } from '@skelly/engine/inventory';
 import { decodeSave } from '@skelly/engine/save';
 import { copyVehicleWorkPlacement } from '@skelly/engine/vehicles';
 import { CHUNK } from '@skelly/engine/world';
-import { vehicleInspectionViewModel } from '@skelly/presentation/internal/ui/vehicleInspection.ts';
 import { contentLookup } from '@skelly/presentation/ui';
 import { describe, expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
@@ -25,6 +24,7 @@ import {
   type Runtime,
   scale,
 } from './snapshotTestSupport.ts';
+import { listedVehicle } from './vehicleSitesSupport.ts';
 
 const mount = 'held_mount';
 const jobSeconds = 2;
@@ -628,21 +628,12 @@ describe('the part under work', () => {
   });
 });
 
-describe('the inspection list over a paused job', () => {
+describe("a vehicle's work sites over a paused job", () => {
   const listed = (runtime: Runtime, id: number) =>
-    vehicleInspectionViewModel(
-      {
-        inventory: runtime.inventory,
-        reach: { entries: [] },
-        clock: BASE_CLOCK,
-        crafting: runtime.session.crafting,
-        pourRefusal: () => undefined,
-      },
-      id,
-    )!;
+    listedVehicle(runtime.inventory, id, { crafting: runtime.session.crafting }).sites;
 
   it.each(['fit', 'remove'])(
-    'leads with the site of a held %s, offering its progress, Continue and Cancel',
+    'lead with the site of a held %s, offering its progress, Continue and Cancel',
     async (operation) => {
       const { runtime, id } = stage({ absent: operation === 'fit' ? ['front_wheel_near'] : [] });
       const spare = operation === 'fit' ? made(runtime, 'wheel_205_55r16') : undefined;
@@ -651,14 +642,13 @@ describe('the inspection list over a paused job', () => {
       runtime.sim.actions.stop();
 
       const loaded = await load(capture(runtime));
-      const [first] = listed(loaded, id).sites;
+      const [first] = listed(loaded, id);
       expect(first!.id).toBe('front_wheel_near');
-      expect(first!.progress!.doneSimSeconds).toBeGreaterThan(0);
-      expect(first!.progress!.doneSimSeconds).toBeLessThan(first!.progress!.totalSimSeconds);
-      expect(first!.actions.map(({ payload, refusal }) => ({ payload, refusal }))).toEqual(
+      expect(first!.services[0]!.row.progress).toBeDefined();
+      expect(first!.services.map(({ start: sends, row }) => ({ sends, reason: row.reason }))).toEqual(
         ['continue', 'apart'].map((op) => ({
-          payload: { kind: 'inventory.work', itemUid: work.uid, operation: op },
-          refusal: undefined,
+          sends: { kind: 'inventory.work', itemUid: work.uid, operation: op },
+          reason: undefined,
         })),
       );
     },
@@ -676,8 +666,8 @@ describe('the inspection list over a paused job', () => {
       }
     }
 
-    const { payload } = listed(runtime, id).sites[0]!.actions.at(-1)!;
-    expect(payload).toMatchObject({ kind: 'inventory.work', operation: 'apart' });
+    const { start: sent } = listed(runtime, id)[0]!.services.at(-1)!;
+    expect(sent).toMatchObject({ kind: 'inventory.work', operation: 'apart' });
     expect(cancel(runtime, work)).toBe(coreMessage(registry, 'noGroundRoom'));
     expect(jobOn(runtime, id)).toBe(work);
     expect(work.work!.components).toEqual([spare]);

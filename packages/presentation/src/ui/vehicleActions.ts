@@ -1,7 +1,7 @@
 // What a tap and a hold do to an aimed vehicle part, so the hint that names them and the press that acts agree.
 import type { SeatAdmission } from '@skelly/engine/session';
 import { type RadialAction, radialEntries } from '@skelly/engine/sim';
-import type { LiquidPourPayload, TankPourAction } from './vehicleInspection.ts';
+import type { LiquidPourPayload, TankPourAction } from './tankPours.ts';
 
 /**
  * The pours a hold on a fuel tank offers, one each way by the first vessel in hand the core admits, else the first.
@@ -22,7 +22,7 @@ export const tankPourMenu = (pours: () => readonly TankPourAction[]) => {
 };
 export type TankPourMenu = ReturnType<typeof tankPourMenu>;
 
-/** The held actions besides inspecting: a seat that admits offers getting in, a fuel tank its pours. */
+/** The held actions besides opening the Work on screen: a seat that admits offers getting in, a fuel tank its pours. */
 export const vehicleHeldEntries = (
   admission: SeatAdmission['kind'] | undefined,
   label: string,
@@ -35,7 +35,7 @@ interface VehiclePartPresses {
   /** The verbs of a part that opens, which its tap works; undefined for any other. */
   readonly verbs: { readonly open: string; readonly close: string } | undefined;
   readonly open: boolean;
-  /** What the hold offers besides inspecting. */
+  /** What the hold offers besides opening the Work on screen. */
   readonly held: readonly RadialAction[];
 }
 

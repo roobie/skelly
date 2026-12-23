@@ -11,7 +11,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
 
 const registry = baseRegistry();
-const target: WorkTarget = { uid: 900 };
+const target: WorkTarget = { kind: 'vehicle', id: 900 };
 
 const row: CraftRow = {
   id: 'turn',
@@ -152,7 +152,7 @@ describe('a Work on review of sites with and without work', () => {
   it("asks for a part's item details from its name", () => {
     const screen = open([workable, readOnly], 'far');
     screen.press('[data-craft-details="far"]');
-    expect(screen.details).toHaveBeenCalledExactlyOnceWith(71);
+    expect(screen.details).toHaveBeenCalledExactlyOnceWith(71, 'far');
     expect(screen.dispatch).not.toHaveBeenCalled();
   });
 });

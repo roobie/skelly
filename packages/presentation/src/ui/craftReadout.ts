@@ -11,6 +11,7 @@ import {
   indexCraftReach,
   instanceName,
   jobName,
+  type PieceWorkProjection,
   pieceRecoveryWork,
   planCraft,
   repairCeiling,
@@ -22,7 +23,6 @@ import { type ActionRefusal, decimalText, fillText, volumeText } from '@skelly/e
 import type { WorldDestination } from '@skelly/engine/world';
 import { recipeForDestination } from '@skelly/engine/world';
 import type { TimedActionPresentation } from './hud.ts';
-import type { WorkTarget } from './workSite.ts';
 
 /** What a whole-piece review reads of its piece. */
 interface PieceFacts {
@@ -109,9 +109,11 @@ export interface CraftRow {
   name: string;
   /** The repair subject or craft result name, for the start button. */
   itemName: string;
-  kind: 'craft' | 'repair' | 'take_apart' | 'remove_part' | 'fit_part' | 'continue';
-  /** The commitment strip's formatted length line, from `craftTime`; the time left when `progress` is set. */
-  length: string;
+  kind: 'craft' | 'repair' | 'take_apart' | 'remove_part' | 'fit_part' | 'continue' | 'cancel' | 'pour';
+  /** The Start button's label where the producer words it whole. */
+  commit?: string;
+  /** The commitment strip's formatted length, from `craftTime`; the time left when `progress` is set. */
+  length?: string;
   /** A resumed job's formatted time worked and in all. */
   progress?: { done: string; total: string };
   /** The inputs a resumed job holds, read-only. */
@@ -222,40 +224,39 @@ export const takeApartRow = (
   };
 };
 
-/** The job a pinned piece hosts, as its Continue resumes it: the command owner's progress, holdings and refusal. */
-export const pieceWorkRow = (
-  registry: Registry,
-  target: WorkTarget,
-  crafting: Pick<CraftCommands, 'previewPieceWork'>,
-): { row: CraftRow; workUid: number } | undefined => {
-  const work = crafting.previewPieceWork(target.uid);
-  if (!work) {
-    return undefined;
-  }
+/** A held job as its Continue resumes it: the command owner's progress, holdings and refusal. */
+export const heldWorkRow = (registry: Registry, work: PieceWorkProjection): CraftRow => {
   const text = craftingText(registry);
   const named = (entries: { item: string; count: number }[]) =>
     entries.map(({ item, count }) => ({ name: registry.items.get(item)!.name, count }));
   return {
-    workUid: work.workUid,
-    row: {
-      id: `continue:${work.workUid}`,
-      name: work.name,
-      itemName: work.name,
-      kind: 'continue',
-      length: craftTime(Math.max(0, work.durationGameSeconds - work.elapsedGameSeconds), text),
-      progress: {
-        done: craftTime(work.elapsedGameSeconds, text),
-        total: craftTime(work.durationGameSeconds, text),
-      },
-      held: named(work.held),
-      yields: named(work.outputs),
-      reason: work.refusal,
-      components: [],
-      qualities: [],
-      skills: [],
-      workstation: null,
+    id: `continue:${work.workUid}`,
+    name: work.name,
+    itemName: work.name,
+    kind: 'continue',
+    length: craftTime(Math.max(0, work.durationGameSeconds - work.elapsedGameSeconds), text),
+    progress: {
+      done: craftTime(work.elapsedGameSeconds, text),
+      total: craftTime(work.durationGameSeconds, text),
     },
+    held: named(work.held),
+    yields: named(work.outputs),
+    reason: work.refusal,
+    components: [],
+    qualities: [],
+    skills: [],
+    workstation: null,
   };
+};
+
+/** The job a pinned piece hosts. */
+export const pieceWorkRow = (
+  registry: Registry,
+  entityUid: number,
+  crafting: Pick<CraftCommands, 'previewPieceWork'>,
+): { row: CraftRow; workUid: number } | undefined => {
+  const work = crafting.previewPieceWork(entityUid);
+  return work && { workUid: work.workUid, row: heldWorkRow(registry, work) };
 };
 
 /** A placement recipe's review fields: its authored order with its pinned spot's name, and why that spot can't take the piece now. */

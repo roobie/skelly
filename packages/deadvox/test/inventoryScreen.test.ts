@@ -96,7 +96,6 @@ Object.defineProperty(document, 'elementsFromPoint', { configurable: true, value
 const { InventoryScreen, targetForPackedFloorDrop } = await import(
   '@skelly/presentation/internal/ui/inventoryScreen.ts'
 );
-const { vehicleInspectionViewModel } = await import('@skelly/presentation/internal/ui/vehicleInspection.ts');
 
 afterAll(() => dom.happyDOM.abort());
 
@@ -2058,27 +2057,50 @@ describe('inventory screen Lit rendering', () => {
     expect(t.root.querySelector(`[data-target="pocket:${container.uid}:0"]`)).not.toBeNull();
     check()!.click();
     expect(check()!.checked).toBe(true);
+  });
 
-    Object.assign(t.hooks, {
-      openedVehicle: () => ({
-        view: vehicleInspectionViewModel(
-          {
-            inventory: t.inv,
-            reach: t.hooks.reach(),
-            clock: BASE_CLOCK,
-            crafting: { previewPartService: () => undefined, previewVehicleWork: () => undefined, options: () => [] },
-            pourRefusal: () => undefined,
-          },
-          vehicleId,
-        )!,
-        distanceMetres: 1,
-      }),
+  it('pins a vehicle as a vehicle, not as the piece with its number, and keeps the site details opened from', () => {
+    const t = setup();
+    const vehicleId = t.inv.registerVehicle({
+      blueprint: 'hatchback',
+      placementKey: 'fixture.screen',
+      origin: [0, 0, 0],
+      facing: 'n',
     });
+    const fitted = t.inv.vehicles.get(vehicleId)!.fittings.find(({ id }) => id === 'front_wheel_near')!.item;
+    t.screen.openVehicleWork(vehicleId, 'fuel_tank');
+    expect(t.screen.worldWork).toMatchObject({ target: { kind: 'vehicle', id: vehicleId }, site: 'fuel_tank' });
+    expect(t.screen.repairTarget).toBeUndefined();
+
+    t.screen.showDetails(fitted.uid, 'front_wheel_near');
+    t.screen.openOnTab('repair');
+    expect(t.screen.worldWork?.site).toBe('front_wheel_near');
+  });
+
+  it("offers a fitted tank's pours in its details, with no list open that holds it", () => {
+    const t = setup();
+    const vehicleId = t.inv.registerVehicle({
+      blueprint: 'hatchback',
+      placementKey: 'fixture.screen',
+      origin: [0, 0, 0],
+      facing: 'n',
+    });
+    const tank = t.inv.vehicles.get(vehicleId)!.fittings.find(({ id }) => id === 'fuel_tank')!.item;
+    const payload = { kind: 'liquid.pour' as const, sourceUid: t.beans.uid, receiverUid: tank.uid };
+    const asked: number[] = [];
+    const sent: ReplayActionPayload[] = [];
+    Object.assign(t.hooks, {
+      dispatch: (command: ReplayActionPayload) => sent.push(command),
+      tankPours: (item: { uid: number }) => {
+        asked.push(item.uid);
+        return [{ direction: 'pourIn' as const, label: 'Pour', durationSimSeconds: 1, payload, refusal: undefined }];
+      },
+    });
+    t.screen.showDetails(tank.uid);
     t.screen.update();
-    const vehiclePane = t.root.querySelector(`[data-vehicle-id="${vehicleId}"]`)!;
-    expect(vehiclePane.querySelector(`[data-uid="${container.uid}"]`)).not.toBeNull();
-    expect(vehiclePane.querySelector('[data-target^="pocket:"]')).toBeNull();
-    expect(t.root.querySelectorAll(`[data-target="pocket:${container.uid}:0"]`)).toHaveLength(1);
+    expect(asked).toContain(tank.uid);
+    t.root.querySelector<HTMLButtonElement>('.inv-details button[data-tank-pour]')!.click();
+    expect(sent).toContainEqual(payload);
   });
 
   it("shows a band word only in the selected item's card, and a container title's condition as its blip alone", () => {

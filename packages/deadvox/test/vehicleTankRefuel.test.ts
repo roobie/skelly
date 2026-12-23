@@ -4,8 +4,8 @@ import { IDENTITY_POSE } from '@skelly/engine/internal/core/vehiclePose.ts';
 import type { Item } from '@skelly/engine/inventory';
 import { decodeSave } from '@skelly/engine/save';
 import type { Vec3 } from '@skelly/engine/world';
+import { tankPourActions } from '@skelly/presentation/internal/ui/tankPours.ts';
 import { tankPourMenu } from '@skelly/presentation/internal/ui/vehicleActions.ts';
-import { tankPourActions } from '@skelly/presentation/internal/ui/vehicleInspection.ts';
 import { describe, expect, it } from 'vitest';
 import {
   capture,
