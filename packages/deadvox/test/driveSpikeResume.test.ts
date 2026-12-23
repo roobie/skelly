@@ -329,6 +329,73 @@ describe('a drive taken up in a car the driver gets into', () => {
   });
 });
 
+describe('a car the player sits in but does not drive', () => {
+  /** Moves the seated player between the wheel and the passenger's seat, whichever they are not in. */
+  const changeSeat = ({ runtime, id }: ReturnType<typeof driven>): string => {
+    const from = runtime.session.seat.occupied!.fittingId;
+    const to = runtime.inventory.vehicles
+      .get(id)!
+      .fittings.find(
+        (fitting) =>
+          fitting.id !== from &&
+          registry.items.get(fitting.item.type)!.vehicle!.capabilities.includes('seat') &&
+          runtime.inventory.canReachVehicle(id, fitting.id),
+      )!.id;
+    const refused = runtime.session.seat.move(id, from, to);
+    if (refused !== undefined) {
+      throw new Error(`The move was refused: ${refused}`);
+    }
+    return to;
+  };
+
+  it('is taken up with a passenger left in their seat, and does not start for the keys they hold', async () => {
+    const fixture = driven();
+    const { runtime, id, spike, run, held, drawn } = fixture;
+    // As a load restores it: seated before the drive spike has ever taken the car.
+    runtime.session.seat.sit(id);
+    const passenger = changeSeat(fixture);
+    await run(2);
+
+    expect(runtime.session.seat.occupied?.fittingId).toBe(passenger);
+    expect([spike.carContext, spike.driving]).toEqual(['seated', false]);
+
+    held.add(DRIVE_KEYS.starter);
+    await run(60);
+    spike.handleAction('drive.gear.1');
+    held.add(DRIVE_KEYS.throttle);
+    await run(90);
+    expect(runtime.inventory.vehicles.carried(id)).toEqual({ pose: IDENTITY_POSE, moving: false });
+    expect(strayOf(drawn()!, IDENTITY_POSE)).toBeLessThan(UNMOVED);
+  });
+
+  it('stands parked with its engine left running while the driver sits beside the wheel', async () => {
+    const fixture = driven();
+    const { runtime, id, run, held, drawn, getIn } = fixture;
+    await getIn(id);
+    await driveOff(fixture, 60);
+    held.delete(DRIVE_KEYS.throttle);
+    held.add(DRIVE_KEYS.brake);
+    await run(REST_FRAMES * 2);
+    held.delete(DRIVE_KEYS.brake);
+    changeSeat(fixture);
+    await run(2);
+    const stood = strayOf(hullOf(drawn()!), IDENTITY_POSE);
+
+    held.add(DRIVE_KEYS.throttle);
+    await run(90);
+    expect(strayOf(hullOf(drawn()!), IDENTITY_POSE)).toBeCloseTo(stood, 1);
+
+    held.delete(DRIVE_KEYS.throttle);
+    changeSeat(fixture);
+    await run(2);
+    // No starter: the engine that was running still is.
+    held.add(DRIVE_KEYS.throttle);
+    await run(90);
+    expect(runtime.inventory.vehicles.carried(id)?.moving).toBe(true);
+    expect(strayOf(hullOf(drawn()!), IDENTITY_POSE) - stood).toBeGreaterThan(1);
+  });
+});
+
 it('draws no collision wireframe until it is asked for, then draws it at once', async () => {
   const { id, spike, run, scene, getIn } = driven();
   const shownLines = (): number[] =>

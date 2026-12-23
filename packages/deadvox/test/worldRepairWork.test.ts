@@ -347,6 +347,7 @@ const dispatch = (r: ReturnType<typeof make>, payload: ReplayActionPayload) => {
     vehicleWork: unused,
     operateVehiclePart: unused,
     enterSeat: unused,
+    moveSeat: unused,
     loadConsumable: unused,
     unloadConsumable: unused,
     toHands: unused,

@@ -2,10 +2,9 @@
 
 import { BindingRegistry } from '@skelly/engine/input';
 import { controlsCardRows } from '@skelly/presentation/internal/presentation/controls.ts';
-import { drivingContextFor } from '@skelly/presentation/internal/presentation/driverConsumer.ts';
 import { type InputCommand, KeyboardInput } from '@skelly/presentation/internal/presentation/inputBindings.ts';
 import { describe, expect, it } from 'vitest';
-import { drivesTakenCar } from '../src/debug/driveSpike/drivesCar.ts';
+import { carContextOf } from '../src/debug/driveSpike/drivesCar.ts';
 import { INPUT_BINDINGS } from '../src/product/controls.ts';
 
 const key = (code: string, repeat = false) => ({
@@ -20,6 +19,7 @@ const key = (code: string, repeat = false) => ({
 });
 
 const CAR = 7;
+const WHEEL = 'driver';
 
 /**
  * The shipped bindings with the driver's context chosen exactly as play chooses it: from the spike's own readiness
@@ -32,18 +32,20 @@ const rig = () => {
     setItem: (name, value) => void store.set(name, value),
     removeItem: (name) => void store.delete(name),
   });
-  const session: { dead: object | undefined; seatedIn: number | undefined; taken: number | undefined } = {
-    dead: undefined,
-    seatedIn: undefined,
-    taken: CAR,
-  };
-  const consumer = {
-    get drivesAvatar() {
-      return drivesTakenCar(session, session.seatedIn, session.taken);
-    },
-  };
+  const session: {
+    dead: object | undefined;
+    seatedIn: number | undefined;
+    seat: string;
+    taken: number | undefined;
+  } = { dead: undefined, seatedIn: undefined, seat: WHEEL, taken: CAR };
+  const carContext = () =>
+    carContextOf(
+      session,
+      session.seatedIn === undefined ? undefined : { vehicleId: session.seatedIn, fittingId: session.seat },
+      session.taken === undefined ? undefined : { id: session.taken, driverSeatId: WHEEL },
+    );
   const keyboard = new KeyboardInput(registry);
-  keyboard.context = () => ({ debug: true, context: drivingContextFor(consumer) ?? 'play' });
+  keyboard.context = () => ({ debug: true, context: carContext() ?? 'play' });
   const emitted: string[] = [];
   keyboard.command = ({ action, phase }: InputCommand) => void emitted.push(`${action} ${phase}`);
   const code = (action: string) => registry.chords(action)[0]!.code;
@@ -80,6 +82,33 @@ describe('the driving context follows the spike taking the player as driver', ()
     session.seatedIn = CAR;
     session.dead = { cause: 'test', time: 0 };
     keyboard.press(key(throttle));
+    expect(keyboard.held('drive.throttle')).toBe(false);
+  });
+
+  it('gives a passenger the exit key but no pedal, and the driver both', () => {
+    const { keyboard, session, emitted, code } = rig();
+    session.seatedIn = CAR;
+    session.seat = 'passenger';
+    for (const action of ['drive.throttle', 'drive.brake', 'drive.leave']) {
+      keyboard.press(key(code(action)));
+      keyboard.release(key(code(action)));
+    }
+    expect(emitted).toEqual(['drive.leave down', 'drive.leave up']);
+
+    emitted.length = 0;
+    session.seat = WHEEL;
+    keyboard.press(key(code('drive.throttle')));
+    expect(keyboard.held('drive.throttle')).toBe(true);
+  });
+
+  it('drops a pedal held while the player moves out of the driver seat', () => {
+    const { keyboard, session, code } = rig();
+    session.seatedIn = CAR;
+    keyboard.press(key(code('drive.throttle')));
+    expect(keyboard.held('drive.throttle')).toBe(true);
+
+    session.seat = 'passenger';
+    keyboard.sync();
     expect(keyboard.held('drive.throttle')).toBe(false);
   });
 

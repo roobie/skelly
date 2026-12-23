@@ -32,7 +32,7 @@ local service(mount, timeGameMinutes, qualities={}) = {
 local site(provider, key) = { provider: provider, key: key };
 local sided(site, side) = if site == null then null else site + { position: side };
 // A wheel fits wherever its hub does, so a mount is named for the hub's bolt pattern, never for a vehicle.
-local wheelService(hub) = service(hub, 4, { wrenching: 1 });
+local wheelService(hub) = service(hub, 4, { wrenching: 1, jacking: 1 });
 local carHub = 'hub_5x112';
 local fieldHub = 'hub_5x165';
 // A near-side fitting and its far-side twin, reflected across the centre plane. `0 - x` rather than `-x`

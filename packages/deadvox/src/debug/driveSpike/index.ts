@@ -22,19 +22,19 @@ import {
   vehicleName,
 } from '@skelly/engine/vehicles';
 import { CHUNK, solidAt, type ViewShape } from '@skelly/engine/world';
-import type { DebugHooks, DetachedView, FigureSeat } from '@skelly/presentation/debug';
+import type { CarContext, DebugHooks, DetachedView, FigureSeat } from '@skelly/presentation/debug';
 import {
   type CabModel,
   cabModelOf,
   carryOf,
-  driverEyeOf,
-  driverSeatAt,
   forwardOf,
   LookAheadCircles,
   type Placement,
   PoseTrail,
   pedalReadingOf,
   placementOf,
+  seatedEyeOf,
+  seatedFigureAt,
   vehicleSoundStateOf,
   voicesOfCar,
 } from '@skelly/presentation/vehicles';
@@ -48,7 +48,7 @@ import { bodyCarriedBy, CarRest } from './carRest.ts';
 import { DRIVE_CAMERA_MODES, DriveCamera, pedalsVantage } from './driveCamera.ts';
 import { PARKED_INPUT } from './driveInput.ts';
 import { createDriverRoute } from './driverRoute.ts';
-import { drivesTakenCar } from './drivesCar.ts';
+import { carContextOf } from './drivesCar.ts';
 import { finishOf, LAP_LIFT_METRES, type Lap, lapJson, parseLap, storedLap, storeLap } from './lap.ts';
 import { PerfRecorder, perfReportJson, rampLengthsOf } from './perfRecorder.ts';
 import { pivotsCentre } from './pivotsCentre.ts';
@@ -83,7 +83,7 @@ const uprightAt = (source: TerrainSource, { position, rotation }: Placement): Pa
   };
 };
 
-/** The car the spike drives: its build as parked, read as a body, and where its driver sits. */
+/** The car the spike drives: its build as parked, read as a body, and which seat drives it. */
 interface TakenCar {
   readonly id: number;
   /** The build as it was read; another instance says it has changed since. */
@@ -97,9 +97,8 @@ interface TakenCar {
   readonly carry: ReturnType<typeof carryOf>;
   /** What its parts sound like; empty for a build whose parts carry no voice data. */
   readonly voices: VehicleVoices;
-  /** The driver's eye and where the driver's hips rest, in the vehicle frame. */
-  readonly eye: readonly [number, number, number];
-  readonly hips: readonly [number, number, number];
+  /** The fitting of the seat that drives the build. */
+  readonly driverSeatId: string;
 }
 
 /**
@@ -146,13 +145,15 @@ export interface DriveSpike {
   toggleWireframe: () => void;
   /** Meshes the full disc led ahead of the car along its velocity while the player drives, or around the view again. */
   toggleLookAhead: () => void;
-  /** Whether the player drives the taken car right now, which is when the driving context and its keys belong to the spike. */
+  /** Whether the player sits in the taken car's driver's seat right now, which alone drives it. */
   readonly driving: boolean;
-  /** Handles a key of the driving context; false for any other action. */
+  /** The input context of the seat the player has in the taken car, whose keys belong to the spike; undefined otherwise. */
+  readonly carContext: CarContext | undefined;
+  /** Handles a key of the car's contexts; false for any other action. */
   handleAction: (action: string) => boolean;
   /** Handles the release of a driving key that acts on its release; false for any other action. */
   handleRelease: (action: string) => boolean;
-  /** Turns the driver's free look by pointer movement in pixels while the player drives. */
+  /** Turns the free look by pointer movement in pixels while the player sits in the taken car. */
   look: (movementX: number, movementY: number) => void;
   /** Steps the spike on the simulation clock; call once per drawn frame, after the simulation has stepped. */
   advance: () => void;
@@ -166,9 +167,9 @@ export interface DriveSpike {
   readonly lookAhead: boolean;
   /** The build in the spike world, or undefined before one is taken. */
   readonly car: string | undefined;
-  /** The camera while the player drives; undefined while they are on foot. */
+  /** The camera while the player sits in the taken car; undefined while they are on foot. */
   readonly view: DetachedView | undefined;
-  /** The driver's seat as the car is drawn, which the avatar is drawn sitting in while the player drives; undefined on foot. */
+  /** The occupied seat as the car is drawn, which the avatar is drawn sitting in; undefined on foot. */
   readonly seat: FigureSeat | undefined;
 }
 
@@ -220,7 +221,11 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
 
   const label = (action: string): string => hooks.keyboard.registry.label(action);
 
-  const driving = (): boolean => drivesTakenCar(hooks.sim, hooks.seat.occupied?.vehicleId, taken?.id);
+  const carContext = (): CarContext | undefined => carContextOf(hooks.sim, hooks.seat.occupied, taken);
+  const driving = (): boolean => carContext() === 'driving';
+  const seated = (): boolean => carContext() !== undefined;
+  /** The player drove at the last frame, so leaving the wheel by any way is seen once. */
+  let drove = false;
 
   const nearestBuild = (): { id: number; vehicle: VehicleInstance } | undefined => {
     const [px, , pz] = hooks.body.pos;
@@ -278,18 +283,13 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
   };
 
   /**
-   * Makes `build` the taken car and seats the player at its wheel; undefined, with a notice, for a build with no
-   * driver's seat.
+   * Makes `build` the taken car, driven from the seat `driverSeatId`, leaving the player in whatever seat they have.
    */
-  const take = (
+  const adopt = (
     { id, vehicle }: { id: number; vehicle: VehicleInstance },
     previous: 'leave' | 'park',
-  ): TakenCar | undefined => {
-    const driverSeat = driverSeatOf(registry, vehicle);
-    if (!driverSeat || hooks.seat.sit(id) === 'noSeat') {
-      hooks.showNotice('This build has no seat to drive from');
-      return undefined;
-    }
+    driverSeatId: string,
+  ): TakenCar => {
     if (taken && taken.id !== id) {
       giveUp(taken.id, previous);
       // The lever is the car's own: one newly taken has its handbrake off, not as the last car's was left.
@@ -297,12 +297,25 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
         controls.press('drive.handbrake');
       }
     }
-    taken = readBuild({ id, vehicle }, driverSeat.hips);
+    taken = readBuild({ id, vehicle }, driverSeatId);
     return taken;
   };
 
-  /** What the spike reads off build `id` as it is now, its driver's hips at `hips`. */
-  const readBuild = ({ id, vehicle }: { id: number; vehicle: VehicleInstance }, hips: TakenCar['hips']): TakenCar => {
+  /**
+   * The debug take: makes `build` the taken car and seats the player at its wheel; undefined, with a notice, for a
+   * build with no driver's seat.
+   */
+  const take = (build: { id: number; vehicle: VehicleInstance }, previous: 'leave' | 'park'): TakenCar | undefined => {
+    const driverSeat = driverSeatOf(registry, build.vehicle);
+    if (!driverSeat || hooks.seat.sit(build.id) === 'noSeat') {
+      hooks.showNotice('This build has no seat to drive from');
+      return undefined;
+    }
+    return adopt(build, previous, driverSeat.fittingId);
+  };
+
+  /** What the spike reads off build `id` as it is now, driven from the seat `driverSeatId`. */
+  const readBuild = ({ id, vehicle }: { id: number; vehicle: VehicleInstance }, driverSeatId: string): TakenCar => {
     const model = carModelOf(registry, vehicle);
     const parked = parkedPlacementOf(vehicle, blockSize);
     const cab = cabModelOf(registry, vehicle);
@@ -316,8 +329,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       cab,
       carry: carryOf(parked, { ...model, ...cab }),
       voices: voicesOfCar(registry, vehicle, model),
-      eye: driverEyeOf(hips),
-      hips,
+      driverSeatId,
     };
   };
 
@@ -331,7 +343,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       return;
     }
     const old = taken.model;
-    taken = readBuild({ id: taken.id, vehicle }, driverSeatOf(registry, vehicle)?.hips ?? taken.hips);
+    taken = readBuild({ id: taken.id, vehicle }, driverSeatOf(registry, vehicle)?.fittingId ?? taken.driverSeatId);
     // A swung door changes the build but not the car, whose contact with the ground goes on undisturbed.
     if (JSON.stringify(taken.model) === JSON.stringify(old)) {
       return;
@@ -364,6 +376,8 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       rest.keep(keptAt);
     }
     carry(spike, car);
+    // The car was put down, not driven here.
+    hooks.seat.forgetTravel();
     trail.clear();
     controls.reset();
     camera.snap();
@@ -544,8 +558,8 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
   };
 
   /**
-   * Gets the player out beside the car, which stays held where it stopped; refused while the door by the seat is shut
-   * and where there is no room to.
+   * Gets the player out beside the car, which stays held where it stopped; refused while the car moves, while the door
+   * by the seat is shut and where there is no room to.
    */
   const leave = (): void => {
     const outcome = hooks.seat.leave();
@@ -556,7 +570,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
     }
   };
 
-  /** Opens or shuts the door by the driver's seat, as a tap on it from outside does. */
+  /** Opens or shuts the door by the occupied seat, as a tap on it from outside does. */
   const door = (): void => {
     const outcome = hooks.seat.door();
     if (outcome === 'noDoor') {
@@ -569,8 +583,8 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
   const exitKey = createExitKey({ held: () => hooks.keyboard.held(EXIT_ACTION), door, leave });
 
   /**
-   * Takes up a seat the player got into on foot or a load restored, in a build the spike does not hold: the car is held
-   * exactly where and how the build stands, until the driver asks it to start.
+   * Takes up a seat the player got into on foot or a load restored, in a build the spike does not hold: the player stays
+   * in that seat, and the car is held exactly where and how the build stands, until the driver asks it to start.
    */
   const resume = async (id: number): Promise<void> => {
     const vehicle = hooks.inventory.vehicles.get(id);
@@ -585,20 +599,28 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
     world ??= openWorld();
     interrupt();
     const stands = hooks.inventory.vehicles.carried(id)?.pose ?? IDENTITY_POSE;
-    const car = take({ id, vehicle }, 'leave');
-    if (!car) {
+    const driverSeat = driverSeatOf(registry, vehicle);
+    if (!driverSeat) {
       return;
     }
+    const car = adopt({ id, vehicle }, 'leave', driverSeat.fittingId);
     world.addHeldCar(car.model, bodyCarriedBy(car.parked, stands), CONTACT_MODELS[contact]);
     followAfresh(world, car, stands);
   };
 
   /**
-   * Lets go of the view once the player no longer drives, as when they die or the seat's build is gone, so the game gets
-   * the input back, and takes up a seat the player got into on foot or a load restored.
+   * Drops what only a driver holds once the player leaves the wheel, lets go of the view once they no longer sit in the
+   * car, as when they die or the seat's build is gone, so the game gets the input back, and takes up a seat the player
+   * got into on foot or a load restored.
    */
   const followSeat = (): void => {
-    if (!driving() && view) {
+    const drives = driving();
+    if (drove && !drives) {
+      interrupt();
+      controls.reset();
+    }
+    drove = drives;
+    if (!seated() && view) {
       letGo();
     }
     const { occupied } = hooks.seat;
@@ -662,11 +684,12 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
         gauges: { speed: spike.speedometerSpeed() },
       }),
     );
-    if (!driving()) {
+    const at = seated() ? hooks.seat.place : undefined;
+    if (!at) {
       return;
     }
-    seat = driverSeatAt(car.hips, drawn);
-    const { position, yaw, pitch, roll, ownEyes } = camera.view(drawn, car.eye, simSeconds, pose.speed);
+    seat = seatedFigureAt(at.hips, drawn);
+    const { position, yaw, pitch, roll, ownEyes } = camera.view(drawn, seatedEyeOf(at.hips), simSeconds, pose.speed);
     const shape = lookAheadFor(pose, simSeconds);
     view = {
       position: [position.x / blockSize, position.y / blockSize, position.z / blockSize],
@@ -678,10 +701,10 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
     };
   };
 
-  /** Sounds the car while the player drives it, and mutes one nobody sits in. */
+  /** Sounds the car while the player sits in it, and mutes one nobody sits in. */
   const sound = (spike: SpikeWorld, car: TakenCar, terrain: TerrainSource): void => {
     const pose = spike.carPose();
-    if (!(driving() && pose)) {
+    if (!(seated() && pose)) {
       hooks.vehicleAudio.feed([]);
       return;
     }
@@ -701,7 +724,11 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
   };
 
   /** Aims the camera at the part of `car` a look link names (`wheel`, `pedals` or `gauges`); false when it has none. */
-  const showPart = ({ eye, cab }: TakenCar, viewName: string | undefined): boolean => {
+  const showPart = (
+    { cab }: TakenCar,
+    eye: readonly [number, number, number],
+    viewName: string | undefined,
+  ): boolean => {
     const [wheel] = cab.steeringWheels;
     const pedals = pivotsCentre(cab.pedals);
     const gauges = pivotsCentre(cab.gauges);
@@ -735,7 +762,8 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       }
       putDown(world, car, { placement: car.parked, liftMetres: LIFT_METRES, running });
       const mode = DRIVE_CAMERA_MODES.find((known) => known === viewName);
-      if (!showPart(car, viewName) && mode) {
+      // The take has just seated the player at the wheel.
+      if (!showPart(car, seatedEyeOf(hooks.seat.place!.hips), viewName) && mode) {
         camera.show(mode);
       }
       const exit = label(EXIT_ACTION);
@@ -825,6 +853,9 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
         hooks.showNotice(`Lap not loaded: ${error instanceof Error ? error.message : String(error)}`);
       }
     },
+    get carContext() {
+      return carContext();
+    },
     handleAction: route.press,
     handleRelease: route.release,
     toggleWireframe() {
@@ -837,7 +868,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       hooks.showNotice(lookAheadOn ? 'Spike view: meshing the circle ahead' : 'Spike view: meshing the full circle');
     },
     look(movementX, movementY) {
-      if (driving()) {
+      if (seated()) {
         camera.look.turn(movementX, movementY);
       }
     },

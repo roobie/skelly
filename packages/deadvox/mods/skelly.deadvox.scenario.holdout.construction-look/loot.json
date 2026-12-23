@@ -74,6 +74,18 @@
         },
         {
           "condition": [0.4, 1],
+          "id": "scissor_jack",
+          "item": "scissor_jack",
+          "weight": 1
+        },
+        {
+          "condition": [0.4, 1],
+          "id": "bottle_jack",
+          "item": "bottle_jack",
+          "weight": 0.5
+        },
+        {
+          "condition": [0.4, 1],
           "id": "baseball_bat",
           "item": "baseball_bat",
           "weight": 1

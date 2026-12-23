@@ -1013,21 +1013,51 @@ describe('a driver who takes the wheel and drives off', () => {
     expect(near.session.seat.enter(near.id, seat)).toBeUndefined();
   });
 
-  it('takes only the build driver seat as a target, however the other seats stand', () => {
-    const { f, seat, door } = outsideDoor();
-    setDoor(f, door, true);
-    const others = f.session.inventory.vehicles
-      .get(f.id)!
-      .fittings.filter(
-        ({ id, item }) => id !== seat && registry.items.get(item.type)?.vehicle?.capabilities.includes('seat'),
-      )
-      .map(({ id }) => id);
+  /** The seats of the fixture's build but the driver's, with whether a way in is authored for each. */
+  const otherSeats = (f: ReturnType<typeof fixture>) => {
+    const vehicle = f.session.inventory.vehicles.get(f.id)!;
+    const driver = driverSeatOf(registry, vehicle)!.fittingId;
+    return vehicle.fittings.flatMap(({ id, item, wayIn }) =>
+      id !== driver && registry.items.get(item.type)?.vehicle?.capabilities.includes('seat')
+        ? [{ id, way: (wayIn?.length ?? 0) > 0 }]
+        : [],
+    );
+  };
 
-    expect(others.length, 'other seats in the build').toBeGreaterThan(0);
-    for (const other of others) {
-      expect(causeOf(f, other), other).toBe('notDriverSeat');
-      expect(f.session.seat.enter(f.id, other), other).toBe(actionText(registry).common.gone);
+  it('gets a player into a passenger seat through its own way, without moving the build', () => {
+    const probe = fixture(undefined, SEAT_BUILDS.twoASide);
+    const seat = otherSeats(probe).find(({ way }) => way)!.id;
+    const route = seatRoute(registry, probe.session.inventory.vehicles, blockSize, {
+      vehicleId: probe.id,
+      fittingId: seat,
+    });
+    if (typeof route === 'string') {
+      throw new Error(`No route to the passenger seat: ${route}`);
     }
+    const beside = [0, 1, 2].map((axis) =>
+      axis === 1 ? 1 : route.centre[axis]! / blockSize + route.outward[axis]!,
+    ) as Vec3;
+    const f = fixture(undefined, SEAT_BUILDS.twoASide, beside);
+    setDoor(f, doorOf(f.session.inventory.vehicles, f.id, seat), true);
+
+    expect(causeOf(f, seat)).toBe('admitted');
+    expect(f.session.seat.enter(f.id, seat)).toBeUndefined();
+    expect(f.session.seat.occupied).toEqual({ vehicleId: f.id, fittingId: seat });
+    f.run();
+    expect(f.session.inventory.vehicles.carried(f.id)).toBeUndefined();
+  });
+
+  it('takes no passenger seat without a way in as a target', () => {
+    const found = seatedBlueprints.flatMap((blueprint) => {
+      const f = fixture(undefined, blueprint);
+      const closed = otherSeats(f).find(({ way }) => !way);
+      return closed ? [{ f, seat: closed.id }] : [];
+    })[0]!;
+    expect(found, 'a build with a passenger seat no way is authored for').toBeDefined();
+    const { f, seat } = found;
+
+    expect(causeOf(f, seat)).toBe('noWayIn');
+    expect(f.session.seat.enter(f.id, seat)).toBe(actionText(registry).common.gone);
     expect(f.session.seat.occupied).toBeUndefined();
   });
 
@@ -1403,5 +1433,160 @@ describe('the footing of a driver getting out', () => {
 
   it('is a piece only where a body could stand on it', () => {
     expect([getOut(false), getOut(true)]).toEqual(['left', 'noRoom']);
+  });
+});
+
+describe('a seated player who changes seats, in a parked build or a moving one', () => {
+  const Here: Vec3 = [0, 0, 0];
+  /** The build's metres along the floor in one frame of steady travel. */
+  const StepMetres = 3 / 60;
+
+  /** Seated at the wheel of the build of four doors, with the door by the wheel open. */
+  const atWheel = () => {
+    const f = fixture(undefined, SEAT_BUILDS.twoASide);
+    f.session.seat.sit(f.id);
+    f.run();
+    openSeatDoor(f);
+    const wheel = f.session.seat.occupied!.fittingId;
+    const others = f.session.inventory.vehicles
+      .get(f.id)!
+      .fittings.filter(
+        ({ id, item }) => id !== wheel && registry.items.get(item.type)?.vehicle?.capabilities.includes('seat'),
+      )
+      .map(({ id }) => id);
+    const beside = others.find((id) => f.session.inventory.canReachVehicle(f.id, id))!;
+    if (!beside) {
+      throw new Error('The build has no seat in reach of its wheel');
+    }
+    return { f, wheel, beside };
+  };
+
+  /** Carries the build where `poseAt` puts it, frame by frame, marked moving as a drive marks it. */
+  const travel = (
+    f: ReturnType<typeof fixture>,
+    frames: number,
+    poseAt: (frame: number) => CarriedVehicle['pose'],
+  ): void => {
+    for (let frame = 0; frame < frames; frame++) {
+      f.session.inventory.vehicles.carry(f.id, { pose: poseAt(frame), moving: true });
+      f.run(1);
+    }
+  };
+  const steadily = (frame: number): CarriedVehicle['pose'] => ({
+    rotation: UNTURNED,
+    translation: [0, 0, -frame * StepMetres],
+  });
+
+  it('moves to another seat of the build and sits there', () => {
+    const { f, wheel, beside } = atWheel();
+    const from = [...f.session.body.pos];
+
+    expect(f.session.seat.move(f.id, wheel, beside)).toBeUndefined();
+
+    expect(f.session.seat.occupied).toEqual({ vehicleId: f.id, fittingId: beside });
+    expect(f.near(f.session.body.pos, from as Vec3)).toBeGreaterThan(0);
+  });
+
+  it.each([
+    { why: 'a seat no longer occupied', say: 'gone', ask: { from: 'beside', to: 'wheel' } },
+    { why: 'another build', say: 'gone', ask: { from: 'wheel', to: 'beside', build: 'other' } },
+    { why: 'a fitting that is no seat', say: 'gone', ask: { from: 'wheel', to: 'door' } },
+    { why: 'the seat already occupied', say: 'seated', ask: { from: 'wheel', to: 'wheel' } },
+  ] as const)('refuses a move naming $why', ({ say, ask }) => {
+    const { f, wheel, beside } = atWheel();
+    const { common, vehicleParts } = actionText(registry);
+    const fittings = { wheel, beside, door: doorOf(f.session.inventory.vehicles, f.id, wheel) };
+    const other = f.session.inventory.registerVehicle({
+      blueprint: SEAT_BUILDS.twoASide,
+      placementKey: 'seated.other',
+      origin: [ORIGIN[0] + 20, ORIGIN[1], ORIGIN[2]],
+      facing: 'n',
+    });
+    const build = 'build' in ask ? other : f.id;
+
+    expect(f.session.seat.move(build, fittings[ask.from], fittings[ask.to])).toBe(
+      say === 'gone' ? common.gone : vehicleParts.seated,
+    );
+    expect(f.session.seat.occupied).toEqual({ vehicleId: f.id, fittingId: wheel });
+  });
+
+  it('refuses a move to a seat out of reach', () => {
+    const found = seatedBlueprints.flatMap((blueprint) => {
+      const f = fixture(undefined, blueprint);
+      f.session.seat.sit(f.id);
+      f.run();
+      const wheel = f.session.seat.occupied!.fittingId;
+      const far = f.session.inventory.vehicles
+        .get(f.id)!
+        .fittings.find(
+          ({ id, item }) =>
+            registry.items.get(item.type)?.vehicle?.capabilities.includes('seat') &&
+            !f.session.inventory.canReachVehicle(f.id, id),
+        );
+      return far ? [{ f, wheel, far: far.id }] : [];
+    })[0]!;
+    expect(found, 'a build with a seat out of reach of its wheel').toBeDefined();
+    const { f, wheel, far } = found;
+
+    expect(f.session.seat.move(f.id, wheel, far)).toBe(actionText(registry).common.tooFar);
+    expect(f.session.seat.occupied?.fittingId).toBe(wheel);
+  });
+
+  it('keeps a driver in a travelling build at the wheel, and lets them out once it stops', () => {
+    const { f, wheel, beside } = atWheel();
+    const { stillMoving } = actionText(registry).vehicleParts;
+    travel(f, 60, steadily);
+
+    expect(f.session.seat.leave()).toBe('stillMoving');
+    expect(f.session.seat.move(f.id, wheel, beside)).toBe(stillMoving);
+    expect(f.session.seat.occupied).toEqual({ vehicleId: f.id, fittingId: wheel });
+
+    travel(f, 60, () => steadily(59));
+    expect(f.session.seat.leave()).toBe('left');
+  });
+
+  it('lets a driver holding the brake at a standstill out of a build still marked moving', () => {
+    const { f } = atWheel();
+    travel(f, 60, () => ({ rotation: UNTURNED, translation: Here }));
+
+    expect(f.session.inventory.vehicles.carried(f.id)?.moving).toBe(true);
+    expect(f.session.seat.leave()).toBe('left');
+  });
+
+  it('does not take a build trembling on its side for a moving one', () => {
+    const { f } = atWheel();
+    // Rolled a quarter turn about its length, shaking to and fro far further in all than the rule's distance.
+    travel(f, 60, (frame) => ({
+      rotation: [0, -1, 0, 1, 0, 0, 0, 0, 1],
+      translation: [8, -3, frame % 2 === 0 ? 0 : 0.05],
+    }));
+
+    expect(f.session.seat.leave()).not.toBe('stillMoving');
+  });
+
+  it('lets a passenger back to the wheel of a travelling build, and still keeps them in it just after', () => {
+    const { f, wheel, beside } = atWheel();
+    expect(f.session.seat.move(f.id, wheel, beside)).toBeUndefined();
+    travel(f, 60, steadily);
+    expect(f.session.seat.leave(), 'a passenger, out').toBe('stillMoving');
+
+    expect(f.session.seat.move(f.id, beside, wheel)).toBeUndefined();
+
+    expect(f.session.seat.leave()).toBe('stillMoving');
+  });
+
+  it('gets out of a parked build just after changing seats', () => {
+    const { f, wheel, beside } = atWheel();
+    expect(f.session.seat.move(f.id, wheel, beside)).toBeUndefined();
+    f.run();
+    const passenger = [...f.session.body.pos] as Vec3;
+    expect(f.session.seat.move(f.id, beside, wheel)).toBeUndefined();
+    expect(
+      f.near(f.session.body.pos, passenger) * blockSize,
+      'seats apart by more than the rule allows',
+    ).toBeGreaterThan(0.5);
+    f.run(1);
+
+    expect(f.session.seat.leave()).toBe('left');
   });
 });

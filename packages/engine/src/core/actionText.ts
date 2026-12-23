@@ -109,6 +109,8 @@ export const ActionTextSchema = strictObject({
     noRoom: Line,
     /** Why the player will not get into a seat: they already sit in one. */
     seated: Line,
+    /** Why the player will not get out of a seat, or leave the driver's: the vehicle is moving. */
+    stillMoving: Line,
   }),
   /** Interaction hints; `{key}` is drawn as the bound key's cap. */
   hints: strictObject({
