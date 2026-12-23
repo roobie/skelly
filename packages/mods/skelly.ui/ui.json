@@ -552,6 +552,7 @@
         "wrongBattery": "It doesn't take that battery",
         "wrongConsumable": "It doesn't take the {item}",
         "wrongKey": "The key doesn't fit",
+        "wrongMount": "It fits a {part}, not a {place}",
         "yieldChanged": "The item or its yield changed"
       },
       "crafting": {

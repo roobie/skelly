@@ -88,6 +88,7 @@ export const CORE_MESSAGE_SLOTS = {
   cableTooShort: [],
   shutAway: [],
   partDoesNotFit: [],
+  wrongMount: ['part', 'place'],
   noFittingPart: [],
   partNeedsSupport: [],
   partSupportsOthers: [],

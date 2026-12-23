@@ -676,14 +676,20 @@ describe('swapping wheels between shipped cars', () => {
     expect(inventory.locate(wheel)).toMatchObject({ kind: 'vehicle', vehicleId: saloon });
   });
 
-  it('refuses a wheel of another hub, and fits that car its own spare from the hand', () => {
+  it('refuses a wheel of another hub by both mounts, and fits that car its own spare from the hand', () => {
     const { inventory, park, fitted, work, takeOff } = carPark();
     const fieldCar = park('classic_4x4', 4);
     const saloon = park('saloon', -4);
     const own = takeOff(saloon, 'front_wheel_near');
     const foreign = takeOff(fieldCar, 'front_wheel_near');
 
+    const mount = (mountId: string) => inventory.registry.vehicleMounts.get(mountId)!.name;
     expect(work('install', saloon, 'front_wheel_near', foreign)).toBe(
+      coreMessage(inventory.registry, 'wrongMount', { part: mount('hub_5x165'), place: mount('hub_5x112') }),
+    );
+    // A taken place is refused as taken, whatever goes at it.
+    const taken = inventory.vehicles.get(saloon)!.sites.find(({ id }) => id === 'front_wheel_far')!;
+    expect(inventory.vehiclePlacementRefusal(saloon, taken, foreign.uid)).toBe(
       coreMessage(inventory.registry, 'partDoesNotFit'),
     );
     expect(inventory.locate(foreign)?.kind).toBe('pile');

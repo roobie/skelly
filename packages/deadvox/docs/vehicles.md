@@ -1,6 +1,7 @@
 ---
 read_if:
   - you add a vehicle part, capability or vehicle blueprint to content
+  - you add a mount, or change which parts fit a vehicle's place or why one is refused
   - you change vehicle exports, the content vehicle loader or saved vehicle state
   - you start the vehicle slice proper, such as driving, wheel roll, moving parts, wear or vehicle rendering
   - you derive vehicle behavior from its parts, such as noise, mass or storage
@@ -283,6 +284,18 @@ its own part is; see `packages/engine/src/core/options.ts`, `pourRefusal`, and `
 a parked vehicle. The vehicle's Work on screen offers each tank's pours at the tank's site because many tanks sit inside
 the body where no aim finds them; an exposed tank also offers them when aimed at, and so do a tank's item
 details.
+
+### A mount says what fits
+
+A part goes on a place that asks for its mount. A mount is named for the interface, such as a hub, and never for a
+vehicle, so one part serves every build that has the interface. Geometry is not measured in play: the mount promises
+what its parts do and the room they take, and content validation holds every part to that promise. Grip and wear may
+differ, since that is what makes one wheel better than another. See `packages/engine/src/core/schema/items.ts`,
+`VehicleMountSchema`, and `packages/engine/src/core/vehicleBlueprint.ts`, `mountRoomIssues`.
+
+A refusal names both mounts, so a driver learns why a part that looks right does not go on; a taken place is refused
+in general, since no other part would go there either. See `packages/engine/src/core/inventory.ts`,
+`Inventory.vehicleMountRefusal`.
 
 ### Parked vehicles hold level ground
 

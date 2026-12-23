@@ -1236,6 +1236,26 @@ export class Inventory {
     );
   }
 
+  /**
+   * Why a part can never go on a vacant place: the two mounts differ, and both have a name to say. Undefined where the
+   * place is taken or either has none.
+   */
+  vehicleMountRefusal(vehicleId: number, target: VehicleWorkTarget, itemUid: number): string | undefined {
+    const vehicle = this.vehicles.get(vehicleId);
+    const item = this.itemByUid(itemUid);
+    const part = item && this.registry.items.get(item.type)?.vehicle;
+    const service = vehicle?.sites.find(({ id }) => id === target.id)?.service ?? part?.service;
+    if (!(part?.mount && service) || part.mount === service.mount) {
+      return undefined;
+    }
+    if (vehicle!.fittings.some(({ id }) => id === target.id)) {
+      return undefined;
+    }
+    const theirs = this.registry.vehicleMounts.get(part.mount);
+    const ours = this.registry.vehicleMounts.get(service.mount);
+    return theirs && ours && coreMessage(this.registry, 'wrongMount', { part: theirs.name, place: ours.name });
+  }
+
   vehiclePlacementRefusal(vehicleId: number, target: VehicleWorkTarget, itemUid: number): string | undefined {
     const vehicle = this.vehicles.get(vehicleId);
     const item = this.itemByUid(itemUid);
@@ -1252,11 +1272,13 @@ export class Inventory {
     if (
       !validVehicleWorkPlacement(target) ||
       item.count !== 1 ||
-      part?.mount !== service.mount ||
       vehicle.fittings.some(({ id, item: owned }) => id === target.id && owned.uid !== itemUid) ||
       (site?.service && !sameVehiclePlacement(site, target))
     ) {
       return coreMessage(this.registry, 'partDoesNotFit');
+    }
+    if (part?.mount !== service.mount) {
+      return this.vehicleMountRefusal(vehicleId, target, itemUid) ?? coreMessage(this.registry, 'partDoesNotFit');
     }
     if (!this.supportsVehiclePlacement(vehicle, target, part)) {
       return coreMessage(this.registry, 'partNeedsSupport');
