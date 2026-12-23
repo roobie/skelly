@@ -371,14 +371,14 @@ touching the fence. A shock does not stagger (`docs/stagger.md`, "Only melee sta
 live fence: they find a way round or bash. The pieces stay weak enough against blows and heavy enough against shoves
 that a group gets through at a price rather than never.
 
-The player starting to repair, move or take apart a live piece is shocked once, as by a blow. The work is not refused:
-a refusal would switch the fence off in all but name, whereas a shock makes switching it off first a choice with a
-price, the time the fence is down. Each start counts: going on with a running job gives no more, a paused job taken
-up again shocks again, and a start refused for any reason gives none. The handling shock does not interrupt the job it
-started, or continuing would shock without end. A shock that kills the player or knocks them out leaves nothing begun
-and nothing in their hands. A gate has a door, and a
-door is never carried, dragged or pushed: a gate is used where it stands or taken apart. See `packages/engine/src/core/longAction.ts`, `takeUp`, and
-`packages/engine/src/game/session.ts`, `handlePiece`.
+The player starting to repair, move or take apart a live piece is shocked once, as by a blow. The work is not refused: a
+refusal would switch the fence off in all but name, whereas a shock makes switching it off first a choice with a price,
+the time the fence is down. Each start counts: going on with a running job gives no more, a paused job taken up again
+shocks again, and a start refused for any reason gives none. The handling shock does not interrupt the job it started,
+or continuing would shock without end. A shock that kills the player or knocks them out leaves nothing begun and nothing
+in their hands. A gate has a door, and a door is never carried, dragged or pushed: a gate is used where it stands or
+taken apart. See `packages/engine/src/core/longAction.ts`, `takeUp`, and `packages/engine/src/game/session.ts`,
+`handlePiece`.
 
 A live and a dead run look alike from afar, and only a look within use reach tells them apart, so a fence gives no
 distant sign of whether the home has power. The zap is loud enough to draw others: fighting at the fence has a cost.

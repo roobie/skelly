@@ -2,7 +2,8 @@
 // gravel its yard lays in the open ground in place of the land's grass. One curated patch, six metres square, is placed
 // side by side to cover it; see `holdout-farmstead.libsonnet`, `gravel`. A cell is half a metre.
 // The stock pen is an electric fence someone ran and left: no grid reaches it, one panel is missing, and its panels and
-// energiser are the player's to carry off, its gate to use where it stands or take apart; see `packages/deadvox/docs/electricity.md`, "Electric fence".
+// energiser are the player's to carry off, its gate to use where it stands or take apart; see
+// `packages/deadvox/docs/electricity.md`, "Electric fence".
 import { briefs, sites } from './farm-barns.ts';
 
 /** One course of the stock pen: the north side as given, the ends, and the gated south side with its gap. */
