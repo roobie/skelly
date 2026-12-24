@@ -72,9 +72,6 @@ export interface SolverUnits {
 
 /** @internal Exported for tests. */
 export const SOLVER_UNITS: SolverUnits = { slow: 0.1, fast: 0.22, fromSpeed: 20 };
-/** Above this speed the body also predicts its contacts ahead, so a single large shape stops at a wall's face. */
-const SOFT_CCD_SPEED = 6;
-const SOFT_CCD_METRES = 0.6;
 /** Rapier lets no body move faster than this many of its length units a second. */
 const SPEED_LIMIT_UNITS = 400;
 
@@ -529,7 +526,6 @@ export const createRapierPort = ({
       contact.step(input);
       current.bearing = contact.bearing?.() ?? false;
     }
-    body.setSoftCcdPrediction(speedOf(body.linvel()) > SOFT_CCD_SPEED ? SOFT_CCD_METRES : 0);
     world.step();
     terrain.stepped();
     const { x, y, z } = body.translation();
