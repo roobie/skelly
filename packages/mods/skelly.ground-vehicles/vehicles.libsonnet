@@ -311,11 +311,8 @@ local siteName(id) =
         local row = [id for id in ids if siteName(id).stem == support && siteName(id).side == name.side];
         if std.length(found) > 0 then [found[0]] else if std.setMember(support, ids) || std.length(row) == 0 then [support] else row;
       assert supports == null || std.objectHas(supports, name.stem) : 'author what holds up the released site ' + site.id;
-      // A site's swing says how far a part opens before it touches something, and `rides` names the swinging part a
-      // site moves with; Deadvox plays no swing, so the fitting leaves both out rather than carry fields nothing reads.
-      // A rider rests on the part it rides instead (its authored support). A stowage site's `stowed` is the release's
-      // load-out of its own kit, which this game need not have, so the game authors its own; `behind` stays, since the
-      // closure it names keeps the stowage out of reach while shut.
+      // Deadvox plays a model's own motion and carries a rider by its authored support, so it reads neither `swing`
+      // nor `rides`. `stowed` is the release's own kit, which this game need not have, so the game authors its own.
       std.foldl(std.objectRemoveKey, ['swing', 'rides', 'stowed', 'finish'], site)
       + (if supports == null then {} else { supportedBy: std.flattenArrays([own(support) for support in supports[name.stem]]) })
       + (if finish != null then { finish: finish }

@@ -684,7 +684,7 @@
           "finish": "paint-silver",
           "id": "door_mirror_near",
           "part": "door_mirror",
-          "supportedBy": ["shell"]
+          "supportedBy": ["front_door_near"]
         },
         {
           "at": [0.87, 0.95999999999999996, 0.77999999999999992],
@@ -692,7 +692,7 @@
           "id": "door_mirror_far",
           "mirror": true,
           "part": "door_mirror",
-          "supportedBy": ["shell"]
+          "supportedBy": ["front_door_far"]
         },
         {
           "at": [-0.62, 0.66000000000000003, 2.2800000000000002],

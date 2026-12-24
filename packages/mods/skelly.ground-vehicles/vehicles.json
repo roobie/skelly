@@ -184310,14 +184310,14 @@
           "at": [-0.87, 0.95999999999999996, 0.77999999999999992],
           "id": "door_mirror_near",
           "part": "door_mirror",
-          "supportedBy": ["shell"]
+          "supportedBy": ["front_door_near"]
         },
         {
           "at": [0.87, 0.95999999999999996, 0.77999999999999992],
           "id": "door_mirror_far",
           "mirror": true,
           "part": "door_mirror",
-          "supportedBy": ["shell"]
+          "supportedBy": ["front_door_far"]
         },
         {
           "at": [-0.62, 0.66000000000000003, 2.2800000000000002],
@@ -184801,14 +184801,14 @@
           "at": [-0.87, 0.95999999999999996, 0.77999999999999992],
           "id": "door_mirror_near",
           "part": "door_mirror",
-          "supportedBy": ["shell"]
+          "supportedBy": ["front_door_near"]
         },
         {
           "at": [0.87, 0.95999999999999996, 0.77999999999999992],
           "id": "door_mirror_far",
           "mirror": true,
           "part": "door_mirror",
-          "supportedBy": ["shell"]
+          "supportedBy": ["front_door_far"]
         },
         {
           "at": [-0.62, 0.66000000000000003, 2.2800000000000002],
@@ -185139,14 +185139,14 @@
           "at": [-0.90000000000000002, 0.92000000000000004, 0.51000000000000001],
           "id": "door_mirror_near",
           "part": "door_mirror",
-          "supportedBy": ["shell"]
+          "supportedBy": ["front_door_near"]
         },
         {
           "at": [0.90000000000000002, 0.92000000000000004, 0.51000000000000001],
           "id": "door_mirror_far",
           "mirror": true,
           "part": "door_mirror",
-          "supportedBy": ["shell"]
+          "supportedBy": ["front_door_far"]
         },
         {
           "at": [-0.69999999999999996, 0.68000000000000005, 2.3300000000000001],
@@ -187479,7 +187479,7 @@
           "finish": "paint-silver",
           "id": "door_mirror_near",
           "part": "door_mirror",
-          "supportedBy": ["shell"]
+          "supportedBy": ["front_door_near"]
         },
         {
           "at": [0.87, 0.95999999999999996, 0.77999999999999992],
@@ -187487,7 +187487,7 @@
           "id": "door_mirror_far",
           "mirror": true,
           "part": "door_mirror",
-          "supportedBy": ["shell"]
+          "supportedBy": ["front_door_far"]
         },
         {
           "at": [-0.62, 0.66000000000000003, 2.2800000000000002],
