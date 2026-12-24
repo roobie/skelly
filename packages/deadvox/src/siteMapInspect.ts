@@ -113,7 +113,7 @@ export const compassPoint = (bearing: number): CompassPoint =>
   COMPASS_POINTS[Math.round(bearing / 45) % COMPASS_POINTS.length]!;
 
 /**
- * A building a review walks to: every building but what `isDestination` leaves out, measured from the player's start
+ * A building a review can inspect: every building but what `isInspectable` leaves out, measured from the player's start
  * when the site has one; a refused site's partial layout has none.
  */
 export interface Destination extends MapBuilding {
@@ -126,12 +126,10 @@ export interface Destination extends MapBuilding {
 
 const centre = ({ x0, z0, x1, z1 }: Rect): [number, number] => [(x0 + x1) / 2, (z0 + z1) / 2];
 
-/** A road's transitions, fences, gates, walls and street props are passed on the way, not walked to. */
-const isDestination = (origin: MapOrigin | undefined): boolean => {
+/** A road's transitions and a compound's fences and gates hold nothing to inspect. */
+const isInspectable = (origin: MapOrigin | undefined): boolean => {
   switch (origin?.role) {
     case 'transition':
-    case 'streetProp':
-    case 'perimeter':
       return false;
     case 'compound':
       return origin.part === 'building';
@@ -139,6 +137,10 @@ const isDestination = (origin: MapOrigin | undefined): boolean => {
       return true;
   }
 };
+
+/** The destinations to walk to: a city's street props and wall pieces are passed on the way, so the list omits them. */
+export const listedDestinations = (list: readonly Destination[]): Destination[] =>
+  list.filter(({ origin }) => origin?.role !== 'streetProp' && origin?.role !== 'perimeter');
 
 const groupOf = (origin: MapOrigin | undefined): string => {
   if (origin === undefined) {
@@ -155,7 +157,7 @@ export const destinations = (model: Pick<SiteMapModel, 'content' | 'layout' | 'c
   const start = model.layout?.player?.position;
   const from: [number, number] | undefined = start && [start[0], start[2]];
   const listed = mapBuildings(model)
-    .filter(({ origin }) => isDestination(origin))
+    .filter(({ origin }) => isInspectable(origin))
     .map((building) => {
       const to = centre(building.rect);
       const { origin } = building;
@@ -180,9 +182,14 @@ export const destinations = (model: Pick<SiteMapModel, 'content' | 'layout' | 'c
   );
 };
 
-/** The destination standing at a ground point, if any. */
+/**
+ * The destination seen at a ground point, if any. Footprints are drawn in index order, so of those standing inside one
+ * another the last drawn is the one on top, however the list is ordered.
+ */
 export const destinationAt = (list: readonly Destination[], x: number, z: number): Destination | undefined =>
-  list.find(({ rect }) => x >= rect.x0 && x < rect.x1 && z >= rect.z0 && z < rect.z1);
+  list
+    .filter(({ rect }) => x >= rect.x0 && x < rect.x1 && z >= rect.z0 && z < rect.z1)
+    .reduce<Destination | undefined>((top, next) => (top && top.index > next.index ? top : next), undefined);
 
 export const whereFromStart = ({ distance, bearing }: NonNullable<Destination['fromStart']>): string =>
   `${Math.round(distance)} m · ${compassPoint(bearing)}`;
