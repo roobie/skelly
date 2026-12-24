@@ -570,6 +570,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       controls.reset();
     }
     drove = drives;
+    camera.look.sitIn(hooks.seat.occupied?.fittingId);
     if (!seated() && view) {
       letGo();
     }
@@ -721,7 +722,9 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
         camera.show(mode);
       }
       const exit = label('world.interact');
-      hooks.showNotice(`Driving ${car.name}; ${exit} opens the door, hold ${exit} to get out`);
+      hooks.showNotice(
+        `Driving ${car.name}; from the seat view (${label('debug.drive-camera')}), ${exit} opens the door, hold ${exit} to get out`,
+      );
     },
     cycleModel() {
       const pose = world?.carPose();

@@ -292,6 +292,7 @@ export const createDriver = (ports: DriverPorts): Driver => {
         figure = undefined;
         look.reset();
       }
+      look.sitIn(seat.occupied?.fittingId);
       showCars(aboard);
     },
     get detachedView() {

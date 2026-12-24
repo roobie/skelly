@@ -141,7 +141,14 @@ import {
   type Refusal,
   refusalText,
 } from '@skelly/engine/text';
-import { fillerBounds, fittedOpening, projectedPiece, vehicleFillers, vehicleName } from '@skelly/engine/vehicles';
+import {
+  driverSeatOf,
+  fillerBounds,
+  fittedOpening,
+  projectedPiece,
+  vehicleFillers,
+  vehicleName,
+} from '@skelly/engine/vehicles';
 import {
   AuthoredSite,
   type BlockEntity,
@@ -307,6 +314,7 @@ import {
 } from './thirdPersonOrbit.ts';
 import { TierNotice } from './tierNotice.ts';
 import { finishLoadingFrame, WorldLoading } from './worldLoading.ts';
+import { type PressPlace, pressPlace, pressStands, type WorldPress } from './worldPress.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -1079,7 +1087,7 @@ const startPlayWith = (
     armEnergyJoules: throwArmEnergyJoules,
   };
   const pendingPlayerTickActions = new PlayerTickActions();
-  let interactionPressTarget: InteractionTarget | undefined;
+  let interactionPress: WorldPress | undefined;
   const actionMenu = new ActionMenu();
   const furnitureActions = (entity: BlockEntity): ItemAction[] =>
     furnitureActionsFor(inventory, entity, session.character.knownRecipes);
@@ -1276,7 +1284,11 @@ const startPlayWith = (
       weaponInspected: (item) => guide?.weapons.inspected(item, registry),
       throwVisual: (launch, owner) => itemThrows.spawn(launch, owner),
       spectatorAllows: (action) =>
-        spectator.allowsCommand(action) || isDriverCommandFor(debugTools, action) || isDriverCommandFor(driver, action),
+        spectator.allowsCommand(action) ||
+        isDriverCommandFor(debugTools, action) ||
+        isDriverCommandFor(driver, action) ||
+        // In a car the use key is the seat's, as the driving keys are.
+        (action === 'world.interact' && (debugTools?.carContext ?? driver?.carContext) !== undefined),
       screenInputCommand: (command) => screen.onInputCommand(command),
       locomotionPressed: (action) => resetOrbitOnLocomotion(action, thirdPersonOrbit),
       modal: {
@@ -1362,7 +1374,7 @@ const startPlayWith = (
           actionMenu.sync('filler', undefined);
           actionMenu.sync('item', undefined);
           actionMenu.sync('plug', undefined);
-          interactionPressTarget = interactionTargetAt();
+          interactionPress = pressedNow();
           interactInput.keyDown(action, at);
         },
         keyUp: (action, at) => {
@@ -1376,10 +1388,10 @@ const startPlayWith = (
             openTarget('plug') !== undefined;
           interactInput.keyUp(action, at);
           if (confirming) {
-            interactionPressTarget = interactionTargetAt();
+            interactionPress = pressedNow();
             completeWorldInteraction('pocket');
           }
-          interactionPressTarget = undefined;
+          interactionPress = undefined;
         },
       },
       offHandUse: {
@@ -2568,7 +2580,7 @@ const startPlayWith = (
     heldActionPress.cancel();
     emotePress.cancel();
     wornLightInput.cancel();
-    interactionPressTarget = undefined;
+    interactionPress = undefined;
     cancelBackquoteGesture(backquoteGesture);
   });
 
@@ -2614,7 +2626,7 @@ const startPlayWith = (
     // A dropped press never sees its release, and a press left pending refuses the key's next press.
     if (!keyboardInput.held('world.interact')) {
       interactInput.cancel();
-      interactionPressTarget = undefined;
+      interactionPress = undefined;
     }
   };
   const escapeClosesDebugMenu = (): boolean =>
@@ -2645,10 +2657,7 @@ const startPlayWith = (
     if (!isDriverCommandFor(consumer, action)) {
       return false;
     }
-    const handled = consumer?.handleRelease(action) === true;
-    // A release can end the exit hold, which hands the avatar back and changes the input context.
-    syncMenuState();
-    return handled;
+    return consumer?.handleRelease(action) === true;
   };
   const handleDebugCommand = (action: string, at: number): boolean => {
     if (driver?.handleAction(action)) {
@@ -2684,7 +2693,7 @@ const startPlayWith = (
     heldActionPress.cancel();
     emotePress.cancel();
     wornLightInput.cancel();
-    interactionPressTarget = undefined;
+    interactionPress = undefined;
     cancelBackquoteGesture(backquoteGesture);
   };
   keyboardInput.command = (command) => router.dispatchInputCommand(command);
@@ -2779,16 +2788,18 @@ const startPlayWith = (
     const fromSeat = seatAim();
     return fromSeat && session.seat.aimed(fromSeat);
   };
+  const pressedFrom = (): PressPlace => pressPlace(session.seat.occupied, seatAim() !== undefined);
+  const pressedNow = (): WorldPress => ({ target: interactionTargetAt(), place: pressedFrom() });
   /**
    * What the use key does from a seat: aimed at another seat a hold moves there and a tap does nothing; otherwise it
-   * works the door by the seat at a tap and gets out at a hold. Nothing while the view is not the seated player's own.
+   * works the door by the seat at a tap and gets out at a hold.
    */
   const seatedPayload = (
     target: InteractionTarget | undefined,
     mode: 'pocket' | 'wield',
   ): ReplayActionPayload | undefined => {
     const { occupied } = session.seat;
-    if (!(occupied && seatAim())) {
+    if (!occupied) {
       return undefined;
     }
     if (target?.kind !== 'vehicle') {
@@ -2877,13 +2888,17 @@ const startPlayWith = (
    */
   const partName = (vehicleId: number, fittingId: string, slot?: string): HintText | undefined => {
     const item = projectedPiece(session.vehicleParts.partsOf(vehicleId), fittingId, slot)?.item;
-    return (
-      item &&
-      conditionedName(
-        screenText.interaction,
-        conditionBand(registry, item.condition),
-        inventory.name(item).toLowerCase(),
-      )
+    if (!item) {
+      return undefined;
+    }
+    const vehicle = session.vehicles.get(vehicleId);
+    // Two front seats share one item, so the seat that drives is named for what it does.
+    const drives =
+      slot === undefined && vehicle !== undefined && driverSeatOf(registry, vehicle)?.fittingId === fittingId;
+    return conditionedName(
+      screenText.interaction,
+      conditionBand(registry, item.condition),
+      drives ? screenText.vehicle.driverSeat : inventory.name(item).toLowerCase(),
     );
   };
 
@@ -3179,13 +3194,13 @@ const startPlayWith = (
    * confirms it and a hold leaves picking for the aimed piece's choice list, so a hold reaches every piece's actions.
    */
   function completeWorldInteraction(mode: 'pocket' | 'wield'): void {
-    if (input.controls.freeLooking) {
-      interactionPressTarget = undefined;
+    const press = interactionPress;
+    interactionPress = undefined;
+    if (input.controls.freeLooking || !(press && pressStands(press.place, pressedFrom()))) {
       return;
     }
-    const target = interactionPressTarget;
-    interactionPressTarget = undefined;
-    if (placementPicking.current && mode === 'pocket') {
+    const { target } = press;
+    if (!session.seat.occupied && placementPicking.current && mode === 'pocket') {
       confirmPlacementPicking();
       return;
     }
@@ -4271,7 +4286,7 @@ const startPlayWith = (
       quickbarInput.cancel();
       interactInput.cancel();
       heldActionPress.cancel();
-      interactionPressTarget = undefined;
+      interactionPress = undefined;
     } else {
       input.controls.reload.advance(now, router.reloadBinding());
     }
@@ -4280,7 +4295,7 @@ const startPlayWith = (
       quickbarInput.cancel();
       interactInput.cancel();
       wornLightInput.cancel();
-      interactionPressTarget = undefined;
+      interactionPress = undefined;
       heldActionPress.cancel();
       emotePress.cancel();
     } else {

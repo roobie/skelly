@@ -1118,6 +1118,7 @@
           "assembly": "Vehicle",
           "cancel": "Cancel",
           "drawOut": "Draw into {item}",
+          "driverSeat": "driver's seat",
           "empty": "{site}: empty",
           "engineOff": "{starter} (hold): start the engine · {leave} (hold): get out",
           "engineRunning": "{leave}: door · {leave} (hold): get out",
