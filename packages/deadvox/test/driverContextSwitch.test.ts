@@ -22,8 +22,8 @@ const CAR = 7;
 const WHEEL = 'driver';
 
 /**
- * The shipped bindings with the driver's context chosen exactly as play chooses it: from the spike's own readiness
- * decision over a session state, not from a flag set by hand.
+ * The shipped bindings with the driver's context chosen by the spike's own readiness decision over a session state, not
+ * from a flag set by hand.
  */
 const rig = () => {
   const store = new Map<string, string>();
@@ -49,11 +49,11 @@ const rig = () => {
   const emitted: string[] = [];
   keyboard.command = ({ action, phase }: InputCommand) => void emitted.push(`${action} ${phase}`);
   const code = (action: string) => registry.chords(action)[0]!.code;
-  return { keyboard, session, emitted, code };
+  return { keyboard, registry, session, emitted, code };
 };
 
 describe('the driving context follows the spike taking the player as driver', () => {
-  it('shows no driving key while a restored seat awaits its car, and takes keys once the car is taken', () => {
+  it('shows no driving key at a wheel the spike has not taken, and takes keys once it has', () => {
     const { keyboard, session, emitted, code } = rig();
     const throttle = code('drive.throttle');
 
@@ -224,6 +224,24 @@ describe('the driving rows are player controls', () => {
   const benchIds = INPUT_BINDINGS.filter(
     ({ id }) => id.startsWith('debug.drive-') && !id.startsWith('debug.drive-spike'),
   ).map(({ id }) => id);
+
+  it('resolves every driving action at the wheel and none of them on foot', () => {
+    /** The actions that pressing `action`'s own key in `context` reaches, held or commanded. */
+    const reached = (action: string, context: 'driving' | 'play'): string[] => {
+      const { keyboard, registry, emitted, code } = rig();
+      keyboard.context = () => ({ debug: false, context });
+      const { modifier } = registry.chords(action)[0]!;
+      const event = { ...key(code(action)), ...(modifier ? { [`${modifier}Key`]: true } : {}) };
+      keyboard.press(event);
+      const held = driveIds.filter((id) => keyboard.held(id));
+      keyboard.release(event);
+      return [...held, ...emitted.map((command) => command.split(' ')[0]!)];
+    };
+
+    expect(driveIds.length).toBeGreaterThan(0);
+    expect(driveIds.filter((id) => !reached(id, 'driving').includes(id))).toEqual([]);
+    expect(driveIds.flatMap((id) => reached(id, 'play').filter((other) => other.startsWith('drive.')))).toEqual([]);
+  });
 
   it('lists every driving row in a player run and keeps the bench-only rows out of it', () => {
     const listed = controlsCardRows(new BindingRegistry(INPUT_BINDINGS)).map(({ id }) => id);

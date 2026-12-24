@@ -196,6 +196,8 @@ const fixture = (
   const start: Vec3 = spawn ?? [parked.max[0] + 1, 1, (parked.min[2] + parked.max[2]) / 2];
   /** The stance key's next press, as the player makes it. */
   let toggle: StanceToggle | undefined;
+  /** The movement keys the player holds. */
+  let steps = IDLE;
   const session = createSession({
     registry,
     actorFigureFiles: stackActorFigureFiles(registry),
@@ -209,7 +211,7 @@ const fixture = (
     ready: () => true,
     controls: {
       active: () => true,
-      intent: () => IDLE,
+      intent: () => steps,
       consumeStanceToggle: () => {
         const pressed = toggle;
         toggle = undefined;
@@ -253,7 +255,11 @@ const fixture = (
   const pressStance = (pressed: StanceToggle): void => {
     toggle = pressed;
   };
-  return { session, world, id, parts, run, carry, blocked, near, start, parked, snapshot, pressStance };
+  /** Holds the forward key, or lets it go. */
+  const walk = (forward: boolean): void => {
+    steps = forward ? { ...IDLE, forward: 1 } : IDLE;
+  };
+  return { session, world, id, parts, run, carry, blocked, near, start, parked, snapshot, pressStance, walk };
 };
 
 /** Opens the door by the seated driver's seat, if it has one, and waits for it to swing; the door's outcome. */
@@ -975,6 +981,33 @@ describe('a driver who takes the wheel and drives off', () => {
     expect(f.session.seat.enter(f.id, seat)).toBe(actionText(registry).vehicleParts.inTheWay.other);
     f.world.setBlock(...cell, 0);
     expect(causeOf(f, seat), 'with the block gone').toBe('admitted');
+  });
+
+  it('refuses a seat to a player a trap holds, and admits them once it lets go', () => {
+    const { blueprint, out, seat, door } = outsideDoor();
+    // A trap goes down a block ahead, so setting it from a step back leaves it where the seat is in reach from.
+    const [x, y, z] = besideDoor(blueprint, out);
+    const f = fixture(undefined, blueprint, [x, y, z + 1]);
+    setDoor(f, door, true);
+    const trapDef = [...registry.items.values()].find((def) => def.trap !== undefined)!;
+    const trap = f.session.inventory.create(trapDef.id);
+    expect(f.session.inventory.add(trap, { kind: 'hand', side: 'right' })).toBe(true);
+    expect(f.session.survival.use(trap), 'the player sets the trap').toBeUndefined();
+    f.run(trapDef.trap!.setSimSeconds * 60 + SETTLE_FRAMES);
+    f.walk(true);
+    for (let frame = 0; frame < 120 && trap.trap?.state !== 'holding'; frame++) {
+      f.run(1);
+    }
+    f.walk(false);
+    f.run();
+    expect(trap.trap?.state).toBe('holding');
+    expect(causeOf(f, seat)).toBe('trapped');
+    expect(f.session.seat.enter(f.id, seat)).toBe(actionText(registry).vehicleParts.trapped);
+    expect(f.session.seat.occupied).toBeUndefined();
+
+    f.run(trapDef.trap!.holdSimSeconds * 60);
+
+    expect(causeOf(f, seat)).toBe('admitted');
   });
 
   it('refuses a driver seat to a player on the other side of its door from the one it opens to', () => {

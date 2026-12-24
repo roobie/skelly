@@ -30,9 +30,6 @@ Everything below is the world-interaction key
   `layouts.content.ts`. A door that meets the slope as it swings stays shut, and keeps you in only if no
   other door of the cab serves.
 
-Getting into a second 4x4 hands the first back to where it is parked, as the drive spike holds
-one car; see `packages/deadvox/docs/vehicle-feasibility.md`, "Drive spike driver and views".
-
 Why a body gets in and out by an open door and how the search for a spot goes on past the
 build's boxes is in
 `packages/deadvox/docs/vehicles.md`, "Openings and the way to a seat";

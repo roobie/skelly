@@ -8,8 +8,8 @@ export type CarContext = Extract<InputContext, 'driving' | 'seated'>;
 export interface DriverConsumer {
   /**
    * How the avatar sits in the car the tool holds, right now; undefined on foot. It is the single answer for routing
-   * driver commands and for the input context, so a key never shows without something to act on it, and a seat still
-   * being taken up has neither.
+   * driver commands and for the input context, so a key never shows without something to act on it, and a seat in a car
+   * the tool does not hold has neither.
    */
   readonly carContext: CarContext | undefined;
   /**

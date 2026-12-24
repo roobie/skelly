@@ -1184,6 +1184,10 @@ export const createSession = (options: SessionOptions) => {
     if (playerSeat.occupied) {
       return 'alreadySeated';
     }
+    // Getting in would carry the player off from the trap that holds them.
+    if (traps.holds(undefined)) {
+      return 'trapped';
+    }
     if (!seatInReach(vehicleId, fittingId)) {
       return 'tooFar';
     }
@@ -4644,6 +4648,8 @@ export const createSession = (options: SessionOptions) => {
     drive: {
       press: (action: string): boolean => vehicleMotion.press(action),
       release: (action: string): boolean => vehicleMotion.release(action),
+      /** Whether the game's own motion has a build under way, which no tool may then take over. */
+      moving: (): boolean => vehicleMotion.movingId !== undefined,
       /**
        * What a drawing reads of build `vehicleId`, with the `share` of the physics step the clock is through, from 0 to 1,
        * to draw a moving build between its last two steps.

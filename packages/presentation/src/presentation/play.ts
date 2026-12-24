@@ -1120,8 +1120,7 @@ const startPlayWith = (
     );
   /**
    * A vehicle part's held actions besides its tap's: a filler cap draws from its tank with a vessel in hand, and a seat
-   * with a way in, or its backrest, offers getting in, where the run lets the player drive or a debug tool can get them
-   * out again. A refused seat offers it too, so that the hold says why.
+   * with a way in, or its backrest, offers getting in. A refused seat offers it too, so that the hold says why.
    */
   const vehicleMenuEntries = (
     target: Extract<InteractionTarget, { kind: 'vehicle' }>,
@@ -1131,8 +1130,7 @@ const startPlayWith = (
     if (filler) {
       return draws.entries;
     }
-    const seatId =
-      (drivingOpen() || debugTools) && slot === undefined ? session.seat.seatOf(vehicleId, fittingId) : undefined;
+    const seatId = slot === undefined ? session.seat.seatOf(vehicleId, fittingId) : undefined;
     return vehicleHeldEntries(
       seatId === undefined ? undefined : session.seat.admission(vehicleId, seatId).kind,
       screenText.vehicle.getIn,
@@ -1403,8 +1401,6 @@ const startPlayWith = (
     },
   });
   const startDef = requireStart(config.content, config.startId, config.debug);
-  /** Driving is closed to players but for a start or a debug tool that opens it; see `StartSchema`, `driving`. */
-  const drivingOpen = (): boolean => startDef.driving === true || debugTools?.opensDriving === true;
   const session = createSession({
     registry,
     vehicleMotion: options.vehiclePhysics(engine),
@@ -2149,7 +2145,6 @@ const startPlayWith = (
     },
   };
   driver = createDriver({
-    open: drivingOpen,
     yielded: () => debugTools?.carContext !== undefined,
     registry,
     blockSize: s,
@@ -2201,7 +2196,6 @@ const startPlayWith = (
     actorRenderer: actorMeshes,
     seat: session.seat,
     drive: session.drive,
-    drivingOpen,
     vehicleMeshes: view.vehicles,
     vehicleAudio: {
       feed: (feeds) => {

@@ -24,8 +24,6 @@ import type { VehicleVoiceFeed } from './audio.ts';
 import type { CarContext, DriverConsumer } from './driverConsumer.ts';
 
 export interface DriverPorts {
-  /** Whether this run lets its player drive. */
-  readonly open: () => boolean;
   /** Whether a debug tool holds the car the player sits in, which it then draws, sounds and steers itself. */
   readonly yielded: () => boolean;
   readonly registry: Registry;
@@ -87,7 +85,7 @@ export const createDriver = (ports: DriverPorts): Driver => {
 
   const carContext = (): CarContext | undefined => {
     const { occupied } = seat;
-    if (!(ports.open() && !ports.yielded() && occupied && vehicles.get(occupied.vehicleId))) {
+    if (ports.yielded() || !(occupied && vehicles.get(occupied.vehicleId))) {
       return undefined;
     }
     return seat.driverOf(occupied.vehicleId) === occupied.fittingId ? 'driving' : 'seated';
@@ -240,7 +238,7 @@ export const createDriver = (ports: DriverPorts): Driver => {
     carried = new Set();
     voices = [];
     prompt = undefined;
-    const ids = ports.open() ? [...vehicles.records].map(([id]) => id) : [];
+    const ids = [...vehicles.records].map(([id]) => id);
     for (const id of ids.filter((each) => lively(each) && !theirs(each))) {
       show(id, id === aboard?.vehicleId ? aboard : undefined);
     }

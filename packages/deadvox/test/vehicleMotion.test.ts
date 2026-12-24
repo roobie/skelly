@@ -487,6 +487,33 @@ describe('when a car starts and when it rests', () => {
     expect(f.session.seat.leave()).toBe('left');
   });
 
+  it('leaves a car where and how it stands when its driver gets into another and drives that', () => {
+    const f = fixture();
+    f.driveOff();
+    f.session.drive.press('drive.handbrake');
+    f.hold({});
+    f.run(2);
+    f.session.seat.door();
+    f.run(3);
+    expect(f.session.seat.leave()).toBe('left');
+    const left = f.carried();
+    expect(left?.moving).toBe(false);
+    const other = f.inventory.registerVehicle({
+      blueprint: SEAT_BUILDS.doored,
+      placementKey: 'motion.other',
+      origin: [ORIGIN[0] + 14, ORIGIN[1], ORIGIN[2]],
+      facing: 'n',
+    });
+
+    expect(f.session.seat.sit(other)).toBe('seated');
+    f.run(STEP * 2);
+    f.hold({ throttle: true });
+    f.run(1);
+
+    expect(f.inventory.vehicles.carried(other)?.moving).toBe(true);
+    expect(f.carried()).toEqual(left);
+  });
+
   it('keeps a car rolling slowly moving for as long as its living driver sits in it', () => {
     const f = fixture();
     f.driveOff();
@@ -803,7 +830,6 @@ describe('what a drawing reads of a car', () => {
   /** The driver's side of a run, as the page makes it, drawing nowhere. */
   const driverOf = (f: ReturnType<typeof fixture>, ports: Partial<Parameters<typeof createDriver>[0]> = {}) =>
     createDriver({
-      open: () => true,
       yielded: () => false,
       registry,
       blockSize,
@@ -832,16 +858,6 @@ describe('what a drawing reads of a car', () => {
       expect(run.session.seat.occupied).toBeUndefined();
       expect(driver.voices).toMatchObject([{ occupied: false }]);
     }
-  });
-
-  it('gives a seated player the wheel only in a run that lets them drive', () => {
-    const f = fixture();
-    f.seat();
-
-    const closed = driverOf(f, { open: () => false });
-    expect(closed.carContext).toBeUndefined();
-    expect(closed.handleAction('drive.handbrake')).toBe(false);
-    expect(driverOf(f).carContext).toBe('driving');
   });
 
   it('works nothing from the seat while keys are refused, and still lets held keys up', () => {
