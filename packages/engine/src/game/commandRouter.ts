@@ -699,6 +699,7 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
     if (!item) {
       return;
     }
+    inventory.settlePower();
     const drop = dropTarget(inventory, item, session.feet());
     const result = drop.plan.ok ? inventory.move(item, drop.target) : drop.plan;
     if (!result.ok) {

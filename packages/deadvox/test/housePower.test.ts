@@ -301,6 +301,8 @@ describe('house supply and player controls', () => {
     const generator = f.control('generator');
     expect(f.command('generator', false)).toBeUndefined();
     expect(f.session.power!.control(f.control('consumer'))?.supply).toBe('noSupply');
+    const charger = [...f.session.entities.records].find((piece) => base.furniture.get(piece.type)!.charger)!;
+    expect(f.session.power!.control(charger)?.supply, 'an idle charger too').toBe('noSupply');
     expect(f.session.power!.gridLoad(generator)).toBe(0);
   });
 

@@ -11,9 +11,10 @@ import {
   strictObject,
   string,
 } from 'valibot';
-import { type ClockSettings, SECONDS_PER_DAY } from './clock.ts';
+import { type ClockSettings, calendarAt, SECONDS_PER_DAY } from './clock.ts';
 import type { Registry } from './content.ts';
 import { type DayCycle, type DayPhase, dayPhaseAt } from './dayPhase.ts';
+import { foodMillisecondsAt } from './food.ts';
 import type { LiquidEnd } from './liquids.ts';
 import {
   exactUnits,
@@ -25,7 +26,7 @@ import {
   unitCount,
 } from './powerContent.ts';
 import { PowerGraph } from './powerGraph.ts';
-import { elapsedGameSeconds, type SimTimestamp, simTimeAtElapsed, simTimestamp } from './time.ts';
+import { type SimTimestamp, simTimeAtElapsed, simTimestamp } from './time.ts';
 
 const Units = pipe(number(), safeInteger(), minValue(0));
 const Identity = pipe(string(), nonEmpty());
@@ -64,7 +65,25 @@ export interface PowerWork {
   remainingGameMilliseconds: (consumerId: string) => number | undefined;
   /** Settle every owner over the same interval, applying tied completions together before returning. */
   settle: (elapsedGameMilliseconds: number, servedConsumerIds: readonly string[]) => void;
+  /** Service as it stands from the network's time on, told at every balance, even one that no time follows. */
+  balanced?: (servedConsumerIds: readonly string[]) => void;
 }
+
+/** Several owners' work as one: each consumer belongs to the first that knows it, and all settle together. */
+export const combinedWork = (...owners: readonly PowerWork[]): PowerWork => ({
+  remainingGameMilliseconds: (consumerId) =>
+    owners.map((owner) => owner.remainingGameMilliseconds(consumerId)).find((remaining) => remaining !== undefined),
+  settle: (elapsed, served) => {
+    for (const owner of owners) {
+      owner.settle(elapsed, served);
+    }
+  },
+  balanced: (served) => {
+    for (const owner of owners) {
+      owner.balanced?.(served);
+    }
+  },
+});
 
 export interface PowerEnvironment {
   readonly registry: Pick<Registry, 'powerDevices'>;
@@ -108,9 +127,13 @@ interface Transfer {
 
 const DAY_MILLISECONDS = SECONDS_PER_DAY * POWER_UNITS.gameMillisecondsPerGameSecond;
 
-/** The game millisecond since simulation time 0 nearest a simulation time. */
+/**
+ * Game milliseconds since simulation time 0, taken on the food clock: the start plus this is the food timestamp of the
+ * same instant. Rounding the elapsed time by itself can differ from that by one at a half millisecond, which would let
+ * food be settled later than the power change that follows it.
+ */
 export const gameMillisecondsAt = (clock: ClockSettings, at: number): number =>
-  Math.round(elapsedGameSeconds(clock, at) * POWER_UNITS.gameMillisecondsPerGameSecond);
+  foodMillisecondsAt(calendarAt(clock, at)) - foodMillisecondsAt(clock.start);
 
 const specOf = (def: PowerDeviceDef): Spec => {
   const { rate, amount, efficiency } = POWER_UNITS;
@@ -370,6 +393,16 @@ export class PowerNetwork {
     return { demand, production: output, stored };
   }
 
+  /** `time` in game milliseconds since simulation time 0, as the work it moves counts it. */
+  get gameMilliseconds(): number {
+    return this.atGameMilliseconds;
+  }
+
+  /** The time the network's state, and the work it moves, stands at. */
+  get time(): SimTimestamp {
+    return this.simAt(this.atGameMilliseconds);
+  }
+
   tick(): readonly PowerTransition[] {
     return this.run(safe(this.atGameMilliseconds + this.tickGameMilliseconds));
   }
@@ -466,6 +499,11 @@ export class PowerNetwork {
     return this.run(this.atGameMilliseconds);
   }
 
+  /** `advance`, but nothing at all where no time would pass, so it is safe while the wiring is being changed. */
+  catchUp(to: SimTimestamp): readonly PowerTransition[] {
+    return gameMillisecondsAt(this.clock, to) > this.atGameMilliseconds ? this.advance(to) : [];
+  }
+
   advance(to: SimTimestamp): readonly PowerTransition[] {
     const target = gameMillisecondsAt(this.clock, to);
     if (!Number.isSafeInteger(target) || target < this.atGameMilliseconds) {
@@ -526,24 +564,69 @@ export class PowerNetwork {
     return consumer.enabled && this.available(consumer.id) && this.remainingWork(consumer.id) !== 0;
   }
 
+  /**
+   * Whether a consumer would be served if it asked now. Equal priorities go by identity, so it answers no where asking
+   * would take the place of one that is served.
+   */
+  wouldServe(id: string): boolean {
+    const asked = this.device(id);
+    if (!(asked.spec.kind === 'consumer' && asked.enabled && this.available(id))) {
+      return false;
+    }
+    const devices = this.graph.components
+      .find((members) => members.includes(id))!
+      .map((member) => this.device(member))
+      .sort(priorityOrder);
+    const { phase } = this.solar();
+    const supply = devices.reduce((sum, device) => sum + production(device, phase, this.available), 0);
+    const { served } = this.admission(
+      devices,
+      storesOf(devices, this.available),
+      supply,
+      (consumer) => consumer === asked || this.requesting(consumer),
+    );
+    return (
+      served.has(asked) && devices.every((other) => !(other.powered && this.requesting(other)) || served.has(other))
+    );
+  }
+
+  /** The admission rule: which asking consumers are served, in order, by the supply and then by storage. */
+  private admission(
+    devices: readonly Device[],
+    stores: readonly Store[],
+    supply: number,
+    asks: (consumer: Device) => boolean,
+  ): { readonly served: ReadonlySet<Device>; readonly remaining: number } {
+    let remaining = supply;
+    const served = new Set<Device>();
+    for (const consumer of devices) {
+      if (consumer.spec.kind !== 'consumer' || !asks(consumer)) {
+        continue;
+      }
+      const { demand } = consumer.spec;
+      if (demand <= remaining || this.storageAllowed(consumer, stores)) {
+        remaining -= demand;
+        served.add(consumer);
+      }
+    }
+    return { served, remaining };
+  }
+
   private admit(
     devices: readonly Device[],
     stores: readonly Store[],
     supply: number,
     changes: PowerTransition[],
   ): number {
-    let remaining = supply;
+    const { served, remaining } = this.admission(devices, stores, supply, (consumer) => this.requesting(consumer));
     for (const consumer of devices) {
       if (consumer.spec.kind !== 'consumer') {
         continue;
       }
-      const { demand } = consumer.spec;
-      const requests = this.requesting(consumer);
-      const powered = requests && (demand <= remaining || this.storageAllowed(consumer, stores));
+      const powered = served.has(consumer);
       if (powered) {
-        remaining -= demand;
         consumer.restartBlocked = false;
-      } else if (requests) {
+      } else if (this.requesting(consumer)) {
         consumer.restartBlocked = true;
       }
       if (powered !== consumer.powered) {
@@ -619,6 +702,11 @@ export class PowerNetwork {
       const solar = this.solar();
       const transfers = this.balance(solar.phase, changes);
       this.countStarts(solar.phase);
+      const served = [...this.devices.values()]
+        .filter((device) => device.powered)
+        .map((device) => device.id)
+        .sort(compareId);
+      this.work?.balanced?.(served);
       if (this.atGameMilliseconds === to) {
         return changes;
       }
@@ -626,10 +714,6 @@ export class PowerNetwork {
       for (const transfer of transfers) {
         elapsed = Math.min(elapsed, transferDuration(transfer));
       }
-      const served = [...this.devices.values()]
-        .filter((device) => device.powered)
-        .map((device) => device.id)
-        .sort(compareId);
       for (const id of served) {
         const remaining = this.remainingWork(id);
         if (remaining !== undefined) {

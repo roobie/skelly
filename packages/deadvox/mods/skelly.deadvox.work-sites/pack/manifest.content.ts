@@ -3,7 +3,7 @@ import { packManifest } from '../../../../../tools/content/lib/pack-manifest.ts'
 export default packManifest({
   id: 'skelly.deadvox.work-sites',
   tier: 'product',
-  content: ['site-furniture', 'site-loot', 'work-sites'],
+  content: ['machines', 'site-furniture', 'site-loot', 'work-sites'],
   dependencies: [
     'skelly.basic-recipes',
     'skelly.building-blocks',

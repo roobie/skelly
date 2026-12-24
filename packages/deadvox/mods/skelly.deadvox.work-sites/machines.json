@@ -1,0 +1,272 @@
+{
+  "powerDevices": [
+    {
+      "demandWatts": 800,
+      "hum": {
+        "radiusMetres": 40,
+        "sound": "fuel_generator_hum"
+      },
+      "id": "saw_bench",
+      "kind": "consumer",
+      "priority": 3
+    },
+    {
+      "demandWatts": 1500,
+      "hum": {
+        "radiusMetres": 15,
+        "sound": "fuel_generator_hum"
+      },
+      "id": "furnace",
+      "kind": "consumer",
+      "priority": 3
+    }
+  ],
+  "recipes": [
+    {
+      "category": "materials",
+      "components": [
+        [
+          {
+            "count": 12,
+            "item": "stick"
+          }
+        ]
+      ],
+      "id": "saw_bench_planks",
+      "qualities": {},
+      "result": {
+        "count": 6,
+        "item": "wooden_plank"
+      },
+      "searchTerms": ["saw"],
+      "skillUnlock": {
+        "level": 0,
+        "skill": "crafting"
+      },
+      "skills": {
+        "crafting": 0
+      },
+      "tags": ["wood"],
+      "timeGameMinutes": 4,
+      "workstation": "saw_bench"
+    },
+    {
+      "category": "materials",
+      "components": [
+        [
+          {
+            "count": 6,
+            "item": "wood_offcut"
+          }
+        ],
+        [
+          {
+            "count": 4,
+            "item": "nails"
+          }
+        ]
+      ],
+      "id": "saw_bench_offcuts",
+      "qualities": {},
+      "result": {
+        "count": 2,
+        "item": "wooden_plank"
+      },
+      "searchTerms": ["saw"],
+      "skillUnlock": {
+        "level": 0,
+        "skill": "crafting"
+      },
+      "skills": {
+        "crafting": 0
+      },
+      "tags": ["wood"],
+      "timeGameMinutes": 5,
+      "workstation": "saw_bench"
+    },
+    {
+      "category": "fixtures",
+      "components": [
+        [
+          {
+            "count": 1,
+            "item": "starter_motor_light"
+          }
+        ],
+        [
+          {
+            "count": 4,
+            "item": "wooden_plank"
+          }
+        ],
+        [
+          {
+            "count": 1,
+            "item": "sheet_metal_small"
+          }
+        ],
+        [
+          {
+            "count": 1,
+            "item": "copper_wire"
+          }
+        ],
+        [
+          {
+            "count": 1,
+            "item": "fastener_pack"
+          }
+        ]
+      ],
+      "id": "build_saw_bench",
+      "placementReviewOrder": "review-first",
+      "qualities": {
+        "wrenching": 1
+      },
+      "result": {
+        "count": 1,
+        "entity": "site_saw_bench"
+      },
+      "searchTerms": ["saw"],
+      "skillUnlock": {
+        "level": 1,
+        "skill": "mechanics"
+      },
+      "skills": {
+        "mechanics": 1
+      },
+      "tags": ["electrical", "wood"],
+      "timeGameMinutes": 45
+    },
+    {
+      "category": "materials",
+      "components": [
+        [
+          {
+            "count": 10,
+            "item": "scrap_metal"
+          }
+        ]
+      ],
+      "id": "furnace_nails",
+      "qualities": {},
+      "result": {
+        "count": 10,
+        "item": "nails"
+      },
+      "searchTerms": ["furnace"],
+      "skillUnlock": {
+        "level": 0,
+        "skill": "crafting"
+      },
+      "skills": {
+        "crafting": 0
+      },
+      "tags": ["metal"],
+      "timeGameMinutes": 10,
+      "workstation": "furnace"
+    },
+    {
+      "category": "fixtures",
+      "components": [
+        [
+          {
+            "count": 1,
+            "item": "sheet_metal"
+          }
+        ],
+        [
+          {
+            "count": 8,
+            "item": "scrap_metal"
+          }
+        ],
+        [
+          {
+            "count": 4,
+            "item": "copper_wire"
+          }
+        ],
+        [
+          {
+            "count": 2,
+            "item": "fuse"
+          }
+        ]
+      ],
+      "id": "build_furnace",
+      "placementReviewOrder": "review-first",
+      "qualities": {
+        "screwing": 1
+      },
+      "result": {
+        "count": 1,
+        "entity": "site_furnace"
+      },
+      "searchTerms": ["furnace"],
+      "skillUnlock": {
+        "level": 2,
+        "skill": "mechanics"
+      },
+      "skills": {
+        "mechanics": 2
+      },
+      "tags": ["electrical", "metal"],
+      "timeGameMinutes": 60
+    },
+    {
+      "category": "fixtures",
+      "components": [
+        [
+          {
+            "count": 1,
+            "item": "sheet_metal"
+          }
+        ],
+        [
+          {
+            "count": 16,
+            "item": "sheet_metal_small"
+          }
+        ],
+        [
+          {
+            "count": 1,
+            "item": "starter_motor_light"
+          }
+        ],
+        [
+          {
+            "count": 4,
+            "item": "copper_wire"
+          }
+        ],
+        [
+          {
+            "count": 1,
+            "item": "fastener_pack"
+          }
+        ]
+      ],
+      "id": "build_fridge",
+      "placementReviewOrder": "review-first",
+      "qualities": {
+        "screwing": 1
+      },
+      "result": {
+        "count": 1,
+        "entity": "fridge"
+      },
+      "searchTerms": ["fridge"],
+      "skillUnlock": {
+        "level": 2,
+        "skill": "mechanics"
+      },
+      "skills": {
+        "mechanics": 2
+      },
+      "tags": ["electrical", "metal"],
+      "timeGameMinutes": 60
+    }
+  ]
+}

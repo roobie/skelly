@@ -97,7 +97,7 @@ import {
   sameFirearmsSkillZeroHandling,
 } from '../core/firearmsSkill.ts';
 import { foliageRustle, initialRustleClock } from '../core/foliageRustle.ts';
-import { foodMillisecondsAt } from '../core/food.ts';
+import { FOOD_EXPOSURE_DENOMINATOR, foodMillisecondsAt } from '../core/food.ts';
 import { advanceFootsteps, footstepEventAt, initialFootstepClock, isHardLanding } from '../core/footsteps.ts';
 import {
   advanceFloorLockedPlacement,
@@ -995,6 +995,20 @@ const createSessionPower = (
     tick: (_dt, time) => power.advance(simTimestamp(time)),
   });
   inventory.entities.aroundPartsChange = (entity, change) => power.aroundChange(simTimestamp(sim.time), entity, change);
+  inventory.machineRefusal = (entity) => power.machineRefusal(entity);
+  inventory.settleMachines = () => power.advance(simTimestamp(sim.time));
+  inventory.settlePower = () => power.catchUp(simTimestamp(sim.time));
+  inventory.foodRate = (root) =>
+    root.kind === 'furniture' ? power.foodRate(root.entity.uid) : FOOD_EXPOSURE_DENOMINATOR;
+  inventory.machinesSettledAt = () => power.network.time;
+  power.bindMachineJob(() => {
+    const { job } = sim.actions;
+    if (job?.jobType !== 'craft' || job.stopped || !(sim.compression.active || sim.actions.runsUncompressed('craft'))) {
+      return;
+    }
+    const work = inventory.itemByUid(job.workUid)?.work;
+    return work?.kind === 'craft' ? work : undefined;
+  });
   columnSupply.bindFound({
     job: (entity) => power.startFoundJob(simTimestamp(sim.time), entity),
     stored: (spec, share) => power.expectStored(spec, share),
@@ -1271,6 +1285,11 @@ export const createSession = (options: SessionOptions) => {
     blockSize: scale.blockSize,
     kind: 'live',
   });
+  /** The supply a command plans on and publishes: power is brought to now first, so both see one food rate. */
+  const commandSupply = (source: ColumnSource) => {
+    inventory.settlePower();
+    return columnSupply.project(source);
+  };
   inventory.burial = world.rubble;
   const fuses = new Fuses(
     registry,
@@ -2317,7 +2336,7 @@ export const createSession = (options: SessionOptions) => {
     const result = strikeTerrain(
       {
         terrain: context.terrain,
-        project: () => columnSupply.project(context.source),
+        project: () => commandSupply(context.source),
         mover: furnitureMover(),
         obstructed: (x, y, z) => vehicleOccupancy.isSolid(x, y, z),
       },
@@ -2436,7 +2455,7 @@ export const createSession = (options: SessionOptions) => {
     if (!context) {
       return false;
     }
-    const supply = columnSupply.project(context.source);
+    const supply = commandSupply(context.source);
     supply.readColumn(toChunk(cell[0]), toChunk(cell[2]));
     let ignited = false;
     supply.publish(
@@ -2479,7 +2498,7 @@ export const createSession = (options: SessionOptions) => {
     const result = cascadeSupport(
       {
         terrain: context.terrain,
-        project: () => columnSupply.project(context.source),
+        project: () => commandSupply(context.source),
         mover: furnitureMover(),
         obstructed: (x, y, z) => vehicleOccupancy.isSolid(x, y, z),
       },
@@ -2527,7 +2546,7 @@ export const createSession = (options: SessionOptions) => {
     if (!context) {
       throw new Error('Start damaged a cell with no terrain destruction owner');
     }
-    const supply = columnSupply.project(context.source);
+    const supply = commandSupply(context.source);
     const ensure = (cx: number, cz: number): void => context.terrain.ensureColumn(cx, cz);
     supply.readColumn(toChunk(cell[0]), toChunk(cell[2]));
     supply.publish(supply.revision, ensure, () => {
@@ -2541,6 +2560,7 @@ export const createSession = (options: SessionOptions) => {
     if (!landed) {
       return 'discarded';
     }
+    inventory.settlePower();
     if (inventory.planAdd(item, landed).ok) {
       inventory.add(item, landed);
       return 'placed';
@@ -4157,6 +4177,8 @@ export const createSession = (options: SessionOptions) => {
     backgroundSliceIndex = (backgroundState?.ticks ?? 0) % BACKGROUND_ACTOR_SLICE_COUNT;
     lastPlayerStep = schedulerState.systems.find(({ id }) => id === 'player')?.done ?? sim.time;
     sim.actions.restoreState(restored.character.longAction);
+    // A machine draws for the job just restored, which the balance at load could not yet see.
+    power?.network.rebalance();
     survival.restoreState(restored.character.lightUid === null ? {} : { litUid: restored.character.lightUid });
     quickbar.restoreState(restored.character.quickbar, inventory);
   }
@@ -4726,7 +4748,7 @@ export const createSession = (options: SessionOptions) => {
     strikeTerrainCell,
     igniteTerrainCell,
     damageTerrainCell,
-    projectSupply: (source: ColumnSource) => columnSupply.project(source),
+    projectSupply: commandSupply,
     /** Furniture (with its loot) and spawns arrive with their column; saved state makes revisits idempotent. */
     onColumn: (cx: number, cz: number, source: ColumnSource) => {
       columnSupply.arrive(cx, cz, source);

@@ -13,7 +13,9 @@ import { afterAll, describe, expect, it, vi } from 'vitest';
 import { baseRegistryWith } from './baseRegistry.ts';
 import { BASE_CLOCK } from './dayPhaseFixture.ts';
 import { fixtureSources } from './economyFixtures.ts';
+import { MILL, machineSession } from './fixtures/machineSession.ts';
 import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
+import { generator } from './powerCableFixture.ts';
 import { Simulation } from './simulationFixture.ts';
 
 const dom = new Window();
@@ -327,6 +329,46 @@ describe('craft catalogue', () => {
     const cached = planCraft(recipe, snapshot, session.character);
     expect(cached).toEqual(result);
     expect(cached).not.toBe(result);
+  });
+
+  it("follows a machine's power in an open review and its makeable filter, though nothing in reach moved", () => {
+    const f = machineSession();
+    const root = document.createElement('section');
+    document.body.append(root);
+    const controller = mountCraftPanel(root, f.session, {
+      dispatch: vi.fn(),
+      notice: vi.fn(),
+      sites: housingSites(f.session),
+      details: vi.fn(),
+      pickSpot: vi.fn(),
+    });
+    const startRefused = () => root.querySelector('.craft-start')!.getAttribute('aria-disabled') === 'true';
+    const listed = () => root.querySelector(`[data-craft-result="${MILL}"]`) !== null;
+    const makeableOnly = () => root.querySelector<HTMLInputElement>('.craft-catalogue input[type="checkbox"]')!;
+    const power = (on: boolean) => {
+      f.press(generator, on);
+      controller.update(true);
+    };
+    try {
+      controller.update(true);
+      // Other known recipes may sort first and take the review.
+      root.querySelector<HTMLButtonElement>(`[data-craft-result="${MILL}"]`)!.click();
+      expect(startRefused()).toBe(false);
+      power(false);
+      expect(startRefused()).toBe(true);
+      power(true);
+      expect(startRefused()).toBe(false);
+
+      makeableOnly().click();
+      expect(listed()).toBe(true);
+      power(false);
+      expect(listed()).toBe(false);
+      power(true);
+      expect(listed()).toBe(true);
+    } finally {
+      controller.update(false);
+      root.remove();
+    }
   });
 
   it('retains browsing and one selected review across page, empty query, close and reach changes', () => {
