@@ -1573,9 +1573,12 @@ describe('command router cables', () => {
     frames(1);
     live.look(filler(live.f));
     frames(1);
+    const full = poured();
     live.command('down');
     frames(60);
     const struck = poured();
+    expect(struck).toBeLessThan(full);
+    expect(live.f.session.queue.busy).toBe(true);
     const knockedOutAt = ran;
     knockOut(live.f);
     wake(live.f, frames);

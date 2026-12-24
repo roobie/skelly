@@ -286,6 +286,7 @@ describe('aiming at a filler cap', () => {
     const towards = out.map((value) => -value) as Vec3;
     const other = parkAnother(setup);
     const aim = () => aimAt(setup, [vehicleId, other], eye, towards);
+    expect(aim().filler?.filler.vehicleId).toBe(vehicleId);
     const [{ min, max }] = runtime.session.vehicleParts.partsOf(other)[0]!.boxes as [{ min: Vec3; max: Vec3 }];
     // One of its parts, moved to halfway along the line to the cap.
     runtime.inventory.vehicles.carry(other, {
