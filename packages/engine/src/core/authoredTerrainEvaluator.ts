@@ -1,12 +1,5 @@
 import { inPolygon, type LayoutPoint } from './authoredLayout.ts';
-import {
-  groundIndex,
-  LOT_BLEND_M,
-  LOT_REACH_M,
-  lotBlendDistance,
-  rectDistance,
-  smoothstep,
-} from './authoredTerrain.mjs';
+import { groundIndex, LOT_BLEND_M, LOT_REACH_M, lotBlendDistance, smoothstep } from './authoredTerrain.mjs';
 import type { Chunk } from './chunk.ts';
 import { ColumnIndex, touchedColumns } from './columnIndex.ts';
 import { CHUNK, toChunk } from './coords.ts';
@@ -212,12 +205,24 @@ export function createAuthoredGround(data: AuthoredGroundData) {
   };
   const trackAt = (x: number, z: number): AuthoredGroundData['tracks'][number] | undefined =>
     tracks[ways.firstWithin((x + 0.5) * s, (z + 0.5) * s, 0, tracks.length)];
-  const pavingAt = (x: number, z: number): AuthoredGroundData['paving'][number] | undefined =>
-    data.paving.find(({ rect }) => rectDistance(rect, (x + 0.5) * s, (z + 0.5) * s, s) === 0);
+  // Plain comparisons: these run for every column the terrain builds.
+  const pavingAt = (x: number, z: number): AuthoredGroundData['paving'][number] | undefined => {
+    const [xm, zm] = [(x + 0.5) * s, (z + 0.5) * s];
+    for (const paving of data.paving) {
+      const { x0, z0, x1, z1 } = paving.rect;
+      if (xm >= x0 && xm < x1 && zm >= z0 && zm < z1) {
+        return paving;
+      }
+    }
+    return undefined;
+  };
   /** Whether a track's surface or paving, widened by `margin` metres, reaches a point in metres. */
   const nearSurfaced = (xm: number, zm: number, margin: number): boolean =>
     ways.firstWithin(xm, zm, margin, tracks.length) >= 0 ||
-    data.paving.some(({ rect }) => rectDistance(rect, xm, zm, 0) <= margin);
+    data.paving.some(
+      ({ rect }) =>
+        xm >= rect.x0 - margin && xm <= rect.x1 + margin && zm >= rect.z0 - margin && zm <= rect.z1 + margin,
+    );
   const stepTop = (x: number, z: number): number | undefined =>
     stepsAt((x + 0.5) * s, (z + 0.5) * s)?.flight.approach.surface;
   const { water, sandy } = siteWater(layout, s, height);
