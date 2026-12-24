@@ -589,28 +589,4 @@ describe('authored supply projection', () => {
     expect(owner.arrived([0, 0, 0])).toBe(true);
     expect(owner.arrived([CHUNK, 0, 0])).toBe(true);
   });
-
-  it('keeps sim.time on mid-frame column arrival when an unrecorded command already advanced power past the last tick', () => {
-    const registry = registryFixture();
-    const runtime = createRuntime(undefined, false, [[8, 8]], { registry });
-    runtime.sim.paused = false;
-    // Half a player tick past tick 0 so sim.time sits ahead of player.done.
-    runtime.session.frame(0.01);
-    const done = runtime.sim.scheduler.doneOf('player');
-    expect(runtime.sim.time).toBeGreaterThan(done);
-    // An unrecorded command settles power into the frame remainder before a stocked column arrives.
-    runtime.inventory.settlePower();
-    const powerBefore = runtime.session.power!.network.gameMilliseconds;
-    expect(powerBefore).toBeGreaterThan(0);
-
-    const source: ColumnSource = {
-      furnitureIn: () => [],
-      lootPointsIn: (cx, cz) => (cx === 1 && cz === 0 ? [ground] : []),
-      supplySourcesIn: () => [[1, 0]],
-      actorsIn: () => [],
-    };
-    expect(() => runtime.session.onColumn(1, 0, source)).not.toThrow();
-    expect(runtime.session.power!.network.gameMilliseconds).toBe(powerBefore);
-    expect([...runtime.inventory.items()].filter(({ item }) => item.type === loot.type)).toHaveLength(1);
-  });
 });

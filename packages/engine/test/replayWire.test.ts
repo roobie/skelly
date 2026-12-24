@@ -22,4 +22,30 @@ describe('replay wire', () => {
       'Replay is missing its starting save or input sequence',
     );
   });
+
+  it('validates column-change arrival timestamps as monotonic within endSimTimestamp', () => {
+    const valid = {
+      ...structuredClone(wire),
+      endSimTimestamp: 0.5,
+      columnChanges: [
+        [0, 1, 2, true, 0.1],
+        [0, 1, 2, false, null],
+        [1, 3, 4, true, 0.5],
+      ],
+    };
+    expect(parseReplayWire(valid)).toEqual(valid);
+    for (const badChanges of [
+      [[0, 1, 2, true]],
+      [[0, 1, 2, true, -0.1]],
+      [[0, 1, 2, true, 0.6]],
+      [
+        [0, 1, 2, true, 0.3],
+        [0, 3, 4, true, 0.2],
+      ],
+    ]) {
+      expect(() =>
+        parseReplayWire({ ...structuredClone(wire), endSimTimestamp: 0.5, columnChanges: badChanges }),
+      ).toThrow('Invalid or out-of-order replay column change');
+    }
+  });
 });

@@ -1654,7 +1654,7 @@ const startPlayWith = (
     }
     applyColumnLoad(cx, cz);
     if (inputRecording.recorder) {
-      inputRecording.recorder.queueColumnChange(cx, cz, true);
+      inputRecording.recorder.queueColumnChange(cx, cz, true, sim.time);
     }
   };
   streamer.onColumnUnload = (cx, cz) => {
@@ -1663,7 +1663,7 @@ const startPlayWith = (
     }
     applyColumnUnload(cx, cz);
     if (inputRecording.recorder) {
-      inputRecording.recorder.queueColumnChange(cx, cz, false);
+      inputRecording.recorder.queueColumnChange(cx, cz, false, sim.time);
     }
   };
   streamer.warmColumn = session.warmGround;

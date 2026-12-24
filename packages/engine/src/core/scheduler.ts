@@ -148,16 +148,6 @@ export class Scheduler {
     return entry.done + this.stepFor(entry, c);
   }
 
-  /** The sim second a system has been stepped up to, syncing suspension first. */
-  doneOf(id: string): number {
-    const entry = this.entries.find((e) => e.spec.id === id);
-    if (!entry) {
-      throw new Error(`No system ${id}`);
-    }
-    this.syncSuspension(entry);
-    return entry.done;
-  }
-
   /** Ticks each system has run, by id. */
   tickCounts(): Map<string, number> {
     return new Map(this.entries.map((e) => [e.spec.id, e.ticks]));

@@ -129,8 +129,10 @@ export const createSimulationStepper = (ports: SimulationStepperPorts): Simulati
       sim.paused = true;
       return;
     }
-    if (replayPlayer.finished) {
-      replayDriver.advanceEndRemainder(replay!.endSimTimestamp);
+    if (replayPlayer.finished && !replayDriver.advanceEndRemainder(replay!.endSimTimestamp)) {
+      replayVerification = 'unavailable';
+      sim.paused = true;
+      return;
     }
     verifyReplayEndState();
   };

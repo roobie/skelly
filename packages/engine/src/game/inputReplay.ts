@@ -16,7 +16,7 @@ import { QUICKBAR_SLOTS } from './quickbar.ts';
 import { isReplayActionPayload, REPLAY_PAYLOAD_KINDS, type ReplayActionPayload } from './replayCommands.ts';
 
 // Recordings from older schemas don't resolve identically.
-export const INPUT_REPLAY_SCHEMA_VERSION = 29;
+export const INPUT_REPLAY_SCHEMA_VERSION = 30;
 
 export const withReplayExportGuard = <T>(hasOverrides: boolean, exportReplay: () => T): T => {
   if (hasOverrides) {
@@ -135,8 +135,14 @@ export type ReplayFrame = readonly [
 ];
 
 export type ReplayGeneratedColumn = readonly [cx: number, cz: number];
-export type ReplayColumnUpdate = readonly [cx: number, cz: number, generated: boolean];
-export type ReplayColumnChange = readonly [tick: number, cx: number, cz: number, generated: boolean];
+export type ReplayColumnUpdate = readonly [cx: number, cz: number, generated: boolean, simTimestamp: number];
+export type ReplayColumnChange = readonly [
+  tick: number,
+  cx: number,
+  cz: number,
+  generated: boolean,
+  simTimestamp: number | null,
+];
 
 export interface ReplayInputData {
   readonly frames: readonly ReplayFrame[];
@@ -262,19 +268,36 @@ const isReplayGeneratedColumn = (candidate: unknown): candidate is ReplayGenerat
   Number.isSafeInteger(candidate[0]) &&
   Number.isSafeInteger(candidate[1]);
 
-const isReplayColumnChange = (
+const isValidColumnSimTimestamp = (
   candidate: unknown,
-  lastTick: number,
-  frameCount: number,
-): candidate is ReplayColumnChange =>
+  lastSimTimestamp: number,
+  endSimTimestamp: number,
+): candidate is number | null =>
+  candidate === null ||
+  (typeof candidate === 'number' &&
+    Number.isFinite(candidate) &&
+    candidate >= 0 &&
+    candidate >= lastSimTimestamp &&
+    candidate <= endSimTimestamp);
+
+interface ReplayColumnChangeBounds {
+  readonly lastTick: number;
+  readonly lastSimTimestamp: number;
+  readonly frameCount: number;
+  readonly endSimTimestamp: number;
+}
+
+const isReplayColumnChange = (candidate: unknown, bounds: ReplayColumnChangeBounds): candidate is ReplayColumnChange =>
   Array.isArray(candidate) &&
-  candidate.length === 4 &&
+  candidate.length === 5 &&
   Number.isSafeInteger(candidate[0]) &&
-  candidate[0] >= lastTick &&
-  candidate[0] < frameCount &&
+  candidate[0] >= 0 &&
+  candidate[0] >= bounds.lastTick &&
+  candidate[0] <= bounds.frameCount &&
   Number.isSafeInteger(candidate[1]) &&
   Number.isSafeInteger(candidate[2]) &&
-  typeof candidate[3] === 'boolean';
+  typeof candidate[3] === 'boolean' &&
+  isValidColumnSimTimestamp(candidate[4], bounds.lastSimTimestamp, bounds.endSimTimestamp);
 
 const isReplayActionRecord = (
   candidate: unknown,
@@ -375,11 +398,17 @@ const appendColumnChanges = (
   if (changes.length + updates.length > eventLimit) {
     return false;
   }
-  for (const [cx, cz, generated] of updates) {
-    if (!(Number.isSafeInteger(cx) && Number.isSafeInteger(cz)) || typeof generated !== 'boolean') {
+  for (const [cx, cz, generated, simTimestamp] of updates) {
+    if (
+      !(Number.isSafeInteger(cx) && Number.isSafeInteger(cz)) ||
+      typeof generated !== 'boolean' ||
+      typeof simTimestamp !== 'number' ||
+      !Number.isFinite(simTimestamp) ||
+      simTimestamp < 0
+    ) {
       throw new Error('Invalid input replay column change');
     }
-    changes.push([tick, cx, cz, generated]);
+    changes.push([tick, cx, cz, generated, simTimestamp]);
   }
   return true;
 };
@@ -509,7 +538,7 @@ export class InputReplayRecorder {
       this.actionContexts.byteLength +
       this.actionPayloadBytes * 2 +
       this.generatedColumns.length * 16 +
-      this.columnChanges.length * 32 +
+      this.columnChanges.length * 40 +
       this.batchCosts.byteLength
     );
   }
@@ -604,8 +633,17 @@ export class InputReplayRecorder {
     this.pending = [];
   }
 
-  queueColumnChange(cx: number, cz: number, generated: boolean): void {
-    this.pendingColumnChanges.push([cx, cz, generated]);
+  queueColumnChange(cx: number, cz: number, generated: boolean, simTimestamp: number): void {
+    if (
+      !(Number.isSafeInteger(cx) && Number.isSafeInteger(cz)) ||
+      typeof generated !== 'boolean' ||
+      typeof simTimestamp !== 'number' ||
+      !Number.isFinite(simTimestamp) ||
+      simTimestamp < 0
+    ) {
+      throw new Error('Invalid input replay column change');
+    }
+    this.pendingColumnChanges.push([cx, cz, generated, simTimestamp]);
   }
 
   recordTick(sample: Omit<ReplayControlSample, 'compression'>, compression = 1): boolean {
@@ -670,11 +708,24 @@ export class InputReplayRecorder {
         ? {}
         : { payload: JSON.parse(this.actionPayloads[index]!) as ReplayActionPayload }),
     }));
+    const columnChanges: ReplayColumnChange[] = this.columnChanges.map(([tick, cx, cz, generated, simTimestamp]) => [
+      tick,
+      cx,
+      cz,
+      generated,
+      simTimestamp,
+    ]);
+    if (
+      this.pendingColumnChanges.length > 0 &&
+      !appendColumnChanges(columnChanges, this.frameCount, this.pendingColumnChanges, this.columnChangeEventLimit)
+    ) {
+      throw new Error('Input replay column changes exceed the recording window');
+    }
     return {
       frames,
       actions,
       generatedColumns: this.generatedColumns.map(([cx, cz]) => [cx, cz]),
-      columnChanges: this.columnChanges.map(([tick, cx, cz, generated]) => [tick, cx, cz, generated]),
+      columnChanges,
       startState: this.startState,
     };
   }
@@ -737,13 +788,13 @@ const columnSeamChanges = (
   for (const key of [...generated].sort()) {
     if (!(nextGenerated.has(key) || explicitSeamChanges.has(key))) {
       const [cx, cz] = key.split(',').map(Number) as [number, number];
-      seamChanges.push([offset, cx, cz, false]);
+      seamChanges.push([offset, cx, cz, false, null]);
     }
   }
   for (const key of [...nextGenerated].sort()) {
     if (!(generated.has(key) || explicitSeamChanges.has(key))) {
       const [cx, cz] = key.split(',').map(Number) as [number, number];
-      seamChanges.push([offset, cx, cz, true]);
+      seamChanges.push([offset, cx, cz, true, null]);
     }
   }
   return seamChanges;
@@ -766,7 +817,9 @@ export function joinInputReplayWindows(
   const columnChanges = [
     ...previous.columnChanges,
     ...seamChanges,
-    ...current.columnChanges.map(([tick, cx, cz, isGenerated]) => [tick + offset, cx, cz, isGenerated] as const),
+    ...current.columnChanges.map(
+      ([tick, cx, cz, isGenerated, simTimestamp]) => [tick + offset, cx, cz, isGenerated, simTimestamp] as const,
+    ),
   ];
   if (
     frames.length > INPUT_REPLAY_MAX_TICKS ||
@@ -863,7 +916,13 @@ export async function encodeInputReplay(
     frames: inputs.frames.map((frame) => [...frame] as ReplayFrame),
     actions: inputs.actions.map((action) => ({ ...action })),
     generatedColumns: inputs.generatedColumns.map(([cx, cz]) => [cx, cz]),
-    columnChanges: inputs.columnChanges.map(([tick, cx, cz, generated]) => [tick, cx, cz, generated]),
+    columnChanges: inputs.columnChanges.map(([tick, cx, cz, generated, simTimestamp]) => [
+      tick,
+      cx,
+      cz,
+      generated,
+      simTimestamp,
+    ]),
     endStateFingerprint: await replayStateFingerprint(endSnapshot),
     endSimTimestamp: endSnapshot.character.simulation.time,
   };
@@ -922,15 +981,23 @@ const parseReplayGeneratedColumns = (candidates: readonly unknown[]): ReplayGene
   return columns;
 };
 
-const parseReplayColumnChanges = (candidates: readonly unknown[], frameCount: number): ReplayColumnChange[] => {
+const parseReplayColumnChanges = (
+  candidates: readonly unknown[],
+  frameCount: number,
+  endSimTimestamp: number,
+): ReplayColumnChange[] => {
   let lastTick = -1;
+  let lastSimTimestamp = 0;
   return candidates.map((candidate, index) => {
-    if (!isReplayColumnChange(candidate, lastTick, frameCount)) {
+    if (!isReplayColumnChange(candidate, { lastTick, lastSimTimestamp, frameCount, endSimTimestamp })) {
       throw new Error(`Invalid or out-of-order replay column change ${index}`);
     }
-    const [tick, cx, cz, generated] = candidate;
+    const [tick, cx, cz, generated, simTimestamp] = candidate;
     lastTick = tick;
-    return [tick, cx, cz, generated];
+    if (simTimestamp !== null) {
+      lastSimTimestamp = simTimestamp;
+    }
+    return [tick, cx, cz, generated, simTimestamp];
   });
 };
 
@@ -1004,7 +1071,7 @@ export function parseReplayWire(value: unknown): ReplayWire {
     frames,
     actions: parseReplayActions(value.actions, frames.length),
     generatedColumns: parseReplayGeneratedColumns(value.generatedColumns),
-    columnChanges: parseReplayColumnChanges(value.columnChanges, frames.length),
+    columnChanges: parseReplayColumnChanges(value.columnChanges, frames.length, value.endSimTimestamp),
     endStateFingerprint: value.endStateFingerprint,
     endSimTimestamp: value.endSimTimestamp,
   };

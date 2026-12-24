@@ -1,3 +1,4 @@
+import { SCHEDULER_TIME_EPSILON } from '../core/scheduler.ts';
 import { PHYSICS_RATE } from '../core/time.ts';
 import type { ReplayColumnChange, ReplayControlSample } from './inputReplay.ts';
 import type { InputReplayPlayer } from './inputReplayPlayer.ts';
@@ -121,19 +122,41 @@ export class InputReplayDriver {
     return { kind: player.finished ? 'finished' : 'advanced', simSeconds: advancedSeconds };
   }
 
-  advanceEndRemainder(endSimTimestamp: number): void {
-    const { player, simulation, frameReplay } = this.ports;
-    if (player.finished) {
-      const remainder = endSimTimestamp - simulation.currentSimSeconds();
-      if (remainder > 0) {
-        frameReplay(remainder / simulation.compression.c);
+  advanceEndRemainder(endSimTimestamp: number): boolean {
+    const { player } = this.ports;
+    if (this.unavailable) {
+      return false;
+    }
+    if (!player.finished) {
+      return true;
+    }
+    if (!this.applyColumnChanges(player.takePreparedColumnChanges(), endSimTimestamp)) {
+      return false;
+    }
+    this.advanceTo(endSimTimestamp);
+    return true;
+  }
+
+  private advanceTo(targetSimSeconds: number): void {
+    const { simulation, frameReplay } = this.ports;
+    const maxStep = simulation.compression.limits.maxSimPerFrame;
+    let remaining = targetSimSeconds - simulation.currentSimSeconds();
+    while (remaining > 0) {
+      const before = simulation.currentSimSeconds();
+      frameReplay(Math.min(remaining, maxStep) / simulation.compression.c);
+      if (simulation.currentSimSeconds() - before <= 0) {
+        return;
       }
+      remaining = targetSimSeconds - simulation.currentSimSeconds();
     }
   }
 
   private advanceTick(): ReplayTickResult {
     const { player, terrain, simulation, frameReplay, playerPosition } = this.ports;
-    if (!this.applyColumnChanges(player.takePreparedColumnChanges())) {
+    const timeBefore = simulation.currentSimSeconds();
+    const tickEnd = simulation.nextPlayerTickEnd();
+    const subTickLimit = Math.max(timeBefore, tickEnd - 2 * SCHEDULER_TIME_EPSILON);
+    if (!this.applyColumnChanges(player.takePreparedColumnChanges(), subTickLimit)) {
       return { kind: 'unavailable', simSeconds: 0 };
     }
     const sample: ReplayControlSample | undefined = player.peek();
@@ -145,15 +168,17 @@ export class InputReplayDriver {
       return { kind: 'unavailable', simSeconds: 0 };
     }
     simulation.compression.c = sample.compression;
-    const timeBefore = simulation.currentSimSeconds();
-    const tickEnd = simulation.nextPlayerTickEnd();
-    frameReplay(Math.max(0, tickEnd - timeBefore) / sample.compression);
+    const afterChanges = simulation.currentSimSeconds();
+    frameReplay(Math.max(0, tickEnd - afterChanges) / sample.compression);
     return { kind: 'advanced', simSeconds: simulation.currentSimSeconds() - timeBefore };
   }
 
-  private applyColumnChanges(changes: readonly ReplayColumnChange[]): boolean {
+  private applyColumnChanges(changes: readonly ReplayColumnChange[], maxSimSeconds: number): boolean {
     const { terrain, onColumnLoad, onColumnUnload } = this.ports;
-    for (const [, cx, cz, generated] of changes) {
+    for (const [, cx, cz, generated, simTimestamp] of changes) {
+      if (simTimestamp !== null) {
+        this.advanceTo(Math.min(simTimestamp, maxSimSeconds));
+      }
       if (generated) {
         if (!terrain.publishReplayColumn(cx, cz)) {
           this.unavailable = true;

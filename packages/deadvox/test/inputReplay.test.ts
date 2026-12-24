@@ -71,7 +71,6 @@ import { INPUT_BINDINGS } from '../src/product/controls.ts';
 import { ragdollSweepViewer } from '../src/product/ragdoll.ts';
 import { baseRegistryWith, startupContent } from './baseRegistry.ts';
 import { BASE_CLOCK } from './dayPhaseFixture.ts';
-import { fixtureLootPoint } from './economyFixtures.ts';
 import { makeAttemptLayout } from './fixtures/attemptPolicy.ts';
 import { fixtureStart } from './fixtures/debugStarts.ts';
 import { levelSite } from './fixtures/levelSite.ts';
@@ -227,9 +226,10 @@ const applyCommand = (
   });
 
 const applyColumnUpdates = (
-  updates: readonly ReplayColumnUpdate[] | undefined,
+  updates: readonly (readonly [number, number, boolean])[] | undefined,
   generatedColumns: Set<string>,
   recorder: InputReplayRecorder,
+  simTimestamp: number,
 ): void => {
   for (const [cx, cz, isGenerated] of updates ?? []) {
     const key = `${cx},${cz}`;
@@ -238,7 +238,7 @@ const applyColumnUpdates = (
     } else {
       generatedColumns.delete(key);
     }
-    recorder.queueColumnChange(cx, cz, isGenerated);
+    recorder.queueColumnChange(cx, cz, isGenerated, simTimestamp);
   }
 };
 
@@ -262,7 +262,7 @@ const recordActiveSession = (
     ready?: (x: number, z: number) => boolean;
     columns?: {
       initial: readonly ReplayGeneratedColumn[];
-      updatesAtTick: (tick: number) => readonly ReplayColumnUpdate[];
+      updatesAtTick: (tick: number) => readonly (readonly [number, number, boolean])[];
     };
     initialColumns?: readonly ReplayGeneratedColumn[];
     initialColumnSite?: Site;
@@ -307,7 +307,7 @@ const recordActiveSession = (
         }
         recorder.recordTick(live, compression);
         const updates = columns?.updatesAtTick(recorder.tickCount) ?? [];
-        applyColumnUpdates(updates, generatedColumns, recorder);
+        applyColumnUpdates(updates, generatedColumns, recorder, source.sim.time);
         for (const [cx, cz, generated] of updates) {
           if (generated) {
             addFixtureColumn(source, cx, cz);
@@ -401,6 +401,7 @@ const playSession = (
       distance: number,
     ) => void;
     registry?: Registry;
+    powerDevices?: NonNullable<Parameters<typeof createRuntime>[3]>['powerDevices'];
   } = {},
 ) => {
   const startState = restoreReplayStartState(options.startState);
@@ -412,6 +413,7 @@ const playSession = (
     options.initialColumns?.map(([cx, cz]) => [cx, cz] as [number, number]),
     {
       ...(options.registry ? { registry: options.registry } : {}),
+      ...(options.powerDevices ? { powerDevices: options.powerDevices } : {}),
       actorReady:
         inputs.generatedColumns.length > 0 || inputs.columnChanges.length > 0
           ? (x, z) => player.isReady(x, z)
@@ -479,8 +481,8 @@ const playSession = (
       throw new Error('Replay session did not consume its recorded inputs');
     }
   }
-  if (options.endSimTimestamp !== undefined) {
-    driver.advanceEndRemainder(options.endSimTimestamp);
+  if (options.endSimTimestamp !== undefined && !driver.advanceEndRemainder(options.endSimTimestamp)) {
+    throw new Error('Replay fixture became unavailable during end remainder');
   }
   return replay;
 };
@@ -1240,8 +1242,8 @@ describe('input replay', () => {
     expect(joined.actions.map(({ tick }) => tick)).toEqual([0, 1]);
     expect(joined.generatedColumns).toEqual([[1, 2]]);
     expect(joined.columnChanges).toEqual([
-      [1, 1, 2, false],
-      [1, 3, 4, true],
+      [1, 1, 2, false, null],
+      [1, 3, 4, true, null],
     ]);
   });
 
@@ -1321,15 +1323,15 @@ describe('input replay', () => {
         actions: [],
         generatedColumns: [],
         columnChanges: [
-          [0, 7, -4, true],
-          [0, 7, -4, false],
+          [0, 7, -4, true, 0],
+          [0, 7, -4, false, 0],
         ],
       },
     );
 
     expect(joined.columnChanges).toEqual([
-      [1, 7, -4, true],
-      [1, 7, -4, false],
+      [1, 7, -4, true, 0],
+      [1, 7, -4, false, 0],
     ]);
   });
 
@@ -1341,22 +1343,22 @@ describe('input replay', () => {
         frames: [frame],
         actions: [],
         generatedColumns: [[7, -4]],
-        columnChanges: [[0, 7, -4, true]],
+        columnChanges: [[0, 7, -4, true, 0]],
       },
     );
 
-    expect(joined.columnChanges).toEqual([[1, 7, -4, true]]);
+    expect(joined.columnChanges).toEqual([[1, 7, -4, true, 0]]);
   });
 
   it('prepares tick-zero generated columns when playback is constructed', () => {
     const recorder = new InputReplayRecorder({} as Readonly<SaveSnapshot>);
-    const column: ReplayColumnUpdate = [7, -4, true];
+    const column: ReplayColumnUpdate = [7, -4, true, 0];
     recorder.queueColumnChange(...column);
     recorder.recordTick(replaySample);
     const player = new InputReplayPlayer(recorder.copyInputs(), () => undefined);
 
     expect(player.generatedColumns()).toContainEqual([column[0], column[1]]);
-    expect(player.takePreparedColumnChanges()).toEqual([[0, column[0], column[1], true]]);
+    expect(player.takePreparedColumnChanges()).toEqual([[0, column[0], column[1], true, 0]]);
   });
 
   it('applies a prepared column load before the changed tick runs its systems', () => {
@@ -1370,7 +1372,7 @@ describe('input replay', () => {
     }
     const recorder = new InputReplayRecorder({} as Readonly<SaveSnapshot>, undefined, initialColumns);
     recorder.recordTick(replaySample);
-    recorder.queueColumnChange(0, 0, true);
+    recorder.queueColumnChange(0, 0, true, 0);
     recorder.recordTick(replaySample);
     const player = new InputReplayPlayer(recorder.copyInputs(), () => undefined);
     const generated = new Set(initialColumns.map(([cx, cz]) => `${cx},${cz}`));
@@ -1575,7 +1577,7 @@ describe('input replay', () => {
     const cx = toChunk(Math.floor(firstActor.body.pos[0]));
     const cz = toChunk(Math.floor(firstActor.body.pos[2]));
     const targetTick = BACKGROUND_ACTOR_SLICE_COUNT + (actorId % BACKGROUND_ACTOR_SLICE_COUNT);
-    const generatedAroundActor: ReplayColumnUpdate[] = [];
+    const generatedAroundActor: [number, number, boolean][] = [];
     for (let dz = -1; dz <= 1; dz++) {
       for (let dx = -1; dx <= 1; dx++) {
         generatedAroundActor.push([cx + dx, cz + dz, true]);
@@ -1616,12 +1618,12 @@ describe('input replay', () => {
       ),
     ).toBe(true);
     const inputs = recorder.copyInputs();
-    expect(inputs.columnChanges).toContainEqual([targetTick, cx, cz, true]);
+    expect(inputs.columnChanges).toContainEqual([targetTick, cx, cz, true, expect.any(Number)]);
     expect(inputs.frames[targetTick]?.[5]).toBeGreaterThan(1);
     const sourceEnd = capture(source);
     const bytes = await encodeInputReplay(start, inputs, formatWorldOptions, sourceEnd);
     const decoded = await decodeInputReplay(bytes, { contentLookup });
-    expect(decoded.inputs.columnChanges).toContainEqual([targetTick, cx, cz, true]);
+    expect(decoded.inputs.columnChanges).toContainEqual([targetTick, cx, cz, true, expect.any(Number)]);
     const replay = playSession(start, decoded.inputs, {
       endSimTimestamp: sourceEnd.character.simulation.time,
       initialColumns: [[cx + 10, cz + 10]],
@@ -2505,16 +2507,18 @@ describe('input replay', () => {
       },
     });
     source.sim.paused = false;
-    recorder.queueColumnChange(initialColumn[0], initialColumn[1], false);
+    const unloadTime = source.sim.time;
+    recorder.queueColumnChange(initialColumn[0], initialColumn[1], false, unloadTime);
     removeFixtureColumn(source, ...initialColumn);
     source.session.onColumnUnload(...initialColumn);
     source.session.frame(1 / 60);
     const previous = recorder.copyInputs();
 
-    recorder.queueColumnChange(loadedColumn[0], loadedColumn[1], true);
+    const batchTime = source.sim.time;
+    recorder.queueColumnChange(loadedColumn[0], loadedColumn[1], true, batchTime);
     addFixtureColumn(source, ...loadedColumn);
     source.session.onColumn(loadedColumn[0], loadedColumn[1], fixtureSite);
-    recorder.queueColumnChange(loadedColumn[0], loadedColumn[1], false);
+    recorder.queueColumnChange(loadedColumn[0], loadedColumn[1], false, batchTime);
     removeFixtureColumn(source, ...loadedColumn);
     source.session.onColumnUnload(...loadedColumn);
     expect(recorder.columnChangesWouldOverflow).toBe(true);
@@ -2523,9 +2527,9 @@ describe('input replay', () => {
     source.session.frame(1 / 60);
     const joined = joinInputReplayWindows(previous, recorder.copyInputs());
     expect(joined.columnChanges).toEqual([
-      [0, initialColumn[0], initialColumn[1], false],
-      [1, loadedColumn[0], loadedColumn[1], true],
-      [1, loadedColumn[0], loadedColumn[1], false],
+      [0, initialColumn[0], initialColumn[1], false, unloadTime],
+      [1, loadedColumn[0], loadedColumn[1], true, batchTime],
+      [1, loadedColumn[0], loadedColumn[1], false, batchTime],
     ]);
 
     const sourceEnd = capture(source);
@@ -2543,8 +2547,8 @@ describe('input replay', () => {
     while (!previous.full) {
       previous.queueAction('movement.walk-toggle', 'down', 'play');
     }
-    previous.queueColumnChange(7, -4, true);
-    previous.queueColumnChange(7, -4, false);
+    previous.queueColumnChange(7, -4, true, 0);
+    previous.queueColumnChange(7, -4, false, 0);
 
     expect(previous.full).toBe(true);
     const next = rolloverInputReplayRecorder(previous, start);
@@ -2552,15 +2556,15 @@ describe('input replay', () => {
 
     const joined = joinInputReplayWindows(previous.copyInputs(), next.copyInputs());
     expect(joined.columnChanges).toEqual([
-      [1, 7, -4, true],
-      [1, 7, -4, false],
+      [1, 7, -4, true, 0],
+      [1, 7, -4, false, 0],
     ]);
     const player = new InputReplayPlayer(joined, () => undefined);
     player.takePreparedColumnChanges();
     player.next();
     expect(player.takePreparedColumnChanges()).toEqual([
-      [1, 7, -4, true],
-      [1, 7, -4, false],
+      [1, 7, -4, true, 0],
+      [1, 7, -4, false, 0],
     ]);
   });
 
@@ -2988,6 +2992,111 @@ describe('input replay', () => {
     await expect(decodeInputReplay(artifact, { contentLookup })).rejects.toThrow(INCOMPATIBLE_SAVE);
   });
 
+  const registryWithPowerTick = (baseReg: Registry, tickSimSeconds: number): Registry => {
+    const [tuningId, tuning] = [...baseReg.powerTuning.entries()][0]!;
+    return {
+      ...baseReg,
+      powerTuning: new Map(baseReg.powerTuning).set(tuningId, { ...tuning, tickSimSeconds }),
+    };
+  };
+
+  const coldStorageMidFrameFixture = (column: ReplayGeneratedColumn) => {
+    const foodReg = registryWithPowerTick(foodFixtureRegistry(registry), 1);
+    const genDef = foodReg.furniture.get('fuel_generator')!;
+    const fridgeDef = foodReg.furniture.get('fridge')!;
+    const customRegistry: Registry = {
+      ...foodReg,
+      powerDevices: new Map(foodReg.powerDevices).set('fixture_midframe_gen', {
+        id: 'fixture_midframe_gen',
+        kind: 'generator',
+        priority: 0,
+        outputWatts: 1000,
+        burnLitresPerGameHour: 1,
+      }),
+      furniture: new Map(foodReg.furniture)
+        .set('fixture_midframe_gen', {
+          ...genDef,
+          id: 'fixture_midframe_gen',
+          size: [1, 1, 1],
+          shape: undefined,
+          massKg: 5,
+          power: { device: 'fixture_midframe_gen', fuelLitres: 10, enabled: true },
+        })
+        .set('fixture_midframe_fridge', {
+          ...fridgeDef,
+          id: 'fixture_midframe_fridge',
+          size: [1, 1, 1],
+          shape: undefined,
+          massKg: 5,
+          coldFoodRate: 0.25,
+          power: { device: 'house_fridge', fuelLitres: 0, enabled: true },
+        }),
+    };
+    const [cx, cz] = column;
+    const genPos: Vec3 = [cx * CHUNK + 2, 1, cz * CHUNK + 2];
+    const fridgePos: Vec3 = [cx * CHUNK + 4, 1, cz * CHUNK + 2];
+    const genSpec = {
+      type: 'fixture_midframe_gen',
+      pos: genPos,
+      size: [1, 1, 1] as [number, number, number],
+      facing: 'n' as const,
+    };
+    const fridgeSpec = {
+      type: 'fixture_midframe_fridge',
+      pos: fridgePos,
+      size: [1, 1, 1] as [number, number, number],
+      facing: 'n' as const,
+    };
+    const powerDevices: NonNullable<NonNullable<Parameters<typeof createRuntime>[3]>['powerDevices']> = [
+      { type: 'fixture_midframe_gen', pos: genPos, grid: 'midframe_grid', entitySpec: genSpec },
+      { type: 'fixture_midframe_fridge', pos: fridgePos, grid: 'midframe_grid', entitySpec: fridgeSpec },
+    ];
+    const stockedSite: Site = {
+      ...fixtureSite,
+      furnitureIn: (colX, colZ) =>
+        colX === cx && colZ === cz
+          ? [
+              { spec: genSpec, loot: [] },
+              {
+                spec: fridgeSpec,
+                loot: [{ type: fixtureFood.id, count: 1, condition: 1 }],
+                fixedCount: 1,
+              },
+            ]
+          : [],
+      lootPointsIn: () => [],
+      supplySourcesIn: () => [[cx, cz]],
+      actorsIn: () => [],
+      hordesIn: () => [],
+    };
+    return { customRegistry, powerDevices, stockedSite };
+  };
+
+  const tryStreamMidFrameColumn = ({
+    source,
+    recorder,
+    generatedColumns,
+    column,
+    site,
+  }: {
+    source: ReturnType<typeof createRuntime>;
+    recorder: InputReplayRecorder;
+    generatedColumns: Set<string>;
+    column: ReplayGeneratedColumn;
+    site: Site;
+  }): boolean => {
+    const playerDone = source.sim.scheduler.snapshotState().systems.find(({ id }) => id === 'player')!.done;
+    if (recorder.tickCount < 5 || source.sim.time - playerDone < 0.004) {
+      return false;
+    }
+    const [cx, cz] = column;
+    addFixtureColumn(source, cx, cz);
+    source.session.onColumn(cx, cz, site);
+    generatedColumns.add(`${cx},${cz}`);
+    recorder.queueColumnChange(cx, cz, true, source.sim.time);
+    return true;
+  };
+
   /**
    * Streams one column before a mid-frame simulation step, matching
    * `packages/presentation/src/presentation/play.ts`, `prepareStreaming`.
@@ -2997,23 +3106,26 @@ describe('input replay', () => {
     site,
     recordedTicks,
     customRegistry,
+    powerDevices,
   }: {
     column: ReplayGeneratedColumn;
     site: Site;
     recordedTicks: number;
     customRegistry?: Registry;
+    powerDevices?: NonNullable<Parameters<typeof createRuntime>[3]>['powerDevices'];
   }) => {
-    const baseRuntime = createRuntime(undefined, false, undefined, {
-      ...(customRegistry ? { registry: customRegistry } : {}),
-    });
-    const start = capture(baseRuntime);
-    const [cx, cz] = column;
+    const activeRegistry = customRegistry ?? registry;
+    const runtimeOptions = {
+      registry: activeRegistry,
+      ...(powerDevices ? { powerDevices } : {}),
+    };
+    const start = capture(createRuntime(undefined, false, undefined, runtimeOptions));
     const generatedColumns = new Set<string>();
     const recorder = new InputReplayRecorder(start, undefined, [], {
-      contentLookup: (...query) => lookupSaveContent(customRegistry ?? registry, ...query),
+      contentLookup: (...query) => lookupSaveContent(activeRegistry, ...query),
     });
     const source = createRuntime(start, false, undefined, {
-      ...(customRegistry ? { registry: customRegistry } : {}),
+      ...runtimeOptions,
       actorReady: (x, z) => generatedColumnsReady(generatedColumns, x, z),
       sampleAtPlayerTick: (_tick, live, _time, compression) => {
         recorder.recordTick(live, compression);
@@ -3025,13 +3137,8 @@ describe('input replay', () => {
     const frameDts = [1 / 90, 1 / 75, 1 / 120];
     let arrivedBetweenTicks = false;
     for (let frame = 0; recorder.tickCount < recordedTicks; frame += 1) {
-      const playerDone = source.sim.scheduler.snapshotState().systems.find(({ id }) => id === 'player')!.done;
-      if (!arrivedBetweenTicks && recorder.tickCount >= 5 && source.sim.time - playerDone >= 0.004) {
-        addFixtureColumn(source, cx, cz);
-        source.session.onColumn(cx, cz, site);
-        generatedColumns.add(`${cx},${cz}`);
-        recorder.queueColumnChange(cx, cz, true);
-        arrivedBetweenTicks = true;
+      if (!arrivedBetweenTicks) {
+        arrivedBetweenTicks = tryStreamMidFrameColumn({ source, recorder, generatedColumns, column, site });
       }
       advanceLiveFrame(source.sim, realDuration(frameDts[frame % frameDts.length]!), undefined, (simDt, until) =>
         source.session.frame(simDt, until),
@@ -3040,16 +3147,15 @@ describe('input replay', () => {
         throw new Error('Mid-frame column arrival fixture did not finish its ticks');
       }
     }
-    const inputs = recorder.copyInputs();
     const sourceEnd = capture(source);
-    const bytes = await encodeInputReplay(start, inputs, formatWorldOptions, sourceEnd);
+    const bytes = await encodeInputReplay(start, recorder.copyInputs(), formatWorldOptions, sourceEnd);
     const decoded = await decodeInputReplay(bytes, {
-      contentLookup: (...query) => lookupSaveContent(customRegistry ?? registry, ...query),
+      contentLookup: (...query) => lookupSaveContent(activeRegistry, ...query),
     });
     const replay = playSession(start, decoded.inputs, {
       endSimTimestamp: decoded.endSimTimestamp,
       initialColumnSite: site,
-      ...(customRegistry ? { registry: customRegistry } : {}),
+      ...runtimeOptions,
     });
     return { arrivedBetweenTicks, start, source, sourceEnd, replay, replayEnd: capture(replay) };
   };
@@ -3068,41 +3174,173 @@ describe('input replay', () => {
       column,
       site: emptySite,
       recordedTicks: 30,
+      customRegistry: registryWithPowerTick(registry, 1),
     });
     expect(arrivedBetweenTicks).toBe(true);
     expect(sourceEnd.world.power!.atGameMilliseconds).toBe(start.world.power!.atGameMilliseconds);
     expect(await replayStateFingerprint(replayEnd)).toBe(await replayStateFingerprint(sourceEnd));
   });
 
-  it.each([30, 75])(
-    'replays a stocked column with perishable food arriving mid-frame over %i ticks',
-    async (recordedTicks) => {
-      const foodRegistry = foodFixtureRegistry(registry);
-      const [cx, cz]: ReplayGeneratedColumn = [40, 40];
-      const groundPos: Vec3 = [cx * CHUNK + 2, 1, cz * CHUNK + 2];
-      const groundPoint = {
-        ...fixtureLootPoint({ kind: 'fixed', items: [{ item: fixtureFood.id, count: 1 }] }),
-        id: 'replay_midframe_food_pile',
-        channel: 'ground' as const,
-        position: groundPos,
-        destination: groundPos,
-      };
-      const stockedSite: Site = {
-        ...fixtureSite,
-        furnitureIn: () => [],
-        lootPointsIn: (colX, colZ) => (colX === cx && colZ === cz ? [groundPoint] : []),
-        supplySourcesIn: () => [[cx, cz]],
-        actorsIn: () => [],
-        hordesIn: () => [],
-      };
-      const { arrivedBetweenTicks, sourceEnd, replayEnd } = await recordWithMidFrameColumnArrival({
-        column: [cx, cz],
-        site: stockedSite,
-        recordedTicks,
-        customRegistry: foodRegistry,
+  it.each([30, 75])('replays a stocked cold-storage column arriving mid-frame over %i ticks', async (recordedTicks) => {
+    const column: ReplayGeneratedColumn = [40, 40];
+    const { customRegistry, powerDevices, stockedSite } = coldStorageMidFrameFixture(column);
+    const { arrivedBetweenTicks, source, sourceEnd, replay, replayEnd } = await recordWithMidFrameColumnArrival({
+      column,
+      site: stockedSite,
+      recordedTicks,
+      customRegistry,
+      powerDevices,
+    });
+    expect(arrivedBetweenTicks).toBe(true);
+    const sourceFood = [...source.inventory.items()].find(({ item }) => item.type === fixtureFood.id)?.item;
+    const replayFood = [...replay.inventory.items()].find(({ item }) => item.type === fixtureFood.id)?.item;
+    expect(sourceFood?.foodExposure?.settledAtGameMilliseconds).toBeGreaterThan(0);
+    if (recordedTicks >= 75) {
+      expect(sourceFood!.foodExposure!.gameMilliseconds).toBeLessThan(
+        sourceFood!.foodExposure!.settledAtGameMilliseconds,
+      );
+    }
+    expect(replayFood?.foodExposure).toEqual(sourceFood?.foodExposure);
+    expect(await replayStateFingerprint(replayEnd)).toBe(await replayStateFingerprint(sourceEnd));
+  });
+
+  it.each([0, 0.002])(
+    'replays a stocked column arriving after a mid-frame recording start plus %d s sub-tick advance',
+    async (extraSubTickSeconds) => {
+      const column: ReplayGeneratedColumn = [40, 40];
+      const { customRegistry, powerDevices, stockedSite } = coldStorageMidFrameFixture(column);
+      const pre = createRuntime(undefined, false, undefined, { registry: customRegistry, powerDevices });
+      expect(pre.inventory.add(pre.inventory.create(fixtureFood.id), { kind: 'pile', pos: pre.player.body.pos })).toBe(
+        true,
+      );
+      pre.sim.paused = false;
+      pre.session.frame(0.01);
+      const start = capture(pre);
+
+      const recorder = new InputReplayRecorder(start, undefined, [], {
+        contentLookup: (...query) => lookupSaveContent(customRegistry, ...query),
       });
-      expect(arrivedBetweenTicks).toBe(true);
+      const generatedColumns = new Set<string>();
+      const source = createRuntime(start, false, undefined, {
+        registry: customRegistry,
+        powerDevices,
+        actorReady: (x, z) => generatedColumnsReady(generatedColumns, x, z),
+        sampleAtPlayerTick: (_tick, live, _time, compression) => {
+          recorder.recordTick(live, compression);
+          return live;
+        },
+      });
+      source.sim.paused = false;
+      if (extraSubTickSeconds > 0) {
+        source.session.frame(extraSubTickSeconds);
+      }
+      addFixtureColumn(source, ...column);
+      source.session.onColumn(column[0], column[1], stockedSite);
+      generatedColumns.add(`${column[0]},${column[1]}`);
+      recorder.queueColumnChange(column[0], column[1], true, source.sim.time);
+      source.session.frame(1 / 60);
+
+      const sourceEnd = capture(source);
+      const bytes = await encodeInputReplay(start, recorder.copyInputs(), formatWorldOptions, sourceEnd);
+      const decoded = await decodeInputReplay(bytes, {
+        contentLookup: (...query) => lookupSaveContent(customRegistry, ...query),
+      });
+      const replay = playSession(start, decoded.inputs, {
+        endSimTimestamp: decoded.endSimTimestamp,
+        initialColumnSite: stockedSite,
+        registry: customRegistry,
+        powerDevices,
+      });
+      const replayEnd = capture(replay);
+      expect(replayEnd.world.power!.atGameMilliseconds).toBe(sourceEnd.world.power!.atGameMilliseconds);
       expect(await replayStateFingerprint(replayEnd)).toBe(await replayStateFingerprint(sourceEnd));
     },
   );
+
+  it('replays a stocked column arriving after a non-aligned power tick inside the first player tick', async () => {
+    const column: ReplayGeneratedColumn = [40, 40];
+    const { customRegistry: baseCold, powerDevices, stockedSite } = coldStorageMidFrameFixture(column);
+    const fastPowerRegistry = registryWithPowerTick(baseCold, 0.01);
+    const start = capture(createRuntime(undefined, false, undefined, { registry: fastPowerRegistry, powerDevices }));
+    const recorder = new InputReplayRecorder(start, undefined, [], {
+      contentLookup: (...query) => lookupSaveContent(fastPowerRegistry, ...query),
+    });
+    const generatedColumns = new Set<string>();
+    const source = createRuntime(start, false, undefined, {
+      registry: fastPowerRegistry,
+      powerDevices,
+      actorReady: (x, z) => generatedColumnsReady(generatedColumns, x, z),
+      sampleAtPlayerTick: (_tick, live, _time, compression) => {
+        recorder.recordTick(live, compression);
+        return live;
+      },
+    });
+    source.sim.paused = false;
+    source.session.frame(0.012);
+    expect(source.session.power!.network.gameMilliseconds).toBeGreaterThan(0);
+    addFixtureColumn(source, ...column);
+    source.session.onColumn(column[0], column[1], stockedSite);
+    generatedColumns.add(`${column[0]},${column[1]}`);
+    recorder.queueColumnChange(column[0], column[1], true, source.sim.time);
+    source.session.frame(0.005);
+
+    const sourceEnd = capture(source);
+    const bytes = await encodeInputReplay(start, recorder.copyInputs(), formatWorldOptions, sourceEnd);
+    const decoded = await decodeInputReplay(bytes, {
+      contentLookup: (...query) => lookupSaveContent(fastPowerRegistry, ...query),
+    });
+    const replay = playSession(start, decoded.inputs, {
+      endSimTimestamp: decoded.endSimTimestamp,
+      initialColumnSite: stockedSite,
+      registry: fastPowerRegistry,
+      powerDevices,
+    });
+    const replayEnd = capture(replay);
+    expect(replayEnd.world.power!.atGameMilliseconds).toBe(sourceEnd.world.power!.atGameMilliseconds);
+    expect(await replayStateFingerprint(replayEnd)).toBe(await replayStateFingerprint(sourceEnd));
+  });
+
+  it('replays a stocked column arriving during the end remainder after the last recorded tick', async () => {
+    const column: ReplayGeneratedColumn = [40, 40];
+    const { customRegistry, powerDevices, stockedSite } = coldStorageMidFrameFixture(column);
+    const start = capture(createRuntime(undefined, false, undefined, { registry: customRegistry, powerDevices }));
+    const recorder = new InputReplayRecorder(start, undefined, [], {
+      contentLookup: (...query) => lookupSaveContent(customRegistry, ...query),
+    });
+    const generatedColumns = new Set<string>();
+    const source = createRuntime(start, false, undefined, {
+      registry: customRegistry,
+      powerDevices,
+      actorReady: (x, z) => generatedColumnsReady(generatedColumns, x, z),
+      sampleAtPlayerTick: (_tick, live, _time, compression) => {
+        recorder.recordTick(live, compression);
+        return live;
+      },
+    });
+    source.sim.paused = false;
+    for (let tick = 0; tick < 5; tick += 1) {
+      source.session.frame(1 / 60);
+    }
+    source.session.frame(0.005);
+    const arrivalSimTimestamp = source.sim.time;
+    addFixtureColumn(source, ...column);
+    source.session.onColumn(column[0], column[1], stockedSite);
+    generatedColumns.add(`${column[0]},${column[1]}`);
+    recorder.queueColumnChange(column[0], column[1], true, arrivalSimTimestamp);
+    source.session.frame(0.003);
+
+    const sourceEnd = capture(source);
+    const bytes = await encodeInputReplay(start, recorder.copyInputs(), formatWorldOptions, sourceEnd);
+    const decoded = await decodeInputReplay(bytes, {
+      contentLookup: (...query) => lookupSaveContent(customRegistry, ...query),
+    });
+    expect(decoded.inputs.columnChanges).toEqual([[5, column[0], column[1], true, arrivalSimTimestamp]]);
+    const replay = playSession(start, decoded.inputs, {
+      endSimTimestamp: decoded.endSimTimestamp,
+      initialColumnSite: stockedSite,
+      registry: customRegistry,
+      powerDevices,
+    });
+    expect(await replayStateFingerprint(capture(replay))).toBe(await replayStateFingerprint(sourceEnd));
+  });
 });
