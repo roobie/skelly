@@ -3,7 +3,14 @@ import type { Registry } from './content.ts';
 import { maxAttainableToolLevels, maxRecoveryOutputs } from './disassembly.ts';
 import { isPerishableDef } from './food.ts';
 import { housingBlueprint, type SeededHousingPartSummary, seededHousingPartSummary } from './housing.ts';
-import { addFactoryCreatedItems, addFactoryFittedChildren, defaultFittedEntries, itemStackLimit } from './items.ts';
+import {
+  addIndexedFactoryCreatedItems,
+  addIndexedFactoryFittedChildren,
+  createFittedItemIndex,
+  type FittedItemIndex,
+  indexedDefaultFittedEntries,
+  itemStackLimit,
+} from './items.ts';
 import { type MaterialChoice, type MaterialOperation, materialCycle } from './materialCycles.ts';
 import { blockTransitions, rubbleBlockIds } from './rubble.ts';
 import type { BoardingDef, ContentSection, FurnitureDef, ItemDef, PartBlueprintDef, RecipeDef } from './schema.ts';
@@ -76,6 +83,7 @@ interface IntactSccDag {
 }
 
 interface ResolveContext {
+  readonly fittedIndex: FittedItemIndex;
   readonly conditionCarrying: ReadonlySet<string>;
   readonly conditionYielding: ReadonlySet<string>;
   readonly toolLevels: ReadonlyMap<string, number>;
@@ -112,7 +120,6 @@ const reserveAuditEntries = (context: ResolveContext, count: number, origin: Aud
 };
 
 const expandedOutputsBounded = (
-  registry: Registry,
   chunks: readonly (readonly { item: string; count: number }[])[],
   context: ResolveContext,
   origin: AuditOrigin,
@@ -130,7 +137,7 @@ const expandedOutputsBounded = (
   const outputs = new Map<string, bigint>();
   for (const chunk of chunks) {
     for (const row of chunk) {
-      addFactoryCreatedItems(registry, outputs, row.item, row.count);
+      addIndexedFactoryCreatedItems(context.fittedIndex, outputs, row.item, row.count);
       const overflow = outputs.size - rowCount;
       if (overflow > 0 && context.expandedEntriesUsed + overflow > MAX_AUDIT_ENTRIES) {
         context.limitExceeded = true;
@@ -174,28 +181,31 @@ const fixedOutputs = (rows: readonly { item: string; count: number }[]): Map<str
   return outputs;
 };
 
-const expandedOutputs = (registry: Registry, rows: readonly { item: string; count: number }[]): Map<string, bigint> => {
+const expandedOutputs = (
+  fittedIndex: FittedItemIndex,
+  rows: readonly { item: string; count: number }[],
+): Map<string, bigint> => {
   const outputs = new Map<string, bigint>();
   for (const row of rows) {
-    addFactoryCreatedItems(registry, outputs, row.item, row.count);
+    addIndexedFactoryCreatedItems(fittedIndex, outputs, row.item, row.count);
   }
   return outputs;
 };
 
-const factoryFittedOnly = (registry: Registry, itemId: string, count: number): Map<string, bigint> => {
+const factoryFittedOnly = (fittedIndex: FittedItemIndex, itemId: string, count: number): Map<string, bigint> => {
   const outputs = new Map<string, bigint>();
-  const def = registry.items.get(itemId);
+  const def = fittedIndex.registry.items.get(itemId);
   if (!def || count <= 0) {
     return outputs;
   }
   const total = BigInt(count);
   const limit = BigInt(itemStackLimit(def));
-  addFactoryFittedChildren(registry, outputs, def.id, (total + limit - 1n) / limit);
+  addIndexedFactoryFittedChildren(fittedIndex, outputs, def.id, (total + limit - 1n) / limit);
   return outputs;
 };
 
-const targetBatchFactoryOutputs = (registry: Registry, recipe: RecipeDef): Map<string, bigint> =>
-  'item' in recipe.result ? factoryFittedOnly(registry, recipe.result.item, recipe.result.count) : new Map();
+const targetBatchFactoryOutputs = (fittedIndex: FittedItemIndex, recipe: RecipeDef): Map<string, bigint> =>
+  'item' in recipe.result ? factoryFittedOnly(fittedIndex, recipe.result.item, recipe.result.count) : new Map();
 
 const isPerishableItem = (registry: Registry, item: ItemDef): boolean => {
   if (item.serving && !registry.items.has(item.serving.food)) {
@@ -209,7 +219,11 @@ const isPerishableItemId = (registry: Registry, id: string): boolean => {
   return def !== undefined && isPerishableItem(registry, def);
 };
 
-const isConditionDegradableItem = (registry: Registry, item: ItemDef, conditionItems: ReadonlySet<string>): boolean =>
+const isConditionDegradableItem = (
+  fittedIndex: FittedItemIndex,
+  item: ItemDef,
+  conditionItems: ReadonlySet<string>,
+): boolean =>
   item.wearable !== undefined ||
   item.weapon !== undefined ||
   item.firearm !== undefined ||
@@ -225,7 +239,7 @@ const isConditionDegradableItem = (registry: Registry, item: ItemDef, conditionI
   item.cable !== undefined ||
   item.vehicle !== undefined ||
   item.firearmAttachmentEffects !== undefined ||
-  defaultFittedEntries(registry, item).length > 0 ||
+  indexedDefaultFittedEntries(fittedIndex, item).length > 0 ||
   conditionItems.has(item.id);
 
 const addBlueprintSlotItems = (slot: PartBlueprintDef['slots'][number], items: Set<string>): void => {
@@ -292,14 +306,14 @@ const bfsReach = (seeds: readonly string[], edges: ReadonlyMap<string, readonly 
  * and items whose fresh creation at condition 1 can transform into one (`conditionYielding`).
  */
 const computeConditionReach = (
-  registry: Registry,
+  fittedIndex: FittedItemIndex,
   conditionItems: ReadonlySet<string>,
 ): { conditionCarrying: Set<string>; conditionYielding: Set<string> } => {
   const seeds: string[] = [];
   const forward = new Map<string, string[]>();
   const backward = new Map<string, string[]>();
-  for (const item of registry.items.values()) {
-    if (isConditionDegradableItem(registry, item, conditionItems)) {
+  for (const item of fittedIndex.registry.items.values()) {
+    if (isConditionDegradableItem(fittedIndex, item, conditionItems)) {
       seeds.push(item.id);
     }
     if (item.unpack?.inPlace) {
@@ -345,13 +359,13 @@ const anyYieldResetsState = (
 const isStateCarryingInput = (registry: Registry, itemId: string, context: ResolveContext): boolean =>
   context.conditionCarrying.has(itemId) || isPerishableItemId(registry, itemId);
 
-const isReplenishableItem = (registry: Registry, item: ItemDef): boolean =>
+const isReplenishableItem = (fittedIndex: FittedItemIndex, item: ItemDef): boolean =>
   item.consumable !== undefined ||
   item.igniter !== undefined ||
   item.light?.burnTimeGameHours !== undefined ||
   item.vessel?.initialContents.kind === 'filled' ||
-  isPerishableItem(registry, item) ||
-  defaultFittedEntries(registry, item).length > 0;
+  isPerishableItem(fittedIndex.registry, item) ||
+  indexedDefaultFittedEntries(fittedIndex, item).length > 0;
 
 const dominatesOutputs = (candidate: ReadonlyMap<string, bigint>, baseline: ReadonlyMap<string, bigint>): boolean => {
   if (candidate.size === 0 || baseline.size === 0) {
@@ -440,11 +454,11 @@ const unpackRoute = (registry: Registry, item: ItemDef, context: ResolveContext)
   }
   // Non-in-place unpack creates fresh condition=1 instances and fresh fitted children,
   // preserving food exposure only on the top-level payload when both sides are perishable (`Unpacking.createOutput`).
-  const perUnit = expandedOutputsBounded(registry, [payload], context, origin);
+  const perUnit = expandedOutputsBounded([payload], context, origin);
   if (!perUnit) {
     return undefined;
   }
-  const fittedChildren = factoryFittedOnly(registry, unpack.item, unpack.count);
+  const fittedChildren = factoryFittedOnly(context.fittedIndex, unpack.item, unpack.count);
   const resetsState =
     context.conditionCarrying.has(item.id) ||
     anyConditionYielding(perUnit, context) ||
@@ -458,7 +472,6 @@ const itemRoutes = (registry: Registry, item: ItemDef, context: ResolveContext):
   const sourceDestructiveReset = isStateCarryingInput(registry, item.id, context);
   if (item.disassembly) {
     const perUnit = expandedOutputsBounded(
-      registry,
       [maxRecoveryOutputs(registry, item.disassembly, context.toolLevels)],
       context,
       { section: 'items', id: item.id, path: '.disassembly.yields' },
@@ -475,7 +488,7 @@ const itemRoutes = (registry: Registry, item: ItemDef, context: ResolveContext):
     });
   }
   if (item.salvage) {
-    const perUnit = expandedOutputsBounded(registry, [item.salvage], context, {
+    const perUnit = expandedOutputsBounded([item.salvage], context, {
       section: 'items',
       id: item.id,
       path: '.salvage',
@@ -555,7 +568,7 @@ const appendFurnitureRoute = (
   },
   context: ResolveContext,
 ): boolean => {
-  const perUnit = expandedOutputsBounded(registry, spec.chunks, context, spec.origin);
+  const perUnit = expandedOutputsBounded(spec.chunks, context, spec.origin);
   if (!perUnit) {
     return false;
   }
@@ -680,7 +693,7 @@ const housingAchievableSeeds = (
     }
   }
   chunks.push(failureItems);
-  const expanded = expandedOutputsBounded(registry, chunks, context, origin);
+  const expanded = expandedOutputsBounded(chunks, context, origin);
   if (!expanded) {
     return undefined;
   }
@@ -699,7 +712,6 @@ const boardingRoutes = (
     return [];
   }
   const perUnit = expandedOutputsBounded(
-    registry,
     [maxRecoveryOutputs(registry, boarding.takeApart, context.toolLevels)],
     context,
     origin,
@@ -742,7 +754,7 @@ const blockRoutes = (
     seen.add(id);
     const step = blockTransitions(registry, id, context.rubbleIds);
     for (const { route, items } of step.yields) {
-      const perUnit = expandedOutputsBounded(registry, [items], context, origin);
+      const perUnit = expandedOutputsBounded([items], context, origin);
       if (!perUnit) {
         return undefined;
       }
@@ -967,19 +979,19 @@ interface IntactRouteBuildState {
 }
 
 const appendItemIntactRoutes = (
-  registry: Registry,
+  fittedIndex: FittedItemIndex,
   item: ItemDef,
   toolLevels: ReadonlyMap<string, number>,
   state: IntactRouteBuildState,
 ): boolean => {
   const list: ReadonlyMap<string, bigint>[] = [];
   if (item.disassembly) {
-    const yields = maxRecoveryOutputs(registry, item.disassembly, toolLevels);
+    const yields = maxRecoveryOutputs(fittedIndex.registry, item.disassembly, toolLevels);
     if (state.entriesUsed + yields.length > MAX_AUDIT_ENTRIES) {
       state.limitOrigin = { section: 'items', id: item.id, path: '.disassembly.yields' };
       return false;
     }
-    const expanded = expandedOutputs(registry, yields);
+    const expanded = expandedOutputs(fittedIndex, yields);
     state.entriesUsed += Math.max(yields.length, expanded.size);
     if (state.entriesUsed > MAX_AUDIT_ENTRIES) {
       state.limitOrigin = { section: 'items', id: item.id, path: '.disassembly.yields' };
@@ -989,7 +1001,7 @@ const appendItemIntactRoutes = (
   }
   if (item.unpack) {
     const payload = [{ item: item.unpack.item, count: item.unpack.count }];
-    const expanded = item.unpack.inPlace ? fixedOutputs(payload) : expandedOutputs(registry, payload);
+    const expanded = item.unpack.inPlace ? fixedOutputs(payload) : expandedOutputs(fittedIndex, payload);
     state.entriesUsed += Math.max(1, expanded.size);
     if (state.entriesUsed > MAX_AUDIT_ENTRIES) {
       state.limitOrigin = { section: 'items', id: item.id, path: '.unpack' };
@@ -1003,10 +1015,13 @@ const appendItemIntactRoutes = (
   return true;
 };
 
-const buildIntactRouteMap = (registry: Registry, toolLevels: ReadonlyMap<string, number>): IntactRouteBuildState => {
+const buildIntactRouteMap = (
+  fittedIndex: FittedItemIndex,
+  toolLevels: ReadonlyMap<string, number>,
+): IntactRouteBuildState => {
   const state: IntactRouteBuildState = { routes: new Map(), entriesUsed: 0 };
-  for (const item of registry.items.values()) {
-    if (!appendItemIntactRoutes(registry, item, toolLevels, state)) {
+  for (const item of fittedIndex.registry.items.values()) {
+    if (!appendItemIntactRoutes(fittedIndex, item, toolLevels, state)) {
       break;
     }
   }
@@ -1649,7 +1664,7 @@ const replenishableResetIssues = (
     const def = registry.items.get(yieldItem);
     if (
       def &&
-      isReplenishableItem(registry, def) &&
+      isReplenishableItem(context.fittedIndex, def) &&
       !pushBoundedIssue(
         issues,
         {
@@ -1772,7 +1787,7 @@ const appendSingleBlockResetOps = (
   const { id, queue } = args;
   const step = blockTransitions(registry, id, context.rubbleIds);
   for (const { route, items } of step.yields) {
-    const perUnit = expandedOutputs(registry, items);
+    const perUnit = expandedOutputs(context.fittedIndex, items);
     if (perUnit.size === 0) {
       continue;
     }
@@ -1878,7 +1893,7 @@ const appendHousingRouteResetOps = (input: HousingResetInput): boolean => {
     if (!checkResetGraphBudget(graph, estimated, meta)) {
       return false;
     }
-    const fixedOutputsMap = expandedOutputs(registry, [...summary.fixed, ...shards, ...route.extra]);
+    const fixedOutputsMap = expandedOutputs(context.fittedIndex, [...summary.fixed, ...shards, ...route.extra]);
     const balance = new Map<string, bigint>([
       [sourceStock, -1n],
       [failMin, -1n],
@@ -1903,7 +1918,7 @@ const appendHousingGroupResetOps = (input: HousingResetInput, index: number, par
   const group = summary.failureGroups[index]!;
   const slotToken = `@hslot:${furniture.id}:${index}`;
   if (group.initial !== undefined) {
-    const keepOutputs = expandedOutputs(registry, [{ item: group.initial, count: 1 }]);
+    const keepOutputs = expandedOutputs(context.fittedIndex, [{ item: group.initial, count: 1 }]);
     const balance = new Map<string, bigint>([[slotToken, -1n]]);
     addBigCounts(balance, keepOutputs);
     if (anyYieldResetsState(registry, keepOutputs, context)) {
@@ -1919,7 +1934,7 @@ const appendHousingGroupResetOps = (input: HousingResetInput, index: number, par
     [`@hfcap:${furniture.id}`, -1n],
   ]);
   if (group.failed !== undefined) {
-    const failOutputs = expandedOutputs(registry, [{ item: group.failed, count: 1 }]);
+    const failOutputs = expandedOutputs(context.fittedIndex, [{ item: group.failed, count: 1 }]);
     addBigCounts(failBalance, failOutputs);
     if (anyYieldResetsState(registry, failOutputs, context)) {
       addBigCount(failBalance, allocResetStock(graph), 1n);
@@ -2094,10 +2109,14 @@ const appendAlternativeCraftResetOps = (
   }
 };
 
-const craftOutputBalance = (registry: Registry, recipe: RecipeDef, target: ResolvedTarget): Map<string, bigint> => {
+const craftOutputBalance = (
+  fittedIndex: FittedItemIndex,
+  recipe: RecipeDef,
+  target: ResolvedTarget,
+): Map<string, bigint> => {
   const balance = new Map<string, bigint>();
   if ('item' in recipe.result) {
-    addFactoryCreatedItems(registry, balance, recipe.result.item, recipe.result.count);
+    addIndexedFactoryCreatedItems(fittedIndex, balance, recipe.result.item, recipe.result.count);
   } else if ('entity' in recipe.result) {
     addBigCount(balance, `@entity:${recipe.result.entity}`, BigInt(recipe.result.count));
   } else if ('boarding' in recipe.result) {
@@ -2121,7 +2140,7 @@ const appendCraftResetOps = (
   if (solidGroups.some((group) => group.length === 0)) {
     return;
   }
-  const craftBalance = craftOutputBalance(registry, recipe, target);
+  const craftBalance = craftOutputBalance(context.fittedIndex, recipe, target);
   const multiGroups: MaterialChoice[][] = [];
   let alwaysResets = target.degradable || anyYieldResetsState(registry, craftBalance, context);
   let someAltResets = false;
@@ -2272,7 +2291,6 @@ const addScaledSigned = (target: Map<string, bigint>, source: ReadonlyMap<string
 };
 
 const evaluateHousingFailureGroup = (
-  registry: Registry,
   member: FamilyMember,
   args: {
     batchOutputs: Map<string, bigint>;
@@ -2284,9 +2302,13 @@ const evaluateHousingFailureGroup = (
   context: ResolveContext,
 ): ReversibleFamilyIssue[] => {
   const removed =
-    args.group.initial === undefined ? undefined : expandedOutputs(registry, [{ item: args.group.initial, count: 1 }]);
+    args.group.initial === undefined
+      ? undefined
+      : expandedOutputs(context.fittedIndex, [{ item: args.group.initial, count: 1 }]);
   const added =
-    args.group.failed === undefined ? undefined : expandedOutputs(registry, [{ item: args.group.failed, count: 1 }]);
+    args.group.failed === undefined
+      ? undefined
+      : expandedOutputs(context.fittedIndex, [{ item: args.group.failed, count: 1 }]);
   if (removed) {
     addScaledSigned(args.batchOutputs, removed, -args.scale);
   }
@@ -2309,7 +2331,6 @@ const evaluateHousingFailureGroup = (
 
 /** Evaluates only achievable mandatory-failure outcomes (never the unachievable all-initial baseline). */
 const checkHousingFailureOutcomes = (
-  registry: Registry,
   member: FamilyMember,
   args: {
     batchOutputs: Map<string, bigint>;
@@ -2330,13 +2351,12 @@ const checkHousingFailureOutcomes = (
       context.limitExceeded = true;
       break;
     }
-    appendAll(issues, evaluateHousingFailureGroup(registry, member, { ...args, group }, context));
+    appendAll(issues, evaluateHousingFailureGroup(member, { ...args, group }, context));
   }
   return issues;
 };
 
 const checkWorldMemberIntact = (
-  registry: Registry,
   member: FamilyMember,
   familyAlts: ReadonlySet<string>,
   context: ResolveContext,
@@ -2354,7 +2374,6 @@ const checkWorldMemberIntact = (
         appendAll(
           issues,
           checkHousingFailureOutcomes(
-            registry,
             member,
             { batchOutputs, familyAlts, reported: reportedAlt, scale, housing: target.housing },
             context,
@@ -2375,7 +2394,6 @@ const checkWorldMemberIntact = (
 };
 
 const checkItemMemberIntact = (
-  registry: Registry,
   member: FamilyMember,
   familyAlts: ReadonlySet<string>,
   context: ResolveContext,
@@ -2384,7 +2402,7 @@ const checkItemMemberIntact = (
   if (!('item' in recipe.result)) {
     return { issues: [], seeds: new Set() };
   }
-  const batchFactory = targetBatchFactoryOutputs(registry, recipe);
+  const batchFactory = targetBatchFactoryOutputs(context.fittedIndex, recipe);
   const batchOutputs = new Map<string, bigint>(batchFactory);
   addBigCount(batchOutputs, recipe.result.item, BigInt(recipe.result.count));
   const seeds = new Set([recipe.result.item]);
@@ -2409,8 +2427,8 @@ const checkFamilyMember = (
   }
   const { issues, seeds } =
     'item' in member.recipe.result
-      ? checkItemMemberIntact(registry, member, familyAlts, context)
-      : checkWorldMemberIntact(registry, member, familyAlts, context);
+      ? checkItemMemberIntact(member, familyAlts, context)
+      : checkWorldMemberIntact(member, familyAlts, context);
   if (context.limitExceeded || context.issuesTruncated) {
     return issues;
   }
@@ -2767,7 +2785,6 @@ const checkItemDisassemblyDominance = (
     return true;
   }
   const intact = expandedOutputsBounded(
-    registry,
     [maxRecoveryOutputs(registry, item.disassembly, state.context.toolLevels)],
     state.context,
     { section: 'items', id: item.id, path: '.disassembly.yields' },
@@ -2836,7 +2853,7 @@ const checkItemExclusiveRoutes = (
   if (!(item.salvage && (item.disassembly || item.unpack)) || context.limitExceeded || context.issuesTruncated) {
     return;
   }
-  const destructive = expandedOutputsBounded(registry, [item.salvage], context, {
+  const destructive = expandedOutputsBounded([item.salvage], context, {
     section: 'items',
     id: item.id,
     path: '.salvage',
@@ -2860,14 +2877,11 @@ const checkFurnitureExclusiveRoute = (
   }
   const ruinOrigin: AuditOrigin = { section: 'furniture', id: furniture.id, path: '.ruin.debris' };
   const intact = expandedOutputsBounded(
-    registry,
     [maxRecoveryOutputs(registry, furniture.takeApart.yield, context.toolLevels)],
     context,
     { section: 'furniture', id: furniture.id, path: '.takeApart.yield' },
   );
-  const destructive = intact
-    ? expandedOutputsBounded(registry, [furniture.ruin.debris], context, ruinOrigin)
-    : undefined;
+  const destructive = intact ? expandedOutputsBounded([furniture.ruin.debris], context, ruinOrigin) : undefined;
   if (!(intact && destructive)) {
     return undefined;
   }
@@ -3033,10 +3047,11 @@ const checkFamilySubstitutionAndReplenish = (
  * Runs in `authoringIssues` (`validate`), never in `buildRegistry`.
  */
 export const reversibleFamilyIssues = (registry: Registry): ReversibleFamilyIssue[] => {
+  const fittedIndex = createFittedItemIndex(registry);
   const conditionItems = collectConditionItems(registry);
-  const { conditionCarrying, conditionYielding } = computeConditionReach(registry, conditionItems);
+  const { conditionCarrying, conditionYielding } = computeConditionReach(fittedIndex, conditionItems);
   const toolLevels = maxAttainableToolLevels(registry);
-  const intactBuild = buildIntactRouteMap(registry, toolLevels);
+  const intactBuild = buildIntactRouteMap(fittedIndex, toolLevels);
   if (intactBuild.limitOrigin) {
     return [
       {
@@ -3046,6 +3061,7 @@ export const reversibleFamilyIssues = (registry: Registry): ReversibleFamilyIssu
     ];
   }
   const context: ResolveContext = {
+    fittedIndex,
     conditionCarrying,
     conditionYielding,
     toolLevels,

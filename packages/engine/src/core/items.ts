@@ -600,29 +600,27 @@ interface FittedEntry {
 
 interface ModelDefaultCache {
   readonly entries: readonly FittedEntry[];
-  readonly weightedChildren: readonly (readonly [item: string, count: bigint])[];
   readonly hasConsumableSlot: boolean;
 }
 
-interface ItemFittedCacheEntry {
-  readonly model: ModelDef | undefined;
-  readonly counts: ReadonlyMap<string, bigint> | null;
-}
-
-interface RegistryFittedCache {
-  readonly items: Registry['items'];
-  readonly models: Registry['models'];
-  readonly itemsSize: number;
-  readonly modelsSize: number;
+/**
+ * Scoped, read-only index over a single immutable analysis pass of a `Registry`.
+ * Never cached globally across calls so mutations or same-size overrides on a `Registry`
+ * cannot leave fitted counts stale; descendant maps are bounded to valid tree sizes and a
+ * fixed entry cap to avoid quadratic memory growth on long chains.
+ */
+export interface FittedItemIndex {
+  readonly registry: Registry;
   readonly attachmentItems: ReadonlyMap<string, string>;
-  readonly modelDefaults: WeakMap<ModelDef, ModelDefaultCache>;
-  readonly modelFitted: WeakMap<ModelDef, ReadonlyMap<string, bigint> | null>;
-  readonly itemFitted: WeakMap<ItemDef, ItemFittedCacheEntry>;
+  readonly modelDefaults: Map<ModelDef, ModelDefaultCache>;
+  readonly modelFitted: Map<ModelDef, ReadonlyMap<string, bigint>>;
+  readonly itemFitted: Map<ItemDef, ReadonlyMap<string, bigint>>;
+  cachedEntries: number;
 }
 
 const EMPTY_FITTED_ENTRIES: readonly FittedEntry[] = [];
 const EMPTY_BIGINT_MAP: ReadonlyMap<string, bigint> = new Map();
-const registryFittedCaches = new WeakMap<Registry, RegistryFittedCache>();
+const MAX_FITTED_CACHE_ENTRIES = 65_536;
 
 const buildAttachmentItemsMap = (registry: Registry): Map<string, string> => {
   const byId = new Map<string, string>();
@@ -636,67 +634,65 @@ const buildAttachmentItemsMap = (registry: Registry): Map<string, string> => {
   return byId;
 };
 
-const fittedCacheFor = (registry: Registry): RegistryFittedCache => {
-  const cached = registryFittedCaches.get(registry);
-  if (
-    cached &&
-    cached.items === registry.items &&
-    cached.models === registry.models &&
-    cached.itemsSize === registry.items.size &&
-    cached.modelsSize === registry.models.size
-  ) {
-    return cached;
+/** Builds a scoped default-fitted index for one immutable pass over `registry`. */
+export const createFittedItemIndex = (registry: Registry): FittedItemIndex => ({
+  registry,
+  attachmentItems: buildAttachmentItemsMap(registry),
+  modelDefaults: new Map(),
+  modelFitted: new Map(),
+  itemFitted: new Map(),
+  cachedEntries: 0,
+});
+
+const resolveNeededAttachmentItems = (
+  registry: Registry,
+  attachments: readonly { readonly id: string }[],
+): Map<string, string> => {
+  const needed = new Set<string>();
+  for (const attachment of attachments) {
+    needed.add(attachment.id);
   }
-  const fresh: RegistryFittedCache = {
-    items: registry.items,
-    models: registry.models,
-    itemsSize: registry.items.size,
-    modelsSize: registry.models.size,
-    attachmentItems: buildAttachmentItemsMap(registry),
-    modelDefaults: new WeakMap(),
-    modelFitted: new WeakMap(),
-    itemFitted: new WeakMap(),
-  };
-  registryFittedCaches.set(registry, fresh);
-  return fresh;
+  const found = new Map<string, string>();
+  if (needed.size === 0) {
+    return found;
+  }
+  for (const candidate of registry.items.values()) {
+    const attachmentId =
+      candidate.model === undefined ? undefined : registry.models.get(candidate.model)?.gun?.attachment?.id;
+    if (attachmentId !== undefined && needed.has(attachmentId) && !found.has(attachmentId)) {
+      found.set(attachmentId, candidate.id);
+      if (found.size === needed.size) {
+        break;
+      }
+    }
+  }
+  return found;
 };
 
-/** Cached registry-wide index from exported firearm attachment id to its first registered item id. */
-export const attachmentItemsIndex = (registry: Registry): ReadonlyMap<string, string> =>
-  fittedCacheFor(registry).attachmentItems;
-
-const defaultAttachmentItemId = (registry: Registry, attachmentId: string): string | undefined =>
-  fittedCacheFor(registry).attachmentItems.get(attachmentId);
-
-const modelDefaultCacheFor = (cache: RegistryFittedCache, model: ModelDef): ModelDefaultCache => {
-  const cached = cache.modelDefaults.get(model);
+const modelDefaultCacheFor = (index: FittedItemIndex, model: ModelDef): ModelDefaultCache => {
+  const cached = index.modelDefaults.get(model);
   if (cached) {
     return cached;
   }
   const attachments = model.gun?.attachments;
   if (!attachments?.length) {
-    const empty: ModelDefaultCache = { entries: EMPTY_FITTED_ENTRIES, weightedChildren: [], hasConsumableSlot: false };
-    cache.modelDefaults.set(model, empty);
+    const empty: ModelDefaultCache = { entries: EMPTY_FITTED_ENTRIES, hasConsumableSlot: false };
+    index.modelDefaults.set(model, empty);
     return empty;
   }
   const slots: Record<string, string> = Object.create(null);
   for (const attachment of attachments) {
-    const attachmentItemId = cache.attachmentItems.get(attachment.id);
+    const attachmentItemId = index.attachmentItems.get(attachment.id);
     if (attachmentItemId !== undefined) {
       slots[attachment.mountedAt] = attachmentItemId;
     }
   }
   const entries = Object.entries(slots).map(([slot, item]) => ({ slot, item }));
-  const childCounts = new Map<string, bigint>();
-  for (const { item } of entries) {
-    childCounts.set(item, (childCounts.get(item) ?? 0n) + 1n);
-  }
   const built: ModelDefaultCache = {
     entries,
-    weightedChildren: [...childCounts.entries()],
     hasConsumableSlot: Object.hasOwn(slots, CONSUMABLE_SLOT),
   };
-  cache.modelDefaults.set(model, built);
+  index.modelDefaults.set(model, built);
   return built;
 };
 
@@ -706,14 +702,10 @@ const modelDefaultCacheFor = (cache: RegistryFittedCache, model: ModelDef): Mode
  */
 export const MAX_DEFAULT_FITTED_NODES = 1024;
 
-/**
- * Resolves an item's effective default-fitted slot entries in the exact `Object.entries` enumeration order
- * produced by `ItemFactory.create`, deduplicating repeated slot keys with last-write-wins semantics.
- */
-export const defaultFittedEntries = (registry: Registry, def: ItemDef): readonly FittedEntry[] => {
-  const cache = fittedCacheFor(registry);
-  const model = def.model === undefined ? undefined : registry.models.get(def.model);
-  const modelCache = model ? modelDefaultCacheFor(cache, model) : undefined;
+/** Resolves default-fitted slot entries using a scoped immutable `FittedItemIndex`. */
+export const indexedDefaultFittedEntries = (index: FittedItemIndex, def: ItemDef): readonly FittedEntry[] => {
+  const model = def.model === undefined ? undefined : index.registry.models.get(def.model);
+  const modelCache = model ? modelDefaultCacheFor(index, model) : undefined;
   const comesWith = def.consumableSlot?.comesWith;
   if (!comesWith || modelCache?.hasConsumableSlot) {
     return modelCache ? modelCache.entries : EMPTY_FITTED_ENTRIES;
@@ -729,6 +721,31 @@ export const defaultFittedEntries = (registry: Registry, def: ItemDef): readonly
   return Object.entries(slots).map(([slot, item]) => ({ slot, item }));
 };
 
+/**
+ * Resolves an item's effective default-fitted slot entries in the exact `Object.entries` enumeration order
+ * produced by `ItemFactory.create`, deduplicating repeated slot keys with last-write-wins semantics.
+ */
+export const defaultFittedEntries = (registry: Registry, def: ItemDef): readonly FittedEntry[] => {
+  const model = def.model === undefined ? undefined : registry.models.get(def.model);
+  const attachments = model?.gun?.attachments;
+  const comesWith = def.consumableSlot?.comesWith;
+  if (!attachments?.length) {
+    return comesWith ? [{ slot: CONSUMABLE_SLOT, item: comesWith }] : EMPTY_FITTED_ENTRIES;
+  }
+  const slots: Record<string, string> = Object.create(null);
+  if (comesWith) {
+    slots[CONSUMABLE_SLOT] = comesWith;
+  }
+  const byAttachmentId = resolveNeededAttachmentItems(registry, attachments);
+  for (const attachment of attachments) {
+    const attachmentItemId = byAttachmentId.get(attachment.id);
+    if (attachmentItemId !== undefined) {
+      slots[attachment.mountedAt] = attachmentItemId;
+    }
+  }
+  return Object.entries(slots).map(([slot, item]) => ({ slot, item }));
+};
+
 const addBigPositive = (counts: Map<string, bigint>, item: string, delta: bigint): void => {
   if (delta <= 0n) {
     return;
@@ -739,16 +756,32 @@ const addBigPositive = (counts: Map<string, bigint>, item: string, delta: bigint
 interface FittedDag {
   readonly postorder: readonly string[];
   readonly acyclicEdges: ReadonlyMap<string, readonly string[]>;
+  readonly hadCycle: boolean;
 }
 
-const collectFittedDag = (registry: Registry, rootId: string): FittedDag => {
+const collectFittedDag = (registry: Registry, rootId: string, index?: FittedItemIndex): FittedDag => {
+  let localIndex = index;
+  const entriesFor = (def: ItemDef): readonly FittedEntry[] => {
+    if (localIndex) {
+      return indexedDefaultFittedEntries(localIndex, def);
+    }
+    const model = def.model === undefined ? undefined : registry.models.get(def.model);
+    if (model?.gun?.attachments?.length) {
+      localIndex = createFittedItemIndex(registry);
+      return indexedDefaultFittedEntries(localIndex, def);
+    }
+    return def.consumableSlot?.comesWith
+      ? [{ slot: CONSUMABLE_SLOT, item: def.consumableSlot.comesWith }]
+      : EMPTY_FITTED_ENTRIES;
+  };
   const visited = new Set<string>([rootId]);
   const onStack = new Set<string>([rootId]);
   const acyclicEdges = new Map<string, string[]>();
   const postorder: string[] = [];
+  let hadCycle = false;
   const rootDef = registry.items.get(rootId)!;
   const stack: { id: string; children: readonly FittedEntry[]; index: number }[] = [
-    { id: rootId, children: defaultFittedEntries(registry, rootDef), index: 0 },
+    { id: rootId, children: entriesFor(rootDef), index: 0 },
   ];
   while (stack.length > 0) {
     const frame = stack.at(-1)!;
@@ -761,6 +794,7 @@ const collectFittedDag = (registry: Registry, rootId: string): FittedDag => {
     const child = frame.children[frame.index]!.item;
     frame.index += 1;
     if (onStack.has(child)) {
+      hadCycle = true;
       continue;
     }
     const edges = acyclicEdges.get(frame.id) ?? [];
@@ -775,226 +809,128 @@ const collectFittedDag = (registry: Registry, rootId: string): FittedDag => {
       continue;
     }
     onStack.add(child);
-    stack.push({ id: child, children: defaultFittedEntries(registry, childDef), index: 0 });
+    stack.push({ id: child, children: entriesFor(childDef), index: 0 });
   }
-  return { postorder, acyclicEdges };
+  return { postorder, acyclicEdges, hadCycle };
 };
 
-type FittedGraphNode =
-  | { readonly kind: 'item'; readonly def: ItemDef }
-  | { readonly kind: 'model'; readonly model: ModelDef };
-
-interface WeightedFittedEdge {
-  readonly node: FittedGraphNode;
-  readonly key: string;
-  readonly directItem?: string | undefined;
-  readonly count: bigint;
-}
-
-interface FittedResolveFrame {
-  readonly node: FittedGraphNode;
-  readonly key: string;
-  readonly edges: readonly WeightedFittedEdge[];
-  index: number;
-  cyclic: boolean;
-}
-
-const cachedNodeFitted = (
+const computePerInstanceFitted = (
   registry: Registry,
-  cache: RegistryFittedCache,
-  node: FittedGraphNode,
-): ReadonlyMap<string, bigint> | null | undefined => {
-  if (node.kind === 'model') {
-    return cache.modelFitted.get(node.model);
-  }
-  const entry = cache.itemFitted.get(node.def);
-  if (!entry) {
-    return undefined;
-  }
-  const currentModel = node.def.model === undefined ? undefined : registry.models.get(node.def.model);
-  return entry.model === currentModel ? entry.counts : undefined;
-};
-
-const storeNodeFitted = (
-  registry: Registry,
-  cache: RegistryFittedCache,
-  node: FittedGraphNode,
-  counts: ReadonlyMap<string, bigint> | null,
-): void => {
-  if (node.kind === 'model') {
-    cache.modelFitted.set(node.model, counts);
-    return;
-  }
-  const model = node.def.model === undefined ? undefined : registry.models.get(node.def.model);
-  cache.itemFitted.set(node.def, { model, counts });
-};
-
-const fittedNodeEdges = (
-  registry: Registry,
-  cache: RegistryFittedCache,
-  node: FittedGraphNode,
-): WeightedFittedEdge[] => {
-  if (node.kind === 'model') {
-    const edges: WeightedFittedEdge[] = [];
-    for (const [childId, count] of modelDefaultCacheFor(cache, node.model).weightedChildren) {
-      const childDef = registry.items.get(childId);
-      edges.push({
-        node: childDef ? { kind: 'item', def: childDef } : { kind: 'item', def: { id: childId } as ItemDef },
-        key: `i:${childId}`,
-        directItem: childId,
-        count,
-      });
+  itemId: string,
+  index?: FittedItemIndex,
+): { readonly counts: Map<string, bigint>; readonly hadCycle: boolean; readonly withinNodeCap: boolean } => {
+  const { postorder, acyclicEdges, hadCycle } = collectFittedDag(registry, itemId, index);
+  const multiplicity = new Map<string, bigint>([[itemId, 1n]]);
+  const counts = new Map<string, bigint>();
+  let totalNodes = 1n;
+  const nodeCap = BigInt(MAX_DEFAULT_FITTED_NODES);
+  // Reverse postorder visits every DAG parent before its children in O(V + E).
+  for (let i = postorder.length - 1; i >= 0; i -= 1) {
+    const id = postorder[i]!;
+    const parentCount = multiplicity.get(id) ?? 0n;
+    if (parentCount <= 0n) {
+      continue;
     }
-    return edges;
-  }
-  const edges: WeightedFittedEdge[] = [];
-  const model = node.def.model === undefined ? undefined : registry.models.get(node.def.model);
-  const modelCache = model ? modelDefaultCacheFor(cache, model) : undefined;
-  const comesWith = node.def.consumableSlot?.comesWith;
-  if (comesWith && !modelCache?.hasConsumableSlot) {
-    const childDef = registry.items.get(comesWith);
-    edges.push({
-      node: childDef ? { kind: 'item', def: childDef } : { kind: 'item', def: { id: comesWith } as ItemDef },
-      key: `i:${comesWith}`,
-      directItem: comesWith,
-      count: 1n,
-    });
-  }
-  if (model && modelCache && modelCache.weightedChildren.length > 0) {
-    edges.push({ node: { kind: 'model', model }, key: `m:${model.id}`, count: 1n });
-  }
-  return edges;
-};
-
-const finishFittedFrame = (
-  registry: Registry,
-  cache: RegistryFittedCache,
-  frame: FittedResolveFrame,
-): ReadonlyMap<string, bigint> | null => {
-  if (frame.cyclic) {
-    storeNodeFitted(registry, cache, frame.node, null);
-    return null;
-  }
-  if (frame.edges.length === 0) {
-    storeNodeFitted(registry, cache, frame.node, EMPTY_BIGINT_MAP);
-    return EMPTY_BIGINT_MAP;
-  }
-  const totals = new Map<string, bigint>();
-  for (const edge of frame.edges) {
-    if (edge.directItem !== undefined) {
-      addBigPositive(totals, edge.directItem, edge.count);
-    }
-    const childCounts =
-      edge.node.kind === 'item' && !registry.items.has(edge.node.def.id)
-        ? EMPTY_BIGINT_MAP
-        : cachedNodeFitted(registry, cache, edge.node);
-    if (childCounts === null) {
-      storeNodeFitted(registry, cache, frame.node, null);
-      return null;
-    }
-    for (const [descendant, qty] of childCounts ?? EMPTY_BIGINT_MAP) {
-      addBigPositive(totals, descendant, qty * edge.count);
+    for (const child of acyclicEdges.get(id) ?? []) {
+      addBigPositive(multiplicity, child, parentCount);
+      addBigPositive(counts, child, parentCount);
+      if (totalNodes <= nodeCap) {
+        totalNodes += parentCount;
+      }
     }
   }
-  storeNodeFitted(registry, cache, frame.node, totals);
-  return totals;
+  return { counts, hadCycle, withinNodeCap: totalNodes <= nodeCap };
 };
 
-interface FittedResolveState {
-  readonly registry: Registry;
-  readonly cache: RegistryFittedCache;
-  readonly onStack: Set<string>;
-  readonly stack: FittedResolveFrame[];
-}
-
-const stepFittedResolve = (state: FittedResolveState): void => {
-  const frame = state.stack.at(-1)!;
-  if (frame.index >= frame.edges.length) {
-    state.stack.pop();
-    state.onStack.delete(frame.key);
-    const resolved = finishFittedFrame(state.registry, state.cache, frame);
-    const parent = state.stack.at(-1);
-    if (parent && resolved === null) {
-      parent.cyclic = true;
-    }
-    return;
+const maybeCacheFitted = <K>(
+  index: FittedItemIndex,
+  cache: Map<K, ReadonlyMap<string, bigint>>,
+  key: K,
+  computed: { readonly counts: Map<string, bigint>; readonly hadCycle: boolean; readonly withinNodeCap: boolean },
+): ReadonlyMap<string, bigint> => {
+  if (
+    !computed.hadCycle &&
+    computed.withinNodeCap &&
+    index.cachedEntries + computed.counts.size <= MAX_FITTED_CACHE_ENTRIES
+  ) {
+    cache.set(key, computed.counts);
+    index.cachedEntries += computed.counts.size;
   }
-  const edge = frame.edges[frame.index]!;
-  frame.index += 1;
-  if (edge.node.kind === 'item' && !state.registry.items.has(edge.node.def.id)) {
-    return;
-  }
-  if (state.onStack.has(edge.key)) {
-    frame.cyclic = true;
-    return;
-  }
-  const childCached = cachedNodeFitted(state.registry, state.cache, edge.node);
-  if (childCached !== undefined) {
-    if (childCached === null) {
-      frame.cyclic = true;
-    }
-    return;
-  }
-  state.onStack.add(edge.key);
-  state.stack.push({
-    node: edge.node,
-    key: edge.key,
-    edges: fittedNodeEdges(state.registry, state.cache, edge.node),
-    index: 0,
-    cyclic: false,
-  });
+  return computed.counts;
 };
 
-const resolveNodeFitted = (
-  registry: Registry,
-  cache: RegistryFittedCache,
-  root: FittedGraphNode,
-  rootKey: string,
-): ReadonlyMap<string, bigint> | null => {
-  const initial = cachedNodeFitted(registry, cache, root);
-  if (initial !== undefined) {
-    return initial;
-  }
-  const state: FittedResolveState = {
-    registry,
-    cache,
-    onStack: new Set<string>([rootKey]),
-    stack: [{ node: root, key: rootKey, edges: fittedNodeEdges(registry, cache, root), index: 0, cyclic: false }],
-  };
-  while (state.stack.length > 0) {
-    stepFittedResolve(state);
-  }
-  return cachedNodeFitted(registry, cache, root) ?? null;
-};
-
-const acyclicFittedPerInstance = (registry: Registry, itemId: string): ReadonlyMap<string, bigint> | null => {
-  const def = registry.items.get(itemId);
+const indexedPerInstanceFitted = (index: FittedItemIndex, itemId: string): ReadonlyMap<string, bigint> => {
+  const def = index.registry.items.get(itemId);
   if (!def) {
     return EMPTY_BIGINT_MAP;
   }
-  const cache = fittedCacheFor(registry);
-  const model = def.model === undefined ? undefined : registry.models.get(def.model);
-  if (def.consumableSlot?.comesWith === undefined) {
-    if (!model?.gun?.attachments?.length) {
+  const model = def.model === undefined ? undefined : index.registry.models.get(def.model);
+  const modelCache = model ? modelDefaultCacheFor(index, model) : undefined;
+  const usesModelOnly = !def.consumableSlot?.comesWith || modelCache?.hasConsumableSlot === true;
+  if (usesModelOnly) {
+    if (!(model && modelCache) || modelCache.entries.length === 0) {
       return EMPTY_BIGINT_MAP;
     }
-    return resolveNodeFitted(registry, cache, { kind: 'model', model }, `m:${model.id}`);
+    const cached = index.modelFitted.get(model);
+    return (
+      cached ??
+      maybeCacheFitted(index, index.modelFitted, model, computePerInstanceFitted(index.registry, itemId, index))
+    );
   }
-  return resolveNodeFitted(registry, cache, { kind: 'item', def }, `i:${def.id}`);
+  const cached = index.itemFitted.get(def);
+  return (
+    cached ?? maybeCacheFitted(index, index.itemFitted, def, computePerInstanceFitted(index.registry, itemId, index))
+  );
 };
 
-/** Cached count of unique descendant item ids created per instance of `itemId`. */
-export const fittedDistinctCount = (registry: Registry, itemId: string): number => {
-  const perInstance = acyclicFittedPerInstance(registry, itemId);
-  if (perInstance !== null) {
-    return perInstance.size;
+/** Count of unique descendant item ids created per instance of `itemId`, reusing a scoped `FittedItemIndex`. */
+export const indexedFittedDistinctCount = (index: FittedItemIndex, itemId: string): number =>
+  indexedPerInstanceFitted(index, itemId).size;
+
+/**
+ * Aggregates fitted-slot children created by `ItemFactory.create` across `instances` parent instances in O(V + E)
+ * over the default-fitted DAG, reusing bounded root/model maps on `index` for one immutable analysis pass.
+ */
+export const addIndexedFactoryFittedChildren = (
+  index: FittedItemIndex,
+  counts: Map<string, bigint>,
+  itemId: string,
+  instances: bigint,
+): void => {
+  if (instances <= 0n || !index.registry.items.has(itemId)) {
+    return;
   }
-  return Math.max(0, collectFittedDag(registry, itemId).postorder.length - 1);
+  for (const [child, qty] of indexedPerInstanceFitted(index, itemId)) {
+    addBigPositive(counts, child, qty * instances);
+  }
+};
+
+/**
+ * Adds every item `ItemFactory.createMany(registry, itemId, count)` creates (non-stockpile), reusing a scoped
+ * immutable `FittedItemIndex` for default-fitted expansion.
+ */
+export const addIndexedFactoryCreatedItems = (
+  index: FittedItemIndex,
+  counts: Map<string, bigint>,
+  itemId: string,
+  count: number | bigint,
+): void => {
+  const total = typeof count === 'bigint' ? count : BigInt(count);
+  if (total <= 0n) {
+    return;
+  }
+  addBigPositive(counts, itemId, total);
+  const def = index.registry.items.get(itemId);
+  if (!def) {
+    return;
+  }
+  const limit = BigInt(itemStackLimit(def));
+  addIndexedFactoryFittedChildren(index, counts, itemId, (total + limit - 1n) / limit);
 };
 
 /**
  * Aggregates fitted-slot children created by `ItemFactory.create` across `instances` parent instances in O(V + E)
- * over the default-fitted DAG, reusing cached per-model/per-item multiplicity maps on acyclic graphs.
+ * over the default-fitted DAG without cross-call caching, so mutations on `registry` are always observed.
  */
 export const addFactoryFittedChildren = (
   registry: Registry,
@@ -1005,26 +941,9 @@ export const addFactoryFittedChildren = (
   if (instances <= 0n || !registry.items.has(itemId)) {
     return;
   }
-  const perInstance = acyclicFittedPerInstance(registry, itemId);
-  if (perInstance !== null) {
-    for (const [child, qty] of perInstance) {
-      addBigPositive(counts, child, qty * instances);
-    }
-    return;
-  }
-  const { postorder, acyclicEdges } = collectFittedDag(registry, itemId);
-  const multiplicity = new Map<string, bigint>([[itemId, instances]]);
-  // Reverse postorder visits every DAG parent before its children.
-  for (let i = postorder.length - 1; i >= 0; i -= 1) {
-    const id = postorder[i]!;
-    const parentCount = multiplicity.get(id) ?? 0n;
-    if (parentCount <= 0n) {
-      continue;
-    }
-    for (const child of acyclicEdges.get(id) ?? []) {
-      addBigPositive(multiplicity, child, parentCount);
-      addBigPositive(counts, child, parentCount);
-    }
+  const { counts: perInstance } = computePerInstanceFitted(registry, itemId);
+  for (const [child, qty] of perInstance) {
+    addBigPositive(counts, child, qty * instances);
   }
 };
 
@@ -1058,9 +977,14 @@ interface PendingFittedSlot {
 
 const defaultAttachmentSlots = (registry: Registry, modelId: string | undefined): PendingFittedSlot[] => {
   const model = modelId === undefined ? undefined : registry.models.get(modelId);
+  const attachments = model?.gun?.attachments;
+  if (!attachments?.length) {
+    return [];
+  }
+  const byAttachmentId = resolveNeededAttachmentItems(registry, attachments);
   const pending: PendingFittedSlot[] = [];
-  for (const attachment of model?.gun?.attachments ?? []) {
-    const attachmentItemId = defaultAttachmentItemId(registry, attachment.id);
+  for (const attachment of attachments) {
+    const attachmentItemId = byAttachmentId.get(attachment.id);
     if (attachmentItemId === undefined) {
       throw new Error(`No item registered for default attachment "${attachment.id}"`);
     }

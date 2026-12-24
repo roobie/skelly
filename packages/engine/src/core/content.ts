@@ -47,10 +47,11 @@ import {
 } from './inventoryScale.ts';
 import { itemPresentationIssues } from './itemPresentation.ts';
 import {
-  addFactoryCreatedItems,
-  attachmentItemsIndex,
+  addIndexedFactoryCreatedItems,
   buoyancyClassOf,
-  fittedDistinctCount,
+  createFittedItemIndex,
+  type FittedItemIndex,
+  indexedFittedDistinctCount,
   MAX_DEFAULT_FITTED_NODES,
 } from './items.ts';
 import { crawlsAfterLegLoss } from './legLoss.ts';
@@ -2267,7 +2268,7 @@ const checkItems = (registry: Registry, report: Report) => {
   const items = [...registry.items.values()];
   checkInventoryNameCollisions(items, report);
   checkDebugStartKits(items, report);
-  const attachmentItems = attachmentItemsIndex(registry);
+  const { attachmentItems } = createFittedItemIndex(registry);
   const modelAttachments = buildModelDefaultAttachments(registry, attachmentItems);
   const suppressors = suppressorAttachmentIds(registry);
   const fittedMass = checkDefaultFittedLoops(registry, items, modelAttachments, report);
@@ -3643,9 +3644,14 @@ const addMaterialBalance = (balance: Map<string, bigint>, item: string, count: n
   }
 };
 
-const addCreatedItem = (registry: Registry, balance: Map<string, bigint>, item: string, count: number): void => {
+const addCreatedItem = (
+  fittedIndex: FittedItemIndex,
+  balance: Map<string, bigint>,
+  item: string,
+  count: number,
+): void => {
   const created = new Map<string, bigint>();
-  addFactoryCreatedItems(registry, created, item, count);
+  addIndexedFactoryCreatedItems(fittedIndex, created, item, count);
   for (const [id, qty] of created) {
     addMaterialBalance(balance, id, qty);
   }
@@ -3653,28 +3659,54 @@ const addCreatedItem = (registry: Registry, balance: Map<string, bigint>, item: 
 
 const MAX_RAW_MATERIAL_OPERATIONS = 65_536;
 const MAX_RAW_MATERIAL_ENTRIES = 262_144;
+const MAX_RAW_MATERIAL_WORK = 1_048_576;
 
-type MaterialOrigin = Pick<MaterialOperation, 'section' | 'id' | 'path'>;
-
-interface SourceTransformUsage {
-  entries: number;
-  ops: number;
-  heaviestEntries: number;
-  heaviestOps: number;
-  origin: MaterialOrigin;
+interface YieldRow {
+  readonly item: string;
+  readonly count: number;
 }
 
-type RawBudgetKind = 'ops' | 'entries';
+interface MaterialOrigin {
+  readonly section: ContentSection;
+  readonly id: string;
+  readonly path: string;
+}
+
+type RawBudgetKind = 'ops' | 'entries' | 'work';
+
+interface CollapsedYield {
+  readonly rawRows: number;
+  readonly collapseWork: number;
+  readonly counts?: ReadonlyMap<string, bigint> | undefined;
+  readonly distinctEntries: number;
+}
+
+const EMPTY_BIGINT_COUNTS: ReadonlyMap<string, bigint> = new Map();
+const EMPTY_COLLAPSED_YIELD: CollapsedYield = {
+  rawRows: 0,
+  collapseWork: 0,
+  counts: EMPTY_BIGINT_COUNTS,
+  distinctEntries: 0,
+};
+
+interface RawCollapseCache {
+  readonly byArray: Map<readonly YieldRow[], CollapsedYield>;
+  readonly byDisassembly: Map<RecoveryWork, CollapsedYield>;
+  readonly bySingle: Map<string, CollapsedYield>;
+  readonly housingSummary: Map<string, SeededHousingPartSummary>;
+}
 
 interface WorldTransformContext {
+  readonly fittedIndex: FittedItemIndex;
+  readonly collapseCache: RawCollapseCache;
   readonly seenWorld: Set<string>;
   readonly toolLevels: ReadonlyMap<string, number>;
   readonly rubbleIds: ReadonlySet<string>;
   readonly bookkeepingStocks: Set<string>;
-  readonly housingSummaryCache: Map<string, SeededHousingPartSummary>;
   readonly contentOrigins: Registry['contentOrigins'];
   readonly operations: MaterialOperation[];
   entriesUsed: number;
+  workUsed: number;
   limitKind?: RawBudgetKind;
   fallbackLimitOrigin?: MaterialOrigin;
 }
@@ -3690,6 +3722,12 @@ const operationEntryCount = (op: MaterialOperation): number => {
 const materialOwnerOf = (contentOrigins: Registry['contentOrigins'], origin: MaterialOrigin): string | undefined =>
   contentOrigins.get(`${origin.section}:${origin.id}`)?.source;
 
+const markRawLimit = (context: WorldTransformContext, kind: RawBudgetKind, origin: MaterialOrigin): false => {
+  context.limitKind = kind;
+  context.fallbackLimitOrigin = { section: origin.section, id: origin.id, path: origin.path };
+  return false;
+};
+
 const checkRawMaterialBudget = (
   context: WorldTransformContext,
   additionalEntries: number,
@@ -3699,14 +3737,13 @@ const checkRawMaterialBudget = (
     return false;
   }
   if (context.operations.length >= MAX_RAW_MATERIAL_OPERATIONS) {
-    context.limitKind = 'ops';
-    context.fallbackLimitOrigin = { section: origin.section, id: origin.id, path: origin.path };
-    return false;
+    return markRawLimit(context, 'ops', origin);
   }
   if (context.entriesUsed + additionalEntries > MAX_RAW_MATERIAL_ENTRIES) {
-    context.limitKind = 'entries';
-    context.fallbackLimitOrigin = { section: origin.section, id: origin.id, path: origin.path };
-    return false;
+    return markRawLimit(context, 'entries', origin);
+  }
+  if (context.workUsed + additionalEntries > MAX_RAW_MATERIAL_WORK) {
+    return markRawLimit(context, 'work', origin);
   }
   return true;
 };
@@ -3719,38 +3756,219 @@ const pushMaterialOperation = (context: WorldTransformContext, op: MaterialOpera
   const owner = materialOwnerOf(context.contentOrigins, op);
   context.operations.push(owner === undefined ? op : { ...op, owner });
   context.entriesUsed += entries;
+  context.workUsed += entries;
   return true;
 };
 
-const appendCombinedYieldOperation = (
+const collapseRowsUncached = (
+  fittedIndex: FittedItemIndex,
+  rows: readonly YieldRow[],
+  workOffset: number,
+  rawRows: number,
+): { readonly collapsed?: CollapsedYield | undefined; readonly selfOversized: boolean } => {
+  const rawByItem = new Map<string, bigint>();
+  for (const row of rows) {
+    if (row.count > 0) {
+      rawByItem.set(row.item, (rawByItem.get(row.item) ?? 0n) + BigInt(row.count));
+    }
+  }
+  let arrayWork = rawRows;
+  const counts = new Map<string, bigint>();
+  for (const [itemId, qty] of rawByItem) {
+    arrayWork += 1 + indexedFittedDistinctCount(fittedIndex, itemId);
+    if (arrayWork > MAX_RAW_MATERIAL_WORK) {
+      return { collapsed: { rawRows, collapseWork: arrayWork, distinctEntries: 1 }, selfOversized: true };
+    }
+    if (workOffset + arrayWork > MAX_RAW_MATERIAL_WORK) {
+      return { selfOversized: false };
+    }
+    addIndexedFactoryCreatedItems(fittedIndex, counts, itemId, qty);
+  }
+  return {
+    collapsed: { rawRows, collapseWork: arrayWork, counts, distinctEntries: counts.size },
+    selfOversized: false,
+  };
+};
+
+const collapseYieldArray = (
+  rows: readonly YieldRow[],
+  origin: MaterialOrigin,
+  context: WorldTransformContext,
+): CollapsedYield | undefined => {
+  const cached = context.collapseCache.byArray.get(rows);
+  if (cached) {
+    return cached.counts ? cached : markRawLimit(context, 'work', origin) || undefined;
+  }
+  if (rows.length === 0) {
+    return EMPTY_COLLAPSED_YIELD;
+  }
+  if (rows.length > MAX_RAW_MATERIAL_WORK) {
+    const oversized: CollapsedYield = { rawRows: rows.length, collapseWork: rows.length, distinctEntries: 1 };
+    context.collapseCache.byArray.set(rows, oversized);
+    markRawLimit(context, 'work', origin);
+    return undefined;
+  }
+  if (context.workUsed + rows.length > MAX_RAW_MATERIAL_WORK) {
+    markRawLimit(context, 'work', origin);
+    return undefined;
+  }
+  const { collapsed, selfOversized } = collapseRowsUncached(context.fittedIndex, rows, context.workUsed, rows.length);
+  if (!collapsed) {
+    markRawLimit(context, 'work', origin);
+    return undefined;
+  }
+  context.collapseCache.byArray.set(rows, collapsed);
+  if (selfOversized) {
+    markRawLimit(context, 'work', origin);
+    return undefined;
+  }
+  context.workUsed += collapsed.collapseWork;
+  return collapsed;
+};
+
+const collapseDisassemblyWork = (
   registry: Registry,
+  work: RecoveryWork,
+  origin: MaterialOrigin,
+  context: WorldTransformContext,
+): CollapsedYield | undefined => {
+  const cached = context.collapseCache.byDisassembly.get(work);
+  if (cached) {
+    return cached.counts ? cached : markRawLimit(context, 'work', origin) || undefined;
+  }
+  const rawRows = work.yields.length;
+  if (rawRows === 0) {
+    return EMPTY_COLLAPSED_YIELD;
+  }
+  if (rawRows > MAX_RAW_MATERIAL_WORK) {
+    const oversized: CollapsedYield = { rawRows, collapseWork: rawRows, distinctEntries: 1 };
+    context.collapseCache.byDisassembly.set(work, oversized);
+    markRawLimit(context, 'work', origin);
+    return undefined;
+  }
+  if (context.workUsed + rawRows > MAX_RAW_MATERIAL_WORK) {
+    markRawLimit(context, 'work', origin);
+    return undefined;
+  }
+  const yields = maxRecoveryOutputs(registry, work, context.toolLevels);
+  const { collapsed, selfOversized } = collapseRowsUncached(context.fittedIndex, yields, context.workUsed, rawRows);
+  if (!collapsed) {
+    markRawLimit(context, 'work', origin);
+    return undefined;
+  }
+  context.collapseCache.byDisassembly.set(work, collapsed);
+  if (selfOversized) {
+    markRawLimit(context, 'work', origin);
+    return undefined;
+  }
+  context.workUsed += collapsed.collapseWork;
+  return collapsed;
+};
+
+const collapseSingleItem = (
+  row: YieldRow,
+  origin: MaterialOrigin,
+  context: WorldTransformContext,
+): CollapsedYield | undefined => {
+  if (row.count <= 0) {
+    return EMPTY_COLLAPSED_YIELD;
+  }
+  const key = `${row.item}:${row.count}`;
+  const cached = context.collapseCache.bySingle.get(key);
+  if (cached) {
+    return cached;
+  }
+  const collapseWork = 1 + indexedFittedDistinctCount(context.fittedIndex, row.item);
+  if (context.workUsed + collapseWork > MAX_RAW_MATERIAL_WORK) {
+    markRawLimit(context, 'work', origin);
+    return undefined;
+  }
+  const counts = new Map<string, bigint>();
+  addIndexedFactoryCreatedItems(context.fittedIndex, counts, row.item, row.count);
+  const built: CollapsedYield = { rawRows: 1, collapseWork, counts, distinctEntries: counts.size };
+  context.collapseCache.bySingle.set(key, built);
+  context.workUsed += collapseWork;
+  return built;
+};
+
+const singleChunkBalanceSize = (source: string, chunk: CollapsedYield): number => {
+  if (!chunk.counts) {
+    return 1 + chunk.distinctEntries;
+  }
+  const sourceQty = chunk.counts.get(source);
+  if (sourceQty === undefined) {
+    return chunk.counts.size + 1;
+  }
+  return sourceQty === 1n ? chunk.counts.size - 1 : chunk.counts.size;
+};
+
+const sumDistinctEntries = (chunks: readonly CollapsedYield[]): number => {
+  let total = 0;
+  for (const chunk of chunks) {
+    total += chunk.distinctEntries;
+  }
+  return total;
+};
+
+const countExtraKeys = (largest: ReadonlyMap<string, bigint>, rest: readonly CollapsedYield[]): number => {
+  const extra = new Set<string>();
+  let uncollapsed = 0;
+  for (const chunk of rest) {
+    if (!chunk.counts) {
+      uncollapsed += chunk.distinctEntries;
+      continue;
+    }
+    for (const id of chunk.counts.keys()) {
+      if (!largest.has(id)) {
+        extra.add(id);
+      }
+    }
+  }
+  return extra.size + uncollapsed;
+};
+
+/** Exact union key count of 0..3 positive item maps, scanning only smaller maps against the largest. */
+const combinedCollapsedSize = (chunks: readonly CollapsedYield[]): number => {
+  const nonEmpty = chunks.filter((chunk) => chunk.distinctEntries > 0);
+  if (nonEmpty.length <= 1) {
+    return nonEmpty[0]?.distinctEntries ?? 0;
+  }
+  nonEmpty.sort((a, b) => b.distinctEntries - a.distinctEntries);
+  const [largest, ...rest] = nonEmpty;
+  if (!largest!.counts) {
+    return sumDistinctEntries(nonEmpty);
+  }
+  return largest!.counts.size + countExtraKeys(largest!.counts, rest);
+};
+
+const addCollapsedCounts = (balance: Map<string, bigint>, chunks: readonly CollapsedYield[]): void => {
+  for (const chunk of chunks) {
+    for (const [id, qty] of chunk.counts ?? EMPTY_BIGINT_COUNTS) {
+      addMaterialBalance(balance, id, qty);
+    }
+  }
+};
+
+const appendCollapsedYieldOperation = (
   spec: {
     readonly source: string;
-    readonly chunks: readonly (readonly { item: string; count: number }[])[];
-    readonly origin: MaterialOrigin;
+    readonly chunks: readonly CollapsedYield[];
+    readonly origin: Pick<MaterialOperation, 'section' | 'id' | 'path'>;
   },
   context: WorldTransformContext,
 ): boolean => {
   const { source, chunks, origin } = spec;
-  let rowCount = 0;
-  for (const chunk of chunks) {
-    rowCount += chunk.length;
-  }
-  if (rowCount === 0) {
+  const nonEmpty = chunks.filter((chunk) => chunk.distinctEntries > 0);
+  if (nonEmpty.length === 0) {
     return true;
   }
-  if (!checkRawMaterialBudget(context, rowCount + 1, origin)) {
+  const exactEntries =
+    nonEmpty.length === 1 ? singleChunkBalanceSize(source, nonEmpty[0]!) : 1 + combinedCollapsedSize(nonEmpty);
+  if (!checkRawMaterialBudget(context, exactEntries, origin)) {
     return false;
   }
   const balance = new Map([[source, -1n]]);
-  for (const chunk of chunks) {
-    for (const row of chunk) {
-      addCreatedItem(registry, balance, row.item, row.count);
-      if (!checkRawMaterialBudget(context, balance.size, origin)) {
-        return false;
-      }
-    }
-  }
+  addCollapsedCounts(balance, nonEmpty);
   return pushMaterialOperation(context, { balance, ...origin });
 };
 
@@ -3759,23 +3977,24 @@ const appendItemMaterialTransformations = (
   item: ItemDef,
   context: WorldTransformContext,
 ): boolean => {
-  const freshRoutes: readonly (readonly [string, readonly { item: string; count: number }[] | undefined])[] = [
-    [
-      '.disassembly.yields',
-      item.disassembly ? maxRecoveryOutputs(registry, item.disassembly, context.toolLevels) : undefined,
-    ],
-    ['.salvage', item.salvage],
-    ['.unpack', item.unpack && !item.unpack.inPlace ? [item.unpack] : undefined],
-  ];
-  for (const [path, yields] of freshRoutes) {
-    if (
-      yields?.length &&
-      !appendCombinedYieldOperation(
-        registry,
-        { source: item.id, chunks: [yields], origin: { section: 'items', id: item.id, path } },
-        context,
-      )
-    ) {
+  if (item.disassembly) {
+    const origin = { section: 'items' as const, id: item.id, path: '.disassembly.yields' };
+    const collapsed = collapseDisassemblyWork(registry, item.disassembly, origin, context);
+    if (!(collapsed && appendCollapsedYieldOperation({ source: item.id, chunks: [collapsed], origin }, context))) {
+      return false;
+    }
+  }
+  if (item.salvage?.length) {
+    const origin = { section: 'items' as const, id: item.id, path: '.salvage' };
+    const collapsed = collapseYieldArray(item.salvage, origin, context);
+    if (!(collapsed && appendCollapsedYieldOperation({ source: item.id, chunks: [collapsed], origin }, context))) {
+      return false;
+    }
+  }
+  if (item.unpack && !item.unpack.inPlace) {
+    const origin = { section: 'items' as const, id: item.id, path: '.unpack' };
+    const collapsed = collapseSingleItem(item.unpack, origin, context);
+    if (!(collapsed && appendCollapsedYieldOperation({ source: item.id, chunks: [collapsed], origin }, context))) {
       return false;
     }
   }
@@ -3805,7 +4024,11 @@ const materialOutput = (result: RecipeDef['result']): string => {
   return 'block' in result ? `@block:${result.block}` : `@entity:${result.entity}`;
 };
 
-const blockTransitionOp = (sourceKey: string, targetBlockId: string, origin: MaterialOrigin): MaterialOperation => ({
+const blockTransitionOp = (
+  sourceKey: string,
+  targetBlockId: string,
+  origin: Pick<MaterialOperation, 'section' | 'id' | 'path'>,
+): MaterialOperation => ({
   balance: new Map([
     [sourceKey, -1n],
     [`@block:${targetBlockId}`, 1n],
@@ -3817,7 +4040,7 @@ const appendBlockMaterialTransformations = (
   registry: Registry,
   startId: string,
   context: WorldTransformContext,
-  origin: MaterialOrigin,
+  origin: Pick<MaterialOperation, 'section' | 'id' | 'path'>,
 ): void => {
   const queue = [startId];
   while (queue.length > 0 && !context.limitKind) {
@@ -3829,7 +4052,8 @@ const appendBlockMaterialTransformations = (
     context.seenWorld.add(key);
     const step = blockTransitions(registry, id, context.rubbleIds);
     for (const { items } of step.yields) {
-      if (!appendCombinedYieldOperation(registry, { source: key, chunks: [items], origin }, context)) {
+      const collapsed = collapseYieldArray(items, origin, context);
+      if (!(collapsed && appendCollapsedYieldOperation({ source: key, chunks: [collapsed], origin }, context))) {
         return;
       }
     }
@@ -3842,58 +4066,39 @@ const appendBlockMaterialTransformations = (
   }
 };
 
-const windowShardYields = (furniture: FurnitureDef | undefined): readonly { item: string; count: number }[] =>
-  furniture?.window?.initialPane === 'intact'
-    ? [{ item: furniture.window.shards.item, count: furniture.window.shards.count }]
-    : [];
+const windowShardRow = (furniture: FurnitureDef | undefined): YieldRow | undefined =>
+  furniture?.window?.initialPane === 'intact' ? furniture.window.shards : undefined;
 
-const cachedWorldHousingSummary = (
-  blueprint: PartBlueprintDef,
-  context: WorldTransformContext,
-): SeededHousingPartSummary => {
-  const cached = context.housingSummaryCache.get(blueprint.id);
+const cachedWorldHousingSummary = (blueprint: PartBlueprintDef, cache: RawCollapseCache): SeededHousingPartSummary => {
+  const cached = cache.housingSummary.get(blueprint.id);
   if (cached) {
     return cached;
   }
   const summary = seededHousingPartSummary(blueprint);
-  context.housingSummaryCache.set(blueprint.id, summary);
+  cache.housingSummary.set(blueprint.id, summary);
   return summary;
 };
 
 interface HousingFailureTransformInput {
-  readonly registry: Registry;
   readonly entityId: string;
   readonly summary: SeededHousingPartSummary;
-  readonly shards: readonly { item: string; count: number }[];
-  readonly routeAdditions: readonly (readonly { item: string; count: number }[])[];
+  readonly fixedCollapsed: CollapsedYield;
+  readonly shardCollapsed: CollapsedYield;
+  readonly routeChunks: readonly CollapsedYield[];
   readonly context: WorldTransformContext;
-  readonly origin: MaterialOrigin;
+  readonly origin: Pick<MaterialOperation, 'section' | 'id' | 'path'>;
 }
 
-const addHousingRouteItems = (
-  input: Pick<HousingFailureTransformInput, 'registry' | 'context' | 'origin'>,
-  balance: Map<string, bigint>,
-  chunks: readonly (readonly { item: string; count: number }[])[],
-): boolean => {
-  for (const chunk of chunks) {
-    for (const { item, count } of chunk) {
-      addCreatedItem(input.registry, balance, item, count);
-      if (!checkRawMaterialBudget(input.context, balance.size, input.origin)) {
-        return false;
-      }
-    }
-  }
-  return true;
-};
-
 const appendHousingFailureRouteOps = (input: HousingFailureTransformInput): boolean => {
-  const { entityId, summary, shards, routeAdditions, context, origin } = input;
+  const { entityId, summary, fixedCollapsed, shardCollapsed, routeChunks, context, origin } = input;
   const key = `@entity:${entityId}`;
   const failMin = `@hfmin:${entityId}`;
   const failCap = `@hfcap:${entityId}`;
-  for (const routeYields of routeAdditions) {
-    const estimated = 3 + summary.fixed.length + shards.length + routeYields.length + summary.failureGroups.length;
-    if (!checkRawMaterialBudget(context, estimated, origin)) {
+  const baseHeader = 3 + summary.failureGroups.length;
+  for (const routeCollapsed of routeChunks) {
+    const chunks = [fixedCollapsed, shardCollapsed, routeCollapsed];
+    const exactEntries = baseHeader + combinedCollapsedSize(chunks);
+    if (!checkRawMaterialBudget(context, exactEntries, origin)) {
       return false;
     }
     const balance = new Map<string, bigint>([
@@ -3901,9 +4106,7 @@ const appendHousingFailureRouteOps = (input: HousingFailureTransformInput): bool
       [failMin, -1n],
       [failCap, 1n],
     ]);
-    if (!addHousingRouteItems(input, balance, [summary.fixed, shards, routeYields])) {
-      return false;
-    }
+    addCollapsedCounts(balance, chunks);
     summary.failureGroups.forEach((group, index) => {
       const slotToken = `@hslot:${entityId}:${index}`;
       context.bookkeepingStocks.add(slotToken);
@@ -3916,66 +4119,108 @@ const appendHousingFailureRouteOps = (input: HousingFailureTransformInput): bool
   return true;
 };
 
+const appendHousingGroupOps = (
+  input: HousingFailureTransformInput,
+  index: number,
+  group: SeededHousingPartSummary['failureGroups'][number],
+): boolean => {
+  const { entityId, context, origin } = input;
+  const slotToken = `@hslot:${entityId}:${index}`;
+  context.bookkeepingStocks.add(slotToken);
+  if (group.initial !== undefined) {
+    const collapsed = collapseSingleItem({ item: group.initial, count: 1 }, origin, context);
+    if (!(collapsed && checkRawMaterialBudget(context, 1 + collapsed.distinctEntries, origin))) {
+      return false;
+    }
+    const keep = new Map<string, bigint>([[slotToken, -1n]]);
+    addCollapsedCounts(keep, [collapsed]);
+    if (!pushMaterialOperation(context, { balance: keep, ...origin })) {
+      return false;
+    }
+  }
+  const failCollapsed =
+    group.failed === undefined ? undefined : collapseSingleItem({ item: group.failed, count: 1 }, origin, context);
+  if (group.failed !== undefined && !failCollapsed) {
+    return false;
+  }
+  if (!checkRawMaterialBudget(context, 3 + (failCollapsed?.distinctEntries ?? 0), origin)) {
+    return false;
+  }
+  const fail = new Map<string, bigint>([
+    [slotToken, -1n],
+    [`@hfmin:${entityId}`, 1n],
+    [`@hfcap:${entityId}`, -1n],
+  ]);
+  if (failCollapsed) {
+    addCollapsedCounts(fail, [failCollapsed]);
+  }
+  return pushMaterialOperation(context, { balance: fail, ...origin });
+};
+
 const appendHousingFailureTransformations = (input: HousingFailureTransformInput): void => {
-  const { registry, entityId, summary, context, origin } = input;
-  const failMin = `@hfmin:${entityId}`;
-  const failCap = `@hfcap:${entityId}`;
-  context.bookkeepingStocks.add(failMin);
-  context.bookkeepingStocks.add(failCap);
+  const { entityId, summary, context } = input;
+  context.bookkeepingStocks.add(`@hfmin:${entityId}`);
+  context.bookkeepingStocks.add(`@hfcap:${entityId}`);
   if (!appendHousingFailureRouteOps(input)) {
     return;
   }
   for (let index = 0; index < summary.failureGroups.length; index += 1) {
-    const group = summary.failureGroups[index]!;
-    const slotToken = `@hslot:${entityId}:${index}`;
-    context.bookkeepingStocks.add(slotToken);
-    if (group.initial !== undefined) {
-      const keep = new Map<string, bigint>([[slotToken, -1n]]);
-      addCreatedItem(registry, keep, group.initial, 1);
-      if (!pushMaterialOperation(context, { balance: keep, ...origin })) {
-        return;
-      }
-    }
-    const fail = new Map<string, bigint>([
-      [slotToken, -1n],
-      [failMin, 1n],
-      [failCap, -1n],
-    ]);
-    if (group.failed !== undefined) {
-      addCreatedItem(registry, fail, group.failed, 1);
-    }
-    if (!pushMaterialOperation(context, { balance: fail, ...origin })) {
+    if (!appendHousingGroupOps(input, index, summary.failureGroups[index]!)) {
       return;
     }
   }
+};
+
+const collapseEntityRoutes = (
+  registry: Registry,
+  furniture: FurnitureDef | undefined,
+  origin: Pick<MaterialOperation, 'section' | 'id' | 'path'>,
+  context: WorldTransformContext,
+): CollapsedYield[] | undefined => {
+  const routeChunks: CollapsedYield[] = [];
+  if (furniture?.takeApart?.yield) {
+    const collapsed = collapseDisassemblyWork(registry, furniture.takeApart.yield, origin, context);
+    if (!collapsed) {
+      return undefined;
+    }
+    routeChunks.push(collapsed);
+  }
+  if (furniture?.ruin?.debris) {
+    const collapsed = collapseYieldArray(furniture.ruin.debris, origin, context);
+    if (!collapsed) {
+      return undefined;
+    }
+    routeChunks.push(collapsed);
+  }
+  return routeChunks.length > 0 ? routeChunks : [EMPTY_COLLAPSED_YIELD];
 };
 
 const appendEntityMaterialTransformations = (
   registry: Registry,
   entityId: string,
   context: WorldTransformContext,
-  origin: MaterialOrigin,
+  origin: Pick<MaterialOperation, 'section' | 'id' | 'path'>,
 ): void => {
   const key = `@entity:${entityId}`;
   const furniture = registry.furniture.get(entityId);
   const blueprint = housingBlueprint(registry, entityId);
-  const summary = blueprint ? cachedWorldHousingSummary(blueprint, context) : { fixed: [], failureGroups: [] };
-  const shards = windowShardYields(furniture);
-  const takeApart = furniture?.takeApart?.yield
-    ? maxRecoveryOutputs(registry, furniture.takeApart.yield, context.toolLevels)
-    : undefined;
-  const debris = furniture?.ruin?.debris;
-  const routeAdditions: (readonly { item: string; count: number }[])[] = [
-    ...(takeApart ? [takeApart] : []),
-    ...(debris ? [debris] : []),
-  ];
+  const summary = blueprint
+    ? cachedWorldHousingSummary(blueprint, context.collapseCache)
+    : { fixed: [], failureGroups: [] };
+  const fixedCollapsed = collapseYieldArray(summary.fixed, origin, context);
+  const shardRow = windowShardRow(furniture);
+  const shardCollapsed =
+    fixedCollapsed && shardRow ? collapseSingleItem(shardRow, origin, context) : EMPTY_COLLAPSED_YIELD;
+  const routes =
+    fixedCollapsed && shardCollapsed ? collapseEntityRoutes(registry, furniture, origin, context) : undefined;
+  if (!(fixedCollapsed && shardCollapsed && routes)) {
+    return;
+  }
   if (summary.failureGroups.length === 0) {
-    const routes = routeAdditions.length > 0 ? routeAdditions : [[]];
     for (const extra of routes) {
       if (
-        !appendCombinedYieldOperation(
-          registry,
-          { source: key, chunks: [summary.fixed, shards, extra], origin },
+        !appendCollapsedYieldOperation(
+          { source: key, chunks: [fixedCollapsed, shardCollapsed, extra], origin },
           context,
         )
       ) {
@@ -3985,11 +4230,11 @@ const appendEntityMaterialTransformations = (
     return;
   }
   appendHousingFailureTransformations({
-    registry,
     entityId,
     summary,
-    shards,
-    routeAdditions: routeAdditions.length > 0 ? routeAdditions : [[]],
+    fixedCollapsed,
+    shardCollapsed,
+    routeChunks: routes,
     context,
     origin,
   });
@@ -3999,7 +4244,7 @@ const appendBoardingMaterialTransformations = (
   registry: Registry,
   boardingId: string,
   context: WorldTransformContext,
-  origin: MaterialOrigin,
+  origin: Pick<MaterialOperation, 'section' | 'id' | 'path'>,
 ): void => {
   const key = `@boarding:${boardingId}`;
   if (context.seenWorld.has(key)) {
@@ -4007,12 +4252,12 @@ const appendBoardingMaterialTransformations = (
   }
   context.seenWorld.add(key);
   const takeApart = registry.boardings.get(boardingId)?.takeApart;
-  if (takeApart) {
-    appendCombinedYieldOperation(
-      registry,
-      { source: key, chunks: [maxRecoveryOutputs(registry, takeApart, context.toolLevels)], origin },
-      context,
-    );
+  if (!takeApart) {
+    return;
+  }
+  const collapsed = collapseDisassemblyWork(registry, takeApart, origin, context);
+  if (collapsed) {
+    appendCollapsedYieldOperation({ source: key, chunks: [collapsed], origin }, context);
   }
 };
 
@@ -4029,8 +4274,8 @@ const appendWorldMaterialTransformations = (
   if ('item' in result || context.limitKind) {
     return;
   }
-  const origin: MaterialOrigin = {
-    section: 'recipes',
+  const origin = {
+    section: 'recipes' as const,
     id: recipe.id,
     path: '.result',
   };
@@ -4086,18 +4331,23 @@ const appendRecipeMaterialTransformations = (
   if (solidCount === undefined) {
     return;
   }
-  const origin: MaterialOrigin = { section: 'recipes', id: recipe.id, path: '.components' };
+  const origin = { section: 'recipes' as const, id: recipe.id, path: '.components' };
+  const { result } = recipe;
+  if ('item' in result) {
+    const exactEntries = solidCount + 1 + indexedFittedDistinctCount(worldContext.fittedIndex, result.item);
+    if (!checkRawMaterialBudget(worldContext, exactEntries, origin)) {
+      return;
+    }
+    const solidGroups = recipe.components.map((group) => group.filter((input) => 'item' in input));
+    const balance = new Map<string, bigint>();
+    addCreatedItem(worldContext.fittedIndex, balance, result.item, result.count);
+    pushMaterialOperation(worldContext, { balance, groups: solidGroups, ...origin });
+    return;
+  }
   if (!checkRawMaterialBudget(worldContext, solidCount + 1, origin)) {
     return;
   }
   const solidGroups = recipe.components.map((group) => group.filter((input) => 'item' in input));
-  const { result } = recipe;
-  if ('item' in result) {
-    const balance = new Map<string, bigint>();
-    addCreatedItem(registry, balance, result.item, result.count);
-    pushMaterialOperation(worldContext, { balance, groups: solidGroups, ...origin });
-    return;
-  }
   const outputs = 'block' in result ? placedBlockIds(recipe).map((id) => `@block:${id}`) : [materialOutput(result)];
   for (const output of outputs) {
     const balance = new Map<string, bigint>();
@@ -4109,231 +4359,438 @@ const appendRecipeMaterialTransformations = (
   appendWorldMaterialTransformations(registry, recipe, worldContext);
 };
 
-interface RawBlueprintCost {
-  readonly fixedEntries: number;
+interface SourceTransformUsage {
+  ops: number;
+  entries: number;
+  work: number;
+  heaviestWeight: number;
+  origin: MaterialOrigin;
+}
+
+interface RawBlueprintSurvey {
+  readonly fixedCollapsed: CollapsedYield;
   readonly failureGroupCount: number;
   readonly failureGroupOps: number;
   readonly failureGroupEntries: number;
 }
 
 interface RawUsageSurvey {
+  readonly registry: Registry;
+  readonly fittedIndex: FittedItemIndex;
+  readonly collapseCache: RawCollapseCache;
   readonly toolLevels: ReadonlyMap<string, number>;
   readonly rubbleIds: ReadonlySet<string>;
-  readonly housingSummaryCache: Map<string, SeededHousingPartSummary>;
-  readonly blueprintCostCache: Map<string, RawBlueprintCost>;
-  readonly seenWorld: Set<string>;
+  readonly oversizedSources: ReadonlySet<string>;
+  readonly blueprintCache: Map<string, RawBlueprintSurvey>;
+  readonly billedArrays: Set<readonly YieldRow[]>;
+  readonly billedDisassemblies: Set<RecoveryWork>;
+  readonly billedSingles: Set<string>;
   readonly bySource: Map<string, SourceTransformUsage>;
   totalOps: number;
   totalEntries: number;
+  totalWork: number;
 }
 
-const estimatedRowsEntries = (registry: Registry, rows: readonly { item: string; count: number }[]): number => {
-  let entries = 0;
-  for (const row of rows) {
-    entries += 1 + fittedDistinctCount(registry, row.item);
+const compareOriginsDeterministic = (a: MaterialOrigin, b: MaterialOrigin): number =>
+  compareCodeUnits(b.section, a.section) || compareCodeUnits(b.id, a.id) || compareCodeUnits(b.path, a.path);
+
+const sourceKeyOf = (contentOrigins: Registry['contentOrigins'], origin: MaterialOrigin): string =>
+  materialOwnerOf(contentOrigins, origin) ?? `${origin.section}:${origin.id}`;
+
+const pickBetterOrigin = (current: MaterialOrigin | undefined, candidate: MaterialOrigin): MaterialOrigin =>
+  !current || compareOriginsDeterministic(candidate, current) > 0 ? candidate : current;
+
+const recordPlacedWorldRoot = (
+  roots: Map<string, Map<string, MaterialOrigin>>,
+  worldId: string,
+  sourceKey: string,
+  origin: MaterialOrigin,
+): void => {
+  let placers = roots.get(worldId);
+  if (!placers) {
+    placers = new Map();
+    roots.set(worldId, placers);
   }
-  return entries;
+  placers.set(sourceKey, pickBetterOrigin(placers.get(sourceKey), origin));
 };
 
-const rawBlueprintCost = (
-  registry: Registry,
-  blueprint: PartBlueprintDef,
-  survey: RawUsageSurvey,
-): RawBlueprintCost => {
-  const cached = survey.blueprintCostCache.get(blueprint.id);
-  if (cached) {
-    return cached;
-  }
-  let summary = survey.housingSummaryCache.get(blueprint.id);
-  if (!summary) {
-    summary = seededHousingPartSummary(blueprint);
-    survey.housingSummaryCache.set(blueprint.id, summary);
-  }
-  const fixedEntries = estimatedRowsEntries(registry, summary.fixed);
-  let failureGroupOps = 0;
-  let failureGroupEntries = 0;
-  for (const group of summary.failureGroups) {
-    if (group.initial !== undefined) {
-      failureGroupOps += 1;
-      failureGroupEntries += 2 + fittedDistinctCount(registry, group.initial);
-    }
-    failureGroupOps += 1;
-    failureGroupEntries += 3 + (group.failed === undefined ? 0 : 1 + fittedDistinctCount(registry, group.failed));
-  }
-  const cost: RawBlueprintCost = {
-    fixedEntries,
-    failureGroupCount: summary.failureGroups.length,
-    failureGroupOps,
-    failureGroupEntries,
-  };
-  survey.blueprintCostCache.set(blueprint.id, cost);
-  return cost;
-};
-
-const compareOriginsDeterministic = (a: MaterialOrigin, b: MaterialOrigin): number => {
-  const sectionDiff = (a.section === 'recipes' ? 1 : 0) - (b.section === 'recipes' ? 1 : 0);
-  if (sectionDiff !== 0) {
-    return sectionDiff;
-  }
-  return compareCodeUnits(b.id, a.id) || compareCodeUnits(b.path, a.path);
-};
-
-const recordSurveyUsage = (
-  registry: Registry,
+const creditSourceUsage = (
   survey: RawUsageSurvey,
   origin: MaterialOrigin,
-  cost: { readonly ops: number; readonly entries: number },
+  cost: { readonly ops: number; readonly entries: number; readonly work: number },
+  addToTotals: boolean,
 ): void => {
-  if (cost.ops <= 0 && cost.entries <= 0) {
+  if (cost.ops <= 0 && cost.entries <= 0 && cost.work <= 0) {
     return;
   }
-  survey.totalOps += cost.ops;
-  survey.totalEntries += cost.entries;
-  const key = materialOwnerOf(registry.contentOrigins, origin) ?? `${origin.section}:${origin.id}`;
+  if (addToTotals) {
+    survey.totalOps += cost.ops;
+    survey.totalEntries += cost.entries;
+    survey.totalWork += cost.work;
+  }
+  const key = sourceKeyOf(survey.registry.contentOrigins, origin);
+  const weight = cost.entries + cost.work + cost.ops;
   const existing = survey.bySource.get(key);
   if (!existing) {
     survey.bySource.set(key, {
       ops: cost.ops,
       entries: cost.entries,
-      heaviestEntries: cost.entries,
-      heaviestOps: cost.ops,
+      work: cost.work,
+      heaviestWeight: weight,
       origin,
     });
     return;
   }
   existing.ops += cost.ops;
   existing.entries += cost.entries;
+  existing.work += cost.work;
   if (
-    cost.entries > existing.heaviestEntries ||
-    (cost.entries === existing.heaviestEntries && cost.ops > existing.heaviestOps) ||
-    (cost.entries === existing.heaviestEntries &&
-      cost.ops === existing.heaviestOps &&
-      compareOriginsDeterministic(origin, existing.origin) > 0)
+    weight > existing.heaviestWeight ||
+    (weight === existing.heaviestWeight && compareOriginsDeterministic(origin, existing.origin) > 0)
   ) {
-    existing.heaviestEntries = cost.entries;
-    existing.heaviestOps = cost.ops;
+    existing.heaviestWeight = weight;
     existing.origin = origin;
   }
 };
 
-const surveyItemRawUsage = (registry: Registry, item: ItemDef, survey: RawUsageSurvey): void => {
-  const freshRoutes: readonly (readonly [string, readonly { item: string; count: number }[] | undefined])[] = [
-    [
-      '.disassembly.yields',
-      item.disassembly ? maxRecoveryOutputs(registry, item.disassembly, survey.toolLevels) : undefined,
-    ],
-    ['.salvage', item.salvage],
-    ['.unpack', item.unpack && !item.unpack.inPlace ? [item.unpack] : undefined],
-  ];
-  for (const [path, yields] of freshRoutes) {
-    if (yields?.length) {
-      recordSurveyUsage(
-        registry,
-        survey,
-        { section: 'items', id: item.id, path },
-        { ops: 1, entries: 1 + estimatedRowsEntries(registry, yields) },
-      );
+const creditSplitUsage = (
+  survey: RawUsageSurvey,
+  placers: ReadonlyMap<string, MaterialOrigin>,
+  cost: { readonly ops: number; readonly entries: number; readonly work: number },
+): void => {
+  if (placers.size === 0 || (cost.ops <= 0 && cost.entries <= 0 && cost.work <= 0)) {
+    return;
+  }
+  const sortedKeys = [...placers.keys()].sort(compareCodeUnits);
+  const divisor = sortedKeys.length;
+  const share = { ops: cost.ops / divisor, entries: cost.entries / divisor, work: cost.work / divisor };
+  for (const key of sortedKeys) {
+    creditSourceUsage(survey, placers.get(key)!, share, false);
+  }
+};
+
+const resolveContentOrigin = (
+  registry: Registry,
+  candidate: MaterialOrigin,
+  fallback: MaterialOrigin,
+): MaterialOrigin => (registry.contentOrigins.has(`${candidate.section}:${candidate.id}`) ? candidate : fallback);
+
+const billArrayCollapseOnce = (
+  survey: RawUsageSurvey,
+  rows: readonly YieldRow[],
+  collapsed: CollapsedYield,
+  ownerOrigin: MaterialOrigin,
+): void => {
+  if (collapsed.collapseWork <= 0 || survey.billedArrays.has(rows)) {
+    return;
+  }
+  survey.billedArrays.add(rows);
+  creditSourceUsage(survey, ownerOrigin, { ops: 0, entries: 0, work: collapsed.collapseWork }, true);
+};
+
+const surveyCollapseArray = (
+  survey: RawUsageSurvey,
+  rows: readonly YieldRow[],
+  ownerOrigin: MaterialOrigin,
+): CollapsedYield => {
+  if (rows.length === 0) {
+    return EMPTY_COLLAPSED_YIELD;
+  }
+  const cached = survey.collapseCache.byArray.get(rows);
+  if (cached) {
+    billArrayCollapseOnce(survey, rows, cached, ownerOrigin);
+    return cached;
+  }
+  const ownerKey = sourceKeyOf(survey.registry.contentOrigins, ownerOrigin);
+  if (rows.length > MAX_RAW_MATERIAL_WORK || survey.oversizedSources.has(ownerKey)) {
+    const oversized: CollapsedYield = { rawRows: rows.length, collapseWork: rows.length, distinctEntries: 1 };
+    survey.collapseCache.byArray.set(rows, oversized);
+    billArrayCollapseOnce(survey, rows, oversized, ownerOrigin);
+    return oversized;
+  }
+  const { collapsed } = collapseRowsUncached(survey.fittedIndex, rows, 0, rows.length);
+  const built = collapsed ?? { rawRows: rows.length, collapseWork: rows.length, distinctEntries: 1 };
+  survey.collapseCache.byArray.set(rows, built);
+  billArrayCollapseOnce(survey, rows, built, ownerOrigin);
+  return built;
+};
+
+const billDisassemblyCollapseOnce = (
+  survey: RawUsageSurvey,
+  work: RecoveryWork,
+  collapsed: CollapsedYield,
+  ownerOrigin: MaterialOrigin,
+): void => {
+  if (collapsed.collapseWork <= 0 || survey.billedDisassemblies.has(work)) {
+    return;
+  }
+  survey.billedDisassemblies.add(work);
+  creditSourceUsage(survey, ownerOrigin, { ops: 0, entries: 0, work: collapsed.collapseWork }, true);
+};
+
+const surveyCollapseDisassembly = (
+  survey: RawUsageSurvey,
+  work: RecoveryWork,
+  ownerOrigin: MaterialOrigin,
+): CollapsedYield => {
+  const rawRows = work.yields.length;
+  if (rawRows === 0) {
+    return EMPTY_COLLAPSED_YIELD;
+  }
+  const cached = survey.collapseCache.byDisassembly.get(work);
+  if (cached) {
+    billDisassemblyCollapseOnce(survey, work, cached, ownerOrigin);
+    return cached;
+  }
+  const ownerKey = sourceKeyOf(survey.registry.contentOrigins, ownerOrigin);
+  if (rawRows > MAX_RAW_MATERIAL_WORK || survey.oversizedSources.has(ownerKey)) {
+    const oversized: CollapsedYield = { rawRows, collapseWork: rawRows, distinctEntries: 1 };
+    survey.collapseCache.byDisassembly.set(work, oversized);
+    billDisassemblyCollapseOnce(survey, work, oversized, ownerOrigin);
+    return oversized;
+  }
+  const yields = maxRecoveryOutputs(survey.registry, work, survey.toolLevels);
+  const { collapsed } = collapseRowsUncached(survey.fittedIndex, yields, 0, rawRows);
+  const built = collapsed ?? { rawRows, collapseWork: rawRows, distinctEntries: 1 };
+  survey.collapseCache.byDisassembly.set(work, built);
+  billDisassemblyCollapseOnce(survey, work, built, ownerOrigin);
+  return built;
+};
+
+const surveyCollapseSingleItem = (
+  survey: RawUsageSurvey,
+  row: YieldRow,
+  ownerOrigin: MaterialOrigin,
+): CollapsedYield => {
+  if (row.count <= 0) {
+    return EMPTY_COLLAPSED_YIELD;
+  }
+  const key = `${row.item}:${row.count}`;
+  let built = survey.collapseCache.bySingle.get(key);
+  if (!built) {
+    const collapseWork = 1 + indexedFittedDistinctCount(survey.fittedIndex, row.item);
+    const counts = new Map<string, bigint>();
+    addIndexedFactoryCreatedItems(survey.fittedIndex, counts, row.item, row.count);
+    built = { rawRows: 1, collapseWork, counts, distinctEntries: counts.size };
+    survey.collapseCache.bySingle.set(key, built);
+  }
+  if (!survey.billedSingles.has(key)) {
+    survey.billedSingles.add(key);
+    creditSourceUsage(survey, ownerOrigin, { ops: 0, entries: 0, work: built.collapseWork }, true);
+  }
+  return built;
+};
+
+const surveyBlueprint = (
+  survey: RawUsageSurvey,
+  blueprint: PartBlueprintDef,
+  fallbackOrigin: MaterialOrigin,
+): RawBlueprintSurvey => {
+  const cached = survey.blueprintCache.get(blueprint.id);
+  if (cached) {
+    return cached;
+  }
+  const summary = cachedWorldHousingSummary(blueprint, survey.collapseCache);
+  const bpOrigin = resolveContentOrigin(
+    survey.registry,
+    { section: 'partBlueprints', id: blueprint.id, path: '.slots' },
+    fallbackOrigin,
+  );
+  const fixedCollapsed = surveyCollapseArray(survey, summary.fixed, bpOrigin);
+  let failureGroupOps = 0;
+  let failureGroupEntries = 0;
+  for (const group of summary.failureGroups) {
+    if (group.initial !== undefined) {
+      const initCollapsed = surveyCollapseSingleItem(survey, { item: group.initial, count: 1 }, bpOrigin);
+      failureGroupOps += 1;
+      failureGroupEntries += 1 + initCollapsed.distinctEntries;
     }
+    let failEntries = 3;
+    if (group.failed !== undefined) {
+      const failCollapsed = surveyCollapseSingleItem(survey, { item: group.failed, count: 1 }, bpOrigin);
+      failEntries += failCollapsed.distinctEntries;
+    }
+    failureGroupOps += 1;
+    failureGroupEntries += failEntries;
+  }
+  const built: RawBlueprintSurvey = {
+    fixedCollapsed,
+    failureGroupCount: summary.failureGroups.length,
+    failureGroupOps,
+    failureGroupEntries,
+  };
+  survey.blueprintCache.set(blueprint.id, built);
+  return built;
+};
+
+interface PlacedWorldRoots {
+  readonly blocks: Map<string, Map<string, MaterialOrigin>>;
+  readonly entities: Map<string, Map<string, MaterialOrigin>>;
+  readonly boardings: Map<string, Map<string, MaterialOrigin>>;
+}
+
+const addRawWork = (
+  rawWorkBySource: Map<string, number>,
+  contentOrigins: Registry['contentOrigins'],
+  origin: MaterialOrigin,
+  amount: number,
+): void => {
+  if (amount <= 0) {
+    return;
+  }
+  const key = sourceKeyOf(contentOrigins, origin);
+  rawWorkBySource.set(key, (rawWorkBySource.get(key) ?? 0) + amount);
+};
+
+const tallyItemAndWorldRawWork = (registry: Registry, rawWorkBySource: Map<string, number>): void => {
+  const { contentOrigins } = registry;
+  for (const item of registry.items.values()) {
+    addRawWork(
+      rawWorkBySource,
+      contentOrigins,
+      { section: 'items', id: item.id, path: '.disassembly.yields' },
+      item.disassembly?.yields.length ?? 0,
+    );
+    addRawWork(
+      rawWorkBySource,
+      contentOrigins,
+      { section: 'items', id: item.id, path: '.salvage' },
+      item.salvage?.length ?? 0,
+    );
+  }
+  for (const material of registry.blockMaterials.values()) {
+    addRawWork(
+      rawWorkBySource,
+      contentOrigins,
+      { section: 'blockMaterials', id: material.id, path: '.rubble' },
+      material.rubble.length,
+    );
+    const fallLen = 'yields' in material.fallsTo ? material.fallsTo.yields.length : 0;
+    addRawWork(
+      rawWorkBySource,
+      contentOrigins,
+      { section: 'blockMaterials', id: material.id, path: '.fallsTo.yields' },
+      fallLen,
+    );
+  }
+  for (const block of registry.blocks) {
+    const fallLen = block.fallsTo && 'yields' in block.fallsTo ? block.fallsTo.yields.length : 0;
+    addRawWork(rawWorkBySource, contentOrigins, { section: 'blocks', id: block.id, path: '.fallsTo.yields' }, fallLen);
+  }
+  for (const furniture of registry.furniture.values()) {
+    addRawWork(
+      rawWorkBySource,
+      contentOrigins,
+      { section: 'furniture', id: furniture.id, path: '.takeApart.yield' },
+      furniture.takeApart?.yield?.yields.length ?? 0,
+    );
+    addRawWork(
+      rawWorkBySource,
+      contentOrigins,
+      { section: 'furniture', id: furniture.id, path: '.ruin.debris' },
+      furniture.ruin?.debris?.length ?? 0,
+    );
+  }
+  for (const boarding of registry.boardings.values()) {
+    addRawWork(
+      rawWorkBySource,
+      contentOrigins,
+      { section: 'boardings', id: boarding.id, path: '.takeApart' },
+      boarding.takeApart?.yields.length ?? 0,
+    );
+  }
+};
+
+const recordRecipeWorldRoots = (registry: Registry, recipe: RecipeDef, roots: PlacedWorldRoots): void => {
+  const { result } = recipe;
+  if ('item' in result) {
+    return;
+  }
+  const resultOrigin: MaterialOrigin = { section: 'recipes', id: recipe.id, path: '.result' };
+  const sourceKey = sourceKeyOf(registry.contentOrigins, resultOrigin);
+  if ('block' in result) {
+    for (const id of placedBlockIds(recipe)) {
+      recordPlacedWorldRoot(roots.blocks, id, sourceKey, resultOrigin);
+    }
+  } else if ('boarding' in result) {
+    recordPlacedWorldRoot(roots.boardings, result.boarding, sourceKey, resultOrigin);
+  } else {
+    recordPlacedWorldRoot(roots.entities, result.entity, sourceKey, resultOrigin);
+  }
+};
+
+/** Fast O(definitions) raw-row prescan that flags sources exceeding `MAX_RAW_MATERIAL_WORK` without inner loops. */
+const collectOversizedAndRoots = (
+  registry: Registry,
+): { readonly oversizedSources: Set<string>; readonly roots: PlacedWorldRoots } => {
+  const rawWorkBySource = new Map<string, number>();
+  const roots: PlacedWorldRoots = { blocks: new Map(), entities: new Map(), boardings: new Map() };
+  tallyItemAndWorldRawWork(registry, rawWorkBySource);
+  for (const recipe of registry.recipes.values()) {
+    if (recipe.kind === 'repair') {
+      continue;
+    }
+    const solidCount = countSolidInputs(recipe);
+    if (solidCount === undefined) {
+      continue;
+    }
+    addRawWork(
+      rawWorkBySource,
+      registry.contentOrigins,
+      { section: 'recipes', id: recipe.id, path: '.components' },
+      solidCount,
+    );
+    recordRecipeWorldRoots(registry, recipe, roots);
+  }
+  const oversizedSources = new Set<string>();
+  for (const [key, work] of rawWorkBySource) {
+    if (work > MAX_RAW_MATERIAL_WORK) {
+      oversizedSources.add(key);
+    }
+  }
+  return { oversizedSources, roots };
+};
+
+const creditItemCollapsedRoute = (
+  survey: RawUsageSurvey,
+  itemId: string,
+  origin: MaterialOrigin,
+  collapsed: CollapsedYield,
+): void => {
+  if (collapsed.distinctEntries > 0) {
+    const entries = singleChunkBalanceSize(itemId, collapsed);
+    creditSourceUsage(survey, origin, { ops: 1, entries, work: entries }, true);
+  }
+};
+
+const surveyItemRawUsage = (survey: RawUsageSurvey, item: ItemDef): void => {
+  if (item.disassembly) {
+    const origin: MaterialOrigin = { section: 'items', id: item.id, path: '.disassembly.yields' };
+    creditItemCollapsedRoute(survey, item.id, origin, surveyCollapseDisassembly(survey, item.disassembly, origin));
+  }
+  if (item.salvage?.length) {
+    const origin: MaterialOrigin = { section: 'items', id: item.id, path: '.salvage' };
+    creditItemCollapsedRoute(survey, item.id, origin, surveyCollapseArray(survey, item.salvage, origin));
+  }
+  if (item.unpack && !item.unpack.inPlace) {
+    const origin: MaterialOrigin = { section: 'items', id: item.id, path: '.unpack' };
+    creditItemCollapsedRoute(survey, item.id, origin, surveyCollapseSingleItem(survey, item.unpack, origin));
   }
   if (item.unpack?.inPlace) {
     let entries = 2;
     if (item.unpack.item === item.id) {
       entries = item.unpack.count === 1 ? 0 : 1;
     }
-    recordSurveyUsage(registry, survey, { section: 'items', id: item.id, path: '.unpack' }, { ops: 1, entries });
+    creditSourceUsage(
+      survey,
+      { section: 'items', id: item.id, path: '.unpack' },
+      { ops: 1, entries, work: entries },
+      true,
+    );
   }
 };
 
-const surveyBlockRawUsage = (
-  registry: Registry,
-  startId: string,
-  origin: MaterialOrigin,
-  survey: RawUsageSurvey,
-): void => {
-  const queue = [startId];
-  while (queue.length > 0) {
-    const id = queue.pop()!;
-    const key = `@block:${id}`;
-    if (survey.seenWorld.has(key)) {
-      continue;
-    }
-    survey.seenWorld.add(key);
-    const step = blockTransitions(registry, id, survey.rubbleIds);
-    for (const { items } of step.yields) {
-      if (items.length > 0) {
-        recordSurveyUsage(registry, survey, origin, { ops: 1, entries: 1 + estimatedRowsEntries(registry, items) });
-      }
-    }
-    if (step.nextBlocks.length > 0) {
-      recordSurveyUsage(registry, survey, origin, { ops: step.nextBlocks.length, entries: step.nextBlocks.length * 2 });
-      for (const next of step.nextBlocks) {
-        queue.push(next);
-      }
-    }
-  }
-};
-
-const surveyEntityRawUsage = (
-  registry: Registry,
-  entityId: string,
-  origin: MaterialOrigin,
-  survey: RawUsageSurvey,
-): void => {
-  const key = `@entity:${entityId}`;
-  if (survey.seenWorld.has(key)) {
-    return;
-  }
-  survey.seenWorld.add(key);
-  const furniture = registry.furniture.get(entityId);
-  const blueprint = housingBlueprint(registry, entityId);
-  const bpCost = blueprint
-    ? rawBlueprintCost(registry, blueprint, survey)
-    : { fixedEntries: 0, failureGroupCount: 0, failureGroupOps: 0, failureGroupEntries: 0 };
-  const shardsEntries = estimatedRowsEntries(registry, windowShardYields(furniture));
-  const takeApart = furniture?.takeApart?.yield
-    ? maxRecoveryOutputs(registry, furniture.takeApart.yield, survey.toolLevels)
-    : undefined;
-  const debris = furniture?.ruin?.debris;
-  const routeAdditions: (readonly { item: string; count: number }[])[] = [
-    ...(takeApart ? [takeApart] : []),
-    ...(debris ? [debris] : []),
-  ];
-  const routes = routeAdditions.length > 0 ? routeAdditions : [[]];
-  let ops = bpCost.failureGroupOps;
-  let entries = bpCost.failureGroupEntries;
-  const baseHeader = bpCost.failureGroupCount > 0 ? 3 + bpCost.failureGroupCount : 1;
-  for (const extra of routes) {
-    const routeEntries = bpCost.fixedEntries + shardsEntries + estimatedRowsEntries(registry, extra);
-    if (bpCost.failureGroupCount > 0 || routeEntries > 0) {
-      ops += 1;
-      entries += baseHeader + routeEntries;
-    }
-  }
-  recordSurveyUsage(registry, survey, origin, { ops, entries });
-};
-
-const surveyBoardingRawUsage = (
-  registry: Registry,
-  boardingId: string,
-  origin: MaterialOrigin,
-  survey: RawUsageSurvey,
-): void => {
-  const key = `@boarding:${boardingId}`;
-  if (survey.seenWorld.has(key)) {
-    return;
-  }
-  survey.seenWorld.add(key);
-  const takeApart = registry.boardings.get(boardingId)?.takeApart;
-  if (!takeApart) {
-    return;
-  }
-  const yields = maxRecoveryOutputs(registry, takeApart, survey.toolLevels);
-  if (yields.length > 0) {
-    recordSurveyUsage(registry, survey, origin, { ops: 1, entries: 1 + estimatedRowsEntries(registry, yields) });
-  }
-};
-
-const surveyRecipeRawUsage = (registry: Registry, recipe: RecipeDef, survey: RawUsageSurvey): void => {
+const surveyRecipeComponentUsage = (survey: RawUsageSurvey, recipe: RecipeDef): void => {
   if (recipe.kind === 'repair') {
     return;
   }
@@ -4344,58 +4801,392 @@ const surveyRecipeRawUsage = (registry: Registry, recipe: RecipeDef, survey: Raw
   const compOrigin: MaterialOrigin = { section: 'recipes', id: recipe.id, path: '.components' };
   const { result } = recipe;
   if ('item' in result) {
-    recordSurveyUsage(registry, survey, compOrigin, {
-      ops: 1,
-      entries: solidCount + 1 + fittedDistinctCount(registry, result.item),
-    });
+    const entries = solidCount + 1 + indexedFittedDistinctCount(survey.fittedIndex, result.item);
+    creditSourceUsage(survey, compOrigin, { ops: 1, entries, work: entries }, true);
     return;
   }
-  const resultOrigin: MaterialOrigin = { section: 'recipes', id: recipe.id, path: '.result' };
-  if ('block' in result) {
-    const ids = placedBlockIds(recipe);
-    recordSurveyUsage(registry, survey, compOrigin, { ops: ids.length, entries: ids.length * (solidCount + 1) });
-    for (const id of ids) {
-      surveyBlockRawUsage(registry, id, resultOrigin, survey);
+  const ops = 'block' in result ? placedBlockIds(recipe).length : 1;
+  const entries = ops * (solidCount + 1);
+  creditSourceUsage(survey, compOrigin, { ops, entries, work: entries }, true);
+};
+
+const surveyPlacedBoardings = (
+  survey: RawUsageSurvey,
+  placedBoardings: ReadonlyMap<string, ReadonlyMap<string, MaterialOrigin>>,
+): void => {
+  for (const boardingId of [...placedBoardings.keys()].sort(compareCodeUnits)) {
+    const placers = placedBoardings.get(boardingId)!;
+    const takeApart = survey.registry.boardings.get(boardingId)?.takeApart;
+    if (!takeApart) {
+      continue;
     }
+    const fallback = placers.get([...placers.keys()].sort(compareCodeUnits)[0]!)!;
+    const ownerOrigin = resolveContentOrigin(
+      survey.registry,
+      { section: 'boardings', id: boardingId, path: '.takeApart' },
+      fallback,
+    );
+    const collapsed = surveyCollapseDisassembly(survey, takeApart, ownerOrigin);
+    if (collapsed.distinctEntries === 0) {
+      continue;
+    }
+    const entries = 1 + collapsed.distinctEntries;
+    survey.totalOps += 1;
+    survey.totalEntries += entries;
+    survey.totalWork += entries;
+    creditSplitUsage(survey, placers, { ops: 1, entries, work: entries });
+  }
+};
+
+const surveyEntityRouteChunks = (
+  survey: RawUsageSurvey,
+  entityId: string,
+  furniture: FurnitureDef | undefined,
+  fallback: MaterialOrigin,
+): CollapsedYield[] => {
+  const routeChunks: CollapsedYield[] = [];
+  if (furniture?.takeApart?.yield) {
+    const taOrigin = resolveContentOrigin(
+      survey.registry,
+      { section: 'furniture', id: entityId, path: '.takeApart.yield' },
+      fallback,
+    );
+    routeChunks.push(surveyCollapseDisassembly(survey, furniture.takeApart.yield, taOrigin));
+  }
+  if (furniture?.ruin?.debris) {
+    const debrisOrigin = resolveContentOrigin(
+      survey.registry,
+      { section: 'furniture', id: entityId, path: '.ruin.debris' },
+      fallback,
+    );
+    routeChunks.push(surveyCollapseArray(survey, furniture.ruin.debris, debrisOrigin));
+  }
+  return routeChunks.length > 0 ? routeChunks : [EMPTY_COLLAPSED_YIELD];
+};
+
+const surveySingleEntity = (
+  survey: RawUsageSurvey,
+  entityId: string,
+  placers: ReadonlyMap<string, MaterialOrigin>,
+): void => {
+  const fallback = placers.get([...placers.keys()].sort(compareCodeUnits)[0]!)!;
+  const furniture = survey.registry.furniture.get(entityId);
+  const blueprint = housingBlueprint(survey.registry, entityId);
+  const bp = blueprint
+    ? surveyBlueprint(survey, blueprint, fallback)
+    : { fixedCollapsed: EMPTY_COLLAPSED_YIELD, failureGroupCount: 0, failureGroupOps: 0, failureGroupEntries: 0 };
+  const shardRow = windowShardRow(furniture);
+  const shardOrigin = resolveContentOrigin(
+    survey.registry,
+    { section: 'furniture', id: entityId, path: '.window.shards' },
+    fallback,
+  );
+  const shardCollapsed = shardRow ? surveyCollapseSingleItem(survey, shardRow, shardOrigin) : EMPTY_COLLAPSED_YIELD;
+  const routes = surveyEntityRouteChunks(survey, entityId, furniture, fallback);
+  let ops = bp.failureGroupOps;
+  let entries = bp.failureGroupEntries;
+  const baseHeader = bp.failureGroupCount > 0 ? 3 + bp.failureGroupCount : 1;
+  for (const extra of routes) {
+    const unionSize = combinedCollapsedSize([bp.fixedCollapsed, shardCollapsed, extra]);
+    if (bp.failureGroupCount > 0 || unionSize > 0) {
+      ops += 1;
+      entries += baseHeader + unionSize;
+    }
+  }
+  survey.totalOps += ops;
+  survey.totalEntries += entries;
+  survey.totalWork += entries;
+  creditSplitUsage(survey, placers, { ops, entries, work: entries });
+};
+
+const surveyPlacedEntities = (
+  survey: RawUsageSurvey,
+  placedEntities: ReadonlyMap<string, ReadonlyMap<string, MaterialOrigin>>,
+): void => {
+  for (const entityId of [...placedEntities.keys()].sort(compareCodeUnits)) {
+    surveySingleEntity(survey, entityId, placedEntities.get(entityId)!);
+  }
+};
+
+const blockYieldOwnerOrigin = (
+  registry: Registry,
+  id: string,
+  items: readonly YieldRow[],
+  fallback: MaterialOrigin,
+): MaterialOrigin => {
+  const block = registry.blocks[registry.blockIds.get(id) ?? -1];
+  if (!block) {
+    return fallback;
+  }
+  if (block.fallsTo && 'yields' in block.fallsTo && block.fallsTo.yields === items) {
+    return resolveContentOrigin(registry, { section: 'blocks', id, path: '.fallsTo.yields' }, fallback);
+  }
+  const material = registry.blockMaterials.get(block.material);
+  if (material) {
+    const path = material.rubble === items ? '.rubble' : '.fallsTo.yields';
+    return resolveContentOrigin(registry, { section: 'blockMaterials', id: material.id, path }, fallback);
+  }
+  return fallback;
+};
+
+interface BlockGraphSurvey {
+  readonly nextByBlock: Map<string, readonly string[]>;
+  readonly prevByBlock: Map<string, string[]>;
+  readonly costByBlock: Map<string, { readonly ops: number; readonly entries: number }>;
+  readonly placerState: Map<string, string | 'shared'>;
+  readonly singleOriginBySource: Map<string, MaterialOrigin>;
+}
+
+const discoverBlockCosts = (
+  survey: RawUsageSurvey,
+  sortedSeeds: readonly string[],
+  fallbackOrigin: MaterialOrigin,
+): Pick<BlockGraphSurvey, 'nextByBlock' | 'prevByBlock' | 'costByBlock'> => {
+  const nextByBlock = new Map<string, readonly string[]>();
+  const prevByBlock = new Map<string, string[]>();
+  const costByBlock = new Map<string, { readonly ops: number; readonly entries: number }>();
+  const queue = [...sortedSeeds];
+  while (queue.length > 0) {
+    const id = queue.pop()!;
+    if (nextByBlock.has(id)) {
+      continue;
+    }
+    const step = blockTransitions(survey.registry, id, survey.rubbleIds);
+    nextByBlock.set(id, step.nextBlocks);
+    let ops = step.nextBlocks.length;
+    let entries = step.nextBlocks.length * 2;
+    for (const { items } of step.yields) {
+      const collapsed = surveyCollapseArray(
+        survey,
+        items,
+        blockYieldOwnerOrigin(survey.registry, id, items, fallbackOrigin),
+      );
+      if (collapsed.distinctEntries > 0) {
+        ops += 1;
+        entries += 1 + collapsed.distinctEntries;
+      }
+    }
+    costByBlock.set(id, { ops, entries });
+    survey.totalOps += ops;
+    survey.totalEntries += entries;
+    survey.totalWork += entries;
+    for (const next of step.nextBlocks) {
+      const prev = prevByBlock.get(next) ?? [];
+      prev.push(id);
+      prevByBlock.set(next, prev);
+      if (!nextByBlock.has(next)) {
+        queue.push(next);
+      }
+    }
+  }
+  return { nextByBlock, prevByBlock, costByBlock };
+};
+
+const mergeBlockPlacerState = (
+  placerState: Map<string, string | 'shared'>,
+  next: string,
+  incoming: string | 'shared',
+): boolean => {
+  const prev = placerState.get(next);
+  if (prev === undefined) {
+    placerState.set(next, incoming);
+    return true;
+  }
+  if (prev !== 'shared' && prev !== incoming) {
+    placerState.set(next, 'shared');
+    return true;
+  }
+  return false;
+};
+
+const propagateBlockPlacers = (
+  placedBlocks: ReadonlyMap<string, ReadonlyMap<string, MaterialOrigin>>,
+  sortedSeeds: readonly string[],
+  nextByBlock: ReadonlyMap<string, readonly string[]>,
+): Pick<BlockGraphSurvey, 'placerState' | 'singleOriginBySource'> => {
+  const placerState = new Map<string, string | 'shared'>();
+  const singleOriginBySource = new Map<string, MaterialOrigin>();
+  const queue: string[] = [];
+  for (const id of sortedSeeds) {
+    const placers = placedBlocks.get(id)!;
+    for (const [sourceKey, origin] of placers) {
+      singleOriginBySource.set(sourceKey, pickBetterOrigin(singleOriginBySource.get(sourceKey), origin));
+    }
+    placerState.set(id, placers.size === 1 ? [...placers.keys()][0]! : 'shared');
+    queue.push(id);
+  }
+  while (queue.length > 0) {
+    const current = queue.pop()!;
+    const state = placerState.get(current)!;
+    for (const next of nextByBlock.get(current) ?? []) {
+      if (mergeBlockPlacerState(placerState, next, state)) {
+        queue.push(next);
+      }
+    }
+  }
+  return { placerState, singleOriginBySource };
+};
+
+const buildReachableBlockGraph = (
+  survey: RawUsageSurvey,
+  placedBlocks: ReadonlyMap<string, ReadonlyMap<string, MaterialOrigin>>,
+): BlockGraphSurvey => {
+  const sortedSeeds = [...placedBlocks.keys()].sort(compareCodeUnits);
+  const firstPlacers = sortedSeeds.length > 0 ? placedBlocks.get(sortedSeeds[0]!) : undefined;
+  const fallbackOrigin: MaterialOrigin = firstPlacers
+    ? firstPlacers.get([...firstPlacers.keys()].sort(compareCodeUnits)[0]!)!
+    : { section: 'recipes', id: '', path: '.result' };
+  const costs = discoverBlockCosts(survey, sortedSeeds, fallbackOrigin);
+  const placers = propagateBlockPlacers(placedBlocks, sortedSeeds, costs.nextByBlock);
+  return { ...costs, ...placers };
+};
+
+const collectReachesShared = (
+  prevByBlock: ReadonlyMap<string, readonly string[]>,
+  sharedBlocks: readonly string[],
+): Set<string> => {
+  const reachesShared = new Set<string>(sharedBlocks);
+  const queue = [...sharedBlocks];
+  while (queue.length > 0) {
+    const current = queue.pop()!;
+    for (const prev of prevByBlock.get(current) ?? []) {
+      if (!reachesShared.has(prev)) {
+        reachesShared.add(prev);
+        queue.push(prev);
+      }
+    }
+  }
+  return reachesShared;
+};
+
+const collectBlockComponent = (seed: string, graph: BlockGraphSurvey, visited: Set<string>): string[] => {
+  const members: string[] = [];
+  const queue = [seed];
+  visited.add(seed);
+  while (queue.length > 0) {
+    const id = queue.pop()!;
+    members.push(id);
+    for (const neighbor of [...(graph.nextByBlock.get(id) ?? []), ...(graph.prevByBlock.get(id) ?? [])]) {
+      if (!visited.has(neighbor)) {
+        visited.add(neighbor);
+        queue.push(neighbor);
+      }
+    }
+  }
+  return members;
+};
+
+const summarizeSharedBlockComponent = (
+  members: readonly string[],
+  graph: BlockGraphSurvey,
+  reachesShared: ReadonlySet<string>,
+  placedBlocks: ReadonlyMap<string, ReadonlyMap<string, MaterialOrigin>>,
+): { readonly ops: number; readonly entries: number; readonly placers: Map<string, MaterialOrigin> } => {
+  let ops = 0;
+  let entries = 0;
+  const placers = new Map<string, MaterialOrigin>();
+  for (const id of members) {
+    if (graph.placerState.get(id) === 'shared') {
+      const cost = graph.costByBlock.get(id)!;
+      ops += cost.ops;
+      entries += cost.entries;
+    }
+    if (!reachesShared.has(id)) {
+      continue;
+    }
+    for (const [sourceKey, origin] of placedBlocks.get(id) ?? []) {
+      placers.set(sourceKey, pickBetterOrigin(placers.get(sourceKey), origin));
+    }
+  }
+  return { ops, entries, placers };
+};
+
+const creditSharedBlockComponents = (
+  survey: RawUsageSurvey,
+  graph: BlockGraphSurvey,
+  placedBlocks: ReadonlyMap<string, ReadonlyMap<string, MaterialOrigin>>,
+  sharedBlocks: readonly string[],
+): void => {
+  const reachesShared = collectReachesShared(graph.prevByBlock, sharedBlocks);
+  const visited = new Set<string>();
+  for (const seed of [...graph.nextByBlock.keys()].sort(compareCodeUnits)) {
+    if (visited.has(seed)) {
+      continue;
+    }
+    const members = collectBlockComponent(seed, graph, visited);
+    const { ops, entries, placers } = summarizeSharedBlockComponent(members, graph, reachesShared, placedBlocks);
+    if (ops > 0 || entries > 0) {
+      creditSplitUsage(survey, placers, { ops, entries, work: entries });
+    }
+  }
+};
+
+const surveyPlacedBlocks = (
+  survey: RawUsageSurvey,
+  placedBlocks: ReadonlyMap<string, ReadonlyMap<string, MaterialOrigin>>,
+): void => {
+  if (placedBlocks.size === 0) {
     return;
   }
-  recordSurveyUsage(registry, survey, compOrigin, { ops: 1, entries: solidCount + 1 });
-  if ('boarding' in result) {
-    surveyBoardingRawUsage(registry, result.boarding, resultOrigin, survey);
-    return;
+  const graph = buildReachableBlockGraph(survey, placedBlocks);
+  const sharedBlocks: string[] = [];
+  for (const id of [...graph.costByBlock.keys()].sort(compareCodeUnits)) {
+    const state = graph.placerState.get(id);
+    if (state === 'shared') {
+      sharedBlocks.push(id);
+    } else if (state !== undefined) {
+      const cost = graph.costByBlock.get(id)!;
+      creditSourceUsage(
+        survey,
+        graph.singleOriginBySource.get(state)!,
+        { ops: cost.ops, entries: cost.entries, work: cost.entries },
+        false,
+      );
+    }
   }
-  surveyEntityRawUsage(registry, result.entity, resultOrigin, survey);
+  if (sharedBlocks.length > 0) {
+    creditSharedBlockComponents(survey, graph, placedBlocks, sharedBlocks);
+  }
+};
+
+interface ActiveRawLimits {
+  readonly ops: boolean;
+  readonly entries: boolean;
+  readonly work: boolean;
+}
+
+const activeRawLimits = (survey: RawUsageSurvey, fallback: RawBudgetKind | undefined): ActiveRawLimits => {
+  const ops = survey.totalOps > MAX_RAW_MATERIAL_OPERATIONS;
+  const entries = survey.totalEntries > MAX_RAW_MATERIAL_ENTRIES;
+  const work = survey.totalWork > MAX_RAW_MATERIAL_WORK;
+  if (ops || entries || work) {
+    return { ops, entries, work };
+  }
+  return {
+    ops: fallback === 'ops',
+    entries: fallback === 'entries' || fallback === undefined,
+    work: fallback === 'work',
+  };
 };
 
 const usageScoreForLimit = (
   usage: SourceTransformUsage,
-  mode: 'ops' | 'entries' | 'both',
+  active: ActiveRawLimits,
 ): readonly [primary: number, secondary: number] => {
-  if (mode === 'ops') {
-    return [usage.ops, usage.entries];
+  const opsRatio = usage.ops / MAX_RAW_MATERIAL_OPERATIONS;
+  const entriesRatio = usage.entries / MAX_RAW_MATERIAL_ENTRIES;
+  const workRatio = usage.work / MAX_RAW_MATERIAL_WORK;
+  let primary = 0;
+  if (active.ops) {
+    primary = Math.max(primary, opsRatio);
   }
-  if (mode === 'entries') {
-    return [usage.entries, usage.ops];
+  if (active.entries) {
+    primary = Math.max(primary, entriesRatio);
   }
-  return [
-    Math.max(usage.ops / MAX_RAW_MATERIAL_OPERATIONS, usage.entries / MAX_RAW_MATERIAL_ENTRIES),
-    usage.entries + usage.ops,
-  ];
-};
-
-const rawLimitMode = (survey: RawUsageSurvey, fallback: RawBudgetKind | undefined): 'ops' | 'entries' | 'both' => {
-  const opsOver = survey.totalOps > MAX_RAW_MATERIAL_OPERATIONS;
-  const entriesOver = survey.totalEntries > MAX_RAW_MATERIAL_ENTRIES;
-  if (opsOver && entriesOver) {
-    return 'both';
+  if (active.work) {
+    primary = Math.max(primary, workRatio);
   }
-  if (opsOver) {
-    return 'ops';
-  }
-  if (entriesOver) {
-    return 'entries';
-  }
-  return fallback ?? 'entries';
+  return [primary, opsRatio + entriesRatio + workRatio];
 };
 
 const isHigherRawUsage = (
@@ -4414,27 +5205,37 @@ const isHigherRawUsage = (
 };
 
 const blameRawMaterialLimit = (registry: Registry, worldContext: WorldTransformContext): MaterialOrigin | undefined => {
+  const { oversizedSources, roots } = collectOversizedAndRoots(registry);
   const survey: RawUsageSurvey = {
+    registry,
+    fittedIndex: worldContext.fittedIndex,
+    collapseCache: worldContext.collapseCache,
     toolLevels: worldContext.toolLevels,
     rubbleIds: worldContext.rubbleIds,
-    housingSummaryCache: worldContext.housingSummaryCache,
-    blueprintCostCache: new Map(),
-    seenWorld: new Set(),
+    oversizedSources,
+    blueprintCache: new Map(),
+    billedArrays: new Set(),
+    billedDisassemblies: new Set(),
+    billedSingles: new Set(),
     bySource: new Map(),
     totalOps: 0,
     totalEntries: 0,
+    totalWork: 0,
   };
   for (const item of registry.items.values()) {
-    surveyItemRawUsage(registry, item, survey);
+    surveyItemRawUsage(survey, item);
   }
   for (const recipe of registry.recipes.values()) {
-    surveyRecipeRawUsage(registry, recipe, survey);
+    surveyRecipeComponentUsage(survey, recipe);
   }
-  const mode = rawLimitMode(survey, worldContext.limitKind);
+  surveyPlacedBoardings(survey, roots.boardings);
+  surveyPlacedEntities(survey, roots.entities);
+  surveyPlacedBlocks(survey, roots.blocks);
+  const active = activeRawLimits(survey, worldContext.limitKind);
   let best: SourceTransformUsage | undefined;
   let bestScore: readonly [number, number] = [-1, -1];
   for (const usage of survey.bySource.values()) {
-    const score = usageScoreForLimit(usage, mode);
+    const score = usageScoreForLimit(usage, active);
     if (isHigherRawUsage(usage, score, best, bestScore)) {
       best = usage;
       bestScore = score;
@@ -4445,20 +5246,28 @@ const blameRawMaterialLimit = (registry: Registry, worldContext: WorldTransformC
 
 const materialTransformations = (
   registry: Registry,
+  fittedIndex: FittedItemIndex,
 ): {
   transformations: MaterialOperation[];
   bookkeepingStocks: Set<string>;
   limitOrigin?: MaterialOrigin;
 } => {
   const worldContext: WorldTransformContext = {
+    fittedIndex,
+    collapseCache: {
+      byArray: new Map(),
+      byDisassembly: new Map(),
+      bySingle: new Map(),
+      housingSummary: new Map(),
+    },
     seenWorld: new Set<string>(),
     toolLevels: maxAttainableToolLevels(registry),
     rubbleIds: rubbleBlockIds(registry),
     bookkeepingStocks: new Set<string>(),
-    housingSummaryCache: new Map(),
     contentOrigins: registry.contentOrigins,
     operations: [],
     entriesUsed: 0,
+    workUsed: 0,
   };
   for (const item of registry.items.values()) {
     if (!appendItemMaterialTransformations(registry, item, worldContext)) {
@@ -4479,8 +5288,8 @@ const materialTransformations = (
   };
 };
 
-const checkMaterialCycles = (registry: Registry, report: Report): void => {
-  const { transformations, bookkeepingStocks, limitOrigin } = materialTransformations(registry);
+const checkMaterialCycles = (registry: Registry, report: Report, fittedIndex: FittedItemIndex): void => {
+  const { transformations, bookkeepingStocks, limitOrigin } = materialTransformations(registry, fittedIndex);
   if (limitOrigin) {
     report(
       limitOrigin.section,
@@ -4529,9 +5338,12 @@ const checkRecipeCategories = (registry: Registry, report: Report): void => {
   }
 };
 
-const checkRecipes = (registry: Registry, report: Report) => {
+const checkRecipes = (registry: Registry, report: Report, skipMaterialCycles = false) => {
   checkRecipeCategories(registry, report);
-  checkMaterialCycles(registry, report);
+  if (!skipMaterialCycles) {
+    // Default-fitted expansion is valid here; otherwise `buildRegistry` drops the offending source and re-checks.
+    checkMaterialCycles(registry, report, createFittedItemIndex(registry));
+  }
   const qualities = new Set([
     ...[...registry.items.values()].flatMap((item) => Object.keys(item.tool?.qualities ?? {})),
     ...[...registry.furniture.values()].flatMap((furniture) => Object.keys(furniture.workstation?.qualities ?? {})),
@@ -5400,7 +6212,15 @@ const referenceIssues = (registry: Registry, origins: Map<string, Origin>, reuse
     }
   }
   checkWearSlots(registry, report);
+  const beforeItems = issues.length;
   reused('checkItems', checkItems);
+  const hasInvalidFitted = issues
+    .slice(beforeItems)
+    .some(
+      ({ message }) =>
+        message.startsWith('default fitted slots loop:') ||
+        message.startsWith('default fitted slot expansion exceeds '),
+    );
   checkActorOutfits(registry, report);
   checkBuoyancyClaims(registry, report);
   checkModelPartItems(registry, report);
@@ -5423,7 +6243,7 @@ const referenceIssues = (registry: Registry, origins: Map<string, Origin>, reuse
   checkActorFigures(registry, report);
   checkGoreChunkModels(registry, report);
   checkDamageKinds(registry, report);
-  checkRecipes(registry, report);
+  checkRecipes(registry, report, hasInvalidFitted);
   checkSkillAndUiReferences(registry, report);
   checkHeartbeatSounds(registry, report);
   checkActionSounds(registry, report);

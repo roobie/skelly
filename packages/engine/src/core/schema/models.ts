@@ -291,9 +291,10 @@ const AttachmentPropertiesSchema = strictObject({
         minOffset: SafeInteger,
         maxOffset: SafeInteger,
       }),
+      check(({ minOffset, maxOffset }) => minOffset <= maxOffset, 'maximum notch offset cannot be below minimum'),
       check(
-        ({ minOffset, maxOffset }) => minOffset <= maxOffset && Number.isSafeInteger(maxOffset - minOffset),
-        'maximum notch offset cannot be below minimum',
+        ({ minOffset, maxOffset }) => Number.isSafeInteger(maxOffset - minOffset),
+        'notch offset span must be a safe whole number',
       ),
     ),
   ),

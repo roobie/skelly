@@ -18,8 +18,10 @@ import {
   addFactoryFittedChildren,
   buoyancyClassOf,
   containerRoom,
+  createFittedItemIndex,
   defaultFittedEntries,
   ItemFactory,
+  indexedFittedDistinctCount,
   MAX_DEFAULT_FITTED_NODES,
   restoreItem,
   snapshotItem,
@@ -9935,7 +9937,7 @@ describe('reversible family authoring checks', () => {
     const auditRun = countItemMapEnumerations(() => reversibleFamilyIssues(distinctRun.result.registry));
     expect(auditRun.result).toEqual([]);
     expect(auditRun.itemValuesYielded).toBeLessThan(distinctRun.result.registry.items.size * 10);
-    // The model's attachment list was already cached during admission (0 reads) or read at most once on cache miss.
+    // The scoped fitted index reads the shared model's attachment list once for the entire audit.
     expect(attachmentIndexReads).toBeLessThanOrEqual(64 * 2);
 
     // 1,000 items sharing a 1,000-slot default-attachment model with recipes also stays linearly bounded.
@@ -9946,5 +9948,554 @@ describe('reversible family authoring checks', () => {
     const largeAudit = countItemMapEnumerations(() => reversibleFamilyIssues(largeRun.result.registry));
     expect(largeAudit.result).toEqual([]);
     expect(largeAudit.itemValuesYielded).toBeLessThan(largeRun.result.registry.items.size * 10);
+  });
+
+  it('attributes shared world recovery costs order-independently when competing sources place the same furniture', () => {
+    const validMaterial = [...baseRegistry.furnitureMaterials.values()][0]!;
+    const sharedSupport = {
+      source: 'fixture-shared-world-support.json',
+      data: {
+        furnitureMaterials: [validMaterial],
+        items: [
+          {
+            id: 'fixture_sw_input',
+            name: 'SW Input',
+            category: 'material',
+            weight: 1,
+            size: [1, 1],
+            workInProgress: false,
+          },
+          {
+            id: 'fixture_sw_debris',
+            name: 'SW Debris',
+            category: 'material',
+            weight: 1,
+            size: [1, 1],
+            workInProgress: false,
+          },
+        ],
+        furniture: [
+          {
+            id: 'fixture_sw_furn',
+            name: 'Shared World Furniture',
+            size: [1, 1, 1],
+            color: '#808080',
+            massKg: 5,
+            breach: fixtureBreach(),
+            material: validMaterial.id,
+            ruin: { debris: [{ item: 'fixture_sw_debris', count: 1 }] },
+          },
+        ],
+      },
+    };
+    const makeCompetingSource = (source: string, prefix: string) => ({
+      source,
+      data: {
+        items: [
+          {
+            id: `${prefix}_out`,
+            name: `${prefix}_out`,
+            category: 'material',
+            weight: 1,
+            size: [1, 1],
+            workInProgress: false,
+          },
+        ],
+        recipes: [
+          ...Array.from({ length: 132 }, (_, i) => ({
+            id: `${prefix}_r_${i}`,
+            category: 'materials',
+            tags: [],
+            searchTerms: [],
+            result: { item: `${prefix}_out`, count: 1 as const },
+            timeGameMinutes: 1,
+            skills: { crafting: 0 },
+            qualities: {},
+            components: [Array.from({ length: 1000 }, () => ({ item: 'fixture_sw_input', count: 1 }))],
+          })),
+          {
+            id: `${prefix}_place_furn`,
+            category: 'materials',
+            tags: [],
+            searchTerms: [],
+            result: { entity: 'fixture_sw_furn', count: 1 as const },
+            placementReviewOrder: 'review-first',
+            timeGameMinutes: 1,
+            skills: { crafting: 0 },
+            qualities: {},
+            components: [[{ item: 'fixture_sw_input', count: 1 }]],
+          },
+        ],
+      },
+    });
+    const sourceA = makeCompetingSource('fixture-sw-a.json', 'fixture_sw_a');
+    const sourceB = makeCompetingSource('fixture-sw-b.json', 'fixture_sw_b');
+    const ab = buildRegistry([baseSupport, sharedSupport, sourceA, sourceB]);
+    const ba = buildRegistry([baseSupport, sharedSupport, sourceB, sourceA]);
+    expect(ab.issues).toHaveLength(1);
+    expect(ba.issues).toHaveLength(1);
+    expect(ab.issues[0]!.source).toBe(ba.issues[0]!.source);
+    expect(ab.registry.recipes.has('fixture_sw_a_r_0')).toBe(ba.registry.recipes.has('fixture_sw_a_r_0'));
+    expect(ab.registry.recipes.has('fixture_sw_b_r_0')).toBe(ba.registry.recipes.has('fixture_sw_b_r_0'));
+    expect(ab.registry.recipes.has('fixture_sw_a_r_0') !== ab.registry.recipes.has('fixture_sw_b_r_0')).toBe(true);
+  });
+
+  it('accounts for duplicate salvage rows consistently across admission and raw-limit attribution', () => {
+    const rawInputs = {
+      source: 'fixture-dup-salvage-inputs.json',
+      data: {
+        items: [
+          {
+            id: 'fixture_ds_mat',
+            name: 'DS Mat',
+            category: 'material',
+            weight: 1,
+            size: [1, 1],
+            workInProgress: false,
+          },
+          {
+            id: 'fixture_ds_in',
+            name: 'DS In',
+            category: 'material',
+            weight: 1,
+            size: [1, 1],
+            workInProgress: false,
+          },
+        ],
+      },
+    };
+    // 300 salvage items × 1,000 identical rows collapse to 600 retained entries and fit comfortably alone.
+    const dupSalvageSource = {
+      source: 'fixture-dup-salvage-a.json',
+      data: {
+        items: Array.from({ length: 300 }, (_, i) => ({
+          id: `fixture_ds_item_${i}`,
+          name: `DS Item ${i}`,
+          category: 'misc' as const,
+          weight: 5,
+          size: [1, 1] as [number, number],
+          workInProgress: false,
+          salvageTimeGameMinutes: 1,
+          salvage: Array.from({ length: 1000 }, () => ({ item: 'fixture_ds_mat', count: 1 })),
+        })),
+      },
+    };
+    // 265 recipes × 1,000 alternatives consume 265,265 retained entries and exceed the entry limit alone.
+    const overEntriesSource = {
+      source: 'fixture-dup-salvage-b.json',
+      data: {
+        items: [
+          {
+            id: 'fixture_ds_recipe_out',
+            name: 'DS Recipe Out',
+            category: 'material',
+            weight: 1,
+            size: [1, 1],
+            workInProgress: false,
+          },
+        ],
+        recipes: Array.from({ length: 265 }, (_, i) => ({
+          id: `fixture_ds_r_${i}`,
+          category: 'materials',
+          tags: [],
+          searchTerms: [],
+          result: { item: 'fixture_ds_recipe_out', count: 1 as const },
+          timeGameMinutes: 1,
+          skills: { crafting: 0 },
+          qualities: {},
+          components: [Array.from({ length: 1000 }, () => ({ item: 'fixture_ds_in', count: 1 }))],
+        })),
+      },
+    };
+    for (const ordered of [
+      [baseSupport, rawInputs, dupSalvageSource, overEntriesSource],
+      [baseSupport, rawInputs, overEntriesSource, dupSalvageSource],
+    ]) {
+      const built = buildRegistry(ordered);
+      expect(built.issues).toEqual([
+        expect.objectContaining({
+          source: 'fixture-dup-salvage-b.json',
+          message: expect.stringContaining('material-cycle analysis exceeded its work limit'),
+        }),
+      ]);
+      expect(built.registry.items.has('fixture_ds_item_0')).toBe(true);
+      expect(built.registry.recipes.has('fixture_ds_r_0')).toBe(false);
+    }
+
+    // A single salvage item with 262,142 identical rows retains only 2 entries and succeeds in either order.
+    const giantSingleSalvage = {
+      source: 'fixture-giant-dup-salvage.json',
+      data: {
+        items: [
+          {
+            id: 'fixture_giant_dup_item',
+            name: 'Giant Dup Salvage',
+            category: 'misc',
+            weight: 5,
+            size: [1, 1],
+            workInProgress: false,
+            salvageTimeGameMinutes: 1,
+            salvage: Array.from({ length: 262_142 }, () => ({ item: 'fixture_ds_mat', count: 1 })),
+          },
+        ],
+      },
+    };
+    const smallSalvage = {
+      source: 'fixture-small-salvage.json',
+      data: {
+        items: [
+          {
+            id: 'fixture_small_salvage_item',
+            name: 'Small Salvage',
+            category: 'misc',
+            weight: 5,
+            size: [1, 1],
+            workInProgress: false,
+            salvageTimeGameMinutes: 1,
+            salvage: [{ item: 'fixture_ds_mat', count: 1 }],
+          },
+        ],
+      },
+    };
+    for (const ordered of [
+      [baseSupport, rawInputs, smallSalvage, giantSingleSalvage],
+      [baseSupport, rawInputs, giantSingleSalvage, smallSalvage],
+    ]) {
+      const built = buildRegistry(ordered);
+      expect(built.issues).toEqual([]);
+      expect(built.registry.items.has('fixture_giant_dup_item')).toBe(true);
+      expect(built.registry.items.has('fixture_small_salvage_item')).toBe(true);
+    }
+  });
+
+  it('caches shared block-material yield arrays across craftable blocks during raw-limit diagnosis', () => {
+    const donorBlockMaterial = [...baseRegistry.blockMaterials.values()][0]!;
+    const donorSounds = [
+      ...new Set([donorBlockMaterial.blowSounds.noDamage, donorBlockMaterial.blowSounds.damage]),
+    ].map((id) => baseRegistry.sounds.get(id)!);
+    const sharedYieldLen = 2000;
+    const countYieldArrayIterations = <T>(fn: () => T): { result: T; yieldsOnTargetLen: number } => {
+      const original = Array.prototype[Symbol.iterator];
+      let yieldsOnTargetLen = 0;
+      Array.prototype[Symbol.iterator] = function () {
+        const inner = original.call(this);
+        if (this.length !== sharedYieldLen) {
+          return inner;
+        }
+        const next = inner.next.bind(inner);
+        inner.next = () => {
+          const step = next();
+          if (!step.done) {
+            yieldsOnTargetLen += 1;
+          }
+          return step;
+        };
+        return inner;
+      };
+      try {
+        const result = fn();
+        return { result, yieldsOnTargetLen };
+      } finally {
+        Array.prototype[Symbol.iterator] = original;
+      }
+    };
+
+    const dupMatSupport = {
+      source: 'fixture-shared-bm-support.json',
+      data: {
+        sounds: donorSounds,
+        items: [
+          {
+            id: 'fixture_sbm_mat',
+            name: 'SBM Mat',
+            category: 'material',
+            weight: 1,
+            size: [1, 1],
+            workInProgress: false,
+          },
+        ],
+        blockMaterials: [
+          {
+            ...donorBlockMaterial,
+            id: 'fixture_sbm_material',
+            breakable: false,
+            crumblesUnderLoad: false,
+            rubble: [],
+            flammability: undefined,
+            fallsTo: {
+              yields: Array.from({ length: sharedYieldLen }, () => ({ item: 'fixture_sbm_mat', count: 1 })),
+            },
+          },
+        ],
+      },
+    };
+    const manyBlocks = {
+      source: 'fixture-shared-bm-blocks.json',
+      data: {
+        blocks: Array.from({ length: 500 }, (_, i) => ({
+          id: `fixture_sbm_block_${i}`,
+          name: `SBM Block ${i}`,
+          color: '#7a5534',
+          solid: true,
+          opaque: true,
+          material: 'fixture_sbm_material',
+        })),
+        recipes: Array.from({ length: 500 }, (_, i) => ({
+          id: `fixture_sbm_place_${i}`,
+          category: 'materials',
+          tags: [],
+          searchTerms: [],
+          result: { block: `fixture_sbm_block_${i}`, count: 1 as const },
+          placementReviewOrder: 'spot-first',
+          timeGameMinutes: 1,
+          skills: { crafting: 0 },
+          qualities: {},
+          components: [[{ item: 'fixture_sbm_mat', count: sharedYieldLen }]],
+        })),
+      },
+    };
+    const overEntries = {
+      source: 'fixture-shared-bm-over.json',
+      data: {
+        items: [
+          {
+            id: 'fixture_sbm_over_out',
+            name: 'SBM Over Out',
+            category: 'material',
+            weight: 1,
+            size: [1, 1],
+            workInProgress: false,
+          },
+        ],
+        recipes: Array.from({ length: 265 }, (_, i) => ({
+          id: `fixture_sbm_over_r_${i}`,
+          category: 'materials',
+          tags: [],
+          searchTerms: [],
+          result: { item: 'fixture_sbm_over_out', count: 1 as const },
+          timeGameMinutes: 1,
+          skills: { crafting: 0 },
+          qualities: {},
+          components: [Array.from({ length: 1000 }, () => ({ item: 'fixture_sbm_mat', count: 1 }))],
+        })),
+      },
+    };
+
+    const dupRun = countYieldArrayIterations(() =>
+      buildRegistry([baseSupport, dupMatSupport, manyBlocks, overEntries]),
+    );
+    expect(dupRun.result.issues).toEqual([
+      expect.objectContaining({
+        source: 'fixture-shared-bm-over.json',
+        message: expect.stringContaining('material-cycle analysis exceeded its work limit'),
+      }),
+    ]);
+    expect(dupRun.result.registry.blocks.some((block) => block.id === 'fixture_sbm_block_499')).toBe(true);
+    // Uncached diagnosis across 500 blocks would iterate 500 × 2,000 = 1,000,000 rows; cached collapse stays O(1) per block.
+    expect(dupRun.yieldsOnTargetLen).toBeLessThan(20_000);
+
+    // Distinct 2,000-row material shared across 200 blocks trips the entry budget (400k+ entries) and diagnoses in O(1) per block.
+    const distinctMatSupport = {
+      source: 'fixture-distinct-bm-support.json',
+      data: {
+        sounds: donorSounds,
+        items: Array.from({ length: sharedYieldLen }, (_, i) => ({
+          id: `fixture_dbm_mat_${i}`,
+          name: `DBM ${i}`,
+          category: 'material' as const,
+          weight: 1,
+          size: [1, 1] as [number, number],
+          workInProgress: false,
+        })),
+        blockMaterials: [
+          {
+            ...donorBlockMaterial,
+            id: 'fixture_dbm_material',
+            breakable: false,
+            crumblesUnderLoad: false,
+            rubble: [],
+            flammability: undefined,
+            fallsTo: {
+              yields: Array.from({ length: sharedYieldLen }, (_, i) => ({ item: `fixture_dbm_mat_${i}`, count: 1 })),
+            },
+          },
+        ],
+      },
+    };
+    const distinctBlocks = {
+      source: 'fixture-distinct-bm-blocks.json',
+      data: {
+        blocks: Array.from({ length: 200 }, (_, i) => ({
+          id: `fixture_dbm_block_${i}`,
+          name: `DBM Block ${i}`,
+          color: '#7a5534',
+          solid: true,
+          opaque: true,
+          material: 'fixture_dbm_material',
+        })),
+        recipes: Array.from({ length: 200 }, (_, i) => ({
+          id: `fixture_dbm_place_${i}`,
+          category: 'materials',
+          tags: [],
+          searchTerms: [],
+          result: { block: `fixture_dbm_block_${i}`, count: 1 as const },
+          placementReviewOrder: 'spot-first',
+          timeGameMinutes: 1,
+          skills: { crafting: 0 },
+          qualities: {},
+          components: [[{ item: 'fixture_dbm_mat_0', count: 1 }]],
+        })),
+      },
+    };
+    const distinctRun = countYieldArrayIterations(() =>
+      buildRegistry([baseSupport, distinctMatSupport, distinctBlocks]),
+    );
+    expect(distinctRun.result.issues).toEqual([
+      expect.objectContaining({
+        source: 'fixture-distinct-bm-blocks.json',
+        message: expect.stringContaining('material-cycle analysis exceeded its work limit'),
+      }),
+    ]);
+    expect(distinctRun.yieldsOnTargetLen).toBeLessThan(20_000);
+  });
+
+  it('bounds fitted-slot expansion memory on oversized consumable chains during admission and direct queries', () => {
+    const chainLength = 4000;
+    const chainItems = Array.from({ length: chainLength }, (_, i) => ({
+      id: `fixture_chain_${i}`,
+      name: `Chain ${i}`,
+      category: 'misc' as const,
+      weight: 1,
+      size: [1, 1] as [number, number],
+      workInProgress: false,
+      ...(i + 1 < chainLength
+        ? {
+            consumableSlot: {
+              accepts: [`fixture_chain_${i + 1}`],
+              comesWith: `fixture_chain_${i + 1}`,
+              swapSimSeconds: 5,
+              drainPerGameHour: 1,
+            },
+          }
+        : {}),
+      ...(i > 0 ? { consumable: { capacity: 1 } } : {}),
+    }));
+    const chainMod = {
+      source: 'fixture-oversized-chain.json',
+      data: {
+        items: chainItems,
+        recipes: [
+          {
+            id: 'fixture_craft_chain_head',
+            category: 'materials',
+            tags: [],
+            searchTerms: [],
+            result: { item: 'fixture_chain_0', count: 1 as const },
+            timeGameMinutes: 1,
+            skills: { crafting: 0 },
+            qualities: {},
+            components: [[{ item: 'part_a', count: 1 }]],
+          },
+        ],
+      },
+    };
+
+    const countMapSets = <T>(fn: () => T): { result: T; mapSets: number } => {
+      const originalSet = Map.prototype.set;
+      let mapSets = 0;
+      Map.prototype.set = function (key, value) {
+        mapSets += 1;
+        return originalSet.call(this, key, value);
+      };
+      try {
+        const result = fn();
+        return { result, mapSets };
+      } finally {
+        Map.prototype.set = originalSet;
+      }
+    };
+
+    // Admission rejects the oversized chain without building N(N-1)/2 (~8M) transitive descendant maps.
+    const admitted = countMapSets(() => buildRegistry([baseSupport, chainMod]));
+    expect(admitted.result.issues).toContainEqual(
+      expect.objectContaining({
+        source: 'fixture-oversized-chain.json',
+        message: expect.stringContaining(`default fitted slot expansion exceeds ${MAX_DEFAULT_FITTED_NODES} items`),
+      }),
+    );
+    expect(admitted.result.registry.items.has('fixture_chain_0')).toBe(false);
+    expect(admitted.mapSets).toBeLessThan(chainLength * 80);
+
+    // Direct factory-count and scoped-index queries over an unvalidated 4,000-node chain also stay strictly O(V + E).
+    const unvalidated = overlayContent(cloneBaseRegistry(), [chainMod]);
+    const directCounts = new Map<string, bigint>();
+    const directRun = countMapSets(() => addFactoryCreatedItems(unvalidated, directCounts, 'fixture_chain_0', 1));
+    expect(directCounts.size).toBe(chainLength);
+    expect(directRun.mapSets).toBeLessThan(chainLength * 10);
+
+    const indexed = createFittedItemIndex(unvalidated);
+    const indexedRun = countMapSets(() => indexedFittedDistinctCount(indexed, 'fixture_chain_0'));
+    expect(indexedRun.result).toBe(chainLength - 1);
+    expect(indexedRun.mapSets).toBeLessThan(chainLength * 10);
+    expect(indexed.cachedEntries).toBe(0);
+  });
+
+  it('observes same-size registry overrides on default attachments after warming fitted item queries', () => {
+    const reg = cloneBaseRegistry();
+    const gun = [...reg.items.values()].find((item) => {
+      const model = item.model ? reg.models.get(item.model) : undefined;
+      return Boolean(item.firearm && model?.gun?.attachments?.length);
+    })!;
+    const gunModel = reg.models.get(gun.model!)!;
+    const defaultAttachment = gunModel.gun!.attachments![0]!;
+    const attachmentItem = [...reg.items.values()].find(
+      (item) => item.model && reg.models.get(item.model)?.gun?.attachment?.id === defaultAttachment.id,
+    )!;
+    const beforeCounts = new Map<string, bigint>();
+    addFactoryCreatedItems(reg, beforeCounts, gun.id, 1);
+    expect(reversibleFamilyIssues(reg)).toEqual([]);
+
+    const consumable = [...reg.items.values()].find((item) => item.consumable && !beforeCounts.has(item.id))!;
+    const itemsSizeBefore = reg.items.size;
+    const modelsSizeBefore = reg.models.size;
+    const itemsRefBefore = reg.items;
+    const modelsRefBefore = reg.models;
+
+    overlayContent(reg, [
+      {
+        source: 'fixture-same-size-attachment-override.json',
+        data: {
+          items: [
+            {
+              ...attachmentItem,
+              consumableSlot: {
+                accepts: [consumable.id],
+                comesWith: consumable.id,
+                swapSimSeconds: 5,
+                drainPerGameHour: 1,
+              },
+            },
+          ],
+        },
+      },
+    ]);
+
+    expect(reg.items).toBe(itemsRefBefore);
+    expect(reg.models).toBe(modelsRefBefore);
+    expect(reg.items.size).toBe(itemsSizeBefore);
+    expect(reg.models.size).toBe(modelsSizeBefore);
+
+    const created = new ItemFactory().create(reg, gun.id);
+    const fittedAttachment = created.slots?.[defaultAttachment.mountedAt];
+    expect(fittedAttachment?.type).toBe(attachmentItem.id);
+    expect(fittedAttachment?.slots?.consumable?.type).toBe(consumable.id);
+
+    const afterCounts = new Map<string, bigint>();
+    addFactoryCreatedItems(reg, afterCounts, gun.id, 1);
+    expect(afterCounts.get(consumable.id)).toBe(1n);
+    expect(defaultFittedEntries(reg, reg.items.get(attachmentItem.id)!)).toContainEqual({
+      slot: 'consumable',
+      item: consumable.id,
+    });
   });
 });

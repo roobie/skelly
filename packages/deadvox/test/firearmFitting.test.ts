@@ -558,21 +558,40 @@ describe('certified firearm fitting', () => {
       }).success,
     ).toBe(false);
 
-    expect(
-      safeParse(ModelSchema, {
-        ...gripModel,
-        gun: {
-          ...gripModel.gun!,
-          attachment: {
-            ...gripModel.gun!.attachment!,
-            properties: {
-              ...gripModel.gun!.attachment!.properties,
-              railSpanNotches: { minOffset: -unsafeNotch, maxOffset: 0 },
-            },
+    const unsafeSpanParse = safeParse(ModelSchema, {
+      ...gripModel,
+      gun: {
+        ...gripModel.gun!,
+        attachment: {
+          ...gripModel.gun!.attachment!,
+          properties: {
+            ...gripModel.gun!.attachment!.properties,
+            railSpanNotches: { minOffset: -unsafeNotch, maxOffset: 0 },
           },
         },
-      }).success,
-    ).toBe(false);
+      },
+    });
+    expect(unsafeSpanParse.success).toBe(false);
+
+    const overflowSpanParse = safeParse(ModelSchema, {
+      ...gripModel,
+      gun: {
+        ...gripModel.gun!,
+        attachment: {
+          ...gripModel.gun!.attachment!,
+          properties: {
+            ...gripModel.gun!.attachment!.properties,
+            railSpanNotches: { minOffset: -Number.MAX_SAFE_INTEGER, maxOffset: 10 },
+          },
+        },
+      },
+    });
+    expect(overflowSpanParse.success).toBe(false);
+    if (!overflowSpanParse.success) {
+      expect(overflowSpanParse.issues.map((issue) => issue.message)).toContain(
+        'notch offset span must be a safe whole number',
+      );
+    }
 
     // Runtime rail fitting rejects unsafe endpoints and huge spans in O(1) without looping, while admitting valid MAX_SAFE_INTEGER notches.
     const maxSafeModel = {
