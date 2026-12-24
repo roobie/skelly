@@ -127,9 +127,8 @@ const beside = ({ tankFuel, canFuel = tankFuel, inTank = 0, removable, ...setup 
     vehicleFillers(content, inventory.vehicles.get(vehicleId)!, runtime.session.vehicleParts.partsOf(vehicleId));
   const cap = caps().find(({ tankId }) => tankId === fittingId);
   // The fitting and port alone, so a case can still press where a cap was.
-  const port = Object.entries(
-    inventory.vehicles.get(vehicleId)!.fittings.find(({ id }) => id === ownerId)!.fillers!,
-  ).find(([, filled]) => filled === fittingId)![0];
+  const { fillers } = inventory.vehicles.get(vehicleId)!.fittings.find(({ id }) => id === ownerId)!;
+  const [port] = Object.entries(fillers!).find(([, filled]) => filled === fittingId)!;
   if (cap) {
     const { min, max } = fillerBounds(cap);
     runtime.player.body.pos = [(min[0] + max[0]) / 2 / s, runtime.player.body.pos[1], (min[2] + max[2]) / 2 / s];
@@ -226,8 +225,7 @@ describe('aiming at a filler cap', () => {
             maxDistanceMetres: 3,
           }),
       });
-    const at = (point: Readonly<Point>, metres: number) =>
-      point.map((value, i) => value + out[i]! * metres) as Vec3;
+    const at = (point: Readonly<Point>, metres: number) => point.map((value, i) => value + out[i]! * metres) as Vec3;
     const towards = out.map((value) => -value) as Vec3;
     expect(aim(at(face, 0.3), towards)).toMatchObject({ kind: 'vehicle', vehicleId, filler: { tankId: fittingId } });
     // Off the cap by its own height, and from the far side of the build.

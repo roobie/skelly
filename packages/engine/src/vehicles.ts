@@ -26,6 +26,7 @@ export {
   REVERSE_GEAR,
 } from './core/vehicleDriveline.ts';
 export { envelopesOf, type VehicleEnvelope } from './core/vehicleEnvelopes.ts';
+export { fillerBounds, vehicleFillers } from './core/vehicleFillers.ts';
 export { axlesOf, wheelbaseOf } from './core/vehicleFrame.ts';
 export {
   buildDrive,
@@ -52,7 +53,6 @@ export type {
   Velocity,
 } from './core/vehicleMotionPort.ts';
 export { VehicleOccupancy } from './core/vehicleOccupancy.ts';
-export { fillerBounds, vehicleFillers } from './core/vehicleFillers.ts';
 export { fittedOpening } from './core/vehicleOpening.ts';
 export { VehicleParts } from './core/vehicleParts.ts';
 export {

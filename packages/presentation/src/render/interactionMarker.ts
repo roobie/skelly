@@ -85,21 +85,33 @@ export const markInteractionTarget = (
     furniture.markBounds(`body:${id}`, [x * s, (y + body.height / 2) * s, z * s], [width, body.height * s, width]);
     return;
   }
-  if (target?.kind === 'vehicle' && target.filler) {
-    const cap = services.vehicleFiller?.(target.vehicleId, target.fittingId, target.filler.port);
-    if (cap) {
-      markBoxes(furniture, `filler:${target.vehicleId}:${target.fittingId}:${target.filler.port}`, [cap], 1);
-      return;
-    }
-  }
-  const boxes =
-    target?.kind === 'vehicle' ? services.vehiclePart?.(target.vehicleId, target.fittingId, target.slot) : undefined;
-  if (target?.kind === 'vehicle' && boxes?.length) {
-    const kit = target.slot === undefined ? '' : `:${target.slot}`;
-    markBoxes(furniture, `vehicle:${target.vehicleId}:${target.fittingId}${kit}`, boxes, 1);
+  if (target?.kind === 'vehicle' && markVehicleTarget(target, services)) {
     return;
   }
   furniture.mark(undefined);
+};
+
+/** Marks the aimed cap, else the aimed part; answers whether either had boxes. */
+const markVehicleTarget = (
+  { vehicleId, fittingId, slot, filler }: Extract<InteractionTarget, { kind: 'vehicle' }>,
+  {
+    furniture,
+    vehiclePart,
+    vehicleFiller,
+  }: Pick<Parameters<typeof markInteractionTarget>[2], 'furniture' | 'vehiclePart' | 'vehicleFiller'>,
+): boolean => {
+  const cap = filler && vehicleFiller?.(vehicleId, fittingId, filler.port);
+  if (cap) {
+    markBoxes(furniture, `filler:${vehicleId}:${fittingId}:${filler.port}`, [cap], 1);
+    return true;
+  }
+  const boxes = vehiclePart?.(vehicleId, fittingId, slot);
+  if (!boxes?.length) {
+    return false;
+  }
+  const kit = slot === undefined ? '' : `:${slot}`;
+  markBoxes(furniture, `vehicle:${vehicleId}:${fittingId}${kit}`, boxes, 1);
+  return true;
 };
 
 const bodyTarget = (

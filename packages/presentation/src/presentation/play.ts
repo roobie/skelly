@@ -3695,10 +3695,8 @@ const startPlayWith = (
         return downedBodyHint(target.id);
       case 'vehicle':
         return (
-          pourHint(
-            { inventory, text: screenText.interaction, keys: inputBindings, pours: session.pours },
-            target,
-            () => vehiclePartHint(key, target),
+          pourHint({ inventory, text: screenText.interaction, keys: inputBindings, pours: session.pours }, target, () =>
+            vehiclePartHint(key, target),
           ) ?? vehiclePartHint(key, target)
         );
       case 'cell': {

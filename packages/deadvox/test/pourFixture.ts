@@ -50,8 +50,8 @@ export const parkAtFiller = ({ session }: ReturnType<typeof fixture>) => {
       return own && accepts !== 'any' && accepts?.includes('diesel') ? [[build.id, id] as const] : [];
     }),
   )[0]!;
-  const park = (origin: Vec3, facing: 'n' | 'e' | 's' | 'w', key: string) => {
-    const vehicleId = inventory.registerVehicle({ blueprint, placementKey: key, origin, facing }, []);
+  const park = (origin: Vec3, heading: 'n' | 'e' | 's' | 'w', key: string) => {
+    const vehicleId = inventory.registerVehicle({ blueprint, placementKey: key, origin, facing: heading }, []);
     const parts = session.vehicleParts.partsOf(vehicleId);
     const cap = vehicleFillers(registry, inventory.vehicles.get(vehicleId)!, parts).find((c) => c.tankId === tankId)!;
     const { min, max } = fillerBounds(cap);
@@ -61,16 +61,16 @@ export const parkAtFiller = ({ session }: ReturnType<typeof fixture>) => {
     return { vehicleId, middle, proud: middle[2] - (Math.min(...zs) + Math.max(...zs)) / 2 };
   };
   // Tried far off, so none stands where the one that is kept goes.
-  const tried = (['n', 'e', 's', 'w'] as const).map((facing, i) => {
+  const tried = (['n', 'e', 's', 'w'] as const).map((compass, i) => {
     const origin: Vec3 = [1000 + 100 * i, 1, 1000];
-    const { middle, proud } = park(origin, facing, `fixture.try.${facing}`);
-    return { facing, proud, offset: middle.map((value, axis) => value - origin[axis]!) as Vec3 };
+    const { middle, proud } = park(origin, compass, `fixture.try.${compass}`);
+    return { compass, proud, offset: middle.map((value, axis) => value - origin[axis]!) as Vec3 };
   });
-  const { facing, offset } = tried.reduce((best, next) => (next.proud > best.proud ? next : best));
+  const { compass: toward, offset } = tried.reduce((best, next) => (next.proud > best.proud ? next : best));
   const [x, , z] = session.reach().feet;
   const { vehicleId, middle } = park(
     [Math.round(x - offset[0]), 1, Math.round(z - 2 - offset[2])],
-    facing,
+    toward,
     'fixture.fill',
   );
   const tank = () => inventory.vehicles.get(vehicleId)!.fittings.find(({ id }) => id === tankId)!.item;

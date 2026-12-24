@@ -333,7 +333,7 @@ export const pourRefusal = (view: ReachSnapshot, sourceUid: number, receiverUid:
   const source = inv.itemByUid(sourceUid);
   const receiver = inv.itemByUid(receiverUid);
   // A fitted tank stays where it is, so drawing from one is worked by the vessel that receives. It is filled only at
-  // its cap (`game/pourJobs.ts`), so between two vessels it never receives.
+  // its cap (`src/game/pourJobs.ts`), so between two vessels it never receives.
   const fromFitted = source && inv.locate(source)?.kind === 'vehicle';
   const held = fromFitted ? receiver : source;
   const intoFitted = receiver && inv.locate(receiver)?.kind === 'vehicle';

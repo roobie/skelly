@@ -1504,7 +1504,7 @@ describe('command router cables', () => {
     },
   );
 
-  it("replays a held pour at a vehicle's filler cap to the same contents", async () => {
+  it("replays a held pour at a vehicle's filler cap to the same contents", () => {
     const setup = pourFixture();
     const side = offSide(setup.session.character);
     setup.holdCan(DIESEL_CAN, side);

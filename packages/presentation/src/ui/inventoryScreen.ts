@@ -609,6 +609,16 @@ const recoveryTemplate = (
   </div>`;
   })}</div>`;
 
+/** A fitted tank's line takes no dropped can: it is filled at its cap. */
+const reservoirTemplate = ({ reservoir, fitted }: DetailsViewModel, item: Item): TemplateResult | typeof nothing => {
+  if (!reservoir) {
+    return nothing;
+  }
+  return fitted
+    ? html`<div class="inv-line">${reservoir}</div>`
+    : html`<div class="inv-line inv-service-target" data-target=${`reservoir:${item.uid}`}>${reservoir}</div>`;
+};
+
 const detailsTemplate = (
   vm: DetailsViewModel,
   {
@@ -638,13 +648,7 @@ const detailsTemplate = (
       <div class="inv-kicker">${text.inspect}</div>
       ${vm.lines.map((line) => html`<div class="inv-line">${line}</div>`)}
       ${vm.consumable ? consumableSlotTemplate(vm.consumable, text) : nothing}
-      ${
-        vm.reservoir
-          ? vm.fitted
-            ? html`<div class="inv-line">${vm.reservoir}</div>`
-            : html`<div class="inv-line inv-service-target" data-target=${`reservoir:${item.uid}`}>${vm.reservoir}</div>`
-          : nothing
-      }
+      ${reservoirTemplate(vm, item)}
       ${vm.pour ? html`<button class="inv-pour" ?disabled=${vm.pour.reason !== undefined || vm.pour.receiverUid === undefined} title=${vm.pour.reason ?? ''} @click=${() => attachmentAction({ kind: 'liquid.pour', sourceUid: item.uid, receiverUid: vm.pour!.receiverUid! })}>${vm.pour.label}</button>` : nothing}
       ${vm.recovery ? recoveryTemplate(vm.recovery, changeRecovery, text) : nothing}
       ${

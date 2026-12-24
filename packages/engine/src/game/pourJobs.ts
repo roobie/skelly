@@ -76,7 +76,10 @@ const beforeOf = ({ beforeSimSeconds }: JobParams): number => {
 const roomOf = ({ capacityMicrolitres, contents }: LiquidEnd): number =>
   capacityMicrolitres - (contents.kind === 'empty' ? 0 : contents.volumeMicrolitres);
 
-type Refused = { readonly ok: false; readonly refusal: string };
+interface Refused {
+  readonly ok: false;
+  readonly refusal: string;
+}
 type FillerPlan = Extract<LiquidTransferPlan, { ok: true }> | Refused;
 
 const refused = (refusal: string): Refused => ({ ok: false, refusal });
@@ -133,8 +136,7 @@ export const createPourJobs = ({ inventory, power, reach, now, bodyRefusal, hand
     }
     const tank = () => power.tank(entity)!;
     return {
-      barred: () =>
-        inventory.canReachEntity(entity) ? entities.useRefusal(entity) : coreMessage(registry, 'tooFar'),
+      barred: () => (inventory.canReachEntity(entity) ? entities.useRefusal(entity) : coreMessage(registry, 'tooFar')),
       plan: (item, limit) => inventory.planPourOut(item.uid, tank(), limit),
       commit: (item, limit) => {
         const plan = inventory.pourOut(item.uid, tank(), limit);
@@ -170,13 +172,14 @@ export const createPourJobs = ({ inventory, power, reach, now, bodyRefusal, hand
           return coreMessage(registry, 'noTank');
         }
         if (inventory.canReachFiller(vehicleId, tank.id)) {
-          return undefined;
+          return;
         }
         return coreMessage(registry, shutAway(vehicle, fittingId) ? 'shutAway' : 'tooFar');
       },
       plan,
       commit: (item, limit) => {
-        inventory.transferLiquid(item.uid, tank!.item.uid, limit);      },
+        inventory.transferLiquid(item.uid, tank!.item.uid, limit);
+      },
       brimmed: () => false,
     };
   };
