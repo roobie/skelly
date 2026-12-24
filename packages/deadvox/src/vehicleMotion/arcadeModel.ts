@@ -152,15 +152,9 @@ const frameOf = (body: ContactContext['body']): Frame => {
  * refuses to drive off a ledge that falls more than `dropLimitMetres` below the wheels: it cuts the throttle and brakes
  * so it stops short. It does not stop a car pushed or slid over an edge sideways.
  */
-export const createArcadeModel = ({
-  api,
-  world,
-  body,
-  car,
-  gravity,
-  powertrain,
-  groundKnownAt,
-}: ContactContext): ContactModel => {
+export const createArcadeModel = (context: ContactContext): ContactModel => {
+  // The powertrain is read from the context each time: the port makes a model before it has one to hand over.
+  const { api, world, body, car, gravity, groundKnownAt } = context;
   const { Ray } = api;
   const { massKg } = car;
   const resistance = resistanceOf(car, gravity);
@@ -168,7 +162,9 @@ export const createArcadeModel = ({
   const level = standsOnWheels(car);
   const idle = idleFor(car);
   let reading: DriveReading | undefined;
-  const astern = (): boolean => powertrain?.astern ?? false;
+  /** Whether a wheel's ground on the last step pushed the car more up than sideways. */
+  let bearing = false;
+  const astern = (): boolean => context.powertrain?.astern ?? false;
   const wheels = car.wheels.map(({ axle, rollingRadiusMetres, steered }) => ({
     axle: new Vector3(...axle),
     radius: rollingRadiusMetres,
@@ -256,6 +252,7 @@ export const createArcadeModel = ({
   const holdUp = (frame: Frame): { normal: Vector3; touching: number } => {
     const normalSum = new Vector3();
     let touching = 0;
+    bearing = false;
     wheels.forEach(({ axle, radius }, index) => {
       const point = axle.clone().applyQuaternion(frame.q).add(frame.position);
       const ground = springGround(frame, point, radius + ARCADE_TUNING.travelMetres);
@@ -273,6 +270,8 @@ export const createArcadeModel = ({
       const rising = vectorOf(body.velocityAtPoint(point)).dot(push);
       const force = Math.max(0, stiffness[index]! * (rest - height) - damping[index]! * rising);
       body.addForceAtPoint(push.clone().multiplyScalar(force), point, false);
+      const { x, y, z } = ground.normal;
+      bearing ||= force > 0 && y > Math.sqrt(x * x + z * z);
       pressings[index] = force;
       offsets[index] = Math.max(-ARCADE_TUNING.travelMetres, radius - ground.lengthMetres);
       normalSum.add(ground.normal);
@@ -303,7 +302,7 @@ export const createArcadeModel = ({
       const blocked = pull * along >= 0 && (pull > 0 ? edge.forward : edge.behind);
       return (blocked ? 0 : clamp(pull, -ARCADE_TUNING.tractionAccel, ARCADE_TUNING.tractionAccel)) * STEP_SECONDS;
     };
-    reading = powertrain?.step(demand, {
+    reading = context.powertrain?.step(demand, {
       speeds: speedsAt(along),
       weights,
       answer: (torques) => speedsAt(along + pushed(torques) + resisting),
@@ -346,7 +345,7 @@ export const createArcadeModel = ({
     const bicycleYaw = steers ? (along * tanOf(-input.steer * MAX_STEER_RADIANS)) / wheelbase : 0;
     const yawCurve = clamp(bicycleYaw * falloff * yawGain, -ARCADE_TUNING.yawMax, ARCADE_TUNING.yawMax);
     // Tracks run against each other turn the build whichever way it rolls, and where it stands, on the engine's drive.
-    const trackTurn = powertrain?.stopped ? 0 : tracksAsBody(input, astern()).turn;
+    const trackTurn = context.powertrain?.stopped ? 0 : tracksAsBody(input, astern()).turn;
     const yaw = byTracks ? -trackTurn * ARCADE_TUNING.trackYawMax : yawCurve;
     return normal.clone().multiplyScalar(yaw).add(leaning(frame, normal));
   };
@@ -373,9 +372,11 @@ export const createArcadeModel = ({
     return velocity.clone().addScaledVector(frame.forward, deltaAlong).addScaledVector(frame.left, deltaAcross);
   };
 
+  const rollingSpeeds = (): number[] => speedsAt(vectorOf(body.linvel()).dot(frameOf(body).forward));
+
   return {
     step(input: DriveInput) {
-      passCommands(powertrain, input, () => speedsAt(vectorOf(body.linvel()).dot(frameOf(body).forward)));
+      passCommands(context.powertrain, input, rollingSpeeds);
       if (!idle(input)) {
         body.wakeUp();
       }
@@ -416,7 +417,9 @@ export const createArcadeModel = ({
         spins[index] = spins[index]! + ((along - yawRate * wheel.axle.x) / wheel.radius) * STEP_SECONDS;
       });
     },
-    driveReading: () => readingNow(powertrain, reading),
+    wheelSpeeds: rollingSpeeds,
+    bearing: () => bearing,
+    driveReading: () => readingNow(context.powertrain, reading),
     state(): ArcadeState {
       return {
         model: 'arcade',
