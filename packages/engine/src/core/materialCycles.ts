@@ -123,15 +123,26 @@ const toStructuredOp = (origin: MaterialOperation): StructuredOp => {
   return { balance, groups, origin };
 };
 
-const positiveBalanceStocks = (balance: ReadonlyMap<string, bigint>): Set<string> => {
-  const positive = new Set<string>();
-  for (const [id, n] of balance) {
-    if (n > 0n) {
-      positive.add(id);
-    }
-  }
-  return positive;
-};
+interface GroupChoiceRef {
+  readonly opIndex: number;
+  readonly groupIndex: number;
+  readonly choiceIndex: number;
+}
+
+interface StructuredPruneState {
+  readonly ops: StructuredOp[];
+  readonly producers: Map<string, number>;
+  readonly negWatchers: Map<string, number[]>;
+  readonly groupWatchers: Map<string, GroupChoiceRef[]>;
+  readonly alive: Uint8Array;
+  readonly groupLiveCount: Int32Array;
+  readonly groupAliveCount: Int32Array[];
+  readonly groupChoiceDead: Uint8Array[];
+  readonly groupChoiceOffset: Int32Array[];
+  readonly groupInlined: Uint8Array[];
+  readonly deadStocks: string[];
+  readonly singletons: { readonly opIndex: number; readonly groupIndex: number }[];
+}
 
 const addWatcher = (watchers: Map<string, number[]>, stock: string, opIndex: number): void => {
   const list = watchers.get(stock);
@@ -142,138 +153,271 @@ const addWatcher = (watchers: Map<string, number[]>, stock: string, opIndex: num
   }
 };
 
-const structuredDeps = (op: StructuredOp): Set<string> => {
-  const deps = new Set<string>();
-  for (const [stock, n] of op.balance) {
-    if (n < 0n) {
-      deps.add(stock);
-    }
+const addGroupWatcher = (groupWatchers: Map<string, GroupChoiceRef[]>, stock: string, ref: GroupChoiceRef): void => {
+  const list = groupWatchers.get(stock);
+  if (list) {
+    list.push(ref);
+  } else {
+    groupWatchers.set(stock, [ref]);
   }
-  for (const group of op.groups) {
-    for (const { item } of group) {
-      deps.add(item);
-    }
-  }
-  return deps;
 };
 
-const indexStructuredDependencies = (
-  ops: readonly StructuredOp[],
-): {
-  producers: Map<string, number>;
-  opPositive: Set<string>[];
-  watchers: Map<string, number[]>;
-} => {
-  const producers = new Map<string, number>();
-  const opPositive: Set<string>[] = [];
-  const watchers = new Map<string, number[]>();
-  for (let i = 0; i < ops.length; i += 1) {
-    const op = ops[i]!;
-    const pos = positiveBalanceStocks(op.balance);
-    opPositive.push(pos);
-    for (const stock of pos) {
-      producers.set(stock, (producers.get(stock) ?? 0) + 1);
+const indexOpGroupsForPrune = (
+  opIndex: number,
+  groups: readonly MaterialChoice[][],
+  groupWatchers: Map<string, GroupChoiceRef[]>,
+): { readonly aliveCounts: Int32Array; readonly choiceDead: Uint8Array; readonly choiceOffset: Int32Array } => {
+  const aliveCounts = new Int32Array(groups.length);
+  const choiceOffset = new Int32Array(groups.length);
+  let totalChoices = 0;
+  for (let g = 0; g < groups.length; g += 1) {
+    const group = groups[g]!;
+    aliveCounts[g] = group.length;
+    choiceOffset[g] = totalChoices;
+    for (let c = 0; c < group.length; c += 1) {
+      addGroupWatcher(groupWatchers, group[c]!.item, { opIndex, groupIndex: g, choiceIndex: c });
     }
-    for (const stock of structuredDeps(op)) {
-      addWatcher(watchers, stock, i);
-    }
+    totalChoices += group.length;
   }
-  return { producers, opPositive, watchers };
+  return { aliveCounts, choiceDead: new Uint8Array(totalChoices), choiceOffset };
 };
 
-const dropLostProducers = (
-  lost: Iterable<string>,
-  state: {
-    producers: Map<string, number>;
-    watchers: ReadonlyMap<string, number[]>;
-    alive: Uint8Array;
-    queued: Uint8Array;
-    queue: number[];
-  },
+const indexOpBalanceForPrune = (
+  opIndex: number,
+  balance: ReadonlyMap<string, bigint>,
+  producers: Map<string, number>,
+  negWatchers: Map<string, number[]>,
 ): void => {
-  for (const stock of lost) {
-    const next = (state.producers.get(stock) ?? 0) - 1;
-    if (next > 0) {
-      state.producers.set(stock, next);
-      continue;
+  for (const [stock, n] of balance) {
+    if (n > 0n) {
+      producers.set(stock, (producers.get(stock) ?? 0) + 1);
+    } else if (n < 0n) {
+      addWatcher(negWatchers, stock, opIndex);
     }
-    state.producers.delete(stock);
-    for (const watcher of state.watchers.get(stock) ?? []) {
-      if (state.alive[watcher] && !state.queued[watcher]) {
-        state.queued[watcher] = 1;
-        state.queue.push(watcher);
+  }
+};
+
+const collectInitialDeadStocks = (
+  producers: ReadonlyMap<string, number>,
+  negWatchers: ReadonlyMap<string, number[]>,
+  groupWatchers: ReadonlyMap<string, GroupChoiceRef[]>,
+): string[] => {
+  const deadStocks: string[] = [];
+  const seenDead = new Set<string>();
+  for (const keys of [negWatchers.keys(), groupWatchers.keys()]) {
+    for (const stock of keys) {
+      if (!(producers.has(stock) || seenDead.has(stock))) {
+        seenDead.add(stock);
+        deadStocks.push(stock);
       }
     }
   }
+  return deadStocks;
 };
 
-const pruneStructuredOp = (
-  op: StructuredOp,
-  produced: { has: (id: string) => boolean },
-): { keep: boolean; changed: boolean } => {
-  const nextGroups: MaterialChoice[][] = [];
-  let changed = false;
-  for (const group of op.groups) {
-    const alive = group.filter(({ item }) => produced.has(item) || (op.balance.get(item) ?? 0n) > 0n);
-    if (alive.length === 0) {
-      return { keep: false, changed: true };
+const buildStructuredPruneState = (ops: StructuredOp[]): StructuredPruneState => {
+  const producers = new Map<string, number>();
+  const negWatchers = new Map<string, number[]>();
+  const groupWatchers = new Map<string, GroupChoiceRef[]>();
+  const alive = new Uint8Array(ops.length).fill(1);
+  const groupLiveCount = new Int32Array(ops.length);
+  const groupAliveCount: Int32Array[] = [];
+  const groupChoiceDead: Uint8Array[] = [];
+  const groupChoiceOffset: Int32Array[] = [];
+  const groupInlined: Uint8Array[] = [];
+  for (let i = 0; i < ops.length; i += 1) {
+    const op = ops[i]!;
+    indexOpBalanceForPrune(i, op.balance, producers, negWatchers);
+    groupLiveCount[i] = op.groups.length;
+    const indexed = indexOpGroupsForPrune(i, op.groups, groupWatchers);
+    groupAliveCount.push(indexed.aliveCounts);
+    groupChoiceDead.push(indexed.choiceDead);
+    groupChoiceOffset.push(indexed.choiceOffset);
+    groupInlined.push(new Uint8Array(op.groups.length));
+  }
+  const deadStocks = collectInitialDeadStocks(producers, negWatchers, groupWatchers);
+  return {
+    ops,
+    producers,
+    negWatchers,
+    groupWatchers,
+    alive,
+    groupLiveCount,
+    groupAliveCount,
+    groupChoiceDead,
+    groupChoiceOffset,
+    groupInlined,
+    deadStocks,
+    singletons: [],
+  };
+};
+
+const decrementStructuredProducer = (state: StructuredPruneState, stock: string): void => {
+  const next = (state.producers.get(stock) ?? 0) - 1;
+  if (next > 0) {
+    state.producers.set(stock, next);
+    return;
+  }
+  state.producers.delete(stock);
+  state.deadStocks.push(stock);
+};
+
+const killStructuredOp = (state: StructuredPruneState, opIndex: number): void => {
+  if (!state.alive[opIndex]) {
+    return;
+  }
+  state.alive[opIndex] = 0;
+  for (const [stock, qty] of state.ops[opIndex]!.balance) {
+    if (qty > 0n) {
+      decrementStructuredProducer(state, stock);
     }
-    if (alive.length === 1) {
-      const only = alive[0]!;
-      addBalance(op.balance, only.item, -BigInt(only.count));
-      changed = true;
+  }
+};
+
+const markStructuredGroupChoiceDead = (state: StructuredPruneState, ref: GroupChoiceRef): void => {
+  const { opIndex, groupIndex, choiceIndex } = ref;
+  if (!state.alive[opIndex] || state.groupInlined[opIndex]![groupIndex]) {
+    return;
+  }
+  const deadSlot = state.groupChoiceOffset[opIndex]![groupIndex]! + choiceIndex;
+  const deadFlags = state.groupChoiceDead[opIndex]!;
+  if (deadFlags[deadSlot]) {
+    return;
+  }
+  deadFlags[deadSlot] = 1;
+  const rem = state.groupAliveCount[opIndex]![groupIndex]! - 1;
+  state.groupAliveCount[opIndex]![groupIndex] = rem;
+  if (rem === 0) {
+    killStructuredOp(state, opIndex);
+  } else if (rem === 1) {
+    state.singletons.push({ opIndex, groupIndex });
+  }
+};
+
+const processDeadStructuredStock = (state: StructuredPruneState, stock: string): void => {
+  const negs = state.negWatchers.get(stock);
+  if (negs) {
+    state.negWatchers.delete(stock);
+    for (const opIndex of negs) {
+      if (state.alive[opIndex] && (state.ops[opIndex]!.balance.get(stock) ?? 0n) < 0n) {
+        killStructuredOp(state, opIndex);
+      }
+    }
+  }
+  const refs = state.groupWatchers.get(stock);
+  if (!refs) {
+    return;
+  }
+  state.groupWatchers.delete(stock);
+  for (const ref of refs) {
+    markStructuredGroupChoiceDead(state, ref);
+  }
+};
+
+const findSoleSurvivingChoice = (
+  state: StructuredPruneState,
+  opIndex: number,
+  groupIndex: number,
+): MaterialChoice | undefined => {
+  const group = state.ops[opIndex]!.groups[groupIndex]!;
+  const base = state.groupChoiceOffset[opIndex]![groupIndex]!;
+  const deadFlags = state.groupChoiceDead[opIndex]!;
+  for (let c = 0; c < group.length; c += 1) {
+    if (!deadFlags[base + c]) {
+      return group[c]!;
+    }
+  }
+  return undefined;
+};
+
+const inlineSingletonGroup = (state: StructuredPruneState, opIndex: number, groupIndex: number): void => {
+  if (!state.alive[opIndex] || state.groupInlined[opIndex]![groupIndex]) {
+    return;
+  }
+  if (state.groupAliveCount[opIndex]![groupIndex]! <= 0) {
+    killStructuredOp(state, opIndex);
+    return;
+  }
+  state.groupInlined[opIndex]![groupIndex] = 1;
+  state.groupLiveCount[opIndex] = state.groupLiveCount[opIndex]! - 1;
+  const only = findSoleSurvivingChoice(state, opIndex, groupIndex);
+  if (!only) {
+    killStructuredOp(state, opIndex);
+    return;
+  }
+  const op = state.ops[opIndex]!;
+  const wasPositive = (op.balance.get(only.item) ?? 0n) > 0n;
+  addBalance(op.balance, only.item, -BigInt(only.count));
+  const nextVal = op.balance.get(only.item) ?? 0n;
+  if (wasPositive && nextVal <= 0n) {
+    decrementStructuredProducer(state, only.item);
+  }
+  if (nextVal < 0n) {
+    if (!state.producers.has(only.item)) {
+      killStructuredOp(state, opIndex);
+      return;
+    }
+    addWatcher(state.negWatchers, only.item, opIndex);
+  }
+  if (op.balance.size === 0 && state.groupLiveCount[opIndex] === 0) {
+    killStructuredOp(state, opIndex);
+  }
+};
+
+const compactSurvivingGroups = (state: StructuredPruneState, opIndex: number): MaterialChoice[][] => {
+  const op = state.ops[opIndex]!;
+  const inlined = state.groupInlined[opIndex]!;
+  const deadFlags = state.groupChoiceDead[opIndex]!;
+  const offsets = state.groupChoiceOffset[opIndex]!;
+  const nextGroups: MaterialChoice[][] = [];
+  for (let g = 0; g < op.groups.length; g += 1) {
+    if (inlined[g]) {
       continue;
     }
-    changed = changed || alive.length !== group.length;
-    nextGroups.push(alive);
+    const group = op.groups[g]!;
+    const base = offsets[g]!;
+    const surviving: MaterialChoice[] = [];
+    for (let c = 0; c < group.length; c += 1) {
+      if (!deadFlags[base + c]) {
+        surviving.push(group[c]!);
+      }
+    }
+    nextGroups.push(surviving);
   }
-  if (op.balance.size === 0 && nextGroups.length === 0) {
-    return { keep: false, changed: true };
-  }
-  if ([...op.balance].some(([id, n]) => n < 0n && !produced.has(id))) {
-    return { keep: false, changed: true };
-  }
-  op.groups = nextGroups;
-  return { keep: true, changed };
+  return nextGroups;
 };
 
 /**
  * Inlines singleton component groups and removes operations and alternatives that require a stock
- * no surviving operation can produce, using a producer-count worklist in O(V + E) time.
+ * no surviving operation can produce, tracking live alternatives incrementally in O(V + E) time.
  */
 const pruneStructured = (all: readonly MaterialOperation[]): StructuredOp[] => {
   const ops = all.map(toStructuredOp);
-  const { producers, opPositive, watchers } = indexStructuredDependencies(ops);
-  const alive = new Uint8Array(ops.length).fill(1);
-  const queued = new Uint8Array(ops.length).fill(1);
-  const queue = Array.from({ length: ops.length }, (_, i) => i);
-  const workState = { producers, watchers, alive, queued, queue };
-  while (queue.length > 0) {
-    const index = queue.pop()!;
-    queued[index] = 0;
-    if (!alive[index]) {
-      continue;
-    }
-    const op = ops[index]!;
-    const step = pruneStructuredOp(op, producers);
-    const prevPos = opPositive[index]!;
-    if (!step.keep) {
-      alive[index] = 0;
-      opPositive[index] = new Set();
-      dropLostProducers(prevPos, workState);
-      continue;
-    }
-    if (!step.changed) {
-      continue;
-    }
-    const nextPos = positiveBalanceStocks(op.balance);
-    const lost = [...prevPos].filter((stock) => !nextPos.has(stock));
-    opPositive[index] = nextPos;
-    if (lost.length > 0) {
-      dropLostProducers(lost, workState);
+  const state = buildStructuredPruneState(ops);
+  for (let i = 0; i < ops.length; i += 1) {
+    if (ops[i]!.balance.size === 0 && state.groupLiveCount[i] === 0) {
+      killStructuredOp(state, i);
     }
   }
-  return ops.filter((_, i) => alive[i] === 1);
+  while (state.deadStocks.length > 0 || state.singletons.length > 0) {
+    while (state.deadStocks.length > 0) {
+      processDeadStructuredStock(state, state.deadStocks.pop()!);
+    }
+    if (state.singletons.length > 0) {
+      const { opIndex, groupIndex } = state.singletons.pop()!;
+      inlineSingletonGroup(state, opIndex, groupIndex);
+    }
+  }
+  const kept: StructuredOp[] = [];
+  for (let i = 0; i < ops.length; i += 1) {
+    if (!state.alive[i]) {
+      continue;
+    }
+    const op = ops[i]!;
+    op.groups = compactSurvivingGroups(state, i);
+    kept.push(op);
+  }
+  return kept;
 };
 
 interface LinearizeState {

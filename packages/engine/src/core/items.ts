@@ -1221,45 +1221,88 @@ interface DecomposedComesWithChain {
   readonly sharedComesWith?: string | undefined;
 }
 
-const isSharedComesWithHub = (index: FittedItemIndex, id: string): boolean =>
-  (index.comesWithRefCount.get(id) ?? 0) >= 2 || index.comesWithFitted.has(id);
+interface DecomposeComesWithSpec {
+  readonly itemId: string;
+  readonly startComesWith: string;
+  readonly initialModels: readonly ModelDef[];
+  readonly allowCollapse?: boolean | undefined;
+}
+
+const isCachedComesWithHub = (index: FittedItemIndex, id: string): boolean =>
+  index.comesWithFitted.has(id) || index.comesWithDistinctCount.has(id) || index.comesWithInvalid.has(id);
+
+const isDeepSharedComesWithHub = (index: FittedItemIndex, id: string): boolean => {
+  if ((index.comesWithRefCount.get(id) ?? 0) < 2) {
+    return false;
+  }
+  const def = index.registry.items.get(id);
+  if (!def) {
+    return false;
+  }
+  const { comesWith } = itemDirectFittedSlots(index, def);
+  return comesWith !== undefined && !isLeafFittedItem(index, comesWith);
+};
+
+const finalizeLongComesWithChain = (
+  index: FittedItemIndex,
+  spec: DecomposeComesWithSpec,
+  extraItems: readonly string[],
+  models: readonly ModelDef[],
+): DecomposedComesWithChain => {
+  const shouldCollapse =
+    spec.allowCollapse !== false && extraItems.length > 8 && (models.length === 0 || extraItems.length > 64);
+  if (shouldCollapse) {
+    const cached = indexedComesWithOnlyFitted(index, spec.startComesWith);
+    if (cached.valid && !cached.counts.has(spec.itemId)) {
+      return { extraItems: EMPTY_STRINGS, models: spec.initialModels, sharedComesWith: spec.startComesWith };
+    }
+  }
+  return { extraItems, models };
+};
+
+const stepDecomposeComesWithNode = (index: FittedItemIndex, cur: string, models: ModelDef[]): string | undefined => {
+  const curDef = index.registry.items.get(cur);
+  if (!curDef) {
+    return undefined;
+  }
+  const slots = itemDirectFittedSlots(index, curDef);
+  if (slots.model) {
+    models.push(slots.model);
+  }
+  return slots.comesWith;
+};
 
 const decomposeComesWithChain = (
   index: FittedItemIndex,
-  itemId: string,
-  startComesWith: string,
-  initialModels: readonly ModelDef[],
+  spec: DecomposeComesWithSpec,
 ): DecomposedComesWithChain | undefined => {
   const extraItems: string[] = [];
-  const models: ModelDef[] = [...initialModels];
-  const seen = new Set<string>([itemId]);
-  let cur: string | undefined = startComesWith;
+  const models: ModelDef[] = [...spec.initialModels];
+  const seen = new Set<string>([spec.itemId]);
+  let firstHub: { readonly id: string; readonly extraLen: number; readonly modelsLen: number } | undefined;
+  let cur: string | undefined = spec.startComesWith;
   while (cur !== undefined) {
     if (seen.has(cur) || extraItems.length >= MAX_DEFAULT_FITTED_NODES) {
       return undefined;
     }
-    if (isSharedComesWithHub(index, cur)) {
+    if (isCachedComesWithHub(index, cur)) {
       return { extraItems, models, sharedComesWith: cur };
+    }
+    if (firstHub === undefined && isDeepSharedComesWithHub(index, cur)) {
+      firstHub = { id: cur, extraLen: extraItems.length, modelsLen: models.length };
+    }
+    if (firstHub !== undefined && extraItems.length >= 8) {
+      return {
+        extraItems: extraItems.slice(0, firstHub.extraLen),
+        models: models.slice(0, firstHub.modelsLen),
+        sharedComesWith: firstHub.id,
+      };
     }
     seen.add(cur);
     extraItems.push(cur);
-    const curDef = index.registry.items.get(cur);
-    if (!curDef) {
-      break;
-    }
-    const slots = itemDirectFittedSlots(index, curDef);
-    if (slots.model) {
-      models.push(slots.model);
-    }
-    cur = slots.comesWith;
+    cur = stepDecomposeComesWithNode(index, cur, models);
   }
-  if (extraItems.length > 8) {
-    const cached = indexedComesWithOnlyFitted(index, startComesWith);
-    if (cached.valid && !cached.counts.has(itemId)) {
-      return { extraItems: EMPTY_STRINGS, models: initialModels, sharedComesWith: startComesWith };
-    }
-  }
-  return { extraItems, models };
+  return finalizeLongComesWithChain(index, spec, extraItems, models);
 };
 
 const isGuaranteedNonSelf = (
@@ -1321,46 +1364,111 @@ const signatureForModelWithLeafComesWith = (
   return { extraItems: [comesWith], models: [model], distinctCount };
 };
 
-const prewarmTargetModelForItem = (index: FittedItemIndex, itemId: string): ModelDef | undefined => {
+const isChainDisjointFromSingleModel = (index: FittedItemIndex, chain: DecomposedComesWithChain): boolean => {
+  if (chain.models.length !== 1) {
+    return false;
+  }
+  if (
+    chain.sharedComesWith !== undefined &&
+    !(isLeafFittedItem(index, chain.sharedComesWith) && !index.modelReachableTargets.has(chain.sharedComesWith))
+  ) {
+    return false;
+  }
+  return chain.extraItems.every((extra) => !index.modelReachableTargets.has(extra));
+};
+
+const tryResolveDisjointChainCount = (index: FittedItemIndex, chain: DecomposedComesWithChain): number | undefined => {
+  if (chain.extraItems.length === 0 && chain.models.length === 0 && chain.sharedComesWith !== undefined) {
+    // An acyclic shared `comesWith` root cannot contain an item whose direct `comesWith` is that root.
+    const cachedCwCount = index.comesWithDistinctCount.get(chain.sharedComesWith);
+    if (cachedCwCount !== undefined) {
+      if (index.comesWithFitted.has(chain.sharedComesWith)) {
+        touchFittedLru(index, chain.sharedComesWith);
+      }
+      return cachedCwCount;
+    }
+    return undefined;
+  }
+  if (!isChainDisjointFromSingleModel(index, chain)) {
+    return undefined;
+  }
+  const model = chain.models[0]!;
+  const cachedModelCount = index.modelDistinctCount.get(model);
+  if (cachedModelCount === undefined) {
+    return undefined;
+  }
+  if (index.modelFitted.has(model)) {
+    touchFittedLru(index, model);
+  }
+  return cachedModelCount + chain.extraItems.length + (chain.sharedComesWith === undefined ? 0 : 1);
+};
+
+const largestChainModel = (index: FittedItemIndex, models: readonly ModelDef[]): ModelDef | undefined => {
+  let best: ModelDef | undefined;
+  let bestSize = -1;
+  for (const model of models) {
+    const size = modelDefaultCacheFor(index, model).entries.length;
+    if (size > bestSize) {
+      best = model;
+      bestSize = size;
+    }
+  }
+  return best;
+};
+
+const prewarmTargetComponentForItem = (index: FittedItemIndex, itemId: string): ModelDef | string | undefined => {
   const def = index.registry.items.get(itemId);
   if (!def) {
     return undefined;
   }
   const { model, comesWith } = itemDirectFittedSlots(index, def);
-  if (!(model && comesWith) || comesWith === itemId) {
+  if (!comesWith || comesWith === itemId) {
     return undefined;
   }
-  if (isLeafFittedItem(index, comesWith) && !index.modelReachableTargets.has(comesWith)) {
+  if (model && isLeafFittedItem(index, comesWith)) {
+    return index.modelReachableTargets.has(comesWith) ? model : undefined;
+  }
+  const chain = decomposeComesWithChain(index, {
+    itemId,
+    startComesWith: comesWith,
+    initialModels: model ? [model] : EMPTY_MODELS,
+    allowCollapse: false,
+  });
+  if (!chain || isChainDisjointFromSingleModel(index, chain)) {
     return undefined;
   }
-  return model;
+  return largestChainModel(index, chain.models) ?? chain.sharedComesWith;
 };
 
 /**
- * Batches uncached `(model, comesWith)` signature queries by `model` for reachable candidate items so round-robin
- * variant ordering never thrashes the LRU model cache even when consumables are non-leaf or appear on other models.
+ * Batches uncached fitted-signature queries by decomposed model or shared `comesWith` hub for reachable candidate
+ * items so round-robin variant and wrapper ordering never thrashes the LRU descendant cache.
  */
 export const prewarmFittedItemSignatures = (index: FittedItemIndex, itemIds: Iterable<string>): void => {
   const seen = new Set<string>();
-  const byModel = new Map<ModelDef, string[]>();
+  const byComponent = new Map<ModelDef | string, string[]>();
   for (const itemId of itemIds) {
     if (seen.has(itemId) || index.itemSignatures.has(itemId)) {
       continue;
     }
     seen.add(itemId);
-    const model = prewarmTargetModelForItem(index, itemId);
-    if (!model) {
+    const target = prewarmTargetComponentForItem(index, itemId);
+    if (target === undefined) {
       continue;
     }
-    let ids = byModel.get(model);
+    let ids = byComponent.get(target);
     if (!ids) {
       ids = [];
-      byModel.set(model, ids);
+      byComponent.set(target, ids);
     }
     ids.push(itemId);
   }
-  for (const [model, ids] of byModel) {
-    indexedModelOnlyFitted(index, model, modelDefaultCacheFor(index, model));
+  for (const [target, ids] of byComponent) {
+    if (typeof target === 'string') {
+      indexedComesWithOnlyFitted(index, target);
+    } else {
+      indexedModelOnlyFitted(index, target, modelDefaultCacheFor(index, target));
+    }
     for (const itemId of ids) {
       indexedItemFittedSignature(index, itemId);
     }
@@ -1396,20 +1504,14 @@ const signatureForDecomposedChain = (
   itemId: string,
   chain: DecomposedComesWithChain,
 ): ItemFittedSignature => {
-  if (chain.extraItems.length === 0 && chain.models.length === 0 && chain.sharedComesWith !== undefined) {
-    // An acyclic shared `comesWith` root cannot contain an item whose direct `comesWith` is that root.
-    const cachedCwCount = index.comesWithDistinctCount.get(chain.sharedComesWith);
-    if (cachedCwCount !== undefined) {
-      if (index.comesWithFitted.has(chain.sharedComesWith)) {
-        touchFittedLru(index, chain.sharedComesWith);
-      }
-      return {
-        extraItems: EMPTY_STRINGS,
-        models: EMPTY_MODELS,
-        sharedComesWith: chain.sharedComesWith,
-        distinctCount: cachedCwCount,
-      };
-    }
+  const disjointCount = tryResolveDisjointChainCount(index, chain);
+  if (disjointCount !== undefined) {
+    return {
+      extraItems: chain.extraItems,
+      models: chain.models,
+      sharedComesWith: chain.sharedComesWith,
+      distinctCount: disjointCount,
+    };
   }
   const canCachePair =
     chain.extraItems.length === 0 && chain.models.length === 1 && chain.sharedComesWith !== undefined;
@@ -1447,7 +1549,11 @@ const computeItemFittedSignature = (index: FittedItemIndex, itemId: string, def:
       ? customFittedSignature(index, itemId)
       : { extraItems: [comesWith], models: EMPTY_MODELS, distinctCount: 1 };
   }
-  const chain = decomposeComesWithChain(index, itemId, comesWith!, model ? [model] : EMPTY_MODELS);
+  const chain = decomposeComesWithChain(index, {
+    itemId,
+    startComesWith: comesWith!,
+    initialModels: model ? [model] : EMPTY_MODELS,
+  });
   return chain ? signatureForDecomposedChain(index, itemId, chain) : customFittedSignature(index, itemId);
 };
 

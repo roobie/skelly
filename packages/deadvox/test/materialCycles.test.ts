@@ -473,4 +473,58 @@ describe('exact material cycle solver', () => {
     const unbackedBookkeeping: MaterialOperation[] = [op('cheat', { '@hslot': -1, a: 1 })];
     expect(materialCycle(unbackedBookkeeping, {}, undefined, bookkeeping)).toEqual({ kind: 'balanced' });
   });
+
+  it('prunes cascading producer loss across broad alternative groups in linear work', () => {
+    const measureCascade = (chainLength: number) => {
+      const ops: MaterialOperation[] = [];
+      for (let i = 1; i <= chainLength; i++) {
+        ops.push(op(`step_${i}`, { [`s_${i - 1}`]: -1, [`s_${i}`]: 1 }));
+      }
+      ops.push(
+        op('broad', { target: 1 }, [
+          Array.from({ length: chainLength }, (_c, idx) => ({ item: `s_${idx + 1}`, count: 1 })),
+        ]),
+      );
+      const originalHas = Map.prototype.has;
+      let stockHasLookups = 0;
+      Map.prototype.has = function (key) {
+        if (typeof key === 'string' && key.startsWith('s_')) {
+          stockHasLookups += 1;
+        }
+        return originalHas.call(this, key);
+      };
+      try {
+        return { result: materialCycle(ops), stockHasLookups };
+      } finally {
+        Map.prototype.has = originalHas;
+      }
+    };
+
+    const run256 = measureCascade(256);
+    const run512 = measureCascade(512);
+    const run1024 = measureCascade(1024);
+    for (const run of [run256, run512, run1024]) {
+      expect(run.result).toEqual({ kind: 'balanced' });
+    }
+    // Re-filtering the broad group on each lost producer gave 33,664 / 132,864 / 527,872 lookups (4x per 2x N).
+    expect(run1024.stockHasLookups).toBeLessThan(20_000);
+    expect(run1024.stockHasLookups).toBeLessThan(run512.stockHasLookups * 2.5);
+    expect(run512.stockHasLookups).toBeLessThan(run256.stockHasLookups * 2.5);
+
+    // When one alternative survives, collapsing the broad group to its sole live choice still catches a gain.
+    const survivingOps = (seedOutput: number): MaterialOperation[] => [
+      op('step_1', { stock0: -1, stock1: 1 }),
+      op('step_2', { stock1: -1, stock2: 1 }),
+      op('seed', { target: -1, stock3: seedOutput }),
+      op('broad', { target: 1 }, [
+        [
+          { item: 'stock1', count: 1 },
+          { item: 'stock2', count: 1 },
+          { item: 'stock3', count: 1 },
+        ],
+      ]),
+    ];
+    expect(materialCycle(survivingOps(1))).toEqual({ kind: 'balanced' });
+    expect(materialCycle(survivingOps(2)).kind).toBe('gain');
+  });
 });
