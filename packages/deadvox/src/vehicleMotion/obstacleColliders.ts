@@ -17,10 +17,8 @@ export interface SavedObstacle {
   readonly key: string;
   readonly signature: string;
   readonly colliders: readonly number[];
-  /** The wall standing for the `hidden` colliders while the car cuts them. */
+  /** The wall standing for the thing while the car cuts it, when its `colliders` meet nothing. */
   readonly wall: number | null;
-  /** Which of `colliders` meet nothing while the wall stands, in rising order. */
-  readonly hidden: readonly number[];
 }
 
 /** What the colliders cost, for tests to hold them to. */
@@ -124,18 +122,51 @@ const descOf = (api: Pick<RapierApi, 'ColliderDesc'>, shape: ObstacleShape): Des
   return desc?.setTranslation(position.x, position.y, position.z).setRotation(rotation);
 };
 
-/** Every corner of `shapes` in the world, placed as `descs` place them. */
-const worldCorners = (shapes: readonly ObstacleShape[], descs: readonly Desc[]): Point[] =>
-  shapes.flatMap((shape, index) => {
+/** The corners of each of `shapes` in the world, placed as `descs` place them. */
+const worldCorners = (shapes: readonly ObstacleShape[], descs: readonly Desc[]): Point[][] =>
+  shapes.map((shape, index) => {
     const { translation, rotation } = descs[index]!;
     return cornersOf(shape).map((corner) => placed(translation, rotation, corner));
   });
 
+type Range = readonly [number, number];
+
 /** The least and the most of `values`. */
-const rangeOf = (values: readonly number[]): readonly [number, number] => [Math.min(...values), Math.max(...values)];
+const rangeOf = (values: readonly number[]): Range => [Math.min(...values), Math.max(...values)];
 
 /** Halfway between the least and the most of `values`. */
-const midOf = (values: readonly number[]): number => (Math.min(...values) + Math.max(...values)) / 2;
+const midOf = (values: readonly number[]): number => {
+  const [least, most] = rangeOf(values);
+  return (least + most) / 2;
+};
+
+const meet = ([a, b]: Range, [c, d]: Range): boolean => a < d && c < b;
+
+/**
+ * How far along `way` the face of a wall for `shapes` lies, and how deep behind it the car lies. The face is set by the
+ * shapes that stand in the car's way out, level with it and in line with it, so that no part of the thing beside or above
+ * the car pushes it further.
+ */
+const faceAlong = (
+  shapes: readonly (readonly Point[])[],
+  car: readonly Point[],
+  way: Point,
+): { readonly face: number; readonly depth: number } => {
+  const [wx, , wz] = way;
+  const across: Point = [-wz, 0, wx];
+  const carAcross = rangeOf(car.map((corner) => along(corner, across)));
+  const carUp = rangeOf(car.map(([, y]) => y));
+  let face = Number.NEGATIVE_INFINITY;
+  for (const corners of shapes) {
+    if (
+      meet(rangeOf(corners.map((corner) => along(corner, across))), carAcross) &&
+      meet(rangeOf(corners.map(([, y]) => y)), carUp)
+    ) {
+      face = Math.max(face, ...corners.map((corner) => along(corner, way)));
+    }
+  }
+  return { face, depth: face - Math.min(...car.map((corner) => along(corner, way))) };
+};
 
 export class ObstacleColliders {
   private readonly api: Pick<RapierApi, 'ColliderDesc'>;
@@ -213,12 +244,11 @@ export class ObstacleColliders {
   }
 
   state(): SavedObstacle[] {
-    return this.inOrder().map(({ key, signature, colliders, wall, hidden }) => ({
+    return this.inOrder().map(({ key, signature, colliders, wall }) => ({
       key,
       signature,
       colliders: [...colliders],
       wall,
-      hidden: [...hidden],
     }));
   }
 
@@ -246,22 +276,23 @@ export class ObstacleColliders {
     });
   }
 
-  /** Takes a wall down once the car cuts nothing it stands for, and lets those colliders meet things again. */
+  /** Takes a wall down once the car cuts nothing of its thing, and lets the thing's colliders meet things again. */
   private takeDown(obstacle: SavedObstacle, { car }: MovingCar): void {
-    const hidden = obstacle.hidden.map((index) => this.world.getCollider(obstacle.colliders[index]!));
-    if (hidden.some((collider) => cuts(car, collider))) {
+    const colliders = obstacle.colliders.map((handle) => this.world.getCollider(handle));
+    if (colliders.some((collider) => cuts(car, collider))) {
       return;
     }
-    for (const collider of hidden) {
+    for (const collider of colliders) {
       collider.setCollisionGroups(meetingAnything(collider.collisionGroups()));
     }
     this.world.removeCollider(this.world.getCollider(obstacle.wall!), false);
-    this.held.set(obstacle.key, { ...obstacle, wall: null, hidden: [] });
+    this.held.set(obstacle.key, { ...obstacle, wall: null });
   }
 
   /**
    * The solver pushes a shape out of a solid by the shortest way, which out of a thin or narrow one is often through it
-   * or past its end. So while the car cuts a thing that appeared through it, a wall stands for what it cuts.
+   * or past its end. So while the car cuts a thing that appeared through it, a wall stands for the whole thing: a part
+   * the car had not yet cut would push it its own way as it left.
    */
   private add(obstacle: VehicleObstacle, car: MovingCar): void {
     const { key, signature, build, shapes } = obstacle;
@@ -269,39 +300,31 @@ export class ObstacleColliders {
     const colliders = descs.map((desc) =>
       this.world.createCollider(desc.setCollisionGroups(build ? BUILD_GROUPS : FIXTURE_GROUPS)),
     );
-    const hidden = colliders.flatMap((collider, index) => (cuts(car.car, collider) ? [index] : []));
-    const wall = hidden.length > 0 ? this.wallFor(shapes, descs, hidden, car) : null;
-    for (const index of hidden) {
-      const collider = colliders[index]!;
-      collider.setCollisionGroups(meetingNothing(collider.collisionGroups()));
+    const first = colliders.findIndex((collider) => cuts(car.car, collider));
+    const wall = first < 0 ? null : this.wallFor(worldCorners(shapes, descs), descs[first]!.rotation, car);
+    if (wall !== null) {
+      for (const collider of colliders) {
+        collider.setCollisionGroups(meetingNothing(collider.collisionGroups()));
+      }
     }
-    this.held.set(key, { key, signature, colliders: colliders.map(({ handle }) => handle), wall, hidden });
+    this.held.set(key, { key, signature, colliders: colliders.map(({ handle }) => handle), wall });
   }
 
   /**
-   * A wall whose face lies where the `cut` shapes reach furthest along the way out: of the level ways along their own
-   * axes and the car's, the one on the car's side of the thing that the car lies least deep behind, or of them all when
-   * none is on its side.
+   * A wall for the thing whose shapes have these corners: of the level ways along the car's own axes and those of the
+   * shape it cuts, turned as `cut`, it faces the one on the car's side of the thing that the car lies least deep behind,
+   * or of them all when none is on its side. It reaches past the whole thing, so nothing gets round it.
    */
-  private wallFor(
-    shapes: readonly ObstacleShape[],
-    descs: readonly Desc[],
-    cut: readonly number[],
-    car: MovingCar,
-  ): number {
-    const all = worldCorners(shapes, descs);
-    const mx = midOf(all.map(([x]) => x));
-    const mz = midOf(all.map(([, , z]) => z));
-    const theirs = worldCorners(
-      cut.map((index) => shapes[index]!),
-      cut.map((index) => descs[index]!),
-    );
+  private wallFor(shapes: readonly (readonly Point[])[], cut: Quaternion, car: MovingCar): number {
+    const theirs = shapes.flat();
+    const mx = midOf(theirs.map(([x]) => x));
+    const mz = midOf(theirs.map(([, , z]) => z));
     const own = carCorners(car);
-    const candidates = [...waysOf(descs[cut[0]!]!.rotation), ...waysOf(car.rotation)].map((out) => {
-      const face = Math.max(...theirs.map((corner) => along(corner, out)));
-      const depth = face - Math.min(...own.map((corner) => along(corner, out)));
-      return { way: out, face, depth, near: out[0] * (car.from.x - mx) + out[2] * (car.from.z - mz) > 0 };
-    });
+    const candidates = [...waysOf(cut), ...waysOf(car.rotation)].map((out) => ({
+      way: out,
+      ...faceAlong(shapes, own, out),
+      near: out[0] * (car.from.x - mx) + out[2] * (car.from.z - mz) > 0,
+    }));
     const onItsSide = candidates.filter(({ near }) => near);
     const { way, face } = (onItsSide.length > 0 ? onItsSide : candidates).reduce((best, each) =>
       each.depth < best.depth ? each : best,

@@ -495,12 +495,14 @@ it draws it between the last two physics steps, so the frame rate shows in the p
   and an open one is its leaf. A build at rest has the shapes the moving car has, one envelope a part, at its resting
   pose.
 - **A plain wall stands for what appears through the car.** The solver pushes a shape out of a solid by the shortest
-  way, which out of a thin or narrow one is often through its far side or past an end, and throws the car. So the
-  shapes the car cuts stop meeting anything, and one deep, wide cuboid stands for them, which a car can leave only by
-  its face. The face is chosen among the sides of the thing and of the car, since those are what can part two boxes: a
-  corner poking into the car's side is pushed out through that side. A wall, not the thing's own hulls drawn out,
-  because a box costs the solver almost nothing to meet. It stands only while the car cuts the thing, and then the thing
-  is solid again at its own shape, so no unseen wall is left to drive into. The wheels do not stand on it
+  way, which out of a thin or narrow one is often through its far side or past an end, and throws the car. So the whole
+  thing stops meeting anything, not only what the car cuts, since a part met on the way out would push its own way, and
+  one deep, wide cuboid stands for it, which a car can leave only by its face. The face is chosen among the sides of the
+  thing and of the car, since those are what can part two boxes: a corner poking into the car's side is pushed out
+  through that side. It lies at the reach of what stands in the car's way out, so that a door frame ahead of the car does
+  not set how far a leaf in its side pushes it. A wall, not the thing's own hulls drawn out, because a box costs the
+  solver almost nothing to meet. It stands only while the car cuts the thing, and then the thing is solid again at its
+  own shape, so no unseen wall is left to drive into. The wheels do not stand on it
   (`packages/deadvox/src/vehicleMotion/obstacleColliders.ts`, `ObstacleColliders`).
 - **Wheels stand on ground and builds, not on fixtures.** The suspension casts see builds at rest but pass through
   furniture, doors and windows, so a car is stopped by a barricade rather than lifted onto it

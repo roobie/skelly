@@ -187,16 +187,6 @@ export interface RapierPort extends VehicleMotionPort {
  */
 const holdsNamed = (world: MotionWorld, saved: RapierPortState): boolean => {
   const { obstacles } = saved;
-  if (
-    !obstacles.every(
-      ({ colliders, wall, hidden }) =>
-        Array.isArray(hidden) &&
-        hidden.every((index) => colliders[index] !== undefined) &&
-        (wall === null) === (hidden.length === 0),
-    )
-  ) {
-    return false;
-  }
   const roles: (readonly [readonly number[], readonly number[]])[] = [
     [saved.colliders, [CAR_GROUPS]],
     [[saved.terrain.voxels, ...saved.terrain.pieces.flatMap((piece) => piece.colliders)], [TERRAIN_GROUPS]],

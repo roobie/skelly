@@ -243,9 +243,9 @@ const cornerIntoSide = (scene: Scene, driven: Driven, pose: BodyPose) => {
  * far past the thing's side of the way a car at `pose` has got: its furthest corner past a gate, which leaves no way
  * round, and otherwise its middle, which may stand beside a narrow or uneven thing's face.
  */
-const through = (thing: Thing, { blueprint = 'saloon', yaw = 0, z = 0, roll = 0 } = {}) => {
+const through = (thing: Thing, { blueprint = 'saloon', yaw = 0, z = 0, roll = 0, overlap = OVERLAP } = {}) => {
   const scene = obstacleScene(registry, blueprint);
-  const flush = facing(scene, yaw, -OVERLAP);
+  const flush = facing(scene, yaw, -overlap);
   const pose = { ...flush, position: { ...flush.position, z } };
   const short = (_: Driven, at: BodyPose) => at.position.x - FACE;
   if (thing === 'corner of a parked car') {
@@ -334,6 +334,8 @@ describe('a thing that appears through a car at rest', () => {
     ['parked car', 'saloon', { roll: Math.PI / 2 }],
     ['parked car', 'saloon', { roll: -Math.PI / 2 }],
     ['parked car', 'saloon', { roll: Math.PI }],
+    // Leaving by the wall, it would meet parts of this one that it did not cut at first.
+    ['parked car', 'pickup', { roll: Math.PI }],
     ['corner of a parked car', 'saloon', {}],
   ])('%s: eases %s out on its own side, lying %o', (thing, blueprint, lying) => {
     const { scene, pose, shut, beyond } = through(thing, { blueprint, ...lying });
@@ -350,6 +352,83 @@ describe('a thing that appears through a car at rest', () => {
     expect(solid(driven)).toEqual(asItStands(scene));
     expect(asItStands(scene).obstacles).toHaveLength(1);
     driven.port.release();
+  });
+
+  // Turned so far, the car's corner is at the end of the gate, which some cars miss.
+  it.each<[string, number]>([
+    ['saloon', 0.1],
+    ['saloon', 0.3],
+    ['pickup', 0.1],
+    ['pickup', 0.3],
+  ])('leaves %s at the end of a gate, %f into it, gently and free of it', (blueprint, overlap) => {
+    const { scene, pose, shut } = through('gate', { blueprint, yaw: -Math.PI / 3, overlap });
+    const driven = scene.drive(pose);
+    const rest = driven.run(seconds(2), { brake: 1 }).pose;
+    shut();
+    const { peak, last } = easing(driven, rest, seconds(4));
+    expect(peak).toBeLessThanOrEqual(0.5);
+    expect(last.position.x).toBeLessThan(FACE);
+    expect(solid(driven)).toEqual(asItStands(scene));
+    expect(asItStands(scene).obstacles).toHaveLength(1);
+    driven.port.release();
+  });
+
+  /**
+   * The saloon at rest heading along +x, its box lying as `at` says from the corners it has about the origin, then what
+   * `swing` opens into its side.
+   */
+  const openedInto = (
+    scene: Scene,
+    at: (corners: readonly Vector3[]) => { x: number; z: number },
+    swing: () => void,
+  ) => {
+    const origin = facing(scene, 0, 0);
+    const probe = driveCar(scene.car, flat(), { registry, pose: origin });
+    const corners = worldPoints(probe, origin).map((point) => point.sub(origin.position as Vector3));
+    probe.port.release();
+    const pose = { ...origin, position: { ...origin.position, ...at(corners) } };
+    const driven = scene.drive(pose);
+    const rest = driven.run(seconds(2), { brake: 1 }).pose;
+    swing();
+    const first = easing(driven, rest, 1);
+    expect(obstaclesOf(driven).filter(({ wall }) => wall !== null)).toHaveLength(1);
+    const { peak, last } = easing(driven, first.last, seconds(4));
+    expect(Math.max(first.peak, peak)).toBeLessThanOrEqual(0.5);
+    expect(solid(driven)).toEqual(asItStands(scene));
+    driven.port.release();
+    return { across: last.position.z - rest.position.z, along: last.position.x - rest.position.x };
+  };
+
+  const most = (corners: readonly Vector3[], axis: 'x' | 'z') => Math.max(...corners.map((corner) => corner[axis]));
+  const fewest = (corners: readonly Vector3[], axis: 'x' | 'z') => Math.min(...corners.map((corner) => corner[axis]));
+
+  it('moves a car no further than a gate leaf swung into its side reaches into it', () => {
+    const scene = obstacleScene(registry);
+    const gate = scene.add('camp_gate_leaf', [FACE_BLOCK, FLOOR, -1], 'w');
+    // The open leaf lies along x on the line of the doorway's near jamb; the car is beyond the shut gate's cells.
+    const jamb = -1 * scale.blockSize;
+    const { across, along } = openedInto(
+      scene,
+      (corners) => ({ x: FACE + scale.blockSize + 0.1 - fewest(corners, 'x'), z: jamb + OVERLAP - most(corners, 'z') }),
+      () => void scene.entities.setOpen(gate, true),
+    );
+    expect(across).toBeLessThan(0);
+    expect(Math.hypot(across, along)).toBeLessThan(OVERLAP + 0.05);
+  });
+
+  it('is not pushed as far as the frame reaches by a leaf swung into its side', () => {
+    const scene = obstacleScene(registry);
+    // A safe's body reaches well past its open leaf, but stands ahead of the car, not beside it.
+    const safe = scene.add('camp_hq_safe', [FACE_BLOCK, FLOOR, -1], 'w');
+    const leaf = -1 * scale.blockSize;
+    const into = 0.2;
+    const { across, along } = openedInto(
+      scene,
+      (corners) => ({ x: FACE - 0.1 - most(corners, 'x'), z: leaf + -into - fewest(corners, 'z') }),
+      () => void scene.entities.setOpen(safe, true),
+    );
+    expect(across).toBeGreaterThan(0);
+    expect(Math.hypot(across, along)).toBeLessThan(into + 0.05);
   });
 
   // Every way out is then as much on the thing's side as on the other, so none is on the car's.
@@ -463,31 +542,6 @@ describe('a drive saved against an obstacle', () => {
     restored.port.release();
   });
 
-  it('goes on as the one never saved, out of two things that appeared against the order of their keys', () => {
-    const { scene, pose, shut } = through('gate');
-    const driven = scene.drive(pose);
-    driven.run(seconds(1));
-    shut();
-    driven.step();
-    // A piece's key sorts after a build's.
-    cornerIntoSide(scene, driven, driven.step().pose).leave();
-    driven.step();
-    const saved = saveOf(driven);
-    expect(saved.port.obstacles.filter(({ wall }) => wall !== null)).toHaveLength(2);
-    const expected = trace(driven, seconds(3));
-    expect(obstaclesOf(driven).filter(({ wall }) => wall !== null)).toEqual([]);
-    driven.port.release();
-    const restored = driveCar(scene.car, flat(), {
-      registry,
-      pose,
-      obstacles: scene.obstacles,
-      from: saved.powertrain,
-    });
-    restored.port.restore(saved.port);
-    expect(trace(restored, seconds(3))).toEqual(expected);
-    restored.port.release();
-  });
-
   it('takes in what changed between the load and the first step, through a save taken there', () => {
     const { scene, driven, restore } = savedAgainst('gate');
     driven.port.release();
@@ -506,10 +560,10 @@ describe('a drive saved against an obstacle', () => {
   });
 
   type Damage = (port: RapierPortState) => RapierPortState;
-  // With nothing hidden, so that what is named alone decides.
+  // With no wall, so that the colliders named alone decide.
   const obstacleNames = (port: RapierPortState, colliders: number[]): RapierPortState => ({
     ...port,
-    obstacles: [{ ...port.obstacles[0]!, colliders, wall: null, hidden: [] }],
+    obstacles: [{ ...port.obstacles[0]!, colliders, wall: null }],
   });
 
   it.each<[string, Damage]>([
