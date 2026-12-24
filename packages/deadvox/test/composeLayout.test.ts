@@ -176,11 +176,17 @@ it('a start that stands inside opens at the same door turned to face into the bu
   expect(facingIn!.bearing).toBe((facingOut!.bearing + 180) % 360);
 });
 
-it('refuses to stand inside at a start ask with no door to stand at', () => {
-  const scenario = scenarioFixture();
-  const inside: ComposedSiteDef = { ...scenario, start: { ask: 'no_such_place', stand: 'inside' } };
-  const { registry } = load(scenario);
-  expect(composedSiteIssues(registry, inside)).toContainEqual(['.start.stand', expect.any(String)]);
+it('a start faces by the nearest edge to its door point, which lies between cell centres', () => {
+  // On the 3 by 4 footprint this point is 1 block from the west edge and no nearer than 1.5 to any other.
+  const facings = (['door', 'inside'] as const).map((stand) => {
+    const site: ComposedSiteDef = { ...scenarioFixture(), start: { ask: 'home', stand } };
+    const sources = scenarioSources(site);
+    const cabin = (sources[0]!.data as ContentFile).templates!.find(({ id }) => id === 'fixture_cabin')!;
+    cabin.access!.entrance = [1, 1, 1.5];
+    const { layout } = composeLayout(11, buildRegistry(sources).registry, site);
+    return (layout.player.bearing - layout.buildings[0]!.rotation + 360) % 360;
+  });
+  expect(facings).toEqual([270, 90]);
 });
 
 it.each([11, 73])('a fixed ask stands at its own position whatever the seed (seed %s)', (seed) => {
@@ -1538,6 +1544,14 @@ const withAsks = (asks: unknown[], start = 'home'): ComposedSiteDef =>
     start: { ask: start },
     asks: [...scenarioFixture().asks, ...asks],
   });
+
+it('refuses to stand inside at a gated compound, which starts a run only at its gate', () => {
+  const atGate = withAsks([yardAsk()], 'yard');
+  const { registry, issues } = load(atGate);
+  expect(issues).toEqual([]);
+  const inside: ComposedSiteDef = { ...atGate, start: { ask: 'yard', stand: 'inside' } };
+  expect(composedSiteIssues(registry, inside)).toEqual([['.start.stand', expect.any(String)]]);
+});
 
 it('starts at the turned entrance of the named compound child, not its twin or the gate', () => {
   const scenario = withAsks(

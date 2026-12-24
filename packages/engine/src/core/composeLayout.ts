@@ -1823,7 +1823,7 @@ const entrancePlayer = (placement: Placement, start: LayoutBuilding, inward = fa
   const { entrance } = template.access!;
   const position = placedPoint(placement, entrance).map((v) => v * 0.5) as [number, number, number];
   const [x, , z] = entrance;
-  const sides = [z, template.size[0] - 1 - x, template.size[2] - 1 - z, x];
+  const sides = [z, template.size[0] - x, template.size[2] - z, x];
   const facing = sides.indexOf(Math.min(...sides)) + (inward ? 2 : 0);
   return { position, bearing: (facing * 90 + start.rotation) % 360 };
 };
