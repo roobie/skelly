@@ -210,6 +210,8 @@ export interface CommandRouterPorts {
   replaySample: () => ReplayControlSample | undefined;
   setReplaySample: (sample: ReplayControlSample | undefined) => void;
   recorder: () => Pick<InputReplayRecorder, 'queueAction' | 'recordTick'> | undefined;
+  /** Optional recorder lookup for player-tick sampling so a terminal tick (e.g. burial suffocation) still records before freeze. */
+  tickRecorder?: () => Pick<InputReplayRecorder, 'recordTick'> | undefined;
   /** The recording ran out of room for generated columns. */
   stopRecordingForColumnOverflow: () => void;
   inputContext: () => InputContext;
@@ -1648,7 +1650,7 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
   const sampleAtPlayerTick = (
     _tick: number,
     live: PlayerInputSample,
-    _time: number,
+    time: number,
     compressionAtTick: number,
   ): PlayerInputSample => {
     const replayPlayer = ports.replayPlayer();
@@ -1660,14 +1662,19 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
         headPitch: controls.freeLook.pitch,
         freeLooking: controls.freeLooking,
       };
-      const recorder = ports.recorder();
-      if (recorder && !recorder.recordTick(sample, compressionAtTick)) {
+      const recorder = ports.tickRecorder ? ports.tickRecorder() : ports.recorder();
+      if (recorder && !recorder.recordTick(sample, compressionAtTick, time)) {
         ports.stopRecordingForColumnOverflow();
       }
       ports.pendingPlayerTickActions.applyAtNextTick();
       return live;
     }
-    const replayInput = nextReplayInputSample(replayPlayer, ports.session().sim.compression, controls);
+    const replayInput = nextReplayInputSample(
+      replayPlayer,
+      ports.session().sim.compression,
+      controls,
+      ports.session().sim.dead !== undefined,
+    );
     ports.setReplaySample(replayInput.recordedSample);
     return replayInput.input;
   };

@@ -1,7 +1,7 @@
 import { skipTarget } from '../core/clock.ts';
 import { SKIP_COMPRESSION } from '../core/compression.ts';
 import type { SaveSnapshot } from '../core/saveState.ts';
-import type { Simulation } from '../core/sim.ts';
+import type { Simulation, SimulationFrameAdvanceEvent } from '../core/sim.ts';
 import type { RealSeconds, SimSeconds } from '../core/time.ts';
 import { advanceLiveFrame } from './frameDriver.ts';
 import {
@@ -55,6 +55,21 @@ export const recordStreamedColumnChange = (
     return;
   }
   recording.recorder.queueColumnChange(change);
+};
+
+/** Forwards live frame advance boundaries to the active recorder so compression changes replay identically. */
+export const recordFrameAdvance = (
+  recording: Pick<InputRecording, 'recorder' | 'frozen'>,
+  event: SimulationFrameAdvanceEvent,
+): void => {
+  if (recording.frozen || !recording.recorder) {
+    return;
+  }
+  if (event.phase === 'before') {
+    recording.recorder.noteFrameAdvanceStart(event.simTimestamp, event.compression);
+  } else {
+    recording.recorder.noteFrameAdvanceEnd(event.simTimestamp, event.compression);
+  }
 };
 
 /** What one step has to say to the player; the presentation decides how to show it. */

@@ -75,6 +75,7 @@ import {
   type InputReplayVerification,
   inputReplayStoppedStatus,
   observeRealFrame,
+  recordFrameAdvance,
   recordStreamedColumnChange,
   requireStart,
 } from '@skelly/engine/session';
@@ -1335,6 +1336,7 @@ const startPlayWith = (
     },
     recorder: () =>
       inputRecording.frozen || sim.dead || deathSnapshot !== undefined ? undefined : inputRecording.recorder,
+    tickRecorder: () => (inputRecording.frozen || deathSnapshot !== undefined ? undefined : inputRecording.recorder),
     stopRecordingForColumnOverflow: () => stepper.stopRecordingForColumnOverflow(),
     inputContext: () => inputContext(),
     pendingPlayerTickActions,
@@ -1575,6 +1577,11 @@ const startPlayWith = (
   document.addEventListener('pointerdown', () => audio.unlock(), { once: true });
 
   const { sim, inventory, entities, feet, pileDistance, entityDistance, nameOf } = session;
+  sim.onFrameAdvance = (event) => {
+    if (!replayPlayer && deathSnapshot === undefined) {
+      recordFrameAdvance(inputRecording, event);
+    }
+  };
   let { queue, firearms, magazines, aim, quickbar, survival, rest, body, playerCombat } = session;
   /** A new character after death brings its own owners, while the world's owners above stay. */
   const bindControlledCharacter = (): void => {

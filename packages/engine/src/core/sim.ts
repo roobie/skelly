@@ -93,6 +93,12 @@ export interface SimOptions {
 const NEEDS_RATE = 1;
 const NEEDS_MAX_STEP = 30;
 
+export interface SimulationFrameAdvanceEvent {
+  readonly phase: 'before' | 'after';
+  readonly simTimestamp: number;
+  readonly compression: number;
+}
+
 export class Simulation {
   readonly seed: number;
   readonly registry: Pick<Registry, 'ui'>;
@@ -114,6 +120,8 @@ export class Simulation {
   dead: { cause: string; time: number } | undefined;
   /** Compression multiplier used by the latest `frame` step, preserved across halts that snap `compression.c`. */
   lastFrameCompression = 1;
+  /** Optional observer notified before and after each live `frame` advance so recordings capture compression boundaries. */
+  onFrameAdvance?: (event: SimulationFrameAdvanceEvent) => void;
   enteredAt = 0;
   /** Debug-only control is owned by the game; damage sources still run normally. */
   godMode = false;
@@ -619,8 +627,10 @@ export class Simulation {
     }
     // Events emitted between frames (input, debug keys) count too.
     this.checkInterruptions();
+    const before = this.time;
     const { c } = this.compression;
     this.lastFrameCompression = c;
+    this.onFrameAdvance?.({ phase: 'before', simTimestamp: before, compression: c });
     const wanted = Math.min(simDt, this.compression.limits.maxSimPerFrame ?? Number.POSITIVE_INFINITY);
     const dt = until === undefined ? wanted : Math.min(wanted, Math.max(0, until - this.time));
     const wasDead = this.dead !== undefined;
@@ -632,6 +642,9 @@ export class Simulation {
         (hadAction && this.actions.job === undefined);
       return this.halted;
     });
+    if (this.time > before) {
+      this.onFrameAdvance?.({ phase: 'after', simTimestamp: this.time, compression: c });
+    }
     this.actions.syncInterruption();
     return advanced;
   }

@@ -37,6 +37,7 @@ export {
   type InputRecording,
   type InputReplayVerification,
   inputReplayStoppedStatus,
+  recordFrameAdvance,
   recordStreamedColumnChange,
 } from './game/simulationStepper.ts';
 export {
