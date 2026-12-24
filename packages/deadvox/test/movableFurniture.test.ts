@@ -454,27 +454,30 @@ describe('movable furniture', () => {
     };
 
     /** Stands an open door at `pos`, the player within reach of it, and shuts it through the door action. */
-    const shut = (pos: Vec3, moving: boolean) => {
+    const shut = (pos: Vec3, waiting: boolean) => {
       const spawn: Vec3 = [pos[0], pos[1], pos[2] + 3];
       const runtime = createRuntime(undefined, false, undefined, { registry: vehicleRegistry, spawn });
       const id = parked(runtime.inventory);
-      if (moving) {
-        runtime.inventory.vehicles.carry(id, { pose: IDENTITY_POSE, moving });
+      if (waiting) {
+        // As a build that stopped around a body: it waits to come to stand until a step finds it clear.
+        runtime.inventory.vehicles.carry(id, { pose: IDENTITY_POSE, moving: false });
       }
+      const stands = runtime.inventory.vehicles.stands(id);
       const door = runtime.entities.add({ type: doorDef.id, pos, size: doorDef.size, facing: 'n' })!;
       runtime.entities.setOpen(door, true);
       const opened = door.open;
       runtime.handling.enqueueAction(DOOR_ACTION, 'Close door', 0, { entityUid: door.uid, closing: true });
       const reason = runtime.handling.tick(0).failed[0]?.reason;
-      return { door, opened, reason, sounds: runtime.heardSounds.map(({ event }) => event) };
+      return { door, stands, opened, reason, sounds: runtime.heardSounds.map(({ event }) => event) };
     };
 
     it.each([
       ['parked', false],
-      ['moving', true],
-    ])('refuses to shut a door on a %s vehicle in the doorway', (_, moving) => {
-      const { door, reason, sounds } = shut(firstCell(), moving);
+      ['waiting-to-stand', true],
+    ])('refuses to shut a door on a %s vehicle in the doorway', (_, waiting) => {
+      const { door, stands, reason, sounds } = shut(firstCell(), waiting);
 
+      expect(stands).toBe(!waiting);
       expect(reason).toBe(vehicleRegistry.ui.get(fixtureIds.ui)!.doorCloseBlockedMessages.vehicle);
       expect(sounds).toContain(doorDef.door!.blockedCloseSound);
       expect(door.open).toBe(true);
