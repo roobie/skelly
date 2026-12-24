@@ -37,8 +37,7 @@ const range = ({ type = TURRET, facing = 'n', tip }: Placing = {}, origins: Vec3
   const hidden = new Set<number>();
   const shot: { id: number; time: number }[] = [];
   const origin: { sight: Vec3[]; fire: Vec3[] } = { sight: [], fire: [] };
-  /** The line the last look walked, and what each shot was given to fly. */
-  let walked: SightLine | undefined;
+  /** What each shot was given to fly. */
   const flown: SightLine[] = [];
   const player = bodyAt([100, 0, 100]);
   /** What a case changes while it runs: where an enemy shows, what a shot meets and what a shot does. */
@@ -48,6 +47,8 @@ const range = ({ type = TURRET, facing = 'n', tip }: Placing = {}, origins: Vec3
     point: (id: number): Vec3 => bodyCentre(enemies.get(id)!),
     struck: undefined as number | undefined,
     onFire: (_id: number): void => undefined,
+    /** The line a look walks, where a case sets one; else the line to the point shown. */
+    line: undefined as SightLine | undefined,
   };
   let time = 0;
   let aimedAt = 0;
@@ -69,8 +70,7 @@ const range = ({ type = TURRET, facing = 'n', tip }: Placing = {}, origins: Vec3
       aimedAt = id;
       const to = world.point(id).map((value, axis) => value - from[axis]!) as Vec3;
       const distance = Math.hypot(...to);
-      walked = { direction: to.map((value) => value / distance) as Vec3, distance };
-      return walked;
+      return world.line ?? { direction: to.map((value) => value / distance) as Vec3, distance };
     },
     fire: ({ from, direction, rangeBlocks }) => {
       origin.fire.push(from);
@@ -91,7 +91,6 @@ const range = ({ type = TURRET, facing = 'n', tip }: Placing = {}, origins: Vec3
     player,
     world,
     flown,
-    walked: () => walked,
     add: (id: number, pos: Vec3) => enemies.set(id, bodyAt(pos)),
     /** An enemy whose middle stands this far from the pivot in the piece's own axes, whose front is -z. */
     place: (id: number, { ahead, right = 0, up = 0 }: { ahead: number; right?: number; up?: number }) => {
@@ -193,12 +192,15 @@ describe('the line a turret looks and fires along', () => {
   });
 
   it('gives a shot the direction and distance the look walked, to the last bit', () => {
-    // Far from the origin, where a direction worked out again from the point met rounds differently.
+    // Far from the origin, where a line worked out again from the point it met rounds differently: along this
+    // diagonal that decides which of two cells a shot enters first.
     const yard = range({}, [[1000, 0, 0]]);
-    yard.add(1, [1003.7, 0, -7.5]);
+    yard.add(1, [1004.5, 0, -3.5]);
+    const line: SightLine = { direction: [Math.SQRT1_2, 0, -Math.SQRT1_2], distance: 3.7 * Math.SQRT2 };
+    yard.world.line = line;
     yard.run(3);
     expect(yard.flown.length).toBeGreaterThan(0);
-    expect(yard.flown.at(-1)).toEqual(yard.walked());
+    expect(yard.flown.at(-1)).toEqual(line);
   });
 
   it('leaves an enemy that shows only outside the wedge, though its middle is inside', () => {
@@ -294,10 +296,13 @@ describe('turning, locking and firing', () => {
 });
 
 describe('holding fire for the player', () => {
-  /** The target stands 12 blocks ahead; the player `ahead` and `right` of the turret, feet on its floor. */
-  const fires = (ahead: number, right: number) => {
+  /**
+   * The target stands 12 blocks ahead, its feet `high` above the floor; the player `ahead` and `right` of the turret,
+   * feet on that floor.
+   */
+  const fires = (ahead: number, right: number, high = 0) => {
     const yard = range();
-    yard.add(1, feet(12));
+    yard.add(1, [0.5, high, -11.5]);
     yard.player.pos = feet(ahead, right);
     yard.run(3);
     return yard.shot.length > 0;
@@ -306,8 +311,8 @@ describe('holding fire for the player', () => {
   const { halfWidth } = bodyAt([0, 0, 0]);
 
   it('holds while the line passes through the body or within its clearance, and fires just past it', () => {
-    // Straight ahead, the line crosses the body far above its feet.
-    expect(fires(6, 0)).toBe(false);
+    // Toward a target on higher ground the line passes the player's middle and head, well above the feet.
+    expect(fires(6, 0, 2)).toBe(false);
     expect(fires(6, halfWidth + clearance - 0.1)).toBe(false);
     expect(fires(6, halfWidth + clearance + 0.1)).toBe(true);
   });
