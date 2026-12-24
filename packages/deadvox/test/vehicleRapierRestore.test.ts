@@ -9,8 +9,10 @@ import { chunksFor, toChunk, World } from '@skelly/engine/world';
 import { Quaternion, Vector3 } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { STEP_SECONDS } from '../src/vehicleMotion/contactModel.ts';
+import { CONTACT_MODEL_NAMES, type ContactModelName } from '../src/vehicleMotion/contactModels.ts';
 import { type RapierPortState, SOLVER_UNITS } from '../src/vehicleMotion/rapierPort.ts';
 import { loadVehiclePhysics } from '../src/vehicleMotion/vehiclePhysics.ts';
+import { fixtureHatch } from './fixtureCar.ts';
 import { scale } from './snapshotTestSupport.ts';
 import {
   againstWall,
@@ -23,6 +25,7 @@ import {
   unitOf,
   walled,
 } from './vehicleRapierSupport.ts';
+import { DRIVES, type Drive, type DriveName, editableGround, voxelCells } from './vehicleRestoreDrives.ts';
 import { driveSpikeRegistry, GROUND_BLOCK, HARD, parkedCars, sourceOf } from './vehicleTestSupport.ts';
 
 const registry = driveSpikeRegistry();
@@ -218,5 +221,70 @@ describe('ground under a moving car', () => {
     const radiusChunks = chunksFor(scale, VIEW_RADIUS_BOUNDS_M.min);
     const engine = { simulationWorld: new World(), registry, config: { scale, radiusChunks } };
     expect(() => physics(engine as unknown as Parameters<typeof physics>[0])).not.toThrow();
+  });
+});
+
+/** The bit-for-bit facts of one step of `driven`, and its drivetrain's. */
+const factsAfter = (driven: Driven, input: Partial<DriveInput>) => {
+  const [step] = trace(driven, input, 1);
+  return { step: step!, powertrain: driven.powertrain!.state() };
+};
+
+const fixture = fixtureHatch(1200);
+/** A save is looked for no longer than this. */
+const SEARCH_STEPS = 600;
+
+/** Runs `drive` up to the step its save is taken before. */
+const upToSave = (drive: Drive, contactModel: ContactModelName) => {
+  const ground = editableGround(drive.ground);
+  const car = drive.car?.() ?? fixture;
+  const driven = driveCar(car, ground.source, { contactModel });
+  let last: MotionStep | undefined;
+  for (let tick = 0; tick < SEARCH_STEPS; tick++) {
+    drive.act?.(tick, ground);
+    if (last && drive.saveAt({ tick, driven, last, ground })) {
+      return { ground, driven, savedAt: tick };
+    }
+    last = driven.step(drive.input(tick, car));
+  }
+  throw new Error('The drive never reached the moment it saves at');
+};
+
+/** The steps of `drive` from `savedAt` on, and the voxel cells it ends with. */
+const goOn = (drive: Drive, driven: Driven, ground: ReturnType<typeof editableGround>, savedAt: number) => {
+  const steps = Array.from({ length: drive.compareSteps }, (_, done) => {
+    if (done > 0) {
+      drive.act?.(savedAt + done, ground);
+    }
+    return factsAfter(driven, drive.input(savedAt + done, driven.car));
+  });
+  return { steps, voxelCellsAtEnd: voxelCells(driven) };
+};
+
+/** A save's plain facts, without the solver's bytes, which a restored world writes its own way. */
+const factsSaved = ({ port: { solver: _solver, ...port }, powertrain }: ReturnType<typeof saveOf>) => ({
+  port,
+  powertrain,
+});
+
+describe.each(CONTACT_MODEL_NAMES)('a drive under the %s model, restored into a fresh world', (contactModel) => {
+  it.each(Object.keys(DRIVES) as DriveName[])('goes on bit for bit, saved during %s', (name) => {
+    const drive: Drive = DRIVES[name];
+    const original = upToSave(drive, contactModel);
+    const saved = saveOf(original.driven);
+    const expected = goOn(drive, original.driven, original.ground, original.savedAt);
+    original.driven.port.release();
+
+    // The ground as it stood at the save, on its own source so that the restored port has its own watch of it.
+    const ground = editableGround(drive.ground);
+    for (let tick = 0; tick <= original.savedAt; tick++) {
+      drive.act?.(tick, ground);
+    }
+    const restored = driveCar(original.driven.car, ground.source, { contactModel, from: saved.powertrain });
+    restored.port.restore(saved.port);
+    // Before the first step, which would write over a field the restore had left out.
+    expect(factsSaved(saveOf(restored))).toEqual(factsSaved(saved));
+    expect(goOn(drive, restored, ground, original.savedAt)).toEqual(expected);
+    restored.port.release();
   });
 });
