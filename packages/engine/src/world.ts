@@ -23,6 +23,7 @@ export { cablePartsOf } from './core/cableState.ts';
 export { CanonicalTerrain, installColumn } from './core/canonicalTerrain.ts';
 export { Chunk } from './core/chunk.ts';
 export { StressCity } from './core/city.ts';
+export type { CityOrigin } from './core/cityPlan.ts';
 export { CitySite } from './core/citySite.ts';
 export { terrainSolid, worldMeleeBlocker, worldOpaque, worldSolid, worldSoundBlocking } from './core/collision.ts';
 export { createColumnSupply } from './core/columnSupply.ts';
