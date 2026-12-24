@@ -12,12 +12,11 @@ const nearlyDry = {
   power: { ...generator.power, fuelLitres: 0.1 },
 };
 
-/** A parked vehicle with its nose along world +x, its tank holding the little `litres` of its own fuel. */
-const parked = (key: string, blueprint: string, x: number, liquid: string, litres: number) => ({
+/** A vehicle parked broadside, its tank holding the little `litres` of its own fuel. */
+const parked = (blueprint: string, x: number, liquid: string, litres: number) => ({
   blueprint,
-  placementKey: `${site}.${key}`,
+  placementKey: `${site}.${blueprint}`,
   position: [x, 21.5, 2.5],
-  facing: 'n',
   liquids: { fuel_tank: { liquid, volumeMicrolitres: litres * 1_000_000 } },
 });
 
@@ -55,10 +54,10 @@ export default {
       woodlands: [],
       tracks: [],
       actors: [],
-      // Behind the player, so neither hides a generator.
+      // Behind the player, so neither hides a generator; each turned so its cap is on the player's side.
       vehicles: [
-        parked('4x4', 'classic_4x4', -4.5, 'gasoline', 4),
-        parked('crane_truck', 'hoist', 4.5, 'diesel', 5),
+        { ...parked('classic_4x4', -4.5, 'gasoline', 4), facing: 's' },
+        { ...parked('hoist', 4.5, 'diesel', 5), facing: 'n' },
       ],
       lootContext,
       buildings: [
