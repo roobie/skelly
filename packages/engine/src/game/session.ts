@@ -127,6 +127,7 @@ import { type GroundLie, groundLie, LEVEL_LIE } from '../core/groundLie.ts';
 import { HandlingQueue, type Job, type MoveStart, type TickResult } from '../core/handling.ts';
 import { housingPartHosts } from '../core/housingPartJob.ts';
 import { type IlluminationScene, illuminationAt, readingLightRefusal } from '../core/illumination.ts';
+import type { InteractionTarget } from '../core/interactionPick.ts';
 import type { VehicleTransfer } from '../core/inventory.ts';
 import { dropSpots, type HandSide, Inventory, type Location } from '../core/inventory.ts';
 import { defOf, type Item, type PartJobSite } from '../core/items.ts';
@@ -205,6 +206,7 @@ import { ScenarioRun } from '../core/scenarioRun.ts';
 import type { ActorBody } from '../core/schema/actors.ts';
 import type { BlowSounds } from '../core/schema/blowSounds.ts';
 import type { EventRuleDef } from '../core/schema.ts';
+import type { SeatAim } from '../core/seatAim.ts';
 import { severedItem } from '../core/severedItem.ts';
 import { sharpGroundContact, soleLeg } from '../core/sharpGround.ts';
 import { type ShotTrace, traceShot } from '../core/shotTrace.ts';
@@ -4677,6 +4679,18 @@ export const createSession = (options: SessionOptions) => {
       sit: (vehicleId: number): SitOutcome => uprightIfSeated(playerSeat.sit(vehicleId, body)),
       /** Whether the player may get into seat `fittingId` of build `vehicleId` from where they stand, or why not. */
       admission: seatAdmission,
+      /** The seat that aiming at fitting `fittingId` of build `vehicleId` means: a seat or its backrest's seat. */
+      seatOf: (vehicleId: number, fittingId: string): string | undefined =>
+        playerSeat.seatsByFitting(vehicleId).get(fittingId),
+      /** The other seat the occupant's look `aim`, from their eye in the vehicle frame, is on, within reach. */
+      aimed: (look: SeatAim): Extract<InteractionTarget, { kind: 'vehicle' }> | undefined => {
+        const found = playerSeat.aimedSeat(look, reachTuning(registry).useReachMetres);
+        if (!found) {
+          return undefined;
+        }
+        const { vehicleId, fittingId, distanceMetres } = found;
+        return { kind: 'vehicle', vehicleId, fittingId, distanceBlocks: distanceMetres / s };
+      },
       /**
        * Seats the player in seat `fittingId` of build `vehicleId` from where they stand, if admitted again now; why
        * not, when refused. A seat with no way in is not one a player gets into from outside.
@@ -4694,6 +4708,11 @@ export const createSession = (options: SessionOptions) => {
        * theirs and `to` is in reach; why not, when refused.
        */
       move: (vehicleId: number, from: string, to: string): string | undefined => {
+        // A replay runs the command past the router's refusal of input.
+        const unable = sim.dead?.cause ?? sim.body.actionRefusal;
+        if (unable !== undefined) {
+          return unable;
+        }
         const refusal =
           playerSeat.moveRefusal(vehicleId, from, to) ?? (seatInReach(vehicleId, to) ? undefined : 'tooFar');
         if (refusal !== undefined) {

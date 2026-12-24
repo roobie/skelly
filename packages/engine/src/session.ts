@@ -1,4 +1,5 @@
 export { VIEW_RADIUS_BOUNDS_M } from './core/schema/graphics.ts';
+export type { SeatAim } from './core/seatAim.ts';
 export { PHYSICS_RATE } from './core/time.ts';
 export { CABLE_PLUG, CABLE_UNPLUG, REMOTE_PAIR } from './game/cableJobs.ts';
 export { createCommandRouter } from './game/commandRouter.ts';

@@ -4,11 +4,12 @@ import type { Vec3 } from '../core/coords.ts';
 import { hullOf, type Point2, reachesInto } from '../core/passageClearance.ts';
 import { type Body, bodyOverlapsTerrain, bodyOverlapsVehicles, vehicleBears } from '../core/physics.ts';
 import { type RayAt, raycast, type SolidAt } from '../core/raycast.ts';
+import { pickSeat, type SeatAim } from '../core/seatAim.ts';
 import { underRemoval, type VehicleInstances } from '../core/vehicleInstances.ts';
 import { applyPose } from '../core/vehiclePose.ts';
 import { buildFramePose, livePartBoxes } from '../core/vehicleProjection.ts';
 import { openingBlocked, openingStanding, type SeatRoute, seatRoute } from '../core/vehicleRoute.ts';
-import { driverSeatOf, type SeatPlace, seatPlaceOf, type VehicleSeat } from '../core/vehicleSeat.ts';
+import { driverSeatOf, type SeatPlace, seatPlaceOf, seatsByFitting, type VehicleSeat } from '../core/vehicleSeat.ts';
 import type { VehicleSolids } from '../core/vehicleSolids.ts';
 import type { EntryRefusal, RouteRefusal } from './seatAdmission.ts';
 
@@ -170,6 +171,37 @@ export class PlayerSeat {
       const vehicle = vehicles.get(vehicleId);
       return vehicle && driverSeatOf(registry, vehicle);
     });
+  }
+
+  /** The seat each seat fitting and backrest of build `vehicleId` stands for; empty for an unknown build. */
+  seatsByFitting(vehicleId: number): ReadonlyMap<string, string> {
+    const { registry, vehicles } = this.options;
+    return this.keep(`seats:${vehicleId}`, () => {
+      const vehicle = vehicles.get(vehicleId);
+      return vehicle ? seatsByFitting(registry, vehicle) : new Map<string, string>();
+    });
+  }
+
+  /** The other seat of the build that a look from the occupied one meets first within `reachMetres`. */
+  aimedSeat(aim: SeatAim, reachMetres: number): (VehicleSeat & { readonly distanceMetres: number }) | undefined {
+    const { seat } = this;
+    const { registry, vehicles, swingClocks } = this.options;
+    const vehicle = seat && vehicles.get(seat.vehicleId);
+    if (!(seat && vehicle)) {
+      return undefined;
+    }
+    const { vehicleId } = seat;
+    const clocks = swingClocks(vehicleId);
+    // A swinging part moves without the build changing, so only a build at rest keeps its boxes.
+    const read = () => livePartBoxes(registry, vehicle, clocks);
+    const picked = pickSeat({
+      ...aim,
+      parts: clocks.size === 0 ? this.keep(`boxes:${vehicleId}`, read) : read(),
+      seats: this.seatsByFitting(vehicleId),
+      occupied: seat.fittingId,
+      reachMetres,
+    });
+    return picked && { vehicleId, ...picked };
   }
 
   /** `work`'s answer, worked out again only once a build has changed. */
