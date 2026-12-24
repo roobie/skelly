@@ -97,6 +97,7 @@ export const CORE_MESSAGE_SLOTS = {
   stillLit: [],
   liquidTransferRefused: [],
   liquidReceiverFull: [],
+  noTank: [],
   liquidSourceEmpty: [],
   liquidWrongKind: ['liquid'],
   needsSling: [],

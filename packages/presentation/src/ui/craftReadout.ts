@@ -115,7 +115,7 @@ export interface CraftRow {
   name: string;
   /** The repair subject or craft result name, for the start button. */
   itemName: string;
-  kind: 'craft' | 'repair' | 'take_apart' | 'remove_part' | 'fit_part' | 'continue' | 'cancel' | 'pour';
+  kind: 'craft' | 'repair' | 'take_apart' | 'remove_part' | 'fit_part' | 'continue' | 'cancel';
   /** The Start button's label where the producer words it whole. */
   commit?: string;
   /** The commitment strip's formatted length, from `craftTime`; the time left when `progress` is set. */

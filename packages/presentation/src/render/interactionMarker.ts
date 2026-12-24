@@ -30,6 +30,8 @@ export const markInteractionTarget = (
      * A fitted part's pick boxes in world metres, or the kit's in its `slot`: the same boxes the pick used.
      */
     readonly vehiclePart?: (vehicleId: number, fittingId: string, slot?: string) => readonly ModelBox[] | undefined;
+    /** The bounds of a filler cap in world metres. */
+    readonly vehicleFiller?: (vehicleId: number, fittingId: string, port: string) => ModelBox | undefined;
     /** The sockets and plugs of a piece, as the pick saw them. */
     readonly cableParts: CableParts;
     readonly blockSize: number;
@@ -83,14 +85,33 @@ export const markInteractionTarget = (
     furniture.markBounds(`body:${id}`, [x * s, (y + body.height / 2) * s, z * s], [width, body.height * s, width]);
     return;
   }
-  const boxes =
-    target?.kind === 'vehicle' ? services.vehiclePart?.(target.vehicleId, target.fittingId, target.slot) : undefined;
-  if (target?.kind === 'vehicle' && boxes?.length) {
-    const kit = target.slot === undefined ? '' : `:${target.slot}`;
-    markBoxes(furniture, `vehicle:${target.vehicleId}:${target.fittingId}${kit}`, boxes, 1);
+  if (target?.kind === 'vehicle' && markVehicleTarget(target, services)) {
     return;
   }
   furniture.mark(undefined);
+};
+
+/** Marks the aimed cap, else the aimed part; answers whether either had boxes. */
+const markVehicleTarget = (
+  { vehicleId, fittingId, slot, filler }: Extract<InteractionTarget, { kind: 'vehicle' }>,
+  {
+    furniture,
+    vehiclePart,
+    vehicleFiller,
+  }: Pick<Parameters<typeof markInteractionTarget>[2], 'furniture' | 'vehiclePart' | 'vehicleFiller'>,
+): boolean => {
+  const cap = filler && vehicleFiller?.(vehicleId, fittingId, filler.port);
+  if (cap) {
+    markBoxes(furniture, `filler:${vehicleId}:${fittingId}:${filler.port}`, [cap], 1);
+    return true;
+  }
+  const boxes = vehiclePart?.(vehicleId, fittingId, slot);
+  if (!boxes?.length) {
+    return false;
+  }
+  const kit = slot === undefined ? '' : `:${slot}`;
+  markBoxes(furniture, `vehicle:${vehicleId}:${fittingId}${kit}`, boxes, 1);
+  return true;
 };
 
 const bodyTarget = (

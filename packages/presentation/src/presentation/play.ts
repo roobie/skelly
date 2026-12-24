@@ -140,7 +140,7 @@ import {
   type Refusal,
   refusalText,
 } from '@skelly/engine/text';
-import { fittedOpening, projectedPiece, vehicleName } from '@skelly/engine/vehicles';
+import { fillerBounds, fittedOpening, projectedPiece, vehicleFillers, vehicleName } from '@skelly/engine/vehicles';
 import {
   AuthoredSite,
   type BlockEntity,
@@ -249,10 +249,11 @@ import { primaryActionHint } from '../ui/primaryActionHint.ts';
 import { mountReading } from '../ui/reading.ts';
 import { renderRest, type WaitViewAction } from '../ui/rest.ts';
 import { contentLookup, type SaveController } from '../ui/saveController.ts';
-import { type TankPourSource, tankPourActions } from '../ui/tankPours.ts';
+import { tankDraws } from '../ui/tankPours.ts';
 import {
-  type TankPourMenu,
-  tankPourMenu,
+  refusableEntries,
+  type TankDrawMenu,
+  tankDrawMenu,
   vehicleHeldEntries,
   vehiclePartHintLine,
   vehiclePress,
@@ -1099,40 +1100,40 @@ const startPlayWith = (
       actionMenuTuning.directions.body,
     ).map((entry, index) => (plans[index]!.ok ? entry : { ...entry, unavailable: true }));
   };
-  const tankPourSource = (): TankPourSource => ({
-    inventory,
-    clock: sim.clock,
-    pourRefusal: (sourceUid, receiverUid) => session.pours.vesselRefusal(sourceUid, receiverUid),
-  });
-  const aimedTankPours = ({
-    vehicleId,
-    fittingId,
-    slot,
-  }: Extract<InteractionTarget, { kind: 'vehicle' }>): TankPourMenu =>
-    tankPourMenu(() => {
-      const tank =
-        slot === undefined
-          ? inventory.vehicles.get(vehicleId)?.fittings.find(({ id }) => id === fittingId)?.item
-          : undefined;
-      return tank ? tankPourActions(tankPourSource(), tank) : [];
-    });
+  const aimedTankDraws = ({ vehicleId, filler }: Extract<InteractionTarget, { kind: 'vehicle' }>): TankDrawMenu =>
+    tankDrawMenu(
+      () => {
+        const tank = inventory.vehicles.get(vehicleId)?.fittings.find(({ id }) => id === filler?.tankId)?.item;
+        return tank
+          ? tankDraws(
+              {
+                inventory,
+                pourRefusal: (sourceUid, receiverUid) => session.pours.vesselRefusal(sourceUid, receiverUid),
+              },
+              tank,
+            )
+          : [];
+      },
+      { blocked: screenText.interaction.blocked, directions: actionMenuTuning.directions.filler },
+    );
   /**
-   * A vehicle part's held actions besides its tap's: a fuel tank pours with a vessel in hand, and a seat that
-   * admits offers getting in, where the run lets the player drive or a debug tool can get them out again.
+   * A vehicle part's held actions besides its tap's: a filler cap draws from its tank with a vessel in hand, and a seat
+   * that admits offers getting in, where the run lets the player drive or a debug tool can get them out again.
    */
   const vehicleMenuEntries = (
     target: Extract<InteractionTarget, { kind: 'vehicle' }>,
-    pours: TankPourMenu = aimedTankPours(target),
+    draws: TankDrawMenu = aimedTankDraws(target),
   ): RadialAction[] => {
-    const { vehicleId, fittingId, slot } = target;
-    return vehicleHeldEntries(
-      (drivingOpen() || debugTools) && slot === undefined
-        ? session.seat.admission(vehicleId, fittingId).kind
-        : undefined,
-      screenText.vehicle.getIn,
-      actionMenuTuning.directions.vehicle,
-      pours.entries,
-    );
+    const { vehicleId, fittingId, slot, filler } = target;
+    return filler
+      ? draws.entries
+      : vehicleHeldEntries(
+          (drivingOpen() || debugTools) && slot === undefined
+            ? session.seat.admission(vehicleId, fittingId).kind
+            : undefined,
+          screenText.vehicle.getIn,
+          actionMenuTuning.directions.vehicle,
+        );
   };
   /** A plug's one held action, greyed out with the reason when the unplug is refused. */
   const plugMenuEntries = ({ entityUid, socket }: { entityUid: number; socket: number }): RadialAction[] => {
@@ -1141,19 +1142,19 @@ const startPlayWith = (
       return [];
     }
     const work = session.cables.unplugAdmission(entity, socket);
-    const label = actionText(registry).cables.unplug;
-    const action =
-      'refusal' in work
-        ? fillScreenText(screenText.interaction.blocked, { action: label, reason: work.refusal })
-        : label;
-    return radialEntries([{ id: 'unplug', label: action }], actionMenuTuning.directions.plug).map((entry) =>
-      'refusal' in work ? { ...entry, unavailable: true as const } : entry,
+    return refusableEntries(
+      {
+        id: 'unplug',
+        label: actionText(registry).cables.unplug,
+        refusal: 'refusal' in work ? work.refusal : undefined,
+      },
+      { blocked: screenText.interaction.blocked, directions: actionMenuTuning.directions.plug },
     );
   };
   /** The plug whose ring is open. */
   let plugMenu: { entityUid: number; socket: number } | undefined;
-  /** The part whose held actions the open vehicle menu offers, and the pours as it shows them. */
-  let vehicleMenu: { part: Extract<InteractionTarget, { kind: 'vehicle' }>; pours: TankPourMenu } | undefined;
+  /** The part or filler cap whose held actions the open ring offers, and the draw as it shows it. */
+  let vehicleMenu: { part: Extract<InteractionTarget, { kind: 'vehicle' }>; draws: TankDrawMenu } | undefined;
   /**
    * A world item's held actions when it has more than wielding: a placed charge with its pin in offers pulling it.
    * Without that, the hold wields at once and no ring opens.
@@ -1173,7 +1174,9 @@ const startPlayWith = (
     entries: emoteMenuEntries,
     perform: (emote) => router.emotes.perform(emote),
   });
-  const openTarget = (source: 'furniture' | 'held' | 'body' | 'vehicle' | 'item' | 'plug'): number | undefined => {
+  const openTarget = (
+    source: 'furniture' | 'held' | 'body' | 'vehicle' | 'filler' | 'item' | 'plug',
+  ): number | undefined => {
     const { opened } = actionMenu;
     return opened?.source === source ? opened.uid : undefined;
   };
@@ -1198,8 +1201,8 @@ const startPlayWith = (
     if (openTarget('plug') !== undefined) {
       return plugMenu && plugMenuEntries(plugMenu);
     }
-    if (openTarget('vehicle') !== undefined) {
-      return vehicleMenu && vehicleMenuEntries(vehicleMenu.part, vehicleMenu.pours);
+    if (openTarget('vehicle') !== undefined || openTarget('filler') !== undefined) {
+      return vehicleMenu && vehicleMenuEntries(vehicleMenu.part, vehicleMenu.draws);
     }
     const itemUid = openTarget('item');
     if (itemUid !== undefined) {
@@ -1353,6 +1356,7 @@ const startPlayWith = (
           actionMenu.sync('furniture', undefined);
           actionMenu.sync('body', undefined);
           actionMenu.sync('vehicle', undefined);
+          actionMenu.sync('filler', undefined);
           actionMenu.sync('item', undefined);
           actionMenu.sync('plug', undefined);
           interactionPressTarget = interactionTargetAt();
@@ -1364,6 +1368,7 @@ const startPlayWith = (
             openTarget('furniture') !== undefined ||
             openTarget('body') !== undefined ||
             openTarget('vehicle') !== undefined ||
+            openTarget('filler') !== undefined ||
             openTarget('item') !== undefined ||
             openTarget('plug') !== undefined;
           interactInput.keyUp(action, at);
@@ -1812,7 +1817,6 @@ const startPlayWith = (
     powerControl: (entity) => powerControlPanel(entity, session.power, inventory),
     housingFaults: (entity) => housingFaults(registry, entity, session.power),
     chargerRevision: () => Math.floor(sim.time),
-    tankPours: (tank) => tankPourActions(tankPourSource(), tank),
     pictures: view.pictures,
     itemView: view.pictures,
     feet,
@@ -1882,12 +1886,7 @@ const startPlayWith = (
     dispatch: router.dispatchScreenCommand,
     sites: eitherSites(
       housingSites(session),
-      vehicleSites(
-        vehicleSiteSource(
-          { inventory, crafting: session.crafting },
-          { blockSize: s, pours: (tank) => tankPourActions(tankPourSource(), tank) },
-        ),
-      ),
+      vehicleSites(vehicleSiteSource({ inventory, crafting: session.crafting }, { blockSize: s })),
     ),
     details: (itemUid, site) => screen.showDetails(itemUid, site),
     targetView: worldTargetView(),
@@ -3082,27 +3081,28 @@ const startPlayWith = (
   /** What a choice from a vehicle part's held actions does. */
   const vehicleChoicePayload = (
     target: Extract<InteractionTarget, { kind: 'vehicle' }>,
-    pours: TankPourMenu,
+    draws: TankDrawMenu,
     chosen: RadialAction | undefined,
   ): ReplayActionPayload | undefined => {
     const { vehicleId, fittingId } = target;
-    return chosen?.id === 'get_in' ? { kind: 'vehicle.seat', vehicleId, fittingId } : pours.payload(chosen?.id);
+    return chosen?.id === 'get_in' ? { kind: 'vehicle.seat', vehicleId, fittingId } : draws.payload(chosen?.id);
   };
 
   /**
    * A press on stowed kit opens the inventory, where the locker or rack that holds it is listed. A tap opens or shuts a
    * part that opens, as a building's door does; a hold offers the part's own held actions, such as getting into a seat
-   * or pouring into a tank, through the action menu. Any other press opens the Work on screen at the part.
+   * or drawing from a tank at its cap, through the action menu. Any other press opens the Work on screen at the part.
    */
   function vehiclePartPayload(
     target: Extract<InteractionTarget, { kind: 'vehicle' }>,
     mode: 'pocket' | 'wield',
   ): ReplayActionPayload | undefined {
     const { vehicleId, fittingId, slot } = target;
-    const pours = aimedTankPours(target);
-    const held = vehicleMenuEntries(target, pours);
+    const draws = aimedTankDraws(target);
+    const held = vehicleMenuEntries(target, draws);
+    const source = target.filler ? 'filler' : 'vehicle';
     const press = vehiclePress({
-      menuOpen: actionMenu.isOpen('vehicle', vehicleId) && vehicleMenu !== undefined,
+      menuOpen: actionMenu.isOpen(source, vehicleId) && vehicleMenu !== undefined,
       stowed: slot !== undefined,
       mode,
       opens: fittedOpening(inventory, vehicleId, fittingId)?.opening !== undefined,
@@ -3110,7 +3110,7 @@ const startPlayWith = (
     });
     switch (press) {
       case 'confirm': {
-        const { part, pours: shown } = vehicleMenu!;
+        const { part, draws: shown } = vehicleMenu!;
         return vehicleChoicePayload(part, shown, actionMenu.confirm(vehicleMenuEntries(part, shown)));
       }
       case 'inventory':
@@ -3119,8 +3119,8 @@ const startPlayWith = (
       case 'operate':
         return { kind: 'vehicle.part', vehicleId, fittingId };
       case 'menu':
-        vehicleMenu = { part: target, pours };
-        return vehicleChoicePayload(target, pours, actionMenu.open('vehicle', { uid: vehicleId }, held));
+        vehicleMenu = { part: target, draws };
+        return vehicleChoicePayload(target, draws, actionMenu.open(source, { uid: vehicleId }, held));
       default:
         openVehicle(vehicleId, fittingId);
         return undefined;
@@ -3713,7 +3713,7 @@ const startPlayWith = (
     const sources = { inventory, text: screenText.interaction, keys: inputBindings };
     const piece = { name: () => pieceName(target.entity), switchHint: () => powerControlHint(target) };
     const held =
-      pourHint({ ...sources, pours: session.pours }, target, piece) ??
+      pourHint({ ...sources, pours: session.pours }, target, () => piece.switchHint() ?? piece.name()) ??
       cableHint({ ...sources, cables: session.cables }, target, piece);
     const hint = held ?? powerControlHint(target) ?? furnitureInteractionHint(target.entity, target.part);
     // The energiser says it too: another one can keep the run live while this one is off.
@@ -3749,7 +3749,11 @@ const startPlayWith = (
       case 'body':
         return downedBodyHint(target.id);
       case 'vehicle':
-        return vehiclePartHint(key, target);
+        return (
+          pourHint({ inventory, text: screenText.interaction, keys: inputBindings, pours: session.pours }, target, () =>
+            vehiclePartHint(key, target),
+          ) ?? vehiclePartHint(key, target)
+        );
       case 'cell': {
         const [action] = cellActionsFor(inventory, engine.simulationWorld, target.cell, {
           knownRecipes: session.character.knownRecipes,
@@ -3778,7 +3782,7 @@ const startPlayWith = (
     );
   };
   /** The things aimed at that may hold a menu open; a carried piece leaves only a body's. */
-  type TargetMenu = 'furniture' | 'plug' | 'body' | 'vehicle' | 'item';
+  type TargetMenu = 'furniture' | 'plug' | 'body' | 'vehicle' | 'filler' | 'item';
   const menuAims = (
     target: InteractionTarget | undefined,
     carrying: boolean,
@@ -3791,7 +3795,7 @@ const startPlayWith = (
       case 'furniture':
         return { furniture: target.entity.window ? undefined : target.entity.uid, plug: target.entity.uid };
       case 'vehicle':
-        return { vehicle: target.vehicleId };
+        return target.filler ? { filler: target.vehicleId } : { vehicle: target.vehicleId };
       case 'item':
         return { item: target.item.uid };
       default:
@@ -3805,7 +3809,7 @@ const startPlayWith = (
   const syncTargetMenus = (target: InteractionTarget | undefined, unpicked: boolean, carrying: boolean): void => {
     const pressed = unpicked && (replayPlayer !== undefined || keyboardInput.held('world.interact'));
     const aims = pressed ? menuAims(target, carrying) : {};
-    for (const source of ['furniture', 'plug', 'body', 'vehicle', 'item'] as const) {
+    for (const source of ['furniture', 'plug', 'body', 'vehicle', 'filler', 'item'] as const) {
       actionMenu.sync(source, aims[source], sim.paused);
     }
   };
@@ -4364,6 +4368,15 @@ const startPlayWith = (
     },
     vehiclePart: (vehicleId: number, fittingId: string, slot?: string) =>
       projectedPiece(session.vehicleParts.partsOf(vehicleId), fittingId, slot)?.boxes,
+    vehicleFiller: (vehicleId: number, fittingId: string, port: string) => {
+      const vehicle = inventory.vehicles.get(vehicleId);
+      const filler =
+        vehicle &&
+        vehicleFillers(registry, vehicle, session.vehicleParts.partsOf(vehicleId)).find(
+          (cap) => cap.fittingId === fittingId && cap.port === port,
+        );
+      return filler && fillerBounds(filler);
+    },
     blockSize: s,
   };
 

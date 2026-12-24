@@ -10,9 +10,11 @@ import type { Item } from './items.ts';
 import { footprint } from './items.ts';
 import type { Body } from './physics.ts';
 import { PILE_BUNDLE_WIDTH, type PileFloor, type PileLayout, pileBundleHeight, pileLayout } from './pileLayout.ts';
+import { rayBoxDistance } from './rayBox.ts';
 import type { SolidAt } from './raycast.ts';
 import { pileScatterPlacements } from './scatterPile.ts';
 import { PILE_DISPLAY_KIND } from './schema.ts';
+import type { VehicleFiller } from './vehicleFillers.ts';
 import type { VehiclePartProjection } from './vehicleProjection.ts';
 
 export type InteractionTarget =
@@ -32,6 +34,8 @@ export type InteractionTarget =
       readonly fittingId: string;
       /** The stowage slot of `fittingId` whose kit is picked; absent when the part itself is. */
       readonly slot?: string;
+      /** The cap of `fittingId` that is picked, and the fitting of the tank it fills; null for a cap leading to none. */
+      readonly filler?: { readonly port: string; readonly tankId: string | null };
       readonly distanceBlocks: number;
     };
 
@@ -48,14 +52,6 @@ interface BodyEntry {
   readonly anchor: Readonly<Vec3>;
   /** The search box, which allows for the drawn body's drift. */
   readonly body: Pick<Body, 'pos' | 'halfWidth' | 'height'>;
-}
-
-interface RayBox {
-  readonly origin: Vec3;
-  readonly direction: Vec3;
-  readonly low: Vec3;
-  readonly high: Vec3;
-  readonly maxDistance: number;
 }
 
 interface InteractionPickOptions extends FurniturePickOptions {
@@ -75,33 +71,9 @@ interface InteractionPickOptions extends FurniturePickOptions {
    * own rasterized cells.
    */
   readonly vehicleParts?: Iterable<Pick<VehiclePartProjection, 'vehicleId' | 'fittingId' | 'boxes' | 'stowed'>>;
+  /** The vehicle filler cap the ray meets with no vehicle's part in front (`vehicleFillers.ts`). */
+  readonly vehicleFiller?: (direction: Vec3) => { filler: VehicleFiller; distanceMetres: number } | undefined;
 }
-
-const rayBoxDistance = ({ origin, direction, low, high, maxDistance }: RayBox): number | undefined => {
-  let near = 0;
-  let far = maxDistance;
-  for (let axis = 0; axis < 3; axis++) {
-    const o = origin[axis]!;
-    const d = direction[axis]!;
-    if (Math.abs(d) < 1e-12) {
-      if (o < low[axis]! || o > high[axis]!) {
-        return undefined;
-      }
-      continue;
-    }
-    let a = (low[axis]! - o) / d;
-    let b = (high[axis]! - o) / d;
-    if (a > b) {
-      [a, b] = [b, a];
-    }
-    near = Math.max(near, a);
-    far = Math.min(far, b);
-    if (near > far) {
-      return undefined;
-    }
-  }
-  return far >= 0 && near <= maxDistance ? near : undefined;
-};
 
 const nearerItem = (current: ItemHit | undefined, candidate: ItemHit | undefined): ItemHit | undefined => {
   if (!candidate) {
@@ -378,6 +350,23 @@ const nearestVehiclePart = (
   return nearest;
 };
 
+/**
+ * The vehicle target along the ray: a cap it meets wins over part boxes, since the cap's pick has already tested the
+ * ray against every vehicle's shape, which a tilted vehicle's boxes overstate.
+ */
+const aimedVehicle = (
+  options: InteractionPickOptions,
+  direction: Vec3,
+): Extract<InteractionTarget, { kind: 'vehicle' }> | undefined => {
+  const hit = options.vehicleFiller?.(direction);
+  if (!hit) {
+    return nearestVehiclePart(options, direction);
+  }
+  const { vehicleId, fittingId, port, tankId } = hit.filler;
+  const distanceBlocks = hit.distanceMetres / options.blockSize;
+  return { kind: 'vehicle', vehicleId, fittingId, filler: { port, tankId }, distanceBlocks };
+};
+
 /** How far above where a body lies the eye must see it, so the floor it lies on never hides it. */
 const BODY_SIGHT_LIFT_METRES = 0.25;
 
@@ -410,7 +399,7 @@ export const pickInteractionTarget = (options: InteractionPickOptions): Interact
   const unobstructed = (distanceBlocks: number) =>
     obstructionDistanceBlocks === undefined || distanceBlocks <= obstructionDistanceBlocks;
   const body = aimedBody(options, direction, (anchor) => bodyHidden(options, anchor));
-  const vehicle = nearestVehiclePart(options, direction);
+  const vehicle = aimedVehicle(options, direction);
   // A stable sort: an item wins a tie with a body, and both win a tie with a vehicle part they rest against.
   const [loose] = [item && ({ kind: 'item', ...item } as const), body, vehicle]
     .filter((target) => target !== undefined)

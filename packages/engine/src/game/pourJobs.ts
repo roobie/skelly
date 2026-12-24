@@ -1,21 +1,42 @@
-// Pouring as handling jobs, a step at a time: between two vessels, or from a held one into a generator's tank while
-// the hand's use is held, pressed at its filler (`packages/deadvox/docs/electricity.md`, "Refuelling").
+// Pouring as handling jobs, a step at a time: between two vessels, or from a held one into the tank behind a filler, a
+// generator's or a vehicle's, while the hand's use is held (`packages/deadvox/docs/electricity.md`, "Refuelling";
+// `packages/deadvox/docs/vehicles.md`, "Fuel tanks hold liquid").
 
 import type { BlockEntity } from '../core/blockEntities.ts';
 import { coreLabel, coreMessage } from '../core/coreText.ts';
 import type { HandlingQueue, Job, JobParams } from '../core/handling.ts';
+import type { InteractionTarget } from '../core/interactionPick.ts';
 import type { HandSide, Inventory } from '../core/inventory.ts';
 import { defOf, type Item } from '../core/items.ts';
 import type { LiquidEnd, LiquidTransferPlan } from '../core/liquids.ts';
 import { liquidPlanRefusal, pourRefusal, pourTuning } from '../core/options.ts';
+import { FILLER_PART } from '../core/powerInstruments.ts';
 import type { ReachSnapshot } from '../core/reach.ts';
 import type { SitePower } from '../core/sitePower.ts';
 import type { SimTimestamp } from '../core/time.ts';
+import { shutAway, underRemoval } from '../core/vehicleInstances.ts';
 import { handParam, releaseHeldJobs } from './heldJobs.ts';
 import { selectPrimaryAction } from './primaryAction.ts';
 
 export const VESSEL_POUR = 'pour.vessel';
-export const GENERATOR_POUR = 'pour.generator';
+export const FILLER_POUR = 'pour.filler';
+
+/** A filler a held vessel can pour at: a generator's, or a vehicle's cap on the part in `fittingId`. */
+export type FillerEnd =
+  | { readonly kind: 'generator'; readonly entity: BlockEntity }
+  | { readonly kind: 'vehicle'; readonly vehicleId: number; readonly fittingId: string; readonly port: string };
+
+/** The filler a pick lands on, if it lands on one. */
+export const fillerEndOf = (target: InteractionTarget | undefined): FillerEnd | undefined => {
+  if (target?.kind === 'furniture') {
+    return target.part === FILLER_PART ? { kind: 'generator', entity: target.entity } : undefined;
+  }
+  if (!(target?.kind === 'vehicle' && target.filler)) {
+    return undefined;
+  }
+  const { vehicleId, fittingId, filler } = target;
+  return { kind: 'vehicle', vehicleId, fittingId, port: filler.port };
+};
 
 export interface PourJobsOptions {
   readonly inventory: Inventory;
@@ -36,6 +57,14 @@ const numberParam = (params: JobParams, name: string): number => {
   return value as number;
 };
 
+const stringParam = (params: JobParams, name: string): string => {
+  const value = params[name];
+  if (typeof value !== 'string') {
+    throw new Error(`Invalid pour job ${name}`);
+  }
+  return value;
+};
+
 /** Seconds of the pour's finished steps, which only the chain of jobs remembers. */
 const beforeOf = ({ beforeSimSeconds }: JobParams): number => {
   if (typeof beforeSimSeconds !== 'number') {
@@ -47,16 +76,50 @@ const beforeOf = ({ beforeSimSeconds }: JobParams): number => {
 const roomOf = ({ capacityMicrolitres, contents }: LiquidEnd): number =>
   capacityMicrolitres - (contents.kind === 'empty' ? 0 : contents.volumeMicrolitres);
 
+interface Refused {
+  readonly ok: false;
+  readonly refusal: string;
+}
+/** A next step that can be taken, and the tank that takes it. */
+type FillerPlan = (Extract<LiquidTransferPlan, { ok: true }> & { readonly tank: FillerTank }) | Refused;
+
+const refused = (refusal: string): Refused => ({ ok: false, refusal });
+
+/** A filler with no tank behind it, and why. */
+interface NoTank {
+  readonly absent: string;
+}
+
+/** The tank behind a filler, as a step of a pour finds it. */
+interface FillerTank {
+  /** Why the cap or its tank can't be poured at now, the body apart. */
+  readonly barred: () => string | undefined;
+  readonly plan: (item: Item, limitMicrolitres?: number) => LiquidTransferPlan;
+  /** Moves what `plan` found: out of the vessel and into the tank together. */
+  readonly commit: (item: Item, limitMicrolitres: number) => void;
+  /** Whether a press finds too little room to start on. */
+  readonly brimmed: (stepMicrolitres: number) => boolean;
+}
+
 export const createPourJobs = ({ inventory, power, reach, now, bodyRefusal, handRefusal }: PourJobsOptions) => {
   /** The controlled character's handling queue, which `bind` sets and a new character replaces. */
   let queue: HandlingQueue;
-  const { registry, entities } = inventory;
+  const { registry, entities, vehicles } = inventory;
   const label = (): string => coreLabel(registry, 'pour');
   const gone = (): string => coreMessage(registry, 'gone');
   const stepOf = (item: Item) => defOf(registry, item.type).vessel!.pour!;
 
+  /** Each hand that holds one of the two vessels has to be free to act. */
   const vesselRefusal = (sourceUid: number, receiverUid: number): string | undefined =>
-    bodyRefusal() ?? pourRefusal(reach(), sourceUid, receiverUid);
+    bodyRefusal() ??
+    (['left', 'right'] as const)
+      .filter((hand) => {
+        const uid = inventory.hands[hand]?.uid;
+        return uid === sourceUid || uid === receiverUid;
+      })
+      .map(handRefusal)
+      .find((refusal) => refusal !== undefined) ??
+    pourRefusal(reach(), sourceUid, receiverUid);
 
   const vesselTuning = (sourceUid: number, receiverUid: number) =>
     pourTuning(inventory, inventory.itemByUid(sourceUid)!, inventory.itemByUid(receiverUid)!);
@@ -81,61 +144,134 @@ export const createPourJobs = ({ inventory, power, reach, now, bodyRefusal, hand
     });
   };
 
-  /** Why `item` can't pour into this generator now, and the plan of its next step when it can. */
-  const fillerPlan = (
-    hand: HandSide,
-    item: Item,
-    entity: BlockEntity,
-  ): Extract<LiquidTransferPlan, { ok: true }> | { ok: false; refusal: string } => {
-    const tank = power!.tank(entity)!;
-    const refused = (refusal: string) => ({ ok: false as const, refusal });
-    const barred = inventory.canReachEntity(entity)
-      ? (entities.useRefusal(entity) ?? bodyRefusal() ?? handRefusal(hand))
-      : coreMessage(registry, 'tooFar');
+  /** A generator's tank is read at the instant of the call, after power has settled to it. */
+  const generatorTank = (entity: BlockEntity): FillerTank | undefined => {
+    if (!power?.tank(entity)) {
+      return undefined;
+    }
+    const tank = () => power.tank(entity)!;
+    return {
+      barred: () => (inventory.canReachEntity(entity) ? entities.useRefusal(entity) : coreMessage(registry, 'tooFar')),
+      plan: (item, limit) => inventory.planPourOut(item.uid, tank(), limit),
+      commit: (item, limit) => {
+        const plan = inventory.pourOut(item.uid, tank(), limit);
+        if (plan.ok) {
+          power.refuel(now(), entity, plan.volumeMicrolitres);
+        }
+      },
+      // A running generator makes a sliver of room at once.
+      brimmed: (step) => roomOf(tank()) < step,
+    };
+  };
+
+  /** Undefined when the part that draws the cap is gone. */
+  const vehicleTank = ({
+    vehicleId,
+    fittingId,
+    port,
+  }: Extract<FillerEnd, { kind: 'vehicle' }>): FillerTank | NoTank | undefined => {
+    const vehicle = vehicles.get(vehicleId);
+    const owner = vehicle?.fittings.find(({ id }) => id === fittingId);
+    if (!(vehicle && owner)) {
+      return undefined;
+    }
+    const tankId = owner.fillers?.[port];
+    const tank = vehicle.fittings.find(({ id }) => id === tankId);
+    const capInWork = (): string | undefined =>
+      underRemoval(vehicle, fittingId) ? coreMessage(registry, 'inWork') : undefined;
+    if (!tank) {
+      return { absent: capInWork() ?? coreMessage(registry, 'noTank') };
+    }
+    return {
+      barred: () => {
+        const work = capInWork();
+        if (work) {
+          return work;
+        }
+        if (underRemoval(vehicle, tank.id)) {
+          return coreMessage(registry, 'noTank');
+        }
+        if (inventory.canReachFiller(vehicleId, tank.id)) {
+          return;
+        }
+        return coreMessage(registry, shutAway(vehicle, fittingId) ? 'shutAway' : 'tooFar');
+      },
+      plan: (item, limit) => inventory.planLiquidTransfer(item.uid, tank.item.uid, limit),
+      commit: (item, limit) => {
+        inventory.transferLiquid(item.uid, tank.item.uid, limit);
+      },
+      brimmed: () => false,
+    };
+  };
+
+  const tankOf = (end: FillerEnd): FillerTank | NoTank | undefined =>
+    end.kind === 'generator' ? generatorTank(end.entity) : vehicleTank(end);
+
+  /** Why `item` can't pour into this tank now, and the plan of its next step when it can. */
+  const fillerPlan = (hand: HandSide, item: Item, tank: FillerTank | NoTank): FillerPlan => {
+    if ('absent' in tank) {
+      return refused(tank.absent);
+    }
+    const barred = tank.barred() ?? bodyRefusal() ?? handRefusal(hand);
     if (barred) {
       return refused(barred);
     }
-    const plan = inventory.planPourOut(item.uid, tank, stepOf(item).incrementMicrolitres);
-    return plan.ok ? plan : refused(liquidPlanRefusal(inventory, plan.reason, item, item.on === true));
+    const plan = tank.plan(item, stepOf(item).incrementMicrolitres);
+    return plan.ok ? { ...plan, tank } : refused(liquidPlanRefusal(inventory, plan.reason, item, item.on === true));
   };
 
   /**
-   * What a press of this hand's use at a generator's filler would do; undefined when the press is not the pour's: the
-   * hand holds no pouring vessel, the piece has no tank, or the vessel's own use comes first. A press needs room for a
-   * whole step: a running generator makes a sliver of room at once.
+   * What a press of this hand's use at a filler would do; undefined when the press is not the pour's: the hand holds no
+   * pouring vessel, there is no tank to have a filler, or the vessel's own use comes first.
    */
-  const fillerAdmission = (hand: HandSide, entity: BlockEntity): { refusal: string | undefined } | undefined => {
+  const fillerAdmission = (hand: HandSide, end: FillerEnd): { refusal: string | undefined } | undefined => {
     const item = inventory.hands[hand];
-    const tank = power?.tank(entity);
+    const tank = tankOf(end);
     const pours =
       item && defOf(registry, item.type).vessel?.pour && selectPrimaryAction(inventory, hand).kind === 'none';
     if (!(pours && tank)) {
       return undefined;
     }
-    const plan = fillerPlan(hand, item, entity);
+    const plan = fillerPlan(hand, item, tank);
     if (!plan.ok) {
       return { refusal: plan.refusal };
     }
     return {
-      refusal:
-        roomOf(tank) < stepOf(item).incrementMicrolitres ? coreMessage(registry, 'liquidReceiverFull') : undefined,
+      refusal: plan.tank.brimmed(stepOf(item).incrementMicrolitres)
+        ? coreMessage(registry, 'liquidReceiverFull')
+        : undefined,
     };
   };
 
-  const enqueueFiller = (
-    hand: HandSide,
-    entity: BlockEntity,
-    position: 'last' | 'next',
-    beforeSimSeconds: number,
-  ): void => {
+  const endParams = (end: FillerEnd): JobParams =>
+    end.kind === 'generator'
+      ? { entityUid: end.entity.uid }
+      : { vehicleId: end.vehicleId, fittingId: end.fittingId, port: end.port };
+
+  /** The filler a job names; undefined once its piece is gone. */
+  const endFrom = (params: JobParams): FillerEnd | undefined => {
+    if (params.entityUid !== undefined) {
+      const entity = entities.byUid(numberParam(params, 'entityUid'));
+      return entity && { kind: 'generator', entity };
+    }
+    return {
+      kind: 'vehicle',
+      vehicleId: numberParam(params, 'vehicleId'),
+      fittingId: stringParam(params, 'fittingId'),
+      port: stringParam(params, 'port'),
+    };
+  };
+
+  const enqueueFiller = (hand: HandSide, end: FillerEnd, position: 'last' | 'next', beforeSimSeconds: number): void => {
     const item = inventory.hands[hand]!;
-    const plan = fillerPlan(hand, item, entity);
-    if (!plan.ok) {
+    const tank = tankOf(end);
+    const plan = tank && fillerPlan(hand, item, tank);
+    if (!plan?.ok) {
       return;
     }
     const enqueue = position === 'next' ? 'enqueueNextAction' : 'enqueueAction';
-    queue[enqueue](GENERATOR_POUR, label(), plan.volumeMicrolitres / stepOf(item).microlitresPerSimSecond, {
-      entityUid: entity.uid,
+    queue[enqueue](FILLER_POUR, label(), plan.volumeMicrolitres / stepOf(item).microlitresPerSimSecond, {
+      ...endParams(end),
       sourceUid: item.uid,
       hand,
       held: true,
@@ -143,11 +279,11 @@ export const createPourJobs = ({ inventory, power, reach, now, bodyRefusal, hand
     });
   };
 
-  /** A press of a held vessel at a generator's filler: starts the pour, or says why not. */
-  const pressFiller = (hand: HandSide, entity: BlockEntity): string | undefined => {
-    const admission = fillerAdmission(hand, entity);
+  /** A press of a held vessel at a filler: starts the pour, or says why not. */
+  const pressFiller = (hand: HandSide, end: FillerEnd): string | undefined => {
+    const admission = fillerAdmission(hand, end);
     if (admission && !admission.refusal) {
-      enqueueFiller(hand, entity, 'last', 0);
+      enqueueFiller(hand, end, 'last', 0);
     }
     return admission?.refusal;
   };
@@ -173,27 +309,28 @@ export const createPourJobs = ({ inventory, power, reach, now, bodyRefusal, hand
       return undefined;
     });
 
-    queue.registerAction(GENERATOR_POUR, (params): string | undefined => {
-      const entity = entities.byUid(numberParam(params, 'entityUid'));
+    queue.registerAction(FILLER_POUR, (params): string | undefined => {
+      const end = endFrom(params);
       const hand = handParam(params);
       const item = inventory.hands[hand];
-      if (!(entity && item?.uid === numberParam(params, 'sourceUid') && power)) {
+      if (!(end && item?.uid === numberParam(params, 'sourceUid'))) {
         return gone();
       }
-      const at = now();
-      power.advance(at);
-      if (!power.tank(entity)) {
+      if (end.kind === 'generator') {
+        power?.advance(now());
+      }
+      const tank = tankOf(end);
+      if (!tank) {
         return gone();
       }
-      const plan = fillerPlan(hand, item, entity);
+      const plan = fillerPlan(hand, item, tank);
       if (!plan.ok) {
         return plan.refusal;
       }
-      inventory.pourOut(item.uid, power.tank(entity)!, stepOf(item).incrementMicrolitres);
-      power.refuel(at, entity, plan.volumeMicrolitres);
+      plan.tank.commit(item, stepOf(item).incrementMicrolitres);
       // Planned at the instant the step ends, so a tank it filled has no room for another.
       const before = beforeOf(params) + plan.volumeMicrolitres / stepOf(item).microlitresPerSimSecond;
-      enqueueFiller(hand, entity, 'next', before);
+      enqueueFiller(hand, end, 'next', before);
       return undefined;
     });
   };
@@ -204,14 +341,15 @@ export const createPourJobs = ({ inventory, power, reach, now, bodyRefusal, hand
     if (jobType === VESSEL_POUR) {
       return inventory.planLiquidTransfer(sourceUid, numberParam(params, 'receiverUid'));
     }
-    const entity = entities.byUid(numberParam(params, 'entityUid'));
-    const tank = entity && power?.tank(entity);
-    return tank && inventory.planPourOut(sourceUid, tank);
+    const end = endFrom(params);
+    const item = inventory.itemByUid(sourceUid);
+    const tank = end && tankOf(end);
+    return item && tank && !('absent' in tank) ? tank.plan(item) : undefined;
   };
 
   /** The whole pour `job` is a step of, in seconds, for the handling gauge; undefined for any other job. */
   const progress = (job: Job): { elapsedSimSeconds: number; durationSimSeconds: number } | undefined => {
-    if (!(job.kind === 'action' && (job.jobType === VESSEL_POUR || job.jobType === GENERATOR_POUR))) {
+    if (!(job.kind === 'action' && (job.jobType === VESSEL_POUR || job.jobType === FILLER_POUR))) {
       return undefined;
     }
     const rest = restOfPour(job.jobType, job.params);
@@ -246,11 +384,11 @@ export const createPourJobs = ({ inventory, power, reach, now, bodyRefusal, hand
     fillerAdmission,
     pressFiller,
     /**
-     * Stops each pour into a generator whose hand let go of its use, keeping the finished steps. The press picked the
-     * tank, so looking elsewhere goes on; each step asks reach again.
+     * Stops each pour at a filler whose hand let go of its use, keeping the finished steps. The press picked the tank,
+     * so looking elsewhere goes on; each step asks reach again.
      */
     releaseUnheld: (held: (hand: HandSide) => boolean): void => {
-      releaseHeldJobs(queue, [GENERATOR_POUR], held);
+      releaseHeldJobs(queue, [FILLER_POUR], held);
     },
   };
 };

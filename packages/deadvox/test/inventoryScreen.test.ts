@@ -2098,35 +2098,6 @@ describe('inventory screen Lit rendering', () => {
     expect(t.screen.worldWork?.site).toBe('front_wheel_near');
   });
 
-  it("offers a fitted tank's pours in its details, with no list open that holds it", () => {
-    const t = setup();
-    const vehicleId = t.inv.registerVehicle({
-      blueprint: 'hatchback',
-      placementKey: 'fixture.screen',
-      origin: [0, 0, 0],
-      facing: 'n',
-    });
-    const tank = t.inv.vehicles.get(vehicleId)!.fittings.find(({ id }) => id === 'fuel_tank')!.item;
-    const payload = { kind: 'liquid.pour' as const, sourceUid: t.beans.uid, receiverUid: tank.uid };
-    const asked: number[] = [];
-    const sent: ReplayActionPayload[] = [];
-    Object.assign(t.hooks, {
-      dispatch: (command: ReplayActionPayload) => sent.push(command),
-      tankPours: (item: { uid: number }) => {
-        asked.push(item.uid);
-        return [{ direction: 'pourIn' as const, label: 'Pour', span: 'a while', payload, refusal: undefined }];
-      },
-    });
-    t.screen.showDetails(tank.uid);
-    t.screen.update();
-    expect(asked).toContain(tank.uid);
-    const pour = t.root.querySelector<HTMLButtonElement>('.inv-details button[data-tank-pour]')!;
-    // The pour's own time, as its tank's site shows it, not one worked out again here.
-    expect(pour.textContent).toContain('a while');
-    pour.click();
-    expect(sent).toContainEqual(payload);
-  });
-
   it('lists the kit a fitted part holds only once nothing shuts it away, and opens its details', () => {
     const t = setup();
     const [blueprint, locker] = [...t.inv.registry.vehicleBlueprints.values()].flatMap((candidate) =>
@@ -2150,7 +2121,7 @@ describe('inventory screen Lit rendering', () => {
     expect(t.screen.selected).toBe(kit);
   });
 
-  it('heads no list of destinations on a fitted part that has none', () => {
+  it("shows a fitted tank's litres with nothing to drop a can on and no way to move or fill it", () => {
     const t = setup();
     const vehicleId = t.inv.registerVehicle({
       blueprint: 'hatchback',
@@ -2159,19 +2130,11 @@ describe('inventory screen Lit rendering', () => {
       facing: 'n',
     });
     const { item } = t.inv.vehicles.get(vehicleId)!.fittings.find(({ id }) => id === 'fuel_tank')!;
-    const headings = () => t.root.querySelectorAll('.inv-details .inv-kicker').length;
-    Object.assign(t.hooks, { tankPours: () => [] });
     t.screen.showDetails(item.uid);
     t.screen.update();
-    const bare = headings();
-    Object.assign(t.hooks, {
-      tankPours: () => [
-        { direction: 'pourIn' as const, label: 'Pour', span: 'a while', payload: {}, refusal: undefined },
-      ],
-    });
-    t.screen.showDetails(item.uid);
-    t.screen.update();
-    expect(headings()).toBe(bare + 1);
+    expect(t.root.querySelector('.inv-details')!.getAttribute('data-selected-uid')).toBe(String(item.uid));
+    expect(t.root.querySelector(`[data-target="reservoir:${item.uid}"]`)).toBeNull();
+    expect(t.root.querySelectorAll('.inv-details .inv-option, .inv-details .inv-pour')).toHaveLength(0);
   });
 
   it("shows a band word only in the selected item's card, and a container title's condition as its blip alone", () => {

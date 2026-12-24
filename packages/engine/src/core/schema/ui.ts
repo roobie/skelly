@@ -74,9 +74,8 @@ const UiScreenTextSchema = strictObject({
     /** At the wheel of a car that stands, its engine stopped or running: what the keys there do. */
     engineOff: ['starter', 'leave'],
     engineRunning: ['leave'],
-    /** A fuel tank with a vessel in hand: a tap opens the Work on screen, a hold pours. */
+    /** A filler cap with a vessel in hand: a tap opens the Work on screen, a hold draws from its tank. */
     tank: ['key', 'part', 'vehicle'],
-    pourIn: ['item'],
     drawOut: ['item'],
     /** A vessel in one hand while the other holds one too, as the item of a pour. */
     vesselInHand: ['item', 'hand'],

@@ -280,12 +280,16 @@ consumption lands (#2299), so a fill changes no driving.
 
 A player fills and drains a fitted tank with a held can, by the same pour as between two cans, so fuel has one transfer
 rule and the tank's contents stay on the fitted part: a removed tank takes its fuel with it, and no vehicle-wide fuel
-figure can disagree. A fitted tank cannot be held, so one end of the pour must be the can, and the tank is in reach when
-its own part is; see `packages/engine/src/core/options.ts`, `pourRefusal`, and `packages/engine/src/core/inventory.ts`,
-`transferEndpointRefusal`. Crafting and recovery do not draw from a fitted tank, so work at a bench never quietly empties
-a parked vehicle. The vehicle's Work on screen offers each tank's pours at the tank's site because many tanks sit inside
-the body where no aim finds them; an exposed tank also offers them when aimed at, and so do a tank's item
-details.
+figure can disagree. A fitted tank cannot be held, so one end of the pour must be the can. Crafting and recovery do not
+draw from a fitted tank, so work at a bench never quietly empties a parked vehicle.
+
+The player fills or drains a fitted tank only at its filler cap, and the cap is what must be in reach: many tanks sit
+inside a body where no aim finds them, and a way in from the Work on screen or the inventory would let a can be emptied
+into a vehicle from any side of it. Filling is the held press that fills a generator
+(`packages/deadvox/docs/electricity.md`, "Refuelling"). Drawing out is chosen from a ring that always shows, so one press
+never drains a tank unasked. See `packages/engine/src/core/vehicleFillers.ts`, `pickVehicleFiller`,
+`packages/engine/src/game/pourJobs.ts`, `createPourJobs`, and `packages/engine/src/game/actionMenu.ts`,
+`LONE_ENTRY_ACTS`.
 
 A tank's cap is often on another part than the tank, such as a body panel, because a tank under a floor or a body has no
 face a standing player reaches. The model that draws a cap declares its place, and the fitting of that part binds it to

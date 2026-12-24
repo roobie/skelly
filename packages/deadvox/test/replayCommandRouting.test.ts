@@ -20,7 +20,6 @@ describe('screen command routing', () => {
       'charger',
       'powerControl',
       'chargerRevision',
-      'tankPours',
       'housingFaults',
       'reach',
       'feet',
