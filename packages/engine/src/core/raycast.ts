@@ -248,26 +248,73 @@ const boxContact = (
   return enter < exit && exit > 0 && enter < 1 ? enter : undefined;
 };
 
-/** How far inside a remembered cell a line must pass for that cell alone to answer for it. */
+/** How far inside a cell a line must pass for that cell alone to answer for it. */
 const CELL_INSIDE = 1e-6;
 
+/** Whether a ray runs through the inside of a cell within `length`. It makes no garbage: every look asks it. */
+const crossesInside = (cell: Readonly<Vec3>, from: Vec3, direction: Vec3, length: number): boolean => {
+  let enter = 0;
+  let exit = length;
+  for (let axis = 0; axis < 3; axis++) {
+    const low = cell[axis]! + CELL_INSIDE - from[axis]!;
+    const high = cell[axis]! + 1 - CELL_INSIDE - from[axis]!;
+    const step = direction[axis]!;
+    if (step !== 0) {
+      enter = Math.max(enter, Math.min(low / step, high / step));
+      exit = Math.min(exit, Math.max(low / step, high / step));
+    } else if (!(low < 0 && high > 0)) {
+      return false;
+    }
+  }
+  return enter <= exit;
+};
+
+/** A whole cell near the depth of `last` that the line runs through, so that walking the line must meet it. */
+const stopNear = (
+  last: Vec3,
+  { from, direction, length }: { from: Vec3; direction: Vec3; length: number },
+  blocks: RayAt,
+): Vec3 | undefined => {
+  if (crossesInside(last, from, direction, length) && blocks(...last) === true) {
+    return last;
+  }
+  // A line that has swung past the cell most often meets the same wall beside it: ask where it crosses the planes
+  // through that cell and its neighbours along the line's main axis.
+  let main = 0;
+  for (let axis = 1; axis < 3; axis++) {
+    if (Math.abs(direction[axis]!) > Math.abs(direction[main]!)) {
+      main = axis;
+    }
+  }
+  for (const offset of [0, -1, 1]) {
+    const reach = (last[main]! + offset + 0.5 - from[main]!) / direction[main]!;
+    const cell: Vec3 = [
+      Math.floor(from[0] + direction[0] * reach),
+      Math.floor(from[1] + direction[1] * reach),
+      Math.floor(from[2] + direction[2] * reach),
+    ];
+    if (crossesInside(cell, from, direction, length) && blocks(...cell) === true) {
+      return cell;
+    }
+  }
+  return undefined;
+};
+
 /**
- * The cell that stops the straight line between two points, or none while the line is clear. `last` is a cell that
- * stopped an earlier, similar line: it answers alone only while it still stops a ray as a whole cell and this line
- * passes through its inside, where walking the line must meet it too. Every other line is walked from its start.
+ * A cell that stops the straight line between two points, or none while the line is clear. `last` is a cell that
+ * stopped an earlier, similar line: it, or another whole cell beside it, answers alone where this line passes through
+ * its inside. Every other line is walked from its start, so the memory never changes whether a line is clear.
  */
 export const lineStop = (from: Vec3, to: Vec3, blocks: RayAt, last?: Vec3): Vec3 | undefined => {
-  const delta: Vec3 = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
-  const length = Math.hypot(...delta);
-  const direction: Vec3 = [delta[0] / (length || 1), delta[1] / (length || 1), delta[2] / (length || 1)];
-  if (last && blocks(...last) === true) {
-    const inside: WorldBox = {
-      min: [last[0] + CELL_INSIDE, last[1] + CELL_INSIDE, last[2] + CELL_INSIDE],
-      max: [last[0] + 1 - CELL_INSIDE, last[1] + 1 - CELL_INSIDE, last[2] + 1 - CELL_INSIDE],
-    };
-    if (rayBox(inside, from, direction, length)) {
-      return last;
-    }
+  const dx = to[0] - from[0];
+  const dy = to[1] - from[1];
+  const dz = to[2] - from[2];
+  const length = Math.hypot(dx, dy, dz);
+  const scale = length || 1;
+  const direction: Vec3 = [dx / scale, dy / scale, dz / scale];
+  const near = last && stopNear(last, { from, direction, length }, blocks);
+  if (near) {
+    return near;
   }
   const hit = raycast(from, direction, length, blocks);
   return hit && (hit.shapeCell ?? hit.block);
