@@ -87,7 +87,7 @@ export {
   socketPoints,
   type WorldBox,
 } from './core/powerInstruments.ts';
-export { type PublicCartographicFeature, publicTracks } from './core/publicCartography.ts';
+export { layoutCartography, type PublicCartographicFeature } from './core/publicCartography.ts';
 export { RampGround, type SlopeAt, slopeRays } from './core/rampGround.ts';
 export {
   type RampCell,

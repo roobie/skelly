@@ -33,6 +33,7 @@ import { ChunkMeshes } from '@skelly/presentation/render';
 import { parse, safeParse } from 'valibot';
 import { expect, it } from 'vitest';
 import { compileJsonnetFile } from '../../../tools/jsonnet/index.mjs';
+import { drawnSite } from '../src/siteMapModel.ts';
 import { buildFixtureRegistry, fixtureLootContext } from './economyFixtures.ts';
 import { fixtureLiquid } from './fixtures/liquidBlock.ts';
 import { parkedVehicleSources } from './fixtures/parkedVehicles.ts';
@@ -1688,6 +1689,25 @@ it.each(['air', 'fixture_pond', 'fixture_posts'])('refuses at load paving surfac
       message: expect.stringContaining('not ground'),
     }),
   );
+});
+
+it("keeps a refused site's paving on the map drawn of it", () => {
+  const scenario = withAsks([
+    yardAsk(yardPaving('asphalt', { x0: 2, z0: 2, x1: 4, z1: 4 })),
+    // One cell spans the whole land, and the home stands in it, so this compound finds none.
+    yardAsk({ id: 'crowded', cellMetres: 160 }),
+  ]);
+  const { registry, issues } = load(scenario);
+  expect(issues).toEqual([]);
+  let refusal: unknown;
+  try {
+    composeLayout(11, registry, scenario);
+  } catch (error) {
+    refusal = error;
+  }
+  expect((refusal as ComposedSiteRefusal).refused.ask).toBe('crowded');
+  const { layout } = drawnSite(refusal as ComposedSiteRefusal, registry);
+  expect(layout!.cartography).toContainEqual(expect.objectContaining({ kind: 'road', surface: 'asphalt' }));
 });
 
 it.each([

@@ -14,7 +14,7 @@ import { type LootContext, type LootPointSource, type LootSpawnPoint, lootPoints
 import { PlacementColumns } from './placementColumns.ts';
 import { placementKeyLoot } from './placementLoot.ts';
 import { populationOutfitMix } from './populationOutfits.ts';
-import { type PublicCartographicFeature, publicPaving, publicTracks } from './publicCartography.ts';
+import { layoutCartography, type PublicCartographicFeature } from './publicCartography.ts';
 import { Rng } from './random.ts';
 import type { Scale } from './scale.ts';
 import type { SiteLayoutDef } from './schema.ts';
@@ -212,7 +212,7 @@ export class AuthoredSite implements Site {
     this.placements = [...pieces.buildings, ...(pieces.slots ? [pieces.slots] : [])];
     const groundData = layoutGround(registry, seed, layout, pieces);
     const { protectedOutlines, spawnPoints } = groundData;
-    this.publicCartography = [...publicPaving(layout.paving), ...publicTracks(layout.tracks)];
+    this.publicCartography = layoutCartography(layout);
     this.lootColumns = lootPointsByColumn(this.placements.flatMap((_, i) => this.buildingLoot(i)));
     this.columns = new PlacementColumns(this.placements, [...this.lootColumns.values()].flat());
     this.playtestMarks = {

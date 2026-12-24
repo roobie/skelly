@@ -243,11 +243,12 @@ interface RefusedAsk {
  */
 export class ComposedSiteRefusal extends Error {
   readonly refused: RefusedAsk;
-  /** The site's bounds, the layout's buildings and tracks placed before the refusal, and their record. */
+  /** The site's bounds, the layout's buildings, tracks and paving placed before the refusal, and their record. */
   readonly partial: {
     bounds: SiteLayoutDef['bounds'];
     buildings: LayoutBuilding[];
     tracks: SiteLayoutDef['tracks'];
+    paving: NonNullable<SiteLayoutDef['paving']>;
     composition: SiteComposition;
   };
 
@@ -2733,11 +2734,12 @@ const layRoads = (state: PlacementState, ask: RoadsAskDef): RefusedAsk | undefin
 
 /** Refuses the site over an ask that could not stand, with what was placed before it. */
 const refuseSite = (state: PlacementState, refused: RefusedAsk, message: string): never => {
-  const { scenario, buildings, tracks, origins, compounds, absent, relief, roads } = state;
+  const { scenario, buildings, tracks, paving, origins, compounds, absent, relief, roads } = state;
   throw new ComposedSiteRefusal(`Composed site "${scenario.id}": ${message}`, refused, {
     bounds: scenario.bounds,
     buildings: [...buildings],
     tracks: [...tracks],
+    paving: [...paving],
     // Every fill follows every place and compound ask (see `composedSiteIssues`), and anchors resolve after the asks.
     composition: {
       buildings: [...origins],

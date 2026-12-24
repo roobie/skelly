@@ -20,10 +20,10 @@ import {
   footprint,
   type LootContext,
   type LootPointSource,
+  layoutCartography,
   type PlacedActorSpawn,
   type PublicCartographicFeature,
   placementLootContext,
-  publicTracks,
   type SiteComposition,
   sitePalette,
   TEMPLATE_BLOCK_SIZE,
@@ -220,9 +220,13 @@ export const drawnSite = (
   registry: StartupContent['registry'],
 ): Pick<SiteMapModel, 'layout' | 'composition' | 'inspection' | 'refusal' | 'stock'> => {
   if (built instanceof ComposedSiteRefusal) {
-    const { bounds, buildings, tracks, composition } = built.partial;
+    const { bounds, buildings, composition } = built.partial;
     return {
-      layout: { bounds, buildings: layoutBuildings(registry, buildings), cartography: publicTracks(tracks) },
+      layout: {
+        bounds,
+        buildings: layoutBuildings(registry, buildings),
+        cartography: layoutCartography(built.partial),
+      },
       composition,
       inspection: undefined,
       refusal: { ...built.refused, message: built.message },
