@@ -14588,7 +14588,7 @@ describe('reversible family authoring checks', () => {
       baseSupportSource: baseSupport,
       heavyGuns: buildSharedGunFixtureData('fixture_r26_f1_heavy', 1, 1000),
       pGuns: buildSharedGunFixtureData('fixture_r26_f1_p', 1, 500),
-      qGuns: buildSharedGunFixtureData('fixture_r26_f1_q', 1, 20),
+      qGuns: buildSharedGunFixtureData('fixture_r26_f1_q', 1, 550),
     });
 
     // Both source orderings must blame sourceA first (higher exact entry count once unpoisoned p_att items are
@@ -14626,6 +14626,22 @@ describe('reversible family authoring checks', () => {
     }
   });
 
+  it('excludes duplicate second-layer classes when estimating shared partition work', () => {
+    const result = measureSecondLayerExcludedPartitionAttribution({
+      baseSupportSource: baseSupport,
+      heavyGuns: buildSharedGunFixtureData('fixture_r27_f1_p', 1, 1000),
+    });
+
+    // Exact placers cost (~2.01M entries) is cheaper than sourceB (2,100 recipes ~2.10M); excluding H's duplicated
+    // second-layer classes keeps all 1,996 extra groups inside partition+winner budgets so both orderings blame sourceB.
+    for (const built of [result.ab, result.ba]) {
+      expect(built.issues.map((issue) => issue.source)).toEqual(['fixture_r27_f1-b.json', 'fixture_r27_f1-a.json']);
+      for (const issue of built.issues) {
+        expect(issue.message).toContain('material-cycle analysis exceeded its work limit');
+      }
+    }
+  });
+
   it('orders fitted prewarming deterministically across reversed source orders', () => {
     const result = measureDeterministicPrewarmOrder({
       baseSupportSource: baseSupport,
@@ -14634,25 +14650,27 @@ describe('reversible family authoring checks', () => {
 
     expect(result.ab.issues.length).toBeGreaterThanOrEqual(1);
     expect(result.ba.issues.length).toBeGreaterThanOrEqual(1);
-    expect(result.orderAB.length).toBeGreaterThanOrEqual(67);
-    expect(result.orderBA).toEqual(result.orderAB);
+    // Index [0] is admission's modelFitted map, [1] is diagnostic prewarming's fresh FittedItemIndex map.
+    expect(result.modelFittedMapsAB.length).toBeGreaterThanOrEqual(2);
+    expect(result.modelFittedMapsBA.length).toBeGreaterThanOrEqual(2);
+    expect(result.modelFittedMapsAB[1]!.length).toBe(67);
+    expect(result.modelFittedMapsBA[1]).toEqual(result.modelFittedMapsAB[1]);
   });
 
   it('avoids re-enumerating a shared heavy component across two extra delta layers during direct refinement', () => {
     const heavyGuns = buildSharedGunFixtureData('fixture_r26_f4_h', 1, 1000);
-    const primaryGuns = buildSharedGunFixtureData('fixture_r26_f4_q', 6, 1000);
-    const combos = pickCombinations([0, 1, 2, 3, 4, 5], 3, 12);
+    const primaryGuns = buildSharedGunFixtureData('fixture_r26_f4_q', 3, 1000);
     const run2 = measureTwoLayerSharedComponentDirectRefinement({
       baseSupportSource: baseSupport,
       heavyGuns,
       primaryGuns,
-      primaryCombos: combos.slice(0, 2),
+      tripleCount: 2,
     });
     const run12 = measureTwoLayerSharedComponentDirectRefinement({
       baseSupportSource: baseSupport,
       heavyGuns,
       primaryGuns,
-      primaryCombos: combos,
+      tripleCount: 12,
     });
 
     for (const run of [run2, run12]) {
@@ -14663,10 +14681,11 @@ describe('reversible family authoring checks', () => {
           message: expect.stringContaining('material-cycle analysis exceeded its work limit'),
         }),
       );
-      expect(run.hMapKeysCalls).toBeGreaterThanOrEqual(run.tripleCount);
+      expect(run.hMapKeysCalls).toBeGreaterThanOrEqual(run.tripleCount * 3);
     }
-    // Each additional distinct-primary triple sharing [H, A] and [H, B] enumerates H once instead of twice.
-    expect(run12.hMapKeysCalls - run2.hMapKeysCalls).toBe(10);
+    // Per additional triple (10 delta): 1 chunk resolution ([H,A_i]) + 1 extra-comp visit + 1 union build = 30
+    // (re-enumerating H in layer 2 during direct refinement would add 20 extra visits -> 50).
+    expect(run12.hMapKeysCalls - run2.hMapKeysCalls).toBe(30);
   });
 });
 
@@ -15825,8 +15844,9 @@ function measureDirectUnionCacheAfterOverlapExhaustion(spec: {
   // 1 × 525 2-model salvage items total 1,050 distinct 1,001-fitted models > MAX_RAW_MATERIAL_WORK (skips partition).
   const skipper = buildModelPartitionSkipper(prefix, heavyGuns, 1, 525);
 
-  // 33 distinct 1,024-slot blueprints × 32 1,024-row debris arrays = 1,056 × 1,024 = 1,081,344 overlap checks,
-  // split across 2 exhaust files (528 entities each -> ~2.16M upper entries, well below sourceA/sourceB ~3.0M).
+  // 33 distinct 1,024-slot blueprints × 32 1,024-row debris arrays spend 1,023 × 1,024 = 1,047,552 overlap checks;
+  // 32 × 32 single-component tail pairs (nnn_*) then drain the remaining <= 1,024 checks all the way to 0 so even
+  // single-component shard overlap checks exhaust during refinement.
   const exhaustPool = buildOneAttGunArrays(`${prefix}_ex`, 1090, heavyGuns, { shortTag: 'E' });
   const exhaustBps = Array.from({ length: 33 }, (_b, b) => ({
     id: `${prefix}_ebp_${b}`,
@@ -15840,6 +15860,18 @@ function measureDirectUnionCacheAfterOverlapExhaustion(spec: {
         service: { timeGameMinutes: 1 },
       };
     }),
+  }));
+  const tailBps = Array.from({ length: 32 }, (_b, b) => ({
+    id: `${prefix}_tbp_${b}`,
+    slots: [
+      {
+        id: 'slot_0',
+        name: 'Slot 0',
+        accepts: [`${prefix}_ex_gun_${b}`],
+        initial: { item: `${prefix}_ex_gun_${b}`, condition: [0.8, 1] as [number, number] },
+        service: { timeGameMinutes: 1 },
+      },
+    ],
   }));
   const debrisArrays = Array.from({ length: 32 }, (_d, d) =>
     Array.from({ length: 1024 }, (_s, s) => ({ item: `${prefix}_ex_gun_${34 + d + s}`, count: 1 })),
@@ -15871,8 +15903,25 @@ function measureDirectUnionCacheAfterOverlapExhaustion(spec: {
       });
     }
   }
+  const tailFurniture: typeof exhaustFurniture = [];
+  for (let b = 0; b < 32; b += 1) {
+    for (let d = 0; d < 32; d += 1) {
+      const idx = b * 32 + d;
+      tailFurniture.push({
+        id: `nnn_${prefix}_tail_${String(idx).padStart(4, '0')}`,
+        name: `ET${idx}`,
+        size: [1, 1, 1] as [number, number, number],
+        color: '#808080',
+        massKg: 5,
+        breach: fixtureBreach(),
+        material: FIXTURE_MATERIAL,
+        takeApart: { parts: `${prefix}_tbp_${b}` },
+        ruin: { debris: [{ item: `${prefix}_ex_gun_${32 + d}`, count: 1 }] },
+      });
+    }
+  }
   const exhaustSources = Array.from({ length: 2 }, (_s, s) => {
-    const slice = exhaustFurniture.slice(s * 528, (s + 1) * 528);
+    const slice = [...exhaustFurniture.slice(s * 528, (s + 1) * 528), ...tailFurniture.slice(s * 512, (s + 1) * 512)];
     return {
       source: `${prefix}-ex-${s}.json`,
       data: {
@@ -15929,6 +15978,7 @@ function measureDirectUnionCacheAfterOverlapExhaustion(spec: {
       ],
       partBlueprints: [
         ...exhaustBps,
+        ...tailBps,
         {
           id: `${prefix}_bp_t1`,
           slots: [
@@ -15962,9 +16012,11 @@ function measureDirectUnionCacheAfterOverlapExhaustion(spec: {
         },
       ],
       furniture: [
-        {
-          id: `aaa_${prefix}_t1`,
-          name: 'T1',
+        // Two aaa_t1 copies give bp_t1 ([P, X], compSize 501) reuse savings 501 > shard P (500) > D (42), so bp_t1
+        // wins primary while D and shard P are the two extra layers.
+        ...Array.from({ length: 2 }, (_t, i) => ({
+          id: `aaa_${prefix}_t1_${i}`,
+          name: `T1_${i}`,
           size: [2, 2, 1] as [number, number, number],
           color: '#808080',
           massKg: 5,
@@ -15979,7 +16031,7 @@ function measureDirectUnionCacheAfterOverlapExhaustion(spec: {
               { item: xAttId, count: 1 },
             ],
           },
-        },
+        })),
         ...Array.from({ length: t2Count }, (_t, i) => ({
           id: `zzz_${prefix}_t2_${String(i).padStart(2, '0')}`,
           name: `T2_${i}`,
@@ -16000,22 +16052,23 @@ function measureDirectUnionCacheAfterOverlapExhaustion(spec: {
       ],
     },
   };
+  // sourceA lower (~2,998,008) < poisoned (~2,998,096) < sourceB (3,002,994) < exact (~3,008,096).
   const sourceA = {
     source: `${prefix}-a.json`,
     data: {
       recipes: [
-        {
-          id: `${prefix}_place_t1`,
+        ...Array.from({ length: 2 }, (_t, i) => ({
+          id: `${prefix}_place_t1_${i}`,
           category: 'materials',
           tags: [],
           searchTerms: [],
-          result: { entity: `aaa_${prefix}_t1`, count: 1 as const },
+          result: { entity: `aaa_${prefix}_t1_${i}`, count: 1 as const },
           placementReviewOrder: 'spot-first' as const,
           timeGameMinutes: 1,
           skills: { crafting: 0 },
           qualities: {},
           components: [[{ item: `${prefix}_raw`, count: 1 }]],
-        },
+        })),
         ...Array.from({ length: t2Count }, (_t, i) => ({
           id: `${prefix}_place_t2_${i}`,
           category: 'materials',
@@ -16028,7 +16081,7 @@ function measureDirectUnionCacheAfterOverlapExhaustion(spec: {
           qualities: {},
           components: [[{ item: `${prefix}_raw`, count: 1 }]],
         })),
-        ...Array.from({ length: 2985 }, (_r, i) => ({
+        ...Array.from({ length: 2980 }, (_r, i) => ({
           id: `${prefix}_a_pad_${i}`,
           category: 'materials',
           tags: [],
@@ -16045,7 +16098,7 @@ function measureDirectUnionCacheAfterOverlapExhaustion(spec: {
   const sourceB = {
     source: `${prefix}-b.json`,
     data: {
-      recipes: Array.from({ length: 2990 }, (_r, i) => ({
+      recipes: Array.from({ length: 2997 }, (_r, i) => ({
         id: `${prefix}_b_${i}`,
         category: 'materials',
         tags: [],
@@ -16232,6 +16285,201 @@ function measurePrimaryExcludedPartitionAttribution(spec: {
   };
 }
 
+function measureSecondLayerExcludedPartitionAttribution(spec: {
+  readonly baseSupportSource: Parameters<typeof buildRegistry>[0][number];
+  readonly heavyGuns: {
+    readonly sounds: readonly unknown[];
+    readonly models: readonly unknown[];
+    readonly attachItems: readonly unknown[];
+    readonly gunItems: readonly unknown[];
+    readonly baseAttachAtomModel: { readonly collision?: unknown };
+    readonly baseGunAtomModel: object;
+    readonly baseGunModel: {
+      readonly gun?: { readonly attachments?: readonly { readonly node: unknown }[] | undefined } | undefined;
+    };
+    readonly firearmDonor: { readonly size: readonly [number, number]; readonly firearm?: unknown };
+  };
+}) {
+  const { baseSupportSource, heavyGuns } = spec;
+  const prefix = 'fixture_r27_f1';
+  const soundId = (heavyGuns.sounds[0] as { readonly id: string }).id;
+  const pGunId = (heavyGuns.gunItems[0] as { readonly id: string }).id;
+  const templateNode = heavyGuns.baseGunModel.gun!.attachments![0]!.node;
+  const pGunModel = heavyGuns.models[0] as {
+    readonly gun: {
+      readonly attachmentSlots: readonly { readonly id: string }[];
+      readonly attachments: readonly {
+        readonly id: string;
+        readonly kind: string;
+        readonly mount: string;
+        readonly mountFrame: unknown;
+        readonly properties: Record<string, unknown>;
+      }[];
+    };
+  };
+  // Distinct model H carrying the same 1,000 attachments as P so H is absent from primary P yet duplicated across
+  // both extra layers ([H, A_i] and [H, B_j]).
+  const hModelId = `${prefix}_h_model`;
+  const hModel = { ...(heavyGuns.models[0] as Record<string, unknown>), id: hModelId };
+  const hGunId = `${prefix}_h_gun`;
+  const hGun = {
+    ...(heavyGuns.gunItems[0] as Record<string, unknown>),
+    id: hGunId,
+    name: 'HG0',
+    model: hModelId,
+  };
+  const shardCount = 998;
+  const debrisCount = 2;
+  const smallModels = pGunModel.gun.attachments.map((att, i) => ({
+    ...heavyGuns.baseGunAtomModel,
+    id: `${prefix}_sm_model_${i}`,
+    collision: heavyGuns.baseAttachAtomModel.collision,
+    gun: {
+      ...heavyGuns.baseGunModel.gun!,
+      attachmentSlots: [pGunModel.gun.attachmentSlots[i]!],
+      attachments: [{ ...att, node: templateNode, mountedAt: pGunModel.gun.attachmentSlots[i]!.id }],
+      compatibility: undefined,
+      compatibilityPairs: undefined,
+    },
+  }));
+  const smallItems = smallModels.map((_m, i) => ({
+    id: `${prefix}_sm_gun_${i}`,
+    name: `SM${i}`,
+    category: 'weapon' as const,
+    weight: 500,
+    size: heavyGuns.firearmDonor.size,
+    firearm: heavyGuns.firearmDonor.firearm,
+    workInProgress: false,
+    model: `${prefix}_sm_model_${i}`,
+    ...(i < shardCount ? { consumable: { capacity: 10 } } : {}),
+  }));
+  const shardItems = Array.from({ length: shardCount }, (_s, i) => ({
+    id: `${prefix}_shard_${i}`,
+    name: `SH${i}`,
+    category: 'weapon' as const,
+    weight: 1000,
+    size: heavyGuns.firearmDonor.size,
+    firearm: heavyGuns.firearmDonor.firearm,
+    workInProgress: false,
+    groundHazard: 'sharp' as const,
+    model: hModelId,
+    consumableSlot: {
+      accepts: [`${prefix}_sm_gun_${i}`],
+      comesWith: `${prefix}_sm_gun_${i}`,
+      swapSimSeconds: 5,
+      drainPerGameHour: 1,
+    },
+  }));
+  const furniture: {
+    readonly id: string;
+    readonly name: string;
+    readonly size: [number, number, number];
+    readonly color: string;
+    readonly massKg: number;
+    readonly breach: ReturnType<typeof fixtureBreach>;
+    readonly material: string;
+    readonly takeApart: { readonly parts: string };
+    readonly window: ReturnType<typeof buildWindowSpec>;
+    readonly ruin: { readonly debris: { readonly item: string; readonly count: number }[] };
+  }[] = [];
+  for (let i = 0; i < shardCount; i += 1) {
+    for (let j = 0; j < debrisCount; j += 1) {
+      const idx = i * debrisCount + j;
+      furniture.push({
+        id: `${prefix}_furn_${idx}`,
+        name: `PF${idx}`,
+        size: [2, 2, 1] as [number, number, number],
+        color: '#808080',
+        massKg: 5,
+        breach: fixtureBreach(),
+        material: FIXTURE_MATERIAL,
+        takeApart: { parts: `${prefix}_bp_p` },
+        window: buildWindowSpec(`${prefix}_shard_${i}`, soundId),
+        ruin: {
+          debris: [
+            { item: hGunId, count: 1 },
+            { item: `${prefix}_sm_gun_${shardCount + j}`, count: 1 },
+          ],
+        },
+      });
+    }
+  }
+  const support = {
+    source: `${prefix}-support.json`,
+    data: {
+      sounds: heavyGuns.sounds,
+      models: [...heavyGuns.models, hModel, ...smallModels],
+      items: [
+        {
+          id: `${prefix}_raw`,
+          name: 'R27 F1 Raw',
+          category: 'material' as const,
+          weight: 1,
+          size: [1, 1] as [number, number],
+          workInProgress: false,
+        },
+        ...heavyGuns.attachItems,
+        ...heavyGuns.gunItems,
+        hGun,
+        ...smallItems,
+        ...shardItems,
+      ],
+      partBlueprints: [
+        {
+          id: `${prefix}_bp_p`,
+          slots: [
+            {
+              id: 'slot_p',
+              name: 'P',
+              accepts: [pGunId],
+              initial: { item: pGunId, condition: [0.8, 1] as [number, number] },
+              service: { timeGameMinutes: 1 },
+            },
+          ],
+        },
+      ],
+      furniture,
+    },
+  };
+  const sourceA = {
+    source: `${prefix}-a.json`,
+    data: {
+      recipes: furniture.map((f, idx) => ({
+        id: `${prefix}_place_${idx}`,
+        category: 'materials',
+        tags: [],
+        searchTerms: [],
+        result: { entity: f.id, count: 1 as const },
+        placementReviewOrder: 'spot-first' as const,
+        timeGameMinutes: 1,
+        skills: { crafting: 0 },
+        qualities: {},
+        components: [[{ item: `${prefix}_raw`, count: 1 }]],
+      })),
+    },
+  };
+  const sourceB = {
+    source: `${prefix}-b.json`,
+    data: {
+      recipes: Array.from({ length: 2100 }, (_r, i) => ({
+        id: `${prefix}_b_${i}`,
+        category: 'materials',
+        tags: [],
+        searchTerms: [],
+        result: { item: pGunId, count: 1 },
+        timeGameMinutes: 1,
+        skills: { crafting: 0 },
+        qualities: {},
+        components: [[{ item: `${prefix}_raw`, count: 1 }]],
+      })),
+    },
+  };
+  return {
+    ab: buildRegistry([baseSupportSource, support, sourceA, sourceB]),
+    ba: buildRegistry([baseSupportSource, support, sourceB, sourceA]),
+  };
+}
+
 function measureDeterministicPrewarmOrder(spec: {
   readonly baseSupportSource: Parameters<typeof buildRegistry>[0][number];
   readonly guns: {
@@ -16388,27 +16636,37 @@ function measureDeterministicPrewarmOrder(spec: {
 
   const runOrdered = (sources: Parameters<typeof buildRegistry>[0]) => {
     const originalSet = Map.prototype.set;
-    const order: string[] = [];
-    const seen = new Set<string>();
+    const ordersByMap = new Map<Map<unknown, unknown>, { readonly seen: Set<string>; readonly order: string[] }>();
     Map.prototype.set = function (key, value) {
+      // Match only modelFitted maps (value is a 1,000-entry descendant map), excluding pairDistinctCount (size 1).
       if (
         typeof key === 'object' &&
         key !== null &&
         'id' in key &&
         typeof (key as { readonly id?: unknown }).id === 'string' &&
         (key as { readonly id: string }).id.startsWith(`${prefix}_model_`) &&
-        value instanceof Map
+        value instanceof Map &&
+        value.size >= 1000
       ) {
+        let entry = ordersByMap.get(this);
+        if (!entry) {
+          entry = { seen: new Set(), order: [] };
+          ordersByMap.set(this, entry);
+        }
         const { id } = key as { readonly id: string };
-        if (!seen.has(id)) {
-          seen.add(id);
-          order.push(id);
+        if (!entry.seen.has(id)) {
+          entry.seen.add(id);
+          entry.order.push(id);
         }
       }
       return originalSet.call(this, key, value);
     };
     try {
-      return { built: buildRegistry(sources), order };
+      const built = buildRegistry(sources);
+      const modelFittedMaps = [...ordersByMap.values()]
+        .filter(({ order }) => order.length >= 67)
+        .map(({ order }) => order);
+      return { built, modelFittedMaps };
     } finally {
       Map.prototype.set = originalSet;
     }
@@ -16416,7 +16674,7 @@ function measureDeterministicPrewarmOrder(spec: {
 
   const ab = runOrdered([baseSupportSource, support, srcA, srcB, pushOver]);
   const ba = runOrdered([baseSupportSource, support, srcB, srcA, pushOver]);
-  return { ab: ab.built, ba: ba.built, orderAB: ab.order, orderBA: ba.order };
+  return { ab: ab.built, ba: ba.built, modelFittedMapsAB: ab.modelFittedMaps, modelFittedMapsBA: ba.modelFittedMaps };
 }
 
 function measureTwoLayerSharedComponentDirectRefinement(spec: {
@@ -16438,10 +16696,9 @@ function measureTwoLayerSharedComponentDirectRefinement(spec: {
     readonly attachItems: readonly unknown[];
     readonly gunItems: readonly unknown[];
   };
-  readonly primaryCombos: readonly (readonly number[])[];
+  readonly tripleCount: number;
 }) {
-  const { baseSupportSource, heavyGuns, primaryGuns, primaryCombos } = spec;
-  const tripleCount = primaryCombos.length;
+  const { baseSupportSource, heavyGuns, primaryGuns, tripleCount } = spec;
   const prefix = `fixture_r26_f4_k${tripleCount}`;
   const soundId = (heavyGuns.sounds[0] as { readonly id: string }).id;
   const hGunId = (heavyGuns.gunItems[0] as { readonly id: string }).id;
@@ -16449,13 +16706,12 @@ function measureTwoLayerSharedComponentDirectRefinement(spec: {
   const hAtt0Id = (heavyGuns.attachItems[0] as { readonly id: string }).id;
   const qGunIds = (primaryGuns.gunItems as readonly { readonly id: string }[]).map((g) => g.id);
 
-  const smallGuns = buildOneAttGunArrays(`${prefix}_sm`, 2, heavyGuns, { shortTag: 'D' });
-  const aGunId = `${prefix}_sm_gun_0`;
-  const bGunId = `${prefix}_sm_gun_1`;
-  const shardId = `${prefix}_shard`;
-  const shardItem = {
-    id: shardId,
-    name: 'SH0',
+  // Each triple gets distinct A_i (debris) and B_i (shard) while sharing bp_q, so bp_q wins primary by reuse savings
+  // and both extra layers ([H, A_i] and [H, B_i]) share H outside the primary.
+  const smallGuns = buildOneAttGunArrays(`${prefix}_sm`, tripleCount * 2, heavyGuns, { shortTag: 'D' });
+  const shardItems = Array.from({ length: tripleCount }, (_s, i) => ({
+    id: `${prefix}_shard_${i}`,
+    name: `SH${i}`,
     category: 'weapon' as const,
     weight: 1000,
     size: heavyGuns.firearmDonor.size,
@@ -16464,12 +16720,12 @@ function measureTwoLayerSharedComponentDirectRefinement(spec: {
     groundHazard: 'sharp' as const,
     model: hModelId,
     consumableSlot: {
-      accepts: [bGunId],
-      comesWith: bGunId,
+      accepts: [`${prefix}_sm_gun_${i * 2 + 1}`],
+      comesWith: `${prefix}_sm_gun_${i * 2 + 1}`,
       swapSimSeconds: 5,
       drainPerGameHour: 1,
     },
-  };
+  }));
 
   const skipper = buildModelPartitionSkipper(prefix, heavyGuns, 5, 105);
   const support = {
@@ -16499,20 +16755,22 @@ function measureTwoLayerSharedComponentDirectRefinement(spec: {
         ...retagItemNames(primaryGuns.attachItems, 'QA'),
         ...retagItemNames(primaryGuns.gunItems, 'QG'),
         ...smallGuns.items.map((item) => ({ ...item, consumable: { capacity: 10 } })),
-        shardItem,
+        ...shardItems,
         ...skipper.items,
       ],
-      partBlueprints: primaryCombos.map((combo, idx) => ({
-        id: `${prefix}_bp_${idx}`,
-        slots: combo.map((gunIdx, s) => ({
-          id: `slot_${s}`,
-          name: `Q${s}`,
-          accepts: [qGunIds[gunIdx]!],
-          initial: { item: qGunIds[gunIdx]!, condition: [0.8, 1] as [number, number] },
-          service: { timeGameMinutes: 1 },
-        })),
-      })),
-      furniture: primaryCombos.map((_combo, idx) => ({
+      partBlueprints: [
+        {
+          id: `${prefix}_bp_q`,
+          slots: qGunIds.map((id, s) => ({
+            id: `slot_${s}`,
+            name: `Q${s}`,
+            accepts: [id],
+            initial: { item: id, condition: [0.8, 1] as [number, number] },
+            service: { timeGameMinutes: 1 },
+          })),
+        },
+      ],
+      furniture: Array.from({ length: tripleCount }, (_f, idx) => ({
         id: `${prefix}_furn_${idx}`,
         name: `F4_${idx}`,
         size: [2, 2, 1] as [number, number, number],
@@ -16520,12 +16778,12 @@ function measureTwoLayerSharedComponentDirectRefinement(spec: {
         massKg: 5,
         breach: fixtureBreach(),
         material: FIXTURE_MATERIAL,
-        takeApart: { parts: `${prefix}_bp_${idx}` },
-        window: buildWindowSpec(shardId, soundId),
+        takeApart: { parts: `${prefix}_bp_q` },
+        window: buildWindowSpec(`${prefix}_shard_${idx}`, soundId),
         ruin: {
           debris: [
             { item: hGunId, count: 1 },
-            { item: aGunId, count: 1 },
+            { item: `${prefix}_sm_gun_${idx * 2}`, count: 1 },
             { item: hAtt0Id, count: 1 },
           ],
         },
@@ -16537,7 +16795,7 @@ function measureTwoLayerSharedComponentDirectRefinement(spec: {
     source: `${prefix}-a.json`,
     data: {
       recipes: [
-        ...primaryCombos.map((_combo, idx) => ({
+        ...Array.from({ length: tripleCount }, (_f, idx) => ({
           id: `${prefix}_place_${idx}`,
           category: 'materials',
           tags: [],
@@ -16596,7 +16854,8 @@ function measureTwoLayerSharedComponentDirectRefinement(spec: {
   const originalMapKeys = Map.prototype.keys;
   let hMapKeysCalls = 0;
   Map.prototype.keys = function () {
-    if (this.size >= 1000 && this.size <= 1002 && this.has(hAtt0Id)) {
+    // H's component map has exactly 1,000 attachments (excluding skipper models which add hub_att_item -> size 1,001).
+    if (this.size === 1000 && this.has(hAtt0Id)) {
       hMapKeysCalls += 1;
     }
     return originalMapKeys.call(this);

@@ -6323,10 +6323,31 @@ const layerClassPartitionWork = (partition: ComponentPartition, layer: DiagYield
   return work;
 };
 
+const cachePrimaryLayerWork = (partition: ComponentPartition, key: string, work: number): void => {
+  while (partition.primaryLayerWork.size >= MAX_TRIPLE_DELTA_CACHE_ENTRIES) {
+    const oldest = partition.primaryLayerWork.keys().next();
+    if (oldest.done) {
+      break;
+    }
+    partition.primaryLayerWork.delete(oldest.value);
+  }
+  partition.primaryLayerWork.set(key, work);
+};
+
 const primaryLayerWorkCacheKey = (primary: DiagYieldChunk, layer: DiagYieldChunk): string => {
   const primaryId = primary.compSigId ?? 0;
   const layerId = layer.compSigId ?? 0;
   return primaryId > 0 && layerId > 0 ? `${primaryId}:${layerId}` : `c:${primary.chunkId}:${layer.chunkId}`;
+};
+
+const secondLayerWorkCacheKey = (primary: DiagYieldChunk, first: DiagYieldChunk, second: DiagYieldChunk): string => {
+  const primaryId = primary.compSigId ?? 0;
+  const firstId = first.compSigId ?? 0;
+  const secondId = second.compSigId ?? 0;
+  if ((primaryId > 0 || !primary.components?.length) && firstId > 0 && secondId > 0) {
+    return `${primaryId}:${firstId}:${secondId}`;
+  }
+  return `c2:${primary.chunkId}:${first.chunkId}:${second.chunkId}`;
 };
 
 const measurePrimaryLayerOverlapWork = (
@@ -6360,6 +6381,36 @@ const measurePrimaryLayerOverlapWork = (
   return { overlapCount, overlapClassWork };
 };
 
+const measureSecondLayerOverlapWork = (
+  partition: ComponentPartition,
+  primary: DiagYieldChunk,
+  first: DiagYieldChunk,
+  second: DiagYieldChunk,
+): { readonly overlapCount: number; readonly overlapClassWork: number } | undefined => {
+  const secondComps = second.components;
+  if (!secondComps?.length) {
+    return { overlapCount: 0, overlapClassWork: 0 };
+  }
+  if (secondComps.length > partition.overlapChecksRemaining) {
+    return undefined;
+  }
+  partition.overlapChecksRemaining -= secondComps.length;
+  const primaryRefs = getChunkCompRefSet(primary);
+  const firstRefs = getChunkCompRefSet(first);
+  let overlapCount = 0;
+  let overlapClassWork = 0;
+  for (const { ref } of secondComps) {
+    if (primaryRefs?.has(ref) || firstRefs?.has(ref)) {
+      overlapCount += 1;
+      const compIdx = partition.compIndex.get(ref);
+      if (compIdx !== undefined) {
+        overlapClassWork += partition.compToClasses[compIdx]!.length;
+      }
+    }
+  }
+  return { overlapCount, overlapClassWork };
+};
+
 const layerWorkOverPrimary = (
   partition: ComponentPartition,
   primary: DiagYieldChunk,
@@ -6369,7 +6420,8 @@ const layerWorkOverPrimary = (
   if (!primary.components?.length) {
     return total;
   }
-  if (primary === layer) {
+  const layerId = layer.compSigId ?? 0;
+  if (primary === layer || (layerId > 0 && layerId === (primary.compSigId ?? 0))) {
     return layer.components?.length ?? 0;
   }
   const key = primaryLayerWorkCacheKey(primary, layer);
@@ -6381,14 +6433,40 @@ const layerWorkOverPrimary = (
   }
   const overlap = measurePrimaryLayerOverlapWork(partition, primary, layer);
   const work = overlap ? overlap.overlapCount + (total - overlap.overlapClassWork) : total;
-  while (partition.primaryLayerWork.size >= MAX_TRIPLE_DELTA_CACHE_ENTRIES) {
-    const oldest = partition.primaryLayerWork.keys().next();
-    if (oldest.done) {
-      break;
-    }
-    partition.primaryLayerWork.delete(oldest.value);
+  cachePrimaryLayerWork(partition, key, work);
+  return work;
+};
+
+const secondLayerWorkOverPrimaryAndFirst = (
+  partition: ComponentPartition,
+  primary: DiagYieldChunk,
+  first: DiagYieldChunk,
+  second: DiagYieldChunk,
+): number => {
+  const secondComps = second.components;
+  if (!secondComps?.length) {
+    return 0;
   }
-  partition.primaryLayerWork.set(key, work);
+  const secondId = second.compSigId ?? 0;
+  if (
+    second === primary ||
+    second === first ||
+    (secondId > 0 && (secondId === (primary.compSigId ?? 0) || secondId === (first.compSigId ?? 0)))
+  ) {
+    return secondComps.length;
+  }
+  const key = secondLayerWorkCacheKey(primary, first, second);
+  const cached = partition.primaryLayerWork.get(key);
+  if (cached !== undefined) {
+    partition.primaryLayerWork.delete(key);
+    partition.primaryLayerWork.set(key, cached);
+    return cached;
+  }
+  const overlap = measureSecondLayerOverlapWork(partition, primary, first, second);
+  const work = overlap
+    ? overlap.overlapCount + (layerClassPartitionWork(partition, second) - overlap.overlapClassWork)
+    : layerWorkOverPrimary(partition, primary, second);
+  cachePrimaryLayerWork(partition, key, work);
   return work;
 };
 
@@ -6399,8 +6477,11 @@ const estimateExtraRefsAndDeltaWork = (
   deltaBaseCount: number,
 ): number => {
   let work = deltaBaseCount;
-  for (const layer of extraCompLayers) {
-    work += layerWorkOverPrimary(partition, primary, layer);
+  for (let i = 0; i < extraCompLayers.length; i += 1) {
+    work +=
+      i === 0
+        ? layerWorkOverPrimary(partition, primary, extraCompLayers[0]!)
+        : secondLayerWorkOverPrimaryAndFirst(partition, primary, extraCompLayers[0]!, extraCompLayers[i]!);
   }
   return Math.max(1, work);
 };
