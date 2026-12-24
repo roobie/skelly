@@ -561,9 +561,9 @@ draws it between the last two physics steps, so the frame rate shows in the pict
   nothing solid behind it, so a body thrown at a slope can dip into it before it is pushed out, and a heavy one can
   come to rest slightly sunk; the ground's voxel cells under it stop anything going further. Without the solver's
   internal-edge fix a body would catch on the edges between triangles.
-- **No contact is predicted ahead.** The solver can act on a contact a car has not reached yet (soft CCD), which holds
-  the car to a plane through the nearest features and so pushes it by things its path misses: the side of a kerb that a
-  slope covers, a fence post it passes. Walls stop a car without it
+- **Nothing further is predicted at speed.** The solver can act on a contact a car has not reached yet (soft CCD),
+  which holds the car to a plane through the nearest features and so pushes it by things its path misses: the side of a
+  kerb that a slope covers, a fence post it passes. Walls stop a car without it
   (`packages/deadvox/src/vehicleMotion/rapierPort.ts`, `createRapierPort`). The solver's own contact margin, a couple
   of centimetres, still reaches ahead of the hull, and walls and resting cars rely on it.
 

@@ -52,8 +52,8 @@ const shapes = (): ParkedCar[] => {
 
 /** How far the car gets past the wall on `axis` over `steps`, and the last step. */
 const deepest = (driven: Driven, axis: 'x' | 'z', steps: number): { depth: number; last: MotionStep } => {
-  let depth = Number.NEGATIVE_INFINITY;
   let last = driven.step();
+  let depth = furthest(driven, last.pose, axis) - WALL_FACE;
   for (let tick = 0; tick < steps; tick++) {
     last = driven.step();
     depth = Math.max(depth, furthest(driven, last.pose, axis) - WALL_FACE);
@@ -182,20 +182,22 @@ describe('a car hitting a wall', () => {
   it('stops at the face of one block or a board, flat out, square on or at a slant', () => {
     for (const car of shapes()) {
       for (const { kind, source, obstacles } of thinWalls()) {
-        for (const slant of [0, Math.PI / 6]) {
-          const rotation = yawed(car.placement.yaw + slant);
-          // A step's travel further back, so that it arrives at full speed.
-          const overlap = -0.5 - FLAT_OUT * STEP_SECONDS;
-          const pose = againstWall(registry, car, { axis: 'x', overlap, rotation });
-          const driven = driveCar(car, source, { registry, pose, ...(obstacles && { obstacles }) });
-          const level = FLAT_OUT * Math.cos(slant);
-          throwAt(driven, { x: level, y: 0, z: -FLAT_OUT * Math.sin(slant) });
-          const label = `${car.blueprint} ${kind} ${slant.toFixed(2)}`;
-          expect.soft(driven.step().velocity.x, label).toBeGreaterThan(level * 0.9);
-          const { depth } = deepest(driven, 'x', 1 / STEP_SECONDS);
-          expect.soft(depth, label).toBeLessThan(0.02);
-          expect.soft(depth, label).toBeGreaterThan(-0.05);
-          driven.port.release();
+        for (const slant of [0, Math.PI / 6, Math.PI / 3]) {
+          for (const speed of [20, FLAT_OUT]) {
+            const rotation = yawed(car.placement.yaw + slant);
+            // A step's travel further back, so that it arrives at full speed.
+            const overlap = -0.5 - speed * STEP_SECONDS;
+            const pose = againstWall(registry, car, { axis: 'x', overlap, rotation });
+            const driven = driveCar(car, source, { registry, pose, ...(obstacles && { obstacles }) });
+            const level = speed * Math.cos(slant);
+            throwAt(driven, { x: level, y: 0, z: -speed * Math.sin(slant) });
+            const label = `${car.blueprint} ${kind} ${slant.toFixed(2)} at ${speed}`;
+            expect.soft(driven.step().velocity.x, label).toBeGreaterThan(level * 0.9);
+            const { depth } = deepest(driven, 'x', 1 / STEP_SECONDS);
+            expect.soft(depth, label).toBeLessThan(0.02);
+            expect.soft(depth, label).toBeGreaterThan(-0.05);
+            driven.port.release();
+          }
         }
       }
     }
@@ -234,12 +236,13 @@ describe('a car hitting a wall', () => {
 });
 
 /**
- * A full-throttle run of `car` over `source` from `pose`: how far it went, and the largest share of its speed one step
- * took off it while it moved faster than a crawl.
+ * A full-throttle run of `car` over `source` from `pose`: how far it went, its top speed, and the largest share of its
+ * speed one step took off it while it moved faster than a crawl.
  */
 const run = (car: ParkedCar, source: TerrainSource, pose: BodyPose, steer: (tick: number) => number) => {
   const driven = driveCar(car, source, { registry, pose });
   let speed = 0;
+  let topSpeed = 0;
   let worstShare = 0;
   let { x } = pose.position;
   for (let tick = 0; tick < 6 / STEP_SECONDS; tick++) {
@@ -249,33 +252,40 @@ const run = (car: ParkedCar, source: TerrainSource, pose: BodyPose, steer: (tick
       worstShare = Math.max(worstShare, (speed - now) / speed);
     }
     speed = now;
+    topSpeed = Math.max(topSpeed, now);
     ({ x } = step.pose.position);
   }
   driven.port.release();
-  return { distance: x - pose.position.x, worstShare };
+  return { distance: x - pose.position.x, topSpeed, worstShare };
 };
+
+/** A speed, in metres a second, past a crawl: a solver that predicts contacts ahead at speed does so by here. */
+const WAY_ON = 6;
 
 describe('a car passing what its hull does not reach', () => {
   it('keeps its speed over kerbs that slopes ease', () => {
     const car = buildCar(registry, 'saloon');
     // A raised stretch, then single raised rows.
+    const lastRow = 64;
     const kerbs = sourceOf((x) =>
-      (x >= 16 && x < 28) || (x >= 40 && x < 72 && x % 8 === 0) ? GROUND_BLOCK + 1 : GROUND_BLOCK,
+      (x >= 16 && x < 28) || (x >= 40 && x <= lastRow && x % 8 === 0) ? GROUND_BLOCK + 1 : GROUND_BLOCK,
     );
     // Weaving from side to side, so the kerbs are met askew.
     const weave = (tick: number) => 0.25 * (1 - Math.abs((((4 * tick) / 180) % 4) - 2));
     const parked = poseOfPlacement(car.placement);
     for (const x of [2.5, 3, 3.5, 4]) {
-      const { worstShare } = run(car, kerbs, { ...parked, position: { ...parked.position, x, z: 0 } }, weave);
-      // A square hit on a 45 degree slope, the steepest here, leaves half the level speed; more means a steeper face,
-      // which only the kerbs under the slopes have.
+      const { worstShare, distance } = run(car, kerbs, { ...parked, position: { ...parked.position, x, z: 0 } }, weave);
+      expect.soft(x + distance, `from ${x}`).toBeGreaterThan((lastRow + 1) * scale.blockSize);
+      // Meeting a slope this long and shallow takes little of a car's level speed, even where the solver's margin
+      // reaches the kerb under it; hitting that kerb's upright face takes most of it. Half is between the two.
       expect.soft(worstShare, `from ${x}`).toBeLessThan(0.5);
     }
   });
 
   it('goes as far beside a row of fence posts as without them', () => {
     const row = 8;
-    const posts = sourceOf((x, z) => (z === row && x % 8 === 0 ? GROUND_BLOCK + 12 : GROUND_BLOCK), HARD);
+    const spacing = 8;
+    const posts = sourceOf((x, z) => (z === row && x % spacing === 0 ? GROUND_BLOCK + 12 : GROUND_BLOCK), HARD);
     for (const car of shapes()) {
       // A hand's breadth off the posts.
       const pose = againstWall(registry, car, { axis: 'z', overlap: -0.2 });
@@ -283,7 +293,11 @@ describe('a car passing what its hull does not reach', () => {
       const z = position.z - (WALL - row) * scale.blockSize;
       const beside = { ...pose, position: { ...position, x: 0, z } };
       const alone = run(car, flat(), beside, () => 0).distance;
-      expect.soft(run(car, posts, beside, () => 0).distance, car.blueprint).toBeGreaterThan(alone * 0.99);
+      const passing = run(car, posts, beside, () => 0);
+      expect.soft(passing.distance, car.blueprint).toBeGreaterThan(alone * 0.99);
+      // Several posts gone by, fast enough that a prediction at speed would reach them.
+      expect.soft(passing.distance, car.blueprint).toBeGreaterThan(5 * spacing * scale.blockSize);
+      expect.soft(passing.topSpeed, car.blueprint).toBeGreaterThan(WAY_ON);
     }
   });
 });
