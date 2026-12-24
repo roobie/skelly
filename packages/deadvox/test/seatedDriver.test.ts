@@ -1538,7 +1538,8 @@ describe('a seated player who changes seats, in a parked build or a moving one',
     mark(f, false);
     expect(built(), 'carried').toBe(before);
 
-    vehicles.setOpen(registry, f.id, SEAT_DOOR, false);
+    const opened = vehicles.get(f.id)!.fittings.find(({ open }) => open)!.id;
+    vehicles.setOpen(registry, f.id, opened, false);
     expect(built(), 'changed').toBeGreaterThan(before);
   });
 
