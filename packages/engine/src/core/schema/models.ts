@@ -348,11 +348,20 @@ const AttachmentSchema = pipe(
   ),
 );
 
+const AttachmentSlotId = pipe(
+  string(),
+  nonEmpty('must not be empty'),
+  check(
+    (id) => id !== '__proto__' && id !== 'prototype' && !(id in Object.prototype),
+    'attachment slot id cannot be an Object.prototype key',
+  ),
+);
+
 const FittedAttachmentSchema = pipe(
   strictObject({
     ...AttachmentFieldsSchema.entries,
     node: pipe(string(), nonEmpty('must not be empty')),
-    mountedAt: pipe(string(), nonEmpty('must not be empty')),
+    mountedAt: AttachmentSlotId,
   }),
   check(
     (value) => attachmentHasOpticPresentation(value),
@@ -366,7 +375,7 @@ const FittedAttachmentSchema = pipe(
 
 const AttachmentSlotSchema = pipe(
   strictObject({
-    id: pipe(string(), nonEmpty('must not be empty')),
+    id: AttachmentSlotId,
     mount: picklist(['rail-top', 'rail-side', 'rail-bottom', 'muzzle']),
     position: Point,
     direction: UnitVector,

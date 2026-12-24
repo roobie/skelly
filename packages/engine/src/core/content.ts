@@ -29,7 +29,12 @@ import { liftableFurniture } from './furnitureMove.ts';
 import { FUSED_MASS_FIGURE_SEED, fusedMassCollisionEnvelope } from './fusedMassFigure.ts';
 import { guidanceIssues } from './guidance.ts';
 import { admitsType, holderRefusal } from './holders.ts';
-import { housingBlueprint, housingContentIssues, seededHousingPartSummary } from './housing.ts';
+import {
+  housingBlueprint,
+  housingContentIssues,
+  type SeededHousingPartSummary,
+  seededHousingPartSummary,
+} from './housing.ts';
 import { visibleGridName } from './inventoryGridName.ts';
 import {
   footprintScaleIssue,
@@ -44,7 +49,13 @@ import { addFactoryCreatedItems, buoyancyClassOf, MAX_DEFAULT_FITTED_NODES } fro
 import { crawlsAfterLegLoss } from './legLoss.ts';
 import { vesselAccepts } from './liquids.ts';
 import { lootTypeIssue, militaryLootItems } from './loot.ts';
-import { magazineWellCalibre, RESERVED_ITEM_SLOTS } from './magazine.ts';
+import {
+  isForbiddenAttachmentSlotId,
+  isUnsafeItemSlotKey,
+  magazineWellCalibre,
+  RESERVED_ITEM_SLOTS,
+  slotsReason,
+} from './magazine.ts';
 import { mapKitFitIssues, mapKitIssues } from './mapKit.ts';
 import { type MaterialOperation, materialCycle } from './materialCycles.ts';
 import { modelBodyMassKg } from './modelMass.ts';
@@ -93,6 +104,7 @@ import {
   type LootEntry,
   type ModelDef,
   PATTERN_SETTINGS,
+  type PartBlueprintDef,
   type RecipeCategoryDef,
   type RecipeDef,
   type RecoveryWork,
@@ -117,6 +129,12 @@ import { contentVehicleBlocks } from './vehicleShapeSolid.ts';
 import { checkWearSlots } from './wearSlotContent.ts';
 import { MESH_REACH } from './world.ts';
 import { validateWornState, wornSlotOf } from './wornState.ts';
+
+const appendAll = <T>(target: T[], items: readonly T[]): void => {
+  for (const item of items) {
+    target.push(item);
+  }
+};
 
 export type {
   ActorDef,
@@ -257,13 +275,13 @@ const fileIssues = (file: ContentFile): [string, string][] => {
     }
   });
   (file.ui ?? []).forEach((tuning, i) => {
-    out.push(...actionMenuIssues(tuning.actionMenu, `ui[${i}].actionMenu`));
+    appendAll(out, actionMenuIssues(tuning.actionMenu, `ui[${i}].actionMenu`));
   });
   (file.templates ?? []).forEach((template, i) => {
-    out.push(...templateIssues(template, `templates[${i}]`));
+    appendAll(out, templateIssues(template, `templates[${i}]`));
   });
   (file.mapPieces ?? []).forEach((piece, i) => {
-    out.push(...templateIssues(piece, `mapPieces[${i}]`));
+    appendAll(out, templateIssues(piece, `mapPieces[${i}]`));
   });
   (file.recipes ?? []).forEach((recipe, i) => {
     const combinations = recipe.components.reduce((count, group) => count * BigInt(group.length), 1n);
@@ -952,7 +970,48 @@ const hasDrawnCollision = (model: ModelDef): boolean => {
   );
 };
 
-const checkItemFirearm = (item: ItemDef, registry: Registry, report: Report): void => {
+const checkDefaultAttachmentsFit = (
+  args: {
+    readonly item: ItemDef;
+    readonly model: ModelDef;
+    readonly attachmentItems: ReadonlyMap<string, string>;
+  },
+  registry: Registry,
+  report: Report,
+): void => {
+  const { item, model, attachmentItems } = args;
+  const attachments = model.gun?.attachments;
+  if (!attachments?.length) {
+    return;
+  }
+  const slots: Record<string, { readonly type: string }> = Object.create(null);
+  let hasResolved = false;
+  for (const attachment of attachments) {
+    const childId = attachmentItems.get(attachment.id);
+    if (childId === undefined) {
+      report('items', item.id, '.model', `no item model registered for attachment "${attachment.id}"`);
+      continue;
+    }
+    if (!isForbiddenAttachmentSlotId(attachment.mountedAt)) {
+      slots[attachment.mountedAt] = { type: childId };
+      hasResolved = true;
+    }
+  }
+  if (!hasResolved) {
+    return;
+  }
+  const reason = slotsReason(registry, item.id, slots);
+  if (reason) {
+    report('items', item.id, '.model', reason);
+  }
+};
+
+const checkItemFirearm = (
+  item: ItemDef,
+  registry: Registry,
+  attachmentItems: ReadonlyMap<string, string>,
+  report: Report,
+): void => {
   if (item.firearm?.pump && item.firearm.dispersionRadians !== 0) {
     report('items', item.id, '.firearm.dispersionRadians', 'pump pellet spread owns its cone');
   }
@@ -971,14 +1030,8 @@ const checkItemFirearm = (item: ItemDef, registry: Registry, report: Report): vo
     checkFirearmSounds(item, model, registry, report);
     checkFirearmHandling(item, item.firearm, registry, report);
   }
-  for (const attachment of model?.gun?.attachments ?? []) {
-    const registered = [...registry.items.values()].some((candidate) => {
-      const attachmentModel = candidate.model === undefined ? undefined : registry.models.get(candidate.model);
-      return attachmentModel?.gun?.attachment?.id === attachment.id;
-    });
-    if (!registered) {
-      report('items', item.id, '.model', `no item model registered for attachment "${attachment.id}"`);
-    }
+  if (model) {
+    checkDefaultAttachmentsFit({ item, model, attachmentItems }, registry, report);
   }
 };
 
@@ -1027,7 +1080,7 @@ const addFixedLootItems = (registry: Registry, items: Set<string>): void => {
   const sources = [...registry.layouts.values()].flatMap((layout) =>
     layout.buildings.flatMap((building) => building.fixedLoot ?? []),
   );
-  sources.push(...scenarioSources(registry).fixedLoot);
+  appendAll(sources, scenarioSources(registry).fixedLoot);
   for (const source of sources) {
     for (const fixed of source.items) {
       items.add(fixed.item);
@@ -1477,6 +1530,13 @@ const checkModelAttachmentSlots = (model: ModelDef, report: Report): void => {
   for (const [index, slot] of (model.gun?.attachmentSlots ?? []).entries()) {
     if (RESERVED_ITEM_SLOTS.has(slot.id)) {
       report('models', model.id, `.gun.attachmentSlots[${index}].id`, `attachment slot "${slot.id}" is reserved`);
+    } else if (isUnsafeItemSlotKey(slot.id)) {
+      report(
+        'models',
+        model.id,
+        `.gun.attachmentSlots[${index}].id`,
+        `attachment slot "${slot.id}" is not a valid slot key`,
+      );
     } else if (seenSlotIds.has(slot.id)) {
       report('models', model.id, `.gun.attachmentSlots[${index}].id`, `duplicate attachment slot "${slot.id}"`);
     }
@@ -1611,7 +1671,7 @@ const itemFittedDependencies = (
   item: ItemDef,
   attachmentItems: ReadonlyMap<string, string>,
 ): { outgoing: FittedSlotEdge[]; unresolvedFitted: boolean; collisions: FittedSlotCollision[] } => {
-  const effective: Record<string, FittedSlotEdge> = {};
+  const effective: Record<string, FittedSlotEdge> = Object.create(null);
   const collisions: FittedSlotCollision[] = [];
   const seenAttachmentSlots = new Set<string>();
   let unresolvedFitted = false;
@@ -1626,6 +1686,11 @@ const itemFittedDependencies = (
       collisions.push({
         path: '.model',
         message: `default attachment "${attachment.id}" collides with reserved "${attachment.mountedAt}" slot`,
+      });
+    } else if (isUnsafeItemSlotKey(attachment.mountedAt)) {
+      collisions.push({
+        path: '.model',
+        message: `default attachment "${attachment.id}" uses invalid slot key "${attachment.mountedAt}"`,
       });
     } else if (seenAttachmentSlots.has(attachment.mountedAt)) {
       collisions.push({
@@ -1647,12 +1712,12 @@ const itemFittedDependencies = (
 /** Builds the default-fitted dependency graph and records unresolved references and slot-key collisions. */
 const buildDefaultFittedGraph = (
   registry: Registry,
+  attachmentItems: ReadonlyMap<string, string>,
 ): {
   edges: Map<string, FittedSlotEdge[]>;
   unresolvedFitted: Set<string>;
   collisions: Map<string, FittedSlotCollision[]>;
 } => {
-  const attachmentItems = attachmentItemsById(registry);
   const edges = new Map<string, FittedSlotEdge[]>();
   const unresolvedFitted = new Set<string>();
   const collisions = new Map<string, FittedSlotCollision[]>();
@@ -1918,9 +1983,10 @@ const analyzeFittedSccs = (
 const checkDefaultFittedLoops = (
   registry: Registry,
   items: readonly ItemDef[],
+  attachmentItems: ReadonlyMap<string, string>,
   report: Report,
 ): Map<string, FittedItemMass> => {
-  const { edges, unresolvedFitted, collisions } = buildDefaultFittedGraph(registry);
+  const { edges, unresolvedFitted, collisions } = buildDefaultFittedGraph(registry, attachmentItems);
   const sccs = defaultFittedSccs(registry, edges);
   const { sccOf, cyclicSccs, fittedMass, treeNodes } = analyzeFittedSccs(registry, sccs, edges, unresolvedFitted);
   for (const item of items) {
@@ -1943,7 +2009,8 @@ const checkItems = (registry: Registry, report: Report) => {
   const items = [...registry.items.values()];
   checkInventoryNameCollisions(items, report);
   checkDebugStartKits(items, report);
-  const fittedMass = checkDefaultFittedLoops(registry, items, report);
+  const attachmentItems = attachmentItemsById(registry);
+  const fittedMass = checkDefaultFittedLoops(registry, items, attachmentItems, report);
   const obtainable = obtainableItems(registry);
   const qualities = new Set(items.flatMap((item) => Object.keys(item.tool?.qualities ?? {})));
   const hasIgniter = items.some((item) => item.igniter !== undefined);
@@ -1968,7 +2035,7 @@ const checkItems = (registry: Registry, report: Report) => {
     checkItemLightModel(item, registry, report);
     checkItemFaceMount(item, registry, report);
     checkItemHeldDisplay(item, registry, report);
-    checkItemFirearm(item, registry, report);
+    checkItemFirearm(item, registry, attachmentItems, report);
     checkMeleeModel(item, registry, report);
     checkMeleeSounds(item, registry, report);
     checkItemOptic(item, registry, obtainable, report);
@@ -2463,7 +2530,7 @@ const checkPaletteThing = (registry: Registry, template: TemplateDef, char: stri
   if (misfit) {
     found.push(['.loot', misfit]);
   }
-  found.push(...checkPaletteObjectRefs(registry, entry));
+  appendAll(found, checkPaletteObjectRefs(registry, entry));
   return found;
 };
 
@@ -2916,7 +2983,7 @@ const figureTypeIssues = (
   if (bodyRegions.size !== typeRegions.length || typeRegions.some((region) => !bodyRegions.has(region))) {
     issues.push(['.body.regions', `region keys must match actor type "${type.id}"`]);
   }
-  issues.push(...severedItemIssues(type, body));
+  appendAll(issues, severedItemIssues(type, body));
   if (type.model === 'fused-mass' && body.scale !== type.bodyScale) {
     issues.push(['.body.scale', `must equal the bodyScale of actor type "${type.id}"`]);
   }
@@ -3324,34 +3391,122 @@ const addCreatedItem = (registry: Registry, balance: Map<string, bigint>, item: 
   }
 };
 
-const itemMaterialTransformations = (
+const MAX_RAW_MATERIAL_OPERATIONS = 65_536;
+const MAX_RAW_MATERIAL_ENTRIES = 262_144;
+
+type MaterialOrigin = Pick<MaterialOperation, 'section' | 'id' | 'path'>;
+
+interface WorldTransformContext {
+  readonly seenWorld: Set<string>;
+  readonly toolLevels: ReadonlyMap<string, number>;
+  readonly rubbleIds: ReadonlySet<string>;
+  readonly bookkeepingStocks: Set<string>;
+  readonly housingSummaryCache: Map<string, SeededHousingPartSummary>;
+  readonly operations: MaterialOperation[];
+  entriesUsed: number;
+  limitOrigin?: MaterialOrigin;
+}
+
+const operationEntryCount = (op: MaterialOperation): number => {
+  let count = op.balance.size;
+  for (const group of op.groups ?? []) {
+    count += group.length;
+  }
+  return count;
+};
+
+const checkRawMaterialBudget = (
+  context: WorldTransformContext,
+  additionalEntries: number,
+  origin: MaterialOrigin,
+): boolean => {
+  if (context.limitOrigin) {
+    return false;
+  }
+  if (
+    context.operations.length >= MAX_RAW_MATERIAL_OPERATIONS ||
+    context.entriesUsed + additionalEntries > MAX_RAW_MATERIAL_ENTRIES
+  ) {
+    context.limitOrigin = { section: origin.section, id: origin.id, path: origin.path };
+    return false;
+  }
+  return true;
+};
+
+const pushMaterialOperation = (context: WorldTransformContext, op: MaterialOperation): boolean => {
+  const entries = operationEntryCount(op);
+  if (!checkRawMaterialBudget(context, entries, op)) {
+    return false;
+  }
+  context.operations.push(op);
+  context.entriesUsed += entries;
+  return true;
+};
+
+const appendCombinedYieldOperation = (
+  registry: Registry,
+  spec: {
+    readonly source: string;
+    readonly chunks: readonly (readonly { item: string; count: number }[])[];
+    readonly origin: MaterialOrigin;
+  },
+  context: WorldTransformContext,
+): boolean => {
+  const { source, chunks, origin } = spec;
+  let rowCount = 0;
+  for (const chunk of chunks) {
+    rowCount += chunk.length;
+  }
+  if (rowCount === 0) {
+    return true;
+  }
+  if (!checkRawMaterialBudget(context, rowCount + 1, origin)) {
+    return false;
+  }
+  const balance = new Map([[source, -1n]]);
+  for (const chunk of chunks) {
+    for (const row of chunk) {
+      addCreatedItem(registry, balance, row.item, row.count);
+      if (!checkRawMaterialBudget(context, balance.size, origin)) {
+        return false;
+      }
+    }
+  }
+  return pushMaterialOperation(context, { balance, ...origin });
+};
+
+const appendItemMaterialTransformations = (
   registry: Registry,
   item: ItemDef,
-  toolLevels: ReadonlyMap<string, number>,
-): MaterialOperation[] => {
-  const transformations: MaterialOperation[] = [];
+  context: WorldTransformContext,
+): boolean => {
   const freshRoutes: readonly (readonly [string, readonly { item: string; count: number }[] | undefined])[] = [
-    ['.disassembly.yields', item.disassembly ? maxRecoveryOutputs(registry, item.disassembly, toolLevels) : undefined],
+    [
+      '.disassembly.yields',
+      item.disassembly ? maxRecoveryOutputs(registry, item.disassembly, context.toolLevels) : undefined,
+    ],
     ['.salvage', item.salvage],
     ['.unpack', item.unpack && !item.unpack.inPlace ? [item.unpack] : undefined],
   ];
   for (const [path, yields] of freshRoutes) {
-    if (!yields?.length) {
-      continue;
+    if (
+      yields?.length &&
+      !appendCombinedYieldOperation(
+        registry,
+        { source: item.id, chunks: [yields], origin: { section: 'items', id: item.id, path } },
+        context,
+      )
+    ) {
+      return false;
     }
-    const balance = new Map([[item.id, -1n]]);
-    for (const output of yields) {
-      addCreatedItem(registry, balance, output.item, output.count);
-    }
-    transformations.push({ balance, section: 'items', id: item.id, path });
   }
   if (item.unpack?.inPlace) {
     // In-place opening transforms the held instance rather than minting fresh fitted components.
     const balance = new Map([[item.id, -1n]]);
     addMaterialBalance(balance, item.unpack.item, item.unpack.count);
-    transformations.push({ balance, section: 'items', id: item.id, path: '.unpack' });
+    return pushMaterialOperation(context, { balance, section: 'items', id: item.id, path: '.unpack' });
   }
-  return transformations;
+  return true;
 };
 
 const placedBlockIds = (recipe: RecipeDef): string[] => {
@@ -3371,32 +3526,7 @@ const materialOutput = (result: RecipeDef['result']): string => {
   return 'block' in result ? `@block:${result.block}` : `@entity:${result.entity}`;
 };
 
-const yieldOperation = (
-  registry: Registry,
-  source: string,
-  yields: readonly { item: string; count: number }[] | undefined,
-  origin: Pick<MaterialOperation, 'section' | 'id' | 'path'>,
-): MaterialOperation | undefined => {
-  if (!yields?.length) {
-    return undefined;
-  }
-  const balance = new Map([[source, -1n]]);
-  for (const row of yields) {
-    addCreatedItem(registry, balance, row.item, row.count);
-  }
-  return { balance, ...origin };
-};
-
-interface BlockTransformStep {
-  readonly operations: MaterialOperation[];
-  readonly nextBlocks: string[];
-}
-
-const blockTransitionOp = (
-  sourceKey: string,
-  targetBlockId: string,
-  origin: Pick<MaterialOperation, 'section' | 'id' | 'path'>,
-): MaterialOperation => ({
+const blockTransitionOp = (sourceKey: string, targetBlockId: string, origin: MaterialOrigin): MaterialOperation => ({
   balance: new Map([
     [sourceKey, -1n],
     [`@block:${targetBlockId}`, 1n],
@@ -3404,55 +3534,11 @@ const blockTransitionOp = (
   ...origin,
 });
 
-const singleBlockTransformations = (
-  registry: Registry,
-  id: string,
-  rubbleIds: ReadonlySet<string>,
-  origin: Pick<MaterialOperation, 'section' | 'id' | 'path'>,
-): BlockTransformStep => {
-  const key = `@block:${id}`;
-  const step = blockTransitions(registry, id, rubbleIds);
-  const operations: MaterialOperation[] = [];
-  for (const { items } of step.yields) {
-    const op = yieldOperation(registry, key, items, origin);
-    if (op) {
-      operations.push(op);
-    }
-  }
-  for (const next of step.nextBlocks) {
-    operations.push(blockTransitionOp(key, next, origin));
-  }
-  return { operations, nextBlocks: [...step.nextBlocks] };
-};
-
-const MAX_RAW_MATERIAL_OPERATIONS = 65_536;
-
-interface WorldTransformContext {
-  readonly seenWorld: Set<string>;
-  readonly toolLevels: ReadonlyMap<string, number>;
-  readonly rubbleIds: ReadonlySet<string>;
-  readonly bookkeepingStocks: Set<string>;
-  readonly operations: MaterialOperation[];
-  limitOrigin?: Pick<MaterialOperation, 'section' | 'id' | 'path'>;
-}
-
-const pushMaterialOperation = (context: WorldTransformContext, op: MaterialOperation): boolean => {
-  if (context.limitOrigin) {
-    return false;
-  }
-  if (context.operations.length >= MAX_RAW_MATERIAL_OPERATIONS) {
-    context.limitOrigin = { section: op.section, id: op.id, path: op.path };
-    return false;
-  }
-  context.operations.push(op);
-  return true;
-};
-
 const appendBlockMaterialTransformations = (
   registry: Registry,
   startId: string,
   context: WorldTransformContext,
-  origin: Pick<MaterialOperation, 'section' | 'id' | 'path'>,
+  origin: MaterialOrigin,
 ): void => {
   const queue = [startId];
   while (queue.length > 0 && !context.limitOrigin) {
@@ -3462,13 +3548,16 @@ const appendBlockMaterialTransformations = (
       continue;
     }
     context.seenWorld.add(key);
-    const step = singleBlockTransformations(registry, id, context.rubbleIds, origin);
-    for (const op of step.operations) {
-      if (!pushMaterialOperation(context, op)) {
+    const step = blockTransitions(registry, id, context.rubbleIds);
+    for (const { items } of step.yields) {
+      if (!appendCombinedYieldOperation(registry, { source: key, chunks: [items], origin }, context)) {
         return;
       }
     }
     for (const next of step.nextBlocks) {
+      if (!pushMaterialOperation(context, blockTransitionOp(key, next, origin))) {
+        return;
+      }
       queue.push(next);
     }
   }
@@ -3479,53 +3568,62 @@ const windowShardYields = (furniture: FurnitureDef | undefined): readonly { item
     ? [{ item: furniture.window.shards.item, count: furniture.window.shards.count }]
     : [];
 
-const seededEntityRoutes = (
-  seeded: readonly { item: string; count: number }[],
-  takeApart: readonly { item: string; count: number }[] | undefined,
-  debris: readonly { item: string; count: number }[] | undefined,
-): readonly (readonly { item: string; count: number }[])[] => {
-  const routes: (readonly { item: string; count: number }[])[] = [];
-  if (takeApart) {
-    routes.push([...seeded, ...takeApart]);
+const cachedWorldHousingSummary = (
+  blueprint: PartBlueprintDef,
+  context: WorldTransformContext,
+): SeededHousingPartSummary => {
+  const cached = context.housingSummaryCache.get(blueprint.id);
+  if (cached) {
+    return cached;
   }
-  if (debris) {
-    routes.push([...seeded, ...debris]);
-  }
-  if (routes.length === 0 && seeded.length > 0) {
-    routes.push(seeded);
-  }
-  return routes;
+  const summary = seededHousingPartSummary(blueprint);
+  context.housingSummaryCache.set(blueprint.id, summary);
+  return summary;
 };
 
 interface HousingFailureTransformInput {
   readonly registry: Registry;
   readonly entityId: string;
-  readonly summary: ReturnType<typeof seededHousingPartSummary>;
+  readonly summary: SeededHousingPartSummary;
   readonly shards: readonly { item: string; count: number }[];
   readonly routeAdditions: readonly (readonly { item: string; count: number }[])[];
   readonly context: WorldTransformContext;
-  readonly origin: Pick<MaterialOperation, 'section' | 'id' | 'path'>;
+  readonly origin: MaterialOrigin;
 }
 
+const addHousingRouteItems = (
+  input: Pick<HousingFailureTransformInput, 'registry' | 'context' | 'origin'>,
+  balance: Map<string, bigint>,
+  chunks: readonly (readonly { item: string; count: number }[])[],
+): boolean => {
+  for (const chunk of chunks) {
+    for (const { item, count } of chunk) {
+      addCreatedItem(input.registry, balance, item, count);
+      if (!checkRawMaterialBudget(input.context, balance.size, input.origin)) {
+        return false;
+      }
+    }
+  }
+  return true;
+};
+
 const appendHousingFailureRouteOps = (input: HousingFailureTransformInput): boolean => {
-  const { registry, entityId, summary, shards, routeAdditions, context, origin } = input;
+  const { entityId, summary, shards, routeAdditions, context, origin } = input;
   const key = `@entity:${entityId}`;
   const failMin = `@hfmin:${entityId}`;
   const failCap = `@hfcap:${entityId}`;
   for (const routeYields of routeAdditions) {
+    const estimated = 3 + summary.fixed.length + shards.length + routeYields.length + summary.failureGroups.length;
+    if (!checkRawMaterialBudget(context, estimated, origin)) {
+      return false;
+    }
     const balance = new Map<string, bigint>([
       [key, -1n],
       [failMin, -1n],
       [failCap, 1n],
     ]);
-    for (const { item, count } of summary.fixed) {
-      addCreatedItem(registry, balance, item, count);
-    }
-    for (const { item, count } of shards) {
-      addCreatedItem(registry, balance, item, count);
-    }
-    for (const { item, count } of routeYields) {
-      addCreatedItem(registry, balance, item, count);
+    if (!addHousingRouteItems(input, balance, [summary.fixed, shards, routeYields])) {
+      return false;
     }
     summary.failureGroups.forEach((group, index) => {
       const slotToken = `@hslot:${entityId}:${index}`;
@@ -3577,30 +3675,36 @@ const appendEntityMaterialTransformations = (
   registry: Registry,
   entityId: string,
   context: WorldTransformContext,
-  origin: Pick<MaterialOperation, 'section' | 'id' | 'path'>,
+  origin: MaterialOrigin,
 ): void => {
   const key = `@entity:${entityId}`;
   const furniture = registry.furniture.get(entityId);
   const blueprint = housingBlueprint(registry, entityId);
-  const summary = blueprint ? seededHousingPartSummary(blueprint) : { fixed: [], failureGroups: [] };
+  const summary = blueprint ? cachedWorldHousingSummary(blueprint, context) : { fixed: [], failureGroups: [] };
   const shards = windowShardYields(furniture);
   const takeApart = furniture?.takeApart?.yield
     ? maxRecoveryOutputs(registry, furniture.takeApart.yield, context.toolLevels)
     : undefined;
   const debris = furniture?.ruin?.debris;
+  const routeAdditions: (readonly { item: string; count: number }[])[] = [
+    ...(takeApart ? [takeApart] : []),
+    ...(debris ? [debris] : []),
+  ];
   if (summary.failureGroups.length === 0) {
-    for (const yields of seededEntityRoutes([...summary.fixed, ...shards], takeApart, debris)) {
-      const op = yieldOperation(registry, key, yields, origin);
-      if (op && !pushMaterialOperation(context, op)) {
+    const routes = routeAdditions.length > 0 ? routeAdditions : [[]];
+    for (const extra of routes) {
+      if (
+        !appendCombinedYieldOperation(
+          registry,
+          { source: key, chunks: [summary.fixed, shards, extra], origin },
+          context,
+        )
+      ) {
         return;
       }
     }
     return;
   }
-  const routeAdditions: (readonly { item: string; count: number }[])[] = [
-    ...(takeApart ? [takeApart] : []),
-    ...(debris ? [debris] : []),
-  ];
   appendHousingFailureTransformations({
     registry,
     entityId,
@@ -3616,7 +3720,7 @@ const appendBoardingMaterialTransformations = (
   registry: Registry,
   boardingId: string,
   context: WorldTransformContext,
-  origin: Pick<MaterialOperation, 'section' | 'id' | 'path'>,
+  origin: MaterialOrigin,
 ): void => {
   const key = `@boarding:${boardingId}`;
   if (context.seenWorld.has(key)) {
@@ -3624,11 +3728,12 @@ const appendBoardingMaterialTransformations = (
   }
   context.seenWorld.add(key);
   const takeApart = registry.boardings.get(boardingId)?.takeApart;
-  const takeApartOp = takeApart
-    ? yieldOperation(registry, key, maxRecoveryOutputs(registry, takeApart, context.toolLevels), origin)
-    : undefined;
-  if (takeApartOp) {
-    pushMaterialOperation(context, takeApartOp);
+  if (takeApart) {
+    appendCombinedYieldOperation(
+      registry,
+      { source: key, chunks: [maxRecoveryOutputs(registry, takeApart, context.toolLevels)], origin },
+      context,
+    );
   }
 };
 
@@ -3645,7 +3750,7 @@ const appendWorldMaterialTransformations = (
   if ('item' in result || context.limitOrigin) {
     return;
   }
-  const origin: Pick<MaterialOperation, 'section' | 'id' | 'path'> = {
+  const origin: MaterialOrigin = {
     section: 'recipes',
     id: recipe.id,
     path: '.result',
@@ -3671,6 +3776,23 @@ const appendWorldMaterialTransformations = (
   appendEntityMaterialTransformations(registry, result.entity, context, origin);
 };
 
+const countSolidInputs = (recipe: RecipeDef): number | undefined => {
+  let total = 0;
+  for (const group of recipe.components) {
+    let groupSolid = 0;
+    for (const input of group) {
+      if ('item' in input) {
+        groupSolid += 1;
+      }
+    }
+    if (groupSolid === 0) {
+      return undefined;
+    }
+    total += groupSolid;
+  }
+  return total;
+};
+
 const appendRecipeMaterialTransformations = (
   registry: Registry,
   recipe: RecipeDef,
@@ -3681,36 +3803,27 @@ const appendRecipeMaterialTransformations = (
   }
   // Recipes requiring a liquid-only component group stay outside the solid stock-dominance rule
   // (`packages/deadvox/DESIGN.md`, "Crafting").
-  const solidGroups = recipe.components.map((group) => group.filter((input) => 'item' in input));
-  if (solidGroups.some((group) => group.length === 0)) {
+  const solidCount = countSolidInputs(recipe);
+  if (solidCount === undefined) {
     return;
   }
+  const origin: MaterialOrigin = { section: 'recipes', id: recipe.id, path: '.components' };
+  if (!checkRawMaterialBudget(worldContext, solidCount + 1, origin)) {
+    return;
+  }
+  const solidGroups = recipe.components.map((group) => group.filter((input) => 'item' in input));
   const { result } = recipe;
   if ('item' in result) {
     const balance = new Map<string, bigint>();
     addCreatedItem(registry, balance, result.item, result.count);
-    pushMaterialOperation(worldContext, {
-      balance,
-      groups: solidGroups,
-      section: 'recipes',
-      id: recipe.id,
-      path: '.components',
-    });
+    pushMaterialOperation(worldContext, { balance, groups: solidGroups, ...origin });
     return;
   }
   const outputs = 'block' in result ? placedBlockIds(recipe).map((id) => `@block:${id}`) : [materialOutput(result)];
   for (const output of outputs) {
     const balance = new Map<string, bigint>();
     addMaterialBalance(balance, output, result.count);
-    if (
-      !pushMaterialOperation(worldContext, {
-        balance,
-        groups: solidGroups,
-        section: 'recipes',
-        id: recipe.id,
-        path: '.components',
-      })
-    ) {
+    if (!pushMaterialOperation(worldContext, { balance, groups: solidGroups, ...origin })) {
       return;
     }
   }
@@ -3722,31 +3835,27 @@ const materialTransformations = (
 ): {
   transformations: MaterialOperation[];
   bookkeepingStocks: Set<string>;
-  limitOrigin?: Pick<MaterialOperation, 'section' | 'id' | 'path'>;
+  limitOrigin?: MaterialOrigin;
 } => {
   const worldContext: WorldTransformContext = {
     seenWorld: new Set<string>(),
     toolLevels: maxAttainableToolLevels(registry),
     rubbleIds: rubbleBlockIds(registry),
     bookkeepingStocks: new Set<string>(),
+    housingSummaryCache: new Map(),
     operations: [],
+    entriesUsed: 0,
   };
   for (const item of registry.items.values()) {
-    for (const op of itemMaterialTransformations(registry, item, worldContext.toolLevels)) {
-      if (!pushMaterialOperation(worldContext, op)) {
-        return {
-          transformations: worldContext.operations,
-          bookkeepingStocks: worldContext.bookkeepingStocks,
-          ...(worldContext.limitOrigin ? { limitOrigin: worldContext.limitOrigin } : {}),
-        };
-      }
+    if (!appendItemMaterialTransformations(registry, item, worldContext)) {
+      break;
     }
   }
   for (const recipe of registry.recipes.values()) {
-    appendRecipeMaterialTransformations(registry, recipe, worldContext);
     if (worldContext.limitOrigin) {
       break;
     }
+    appendRecipeMaterialTransformations(registry, recipe, worldContext);
   }
   return {
     transformations: worldContext.operations,
@@ -3770,7 +3879,7 @@ const checkMaterialCycles = (registry: Registry, report: Report): void => {
   if (result.kind === 'balanced') {
     return;
   }
-  const origin = result.kind === 'gain' ? result.operations[0]! : transformations[0]!;
+  const origin = result.operations[0] ?? transformations[0]!;
   report(
     origin.section,
     origin.id,
@@ -4714,7 +4823,10 @@ const referenceIssues = (registry: Registry, origins: Map<string, Origin>, reuse
   for (const { section, id, path, message } of cityBenchmarkIssues(registry)) {
     report(section, id, path, message);
   }
-  for (const { section, id, path, message } of [...vehicleContentIssues(registry), ...housingContentIssues(registry)]) {
+  for (const { section, id, path, message } of vehicleContentIssues(registry)) {
+    report(section, id, path, message);
+  }
+  for (const { section, id, path, message } of housingContentIssues(registry)) {
     report(section, id, path, message);
   }
   return issues;
@@ -4926,7 +5038,7 @@ export const buildRegistry = (
   let files: { source: string; file: ContentFile }[] = [];
   for (const src of sources) {
     const parsed = sharedParse(src, shared);
-    issues.push(...parsed.issues);
+    appendAll(issues, parsed.issues);
     if (parsed.issues.length === 0 && parsed.file) {
       files.push({ source: src.source, file: parsed.file });
     }
@@ -4935,18 +5047,21 @@ export const buildRegistry = (
     const { registry, origins, issues: patchIssues } = merge(files);
     const conflicts = capabilityIssues(registry, false);
     if (conflicts.length > 0) {
-      return { registry, issues: [...issues, ...patchIssues, ...conflicts], origins };
+      appendAll(issues, patchIssues);
+      appendAll(issues, conflicts);
+      return { registry, issues, origins };
     }
-    const broken = [
-      ...patchIssues,
-      ...castRuleIssues(registry),
-      ...abilityIssues(registry),
-      ...(trusted ? [] : referenceIssues(registry, origins, reuse)),
-    ];
+    const broken: ContentIssue[] = [];
+    appendAll(broken, patchIssues);
+    appendAll(broken, castRuleIssues(registry));
+    appendAll(broken, abilityIssues(registry));
+    if (!trusted) {
+      appendAll(broken, referenceIssues(registry, origins, reuse));
+    }
     if (broken.length === 0) {
       return { registry, issues, origins };
     }
-    issues.push(...broken);
+    appendAll(issues, broken);
     const bad = new Set(broken.map((i) => i.source));
     files = files.filter((f) => !bad.has(f.source));
   }

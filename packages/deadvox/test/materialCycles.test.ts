@@ -319,16 +319,61 @@ describe('exact material cycle solver', () => {
       op('f1', { a: -2, b: -1, c: 1, d: 1 }),
       op('b1', { c: -1, d: -1, a: 2, b: 2 }),
     ];
-    expect(materialCycle(coupled, { maxOperations: 1 })).toEqual({ kind: 'limit' });
-    expect(materialCycle(coupled, { maxStocks: 2 })).toEqual({ kind: 'limit' });
-    expect(materialCycle(coupled, { maxPivots: 0 })).toEqual({ kind: 'limit' });
-    expect(materialCycle(coupled, { maxNonZeros: 4 })).toEqual({ kind: 'limit' });
+    for (const limits of [{ maxOperations: 1 }, { maxStocks: 2 }, { maxPivots: 0 }, { maxNonZeros: 4 }]) {
+      const result = materialCycle(coupled, limits);
+      expect(result.kind).toBe('limit');
+      if (result.kind === 'limit') {
+        expect(result.operations.length).toBeGreaterThan(0);
+        expect(result.operations.every((entry) => coupled.includes(entry))).toBe(true);
+      }
+    }
     const largeCoeff: MaterialOperation[] = [
       op('f1', { a: -13, b: -17, c: 11, d: 7 }),
       op('b1', { c: -11, d: -7, a: 19, b: 23 }),
     ];
     expect(materialCycle(largeCoeff).kind).toBe('gain');
-    expect(materialCycle(largeCoeff, { maxBigIntBits: 4 })).toEqual({ kind: 'limit' });
+    const coeffLimit = materialCycle(largeCoeff, { maxBigIntBits: 4 });
+    expect(coeffLimit.kind).toBe('limit');
+    if (coeffLimit.kind === 'limit') {
+      expect(coeffLimit.operations.length).toBeGreaterThan(0);
+      expect(coeffLimit.operations.every((entry) => largeCoeff.includes(entry))).toBe(true);
+    }
+  });
+
+  it('attributes solver limits to the responsible component rather than pruned or unrelated operations', () => {
+    const unrelatedSalvage: MaterialOperation = {
+      balance: new Map([
+        ['dead_source', -1n],
+        ['dead_scrap', 1n],
+      ]),
+      section: 'items',
+      id: 'dead_source',
+      path: '.salvage',
+    };
+    const balancedCycle: MaterialOperation[] = [op('bal_a', { x: -1, y: 1 }), op('bal_b', { y: -1, x: 1 })];
+    const giantAlt = op('giant_alt_recipe', { loopStock: 1 }, [
+      Array.from({ length: 12 }, () => ({ item: 'loopStock', count: 1 })),
+    ]);
+    for (const ops of [
+      [unrelatedSalvage, ...balancedCycle, giantAlt],
+      [giantAlt, unrelatedSalvage, ...balancedCycle],
+    ]) {
+      const result = materialCycle(ops, { maxOperations: 8 });
+      expect(result.kind).toBe('limit');
+      if (result.kind === 'limit') {
+        expect(result.operations.map(({ id }) => id)).toEqual(['giant_alt_recipe']);
+      }
+    }
+
+    const coupled: MaterialOperation[] = [
+      op('coupled_f', { a: -2, b: -1, c: 1, d: 1 }),
+      op('coupled_b', { c: -1, d: -1, a: 2, b: 2 }),
+    ];
+    const pivotLimit = materialCycle([unrelatedSalvage, ...balancedCycle, ...coupled], { maxPivots: 0 });
+    expect(pivotLimit.kind).toBe('limit');
+    if (pivotLimit.kind === 'limit') {
+      expect(new Set(pivotLimit.operations.map(({ id }) => id))).toEqual(new Set(['coupled_f', 'coupled_b']));
+    }
   });
 
   it('scales to retained reversible 500-recipe graphs and catches an injected single-unit gain', () => {

@@ -25,6 +25,13 @@ export const RESERVED_ITEM_SLOTS: ReadonlySet<string> = new Set([
   LIGHT_MOUNT_SLOT,
 ]);
 
+/** Prototype-chain keys cannot name fitted attachment slots because plain-object slot maps treat them specially. */
+export const isUnsafeItemSlotKey = (slot: string): boolean =>
+  slot === '__proto__' || slot === 'prototype' || slot in Object.prototype;
+
+export const isForbiddenAttachmentSlotId = (slot: string): boolean =>
+  RESERVED_ITEM_SLOTS.has(slot) || isUnsafeItemSlotKey(slot);
+
 export const knownItemSlot = (registry: Registry, type: string, slot: string): boolean => {
   const def = registry.items.get(type);
   return (

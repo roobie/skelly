@@ -21,6 +21,8 @@ import {
   defaultFittedEntries,
   ItemFactory,
   MAX_DEFAULT_FITTED_NODES,
+  restoreItem,
+  snapshotItem,
   weightOf,
 } from '@skelly/engine/internal/core/items.ts';
 import { corpseLootPoint, lootTypeIssue, militaryLootItems } from '@skelly/engine/internal/core/loot.ts';
@@ -38,6 +40,9 @@ import {
 } from '@skelly/engine/internal/core/schema.ts';
 import { ordinarySpawnWeights } from '@skelly/engine/internal/core/settlementSpawns.ts';
 import { furnitureSpawns, lootPointsOf, placedFurniture } from '@skelly/engine/internal/core/site.ts';
+
+const ARRAY_INDEX_KEY = /^\d+$/;
+
 import { SKILL_LEVEL_MAX, SKILL_LEVEL_MIN } from '@skelly/engine/internal/core/skillLevels.ts';
 import { templateSpawnClearanceIssues } from '@skelly/engine/internal/core/templateSpatial.ts';
 import { compileTemplate } from '@skelly/engine/internal/core/templates.ts';
@@ -8724,8 +8729,17 @@ describe('reversible family authoring checks', () => {
   });
 
   it('validates housing requirements without quadratic scans when a slot accepts many parts', () => {
-    const count = 10_000;
+    const count = 500;
     const accepted = Array.from({ length: count }, (_, i) => `fixture_acc_part_${i}`);
+    let acceptsIndexReads = 0;
+    const watchedAccepts = new Proxy(accepted, {
+      get(target, prop, receiver) {
+        if (typeof prop === 'string' && ARRAY_INDEX_KEY.test(prop)) {
+          acceptsIndexReads += 1;
+        }
+        return Reflect.get(target, prop, receiver);
+      },
+    });
     const producer = [...baseRegistry.powerDevices.values()].find((d) => d.kind === 'generator')!;
     const reg = cloneBaseRegistry();
     for (const id of accepted) {
@@ -8744,7 +8758,7 @@ describe('reversible family authoring checks', () => {
         {
           id: 'wide_slot',
           name: 'Wide slot',
-          accepts: accepted,
+          accepts: watchedAccepts,
           initial: { item: accepted[0]!, condition: [0.8, 1] },
           service: { timeGameMinutes: gameMinutes(1), qualities: {}, skills: {} },
         },
@@ -8759,11 +8773,525 @@ describe('reversible family authoring checks', () => {
         device: producer.id,
         fuelLitres: 0,
         enabled: false,
-        requires: [{ slot: 'wide_slot', parts: accepted, minimum: 0.5 }],
+        requires: [{ slot: 'wide_slot', parts: [...accepted].reverse(), minimum: 0.5 }],
       },
     });
     expect(
       housingContentIssues(reg).filter(({ id }) => id === 'fixture_wide_accept_bp' || id === 'fixture_wide_accept_gen'),
     ).toEqual([]);
+    // Indexed membership reads slot.accepts linearly (index construction + slot validation), never O(N^2).
+    expect(acceptsIndexReads).toBeLessThanOrEqual(count * 4);
+  });
+
+  it('bounds cumulative expanded entries when many craftable furniture definitions share a large fixed-part blueprint', () => {
+    const fixedPartCount = 1000;
+    const furnitureCount = 400;
+    const partItems = Array.from({ length: fixedPartCount }, (_, i) => ({
+      id: `fixture_fixed_part_${i}`,
+      name: `Fixed part ${i}`,
+      category: 'material' as const,
+      weight: 10,
+      size: [1, 1] as [number, number],
+      workInProgress: false,
+    }));
+    const blueprint = {
+      id: 'fixture_fixed_1000_bp',
+      slots: Array.from({ length: fixedPartCount }, (_, i) => ({
+        id: `fixed_slot_${i}`,
+        name: `Fixed slot ${i}`,
+        accepts: [`fixture_fixed_part_${i}`],
+        initial: { item: `fixture_fixed_part_${i}`, condition: [0.8, 1] as [number, number] },
+        service: { timeGameMinutes: 1 },
+      })),
+    };
+    const makeFurniture = (material: string) =>
+      Array.from({ length: furnitureCount }, (_, i) => ({
+        id: `fixture_fixed_housing_${i}`,
+        name: `Fixed housing ${i}`,
+        size: [1, 1, 1] as [number, number, number],
+        color: '#808080',
+        massKg: 5,
+        breach: fixtureBreach(),
+        material,
+        takeApart: { parts: 'fixture_fixed_1000_bp' },
+      }));
+    const makeRecipes = (category: string, inputItem: string) =>
+      Array.from({ length: furnitureCount }, (_, i) => ({
+        id: `fixture_build_fixed_housing_${i}`,
+        category,
+        tags: [],
+        searchTerms: [],
+        placementReviewOrder: 'spot-first' as const,
+        result: { entity: `fixture_fixed_housing_${i}`, count: 1 as const },
+        timeGameMinutes: 5,
+        skills: { crafting: 0 },
+        qualities: {},
+        components: [[{ item: inputItem, count: 1 }]],
+      }));
+
+    // 400 craftable furniture × 1,000 fixed parts = 400,000 entries (> entry budget) with only 800 ops (< op budget).
+    const built = buildRegistry([
+      baseSupport,
+      {
+        source: 'fixture-shared-fixed-bp.json',
+        data: {
+          items: partItems,
+          partBlueprints: [blueprint],
+          furniture: makeFurniture(FIXTURE_MATERIAL),
+          recipes: makeRecipes('materials', 'fixture_fixed_part_0'),
+        },
+      },
+    ]);
+    expect(built.issues).toContainEqual(
+      expect.objectContaining({
+        source: 'fixture-shared-fixed-bp.json',
+        message: expect.stringContaining('material-cycle analysis exceeded its work limit'),
+      }),
+    );
+
+    const validCategory = [...baseRegistry.recipeCategories.keys()][0]!;
+    const validMaterial = [...baseRegistry.furnitureMaterials.keys()][0]!;
+    const validItem = [...baseRegistry.items.keys()][0]!;
+    const unvalidated = overlayContent(cloneBaseRegistry(), [
+      {
+        source: 'fixture-shared-fixed-bp-audit.json',
+        data: {
+          items: partItems,
+          partBlueprints: [blueprint],
+          furniture: makeFurniture(validMaterial),
+          recipes: makeRecipes(validCategory, validItem),
+        },
+      },
+    ]);
+    expect(reversibleFamilyIssues(unvalidated)).toContainEqual(
+      expect.objectContaining({
+        section: 'recipes',
+        path: '.result',
+        message: expect.stringContaining('cannot verify remaining reversible family checks within traversal limits'),
+      }),
+    );
+  });
+
+  it('attributes solver linearization limits to the offending source so unrelated sources survive buildRegistry', () => {
+    const built = buildRegistry([
+      baseSupport,
+      {
+        source: 'fixture-unrelated-salvage.json',
+        data: {
+          items: [
+            {
+              id: 'fixture_unrelated_junk',
+              name: 'Unrelated junk',
+              category: 'material',
+              weight: 10,
+              size: [1, 1],
+            },
+            {
+              id: 'fixture_unrelated_salvage_item',
+              name: 'Salvage target',
+              category: 'material',
+              weight: 20,
+              size: [1, 1],
+              salvage: [{ item: 'fixture_unrelated_junk', count: 1 }],
+              salvageTimeGameMinutes: 1,
+            },
+          ],
+        },
+      },
+      {
+        source: 'fixture-oversized-linearization.json',
+        data: {
+          items: [
+            {
+              id: 'fixture_lin_hub',
+              name: 'Fixture lin hub',
+              category: 'material',
+              weight: 10,
+              size: [1, 1],
+            },
+          ],
+          recipes: Array.from({ length: 17 }, (_, i) => ({
+            id: `fixture_lin_alt_${i}`,
+            category: 'materials',
+            tags: [],
+            searchTerms: [],
+            result: { item: 'fixture_lin_hub', count: 1 },
+            timeGameMinutes: 1,
+            skills: { crafting: 0 },
+            qualities: {},
+            components: [Array.from({ length: 1000 }, () => ({ item: 'fixture_lin_hub', count: 1 }))],
+          })),
+        },
+      },
+    ]);
+    expect(built.issues).toEqual([
+      expect.objectContaining({
+        source: 'fixture-oversized-linearization.json',
+        message: expect.stringContaining('material-cycle analysis exceeded its work limit'),
+      }),
+    ]);
+    expect(built.registry.items.has('fixture_unrelated_salvage_item')).toBe(true);
+    expect(built.registry.items.has('fixture_lin_hub')).toBe(false);
+  });
+
+  it('bounds amplified housing missing-anchor diagnostics without stack overflow while attributing every broken source', () => {
+    const slotCount = 512;
+    const blueprint = {
+      id: 'fixture_512_anchor_bp',
+      slots: Array.from({ length: slotCount }, (_, i) => ({
+        id: `anchor_slot_${i}`,
+        name: `Anchor slot ${i}`,
+        accepts: ['fastener'],
+        initial: { item: 'fastener', condition: [0.8, 1] as [number, number] },
+        service: { timeGameMinutes: 1 },
+      })),
+    };
+    const makeBrokenFurniture = (prefix: string, count: number) =>
+      Array.from({ length: count }, (_, i) => ({
+        id: `${prefix}_${i}`,
+        name: `${prefix} ${i}`,
+        size: [1, 1, 1] as [number, number, number],
+        color: '#808080',
+        massKg: 5,
+        breach: fixtureBreach(),
+        material: FIXTURE_MATERIAL,
+        takeApart: { parts: 'fixture_512_anchor_bp' },
+        slotAnchors: [
+          {
+            slot: 'anchor_slot_0',
+            position: [0, 0, 0] as [number, number, number],
+            pickSize: [0.1, 0.1, 0.1] as [number, number, number],
+          },
+        ],
+      }));
+    const built = buildRegistry([
+      baseSupport,
+      {
+        source: 'fixture-shared-anchor-bp.json',
+        data: { partBlueprints: [blueprint] },
+      },
+      {
+        source: 'fixture-broken-anchors-a.json',
+        data: { furniture: makeBrokenFurniture('fixture_anchor_a', 299) },
+      },
+      {
+        source: 'fixture-broken-anchors-b.json',
+        data: { furniture: makeBrokenFurniture('fixture_anchor_b', 1) },
+      },
+    ]);
+    expect(built.issues.length).toBeLessThan(2000);
+    expect(built.issues.some(({ source }) => source === 'fixture-broken-anchors-a.json')).toBe(true);
+    expect(built.issues.some(({ source }) => source === 'fixture-broken-anchors-b.json')).toBe(true);
+    expect(built.registry.partBlueprints.has('fixture_512_anchor_bp')).toBe(true);
+  });
+
+  it('rejects default firearm attachments whose standalone model mismatches the mount or overlaps another default footprint', () => {
+    const firearmDonor = [...baseRegistry.items.values()].find((item) => {
+      const model = item.model ? baseRegistry.models.get(item.model) : undefined;
+      return Boolean(item.firearm && model?.gun?.attachments?.length && model.gun.attachmentSlots?.length);
+    })!;
+    const baseGunModel = baseRegistry.models.get(firearmDonor.model!)!;
+    const templateAttachment = baseGunModel.gun!.attachments![0]!;
+    const templateAttachItem = [...baseRegistry.items.values()].find(
+      (item) => item.model && baseRegistry.models.get(item.model)?.gun?.attachment?.id === templateAttachment.id,
+    )!;
+    const { parts: _attachParts, ...baseAttachAtomModel } = baseRegistry.models.get(templateAttachItem.model!)!;
+    const muzzleSlot = {
+      id: 'fixture_muzzle_slot',
+      mount: 'muzzle' as const,
+      position: [0, 0, 0.3] as [number, number, number],
+      direction: [0, 0, 1] as [number, number, number],
+      up: [0, 1, 0] as [number, number, number],
+    };
+    const bakedMuzzle = {
+      id: 'fixture_mismatch_att',
+      kind: 'muzzle-device' as const,
+      mount: 'muzzle' as const,
+      mountFrame: { normal: [0, 0, 1] as [number, number, number], up: [0, 1, 0] as [number, number, number] },
+      properties: {},
+      node: templateAttachment.node,
+      mountedAt: muzzleSlot.id,
+    };
+    const standaloneRail = {
+      id: 'fixture_mismatch_att',
+      kind: 'iron-sight' as const,
+      mount: 'rail-top' as const,
+      mountFrame: { normal: [0, 1, 0] as [number, number, number], up: [0, 0, 1] as [number, number, number] },
+      properties: { railSpanNotches: { minOffset: 0, maxOffset: 0 } },
+    };
+    const mismatchFixture = {
+      source: 'fixture-default-attachment-mount-mismatch.json',
+      data: {
+        models: [
+          { ...baseAttachAtomModel, id: 'fixture_mismatch_att_model', gun: { attachment: standaloneRail } },
+          {
+            ...baseGunModel,
+            id: 'fixture_mismatch_gun_model',
+            gun: {
+              ...baseGunModel.gun!,
+              attachmentSlots: [muzzleSlot],
+              attachments: [bakedMuzzle],
+              compatibility: undefined,
+              compatibilityPairs: undefined,
+            },
+          },
+        ],
+        items: [
+          {
+            id: 'fixture_mismatch_att_item',
+            name: 'Mismatch att',
+            category: 'misc',
+            weight: 20,
+            size: [1, 1],
+            model: 'fixture_mismatch_att_model',
+            workInProgress: false,
+          },
+          {
+            id: 'fixture_mismatch_gun',
+            name: 'Mismatch gun',
+            category: 'weapon',
+            weight: firearmDonor.weight,
+            size: firearmDonor.size,
+            firearm: firearmDonor.firearm,
+            model: 'fixture_mismatch_gun_model',
+            workInProgress: false,
+          },
+        ],
+      },
+    };
+
+    // Pairwise rail overlap on standalone attachment models even when baked gun metadata uses narrow spans.
+    const railSlotA = {
+      id: 'fixture_rail_0',
+      mount: 'rail-top' as const,
+      position: [0, 0.1, 0] as [number, number, number],
+      direction: [0, 0, 1] as [number, number, number],
+      up: [0, 1, 0] as [number, number, number],
+      railId: 'top',
+      notchIndex: 0,
+    };
+    const railSlotB = { ...railSlotA, id: 'fixture_rail_1', notchIndex: 1 };
+    const overlapFixture = {
+      source: 'fixture-default-attachment-overlap.json',
+      data: {
+        models: [
+          {
+            ...baseAttachAtomModel,
+            id: 'fixture_overlap_att_a_model',
+            gun: {
+              attachment: {
+                ...standaloneRail,
+                id: 'fixture_overlap_att_a',
+                properties: { railSpanNotches: { minOffset: 0, maxOffset: 2 } },
+              },
+            },
+          },
+          {
+            ...baseAttachAtomModel,
+            id: 'fixture_overlap_att_b_model',
+            gun: {
+              attachment: {
+                ...standaloneRail,
+                id: 'fixture_overlap_att_b',
+                properties: { railSpanNotches: { minOffset: 0, maxOffset: 0 } },
+              },
+            },
+          },
+          {
+            ...baseGunModel,
+            id: 'fixture_overlap_gun_model',
+            gun: {
+              ...baseGunModel.gun!,
+              attachmentSlots: [railSlotA, railSlotB],
+              attachments: [
+                {
+                  ...standaloneRail,
+                  id: 'fixture_overlap_att_a',
+                  node: templateAttachment.node,
+                  mountedAt: railSlotA.id,
+                },
+                {
+                  ...standaloneRail,
+                  id: 'fixture_overlap_att_b',
+                  node: templateAttachment.node,
+                  mountedAt: railSlotB.id,
+                },
+              ],
+              compatibility: undefined,
+              compatibilityPairs: undefined,
+            },
+          },
+        ],
+        items: [
+          {
+            id: 'fixture_overlap_att_a_item',
+            name: 'Overlap A',
+            category: 'misc',
+            weight: 20,
+            size: [1, 1],
+            model: 'fixture_overlap_att_a_model',
+            workInProgress: false,
+          },
+          {
+            id: 'fixture_overlap_att_b_item',
+            name: 'Overlap B',
+            category: 'misc',
+            weight: 20,
+            size: [1, 1],
+            model: 'fixture_overlap_att_b_model',
+            workInProgress: false,
+          },
+          {
+            id: 'fixture_overlap_gun',
+            name: 'Overlap gun',
+            category: 'weapon',
+            weight: firearmDonor.weight,
+            size: firearmDonor.size,
+            firearm: firearmDonor.firearm,
+            model: 'fixture_overlap_gun_model',
+            workInProgress: false,
+          },
+        ],
+      },
+    };
+    const built = buildRegistry([...base, mismatchFixture, overlapFixture]);
+    expect(built.issues).toContainEqual(
+      expect.objectContaining({
+        source: 'fixture-default-attachment-mount-mismatch.json',
+        path: 'items[1].model',
+        message: expect.stringContaining(`Uncertified attachment in slot "${muzzleSlot.id}"`),
+      }),
+    );
+    expect(built.issues).toContainEqual(
+      expect.objectContaining({
+        source: 'fixture-default-attachment-overlap.json',
+        path: 'items[2].model',
+        message: expect.stringContaining('Attachment footprints overlap on rail'),
+      }),
+    );
+  });
+
+  it('rejects __proto__ attachment slot ids at admission and keeps factory, accounting, and restore consistent', () => {
+    const firearmDonor = [...baseRegistry.items.values()].find((item) => {
+      const model = item.model ? baseRegistry.models.get(item.model) : undefined;
+      return Boolean(item.firearm && model?.gun?.attachments?.length && model.gun.attachmentSlots?.length);
+    })!;
+    const baseGunModel = baseRegistry.models.get(firearmDonor.model!)!;
+    const templateAttachment = baseGunModel.gun!.attachments![0]!;
+    const templateAttachItem = [...baseRegistry.items.values()].find(
+      (item) => item.model && baseRegistry.models.get(item.model)?.gun?.attachment?.id === templateAttachment.id,
+    )!;
+    const { parts: _attachParts, ...baseAttachAtomModel } = baseRegistry.models.get(templateAttachItem.model!)!;
+    const protoSlot = {
+      id: '__proto__',
+      mount: 'muzzle' as const,
+      position: [0, 0, 0.3] as [number, number, number],
+      direction: [0, 0, 1] as [number, number, number],
+      up: [0, 1, 0] as [number, number, number],
+    };
+    const protoAttachment = {
+      id: 'fixture_proto_att',
+      kind: 'muzzle-device' as const,
+      mount: 'muzzle' as const,
+      mountFrame: { normal: [0, 0, 1] as [number, number, number], up: [0, 1, 0] as [number, number, number] },
+      properties: {},
+    };
+    const protoFixture = {
+      source: 'fixture-proto-slot.json',
+      data: {
+        models: [
+          { ...baseAttachAtomModel, id: 'fixture_proto_att_model', gun: { attachment: protoAttachment } },
+          {
+            ...baseGunModel,
+            id: 'fixture_proto_gun_model',
+            gun: {
+              ...baseGunModel.gun!,
+              attachmentSlots: [protoSlot],
+              attachments: [{ ...protoAttachment, node: templateAttachment.node, mountedAt: '__proto__' }],
+              compatibility: undefined,
+              compatibilityPairs: undefined,
+            },
+          },
+        ],
+        items: [
+          {
+            id: 'fixture_proto_att_item',
+            name: 'Fixture proto att',
+            category: 'misc',
+            weight: 20,
+            size: [1, 1],
+            model: 'fixture_proto_att_model',
+            workInProgress: false,
+          },
+          {
+            id: 'fixture_proto_gun',
+            name: 'Fixture proto gun',
+            category: 'weapon',
+            weight: firearmDonor.weight,
+            size: firearmDonor.size,
+            firearm: firearmDonor.firearm,
+            model: 'fixture_proto_gun_model',
+            workInProgress: false,
+          },
+        ],
+      },
+    };
+    const built = buildRegistry([...base, protoFixture]);
+    expect(built.issues).toContainEqual(
+      expect.objectContaining({
+        source: 'fixture-proto-slot.json',
+        message: expect.stringContaining('Object.prototype'),
+      }),
+    );
+
+    // Even on an unvalidated cloned registry, prototype-free dictionaries keep factory, accounting, and restore aligned.
+    const unvalidated = cloneBaseRegistry();
+    unvalidated.models.set('fixture_proto_att_model', {
+      ...baseAttachAtomModel,
+      id: 'fixture_proto_att_model',
+      gun: { attachment: protoAttachment },
+    });
+    unvalidated.models.set('fixture_proto_gun_model', {
+      ...baseGunModel,
+      id: 'fixture_proto_gun_model',
+      gun: {
+        ...baseGunModel.gun!,
+        attachmentSlots: [protoSlot],
+        attachments: [{ ...protoAttachment, node: templateAttachment.node, mountedAt: '__proto__' }],
+        compatibility: undefined,
+        compatibilityPairs: undefined,
+      },
+    });
+    unvalidated.items.set('fixture_proto_att_item', {
+      id: 'fixture_proto_att_item',
+      name: 'Fixture proto att',
+      category: 'misc',
+      weight: 20,
+      size: [1, 1],
+      model: 'fixture_proto_att_model',
+      workInProgress: false,
+    });
+    const gunDef = {
+      id: 'fixture_proto_gun',
+      name: 'Fixture proto gun',
+      category: 'weapon' as const,
+      weight: firearmDonor.weight,
+      size: firearmDonor.size,
+      firearm: firearmDonor.firearm,
+      model: 'fixture_proto_gun_model',
+      workInProgress: false,
+    };
+    unvalidated.items.set(gunDef.id, gunDef);
+    expect(defaultFittedEntries(unvalidated, gunDef)).toEqual([{ slot: '__proto__', item: 'fixture_proto_att_item' }]);
+    const createdCounts = new Map<string, bigint>();
+    addFactoryCreatedItems(unvalidated, createdCounts, gunDef.id, 1);
+    expect(createdCounts.get('fixture_proto_att_item')).toBe(1n);
+    const protoSlotKey = '__proto__';
+    const created = new ItemFactory().create(unvalidated, gunDef.id);
+    expect(Object.hasOwn(created.slots ?? {}, protoSlotKey)).toBe(true);
+    expect(created.slots?.[protoSlotKey]?.type).toBe('fixture_proto_att_item');
+    const restored = restoreItem(unvalidated, snapshotItem(created));
+    expect(Object.hasOwn(restored.slots ?? {}, protoSlotKey)).toBe(true);
+    expect(restored.slots?.[protoSlotKey]?.type).toBe('fixture_proto_att_item');
   });
 });

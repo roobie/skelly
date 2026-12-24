@@ -15,7 +15,7 @@ export interface MaterialOperation {
 export type MaterialCycleResult =
   | { kind: 'balanced' }
   | { kind: 'gain'; operations: MaterialOperation[] }
-  | { kind: 'limit' };
+  | { kind: 'limit'; operations: MaterialOperation[] };
 
 export interface MaterialCycleLimits {
   maxOperations: number;
@@ -234,15 +234,33 @@ const pruneStructured = (all: readonly MaterialOperation[]): StructuredOp[] => {
   return ops.filter((_, i) => alive[i] === 1);
 };
 
-const appendLinearOp = (
-  structured: StructuredOp,
-  state: { operations: LinearOp[]; virtualStocks: Set<string>; nextVirtual: number },
-  maxOperations: number,
-): boolean => {
+interface LinearizeState {
+  operations: LinearOp[];
+  virtualStocks: Set<string>;
+  originCounts: Map<MaterialOperation, number>;
+  nextVirtual: number;
+}
+
+const recordOriginCount = (counts: Map<MaterialOperation, number>, origin: MaterialOperation, added = 1): void => {
+  counts.set(origin, (counts.get(origin) ?? 0) + added);
+};
+
+const rankLinearOrigins = (counts: ReadonlyMap<MaterialOperation, number>): MaterialOperation[] =>
+  [...counts.entries()]
+    .sort(([opA, countA], [opB, countB]) => {
+      if (countB !== countA) {
+        return countB - countA;
+      }
+      return (opB.section === 'recipes' ? 1 : 0) - (opA.section === 'recipes' ? 1 : 0);
+    })
+    .map(([origin]) => origin);
+
+const appendLinearOp = (structured: StructuredOp, state: LinearizeState, maxOperations: number): boolean => {
   const { balance, groups, origin } = structured;
   if (groups.length === 0) {
     if (balance.size > 0) {
       state.operations.push({ balance, origin });
+      recordOriginCount(state.originCounts, origin);
     }
     return state.operations.length <= maxOperations;
   }
@@ -257,6 +275,7 @@ const appendLinearOp = (
       addBalance(choiceBalance, choice.item, -BigInt(choice.count));
       addBalance(choiceBalance, virtualId, 1n);
       state.operations.push({ balance: choiceBalance, origin });
+      recordOriginCount(state.originCounts, origin);
       if (state.operations.length > maxOperations) {
         return false;
       }
@@ -264,26 +283,114 @@ const appendLinearOp = (
   }
   if (recipeBalance.size > 0) {
     state.operations.push({ balance: recipeBalance, origin });
+    recordOriginCount(state.originCounts, origin);
   }
   return state.operations.length <= maxOperations;
 };
+
+type LinearizeResult =
+  | {
+      readonly ok: true;
+      readonly operations: LinearOp[];
+      readonly virtualStocks: Set<string>;
+      readonly heaviest: { readonly op: MaterialOperation; readonly count: number } | undefined;
+    }
+  | { readonly ok: false; readonly operations: MaterialOperation[] };
 
 /**
  * Encodes multi-alternative groups as an exact linear extended formulation: each group j gets one
  * virtual stock (weight 0 in the objective) consumed by the recipe and produced by each surviving
  * alternative. This preserves the feasible cone of the Cartesian expansion in linear size.
  */
-const linearizeOperations = (
-  structured: readonly StructuredOp[],
-  limits: MaterialCycleLimits,
-): { operations: LinearOp[]; virtualStocks: Set<string> } | undefined => {
-  const state = { operations: [] as LinearOp[], virtualStocks: new Set<string>(), nextVirtual: 0 };
+const linearizeOperations = (structured: readonly StructuredOp[], limits: MaterialCycleLimits): LinearizeResult => {
+  const state: LinearizeState = {
+    operations: [],
+    virtualStocks: new Set<string>(),
+    originCounts: new Map(),
+    nextVirtual: 0,
+  };
   for (const op of structured) {
     if (!appendLinearOp(op, state, limits.maxOperations)) {
-      return undefined;
+      return { ok: false, operations: rankLinearOrigins(state.originCounts) };
     }
   }
-  return { operations: state.operations, virtualStocks: state.virtualStocks };
+  const [top] = rankLinearOrigins(state.originCounts);
+  return {
+    ok: true,
+    operations: state.operations,
+    virtualStocks: state.virtualStocks,
+    heaviest: top ? { op: top, count: state.originCounts.get(top) ?? 0 } : undefined,
+  };
+};
+
+const structuredStockAdjacency = (operations: readonly StructuredOp[]): Map<string, number[]> => {
+  const opsByStock = new Map<string, number[]>();
+  for (let index = 0; index < operations.length; index += 1) {
+    const op = operations[index]!;
+    for (const stock of op.balance.keys()) {
+      addWatcher(opsByStock, stock, index);
+    }
+    for (const group of op.groups) {
+      for (const { item } of group) {
+        addWatcher(opsByStock, item, index);
+      }
+    }
+  }
+  return opsByStock;
+};
+
+const enqueueStructuredStockNeighbors = (
+  stock: string,
+  opsByStock: ReadonlyMap<string, number[]>,
+  visited: { ops: Uint8Array; stocks: Set<string> },
+  queue: number[],
+): void => {
+  if (visited.stocks.has(stock)) {
+    return;
+  }
+  visited.stocks.add(stock);
+  for (const neighbor of opsByStock.get(stock) ?? []) {
+    if (!visited.ops[neighbor]) {
+      visited.ops[neighbor] = 1;
+      queue.push(neighbor);
+    }
+  }
+};
+
+const collectStructuredComponent = (
+  start: number,
+  operations: readonly StructuredOp[],
+  opsByStock: ReadonlyMap<string, number[]>,
+  visited: { ops: Uint8Array; stocks: Set<string> },
+): StructuredOp[] => {
+  const component: StructuredOp[] = [];
+  const queue = [start];
+  visited.ops[start] = 1;
+  while (queue.length > 0) {
+    const op = operations[queue.pop()!]!;
+    component.push(op);
+    for (const stock of op.balance.keys()) {
+      enqueueStructuredStockNeighbors(stock, opsByStock, visited, queue);
+    }
+    for (const group of op.groups) {
+      for (const { item } of group) {
+        enqueueStructuredStockNeighbors(item, opsByStock, visited, queue);
+      }
+    }
+  }
+  return component;
+};
+
+const structuredConnectedComponents = (operations: readonly StructuredOp[]): StructuredOp[][] => {
+  const opsByStock = structuredStockAdjacency(operations);
+  const visited = { ops: new Uint8Array(operations.length), stocks: new Set<string>() };
+  const components: StructuredOp[][] = [];
+  for (let start = 0; start < operations.length; start += 1) {
+    if (!visited.ops[start]) {
+      components.push(collectStructuredComponent(start, operations, opsByStock, visited));
+    }
+  }
+  return components;
 };
 
 const indexLinearDependencies = (
@@ -837,6 +944,31 @@ const deduplicateOrigins = (ops: readonly IndexedOp[], indices: readonly number[
   return result;
 };
 
+const rankComponentOrigins = (ops: readonly IndexedOp[]): MaterialOperation[] => {
+  const stats = new Map<MaterialOperation, { linearOps: number; nonZeros: number }>();
+  for (const op of ops) {
+    const entry = stats.get(op.origin);
+    const nonZeros = op.neg.length + op.pos.length;
+    if (entry) {
+      entry.linearOps += 1;
+      entry.nonZeros += nonZeros;
+    } else {
+      stats.set(op.origin, { linearOps: 1, nonZeros });
+    }
+  }
+  return [...stats.entries()]
+    .sort(([opA, statA], [opB, statB]) => {
+      if (statB.linearOps !== statA.linearOps) {
+        return statB.linearOps - statA.linearOps;
+      }
+      if (statB.nonZeros !== statA.nonZeros) {
+        return statB.nonZeros - statA.nonZeros;
+      }
+      return (opB.section === 'recipes' ? 1 : 0) - (opA.section === 'recipes' ? 1 : 0);
+    })
+    .map(([origin]) => origin);
+};
+
 interface ComponentSolveOptions {
   readonly limits: MaterialCycleLimits;
   readonly objectiveStocks?: ReadonlySet<string> | undefined;
@@ -851,7 +983,7 @@ const solveComponent = (
   const { limits, objectiveStocks, excludedObjectiveStocks } = options;
   const component = indexComponent(operations, virtualStocks, objectiveStocks, excludedObjectiveStocks);
   if (component.stockCount > limits.maxStocks) {
-    return { kind: 'limit' };
+    return { kind: 'limit', operations: rankComponentOrigins(component.ops) };
   }
   const immediateGain = component.ops.find(({ neg, realSum }) => neg.length === 0 && realSum > 0n);
   if (immediateGain) {
@@ -862,7 +994,7 @@ const solveComponent = (
   }
   const state = buildSparseTableau(component, limits);
   if (!state) {
-    return { kind: 'limit' };
+    return { kind: 'limit', operations: rankComponentOrigins(component.ops) };
   }
   // Bland's entering/leaving rules avoid degenerate cycling. Explicit work and coefficient bounds
   // fail validation closed rather than silently accepting unchecked stock.
@@ -879,10 +1011,53 @@ const solveComponent = (
     }
     const leaving = sparseLeavingRow(state, entering);
     if (leaving < 0 || !sparsePivot(state, entering, leaving, limits)) {
-      return { kind: 'limit' };
+      return { kind: 'limit', operations: rankComponentOrigins(component.ops) };
     }
   }
-  return { kind: 'limit' };
+  return { kind: 'limit', operations: rankComponentOrigins(component.ops) };
+};
+
+interface StructuredSolveTracker {
+  totalLinearOps: number;
+  largestOrigin?: { readonly op: MaterialOperation; readonly count: number };
+  firstLimit?: MaterialOperation[];
+}
+
+const solveStructuredComponent = (
+  structuredComponent: readonly StructuredOp[],
+  options: ComponentSolveOptions,
+  tracker: StructuredSolveTracker,
+): MaterialCycleResult | undefined => {
+  const linearized = linearizeOperations(structuredComponent, options.limits);
+  if (!linearized.ok) {
+    tracker.firstLimit ??= linearized.operations;
+    return undefined;
+  }
+  if (linearized.heaviest && linearized.heaviest.count > (tracker.largestOrigin?.count ?? 0)) {
+    tracker.largestOrigin = linearized.heaviest;
+  }
+  tracker.totalLinearOps += linearized.operations.length;
+  if (tracker.totalLinearOps > options.limits.maxOperations) {
+    const blame = tracker.largestOrigin?.op ?? linearized.operations[0]?.origin;
+    if (blame) {
+      tracker.firstLimit ??= [blame];
+    }
+    return undefined;
+  }
+  const repeatable = repeatableLinear(linearized.operations);
+  if (repeatable.length === 0) {
+    return undefined;
+  }
+  for (const component of connectedComponents(repeatable)) {
+    const result = solveComponent(component, linearized.virtualStocks, options);
+    if (result.kind === 'gain') {
+      return result;
+    }
+    if (result.kind === 'limit') {
+      tracker.firstLimit ??= result.operations;
+    }
+  }
+  return undefined;
 };
 
 /**
@@ -902,24 +1077,13 @@ export const materialCycle = (
   if (structured.length === 0) {
     return { kind: 'balanced' };
   }
-  const linearized = linearizeOperations(structured, resolved);
-  if (!linearized) {
-    return { kind: 'limit' };
-  }
-  const repeatable = repeatableLinear(linearized.operations);
-  if (repeatable.length === 0) {
-    return { kind: 'balanced' };
-  }
-  let sawLimit = false;
   const options: ComponentSolveOptions = { limits: resolved, objectiveStocks, excludedObjectiveStocks };
-  for (const component of connectedComponents(repeatable)) {
-    const result = solveComponent(component, linearized.virtualStocks, options);
-    if (result.kind === 'gain') {
-      return result;
-    }
-    if (result.kind === 'limit') {
-      sawLimit = true;
+  const tracker: StructuredSolveTracker = { totalLinearOps: 0 };
+  for (const structuredComponent of structuredConnectedComponents(structured)) {
+    const gain = solveStructuredComponent(structuredComponent, options, tracker);
+    if (gain) {
+      return gain;
     }
   }
-  return sawLimit ? { kind: 'limit' } : { kind: 'balanced' };
+  return tracker.firstLimit ? { kind: 'limit', operations: tracker.firstLimit } : { kind: 'balanced' };
 };

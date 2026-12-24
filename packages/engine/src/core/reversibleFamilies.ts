@@ -37,6 +37,7 @@ interface ResetGraph {
   readonly objective: Set<string>;
   readonly meta: Map<MaterialOperation, ResetOpMeta>;
   nextGroup: number;
+  entriesUsed: number;
   limitExceeded: boolean;
   limitOrigin?: ResetOpMeta;
 }
@@ -50,6 +51,9 @@ interface CraftedWorldTargets {
 const MAX_INTACT_TRAVERSAL_STEPS = 2_000_000;
 const MAX_REVERSIBLE_FAMILY_ISSUES = 256;
 const MAX_RESET_GRAPH_OPERATIONS = 65_536;
+const MAX_AUDIT_ENTRIES = 262_144;
+
+type AuditOrigin = Pick<ReversibleFamilyIssue, 'section' | 'id' | 'path'>;
 
 const appendAll = <T>(target: T[], items: readonly T[]): void => {
   for (const item of items) {
@@ -77,12 +81,61 @@ interface ResolveContext {
   readonly worldTargetCache: Map<string, ResolvedTarget>;
   readonly housingSummaryCache: Map<string, SeededHousingPartSummary>;
   intactStepsRemaining: number;
+  expandedEntriesUsed: number;
   issueCount: number;
   limitExceeded: boolean;
   issuesTruncated: boolean;
-  truncatedOrigin?: Pick<ReversibleFamilyIssue, 'section' | 'id' | 'path'>;
-  limitOrigin?: Pick<ReversibleFamilyIssue, 'section' | 'id' | 'path'>;
+  truncatedOrigin?: AuditOrigin;
+  limitOrigin?: AuditOrigin;
 }
+
+const reserveAuditEntries = (context: ResolveContext, count: number, origin: AuditOrigin): boolean => {
+  if (context.limitExceeded) {
+    return false;
+  }
+  if (context.expandedEntriesUsed + count > MAX_AUDIT_ENTRIES) {
+    context.limitExceeded = true;
+    context.limitOrigin ??= origin;
+    return false;
+  }
+  context.expandedEntriesUsed += count;
+  return true;
+};
+
+const expandedOutputsBounded = (
+  registry: Registry,
+  chunks: readonly (readonly { item: string; count: number }[])[],
+  context: ResolveContext,
+  origin: AuditOrigin,
+): Map<string, bigint> | undefined => {
+  let rowCount = 0;
+  for (const chunk of chunks) {
+    rowCount += chunk.length;
+  }
+  if (rowCount === 0) {
+    return new Map();
+  }
+  if (!reserveAuditEntries(context, rowCount, origin)) {
+    return undefined;
+  }
+  const outputs = new Map<string, bigint>();
+  for (const chunk of chunks) {
+    for (const row of chunk) {
+      addFactoryCreatedItems(registry, outputs, row.item, row.count);
+      const overflow = outputs.size - rowCount;
+      if (overflow > 0 && context.expandedEntriesUsed + overflow > MAX_AUDIT_ENTRIES) {
+        context.limitExceeded = true;
+        context.limitOrigin ??= origin;
+        return undefined;
+      }
+    }
+  }
+  const extraEntries = Math.max(0, outputs.size - rowCount);
+  if (extraEntries > 0 && !reserveAuditEntries(context, extraEntries, origin)) {
+    return undefined;
+  }
+  return outputs;
+};
 
 const addBigCount = (counts: Map<string, bigint>, item: string, delta: bigint): void => {
   const total = (counts.get(item) ?? 0n) + delta;
@@ -356,12 +409,16 @@ const analyzeRecipeInputs = (recipe: RecipeDef): AnalyzedInputs => {
   return { guaranteedMin, maxInput, allSolidInputs };
 };
 
-const unpackRoute = (registry: Registry, item: ItemDef, context: ResolveContext): RecoveryRoute => {
+const unpackRoute = (registry: Registry, item: ItemDef, context: ResolveContext): RecoveryRoute | undefined => {
   const unpack = item.unpack!;
   const payload = [{ item: unpack.item, count: unpack.count }];
   const sourcePerishable = isPerishableItem(registry, item);
   const payloadPerishable = isPerishableItemId(registry, unpack.item);
+  const origin: AuditOrigin = { section: 'items', id: item.id, path: '.unpack' };
   if (unpack.inPlace) {
+    if (!reserveAuditEntries(context, 1, origin)) {
+      return undefined;
+    }
     // In-place opening keeps the instance (condition, slots, and matching perishable exposure).
     // Admission rejects dropping perishability (`content.ts`, `checkVessels`), so only non-perishable -> perishable mints state.
     return {
@@ -374,7 +431,10 @@ const unpackRoute = (registry: Registry, item: ItemDef, context: ResolveContext)
   }
   // Non-in-place unpack creates fresh condition=1 instances and fresh fitted children,
   // preserving food exposure only on the top-level payload when both sides are perishable (`Unpacking.createOutput`).
-  const perUnit = expandedOutputs(registry, payload);
+  const perUnit = expandedOutputsBounded(registry, [payload], context, origin);
+  if (!perUnit) {
+    return undefined;
+  }
   const fittedChildren = factoryFittedOnly(registry, unpack.item, unpack.count);
   const resetsState =
     context.conditionCarrying.has(item.id) ||
@@ -388,7 +448,15 @@ const itemRoutes = (registry: Registry, item: ItemDef, context: ResolveContext):
   const routes: RecoveryRoute[] = [];
   const sourceDestructiveReset = isStateCarryingInput(registry, item.id, context);
   if (item.disassembly) {
-    const perUnit = expandedOutputs(registry, maxRecoveryOutputs(registry, item.disassembly, context.toolLevels));
+    const perUnit = expandedOutputsBounded(
+      registry,
+      [maxRecoveryOutputs(registry, item.disassembly, context.toolLevels)],
+      context,
+      { section: 'items', id: item.id, path: '.disassembly.yields' },
+    );
+    if (!perUnit) {
+      return [];
+    }
     routes.push({
       name: 'disassembly',
       path: '.disassembly.yields',
@@ -398,7 +466,14 @@ const itemRoutes = (registry: Registry, item: ItemDef, context: ResolveContext):
     });
   }
   if (item.salvage) {
-    const perUnit = expandedOutputs(registry, item.salvage);
+    const perUnit = expandedOutputsBounded(registry, [item.salvage], context, {
+      section: 'items',
+      id: item.id,
+      path: '.salvage',
+    });
+    if (!perUnit) {
+      return [];
+    }
     routes.push({
       name: 'salvage',
       path: '.salvage',
@@ -408,7 +483,11 @@ const itemRoutes = (registry: Registry, item: ItemDef, context: ResolveContext):
     });
   }
   if (item.unpack) {
-    routes.push(unpackRoute(registry, item, context));
+    const route = unpackRoute(registry, item, context);
+    if (!route) {
+      return [];
+    }
+    routes.push(route);
   }
   return routes;
 };
@@ -419,7 +498,9 @@ const cachedItemRoutes = (registry: Registry, item: ItemDef, context: ResolveCon
     return existing;
   }
   const routes = itemRoutes(registry, item, context);
-  context.itemRoutesCache.set(item.id, routes);
+  if (!context.limitExceeded) {
+    context.itemRoutesCache.set(item.id, routes);
+  }
   return routes;
 };
 
@@ -433,8 +514,8 @@ const cachedHousingSummary = (blueprint: PartBlueprintDef, context: ResolveConte
   return summary;
 };
 
-const housingBaselineRows = (summary: SeededHousingPartSummary): { item: string; count: number }[] => {
-  const rows: { item: string; count: number }[] = summary.fixed.map(({ item, count }) => ({ item, count }));
+const housingInitialFailureRows = (summary: SeededHousingPartSummary): { item: string; count: number }[] => {
+  const rows: { item: string; count: number }[] = [];
   for (const group of summary.failureGroups) {
     if (group.initial !== undefined) {
       rows.push({ item: group.initial, count: group.count });
@@ -453,99 +534,170 @@ const windowShardYields = (furniture: FurnitureDef): readonly { item: string; co
     ? [{ item: furniture.window.shards.item, count: furniture.window.shards.count }]
     : [];
 
+const appendFurnitureRoute = (
+  registry: Registry,
+  routes: RecoveryRoute[],
+  spec: {
+    readonly name: string;
+    readonly path: string;
+    readonly intact: boolean;
+    readonly chunks: readonly (readonly { item: string; count: number }[])[];
+    readonly origin: AuditOrigin;
+  },
+  context: ResolveContext,
+): boolean => {
+  const perUnit = expandedOutputsBounded(registry, spec.chunks, context, spec.origin);
+  if (!perUnit) {
+    return false;
+  }
+  routes.push({
+    name: spec.name,
+    path: spec.path,
+    intact: spec.intact,
+    perUnit,
+    resetsState: anyYieldResetsState(registry, perUnit, context),
+  });
+  return true;
+};
+
+interface FurnitureRouteInput {
+  readonly furniture: FurnitureDef;
+  readonly summary: SeededHousingPartSummary | undefined;
+  readonly origin: AuditOrigin;
+}
+
 const furnitureRoutes = (
   registry: Registry,
-  furniture: FurnitureDef,
+  input: FurnitureRouteInput,
   context: ResolveContext,
-  summary: SeededHousingPartSummary | undefined,
-): RecoveryRoute[] => {
+): RecoveryRoute[] | undefined => {
+  const { furniture, summary, origin } = input;
   const routes: RecoveryRoute[] = [];
+  const fixed = summary?.fixed ?? [];
+  const failureInitial = summary ? housingInitialFailureRows(summary) : [];
   const shards = windowShardYields(furniture);
-  const seeded = [...(summary ? housingBaselineRows(summary) : []), ...shards];
   const takeApart = furniture.takeApart?.yield
     ? maxRecoveryOutputs(registry, furniture.takeApart.yield, context.toolLevels)
     : undefined;
   const debris = furniture.ruin?.debris;
-  if (takeApart) {
-    const perUnit = expandedOutputs(registry, [...seeded, ...takeApart]);
-    routes.push({
-      name: 'takeApart',
-      path: '.takeApart.yield',
-      intact: true,
-      perUnit,
-      resetsState: anyYieldResetsState(registry, perUnit, context),
-    });
+  if (
+    takeApart &&
+    !appendFurnitureRoute(
+      registry,
+      routes,
+      {
+        name: 'takeApart',
+        path: '.takeApart.yield',
+        intact: true,
+        chunks: [fixed, failureInitial, shards, takeApart],
+        origin,
+      },
+      context,
+    )
+  ) {
+    return undefined;
   }
-  if (debris) {
-    const perUnit = expandedOutputs(registry, [...seeded, ...debris]);
-    routes.push({
-      name: 'ruin.debris',
-      path: '.ruin.debris',
-      intact: false,
-      perUnit,
-      resetsState: anyYieldResetsState(registry, perUnit, context),
-    });
+  if (
+    debris &&
+    !appendFurnitureRoute(
+      registry,
+      routes,
+      {
+        name: 'ruin.debris',
+        path: '.ruin.debris',
+        intact: false,
+        chunks: [fixed, failureInitial, shards, debris],
+        origin,
+      },
+      context,
+    )
+  ) {
+    return undefined;
   }
-  if (!takeApart && hasAnyHousingPart(summary)) {
-    const perUnit = expandedOutputs(registry, seeded);
-    routes.push({
-      name: 'takeApart.parts',
-      path: '.takeApart.parts',
-      intact: true,
-      perUnit,
-      resetsState: anyYieldResetsState(registry, perUnit, context),
-    });
+  if (
+    !takeApart &&
+    hasAnyHousingPart(summary) &&
+    !appendFurnitureRoute(
+      registry,
+      routes,
+      {
+        name: 'takeApart.parts',
+        path: '.takeApart.parts',
+        intact: true,
+        chunks: [fixed, failureInitial, shards],
+        origin,
+      },
+      context,
+    )
+  ) {
+    return undefined;
   }
-  if (routes.length === 0 && shards.length > 0) {
-    const perUnit = expandedOutputs(registry, shards);
-    routes.push({
-      name: 'window.shards',
-      path: '.window.shards',
-      intact: false,
-      perUnit,
-      resetsState: anyYieldResetsState(registry, perUnit, context),
-    });
+  if (
+    routes.length === 0 &&
+    shards.length > 0 &&
+    !appendFurnitureRoute(
+      registry,
+      routes,
+      { name: 'window.shards', path: '.window.shards', intact: false, chunks: [shards], origin },
+      context,
+    )
+  ) {
+    return undefined;
   }
   return routes;
 };
 
 const housingAchievableSeeds = (
   registry: Registry,
-  furniture: FurnitureDef,
-  summary: SeededHousingPartSummary,
+  input: { readonly furniture: FurnitureDef; readonly summary: SeededHousingPartSummary; readonly origin: AuditOrigin },
   context: ResolveContext,
-): Set<string> => {
-  const seeds = new Set<string>();
-  const addRows = (rows: readonly { item: string; count: number }[]) => {
-    if (rows.length > 0) {
-      addPositiveKeys(seeds, expandedOutputs(registry, rows));
-    }
-  };
-  addRows(summary.fixed);
-  addRows(windowShardYields(furniture));
+): Set<string> | undefined => {
+  const { furniture, summary, origin } = input;
+  const chunks: (readonly { item: string; count: number }[])[] = [summary.fixed, windowShardYields(furniture)];
   if (furniture.takeApart?.yield) {
-    addRows(maxRecoveryOutputs(registry, furniture.takeApart.yield, context.toolLevels));
+    chunks.push(maxRecoveryOutputs(registry, furniture.takeApart.yield, context.toolLevels));
   }
   if (furniture.ruin?.debris) {
-    addRows(furniture.ruin.debris);
+    chunks.push(furniture.ruin.debris);
   }
+  const failureItems: { item: string; count: number }[] = [];
   for (const group of summary.failureGroups) {
     // An initial item appears in some achievable outcome iff another slot can take the mandatory failure.
     if (group.initial !== undefined && (group.count > 1 || summary.failureGroups.length > 1)) {
-      addRows([{ item: group.initial, count: 1 }]);
+      failureItems.push({ item: group.initial, count: 1 });
     }
     if (group.failed !== undefined) {
-      addRows([{ item: group.failed, count: 1 }]);
+      failureItems.push({ item: group.failed, count: 1 });
     }
   }
+  chunks.push(failureItems);
+  const expanded = expandedOutputsBounded(registry, chunks, context, origin);
+  if (!expanded) {
+    return undefined;
+  }
+  const seeds = new Set<string>();
+  addPositiveKeys(seeds, expanded);
   return seeds;
 };
 
-const boardingRoutes = (registry: Registry, boarding: BoardingDef, context: ResolveContext): RecoveryRoute[] => {
+const boardingRoutes = (
+  registry: Registry,
+  boarding: BoardingDef,
+  context: ResolveContext,
+  origin: AuditOrigin,
+): RecoveryRoute[] | undefined => {
   if (!boarding.takeApart) {
     return [];
   }
-  const perUnit = expandedOutputs(registry, maxRecoveryOutputs(registry, boarding.takeApart, context.toolLevels));
+  const perUnit = expandedOutputsBounded(
+    registry,
+    [maxRecoveryOutputs(registry, boarding.takeApart, context.toolLevels)],
+    context,
+    origin,
+  );
+  if (!perUnit) {
+    return undefined;
+  }
   return [
     {
       name: 'takeApart',
@@ -564,7 +716,12 @@ const placedBlockIds = (recipe: RecipeDef): string[] => {
   return recipe.facingBlocks ? [...new Set([recipe.facingBlocks.x, recipe.facingBlocks.z])] : [recipe.result.block];
 };
 
-const blockRoutes = (registry: Registry, startId: string, context: ResolveContext): RecoveryRoute[] => {
+const blockRoutes = (
+  registry: Registry,
+  startId: string,
+  context: ResolveContext,
+  origin: AuditOrigin,
+): RecoveryRoute[] | undefined => {
   const routes: RecoveryRoute[] = [];
   const seen = new Set<string>();
   const queue = [startId];
@@ -576,7 +733,10 @@ const blockRoutes = (registry: Registry, startId: string, context: ResolveContex
     seen.add(id);
     const step = blockTransitions(registry, id, context.rubbleIds);
     for (const { route, items } of step.yields) {
-      const perUnit = expandedOutputs(registry, items);
+      const perUnit = expandedOutputsBounded(registry, [items], context, origin);
+      if (!perUnit) {
+        return undefined;
+      }
       if (perUnit.size > 0) {
         routes.push({
           name: route,
@@ -601,7 +761,12 @@ interface ResolvedTarget {
   readonly achievableSeeds?: ReadonlySet<string> | undefined;
 }
 
-const resolveEntityTarget = (registry: Registry, entityId: string, context: ResolveContext): ResolvedTarget[] => {
+const resolveEntityTarget = (
+  registry: Registry,
+  entityId: string,
+  context: ResolveContext,
+  origin: AuditOrigin,
+): ResolvedTarget[] => {
   const key = `entity:${entityId}`;
   const cached = context.worldTargetCache.get(key);
   if (cached) {
@@ -614,22 +779,38 @@ const resolveEntityTarget = (registry: Registry, entityId: string, context: Reso
   const blueprint = housingBlueprint(registry, furniture.id);
   const summary = blueprint ? cachedHousingSummary(blueprint, context) : undefined;
   const hasFailure = summary !== undefined && summary.failureGroups.length > 0;
+  const routes = furnitureRoutes(registry, { furniture, summary, origin }, context);
+  if (!routes) {
+    return [];
+  }
+  const achievableSeeds = hasFailure
+    ? housingAchievableSeeds(registry, { furniture, summary, origin }, context)
+    : undefined;
+  if (hasFailure && !achievableSeeds) {
+    return [];
+  }
   const resolved: ResolvedTarget = {
     key,
     targetId: furniture.id,
     degradable: true,
-    routes: furnitureRoutes(registry, furniture, context, summary),
-    ...(hasFailure
-      ? { housing: summary, achievableSeeds: housingAchievableSeeds(registry, furniture, summary, context) }
-      : {}),
+    routes,
+    ...(hasFailure ? { housing: summary, achievableSeeds } : {}),
   };
   context.worldTargetCache.set(key, resolved);
   return [resolved];
 };
 
-const resolveBlockTargets = (registry: Registry, recipe: RecipeDef, context: ResolveContext): ResolvedTarget[] => {
+const resolveBlockTargets = (
+  registry: Registry,
+  recipe: RecipeDef,
+  context: ResolveContext,
+  origin: AuditOrigin,
+): ResolvedTarget[] => {
   const targets: ResolvedTarget[] = [];
   for (const id of placedBlockIds(recipe)) {
+    if (context.limitExceeded) {
+      return [];
+    }
     const key = `block:${id}`;
     const cached = context.worldTargetCache.get(key);
     if (cached) {
@@ -640,11 +821,15 @@ const resolveBlockTargets = (registry: Registry, recipe: RecipeDef, context: Res
     if (!block) {
       continue;
     }
+    const routes = blockRoutes(registry, block.id, context, origin);
+    if (!routes) {
+      return [];
+    }
     const resolved: ResolvedTarget = {
       key,
       targetId: block.id,
       degradable: block.solid && registry.blockMaterials.get(block.material)?.breakable === true,
-      routes: blockRoutes(registry, block.id, context),
+      routes,
     };
     context.worldTargetCache.set(key, resolved);
     targets.push(resolved);
@@ -654,6 +839,7 @@ const resolveBlockTargets = (registry: Registry, recipe: RecipeDef, context: Res
 
 const resolveTargets = (registry: Registry, recipe: RecipeDef, context: ResolveContext): ResolvedTarget[] => {
   const { result } = recipe;
+  const origin: AuditOrigin = { section: 'recipes', id: recipe.id, path: '.result' };
   if ('item' in result) {
     const cached = context.itemTargetCache.get(result.item);
     if (cached) {
@@ -673,7 +859,7 @@ const resolveTargets = (registry: Registry, recipe: RecipeDef, context: ResolveC
     return [resolved];
   }
   if ('entity' in result) {
-    return resolveEntityTarget(registry, result.entity, context);
+    return resolveEntityTarget(registry, result.entity, context, origin);
   }
   if ('boarding' in result) {
     const key = `boarding:${result.boarding}`;
@@ -685,16 +871,20 @@ const resolveTargets = (registry: Registry, recipe: RecipeDef, context: ResolveC
     if (!boarding) {
       return [];
     }
+    const routes = boardingRoutes(registry, boarding, context, origin);
+    if (!routes) {
+      return [];
+    }
     const resolved: ResolvedTarget = {
       key,
       targetId: boarding.id,
       degradable: true,
-      routes: boardingRoutes(registry, boarding, context),
+      routes,
     };
     context.worldTargetCache.set(key, resolved);
     return [resolved];
   }
-  return resolveBlockTargets(registry, recipe, context);
+  return resolveBlockTargets(registry, recipe, context, origin);
 };
 
 interface FamilyMember {
@@ -761,25 +951,57 @@ const familyAlternativeItems = (family: readonly FamilyMember[]): Set<string> =>
   return items;
 };
 
-const buildIntactRouteMap = (
+interface IntactRouteBuildState {
+  readonly routes: Map<string, ReadonlyMap<string, bigint>[]>;
+  entriesUsed: number;
+  limitOrigin?: AuditOrigin;
+}
+
+const appendItemIntactRoutes = (
   registry: Registry,
+  item: ItemDef,
   toolLevels: ReadonlyMap<string, number>,
-): Map<string, ReadonlyMap<string, bigint>[]> => {
-  const routes = new Map<string, ReadonlyMap<string, bigint>[]>();
+  state: IntactRouteBuildState,
+): boolean => {
+  const list: ReadonlyMap<string, bigint>[] = [];
+  if (item.disassembly) {
+    const yields = maxRecoveryOutputs(registry, item.disassembly, toolLevels);
+    if (state.entriesUsed + yields.length > MAX_AUDIT_ENTRIES) {
+      state.limitOrigin = { section: 'items', id: item.id, path: '.disassembly.yields' };
+      return false;
+    }
+    const expanded = expandedOutputs(registry, yields);
+    state.entriesUsed += Math.max(yields.length, expanded.size);
+    if (state.entriesUsed > MAX_AUDIT_ENTRIES) {
+      state.limitOrigin = { section: 'items', id: item.id, path: '.disassembly.yields' };
+      return false;
+    }
+    list.push(expanded);
+  }
+  if (item.unpack) {
+    const payload = [{ item: item.unpack.item, count: item.unpack.count }];
+    const expanded = item.unpack.inPlace ? fixedOutputs(payload) : expandedOutputs(registry, payload);
+    state.entriesUsed += Math.max(1, expanded.size);
+    if (state.entriesUsed > MAX_AUDIT_ENTRIES) {
+      state.limitOrigin = { section: 'items', id: item.id, path: '.unpack' };
+      return false;
+    }
+    list.push(expanded);
+  }
+  if (list.length > 0) {
+    state.routes.set(item.id, list);
+  }
+  return true;
+};
+
+const buildIntactRouteMap = (registry: Registry, toolLevels: ReadonlyMap<string, number>): IntactRouteBuildState => {
+  const state: IntactRouteBuildState = { routes: new Map(), entriesUsed: 0 };
   for (const item of registry.items.values()) {
-    const list: ReadonlyMap<string, bigint>[] = [];
-    if (item.disassembly) {
-      list.push(expandedOutputs(registry, maxRecoveryOutputs(registry, item.disassembly, toolLevels)));
-    }
-    if (item.unpack) {
-      const payload = [{ item: item.unpack.item, count: item.unpack.count }];
-      list.push(item.unpack.inPlace ? fixedOutputs(payload) : expandedOutputs(registry, payload));
-    }
-    if (list.length > 0) {
-      routes.set(item.id, list);
+    if (!appendItemIntactRoutes(registry, item, toolLevels, state)) {
+      break;
     }
   }
-  return routes;
+  return state;
 };
 
 const positiveRouteChildren = (
@@ -1407,17 +1629,34 @@ const replenishableResetIssues = (
   return issues;
 };
 
-const pushResetOp = (graph: ResetGraph, op: MaterialOperation, meta: ResetOpMeta): boolean => {
+const resetOpEntryCount = (op: MaterialOperation): number => {
+  let count = op.balance.size;
+  for (const group of op.groups ?? []) {
+    count += group.length;
+  }
+  return count;
+};
+
+const checkResetGraphBudget = (graph: ResetGraph, additionalEntries: number, meta: ResetOpMeta): boolean => {
   if (graph.limitExceeded) {
     return false;
   }
-  if (graph.ops.length >= MAX_RESET_GRAPH_OPERATIONS) {
+  if (graph.ops.length >= MAX_RESET_GRAPH_OPERATIONS || graph.entriesUsed + additionalEntries > MAX_AUDIT_ENTRIES) {
     graph.limitExceeded = true;
     graph.limitOrigin = meta;
     return false;
   }
+  return true;
+};
+
+const pushResetOp = (graph: ResetGraph, op: MaterialOperation, meta: ResetOpMeta): boolean => {
+  const entries = resetOpEntryCount(op);
+  if (!checkResetGraphBudget(graph, entries, meta)) {
+    return false;
+  }
   graph.ops.push(op);
   graph.meta.set(op, meta);
+  graph.entriesUsed += entries;
   return true;
 };
 
@@ -1436,6 +1675,16 @@ const pushRecoveryResetOp = (
     id: string;
   },
 ): boolean => {
+  const meta: ResetOpMeta = {
+    section: args.section,
+    id: args.id,
+    path: args.route.path,
+    role: 'recovery',
+    routeLabel: args.route.name,
+  };
+  if (!checkResetGraphBudget(graph, args.route.perUnit.size + 2, meta)) {
+    return false;
+  }
   const balance = new Map<string, bigint>([[args.sourceStock, -1n]]);
   addBigCounts(balance, args.route.perUnit);
   if (args.route.resetsState) {
@@ -1444,11 +1693,7 @@ const pushRecoveryResetOp = (
   if (balance.size === 0) {
     return true;
   }
-  return pushResetOp(
-    graph,
-    { balance, section: 'items', id: args.id, path: args.route.path },
-    { section: args.section, id: args.id, path: args.route.path, role: 'recovery', routeLabel: args.route.name },
-  );
+  return pushResetOp(graph, { balance, section: 'items', id: args.id, path: args.route.path }, meta);
 };
 
 const appendItemResetOps = (graph: ResetGraph, registry: Registry, context: ResolveContext): void => {
@@ -1464,6 +1709,16 @@ const appendItemResetOps = (graph: ResetGraph, registry: Registry, context: Reso
       ) {
         return;
       }
+    }
+    if (context.limitExceeded) {
+      graph.limitExceeded = true;
+      graph.limitOrigin = {
+        section: context.limitOrigin?.section ?? 'items',
+        id: context.limitOrigin?.id ?? item.id,
+        path: context.limitOrigin?.path ?? '.disassembly.yields',
+        role: 'recovery',
+      };
+      return;
     }
   }
 };
@@ -1572,6 +1827,17 @@ const appendHousingRouteResetOps = (input: HousingResetInput): boolean => {
   const failCap = `@hfcap:${furniture.id}`;
   const shards = windowShardYields(furniture);
   for (const route of housingResetRoutes(registry, furniture, context)) {
+    const meta: ResetOpMeta = {
+      section: 'furniture',
+      id: furniture.id,
+      path: route.path,
+      role: 'recovery',
+      routeLabel: route.name,
+    };
+    const estimated = 4 + summary.fixed.length + shards.length + route.extra.length + summary.failureGroups.length;
+    if (!checkResetGraphBudget(graph, estimated, meta)) {
+      return false;
+    }
     const fixedOutputsMap = expandedOutputs(registry, [...summary.fixed, ...shards, ...route.extra]);
     const balance = new Map<string, bigint>([
       [sourceStock, -1n],
@@ -1585,13 +1851,7 @@ const appendHousingRouteResetOps = (input: HousingResetInput): boolean => {
     if (anyYieldResetsState(registry, fixedOutputsMap, context)) {
       addBigCount(balance, allocResetStock(graph), 1n);
     }
-    if (
-      !pushResetOp(
-        graph,
-        { balance, section: 'items', id: furniture.id, path: route.path },
-        { section: 'furniture', id: furniture.id, path: route.path, role: 'recovery', routeLabel: route.name },
-      )
-    ) {
+    if (!pushResetOp(graph, { balance, section: 'items', id: furniture.id, path: route.path }, meta)) {
       return false;
     }
   }
@@ -1650,6 +1910,45 @@ const appendHousingResetOps = (input: HousingResetInput): void => {
   }
 };
 
+const appendSingleEntityResetOps = (
+  graph: ResetGraph,
+  registry: Registry,
+  furniture: FurnitureDef,
+  context: ResolveContext,
+): void => {
+  const blueprint = housingBlueprint(registry, furniture.id);
+  const summary = blueprint ? cachedHousingSummary(blueprint, context) : undefined;
+  if (summary && summary.failureGroups.length > 0) {
+    appendHousingResetOps({ graph, registry, furniture, summary, context });
+    return;
+  }
+  const cachedRoutes = context.worldTargetCache.get(`entity:${furniture.id}`)?.routes;
+  const routes =
+    cachedRoutes ??
+    furnitureRoutes(
+      registry,
+      { furniture, summary, origin: { section: 'furniture', id: furniture.id, path: '.takeApart.parts' } },
+      context,
+    );
+  if (!routes) {
+    graph.limitExceeded = true;
+    graph.limitOrigin = { section: 'furniture', id: furniture.id, path: '.takeApart.parts', role: 'recovery' };
+    return;
+  }
+  for (const route of routes) {
+    if (
+      !pushRecoveryResetOp(graph, {
+        sourceStock: `@entity:${furniture.id}`,
+        route,
+        section: 'furniture',
+        id: furniture.id,
+      })
+    ) {
+      return;
+    }
+  }
+};
+
 const appendEntityResetOps = (
   graph: ResetGraph,
   registry: Registry,
@@ -1661,26 +1960,8 @@ const appendEntityResetOps = (
       return;
     }
     const furniture = registry.furniture.get(id);
-    if (!furniture) {
-      continue;
-    }
-    const blueprint = housingBlueprint(registry, furniture.id);
-    const summary = blueprint ? cachedHousingSummary(blueprint, context) : undefined;
-    if (summary && summary.failureGroups.length > 0) {
-      appendHousingResetOps({ graph, registry, furniture, summary, context });
-      continue;
-    }
-    for (const route of furnitureRoutes(registry, furniture, context, summary)) {
-      if (
-        !pushRecoveryResetOp(graph, {
-          sourceStock: `@entity:${furniture.id}`,
-          route,
-          section: 'furniture',
-          id: furniture.id,
-        })
-      ) {
-        return;
-      }
+    if (furniture) {
+      appendSingleEntityResetOps(graph, registry, furniture, context);
     }
   }
 };
@@ -1699,7 +1980,16 @@ const appendBoardingResetOps = (
     if (!boarding) {
       continue;
     }
-    for (const route of boardingRoutes(registry, boarding, context)) {
+    const cachedRoutes = context.worldTargetCache.get(`boarding:${boarding.id}`)?.routes;
+    const routes =
+      cachedRoutes ??
+      boardingRoutes(registry, boarding, context, { section: 'boardings', id: boarding.id, path: '.takeApart' });
+    if (!routes) {
+      graph.limitExceeded = true;
+      graph.limitOrigin = { section: 'boardings', id: boarding.id, path: '.takeApart', role: 'recovery' };
+      return;
+    }
+    for (const route of routes) {
       if (
         !pushRecoveryResetOp(graph, {
           sourceStock: `@boarding:${boarding.id}`,
@@ -1878,13 +2168,27 @@ const formatWearResetIssue = (graph: ResetGraph, operations: readonly MaterialOp
   };
 };
 
+const wearResetLimitIssue = (origin: ResetOpMeta | undefined): ReversibleFamilyIssue => ({
+  section: origin?.section ?? 'recipes',
+  id: origin?.id ?? 'recipes',
+  path: origin?.path ?? '.result',
+  message: 'cannot verify reversible wear/charge safety within solver limits',
+});
+
 const globalWearResetIssues = (
   registry: Registry,
   members: readonly FamilyMember[],
   context: ResolveContext,
   worldTargets: CraftedWorldTargets,
 ): ReversibleFamilyIssue[] => {
-  const graph: ResetGraph = { ops: [], objective: new Set(), meta: new Map(), nextGroup: 0, limitExceeded: false };
+  const graph: ResetGraph = {
+    ops: [],
+    objective: new Set(),
+    meta: new Map(),
+    nextGroup: 0,
+    entriesUsed: 0,
+    limitExceeded: false,
+  };
   appendItemResetOps(graph, registry, context);
   if (!graph.limitExceeded) {
     appendWorldResetOps(graph, registry, context, worldTargets);
@@ -1896,15 +2200,7 @@ const globalWearResetIssues = (
     appendCraftResetOps(graph, registry, member, context);
   }
   if (graph.limitExceeded) {
-    const origin = graph.limitOrigin ?? graph.meta.get(graph.ops[0]!);
-    return [
-      {
-        section: origin?.section ?? 'recipes',
-        id: origin?.id ?? 'recipes',
-        path: origin?.path ?? '.result',
-        message: 'cannot verify reversible wear/charge safety within solver limits',
-      },
-    ];
+    return [wearResetLimitIssue(graph.limitOrigin ?? graph.meta.get(graph.ops[0]!))];
   }
   if (graph.objective.size === 0) {
     return [];
@@ -1914,15 +2210,8 @@ const globalWearResetIssues = (
     return [];
   }
   if (result.kind === 'limit') {
-    const fallback = graph.meta.get(graph.ops[0]!);
-    return [
-      {
-        section: fallback?.section ?? 'recipes',
-        id: fallback?.id ?? 'recipes',
-        path: fallback?.path ?? '.result',
-        message: 'cannot verify reversible wear/charge safety within solver limits',
-      },
-    ];
+    const blamedOp = result.operations[0] ?? graph.ops[0];
+    return [wearResetLimitIssue(blamedOp ? graph.meta.get(blamedOp) : undefined)];
   }
   return [formatWearResetIssue(graph, result.operations)];
 };
@@ -2094,15 +2383,21 @@ const checkFamilyMember = (
 const appendIntactRouteOp = (
   id: string,
   route: ReadonlyMap<string, bigint>,
-  state: { readonly ops: MaterialOperation[]; readonly visited: Set<string>; readonly queue: string[] },
+  state: {
+    readonly ops: MaterialOperation[];
+    readonly visited: Set<string>;
+    readonly queue: string[];
+    entries: number;
+  },
 ): boolean => {
   const balance = new Map<string, bigint>([[id, -1n]]);
   addBigCounts(balance, route);
   if (balance.size > 0) {
-    if (state.ops.length >= MAX_RESET_GRAPH_OPERATIONS) {
+    if (state.ops.length >= MAX_RESET_GRAPH_OPERATIONS || state.entries + balance.size > MAX_AUDIT_ENTRIES) {
       return false;
     }
     state.ops.push({ balance, section: 'items', id, path: '.unpack' });
+    state.entries += balance.size;
   }
   for (const [child, qty] of route) {
     if (qty > 0n && !state.visited.has(child)) {
@@ -2118,7 +2413,7 @@ const collectReachableIntactOps = (
   intactRoutes: ReadonlyMap<string, readonly ReadonlyMap<string, bigint>[]>,
 ): MaterialOperation[] | undefined => {
   const visited = new Set<string>(seeds);
-  const state = { ops: [] as MaterialOperation[], visited, queue: [...visited] };
+  const state = { ops: [] as MaterialOperation[], visited, queue: [...visited], entries: 0 };
   while (state.queue.length > 0) {
     const id = state.queue.pop()!;
     for (const route of intactRoutes.get(id) ?? []) {
@@ -2189,13 +2484,28 @@ const checkItemExclusiveRoutes = (
   item: ItemDef,
   context: ResolveContext,
 ): ReversibleFamilyIssue[] => {
-  if (!(item.salvage && (item.disassembly || item.unpack))) {
+  if (!(item.salvage && (item.disassembly || item.unpack)) || context.limitExceeded) {
     return [];
   }
-  const destructive = expandedOutputs(registry, item.salvage);
+  const destructive = expandedOutputsBounded(registry, [item.salvage], context, {
+    section: 'items',
+    id: item.id,
+    path: '.salvage',
+  });
+  if (!destructive) {
+    return [];
+  }
   const issues: ReversibleFamilyIssue[] = [];
   if (item.disassembly) {
-    const intact = expandedOutputs(registry, maxRecoveryOutputs(registry, item.disassembly, context.toolLevels));
+    const intact = expandedOutputsBounded(
+      registry,
+      [maxRecoveryOutputs(registry, item.disassembly, context.toolLevels)],
+      context,
+      { section: 'items', id: item.id, path: '.disassembly.yields' },
+    );
+    if (!intact) {
+      return issues;
+    }
     const issue = exclusiveRouteIssue(destructiveDominatesIntact(destructive, intact, context.intactRoutes), {
       section: 'items',
       id: item.id,
@@ -2208,14 +2518,20 @@ const checkItemExclusiveRoutes = (
     }
   }
   if (item.unpack) {
-    const intact = unpackRoute(registry, item, context).perUnit;
-    const issue = exclusiveRouteIssue(destructiveDominatesIntact(destructive, intact, context.intactRoutes), {
-      section: 'items',
-      id: item.id,
-      path: '.salvage',
-      dominatesMessage: `destructive salvage of "${item.id}" matches or exceeds intact unpack`,
-      limitMessage: `cannot verify salvage dominance for "${item.id}" within solver limits`,
-    });
+    const intactRoute = unpackRoute(registry, item, context);
+    if (!intactRoute) {
+      return issues;
+    }
+    const issue = exclusiveRouteIssue(
+      destructiveDominatesIntact(destructive, intactRoute.perUnit, context.intactRoutes),
+      {
+        section: 'items',
+        id: item.id,
+        path: '.salvage',
+        dominatesMessage: `destructive salvage of "${item.id}" matches or exceeds intact unpack`,
+        limitMessage: `cannot verify salvage dominance for "${item.id}" within solver limits`,
+      },
+    );
     if (issue) {
       issues.push(issue);
     }
@@ -2223,32 +2539,96 @@ const checkItemExclusiveRoutes = (
   return issues;
 };
 
+const checkFurnitureExclusiveRoute = (
+  registry: Registry,
+  furniture: FurnitureDef,
+  context: ResolveContext,
+): ReversibleFamilyIssue | undefined => {
+  if (!(furniture.takeApart?.yield && furniture.ruin?.debris)) {
+    return undefined;
+  }
+  const intact = expandedOutputsBounded(
+    registry,
+    [maxRecoveryOutputs(registry, furniture.takeApart.yield, context.toolLevels)],
+    context,
+    { section: 'furniture', id: furniture.id, path: '.takeApart.yield' },
+  );
+  const destructive = intact
+    ? expandedOutputsBounded(registry, [furniture.ruin.debris], context, {
+        section: 'furniture',
+        id: furniture.id,
+        path: '.ruin.debris',
+      })
+    : undefined;
+  if (!(intact && destructive)) {
+    return undefined;
+  }
+  return exclusiveRouteIssue(destructiveDominatesIntact(destructive, intact, context.intactRoutes), {
+    section: 'furniture',
+    id: furniture.id,
+    path: '.ruin.debris',
+    dominatesMessage: `ruin debris of "${furniture.id}" matches or exceeds max intact take-apart yield`,
+    limitMessage: `cannot verify ruin-debris dominance for "${furniture.id}" within solver limits`,
+  });
+};
+
 const checkExclusiveRoutes = (registry: Registry, context: ResolveContext): ReversibleFamilyIssue[] => {
   const issues: ReversibleFamilyIssue[] = [];
   for (const item of registry.items.values()) {
+    if (context.limitExceeded) {
+      return issues;
+    }
     appendAll(issues, checkItemExclusiveRoutes(registry, item, context));
   }
   for (const furniture of registry.furniture.values()) {
-    if (!(furniture.takeApart?.yield && furniture.ruin?.debris)) {
-      continue;
+    if (context.limitExceeded) {
+      return issues;
     }
-    const intact = expandedOutputs(
-      registry,
-      maxRecoveryOutputs(registry, furniture.takeApart.yield, context.toolLevels),
-    );
-    const destructive = expandedOutputs(registry, furniture.ruin.debris);
-    const issue = exclusiveRouteIssue(destructiveDominatesIntact(destructive, intact, context.intactRoutes), {
-      section: 'furniture',
-      id: furniture.id,
-      path: '.ruin.debris',
-      dominatesMessage: `ruin debris of "${furniture.id}" matches or exceeds max intact take-apart yield`,
-      limitMessage: `cannot verify ruin-debris dominance for "${furniture.id}" within solver limits`,
-    });
+    const issue = checkFurnitureExclusiveRoute(registry, furniture, context);
     if (issue) {
       issues.push(issue);
     }
   }
   return issues;
+};
+
+const recipeComponentRowCount = (recipe: RecipeDef): number => {
+  let count = 0;
+  for (const group of recipe.components) {
+    count += group.length;
+  }
+  return count;
+};
+
+interface FamilyCollection {
+  readonly families: Map<string, FamilyMember[]>;
+  readonly allMembers: FamilyMember[];
+  readonly entities: Set<string>;
+  readonly boardings: Set<string>;
+  readonly blocks: Set<string>;
+}
+
+const recordRecipeTargets = (
+  registry: Registry,
+  recipe: RecipeDef,
+  context: ResolveContext,
+  collected: FamilyCollection,
+): void => {
+  const inputs = analyzeRecipeInputs(recipe);
+  for (const target of resolveTargets(registry, recipe, context)) {
+    if ('entity' in recipe.result) {
+      collected.entities.add(target.targetId);
+    } else if ('boarding' in recipe.result) {
+      collected.boardings.add(target.targetId);
+    } else if ('block' in recipe.result) {
+      collected.blocks.add(target.targetId);
+    }
+    const member: FamilyMember = { recipe, target, inputs };
+    collected.allMembers.push(member);
+    const members = collected.families.get(target.key) ?? [];
+    members.push(member);
+    collected.families.set(target.key, members);
+  }
 };
 
 const collectFamilyMembers = (
@@ -2259,32 +2639,36 @@ const collectFamilyMembers = (
   allMembers: FamilyMember[];
   worldTargets: CraftedWorldTargets;
 } => {
-  const families = new Map<string, FamilyMember[]>();
-  const allMembers: FamilyMember[] = [];
-  const entities = new Set<string>();
-  const boardings = new Set<string>();
-  const blocks = new Set<string>();
+  const collected: FamilyCollection = {
+    families: new Map(),
+    allMembers: [],
+    entities: new Set(),
+    boardings: new Set(),
+    blocks: new Set(),
+  };
   for (const recipe of registry.recipes.values()) {
+    if (context.limitExceeded) {
+      break;
+    }
     if (recipe.kind === 'repair') {
       continue;
     }
-    const inputs = analyzeRecipeInputs(recipe);
-    for (const target of resolveTargets(registry, recipe, context)) {
-      if ('entity' in recipe.result) {
-        entities.add(target.targetId);
-      } else if ('boarding' in recipe.result) {
-        boardings.add(target.targetId);
-      } else if ('block' in recipe.result) {
-        blocks.add(target.targetId);
-      }
-      const member: FamilyMember = { recipe, target, inputs };
-      allMembers.push(member);
-      const members = families.get(target.key) ?? [];
-      members.push(member);
-      families.set(target.key, members);
+    if (
+      !reserveAuditEntries(context, recipeComponentRowCount(recipe), {
+        section: 'recipes',
+        id: recipe.id,
+        path: '.components',
+      })
+    ) {
+      break;
     }
+    recordRecipeTargets(registry, recipe, context, collected);
   }
-  return { families, allMembers, worldTargets: { entities, boardings, blocks } };
+  return {
+    families: collected.families,
+    allMembers: collected.allMembers,
+    worldTargets: { entities: collected.entities, boardings: collected.boardings, blocks: collected.blocks },
+  };
 };
 
 const auditLimitSummaryIssue = (
@@ -2313,6 +2697,29 @@ const auditLimitSummaryIssue = (
   return undefined;
 };
 
+const checkFamilySubstitutionAndReplenish = (
+  registry: Registry,
+  families: ReadonlyMap<string, readonly FamilyMember[]>,
+  context: ResolveContext,
+  issues: ReversibleFamilyIssue[],
+): void => {
+  for (const family of families.values()) {
+    if (context.limitExceeded || context.issuesTruncated) {
+      return;
+    }
+    const familyAlts = familyAlternativeItems(family);
+    for (const member of family) {
+      if (context.limitExceeded || context.issuesTruncated) {
+        return;
+      }
+      appendAll(issues, checkFamilyMember(registry, member, familyAlts, context));
+      if (context.limitExceeded && !context.limitOrigin) {
+        context.limitOrigin = { section: 'recipes', id: member.recipe.id, path: '.components' };
+      }
+    }
+  }
+};
+
 /**
  * Compiled-registry authoring audit for reversible crafting and recovery families.
  * Runs in `authoringIssues` (`validate`), never in `buildRegistry`.
@@ -2321,41 +2728,38 @@ export const reversibleFamilyIssues = (registry: Registry): ReversibleFamilyIssu
   const conditionItems = collectConditionItems(registry);
   const { conditionCarrying, conditionYielding } = computeConditionReach(registry, conditionItems);
   const toolLevels = maxAttainableToolLevels(registry);
-  const intactRoutes = buildIntactRouteMap(registry, toolLevels);
+  const intactBuild = buildIntactRouteMap(registry, toolLevels);
+  if (intactBuild.limitOrigin) {
+    return [
+      {
+        ...intactBuild.limitOrigin,
+        message: 'cannot verify remaining reversible family checks within traversal limits',
+      },
+    ];
+  }
   const context: ResolveContext = {
     conditionCarrying,
     conditionYielding,
     toolLevels,
     rubbleIds: rubbleBlockIds(registry),
-    intactRoutes,
-    intactDag: buildIntactSccDag(registry, intactRoutes),
+    intactRoutes: intactBuild.routes,
+    intactDag: buildIntactSccDag(registry, intactBuild.routes),
     itemRoutesCache: new Map(),
     itemTargetCache: new Map(),
     worldTargetCache: new Map(),
     housingSummaryCache: new Map(),
     intactStepsRemaining: MAX_INTACT_TRAVERSAL_STEPS,
+    expandedEntriesUsed: intactBuild.entriesUsed,
     issueCount: 0,
     limitExceeded: false,
     issuesTruncated: false,
   };
   const issues: ReversibleFamilyIssue[] = [...checkExclusiveRoutes(registry, context)];
   const { families, allMembers, worldTargets } = collectFamilyMembers(registry, context);
-  appendAll(issues, globalWearResetIssues(registry, allMembers, context, worldTargets));
-  for (const family of families.values()) {
-    if (context.limitExceeded || context.issuesTruncated) {
-      break;
-    }
-    const familyAlts = familyAlternativeItems(family);
-    for (const member of family) {
-      if (context.limitExceeded || context.issuesTruncated) {
-        break;
-      }
-      appendAll(issues, checkFamilyMember(registry, member, familyAlts, context));
-      if (context.limitExceeded && !context.limitOrigin) {
-        context.limitOrigin = { section: 'recipes', id: member.recipe.id, path: '.components' };
-      }
-    }
+  if (!context.limitExceeded) {
+    appendAll(issues, globalWearResetIssues(registry, allMembers, context, worldTargets));
   }
+  checkFamilySubstitutionAndReplenish(registry, families, context, issues);
   const summary = auditLimitSummaryIssue(context, allMembers);
   if (summary) {
     issues.push(summary);

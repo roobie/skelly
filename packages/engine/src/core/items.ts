@@ -608,7 +608,7 @@ export const defaultFittedEntries = (
   registry: Registry,
   def: ItemDef,
 ): { readonly slot: string; readonly item: string }[] => {
-  const slots: Record<string, string> = {};
+  const slots: Record<string, string> = Object.create(null);
   if (def.consumableSlot?.comesWith) {
     slots[CONSUMABLE_SLOT] = def.consumableSlot.comesWith;
   }
@@ -749,7 +749,7 @@ const prepareFittedSlots = (registry: Registry, item: Item, def: ItemDef): Pendi
   } else if (def.firearm && firearmSlotIds(registry, def).length > 0) {
     item.slots = {};
   }
-  const effective: Record<string, string> = {};
+  const effective: Record<string, string> = Object.create(null);
   const slot = def.consumableSlot;
   if (slot) {
     item.slots = { ...(item.slots ?? {}) };

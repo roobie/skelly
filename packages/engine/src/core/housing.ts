@@ -212,73 +212,98 @@ const indexBlueprint = (blueprint: PartBlueprintDef): BlueprintIndex => {
   };
 };
 
+const MAX_HOUSING_DETAIL_ISSUES_PER_OWNER = 16;
+const MAX_DETAILED_HOUSING_ISSUES = 256;
+
+interface HousingDiagnosticState {
+  readonly issues: HousingIssue[];
+  detailedCount: number;
+}
+
+const ownerDetailBudget = (state: HousingDiagnosticState): number =>
+  state.detailedCount < MAX_DETAILED_HOUSING_ISSUES
+    ? Math.min(MAX_HOUSING_DETAIL_ISSUES_PER_OWNER, MAX_DETAILED_HOUSING_ISSUES - state.detailedCount)
+    : 0;
+
+interface OwnerIssueSink {
+  readonly section: ContentSection;
+  readonly id: string;
+  readonly state: HousingDiagnosticState;
+  emitted: number;
+  readonly budget: number;
+  overflowed: boolean;
+}
+
+const createOwnerSink = (section: ContentSection, id: string, state: HousingDiagnosticState): OwnerIssueSink => ({
+  section,
+  id,
+  state,
+  emitted: 0,
+  budget: ownerDetailBudget(state),
+  overflowed: false,
+});
+
+const pushOwnerDetail = (sink: OwnerIssueSink, path: string, message: string): boolean => {
+  if (sink.emitted >= sink.budget) {
+    sink.overflowed = true;
+    return false;
+  }
+  sink.emitted += 1;
+  sink.state.detailedCount += 1;
+  sink.state.issues.push({ section: sink.section, id: sink.id, path, message });
+  return true;
+};
+
 /** A slot accepts only real items, and its seeded parts are ones it accepts; only a failure slot has a failed part. */
-const slotIssues = (registry: Registry, index: BlueprintIndex, slot: SlotDef, at: string): LocalIssue[] => {
+const appendSlotIssues = (
+  registry: Registry,
+  index: BlueprintIndex,
+  entrySpec: { readonly slot: SlotDef; readonly at: string },
+  sink: OwnerIssueSink,
+): boolean => {
+  const { slot, at } = entrySpec;
   const accepts = index.acceptsBySlot.get(slot.id) ?? new Set(slot.accepts);
-  return [
-    ...slot.accepts.flatMap((type, entry) =>
-      registry.items.has(type) ? [] : [{ path: `${at}.accepts[${entry}]`, message: `no item "${type}"` }],
-    ),
-    ...(['initial', 'failed'] as const).flatMap((key) => {
-      const part = slot[key]?.item;
-      return part !== undefined && !accepts.has(part)
-        ? [{ path: `${at}.${key}.item`, message: `slot "${slot.id}" does not accept its ${key} part "${part}"` }]
-        : [];
-    }),
-    ...(slot.failed && !index.failureIds.has(slot.id)
-      ? [{ path: `${at}.failed`, message: `slot "${slot.id}" has a failed part but is not among the failure slots` }]
-      : []),
-  ];
+  for (let entry = 0; entry < slot.accepts.length; entry += 1) {
+    const type = slot.accepts[entry]!;
+    if (!(registry.items.has(type) || pushOwnerDetail(sink, `${at}.accepts[${entry}]`, `no item "${type}"`))) {
+      return false;
+    }
+  }
+  for (const key of ['initial', 'failed'] as const) {
+    const part = slot[key]?.item;
+    if (
+      part !== undefined &&
+      !accepts.has(part) &&
+      !pushOwnerDetail(sink, `${at}.${key}.item`, `slot "${slot.id}" does not accept its ${key} part "${part}"`)
+    ) {
+      return false;
+    }
+  }
+  if (
+    slot.failed &&
+    !index.failureIds.has(slot.id) &&
+    !pushOwnerDetail(sink, `${at}.failed`, `slot "${slot.id}" has a failed part but is not among the failure slots`)
+  ) {
+    return false;
+  }
+  return true;
 };
 
 /** A failure falls only on real slots. */
-const failureIssues = (blueprint: PartBlueprintDef, slotIds: ReadonlySet<string>): LocalIssue[] =>
-  (blueprint.failure?.among ?? []).flatMap((slot, index) =>
-    slotIds.has(slot) ? [] : [{ path: `.failure.among[${index}]`, message: `no slot "${slot}" in the blueprint` }],
-  );
+const appendFailureIssues = (blueprint: PartBlueprintDef, slotIds: ReadonlySet<string>, sink: OwnerIssueSink): void => {
+  const among = blueprint.failure?.among ?? [];
+  for (let index = 0; index < among.length; index += 1) {
+    const slot = among[index]!;
+    if (
+      !(slotIds.has(slot) || pushOwnerDetail(sink, `.failure.among[${index}]`, `no slot "${slot}" in the blueprint`))
+    ) {
+      return;
+    }
+  }
+};
 
 /** Only these kinds produce (`packages/engine/src/core/power.ts`, `production`), so only they can need parts to. */
 const PRODUCING_KINDS: readonly string[] = ['generator', 'solar', 'inexhaustible'];
-
-/**
- * A requirement names a slot of the piece's blueprint and parts that slot accepts. Unless it is critical, its seeded
- * part must pass at the bottom of its condition range, so the authored critical failures are the only ones a world
- * can start with. The check is the predicate itself, which a higher condition cannot fail.
- */
-const requirementIssues = (
-  registry: Registry,
-  furniture: FurnitureDef,
-  blueprintIndex: BlueprintIndex | undefined,
-): LocalIssue[] => {
-  const requires = furniture.power?.requires;
-  if (!requires) {
-    return [];
-  }
-  const kind = registry.powerDevices.get(furniture.power!.device)?.kind;
-  if (!blueprintIndex || (kind !== undefined && !PRODUCING_KINDS.includes(kind))) {
-    return [{ path: '.power.requires', message: 'only a producing source with a parts blueprint has required parts' }];
-  }
-  const { slotById, acceptsBySlot, failureIds } = blueprintIndex;
-  const issues = requires.flatMap((requirement, index) => {
-    const at = `.power.requires[${index}]`;
-    const slot = slotById.get(requirement.slot);
-    if (!slot) {
-      return [{ path: `${at}.slot`, message: `no slot "${requirement.slot}" in its parts blueprint` }];
-    }
-    const accepts = acceptsBySlot.get(slot.id)!;
-    const unfit = requirement.parts.flatMap((type, entry) =>
-      accepts.has(type)
-        ? []
-        : [{ path: `${at}.parts[${entry}]`, message: `slot "${slot.id}" does not accept "${type}"` }],
-    );
-    const seeded = slot.initial && { type: slot.initial.item, condition: slot.initial.condition[0] };
-    const cause = requirement.critical ? undefined : partFailure(requirement, seeded);
-    return cause
-      ? [...unfit, { path: at, message: `a non-critical requirement's seeded part can start ${cause}` }]
-      : unfit;
-  });
-  return [...issues, ...seededFailureIssues(requires, slotById, failureIds)];
-};
 
 /**
  * A seeded failure must be the one fault its placement starts with: each failure slot is held to a critical
@@ -301,11 +326,11 @@ const seededFailureSlotIssues = (id: string, slot: SlotDef, held: readonly PartR
   ];
 };
 
-const seededFailureIssues = (
+const appendSeededFailureIssues = (
   requires: readonly PartRequirementDef[],
-  slotById: ReadonlyMap<string, SlotDef>,
-  failureIds: ReadonlySet<string>,
-): LocalIssue[] => {
+  blueprintIndex: BlueprintIndex,
+  sink: OwnerIssueSink,
+): void => {
   const requiresBySlot = new Map<string, PartRequirementDef[]>();
   for (const requirement of requires) {
     const list = requiresBySlot.get(requirement.slot);
@@ -315,58 +340,214 @@ const seededFailureIssues = (
       requiresBySlot.set(requirement.slot, [requirement]);
     }
   }
-  const issues: LocalIssue[] = [];
-  for (const id of failureIds) {
-    const slot = slotById.get(id);
-    if (slot) {
-      for (const issue of seededFailureSlotIssues(id, slot, requiresBySlot.get(id) ?? [])) {
-        issues.push(issue);
+  for (const id of blueprintIndex.failureIds) {
+    const slot = blueprintIndex.slotById.get(id);
+    if (!slot) {
+      continue;
+    }
+    for (const issue of seededFailureSlotIssues(id, slot, requiresBySlot.get(id) ?? [])) {
+      if (!pushOwnerDetail(sink, issue.path, issue.message)) {
+        return;
       }
     }
   }
-  return issues;
+};
+
+const appendSingleRequirementIssues = (
+  requirement: PartRequirementDef,
+  index: number,
+  blueprintIndex: BlueprintIndex,
+  sink: OwnerIssueSink,
+): boolean => {
+  const at = `.power.requires[${index}]`;
+  const slot = blueprintIndex.slotById.get(requirement.slot);
+  if (!slot) {
+    return pushOwnerDetail(sink, `${at}.slot`, `no slot "${requirement.slot}" in its parts blueprint`);
+  }
+  const accepts = blueprintIndex.acceptsBySlot.get(slot.id)!;
+  for (let entry = 0; entry < requirement.parts.length; entry += 1) {
+    const type = requirement.parts[entry]!;
+    if (
+      !(
+        accepts.has(type) ||
+        pushOwnerDetail(sink, `${at}.parts[${entry}]`, `slot "${slot.id}" does not accept "${type}"`)
+      )
+    ) {
+      return false;
+    }
+  }
+  const seeded = slot.initial && { type: slot.initial.item, condition: slot.initial.condition[0] };
+  const cause = requirement.critical ? undefined : partFailure(requirement, seeded);
+  if (cause && !pushOwnerDetail(sink, at, `a non-critical requirement's seeded part can start ${cause}`)) {
+    return false;
+  }
+  return true;
+};
+
+/**
+ * A requirement names a slot of the piece's blueprint and parts that slot accepts. Unless it is critical, its seeded
+ * part must pass at the bottom of its condition range, so the authored critical failures are the only ones a world
+ * can start with. The check is the predicate itself, which a higher condition cannot fail.
+ */
+const appendRequirementIssues = (
+  registry: Registry,
+  furniture: FurnitureDef,
+  blueprintIndex: BlueprintIndex | undefined,
+  state: HousingDiagnosticState,
+): void => {
+  const requires = furniture.power?.requires;
+  if (!requires) {
+    return;
+  }
+  const kind = registry.powerDevices.get(furniture.power!.device)?.kind;
+  if (!blueprintIndex || (kind !== undefined && !PRODUCING_KINDS.includes(kind))) {
+    state.issues.push({
+      section: 'furniture',
+      id: furniture.id,
+      path: '.power.requires',
+      message: 'only a producing source with a parts blueprint has required parts',
+    });
+    return;
+  }
+  const sink = createOwnerSink('furniture', furniture.id, state);
+  for (let index = 0; index < requires.length; index += 1) {
+    if (!appendSingleRequirementIssues(requires[index]!, index, blueprintIndex, sink)) {
+      break;
+    }
+  }
+  if (!sink.overflowed) {
+    appendSeededFailureIssues(requires, blueprintIndex, sink);
+  }
+  if (sink.overflowed) {
+    state.issues.push({
+      section: 'furniture',
+      id: furniture.id,
+      path: '.power.requires',
+      message: 'additional housing requirement issues omitted beyond diagnostic limit',
+    });
+  }
+};
+
+const appendMissingAnchorIssues = (
+  args: {
+    readonly furnitureId: string;
+    readonly blueprintIndex: BlueprintIndex;
+    readonly anchorIds: ReadonlySet<string>;
+    readonly missingCount: number;
+  },
+  sink: OwnerIssueSink,
+): void => {
+  const { furnitureId, blueprintIndex, anchorIds, missingCount } = args;
+  if (missingCount <= 0) {
+    return;
+  }
+  if (sink.emitted >= sink.budget) {
+    sink.state.issues.push({
+      section: 'furniture',
+      id: furnitureId,
+      path: '.slotAnchors',
+      message: `${missingCount} slots have no anchor`,
+    });
+    return;
+  }
+  let missingEmitted = 0;
+  for (const id of blueprintIndex.slotIds) {
+    if (anchorIds.has(id)) {
+      continue;
+    }
+    if (!pushOwnerDetail(sink, '.slotAnchors', `slot "${id}" has no anchor`)) {
+      break;
+    }
+    missingEmitted += 1;
+  }
+  const omitted = missingCount - missingEmitted;
+  if (omitted > 0) {
+    sink.state.issues.push({
+      section: 'furniture',
+      id: furnitureId,
+      path: '.slotAnchors',
+      message: `${omitted} more slots have no anchor`,
+    });
+  }
 };
 
 /** Slot anchors are all or nothing: a housing that places its slots on the model places every one of them. */
-const anchorIssues = (furniture: FurnitureDef, blueprintIndex: BlueprintIndex | undefined): LocalIssue[] => {
+const appendAnchorIssues = (
+  furniture: FurnitureDef,
+  blueprintIndex: BlueprintIndex | undefined,
+  state: HousingDiagnosticState,
+): void => {
   const anchors = furniture.slotAnchors;
   if (!anchors) {
-    return [];
+    return;
   }
   if (furniture.takeApart?.parts === undefined) {
-    return [{ path: '.slotAnchors', message: 'only a piece with a parts blueprint has slot anchors' }];
+    state.issues.push({
+      section: 'furniture',
+      id: furniture.id,
+      path: '.slotAnchors',
+      message: 'only a piece with a parts blueprint has slot anchors',
+    });
+    return;
   }
   // An unknown blueprint is already the parts route's issue.
   if (!blueprintIndex) {
-    return [];
+    return;
   }
-  const { blueprint, slotIds } = blueprintIndex;
-  const anchorIds = new Set(anchors.map(({ slot }) => slot));
-  return [
-    ...anchors.flatMap(({ slot }, index) =>
-      slotIds.has(slot)
-        ? []
-        : [{ path: `.slotAnchors[${index}].slot`, message: `no slot "${slot}" in its parts blueprint` }],
-    ),
-    ...blueprint.slots.flatMap(({ id }) =>
-      anchorIds.has(id) ? [] : [{ path: '.slotAnchors', message: `slot "${id}" has no anchor` }],
-    ),
-  ];
+  const { slotIds } = blueprintIndex;
+  const anchorIds = new Set<string>();
+  const sink = createOwnerSink('furniture', furniture.id, state);
+  let matched = 0;
+  let unknownOmitted = 0;
+  for (let index = 0; index < anchors.length; index += 1) {
+    const { slot } = anchors[index]!;
+    if (slotIds.has(slot)) {
+      if (!anchorIds.has(slot)) {
+        anchorIds.add(slot);
+        matched += 1;
+      }
+      continue;
+    }
+    if (!pushOwnerDetail(sink, `.slotAnchors[${index}].slot`, `no slot "${slot}" in its parts blueprint`)) {
+      unknownOmitted += 1;
+    }
+  }
+  if (unknownOmitted > 0) {
+    state.issues.push({
+      section: 'furniture',
+      id: furniture.id,
+      path: '.slotAnchors',
+      message: `${unknownOmitted} more slot anchors name unknown blueprint slots`,
+    });
+  }
+  appendMissingAnchorIssues(
+    { furnitureId: furniture.id, blueprintIndex, anchorIds, missingCount: slotIds.size - matched },
+    sink,
+  );
 };
 
 const appendBlueprintContentIssues = (
   registry: Registry,
   blueprint: PartBlueprintDef,
   indexed: BlueprintIndex,
-  issues: HousingIssue[],
+  state: HousingDiagnosticState,
 ): void => {
+  const sink = createOwnerSink('partBlueprints', blueprint.id, state);
   for (let index = 0; index < blueprint.slots.length; index += 1) {
-    for (const issue of slotIssues(registry, indexed, blueprint.slots[index]!, `.slots[${index}]`)) {
-      issues.push({ section: 'partBlueprints', id: blueprint.id, ...issue });
+    if (!appendSlotIssues(registry, indexed, { slot: blueprint.slots[index]!, at: `.slots[${index}]` }, sink)) {
+      break;
     }
   }
-  for (const issue of failureIssues(blueprint, indexed.slotIds)) {
-    issues.push({ section: 'partBlueprints', id: blueprint.id, ...issue });
+  if (!sink.overflowed) {
+    appendFailureIssues(blueprint, indexed.slotIds, sink);
+  }
+  if (sink.overflowed) {
+    state.issues.push({
+      section: 'partBlueprints',
+      id: blueprint.id,
+      path: '.slots',
+      message: 'additional blueprint slot issues omitted beyond diagnostic limit',
+    });
   }
 };
 
@@ -374,24 +555,20 @@ const appendFurnitureHousingIssues = (
   registry: Registry,
   furniture: FurnitureDef,
   indexedBlueprints: ReadonlyMap<string, BlueprintIndex>,
-  issues: HousingIssue[],
+  state: HousingDiagnosticState,
 ): void => {
   const parts = furniture.takeApart?.parts;
   const indexed = parts === undefined ? undefined : indexedBlueprints.get(parts);
   if (parts !== undefined && !indexed) {
-    issues.push({
+    state.issues.push({
       section: 'furniture',
       id: furniture.id,
       path: '.takeApart.parts',
       message: `no part blueprint "${parts}"`,
     });
   }
-  for (const issue of anchorIssues(furniture, indexed)) {
-    issues.push({ section: 'furniture', id: furniture.id, ...issue });
-  }
-  for (const issue of requirementIssues(registry, furniture, indexed)) {
-    issues.push({ section: 'furniture', id: furniture.id, ...issue });
-  }
+  appendAnchorIssues(furniture, indexed, state);
+  appendRequirementIssues(registry, furniture, indexed, state);
 };
 
 /**
@@ -399,15 +576,15 @@ const appendFurnitureHousingIssues = (
  * fit their slots.
  */
 export const housingContentIssues = (registry: Registry): HousingIssue[] => {
-  const issues: HousingIssue[] = [];
+  const state: HousingDiagnosticState = { issues: [], detailedCount: 0 };
   const indexedBlueprints = new Map<string, BlueprintIndex>();
   for (const blueprint of registry.partBlueprints.values()) {
     const indexed = indexBlueprint(blueprint);
     indexedBlueprints.set(blueprint.id, indexed);
-    appendBlueprintContentIssues(registry, blueprint, indexed, issues);
+    appendBlueprintContentIssues(registry, blueprint, indexed, state);
   }
   for (const furniture of registry.furniture.values()) {
-    appendFurnitureHousingIssues(registry, furniture, indexedBlueprints, issues);
+    appendFurnitureHousingIssues(registry, furniture, indexedBlueprints, state);
   }
-  return issues;
+  return state.issues;
 };
