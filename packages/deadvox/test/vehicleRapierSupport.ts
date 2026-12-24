@@ -6,6 +6,8 @@ import {
   type DriveInput,
   IDLE_INPUT,
   type MotionStep,
+  NO_OBSTACLES,
+  type ObstacleSource,
   Powertrain,
   type PowertrainState,
   parkedPlacementOf,
@@ -66,6 +68,7 @@ export const driveCar = (
     registry = driveSpikeRegistry(),
     reach,
     from = { running: true },
+    obstacles = NO_OBSTACLES,
     port = createRapierPort({ api, registry, source, gravity: GRAVITY, ...(reach && { reach }) }),
   }: {
     pose?: BodyPose;
@@ -73,10 +76,15 @@ export const driveCar = (
     reach?: PatchReach;
     from?: PowertrainState | { running: boolean };
     port?: RapierPort;
+    obstacles?: ObstacleSource;
   } = {},
 ): Driven => {
   const { vehicle, model } = car;
-  port.activate({ vehicleId: 1, vehicle, car: model, parked: parkedPlacementOf(vehicle, source.blockSize) }, pose);
+  port.activate(
+    { vehicleId: 1, vehicle, car: model, parked: parkedPlacementOf(vehicle, source.blockSize) },
+    pose,
+    obstacles,
+  );
   const powertrain =
     model.drive &&
     new Powertrain(

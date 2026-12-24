@@ -247,6 +247,7 @@ import {
 import { gameSecondsOver, PHYSICS_RATE, simSeconds, simTimestamp } from '../core/time.ts';
 import { assertSavedVehicleState } from '../core/vehicleInstances.ts';
 import type { VehicleMotionPort } from '../core/vehicleMotionPort.ts';
+import { VehicleObstacles } from '../core/vehicleObstacles.ts';
 import { VehicleOccupancy } from '../core/vehicleOccupancy.ts';
 import { vehicleOpeningPlan } from '../core/vehicleOpening.ts';
 import { vehiclePartHosts } from '../core/vehiclePartJob.ts';
@@ -1385,6 +1386,12 @@ export const createSession = (options: SessionOptions) => {
       seat: playerSeat,
       body: () => body,
       port: options.vehicleMotion?.port,
+      obstacles: new VehicleObstacles({
+        registry,
+        entities: inventory.entities,
+        vehicles: inventory.vehicles,
+        blockSize: s,
+      }),
       dead: () => sim.dead !== undefined,
       unconscious: () => sim.body.unconscious,
       compressed: () => compression.active || compression.c > 1,
