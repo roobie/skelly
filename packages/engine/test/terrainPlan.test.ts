@@ -33,6 +33,7 @@ const fixture = (): TerrainPlan => ({
       lots: [],
       catalogue: undefined,
       tracks: [],
+      paving: [],
       approaches: [],
     },
     data: {
