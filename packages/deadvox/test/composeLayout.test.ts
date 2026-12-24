@@ -12,7 +12,11 @@ import {
   composeLayout,
 } from '@skelly/engine/internal/core/composeLayout.ts';
 import type { Vec3 } from '@skelly/engine/internal/core/coords.ts';
-import { onPlacementGrid, snapToPlacementGrid } from '@skelly/engine/internal/core/placementGrid.ts';
+import {
+  onPlacementGrid,
+  PLACEMENT_GRID_METRES,
+  snapToPlacementGrid,
+} from '@skelly/engine/internal/core/placementGrid.ts';
 import { SiteLayoutSchema } from '@skelly/engine/internal/core/schema/layouts.ts';
 import {
   type ComposedSiteDef,
@@ -178,6 +182,15 @@ it('rejects a fixed spot off the placement grid rather than moving it', () => {
   const asks = [{ ...placeAt(scenario, 0), at: [10.2, -20.2] }, ...scenario.asks.slice(1)];
   expect(() => parse(ComposedSiteSchema, { ...scenario, asks })).toThrow('the placement grid');
 });
+
+it.each(['x0', 'z0'] as const)(
+  "rejects a site whose bounds' %s, a compound's origin, is off the placement grid",
+  (edge) => {
+    const scenario = scenarioFixture();
+    const bounds = { ...scenario.bounds, [edge]: scenario.bounds[edge] + PLACEMENT_GRID_METRES / 2 };
+    expect(() => parse(ComposedSiteSchema, { ...scenario, bounds })).toThrow('the placement grid');
+  },
+);
 
 it('appending an ask preserves every earlier placement and reservation', () => {
   const scenario = scenarioFixture();

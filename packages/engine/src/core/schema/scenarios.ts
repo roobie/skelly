@@ -233,7 +233,8 @@ const OnPlacementGrid = pipe(
   check(onPlacementGrid, `must be a multiple of ${PLACEMENT_GRID_METRES} m, the placement grid`),
 );
 
-// A rectangle turned with its plan covers the same block centres only when every edge lies on the grid.
+// A rectangle turned with its plan covers the same block centres only when every edge lies on the grid, and so does the
+// corner of the bounds the plan stands from.
 const GridRect = pipe(
   strictObject({ x0: OnPlacementGrid, z0: OnPlacementGrid, x1: OnPlacementGrid, z1: OnPlacementGrid }),
   LayoutRect,
@@ -619,7 +620,7 @@ export const ComposedSiteSchema = strictObject({
   decalLimit: CityScenarioSchema.entries.decalLimit,
   body: Id,
   compression: Id,
-  bounds: LayoutRect,
+  bounds: GridRect,
   ground: SiteLayoutSchema.entries.ground,
   lootContext: SiteLayoutSchema.entries.lootContext,
   aftermathOdds: SiteLayoutSchema.entries.aftermathOdds,
