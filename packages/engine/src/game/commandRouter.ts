@@ -83,14 +83,10 @@ const isGestureAction = (action: string): boolean =>
   action.startsWith('quickbar.use.');
 
 /**
- * Whether a press or release changes what a save or a replay's start state holds as it is dispatched, ahead of the tick
- * that records it: a recording window ending in between has to take the action with it.
+ * A driving key changes the saved driving controls as it is dispatched, ahead of the tick that records it, so a
+ * recording window ending in between has to take the action with it.
  */
-const changesStateAtOnce = (action: string): boolean =>
-  action.startsWith('drive.') ||
-  action === 'stance.ready' ||
-  action === 'aim.ads-toggle' ||
-  action === 'ui.inventory-toggle';
+const isDrivingKey = (action: string): boolean => action.startsWith('drive.');
 
 const isPayloadBackedScreenAction = (context: InputContext, action: string): boolean =>
   (context === 'inventory' &&
@@ -1383,7 +1379,7 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
     // Gameplay records this press after toggling saved state; recording it here too duplicates the live press.
     const walkToggleHandledByGameplay = action === 'movement.walk-toggle' && phase === 'down';
     if (!(fromReplay || isGestureAction(action) || payloadBackedScreenAction || walkToggleHandledByGameplay)) {
-      ports.recorder()?.queueAction(action, phase, context, { inSnapshot: changesStateAtOnce(action) });
+      ports.recorder()?.queueAction(action, phase, context, { inSnapshot: isDrivingKey(action) });
     }
     if (!fromReplay) {
       trackOffUseHeld(action, phase);
@@ -1637,8 +1633,11 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
     }
   };
   const dispatchReplayAction = (action: ReplayAction, sample: ReplayControlSample): void => {
-    ports.setReplaySample(sample);
-    applyReplayLook(controls, sample);
+    // The last tick's sample and look stand for a press made after it: that tick may have moved the look.
+    if (!sample.afterLastTick) {
+      ports.setReplaySample(sample);
+      applyReplayLook(controls, sample);
+    }
     if (action.payload) {
       const reason = applyScreenCommand(action.payload);
       if (reason) {

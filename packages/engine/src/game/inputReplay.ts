@@ -113,6 +113,8 @@ export interface ReplayControlSample {
   readonly headPitch?: number;
   readonly freeLooking?: boolean;
   readonly drive?: DriveKeys;
+  /** Set on a press played after the recording's last tick. */
+  readonly afterLastTick?: true;
 }
 
 export interface ReplayAction {

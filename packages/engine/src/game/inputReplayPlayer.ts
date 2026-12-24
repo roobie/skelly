@@ -109,7 +109,7 @@ export class InputReplayPlayer {
   dispatchEndActions(): void {
     const last = this.inputs.frames.at(-1);
     if (this.finished && last) {
-      this.dispatchActionsAtTick(this.tickIndex, sampleFromReplayFrame(last));
+      this.dispatchActionsAtTick(this.tickIndex, { ...sampleFromReplayFrame(last), afterLastTick: true });
     }
   }
 

@@ -594,6 +594,67 @@ describe('command router', () => {
     expect(recogniserPresses).toEqual([]);
   });
 
+  it('plays a press made after the last tick without undoing the look that tick left', () => {
+    const controls = new PlayerControls({ playing: () => true, viewerInputAllowed: () => true, held: () => false });
+    // Only the recorder's inputs are played, so it needs no real start state.
+    const recorder = new InputReplayRecorder({} as SaveSnapshot, 10);
+    const intent = { forward: 0, right: 0, jump: false, sprint: false, walk: false };
+    recorder.recordTick({
+      active: true,
+      inputLocked: false,
+      intent: { ...intent, useDominant: false, useDominantHeld: false, useOff: false, useOffHeld: false },
+      yaw: 0,
+      pitch: 0.5,
+      walking: false,
+      descending: false,
+      worldReady: true,
+    });
+    recorder.queueAction('movement.walk-toggle', 'down', 'play', { inSnapshot: true });
+    let sample: ReplayControlSample | undefined;
+    const session = {
+      sim: { compression: { c: 1 }, actions: { cancelWaitForMovement: () => undefined }, dead: false },
+    } as unknown as Session;
+    const player: InputReplayPlayer = new InputReplayPlayer(recorder.copyInputs(), (action, at) =>
+      router.dispatchReplayAction(action, at),
+    );
+    const router = createCommandRouter(
+      routerPorts({
+        controls,
+        session: () => session,
+        sim: () => ({ time: 0, body: { actionRefusal: undefined } }) as unknown as Pick<Simulation, 'time' | 'body'>,
+        replaying: () => true,
+        replayPlayer: () => player,
+        replaySample: () => sample,
+        setReplaySample: (next) => {
+          sample = next;
+        },
+        worldReady: () => true,
+        inputContext: () => 'play',
+        presentation: {
+          ...routerPorts({}).presentation,
+          spectatorAllows: () => true,
+          locomotionPressed: () => undefined,
+          modal: {
+            ...routerPorts({}).presentation.modal,
+            readingOpen: () => false,
+            screenOpen: () => false,
+            mainMenuOpen: () => false,
+          },
+          debugCommand: () => false,
+          hintCommand: () => false,
+        },
+      }),
+    );
+
+    router.controls.sampleAtPlayerTick!(0, {} as never, 0, 1);
+    // The tick moves the view, as recoil past the aim's own range does.
+    router.controls.adjustPitch!(0.25);
+    player.dispatchEndActions();
+
+    expect(controls.walking).toBe(true);
+    expect(controls.pitch).toBeCloseTo(0.75);
+  });
+
   it('records no raw emote key, so a replay cannot reopen the ring and perform an emote the run never chose', () => {
     const recorded: string[] = [];
     const ring: string[] = [];
