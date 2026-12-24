@@ -361,10 +361,18 @@ describe('a thing that appears through a car at rest', () => {
       changed: () => changed,
       near: () => ({ obstacles: box ? [box] : [], examined: 0 }),
     };
-    const driven = driveCar(scene.car, flat(), { registry, obstacles });
+    const parked = poseOfPlacement(scene.car.placement);
+    const driven = driveCar(scene.car, flat(), {
+      registry,
+      obstacles,
+      pose: { ...parked, position: { ...parked.position, x: 3, z: 3 } },
+    });
     const rest = driven.run(seconds(2), { brake: 1 }).pose;
     const { x, y, z } = bodyOf(driven).worldCom();
-    const shapes = [{ kind: 'box', centre: [x, y, z], half: [0.5, 0.5, 0.5], yaw: 0 }] as const;
+    const half = 0.25;
+    // To the last bit, or some way out would be on the car's side after all.
+    expect([(x - half + (x + half)) / 2, (z - half + (z + half)) / 2]).toEqual([x, z]);
+    const shapes = [{ kind: 'box', centre: [x, y, z], half: [half, half, half], yaw: 0 }] as const;
     box = { key: 'box', signature: 'box', build: false, shapes };
     changed = true;
     const first = easing(driven, rest, 1);
