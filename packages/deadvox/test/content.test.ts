@@ -14658,6 +14658,27 @@ describe('reversible family authoring checks', () => {
     }
   });
 
+  it('does not charge unexecuted delta-base scans when a conditional primary overlap scan is skipped', () => {
+    const result = measureConditionalPrimaryBasePartitionAttribution({
+      baseSupportSource: baseSupport,
+      heavyGuns: buildSharedGunFixtureData('fixture_r29_f1_p', 1, 1000),
+      prefix: 'fixture_r29_f1',
+      budgetDrainSmallGroupCount: 1040,
+      debrisItemCount: 3599,
+      competitorRecipeCount: 3850,
+    });
+
+    // After 1,040 uncovered 1-att shard groups, remaining partition budget cannot afford both the debris triple's
+    // 1,000-key primary overlap scan and its 3,599-item debris delta scan; skipping without charging the unexecuted
+    // delta scan preserves enough budget for the 2,700 P/H triples so both source orderings blame sourceB first.
+    for (const built of [result.ab, result.ba]) {
+      expect(built.issues.map((issue) => issue.source)).toEqual(['fixture_r29_f1-b.json', 'fixture_r29_f1-a.json']);
+      for (const issue of built.issues) {
+        expect(issue.message).toContain('material-cycle analysis exceeded its work limit');
+      }
+    }
+  });
+
   it('orders fitted prewarming deterministically across reversed source orders', () => {
     const result = measureDeterministicPrewarmOrder({
       baseSupportSource: baseSupport,
@@ -16510,9 +16531,19 @@ function measureConditionalPrimaryBasePartitionAttribution(spec: {
     };
     readonly firearmDonor: { readonly size: readonly [number, number]; readonly firearm?: unknown };
   };
+  readonly prefix?: string | undefined;
+  readonly budgetDrainSmallGroupCount?: number | undefined;
+  readonly debrisItemCount?: number | undefined;
+  readonly competitorRecipeCount?: number | undefined;
 }) {
-  const { baseSupportSource, heavyGuns } = spec;
-  const prefix = 'fixture_r28_f1';
+  const {
+    baseSupportSource,
+    heavyGuns,
+    prefix = 'fixture_r28_f1',
+    budgetDrainSmallGroupCount = 0,
+    debrisItemCount = 0,
+    competitorRecipeCount = 2800,
+  } = spec;
   const soundId = (heavyGuns.sounds[0] as { readonly id: string }).id;
   const pGunId = (heavyGuns.gunItems[0] as { readonly id: string }).id;
   const attIds = (heavyGuns.attachItems as readonly { readonly id: string }[]).map((item) => item.id);
@@ -16573,6 +16604,22 @@ function measureConditionalPrimaryBasePartitionAttribution(spec: {
     salvageTimeGameMinutes: 1,
     salvage: smallItems.map((item) => ({ item: item.id, count: 1 })),
   };
+  // Optional distinct single-attachment shard models outside P (each drains 1,002 partition work on bp_heavy),
+  // plus one extra placement with `debrisItemCount` ordinary debris items whose overlap+delta scan cannot both fit.
+  const extraShardCount = budgetDrainSmallGroupCount + (debrisItemCount > 0 ? 1 : 0);
+  const extraShardGuns =
+    extraShardCount > 0
+      ? buildOneAttGunArrays(`${prefix}_ex`, extraShardCount, heavyGuns, { sharp: true, shortTag: 'EX' })
+      : { models: [], items: [] };
+  const extraShardItems = extraShardGuns.items;
+  const debrisItems = Array.from({ length: debrisItemCount }, (_d, i) => ({
+    id: `${prefix}_deb_${i}`,
+    name: `DB${i}`,
+    category: 'material' as const,
+    weight: 1,
+    size: [1, 1] as [number, number],
+    workInProgress: false,
+  }));
   // bp_rep has P alone (placed once, sorts first -> repPrimary); bp_heavy has P + all 1,000 explicit attachment items
   // (same component signature as bp_rep, placed 2,699 times -> 2,699,000 skipped base checks if charged upfront).
   const partBlueprints = [
@@ -16632,16 +16679,43 @@ function measureConditionalPrimaryBasePartitionAttribution(spec: {
       takeApart: { parts: `${prefix}_bp_heavy` },
       window: buildWindowSpec(hGunId, soundId),
     })),
+    ...Array.from({ length: budgetDrainSmallGroupCount }, (_f, i) => ({
+      id: `ccc_${prefix}_drain_${String(i).padStart(4, '0')}`,
+      name: `DR${i}`,
+      size: [2, 2, 1] as [number, number, number],
+      color: '#808080',
+      massKg: 5,
+      breach: fixtureBreach(),
+      material: FIXTURE_MATERIAL,
+      takeApart: { parts: `${prefix}_bp_heavy` },
+      window: buildWindowSpec(`${prefix}_ex_gun_${i}`, soundId),
+    })),
+    ...(debrisItemCount > 0
+      ? [
+          {
+            id: `ddd_${prefix}_debris`,
+            name: 'DBH0',
+            size: [2, 2, 1] as [number, number, number],
+            color: '#808080',
+            massKg: 5,
+            breach: fixtureBreach(),
+            material: FIXTURE_MATERIAL,
+            takeApart: { parts: `${prefix}_bp_heavy` },
+            window: buildWindowSpec(`${prefix}_ex_gun_${budgetDrainSmallGroupCount}`, soundId),
+            ruin: { debris: debrisItems.map((item) => ({ item: item.id, count: 1 })) },
+          },
+        ]
+      : []),
   ];
   const support = {
     source: `${prefix}-support.json`,
     data: {
       sounds: heavyGuns.sounds,
-      models: [...heavyGuns.models, hModel, ...smallModels],
+      models: [...heavyGuns.models, hModel, ...smallModels, ...extraShardGuns.models],
       items: [
         {
           id: `${prefix}_raw`,
-          name: 'R28 F1 Raw',
+          name: `${prefix} Raw`,
           category: 'material' as const,
           weight: 1,
           size: [1, 1] as [number, number],
@@ -16652,6 +16726,8 @@ function measureConditionalPrimaryBasePartitionAttribution(spec: {
         hGun,
         ...smallItems,
         splitterSalvage,
+        ...extraShardItems,
+        ...debrisItems,
       ],
       partBlueprints,
       furniture,
@@ -16677,7 +16753,7 @@ function measureConditionalPrimaryBasePartitionAttribution(spec: {
   const sourceB = {
     source: `${prefix}-b.json`,
     data: {
-      recipes: Array.from({ length: 2800 }, (_r, i) => ({
+      recipes: Array.from({ length: competitorRecipeCount }, (_r, i) => ({
         id: `${prefix}_b_${i}`,
         category: 'materials',
         tags: [],
