@@ -563,6 +563,7 @@ describe('exact material cycle solver', () => {
       ops.push(op('salvage_drain', salvageBalance));
       return ops;
     };
+    const maxBigIntBits = 8192;
     const measureCoprime = (count: number) => {
       const ops = buildCoprimeGraph(count);
       const originalToString = BigInt.prototype.toString;
@@ -582,7 +583,7 @@ describe('exact material cycle solver', () => {
       };
       try {
         return {
-          result: materialCycle(ops, { maxPivots: 0 }),
+          result: materialCycle(ops, { maxPivots: 0, maxBigIntBits }),
           maxObservedBits,
           largeBitChecks,
         };
@@ -599,9 +600,26 @@ describe('exact material cycle solver', () => {
     expect(run512.result.kind).toBe('limit');
     expect(run1024.result.kind).toBe('limit');
     // Unbounded accumulation reached 10,208 / 20,420 denominator bits; bounded accumulation stops at maxBigIntBits.
-    expect(run512.maxObservedBits).toBeLessThanOrEqual(8192 + 64);
-    expect(run1024.maxObservedBits).toBeLessThanOrEqual(8192 + 64);
+    expect(run512.maxObservedBits).toBeLessThanOrEqual(maxBigIntBits + 64);
+    expect(run1024.maxObservedBits).toBeLessThanOrEqual(maxBigIntBits + 64);
     expect(run512.largeBitChecks).toBeGreaterThan(200);
     expect(run1024.largeBitChecks).toBe(run512.largeBitChecks);
+  });
+
+  it('fails closed with limit when an initial simplex objective sum exceeds maxBigIntBits', () => {
+    // Every input coefficient fits 4 bits, while op `a` has initial objective sum -29 (5 bits).
+    const balancedOps: MaterialOperation[] = [op('a', { x: -15, y: -15, z: 1 }), op('b', { x: 1, y: 1, z: -2 })];
+    const limitedBalanced = materialCycle(balancedOps, { maxBigIntBits: 4, maxPivots: 1 });
+    expect(limitedBalanced.kind).toBe('limit');
+    if (limitedBalanced.kind === 'limit') {
+      expect(limitedBalanced.operations.map(({ id }) => id)).toContain('a');
+    }
+    expect(materialCycle(balancedOps, { maxBigIntBits: 5, maxPivots: 1 })).toEqual({ kind: 'balanced' });
+
+    // Same check when the initial objective sum is strictly positive and exceeds maxBigIntBits.
+    const gainOps: MaterialOperation[] = [op('a', { x: 15, y: 15, z: -1 }), op('b', { x: -1, y: -1, z: 2 })];
+    const limitedGain = materialCycle(gainOps, { maxBigIntBits: 4, maxPivots: 4 });
+    expect(limitedGain.kind).toBe('limit');
+    expect(materialCycle(gainOps, { maxBigIntBits: 5, maxPivots: 4 }).kind).toBe('gain');
   });
 });

@@ -14399,31 +14399,627 @@ describe('reversible family authoring checks', () => {
   });
 
   it('caches shared blueprint component deltas instead of copying them per entity when debris is primary', () => {
-    const runCase = (size: number, overlapWithBlueprint: boolean) =>
+    const runCase = (
+      size: number,
+      overlapWithBlueprint: boolean,
+      windowShardMode: 'none' | 'subset' | 'novel' = 'none',
+    ) =>
       measureHeavyDebrisSharedBlueprint({
         baseSupportSource: baseSupport,
         debrisGuns: buildSharedGunFixtureData('fixture_r23_f2_deb', 4, Math.floor(size / 4) + 1),
         size,
         overlapWithBlueprint,
+        windowShardMode,
       });
     const runDisjoint256 = runCase(256, false);
     const runDisjoint512 = runCase(512, false);
     const runOverlap256 = runCase(256, true);
     const runOverlap512 = runCase(512, true);
+    const runWindowSubsetDisjoint256 = runCase(256, false, 'subset');
+    const runWindowSubsetDisjoint512 = runCase(512, false, 'subset');
+    const runWindowSubsetOverlap512 = runCase(512, true, 'subset');
+    const runWindowNovel512 = runCase(512, false, 'novel');
 
-    for (const run of [runDisjoint256, runDisjoint512, runOverlap256, runOverlap512]) {
+    for (const run of [
+      runDisjoint256,
+      runDisjoint512,
+      runOverlap256,
+      runOverlap512,
+      runWindowSubsetDisjoint256,
+      runWindowSubsetDisjoint512,
+      runWindowSubsetOverlap512,
+      runWindowNovel512,
+    ]) {
       expect(run.built.issues.length).toBeGreaterThanOrEqual(1);
       expect(run.built.issues[0]?.message).toContain('material-cycle analysis exceeded its work limit');
+      expect(run.deltaCacheSets).toBeGreaterThanOrEqual(1);
+      // Both 2-chunk and 3-chunk (window shards) paths avoid copying the shared blueprint's component map per entity.
+      expect(run.bpCompMapSets).toBe(0);
     }
-    // Rebuilding extraCompByKey per entity produced 65k / 262k insertions (4x); disjoint skips copying and overlap caches once.
-    expect(runDisjoint256.bpCompMapSets).toBe(0);
-    expect(runDisjoint512.bpCompMapSets).toBe(0);
-    expect(runOverlap256.bpCompMapSets).toBeGreaterThanOrEqual(255);
-    expect(runOverlap512.bpCompMapSets).toBeGreaterThanOrEqual(511);
-    expect(runOverlap512.bpCompMapSets).toBeLessThan(2000);
-    expect(runOverlap512.bpCompMapSets).toBeLessThan(runOverlap256.bpCompMapSets * 2.5);
+  });
+
+  it('interns compact delta cache keys instead of retaining quadratic-length component signatures', () => {
+    const runIdentical256 = measureSharedBlueprintDeltaCacheKeys({
+      baseSupportSource: baseSupport,
+      guns: buildSharedGunFixtureData('fixture_r24_f1_id', 1, 129),
+      size: 256,
+      distinctDebris: false,
+    });
+    const runIdentical512 = measureSharedBlueprintDeltaCacheKeys({
+      baseSupportSource: baseSupport,
+      guns: buildSharedGunFixtureData('fixture_r24_f1_id', 1, 129),
+      size: 512,
+      distinctDebris: false,
+    });
+    const runDistinct512 = measureSharedBlueprintDeltaCacheKeys({
+      baseSupportSource: baseSupport,
+      guns: buildSharedGunFixtureData('fixture_r24_f1_dist', 1, 129),
+      size: 512,
+      distinctDebris: true,
+    });
+
+    for (const run of [runIdentical256, runIdentical512, runDistinct512]) {
+      expect(run.built.issues.length).toBeGreaterThanOrEqual(1);
+      expect(run.built.issues[0]?.message).toContain('material-cycle analysis exceeded its work limit');
+      expect(run.distinctDeltaCacheKeys).toBeGreaterThanOrEqual(1);
+    }
+    // Identical single-gun debris collapses to one compact integer-pair key rather than N × 14 KB full signatures.
+    expect(runIdentical256.distinctDeltaCacheKeys).toBe(1);
+    expect(runIdentical512.distinctDeltaCacheKeys).toBe(1);
+    expect(runIdentical512.deltaCacheKeyChars).toBeLessThan(4000);
+    // Even with N distinct single-gun debris chunks, compact keys stay O(N) chars instead of 7M+ chars.
+    expect(runDistinct512.distinctDeltaCacheKeys).toBe(512);
+    expect(runDistinct512.deltaCacheKeyChars).toBeLessThan(10_000);
+    expect(runIdentical512.longSigMapKeyChars).toBeLessThan(200_000);
+    expect(runIdentical512.longSigMapKeyChars).toBeLessThan(runIdentical256.longSigMapKeyChars * 2.5);
+  });
+
+  it('uses sparse partition stamps for one-off and sparse primaries without quadratic bitset allocation', () => {
+    const runOneOff256 = measureSparsePrimaryBitsetAllocation({
+      baseSupportSource: baseSupport,
+      guns: buildSharedGunFixtureData('fixture_r24_f3_one', 1, 129),
+      size: 256,
+      copiesPerBlueprint: 1,
+    });
+    const runOneOff512 = measureSparsePrimaryBitsetAllocation({
+      baseSupportSource: baseSupport,
+      guns: buildSharedGunFixtureData('fixture_r24_f3_one', 1, 129),
+      size: 512,
+      copiesPerBlueprint: 1,
+    });
+    const runReusedSparse512 = measureSparsePrimaryBitsetAllocation({
+      baseSupportSource: baseSupport,
+      guns: buildSharedGunFixtureData('fixture_r24_f3_two', 1, 129),
+      size: 512,
+      copiesPerBlueprint: 2,
+    });
+    const runReusedDense = measureDenseAlternatingPrimaryBitsets({
+      baseSupportSource: baseSupport,
+      guns: buildBitmaskGunFixtureData('fixture_r24_f3_dense', {
+        modelCount: 58,
+        attachmentCount: 1000,
+        bitmaskStart: 36,
+        bitmaskBits: 10,
+      }),
+      combos: pickCombinations(
+        Array.from({ length: 12 }, (_m, i) => 46 + i),
+        6,
+        360,
+      ),
+    });
+
+    for (const run of [runOneOff256, runOneOff512, runReusedSparse512]) {
+      expect(run.built.issues.length).toBeGreaterThanOrEqual(1);
+      expect(run.built.issues[0]?.message).toContain('material-cycle analysis exceeded its work limit');
+      // Confirms the component partition actually built and ran across all size classes.
+      expect(run.maxPartitionStampLen).toBeGreaterThanOrEqual(run.size);
+      // One-off and 2-class sparse primaries stay on sparse Int32Array stamps (0 Uint32Array bitsets).
+      expect(run.uint32AllocCount).toBe(0);
+      expect(run.uint32AllocWords).toBe(0);
+    }
+    // Genuinely reused dense primaries (alternating activations across two 64-model blueprints) still promote once each.
+    expect(runReusedDense.built.issues.length).toBeGreaterThanOrEqual(1);
+    expect(runReusedDense.built.issues[0]?.message).toContain('material-cycle analysis exceeded its work limit');
+    expect(runReusedDense.uint32AllocCount).toBe(2);
   });
 });
+
+function buildWindowSpec(shardItemId: string, soundId: string) {
+  return {
+    inside: 'front' as const,
+    hinge: 'low' as const,
+    thicknessBlocks: 0.2,
+    frameWidthBlocks: 0.1,
+    sashWidthBlocks: 0.1,
+    passageLeewayMetres: 0.1,
+    openTurnRadians: 1.5,
+    handlingSimSeconds: 1,
+    initialPane: 'intact' as const,
+    initialLatched: false,
+    minimumForce: 1,
+    breakForce: 5,
+    forceTaken: 2,
+    shards: { item: shardItemId, count: 1 },
+    impactSound: soundId,
+    shatterSound: soundId,
+    glass: { color: '#aaccff', opacity: 0.4, thicknessBlocks: 0.05 },
+    hardwareColor: '#555555',
+    hardwareSizeBlocks: 0.05,
+    remnantHeightBlocks: 0.1,
+  };
+}
+
+function buildOneAttGunArrays(
+  prefix: string,
+  count: number,
+  donor: {
+    readonly baseAttachAtomModel: { readonly collision?: unknown };
+    readonly baseGunAtomModel: object;
+    readonly baseGunModel: {
+      readonly gun?: { readonly attachments?: readonly { readonly node: unknown }[] | undefined } | undefined;
+    };
+    readonly firearmDonor: { readonly size: readonly [number, number]; readonly firearm?: unknown };
+  },
+  opts?: { readonly sharp?: boolean | undefined; readonly shortTag?: string | undefined },
+) {
+  const sharp = opts?.sharp ?? false;
+  const tag = opts?.shortTag ?? 'B';
+  const templateNode = donor.baseGunModel.gun!.attachments![0]!.node;
+  const slots = Array.from({ length: count }, (_s, i) => ({
+    id: `${prefix}_slot_${i}`,
+    mount: 'muzzle' as const,
+    position: [0, 0, 0.3] as [number, number, number],
+    direction: [0, 0, 1] as [number, number, number],
+    up: [0, 1, 0] as [number, number, number],
+  }));
+  const metas = Array.from({ length: count }, (_a, i) => ({
+    id: `${prefix}_att_${i}`,
+    kind: 'muzzle-device' as const,
+    mount: 'muzzle' as const,
+    mountFrame: { normal: [0, 0, 1] as [number, number, number], up: [0, 1, 0] as [number, number, number] },
+    properties: {},
+  }));
+  const models = [
+    ...metas.map((meta, i) => ({
+      ...donor.baseAttachAtomModel,
+      id: `${prefix}_att_model_${i}`,
+      gun: { attachment: meta },
+    })),
+    ...slots.map((slot, i) => ({
+      ...donor.baseGunAtomModel,
+      id: `${prefix}_model_${i}`,
+      collision: donor.baseAttachAtomModel.collision,
+      gun: {
+        ...donor.baseGunModel.gun!,
+        attachmentSlots: [slot],
+        attachments: [{ ...metas[i]!, node: templateNode, mountedAt: slot.id }],
+        compatibility: undefined,
+        compatibilityPairs: undefined,
+      },
+    })),
+  ];
+  const items = [
+    ...metas.map((_m, i) => ({
+      id: `${prefix}_att_item_${i}`,
+      name: `${tag}A${i}`,
+      category: 'misc' as const,
+      weight: 10,
+      size: [1, 1] as [number, number],
+      workInProgress: false,
+      model: `${prefix}_att_model_${i}`,
+    })),
+    ...slots.map((_s, i) => ({
+      id: `${prefix}_gun_${i}`,
+      name: `${tag}G${i}`,
+      category: 'weapon' as const,
+      weight: 1000,
+      size: donor.firearmDonor.size,
+      firearm: donor.firearmDonor.firearm,
+      workInProgress: false,
+      ...(sharp ? { groundHazard: 'sharp' as const } : {}),
+      model: `${prefix}_model_${i}`,
+    })),
+  ];
+  return { models, items };
+}
+
+function measureSharedBlueprintDeltaCacheKeys(spec: {
+  readonly baseSupportSource: Parameters<typeof buildRegistry>[0][number];
+  readonly guns: {
+    readonly sounds: readonly unknown[];
+    readonly models: readonly unknown[];
+    readonly attachItems: readonly unknown[];
+    readonly gunItems: readonly unknown[];
+    readonly baseAttachAtomModel: { readonly collision?: unknown };
+    readonly baseGunAtomModel: object;
+    readonly baseGunModel: {
+      readonly gun?: { readonly attachments?: readonly { readonly node: unknown }[] | undefined } | undefined;
+    };
+    readonly firearmDonor: { readonly size: readonly [number, number]; readonly firearm?: unknown };
+  };
+  readonly size: number;
+  readonly distinctDebris: boolean;
+}) {
+  const { baseSupportSource, guns, size, distinctDebris } = spec;
+  const prefix = `fixture_r24_f1_${distinctDebris ? 'd' : 's'}_${size}`;
+  const bpGuns = buildOneAttGunArrays(prefix, size, guns);
+  const support = {
+    source: `${prefix}-support.json`,
+    data: {
+      sounds: guns.sounds,
+      models: [...guns.models, ...bpGuns.models],
+      items: [
+        {
+          id: `${prefix}_raw`,
+          name: 'R24 F1 Raw',
+          category: 'material' as const,
+          weight: 1,
+          size: [1, 1] as [number, number],
+          workInProgress: false,
+        },
+        ...guns.attachItems,
+        ...guns.gunItems,
+        ...bpGuns.items,
+      ],
+      partBlueprints: [
+        {
+          id: `${prefix}_bp`,
+          slots: Array.from({ length: size }, (_s, i) => ({
+            id: `slot_${i}`,
+            name: `Slot ${i}`,
+            accepts: [`${prefix}_gun_${i}`],
+            initial: { item: `${prefix}_gun_${i}`, condition: [0.8, 1] as [number, number] },
+            service: { timeGameMinutes: 1 },
+          })),
+        },
+      ],
+      furniture: Array.from({ length: size }, (_f, i) => ({
+        id: `${prefix}_furn_${i}`,
+        name: `R24 F1 Furn ${i}`,
+        size: [1, 1, 1] as [number, number, number],
+        color: '#808080',
+        massKg: 5,
+        breach: fixtureBreach(),
+        material: FIXTURE_MATERIAL,
+        takeApart: { parts: `${prefix}_bp` },
+        ruin: { debris: [{ item: `${prefix}_gun_${distinctDebris ? i : 0}`, count: 1 }] },
+      })),
+    },
+  };
+  const placers = {
+    source: `${prefix}-placers.json`,
+    data: {
+      recipes: Array.from({ length: size }, (_r, i) => ({
+        id: `${prefix}_place_${i}`,
+        category: 'materials',
+        tags: [],
+        searchTerms: [],
+        result: { entity: `${prefix}_furn_${i}`, count: 1 as const },
+        placementReviewOrder: 'spot-first' as const,
+        timeGameMinutes: 1,
+        skills: { crafting: 0 },
+        qualities: {},
+        components: [[{ item: `${prefix}_raw`, count: 1 }]],
+      })),
+    },
+  };
+  const heavyGunId = (guns.gunItems[0] as { readonly id: string }).id;
+  const pushOver = {
+    source: `${prefix}-push.json`,
+    data: {
+      recipes: Array.from({ length: 2200 }, (_r, i) => ({
+        id: `${prefix}_push_${i}`,
+        category: 'materials',
+        tags: [],
+        searchTerms: [],
+        result: { item: heavyGunId, count: 1 },
+        timeGameMinutes: 1,
+        skills: { crafting: 0 },
+        qualities: {},
+        components: [[{ item: `${prefix}_raw`, count: 1 }]],
+      })),
+    },
+  };
+
+  const originalSet = Map.prototype.set;
+  const distinctDeltaCacheKeys = new Set<string>();
+  let deltaCacheKeyChars = 0;
+  let longSigMapKeyChars = 0;
+  const modelTag = `m:${prefix}_model_`;
+  Map.prototype.set = function (key, value) {
+    if (typeof key === 'string') {
+      if (typeof value === 'object' && value !== null && 'extraCompSigKey' in value) {
+        distinctDeltaCacheKeys.add(key);
+        deltaCacheKeyChars += key.length;
+      }
+      if (key.length > 500 && key.includes(modelTag)) {
+        longSigMapKeyChars += key.length;
+      }
+    }
+    return originalSet.call(this, key, value);
+  };
+  try {
+    return {
+      built: buildRegistry([baseSupportSource, support, placers, pushOver]),
+      distinctDeltaCacheKeys: distinctDeltaCacheKeys.size,
+      deltaCacheKeyChars,
+      longSigMapKeyChars,
+    };
+  } finally {
+    Map.prototype.set = originalSet;
+  }
+}
+
+function measureDenseAlternatingPrimaryBitsets(spec: {
+  readonly baseSupportSource: Parameters<typeof buildRegistry>[0][number];
+  readonly guns: {
+    readonly sounds: readonly unknown[];
+    readonly models: readonly unknown[];
+    readonly attachItems: readonly unknown[];
+    readonly gunItems: readonly unknown[];
+  };
+  readonly combos: readonly (readonly number[])[];
+}) {
+  const { baseSupportSource, guns, combos } = spec;
+  const prefix = 'fixture_r24_f3_dense';
+  // Two dense 44-model blueprints sharing 43 models (including bitmask models 36..44 so each covers many classes).
+  const makeDenseBp = (id: string, lastModel: number) => ({
+    id,
+    slots: [
+      ...Array.from({ length: 34 }, (_s, i) => ({
+        id: `slot_${i}`,
+        name: `Slot ${i}`,
+        accepts: [`${prefix}_gun_${i}`],
+        initial: { item: `${prefix}_gun_${i}`, condition: [0.8, 1] as [number, number] },
+        service: { timeGameMinutes: 1 },
+      })),
+      ...Array.from({ length: 10 }, (_s, i) => ({
+        id: `slot_b_${i}`,
+        name: `Slot B${i}`,
+        accepts: [`${prefix}_gun_${36 + i}`],
+        initial: { item: `${prefix}_gun_${36 + i}`, condition: [0.8, 1] as [number, number] },
+        service: { timeGameMinutes: 1 },
+      })),
+      {
+        id: 'slot_last',
+        name: 'Slot Last',
+        accepts: [`${prefix}_gun_${lastModel}`],
+        initial: { item: `${prefix}_gun_${lastModel}`, condition: [0.8, 1] as [number, number] },
+        service: { timeGameMinutes: 1 },
+      },
+    ],
+  });
+  const furniture = combos.map((combo, idx) => ({
+    id: `${prefix}_furn_${idx}`,
+    name: `Dense Furn ${idx}`,
+    size: [1, 1, 1] as [number, number, number],
+    color: '#808080',
+    massKg: 5,
+    breach: fixtureBreach(),
+    material: FIXTURE_MATERIAL,
+    takeApart: { parts: `${prefix}_bp_${idx % 2}` },
+    ruin: {
+      debris: combo.map((m) => ({ item: `${prefix}_gun_${m}`, count: 1 })),
+    },
+  }));
+  const support = {
+    source: `${prefix}-support.json`,
+    data: {
+      sounds: guns.sounds,
+      models: guns.models,
+      items: [
+        {
+          id: `${prefix}_raw`,
+          name: 'R24 F3 Dense Raw',
+          category: 'material' as const,
+          weight: 1,
+          size: [1, 1] as [number, number],
+          workInProgress: false,
+        },
+        ...guns.attachItems,
+        ...guns.gunItems,
+      ],
+      partBlueprints: [makeDenseBp(`${prefix}_bp_0`, 34), makeDenseBp(`${prefix}_bp_1`, 35)],
+      furniture,
+    },
+  };
+  const makePlacerSource = (label: string, parity: number, extraCount: number) => ({
+    source: `${prefix}-placers-${label}.json`,
+    data: {
+      recipes: [
+        ...furniture
+          .filter((_f, idx) => idx % 2 === parity)
+          .map((f) => ({
+            id: `${f.id}_place`,
+            category: 'materials',
+            tags: [],
+            searchTerms: [],
+            result: { entity: f.id, count: 1 as const },
+            placementReviewOrder: 'spot-first' as const,
+            timeGameMinutes: 1,
+            skills: { crafting: 0 },
+            qualities: {},
+            components: [[{ item: `${prefix}_raw`, count: 1 }]],
+          })),
+        ...Array.from({ length: extraCount }, (_r, i) => ({
+          id: `${prefix}_${label}_pad_${i}`,
+          category: 'materials',
+          tags: [],
+          searchTerms: [],
+          result: { item: `${prefix}_gun_0`, count: 1 },
+          timeGameMinutes: 1,
+          skills: { crafting: 0 },
+          qualities: {},
+          components: [[{ item: `${prefix}_raw`, count: 1 }]],
+        })),
+      ],
+    },
+  });
+  const sourceA = makePlacerSource('a', 0, 0);
+  const sourceB = makePlacerSource('b', 1, 1);
+
+  const OriginalUint32Array = globalThis.Uint32Array;
+  let uint32AllocCount = 0;
+  globalThis.Uint32Array = new Proxy(OriginalUint32Array, {
+    construct(target, args, newTarget) {
+      uint32AllocCount += 1;
+      return Reflect.construct(target, args, newTarget) as Uint32Array;
+    },
+  });
+  try {
+    return {
+      built: buildRegistry([baseSupportSource, support, sourceA, sourceB]),
+      uint32AllocCount,
+    };
+  } finally {
+    globalThis.Uint32Array = OriginalUint32Array;
+  }
+}
+
+function measureSparsePrimaryBitsetAllocation(spec: {
+  readonly baseSupportSource: Parameters<typeof buildRegistry>[0][number];
+  readonly guns: {
+    readonly sounds: readonly unknown[];
+    readonly models: readonly unknown[];
+    readonly attachItems: readonly unknown[];
+    readonly gunItems: readonly unknown[];
+    readonly baseAttachAtomModel: { readonly collision?: unknown };
+    readonly baseGunAtomModel: object;
+    readonly baseGunModel: {
+      readonly gun?: { readonly attachments?: readonly { readonly node: unknown }[] | undefined } | undefined;
+    };
+    readonly firearmDonor: { readonly size: readonly [number, number]; readonly firearm?: unknown };
+  };
+  readonly size: number;
+  readonly copiesPerBlueprint: number;
+}) {
+  const { baseSupportSource, guns, size, copiesPerBlueprint } = spec;
+  const prefix = `fixture_r24_f3_${copiesPerBlueprint}_${size}`;
+  const bpGuns = buildOneAttGunArrays(prefix, size, guns);
+  const furnCount = size * copiesPerBlueprint;
+  const support = {
+    source: `${prefix}-support.json`,
+    data: {
+      sounds: guns.sounds,
+      models: [...guns.models, ...bpGuns.models],
+      items: [
+        {
+          id: `${prefix}_raw`,
+          name: 'R24 F3 Raw',
+          category: 'material' as const,
+          weight: 1,
+          size: [1, 1] as [number, number],
+          workInProgress: false,
+        },
+        ...guns.attachItems,
+        ...guns.gunItems,
+        ...bpGuns.items,
+      ],
+      partBlueprints: Array.from({ length: size }, (_b, i) => ({
+        id: `${prefix}_bp_${i}`,
+        slots: [
+          {
+            id: 'slot_a',
+            name: 'Slot A',
+            accepts: [`${prefix}_gun_${i}`],
+            initial: { item: `${prefix}_gun_${i}`, condition: [0.8, 1] as [number, number] },
+            service: { timeGameMinutes: 1 },
+          },
+          {
+            id: 'slot_b',
+            name: 'Slot B',
+            accepts: [`${prefix}_gun_${(i + 1) % size}`],
+            initial: { item: `${prefix}_gun_${(i + 1) % size}`, condition: [0.8, 1] as [number, number] },
+            service: { timeGameMinutes: 1 },
+          },
+        ],
+      })),
+      furniture: Array.from({ length: furnCount }, (_f, idx) => {
+        const bpIdx = idx % size;
+        return {
+          id: `${prefix}_furn_${idx}`,
+          name: `R24 F3 Furn ${idx}`,
+          size: [1, 1, 1] as [number, number, number],
+          color: '#808080',
+          massKg: 5,
+          breach: fixtureBreach(),
+          material: FIXTURE_MATERIAL,
+          takeApart: { parts: `${prefix}_bp_${bpIdx}` },
+          ruin: { debris: [{ item: `${prefix}_gun_${(bpIdx + 2) % size}`, count: 1 }] },
+        };
+      }),
+    },
+  };
+  const placers = {
+    source: `${prefix}-placers.json`,
+    data: {
+      recipes: Array.from({ length: furnCount }, (_r, idx) => ({
+        id: `${prefix}_place_${idx}`,
+        category: 'materials',
+        tags: [],
+        searchTerms: [],
+        result: { entity: `${prefix}_furn_${idx}`, count: 1 as const },
+        placementReviewOrder: 'spot-first' as const,
+        timeGameMinutes: 1,
+        skills: { crafting: 0 },
+        qualities: {},
+        components: [[{ item: `${prefix}_raw`, count: 1 }]],
+      })),
+    },
+  };
+  const heavyGunId = (guns.gunItems[0] as { readonly id: string }).id;
+  const pushOver = {
+    source: `${prefix}-push.json`,
+    data: {
+      recipes: Array.from({ length: 2200 }, (_r, i) => ({
+        id: `${prefix}_push_${i}`,
+        category: 'materials',
+        tags: [],
+        searchTerms: [],
+        result: { item: heavyGunId, count: 1 },
+        timeGameMinutes: 1,
+        skills: { crafting: 0 },
+        qualities: {},
+        components: [[{ item: `${prefix}_raw`, count: 1 }]],
+      })),
+    },
+  };
+
+  const OriginalUint32Array = globalThis.Uint32Array;
+  const OriginalInt32Array = globalThis.Int32Array;
+  let uint32AllocCount = 0;
+  let uint32AllocWords = 0;
+  let maxPartitionStampLen = 0;
+  globalThis.Uint32Array = new Proxy(OriginalUint32Array, {
+    construct(target, args, newTarget) {
+      const instance = Reflect.construct(target, args, newTarget) as Uint32Array;
+      uint32AllocCount += 1;
+      uint32AllocWords += instance.length;
+      return instance;
+    },
+  });
+  globalThis.Int32Array = new Proxy(OriginalInt32Array, {
+    construct(target, args, newTarget) {
+      const instance = Reflect.construct(target, args, newTarget) as Int32Array;
+      if (instance.length > maxPartitionStampLen) {
+        maxPartitionStampLen = instance.length;
+      }
+      return instance;
+    },
+  });
+  try {
+    return {
+      built: buildRegistry([baseSupportSource, support, placers, pushOver]),
+      size,
+      uint32AllocCount,
+      uint32AllocWords,
+      maxPartitionStampLen,
+    };
+  } finally {
+    globalThis.Uint32Array = OriginalUint32Array;
+    globalThis.Int32Array = OriginalInt32Array;
+  }
+}
 
 function measureHeavyDebrisSharedBlueprint(spec: {
   readonly baseSupportSource: Parameters<typeof buildRegistry>[0][number];
@@ -14445,23 +15041,18 @@ function measureHeavyDebrisSharedBlueprint(spec: {
   };
   readonly size: number;
   readonly overlapWithBlueprint: boolean;
+  readonly windowShardMode?: 'none' | 'subset' | 'novel' | undefined;
 }) {
-  const { baseSupportSource, debrisGuns, size, overlapWithBlueprint } = spec;
-  const templateNode = debrisGuns.baseGunModel.gun!.attachments![0]!.node;
-  const bpSlots = Array.from({ length: size }, (_s, i) => ({
-    id: `fixture_r23_f2_bpslot_${i}`,
-    mount: 'muzzle' as const,
-    position: [0, 0, 0.3] as [number, number, number],
-    direction: [0, 0, 1] as [number, number, number],
-    up: [0, 1, 0] as [number, number, number],
-  }));
-  const bpMetas = Array.from({ length: size }, (_a, i) => ({
-    id: `fixture_r23_f2_bpatt_${i}`,
-    kind: 'muzzle-device' as const,
-    mount: 'muzzle' as const,
-    mountFrame: { normal: [0, 0, 1] as [number, number, number], up: [0, 1, 0] as [number, number, number] },
-    properties: {},
-  }));
+  const { baseSupportSource, debrisGuns, size, overlapWithBlueprint, windowShardMode = 'none' } = spec;
+  const soundId = (debrisGuns.sounds[0] as { readonly id: string }).id;
+  const bpGuns = buildOneAttGunArrays('fixture_r23_f2_bp', size, debrisGuns, {
+    sharp: windowShardMode === 'subset',
+    shortTag: 'B',
+  });
+  const novelShards =
+    windowShardMode === 'novel'
+      ? buildOneAttGunArrays('fixture_r23_f2_shard', size, debrisGuns, { sharp: true, shortTag: 'S' })
+      : undefined;
   const debrisRows = [
     ...Array.from({ length: 4 }, (_d, d) => ({ item: `fixture_r23_f2_deb_gun_${d}`, count: 1 })),
     ...(overlapWithBlueprint ? [{ item: 'fixture_r23_f2_bp_gun_0', count: 1 }] : []),
@@ -14470,26 +15061,7 @@ function measureHeavyDebrisSharedBlueprint(spec: {
     source: 'fixture-r23-f2-support.json',
     data: {
       sounds: debrisGuns.sounds,
-      models: [
-        ...debrisGuns.models,
-        ...bpMetas.map((meta, i) => ({
-          ...debrisGuns.baseAttachAtomModel,
-          id: `fixture_r23_f2_bp_att_model_${i}`,
-          gun: { attachment: meta },
-        })),
-        ...bpSlots.map((slot, i) => ({
-          ...debrisGuns.baseGunAtomModel,
-          id: `fixture_r23_f2_bp_model_${i}`,
-          collision: debrisGuns.baseAttachAtomModel.collision,
-          gun: {
-            ...debrisGuns.baseGunModel.gun!,
-            attachmentSlots: [slot],
-            attachments: [{ ...bpMetas[i]!, node: templateNode, mountedAt: slot.id }],
-            compatibility: undefined,
-            compatibilityPairs: undefined,
-          },
-        })),
-      ],
+      models: [...debrisGuns.models, ...bpGuns.models, ...(novelShards?.models ?? [])],
       items: [
         {
           id: 'fixture_r23_f2_raw',
@@ -14501,25 +15073,8 @@ function measureHeavyDebrisSharedBlueprint(spec: {
         },
         ...debrisGuns.attachItems,
         ...debrisGuns.gunItems,
-        ...bpMetas.map((_m, i) => ({
-          id: `fixture_r23_f2_bp_att_item_${i}`,
-          name: `BA${i}`,
-          category: 'misc' as const,
-          weight: 10,
-          size: [1, 1] as [number, number],
-          workInProgress: false,
-          model: `fixture_r23_f2_bp_att_model_${i}`,
-        })),
-        ...bpSlots.map((_s, i) => ({
-          id: `fixture_r23_f2_bp_gun_${i}`,
-          name: `BG${i}`,
-          category: 'weapon' as const,
-          weight: 1000,
-          size: debrisGuns.firearmDonor.size,
-          firearm: debrisGuns.firearmDonor.firearm,
-          workInProgress: false,
-          model: `fixture_r23_f2_bp_model_${i}`,
-        })),
+        ...bpGuns.items,
+        ...(novelShards?.items ?? []),
       ],
       partBlueprints: [
         {
@@ -14536,13 +15091,21 @@ function measureHeavyDebrisSharedBlueprint(spec: {
       furniture: Array.from({ length: size }, (_f, i) => ({
         id: `fixture_r23_f2_furn_${i}`,
         name: `R23 F2 Furn ${i}`,
-        size: [1, 1, 1] as [number, number, number],
+        size: (windowShardMode === 'none' ? [1, 1, 1] : [2, 2, 1]) as [number, number, number],
         color: '#808080',
         massKg: 5,
         breach: fixtureBreach(),
         material: FIXTURE_MATERIAL,
         takeApart: { parts: 'fixture_r23_f2_bp' },
         ruin: { debris: debrisRows },
+        ...(windowShardMode === 'none'
+          ? {}
+          : {
+              window: buildWindowSpec(
+                windowShardMode === 'subset' ? `fixture_r23_f2_bp_gun_${i}` : `fixture_r23_f2_shard_gun_${i}`,
+                soundId,
+              ),
+            }),
       })),
     },
   };
@@ -14583,15 +15146,15 @@ function measureHeavyDebrisSharedBlueprint(spec: {
 
   const originalSet = Map.prototype.set;
   let bpCompMapSets = 0;
+  let deltaCacheSets = 0;
   Map.prototype.set = function (key, value) {
-    if (
-      typeof key === 'string' &&
-      key.startsWith('m:fixture_r23_f2_bp_model_') &&
-      typeof value === 'object' &&
-      value !== null &&
-      'kind' in value
-    ) {
-      bpCompMapSets += 1;
+    if (typeof key === 'string' && typeof value === 'object' && value !== null) {
+      if (key.startsWith('m:fixture_r23_f2_bp_model_') && 'kind' in value) {
+        bpCompMapSets += 1;
+      }
+      if ('extraCompSigKey' in value) {
+        deltaCacheSets += 1;
+      }
     }
     return originalSet.call(this, key, value);
   };
@@ -14599,6 +15162,7 @@ function measureHeavyDebrisSharedBlueprint(spec: {
     return {
       built: buildRegistry([baseSupportSource, support, placers, pushOver]),
       bpCompMapSets,
+      deltaCacheSets,
     };
   } finally {
     Map.prototype.set = originalSet;

@@ -1075,6 +1075,9 @@ const ratAddScaledBounded = (
   factor: bigint,
   maxBits: number,
 ): Rational | undefined => {
+  if (bitLength(factor) > maxBits) {
+    return undefined;
+  }
   if (right.num === 0n || factor === 0n) {
     return left;
   }
@@ -1086,11 +1089,11 @@ const ratAddScaledBounded = (
 };
 
 const ratDivIntBounded = (value: Rational, divisor: bigint, maxBits: number): Rational | undefined => {
-  if (value.num === 0n) {
-    return { num: 0n, den: 1n };
-  }
   if (bitLength(divisor) > maxBits) {
     return undefined;
+  }
+  if (value.num === 0n) {
+    return { num: 0n, den: 1n };
   }
   const g = gcd(value.num, divisor);
   const num = value.num / g;
@@ -1369,15 +1372,46 @@ const reduceSparseRow = (
   return { rhs: nextRhs, overflow: false };
 };
 
+const opFitsBigIntBits = (op: IndexedOp, maxBits: number): boolean => {
+  if (bitLength(op.realSum) > maxBits) {
+    return false;
+  }
+  for (const [, count] of op.neg) {
+    if (bitLength(count) > maxBits) {
+      return false;
+    }
+  }
+  for (const [, count] of op.pos) {
+    if (bitLength(count) > maxBits) {
+      return false;
+    }
+  }
+  return true;
+};
+
+const checkComponentTableauLimits = (
+  component: IndexedComponent,
+  constraints: number,
+  limits: MaterialCycleLimits,
+): boolean => {
+  let initialNonZeros = constraints;
+  for (const op of component.ops) {
+    if (!opFitsBigIntBits(op, limits.maxBigIntBits)) {
+      return false;
+    }
+    initialNonZeros += op.neg.length + op.pos.length + 1;
+    if (initialNonZeros > limits.maxNonZeros) {
+      return false;
+    }
+  }
+  return true;
+};
+
 const buildSparseTableau = (component: IndexedComponent, limits: MaterialCycleLimits): SparseTableau | undefined => {
   const opCount = component.ops.length;
   const constraints = component.stockCount + 1;
-  let initialNonZeros = constraints;
-  for (const op of component.ops) {
-    initialNonZeros += op.neg.length + op.pos.length + 1;
-    if (initialNonZeros > limits.maxNonZeros) {
-      return undefined;
-    }
+  if (!checkComponentTableauLimits(component, constraints, limits)) {
+    return undefined;
   }
   const columns = opCount + constraints;
   const rows = Array.from({ length: constraints }, () => new Map<number, bigint>());
