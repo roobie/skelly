@@ -17,7 +17,8 @@ See `military-complex-look.jsonnet` and `packages/deadvox/docs/url-mods.md`, "St
 Judge these by eye:
 - whether the complex reads as one army camp behind its fence: the living half by the gate and the motor pool and
   depot at the back;
-- whether the tarmac reads as the camp's own roads, square and aprons, and drives like the road outside;
+- whether the tarmac reads as the camp's own roads, square and aprons, drives as paved ground should, and meets
+  the dirt track outside the gate cleanly;
 - whether the gate's sight line across the parade square sells the armoury's inner fence as the prize worth crossing
   open ground for;
 - whether the motor pool's parked vehicles give cover;
