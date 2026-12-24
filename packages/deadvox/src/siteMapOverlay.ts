@@ -379,7 +379,13 @@ export const drawAnchors = (ctx: CanvasRenderingContext2D, anchors: readonly Map
 };
 
 /** The roaming groups at their starts, with the member range they draw from. */
-export const drawRoaming = (ctx: CanvasRenderingContext2D, model: SiteMapModel, view: OverlayView) => {
+export const drawRoaming = (
+  ctx: CanvasRenderingContext2D,
+  model: Pick<SiteMapModel, 'layout' | 'bounds'>,
+  view: OverlayView,
+) => {
+  // The map is clipped to its own bounds, which end before the canvas does when the whole site is in view.
+  const rightEdge = Math.min(ctx.canvas.clientWidth, view.point(model.bounds.maxX, model.bounds.minZ)[0]);
   for (const { id, position, members } of model.layout?.hordes ?? []) {
     const [px, py] = view.point(position[0], position[2]);
     ctx.beginPath();
@@ -397,7 +403,7 @@ export const drawRoaming = (ctx: CanvasRenderingContext2D, model: SiteMapModel, 
     ctx.font = labelFont;
     const { width } = ctx.measureText(text);
     // A label that would run off the map goes left of its dot, or the member count at its end is lost.
-    const x = px + 12 + width > ctx.canvas.clientWidth ? px - 12 - width : px + 12;
+    const x = px + 12 + width > rightEdge ? px - 12 - width : px + 12;
     smallLabel(ctx, text, [x, py + 6], ROAMING_COLOUR);
   }
 };

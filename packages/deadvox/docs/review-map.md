@@ -60,15 +60,15 @@ without a code change. See `src/siteMapInspect.ts`, `valueClasses`, and
 
 The sidebar's destination list, the hover card and the pinned panel are how a review walks
 a seed. The card, the pin, the item search and requirement checks, and the whole-site
-report read every footprint but a composed site's road transitions and compound fences,
-because a stocked thing anyone can loot must be findable. The sidebar list also leaves
-out a city's street props and wall pieces: they are passed on the way to somewhere, and
-would bury the places to go. Entries are grouped by what placed them and, within a
-composed site's fill, by value class under the legend's swatch and order, with distance
-and compass point from the player's start. An authored layout nothing composed goes by
-the index in the site. Where footprints overlap, the card is of the one drawn on top.
-Bearings follow the game's compass, north at −z, so a card reads the same as the
-player's heading. See `src/siteMapInspect.ts`, `destinations`, `listedDestinations`,
+report read every footprint but a composed site's road transitions and what a compound
+places that is no building, because a stocked thing anyone can loot must be findable. The
+sidebar list also leaves out a city's street props and wall pieces: they are passed on the
+way to somewhere, and would bury the places to go. Entries are grouped by what placed them
+and, within a composed site's fill, by value class under the legend's swatch and order,
+with distance and compass point from the player's start. An authored layout nothing
+composed goes by the index in the site. Where footprints overlap, the card is of the one
+drawn on top. Bearings follow the game's compass, north at −z, so a card reads the same as
+the player's heading. See `src/siteMapInspect.ts`, `destinations`, `listedDestinations`,
 `destinationAt` and `bearingBetween`.
 
 A compound's perimeter is drawn, not listed: its outline dashed, its fence pieces in the outline's

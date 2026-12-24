@@ -1,4 +1,4 @@
-import type { CityPlan } from '@skelly/engine/internal/core/cityPlan.ts';
+import { type CityPlan, scenarioPlanIssues } from '@skelly/engine/internal/core/cityPlan.ts';
 import { ownerColumn } from '@skelly/engine/internal/core/columnIndex.ts';
 import { ScenarioCitySite } from '@skelly/engine/internal/core/scenarioCity.ts';
 import { TEMPLATE_BLOCK_SIZE } from '@skelly/engine/internal/core/settlementSpawns.ts';
@@ -52,8 +52,20 @@ const fullCity = () => {
     },
     layers: [['='], ['E'], ['Z']],
   };
+  // A crate with loot in it, so there is something on a street prop to search for.
+  const prop = {
+    id: 'fixture_stocked_prop',
+    lootContext,
+    size: [3, 3, 4] as Vec3,
+    palette: { '=': 'fixture_solid', C: { furniture: 'fixture_crate', loot: 'fixture_loot' } },
+    layers: [
+      ['===', '===', '===', '==='],
+      ['===', '=C=', '===', '==='],
+      ['===', '===', '===', '==='],
+    ],
+  };
   const templates = new Map(base.templates);
-  for (const template of [host, event, dressing('fixture_lining'), dressing('fixture_gate')]) {
+  for (const template of [host, event, prop, dressing('fixture_lining'), dressing('fixture_gate')]) {
     templates.set(template.id, template);
   }
   // One styled assembly as the whole city pool, so the planner itself draws a style in a lot, a row and the ring.
@@ -145,8 +157,7 @@ const fullCity = () => {
       gate: { assembly: 'fixture_gate' },
     },
     ring: { pool: 'fixture_pool', setback: 6 },
-    // A street prop with a stocked crate, so there is something on it to search for.
-    streetProps: ['fixture_house'],
+    streetProps: [prop.id],
   };
   const site = new ScenarioCitySite({
     seed: 73,
@@ -215,6 +226,12 @@ const middle = ({ x0, z0, x1, z1 }: { x0: number; z0: number; x1: number; z1: nu
 ];
 
 describe('what placed a city building', () => {
+  it('is read from a city the game accepts', () => {
+    const { registry, profile } = fullCity();
+
+    expect(scenarioPlanIssues(registry, profile)).toEqual([]);
+  });
+
   it('records, for every placement, the step of the planner that placed it', () => {
     const { site } = fullCity();
     const { origins, placements } = site.plan;
