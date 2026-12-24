@@ -1889,6 +1889,9 @@ const checkFurnitureTurret = (registry: Registry, furniture: FurnitureDef, repor
   if (!registry.sounds.has(turret.beam.sound)) {
     report('furniture', furniture.id, '.turret.beam.sound', `no sound event "${turret.beam.sound}"`);
   }
+  if (turret.pivot.some((value, axis) => value > furniture.size[axis]!)) {
+    report('furniture', furniture.id, '.turret.pivot', 'must stay within the furniture size');
+  }
   if (turretSeesNothing(furniture)) {
     report('furniture', furniture.id, '.turret.pivot', 'the piece blocks its own view from there');
   }

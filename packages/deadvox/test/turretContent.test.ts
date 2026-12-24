@@ -19,7 +19,12 @@ const unfit = [
   },
   { title: 'an unknown damage kind', piece: beam({ kind: 'no_kind' }), refusal: 'no damage kind "no_kind"' },
   { title: 'an unknown sound', piece: beam({ sound: 'no_sound' }), refusal: 'no sound event "no_sound"' },
-  { title: 'a head inside its own post', piece: spec({ pivot: [0.5, 1.5, 0.5] }), refusal: OWN_VIEW },
+  {
+    title: 'a head outside the piece',
+    piece: spec({ pivot: [0.5, 4, 0.5] }),
+    refusal: 'must stay within the furniture size',
+  },
+  { title: 'a head inside its own post',piece: spec({ pivot: [0.5, 1.5, 0.5] }), refusal: OWN_VIEW },
   {
     title: 'a head inside a whole-box piece',
     piece: turretPiece({ shape: undefined, solidFill: undefined }),
@@ -46,7 +51,6 @@ describe('turret content', () => {
   });
 
   it.each([
-    ['a head outside the piece', spec({ pivot: [0.5, 4, 0.5] })],
     ['no range', spec({ rangeMetres: 0 })],
     ['a wedge past a circle', spec({ wedge: { ...turretSpec.wedge, widthDegrees: 400 } })],
     ['a head that cannot turn', spec({ turnDegreesPerSimSecond: 0 })],

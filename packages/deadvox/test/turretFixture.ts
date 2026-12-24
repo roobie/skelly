@@ -1,5 +1,8 @@
 // A turret as content: its consumer device and a one-cell piece that stands on a narrow post, the head above it.
 
+import type { Registry } from '@skelly/engine/content';
+import { overlayContent } from './baseRegistry.ts';
+
 export const TURRET = 'fixture_turret';
 export const TURRET_SOUND = 'siren_wail';
 
@@ -31,3 +34,15 @@ export const turretPiece = (extra: object = {}) => ({
   turret: turretSpec,
   ...extra,
 });
+
+/** `base` with the turret and its device laid over it; `base` is left as it was. */
+export const withTurret = (base: Registry): Registry =>
+  overlayContent(
+    {
+      ...base,
+      furniture: new Map(base.furniture),
+      powerDevices: new Map(base.powerDevices),
+      contentOrigins: new Map(base.contentOrigins),
+    },
+    [{ source: 'turret-fixture', data: { powerDevices: [turretDevice], furniture: [turretPiece()] } }],
+  );

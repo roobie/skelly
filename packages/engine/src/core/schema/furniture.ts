@@ -574,10 +574,6 @@ export const FurnitureSchema = pipe(
     (issue) => `socket boxes of "${(issue.input as { id: string }).id}" must stay within furniture size`,
   ),
   check(
-    ({ size, turret }) => !turret || turret.pivot.every((value, axis) => value <= size[axis]!),
-    (issue) => `turret pivot of "${(issue.input as { id: string }).id}" must stay within furniture size`,
-  ),
-  check(
     ({ size, power }) => !power?.filler || boxesWithin([power.filler], size),
     (issue) => `filler box of "${(issue.input as { id: string }).id}" must stay within furniture size`,
   ),
