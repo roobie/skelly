@@ -23,8 +23,6 @@ local cap(tank='fuel_tank') = { filler: tank };
 local through = vehicles.through;
 // The seats of a two-row car, each by the door beside it. A bench across the car takes the near door.
 local seatedBy(fitted, opening, owner='shell') = fitted + { wayIn: through(owner, opening) };
-// The two front seats a `pair` makes, near then far, each by the front door on its side.
-local seatedByFrontDoors(seats) = [seatedBy(seats[0], 'front_door_near'), seatedBy(seats[1], 'front_door_far')];
 local service(mount, timeGameMinutes, qualities={}) = {
   mount: mount,
   timeGameMinutes: timeGameMinutes,
@@ -111,8 +109,7 @@ local gearboxTruck = gearbox('gearbox_truck', 'Truck gearbox', [4, 3], { ratios:
 local gearboxTransaxle = gearbox('gearbox_transaxle', 'Transaxle gearbox', [4, 3], { ratios: [3.6, 2.1, 1.4, 1.0, 0.8], reverseRatio: 3.3 } + byHand);
 local gearboxHeavy = gearbox('gearbox_heavy', 'Heavy gearbox', [6, 4], { ratios: [6.5, 3.8, 2.4, 1.55, 1.0, 0.75], reverseRatio: 6.0 } + byHandHeavy);
 local linked = vehicles.linked;
-// A car's drive: the engine feeds the gearbox, which feeds either the front struts or, by a prop shaft, the rear axle.
-local frontDriven = { gearbox: 'engine', front_strut_near: 'gearbox', front_strut_far: 'gearbox' };
+// A rear-driven build's drive: the engine feeds the gearbox, which feeds the rear axle by a prop shaft.
 local rearDriven = { gearbox: 'engine', prop_shaft: 'gearbox', rear_axle: 'prop_shaft' };
 // A blueprint's or release's liquids are no fittings: a part is solid kit a player can take out, and the fuel is the
 // tank's vessel contents.
@@ -208,147 +205,6 @@ local boxVan = [
   fitting('box_roof', 'box_van_roof', origin, ['box_front', 'box_side_near', 'box_side_far']),
   cargoSpace('box_cargo', [0, 1, -0.9], [20, 20, 42], 'box_floor'),
 ] + pair('box_side', 'box_van_side', origin, on(['box_floor']));
-// Shared near-side models need reflecting at far-side sites, so suspension arms point inboard and panels
-// cover both sides rather than overlapping on the near side.
-local reflectFar(fittings) = [
-  fitting + (if std.endsWith(fitting.id, '_far') then { mirror: true } else {})
-  for fitting in fittings
-];
-// The saloon family and the muscle car come from skelly-assets placements (`vehicles/<car>.placements.json` in the
-// built release): the panels sit where they are pressed, the shared parts at their own frames. The near and far
-// sides are separate authored sites there, so they stay plain fittings rather than a `pair`.
-local policeCar = [
-  fitting('shell', 'police_car_shell', origin, openings=doors(['front_door_near', 'front_door_far', 'rear_door_near', 'rear_door_far']), fillers=cap()),
-  fitting('windscreen', 'saloon_windscreen', origin, ['shell']),
-  fitting('bonnet', 'saloon_bonnet', origin, ['shell']) + { finish: 'paint-police-blue' },
-  fitting('front_bumper', 'police_car_front_bumper', origin, ['shell']),
-  fitting('rear_bumper', 'police_car_rear_bumper', origin, ['shell']),
-  fitting('dashboard', 'saloon_dashboard', origin, ['shell']),
-  fitting('engine', 'engine_i4_petrol', [0, 0.28, 1.38], ['shell']),
-  fitting('gearbox', 'gearbox_transaxle_automatic', [0.36, 0.3, 1.38], ['engine']),
-  fitting('radiator', 'radiator_car', [0, 0.32, 2.05], ['shell']),
-  fitting('fuel_tank', 'fuel_tank_car', [0, 0.17, -0.7], ['shell']),
-  fitting('exhaust', 'exhaust_car', [-0.42, 0.2, -1.89], ['shell']),
-  fitting('rear_axle', 'twist_beam', [0, 0, -1.35], ['shell']),
-  fitting('steering_wheel', 'steering_wheel', [0.37, 0.76, 0.42], ['dashboard']),
-  fitting('gear_lever', 'gear_lever', [0, 0.55, 0.42], ['dashboard']),
-  seatedBy(fitting('rear_bench', 'bench_seat_3', [0, 0.3, -0.55], ['shell']), 'rear_door_near'),
-  fitting('light_bar', 'police_car_light_bar', origin, ['shell']),
-  fitting('push_bar', 'police_car_push_bar', origin, ['shell']),
-  fitting('front_wing_near', 'saloon_front_wing', origin, ['shell']) + { finish: 'paint-police-blue' },
-  fitting('front_wing_far', 'saloon_front_wing', origin, ['shell']) + { finish: 'paint-police-blue' },
-  fitting('front_door_near', 'saloon_front_door', origin, ['shell']) + { finish: 'paint-white' },
-  fitting('front_door_far', 'saloon_front_door', origin, ['shell']) + { finish: 'paint-white' },
-  fitting('rear_door_near', 'saloon_rear_door', origin, ['shell']) + { finish: 'paint-white' },
-  fitting('rear_door_far', 'saloon_rear_door', origin, ['shell']) + { finish: 'paint-white' },
-  fitting('tail_lamp_near', 'saloon_tail_lamp', origin, ['shell']),
-  fitting('tail_lamp_far', 'saloon_tail_lamp', origin, ['shell']),
-  fitting('beacon_near', 'beacon_blue', [-0.34, 1.52, -0.4], ['shell']),
-  fitting('beacon_far', 'beacon_blue', [0.34, 1.52, -0.4], ['shell']),
-  fitting('front_strut_near', 'front_strut', [-0.745, 0.28, 1.4], ['shell']),
-  fitting('front_strut_far', 'front_strut', [0.745, 0.28, 1.4], ['shell']),
-] + rolling([
-  fitting('front_wheel_near', 'wheel_205_55r16', [-0.795, 0.316, 1.4], ['front_strut_near']),
-  fitting('front_wheel_far', 'wheel_205_55r16', [0.795, 0.316, 1.4], ['front_strut_far']),
-  fitting('rear_wheel_near', 'wheel_205_55r16', [-0.795, 0.316, -1.35], ['rear_axle']),
-  fitting('rear_wheel_far', 'wheel_205_55r16', [0.795, 0.316, -1.35], ['rear_axle']),
-]) + [
-  seatedBy(fitting('front_seat_near', 'front_seat', [-0.37, 0.3, 0.05], ['shell']), 'front_door_near'),
-  seatedBy(fitting('front_seat_far', 'front_seat', [0.37, 0.3, 0.05], ['shell']), 'front_door_far'),
-  fitting('door_mirror_near', 'door_mirror', [-0.87, 0.96, 0.78], ['shell']),
-  fitting('door_mirror_far', 'door_mirror', [0.87, 0.96, 0.78], ['shell']),
-  fitting('headlamp_near', 'car_headlamp', [-0.62, 0.66, 2.28], ['shell']),
-  fitting('headlamp_far', 'car_headlamp', [0.62, 0.66, 2.28], ['shell']),
-  fitting('battery_tray', 'battery_tray', [0.44, 0.5, 1.17], ['shell']),
-  fitting('battery', 'car_battery', [0.44, 0.53, 1.17], ['battery_tray']),
-];
-local taxi = [
-  fitting('shell', 'saloon_shell', origin, openings=doors(['front_door_near', 'front_door_far', 'rear_door_near', 'rear_door_far']), fillers=cap()) + { finish: 'paint-signal-yellow' },
-  fitting('windscreen', 'saloon_windscreen', origin, ['shell']),
-  fitting('bonnet', 'saloon_bonnet', origin, ['shell']) + { finish: 'paint-signal-yellow' },
-  fitting('front_bumper', 'taxi_front_bumper', origin, ['shell']),
-  fitting('rear_bumper', 'taxi_rear_bumper', origin, ['shell']),
-  fitting('dashboard', 'saloon_dashboard', origin, ['shell']),
-  fitting('engine', 'engine_i4_petrol', [0, 0.28, 1.38], ['shell']),
-  fitting('gearbox', 'gearbox_transaxle_automatic', [0.36, 0.3, 1.38], ['engine']),
-  fitting('radiator', 'radiator_car', [0, 0.32, 2.05], ['shell']),
-  fitting('fuel_tank', 'fuel_tank_car', [0, 0.17, -0.7], ['shell']),
-  fitting('exhaust', 'exhaust_car', [-0.42, 0.2, -1.89], ['shell']),
-  fitting('rear_axle', 'twist_beam', [0, 0, -1.35], ['shell']),
-  fitting('steering_wheel', 'steering_wheel', [0.37, 0.76, 0.42], ['dashboard']),
-  fitting('gear_lever', 'gear_lever', [0, 0.55, 0.42], ['dashboard']),
-  seatedBy(fitting('rear_bench', 'bench_seat_3', [0, 0.3, -0.55], ['shell']), 'rear_door_near'),
-  fitting('roof_sign', 'taxi_roof_sign', origin, ['shell']),
-  fitting('front_wing_near', 'saloon_front_wing', origin, ['shell']) + { finish: 'paint-signal-yellow' },
-  fitting('front_wing_far', 'saloon_front_wing', origin, ['shell']) + { finish: 'paint-signal-yellow' },
-  fitting('front_door_near', 'saloon_front_door', origin, ['shell']) + { finish: 'paint-signal-yellow' },
-  fitting('front_door_far', 'saloon_front_door', origin, ['shell']) + { finish: 'paint-signal-yellow' },
-  fitting('rear_door_near', 'saloon_rear_door', origin, ['shell']) + { finish: 'paint-signal-yellow' },
-  fitting('rear_door_far', 'saloon_rear_door', origin, ['shell']) + { finish: 'paint-signal-yellow' },
-  fitting('front_door_band_near', 'taxi_front_door_band', origin, ['front_door_near']),
-  fitting('front_door_band_far', 'taxi_front_door_band', origin, ['front_door_far']),
-  fitting('rear_door_band_near', 'taxi_rear_door_band', origin, ['rear_door_near']),
-  fitting('rear_door_band_far', 'taxi_rear_door_band', origin, ['rear_door_far']),
-  fitting('tail_lamp_near', 'saloon_tail_lamp', origin, ['shell']),
-  fitting('tail_lamp_far', 'saloon_tail_lamp', origin, ['shell']),
-  fitting('front_strut_near', 'front_strut', [-0.745, 0.28, 1.4], ['shell']),
-  fitting('front_strut_far', 'front_strut', [0.745, 0.28, 1.4], ['shell']),
-] + rolling([
-  fitting('front_wheel_near', 'wheel_205_55r16', [-0.795, 0.316, 1.4], ['front_strut_near']),
-  fitting('front_wheel_far', 'wheel_205_55r16', [0.795, 0.316, 1.4], ['front_strut_far']),
-  fitting('rear_wheel_near', 'wheel_205_55r16', [-0.795, 0.316, -1.35], ['rear_axle']),
-  fitting('rear_wheel_far', 'wheel_205_55r16', [0.795, 0.316, -1.35], ['rear_axle']),
-]) + [
-  seatedBy(fitting('front_seat_near', 'front_seat', [-0.37, 0.3, 0.05], ['shell']), 'front_door_near'),
-  seatedBy(fitting('front_seat_far', 'front_seat', [0.37, 0.3, 0.05], ['shell']), 'front_door_far'),
-  fitting('door_mirror_near', 'door_mirror', [-0.87, 0.96, 0.78], ['shell']),
-  fitting('door_mirror_far', 'door_mirror', [0.87, 0.96, 0.78], ['shell']),
-  fitting('headlamp_near', 'car_headlamp', [-0.62, 0.66, 2.28], ['shell']),
-  fitting('headlamp_far', 'car_headlamp', [0.62, 0.66, 2.28], ['shell']),
-  fitting('battery_tray', 'battery_tray', [0.44, 0.5, 1.17], ['shell']),
-  fitting('battery', 'car_battery', [0.44, 0.53, 1.17], ['battery_tray']),
-];
-local muscleCar = [
-  fitting('shell', 'muscle_car_shell', origin, openings=doors(['front_door_near', 'front_door_far']), fillers=cap()),
-  fitting('windscreen', 'muscle_car_windscreen', origin, ['shell']),
-  fitting('bonnet', 'muscle_car_bonnet', origin, ['shell']),
-  fitting('front_bumper', 'muscle_car_front_bumper', origin, ['shell']),
-  fitting('rear_bumper', 'muscle_car_rear_bumper', origin, ['shell']),
-  fitting('dashboard', 'muscle_car_dashboard', origin, ['shell']),
-  fitting('engine', 'engine_v8_petrol', [0, 0.22, 1.25], ['shell']),
-  fitting('gearbox', 'gearbox_inline', [0, 0.2, 0.55], ['engine']),
-  fitting('rear_axle', 'beam_axle_light', [0, -0.003, -1.2], ['shell']),
-  fitting('prop_shaft', 'prop_shaft_short', [0, 0.24, -0.38], ['gearbox', 'rear_axle']),
-  fitting('radiator', 'radiator_car', [0, 0.32, 2.1], ['shell']),
-  fitting('fuel_tank', 'fuel_tank_car', [0, 0.22, -1.7], ['shell']),
-  fitting('steering_wheel', 'steering_wheel', [0.37, 0.72, 0.15], ['dashboard']),
-  fitting('gear_lever', 'gear_lever', [0, 0.55, 0.15], ['dashboard']),
-  fitting('rear_bench', 'bench_seat_2', [0, 0.26, -0.6], ['shell']),
-  fitting('front_wing_near', 'muscle_car_front_wing', origin, ['shell']),
-  fitting('front_wing_far', 'muscle_car_front_wing', origin, ['shell']),
-  fitting('front_door_near', 'muscle_car_front_door', origin, ['shell']),
-  fitting('front_door_far', 'muscle_car_front_door', origin, ['shell']),
-  fitting('tail_lamp_near', 'muscle_car_tail_lamp', origin, ['shell']),
-  fitting('tail_lamp_far', 'muscle_car_tail_lamp', origin, ['shell']),
-  fitting('exhaust_near', 'exhaust_small', [-0.5, 0.2, -1.89], ['shell']),
-  fitting('exhaust_far', 'exhaust_small', [0.5, 0.2, -1.89], ['shell']),
-  fitting('front_strut_near', 'front_strut', [-0.76, 0.331, 1.55], ['shell']),
-  fitting('front_strut_far', 'front_strut', [0.76, 0.331, 1.55], ['shell']),
-] + rolling([
-  fitting('front_wheel_near', 'wheel_235_75r15', [-0.81, 0.367, 1.55], ['front_strut_near']),
-  fitting('front_wheel_far', 'wheel_235_75r15', [0.81, 0.367, 1.55], ['front_strut_far']),
-  fitting('rear_wheel_near', 'wheel_235_75r15', [-0.81, 0.367, -1.2], ['rear_axle']),
-  fitting('rear_wheel_far', 'wheel_235_75r15', [0.81, 0.367, -1.2], ['rear_axle']),
-]) + [
-  seatedBy(fitting('front_seat_near', 'front_seat', [-0.37, 0.26, -0.02], ['shell']), 'front_door_near'),
-  seatedBy(fitting('front_seat_far', 'front_seat', [0.37, 0.26, -0.02], ['shell']), 'front_door_far'),
-  fitting('door_mirror_near', 'door_mirror', [-0.9, 0.92, 0.51], ['shell']),
-  fitting('door_mirror_far', 'door_mirror', [0.9, 0.92, 0.51], ['shell']),
-  fitting('headlamp_near', 'car_headlamp', [-0.7, 0.68, 2.33], ['shell']),
-  fitting('headlamp_far', 'car_headlamp', [0.7, 0.68, 2.33], ['shell']),
-  fitting('battery_tray', 'battery_tray', [0.44, 0.5, 0.9], ['shell']),
-  fitting('battery', 'car_battery', [0.44, 0.53, 0.9], ['battery_tray']),
-];
 local tacticalSites = (import 'packages/skelly-assets/built/skelly.ground-vehicles/vehicles/light_tactical_vehicle.placements.json').sites;
 local tacticalSupports = {
   frame: [],
@@ -589,17 +445,79 @@ local saloonSupports = {
   battery_tray: ['shell'],
   battery: ['battery_tray'],
 };
-// A brake disc turns with its wheel; the caliper that grips it stays put.
-local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['front_wheel', 'rear_wheel', 'front_wheel_brake_disc', 'rear_wheel_brake_disc'], drives={
+// The police car and the taxi are the saloon's body with their own kit, which `supports` holds up. A brake disc turns
+// with its wheel; the caliper that grips it stays put.
+local saloonBody(sites, finish=null, supports={}, parts={}) =
+  releasedFittings(sites, saloonSupports + supports, finish, ['front_wheel', 'rear_wheel', 'front_wheel_brake_disc', 'rear_wheel_brake_disc'], drives={
+    gearbox: { from: 'engine' },
+    front_strut: { from: 'gearbox' },
+  }, parts=parts, wayIn={
+    front_seat_near: through('shell', 'front_door_near'),
+    front_seat_far: through('shell', 'front_door_far'),
+    rear_bench: through('shell', 'rear_door_near'),
+  }, work={
+    front_wheel: { service: wheelService(carHub), site: site('front_strut', 'wheel') },
+    rear_wheel: { service: wheelService(carHub), site: site('twist_beam', 'wheel') },
+  });
+local saloon = saloonBody(saloonSites, 'paint-silver');
+// Patrol cars and cabs shift by themselves.
+local automaticTransaxle = { gearbox: 'gearbox_transaxle_automatic' };
+local policeCarSites = (import 'packages/skelly-assets/built/skelly.ground-vehicles/vehicles/police_car.placements.json').sites;
+local policeCar = saloonBody(policeCarSites, supports={
+  light_bar: ['shell'],
+  push_bar: ['shell'],
+  beacon: ['shell'],
+}, parts=automaticTransaxle);
+local taxiSites = (import 'packages/skelly-assets/built/skelly.ground-vehicles/vehicles/taxi.placements.json').sites;
+local taxi = saloonBody(taxiSites, supports={
+  roof_sign: ['shell'],
+  front_door_band: ['front_door'],
+  rear_door_band: ['rear_door'],
+}, parts=automaticTransaxle);
+// The muscle car drives its rear wheels by a prop shaft. No door leads to its rear bench, so it has no way in.
+local muscleCarSites = (import 'packages/skelly-assets/built/skelly.ground-vehicles/vehicles/muscle_car.placements.json').sites;
+local muscleCarSupports = {
+  shell: [],
+  windscreen: ['shell'],
+  boot_lid: ['shell'],
+  bonnet: ['shell'],
+  front_bumper: ['shell'],
+  rear_bumper: ['shell'],
+  dashboard: ['shell'],
+  engine: ['shell'],
+  alternator: ['engine'],
+  starter_motor: ['engine'],
+  air_box: ['engine'],
+  fuel_pump: ['engine'],
+  drive_belt: ['engine'],
+  gearbox: ['engine'],
+  rear_axle: ['shell'],
+  prop_shaft: ['gearbox', 'rear_axle'],
+  radiator: ['shell'],
+  fuel_tank: ['shell'],
+  steering_wheel: ['dashboard'],
+  gear_lever: ['dashboard'],
+  rear_bench: ['shell'],
+  front_wing: ['shell'],
+  front_door: ['shell'],
+  tail_lamp: ['shell'],
+  exhaust: ['shell'],
+  front_strut: ['shell'],
+  front_wheel: ['front_strut'],
+  rear_wheel: ['rear_axle'],
+  front_seat: ['shell'],
+  door_mirror: ['shell'],
+  headlamp: ['shell'],
+  battery_tray: ['shell'],
+  battery: ['battery_tray'],
+};
+local muscleCar = releasedFittings(muscleCarSites, muscleCarSupports, null, ['front_wheel', 'rear_wheel'], drives={
   gearbox: { from: 'engine' },
-  front_strut: { from: 'gearbox' },
+  prop_shaft: { from: 'gearbox' },
+  rear_axle: { from: 'prop_shaft' },
 }, wayIn={
   front_seat_near: through('shell', 'front_door_near'),
   front_seat_far: through('shell', 'front_door_far'),
-  rear_bench: through('shell', 'rear_door_near'),
-}, work={
-  front_wheel: { service: wheelService(carHub), site: site('front_strut', 'wheel') },
-  rear_wheel: { service: wheelService(carHub), site: site('twist_beam', 'wheel') },
 });
 // The cab-over 4×4 is body-on-frame on two portal axles, with a transfer case of its own behind the gearbox. Its forward
 // air box sits between the rails under the cab floor; the jerry can's bracket hangs outboard of the rear door on the
@@ -871,9 +789,7 @@ local cabOverBeam(wheel, arch) = {
     import 'packages/skelly-assets/built/skelly.ground-vehicles/things/beam_axle_light.model.json',
     import 'packages/skelly-assets/built/skelly.ground-vehicles/things/bench_seat_2.model.json',
     import 'packages/skelly-assets/built/skelly.ground-vehicles/things/bench_seat_3.model.json',
-    import 'packages/skelly-assets/built/skelly.ground-vehicles/things/engine_i4_petrol.model.json',
-    import 'packages/skelly-assets/built/skelly.ground-vehicles/things/engine_v8_petrol.model.json',
-    import 'packages/skelly-assets/built/skelly.ground-vehicles/things/exhaust_car.model.json',
+    import 'packages/skelly-assets/built/skelly.ground-vehicles/things/engine_v8_petrol_core.model.json',
     import 'packages/skelly-assets/built/skelly.ground-vehicles/things/exhaust_small.model.json',
     import 'packages/skelly-assets/built/skelly.ground-vehicles/things/front_strut.model.json',
     import 'packages/skelly-assets/built/skelly.ground-vehicles/things/fuel_tank_car.model.json',
@@ -881,6 +797,7 @@ local cabOverBeam(wheel, arch) = {
     import 'packages/skelly-assets/built/skelly.ground-vehicles/things/gearbox_inline.model.json',
     import 'packages/skelly-assets/built/skelly.ground-vehicles/things/gearbox_transaxle.model.json',
     import 'packages/skelly-assets/built/skelly.ground-vehicles/things/muscle_car_bonnet.model.json',
+    import 'packages/skelly-assets/built/skelly.ground-vehicles/things/muscle_car_boot_lid.model.json',
     import 'packages/skelly-assets/built/skelly.ground-vehicles/things/muscle_car_dashboard.model.json',
     import 'packages/skelly-assets/built/skelly.ground-vehicles/things/muscle_car_front_bumper.model.json',
     import 'packages/skelly-assets/built/skelly.ground-vehicles/things/muscle_car_front_door.model.json',
@@ -1246,15 +1163,7 @@ local cabOverBeam(wheel, arch) = {
     part('beam_axle_light', 'Live axle', [12, 3], ['structure']) + liveAxle + braked(1700, 3400),
     part('bench_seat_2', 'Two-seat rear bench', pileSize, ['seat']),
     part('bench_seat_3', 'Three-seat rear bench', pileSize, ['seat']),
-    engine('engine_i4_petrol', 'Four-cylinder petrol engine', [6, 5], voices.engines.petrolFour, {
-      idleRevs: 800,
-      redlineRevs: 6500,
-      torqueCurve: [[800, 110], [2000, 150], [4000, 180], [5500, 165], [6500, 130]],
-      brakingNm: 40,
-      startSimSeconds: 0.8,
-      fuel: 'gasoline',
-    }),
-    engine('engine_v8_petrol', 'V8 petrol engine', [8, 6], voices.engines.petrolV8, {
+    engine('engine_v8_petrol_core', 'V8 petrol engine block', [8, 6], voices.engines.petrolV8, {
       idleRevs: 750,
       redlineRevs: 6200,
       torqueCurve: [[750, 300], [2000, 400], [3500, 460], [5000, 430], [6200, 330]],
@@ -1262,7 +1171,6 @@ local cabOverBeam(wheel, arch) = {
       startSimSeconds: 0.8,
       fuel: 'gasoline',
     }),
-    part('exhaust_car', 'Car exhaust', [10, 2], []),
     part('exhaust_small', 'Twin exhaust', [4, 2], []),
     frontStrut,
     // A full-size car's tank, 55 to 70 L; only full-size cars may share it.
@@ -1277,6 +1185,7 @@ local cabOverBeam(wheel, arch) = {
     gearboxTransaxle,
     automatic(gearboxTransaxle),
     part('muscle_car_bonnet', 'Muscle car bonnet', pileSize, ['protection'], opening=opens.lid),
+    part('muscle_car_boot_lid', 'Muscle car boot lid', pileSize, ['protection'], opening=opens.lid),
     part('muscle_car_dashboard', 'Muscle car dashboard', pileSize, ['structure']),
     part('muscle_car_front_bumper', 'Muscle car front bumper', pileSize, ['protection']),
     part('muscle_car_front_door', 'Muscle car front door', pileSize, ['entry', 'glazing', 'protection'], opening=opens.door),
@@ -1593,9 +1502,9 @@ local cabOverBeam(wheel, arch) = {
     { id: 'pickup', name: 'Pickup', fittings: pickup },
     { id: 'box_van', name: 'Box van', fittings: boxVan },
     { id: 'hoist', name: 'Crane truck', fittings: linked(hoist, rearDriven) },
-    { id: 'police_car', name: 'Police car', fittings: linked(reflectFar(policeCar), frontDriven) },
-    { id: 'taxi', name: 'Taxi', fittings: linked(reflectFar(taxi), frontDriven) },
-    { id: 'muscle_car', name: 'Muscle car', fittings: linked(reflectFar(muscleCar), rearDriven) },
+    { id: 'police_car', name: 'Police car', fittings: policeCar },
+    { id: 'taxi', name: 'Taxi', fittings: taxi },
+    { id: 'muscle_car', name: 'Muscle car', fittings: muscleCar },
     { id: 'light_tactical_vehicle', name: 'Light tactical vehicle', fittings: lightTacticalVehicle },
     { id: 'cv9040', name: 'Tracked fighting vehicle', fittings: fightingVehicle },
     { id: 'classic_4x4', name: '4×4', fittings: classic4x4 },

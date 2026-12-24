@@ -293,7 +293,10 @@ local siteName(id) =
   // `wayIn` is how a body gets to each seat, by site id or stem; a release places seats but not the way to them.
   // `work` is what a site stem lets a player do: `service` to fit and remove its part, and `site`, the part-provided
   // site that names it, without its side.
-  // A null `supports` keeps each site's own, as a blueprint authors them, and a null `finish` each model's paint.
+  // A null `supports` keeps each site's own, as a blueprint authors them. A null `finish` keeps the release's paint: a
+  // site it paints only `paint` takes that finish, as a panel borrowed from another body is drawn in that body's colour.
+  // A site it paints in more colours is pressed for its car, so its model has them already and a finish would paint
+  // them all one.
   releasedFittings(sites, supports, finish, spins=[], stowed={}, drives={}, parts={}, stowedFill={}, wayIn={}, work={})::
     local ids = std.set([site.id for site in sites]);
     // Without this, an asset release that renames a site would drop its service unnoticed.
@@ -313,9 +316,11 @@ local siteName(id) =
       // A rider rests on the part it rides instead (its authored support). A stowage site's `stowed` is the release's
       // load-out of its own kit, which this game need not have, so the game authors its own; `behind` stays, since the
       // closure it names keeps the stowage out of reach while shut.
-      std.foldl(std.objectRemoveKey, ['swing', 'rides', 'stowed'], site)
+      std.foldl(std.objectRemoveKey, ['swing', 'rides', 'stowed', 'finish'], site)
       + (if supports == null then {} else { supportedBy: std.flattenArrays([own(support) for support in supports[name.stem]]) })
-      + (if finish == null then {} else { finish: finish })
+      + (if finish != null then { finish: finish }
+         else if std.objectHas(site, 'finish') && std.objectFields(site.finish) == ['paint'] then { finish: site.finish.paint }
+         else {})
       + (if std.objectHas(parts, site.id) then { part: parts[site.id] } else {})
       + (if std.member(spins, name.stem) then { spin: true } else {})
       + (if std.objectHas(stowed, name.stem) then { stowed: stowed[name.stem] } else {})
