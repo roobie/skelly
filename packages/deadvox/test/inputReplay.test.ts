@@ -71,10 +71,12 @@ import { INPUT_BINDINGS } from '../src/product/controls.ts';
 import { ragdollSweepViewer } from '../src/product/ragdoll.ts';
 import { baseRegistryWith, startupContent } from './baseRegistry.ts';
 import { BASE_CLOCK } from './dayPhaseFixture.ts';
+import { fixtureLootPoint } from './economyFixtures.ts';
 import { makeAttemptLayout } from './fixtures/attemptPolicy.ts';
 import { fixtureStart } from './fixtures/debugStarts.ts';
 import { levelSite } from './fixtures/levelSite.ts';
 import { FIXTURE_ABILITY, FIXTURE_WAND, fixtureMagicGrants, fixtureMagicSource } from './fixtures/magic.ts';
+import { fixtureFood, foodFixtureRegistry } from './foodFixture.ts';
 import { rifleAmmunition } from './rifleFixture.ts';
 import {
   addFixtureColumn,
@@ -2985,4 +2987,122 @@ describe('input replay', () => {
     });
     await expect(decodeInputReplay(artifact, { contentLookup })).rejects.toThrow(INCOMPATIBLE_SAVE);
   });
+
+  /**
+   * Streams one column before a mid-frame simulation step, matching
+   * `packages/presentation/src/presentation/play.ts`, `prepareStreaming`.
+   */
+  const recordWithMidFrameColumnArrival = async ({
+    column,
+    site,
+    recordedTicks,
+    customRegistry,
+  }: {
+    column: ReplayGeneratedColumn;
+    site: Site;
+    recordedTicks: number;
+    customRegistry?: Registry;
+  }) => {
+    const baseRuntime = createRuntime(undefined, false, undefined, {
+      ...(customRegistry ? { registry: customRegistry } : {}),
+    });
+    const start = capture(baseRuntime);
+    const [cx, cz] = column;
+    const generatedColumns = new Set<string>();
+    const recorder = new InputReplayRecorder(start, undefined, [], {
+      contentLookup: (...query) => lookupSaveContent(customRegistry ?? registry, ...query),
+    });
+    const source = createRuntime(start, false, undefined, {
+      ...(customRegistry ? { registry: customRegistry } : {}),
+      actorReady: (x, z) => generatedColumnsReady(generatedColumns, x, z),
+      sampleAtPlayerTick: (_tick, live, _time, compression) => {
+        recorder.recordTick(live, compression);
+        return live;
+      },
+    });
+    source.sim.paused = false;
+    source.view.intent.forward = 1;
+    const frameDts = [1 / 90, 1 / 75, 1 / 120];
+    let arrivedBetweenTicks = false;
+    for (let frame = 0; recorder.tickCount < recordedTicks; frame += 1) {
+      const playerDone = source.sim.scheduler.snapshotState().systems.find(({ id }) => id === 'player')!.done;
+      if (!arrivedBetweenTicks && recorder.tickCount >= 5 && source.sim.time - playerDone >= 0.004) {
+        addFixtureColumn(source, cx, cz);
+        source.session.onColumn(cx, cz, site);
+        generatedColumns.add(`${cx},${cz}`);
+        recorder.queueColumnChange(cx, cz, true);
+        arrivedBetweenTicks = true;
+      }
+      advanceLiveFrame(source.sim, realDuration(frameDts[frame % frameDts.length]!), undefined, (simDt, until) =>
+        source.session.frame(simDt, until),
+      );
+      if (frame > 400) {
+        throw new Error('Mid-frame column arrival fixture did not finish its ticks');
+      }
+    }
+    const inputs = recorder.copyInputs();
+    const sourceEnd = capture(source);
+    const bytes = await encodeInputReplay(start, inputs, formatWorldOptions, sourceEnd);
+    const decoded = await decodeInputReplay(bytes, {
+      contentLookup: (...query) => lookupSaveContent(customRegistry ?? registry, ...query),
+    });
+    const replay = playSession(start, decoded.inputs, {
+      endSimTimestamp: decoded.endSimTimestamp,
+      initialColumnSite: site,
+      ...(customRegistry ? { registry: customRegistry } : {}),
+    });
+    return { arrivedBetweenTicks, start, source, sourceEnd, replay, replayEnd: capture(replay) };
+  };
+
+  it('replays an empty column arriving mid-frame before the first power tick', async () => {
+    const column: ReplayGeneratedColumn = [40, 40];
+    const emptySite: Site = {
+      ...fixtureSite,
+      furnitureIn: () => [],
+      lootPointsIn: () => [],
+      supplySourcesIn: () => [],
+      actorsIn: () => [],
+      hordesIn: () => [],
+    };
+    const { arrivedBetweenTicks, start, sourceEnd, replayEnd } = await recordWithMidFrameColumnArrival({
+      column,
+      site: emptySite,
+      recordedTicks: 30,
+    });
+    expect(arrivedBetweenTicks).toBe(true);
+    expect(sourceEnd.world.power!.atGameMilliseconds).toBe(start.world.power!.atGameMilliseconds);
+    expect(await replayStateFingerprint(replayEnd)).toBe(await replayStateFingerprint(sourceEnd));
+  });
+
+  it.each([30, 75])(
+    'replays a stocked column with perishable food arriving mid-frame over %i ticks',
+    async (recordedTicks) => {
+      const foodRegistry = foodFixtureRegistry(registry);
+      const [cx, cz]: ReplayGeneratedColumn = [40, 40];
+      const groundPos: Vec3 = [cx * CHUNK + 2, 1, cz * CHUNK + 2];
+      const groundPoint = {
+        ...fixtureLootPoint({ kind: 'fixed', items: [{ item: fixtureFood.id, count: 1 }] }),
+        id: 'replay_midframe_food_pile',
+        channel: 'ground' as const,
+        position: groundPos,
+        destination: groundPos,
+      };
+      const stockedSite: Site = {
+        ...fixtureSite,
+        furnitureIn: () => [],
+        lootPointsIn: (colX, colZ) => (colX === cx && colZ === cz ? [groundPoint] : []),
+        supplySourcesIn: () => [[cx, cz]],
+        actorsIn: () => [],
+        hordesIn: () => [],
+      };
+      const { arrivedBetweenTicks, sourceEnd, replayEnd } = await recordWithMidFrameColumnArrival({
+        column: [cx, cz],
+        site: stockedSite,
+        recordedTicks,
+        customRegistry: foodRegistry,
+      });
+      expect(arrivedBetweenTicks).toBe(true);
+      expect(await replayStateFingerprint(replayEnd)).toBe(await replayStateFingerprint(sourceEnd));
+    },
+  );
 });

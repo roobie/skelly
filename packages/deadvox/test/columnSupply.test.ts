@@ -551,4 +551,66 @@ describe('authored supply projection', () => {
     expect([...restored.inventory.items()].filter(({ item }) => item.type === loot.type)).toHaveLength(4);
     expect(restored.inventory.entities.at(...second.pos)?.damage).toBe(4);
   });
+
+  it('does not settle power when a column supplies no stock, while still marking arrival and observing empty piles', () => {
+    const registry = registryFixture();
+    const inventory = new Inventory(registry);
+    const settlePower = vi.fn();
+    inventory.settlePower = settlePower;
+    const consumed = new Set<string>();
+    const owner = createColumnSupply({ inventory, consumed, seed: 7, blockSize: 0.5, kind: 'live' });
+    const emptyGround = {
+      ...fixtureLootPoint({ kind: 'fixed', items: [] }),
+      id: 'supply_fixture_empty_ground',
+      channel: 'ground' as const,
+      position: [CHUNK + 2, 2, 2] as Vec3,
+      destination: [CHUNK + 2, 2, 2] as Vec3,
+    };
+    const source: ColumnSource = {
+      furnitureIn: () => [],
+      lootPointsIn: (cx, cz) => (cx === 1 && cz === 0 ? [emptyGround] : []),
+      supplySourcesIn: () => [],
+      actorsIn: () => [],
+    };
+    const observedPiles: string[] = [];
+    const observer = {
+      piece: vi.fn(),
+      pile: (pile: { id: string }, outcomes: readonly unknown[]) => {
+        observedPiles.push(`${pile.id}:${outcomes.length}`);
+      },
+    };
+
+    owner.arrive(0, 0, source, observer);
+    owner.arrive(1, 0, source, observer);
+
+    expect(settlePower).not.toHaveBeenCalled();
+    expect(observer.piece).not.toHaveBeenCalled();
+    expect(observedPiles).toEqual(['supply_fixture_empty_ground:0']);
+    expect(owner.arrived([0, 0, 0])).toBe(true);
+    expect(owner.arrived([CHUNK, 0, 0])).toBe(true);
+  });
+
+  it('keeps sim.time on mid-frame column arrival when an unrecorded command already advanced power past the last tick', () => {
+    const registry = registryFixture();
+    const runtime = createRuntime(undefined, false, [[8, 8]], { registry });
+    runtime.sim.paused = false;
+    // Half a player tick past tick 0 so sim.time sits ahead of player.done.
+    runtime.session.frame(0.01);
+    const done = runtime.sim.scheduler.doneOf('player');
+    expect(runtime.sim.time).toBeGreaterThan(done);
+    // An unrecorded command settles power into the frame remainder before a stocked column arrives.
+    runtime.inventory.settlePower();
+    const powerBefore = runtime.session.power!.network.gameMilliseconds;
+    expect(powerBefore).toBeGreaterThan(0);
+
+    const source: ColumnSource = {
+      furnitureIn: () => [],
+      lootPointsIn: (cx, cz) => (cx === 1 && cz === 0 ? [ground] : []),
+      supplySourcesIn: () => [[1, 0]],
+      actorsIn: () => [],
+    };
+    expect(() => runtime.session.onColumn(1, 0, source)).not.toThrow();
+    expect(runtime.session.power!.network.gameMilliseconds).toBe(powerBefore);
+    expect([...runtime.inventory.items()].filter(({ item }) => item.type === loot.type)).toHaveLength(1);
+  });
 });

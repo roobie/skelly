@@ -52,7 +52,7 @@ import { claimed, claimedId } from '../core/capabilities.ts';
 import type { CastShotEnd } from '../core/castVolleys.ts';
 import { cellCutPlan } from '../core/cellCutting.ts';
 import { Character, dominantSide, offSide } from '../core/character.ts';
-import { type ClockSettings, continueClock, hourOfDay } from '../core/clock.ts';
+import { type ClockSettings, calendarAt, continueClock, hourOfDay } from '../core/clock.ts';
 import { collapseBlockingCells, reachableCollapseExit, refreshBurial } from '../core/collapse.ts';
 import {
   type LightBlocking,
@@ -170,6 +170,7 @@ import {
 import type { PlayerStance, StanceToggle } from '../core/playerStance.ts';
 import type { StanceTransitionState } from '../core/playerState.ts';
 import { playerTuning } from '../core/playerTuning.ts';
+import { gameMillisecondsAt } from '../core/power.ts';
 import { pryPlan } from '../core/prying.ts';
 import { RampGround, slopeRays } from '../core/rampGround.ts';
 import { Rng } from '../core/random.ts';
@@ -960,12 +961,19 @@ const sessionClock = ({ restore, start }: SessionOptions, ratio: number): ClockS
   return saved ? continueClock(saved.clock, saved.time, ratio) : { ratio, start };
 };
 
-const createSessionPower = (
-  options: SessionOptions,
-  sim: Simulation,
-  inventory: Inventory,
-  columnSupply: ReturnType<typeof createColumnSupply>,
-): SitePower | undefined => {
+const createSessionPower = ({
+  options,
+  sim,
+  inventory,
+  columnSupply,
+  actionSimSeconds,
+}: {
+  options: SessionOptions;
+  sim: Simulation;
+  inventory: Inventory;
+  columnSupply: ReturnType<typeof createColumnSupply>;
+  actionSimSeconds: () => number;
+}): SitePower | undefined => {
   const saved = options.restore?.world.power;
   // A site without authored power still has it where its content has powered pieces, since the player can build one.
   if (![...options.registry.furniture.values()].some((def) => def.power !== undefined)) {
@@ -993,10 +1001,11 @@ const createSessionPower = (
     rate: 1 / claimed(options.registry.powerTuning, 'power')!.tickSimSeconds,
     tick: (_dt, time) => power.advance(simTimestamp(time)),
   });
-  inventory.entities.aroundPartsChange = (entity, change) => power.aroundChange(simTimestamp(sim.time), entity, change);
+  inventory.entities.aroundPartsChange = (entity, change) =>
+    power.aroundChange(simTimestamp(actionSimSeconds()), entity, change);
   inventory.machineRefusal = (entity) => power.machineRefusal(entity);
-  inventory.settleMachines = () => power.advance(simTimestamp(sim.time));
-  inventory.settlePower = () => power.catchUp(simTimestamp(sim.time));
+  inventory.settleMachines = () => power.advance(simTimestamp(actionSimSeconds()));
+  inventory.settlePower = () => power.catchUp(simTimestamp(actionSimSeconds()));
   inventory.foodRate = (root) =>
     root.kind === 'furniture' ? power.foodRate(root.entity.uid) : FOOD_EXPOSURE_DENOMINATOR;
   inventory.machinesSettledAt = () => power.network.time;
@@ -1009,7 +1018,7 @@ const createSessionPower = (
     return work?.kind === 'craft' ? work : undefined;
   });
   columnSupply.bindFound({
-    job: (entity) => power.startFoundJob(simTimestamp(sim.time), entity),
+    job: (entity) => power.startFoundJob(simTimestamp(actionSimSeconds()), entity),
     stored: (spec, share) => power.expectStored(spec, share),
   });
   return power;
@@ -1429,10 +1438,15 @@ export const createSession = (options: SessionOptions) => {
     player: bodyAmongBodies,
     others: standingActorBodies,
   });
+  let resolveColumnArrivalSimSeconds: (() => number) | undefined;
+  const actionSimSeconds = (): number => resolveColumnArrivalSimSeconds?.() ?? sim.time;
   inventory.landing = (pos) => settleCell(pos, s, scale.minCy * CHUNK, physicalSolid);
   inventory.dropFeet = feet;
-  inventory.foodClock = () => foodMillisecondsAt(sim.calendar);
-  inventory.simTimestamp = () => sim.time;
+  inventory.foodClock = () =>
+    foodMillisecondsAt(
+      resolveColumnArrivalSimSeconds ? calendarAt(sim.clock, resolveColumnArrivalSimSeconds()) : sim.calendar,
+    );
+  inventory.simTimestamp = () => actionSimSeconds();
   inventory.cellRepair = worldCellRepair(world, registry);
   const bindWorldPlacement = () => {
     if (!options.terrainDestruction) {
@@ -4087,7 +4101,28 @@ export const createSession = (options: SessionOptions) => {
     sim.actions.cutting = cutting;
   };
   bindCutting();
-  const power = createSessionPower(options, sim, inventory, columnSupply);
+  const power = createSessionPower({ options, sim, inventory, columnSupply, actionSimSeconds });
+  /**
+   * Aligns mid-frame column arrival with the last completed player tick so live streaming and
+   * tick-based replay stamp power, food exposure, found chargers and authored bodies at one time.
+   * Unrecorded sessions whose power or food already moved into the frame remainder keep `sim.time`.
+   */
+  const columnArrivalSimSeconds = (): number => {
+    const done = sim.scheduler.doneOf('player');
+    if (done >= sim.time) {
+      return sim.time;
+    }
+    if (power && gameMillisecondsAt(sim.clock, simTimestamp(done)) < power.network.gameMilliseconds) {
+      return sim.time;
+    }
+    const doneFoodGameMilliseconds = foodMillisecondsAt(calendarAt(sim.clock, done));
+    for (const { item } of inventory.items()) {
+      if (item.foodExposure && item.foodExposure.settledAtGameMilliseconds > doneFoodGameMilliseconds) {
+        return sim.time;
+      }
+    }
+    return done;
+  };
   /** Throws a piece's switch now; the player's control and a start's `switches` both switch through it. */
   const throwSwitch = (site: SitePower, control: PowerControl, enabled: boolean): void => {
     site.network.setEnabled(simTimestamp(sim.time), control.id, enabled);
@@ -4744,7 +4779,17 @@ export const createSession = (options: SessionOptions) => {
     projectSupply: commandSupply,
     /** Furniture (with its loot) and spawns arrive with their column; saved state makes revisits idempotent. */
     onColumn: (cx: number, cz: number, source: ColumnSource) => {
-      columnSupply.arrive(cx, cz, source);
+      const previousResolver = resolveColumnArrivalSimSeconds;
+      let cachedSimSeconds: number | undefined;
+      resolveColumnArrivalSimSeconds = () => {
+        cachedSimSeconds ??= columnArrivalSimSeconds();
+        return cachedSimSeconds;
+      };
+      try {
+        columnSupply.arrive(cx, cz, source);
+      } finally {
+        resolveColumnArrivalSimSeconds = previousResolver;
+      }
       spawner.onColumn({ cx, cz, site: source, registry, actors: actorSystem });
     },
     onColumnUnload: (cx: number, cz: number): void => spawner.unloadColumn(cx, cz),
