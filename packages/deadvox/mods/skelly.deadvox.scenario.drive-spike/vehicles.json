@@ -727,7 +727,7 @@
           "supportedBy": ["battery_tray"]
         },
         {
-          "at": [0, 0.29999999999999999, 1],
+          "at": [0, 0.34999999999999998, 1.2],
           "id": "ballast",
           "part": "ballast_weight",
           "supportedBy": ["shell"]
@@ -2514,7 +2514,7 @@
           "supportedBy": ["battery_tray"]
         },
         {
-          "at": [0, 0.29999999999999999, 1],
+          "at": [0, 0.34999999999999998, 1.2],
           "id": "ballast",
           "part": "ballast_weight",
           "supportedBy": ["shell"]
