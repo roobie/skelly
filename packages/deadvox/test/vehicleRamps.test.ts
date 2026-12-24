@@ -9,8 +9,8 @@ import {
   type TerrainPatch,
   type TerrainSource,
 } from '../src/vehicleMotion/terrainSurfaces.ts';
-import { colliderDescsOf, FIXTURE_BLOCKS, GROUND_BLOCK, type Ground, SOIL, sourceOf } from './driveSpikeSupport.ts';
 import { scale } from './snapshotTestSupport.ts';
+import { colliderDescsOf, FIXTURE_BLOCKS, GROUND_BLOCK, type Ground, SOIL, sourceOf } from './vehicleTestSupport.ts';
 
 const s = scale.blockSize;
 const HALF_BLOCKS = 12;

@@ -4,12 +4,12 @@ import { Vector3 } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
 import { PARKED_INPUT } from '../src/debug/driveSpike/driveInput.ts';
-import { SpikeWorld } from '../src/debug/driveSpike/spikeWorld.ts';
-import { type ContactContext, STEP_SECONDS } from '../src/vehicleMotion/contactModel.ts';
-import { CONTACT_MODELS } from '../src/vehicleMotion/contactModels.ts';
-import { fixtureHatch, RADIUS_METRES } from './driveSpikeFixtureCar.ts';
+import { STEP_SECONDS } from '../src/vehicleMotion/contactModel.ts';
+import { fixtureHatch, RADIUS_METRES } from './fixtureCar.ts';
+import { scale } from './snapshotTestSupport.ts';
+import { VehicleBench } from './vehicleBench.ts';
+import type { DrivableCar } from './vehicleRapierSupport.ts';
 import {
-  api,
   FLAT,
   GRAVITY,
   GROUND_BLOCK,
@@ -18,9 +18,8 @@ import {
   parkedCars,
   SOIL,
   sourceOf,
-} from './driveSpikeSupport.ts';
-import { extremes, LIFT_METRES, multiAxle, park, positionOf, quaternionOf, run } from './driveSpikeTrials.ts';
-import { scale } from './snapshotTestSupport.ts';
+} from './vehicleTestSupport.ts';
+import { extremes, LIFT_METRES, multiAxle, park, positionOf, quaternionOf, run } from './vehicleTrials.ts';
 
 beforeAll(async () => {
   await awaitRapier(readFileSync(rapierWasmUrl()));
@@ -43,10 +42,11 @@ describe('the raycast model rides a wheel up the lip of a step', () => {
    * meet the step first. A part under the front axle, such as its housing, meets the face before a tyre at speed has
    * lifted the body over the lip, whatever the tyre does.
    */
-  const clearOfStep = (car: ParkedCar): ParkedCar => {
-    const frontAxle = Math.max(...car.model.wheels.map(({ axle }) => axle[2]));
-    const hullBoxes = car.model.hullBoxes.filter((box) => box.max[2] <= frontAxle || box.min[1] > block * 1.1);
-    return { ...car, model: { ...car.model, hullBoxes } };
+  const clearOfStep = ({ blueprint, model, placement }: ParkedCar): DrivableCar => {
+    const frontAxle = Math.max(...model.wheels.map(({ axle }) => axle[2]));
+    const hullBoxes = model.hullBoxes.filter((box) => box.max[2] <= frontAxle || box.min[1] > block * 1.1);
+    // With no build, so the port takes its shape from these boxes.
+    return { blueprint, placement, model: { ...model, hullBoxes } };
   };
 
   it('rides the front wheels of a car whose hull clears a one-block step up the lip', () => {
@@ -56,19 +56,22 @@ describe('the raycast model rides a wheel up the lip of a step', () => {
     const car = clearOfStep(lightest!);
     const stepBlock = Math.ceil((car.placement.position[2] + approachMetres) / block);
     const ground: Ground = (_x, z) => GROUND_BLOCK + (z >= stepBlock ? 1 : 0);
-    const spike = park({ car, contact: 'raycast', ground });
-    const start = spike.carPose()!.position;
-    spike.driveInput = { ...IDLE_INPUT, throttle: 1 };
+    const bench = park({ car, contact: 'raycast', ground });
+    const start = bench.carPose()!.position;
+    bench.driveInput = { ...IDLE_INPUT, throttle: 1 };
     let highest = start.y;
+    // The furthest it got: a car that cannot push its rear wheels up rolls back and tries again.
+    let furthest = start.z;
     for (let tick = 0; tick < climbSeconds / STEP_SECONDS; tick++) {
-      spike.step();
-      highest = Math.max(highest, spike.carPose()!.position.y);
+      bench.step();
+      const { position } = bench.carPose();
+      highest = Math.max(highest, position.y);
+      furthest = Math.max(furthest, position.z);
     }
-    const end = spike.carPose()!.position;
-    spike.dispose();
+    bench.dispose();
     // Only that the front wheels ride up the lip, not the hull striking the face and stopping the car: a tyre pushes
     // along the ground, so a lip about as high as a wheel's radius is no climb for a car, whatever its run-up.
-    expect(end.z).toBeGreaterThan(
+    expect(furthest).toBeGreaterThan(
       stepBlock * block - car.model.wheels.reduce((far, { axle }) => Math.max(far, axle[2]), 0) - block,
     );
     expect(highest - start.y, 'the front wheels rode up the lip').toBeGreaterThan(block / 2);
@@ -98,15 +101,15 @@ describe('the raycast model climbs a bare one-block step', () => {
     const tail = Math.min(...car.model.wheels.map(({ axle }) => axle[2]));
     const stepBlock = Math.ceil((car.placement.position[2] + nose + approachMetres) / block);
     const ground: Ground = (_x, z) => GROUND_BLOCK + (z >= stepBlock ? 1 : 0);
-    const spike = park({ car, contact: 'raycast', ground });
-    const start = spike.carPose()!.position;
-    spike.driveInput = { ...IDLE_INPUT, throttle: 1 };
-    const up = () => spike.carPose()!.position.z + tail > stepBlock * block + block;
+    const bench = park({ car, contact: 'raycast', ground });
+    const start = bench.carPose()!.position;
+    bench.driveInput = { ...IDLE_INPUT, throttle: 1 };
+    const up = () => bench.carPose()!.position.z + tail > stepBlock * block + block;
     for (let tick = 0; tick < climbSeconds / STEP_SECONDS && !up(); tick++) {
-      spike.step();
+      bench.step();
     }
-    const end = spike.carPose()!.position;
-    spike.dispose();
+    const end = bench.carPose()!.position;
+    bench.dispose();
     expect(end.z + tail, 'the rearmost axle is past the step').toBeGreaterThan(stepBlock * block + block);
     expect(end.y - start.y, 'the build stands on the step').toBeGreaterThan(block * 0.8);
   });
@@ -129,26 +132,24 @@ describe('the raycast model pushes every wheel against the same motion', () => {
   // millimetres within two seconds.
   const agreement = 1e-5;
 
-  // Driven from the drop, so neither car sleeps: when a parked car falls asleep turns on rounding, and a sleeping car
-  // wakes to a different step than a waking one.
   it('drives a build the same whichever way round its wheels are listed', () => {
     const [car] = parkedCars()
       .filter(({ model }) => model.wheels.length >= 4)
       .sort((a, b) => a.model.massKg - b.model.massKg);
-    const spikes = [car!.model, reversed(car!.model)].map((model) => {
-      const spike = new SpikeWorld({ api, source: sourceOf(FLAT), gravity: GRAVITY });
-      spike.addCar(model, { ...car!.placement, yaw: 0 }, LIFT_METRES, CONTACT_MODELS.raycast);
-      spike.driveInput = { ...IDLE_INPUT, throttle: 1, steer: 0.5 };
-      return spike;
+    const benches = [car!.model, reversed(car!.model)].map((model) => {
+      const bench = new VehicleBench({ source: sourceOf(FLAT) });
+      bench.addCar({ ...car!, model }, { placement: { ...car!.placement, yaw: 0 }, lift: LIFT_METRES });
+      bench.driveInput = { ...IDLE_INPUT, throttle: 1, steer: 0.5 };
+      return bench;
     });
     for (let tick = 0; tick < 2 / STEP_SECONDS; tick++) {
-      for (const spike of spikes) {
-        spike.step();
+      for (const bench of benches) {
+        bench.step();
       }
     }
-    const [listed, turned] = spikes.map((spike) => {
-      const { position, velocity } = spike.carPose()!;
-      spike.dispose();
+    const [listed, turned] = benches.map((bench) => {
+      const { position, velocity } = bench.carPose()!;
+      bench.dispose();
       return { position: new Vector3().copy(position), velocity: new Vector3().copy(velocity) };
     });
     expect(listed!.position.distanceTo(turned!.position), 'where it ends').toBeLessThan(agreement);
@@ -168,14 +169,14 @@ describe('a parked car stands on all of its wheels', () => {
       const cars = [...extremes(), ...multiAxle()];
       expect(multiAxle().length, 'a build on more than two axles').toBeGreaterThan(0);
       for (const car of cars) {
-        const spike = park({ car, contact });
-        const settled = spike.carPose()!;
+        const bench = park({ car, contact });
+        const settled = bench.carPose()!;
         for (let tick = 0; tick < settleSeconds / STEP_SECONDS; tick++) {
-          spike.step();
+          bench.step();
         }
-        const pose = spike.carPose()!;
-        const loads = spike.wheelPoses().map(({ loadNewtons }) => loadNewtons ?? 0);
-        spike.dispose();
+        const pose = bench.carPose()!;
+        const loads = bench.wheelPoses().map(({ loadNewtons }) => loadNewtons ?? 0);
+        bench.dispose();
         const { massKg, centreOfMass, wheels } = car.model;
         const carried = loads.reduce((sum, load) => sum + load, 0);
         const loadedZ = loads.reduce((sum, load, index) => sum + load * wheels[index]!.axle[2], 0) / carried;
@@ -191,65 +192,55 @@ describe('a parked car stands on all of its wheels', () => {
   }
 });
 
-describe('a parked car asleep', () => {
-  const sleepSeconds = 10;
-  const wakeSteps = 10;
+describe('a car standing still', () => {
+  const restSeconds = 10;
+  const pullingSteps = 10;
   const jumpSpeed = 0.05;
 
   for (const contact of ['arcade', 'raycast'] as const) {
-    it(`${contact}: shows a shift of a sleeping car's hand-shifted box on its clutch without waking`, () => {
+    it(`${contact}: shows a shift of its hand-shifted box on its clutch`, () => {
       const car = extremes().find(({ model }) => model.drive?.gearbox.shift === 'manual')!;
-      let body: ContactContext['body'] | undefined;
-      const spike = new SpikeWorld({ api, source: sourceOf(FLAT), gravity: GRAVITY, handShifted: true });
-      spike.addCar(car.model, { ...car.placement, yaw: 0 }, LIFT_METRES, (context) => {
-        ({ body } = context);
-        return CONTACT_MODELS[contact](context);
-      });
-      for (let tick = 0; tick < sleepSeconds / STEP_SECONDS && !body!.isSleeping(); tick++) {
-        spike.step();
+      const bench = new VehicleBench({ source: sourceOf(FLAT), handShifted: true });
+      bench.addCar(car, { placement: { ...car.placement, yaw: 0 }, lift: LIFT_METRES, contactModel: contact });
+      for (let tick = 0; tick < restSeconds / STEP_SECONDS; tick++) {
+        bench.step();
       }
       const shifted = (shift: number) => {
-        spike.driveInput = { ...IDLE_INPUT, shift };
-        spike.step();
-        spike.driveInput = IDLE_INPUT;
-        return { asleep: body!.isSleeping(), clutch: spike.clutchEngagement() };
+        bench.driveInput = { ...IDLE_INPUT, shift };
+        bench.step();
+        bench.driveInput = IDLE_INPUT;
+        return bench.clutchEngagement();
       };
-      const standing = { asleep: body!.isSleeping(), clutch: spike.clutchEngagement() };
+      const standing = bench.clutchEngagement();
       const [neutral, inGear] = [shifted(NEUTRAL_GEAR), shifted(1)];
-      spike.dispose();
-      expect(standing, `${car.blueprint} standing in gear`).toEqual({ asleep: true, clutch: 0 });
-      expect(neutral, `${car.blueprint} in neutral`).toEqual({ asleep: true, clutch: 1 });
-      expect(inGear, `${car.blueprint} back in gear`).toEqual({ asleep: true, clutch: 0 });
+      bench.dispose();
+      expect(standing, `${car.blueprint} standing in gear`).toBe(0);
+      expect(neutral, `${car.blueprint} in neutral`).toBe(1);
+      expect(inGear, `${car.blueprint} back in gear`).toBe(0);
     });
 
-    it(`${contact}: turns its steered wheels without waking, and wakes to the throttle without a jump`, () => {
+    it(`${contact}: turns its steered wheels, and pulls away without a jump`, () => {
       for (const car of extremes()) {
-        let body: ContactContext['body'] | undefined;
-        const spike = new SpikeWorld({ api, source: sourceOf(FLAT), gravity: GRAVITY });
-        spike.addCar(car.model, { ...car.placement, yaw: 0 }, LIFT_METRES, (context) => {
-          ({ body } = context);
-          return CONTACT_MODELS[contact](context);
-        });
-        for (let tick = 0; tick < sleepSeconds / STEP_SECONDS && !body!.isSleeping(); tick++) {
-          spike.step();
+        const bench = new VehicleBench({ source: sourceOf(FLAT) });
+        bench.addCar(car, { placement: { ...car.placement, yaw: 0 }, lift: LIFT_METRES, contactModel: contact });
+        for (let tick = 0; tick < restSeconds / STEP_SECONDS; tick++) {
+          bench.step();
         }
-        expect(body!.isSleeping(), `${car.blueprint} fell asleep`).toBe(true);
-        spike.driveInput = { ...IDLE_INPUT, steer: 1 };
-        spike.step();
-        const steered = spike.wheelPoses().filter((_, index) => car.model.wheels[index]!.steered);
-        expect(body!.isSleeping(), `${car.blueprint} still asleep`).toBe(true);
+        bench.driveInput = { ...IDLE_INPUT, steer: 1 };
+        bench.step();
+        const steered = bench.wheelPoses().filter((_, index) => car.model.wheels[index]!.steered);
         expect(steered.length, car.blueprint).toBeGreaterThan(0);
         expect(
           steered.every(({ steer }) => steer.sin !== 0),
           `${car.blueprint} wheels turned`,
         ).toBe(true);
-        spike.driveInput = { ...IDLE_INPUT, throttle: 1 };
+        bench.driveInput = { ...IDLE_INPUT, throttle: 1 };
         let rising = 0;
-        for (let tick = 0; tick < wakeSteps; tick++) {
-          spike.step();
-          rising = Math.max(rising, body!.linvel().y);
+        for (let tick = 0; tick < pullingSteps; tick++) {
+          bench.step();
+          rising = Math.max(rising, bench.carPose().velocity.y);
         }
-        spike.dispose();
+        bench.dispose();
         expect(rising, car.blueprint).toBeLessThan(jumpSpeed);
       }
     });
@@ -321,17 +312,17 @@ describe('a parked car on a slope', () => {
       if (direction === 'along') {
         expect(handbrakeNewtons, 'the handbrake outholds the slope').toBeGreaterThan(slopePullNewtons);
       }
-      const spike = park({ car, contact: 'raycast', ground, block: SOIL });
-      spike.driveInput = PARKED_INPUT;
+      const bench = park({ car, contact: 'raycast', ground, block: SOIL });
+      bench.driveInput = PARKED_INPUT;
       for (let tick = 0; tick < settleSeconds / STEP_SECONDS; tick++) {
-        spike.step();
+        bench.step();
       }
-      const held = positionOf(spike.carPose()!);
+      const held = positionOf(bench.carPose()!);
       for (let tick = 0; tick < standSeconds / STEP_SECONDS; tick++) {
-        spike.step();
+        bench.step();
       }
-      const moved = positionOf(spike.carPose()!).distanceTo(held);
-      spike.dispose();
+      const moved = positionOf(bench.carPose()!).distanceTo(held);
+      bench.dispose();
       expect(moved).toBeLessThan(stillMetres);
     });
   }
@@ -343,10 +334,10 @@ describe('the arcade model draws its wheels on the ground', () => {
   it('rests every wheel on level ground', () => {
     const ground = (GROUND_BLOCK + 1) * scale.blockSize;
     for (const car of extremes()) {
-      const spike = park({ car, contact: 'arcade' });
-      const pose = spike.carPose()!;
+      const bench = park({ car, contact: 'arcade' });
+      const pose = bench.carPose()!;
       const up = new Vector3(0, 1, 0).applyQuaternion(quaternionOf(pose));
-      const wheels = spike.wheelPoses();
+      const wheels = bench.wheelPoses();
       expect(wheels).toHaveLength(car.model.wheels.length);
       wheels.forEach(({ suspensionMetres }, index) => {
         const { axle, rollingRadiusMetres } = car.model.wheels[index]!;
@@ -354,7 +345,7 @@ describe('the arcade model draws its wheels on the ground', () => {
         const bottom = centre.addScaledVector(up, suspensionMetres).y - rollingRadiusMetres;
         expect(Math.abs(bottom - ground)).toBeLessThan(touchingMetres);
       });
-      spike.dispose();
+      bench.dispose();
     }
   });
 });

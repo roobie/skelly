@@ -12,8 +12,8 @@ import {
   driveOn,
   firstDifference,
 } from './driveSpikeContinuationSupport.ts';
-import { fixtureHatch } from './driveSpikeFixtureCar.ts';
-import { api, FLAT, GRAVITY, sourceOf } from './driveSpikeSupport.ts';
+import { fixtureHatch } from './fixtureCar.ts';
+import { api, FLAT, GRAVITY, sourceOf } from './vehicleTestSupport.ts';
 
 beforeAll(async () => {
   await awaitRapier(readFileSync(rapierWasmUrl()));

@@ -2,13 +2,14 @@ import { readFileSync } from 'node:fs';
 import { type DriveInput, IDLE_INPUT, resistanceOf } from '@skelly/engine/vehicles';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
-import { type CarPose, SpikeWorld } from '../src/debug/driveSpike/spikeWorld.ts';
 import { ARCADE_TUNING } from '../src/vehicleMotion/arcadeModel.ts';
 import { STEP_SECONDS } from '../src/vehicleMotion/contactModel.ts';
-import { CONTACT_MODELS, type ContactModelName } from '../src/vehicleMotion/contactModels.ts';
-import { brakeDecel, fixtureHatch, fixtureTracked, RADIUS_METRES } from './driveSpikeFixtureCar.ts';
+import type { ContactModelName } from '../src/vehicleMotion/contactModels.ts';
+import { brakeDecel, fixtureHatch, fixtureTracked, RADIUS_METRES } from './fixtureCar.ts';
+import { scale } from './snapshotTestSupport.ts';
+import { type CarPose, VehicleBench } from './vehicleBench.ts';
+import type { DrivableCar } from './vehicleRapierSupport.ts';
 import {
-  api,
   cruise,
   driveSpikeRegistry,
   FLAT,
@@ -18,27 +19,26 @@ import {
   type ParkedCar,
   parkedCars,
   sourceOf,
-} from './driveSpikeSupport.ts';
-import { extremes, LIFT_METRES, park, positionOf, run, type SpikeCar } from './driveSpikeTrials.ts';
-import { scale } from './snapshotTestSupport.ts';
+} from './vehicleTestSupport.ts';
+import { extremes, LIFT_METRES, park, positionOf, run } from './vehicleTrials.ts';
 
 const BRAKE_LIMIT_SECONDS = 10;
 const STOPPED_SPEED = 0.05;
 
 /** From a standing start at full throttle for `accelerateSeconds`, then on the brake: its speed and its stopping distance. */
 const stoppingFrom = (car: ParkedCar, contact: ContactModelName, accelerateSeconds: number) => {
-  const spike = park({ car, contact });
-  spike.driveInput = { ...IDLE_INPUT, throttle: 1 };
+  const bench = park({ car, contact });
+  bench.driveInput = { ...IDLE_INPUT, throttle: 1 };
   for (let tick = 0; tick < accelerateSeconds / STEP_SECONDS; tick++) {
-    spike.step();
+    bench.step();
   }
-  const start = spike.carPose()!;
-  spike.driveInput = { ...IDLE_INPUT, brake: 1 };
-  for (let tick = 0; tick < BRAKE_LIMIT_SECONDS / STEP_SECONDS && spike.carPose()!.speed > STOPPED_SPEED; tick++) {
-    spike.step();
+  const start = bench.carPose()!;
+  bench.driveInput = { ...IDLE_INPUT, brake: 1 };
+  for (let tick = 0; tick < BRAKE_LIMIT_SECONDS / STEP_SECONDS && bench.carPose()!.speed > STOPPED_SPEED; tick++) {
+    bench.step();
   }
-  const metres = positionOf(spike.carPose()!).distanceTo(positionOf(start));
-  spike.dispose();
+  const metres = positionOf(bench.carPose()!).distanceTo(positionOf(start));
+  bench.dispose();
   return { speed: start.speed, metres };
 };
 
@@ -50,17 +50,17 @@ beforeAll(async () => {
 const groundSpeed = ({ velocity }: CarPose): number => Math.hypot(velocity.x, velocity.z);
 
 /** The car under the raycast model on flat ground, driven up to `speed`. */
-const rollingAt = (car: SpikeCar, speed: number): SpikeWorld => {
+const rollingAt = (car: DrivableCar, speed: number): VehicleBench => {
   const runUpSeconds = 30;
-  const spike = park({ car, contact: 'raycast' });
-  spike.driveInput = { ...IDLE_INPUT, throttle: 1 };
-  for (let tick = 0; tick < runUpSeconds / STEP_SECONDS && groundSpeed(spike.carPose()!) < speed; tick++) {
-    spike.step();
+  const bench = park({ car, contact: 'raycast' });
+  bench.driveInput = { ...IDLE_INPUT, throttle: 1 };
+  for (let tick = 0; tick < runUpSeconds / STEP_SECONDS && groundSpeed(bench.carPose()!) < speed; tick++) {
+    bench.step();
   }
-  if (groundSpeed(spike.carPose()!) < speed) {
+  if (groundSpeed(bench.carPose()!) < speed) {
     throw new Error(`${car.blueprint} never reached ${speed} m/s`);
   }
-  return spike;
+  return bench;
 };
 
 /**
@@ -75,21 +75,21 @@ const TRACKED_BRAKING_SPEED = 10;
  * The share of a force on a tracked build's bands that moves the build: the rest turns its wheels, each a solid disc
  * whose spin weighs half its mass at its rim.
  */
-const movingShare = ({ model }: SpikeCar): number =>
+const movingShare = ({ model }: DrivableCar): number =>
   model.massKg / (model.massKg + model.wheels.reduce((sum, { massKg }) => sum + massKg / 2, 0));
 
 /** How many wheels the car stands with off the ground once it has settled. */
-const liftedAtRest = (car: SpikeCar): number => {
-  const spike = park({ car, contact: 'raycast' });
-  const lifted = spike.wheelPoses().filter(({ inContact }) => !inContact).length;
-  spike.dispose();
+const liftedAtRest = (car: DrivableCar): number => {
+  const bench = park({ car, contact: 'raycast' });
+  const lifted = bench.wheelPoses().filter(({ inContact }) => !inContact).length;
+  bench.dispose();
   return lifted;
 };
 
 /** How many times the load on the wheels behind its middle the wheels ahead of it carry, as the car stands now. */
-const loadAhead = ({ model }: SpikeCar, spike: SpikeWorld): number => {
+const loadAhead = ({ model }: DrivableCar, bench: VehicleBench): number => {
   const [ahead, behind] = [1, -1].map((sign) =>
-    spike
+    bench
       .wheelPoses()
       .reduce(
         (sum, { loadNewtons }, index) => (sign * model.wheels[index]!.axle[2] > 0 ? sum + (loadNewtons ?? 0) : sum),
@@ -113,19 +113,19 @@ describe('braking', () => {
   });
 
   /** How far the car goes from `speed` to rest with the brake pedal down. */
-  const stoppingMetres = (car: SpikeCar): number => {
-    const spike = rollingAt(car, speed);
-    const start = positionOf(spike.carPose()!);
-    spike.driveInput = { ...IDLE_INPUT, brake: 1 };
+  const stoppingMetres = (car: DrivableCar): number => {
+    const bench = rollingAt(car, speed);
+    const start = positionOf(bench.carPose()!);
+    bench.driveInput = { ...IDLE_INPUT, brake: 1 };
     for (
       let tick = 0;
-      tick < BRAKE_LIMIT_SECONDS / STEP_SECONDS && groundSpeed(spike.carPose()!) > STOPPED_SPEED;
+      tick < BRAKE_LIMIT_SECONDS / STEP_SECONDS && groundSpeed(bench.carPose()!) > STOPPED_SPEED;
       tick++
     ) {
-      spike.step();
+      bench.step();
     }
-    const pose = spike.carPose()!;
-    spike.dispose();
+    const pose = bench.carPose()!;
+    bench.dispose();
     if (groundSpeed(pose) > STOPPED_SPEED) {
       throw new Error(`${car.blueprint} never stopped`);
     }
@@ -142,15 +142,15 @@ describe('braking', () => {
   });
 
   /** The speed the car loses over a second from `speed` under `input`. */
-  const slowedBy = (car: SpikeCar, input: Partial<DriveInput>): number => {
-    const spike = rollingAt(car, speed);
-    const start = groundSpeed(spike.carPose()!);
-    spike.driveInput = { ...IDLE_INPUT, ...input };
+  const slowedBy = (car: DrivableCar, input: Partial<DriveInput>): number => {
+    const bench = rollingAt(car, speed);
+    const start = groundSpeed(bench.carPose()!);
+    bench.driveInput = { ...IDLE_INPUT, ...input };
     for (let tick = 0; tick < 1 / STEP_SECONDS; tick++) {
-      spike.step();
+      bench.step();
     }
-    const lost = start - groundSpeed(spike.carPose()!);
-    spike.dispose();
+    const lost = start - groundSpeed(bench.carPose()!);
+    bench.dispose();
     return lost;
   };
 
@@ -166,15 +166,15 @@ describe('braking', () => {
     expect(liftedAtRest(TRACKED), 'wheels of the bands off the ground at rest').toBeGreaterThan(0);
     /** The speed the build loses over a second from its braking speed under `input`, and how its weight then lies. */
     const slowing = (input: Partial<DriveInput>) => {
-      const spike = rollingAt(TRACKED, TRACKED_BRAKING_SPEED);
-      const start = groundSpeed(spike.carPose()!);
-      spike.driveInput = { ...IDLE_INPUT, ...input };
+      const bench = rollingAt(TRACKED, TRACKED_BRAKING_SPEED);
+      const start = groundSpeed(bench.carPose()!);
+      bench.driveInput = { ...IDLE_INPUT, ...input };
       for (let tick = 0; tick < 1 / STEP_SECONDS; tick++) {
-        spike.step();
+        bench.step();
       }
-      const lost = start - groundSpeed(spike.carPose()!);
-      const ahead = loadAhead(TRACKED, spike);
-      spike.dispose();
+      const lost = start - groundSpeed(bench.carPose()!);
+      const ahead = loadAhead(TRACKED, bench);
+      bench.dispose();
       return { lost, ahead };
     };
     const coasting = slowing({}).lost;
@@ -198,18 +198,18 @@ describe('braking', () => {
 
   it('raycast: stops the wheels of the axle whose part has the handbrake, and leaves the driven wheels it does not reach rolling', () => {
     const watchedSeconds = 0.25;
-    const spike = rollingAt(empty, speed);
-    spike.driveInput = { ...IDLE_INPUT, handbrake: true };
+    const bench = rollingAt(empty, speed);
+    bench.driveInput = { ...IDLE_INPUT, handbrake: true };
     for (let tick = 0; tick < 1 / STEP_SECONDS; tick++) {
-      spike.step();
+      bench.step();
     }
-    const before = spike.wheelPoses().map(({ spinRadians }) => spinRadians);
+    const before = bench.wheelPoses().map(({ spinRadians }) => spinRadians);
     for (let tick = 0; tick < watchedSeconds / STEP_SECONDS; tick++) {
-      spike.step();
+      bench.step();
     }
-    const turned = spike.wheelPoses().map(({ spinRadians }, index) => Math.abs(spinRadians - before[index]!));
-    const moving = groundSpeed(spike.carPose()!);
-    spike.dispose();
+    const turned = bench.wheelPoses().map(({ spinRadians }, index) => Math.abs(spinRadians - before[index]!));
+    const moving = groundSpeed(bench.carPose()!);
+    bench.dispose();
     expect(moving, 'still under way').toBeGreaterThan(speed / 2);
     const rolled = (moving * watchedSeconds) / RADIUS_METRES;
     empty.model.wheels.forEach(({ leg }, index) => {
@@ -227,14 +227,14 @@ describe('a raycast tracked build under full throttle', () => {
   it('pulls as hard as its sprockets drive its bands, however far pulling moves its weight', () => {
     expect(liftedAtRest(TRACKED), 'wheels of the bands off the ground at rest').toBeGreaterThan(0);
     const pullSeconds = 1;
-    const spike = park({ car: TRACKED, contact: 'raycast' });
-    const start = groundSpeed(spike.carPose()!);
-    spike.driveInput = { ...IDLE_INPUT, throttle: 1 };
+    const bench = park({ car: TRACKED, contact: 'raycast' });
+    const start = groundSpeed(bench.carPose()!);
+    bench.driveInput = { ...IDLE_INPUT, throttle: 1 };
     // The speed the drive's torques at the wheels' rims would give the build, step by step, were nothing lost.
     const pulls: number[] = [];
     for (let tick = 0; tick < pullSeconds / STEP_SECONDS; tick++) {
-      spike.step();
-      const { torques } = spike.driveReading()!;
+      bench.step();
+      const { torques } = bench.driveReading()!;
       const force = torques.reduce(
         (sum, torque, index) => sum + torque / TRACKED.model.wheels[index]!.rollingRadiusMetres,
         0,
@@ -242,15 +242,15 @@ describe('a raycast tracked build under full throttle', () => {
       pulls.push(force / TRACKED.model.massKg);
     }
     const driven = pulls.reduce((sum, pull) => sum + pull * STEP_SECONDS, 0);
-    const gained = groundSpeed(spike.carPose()!) - start;
-    const shifted = 1 / loadAhead(TRACKED, spike);
+    const gained = groundSpeed(bench.carPose()!) - start;
+    const shifted = 1 / loadAhead(TRACKED, bench);
     const spinning = Math.max(
-      ...spike
+      ...bench
         .wheelPoses()
         .filter(({ inContact }) => inContact)
         .map(({ slip }) => Math.abs(slip ?? 0)),
     );
-    spike.dispose();
+    bench.dispose();
     expect(pulls[0], 'the drive pulls near its grip').toBeGreaterThan(GRAVITY * 0.6);
     expect(shifted, 'pulling moves the weight back').toBeGreaterThan(1.3);
     // The band turns as one and carries the drive to the ground as it does the brakes, less what the tyres roll against;
@@ -275,23 +275,23 @@ describe('the arcade model over rolling ground', () => {
   const car = parkedCars(driveSpikeRegistry()).find(({ blueprint }) => blueprint === 'classic_4x4')!;
 
   it('comes out of it with no more energy than it went in with, coasting over it', () => {
-    const spike = new SpikeWorld({ api, source: sourceOf(rolling), gravity: GRAVITY });
+    const bench = new VehicleBench({ source: sourceOf(rolling) });
     const start = -runUpBlocks * scale.blockSize;
     const placement = { position: [0, car.placement.position[1], start], yaw: 0 } as const;
-    spike.addCar(car.model, placement, LIFT_METRES, CONTACT_MODELS.arcade);
-    while (spike.carPose()!.position.z < 0) {
-      spike.driveInput = { ...IDLE_INPUT, ...cruise(spike.carPose()!.speed, speed) };
-      spike.step();
+    bench.addCar(car, { placement, lift: LIFT_METRES, contactModel: 'arcade' });
+    while (bench.carPose()!.position.z < 0) {
+      bench.driveInput = { ...IDLE_INPUT, ...cruise(bench.carPose()!.speed, speed) };
+      bench.step();
     }
     const energyOf = ({ speed: moving, position }: CarPose) => moving ** 2 / 2 + GRAVITY * position.y;
-    const entry = spike.carPose()!;
+    const entry = bench.carPose()!;
     let most = energyOf(entry);
-    spike.driveInput = IDLE_INPUT;
-    while (spike.carPose()!.position.z < rollingBlocks * scale.blockSize && spike.carPose()!.speed > 1) {
-      spike.step();
-      most = Math.max(most, energyOf(spike.carPose()!));
+    bench.driveInput = IDLE_INPUT;
+    while (bench.carPose()!.position.z < rollingBlocks * scale.blockSize && bench.carPose()!.speed > 1) {
+      bench.step();
+      most = Math.max(most, energyOf(bench.carPose()!));
     }
-    spike.dispose();
+    bench.dispose();
     expect(most - energyOf(entry)).toBeLessThan((allowance * entry.speed ** 2) / 2);
   });
 });
@@ -317,28 +317,28 @@ describe('a raycast car that has left the ground', () => {
   /** A car dropped from on high with the throttle held until it has fallen for `airborneSeconds`. */
   const fallingUnderThrottle = () => {
     const [car] = extremes();
-    const spike = new SpikeWorld({ api, source: sourceOf(FLAT), gravity: GRAVITY });
-    spike.addCar(car!.model, { ...car!.placement, yaw: 0 }, dropMetres, CONTACT_MODELS.raycast);
-    spike.driveInput = { ...IDLE_INPUT, throttle: 1 };
+    const bench = new VehicleBench({ source: sourceOf(FLAT) });
+    bench.addCar(car!, { placement: { ...car!.placement, yaw: 0 }, lift: dropMetres, contactModel: 'raycast' });
+    bench.driveInput = { ...IDLE_INPUT, throttle: 1 };
     for (let tick = 0; tick < airborneSeconds / STEP_SECONDS; tick++) {
-      spike.step();
+      bench.step();
     }
-    return { car, spike };
+    return { car, bench };
   };
 
   it('shows its spinning wheels on the speedometer, though it does not move along its nose', () => {
-    const { spike } = fallingUnderThrottle();
-    const { x, z } = spike.carPose()!.velocity;
-    const shown = spike.speedometerSpeed();
-    spike.dispose();
+    const { bench } = fallingUnderThrottle();
+    const { x, z } = bench.carPose()!.velocity;
+    const shown = bench.speedometerSpeed();
+    bench.dispose();
     expect(Math.hypot(x, z), 'falling straight down').toBeLessThan(0.1);
     expect(shown).toBeGreaterThan(1);
   });
 
   it('spins its driven wheels up under the throttle while its undriven wheels do not', () => {
-    const { car, spike } = fallingUnderThrottle();
-    const poses = spike.wheelPoses();
-    spike.dispose();
+    const { car, bench } = fallingUnderThrottle();
+    const poses = bench.wheelPoses();
+    bench.dispose();
     expect(
       poses.some(({ inContact }) => inContact),
       'still falling',

@@ -5,9 +5,9 @@ import { STEP_SECONDS } from '../src/vehicleMotion/contactModel.ts';
 import { CONTACT_MODELS, type ContactModelName } from '../src/vehicleMotion/contactModels.ts';
 import { DEFAULT_REACH, pieceKey, windowRange, windowTiles } from '../src/vehicleMotion/terrainColliders.ts';
 import { patchOf, type TerrainPatch } from '../src/vehicleMotion/terrainSurfaces.ts';
-import { fixtureHatch } from './driveSpikeFixtureCar.ts';
-import { api, FLAT, GRAVITY, GROUND_BLOCK, type Ground, sourceOf } from './driveSpikeSupport.ts';
+import { fixtureHatch } from './fixtureCar.ts';
 import { scale } from './snapshotTestSupport.ts';
+import { api, FLAT, GRAVITY, GROUND_BLOCK, type Ground, sourceOf } from './vehicleTestSupport.ts';
 
 /** Fixture ground that edits raise and dig a column at a time. */
 const editableGround = (base: Ground) => {

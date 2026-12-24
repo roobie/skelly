@@ -1,11 +1,11 @@
 import type { CarModel } from '@skelly/engine/vehicles';
 import { IDLE_INPUT, type Stance, stanceOf, standingAtRest } from '@skelly/engine/vehicles';
-import { SpikeWorld } from '../src/debug/driveSpike/spikeWorld.ts';
 import { STEP_SECONDS } from '../src/vehicleMotion/contactModel.ts';
-import { CONTACT_MODELS, type ContactModelName } from '../src/vehicleMotion/contactModels.ts';
-import { upOf } from './driveSpikeRide.ts';
-import { api, FLAT, GRAVITY, sourceOf } from './driveSpikeSupport.ts';
-import type { ProbedCar } from './driveSpikeTraction.ts';
+import type { ContactModelName } from '../src/vehicleMotion/contactModels.ts';
+import { upOf } from './rideLog.ts';
+import { VehicleBench } from './vehicleBench.ts';
+import type { ProbedCar } from './vehicleContactTraction.ts';
+import { FLAT, sourceOf } from './vehicleTestSupport.ts';
 
 /**
  * The tilt table: a build parked broadside on a side slope, against the slope its parts say tips it (`stanceOf`). See
@@ -74,10 +74,13 @@ export const onTiltTable = (
   const stance = stanceOfCar(car);
   const slope = share * (side === 'left' ? stance.leftDown : stance.rightDown);
   // The bench leans gravity towards -z, so a build yawed a positive quarter turn faces +x with its left downhill.
-  const spike = new SpikeWorld({ api, source: sourceOf(FLAT), gravity: GRAVITY });
+  const bench = new VehicleBench({ source: sourceOf(FLAT) });
   const yaw = side === 'left' ? Math.PI / 2 : -Math.PI / 2;
-  spike.addCar(stopped(car.model), { ...car.placement, yaw }, car.liftMetres, CONTACT_MODELS[contact]);
-  spike.driveInput = { ...IDLE_INPUT, brake: 1 };
+  bench.addCar(
+    { ...car, model: stopped(car.model) },
+    { placement: { ...car.placement, yaw }, lift: car.liftMetres, contactModel: contact },
+  );
+  bench.driveInput = { ...IDLE_INPUT, brake: 1 };
   const held = Math.round(HELD_SECONDS / STEP_SECONDS);
   const standing = standingAtRest(car.model.wheels);
   // The vehicle frame's +x is its left, so the uphill side is the one away from `side`.
@@ -92,16 +95,16 @@ export const onTiltTable = (
   const [settle, tilt] = [SETTLE_SECONDS, TILT_SECONDS].map((seconds) => Math.round(seconds / STEP_SECONDS));
   const end = settle! + tilt! + Math.round(HOLD_SECONDS / STEP_SECONDS);
   for (let tick = 0; tick < end && outcome !== 'tips'; tick++) {
-    spike.lean(slope * Math.min(1, Math.max(0, tick - settle!) / tilt!));
-    spike.step();
-    const wheels = spike.wheelPoses();
+    bench.lean(slope * Math.min(1, Math.max(0, tick - settle!) / tilt!));
+    bench.step();
+    const wheels = bench.wheelPoses();
     lifted = uphill.every((index) => !wheels[index]!.inContact) ? lifted + 1 : 0;
-    if (upOf(spike.carPose()!).y < ON_ITS_SIDE) {
+    if (upOf(bench.carPose()!).y < ON_ITS_SIDE) {
       outcome = 'tips';
     } else if (lifted >= held) {
       outcome = 'lifts';
     }
   }
-  spike.dispose();
+  bench.dispose();
   return outcome;
 };

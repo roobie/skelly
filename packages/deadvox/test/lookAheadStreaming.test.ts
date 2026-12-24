@@ -17,12 +17,11 @@ import {
 import { bundledModIdsFromUrl, selectBundledMods } from '@skelly/engine/packs';
 import { configFromUrl } from '@skelly/engine/session';
 import { decimalText, percentText } from '@skelly/engine/text';
-import { CHUNK, createWorldSetup, type ViewShape, type WorldSetup } from '@skelly/engine/world';
+import { CHUNK, createWorldSetup, toChunk, type ViewShape, type WorldSetup } from '@skelly/engine/world';
 import { ChunkMeshes } from '@skelly/presentation/render';
 import { LookAheadCircles } from '@skelly/presentation/vehicles';
 import { expect, it } from 'vitest';
 import spikeManifest from '../mods/skelly.deadvox.scenario.drive-spike/pack/manifest.json' with { type: 'json' };
-import { drawnAhead, generatedAhead } from '../src/debug/driveSpike/terrainSource.ts';
 import { productModIntake } from '../src/product/mods.ts';
 import { ragdollSweepViewer } from '../src/product/ragdoll.ts';
 import { withReusedBuilds } from './bundledContentReuse.ts';
@@ -62,6 +61,54 @@ const STAND_SECONDS = 3;
 
 const MODES = ['disc', 'look ahead'] as const;
 type Mode = (typeof MODES)[number];
+
+/** A fraction of a chunk, so a diagonal look ahead cannot miss one except at its very corner. */
+const LOOK_AHEAD_BLOCKS = CHUNK / 4;
+
+/** A look ahead of `from` along the ground direction `heading`, in metres up to `limitMetres`. */
+interface Walk {
+  readonly from: { readonly x: number; readonly y: number; readonly z: number };
+  readonly heading: { readonly x: number; readonly z: number };
+  readonly limitMetres: number;
+}
+
+/** How far `walk` goes, in metres, while `has` holds at every block it passes, read in blocks. */
+const aheadWhile = (
+  blockSize: number,
+  { from, heading, limitMetres }: Walk,
+  has: (x: number, y: number, z: number) => boolean,
+): number => {
+  const length = Math.hypot(heading.x, heading.z);
+  const [dx, dz] = length > 0 ? [heading.x / length, heading.z / length] : [0, 0];
+  for (let ahead = 0; ahead < limitMetres; ahead += LOOK_AHEAD_BLOCKS * blockSize) {
+    if (!has((from.x + dx * ahead) / blockSize, from.y / blockSize, (from.z + dz * ahead) / blockSize)) {
+      return ahead;
+    }
+  }
+  return limitMetres;
+};
+
+/** How far along `walk` the world has generated terrain. */
+const generatedAhead = (
+  { world, config }: { world: { getChunk: (cx: number, cy: number, cz: number) => unknown }; config: ScaleOf },
+  walk: Walk,
+): number =>
+  aheadWhile(config.scale.blockSize, walk, (x, y, z) =>
+    Boolean(world.getChunk(toChunk(Math.floor(x)), toChunk(Math.floor(y)), toChunk(Math.floor(z)))),
+  );
+
+/**
+ * How far along `walk` the terrain is meshed and drawn: past it the player sees void, however far the ground is
+ * generated.
+ */
+const drawnAhead = (
+  { meshes, config }: { meshes: { isRevealed: (x: number, z: number) => boolean }; config: ScaleOf },
+  walk: Walk,
+): number => aheadWhile(config.scale.blockSize, walk, (x, _y, z) => meshes.isRevealed(x, z));
+
+interface ScaleOf {
+  readonly scale: { readonly blockSize: number };
+}
 
 const digestOf = (bytes: NodeJS.ArrayBufferView | string): string => createHash('sha1').update(bytes).digest('hex');
 
@@ -353,8 +400,8 @@ const drive = (setting: Setting, speed: number): DriveRow => {
     const view = cameraOf({ x: carX, z: STRAIGHT_Z }, HEADING_EAST);
     frames.push(frame(rig, view, streamedOf(rig, mode, HEADING_EAST, speed)));
     const from = { x: carX, y: rig.setup.groundAt(carX, STRAIGHT_Z) - 0.25, z: STRAIGHT_Z };
-    generated.push(generatedAhead(rig.setup, from, heading, limit));
-    drawn.push(drawnAhead({ meshes: rig.meshes, config }, from, heading, limit));
+    generated.push(generatedAhead(rig.setup, { from, heading, limitMetres: limit }));
+    drawn.push(drawnAhead({ meshes: rig.meshes, config }, { from, heading, limitMetres: limit }));
     voids.push(voidShare(rig, view, HEADING_EAST));
   }
   const worker = frames.map(({ workerMs }) => workerMs);
@@ -516,6 +563,20 @@ const stop = (setting: Setting): StopRow => {
 
 const text = (value: number): string => decimalText(value);
 const shareText = (share: number): string => percentText(100 * share);
+
+it('looks ahead only as far as the ground is generated along the heading, and no further than asked', () => {
+  const columns = new Set(['0,0', '0,1']);
+  const world = { getChunk: (cx: number, _cy: number, cz: number) => columns.has(`${cx},${cz}`) || undefined };
+  const blockSize = 0.25;
+  const columnMetres = CHUNK * blockSize;
+  const from = { x: columnMetres / 2, y: blockSize, z: columnMetres / 2 };
+  const ahead = (heading: { x: number; z: number }, limitMetres: number) =>
+    generatedAhead({ world, config: { scale: { blockSize } } }, { from, heading, limitMetres });
+
+  expect(Math.abs(ahead({ x: 0, z: 1 }, columnMetres * 8) - columnMetres * 1.5)).toBeLessThan(columnMetres / 2);
+  expect(Math.abs(ahead({ x: 1, z: 0 }, columnMetres * 8) - columnMetres * 0.5)).toBeLessThan(columnMetres / 2);
+  expect(ahead({ x: 0, z: 1 }, columnMetres)).toBe(columnMetres);
+});
 
 sweepGroup('the drive spike look-ahead meshing on the fixture straight', () => {
   it('reports streaming cost, reach and void after turns and a stop for each mode at each speed', () => {

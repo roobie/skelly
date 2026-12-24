@@ -1,17 +1,9 @@
 import { tractionWorldOf } from '@skelly/engine/internal/core/vehicleResistance.ts';
-import type { CarModel } from '@skelly/engine/vehicles';
-import {
-  type DriveInput,
-  type GearTraction,
-  IDLE_INPUT,
-  type ParkedPlacement,
-  peakRevsOf,
-  tractionOf,
-} from '@skelly/engine/vehicles';
-import { SpikeWorld } from '../src/debug/driveSpike/spikeWorld.ts';
+import { type DriveInput, type GearTraction, IDLE_INPUT, peakRevsOf, tractionOf } from '@skelly/engine/vehicles';
 import { STEP_SECONDS } from '../src/vehicleMotion/contactModel.ts';
-import { CONTACT_MODELS } from '../src/vehicleMotion/contactModels.ts';
-import { api, FLAT, GRAVITY, settleInLow, sourceOf } from './driveSpikeSupport.ts';
+import { VehicleBench } from './vehicleBench.ts';
+import type { DrivableCar } from './vehicleRapierSupport.ts';
+import { FLAT, GRAVITY, settleInLow, sourceOf } from './vehicleTestSupport.ts';
 
 /**
  * The traction probe: a build's drive in one range and gear on the bench, against what its parts say it should do
@@ -21,11 +13,8 @@ import { api, FLAT, GRAVITY, settleInLow, sourceOf } from './driveSpikeSupport.t
 export const POWERTRAIN_MODELS = ['raycast', 'arcade'] as const;
 export type PowertrainModel = (typeof POWERTRAIN_MODELS)[number];
 
-/** A build to probe: what the bench calls it, its model, where it stands, and how high above the ground it is set down. */
-export interface ProbedCar {
-  readonly blueprint: string;
-  readonly model: CarModel;
-  readonly placement: ParkedPlacement;
+/** A build to probe, and how high above the ground it is set down. */
+export interface ProbedCar extends DrivableCar {
   readonly liftMetres: number;
 }
 
@@ -104,33 +93,33 @@ const pullingAway = (
   contact: PowertrainModel,
   { range, gear }: Pick<GearTraction, 'range' | 'gear'>,
   grade = 0,
-): SpikeWorld => {
-  const spike = new SpikeWorld({ api, source: sourceOf(FLAT), gravity: GRAVITY, handShifted: true });
-  spike.addCar(car.model, { ...car.placement, yaw: 0 }, car.liftMetres, CONTACT_MODELS[contact]);
+): VehicleBench => {
+  const bench = new VehicleBench({ source: sourceOf(FLAT), handShifted: true });
+  bench.addCar(car, { placement: { ...car.placement, yaw: 0 }, lift: car.liftMetres, contactModel: contact });
   const braked: DriveInput = { ...IDLE_INPUT, brake: 1 };
   // The car comes down first: a wheel still in the air spins as at speed, and a box refuses a gear it would overrev.
-  spike.driveInput = braked;
+  bench.driveInput = braked;
   for (let tick = 0; tick < SETTLE_SECONDS / STEP_SECONDS; tick++) {
-    spike.step();
+    bench.step();
   }
   if (range === 'low') {
-    settleInLow(spike);
+    settleInLow(bench);
   }
   // A manual box leaves the drive open for its shift, so the launch waits on the brake until the shift is done.
   const { gearbox } = car.model.drive!;
   const shiftSeconds = gearbox.shift === 'manual' ? gearbox.shiftSimSeconds : 0;
   for (let tick = 0; tick <= Math.ceil(shiftSeconds / STEP_SECONDS); tick++) {
-    spike.driveInput = tick === 0 ? { ...braked, shift: gear } : braked;
-    spike.step();
+    bench.driveInput = tick === 0 ? { ...braked, shift: gear } : braked;
+    bench.step();
   }
-  spike.lean(grade);
-  spike.driveInput = { ...IDLE_INPUT, throttle: 1 };
-  spike.step();
-  const { gear: geared, range: ranged = 'high' } = spike.driveReading() ?? {};
+  bench.lean(grade);
+  bench.driveInput = { ...IDLE_INPUT, throttle: 1 };
+  bench.step();
+  const { gear: geared, range: ranged = 'high' } = bench.driveReading() ?? {};
   if ((gearbox.shift === 'manual' && geared !== gear) || ranged !== range) {
     throw new Error(`the bench could not put ${car.blueprint} in gear ${gear} of its ${range} range`);
   }
-  return spike;
+  return bench;
 };
 
 /**
@@ -152,10 +141,10 @@ export const readLaunch = (
   contact: PowertrainModel,
   traction: GearTraction,
 ): { readonly acceleration: number | undefined; readonly redlined: boolean } => {
-  const spike = pullingAway(car, contact, traction);
+  const bench = pullingAway(car, contact, traction);
   const { engine } = car.model.drive!;
   const peakRevs = peakRevsOf(engine);
-  const speedOf = () => spike.carPose()!.velocity.z;
+  const speedOf = () => bench.carPose()!.velocity.z;
   const [from, until] = [LAUNCH_FROM_SECONDS / STEP_SECONDS, (LAUNCH_FROM_SECONDS + LAUNCH_FOR_SECONDS) / STEP_SECONDS];
   const manual = car.model.drive!.gearbox.shift === 'manual';
   /** Whether the drive is still as the prediction has it pulling away. */
@@ -163,14 +152,14 @@ export const readLaunch = (
     if (!manual) {
       return true;
     }
-    const reading = spike.driveReading();
+    const reading = bench.driveReading();
     return reading?.gear === traction.gear && (traction.launchLimit === 'grip' || reading.revs === peakRevs);
   };
   let start: { tick: number; speed: number } | undefined;
   let end: { tick: number; speed: number } | undefined;
   let redlined = false;
   for (let tick = 2; tick <= until; tick++) {
-    spike.step();
+    bench.step();
     if (tick < from) {
       continue;
     }
@@ -179,9 +168,9 @@ export const readLaunch = (
     }
     start ??= { tick, speed: speedOf() };
     end = { tick, speed: speedOf() };
-    redlined ||= spike.driveReading()?.revs === engine.redlineRevs;
+    redlined ||= bench.driveReading()?.revs === engine.redlineRevs;
   }
-  spike.dispose();
+  bench.dispose();
   return {
     acceleration:
       start && end && end.tick > start.tick
@@ -193,14 +182,14 @@ export const readLaunch = (
 
 /** Whether the build pulls away from rest up `grade` in one range and gear, and keeps climbing without stalling. */
 export const climbs = (car: ProbedCar, contact: PowertrainModel, traction: GearTraction, grade: number): boolean => {
-  const spike = pullingAway(car, contact, traction, grade);
-  const start = spike.carPose()!.position.z;
+  const bench = pullingAway(car, contact, traction, grade);
+  const start = bench.carPose()!.position.z;
   let stalled = false;
   for (let tick = 0; tick < CLIMB_SECONDS / STEP_SECONDS; tick++) {
-    spike.step();
-    stalled ||= spike.driveReading()?.stopped ?? false;
+    bench.step();
+    stalled ||= bench.driveReading()?.stopped ?? false;
   }
-  const { position, velocity } = spike.carPose()!;
-  spike.dispose();
+  const { position, velocity } = bench.carPose()!;
+  bench.dispose();
   return !stalled && position.z - start >= CLIMB_METRES && velocity.z > 0;
 };

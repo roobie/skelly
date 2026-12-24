@@ -8,7 +8,7 @@ import {
   type MotionStep,
   NO_OBSTACLES,
   type ObstacleSource,
-  Powertrain,
+  type Powertrain,
   type PowertrainState,
   parkedPlacementOf,
   type Velocity,
@@ -16,10 +16,20 @@ import {
 import { Quaternion, Vector3 } from 'three';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
 import { STEP_SECONDS } from '../src/vehicleMotion/contactModel.ts';
+import type { ContactModelName } from '../src/vehicleMotion/contactModels.ts';
 import { createRapierPort, type RapierPort } from '../src/vehicleMotion/rapierPort.ts';
 import type { PatchReach, TerrainSource } from '../src/vehicleMotion/terrainSurfaces.ts';
-import { api, driveSpikeRegistry, GRAVITY, GROUND_BLOCK, HARD, type ParkedCar, sourceOf } from './driveSpikeSupport.ts';
+import { hullEnvelopes, madeUpBuild, powertrainFor, stepAsOwner } from './fixtures/vehicleOnPort.ts';
 import { createRuntime, scale } from './snapshotTestSupport.ts';
+import {
+  api,
+  driveSpikeRegistry,
+  GRAVITY,
+  GROUND_BLOCK,
+  HARD,
+  type ParkedCar,
+  sourceOf,
+} from './vehicleTestSupport.ts';
 
 export const loadSolver = () => awaitRapier(readFileSync(rapierWasmUrl()));
 
@@ -28,10 +38,16 @@ export const poseOfPlacement = ({ position: [x, y, z], yaw }: ParkedCar['placeme
   rotation: { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) },
 });
 
+/**
+ * A car to put on the port: a parked build of content, whose shape the port reads off the build, or a test's made-up one
+ * with no instance, whose shape is its model's hull boxes.
+ */
+export type DrivableCar = Pick<ParkedCar, 'blueprint' | 'model' | 'placement'> & Partial<Pick<ParkedCar, 'vehicle'>>;
+
 /** A car on the port with its powertrain, stepped as the motion owner steps it. */
 export interface Driven {
   readonly port: RapierPort;
-  readonly car: ParkedCar;
+  readonly car: DrivableCar;
   readonly powertrain: Powertrain | undefined;
   step: (input?: Partial<DriveInput>) => MotionStep;
   run: (steps: number, input?: Partial<DriveInput>) => MotionStep;
@@ -61,7 +77,7 @@ export const buildCar = (
 };
 
 export const driveCar = (
-  car: ParkedCar,
+  car: DrivableCar,
   source: TerrainSource,
   {
     pose = poseOfPlacement(car.placement),
@@ -69,32 +85,35 @@ export const driveCar = (
     reach,
     from = { running: true },
     obstacles = NO_OBSTACLES,
-    port = createRapierPort({ api, registry, source, gravity: GRAVITY, ...(reach && { reach }) }),
+    contactModel,
+    port = createRapierPort({
+      api,
+      source,
+      gravity: GRAVITY,
+      ...(car.vehicle ? { registry } : { envelopes: hullEnvelopes }),
+      ...(reach && { reach }),
+      ...(contactModel && { contactModel }),
+    }),
   }: {
     pose?: BodyPose;
     registry?: Registry;
     reach?: PatchReach;
     from?: PowertrainState | { running: boolean };
+    contactModel?: ContactModelName;
     port?: RapierPort;
     obstacles?: ObstacleSource;
   } = {},
 ): Driven => {
   const { vehicle, model } = car;
   port.activate(
-    { vehicleId: 1, vehicle, car: model, parked: parkedPlacementOf(vehicle, source.blockSize) },
+    vehicle
+      ? { vehicleId: 1, vehicle, car: model, parked: parkedPlacementOf(vehicle, source.blockSize) }
+      : madeUpBuild(model, car.placement),
     pose,
     obstacles,
   );
-  const powertrain =
-    model.drive &&
-    new Powertrain(
-      model.drive,
-      model.wheels.map(({ leg }) => leg),
-      STEP_SECONDS,
-      from,
-    );
-  const step = (input: Partial<DriveInput> = {}) =>
-    port.step({ input: { ...IDLE_INPUT, ...input }, powertrain, stepSimSeconds: STEP_SECONDS });
+  const powertrain = powertrainFor(model, from);
+  const step = (input: Partial<DriveInput> = {}) => stepAsOwner(port, powertrain, { ...IDLE_INPUT, ...input });
   return {
     port,
     car,
@@ -110,11 +129,9 @@ export const driveCar = (
   };
 };
 
-/** The moving car's body, for a test that puts it somewhere or sends it somewhere. */
-export const bodyOf = (driven: Driven) => {
-  const { body } = driven.port.snapshot() as { body: number };
-  return driven.port.world()!.getRigidBody(body);
-};
+/** The moving car's body, for a test that reads it, puts it somewhere or sends it somewhere. */
+export const bodyOf = (driven: Driven) =>
+  driven.port.world()!.getCollider(driven.port.envelopes()[0]!.collider).parent()!;
 
 /** Puts the body of `driven` moving at `velocity`, as a crash begins. */
 export const throwAt = (driven: Driven, velocity: { x: number; y: number; z: number }): void => {

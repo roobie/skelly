@@ -2,8 +2,8 @@ import { carModelOf, type WheelPose } from '@skelly/engine/vehicles';
 import { carryOf } from '@skelly/presentation/vehicles';
 import { Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { GROUND_BLOCK, type ParkedCar, parkedCars } from './driveSpikeSupport.ts';
 import { createRuntime, registry } from './snapshotTestSupport.ts';
+import { GROUND_BLOCK, type ParkedCar, parkedCars } from './vehicleTestSupport.ts';
 
 const spinningOf = (blueprint: string) =>
   registry.vehicleBlueprints.get(blueprint)!.fittings.flatMap(({ id, spin }) => (spin === true ? [id] : []));

@@ -13,13 +13,10 @@ import {
 import { type Body, raycast, type Vec3, World, worldSolid } from '@skelly/engine/world';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
-import { CarRest } from '../src/debug/driveSpike/carRest.ts';
-import { PARKED_INPUT } from '../src/debug/driveSpike/driveInput.ts';
-import { type CarPose, SpikeWorld } from '../src/debug/driveSpike/spikeWorld.ts';
 import { STEP_SECONDS } from '../src/vehicleMotion/contactModel.ts';
-import { CONTACT_MODELS } from '../src/vehicleMotion/contactModels.ts';
-import { api, FLAT, GRAVITY, GROUND_BLOCK, sourceOf, wheeledCars } from './driveSpikeSupport.ts';
 import { registry, scale } from './snapshotTestSupport.ts';
+import { VehicleBench } from './vehicleBench.ts';
+import { FLAT, GROUND_BLOCK, sourceOf, wheeledCars } from './vehicleTestSupport.ts';
 
 type Boxes = VehiclePartProjection['boxes'];
 
@@ -30,6 +27,8 @@ const DRIVEN_METRES = 30;
 /** A car that has not covered the distance by then never will, and a held one that does not stop never will. */
 const DRIVE_SECONDS = 60;
 const REST_SECONDS = 30;
+/** A car held this slow has stopped. */
+const STOPPED_SPEED = 0.05;
 /** How far a probe looks for the build, from above its highest box, in blocks. */
 const PROBE_BLOCKS = 4;
 /** Blocks from every build of the fixture, so a body there is in nobody's way. */
@@ -39,7 +38,7 @@ beforeAll(async () => {
   await awaitRapier(readFileSync(rapierWasmUrl()));
 });
 
-/** A build parked in a simulation of its own, with the spike car that is its body once taken, and one body about. */
+/** A build parked in a simulation of its own, with the moving car that is its body once taken, and one body about. */
 const takenBuild = () => {
   const [car] = wheeledCars(1);
   if (!car) {
@@ -53,10 +52,9 @@ const takenBuild = () => {
   const parked: ParkedPlacement = parkedPlacementOf(vehicles.get(id)!, blockSize);
   const parts = VehicleParts.of(registry, vehicles, blockSize);
   const solid = worldSolid(new World(), registry, inventory.entities, { vehicles, blockSize });
-  const spike = new SpikeWorld({ api, source: sourceOf(FLAT), gravity: GRAVITY });
-  spike.addCar(car.model, parked, LIFT_METRES, CONTACT_MODELS.raycast);
+  const bench = new VehicleBench({ source: sourceOf(FLAT) });
+  bench.addCar(car, { placement: parked, lift: LIFT_METRES });
 
-  const rest = new CarRest();
   const body: Body = { pos: [...AWAY], vel: [0, 0, 0], halfWidth: 0.6, height: 3.6, onGround: true };
 
   /** Where the build's boxes are, as the pick and the reach read them. */
@@ -73,12 +71,16 @@ const takenBuild = () => {
   /** What the session does each step for builds that stopped. */
   const settle = vehicleStanding({ inventory, blockSize, player: () => body, others: () => [] });
 
-  /** Steps the car as the spike does, handing the simulation its pose after each step; the body rides if asked. */
+  /**
+   * Steps the car, handing the simulation its pose after each step, moving until it is braked to a stop; the body rides
+   * if asked.
+   */
   const step = (riding = false): void => {
-    spike.step();
-    const pose = spike.carPose()!;
-    rest.step(spike.driveInput, car.model, pose);
-    vehicles.carry(id, rest.carried(parked, pose));
+    bench.step();
+    const pose = bench.carPose();
+    // Over the ground: a car at rest on its springs ends each step with gravity's fall in its velocity.
+    const moving = !(bench.driveInput.brake === 1 && Math.hypot(pose.velocity.x, pose.velocity.z) < STOPPED_SPEED);
+    vehicles.carry(id, { pose: carriedPose(parked, pose), moving });
     if (riding) {
       standBody(boxes());
     }
@@ -126,69 +128,29 @@ const takenBuild = () => {
     }
   };
 
-  /** Drives off under full throttle, then holds the car as the spike holds one its driver left, until it stops. */
+  /** Drives off under full throttle, then holds the car on its brakes until it stops. */
   const driveAway = (riding = false): void => {
-    const start = spike.carPose()!.position;
+    const start = bench.carPose()!.position;
     const travelled = (): number => {
-      const { x, z } = spike.carPose()!.position;
+      const { x, z } = bench.carPose()!.position;
       return Math.hypot(x - start.x, z - start.z);
     };
-    spike.driveInput = { ...IDLE_INPUT, throttle: 1 };
+    bench.driveInput = { ...IDLE_INPUT, throttle: 1 };
     stepUntil(() => travelled() >= DRIVEN_METRES, DRIVE_SECONDS, riding);
-    spike.driveInput = PARKED_INPUT;
+    bench.driveInput = { ...IDLE_INPUT, brake: 1, handbrake: true };
     stepUntil(stopped, REST_SECONDS, riding);
   };
 
-  return { id, vehicles, register, parts, spike, step, settle, handBack, standBody, boxes, probe, driveAway };
+  return { id, vehicles, register, parts, bench, step, settle, handBack, standBody, boxes, probe, driveAway };
 };
-
-describe('the carry of a car coming to rest', () => {
-  const parked: ParkedPlacement = { position: [0, 0, 0], yaw: 0 };
-  const poseAt = (x: number): CarPose => ({
-    position: { x, y: 1, z: 0 },
-    rotation: { x: 0, y: 0, z: 0, w: 1 },
-    heading: 0,
-    velocity: { x: 0, y: 0, z: 0 },
-    speed: 0,
-    angularSpeed: 0,
-    angularVelocity: { x: 0, y: 0, z: 0 },
-  });
-  const CreepMetres = 0.015;
-  const TrembleMetres = 0.002;
-
-  it('parks a car that crept within the slack at its pose of the step rest first held, and keeps it there', () => {
-    const rest = new CarRest();
-    /** Creeps over a second and a half, then trembles about where it got to; never out of the slack. */
-    const creeping = (at: number): CarPose =>
-      poseAt(Math.min(at * STEP_SECONDS, 1.5) * (CreepMetres / 1.5) + (at % 2) * TrembleMetres);
-    let step = 0;
-    const next = () => {
-      const pose = creeping(step);
-      step += 1;
-      rest.step(PARKED_INPUT, { wheels: [] }, pose);
-      return { pose, carry: rest.carried(parked, pose) };
-    };
-
-    let first = next();
-    expect(first.carry.moving, 'the car creeps before it rests').toBe(true);
-    while (first.carry.moving && step * STEP_SECONDS < REST_SECONDS) {
-      first = next();
-    }
-
-    expect(first.carry).toEqual({ pose: carriedPose(parked, first.pose), moving: false });
-    for (let after = 0; after < 1 / STEP_SECONDS; after++) {
-      expect(next().carry).toEqual(first.carry);
-    }
-  });
-});
 
 const BLOCKS = { cell: true, pick: 'vehicle' };
 const PASSABLE = { cell: false, pick: 'vehicle' };
 const GONE = { cell: false, pick: undefined };
 
-describe('a build the drive spike took', () => {
+describe('a build whose car is driven', () => {
   it('blocks and is picked where its car came to rest, and no longer where it was parked', () => {
-    const { boxes, probe, driveAway, spike } = takenBuild();
+    const { boxes, probe, driveAway, bench } = takenBuild();
     const placed = boxes();
     expect(probe(placed), 'parked').toEqual(BLOCKS);
 
@@ -196,18 +158,18 @@ describe('a build the drive spike took', () => {
 
     expect(probe(placed), 'where it was parked').toEqual(GONE);
     expect(probe(boxes()), 'where it came to rest').toEqual(BLOCKS);
-    const { x, z } = spike.carPose()!.position;
+    const { x, z } = bench.carPose()!.position;
     const around = (axis: 0 | 2, value: number): boolean =>
       Math.min(...boxes().map(({ min }) => min[axis])) < value &&
       value < Math.max(...boxes().map(({ max }) => max[axis]));
     expect(around(0, x) && around(2, z), 'its boxes are around its car').toBe(true);
-    spike.dispose();
+    bench.dispose();
   });
 
   it('blocks no cell while its car moves, and is picked where the car is', () => {
-    const { vehicles, id, boxes, probe, step, spike } = takenBuild();
+    const { vehicles, id, boxes, probe, step, bench } = takenBuild();
     const placed = boxes();
-    spike.driveInput = { ...IDLE_INPUT, throttle: 1 };
+    bench.driveInput = { ...IDLE_INPUT, throttle: 1 };
     for (let tick = 0; tick < 1 / STEP_SECONDS; tick++) {
       step();
     }
@@ -215,12 +177,12 @@ describe('a build the drive spike took', () => {
     expect(vehicles.carried(id)?.moving, 'the car is under way').toBe(true);
     expect(probe(placed).cell, 'where it was parked').toBe(false);
     expect(probe(boxes()), 'where it is').toEqual(PASSABLE);
-    spike.dispose();
+    bench.dispose();
   });
 
   it('leaves the cell projections standing through a step of its moving car', () => {
-    const { vehicles, step, spike } = takenBuild();
-    spike.driveInput = { ...IDLE_INPUT, throttle: 1 };
+    const { vehicles, step, bench } = takenBuild();
+    bench.driveInput = { ...IDLE_INPUT, throttle: 1 };
     step();
     const body = VehicleOccupancy.of(registry, vehicles, blockSize);
     const { version } = body;
@@ -228,11 +190,11 @@ describe('a build the drive spike took', () => {
     step();
 
     expect(body.version).toBe(version);
-    spike.dispose();
+    bench.dispose();
   });
 
   it('leaves a build parked beside it where that build is placed', () => {
-    const { vehicles, register, parts, probe, driveAway, spike } = takenBuild();
+    const { vehicles, register, parts, probe, driveAway, bench } = takenBuild();
     const neighbour = register('carried.neighbour', [0, GROUND_BLOCK + 1, 40]);
     const before = parts.boxesOf(neighbour);
 
@@ -241,11 +203,11 @@ describe('a build the drive spike took', () => {
     expect(vehicles.carried(neighbour)).toBeUndefined();
     expect(parts.boxesOf(neighbour)).toEqual(before);
     expect(probe(before), 'the neighbour').toEqual(BLOCKS);
-    spike.dispose();
+    bench.dispose();
   });
 
   it('stands where it is placed again once nothing carries it', () => {
-    const { boxes, probe, driveAway, handBack, spike } = takenBuild();
+    const { boxes, probe, driveAway, handBack, bench } = takenBuild();
     const placed = boxes();
     driveAway();
     const rested = boxes();
@@ -255,11 +217,11 @@ describe('a build the drive spike took', () => {
     expect(boxes()).toEqual(placed);
     expect(probe(placed), 'where it is placed').toEqual(BLOCKS);
     expect(probe(rested), 'where it had come to rest').toEqual(GONE);
-    spike.dispose();
+    bench.dispose();
   });
 
   it('does not stand around a body where its car stopped, and stands once the body has left', () => {
-    const { boxes, probe, driveAway, standBody, settle, spike } = takenBuild();
+    const { boxes, probe, driveAway, standBody, settle, bench } = takenBuild();
 
     driveAway(true);
 
@@ -267,11 +229,11 @@ describe('a build the drive spike took', () => {
     standBody();
     settle();
     expect(probe(boxes()), 'once the body has left').toEqual(BLOCKS);
-    spike.dispose();
+    bench.dispose();
   });
 
   it('does not stand back where it is placed over a body there, and stands once the body has left', () => {
-    const { boxes, probe, driveAway, handBack, standBody, settle, spike } = takenBuild();
+    const { boxes, probe, driveAway, handBack, standBody, settle, bench } = takenBuild();
     const placed = boxes();
     driveAway();
     standBody(placed);
@@ -282,6 +244,6 @@ describe('a build the drive spike took', () => {
     standBody();
     settle();
     expect(probe(placed), 'once the body has left').toEqual(BLOCKS);
-    spike.dispose();
+    bench.dispose();
   });
 });

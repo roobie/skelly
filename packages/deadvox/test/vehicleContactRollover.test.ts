@@ -7,16 +7,15 @@ import { IDLE_INPUT } from '@skelly/engine/vehicles';
 import { Vector3 } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
-import { LAP_LIFT_METRES } from '../src/debug/driveSpike/lap.ts';
-import { SpikeWorld } from '../src/debug/driveSpike/spikeWorld.ts';
 import { STEP_SECONDS } from '../src/vehicleMotion/contactModel.ts';
-import { CONTACT_MODELS } from '../src/vehicleMotion/contactModels.ts';
-import { rightOf } from './driveSpikeRide.ts';
-import { onTiltTable, STANDS_UP_TO, stanceOfCar, TIPS_BY } from './driveSpikeRollover.ts';
-import { api, cruise, FLAT, GRAVITY, GROUND_BLOCK, sourceOf } from './driveSpikeSupport.ts';
-import type { ProbedCar } from './driveSpikeTraction.ts';
 import { HAND_SHIFTED_CAR } from './fixtures/vehicleContactReplay.ts';
+import { rightOf } from './rideLog.ts';
 import { scale } from './snapshotTestSupport.ts';
+import { VehicleBench } from './vehicleBench.ts';
+import { onTiltTable, STANDS_UP_TO, stanceOfCar, TIPS_BY } from './vehicleContactRollover.ts';
+import type { ProbedCar } from './vehicleContactTraction.ts';
+import { cruise, FLAT, GRAVITY, GROUND_BLOCK, sourceOf } from './vehicleTestSupport.ts';
+import { LIFT_METRES } from './vehicleTrials.ts';
 
 beforeAll(async () => {
   await awaitRapier(readFileSync(rapierWasmUrl()));
@@ -37,7 +36,7 @@ const CAR: ProbedCar = {
   blueprint: 'the top-heavy test car',
   model: TOP_HEAVY,
   placement: { position: [0, (GROUND_BLOCK + 1) * scale.blockSize, 0], yaw: 0 },
-  liftMetres: LAP_LIFT_METRES,
+  liftMetres: LIFT_METRES,
 };
 
 describe('the raycast model on the tilt table', () => {
@@ -66,17 +65,17 @@ const SETTLE_SECONDS = 2;
 const LATERAL_WINDOW_STEPS = Math.ceil(0.25 / STEP_SECONDS);
 
 it('keeps every raycast wheel on voxel ground through a turn well inside its stance', () => {
-  const spike = new SpikeWorld({ api, source: sourceOf(FLAT), gravity: GRAVITY });
-  spike.addCar(TOP_HEAVY, CAR.placement, CAR.liftMetres, CONTACT_MODELS.raycast);
+  const bench = new VehicleBench({ source: sourceOf(FLAT) });
+  bench.addCar(CAR, { lift: CAR.liftMetres });
   const gentle = GENTLE_TURN * STABILITY * GRAVITY;
   const velocities: Vector3[] = [];
   let lateral = 0;
   let liftedAt: number | undefined;
   for (let tick = 0; tick < TURN_SECONDS / STEP_SECONDS && lateral < gentle && liftedAt === undefined; tick++) {
     const target = START_SPEED + SPEED_RAMP * tick * STEP_SECONDS;
-    spike.driveInput = { ...IDLE_INPUT, steer: STEER, ...cruise(spike.carPose()!.speed, target) };
-    spike.step();
-    const pose = spike.carPose()!;
+    bench.driveInput = { ...IDLE_INPUT, steer: STEER, ...cruise(bench.carPose()!.speed, target) };
+    bench.step();
+    const pose = bench.carPose()!;
     velocities.push(new Vector3(pose.velocity.x, pose.velocity.y, pose.velocity.z));
     const then = velocities.at(-1 - LATERAL_WINDOW_STEPS);
     if (tick < SETTLE_SECONDS / STEP_SECONDS || !then) {
@@ -84,11 +83,11 @@ it('keeps every raycast wheel on voxel ground through a turn well inside its sta
     }
     const change = velocities.at(-1)!.clone().sub(then);
     lateral = Math.abs(change.dot(rightOf(pose))) / (LATERAL_WINDOW_STEPS * STEP_SECONDS);
-    if (spike.wheelPoses().some(({ inContact }) => !inContact)) {
+    if (bench.wheelPoses().some(({ inContact }) => !inContact)) {
       liftedAt = lateral;
     }
   }
-  spike.dispose();
+  bench.dispose();
   expect(liftedAt, 'the lateral acceleration a wheel left the ground at').toBeUndefined();
   expect(lateral, 'the turn reached a gentle lateral acceleration').toBeGreaterThanOrEqual(gentle);
 });

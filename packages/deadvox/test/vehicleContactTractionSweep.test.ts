@@ -9,10 +9,10 @@ import { decimalText, percentText } from '@skelly/engine/text';
 import type { GearTraction } from '@skelly/engine/vehicles';
 import { beforeAll, expect, it } from 'vitest';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
-import { onTiltTable, STANDS_UP_TO, stanceOfCar, TIPS_BY } from './driveSpikeRollover.ts';
-import { driveSpikeRegistry, type ParkedCar, parkedCars } from './driveSpikeSupport.ts';
-import { climbs, gradesAround, LAUNCH_BAND, launchOf, type ProbedCar, predictionOf } from './driveSpikeTraction.ts';
 import { sweepGroup } from './sweeps.ts';
+import { onTiltTable, STANDS_UP_TO, stanceOfCar, TIPS_BY } from './vehicleContactRollover.ts';
+import { climbs, gradesAround, LAUNCH_BAND, launchOf, type ProbedCar, predictionOf } from './vehicleContactTraction.ts';
+import { driveSpikeRegistry, type ParkedCar, parkedCars } from './vehicleTestSupport.ts';
 
 const LIFT_METRES = 0.2;
 

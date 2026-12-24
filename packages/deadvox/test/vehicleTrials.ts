@@ -1,20 +1,18 @@
 import { axlesOf, type DriveInput, IDLE_INPUT } from '@skelly/engine/vehicles';
 import { Quaternion, Vector3 } from 'three';
-import { type CarPose, SpikeWorld } from '../src/debug/driveSpike/spikeWorld.ts';
 import { STEP_SECONDS } from '../src/vehicleMotion/contactModel.ts';
-import { CONTACT_MODELS, type ContactModelName } from '../src/vehicleMotion/contactModels.ts';
+import type { ContactModelName } from '../src/vehicleMotion/contactModels.ts';
 import { FORWARD } from '../src/vehicleMotion/frameAxes.ts';
 import type { TerrainSource } from '../src/vehicleMotion/terrainSurfaces.ts';
-import { api, FLAT, GRAVITY, type Ground, HARD, type ParkedCar, parkedCars, sourceOf } from './driveSpikeSupport.ts';
+import { type CarPose, VehicleBench } from './vehicleBench.ts';
+import type { DrivableCar } from './vehicleRapierSupport.ts';
+import { FLAT, type Ground, HARD, type ParkedCar, parkedCars, sourceOf } from './vehicleTestSupport.ts';
 
 export const LIFT_METRES = 0.2;
 export const SETTLE_SECONDS = 2;
 
-/** A car to put down in the spike: a shipped build parked, or a test's own. */
-export type SpikeCar = Pick<ParkedCar, 'blueprint' | 'model' | 'placement'>;
-
 interface Trial {
-  readonly car: SpikeCar;
+  readonly car: DrivableCar;
   readonly contact: ContactModelName;
   readonly ground?: Ground;
   /** The block `ground` is made of; hard by default, so a one-block rise stays a square step. */
@@ -45,38 +43,38 @@ export const quaternionOf = ({ rotation: q }: CarPose) => new Quaternion(q.x, q.
 export const positionOf = ({ position: p }: CarPose) => new Vector3(p.x, p.y, p.z);
 export const noseOf = (pose: CarPose) => new Vector3(...FORWARD).applyQuaternion(quaternionOf(pose));
 
-/** Parks the car on `ground`, level with its start and settled, in the spike world. */
+/** Parks the car on `ground`, level with its start and settled, on the bench. */
 export const park = ({
   car,
   contact,
   ground = FLAT,
   block = HARD,
   source = sourceOf(ground, block),
-}: Omit<Trial, 'input' | 'seconds'> & { readonly source?: TerrainSource }): SpikeWorld => {
-  const spike = new SpikeWorld({ api, source, gravity: GRAVITY });
-  spike.addCar(car.model, { ...car.placement, yaw: 0 }, LIFT_METRES, CONTACT_MODELS[contact]);
+}: Omit<Trial, 'input' | 'seconds'> & { readonly source?: TerrainSource }): VehicleBench => {
+  const bench = new VehicleBench({ source });
+  bench.addCar(car, { placement: { ...car.placement, yaw: 0 }, lift: LIFT_METRES, contactModel: contact });
   for (let tick = 0; tick < SETTLE_SECONDS / STEP_SECONDS; tick++) {
-    spike.step();
+    bench.step();
   }
-  return spike;
+  return bench;
 };
 
 /** Parks the car, lets it settle, then applies `input` for `seconds`. */
 export const run = ({ input = {}, seconds, ...parking }: Trial): Outcome => {
-  const spike = park(parking);
-  const start = spike.carPose()!;
-  spike.driveInput = { ...IDLE_INPUT, ...input };
+  const bench = park(parking);
+  const start = bench.carPose();
+  bench.driveInput = { ...IDLE_INPUT, ...input };
   let lowest = 0;
   let fastest = 0;
-  const spun = spike.wheelPoses()[0]?.spinRadians ?? 0;
+  const spun = bench.wheelPoses()[0]?.spinRadians ?? 0;
   for (let tick = 0; tick < seconds / STEP_SECONDS; tick++) {
-    spike.step();
-    lowest = Math.min(lowest, spike.carPose()!.position.y - start.position.y);
-    fastest = Math.max(fastest, spike.carPose()!.speed);
+    bench.step();
+    lowest = Math.min(lowest, bench.carPose().position.y - start.position.y);
+    fastest = Math.max(fastest, bench.carPose().speed);
   }
-  const end = spike.carPose()!;
-  const spin = (spike.wheelPoses()[0]?.spinRadians ?? 0) - spun;
-  spike.dispose();
+  const end = bench.carPose();
+  const spin = (bench.wheelPoses()[0]?.spinRadians ?? 0) - spun;
+  bench.dispose();
   const [startNose, endNose] = [noseOf(start), noseOf(end)];
   const moved = positionOf(end).sub(positionOf(start));
   return {

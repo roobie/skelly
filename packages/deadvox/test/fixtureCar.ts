@@ -1,9 +1,9 @@
 import { laidTrack } from '@skelly/engine/internal/core/vehicleCarModel.ts';
 import { simSeconds } from '@skelly/engine/sim';
 import { brakesOf, type CarModel, type DrivePlan, type WheelBrake, type WheelFitting } from '@skelly/engine/vehicles';
-import type { ParkedCar } from './driveSpikeSupport.ts';
-import { GROUND_BLOCK } from './driveSpikeSupport.ts';
 import { scale } from './snapshotTestSupport.ts';
+import type { ParkedCar } from './vehicleTestSupport.ts';
+import { GROUND_BLOCK } from './vehicleTestSupport.ts';
 
 /** One axle of a fixture car: where it stands along the car, and whether it steers, is driven and is braked. */
 export interface FixtureAxle {

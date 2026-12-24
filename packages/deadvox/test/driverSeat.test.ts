@@ -2,9 +2,9 @@ import { driverSeatOf } from '@skelly/engine/vehicles';
 import { carryOf, PoseTrail, seatedFigureAt } from '@skelly/presentation/vehicles';
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import type { CarPose } from '../src/debug/driveSpike/spikeWorld.ts';
-import { parkedCars } from './driveSpikeSupport.ts';
 import { registry } from './snapshotTestSupport.ts';
+import type { CarPose } from './vehicleBench.ts';
+import { parkedCars } from './vehicleTestSupport.ts';
 
 const CLOSE = 6;
 const UP = new Vector3(0, 1, 0);

@@ -17,7 +17,6 @@ import { meetingAnything, membershipsOf, WALL_GROUPS } from '../src/vehicleMotio
 import { STEP_SECONDS } from '../src/vehicleMotion/contactModel.ts';
 import type { SavedObstacle } from '../src/vehicleMotion/obstacleColliders.ts';
 import type { RapierPortState } from '../src/vehicleMotion/rapierPort.ts';
-import { driveSpikeRegistry, GROUND_BLOCK, parkedCars, sourceOf } from './driveSpikeSupport.ts';
 import { scale } from './snapshotTestSupport.ts';
 import { sweepGroup } from './sweeps.ts';
 import { FLOOR, obstacleScene } from './vehicleObstacleSupport.ts';
@@ -34,6 +33,7 @@ import {
   worldPoints,
   yawed,
 } from './vehicleRapierSupport.ts';
+import { driveSpikeRegistry, GROUND_BLOCK, parkedCars, sourceOf } from './vehicleTestSupport.ts';
 
 const registry = driveSpikeRegistry();
 type Scene = ReturnType<typeof obstacleScene>;

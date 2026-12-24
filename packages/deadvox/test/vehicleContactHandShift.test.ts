@@ -2,22 +2,19 @@ import { readFileSync } from 'node:fs';
 import { type DriveInput, IDLE_INPUT } from '@skelly/engine/vehicles';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
-import { LAP_LIFT_METRES } from '../src/debug/driveSpike/lap.ts';
-import { SpikeWorld } from '../src/debug/driveSpike/spikeWorld.ts';
 import { STEP_SECONDS } from '../src/vehicleMotion/contactModel.ts';
-import { CONTACT_MODELS } from '../src/vehicleMotion/contactModels.ts';
+import { runSweeps } from './sweeps.ts';
+import { VehicleBench } from './vehicleBench.ts';
 import {
-  api,
   FLAT,
-  GRAVITY,
   GROUND_BLOCK,
   type Ground,
   handShiftedCars,
   type ParkedCar,
   parkedCars,
   sourceOf,
-} from './driveSpikeSupport.ts';
-import { runSweeps } from './sweeps.ts';
+} from './vehicleTestSupport.ts';
+import { LIFT_METRES } from './vehicleTrials.ts';
 
 const SETTLE_SECONDS = 1;
 const DRIVE_SECONDS = 4;
@@ -37,30 +34,30 @@ interface Outcome {
 /** Stands `car` on `ground` with its driver shifting, selects `gear` and holds `held` for a while. */
 const drive = (car: ParkedCar, ground: Ground, gear: number, held: Partial<DriveInput>) => {
   // Ramps, so the hill is a slope to pull up and not a flight of lips to climb.
-  const spike = new SpikeWorld({ api, source: sourceOf(ground), gravity: GRAVITY, handShifted: true });
+  const bench = new VehicleBench({ source: sourceOf(ground), handShifted: true });
   const placement = { ...car.placement, yaw: 0 };
-  spike.addCar(car.model, placement, LAP_LIFT_METRES, CONTACT_MODELS.raycast);
-  spike.driveInput = { ...IDLE_INPUT, brake: 1 };
+  bench.addCar(car, { placement, lift: LIFT_METRES });
+  bench.driveInput = { ...IDLE_INPUT, brake: 1 };
   for (let tick = 0; tick < SETTLE_SECONDS / STEP_SECONDS; tick++) {
-    spike.step();
+    bench.step();
   }
-  const start = spike.carPose()!.position;
+  const start = bench.carPose()!.position;
   let stalled = false;
   const outcome = (): Outcome => {
-    const { position } = spike.carPose()!;
-    return { stalled, moved: Math.hypot(position.x - start.x, position.z - start.z), gear: spike.driveReading()!.gear };
+    const { position } = bench.carPose()!;
+    return { stalled, moved: Math.hypot(position.x - start.x, position.z - start.z), gear: bench.driveReading()!.gear };
   };
   const run = ({ shift, ...keys }: Partial<DriveInput>, forSeconds: number): Outcome => {
     for (let tick = 0; tick < forSeconds / STEP_SECONDS; tick++) {
-      spike.driveInput = { ...IDLE_INPUT, ...keys, ...(tick === 0 && shift !== undefined ? { shift } : {}) };
-      spike.step();
+      bench.driveInput = { ...IDLE_INPUT, ...keys, ...(tick === 0 && shift !== undefined ? { shift } : {}) };
+      bench.step();
       // Nothing here holds the starter on a running engine, so a stopped one has stalled.
-      stalled ||= spike.driveReading()!.stopped;
+      stalled ||= bench.driveReading()!.stopped;
     }
     return outcome();
   };
-  /** Sets the car down again where it was parked, as the reset key does. */
-  const setDownAgain = (): void => spike.moveCar(placement, LAP_LIFT_METRES, CONTACT_MODELS.raycast);
+  /** Parks the car and takes it up again where it stood at first. */
+  const setDownAgain = (): void => bench.moveCar({ placement, lift: LIFT_METRES });
   return { first: run({ ...held, shift: gear }, DRIVE_SECONDS), run, setDownAgain };
 };
 
@@ -81,53 +78,53 @@ describe('the starter on a standing car', () => {
   // A contact model need not drive the powertrain of a car it holds still, and the key has to turn on one all the same.
   it.each(['raycast', 'arcade'] as const)('starts its engine and then stops it under %s', (model) => {
     const [car] = parkedCars();
-    const spike = new SpikeWorld({ api, source: sourceOf(FLAT), gravity: GRAVITY });
-    spike.addStoppedCar(car!.model, car!.placement, LAP_LIFT_METRES, CONTACT_MODELS[model]);
+    const bench = new VehicleBench({ source: sourceOf(FLAT) });
+    bench.addCar(car!, { lift: LIFT_METRES, contactModel: model, stopped: true });
     const run = (keys: Partial<DriveInput>, forSeconds: number): boolean | undefined => {
       for (let tick = 0; tick < forSeconds / STEP_SECONDS; tick++) {
-        spike.driveInput = { ...IDLE_INPUT, ...keys };
-        spike.step();
+        bench.driveInput = { ...IDLE_INPUT, ...keys };
+        bench.step();
       }
-      return spike.driveReading()?.stopped;
+      return bench.driveReading()?.stopped;
     };
     expect(run({}, SETTLE_SECONDS), 'as taken').toBe(true);
     expect(run({ starter: true }, 2 * startSecondsOf(car!)), 'held').toBe(false);
     expect(run({}, SETTLE_SECONDS), 'let go').toBe(false);
     expect(run({ starter: true }, 2 * startSecondsOf(car!)), 'held afresh').toBe(true);
-    spike.dispose();
+    bench.dispose();
   });
 
   it('reads idle revs under arcade when the key is let go on the step that starts the engine', () => {
     const [car] = parkedCars();
-    const spike = new SpikeWorld({ api, source: sourceOf(FLAT), gravity: GRAVITY });
-    spike.addStoppedCar(car!.model, car!.placement, LAP_LIFT_METRES, CONTACT_MODELS.arcade);
+    const bench = new VehicleBench({ source: sourceOf(FLAT) });
+    bench.addCar(car!, { lift: LIFT_METRES, contactModel: 'arcade', stopped: true });
     const step = (keys: Partial<DriveInput>): void => {
-      spike.driveInput = { ...IDLE_INPUT, ...keys };
-      spike.step();
+      bench.driveInput = { ...IDLE_INPUT, ...keys };
+      bench.step();
     };
     for (let tick = 0; tick < SETTLE_SECONDS / STEP_SECONDS; tick++) {
       step({});
     }
-    for (let tick = 0; tick < (2 * startSecondsOf(car!)) / STEP_SECONDS && spike.driveReading()!.stopped; tick++) {
+    for (let tick = 0; tick < (2 * startSecondsOf(car!)) / STEP_SECONDS && bench.driveReading()!.stopped; tick++) {
       step({ starter: true });
     }
     step({});
-    expect(spike.driveReading()).toMatchObject({ stopped: false, revs: car!.model.drive!.engine.idleRevs });
-    spike.dispose();
+    expect(bench.driveReading()).toMatchObject({ stopped: false, revs: car!.model.drive!.engine.idleRevs });
+    bench.dispose();
   });
 
   it('starts an arcade car with no wheel on the ground', () => {
     const [car] = parkedCars();
-    const spike = new SpikeWorld({ api, source: sourceOf(FLAT), gravity: GRAVITY });
+    const bench = new VehicleBench({ source: sourceOf(FLAT) });
     // High enough that it is still falling when the start is over.
-    spike.addStoppedCar(car!.model, car!.placement, 100, CONTACT_MODELS.arcade);
-    spike.driveInput = { ...IDLE_INPUT, starter: true };
+    bench.addCar(car!, { lift: 100, contactModel: 'arcade', stopped: true });
+    bench.driveInput = { ...IDLE_INPUT, starter: true };
     for (let tick = 0; tick < (2 * startSecondsOf(car!)) / STEP_SECONDS; tick++) {
-      spike.step();
+      bench.step();
     }
-    expect(spike.wheelPoses().some(({ inContact }) => inContact)).toBe(false);
-    expect(spike.driveReading()?.stopped).toBe(false);
-    spike.dispose();
+    expect(bench.wheelPoses().some(({ inContact }) => inContact)).toBe(false);
+    expect(bench.driveReading()?.stopped).toBe(false);
+    bench.dispose();
   });
 });
 

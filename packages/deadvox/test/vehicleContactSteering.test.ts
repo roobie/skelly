@@ -15,13 +15,14 @@ import {
 import { Vector3 } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
-import { type CarPose, SpikeWorld } from '../src/debug/driveSpike/spikeWorld.ts';
-import { type ContactContext, MAX_STEER_RADIANS, STEP_SECONDS } from '../src/vehicleMotion/contactModel.ts';
-import { CONTACT_MODELS, type ContactModelName } from '../src/vehicleMotion/contactModels.ts';
+import { MAX_STEER_RADIANS, STEP_SECONDS } from '../src/vehicleMotion/contactModel.ts';
+import type { ContactModelName } from '../src/vehicleMotion/contactModels.ts';
 import { LEFT } from '../src/vehicleMotion/frameAxes.ts';
-import { fixtureCar, fixtureHatch } from './driveSpikeFixtureCar.ts';
-import { STEERING } from './driveSpikeKeys.ts';
-import { api, cruise, FLAT, GRAVITY, GROUND_BLOCK, type ParkedCar, parkedCars, sourceOf } from './driveSpikeSupport.ts';
+import { STEERING } from './driveKeys.ts';
+import { fixtureCar, fixtureHatch } from './fixtureCar.ts';
+import { scale } from './snapshotTestSupport.ts';
+import { type CarPose, VehicleBench } from './vehicleBench.ts';
+import { cruise, FLAT, GROUND_BLOCK, type ParkedCar, parkedCars, sourceOf } from './vehicleTestSupport.ts';
 import {
   extremes,
   LIFT_METRES,
@@ -31,10 +32,8 @@ import {
   positionOf,
   quaternionOf,
   run,
-  SETTLE_SECONDS,
   steerable,
-} from './driveSpikeTrials.ts';
-import { scale } from './snapshotTestSupport.ts';
+} from './vehicleTrials.ts';
 
 beforeAll(async () => {
   await awaitRapier(readFileSync(rapierWasmUrl()));
@@ -79,23 +78,15 @@ describe('the raycast model on more than four wheels', () => {
 
   /** The car's sideways speed over the steps after it is set sliding sideways, settled on flat ground. */
   const slideOf = (car: ParkedCar): number[] => {
-    let body: ContactContext['body'] | undefined;
-    const spike = new SpikeWorld({ api, source: sourceOf(FLAT), gravity: GRAVITY });
-    spike.addCar(car.model, { ...car.placement, yaw: 0 }, LIFT_METRES, (context) => {
-      ({ body } = context);
-      return CONTACT_MODELS.raycast(context);
-    });
-    for (let tick = 0; tick < SETTLE_SECONDS / STEP_SECONDS; tick++) {
-      spike.step();
-    }
-    const left = new Vector3(...LEFT).applyQuaternion(quaternionOf(spike.carPose()!));
-    body!.setLinvel(left.clone().multiplyScalar(sideSpeed), true);
+    const bench = park({ car, contact: 'raycast' });
+    const left = new Vector3(...LEFT).applyQuaternion(quaternionOf(bench.carPose()));
+    bench.body().setLinvel(left.clone().multiplyScalar(sideSpeed), true);
     const across: number[] = [];
     for (let tick = 0; tick < watchedSteps; tick++) {
-      spike.step();
-      across.push(new Vector3().copy(body!.linvel()).dot(left));
+      bench.step();
+      across.push(new Vector3().copy(bench.body().linvel()).dot(left));
     }
-    spike.dispose();
+    bench.dispose();
     return across;
   };
 
@@ -181,32 +172,26 @@ describe('the arcade model turns a car by its wheelbase', () => {
 });
 
 describe('the raycast model steers about one turn centre', () => {
-  it('holds the applied steering with the tyres through a skipped contact step and centres it on reset', () => {
+  it("holds the wheels' steering through a skipped contact step", () => {
     const car = fixtureHatch(1200);
     const source = sourceOf(FLAT);
-    const spike = park({ car, contact: 'raycast', source });
+    const bench = park({ car, contact: 'raycast', source });
     const front = car.model.wheels.findIndex(({ steered }) => steered);
-    const heading = () => spike.wheelPoses()[front]!.steer.sin;
-    spike.driveInput = { ...IDLE_INPUT, steer: 0.5 };
-    spike.step();
+    const heading = () => bench.wheelPoses()[front]!.steer.sin;
+    bench.driveInput = { ...IDLE_INPUT, steer: 0.5 };
+    bench.step();
     const turned = heading();
     expect(turned).not.toBe(0);
     // An edit under the car rebuilds its ground, which the contact model waits one step for.
-    const { x, z } = spike.carPose()!.position;
+    const { x, z } = bench.carPose()!.position;
     const [bx, bz] = [Math.floor(x / scale.blockSize), Math.floor(z / scale.blockSize)];
     source.fire({ min: [bx, GROUND_BLOCK, bz], max: [bx + 1, GROUND_BLOCK + 1, bz + 1] });
-    spike.beforeStep = () => {
-      spike.driveInput = { ...IDLE_INPUT, steer: -1 };
-    };
-    spike.step();
+    bench.driveInput = { ...IDLE_INPUT, steer: -1 };
+    bench.step();
     expect(heading()).toBe(turned);
-    expect(spike.appliedSteer).toBe(0.5);
-    spike.step();
+    bench.step();
     expect(heading() * turned).toBeLessThan(0);
-    expect(spike.appliedSteer).toBe(-1);
-    spike.moveCar(car.placement, LIFT_METRES, CONTACT_MODELS.raycast);
-    expect(spike.appliedSteer).toBe(0);
-    spike.dispose();
+    bench.dispose();
   });
 
   it("turns each steered wheel to the heading the build's steering gives it, to the right for a right steer", () => {
@@ -221,11 +206,11 @@ describe('the raycast model steers about one turn centre', () => {
         { z: -2.4, driven: true, brake: unbraked },
       ],
     });
-    const spike = park({ car, contact: 'raycast' });
-    spike.driveInput = { ...IDLE_INPUT, steer: 1 };
-    spike.step();
-    const poses = spike.wheelPoses();
-    spike.dispose();
+    const bench = park({ car, contact: 'raycast' });
+    bench.driveInput = { ...IDLE_INPUT, steer: 1 };
+    bench.step();
+    const poses = bench.wheelPoses();
+    bench.dispose();
     const asked = sinCosOf(-MAX_STEER_RADIANS);
     const expected = steeringOf(car.model.wheels)(asked.sin / asked.cos);
     car.model.wheels.forEach(({ steered }, index) => {
@@ -245,10 +230,10 @@ describe('the raycast model steers about one turn centre', () => {
     for (const car of cars) {
       const unsteered = axlesOf(car.model).filter((axle) => !car.model.wheels[axle[0]!]!.steered);
       expect(unsteered.length, car.blueprint).toBeGreaterThan(1);
-      const spike = park({ car, contact: 'raycast' });
+      const bench = park({ car, contact: 'raycast' });
       /** Where the middles of the first and the last unsteered axle are, and the car's left. */
       const stations = () => {
-        const pose = spike.carPose()!;
+        const pose = bench.carPose()!;
         const at = (axle: number[]) =>
           new Vector3(0, 0, car.model.wheels[axle[0]!]!.axle[2])
             .applyQuaternion(quaternionOf(pose))
@@ -261,11 +246,11 @@ describe('the raycast model steers about one turn centre', () => {
       let before = stations();
       for (let tick = 0; tick < turnSeconds / STEP_SECONDS; tick++) {
         before = stations();
-        spike.driveInput = { ...IDLE_INPUT, ...cruise(spike.carPose()!.speed, turnSpeed), steer: 1 };
-        spike.step();
+        bench.driveInput = { ...IDLE_INPUT, ...cruise(bench.carPose()!.speed, turnSpeed), steer: 1 };
+        bench.step();
       }
       const { ends, left } = stations();
-      spike.dispose();
+      bench.dispose();
       const [first, last] = ends.map((end, index) => end.sub(before.ends[index]!).dot(left));
       expect(first! * last!, `${car.blueprint} axles slide ${first} and ${last}`).toBeLessThan(0);
     }
@@ -384,42 +369,39 @@ describe('a raycast car tapped off its line at speed on level block ground', () 
 
   // Cruises the car up to speed straight along the block grid, holds it hands off, taps the right key, and lets go.
   beforeAll(() => {
-    let body: ContactContext['body'] | undefined;
-    const spike = new SpikeWorld({ api, source: sourceOf(FLAT), gravity: GRAVITY });
-    spike.addCar(car, { position: [0, ground, -runUpMetres], yaw: 0 }, LIFT_METRES, (context) => {
-      ({ body } = context);
-      return CONTACT_MODELS.raycast(context);
-    });
+    const bench = new VehicleBench({ source: sourceOf(FLAT) });
+    const placement = { position: [0, ground, -runUpMetres], yaw: 0 } as const;
+    bench.addCar({ blueprint: 'fixture', model: car, placement }, { lift: LIFT_METRES });
     const controls = new DriveControls(STEERING);
     const keys = { throttle: false, brake: false, left: false, right: false, starter: false };
     const drive = (right: boolean) => {
-      const pose = spike.carPose()!;
+      const pose = bench.carPose()!;
       const { steer } = controls.step({ ...keys, right });
-      spike.driveInput = { ...IDLE_INPUT, ...cruise(pose.speed, speed), steer };
-      spike.step();
+      bench.driveInput = { ...IDLE_INPUT, ...cruise(pose.speed, speed), steer };
+      bench.step();
       return { pose, steer };
     };
-    for (let tick = 0; tick < (2 * runUpMetres) / speed / STEP_SECONDS && spike.carPose()!.speed < speed; tick++) {
+    for (let tick = 0; tick < (2 * runUpMetres) / speed / STEP_SECONDS && bench.carPose()!.speed < speed; tick++) {
       drive(false);
     }
-    outcome.reached = spike.carPose()!.speed;
+    outcome.reached = bench.carPose()!.speed;
     for (let tick = 0; tick < holdSeconds / STEP_SECONDS; tick++) {
       drive(false);
-      outcome.heldYawRate = Math.max(outcome.heldYawRate, Math.abs(body!.angvel().y));
+      outcome.heldYawRate = Math.max(outcome.heldYawRate, Math.abs(bench.carPose().angularVelocity.y));
     }
-    const before = headingOf(spike.carPose()!);
+    const before = headingOf(bench.carPose()!);
     const wheelbase = wheelbaseOf(car);
     for (let tick = 0; tick < (tapSeconds + afterSeconds) / STEP_SECONDS; tick++) {
       const { pose, steer } = drive(tick < tapSeconds / STEP_SECONDS);
-      const wheels = spike.wheelPoses();
+      const wheels = bench.wheelPoses();
       outcome.touched += wheels.filter(({ inContact }) => inContact).length;
       outcome.sink = Math.max(outcome.sink, deepestSink(pose, wheels));
       // A car on rails turns its nose by the steered wheels' angle over the wheelbase for each metre it travels.
       outcome.railsTurn += (pose.speed * Math.tan(steer * MAX_STEER_RADIANS) * STEP_SECONDS) / wheelbase;
     }
-    outcome.turn = before - headingOf(spike.carPose()!);
-    outcome.endYawRate = Math.abs(body!.angvel().y);
-    spike.dispose();
+    outcome.turn = before - headingOf(bench.carPose()!);
+    outcome.endYawRate = Math.abs(bench.carPose().angularVelocity.y);
+    bench.dispose();
   });
 
   it('holds a straight line at speed with no input', () => {

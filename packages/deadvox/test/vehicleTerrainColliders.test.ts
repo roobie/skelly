@@ -10,8 +10,17 @@ import {
   workOf,
 } from '../src/vehicleMotion/terrainColliders.ts';
 import { pieceColliders, type TerrainPatch, type TerrainSource } from '../src/vehicleMotion/terrainSurfaces.ts';
-import { api, colliderDescsOf, GROUND_BLOCK, sourceOf, windowPatches } from './driveSpikeSupport.ts';
 import { scale } from './snapshotTestSupport.ts';
+import {
+  api,
+  colliderDescsOf,
+  FLAT,
+  GROUND_BLOCK,
+  HARD,
+  sourceOf,
+  TERRACED,
+  windowPatches,
+} from './vehicleTestSupport.ts';
 
 const s = scale.blockSize;
 const REACH = { halfMetres: 12, belowMetres: 6, aboveMetres: 8 };
@@ -95,7 +104,7 @@ beforeAll(async () => {
   await awaitRapier(readFileSync(rapierWasmUrl()));
 });
 
-/** One step of the spike's world, as far as the terrain colliders see it: an update, then the world steps. */
+/** One step of the port's world, as far as the terrain colliders see it: an update, then the world steps. */
 const stepAt = (colliders: TerrainColliders, spec: TerrainSpec) => {
   const update = colliders.update(spec);
   colliders.stepped();
@@ -200,6 +209,71 @@ describe('terrain colliders kept piece by piece', () => {
         );
       }
     }
+  });
+
+  it('is rebuilt for an edit inside the window and not for one outside, and follows a car that falls out', () => {
+    const { source, edit } = editableGround();
+    const world = new World({ x: 0, y: 0, z: 0 });
+    const colliders = new TerrainColliders(api, world, source);
+    const spec = (y: number): TerrainSpec => ({ centre: { x: 0, y, z: 0 }, reach: REACH });
+    const high = spec((GROUND_BLOCK + 2) * s + 2 * REACH.belowMetres);
+    settle(colliders, high);
+
+    const low = spec((GROUND_BLOCK + 2) * s);
+    expect(stepAt(colliders, low)?.cause, 'the car fell out of its window').toBe('travel');
+    settle(colliders, low);
+    expect(colliders.covers(low.centre)).toBe(true);
+
+    edit(1000, 0, 1);
+    expect(stepAt(colliders, low), 'an edit far away rebuilt the window').toBeUndefined();
+
+    edit(1, 1, 2);
+    expect(stepAt(colliders, low)?.cause, 'an edit inside the window left it stale').toBe('edit');
+    colliders.dispose();
+    world.free();
+  });
+
+  it('puts the voxel collider top at the source ground over each sampled block', () => {
+    const source = sourceOf(TERRACED, HARD);
+    const centre = { x: 3.3, y: (GROUND_BLOCK + 1) * s, z: -2.7 };
+    const world = new World({ x: 0, y: 0, z: 0 });
+    for (const desc of colliderDescsOf(windowPatches(source, { centre, reach: REACH }))) {
+      world.createCollider(desc);
+    }
+    const originX = Math.floor(centre.x / s);
+    const originZ = Math.floor(centre.z / s);
+    // The blocks either side of a terrace step differ in height, so a one-block shift along either axis lands on the
+    // wrong terrace.
+    const stepX = Math.round(originX / 8) * 8;
+    const stepZ = Math.round(originZ / 10) * 10;
+    for (const [bx, bz] of [
+      [originX, originZ],
+      [originX - 5, originZ + 2],
+      [originX + 4, originZ - 6],
+      [stepX - 1, originZ],
+      [stepX, originZ],
+      [originX, stepZ - 1],
+      [originX, stepZ],
+    ] as const) {
+      const [top] = surface(world, [bx, bx + 1], [bz, bz + 1]);
+      expect(top, `block ${bx},${bz}`).toBeCloseTo((TERRACED(bx, bz) + 1) * s, 6);
+    }
+    world.free();
+  });
+
+  it('keeps a window that reaches below the world inside it', () => {
+    let lowest = Number.POSITIVE_INFINITY;
+    const source = sourceOf(FLAT);
+    const guarded: TerrainSource = {
+      ...source,
+      blockAt: (x, y, z) => {
+        lowest = Math.min(lowest, y);
+        return source.blockAt(x, y, z);
+      },
+    };
+    windowPatches(guarded, { centre: { x: 0, y: s, z: 0 }, reach: REACH });
+    expect(lowest).toBeGreaterThanOrEqual(source.minBlockY);
+    expect(lowest, 'the window asked for no block').toBeLessThan(Number.POSITIVE_INFINITY);
   });
 
   it('leaves nothing behind where the window was', () => {

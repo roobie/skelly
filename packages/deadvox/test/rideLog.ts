@@ -1,7 +1,7 @@
 import type { WheelPose } from '@skelly/engine/vehicles';
 import { Quaternion, Vector3 } from 'three';
-import type { CarPose } from '../src/debug/driveSpike/spikeWorld.ts';
 import { STEP_SECONDS } from '../src/vehicleMotion/contactModel.ts';
+import type { CarPose } from './vehicleBench.ts';
 
 /**
  * A car counts as inverted once its up axis points this far down, and upright again once it points this far up, so a

@@ -3,13 +3,12 @@ import type { CarModel } from '@skelly/engine/vehicles';
 import { type DriveInput, type DriveRange, IDLE_INPUT } from '@skelly/engine/vehicles';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
-import { LAP_LIFT_METRES } from '../src/debug/driveSpike/lap.ts';
-import { SpikeWorld } from '../src/debug/driveSpike/spikeWorld.ts';
 import { STEP_SECONDS } from '../src/vehicleMotion/contactModel.ts';
-import { CONTACT_MODELS } from '../src/vehicleMotion/contactModels.ts';
-import { api, FLAT, GRAVITY, GROUND_BLOCK, sourceOf } from './driveSpikeSupport.ts';
 import { HAND_SHIFTED_CAR } from './fixtures/vehicleContactReplay.ts';
 import { scale } from './snapshotTestSupport.ts';
+import { VehicleBench } from './vehicleBench.ts';
+import { FLAT, GROUND_BLOCK, type Ground, sourceOf } from './vehicleTestSupport.ts';
+import { LIFT_METRES } from './vehicleTrials.ts';
 
 /** On the brake while the car comes down: wheels in the air would spin up freely and read as a car at speed. */
 const SETTLE_SECONDS = 1;
@@ -20,22 +19,30 @@ const TWO_RANGE_CAR: CarModel = { ...HAND_SHIFTED_CAR, drive: { ...HAND_SHIFTED_
 
 const MODELS = ['raycast', 'arcade'] as const;
 
-/** Stands the car on flat ground on the brake, in first gear with its driver shifting. */
-const stand = (contact: (typeof MODELS)[number]) => {
-  const spike = new SpikeWorld({ api, source: sourceOf(FLAT), gravity: GRAVITY, handShifted: true });
+/** Level where the car stands, then rising a block every few blocks along its nose. */
+const HILL: Ground = (_x, z) => GROUND_BLOCK + Math.max(0, Math.floor((z - 4) / 6));
+const CLIMB_SECONDS = 10;
+
+/** Stands the car on level ground on the brake, in first gear with its driver shifting. */
+const stand = (contact: (typeof MODELS)[number], ground: Ground = FLAT) => {
+  const bench = new VehicleBench({ source: sourceOf(ground), handShifted: true });
   const onTheGround = { position: [0, (GROUND_BLOCK + 1) * scale.blockSize, 0], yaw: 0 } as const;
-  spike.addCar(TWO_RANGE_CAR, onTheGround, LAP_LIFT_METRES, CONTACT_MODELS[contact]);
-  const start = spike.carPose()!.position;
+  bench.addCar(
+    { blueprint: 'fixture', model: TWO_RANGE_CAR, placement: onTheGround },
+    { lift: LIFT_METRES, contactModel: contact },
+  );
+  const start = bench.carPose()!.position;
   /** Holds `held` for a while, asking for what `once` holds on the first step alone. */
   const run = (held: Partial<DriveInput>, forSeconds: number, once: Partial<DriveInput> = {}) => {
     for (let tick = 0; tick < forSeconds / STEP_SECONDS; tick++) {
-      spike.driveInput = { ...IDLE_INPUT, ...held, ...(tick === 0 ? once : {}) };
-      spike.step();
+      bench.driveInput = { ...IDLE_INPUT, ...held, ...(tick === 0 ? once : {}) };
+      bench.step();
     }
-    const { position } = spike.carPose()!;
+    const { position } = bench.carPose()!;
     return {
-      range: spike.driveReading()?.range,
+      range: bench.driveReading()?.range,
       moved: Math.hypot(position.x - start.x, position.z - start.z),
+      rose: position.y - start.y,
     };
   };
   run({ brake: 1 }, SETTLE_SECONDS, { shift: 1 });
@@ -48,7 +55,15 @@ beforeAll(async () => {
   await awaitRapier(readFileSync(rapierWasmUrl()));
 });
 
-describe('a build with a low range in the drive spike', () => {
+describe('a build with a low range', () => {
+  it('keeps the range its driver chose while a hill loads its drive', () => {
+    const run = stand('raycast', HILL);
+    run({ brake: 1 }, SETTLE_SECONDS, ASK);
+    const climb = run({ throttle: 1 }, CLIMB_SECONDS);
+    expect(climb.rose, 'it climbs the hill').toBeGreaterThan(2 * scale.blockSize);
+    expect(climb.range).toBe('low');
+  });
+
   it.each(MODELS)('changes range at rest and not at speed, %s', (contact) => {
     const run = stand(contact);
     const toRest = (): unknown => run({ brake: 1 }, DRIVE_SECONDS);

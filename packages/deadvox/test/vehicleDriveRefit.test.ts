@@ -4,8 +4,8 @@ import { simSeconds, simToGameSeconds } from '@skelly/engine/internal/core/time.
 import { type CarModel, carModelOf, copyVehicleWorkPlacement } from '@skelly/engine/vehicles';
 import { describe, expect, it } from 'vitest';
 import { BASE_CLOCK } from './dayPhaseFixture.ts';
-import { GROUND_BLOCK } from './driveSpikeSupport.ts';
 import { capture, createRuntime, registry } from './snapshotTestSupport.ts';
+import { GROUND_BLOCK } from './vehicleTestSupport.ts';
 
 const pile = { kind: 'pile' as const, pos: [0, GROUND_BLOCK + 1, 0] as [number, number, number] };
 

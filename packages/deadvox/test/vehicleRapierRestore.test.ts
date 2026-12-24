@@ -11,7 +11,6 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { STEP_SECONDS } from '../src/vehicleMotion/contactModel.ts';
 import { type RapierPortState, SOLVER_UNITS } from '../src/vehicleMotion/rapierPort.ts';
 import { loadVehiclePhysics } from '../src/vehicleMotion/vehiclePhysics.ts';
-import { driveSpikeRegistry, GROUND_BLOCK, HARD, parkedCars, sourceOf } from './driveSpikeSupport.ts';
 import { scale } from './snapshotTestSupport.ts';
 import {
   againstWall,
@@ -24,6 +23,7 @@ import {
   unitOf,
   walled,
 } from './vehicleRapierSupport.ts';
+import { driveSpikeRegistry, GROUND_BLOCK, HARD, parkedCars, sourceOf } from './vehicleTestSupport.ts';
 
 const registry = driveSpikeRegistry();
 const carOf = (id: string) => parkedCars(registry).find(({ blueprint }) => blueprint === id)!;

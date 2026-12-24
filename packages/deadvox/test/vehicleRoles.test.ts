@@ -1,7 +1,7 @@
 import { axlesOf, driverSeatOf, placedFittings, steersByTracks } from '@skelly/engine/vehicles';
 import { describe, expect, it } from 'vitest';
-import { driveSpikeRegistry, parkedCars } from './driveSpikeSupport.ts';
 import { registry } from './snapshotTestSupport.ts';
+import { driveSpikeRegistry, parkedCars } from './vehicleTestSupport.ts';
 
 // A build with a steering wheel is a road car; a tracked build has none and steers by its tracks.
 const roadCars = parkedCars().filter(({ vehicle }) =>

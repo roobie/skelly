@@ -7,21 +7,18 @@ import { decimalText } from '@skelly/engine/text';
 import { type DriveRange, IDLE_INPUT } from '@skelly/engine/vehicles';
 import { beforeAll, expect, it } from 'vitest';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
-import { SpikeWorld } from '../src/debug/driveSpike/spikeWorld.ts';
 import { STEP_SECONDS } from '../src/vehicleMotion/contactModel.ts';
-import { CONTACT_MODELS } from '../src/vehicleMotion/contactModels.ts';
+import { sweepGroup } from './sweeps.ts';
+import { VehicleBench } from './vehicleBench.ts';
 import {
-  api,
   driveSpikeRegistry,
   FLAT,
-  GRAVITY,
   type ParkedCar,
   parkedCars,
   rangesOf,
   settleInLow,
   sourceOf,
-} from './driveSpikeSupport.ts';
-import { sweepGroup } from './sweeps.ts';
+} from './vehicleTestSupport.ts';
 
 const LIFT_METRES = 0.2;
 const SETTLE_STEPS = Math.ceil(1 / STEP_SECONDS);
@@ -39,30 +36,30 @@ interface Run {
 }
 
 const runOf = (car: ParkedCar, range: DriveRange): Run => {
-  const spike = new SpikeWorld({ api, source: sourceOf(FLAT), gravity: GRAVITY });
-  spike.addCar(car.model, { ...car.placement, yaw: 0 }, LIFT_METRES, CONTACT_MODELS.raycast);
+  const bench = new VehicleBench({ source: sourceOf(FLAT) });
+  bench.addCar(car, { placement: { ...car.placement, yaw: 0 }, lift: LIFT_METRES });
   for (let tick = 0; tick < SETTLE_STEPS; tick++) {
-    spike.step();
+    bench.step();
   }
   if (range === 'low') {
-    settleInLow(spike);
+    settleInLow(bench);
   }
-  spike.driveInput = { ...IDLE_INPUT, throttle: 1 };
+  bench.driveInput = { ...IDLE_INPUT, throttle: 1 };
   const gearSeconds = new Map<number, number>();
   let secondsTo100: number | undefined;
   let topSpeed = 0;
   for (let tick = 0; tick < RUN_STEPS; tick++) {
-    spike.step();
-    const { speed } = spike.carPose()!;
+    bench.step();
+    const { speed } = bench.carPose()!;
     topSpeed = Math.max(topSpeed, speed);
     secondsTo100 ??= speed >= MOTORWAY_SPEED ? (tick + 1) * STEP_SECONDS : undefined;
-    const gear = spike.driveReading()?.gear;
+    const gear = bench.driveReading()?.gear;
     if (gear !== undefined) {
       gearSeconds.set(gear, (gearSeconds.get(gear) ?? 0) + STEP_SECONDS);
     }
   }
-  const drivenIn = spike.driveReading()?.range ?? 'high';
-  spike.dispose();
+  const drivenIn = bench.driveReading()?.range ?? 'high';
+  bench.dispose();
   return { secondsTo100, topSpeed, gearSeconds, drivenIn };
 };
 

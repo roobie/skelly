@@ -10,10 +10,9 @@ import {
 import { vehicleSoundStateOf } from '@skelly/presentation/vehicles';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
-import { SpikeWorld } from '../src/debug/driveSpike/spikeWorld.ts';
 import { STEP_SECONDS } from '../src/vehicleMotion/contactModel.ts';
-import { CONTACT_MODELS } from '../src/vehicleMotion/contactModels.ts';
-import { api, FIXTURE_BLOCKS, FLAT, GRAVITY, parkedCars, sourceOf } from './driveSpikeSupport.ts';
+import { VehicleBench } from './vehicleBench.ts';
+import { FIXTURE_BLOCKS, FLAT, parkedCars, sourceOf } from './vehicleTestSupport.ts';
 
 const pose = {
   position: { x: 0, y: 0, z: 0 },
@@ -36,7 +35,7 @@ const engineAt = (drive: DriveReading, input: DriveInput) =>
     blocks: [],
   }).engine;
 
-describe('the drive spike sound state', () => {
+describe('the sound state of a driven car', () => {
   it("gives the engine the driveline's revolutions per minute as the per-second rate a voice's range is in", () => {
     const engine = engineAt({ gear: 1, revs: 3000, stopped: false, clutchEngagement: 1, torques: [] }, IDLE_INPUT);
     expect(engine?.revolutionRate).toBe(50);
@@ -67,7 +66,7 @@ describe('the drive spike sound state', () => {
   });
 });
 
-describe('the drive spike sound state of a raycast car', () => {
+describe('the sound state of a raycast car', () => {
   const settleSeconds = 2;
   const pullSeconds = 1;
   /** Too little grip along the tyre for the drive to move the car by, so a driven wheel spins where it stands. */
@@ -101,26 +100,26 @@ describe('the drive spike sound state of a raycast car', () => {
       wheels: car.model.wheels.map((wheel) => (isDriven(wheel) ? regripped(wheel) : wheel)),
     };
     const source = sourceOf(FLAT);
-    const spike = new SpikeWorld({ api, source, gravity: GRAVITY });
-    spike.addCar(model, { ...car.placement, yaw: 0 }, 0, CONTACT_MODELS.raycast);
+    const bench = new VehicleBench({ source });
+    bench.addCar({ ...car, model }, { placement: { ...car.placement, yaw: 0 } });
     const drive = (input: DriveInput, seconds: number) => {
-      spike.driveInput = input;
+      bench.driveInput = input;
       for (let tick = 0; tick < seconds / STEP_SECONDS; tick++) {
-        spike.step();
+        bench.step();
       }
     };
     drive(IDLE_INPUT, settleSeconds);
     drive({ ...IDLE_INPUT, throttle: 1 }, pullSeconds);
     const { wheels } = vehicleSoundStateOf({
       car: model,
-      pose: spike.carPose()!,
-      drive: spike.driveReading(),
-      wheelPoses: spike.wheelPoses(),
-      input: spike.driveInput,
+      pose: bench.carPose()!,
+      drive: bench.driveReading(),
+      wheelPoses: bench.wheelPoses(),
+      input: bench.driveInput,
       source,
       blocks: FIXTURE_BLOCKS,
     });
-    spike.dispose();
+    bench.dispose();
     const slips = (driven: boolean) =>
       model.wheels.flatMap((wheel, index) => (isDriven(wheel) === driven ? [wheels[index]!.slip] : []));
     return { driven: slips(true), rolling: slips(false) };

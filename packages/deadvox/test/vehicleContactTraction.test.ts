@@ -6,8 +6,8 @@ import { readFileSync } from 'node:fs';
 import type { CarModel, DriveRange, GearTraction, TractionLimit } from '@skelly/engine/vehicles';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
-import { LAP_LIFT_METRES } from '../src/debug/driveSpike/lap.ts';
-import { GROUND_BLOCK } from './driveSpikeSupport.ts';
+import { HAND_SHIFTED_CAR } from './fixtures/vehicleContactReplay.ts';
+import { scale } from './snapshotTestSupport.ts';
 import {
   climbs,
   gradesAround,
@@ -16,16 +16,16 @@ import {
   type ProbedCar,
   predictionOf,
   readLaunch,
-} from './driveSpikeTraction.ts';
-import { HAND_SHIFTED_CAR } from './fixtures/vehicleContactReplay.ts';
-import { scale } from './snapshotTestSupport.ts';
+} from './vehicleContactTraction.ts';
+import { GROUND_BLOCK } from './vehicleTestSupport.ts';
+import { LIFT_METRES } from './vehicleTrials.ts';
 
 /** The test's own build, shifted by hand: the tyres bind its first gear, and the engine and the clutch its third. */
 const CAR: ProbedCar = {
   blueprint: 'the hand-shifted test car',
   model: HAND_SHIFTED_CAR,
   placement: { position: [0, (GROUND_BLOCK + 1) * scale.blockSize, 0], yaw: 0 },
-  liftMetres: LAP_LIFT_METRES,
+  liftMetres: LIFT_METRES,
 };
 
 const PREDICTED = predictionOf(CAR);

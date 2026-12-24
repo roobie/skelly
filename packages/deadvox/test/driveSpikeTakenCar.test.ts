@@ -18,11 +18,11 @@ import { createDriveSpike } from '../src/debug/driveSpike/index.ts';
 import { storedLap } from '../src/debug/driveSpike/lap.ts';
 import { SpikeWorld } from '../src/debug/driveSpike/spikeWorld.ts';
 import { CONTACT_MODELS } from '../src/vehicleMotion/contactModels.ts';
-import { fixtureHatch } from './driveSpikeFixtureCar.ts';
-import { api, FLAT, GRAVITY, sourceOf } from './driveSpikeSupport.ts';
+import { fixtureHatch } from './fixtureCar.ts';
 import { fixtureTerrain } from './fixtures/terrain.ts';
 import { ownDoorway } from './seatDoorwaySupport.ts';
 import { advance, blockId, createRuntime, fixtureActorColumn, registry, scale } from './snapshotTestSupport.ts';
+import { api, FLAT, GRAVITY, sourceOf } from './vehicleTestSupport.ts';
 
 /** Simulated frames enough for a car put down a metre up to come to rest. */
 const REST_FRAMES = 240;

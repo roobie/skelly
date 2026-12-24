@@ -1,25 +1,22 @@
 // The probes the handling stages are judged by, run on whichever contact model is under change: crossed ground, a
-// full-lock swerve and one-block rises past 100 km/h, stops with the pedal down, and what a physics step costs on
-// many-wheeled builds and beside a parked street. They report numbers and assert none beyond a finite pose, because a stage's claim is the change in these
-// figures, not a threshold. See `docs/vehicle-feasibility.md`, "Handling probes".
+// full-lock swerve and one-block rises past 100 km/h, and stops with the pedal down. They report numbers and assert
+// none beyond a finite pose, because a stage's claim is the change in these figures, not a threshold. See
+// `docs/vehicle-feasibility.md`, "Handling probes".
 import { readFileSync } from 'node:fs';
-import { availableParallelism, loadavg } from 'node:os';
 import process from 'node:process';
-import { percentile } from '@skelly/engine/math';
 import { countText, decimalText, hundredthsText } from '@skelly/engine/text';
 import { axlesOf, IDLE_INPUT, type Stance, type WheelPose } from '@skelly/engine/vehicles';
 import { Vector3 } from 'three';
 import { beforeAll, expect, it } from 'vitest';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
-import { PARKED_INPUT } from '../src/debug/driveSpike/driveInput.ts';
-import { type CarPose, SpikeWorld } from '../src/debug/driveSpike/spikeWorld.ts';
 import { STEP_SECONDS } from '../src/vehicleMotion/contactModel.ts';
-import { CONTACT_MODELS } from '../src/vehicleMotion/contactModels.ts';
 
-import { forwardOf, RideLog, rightOf, upOf } from './driveSpikeRide.ts';
-import { stanceOfCar } from './driveSpikeRollover.ts';
+import { forwardOf, RideLog, rightOf, upOf } from './rideLog.ts';
+import { scale } from './snapshotTestSupport.ts';
+import { sweepGroup } from './sweeps.ts';
+import { type CarPose, VehicleBench } from './vehicleBench.ts';
+import { stanceOfCar } from './vehicleContactRollover.ts';
 import {
-  api,
   cruise,
   driveSpikeRegistry,
   FLAT,
@@ -29,14 +26,11 @@ import {
   type ParkedCar,
   parkedCars,
   sourceOf,
-} from './driveSpikeSupport.ts';
-import { scale } from './snapshotTestSupport.ts';
-import { sweepGroup } from './sweeps.ts';
+} from './vehicleTestSupport.ts';
 
 const BLOCK = scale.blockSize;
 const DEGREES = 180 / Math.PI;
 const LIFT_METRES = 0.2;
-const CONTACT = CONTACT_MODELS.raycast;
 /** The tail of a run is read this long after the manoeuvre, so a car that rolls over late still shows. */
 const AFTERMATH_STEPS = Math.ceil(3 / STEP_SECONDS);
 const RUN_STEPS_MAX = Math.ceil(90 / STEP_SECONDS);
@@ -60,10 +54,13 @@ const carOf = (cars: ReadonlyMap<string, ParkedCar>, blueprint: string): ParkedC
 };
 
 /** A car set `runUpMetres` before z = 0 at lateral offset `x`, facing +z. */
-const spikeFor = (car: ParkedCar, ground: Ground, x: number, runUpMetres: number): SpikeWorld => {
-  const spike = new SpikeWorld({ api, source: sourceOf(ground), gravity: GRAVITY });
-  spike.addCar(car.model, { position: [x, car.placement.position[1], -runUpMetres], yaw: 0 }, LIFT_METRES, CONTACT);
-  return spike;
+const benchFor = (car: ParkedCar, ground: Ground, x: number, runUpMetres: number): VehicleBench => {
+  const bench = new VehicleBench({ source: sourceOf(ground) });
+  bench.addCar(car, {
+    placement: { position: [x, car.placement.position[1], -runUpMetres], yaw: 0 },
+    lift: LIFT_METRES,
+  });
+  return bench;
 };
 
 beforeAll(async () => {
@@ -90,7 +87,7 @@ const crossed: Ground = (x, z) => {
 /** One slow crossing: for each wheel the share of steps it hung and the least and most of the build's weight it took. */
 const cross = (car: ParkedCar, offset: number) => {
   const { model } = car;
-  const spike = spikeFor(car, crossed, offset, CROSS_RUN_UP_METRES);
+  const bench = benchFor(car, crossed, offset, CROSS_RUN_UP_METRES);
   const axles = axlesOf(model);
   const weight = model.massKg * GRAVITY;
   const [nose, tail] = [noseOf(car), tailOf(car)];
@@ -101,15 +98,15 @@ const cross = (car: ParkedCar, offset: number) => {
   const axleHung = axles.map(() => 0);
   let measured = 0;
   let mostWheelsOff = 0;
-  let pose = spike.carPose()!;
+  let pose = bench.carPose()!;
   for (let tick = 0; tick < RUN_STEPS_MAX && pose.position.z + tail < CROSSED_END_METRES; tick++) {
-    spike.driveInput = { ...IDLE_INPUT, ...cruise(pose.speed, CROSS_SPEED) };
-    spike.step();
-    pose = spike.carPose()!;
+    bench.driveInput = { ...IDLE_INPUT, ...cruise(pose.speed, CROSS_SPEED) };
+    bench.step();
+    pose = bench.carPose()!;
     if (pose.position.z + nose < 0) {
       continue;
     }
-    const wheels = spike.wheelPoses();
+    const wheels = bench.wheelPoses();
     measured += 1;
     mostWheelsOff = Math.max(mostWheelsOff, wheels.filter(({ inContact }) => !inContact).length);
     wheels.forEach(({ inContact, loadNewtons = 0 }, index) => {
@@ -122,7 +119,7 @@ const cross = (car: ParkedCar, offset: number) => {
       axleHung[order]! += axle.every((index) => !wheels[index]!.inContact) ? 1 : 0;
     });
   }
-  spike.dispose();
+  bench.dispose();
   const share = (count: number) => percentText(count / Math.max(1, measured));
   const wheelText = model.wheels.map(
     ({ fittingId }, index) =>
@@ -184,18 +181,18 @@ const TURN_LEVEL_UP = 0.95;
  * whether it ended upright. A build that tips reports the turn before the tip, not the spike of the tip itself.
  */
 const steadyTurn = (car: ParkedCar) => {
-  const spike = spikeFor(car, FLAT, 0, FAST_RUN_UP_METRES);
+  const bench = benchFor(car, FLAT, 0, FAST_RUN_UP_METRES);
   const accelerations: number[] = [];
   let velocity: Vector3 | undefined;
   let lowestUp = 1;
   let locked = false;
   for (let tick = 0; tick < TURN_RUN_UP_STEPS + TURN_STEPS; tick++) {
-    const before = spike.carPose()!;
+    const before = bench.carPose()!;
     // Full lock is held once the run-up reaches the speed, not re-decided each step, or the lock flickers with the speed.
     locked ||= tick >= TURN_RUN_UP_STEPS || before.speed >= TURN_SPEED;
-    spike.driveInput = { ...IDLE_INPUT, ...cruise(before.speed, TURN_SPEED), steer: locked ? 1 : 0 };
-    spike.step();
-    const pose = spike.carPose()!;
+    bench.driveInput = { ...IDLE_INPUT, ...cruise(before.speed, TURN_SPEED), steer: locked ? 1 : 0 };
+    bench.step();
+    const pose = bench.carPose()!;
     const now = new Vector3(pose.velocity.x, pose.velocity.y, pose.velocity.z);
     if (locked && velocity && lowestUp >= TURN_LEVEL_UP) {
       const across = rightOf(pose).setY(0).normalize();
@@ -206,8 +203,8 @@ const steadyTurn = (car: ParkedCar) => {
       lowestUp = Math.min(lowestUp, upOf(pose).y);
     }
   }
-  const pose = spike.carPose()!;
-  spike.dispose();
+  const pose = bench.carPose()!;
+  bench.dispose();
   const settled = accelerations.slice(-TURN_WINDOW_STEPS);
   const lateralG = Math.abs(settled.reduce((sum, value) => sum + value, 0) / Math.max(settled.length, 1));
   return { pose, lateralG, upright: lowestUp > 0 };
@@ -395,7 +392,7 @@ const swerveSteer = (since: number, firstLock: 1 | -1): number => {
 /** Brings the car to speed, meets the manoeuvre at z = 0 and reads how far the body tipped over the next seconds. */
 const manoeuvre = (car: ParkedCar, stance: Stance, { ground }: Manoeuvre, offset: Offset) => {
   const { lateral = 0, along = 0, firstLock } = offset;
-  const spike = spikeFor(car, ground, lateral, FAST_RUN_UP_METRES + along);
+  const bench = benchFor(car, ground, lateral, FAST_RUN_UP_METRES + along);
   const nose = noseOf(car);
   const ride = new RideLog();
   const watch = new TipWatch(stance);
@@ -403,28 +400,28 @@ const manoeuvre = (car: ParkedCar, stance: Stance, { ground }: Manoeuvre, offset
   let aftermath = 0;
   let lowestUp = 1;
   for (let tick = 0; tick < RUN_STEPS_MAX && aftermath < AFTERMATH_STEPS; tick++) {
-    const before = spike.carPose()!;
+    const before = bench.carPose()!;
     const underway = arrival !== undefined;
-    spike.driveInput = {
+    bench.driveInput = {
       ...IDLE_INPUT,
       ...cruise(before.speed, FAST_SPEED),
       steer: underway && firstLock !== undefined ? swerveSteer(aftermath, firstLock) : 0,
     };
-    spike.step();
-    const pose = spike.carPose()!;
+    bench.step();
+    const pose = bench.carPose()!;
     if (!underway && pose.position.z + nose >= -WATCH_METRES) {
       arrival = before.speed;
     }
     if (arrival !== undefined) {
       aftermath += 1;
-      const wheels = spike.wheelPoses();
+      const wheels = bench.wheelPoses();
       ride.step(pose, wheels);
       watch.step(pose, wheels);
       lowestUp = Math.min(lowestUp, upOf(pose).y);
     }
   }
-  const pose = spike.carPose()!;
-  spike.dispose();
+  const pose = bench.carPose()!;
+  bench.dispose();
   const overturned = lowestUp < 0;
   const outcome = overturned ? 'overturned' : 'upright';
   const end = arrival === undefined ? 'never arrived' : outcome;
@@ -564,18 +561,18 @@ const brakeForceG = ({ model }: ParkedCar): number =>
 
 /** One stop: full throttle to `speed` or as near as the build gets, then the pedal down to rest. */
 const stop = (car: ParkedCar, speed: number) => {
-  const spike = spikeFor(car, FLAT, 0, 0);
-  spike.driveInput = { ...IDLE_INPUT, throttle: 1 };
-  for (let step = 0; step < RUN_STEPS_MAX && groundSpeed(spike.carPose()!) < speed; step++) {
-    spike.step();
+  const bench = benchFor(car, FLAT, 0, 0);
+  bench.driveInput = { ...IDLE_INPUT, throttle: 1 };
+  for (let step = 0; step < RUN_STEPS_MAX && groundSpeed(bench.carPose()!) < speed; step++) {
+    bench.step();
   }
-  const start = spike.carPose()!;
-  spike.driveInput = { ...IDLE_INPUT, brake: 1 };
-  for (let step = 0; step < BRAKE_STEPS_MAX && groundSpeed(spike.carPose()!) > STOPPED_SPEED; step++) {
-    spike.step();
+  const start = bench.carPose()!;
+  bench.driveInput = { ...IDLE_INPUT, brake: 1 };
+  for (let step = 0; step < BRAKE_STEPS_MAX && groundSpeed(bench.carPose()!) > STOPPED_SPEED; step++) {
+    bench.step();
   }
-  const pose = spike.carPose()!;
-  spike.dispose();
+  const pose = bench.carPose()!;
+  bench.dispose();
   const metres = Math.hypot(pose.position.x - start.position.x, pose.position.z - start.position.z);
   return { pose, from: groundSpeed(start), metres };
 };
@@ -603,108 +600,6 @@ sweepGroup('braking probe', () => {
       for (const { pose } of stops) {
         expect(finite(pose), car.blueprint).toBe(true);
       }
-    }
-    process.stdout.write(`${report.join('\n')}\n`);
-  });
-});
-
-// Step cost: the contact model's time per physics step on the builds with the most wheels, and the whole step beside a
-// street of parked cars once they have fallen asleep. A shared machine's timings say nothing elsewhere, so they are
-// printed for the run and never kept.
-const MANY_WHEELS = 6;
-const COST_SPEED = 8;
-const COST_SETTLE_STEPS = Math.ceil(2 / STEP_SECONDS);
-const COST_MEASURE_STEPS = Math.ceil(5 / STEP_SECONDS);
-const STREET_BUILDS = 20;
-const STREET_SETTLE_STEPS = Math.ceil(10 / STEP_SECONDS);
-const STREET_SPACING_METRES = 6;
-const STREET_COLUMNS = 5;
-const STREET_REACH = { halfMetres: 40, belowMetres: 6, aboveMetres: 8 };
-
-const msText = (values: readonly number[]): string => {
-  const mean = values.reduce((sum, value) => sum + value, 0) / Math.max(1, values.length);
-  return `${mean.toFixed(3)} / ${percentile(values, 0.95).toFixed(3)}`;
-};
-
-/** The contact model's and the solver's real time per step while the car cruises, after it has settled. */
-const stepCost = (car: ParkedCar) => {
-  const spike = spikeFor(car, FLAT, 0, 0);
-  const contactMs: number[] = [];
-  const solverMs: number[] = [];
-  let steps = 0;
-  spike.onStepTiming = ({ contactRealMs, solverRealMs }) => {
-    if (steps > COST_SETTLE_STEPS) {
-      contactMs.push(contactRealMs);
-      solverMs.push(solverRealMs);
-    }
-  };
-  for (; steps < COST_SETTLE_STEPS + COST_MEASURE_STEPS; steps++) {
-    spike.driveInput = { ...IDLE_INPUT, ...cruise(spike.carPose()!.speed, COST_SPEED) };
-    spike.step();
-  }
-  const pose = spike.carPose()!;
-  spike.dispose();
-  return { pose, contactMs, solverMs };
-};
-
-/** The same, for a parked car beside `street` once the street has settled and slept. */
-const streetCost = (car: ParkedCar, street: readonly ParkedCar[]) => {
-  const spike = new SpikeWorld({ api, source: sourceOf(FLAT), gravity: GRAVITY, reach: STREET_REACH });
-  const [, ground] = car.placement.position;
-  spike.addCar(car.model, { position: [0, ground, 0], yaw: 0 }, LIFT_METRES, CONTACT);
-  for (const [index, build] of street.entries()) {
-    const x = STREET_SPACING_METRES * ((index % STREET_COLUMNS) - (STREET_COLUMNS - 1) / 2);
-    const z = -STREET_SPACING_METRES * (1 + Math.floor(index / STREET_COLUMNS));
-    spike.addParked(build.model, { position: [x, ground, z], yaw: 0 }, LIFT_METRES);
-  }
-  spike.driveInput = PARKED_INPUT;
-  const contactMs: number[] = [];
-  const solverMs: number[] = [];
-  let steps = 0;
-  spike.onStepTiming = ({ contactRealMs, solverRealMs }) => {
-    if (steps > STREET_SETTLE_STEPS) {
-      contactMs.push(contactRealMs);
-      solverMs.push(solverRealMs);
-    }
-  };
-  for (; steps < STREET_SETTLE_STEPS + COST_MEASURE_STEPS; steps++) {
-    spike.step();
-  }
-  const asleep = spike.parkedAsleep;
-  const pose = spike.carPose()!;
-  spike.dispose();
-  return { pose, contactMs, solverMs, asleep };
-};
-
-sweepGroup('step cost probe', () => {
-  it('reports the contact model and solver time per step on many-wheeled builds and beside a parked street', () => {
-    const cars = [...carsByBlueprint().values()];
-    const reference = carOf(carsByBlueprint(), 'classic_4x4');
-    const many = cars.filter(({ model }) => model.wheels.length >= MANY_WHEELS);
-    expect(many.length, 'a build with many wheels').toBeGreaterThan(0);
-    const wheeled = cars.filter(({ model }) => model.wheels.length > 0);
-    const street = Array.from({ length: STREET_BUILDS }, (_, index) => wheeled[index % wheeled.length]!);
-    const report = [
-      `Host load ${loadavg()[0]!.toFixed(1)} (1 min) on ${availableParallelism()} cores; ms per step, mean / p95`,
-      '| Case | Wheels | Contact model | Solver |',
-      '|---|---|---|---|',
-    ];
-    for (const car of [reference, ...many]) {
-      const { pose, contactMs, solverMs } = stepCost(car);
-      report.push(
-        `| ${car.blueprint} cruising | ${countText(car.model.wheels.length)} | ${msText(contactMs)} | ${msText(solverMs)} |`,
-      );
-      expect(finite(pose), car.blueprint).toBe(true);
-    }
-    for (const [name, parked] of [
-      ['alone', []],
-      [`beside ${STREET_BUILDS} parked builds`, street],
-    ] as const) {
-      const { pose, contactMs, solverMs, asleep } = streetCost(reference, parked);
-      report.push(
-        `| ${reference.blueprint} parked ${name}, ${countText(asleep)} asleep | ${countText(reference.model.wheels.length)} | ${msText(contactMs)} | ${msText(solverMs)} |`,
-      );
-      expect(finite(pose), name).toBe(true);
     }
     process.stdout.write(`${report.join('\n')}\n`);
   });

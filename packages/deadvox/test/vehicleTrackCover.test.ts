@@ -3,7 +3,7 @@ import { createBaselineCover } from '@skelly/engine/internal/core/baselineCover.
 import { layoutGround, layoutPieces } from '@skelly/engine/internal/core/siteGround.ts';
 import { siteGenerationOf } from '@skelly/engine/internal/core/sitePalette.ts';
 import { expect, it } from 'vitest';
-import { driveSpikeRegistry } from './driveSpikeSupport.ts';
+import { driveSpikeRegistry } from './vehicleTestSupport.ts';
 
 it('keeps the drive spike treeless even when meadow and open ground grow trees', () => {
   const registry = driveSpikeRegistry();

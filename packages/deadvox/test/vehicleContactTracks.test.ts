@@ -4,23 +4,22 @@ import { type DriveInput, IDLE_INPUT, steersByTracks } from '@skelly/engine/vehi
 import { Quaternion, Vector3 } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
-import { type CarPose, SpikeWorld } from '../src/debug/driveSpike/spikeWorld.ts';
 import { STEP_SECONDS } from '../src/vehicleMotion/contactModel.ts';
-import { CONTACT_MODEL_NAMES, CONTACT_MODELS, type ContactModelName } from '../src/vehicleMotion/contactModels.ts';
+import { CONTACT_MODEL_NAMES, type ContactModelName } from '../src/vehicleMotion/contactModels.ts';
 import { FORWARD } from '../src/vehicleMotion/frameAxes.ts';
+import { scale } from './snapshotTestSupport.ts';
+import { type CarPose, VehicleBench } from './vehicleBench.ts';
+import type { DrivableCar } from './vehicleRapierSupport.ts';
 import {
-  api,
   driveSpikeRegistry,
   FLAT,
-  GRAVITY,
   GROUND_BLOCK,
   type Ground,
   HARD,
   type ParkedCar,
   parkedCars,
   sourceOf,
-} from './driveSpikeSupport.ts';
-import { scale } from './snapshotTestSupport.ts';
+} from './vehicleTestSupport.ts';
 
 const LIFT_METRES = 0.2;
 const SETTLE_SECONDS = 2;
@@ -41,7 +40,7 @@ const noseOf = ({ rotation: q }: CarPose) =>
   new Vector3(...FORWARD).applyQuaternion(new Quaternion(q.x, q.y, q.z, q.w));
 
 interface Trial {
-  readonly car: ParkedCar;
+  readonly car: DrivableCar;
   readonly contact: ContactModelName;
   readonly input: Partial<DriveInput>;
   readonly seconds: number;
@@ -51,21 +50,21 @@ interface Trial {
 
 /** The car settled on `ground`, then driven by `input` for `seconds`: where it began and ended, and how low it sank. */
 const drive = ({ car, contact, input, seconds, ground = FLAT, engineOff = false }: Trial) => {
-  const spike = new SpikeWorld({ api, source: sourceOf(ground, HARD), gravity: GRAVITY });
-  const add = engineOff ? spike.addStoppedCar : spike.addCar;
-  add.call(spike, car.model, { ...car.placement, yaw: 0 }, LIFT_METRES, CONTACT_MODELS[contact]);
+  const bench = new VehicleBench({ source: sourceOf(ground, HARD) });
+  const placement = { ...car.placement, yaw: 0 };
+  bench.addCar(car, { placement, lift: LIFT_METRES, contactModel: contact, stopped: engineOff });
   for (let tick = 0; tick < SETTLE_SECONDS / STEP_SECONDS; tick++) {
-    spike.step();
+    bench.step();
   }
-  const start = spike.carPose()!;
-  spike.driveInput = { ...IDLE_INPUT, ...input };
+  const start = bench.carPose()!;
+  bench.driveInput = { ...IDLE_INPUT, ...input };
   let lowest = 0;
   for (let tick = 0; tick < seconds / STEP_SECONDS; tick++) {
-    spike.step();
-    lowest = Math.min(lowest, spike.carPose()!.position.y - start.position.y);
+    bench.step();
+    lowest = Math.min(lowest, bench.carPose()!.position.y - start.position.y);
   }
-  const end = spike.carPose()!;
-  spike.dispose();
+  const end = bench.carPose()!;
+  bench.dispose();
   return { start, end, lowest };
 };
 
@@ -111,7 +110,7 @@ describe('a track carries its build over a trench between its road wheels', () =
    * The tracked build on its sprockets, idlers and only the first and last road wheel of each track, so a long run of
    * each track has no wheel in it: with the belt laid round them, or on those wheels alone.
    */
-  const sparse = (car: ParkedCar, belted: boolean): ParkedCar => {
+  const sparse = (car: ParkedCar, belted: boolean): DrivableCar => {
     const sides = [1, -1].map((side) => {
       const wheels = car.model.wheels.filter(
         ({ trackSide, fittingId }) => trackSide === side && fittingId !== undefined,
@@ -123,11 +122,12 @@ describe('a track carries its build over a trench between its road wheels', () =
         .reduce((sum, { massKg }) => sum + massKg, 0);
       return belted ? laidTrack(kept, bandMassKg) : kept;
     });
-    return { ...car, model: { ...car.model, wheels: sides.flat() } };
+    // With no build, so nothing of the wheels left out stays in the port's shape of the car.
+    return { blueprint: car.blueprint, placement: car.placement, model: { ...car.model, wheels: sides.flat() } };
   };
 
   /** A trench across the build's way, just ahead of its tracks, and where the build's origin is once all of it is over. */
-  const trenchAhead = ({ model, placement }: ParkedCar) => {
+  const trenchAhead = ({ model, placement }: DrivableCar) => {
     const reach = (sign: 1 | -1) =>
       Math.max(...model.wheels.map(({ axle, rollingRadiusMetres }) => sign * axle[2] + rollingRadiusMetres));
     const from = Math.ceil((placement.position[2] + reach(1)) / block) + 2;
@@ -137,7 +137,7 @@ describe('a track carries its build over a trench between its road wheels', () =
 
   // A gentle throttle: the bare wheels keep their track's whole drive, and at full throttle a tyre that grips as a tyre
   // does carries them across at speed.
-  const crossing = (car: ParkedCar, contact: ContactModelName) => {
+  const crossing = (car: DrivableCar, contact: ContactModelName) => {
     const { ground, clearZ } = trenchAhead(car);
     const { end, lowest } = drive({ car, contact, input: { throttle: 0.2 }, seconds: crossSeconds, ground });
     return { over: end.position.z > clearZ, lowest };

@@ -12,7 +12,6 @@ import {
 } from '@skelly/engine/vehicles';
 import { MESH_REACH } from '@skelly/engine/world';
 import { ColliderDesc, Cylinder, Ray, RigidBodyDesc, ShapeType, TriMeshFlags, World } from '../src/core/rapier.ts';
-import type { SpikeWorld } from '../src/debug/driveSpike/spikeWorld.ts';
 import { STEP_SECONDS } from '../src/vehicleMotion/contactModel.ts';
 import { type TerrainSpec, windowRange, windowTiles } from '../src/vehicleMotion/terrainColliders.ts';
 import {
@@ -25,6 +24,7 @@ import {
 } from '../src/vehicleMotion/terrainSurfaces.ts';
 import { driveSpikeSources } from './baseContentFiles.ts';
 import { createRuntime, registry, scale } from './snapshotTestSupport.ts';
+import type { VehicleBench } from './vehicleBench.ts';
 
 // biome-ignore-start lint/style/useNamingConvention: the seam's bindings are handed to the spike world under their own names.
 export const api = { World, RigidBodyDesc, ColliderDesc, ShapeType, TriMeshFlags, Ray, Cylinder };
@@ -131,15 +131,15 @@ const LOW_RANGE_SETTLE_SECONDS = 1;
  * Brings the car just set down to rest on the brake and asks for its low range. A drive takes it only near a
  * standstill, and a wheel still in the air spins up as the wheels of a car at speed do.
  */
-export const settleInLow = (spike: SpikeWorld): void => {
+export const settleInLow = (bench: Pick<VehicleBench, 'driveInput' | 'step'>): void => {
   const braked = { ...IDLE_INPUT, brake: 1 };
-  spike.driveInput = braked;
+  bench.driveInput = braked;
   for (let tick = 0; tick < LOW_RANGE_SETTLE_SECONDS / STEP_SECONDS; tick++) {
-    spike.step();
+    bench.step();
   }
-  spike.driveInput = { ...braked, changeRange: true };
-  spike.step();
-  spike.driveInput = braked;
+  bench.driveInput = { ...braked, changeRange: true };
+  bench.step();
+  bench.driveInput = braked;
 };
 
 /** Parked builds whose driver shifts the gearbox, read from the shipped content by that property rather than by id. */
