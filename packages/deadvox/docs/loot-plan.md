@@ -50,31 +50,30 @@ with the cabins'. The roof is not guaranteed to hold anything; it is a place tha
 
 ## Night-vision goggles
 
-NVGs take Tier4 in place of their earlier tiers. Replacing, not adding, makes "Tier4" mean what
-it says: kept at lower tiers they would stay common, which the Tier4 tag was written to end.
+Night-vision goggles are rare military kit, and rare military kit is kept to the places that are
+hard to reach: listed for easier places too, they would turn up as ordinary military loot.
 
-The NVG keeps a Tier4 row, as rare random loot in Tier4 places, and the gauntlet also places
-it by hand. In the gauntlet the NVGs are placed loot, so they do not have to spawn
-organically; the placement is extra and does not replace the row. Every loot item has a row
-so that the untabled-item check below can fail on an untabled item, and NVGs are no exception:
-placement does not stand in for the row. Fixed loot is
-admission-checked, so the placement must pass the item's new tiers and usage at its point.
-That is an implementation gate. The row must also be admitted by some Tier4 place, or the
-dead-row check below fails it.
+They keep a table row as random loot, and the gauntlet also places them by hand so that its run
+does not depend on a roll. The placement is extra and does not stand in for the row.
+Placed loot is admission-checked at its point, so that point has to admit the goggles itself.
 
 ## Checks
 
-The untabled-item check fails any item with a non-empty economy that has no table row, whatever
-else names it: a fixed-loot entry or a recipe output does not excuse the missing row. The rule
-and the check agree, and drift in an economy tag is caught. An item that must never roll is
-marked `notLoot`, which gives it a clean exit. The check says nothing about places.
+These are the rules for two checks that validation does not make until #2752 adds them. Until
+then a missing or dead row can pass, so whoever changes a table or an item's economy has to look
+for both.
 
-A dead row is a row of a table that no binding of the table admits. A place refusing a row is
-ordinary filtering, such as a Tier2 scope in a Tier1 cabin, and never makes a row dead. The
-dead-row check fails validation. If it comes to cost more than it gives, change it to a report.
-The scope is the union of the places in every playable bundled stack: a row is dead only if no
-stack's place admits it. A row used by one scenario and unreached in another is therefore not
-flagged, so scenarios need not skip or accept each other's default rows.
+**Untabled items.** An item with a non-empty economy needs a table row, whatever else names it: a
+fixed-loot entry or a recipe output does not excuse the missing row, so that drift in an economy
+tag is caught. An item that must never roll is marked `notLoot`, which gives it a clean exit. The
+rule says nothing about places.
+
+**Dead rows.** A dead row is a row of a table that no binding of the table admits, and it is to
+fail validation. If the check comes to cost more than it gives, change it to a report. A place
+refusing a row is ordinary filtering, such as a Tier2 scope in a Tier1 cabin, and never makes a
+row dead. The scope is the union of the places in every playable bundled stack: a row is dead only
+if no stack's place admits it. A row used by one scenario and unreached in another is therefore
+not flagged, so scenarios need not skip or accept each other's default rows.
 
 ## Place abundance
 
