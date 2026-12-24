@@ -141,13 +141,7 @@ import {
   type Refusal,
   refusalText,
 } from '@skelly/engine/text';
-import {
-  fillerBounds,
-  fittedOpening,
-  projectedPiece,
-  vehicleFillers,
-  vehicleName,
-} from '@skelly/engine/vehicles';
+import { fillerBounds, fittedOpening, projectedPiece, vehicleFillers, vehicleName } from '@skelly/engine/vehicles';
 import {
   AuthoredSite,
   type BlockEntity,
