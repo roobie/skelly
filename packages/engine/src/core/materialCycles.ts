@@ -49,6 +49,8 @@ export interface MaterialOperation {
    * `MaterialCycleLimits.distributeShared`, avoiding upfront contributor materialization.
    */
   sharedGroupKey?: string | undefined;
+  /** Marks world-recovery operations (block/furniture/boarding) so direct participating ops always lead gain witnesses. */
+  isWorldRecovery?: boolean | undefined;
 }
 
 export type MaterialCycleResult =
@@ -1280,29 +1282,29 @@ const sparsePivot = (state: SparseTableau, entering: number, leaving: number, li
   return true;
 };
 
-const isSharedWorldOp = (origin: MaterialOperation): boolean =>
-  Boolean(origin.sharedOwners?.length) || origin.sharedGroupKey !== undefined;
+const isWorldRecoveryOp = (origin: MaterialOperation): boolean =>
+  Boolean(origin.isWorldRecovery) || Boolean(origin.sharedOwners?.length) || origin.sharedGroupKey !== undefined;
 
 /**
- * Deduplicates witness operations while placing directly participating (non-shared) operations before shared
- * world-recovery operations so a gain witness never blames an unparticipating pruned contributor.
+ * Deduplicates witness operations while placing directly participating operations before world-recovery operations
+ * regardless of contributor count so a gain witness never leads with a pruned or representative placement origin.
  */
 const deduplicateOrigins = (ops: readonly IndexedOp[], indices: readonly number[]): MaterialOperation[] => {
   const seen = new Set<MaterialOperation>();
   const direct: MaterialOperation[] = [];
-  const shared: MaterialOperation[] = [];
+  const recovery: MaterialOperation[] = [];
   for (const index of indices) {
     const { origin } = ops[index]!;
     if (!seen.has(origin)) {
       seen.add(origin);
-      if (isSharedWorldOp(origin)) {
-        shared.push(origin);
+      if (isWorldRecoveryOp(origin)) {
+        recovery.push(origin);
       } else {
         direct.push(origin);
       }
     }
   }
-  return [...direct, ...shared];
+  return [...direct, ...recovery];
 };
 
 interface OwnerComponentStat {

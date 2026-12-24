@@ -603,17 +603,17 @@ interface ModelDefaultCache {
   readonly hasConsumableSlot: boolean;
 }
 
+interface LruFittedEntry {
+  readonly kind: 'model' | 'comesWith';
+  readonly size: number;
+}
+
 /**
  * Scoped, read-only index over a single immutable analysis pass of a `Registry`.
  * Never cached globally across calls so mutations or same-size overrides on a `Registry`
  * cannot leave fitted counts stale; descendant maps are bounded to valid tree sizes and a
  * fixed entry cap to avoid quadratic memory growth on long chains.
  */
-interface LruFittedEntry {
-  readonly kind: 'model' | 'comesWith';
-  readonly size: number;
-}
-
 export interface FittedItemIndex {
   readonly registry: Registry;
   readonly attachmentItems: ReadonlyMap<string, string>;
@@ -631,6 +631,7 @@ export interface FittedItemIndex {
   readonly comesWithInvalid: Set<string>;
   readonly lruMaps: Map<ModelDef | string, LruFittedEntry>;
   readonly pairDistinctCount: Map<ModelDef, Map<string, number>>;
+  readonly itemSignatures: Map<string, ItemFittedSignature>;
   cachedEntries: number;
 }
 
@@ -703,6 +704,7 @@ export const createFittedItemIndex = (registry: Registry): FittedItemIndex => {
     comesWithInvalid: new Set(),
     lruMaps: new Map(),
     pairDistinctCount: new Map(),
+    itemSignatures: new Map(),
     cachedEntries: 0,
   };
 };
@@ -1241,10 +1243,11 @@ const signatureForModelOnly = (
   model: ModelDef,
   modelCache: ModelDefaultCache,
 ): ItemFittedSignature => {
+  // An acyclic model's descendants cannot contain an item that uses that same model, so `modelDistinctCount` is safe
+  // even when `itemId` belongs to `fittedTargets` and `model` was evicted from the LRU map cache.
   const cachedCount = index.modelDistinctCount.get(model);
-  const cachedMap = index.modelFitted.get(model);
-  if (cachedCount !== undefined && isGuaranteedNonSelf(index, itemId, cachedMap)) {
-    if (cachedMap) {
+  if (cachedCount !== undefined) {
+    if (index.modelFitted.has(model)) {
       touchFittedLru(index, model);
     }
     return { extraItems: EMPTY_STRINGS, models: [model], distinctCount: cachedCount };
@@ -1265,11 +1268,9 @@ const signatureForModelWithLeafComesWith = (
   if (comesWith === itemId) {
     return customFittedSignature(index, itemId);
   }
-  const cachedModel = index.modelFitted.get(model);
-  const safeNonSelf = isGuaranteedNonSelf(index, itemId, cachedModel);
   const pairCount = index.pairDistinctCount.get(model)?.get(comesWith);
-  if (pairCount !== undefined && safeNonSelf) {
-    if (cachedModel) {
+  if (pairCount !== undefined) {
+    if (index.modelFitted.has(model)) {
       touchFittedLru(index, model);
     }
     return { extraItems: [comesWith], models: [model], distinctCount: pairCount };
@@ -1277,7 +1278,6 @@ const signatureForModelWithLeafComesWith = (
   const cachedModelCount = index.modelDistinctCount.get(model);
   if (
     cachedModelCount !== undefined &&
-    safeNonSelf &&
     !index.mountedAttachmentItems.has(comesWith) &&
     (index.comesWithRefCount.get(comesWith) ?? 0) <= 1
   ) {
@@ -1343,12 +1343,7 @@ const signatureForDecomposedChain = (
   };
 };
 
-/** Resolves an item's decomposed fitted signature and exact descendant distinct count in O(1) on cached components. */
-export const indexedItemFittedSignature = (index: FittedItemIndex, itemId: string): ItemFittedSignature => {
-  const def = index.registry.items.get(itemId);
-  if (!def) {
-    return EMPTY_FITTED_SIGNATURE;
-  }
+const computeItemFittedSignature = (index: FittedItemIndex, itemId: string, def: ItemDef): ItemFittedSignature => {
   const { model, modelCache, comesWith } = itemDirectFittedSlots(index, def);
   if (!(model || comesWith)) {
     return EMPTY_FITTED_SIGNATURE;
@@ -1366,6 +1361,23 @@ export const indexedItemFittedSignature = (index: FittedItemIndex, itemId: strin
   }
   const chain = decomposeComesWithChain(index, itemId, comesWith!, model ? [model] : EMPTY_MODELS);
   return chain ? signatureForDecomposedChain(index, itemId, chain) : customFittedSignature(index, itemId);
+};
+
+/** Resolves an item's decomposed fitted signature and exact descendant distinct count in O(1) on cached components. */
+export const indexedItemFittedSignature = (index: FittedItemIndex, itemId: string): ItemFittedSignature => {
+  const cached = index.itemSignatures.get(itemId);
+  if (cached) {
+    return cached;
+  }
+  const def = index.registry.items.get(itemId);
+  if (!def) {
+    return EMPTY_FITTED_SIGNATURE;
+  }
+  const sig = computeItemFittedSignature(index, itemId, def);
+  if (!sig.customCounts) {
+    index.itemSignatures.set(itemId, sig);
+  }
+  return sig;
 };
 
 /** Returns the cached descendant map for a single valid model component on `index`. */
