@@ -28,7 +28,7 @@ function authorEconomy(item: Item) {
   }
   const { tiers } = groups;
   if (groups.militaryItems.includes(id)) {
-    return { id, notLoot, usage: ['Military'], tiers: ['Tier2', 'Tier3'] };
+    return { id, notLoot, usage: ['Military'], tiers: id === 'night_vision_goggles' ? ['Tier3'] : ['Tier2', 'Tier3'] };
   }
   if (groups.medicalItems.includes(id)) {
     return { id, notLoot, usage: ['Medical'], tiers };
