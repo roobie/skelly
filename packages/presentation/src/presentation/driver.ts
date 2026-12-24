@@ -8,7 +8,7 @@ import type { Registry } from '@skelly/engine/content';
 import { DRIVE_KEYS, type DriveKeys } from '@skelly/engine/input';
 import type { Session } from '@skelly/engine/session';
 import { vehicleVoiceParams } from '@skelly/engine/sound';
-import { driverSeatOf, type VehicleInstances } from '@skelly/engine/vehicles';
+import type { VehicleInstances } from '@skelly/engine/vehicles';
 import { CHUNK, type ViewShape } from '@skelly/engine/world';
 import type { FigureSeat } from '../render/playerFigure.ts';
 import type { DetachedView } from '../render/playView.ts';
@@ -87,11 +87,10 @@ export const createDriver = (ports: DriverPorts): Driver => {
 
   const carContext = (): CarContext | undefined => {
     const { occupied } = seat;
-    const vehicle = occupied && vehicles.get(occupied.vehicleId);
-    if (!(ports.open() && !ports.yielded() && occupied && vehicle)) {
+    if (!(ports.open() && !ports.yielded() && occupied && vehicles.get(occupied.vehicleId))) {
       return undefined;
     }
-    return driverSeatOf(registry, vehicle)?.fittingId === occupied.fittingId ? 'driving' : 'seated';
+    return seat.driverOf(occupied.vehicleId) === occupied.fittingId ? 'driving' : 'seated';
   };
 
   const heldDriveKeys = (): DriveKeys => {

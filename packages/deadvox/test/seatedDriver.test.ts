@@ -1528,6 +1528,20 @@ describe('a seated player who changes seats, in a parked build or a moving one',
     f.run(1);
   };
 
+  it('tells a build that was carried from one that was changed, which is what its own frame is kept by', () => {
+    const { f } = atWheel();
+    const { vehicles } = f.session.inventory;
+    const built = (): number => vehicles.builtRevision;
+    const before = built();
+
+    mark(f, true);
+    mark(f, false);
+    expect(built(), 'carried').toBe(before);
+
+    vehicles.setOpen(registry, f.id, SEAT_DOOR, false);
+    expect(built(), 'changed').toBeGreaterThan(before);
+  });
+
   it('keeps a driver in a moving build at the wheel, and lets them out once it rests', () => {
     const { f, wheel, beside } = atWheel();
     const { stillMoving } = actionText(registry).vehicleParts;

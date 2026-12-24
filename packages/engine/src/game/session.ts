@@ -4686,6 +4686,8 @@ export const createSession = (options: SessionOptions) => {
       sit: (vehicleId: number): SitOutcome => uprightIfSeated(playerSeat.sit(vehicleId, body)),
       /** Whether the player may get into seat `fittingId` of build `vehicleId` from where they stand, or why not. */
       admission: seatAdmission,
+      /** The fitting that is build `vehicleId`'s driver's seat; undefined for a build with no seat. */
+      driverOf: (vehicleId: number): string | undefined => playerSeat.driverSeat(vehicleId)?.fittingId,
       /** The seat that aiming at fitting `fittingId` of build `vehicleId` means: a seat or its backrest's seat. */
       seatOf: (vehicleId: number, fittingId: string): string | undefined =>
         playerSeat.seatsByFitting(vehicleId).get(fittingId),

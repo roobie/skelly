@@ -142,7 +142,6 @@ import {
   refusalText,
 } from '@skelly/engine/text';
 import {
-  driverSeatOf,
   fillerBounds,
   fittedOpening,
   projectedPiece,
@@ -2891,10 +2890,8 @@ const startPlayWith = (
     if (!item) {
       return undefined;
     }
-    const vehicle = session.vehicles.get(vehicleId);
     // Two front seats share one item, so the seat that drives is named for what it does.
-    const drives =
-      slot === undefined && vehicle !== undefined && driverSeatOf(registry, vehicle)?.fittingId === fittingId;
+    const drives = slot === undefined && session.seat.driverOf(vehicleId) === fittingId;
     return conditionedName(
       screenText.interaction,
       conditionBand(registry, item.condition),
