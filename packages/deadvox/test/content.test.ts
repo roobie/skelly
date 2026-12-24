@@ -39,7 +39,7 @@ import { isBodyDoor, type Placement, sitePalette } from '@skelly/engine/world';
 import { camoShaderConfig } from '@skelly/presentation/internal/render/surfacePatterns.ts';
 import { ChunkMeshes } from '@skelly/presentation/render';
 import { ShaderLib, type Vector3, type WebGLProgramParametersWithUniforms, type WebGLRenderer } from 'three';
-import { safeParse } from 'valibot';
+import { parse, safeParse } from 'valibot';
 import { describe, expect, it } from 'vitest';
 import { compileJsonnetFile } from '../../../tools/jsonnet/index.mjs';
 import rawBaseDayCycle from '../../mods/skelly.day-cycle/dayCycle.json' with { type: 'json' };
@@ -5432,37 +5432,84 @@ describe('reversible family authoring checks', () => {
   });
 
   it('catches default firearm attachment loops, fitted-slot stacking, and direct self-craft wear resets', () => {
-    // Any base firearm shipping with >= 2 default attachments cannot be crafted from just one of them.
+    // A self-contained non-military firearm clone shipping with >= 2 default attachments cannot be crafted from just one of them.
     const firearmWithDefaults = [...baseRegistry.items.values()].find((item) => {
       const attachments = item.model ? baseRegistry.models.get(item.model)?.gun?.attachments : undefined;
       return (attachments?.length ?? 0) >= 2;
     });
     expect(firearmWithDefaults).toBeDefined();
-    const firstAttachmentId = baseRegistry.models.get(firearmWithDefaults!.model!)!.gun!.attachments![0]!.id;
-    const attachmentItem = [...baseRegistry.items.values()].find(
-      (item) => item.model && baseRegistry.models.get(item.model)?.gun?.attachment?.id === firstAttachmentId,
-    );
+    const gunAttachments = baseRegistry.models.get(firearmWithDefaults!.model!)!.gun!.attachments!;
+    const attachmentItem = gunAttachments
+      .map((attachment) =>
+        [...baseRegistry.items.values()].find(
+          (item) =>
+            item.model &&
+            baseRegistry.models.get(item.model)?.gun?.attachment?.id === attachment.id &&
+            !item.consumable &&
+            !item.consumableSlot &&
+            !item.igniter &&
+            !item.food &&
+            !item.vessel &&
+            !item.light,
+        ),
+      )
+      .find((item): item is NonNullable<typeof item> => item !== undefined);
     expect(attachmentItem).toBeDefined();
+    const validCategory = [...baseRegistry.recipeCategories.keys()][0]!;
+    const civilianRifle = {
+      id: 'fixture_civilian_rifle',
+      name: 'Fixture civilian rifle',
+      category: 'weapon' as const,
+      size: firearmWithDefaults!.size,
+      firearm: firearmWithDefaults!.firearm,
+      model: firearmWithDefaults!.model,
+    };
 
     const gunSource = 'fixture-default-attachment-loop.json';
-    const gunRecipe = {
-      id: 'fixture_print_gun_from_sight',
-      category: 'weapons',
-      tags: [],
-      searchTerms: [],
-      result: { item: firearmWithDefaults!.id, count: 1 },
-      timeGameMinutes: 5,
-      skills: { crafting: 0 },
-      qualities: {},
-      components: [[{ item: attachmentItem!.id, count: 1 }]],
-    };
-    const gunBuild = buildRegistry([...base, { source: gunSource, data: { recipes: [gunRecipe] } }]);
-    expect(gunBuild.issues.filter((issue) => issue.source === gunSource)).toContainEqual(
+    const gunRecipe = parse(ContentFileSchema, {
+      recipes: [
+        {
+          id: 'fixture_print_gun_from_sight',
+          category: validCategory,
+          tags: [],
+          searchTerms: [],
+          result: { item: civilianRifle.id, count: 1 },
+          timeGameMinutes: 5,
+          skills: { crafting: 0 },
+          qualities: {},
+          components: [[{ item: attachmentItem!.id, count: 1 }]],
+        },
+      ],
+    }).recipes![0]!;
+    const gunBuild = buildRegistry([
+      ...base,
+      {
+        source: gunSource,
+        data: {
+          items: [civilianRifle],
+          itemEconomy: [{ id: civilianRifle.id, usage: [], tiers: [], notLoot: true }],
+          recipes: [gunRecipe],
+        },
+      },
+    ]);
+    expect(gunBuild.issues.filter((issue) => issue.source === gunSource)).toEqual([
       expect.objectContaining({ message: expect.stringContaining('more material than it consumes') }),
-    );
+    ]);
+
+    const gunOnlyBuild = buildRegistry([
+      ...base,
+      {
+        source: 'fixture-civilian-rifle-only.json',
+        data: {
+          items: [civilianRifle],
+          itemEconomy: [{ id: civilianRifle.id, usage: [], tiers: [], notLoot: true }],
+        },
+      },
+    ]);
+    expect(gunOnlyBuild.issues).toEqual([]);
     const gunRegistry = {
-      ...baseRegistry,
-      recipes: new Map(baseRegistry.recipes).set(gunRecipe.id, gunRecipe as never),
+      ...gunOnlyBuild.registry,
+      recipes: new Map(gunOnlyBuild.registry.recipes).set(gunRecipe.id, gunRecipe),
     };
     expect(reversibleFamilyIssues(gunRegistry)).toContainEqual(
       expect.objectContaining({
@@ -5470,6 +5517,66 @@ describe('reversible family authoring checks', () => {
         message: expect.stringContaining('lossless wear or charge reset'),
       }),
     );
+
+    // Adding a destructive salvage route to a firearm must not hide intact default-attachment alternative substitution.
+    const firearmWithSalvage = buildRegistry([
+      ...base,
+      {
+        source: 'fixture-firearm-salvage-sub.json',
+        data: {
+          items: [
+            { id: 'fixture_alt_part', name: 'Fixture alt part', category: 'material', weight: 50, size: [1, 1] },
+            {
+              id: 'fixture_fastener',
+              name: 'Fixture fastener',
+              category: 'material',
+              buoyancy: 'metal',
+              weight: 10,
+              size: [1, 1],
+            },
+            {
+              ...civilianRifle,
+              id: 'fixture_salvage_rifle',
+              name: 'Fixture salvage rifle',
+              salvageTimeGameMinutes: 5,
+              salvage: [{ item: 'fixture_fastener', count: 1 }],
+            },
+          ],
+          itemEconomy: [
+            { id: 'fixture_alt_part', usage: ['Residential'], tiers: ['Tier1'], notLoot: false },
+            { id: 'fixture_fastener', usage: ['Residential'], tiers: ['Tier1'], notLoot: false },
+            { id: 'fixture_salvage_rifle', usage: [], tiers: [], notLoot: true },
+          ],
+          recipes: [
+            {
+              id: 'fixture_build_salvage_rifle',
+              category: validCategory,
+              tags: [],
+              searchTerms: [],
+              result: { item: 'fixture_salvage_rifle', count: 1 },
+              timeGameMinutes: 5,
+              skills: { crafting: 0 },
+              qualities: {},
+              components: [
+                [
+                  { item: attachmentItem!.id, count: 1 },
+                  { item: 'fixture_alt_part', count: 1 },
+                ],
+                [{ item: 'fixture_fastener', count: 2 }],
+              ],
+            },
+          ],
+        },
+      },
+    ]);
+    expect(firearmWithSalvage.issues).toEqual([]);
+    expect(authoringIssues(firearmWithSalvage.registry)).toEqual([
+      expect.objectContaining({
+        source: 'fixture-firearm-salvage-sub.json',
+        path: 'recipes[0].components',
+        message: expect.stringContaining('alternative'),
+      }),
+    ]);
 
     // Per-instance fitted slots cannot stack > 1, while unstacked items are admitted and factory expansion counts stack instances.
     const stackedDevice = check({
@@ -5521,30 +5628,40 @@ describe('reversible family authoring checks', () => {
     });
     expect(singleStackDevice.buildIssues).toEqual([]);
 
-    const syntheticRegistry = { ...baseRegistry, items: new Map(baseRegistry.items) };
-    syntheticRegistry.items.set('fixture_two_stack', {
-      id: 'fixture_two_stack',
-      name: 'Fixture two stack',
-      category: 'light',
-      weight: 100,
-      size: [1, 1],
-      stack: 2,
-      consumableSlot: { accepts: ['aa_battery'], comesWith: 'aa_battery', swapSimSeconds: 1, drainPerGameHour: 1 },
-    } as never);
-    const createdTwo = new Map<string, number>();
-    addFactoryCreatedItems(syntheticRegistry, createdTwo, 'fixture_two_stack', 2);
+    const supportBuilt = buildRegistry([baseSupport]);
+    expect(supportBuilt.issues).toEqual([]);
+    const twoStackDef = parse(ContentFileSchema, {
+      items: [
+        {
+          id: 'fixture_two_stack',
+          name: 'Fixture two stack',
+          category: 'light',
+          weight: 100,
+          size: [1, 1],
+          stack: 2,
+          workInProgress: false,
+          consumableSlot: { accepts: ['cell'], comesWith: 'cell', swapSimSeconds: 1, drainPerGameHour: 1 },
+        },
+      ],
+    }).items![0]!;
+    const syntheticRegistry = {
+      ...supportBuilt.registry,
+      items: new Map(supportBuilt.registry.items).set(twoStackDef.id, twoStackDef),
+    };
+    const createdTwo = new Map<string, bigint>();
+    addFactoryCreatedItems(syntheticRegistry, createdTwo, twoStackDef.id, 2);
     expect(createdTwo).toEqual(
-      new Map([
-        ['fixture_two_stack', 2],
-        ['aa_battery', 1],
+      new Map<string, bigint>([
+        [twoStackDef.id, 2n],
+        ['cell', 1n],
       ]),
     );
-    const createdThree = new Map<string, number>();
-    addFactoryCreatedItems(syntheticRegistry, createdThree, 'fixture_two_stack', 3);
+    const createdThree = new Map<string, bigint>();
+    addFactoryCreatedItems(syntheticRegistry, createdThree, twoStackDef.id, 3);
     expect(createdThree).toEqual(
-      new Map([
-        ['fixture_two_stack', 3],
-        ['aa_battery', 2],
+      new Map<string, bigint>([
+        [twoStackDef.id, 3n],
+        ['cell', 2n],
       ]),
     );
 
@@ -5578,6 +5695,300 @@ describe('reversible family authoring checks', () => {
     expect(selfCraft.authoring.map(({ message }) => message)).toEqual([
       expect.stringContaining('lossless wear or charge reset'),
     ]);
+  });
+
+  it('catches cross-recipe wear resets, direct and indirect state regeneration, facing-block separation, and exact large-integer totals', () => {
+    // Cross-recipe wear reset: 2 A -> wrench, 2 B -> wrench, salvage wrench -> A + B.
+    const crossRecipe = check({
+      items: [
+        {
+          id: 'fixture_cross_wrench',
+          name: 'Fixture cross wrench',
+          category: 'tool',
+          weight: 100,
+          size: [1, 1],
+          tool: { qualities: { wrenching: 1 } },
+          salvageTimeGameMinutes: 3,
+          salvage: [
+            { item: 'part_a', count: 1 },
+            { item: 'part_b', count: 1 },
+          ],
+        },
+      ],
+      recipes: [
+        {
+          id: 'make_cross_wrench_a',
+          category: 'materials',
+          tags: [],
+          searchTerms: [],
+          result: { item: 'fixture_cross_wrench', count: 1 },
+          timeGameMinutes: 5,
+          skills: { crafting: 0 },
+          qualities: {},
+          components: [[{ item: 'part_a', count: 2 }]],
+        },
+        {
+          id: 'make_cross_wrench_b',
+          category: 'materials',
+          tags: [],
+          searchTerms: [],
+          result: { item: 'fixture_cross_wrench', count: 1 },
+          timeGameMinutes: 5,
+          skills: { crafting: 0 },
+          qualities: {},
+          components: [[{ item: 'part_b', count: 2 }]],
+        },
+      ],
+    });
+    expect(crossRecipe.buildIssues).toEqual([]);
+    expect(crossRecipe.authoring.map(({ message }) => message)).toContainEqual(
+      expect.stringContaining('lossless wear or charge reset'),
+    );
+
+    // Direct replenishable regeneration: depleted cell + fastener -> fresh cell.
+    const directCell = check({
+      recipes: [
+        {
+          id: 'refresh_fixture_cell',
+          category: 'materials',
+          tags: [],
+          searchTerms: [],
+          result: { item: 'cell', count: 1 },
+          timeGameMinutes: 3,
+          skills: { crafting: 0 },
+          qualities: {},
+          components: [[{ item: 'cell', count: 1 }], [{ item: 'fastener', count: 1 }]],
+        },
+      ],
+    });
+    expect(directCell.buildIssues).toEqual([]);
+    expect(directCell.authoring.map(({ message }) => message)).toEqual([expect.stringContaining('replenishable')]);
+
+    // Indirect 2-recipe wear reset: worn wrench -> ordinary stock -> fresh wrench.
+    const indirectWrench = check({
+      items: [
+        {
+          id: 'fixture_indirect_wrench',
+          name: 'Fixture indirect wrench',
+          category: 'tool',
+          weight: 100,
+          size: [1, 1],
+          tool: { qualities: { wrenching: 1 } },
+        },
+        {
+          id: 'fixture_billet',
+          name: 'Fixture billet',
+          category: 'material',
+          weight: 100,
+          size: [1, 1],
+        },
+      ],
+      recipes: [
+        {
+          id: 'melt_fixture_wrench',
+          category: 'materials',
+          tags: [],
+          searchTerms: [],
+          result: { item: 'fixture_billet', count: 1 },
+          timeGameMinutes: 5,
+          skills: { crafting: 0 },
+          qualities: {},
+          components: [[{ item: 'fixture_indirect_wrench', count: 1 }]],
+        },
+        {
+          id: 'forge_fixture_wrench',
+          category: 'materials',
+          tags: [],
+          searchTerms: [],
+          result: { item: 'fixture_indirect_wrench', count: 1 },
+          timeGameMinutes: 5,
+          skills: { crafting: 0 },
+          qualities: {},
+          components: [[{ item: 'fixture_billet', count: 1 }]],
+        },
+      ],
+    });
+    expect(indirectWrench.buildIssues).toEqual([]);
+    expect(indirectWrench.authoring.map(({ message }) => message)).toEqual([
+      expect.stringContaining('lossless wear or charge reset'),
+    ]);
+
+    // Self-salvage and non-in-place self-unpack on a degradable item both mint fresh condition.
+    const selfSalvage = check({
+      items: [
+        {
+          id: 'fixture_self_salvage_wrench',
+          name: 'Fixture self salvage wrench',
+          category: 'tool',
+          weight: 100,
+          size: [1, 1],
+          tool: { qualities: { wrenching: 1 } },
+          salvageTimeGameMinutes: 2,
+          salvage: [{ item: 'fixture_self_salvage_wrench', count: 1 }],
+        },
+      ],
+    });
+    expect(selfSalvage.buildIssues).toEqual([]);
+    expect(selfSalvage.authoring.map(({ message }) => message)).toEqual([
+      expect.stringContaining('lossless wear or charge reset'),
+    ]);
+
+    const selfUnpack = check({
+      items: [
+        {
+          id: 'fixture_self_unpack_wrench',
+          name: 'Fixture self unpack wrench',
+          category: 'tool',
+          weight: 100,
+          size: [1, 1],
+          tool: { qualities: { wrenching: 1 } },
+          unpack: { item: 'fixture_self_unpack_wrench', count: 1, simSeconds: 1 },
+        },
+      ],
+    });
+    expect(selfUnpack.buildIssues).toEqual([]);
+    expect(selfUnpack.authoring.map(({ message }) => message)).toEqual([
+      expect.stringContaining('lossless wear or charge reset'),
+    ]);
+
+    // Facing-block alternatives keep distinct wear and recovery: breakable X yields 1, unbreakable Z collapses to 2.
+    const material = baseRegistry.blockMaterials.values().next().value!;
+    const blowSounds = [...new Set([material.blowSounds.noDamage, material.blowSounds.damage])].map(
+      (id) => baseRegistry.sounds.get(id)!,
+    );
+    const facingSeparation = check({
+      sounds: blowSounds,
+      blockMaterials: [
+        {
+          ...material,
+          id: 'fixture_beam_x_mat',
+          structural: true,
+          breakable: true,
+          crumblesUnderLoad: false,
+          fallsTo: { yields: [{ item: 'part_a', count: 1 }] },
+          rubble: [{ item: 'part_a', count: 1 }],
+          flammability: undefined,
+        },
+        {
+          ...material,
+          id: 'fixture_beam_z_mat',
+          structural: true,
+          breakable: false,
+          crumblesUnderLoad: false,
+          fallsTo: { yields: [{ item: 'part_a', count: 2 }] },
+          rubble: [{ item: 'part_a', count: 2 }],
+          flammability: undefined,
+        },
+      ],
+      blocks: [
+        {
+          id: 'fixture_sep_beam_x',
+          name: 'Fixture sep beam X',
+          color: '#7a5534',
+          solid: true,
+          opaque: true,
+          material: 'fixture_beam_x_mat',
+          loadPath: { kind: 'beam', axis: 'x', span: 4 },
+        },
+        {
+          id: 'fixture_sep_beam_z',
+          name: 'Fixture sep beam Z',
+          color: '#7a5534',
+          solid: true,
+          opaque: true,
+          material: 'fixture_beam_z_mat',
+          loadPath: { kind: 'beam', axis: 'z', span: 4 },
+        },
+      ],
+      recipes: [
+        {
+          id: 'place_fixture_sep_beam',
+          category: 'materials',
+          tags: [],
+          searchTerms: [],
+          placementReviewOrder: 'spot-first',
+          result: { block: 'fixture_sep_beam_x', count: 1 },
+          facingBlocks: { x: 'fixture_sep_beam_x', z: 'fixture_sep_beam_z' },
+          timeGameMinutes: 5,
+          skills: { crafting: 0 },
+          qualities: {},
+          components: [[{ item: 'part_a', count: 2 }]],
+        },
+      ],
+    });
+    expect(facingSeparation.buildIssues).toEqual([]);
+    expect(facingSeparation.authoring).toEqual([]);
+
+    // Exact BigInt aggregation avoids MAX_SAFE_INTEGER rounding losses in both positive and negative cases.
+    const maxSafe = Number.MAX_SAFE_INTEGER;
+    const bigLossless = check({
+      items: [
+        {
+          id: 'fixture_big_lossless',
+          name: 'Fixture big lossless',
+          category: 'tool',
+          weight: 100,
+          size: [1, 1],
+          tool: { qualities: { wrenching: 1 } },
+          salvageTimeGameMinutes: 3,
+          salvage: [
+            { item: 'part_a', count: maxSafe },
+            { item: 'part_a', count: 2 },
+          ],
+        },
+      ],
+      recipes: [
+        {
+          id: 'make_big_lossless',
+          category: 'materials',
+          tags: [],
+          searchTerms: [],
+          result: { item: 'fixture_big_lossless', count: 1 },
+          timeGameMinutes: 5,
+          skills: { crafting: 0 },
+          qualities: {},
+          components: [[{ item: 'part_a', count: maxSafe }], [{ item: 'part_a', count: 2 }]],
+        },
+      ],
+    });
+    expect(bigLossless.buildIssues).toEqual([]);
+    expect(bigLossless.authoring.map(({ message }) => message)).toEqual([
+      expect.stringContaining('lossless wear or charge reset'),
+    ]);
+
+    const bigLossy = check({
+      items: [
+        {
+          id: 'fixture_big_lossy',
+          name: 'Fixture big lossy',
+          category: 'tool',
+          weight: 100,
+          size: [1, 1],
+          tool: { qualities: { wrenching: 1 } },
+          salvageTimeGameMinutes: 3,
+          salvage: [
+            { item: 'part_a', count: maxSafe },
+            { item: 'part_a', count: 3 },
+            { item: 'part_a', count: 1 },
+          ],
+        },
+      ],
+      recipes: [
+        {
+          id: 'make_big_lossy',
+          category: 'materials',
+          tags: [],
+          searchTerms: [],
+          result: { item: 'fixture_big_lossy', count: 1 },
+          timeGameMinutes: 5,
+          skills: { crafting: 0 },
+          qualities: {},
+          components: [[{ item: 'part_a', count: maxSafe }], [{ item: 'part_a', count: 5 }]],
+        },
+      ],
+    });
+    expect(bigLossy.buildIssues).toEqual([]);
+    expect(bigLossy.authoring).toEqual([]);
   });
 
   it('catches block-break charge resets, housing substitution beside ruin debris, and fitted-output salvage dominance', () => {

@@ -2880,8 +2880,8 @@ const checkRecipe = ({
   }
 };
 
-const addMaterialBalance = (balance: Map<string, bigint>, item: string, count: number): void => {
-  const total = (balance.get(item) ?? 0n) + BigInt(count);
+const addMaterialBalance = (balance: Map<string, bigint>, item: string, count: number | bigint): void => {
+  const total = (balance.get(item) ?? 0n) + (typeof count === 'bigint' ? count : BigInt(count));
   if (total === 0n) {
     balance.delete(item);
   } else {
@@ -2890,7 +2890,7 @@ const addMaterialBalance = (balance: Map<string, bigint>, item: string, count: n
 };
 
 const addCreatedItem = (registry: Registry, balance: Map<string, bigint>, item: string, count: number): void => {
-  const created = new Map<string, number>();
+  const created = new Map<string, bigint>();
   addFactoryCreatedItems(registry, created, item, count);
   for (const [id, qty] of created) {
     addMaterialBalance(balance, id, qty);

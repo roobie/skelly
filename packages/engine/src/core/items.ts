@@ -616,14 +616,21 @@ export const defaultFittedEntries = (
   return entries;
 };
 
+const addBigPositive = (counts: Map<string, bigint>, item: string, delta: bigint): void => {
+  if (delta <= 0n) {
+    return;
+  }
+  counts.set(item, (counts.get(item) ?? 0n) + delta);
+};
+
 /** Recursively adds fitted-slot children created by `ItemFactory.create` across `instances` parent instances. */
 export const addFactoryFittedChildren = (
   registry: Registry,
-  counts: Map<string, number>,
+  counts: Map<string, bigint>,
   itemId: string,
-  instances: number,
+  instances: bigint,
 ): void => {
-  if (instances <= 0) {
+  if (instances <= 0n) {
     return;
   }
   const walk = (id: string, seen: ReadonlySet<string>): void => {
@@ -637,7 +644,7 @@ export const addFactoryFittedChildren = (
     const nextSeen = new Set(seen);
     nextSeen.add(id);
     for (const { item: child } of defaultFittedEntries(registry, def)) {
-      counts.set(child, (counts.get(child) ?? 0) + instances);
+      addBigPositive(counts, child, instances);
       walk(child, nextSeen);
     }
   };
@@ -650,19 +657,21 @@ export const addFactoryFittedChildren = (
  */
 export const addFactoryCreatedItems = (
   registry: Registry,
-  counts: Map<string, number>,
+  counts: Map<string, bigint>,
   itemId: string,
-  count: number,
+  count: number | bigint,
 ): void => {
-  if (count <= 0) {
+  const total = typeof count === 'bigint' ? count : BigInt(count);
+  if (total <= 0n) {
     return;
   }
-  counts.set(itemId, (counts.get(itemId) ?? 0) + count);
+  addBigPositive(counts, itemId, total);
   const def = registry.items.get(itemId);
   if (!def) {
     return;
   }
-  addFactoryFittedChildren(registry, counts, itemId, Math.ceil(count / itemStackLimit(def)));
+  const limit = BigInt(itemStackLimit(def));
+  addFactoryFittedChildren(registry, counts, itemId, (total + limit - 1n) / limit);
 };
 
 const addDefaultAttachments = (

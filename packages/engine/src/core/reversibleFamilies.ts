@@ -15,22 +15,28 @@ export interface ReversibleFamilyIssue {
 
 interface RecoveryRoute {
   readonly name: string;
+  readonly path: string;
   readonly intact: boolean;
   /** Per-unit recovery outputs from one recovered target unit (excluding target's own batch factory children). */
-  readonly perUnit: ReadonlyMap<string, number>;
+  readonly perUnit: ReadonlyMap<string, bigint>;
   /** Subset of `perUnit` minted fresh (condition 1 / full charge / fresh fill / fresh food) rather than retained. */
-  readonly freshYields: ReadonlyMap<string, number>;
+  readonly freshYields: ReadonlyMap<string, bigint>;
 }
 
-const RESET_TARGET_STOCK = '@resetTarget';
-const RESET_EVENT_STOCK = '@resetEvent';
-const RESET_OBJECTIVE = new Set([RESET_EVENT_STOCK]);
+interface ResetOpMeta {
+  readonly section: ContentSection;
+  readonly id: string;
+  readonly path: string;
+  readonly role: 'craft' | 'recovery';
+  readonly routeLabel?: string;
+}
 
-const addCount = (counts: Map<string, number>, item: string, count: number): void => {
-  if (count > 0) {
-    counts.set(item, (counts.get(item) ?? 0) + count);
-  }
-};
+interface ResetGraph {
+  readonly ops: MaterialOperation[];
+  readonly objective: Set<string>;
+  readonly meta: Map<MaterialOperation, ResetOpMeta>;
+  nextGroup: number;
+}
 
 const addBigCount = (counts: Map<string, bigint>, item: string, delta: bigint): void => {
   const total = (counts.get(item) ?? 0n) + delta;
@@ -41,16 +47,24 @@ const addBigCount = (counts: Map<string, bigint>, item: string, delta: bigint): 
   }
 };
 
-const fixedOutputs = (rows: readonly { item: string; count: number }[]): Map<string, number> => {
-  const outputs = new Map<string, number>();
+const addBigCounts = (target: Map<string, bigint>, source: ReadonlyMap<string, bigint>): void => {
+  for (const [item, count] of source) {
+    addBigCount(target, item, count);
+  }
+};
+
+const fixedOutputs = (rows: readonly { item: string; count: number }[]): Map<string, bigint> => {
+  const outputs = new Map<string, bigint>();
   for (const row of rows) {
-    addCount(outputs, row.item, row.count);
+    if (row.count > 0) {
+      addBigCount(outputs, row.item, BigInt(row.count));
+    }
   }
   return outputs;
 };
 
-const expandedOutputs = (registry: Registry, rows: readonly { item: string; count: number }[]): Map<string, number> => {
-  const outputs = new Map<string, number>();
+const expandedOutputs = (registry: Registry, rows: readonly { item: string; count: number }[]): Map<string, bigint> => {
+  const outputs = new Map<string, bigint>();
   for (const row of rows) {
     addFactoryCreatedItems(registry, outputs, row.item, row.count);
   }
@@ -66,24 +80,22 @@ const targetBatchFactoryOutputs = (registry: Registry, recipe: RecipeDef): Map<s
   if (!def) {
     return outputs;
   }
-  const children = new Map<string, number>();
-  addFactoryFittedChildren(registry, children, def.id, Math.ceil(recipe.result.count / itemStackLimit(def)));
-  for (const [item, count] of children) {
-    addBigCount(outputs, item, BigInt(count));
-  }
+  const total = BigInt(recipe.result.count);
+  const limit = BigInt(itemStackLimit(def));
+  addFactoryFittedChildren(registry, outputs, def.id, (total + limit - 1n) / limit);
   return outputs;
 };
 
 const combineBatchOutputs = (
   batchFactory: ReadonlyMap<string, bigint>,
-  perUnit: ReadonlyMap<string, number>,
+  perUnit: ReadonlyMap<string, bigint>,
   factor: number,
 ): Map<string, bigint> => {
   const merged = new Map(batchFactory);
   const scale = BigInt(factor);
   for (const [item, count] of perUnit) {
-    if (count > 0) {
-      addBigCount(merged, item, BigInt(count) * scale);
+    if (count > 0n) {
+      addBigCount(merged, item, count * scale);
     }
   }
   return merged;
@@ -108,6 +120,24 @@ const isDegradableItem = (registry: Registry, item: ItemDef, repairedItems: Read
   defaultFittedEntries(registry, item).length > 0 ||
   repairedItems.has(item.id);
 
+const isDegradableItemId = (registry: Registry, id: string, repairedItems: ReadonlySet<string>): boolean => {
+  const def = registry.items.get(id);
+  return def !== undefined && isDegradableItem(registry, def, repairedItems);
+};
+
+const anyDegradableYield = (
+  registry: Registry,
+  yields: ReadonlyMap<string, bigint>,
+  repairedItems: ReadonlySet<string>,
+): boolean => {
+  for (const [item, count] of yields) {
+    if (count > 0n && isDegradableItemId(registry, item, repairedItems)) {
+      return true;
+    }
+  }
+  return false;
+};
+
 const isReplenishableItem = (registry: Registry, item: ItemDef): boolean =>
   item.consumable !== undefined ||
   item.igniter !== undefined ||
@@ -116,12 +146,12 @@ const isReplenishableItem = (registry: Registry, item: ItemDef): boolean =>
   item.food !== undefined ||
   defaultFittedEntries(registry, item).length > 0;
 
-const dominatesOutputs = (candidate: ReadonlyMap<string, number>, baseline: ReadonlyMap<string, number>): boolean => {
+const dominatesOutputs = (candidate: ReadonlyMap<string, bigint>, baseline: ReadonlyMap<string, bigint>): boolean => {
   if (candidate.size === 0 || baseline.size === 0) {
     return false;
   }
   for (const [item, count] of baseline) {
-    if ((candidate.get(item) ?? 0) < count) {
+    if ((candidate.get(item) ?? 0n) < count) {
       return false;
     }
   }
@@ -129,33 +159,53 @@ const dominatesOutputs = (candidate: ReadonlyMap<string, number>, baseline: Read
 };
 
 interface AnalyzedInputs {
-  readonly guaranteedMin: ReadonlyMap<string, number>;
-  readonly maxInput: ReadonlyMap<string, number>;
+  readonly guaranteedMin: ReadonlyMap<string, bigint>;
+  readonly maxInput: ReadonlyMap<string, bigint>;
   readonly allSolidInputs: ReadonlySet<string>;
 }
 
+const minHomogeneousSolidCount = (group: RecipeDef['components'][number]): { item: string; count: bigint } | null => {
+  if (group.length === 0) {
+    return null;
+  }
+  const first = group[0]!;
+  if (!('item' in first)) {
+    return null;
+  }
+  let minCount = BigInt(first.count);
+  for (let i = 1; i < group.length; i += 1) {
+    const row = group[i]!;
+    if (!('item' in row) || row.item !== first.item) {
+      return null;
+    }
+    const count = BigInt(row.count);
+    if (count < minCount) {
+      minCount = count;
+    }
+  }
+  return { item: first.item, count: minCount };
+};
+
 const analyzeRecipeInputs = (recipe: RecipeDef): AnalyzedInputs => {
-  const guaranteedMin = new Map<string, number>();
-  const maxInput = new Map<string, number>();
+  const guaranteedMin = new Map<string, bigint>();
+  const maxInput = new Map<string, bigint>();
   const allSolidInputs = new Set<string>();
   for (const group of recipe.components) {
-    const solid = group.filter((row) => 'item' in row);
-    const groupMax = new Map<string, number>();
-    for (const row of solid) {
+    const groupMax = new Map<string, bigint>();
+    for (const row of group) {
+      if (!('item' in row)) {
+        continue;
+      }
       allSolidInputs.add(row.item);
-      if (row.count > (groupMax.get(row.item) ?? 0)) {
-        groupMax.set(row.item, row.count);
+      const count = BigInt(row.count);
+      if (count > (groupMax.get(row.item) ?? 0n)) {
+        groupMax.set(row.item, count);
       }
     }
-    for (const [item, count] of groupMax) {
-      addCount(maxInput, item, count);
-    }
-    if (group.length === 1 && solid.length === 1) {
-      addCount(guaranteedMin, solid[0]!.item, solid[0]!.count);
-      continue;
-    }
-    if (solid.length === group.length && solid.length > 0 && solid.every((row) => row.item === solid[0]!.item)) {
-      addCount(guaranteedMin, solid[0]!.item, Math.min(...solid.map((row) => row.count)));
+    addBigCounts(maxInput, groupMax);
+    const homogeneous = minHomogeneousSolidCount(group);
+    if (homogeneous) {
+      addBigCount(guaranteedMin, homogeneous.item, homogeneous.count);
     }
   }
   return { guaranteedMin, maxInput, allSolidInputs };
@@ -165,11 +215,11 @@ const itemRoutes = (registry: Registry, item: ItemDef, toolLevels: ReadonlyMap<s
   const routes: RecoveryRoute[] = [];
   if (item.disassembly) {
     const perUnit = expandedOutputs(registry, maxRecoveryOutputs(registry, item.disassembly, toolLevels));
-    routes.push({ name: 'disassembly', intact: true, perUnit, freshYields: perUnit });
+    routes.push({ name: 'disassembly', path: '.disassembly.yields', intact: true, perUnit, freshYields: perUnit });
   }
   if (item.salvage) {
     const perUnit = expandedOutputs(registry, item.salvage);
-    routes.push({ name: 'salvage', intact: false, perUnit, freshYields: perUnit });
+    routes.push({ name: 'salvage', path: '.salvage', intact: false, perUnit, freshYields: perUnit });
   }
   if (item.unpack) {
     const payload = [{ item: item.unpack.item, count: item.unpack.count }];
@@ -179,11 +229,11 @@ const itemRoutes = (registry: Registry, item: ItemDef, toolLevels: ReadonlyMap<s
       const perUnit = fixedOutputs(payload);
       const payloadDef = registry.items.get(item.unpack.item);
       const freshFood =
-        !item.food && payloadDef?.food !== undefined ? fixedOutputs(payload) : new Map<string, number>();
-      routes.push({ name: 'unpack', intact: true, perUnit, freshYields: freshFood });
+        !item.food && payloadDef?.food !== undefined ? fixedOutputs(payload) : new Map<string, bigint>();
+      routes.push({ name: 'unpack', path: '.unpack', intact: true, perUnit, freshYields: freshFood });
     } else {
       const perUnit = expandedOutputs(registry, payload);
-      routes.push({ name: 'unpack', intact: true, perUnit, freshYields: perUnit });
+      routes.push({ name: 'unpack', path: '.unpack', intact: true, perUnit, freshYields: perUnit });
     }
   }
   return routes;
@@ -204,15 +254,15 @@ const furnitureRoutes = (
   for (const seeded of seededOutcomes) {
     if (takeApart) {
       const perUnit = expandedOutputs(registry, [...seeded, ...takeApart]);
-      routes.push({ name: 'takeApart', intact: true, perUnit, freshYields: perUnit });
+      routes.push({ name: 'takeApart', path: '.takeApart.yield', intact: true, perUnit, freshYields: perUnit });
     }
     if (debris) {
       const perUnit = expandedOutputs(registry, [...seeded, ...debris]);
-      routes.push({ name: 'ruin.debris', intact: false, perUnit, freshYields: perUnit });
+      routes.push({ name: 'ruin.debris', path: '.ruin.debris', intact: false, perUnit, freshYields: perUnit });
     }
     if (!takeApart && seeded.length > 0) {
       const perUnit = expandedOutputs(registry, seeded);
-      routes.push({ name: 'takeApart.parts', intact: true, perUnit, freshYields: perUnit });
+      routes.push({ name: 'takeApart.parts', path: '.takeApart.parts', intact: true, perUnit, freshYields: perUnit });
     }
   }
   return routes;
@@ -227,7 +277,7 @@ const boardingRoutes = (
     return [];
   }
   const perUnit = expandedOutputs(registry, maxRecoveryOutputs(registry, boarding.takeApart, toolLevels));
-  return [{ name: 'takeApart', intact: true, perUnit, freshYields: perUnit }];
+  return [{ name: 'takeApart', path: '.takeApart', intact: true, perUnit, freshYields: perUnit }];
 };
 
 const placedBlockIds = (recipe: RecipeDef): string[] => {
@@ -237,14 +287,10 @@ const placedBlockIds = (recipe: RecipeDef): string[] => {
   return recipe.facingBlocks ? [...new Set([recipe.facingBlocks.x, recipe.facingBlocks.z])] : [recipe.result.block];
 };
 
-const blockRoutes = (
-  registry: Registry,
-  startIds: readonly string[],
-  rubbleIds: ReadonlySet<string>,
-): RecoveryRoute[] => {
+const blockRoutes = (registry: Registry, startId: string, rubbleIds: ReadonlySet<string>): RecoveryRoute[] => {
   const routes: RecoveryRoute[] = [];
   const seen = new Set<string>();
-  const queue = [...startIds];
+  const queue = [startId];
   while (queue.length > 0) {
     const id = queue.pop()!;
     if (seen.has(id)) {
@@ -255,7 +301,7 @@ const blockRoutes = (
     for (const { route, items } of step.yields) {
       const perUnit = expandedOutputs(registry, items);
       if (perUnit.size > 0) {
-        routes.push({ name: route, intact: false, perUnit, freshYields: perUnit });
+        routes.push({ name: route, path: '.material', intact: false, perUnit, freshYields: perUnit });
       }
     }
     queue.push(...step.nextBlocks);
@@ -276,57 +322,61 @@ interface ResolveContext {
   readonly rubbleIds: ReadonlySet<string>;
 }
 
-const resolveTarget = (registry: Registry, recipe: RecipeDef, context: ResolveContext): ResolvedTarget | undefined => {
+const resolveTargets = (registry: Registry, recipe: RecipeDef, context: ResolveContext): ResolvedTarget[] => {
   const { result } = recipe;
   if ('item' in result) {
     const item = registry.items.get(result.item);
     return item
-      ? {
-          key: `item:${item.id}`,
-          targetId: item.id,
-          degradable: isDegradableItem(registry, item, context.repairedItems),
-          routes: itemRoutes(registry, item, context.toolLevels),
-        }
-      : undefined;
+      ? [
+          {
+            key: `item:${item.id}`,
+            targetId: item.id,
+            degradable: isDegradableItem(registry, item, context.repairedItems),
+            routes: itemRoutes(registry, item, context.toolLevels),
+          },
+        ]
+      : [];
   }
   if ('entity' in result) {
     const furniture = registry.furniture.get(result.entity);
     return furniture
-      ? {
-          key: `entity:${furniture.id}`,
-          targetId: furniture.id,
-          degradable: true,
-          routes: furnitureRoutes(registry, furniture, context.toolLevels),
-        }
-      : undefined;
+      ? [
+          {
+            key: `entity:${furniture.id}`,
+            targetId: furniture.id,
+            degradable: true,
+            routes: furnitureRoutes(registry, furniture, context.toolLevels),
+          },
+        ]
+      : [];
   }
   if ('boarding' in result) {
     const boarding = registry.boardings.get(result.boarding);
     return boarding
-      ? {
-          key: `boarding:${boarding.id}`,
-          targetId: boarding.id,
-          degradable: true,
-          routes: boardingRoutes(registry, boarding, context.toolLevels),
-        }
-      : undefined;
+      ? [
+          {
+            key: `boarding:${boarding.id}`,
+            targetId: boarding.id,
+            degradable: true,
+            routes: boardingRoutes(registry, boarding, context.toolLevels),
+          },
+        ]
+      : [];
   }
-  const blockIds = placedBlockIds(recipe);
-  const validBlocks = blockIds
-    .map((id) => registry.blocks[registry.blockIds.get(id) ?? -1])
-    .filter((block): block is NonNullable<typeof block> => block !== undefined);
-  if (validBlocks.length === 0) {
-    return undefined;
+  const targets: ResolvedTarget[] = [];
+  for (const id of placedBlockIds(recipe)) {
+    const block = registry.blocks[registry.blockIds.get(id) ?? -1];
+    if (!block) {
+      continue;
+    }
+    targets.push({
+      key: `block:${block.id}`,
+      targetId: block.id,
+      degradable: block.solid && registry.blockMaterials.get(block.material)?.breakable === true,
+      routes: blockRoutes(registry, block.id, context.rubbleIds),
+    });
   }
-  const degradable = validBlocks.some(
-    (block) => block.solid && registry.blockMaterials.get(block.material)?.breakable === true,
-  );
-  return {
-    key: `block:${result.block}`,
-    targetId: result.block,
-    degradable,
-    routes: blockRoutes(registry, blockIds, context.rubbleIds),
-  };
+  return targets;
 };
 
 interface FamilyMember {
@@ -349,10 +399,10 @@ const familyAlternativeItems = (family: readonly FamilyMember[]): Set<string> =>
   }
   for (const item of allSolid) {
     const varying = family.some((a) => {
-      const aMax = BigInt(a.inputs.maxInput.get(item) ?? 0);
+      const aMax = a.inputs.maxInput.get(item) ?? 0n;
       const aCount = BigInt(a.recipe.result.count);
       return family.some((b) => {
-        const bMin = BigInt(b.inputs.guaranteedMin.get(item) ?? 0);
+        const bMin = b.inputs.guaranteedMin.get(item) ?? 0n;
         const bCount = BigInt(b.recipe.result.count);
         return aMax * bCount > bMin * aCount;
       });
@@ -368,11 +418,17 @@ const alternativeSubstitutionIssues = (
   member: FamilyMember,
   batchOutputs: ReadonlyMap<string, bigint>,
   familyAlts: ReadonlySet<string>,
+  reported: Set<string>,
 ): ReversibleFamilyIssue[] => {
   const { recipe, target, inputs } = member;
   const issues: ReversibleFamilyIssue[] = [];
   for (const [yieldItem, batchCount] of batchOutputs) {
-    if (familyAlts.has(yieldItem) && batchCount > BigInt(inputs.guaranteedMin.get(yieldItem) ?? 0)) {
+    if (
+      !reported.has(yieldItem) &&
+      familyAlts.has(yieldItem) &&
+      batchCount > (inputs.guaranteedMin.get(yieldItem) ?? 0n)
+    ) {
+      reported.add(yieldItem);
       issues.push({
         section: 'recipes',
         id: recipe.id,
@@ -388,15 +444,16 @@ const replenishableResetIssues = (
   registry: Registry,
   recipe: RecipeDef,
   route: { targetId: string; name: string; freshOutputs: ReadonlyMap<string, bigint> },
-  allSolidInputs: ReadonlySet<string>,
+  state: { allSolidInputs: ReadonlySet<string>; reported: Set<string> },
 ): ReversibleFamilyIssue[] => {
   const issues: ReversibleFamilyIssue[] = [];
   for (const [yieldItem, batchCount] of route.freshOutputs) {
-    if (batchCount <= 0n || !allSolidInputs.has(yieldItem)) {
+    if (batchCount <= 0n || state.reported.has(yieldItem) || !state.allSolidInputs.has(yieldItem)) {
       continue;
     }
     const def = registry.items.get(yieldItem);
     if (def && isReplenishableItem(registry, def)) {
+      state.reported.add(yieldItem);
       issues.push({
         section: 'recipes',
         id: recipe.id,
@@ -408,169 +465,344 @@ const replenishableResetIssues = (
   return issues;
 };
 
-const buildAlternativeResetOps = (
-  recipeId: string,
-  craftBalance: Map<string, bigint>,
-  multiGroups: readonly (readonly MaterialChoice[])[],
-  itemDegradable: (id: string) => boolean,
-): MaterialOperation[] => {
-  const ops: MaterialOperation[] = [];
-  for (let index = 0; index < multiGroups.length; index++) {
-    const groupStock = `@resetGroup:${index}`;
-    addBigCount(craftBalance, groupStock, -1n);
-    for (const choice of multiGroups[index]!) {
+const pushResetOp = (graph: ResetGraph, op: MaterialOperation, meta: ResetOpMeta): void => {
+  graph.ops.push(op);
+  graph.meta.set(op, meta);
+};
+
+const allocResetStock = (graph: ResetGraph): string => {
+  const stock = `@reset:${graph.objective.size}`;
+  graph.objective.add(stock);
+  return stock;
+};
+
+const pushRecoveryResetOp = (
+  graph: ResetGraph,
+  registry: Registry,
+  args: {
+    sourceStock: string;
+    route: RecoveryRoute;
+    section: ContentSection;
+    id: string;
+    repairedItems: ReadonlySet<string>;
+  },
+): void => {
+  const balance = new Map<string, bigint>([[args.sourceStock, -1n]]);
+  addBigCounts(balance, args.route.perUnit);
+  if (anyDegradableYield(registry, args.route.freshYields, args.repairedItems)) {
+    addBigCount(balance, allocResetStock(graph), 1n);
+  }
+  if (balance.size === 0) {
+    return;
+  }
+  pushResetOp(
+    graph,
+    { balance, section: 'items', id: args.id, path: args.route.path },
+    { section: args.section, id: args.id, path: args.route.path, role: 'recovery', routeLabel: args.route.name },
+  );
+};
+
+const appendItemResetOps = (graph: ResetGraph, registry: Registry, context: ResolveContext): void => {
+  for (const item of registry.items.values()) {
+    for (const route of itemRoutes(registry, item, context.toolLevels)) {
+      pushRecoveryResetOp(graph, registry, {
+        sourceStock: item.id,
+        route,
+        section: 'items',
+        id: item.id,
+        repairedItems: context.repairedItems,
+      });
+    }
+  }
+};
+
+const appendBlockResetOps = (
+  graph: ResetGraph,
+  registry: Registry,
+  context: ResolveContext,
+  placedBlocks: ReadonlySet<string>,
+): void => {
+  const seenBlocks = new Set<string>();
+  const queue = [...placedBlocks];
+  while (queue.length > 0) {
+    const id = queue.pop()!;
+    if (seenBlocks.has(id)) {
+      continue;
+    }
+    seenBlocks.add(id);
+    const step = blockTransitions(registry, id, context.rubbleIds);
+    for (const { route, items } of step.yields) {
+      const perUnit = expandedOutputs(registry, items);
+      if (perUnit.size === 0) {
+        continue;
+      }
+      pushRecoveryResetOp(graph, registry, {
+        sourceStock: `@block:${id}`,
+        route: { name: route, path: '.material', intact: false, perUnit, freshYields: perUnit },
+        section: 'blocks',
+        id,
+        repairedItems: context.repairedItems,
+      });
+    }
+    for (const next of step.nextBlocks) {
+      pushResetOp(
+        graph,
+        {
+          balance: new Map<string, bigint>([
+            [`@block:${id}`, -1n],
+            [`@block:${next}`, 1n],
+          ]),
+          section: 'items',
+          id,
+          path: '.material',
+        },
+        { section: 'blocks', id, path: '.material', role: 'recovery', routeLabel: 'block.transition' },
+      );
+      queue.push(next);
+    }
+  }
+};
+
+const appendWorldResetOps = (
+  graph: ResetGraph,
+  registry: Registry,
+  context: ResolveContext,
+  placedBlocks: ReadonlySet<string>,
+): void => {
+  for (const furniture of registry.furniture.values()) {
+    for (const route of furnitureRoutes(registry, furniture, context.toolLevels)) {
+      pushRecoveryResetOp(graph, registry, {
+        sourceStock: `@entity:${furniture.id}`,
+        route,
+        section: 'furniture',
+        id: furniture.id,
+        repairedItems: context.repairedItems,
+      });
+    }
+  }
+  for (const boarding of registry.boardings.values()) {
+    for (const route of boardingRoutes(registry, boarding, context.toolLevels)) {
+      pushRecoveryResetOp(graph, registry, {
+        sourceStock: `@boarding:${boarding.id}`,
+        route,
+        section: 'boardings',
+        id: boarding.id,
+        repairedItems: context.repairedItems,
+      });
+    }
+  }
+  appendBlockResetOps(graph, registry, context, placedBlocks);
+};
+
+const appendAlternativeCraftResetOps = (
+  graph: ResetGraph,
+  registry: Registry,
+  args: {
+    recipeId: string;
+    craftBalance: Map<string, bigint>;
+    multiGroups: readonly (readonly MaterialChoice[])[];
+    repairedItems: ReadonlySet<string>;
+  },
+): void => {
+  const meta: ResetOpMeta = { section: 'recipes', id: args.recipeId, path: '.result', role: 'craft' };
+  for (const group of args.multiGroups) {
+    const groupStock = `@resetGroup:${graph.nextGroup}`;
+    graph.nextGroup += 1;
+    addBigCount(args.craftBalance, groupStock, -1n);
+    for (const choice of group) {
       const choiceBalance = new Map<string, bigint>([
         [choice.item, -BigInt(choice.count)],
         [groupStock, 1n],
       ]);
-      if (itemDegradable(choice.item)) {
-        addBigCount(choiceBalance, RESET_EVENT_STOCK, 1n);
+      if (isDegradableItemId(registry, choice.item, args.repairedItems)) {
+        addBigCount(choiceBalance, allocResetStock(graph), 1n);
       }
-      ops.push({ balance: choiceBalance, section: 'recipes', id: recipeId, path: '.choice' });
+      pushResetOp(graph, { balance: choiceBalance, section: 'recipes', id: args.recipeId, path: '.result' }, meta);
     }
   }
-  ops.push({ balance: craftBalance, section: 'recipes', id: recipeId, path: '.craft' });
-  return ops;
+  if (args.craftBalance.size > 0) {
+    pushResetOp(graph, { balance: args.craftBalance, section: 'recipes', id: args.recipeId, path: '.result' }, meta);
+  }
 };
 
-const buildCraftResetOps = (
+const craftOutputBalance = (registry: Registry, recipe: RecipeDef, target: ResolvedTarget): Map<string, bigint> => {
+  const balance = new Map<string, bigint>();
+  if ('item' in recipe.result) {
+    addFactoryCreatedItems(registry, balance, recipe.result.item, recipe.result.count);
+  } else if ('entity' in recipe.result) {
+    addBigCount(balance, `@entity:${recipe.result.entity}`, BigInt(recipe.result.count));
+  } else if ('boarding' in recipe.result) {
+    addBigCount(balance, `@boarding:${recipe.result.boarding}`, BigInt(recipe.result.count));
+  } else {
+    addBigCount(balance, `@block:${target.targetId}`, BigInt(recipe.result.count));
+  }
+  return balance;
+};
+
+const appendCraftResetOps = (
+  graph: ResetGraph,
   registry: Registry,
   member: FamilyMember,
-  batchFactory: ReadonlyMap<string, bigint>,
   repairedItems: ReadonlySet<string>,
-): MaterialOperation[] | undefined => {
-  const { recipe, target, inputs } = member;
+): void => {
+  const { recipe, target } = member;
   const solidGroups: MaterialChoice[][] = recipe.components.map((group) =>
     group.filter((row): row is MaterialChoice => 'item' in row),
   );
   if (solidGroups.some((group) => group.length === 0)) {
-    return undefined;
+    return;
   }
-  const craftBalance = new Map<string, bigint>([[RESET_TARGET_STOCK, BigInt(recipe.result.count)]]);
-  for (const [item, count] of batchFactory) {
-    if (inputs.allSolidInputs.has(item)) {
-      addBigCount(craftBalance, item, count);
-    }
-  }
+  const craftBalance = craftOutputBalance(registry, recipe, target);
   const multiGroups: MaterialChoice[][] = [];
   let alwaysResets = target.degradable;
   let someAltResets = false;
-  const itemDegradable = (id: string): boolean => {
-    const def = registry.items.get(id);
-    return def !== undefined && isDegradableItem(registry, def, repairedItems);
-  };
   for (const group of solidGroups) {
     if (group.length === 1) {
       const only = group[0]!;
       addBigCount(craftBalance, only.item, -BigInt(only.count));
-      alwaysResets ||= itemDegradable(only.item);
+      alwaysResets ||= isDegradableItemId(registry, only.item, repairedItems);
     } else {
       multiGroups.push(group);
-      someAltResets ||= group.some((choice) => itemDegradable(choice.item));
+      someAltResets ||= group.some((choice) => isDegradableItemId(registry, choice.item, repairedItems));
     }
   }
-  if (!(alwaysResets || someAltResets)) {
-    return undefined;
-  }
+  const meta: ResetOpMeta = { section: 'recipes', id: recipe.id, path: '.result', role: 'craft' };
   if (alwaysResets) {
-    addBigCount(craftBalance, RESET_EVENT_STOCK, 1n);
-    return [{ balance: craftBalance, groups: multiGroups, section: 'recipes', id: recipe.id, path: '.craft' }];
+    addBigCount(craftBalance, allocResetStock(graph), 1n);
+    pushResetOp(
+      graph,
+      { balance: craftBalance, groups: multiGroups, section: 'recipes', id: recipe.id, path: '.result' },
+      meta,
+    );
+    return;
   }
-  return buildAlternativeResetOps(recipe.id, craftBalance, multiGroups, itemDegradable);
-};
-
-const buildRecoveryResetOps = (member: FamilyMember): MaterialOperation[] => {
-  const { recipe, target, inputs } = member;
-  const ops: MaterialOperation[] = [];
-  for (const route of target.routes) {
-    const balance = new Map<string, bigint>([[RESET_TARGET_STOCK, -1n]]);
-    for (const [item, qty] of route.perUnit) {
-      if (qty > 0 && inputs.allSolidInputs.has(item)) {
-        addBigCount(balance, item, BigInt(qty));
-      }
-    }
-    if (balance.size > 1) {
-      ops.push({ balance, section: 'recipes', id: route.name, path: '.recovery' });
-    }
-  }
-  if ('item' in recipe.result && inputs.allSolidInputs.has(recipe.result.item)) {
-    ops.push({
-      balance: new Map<string, bigint>([
-        [RESET_TARGET_STOCK, -1n],
-        [recipe.result.item, 1n],
-      ]),
-      section: 'recipes',
-      id: 'direct craft',
-      path: '.direct',
+  if (someAltResets) {
+    appendAlternativeCraftResetOps(graph, registry, {
+      recipeId: recipe.id,
+      craftBalance,
+      multiGroups,
+      repairedItems,
     });
+    return;
   }
-  return ops;
+  if (craftBalance.size > 0 || multiGroups.length > 0) {
+    pushResetOp(
+      graph,
+      { balance: craftBalance, groups: multiGroups, section: 'recipes', id: recipe.id, path: '.result' },
+      meta,
+    );
+  }
 };
 
-const wearResetIssue = (
-  registry: Registry,
-  member: FamilyMember,
-  batchFactory: ReadonlyMap<string, bigint>,
-  repairedItems: ReadonlySet<string>,
-): ReversibleFamilyIssue | undefined => {
-  const craftOps = buildCraftResetOps(registry, member, batchFactory, repairedItems);
-  if (!craftOps) {
-    return undefined;
+const formatWearResetIssue = (graph: ResetGraph, operations: readonly MaterialOperation[]): ReversibleFamilyIssue => {
+  const metas = operations.map((op) => graph.meta.get(op)!).filter((meta) => meta !== undefined);
+  const craftMetas: ResetOpMeta[] = [];
+  const seenCrafts = new Set<string>();
+  const recoveryLabels = new Set<string>();
+  for (const meta of metas) {
+    if (meta.role === 'craft') {
+      if (!seenCrafts.has(meta.id)) {
+        seenCrafts.add(meta.id);
+        craftMetas.push(meta);
+      }
+    } else if (meta.routeLabel && meta.routeLabel !== 'block.transition') {
+      recoveryLabels.add(meta.routeLabel);
+    }
   }
-  const result = materialCycle([...craftOps, ...buildRecoveryResetOps(member)], {}, RESET_OBJECTIVE);
-  if (result.kind === 'balanced') {
-    return undefined;
-  }
-  if (result.kind === 'limit') {
+  const routeText = [...recoveryLabels].join(' + ');
+  if (craftMetas.length === 1) {
+    const craft = craftMetas[0]!;
+    const label = routeText || 'direct craft';
     return {
-      section: 'recipes',
-      id: member.recipe.id,
-      path: '.result',
-      message: `cannot verify reversible wear/charge safety for "${member.recipe.id}" within solver limits`,
+      section: craft.section,
+      id: craft.id,
+      path: craft.path,
+      message: `crafting "${craft.id}" and recovering via ${label} returns all solid inputs at max recovery, allowing a lossless wear or charge reset`,
     };
   }
-  const routeNames = [
-    ...new Set(result.operations.filter((op) => op.path === '.recovery' || op.path === '.direct').map((op) => op.id)),
-  ];
-  const fallbackLabel = batchFactory.size > 0 ? 'factory-fitted component' : 'direct craft';
-  const label = routeNames.length > 0 ? routeNames.join(' + ') : fallbackLabel;
+  if (craftMetas.length > 1) {
+    const first = craftMetas[0]!;
+    const suffix = routeText ? ` and ${routeText}` : '';
+    return {
+      section: first.section,
+      id: first.id,
+      path: first.path,
+      message: `recipes ${craftMetas.map((meta) => `"${meta.id}"`).join(' + ')}${suffix} return all solid inputs at max recovery, allowing a lossless wear or charge reset`,
+    };
+  }
+  const first = metas[0]!;
   return {
-    section: 'recipes',
-    id: member.recipe.id,
-    path: '.result',
-    message: `crafting "${member.recipe.id}" and recovering "${member.target.targetId}" via ${label} returns all solid inputs at max recovery, allowing a lossless wear or charge reset`,
+    section: first.section,
+    id: first.id,
+    path: first.path,
+    message: `recovering "${first.id}" via ${routeText || 'self-recovery'} returns all solid inputs while minting fresh degradable state, allowing a lossless wear or charge reset`,
   };
+};
+
+const globalWearResetIssues = (
+  registry: Registry,
+  members: readonly FamilyMember[],
+  context: ResolveContext,
+  placedBlocks: ReadonlySet<string>,
+): ReversibleFamilyIssue[] => {
+  const graph: ResetGraph = { ops: [], objective: new Set(), meta: new Map(), nextGroup: 0 };
+  appendItemResetOps(graph, registry, context);
+  appendWorldResetOps(graph, registry, context, placedBlocks);
+  for (const member of members) {
+    appendCraftResetOps(graph, registry, member, context.repairedItems);
+  }
+  if (graph.objective.size === 0) {
+    return [];
+  }
+  const result = materialCycle(graph.ops, {}, graph.objective);
+  if (result.kind === 'balanced') {
+    return [];
+  }
+  if (result.kind === 'limit') {
+    const fallback = graph.meta.get(graph.ops[0]!);
+    return [
+      {
+        section: fallback?.section ?? 'recipes',
+        id: fallback?.id ?? 'recipes',
+        path: fallback?.path ?? '.result',
+        message: 'cannot verify reversible wear/charge safety within solver limits',
+      },
+    ];
+  }
+  return [formatWearResetIssue(graph, result.operations)];
 };
 
 const checkFamilyMember = (
   registry: Registry,
   member: FamilyMember,
   familyAlts: ReadonlySet<string>,
-  repairedItems: ReadonlySet<string>,
 ): ReversibleFamilyIssue[] => {
   const { recipe, target, inputs } = member;
   const issues: ReversibleFamilyIssue[] = [];
   const batchFactory = targetBatchFactoryOutputs(registry, recipe);
-  const resetIssue = wearResetIssue(registry, member, batchFactory, repairedItems);
-  if (resetIssue) {
-    issues.push(resetIssue);
+  const reportedAlt = new Set<string>();
+  const reportedReplenish = new Set<string>();
+  const replenishState = { allSolidInputs: inputs.allSolidInputs, reported: reportedReplenish };
+
+  // Removable factory-fitted children stay intact regardless of whether destructive recovery routes also exist.
+  if (batchFactory.size > 0) {
+    issues.push(...alternativeSubstitutionIssues(member, batchFactory, familyAlts, reportedAlt));
   }
-  if (target.routes.length === 0 && batchFactory.size > 0) {
-    issues.push(...alternativeSubstitutionIssues(member, batchFactory, familyAlts));
+  if ('item' in recipe.result) {
+    const directFresh = expandedOutputs(registry, [{ item: recipe.result.item, count: recipe.result.count }]);
     issues.push(
       ...replenishableResetIssues(
         registry,
         recipe,
-        { targetId: target.targetId, name: 'factory-fitted component', freshOutputs: batchFactory },
-        inputs.allSolidInputs,
+        { targetId: target.targetId, name: 'direct craft', freshOutputs: directFresh },
+        replenishState,
       ),
     );
-    return issues;
   }
   for (const route of target.routes) {
     if (route.intact) {
       const batchOutputs = combineBatchOutputs(batchFactory, route.perUnit, recipe.result.count);
-      issues.push(...alternativeSubstitutionIssues(member, batchOutputs, familyAlts));
+      issues.push(...alternativeSubstitutionIssues(member, batchOutputs, familyAlts, reportedAlt));
     }
     issues.push(
       ...replenishableResetIssues(
@@ -581,7 +813,7 @@ const checkFamilyMember = (
           name: route.name,
           freshOutputs: combineBatchOutputs(batchFactory, route.freshYields, recipe.result.count),
         },
-        inputs.allSolidInputs,
+        replenishState,
       ),
     );
   }
@@ -623,38 +855,63 @@ const checkExclusiveRoutes = (registry: Registry, toolLevels: ReadonlyMap<string
   return issues;
 };
 
-/**
- * Compiled-registry authoring audit for reversible crafting and recovery families.
- * Runs in `authoringIssues` (`validate`), never in `buildRegistry`.
- */
-export const reversibleFamilyIssues = (registry: Registry): ReversibleFamilyIssue[] => {
-  const toolLevels = maxAttainableToolLevels(registry);
-  const rubbleIds = rubbleBlockIds(registry);
+const collectRepairedItems = (registry: Registry): Set<string> => {
   const repairedItems = new Set<string>();
   for (const recipe of registry.recipes.values()) {
     if (recipe.kind === 'repair' && 'item' in recipe.result && !recipe.repair?.entity && !recipe.repair?.block) {
       repairedItems.add(recipe.result.item);
     }
   }
-  const context: ResolveContext = { repairedItems, toolLevels, rubbleIds };
-  const issues: ReversibleFamilyIssue[] = [...checkExclusiveRoutes(registry, toolLevels)];
+  return repairedItems;
+};
+
+const collectFamilyMembers = (
+  registry: Registry,
+  context: ResolveContext,
+): {
+  families: Map<string, FamilyMember[]>;
+  allMembers: FamilyMember[];
+  placedBlocks: Set<string>;
+} => {
   const families = new Map<string, FamilyMember[]>();
+  const allMembers: FamilyMember[] = [];
+  const placedBlocks = new Set<string>();
   for (const recipe of registry.recipes.values()) {
     if (recipe.kind === 'repair') {
       continue;
     }
-    const target = resolveTarget(registry, recipe, context);
-    if (!target) {
-      continue;
+    const inputs = analyzeRecipeInputs(recipe);
+    for (const target of resolveTargets(registry, recipe, context)) {
+      if ('block' in recipe.result) {
+        placedBlocks.add(target.targetId);
+      }
+      const member: FamilyMember = { recipe, target, inputs };
+      allMembers.push(member);
+      const members = families.get(target.key) ?? [];
+      members.push(member);
+      families.set(target.key, members);
     }
-    const members = families.get(target.key) ?? [];
-    members.push({ recipe, target, inputs: analyzeRecipeInputs(recipe) });
-    families.set(target.key, members);
   }
+  return { families, allMembers, placedBlocks };
+};
+
+/**
+ * Compiled-registry authoring audit for reversible crafting and recovery families.
+ * Runs in `authoringIssues` (`validate`), never in `buildRegistry`.
+ */
+export const reversibleFamilyIssues = (registry: Registry): ReversibleFamilyIssue[] => {
+  const context: ResolveContext = {
+    repairedItems: collectRepairedItems(registry),
+    toolLevels: maxAttainableToolLevels(registry),
+    rubbleIds: rubbleBlockIds(registry),
+  };
+  const issues: ReversibleFamilyIssue[] = [...checkExclusiveRoutes(registry, context.toolLevels)];
+  const { families, allMembers, placedBlocks } = collectFamilyMembers(registry, context);
+  issues.push(...globalWearResetIssues(registry, allMembers, context, placedBlocks));
   for (const family of families.values()) {
     const familyAlts = familyAlternativeItems(family);
     for (const member of family) {
-      issues.push(...checkFamilyMember(registry, member, familyAlts, repairedItems));
+      issues.push(...checkFamilyMember(registry, member, familyAlts));
     }
   }
   return issues;
