@@ -57,10 +57,10 @@ Six rules give it its shape.
   means. It sits beside `raycast` as a second world query, not inside the clamp; see
   `packages/engine/src/core/raycast.ts`, `sweepCube`.
 - **Not Rapier.** The engine reaches no physics library: Rapier serves ragdolls in
-  presentation only, and its build for the simulation is a decision without a consumer
-  until #1689 (`docs/decisions/0009-rapier-f64-build.md`, "Decision").
-  The voxel grid is also the collision truth for bodies, and a second wall model would be
-  a second truth to keep equal.
+  presentation and, behind a port, the car being driven
+  (`docs/decisions/0009-rapier-f64-build.md`, "Decision"). The voxel grid is also the
+  collision truth for bodies, and a second wall model would be a second truth to keep
+  equal.
 - **Ask the question the body's collision asks.** The anchor is only guaranteed clear
   against the solidity the box was stepped against. A body standing in a window opening
   is the case where a cell-level answer differs; see

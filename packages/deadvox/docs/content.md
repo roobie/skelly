@@ -699,7 +699,7 @@ Pieces without a drawn shape keep the whole box: doors and hatches (an open door
 
 Open:
 
-- **What may stand in a piece's open blocks.** Placing takes the whole box, so nothing can be set under a table or on a frame's open floor; decided with movable furniture (#758).
+- **What may stand in a piece's open blocks.** Placing takes the whole box, so nothing can be set under a table or on a frame's open floor; decided with sub-block collision (#960), which gives those blocks their shape.
 
 Authored corpse definitions create saved body owners, not furniture instances, because
 a dead person must share placement, search and lifetime with killed people. Bodies do
