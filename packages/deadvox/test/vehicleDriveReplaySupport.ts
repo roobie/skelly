@@ -204,8 +204,6 @@ export const driveGame = ({
     meshes: { carry: () => undefined },
     keyHeld: (action) => held.has(action),
     admitted: () => router.keyAdmitted(),
-    command: (payload) => router.dispatchScreenCommand(payload),
-    notice: () => undefined,
     lookSensitivityRadiansPerPixel: 0.002,
     viewRadiusChunks: () => 2,
   });
