@@ -1472,6 +1472,18 @@ const checkModelPartItems = (registry: Registry, report: Report): void => {
   }
 };
 
+const checkModelAttachmentSlots = (model: ModelDef, report: Report): void => {
+  const seenSlotIds = new Set<string>();
+  for (const [index, slot] of (model.gun?.attachmentSlots ?? []).entries()) {
+    if (RESERVED_ITEM_SLOTS.has(slot.id)) {
+      report('models', model.id, `.gun.attachmentSlots[${index}].id`, `attachment slot "${slot.id}" is reserved`);
+    } else if (seenSlotIds.has(slot.id)) {
+      report('models', model.id, `.gun.attachmentSlots[${index}].id`, `duplicate attachment slot "${slot.id}"`);
+    }
+    seenSlotIds.add(slot.id);
+  }
+};
+
 const checkModelPieces = (registry: Registry, report: Report): void => {
   for (const model of registry.models.values()) {
     for (const [index, piece] of (model.pieces ?? []).entries()) {
@@ -1479,11 +1491,7 @@ const checkModelPieces = (registry: Registry, report: Report): void => {
         report('models', model.id, `.pieces[${index}]`, `region "${piece}" is also a part`);
       }
     }
-    for (const [index, slot] of (model.gun?.attachmentSlots ?? []).entries()) {
-      if (RESERVED_ITEM_SLOTS.has(slot.id)) {
-        report('models', model.id, `.gun.attachmentSlots[${index}].id`, `attachment slot "${slot.id}" is reserved`);
-      }
-    }
+    checkModelAttachmentSlots(model, report);
   }
 };
 
@@ -3417,22 +3425,37 @@ const singleBlockTransformations = (
   return { operations, nextBlocks: [...step.nextBlocks] };
 };
 
+const MAX_RAW_MATERIAL_OPERATIONS = 65_536;
+
 interface WorldTransformContext {
   readonly seenWorld: Set<string>;
   readonly toolLevels: ReadonlyMap<string, number>;
   readonly rubbleIds: ReadonlySet<string>;
   readonly bookkeepingStocks: Set<string>;
+  readonly operations: MaterialOperation[];
+  limitOrigin?: Pick<MaterialOperation, 'section' | 'id' | 'path'>;
 }
 
-const blockMaterialTransformations = (
+const pushMaterialOperation = (context: WorldTransformContext, op: MaterialOperation): boolean => {
+  if (context.limitOrigin) {
+    return false;
+  }
+  if (context.operations.length >= MAX_RAW_MATERIAL_OPERATIONS) {
+    context.limitOrigin = { section: op.section, id: op.id, path: op.path };
+    return false;
+  }
+  context.operations.push(op);
+  return true;
+};
+
+const appendBlockMaterialTransformations = (
   registry: Registry,
   startId: string,
-  context: Pick<WorldTransformContext, 'seenWorld' | 'rubbleIds'>,
+  context: WorldTransformContext,
   origin: Pick<MaterialOperation, 'section' | 'id' | 'path'>,
-): MaterialOperation[] => {
-  const operations: MaterialOperation[] = [];
+): void => {
   const queue = [startId];
-  while (queue.length > 0) {
+  while (queue.length > 0 && !context.limitOrigin) {
     const id = queue.pop()!;
     const key = `@block:${id}`;
     if (context.seenWorld.has(key)) {
@@ -3440,11 +3463,21 @@ const blockMaterialTransformations = (
     }
     context.seenWorld.add(key);
     const step = singleBlockTransformations(registry, id, context.rubbleIds, origin);
-    operations.push(...step.operations);
-    queue.push(...step.nextBlocks);
+    for (const op of step.operations) {
+      if (!pushMaterialOperation(context, op)) {
+        return;
+      }
+    }
+    for (const next of step.nextBlocks) {
+      queue.push(next);
+    }
   }
-  return operations;
 };
+
+const windowShardYields = (furniture: FurnitureDef | undefined): readonly { item: string; count: number }[] =>
+  furniture?.window?.initialPane === 'intact'
+    ? [{ item: furniture.window.shards.item, count: furniture.window.shards.count }]
+    : [];
 
 const seededEntityRoutes = (
   seeded: readonly { item: string; count: number }[],
@@ -3464,21 +3497,21 @@ const seededEntityRoutes = (
   return routes;
 };
 
-const housingFailureTransformations = (input: {
-  registry: Registry;
-  entityId: string;
-  summary: ReturnType<typeof seededHousingPartSummary>;
-  routeAdditions: readonly (readonly { item: string; count: number }[])[];
-  bookkeepingStocks: Set<string>;
-  origin: Pick<MaterialOperation, 'section' | 'id' | 'path'>;
-}): MaterialOperation[] => {
-  const { registry, entityId, summary, routeAdditions, bookkeepingStocks, origin } = input;
+interface HousingFailureTransformInput {
+  readonly registry: Registry;
+  readonly entityId: string;
+  readonly summary: ReturnType<typeof seededHousingPartSummary>;
+  readonly shards: readonly { item: string; count: number }[];
+  readonly routeAdditions: readonly (readonly { item: string; count: number }[])[];
+  readonly context: WorldTransformContext;
+  readonly origin: Pick<MaterialOperation, 'section' | 'id' | 'path'>;
+}
+
+const appendHousingFailureRouteOps = (input: HousingFailureTransformInput): boolean => {
+  const { registry, entityId, summary, shards, routeAdditions, context, origin } = input;
   const key = `@entity:${entityId}`;
   const failMin = `@hfmin:${entityId}`;
   const failCap = `@hfcap:${entityId}`;
-  bookkeepingStocks.add(failMin);
-  bookkeepingStocks.add(failCap);
-  const operations: MaterialOperation[] = [];
   for (const routeYields of routeAdditions) {
     const balance = new Map<string, bigint>([
       [key, -1n],
@@ -3488,23 +3521,43 @@ const housingFailureTransformations = (input: {
     for (const { item, count } of summary.fixed) {
       addCreatedItem(registry, balance, item, count);
     }
+    for (const { item, count } of shards) {
+      addCreatedItem(registry, balance, item, count);
+    }
     for (const { item, count } of routeYields) {
       addCreatedItem(registry, balance, item, count);
     }
     summary.failureGroups.forEach((group, index) => {
       const slotToken = `@hslot:${entityId}:${index}`;
-      bookkeepingStocks.add(slotToken);
+      context.bookkeepingStocks.add(slotToken);
       addMaterialBalance(balance, slotToken, group.count);
     });
-    operations.push({ balance, ...origin });
+    if (!pushMaterialOperation(context, { balance, ...origin })) {
+      return false;
+    }
   }
-  summary.failureGroups.forEach((group, index) => {
+  return true;
+};
+
+const appendHousingFailureTransformations = (input: HousingFailureTransformInput): void => {
+  const { registry, entityId, summary, context, origin } = input;
+  const failMin = `@hfmin:${entityId}`;
+  const failCap = `@hfcap:${entityId}`;
+  context.bookkeepingStocks.add(failMin);
+  context.bookkeepingStocks.add(failCap);
+  if (!appendHousingFailureRouteOps(input)) {
+    return;
+  }
+  for (let index = 0; index < summary.failureGroups.length; index += 1) {
+    const group = summary.failureGroups[index]!;
     const slotToken = `@hslot:${entityId}:${index}`;
-    bookkeepingStocks.add(slotToken);
+    context.bookkeepingStocks.add(slotToken);
     if (group.initial !== undefined) {
       const keep = new Map<string, bigint>([[slotToken, -1n]]);
       addCreatedItem(registry, keep, group.initial, 1);
-      operations.push({ balance: keep, ...origin });
+      if (!pushMaterialOperation(context, { balance: keep, ...origin })) {
+        return;
+      }
     }
     const fail = new Map<string, bigint>([
       [slotToken, -1n],
@@ -3514,61 +3567,83 @@ const housingFailureTransformations = (input: {
     if (group.failed !== undefined) {
       addCreatedItem(registry, fail, group.failed, 1);
     }
-    operations.push({ balance: fail, ...origin });
-  });
-  return operations;
+    if (!pushMaterialOperation(context, { balance: fail, ...origin })) {
+      return;
+    }
+  }
 };
 
-const entityMaterialTransformations = (
+const appendEntityMaterialTransformations = (
   registry: Registry,
   entityId: string,
-  context: Pick<WorldTransformContext, 'toolLevels' | 'bookkeepingStocks'>,
+  context: WorldTransformContext,
   origin: Pick<MaterialOperation, 'section' | 'id' | 'path'>,
-): MaterialOperation[] => {
+): void => {
   const key = `@entity:${entityId}`;
   const furniture = registry.furniture.get(entityId);
   const blueprint = housingBlueprint(registry, entityId);
   const summary = blueprint ? seededHousingPartSummary(blueprint) : { fixed: [], failureGroups: [] };
+  const shards = windowShardYields(furniture);
   const takeApart = furniture?.takeApart?.yield
     ? maxRecoveryOutputs(registry, furniture.takeApart.yield, context.toolLevels)
     : undefined;
   const debris = furniture?.ruin?.debris;
   if (summary.failureGroups.length === 0) {
-    const operations: MaterialOperation[] = [];
-    for (const yields of seededEntityRoutes(summary.fixed, takeApart, debris)) {
+    for (const yields of seededEntityRoutes([...summary.fixed, ...shards], takeApart, debris)) {
       const op = yieldOperation(registry, key, yields, origin);
-      if (op) {
-        operations.push(op);
+      if (op && !pushMaterialOperation(context, op)) {
+        return;
       }
     }
-    return operations;
+    return;
   }
   const routeAdditions: (readonly { item: string; count: number }[])[] = [
     ...(takeApart ? [takeApart] : []),
     ...(debris ? [debris] : []),
   ];
-  return housingFailureTransformations({
+  appendHousingFailureTransformations({
     registry,
     entityId,
     summary,
+    shards,
     routeAdditions: routeAdditions.length > 0 ? routeAdditions : [[]],
-    bookkeepingStocks: context.bookkeepingStocks,
+    context,
     origin,
   });
+};
+
+const appendBoardingMaterialTransformations = (
+  registry: Registry,
+  boardingId: string,
+  context: WorldTransformContext,
+  origin: Pick<MaterialOperation, 'section' | 'id' | 'path'>,
+): void => {
+  const key = `@boarding:${boardingId}`;
+  if (context.seenWorld.has(key)) {
+    return;
+  }
+  context.seenWorld.add(key);
+  const takeApart = registry.boardings.get(boardingId)?.takeApart;
+  const takeApartOp = takeApart
+    ? yieldOperation(registry, key, maxRecoveryOutputs(registry, takeApart, context.toolLevels), origin)
+    : undefined;
+  if (takeApartOp) {
+    pushMaterialOperation(context, takeApartOp);
+  }
 };
 
 /**
  * Repeatable conversions from a crafted world placement back into items. Uncraftable world blocks, furniture and
  * boardings are finite harvests rather than craftable results, so they stay out of the repeatable graph.
  */
-const worldMaterialTransformations = (
+const appendWorldMaterialTransformations = (
   registry: Registry,
   recipe: RecipeDef,
   context: WorldTransformContext,
-): MaterialOperation[] => {
+): void => {
   const { result } = recipe;
-  if ('item' in result) {
-    return [];
+  if ('item' in result || context.limitOrigin) {
+    return;
   }
   const origin: Pick<MaterialOperation, 'section' | 'id' | 'path'> = {
     section: 'recipes',
@@ -3576,82 +3651,121 @@ const worldMaterialTransformations = (
     path: '.result',
   };
   if ('boarding' in result) {
-    const key = `@boarding:${result.boarding}`;
-    if (context.seenWorld.has(key)) {
-      return [];
-    }
-    context.seenWorld.add(key);
-    const takeApart = registry.boardings.get(result.boarding)?.takeApart;
-    const takeApartOp = takeApart
-      ? yieldOperation(registry, key, maxRecoveryOutputs(registry, takeApart, context.toolLevels), origin)
-      : undefined;
-    return takeApartOp ? [takeApartOp] : [];
+    appendBoardingMaterialTransformations(registry, result.boarding, context, origin);
+    return;
   }
   if ('block' in result) {
-    return placedBlockIds(recipe).flatMap((id) => blockMaterialTransformations(registry, id, context, origin));
+    for (const id of placedBlockIds(recipe)) {
+      appendBlockMaterialTransformations(registry, id, context, origin);
+      if (context.limitOrigin) {
+        return;
+      }
+    }
+    return;
   }
   const key = `@entity:${result.entity}`;
   if (context.seenWorld.has(key)) {
-    return [];
+    return;
   }
   context.seenWorld.add(key);
-  return entityMaterialTransformations(registry, result.entity, context, origin);
+  appendEntityMaterialTransformations(registry, result.entity, context, origin);
+};
+
+const appendRecipeMaterialTransformations = (
+  registry: Registry,
+  recipe: RecipeDef,
+  worldContext: WorldTransformContext,
+): void => {
+  if (recipe.kind === 'repair' || worldContext.limitOrigin) {
+    return;
+  }
+  // Recipes requiring a liquid-only component group stay outside the solid stock-dominance rule
+  // (`packages/deadvox/DESIGN.md`, "Crafting").
+  const solidGroups = recipe.components.map((group) => group.filter((input) => 'item' in input));
+  if (solidGroups.some((group) => group.length === 0)) {
+    return;
+  }
+  const { result } = recipe;
+  if ('item' in result) {
+    const balance = new Map<string, bigint>();
+    addCreatedItem(registry, balance, result.item, result.count);
+    pushMaterialOperation(worldContext, {
+      balance,
+      groups: solidGroups,
+      section: 'recipes',
+      id: recipe.id,
+      path: '.components',
+    });
+    return;
+  }
+  const outputs = 'block' in result ? placedBlockIds(recipe).map((id) => `@block:${id}`) : [materialOutput(result)];
+  for (const output of outputs) {
+    const balance = new Map<string, bigint>();
+    addMaterialBalance(balance, output, result.count);
+    if (
+      !pushMaterialOperation(worldContext, {
+        balance,
+        groups: solidGroups,
+        section: 'recipes',
+        id: recipe.id,
+        path: '.components',
+      })
+    ) {
+      return;
+    }
+  }
+  appendWorldMaterialTransformations(registry, recipe, worldContext);
 };
 
 const materialTransformations = (
   registry: Registry,
-): { transformations: MaterialOperation[]; bookkeepingStocks: Set<string> } => {
+): {
+  transformations: MaterialOperation[];
+  bookkeepingStocks: Set<string>;
+  limitOrigin?: Pick<MaterialOperation, 'section' | 'id' | 'path'>;
+} => {
   const worldContext: WorldTransformContext = {
     seenWorld: new Set<string>(),
     toolLevels: maxAttainableToolLevels(registry),
     rubbleIds: rubbleBlockIds(registry),
     bookkeepingStocks: new Set<string>(),
+    operations: [],
   };
-  const transformations = [...registry.items.values()].flatMap((item) =>
-    itemMaterialTransformations(registry, item, worldContext.toolLevels),
-  );
-  for (const recipe of registry.recipes.values()) {
-    if (recipe.kind === 'repair') {
-      continue;
+  for (const item of registry.items.values()) {
+    for (const op of itemMaterialTransformations(registry, item, worldContext.toolLevels)) {
+      if (!pushMaterialOperation(worldContext, op)) {
+        return {
+          transformations: worldContext.operations,
+          bookkeepingStocks: worldContext.bookkeepingStocks,
+          ...(worldContext.limitOrigin ? { limitOrigin: worldContext.limitOrigin } : {}),
+        };
+      }
     }
-    // Recipes requiring a liquid-only component group stay outside the solid stock-dominance rule
-    // (`packages/deadvox/DESIGN.md`, "Crafting").
-    const solidGroups = recipe.components.map((group) => group.filter((input) => 'item' in input));
-    if (solidGroups.some((group) => group.length === 0)) {
-      continue;
-    }
-    const { result } = recipe;
-    if ('item' in result) {
-      const balance = new Map<string, bigint>();
-      addCreatedItem(registry, balance, result.item, result.count);
-      transformations.push({
-        balance,
-        groups: solidGroups,
-        section: 'recipes',
-        id: recipe.id,
-        path: '.components',
-      });
-      continue;
-    }
-    const outputs = 'block' in result ? placedBlockIds(recipe).map((id) => `@block:${id}`) : [materialOutput(result)];
-    for (const output of outputs) {
-      const balance = new Map<string, bigint>();
-      addMaterialBalance(balance, output, result.count);
-      transformations.push({
-        balance,
-        groups: solidGroups,
-        section: 'recipes',
-        id: recipe.id,
-        path: '.components',
-      });
-    }
-    transformations.push(...worldMaterialTransformations(registry, recipe, worldContext));
   }
-  return { transformations, bookkeepingStocks: worldContext.bookkeepingStocks };
+  for (const recipe of registry.recipes.values()) {
+    appendRecipeMaterialTransformations(registry, recipe, worldContext);
+    if (worldContext.limitOrigin) {
+      break;
+    }
+  }
+  return {
+    transformations: worldContext.operations,
+    bookkeepingStocks: worldContext.bookkeepingStocks,
+    ...(worldContext.limitOrigin ? { limitOrigin: worldContext.limitOrigin } : {}),
+  };
 };
 
 const checkMaterialCycles = (registry: Registry, report: Report): void => {
-  const { transformations, bookkeepingStocks } = materialTransformations(registry);
+  const { transformations, bookkeepingStocks, limitOrigin } = materialTransformations(registry);
+  if (limitOrigin) {
+    report(
+      limitOrigin.section,
+      limitOrigin.id,
+      limitOrigin.path,
+      'material-cycle analysis exceeded its work limit; item stock could not be validated',
+    );
+    return;
+  }
   const result = materialCycle(transformations, {}, undefined, bookkeepingStocks);
   if (result.kind === 'balanced') {
     return;

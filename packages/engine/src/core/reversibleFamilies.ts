@@ -37,10 +37,25 @@ interface ResetGraph {
   readonly objective: Set<string>;
   readonly meta: Map<MaterialOperation, ResetOpMeta>;
   nextGroup: number;
+  limitExceeded: boolean;
+  limitOrigin?: ResetOpMeta;
+}
+
+interface CraftedWorldTargets {
+  readonly entities: ReadonlySet<string>;
+  readonly boardings: ReadonlySet<string>;
+  readonly blocks: ReadonlySet<string>;
 }
 
 const MAX_INTACT_TRAVERSAL_STEPS = 2_000_000;
 const MAX_REVERSIBLE_FAMILY_ISSUES = 256;
+const MAX_RESET_GRAPH_OPERATIONS = 65_536;
+
+const appendAll = <T>(target: T[], items: readonly T[]): void => {
+  for (const item of items) {
+    target.push(item);
+  }
+};
 
 interface IntactSccDag {
   readonly sccs: readonly (readonly string[])[];
@@ -433,6 +448,11 @@ const hasAnyHousingPart = (summary: SeededHousingPartSummary | undefined): boole
   (summary.fixed.length > 0 ||
     summary.failureGroups.some((group) => group.initial !== undefined || group.failed !== undefined));
 
+const windowShardYields = (furniture: FurnitureDef): readonly { item: string; count: number }[] =>
+  furniture.window?.initialPane === 'intact'
+    ? [{ item: furniture.window.shards.item, count: furniture.window.shards.count }]
+    : [];
+
 const furnitureRoutes = (
   registry: Registry,
   furniture: FurnitureDef,
@@ -440,7 +460,8 @@ const furnitureRoutes = (
   summary: SeededHousingPartSummary | undefined,
 ): RecoveryRoute[] => {
   const routes: RecoveryRoute[] = [];
-  const seeded = summary ? housingBaselineRows(summary) : [];
+  const shards = windowShardYields(furniture);
+  const seeded = [...(summary ? housingBaselineRows(summary) : []), ...shards];
   const takeApart = furniture.takeApart?.yield
     ? maxRecoveryOutputs(registry, furniture.takeApart.yield, context.toolLevels)
     : undefined;
@@ -475,6 +496,16 @@ const furnitureRoutes = (
       resetsState: anyYieldResetsState(registry, perUnit, context),
     });
   }
+  if (routes.length === 0 && shards.length > 0) {
+    const perUnit = expandedOutputs(registry, shards);
+    routes.push({
+      name: 'window.shards',
+      path: '.window.shards',
+      intact: false,
+      perUnit,
+      resetsState: anyYieldResetsState(registry, perUnit, context),
+    });
+  }
   return routes;
 };
 
@@ -491,6 +522,7 @@ const housingAchievableSeeds = (
     }
   };
   addRows(summary.fixed);
+  addRows(windowShardYields(furniture));
   if (furniture.takeApart?.yield) {
     addRows(maxRecoveryOutputs(registry, furniture.takeApart.yield, context.toolLevels));
   }
@@ -555,7 +587,7 @@ const blockRoutes = (registry: Registry, startId: string, context: ResolveContex
         });
       }
     }
-    queue.push(...step.nextBlocks);
+    appendAll(queue, step.nextBlocks);
   }
   return routes;
 };
@@ -1375,9 +1407,18 @@ const replenishableResetIssues = (
   return issues;
 };
 
-const pushResetOp = (graph: ResetGraph, op: MaterialOperation, meta: ResetOpMeta): void => {
+const pushResetOp = (graph: ResetGraph, op: MaterialOperation, meta: ResetOpMeta): boolean => {
+  if (graph.limitExceeded) {
+    return false;
+  }
+  if (graph.ops.length >= MAX_RESET_GRAPH_OPERATIONS) {
+    graph.limitExceeded = true;
+    graph.limitOrigin = meta;
+    return false;
+  }
   graph.ops.push(op);
   graph.meta.set(op, meta);
+  return true;
 };
 
 const allocResetStock = (graph: ResetGraph): string => {
@@ -1394,16 +1435,16 @@ const pushRecoveryResetOp = (
     section: ContentSection;
     id: string;
   },
-): void => {
+): boolean => {
   const balance = new Map<string, bigint>([[args.sourceStock, -1n]]);
   addBigCounts(balance, args.route.perUnit);
   if (args.route.resetsState) {
     addBigCount(balance, allocResetStock(graph), 1n);
   }
   if (balance.size === 0) {
-    return;
+    return true;
   }
-  pushResetOp(
+  return pushResetOp(
     graph,
     { balance, section: 'items', id: args.id, path: args.route.path },
     { section: args.section, id: args.id, path: args.route.path, role: 'recovery', routeLabel: args.route.name },
@@ -1413,37 +1454,35 @@ const pushRecoveryResetOp = (
 const appendItemResetOps = (graph: ResetGraph, registry: Registry, context: ResolveContext): void => {
   for (const item of registry.items.values()) {
     for (const route of cachedItemRoutes(registry, item, context)) {
-      pushRecoveryResetOp(graph, {
-        sourceStock: item.id,
-        route,
-        section: 'items',
-        id: item.id,
-      });
+      if (
+        !pushRecoveryResetOp(graph, {
+          sourceStock: item.id,
+          route,
+          section: 'items',
+          id: item.id,
+        })
+      ) {
+        return;
+      }
     }
   }
 };
 
-const appendBlockResetOps = (
+const appendSingleBlockResetOps = (
   graph: ResetGraph,
   registry: Registry,
   context: ResolveContext,
-  placedBlocks: ReadonlySet<string>,
+  args: { id: string; queue: string[] },
 ): void => {
-  const seenBlocks = new Set<string>();
-  const queue = [...placedBlocks];
-  while (queue.length > 0) {
-    const id = queue.pop()!;
-    if (seenBlocks.has(id)) {
+  const { id, queue } = args;
+  const step = blockTransitions(registry, id, context.rubbleIds);
+  for (const { route, items } of step.yields) {
+    const perUnit = expandedOutputs(registry, items);
+    if (perUnit.size === 0) {
       continue;
     }
-    seenBlocks.add(id);
-    const step = blockTransitions(registry, id, context.rubbleIds);
-    for (const { route, items } of step.yields) {
-      const perUnit = expandedOutputs(registry, items);
-      if (perUnit.size === 0) {
-        continue;
-      }
-      pushRecoveryResetOp(graph, {
+    if (
+      !pushRecoveryResetOp(graph, {
         sourceStock: `@block:${id}`,
         route: {
           name: route,
@@ -1454,10 +1493,14 @@ const appendBlockResetOps = (
         },
         section: 'blocks',
         id,
-      });
+      })
+    ) {
+      return;
     }
-    for (const next of step.nextBlocks) {
-      pushResetOp(
+  }
+  for (const next of step.nextBlocks) {
+    if (
+      !pushResetOp(
         graph,
         {
           balance: new Map<string, bigint>([
@@ -1469,39 +1512,67 @@ const appendBlockResetOps = (
           path: '.material',
         },
         { section: 'blocks', id, path: '.material', role: 'recovery', routeLabel: 'block.transition' },
-      );
-      queue.push(next);
+      )
+    ) {
+      return;
     }
+    queue.push(next);
   }
 };
 
-const appendHousingResetOps = (input: {
-  graph: ResetGraph;
-  registry: Registry;
-  furniture: FurnitureDef;
-  summary: SeededHousingPartSummary;
-  context: ResolveContext;
-}): void => {
+const appendBlockResetOps = (
+  graph: ResetGraph,
+  registry: Registry,
+  context: ResolveContext,
+  placedBlocks: ReadonlySet<string>,
+): void => {
+  const seenBlocks = new Set<string>();
+  const queue = [...placedBlocks];
+  while (queue.length > 0 && !graph.limitExceeded) {
+    const id = queue.pop()!;
+    if (seenBlocks.has(id)) {
+      continue;
+    }
+    seenBlocks.add(id);
+    appendSingleBlockResetOps(graph, registry, context, { id, queue });
+  }
+};
+
+interface HousingResetInput {
+  readonly graph: ResetGraph;
+  readonly registry: Registry;
+  readonly furniture: FurnitureDef;
+  readonly summary: SeededHousingPartSummary;
+  readonly context: ResolveContext;
+}
+
+const housingResetRoutes = (
+  registry: Registry,
+  furniture: FurnitureDef,
+  context: ResolveContext,
+): { name: string; path: string; extra: readonly { item: string; count: number }[] }[] => {
+  const routes: { name: string; path: string; extra: readonly { item: string; count: number }[] }[] = [];
+  if (furniture.takeApart?.yield) {
+    routes.push({
+      name: 'takeApart',
+      path: '.takeApart.yield',
+      extra: maxRecoveryOutputs(registry, furniture.takeApart.yield, context.toolLevels),
+    });
+  }
+  if (furniture.ruin?.debris) {
+    routes.push({ name: 'ruin.debris', path: '.ruin.debris', extra: furniture.ruin.debris });
+  }
+  return routes.length > 0 ? routes : [{ name: 'takeApart.parts', path: '.takeApart.parts', extra: [] }];
+};
+
+const appendHousingRouteResetOps = (input: HousingResetInput): boolean => {
   const { graph, registry, furniture, summary, context } = input;
   const sourceStock = `@entity:${furniture.id}`;
   const failMin = `@hfmin:${furniture.id}`;
   const failCap = `@hfcap:${furniture.id}`;
-  const takeApart = furniture.takeApart?.yield
-    ? maxRecoveryOutputs(registry, furniture.takeApart.yield, context.toolLevels)
-    : undefined;
-  const debris = furniture.ruin?.debris;
-  const routes: { name: string; path: string; extra: readonly { item: string; count: number }[] }[] = [];
-  if (takeApart) {
-    routes.push({ name: 'takeApart', path: '.takeApart.yield', extra: takeApart });
-  }
-  if (debris) {
-    routes.push({ name: 'ruin.debris', path: '.ruin.debris', extra: debris });
-  }
-  if (routes.length === 0) {
-    routes.push({ name: 'takeApart.parts', path: '.takeApart.parts', extra: [] });
-  }
-  for (const route of routes) {
-    const fixedOutputsMap = expandedOutputs(registry, [...summary.fixed, ...route.extra]);
+  const shards = windowShardYields(furniture);
+  for (const route of housingResetRoutes(registry, furniture, context)) {
+    const fixedOutputsMap = expandedOutputs(registry, [...summary.fixed, ...shards, ...route.extra]);
     const balance = new Map<string, bigint>([
       [sourceStock, -1n],
       [failMin, -1n],
@@ -1514,57 +1585,85 @@ const appendHousingResetOps = (input: {
     if (anyYieldResetsState(registry, fixedOutputsMap, context)) {
       addBigCount(balance, allocResetStock(graph), 1n);
     }
-    pushResetOp(
-      graph,
-      { balance, section: 'items', id: furniture.id, path: route.path },
-      { section: 'furniture', id: furniture.id, path: route.path, role: 'recovery', routeLabel: route.name },
-    );
+    if (
+      !pushResetOp(
+        graph,
+        { balance, section: 'items', id: furniture.id, path: route.path },
+        { section: 'furniture', id: furniture.id, path: route.path, role: 'recovery', routeLabel: route.name },
+      )
+    ) {
+      return false;
+    }
+  }
+  return true;
+};
+
+const appendHousingGroupResetOps = (input: HousingResetInput, index: number, partMeta: ResetOpMeta): boolean => {
+  const { graph, registry, furniture, summary, context } = input;
+  const group = summary.failureGroups[index]!;
+  const slotToken = `@hslot:${furniture.id}:${index}`;
+  if (group.initial !== undefined) {
+    const keepOutputs = expandedOutputs(registry, [{ item: group.initial, count: 1 }]);
+    const balance = new Map<string, bigint>([[slotToken, -1n]]);
+    addBigCounts(balance, keepOutputs);
+    if (anyYieldResetsState(registry, keepOutputs, context)) {
+      addBigCount(balance, allocResetStock(graph), 1n);
+    }
+    if (!pushResetOp(graph, { balance, section: 'items', id: furniture.id, path: '.takeApart.parts' }, partMeta)) {
+      return false;
+    }
+  }
+  const failBalance = new Map<string, bigint>([
+    [slotToken, -1n],
+    [`@hfmin:${furniture.id}`, 1n],
+    [`@hfcap:${furniture.id}`, -1n],
+  ]);
+  if (group.failed !== undefined) {
+    const failOutputs = expandedOutputs(registry, [{ item: group.failed, count: 1 }]);
+    addBigCounts(failBalance, failOutputs);
+    if (anyYieldResetsState(registry, failOutputs, context)) {
+      addBigCount(failBalance, allocResetStock(graph), 1n);
+    }
+  }
+  return pushResetOp(
+    graph,
+    { balance: failBalance, section: 'items', id: furniture.id, path: '.takeApart.parts' },
+    partMeta,
+  );
+};
+
+const appendHousingResetOps = (input: HousingResetInput): void => {
+  if (!appendHousingRouteResetOps(input)) {
+    return;
   }
   const partMeta: ResetOpMeta = {
     section: 'furniture',
-    id: furniture.id,
+    id: input.furniture.id,
     path: '.takeApart.parts',
     role: 'recovery',
     routeLabel: 'takeApart.parts',
   };
-  summary.failureGroups.forEach((group, index) => {
-    const slotToken = `@hslot:${furniture.id}:${index}`;
-    if (group.initial !== undefined) {
-      const keepOutputs = expandedOutputs(registry, [{ item: group.initial, count: 1 }]);
-      const balance = new Map<string, bigint>([[slotToken, -1n]]);
-      addBigCounts(balance, keepOutputs);
-      if (anyYieldResetsState(registry, keepOutputs, context)) {
-        addBigCount(balance, allocResetStock(graph), 1n);
-      }
-      pushResetOp(graph, { balance, section: 'items', id: furniture.id, path: '.takeApart.parts' }, partMeta);
+  for (let index = 0; index < input.summary.failureGroups.length; index += 1) {
+    if (!appendHousingGroupResetOps(input, index, partMeta)) {
+      return;
     }
-    const failBalance = new Map<string, bigint>([
-      [slotToken, -1n],
-      [failMin, 1n],
-      [failCap, -1n],
-    ]);
-    if (group.failed !== undefined) {
-      const failOutputs = expandedOutputs(registry, [{ item: group.failed, count: 1 }]);
-      addBigCounts(failBalance, failOutputs);
-      if (anyYieldResetsState(registry, failOutputs, context)) {
-        addBigCount(failBalance, allocResetStock(graph), 1n);
-      }
-    }
-    pushResetOp(
-      graph,
-      { balance: failBalance, section: 'items', id: furniture.id, path: '.takeApart.parts' },
-      partMeta,
-    );
-  });
+  }
 };
 
-const appendWorldResetOps = (
+const appendEntityResetOps = (
   graph: ResetGraph,
   registry: Registry,
   context: ResolveContext,
-  placedBlocks: ReadonlySet<string>,
+  entities: ReadonlySet<string>,
 ): void => {
-  for (const furniture of registry.furniture.values()) {
+  for (const id of entities) {
+    if (graph.limitExceeded) {
+      return;
+    }
+    const furniture = registry.furniture.get(id);
+    if (!furniture) {
+      continue;
+    }
     const blueprint = housingBlueprint(registry, furniture.id);
     const summary = blueprint ? cachedHousingSummary(blueprint, context) : undefined;
     if (summary && summary.failureGroups.length > 0) {
@@ -1572,25 +1671,62 @@ const appendWorldResetOps = (
       continue;
     }
     for (const route of furnitureRoutes(registry, furniture, context, summary)) {
-      pushRecoveryResetOp(graph, {
-        sourceStock: `@entity:${furniture.id}`,
-        route,
-        section: 'furniture',
-        id: furniture.id,
-      });
+      if (
+        !pushRecoveryResetOp(graph, {
+          sourceStock: `@entity:${furniture.id}`,
+          route,
+          section: 'furniture',
+          id: furniture.id,
+        })
+      ) {
+        return;
+      }
     }
   }
-  for (const boarding of registry.boardings.values()) {
+};
+
+const appendBoardingResetOps = (
+  graph: ResetGraph,
+  registry: Registry,
+  context: ResolveContext,
+  boardings: ReadonlySet<string>,
+): void => {
+  for (const id of boardings) {
+    if (graph.limitExceeded) {
+      return;
+    }
+    const boarding = registry.boardings.get(id);
+    if (!boarding) {
+      continue;
+    }
     for (const route of boardingRoutes(registry, boarding, context)) {
-      pushRecoveryResetOp(graph, {
-        sourceStock: `@boarding:${boarding.id}`,
-        route,
-        section: 'boardings',
-        id: boarding.id,
-      });
+      if (
+        !pushRecoveryResetOp(graph, {
+          sourceStock: `@boarding:${boarding.id}`,
+          route,
+          section: 'boardings',
+          id: boarding.id,
+        })
+      ) {
+        return;
+      }
     }
   }
-  appendBlockResetOps(graph, registry, context, placedBlocks);
+};
+
+const appendWorldResetOps = (
+  graph: ResetGraph,
+  registry: Registry,
+  context: ResolveContext,
+  worldTargets: CraftedWorldTargets,
+): void => {
+  appendEntityResetOps(graph, registry, context, worldTargets.entities);
+  if (!graph.limitExceeded) {
+    appendBoardingResetOps(graph, registry, context, worldTargets.boardings);
+  }
+  if (!graph.limitExceeded) {
+    appendBlockResetOps(graph, registry, context, worldTargets.blocks);
+  }
 };
 
 const appendAlternativeCraftResetOps = (
@@ -1616,7 +1752,11 @@ const appendAlternativeCraftResetOps = (
       if (isStateCarryingInput(registry, choice.item, args.context)) {
         addBigCount(choiceBalance, allocResetStock(graph), 1n);
       }
-      pushResetOp(graph, { balance: choiceBalance, section: 'recipes', id: args.recipeId, path: '.result' }, meta);
+      if (
+        !pushResetOp(graph, { balance: choiceBalance, section: 'recipes', id: args.recipeId, path: '.result' }, meta)
+      ) {
+        return;
+      }
     }
   }
   if (args.craftBalance.size > 0) {
@@ -1742,13 +1882,29 @@ const globalWearResetIssues = (
   registry: Registry,
   members: readonly FamilyMember[],
   context: ResolveContext,
-  placedBlocks: ReadonlySet<string>,
+  worldTargets: CraftedWorldTargets,
 ): ReversibleFamilyIssue[] => {
-  const graph: ResetGraph = { ops: [], objective: new Set(), meta: new Map(), nextGroup: 0 };
+  const graph: ResetGraph = { ops: [], objective: new Set(), meta: new Map(), nextGroup: 0, limitExceeded: false };
   appendItemResetOps(graph, registry, context);
-  appendWorldResetOps(graph, registry, context, placedBlocks);
+  if (!graph.limitExceeded) {
+    appendWorldResetOps(graph, registry, context, worldTargets);
+  }
   for (const member of members) {
+    if (graph.limitExceeded) {
+      break;
+    }
     appendCraftResetOps(graph, registry, member, context);
+  }
+  if (graph.limitExceeded) {
+    const origin = graph.limitOrigin ?? graph.meta.get(graph.ops[0]!);
+    return [
+      {
+        section: origin?.section ?? 'recipes',
+        id: origin?.id ?? 'recipes',
+        path: origin?.path ?? '.result',
+        message: 'cannot verify reversible wear/charge safety within solver limits',
+      },
+    ];
   }
   if (graph.objective.size === 0) {
     return [];
@@ -1844,7 +2000,7 @@ const checkHousingFailureOutcomes = (
       context.limitExceeded = true;
       break;
     }
-    issues.push(...evaluateHousingFailureGroup(registry, member, { ...args, group }, context));
+    appendAll(issues, evaluateHousingFailureGroup(registry, member, { ...args, group }, context));
   }
   return issues;
 };
@@ -1865,8 +2021,9 @@ const checkWorldMemberIntact = (
       const batchOutputs = new Map<string, bigint>();
       addBigCounts(batchOutputs, route.perUnit, scale);
       if (target.housing) {
-        issues.push(
-          ...checkHousingFailureOutcomes(
+        appendAll(
+          issues,
+          checkHousingFailureOutcomes(
             registry,
             member,
             { batchOutputs, familyAlts, reported: reportedAlt, scale, housing: target.housing },
@@ -1874,8 +2031,9 @@ const checkWorldMemberIntact = (
           ),
         );
       } else {
-        issues.push(
-          ...alternativeSubstitutionIssues(member, { batchOutputs, familyAlts, reported: reportedAlt }, context),
+        appendAll(
+          issues,
+          alternativeSubstitutionIssues(member, { batchOutputs, familyAlts, reported: reportedAlt }, context),
         );
       }
     }
@@ -1933,30 +2091,43 @@ const checkFamilyMember = (
   return [...issues, ...replenishableResetIssues(registry, member, reachable, context)];
 };
 
+const appendIntactRouteOp = (
+  id: string,
+  route: ReadonlyMap<string, bigint>,
+  state: { readonly ops: MaterialOperation[]; readonly visited: Set<string>; readonly queue: string[] },
+): boolean => {
+  const balance = new Map<string, bigint>([[id, -1n]]);
+  addBigCounts(balance, route);
+  if (balance.size > 0) {
+    if (state.ops.length >= MAX_RESET_GRAPH_OPERATIONS) {
+      return false;
+    }
+    state.ops.push({ balance, section: 'items', id, path: '.unpack' });
+  }
+  for (const [child, qty] of route) {
+    if (qty > 0n && !state.visited.has(child)) {
+      state.visited.add(child);
+      state.queue.push(child);
+    }
+  }
+  return true;
+};
+
 const collectReachableIntactOps = (
   seeds: Iterable<string>,
   intactRoutes: ReadonlyMap<string, readonly ReadonlyMap<string, bigint>[]>,
-): MaterialOperation[] => {
+): MaterialOperation[] | undefined => {
   const visited = new Set<string>(seeds);
-  const queue = [...visited];
-  const ops: MaterialOperation[] = [];
-  while (queue.length > 0) {
-    const id = queue.pop()!;
+  const state = { ops: [] as MaterialOperation[], visited, queue: [...visited] };
+  while (state.queue.length > 0) {
+    const id = state.queue.pop()!;
     for (const route of intactRoutes.get(id) ?? []) {
-      const balance = new Map<string, bigint>([[id, -1n]]);
-      addBigCounts(balance, route);
-      if (balance.size > 0) {
-        ops.push({ balance, section: 'items', id, path: '.unpack' });
-      }
-      for (const [child, qty] of route) {
-        if (qty > 0n && !visited.has(child)) {
-          visited.add(child);
-          queue.push(child);
-        }
+      if (!appendIntactRouteOp(id, route, state)) {
+        return undefined;
       }
     }
   }
-  return ops;
+  return state.ops;
 };
 
 /**
@@ -1976,6 +2147,9 @@ const destructiveDominatesIntact = (
     return 'dominates';
   }
   const intactOps = collectReachableIntactOps(destructive.keys(), intactRoutes);
+  if (!intactOps) {
+    return 'limit';
+  }
   if (intactOps.length === 0) {
     return 'safe';
   }
@@ -2052,7 +2226,7 @@ const checkItemExclusiveRoutes = (
 const checkExclusiveRoutes = (registry: Registry, context: ResolveContext): ReversibleFamilyIssue[] => {
   const issues: ReversibleFamilyIssue[] = [];
   for (const item of registry.items.values()) {
-    issues.push(...checkItemExclusiveRoutes(registry, item, context));
+    appendAll(issues, checkItemExclusiveRoutes(registry, item, context));
   }
   for (const furniture of registry.furniture.values()) {
     if (!(furniture.takeApart?.yield && furniture.ruin?.debris)) {
@@ -2083,19 +2257,25 @@ const collectFamilyMembers = (
 ): {
   families: Map<string, FamilyMember[]>;
   allMembers: FamilyMember[];
-  placedBlocks: Set<string>;
+  worldTargets: CraftedWorldTargets;
 } => {
   const families = new Map<string, FamilyMember[]>();
   const allMembers: FamilyMember[] = [];
-  const placedBlocks = new Set<string>();
+  const entities = new Set<string>();
+  const boardings = new Set<string>();
+  const blocks = new Set<string>();
   for (const recipe of registry.recipes.values()) {
     if (recipe.kind === 'repair') {
       continue;
     }
     const inputs = analyzeRecipeInputs(recipe);
     for (const target of resolveTargets(registry, recipe, context)) {
-      if ('block' in recipe.result) {
-        placedBlocks.add(target.targetId);
+      if ('entity' in recipe.result) {
+        entities.add(target.targetId);
+      } else if ('boarding' in recipe.result) {
+        boardings.add(target.targetId);
+      } else if ('block' in recipe.result) {
+        blocks.add(target.targetId);
       }
       const member: FamilyMember = { recipe, target, inputs };
       allMembers.push(member);
@@ -2104,7 +2284,7 @@ const collectFamilyMembers = (
       families.set(target.key, members);
     }
   }
-  return { families, allMembers, placedBlocks };
+  return { families, allMembers, worldTargets: { entities, boardings, blocks } };
 };
 
 const auditLimitSummaryIssue = (
@@ -2159,8 +2339,8 @@ export const reversibleFamilyIssues = (registry: Registry): ReversibleFamilyIssu
     issuesTruncated: false,
   };
   const issues: ReversibleFamilyIssue[] = [...checkExclusiveRoutes(registry, context)];
-  const { families, allMembers, placedBlocks } = collectFamilyMembers(registry, context);
-  issues.push(...globalWearResetIssues(registry, allMembers, context, placedBlocks));
+  const { families, allMembers, worldTargets } = collectFamilyMembers(registry, context);
+  appendAll(issues, globalWearResetIssues(registry, allMembers, context, worldTargets));
   for (const family of families.values()) {
     if (context.limitExceeded || context.issuesTruncated) {
       break;
@@ -2170,7 +2350,7 @@ export const reversibleFamilyIssues = (registry: Registry): ReversibleFamilyIssu
       if (context.limitExceeded || context.issuesTruncated) {
         break;
       }
-      issues.push(...checkFamilyMember(registry, member, familyAlts, context));
+      appendAll(issues, checkFamilyMember(registry, member, familyAlts, context));
       if (context.limitExceeded && !context.limitOrigin) {
         context.limitOrigin = { section: 'recipes', id: member.recipe.id, path: '.components' };
       }

@@ -464,7 +464,15 @@ export const GunModelSchema = pipe(
     rounds: optional(array(MagazineRoundSchema)),
     /** Replaceable model parts and the gun-side mount frames for later fitting. */
     attachments: optional(array(FittedAttachmentSchema)),
-    attachmentSlots: optional(array(AttachmentSlotSchema)),
+    attachmentSlots: optional(
+      pipe(
+        array(AttachmentSlotSchema),
+        check(
+          (slots) => new Set(slots.map(({ id }) => id)).size === slots.length,
+          'attachment slot ids must be unique',
+        ),
+      ),
+    ),
     /** Complete per-slot allowlist certified by the gun authoring tool; absence denies dynamic fitting. */
     compatibility: optional(
       record(pipe(string(), nonEmpty('must not be empty')), array(pipe(string(), nonEmpty('must not be empty')))),

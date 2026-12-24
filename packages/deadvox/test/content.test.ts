@@ -12,6 +12,7 @@ import {
 import { BindingRegistry } from '@skelly/engine/input';
 import { resolveSpawnTime } from '@skelly/engine/internal/core/clock.ts';
 import { validateContent } from '@skelly/engine/internal/core/content.ts';
+import { housingContentIssues } from '@skelly/engine/internal/core/housing.ts';
 import {
   addFactoryCreatedItems,
   addFactoryFittedChildren,
@@ -7845,6 +7846,13 @@ describe('reversible family authoring checks', () => {
     const baseAttachModel = baseRegistry.models.get(templateAttachItem.model!)!;
     const { parts: _gunParts, ...baseGunAtomModel } = baseGunModel;
     const { parts: _attachParts, ...baseAttachAtomModel } = baseAttachModel;
+    const fixtureAttachment = {
+      id: 'fixture_float_attach',
+      kind: templateSlot.mount === 'muzzle' ? ('muzzle-device' as const) : ('iron-sight' as const),
+      mount: templateSlot.mount,
+      mountFrame: templateAttachment.mountFrame,
+      properties: templateSlot.mount === 'muzzle' ? {} : { railSpanNotches: { minOffset: 0, maxOffset: 0 } },
+    };
 
     const liquidGrams = (200 * 1) / 1000;
     const expectedMassGrams = 0.1 + liquidGrams + 0.3;
@@ -7863,10 +7871,7 @@ describe('reversible family authoring checks', () => {
               {
                 ...baseAttachAtomModel,
                 id: 'fixture_float_attach_model',
-                gun: {
-                  ...baseAttachModel.gun!,
-                  attachment: { ...baseAttachModel.gun!.attachment!, id: 'fixture_float_attach' },
-                },
+                gun: { attachment: fixtureAttachment },
               },
               {
                 ...baseGunAtomModel,
@@ -7874,7 +7879,7 @@ describe('reversible family authoring checks', () => {
                 gun: {
                   ...baseGunModel.gun!,
                   attachmentSlots: [templateSlot],
-                  attachments: [{ ...templateAttachment, id: 'fixture_float_attach', mountedAt: templateSlot.id }],
+                  attachments: [{ ...fixtureAttachment, node: templateAttachment.node, mountedAt: templateSlot.id }],
                   compatibilityPairs: undefined,
                   ...(baseGunModel.gun!.compatibility === undefined
                     ? {}
@@ -8307,5 +8312,458 @@ describe('reversible family authoring checks', () => {
         message: expect.stringContaining('lossless wear or charge reset'),
       }),
     );
+  });
+
+  it('rejects duplicate firearm attachment slot ids with conflicting mounts', () => {
+    const firearmDonor = [...baseRegistry.items.values()].find((item) => {
+      const attachments = item.model ? baseRegistry.models.get(item.model)?.gun?.attachments : undefined;
+      return (attachments?.length ?? 0) >= 1;
+    });
+    expect(firearmDonor).toBeDefined();
+    const baseGunModel = baseRegistry.models.get(firearmDonor!.model!)!;
+    const templateAttachment = baseGunModel.gun!.attachments![0]!;
+    const templateSlot = baseGunModel.gun!.attachmentSlots!.find((slot) => slot.id === templateAttachment.mountedAt)!;
+    const conflictingSlot =
+      templateSlot.mount === 'muzzle'
+        ? { ...templateSlot, mount: 'rail-top' as const, railId: 'fixture_conflict_rail', notchIndex: 0 }
+        : { ...templateSlot, mount: 'muzzle' as const, railId: undefined, notchIndex: undefined };
+    const fixtureAttachment = {
+      id: 'fixture_dup_slot_attach',
+      kind: templateSlot.mount === 'muzzle' ? ('muzzle-device' as const) : ('iron-sight' as const),
+      mount: templateSlot.mount,
+      mountFrame: templateAttachment.mountFrame,
+      properties: templateSlot.mount === 'muzzle' ? {} : { railSpanNotches: { minOffset: 0, maxOffset: 0 } },
+    };
+    const templateAttachItem = [...baseRegistry.items.values()].find(
+      (item) =>
+        item.model !== undefined && baseRegistry.models.get(item.model)?.gun?.attachment?.id === templateAttachment.id,
+    )!;
+    const { parts: _attachParts, ...baseAttachAtomModel } = baseRegistry.models.get(templateAttachItem.model!)!;
+    const duplicateFixture = {
+      source: 'fixture-duplicate-attachment-slot.json',
+      data: {
+        models: [
+          {
+            ...baseAttachAtomModel,
+            id: 'fixture_dup_slot_attach_model',
+            gun: { attachment: fixtureAttachment },
+          },
+          {
+            ...baseGunModel,
+            id: 'fixture_dup_slot_gun_model',
+            gun: {
+              ...baseGunModel.gun!,
+              attachmentSlots: [conflictingSlot, templateSlot],
+              attachments: [{ ...fixtureAttachment, node: templateAttachment.node, mountedAt: templateSlot.id }],
+              compatibilityPairs: undefined,
+              ...(baseGunModel.gun!.compatibility === undefined
+                ? {}
+                : { compatibility: { [templateSlot.id]: ['fixture_dup_slot_attach'] } }),
+            },
+          },
+        ],
+        items: [
+          {
+            id: 'fixture_dup_slot_attach_item',
+            name: 'Fixture dup slot attach',
+            category: 'misc',
+            weight: 20,
+            size: [1, 1],
+            model: 'fixture_dup_slot_attach_model',
+            workInProgress: false,
+          },
+          {
+            id: 'fixture_dup_slot_gun',
+            name: 'Fixture dup slot gun',
+            category: 'weapon',
+            weight: firearmDonor!.weight,
+            size: firearmDonor!.size,
+            firearm: firearmDonor!.firearm,
+            model: 'fixture_dup_slot_gun_model',
+            workInProgress: false,
+          },
+        ],
+      },
+    };
+    const built = buildRegistry([...base, duplicateFixture]);
+    expect(built.issues).toContainEqual(
+      expect.objectContaining({
+        source: 'fixture-duplicate-attachment-slot.json',
+        path: 'models[1].gun.attachmentSlots',
+        message: expect.stringContaining('attachment slot ids must be unique'),
+      }),
+    );
+
+    // Without the duplicate-slot schema guard, ItemFactory creates an item that slotsReason rejects on restore.
+    const unvalidated = cloneBaseRegistry();
+    const attachModel = {
+      ...baseAttachAtomModel,
+      id: 'fixture_dup_slot_attach_model',
+      gun: { attachment: fixtureAttachment },
+    };
+    unvalidated.models.set(attachModel.id, attachModel);
+    unvalidated.models.set('fixture_dup_slot_gun_model', {
+      ...baseGunModel,
+      id: 'fixture_dup_slot_gun_model',
+      gun: {
+        ...baseGunModel.gun!,
+        attachmentSlots: [conflictingSlot, templateSlot],
+        attachments: [{ ...fixtureAttachment, node: templateAttachment.node, mountedAt: templateSlot.id }],
+        compatibilityPairs: undefined,
+        ...(baseGunModel.gun!.compatibility === undefined
+          ? {}
+          : { compatibility: { [templateSlot.id]: ['fixture_dup_slot_attach'] } }),
+      },
+    });
+    unvalidated.items.set('fixture_dup_slot_attach_item', {
+      id: 'fixture_dup_slot_attach_item',
+      name: 'Fixture dup slot attach',
+      category: 'misc',
+      weight: 20,
+      size: [1, 1],
+      model: 'fixture_dup_slot_attach_model',
+      workInProgress: false,
+    });
+    unvalidated.items.set('fixture_dup_slot_gun', {
+      id: 'fixture_dup_slot_gun',
+      name: 'Fixture dup slot gun',
+      category: 'weapon',
+      weight: firearmDonor!.weight,
+      size: firearmDonor!.size,
+      firearm: firearmDonor!.firearm,
+      model: 'fixture_dup_slot_gun_model',
+      workInProgress: false,
+    });
+    const created = new ItemFactory().create(unvalidated, 'fixture_dup_slot_gun');
+    expect(slotsReason(unvalidated, 'fixture_dup_slot_gun', created.slots)).toContain(
+      `Uncertified attachment in slot "${templateSlot.id}"`,
+    );
+  });
+
+  it('accounts for intact window pane shards and frame recovery in conservation and reversible family audits, while ignoring initially missing panes', () => {
+    const sound = baseRegistry.sounds.values().next().value!;
+    const makeWindowData = (opts: {
+      initialPane: 'intact' | 'missing';
+      shardCount: number;
+      withFrameTakeApart: boolean;
+    }) => ({
+      sounds: [sound],
+      items: [
+        {
+          id: 'fixture_window_shard',
+          name: 'Fixture window shard',
+          category: 'material',
+          weight: 50,
+          size: [1, 1],
+          stack: 10,
+          groundHazard: 'sharp',
+        },
+      ],
+      furniture: [
+        {
+          id: 'fixture_craftable_window',
+          name: 'Fixture craftable window',
+          size: [2, 2, 1],
+          color: '#778899',
+          massKg: 15,
+          material: FIXTURE_MATERIAL,
+          breach: fixtureBreach(),
+          window: {
+            inside: 'front',
+            hinge: 'low',
+            thicknessBlocks: 0.2,
+            frameWidthBlocks: 0.1,
+            sashWidthBlocks: 0.1,
+            passageLeewayMetres: 0.1,
+            openTurnRadians: 1.5,
+            handlingSimSeconds: 1,
+            initialPane: opts.initialPane,
+            initialLatched: false,
+            minimumForce: 1,
+            breakForce: 5,
+            forceTaken: 2,
+            shards: { item: 'fixture_window_shard', count: opts.shardCount },
+            impactSound: sound.id,
+            shatterSound: sound.id,
+            glass: { color: '#aaccff', opacity: 0.4, thicknessBlocks: 0.05 },
+            hardwareColor: '#555555',
+            hardwareSizeBlocks: 0.05,
+            remnantHeightBlocks: 0.1,
+          },
+          ...(opts.withFrameTakeApart
+            ? {
+                takeApart: {
+                  yield: {
+                    timeGameMinutes: 3,
+                    skill: 'crafting',
+                    yields: [{ item: 'part_a', count: 1, fractions: [0.5, 1] as [number, number], rounding: 'floor' }],
+                  },
+                },
+              }
+            : {}),
+        },
+      ],
+      recipes: [
+        {
+          id: 'fixture_build_window',
+          category: 'materials',
+          tags: [],
+          searchTerms: [],
+          placementReviewOrder: 'spot-first',
+          result: { entity: 'fixture_craftable_window', count: 1 },
+          timeGameMinutes: 5,
+          skills: { crafting: 0 },
+          qualities: {},
+          components: [
+            [{ item: 'fixture_window_shard', count: 1 }],
+            ...(opts.withFrameTakeApart ? [[{ item: 'part_a', count: 1 }]] : []),
+          ],
+        },
+      ],
+    });
+
+    const intactGain = check(makeWindowData({ initialPane: 'intact', shardCount: 2, withFrameTakeApart: false }));
+    expect(intactGain.buildIssues).toContainEqual(
+      expect.objectContaining({
+        message: expect.stringContaining('craft-and-take-apart cycle returns more material than it consumes'),
+      }),
+    );
+
+    const intactResetWithFrame = check(
+      makeWindowData({ initialPane: 'intact', shardCount: 1, withFrameTakeApart: true }),
+    );
+    expect(intactResetWithFrame.buildIssues).toEqual([]);
+    expect(intactResetWithFrame.authoring).toContainEqual(
+      expect.objectContaining({
+        path: 'recipes[0].result',
+        message: expect.stringContaining('lossless wear or charge reset'),
+      }),
+    );
+
+    const missingPane = check(makeWindowData({ initialPane: 'missing', shardCount: 2, withFrameTakeApart: false }));
+    expect(missingPane.buildIssues).toEqual([]);
+    expect(missingPane.authoring).toEqual([]);
+  });
+
+  it('returns an attributed validation issue instead of overflowing the stack on oversized housing material graphs', () => {
+    const side = 256;
+    const pairItems = Array.from({ length: side }, (_, i) => ({
+      id: `fixture_big_bp_item_${i}`,
+      name: `Big BP item ${i}`,
+      category: 'material',
+      weight: 10,
+      size: [1, 1],
+    }));
+    const slots: {
+      id: string;
+      name: string;
+      accepts: string[];
+      initial: { item: string; condition: [number, number] };
+      failed: { item: string; condition: [number, number] };
+      service: { timeGameMinutes: number };
+    }[] = [];
+    const among: string[] = [];
+    for (let i = 0; i < side; i += 1) {
+      for (let j = 0; j < side; j += 1) {
+        const id = `s_${i}_${j}`;
+        among.push(id);
+        slots.push({
+          id,
+          name: id,
+          accepts: i === j ? [`fixture_big_bp_item_${i}`] : [`fixture_big_bp_item_${i}`, `fixture_big_bp_item_${j}`],
+          initial: { item: `fixture_big_bp_item_${i}`, condition: [0.8, 1] as [number, number] },
+          failed: { item: `fixture_big_bp_item_${j}`, condition: [0.1, 0.2] as [number, number] },
+          service: { timeGameMinutes: 1 },
+        });
+      }
+    }
+    const oversized = buildRegistry([
+      baseSupport,
+      {
+        source: 'fixture-oversized-housing-graph.json',
+        data: {
+          items: pairItems,
+          partBlueprints: [{ id: 'fixture_65536_bp', failure: { among }, slots }],
+          furniture: [
+            {
+              id: 'fixture_65536_housing',
+              name: 'Fixture 65536 housing',
+              size: [1, 1, 1],
+              color: '#808080',
+              massKg: 5,
+              breach: fixtureBreach(),
+              material: FIXTURE_MATERIAL,
+              takeApart: { parts: 'fixture_65536_bp' },
+            },
+          ],
+          recipes: [
+            {
+              id: 'fixture_build_65536_housing',
+              category: 'materials',
+              tags: [],
+              searchTerms: [],
+              placementReviewOrder: 'spot-first',
+              result: { entity: 'fixture_65536_housing', count: 1 },
+              timeGameMinutes: 5,
+              skills: { crafting: 0 },
+              qualities: {},
+              components: [[{ item: 'fixture_big_bp_item_0', count: 1 }]],
+            },
+          ],
+        },
+      },
+    ]);
+    expect(oversized.issues).toContainEqual(
+      expect.objectContaining({
+        source: 'fixture-oversized-housing-graph.json',
+        path: 'recipes[0].result',
+        message: expect.stringContaining('material-cycle analysis exceeded its work limit'),
+      }),
+    );
+  });
+
+  it('skips uncraftable furniture in wear-reset graph construction and bounds oversized craftable reset graphs', () => {
+    const groupCount = 1000;
+    const partItems = Array.from({ length: groupCount }, (_, i) => ({
+      id: `fixture_reset_part_${i}`,
+      name: `Reset part ${i}`,
+      category: 'material' as const,
+      weight: 10,
+      size: [1, 1] as [number, number],
+      workInProgress: false,
+    }));
+    const slots = Array.from({ length: groupCount }, (_, i) => ({
+      id: `slot_${i}`,
+      name: `Slot ${i}`,
+      accepts: [`fixture_reset_part_${i}`],
+      initial: { item: `fixture_reset_part_${i}`, condition: [0.8, 1] as [number, number] },
+      failed: { item: `fixture_reset_part_${i}`, condition: [0.1, 0.2] as [number, number] },
+      service: { timeGameMinutes: 1 },
+    }));
+    const blueprint = {
+      id: 'fixture_shared_1000_bp',
+      failure: { among: slots.map(({ id }) => id) },
+      slots,
+    };
+    const makeFurniture = (count: number) =>
+      Array.from({ length: count }, (_, i) => ({
+        id: `fixture_shared_housing_${i}`,
+        name: `Shared housing ${i}`,
+        size: [1, 1, 1],
+        color: '#808080',
+        massKg: 5,
+        breach: fixtureBreach(),
+        material: FIXTURE_MATERIAL,
+        takeApart: { parts: 'fixture_shared_1000_bp' },
+      }));
+
+    // 1,000 uncraftable furniture definitions sharing a 1,000-group blueprint must not expand in the reset graph.
+    const uncraftable = check({
+      items: partItems,
+      partBlueprints: [blueprint],
+      furniture: makeFurniture(1000),
+    });
+    expect(uncraftable.buildIssues).toEqual([]);
+    expect(uncraftable.authoring).toEqual([]);
+
+    // 40 craftable furniture definitions sharing the same 1,000-group blueprint (> 65,536 reset ops) must bound cleanly.
+    const craftableFurniture = makeFurniture(40);
+    const craftable = check({
+      items: partItems,
+      partBlueprints: [blueprint],
+      furniture: craftableFurniture,
+      recipes: craftableFurniture.map(({ id }, i) => ({
+        id: `fixture_build_shared_${i}`,
+        category: 'materials',
+        tags: [],
+        searchTerms: [],
+        placementReviewOrder: 'spot-first',
+        result: { entity: id, count: 1 },
+        timeGameMinutes: 5,
+        skills: { crafting: 0 },
+        qualities: {},
+        components: [[{ item: 'fastener', count: 1 }]],
+      })),
+    });
+    expect(craftable.buildIssues).toContainEqual(
+      expect.objectContaining({
+        message: expect.stringContaining('material-cycle analysis exceeded its work limit'),
+      }),
+    );
+    // Directly exercise reversibleFamilyIssues on an unpruned registry with 40 craftable 1,000-group housings.
+    const validCategory = [...baseRegistry.recipeCategories.keys()][0]!;
+    const validMaterial = [...baseRegistry.furnitureMaterials.keys()][0]!;
+    const validItem = [...baseRegistry.items.keys()][0]!;
+    const unvalidated = overlayContent(cloneBaseRegistry(), [
+      {
+        source: 'fixture-bounded-reset-graph.json',
+        data: {
+          items: partItems,
+          partBlueprints: [blueprint],
+          furniture: craftableFurniture.map((furn) => ({ ...furn, material: validMaterial })),
+          recipes: craftableFurniture.map(({ id }, i) => ({
+            id: `fixture_build_shared_${i}`,
+            category: validCategory,
+            tags: [],
+            searchTerms: [],
+            placementReviewOrder: 'spot-first',
+            result: { entity: id, count: 1 },
+            timeGameMinutes: 5,
+            skills: { crafting: 0 },
+            qualities: {},
+            components: [[{ item: validItem, count: 1 }]],
+          })),
+        },
+      },
+    ]);
+    expect(reversibleFamilyIssues(unvalidated)).toContainEqual(
+      expect.objectContaining({
+        message: expect.stringContaining('cannot verify reversible wear/charge safety within solver limits'),
+      }),
+    );
+  });
+
+  it('validates housing requirements without quadratic scans when a slot accepts many parts', () => {
+    const count = 10_000;
+    const accepted = Array.from({ length: count }, (_, i) => `fixture_acc_part_${i}`);
+    const producer = [...baseRegistry.powerDevices.values()].find((d) => d.kind === 'generator')!;
+    const reg = cloneBaseRegistry();
+    for (const id of accepted) {
+      reg.items.set(id, {
+        id,
+        name: id,
+        category: 'material',
+        weight: 10,
+        size: [1, 1],
+        workInProgress: false,
+      });
+    }
+    reg.partBlueprints.set('fixture_wide_accept_bp', {
+      id: 'fixture_wide_accept_bp',
+      slots: [
+        {
+          id: 'wide_slot',
+          name: 'Wide slot',
+          accepts: accepted,
+          initial: { item: accepted[0]!, condition: [0.8, 1] },
+          service: { timeGameMinutes: gameMinutes(1), qualities: {}, skills: {} },
+        },
+      ],
+    });
+    const baseFurn = [...baseRegistry.furniture.values()][0]!;
+    reg.furniture.set('fixture_wide_accept_gen', {
+      ...baseFurn,
+      id: 'fixture_wide_accept_gen',
+      takeApart: { parts: 'fixture_wide_accept_bp' },
+      power: {
+        device: producer.id,
+        fuelLitres: 0,
+        enabled: false,
+        requires: [{ slot: 'wide_slot', parts: accepted, minimum: 0.5 }],
+      },
+    });
+    expect(
+      housingContentIssues(reg).filter(({ id }) => id === 'fixture_wide_accept_bp' || id === 'fixture_wide_accept_gen'),
+    ).toEqual([]);
   });
 });
