@@ -12,7 +12,7 @@ import { composedFixture, fixtureStart } from './fixtures/scenario.ts';
 import { content } from './fixtures/startupContent.ts';
 
 const STYLED = 'fixture_styled';
-const STYLE = 'fixture_style';
+const STYLE = 'fixture_paint';
 
 /** A city with one of everything the planner places: a lot with an event, ring, wall dressings and street props. */
 const fullCity = () => {
@@ -231,7 +231,7 @@ describe('what placed a city building', () => {
     const styled = mapBuildings(model).filter(({ template }) => template === STYLED);
 
     expect([...new Set(styled.map(({ origin }) => origin?.role))].sort()).toEqual(['fill', 'lot', 'ring']);
-    expect(styled.filter(({ kind }) => !kind.includes(STYLE))).toEqual([]);
+    expect(styled.filter(({ kind }) => !kind.split(' · ').includes(STYLE))).toEqual([]);
   });
 
   it('labels each footprint and names its style from the record, not from the building', () => {
@@ -294,7 +294,8 @@ describe('what placed a city building', () => {
     const held = stock!.totals.stocked[0]!.type;
     const need = parseNeed(`prop;any;${held}`) as Need;
 
-    const found = checkNeed({ ...model, content: { ...content, registry } }, destinations(model), need);
+    const searched = { ...model, content: { ...content, registry }, start: undefined };
+    const found = checkNeed(searched, destinations(model), need);
 
     expect(found.kind === 'checked' && found.hits.map(({ destination }) => destination.index)).toContain(prop.index);
     expect(destinationAt(destinations(model), ...middle(prop.rect))?.index).toBe(prop.index);

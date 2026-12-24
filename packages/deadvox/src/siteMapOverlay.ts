@@ -292,7 +292,7 @@ export const LAYER_LEGEND: Record<MapLayer, { label: string; swatches: LegendEnt
   },
   roaming: {
     label: 'Roaming groups',
-    swatches: [{ colour: ROAMING_COLOUR, label: 'start, with fewest–most members' }],
+    swatches: [{ colour: ROAMING_COLOUR, label: 'start, with its member count or fewest–most' }],
   },
   occupants: {
     label: 'Occupants',
@@ -393,7 +393,12 @@ export const drawRoaming = (ctx: CanvasRenderingContext2D, model: SiteMapModel, 
       members === undefined
         ? 'settlement horde size'
         : `${typeof members === 'number' ? members : `${members[0]}–${members[1]}`} members`;
-    smallLabel(ctx, `${id} · ${size}`, [px + 12, py + 6], ROAMING_COLOUR);
+    const text = `${id} · ${size}`;
+    ctx.font = labelFont;
+    const { width } = ctx.measureText(text);
+    // A label that would run off the map goes left of its dot, or the member count at its end is lost.
+    const x = px + 12 + width > ctx.canvas.clientWidth ? px - 12 - width : px + 12;
+    smallLabel(ctx, text, [x, py + 6], ROAMING_COLOUR);
   }
 };
 

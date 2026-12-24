@@ -238,18 +238,21 @@ const cityLayout = (city: CitySite, shown: readonly number[]): SiteMapLayout => 
 };
 
 /** The city's accessors, addressed by the index of a drawn building. */
-const cityInspection = (city: CitySite, shown: readonly number[]): SiteMapInspection => ({
-  loot: (index) => ({
-    context: placementLootContext(city.placements[shown[index]!]!),
-    points: city.buildingLoot(shown[index]!),
-  }),
-  // A marker under an undrawn placement gets -1: still a marker spawn, on no drawn building's card.
-  actorSpawns: city.actorSpawns.map(({ spawn, building }) => ({
-    spawn,
-    building: building === undefined ? undefined : shown.indexOf(building),
-  })),
-  eventRules: [],
-});
+const cityInspection = (city: CitySite, shown: readonly number[]): SiteMapInspection => {
+  const drawnAt = new Map(shown.map((placement, index) => [placement, index]));
+  return {
+    loot: (index) => ({
+      context: placementLootContext(city.placements[shown[index]!]!),
+      points: city.buildingLoot(shown[index]!),
+    }),
+    // A marker under an undrawn placement gets -1: still a marker spawn, on no drawn building's card.
+    actorSpawns: city.actorSpawns.map(({ spawn, building }) => ({
+      spawn,
+      building: building === undefined ? undefined : (drawnAt.get(building) ?? -1),
+    })),
+    eventRules: [],
+  };
+};
 
 /**
  * What the map draws of the built site. Each kind of site that has something to draw is read here alone, so another
