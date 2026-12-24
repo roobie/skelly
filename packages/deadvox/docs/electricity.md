@@ -4,6 +4,7 @@ read_if:
   - you're integrating appliances with power catch-up or changing electrical content
   - you're checking the reasons for electricity priorities, storage losses or restart behaviour
   - you're changing a powered workshop machine, when it draws or how its job pauses
+  - you're changing a powered cold store, when it cools or what it yields power to
   - you're designing better solar panels and panel damage
   - you're wiring authored building devices into session power or changing player power controls
   - you're changing how a moved or built powered piece joins a grid, power cable or remote switching
@@ -67,6 +68,22 @@ the player's choice. See `packages/engine/src/core/longAction.ts`, `LongActions`
 `packages/engine/src/core/sitePower.ts`, `SitePower`.
 
 The grinding wheel stays unpowered: it sharpens without power, and making it a machine would take that away.
+
+## Cold stores
+
+A fridge keeps food only while its device is served: food there ages at a fraction of the usual rate, and at the usual
+rate from the instant service stops, with no warm-up. The grid gives all or nothing, and a delay would be state to save
+for a difference nobody sees. It draws whether full or empty and yields to every defence, but not to a workshop
+machine: a stopped job keeps its progress, while food never gets its freshness back.
+
+The network tells `packages/engine/src/core/coldStorage.ts`, `ColdStorage`, when service changes and how long each
+stretch of it lasts, and the contents are settled at both, so no history of rates is kept or saved. A piece whose column
+has not arrived cools nothing. What furniture may be a cold store is content: its `coldFoodRate` needs storage and a
+consumer. The opened piece's status carries the rate in a detail, read from that content; see
+`packages/presentation/src/ui/powerControlPanel.ts`, `powerControlPanel`. See `food.md`, "Environments".
+
+The fridge is built at home from parts, as the furnace is, and its take-apart gives back no more than went into it; see
+`packages/deadvox/mods/skelly.deadvox.work-sites/machines.jsonnet`, `build_fridge`.
 
 ## Refuelling
 

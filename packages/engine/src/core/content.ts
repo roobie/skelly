@@ -22,6 +22,7 @@ import { checkDamageKinds } from './damageContent.ts';
 import { checkDropSounds } from './dropSounds.ts';
 import { hordeMemberIssues } from './eventRules.ts';
 import { isBoltAction } from './firearmAction.ts';
+import { foodRateParts } from './food.ts';
 import { BLOCK_FOOTSTEP_FAMILY, footstepEventForBlock } from './footsteps.ts';
 import { liftableFurniture } from './furnitureMove.ts';
 import { FUSED_MASS_FIGURE_SEED, fusedMassCollisionEnvelope } from './fusedMassFigure.ts';
@@ -1843,8 +1844,25 @@ const checkFurnitureMachine = (registry: Registry, furniture: FurnitureDef, repo
   }
 };
 
+/** A cold store holds food, and a served device is what keeps it cold. */
+const checkFurnitureColdStore = (registry: Registry, furniture: FurnitureDef, report: Report) => {
+  if (furniture.coldFoodRate === undefined) {
+    return;
+  }
+  if (!furniture.container) {
+    report('furniture', furniture.id, '.coldFoodRate', 'a cold store needs a container');
+  }
+  if (registry.powerDevices.get(furniture.power?.device ?? '')?.kind !== 'consumer') {
+    report('furniture', furniture.id, '.coldFoodRate', 'a cold store draws on a consumer');
+  }
+  if (foodRateParts(furniture.coldFoodRate) === 0) {
+    report('furniture', furniture.id, '.coldFoodRate', 'the rate is below the smallest food rate');
+  }
+};
+
 const checkFurniturePower = (registry: Registry, furniture: FurnitureDef, report: Report) => {
   checkFurnitureMachine(registry, furniture, report);
+  checkFurnitureColdStore(registry, furniture, report);
   checkFurnitureCharger(registry, furniture, report);
   for (const { path, message } of powerInstrumentIssues(registry, furniture)) {
     report('furniture', furniture.id, path, message);

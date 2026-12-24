@@ -735,7 +735,7 @@ at rate changes so refrigeration or a blackout cannot rewrite earlier time.
   fixture with a mid-run rate change and wire split. Compare partitioned ticking,
   one catch-up and save/resume through depletion. Include the chosen deficit policy.
   `packages/engine/src/core/needs.ts`, `stepNeeds`, demonstrates boundary splitting;
-  `packages/engine/src/core/food.ts`, `spoilage`, does not establish refrigeration history. Failure
+  `packages/engine/src/core/coldStorage.ts`, `ColdStorage`, owns refrigeration history. Failure
   blocks appliance integration, not a relaxation of the deterministic contract.
 - **Fire cost and light invalidation:** the cost spike admits the per-cell owner:
   repeated fire-off/on pairs isolate a small incremental fire cost in the Chromium

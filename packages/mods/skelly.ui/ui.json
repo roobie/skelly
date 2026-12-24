@@ -648,6 +648,9 @@
           "stop": "Stop",
           "stopHint": "{key}: stop {name}"
         },
+        "coldStore": {
+          "detail": "Food inside ages at {percent}% of the usual speed while this has power."
+        },
         "consumerSupply": {
           "idle": "Idle",
           "noSupply": "No power",
