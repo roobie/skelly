@@ -4,7 +4,10 @@ import type { InputReplayPlayer } from './inputReplayPlayer.ts';
 import { applyReplayLook } from './inputReplayPlayer.ts';
 
 export interface InputReplayDriverPorts {
-  readonly player: Pick<InputReplayPlayer, 'finished' | 'inputs' | 'peek' | 'takePreparedColumnChanges'>;
+  readonly player: Pick<
+    InputReplayPlayer,
+    'dispatchEndActions' | 'finished' | 'inputs' | 'peek' | 'takePreparedColumnChanges'
+  >;
   readonly terrain: {
     publishReplayColumn: (cx: number, cz: number) => boolean;
     unloadForReplay: (cx: number, cz: number) => void;
@@ -128,6 +131,7 @@ export class InputReplayDriver {
       if (remainder > 0) {
         frameReplay(remainder / simulation.compression.c);
       }
+      player.dispatchEndActions();
     }
   }
 
