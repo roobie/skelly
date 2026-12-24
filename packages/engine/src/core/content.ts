@@ -1567,22 +1567,22 @@ const findDefaultFittedLoop = (registry: Registry, start: string): { path: strin
   return undefined;
 };
 
-/** Every item on or leading into a default-fitted slot cycle, so factory calls never recurse infinitely. */
-const itemsReachingDefaultFittedLoop = (registry: Registry): Set<string> => {
+/** Every item on or leading into a default-fitted slot cycle or missing fitted item, so factory calls never recurse or throw. */
+const itemsUnsafeForDefaultFittedFactory = (registry: Registry): Set<string> => {
   const state = new Map<string, 1 | 2 | 3>();
-  const reaches = new Set<string>();
-  const childrenLoop = (id: string): boolean => {
+  const unsafe = new Set<string>();
+  const childrenUnsafe = (id: string): boolean => {
     const def = registry.items.get(id);
     if (!def) {
-      return false;
+      return true;
     }
-    let loops = false;
+    let bad = false;
     for (const { item: child } of defaultFittedEntries(registry, def)) {
       if (visit(child)) {
-        loops = true;
+        bad = true;
       }
     }
-    return loops;
+    return bad;
   };
   const visit = (id: string): boolean => {
     const current = state.get(id);
@@ -1590,28 +1590,28 @@ const itemsReachingDefaultFittedLoop = (registry: Registry): Set<string> => {
       return current !== 2;
     }
     state.set(id, 1);
-    const loops = childrenLoop(id);
-    state.set(id, loops ? 3 : 2);
-    if (loops) {
-      reaches.add(id);
+    const bad = childrenUnsafe(id);
+    state.set(id, bad ? 3 : 2);
+    if (bad) {
+      unsafe.add(id);
     }
-    return loops;
+    return bad;
   };
   for (const id of registry.items.keys()) {
     visit(id);
   }
-  return reaches;
+  return unsafe;
 };
 
 const checkDefaultFittedLoops = (registry: Registry, items: readonly ItemDef[], report: Report): Set<string> => {
-  const reaches = itemsReachingDefaultFittedLoop(registry);
+  const unsafe = itemsUnsafeForDefaultFittedFactory(registry);
   for (const item of items) {
     const fittedLoop = findDefaultFittedLoop(registry, item.id);
     if (fittedLoop) {
       report('items', item.id, fittedLoop.path, `default fitted slots loop: ${fittedLoop.loop.join(' → ')}`);
     }
   }
-  return reaches;
+  return unsafe;
 };
 
 const checkItems = (registry: Registry, report: Report) => {

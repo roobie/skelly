@@ -4921,7 +4921,7 @@ describe('reversible family authoring checks', () => {
     ]);
   });
 
-  it('catches alternative-substitution loops and replenishable-input resets', () => {
+  it('catches alternative-substitution loops within a recipe', () => {
     const altSub = check({
       items: [
         {
@@ -4959,7 +4959,9 @@ describe('reversible family authoring checks', () => {
     });
     expect(altSub.buildIssues).toEqual([]);
     expect(altSub.authoring.map(({ message }) => message)).toEqual([expect.stringContaining('alternative')]);
+  });
 
+  it('catches replenishable-input charge resets', () => {
     const cellReset = check({
       items: [
         {
@@ -4993,7 +4995,7 @@ describe('reversible family authoring checks', () => {
     expect(cellReset.authoring.map(({ message }) => message)).toEqual([expect.stringContaining('replenishable')]);
   });
 
-  it('catches destructive recovery routes that dominate intact recovery and lossless furniture or boarding round-trips', () => {
+  it('catches destructive salvage that dominates intact disassembly', () => {
     const salvageBeatsDisassembly = check({
       items: [
         {
@@ -5014,7 +5016,9 @@ describe('reversible family authoring checks', () => {
     });
     expect(salvageBeatsDisassembly.buildIssues).toEqual([]);
     expect(salvageBeatsDisassembly.authoring.map(({ path }) => path)).toEqual(['items[0].salvage']);
+  });
 
+  it('catches lossless boarding round-trips', () => {
     const losslessBoarding = check({
       boardings: [
         {
@@ -5093,7 +5097,7 @@ describe('reversible family authoring checks', () => {
     expect(reversibleFamilyIssues(baseRegistry)).toEqual([]);
   });
 
-  it('catches degradable input wear resets, factory-installed comesWith resets, and non-in-place unpack resets', () => {
+  it('catches degradable input wear resets through non-degradable wrappers', () => {
     // Plain non-degradable wrapper around a worn knife returns a fresh knife at condition 1.
     const degradableInput = check({
       items: [
@@ -5134,7 +5138,9 @@ describe('reversible family authoring checks', () => {
     });
     expect(degradableInput.buildIssues).toEqual([]);
     expect(degradableInput.authoring.map(({ message }) => message)).toEqual([expect.stringContaining('lossless')]);
+  });
 
+  it('catches factory-installed comesWith regeneration resets', () => {
     // Consuming an empty comesWith device and regenerating it via disassembly mints a fresh fitted cell.
     const comesWithRegen = check({
       items: [
@@ -5175,7 +5181,9 @@ describe('reversible family authoring checks', () => {
     });
     expect(comesWithRegen.buildIssues).toEqual([]);
     expect(comesWithRegen.authoring.map(({ message }) => message)).toEqual([expect.stringContaining('replenishable')]);
+  });
 
+  it('catches non-in-place unpack resets for replenishable inputs', () => {
     // Packaging a depleted cell and unpacking it non-in-place creates a fresh full cell.
     const unpackCellReset = check({
       items: [
@@ -5206,7 +5214,7 @@ describe('reversible family authoring checks', () => {
     expect(unpackCellReset.authoring.map(({ message }) => message)).toEqual([expect.stringContaining('replenishable')]);
   });
 
-  it('catches mixed-batch route splits across distinct output units and respects attainable tool bonuses', () => {
+  it('catches mixed-batch route splits across distinct output units', () => {
     // 1 part_a + 1 part_b -> 2 degradable tools; disassembly gives 1 part_a, salvage gives 1 part_b.
     // Neither route alone covers both inputs and neither dominates the other, but 1 disassembly + 1 salvage resets wear.
     const mixedBatch = check({
@@ -5245,7 +5253,9 @@ describe('reversible family authoring checks', () => {
     expect(mixedBatch.authoring.map(({ message }) => message)).toEqual([
       expect.stringContaining('disassembly + salvage'),
     ]);
+  });
 
+  it('bounds disassembly recovery checks by attainable tool quality levels', () => {
     // Tool bonus requiring level 3 does not flag when only a level-1 provider exists, and flags once level 3 exists.
     const bonusCase = (providerLevel: number) =>
       check({
@@ -6541,6 +6551,94 @@ describe('reversible family authoring checks', () => {
     );
   });
 
+  it('rejects cross-file packaged default-fitted cycles cleanly without throwing on rebuild', () => {
+    const built = buildRegistry([
+      baseSupport,
+      {
+        source: 'fixture-pkg-parent.json',
+        data: {
+          forms: [{ id: 'fixture_xfile_unit', name: 'Unit', countLine: '{count} units' }],
+          items: [
+            {
+              id: 'fixture_xfile_holder',
+              name: 'Holder box',
+              category: 'misc',
+              weight: 50,
+              size: [2, 2],
+              container: {
+                holds: { forms: ['fixture_xfile_unit'] },
+                pockets: [{ layout: 'pile', handlingSimSeconds: 1 }],
+                maxCount: 4,
+              },
+            },
+            {
+              id: 'fixture_xfile_parent',
+              name: 'Pkg parent',
+              category: 'light',
+              weight: 50,
+              size: [1, 1],
+              form: 'fixture_xfile_unit',
+              packaging: { holder: 'fixture_xfile_holder', count: 1 },
+              consumableSlot: {
+                accepts: ['fixture_xfile_loop_a'],
+                comesWith: 'fixture_xfile_loop_a',
+                swapSimSeconds: 1,
+                drainPerGameHour: 1,
+              },
+            },
+          ],
+        },
+      },
+      {
+        source: 'fixture-pkg-cycle.json',
+        data: {
+          items: [
+            {
+              id: 'fixture_xfile_loop_a',
+              name: 'Loop A',
+              category: 'light',
+              weight: 50,
+              size: [1, 1],
+              consumable: { capacity: 100 },
+              consumableSlot: {
+                accepts: ['fixture_xfile_loop_b'],
+                comesWith: 'fixture_xfile_loop_b',
+                swapSimSeconds: 1,
+                drainPerGameHour: 1,
+              },
+            },
+            {
+              id: 'fixture_xfile_loop_b',
+              name: 'Loop B',
+              category: 'light',
+              weight: 50,
+              size: [1, 1],
+              consumable: { capacity: 100 },
+              consumableSlot: {
+                accepts: ['fixture_xfile_loop_a'],
+                comesWith: 'fixture_xfile_loop_a',
+                swapSimSeconds: 1,
+                drainPerGameHour: 1,
+              },
+            },
+          ],
+        },
+      },
+    ]);
+    expect(built.issues).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          source: 'fixture-pkg-cycle.json',
+          message: expect.stringContaining('default fitted slots loop'),
+        }),
+        expect.objectContaining({
+          source: 'fixture-pkg-parent.json',
+          message: expect.stringContaining('fixture_xfile_loop_a'),
+        }),
+      ]),
+    );
+  });
+
   it('rejects unsafe stack limits beyond Number.MAX_SAFE_INTEGER at schema admission', () => {
     const unsafeLimit = Number.MAX_SAFE_INTEGER + 5;
     const unsafeStacks = check({
@@ -6743,7 +6841,110 @@ describe('reversible family authoring checks', () => {
     expect(exclusiveBoxSafe.authoring).toEqual([]);
   });
 
-  it('catches block-break charge resets, housing substitution beside ruin debris, and fitted-output salvage dominance', () => {
+  it('handles 12,000-node cyclic unpack graphs iteratively without call-stack overflow', () => {
+    const size = 12_000;
+    const items = Array.from({ length: size }, (_, i) => ({
+      id: `fixture_huge_cycle_${i}`,
+      name: `C${i}`,
+      category: 'misc' as const,
+      weight: 10,
+      size: [1, 1] as [number, number],
+      unpack: { item: `fixture_huge_cycle_${(i + 1) % size}`, count: 1, simSeconds: 1 },
+    }));
+    const cycle = check({ items });
+    expect(cycle.buildIssues).toEqual([]);
+    expect(cycle.authoring).toEqual([]);
+  });
+
+  it('checks 12,000-node acyclic unpack chains without quadratic transitive reach materialization', () => {
+    const size = 12_000;
+    const items = Array.from({ length: size }, (_, i) => ({
+      id: `fixture_long_chain_${i}`,
+      name: `L${i}`,
+      category: 'misc' as const,
+      weight: 10,
+      size: [1, 1] as [number, number],
+      unpack: { item: i + 1 < size ? `fixture_long_chain_${i + 1}` : 'part_b', count: 1, simSeconds: 1 },
+    }));
+    const chain = check({
+      items,
+      recipes: [
+        {
+          id: 'make_long_chain_head',
+          category: 'materials',
+          tags: [],
+          searchTerms: [],
+          result: { item: 'fixture_long_chain_0', count: 1 },
+          timeGameMinutes: 3,
+          skills: { crafting: 0 },
+          qualities: {},
+          components: [
+            [
+              { item: 'part_a', count: 1 },
+              { item: 'part_b', count: 1 },
+            ],
+            [{ item: 'fastener', count: 1 }],
+          ],
+        },
+      ],
+    });
+    expect(chain.buildIssues).toEqual([]);
+    expect(chain.authoring.map(({ message }) => message)).toEqual([expect.stringContaining('alternative')]);
+  });
+
+  it.each([false, true])(
+    'catches destructive salvage dominating intact unpack routes (unrelated disassembly: %s)',
+    (withUnrelatedDisassembly) => {
+      const dominatedUnpack = check({
+        items: [
+          {
+            id: 'fixture_unpack_bolt',
+            name: 'Fixture unpack bolt',
+            category: 'material',
+            weight: 5,
+            size: [1, 1],
+            stack: 10,
+          },
+          {
+            id: 'fixture_double_pack',
+            name: 'Double pack',
+            category: 'misc',
+            weight: 50,
+            size: [1, 1],
+            unpack: { item: 'fixture_unpack_bolt', count: 2, simSeconds: 1 },
+          },
+          {
+            id: 'fixture_unpack_salvage_src',
+            name: 'Unpack salvage source',
+            category: 'misc',
+            weight: 100,
+            size: [1, 1],
+            unpack: { item: 'fixture_unpack_bolt', count: 1, simSeconds: 1 },
+            ...(withUnrelatedDisassembly
+              ? {
+                  disassembly: {
+                    timeGameMinutes: 3,
+                    skill: 'crafting',
+                    yields: [{ item: 'part_b', count: 1, fractions: [0.5, 1], rounding: 'floor' as const }],
+                  },
+                }
+              : {}),
+            salvageTimeGameMinutes: 2,
+            salvage: [{ item: 'fixture_double_pack', count: 1 }],
+          },
+        ],
+      });
+      expect(dominatedUnpack.buildIssues).toEqual([]);
+      expect(dominatedUnpack.authoring).toContainEqual(
+        expect.objectContaining({
+          path: 'items[2].salvage',
+          message: expect.stringContaining('matches or exceeds intact unpack'),
+        }),
+      );
+    },
+  );
+
+  it('catches block-break charge resets', () => {
     const material = baseRegistry.blockMaterials.values().next().value!;
     const blowSounds = [...new Set([material.blowSounds.noDamage, material.blowSounds.damage])].map(
       (id) => baseRegistry.sounds.get(id)!,
@@ -6793,7 +6994,9 @@ describe('reversible family authoring checks', () => {
         expect.stringContaining('replenishable'),
       ]),
     );
+  });
 
+  it('catches housing alternative substitution even when ruin debris is present', () => {
     // Adding ruin debris to a housing must not suppress intact seeded-part alternative substitution checks.
     const housingSubWithDebris = check({
       partBlueprints: [
@@ -6848,7 +7051,9 @@ describe('reversible family authoring checks', () => {
     expect(housingSubWithDebris.authoring.map(({ message }) => message)).toContainEqual(
       expect.stringContaining('alternative'),
     );
+  });
 
+  it('catches destructive salvage dominating intact disassembly via factory-fitted outputs', () => {
     // Salvage returning a device that comesWith a removable cell dominates intact disassembly returning only that cell.
     const fittedDominance = check({
       items: [

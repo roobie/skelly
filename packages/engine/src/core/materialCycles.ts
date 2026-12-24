@@ -81,19 +81,94 @@ const toStructuredOp = (origin: MaterialOperation): StructuredOp => {
   return { balance, groups, origin };
 };
 
-const producedStocks = (ops: readonly { balance: ReadonlyMap<string, bigint> }[]): Set<string> => {
-  const produced = new Set<string>();
-  for (const { balance } of ops) {
-    for (const [id, n] of balance) {
-      if (n > 0n) {
-        produced.add(id);
+const positiveBalanceStocks = (balance: ReadonlyMap<string, bigint>): Set<string> => {
+  const positive = new Set<string>();
+  for (const [id, n] of balance) {
+    if (n > 0n) {
+      positive.add(id);
+    }
+  }
+  return positive;
+};
+
+const addWatcher = (watchers: Map<string, number[]>, stock: string, opIndex: number): void => {
+  const list = watchers.get(stock);
+  if (list) {
+    list.push(opIndex);
+  } else {
+    watchers.set(stock, [opIndex]);
+  }
+};
+
+const structuredDeps = (op: StructuredOp): Set<string> => {
+  const deps = new Set<string>();
+  for (const [stock, n] of op.balance) {
+    if (n < 0n) {
+      deps.add(stock);
+    }
+  }
+  for (const group of op.groups) {
+    for (const { item } of group) {
+      deps.add(item);
+    }
+  }
+  return deps;
+};
+
+const indexStructuredDependencies = (
+  ops: readonly StructuredOp[],
+): {
+  producers: Map<string, number>;
+  opPositive: Set<string>[];
+  watchers: Map<string, number[]>;
+} => {
+  const producers = new Map<string, number>();
+  const opPositive: Set<string>[] = [];
+  const watchers = new Map<string, number[]>();
+  for (let i = 0; i < ops.length; i += 1) {
+    const op = ops[i]!;
+    const pos = positiveBalanceStocks(op.balance);
+    opPositive.push(pos);
+    for (const stock of pos) {
+      producers.set(stock, (producers.get(stock) ?? 0) + 1);
+    }
+    for (const stock of structuredDeps(op)) {
+      addWatcher(watchers, stock, i);
+    }
+  }
+  return { producers, opPositive, watchers };
+};
+
+const dropLostProducers = (
+  lost: Iterable<string>,
+  state: {
+    producers: Map<string, number>;
+    watchers: ReadonlyMap<string, number[]>;
+    alive: Uint8Array;
+    queued: Uint8Array;
+    queue: number[];
+  },
+): void => {
+  for (const stock of lost) {
+    const next = (state.producers.get(stock) ?? 0) - 1;
+    if (next > 0) {
+      state.producers.set(stock, next);
+      continue;
+    }
+    state.producers.delete(stock);
+    for (const watcher of state.watchers.get(stock) ?? []) {
+      if (state.alive[watcher] && !state.queued[watcher]) {
+        state.queued[watcher] = 1;
+        state.queue.push(watcher);
       }
     }
   }
-  return produced;
 };
 
-const pruneStructuredOp = (op: StructuredOp, produced: ReadonlySet<string>): { keep: boolean; changed: boolean } => {
+const pruneStructuredOp = (
+  op: StructuredOp,
+  produced: { has: (id: string) => boolean },
+): { keep: boolean; changed: boolean } => {
   const nextGroups: MaterialChoice[][] = [];
   let changed = false;
   for (const group of op.groups) {
@@ -122,27 +197,41 @@ const pruneStructuredOp = (op: StructuredOp, produced: ReadonlySet<string>): { k
 
 /**
  * Inlines singleton component groups and removes operations and alternatives that require a stock
- * no surviving operation can produce. Done before introducing virtual group stocks so dead
- * multi-alternative recipes allocate nothing.
+ * no surviving operation can produce, using a producer-count worklist in O(V + E) time.
  */
 const pruneStructured = (all: readonly MaterialOperation[]): StructuredOp[] => {
-  let ops = all.map(toStructuredOp);
-  while (true) {
-    const produced = producedStocks(ops);
-    let changed = false;
-    const retained: StructuredOp[] = [];
-    for (const op of ops) {
-      const step = pruneStructuredOp(op, produced);
-      changed = changed || step.changed;
-      if (step.keep) {
-        retained.push(op);
-      }
+  const ops = all.map(toStructuredOp);
+  const { producers, opPositive, watchers } = indexStructuredDependencies(ops);
+  const alive = new Uint8Array(ops.length).fill(1);
+  const queued = new Uint8Array(ops.length).fill(1);
+  const queue = Array.from({ length: ops.length }, (_, i) => i);
+  const workState = { producers, watchers, alive, queued, queue };
+  while (queue.length > 0) {
+    const index = queue.pop()!;
+    queued[index] = 0;
+    if (!alive[index]) {
+      continue;
     }
-    ops = retained;
-    if (!changed) {
-      return ops;
+    const op = ops[index]!;
+    const step = pruneStructuredOp(op, producers);
+    const prevPos = opPositive[index]!;
+    if (!step.keep) {
+      alive[index] = 0;
+      opPositive[index] = new Set();
+      dropLostProducers(prevPos, workState);
+      continue;
+    }
+    if (!step.changed) {
+      continue;
+    }
+    const nextPos = positiveBalanceStocks(op.balance);
+    const lost = [...prevPos].filter((stock) => !nextPos.has(stock));
+    opPositive[index] = nextPos;
+    if (lost.length > 0) {
+      dropLostProducers(lost, workState);
     }
   }
+  return ops.filter((_, i) => alive[i] === 1);
 };
 
 const appendLinearOp = (
@@ -197,16 +286,76 @@ const linearizeOperations = (
   return { operations: state.operations, virtualStocks: state.virtualStocks };
 };
 
-const repeatableLinear = (all: readonly LinearOp[]): LinearOp[] => {
-  let operations = all.filter(({ balance }) => balance.size > 0);
-  while (true) {
-    const produced = producedStocks(operations);
-    const retained = operations.filter(({ balance }) => [...balance].every(([id, n]) => n >= 0n || produced.has(id)));
-    if (retained.length === operations.length) {
-      return retained;
+const indexLinearDependencies = (
+  operations: readonly LinearOp[],
+): { producers: Map<string, number>; consumers: Map<string, number[]> } => {
+  const producers = new Map<string, number>();
+  const consumers = new Map<string, number[]>();
+  for (let i = 0; i < operations.length; i += 1) {
+    for (const [stock, n] of operations[i]!.balance) {
+      if (n > 0n) {
+        producers.set(stock, (producers.get(stock) ?? 0) + 1);
+      } else if (n < 0n) {
+        addWatcher(consumers, stock, i);
+      }
     }
-    operations = retained;
   }
+  return { producers, consumers };
+};
+
+const hasUnproducedInput = (balance: ReadonlyMap<string, bigint>, producers: ReadonlyMap<string, number>): boolean => {
+  for (const [stock, n] of balance) {
+    if (n < 0n && !producers.has(stock)) {
+      return true;
+    }
+  }
+  return false;
+};
+
+const releaseLinearOutputs = (
+  balance: ReadonlyMap<string, bigint>,
+  state: {
+    producers: Map<string, number>;
+    consumers: ReadonlyMap<string, number[]>;
+    alive: Uint8Array;
+    queue: number[];
+  },
+): void => {
+  for (const [stock, n] of balance) {
+    if (n <= 0n) {
+      continue;
+    }
+    const next = (state.producers.get(stock) ?? 0) - 1;
+    if (next > 0) {
+      state.producers.set(stock, next);
+      continue;
+    }
+    state.producers.delete(stock);
+    for (const consumer of state.consumers.get(stock) ?? []) {
+      if (state.alive[consumer]) {
+        state.alive[consumer] = 0;
+        state.queue.push(consumer);
+      }
+    }
+  }
+};
+
+const repeatableLinear = (all: readonly LinearOp[]): LinearOp[] => {
+  const operations = all.filter(({ balance }) => balance.size > 0);
+  const { producers, consumers } = indexLinearDependencies(operations);
+  const alive = new Uint8Array(operations.length).fill(1);
+  const queue: number[] = [];
+  for (let i = 0; i < operations.length; i += 1) {
+    if (hasUnproducedInput(operations[i]!.balance, producers)) {
+      alive[i] = 0;
+      queue.push(i);
+    }
+  }
+  const state = { producers, consumers, alive, queue };
+  while (queue.length > 0) {
+    releaseLinearOutputs(operations[queue.pop()!]!.balance, state);
+  }
+  return operations.filter((_, i) => alive[i] === 1);
 };
 
 const stockAdjacency = (operations: readonly LinearOp[]): Map<string, number[]> => {

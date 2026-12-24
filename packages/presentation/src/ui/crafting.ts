@@ -1,7 +1,7 @@
 // Lit view of completed projections. Commands and preferences arrive as explicit callbacks.
 import type { ScreenText } from '@skelly/engine/content';
 import type { ConditionBand } from '@skelly/engine/inventory';
-import { countText, fillText, refusalText, volumeText } from '@skelly/engine/text';
+import { countText, fillText, microlitresText, refusalText } from '@skelly/engine/text';
 import { html, nothing, render, type TemplateResult } from 'lit-html';
 import { live } from 'lit-html/directives/live.js';
 import { repeat } from 'lit-html/directives/repeat.js';
@@ -65,7 +65,7 @@ const alternativeLabel = (
   text: CraftingText,
 ): string => {
   const liquid = alternative.kind === 'liquid';
-  const amount = liquid ? (value: number) => volumeText(value / 1000) : countText;
+  const amount = liquid ? microlitresText : countText;
   return fillText(liquid ? text.liquidFound : text.found, {
     item: alternative.name,
     found: amount(alternative.found),
@@ -333,8 +333,14 @@ const reviewTemplate = (
         ${row.placement ? spotRow(row, actions, text) : nothing}
         ${row.components.map((group) => {
           const chosen = group.alternatives.find((a) => a.id === group.selected);
+          const active =
+            chosen ??
+            group.alternatives.find((a) => a.id === group.preferred) ??
+            (group.alternatives.length === 1 ? group.alternatives[0] : undefined);
           const label = chosen ? alternativeLabel(chosen, text) : text.noPlan;
-          const gap = chosen && chosen.found < chosen.needed;
+          const gap = active
+            ? active.found < active.needed
+            : group.alternatives.every((alternative) => alternative.found < alternative.needed);
           return html`<div class="craft-components">
             ${
               group.alternatives.length > 1

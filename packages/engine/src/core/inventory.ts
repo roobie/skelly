@@ -4764,7 +4764,9 @@ const validateCraftLiquidDraws = (
 ) => {
   const recipe = recipeForDestination(registry.recipes.get(work.recipe)!, work.destination);
   const liquidGroups = new Map<number, NonNullable<typeof work.liquids>[number]>();
-  const perUnit = new Map<string, number>();
+  const perUnit = new Map<string, bigint>();
+  const resultCount = BigInt(recipe.result.count);
+  const maxSafe = BigInt(Number.MAX_SAFE_INTEGER);
   for (const draw of work.liquids ?? []) {
     if (
       !Number.isSafeInteger(draw.group) ||
@@ -4786,12 +4788,17 @@ const validateCraftLiquidDraws = (
         ({ uid, volumeMicrolitres }) =>
           !Number.isSafeInteger(uid) || uid < 1 || !Number.isSafeInteger(volumeMicrolitres) || volumeMicrolitres <= 0,
       ) ||
-      draw.sources.reduce((sum, source) => sum + source.volumeMicrolitres, 0) !== draw.volumeMicrolitres
+      draw.sources.reduce((sum, source) => sum + BigInt(source.volumeMicrolitres), 0n) !==
+        BigInt(draw.volumeMicrolitres)
     ) {
       throw new Error('Invalid craft liquid draws');
     }
-    const volume = (perUnit.get(draw.liquid) ?? 0) + draw.volumeMicrolitres / recipe.result.count;
-    if (!Number.isSafeInteger(volume)) {
+    const drawVol = BigInt(draw.volumeMicrolitres);
+    if (drawVol % resultCount !== 0n) {
+      throw new Error('Invalid per-unit craft liquid volume');
+    }
+    const volume = (perUnit.get(draw.liquid) ?? 0n) + drawVol / resultCount;
+    if (volume > maxSafe) {
       throw new Error('Invalid per-unit craft liquid volume');
     }
     perUnit.set(draw.liquid, volume);
@@ -4831,10 +4838,10 @@ const validateCraftWorkItem = (
   work: Extract<NonNullable<ItemState['work']>, { kind: 'craft' }>,
 ): void => {
   const sourceRecipe = registry.recipes.get(work.recipe);
-  const recipe = sourceRecipe && recipeForDestination(sourceRecipe, work.destination);
-  if (recipe && !validWorldDestination(work.destination, recipe)) {
+  if (sourceRecipe && !validWorldDestination(work.destination, sourceRecipe)) {
     throw new Error(`Craft work destination does not suit recipe "${work.recipe}"`);
   }
+  const recipe = sourceRecipe && recipeForDestination(sourceRecipe, work.destination);
   if (
     !recipe ||
     (recipe.kind === 'repair') !== (work.repairTarget !== undefined && work.repairAmount !== undefined) ||

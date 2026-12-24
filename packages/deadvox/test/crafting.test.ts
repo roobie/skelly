@@ -486,7 +486,7 @@ describe('pure craft planner', () => {
       clock: BASE_CLOCK,
     })();
     expect(planCraft(recipe([[{ item: 'school_backpack', count: 1 }]]), snapshot, character)).toMatchObject({
-      missing: { components: [{ alternatives: [{ item: 'school_backpack', needed: 1, available: 0 }] }] },
+      missing: { components: [{ alternatives: [{ item: 'school_backpack', needed: 1n, available: 0n }] }] },
     });
   });
 
@@ -758,7 +758,18 @@ describe('pure craft planner', () => {
     };
 
     // 3 * M is 27021597764222973, whereas float multiplication rounds down to 27021597764222972 (3 * M - 1).
-    expect('missing' in stageRun(maxSafe - 1).result).toBe(true);
+    const shortage = stageRun(maxSafe - 1).result;
+    expect('missing' in shortage).toBe(true);
+    if ('missing' in shortage) {
+      expect(shortage.missing.components[0]?.alternatives[0]).toMatchObject({
+        kind: 'item',
+        item: 'fixture_run_stock',
+        needed: 27021597764222973n,
+        available: 27021597764222972n,
+      });
+      expect(shortage.refusal.reason).toContain('27021597764222973');
+      expect(shortage.refusal.reason).toContain('27021597764222972');
+    }
 
     const exact = stageRun(maxSafe);
     expect('plan' in exact.result).toBe(true);
@@ -775,5 +786,106 @@ describe('pure craft planner', () => {
     expect(heldWip?.work?.kind).toBe('craft');
     heldWip!.work!.components[0]!.count = maxSafe - 1;
     expect(() => Inventory.restoreState(runRegistry, shortedSnapshot)).toThrow('Craft inputs do not match recipe');
+  });
+
+  it('rejects aggregate liquid draws exceeding Number.MAX_SAFE_INTEGER per unit before selecting alternatives', () => {
+    const perCell = 2 ** 51 - 1;
+    const baseFacingRecipe = [...registry.recipes.values()].find((entry) => entry.facingBlocks !== undefined);
+    expect(baseFacingRecipe).toBeDefined();
+    const liquidRunRegistry = baseRegistryWith([
+      {
+        source: 'fixture-huge-liquid-run.json',
+        data: {
+          liquids: [{ id: 'fixture_water', name: 'Fixture water', densityGramsPerMillilitre: 1 }],
+          items: [
+            {
+              id: 'fixture_solid_alt',
+              workInProgress: false,
+              name: 'Fixture solid alt',
+              category: 'material',
+              weight: 1,
+              size: [1, 1],
+              stack: 16,
+            },
+            {
+              id: 'fixture_huge_tank',
+              workInProgress: false,
+              name: 'Fixture huge tank',
+              category: 'tool',
+              weight: 1,
+              size: [1, 1],
+              vessel: {
+                capacityMicrolitres: Number.MAX_SAFE_INTEGER,
+                accepts: ['fixture_water'],
+                initialContents: {
+                  kind: 'filled',
+                  liquid: 'fixture_water',
+                  volumeMicrolitres: Number.MAX_SAFE_INTEGER,
+                },
+              },
+            },
+          ],
+          itemEconomy: [
+            { id: 'fixture_solid_alt', usage: [], tiers: [], notLoot: true },
+            { id: 'fixture_huge_tank', usage: [], tiers: [], notLoot: true },
+          ],
+          recipes: [
+            {
+              id: 'fixture_liquid_run',
+              category: [...registry.recipeCategories.keys()][0]!,
+              tags: [],
+              searchTerms: [],
+              placementReviewOrder: baseFacingRecipe!.placementReviewOrder,
+              result: baseFacingRecipe!.result,
+              facingBlocks: baseFacingRecipe!.facingBlocks,
+              timeGameMinutes: 5,
+              skills: {},
+              qualities: {},
+              components: [
+                [{ liquid: 'fixture_water', volumeMicrolitres: perCell }],
+                [
+                  { liquid: 'fixture_water', volumeMicrolitres: perCell },
+                  { item: 'fixture_solid_alt', count: 1 },
+                ],
+              ],
+            },
+          ],
+        },
+      },
+    ]);
+    const runRecipe = liquidRunRegistry.recipes.get('fixture_liquid_run')!;
+    const runDestination = {
+      kind: 'run' as const,
+      pos: [0, 0, 0] as [number, number, number],
+      axis: 'x' as const,
+      length: 3,
+    };
+    const scaledRecipe = recipeForDestination(runRecipe, runDestination);
+    const inv = new Inventory(liquidRunRegistry);
+    expect(inv.add(inv.create('fixture_huge_tank'), { kind: 'pile', pos: [0, 0, 0] })).toBe(true);
+    expect(inv.add(inv.create('fixture_huge_tank'), { kind: 'pile', pos: [1, 0, 0] })).toBe(true);
+    expect(inv.add(inv.create('fixture_solid_alt', 3), { kind: 'pile', pos: [-1, 0, 0] })).toBe(true);
+    const snapshot = bindReach({
+      chestHeightMetres: FIXTURE_CHEST_METRES,
+      inventory: inv,
+      position: [0, 0, 0],
+      blockSize: 0.5,
+      clock: BASE_CLOCK,
+    })();
+    const actor = { skills: {}, knownRecipes: new Set([runRecipe.id]) };
+
+    const automatic = planCraft(scaledRecipe, snapshot, actor);
+    expect('plan' in automatic).toBe(true);
+    if (!('plan' in automatic)) {
+      return;
+    }
+    expect(automatic.plan.selectedAlternatives[1]).toEqual({ kind: 'item', item: 'fixture_solid_alt' });
+    const wip = inv.beginWork({ ...automatic.plan, destination: runDestination });
+    expect(wip?.work?.kind).toBe('craft');
+
+    const forcedLiquid = planCraft(scaledRecipe, snapshot, actor, {
+      prefer: { 1: { kind: 'liquid', liquid: 'fixture_water' } },
+    });
+    expect('missing' in forcedLiquid).toBe(true);
   });
 });

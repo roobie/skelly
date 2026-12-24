@@ -332,6 +332,15 @@ it('names a missing bearing relative to the player rather than the run axis', ()
   });
 });
 
+it('refuses invalid non-integer run lengths without throwing before placement validation', () => {
+  const r = make();
+  const invalid: WorldDestination = { kind: 'run', pos: [1, 3, 0], axis: 'x', length: 1.5 };
+  expect(() => r.commands.previewPlacement(BEAM_RECIPE, invalid)).not.toThrow();
+  expect(r.commands.previewPlacement(BEAM_RECIPE, invalid).refusal).toBeDefined();
+  expect(() => r.commands.place(BEAM_RECIPE, invalid)).not.toThrow();
+  expect(r.commands.place(BEAM_RECIPE, invalid)).toBeDefined();
+});
+
 const beamBay = (length = 3, voidBelow = false, stockCount = length * 2) => {
   const r = make();
   r.position.splice(0, 3, 2, 4, 0);

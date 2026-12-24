@@ -56,7 +56,12 @@ export const validWorldDestination = (destination: WorldDestination | undefined,
 const scaledRunRecipes = new WeakMap<RecipeDef, { readonly source: RecipeDef; readonly scale: bigint }>();
 
 export const recipeForDestination = (recipe: RecipeDef, destination?: WorldDestination): RecipeDef => {
-  if (destination?.kind !== 'run' || !recipe.facingBlocks) {
+  if (
+    destination?.kind !== 'run' ||
+    !recipe.facingBlocks ||
+    !Number.isSafeInteger(destination.length) ||
+    destination.length <= 0
+  ) {
     return recipe;
   }
   const base = scaledRunRecipes.get(recipe);

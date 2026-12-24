@@ -39,9 +39,14 @@ interface ResetGraph {
   nextGroup: number;
 }
 
-interface IntactReach {
-  readonly counts: ReadonlyMap<string, bigint>;
-  readonly unbounded: ReadonlySet<string>;
+type IntactAmount = bigint | 'unbounded';
+
+interface IntactSccDag {
+  readonly sccs: readonly (readonly string[])[];
+  readonly sccOf: ReadonlyMap<string, number>;
+  readonly cyclic: readonly boolean[];
+  readonly multipliesInside: readonly boolean[];
+  readonly reverseEdges: ReadonlyMap<number, readonly number[]>;
 }
 
 interface ResolveContext {
@@ -50,7 +55,8 @@ interface ResolveContext {
   readonly toolLevels: ReadonlyMap<string, number>;
   readonly rubbleIds: ReadonlySet<string>;
   readonly intactRoutes: ReadonlyMap<string, readonly ReadonlyMap<string, bigint>[]>;
-  readonly intactReach: ReadonlyMap<string, IntactReach>;
+  readonly intactDag: IntactSccDag;
+  readonly targetAmounts: Map<string, ReadonlyMap<number, IntactAmount>>;
 }
 
 const addBigCount = (counts: Map<string, bigint>, item: string, delta: bigint): void => {
@@ -68,14 +74,6 @@ const addBigCounts = (target: Map<string, bigint>, source: ReadonlyMap<string, b
   }
   for (const [item, count] of source) {
     addBigCount(target, item, count * scale);
-  }
-};
-
-const maxBigCounts = (target: Map<string, bigint>, candidate: ReadonlyMap<string, bigint>): void => {
-  for (const [item, count] of candidate) {
-    if (count > (target.get(item) ?? 0n)) {
-      target.set(item, count);
-    }
   }
 };
 
@@ -608,18 +606,25 @@ const positiveRouteChildren = (
   id: string,
   routeMap: ReadonlyMap<string, readonly ReadonlyMap<string, bigint>[]>,
 ): string[] => {
-  const children: string[] = [];
+  const children = new Set<string>();
   for (const route of routeMap.get(id) ?? []) {
     for (const [child, qty] of route) {
       if (qty > 0n) {
-        children.push(child);
+        children.add(child);
       }
     }
   }
-  return children;
+  return [...children];
 };
 
-/** Strongly connected components in reverse topological order (sinks first), via Tarjan's algorithm. */
+interface TarjanFrame {
+  readonly id: string;
+  readonly selfIndex: number;
+  readonly children: readonly string[];
+  next: number;
+}
+
+/** Strongly connected components in reverse topological order (sinks first), via iterative Tarjan's algorithm. */
 const tarjanSccs = (
   nodes: readonly string[],
   routeMap: ReadonlyMap<string, readonly ReadonlyMap<string, bigint>[]>,
@@ -644,85 +649,55 @@ const tarjanSccs = (
     return scc;
   };
 
-  const strongConnect = (id: string): void => {
+  const pushFrame = (callStack: TarjanFrame[], id: string): void => {
     const selfIndex = nextIndex;
     nextIndex += 1;
     index.set(id, selfIndex);
     lowlink.set(id, selfIndex);
     stack.push(id);
     onStack.add(id);
+    callStack.push({ id, selfIndex, children: positiveRouteChildren(id, routeMap), next: 0 });
+  };
 
-    for (const child of positiveRouteChildren(id, routeMap)) {
-      if (!index.has(child)) {
-        strongConnect(child);
-        lowlink.set(id, Math.min(lowlink.get(id)!, lowlink.get(child)!));
-      } else if (onStack.has(child)) {
-        lowlink.set(id, Math.min(lowlink.get(id)!, index.get(child)!));
-      }
+  const advanceFrame = (callStack: TarjanFrame[], frame: TarjanFrame): boolean => {
+    if (frame.next >= frame.children.length) {
+      return false;
     }
+    const child = frame.children[frame.next]!;
+    frame.next += 1;
+    if (!index.has(child)) {
+      pushFrame(callStack, child);
+    } else if (onStack.has(child)) {
+      lowlink.set(frame.id, Math.min(lowlink.get(frame.id)!, index.get(child)!));
+    }
+    return true;
+  };
 
-    if (lowlink.get(id) === selfIndex) {
-      sccs.push(popScc(id));
+  const visitComponent = (start: string): void => {
+    const callStack: TarjanFrame[] = [];
+    pushFrame(callStack, start);
+    while (callStack.length > 0) {
+      const frame = callStack.at(-1)!;
+      if (advanceFrame(callStack, frame)) {
+        continue;
+      }
+      callStack.pop();
+      if (lowlink.get(frame.id) === frame.selfIndex) {
+        sccs.push(popScc(frame.id));
+      }
+      const parent = callStack.at(-1);
+      if (parent) {
+        lowlink.set(parent.id, Math.min(lowlink.get(parent.id)!, lowlink.get(frame.id)!));
+      }
     }
   };
 
   for (const id of nodes) {
     if (!index.has(id)) {
-      strongConnect(id);
+      visitComponent(id);
     }
   }
   return sccs;
-};
-
-const combineRouteReach = (
-  route: ReadonlyMap<string, bigint>,
-  reachMap: ReadonlyMap<string, IntactReach>,
-): { counts: Map<string, bigint>; unbounded: Set<string> } => {
-  const counts = new Map<string, bigint>();
-  const unbounded = new Set<string>();
-  for (const [child, qty] of route) {
-    if (qty <= 0n) {
-      continue;
-    }
-    const sub = reachMap.get(child);
-    if (!sub) {
-      addBigCount(counts, child, qty);
-      continue;
-    }
-    addBigCounts(counts, sub.counts, qty);
-    for (const item of sub.unbounded) {
-      unbounded.add(item);
-    }
-  }
-  return { counts, unbounded };
-};
-
-const markReachableUnbounded = (
-  target: Set<string>,
-  child: string,
-  reachMap: ReadonlyMap<string, IntactReach>,
-): void => {
-  target.add(child);
-  const sub = reachMap.get(child);
-  if (!sub) {
-    return;
-  }
-  for (const item of sub.counts.keys()) {
-    target.add(item);
-  }
-  for (const item of sub.unbounded) {
-    target.add(item);
-  }
-};
-
-const mergeReachMax = (
-  target: { counts: Map<string, bigint>; unbounded: Set<string> },
-  candidate: { counts: ReadonlyMap<string, bigint>; unbounded: ReadonlySet<string> },
-): void => {
-  maxBigCounts(target.counts, candidate.counts);
-  for (const item of candidate.unbounded) {
-    target.unbounded.add(item);
-  }
 };
 
 const hasSelfIntactLoop = (
@@ -730,92 +705,245 @@ const hasSelfIntactLoop = (
   routeMap: ReadonlyMap<string, readonly ReadonlyMap<string, bigint>[]>,
 ): boolean => (routeMap.get(id) ?? []).some((route) => (route.get(id) ?? 0n) > 0n);
 
-const countInsideMembers = (route: ReadonlyMap<string, bigint>, members: ReadonlySet<string>): bigint => {
+const countInsideScc = (
+  route: ReadonlyMap<string, bigint>,
+  sccIndex: number,
+  sccOf: ReadonlyMap<string, number>,
+): bigint => {
   let total = 0n;
   for (const [child, qty] of route) {
-    if (qty > 0n && members.has(child)) {
+    if (qty > 0n && sccOf.get(child) === sccIndex) {
       total += qty;
     }
   }
   return total;
 };
 
-const applyCyclicRoute = (
-  route: ReadonlyMap<string, bigint>,
-  members: ReadonlySet<string>,
-  shared: { counts: Map<string, bigint>; unbounded: Set<string> },
-  reachMap: ReadonlyMap<string, IntactReach>,
-): boolean => {
-  const inCount = countInsideMembers(route, members);
-  if (inCount === 0n) {
-    mergeReachMax(shared, combineRouteReach(route, reachMap));
-    return false;
+const addReverseEdge = (reverse: Map<number, Set<number>>, fromScc: number, toScc: number): void => {
+  if (fromScc === toScc) {
+    return;
   }
-  for (const [child, qty] of route) {
-    if (qty > 0n && !members.has(child)) {
-      markReachableUnbounded(shared.unbounded, child, reachMap);
-    }
+  let parents = reverse.get(toScc);
+  if (!parents) {
+    parents = new Set();
+    reverse.set(toScc, parents);
   }
-  return inCount >= 2n;
+  parents.add(fromScc);
 };
 
-const solveCyclicScc = (
+const recordRouteEdges = (
+  sccIndex: number,
+  route: ReadonlyMap<string, bigint>,
+  sccOf: ReadonlyMap<string, number>,
+  reverseSets: Map<number, Set<number>>,
+): boolean => {
+  for (const [child, qty] of route) {
+    const childScc = qty > 0n ? sccOf.get(child) : undefined;
+    if (childScc !== undefined) {
+      addReverseEdge(reverseSets, sccIndex, childScc);
+    }
+  }
+  return countInsideScc(route, sccIndex, sccOf) >= 2n;
+};
+
+const indexSccRoutes = (
+  sccIndex: number,
   scc: readonly string[],
   routeMap: ReadonlyMap<string, readonly ReadonlyMap<string, bigint>[]>,
-  reachMap: Map<string, IntactReach>,
-): void => {
-  const members = new Set(scc);
-  const shared = {
-    counts: new Map<string, bigint>(scc.map((id) => [id, 1n])),
-    unbounded: new Set<string>(),
-  };
-  let multipliesInside = false;
+  state: { readonly sccOf: ReadonlyMap<string, number>; readonly reverseSets: Map<number, Set<number>> },
+): boolean => {
+  let multiplies = false;
   for (const id of scc) {
     for (const route of routeMap.get(id) ?? []) {
-      if (applyCyclicRoute(route, members, shared, reachMap)) {
-        multipliesInside = true;
+      if (recordRouteEdges(sccIndex, route, state.sccOf, state.reverseSets)) {
+        multiplies = true;
       }
     }
   }
-  if (multipliesInside) {
-    for (const item of shared.counts.keys()) {
-      shared.unbounded.add(item);
+  return multiplies;
+};
+
+/** Precomputes the intact-recovery SCC condensation DAG in O(V + E) time and O(V + E) memory without recursion. */
+const buildIntactSccDag = (
+  registry: Registry,
+  routeMap: ReadonlyMap<string, readonly ReadonlyMap<string, bigint>[]>,
+): IntactSccDag => {
+  const sccs = tarjanSccs([...registry.items.keys()], routeMap);
+  const sccOf = new Map<string, number>();
+  for (let sccIndex = 0; sccIndex < sccs.length; sccIndex += 1) {
+    for (const id of sccs[sccIndex]!) {
+      sccOf.set(id, sccIndex);
     }
   }
-  for (const id of scc) {
-    reachMap.set(id, shared);
+  const cyclic = new Array<boolean>(sccs.length).fill(false);
+  const multipliesInside = new Array<boolean>(sccs.length).fill(false);
+  const reverseSets = new Map<number, Set<number>>();
+  for (let sccIndex = 0; sccIndex < sccs.length; sccIndex += 1) {
+    const scc = sccs[sccIndex]!;
+    cyclic[sccIndex] = scc.length > 1 || hasSelfIntactLoop(scc[0]!, routeMap);
+    multipliesInside[sccIndex] = indexSccRoutes(sccIndex, scc, routeMap, { sccOf, reverseSets });
   }
+  const reverseEdges = new Map<number, readonly number[]>();
+  for (const [toScc, fromSet] of reverseSets) {
+    reverseEdges.set(toScc, [...fromSet]);
+  }
+  return { sccs, sccOf, cyclic, multipliesInside, reverseEdges };
+};
+
+const maxIntactAmount = (a: IntactAmount, b: IntactAmount): IntactAmount => {
+  if (a === 'unbounded' || b === 'unbounded') {
+    return 'unbounded';
+  }
+  return a >= b ? a : b;
+};
+
+const addScaledAmount = (current: IntactAmount, qty: bigint, childAmount: IntactAmount | undefined): IntactAmount => {
+  if (current === 'unbounded' || qty <= 0n || childAmount === undefined || childAmount === 0n) {
+    return current;
+  }
+  if (childAmount === 'unbounded') {
+    return 'unbounded';
+  }
+  return current + qty * childAmount;
+};
+
+const routeTargetAmount = (
+  route: ReadonlyMap<string, bigint>,
+  sccOf: ReadonlyMap<string, number>,
+  amounts: ReadonlyMap<number, IntactAmount>,
+): IntactAmount => {
+  let total: IntactAmount = 0n;
+  for (const [child, qty] of route) {
+    if (qty <= 0n) {
+      continue;
+    }
+    const childScc = sccOf.get(child);
+    total = addScaledAmount(total, qty, childScc === undefined ? undefined : amounts.get(childScc));
+    if (total === 'unbounded') {
+      return 'unbounded';
+    }
+  }
+  return total;
+};
+
+const hasPositiveOutsideChild = (
+  route: ReadonlyMap<string, bigint>,
+  sccIndex: number,
+  sccOf: ReadonlyMap<string, number>,
+  amounts: ReadonlyMap<number, IntactAmount>,
+): boolean => {
+  for (const [child, qty] of route) {
+    if (qty <= 0n) {
+      continue;
+    }
+    const childScc = sccOf.get(child);
+    if (childScc === undefined || childScc === sccIndex) {
+      continue;
+    }
+    const amount = amounts.get(childScc);
+    if (amount === 'unbounded' || (amount !== undefined && amount > 0n)) {
+      return true;
+    }
+  }
+  return false;
+};
+
+const reverseReachableSccs = (targetScc: number, dag: IntactSccDag): number[] => {
+  const visited = new Set<number>([targetScc]);
+  const queue = [targetScc];
+  while (queue.length > 0) {
+    const current = queue.pop()!;
+    for (const parent of dag.reverseEdges.get(current) ?? []) {
+      if (!visited.has(parent)) {
+        visited.add(parent);
+        queue.push(parent);
+      }
+    }
+  }
+  // Tarjan emits SCCs in reverse topological order (sinks first), so ascending index order is bottom-up.
+  return [...visited].sort((a, b) => a - b);
+};
+
+const evalSccRoute = (
+  route: ReadonlyMap<string, bigint>,
+  sccIndex: number,
+  dag: IntactSccDag,
+  amounts: ReadonlyMap<number, IntactAmount>,
+): IntactAmount => {
+  if (dag.cyclic[sccIndex] && countInsideScc(route, sccIndex, dag.sccOf) > 0n) {
+    return hasPositiveOutsideChild(route, sccIndex, dag.sccOf, amounts) ? 'unbounded' : 0n;
+  }
+  return routeTargetAmount(route, dag.sccOf, amounts);
+};
+
+const evalSccTargetAmount = (
+  sccIndex: number,
+  targetScc: number,
+  context: ResolveContext,
+  amounts: ReadonlyMap<number, IntactAmount>,
+): IntactAmount => {
+  const { intactDag: dag, intactRoutes } = context;
+  let best: IntactAmount = sccIndex === targetScc ? 1n : 0n;
+  for (const id of dag.sccs[sccIndex]!) {
+    for (const route of intactRoutes.get(id) ?? []) {
+      best = maxIntactAmount(best, evalSccRoute(route, sccIndex, dag, amounts));
+      if (best === 'unbounded') {
+        return 'unbounded';
+      }
+    }
+  }
+  return dag.cyclic[sccIndex] && dag.multipliesInside[sccIndex] && best > 0n ? 'unbounded' : best;
 };
 
 /**
- * Computes maximum intact-recoverable counts from one bare unit of every item in linear time over the SCC DAG,
- * collapsing stock-neutral recovery components instead of re-traversing shared cyclic suffixes.
+ * Computes the max intact-recoverable count of a single `target` item from every SCC that can reach it,
+ * in O(V_back + E_back) time and O(V_back) space without materializing all-pairs transitive maps.
  */
-const computeIntactReach = (
-  registry: Registry,
-  routeMap: ReadonlyMap<string, readonly ReadonlyMap<string, bigint>[]>,
-): Map<string, IntactReach> => {
-  const reachMap = new Map<string, IntactReach>();
-  const sccs = tarjanSccs([...registry.items.keys()], routeMap);
-  for (const scc of sccs) {
-    if (scc.length > 1 || hasSelfIntactLoop(scc[0]!, routeMap)) {
-      solveCyclicScc(scc, routeMap, reachMap);
-      continue;
-    }
-    const id = scc[0]!;
-    const acc = { counts: new Map<string, bigint>([[id, 1n]]), unbounded: new Set<string>() };
-    for (const route of routeMap.get(id) ?? []) {
-      mergeReachMax(acc, combineRouteReach(route, reachMap));
-    }
-    reachMap.set(id, acc);
+const intactAmountsForTarget = (target: string, context: ResolveContext): ReadonlyMap<number, IntactAmount> => {
+  const cached = context.targetAmounts.get(target);
+  if (cached) {
+    return cached;
   }
-  return reachMap;
+  const targetScc = context.intactDag.sccOf.get(target);
+  const amounts = new Map<number, IntactAmount>();
+  if (targetScc !== undefined) {
+    for (const sccIndex of reverseReachableSccs(targetScc, context.intactDag)) {
+      const value = evalSccTargetAmount(sccIndex, targetScc, context, amounts);
+      if (value === 'unbounded' || value > 0n) {
+        amounts.set(sccIndex, value);
+      }
+    }
+  }
+  context.targetAmounts.set(target, amounts);
+  return amounts;
 };
 
-const expandIntactOutputs = (
+const maxIntactTargetFromOutputs = (
   outputs: ReadonlyMap<string, bigint>,
+  target: string,
   context: ResolveContext,
-): { counts: Map<string, bigint>; unbounded: Set<string> } => combineRouteReach(outputs, context.intactReach);
+): IntactAmount => {
+  const amounts = intactAmountsForTarget(target, context);
+  const { sccOf } = context.intactDag;
+  let total: IntactAmount = 0n;
+  for (const [item, qty] of outputs) {
+    if (qty <= 0n) {
+      continue;
+    }
+    const sccIndex = sccOf.get(item);
+    let amount: IntactAmount | undefined;
+    if (sccIndex !== undefined) {
+      amount = amounts.get(sccIndex);
+    } else if (item === target) {
+      amount = 1n;
+    }
+    total = addScaledAmount(total, qty, amount);
+    if (total === 'unbounded') {
+      return 'unbounded';
+    }
+  }
+  return total;
+};
 
 /** Every item reachable from `seeds` via any chain of item recovery routes (`disassembly`, `salvage`, `unpack`). */
 const collectReachableRecoveryItems = (
@@ -843,22 +971,27 @@ const collectReachableRecoveryItems = (
   return reached;
 };
 
+interface SubstitutionQuery {
+  readonly batchOutputs: ReadonlyMap<string, bigint>;
+  readonly familyAlts: ReadonlySet<string>;
+  readonly reported: Set<string>;
+}
+
 const alternativeSubstitutionIssues = (
   member: FamilyMember,
-  batchOutputs: { readonly counts: ReadonlyMap<string, bigint>; readonly unbounded: ReadonlySet<string> },
-  familyAlts: ReadonlySet<string>,
-  reported: Set<string>,
+  query: SubstitutionQuery,
+  context: ResolveContext,
 ): ReversibleFamilyIssue[] => {
   const { recipe, target, inputs } = member;
+  const { batchOutputs, familyAlts, reported } = query;
   const issues: ReversibleFamilyIssue[] = [];
-  const candidates = new Set<string>([...batchOutputs.counts.keys(), ...batchOutputs.unbounded]);
-  for (const yieldItem of candidates) {
-    const batchCount = batchOutputs.counts.get(yieldItem) ?? 0n;
-    if (
-      !reported.has(yieldItem) &&
-      familyAlts.has(yieldItem) &&
-      (batchOutputs.unbounded.has(yieldItem) || batchCount > (inputs.guaranteedMin.get(yieldItem) ?? 0n))
-    ) {
+  for (const yieldItem of familyAlts) {
+    if (reported.has(yieldItem)) {
+      continue;
+    }
+    const recoverable = maxIntactTargetFromOutputs(batchOutputs, yieldItem, context);
+    const guaranteed = inputs.guaranteedMin.get(yieldItem) ?? 0n;
+    if (recoverable === 'unbounded' || recoverable > guaranteed) {
       reported.add(yieldItem);
       issues.push({
         section: 'recipes',
@@ -1220,17 +1353,11 @@ const checkWorldMemberIntact = (
   const reportedAlt = new Set<string>();
   const seeds = new Set<string>();
   for (const route of target.routes) {
-    if (route.intact) {
-      const expanded = expandIntactOutputs(route.perUnit, context);
-      const scaled = new Map<string, bigint>();
-      addBigCounts(scaled, expanded.counts, BigInt(recipe.result.count));
+    if (route.intact && familyAlts.size > 0) {
+      const batchOutputs = new Map<string, bigint>();
+      addBigCounts(batchOutputs, route.perUnit, BigInt(recipe.result.count));
       issues.push(
-        ...alternativeSubstitutionIssues(
-          member,
-          { counts: scaled, unbounded: expanded.unbounded },
-          familyAlts,
-          reportedAlt,
-        ),
+        ...alternativeSubstitutionIssues(member, { batchOutputs, familyAlts, reported: reportedAlt }, context),
       );
     }
     addPositiveKeys(seeds, route.perUnit);
@@ -1249,20 +1376,15 @@ const checkItemMemberIntact = (
     return { issues: [], seeds: new Set() };
   }
   const batchFactory = targetBatchFactoryOutputs(registry, recipe);
-  const intactTotals = expandIntactOutputs(batchFactory, context);
-  const bareReach = context.intactReach.get(recipe.result.item);
-  if (bareReach) {
-    addBigCounts(intactTotals.counts, bareReach.counts, BigInt(recipe.result.count));
-    for (const item of bareReach.unbounded) {
-      intactTotals.unbounded.add(item);
-    }
-  } else {
-    addBigCount(intactTotals.counts, recipe.result.item, BigInt(recipe.result.count));
-  }
+  const batchOutputs = new Map<string, bigint>(batchFactory);
+  addBigCount(batchOutputs, recipe.result.item, BigInt(recipe.result.count));
   const seeds = new Set([recipe.result.item]);
   addPositiveKeys(seeds, batchFactory);
   return {
-    issues: alternativeSubstitutionIssues(member, intactTotals, familyAlts, new Set()),
+    issues:
+      familyAlts.size > 0
+        ? alternativeSubstitutionIssues(member, { batchOutputs, familyAlts, reported: new Set() }, context)
+        : [],
     seeds,
   };
 };
@@ -1308,8 +1430,9 @@ const collectReachableIntactOps = (
 };
 
 /**
- * Checks whether `destructive` can match or exceed `intact` directly or through subsequent intact recovery,
- * using the exact cone solver so mutually exclusive recovery routes on the same unit are never merged.
+ * Checks whether `destructive` can match or exceed `intact` over repeatable batches, directly or through
+ * subsequent intact recovery, using the exact cone solver so mutually exclusive recovery routes on the
+ * same unit are never merged.
  */
 const destructiveDominatesIntact = (
   destructive: ReadonlyMap<string, bigint>,
@@ -1357,14 +1480,18 @@ const exclusiveRouteIssue = (
   };
 };
 
-const checkExclusiveRoutes = (registry: Registry, context: ResolveContext): ReversibleFamilyIssue[] => {
+const checkItemExclusiveRoutes = (
+  registry: Registry,
+  item: ItemDef,
+  context: ResolveContext,
+): ReversibleFamilyIssue[] => {
+  if (!(item.salvage && (item.disassembly || item.unpack))) {
+    return [];
+  }
+  const destructive = expandedOutputs(registry, item.salvage);
   const issues: ReversibleFamilyIssue[] = [];
-  for (const item of registry.items.values()) {
-    if (!(item.disassembly && item.salvage)) {
-      continue;
-    }
+  if (item.disassembly) {
     const intact = expandedOutputs(registry, maxRecoveryOutputs(registry, item.disassembly, context.toolLevels));
-    const destructive = expandedOutputs(registry, item.salvage);
     const issue = exclusiveRouteIssue(destructiveDominatesIntact(destructive, intact, context.intactRoutes), {
       section: 'items',
       id: item.id,
@@ -1375,6 +1502,27 @@ const checkExclusiveRoutes = (registry: Registry, context: ResolveContext): Reve
     if (issue) {
       issues.push(issue);
     }
+  }
+  if (item.unpack) {
+    const intact = unpackRoute(registry, item, context).perUnit;
+    const issue = exclusiveRouteIssue(destructiveDominatesIntact(destructive, intact, context.intactRoutes), {
+      section: 'items',
+      id: item.id,
+      path: '.salvage',
+      dominatesMessage: `destructive salvage of "${item.id}" matches or exceeds intact unpack`,
+      limitMessage: `cannot verify salvage dominance for "${item.id}" within solver limits`,
+    });
+    if (issue) {
+      issues.push(issue);
+    }
+  }
+  return issues;
+};
+
+const checkExclusiveRoutes = (registry: Registry, context: ResolveContext): ReversibleFamilyIssue[] => {
+  const issues: ReversibleFamilyIssue[] = [];
+  for (const item of registry.items.values()) {
+    issues.push(...checkItemExclusiveRoutes(registry, item, context));
   }
   for (const furniture of registry.furniture.values()) {
     if (!(furniture.takeApart?.yield && furniture.ruin?.debris)) {
@@ -1444,7 +1592,8 @@ export const reversibleFamilyIssues = (registry: Registry): ReversibleFamilyIssu
     toolLevels,
     rubbleIds: rubbleBlockIds(registry),
     intactRoutes,
-    intactReach: computeIntactReach(registry, intactRoutes),
+    intactDag: buildIntactSccDag(registry, intactRoutes),
+    targetAmounts: new Map(),
   };
   const issues: ReversibleFamilyIssue[] = [...checkExclusiveRoutes(registry, context)];
   const { families, allMembers, placedBlocks } = collectFamilyMembers(registry, context);

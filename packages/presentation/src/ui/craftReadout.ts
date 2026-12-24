@@ -133,7 +133,7 @@ export interface CraftRow {
     group: number;
     preferred: string;
     selected: string;
-    alternatives: { kind: 'item' | 'liquid'; id: string; name: string; needed: number; found: number }[];
+    alternatives: { kind: 'item' | 'liquid'; id: string; name: string; needed: bigint; found: bigint }[];
     draws: string[];
     automatic: boolean;
     vessels: { uid: number; label: string; selected: boolean }[];
