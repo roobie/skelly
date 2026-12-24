@@ -403,8 +403,8 @@ build is, so it is hit, heard and reaches from there, and nothing of the player 
 (`packages/engine/src/game/playerSeat.ts`, `PlayerSeat`). A seated body is among no other bodies, because its build
 is the obstacle where it sits: actors pass through it, and a build, a door or a part shuts without waiting for it, or
 a build that stopped with its driver aboard would never stand. Nor are its feet on the ground, so a trap under
-the build does not catch it. A player a trap already holds gets into no seat, since the car would carry
-them off from it. A seated body sits upright whatever stance it got in from, so its hit box and reach are the
+the build does not catch it. Getting into a seat as a player does is refused while a trap holds them,
+since the car would carry them off from it. A seated body sits upright whatever stance it got in from, so its hit box and reach are the
 seated figure's. A seat that slides carries whoever sits on it
 (`packages/engine/src/core/vehicleSeat.ts`, `seatPlaceOf`). A driver takes the seat nearest a steering control
 (`packages/engine/src/core/vehicleSeat.ts`, `driverSeatOf`).

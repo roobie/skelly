@@ -490,6 +490,7 @@ describe('when a car starts and when it rests', () => {
     f.run(3);
     expect(f.session.seat.leave()).toBe('left');
     const left = f.carried();
+    expect(left?.moving).toBe(false);
     const other = f.inventory.registerVehicle({
       blueprint: SEAT_BUILDS.doored,
       placementKey: 'motion.other',

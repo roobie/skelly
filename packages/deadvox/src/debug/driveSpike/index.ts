@@ -501,15 +501,26 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
     return lap ? `lap of ${countText(lap.steps.length)} steps` : 'no lap';
   };
 
-  const stopRecording = (): void => {
+  /** The lap the running recording would keep if it stopped now. */
+  const recordedLap = (): Lap | undefined => {
     const pose = world?.carPose();
     if (recorder.kind !== 'recording' || !pose) {
-      return;
+      return undefined;
     }
     const { car, start, steps } = recorder;
-    lap = { car, start, steps, recorded: { model: contact, finish: finishOf(pose) } };
+    return { car, start, steps, recorded: { model: contact, finish: finishOf(pose) } };
+  };
+
+  const stopRecording = (): void => {
+    const recorded = recordedLap();
+    if (!recorded) {
+      return;
+    }
+    lap = recorded;
     recorder = IDLE;
-    hooks.showNotice(`Lap recorded: ${countText(steps.length)} steps; ${label('debug.drive-spike-replay')} replays`);
+    hooks.showNotice(
+      `Lap recorded: ${countText(recorded.steps.length)} steps; ${label('debug.drive-spike-replay')} replays`,
+    );
   };
 
   /** Hands the view back to the avatar and leaves the car held where it stopped. */
@@ -720,13 +731,13 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       }
     },
     async replay() {
-      stopRecording();
-      lap ??= storedLap();
-      if (!lap) {
+      // Nothing is stopped or kept until the seat is taken, so that a refused replay changes nothing.
+      const candidate = recordedLap() ?? lap ?? storedLap();
+      if (!candidate) {
         hooks.showNotice('No lap to replay');
         return;
       }
-      const build = buildKeyed(lap.car);
+      const build = buildKeyed(candidate.car);
       if (!build) {
         hooks.showNotice('The lap’s vehicle is not in this world');
         return;
@@ -736,8 +747,10 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       if (!car) {
         return;
       }
-      restartAt(car, lap.start);
-      recorder = { kind: 'replaying', lap, at: 0 };
+      stopRecording();
+      const replayed = (lap ??= candidate);
+      restartAt(car, replayed.start);
+      recorder = { kind: 'replaying', lap: replayed, at: 0 };
       // The keys are held and pressed before the lap takes the car, which they must not act on afterwards.
       controls.reset();
       hooks.showNotice(`Replaying a lap on ${contact}`);
