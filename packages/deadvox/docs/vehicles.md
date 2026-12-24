@@ -212,8 +212,10 @@ they sit on it. Glazing is see-through through its finish rather than a separate
 
 The car's parts, places and supports come from its skelly-assets blueprint, so the game and the assets cannot drift
 apart; the game adds only what is gameplay. See `packages/mods/skelly.ground-vehicles/vehicles.jsonnet`, `hatchback`.
-The mass no part models is ballast inside the suspension parts, so the car keeps its reference's kerb weight and its
-share on each axle; see `packages/skelly-assets/models/vehicles/kit.libsonnet`, `ballasted`.
+The parts carry the reference's dry weight and its share on each axle, with the mass no part models as ballast inside
+the suspension parts; see `packages/skelly-assets/models/vehicles/kit.libsonnet`, `ballasted`. Liquids weigh nothing
+in the drive until #2436, so the car drives lighter than the reference at its kerb: a liquid is contents rather than a
+part, and the drive has no seat to place it by.
 
 A body panel is larger than a floor pile, so panels stay capped at the pile's size; see
 `packages/mods/skelly.ground-vehicles/vehicles.libsonnet`, `pileSize`. The cap costs nothing until a carrying design
