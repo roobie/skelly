@@ -5,7 +5,12 @@ import { bodyOverlapsBlock, bodyOverlapsVehicles } from '@skelly/engine/internal
 import { rayBoxDistance } from '@skelly/engine/internal/core/rayBox.ts';
 import { VehicleOccupancy } from '@skelly/engine/internal/core/vehicleOccupancy.ts';
 import { boundsOf } from '@skelly/engine/internal/core/vehiclePose.ts';
-import { livePartBoxes, vehiclePartHullsAt, vehiclePartSwing } from '@skelly/engine/internal/core/vehicleProjection.ts';
+import {
+  livePartBoxes,
+  placedFittings,
+  vehiclePartHullsAt,
+  vehiclePartSwing,
+} from '@skelly/engine/internal/core/vehicleProjection.ts';
 import { PlayerSeat } from '@skelly/engine/internal/game/playerSeat.ts';
 import { Inventory } from '@skelly/engine/inventory';
 import { decodeSave, type SaveSnapshot } from '@skelly/engine/save';
@@ -1540,7 +1545,11 @@ describe('a seated player who changes seats, in a parked build or a moving one',
 
     const opened = vehicles.get(f.id)!.fittings.find(({ open }) => open)!.id;
     vehicles.setOpen(registry, f.id, opened, false);
-    expect(built(), 'changed').toBeGreaterThan(before);
+    const changed = built();
+    expect(changed, 'changed').toBeGreaterThan(before);
+
+    vehicles.restoreState(registry, vehicles.snapshotState());
+    expect(built(), 'restored').toBeGreaterThan(changed);
   });
 
   it('keeps a driver in a moving build at the wheel, and lets them out once it rests', () => {
@@ -1666,8 +1675,9 @@ describe('a seat aimed at from another seat', () => {
   it('counts a backrest as its seat by itself, and never the seat looked from', () => {
     const found = builds.flatMap((blueprint) => {
       const at = fromWheel(blueprint);
-      const backrests = at.vehicle.fittings.flatMap(({ id }) => {
-        const seat = at.f.session.seat.seatOf(at.f.id, id);
+      // Read from what the parts rest on, not from the mapping under test.
+      const backrests = placedFittings(registry, at.vehicle).flatMap(({ id, supportedBy }) => {
+        const seat = supportedBy.length === 1 ? at.seats.find((other) => other === supportedBy[0]) : undefined;
         return seat !== undefined && !at.seats.includes(id) ? [{ id, seat }] : [];
       });
       const beside = backrests.find(({ seat }) => at.front.includes(seat));

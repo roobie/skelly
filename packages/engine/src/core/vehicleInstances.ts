@@ -685,7 +685,7 @@ export class VehicleInstances {
   private builds = 0;
 
   /**
-   * Goes up only when what a build is made of changes: added, rebuilt, ended or restowed. What is derived from a build
+   * Goes up only when what a build is made of may have changed, as a restore may too. What is derived from a build
    * in its own frame keeps by this, since a car under way raises `revision` at every step it is carried.
    */
   get builtRevision(): number {
@@ -1118,6 +1118,7 @@ export class VehicleInstances {
       byFitting.set(fittingId, { ...swing });
       this.swings.set(id, byFitting);
     }
+    this.builds += 1;
     this.journal.restart();
   }
 }

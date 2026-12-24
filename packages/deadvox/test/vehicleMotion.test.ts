@@ -871,7 +871,11 @@ describe('what a drawing reads of a car', () => {
     const turned = yaw();
     expect(Math.abs(turned - ahead)).toBeGreaterThan(1);
 
-    f.session.seat.door();
+    const openParts = () => f.inventory.vehicles.get(f.id)!.fittings.flatMap(({ id, open }) => (open ? [id] : []));
+    const openBefore = openParts();
+    expect(f.session.seat.door()).toBe('operating');
+    f.run(3);
+    expect(openParts(), 'the door has opened').not.toEqual(openBefore);
     expect(yaw(), 'after a door').toBeCloseTo(turned);
 
     expect(f.session.seat.move(f.id, wheel, beside)).toBeUndefined();
