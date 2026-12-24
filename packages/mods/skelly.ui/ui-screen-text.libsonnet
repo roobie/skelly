@@ -27,6 +27,8 @@
     operateSeat: '{key}: {action} the {part} ({vehicle}) · {key} (hold): get in',
     seat: '{key}: work on the {part} ({vehicle}) · {key} (hold): get in',
     getIn: 'Get in',
+    engineOff: '{starter} (hold): start the engine · {leave} (hold): get out',
+    engineRunning: '{leave}: door · {leave} (hold): get out',
     tank: '{key}: work on the {part} ({vehicle}) · {key} (hold): pour fuel',
     pourIn: 'Pour from {item}',
     drawOut: 'Draw into {item}',

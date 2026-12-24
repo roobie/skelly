@@ -27,6 +27,7 @@ import { CONTACT_MODELS, type ContactModelName } from '../src/vehicleMotion/cont
 import { FORWARD, LEFT } from '../src/vehicleMotion/frameAxes.ts';
 import type { TerrainSource } from '../src/vehicleMotion/terrainSurfaces.ts';
 import { brakeDecel, fixtureCar, fixtureHatch, fixtureTracked, RADIUS_METRES } from './driveSpikeFixtureCar.ts';
+import { STEERING } from './driveSpikeKeys.ts';
 import {
   api,
   cruise,
@@ -1188,7 +1189,7 @@ describe('a raycast car tapped off its line at speed on level block ground', () 
       ({ body } = context);
       return CONTACT_MODELS.raycast(context);
     });
-    const controls = new DriveControls();
+    const controls = new DriveControls(STEERING);
     const keys = { throttle: false, brake: false, left: false, right: false, starter: false };
     const drive = (right: boolean) => {
       const pose = spike.carPose()!;

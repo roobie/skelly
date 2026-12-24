@@ -42,6 +42,8 @@ export interface MotionStep {
   readonly heldUp: boolean;
   readonly wheels: readonly WheelPose[];
   readonly reading?: DriveReading;
+  /** What the driven wheels turn the gearbox at, as a road speed; none where the model spins no wheels. */
+  readonly roadSpeed?: number;
 }
 
 export interface VehicleMotionPort {

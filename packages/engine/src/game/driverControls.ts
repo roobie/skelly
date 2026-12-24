@@ -1,4 +1,5 @@
 import { approach } from '../core/actorMotion.ts';
+import type { PlayerDef } from '../core/schema.ts';
 import type { DriveControlsState, DriveInput } from '../core/vehicleDriveInput.ts';
 import { NEUTRAL_GEAR, REVERSE_GEAR } from '../core/vehicleDriveline.ts';
 import { STEP_SECONDS, ThrottlePedal } from './throttlePedal.ts';
@@ -37,11 +38,6 @@ const shiftOf = (action: string): number | undefined => {
   return action.startsWith(GEAR_ACTION_PREFIX) ? Number(action.slice(GEAR_ACTION_PREFIX.length)) : undefined;
 };
 
-/** A key steers to full lock over a fraction of a second, so a tap makes a small correction instead of a full turn. */
-const STEER_PER_SECOND = 2.5;
-/** Letting go centres the wheel faster than turning it, as a self-centring wheel does. */
-const CENTRE_PER_SECOND = 4;
-
 /**
  * Turns held keys into a `DriveInput` once per physics step, so the steering and pedal ramps' rates do not depend on
  * frame rate. A shift or a change of range is a key press, not a held key, so it waits here for the next step and goes
@@ -56,7 +52,10 @@ export class DriveControls {
   /** The raise key was pressed since the last reset, so its release may step the setting. */
   private raiseArmed = false;
 
-  constructor(saved?: DriveControlsState) {
+  private readonly steering: PlayerDef['driveSteering'];
+
+  constructor(steering: PlayerDef['driveSteering'], saved?: DriveControlsState) {
+    this.steering = steering;
     this.pedal = new ThrottlePedal(saved?.pedal);
     if (saved) {
       this.steer = saved.steer;
@@ -152,7 +151,7 @@ export class DriveControls {
   step(keys: DriveKeys): DriveInput {
     const target = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
     const outward = target !== 0 && Math.sign(target) !== -Math.sign(this.steer);
-    const rate = outward ? STEER_PER_SECOND : CENTRE_PER_SECOND;
+    const rate = outward ? this.steering.turnPerSimSecond : this.steering.centrePerSimSecond;
     this.steer = approach(this.steer, target, rate * STEP_SECONDS);
     const [shift, changeRange] = [this.asked, this.rangeAsked];
     this.asked = undefined;
