@@ -620,8 +620,8 @@ export interface FittedItemIndex {
   readonly comesWithRefCount: ReadonlyMap<string, number>;
   /** Exact set of item ids that appear as a mounted default attachment or a `comesWith` child anywhere in `registry`. */
   readonly fittedTargets: ReadonlySet<string>;
-  /** Subset of `fittedTargets` referenced directly by a model's `gun.attachments`. */
-  readonly mountedAttachmentItems: ReadonlySet<string>;
+  /** Subset of `fittedTargets` reachable from any model's `gun.attachments` via attachments or `comesWith` chains. */
+  readonly modelReachableTargets: ReadonlySet<string>;
   readonly modelDefaults: Map<ModelDef, ModelDefaultCache>;
   readonly modelFitted: Map<ModelDef, ReadonlyMap<string, bigint>>;
   readonly modelDistinctCount: Map<ModelDef, number>;
@@ -641,22 +641,53 @@ const EMPTY_MODELS: readonly ModelDef[] = [];
 const EMPTY_BIGINT_MAP: ReadonlyMap<string, bigint> = new Map();
 const MAX_FITTED_CACHE_ENTRIES = 65_536;
 
-const collectMountedAttachmentTargets = (
+const enqueueModelAttachments = (
+  model: ModelDef,
+  attachmentItems: ReadonlyMap<string, string>,
+  fittedTargets: Set<string>,
+  state: { readonly reachable: Set<string>; readonly queue: string[] },
+): void => {
+  for (const attachment of model.gun?.attachments ?? []) {
+    const attachmentItemId = attachmentItems.get(attachment.id);
+    if (attachmentItemId !== undefined) {
+      fittedTargets.add(attachmentItemId);
+      if (!state.reachable.has(attachmentItemId)) {
+        state.reachable.add(attachmentItemId);
+        state.queue.push(attachmentItemId);
+      }
+    }
+  }
+};
+
+const collectModelReachableTargets = (
   registry: Registry,
   attachmentItems: ReadonlyMap<string, string>,
   fittedTargets: Set<string>,
 ): Set<string> => {
-  const mountedAttachmentItems = new Set<string>();
+  const reachable = new Set<string>();
+  const queue: string[] = [];
+  const state = { reachable, queue };
   for (const model of registry.models.values()) {
-    for (const attachment of model.gun?.attachments ?? []) {
-      const attachmentItemId = attachmentItems.get(attachment.id);
-      if (attachmentItemId !== undefined) {
-        fittedTargets.add(attachmentItemId);
-        mountedAttachmentItems.add(attachmentItemId);
-      }
+    enqueueModelAttachments(model, attachmentItems, fittedTargets, state);
+  }
+  const visitedModels = new Set<ModelDef>();
+  while (queue.length > 0) {
+    const def = registry.items.get(queue.pop()!);
+    if (!def) {
+      continue;
+    }
+    const model = def.model === undefined ? undefined : registry.models.get(def.model);
+    if (model && !visitedModels.has(model)) {
+      visitedModels.add(model);
+      enqueueModelAttachments(model, attachmentItems, fittedTargets, state);
+    }
+    const comesWith = def.consumableSlot?.comesWith;
+    if (comesWith !== undefined && !reachable.has(comesWith)) {
+      reachable.add(comesWith);
+      queue.push(comesWith);
     }
   }
-  return mountedAttachmentItems;
+  return reachable;
 };
 
 const buildFittedIndexMaps = (
@@ -665,7 +696,7 @@ const buildFittedIndexMaps = (
   readonly attachmentItems: Map<string, string>;
   readonly comesWithRefCount: Map<string, number>;
   readonly fittedTargets: Set<string>;
-  readonly mountedAttachmentItems: Set<string>;
+  readonly modelReachableTargets: Set<string>;
 } => {
   const attachmentItems = new Map<string, string>();
   const comesWithRefCount = new Map<string, number>();
@@ -682,19 +713,19 @@ const buildFittedIndexMaps = (
       fittedTargets.add(comesWith);
     }
   }
-  const mountedAttachmentItems = collectMountedAttachmentTargets(registry, attachmentItems, fittedTargets);
-  return { attachmentItems, comesWithRefCount, fittedTargets, mountedAttachmentItems };
+  const modelReachableTargets = collectModelReachableTargets(registry, attachmentItems, fittedTargets);
+  return { attachmentItems, comesWithRefCount, fittedTargets, modelReachableTargets };
 };
 
 /** Builds a scoped default-fitted index for one immutable pass over `registry`. */
 export const createFittedItemIndex = (registry: Registry): FittedItemIndex => {
-  const { attachmentItems, comesWithRefCount, fittedTargets, mountedAttachmentItems } = buildFittedIndexMaps(registry);
+  const { attachmentItems, comesWithRefCount, fittedTargets, modelReachableTargets } = buildFittedIndexMaps(registry);
   return {
     registry,
     attachmentItems,
     comesWithRefCount,
     fittedTargets,
-    mountedAttachmentItems,
+    modelReachableTargets,
     modelDefaults: new Map(),
     modelFitted: new Map(),
     modelDistinctCount: new Map(),
@@ -1276,11 +1307,7 @@ const signatureForModelWithLeafComesWith = (
     return { extraItems: [comesWith], models: [model], distinctCount: pairCount };
   }
   const cachedModelCount = index.modelDistinctCount.get(model);
-  if (
-    cachedModelCount !== undefined &&
-    !index.mountedAttachmentItems.has(comesWith) &&
-    (index.comesWithRefCount.get(comesWith) ?? 0) <= 1
-  ) {
+  if (cachedModelCount !== undefined && !index.modelReachableTargets.has(comesWith)) {
     const distinctCount = cachedModelCount + 1;
     recordPairDistinctCount(index, model, comesWith, distinctCount);
     return { extraItems: [comesWith], models: [model], distinctCount };
@@ -1292,6 +1319,52 @@ const signatureForModelWithLeafComesWith = (
   const distinctCount = res.counts.size + (res.counts.has(comesWith) ? 0 : 1);
   recordPairDistinctCount(index, model, comesWith, distinctCount);
   return { extraItems: [comesWith], models: [model], distinctCount };
+};
+
+const prewarmTargetModelForItem = (index: FittedItemIndex, itemId: string): ModelDef | undefined => {
+  const def = index.registry.items.get(itemId);
+  if (!def) {
+    return undefined;
+  }
+  const { model, comesWith } = itemDirectFittedSlots(index, def);
+  if (!(model && comesWith) || comesWith === itemId) {
+    return undefined;
+  }
+  if (isLeafFittedItem(index, comesWith) && !index.modelReachableTargets.has(comesWith)) {
+    return undefined;
+  }
+  return model;
+};
+
+/**
+ * Batches uncached `(model, comesWith)` signature queries by `model` for reachable candidate items so round-robin
+ * variant ordering never thrashes the LRU model cache even when consumables are non-leaf or appear on other models.
+ */
+export const prewarmFittedItemSignatures = (index: FittedItemIndex, itemIds: Iterable<string>): void => {
+  const seen = new Set<string>();
+  const byModel = new Map<ModelDef, string[]>();
+  for (const itemId of itemIds) {
+    if (seen.has(itemId) || index.itemSignatures.has(itemId)) {
+      continue;
+    }
+    seen.add(itemId);
+    const model = prewarmTargetModelForItem(index, itemId);
+    if (!model) {
+      continue;
+    }
+    let ids = byModel.get(model);
+    if (!ids) {
+      ids = [];
+      byModel.set(model, ids);
+    }
+    ids.push(itemId);
+  }
+  for (const [model, ids] of byModel) {
+    indexedModelOnlyFitted(index, model, modelDefaultCacheFor(index, model));
+    for (const itemId of ids) {
+      indexedItemFittedSignature(index, itemId);
+    }
+  }
 };
 
 const cachedModelComesWithPairCount = (
@@ -1323,6 +1396,21 @@ const signatureForDecomposedChain = (
   itemId: string,
   chain: DecomposedComesWithChain,
 ): ItemFittedSignature => {
+  if (chain.extraItems.length === 0 && chain.models.length === 0 && chain.sharedComesWith !== undefined) {
+    // An acyclic shared `comesWith` root cannot contain an item whose direct `comesWith` is that root.
+    const cachedCwCount = index.comesWithDistinctCount.get(chain.sharedComesWith);
+    if (cachedCwCount !== undefined) {
+      if (index.comesWithFitted.has(chain.sharedComesWith)) {
+        touchFittedLru(index, chain.sharedComesWith);
+      }
+      return {
+        extraItems: EMPTY_STRINGS,
+        models: EMPTY_MODELS,
+        sharedComesWith: chain.sharedComesWith,
+        distinctCount: cachedCwCount,
+      };
+    }
+  }
   const canCachePair =
     chain.extraItems.length === 0 && chain.models.length === 1 && chain.sharedComesWith !== undefined;
   const cachedPair = canCachePair

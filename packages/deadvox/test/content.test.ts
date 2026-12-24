@@ -12548,211 +12548,176 @@ describe('reversible family authoring checks', () => {
     }
   });
 
-  it('refines equal-cost uncertain multi-model furniture sources without quadratic rescanning', () => {
-    const guns = buildSharedGunFixtureData('fixture_r20_f2', 8, 7);
-    const perSource = 9000;
+  const buildBitmaskGunFixtureData = (
+    prefix: string,
+    spec: {
+      readonly modelCount: number;
+      readonly attachmentCount: number;
+      readonly bitmaskStart: number;
+      readonly bitmaskBits: number;
+    },
+  ) => {
+    const shared = buildSharedGunFixtureData(prefix, 1, spec.attachmentCount);
+    const models = [
+      ...Array.from({ length: spec.modelCount }, (_m, m) => {
+        const bit = m >= spec.bitmaskStart && m < spec.bitmaskStart + spec.bitmaskBits ? m - spec.bitmaskStart : -1;
+        const pickedIndices =
+          bit < 0
+            ? Array.from({ length: spec.attachmentCount }, (_i, i) => i)
+            : Array.from({ length: spec.attachmentCount }, (_i, i) => i).filter((j) => (j & (1 << bit)) !== 0);
+        return {
+          ...shared.baseGunAtomModel,
+          id: `${prefix}_model_${m}`,
+          collision: shared.baseAttachAtomModel.collision,
+          gun: {
+            ...shared.baseGunModel.gun!,
+            attachmentSlots: pickedIndices.map((j) => shared.slots[j]!),
+            attachments: pickedIndices.map((j) => shared.attachments[j]!),
+            compatibility: undefined,
+            compatibilityPairs: undefined,
+          },
+        };
+      }),
+      ...shared.attachMetas.map((meta, i) => ({
+        ...shared.baseAttachAtomModel,
+        id: `${prefix}_att_model_${i}`,
+        gun: { attachment: meta },
+      })),
+    ];
+    const gunItems = Array.from({ length: spec.modelCount }, (_m, m) => ({
+      id: `${prefix}_gun_${m}`,
+      name: `G${m}`,
+      category: 'weapon' as const,
+      weight: 1000,
+      size: shared.firearmDonor.size,
+      firearm: shared.firearmDonor.firearm,
+      workInProgress: false,
+      model: `${prefix}_model_${m}`,
+    }));
+    return { ...shared, models, gunItems };
+  };
+
+  const pickCombinations = (pool: readonly number[], choose: number, limit: number): number[][] => {
+    const out: number[][] = [];
+    const cur: number[] = [];
+    const walk = (start: number): void => {
+      if (out.length >= limit) {
+        return;
+      }
+      if (cur.length === choose) {
+        out.push([...cur]);
+        return;
+      }
+      for (let i = start; i < pool.length && out.length < limit; i += 1) {
+        cur.push(pool[i]!);
+        walk(i + 1);
+        cur.pop();
+      }
+    };
+    walk(0);
+    return out;
+  };
+
+  it('refines equal-cost uncertain multi-model salvage sources without quadratic rescanning', () => {
+    // 7 bitmask models (0..6) produce 128 singleton partition classes; 11 full models (7..17) mount all 128.
+    // Every 6-full + 1-bitmask combo costs 832 partition work (2,040 combos = 1,697,280 > 1,048,576), leaving ~780
+    // genuinely unresolved chunks (~390 per source) entering selectRawLimitWinner with equal bounds.
+    const guns = buildBitmaskGunFixtureData('fixture_r20_f2', {
+      modelCount: 18,
+      attachmentCount: 128,
+      bitmaskStart: 0,
+      bitmaskBits: 7,
+    });
+    const fullCombos = pickCombinations([7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17], 6, 462);
+    const allCombos: number[][] = [];
+    for (const full6 of fullCombos) {
+      for (let b = 0; b < 7 && allCombos.length < 2040; b += 1) {
+        allCombos.push([b, ...full6]);
+      }
+    }
     const support = {
       source: 'fixture-r20-f2-support.json',
       data: {
         sounds: guns.sounds,
         models: guns.models,
-        items: [
-          {
-            id: 'fixture_r20_f2_raw',
-            name: 'R20 F2 Raw',
-            category: 'material' as const,
-            weight: 1,
-            size: [1, 1] as [number, number],
-            workInProgress: false,
-          },
-          ...guns.attachItems,
-          ...guns.gunItems,
-        ],
-        partBlueprints: [
-          {
-            id: 'fixture_r20_f2_bp',
-            slots: Array.from({ length: 7 }, (_s, i) => ({
-              id: `slot_${i}`,
-              name: `Slot ${i}`,
-              accepts: [`fixture_r20_f2_gun_${i}`],
-              initial: { item: `fixture_r20_f2_gun_${i}`, condition: [0.8, 1] as [number, number] },
-              service: { timeGameMinutes: 1 },
-            })),
-          },
-        ],
-        furniture: Array.from({ length: perSource * 2 }, (_f, i) => ({
-          id: `fixture_r20_f2_furn_${i}`,
-          name: `R20 F2 Furn ${i}`,
-          size: [1, 1, 1] as [number, number, number],
-          color: '#808080',
-          massKg: 5,
-          breach: fixtureBreach(),
-          material: FIXTURE_MATERIAL,
-          takeApart: { parts: 'fixture_r20_f2_bp' },
-          ruin: { debris: [{ item: 'fixture_r20_f2_gun_7', count: 1 }] },
-        })),
+        items: [...guns.attachItems, ...guns.gunItems],
       },
     };
-    const makePlacerSource = (label: string, offset: number) => ({
+    const makeSalvageSource = (label: string, tag: string, parity: number) => ({
       source: `fixture-r20-f2-${label}.json`,
       data: {
-        recipes: Array.from({ length: perSource }, (_r, i) => ({
-          id: `fixture_r20_f2_${label}_${i}`,
-          category: 'materials',
-          tags: [],
-          searchTerms: [],
-          result: { entity: `fixture_r20_f2_furn_${offset + i}`, count: 1 as const },
-          placementReviewOrder: 'spot-first' as const,
-          timeGameMinutes: 1,
-          skills: { crafting: 0 },
-          qualities: {},
-          components: [[{ item: 'fixture_r20_f2_raw', count: 1 }]],
-        })),
+        items: allCombos
+          .filter((_c, idx) => idx % 2 === parity)
+          .map((combo, idx) => ({
+            id: `fixture_r20_f2_${label}_${String(idx).padStart(4, '0')}`,
+            name: `${tag}${idx}`,
+            category: 'misc' as const,
+            weight: 5,
+            size: [1, 1] as [number, number],
+            workInProgress: false,
+            salvageTimeGameMinutes: 1,
+            salvage: combo.map((m) => ({ item: `fixture_r20_f2_gun_${m}`, count: 1 })),
+          })),
       },
     });
-    const srcA = makePlacerSource('a', 0);
-    const srcB = makePlacerSource('b', perSource);
+    const srcA = makeSalvageSource('a', 'FA', 0);
+    const srcB = makeSalvageSource('b', 'FB', 1);
 
-    const first = buildRegistry([baseSupport, support, srcA, srcB]);
-    const second = buildRegistry([baseSupport, support, srcB, srcA]);
-    expect(first.issues).toHaveLength(1);
-    expect(first.issues[0]!.message).toContain('material-cycle analysis exceeded its work limit');
-    expect(second.issues.map((i) => [i.source, i.path])).toEqual(first.issues.map((i) => [i.source, i.path]));
+    expect(buildRegistry([baseSupport, support, srcA]).issues).toEqual([]);
+    expect(buildRegistry([baseSupport, support, srcB]).issues).toEqual([]);
+
+    const runMeasured = (sources: Parameters<typeof buildRegistry>[0]) => {
+      const originalSort = Array.prototype.sort;
+      let refSortCalls = 0;
+      Array.prototype.sort = function (compareFn) {
+        if (this.length > 0 && typeof this[0] === 'object' && this[0] !== null && 'shareMultiplier' in this[0]) {
+          refSortCalls += 1;
+        }
+        return originalSort.call(this, compareFn);
+      };
+      try {
+        return { built: buildRegistry(sources), refSortCalls };
+      } finally {
+        Array.prototype.sort = originalSort;
+      }
+    };
+
+    const first = runMeasured([baseSupport, support, srcA, srcB]);
+    const second = runMeasured([baseSupport, support, srcB, srcA]);
+    expect(first.built.issues).toHaveLength(1);
+    expect(first.built.issues[0]!.message).toContain('material-cycle analysis exceeded its work limit');
+    expect(second.built.issues.map((i) => [i.source, i.path])).toEqual(
+      first.built.issues.map((i) => [i.source, i.path]),
+    );
+    // Both competing sources must enter iterative refinement (>= 2 sorted ref lists) without quadratic rescans (<= 6).
+    expect(first.refSortCalls).toBeGreaterThanOrEqual(2);
+    expect(first.refSortCalls).toBeLessThanOrEqual(6);
+    expect(second.refSortCalls).toBeGreaterThanOrEqual(2);
+    expect(second.refSortCalls).toBeLessThanOrEqual(6);
   });
 
-  it('keeps shared block uncertainty bounded across long chains even with 600 distinct salvage combos', () => {
+  it('keeps shared block uncertainty bounded across long chains with unresolved rubble chunks', () => {
     const donorBlockMaterial = [...baseRegistry.blockMaterials.values()][0]!;
     const donorSounds = [
       ...new Set([donorBlockMaterial.blowSounds.noDamage, donorBlockMaterial.blowSounds.damage]),
     ].map((id) => baseRegistry.sounds.get(id)!);
-    // 16 salvage models (each mounting a distinct pattern of 250 attachments) + 2 overlapping rubble models.
-    const salvageModelCount = 16;
-    const totalAttachments = 400;
-    const guns = buildSharedGunFixtureData('fixture_r20_f3', 2, 250);
-    const extraSlots = Array.from({ length: totalAttachments }, (_s, i) => ({
-      id: `fixture_r20_f3_eslot_${i}`,
-      mount: 'muzzle' as const,
-      position: [0, 0, 0.3] as [number, number, number],
-      direction: [0, 0, 1] as [number, number, number],
-      up: [0, 1, 0] as [number, number, number],
-    }));
-    const extraMetas = Array.from({ length: totalAttachments }, (_a, i) => ({
-      id: `fixture_r20_f3_eatt_${i}`,
-      kind: 'muzzle-device' as const,
-      mount: 'muzzle' as const,
-      mountFrame: { normal: [0, 0, 1] as [number, number, number], up: [0, 1, 0] as [number, number, number] },
-      properties: {},
-    }));
-    const templateNode = guns.baseGunModel.gun!.attachments![0]!.node;
-    const salvageModels = Array.from({ length: salvageModelCount }, (_m, m) => {
-      const picked = Array.from({ length: 250 }, (_k, k) => (m * 17 + k) % totalAttachments);
-      return {
-        ...guns.baseGunAtomModel,
-        id: `fixture_r20_f3_smodel_${m}`,
-        collision: guns.baseAttachAtomModel.collision,
-        gun: {
-          ...guns.baseGunModel.gun!,
-          attachmentSlots: picked.map((idx) => extraSlots[idx]!),
-          attachments: picked.map((idx) => ({
-            ...extraMetas[idx]!,
-            node: templateNode,
-            mountedAt: extraSlots[idx]!.id,
-          })),
-          compatibility: undefined,
-          compatibilityPairs: undefined,
-        },
-      };
+    // 8 bitmask models (0..7) create 256 singleton partition classes; 15 full models (8..22) mount all 256.
+    // 1,050 distinct 4-full salvage combos consume 1,050 × 1,024 = 1,075,200 > 1,048,576 partition budget, leaving
+    // every 5-full rubble chunk (cost 1,280) genuinely unresolved when creditPlacedBlocks runs.
+    const guns = buildBitmaskGunFixtureData('fixture_r20_f3', {
+      modelCount: 23,
+      attachmentCount: 256,
+      bitmaskStart: 0,
+      bitmaskBits: 8,
     });
-    const combos: number[][] = [];
-    const pick8 = (start: number, cur: number[]): void => {
-      if (combos.length >= 600) {
-        return;
-      }
-      if (cur.length === 8) {
-        combos.push([...cur]);
-        return;
-      }
-      for (let i = start; i < salvageModelCount && combos.length < 600; i += 1) {
-        cur.push(i);
-        pick8(i + 1, cur);
-        cur.pop();
-      }
-    };
-    pick8(0, []);
+    const fullPool = Array.from({ length: 15 }, (_m, i) => 8 + i);
+    const salvageCombos = pickCombinations(fullPool, 4, 1050);
+    const rubbleCombos = pickCombinations(fullPool, 5, 33);
     const chainLength = 2048;
-    const support = {
-      source: 'fixture-r20-f3-support.json',
-      data: {
-        sounds: [...new Set([...guns.sounds, ...donorSounds])],
-        models: [
-          ...guns.models,
-          ...salvageModels,
-          ...extraMetas.map((meta, i) => ({
-            ...guns.baseAttachAtomModel,
-            id: `fixture_r20_f3_eatt_model_${i}`,
-            gun: { attachment: meta },
-          })),
-        ],
-        items: [
-          {
-            id: 'fixture_r20_f3_in',
-            name: 'R20 F3 In',
-            category: 'material' as const,
-            weight: 1,
-            size: [1, 1] as [number, number],
-            workInProgress: false,
-          },
-          ...guns.attachItems,
-          ...guns.gunItems,
-          ...extraMetas.map((_m, i) => ({
-            id: `fixture_r20_f3_eatt_item_${i}`,
-            name: `EA${i}`,
-            category: 'misc' as const,
-            weight: 10,
-            size: [1, 1] as [number, number],
-            workInProgress: false,
-            model: `fixture_r20_f3_eatt_model_${i}`,
-          })),
-          ...Array.from({ length: salvageModelCount }, (_m, m) => ({
-            id: `fixture_r20_f3_sgun_${m}`,
-            name: `SG${m}`,
-            category: 'weapon' as const,
-            weight: 1000,
-            size: guns.firearmDonor.size,
-            firearm: guns.firearmDonor.firearm,
-            workInProgress: false,
-            model: `fixture_r20_f3_smodel_${m}`,
-          })),
-        ],
-        blockMaterials: [
-          {
-            ...donorBlockMaterial,
-            id: 'fixture_r20_f3_mat',
-            breakable: true,
-            crumblesUnderLoad: false,
-            flammability: undefined,
-            rubble: [
-              { item: 'fixture_r20_f3_gun_0', count: 1 },
-              { item: 'fixture_r20_f3_gun_1', count: 1 },
-            ],
-            fallsTo: { block: `fixture_r20_f3_b_${chainLength - 1}` },
-          },
-        ],
-        blocks: Array.from({ length: chainLength }, (_b, i) => ({
-          id: `fixture_r20_f3_b_${i}`,
-          name: `R20 F3 B ${i}`,
-          color: '#7a5534',
-          solid: true,
-          opaque: true,
-          material: 'fixture_r20_f3_mat',
-          ...(i + 1 < chainLength ? { fallsTo: { block: `fixture_r20_f3_b_${i + 1}` } } : {}),
-        })),
-      },
-    };
     const salvageSource = {
       source: 'fixture-r20-f3-salvage.json',
       data: {
-        items: combos.map((combo, idx) => ({
+        items: salvageCombos.map((combo, idx) => ({
           id: `fixture_r20_f3_combo_${idx}`,
           name: `C${idx}`,
           category: 'misc' as const,
@@ -12760,7 +12725,7 @@ describe('reversible family authoring checks', () => {
           size: [1, 1] as [number, number],
           workInProgress: false,
           salvageTimeGameMinutes: 1,
-          salvage: combo.map((m) => ({ item: `fixture_r20_f3_sgun_${m}`, count: 1 })),
+          salvage: combo.map((m) => ({ item: `fixture_r20_f3_gun_${m}`, count: 1 })),
         })),
       },
     };
@@ -12784,13 +12749,96 @@ describe('reversible family authoring checks', () => {
       },
     }));
 
-    const built = buildRegistry([baseSupport, support, salvageSource, ...placers]);
-    expect(built.issues.length).toBeGreaterThan(0);
-    expect(built.issues.some((issue) => issue.source === 'fixture-r20-f3-salvage.json')).toBe(true);
-    expect(built.issues.some((issue) => issue.source === 'fixture-r20-f3-p-0000.json')).toBe(true);
-    for (const issue of built.issues) {
-      expect(issue.message).toContain('material-cycle analysis exceeded its work limit');
-    }
+    const runBlockUncertainty = (rubbleVariantCount: number) => {
+      const support = {
+        source: 'fixture-r20-f3-support.json',
+        data: {
+          sounds: [...new Set([...guns.sounds, ...donorSounds])],
+          models: guns.models,
+          items: [
+            {
+              id: 'fixture_r20_f3_in',
+              name: 'R20 F3 In',
+              category: 'material' as const,
+              weight: 1,
+              size: [1, 1] as [number, number],
+              workInProgress: false,
+            },
+            {
+              id: 'fixture_r20_f3_bitmask_seed',
+              name: 'BM',
+              category: 'misc' as const,
+              weight: 5,
+              size: [1, 1] as [number, number],
+              workInProgress: false,
+              salvageTimeGameMinutes: 1,
+              salvage: Array.from({ length: 8 }, (_m, m) => ({ item: `fixture_r20_f3_gun_${m}`, count: 1 })),
+            },
+            ...guns.attachItems,
+            ...guns.gunItems,
+          ],
+          blockMaterials: Array.from({ length: rubbleVariantCount }, (_v, v) => ({
+            ...donorBlockMaterial,
+            id: `fixture_r20_f3_mat_${v}`,
+            breakable: true,
+            crumblesUnderLoad: false,
+            flammability: undefined,
+            rubble: rubbleCombos[v]!.map((m) => ({ item: `fixture_r20_f3_gun_${m}`, count: 1 })),
+            fallsTo: { block: `fixture_r20_f3_b_${chainLength - 1}` },
+          })),
+          blocks: Array.from({ length: chainLength }, (_b, i) => ({
+            id: `fixture_r20_f3_b_${i}`,
+            name: `R20 F3 B ${i}`,
+            color: '#7a5534',
+            solid: true,
+            opaque: true,
+            material: `fixture_r20_f3_mat_${i % rubbleVariantCount}`,
+            ...(i + 1 < chainLength ? { fallsTo: { block: `fixture_r20_f3_b_${i + 1}` } } : {}),
+          })),
+        },
+      };
+      const originalSet = Map.prototype.set;
+      let chunkKeySets = 0;
+      let dagChunkNodeSets = 0;
+      Map.prototype.set = function (key, value) {
+        if (typeof key === 'object' && key !== null && 'chunkId' in key && 'lowerEntries' in key) {
+          chunkKeySets += 1;
+          if (
+            Array.isArray(value) &&
+            value.length > 0 &&
+            typeof value[0] === 'object' &&
+            value[0] !== null &&
+            'nodeIdx' in value[0]
+          ) {
+            dagChunkNodeSets += 1;
+          }
+        }
+        return originalSet.call(this, key, value);
+      };
+      try {
+        return {
+          built: buildRegistry([baseSupport, support, salvageSource, ...placers]),
+          chunkKeySets,
+          dagChunkNodeSets,
+        };
+      } finally {
+        Map.prototype.set = originalSet;
+      }
+    };
+
+    // Sub-case A: 1 shared unresolved rubble chunk across 2,048 blocks/placers (repeated-chunk aggregation).
+    const single = runBlockUncertainty(1);
+    expect(single.built.issues.some((issue) => issue.source === 'fixture-r20-f3-salvage.json')).toBe(true);
+    expect(single.built.issues.some((issue) => issue.source === 'fixture-r20-f3-p-0000.json')).toBe(true);
+    expect(single.chunkKeySets).toBeGreaterThan(0);
+    expect(single.chunkKeySets).toBeLessThan(15_000);
+
+    // Sub-case B: 33 distinct unresolved rubble chunks × 2,048 placers = 67,584 > 65,536 (compact DAG uncertainty).
+    const compact = runBlockUncertainty(33);
+    expect(compact.built.issues.some((issue) => issue.source === 'fixture-r20-f3-salvage.json')).toBe(true);
+    expect(compact.built.issues.some((issue) => issue.source === 'fixture-r20-f3-p-0000.json')).toBe(true);
+    expect(compact.dagChunkNodeSets).toBeGreaterThanOrEqual(33);
+    expect(compact.chunkKeySets).toBeLessThan(15_000);
   });
 
   it('caches shared housing component keys and avoids rebuilding large component unions per entity', () => {
@@ -12933,27 +12981,15 @@ describe('reversible family authoring checks', () => {
     expect(compKeySetAdds).toBeGreaterThanOrEqual(modelCount);
     expect(compKeySetAdds).toBeLessThan(20_000);
 
-    // Part B: distinct 5-model combinations sharing 500 attachments placed on furniture with ruin debris must resolve
-    // via the shared component partition without allocating a separate 500-key union Set per entity during diagnosis.
-    // Using sourceA (251 combos) vs sourceB (250 vs 500 combos) flips the evicted source from A to B while keeping
-    // admission pass 1 identical and pass 2 within 1 entity, isolating diagnosis across 250 extra 5-model entities.
+    // Part B: distinct 5-model combinations sharing 500 attachments placed on furniture with a 6th-gun ruin debris
+    // route must resolve via the shared component partition without allocating a separate 500-key union Set per
+    // entity during diagnosis, and the extra debris route must directly drive the eviction outcome.
     const comboGuns = buildSharedGunFixtureData('fixture_r20_f4b', 12, 500);
-    const fiveCombos: number[][] = [];
-    const pick5 = (start: number, cur: number[]): void => {
-      if (fiveCombos.length >= 751) {
-        return;
-      }
-      if (cur.length === 5) {
-        fiveCombos.push([...cur]);
-        return;
-      }
-      for (let i = start; i < 12 && fiveCombos.length < 751; i += 1) {
-        cur.push(i);
-        pick5(i + 1, cur);
-        cur.pop();
-      }
-    };
-    pick5(0, []);
+    const fiveCombos = pickCombinations(
+      Array.from({ length: 12 }, (_m, m) => m),
+      5,
+      760,
+    );
     const comboSupport = {
       source: 'fixture-r20-f4b-support.json',
       data: {
@@ -12973,7 +13009,7 @@ describe('reversible family authoring checks', () => {
         ],
       },
     };
-    const makeComboSource = (label: string, start: number, count: number) => {
+    const makeComboSource = (label: string, start: number, count: number, withDebris: boolean) => {
       const slice = fiveCombos.slice(start, start + count);
       return {
         source: `fixture-r20-f4b-${label}.json`,
@@ -12988,17 +13024,20 @@ describe('reversible family authoring checks', () => {
               service: { timeGameMinutes: 1 },
             })),
           })),
-          furniture: slice.map((_c, idx) => ({
-            id: `fixture_r20_f4b_${label}_furn_${String(idx).padStart(3, '0')}`,
-            name: `R20 F4B ${label} Furn ${idx}`,
-            size: [1, 1, 1] as [number, number, number],
-            color: '#808080',
-            massKg: 5,
-            breach: fixtureBreach(),
-            material: FIXTURE_MATERIAL,
-            takeApart: { parts: `fixture_r20_f4b_${label}_bp_${String(idx).padStart(3, '0')}` },
-            ruin: { debris: [{ item: 'fixture_r20_f4b_att_item_0', count: 1 }] },
-          })),
+          furniture: slice.map((combo, idx) => {
+            const extraGun = Array.from({ length: 12 }, (_m, m) => m).find((m) => !combo.includes(m))!;
+            return {
+              id: `fixture_r20_f4b_${label}_furn_${String(idx).padStart(3, '0')}`,
+              name: `R20 F4B ${label} Furn ${idx}`,
+              size: [1, 1, 1] as [number, number, number],
+              color: '#808080',
+              massKg: 5,
+              breach: fixtureBreach(),
+              material: FIXTURE_MATERIAL,
+              takeApart: { parts: `fixture_r20_f4b_${label}_bp_${String(idx).padStart(3, '0')}` },
+              ...(withDebris ? { ruin: { debris: [{ item: `fixture_r20_f4b_gun_${extraGun}`, count: 1 }] } } : {}),
+            };
+          }),
           recipes: slice.map((_c, idx) => ({
             id: `fixture_r20_f4b_${label}_place_${String(idx).padStart(3, '0')}`,
             category: 'materials',
@@ -13014,9 +13053,18 @@ describe('reversible family authoring checks', () => {
         },
       };
     };
-    const comboSourceA = makeComboSource('a', 0, 251);
-    const comboSourceBSmall = makeComboSource('b', 251, 250);
-    const comboSourceBLarge = makeComboSource('b', 251, 500);
+    const noDebrisA = makeComboSource('a', 0, 260, false);
+    const noDebrisB = makeComboSource('b', 260, 270, false);
+    const debrisA = makeComboSource('a', 0, 260, true);
+    const debrisBSmall = makeComboSource('b', 260, 250, true);
+    const debrisBLarge = makeComboSource('b', 260, 500, true);
+
+    // Without ruin debris, B (270) outcosts A (260); adding 6th-gun debris to A flips eviction to A.
+    const withoutDebris = buildRegistry([baseSupport, comboSupport, noDebrisA, noDebrisB]);
+    expect(withoutDebris.issues).toEqual([expect.objectContaining({ source: 'fixture-r20-f4b-b.json' })]);
+    const debrisFlip = buildRegistry([baseSupport, comboSupport, debrisA, noDebrisB]);
+    expect(debrisFlip.issues).toEqual([expect.objectContaining({ source: 'fixture-r20-f4b-a.json' })]);
+
     const measureCombos = (sourceB: ReturnType<typeof makeComboSource>) => {
       let unionSetAttAdds = 0;
       Set.prototype.add = function (value) {
@@ -13026,13 +13074,13 @@ describe('reversible family authoring checks', () => {
         return originalAdd.call(this, value);
       };
       try {
-        return { result: buildRegistry([baseSupport, comboSupport, comboSourceA, sourceB]), unionSetAttAdds };
+        return { result: buildRegistry([baseSupport, comboSupport, debrisA, sourceB]), unionSetAttAdds };
       } finally {
         Set.prototype.add = originalAdd;
       }
     };
-    const combosSmallB = measureCombos(comboSourceBSmall);
-    const combosLargeB = measureCombos(comboSourceBLarge);
+    const combosSmallB = measureCombos(debrisBSmall);
+    const combosLargeB = measureCombos(debrisBLarge);
     expect(combosSmallB.result.issues).toEqual([
       expect.objectContaining({
         source: 'fixture-r20-f4b-a.json',
@@ -13132,5 +13180,660 @@ describe('reversible family authoring checks', () => {
     }
     // LRU thrashing over 3,000 extra round-robin routes would add 1.5M+ attachment bigint writes; grouping adds ~0.
     expect(withLargeB.attachmentBigIntSets - withSmallB.attachmentBigIntSets).toBeLessThan(10_000);
+  });
+
+  it('reuses primary partition coverage across distinct debris pairs and rejects the costlier source', () => {
+    // 139 models sharing 250 attachments; models 100..107 use bitmasks (250 singleton classes).
+    // Source A places 450 furniture (models 0..107 bp + distinct 2-gun debris from 108..138 -> 163,350 entries).
+    // Source B has 570 gun-0 recipes (143,640 entries). Combined must reject A and keep B in both orders.
+    const guns = buildBitmaskGunFixtureData('fixture_r21_f1', {
+      modelCount: 139,
+      attachmentCount: 250,
+      bitmaskStart: 100,
+      bitmaskBits: 8,
+    });
+    const debrisPairs = pickCombinations(
+      Array.from({ length: 31 }, (_m, i) => 108 + i),
+      2,
+      450,
+    );
+    const support = {
+      source: 'fixture-r21-f1-support.json',
+      data: {
+        sounds: guns.sounds,
+        models: guns.models,
+        items: [
+          {
+            id: 'fixture_r21_f1_raw',
+            name: 'R21 F1 Raw',
+            category: 'material' as const,
+            weight: 1,
+            size: [1, 1] as [number, number],
+            workInProgress: false,
+          },
+          ...guns.attachItems,
+          ...guns.gunItems,
+        ],
+        partBlueprints: [
+          {
+            id: 'fixture_r21_f1_bp',
+            slots: Array.from({ length: 108 }, (_s, i) => ({
+              id: `slot_${i}`,
+              name: `Slot ${i}`,
+              accepts: [`fixture_r21_f1_gun_${i}`],
+              initial: { item: `fixture_r21_f1_gun_${i}`, condition: [0.8, 1] as [number, number] },
+              service: { timeGameMinutes: 1 },
+            })),
+          },
+        ],
+        furniture: debrisPairs.map((pair, idx) => ({
+          id: `fixture_r21_f1_furn_${idx}`,
+          name: `R21 F1 Furn ${idx}`,
+          size: [1, 1, 1] as [number, number, number],
+          color: '#808080',
+          massKg: 5,
+          breach: fixtureBreach(),
+          material: FIXTURE_MATERIAL,
+          takeApart: { parts: 'fixture_r21_f1_bp' },
+          ruin: { debris: pair.map((m) => ({ item: `fixture_r21_f1_gun_${m}`, count: 1 })) },
+        })),
+      },
+    };
+    const sourceA = {
+      source: 'fixture-r21-f1-a.json',
+      data: {
+        recipes: debrisPairs.map((_p, idx) => ({
+          id: `fixture_r21_f1_place_${idx}`,
+          category: 'materials',
+          tags: [],
+          searchTerms: [],
+          result: { entity: `fixture_r21_f1_furn_${idx}`, count: 1 as const },
+          placementReviewOrder: 'spot-first' as const,
+          timeGameMinutes: 1,
+          skills: { crafting: 0 },
+          qualities: {},
+          components: [[{ item: 'fixture_r21_f1_raw', count: 1 }]],
+        })),
+      },
+    };
+    const sourceB = {
+      source: 'fixture-r21-f1-b.json',
+      data: {
+        recipes: Array.from({ length: 570 }, (_r, idx) => ({
+          id: `fixture_r21_f1_craft_${idx}`,
+          category: 'materials',
+          tags: [],
+          searchTerms: [],
+          result: { item: 'fixture_r21_f1_gun_0', count: 1 },
+          timeGameMinutes: 1,
+          skills: { crafting: 0 },
+          qualities: {},
+          components: [[{ item: 'fixture_r21_f1_raw', count: 1 }]],
+        })),
+      },
+    };
+
+    expect(buildRegistry([baseSupport, support, sourceA]).issues).toEqual([]);
+    expect(buildRegistry([baseSupport, support, sourceB]).issues).toEqual([]);
+    for (const ordered of [
+      [baseSupport, support, sourceA, sourceB],
+      [baseSupport, support, sourceB, sourceA],
+    ]) {
+      const built = buildRegistry(ordered);
+      expect(built.issues).toEqual([
+        expect.objectContaining({
+          source: 'fixture-r21-f1-a.json',
+          message: expect.stringContaining('material-cycle analysis exceeded its work limit'),
+        }),
+      ]);
+      expect(built.registry.recipes.has('fixture_r21_f1_place_0')).toBe(false);
+      expect(built.registry.recipes.has('fixture_r21_f1_craft_0')).toBe(true);
+    }
+  });
+
+  it('rejects only the solo-exceeding source when combined with high-debris shared-blueprint furniture', () => {
+    const guns = buildBitmaskGunFixtureData('fixture_r21_f2', {
+      modelCount: 139,
+      attachmentCount: 250,
+      bitmaskStart: 100,
+      bitmaskBits: 8,
+    });
+    const debrisPairs = pickCombinations(
+      Array.from({ length: 31 }, (_m, i) => 108 + i),
+      2,
+      450,
+    );
+    const ordinaryDebrisItems = Array.from({ length: 49 }, (_d, i) => ({
+      id: `fixture_r21_f2_ord_${i}`,
+      name: `OD${i}`,
+      category: 'material' as const,
+      weight: 1,
+      size: [1, 1] as [number, number],
+      workInProgress: false,
+    }));
+    const support = {
+      source: 'fixture-r21-f2-support.json',
+      data: {
+        sounds: guns.sounds,
+        models: guns.models,
+        items: [
+          {
+            id: 'fixture_r21_f2_raw',
+            name: 'R21 F2 Raw',
+            category: 'material' as const,
+            weight: 1,
+            size: [1, 1] as [number, number],
+            workInProgress: false,
+          },
+          ...ordinaryDebrisItems,
+          ...guns.attachItems,
+          ...guns.gunItems,
+        ],
+        partBlueprints: [
+          {
+            id: 'fixture_r21_f2_bp',
+            slots: Array.from({ length: 108 }, (_s, i) => ({
+              id: `slot_${i}`,
+              name: `Slot ${i}`,
+              accepts: [`fixture_r21_f2_gun_${i}`],
+              initial: { item: `fixture_r21_f2_gun_${i}`, condition: [0.8, 1] as [number, number] },
+              service: { timeGameMinutes: 1 },
+            })),
+          },
+        ],
+        furniture: debrisPairs.map((pair, idx) => ({
+          id: `fixture_r21_f2_furn_${idx}`,
+          name: `R21 F2 Furn ${idx}`,
+          size: [1, 1, 1] as [number, number, number],
+          color: '#808080',
+          massKg: 5,
+          breach: fixtureBreach(),
+          material: FIXTURE_MATERIAL,
+          takeApart: { parts: 'fixture_r21_f2_bp' },
+          ruin: {
+            debris: [
+              ...pair.map((m) => ({ item: `fixture_r21_f2_gun_${m}`, count: 1 })),
+              ...ordinaryDebrisItems.slice(0, idx < 68 ? 49 : 48).map((item) => ({ item: item.id, count: 1 })),
+            ],
+          },
+        })),
+      },
+    };
+    const sourceA = {
+      source: 'fixture-r21-f2-a.json',
+      data: {
+        recipes: debrisPairs.map((_p, idx) => ({
+          id: `fixture_r21_f2_place_${idx}`,
+          category: 'materials',
+          tags: [],
+          searchTerms: [],
+          result: { entity: `fixture_r21_f2_furn_${idx}`, count: 1 as const },
+          placementReviewOrder: 'spot-first' as const,
+          timeGameMinutes: 1,
+          skills: { crafting: 0 },
+          qualities: {},
+          components: [[{ item: 'fixture_r21_f2_raw', count: 1 }]],
+        })),
+      },
+    };
+    // 1,100 gun-0 recipes = 277,200 entries (> 262,144 solo); A is 185,018 entries (valid alone).
+    const sourceB = {
+      source: 'fixture-r21-f2-b.json',
+      data: {
+        recipes: Array.from({ length: 1100 }, (_r, idx) => ({
+          id: `fixture_r21_f2_craft_${idx}`,
+          category: 'materials',
+          tags: [],
+          searchTerms: [],
+          result: { item: 'fixture_r21_f2_gun_0', count: 1 },
+          timeGameMinutes: 1,
+          skills: { crafting: 0 },
+          qualities: {},
+          components: [[{ item: 'fixture_r21_f2_raw', count: 1 }]],
+        })),
+      },
+    };
+
+    expect(buildRegistry([baseSupport, support, sourceA]).issues).toEqual([]);
+    for (const ordered of [
+      [baseSupport, support, sourceA, sourceB],
+      [baseSupport, support, sourceB, sourceA],
+    ]) {
+      const built = buildRegistry(ordered);
+      expect(built.issues).toEqual([
+        expect.objectContaining({
+          source: 'fixture-r21-f2-b.json',
+          message: expect.stringContaining('material-cycle analysis exceeded its work limit'),
+        }),
+      ]);
+      expect(built.registry.recipes.has('fixture_r21_f2_place_0')).toBe(true);
+      expect(built.registry.recipes.has('fixture_r21_f2_craft_0')).toBe(false);
+    }
+  });
+
+  it('collects and activates each shared housing primary once across distinct debris pairs', () => {
+    const primaryCount = 1200;
+    const extraModelCount = 53;
+    const totalModels = primaryCount + extraModelCount;
+    const guns = buildSharedGunFixtureData('fixture_r21_f3', 1, 1);
+    const templateNode = guns.baseGunModel.gun!.attachments![0]!.node;
+    const oneAttSlots = Array.from({ length: totalModels }, (_s, i) => ({
+      id: `fixture_r21_f3_oslot_${i}`,
+      mount: 'muzzle' as const,
+      position: [0, 0, 0.3] as [number, number, number],
+      direction: [0, 0, 1] as [number, number, number],
+      up: [0, 1, 0] as [number, number, number],
+    }));
+    const oneAttMetas = Array.from({ length: totalModels }, (_a, i) => ({
+      id: `fixture_r21_f3_oatt_${i}`,
+      kind: 'muzzle-device' as const,
+      mount: 'muzzle' as const,
+      mountFrame: { normal: [0, 0, 1] as [number, number, number], up: [0, 1, 0] as [number, number, number] },
+      properties: {},
+    }));
+    const extraPairs = pickCombinations(
+      Array.from({ length: extraModelCount }, (_m, i) => primaryCount + i),
+      2,
+      1300,
+    );
+    const baseModels = [
+      ...oneAttMetas.map((meta, i) => ({
+        ...guns.baseAttachAtomModel,
+        id: `fixture_r21_f3_oatt_model_${i}`,
+        gun: { attachment: meta },
+      })),
+      ...oneAttSlots.map((slot, i) => ({
+        ...guns.baseGunAtomModel,
+        id: `fixture_r21_f3_omodel_${i}`,
+        collision: guns.baseAttachAtomModel.collision,
+        gun: {
+          ...guns.baseGunModel.gun!,
+          attachmentSlots: [slot],
+          attachments: [{ ...oneAttMetas[i]!, node: templateNode, mountedAt: slot.id }],
+          compatibility: undefined,
+          compatibilityPairs: undefined,
+        },
+      })),
+    ];
+    const baseItems = [
+      {
+        id: 'fixture_r21_f3_raw',
+        name: 'R21 F3 Raw',
+        category: 'material' as const,
+        weight: 1,
+        size: [1, 1] as [number, number],
+        workInProgress: false,
+      },
+      ...oneAttMetas.map((_m, i) => ({
+        id: `fixture_r21_f3_oatt_item_${i}`,
+        name: `PA${i}`,
+        category: 'misc' as const,
+        weight: 10,
+        size: [1, 1] as [number, number],
+        workInProgress: false,
+        model: `fixture_r21_f3_oatt_model_${i}`,
+      })),
+      ...oneAttSlots.map((_s, i) => ({
+        id: `fixture_r21_f3_ogun_${i}`,
+        name: `PG${i}`,
+        category: 'weapon' as const,
+        weight: 1000,
+        size: guns.firearmDonor.size,
+        firearm: guns.firearmDonor.firearm,
+        workInProgress: false,
+        model: `fixture_r21_f3_omodel_${i}`,
+      })),
+    ];
+    const blueprint = {
+      id: 'fixture_r21_f3_bp',
+      slots: Array.from({ length: primaryCount }, (_s, i) => ({
+        id: `slot_${i}`,
+        name: `Slot ${i}`,
+        accepts: [`fixture_r21_f3_ogun_${i}`],
+        initial: { item: `fixture_r21_f3_ogun_${i}`, condition: [0.8, 1] as [number, number] },
+        service: { timeGameMinutes: 1 },
+      })),
+    };
+
+    const measureEntities = (entityCount: number) => {
+      const slice = extraPairs.slice(0, entityCount);
+      const support = {
+        source: 'fixture-r21-f3-support.json',
+        data: {
+          sounds: guns.sounds,
+          models: baseModels,
+          items: baseItems,
+          partBlueprints: [blueprint],
+          furniture: slice.map((pair, idx) => ({
+            id: `fixture_r21_f3_furn_${String(idx).padStart(4, '0')}`,
+            name: `R21 F3 Furn ${idx}`,
+            size: [1, 1, 1] as [number, number, number],
+            color: '#808080',
+            massKg: 5,
+            breach: fixtureBreach(),
+            material: FIXTURE_MATERIAL,
+            takeApart: { parts: 'fixture_r21_f3_bp' },
+            ruin: { debris: pair.map((m) => ({ item: `fixture_r21_f3_ogun_${m}`, count: 1 })) },
+          })),
+        },
+      };
+      const placers = {
+        source: 'fixture-r21-f3-placers.json',
+        data: {
+          recipes: slice.map((_p, idx) => ({
+            id: `fixture_r21_f3_place_${String(idx).padStart(4, '0')}`,
+            category: 'materials',
+            tags: [],
+            searchTerms: [],
+            result: { entity: `fixture_r21_f3_furn_${String(idx).padStart(4, '0')}`, count: 1 as const },
+            placementReviewOrder: 'spot-first' as const,
+            timeGameMinutes: 1,
+            skills: { crafting: 0 },
+            qualities: {},
+            components: [[{ item: 'fixture_r21_f3_raw', count: 1 }]],
+          })),
+        },
+      };
+      const originalGet = Map.prototype.get;
+      let primaryKeyGets = 0;
+      Map.prototype.get = function (key) {
+        if (typeof key === 'string' && key.startsWith('m:fixture_r21_f3_omodel_')) {
+          primaryKeyGets += 1;
+        }
+        return originalGet.call(this, key);
+      };
+      try {
+        return { built: buildRegistry([baseSupport, support, placers]), primaryKeyGets };
+      } finally {
+        Map.prototype.get = originalGet;
+      }
+    };
+
+    const run260 = measureEntities(260);
+    const run1300 = measureEntities(1300);
+    for (const run of [run260, run1300]) {
+      expect(run.built.issues).toEqual([
+        expect.objectContaining({
+          source: 'fixture-r21-f3-placers.json',
+          message: expect.stringContaining('material-cycle analysis exceeded its work limit'),
+        }),
+      ]);
+    }
+    // Scanning all 1,200 primary components per distinct pair added 3.2M+ Map.get calls; batching adds < 50k.
+    expect(run1300.primaryKeyGets - run260.primaryKeyGets).toBeLessThan(50_000);
+  });
+
+  it('avoids LRU thrashing across distinct round-robin model and leaf-consumable pairs', () => {
+    const modelCount = 132;
+    const batteryCount = 31;
+    const variantCount = 4000;
+    const guns = buildSharedGunFixtureData('fixture_r21_f4', modelCount, 500);
+    const batteries = Array.from({ length: batteryCount }, (_b, b) => ({
+      id: `fixture_r21_f4_bat_${b}`,
+      name: `BT${b}`,
+      category: 'material' as const,
+      weight: 1,
+      size: [1, 1] as [number, number],
+      workInProgress: false,
+      consumable: { capacity: 10 },
+    }));
+    const variants = Array.from({ length: variantCount }, (_v, i) => {
+      const batId = `fixture_r21_f4_bat_${Math.floor(i / modelCount)}`;
+      return {
+        id: `fixture_r21_f4_var_${String(i).padStart(4, '0')}`,
+        name: `V${i}`,
+        category: 'weapon' as const,
+        weight: 1000,
+        size: guns.firearmDonor.size,
+        firearm: guns.firearmDonor.firearm,
+        workInProgress: false,
+        model: `fixture_r21_f4_model_${i % modelCount}`,
+        consumableSlot: {
+          accepts: [batId],
+          comesWith: batId,
+          swapSimSeconds: 5,
+          drainPerGameHour: 1,
+        },
+      };
+    });
+    const makeSalvageRoutes = (spec: {
+      readonly source: string;
+      readonly prefix: string;
+      readonly tag: string;
+      readonly count: number;
+    }) => ({
+      source: spec.source,
+      data: {
+        items: Array.from({ length: spec.count }, (_r, idx) => ({
+          id: `${spec.prefix}_src_${String(idx).padStart(4, '0')}`,
+          name: `${spec.tag}${idx}`,
+          category: 'misc' as const,
+          weight: 2,
+          size: [1, 1] as [number, number],
+          workInProgress: false,
+          salvageTimeGameMinutes: 1,
+          salvage: [{ item: `fixture_r21_f4_var_${String(idx).padStart(4, '0')}`, count: 1 }],
+        })),
+      },
+    });
+    const baseRoutes = makeSalvageRoutes({
+      source: 'fixture-r21-f4-a.json',
+      prefix: 'fixture_r21_f4_a',
+      tag: 'RA',
+      count: 400,
+    });
+    const smallB = makeSalvageRoutes({
+      source: 'fixture-r21-f4-b.json',
+      prefix: 'fixture_r21_f4_b',
+      tag: 'RB',
+      count: 1000,
+    });
+    const largeB = makeSalvageRoutes({
+      source: 'fixture-r21-f4-b.json',
+      prefix: 'fixture_r21_f4_b',
+      tag: 'RB',
+      count: 4000,
+    });
+
+    // Extra holder model that reaches every battery through a mounted attachment's comesWith chain so Case B tests
+    // prewarmFittedItemSignatures when batteries are model-reachable targets.
+    const holderTemplateNode = guns.baseGunModel.gun!.attachments![0]!.node;
+    const holderSlots = batteries.map((_b, b) => ({
+      id: `fixture_r21_f4_hslot_${b}`,
+      mount: 'muzzle' as const,
+      position: [0, 0, 0.3] as [number, number, number],
+      direction: [0, 0, 1] as [number, number, number],
+      up: [0, 1, 0] as [number, number, number],
+    }));
+    const holderMetas = batteries.map((_b, b) => ({
+      id: `fixture_r21_f4_hatt_${b}`,
+      kind: 'muzzle-device' as const,
+      mount: 'muzzle' as const,
+      mountFrame: { normal: [0, 0, 1] as [number, number, number], up: [0, 1, 0] as [number, number, number] },
+      properties: {},
+    }));
+    const holderModels = [
+      ...holderMetas.map((meta, b) => ({
+        ...guns.baseAttachAtomModel,
+        id: `fixture_r21_f4_hatt_model_${b}`,
+        gun: { attachment: meta },
+      })),
+      {
+        ...guns.baseGunAtomModel,
+        id: 'fixture_r21_f4_holder_model',
+        collision: guns.baseAttachAtomModel.collision,
+        gun: {
+          ...guns.baseGunModel.gun!,
+          attachmentSlots: holderSlots,
+          attachments: holderSlots.map((slot, b) => ({
+            ...holderMetas[b]!,
+            node: holderTemplateNode,
+            mountedAt: slot.id,
+          })),
+          compatibility: undefined,
+          compatibilityPairs: undefined,
+        },
+      },
+    ];
+    const holderItems = holderMetas.map((_m, b) => ({
+      id: `fixture_r21_f4_holder_att_${b}`,
+      name: `HA${b}`,
+      category: 'misc' as const,
+      weight: 5,
+      size: [1, 1] as [number, number],
+      workInProgress: false,
+      model: `fixture_r21_f4_hatt_model_${b}`,
+      consumableSlot: {
+        accepts: [`fixture_r21_f4_bat_${b}`],
+        comesWith: `fixture_r21_f4_bat_${b}`,
+        swapSimSeconds: 5,
+        drainPerGameHour: 1,
+      },
+    }));
+
+    const measureCase = (mountBatteriesOnOtherModel: boolean) => {
+      const support = {
+        source: 'fixture-r21-f4-support.json',
+        data: {
+          sounds: guns.sounds,
+          models: mountBatteriesOnOtherModel ? [...guns.models, ...holderModels] : guns.models,
+          items: [...guns.attachItems, ...batteries, ...(mountBatteriesOnOtherModel ? holderItems : []), ...variants],
+        },
+      };
+      const runWith = (extra: readonly (typeof baseRoutes)[]) => {
+        const originalSet = Map.prototype.set;
+        let attachmentBigIntSets = 0;
+        Map.prototype.set = function (key, value) {
+          if (typeof key === 'string' && key.startsWith('fixture_r21_f4_att_item_') && typeof value === 'bigint') {
+            attachmentBigIntSets += 1;
+          }
+          return originalSet.call(this, key, value);
+        };
+        try {
+          return { built: buildRegistry([baseSupport, support, baseRoutes, ...extra]), attachmentBigIntSets };
+        } finally {
+          Map.prototype.set = originalSet;
+        }
+      };
+      expect(runWith([]).built.issues).toEqual([]);
+      const runSmall = runWith([smallB]);
+      const runLarge = runWith([largeB]);
+      for (const run of [runSmall, runLarge]) {
+        expect(run.built.issues).toEqual([
+          expect.objectContaining({
+            source: 'fixture-r21-f4-b.json',
+            message: expect.stringContaining('material-cycle analysis exceeded its work limit'),
+          }),
+        ]);
+        expect(run.built.registry.items.has('fixture_r21_f4_a_src_0000')).toBe(true);
+        expect(run.built.registry.items.has('fixture_r21_f4_b_src_0000')).toBe(false);
+      }
+      expect(runLarge.attachmentBigIntSets - runSmall.attachmentBigIntSets).toBeLessThan(10_000);
+    };
+
+    measureCase(false);
+    measureCase(true);
+  });
+
+  it('propagates participating block gain witnesses once in linear SCC order', () => {
+    const donorBlockMaterial = [...baseRegistry.blockMaterials.values()][0]!;
+    const donorSounds = [
+      ...new Set([donorBlockMaterial.blowSounds.noDamage, donorBlockMaterial.blowSounds.damage]),
+    ].map((id) => baseRegistry.sounds.get(id)!);
+
+    const measureChain = (intermediateCount: number) => {
+      const totalBlocks = intermediateCount + 1;
+      const support = {
+        source: 'fixture-r21-f5-support.json',
+        data: {
+          sounds: donorSounds,
+          items: [
+            {
+              id: 'fixture_r21_f5_in',
+              name: 'R21 F5 In',
+              category: 'material' as const,
+              weight: 1,
+              size: [1, 1] as [number, number],
+              workInProgress: false,
+            },
+          ],
+          blockMaterials: [
+            {
+              ...donorBlockMaterial,
+              id: 'fixture_r21_f5_step_mat',
+              breakable: false,
+              crumblesUnderLoad: false,
+              flammability: undefined,
+              rubble: [],
+              fallsTo: { block: `fixture_r21_f5_b_${totalBlocks - 1}` },
+            },
+            {
+              ...donorBlockMaterial,
+              id: 'fixture_r21_f5_gain_mat',
+              breakable: true,
+              crumblesUnderLoad: false,
+              flammability: undefined,
+              rubble: [{ item: 'fixture_r21_f5_in', count: 2 }],
+              fallsTo: { block: `fixture_r21_f5_b_${totalBlocks - 1}` },
+            },
+          ],
+          blocks: Array.from({ length: totalBlocks }, (_b, i) => ({
+            id: `fixture_r21_f5_b_${i}`,
+            name: `R21 F5 B ${i}`,
+            color: '#7a5534',
+            solid: true,
+            opaque: true,
+            material: i + 1 < totalBlocks ? 'fixture_r21_f5_step_mat' : 'fixture_r21_f5_gain_mat',
+            ...(i + 1 < totalBlocks ? { fallsTo: { block: `fixture_r21_f5_b_${i + 1}` } } : {}),
+          })),
+        },
+      };
+      const placer = {
+        source: 'fixture-r21-f5-placer.json',
+        data: {
+          recipes: [
+            {
+              id: 'fixture_r21_f5_place',
+              category: 'materials',
+              tags: [],
+              searchTerms: [],
+              result: { block: 'fixture_r21_f5_b_0', count: 1 as const },
+              placementReviewOrder: 'spot-first' as const,
+              timeGameMinutes: 1,
+              skills: { crafting: 0 },
+              qualities: {},
+              components: [[{ item: 'fixture_r21_f5_in', count: 1 }]],
+            },
+          ],
+        },
+      };
+      const originalGet = Map.prototype.get;
+      let blockTokenGets = 0;
+      Map.prototype.get = function (key) {
+        if (typeof key === 'string' && key.startsWith('@block:fixture_r21_f5_b_')) {
+          blockTokenGets += 1;
+        }
+        return originalGet.call(this, key);
+      };
+      try {
+        return { built: buildRegistry([baseSupport, support, placer]), blockTokenGets };
+      } finally {
+        Map.prototype.get = originalGet;
+      }
+    };
+
+    const run256 = measureChain(256);
+    const run512 = measureChain(512);
+    for (const run of [run256, run512]) {
+      expect(run.built.issues).toEqual([
+        expect.objectContaining({
+          source: 'fixture-r21-f5-placer.json',
+          message: expect.stringContaining('craft-and-take-apart cycle returns more material than it consumes'),
+        }),
+      ]);
+    }
+    // Quadratic predecessor traversal gave 36,481 / 138,497 Map.get calls (3.8x); topological propagation stays ~2.0x.
+    expect(run512.blockTokenGets).toBeLessThan(15_000);
+    expect(run512.blockTokenGets).toBeLessThan(run256.blockTokenGets * 2.5);
   });
 });
