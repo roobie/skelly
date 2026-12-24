@@ -19,6 +19,7 @@ import type {
   VehicleMotionState,
   Velocity,
 } from '../core/vehicleMotionPort.ts';
+import type { ObstacleSource } from '../core/vehicleObstacles.ts';
 import { type BodyPose, bodyPoseOf, carriedPose, IDENTITY_POSE } from '../core/vehiclePose.ts';
 import { asksToStart, atRest, type RestState, restStep } from '../core/vehicleRest.ts';
 import { passCommands, steersByTracks } from '../core/vehicleWheelDrive.ts';
@@ -40,6 +41,8 @@ export interface VehicleMotionOptions {
   readonly body: () => Body;
   /** Without one no build starts, and a save of a moving build is refused. */
   readonly port: VehicleMotionPort | undefined;
+  /** What a moving build meets besides the ground. */
+  readonly obstacles: ObstacleSource;
   readonly dead: () => boolean;
   readonly unconscious: () => boolean;
   readonly compressed: () => boolean;
@@ -340,7 +343,7 @@ export class VehicleMotion {
     const pose = this.parkedPose(vehicleId);
     // Read while the build still stands: a moving one blocks no cells.
     const cells = [...cellsOf(vehicleId)];
-    port!.activate(build, pose);
+    port!.activate(build, pose, this.options.obstacles);
     vehicles.carry(vehicleId, { pose: kept, moving: true });
     vacated(cells);
     this.moving = {
@@ -405,7 +408,7 @@ export class VehicleMotion {
     }
     const car = carModelOf(registry, vehicles.get(vehicleId)!);
     const build = this.build(vehicleId, car);
-    port.activate(build, motion.pose);
+    port.activate(build, motion.pose, this.options.obstacles);
     port.restore(motion.port);
     this.moving = {
       ...build,
