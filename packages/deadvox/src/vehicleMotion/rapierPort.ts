@@ -40,8 +40,9 @@ import {
   type MotionWorld,
   STEP_SECONDS,
 } from './contactModel.ts';
-import { CONTACT_MODELS, type ContactModelName } from './contactModels.ts';
+import type { NamedContactModel } from './contactModels.ts';
 import { ObstacleColliders, type ObstacleCounts, type SavedObstacle } from './obstacleColliders.ts';
+import { createRaycastModel } from './raycastModel.ts';
 import {
   DEFAULT_REACH,
   pieceKey,
@@ -96,8 +97,11 @@ export type RapierPortOptions = ShapeSource & {
   /** The downward acceleration content states; see `worldGravity`. */
   readonly gravity: number;
   readonly reach?: PatchReach;
-  /** How the car meets the ground; the game's is the default. */
-  readonly contactModel?: ContactModelName;
+  /**
+   * How the car meets the ground; the game's is the default. Handed in rather than looked up by name, because another
+   * model's imports would join the simulation's sources, which its fingerprint keeps free of presentation libraries.
+   */
+  readonly contactModel?: NamedContactModel;
   /** @internal For tests, which hold the choice against the solver's own unit. */
   readonly units?: SolverUnits;
 };
@@ -251,7 +255,8 @@ export const groundColumns = (
 };
 
 export const createRapierPort = (options: RapierPortOptions): RapierPort => {
-  const { api, source, gravity, reach = DEFAULT_REACH, contactModel = 'raycast', units = SOLVER_UNITS } = options;
+  const { api, source, gravity, reach = DEFAULT_REACH, units = SOLVER_UNITS } = options;
+  const model = options.contactModel ?? { name: 'raycast', create: createRaycastModel };
   const shapeOf = (build: MovingBuild): readonly VehicleEnvelope[] =>
     options.envelopes ? options.envelopes(build) : envelopesOf(options.registry, build.vehicle, build.car);
   let active: Active | undefined;
@@ -293,7 +298,7 @@ export const createRapierPort = (options: RapierPortOptions): RapierPort => {
     active = undefined;
   };
 
-  const contactOf = (context: Active['context']): ContactModel => CONTACT_MODELS[contactModel](context);
+  const contactOf = (context: Active['context']): ContactModel => model.create(context);
 
   const contextOf = (world: MotionWorld, body: MotionBody, build: MovingBuild): Active['context'] => ({
     api,
@@ -556,7 +561,7 @@ export const createRapierPort = (options: RapierPortOptions): RapierPort => {
     );
 
   return {
-    contactModel,
+    contactModel: model.name,
     activate,
     step,
     wheelSpeeds: () => required().contact.wheelSpeeds(),

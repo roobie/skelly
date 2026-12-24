@@ -17,7 +17,7 @@ import {
 import { MESH_REACH } from '@skelly/engine/world';
 import { fieldTrace, type Trace } from '../../src/feasibility/trace.ts';
 import type { MotionApi } from '../../src/vehicleMotion/contactModel.ts';
-import type { ContactModelName } from '../../src/vehicleMotion/contactModels.ts';
+import { type ContactModelName, contactModelNamed } from '../../src/vehicleMotion/contactModels.ts';
 import { createRapierPort } from '../../src/vehicleMotion/rapierPort.ts';
 import type { TerrainSource } from '../../src/vehicleMotion/terrainSurfaces.ts';
 import { hullEnvelopes, madeUpBuild, powertrainFor, stepAsOwner } from './vehicleOnPort.ts';
@@ -387,7 +387,7 @@ const replayOf = (
     api,
     source: ground,
     gravity,
-    contactModel: contact,
+    contactModel: contactModelNamed(contact),
     envelopes: hullEnvelopes,
   });
   const start = [1, (GROUND_BLOCK + 1) * BLOCK_METRES, 0] as const;
