@@ -80,9 +80,15 @@ interface Refused {
   readonly ok: false;
   readonly refusal: string;
 }
-type FillerPlan = Extract<LiquidTransferPlan, { ok: true }> | Refused;
+/** A next step that can be taken, and the tank that takes it. */
+type FillerPlan = (Extract<LiquidTransferPlan, { ok: true }> & { readonly tank: FillerTank }) | Refused;
 
 const refused = (refusal: string): Refused => ({ ok: false, refusal });
+
+/** A filler with no tank behind it, and why. */
+interface NoTank {
+  readonly absent: string;
+}
 
 /** The tank behind a filler, as a step of a pour finds it. */
 interface FillerTank {
@@ -103,8 +109,17 @@ export const createPourJobs = ({ inventory, power, reach, now, bodyRefusal, hand
   const gone = (): string => coreMessage(registry, 'gone');
   const stepOf = (item: Item) => defOf(registry, item.type).vessel!.pour!;
 
+  /** Each hand that holds one of the two vessels has to be free to act. */
   const vesselRefusal = (sourceUid: number, receiverUid: number): string | undefined =>
-    bodyRefusal() ?? pourRefusal(reach(), sourceUid, receiverUid);
+    bodyRefusal() ??
+    (['left', 'right'] as const)
+      .filter((hand) => {
+        const uid = inventory.hands[hand]?.uid;
+        return uid === sourceUid || uid === receiverUid;
+      })
+      .map(handRefusal)
+      .find((refusal) => refusal !== undefined) ??
+    pourRefusal(reach(), sourceUid, receiverUid);
 
   const vesselTuning = (sourceUid: number, receiverUid: number) =>
     pourTuning(inventory, inventory.itemByUid(sourceUid)!, inventory.itemByUid(receiverUid)!);
@@ -154,7 +169,7 @@ export const createPourJobs = ({ inventory, power, reach, now, bodyRefusal, hand
     vehicleId,
     fittingId,
     port,
-  }: Extract<FillerEnd, { kind: 'vehicle' }>): FillerTank | undefined => {
+  }: Extract<FillerEnd, { kind: 'vehicle' }>): FillerTank | NoTank | undefined => {
     const vehicle = vehicles.get(vehicleId);
     const owner = vehicle?.fittings.find(({ id }) => id === fittingId);
     if (!(vehicle && owner)) {
@@ -162,13 +177,18 @@ export const createPourJobs = ({ inventory, power, reach, now, bodyRefusal, hand
     }
     const tankId = owner.fillers?.[port];
     const tank = vehicle.fittings.find(({ id }) => id === tankId);
-    const plan: FillerTank['plan'] = (item, limit) => inventory.planLiquidTransfer(item.uid, tank!.item.uid, limit);
+    const capInWork = (): string | undefined =>
+      underRemoval(vehicle, fittingId) ? coreMessage(registry, 'inWork') : undefined;
+    if (!tank) {
+      return { absent: capInWork() ?? coreMessage(registry, 'noTank') };
+    }
     return {
       barred: () => {
-        if (underRemoval(vehicle, fittingId)) {
-          return coreMessage(registry, 'inWork');
+        const work = capInWork();
+        if (work) {
+          return work;
         }
-        if (!tank || underRemoval(vehicle, tank.id)) {
+        if (underRemoval(vehicle, tank.id)) {
           return coreMessage(registry, 'noTank');
         }
         if (inventory.canReachFiller(vehicleId, tank.id)) {
@@ -176,25 +196,28 @@ export const createPourJobs = ({ inventory, power, reach, now, bodyRefusal, hand
         }
         return coreMessage(registry, shutAway(vehicle, fittingId) ? 'shutAway' : 'tooFar');
       },
-      plan,
+      plan: (item, limit) => inventory.planLiquidTransfer(item.uid, tank.item.uid, limit),
       commit: (item, limit) => {
-        inventory.transferLiquid(item.uid, tank!.item.uid, limit);
+        inventory.transferLiquid(item.uid, tank.item.uid, limit);
       },
       brimmed: () => false,
     };
   };
 
-  const tankOf = (end: FillerEnd): FillerTank | undefined =>
+  const tankOf = (end: FillerEnd): FillerTank | NoTank | undefined =>
     end.kind === 'generator' ? generatorTank(end.entity) : vehicleTank(end);
 
   /** Why `item` can't pour into this tank now, and the plan of its next step when it can. */
-  const fillerPlan = (hand: HandSide, item: Item, tank: FillerTank): FillerPlan => {
+  const fillerPlan = (hand: HandSide, item: Item, tank: FillerTank | NoTank): FillerPlan => {
+    if ('absent' in tank) {
+      return refused(tank.absent);
+    }
     const barred = tank.barred() ?? bodyRefusal() ?? handRefusal(hand);
     if (barred) {
       return refused(barred);
     }
     const plan = tank.plan(item, stepOf(item).incrementMicrolitres);
-    return plan.ok ? plan : refused(liquidPlanRefusal(inventory, plan.reason, item, item.on === true));
+    return plan.ok ? { ...plan, tank } : refused(liquidPlanRefusal(inventory, plan.reason, item, item.on === true));
   };
 
   /**
@@ -214,7 +237,7 @@ export const createPourJobs = ({ inventory, power, reach, now, bodyRefusal, hand
       return { refusal: plan.refusal };
     }
     return {
-      refusal: tank.brimmed(stepOf(item).incrementMicrolitres)
+      refusal: plan.tank.brimmed(stepOf(item).incrementMicrolitres)
         ? coreMessage(registry, 'liquidReceiverFull')
         : undefined,
     };
@@ -304,7 +327,7 @@ export const createPourJobs = ({ inventory, power, reach, now, bodyRefusal, hand
       if (!plan.ok) {
         return plan.refusal;
       }
-      tank.commit(item, stepOf(item).incrementMicrolitres);
+      plan.tank.commit(item, stepOf(item).incrementMicrolitres);
       // Planned at the instant the step ends, so a tank it filled has no room for another.
       const before = beforeOf(params) + plan.volumeMicrolitres / stepOf(item).microlitresPerSimSecond;
       enqueueFiller(hand, end, 'next', before);
@@ -320,7 +343,8 @@ export const createPourJobs = ({ inventory, power, reach, now, bodyRefusal, hand
     }
     const end = endFrom(params);
     const item = inventory.itemByUid(sourceUid);
-    return end && item && tankOf(end)?.plan(item);
+    const tank = end && tankOf(end);
+    return item && tank && !('absent' in tank) ? tank.plan(item) : undefined;
   };
 
   /** The whole pour `job` is a step of, in seconds, for the handling gauge; undefined for any other job. */

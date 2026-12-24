@@ -99,8 +99,8 @@ export interface FillerRay {
 }
 
 /**
- * The nearest cap a ray meets with none of its own vehicle's parts in front. Both are tested in their own frames,
- * since a tilted vehicle's world boxes grow over its caps.
+ * The nearest cap a ray meets with no vehicle's part in front. Caps and parts are tested in their own frames, since a
+ * tilted vehicle's world boxes grow over what is beside it.
  */
 export const pickVehicleFiller = ({
   registry,
@@ -112,10 +112,8 @@ export const pickVehicleFiller = ({
   direction,
   maxDistanceMetres,
 }: FillerRay): { filler: VehicleFiller; distanceMetres: number } | undefined => {
-  let nearest: { filler: VehicleFiller; distanceMetres: number } | undefined;
-  for (const vehicleId of vehicleIds) {
-    const vehicle = vehicles.get(vehicleId)!;
-    const hits = vehicleFillers(registry, vehicle, parts.partsOf(vehicleId)).flatMap((filler) => {
+  const hits = vehicleIds.flatMap((vehicleId) =>
+    vehicleFillers(registry, vehicles.get(vehicleId)!, parts.partsOf(vehicleId)).flatMap((filler) => {
       const { min: low, max: high } = filler.cap;
       const distanceMetres = rayBoxDistance({
         ...rayInto(filler.pose, origin, direction),
@@ -124,24 +122,24 @@ export const pickVehicleFiller = ({
         maxDistance: maxDistanceMetres,
       });
       return distanceMetres === undefined ? [] : [{ filler, distanceMetres }];
-    });
-    if (hits.length === 0) {
-      continue;
-    }
-    const ray = rayInto(buildFramePose(vehicles, blockSize, vehicleId), origin, direction);
-    const solid = [...livePartBoxes(registry, vehicle, new Map()).values()].flatMap(({ boxes, kit }) => [
+    }),
+  );
+  if (hits.length === 0) {
+    return undefined;
+  }
+  const solids = vehicleIds.map((vehicleId) => ({
+    ray: rayInto(buildFramePose(vehicles, blockSize, vehicleId), origin, direction),
+    boxes: [...livePartBoxes(registry, vehicles.get(vehicleId)!, new Map()).values()].flatMap(({ boxes, kit }) => [
       ...boxes,
       ...kit,
-    ]);
-    for (const hit of hits) {
-      const hidden = solid.some(
-        ({ min: low, max: high }) =>
-          rayBoxDistance({ ...ray, low, high, maxDistance: hit.distanceMetres - FACE_SLACK_METRES }) !== undefined,
+    ]),
+  }));
+  return hits
+    .toSorted((a, b) => a.distanceMetres - b.distanceMetres)
+    .find(({ distanceMetres }) => {
+      const maxDistance = distanceMetres - FACE_SLACK_METRES;
+      return !solids.some(({ ray, boxes }) =>
+        boxes.some(({ min: low, max: high }) => rayBoxDistance({ ...ray, low, high, maxDistance }) !== undefined),
       );
-      if (!(hidden || (nearest && nearest.distanceMetres <= hit.distanceMetres))) {
-        nearest = hit;
-      }
-    }
-  }
-  return nearest;
+    });
 };

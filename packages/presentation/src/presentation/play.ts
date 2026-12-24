@@ -251,6 +251,7 @@ import { renderRest, type WaitViewAction } from '../ui/rest.ts';
 import { contentLookup, type SaveController } from '../ui/saveController.ts';
 import { tankDraws } from '../ui/tankPours.ts';
 import {
+  refusableEntries,
   type TankDrawMenu,
   tankDrawMenu,
   vehicleHeldEntries,
@@ -1100,18 +1101,21 @@ const startPlayWith = (
     ).map((entry, index) => (plans[index]!.ok ? entry : { ...entry, unavailable: true }));
   };
   const aimedTankDraws = ({ vehicleId, filler }: Extract<InteractionTarget, { kind: 'vehicle' }>): TankDrawMenu =>
-    tankDrawMenu(() => {
-      const tank = inventory.vehicles.get(vehicleId)?.fittings.find(({ id }) => id === filler?.tankId)?.item;
-      return tank
-        ? tankDraws(
-            {
-              inventory,
-              pourRefusal: (sourceUid, receiverUid) => session.pours.vesselRefusal(sourceUid, receiverUid),
-            },
-            tank,
-          )
-        : [];
-    });
+    tankDrawMenu(
+      () => {
+        const tank = inventory.vehicles.get(vehicleId)?.fittings.find(({ id }) => id === filler?.tankId)?.item;
+        return tank
+          ? tankDraws(
+              {
+                inventory,
+                pourRefusal: (sourceUid, receiverUid) => session.pours.vesselRefusal(sourceUid, receiverUid),
+              },
+              tank,
+            )
+          : [];
+      },
+      { blocked: screenText.interaction.blocked, directions: actionMenuTuning.directions.filler },
+    );
   /**
    * A vehicle part's held actions besides its tap's: a filler cap draws from its tank with a vessel in hand, and a seat
    * that admits offers getting in, where the run lets the player drive or a debug tool can get them out again.
@@ -1122,7 +1126,7 @@ const startPlayWith = (
   ): RadialAction[] => {
     const { vehicleId, fittingId, slot, filler } = target;
     return filler
-      ? radialEntries(draws.entries, actionMenuTuning.directions.filler)
+      ? draws.entries
       : vehicleHeldEntries(
           (drivingOpen() || debugTools) && slot === undefined
             ? session.seat.admission(vehicleId, fittingId).kind
@@ -1138,13 +1142,13 @@ const startPlayWith = (
       return [];
     }
     const work = session.cables.unplugAdmission(entity, socket);
-    const label = actionText(registry).cables.unplug;
-    const action =
-      'refusal' in work
-        ? fillScreenText(screenText.interaction.blocked, { action: label, reason: work.refusal })
-        : label;
-    return radialEntries([{ id: 'unplug', label: action }], actionMenuTuning.directions.plug).map((entry) =>
-      'refusal' in work ? { ...entry, unavailable: true as const } : entry,
+    return refusableEntries(
+      {
+        id: 'unplug',
+        label: actionText(registry).cables.unplug,
+        refusal: 'refusal' in work ? work.refusal : undefined,
+      },
+      { blocked: screenText.interaction.blocked, directions: actionMenuTuning.directions.plug },
     );
   };
   /** The plug whose ring is open. */

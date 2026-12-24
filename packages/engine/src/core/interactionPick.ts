@@ -71,7 +71,7 @@ interface InteractionPickOptions extends FurniturePickOptions {
    * own rasterized cells.
    */
   readonly vehicleParts?: Iterable<Pick<VehiclePartProjection, 'vehicleId' | 'fittingId' | 'boxes' | 'stowed'>>;
-  /** The vehicle filler cap the ray meets with none of its own vehicle's parts in front (`vehicleFillers.ts`). */
+  /** The vehicle filler cap the ray meets with no vehicle's part in front (`vehicleFillers.ts`). */
   readonly vehicleFiller?: (direction: Vec3) => { filler: VehicleFiller; distanceMetres: number } | undefined;
 }
 
@@ -351,23 +351,20 @@ const nearestVehiclePart = (
 };
 
 /**
- * The vehicle target along the ray: a cap it meets wins over its own vehicle's part boxes, which the ray has already
- * been tested against exactly, and loses to a nearer part of another vehicle.
+ * The vehicle target along the ray: a cap it meets wins over part boxes, since the cap's pick has already tested the
+ * ray against every vehicle's shape, which a tilted vehicle's boxes overstate.
  */
 const aimedVehicle = (
   options: InteractionPickOptions,
   direction: Vec3,
 ): Extract<InteractionTarget, { kind: 'vehicle' }> | undefined => {
-  const part = nearestVehiclePart(options, direction);
   const hit = options.vehicleFiller?.(direction);
   if (!hit) {
-    return part;
+    return nearestVehiclePart(options, direction);
   }
   const { vehicleId, fittingId, port, tankId } = hit.filler;
   const distanceBlocks = hit.distanceMetres / options.blockSize;
-  return part && part.vehicleId !== vehicleId && part.distanceBlocks < distanceBlocks
-    ? part
-    : { kind: 'vehicle', vehicleId, fittingId, filler: { port, tankId }, distanceBlocks };
+  return { kind: 'vehicle', vehicleId, fittingId, filler: { port, tankId }, distanceBlocks };
 };
 
 /** How far above where a body lies the eye must see it, so the floor it lies on never hides it. */

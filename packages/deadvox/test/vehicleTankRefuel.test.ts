@@ -1,4 +1,5 @@
 import type { Registry } from '@skelly/engine/content';
+import { claimed } from '@skelly/engine/internal/core/capabilities.ts';
 import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
 import { pickInteractionTarget } from '@skelly/engine/internal/core/interactionPick.ts';
 import { weightOf } from '@skelly/engine/internal/core/items.ts';
@@ -7,12 +8,14 @@ import { pickVehicleFiller } from '@skelly/engine/internal/core/vehicleFillers.t
 import { IDENTITY_POSE } from '@skelly/engine/internal/core/vehiclePose.ts';
 import type { Item } from '@skelly/engine/inventory';
 import { decodeSave } from '@skelly/engine/save';
+import { ActionMenu, offSide } from '@skelly/engine/sim';
 import { applyPose, copyVehicleWorkPlacement, fillerBounds, vehicleFillers } from '@skelly/engine/vehicles';
 import type { Vec3 } from '@skelly/engine/world';
 import { tankDraws } from '@skelly/presentation/internal/ui/tankPours.ts';
 import { tankDrawMenu } from '@skelly/presentation/internal/ui/vehicleActions.ts';
 import { describe, expect, it } from 'vitest';
 import { BASE_CLOCK } from './dayPhaseFixture.ts';
+import { GASOLINE_CAN, placements, pourFixture, STEP_SECONDS, volumeOf } from './pourFixture.ts';
 import {
   capture,
   contentLookup,
@@ -27,25 +30,23 @@ import {
 const s = scale.blockSize;
 
 /**
- * The first factory build, or the one named, with a fitted tank that takes `fuel`; that tank's fitting; and the fitting
- * that draws its cap. With `exposed`, the tank draws its own cap; without, a body it is inside does.
+ * The first factory build with a fitted tank that takes `fuel`; that tank's fitting; and the fitting that draws its
+ * cap. With `exposed`, the tank draws its own cap; without, a body it is inside does.
  */
-const tankOf = (fuel: string, { named, exposed }: { named?: string | undefined; exposed?: boolean | undefined } = {}) =>
-  [...registry.vehicleBlueprints.values()]
-    .filter(({ id }) => named === undefined || id === named)
-    .flatMap((blueprint) =>
-      blueprint.fittings.flatMap((fitting) => {
-        const accepts = registry.items.get(fitting.part)?.vessel?.accepts;
-        const owner = blueprint.fittings.find(({ fillers }) => Object.values(fillers ?? {}).includes(fitting.id));
-        return accepts !== undefined &&
-          accepts !== 'any' &&
-          accepts.includes(fuel) &&
-          owner &&
-          (exposed === undefined || (owner.id === fitting.id) === exposed)
-          ? [{ blueprint: blueprint.id, fittingId: fitting.id, ownerId: owner.id }]
-          : [];
-      }),
-    )[0]!;
+const tankOf = (fuel: string, { exposed }: { exposed?: boolean | undefined } = {}) =>
+  [...registry.vehicleBlueprints.values()].flatMap((blueprint) =>
+    blueprint.fittings.flatMap((fitting) => {
+      const accepts = registry.items.get(fitting.part)?.vessel?.accepts;
+      const owner = blueprint.fittings.find(({ fillers }) => Object.values(fillers ?? {}).includes(fitting.id));
+      return accepts !== undefined &&
+        accepts !== 'any' &&
+        accepts.includes(fuel) &&
+        owner &&
+        (exposed === undefined || (owner.id === fitting.id) === exposed)
+        ? [{ blueprint: blueprint.id, fittingId: fitting.id, ownerId: owner.id }]
+        : [];
+    }),
+  )[0]!;
 
 /** A can as content makes it, full of `liquid`: the loose vessel a player finds holding that fuel. */
 const canTypeOf = (liquid: string): string =>
@@ -94,7 +95,6 @@ interface Setup {
   tankFuel: string;
   canFuel?: string;
   inTank?: number;
-  blueprint?: string | undefined;
   exposed?: boolean;
   /** Whether the tank can be worked off. */
   removable?: boolean;
@@ -103,7 +103,7 @@ interface Setup {
 
 /** A player standing at a parked vehicle's filler cap, holding one can of `canFuel`, with `inTank` in the tank. */
 const beside = ({ tankFuel, canFuel = tankFuel, inTank = 0, removable, ...setup }: Setup) => {
-  const { blueprint, fittingId, ownerId } = tankOf(tankFuel, { named: setup.blueprint, exposed: setup.exposed });
+  const { blueprint, fittingId, ownerId } = tankOf(tankFuel, { exposed: setup.exposed });
   const content = removable ? serviceable(blueprint, fittingId) : (setup.content ?? registry);
   const runtime = createRuntime(undefined, false, undefined, { registry: content });
   const { inventory } = runtime;
@@ -157,6 +157,82 @@ const pourPartWay = ({ handling }: Runtime) => {
   handling.tick(step / 2);
 };
 
+/** Draws a vessel dry, as a player can. */
+const emptyOut = ({ inventory }: Runtime, can: Item) => {
+  const liquid = can.liquidContents?.kind === 'filled' ? can.liquidContents.liquid : '';
+  if (!inventory.drawLiquids([{ uid: can.uid, liquid, volumeMicrolitres: volume(can) }]).ok) {
+    throw new Error('Could not draw the vessel dry');
+  }
+};
+
+type Point = Parameters<typeof applyPose>[1];
+
+/** The middle of a cap's face, and which ways are out of it and up, in world metres. */
+const capFace = ({ runtime, content, vehicleId, fittingId, caps }: ReturnType<typeof beside>) => {
+  const cap = caps().find(({ tankId }) => tankId === fittingId)!;
+  const part = runtime.session.vehicleParts.partsOf(vehicleId).find((own) => own.fittingId === cap.fittingId)!;
+  const { frame, envelope } = content.models.get(part.model!)!.fillers!.find(({ id }) => id === cap.port)!;
+  const mirrored = ([x, y, z]: Readonly<Point>): Point => [part.transform.mirror ? -x : x, y, z];
+  const turned = (axis: Readonly<Point>): Vec3 => {
+    const [from, to] = [applyPose(cap.pose, [0, 0, 0]), applyPose(cap.pose, mirrored(axis))];
+    return to.map((value, i) => value - from[i]!) as Vec3;
+  };
+  return {
+    face: applyPose(cap.pose, mirrored(frame.position)),
+    out: turned(frame.normal),
+    up: turned(frame.up),
+    height: envelope.max[1] - envelope.min[1],
+  };
+};
+
+/** What the player would aim at from `from` in metres, among these vehicles' parts and caps. */
+const aimAt = (
+  { runtime, content }: ReturnType<typeof beside>,
+  vehicleIds: readonly number[],
+  from: Readonly<Point>,
+  direction: Readonly<Point>,
+) => {
+  const { vehicles } = runtime.inventory;
+  const parts = runtime.session.vehicleParts;
+  let filler: ReturnType<typeof pickVehicleFiller>;
+  const target = pickInteractionTarget({
+    inventory: runtime.inventory,
+    entities: runtime.inventory.entities,
+    origin: from.map((value) => value / s) as Vec3,
+    direction: [...direction] as Vec3,
+    maxDistance: 3 / s,
+    blockSize: s,
+    worldSeed: 1,
+    isSolid: () => false,
+    isOpaque: () => false,
+    hasModel: () => false,
+    vehicleParts: vehicleIds.flatMap((id) => [...parts.partsOf(id)]),
+    vehicleFiller: (unit) => {
+      filler = pickVehicleFiller({
+        registry: content,
+        vehicles,
+        parts,
+        vehicleIds,
+        blockSize: s,
+        origin: [...from] as Vec3,
+        direction: unit,
+        maxDistanceMetres: 3,
+      });
+      return filler;
+    },
+  });
+  return { target, filler };
+};
+
+/** A second vehicle of the same build, parked on top of the first until a case moves it. */
+const parkAnother = ({ runtime, vehicleId }: ReturnType<typeof beside>): number => {
+  const { blueprint, origin } = runtime.inventory.vehicles.get(vehicleId)!;
+  return runtime.inventory.registerVehicle(
+    { blueprint: blueprint!, placementKey: 'fixture.neighbour', origin: [...origin] as Vec3, facing: 'n' },
+    [],
+  );
+};
+
 const reload = async (from: Runtime, content: Registry) => {
   const saved = await decodeSave(await encodeFixture(capture(from)), { version: formatVersion, contentLookup });
   return createRuntime(saved.snapshot, false, undefined, { registry: content });
@@ -182,58 +258,95 @@ describe('aiming at a filler cap', () => {
     ['diesel', 'an exposed tank', true],
     ['gasoline', 'a tank inside a body', false],
   ])('picks the %s cap of %s on a turned and tilted vehicle, and nothing beside or behind it', (fuel, _, exposed) => {
-    const { runtime, content, vehicleId, fittingId, caps } = beside({ tankFuel: fuel, exposed });
+    const setup = beside({ tankFuel: fuel, exposed });
+    const { runtime, vehicleId, fittingId } = setup;
     const [cos, sin] = [Math.cos(0.3), Math.sin(0.3)];
     runtime.inventory.vehicles.carry(vehicleId, {
       pose: { rotation: [cos, -sin, 0, sin, cos, 0, 0, 0, 1], translation: [0, 0, 0] },
       moving: false,
     });
-    const cap = caps().find(({ tankId }) => tankId === fittingId)!;
-    const part = runtime.session.vehicleParts.partsOf(vehicleId).find((own) => own.fittingId === cap.fittingId)!;
-    const { frame, envelope } = content.models.get(part.model!)!.fillers!.find(({ id }) => id === cap.port)!;
-    type Point = Parameters<typeof applyPose>[1];
-    const mirrored = ([x, y, z]: Readonly<Point>): Point => [part.transform.mirror ? -x : x, y, z];
-    const turned = (axis: Readonly<Point>): Vec3 => {
-      const [from, to] = [applyPose(cap.pose, [0, 0, 0]), applyPose(cap.pose, mirrored(axis))];
-      return to.map((value, i) => value - from[i]!) as Vec3;
-    };
-    const [out, up] = [turned(frame.normal), turned(frame.up)];
-    // The middle of the cap's face.
-    const face = applyPose(cap.pose, mirrored(frame.position));
-    const aim = (from: Vec3, direction: Vec3) =>
-      pickInteractionTarget({
-        inventory: runtime.inventory,
-        entities: runtime.inventory.entities,
-        origin: from.map((value) => value / s) as Vec3,
-        direction,
-        maxDistance: 3 / s,
-        blockSize: s,
-        worldSeed: 1,
-        isSolid: () => false,
-        isOpaque: () => false,
-        hasModel: () => false,
-        vehicleParts: runtime.session.vehicleParts.partsOf(vehicleId),
-        vehicleFiller: (unit) =>
-          pickVehicleFiller({
-            registry: content,
-            vehicles: runtime.inventory.vehicles,
-            parts: runtime.session.vehicleParts,
-            vehicleIds: [vehicleId],
-            blockSize: s,
-            origin: from,
-            direction: unit,
-            maxDistanceMetres: 3,
-          }),
-      });
+    const { face, out, up, height } = capFace(setup);
+    const aim = (from: Readonly<Point>, direction: Readonly<Point>) =>
+      aimAt(setup, [vehicleId], from, direction).target;
     const at = (point: Readonly<Point>, metres: number) => point.map((value, i) => value + out[i]! * metres) as Vec3;
     const towards = out.map((value) => -value) as Vec3;
     expect(aim(at(face, 0.3), towards)).toMatchObject({ kind: 'vehicle', vehicleId, filler: { tankId: fittingId } });
     // Off the cap by its own height, and from the far side of the build.
-    const height = envelope.max[1] - envelope.min[1];
     const aside = face.map((value, i) => value + up[i]! * height) as Vec3;
     for (const target of [aim(at(aside, 0.3), towards), aim(at(face, -2.5), out)]) {
       expect(target?.kind === 'vehicle' ? target.filler : undefined).toBeUndefined();
     }
+  });
+
+  it('hides a cap behind another vehicle that stands in front of it', () => {
+    const setup = beside({ tankFuel: 'diesel', exposed: true });
+    const { runtime, vehicleId } = setup;
+    const { face, out } = capFace(setup);
+    const eye = face.map((value, i) => value + out[i]! * 0.6) as Vec3;
+    const towards = out.map((value) => -value) as Vec3;
+    const other = parkAnother(setup);
+    const aim = () => aimAt(setup, [vehicleId, other], eye, towards);
+    const [{ min, max }] = runtime.session.vehicleParts.partsOf(other)[0]!.boxes as [{ min: Vec3; max: Vec3 }];
+    // One of its parts, moved to halfway along the line to the cap.
+    runtime.inventory.vehicles.carry(other, {
+      pose: {
+        ...IDENTITY_POSE,
+        translation: face.map((value, i) => value + out[i]! * 0.3 - (min[i]! + max[i]!) / 2) as Vec3,
+      },
+      moving: false,
+    });
+    const { target, filler } = aim();
+    expect(filler?.filler.vehicleId).not.toBe(vehicleId);
+    expect(target).toMatchObject({ kind: 'vehicle', vehicleId: other });
+  });
+
+  it("keeps a cap whose line a tilted neighbour's world box crosses and its shape does not", () => {
+    const setup = beside({ tankFuel: 'diesel', exposed: true });
+    const { runtime, vehicleId, fittingId } = setup;
+    const { face, out } = capFace(setup);
+    // Level, and at 45 degrees to the cap's face.
+    const across: Vec3 = [-out[2]!, 0, out[0]!];
+    const back = out.map((value, i) => (value + across[i]!) * Math.SQRT1_2) as Vec3;
+    const side: Vec3 = [-back[2]!, 0, back[0]!];
+    const eye = face.map((value, i) => value + back[i]! * 0.6) as Vec3;
+    const towards = back.map((value) => -value) as Vec3;
+    const other = parkAnother(setup);
+    const boxes = runtime.session.vehicleParts.partsOf(other).flatMap((part) => part.boxes);
+    // Turned so that its faces run along the line.
+    const bearing = Math.atan2(back[0]!, back[2]!);
+    const [cos, sin] = [Math.cos(bearing), Math.sin(bearing)];
+    const turn = { rotation: [cos, 0, sin, 0, 1, 0, -sin, 0, cos] as const, translation: [0, 0, 0] as Vec3 };
+    // The corner furthest towards the line, of the boxes at its height, set just short of it.
+    const offLine = (point: Readonly<Point>) => point[0] * side[0]! + point[2] * side[2]!;
+    const corner = boxes
+      .filter(({ min, max }) => min[1]! < face[1]! && max[1]! > face[1]!)
+      .flatMap(({ min, max }) =>
+        [min[0]!, max[0]!].flatMap((x) => [min[2]!, max[2]!].map((z) => applyPose(turn, [x, face[1]!, z]))),
+      )
+      .toSorted((a, b) => offLine(a) - offLine(b))[0]!;
+    const halfway = face.map((value, i) => value + back[i]! * 0.3 + side[i]! * 0.02) as Vec3;
+    runtime.inventory.vehicles.carry(other, {
+      pose: { ...turn, translation: [halfway[0]! - corner[0], 0, halfway[2]! - corner[2]] },
+      moving: false,
+    });
+
+    const { target } = aimAt(setup, [vehicleId, other], eye, towards);
+    const boxOnly = pickInteractionTarget({
+      inventory: runtime.inventory,
+      entities: runtime.inventory.entities,
+      origin: eye.map((value) => value / s) as Vec3,
+      direction: towards,
+      maxDistance: 3 / s,
+      blockSize: s,
+      worldSeed: 1,
+      isSolid: () => false,
+      isOpaque: () => false,
+      hasModel: () => false,
+      vehicleParts: runtime.session.vehicleParts.partsOf(other),
+    });
+    expect(boxOnly).toMatchObject({ kind: 'vehicle', vehicleId: other });
+    expect(boxOnly!.distanceBlocks).toBeLessThan(0.6 / s);
+    expect(target).toMatchObject({ kind: 'vehicle', vehicleId, filler: { tankId: fittingId } });
   });
 
   it('offers no cap closed away behind a shut part, and takes no pour there', () => {
@@ -250,7 +363,6 @@ describe('pouring a held can into a vehicle', () => {
   it.each([
     ['diesel', 'an exposed tank', { exposed: true }],
     ['gasoline', 'a tank inside a car body', { exposed: false }],
-    ['gasoline', "the 4x4's tank", { blueprint: 'classic_4x4' }],
   ])('takes from the can exactly what %s gives %s, and draws it back at the cap', (fuel, _, which) => {
     const { runtime, can, tank, press } = beside({ tankFuel: fuel, ...which });
     const total = volume(can);
@@ -284,7 +396,7 @@ describe('pouring a held can into a vehicle', () => {
     for (const { setup, reason, empty } of cases) {
       const { runtime, can, tank, press } = setup;
       if (empty) {
-        can.liquidContents = { kind: 'empty' };
+        emptyOut(runtime, can);
       }
       const before = [volume(can), volume(tank())];
       expect(press()).toBe(reason);
@@ -324,6 +436,8 @@ describe('pouring a held can into a vehicle', () => {
     expect(moved[1]).toBeGreaterThan(0);
     if (what === 'the tank is taken off') {
       expect(takeOff(runtime, vehicleId, fittingId).refusal).toBeUndefined();
+      // The HUD asks for the pour's progress every frame, the one the tank came off in too.
+      expect(() => runtime.session.pours.progress(runtime.handling.jobs[0]!)).not.toThrow();
     } else {
       runtime.inventory.vehicles.carry(vehicleId, {
         pose: { ...IDENTITY_POSE, translation: [100, 0, 0] },
@@ -339,6 +453,7 @@ describe('pouring a held can into a vehicle', () => {
     expect(press()).toBeUndefined();
     pourPartWay(runtime);
     const kept = [volume(can), volume(tank())];
+    expect(kept[1]).toBeGreaterThan(0);
     const loaded = await reload(runtime, content);
     const filled = loaded.inventory.itemByUid(tank().uid)!;
     expect([volume(loaded.inventory.itemByUid(can.uid)!), volume(filled)]).toEqual(kept);
@@ -409,16 +524,67 @@ describe('drawing from a fitted tank', () => {
     expect(fittedIn(await reload(resumed, content)).fillers).toEqual(fillers);
   });
 
-  it('sends the transfer a held choice was shown for, though another can has taken its hand since', () => {
-    const { runtime, can, tank } = beside({ tankFuel: 'gasoline', inTank: 5_000_000 });
-    const { inventory } = runtime;
-    can.liquidContents = { kind: 'empty' };
-    const menu = tankDrawMenu(() => tankDraws(source(runtime), tank()));
+  const { screenText, actionMenu } = claimed(registry.ui, 'interface')!;
+  const ring = { blocked: screenText.interaction.blocked, directions: actionMenu.directions.filler };
+  const drawMenu = (runtime: Runtime, tank: () => Item) => tankDrawMenu(() => tankDraws(source(runtime), tank()), ring);
+
+  it('sends nothing until the draw on the ring is chosen, then the transfer it was shown for', () => {
+    const { runtime, vehicleId, can, tank } = beside({ tankFuel: 'gasoline', inTank: 5_000_000 });
+    const { inventory, handling } = runtime;
+    emptyOut(runtime, can);
+    const draws = drawMenu(runtime, tank);
+    const held = new ActionMenu();
+    // Opening the ring moves nothing, and nor does letting go in its middle.
+    expect(held.open('filler', { uid: vehicleId }, draws.entries)).toBeUndefined();
+    expect(held.opened).toBeDefined();
+    expect(draws.payload(held.confirm(draws.entries)?.id)).toBeUndefined();
+    expect(handling.busy).toBe(false);
+    held.open('filler', { uid: vehicleId }, draws.entries);
+    held.step(draws.entries, 1);
+    const sent = draws.payload(held.confirm(draws.entries)?.id);
+    expect(sent).toEqual({ kind: 'liquid.pour', sourceUid: tank().uid, receiverUid: can.uid });
+    // Another can has taken the hand since the choice was shown.
     expect(inventory.consume(can)).toBe(true);
     expect(inventory.add(inventory.create(can.type), { kind: 'hand', side: 'right' })).toBe(true);
-    const sent = menu.payload('drawOut')!;
-    expect(sent).toEqual({ kind: 'liquid.pour', sourceUid: tank().uid, receiverUid: can.uid });
-    expect(runtime.session.pours.pour(sent.sourceUid, sent.receiverUid)).toBeDefined();
+    expect(runtime.session.pours.pour(sent!.sourceUid, sent!.receiverUid)).toBeDefined();
+  });
+
+  it('opens the ring on a refused draw, greyed out so it cannot be chosen', () => {
+    // The can is already full.
+    const { runtime, vehicleId, tank } = beside({ tankFuel: 'gasoline', inTank: 5_000_000 });
+    const draws = drawMenu(runtime, tank);
+    const held = new ActionMenu();
+    held.open('filler', { uid: vehicleId }, draws.entries);
+    expect(held.opened).toBeDefined();
+    expect(draws.entries).toMatchObject([{ unavailable: true }]);
+    held.step(draws.entries, 1);
+    expect(held.confirm(draws.entries)).toBeUndefined();
+  });
+
+  it.each([
+    ['the can drawn into', 'receiver'],
+    ['the can drawn from', 'source'],
+  ] as const)('pours between cans with no hand on a ladder, which holds %s', (_, held) => {
+    const ladder = { type: 'ladder', pos: [5, 1, 5] as Vec3, size: [1, 1, 1] as Vec3, facing: 'n' as const };
+    const f = pourFixture({ furniture: [...placements.map(({ entitySpec }) => entitySpec!), ladder] });
+    const { session } = f;
+    const offHand = offSide(session.character);
+    const onLadder = f.holdCan(GASOLINE_CAN, offHand);
+    const free = f.holdCan(GASOLINE_CAN, offHand === 'left' ? 'right' : 'left');
+    const [from, to] = held === 'source' ? [onLadder, free] : [free, onLadder];
+    expect(
+      session.inventory.drawLiquids([{ uid: to.uid, liquid: 'gasoline', volumeMicrolitres: volumeOf(to) }]).ok,
+    ).toBe(true);
+    expect(session.pours.pour(from.uid, to.uid)).toBeUndefined();
+    f.seconds(STEP_SECONDS * 2);
+    const moved = [volumeOf(from), volumeOf(to)];
+    expect(moved[1]).toBeGreaterThan(0);
+    expect(session.grabLadder(f.piece(ladder))).toBeUndefined();
+    expect(session.ladderHold.on).toBe(true);
+    // The running pour stops at its next step, and no other starts.
+    f.seconds(STEP_SECONDS * 2);
+    expect(session.pours.pour(from.uid, to.uid)).toBeDefined();
+    expect([volumeOf(from), volumeOf(to)]).toEqual(moved);
   });
 
   it('tells two cans of one type apart by label', () => {
@@ -436,7 +602,7 @@ describe('drawing from a fitted tank', () => {
       inTank: 5_000_000,
     });
     const { inventory, player } = runtime;
-    can.liquidContents = { kind: 'empty' };
+    emptyOut(runtime, can);
     expect(inventory.planLiquidTransfer(tank().uid, can.uid).ok).toBe(true);
     const { min, max } = fillerBounds(caps().find(({ tankId }) => tankId === fittingId)!);
     const cap = [(min[0] + max[0]) / 2 / s, (min[2] + max[2]) / 2 / s];
