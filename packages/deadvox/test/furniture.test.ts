@@ -241,10 +241,15 @@ describe('furniture', () => {
       inventory: inv,
       player: () => player,
       others: () => [],
+      vehicleIn: () => false,
       playWorldSound: (event, position) => {
         sounds.push({ event, position: [...position] });
       },
-      closeBlockedMessages: { player: 'fixture player blocks', other: 'fixture other blocks' },
+      closeBlockedMessages: {
+        player: 'fixture player blocks',
+        other: 'fixture other blocks',
+        vehicle: 'fixture vehicle blocks',
+      },
     });
     const enqueue = (closing: boolean) =>
       queue.enqueueAction(DOOR_ACTION, 'Door', 0.1, { entityUid: door.uid, closing });

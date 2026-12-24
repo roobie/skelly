@@ -1,5 +1,5 @@
 import { actionText } from '../core/actionText.ts';
-import type { BlockEntity, DoorOperation } from '../core/blockEntities.ts';
+import type { BlockEntity, BlockingBox, DoorOperation } from '../core/blockEntities.ts';
 import { dominantSide } from '../core/character.ts';
 import { boxCentre, type Vec3 } from '../core/coords.ts';
 import type { HandlingQueue, JobParams } from '../core/handling.ts';
@@ -26,9 +26,11 @@ export interface DoorActionOptions {
   /** The player's body among the bodies a door shuts on; undefined while it sits in a seat. */
   player: () => Body | undefined;
   others: () => Iterable<Body>;
+  /** Whether a vehicle stands in a box of cells. */
+  vehicleIn: (box: BlockingBox) => boolean;
   playWorldSound: (event: SoundEventId, position: Vec3) => void;
   /** What the refusal says, by who blocks the door; from the core ui content. */
-  closeBlockedMessages: Readonly<Record<'player' | 'other', string>>;
+  closeBlockedMessages: Readonly<Record<'player' | 'other' | 'vehicle', string>>;
 }
 
 /** What came of opening or closing something: the sound that is heard, and why it did not happen, if it did not. */
@@ -57,6 +59,7 @@ export const registerDoorAction = ({
   inventory,
   player,
   others,
+  vehicleIn,
   playWorldSound,
   closeBlockedMessages,
 }: DoorActionOptions): void => {
@@ -67,7 +70,7 @@ export const registerDoorAction = ({
       const refusal = entities.setOpen(entity, true);
       return refusal ? { refusal } : { sound: door.openSound };
     }
-    const blocker = entities.closeDoor(entity, player(), others());
+    const blocker = entities.closeDoor(entity, player(), others(), vehicleIn);
     return blocker
       ? { sound: door.blockedCloseSound, refusal: closeBlockedMessages[blocker] }
       : { sound: door.closeSound };

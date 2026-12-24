@@ -578,7 +578,8 @@
       },
       "doorCloseBlockedMessages": {
         "other": "Something's in the way",
-        "player": "You're in the way"
+        "player": "You're in the way",
+        "vehicle": "A vehicle's in the way"
       },
       "furnitureMoveMessages": {
         "barricaded": "Something's in the doorway",

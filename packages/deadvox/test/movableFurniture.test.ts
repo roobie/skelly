@@ -10,9 +10,12 @@ import {
 } from '@skelly/engine/internal/core/furnitureMove.ts';
 import { LadderHold } from '@skelly/engine/internal/core/ladders.ts';
 import { type Pose, rotatedSize, turnPose } from '@skelly/engine/internal/core/orientation.ts';
+import { IDENTITY_POSE } from '@skelly/engine/internal/core/vehiclePose.ts';
+import { DOOR_ACTION } from '@skelly/engine/internal/game/doorAction.ts';
 import { Inventory } from '@skelly/engine/inventory';
 import { decodeSave } from '@skelly/engine/save';
 import { reachTuning } from '@skelly/engine/sim';
+import { VehicleParts } from '@skelly/engine/vehicles';
 import { type BlockEntity, CHUNK, rotationOf, toChunk, type Vec3 } from '@skelly/engine/world';
 import { CarriedPiece } from '@skelly/presentation/internal/render/carriedPiece.ts';
 import { FurnitureMeshes } from '@skelly/presentation/internal/render/furniture.ts';
@@ -41,6 +44,7 @@ import {
   formatWorldOptions,
   registry,
 } from './snapshotTestSupport.ts';
+import { hullRegistry, parkHulls } from './vehicleHullSupport.ts';
 
 const crate = registry.furniture.get('crate')!;
 const origin: Vec3 = [3, 1, 3];
@@ -405,12 +409,12 @@ describe('movable furniture', () => {
       expect(inventory.entities.at(...moved)).toBe(piece);
       expect(inventory.entities.isSolid(...moved)).toBe(true);
       expect(inventory.entities.doorAt(...moved)).toBe(door);
-      expect(inventory.entities.closeDoor(door, furniture.player, [])).toBe('other');
+      expect(inventory.entities.closeDoor(door, furniture.player, [], () => false)).toBe('other');
       expect(door.open).toBe(true);
 
       expect(liftFurniture(furniture, piece)).toBeUndefined();
       expect(inventory.entities.isSolid(...moved)).toBe(false);
-      expect(inventory.entities.closeDoor(door, furniture.player, [])).toBeUndefined();
+      expect(inventory.entities.closeDoor(door, furniture.player, [], () => false)).toBeUndefined();
       expect(inventory.entities.isSolid(...moved)).toBe(true);
     });
 
@@ -430,6 +434,63 @@ describe('movable furniture', () => {
       expect(loaded.entities.doorAt(...moved)).toBe(restoredDoor);
       loaded.entities.lift(restored);
       expect(loaded.entities.at(...moved)).toBe(restoredDoor);
+    });
+  });
+
+  describe('with a vehicle at a doorway', () => {
+    const vehicleRegistry = hullRegistry();
+    const doorDef = [...vehicleRegistry.furniture.values()].find(
+      (def) => def.door && !def.door.hatch && !def.shape && def.door.blockedCloseSound !== def.door.closeSound,
+    )!;
+    const { blockSize } = formatWorldOptions;
+    const parked = (inventory: Inventory): number => parkHulls(inventory, 'doorway', [10, 40, 10]);
+
+    /** The cell the vehicle's piece furthest toward -x starts in; its pieces all lie at or past that cell along x. */
+    const firstCell = (): Vec3 => {
+      const inventory = new Inventory(vehicleRegistry);
+      const pieces = VehicleParts.of(vehicleRegistry, inventory.vehicles, blockSize).hullsOf(parked(inventory));
+      const first = pieces.reduce((low, piece) => (piece.bounds.min[0] < low.bounds.min[0] ? piece : low));
+      return first.bounds.min.map((value) => Math.floor(value / blockSize)) as Vec3;
+    };
+
+    /** Stands an open door at `pos`, the player within reach of it, and shuts it through the door action. */
+    const shut = (pos: Vec3, waiting: boolean) => {
+      const spawn: Vec3 = [pos[0], pos[1], pos[2] + 3];
+      const runtime = createRuntime(undefined, false, undefined, { registry: vehicleRegistry, spawn });
+      const id = parked(runtime.inventory);
+      if (waiting) {
+        // As a build that stopped around a body: it waits to come to stand until a step finds it clear.
+        runtime.inventory.vehicles.carry(id, { pose: IDENTITY_POSE, moving: false });
+      }
+      const stands = runtime.inventory.vehicles.stands(id);
+      const door = runtime.entities.add({ type: doorDef.id, pos, size: doorDef.size, facing: 'n' })!;
+      runtime.entities.setOpen(door, true);
+      const opened = door.open;
+      runtime.handling.enqueueAction(DOOR_ACTION, 'Close door', 0, { entityUid: door.uid, closing: true });
+      const reason = runtime.handling.tick(0).failed[0]?.reason;
+      return { door, stands, opened, reason, sounds: runtime.heardSounds.map(({ event }) => event) };
+    };
+
+    it.each([
+      ['parked', false],
+      ['waiting-to-stand', true],
+    ])('refuses to shut a door on a %s vehicle in the doorway', (_, waiting) => {
+      const { door, stands, reason, sounds } = shut(firstCell(), waiting);
+
+      expect(stands).toBe(!waiting);
+      expect(reason).toBe(vehicleRegistry.ui.get(fixtureIds.ui)!.doorCloseBlockedMessages.vehicle);
+      expect(sounds).toContain(doorDef.door!.blockedCloseSound);
+      expect(door.open).toBe(true);
+    });
+
+    it('shuts a door just beside a vehicle', () => {
+      const [x, y, z] = firstCell();
+      const { door, opened, reason, sounds } = shut([x - doorDef.size[0], y, z], false);
+
+      expect(opened).toBe(true);
+      expect(reason).toBeUndefined();
+      expect(sounds).toContain(doorDef.door!.closeSound);
+      expect(door.open).toBe(false);
     });
   });
 

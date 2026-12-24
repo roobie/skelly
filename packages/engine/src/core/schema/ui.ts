@@ -615,8 +615,8 @@ export const UiTuningSchema = strictObject({
   audioVolumes: strictObject({ master: Fraction, world: Fraction, body: Fraction, ui: Fraction }),
   /** What the rest card calls each kind of rest. */
   restLabels: strictObject({ rest: Name, sleep: Name }),
-  /** Why a door will not close: the player, or something else, is standing in its way. */
-  doorCloseBlockedMessages: strictObject({ player: Name, other: Name }),
+  /** Why a door will not close: the player, a vehicle, or something else, is standing in its way. */
+  doorCloseBlockedMessages: strictObject({ player: Name, other: Name, vehicle: Name }),
   /**
    * Why a piece of furniture can't be lifted, turned, put down or removed, and what the player says on dropping it
    * worn out.

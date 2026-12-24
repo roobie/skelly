@@ -232,6 +232,134 @@ describe('stepBody', () => {
     });
   });
 
+  describe('walking down', () => {
+    const tick = 1 / 60;
+    const physics = physicsFor(half);
+    // What a body at rest registers: one step of gravity, met again by the ground.
+    const resting = physics.gravity * tick;
+    const jog = PLAYER.jog / half.blockSize;
+    // A landing at `top`, then one-block treads down to the floor.
+    const flight = (top: number) => (x: number, y: number) => y < Math.min(top, Math.max(0, top + 3 - x));
+    const jogEast = (body: Body, solid: (x: number, y: number) => boolean) => {
+      const grounded: boolean[] = [];
+      let impact = 0;
+      run(90, () => {
+        body.vel[0] = jog;
+        impact = Math.max(impact, stepBody(body, tick, solid, physics));
+        grounded.push(body.onGround);
+      });
+      return { grounded, impact };
+    };
+    const onLanding = (height: number) => {
+      const body = createPlayerBody(half, 1, height + CONTACT_SKIN, 0.5);
+      body.onGround = true;
+      return body;
+    };
+
+    it('stays on the treads of a flight taken at a jog, with no fall speed', () => {
+      const body = onLanding(8);
+      const { grounded, impact } = jogEast(body, flight(8));
+      expect(body.pos[1]).toBeLessThan(1);
+      expect(grounded).not.toContain(false);
+      expect(impact).toBeLessThanOrEqual(resting + CONTACT_SKIN);
+    });
+
+    it('draws a flight taken at a jog as one descent, never rising or dropping faster than the body walks', () => {
+      const body = onLanding(8);
+      const visual = new StepOffset(PLAYER.stepHeight);
+      const eye = () => {
+        const position = body.pos.map((value) => value * half.blockSize) as [number, number, number];
+        return position[1] + visual.update(position, body.onGround, tick);
+      };
+      const drawn = [eye()];
+      run(90, () => {
+        body.vel[0] = jog;
+        stepBody(body, tick, flight(8), physics);
+        drawn.push(eye());
+      });
+      const moves = drawn.slice(1).map((y, i) => y - drawn[i]!);
+      expect(body.pos[1]).toBeLessThan(1);
+      expect(Math.max(...moves)).toBeLessThanOrEqual(CONTACT_SKIN);
+      expect(-Math.min(...moves)).toBeLessThanOrEqual(PLAYER.jog * tick + CONTACT_SKIN);
+    });
+
+    it('falls from a ledge deeper than the step height', () => {
+      const depth = 2;
+      const body = onLanding(depth);
+      const { grounded, impact } = jogEast(body, (x, y) => y < 0 || (x < 3 && y < depth));
+      expect(grounded).toContain(false);
+      expect(impact).toBeGreaterThan(Math.sqrt(physics.gravity * depth));
+    });
+
+    it('jumps off the top tread', () => {
+      const body = onLanding(8);
+      // The top tread ends at x = 4, so the footprint is over it at takeoff and clear of it two ticks on.
+      const edge = 4;
+      body.pos[0] = edge + body.halfWidth - 1.5 * jog * tick;
+      const [, takeoff] = body.pos;
+      body.vel[1] = PLAYER.jump / half.blockSize;
+      let height = takeoff;
+      for (let i = 0; i < 2; i++) {
+        body.vel[0] = jog;
+        stepBody(body, tick, flight(8), physics);
+        expect(body.onGround).toBe(false);
+        expect(body.pos[1]).toBeGreaterThan(height);
+        [, height] = body.pos;
+      }
+      expect(body.pos[0] - body.halfWidth).toBeGreaterThan(edge);
+      expect(body.vel[1]).toBeGreaterThan(0);
+    });
+
+    /** The drawn eye's height, tick by tick, of a body jogging east that jumps once `jumpsAfter` says so. */
+    const eyeThroughJump = (
+      body: Body,
+      solid: (x: number, y: number) => boolean,
+      jumpsAfter: (rose: number) => boolean,
+    ) => {
+      const visual = new StepOffset(PLAYER.stepHeight);
+      const eye = () => {
+        const position = body.pos.map((value) => value * half.blockSize) as [number, number, number];
+        return position[1] + visual.update(position, body.onGround, tick);
+      };
+      let previousEye = eye();
+      let jumped = false;
+      const risingMoves: number[] = [];
+      for (let i = 0; i < 90; i++) {
+        const [, before] = body.pos;
+        body.vel[0] = jog;
+        stepBody(body, tick, solid, physics);
+        const drawn = eye();
+        if (jumped && body.vel[1] > 0) {
+          risingMoves.push(drawn - previousEye);
+        }
+        previousEye = drawn;
+        if (!jumped && jumpsAfter(body.pos[1] - before)) {
+          body.vel[1] = PLAYER.jump / half.blockSize;
+          jumped = true;
+        }
+      }
+      return risingMoves;
+    };
+    const fastestRise = (PLAYER.jump + PLAYER.stepHeight / 0.25) * tick;
+
+    it('never draws the eye going down as the body jumps off a tread it has just stepped down to', () => {
+      const moves = eyeThroughJump(onLanding(8), flight(8), (rose) => rose < -0.5);
+      expect(moves.length).toBeGreaterThan(0);
+      expect(Math.min(...moves)).toBeGreaterThanOrEqual(0);
+    });
+
+    it('keeps the eye smooth as the body jumps off a ledge it has just stepped up onto', () => {
+      const moves = eyeThroughJump(
+        onLanding(1),
+        (x, y) => y < (x < 3 ? 1 : 2),
+        (rose) => rose > 0.5,
+      );
+      expect(moves.length).toBeGreaterThan(0);
+      expect(Math.min(...moves)).toBeGreaterThanOrEqual(0);
+      expect(Math.max(...moves)).toBeLessThanOrEqual(fastestRise);
+    });
+  });
+
   it('smooths the player camera over grounded step snaps but not a jump', () => {
     const ledge = (x: number, y: number) => y === 0 || (x === 3 && y === 1);
     const body = createPlayerBody(half, 2.4, 1, 0.5);
