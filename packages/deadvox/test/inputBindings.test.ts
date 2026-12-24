@@ -22,7 +22,7 @@ import {
 import { describe, expect, it } from 'vitest';
 import { KeyTrace } from '../src/debug/keyTrace.ts';
 import { INPUT_BINDINGS } from '../src/product/controls.ts';
-import { LONG_HOLD_STEPS, NO_KEYS } from './driveSpikeKeys.ts';
+import { LONG_HOLD_STEPS, NO_KEYS, STEERING } from './driveSpikeKeys.ts';
 
 const fixture: readonly Binding[] = [
   {
@@ -1133,7 +1133,7 @@ describe('drive spike throttle keys', () => {
     const bindings = new BindingRegistry(INPUT_BINDINGS, storage());
     const keyboard = new KeyboardInput(bindings);
     keyboard.context = () => ({ context: 'driving', debug: true });
-    const controls = new DriveControls();
+    const controls = new DriveControls(STEERING);
     const commands: InputCommand[] = [];
     keyboard.command = (command) => {
       commands.push(command);

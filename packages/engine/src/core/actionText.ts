@@ -54,6 +54,7 @@ export const ActionTextSchema = strictObject({
     foodPoisoning: Line,
     grenade: Line,
     bearTrap: Line,
+    fence: Line,
     /** An actor that is gone by the time its hit lands, so its type's own cause can't be read. */
     actor: Line,
   }),

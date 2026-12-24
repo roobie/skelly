@@ -548,6 +548,11 @@ export const scenarioSources = (
   const ids = new Set(selected.map(({ id }) => id));
   const placements = [...starts].flatMap(({ site, placement }) => (placement && ids.has(site) ? [placement] : []));
   return {
+    vehicles: all.flatMap((scenario) =>
+      scenario.kind === 'composedSite'
+        ? scenario.asks.flatMap((ask) => (ask.kind === 'place' ? (ask.vehicles ?? []) : []))
+        : [],
+    ),
     templates: [
       ...all.flatMap((scenario) =>
         scenario.kind === 'composedSite' ? scenario.asks.flatMap((ask) => askSources(registry, ask)) : [],

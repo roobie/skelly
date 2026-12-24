@@ -431,9 +431,22 @@ worthwhile.
 a siren decoy, an electric fence, powered workshop machines, a fridge and turrets. Each is
 one the player can obtain in play and run from the plant, so restoring the plant changes
 how the player defends and lives. The compound has a floodlight, the player can build a
-siren, and a found fridge moved into the compound runs on its grid; see `holdout.md`,
-"Home compound", and `packages/mods/skelly.electric-power/siren.content.ts`, `build_siren`.
-The fence, workshop machines and turrets remain to build.
+siren, an electric fence and a fridge, and a fridge in the compound runs on its grid and keeps food longer there; see
+`holdout.md`, "Home compound", `electricity.md`, "Electric fence", and `electricity.md`, "Cold stores".
+Turrets remain to build.
+
+Ready-made fence pieces stand only at large sites a run may lack, farms among them, and never
+where every run has a site, so a fence found whole is luck and building one is the sure way. They
+stand unpowered, a defence to salvage rather than one already working: panels and the energiser can be
+carried home, and a gate is used where it stands or taken apart. They are clear of each site's ways in and
+vehicle routes. See `mods/skelly.deadvox.scenario.holdout/farmstead.content.ts`,
+`farm_fence_pen`, and `mods/skelly.deadvox.scenario.holdout/industrial-estate.content.ts`,
+`estate_fence_stock`.
+
+Workshop machines give restored power something to build with. The plant ends power shortage on purpose: a player who
+has restored it can turn to crafting and defences instead of rationing watts. Where supply is limited, as with fuel
+generators, solar panels and batteries, the player chooses what runs, and a machine gives way to every defence; see
+`docs/electricity.md`, "Workshop machines".
 
 Restoration means finding or crafting a spare part and fitting it, rather than repairing
 an independent plant health value. The plant reports only its housings and slotted parts.

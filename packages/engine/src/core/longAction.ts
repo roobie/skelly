@@ -194,10 +194,20 @@ export interface CraftActionHooks {
   admit: (plan: WorkPlan, repair?: CraftRepair) => ActionRefusal | undefined;
   begin: (plan: WorkPlan, repair?: CraftRepair) => number | undefined;
   owns: (uid: number) => boolean;
-  validate: (uid: number) => ActionRefusal | undefined;
+  /** `running` asks about the job as it goes; without it, about starting or continuing it. */
+  validate: (uid: number, running?: boolean) => ActionRefusal | undefined;
+  /** Brings whatever moves work besides the worker to now. */
+  settle: () => void;
+  /** Chooses what a continued job runs on. */
+  resume: (uid: number) => void;
   advance: (uid: number, gameSeconds: number) => boolean;
   finish: (uid: number) => ActionRefusal | undefined;
   cancel: (uid: number) => void;
+  /**
+   * The player takes up a job that has passed every check: a new one, or a paused one by its work item. Returns why
+   * they can't go on after laying hands on its piece.
+   */
+  handle: (job: number | { plan: WorkPlan; repair?: CraftRepair | undefined }) => ActionRefusal | undefined;
 }
 const validateRest = (job: Extract<LongJob, { jobType: RestKind }>): void => {
   const { rest, elapsed } = job;
@@ -502,6 +512,17 @@ export class LongActions {
     };
     return undefined;
   }
+  /** Hands on a craft job, after every check, so a refused start leaves the player untouched. */
+  private takeUp(job: Parameters<CraftActionHooks['handle']>[0]): ActionRefusal | undefined {
+    const reason = this.craft!.handle(job);
+    if (reason) {
+      this.sim.compression.stop();
+      this.sim.compression.snap();
+      return reason;
+    }
+    // What the hands met may have opened a wound, which refuses compression.
+    return this.startTiming('craft');
+  }
   /** Admit and secure compression before any structural escrow effect. */
   beginCraft(plan: WorkPlan, repair?: CraftRepair): ActionRefusal | undefined {
     const actionRefusal = this.bodyActionRefusal();
@@ -528,10 +549,11 @@ export class LongActions {
     if (reason) {
       return reason;
     }
-    const refusal = this.startTiming('craft');
+    const refusal = this.startTiming('craft') ?? this.takeUp({ plan, repair });
     if (refusal) {
       return refusal;
     }
+    this.craft.settle();
     let uid: number | undefined;
     try {
       uid = this.craft.begin(plan, repair);
@@ -545,6 +567,7 @@ export class LongActions {
     }
     const job: LongJob = { jobType: 'craft', stopped: false, last: this.sim.time, workUid: uid };
     this.current = job;
+    this.craft.settle();
     // A zero-time job is whole at Start; left to the next tick, it would show as running for a moment.
     if (this.advanceJob(job, 0, this.sim.time)) {
       this.complete(job);
@@ -747,11 +770,16 @@ export class LongActions {
     if (this.current && this.current.jobType === 'craft' && !this.current.stopped && this.current.workUid !== workUid) {
       return coreMessage(this.sim.registry, 'otherCraft');
     }
-    const refusal = this.startTiming('craft');
+    // Going on with a job that never paused is no new start.
+    const running = this.current?.jobType === 'craft' && !this.current.stopped;
+    const refusal = this.startTiming('craft') ?? (running ? undefined : this.takeUp(workUid));
     if (refusal) {
       return refusal;
     }
+    this.craft.settle();
+    this.craft.resume(workUid);
     this.current = { jobType: 'craft', stopped: false, last: this.sim.time, workUid };
+    this.craft.settle();
     return undefined;
   }
   resume(): ActionRefusal | undefined {
@@ -770,12 +798,18 @@ export class LongActions {
     if (reason) {
       return reason;
     }
-    const refusal = this.startTiming(job.jobType);
+    const refusal =
+      this.startTiming(job.jobType) ?? (job.jobType === 'craft' && job.stopped ? this.takeUp(job.workUid) : undefined);
     if (refusal) {
       return refusal;
     }
+    this.settlePower(job);
+    if (job.jobType === 'craft') {
+      this.craft!.resume(job.workUid);
+    }
     job.stopped = false;
     job.last = this.sim.time;
+    this.settlePower(job);
     return undefined;
   }
   private discardMissingStoppedReading(): boolean {
@@ -803,6 +837,14 @@ export class LongActions {
       this.current.stopped = true;
     }
     this.sim.compression.stop();
+    if (this.current) {
+      this.settlePower(this.current);
+    }
+  }
+  settleRunning(): void {
+    if (this.current) {
+      this.settlePower(this.current);
+    }
   }
   interruptExposure(reason: string): void {
     const job = this.current;
@@ -820,8 +862,17 @@ export class LongActions {
       this.stopWithNotice(job, reason);
     }
   }
+  /** A machine's progress and draw follow power, so it is brought to now wherever a craft starts or stops running. */
+  private settlePower(job: LongJob): void {
+    if (job.jobType === 'craft') {
+      this.craft?.settle();
+    }
+  }
   cancel(): void {
     const job = this.current;
+    if (job) {
+      this.settlePower(job);
+    }
     this.current = undefined; // Clear before the effect: reentry cannot return inputs twice.
     this.sim.compression.stop();
     if (job?.jobType === 'craft') {
@@ -830,6 +881,7 @@ export class LongActions {
       } catch (error) {
         this.failedEffect(job, error);
       }
+      this.settlePower(job);
     }
   }
   /** Cancels the job that names a piece of furniture: a door it forces, what it rests on, or the work it holds. */
@@ -863,17 +915,21 @@ export class LongActions {
    * and a job its own owner refuses, such as a cut whose torch ran dry, cannot go on by Continue alone.
    */
   private stopWithNotice(job: LongJob, reason: ActionRefusal): void {
+    this.settlePower(job);
     job.stopped = true;
     this.sim.compression.stop();
     this.sim.compression.snap();
+    this.settlePower(job);
     this.notice(reason);
   }
   private stopOrInterrupt(job: LongJob, reason: ActionRefusal): void {
     if (this.runsUncompressed(job.jobType)) {
       this.stopWithNotice(job, reason);
     } else {
+      this.settlePower(job);
       job.stopped = true;
       this.sim.compression.interrupt(refusalText(reason));
+      this.settlePower(job);
     }
   }
   syncInterruption(): void {
@@ -905,11 +961,12 @@ export class LongActions {
       return;
     }
     job.stopped = true;
+    this.settlePower(job);
   }
   private validateOwner(job: LongJob): ActionRefusal | undefined {
     switch (job.jobType) {
       case 'craft':
-        return this.craft ? this.craft.validate(job.workUid) : 'Missing craft action owner';
+        return this.craft ? this.craft.validate(job.workUid, !job.stopped) : 'Missing craft action owner';
       case 'reading':
         return this.reading ? this.reading.validate(job.bookUid) : 'Missing reading action owner';
       case 'forceDoor':
@@ -1062,6 +1119,7 @@ export class LongActions {
     if (job.stopped || !(uncompressed || this.sim.compression.active)) {
       return;
     }
+    this.settlePower(job);
     const { actionRefusal } = this.sim.body;
     if (actionRefusal) {
       this.stopOrInterrupt(job, actionRefusal);
@@ -1087,5 +1145,6 @@ export class LongActions {
     this.current = undefined;
     this.sim.compression.stop();
     this.finishJob(job);
+    this.settlePower(job);
   }
 }

@@ -657,6 +657,14 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.drive-spike/vehicles.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.fence-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.fence-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.fence-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.fence-look/starts.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.floodlights-look/pack/manifest.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.floodlights-look/pack/manifest.json"
     },
@@ -671,6 +679,14 @@
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.forest/starts.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.forest/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.fridge-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.fridge-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.fridge-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.fridge-look/starts.json"
     },
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.gauntlet.city/building-briefs.jsonnet",
@@ -1223,6 +1239,14 @@
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.look-world-saves/starts.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.look-world-saves/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.machine-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.machine-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.machine-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.machine-look/starts.json"
     },
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.map-search-look/layouts.content.ts",
@@ -2585,6 +2609,18 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.tutorial/tutorial.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-drive-look/layouts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-drive-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-drive-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-drive-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-drive-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-drive-look/starts.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-fuel-look/layouts.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-fuel-look/layouts.json"
     },
@@ -2799,6 +2835,10 @@
     {
       "source": "packages/deadvox/mods/skelly.deadvox.woods/templates.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.woods/templates.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.work-sites/machines.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.work-sites/machines.json"
     },
     {
       "source": "packages/deadvox/mods/skelly.deadvox.work-sites/pack/manifest.content.ts",
@@ -3079,6 +3119,10 @@
     {
       "source": "packages/mods/skelly.electric-power/electric-power-sounds.jsonnet",
       "output": "packages/mods/skelly.electric-power/electric-power-sounds.json"
+    },
+    {
+      "source": "packages/mods/skelly.electric-power/fence.content.ts",
+      "output": "packages/mods/skelly.electric-power/fence.json"
     },
     {
       "source": "packages/mods/skelly.electric-power/models-electric-power.content.ts",

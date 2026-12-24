@@ -13,6 +13,7 @@ breach.breaking(shape.colliding({
       },
       name: 'Fridge',
       serves: ['cold_storage'],
+      coldFoodRate: 0.25,
       size: [2, 4, 2],
       color: '#d8dcd8',
       material: 'steel',

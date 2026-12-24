@@ -57,6 +57,7 @@ import {
 } from './replayCommands.ts';
 import { restKindForFurniture } from './rest.ts';
 import { createScreenCommandDispatcher } from './screenCommandDispatcher.ts';
+import { seatRefusalText } from './seatAdmission.ts';
 import type { PlayerInputSample, Session, SessionControls } from './session.ts';
 import { WINDOW_ACTION, windowHandlingSimSeconds, windowOperation } from './windowAction.ts';
 
@@ -77,6 +78,8 @@ const isGestureAction = (action: string): boolean =>
   action === 'light.worn-toggle' ||
   action === 'world.interact' ||
   action === 'emote.menu' ||
+  // Its tap or hold comes to a seat door or getting out, which is recorded as that command.
+  action === 'drive.leave' ||
   action.startsWith('quickbar.use.');
 
 const isPayloadBackedScreenAction = (context: InputContext, action: string): boolean =>
@@ -237,6 +240,8 @@ export interface CommandRouterPorts {
 export interface CommandRouter {
   /** The session's controls, before any presentation guard wraps them. */
   readonly controls: SessionControls;
+  /** Whether a key press may act now; one that may ends a ramp-down of compressed time. */
+  keyAdmitted: (action?: string) => boolean;
   fireWeapon: (item: Item, atSimSeconds: number) => boolean;
   cancelItemThrow: () => void;
   /** Cancels a held cast at the next player tick, as a replay of this recording does too. */
@@ -694,6 +699,7 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
     if (!item) {
       return;
     }
+    inventory.settlePower();
     const drop = dropTarget(inventory, item, session.feet());
     const result = drop.plan.ok ? inventory.move(item, drop.target) : drop.plan;
     if (!result.ok) {
@@ -1415,6 +1421,20 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
       operateVehiclePart: session.operateVehiclePart,
       enterSeat: (vehicleId, fittingId) => session.seat.enter(vehicleId, fittingId),
       moveSeat: (vehicleId, from, to) => session.seat.move(vehicleId, from, to),
+      leaveSeat: () => {
+        const outcome = session.seat.leave();
+        if (outcome === 'left') {
+          return;
+        }
+        return typeof outcome === 'string' ? seatRefusalText(registry, outcome) : outcome.refusal;
+      },
+      seatDoor: () => {
+        const outcome = session.seat.door();
+        if (outcome === 'operating') {
+          return;
+        }
+        return outcome === 'noDoor' ? lines.vehicleParts.noDoor : outcome.refusal;
+      },
       fitAttachment: (firearmUid, slotId, attachmentUid) =>
         session.firearmAttachments.fit(firearmUid, slotId, attachmentUid),
       removeAttachment: (firearmUid, slotId) => session.firearmAttachments.remove(firearmUid, slotId),
@@ -1764,6 +1784,7 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
   };
   return {
     controls: sessionControls,
+    keyAdmitted,
     fireWeapon,
     cancelItemThrow,
     cancelCast,

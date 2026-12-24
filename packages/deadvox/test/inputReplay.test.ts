@@ -163,6 +163,8 @@ const applyCommand = (
     operateVehiclePart: runtime.session.operateVehiclePart,
     enterSeat: runtime.session.seat.enter,
     moveSeat: runtime.session.seat.move,
+    seatDoor: () => undefined,
+    leaveSeat: () => undefined,
     craftTakeApartCell: () => undefined,
     cutCell: (cell) => runtime.session.cutCell(cell),
     search: (uid) => {
@@ -849,6 +851,8 @@ describe('input replay', () => {
       'firearm.attachment.remove': { kind: 'firearm.attachment.remove', firearmUid: 1, slotId: 'fixture' },
       'vehicle.part': { kind: 'vehicle.part', vehicleId: 1, fittingId: 'fixture' },
       'vehicle.seat': { kind: 'vehicle.seat', vehicleId: 1, fittingId: 'fixture' },
+      'vehicle.seat-door': { kind: 'vehicle.seat-door' },
+      'vehicle.leave': { kind: 'vehicle.leave' },
       'vehicle.move': { kind: 'vehicle.move', vehicleId: 1, from: 'fixture', to: 'other' },
       'consumable.load': { kind: 'consumable.load', deviceUid: 1, consumableUid: 2 },
       'consumable.unload': { kind: 'consumable.unload', deviceUid: 1, target: { kind: 'hand', side: 'left' } },

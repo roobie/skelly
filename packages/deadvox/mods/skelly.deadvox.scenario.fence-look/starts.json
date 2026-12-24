@@ -1,0 +1,427 @@
+{
+  "layouts": [
+    {
+      "actors": [],
+      "attemptPolicy": {
+        "compressionThreshold": 1,
+        "countHidden": false,
+        "countPaused": false,
+        "exportFormat": "metrics",
+        "limits": {
+          "history": 512,
+          "marks": 128,
+          "pockets": 128
+        },
+        "persist": true,
+        "persistIntervalRealMs": 5000,
+        "persistOnInterruption": true,
+        "resumeStored": true
+      },
+      "bounds": {
+        "x0": -32,
+        "x1": 32,
+        "z0": -64,
+        "z1": 32
+      },
+      "buildings": [
+        {
+          "grid": "fence_look",
+          "position": [-6, 21, -6],
+          "rotation": 0,
+          "template": "fence_look_yard"
+        }
+      ],
+      "ground": 21,
+      "hordes": [
+        {
+          "id": "fence_look_group",
+          "members": [6, 6],
+          "position": [0, 21.5, -52]
+        }
+      ],
+      "id": "fence_look",
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "player": {
+        "bearing": 0,
+        "position": [0, 21.5, -1]
+      },
+      "terrain": [],
+      "tracks": [],
+      "woodlands": []
+    }
+  ],
+  "starts": [
+    {
+      "allSkills": 10,
+      "debugOnly": true,
+      "density": null,
+      "id": "fence_look",
+      "kit": [
+        {
+          "condition": 0.7,
+          "count": 1,
+          "destination": {
+            "kind": "worn"
+          },
+          "id": "jeans",
+          "item": "jeans"
+        },
+        {
+          "condition": 0.8,
+          "count": 1,
+          "destination": {
+            "kind": "worn"
+          },
+          "id": "sneakers",
+          "item": "sneakers"
+        },
+        {
+          "condition": 0.8,
+          "count": 1,
+          "destination": {
+            "kind": "worn"
+          },
+          "id": "hoodie",
+          "item": "hoodie"
+        },
+        {
+          "destination": {
+            "kind": "pocket",
+            "parent": "hoodie",
+            "pocket": 0
+          },
+          "id": "matches",
+          "item": "matches"
+        },
+        {
+          "count": 2,
+          "destination": {
+            "kind": "pocket",
+            "parent": "jeans",
+            "pocket": 2
+          },
+          "id": "bandages",
+          "item": "bandage"
+        },
+        {
+          "destination": {
+            "kind": "pile",
+            "pos": [-4, 43, -9]
+          },
+          "id": "repair_screwdriver",
+          "item": "screwdriver"
+        },
+        {
+          "destination": {
+            "kind": "pile",
+            "pos": [-4, 43, -9]
+          },
+          "id": "repair_scrap_metal",
+          "item": "scrap_metal"
+        },
+        {
+          "destination": {
+            "kind": "pile",
+            "pos": [-4, 43, -9]
+          },
+          "id": "repair_copper_wire",
+          "item": "copper_wire"
+        }
+      ],
+      "recipes": [
+        "torch",
+        "candle",
+        "repair_kit",
+        "repair_crowbar",
+        "repair_brick",
+        "repair_planks",
+        "sawn_plank",
+        "door_bar",
+        "make_rope",
+        "assemble_fastener_pack",
+        "rag_to_cloth_strip",
+        "build_plank_wall",
+        "build_plank_floor",
+        "build_timber_beam",
+        "build_wood_door",
+        "build_wood_shelf",
+        "board_up_door",
+        "board_up_window",
+        "panel_window",
+        "hang_window_curtain",
+        "repair_plank_wall",
+        "repair_plank_floor",
+        "repair_improvised_wood_door",
+        "repair_wood_shelf",
+        "cut_sheet_metal_torch",
+        "cut_sheet_metal_saw",
+        "cut_small_sheet_torch",
+        "cut_small_sheet_saw",
+        "grind_kitchen_knife",
+        "hone_kitchen_knife",
+        "grind_kabar",
+        "hone_kabar",
+        "grind_machete",
+        "hone_machete"
+      ],
+      "reentry": {
+        "abilities": [],
+        "allSkills": 10,
+        "attributes": {},
+        "blockedSpawnRadiusMetres": 100,
+        "id": "debug_reentry",
+        "kit": [
+          {
+            "condition": 0.7,
+            "count": 1,
+            "destination": {
+              "kind": "worn"
+            },
+            "id": "jeans",
+            "item": "jeans"
+          },
+          {
+            "condition": 0.8,
+            "count": 1,
+            "destination": {
+              "kind": "worn"
+            },
+            "id": "sneakers",
+            "item": "sneakers"
+          },
+          {
+            "condition": 0.8,
+            "count": 1,
+            "destination": {
+              "kind": "worn"
+            },
+            "id": "hoodie",
+            "item": "hoodie"
+          },
+          {
+            "destination": {
+              "kind": "pocket",
+              "parent": "hoodie",
+              "pocket": 0
+            },
+            "id": "matches",
+            "item": "matches"
+          },
+          {
+            "count": 2,
+            "destination": {
+              "kind": "pocket",
+              "parent": "jeans",
+              "pocket": 2
+            },
+            "id": "bandages",
+            "item": "bandage"
+          }
+        ],
+        "pools": [],
+        "recipes": [
+          "torch",
+          "candle",
+          "repair_kit",
+          "repair_crowbar",
+          "repair_brick",
+          "repair_planks",
+          "sawn_plank",
+          "door_bar",
+          "make_rope",
+          "assemble_fastener_pack",
+          "rag_to_cloth_strip",
+          "build_plank_wall",
+          "build_plank_floor",
+          "build_timber_beam",
+          "build_wood_door",
+          "build_wood_shelf",
+          "board_up_door",
+          "board_up_window",
+          "panel_window",
+          "hang_window_curtain",
+          "repair_plank_wall",
+          "repair_plank_floor",
+          "repair_improvised_wood_door",
+          "repair_wood_shelf",
+          "cut_sheet_metal_torch",
+          "cut_sheet_metal_saw",
+          "cut_small_sheet_torch",
+          "cut_small_sheet_saw",
+          "grind_kitchen_knife",
+          "hone_kitchen_knife",
+          "grind_kabar",
+          "hone_kabar",
+          "grind_machete",
+          "hone_machete"
+        ],
+        "skills": {},
+        "spawnAttemptsPerFrame": 16,
+        "wounds": []
+      },
+      "seed": 1,
+      "site": "fence_look",
+      "skills": {},
+      "startTimeGameTimeOfDay": "12:00",
+      "storeys": 1,
+      "switches": [
+        {
+          "at": [-11, 43, -11],
+          "enabled": true,
+          "furniture": "fence_energiser"
+        }
+      ],
+      "wounds": []
+    }
+  ],
+  "templates": [
+    {
+      "id": "fence_look_yard",
+      "layers": [
+        [
+          "=========================",
+          "=========================",
+          "=========================",
+          "=========================",
+          "=========================",
+          "=========================",
+          "=========================",
+          "=========================",
+          "=========================",
+          "=========================",
+          "=========================",
+          "=========================",
+          "=========================",
+          "=========================",
+          "=========================",
+          "=========================",
+          "=========================",
+          "========================="
+        ],
+        [
+          ".........................",
+          "=EPPPPWWWWGGPPPPPPPPPPPPQ",
+          "=.......................Q",
+          "=.......................Q",
+          "=.......................Q",
+          "=.......................Q",
+          "=.......................Q",
+          "=.......................Q",
+          "=.......................Q",
+          "=........................",
+          "=........................",
+          "=........................",
+          "=....................Q...",
+          "=....................Q..Q",
+          "=.....OOOO.OOOO..N...Q..Q",
+          "=.....OOOO.OOOO......Q..Q",
+          "=..B....................Q",
+          "========================="
+        ],
+        [
+          ".........................",
+          "=EPPPPWWWWGGPPPPPPPPPPPPQ",
+          "=.......................Q",
+          "=.......................Q",
+          "=.......................Q",
+          "=.......................Q",
+          "=.......................Q",
+          "=.......................Q",
+          "=.......................Q",
+          "=........................",
+          "=........................",
+          "=........................",
+          "=....................Q...",
+          "=....................Q..Q",
+          "=................N...Q..Q",
+          "=....................Q..Q",
+          "=..B....................Q",
+          "========================="
+        ],
+        [
+          ".........................",
+          "=EPPPPWWWWGGPPPPPPPPPPPPQ",
+          "=.......................Q",
+          "=.......................Q",
+          "=.......................Q",
+          "=.......................Q",
+          "=.......................Q",
+          "=.......................Q",
+          "=.......................Q",
+          "=........................",
+          "=........................",
+          "=........................",
+          "=....................Q...",
+          "=....................Q..Q",
+          "=................N...Q..Q",
+          "=....................Q..Q",
+          "=.......................Q",
+          "========================="
+        ],
+        [
+          ".........................",
+          "=.PPPPWWWWGGPPPPPPPPPPPPQ",
+          "=.......................Q",
+          "=.......................Q",
+          "=.......................Q",
+          "=.......................Q",
+          "=.......................Q",
+          "=.......................Q",
+          "=.......................Q",
+          "=........................",
+          "=........................",
+          "=........................",
+          "=....................Q...",
+          "=....................Q..Q",
+          "=....................Q..Q",
+          "=....................Q..Q",
+          "=.......................Q",
+          "========================="
+        ]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "palette": {
+        ".": "air",
+        "=": "concrete",
+        "B": {
+          "fixed": true,
+          "furniture": "main_breaker"
+        },
+        "E": {
+          "facing": "s",
+          "furniture": "fence_energiser"
+        },
+        "G": {
+          "fixed": true,
+          "furniture": "fence_gate"
+        },
+        "N": {
+          "fixed": true,
+          "furniture": "siren"
+        },
+        "O": {
+          "fixed": true,
+          "furniture": "solar_panel"
+        },
+        "P": {
+          "furniture": "fence_panel"
+        },
+        "Q": {
+          "facing": "e",
+          "furniture": "fence_panel"
+        },
+        "W": {
+          "furniture": "fence_panel",
+          "wear": 0.5
+        }
+      },
+      "size": [25, 5, 18]
+    }
+  ]
+}

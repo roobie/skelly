@@ -5,6 +5,7 @@
         "durability": 60,
         "minimumStrength": 3.5
       },
+      "coldFoodRate": 0.25,
       "color": "#d8dcd8",
       "container": {
         "pockets": [

@@ -1236,6 +1236,13 @@
               "template": "industry_fuel_depot_build"
             },
             {
+              "at": [45, 28],
+              "id": "fencing",
+              "part": "feature",
+              "rotation": 0,
+              "template": "estate_fence_stock"
+            },
+            {
               "at": [20, 62],
               "id": "main_gate",
               "part": "gate",
@@ -1628,6 +1635,13 @@
               "id": "stock",
               "rotation": 270,
               "template": "stock_barn"
+            },
+            {
+              "at": [6, 5],
+              "id": "pen",
+              "part": "feature",
+              "rotation": 0,
+              "template": "farm_fence_pen"
             },
             {
               "at": [24, 39],

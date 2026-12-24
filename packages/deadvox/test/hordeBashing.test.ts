@@ -1,4 +1,5 @@
 import { buildRegistry, requireDayCycle } from '@skelly/engine/content';
+import type { ObstacleBlow } from '@skelly/engine/internal/core/actorSystem.ts';
 import { rayBox } from '@skelly/engine/internal/core/raycast.ts';
 import { createSession, IDLE } from '@skelly/engine/session';
 import { type Actor, dayPhaseAt, type PlayerSense } from '@skelly/engine/sim';
@@ -60,6 +61,7 @@ const bashAtDoor = (
     attack,
     distant = false,
     leaveMidWindup = false,
+    answer = {},
   }: {
     restoreAfterFirstBlow?: boolean;
     seconds?: number;
@@ -69,6 +71,8 @@ const bashAtDoor = (
     distant?: boolean;
     /** The player stands in front of the member, and is far off from the moment it winds up a blow at them. */
     leaveMidWindup?: boolean;
+    /** What the attacked source does back to its striker; the run ends with the tick of the first harmful blow. */
+    answer?: Pick<ObstacleBlow, 'harm'>;
   } = {},
 ) => {
   // A wall along z = 0 whose only gap, x = 4 to x = 5, a door fills; the hum sounds beyond it.
@@ -103,6 +107,7 @@ const bashAtDoor = (
   let blows = 0;
   let elapsed = 0;
   let strikes = 0;
+  let endSimSeconds = seconds;
   const blowTimes: number[] = [];
   const strikeTimes: number[] = [];
   /** For each blow on the source, whether the line the member faced along met what it struck. */
@@ -136,7 +141,10 @@ const bashAtDoor = (
         strikesFaced.push(
           rayBox({ min, max }, level, [facing[0], 0, facing[2]], Number.POSITIVE_INFINITY) !== undefined,
         );
-        return { outcome, shoved: false };
+        if (answer.harm) {
+          endSimSeconds = elapsed;
+        }
+        return { outcome, shoved: false, ...answer };
       },
     });
   let system = createSystem();
@@ -147,7 +155,7 @@ const bashAtDoor = (
   let leftSoundAt: number | undefined;
   let heard = false;
   let restored = false;
-  for (let frame = 0; frame < seconds * 60; frame++) {
+  for (let frame = 0; frame / 60 < endSimSeconds; frame++) {
     elapsed = frame / 60;
     // As in play: a whole step would also walk a distant member at the near tier's rate.
     if (distant) {
@@ -257,6 +265,23 @@ it('strikes what it attacks as often with the player far off as near', () => {
     return (strikeTimes.at(-1)! - strikeTimes[0]!) / (strikeTimes.length - 1);
   };
   expect(gaps(true)).toBeCloseTo(gaps(false), 1);
+});
+
+it.each([
+  ['near', false],
+  ['far off', true],
+])('is hurt by what strikes back at it in the tick of its blow, with the player %s', (_, distant) => {
+  const health = ({ regions }: Actor) => Object.values(regions).reduce((sum, left) => sum + left, 0);
+  const unhurt = bashAtDoor('damaged', { attack: soundingDoor, distant, seconds: 1 });
+  const hurt = bashAtDoor('damaged', {
+    attack: soundingDoor,
+    distant,
+    answer: { harm: { damage: 1, kind: 'heat' } },
+  });
+
+  expect(hurt.member.tier).toBe(distant ? 'background' : 'active');
+  expect(hurt.strikes).toBe(1);
+  expect(health(hurt.member)).toBeLessThan(health(unhurt.member));
 });
 
 it('gives up what it cannot reach with the player far off, without striking it', () => {

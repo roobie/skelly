@@ -483,8 +483,10 @@ test can script what the car does (`packages/engine/src/core/vehicleMotionPort.t
 
 The game's port solves a moving car as one body over the ground around it
 (`packages/deadvox/src/vehicleMotion/rapierPort.ts`, `createRapierPort`). Furniture, doors and parked cars are no
-obstacles to it: a car passes through them. Only a debug start reaches it
-(`packages/deadvox/src/debug/gameDrive.ts`, `createGameDrive`).
+obstacles to it: a car passes through them. So a player drives only where a start or a debug tool opens driving
+(`packages/engine/src/core/schema/starts.ts`, `StartSchema`). The driver's side only reads the car: it draws it
+between the last two physics steps, so the frame rate shows in the picture and never in what is simulated
+(`packages/presentation/src/presentation/driver.ts`, `createDriver`).
 
 - **Two solver units.** The solver scales by one length unit both how hard it pushes a car out of what it overlaps and
   how fast any body may move. A unit small enough to ease a car gently out of a wall caps speed below the fastest

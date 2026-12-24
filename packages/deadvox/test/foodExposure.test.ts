@@ -12,7 +12,7 @@ import { HandlingQueue, Inventory, ItemFactory } from '@skelly/engine/inventory'
 import { assertFoodExposure } from '@skelly/engine/sim';
 import { describe, expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
-import { fixtureFood, foodFixtureRegistry } from './foodFixture.ts';
+import { agedTo, fixtureFood, foodFixtureRegistry } from './foodFixture.ts';
 
 const registry = foodFixtureRegistry(baseRegistry());
 
@@ -72,10 +72,10 @@ describe('food exposure', () => {
     expect(queue.tick(1).failed).toEqual([]);
     expect(vessel.type).toBe('fixture_full');
     const food = servingDef(registry, registry.items.get(vessel.type)!);
-    expect(spoilage(food, vessel, 110)).toBe(0.5);
+    expect(spoilage(food, agedTo(vessel, 110))).toBe(0.5);
     settleFoodExposure(vessel, foodMillisecondsAt(120));
     inventory.transform(vessel, fixtureFood.id, { kind: 'same' });
-    expect(isRotten(fixtureFood, vessel, 120)).toBe(true);
+    expect(isRotten(fixtureFood, agedTo(vessel, 120))).toBe(true);
     expect(vessel.madeAtGameTimestamp).toBe(100);
     inventory.transform(vessel, 'fixture_empty', { kind: 'remove' });
     expect(vessel.foodExposure).toBeUndefined();
@@ -97,7 +97,7 @@ describe('food exposure', () => {
     expect(inventory.itemByUid(wrapped.uid)).toBeUndefined();
     for (const { item } of outputs) {
       expect(item.foodExposure).toEqual(before);
-      expect(isRotten(fixtureFood, item, 100)).toBe(true);
+      expect(isRotten(fixtureFood, agedTo(item, 100))).toBe(true);
     }
   });
 

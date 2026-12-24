@@ -37,6 +37,10 @@ const slottedTable = <K extends string>(slots: Readonly<Record<K, readonly strin
 /** Labels and messages the screens under `src/ui` draw. */
 const UiScreenTextSchema = strictObject({
   powerControl: slottedTable({ on: [], off: [] }),
+  /** Whether a blow on the fence piece looked at would be shocked. */
+  fence: slottedTable({ live: [], dead: [] }),
+  /** A cold store's status detail, with its food rate as a share of the usual one. */
+  coldStore: slottedTable({ detail: ['percent'] }),
   /** A consumer's supply, by `packages/engine/src/core/sitePower.ts`, `ConsumerSupply`. */
   consumerSupply: slottedTable({ powered: [], off: [], unwired: [], idle: [], overloaded: [], noSupply: [] }),
   housingFault: slottedTable({ absent: [], incompatible: [], insufficient: [], minimum: ['minimum'] }),
@@ -67,6 +71,9 @@ const UiScreenTextSchema = strictObject({
     seat: ['key', 'part', 'vehicle'],
     /** Getting into the seat looked at, as the hold's choice. */
     getIn: [],
+    /** At the wheel of a car that stands, its engine stopped or running: what the keys there do. */
+    engineOff: ['starter', 'leave'],
+    engineRunning: ['leave'],
     /** A fuel tank with a vessel in hand: a tap opens the Work on screen, a hold pours. */
     tank: ['key', 'part', 'vehicle'],
     pourIn: ['item'],
@@ -230,6 +237,7 @@ const UiScreenTextSchema = strictObject({
     quality: ['quality', 'best', 'required'],
     skill: ['skill', 'level', 'required'],
     station: ['station'],
+    poweredStation: ['station', 'watts'],
     craft: ['item'],
     repair: ['item'],
     repairName: ['item'],

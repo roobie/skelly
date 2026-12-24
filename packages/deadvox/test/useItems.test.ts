@@ -2,6 +2,7 @@ import type { Registry } from '@skelly/engine/content';
 import { consumableCharge } from '@skelly/engine/internal/core/consumable.ts';
 import { slotCharge } from '@skelly/engine/internal/core/consumableSlot.ts';
 import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
+import { FOOD_EXPOSURE_DENOMINATOR, foodMillisecondsAt } from '@skelly/engine/internal/core/food.ts';
 import { chargeOf, darkLightReason } from '@skelly/engine/internal/core/lights.ts';
 import { slotsReason } from '@skelly/engine/internal/core/magazine.ts';
 import { simSeconds } from '@skelly/engine/internal/core/time.ts';
@@ -138,6 +139,7 @@ const setup = (
 ) => {
   const sim = new Simulation({ seed: 1, analgesics: (item) => content.items.get(item)?.analgesic });
   const inventory = new Inventory(content);
+  inventory.foodClock = () => foodMillisecondsAt(sim.calendar);
   const queue = new HandlingQueue(inventory);
   const notices: string[] = [];
   const player = {
@@ -357,6 +359,20 @@ describe('using what you hold', () => {
     expect(sim.needs.calories).toBe(sim.body.spawnNeeds.calories);
     expect(sim.body.health).toBe(100 - fixtureFood.food!.poisonHealth!);
     expect(notices.length).toBeGreaterThan(noticed);
+  });
+
+  it('describes and eats food by the age it has reached at the rate of where it is', () => {
+    const f = setup(foodFixtureRegistry(registry));
+    f.inventory.foodRate = () => FOOD_EXPOSURE_DENOMINATOR / 4;
+    const food = f.inventory.create(fixtureFood.id, 1, 1, f.sim.calendar);
+    f.inventory.add(food, { kind: 'hand', side: 'right' });
+    const before = f.survival.describe(food);
+    // Long enough to rot at the usual rate, and to leave it fresh at a quarter of it.
+    f.sim.setDebugCalendarTime(f.sim.calendar + fixtureFood.food!.rotsAfterGameHours! * 1.5);
+    expect(f.survival.describe(food)).toEqual(before);
+    expect(f.survival.use(food)).toBeUndefined();
+    f.queue.tick(fixtureFood.food!.consumeSimSeconds);
+    expect(f.sim.body.health).toBe(100);
   });
 
   it('consumes the actual perishable serving and leaves an ageless empty vessel', () => {

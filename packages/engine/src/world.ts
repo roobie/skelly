@@ -37,6 +37,7 @@ export { CHUNK, chunkKey, compassBearing, toChunk, toLocal, type Vec3, yawFromBe
 export { DECAL_KINDS } from './core/decalKinds.ts';
 export { pickFace } from './core/facePicking.ts';
 export type { FallRecord } from './core/fall.ts';
+export { fenceRun } from './core/fenceRun.ts';
 export { Forest } from './core/forest.ts';
 export {
   advanceFloorLockedPlacement,

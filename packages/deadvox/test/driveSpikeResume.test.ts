@@ -55,6 +55,7 @@ const driven = (absent: readonly string[] = []) => {
     keyboard: { held: (code: string) => held.has(code), registry: { label: (action: string) => action } },
     sim: runtime.sim,
     seat: runtime.session.seat,
+    drivingOpen: () => false,
     inventory: runtime.inventory,
     body: runtime.session.body,
     vehicleMeshes: {

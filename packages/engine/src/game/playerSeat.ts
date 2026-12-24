@@ -15,7 +15,8 @@ import type { EntryRefusal, RouteRefusal } from './seatAdmission.ts';
 /** Why a body did or did not take a build's seat; one already seated takes no other seat without getting out. */
 export type SitOutcome = 'seated' | 'noSeat' | 'alreadySeated' | EntryRefusal;
 /** Why a seated body did or did not get out. */
-export type LeaveOutcome = 'left' | 'noRoom' | 'stillMoving' | RouteRefusal;
+/** How a seat was left, or why not: the last is the session's own refusal of a player who cannot act. */
+export type LeaveOutcome = 'left' | 'noRoom' | 'stillMoving' | RouteRefusal | { readonly refusal: string };
 /** Why a seated body cannot move to another seat, reach aside. */
 export type MoveRefusal = 'noSeat' | 'alreadySeated' | 'stillMoving' | 'inWork';
 /** Why a seated body did or did not move to another seat. */
@@ -57,7 +58,7 @@ const STEP_OUT_BLOCKS = 0.25;
 interface WayOut {
   readonly fittingId: string;
   readonly usable: boolean;
-  readonly outcome: Vec3 | Exclude<LeaveOutcome, 'left'>;
+  readonly outcome: Vec3 | Exclude<Extract<LeaveOutcome, string>, 'left'>;
 }
 
 /** A body box's horizontal footprint at `x`, `z` clears the plan outline, in blocks; touching it is clear. */
@@ -258,7 +259,7 @@ export class PlayerSeat {
    * refused while that way is not open and clear, and while no such ground can be reached through it, so a body never
    * gets out into a wall or by a side of the build no opening faces.
    */
-  leave(body: Body): LeaveOutcome {
+  leave(body: Body): Extract<LeaveOutcome, string> {
     const { seat } = this;
     const at = seat && this.placeOf(seat);
     if (!(seat && at)) {

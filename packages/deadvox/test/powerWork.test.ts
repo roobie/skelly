@@ -1,10 +1,18 @@
+import { calendarAt } from '@skelly/engine/internal/core/clock.ts';
+import { ColdStorage } from '@skelly/engine/internal/core/coldStorage.ts';
+import {
+  type FoodExposure,
+  foodMillisecondsAt,
+  foodRateParts,
+  projectFoodExposure,
+} from '@skelly/engine/internal/core/food.ts';
 import {
   PowerNetwork,
   type PowerState,
   type PowerTransition,
   type PowerWork,
 } from '@skelly/engine/internal/core/power.ts';
-import type { PowerDeviceDef } from '@skelly/engine/internal/core/powerContent.ts';
+import { exactUnits, POWER_UNITS, type PowerDeviceDef } from '@skelly/engine/internal/core/powerContent.ts';
 import { simTimestamp } from '@skelly/engine/internal/core/time.ts';
 import { compareCodeUnits } from '@skelly/engine/packs';
 import { dayPhaseAt } from '@skelly/engine/sim';
@@ -76,6 +84,36 @@ const at = (milliseconds: number) => simTimestamp(milliseconds / 1000);
 const store = (power: PowerNetwork) => power.snapshot().devices.find((device) => device.id === 'store')!;
 
 describe('coupled power work', () => {
+  it('counts time on the food clock, so both round a half millisecond the same way', () => {
+    const clock = { start: 43_200, ratio: 1 };
+    const power = new PowerNetwork({ ...environment(), clock }, initial(), new Batches());
+    const half = simTimestamp(0.5005);
+    power.advance(half);
+    expect(foodMillisecondsAt(clock.start) + power.snapshot().atGameMilliseconds).toBe(
+      foodMillisecondsAt(calendarAt(clock, half)),
+    );
+  });
+
+  it.each([
+    ['one advance across the dry instant', [100_000]],
+    ['many short advances', Array.from({ length: 102 }, (_, i) => Math.min(100_000, i * 997))],
+  ])("ages a cold store's contents exactly as the two spans sum, in %s", (_, times) => {
+    const dryAt = 36_000;
+    const quarter = foodRateParts(0.25);
+    let food: FoodExposure = { gameMilliseconds: 0, remainder: 0, settledAtGameMilliseconds: 0 };
+    const cold: ColdStorage = new ColdStorage((_uid, rate) => {
+      food = projectFoodExposure(food, power.gameMilliseconds, rate);
+    });
+    cold.bind('a', () => 1, quarter);
+    const state = initial(exactUnits(dryAt / 3_600_000, POWER_UNITS.amount));
+    const power = new PowerNetwork(environment(), state, cold);
+    for (const time of times) {
+      power.advance(at(time));
+    }
+    const read = projectFoodExposure(food, power.gameMilliseconds, cold.rate(1));
+    expect(read.gameMilliseconds).toBe(dryAt / 4 + (100_000 - dryAt));
+  });
+
   it('releases completed demand at its deadline, serving the competitor and then charging storage', () => {
     const work = new Batches();
     const power = new PowerNetwork(environment(), initial(), work);
@@ -188,5 +226,48 @@ describe('coupled power work', () => {
       const power = new PowerNetwork(environment(), initial(), new Batches(0, { a: duration, b: 0 }));
       expect(() => power.advance(at(1))).toThrow('remaining duration');
     }
+  });
+});
+
+describe('asking whether a consumer would be served', () => {
+  const grid = (state: PowerState, remaining: Record<string, number>) => {
+    const work = new Batches(0, remaining);
+    const power = new PowerNetwork(environment(), state, work);
+    power.rebalance();
+    return { power, work };
+  };
+  /** The answer, then what the balance does once the consumer asks. */
+  const askThenStart = (state: PowerState, remaining: Record<string, number>, id: string) => {
+    const { power, work } = grid(state, remaining);
+    const answer = power.wouldServe(id);
+    work.remaining[id] = 500;
+    power.rebalance();
+    return { answer, served: power.isPowered(id) };
+  };
+  const onBattery = (stored: number, blocked = false): PowerState => {
+    const state = initial(0, stored);
+    state.devices.find((device) => device.id === 'a')!.restartBlocked = blocked;
+    return state;
+  };
+
+  it('agrees with admission on direct supply, with and without room beside a running consumer', () => {
+    expect(askThenStart(initial(), { a: 0, b: 0 }, 'b')).toEqual({ answer: true, served: true });
+    expect(askThenStart(initial(), { a: 500, b: 0 }, 'b')).toEqual({ answer: false, served: false });
+  });
+
+  it('agrees with admission on battery supply', () => {
+    expect(askThenStart(onBattery(36_000_000), { a: 0, b: 0 }, 'a')).toEqual({ answer: true, served: true });
+    expect(askThenStart(onBattery(0), { a: 0, b: 0 }, 'a')).toEqual({ answer: false, served: false });
+  });
+
+  it('agrees with admission where storage blocks a restart until it is full', () => {
+    expect(askThenStart(onBattery(1_000_000, true), { a: 0, b: 0 }, 'a')).toEqual({ answer: false, served: false });
+    expect(askThenStart(onBattery(36_000_000, true), { a: 0, b: 0 }, 'a')).toEqual({ answer: true, served: true });
+  });
+
+  it('says no where asking would take the place of a served consumer of the same priority', () => {
+    const { power } = grid(initial(), { a: 0, b: 500 });
+    expect(power.wouldServe('a')).toBe(false);
+    expect(power.isPowered('b')).toBe(true);
   });
 });

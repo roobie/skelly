@@ -2605,8 +2605,8 @@ try {
         'inventory-scroll',
         gameUrl(`http://127.0.0.1:${serverPort}`, {
           startMod: vehicleLockerStart,
-          harness: { 'play-test': 1 },
-          hash: { debug: true, radius: 32 },
+          harness: { 'play-test': 1, 'save-test': 1 },
+          hash: { debug: true, radius: 32, save: true },
         }),
         'render-free',
       ),

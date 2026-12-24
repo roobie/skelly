@@ -46,7 +46,11 @@ export type SimEvent =
 export type Timed<E> = E & { readonly time: number };
 
 /** A hit's effects; the body's bleeding tiers decide from its kind whether and how badly it bleeds. A touch chooses the worn slot it meets first. */
-export type HitEffects = Omit<BodyImpact, 'bleeding'> & { touch?: Touch };
+export type HitEffects = Omit<BodyImpact, 'bleeding'> & {
+  touch?: Touch;
+  /** False for a hurt the player takes by starting something: it must not stop what they start. */
+  interrupts?: false;
+};
 
 export interface SimulationState {
   seed: number;
@@ -397,13 +401,17 @@ export class Simulation {
     if (effects.kind !== undefined && this.impervious(region, effects.kind, effects.touch)) {
       return;
     }
-    this.takeDamage(cause, () => {
-      const exposure =
-        effects.kind === undefined
-          ? undefined
-          : this.exposures.hit(amount, cause, region, { kind: effects.kind, touch: effects.touch });
-      return this.impact(amount, region, effects, exposure);
-    });
+    this.takeDamage(
+      cause,
+      () => {
+        const exposure =
+          effects.kind === undefined
+            ? undefined
+            : this.exposures.hit(amount, cause, region, { kind: effects.kind, touch: effects.touch });
+        return this.impact(amount, region, effects, exposure);
+      },
+      effects.interrupts ?? true,
+    );
   }
 
   expose(contact: ExposureContact): void {
@@ -686,6 +694,9 @@ export class Simulation {
       return false;
     }
     if (compression.active) {
+      // The job stops without another tick, and what served it is credited only while it still counts as running.
+      // The interruption's moment is now: it is stamped on emission, and the scheduler halts before its next step.
+      this.actions.settleRunning();
       compression.interrupt(reason);
     } else {
       compression.snap();

@@ -32,7 +32,7 @@ import { describe, expect, it } from 'vitest';
 import { DRIVE_CAMERA_MODES, DriveCamera, type DriveCameraMode } from '../src/debug/driveSpike/driveCamera.ts';
 import type { CarPose } from '../src/debug/driveSpike/spikeWorld.ts';
 import { STEP_SECONDS } from '../src/vehicleMotion/contactModel.ts';
-import { LONG_HOLD_STEPS, NO_KEYS } from './driveSpikeKeys.ts';
+import { LONG_HOLD_STEPS, NO_KEYS, STEERING } from './driveSpikeKeys.ts';
 
 const CLOSE = 6;
 const held = (keys: Partial<DriveKeys>, steps: number, controls: DriveControls): DriveInput[] =>
@@ -73,7 +73,7 @@ const forwardOf = (rotation: Quaternion): Vector3 => new Vector3(0, 0, 1).applyQ
 
 describe('drive controls', () => {
   it('steers a little per step, reaches full lock when held and centres faster than it turned', () => {
-    const controls = new DriveControls();
+    const controls = new DriveControls(STEERING);
     const turning = held({ right: true }, LONG_HOLD_STEPS, controls).map(({ steer }) => steer);
     const centring = held({}, LONG_HOLD_STEPS, controls).map(({ steer }) => steer);
 
@@ -85,10 +85,10 @@ describe('drive controls', () => {
   });
 
   it('turns the other way at the turning rate once the wheel passes centre', () => {
-    const controls = new DriveControls();
+    const controls = new DriveControls(STEERING);
     held({ right: true }, LONG_HOLD_STEPS, controls);
     const across = held({ left: true }, LONG_HOLD_STEPS, controls).map(({ steer }) => steer);
-    const fresh = held({ left: true }, LONG_HOLD_STEPS, new DriveControls()).map(({ steer }) => steer);
+    const fresh = held({ left: true }, LONG_HOLD_STEPS, new DriveControls(STEERING)).map(({ steer }) => steer);
     const pastCentre = across.findIndex((steer) => steer < 0);
 
     expect(across.at(-1)).toBe(-1);
@@ -96,14 +96,14 @@ describe('drive controls', () => {
   });
 
   it('keeps the brake key a brake at a standstill, selecting no gear', () => {
-    const input = new DriveControls().step({ ...NO_KEYS, brake: true });
+    const input = new DriveControls(STEERING).step({ ...NO_KEYS, brake: true });
 
     expect(input).toMatchObject({ throttle: 0, brake: 1 });
     expect(input.shift).toBeUndefined();
   });
 
   it('sends a shift with the next step alone, the last one asked for', () => {
-    const controls = new DriveControls();
+    const controls = new DriveControls(STEERING);
     controls.shift(2);
     controls.shift(REVERSE_GEAR);
 
@@ -112,7 +112,7 @@ describe('drive controls', () => {
   });
 
   it('sends a change of range from its key with the next step alone', () => {
-    const controls = new DriveControls();
+    const controls = new DriveControls(STEERING);
     expect(controls.press('drive.range')).toBe(true);
 
     expect(controls.step(NO_KEYS).changeRange).toBe(true);
@@ -120,7 +120,7 @@ describe('drive controls', () => {
   });
 
   it('centres the wheel, closes the pedal, forgets an unsent shift and a throttle press, and keeps the setting on reset', () => {
-    const controls = new DriveControls();
+    const controls = new DriveControls(STEERING);
     controls.press('drive.throttle-down');
     const setting = controls.throttleSettingPercent;
     controls.press('drive.throttle');
@@ -139,7 +139,7 @@ describe('drive controls', () => {
   });
 
   it('forgets a raise key pressed before a reset, so its release after a handoff steps nothing', () => {
-    const controls = new DriveControls();
+    const controls = new DriveControls(STEERING);
     controls.press('drive.throttle-down');
     const setting = controls.throttleSettingPercent;
     controls.press('drive.throttle-up');

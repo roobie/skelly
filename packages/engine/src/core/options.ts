@@ -227,6 +227,7 @@ export const pocketGroundItem = (inv: Inventory, queue: HandlingQueue, item: Ite
   if (from !== 'pile' && from !== 'face') {
     return coreMessage(inv.registry, 'gone');
   }
+  inv.settlePower();
   const carrySlot = claimed(inv.registry.wearSlots, 'preferredCarry')?.id;
   const target: Target | undefined =
     carrySlot !== undefined &&
@@ -703,6 +704,7 @@ const queueQuickbarStows = (
 
 /** Quickbar tap: stow what fits without dropping anything, then take only with free hands. */
 export const quickbarTake = (inv: Inventory, queue: HandlingQueue, item: Item): string | undefined => {
+  inv.settlePower();
   const def = defOf(inv.registry, item.type);
   const side = quickbarHand(inv, item);
   const needs: HandSide[] = def.twoHanded ? [...SIDES] : [side];
@@ -726,6 +728,7 @@ export const quickbarTake = (inv: Inventory, queue: HandlingQueue, item: Item): 
 
 /** Put a held quickbar item back at its captured location, or in the best pocket if that no longer fits. */
 export const quickbarPutAway = (inv: Inventory, queue: HandlingQueue, item: Item): string | undefined => {
+  inv.settlePower();
   const origin = inv.quickbarOrigin(item);
   const remembered = origin && inv.resolveTarget(origin);
   const target =
@@ -870,6 +873,7 @@ const wieldTwoHanded = (inv: Inventory, queue: HandlingQueue, item: Item, feet: 
 
 /** Probe without queuing displacements: a failed wield must not move anything before the pocket fallback. */
 export const wieldOrPocket = (inv: Inventory, queue: HandlingQueue, item: Item, feet: Vec3): string | undefined => {
+  inv.settlePower();
   const planned = planningCopy(inv);
   const candidate = planned.itemByUid(item.uid)!;
   const wieldRefusal = toHands(planned, new HandlingQueue(planned), candidate, feet);
@@ -886,6 +890,7 @@ export const wieldOrPocket = (inv: Inventory, queue: HandlingQueue, item: Item, 
 
 /** Ordinary to-hands behavior, including moving an occupied hand away first. */
 export const toHands = (inv: Inventory, queue: HandlingQueue, item: Item, feet: Vec3): string | undefined => {
+  inv.settlePower();
   if (defOf(inv.registry, item.type).twoHanded) {
     return wieldTwoHanded(inv, queue, item, feet);
   }

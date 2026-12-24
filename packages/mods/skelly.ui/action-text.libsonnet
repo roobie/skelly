@@ -13,6 +13,7 @@
     foodPoisoning: 'food poisoning',
     grenade: 'a grenade',
     bearTrap: 'a bear trap',
+    fence: 'an electric fence',
     actor: 'an attacker',
   },
   play: {

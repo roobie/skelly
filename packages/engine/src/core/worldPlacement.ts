@@ -430,6 +430,7 @@ export const createWorldPlacement = ({
         );
         return undefined;
       }
+      inventory.settlePower();
       const admission = admit(recipe, destination, work);
       if (admission.refusal || !admission.box) {
         return admission.refusal;

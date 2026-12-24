@@ -317,6 +317,22 @@ interface WorldSourceAccumulator {
   actorTypes: Set<string>;
 }
 
+/**
+ * A parked vehicle's fitted parts are a source of their items, since each can be taken off it. Furniture that only
+ * looks like a vehicle is none.
+ */
+const addVehicleSources = (
+  registry: Registry,
+  vehicle: { readonly blueprint: string; readonly removed?: readonly string[] | undefined },
+  sources: WorldSourceAccumulator,
+): void => {
+  for (const fitting of registry.vehicleBlueprints.get(vehicle.blueprint)?.fittings ?? []) {
+    if (!vehicle.removed?.includes(fitting.id)) {
+      sources.placed.add(fitting.part);
+    }
+  }
+};
+
 const addPieceSources = (registry: Registry, template: CompiledTemplate, sources: WorldSourceAccumulator): void => {
   for (const piece of template.pieces) {
     if (piece.loot !== undefined) {
@@ -419,6 +435,9 @@ const worldSources = (registry: Registry, scope: ReachabilityScope = {}) => {
   }
   for (const fixed of scenarioContent.fixedLoot.flatMap((source) => source.items)) {
     placed.add(fixed.item);
+  }
+  for (const vehicle of [...layouts.flatMap((layout) => layout.vehicles ?? []), ...scenarioContent.vehicles]) {
+    addVehicleSources(registry, vehicle, sources);
   }
   for (const layout of homeLayouts) {
     addShowroomSources(registry, layout, sources);

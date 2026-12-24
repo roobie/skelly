@@ -577,8 +577,8 @@ export class BlockEntities {
   }
 
   /**
-   * Goes up when the standing pieces' cells, poses or blocking change. Turning the carried piece, searching or a
-   * lock leaves it, so collision and sky light don't rebuild for what can't change them.
+   * Goes up when the standing pieces' cells, poses or blocking change, and when one is ruined. Turning the carried
+   * piece, searching or a lock leaves it, so collision and sky light don't rebuild for what can't change them.
    */
   get standing(): number {
     return this.journal.stamp;
@@ -706,15 +706,25 @@ export class BlockEntities {
         ...leafState(entity),
         ...this.windowSnapshot(entity),
         ...(entity.charging ? { charging: { ...entity.charging } } : {}),
-        ...(entity.pockets === undefined
-          ? {}
-          : { pockets: entity.pockets.map((grid) => grid.map((placed) => snapshotPlaced(placed, foodAt))) }),
+        ...this.pocketSnapshot(entity, foodAt),
         ...(entity.work === undefined ? {} : { work: snapshotItem(entity.work, foodAt) as ItemState }),
         ...this.housingSnapshot(entity, foodAt),
         ...cablesSnapshot(entity, foodAt),
         ...plugSnapshot(entity),
       })),
     });
+  }
+
+  /**
+   * A cold store's food is copied as it stands, not settled to the copy's time: only power's own stretches know how long
+   * it has been cold, and a copy must not advance power; see `coldStorage.ts`, `ColdStorage`.
+   */
+  private pocketSnapshot(entity: BlockEntity, foodAt: number | undefined): Pick<BlockEntityState, 'pockets'> {
+    if (entity.pockets === undefined) {
+      return {};
+    }
+    const settleAt = this.registry.furniture.get(entity.type)?.coldFoodRate === undefined ? foodAt : undefined;
+    return { pockets: entity.pockets.map((grid) => grid.map((placed) => snapshotPlaced(placed, settleAt))) };
   }
 
   private housingSnapshot(entity: BlockEntity, foodAt: number | undefined): Pick<BlockEntityState, 'housing'> {
@@ -1830,6 +1840,10 @@ export class BlockEntities {
     return entity !== undefined && !entity.window && this.blocks(entity);
   }
 
+  private stopsSight(entity: BlockEntity | undefined): boolean {
+    return this.nonWindowBlocks(entity) && !this.defOf(entity!).seeThrough;
+  }
+
   obstructs(x: number, y: number, z: number, _channel: 'sight' | 'light'): boolean {
     if (this.windowLightAt !== this.standing) {
       this.rebuildWindowLight();
@@ -1865,14 +1879,13 @@ export class BlockEntities {
     const doorway = this.doorways.get(cell);
     const entity = piece ?? doorway;
     // The covering piece owns the shape test even when the doorway behind it supplies the obstruction.
-    return (
-      (this.nonWindowBlocks(piece) || this.nonWindowBlocks(doorway)) &&
-      entity !== undefined &&
-      this.partAt(entity, x, y, z)
-    );
+    return (this.stopsSight(piece) || this.stopsSight(doorway)) && entity !== undefined && this.partAt(entity, x, y, z);
   }
 
   lightBlockingBoxes(entity: BlockEntity): readonly BlockingBox[] {
+    if (this.defOf(entity).seeThrough) {
+      return [];
+    }
     if (!entity.window) {
       return this.blockingBoxes(entity);
     }
@@ -2451,14 +2464,12 @@ export class BlockEntities {
     }
     this.version += 1;
     if (!this.breachable(entity)) {
-      const worn = this.wearOf(entity);
       // A ruined housing produces nothing, even while its drops have no room and it stands.
       this.changeParts(entity, () => {
         entity.damage = this.defOf(entity).breach.durability;
       });
-      if (this.wearOf(entity) !== worn) {
-        this.standingChanged(entity);
-      }
+      // A `standing` step even if its look holds: a ruined piece stops conducting (`src/core/fenceRun.ts`).
+      this.standingChanged(entity);
       return 'ruined';
     }
     entity.damage = undefined;

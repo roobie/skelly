@@ -6,18 +6,21 @@ import { join } from 'node:path';
 import process from 'node:process';
 import { aimVehiclePart, parkCursorOn } from './craft-catalogue-flow.mjs';
 import { inlineStartMod } from './gameUrl.mjs';
-import { pressAction, tapAction } from './input-actions.mjs';
+import { holdAction, pressAction, tapAction } from './input-actions.mjs';
 
 /** @import { Locator, Page } from 'playwright' */
 
 /** The fire engine locker whose shutter the flow raises, and an item its load-out stows. */
 const locker = { shutter: 'locker_shutter_mid_near', stowed: 'crowbar' };
 
+/** The car the flow drives: its driver's seat, the door beside it, and how far it is driven, in metres. */
+const car = { seat: 'front_seat_near', door: 'front_door_near', metres: 3 };
+
 const ground = 20;
 
 /**
- * A quiet flat site with only a fire engine on it, and the player standing at its near mid locker, so looting the
- * locker needs no walk and no world work first.
+ * A quiet flat site with a fire engine and a hatchback on it, and the player standing between the engine's near mid
+ * locker and the hatchback's driver's door, so neither looting nor getting in needs a walk or world work first.
  */
 export const vehicleLockerStart = {
   ...inlineStartMod('fixture.vehicle-locker', {
@@ -25,6 +28,7 @@ export const vehicleLockerStart = {
     debugOnly: true,
     density: null,
     id: 'vehicle_locker_start',
+    driving: true,
     kit: [],
     recipes: [],
     seed: 1,
@@ -55,6 +59,13 @@ export const vehicleLockerStart = {
           position: [0, ground + 0.5, 0],
           facing: 's',
         },
+        // Behind the player, its driver's door towards them and clear of its swing; its nose has open ground ahead.
+        {
+          blueprint: 'hatchback',
+          placementKey: 'fixture.vehicle-locker.car',
+          position: [0, ground + 0.5, -5.25],
+          facing: 'n',
+        },
       ],
     },
   ],
@@ -78,13 +89,11 @@ const pressItem = async (page, locator) => {
 };
 
 /**
- * Boots the start at `url` and waits until play is ready and stays so, since the boot's ready transition closes any
- * open screen.
+ * Enters play from the page's menu and waits until it is ready and stays so, since the boot's ready transition closes
+ * any open screen.
  * @param {Page} page
- * @param {string} url
  */
-const bootToPlay = async (page, url) => {
-  await page.goto(url);
+const bootFromMenu = async (page) => {
   await page.waitForFunction(() => document.querySelector('#go')?.getAttribute('aria-disabled') === 'false');
   await page.locator('#go').click();
   await page.waitForFunction(() => {
@@ -112,6 +121,17 @@ const bootToPlay = async (page, url) => {
       }
     }
   });
+};
+
+/**
+ * Boots the start at `url` and waits until play is ready and stays so, since the boot's ready transition closes any
+ * open screen.
+ * @param {Page} page
+ * @param {string} url
+ */
+const bootToPlay = async (page, url) => {
+  await page.goto(url);
+  await bootFromMenu(page);
 };
 
 /**
@@ -147,6 +167,146 @@ const raiseShutter = async (page, fittingId) => {
     drawn: before.drawn,
   });
   return vehicleId;
+};
+
+/**
+ * Holds the key of `action` until the page's `reached` holds of `argument`.
+ * @template T
+ * @param {Page} page
+ * @param {string} action
+ * @param {(argument: T) => unknown} reached
+ * @param {T} argument
+ */
+const holdUntil = async (page, action, reached, argument) => {
+  const release = await holdAction(page, action);
+  try {
+    await page.waitForFunction(/** @type {any} */ (reached), argument);
+  } finally {
+    await release();
+  }
+};
+
+/**
+ * Waits for the driver's door to have swung to `open`.
+ * @param {Page} page
+ * @param {number} vehicleId
+ * @param {boolean} open
+ */
+const doorAtRest = (page, vehicleId, open) =>
+  page.waitForFunction(
+    ({ id, door, want }) => {
+      const { session, notice } = globalThis.skellyPlayTest;
+      const { vehicles } = session.inventory;
+      const is = vehicles.get(id)?.fittings.find((fitting) => fitting.id === door)?.open === true;
+      if (!is && want && notice) {
+        throw new Error(`the door did not open: ${notice}`);
+      }
+      return is === want && !vehicles.swingingAt(id, door, session.sim.time);
+    },
+    { id: vehicleId, door: car.door, want: open },
+  );
+
+/**
+ * Where build `id` stands, in metres, and whether its engine turns and the player sits in it.
+ * @param {Page} page
+ * @param {number} vehicleId
+ */
+const carAsIs = (page, vehicleId) =>
+  page.evaluate((id) => {
+    const { session } = globalThis.skellyPlayTest;
+    const view = session.drive.view(id);
+    return {
+      at: view && [view.pose.position.x, view.pose.position.y, view.pose.position.z],
+      running: view?.reading?.stopped === false,
+      seated: session.seat.occupied !== undefined,
+    };
+  }, vehicleId);
+
+/**
+ * Gets into the hatchback by its door, starts it, drives it a few metres, stops it and gets out, all by the player's
+ * keys, leaving the engine running.
+ * @param {Page} page
+ * @returns {Promise<number>} the build driven
+ */
+const driveCar = async (page) => {
+  const { vehicleId } = await aimVehiclePart(page, { fittingId: car.door });
+  await tapAction(page, 'world.interact');
+  await doorAtRest(page, vehicleId, true);
+  await aimVehiclePart(page, { fittingId: car.seat });
+  // Getting in is the seat's one held action, so the hold takes it without a menu to pick from.
+  await holdUntil(
+    page,
+    'world.interact',
+    (/** @type {number} */ id) => globalThis.skellyPlayTest.session.seat.occupied?.vehicleId === id,
+    vehicleId,
+  );
+  await tapAction(page, 'drive.leave');
+  await doorAtRest(page, vehicleId, false);
+
+  const from = (await carAsIs(page, vehicleId)).at;
+  assert.ok(from, 'the car the player sits in is read');
+  await holdUntil(
+    page,
+    'drive.starter',
+    (/** @type {number} */ id) => globalThis.skellyPlayTest.session.drive.view(id)?.reading?.stopped === false,
+    vehicleId,
+  );
+  await pressAction(page, 'drive.gear.1');
+  await holdUntil(
+    page,
+    'drive.throttle',
+    ({ id, x, metres }) => (globalThis.skellyPlayTest.session.drive.view(id)?.pose.position.x ?? x) - x > metres,
+    { id: vehicleId, x: from[0] ?? 0, metres: car.metres },
+  );
+  await pressAction(page, 'drive.handbrake');
+  await holdUntil(
+    page,
+    'drive.brake',
+    (/** @type {number} */ id) => {
+      const { x = 1, z = 1 } = globalThis.skellyPlayTest.session.drive.view(id)?.velocity ?? {};
+      return Math.hypot(x, z) < 0.1;
+    },
+    vehicleId,
+  );
+  // A car comes to rest only once nothing asks it to move, so the brake is off again.
+  await page.waitForFunction(
+    (id) => !globalThis.skellyPlayTest.session.inventory.vehicles.carried(id)?.moving,
+    vehicleId,
+  );
+
+  await tapAction(page, 'drive.leave');
+  await doorAtRest(page, vehicleId, true);
+  await holdUntil(page, 'drive.leave', () => globalThis.skellyPlayTest.session.seat.occupied === undefined, undefined);
+  return vehicleId;
+};
+
+/**
+ * The car driven and left is, after a save and a load, where it was left, its engine running and nobody in it.
+ * @param {{ page: Page; reached: (step: string) => void }} options
+ */
+const driveAndLoad = async ({ page, reached }) => {
+  await pressAction(page, 'ui.inventory-toggle');
+  await page.evaluate(() => globalThis.skellyPlayTest.input.lock());
+  const vehicleId = await driveCar(page);
+  const left = await carAsIs(page, vehicleId);
+  assert.deepEqual({ running: left.running, seated: left.seated }, { running: true, seated: false });
+  reached('driven and left');
+
+  const saved = await page.evaluate(() => globalThis.skellySaveTest.saveState().savedGeneration ?? 0);
+  await page.evaluate(() => globalThis.skellySaveTest.triggerPeriodicCheckpoint());
+  await page.waitForFunction(
+    (generation) => (globalThis.skellySaveTest.saveState().savedGeneration ?? 0) > generation,
+    saved,
+  );
+  await page.reload();
+  await page.locator('#continue').click();
+  await bootFromMenu(page);
+  const loaded = await carAsIs(page, vehicleId);
+  assert.deepEqual({ running: loaded.running, seated: loaded.seated }, { running: true, seated: false });
+  for (const [axis, at] of (left.at ?? []).entries()) {
+    assert.ok(Math.abs((loaded.at?.[axis] ?? Number.NaN) - at) < 0.05, 'the car is found where it was left');
+  }
+  reached('found after a load');
 };
 
 /**
@@ -214,4 +374,5 @@ export const vehicleLockerFlow = async ({ page, url, output }) => {
     await page.locator('#inventory').screenshot({ path: join(output, 'vehicle-locker-taken.png') });
   }
   reached(`the ${locker.stowed} in hand`);
+  await driveAndLoad({ page, reached });
 };

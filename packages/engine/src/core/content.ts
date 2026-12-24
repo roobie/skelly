@@ -22,6 +22,7 @@ import { checkDamageKinds } from './damageContent.ts';
 import { checkDropSounds } from './dropSounds.ts';
 import { hordeMemberIssues } from './eventRules.ts';
 import { isBoltAction } from './firearmAction.ts';
+import { foodRateParts } from './food.ts';
 import { BLOCK_FOOTSTEP_FAMILY, footstepEventForBlock } from './footsteps.ts';
 import { liftableFurniture } from './furnitureMove.ts';
 import { FUSED_MASS_FIGURE_SEED, fusedMassCollisionEnvelope } from './fusedMassFigure.ts';
@@ -42,6 +43,7 @@ import { buoyancyClassOf, ItemFactory } from './items.ts';
 import { crawlsAfterLegLoss } from './legLoss.ts';
 import { vesselAccepts } from './liquids.ts';
 import { lootTypeIssue, militaryLootItems } from './loot.ts';
+import { isMachine, isMachineStation } from './machineWork.ts';
 import { magazineWellCalibre } from './magazine.ts';
 import { mapKitFitIssues, mapKitIssues } from './mapKit.ts';
 import { type MaterialOperation, materialCycle } from './materialCycles.ts';
@@ -1825,7 +1827,42 @@ const checkGeneratorStart = (
   }
 };
 
+/** A powered workstation serves the recipes that name it and nothing else, so its power gates no tool quality. */
+const checkFurnitureMachine = (registry: Registry, furniture: FurnitureDef, report: Report) => {
+  if (!isMachine(furniture)) {
+    const station = furniture.workstation?.id;
+    if (isMachineStation(registry, station)) {
+      report('furniture', furniture.id, '.workstation.id', `"${station}" is powered elsewhere, so it needs power here`);
+    }
+    return;
+  }
+  if (registry.powerDevices.get(furniture.power!.device)?.kind !== 'consumer') {
+    report('furniture', furniture.id, '.power.device', 'a powered workstation draws on a consumer');
+  }
+  if (Object.keys(furniture.workstation!.qualities).length > 0) {
+    report('furniture', furniture.id, '.workstation.qualities', 'a powered workstation lends no tool qualities');
+  }
+};
+
+/** A cold store holds food, and a served device is what keeps it cold. */
+const checkFurnitureColdStore = (registry: Registry, furniture: FurnitureDef, report: Report) => {
+  if (furniture.coldFoodRate === undefined) {
+    return;
+  }
+  if (!furniture.container) {
+    report('furniture', furniture.id, '.coldFoodRate', 'a cold store needs a container');
+  }
+  if (registry.powerDevices.get(furniture.power?.device ?? '')?.kind !== 'consumer') {
+    report('furniture', furniture.id, '.coldFoodRate', 'a cold store draws on a consumer');
+  }
+  if (foodRateParts(furniture.coldFoodRate) === 0) {
+    report('furniture', furniture.id, '.coldFoodRate', 'the rate is below the smallest food rate');
+  }
+};
+
 const checkFurniturePower = (registry: Registry, furniture: FurnitureDef, report: Report) => {
+  checkFurnitureMachine(registry, furniture, report);
+  checkFurnitureColdStore(registry, furniture, report);
   checkFurnitureCharger(registry, furniture, report);
   for (const { path, message } of powerInstrumentIssues(registry, furniture)) {
     report('furniture', furniture.id, path, message);
@@ -1849,6 +1886,9 @@ const checkFurniturePower = (registry: Registry, furniture: FurnitureDef, report
   if (power.light && device?.kind !== 'consumer') {
     report('furniture', furniture.id, '.power.light', 'a light must be a consumer');
   }
+  if (device?.kind === 'consumer' && device.shock && !furniture.fence) {
+    report('furniture', furniture.id, '.power.device', `"${device.id}" shocks only from a piece marked fence`);
+  }
 };
 
 const checkBoardingRecovery = (registry: Registry, qualities: ReadonlySet<string>, report: Report) => {
@@ -1861,6 +1901,12 @@ const checkBoardingRecovery = (registry: Registry, qualities: ReadonlySet<string
         report,
       );
     }
+  }
+};
+
+const checkSeeThroughDoor = ({ id, seeThrough, door, shape }: FurnitureDef, report: Report) => {
+  if (seeThrough && door && !shape && !door.detail) {
+    report('furniture', id, '.shape', 'a see-through door draws only its shape or door detail');
   }
 };
 
@@ -1886,6 +1932,7 @@ const checkFurniture = (registry: Registry, report: Report) => {
     checkSearchNoise(registry, furniture, report);
     checkMaterial(registry, furniture, report);
     checkDoorForcing(registry, furniture, report);
+    checkSeeThroughDoor(furniture, report);
     if (furniture.window) {
       const shards = registry.items.get(furniture.window.shards.item);
       if (shards?.groundHazard !== 'sharp') {
@@ -3930,6 +3977,16 @@ const checkGoreChunkModels = (registry: Registry, report: Report): void => {
   }
 };
 
+const checkShock = (registry: Registry, report: Report, device: PowerDeviceDef): void => {
+  const shock = device.kind === 'consumer' ? device.shock : undefined;
+  if (shock && !registry.sounds.has(shock.sound)) {
+    report('powerDevices', device.id, '.shock.sound', `no sound event "${shock.sound}"`);
+  }
+  if (shock && !registry.damageKinds.has(shock.kind)) {
+    report('powerDevices', device.id, '.shock.kind', `no damage kind "${shock.kind}"`);
+  }
+};
+
 const checkPowerDevices = (registry: Registry, report: Report): void => {
   for (const device of registry.powerDevices.values()) {
     const liquid = device.kind === 'generator' ? device.tank?.liquid : undefined;
@@ -3940,6 +3997,7 @@ const checkPowerDevices = (registry: Registry, report: Report): void => {
     if (sound !== undefined && !registry.sounds.has(sound)) {
       report('powerDevices', device.id, '.hum.sound', `no sound event "${sound}"`);
     }
+    checkShock(registry, report, device);
   }
 };
 

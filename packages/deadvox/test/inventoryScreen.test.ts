@@ -98,6 +98,8 @@ Object.defineProperty(document, 'elementsFromPoint', { configurable: true, value
 const { InventoryScreen, targetForPackedFloorDrop } = await import(
   '@skelly/presentation/internal/ui/inventoryScreen.ts'
 );
+// Its imports load Lit, which takes the document it finds, so it waits for the one above.
+const { coldSession, DRY_AT_MS, runPastDry } = await import('./coldStorageFixture.ts');
 
 afterAll(() => dom.happyDOM.abort());
 
@@ -284,10 +286,13 @@ const groundDevice = (inv: Inventory, device: string, consumable: string) => {
   return { item, fitted: item.slots!.consumable! };
 };
 
-function setup(contentRegistry = registry, handedness: 'left' | 'right' = 'right') {
+function setup(
+  contentRegistry = registry,
+  handedness: 'left' | 'right' = 'right',
+  character = new Character(contentRegistry, { handedness }),
+  inv = new Inventory(contentRegistry, undefined, undefined, character),
+) {
   document.body.innerHTML = '<div id="inventory" hidden></div><div id="inventory-drag-root"></div>';
-  const character = new Character(contentRegistry, { handedness });
-  const inv = new Inventory(contentRegistry, undefined, undefined, character);
   const queue = new HandlingQueue(inv);
   const quickbar = new Quickbar();
   const jeans = inv.create('jeans');
@@ -330,6 +335,8 @@ function setup(contentRegistry = registry, handedness: 'left' | 'right' = 'right
     operateVehiclePart: () => undefined,
     enterSeat: () => undefined,
     moveSeat: () => undefined,
+    seatDoor: () => undefined,
+    leaveSeat: () => undefined,
     craftTakeApartCell: () => undefined,
     cutCell: () => undefined,
     search: (uid) => {
@@ -1617,6 +1624,8 @@ describe('inventory screen Lit rendering', () => {
         operateVehiclePart: () => undefined,
         enterSeat: () => undefined,
         moveSeat: () => undefined,
+        seatDoor: () => undefined,
+        leaveSeat: () => undefined,
         loadConsumable: () => undefined,
         unloadConsumable: () => undefined,
         toHands: () => undefined,
@@ -2639,6 +2648,28 @@ describe('inventory screen Lit rendering', () => {
       expect.soft(t.queue.jobs).toHaveLength(1);
       expect(t.refusals).toHaveLength(attempts - 1);
       expect(t.refusals.every((refusal) => refusal.length > 0)).toBe(true);
+    } finally {
+      t.screen.close();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('a take that finds no room leaves a generator about to run dry as it was', () => {
+    const cold = coldSession({ fuelMs: DRY_AT_MS });
+    const { inventory, character } = cold.session;
+    const t = setup(inventory.registry, 'right', character, inventory);
+    try {
+      // Too long for any pocket the fixture wears.
+      const rifle = t.inv.create(FOREGRIP_RIFLE);
+      expect(t.inv.add(rifle, { kind: 'pile', pos: [0, 0, 0] })).toBe(true);
+      runPastDry(cold);
+      t.screen.update();
+      const before = cold.session.power!.network.snapshot();
+      t.screen.selected = rifle;
+      expect(t.screen.onAction('inventory.take')).toBe(true);
+      expect(t.refusals).toHaveLength(1);
+      expect(t.lastPayload()).toBeUndefined();
+      expect(cold.session.power!.network.snapshot()).toEqual(before);
     } finally {
       t.screen.close();
       vi.unstubAllGlobals();

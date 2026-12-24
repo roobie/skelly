@@ -3,19 +3,16 @@ import { atan2Of } from '@skelly/engine/math';
 import { getBuildRevision } from '@skelly/engine/packs';
 import { seatRefusalText } from '@skelly/engine/session';
 import { playerTuning, worldGravity } from '@skelly/engine/sim';
-import { type VehicleVoices, vehicleVoiceParams } from '@skelly/engine/sound';
+import { vehicleVoiceParams } from '@skelly/engine/sound';
 import { countText, decimalText, hundredthsText, percentText } from '@skelly/engine/text';
 import {
-  type CarModel,
   type CarriedVehicle,
-  carModelOf,
   type DriveInput,
   type DriveReading,
   driverSeatOf,
   IDENTITY_POSE,
   NEUTRAL_GEAR,
   type ParkedPlacement,
-  parkedPlacementOf,
   REVERSE_GEAR,
   type RigidPose,
   type VehicleInstance,
@@ -24,19 +21,16 @@ import {
 import { CHUNK, solidAt, type ViewShape } from '@skelly/engine/world';
 import type { CarContext, DebugHooks, DetachedView, FigureSeat } from '@skelly/presentation/debug';
 import {
-  type CabModel,
-  cabModelOf,
-  carryOf,
+  type DrawnCar,
   forwardOf,
   LookAheadCircles,
   type Placement,
   PoseTrail,
-  pedalReadingOf,
   placementOf,
+  readDrawnCar,
   seatedEyeOf,
   seatedFigureAt,
   vehicleSoundStateOf,
-  voicesOfCar,
 } from '@skelly/presentation/vehicles';
 import type { Vector3 } from 'three';
 // biome-ignore lint/performance/noNamespaceImport: the seam's bindings are handed to the spike world whole, as its api.
@@ -84,19 +78,11 @@ const uprightAt = (source: TerrainSource, { position, rotation }: Placement): Pa
 };
 
 /** The car the spike drives: its build as parked, read as a body, and which seat drives it. */
-interface TakenCar {
+interface TakenCar extends DrawnCar {
   readonly id: number;
-  /** The build as it was read; another instance says it has changed since. */
-  readonly vehicle: VehicleInstance;
   /** The build's placement key, which a recorded lap names its car by. */
   readonly key: string;
   readonly name: string;
-  readonly parked: ParkedPlacement;
-  readonly model: CarModel;
-  readonly cab: CabModel;
-  readonly carry: ReturnType<typeof carryOf>;
-  /** What its parts sound like; empty for a build whose parts carry no voice data. */
-  readonly voices: VehicleVoices;
   /** The fitting of the seat that drives the build. */
   readonly driverSeatId: string;
 }
@@ -212,11 +198,11 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
   /** The look-ahead circles for the view radius they were made for. */
   let circles: { readonly circles: LookAheadCircles; readonly radiusChunks: number } | undefined;
   const wireframe = new SpikeWireframe(hooks.engine.scene);
-  const controls = new DriveControls();
   const trail = new PoseTrail();
   const rest = new CarRest();
   const { blockSize } = hooks.engine.config.scale;
   const { registry } = hooks.engine;
+  const controls = new DriveControls(playerTuning(registry).driveSteering);
   const camera = new DriveCamera(playerTuning(registry).aim.lookSensitivityRadiansPerPixel);
 
   const label = (action: string): string => hooks.keyboard.registry.label(action);
@@ -315,23 +301,13 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
   };
 
   /** What the spike reads off build `id` as it is now, driven from the seat `driverSeatId`. */
-  const readBuild = ({ id, vehicle }: { id: number; vehicle: VehicleInstance }, driverSeatId: string): TakenCar => {
-    const model = carModelOf(registry, vehicle);
-    const parked = parkedPlacementOf(vehicle, blockSize);
-    const cab = cabModelOf(registry, vehicle);
-    return {
-      id,
-      vehicle,
-      key: vehicle.placementKey,
-      name: vehicleName(registry, vehicle),
-      parked,
-      model,
-      cab,
-      carry: carryOf(parked, { ...model, ...cab }),
-      voices: voicesOfCar(registry, vehicle, model),
-      driverSeatId,
-    };
-  };
+  const readBuild = ({ id, vehicle }: { id: number; vehicle: VehicleInstance }, driverSeatId: string): TakenCar => ({
+    ...readDrawnCar(registry, vehicle, blockSize),
+    id,
+    key: vehicle.placementKey,
+    name: vehicleName(registry, vehicle),
+    driverSeatId,
+  });
 
   /**
    * Reads the held car again once its build has changed, as when a part is fitted or taken off: everything the spike
@@ -564,7 +540,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
     if (outcome === 'left') {
       letGo();
     } else {
-      hooks.showNotice(seatRefusalText(registry, outcome));
+      hooks.showNotice(typeof outcome === 'string' ? seatRefusalText(registry, outcome) : outcome.refusal);
     }
   };
 
@@ -622,7 +598,9 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       letGo();
     }
     const { occupied } = hooks.seat;
-    if (occupied && occupied.vehicleId !== taken?.id && !resuming) {
+    // Where the player's own driving is open, a seat got into is theirs to drive, and the spike takes only what its
+    // take command asks for.
+    if (occupied && !hooks.drivingOpen() && occupied.vehicleId !== taken?.id && !resuming) {
       resuming = true;
       void resume(occupied.vehicleId).finally(() => {
         resuming = false;
@@ -676,10 +654,12 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
     const drawn = trail.drawn(pose, spike.stepShare);
     hooks.vehicleMeshes.carry(
       car.id,
-      car.carry(drawn, spike.wheelPoses(), {
+      car.carryAt(drawn, {
+        wheels: spike.wheelPoses(),
         steer: spike.appliedSteer,
-        pedals: pedalReadingOf(spike.driveInput, spike.clutchEngagement()),
-        gauges: { speed: spike.speedometerSpeed() },
+        input: spike.driveInput,
+        clutchEngagement: spike.clutchEngagement(),
+        speed: spike.speedometerSpeed(),
       }),
     );
     const at = seated() ? hooks.seat.place : undefined;
