@@ -2828,9 +2828,61 @@ export class ActorSystem {
     };
   }
 
+  /** What stops an actor's view, as a ray blocker: a shot fired by it hits what was seen through it. */
+  get sight(): RayAt {
+    return this.options.sightCells ?? this.options.isOpaque;
+  }
+
+  /**
+   * The point of a standing actor's torso, or of its head if only that shows, that a ray from `origin` reaches by
+   * `sight`. A point with no limb of its own body in front of it is preferred.
+   */
+  sightPoint(origin: Vec3, id: EntityId): Vec3 | undefined {
+    const actor = this.store.get(id);
+    if (!actor || actor.incapacitated || !this.mayShow(origin, actor)) {
+      return undefined;
+    }
+    const poseCache = new Map<EntityId, Readonly<Record<string, readonly PosedBoneBox[]>>>();
+    const posed = posedRegionsForActor({ id, actor, scene: this.poseScene, poseCache });
+    const regions = (Object.keys(actor.regions) as ActorHitRegion[]).filter((region) =>
+      isActiveHitRegion(actor, region),
+    );
+    let behindLimb: Vec3 | undefined;
+    for (const wanted of ['torso', 'head']) {
+      const boxes = regions.filter((region) => actorRegionClass(region) === wanted).flatMap((region) => posed[region]!);
+      for (const { voxelCentroid: point } of boxes) {
+        const direction = unit(sub(point, origin));
+        const hit = this.nearerRegionHit(
+          { id, actor, origin, direction, isBlocked: this.sight, poseCache },
+          undefined,
+        );
+        if (!hit) {
+          continue;
+        }
+        if (actorRegionClass(hit.region) === wanted) {
+          return point;
+        }
+        behindLimb ??= point;
+      }
+    }
+    return behindLimb;
+  }
+
+  /**
+   * Whether the sight rule reaches the body's upright axis at head or torso height: a cheap test that spares posing a
+   * hidden actor. A crawler or a fused mass keeps no such axis, so those are always posed.
+   */
+  private mayShow(origin: Vec3, actor: Actor): boolean {
+    if (actor.type.model === 'fused-mass' || this.crawls(actor)) {
+      return true;
+    }
+    const [x, y, z] = actor.body.pos;
+    return [0.9, 0.65].some((share) => clearLine(origin, [x, y + actor.body.height * share, z], this.sight));
+  }
+
   /** Hitscan pellets use the same posed regions, solid occlusion, HP/death and dismemberment path as melee.
    * They do not consume melee stamina, advance its cooldown or emit fist/swing sounds. */
-  firePellets(shot: Omit<PelletShot, 'diameterMm'>): PelletHits {
+  firePellets(shot: Omit<PelletShot, 'diameterMm'>, blocker?: RayAt): PelletHits {
     let hits = 0;
     const stops: (number | undefined)[] = [];
     const poseCache = new Map<EntityId, Readonly<Record<string, readonly PosedBoneBox[]>>>();
@@ -2846,7 +2898,7 @@ export class ActorSystem {
         origin: shot.origin,
         direction,
         weapon,
-        isBlocked: this.options.rayCells ?? this.options.isSolid,
+        isBlocked: blocker ?? this.options.rayCells ?? this.options.isSolid,
         poseCache,
       });
       const actor = aim && aim.distanceMetres <= shot.rangeMetres ? this.store.get(aim.id) : undefined;
