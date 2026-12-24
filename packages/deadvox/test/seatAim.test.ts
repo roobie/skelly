@@ -62,7 +62,11 @@ describe('what is picked from a seat with a doorway of its own', () => {
     expect(picked({ other: across(1.5) })?.kind).toBe('doorway');
   });
 
-  it('is the doorway by its shut door too, which stands outside its clear volume', () => {
+  it('is nothing where a part hides another seat that stands in front of the doorway', () => {
+    expect(picked({ crate: across(0.3), other: across(0.6) })).toBeUndefined();
+  });
+
+  it('is the doorway by its shut door too,which stands outside its clear volume', () => {
     expect(picked({ door: across(0.7) })).toMatchObject({ kind: 'doorway', distanceMetres: 0.7 });
   });
 });

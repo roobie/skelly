@@ -218,10 +218,8 @@ describe('a recorded drive', () => {
     game.command({ ...doorway, act: 'leave' });
     game.frames(5);
     expect(speed(game), 'still on the move').toBeGreaterThan(1);
-    // Not vacuous: both presses were judged while moving, which refuses them.
     const { stillMoving } = actionText(registry).vehicleParts;
-    expect(game.session.seat.door(ownDoorway(game.session))).toEqual({ refusal: stillMoving });
-    expect(game.session.seat.leave(ownDoorway(game.session))).toBe('stillMoving');
+    expect(game.refusals, 'both presses were judged, and refused').toEqual([stillMoving, stillMoving]);
     expect(game.session.seat.occupied, 'still seated').toEqual(seat);
     const openParts = (of: DriveGame): string[] =>
       of.inventory.vehicles
@@ -235,6 +233,7 @@ describe('a recorded drive', () => {
     const { game: replayed } = await playBack(window);
 
     expect(replayed.stepper.replayVerification).toBe('matched');
+    expect(replayed.refusals, 'the replay judges both, and refuses them alike').toEqual(game.refusals);
     expect(openParts(replayed)).toEqual(openParts(game));
     expect(replayed.session.seat.occupied).toEqual(seat);
     expect(actionsOf(game, 'vehicle.doorway'), 'both presses are in the recording').toHaveLength(2);

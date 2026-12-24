@@ -30,7 +30,10 @@ const pointsIn = ({ origin, axes, box }: SeatOpening['volume']): Vec3[] =>
     ),
   );
 
-/** Every seat with a way in, of every shipped build, with its doors all shut and all open. */
+/**
+ * Every seat with a way in, of every shipped build, with its doors all shut and all open, and the openings its content
+ * names a way through.
+ */
 const seatsToTry = () =>
   shippedBlueprints.flatMap((blueprint) =>
     [false, true].flatMap((open) => {
@@ -42,25 +45,28 @@ const seatsToTry = () =>
           inventory.vehicles.setOpen(registry, id, fitting.id, open);
         }
       }
-      return vehicle().fittings.flatMap(({ id: seat, wayIn }) => (wayIn ? [{ blueprint, open, vehicle, seat }] : []));
+      return vehicle().fittings.flatMap(({ id: seat, wayIn }) =>
+        wayIn ? [{ blueprint, open, vehicle, seat, named: wayIn.flat() }] : [],
+      );
     }),
   );
 
 describe('the doorways of a seat, aimed at from it', () => {
   it('are each picked by some look within the look’s limits, shut and open, on every shipped seat', () => {
-    const { reachMetres } = reachTuning(registry);
+    const { useReachMetres: reachMetres } = reachTuning(registry);
     const seats = seatsToTry();
     expect(seats.length, 'shipped seats with a way in').toBeGreaterThan(0);
 
-    const missed = seats.flatMap(({ blueprint, open, vehicle, seat }) => {
+    const missed = seats.flatMap(({ blueprint, open, vehicle, seat, named }) => {
       const parts = livePartBoxes(registry, vehicle(), new Map());
       const doorways = seatOpenings(registry, vehicle(), seat);
-      expect(doorways, `openings of ${blueprint} ${seat}`).not.toEqual([]);
+      expect(named, `openings named for ${blueprint} ${seat}`).not.toEqual([]);
       const { hips } = seatPlaceOf(registry, vehicle(), seat)!;
       const { eye } = seatedAim(hips, { yaw: 0, pitch: 0 });
       const query = { parts, seats: seatsByFitting(registry, vehicle()), occupied: seat, doorways, reachMetres };
-      return doorways.flatMap(({ owner, opening, volume }) => {
-        const hit = pointsIn(volume).some((point) => {
+      return named.flatMap(({ owner, opening }) => {
+        const volume = doorways.find((each) => each.owner === owner && each.opening === opening)?.volume;
+        const hit = (volume ? pointsIn(volume) : []).some((point) => {
           const [x, y, z] = point.map((value, axis) => value - eye[axis]!) as unknown as Vec3;
           // One radian a pixel, so the movements are the angles.
           const look = new DriveLook(1);

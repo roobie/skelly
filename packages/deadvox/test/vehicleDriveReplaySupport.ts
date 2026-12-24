@@ -24,6 +24,7 @@ import { Inventory } from '@skelly/engine/inventory';
 import type { SaveSnapshot } from '@skelly/engine/save';
 import { createCommandRouter, createSession, type Session } from '@skelly/engine/session';
 import { PlayerTickActions, realSeconds } from '@skelly/engine/sim';
+import type { ActionRefusal } from '@skelly/engine/text';
 import { carModelOf, driverSeatOf } from '@skelly/engine/vehicles';
 import { BlockEntities, CHUNK, Chunk, makeScale, type Vec3 } from '@skelly/engine/world';
 import { createDriver, type Driver } from '@skelly/presentation/internal/presentation/driver.ts';
@@ -125,6 +126,8 @@ export const driveGame = ({
   let replaySample: ReplayControlSample | undefined;
   let player: InputReplayPlayer | undefined;
   const start = replay?.snapshot ?? restore;
+  /** What the router told the player it refused. */
+  const refusals: ActionRefusal[] = [];
   const router = createCommandRouter(
     routerPorts({
       registry,
@@ -148,6 +151,9 @@ export const driveGame = ({
       scale: { blockSize: scale.blockSize, minCy: 0 },
       presentation: {
         ...routerPorts({}).presentation,
+        refusal: (reason) => {
+          refusals.push(reason);
+        },
         spectatorAllows: () => true,
         locomotionPressed: () => undefined,
         hintCommand: () => false,
@@ -278,6 +284,7 @@ export const driveGame = ({
     recording,
     stepper,
     player,
+    refusals,
     capture,
     frame,
     frames,
