@@ -293,12 +293,70 @@ describe('stepBody', () => {
 
     it('jumps off the top tread', () => {
       const body = onLanding(8);
-      body.pos[0] = 3;
-      body.vel = [jog, PLAYER.jump / half.blockSize, 0];
+      // The top tread ends at x = 4, so the footprint is over it at takeoff and clear of it two ticks on.
+      const edge = 4;
+      body.pos[0] = edge + body.halfWidth - 1.5 * jog * tick;
       const [, takeoff] = body.pos;
-      stepBody(body, tick, flight(8), physics);
-      expect(body.onGround).toBe(false);
-      expect(body.pos[1]).toBeGreaterThan(takeoff);
+      body.vel[1] = PLAYER.jump / half.blockSize;
+      let height = takeoff;
+      for (let i = 0; i < 2; i++) {
+        body.vel[0] = jog;
+        stepBody(body, tick, flight(8), physics);
+        expect(body.onGround).toBe(false);
+        expect(body.pos[1]).toBeGreaterThan(height);
+        [, height] = body.pos;
+      }
+      expect(body.pos[0] - body.halfWidth).toBeGreaterThan(edge);
+      expect(body.vel[1]).toBeGreaterThan(0);
+    });
+
+    /** The drawn eye's height, tick by tick, of a body jogging east that jumps once `jumpsAfter` says so. */
+    const eyeThroughJump = (
+      body: Body,
+      solid: (x: number, y: number) => boolean,
+      jumpsAfter: (rose: number) => boolean,
+    ) => {
+      const visual = new StepOffset(PLAYER.stepHeight);
+      const eye = () => {
+        const position = body.pos.map((value) => value * half.blockSize) as [number, number, number];
+        return position[1] + visual.update(position, body.onGround, tick);
+      };
+      let previousEye = eye();
+      let jumped = false;
+      const risingMoves: number[] = [];
+      for (let i = 0; i < 90; i++) {
+        const [, before] = body.pos;
+        body.vel[0] = jog;
+        stepBody(body, tick, solid, physics);
+        const drawn = eye();
+        if (jumped && body.vel[1] > 0) {
+          risingMoves.push(drawn - previousEye);
+        }
+        previousEye = drawn;
+        if (!jumped && jumpsAfter(body.pos[1] - before)) {
+          body.vel[1] = PLAYER.jump / half.blockSize;
+          jumped = true;
+        }
+      }
+      return risingMoves;
+    };
+    const fastestRise = (PLAYER.jump + PLAYER.stepHeight / 0.25) * tick;
+
+    it('never draws the eye going down as the body jumps off a tread it has just stepped down to', () => {
+      const moves = eyeThroughJump(onLanding(8), flight(8), (rose) => rose < -0.5);
+      expect(moves.length).toBeGreaterThan(0);
+      expect(Math.min(...moves)).toBeGreaterThanOrEqual(0);
+    });
+
+    it('keeps the eye smooth as the body jumps off a ledge it has just stepped up onto', () => {
+      const moves = eyeThroughJump(
+        onLanding(1),
+        (x, y) => y < (x < 3 ? 1 : 2),
+        (rose) => rose > 0.5,
+      );
+      expect(moves.length).toBeGreaterThan(0);
+      expect(Math.min(...moves)).toBeGreaterThanOrEqual(0);
+      expect(Math.max(...moves)).toBeLessThanOrEqual(fastestRise);
     });
   });
 

@@ -219,7 +219,9 @@ describe('feet on the ramp surface', () => {
   });
 
   it('keeps a body grounded on every step as it walks down a slope', () => {
-    const bank = bankedWorld();
+    const banked = bankedWorld();
+    // Without a step height, which would take the body down the bank whatever the slopes did.
+    const bank = { ...banked, physics: { ...banked.physics, stepHeight: 0 } };
     const body = createPlayerBody(SCALE, -2, 2, 0.5);
     stepBody(body, FRAME, bank.isSolid, bank.physics);
     const airborne: number[] = [];

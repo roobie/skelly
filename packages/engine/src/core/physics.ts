@@ -27,7 +27,7 @@ export interface PhysicsParams {
   onGroundEntry?: ((cell: Vec3) => void) | undefined;
   /** Blocks per second squared. */
   gravity: number;
-  /** Tallest ledge a grounded body walks up without jumping, in blocks. 0 disables. */
+  /** Tallest ledge a grounded body walks up or down without jumping or falling, in blocks. 0 disables. */
   stepHeight: number;
   /** The body stands on a hold that isn't ground, such as a ladder's rungs, so it steps up a ledge as if grounded. */
   braced?: boolean;
@@ -791,7 +791,10 @@ const groundProbe = (
   return met && (vehicle === undefined || supports(vehicles!, vehicle));
 };
 
-/** A face this close to level is no incline: a body that walks off its edge falls rather than follows it down. */
+/**
+ * A face this close to level is no incline: following one down would pull a body off its edge as far as a slope falls,
+ * step height or none, where only `stepsDown` may take it off a level face.
+ */
 const LEVEL_NORMAL_Y = 1 - 1e-6;
 
 /**

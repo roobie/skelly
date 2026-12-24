@@ -23,6 +23,16 @@ const STEP_SNAP_FRACTION = 0.8;
 const STEP_EASE_SECONDS = 0.25;
 const EPSILON = 1e-4;
 
+const offsetAfterSnap = (
+  offset: number,
+  [horizontal, vertical]: readonly [number, number],
+  stepHeightMetres: number,
+): number =>
+  Math.abs(vertical) < stepHeightMetres * STEP_SNAP_FRACTION
+    ? offset
+    : // Going down, a tread reached a frame early may lag past a step by what this frame's easing takes off.
+      Math.max(-stepHeightMetres, Math.min(stepHeightMetres + horizontal, offset - vertical));
+
 /** Fixed-step pure transition shared by the actor simulation and render-only player/box helpers. */
 export const updateStepOffset = (state: StepOffsetState, update: StepOffsetUpdate): StepOffsetState => {
   const { position, grounded, dt, stepHeightMetres, reset = false } = update;
@@ -36,14 +46,13 @@ export const updateStepOffset = (state: StepOffsetState, update: StepOffsetUpdat
   if (previous) {
     const horizontal = Math.hypot(position[0] - previous.position[0], position[2] - previous.position[2]);
     const vertical = position[1] - previous.position[1];
-    const snapped = horizontal > TELEPORT_METRES || Math.abs(vertical) > stepHeightMetres + EPSILON;
-    if (snapped || !(grounded && previous.grounded)) {
+    if (horizontal > TELEPORT_METRES || Math.abs(vertical) > stepHeightMetres + EPSILON) {
       offset = 0;
-    } else if (Math.abs(vertical) >= stepHeightMetres * STEP_SNAP_FRACTION) {
-      // Going down, a tread reached a frame early may lag past a step by what this frame's easing takes off.
-      offset = Math.max(-stepHeightMetres, Math.min(stepHeightMetres + horizontal, offset - vertical));
+    } else if (grounded && previous.grounded) {
+      // In the air the body's rise or fall is its own, and what is left of a step eases out at the standing rate.
+      offset = offsetAfterSnap(offset, [horizontal, vertical], stepHeightMetres);
+      walked = horizontal;
     }
-    walked = horizontal;
   }
 
   if (dt > 0 && offset !== 0) {
