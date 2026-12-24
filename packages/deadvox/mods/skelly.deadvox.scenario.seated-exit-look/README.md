@@ -14,9 +14,10 @@ Everything below is the world-interaction key
   step into the doorway, aim at the seat and hold: you sit at the wheel. A hold on a seat or its
   backrest that cannot be got into says why, and opens nothing. The starts listed below stand you at
   the door for the refusals a look can set up.
-- **Getting out.** Look at the door beside you. Tap to shut it and hold: a notice says the door is shut,
-  and you stay in. Tap to open it again and hold: you get out on the driver's side. Looking at nothing of
-  the door or a seat, the key does nothing and no prompt shows.
+- **Getting out.** Look at the door beside you. Tap to shut it: the prompt says it is still moving until it
+  has stopped, and then a hold says the door is shut, and you stay in. Tap to open it again, wait and hold:
+  you get out on the driver's side. Looking at nothing of the door or a seat, the key does nothing and no
+  prompt names it.
 - **Against the wall.** The 4x4 to the north stands with its driver's side against the wall. Its
   door will not swing into the wall, so its wheel is reached from the passenger's side. Open the start
   [by the wall](/?start-mod=skelly.deadvox.scenario.seated-exit-blocked-look#{debug:true}): tap the
