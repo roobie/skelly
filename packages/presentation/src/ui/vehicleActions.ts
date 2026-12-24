@@ -79,6 +79,42 @@ export const vehiclePartHintLine = ({
   return { line: held.length > 0 ? 'tank' : 'work' };
 };
 
+/** A part that shuts a doorway, as its record says it stands. */
+interface DoorwayLeaf {
+  readonly closure: string;
+  readonly open: boolean;
+  readonly verbs: { readonly open: string; readonly close: string };
+}
+
+/**
+ * The line that names the presses on a doorway of the player's own seat, with the part the tap works next and its verb.
+ * While a leaf is on the move no press is taken, so no press is named.
+ */
+export const doorwayHintLine = ({
+  moving,
+  leaves,
+}: {
+  readonly moving: boolean;
+  readonly leaves: readonly DoorwayLeaf[];
+}):
+  | { readonly line: 'doorMoving' }
+  | { readonly line: 'doorwayBare' }
+  | { readonly line: 'doorwayOpen' | 'doorwayShut'; readonly action: string; readonly closure: string } => {
+  if (moving) {
+    return { line: 'doorMoving' };
+  }
+  const next = leaves.find((leaf) => !leaf.open) ?? leaves[0];
+  if (!next) {
+    return { line: 'doorwayBare' };
+  }
+  const { closure, open, verbs } = next;
+  return {
+    line: open ? 'doorwayOpen' : 'doorwayShut',
+    action: (open ? verbs.close : verbs.open).toLowerCase(),
+    closure,
+  };
+};
+
 /** What a press of the use key on a vehicle part does. */
 export type VehiclePress = 'confirm' | 'inventory' | 'operate' | 'menu' | 'work';
 

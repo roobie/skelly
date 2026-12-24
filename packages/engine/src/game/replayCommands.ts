@@ -11,7 +11,11 @@ import { validVehicleWorkTarget } from '../core/vehicleInstances.ts';
 import type { WorldDestination } from '../core/worldDestination.ts';
 import { type CastAttempt, PLAYER_CASTER_ID } from './castCommit.ts';
 import { type DownedBodyWay, isDownedBodyWay } from './downedBody.ts';
+import type { SeatDoorway } from './playerSeat.ts';
 import { QUICKBAR_SLOTS, type Quickbar } from './quickbar.ts';
+
+/** What a press on a doorway of the occupied seat does: work its door, or get out through it. */
+export type SeatDoorwayAct = 'door' | 'leave';
 
 export type ReplayActionPayload =
   | { kind: 'liquid.pour'; sourceUid: number; receiverUid: number }
@@ -47,8 +51,7 @@ export type ReplayActionPayload =
   | { kind: 'firearm.attachment.remove'; firearmUid: number; slotId: string }
   | { kind: 'vehicle.part'; vehicleId: number; fittingId: string }
   | { kind: 'vehicle.seat'; vehicleId: number; fittingId: string }
-  | { kind: 'vehicle.seat-door' }
-  | { kind: 'vehicle.leave' }
+  | ({ kind: 'vehicle.doorway'; act: SeatDoorwayAct } & SeatDoorway)
   | { kind: 'vehicle.move'; vehicleId: number; from: string; to: string }
   | { kind: 'consumable.load'; deviceUid: number; consumableUid: number }
   | { kind: 'consumable.unload'; deviceUid: number; target: TargetState }
@@ -135,8 +138,7 @@ const PAYLOAD_KINDS = [
   'firearm.attachment.remove',
   'vehicle.part',
   'vehicle.seat',
-  'vehicle.seat-door',
-  'vehicle.leave',
+  'vehicle.doorway',
   'vehicle.move',
   'consumable.load',
   'consumable.unload',
@@ -285,6 +287,12 @@ const isVehicleMovePayload = (payload: Record<string, unknown>): boolean =>
   isUid(payload.vehicleId) &&
   [payload.from, payload.to].every((seat) => typeof seat === 'string' && seat !== '') &&
   Object.keys(payload).length === 4;
+
+const isSeatDoorwayPayload = (payload: Record<string, unknown>): boolean =>
+  isUid(payload.vehicleId) &&
+  [payload.seat, payload.owner, payload.opening].every((id) => typeof id === 'string' && id !== '') &&
+  (payload.act === 'door' || payload.act === 'leave') &&
+  Object.keys(payload).length === 6;
 
 /** An hour of the day, or null to sleep until rested. */
 const isWakeGameHour = (value: unknown): boolean =>
@@ -554,6 +562,8 @@ export const isReplayActionPayload = (value: unknown): value is ReplayActionPayl
       return isVehiclePartPayload(payload);
     case 'vehicle.move':
       return isVehicleMovePayload(payload);
+    case 'vehicle.doorway':
+      return isSeatDoorwayPayload(payload);
     case 'consumable.load':
       return isUid(payload.deviceUid) && isUid(payload.consumableUid);
     case 'consumable.unload':
@@ -566,8 +576,6 @@ export const isReplayActionPayload = (value: unknown): value is ReplayActionPayl
     case 'action.wait':
     case 'item.throw.cancel':
     case 'cast.cancel':
-    case 'vehicle.seat-door':
-    case 'vehicle.leave':
       return Object.keys(payload).length === 1;
     case 'action.wake-hour':
       return isWakeGameHour(payload.gameHour);
@@ -620,10 +628,8 @@ export interface ReplayCommandOwners {
   operateVehiclePart: (vehicleId: number, fittingId: string) => string | undefined;
   /** Seats the player in a vehicle seat from outside, through the door by it. */
   enterSeat: (vehicleId: number, fittingId: string) => string | undefined;
-  /** Opens or shuts the door by the occupied seat. */
-  seatDoor: () => string | undefined;
-  /** Gets the seated player out beside the vehicle. */
-  leaveSeat: () => string | undefined;
+  /** Works the door of a doorway of the occupied seat, or gets the seated player out through it. */
+  seatDoorway: (at: SeatDoorway, act: SeatDoorwayAct) => string | undefined;
   /** Moves the seated player to another seat of the same vehicle. */
   moveSeat: (vehicleId: number, from: string, to: string) => string | undefined;
   /** Puts a consumable into a device from the device's consumable slot on its item card. */
@@ -807,10 +813,10 @@ export const applyReplayActionPayload = (
       return owners.operateVehiclePart(payload.vehicleId, payload.fittingId);
     case 'vehicle.seat':
       return owners.enterSeat(payload.vehicleId, payload.fittingId);
-    case 'vehicle.seat-door':
-      return owners.seatDoor();
-    case 'vehicle.leave':
-      return owners.leaveSeat();
+    case 'vehicle.doorway': {
+      const { vehicleId, seat, owner, opening } = payload;
+      return owners.seatDoorway({ vehicleId, seat, owner, opening }, payload.act);
+    }
     case 'vehicle.move':
       return owners.moveSeat(payload.vehicleId, payload.from, payload.to);
     case 'consumable.load':

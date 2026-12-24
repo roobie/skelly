@@ -314,7 +314,7 @@ import {
   snapshotPlayer,
   steer,
 } from './player.ts';
-import { type DoorOutcome, type LeaveOutcome, PlayerSeat, type SitOutcome } from './playerSeat.ts';
+import { type DoorOutcome, type LeaveOutcome, PlayerSeat, type SeatDoorway, type SitOutcome } from './playerSeat.ts';
 import { createPourJobs } from './pourJobs.ts';
 import { selectPrimaryAction } from './primaryAction.ts';
 import { Quickbar } from './quickbar.ts';
@@ -328,7 +328,6 @@ import { ThrowCharge } from './throwCharge.ts';
 import { UNPACK_ACTION, Unpacking } from './unpacking.ts';
 import { type DriveView, VehicleMotion } from './vehicleMotion.ts';
 import {
-  judgeVehiclePart,
   partOperating,
   registerVehiclePartAction,
   VEHICLE_PART_ACTION,
@@ -1367,13 +1366,13 @@ export const createSession = (options: SessionOptions) => {
       vehicles: inventory.vehicles,
       blockSize: s,
       hipHeightMetres: claimed(registry.figures, 'player')!.hipHeightMetres,
+      standingEyeMetres: settledEyeMetres(claimed(registry.figures, 'player')!, registry.models, 'standing'),
       solid: isSolid,
       vehicleBodies,
       vehicleRays: (vehicleId) => vehicleRays(vehicleOccupancy, s, vehicleId),
       otherBuildOverlaps,
       operating: (vehicleId, fittingId) =>
         partOperating({ queue, vehicles: inventory.vehicles }, vehicleId, fittingId, sim.time),
-      opens: (vehicleId, fittingId) => judgeVehiclePart(vehiclePartWorld(), vehicleId, fittingId).ok,
       swingClocks: (vehicleId) => inventory.vehicles.swingClocks(vehicleId, sim.time),
       stepMetres: reachTuning(registry).reachMetres,
     },
@@ -4686,15 +4685,28 @@ export const createSession = (options: SessionOptions) => {
       /** The seat that aiming at fitting `fittingId` of build `vehicleId` means: a seat or its backrest's seat. */
       seatOf: (vehicleId: number, fittingId: string): string | undefined =>
         playerSeat.seatsByFitting(vehicleId).get(fittingId),
-      /** The other seat the occupant's look `aim`, from their eye in the vehicle frame, is on, within reach. */
-      aimed: (look: SeatAim): Extract<InteractionTarget, { kind: 'vehicle' }> | undefined => {
-        const found = playerSeat.aimedSeat(look, reachTuning(registry).useReachMetres);
+      /**
+       * What the occupant's look `aim`, from their eye in the vehicle frame, is on within reach: another seat, or a
+       * doorway of their own.
+       */
+      aimed: (look: SeatAim): Extract<InteractionTarget, { kind: 'vehicle' | 'doorway' }> | undefined => {
+        const found = playerSeat.aimed(look, reachTuning(registry).useReachMetres);
         if (!found) {
           return undefined;
         }
-        const { vehicleId, fittingId, distanceMetres } = found;
-        return { kind: 'vehicle', vehicleId, fittingId, distanceBlocks: distanceMetres / s };
+        const { vehicleId } = found;
+        const distanceBlocks = found.distanceMetres / s;
+        if (found.kind === 'seat') {
+          return { kind: 'vehicle', vehicleId, fittingId: found.fittingId, distanceBlocks };
+        }
+        const { owner, opening } = found;
+        const seat = playerSeat.occupied!.fittingId;
+        return { kind: 'doorway', vehicleId, seat, owner, opening, distanceBlocks };
       },
+      /** The parts that shut a doorway of the occupied seat. */
+      doorway: (at: SeatDoorway) => playerSeat.doorway(at),
+      /** The points of the build's own frame that outline what a seated look is on. */
+      outline: (on: Parameters<PlayerSeat['outline']>[0]) => playerSeat.outline(on),
       /**
        * Seats the player in seat `fittingId` of build `vehicleId` from where they stand, if admitted again now; why
        * not, when refused. A seat with no way in is not one a player gets into from outside.
@@ -4725,27 +4737,31 @@ export const createSession = (options: SessionOptions) => {
         const outcome = playerSeat.move(vehicleId, from, to, body);
         return outcome === 'moved' ? undefined : seatRefusalText(registry, outcome);
       },
-      /** Gets the player out beside the seat's build, unless they cannot act. */
-      leave: (): LeaveOutcome => {
-        const refusal = sim.body.actionRefusal;
-        return refusal ? { refusal } : playerSeat.leave(body);
+      /** Gets the player out beside the seat's build through the doorway, unless they cannot act. */
+      leave: (at: SeatDoorway): LeaveOutcome => {
+        // A replay runs the command past the router's refusal of input.
+        const refusal = sim.dead?.cause ?? sim.body.actionRefusal;
+        return refusal === undefined ? playerSeat.leave(body, at) : { refusal };
       },
-      /** Starts opening or shutting the door by the seat, as a tap on it does. */
-      door: (): DoorOutcome => {
-        // The driver's keys come here past the router's own refusal of input, as a replay's and the spike's do.
-        if (sim.body.actionRefusal) {
-          return { refusal: sim.body.actionRefusal };
+      /** Starts opening or shutting the door of the doorway, as a tap on it does. */
+      door: (at: SeatDoorway): DoorOutcome => {
+        const unable = sim.dead?.cause ?? sim.body.actionRefusal;
+        if (unable !== undefined) {
+          return { refusal: unable };
         }
-        const { occupied } = playerSeat;
-        const parts = playerSeat.doorParts(body);
-        if (!occupied || parts.length === 0) {
-          return 'noDoor';
+        const parts = playerSeat.doorParts(at);
+        if (typeof parts === 'string') {
+          return parts;
+        }
+        // Every leaf is asked before any is queued, so a refused one does not leave the doorway half worked.
+        for (const part of parts) {
+          const plan = vehicleOpeningPlan(inventory, at.vehicleId, part);
+          if (!plan.ok) {
+            return { refusal: plan.reason };
+          }
         }
         for (const part of parts) {
-          const refusal = operateVehiclePart(occupied.vehicleId, part);
-          if (refusal !== undefined) {
-            return { refusal };
-          }
+          operateVehiclePart(at.vehicleId, part);
         }
         return 'operating';
       },

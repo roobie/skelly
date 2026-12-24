@@ -21,6 +21,7 @@ import { CONTACT_MODELS } from '../src/vehicleMotion/contactModels.ts';
 import { fixtureHatch } from './driveSpikeFixtureCar.ts';
 import { api, FLAT, GRAVITY, sourceOf } from './driveSpikeSupport.ts';
 import { fixtureTerrain } from './fixtures/terrain.ts';
+import { ownDoorway } from './seatDoorwaySupport.ts';
 import { advance, blockId, createRuntime, fixtureActorColumn, registry, scale } from './snapshotTestSupport.ts';
 
 /** Simulated frames enough for a car put down a metre up to come to rest. */
@@ -125,10 +126,11 @@ const driven = (absent: readonly string[] = [], content: Registry = registry) =>
   };
   /** Gets out by the door, opening it first and waiting for it to swing where it is shut; what leaving came to. */
   const getOut = () => {
-    if (runtime.session.seat.leave() === 'doorShut') {
-      runtime.session.seat.door();
+    const doorway = ownDoorway(runtime.session);
+    if (runtime.session.seat.leave(doorway) === 'doorShut') {
+      runtime.session.seat.door(doorway);
       run(REST_FRAMES);
-      runtime.session.seat.leave();
+      runtime.session.seat.leave(doorway);
     }
     run(2);
     return runtime.session.seat.occupied === undefined;

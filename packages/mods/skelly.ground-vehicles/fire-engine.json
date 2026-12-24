@@ -12134,10 +12134,12 @@
           "part": "front_seat",
           "supportedBy": ["seat_riser_near"],
           "wayIn": [
-            {
-              "opening": "door_near",
-              "owner": "cab"
-            }
+            [
+              {
+                "opening": "door_near",
+                "owner": "cab"
+              }
+            ]
           ]
         },
         {
@@ -12148,10 +12150,12 @@
           "part": "front_seat",
           "supportedBy": ["seat_riser_far"],
           "wayIn": [
-            {
-              "opening": "door_far",
-              "owner": "cab"
-            }
+            [
+              {
+                "opening": "door_far",
+                "owner": "cab"
+              }
+            ]
           ]
         },
         {
@@ -12331,10 +12335,12 @@
           "part": "bench_seat_3",
           "supportedBy": ["cab"],
           "wayIn": [
-            {
-              "opening": "crew_door_near",
-              "owner": "cab"
-            }
+            [
+              {
+                "opening": "crew_door_near",
+                "owner": "cab"
+              }
+            ]
           ]
         },
         {

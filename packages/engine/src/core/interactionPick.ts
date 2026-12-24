@@ -37,6 +37,16 @@ export type InteractionTarget =
       /** The cap of `fittingId` that is picked, and the fitting of the tank it fills; null for a cap leading to none. */
       readonly filler?: { readonly port: string; readonly tankId: string | null };
       readonly distanceBlocks: number;
+    }
+  | {
+      /** An opening of the ways in of the seat the player occupies, aimed at from it. */
+      readonly kind: 'doorway';
+      readonly vehicleId: number;
+      /** The seat it was aimed at from. */
+      readonly seat: string;
+      readonly owner: string;
+      readonly opening: string;
+      readonly distanceBlocks: number;
     };
 
 interface ItemHit {

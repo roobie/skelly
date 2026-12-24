@@ -85,8 +85,8 @@ type VehiclePartVerdict =
 
 /**
  * Whether the part can be opened or shut as things stand, or why not; `struck` when something is where it would go.
- * The one answer the operation acts on and a seated driver's choice of door asks. Opening sweeps the swing and refuses
- * on anything it meets; shutting refuses while a body stands where the shut part goes, as a building's door does.
+ * The one answer the operation acts on. Opening sweeps the swing and refuses on anything it meets; shutting refuses
+ * while a body stands where the shut part goes, as a building's door does.
  */
 export const judgeVehiclePart = (
   { inventory, blockSize, solid, otherBuildOverlaps, player, others }: VehiclePartWorld,

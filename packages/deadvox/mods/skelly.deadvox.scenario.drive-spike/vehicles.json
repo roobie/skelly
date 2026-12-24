@@ -310,10 +310,12 @@
           "part": "hatchback_rear_seat",
           "supportedBy": ["shell"],
           "wayIn": [
-            {
-              "opening": "rear_door_near",
-              "owner": "shell"
-            }
+            [
+              {
+                "opening": "rear_door_near",
+                "owner": "shell"
+              }
+            ]
           ]
         },
         {
@@ -669,10 +671,12 @@
           "part": "front_seat",
           "supportedBy": ["shell"],
           "wayIn": [
-            {
-              "opening": "front_door_near",
-              "owner": "shell"
-            }
+            [
+              {
+                "opening": "front_door_near",
+                "owner": "shell"
+              }
+            ]
           ]
         },
         {
@@ -682,10 +686,12 @@
           "part": "front_seat",
           "supportedBy": ["shell"],
           "wayIn": [
-            {
-              "opening": "front_door_far",
-              "owner": "shell"
-            }
+            [
+              {
+                "opening": "front_door_far",
+                "owner": "shell"
+              }
+            ]
           ]
         },
         {
@@ -893,10 +899,12 @@
           "part": "hatchback_rear_seat",
           "supportedBy": ["shell"],
           "wayIn": [
-            {
-              "opening": "rear_door_near",
-              "owner": "shell"
-            }
+            [
+              {
+                "opening": "rear_door_near",
+                "owner": "shell"
+              }
+            ]
           ]
         },
         {
@@ -1252,10 +1260,12 @@
           "part": "front_seat",
           "supportedBy": ["shell"],
           "wayIn": [
-            {
-              "opening": "front_door_near",
-              "owner": "shell"
-            }
+            [
+              {
+                "opening": "front_door_near",
+                "owner": "shell"
+              }
+            ]
           ]
         },
         {
@@ -1265,10 +1275,12 @@
           "part": "front_seat",
           "supportedBy": ["shell"],
           "wayIn": [
-            {
-              "opening": "front_door_far",
-              "owner": "shell"
-            }
+            [
+              {
+                "opening": "front_door_far",
+                "owner": "shell"
+              }
+            ]
           ]
         },
         {
@@ -1785,10 +1797,12 @@
           "part": "classic_4x4_front_seat",
           "supportedBy": ["shell"],
           "wayIn": [
-            {
-              "opening": "front_door_near",
-              "owner": "shell"
-            }
+            [
+              {
+                "opening": "front_door_near",
+                "owner": "shell"
+              }
+            ]
           ]
         },
         {
@@ -1799,10 +1813,12 @@
           "part": "classic_4x4_front_seat",
           "supportedBy": ["shell"],
           "wayIn": [
-            {
-              "opening": "front_door_far",
-              "owner": "shell"
-            }
+            [
+              {
+                "opening": "front_door_far",
+                "owner": "shell"
+              }
+            ]
           ]
         },
         {
@@ -2097,10 +2113,12 @@
           "part": "hatchback_rear_seat",
           "supportedBy": ["shell"],
           "wayIn": [
-            {
-              "opening": "rear_door_near",
-              "owner": "shell"
-            }
+            [
+              {
+                "opening": "rear_door_near",
+                "owner": "shell"
+              }
+            ]
           ]
         },
         {
@@ -2456,10 +2474,12 @@
           "part": "front_seat",
           "supportedBy": ["shell"],
           "wayIn": [
-            {
-              "opening": "front_door_near",
-              "owner": "shell"
-            }
+            [
+              {
+                "opening": "front_door_near",
+                "owner": "shell"
+              }
+            ]
           ]
         },
         {
@@ -2469,10 +2489,12 @@
           "part": "front_seat",
           "supportedBy": ["shell"],
           "wayIn": [
-            {
-              "opening": "front_door_far",
-              "owner": "shell"
-            }
+            [
+              {
+                "opening": "front_door_far",
+                "owner": "shell"
+              }
+            ]
           ]
         },
         {
@@ -2704,10 +2726,12 @@
           "part": "hatchback_rear_seat",
           "supportedBy": ["shell"],
           "wayIn": [
-            {
-              "opening": "rear_door_near",
-              "owner": "shell"
-            }
+            [
+              {
+                "opening": "rear_door_near",
+                "owner": "shell"
+              }
+            ]
           ]
         },
         {
@@ -3063,10 +3087,12 @@
           "part": "front_seat",
           "supportedBy": ["shell"],
           "wayIn": [
-            {
-              "opening": "front_door_near",
-              "owner": "shell"
-            }
+            [
+              {
+                "opening": "front_door_near",
+                "owner": "shell"
+              }
+            ]
           ]
         },
         {
@@ -3076,10 +3102,12 @@
           "part": "front_seat",
           "supportedBy": ["shell"],
           "wayIn": [
-            {
-              "opening": "front_door_far",
-              "owner": "shell"
-            }
+            [
+              {
+                "opening": "front_door_far",
+                "owner": "shell"
+              }
+            ]
           ]
         },
         {
@@ -3678,10 +3706,12 @@
           "part": "classic_4x4_front_seat",
           "supportedBy": ["shell"],
           "wayIn": [
-            {
-              "opening": "front_door_near",
-              "owner": "shell"
-            }
+            [
+              {
+                "opening": "front_door_near",
+                "owner": "shell"
+              }
+            ]
           ]
         },
         {
@@ -3692,10 +3722,12 @@
           "part": "classic_4x4_front_seat",
           "supportedBy": ["shell"],
           "wayIn": [
-            {
-              "opening": "front_door_far",
-              "owner": "shell"
-            }
+            [
+              {
+                "opening": "front_door_far",
+                "owner": "shell"
+              }
+            ]
           ]
         },
         {
@@ -4281,10 +4313,12 @@
           "part": "classic_4x4_front_seat",
           "supportedBy": ["shell"],
           "wayIn": [
-            {
-              "opening": "front_door_near",
-              "owner": "shell"
-            }
+            [
+              {
+                "opening": "front_door_near",
+                "owner": "shell"
+              }
+            ]
           ]
         },
         {
@@ -4295,10 +4329,12 @@
           "part": "classic_4x4_front_seat",
           "supportedBy": ["shell"],
           "wayIn": [
-            {
-              "opening": "front_door_far",
-              "owner": "shell"
-            }
+            [
+              {
+                "opening": "front_door_far",
+                "owner": "shell"
+              }
+            ]
           ]
         },
         {
@@ -4713,10 +4749,12 @@
           "part": "front_seat",
           "supportedBy": ["hull"],
           "wayIn": [
-            {
-              "opening": "front_door_near",
-              "owner": "hull"
-            }
+            [
+              {
+                "opening": "front_door_near",
+                "owner": "hull"
+              }
+            ]
           ]
         },
         {
@@ -4727,10 +4765,12 @@
           "part": "front_seat",
           "supportedBy": ["hull"],
           "wayIn": [
-            {
-              "opening": "front_door_far",
-              "owner": "hull"
-            }
+            [
+              {
+                "opening": "front_door_far",
+                "owner": "hull"
+              }
+            ]
           ]
         },
         {
@@ -4740,10 +4780,12 @@
           "part": "front_seat",
           "supportedBy": ["hull"],
           "wayIn": [
-            {
-              "opening": "rear_door_near",
-              "owner": "hull"
-            }
+            [
+              {
+                "opening": "rear_door_near",
+                "owner": "hull"
+              }
+            ]
           ]
         },
         {
@@ -4754,10 +4796,12 @@
           "part": "front_seat",
           "supportedBy": ["hull"],
           "wayIn": [
-            {
-              "opening": "rear_door_far",
-              "owner": "hull"
-            }
+            [
+              {
+                "opening": "rear_door_far",
+                "owner": "hull"
+              }
+            ]
           ]
         },
         {
@@ -5102,10 +5146,12 @@
           "part": "military_truck_driver_seat",
           "supportedBy": ["cab"],
           "wayIn": [
-            {
-              "opening": "door_far",
-              "owner": "cab"
-            }
+            [
+              {
+                "opening": "door_far",
+                "owner": "cab"
+              }
+            ]
           ]
         },
         {
@@ -5115,10 +5161,12 @@
           "part": "military_truck_bench",
           "supportedBy": ["cab"],
           "wayIn": [
-            {
-              "opening": "door_near",
-              "owner": "cab"
-            }
+            [
+              {
+                "opening": "door_near",
+                "owner": "cab"
+              }
+            ]
           ]
         },
         {
@@ -5680,10 +5728,12 @@
           "part": "military_truck_driver_seat",
           "supportedBy": ["cab"],
           "wayIn": [
-            {
-              "opening": "door_far",
-              "owner": "cab"
-            }
+            [
+              {
+                "opening": "door_far",
+                "owner": "cab"
+              }
+            ]
           ]
         },
         {
@@ -5693,10 +5743,12 @@
           "part": "military_truck_bench",
           "supportedBy": ["cab"],
           "wayIn": [
-            {
-              "opening": "door_near",
-              "owner": "cab"
-            }
+            [
+              {
+                "opening": "door_near",
+                "owner": "cab"
+              }
+            ]
           ]
         },
         {
@@ -6241,10 +6293,12 @@
           "part": "front_seat",
           "supportedBy": ["belly"],
           "wayIn": [
-            {
-              "opening": "driver_hatch",
-              "owner": "roof"
-            }
+            [
+              {
+                "opening": "driver_hatch",
+                "owner": "roof"
+              }
+            ]
           ]
         },
         {
@@ -6700,10 +6754,12 @@
           "part": "cv9040_troop_seat",
           "supportedBy": ["belly"],
           "wayIn": [
-            {
-              "opening": "rear_door",
-              "owner": "rear"
-            }
+            [
+              {
+                "opening": "rear_door",
+                "owner": "rear"
+              }
+            ]
           ]
         },
         {
@@ -6714,10 +6770,12 @@
           "part": "cv9040_troop_seat",
           "supportedBy": ["belly"],
           "wayIn": [
-            {
-              "opening": "rear_door",
-              "owner": "rear"
-            }
+            [
+              {
+                "opening": "rear_door",
+                "owner": "rear"
+              }
+            ]
           ]
         },
         {
@@ -6727,10 +6785,12 @@
           "part": "cv9040_troop_seat",
           "supportedBy": ["belly"],
           "wayIn": [
-            {
-              "opening": "rear_door",
-              "owner": "rear"
-            }
+            [
+              {
+                "opening": "rear_door",
+                "owner": "rear"
+              }
+            ]
           ]
         },
         {
@@ -6741,10 +6801,12 @@
           "part": "cv9040_troop_seat",
           "supportedBy": ["belly"],
           "wayIn": [
-            {
-              "opening": "rear_door",
-              "owner": "rear"
-            }
+            [
+              {
+                "opening": "rear_door",
+                "owner": "rear"
+              }
+            ]
           ]
         },
         {
@@ -6754,10 +6816,12 @@
           "part": "cv9040_troop_seat",
           "supportedBy": ["belly"],
           "wayIn": [
-            {
-              "opening": "rear_door",
-              "owner": "rear"
-            }
+            [
+              {
+                "opening": "rear_door",
+                "owner": "rear"
+              }
+            ]
           ]
         },
         {
@@ -6768,10 +6832,12 @@
           "part": "cv9040_troop_seat",
           "supportedBy": ["belly"],
           "wayIn": [
-            {
-              "opening": "rear_door",
-              "owner": "rear"
-            }
+            [
+              {
+                "opening": "rear_door",
+                "owner": "rear"
+              }
+            ]
           ]
         },
         {
@@ -6781,10 +6847,12 @@
           "part": "cv9040_troop_seat",
           "supportedBy": ["belly"],
           "wayIn": [
-            {
-              "opening": "rear_door",
-              "owner": "rear"
-            }
+            [
+              {
+                "opening": "rear_door",
+                "owner": "rear"
+              }
+            ]
           ]
         },
         {
@@ -6795,10 +6863,12 @@
           "part": "cv9040_troop_seat",
           "supportedBy": ["belly"],
           "wayIn": [
-            {
-              "opening": "rear_door",
-              "owner": "rear"
-            }
+            [
+              {
+                "opening": "rear_door",
+                "owner": "rear"
+              }
+            ]
           ]
         },
         {
@@ -7188,10 +7258,12 @@
           "part": "front_seat",
           "supportedBy": ["hull"],
           "wayIn": [
-            {
-              "opening": "cab_door_near",
-              "owner": "hull"
-            }
+            [
+              {
+                "opening": "cab_door_near",
+                "owner": "hull"
+              }
+            ]
           ]
         },
         {
@@ -7202,10 +7274,12 @@
           "part": "front_seat",
           "supportedBy": ["hull"],
           "wayIn": [
-            {
-              "opening": "cab_door_far",
-              "owner": "hull"
-            }
+            [
+              {
+                "opening": "cab_door_far",
+                "owner": "hull"
+              }
+            ]
           ]
         },
         {
@@ -7215,10 +7289,12 @@
           "part": "cab_over_field_car_crew_seat",
           "supportedBy": ["hull"],
           "wayIn": [
-            {
-              "opening": "side_door_near",
-              "owner": "hull"
-            }
+            [
+              {
+                "opening": "side_door_near",
+                "owner": "hull"
+              }
+            ]
           ]
         },
         {
@@ -7229,10 +7305,12 @@
           "part": "cab_over_field_car_crew_seat",
           "supportedBy": ["hull"],
           "wayIn": [
-            {
-              "opening": "side_door_far",
-              "owner": "hull"
-            }
+            [
+              {
+                "opening": "side_door_far",
+                "owner": "hull"
+              }
+            ]
           ]
         },
         {

@@ -5,6 +5,7 @@ import {
   applyPose,
   blockingBoxes,
   invertPose,
+  parkedPlacementOf,
   projectVehicleParts,
   type RigidPose,
   seatedPose,
@@ -16,7 +17,8 @@ import {
   vehiclePartPoses,
 } from '@skelly/engine/vehicles';
 import type { Vec3 } from '@skelly/engine/world';
-import { type BufferGeometry, Group, type Material, Matrix4, Mesh, type Object3D } from 'three';
+import type { ModelBox } from '@skelly/thing-core/schema';
+import { Box3, type BufferGeometry, Group, type Material, Matrix4, Mesh, type Object3D, Vector3 } from 'three';
 import { type ItemLook, itemFinishLook, itemFinishName, itemLook } from './itemLook.ts';
 import { applyItemStateLook, disposeItemStateMaterials } from './itemStateLook.ts';
 import type { ModelLibrary } from './models.ts';
@@ -227,6 +229,26 @@ export class VehicleMeshes {
 
   groupFor(id: number): Object3D | undefined {
     return this.rendered.get(id)?.group;
+  }
+
+  /**
+   * The box, along the world's axes and in metres, round points of build `id`'s own frame where the build is drawn now:
+   * parked, stood where the simulation has it, or carried. Undefined for no points.
+   */
+  drawnBounds(id: number, vehicle: Vehicle, points: readonly Readonly<Vec3>[]): ModelBox | undefined {
+    if (points.length === 0) {
+      return undefined;
+    }
+    const { position, yaw } = parkedPlacementOf(vehicle, this.blockSize);
+    const parked = new Matrix4().makeRotationY(yaw).setPosition(...position);
+    const drawn = this.rendered.get(id)?.group.matrix;
+    const frame = drawn ? parked.premultiply(drawn) : parked;
+    const box = new Box3();
+    const point = new Vector3();
+    for (const at of points) {
+      box.expandByPoint(point.set(...at).applyMatrix4(frame));
+    }
+    return { min: box.min.toArray(), max: box.max.toArray() };
   }
 
   /**
