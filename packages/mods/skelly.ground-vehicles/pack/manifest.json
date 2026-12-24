@@ -611,10 +611,6 @@
     },
     {
       "kind": "json",
-      "path": "things/engine_i4_petrol.model.json"
-    },
-    {
-      "kind": "json",
       "path": "things/engine_i4_petrol_core.model.json"
     },
     {
@@ -639,15 +635,11 @@
     },
     {
       "kind": "json",
-      "path": "things/engine_v8_petrol.model.json"
+      "path": "things/engine_v8_petrol_core.model.json"
     },
     {
       "kind": "json",
       "path": "things/engine_v8_turbo_diesel.model.json"
-    },
-    {
-      "kind": "json",
-      "path": "things/exhaust_car.model.json"
     },
     {
       "kind": "json",
@@ -1372,6 +1364,10 @@
     {
       "kind": "json",
       "path": "things/muscle_car_bonnet.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/muscle_car_boot_lid.model.json"
     },
     {
       "kind": "json",
@@ -2227,10 +2223,6 @@
     },
     {
       "kind": "asset",
-      "path": "assets/models/engine_i4_petrol.glb"
-    },
-    {
-      "kind": "asset",
       "path": "assets/models/engine_i4_petrol_core.glb"
     },
     {
@@ -2255,15 +2247,11 @@
     },
     {
       "kind": "asset",
-      "path": "assets/models/engine_v8_petrol.glb"
+      "path": "assets/models/engine_v8_petrol_core.glb"
     },
     {
       "kind": "asset",
       "path": "assets/models/engine_v8_turbo_diesel.glb"
-    },
-    {
-      "kind": "asset",
-      "path": "assets/models/exhaust_car.glb"
     },
     {
       "kind": "asset",
@@ -2988,6 +2976,10 @@
     {
       "kind": "asset",
       "path": "assets/models/muscle_car_bonnet.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/muscle_car_boot_lid.glb"
     },
     {
       "kind": "asset",

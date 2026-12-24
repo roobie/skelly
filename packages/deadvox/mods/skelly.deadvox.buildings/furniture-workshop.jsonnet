@@ -2,6 +2,7 @@ local shape = import 'tools/jsonnet/lib/furniture-shape.libsonnet';
 local breach = import 'tools/jsonnet/lib/furniture-breach.libsonnet';
 local vehicles = import 'packages/mods/skelly.ground-vehicles/vehicles.libsonnet';
 local detail = import 'tools/jsonnet/lib/door-detail.libsonnet';
+local stripped = import 'packages/mods/skelly.ground-vehicles/stripped.libsonnet';
 breach.breaking(shape.colliding({
   furniture: [
     {
@@ -25,7 +26,7 @@ breach.breaking(shape.colliding({
       // A 4×4 up on the lift with its wheels, tow hitch and front and rear body panels off.
       vehicle: vehicles {
         blueprint: 'classic_4x4',
-        removed: [
+        removed: stripped('classic_4x4', [
           'bonnet',
           'front_wing_near',
           'front_wing_far',
@@ -43,7 +44,7 @@ breach.breaking(shape.colliding({
           'rear_wheel_near',
           'rear_wheel_far',
           'tow_hitch',
-        ],
+        ]),
       },
     },
     {
