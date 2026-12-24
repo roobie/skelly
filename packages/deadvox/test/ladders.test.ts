@@ -178,6 +178,50 @@ const resume = (original: Runtime): Runtime => {
   return resumed;
 };
 
+describe('landing sounds', () => {
+  /**
+   * Jumps east, walking, off a ledge `rise` blocks above a tread one block above the floor; says whether it first came
+   * down on the tread, and whether it stepped off it in that same tick.
+   */
+  const jumpOntoTread = (start: number, rise: number) => {
+    const terrain: SolidAt = (x, y) => y === 0 || (x < 3 && y === 1) || (x < 0 && y < 2 + rise);
+    const runtime = makeRuntime(terrain, [start, 2 + rise, 1], new BlockEntities(registry));
+    const { body } = runtime.session;
+    runtime.advance(10);
+    runtime.set({ ...IDLE, forward: 1, walk: true, jump: true });
+    runtime.advance(1);
+    runtime.set({ ...IDLE, forward: 1, walk: true });
+    let onTread = false;
+    let inOneTick = false;
+    for (let frame = 0; frame < 120; frame++) {
+      const [, before] = body.pos;
+      const wasGrounded = body.onGround;
+      runtime.advance(1);
+      if (!wasGrounded && body.onGround && before >= 2 && before < 2 + rise) {
+        onTread = true;
+        inOneTick ||= body.pos[1] < 1.5;
+      }
+    }
+    return { onTread, inOneTick, sounds: runtime.sounds };
+  };
+  // Where the jump starts, swept finely enough that some walks cross the tread's edge in the tick they land in.
+  const starts = Array.from({ length: 40 }, (_, i) => -1 + i * 0.03);
+
+  it('measures a fall to where it lands, not to the step the feet then walk down', () => {
+    // From a ledge 2 blocks up, a jump falls short of a hard landing onto the tread and past one onto the floor.
+    const jumps = starts.map((start) => jumpOntoTread(start, 2)).filter(({ onTread }) => onTread);
+    expect(jumps.some(({ inOneTick }) => inOneTick)).toBe(true);
+    for (const { sounds } of jumps) {
+      expect(sounds).not.toContain('player_landing_hard');
+    }
+  });
+
+  it('sounds a fall deeper than a hard landing', () => {
+    const deep = BASE_SENSE_TUNING.footsteps.hardLandingMetres / scale.blockSize;
+    expect(jumpOntoTread(starts[0]!, deep).sounds).toContain('player_landing_hard');
+  });
+});
+
 describe('ladders', () => {
   it('keeps caller terrain solid while adding and removing vehicle occupancy', () => {
     // A one-part build: taking its only part off is the player's way to end a build and free the cells it filled.

@@ -994,7 +994,6 @@ const playerAudio = obj({
     stridePhase: num({ min: 0, max: 0.999_999_999_999_999_9 }),
     stepIndex: nonNegativeInt,
   }),
-  airbornePeakY: nullable(finite),
   rustleClock: obj({ cells: arr(str()), nextSimTimestamp: finite }),
   soundPicker,
 });
