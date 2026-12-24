@@ -17,6 +17,28 @@ import { createRuntime, type Runtime } from './snapshotTestSupport.ts';
 const YARD_MARGIN = 4;
 const FACINGS: readonly Facing[] = ['n', 'e', 's', 'w'];
 const REQUIRED_WORKSHOP_QUALITIES = ['hammering', 'sawing'] as const;
+// Usable timber and carpentry fastener stock required for early hand-built workstations; offcuts and generic metal scrap do not substitute.
+const TIMBER_STOCK_ITEMS: ReadonlySet<string> = new Set(['wooden_plank']);
+const FASTENER_STOCK_ITEMS: ReadonlySet<string> = new Set(['nails']);
+
+const groupRequiresOnly = (
+  group: readonly ({ item: string; count: number } | { liquid: string; volumeMicrolitres: number })[],
+  allowed: ReadonlySet<string>,
+): boolean =>
+  group.length > 0 && group.every((choice) => 'item' in choice && choice.count > 0 && allowed.has(choice.item));
+
+const countMatching = (counts: ReadonlyMap<string, number>, allowed: ReadonlySet<string>): number => {
+  let total = 0;
+  for (const [id, count] of counts) {
+    if (allowed.has(id)) {
+      total += count;
+    }
+  }
+  return total;
+};
+
+const liveMaterials = (runtime: Runtime, baselineUids: ReadonlySet<number>): Item[] =>
+  [...runtime.inventory.items()].map(({ item }) => item).filter((item) => !baselineUids.has(item.uid));
 
 const holdoutContext = () => {
   const { registry } = startupContent();
@@ -137,12 +159,16 @@ const dropNear = (runtime: Runtime, item: Item, stand: Vec3) => {
 
 const carryItems = (runtime: Runtime, items: readonly Item[], fromStand: Vec3, toStand: Vec3) => {
   for (const item of items) {
-    moveBodyTo(runtime, fromStand);
-    const taken = runtime.inventory.move(item, { kind: 'hand', side: 'right' });
-    if (!taken.ok) {
-      throw new Error(`Could not pick up ${item.type} at [${fromStand.join(',')}]: ${taken.reason}`);
+    const live = runtime.inventory.itemByUid(item.uid);
+    if (!live) {
+      continue;
     }
-    dropNear(runtime, item, toStand);
+    moveBodyTo(runtime, fromStand);
+    const taken = runtime.inventory.move(live, { kind: 'hand', side: 'right' });
+    if (!taken.ok) {
+      throw new Error(`Could not pick up ${live.type} at [${fromStand.join(',')}]: ${taken.reason}`);
+    }
+    dropNear(runtime, live, toStand);
   }
 };
 
@@ -360,10 +386,10 @@ const findOpenPlacement = (
     bounds: Vec3;
     stagingStand: Vec3;
     reachable: readonly Vec3[];
-    workItems: readonly Item[];
+    liveWorkItems: () => readonly Item[];
   },
 ): { stand: Vec3; spot: { kind: 'entity'; pos: Vec3; facing: Facing } } | undefined => {
-  const { recipeId, entitySize, bounds, stagingStand, reachable, workItems } = args;
+  const { recipeId, entitySize, bounds, stagingStand, reachable, liveWorkItems } = args;
   const candidates = [
     stagingStand,
     ...reachable.filter(
@@ -380,7 +406,7 @@ const findOpenPlacement = (
       continue;
     }
     if (stand.some((coord, axis) => coord !== currentStand[axis])) {
-      carryItems(runtime, workItems, currentStand, stand);
+      carryItems(runtime, liveWorkItems(), currentStand, stand);
       currentStand = stand;
     }
     moveBodyTo(runtime, stand);
@@ -433,16 +459,16 @@ const salvageForRecipe = (
     )[])[];
     candidates: readonly { entity: BlockEntity; stand: Vec3 }[];
     yardTools: readonly Item[];
+    baselineUids: ReadonlySet<number>;
     stagingStand: Vec3;
   },
 ): { gathered: Item[]; refusals: unknown[]; leftoverEntityUids: number[] } => {
-  const { components, candidates, yardTools, stagingStand } = args;
-  const gathered: Item[] = [];
+  const { components, candidates, yardTools, baselineUids, stagingStand } = args;
   const refusals: unknown[] = [];
   const leftoverEntityUids: number[] = [];
   let toolsStand = stagingStand;
   for (const { entity, stand } of candidates) {
-    if (recipeComponentsMet(components, countAvailable(gathered))) {
+    if (recipeComponentsMet(components, countAvailable(liveMaterials(runtime, baselineUids)))) {
       break;
     }
     carryItems(runtime, yardTools, toolsStand, stand);
@@ -463,10 +489,9 @@ const salvageForRecipe = (
     }
     const yielded = [...runtime.inventory.items()].map(({ item }) => item).filter((item) => !beforeUids.has(item.uid));
     carryItems(runtime, yielded, stand, stagingStand);
-    gathered.push(...yielded);
   }
   carryItems(runtime, yardTools, toolsStand, stagingStand);
-  return { gathered, refusals, leftoverEntityUids };
+  return { gathered: liveMaterials(runtime, baselineUids), refusals, leftoverEntityUids };
 };
 
 it('retires sawn_plank and equips Holdout starts with hand-built clamping workstations at crafting 0', () => {
@@ -493,6 +518,14 @@ it('retires sawn_plank and equips Holdout starts with hand-built clamping workst
     for (const quality of REQUIRED_WORKSHOP_QUALITIES) {
       expect(recipe.qualities[quality] ?? 0, `${recipe.id} requires ${quality}`).toBeGreaterThanOrEqual(1);
     }
+    expect(
+      recipe.components.some((group) => groupRequiresOnly(group, TIMBER_STOCK_ITEMS)),
+      `${recipe.id} requires usable timber in every component selection`,
+    ).toBe(true);
+    expect(
+      recipe.components.some((group) => groupRequiresOnly(group, FASTENER_STOCK_ITEMS)),
+      `${recipe.id} requires fasteners in every component selection`,
+    ).toBe(true);
 
     const entityId = (recipe.result as { entity: string }).entity;
     const workstation = registry.furniture.get(entityId)!.workstation!;
@@ -521,13 +554,14 @@ it('builds a workbench inside the compiled holdout_home compound from reachable 
   const neededItemIds = new Set(
     benchRecipe.components.flatMap((group) => group.flatMap((choice) => ('item' in choice ? [choice.item] : []))),
   );
-  const neededBuoyancies = new Set(
-    [...neededItemIds]
-      .map((id) => registry.items.get(id)?.buoyancy)
-      .filter((kind): kind is string => kind !== undefined),
-  );
-  expect(neededBuoyancies.has('wood'), 'build_workbench consumes usable timber').toBe(true);
-  expect(neededBuoyancies.has('metal'), 'build_workbench consumes metal fasteners').toBe(true);
+  expect(
+    benchRecipe.components.some((group) => groupRequiresOnly(group, TIMBER_STOCK_ITEMS)),
+    'build_workbench requires usable timber in every component selection',
+  ).toBe(true);
+  expect(
+    benchRecipe.components.some((group) => groupRequiresOnly(group, FASTENER_STOCK_ITEMS)),
+    'build_workbench requires fasteners in every component selection',
+  ).toBe(true);
 
   // Fixed home ground loot supplies only worn tools (never raw material stockpiles).
   const fixedLootEntries = (compiledHome.groundLoot ?? []).flatMap((point) =>
@@ -603,6 +637,7 @@ it('builds a workbench inside the compiled holdout_home compound from reachable 
   for (const group of yardToolStands.slice(1)) {
     carryItems(runtime, group.items, group.stand!, stagingStand);
   }
+  const baselineUids = new Set([...runtime.inventory.items()].map(({ item }) => item.uid));
   const {
     gathered: gatheredMaterials,
     refusals: salvageRefusals,
@@ -611,20 +646,16 @@ it('builds a workbench inside the compiled holdout_home compound from reachable 
     components: benchRecipe.components,
     candidates: salvageCandidates,
     yardTools: allYardTools,
+    baselineUids,
     stagingStand,
   });
   expect(salvageRefusals).toEqual([]);
   expect(leftoverEntityUids).toEqual([]);
-  const salvagedBuoyancies = new Set(
-    gatheredMaterials
-      .filter((item) => neededItemIds.has(item.type))
-      .map((item) => registry.items.get(item.type)?.buoyancy)
-      .filter((kind): kind is string => kind !== undefined),
-  );
-  expect(salvagedBuoyancies.has('wood'), 'salvage supplies usable timber').toBe(true);
-  expect(salvagedBuoyancies.has('metal'), 'salvage supplies metal fasteners').toBe(true);
+  const gatheredCounts = countAvailable(gatheredMaterials);
+  expect(countMatching(gatheredCounts, TIMBER_STOCK_ITEMS), 'salvage supplies usable timber').toBeGreaterThan(0);
+  expect(countMatching(gatheredCounts, FASTENER_STOCK_ITEMS), 'salvage supplies fasteners').toBeGreaterThan(0);
   expect(
-    recipeComponentsMet(benchRecipe.components, countAvailable(gatheredMaterials)),
+    recipeComponentsMet(benchRecipe.components, gatheredCounts),
     'nonessential reachable holdout_home furniture yields enough materials for build_workbench',
   ).toBe(true);
   for (const essential of essentials) {
@@ -640,7 +671,7 @@ it('builds a workbench inside the compiled holdout_home compound from reachable 
     bounds: groundedHome.size,
     stagingStand,
     reachable,
-    workItems: [...allYardTools, ...gatheredMaterials],
+    liveWorkItems: () => [...allYardTools, ...liveMaterials(runtime, baselineUids)],
   });
   expect(chosenPlacement, 'holdout_home has a reachable clear spot for build_workbench').toBeDefined();
   const { stand: buildStand, spot: benchSpot } = chosenPlacement!;
@@ -669,6 +700,7 @@ it('builds a workbench inside the compiled holdout_home compound from reachable 
   );
 
   moveBodyTo(runtime, buildStand);
+  const beforeBuildCounts = countAvailable(liveMaterials(runtime, baselineUids));
   expect(runtime.session.crafting.previewPlacement(benchRecipe.id, benchSpot).refusal).toBeUndefined();
   expect(runtime.session.crafting.place(benchRecipe.id, benchSpot)).toBeUndefined();
   const buildJob = runtime.sim.actions.job;
@@ -676,6 +708,15 @@ it('builds a workbench inside the compiled holdout_home compound from reachable 
     throw new Error('Expected craft job for workbench placement');
   }
   finishWork(runtime, buildJob.workUid);
+  const afterBuildCounts = countAvailable(liveMaterials(runtime, baselineUids));
+  expect(
+    countMatching(beforeBuildCounts, TIMBER_STOCK_ITEMS) - countMatching(afterBuildCounts, TIMBER_STOCK_ITEMS),
+    'building workbench consumes usable timber',
+  ).toBeGreaterThan(0);
+  expect(
+    countMatching(beforeBuildCounts, FASTENER_STOCK_ITEMS) - countMatching(afterBuildCounts, FASTENER_STOCK_ITEMS),
+    'building workbench consumes fasteners',
+  ).toBeGreaterThan(0);
 
   const builtBench = [...runtime.entities.all].find(
     (entity) => entity.type === benchEntityType && entity.pos.every((coord, axis) => coord === benchSpot.pos[axis]),
