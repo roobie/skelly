@@ -7,7 +7,7 @@ import { sinCosOf } from '@skelly/engine/math';
 import { compareCodeUnits } from '@skelly/engine/packs';
 import type { ObstacleReach, ObstacleShape, ObstacleSource, VehicleObstacle } from '@skelly/engine/vehicles';
 import type { RapierApi } from '../core/rapier.ts';
-import { BUILD_GROUPS, FIXTURE_GROUPS } from './collisionGroups.ts';
+import { BUILD_GROUPS, FIXTURE_GROUPS, meetingAnything, meetingNothing, WALL_GROUPS } from './collisionGroups.ts';
 import type { MotionWorld } from './contactModel.ts';
 
 type MotionCollider = ReturnType<MotionWorld['createCollider']>;
@@ -17,8 +17,10 @@ export interface SavedObstacle {
   readonly key: string;
   readonly signature: string;
   readonly colliders: readonly number[];
-  /** Which of `colliders` hold a stand-in rather than their shape's true size, in rising order. */
-  readonly standingIn: readonly number[];
+  /** The wall standing for the `hidden` colliders while the car cuts them. */
+  readonly wall: number | null;
+  /** Which of `colliders` meet nothing while the wall stands, in rising order. */
+  readonly hidden: readonly number[];
 }
 
 /** What the colliders cost, for tests to hold them to. */
@@ -31,69 +33,46 @@ export interface ObstacleCounts {
   readonly queries: number;
 }
 
-/** The moving car's colliders, and where it is. */
+/** The moving car's colliders, each a hull, and how it lies. */
 export interface MovingCar {
   readonly car: readonly MotionCollider[];
+  /** Its centre of mass. */
   readonly from: { readonly x: number; readonly z: number };
+  readonly rotation: Quaternion;
   /** No two points of the car are further apart than this, in metres. */
   readonly span: number;
 }
 
 type Point = readonly [number, number, number];
+type Quaternion = Desc['rotation'];
 
 /**
  * How much of an overlap the solver leaves between shapes that only touch, with room to spare: a shape the car cuts no
  * deeper is not overlapped, in metres.
  */
 const TOUCH = 0.005;
-/** Further than any overlap, from where a part is cast back to find how deep it lies, in metres. */
-const CAST_FROM = 64;
 
 type Desc = NonNullable<ReturnType<RapierApi['ColliderDesc']['convexHull']>>;
-type PartShape = MotionCollider['shape'];
 
-/** A part of the moving car as it lies. */
-interface Part {
-  readonly shape: PartShape;
-  readonly position: ReturnType<MotionCollider['translation']>;
-  readonly rotation: ReturnType<MotionCollider['rotation']>;
-}
-
-const partsOf = ({ car }: MovingCar): Part[] =>
-  car.map((collider) => ({
-    shape: collider.shape,
-    position: collider.translation(),
-    rotation: collider.rotation(),
-  }));
-
-/** Whether `part` overlaps the shape `desc` describes. */
-const cuts = ({ shape, position, rotation }: Part, desc: Desc): boolean =>
-  (shape.contactShape(position, rotation, desc.shape, desc.translation, desc.rotation, 0)?.distance ?? 0) < -TOUCH;
-
-/** How far `part` must be carried along the level unit vector `way` to leave the shape `desc` describes. */
-const depthAlong = ({ shape, position, rotation }: Part, desc: Desc, [x, , z]: Point): number => {
-  const from = { x: position.x + x * CAST_FROM, y: position.y, z: position.z + z * CAST_FROM };
-  const hit = shape.castShape(
-    from,
-    rotation,
-    { x: -x, y: 0, z: -z },
-    desc.shape,
-    desc.translation,
-    desc.rotation,
-    { x: 0, y: 0, z: 0 },
-    0,
-    CAST_FROM,
-    true,
-  );
-  return hit ? CAST_FROM - hit.time_of_impact : 0;
-};
+/** Whether any part of the car overlaps `collider`, whatever their groups. */
+const cuts = (car: readonly MotionCollider[], collider: MotionCollider): boolean =>
+  car.some((part) => (part.contactCollider(collider, 0)?.distance ?? 0) < -TOUCH);
 
 /** `v` turned by the quaternion. */
-const turned = ({ x, y, z, w }: Desc['rotation'], [vx, vy, vz]: Point): Point => {
+const turned = ({ x, y, z, w }: Quaternion, [vx, vy, vz]: Point): Point => {
   const tx = 2 * (y * vz - z * vy);
   const ty = 2 * (z * vx - x * vz);
   const tz = 2 * (x * vy - y * vx);
   return [vx + w * tx + (y * tz - z * ty), vy + w * ty + (z * tx - x * tz), vz + w * tz + (x * ty - y * tx)];
+};
+
+const placed = (
+  { x, y, z }: { readonly x: number; readonly y: number; readonly z: number },
+  rotation: Quaternion,
+  corner: Point,
+): Point => {
+  const [ox, oy, oz] = turned(rotation, corner);
+  return [x + ox, y + oy, z + oz];
 };
 
 /** A shape's corners in its collider's own frame. */
@@ -105,21 +84,34 @@ const cornersOf = (shape: ObstacleShape): readonly Point[] => {
   return [-x, x].flatMap((a) => [-y, y].flatMap((b) => [-z, z].map((c): Point => [a, b, c])));
 };
 
-/** The four level ways along a shape's own sides, in a fixed order. */
-const waysOf = (desc: Desc): Point[] =>
+const carCorners = ({ car }: MovingCar): Point[] =>
+  car.flatMap((collider) => {
+    const { vertices } = collider.shape as unknown as { readonly vertices: ArrayLike<number> };
+    const position = collider.translation();
+    const rotation = collider.rotation();
+    return Array.from({ length: vertices.length / 3 }, (_, at) =>
+      placed(position, rotation, [vertices[at * 3]!, vertices[at * 3 + 1]!, vertices[at * 3 + 2]!]),
+    );
+  });
+
+const along = ([x, , z]: Point, [wx, , wz]: Point): number => x * wx + z * wz;
+
+/** The level ways along each of a turned frame's own axes, both ways along each, in a fixed order. */
+const waysOf = (rotation: Quaternion): Point[] =>
   (
     [
       [1, 0, 0],
+      [0, 1, 0],
       [0, 0, 1],
     ] as const
   ).flatMap((axis) => {
-    const [x, , z] = turned(desc.rotation, axis);
+    const [x, , z] = turned(rotation, axis);
     const length = Math.sqrt(x * x + z * z);
-    // A side standing on end names no level way.
+    // An axis standing on end names no level way.
     return length < 0.5 ? [] : [[x / length, 0, z / length] as Point, [-x / length, 0, -z / length] as Point];
   });
 
-/** A collider for `shape` at its true size, or none for a flat hull. */
+/** A collider for `shape`, or none for a flat hull. */
 const descOf = (api: Pick<RapierApi, 'ColliderDesc'>, shape: ObstacleShape): Desc | undefined => {
   if (shape.kind === 'box') {
     const [x, y, z] = shape.centre;
@@ -132,42 +124,18 @@ const descOf = (api: Pick<RapierApi, 'ColliderDesc'>, shape: ObstacleShape): Des
   return desc?.setTranslation(position.x, position.y, position.z).setRotation(rotation);
 };
 
-/** The mean of every corner of an obstacle, in the world. */
-const middleOf = (shapes: readonly ObstacleShape[], descs: readonly Desc[]): Point => {
-  const sum: [number, number, number] = [0, 0, 0];
-  let count = 0;
-  for (const [index, shape] of shapes.entries()) {
+/** Every corner of `shapes` in the world, placed as `descs` place them. */
+const worldCorners = (shapes: readonly ObstacleShape[], descs: readonly Desc[]): Point[] =>
+  shapes.flatMap((shape, index) => {
     const { translation, rotation } = descs[index]!;
-    const at = [translation.x, translation.y, translation.z];
-    for (const corner of cornersOf(shape)) {
-      const offset = turned(rotation, corner);
-      for (let axis = 0; axis < 3; axis++) {
-        sum[axis]! += at[axis]! + offset[axis]!;
-      }
-      count += 1;
-    }
-  }
-  return [sum[0] / count, sum[1] / count, sum[2] / count];
-};
+    return cornersOf(shape).map((corner) => placed(translation, rotation, corner));
+  });
 
-/**
- * `shape` drawn out by `span` behind the way back and to every side of it, up and down too, so that the car can leave it
- * that way only, while what it shows that way stays where it was.
- */
-const drawnOut = (shape: ObstacleShape, desc: Desc, [wx, , wz]: Point, span: number): Float64Array => {
-  const { x, y, z, w } = desc.rotation;
-  const inverse = { x: -x, y: -y, z: -z, w };
-  const offsets = [0, -span].flatMap((along) =>
-    [-span, span].flatMap((across) =>
-      [-span, span].map((up) => turned(inverse, [wx * along - wz * across, up, wz * along + wx * across])),
-    ),
-  );
-  return Float64Array.from(
-    cornersOf(shape).flatMap((corner) =>
-      offsets.flatMap((offset) => corner.map((value, axis) => value + offset[axis]!)),
-    ),
-  );
-};
+/** The least and the most of `values`. */
+const rangeOf = (values: readonly number[]): readonly [number, number] => [Math.min(...values), Math.max(...values)];
+
+/** Halfway between the least and the most of `values`. */
+const midOf = (values: readonly number[]): number => (Math.min(...values) + Math.max(...values)) / 2;
 
 export class ObstacleColliders {
   private readonly api: Pick<RapierApi, 'ColliderDesc'>;
@@ -175,8 +143,6 @@ export class ObstacleColliders {
   private readonly source: ObstacleSource;
   private readonly moving: number;
   private readonly held = new Map<string, SavedObstacle>();
-  /** What the last query found, whose shapes are the true sizes of what is held. */
-  private found = new Map<string, VehicleObstacle>();
   /** The window last queried; none until the first update, which so checks every obstacle a restore brought. */
   private window: string | undefined;
   private examined = 0;
@@ -204,17 +170,16 @@ export class ObstacleColliders {
   /** Call before each step: brings the colliders to what stands in `window` now. */
   update(window: ObstacleReach, car: () => MovingCar): void {
     const added = this.query(window);
-    const standing = [...this.held.values()].filter(({ standingIn }) => standingIn.length > 0);
-    if (added.length === 0 && standing.length === 0) {
+    const walled = this.inOrder().filter(({ wall }) => wall !== null);
+    if (added.length === 0 && walled.length === 0) {
       return;
     }
     const moving = car();
-    const parts = partsOf(moving);
-    for (const { key } of standing) {
-      this.giveBack(key, parts);
+    for (const obstacle of walled) {
+      this.takeDown(obstacle, moving);
     }
     for (const obstacle of added) {
-      this.add(obstacle, parts, moving);
+      this.add(obstacle, moving);
     }
   }
 
@@ -229,13 +194,12 @@ export class ObstacleColliders {
     const { obstacles, examined } = this.source.near(window, this.moving);
     this.examined = examined;
     this.queries += 1;
-    this.found = new Map(obstacles.map((obstacle) => [obstacle.key, obstacle]));
-    const gone = [...this.held.values()]
-      .filter(({ key, signature: made }) => this.found.get(key)?.signature !== made)
-      .map(({ key }) => key)
-      .sort(compareCodeUnits);
-    for (const key of gone) {
-      for (const handle of this.held.get(key)!.colliders) {
+    const found = new Map(obstacles.map((obstacle) => [obstacle.key, obstacle.signature]));
+    for (const { key, signature: made, colliders, wall } of this.inOrder()) {
+      if (found.get(key) === made) {
+        continue;
+      }
+      for (const handle of wall === null ? colliders : [...colliders, wall]) {
         this.world.removeCollider(this.world.getCollider(handle), false);
       }
       this.held.delete(key);
@@ -244,18 +208,21 @@ export class ObstacleColliders {
     return obstacles.filter(({ key }) => !this.held.has(key));
   }
 
-  state(): SavedObstacle[] {
-    return [...this.held.values()]
-      .sort((a, b) => compareCodeUnits(a.key, b.key))
-      .map(({ key, signature, colliders, standingIn }) => ({
-        key,
-        signature,
-        colliders: [...colliders],
-        standingIn: [...standingIn],
-      }));
+  private inOrder(): SavedObstacle[] {
+    return [...this.held.values()].sort((a, b) => compareCodeUnits(a.key, b.key));
   }
 
-  /** The handles of every obstacle collider. */
+  state(): SavedObstacle[] {
+    return this.inOrder().map(({ key, signature, colliders, wall, hidden }) => ({
+      key,
+      signature,
+      colliders: [...colliders],
+      wall,
+      hidden: [...hidden],
+    }));
+  }
+
+  /** The handles of every obstacle collider, the walls aside. */
   handles(): number[] {
     return this.state().flatMap(({ colliders }) => colliders);
   }
@@ -279,76 +246,80 @@ export class ObstacleColliders {
     });
   }
 
-  /** Gives each stand-in the car has left its true size back, where that size would not overlap the car. */
-  private giveBack(key: string, parts: readonly Part[]): void {
-    const held = this.held.get(key)!;
-    const obstacle = this.found.get(key)!;
-    const standingIn = held.standingIn.filter((index) => {
-      const desc = descOf(this.api, obstacle.shapes[index]!)!;
-      if (parts.some((part) => cuts(part, desc))) {
-        return true;
-      }
-      const collider = this.world.getCollider(held.colliders[index]!);
-      collider.setShape(desc.shape);
-      collider.setCollisionGroups(obstacle.build ? BUILD_GROUPS : FIXTURE_GROUPS);
-      return false;
-    });
-    this.held.set(key, { ...held, standingIn });
+  /** Takes a wall down once the car cuts nothing it stands for, and lets those colliders meet things again. */
+  private takeDown(obstacle: SavedObstacle, { car }: MovingCar): void {
+    const hidden = obstacle.hidden.map((index) => this.world.getCollider(obstacle.colliders[index]!));
+    if (hidden.some((collider) => cuts(car, collider))) {
+      return;
+    }
+    for (const collider of hidden) {
+      collider.setCollisionGroups(meetingAnything(collider.collisionGroups()));
+    }
+    this.world.removeCollider(this.world.getCollider(obstacle.wall!), false);
+    this.held.set(obstacle.key, { ...obstacle, wall: null, hidden: [] });
   }
 
   /**
    * The solver pushes a shape out of a solid by the shortest way, which out of a thin or narrow one is often through it
-   * or past its end. So a thing that appears through the car stands drawn out until the car has left it.
+   * or past its end. So while the car cuts a thing that appeared through it, a wall stands for what it cuts.
    */
-  private add(obstacle: VehicleObstacle, parts: readonly Part[], car: MovingCar): void {
+  private add(obstacle: VehicleObstacle, car: MovingCar): void {
     const { key, signature, build, shapes } = obstacle;
     const descs = this.descsOf(obstacle);
     const colliders = descs.map((desc) =>
       this.world.createCollider(desc.setCollisionGroups(build ? BUILD_GROUPS : FIXTURE_GROUPS)),
     );
-    const cut = descs.flatMap((desc, index) => (parts.some((part) => cuts(part, desc)) ? [index] : []));
-    const standIns = cut.length > 0 ? this.standInsFor({ shapes, descs, cut }, parts, car) : undefined;
-    for (const [at, shape] of standIns?.entries() ?? []) {
-      const collider = colliders[cut[at]!]!;
-      collider.setShape(shape.shape);
-      // No wheel stands on what only stands in for a build.
-      collider.setCollisionGroups(FIXTURE_GROUPS);
+    const hidden = colliders.flatMap((collider, index) => (cuts(car.car, collider) ? [index] : []));
+    const wall = hidden.length > 0 ? this.wallFor(shapes, descs, hidden, car) : null;
+    for (const index of hidden) {
+      const collider = colliders[index]!;
+      collider.setCollisionGroups(meetingNothing(collider.collisionGroups()));
     }
-    this.held.set(key, {
-      key,
-      signature,
-      colliders: colliders.map(({ handle }) => handle),
-      standingIn: standIns ? cut : [],
-    });
+    this.held.set(key, { key, signature, colliders: colliders.map(({ handle }) => handle), wall, hidden });
   }
 
   /**
-   * Stand-ins for the `cut` shapes, drawn out so that the way back to the car's side of the thing is the one the car
-   * lies least deep in: a face met head on, rather than an end or a far side that happens to be near.
+   * A wall whose face lies where the `cut` shapes reach furthest along the way out: of the level ways along their own
+   * axes and the car's, the one on the car's side of the thing that the car lies least deep behind, or of them all when
+   * none is on its side.
    */
-  private standInsFor(
-    { shapes, descs, cut }: { shapes: readonly ObstacleShape[]; descs: readonly Desc[]; cut: readonly number[] },
-    parts: readonly Part[],
-    { from, span }: MovingCar,
-  ): Desc[] | undefined {
-    const [mx, , mz] = middleOf(shapes, descs);
-    let best: { standIns: Desc[]; depth: number } | undefined;
-    for (const way of waysOf(descs[cut[0]!]!)) {
-      if (way[0] * (from.x - mx) + way[2] * (from.z - mz) <= 0) {
-        continue;
-      }
-      const standIns = cut.map((index) => {
-        const { translation, rotation } = descs[index]!;
-        return this.api.ColliderDesc.convexHull(drawnOut(shapes[index]!, descs[index]!, way, span))!
-          .setTranslation(translation.x, translation.y, translation.z)
-          .setRotation(rotation);
-      });
-      // Over every part, since a stand-in reaches parts the thing itself does not.
-      const depth = Math.max(...standIns.flatMap((desc) => parts.map((part) => depthAlong(part, desc, way))));
-      if (!best || depth < best.depth) {
-        best = { standIns, depth };
-      }
-    }
-    return best?.standIns;
+  private wallFor(
+    shapes: readonly ObstacleShape[],
+    descs: readonly Desc[],
+    cut: readonly number[],
+    car: MovingCar,
+  ): number {
+    const all = worldCorners(shapes, descs);
+    const mx = midOf(all.map(([x]) => x));
+    const mz = midOf(all.map(([, , z]) => z));
+    const theirs = worldCorners(
+      cut.map((index) => shapes[index]!),
+      cut.map((index) => descs[index]!),
+    );
+    const own = carCorners(car);
+    const candidates = [...waysOf(descs[cut[0]!]!.rotation), ...waysOf(car.rotation)].map((out) => {
+      const face = Math.max(...theirs.map((corner) => along(corner, out)));
+      const depth = face - Math.min(...own.map((corner) => along(corner, out)));
+      return { way: out, face, depth, near: out[0] * (car.from.x - mx) + out[2] * (car.from.z - mz) > 0 };
+    });
+    const onItsSide = candidates.filter(({ near }) => near);
+    const { way, face } = (onItsSide.length > 0 ? onItsSide : candidates).reduce((best, each) =>
+      each.depth < best.depth ? each : best,
+    );
+    const [wx, , wz] = way;
+    const across: Point = [-wz, 0, wx];
+    const [left, right] = rangeOf(theirs.map((corner) => along(corner, across)));
+    const [low, high] = rangeOf(theirs.map(([, y]) => y));
+    const { span } = car;
+    const middle = face - span / 2;
+    const side = (left + right) / 2;
+    // A turn about the up axis that takes x to the way out, by half angles.
+    const turn = { x: 0, y: (wz > 0 ? -1 : 1) * Math.sqrt((1 - wx) / 2), z: 0, w: Math.sqrt((1 + wx) / 2) };
+    return this.world.createCollider(
+      this.api.ColliderDesc.cuboid(span / 2, (high - low) / 2 + span, (right - left) / 2 + span)
+        .setTranslation(wx * middle + across[0] * side, (low + high) / 2, wz * middle + across[2] * side)
+        .setRotation(turn)
+        .setCollisionGroups(WALL_GROUPS),
+    ).handle;
   }
 }

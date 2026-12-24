@@ -22,7 +22,14 @@ import {
 } from '@skelly/engine/vehicles';
 import { toChunk } from '@skelly/engine/world';
 import { carBodyDesc } from './carBody.ts';
-import { CAR_GROUPS } from './collisionGroups.ts';
+import {
+  BUILD_GROUPS,
+  CAR_GROUPS,
+  FIXTURE_GROUPS,
+  membershipsOf,
+  TERRAIN_GROUPS,
+  WALL_GROUPS,
+} from './collisionGroups.ts';
 import {
   type ContactContext,
   type ContactModel,
@@ -175,28 +182,44 @@ export interface RapierPort extends VehicleMotionPort {
 }
 
 /**
- * Whether `world` holds what `saved` names, each collider named once and doing its own work: the car's are those of the
- * car's body, the ground's and the obstacles' are not.
+ * Whether `world` holds what `saved` names, each collider named once, by its own handle, and doing the work it is named
+ * for.
  */
 const holdsNamed = (world: MotionWorld, saved: RapierPortState): boolean => {
-  const fixed = [
-    saved.terrain.voxels,
-    ...saved.terrain.pieces.flatMap((piece) => piece.colliders),
-    ...saved.obstacles.flatMap((obstacle) => obstacle.colliders),
+  const { obstacles } = saved;
+  if (
+    !obstacles.every(
+      ({ colliders, wall, hidden }) =>
+        Array.isArray(hidden) &&
+        hidden.every((index) => colliders[index] !== undefined) &&
+        (wall === null) === (hidden.length === 0),
+    )
+  ) {
+    return false;
+  }
+  const roles: (readonly [readonly number[], readonly number[]])[] = [
+    [saved.colliders, [CAR_GROUPS]],
+    [[saved.terrain.voxels, ...saved.terrain.pieces.flatMap((piece) => piece.colliders)], [TERRAIN_GROUPS]],
+    [obstacles.flatMap((obstacle) => obstacle.colliders), [BUILD_GROUPS, FIXTURE_GROUPS]],
+    [obstacles.flatMap(({ wall }) => (wall === null ? [] : [wall])), [WALL_GROUPS]],
   ];
-  const named = [...saved.colliders, ...fixed];
+  // A lookup reads only part of a handle, so what it finds must answer to the whole of it.
+  const does = (handle: number, work: readonly number[]): boolean => {
+    const collider = world.getCollider(handle);
+    return (
+      collider?.handle === handle &&
+      work.some((groups) => membershipsOf(groups) === membershipsOf(collider.collisionGroups()))
+    );
+  };
+  const named = roles.flatMap(([handles]) => handles);
   const body = world.getRigidBody(saved.body);
   const car = new Set(saved.colliders);
   return (
-    Boolean(body) &&
+    body?.handle === saved.body &&
     new Set(named).size === named.length &&
-    fixed.every((handle) => world.getCollider(handle)) &&
+    roles.every(([handles, work]) => handles.every((handle) => does(handle, work))) &&
     body.numColliders() === car.size &&
-    Array.from({ length: car.size }, (_, index) => body.collider(index).handle).every((handle) => car.has(handle)) &&
-    saved.obstacles.every(
-      ({ colliders, standingIn }) =>
-        Array.isArray(standingIn) && standingIn.every((index) => colliders[index] !== undefined),
-    )
+    Array.from({ length: car.size }, (_, index) => body.collider(index).handle).every((handle) => car.has(handle))
   );
 };
 
@@ -496,6 +519,7 @@ export const createRapierPort = ({
     current.obstacles.update(obstacleWindow(body.translation(), beyond), () => ({
       car: current.colliders.map((handle) => world.getCollider(handle)),
       from: body.worldCom(),
+      rotation: body.rotation(),
       span: 2 * current.reachMetres,
     }));
     // A collider joins the query structures at the next step, so a ray cast now would miss ground just built.
